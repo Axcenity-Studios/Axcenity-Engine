@@ -40,7 +40,7 @@ pub use skeleton::{Skeleton, Stem};
 
 /// Bump when the same recipe and variant would give a different mesh, so
 /// anything kept from an older one (a cooked model) is made again.
-pub const TREE_GENERATOR_VERSION: u32 = 36;
+pub const TREE_GENERATOR_VERSION: u32 = 37;
 
 /// The sway a generated tree's bark is given ([`ModelMaterial::sway`]): a
 /// built-in tree's (`scene/src/foliage.rs`).
@@ -187,6 +187,11 @@ pub fn generate(recipe: &TreeRecipe, variant: u32) -> Tree {
 /// leaves on its leader's tip.
 const TRUNK_TIP_LEAVES: f32 = 0.9;
 
+/// Over this range of the tree's height (shares of its trunk's top), its
+/// limbs' leaves start ever nearer their base, from where they start
+/// lower down to right at it.
+const TOP_FULL: (f32, f32) = (0.7, 0.92);
+
 fn leaf_anchors(skeleton: &Skeleton, leaves: &Leaves, sway: &paint::Sway) -> Vec<LeafAnchor> {
     let deepest = skeleton.stems.iter().map(|s| s.level).max().unwrap_or(0);
     let mut anchors = Vec::new();
@@ -232,9 +237,23 @@ fn leaf_anchors(skeleton: &Skeleton, leaves: &Leaves, sway: &paint::Sway) -> Vec
     // The trunk's own tip, on a tree of limbs and twigs, ends inside a
     // tuft, so its leader never pokes out of the crown bare.
     let trunk_tip = |level: usize| (level == 0 && deepest >= 2).then_some(TRUNK_TIP_LEAVES);
+    let top = skeleton
+        .stems
+        .first()
+        .and_then(|trunk| trunk.points.last())
+        .map_or(1.0, |tip| tip.y.max(1e-3));
     for (index, stem) in skeleton.stems.iter().enumerate() {
         let Some(from) = from(stem.level).or_else(|| trunk_tip(stem.level)) else {
             continue;
+        };
+        // Up the top, where the limbs are short, leaves from nearer their
+        // base, so the crown is full to its tip instead of a few loose
+        // cards (2026-12-25 review: the pines' tops looked bald).
+        let from = if stem.level > 0 {
+            let up = stem.points[0].y / top;
+            from * (1.0 - leaves::smoothstep(TOP_FULL.0, TOP_FULL.1, up))
+        } else {
+            from
         };
         // A dead limb has no leaves.
         if stem.broken {

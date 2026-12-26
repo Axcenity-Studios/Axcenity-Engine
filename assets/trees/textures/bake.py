@@ -664,12 +664,19 @@ def pine_shoots(canvas: Canvas, rng, target, *, sides, needle_len, width, every,
     green = np.asarray(target, np.float32)
     zs = np.array([n[2][2] for n in needles])
     lo, hi = zs.min(), zs.max()
-    # Far to near, the far ones darker.
+    # Far to near, the far ones darker; each needle dark where it leaves
+    # its shoot and light at its tip, so a tuft is dark inside with light
+    # tips, as the photographs' (smooth, even needles read as a leaf).
+    # And darker toward the card's foot, inside the crown, lighter toward
+    # its tufted tips: a shade big enough to last into the far copies'
+    # blurred pictures, where single needles are gone.
+    top = max(max(n[2][1] for n in needles), 1e-6)
     for idx in np.argsort(zs):
         start, mid, end = needles[idx]
-        v = rng.uniform(0.8, 1.15) * (0.62 + 0.38 * (zs[idx] - lo) / max(hi - lo, 1e-6))
+        v = rng.uniform(0.8, 1.15) * (0.35 + 0.65 * (zs[idx] - lo) / max(hi - lo, 1e-6))
+        v *= 0.45 + 1.0 * min(max(end[1] / top, 0.0), 1.0) ** 1.3
         curved_needle(canvas, px(start), px(mid), px(end), h / 2600 * width * rng.uniform(0.85, 1.15),
-                      green * v, green * v * np.array([1.3, 1.3, 1.0]))
+                      green * v * 0.3, green * v * np.array([2.6, 2.6, 1.7]))
 
 
 def spruce_shoots(canvas: Canvas, rng, target, *, sides, needle_len):
@@ -779,7 +786,7 @@ def finish(canvases, roughness_range):
     return color, normal * 0.5 + 0.5, orm, alpha
 
 
-def write_atlas(stem: str, canvases, roughness_range, paint=False):
+def write_atlas(stem: str, canvases, roughness_range, paint=False, paint_mean=0.88):
     color, normal, orm, alpha = finish(canvases, roughness_range)
     # Hard-ish alpha for the cut-out test, its edge kept soft for mips.
     alpha = np.clip((alpha - 0.5) * 2.5 + 0.5, 0, 1)
@@ -790,7 +797,9 @@ def write_atlas(stem: str, canvases, roughness_range, paint=False):
     print("   average sRGB", (to_srgb(mean) * 255).round().astype(int))
     if paint:
         lum = luminance(color)
-        lum = lum / max(lum[alpha > 0.5].mean(), 1e-5) * 0.88
+        # Its average `paint_mean` of the colour it is painted: lower
+        # leaves room above for light tips, which would clip at white.
+        lum = lum / max(lum[alpha > 0.5].mean(), 1e-5) * paint_mean
         grey = to_srgb(np.repeat(np.clip(lum, 0, 1)[..., None], 3, -1) * 1.0)
         # The grey is a linear share: written as sRGB of it, as the colour
         # maps are read as sRGB.
@@ -878,7 +887,7 @@ def bake_needles():
     def pine(c, rng, i):
         sides = int(rng.integers(3, 5)) if i < COLUMNS else 2
         pine_shoots(c, rng, PINE, sides=sides, needle_len=0.15, width=9, every=0.0026, clumping=0.3)
-    write_atlas("needles_pine", cells(pine, 40), (0.3, 0.55), paint=True)
+    write_atlas("needles_pine", cells(pine, 40), (0.3, 0.55), paint=True, paint_mean=0.6)
     def spruce(c, rng, i):
         spruce_shoots(c, rng, SPRUCE, sides=int(rng.integers(3, 5)), needle_len=0.058)
     write_atlas("needles_spruce", cells(spruce, 41), (0.35, 0.6), paint=True)

@@ -1405,7 +1405,7 @@ impl TreeRecipe {
                     pocket_size: 6.0,
                     shade_thinning: 0.6,
                     translucency: 0.55,
-                    color: [0.2, 0.27, 0.12],
+                    color: [0.29, 0.4, 0.18],
                     // Lying half flat along the twigs, face up, so each tier
                     // is a pad lit on top and shaded under (the light
                     // following each card more than the crown).
@@ -2198,10 +2198,10 @@ impl TreeRecipe {
                 (twigs.count, twigs.start) = (16, 0.3);
                 let leaves = &mut recipe.leaves;
                 // Soft, drooping bundles in fans along the twigs, a fresh
-                // mid green.
-                (leaves.size, leaves.droop, leaves.clusters) = (1.35, 0.2, 4.6);
-                (leaves.flat, leaves.limb_start, leaves.top_lift) = (0.6, 0.35, 0.7);
-                leaves.color = [0.2, 0.3, 0.15];
+                // light green.
+                (leaves.size, leaves.droop, leaves.clusters) = (1.4, 0.2, 3.8);
+                (leaves.flat, leaves.limb_start, leaves.top_lift) = (0.45, 0.35, 0.7);
+                (leaves.color, leaves.translucency) = ([0.35, 0.5, 0.26], 0.6);
                 (leaves.pockets, leaves.shade_thinning) = (0.25, 0.6);
                 recipe
             }
@@ -2292,18 +2292,29 @@ impl TreeRecipe {
                 recipe.name = preset.name().to_owned();
                 recipe.set_height(5.0);
                 (recipe.trunk.radius, recipe.trunk.sink) = (0.07, 0.35);
-                // Whorls from near the ground, a few years' worth.
+                // Four whorls of clear, upturned shoots from near the
+                // ground, each a bottle brush of long needles all round it
+                // (cards along the shoot, crossed), with no twigs: a few
+                // years' growth.
+                recipe.levels.truncate(1);
                 let boughs = &mut recipe.levels[0];
-                (boughs.count, boughs.whorls) = (25, 5);
-                (boughs.start, boughs.bare_below, boughs.upward) = (0.15, 0.15, 0.35);
-                recipe.levels[1].count = 8;
+                (boughs.count, boughs.whorls) = (16, 4);
+                (boughs.start, boughs.bare_below) = (0.12, 0.12);
+                (boughs.angle, boughs.upward, boughs.gravity) = (65.0, 0.55, 0.0);
+                (boughs.length, boughs.radius) = (0.47, 0.4);
+                boughs.length_along =
+                    Curve::new(&[[0.0, 1.0], [0.4, 0.9], [0.8, 0.55], [1.0, 0.35]]);
                 let leaves = &mut recipe.leaves;
-                leaves.color = [0.17, 0.24, 0.14];
-                (leaves.size, leaves.clusters) = (0.32, 6.0);
+                leaves.color = [0.32, 0.47, 0.24];
+                (leaves.size, leaves.per_cluster, leaves.clusters) = (0.7, 2, 10.0);
+                (leaves.spread, leaves.droop, leaves.face_out) = (25.0, 0.0, 0.0);
+                (leaves.flat, leaves.crossed, leaves.limb_start) = (1.0, 1.0, 0.05);
+                (leaves.top_lift, leaves.top_scale) = (0.9, 1.0);
+                (leaves.pockets, leaves.shade_thinning) = (0.0, 0.0);
                 recipe.mesh.triangles = 20_000;
                 // Its stiff needle cards are as cheap near as far, so the
                 // farther copies keep fewer, to draw fewer layers.
-                for (lod, keep) in recipe.mesh.lods.iter_mut().zip([0.25, 0.16, 0.1]) {
+                for (lod, keep) in recipe.mesh.lods.iter_mut().zip([0.5, 0.3, 0.2]) {
                     lod.leaves = keep;
                 }
                 recipe
