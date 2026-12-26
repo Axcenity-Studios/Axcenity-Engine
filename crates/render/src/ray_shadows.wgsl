@@ -149,7 +149,7 @@ fn traced_in_block(block: vec2<i32>) -> vec2<i32> {
 // The world point the prepass drew at `pixel`, or w = 0 for the sky.
 fn world_at(pixel: vec2<i32>) -> vec4<f32> {
     let depth = textureLoad(depth_texture, pixel, 0);
-    if depth >= 1.0 {
+    if depth <= 0.0 {
         return vec4<f32>(0.0);
     }
     let size = vec2<f32>(rays.size.xy);
@@ -684,7 +684,7 @@ fn air_slice_distance(s: f32, reach: f32) -> f32 {
 // The way from the camera through the screen at `uv` (0 to 1, from the
 // top left).
 fn air_view_ray(uv: vec2<f32>) -> vec3<f32> {
-    let far = rays.inv_view_proj * vec4<f32>(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0, 1.0, 1.0);
+    let far = rays.inv_view_proj * vec4<f32>(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0, 0.0, 1.0);
     return normalize(far.xyz / far.w - rays.camera.xyz);
 }
 
