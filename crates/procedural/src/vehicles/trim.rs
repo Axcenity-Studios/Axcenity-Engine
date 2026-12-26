@@ -123,11 +123,24 @@ pub fn sedan_trim() -> Mesh {
             20,
         ),
     );
-    // Flush door handles on the shoulder line.
+    // Door handles under the shoulder line: a grip standing off the door
+    // between its two ends, over a dark cup pressed in for the fingers.
     for z in [-0.30, 0.62] {
         let (p, n) = sedan::surface(Zone::Side(z), 14.6);
-        let axes = [n, DVec3::Y, n.cross(DVec3::Y).normalize()];
-        side.add(Look::Chrome, blob(p, axes, [0.012, 0.016, 0.085], 4.0, 20));
+        let along = n.cross(DVec3::Y).normalize();
+        let up = along.cross(n).normalize();
+        side.add(
+            Look::Seam,
+            blob(p - n * 0.003, [n, up, along], [0.005, 0.026, 0.07], 2.6, 24),
+        );
+        let grip: Vec<DVec3> = (0..=12)
+            .map(|k| {
+                let t = k as f64 / 12.0 * 2.0 - 1.0;
+                let off = 0.018 * (1.0 - t.powi(6)) + 0.001;
+                p + along * (t * 0.085) + n * off + up * 0.006
+            })
+            .collect();
+        side.add(Look::Chrome, beam(&grip, &|_| 0.016, 0.011, n));
     }
     // The headlamps' two projectors each, deep in the dark housing: a
     // silvered bowl with a clear glass lens in a black ring.
@@ -186,6 +199,18 @@ pub fn sedan_trim() -> Mesh {
             .collect();
         side.add(Look::TailGlow, beam(&bar, &|_| 0.008, 0.01, DVec3::Z));
     }
+    // Red reflectors low in the rear bumper's corners.
+    let reflector: Vec<DVec3> = (0..=8)
+        .map(|k| {
+            let a = 0.7 + 0.22 * k as f64 / 8.0;
+            let (p, n) = sedan::surface(Zone::Rear(a), 8.6);
+            p + n * 0.002
+        })
+        .collect();
+    side.add(
+        Look::TailLens,
+        beam(&reflector, &|_| 0.022, 0.006, DVec3::Z),
+    );
     // The exhaust tip, under the rear bumper.
     let (tip, n) = sedan::surface(Zone::Rear(0.62), 7.5);
     let pipe = [
@@ -212,29 +237,55 @@ pub fn sedan_trim() -> Mesh {
             mesh.add(look, beam(&points, &|_| width, thick, DVec3::Z));
         };
     for row in [7.35, 7.85, 8.4] {
-        bars(row, 0.028, 0.55, Look::BlackPlastic, 0.008, 0.03, &mut side);
+        bars(row, 0.028, 0.57, Look::BlackPlastic, 0.008, 0.03, &mut side);
     }
     // The grille's slats, set back in its opening, with a bright strip
     // along its top.
-    for k in 0..7 {
-        let row = 10.7 + 0.88 * k as f64;
-        bars(row, 0.034, 0.28, Look::GlossBlack, 0.0045, 0.03, &mut side);
+    // Each slat runs on into the opening's side wall.
+    let edge = sedan::GRILLE_HALF + 0.006;
+    for k in 0..6 {
+        let row = 11.55 + 0.9 * k as f64;
+        bars(
+            row,
+            0.034,
+            edge,
+            Look::BlackPlastic,
+            0.0045,
+            0.03,
+            &mut side,
+        );
     }
-    bars(16.95, -0.002, 0.285, Look::Chrome, 0.01, 0.008, &mut side);
+    bars(
+        16.95,
+        -0.002,
+        sedan::GRILLE_HALF,
+        Look::Chrome,
+        0.01,
+        0.008,
+        &mut side,
+    );
     let mut mesh = side.mirrored_too();
-    // Number plates, front and back, in their frames.
-    let (front, fn_) = sedan::surface(Zone::Front(0.0), 12.0);
-    let (back, bn) = sedan::surface(Zone::Rear(0.0), 13.0);
-    for (center, n) in [(front + fn_ * 0.012, fn_), (back - bn * 0.004, bn)] {
+    // Number plates in their holders: the front one on the bumper bar
+    // under the grille, the back one in its recess in the boot lid.
+    let (front, front_out) = sedan::surface(Zone::Front(0.0), 10.0);
+    let (back, back_out) = sedan::surface(Zone::Rear(0.0), 15.0);
+    for (on, n) in [(front, front_out), (back - back_out * 0.012, back_out)] {
         let right = DVec3::Y.cross(n).normalize();
         let up = n.cross(right);
+        // The holder: a black tray from the body out to the plate.
         mesh.add(
             Look::BlackPlastic,
-            panel(center - n * 0.004, right, up, DVec2::new(0.275, 0.065)),
+            blob(
+                on + n * 0.004,
+                [right, up, n],
+                [0.272, 0.062, 0.010],
+                6.0,
+                24,
+            ),
         );
         mesh.add(
             Look::Plate,
-            panel(center, right, up, DVec2::new(0.26, 0.055)),
+            panel(on + n * 0.0145, right, up, DVec2::new(0.26, 0.055)),
         );
     }
     // Wipers lying along the foot of the windshield.

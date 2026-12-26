@@ -121,9 +121,12 @@ fn dash_section(x: f64) -> Vec<DVec2> {
     let v = DVec2::new;
     // The passenger's side reaches a little further back for the glove box.
     let reach = if x > 0.15 { 0.02 } else { 0.0 };
+    // Toward the doors the top drops and comes back, under the
+    // windshield's corners.
+    let corner = ((x.abs() - 0.5) / 0.3).clamp(0.0, 1.0);
     vec![
-        v(-0.93, 0.95),
-        v(-0.80, 0.935),
+        v(-0.93 + 0.1 * corner, 0.918 - 0.03 * corner),
+        v(-0.80 + 0.05 * corner, 0.93 - 0.02 * corner),
         v(-0.67, 0.91),
         v(-0.585 + reach, 0.888),
         v(-0.545 + reach, 0.866),
@@ -227,7 +230,7 @@ fn front_seat(x: f64, mesh: &mut Mesh) {
 /// The cabin's fittings, both sides.
 pub fn sedan_cabin() -> Mesh {
     let mut mesh = Mesh::default();
-    let xs: Vec<f64> = (0..=32).map(|k| -0.80 + 1.60 * k as f64 / 32.0).collect();
+    let xs: Vec<f64> = (0..=32).map(|k| -0.77 + 1.54 * k as f64 / 32.0).collect();
     mesh.extend(across(
         &xs,
         dash_section,
@@ -519,9 +522,9 @@ pub fn sedan_cabin() -> Mesh {
     // shelf, and a buckle by each seat.
     for side in [-1.0, 1.0] {
         let points = [
-            DVec3::new(side * 0.735, 1.19, 0.03),
-            DVec3::new(side * 0.745, 0.9, 0.045),
-            DVec3::new(side * 0.755, 0.62, 0.06),
+            DVec3::new(side * 0.64, 1.19, 0.03),
+            DVec3::new(side * 0.7, 0.95, 0.045),
+            DVec3::new(side * 0.74, 0.7, 0.06),
             DVec3::new(side * 0.76, 0.44, 0.065),
         ];
         mesh.add(Look::Belt, beam(&points, &|_| 0.046, 0.003, DVec3::X));
@@ -608,9 +611,9 @@ pub fn sedan_cabin() -> Mesh {
     mesh.add(
         Look::Carpet,
         blob(
-            DVec3::new(0.0, 0.99, 1.53),
+            DVec3::new(0.0, 0.985, 1.48),
             pitched(-3.0),
-            [0.72, 0.016, 0.27],
+            [0.6, 0.016, 0.21],
             6.0,
             24,
         ),
@@ -649,7 +652,7 @@ pub fn sedan_cabin() -> Mesh {
     mesh.add(
         Look::BlackPlastic,
         blob(
-            DVec3::new(0.0, 1.29, -0.30),
+            DVec3::new(0.0, 1.27, -0.29),
             pitched(0.0),
             [0.12, 0.035, 0.018],
             3.0,
@@ -659,19 +662,19 @@ pub fn sedan_cabin() -> Mesh {
     mesh.add(
         Look::BlackPlastic,
         beam(
-            &[DVec3::new(0.0, 1.32, -0.30), DVec3::new(0.0, 1.38, -0.27)],
+            &[DVec3::new(0.0, 1.295, -0.29), DVec3::new(0.0, 1.33, -0.25)],
             &|_| 0.02,
             0.02,
             DVec3::Z,
         ),
     );
-    for x in [-0.36, 0.36] {
+    for x in [-0.34, 0.34] {
         mesh.add(
             Look::Headliner,
             blob(
-                DVec3::new(x, 1.375, -0.12),
-                pitched(6.0),
-                [0.17, 0.012, 0.09],
+                DVec3::new(x, 1.345, -0.10),
+                pitched(-8.0),
+                [0.155, 0.012, 0.09],
                 4.0,
                 16,
             ),

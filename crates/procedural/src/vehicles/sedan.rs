@@ -23,11 +23,11 @@ pub const TYRE_WIDTH: f64 = 0.245;
 const HALF_WIDTH: f64 = 0.925;
 const NOSE: f64 = -2.36;
 const TAIL: f64 = 2.44;
-const FRONT_CORNER: f64 = 0.52;
-const REAR_CORNER: f64 = 0.45;
+const FRONT_CORNER: f64 = 0.55;
+const REAR_CORNER: f64 = 0.52;
 /// How square the plan's corners are (2 round, higher squarer).
-const FRONT_SQUARENESS: f64 = 2.3;
-const REAR_SQUARENESS: f64 = 2.5;
+const FRONT_SQUARENESS: f64 = 2.0;
+const REAR_SQUARENESS: f64 = 2.4;
 /// The underside's height and how far in the wheel wells reach.
 const FLOOR: f64 = 0.16;
 const WELL: f64 = 0.30;
@@ -56,6 +56,13 @@ const DOOR_FRAME: (f64, f64) = (DOOR_BACK - 0.035, DOOR_BACK + 0.012);
 /// Where the bumpers end at the sides.
 const FRONT_BUMPER_END: f64 = -1.79;
 const REAR_BUMPER_END: f64 = 1.79;
+/// Where the tail lamps start along the rear quarters, wrapping the
+/// corners.
+const TAIL_LAMP_SIDE: f64 = 1.62;
+
+/// How far round the nose (0 the middle, 1 the side) the grille reaches
+/// and the headlamps start: on a station, so its edge is straight.
+pub const GRILLE_HALF: f64 = 0.316;
 
 /// The panels, for gaps between them.
 mod panel {
@@ -91,7 +98,8 @@ mod panel {
 fn belt(z: f64) -> f64 {
     curve(
         &[
-            (-1.84, 0.79),
+            (-1.84, 0.75),
+            (-1.60, 0.79),
             (-1.41, 0.828),
             (-0.84, 0.892),
             (0.0, 0.912),
@@ -108,9 +116,10 @@ fn belt(z: f64) -> f64 {
 fn top(z: f64) -> f64 {
     curve(
         &[
-            (-1.84, 0.79),
-            (-1.40, 0.858),
-            (-1.05, 0.918),
+            (-1.84, 0.755),
+            (-1.60, 0.80),
+            (-1.40, 0.845),
+            (-1.05, 0.914),
             (COWL, 0.93),
             (-0.75, 1.095),
             (-0.50, 1.25),
@@ -123,8 +132,8 @@ fn top(z: f64) -> f64 {
             (1.15, 1.345),
             (1.40, 1.235),
             (1.60, 1.135),
-            (DECK, 1.05),
-            (1.95, 1.045),
+            (DECK, 1.035),
+            (1.95, 1.04),
             (2.01, 1.04),
         ],
         z,
@@ -205,7 +214,9 @@ struct Station {
 }
 
 fn side_half_width(z: f64) -> f64 {
-    HALF_WIDTH - 0.012 * ((z - 0.05) / 2.0).powi(2)
+    // Narrowing a little more toward the tail, so the rear tapers in plan.
+    let tail = ((z - 1.6) / 0.8).max(0.0);
+    HALF_WIDTH - 0.012 * ((z - 0.05) / 2.0).powi(2) - 0.035 * tail * tail
 }
 
 /// A rounded corner of the plan (a superellipse quadrant) at angle
@@ -296,6 +307,7 @@ fn stations() -> Vec<Station> {
         rear_end,
         COWL + 0.035,
         DECK - 0.04,
+        TAIL_LAMP_SIDE,
     ];
     for axle in [FRONT_AXLE, REAR_AXLE] {
         for edge in [-ARCH - 0.004, -ARCH + 0.004, ARCH - 0.004, ARCH + 0.004] {
@@ -389,15 +401,17 @@ fn side_ring(z: f64) -> [DVec2; RING] {
     ring[6] = lerp(v(-0.052, FLOOR + 0.022), v(-0.024, arch + 0.002));
     ring[7] = lerp(v(-0.04, SILL), v(-0.009, arch + 0.011));
     // The side from the sill up: pressed up over an arch.
+    // A lower character line, the hollow above it that catches the light,
+    // and the shoulder crease.
     let nominal = [
         v(-0.05, SILL + 0.03),
-        v(-0.044, 0.29),
-        v(-0.034, 0.31),
-        v(-0.014, 0.42),
-        v(-0.002, 0.55),
-        v(0.0, crease - 0.06),
-        v(0.012, crease),
-        v(-0.004, crease + 0.008),
+        v(-0.036, 0.30),
+        v(-0.012, 0.38),
+        v(0.004, 0.44),
+        v(-0.013, 0.56),
+        v(-0.003, crease - 0.06),
+        v(0.009, crease),
+        v(-0.004, crease + 0.01),
         v(-0.013, belt - 0.055),
     ];
     let lifted_to = (crease - 0.01).max(arch + 0.09);
@@ -441,23 +455,25 @@ fn side_ring(z: f64) -> [DVec2; RING] {
 fn front_ring() -> [DVec2; RING] {
     let v = DVec2::new;
     let mut ring = side_ring(NOSE + FRONT_CORNER);
+    // Its face: the bumper standing furthest out at the plate, then the
+    // bonnet sloping down to meet it over a long curve.
     let face = [
         v(-0.20, 0.17),
-        v(-0.16, 0.20),
-        v(-0.10, 0.24),
-        v(-0.06, 0.29),
-        v(-0.03, 0.35),
-        v(-0.01, 0.41),
-        v(0.0, 0.47),
-        v(-0.015, 0.52),
-        v(-0.04, 0.565),
-        v(-0.075, 0.61),
-        v(-0.115, 0.65),
-        v(-0.16, 0.69),
-        v(-0.21, 0.725),
-        v(-0.26, 0.75),
-        v(-0.31, 0.765),
-        v(-0.36, 0.775),
+        v(-0.15, 0.20),
+        v(-0.09, 0.24),
+        v(-0.05, 0.29),
+        v(-0.02, 0.35),
+        v(0.0, 0.41),
+        v(0.0, 0.46),
+        v(-0.012, 0.51),
+        v(-0.035, 0.555),
+        v(-0.07, 0.60),
+        v(-0.115, 0.64),
+        v(-0.165, 0.675),
+        v(-0.22, 0.70),
+        v(-0.28, 0.72),
+        v(-0.34, 0.735),
+        v(-0.40, 0.745),
     ];
     for p in &mut ring[..6] {
         *p = v(p.x, FLOOR);
@@ -474,23 +490,25 @@ fn front_ring() -> [DVec2; RING] {
 fn rear_ring() -> [DVec2; RING] {
     let v = DVec2::new;
     let mut ring = side_ring(TAIL - REAR_CORNER);
+    // Its face: a bumper standing out below, stepping in at its top, the
+    // boot lid leaning in above it to a lip along the deck's edge.
     let face = [
         v(-0.20, 0.20),
-        v(-0.13, 0.25),
-        v(-0.07, 0.30),
-        v(-0.035, 0.36),
-        v(-0.012, 0.44),
-        v(-0.002, 0.52),
-        v(0.0, 0.60),
-        v(0.0, 0.66),
-        v(0.0, 0.72),
-        v(-0.002, 0.79),
-        v(-0.006, 0.85),
-        v(-0.012, 0.905),
-        v(-0.022, 0.95),
-        v(-0.036, 0.985),
-        v(-0.07, 1.005),
-        v(-0.13, 1.012),
+        v(-0.12, 0.25),
+        v(-0.06, 0.30),
+        v(-0.02, 0.36),
+        v(0.0, 0.43),
+        v(0.008, 0.50),
+        v(0.004, 0.555),
+        v(-0.022, 0.59),
+        v(-0.032, 0.66),
+        v(-0.042, 0.74),
+        v(-0.056, 0.81),
+        v(-0.075, 0.87),
+        v(-0.098, 0.925),
+        v(-0.116, 0.975),
+        v(-0.126, 1.022),
+        v(-0.17, 1.038),
     ];
     ring[3..6].copy_from_slice(&[v(-WELL, FLOOR), v(-0.20, FLOOR), v(-0.15, FLOOR)]);
     ring[6..22].copy_from_slice(&face);
@@ -640,21 +658,22 @@ fn region(stations: &[Station], i: usize, j: usize) -> Option<Region> {
             6 => Region::plain(Look::BlackPlastic, DIFFUSER),
             7..=8 if a < 0.56 => intake,
             k if (8..=10).contains(&k) && (0.64..0.86).contains(&a) => intake,
-            k if k == 10 && a < 0.25 => grille,
-            k if (11..=16).contains(&k) && a < 0.29 => grille,
-            k if (15..=17).contains(&k) && a >= 0.31 => headlamp,
+            k if (11..=16).contains(&k) && a < GRILLE_HALF => grille,
+            k if (15..=17).contains(&k) && a >= GRILLE_HALF => headlamp,
             19.. => paint(HOOD),
             _ => paint(FRONT_BUMPER),
         },
         Zone::Rear(a) => match k {
             0..=5 => under,
             6..=7 => Region::plain(Look::BlackPlastic, DIFFUSER),
-            k if (12..=14).contains(&k) && a < 0.17 => Region {
+            // The boot lid: between the lamps down to under the plate,
+            // above them out to the corners, as one shape.
+            k if (14..=15).contains(&k) && a < 0.19 => Region {
                 flange_look: Look::Paint,
                 ..Region::recessed(Look::Paint, PLATE, 0.012, Look::Paint)
             },
-            k if (16..=17).contains(&k) && a >= 0.22 => tail_lamp,
-            17 => black(TRIM),
+            k if (15..=17).contains(&k) && a >= 0.22 => tail_lamp,
+            k if k >= 13 && a < 0.22 => paint(TRUNK),
             18.. => paint(TRUNK),
             _ => paint(REAR_BUMPER),
         },
@@ -677,7 +696,7 @@ fn region(stations: &[Station], i: usize, j: usize) -> Option<Region> {
                 0..=4 if arched => Region::plain(Look::Underbody, LINER),
                 0..=5 if !arched => under,
                 _ if z < FRONT_BUMPER_END && (15..=17).contains(&k) => headlamp,
-                _ if z > REAR_BUMPER_END && (16..=17).contains(&k) => tail_lamp,
+                _ if z > TAIL_LAMP_SIDE && (16..=17).contains(&k) => tail_lamp,
                 _ if z < FRONT_BUMPER_END && k < 19 => paint(FRONT_BUMPER),
                 _ if z > REAR_BUMPER_END && k < 16 => paint(REAR_BUMPER),
                 k if (5..=8).contains(&k) && !arched => paint(ROCKER),
@@ -691,7 +710,7 @@ fn region(stations: &[Station], i: usize, j: usize) -> Option<Region> {
                 19 => paint(body),
                 20 if glass => black(TRIM),
                 20 => paint(if z < DOOR_FRONT { FENDER } else { QUARTER }),
-                21 if glass => Region {
+                21 if z > MIRROR_SAIL && z < GLASS_BACK => Region {
                     gap: 0.002,
                     flange: 0.008,
                     ..Region::plain(Look::Chrome, WINDOW_CHROME)
@@ -773,10 +792,10 @@ pub fn body() -> Mesh {
 /// sills, door cards and pillar trims below the glass, the headliner
 /// over the roof, all a little inside the shell so every panel is
 /// trimmed from inside. The windows are left open.
-pub(super) fn lining() -> Mesh {
+pub fn lining() -> Mesh {
     let (grid, stations) = grid();
     let inside = |i: usize| match (stations[i].zone, stations[i + 1].zone) {
-        (Zone::Side(a), Zone::Side(b)) => a >= COWL && b <= DECK,
+        (Zone::Side(a), Zone::Side(b)) => a >= COWL + 0.035 && b <= DECK - 0.04,
         _ => false,
     };
     shell::lining(&grid, 0.035, |i, j| {
@@ -785,6 +804,25 @@ pub(super) fn lining() -> Mesh {
         }
         let r = region(&stations, i, j)?;
         if matches!(r.look, Look::Glass | Look::TintedGlass) {
+            return None;
+        }
+        // Over a wheel the tub is lined, but not the arch's lip round it,
+        // which would stand out into the arch.
+        let arched = |i: usize| match stations[i].zone {
+            Zone::Side(z) => arch(z) > FLOOR + 1e-6,
+            _ => false,
+        };
+        if (arched(i) || arched(i + 1)) && (UNDER_ROWS + 5..UNDER_ROWS + 12).contains(&j) {
+            return None;
+        }
+        // Nor the twisted cells where an arch starts, low down.
+        let arch_starts = |i: usize| match stations[i].zone {
+            Zone::Side(z) => [FRONT_AXLE, REAR_AXLE]
+                .iter()
+                .any(|axle| ((z - axle).abs() - ARCH).abs() < 0.04),
+            _ => false,
+        };
+        if (arch_starts(i) || arch_starts(i + 1)) && j < UNDER_ROWS + 12 {
             return None;
         }
         Some(match j {

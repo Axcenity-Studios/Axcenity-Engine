@@ -56,6 +56,9 @@ pub struct Region {
     pub walled: bool,
 }
 
+/// How far each side of a panel gap its soft dark band reaches, metres.
+const SEAM_SHADE: f64 = 0.009;
+
 impl Region {
     /// A painted panel, 4 mm from its neighbours with a dark return.
     pub fn panel(panel: u16) -> Region {
@@ -108,7 +111,7 @@ impl Region {
             look,
             panel,
             inset: depth,
-            gap: 0.002,
+            gap: 0.0,
             flange: 0.0,
             flange_look: wall,
             cavity: 0.0,
@@ -138,7 +141,8 @@ pub fn normals(grid: &Grid) -> Vec<DVec3> {
             }
         }
     }
-    sum.iter()
+    let mut out: Vec<Option<DVec3>> = sum
+        .iter()
         .zip(&grid.points)
         .map(|(&n, p)| {
             let n = if p.x.abs() < 1e-7 {
@@ -146,9 +150,25 @@ pub fn normals(grid: &Grid) -> Vec<DVec3> {
             } else {
                 n
             };
-            n.try_normalize().unwrap_or(DVec3::Y)
+            n.try_normalize()
         })
-        .collect()
+        .collect();
+    // A point only collapsed cells touch (a wheel well folded flat where
+    // there's no wheel) takes the nearest row's normal on its station.
+    for i in 0..s {
+        for j in 0..r {
+            if out[i * r + j].is_some() {
+                continue;
+            }
+            let near = (1..r).find_map(|d| {
+                let below = j.checked_sub(d).and_then(|jj| out[i * r + jj]);
+                let above = (j + d < r).then(|| out[i * r + j + d]).flatten();
+                below.or(above)
+            });
+            out[i * r + j] = near;
+        }
+    }
+    out.into_iter().map(|n| n.unwrap_or(DVec3::Y)).collect()
 }
 
 /// A cell's corners, anticlockwise seen from outside: up its station to
@@ -239,6 +259,7 @@ pub fn skin(grid: &Grid, region: impl Fn(usize, usize) -> Option<Region>) -> Mes
     };
     let mut bodies: BTreeMap<Look, Body> = BTreeMap::new();
     let mut flanges: BTreeMap<Look, Body> = BTreeMap::new();
+    let mut shades: BTreeMap<Look, Body> = BTreeMap::new();
     // One copy of each corner per region, shared by its cells.
     let mut index: BTreeMap<((Look, u16), usize), u32> = BTreeMap::new();
     for i in 0..s - 1 {
@@ -363,12 +384,33 @@ pub fn skin(grid: &Grid, region: impl Fn(usize, usize) -> Option<Region>) -> Mes
                     flange
                         .indices
                         .extend([base, base + 2, base + 1, base, base + 3, base + 2]);
+                    // A faint dark band over the gap's lips, wider than the
+                    // gap: from far off, where the gap is thinner than a
+                    // pixel and would break into dots, it still reads as a
+                    // soft dark line.
+                    if here.flange_look == Look::Seam {
+                        let lift = 0.0015;
+                        let (inner, outer) = (SEAM_SHADE - here.gap / 2.0, here.gap / 2.0);
+                        let shade = shades.entry(Look::SeamShade).or_default();
+                        let base = shade.positions.len() as u32;
+                        for (v, nv) in [
+                            (p + np * lift - out * inner, np),
+                            (q + nq * lift - out * inner, nq),
+                            (q + nq * lift + out * outer, nq),
+                            (p + np * lift + out * outer, np),
+                        ] {
+                            push(shade, v, nv, uv(v, nv));
+                        }
+                        shade
+                            .indices
+                            .extend([base, base + 2, base + 1, base, base + 3, base + 2]);
+                    }
                 }
             }
         }
     }
     let mut mesh = Mesh::default();
-    for (look, body) in bodies.into_iter().chain(flanges) {
+    for (look, body) in bodies.into_iter().chain(flanges).chain(shades) {
         mesh.add(look, body);
     }
     mesh
@@ -468,7 +510,14 @@ pub fn lining(grid: &Grid, depth: f64, look: impl Fn(usize, usize) -> Option<Loo
                 .enumerate()
             {
                 let n = normals[ii * r + jj];
-                let p = grid.at(ii, jj) - n * depth;
+                let on = grid.at(ii, jj);
+                let mut p = on - n * depth;
+                // Where a twisted cell (a wheel arch starting) leans the
+                // normal, still keep the lining in from the side.
+                let keep_in = depth * 0.6 * n.x.abs();
+                if p.x.abs() > on.x.abs() - keep_in {
+                    p.x = on.x.signum() * (on.x.abs() - keep_in).max(0.0);
+                }
                 at[k] = p;
                 ids[k] = *index
                     .entry((look, ii * r + jj))
