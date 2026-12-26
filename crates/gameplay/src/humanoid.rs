@@ -1044,6 +1044,13 @@ impl Humanoids {
                 from_script: false,
             });
         }
+        // What its movement did (vault, hang, slide...), for animation's
+        // post-pass to place hands, feet and head by.
+        if let Some(live) = pieces.animator.and_then(|id| world.animator_mut(id)) {
+            live.movement = pieces
+                .controller
+                .and_then(|controller| controllers.movement(controller));
+        }
         let state = self.states.0.borrow().get(&humanoid).copied();
         let path = pieces
             .animator
