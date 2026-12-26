@@ -264,6 +264,39 @@ fn lanterns_shine_from_inside_their_glass_and_cylinders_up_and_down_the_wall() {
     let inside = |p: Vec3| p.y > low.y && p.y < high.y && p.z > low.z && p.z < high.z;
     assert!(lights.iter().all(|l| inside(l.at)));
     assert!(lights.iter().any(|l| l.at.x < 10.0) && lights.iter().any(|l| l.at.x > 10.0));
+    // Each lantern's own cap and pan cast it no shadow (they'd throw
+    // hard wedges up and down the wall), but a mailbox under it does.
+    let (blocks, lights) = by_door_of("Door", &everything());
+    let nearest = |at: Vec3, name: &str| {
+        blocks
+            .iter()
+            .filter(|b| b.name.starts_with(name))
+            .map(|b| {
+                let local = b.rotation.inverse() * (at - b.center);
+                (local - local.clamp(-b.size / 2.0, b.size / 2.0)).length()
+            })
+            .fold(f32::MAX, f32::min)
+    };
+    let farthest = |at: Vec3, name: &str| {
+        blocks
+            .iter()
+            .filter(|b| b.name == name)
+            .flat_map(corners)
+            .map(|c| c.distance(at))
+            .filter(|&d| d < 1.0)
+            .fold(0.0, f32::max)
+    };
+    let under_mailbox = lights
+        .iter()
+        .filter(|l| nearest(l.at, "Mailbox") < 2.0)
+        .count();
+    let gaps: Vec<f32> = lights.iter().map(|l| nearest(l.at, "Mailbox")).collect();
+    assert_eq!(under_mailbox, 1, "{gaps:?}");
+    for light in &lights {
+        let start = light.shadow_start as f32;
+        assert!(start > farthest(light.at, "LanternCap"), "{start}");
+        assert!(start < nearest(light.at, "Mailbox"), "{start}");
+    }
     let (_, lights) = by_door_of("Door", &[("PorchLight", light("Cylinder"))]);
     assert_eq!(lights.len(), 2);
     // Up and down, leant a little into the wall (+Z).
