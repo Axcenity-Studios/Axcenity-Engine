@@ -1,0 +1,352 @@
+//! Built-in vehicles: sizes, closed bodies, every part where it belongs.
+
+use crate::vehicles::{self, Look};
+
+#[test]
+fn every_built_in_vehicle_is_made_at_its_real_size() {
+    for kind in vehicles::KINDS {
+        let vehicle = (kind.build)();
+        let (mut lo, mut hi) = ([f32::MAX; 3], [f32::MIN; 3]);
+        for (look, body) in &vehicle.body.bodies {
+            if *look == Look::Paint {
+                for p in &body.positions {
+                    for k in 0..3 {
+                        lo[k] = lo[k].min(p[k]);
+                        hi[k] = hi[k].max(p[k]);
+                    }
+                }
+            }
+        }
+        let size = [0, 1, 2].map(|k| hi[k] - lo[k]);
+        eprintln!("{}: {size:?}", kind.name);
+        assert!(size[2] > 3.0 && size[2] < 13.0, "{}", kind.name);
+        assert!(size[0] > 1.5 && size[0] < 2.7, "{}", kind.name);
+    }
+}
+
+/// Writes each vehicle as an OBJ with a group per look, for looking at
+/// outside the engine: `cargo test -p axcenity-procedural dump_vehicles
+/// -- --ignored`.
+#[test]
+#[ignore]
+fn dump_vehicles() {
+    use std::fmt::Write;
+    for kind in vehicles::KINDS {
+        let vehicle = (kind.build)();
+        let mut parts = vec![("body", vehicle.body.clone())];
+        parts.push(("wheel", vehicle.wheel.clone()));
+        parts.push(("steering", vehicle.steering_wheel.clone()));
+        for (part, mesh) in parts {
+            let mut obj = String::new();
+            let mut base = 1;
+            for (look, body) in &mesh.bodies {
+                writeln!(obj, "g {}", look.name()).unwrap();
+                for p in &body.positions {
+                    writeln!(obj, "v {} {} {}", p[0], p[1], p[2]).unwrap();
+                }
+                for n in &body.normals {
+                    writeln!(obj, "vn {} {} {}", n[0], n[1], n[2]).unwrap();
+                }
+                for t in body.indices.chunks_exact(3) {
+                    let [a, b, c] = [t[0], t[1], t[2]].map(|i| i as usize + base);
+                    writeln!(obj, "f {a}//{a} {b}//{b} {c}//{c}").unwrap();
+                }
+                base += body.positions.len();
+            }
+            let path = std::env::temp_dir().join(format!("vehicle_{}_{part}.obj", kind.name));
+            std::fs::write(&path, obj).unwrap();
+            eprintln!("{} triangles -> {}", mesh.triangles(), path.display());
+        }
+    }
+}
+
+/// Each vehicle's files load back as models the size their MeshParts
+/// are given, centred, the body with the pieces it collides as.
+#[test]
+fn every_built_in_vehicle_s_files_load_at_their_parts_sizes() {
+    use axcenity_core::{ClassName, Value, Vector3, World};
+    for kind in vehicles::KINDS {
+        let vehicle = (kind.build)();
+        let files = vehicles::place::files(&vehicle);
+        // The model files' folder, with the cabin's maps beside them.
+        let folder = std::env::temp_dir().join(format!("vehicle-files-{}", kind.name));
+        let maps = folder.join(vehicles::place::TEXTURES_FOLDER);
+        std::fs::create_dir_all(&maps).unwrap();
+        let built_in =
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/vehicles/textures");
+        for name in vehicles::place::texture_files() {
+            std::fs::copy(built_in.join(&name), maps.join(&name)).unwrap();
+        }
+        let mut world = World::new();
+        let model = vehicles::place::build(
+            &mut world,
+            &vehicle,
+            "assets/vehicles/Test",
+            Vector3::new(0.0, 0.0, 0.0),
+        );
+        world.set_parent(model, Some(world.workspace())).unwrap();
+        for (name, bytes) in &files {
+            let loaded =
+                axcenity_assets::load_model(bytes, &folder, axcenity_assets::ModelFormat::Gltf)
+                    .unwrap_or_else(|e| panic!("{} {name}: {e}", kind.name));
+            for k in 0..3 {
+                assert!(
+                    loaded.center[k].abs() < 0.02,
+                    "{} {name} is off its middle: {:?}",
+                    kind.name,
+                    loaded.center
+                );
+            }
+            let mesh_id = format!("assets/vehicles/Test/{name}");
+            let parts: Vec<_> = world
+                .descendants_iter(model)
+                .filter(|&id| {
+                    world
+                        .get(id)
+                        .and_then(|i| i.property("MeshId"))
+                        .and_then(Value::as_str)
+                        == Some(mesh_id.as_str())
+                })
+                .collect();
+            assert!(
+                !parts.is_empty(),
+                "{} has no part showing {name}",
+                kind.name
+            );
+            for id in parts {
+                let size = world
+                    .get(id)
+                    .and_then(|i| i.property("Size"))
+                    .and_then(Value::as_vector3)
+                    .unwrap();
+                for (k, s) in [size.x, size.y, size.z].into_iter().enumerate() {
+                    assert!(
+                        (s - loaded.size[k]).abs() < 0.02,
+                        "{} {name}: part {size:?} file {:?}",
+                        kind.name,
+                        loaded.size
+                    );
+                }
+            }
+            if *name == vehicles::place::BODY_FILE {
+                assert!(
+                    !loaded.collision.is_empty(),
+                    "{}'s body collides as its pieces",
+                    kind.name
+                );
+            }
+        }
+        let count = |class: ClassName| {
+            world
+                .descendants_iter(model)
+                .filter(|&id| world.get(id).is_some_and(|i| i.class() == class))
+                .count()
+        };
+        assert_eq!(count(ClassName::VehicleSeat), 1);
+        assert_eq!(count(ClassName::Seat), vehicle.seats.len() - 1);
+        assert_eq!(count(ClassName::VehicleWheel), vehicle.wheels.len());
+        assert_eq!(count(ClassName::ProximityPrompt), vehicle.seats.len());
+    }
+}
+
+/// Whether a ray from `from` along axis `axis` (0 X, 1 Y, 2 Z) the way
+/// `sign` says meets one of `triangles`, each found through a grid of the
+/// two other axes.
+struct Shell {
+    cells: std::collections::HashMap<(i32, i32, usize), Vec<usize>>,
+    triangles: Vec<[glam::DVec3; 3]>,
+}
+
+const CELL: f64 = 0.04;
+
+impl Shell {
+    fn of(mesh: &vehicles::Mesh) -> Shell {
+        let mut triangles = Vec::new();
+        for (_, body) in &mesh.bodies {
+            let p = |i: u32| {
+                let v = body.positions[i as usize];
+                glam::DVec3::new(v[0].into(), v[1].into(), v[2].into())
+            };
+            for t in body.indices.chunks(3) {
+                triangles.push([p(t[0]), p(t[1]), p(t[2])]);
+            }
+        }
+        let mut cells: std::collections::HashMap<(i32, i32, usize), Vec<usize>> =
+            Default::default();
+        for (n, t) in triangles.iter().enumerate() {
+            for axis in 0..3 {
+                let (a, b) = ((axis + 1) % 3, (axis + 2) % 3);
+                let lo = |k: usize| t.iter().map(|p| p[k]).fold(f64::MAX, f64::min);
+                let hi = |k: usize| t.iter().map(|p| p[k]).fold(f64::MIN, f64::max);
+                for i in (lo(a) / CELL).floor() as i32..=(hi(a) / CELL).floor() as i32 {
+                    for j in (lo(b) / CELL).floor() as i32..=(hi(b) / CELL).floor() as i32 {
+                        cells.entry((i, j, axis)).or_default().push(n);
+                    }
+                }
+            }
+        }
+        Shell { cells, triangles }
+    }
+
+    fn hit(&self, from: glam::DVec3, axis: usize, sign: f64) -> bool {
+        let (a, b) = ((axis + 1) % 3, (axis + 2) % 3);
+        let key = (
+            (from[a] / CELL).floor() as i32,
+            (from[b] / CELL).floor() as i32,
+            axis,
+        );
+        let mut dir = glam::DVec3::ZERO;
+        dir[axis] = sign;
+        // From a little behind, so a point on the shell itself (a
+        // lining's edge meeting it) counts as inside.
+        let from = from - dir * 0.004;
+        self.cells.get(&key).is_some_and(|list| {
+            list.iter().any(|&n| {
+                // Möller–Trumbore.
+                let [p0, p1, p2] = self.triangles[n];
+                let (e1, e2) = (p1 - p0, p2 - p0);
+                let h = dir.cross(e2);
+                let det = e1.dot(h);
+                if det.abs() < 1e-12 {
+                    return false;
+                }
+                let s = from - p0;
+                let u = s.dot(h) / det;
+                let q = s.cross(e1);
+                let v = dir.dot(q) / det;
+                let t = e2.dot(q) / det;
+                (-1e-9..=1.0 + 1e-9).contains(&u) && v >= -1e-9 && u + v <= 1.0 + 1e-9 && t > 0.0
+            })
+        })
+    }
+}
+
+impl Shell {
+    /// Whether `p` lies on the shell (within `reach`): the edge of a
+    /// lining where it meets the shell.
+    fn touches(&self, p: glam::DVec3, reach: f64) -> bool {
+        (0..3).any(|axis| {
+            let (a, b) = ((axis + 1) % 3, (axis + 2) % 3);
+            let key = (
+                (p[a] / CELL).floor() as i32,
+                (p[b] / CELL).floor() as i32,
+                axis,
+            );
+            self.cells.get(&key).is_some_and(|list| {
+                list.iter()
+                    .any(|&n| closest(p, self.triangles[n]).distance(p) < reach)
+            })
+        })
+    }
+}
+
+/// The point of triangle `t` closest to `p` (Ericson, Real-Time Collision
+/// Detection, 5.1.5).
+fn closest(p: glam::DVec3, t: [glam::DVec3; 3]) -> glam::DVec3 {
+    let [a, b, c] = t;
+    let (ab, ac, ap) = (b - a, c - a, p - a);
+    let (d1, d2) = (ab.dot(ap), ac.dot(ap));
+    if d1 <= 0.0 && d2 <= 0.0 {
+        return a;
+    }
+    let bp = p - b;
+    let (d3, d4) = (ab.dot(bp), ac.dot(bp));
+    if d3 >= 0.0 && d4 <= d3 {
+        return b;
+    }
+    let vc = d1 * d4 - d3 * d2;
+    if vc <= 0.0 && d1 >= 0.0 && d3 <= 0.0 {
+        return a + ab * (d1 / (d1 - d3));
+    }
+    let cp = p - c;
+    let (d5, d6) = (ab.dot(cp), ac.dot(cp));
+    if d6 >= 0.0 && d5 <= d6 {
+        return c;
+    }
+    let vb = d5 * d2 - d1 * d6;
+    if vb <= 0.0 && d2 >= 0.0 && d6 <= 0.0 {
+        return a + ac * (d2 / (d2 - d6));
+    }
+    let va = d3 * d6 - d5 * d4;
+    if va <= 0.0 && (d4 - d3) >= 0.0 && (d5 - d6) >= 0.0 {
+        return b + (c - b) * ((d4 - d3) / ((d4 - d3) + (d5 - d6)));
+    }
+    let denom = 1.0 / (va + vb + vc);
+    a + ab * (vb * denom) + ac * (vc * denom)
+}
+
+#[test]
+fn nothing_inside_the_sedan_comes_through_its_body() {
+    let shell = Shell::of(&vehicles::sedan::body());
+    let mut inside = vehicles::cabin::sedan_cabin();
+    inside.extend(vehicles::sedan::lining());
+    inside.extend(vehicles::cabin::steering_wheel().0);
+    let mut outside = Vec::new();
+    for (look, body) in &inside.bodies {
+        for v in &body.positions {
+            let p = glam::DVec3::new(v[0].into(), v[1].into(), v[2].into());
+            // Up through the roof or glass, out through the side it's on,
+            // and down through the floor.
+            let side = if p.x < 0.0 { -1.0 } else { 1.0 };
+            let within = shell.hit(p, 1, 1.0) && shell.hit(p, 1, -1.0) && shell.hit(p, 0, side);
+            if !within && !shell.touches(p, 0.003) {
+                outside.push((*look, p));
+            }
+        }
+    }
+    if let Ok(path) = std::env::var("ZZ_OUTSIDE") {
+        let list: String = outside
+            .iter()
+            .map(|(look, p)| format!("{look:?} {:.3} {:.3} {:.3}\n", p.x, p.y, p.z))
+            .collect();
+        std::fs::write(path, list).unwrap();
+    }
+    // Where they are, look by look.
+    let mut by_look: std::collections::BTreeMap<Look, (usize, glam::DVec3, glam::DVec3)> =
+        Default::default();
+    for (look, p) in &outside {
+        let e = by_look
+            .entry(*look)
+            .or_insert((0, glam::DVec3::MAX, glam::DVec3::MIN));
+        e.0 += 1;
+        e.1 = e.1.min(*p);
+        e.2 = e.2.max(*p);
+    }
+    let shown: Vec<String> = by_look
+        .iter()
+        .map(|(look, (n, lo, hi))| format!("{look:?} x{n} from {lo:.3} to {hi:.3}"))
+        .collect();
+    assert!(
+        outside.is_empty(),
+        "{} points outside: {shown:?}",
+        outside.len()
+    );
+}
+
+/// The sedan's body shell is the same on both sides: every point of each
+/// look has its mirror image across the middle.
+#[test]
+fn the_sedans_body_is_the_same_on_both_sides() {
+    use std::collections::BTreeSet;
+    let mesh = vehicles::sedan::body();
+    let key = |p: [f32; 3]| {
+        let q = |v: f32| (v * 2000.0).round() as i64;
+        (q(p[0]), q(p[1]), q(p[2]))
+    };
+    let mut unmatched = Vec::new();
+    for (look, body) in &mesh.bodies {
+        let points: BTreeSet<_> = body.positions.iter().map(|&p| key(p)).collect();
+        let missing = body
+            .positions
+            .iter()
+            .filter(|p| !points.contains(&key([-p[0], p[1], p[2]])))
+            .count();
+        if missing > 0 {
+            unmatched.push(format!("{look:?}: {missing} of {}", body.positions.len()));
+        }
+    }
+    assert!(
+        unmatched.is_empty(),
+        "points with no mirror image: {unmatched:?}"
+    );
+}

@@ -587,6 +587,23 @@ ambient occlusion packed into one. Licence: CC0 1.0 Universal
   (https://ambientcg.com/view?id=Rocks006): ballast_color.jpg,
   ballast_normal.jpg, ballast_rough_ao.jpg.
 
+Vehicle cabin photographs
+-------------------------
+assets/vehicles/textures/ (built into the editor and written into a project
+with a built-in vehicle's model files) are baked by bake.py from ambientCG's
+1K maps: the colour brought to a light grey to be tinted, the OpenGL normal
+map, and occlusion, roughness and metalness packed into one. Licence:
+CC0 1.0 Universal (https://creativecommons.org/publicdomain/zero/1.0/).
+- Fabric 082 A from ambientCG by Lennart Demes
+  (https://ambientcg.com/view?id=Fabric082A): seat_fabric_color.jpg,
+  seat_fabric_normal.jpg, seat_fabric_orm.jpg.
+- Leather 026 from ambientCG by Lennart Demes
+  (https://ambientcg.com/view?id=Leather026): soft_grain_color.jpg,
+  soft_grain_normal.jpg, soft_grain_orm.jpg.
+- Carpet 016 from ambientCG by Lennart Demes
+  (https://ambientcg.com/view?id=Carpet016): car_carpet_color.jpg,
+  car_carpet_normal.jpg, car_carpet_orm.jpg.
+
 Footstep sounds
 ---------------
 assets/sounds/footsteps/ (built into the editor and the player, played as

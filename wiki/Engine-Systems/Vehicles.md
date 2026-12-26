@@ -2,13 +2,14 @@
 title: Vehicles
 type: system
 status: current
-verified: 2026-12-21
+verified: 2026-12-25
 source:
   - crates/physics/src/vehicles.rs
   - crates/core/src/vehicle_preset.rs
   - crates/editor-tools/src/vehicle.rs
   - crates/editor/src/app/vehicles.rs
   - crates/scene/src/particles/wheels.rs
+  - crates/procedural/src/vehicles.rs
 docs:
   - documentation/learn/vehicles.md
   - docs/architecture/physics.md
@@ -23,7 +24,7 @@ Ray-cast vehicle simulation, built-in driving presets, one-click `Make Drivable`
 ## Architecture
 
 - **Data model (`crates/core/src/class.rs`, `crates/core/src/vehicle_preset.rs`)**:
-  - `VehicleSeat`: extends `Seat` with `Throttle`, `Steer`, `HandBrake`, `MaxSpeed`, `Torque`, `TurnSpeed`, `SteerAngle`, `Gears`, `IdleRpm`, `RedlineRpm`, `Ackermann`, `SteerAtSpeed`, `AntiRoll`, `BodyRoll`, `BrakeStrength`, `CenterOfMassOffset`, and `VehiclePreset`.
+  - `VehicleSeat`: extends `Seat` with `Throttle`, `Steer`, `HandBrake`, `MaxSpeed`, `Torque`, `TurnSpeed`, `SteerAngle`, `Gears`, `IdleRpm`, `RedlineRpm`, `Ackermann`, `SteerAtSpeed`, `AntiRoll`, `BodyRoll`, `BrakeStrength`, `CenterOfMassOffset`, `SteeringWheel` (a part turned round its own Z as the car steers, `SteeringRatio` times the wheels' angle), and `VehiclePreset`.
   - `VEHICLE_PRESETS`: five coordinated presets (`Classic`, `Car`, `Truck`, `Sports`, `OffRoad`) applied atomically via `World::set_property` when `VehiclePreset` changes.
   - `VehicleWheel`: relative attachment point on the chassis (`Position`, `Orientation`), `Radius`, `SuspensionRestLength`, `SuspensionStiffness`, `SuspensionDamping`, `Friction`, `Steers`, `Driven`, `Brakes`, `WheelPart`, and `WheelPartOrientation`.
 - **Physics solver (`crates/physics/src/vehicles.rs`)**:
@@ -33,6 +34,10 @@ Ray-cast vehicle simulation, built-in driving presets, one-click `Make Drivable`
 - **Editor authoring (`crates/editor-tools/src/vehicle.rs`, `crates/editor/src/app/vehicles.rs`, `crates/editor/src/app/chrome/toolbar.rs`, `crates/editor/src/app/command_palette.rs`)**:
   - **Insert ready-to-drive Car**: `World` ▸ `Vehicle` ▸ `Car` (`Insertable::VEHICLES`).
   - **Make Selected Model Drivable**: available from **World ▸ Vehicle**, **Explorer right-click**, and **Search (`Ctrl+K`)**. Detects wheels by name (`Wheel`/`Tire`/`Tyre`, skipping `Steering`/`Spare`), infers forward axis from wheel or body part names (`FL`/`FR`/`Front`/`Headlight`/`Hood`/`Windshield`), welds non-wheel parts to the largest chassis part, creates `VehicleWheel`s + `DriverSeat` (`VehicleSeat`) + `InteractPrompt` + `Exit` `Attachment`, and selects the seat in a single undo step.
+- **Built-in vehicles (`crates/procedural/src/vehicles/`)**:
+  - Each kind (`KINDS`; so far `Sedan`) is built in code in metres, our own design from reference photos: a lofted body shell (`shell.rs`: a station-by-row grid, each cell a panel, glass, lamp or recess with real gaps and dark returns, plus a faint translucent `SeamShade` band over each gap so it still reads as a line where it is thinner than a pixel on FXAA/no-AA presets; mirrored for the left), trim, a cabin (lining from the same grid, dashboard, seats, console) and one wheel. A test ray-casts every cabin vertex against the body so nothing inside pokes through it.
+  - `place::files` writes `Body.glb` (collision as `_COL` convex pieces), `Wheel.glb` and `SteeringWheel.glb` in units; `place::build` makes ordinary Instances (Body MeshPart chassis with a `Paint` SurfaceAppearance, wheel MeshParts, VehicleSeat + Seats with prompts and `Exit`s, VehicleWheels as Make Drivable sets them). The editor writes the files and the CC0 cabin maps (from `assets/vehicles/textures/`, into `assets/vehicles/<Name>/textures/`) into the project on Insert ▸ Vehicle ▸ Sedan.
+  - Limitation: no headlight beams yet. The steering wheel's turn is placed from where it was when the car was first seen moving (not saved), so a world saved mid-turn starts from that turn.
 - **Surface effects (`crates/scene/src/particles/wheels.rs`)**:
   - `WheelSpray` samples terrain layers, part materials, and `Weather` under each rolling `WheelPart` to emit sand/dirt/gravel dust, rain spray, mud, or snow powder (and stamps wheel ruts into lying snow).
 

@@ -944,6 +944,8 @@ pub(super) const GROUPS: &[(&str, &[&str])] = &[
             "Ackermann",
             "AntiRoll",
             "BodyRoll",
+            "SteeringWheel",
+            "SteeringRatio",
         ],
     ),
     (
@@ -1976,6 +1978,8 @@ pub fn plain_label(class: ClassName, name: &str) -> Option<&'static str> {
         (ClassName::VehicleSeat, "IdleRpm") => tr_key("Engine Speed"),
         (ClassName::VehicleSeat, "BrakeStrength") => tr_key("Brakes"),
         (ClassName::VehicleSeat, "SteerAtSpeed") => tr_key("High-Speed Steer"),
+        (ClassName::VehicleSeat, "SteeringWheel") => tr_key("Steering Wheel"),
+        (ClassName::VehicleSeat, "SteeringRatio") => tr_key("Steering Ratio"),
         (ClassName::VehicleWheel, "WheelPart") => tr_key("Part"),
         (ClassName::VehicleWheel, "WheelPartOrientation") => tr_key("Part Turn"),
         (ClassName::VehicleWheel, "SuspensionRestLength") => tr_key("Rest Length"),
