@@ -53,10 +53,11 @@ pub const HUMANOID_SOCKETS: [(&str, &str); 7] = [
     ("RightFootSocket", "RightFoot"),
 ];
 
-/// Its 86 starter animations (`HumanoidAnimations.glb`): the 84 takes of
+/// Its 89 starter animations (`HumanoidAnimations.glb`): the 84 takes of
 /// Quaternius's Universal Animation Library (CC0), baked onto this
-/// skeleton (`assets/characters/human/mocap.py`), and its walk and jog
-/// again with root motion.
+/// skeleton (`assets/characters/human/mocap.py`), its walk and jog again
+/// with root motion, and a natural jump, fall and landing made from its
+/// own (`assets/characters/human/jump_natural.py`, 2026-12-25).
 pub static DEFAULT_HUMANOID_ANIMATIONS: &[u8] =
     include_bytes!("../../../assets/characters/human/HumanoidAnimations.glb");
 
@@ -131,7 +132,7 @@ const STUDS: f64 = axcenity_core::units::UNITS_PER_METRE;
 /// every other take of the file, so each can be played by name. A state
 /// whose take doesn't loop says where it goes when the take has played
 /// ([`End`]).
-const STATES: [State; 84] = {
+const STATES: [State; 87] = {
     use End::*;
     const fn s(name: &'static str, take: &'static str, speed: f64, end: End) -> State {
         State {
@@ -149,17 +150,14 @@ const STATES: [State; 84] = {
         s("Idle", "Idle", 1.0, Loops),
         s("Walk", "Run", 16.0 / (JOG_SPEED * STUDS), Loops),
         s("Run", "Sprint", 32.0 / (SPRINT_SPEED * STUDS), Loops),
-        s("Jump", "Jump", 1.0, GoesTo("Fall")),
-        s("Fall", "Fall", 1.0, Loops),
-        s("Land", "Land", 1.0, ReturnsToIdle),
+        // A person's hop, fall and landing (2026-12-25): the library's,
+        // smaller, from the push off the ground (`jump_natural.py`).
+        s("Jump", "JumpNatural", 1.0, GoesTo("Fall")),
+        s("Fall", "FallNatural", 1.0, Loops),
+        s("Land", "LandNatural", 1.0, ReturnsToIdle),
         s("Sit", "Sit", 1.0, Loops),
         s("Crouch", "Crouch", 1.0, Loops),
-        s(
-            "CrouchWalk",
-            "CrouchWalk",
-            16.0 * CROUCH_SPEED_SCALE / (CROUCH_WALK_SPEED * STUDS),
-            Loops,
-        ),
+        s("CrouchWalk", "CrouchWalk", 1.0, Loops),
         s("Swim", "Swim", 1.0, Loops),
         s("Push", "Push", 1.0, Loops),
         s("PickUp", "PickUp", 1.0, ReturnsToIdle),
@@ -190,6 +188,10 @@ const STATES: [State; 84] = {
         t("Slide", Loops),
         t("SlideEnd", ReturnsToIdle),
         t("ClimbUp", ReturnsToIdle),
+        // The library's own: a cartoon's jump and a deep landing.
+        s("JumpPlayful", "Jump", 1.0, GoesTo("FallPlayful")),
+        s("FallPlayful", "Fall", 1.0, Loops),
+        s("LandHard", "Land", 1.0, ReturnsToIdle),
         t("HighJump", GoesTo("HighJumpFall")),
         t("HighJumpFall", Loops),
         t("HighJumpLand", ReturnsToIdle),
@@ -370,6 +372,9 @@ pub fn default_humanoid_animation_files() -> Vec<(String, String)> {
             entry["motion"] = locomotion();
             entry["speed"] = serde_json::json!(1.0);
         }
+        if state.name == "CrouchWalk" {
+            entry["motion"] = crouch_locomotion();
+        }
         states.push(entry);
     }
     let machine = serde_json::json!({
@@ -404,9 +409,29 @@ fn locomotion() -> serde_json::Value {
     serde_json::json!({ "blend_tree": {
         "parameter": "Speed",
         "children": [
+            // Slower than the library's walk, the same walk slowed, so the
+            // feet don't slide at a creep (2026-12-25).
+            { "clip": clip("Stroll"), "threshold": 0.5 * STROLL_SPEED * STUDS, "speed": 0.5 },
             { "clip": clip("Stroll"), "threshold": STROLL_SPEED * STUDS },
             { "clip": clip("Walk"), "threshold": 16.0, "speed": speed("Walk") },
             { "clip": clip("Run"), "threshold": 32.0, "speed": speed("Run") },
+        ],
+    }})
+}
+
+/// The default CrouchWalk's motion (2026-12-25): its one take at half,
+/// whole and twice its speed at half, once and twice the ground it covers
+/// (0.75 m a second), so its steps keep up at any crouched pace a
+/// creator's `WalkSpeed`, `RunSpeed` and `CrouchSpeedScale` give.
+fn crouch_locomotion() -> serde_json::Value {
+    let clip = format!("{DEFAULT_HUMANOID_CLIPS_FOLDER}/CrouchWalk.anim.json");
+    let covers = CROUCH_WALK_SPEED * STUDS;
+    serde_json::json!({ "blend_tree": {
+        "parameter": "Speed",
+        "children": [
+            { "clip": clip, "threshold": 0.5 * covers, "speed": 0.5 },
+            { "clip": clip, "threshold": covers },
+            { "clip": clip, "threshold": 2.0 * covers, "speed": 2.0 },
         ],
     }})
 }
@@ -417,8 +442,19 @@ fn pretty(value: &serde_json::Value) -> String {
     text
 }
 
-/// The default character's `CrouchSpeedScale`.
-const CROUCH_SPEED_SCALE: f64 = 0.25;
+/// The default character's `CrouchSpeedScale`: under its Natural
+/// `WalkSpeed` (5 units/s) a crouched walk goes 2.25 units/s (0.8 m/s),
+/// about the pace of the library's crouched walk (0.75 m/s).
+const CROUCH_SPEED_SCALE: f64 = 0.45;
+/// The movement preset a new default character starts on (2026-12-25):
+/// a person's pace, eased starts and stops, a sprint that builds, ledges
+/// and slides. Saved characters keep what they have.
+pub const DEFAULT_MOVEMENT_PRESET: &str = "Natural";
+/// How much a new default character's camera moves with its body when
+/// zoomed in to the eyes (2026-12-25, a bodycam look): half, so it reads
+/// as worn on the body without rocking much. Players turn it down with
+/// the game menu's Camera motion.
+pub const DEFAULT_BODY_CAMERA: f64 = 0.5;
 
 /// The `HandSize` body slider a new default character's `Body` starts
 /// with. The body as modelled has large hands for its 1.75 m: 201 mm from
@@ -515,9 +551,16 @@ pub fn default_character(world: &mut World, position: Vector3) -> InstanceId {
             ("Part1", Value::Instance(Some(body))),
         ],
     );
-    // A quarter of WalkSpeed crouched (4 units/s, 1.4 m/s at this scale),
-    // so CrouchWalk's steps keep up at about the pace Walk's do.
-    let controller_properties = vec![("CrouchSpeedScale", Value::Number(CROUCH_SPEED_SCALE))];
+    // Natural movement first (it writes the speeds), then the crouched
+    // pace that keeps CrouchWalk's steps on the ground.
+    let controller_properties = vec![
+        (
+            "MovementPreset",
+            Value::String(DEFAULT_MOVEMENT_PRESET.to_owned()),
+        ),
+        ("CrouchSpeedScale", Value::Number(CROUCH_SPEED_SCALE)),
+        ("BodyCamera", Value::Number(DEFAULT_BODY_CAMERA)),
+    ];
     for (class, name, properties) in [
         (ClassName::Humanoid, "Avatar", Vec::new()),
         (
@@ -603,12 +646,29 @@ mod tests {
         };
         assert_eq!(tree.parameter, "Speed");
         let thresholds: Vec<f64> = tree.children.iter().map(|c| c.threshold).collect();
-        assert!((thresholds[0] - 2.77).abs() < 0.01, "{thresholds:?}");
-        assert_eq!(thresholds[1..], [16.0, 32.0]);
-        assert!(tree.children[2].speed > tree.children[1].speed);
+        assert!((thresholds[0] - 1.385).abs() < 0.01, "{thresholds:?}");
+        assert!((thresholds[1] - 2.77).abs() < 0.01, "{thresholds:?}");
+        assert_eq!(thresholds[2..], [16.0, 32.0]);
+        assert_eq!(tree.children[0].speed, 0.5);
+        assert!(tree.children[3].speed > tree.children[2].speed);
+        // CrouchWalk keeps its steps on the ground at any crouched pace.
+        let Motion::BlendTree(crouched) = &machine.state("CrouchWalk").unwrap().motion else {
+            panic!("CrouchWalk is a blend tree");
+        };
+        let rates: Vec<f64> = crouched
+            .children
+            .iter()
+            .map(|c| c.speed / c.threshold)
+            .collect();
+        assert!(
+            rates
+                .windows(2)
+                .all(|pair| (pair[0] - pair[1]).abs() < 1e-9),
+            "{rates:?}"
+        );
         // Every take of the file can be played by a state, but the
         // versions with root motion (clips of a creator's own).
-        assert_eq!(takes.len(), 86);
+        assert_eq!(takes.len(), 89);
         let played: std::collections::BTreeSet<&str> =
             STATES.iter().map(|state| state.take).collect();
         let unplayed: Vec<&str> = takes
@@ -689,7 +749,7 @@ mod tests {
             );
             checked += 1;
         }
-        assert_eq!(checked, 15);
+        assert_eq!(checked, 16);
     }
 
     /// Standing at ease, the head looks ahead: the Idle holds it within a
@@ -739,6 +799,88 @@ mod tests {
                 roll.abs() < 1.0 && yaw.abs() < 1.0,
                 "{name}: tilted {roll:.1} and turned {yaw:.1} degrees on average"
             );
+        }
+    }
+
+    /// The natural jump (`jump_natural.py`, 2026-12-25) is the library's,
+    /// smaller: the feet tuck up less in the air, the arms stay lower,
+    /// the landing squats a quarter of the way rather than half, and from
+    /// the touch down both feet stay on the ground.
+    #[test]
+    fn the_natural_jump_is_smaller_than_the_librarys_and_lands_on_its_feet() {
+        let model = axcenity_assets::load_model(
+            DEFAULT_HUMANOID_MODEL,
+            Path::new(""),
+            axcenity_assets::ModelFormat::Gltf,
+        )
+        .unwrap();
+        let rig = model.rig.as_deref().unwrap();
+        let takes = axcenity_assets::load_takes(
+            DEFAULT_HUMANOID_ANIMATIONS,
+            axcenity_assets::ModelFormat::Gltf,
+        )
+        .unwrap();
+        let bone = |name: &str| rig.bone(name).unwrap();
+        let (hips, feet, hand) = (
+            bone("Hips"),
+            [bone("LeftFoot"), bone("RightFoot")],
+            [bone("LeftHand"), bone("RightHand")],
+        );
+        // Over a take: the highest the lower foot gets, the highest a hand
+        // gets, the lowest the hips get and, from `from` seconds, how far
+        // either foot strays from `ground`.
+        let measure = |name: &str, from: f32, ground: f32| {
+            let take = takes.iter().find(|take| take.name == name).unwrap();
+            let bound = take.bind(rig);
+            let (mut foot, mut reach, mut low, mut stray) = (f32::MIN, f32::MIN, f32::MAX, 0.0_f32);
+            for step in 0..=40 {
+                let time = take.duration * step as f32 / 40.0;
+                let mut pose = rig.rest_pose();
+                take.sample(time, &bound, rig, &mut pose);
+                let world = rig.world(&pose);
+                let height = |index: usize| world[index].w_axis.y;
+                let lower = height(feet[0]).min(height(feet[1]));
+                foot = foot.max(lower);
+                reach = reach.max(height(hand[0]).max(height(hand[1])));
+                low = low.min(height(hips));
+                if time >= from {
+                    for foot in feet {
+                        stray = stray.max((height(foot) - ground).abs());
+                    }
+                }
+            }
+            (foot, reach, low, stray)
+        };
+        let (idle_foot, idle_reach, idle_hips, _) = measure("Idle", 0.0, 0.0);
+        let (jump_foot, jump_reach, ..) = measure("Jump", 0.0, 0.0);
+        let (natural_foot, natural_reach, ..) = measure("JumpNatural", 0.0, 0.0);
+        assert!(
+            natural_foot - idle_foot < 0.45 * (jump_foot - idle_foot),
+            "the feet tuck {natural_foot} (library {jump_foot}, standing {idle_foot})"
+        );
+        assert!(
+            natural_reach - idle_reach < 0.5 * (jump_reach - idle_reach),
+            "the hands rise to {natural_reach} (library {jump_reach}, standing {idle_reach})"
+        );
+        let (_, _, hard_hips, _) = measure("Land", 0.0, 0.0);
+        let (_, _, natural_hips, stray) = measure("LandNatural", 0.1, idle_foot);
+        assert!(
+            idle_hips - natural_hips < 0.5 * (idle_hips - hard_hips),
+            "the landing takes the hips to {natural_hips} (library {hard_hips}, standing {idle_hips})"
+        );
+        assert!(stray < 0.01, "a foot strays {stray} m from the ground");
+        // Jump runs on into Fall where Fall starts.
+        let end = |name: &str, last: bool| {
+            let take = takes.iter().find(|take| take.name == name).unwrap();
+            let mut pose = rig.rest_pose();
+            let time = if last { take.duration } else { 0.0 };
+            take.sample(time, &take.bind(rig), rig, &mut pose);
+            pose
+        };
+        let (last, first) = (end("JumpNatural", true), end("FallNatural", false));
+        for index in 0..rig.bones.len() {
+            let turn = last[index].rotation.angle_between(first[index].rotation);
+            assert!(turn.to_degrees() < 2.0, "{}", rig.bones[index].name);
         }
     }
 

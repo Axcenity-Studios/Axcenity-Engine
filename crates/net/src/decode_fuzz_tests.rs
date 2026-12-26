@@ -319,7 +319,7 @@ fn moves_and_their_answers_survive_damaged_bytes() {
         rising: -1.0,
         flags: 1,
         run: [4.0, -2.0],
-        timers: [0.1, 0.0, 0.2],
+        timers: [0.1, 0.0, 0.2, 0.0],
         jumps: 1,
         hold: [0.0, 1.0, 4.0],
         kind: 1,

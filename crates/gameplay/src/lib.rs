@@ -16,6 +16,8 @@
 //!   player's keys and ProximityPrompts.
 //! - `path_service`: `PathService`, paths on the game's navigation mesh
 //!   for scripts, and their `Blocked` checks after each rebuild.
+//! - `combat`: hand combat's rules (attacks, combos, buffered presses,
+//!   hit stop, blocks and parries, reactions by weight), pure.
 //! - `mechanism`: Mechanisms (doors, drawers, lids, valves), which the
 //!   server opens and closes, their prompts, locks, keys and power.
 
@@ -24,6 +26,7 @@ use axcenity_script::ScriptRuntime;
 pub mod ability;
 mod ability_system;
 mod character_system;
+pub mod combat;
 pub mod condition;
 mod debris;
 pub mod description;
@@ -55,6 +58,8 @@ pub mod world_items;
 
 #[cfg(test)]
 mod ability_tests;
+#[cfg(test)]
+mod combat_tests;
 #[cfg(test)]
 mod debris_tests;
 #[cfg(test)]

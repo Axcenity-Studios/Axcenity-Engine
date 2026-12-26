@@ -5287,6 +5287,9 @@ impl ClassName {
                     ("CameraMaxZoomDistance", Value::Number(128.0)),
                     // How far above the character's feet the camera looks, in units.
                     ("CameraHeight", Value::Number(4.0)),
+                    // 0 to 1: how much the camera at the eyes moves as one
+                    // worn on the body does (a bodycam). 0, off, holds still.
+                    ("BodyCamera", Value::Number(0.0)),
                 ]);
                 properties
             }
@@ -5294,6 +5297,9 @@ impl ClassName {
                 let mut properties = movement_properties();
                 // How far above the character's feet its eyes are, in units.
                 properties.push(("EyeHeight", Value::Number(4.5)));
+                // 0 to 1: how much the camera moves as one worn on the body
+                // does (a bodycam). 0, off, holds still.
+                properties.push(("BodyCamera", Value::Number(0.0)));
                 properties
             }
             ClassName::NavigationAgent => vec![
@@ -6915,6 +6921,11 @@ fn movement_properties() -> Vec<(&'static str, Value)> {
         // Units a second across flat ground.
         ("WalkSpeed", Value::Number(16.0)),
         ("RunSpeed", Value::Number(32.0)),
+        // Units a second a run builds up to while Run stays held on the
+        // ground, over SprintBuildTime seconds (2026-12-25). 0, or no more
+        // than RunSpeed, never sprints: Run stays at RunSpeed.
+        ("SprintSpeed", Value::Number(0.0)),
+        ("SprintBuildTime", Value::Number(1.0)),
         // How high a jump rises, in units.
         ("JumpHeight", Value::Number(7.2)),
         // Set true to jump once from the ground. The controller sets
@@ -6964,6 +6975,10 @@ fn movement_properties() -> Vec<(&'static str, Value)> {
         ("JumpCutoff", Value::Number(0.0)),
         // The fastest it falls, units a second (0: no limit).
         ("TerminalVelocity", Value::Number(0.0)),
+        // How strongly the Workspace's Gravity pulls this character, as a
+        // share (1: fully). JumpHeight is still how high a jump reaches, so
+        // a lower scale is a longer, slower arc of the same height.
+        ("GravityScale", Value::Number(1.0)),
         // Above 0: speeding up and slowing down scale with how much the
         // ground grips (Ice slides), times this.
         ("GroundFriction", Value::Number(0.0)),

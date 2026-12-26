@@ -34,6 +34,7 @@ mod index;
 pub mod input;
 pub mod items;
 mod journal;
+pub mod locomotion;
 mod material_values;
 pub mod memory;
 pub mod movement_preset;
