@@ -321,3 +321,43 @@ fn a_fight_move_takes_the_hand_off_a_wall() {
     let rest = joint(&world, None, &rig, part, "LeftHand");
     assert!(hand.distance(rest) < 1e-3, "{hand} rests at {rest}");
 }
+
+/// A hang whose top is a little past the arms' length lifts the shoulders
+/// to it: the hands are on the top, not under it in the wall. A top below
+/// the shoulders and out of reach (a low wall vaulted over, the end of a
+/// climb up) isn't reached for.
+#[test]
+fn a_hang_just_past_arms_length_lifts_the_shoulders_and_a_low_top_is_left() {
+    use axcenity_core::locomotion::MoveKind;
+    let assets = assets();
+    let rig = rig_of(&assets);
+    for (kind, phase, up, held) in [
+        (MoveKind::Hang, None, 1.04, true),
+        (MoveKind::Vault, Some(0.3), -1.3, false),
+    ] {
+        let mut world = World::new();
+        let part = character(&mut world, true);
+        let body = body(&world, &rig, part);
+        let ahead = body.left.cross(Vec3::Y);
+        let middle = (body.shoulder[0] + body.shoulder[1]) * 0.5;
+        // The hand goes a little onto the top and a palm's width up.
+        let edge = middle + ahead * (body.reach * 0.06) + Vec3::Y * (body.reach * (up - 0.03));
+        hold(&mut world, part, kind, phase, edge, ahead);
+        let mut animators = Animators::with_ground(foot_ground);
+        run(&mut world, &assets, &mut animators, 30);
+        for name in ["LeftHand", "RightHand"] {
+            let hand = joint(&world, Some(&animators), &rig, part, name);
+            let rest = joint(&world, None, &rig, part, name);
+            if held {
+                let on = edge.y + body.reach * 0.03;
+                assert!(
+                    (hand.y - on).abs() < body.reach * 0.02,
+                    "{name}: on the top ({} vs {on})",
+                    hand.y
+                );
+            } else {
+                assert!(hand.distance(rest) < 1e-3, "{name}: not reached for");
+            }
+        }
+    }
+}
