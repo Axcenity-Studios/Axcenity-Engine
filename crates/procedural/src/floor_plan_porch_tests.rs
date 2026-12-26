@@ -513,14 +513,112 @@ fn a_pergola_has_a_ledger_rafters_over_the_beam_slats_on_them_and_knee_braces() 
     }
     assert!(beam_bottom >= crate::floor_plan::PORCH_HEADROOM - 1e-3);
 
-    // Without posts: no beam, brackets on the wall hold the rafters.
+    // Each brace's foot against its post's side.
+    let columns = named(&made, "Column");
+    for (_, at, size, _) in &braces {
+        let ends = [at.x - size.x / 2.0, at.x + size.x / 2.0];
+        let touching = columns.iter().any(|(_, c, cs, _)| {
+            let faces = [c.x - cs.x / 2.0, c.x + cs.x / 2.0];
+            ends.iter()
+                .any(|e| faces.iter().any(|f| (e - f).abs() < 1e-3))
+        });
+        assert!(touching, "{at} {size} {columns:?}");
+    }
+
+    // Without posts: a beam under the rafters on brackets from the wall.
     set(&mut world, id, &[("Posts", Value::Bool(false))]);
     make(&mut world);
     let made = parts(&world, &[id]);
-    assert!(named(&made, "Beam").is_empty() && named(&made, "Column").is_empty());
+    assert!(named(&made, "Column").is_empty());
     assert_eq!(named(&made, "Rafter").len(), 9);
     assert!((named(&made, "Ledger")[0].2.x - 12.0).abs() < 1e-3);
-    assert!(named(&made, "KneeBrace").len() >= 3, "{made:?}");
+    let beam = named(&made, "Beam");
+    assert_eq!(beam.len(), 1, "{made:?}");
+    let rafter_bottom = {
+        let (_, at, size, _) = named(&made, "Rafter")[0];
+        at.y - size.y / 2.0
+    };
+    assert!((beam[0].1.y + beam[0].2.y / 2.0 - rafter_bottom).abs() < 1e-3);
+    // Two or three sturdy brackets, their tops under the beam, at the
+    // wall's face.
+    let brackets = named(&made, "KneeBrace");
+    assert!((2..=3).contains(&brackets.len()), "{brackets:?}");
+    let beam_bottom = beam[0].1.y - beam[0].2.y / 2.0;
+    for (_, at, size, _) in &brackets {
+        assert!(
+            (at.y + size.y / 2.0 - beam_bottom).abs() < 1e-3,
+            "{at} {size}"
+        );
+        assert!((at.z + size.x / 2.0 + 0.5).abs() < 1e-3, "{at} {size}");
+    }
+}
+
+#[test]
+fn a_pergolas_wall_brackets_never_cover_a_window_or_door() {
+    let mut world = World::new();
+    let (plan, _) = house(&mut world);
+    let front = world
+        .get(plan)
+        .unwrap()
+        .children()
+        .iter()
+        .copied()
+        .find(|&c| {
+            world.get(c).is_some_and(|i| {
+                i.class() == ClassName::PlanWall
+                    && i.property("Start") == Some(&Value::Vector2(Vector2::new(0.0, 0.0)))
+            })
+        })
+        .unwrap();
+    // Windows where the end brackets would go and one in the middle, and
+    // a door.
+    let holes = [
+        (5.5, "Window"),
+        (10.0, "Door"),
+        (14.5, "Window"),
+        (20.0, "Window"),
+    ];
+    let mut openings = Vec::new();
+    for (offset, kind) in holes {
+        let id = crate::floor_plan_tests::opening(&mut world, plan, front, kind);
+        world
+            .set_property(id, "Offset", Value::Number(offset))
+            .unwrap();
+        world.set_property(id, "Width", Value::Number(2.5)).unwrap();
+        openings.push(id);
+    }
+    let id = porch(&mut world, plan, (4.0, 0.0), (26.0, 0.0));
+    set(
+        &mut world,
+        id,
+        &[
+            ("RoofShape", item("PlanPorchRoof", "Pergola")),
+            ("Posts", Value::Bool(false)),
+        ],
+    );
+    make(&mut world);
+    let made = parts(&world, &[id]);
+    let brackets = named(&made, "KneeBrace");
+    assert!(brackets.len() >= 2, "{made:?}");
+    // Everything the openings are built of (frames, casings, sills,
+    // heads), along the wall.
+    let built = parts(&world, &openings);
+    assert!(built.len() > 4, "{built:?}");
+    for (_, at, size, _) in &brackets {
+        // Across the wall it's `size.z` thick; a hand's width of wall
+        // each side of it.
+        let (a, b) = (at.x - size.z / 2.0 - 0.25, at.x + size.z / 2.0 + 0.25);
+        for (name, p, s, _) in &built {
+            // (Each laid along the wall: its X along it.)
+            let half = s.x / 2.0;
+            let (from, to) = (p.x - half, p.x + half);
+            assert!(
+                b <= from || a >= to,
+                "{at} {size} by the opening's {name} at {p} {s}"
+            );
+        }
+        assert!(at.x > 4.0 && at.x < 26.0, "{at}");
+    }
 }
 
 #[test]

@@ -6,8 +6,9 @@
 //! [`RAFTER_APART`], their tails reaching [`TAILS`] past it and rounded
 //! off underneath, **slats** on edge across their tops reaching past the
 //! end rafters, and a curved **knee brace** under the beam on each side
-//! of each post (toward its neighbours). With no posts the rafters are
-//! held out from the wall by curved brackets under them.
+//! of each post (toward its neighbours). With no posts a beam under the
+//! rafters is held out from the wall by a few sturdy curved brackets on
+//! solid wall: at its ends and between, never over a window or door.
 //!
 //! Its wood is the posts' (`PostMaterial`, `PostMaterialVariant`,
 //! `PostColor`), each piece a slightly different tone. Its grain runs
@@ -52,14 +53,33 @@ const BRACE: f32 = 2.2;
 const BRACE_BAND: f32 = 0.4;
 const BRACE_FOOT: f32 = 0.3;
 const BRACE_THICK: f32 = 0.3;
+/// The brackets on the wall holding a pergola with no posts: how wide
+/// their band is, how thick (a 6x), how far down the wall they reach at
+/// most, how far apart they are at most and how far in from the beam's
+/// ends; how far they keep from what an opening is built of (its frame,
+/// trim, sill, head and shutters: about a hand's width of clear wall);
+/// and the beam they carry (a 4x8).
+const BRACKET_BAND: f32 = 0.5;
+const BRACKET_THICK: f32 = 0.4;
+const BRACKET_DROP: f32 = 3.0;
+const BRACKET_APART: f32 = 9.0;
+const BRACKET_IN: f32 = 0.8;
+const BRACKET_CLEAR: f32 = 0.3;
+const WALL_BEAM: (f32, f32) = (0.53, 0.3);
 /// The repeat of a material's texture, in units.
 const TILE: f32 = 8.0;
 /// How many tones the pieces take turns in.
 const TONES: u32 = 5;
 
-/// Adds `porch`'s pergola at `at` to `out`, its posts (`w` wide) at
-/// `posts` along it (none: brackets on the wall hold it).
-pub(super) fn blocks(out: &mut Vec<Block>, at: &Placed, porch: &Porch, w: f32, posts: &[f32]) {
+/// Adds `porch`'s pergola at `at` on `plan` to `out`, its posts (`w`
+/// wide) at `posts` along it (none: brackets on the wall hold it).
+pub(super) fn blocks(
+    out: &mut Vec<Block>,
+    (plan, layout): (&Plan, &Layout),
+    at: &Placed,
+    porch: &Porch,
+    (w, posts): (f32, &[f32]),
+) {
     let (l, d) = (at.length, at.depth);
     let lift = |u: f32, v: f32, y: f32| {
         let p = at.at(u, v);
@@ -150,15 +170,36 @@ pub(super) fn blocks(out: &mut Vec<Block>, at: &Placed, porch: &Porch, w: f32, p
     }
 
     if posts.is_empty() {
-        // Brackets on the wall under the end rafters and every other
-        // one, reaching about 0.4 of the way out.
-        let reach = (d * 0.4).clamp(BRACE.min(d / 2.0), 2.0 * BRACE);
-        let swept = solid(brace(reach), 2);
-        for (k, &u) in spots.iter().enumerate() {
-            if k % 2 != 0 && k + 1 != spots.len() {
-                continue;
-            }
-            out.push(braced(&swept, lift(u, 0.0, rafter_bottom), out_from, reach));
+        // A beam under the rafters a little over halfway out, on curved
+        // brackets from the wall (on solid wall only).
+        let (deep, wide) = WALL_BEAM;
+        let reach_out = (d * 0.6).clamp(2.0, 5.0).min(d);
+        let beam_bottom = rafter_bottom - deep;
+        let beam = solid(tailed(u1 - u0, (deep, wide), 0.6, true), 4);
+        let along_beam =
+            Quat::from_mat3(&glam::Mat3::from_cols(along, Vec3::Y, along.cross(Vec3::Y)));
+        out.push(Block {
+            name: "Beam",
+            center: lift(
+                (u0 + u1) / 2.0,
+                reach_out - wide / 2.0,
+                beam_bottom + deep / 2.0,
+            ),
+            rotation: along_beam,
+            size: size_of(&beam.body),
+            look: Look::Swept(beam),
+        });
+        let reach = (reach_out - BRACE_FOOT).max(BRACKET_BAND + 0.2);
+        let drop = reach.min(BRACKET_DROP);
+        let swept = solid(brace(reach, drop, (BRACKET_BAND, BRACKET_THICK)), 2);
+        let keep_out = openings_along(plan, layout, at);
+        for u in bracket_spots((u0 + BRACKET_IN, u1 - BRACKET_IN), &keep_out) {
+            out.push(braced(
+                &swept,
+                lift(u, 0.0, beam_bottom),
+                out_from,
+                (reach, drop),
+            ));
         }
         return;
     }
@@ -186,7 +227,7 @@ pub(super) fn blocks(out: &mut Vec<Block>, at: &Placed, porch: &Porch, w: f32, p
     if reach < BRACE_BAND + 0.2 {
         return;
     }
-    let swept = solid(brace(reach), 3);
+    let swept = solid(brace(reach, reach, (BRACE_BAND, BRACE_THICK)), 3);
     for (i, &u) in posts.iter().enumerate() {
         for (toward, face) in [(along, u + w / 2.0), (-along, u - w / 2.0)] {
             let inward = if toward == along {
@@ -195,7 +236,12 @@ pub(super) fn blocks(out: &mut Vec<Block>, at: &Placed, porch: &Porch, w: f32, p
                 i > 0
             };
             if inward {
-                out.push(braced(&swept, lift(face, v, beam_bottom), toward, reach));
+                out.push(braced(
+                    &swept,
+                    lift(face, v, beam_bottom),
+                    toward,
+                    (reach, reach),
+                ));
             }
         }
     }
@@ -211,17 +257,86 @@ fn posts_foot(porch: &Porch) -> f32 {
     }
 }
 
-/// A brace block from `swept` ([`brace`], reaching `reach`), its corner at
-/// `corner` (the post's face under the beam, or the wall under a rafter),
-/// reaching out `toward`.
-fn braced(swept: &Arc<Swept>, corner: Vec3, toward: Vec3, reach: f32) -> Block {
+/// The stretches along `at` (from and to) that a bracket's middle keeps
+/// out of: where the wall it runs along has a window or door, from the
+/// outside of everything it's built of (frame, trim, sill, head,
+/// shutters), [`BRACKET_CLEAR`] and half a bracket past it.
+fn openings_along(plan: &Plan, layout: &Layout, at: &Placed) -> Vec<(f32, f32)> {
+    let Some(index) = at.wall else {
+        return Vec::new();
+    };
+    let id = plan.walls[index].id;
+    let along = Vec3::new(at.along.x, 0.0, at.along.y);
+    let reach = BRACKET_CLEAR + BRACKET_THICK / 2.0;
+    plan.openings
+        .iter()
+        .filter(|opening| opening.wall == Some(id))
+        .filter_map(|opening| {
+            let blocks = super::super::openings::opening_blocks(plan, layout, opening);
+            blocks
+                .iter()
+                .map(|block| {
+                    let middle = at.local(Vec2::new(block.center.x, block.center.z)).0;
+                    let half: f32 = [Vec3::X, Vec3::Y, Vec3::Z]
+                        .into_iter()
+                        .zip(block.size.to_array())
+                        .map(|(axis, size)| (block.rotation * axis).dot(along).abs() * size / 2.0)
+                        .sum();
+                    (middle - half, middle + half)
+                })
+                .reduce(|(a, b), (c, d)| (a.min(c), b.max(d)))
+                .map(|(a, b)| (a - reach, b + reach))
+        })
+        .collect()
+}
+
+/// Where along `(from, to)` brackets go: at both ends, and between them
+/// at most [`BRACKET_APART`] apart, each moved to the nearest spot clear
+/// of `keep_out`; none where no spot is clear.
+fn bracket_spots((from, to): (f32, f32), keep_out: &[(f32, f32)]) -> Vec<f32> {
+    if to <= from {
+        return Vec::new();
+    }
+    let clear = |u: f32| {
+        (from - 1e-4..=to + 1e-4).contains(&u) && !keep_out.iter().any(|&(a, b)| u > a && u < b)
+    };
+    // The nearest clear spot to `u`: itself, else just past an end of the
+    // stretch it's in.
+    let nearest = |u: f32| -> Option<f32> {
+        if clear(u) {
+            return Some(u);
+        }
+        let mut found: Option<f32> = None;
+        for &(a, b) in keep_out {
+            for spot in [a, b] {
+                if clear(spot) && found.is_none_or(|f| (spot - u).abs() < (f - u).abs()) {
+                    found = Some(spot);
+                }
+            }
+        }
+        found
+    };
+    let bays = ((to - from) / BRACKET_APART).ceil().max(1.0) as usize;
+    let mut spots: Vec<f32> = (0..=bays)
+        .filter_map(|k| nearest(from + (to - from) * k as f32 / bays as f32))
+        .collect();
+    spots.sort_by(f32::total_cmp);
+    spots.dedup_by(|a, b| (*a - *b).abs() < 2.0);
+    spots
+}
+
+/// A brace block from `swept` ([`brace`], reaching `reach` along and
+/// `drop` down), its corner at `corner` (the post's face under the beam,
+/// or the wall under a beam), reaching out `toward`.
+fn braced(swept: &Arc<Swept>, corner: Vec3, toward: Vec3, (reach, drop): (f32, f32)) -> Block {
     let rotation = Quat::from_mat3(&glam::Mat3::from_cols(
         toward,
         Vec3::Y,
         toward.cross(Vec3::Y),
     ));
     // The middle of the brace's box, from its corner.
-    let middle = Vec3::new((reach + BRACE_FOOT) / 2.0, -(reach + BRACE_FOOT) / 2.0, 0.0);
+    let down = (reach + BRACE_FOOT) * drop / reach;
+    let middle = Vec3::new((reach + BRACE_FOOT) / 2.0, -down / 2.0, 0.0);
     Block {
         name: "KneeBrace",
         center: corner + rotation * middle,
@@ -254,12 +369,12 @@ fn tailed(run: f32, (deep, thick): (f32, f32), cut: f32, both: bool) -> Body {
     columns_body(&columns, thick)
 }
 
-/// A curved knee brace reaching `reach` along X and down -Y from its
-/// corner (the origin): a band [`BRACE_BAND`] wide on a quarter circle
-/// from down the post to along the beam, its ends running on along each
-/// for [`BRACE_FOOT`].
-fn brace(reach: f32) -> Body {
-    let (r, band, foot) = (reach, BRACE_BAND, BRACE_FOOT);
+/// A curved knee brace reaching `reach` along X and `drop` down -Y from
+/// its corner (the origin): a band `band` wide on a quarter circle (an
+/// ellipse where `drop` is less) from down the post to along the beam,
+/// its ends running on along each for [`BRACE_FOOT`]; `thick` through.
+fn brace(reach: f32, drop: f32, (band, thick): (f32, f32)) -> Body {
+    let (r, foot) = (reach, BRACE_FOOT);
     // Round the circles' middle at (r, -r): the outer one meets the post
     // at (0, -r) and the beam at (r, 0).
     let over = |x: f32| -r + (r * r - (x - r).powi(2)).max(0.0).sqrt();
@@ -295,7 +410,12 @@ fn brace(reach: f32) -> Body {
             columns.push((x, under(x), over(x)));
         }
     }
-    columns_body(&columns, BRACE_THICK)
+    let squash = drop / reach;
+    for (_, low, high) in &mut columns {
+        *low *= squash;
+        *high *= squash;
+    }
+    columns_body(&columns, thick)
 }
 
 /// A solid made of `columns` (each along X: how far, its bottom and its

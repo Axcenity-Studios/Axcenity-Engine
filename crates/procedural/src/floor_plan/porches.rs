@@ -207,6 +207,8 @@ pub struct Placed {
     shape: PorchRoof,
     /// Units from the wall's middle line out to its face (0 off any wall).
     face: f32,
+    /// The wall it runs along, if any (its index in the plan's walls).
+    wall: Option<usize>,
 }
 
 impl Placed {
@@ -355,6 +357,7 @@ pub fn place(plan: &Plan, layout: &Layout, porch: &Porch) -> Option<Placed> {
         }
     }
     let (along, out, face, wall_top);
+    let on_wall = found.map(|(_, _, wall)| wall);
     match found {
         Some((outline, i, wall)) => {
             let n = outline.len();
@@ -455,6 +458,7 @@ pub fn place(plan: &Plan, layout: &Layout, porch: &Porch) -> Option<Placed> {
         roof: porch.roof,
         shape: porch.roof_shape,
         face,
+        wall: on_wall,
     })
 }
 
@@ -760,7 +764,7 @@ pub fn porch_blocks(plan: &Plan, layout: &Layout, porch: &Porch) -> Vec<Block> {
             PorchRoof::Gable | PorchRoof::Hip => pitched_roof(&mut out, plan, &at, porch, w),
             PorchRoof::Pergola => {
                 let posts = if porch.posts { &post_spots[..] } else { &[] };
-                pergola::blocks(&mut out, &at, porch, w, posts);
+                pergola::blocks(&mut out, (plan, layout), &at, porch, (w, posts));
             }
         }
         if porch.roof_shape != PorchRoof::Pergola {
