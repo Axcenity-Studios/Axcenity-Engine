@@ -6463,7 +6463,7 @@ declare extern type SplinePoint extends Instance with
 	InTangent: Vector3
 	--- With TangentMode Free: from the point to the handle the curve leaves along, in units. Longer handles bend the curve further their way.
 	OutTangent: Vector3
-	--- For a road (a TerrainPath) on the Spline, what holds it up from this point to the next: `Enum.RoadElevation.Ground` (the default) follows the ground with FollowGround; `Embankment`, `Bridge` and `Tunnel` are at the points' own heights, and a stretch from a Ground point eases up to them as a ramp. Apply fills an embankment up to the road with sloped sides, and leaves the ground alone under a bridge or over a tunnel. A road off the ground only joins roads at about its height.
+	--- For a road (a TerrainPath) on the Spline, what holds it up from this point to the next: `Enum.RoadElevation.Ground` (the default) follows the ground with FollowGround; `Embankment`, `Bridge` and `Tunnel` are at the points' own heights, and a stretch from a Ground point eases up to them as a ramp; `Automatic` (what the Draw Road tool sets) is picked from the point's height over the ground or a block's top: on the ground within about 1 unit of it, a `Bridge` above it, a `Tunnel` below it. Apply fills an embankment up to the road with sloped sides, and leaves the ground alone under a bridge or over a tunnel. A road off the ground only joins roads at about its height.
 	Elevation: any
 	--- When true, the curve runs in a straight line from this point to the next, and the stretches either side leave that line along it, so a road's straight and its curves meet smoothly. False (the default) bends through the point as its TangentMode says.
 	Straight: boolean
@@ -8886,6 +8886,8 @@ declare extern type TerrainPath extends Instance with
 	BarrierSides: any
 	--- If true, a concrete barrier (the same precast Jersey segments, with yellow reflectors facing both ways) runs down the road's middle, stopping at junctions, and the centre line is painted each side of it. False by default.
 	MedianBarrier: boolean
+	--- If true (and MedianBarrier is), a glare screen runs along the median barrier's top: dark green plastic paddles 30 inches tall and 9 inches wide, 2 ft apart, each turned 20 degrees to the road in a galvanized channel along each barrier segment, so the other way's headlights are hidden from a driver looking ahead. False by default. Pieces GlareScreenPaddles and GlareScreenChannels.
+	MedianGlareScreen: boolean
 	--- The streetlights along the road: `Enum.TerrainPathLights.None` (the default), `Arm` (a cobra-head streetlight: a tapered galvanized pole 9.1 m tall on a bolted base plate and concrete footing, an upswept arm over the road and a cobra-head luminaire shining down), `Lantern` (a short black post with a glowing lantern) or `HighMast` (a 16-sided galvanized mast 30 m tall with a ring of six floodlights, one wide light shining down; stand them far apart). Each shines a real light, named StreetLight.
 	StreetLights: any
 	--- Which edges have streetlights: `Enum.TerrainPathSides.Both` (the default, facing each other), `Right`, `Left` or `Staggered` (taking turns from one side to the other).
