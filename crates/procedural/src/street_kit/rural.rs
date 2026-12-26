@@ -17,7 +17,7 @@
 //! tyres, with a painted wing at each end that the fence ties into. The pit is a dark floor under the rails: what a
 //! driver sees through the gaps.
 
-use std::f64::consts::{FRAC_PI_2, PI, TAU};
+use std::f64::consts::{FRAC_PI_2, PI};
 use std::sync::{Arc, OnceLock};
 
 use axcenity_assets::{Image, ModelMaterial};
@@ -36,6 +36,8 @@ const CHAIN_STEEL: Color3 = Color3::new(0.42, 0.42, 0.41);
 /// The yellow a guard's wings are painted, and its pit's dark floor.
 const WING_YELLOW: Color3 = Color3::new(0.86, 0.7, 0.16);
 const PIT: Color3 = Color3::new(0.045, 0.04, 0.035);
+/// The packed gravel ramped up to a guard's ends.
+const PACKED_GRAVEL: Color3 = Color3::new(0.5, 0.46, 0.41);
 
 /// A tube gate's frame tube (1 3/4 in) and its bars (1 5/8 in), radii in
 /// metres.
@@ -206,7 +208,7 @@ fn tube_gate(wide: f64) -> Fixture {
     let (hinge_x, latch_x) = (-wide / 2.0 - hinge_r, wide / 2.0 + latch_r);
     // The leaf: from just off the hinge post (room for the pins) to a
     // finger's gap short of the latch post.
-    let (x0, x1) = (-wide / 2.0 + 0.045, wide / 2.0 - 0.025);
+    let (x0, x1) = (-wide / 2.0 + 0.075, wide / 2.0 - 0.025);
     let (y0, y1) = (GATE_CLEAR, GATE_CLEAR + GATE_TALL);
     let mut gate = tube(&rounded_frame(x0, y0, x1, y1, CORNER), m(FRAME_RADIUS), 12);
     // The four bars between the frame's top and bottom, each into the
@@ -229,10 +231,10 @@ fn tube_gate(wide: f64) -> Fixture {
         );
     }
     // Hinges: a collar round the frame's end, a strap to the post and a
-    // sleeve on the hinge pin; a latch plate with a slot on the far end.
+    // sleeve on the hinge pin.
     let mut hardware = Body::default();
     let mut pins = Body::default();
-    let pin_x = -wide / 2.0 + 0.012;
+    let pin_x = -wide / 2.0 + 0.042;
     for hinge_y in [y0 + CORNER + 0.06, y1 - CORNER - 0.06] {
         shapes::add(
             &mut hardware,
@@ -265,42 +267,45 @@ fn tube_gate(wide: f64) -> Fixture {
                 false,
             ),
         );
-        // The pin: a bolt through the post with its end turned up, a nut
-        // on the post's back.
+        // The pin: a 3/4 in bolt through the post with its end turned up,
+        // drawn tight on a square washer and a nut on each face.
         let bolt_y = hinge_y - 0.04;
         shapes::add(
             &mut pins,
             tube(
                 &[
-                    at(hinge_x - hinge_r - 0.03, bolt_y, 0.0),
-                    at(pin_x - 0.012, bolt_y, 0.0),
-                    at(pin_x, bolt_y + 0.012, 0.0),
+                    at(hinge_x - hinge_r - 0.035, bolt_y, 0.0),
+                    at(pin_x - 0.014, bolt_y, 0.0),
+                    at(pin_x, bolt_y + 0.014, 0.0),
                     at(pin_x, hinge_y + 0.045, 0.0),
                 ],
                 m(0.0095),
                 8,
             ),
         );
-        shapes::add(
-            &mut pins,
-            mbox(
-                [hinge_x - hinge_r - 0.02, bolt_y - 0.016, -0.016],
-                [hinge_x - hinge_r - 0.005, bolt_y + 0.016, 0.016],
-                0.003,
-                false,
-            ),
-        );
+        for (face, out) in [(-wide / 2.0, 1.0), (hinge_x - hinge_r, -1.0)] {
+            shapes::add(
+                &mut pins,
+                mbox(
+                    [face.min(face + out * 0.006), bolt_y - 0.025, -0.025],
+                    [face.max(face + out * 0.006), bolt_y + 0.025, 0.025],
+                    0.0015,
+                    false,
+                ),
+            );
+            shapes::add(
+                &mut pins,
+                lathe(
+                    at(face + out * 0.006, bolt_y, 0.0),
+                    DVec3::X * out,
+                    &[(0.0, m(0.016)), (m(0.016), m(0.016)), (m(0.019), m(0.012))],
+                    6,
+                    false,
+                ),
+            );
+        }
     }
     let latch_y = y0 + BAR_GAPS[..3].iter().sum::<f64>();
-    shapes::add(
-        &mut hardware,
-        mbox(
-            [x1 - 0.004, latch_y - 0.06, -0.035],
-            [x1 + 0.004, latch_y + 0.06, -0.012],
-            0.002,
-            false,
-        ),
-    );
     let mut leaf = Part::finished("FarmGate", gate, galvanized_tube());
     leaf.body.pieces.push(box_piece(
         at(x0 - FRAME_RADIUS, y0 - FRAME_RADIUS, -FRAME_RADIUS),
@@ -316,20 +321,29 @@ fn tube_gate(wide: f64) -> Fixture {
         &mut parts,
         Part::new("FarmGatePins", pins, Material::Metal, CHAIN_STEEL),
     );
-    // The chain: from the latch plate, once round the latch post a little
-    // above it, back to its hook on the plate.
-    let around = latch_r + 0.012;
-    let mut path = vec![at(x1, latch_y + 0.03, -0.03)];
-    for k in 0..=24 {
-        let a = PI + TAU * k as f64 / 24.0;
+    // The chain: a closed loop round the gate's end tube and the latch
+    // post together, drawn snug (so it holds the gate shut), its loose end
+    // hanging from where it's hooked back on itself.
+    let chain_y = latch_y + 0.03;
+    let (post_round, tube_round) = (latch_r + 0.008, FRAME_RADIUS + 0.008);
+    let mut path = Vec::new();
+    for k in 0..=12 {
+        let a = -FRAC_PI_2 + PI * k as f64 / 12.0;
         path.push(at(
-            latch_x + around * a.cos(),
-            latch_y + 0.03 + 0.02 * k as f64 / 24.0,
-            around * a.sin(),
+            latch_x + post_round * a.cos(),
+            chain_y,
+            post_round * a.sin(),
         ));
     }
-    path.push(at(x1, latch_y - 0.02, -0.03));
-    path.push(at(x1 - 0.01, latch_y - 0.12, -0.035));
+    for k in 0..=6 {
+        let a = FRAC_PI_2 + PI * k as f64 / 6.0;
+        path.push(at(x1 + tube_round * a.cos(), chain_y, tube_round * a.sin()));
+    }
+    path.push(path[0]);
+    path.extend([
+        at(x1 - 0.01, chain_y - 0.01, -tube_round - 0.004),
+        at(x1 - 0.02, chain_y - 0.16, -tube_round - 0.006),
+    ]);
     put(
         &mut parts,
         Part::new("FarmGateChain", chain(&path), Material::Metal, CHAIN_STEEL),
@@ -353,27 +367,31 @@ pub fn wide_farm_gate() -> Fixture {
     tube_gate(4.877)
 }
 
+/// Smooth noise from 0 to 1 at (`x`, `y`) (each 0 to 1 across a
+/// picture) over a grid of `cells` across and `rows` down, wrapping
+/// round both ways.
+fn noise(x: f64, y: f64, cells: i32, rows: i32, seed: u32) -> f64 {
+    let (fx, fy) = (x * f64::from(cells), y * f64::from(rows));
+    let (ix, iy) = (fx.floor() as i32, fy.floor() as i32);
+    let (tx, ty) = (fx - f64::from(ix), fy - f64::from(iy));
+    let (sx, sy) = (tx * tx * (3.0 - 2.0 * tx), ty * ty * (3.0 - 2.0 * ty));
+    let v = |i: i32, j: i32| f64::from(hash(i.rem_euclid(cells), j.rem_euclid(rows), seed));
+    let top = v(ix, iy) + (v(ix + 1, iy) - v(ix, iy)) * sx;
+    let bottom = v(ix, iy + 1) + (v(ix + 1, iy + 1) - v(ix, iy + 1)) * sx;
+    top + (bottom - top) * sy
+}
+
 /// Rusted steel, `n` pixels square (it repeats seamlessly): brown with
 /// orange blooms and dark scale, in sRGB.
 fn rust(n: usize) -> Image {
-    // Smooth noise over a `cells` grid that wraps round the square.
-    let noise = |x: f64, y: f64, cells: i32, seed: u32| {
-        let (fx, fy) = (x * cells as f64, y * cells as f64);
-        let (ix, iy) = (fx.floor() as i32, fy.floor() as i32);
-        let (tx, ty) = (fx - ix as f64, fy - iy as f64);
-        let (sx, sy) = (tx * tx * (3.0 - 2.0 * tx), ty * ty * (3.0 - 2.0 * ty));
-        let v = |i: i32, j: i32| f64::from(hash(i.rem_euclid(cells), j.rem_euclid(cells), seed));
-        let top = v(ix, iy) + (v(ix + 1, iy) - v(ix, iy)) * sx;
-        let bottom = v(ix, iy + 1) + (v(ix + 1, iy + 1) - v(ix, iy + 1)) * sx;
-        top + (bottom - top) * sy
-    };
     let mut rgba = Vec::with_capacity(n * n * 4);
     for py in 0..n {
         for px in 0..n {
             let (x, y) = (px as f64 / n as f64, py as f64 / n as f64);
-            let bloom =
-                noise(x, y, 4, 31) * 0.55 + noise(x, y, 9, 37) * 0.3 + noise(x, y, 23, 41) * 0.15;
-            let scale = noise(x, y, 13, 43) * 0.6 + noise(x, y, 31, 47) * 0.4;
+            let bloom = noise(x, y, 4, 4, 31) * 0.55
+                + noise(x, y, 9, 9, 37) * 0.3
+                + noise(x, y, 23, 23, 41) * 0.15;
+            let scale = noise(x, y, 13, 13, 43) * 0.6 + noise(x, y, 31, 31, 47) * 0.4;
             let grain = f64::from(hash(px as i32, py as i32, 53));
             // Brown, toward orange where it blooms, near black in scale.
             let orange = ((bloom - 0.5) * 2.0).clamp(0.0, 1.0);
@@ -406,16 +424,131 @@ fn rusted_steel() -> ModelMaterial {
     }
 }
 
-/// Steel tyres have worn bare on a guard's rails' tops: a dull, dark
-/// grey, not a mirror.
+/// A rail's top as tyres wear it, `long` pixels along it (repeating
+/// that way) by `across` over its width, in sRGB: dark bare steel with
+/// fine scratches along it, rust creeping in from both edges in a
+/// ragged line, and rusty pits and blooms here and there.
+fn worn_top(long: usize, across: usize) -> Image {
+    let mut rgba = Vec::with_capacity(long * across * 4);
+    for py in 0..across {
+        for px in 0..long {
+            let (x, y) = (px as f64 / long as f64, py as f64 / across as f64);
+            // Scratches: each pixel row its own shade, drifting along it.
+            let row = f64::from(hash(0, py as i32, 61));
+            let drift = noise(x, y, 24, across as i32, 67);
+            let scratch = ((row - 0.82) * 6.0).clamp(0.0, 1.0) * drift;
+            let grain = f64::from(hash(px as i32, py as i32, 71));
+            // How far in from the nearer edge, against a ragged line.
+            let edge = y.min(1.0 - y);
+            let reach = 0.03
+                + 0.09 * noise(x, if y < 0.5 { 0.0 } else { 0.5 }, 40, 2, 73)
+                + 0.03 * noise(x, y, 160, 8, 79);
+            let rusty_edge = 1.0 - ((edge - reach) / 0.04).clamp(0.0, 1.0);
+            let bloom = ((noise(x, y, 18, 3, 83) - 0.78) * 5.0).clamp(0.0, 1.0);
+            let rust = rusty_edge.max(bloom * 0.8);
+            let steel = 0.25 + 0.035 * grain + 0.1 * scratch;
+            let rust_shade = 0.85 + 0.3 * noise(x, y, 90, 6, 89);
+            let c = [
+                steel + (0.34 * rust_shade - steel) * rust,
+                steel + (0.2 * rust_shade - steel) * rust,
+                steel + 0.01 + (0.13 * rust_shade - steel - 0.01) * rust,
+            ];
+            rgba.extend(c.map(|v| (v.clamp(0.0, 1.0) * 255.0) as u8));
+            rgba.push(255);
+        }
+    }
+    Image::new(long as u32, across as u32, rgba)
+}
+
+/// How long one copy of [`worn_top`] is along a rail, in metres.
+const TOP_REPEAT: f64 = 1.6;
+
+/// Steel tyres have worn bare on a guard's rails' tops: dark, scratched
+/// along, rust at its edges, with a dull shine.
 fn worn_steel() -> ModelMaterial {
+    static MADE: OnceLock<Arc<Image>> = OnceLock::new();
     ModelMaterial {
         name: "CattleGuardWornSteel".to_owned(),
-        base_color: [0.37, 0.36, 0.35, 1.0],
-        metalness: 0.35,
-        roughness: 0.52,
+        base_color: [1.0; 4],
+        base_color_texture: Some(MADE.get_or_init(|| Arc::new(worn_top(512, 32))).clone()),
+        metalness: 0.3,
+        roughness: 0.55,
         ..ModelMaterial::default()
     }
+}
+
+/// One rail's worn top: a flat strip `RAIL_TOP` up from -`half_wide` to
+/// `half_wide` along X, over the rail at `z`, its picture's length along
+/// X from `shift` (metres, so the rails' scratches and rust don't line
+/// up) and its width across.
+fn rail_top(z: f64, half_wide: f64, shift: f64) -> Body {
+    let mut body = Body::default();
+    let half = RAIL_WIDE / 2.0 - 0.003;
+    for (x, side) in [
+        (-half_wide, -1.0),
+        (half_wide, -1.0),
+        (half_wide, 1.0),
+        (-half_wide, 1.0),
+    ] {
+        let p = at(x, RAIL_TOP, z + side * half);
+        body.positions.push([p.x as f32, p.y as f32, p.z as f32]);
+        body.normals.push([0.0, 1.0, 0.0]);
+        body.uvs.push([
+            ((x + shift) / TOP_REPEAT) as f32,
+            ((side + 1.0) / 2.0) as f32,
+        ]);
+    }
+    body.indices.extend([0, 2, 1, 0, 3, 2]);
+    body
+}
+
+/// A ramp of packed gravel from the ground up to `tall` metres, across
+/// X from `x0` to `x1`, its top edge at `z_top` and its toe at `z_toe`
+/// (metres): a wedge with flat faces that collides.
+fn ramp(x0: f64, x1: f64, z_top: f64, z_toe: f64, tall: f64) -> Body {
+    let mut body = Body::default();
+    let corners = [
+        at(x0, 0.0, z_toe),
+        at(x1, 0.0, z_toe),
+        at(x0, -0.05, z_top),
+        at(x1, -0.05, z_top),
+        at(x0, tall, z_top),
+        at(x1, tall, z_top),
+    ];
+    let mut face = |ids: &[usize]| {
+        let p: Vec<DVec3> = ids.iter().map(|&i| corners[i]).collect();
+        let mut n = (p[1] - p[0]).cross(p[2] - p[0]).normalize_or_zero();
+        // Faces out of the wedge (its middle is inside).
+        let middle = corners.iter().sum::<DVec3>() / 6.0;
+        let flip = n.dot(p[0] - middle) < 0.0;
+        if flip {
+            n = -n;
+        }
+        let start = body.positions.len() as u32;
+        for q in &p {
+            body.positions.push([q.x as f32, q.y as f32, q.z as f32]);
+            body.normals.push([n.x as f32, n.y as f32, n.z as f32]);
+            body.uvs
+                .push([(q.x / 4.0) as f32, ((q.z + q.y) / 4.0) as f32]);
+        }
+        for k in 1..p.len() as u32 - 1 {
+            if flip {
+                body.indices.extend([start, start + k + 1, start + k]);
+            } else {
+                body.indices.extend([start, start + k, start + k + 1]);
+            }
+        }
+    };
+    face(&[0, 1, 5, 4]);
+    face(&[0, 4, 2]);
+    face(&[1, 3, 5]);
+    body.pieces.push(
+        corners
+            .iter()
+            .map(|p| [p.x as f32, p.y as f32, p.z as f32])
+            .collect(),
+    );
+    body
 }
 
 /// The guard's rails: flat-topped beams 4 in across and 6 in deep, how
@@ -427,6 +560,8 @@ const RAIL_PITCH: f64 = 0.229;
 /// How far the rails' tops stand above the ground (the lip a wheel
 /// feels).
 const RAIL_TOP: f64 = 0.06;
+/// How far out a guard's gravel lip reaches from its ends.
+const LIP: f64 = 0.45;
 /// The frame's channel: how wide its top flange is and how deep it is.
 const CHANNEL_WIDE: f64 = 0.076;
 const CHANNEL_DEEP: f64 = 0.2;
@@ -458,12 +593,7 @@ pub fn cattle_guard() -> Fixture {
         );
         shapes::add(
             &mut tops,
-            mbox(
-                [-half_wide, RAIL_TOP - 0.003, z - RAIL_WIDE / 2.0 + 0.004],
-                [half_wide, RAIL_TOP, z + RAIL_WIDE / 2.0 - 0.004],
-                0.001,
-                false,
-            ),
+            rail_top(z, half_wide, f64::from(hash(k as i32, 0, 97)) * TOP_REPEAT),
         );
     }
     // The frame: channel along each end (across the road) and down each
@@ -506,6 +636,26 @@ pub fn cattle_guard() -> Fixture {
     ));
     let mut parts = vec![Part::finished("CattleGuardRails", steel, rusted_steel()).colliding()];
     parts.push(Part::finished("CattleGuardRailTops", tops, worn_steel()));
+    // A lip of packed gravel ramped up to each end's channel, so a wheel
+    // climbs onto the rails rather than bumping into them.
+    let mut lips = Body::default();
+    for side in [-1.0, 1.0] {
+        let top = side * (end_z + CHANNEL_WIDE / 2.0);
+        shapes::add(
+            &mut lips,
+            ramp(
+                -side_x - CHANNEL_WIDE / 2.0,
+                side_x + CHANNEL_WIDE / 2.0,
+                top,
+                top + side * LIP,
+                RAIL_TOP - 0.004,
+            ),
+        );
+    }
+    put(
+        &mut parts,
+        Part::new("CattleGuardLips", lips, Material::Concrete, PACKED_GRAVEL).colliding(),
+    );
     // The pit's floor, just over the ground, under the whole grid.
     put(
         &mut parts,

@@ -167,7 +167,7 @@ fn a_farm_gate_hangs_level_between_its_posts_and_a_cattle_guard_lies_flat_across
     // The worn rail tops lie level 60 mm up, across a 16 ft road.
     let (lo, hi) = span(&guard, "CattleGuardRailTops");
     assert!(
-        (hi.y - 0.06).abs() < 1e-3 && (lo.y - 0.057).abs() < 1e-3,
+        (hi.y - 0.06).abs() < 1e-3 && (lo.y - 0.06).abs() < 1e-3,
         "{lo} {hi}"
     );
     assert!((hi.x - lo.x - 4.877).abs() < 0.01);
@@ -190,6 +190,11 @@ fn a_farm_gate_hangs_level_between_its_posts_and_a_cattle_guard_lies_flat_across
     tops.dedup_by(|a, b| (*a - *b).abs() < 0.002);
     let widest = tops.windows(2).map(|w| w[1] - w[0]).fold(0.0, f64::max);
     assert!(widest > 0.1 && widest < 0.15, "gap {widest} in {tops:?}");
+    // Gravel lips ramp up to both ends, from the ground to the rails'
+    // tops, so it doesn't stand up like a mat.
+    let (lip_lo, lip_hi) = span(&guard, "CattleGuardLips");
+    assert!(lip_hi.y > 0.05 && lip_hi.y < 0.06, "lip {lip_hi}");
+    assert!(lip_lo.z < -1.6 && lip_hi.z > 1.6, "lips {lip_lo} {lip_hi}");
     // Its wings stand past the road's edges, 1.3 m tall, painted.
     let (wing_lo, wing_hi) = span(&guard, "CattleGuardWings");
     assert!(wing_lo.x < -4.877 / 2.0 - 1.0 && wing_hi.x > 4.877 / 2.0 + 1.0);
