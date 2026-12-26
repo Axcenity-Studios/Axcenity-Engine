@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "editor"
+title = "A ready-to-drive sedan in Insert ▸ Vehicle"
+details = "Insert ▸ Vehicle now has a Sedan: a detailed four-door family car of our own design at its real size, with panel gaps, glass, lamps, mirrors and a full cabin (dashboard with screens, seats with headrests, console, carpet, a steering wheel), photographed seat cloth, dash grain and carpet, and clear-coated paint you change with one Color. It drives at once: walk up, press E to drive, or sit in any of the four passenger seats. Its model files are written into the project, so it saves and shares like any other model."
+features = ["physics.vehicles"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

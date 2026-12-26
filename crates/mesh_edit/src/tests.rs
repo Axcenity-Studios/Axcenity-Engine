@@ -436,6 +436,39 @@ fn a_written_retroreflective_material_loads_back_as_one() {
 }
 
 #[test]
+fn a_written_clear_coat_loads_back() {
+    let paint = axcenity_assets::ModelMaterial {
+        name: "Paint".to_owned(),
+        clear_coat: Some(axcenity_assets::ClearCoat {
+            strength: 1.0,
+            roughness: 0.04,
+        }),
+        ..Default::default()
+    };
+    let panel = axcenity_assets::Primitive::new(
+        vec![[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]],
+        vec![[0.0, 0.0, 1.0]; 3],
+        Vec::new(),
+        vec![0, 1, 2],
+        paint,
+    );
+    let bytes = write_objects_glb(&[("Body".to_owned(), vec![panel])], &[]);
+    let models = load_models(
+        &bytes,
+        &std::env::temp_dir(),
+        ModelFormat::Gltf,
+        &[Pick::Whole],
+    )
+    .expect("the panel loads");
+    let coat = models[0].primitives[0]
+        .material
+        .clear_coat
+        .expect("the clear coat is written");
+    assert!((coat.strength - 1.0).abs() < 1e-6);
+    assert!((coat.roughness - 0.04).abs() < 1e-6);
+}
+
+#[test]
 fn written_objects_load_back_with_their_copies_and_wind() {
     let leaf = axcenity_assets::ModelMaterial {
         name: "Leaves".to_owned(),

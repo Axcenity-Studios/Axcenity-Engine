@@ -1,0 +1,382 @@
+//! Built-in road vehicles (Insert ▸ Vehicle): our own designs, at their
+//! real sizes, modelled from reference photographs of the kind of
+//! vehicle (no maker's shape, name or badge). Each is built in metres in
+//! its own space (X across to its right, Y up from the ground, its front
+//! toward -Z, its origin on the ground under the middle of its wheelbase)
+//! and handed over in units ([`crate::street_kit::m`]): a body welded to
+//! the chassis, one wheel to copy to each corner, the seats and where
+//! the driver's hands and feet go. The editor writes the meshes into the
+//! project and wires them to a VehicleSeat and VehicleWheels, so a built-in
+//! vehicle is the same ordinary Instances as an imported one after Make
+//! Drivable.
+//!
+//! A body is a loft ([`shell`]): stations round its plan from the nose
+//! to the tail, each a section from the middle of its underside round its
+//! side to the middle of its roof, mirrored for its left. Which panel a
+//! cell of that grid belongs to (a door, the hood, a window, a lamp) is
+//! read from where it is, so panels are split by real gaps with dark
+//! returns behind them, glass sits in its openings, and lamps have lenses
+//! over housings.
+
+use axcenity_assets::{AlphaMode, ClearCoat, ModelMaterial};
+use axcenity_core::Color3;
+use axcenity_mesh_edit::profile::Body;
+use glam::DVec3;
+
+use crate::street_kit::{Fixture, KitLight, Part};
+
+pub mod cabin;
+pub mod place;
+pub mod sedan;
+pub mod shell;
+pub mod trim;
+pub mod wheel;
+
+/// What a vehicle's surface is made of. Each is one material of its
+/// model; [`Look::Paint`] is named `Paint` so a SurfaceAppearance can
+/// repaint it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum Look {
+    /// The body colour: metallic paint under a clear coat.
+    Paint,
+    /// Gloss black: window surrounds, pillars, grille.
+    GlossBlack,
+    /// Textured black plastic: bumper intakes, mirror arms, wipers.
+    BlackPlastic,
+    /// The underside and inner wheel arches.
+    Underbody,
+    /// The dark returns inside panel gaps.
+    Seam,
+    /// See-through glass, slightly green.
+    Glass,
+    /// Privacy-dark rear glass.
+    TintedGlass,
+    /// A headlamp's clear lens.
+    HeadLens,
+    /// A tail lamp's red lens.
+    TailLens,
+    /// Inside a lamp: silvered reflectors.
+    LampChrome,
+    /// The white strip of a daytime running lamp.
+    RunningLamp,
+    /// A tail lamp's own glow, behind its lens.
+    TailGlow,
+    /// Bright metal trim.
+    Chrome,
+    /// Tyre rubber.
+    Tyre,
+    /// A wheel's painted alloy.
+    Alloy,
+    /// Brake discs.
+    BrakeDisc,
+    /// Brake calipers.
+    Caliper,
+    /// Inside: the dashboard's soft-touch top and door tops.
+    DashSoft,
+    /// Inside: hard dark plastic lower down.
+    InteriorPlastic,
+    /// Inside: seat fabric or leather.
+    Upholstery,
+    /// Inside: the headliner's light felt.
+    Headliner,
+    /// Inside: carpet.
+    Carpet,
+    /// Inside: screens and instruments, faintly lit.
+    Screen,
+    /// A number plate's white face.
+    Plate,
+}
+
+impl Look {
+    pub const ALL: [Look; 24] = [
+        Look::Paint,
+        Look::GlossBlack,
+        Look::BlackPlastic,
+        Look::Underbody,
+        Look::Seam,
+        Look::Glass,
+        Look::TintedGlass,
+        Look::HeadLens,
+        Look::TailLens,
+        Look::LampChrome,
+        Look::RunningLamp,
+        Look::TailGlow,
+        Look::Chrome,
+        Look::Tyre,
+        Look::Alloy,
+        Look::BrakeDisc,
+        Look::Caliper,
+        Look::DashSoft,
+        Look::InteriorPlastic,
+        Look::Upholstery,
+        Look::Headliner,
+        Look::Carpet,
+        Look::Screen,
+        Look::Plate,
+    ];
+
+    /// The material's name in the model.
+    pub fn name(self) -> &'static str {
+        match self {
+            Look::Paint => "Paint",
+            Look::GlossBlack => "GlossBlack",
+            Look::BlackPlastic => "BlackPlastic",
+            Look::Underbody => "Underbody",
+            Look::Seam => "Seam",
+            Look::Glass => "Glass",
+            Look::TintedGlass => "TintedGlass",
+            Look::HeadLens => "HeadLens",
+            Look::TailLens => "TailLens",
+            Look::LampChrome => "LampChrome",
+            Look::RunningLamp => "RunningLamp",
+            Look::TailGlow => "TailGlow",
+            Look::Chrome => "Chrome",
+            Look::Tyre => "Tyre",
+            Look::Alloy => "Alloy",
+            Look::BrakeDisc => "BrakeDisc",
+            Look::Caliper => "Caliper",
+            Look::DashSoft => "DashSoft",
+            Look::InteriorPlastic => "InteriorPlastic",
+            Look::Upholstery => "Upholstery",
+            Look::Headliner => "Headliner",
+            Look::Carpet => "Carpet",
+            Look::Screen => "Screen",
+            Look::Plate => "Plate",
+        }
+    }
+
+    /// How it's drawn, the body painted `paint` and the cabin trimmed in
+    /// `upholstery` (both sRGB).
+    pub fn material(self, paint: Color3, upholstery: Color3) -> ModelMaterial {
+        let lin = |c: Color3| [c.r, c.g, c.b].map(axcenity_assets::srgb_to_linear);
+        let rgb = |r: f32, g: f32, b: f32| lin(Color3::new(r, g, b));
+        let solid = |color: [f32; 3], metalness: f32, roughness: f32| ModelMaterial {
+            name: self.name().to_owned(),
+            base_color: [color[0], color[1], color[2], 1.0],
+            metalness,
+            roughness,
+            ..ModelMaterial::default()
+        };
+        let see_through = |color: [f32; 3], opacity: f32, roughness: f32| ModelMaterial {
+            alpha_mode: AlphaMode::Blend,
+            double_sided: true,
+            base_color: [color[0], color[1], color[2], opacity],
+            ..solid(color, 0.0, roughness)
+        };
+        let glowing = |color: [f32; 3], glow: f32, roughness: f32| ModelMaterial {
+            emissive: color.map(|c| c * glow),
+            ..solid(color, 0.0, roughness)
+        };
+        match self {
+            Look::Paint => ModelMaterial {
+                clear_coat: Some(ClearCoat {
+                    strength: 1.0,
+                    roughness: 0.04,
+                }),
+                ..solid(lin(paint), 0.45, 0.38)
+            },
+            Look::GlossBlack => ModelMaterial {
+                clear_coat: Some(ClearCoat {
+                    strength: 1.0,
+                    roughness: 0.03,
+                }),
+                ..solid(rgb(0.02, 0.02, 0.022), 0.0, 0.25)
+            },
+            Look::BlackPlastic => solid(rgb(0.045, 0.045, 0.048), 0.0, 0.72),
+            Look::Underbody => solid(rgb(0.05, 0.05, 0.05), 0.0, 0.9),
+            Look::Seam => solid(rgb(0.012, 0.012, 0.012), 0.0, 0.9),
+            Look::Glass => see_through(rgb(0.16, 0.2, 0.19), 0.28, 0.02),
+            Look::TintedGlass => see_through(rgb(0.04, 0.05, 0.05), 0.72, 0.02),
+            Look::HeadLens => see_through(rgb(0.85, 0.88, 0.9), 0.12, 0.01),
+            Look::TailLens => see_through(rgb(0.55, 0.02, 0.03), 0.78, 0.04),
+            Look::LampChrome => solid(rgb(0.86, 0.87, 0.88), 1.0, 0.12),
+            Look::RunningLamp => glowing(rgb(0.96, 0.97, 1.0), 3.0, 0.3),
+            Look::TailGlow => glowing(rgb(0.6, 0.02, 0.02), 0.6, 0.4),
+            Look::Chrome => solid(rgb(0.9, 0.9, 0.91), 1.0, 0.08),
+            Look::Tyre => solid(rgb(0.035, 0.035, 0.037), 0.0, 0.88),
+            Look::Alloy => ModelMaterial {
+                clear_coat: Some(ClearCoat {
+                    strength: 0.8,
+                    roughness: 0.06,
+                }),
+                ..solid(rgb(0.62, 0.63, 0.65), 1.0, 0.32)
+            },
+            Look::BrakeDisc => solid(rgb(0.45, 0.44, 0.43), 1.0, 0.5),
+            Look::Caliper => solid(rgb(0.12, 0.12, 0.13), 0.3, 0.55),
+            Look::DashSoft => solid(rgb(0.1, 0.1, 0.105), 0.0, 0.75),
+            Look::InteriorPlastic => solid(rgb(0.2, 0.195, 0.19), 0.0, 0.6),
+            Look::Upholstery => solid(lin(upholstery), 0.0, 0.8),
+            Look::Headliner => solid(rgb(0.62, 0.6, 0.57), 0.0, 0.95),
+            Look::Carpet => solid(rgb(0.12, 0.12, 0.12), 0.0, 1.0),
+            Look::Screen => glowing(rgb(0.03, 0.05, 0.08), 1.2, 0.1),
+            Look::Plate => solid(rgb(0.9, 0.9, 0.88), 0.0, 0.5),
+        }
+    }
+}
+
+/// Triangles in metres, grouped by what they're made of.
+#[derive(Clone, Debug, Default)]
+pub struct Mesh {
+    pub bodies: Vec<(Look, Body)>,
+}
+
+impl Mesh {
+    /// `body` added in `look`, joined to what's already in that look.
+    pub fn add(&mut self, look: Look, body: Body) {
+        if body.indices.is_empty() {
+            return;
+        }
+        if let Some((_, have)) = self.bodies.iter_mut().find(|(l, _)| *l == look) {
+            crate::street_kit::shapes::add(have, body);
+        } else {
+            self.bodies.push((look, body));
+        }
+    }
+
+    pub fn extend(&mut self, other: Mesh) {
+        for (look, body) in other.bodies {
+            self.add(look, body);
+        }
+    }
+
+    /// Its triangles, mirrored across X = 0 too (for a part built on the
+    /// right-hand side only).
+    pub fn mirrored_too(mut self) -> Mesh {
+        let copies: Vec<_> = self
+            .bodies
+            .iter()
+            .map(|(look, body)| (*look, mirror(body)))
+            .collect();
+        for (look, body) in copies {
+            self.add(look, body);
+        }
+        self
+    }
+
+    /// The triangle count.
+    pub fn triangles(&self) -> usize {
+        self.bodies.iter().map(|(_, b)| b.indices.len() / 3).sum()
+    }
+
+    /// Its parts in units, as a kit Fixture, painted and trimmed.
+    pub fn fixture(&self, name: &'static str, paint: Color3, upholstery: Color3) -> Fixture {
+        let mut fixture = Fixture::default();
+        for (look, body) in &self.bodies {
+            let mut part = Part::finished(name, units(body), look.material(paint, upholstery));
+            part.collides = !body.pieces.is_empty();
+            fixture.parts.push(part);
+        }
+        fixture
+    }
+}
+
+/// `body` mirrored across X = 0, its triangles turned to face out still.
+pub fn mirror(body: &Body) -> Body {
+    let flip = |p: &[f32; 3]| [-p[0], p[1], p[2]];
+    let mut indices = body.indices.clone();
+    for t in indices.chunks_exact_mut(3) {
+        t.swap(1, 2);
+    }
+    Body {
+        positions: body.positions.iter().map(flip).collect(),
+        normals: body.normals.iter().map(flip).collect(),
+        uvs: body.uvs.clone(),
+        indices,
+        pieces: body
+            .pieces
+            .iter()
+            .map(|piece| piece.iter().map(flip).collect())
+            .collect(),
+    }
+}
+
+/// `body` in metres made units.
+pub fn units(body: &Body) -> Body {
+    let scale = |p: &[f32; 3]| p.map(|c| (f64::from(c) / 0.35) as f32);
+    Body {
+        positions: body.positions.iter().map(scale).collect(),
+        normals: body.normals.clone(),
+        uvs: body.uvs.clone(),
+        indices: body.indices.clone(),
+        pieces: body
+            .pieces
+            .iter()
+            .map(|piece| piece.iter().map(scale).collect())
+            .collect(),
+    }
+}
+
+/// Where one wheel is, in metres: its middle, whether it steers and is
+/// driven, and whether it's on the left (its outer face toward -X).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct WheelSpot {
+    pub name: &'static str,
+    pub at: DVec3,
+    pub steers: bool,
+    pub driven: bool,
+    pub left: bool,
+}
+
+/// A seat, in metres: where a sitter's hips go (the seat cushion's top
+/// in the middle), and whether it's the driver's.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SeatSpot {
+    pub name: &'static str,
+    pub at: DVec3,
+    pub driver: bool,
+}
+
+/// A built-in vehicle, made: its body (with its cabin), one wheel (the
+/// right front, its axle along X, its outer face toward +X), the steering
+/// wheel to turn with the steering, and where everything goes.
+#[derive(Clone, Debug)]
+pub struct Vehicle {
+    /// The name it's inserted as ("Sedan").
+    pub name: &'static str,
+    /// A VehiclePreset's name.
+    pub preset: &'static str,
+    pub body: Mesh,
+    pub wheel: Mesh,
+    /// The wheel's radius and width, metres.
+    pub wheel_radius: f64,
+    pub wheel_width: f64,
+    pub wheels: Vec<WheelSpot>,
+    pub seats: Vec<SeatSpot>,
+    pub steering_wheel: Mesh,
+    /// The steering wheel's middle and the way its column points (toward
+    /// the driver).
+    pub steering_at: DVec3,
+    pub steering_axis: DVec3,
+    /// Its headlamps' beams, in metres.
+    pub lights: Vec<KitLight>,
+    /// Where someone getting out of the driver's door stands.
+    pub exit: DVec3,
+    /// The body's mass, kilograms.
+    pub mass: f64,
+}
+
+/// A built-in vehicle's row: its name, a line on it, and how it's made.
+pub struct VehicleKind {
+    pub name: &'static str,
+    pub about: &'static str,
+    pub build: fn() -> Vehicle,
+}
+
+/// Every built-in vehicle, in the order Insert ▸ Vehicle lists them.
+pub const KINDS: &[VehicleKind] = &[VehicleKind {
+    name: "Sedan",
+    about: "A four-door family sedan: 4.85 m long, five seats, front-wheel drive",
+    build: sedan::sedan,
+}];
+
+/// The built-in vehicle called `name`, made.
+pub fn make(name: &str) -> Option<Vehicle> {
+    KINDS
+        .iter()
+        .find(|kind| kind.name.eq_ignore_ascii_case(name))
+        .map(|kind| (kind.build)())
+}
+
+/// The default paint and upholstery: a deep metallic blue, warm grey seats.
+pub const PAINT: Color3 = Color3::new(0.11, 0.2, 0.34);
+pub const UPHOLSTERY: Color3 = Color3::new(0.42, 0.4, 0.37);

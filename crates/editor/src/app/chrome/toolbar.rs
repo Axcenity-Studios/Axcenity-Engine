@@ -141,6 +141,9 @@ impl EditorApp {
         if let Some(id) = clicks.make_drivable {
             self.make_drivable(id);
         }
+        if let Some(kind) = clicks.vehicle_kind {
+            self.insert_vehicle_kind(kind, self.selected);
+        }
         if let Some(action) = clicks.solid {
             self.solid_action(action);
         }
@@ -1450,6 +1453,17 @@ impl EditorApp {
                         {
                             clicks.make_drivable = Some(id);
                             ui.close();
+                        }
+                        ui.separator();
+                        for kind in axcenity_procedural::vehicles::KINDS {
+                            if ui
+                                .button(tr(kind.name))
+                                .on_hover_text(tr(kind.about))
+                                .clicked()
+                            {
+                                clicks.vehicle_kind = Some(kind.name);
+                                ui.close();
+                            }
                         }
                         ui.separator();
                         insert_items(

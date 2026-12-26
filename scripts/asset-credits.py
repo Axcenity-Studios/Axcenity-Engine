@@ -62,6 +62,7 @@ FINISHES = ASSETS / "finishes"
 ARCHITECTURE = ASSETS / "architecture"
 ROADS = ASSETS / "roads" / "textures"
 RAIL = ASSETS / "rail" / "textures"
+VEHICLES = ASSETS / "vehicles" / "textures"
 PROTOTYPE = ASSETS / "textures" / "prototype"
 SAMPLES = ROOT / "crates" / "samples" / "projects"
 
@@ -217,6 +218,14 @@ ROAD_MAPS = {
 # `bake.py`): each file's prefix, the set, its page and its authors.
 RAIL_MAPS = {
     "ballast": ("Rocks 006 from ambientCG", "https://ambientcg.com/view?id=Rocks006", "Lennart Demes"),
+}
+
+# The built-in vehicles' cabin maps (`assets/vehicles/textures/`, baked
+# by its `bake.py`): each file's prefix, the set, its page and its authors.
+VEHICLE_MAPS = {
+    "seat_fabric": ("Fabric 082 A from ambientCG", "https://ambientcg.com/view?id=Fabric082A", "Lennart Demes"),
+    "soft_grain": ("Leather 026 from ambientCG", "https://ambientcg.com/view?id=Leather026", "Lennart Demes"),
+    "car_carpet": ("Carpet 016 from ambientCG", "https://ambientcg.com/view?id=Carpet016", "Lennart Demes"),
 }
 
 # Where a sample texture set's `.texture.json` `source` comes from.
@@ -807,6 +816,33 @@ def architecture(credited: set[str], problems: Problems) -> list[str]:
     return out
 
 
+def vehicles(credited: set[str], problems: Problems) -> list[str]:
+    out = heading("Vehicle cabin photographs")
+    out.append(
+        fill(
+            "assets/vehicles/textures/ (built into the editor and written into a "
+            "project with a built-in vehicle's model files) are baked by bake.py "
+            "from ambientCG's 1K maps: the colour brought to a light grey to be "
+            "tinted, the OpenGL normal map, and occlusion, roughness and "
+            f"metalness packed into one. Licence: {CC0}."
+        )
+    )
+    used: dict[str, list[str]] = defaultdict(list)
+    for path in tracked(VEHICLES):
+        name = Path(path).name
+        if not name.endswith(".jpg"):
+            continue
+        prefix = next((p for p in VEHICLE_MAPS if name.startswith(p + "_")), None)
+        problems.need(prefix is not None, f"`{path}` has no credit: add its prefix to VEHICLE_MAPS")
+        if prefix:
+            used[prefix].append(name)
+            credited.add(path)
+    for prefix, (title, page, authors) in VEHICLE_MAPS.items():
+        if prefix in used:
+            out.append(item(f"{title} by {authors} ({page}): {', '.join(sorted(used[prefix]))}."))
+    return out
+
+
 def wear_decals(credited: set[str], problems: Problems) -> list[str]:
     out = heading("Wear decals")
     out.append(
@@ -1103,6 +1139,7 @@ def generate() -> tuple[str, Problems]:
         wear_decals(credited, problems),
         roads(credited, problems),
         rail(credited, problems),
+        vehicles(credited, problems),
         footsteps(credited, problems),
         rain(credited, problems),
         character(credited, problems),

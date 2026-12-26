@@ -203,6 +203,9 @@ mod terrain_scatter_tests;
 #[cfg(test)]
 mod tests;
 pub mod tree;
+pub mod vehicles;
+#[cfg(test)]
+mod vehicles_tests;
 pub mod wear_decals;
 
 use std::collections::HashMap;

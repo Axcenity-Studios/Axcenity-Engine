@@ -2,13 +2,14 @@
 title: Vehicles
 type: system
 status: current
-verified: 2026-12-21
+verified: 2026-12-25
 source:
   - crates/physics/src/vehicles.rs
   - crates/core/src/vehicle_preset.rs
   - crates/editor-tools/src/vehicle.rs
   - crates/editor/src/app/vehicles.rs
   - crates/scene/src/particles/wheels.rs
+  - crates/procedural/src/vehicles.rs
 docs:
   - documentation/learn/vehicles.md
   - docs/architecture/physics.md
@@ -33,6 +34,10 @@ Ray-cast vehicle simulation, built-in driving presets, one-click `Make Drivable`
 - **Editor authoring (`crates/editor-tools/src/vehicle.rs`, `crates/editor/src/app/vehicles.rs`, `crates/editor/src/app/chrome/toolbar.rs`, `crates/editor/src/app/command_palette.rs`)**:
   - **Insert ready-to-drive Car**: `World` ▸ `Vehicle` ▸ `Car` (`Insertable::VEHICLES`).
   - **Make Selected Model Drivable**: available from **World ▸ Vehicle**, **Explorer right-click**, and **Search (`Ctrl+K`)**. Detects wheels by name (`Wheel`/`Tire`/`Tyre`, skipping `Steering`/`Spare`), infers forward axis from wheel or body part names (`FL`/`FR`/`Front`/`Headlight`/`Hood`/`Windshield`), welds non-wheel parts to the largest chassis part, creates `VehicleWheel`s + `DriverSeat` (`VehicleSeat`) + `InteractPrompt` + `Exit` `Attachment`, and selects the seat in a single undo step.
+- **Built-in vehicles (`crates/procedural/src/vehicles/`)**:
+  - Each kind (`KINDS`; so far `Sedan`) is built in code in metres, our own design from reference photos: a lofted body shell (`shell.rs`: a station-by-row grid, each cell a panel, glass, lamp or recess with real gaps and dark returns, mirrored for the left), trim, a cabin (lining from the same grid, dashboard, seats, console) and one wheel.
+  - `place::files` writes `Body.glb` (collision as `_COL` convex pieces), `Wheel.glb` and `SteeringWheel.glb` in units; `place::build` makes ordinary Instances (Body MeshPart chassis with a `Paint` SurfaceAppearance, wheel MeshParts, VehicleSeat + Seats with prompts and `Exit`s, VehicleWheels as Make Drivable sets them). The editor writes the files and the CC0 cabin maps (from `assets/vehicles/textures/`, into `assets/vehicles/<Name>/textures/`) into the project on Insert ▸ Vehicle ▸ Sedan.
+  - Limitation: the steering wheel is welded and doesn't turn with the steering yet; no headlight beams yet.
 - **Surface effects (`crates/scene/src/particles/wheels.rs`)**:
   - `WheelSpray` samples terrain layers, part materials, and `Weather` under each rolling `WheelPart` to emit sand/dirt/gravel dust, rain spray, mud, or snow powder (and stamps wheel ruts into lying snow).
 

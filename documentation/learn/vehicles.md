@@ -15,7 +15,11 @@ There are three ways to add a vehicle to your game:
 
 ---
 
-## 1. Fastest start: insert a ready-to-drive Car
+## 1. Fastest start: insert a ready-to-drive Car or Sedan
+
+**Sedan.** On the **World** ribbon tab, click **Vehicle** › **Sedan** for a detailed family car: real size, glass you can see through, lamps, mirrors and a full cabin with seats, dashboard and steering wheel. The driver sits on the left; the other four seats each have a **Sit** prompt. To repaint it, select its **Body** › **Paint** in the Explorer and change **Color**. The project must be saved first, because the sedan's model files and cabin textures are written into its `assets/vehicles/Sedan/` folder.
+
+**Car.** For a simple block car to test with:
 
 1. On the **World** ribbon tab, click **Vehicle** › **Car**.
 2. Press **Play**.
