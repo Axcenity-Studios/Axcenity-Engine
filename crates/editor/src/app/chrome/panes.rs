@@ -1654,7 +1654,8 @@ impl EditorApp {
                                 .grade_view
                                 .shown(&self.terrain)
                                 .or_else(|| self.river_view.shown(&self.terrain))
-                                .or_else(|| self.mouth_view.shown(&self.terrain)),
+                                .or_else(|| self.mouth_view.shown(&self.terrain))
+                                .or_else(|| self.coast_view.shown(&self.terrain)),
                             constraint_pick: self
                                 .constraint_tool
                                 .as_ref()

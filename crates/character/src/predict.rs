@@ -80,6 +80,9 @@ pub struct FeelState {
     pub held: bool,
     /// Rising from a jump that letting go cuts short.
     pub cut: bool,
+    /// Seconds Run has been held while running on the ground, which
+    /// builds a run into a sprint (`SprintSpeed`).
+    pub sprint: f32,
 }
 
 impl CharacterState {
@@ -106,6 +109,7 @@ impl CharacterState {
             && self.feel.jumps == other.feel.jumps
             && self.feel.held == other.feel.held
             && self.feel.cut == other.feel.cut
+            && (self.feel.sprint - other.feel.sprint).abs() <= 0.01
             && match (self.climb.hold, other.climb.hold) {
                 (Some(a), Some(b)) => {
                     a.kind == b.kind
@@ -204,6 +208,7 @@ impl Controllers {
                 jumps: fall.jumps,
                 held: fall.held,
                 cut: fall.cut,
+                sprint: fall.sprint,
             },
             climb: ClimbState {
                 hold: fall.climb,
@@ -269,6 +274,7 @@ impl Controllers {
                 jumps: state.feel.jumps,
                 held: state.feel.held,
                 cut: state.feel.cut,
+                sprint: finite_or_0(state.feel.sprint),
                 climb: state.climb.hold.filter(|hold| {
                     let [x, z] = hold.wall;
                     x.is_finite() && z.is_finite() && x.hypot(z) > 1e-3 && hold.top.is_finite()

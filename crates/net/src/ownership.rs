@@ -254,6 +254,18 @@ fn number(world: &World, id: InstanceId, name: &str) -> Option<f64> {
     world.get(id)?.property(name)?.as_number()
 }
 
+/// The fastest a running character goes: its `RunSpeed`, or the
+/// `SprintSpeed` holding Run builds up to when that's faster.
+fn run_speed(world: &World, controller: InstanceId) -> Option<f64> {
+    let run = number(world, controller, "RunSpeed")?;
+    let sprint = number(world, controller, "SprintSpeed").unwrap_or(0.0);
+    Some(if sprint.is_finite() {
+        run.max(sprint)
+    } else {
+        run
+    })
+}
+
 fn horizontal(a: Vector3, b: Vector3) -> f64 {
     f64::from((a.x - b.x).hypot(a.z - b.z))
 }
@@ -697,9 +709,9 @@ impl CharacterCheck {
             .is_some_and(|seat| rides_in(world, seat, controller, to));
         let speed = match mode.as_str() {
             _ if seated => None,
-            "Run" => number(world, controller, "RunSpeed"),
+            "Run" => run_speed(world, controller),
             "Crouch" => number(world, controller, "WalkSpeed"),
-            "" | "Walk" if running => number(world, controller, "RunSpeed"),
+            "" | "Walk" if running => run_speed(world, controller),
             "" | "Walk" => number(world, controller, "WalkSpeed"),
             // Seated, or a custom mode scripts move: only teleports are
             // checked.
@@ -751,7 +763,10 @@ impl CharacterCheck {
         // A game's exception may let it go faster (Shield Phase 2a).
         let speed = allowance.speed.map_or(speed, |allowed| speed.max(allowed));
         let jump_height = number(world, controller, "JumpHeight").unwrap_or(7.2);
-        let launch = (2.0 * GRAVITY * jump_height).sqrt();
+        let gravity_scale = number(world, controller, "GravityScale")
+            .filter(|n| n.is_finite())
+            .map_or(1.0, |n| n.max(0.0));
+        let launch = (2.0 * GRAVITY * gravity_scale * jump_height).sqrt();
         // More jumps in the air rise that many times as high, and coyote
         // time lets one start that much after it left the ground (AP2b).
         let (jumps, coyote) = air_jumps(world, controller);
@@ -817,7 +832,11 @@ impl CharacterCheck {
                 world,
                 height,
                 jump_height * jumps,
-                now - since - coyote - (jumps - 1.0) * launch / f64::from(gravity_of(world)),
+                gravity_scale,
+                now - since
+                    - coyote
+                    - (jumps - 1.0) * launch
+                        / (f64::from(gravity_of(world)) * gravity_scale).max(1e-3),
                 tolerance,
             )
             && f64::from(to.y) > highest
