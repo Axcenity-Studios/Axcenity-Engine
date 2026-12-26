@@ -317,6 +317,23 @@ pub const CORRECTIVES: [Rule; 38] = [
     ),
 ];
 
+/// Corrective shapes a garment makes for itself, which the body hasn't
+/// got, so a garment worn over it leans on them by its own bones
+/// ([`drive_own`]) rather than taking the body's weight of the name.
+///
+/// - **Back bent** (the default shirt's, `back_bent.py`): its back pulled
+///   taut as the chest bends forward, from 12° (a standing chest is bent
+///   about 11) to 30° (a landing's crouch). Its modelled folds there
+///   flatten; skinned alone they stayed, and one showed as a diagonal
+///   crease from the right shoulder blade in a landing (Paul, 2026-12-25).
+pub const GARMENT_CORRECTIVES: [Rule; 1] = [(
+    "Corrective_Back_Bent",
+    "UpperChest",
+    [1.0, 0.0, 0.0],
+    12.0,
+    30.0,
+)];
+
 /// Every corrective shape's name starts with this.
 pub const PREFIX: &str = "Corrective_";
 
@@ -339,13 +356,25 @@ impl Correctives {
     /// `rig` has. Nearly every model has none, which costs a look at each
     /// of its blend shapes' names.
     pub fn detect(model: &Model, rig: &Rig) -> Self {
+        Self::detect_in(model, rig, &[&CORRECTIVES, &GARMENT_CORRECTIVES])
+    }
+
+    /// The rules of [`GARMENT_CORRECTIVES`] that `model` and `rig` have:
+    /// the shapes a garment leans on by itself.
+    pub fn detect_own(model: &Model, rig: &Rig) -> Self {
+        Self::detect_in(model, rig, &[&GARMENT_CORRECTIVES])
+    }
+
+    fn detect_in(model: &Model, rig: &Rig, lists: &[&[Rule]]) -> Self {
         let mut found = Vec::new();
         for (morph, target) in model.morph_targets.iter().enumerate() {
             if !target.name.starts_with(PREFIX) {
                 continue;
             }
-            let Some(&(_, bone, axis, start, full)) =
-                CORRECTIVES.iter().find(|rule| rule.0 == target.name)
+            let Some(&(_, bone, axis, start, full)) = lists
+                .iter()
+                .flat_map(|list| list.iter())
+                .find(|rule| rule.0 == target.name)
             else {
                 continue;
             };
@@ -411,7 +440,30 @@ pub fn ramp(t: f32) -> f32 {
 /// shapes. The other shapes' weights (the face's) are kept. A model
 /// without corrective shapes is left alone.
 pub fn drive(model: &Model, rig: &Rig, pose: &Pose, posed: &mut Posed) {
-    let found = Correctives::detect(model, rig);
+    lean(model, &Correctives::detect(model, rig), rig, pose, posed);
+}
+
+/// Leans `posed` (a garment worn over a body, in `pose`, its own bones)
+/// on the garment's own corrective shapes ([`GARMENT_CORRECTIVES`]); the
+/// shapes it shares with the body take the body's weights as they did.
+/// Weights are written only when one changes, so a garment standing still
+/// isn't skinned again.
+pub fn drive_own(model: &Model, rig: &Rig, pose: &Pose, posed: &mut Posed) {
+    let found = Correctives::detect_own(model, rig);
+    if found.is_empty() {
+        return;
+    }
+    let now = posed.morph_weights();
+    if found
+        .weights(rig, pose)
+        .all(|(morph, value)| now.get(morph).copied().unwrap_or(0.0) == value)
+    {
+        return;
+    }
+    lean(model, &found, rig, pose, posed);
+}
+
+fn lean(model: &Model, found: &Correctives, rig: &Rig, pose: &Pose, posed: &mut Posed) {
     if found.is_empty() {
         return;
     }
@@ -667,6 +719,58 @@ mod tests {
         }
         assert!(back > 0.0015 && back < 0.003, "the backs move {back} m");
         assert!(front < 0.0015, "the palm side moves {front} m");
+    }
+
+    /// The default shirt's own shape (`back_bent.py`) has the rule
+    /// [`GARMENT_CORRECTIVES`] holds, and the shirt leans on it as its
+    /// chest bends forward, by itself: the body hasn't got it.
+    #[test]
+    fn the_default_shirt_pulls_its_back_taut_as_the_chest_bends() {
+        let folder = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../assets/characters/human/wardrobe/male-casualsuit01-shirt");
+        let bytes = axcenity_platform::fs::read(folder.join("MaleCasualsuit01Shirt.glb")).unwrap();
+        // The rule the generator wrote, in the mesh's extras.
+        let json_length = u32::from_le_bytes(bytes[12..16].try_into().unwrap()) as usize;
+        let data: serde_json::Value = serde_json::from_slice(&bytes[20..20 + json_length]).unwrap();
+        let own = &data["meshes"][0]["extras"]["axcenity_own_correctives"];
+        for (shape, bone, axis, start, full) in GARMENT_CORRECTIVES {
+            let rule = &own[shape];
+            assert_eq!(rule["bone"], bone, "{shape}");
+            let read: Vec<f32> = rule["axis"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|v| v.as_f64().unwrap() as f32)
+                .collect();
+            assert_eq!(read, axis, "{shape}");
+            assert_eq!(rule["start"].as_f64().unwrap() as f32, start, "{shape}");
+            assert_eq!(rule["full"].as_f64().unwrap() as f32, full, "{shape}");
+        }
+        // The body hasn't got it.
+        let body = shipped("Body");
+        assert!(Correctives::detect_own(&body, &body.rig.clone().unwrap()).is_empty());
+
+        let picks = [Pick::Objects(vec![
+            "AxcenityHuman/MaleCasualsuit01Shirt".to_owned(),
+        ])];
+        let shirt = load_models(&bytes, Path::new("."), ModelFormat::Gltf, &picks)
+            .unwrap()
+            .remove(0);
+        let rig = shirt.rig.clone().unwrap();
+        let own = Correctives::detect_own(&shirt, &rig);
+        assert_eq!(own.0.len(), GARMENT_CORRECTIVES.len());
+        let chest = rig.bone("UpperChest").unwrap();
+        let mut pose = rig.rest_pose();
+        let mut posed = shirt.pose_shaped(&pose, &[]).unwrap();
+        // Standing (11°) it doesn't lean; in a landing's crouch (30°) fully.
+        let axis = Vec3::from(GARMENT_CORRECTIVES[0].2);
+        pose[chest].rotation = turned(pose[chest].rotation, axis, 11.0);
+        let version = posed.version;
+        drive_own(&shirt, &rig, &pose, &mut posed);
+        assert_eq!(posed.version, version, "nothing changed, nothing set");
+        pose[chest].rotation = turned(rig.bones[chest].rest.rotation, axis, 30.0);
+        drive_own(&shirt, &rig, &pose, &mut posed);
+        assert_eq!(posed.morph_weights()[own.0[0].morph], 1.0);
     }
 
     #[test]
