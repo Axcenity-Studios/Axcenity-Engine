@@ -36,7 +36,7 @@ const GROUND_TEXTURE_BYTES: [(&str, &[u8]); 36] = ground_textures!(
 /// (its source is sRGB-encoded) and Snow's and Needle Litter's about 0.15
 /// and 0.1, so the anti-tiling's quarter-turned hexagons were lit light
 /// and dark in turn. Before 2026-12-25 Rock's dark crack cluster, Snow's
-/// tracks, Dirt's clay lump and the broad patches of Mud, Swamp Mud,
+/// tracks, Dirt's clay lump, Sand's hollow, Gravel's ring and the broad patches of Mud, Swamp Mud,
 /// Gravel and Sand came back once a copy (`bake.py` `BREAK_UP`, `MARKS`,
 /// `PATCHES`). A project's copy that is still byte for byte one of
 /// these was never repainted, so [`refresh_old_ground_textures`] puts

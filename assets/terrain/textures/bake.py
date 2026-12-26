@@ -124,10 +124,14 @@ MARKS = {"snow": 2.0}
 # from, as an offset)), in texels of the 1024 map. Rock Boulder Dry's photo
 # has a blurred dark streak with a row of light dashes across its right
 # edge, a third of the way down: tiled, it lined up in rows.
-# Forest Ground 04 (Dirt) has one big lump of clay low in the middle.
+# Forest Ground 04 (Dirt) has one big lump of clay low in the middle,
+# Coast Sand 01 a pale scuff top right and a dark hollow bottom left, and
+# Gravel Ground 01 a ring of stones top right and an arc below the middle.
 PATCHES = {
     "rock": [((950, 314), (210, 46), (0, 160))],
     "dirt": [((635, 820), (100, 130), (-400, -470))],
+    "sand": [((975, 170), (125, 110), (-80, 360)), ((95, 815), (115, 115), (-240, -280))],
+    "gravel": [((940, 250), (85, 90), (440, -40)), ((545, 705), (60, 75), (-120, 480))],
 }
 # Poly Haven's file kinds -> the suffix of the file it names.
 KINDS = {"Diffuse": "diff", "nor_gl": "nor_gl", "Rough": "rough", "AO": "ao", "Displacement": "disp"}
