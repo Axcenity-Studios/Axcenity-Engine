@@ -1574,6 +1574,13 @@ impl Viewport {
         self.straight_view(self.render_camera(), rect.width() / rect.height().max(1.0))
     }
 
+    /// Where the Scene view was last drawn, in points (hand tests that
+    /// click in it).
+    #[cfg(test)]
+    pub fn last_rect(&self) -> egui::Rect {
+        self.last_rect
+    }
+
     /// Screen points of the editing camera in `rect`, as drawn.
     #[cfg(test)]
     pub fn editing_screen(&self, rect: egui::Rect) -> Screen {
