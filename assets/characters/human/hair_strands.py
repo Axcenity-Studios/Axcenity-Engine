@@ -80,6 +80,22 @@ STYLES = {
     "short02": {"strands": 24000, "longest": 0.08, "ragged": 0.4, "clump": 0.4, "curl": (0.0008, 25.0)},
     "short03": {"strands": 24000, "longest": 0.08, "ragged": 0.35, "clump": 0.35, "curl": (0.0, 0.0)},
     "short04": {"strands": 24000, "longest": 0.08, "ragged": 0.35, "clump": 0.35, "curl": (0.0, 0.0)},
+    # Margaret Toigo's bobs (Hair 01): the inverted ones are longer at the front.
+    "bob_blunt": {"strands": 26000, "longest": 0.18, "ragged": 0.2, "clump": 0.45, "curl": (0.0, 0.0)},
+    "bob_blunt_bangs": {"strands": 26000, "longest": 0.18, "ragged": 0.2, "clump": 0.45, "curl": (0.0, 0.0)},
+    "bob_curled_under": {"strands": 26000, "longest": 0.18, "ragged": 0.2, "clump": 0.45, "curl": (0.0, 0.0)},
+    "bob_curled_under_bangs": {"strands": 26000, "longest": 0.18, "ragged": 0.2, "clump": 0.45,
+                               "curl": (0.0, 0.0)},
+    "bob_inverted": {"strands": 26000, "longest": 0.24, "ragged": 0.2, "clump": 0.45, "curl": (0.0, 0.0)},
+    "bob_inverted_bangs": {"strands": 26000, "longest": 0.24, "ragged": 0.2, "clump": 0.45, "curl": (0.0, 0.0)},
+    # Our own (`hair_variants.py`): fewer strands where less of the head
+    # has hair, so they lie as thick as on the hairstyle they came from.
+    "short04_receding": {"strands": 19000, "longest": 0.08, "ragged": 0.35, "clump": 0.35, "curl": (0.0, 0.0)},
+    "short01_bald_top": {"strands": 12000, "longest": 0.07, "ragged": 0.35, "clump": 0.35, "curl": (0.0, 0.0)},
+    "short02_thin_top": {"strands": 16000, "longest": 0.08, "ragged": 0.4, "clump": 0.4, "curl": (0.0008, 25.0)},
+    "short03_side_part": {"strands": 22000, "longest": 0.07, "ragged": 0.35, "clump": 0.35, "curl": (0.0, 0.0)},
+    "afro01_short_curls": {"strands": 22000, "longest": 0.04, "ragged": 0.35, "clump": 0.5,
+                           "curl": (0.003, 110.0)},
 }
 #: Shell over the scalp: within this of the body's skin (metres).
 OVER_SCALP = 0.03
