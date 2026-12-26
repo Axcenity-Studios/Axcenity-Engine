@@ -106,16 +106,26 @@ fn post(x: f64, z: f64, radius: f64, tall: f64) -> Body {
 }
 
 /// Hot-dip galvanized tube as a farm gate weathers to: pale, dull grey,
-/// its spangle mottling it.
-fn galvanized_tube() -> ModelMaterial {
+/// its spangle a faint, even mottle. The spangle picture is four inches
+/// a copy, so `uv_scale` brings the parts' coordinates to that: a tube's
+/// go once round it (about 0.14 m on the gate's) by every 4 units
+/// (1.4 m) along it, a turned or boxed part's by 4 units both ways.
+fn galvanized_tube(name: &str, uv_scale: [f32; 2]) -> ModelMaterial {
     ModelMaterial {
-        name: "FarmGateGalvanized".to_owned(),
+        name: name.to_owned(),
         base_color: [0.74, 0.75, 0.74, 1.0],
         metalness: 0.2,
         roughness: 0.62,
+        uv_scale,
+        base_color_texture: Some(crate::signs::finish::weathered_galvanized()),
         ..crate::signs::galvanized()
     }
 }
+
+/// Copies of the spangle once round the gate's tubes, and along 4 units.
+const TUBE_SPANGLE: [f32; 2] = [1.4, 14.0];
+/// Copies of the spangle over 4 units of a turned or boxed part.
+const PART_SPANGLE: [f32; 2] = [14.0, 14.0];
 
 /// The points of a rounded rectangle from (`x0`, `y0`) to (`x1`, `y1`)
 /// in the plane z = 0 (metres), corners bent `bend` round, starting and
@@ -306,7 +316,11 @@ fn tube_gate(wide: f64) -> Fixture {
         }
     }
     let latch_y = y0 + BAR_GAPS[..3].iter().sum::<f64>();
-    let mut leaf = Part::finished("FarmGate", gate, galvanized_tube());
+    let mut leaf = Part::finished(
+        "FarmGate",
+        gate,
+        galvanized_tube("FarmGateGalvanized", TUBE_SPANGLE),
+    );
     leaf.body.pieces.push(box_piece(
         at(x0 - FRAME_RADIUS, y0 - FRAME_RADIUS, -FRAME_RADIUS),
         at(x1 + FRAME_RADIUS, y1 + FRAME_RADIUS, FRAME_RADIUS),
@@ -315,7 +329,7 @@ fn tube_gate(wide: f64) -> Fixture {
     parts.push(Part::finished(
         "FarmGateHinges",
         hardware,
-        galvanized_tube(),
+        galvanized_tube("FarmGateHinges", PART_SPANGLE),
     ));
     put(
         &mut parts,
