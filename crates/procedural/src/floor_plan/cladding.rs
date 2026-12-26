@@ -1320,7 +1320,15 @@ pub(super) fn cladding_blocks(plan: &Plan, layout: &Layout, index: usize) -> Vec
                 .plinth
                 .as_ref()
                 .map(|(height, layer)| (height.min(top - base), layer));
-            let above = plinth.map_or(base, |(height, _)| height.max(base));
+            // A level above with no plinth: from `TOP_LIP` lower, where the
+            // level below's skin stops under its walls' top, so no seam
+            // (its skin's lit top) shows along the floor line between.
+            let foot = if plan.on_walls_below {
+                base - TOP_LIP
+            } else {
+                base
+            };
+            let above = plinth.map_or(foot, |(height, _)| height.max(base));
             // Porches: behind a raised porch's deck the plinth stops at
             // the floor and the cladding comes down to it.
             let decks = match plinth {
@@ -1415,7 +1423,14 @@ pub(super) fn cladding_blocks(plan: &Plan, layout: &Layout, index: usize) -> Vec
                 if relief.is_some_and(|r| r.wants_corner_boards()) {
                     // Under the skins' tops: its top would lie in the
                     // plane of the wall's, or of a skin it reaches over.
-                    out.extend(corner_boards(plan, face, (above, skin_top - SHORT)));
+                    // On a level above, from as far down as the level
+                    // below's boards stop under theirs.
+                    let bottom = if plan.on_walls_below && plinth.is_none() {
+                        above - SHORT
+                    } else {
+                        above
+                    };
+                    out.extend(corner_boards(plan, face, (bottom, skin_top - SHORT)));
                 }
             }
             if let Some((height, layer)) = plinth {

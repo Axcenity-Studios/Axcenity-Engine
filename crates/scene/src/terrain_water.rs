@@ -180,6 +180,9 @@ pub(crate) struct WaterCache {
     /// version it was read at: scanning every cell for it each frame was
     /// most of a big terrain's draw.
     wet: Vec<(u64, bool)>,
+    /// Each flooded chunk's ground map ([`flood_ground`]), with the
+    /// heights' version and the flood's level it was made at.
+    flood_grounds: HashMap<(usize, usize), ((u64, u32), WaterGround)>,
 }
 
 /// The water versions of a chunk and the eight around it, row by row.
@@ -264,6 +267,27 @@ impl WaterCache {
         let lowest = placement.world_y(lowest);
         self.lowest.insert((cx, cz), (version, lowest));
         lowest
+    }
+
+    /// Chunk (`cx`, `cz`)'s ground map under the flood at `level`, made
+    /// again only when its heights or the level change.
+    fn flood_ground(
+        &mut self,
+        id: InstanceId,
+        data: &TerrainData,
+        placement: &Placement,
+        level: f32,
+        (cx, cz): (usize, usize),
+    ) -> WaterGround {
+        let read = (data.chunk_height_version(cx, cz), level.to_bits());
+        if let Some((made, ground)) = self.flood_grounds.get(&(cx, cz))
+            && *made == read
+        {
+            return ground.clone();
+        }
+        let ground = flood_ground(id, data, placement, level, (cx, cz), read);
+        self.flood_grounds.insert((cx, cz), (read, ground.clone()));
+        ground
     }
 
     /// Chunk (`cx`, `cz`)'s painted water mesh, built again only when what
@@ -406,11 +430,14 @@ pub(crate) fn draw(
                     Quat::IDENTITY,
                     middle(level - 0.5),
                 );
-                items.push(water_item(
+                let mut item = water_item(
                     water,
                     Shape::Mesh(axcenity_render::water_surface()),
                     transform,
-                ));
+                );
+                item.material.water_ground =
+                    Some(cache.flood_ground(id, data, placement, level, (cx, cz)));
+                items.push(item);
             }
             if painted
                 && cache.is_wet(chunks_x, (cx, cz))
@@ -430,6 +457,44 @@ pub(crate) fn draw(
                 items.push(item);
             }
         }
+    }
+}
+
+/// How deep the flood at `level` is over chunk (`cx`, `cz`)'s sample
+/// corners, as a ground map (one texel a corner, centred on it, as painted
+/// water's): its waves calm by it at the shore. Without one the waves
+/// read the depth from the screen, where a corner under a dry beach is
+/// hidden by the sand and read as deep, so its crests rose through the
+/// sand as white blobs apart from the water (2026-12-25, the coast sheet).
+fn flood_ground(
+    id: InstanceId,
+    data: &TerrainData,
+    placement: &Placement,
+    level: f32,
+    (cx, cz): (usize, usize),
+    read: (u64, u32),
+) -> WaterGround {
+    let rect = data.chunk_rect(cx, cz);
+    let cells_x = (rect.x1 - 1).max(rect.x0 + 1) - rect.x0;
+    let cells_z = (rect.z1 - 1).max(rect.z0 + 1) - rect.z0;
+    let mut depths = Vec::with_capacity((cells_x + 1) * (cells_z + 1));
+    for gz in rect.z0..=rect.z0 + cells_z {
+        for gx in rect.x0..=rect.x0 + cells_x {
+            let ground = placement.world_y(data.height(gx as isize, gz as isize));
+            let depth = (level - ground).max(0.0);
+            let kept = (1.0 - (-depth / GROUND_SCALE).exp()) * 255.0;
+            depths.push(kept.round().clamp(0.0, f32::from(GROUND_UNKNOWN - 1)) as u8);
+        }
+    }
+    let mut hasher = DefaultHasher::new();
+    ("terrain flood ground", id, cx, cz, read).hash(&mut hasher);
+    let corners = ((cells_x + 1) as u32, (cells_z + 1) as u32);
+    let cell = placement.cell_size(data);
+    let first = placement.sample_point(data, rect.x0, rect.z0);
+    WaterGround {
+        texture: Arc::new(GroundTexture::new(hasher.finish(), corners, &depths)),
+        min: [first.x - cell.x * 0.5, first.z - cell.y * 0.5],
+        size: [corners.0 as f32 * cell.x, corners.1 as f32 * cell.y],
     }
 }
 

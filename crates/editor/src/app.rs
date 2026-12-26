@@ -868,6 +868,8 @@ pub struct EditorApp {
     river_view: terrain::RiverView,
     /// The Tunnel Mouth tool's hover and preview (`app/terrain/mouths.rs`).
     mouth_view: terrain::MouthView,
+    /// The Coast tool's hover and preview (`app/terrain/coasts.rs`).
+    coast_view: terrain::CoastView,
     /// Environment Weather Inspector state (custom profiles & surface mask brush).
     weather_ui: crate::weather_inspector::WeatherInspectorState,
     /// The Paint Surfaces brush (scene paint).
@@ -1725,6 +1727,7 @@ impl EditorApp {
             grade_view: terrain::GradeView::default(),
             river_view: terrain::RiverView::default(),
             mouth_view: terrain::MouthView::default(),
+            coast_view: terrain::CoastView::default(),
             weather_ui: crate::weather_inspector::WeatherInspectorState::default(),
             surface_brush: crate::surface_brush::SurfaceBrush::default(),
             dropper: Default::default(),
@@ -3410,6 +3413,8 @@ mod point_keys_tests;
 mod road_structures_project_tests;
 #[cfg(test)]
 mod road_pick_tests;
+#[cfg(test)]
+mod road_panel_tests;
 #[cfg(test)]
 mod roads_tests;
 #[cfg(test)]

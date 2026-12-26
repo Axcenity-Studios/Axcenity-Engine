@@ -136,6 +136,7 @@ GROUND_MAPS = {
     "swamp_mud": ("Mud Forest", "mud_forest", "eye-candy.xyz"),
     "dune_sand": ("Sand 02", "sand_02", "Charlotte Baglioni"),
     "forest_moss": ("Forest Ground 01", "forrest_ground_01", "Rob Tuytel"),
+    "beach_sand": ("Sand 02", "sand_02", "Charlotte Baglioni"),
 }
 
 # The rocks and wood generator's stone and moss photographs
@@ -762,6 +763,10 @@ ARCHITECTURE_MAPS = {
     "brick_pavers": ("polyhaven", "brick_floor_02", "Charlotte Baglioni"),
     "pea_gravel": ("polyhaven", "gravel_floor_02", "Jenelle van Heerden, Dimitrios Savva"),
     "poured_concrete": ("polyhaven", "concrete_wall_006", "Dario Barresi, Charlotte Baglioni"),
+    "formed_concrete": ("polyhaven", "concrete_wall_008", "Dario Barresi, Charlotte Baglioni"),
+    "honed_granite": ("ambientcg", "Granite002A", "Lennart Demes"),
+    "galvanized_steel": None,
+    "new_deck_boards": ("polyhaven", "wood_floor_deck", "Dimitrios Savva"),
     "painted_lap_siding": ("polyhaven", "white_maple_veneer", "Jenelle van Heerden"),
     "painted_board_and_batten": ("polyhaven", "white_maple_veneer", "Jenelle van Heerden"),
 }

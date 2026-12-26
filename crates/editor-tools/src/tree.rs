@@ -193,6 +193,8 @@ pub enum Insertable {
     /// Makes the selected part or Model open and close: a door, drawer,
     /// lid or hatch.
     Mechanism,
+    /// Hand combat for a character (`ClassName::Fighter`).
+    Fighter,
     /// Something a character carries: a Tool with a Handle part and its
     /// Grip (see [`tool`]).
     Tool,
@@ -366,11 +368,12 @@ impl Insertable {
     /// Checkpoints, which a game returns the player character to.
     pub const CHECKPOINTS: [Insertable; 1] = [Insertable::Checkpoint];
     /// Health, and the zones that take it away.
-    pub const HEALTH: [Insertable; 4] = [
+    pub const HEALTH: [Insertable; 5] = [
         Insertable::Health,
         Insertable::DamageZone,
         Insertable::Ability,
         Insertable::Effect,
+        Insertable::Fighter,
     ];
     /// Seats, which a character that touches them sits on.
     pub const SEATS: [Insertable; 1] = [Insertable::Seat];
@@ -557,6 +560,7 @@ impl Insertable {
             Insertable::PromptStyle => "Prompt Style",
             Insertable::ClickDetector => "Click Detector",
             Insertable::Mechanism => "Mechanism",
+            Insertable::Fighter => "Fighter",
             Insertable::Tool => "Tool",
             Insertable::Inventory => "Inventory",
             Insertable::ItemContainer => "Item Container",
@@ -672,6 +676,7 @@ impl Insertable {
             Insertable::PromptStyle => ClassName::PromptStyle,
             Insertable::ClickDetector => ClassName::ClickDetector,
             Insertable::Mechanism => ClassName::Mechanism,
+            Insertable::Fighter => ClassName::Fighter,
             Insertable::Tool => ClassName::Tool,
             Insertable::Inventory => ClassName::Inventory,
             Insertable::ItemContainer => ClassName::ItemContainer,

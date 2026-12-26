@@ -52,6 +52,7 @@ mod roof_creases;
 mod roof_edges;
 mod roof_faces;
 mod roof_joins;
+mod roof_keep_out;
 mod roof_shapes;
 pub(crate) mod roof_slabs;
 mod roof_trim;
@@ -524,6 +525,9 @@ pub struct Plan {
     /// one's ends along its wall's middle line and that wall's thickness.
     /// An outside chimney coming down past them keeps clear of them.
     pub openings_below: Vec<(Vec2, Vec2, f32)>,
+    /// A level above, standing on the walls of the level below (its
+    /// walls run down through its floor onto theirs).
+    pub on_walls_below: bool,
     /// How high the ground under the whole house is, on this plan: 0, or
     /// below it for a level above (where downspouts reach down to).
     pub ground: f32,
@@ -1036,6 +1040,7 @@ impl Plan {
             wells_below: Vec::new(),
             guards_below: Vec::new(),
             openings_below: Vec::new(),
+            on_walls_below: false,
             ground: 0.0,
             grade: None,
             // Downspout heads:
@@ -1054,6 +1059,7 @@ impl Plan {
         {
             // It stands on the walls below.
             plan.settings.foundation = None;
+            plan.on_walls_below = true;
             plan.wells_below = below
                 .stairs
                 .iter()

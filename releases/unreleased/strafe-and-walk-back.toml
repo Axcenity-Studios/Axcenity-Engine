@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "gameplay"
+title = "Strafing and walking backward without sliding feet"
+details = "A character that faces one way and walks another, such as strafing or backing away in first person, now turns its hips and legs toward the way it goes while its chest and head keep facing ahead, so its feet no longer slide sideways. New projects' default character also walks, jogs and crouch-walks backward with new backward clips made from the starter animations."
+features = ["gameplay.humanoid"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"
