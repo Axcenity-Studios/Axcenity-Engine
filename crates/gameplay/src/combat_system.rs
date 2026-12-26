@@ -1,0 +1,1986 @@
+//! Hand combat in the game (hand combat C2, `docs/scripting/api-combat.md`):
+//! the `Fighter` a character carries, the player's keys for it, and the
+//! step that plays its attacks, finds what each blow touches and deals the
+//! damage and the reaction.
+//!
+//! The rules (combos, buffered presses, hit stop, blocks, parries) are
+//! [`crate::combat`]'s. [`step_combat`] runs once a frame after physics:
+//!
+//! - On the device of the player whose character holds a `PlayerControlled`
+//!   Fighter, pressing Primary attacks, holding it [`HEAVY_HOLD`] seconds
+//!   asks for a heavy attack (a combo's heavy finisher, or the moveset's
+//!   heavy attack from rest), and holding Block keeps the guard up. A
+//!   device following a server sends these as [`ASK_REQUEST`]s; scripts
+//!   call `Attack`, `HeavyAttack` and `Block`.
+//! - The server (or a game on one device) moves each Fighter on. An attack
+//!   plays its Animator state's clip as an AnimationTrack over the state
+//!   machine, turns to the nearest opponent ahead and steps in
+//!   (`AutoTarget`), and while its window is open sweeps the striking
+//!   hand, foot or blade ([`axcenity_anim::strike`]) against every other
+//!   character with a Health: its body's capsules where the last frame
+//!   posed it, or its root part where nothing poses it (a dedicated
+//!   server). Each character is struck once per attack.
+//! - What a blow does is [`combat::resolve`]'s: a hit deals its damage
+//!   through the Health (times `DamageScale`), freezes both for the
+//!   weight's hit stop, stuns the other's Fighter, and plays a reaction (a
+//!   ragdoll flinch or `HitReact` for a light blow, `HitReact`/`HitHead`
+//!   and a stagger for heavier ones, `Knockback` then `GetUp` for a
+//!   knockdown); a block takes it (a heavy blow breaks the guard); a parry
+//!   makes the attacker recoil.
+//!
+//! The movement controller is told through its request (`set_request`:
+//! slower and turning less while attacking or blocking, a lunge with a
+//! turn toward the target) and interrupts (a stagger, a knockdown). Its
+//! `Roll` makes a fighter untouchable. The Animator's `combat_weight`
+//! eases to 1 while a fight move owns the pose, so animation's post-pass
+//! keeps the feet planted and leaves the hands alone.
+
+use std::cell::RefCell;
+use std::collections::{BTreeMap, HashMap};
+use std::rc::Rc;
+use std::sync::Arc;
+
+use axcenity_anim::body_capsules::{BodyCapsules, BodyPart, Capsule};
+use axcenity_anim::files::Motion;
+use axcenity_anim::strike::{self, StrikePath};
+use axcenity_anim::{Animators, Side as BodySide, load_clip, ragdoll, read_state_machine};
+use axcenity_assets::{Assets, Model, Slot};
+use axcenity_character::Controllers;
+use axcenity_core::input::InputMap;
+use axcenity_core::locomotion::{Interrupt, MoveKind, MoveRequest, Warp};
+use axcenity_core::{ClassName, InstanceId, RagdollHit, Value, Vector3, World};
+use axcenity_script::system;
+use axcenity_script::{GameSystem, LuaInstance, PromptInput, RemoteValue, ScriptRuntime, Side};
+use glam::{EulerRot, Quat, Vec3};
+use mlua::{Function, Lua};
+
+use crate::combat::{
+    self, Attack, Defender, Fighter, FighterEvent, Moveset, Outcome, Phase, Press, Striker, Timing,
+    Weight,
+};
+use crate::health::{self, HealthEvent};
+
+/// The request a player's device sends for its Fighter
+/// (`MessageKind::Request`, the Fighter as its target): `"Attack"`,
+/// `"Heavy"`, or `"Block"` with whether it's held.
+pub const ASK_REQUEST: &str = "FighterAsk";
+
+/// Seconds Primary is held for a heavy attack.
+pub const HEAVY_HOLD: f32 = 0.35;
+
+/// Degrees either side of straight ahead `AutoTarget` looks.
+const TARGET_HALF_ANGLE: f32 = 75.0;
+
+/// How fast a fighter moves while attacking, and blocking (times its
+/// speed), and how fast it may turn while attacking (degrees a second).
+const ATTACK_SPEED_SCALE: f32 = 0.3;
+const BLOCK_SPEED_SCALE: f32 = 0.45;
+const ATTACK_TURN_LIMIT: f32 = 270.0;
+
+/// How fast `combat_weight` moves toward 0 or 1, a second.
+const WEIGHT_RATE: f32 = 6.0;
+
+/// Seconds a fight clip fades in and out over.
+const FADE_IN: f32 = 0.06;
+const FADE_OUT: f32 = 0.2;
+
+/// The longest step taken at once, so a hitch doesn't skip a blow.
+const MAX_STEP: f32 = 0.1;
+
+/// The state the guard holds, and how far into its clip it's up.
+const GUARD_STATE: &str = "SwordBlock";
+const GUARD_HOLD: f32 = 0.35;
+
+/// The reactions' states.
+const HIT_REACT: &str = "HitReact";
+const HIT_HEAD: &str = "HitHead";
+const KNOCKBACK: &str = "Knockback";
+const GET_UP: &str = "GetUp";
+
+/// A sword's reach past the hand, metres, when the Tool in hand doesn't
+/// say (its longest side), and its radius.
+const BLADE_LENGTH: f32 = 0.85;
+const BLADE_RADIUS: f32 = 0.04;
+
+/// Units a second a blow of each weight knocks the one it lands on back
+/// by (a knockdown also lifts them).
+fn knockback(weight: Weight) -> f32 {
+    match weight {
+        Weight::Light => 0.0,
+        Weight::Medium => 5.0,
+        Weight::Heavy => 9.0,
+        Weight::Knockdown => 15.0,
+    }
+}
+
+/// Hand combat: see the module documentation. One per runtime;
+/// [`crate::install`] adds it.
+#[derive(Clone, Default)]
+pub struct CombatSystem {
+    state: Shared,
+}
+
+#[derive(Clone, Default)]
+struct Shared(Rc<RefCell<State>>);
+
+#[derive(Default)]
+struct State {
+    /// The server's fighters, by Fighter.
+    runs: BTreeMap<InstanceId, Run>,
+    /// Asks to serve: (Fighter, ask, the Player who sent it, if a device
+    /// did).
+    asks: Vec<(InstanceId, Ask, Option<InstanceId>)>,
+    /// Events to fire on the server's side (and its own device's).
+    fired: Vec<Fired>,
+    /// The player's keys on this device.
+    keys: Keys,
+    /// Strike paths, by (model, clip, striker).
+    paths: HashMap<(u64, String, Striker), Arc<StrikePath>>,
+    /// Clip lengths, by clip.
+    lengths: HashMap<String, f32>,
+    /// A state machine's state's clip, by (state machine, state).
+    clips: HashMap<(String, String), Option<String>>,
+    /// The track playing each clip on each Animator.
+    tracks: HashMap<(InstanceId, String), InstanceId>,
+    /// What the fight clips playing do as they end, by track.
+    plays: BTreeMap<InstanceId, Play>,
+    /// Characters reacting to a blow, by character.
+    reactions: BTreeMap<InstanceId, Reaction>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+enum Ask {
+    Attack(Option<String>),
+    Heavy,
+    Block(bool),
+}
+
+impl Ask {
+    fn remote(&self) -> Vec<RemoteValue> {
+        let text = |s: &str| RemoteValue::String(s.as_bytes().to_vec());
+        match self {
+            Ask::Attack(None) => vec![text("Attack")],
+            Ask::Attack(Some(name)) => vec![text("Attack"), text(name)],
+            Ask::Heavy => vec![text("Heavy")],
+            Ask::Block(held) => vec![text("Block"), RemoteValue::Bool(*held)],
+        }
+    }
+
+    fn from_remote(args: &[RemoteValue]) -> Option<Ask> {
+        let text = |value: Option<&RemoteValue>| match value {
+            Some(RemoteValue::String(bytes)) => Some(String::from_utf8_lossy(bytes).into_owned()),
+            _ => None,
+        };
+        match text(args.first())?.as_str() {
+            "Attack" => Some(Ask::Attack(text(args.get(1)))),
+            "Heavy" => Some(Ask::Heavy),
+            "Block" => Some(Ask::Block(matches!(
+                args.get(1),
+                Some(RemoteValue::Bool(true))
+            ))),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Default)]
+struct Keys {
+    /// Seconds Primary has been held, while it is.
+    held: Option<f32>,
+    heavy_sent: bool,
+    block: bool,
+}
+
+/// A Fighter the server moves on.
+struct Run {
+    fighter: Fighter,
+    /// The moveset's name, as the property had it.
+    moveset: String,
+    /// Characters the attack playing has struck.
+    struck: Vec<InstanceId>,
+    /// The attack's clip time at the last sweep.
+    last_time: Option<f32>,
+    /// The attack's clip, recovery and guard tracks.
+    attack_track: Option<InstanceId>,
+    recover: Option<(String, f32, bool)>,
+    guard_track: Option<InstanceId>,
+    /// The opponent it turned to.
+    target: Option<InstanceId>,
+    /// True while it has a move request in place.
+    requested: bool,
+    /// The State property last written.
+    shown: (String, String, Option<InstanceId>),
+}
+
+impl Run {
+    fn new(moveset: &str) -> Run {
+        Run {
+            fighter: Fighter::new(moveset_named(moveset)),
+            moveset: moveset.to_owned(),
+            struck: Vec::new(),
+            last_time: None,
+            attack_track: None,
+            recover: None,
+            guard_track: None,
+            target: None,
+            requested: false,
+            shown: ("Ready".to_owned(), String::new(), None),
+        }
+    }
+}
+
+fn moveset_named(name: &str) -> Moveset {
+    match name {
+        "Sword" => Moveset::sword(),
+        _ => Moveset::unarmed(),
+    }
+}
+
+/// A fight clip playing: when it ends, it fades out or holds its last
+/// frame.
+struct Play {
+    length: f32,
+    time: f32,
+    speed: f32,
+    hold_at: Option<f32>,
+}
+
+/// A character reacting to a blow.
+struct Reaction {
+    track: Option<InstanceId>,
+    left: f32,
+    get_up: bool,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+enum Fired {
+    AttackStarted {
+        fighter: InstanceId,
+        attack: String,
+    },
+    Hit {
+        fighter: InstanceId,
+        model: InstanceId,
+        damage: f64,
+        weight: Weight,
+    },
+    Blocked {
+        fighter: InstanceId,
+        model: InstanceId,
+        broke: bool,
+    },
+    Parried {
+        fighter: InstanceId,
+        model: InstanceId,
+    },
+}
+
+/// A character's pieces, as they are this step.
+#[derive(Clone, Copy, Debug)]
+struct Character {
+    holder: InstanceId,
+    root: InstanceId,
+    body: Option<InstanceId>,
+    animator: Option<InstanceId>,
+    controller: Option<InstanceId>,
+    health: Option<InstanceId>,
+    position: Vec3,
+    facing: Vec3,
+}
+
+impl Character {
+    fn of(world: &World, holder: InstanceId) -> Option<Character> {
+        let instance = world.get(holder)?;
+        let body = skinned_body(world, holder);
+        let primary = instance
+            .property("PrimaryPart")
+            .and_then(Value::as_instance)
+            .filter(|&id| world.contains(id));
+        let root = primary
+            .or_else(|| world.find_first_child(holder, "HumanoidRootPart"))
+            .or(body)
+            .or_else(|| instance.class().is_base_part().then_some(holder))?;
+        let (position, turn) = place_of(world, root)?;
+        let facing = turn * Vec3::NEG_Z;
+        let animator = body.and_then(|body| child_of(world, body, ClassName::Animator));
+        let child = |test: fn(ClassName) -> bool| {
+            instance
+                .children()
+                .iter()
+                .copied()
+                .find(|&id| world.get(id).is_some_and(|child| test(child.class())))
+        };
+        Some(Character {
+            holder,
+            root,
+            body,
+            animator,
+            controller: child(ClassName::is_character_controller),
+            health: child(|class| class == ClassName::Health),
+            position,
+            facing: Vec3::new(facing.x, 0.0, facing.z).normalize_or(Vec3::NEG_Z),
+        })
+    }
+
+    fn alive(&self, world: &World) -> bool {
+        self.health.is_none_or(|health| {
+            world
+                .get(health)
+                .and_then(|h| h.property("Health"))
+                .and_then(Value::as_number)
+                .is_none_or(|n| n > 0.0)
+        })
+    }
+
+    /// Its body's capsules where the last frame posed it, else one
+    /// upright capsule filling its root part.
+    fn hurt_capsules(
+        &self,
+        world: &World,
+        assets: &Assets,
+        animators: Option<&Animators>,
+    ) -> Vec<Capsule> {
+        if let Some(capsules) = self
+            .body
+            .zip(animators)
+            .and_then(|(body, animators)| animators.body_capsules(world, assets, body))
+            .filter(|capsules| !capsules.is_empty())
+        {
+            return capsules;
+        }
+        let size = world
+            .get(self.root)
+            .and_then(|root| root.property("Size"))
+            .and_then(Value::as_vector3)
+            .map_or(Vec3::new(2.0, 5.0, 1.0), to_vec3);
+        let radius = (size.x.min(size.z) * 0.5).max(0.3);
+        let half = (size.y * 0.5 - radius).max(0.0);
+        vec![Capsule {
+            bone: String::new(),
+            a: self.position - Vec3::Y * half,
+            b: self.position + Vec3::Y * half,
+            radius,
+        }]
+    }
+}
+
+impl Character {
+    /// The capsule a raised guard covers: upright, a little in front of
+    /// the root part, from its middle's height less a fifth of it to the
+    /// top of the head.
+    fn guard_capsule(&self, world: &World) -> Capsule {
+        let height = world
+            .get(self.root)
+            .and_then(|root| root.property("Size"))
+            .and_then(Value::as_vector3)
+            .map_or(5.0, |size| size.y);
+        let upm = axcenity_core::units::UNITS_PER_METRE as f32;
+        let front = self.position + self.facing * 0.3 * upm;
+        Capsule {
+            bone: "Guard".to_owned(),
+            a: front - Vec3::Y * height * 0.2,
+            b: front + Vec3::Y * height * 0.45,
+            radius: 0.25 * upm,
+        }
+    }
+}
+
+fn child_of(world: &World, parent: InstanceId, class: ClassName) -> Option<InstanceId> {
+    world
+        .get(parent)?
+        .children()
+        .iter()
+        .copied()
+        .find(|&id| world.get(id).is_some_and(|child| child.class() == class))
+}
+
+/// The skinned body a character is drawn by: a MeshPart in `holder` with
+/// an Animator in it (the default character's `Body`).
+fn skinned_body(world: &World, holder: InstanceId) -> Option<InstanceId> {
+    world.descendants_iter(holder).find(|&id| {
+        world.get(id).is_some_and(|instance| {
+            instance.class() == ClassName::MeshPart
+                && child_of(world, id, ClassName::Animator).is_some()
+        })
+    })
+}
+
+/// A part's middle and turn in the world.
+fn place_of(world: &World, part: InstanceId) -> Option<(Vec3, Quat)> {
+    let instance = world.get(part)?;
+    let vector = |name| instance.property(name).and_then(Value::as_vector3);
+    let position = to_vec3(vector("Position")?);
+    let o = vector("Orientation").unwrap_or_default();
+    let turn = Quat::from_euler(
+        EulerRot::YXZ,
+        o.y.to_radians(),
+        o.x.to_radians(),
+        o.z.to_radians(),
+    );
+    Some((position, turn))
+}
+
+fn to_vec3(v: Vector3) -> Vec3 {
+    Vec3::new(v.x, v.y, v.z)
+}
+
+fn to_vector3(v: Vec3) -> Vector3 {
+    Vector3::new(v.x, v.y, v.z)
+}
+
+fn flag(world: &World, id: InstanceId, name: &str) -> bool {
+    world.get(id).and_then(|i| i.property(name)) == Some(&Value::Bool(true))
+}
+
+fn number(world: &World, id: InstanceId, name: &str, default: f64) -> f64 {
+    world
+        .get(id)
+        .and_then(|i| i.property(name))
+        .and_then(Value::as_number)
+        .filter(|n| n.is_finite())
+        .unwrap_or(default)
+}
+
+fn moveset_property(world: &World, fighter: InstanceId) -> String {
+    match world.get(fighter).and_then(|i| i.property("Moveset")) {
+        Some(Value::EnumItem(item)) => item.item.to_string(),
+        _ => "Unarmed".to_owned(),
+    }
+}
+
+/// Every Fighter in the Workspace, with the character it's in.
+fn fighters(world: &World) -> Vec<(InstanceId, InstanceId)> {
+    world
+        .all_below(world.workspace(), |class| class == ClassName::Fighter)
+        .into_iter()
+        .filter_map(|id| Some((id, world.get(id)?.parent()?)))
+        .collect()
+}
+
+/// The Fighter in a character, if it has one.
+fn fighter_in(world: &World, holder: InstanceId) -> Option<InstanceId> {
+    child_of(world, holder, ClassName::Fighter)
+}
+
+/// The Tool in a character's hand.
+fn tool_in_hand(world: &World, holder: InstanceId) -> Option<InstanceId> {
+    let inventory = axcenity_core::tool::inventory_in(world, holder)?;
+    axcenity_core::tool::equipped(world, inventory)
+}
+
+/// The character the player on this device plays (as the hotbar finds
+/// it: `crate::own_inventory`).
+fn own_character(runtime: &ScriptRuntime, world: &World) -> Option<InstanceId> {
+    let local = runtime.local_player();
+    local
+        .and_then(|player| world.get(player)?.property("Character")?.as_instance())
+        .or_else(|| {
+            let character = axcenity_character::player_character(world)?;
+            let owner = system::player_of(world, character);
+            (!runtime.is_client_only()
+                && !runtime.is_dedicated()
+                && (owner.is_none() || owner == local))
+                .then_some(character)
+        })
+}
+
+/// Hand combat's frame step, after physics: the player's keys, then on
+/// the server every Fighter's attacks, blows and reactions (see the module
+/// documentation). `animators` gives the last frame's poses, where this
+/// host poses characters.
+pub fn step_combat(
+    runtime: &mut ScriptRuntime,
+    world: &mut World,
+    controllers: &mut Controllers,
+    animators: Option<&Animators>,
+    seconds: f64,
+) {
+    let Some(shared) = runtime.system::<CombatSystem>().map(|s| s.state.clone()) else {
+        return;
+    };
+    let seconds = (seconds as f32).clamp(0.0, MAX_STEP);
+    let following = runtime.is_client_only();
+    let input = runtime.prompt_input();
+    let locked = runtime.movement_locked(world);
+    let mine = own_character(runtime, world);
+    let asks = shared
+        .0
+        .borrow_mut()
+        .keys_step(world, mine, &input, locked, seconds);
+    if !asks.is_empty() {
+        let local = runtime.local_player();
+        if following {
+            if let Some(player) = local {
+                runtime.run_on(Side::Client, world, |lua| {
+                    for (fighter, ask) in &asks {
+                        system::send_request(lua, ASK_REQUEST, *fighter, player, ask.remote());
+                    }
+                });
+            }
+        } else {
+            let mut state = shared.0.borrow_mut();
+            state
+                .asks
+                .extend(asks.into_iter().map(|(fighter, ask)| (fighter, ask, None)));
+        }
+    }
+    if following {
+        ease_following(world, seconds);
+        return;
+    }
+    let assets = runtime.assets();
+    let health_events = shared
+        .0
+        .borrow_mut()
+        .step(world, &assets, controllers, animators, seconds);
+    if !health_events.is_empty() {
+        crate::character_system::queue_health_events(runtime, health_events);
+    }
+    runtime.fire_changes(world);
+}
+
+/// On a device following a server: each Fighter's Animator weight from
+/// its replicated State.
+fn ease_following(world: &mut World, seconds: f32) {
+    for (fighter, holder) in fighters(world) {
+        let busy = world
+            .get(fighter)
+            .and_then(|f| f.property("State"))
+            .and_then(Value::as_str)
+            .is_some_and(|state| state != "Ready");
+        let animator =
+            skinned_body(world, holder).and_then(|body| child_of(world, body, ClassName::Animator));
+        if let Some(state) = animator.and_then(|a| world.animator_mut(a)) {
+            state.combat_weight = eased(state.combat_weight, busy, seconds);
+        }
+    }
+}
+
+fn eased(weight: f32, toward_one: bool, seconds: f32) -> f32 {
+    let target = if toward_one { 1.0 } else { 0.0 };
+    let step = WEIGHT_RATE * seconds;
+    weight + (target - weight).clamp(-step, step)
+}
+
+/// A blow that touched someone this step, judged once every fighter has
+/// moved.
+struct Landed {
+    fighter: InstanceId,
+    attacker: Character,
+    target: Character,
+    attack: Attack,
+    point: Vec3,
+    travel: Vec3,
+    bone: String,
+}
+
+impl State {
+    /// The player's keys on this device: asks for the Fighter of their
+    /// character.
+    fn keys_step(
+        &mut self,
+        world: &World,
+        mine: Option<InstanceId>,
+        input: &PromptInput,
+        locked: bool,
+        seconds: f32,
+    ) -> Vec<(InstanceId, Ask)> {
+        let fighter = mine
+            .and_then(|holder| Some((fighter_in(world, holder)?, holder)))
+            .filter(|&(fighter, _)| {
+                flag(world, fighter, "Enabled") && flag(world, fighter, "PlayerControlled")
+            });
+        let Some((fighter, holder)) = fighter.filter(|_| !locked) else {
+            let mut asks = Vec::new();
+            if let Some((fighter, _)) = fighter
+                && self.keys.block
+            {
+                asks.push((fighter, Ask::Block(false)));
+            }
+            self.keys = Keys::default();
+            return asks;
+        };
+        let mut asks = Vec::new();
+        // Bare hands don't punch with something in them (Primary uses
+        // the Tool); a sword needs one.
+        let holding = tool_in_hand(world, holder).is_some();
+        let armed = moveset_property(world, fighter) == "Sword";
+        let primary = holding == armed && input.map.is_pressed("Primary", &input.game);
+        match (primary, self.keys.held) {
+            (true, None) => {
+                self.keys.held = Some(0.0);
+                self.keys.heavy_sent = false;
+                asks.push((fighter, Ask::Attack(None)));
+            }
+            (true, Some(held)) => {
+                let held = held + seconds;
+                self.keys.held = Some(held);
+                if held >= HEAVY_HOLD && !self.keys.heavy_sent {
+                    self.keys.heavy_sent = true;
+                    asks.push((fighter, Ask::Heavy));
+                }
+            }
+            (false, Some(_)) => self.keys.held = None,
+            (false, None) => {}
+        }
+        let block = if input.map.action("Block").is_some() {
+            input.map.is_pressed("Block", &input.game)
+        } else {
+            InputMap::default().is_pressed("Block", &input.game)
+        };
+        if block != self.keys.block {
+            self.keys.block = block;
+            asks.push((fighter, Ask::Block(block)));
+        }
+        asks
+    }
+
+    /// The server's step: every Fighter, then the blows that landed, then
+    /// reactions and clips. Returns the Health events the blows caused.
+    fn step(
+        &mut self,
+        world: &mut World,
+        assets: &Assets,
+        controllers: &mut Controllers,
+        animators: Option<&Animators>,
+        seconds: f32,
+    ) -> Vec<HealthEvent> {
+        let all = fighters(world);
+        self.runs
+            .retain(|id, _| all.iter().any(|(fighter, _)| fighter == id));
+        let targets: Vec<Character> = world
+            .all_below(world.workspace(), |class| class == ClassName::Health)
+            .into_iter()
+            .filter_map(|health| world.get(health)?.parent())
+            .filter_map(|holder| Character::of(world, holder))
+            .collect();
+        let asks = std::mem::take(&mut self.asks);
+        let mut landed = Vec::new();
+        for (fighter, holder) in all {
+            let Some(me) = Character::of(world, holder) else {
+                continue;
+            };
+            if !flag(world, fighter, "Enabled") || !me.alive(world) {
+                if self.runs.contains_key(&fighter) {
+                    self.end_run(world, controllers, fighter, &me);
+                }
+                continue;
+            }
+            let wanted = moveset_property(world, fighter);
+            let run = self
+                .runs
+                .entry(fighter)
+                .or_insert_with(|| Run::new(&wanted));
+            if run.moveset != wanted && run.fighter.phase == Phase::Ready {
+                *run = Run::new(&wanted);
+            }
+            let mine: Vec<Ask> = asks
+                .iter()
+                .filter(|(id, _, player)| {
+                    *id == fighter
+                        && player
+                            .is_none_or(|player| system::player_of(world, holder) == Some(player))
+                })
+                .map(|(_, ask, _)| ask.clone())
+                .collect();
+            self.fighter_step(
+                world,
+                assets,
+                controllers,
+                animators,
+                fighter,
+                me,
+                &mine,
+                &targets,
+                seconds,
+                &mut landed,
+            );
+        }
+        let mut health_events = Vec::new();
+        for blow in landed {
+            health_events.extend(self.land(world, assets, controllers, blow));
+        }
+        self.step_reactions(world, assets, seconds);
+        self.step_plays(world, seconds);
+        self.step_weights(world, seconds);
+        self.show_all(world);
+        health_events
+    }
+
+    /// One Fighter's step: its asks, its rules, its clips and its sweep.
+    #[allow(clippy::too_many_arguments)]
+    fn fighter_step(
+        &mut self,
+        world: &mut World,
+        assets: &Assets,
+        controllers: &mut Controllers,
+        animators: Option<&Animators>,
+        fighter: InstanceId,
+        me: Character,
+        asks: &[Ask],
+        targets: &[Character],
+        seconds: f32,
+        landed: &mut Vec<Landed>,
+    ) {
+        let movement = me.controller.and_then(|c| controllers.movement(c));
+        let busy_moving = movement.is_some_and(|m| {
+            m.kind.holds_on() || matches!(m.kind, MoveKind::Swim | MoveKind::Seated)
+        });
+        let prepared = if asks.is_empty() && self.runs[&fighter].fighter.phase == Phase::Ready {
+            HashMap::new()
+        } else {
+            self.prepare(world, assets, fighter, &me)
+        };
+        let run = self.runs.get_mut(&fighter).expect("made above");
+        let mut restore_first = None;
+        for ask in asks {
+            match ask {
+                Ask::Block(held) => run.fighter.set_block(*held),
+                _ if busy_moving => {}
+                Ask::Attack(None) => run.fighter.press(Press::Attack),
+                Ask::Heavy => run.fighter.press(Press::Heavy),
+                Ask::Attack(Some(name)) => {
+                    // A named attack from rest starts as the light press's
+                    // first would; during an attack it's a plain press.
+                    if run.fighter.moveset.attack(name).is_some() {
+                        if run.fighter.phase == Phase::Ready {
+                            restore_first = Some(run.fighter.moveset.first.replace(name.clone()));
+                        }
+                        run.fighter.press(Press::Attack);
+                    }
+                }
+            }
+        }
+        let timing = |attack: &Attack| prepared.get(&attack.name).map(Prepared::timing);
+        let events = run.fighter.step(seconds, &timing);
+        if let Some(first) = restore_first {
+            run.fighter.moveset.first = first;
+        }
+        let mut started = None;
+        for event in events {
+            match event {
+                FighterEvent::Started { attack } => started = Some(attack),
+                FighterEvent::Ended { .. } => {
+                    let run = self.runs.get_mut(&fighter).expect("made above");
+                    let tracks = [run.attack_track.take()];
+                    run.recover = None;
+                    run.last_time = None;
+                    for track in tracks.into_iter().flatten() {
+                        self.stop(world, track, FADE_OUT);
+                    }
+                }
+                _ => {}
+            }
+        }
+        if let Some(name) = started {
+            self.start_attack(world, controllers, fighter, &me, &name, &prepared, targets);
+        }
+        self.sync_run(world, assets, controllers, fighter, &me, &prepared);
+        // The sweep.
+        let run = self.runs.get_mut(&fighter).expect("made above");
+        let (Some(attack), Some(now)) = (run.fighter.attack().cloned(), run.fighter.clip_time())
+        else {
+            return;
+        };
+        let last = run.last_time.unwrap_or(now);
+        run.last_time = Some(now);
+        if !run.fighter.can_hit() {
+            return;
+        }
+        let Some(ready) = prepared.get(&attack.name) else {
+            return;
+        };
+        let Some(place) = me.body.and_then(|body| {
+            let model = model_of(world, assets, body)?;
+            ragdoll::placement(world, body, model.rig.as_deref()?)
+        }) else {
+            return;
+        };
+        let striking =
+            |time: f32| striking_capsules(&ready.path, attack.striker, time, place, ready.blade);
+        let (from, to) = (striking(last), striking(now));
+        let struck = run.struck.clone();
+        let guarding: Vec<InstanceId> = self
+            .runs
+            .iter()
+            .filter(|(_, other)| other.fighter.is_blocking())
+            .filter_map(|(&id, _)| world.get(id)?.parent())
+            .collect();
+        let mut hits = Vec::new();
+        for target in targets {
+            if target.holder == me.holder
+                || struck.contains(&target.holder)
+                || !target.alive(world)
+                || target.position.distance(me.position) > 15.0
+            {
+                continue;
+            }
+            let mut hurt = target.hurt_capsules(world, assets, animators);
+            // A raised guard covers the front, from the belly to over the
+            // head, whatever the guard's clip does with the body: a
+            // blow that comes at it is blocked, not ducked.
+            if guarding.contains(&target.holder) {
+                hurt.push(target.guard_capsule(world));
+            }
+            let best = from
+                .iter()
+                .zip(&to)
+                .flat_map(|(a, b)| {
+                    hurt.iter().filter_map(move |h| {
+                        strike::swept_contact(a, b, h).map(|c| (c, h.bone.clone(), b.b - a.b))
+                    })
+                })
+                .min_by(|x, y| x.0.at.total_cmp(&y.0.at));
+            if let Some((contact, bone, moved)) = best {
+                let travel = Vec3::new(moved.x, 0.0, moved.z).normalize_or(me.facing);
+                let travel = (travel + me.facing).normalize_or(me.facing);
+                hits.push(Landed {
+                    fighter,
+                    attacker: me,
+                    target: *target,
+                    attack: attack.clone(),
+                    point: contact.point,
+                    travel,
+                    bone,
+                });
+            }
+        }
+        let run = self.runs.get_mut(&fighter).expect("made above");
+        run.struck.extend(hits.iter().map(|hit| hit.target.holder));
+        landed.extend(hits);
+    }
+
+    /// Everything a fighter's attacks need, by attack name: their clips
+    /// and strike paths on its body (made once per model and clip).
+    fn prepare(
+        &mut self,
+        world: &World,
+        assets: &Assets,
+        fighter: InstanceId,
+        me: &Character,
+    ) -> HashMap<String, Prepared> {
+        let mut ready = HashMap::new();
+        let (Some(body), Some(animator)) = (me.body, me.animator) else {
+            return ready;
+        };
+        let Some(model) = model_of(world, assets, body) else {
+            return ready;
+        };
+        let Some(shape) = BodyCapsules::of(&model) else {
+            return ready;
+        };
+        let machine = world
+            .get(animator)
+            .and_then(|a| a.property("StateMachine"))
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_owned();
+        let blade = tool_in_hand(world, me.holder)
+            .map(|tool| tool_length(world, tool))
+            .unwrap_or(BLADE_LENGTH);
+        let attacks = self.runs[&fighter].fighter.moveset.attacks.clone();
+        for attack in attacks {
+            let Some(clip) = self.clip_of(assets, &machine, &attack.state) else {
+                continue;
+            };
+            let key = (model.key(), clip.clone(), attack.striker);
+            let path = match self.paths.get(&key) {
+                Some(path) => path.clone(),
+                None => {
+                    let Some(path) = load_clip(assets, &clip)
+                        .and_then(|loaded| loaded.bind(model.rig.as_deref()))
+                        .ok()
+                        .and_then(|bound| {
+                            StrikePath::bake(&model, &shape, &bound, &parts_of(attack.striker))
+                        })
+                    else {
+                        continue;
+                    };
+                    let path = Arc::new(path);
+                    self.paths.insert(key, path.clone());
+                    path
+                }
+            };
+            let recover = self
+                .clip_of(assets, &machine, &format!("{}Recover", attack.state))
+                .and_then(|clip| Some((clip.clone(), self.length_of(assets, &clip)?)));
+            ready.insert(
+                attack.name.clone(),
+                Prepared {
+                    clip,
+                    path,
+                    recover,
+                    blade,
+                },
+            );
+        }
+        ready
+    }
+
+    /// The clip a state machine's state plays, if it's one clip.
+    fn clip_of(&mut self, assets: &Assets, machine: &str, state: &str) -> Option<String> {
+        if machine.is_empty() {
+            return None;
+        }
+        let key = (machine.to_owned(), state.to_owned());
+        if let Some(found) = self.clips.get(&key) {
+            return found.clone();
+        }
+        let found = read_state_machine(assets, machine).ok().and_then(|file| {
+            file.states
+                .iter()
+                .find(|s| s.name == state)
+                .and_then(|s| match &s.motion {
+                    Motion::Clip(path) => Some(path.clone()),
+                    _ => None,
+                })
+        });
+        self.clips.insert(key, found.clone());
+        found
+    }
+
+    fn length_of(&mut self, assets: &Assets, clip: &str) -> Option<f32> {
+        if let Some(&length) = self.lengths.get(clip) {
+            return Some(length);
+        }
+        let length = load_clip(assets, clip).ok()?.file.duration as f32;
+        self.lengths.insert(clip.to_owned(), length);
+        Some(length)
+    }
+
+    /// An attack began: its clip, its target, the turn and the lunge.
+    #[allow(clippy::too_many_arguments)]
+    fn start_attack(
+        &mut self,
+        world: &mut World,
+        controllers: &mut Controllers,
+        fighter: InstanceId,
+        me: &Character,
+        name: &str,
+        prepared: &HashMap<String, Prepared>,
+        targets: &[Character],
+    ) {
+        let Some(ready) = prepared.get(name) else {
+            return;
+        };
+        let (attack, old) = {
+            let run = self.runs.get_mut(&fighter).expect("made above");
+            run.struck.clear();
+            run.last_time = Some(0.0);
+            (
+                run.fighter.attack().cloned(),
+                [run.attack_track.take(), run.guard_track.take()],
+            )
+        };
+        let Some(attack) = attack else {
+            return;
+        };
+        for track in old.into_iter().flatten() {
+            self.stop(world, track, FADE_IN);
+        }
+        let track = me.animator.and_then(|animator| {
+            self.play(
+                world,
+                animator,
+                &ready.clip,
+                ready.path.duration,
+                attack.speed,
+                None,
+            )
+        });
+        // The nearest opponent ahead, turned to and stepped toward.
+        let target = flag(world, fighter, "AutoTarget")
+            .then(|| {
+                let range = number(world, fighter, "TargetRange", 12.0) as f32;
+                let candidates: Vec<(InstanceId, Vec3)> = targets
+                    .iter()
+                    .filter(|t| t.holder != me.holder && t.alive(world))
+                    .map(|t| (t.holder, t.position))
+                    .collect();
+                combat::pick_target(
+                    me.position,
+                    me.facing,
+                    &candidates,
+                    range,
+                    TARGET_HALF_ANGLE,
+                )
+            })
+            .flatten();
+        let target_at = target.and_then(|t| targets.iter().find(|c| c.holder == t));
+        let upm = axcenity_core::units::UNITS_PER_METRE as f32;
+        let warp = target_at.map(|t| {
+            // Close enough that the blow lands inside the other body, not
+            // at its skin: three quarters of the reach, plus a torso.
+            let reach = (ready.path.reach * 0.75 + 0.1) * upm;
+            let to = combat::lunge_to(me.position, t.position, reach, attack.lunge * upm)
+                .unwrap_or(me.position);
+            Warp {
+                to: to_vector3(to),
+                seconds: (ready.timing().window_start / attack.speed.max(0.1)).max(0.08),
+                max_distance: attack.lunge * upm,
+                face: Some(to_vector3(t.position)),
+            }
+        });
+        if let Some(controller) = me.controller {
+            controllers.set_request(
+                controller,
+                MoveRequest {
+                    speed_scale: ATTACK_SPEED_SCALE,
+                    turn_limit: Some(ATTACK_TURN_LIMIT),
+                    warp,
+                },
+            );
+            if let Some(target) = target {
+                let _ = world.set_property(controller, "LookTarget", Value::Instance(Some(target)));
+            }
+        }
+        let run = self.runs.get_mut(&fighter).expect("made above");
+        run.attack_track = track;
+        run.recover = ready
+            .recover
+            .clone()
+            .map(|(clip, length)| (clip, length, false));
+        run.requested = me.controller.is_some();
+        if target.is_some() {
+            run.target = target;
+        }
+        self.fired.push(Fired::AttackStarted {
+            fighter,
+            attack: attack.name,
+        });
+    }
+
+    /// Keeps a fighter's clips, move request and properties in step with
+    /// its phase.
+    fn sync_run(
+        &mut self,
+        world: &mut World,
+        assets: &Assets,
+        controllers: &mut Controllers,
+        fighter: InstanceId,
+        me: &Character,
+        prepared: &HashMap<String, Prepared>,
+    ) {
+        let run = self.runs.get_mut(&fighter).expect("made above");
+        let frozen = run.fighter.frozen > 0.0;
+        let phase = run.fighter.phase.clone();
+        let speed = run.fighter.attack().map_or(1.0, |a| a.speed);
+        // The recovery follows the attack's own clip.
+        let mut recover = None;
+        if let (Phase::Attacking { attack, .. }, Some(time)) = (&phase, run.fighter.clip_time())
+            && let Some((clip, length, started)) = run.recover.as_mut()
+            && !*started
+            && prepared
+                .get(attack)
+                .is_some_and(|ready| time >= ready.path.duration - FADE_IN)
+        {
+            *started = true;
+            recover = Some((clip.clone(), *length, run.attack_track.take()));
+        }
+        let attack_track = run.attack_track;
+        let guard_track = run.guard_track;
+        let blocking = matches!(phase, Phase::Blocking { .. });
+        let guarded = blocking || (matches!(phase, Phase::Stunned { .. }) && guard_track.is_some());
+        if let Some((clip, length, old)) = recover
+            && let Some(animator) = me.animator
+        {
+            if let Some(old) = old {
+                self.stop(world, old, FADE_IN);
+            }
+            let track = self.play(world, animator, &clip, length, speed, None);
+            self.runs
+                .get_mut(&fighter)
+                .expect("made above")
+                .attack_track = track;
+        }
+        // Hit stop holds the attack still.
+        if let Some(track) = self.runs[&fighter].attack_track {
+            let speed = if frozen { 0.0 } else { speed };
+            if let Some(play) = self.plays.get_mut(&track) {
+                play.speed = speed;
+            }
+            if let Some(state) = world.animation_track_mut(track) {
+                state.speed = f64::from(speed);
+            }
+        }
+        if !matches!(phase, Phase::Attacking { .. }) && attack_track.is_some() {
+            self.runs
+                .get_mut(&fighter)
+                .expect("made above")
+                .attack_track = None;
+            self.runs.get_mut(&fighter).expect("made above").recover = None;
+            if let Some(track) = attack_track {
+                self.stop(world, track, FADE_OUT);
+            }
+        }
+        // The guard.
+        if blocking && guard_track.is_none() {
+            let machine = me.animator.and_then(|a| {
+                world
+                    .get(a)?
+                    .property("StateMachine")?
+                    .as_str()
+                    .map(str::to_owned)
+            });
+            if let (Some(animator), Some(clip)) = (
+                me.animator,
+                machine.and_then(|m| self.clip_of(assets, &m, GUARD_STATE)),
+            ) {
+                let length = self.length_of(assets, &clip).unwrap_or(1.2);
+                let track = self.play(
+                    world,
+                    animator,
+                    &clip,
+                    length,
+                    1.0,
+                    Some(length * GUARD_HOLD),
+                );
+                self.runs.get_mut(&fighter).expect("made above").guard_track = track;
+            }
+        } else if !guarded && let Some(track) = guard_track {
+            self.runs.get_mut(&fighter).expect("made above").guard_track = None;
+            self.stop(world, track, FADE_OUT);
+        }
+        // The move request.
+        let run = self.runs.get_mut(&fighter).expect("made above");
+        if let Some(controller) = me.controller {
+            match phase {
+                Phase::Blocking { .. } => {
+                    controllers.set_request(
+                        controller,
+                        MoveRequest {
+                            speed_scale: BLOCK_SPEED_SCALE,
+                            turn_limit: None,
+                            warp: None,
+                        },
+                    );
+                    run.requested = true;
+                }
+                Phase::Ready | Phase::Stunned { .. } if run.requested => {
+                    controllers.clear_request(controller);
+                    run.requested = false;
+                }
+                _ => {}
+            }
+        }
+    }
+
+    /// The properties scripts read, as each fighter is after this step's
+    /// blows.
+    fn show_all(&mut self, world: &mut World) {
+        for (&fighter, run) in self.runs.iter_mut() {
+            let shown = (
+                match run.fighter.phase {
+                    Phase::Ready => "Ready",
+                    Phase::Attacking { .. } => "Attacking",
+                    Phase::Blocking { .. } => "Blocking",
+                    Phase::Stunned { .. } => "Stunned",
+                }
+                .to_owned(),
+                run.fighter
+                    .attack()
+                    .map(|a| a.name.clone())
+                    .unwrap_or_default(),
+                run.target.filter(|&t| world.contains(t)),
+            );
+            if shown != run.shown {
+                let _ = world.set_property(fighter, "State", Value::String(shown.0.clone()));
+                let _ =
+                    world.set_property(fighter, "CurrentAttack", Value::String(shown.1.clone()));
+                let _ = world.set_property(fighter, "Target", Value::Instance(shown.2));
+                run.shown = shown;
+            }
+        }
+    }
+
+    /// A Fighter turned off, died or went away: its clips stop and its
+    /// controller is its own again.
+    fn end_run(
+        &mut self,
+        world: &mut World,
+        controllers: &mut Controllers,
+        fighter: InstanceId,
+        me: &Character,
+    ) {
+        let Some(run) = self.runs.remove(&fighter) else {
+            return;
+        };
+        for track in [run.attack_track, run.guard_track].into_iter().flatten() {
+            self.stop(world, track, FADE_OUT);
+        }
+        if let Some(controller) = me.controller
+            && run.requested
+        {
+            controllers.clear_request(controller);
+        }
+        let _ = world.set_property(fighter, "State", Value::String("Ready".to_owned()));
+        let _ = world.set_property(fighter, "CurrentAttack", Value::String(String::new()));
+    }
+
+    /// What a blow does, once every fighter has moved.
+    fn land(
+        &mut self,
+        world: &mut World,
+        assets: &Assets,
+        controllers: &mut Controllers,
+        blow: Landed,
+    ) -> Vec<HealthEvent> {
+        let mut events = Vec::new();
+        let defender_fighter = fighter_in(world, blow.target.holder)
+            .filter(|&f| flag(world, f, "Enabled") && self.runs.contains_key(&f));
+        let rolling = blow
+            .target
+            .controller
+            .and_then(|c| controllers.movement(c))
+            .is_some_and(|m| m.kind == MoveKind::Roll);
+        let defender = Defender {
+            facing: blow.target.facing,
+            block_age: defender_fighter
+                .and_then(|f| self.runs.get(&f))
+                .and_then(|run| run.fighter.block_age()),
+            invulnerable: rolling,
+        };
+        let scale = number(world, blow.fighter, "DamageScale", 1.0).max(0.0);
+        let mut deal = |world: &mut World, damage: f64| {
+            if let Some(health) = blow.target.health
+                && damage > 0.0
+            {
+                events.extend(health::damage(
+                    world,
+                    health,
+                    damage * scale,
+                    Some(blow.attacker.holder),
+                ));
+            }
+        };
+        match combat::resolve(&blow.attack, blow.travel, &defender) {
+            Outcome::Hit { damage, weight, .. } => {
+                deal(world, damage);
+                if let Some(run) = self.runs.get_mut(&blow.fighter) {
+                    run.fighter.freeze(weight.hit_stop());
+                }
+                if let Some(run) = defender_fighter.and_then(|f| self.runs.get_mut(&f)) {
+                    run.fighter.freeze(weight.hit_stop());
+                    run.fighter.stun(weight.stun(), weight);
+                }
+                self.react(world, assets, controllers, &blow, weight);
+                self.fired.push(Fired::Hit {
+                    fighter: blow.fighter,
+                    model: blow.target.holder,
+                    damage: damage * scale,
+                    weight,
+                });
+            }
+            Outcome::Blocked {
+                damage,
+                stun,
+                broke,
+            } => {
+                deal(world, damage);
+                if let Some(run) = self.runs.get_mut(&blow.fighter) {
+                    run.fighter.freeze(Weight::Light.hit_stop());
+                }
+                if let Some(run) = defender_fighter.and_then(|f| self.runs.get_mut(&f)) {
+                    run.fighter.freeze(Weight::Light.hit_stop());
+                    run.fighter
+                        .stun(stun, if broke { Weight::Heavy } else { Weight::Light });
+                    if broke && let Some(track) = run.guard_track.take() {
+                        self.stop(world, track, FADE_IN);
+                    }
+                }
+                if broke {
+                    self.react(world, assets, controllers, &blow, Weight::Medium);
+                }
+                self.fired.push(Fired::Blocked {
+                    fighter: blow.fighter,
+                    model: blow.target.holder,
+                    broke,
+                });
+            }
+            Outcome::Parried { stun } => {
+                if let Some(run) = self.runs.get_mut(&blow.fighter) {
+                    run.fighter.stun(stun, Weight::Medium);
+                }
+                // The attacker recoils.
+                let recoil = Landed {
+                    fighter: blow.fighter,
+                    attacker: blow.target,
+                    target: blow.attacker,
+                    attack: blow.attack.clone(),
+                    point: blow.point,
+                    travel: -blow.travel,
+                    bone: String::new(),
+                };
+                self.react(world, assets, controllers, &recoil, Weight::Light);
+                self.fired.push(Fired::Parried {
+                    fighter: blow.fighter,
+                    model: blow.target.holder,
+                });
+            }
+            Outcome::Missed => {}
+        }
+        events
+    }
+
+    /// The one a blow landed on reacts by its weight.
+    fn react(
+        &mut self,
+        world: &mut World,
+        assets: &Assets,
+        controllers: &mut Controllers,
+        blow: &Landed,
+        weight: Weight,
+    ) {
+        let target = &blow.target;
+        // A ragdoll that's off flinches from the blow where it landed.
+        let mut flinched = false;
+        if let Some(ragdoll) = target
+            .body
+            .and_then(|body| ragdoll::ragdoll_of(world, body))
+            && !flag(world, ragdoll, "Enabled")
+        {
+            let bone = if blow.bone.is_empty() {
+                "UpperChest"
+            } else {
+                &blow.bone
+            };
+            let body = ragdoll::body_of(world, ragdoll, bone)
+                .or_else(|| ragdoll::body_of(world, ragdoll, "UpperChest"));
+            if let (Some(body), Some(state)) = (body, world.ragdoll_mut(ragdoll)) {
+                state.hits.push(RagdollHit {
+                    body,
+                    impulse: to_vector3(blow.travel * blow.attack.impulse),
+                    point: Some(to_vector3(blow.point)),
+                });
+                flinched = true;
+            }
+        }
+        let head = blow.bone.contains("Head") || blow.bone.contains("Neck");
+        let (state, weight_of_clip) = match weight {
+            Weight::Light if flinched => (None, 0.0),
+            Weight::Light => (Some(HIT_REACT), 0.5),
+            Weight::Medium => (Some(HIT_REACT), 1.0),
+            Weight::Heavy if head => (Some(HIT_HEAD), 1.0),
+            Weight::Heavy => (Some(HIT_REACT), 1.0),
+            Weight::Knockdown => (Some(KNOCKBACK), 1.0),
+        };
+        if weight >= Weight::Medium
+            && let Some(controller) = target.controller
+        {
+            let mut push = blow.travel * knockback(weight);
+            if weight == Weight::Knockdown {
+                push.y = 6.0;
+            }
+            controllers.interrupt(
+                controller,
+                Interrupt {
+                    kind: if weight == Weight::Knockdown {
+                        MoveKind::Down
+                    } else {
+                        MoveKind::Stagger
+                    },
+                    seconds: weight.stun(),
+                    push: to_vector3(push),
+                },
+            );
+        }
+        let Some(state) = state else {
+            return;
+        };
+        let Some(animator) = target.animator else {
+            return;
+        };
+        let machine = world
+            .get(animator)
+            .and_then(|a| a.property("StateMachine"))
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_owned();
+        let Some(clip) = self.clip_of(assets, &machine, state) else {
+            return;
+        };
+        let length = self.length_of(assets, &clip).unwrap_or(0.4);
+        if let Some(old) = self.reactions.remove(&target.holder).and_then(|r| r.track) {
+            self.stop(world, old, FADE_IN);
+        }
+        let knockdown = weight == Weight::Knockdown;
+        let track = self.play_weighted(
+            world,
+            animator,
+            &clip,
+            length,
+            1.0,
+            knockdown.then_some(length),
+            weight_of_clip,
+        );
+        self.reactions.insert(
+            target.holder,
+            Reaction {
+                track,
+                left: if knockdown { weight.stun() } else { length },
+                get_up: knockdown,
+            },
+        );
+    }
+
+    fn step_reactions(&mut self, world: &mut World, assets: &Assets, seconds: f32) {
+        let holders: Vec<InstanceId> = self.reactions.keys().copied().collect();
+        for holder in holders {
+            let Some(reaction) = self.reactions.get_mut(&holder) else {
+                continue;
+            };
+            reaction.left -= seconds;
+            if reaction.left > 0.0 {
+                continue;
+            }
+            let Some(reaction) = self.reactions.remove(&holder) else {
+                continue;
+            };
+            if !reaction.get_up {
+                // A clip that played out has faded already.
+                continue;
+            }
+            let Some(me) = Character::of(world, holder).filter(|c| c.alive(world)) else {
+                continue;
+            };
+            let Some(animator) = me.animator else {
+                continue;
+            };
+            let machine = world
+                .get(animator)
+                .and_then(|a| a.property("StateMachine"))
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .to_owned();
+            let clip = self.clip_of(assets, &machine, GET_UP);
+            if let Some(old) = reaction.track {
+                self.stop(world, old, FADE_IN);
+            }
+            if let Some(clip) = clip {
+                let length = self.length_of(assets, &clip).unwrap_or(1.5);
+                let track = self.play(world, animator, &clip, length, 1.0, None);
+                self.reactions.insert(
+                    holder,
+                    Reaction {
+                        track,
+                        left: length,
+                        get_up: false,
+                    },
+                );
+            }
+        }
+    }
+
+    /// Fight clips near their end fade out (or hold their last frame), so
+    /// the state machine takes over smoothly.
+    fn step_plays(&mut self, world: &mut World, seconds: f32) {
+        let mut ending = Vec::new();
+        for (&track, play) in self.plays.iter_mut() {
+            if !world.contains(track) {
+                ending.push((track, None));
+                continue;
+            }
+            play.time += seconds * play.speed;
+            if let Some(hold) = play.hold_at {
+                if play.time >= hold && play.speed != 0.0 {
+                    play.speed = 0.0;
+                    play.time = hold;
+                    if let Some(state) = world.animation_track_mut(track) {
+                        state.speed = 0.0;
+                        state.time = f64::from(hold);
+                    }
+                }
+                continue;
+            }
+            let left = (play.length - play.time) / play.speed.max(0.01);
+            if play.speed > 0.0 && left <= FADE_OUT {
+                ending.push((track, Some(left.max(0.03))));
+            }
+        }
+        for (track, fade) in ending {
+            self.plays.remove(&track);
+            if let Some(fade) = fade {
+                stop_track(world, track, fade);
+            }
+        }
+    }
+
+    fn step_weights(&mut self, world: &mut World, seconds: f32) {
+        let mut busy: BTreeMap<InstanceId, bool> = BTreeMap::new();
+        for (&fighter, run) in &self.runs {
+            let animator = world
+                .get(fighter)
+                .and_then(|f| f.parent())
+                .and_then(|holder| skinned_body(world, holder))
+                .and_then(|body| child_of(world, body, ClassName::Animator));
+            if let Some(animator) = animator {
+                *busy.entry(animator).or_default() |= run.fighter.phase != Phase::Ready;
+            }
+        }
+        for &holder in self.reactions.keys() {
+            if let Some(animator) = skinned_body(world, holder)
+                .and_then(|body| child_of(world, body, ClassName::Animator))
+            {
+                busy.insert(animator, true);
+            }
+        }
+        for (animator, busy) in busy {
+            if let Some(state) = world.animator_mut(animator) {
+                state.combat_weight = eased(state.combat_weight, busy, seconds);
+            }
+        }
+    }
+
+    /// Plays `clip` on `animator` from its start, over the state machine,
+    /// at full weight.
+    fn play(
+        &mut self,
+        world: &mut World,
+        animator: InstanceId,
+        clip: &str,
+        length: f32,
+        speed: f32,
+        hold_at: Option<f32>,
+    ) -> Option<InstanceId> {
+        self.play_weighted(world, animator, clip, length, speed, hold_at, 1.0)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn play_weighted(
+        &mut self,
+        world: &mut World,
+        animator: InstanceId,
+        clip: &str,
+        length: f32,
+        speed: f32,
+        hold_at: Option<f32>,
+        weight: f32,
+    ) -> Option<InstanceId> {
+        let key = (animator, clip.to_owned());
+        let track = match self.tracks.get(&key) {
+            Some(&track) if world.animation_track(track).is_some() => track,
+            _ => {
+                let animation = world.create(ClassName::Animation).ok()?;
+                let name = clip
+                    .rsplit('/')
+                    .next()
+                    .unwrap_or(clip)
+                    .trim_end_matches(".anim.json");
+                let _ = world.set_name(animation, name);
+                let _ = world.set_property(animation, "Clip", Value::String(clip.to_owned()));
+                let _ = world.set_parent(animation, Some(animator));
+                let track = world.load_animation(animator, animation)?;
+                self.tracks.insert(key, track);
+                track
+            }
+        };
+        let order = world.animator_mut(animator)?.start_order();
+        let state = world.animation_track_mut(track)?;
+        state.playing = true;
+        state.stopping = false;
+        state.time = 0.0;
+        state.speed = f64::from(speed);
+        state.target_weight = f64::from(weight);
+        state.fade = f64::from(FADE_IN);
+        state.order = order;
+        self.plays.insert(
+            track,
+            Play {
+                length,
+                time: 0.0,
+                speed,
+                hold_at: hold_at.map(|h| h.min(length - 1.0 / 60.0).max(0.0)),
+            },
+        );
+        Some(track)
+    }
+
+    fn stop(&mut self, world: &mut World, track: InstanceId, fade: f32) {
+        self.plays.remove(&track);
+        stop_track(world, track, fade);
+    }
+}
+
+fn stop_track(world: &mut World, track: InstanceId, fade: f32) {
+    if let Some(state) = world.animation_track_mut(track)
+        && (state.playing || state.weight > 0.0)
+    {
+        state.playing = false;
+        state.stopping = true;
+        state.target_weight = 0.0;
+        state.fade = f64::from(fade);
+        if state.speed == 0.0 {
+            state.speed = 1.0;
+        }
+    }
+}
+
+/// An attack's clip, its strike path on this body, its recovery clip and
+/// (with a blade) the blade's length in metres.
+#[derive(Clone)]
+struct Prepared {
+    clip: String,
+    path: Arc<StrikePath>,
+    recover: Option<(String, f32)>,
+    blade: f32,
+}
+
+impl Prepared {
+    fn timing(&self) -> Timing {
+        Timing {
+            duration: self.path.duration
+                + self
+                    .recover
+                    .as_ref()
+                    .map_or(0.0, |(_, length)| length - FADE_IN),
+            window_start: self.path.window.start,
+            window_end: self.path.window.end,
+        }
+    }
+}
+
+/// The body parts a striker strikes with, the leading one first.
+fn parts_of(striker: Striker) -> Vec<BodyPart> {
+    match striker {
+        Striker::LeftFist => vec![
+            BodyPart::Hand(BodySide::Left),
+            BodyPart::Forearm(BodySide::Left),
+        ],
+        Striker::RightFist | Striker::RightWeapon => vec![
+            BodyPart::Hand(BodySide::Right),
+            BodyPart::Forearm(BodySide::Right),
+        ],
+        Striker::LeftFoot => vec![
+            BodyPart::Foot(BodySide::Left),
+            BodyPart::Shin(BodySide::Left),
+        ],
+        Striker::RightFoot => vec![
+            BodyPart::Foot(BodySide::Right),
+            BodyPart::Shin(BodySide::Right),
+        ],
+    }
+}
+
+/// The capsules that strike at `time`, in the world; a weapon adds its
+/// blade past the hand, along the forearm.
+fn striking_capsules(
+    path: &StrikePath,
+    striker: Striker,
+    time: f32,
+    place: glam::Mat4,
+    blade: f32,
+) -> Vec<Capsule> {
+    let mut capsules = path.capsules_at(time, place);
+    if striker == Striker::RightWeapon
+        && let (Some(hand), Some(forearm)) = (capsules.first(), capsules.get(1))
+    {
+        let (scale, _, _) = place.to_scale_rotation_translation();
+        let scale = (scale.x.abs() * scale.y.abs() * scale.z.abs()).cbrt();
+        let along = (hand.b - forearm.a).normalize_or_zero();
+        let blade = Capsule {
+            bone: hand.bone.clone(),
+            a: hand.b,
+            b: hand.b + along * blade * scale,
+            radius: BLADE_RADIUS * scale,
+        };
+        capsules.insert(0, blade);
+    }
+    capsules
+}
+
+/// A Tool's longest side, in metres: its blade's length.
+fn tool_length(world: &World, tool: InstanceId) -> f32 {
+    let longest = world
+        .descendants_iter(tool)
+        .filter_map(|id| {
+            let part = world.get(id)?;
+            part.class()
+                .is_base_part()
+                .then(|| part.property("Size").and_then(Value::as_vector3))
+                .flatten()
+        })
+        .map(|size| size.x.max(size.y).max(size.z))
+        .fold(0.0f32, f32::max);
+    if longest > 0.0 {
+        longest * axcenity_core::units::METRES_PER_UNIT as f32
+    } else {
+        BLADE_LENGTH
+    }
+}
+
+fn model_of(world: &World, assets: &Assets, part: InstanceId) -> Option<Arc<Model>> {
+    let mesh = world.get(part)?.property("MeshId")?.as_str()?.to_owned();
+    match assets.model_slot(&mesh) {
+        Slot::Ready(model) => Some(model),
+        _ => None,
+    }
+}
+
+impl GameSystem for CombatSystem {
+    fn added(&self, lua: &Lua) {
+        lua.set_app_data(self.state.clone());
+    }
+
+    fn methods(&self, lua: &Lua) -> mlua::Result<Vec<(ClassName, &'static str, Function)>> {
+        methods(lua)
+    }
+
+    fn read_only(&self, class: ClassName, key: &str) -> Option<String> {
+        if class != ClassName::Fighter {
+            return None;
+        }
+        axcenity_core::schema::SCRIPT_READ_ONLY
+            .iter()
+            .find(|(c, k, _)| *c == class && *k == key)
+            .map(|(_, _, why)| (*why).to_owned())
+    }
+
+    fn requested(&self, name: &str, target: InstanceId, player: InstanceId, args: &[RemoteValue]) {
+        if name == ASK_REQUEST
+            && let Some(ask) = Ask::from_remote(args)
+        {
+            self.state
+                .0
+                .borrow_mut()
+                .asks
+                .push((target, ask, Some(player)));
+        }
+    }
+
+    /// `AttackStarted`, `Hit`, `Blocked` and `Parried`, on the server's
+    /// side and its own device's.
+    fn fire_events(&self, runtime: &mut ScriptRuntime, world: &mut World) -> bool {
+        let fired = std::mem::take(&mut self.state.0.borrow_mut().fired);
+        if fired.is_empty() {
+            return false;
+        }
+        let sides: &[Side] = if runtime.is_dedicated() {
+            &[Side::Server]
+        } else {
+            &[Side::Server, Side::Client]
+        };
+        for &side in sides {
+            runtime.run_on(side, world, |lua| {
+                let exists =
+                    |id: InstanceId| axcenity_script::lent_world(lua).is_ok_and(|w| w.contains(id));
+                for event in &fired {
+                    match event {
+                        Fired::AttackStarted { fighter, attack } if exists(*fighter) => {
+                            system::fire_instance_event(
+                                lua,
+                                *fighter,
+                                "AttackStarted",
+                                attack.as_str(),
+                            );
+                        }
+                        Fired::Hit {
+                            fighter,
+                            model,
+                            damage,
+                            weight,
+                        } if exists(*fighter) => {
+                            system::fire_instance_event(
+                                lua,
+                                *fighter,
+                                "Hit",
+                                (
+                                    exists(*model).then_some(LuaInstance(*model)),
+                                    *damage,
+                                    weight.name(),
+                                ),
+                            );
+                        }
+                        Fired::Blocked {
+                            fighter,
+                            model,
+                            broke,
+                        } if exists(*fighter) => {
+                            system::fire_instance_event(
+                                lua,
+                                *fighter,
+                                "Blocked",
+                                (exists(*model).then_some(LuaInstance(*model)), *broke),
+                            );
+                        }
+                        Fired::Parried { fighter, model } if exists(*fighter) => {
+                            system::fire_instance_event(
+                                lua,
+                                *fighter,
+                                "Parried",
+                                exists(*model).then_some(LuaInstance(*model)),
+                            );
+                        }
+                        _ => {}
+                    }
+                }
+            });
+            runtime.fire_change_rounds(world);
+        }
+        true
+    }
+}
+
+/// `Attack(name?)`, `HeavyAttack()` and `Block(held)`. On the server they
+/// ask for any Fighter; in a ClientScript, only for the player's own
+/// character's (sent to the server when this device follows one).
+fn methods(lua: &Lua) -> mlua::Result<Vec<(ClassName, &'static str, Function)>> {
+    fn ask(lua: &Lua, fighter: InstanceId, ask: Ask, method: &str) -> mlua::Result<()> {
+        let holder = {
+            let world = axcenity_script::lent_world(lua)?;
+            world.get(fighter).ok_or_else(system::destroyed)?.parent()
+        };
+        if system::side(lua) == Side::Client {
+            let player = system::local_player(lua);
+            let owner = holder.and_then(|holder| {
+                let world = axcenity_script::lent_world(lua).ok()?;
+                system::player_of(&world, holder)
+            });
+            if player.is_none() || owner != player {
+                return Err(mlua::Error::runtime(format!(
+                    "Fighter:{method} in a ClientScript works only on the Fighter in the player's own character; a Script can call it on any"
+                )));
+            }
+            if system::is_following(lua) {
+                if let Some(player) = player {
+                    system::send_request(lua, ASK_REQUEST, fighter, player, ask.remote());
+                }
+                return Ok(());
+            }
+        }
+        let Some(shared) = lua.app_data_ref::<Shared>().map(|s| s.clone()) else {
+            return Ok(());
+        };
+        shared.0.borrow_mut().asks.push((fighter, ask, None));
+        Ok(())
+    }
+    let attack = lua.create_function(|lua, (this, name): (LuaInstance, Option<String>)| {
+        ask(lua, this.0, Ask::Attack(name), "Attack")
+    })?;
+    let heavy =
+        lua.create_function(|lua, this: LuaInstance| ask(lua, this.0, Ask::Heavy, "HeavyAttack"))?;
+    let block = lua.create_function(|lua, (this, held): (LuaInstance, Option<bool>)| {
+        ask(lua, this.0, Ask::Block(held.unwrap_or(true)), "Block")
+    })?;
+    Ok(vec![
+        (ClassName::Fighter, "Attack", attack),
+        (ClassName::Fighter, "HeavyAttack", heavy),
+        (ClassName::Fighter, "Block", block),
+    ])
+}
+
+#[cfg(test)]
+mod tests {
+    use axcenity_core::input::{InputKind, InputState};
+    use axcenity_core::{KeyCode, UserInputType};
+
+    use super::*;
+
+    /// A character Model holding a player-controlled Fighter.
+    fn world_with_fighter() -> (World, InstanceId, InstanceId) {
+        let mut world = World::new();
+        let model = world.create(ClassName::Model).unwrap();
+        world.set_parent(model, Some(world.workspace())).unwrap();
+        let fighter = world.create(ClassName::Fighter).unwrap();
+        world.set_parent(fighter, Some(model)).unwrap();
+        (world, model, fighter)
+    }
+
+    fn input(state: &InputState) -> PromptInput {
+        PromptInput {
+            game: state.clone(),
+            map: InputMap::default(),
+            gamepad: false,
+            clicks: Vec::new(),
+            mouse: [0.0, 0.0],
+            wheel: 0.0,
+        }
+    }
+
+    fn click(state: &mut InputState, pressed: bool) {
+        state.apply(&InputKind::MouseButton {
+            button: UserInputType::MouseButton1,
+            pressed,
+            position: [0.0, 0.0],
+        });
+    }
+
+    /// Primary attacks as it goes down; held, it asks once for a heavy
+    /// attack; Block asks as it's pressed and let go.
+    #[test]
+    fn the_players_keys_attack_hold_for_heavy_and_block() {
+        let (world, model, fighter) = world_with_fighter();
+        let mut state = State::default();
+        let mut held = InputState::default();
+        let step = |state: &mut State, held: &InputState| {
+            state.keys_step(&world, Some(model), &input(held), false, 0.1)
+        };
+        assert_eq!(step(&mut state, &held), []);
+        click(&mut held, true);
+        assert_eq!(step(&mut state, &held), [(fighter, Ask::Attack(None))]);
+        // Held 0.1, 0.2, 0.3 s, then past HEAVY_HOLD.
+        for _ in 0..3 {
+            assert_eq!(step(&mut state, &held), []);
+        }
+        assert_eq!(step(&mut state, &held), [(fighter, Ask::Heavy)]);
+        assert_eq!(step(&mut state, &held), []);
+        click(&mut held, false);
+        assert_eq!(step(&mut state, &held), []);
+        held.apply(&InputKind::Key {
+            key: KeyCode::F,
+            pressed: true,
+        });
+        assert_eq!(step(&mut state, &held), [(fighter, Ask::Block(true))]);
+        assert_eq!(step(&mut state, &held), []);
+        // Locked (a dialogue), the guard drops and nothing attacks.
+        click(&mut held, true);
+        assert_eq!(
+            state.keys_step(&world, Some(model), &input(&held), true, 0.1),
+            [(fighter, Ask::Block(false))]
+        );
+    }
+
+    /// Not player controlled, or holding a Tool with bare hands, the keys
+    /// leave it alone.
+    #[test]
+    fn the_keys_leave_a_scripted_fighter_and_a_tool_in_hand_alone() {
+        let (mut world, model, fighter) = world_with_fighter();
+        let mut held = InputState::default();
+        click(&mut held, true);
+        world
+            .set_property(fighter, "PlayerControlled", Value::Bool(false))
+            .unwrap();
+        let mut state = State::default();
+        assert_eq!(
+            state.keys_step(&world, Some(model), &input(&held), false, 0.1),
+            []
+        );
+        world
+            .set_property(fighter, "PlayerControlled", Value::Bool(true))
+            .unwrap();
+        let inventory = world.create(ClassName::Inventory).unwrap();
+        world.set_parent(inventory, Some(model)).unwrap();
+        let tool = world.create(ClassName::Tool).unwrap();
+        world.set_parent(tool, Some(inventory)).unwrap();
+        world
+            .set_property(inventory, "Equipped", Value::Instance(Some(tool)))
+            .unwrap();
+        assert_eq!(axcenity_core::tool::equipped(&world, inventory), Some(tool));
+        assert_eq!(
+            state.keys_step(&world, Some(model), &input(&held), false, 0.1),
+            []
+        );
+    }
+
+    #[test]
+    fn asks_go_through_a_request_and_back() {
+        for ask in [
+            Ask::Attack(None),
+            Ask::Attack(Some("Hook".into())),
+            Ask::Heavy,
+            Ask::Block(true),
+            Ask::Block(false),
+        ] {
+            assert_eq!(Ask::from_remote(&ask.remote()), Some(ask));
+        }
+    }
+}

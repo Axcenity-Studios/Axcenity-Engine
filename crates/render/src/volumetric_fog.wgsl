@@ -61,7 +61,7 @@ fn distance_slice(distance: f32) -> f32 {
 // The way from the camera through the screen at `uv` (0 to 1, from the
 // top left).
 fn view_ray(uv: vec2<f32>) -> vec3<f32> {
-    let far = frame.inv_view_proj * vec4<f32>(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0, 1.0, 1.0);
+    let far = frame.inv_view_proj * vec4<f32>(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0, 0.0, 1.0);
     return normalize(far.xyz / far.w - frame.camera_position.xyz);
 }
 
@@ -367,7 +367,7 @@ fn fs_composite(in: CompositeOut) -> @location(0) vec4<f32> {
     let uv = in.position.xy * frame.ambient_occlusion.zw;
     let depth = textureLoad(scene_depth, vec2<i32>(in.position.xy), 0);
     var distance = frame.fog.height.w;
-    if depth < 1.0 {
+    if depth > 0.0 {
         let world = frame.inv_view_proj * vec4<f32>(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0, depth, 1.0);
         distance = min(length(world.xyz / world.w - frame.camera_position.xyz), distance);
     }

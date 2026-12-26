@@ -691,6 +691,7 @@ fn expressions_overrides_and_blinks_reach_the_shapes() {
             crate::face_world::Lookers {
                 viewer: None,
                 heads: &mut heads,
+                around: None,
             },
             crate::face_play::FaceDetail::at(crate::FaceLod::Full, true),
             dt,
@@ -804,6 +805,7 @@ fn a_lip_sync_keeps_time_with_its_sound_and_fades_out_when_it_stops() {
             crate::face_world::Lookers {
                 viewer: None,
                 heads: &mut heads,
+                around: None,
             },
             crate::face_play::FaceDetail::at(crate::FaceLod::Full, true),
             dt,
@@ -1016,6 +1018,7 @@ fn a_lines_stressed_word_marks_the_brows_and_head_by_its_mood() {
                 crate::face_world::Lookers {
                     viewer: None,
                     heads: &mut heads,
+                    around: None,
                 },
                 crate::face_play::FaceDetail::at(crate::FaceLod::Full, true),
                 FRAME,

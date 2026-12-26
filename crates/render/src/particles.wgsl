@@ -277,13 +277,13 @@ fn collide(particle: ptr<function, Particle>, before: vec3<f32>, seconds: f32) {
         return;
     }
     let ndc = clip.xyz / clip.w;
-    if abs(ndc.x) > 1.0 || abs(ndc.y) > 1.0 || ndc.z > 1.0 {
+    if abs(ndc.x) > 1.0 || abs(ndc.y) > 1.0 || ndc.z < 0.0 {
         return;
     }
     let uv = vec2<f32>(ndc.x * 0.5 + 0.5, 0.5 - ndc.y * 0.5);
     let pixel = vec2<i32>(clamp(uv * scene.size.xy, vec2<f32>(0.0), scene.size.xy - 1.0));
     let depth = textureLoad(scene_depth, pixel, 0);
-    if depth >= 1.0 {
+    if depth <= 0.0 {
         return;
     }
     // Compared by distance from the camera, which keeps its precision far

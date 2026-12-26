@@ -33,7 +33,7 @@ const FARTHEST: f32 = 2000.0;
 
 fn distance_at(pixel: vec2<i32>) -> f32 {
     let depth = textureLoad(depth_texture, pixel, 0);
-    if depth >= 1.0 {
+    if depth <= 0.0 {
         return FARTHEST;
     }
     let view = dof.inv_projection * vec4<f32>(0.0, 0.0, depth, 1.0);

@@ -51,6 +51,7 @@ mod roof_creases;
 mod roof_edges;
 mod roof_faces;
 mod roof_joins;
+mod roof_keep_out;
 mod roof_shapes;
 pub(crate) mod roof_slabs;
 mod roof_trim;

@@ -1038,6 +1038,29 @@ pub const LAYOUTS: &[Layout] = &[
         ],
         advanced: &[("CanCollide", tr_key("Can collide"))],
     },
+    // A train: the few settings for how it runs, where it was put, and
+    // the rest folded away.
+    Layout {
+        class: ClassName::Train,
+        sections: &[
+            (
+                tr_key("Train"),
+                &[
+                    ("Speed", tr_key("Speed (km/h)")),
+                    ("StopTime", tr_key("Stop time (seconds)")),
+                    ("Direction", tr_key("Direction")),
+                ],
+            ),
+            (PLACEMENT, &[POSITION]),
+        ],
+        advanced: &[
+            ("Railway", tr_key("Railway")),
+            ("Cars", tr_key("Cars")),
+            ("StartDelay", tr_key("Start delay (seconds)")),
+            ("CanCollide", tr_key("Can collide")),
+            ("Departed", tr_key("Set off at")),
+        ],
+    },
     // A work zone device: which one, its lights, its stripes.
     Layout {
         class: ClassName::WorkZoneDevice,
