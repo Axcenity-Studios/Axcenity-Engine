@@ -12,17 +12,19 @@ use glam::DVec3;
 
 use super::super::interior::quad;
 use super::super::looks;
-use super::seating::Seating;
+use super::seating::{POLE_LINE, Seating, Solid};
+use super::steel::{POLE, Steel, TUBE};
 use super::{
-    CAB_WALL, DOOR_HALF, DOOR_TOP, DOORWAYS, FLOOR, LENGTH, WINDOW_BOTTOM, WINDOW_TOP, side_windows,
+    CAB_WALL, DOOR_HALF, DOOR_TOP, DOORWAYS, FLOOR, HALF_WIDTH, LENGTH, WAIST, WINDOW_BOTTOM,
+    WINDOW_TOP, side_at, side_windows,
 };
-use crate::street_kit::{Part, m, shapes};
+use crate::street_kit::{Part, shapes};
 use axcenity_assets::ModelMaterial;
 
 const WALLS: Color3 = Color3::new(0.8, 0.8, 0.78);
 const CEILINGS: Color3 = Color3::new(0.88, 0.88, 0.86);
 const LIGHTS: Color3 = Color3::new(1.0, 0.97, 0.9);
-const SHELLS: Color3 = Color3::new(0.84, 0.84, 0.82);
+const SHELLS: Color3 = Color3::new(0.2, 0.26, 0.5);
 const FRAMES: Color3 = Color3::new(0.3, 0.31, 0.32);
 const POLES: Color3 = Color3::new(0.78, 0.79, 0.8);
 const SCREENS: Color3 = Color3::new(0.5, 0.56, 0.58);
@@ -30,43 +32,92 @@ const DISPLAYS: Color3 = Color3::new(0.02, 0.02, 0.025);
 const BULKHEADS: Color3 = Color3::new(0.66, 0.67, 0.68);
 const CARDS: Color3 = Color3::new(0.93, 0.93, 0.9);
 
-/// The inside of the side walls out from the middle, the ceiling's
-/// height at the walls and along the middle, metres.
+/// The inside of the side walls out from the middle below the waist,
+/// the ceiling's height at the walls and along the middle, metres.
 pub(super) const WALL: f64 = 1.44;
 pub(super) const CEILING: f64 = 3.0;
 pub(super) const CEILING_MIDDLE: f64 = 3.12;
+/// How far out the ceiling's flat middle reaches.
+const CEILING_FLAT: f64 = 0.7;
 /// The aisle side of the seat pairs across the car.
 pub(super) const AISLE_EDGE: f64 = 0.47;
-/// A grab pole's radius (38 mm across), and how high the rails overhead
-/// hang.
-const POLE: f64 = 0.019;
-const RAIL_AT: f64 = 2.86;
+/// The grab rails overhead, where every pole meets them: 1.94 m over the
+/// floor, at a standing rider's reach.
+pub(super) const RAIL_AT: f64 = FLOOR + 1.94;
 
-/// A side wall's piece from `x` along and `y` up, both sides, facing in.
-fn wall(body: &mut Body, x: (f64, f64), y: (f64, f64)) {
-    for s in [-1.0, 1.0] {
-        let z = s * WALL;
-        quad(
-            body,
-            [
-                DVec3::new(x.0, y.0, z),
-                DVec3::new(x.1, y.0, z),
-                DVec3::new(x.1, y.1, z),
-                DVec3::new(x.0, y.1, z),
-            ],
-            DVec3::new(0.0, 0.0, -s),
-        );
+/// The inside of the side wall at height `y`: upright to the waist, then
+/// leaning in with the body.
+pub(super) fn wall_at(y: f64) -> f64 {
+    side_at(y) - (HALF_WIDTH - WALL)
+}
+
+/// The ceiling's height `z` across the car.
+#[cfg(test)]
+pub(super) fn ceiling_at(z: f64) -> f64 {
+    let z = z.abs();
+    if z <= CEILING_FLAT {
+        CEILING_MIDDLE
+    } else {
+        let t = (z - CEILING_FLAT) / (wall_at(CEILING) - CEILING_FLAT);
+        CEILING_MIDDLE + (CEILING - CEILING_MIDDLE) * t.min(1.0)
     }
 }
 
-/// A pole from `a` to `b`, metres.
-pub(super) fn pole(body: &mut Body, a: DVec3, b: DVec3) {
-    shapes::add(body, shapes::tube(&[a / 0.35, b / 0.35], m(POLE), 10));
+/// A side wall's piece from `x` along and `y` up, both sides, facing in,
+/// following the wall's lean.
+fn wall(body: &mut Body, x: (f64, f64), y: (f64, f64)) {
+    let mut cuts = vec![y.0];
+    if y.0 < WAIST && y.1 > WAIST {
+        cuts.push(WAIST);
+    }
+    cuts.push(y.1);
+    for w in cuts.windows(2) {
+        let (ya, yb) = (w[0], w[1]);
+        for s in [-1.0, 1.0] {
+            let (za, zb) = (s * wall_at(ya), s * wall_at(yb));
+            let normal = DVec3::new(0.0, (zb - za) * s, -(yb - ya) * s).normalize();
+            quad(
+                body,
+                [
+                    DVec3::new(x.0, ya, za),
+                    DVec3::new(x.1, ya, za),
+                    DVec3::new(x.1, yb, zb),
+                    DVec3::new(x.0, yb, zb),
+                ],
+                normal,
+            );
+        }
+    }
+}
+
+/// The saloon as laid out: what it's drawn with, and what the layout's
+/// checks need (the padded pieces, the light strips' corners, the steel).
+#[cfg_attr(not(test), allow(dead_code))]
+pub(super) struct Saloon {
+    pub parts: Vec<Part>,
+    pub solids: Vec<Solid>,
+    pub lights: Vec<[DVec3; 4]>,
+    pub steel: Steel,
+    pub handles: Body,
+    /// The doorways and the bays between them, (from, to) along the car.
+    pub doors: Vec<(f64, f64)>,
 }
 
 /// The saloon's parts, from the coupled end to the cab's back wall (or
 /// the other end when it has no cab).
 pub(super) fn fit(cab: bool) -> Vec<Part> {
+    let mut saloon = layout(cab);
+    saloon.parts.push(Part::new(
+        "CarSeatHandles",
+        std::mem::take(&mut saloon.handles),
+        Material::Metal,
+        POLES,
+    ));
+    saloon.parts
+}
+
+/// The saloon laid out (see [`fit`]).
+pub(super) fn layout(cab: bool) -> Saloon {
     let half = LENGTH / 2.0;
     let (x0, x1) = (-half + 0.15, if cab { CAB_WALL } else { half - 0.15 });
     let mut room = Body::default();
@@ -101,15 +152,29 @@ pub(super) fn fit(cab: bool) -> Vec<Part> {
     if x1 > from {
         wall(&mut room, (from, x1), (low, high));
     }
-    // Each end's wall, and the window in the coupled end's door.
+    // Each end's wall, following the section inside.
     for (x, facing) in [(x0, 1.0), (x1, -1.0)] {
+        let rows = [FLOOR, WAIST, CEILING];
+        for w in rows.windows(2) {
+            let (ya, yb) = (w[0], w[1]);
+            quad(
+                &mut room,
+                [
+                    DVec3::new(x, ya, -wall_at(ya)),
+                    DVec3::new(x, ya, wall_at(ya)),
+                    DVec3::new(x, yb, wall_at(yb)),
+                    DVec3::new(x, yb, -wall_at(yb)),
+                ],
+                DVec3::X * facing,
+            );
+        }
         quad(
             &mut room,
             [
-                DVec3::new(x, FLOOR, -WALL),
-                DVec3::new(x, FLOOR, WALL),
-                DVec3::new(x, CEILING_MIDDLE, WALL),
-                DVec3::new(x, CEILING_MIDDLE, -WALL),
+                DVec3::new(x, CEILING, -wall_at(CEILING)),
+                DVec3::new(x, CEILING, wall_at(CEILING)),
+                DVec3::new(x, CEILING_MIDDLE, CEILING_FLAT),
+                DVec3::new(x, CEILING_MIDDLE, -CEILING_FLAT),
             ],
             DVec3::X * facing,
         );
@@ -161,27 +226,30 @@ pub(super) fn fit(cab: bool) -> Vec<Part> {
     // light strips along the slopes' tops and the advertising cards
     // along their feet.
     let mut ceiling = Body::default();
-    let (mut lights, mut cards) = (Body::default(), Body::default());
-    let middle = 0.7;
+    let (mut light_body, mut cards) = (Body::default(), Body::default());
+    let mut light_quads = Vec::new();
+    let flat = CEILING_FLAT;
+    let wall_top = wall_at(CEILING);
     quad(
         &mut ceiling,
         [
-            DVec3::new(x0, CEILING_MIDDLE, -middle),
-            DVec3::new(x1, CEILING_MIDDLE, -middle),
-            DVec3::new(x1, CEILING_MIDDLE, middle),
-            DVec3::new(x0, CEILING_MIDDLE, middle),
+            DVec3::new(x0, CEILING_MIDDLE, -flat),
+            DVec3::new(x1, CEILING_MIDDLE, -flat),
+            DVec3::new(x1, CEILING_MIDDLE, flat),
+            DVec3::new(x0, CEILING_MIDDLE, flat),
         ],
         -DVec3::Y,
     );
     for s in [-1.0, 1.0] {
-        let normal = DVec3::new(0.0, -(WALL - middle), -s * (CEILING_MIDDLE - CEILING)).normalize();
+        let normal =
+            DVec3::new(0.0, -(wall_top - flat), -s * (CEILING_MIDDLE - CEILING)).normalize();
         quad(
             &mut ceiling,
             [
-                DVec3::new(x0, CEILING_MIDDLE, s * middle),
-                DVec3::new(x1, CEILING_MIDDLE, s * middle),
-                DVec3::new(x1, CEILING, s * WALL),
-                DVec3::new(x0, CEILING, s * WALL),
+                DVec3::new(x0, CEILING_MIDDLE, s * flat),
+                DVec3::new(x1, CEILING_MIDDLE, s * flat),
+                DVec3::new(x1, CEILING, s * wall_top),
+                DVec3::new(x0, CEILING, s * wall_top),
             ],
             normal,
         );
@@ -190,23 +258,21 @@ pub(super) fn fit(cab: bool) -> Vec<Part> {
             DVec3::new(
                 0.0,
                 CEILING_MIDDLE + (CEILING - CEILING_MIDDLE) * t,
-                s * (middle + (WALL - middle) * t),
+                s * (flat + (wall_top - flat) * t),
             ) + normal * 0.012
         };
-        let (p, q) = (along(0.06), along(0.62));
-        quad(
-            &mut lights,
-            [
-                p + DVec3::X * (x0 + 0.25),
-                p + DVec3::X * (x1 - 0.25),
-                q + DVec3::X * (x1 - 0.25),
-                q + DVec3::X * (x0 + 0.25),
-            ],
-            normal,
-        );
+        let (p, q) = (along(0.08), along(0.7));
+        let corners = [
+            p + DVec3::X * (x0 + 0.25),
+            p + DVec3::X * (x1 - 0.25),
+            q + DVec3::X * (x1 - 0.25),
+            q + DVec3::X * (x0 + 0.25),
+        ];
+        quad(&mut light_body, corners, normal);
+        light_quads.push(corners);
         // The cards: a strip leaning out over the windows.
         let (ya, yb) = (high + 0.01, CEILING - 0.02);
-        let (za, zb) = (s * (WALL - 0.01), s * (WALL - 0.14));
+        let (za, zb) = (s * (wall_at(ya) - 0.01), s * (wall_at(yb) - 0.12));
         let lean = DVec3::new(0.0, za - zb, yb - ya).normalize() * -s;
         let mut from = x0 + 0.2;
         for &(a, b) in doors.iter().chain([(x1 - 0.2, x1)].iter()) {
@@ -226,8 +292,7 @@ pub(super) fn fit(cab: bool) -> Vec<Part> {
         }
     }
     // The seats, screens, poles and rails.
-    let (mut poles, mut screens, mut displays) =
-        (Body::default(), Body::default(), Body::default());
+    let (mut screens, mut displays) = (Body::default(), Body::default());
     let mut seating = Seating::default();
     // Each bay between doorways: rows across the car, the first half
     // facing toward the bay's start, the rest toward its end.
@@ -241,77 +306,38 @@ pub(super) fn fit(cab: bool) -> Vec<Part> {
             seating.bench((a, b), s);
         }
     }
-    let mut stands = Vec::new();
+    let steel = &mut seating.steel;
     for &(a, b) in &doors {
         for s in [-1.0, 1.0] {
-            // A glass screen each side of the doorway, from the wall to
-            // the aisle, with a pole up its open edge.
             for x in [a - 0.22, b + 0.22] {
-                shapes::add(
-                    &mut screens,
-                    shapes::mbox(
-                        [
-                            x - 0.012,
-                            FLOOR + 0.35,
-                            (s * (WALL - 0.02)).min(s * (AISLE_EDGE - 0.05)),
-                        ],
-                        [
-                            x + 0.012,
-                            FLOOR + 1.6,
-                            (s * (WALL - 0.02)).max(s * (AISLE_EDGE - 0.05)),
-                        ],
-                        0.006,
-                        false,
-                    ),
-                );
-                // Up through the rail overhead, which it holds up, to the
-                // ceiling: one pole.
-                let z = s * (AISLE_EDGE - 0.05);
-                pole(
-                    &mut poles,
-                    DVec3::new(x, FLOOR, z),
-                    DVec3::new(x, CEILING_MIDDLE, z),
-                );
-                stands.push(x);
+                screen(&mut screens, steel, x, s);
             }
         }
         // A pole up the doorway's middle that splits into three under
-        // the ceiling, so more hands reach it.
+        // the ceiling, so more hands reach it: a flange on the floor, a
+        // hub where it splits, a flange on the ceiling for each branch.
         let c = (a + b) / 2.0;
-        let fork = FLOOR + 1.75;
-        pole(
-            &mut poles,
-            DVec3::new(c, FLOOR, 0.0),
-            DVec3::new(c, fork, 0.0),
-        );
+        let fork = FLOOR + 1.6;
+        let hub = DVec3::new(c, fork, 0.0);
+        steel.flange(DVec3::new(c, FLOOR, 0.0), DVec3::Y, POLE);
+        steel.bar(&[DVec3::new(c, FLOOR, 0.0), hub], POLE);
+        steel.tee(hub, DVec3::Y, POLE);
         for k in 0..3 {
             let angle = (k as f64 * 120.0 + 90.0).to_radians();
-            let top = DVec3::new(c + 0.28 * angle.cos(), CEILING_MIDDLE, 0.28 * angle.sin());
-            let bend = DVec3::new(c + 0.22 * angle.cos(), fork + 0.45, 0.22 * angle.sin());
-            shapes::add(
-                &mut poles,
-                shapes::tube(
-                    &[DVec3::new(c, fork, 0.0) / 0.35, bend / 0.35, top / 0.35],
-                    m(POLE * 0.85),
-                    10,
-                ),
-            );
+            let (dx, dz) = (angle.cos(), angle.sin());
+            let top = DVec3::new(c + 0.28 * dx, CEILING_MIDDLE, 0.28 * dz);
+            let bend = DVec3::new(c + 0.25 * dx, fork + 0.32, 0.25 * dz);
+            steel.bar(&[hub, bend, top], POLE * 0.85);
+            steel.flange(top, -DVec3::Y, POLE * 0.85);
         }
         // The display over the doorway, leaning out from the wall's top.
         for s in [-1.0, 1.0] {
+            let z = s * (wall_at(CEILING) - 0.02);
             shapes::add(
                 &mut displays,
                 shapes::mbox(
-                    [
-                        c - 0.48,
-                        DOOR_TOP + 0.01,
-                        (s * (WALL - 0.02)).min(s * (WALL - 0.06)),
-                    ],
-                    [
-                        c + 0.48,
-                        CEILING - 0.005,
-                        (s * (WALL - 0.02)).max(s * (WALL - 0.06)),
-                    ],
+                    [c - 0.48, DOOR_TOP + 0.01, z.min(z - s * 0.04)],
+                    [c + 0.48, CEILING - 0.005, z.max(z - s * 0.04)],
                     0.008,
                     false,
                 ),
@@ -319,26 +345,38 @@ pub(super) fn fit(cab: bool) -> Vec<Part> {
         }
     }
     // The grab rails overhead, the car's length either side of the
-    // aisle, hung from the ceiling every couple of metres.
+    // aisle: each end bent up to a flange on the ceiling, and hangers
+    // down to it between the poles that already hold it up.
     for s in [-1.0, 1.0] {
-        let z = s * (AISLE_EDGE - 0.05);
-        pole(
-            &mut poles,
-            DVec3::new(x0 + 0.3, RAIL_AT, z),
-            DVec3::new(x1 - 0.3, RAIL_AT, z),
+        let z = s * POLE_LINE;
+        let (xa, xb) = (x0 + 0.3, x1 - 0.3);
+        steel.bar(
+            &[
+                DVec3::new(xa, CEILING_MIDDLE, z),
+                DVec3::new(xa + 0.12, RAIL_AT, z),
+                DVec3::new(xb - 0.12, RAIL_AT, z),
+                DVec3::new(xb, CEILING_MIDDLE, z),
+            ],
+            POLE,
         );
-        // Hangers between the poles that already hold it up, never
-        // just beside one (where the two would read as one pole broken).
-        let mut x = x0 + 0.5;
-        while x < x1 - 0.4 {
-            if stands.iter().all(|&p| (p - x).abs() > 0.5) {
-                pole(
-                    &mut poles,
-                    DVec3::new(x, RAIL_AT, z),
-                    DVec3::new(x, CEILING_MIDDLE, z),
-                );
+        for x in [xa, xb] {
+            steel.flange(DVec3::new(x, CEILING_MIDDLE, z), -DVec3::Y, POLE);
+        }
+        let held: Vec<f64> = steel
+            .joints
+            .iter()
+            .filter(|(p, _)| (p.y - RAIL_AT).abs() < 0.01 && (p.z - z).abs() < 0.01)
+            .map(|(p, _)| p.x)
+            .collect();
+        let mut x = xa + 0.6;
+        while x < xb - 0.5 {
+            if held.iter().all(|&p| (p - x).abs() > 0.6) {
+                let at = DVec3::new(x, RAIL_AT, z);
+                steel.bar(&[at, DVec3::new(x, CEILING_MIDDLE, z)], POLE * 0.8);
+                steel.tee(at, DVec3::X, POLE);
+                steel.flange(DVec3::new(x, CEILING_MIDDLE, z), -DVec3::Y, POLE * 0.8);
             }
-            x += 2.2;
+            x += 1.1;
         }
     }
     // A display high on each end wall, facing down the car.
@@ -364,7 +402,9 @@ pub(super) fn fit(cab: bool) -> Vec<Part> {
     };
     let mut seats = textured(looks::moquette(), 0.85, 0.95);
     seats.base_color = [0.75, 0.8, 0.95, 1.0];
-    vec![
+    let (bars, handles) = seating.steel.draw();
+    let fittings = std::mem::take(&mut seating.steel.fittings);
+    let parts = vec![
         looked("CarInteriors", room, Material::SmoothPlastic, WALLS),
         looked(
             "CarBulkheads",
@@ -384,7 +424,7 @@ pub(super) fn fit(cab: bool) -> Vec<Part> {
             look.emissive = [0.12, 0.12, 0.115];
             look
         }),
-        looked("CarCeilingLights", lights, Material::Neon, LIGHTS),
+        looked("CarCeilingLights", light_body, Material::Neon, LIGHTS),
         looked("CarCards", cards, Material::SmoothPlastic, CARDS),
         Part::finished("CarSeats", seating.padded, seats),
         looked(
@@ -399,11 +439,77 @@ pub(super) fn fit(cab: bool) -> Vec<Part> {
             Material::SmoothPlastic,
             FRAMES,
         ),
-        looked("CarSeatRails", seating.rails, Material::Metal, POLES),
-        looked("CarGrabPoles", poles, Material::Metal, POLES),
+        looked("CarGrabPoles", bars, Material::Metal, POLES),
+        looked("CarPoleFittings", fittings, Material::Metal, POLES),
         looked("CarScreens", screens, Material::Glass, SCREENS),
         looked("CarDisplays", displays, Material::SmoothPlastic, DISPLAYS),
-    ]
+    ];
+    Saloon {
+        parts,
+        solids: seating.solids,
+        lights: light_quads,
+        steel: seating.steel,
+        handles,
+        doors,
+    }
+}
+
+/// A glass screen at `x` on side `s` beside a doorway, from near the
+/// wall to the aisle: a stainless frame round its glass, clamped at two
+/// heights to a pole that stands on a flange on the floor and meets the
+/// rail overhead in a tee.
+fn screen(glass: &mut Body, steel: &mut Steel, x: f64, s: f64) {
+    let (y0, y1) = (FLOOR + 0.3, FLOOR + 1.85);
+    let zp = s * POLE_LINE;
+    let aisle = s * (POLE_LINE + 0.075);
+    let outer = |y: f64| s * (wall_at(y) - 0.04);
+    let corners = [
+        DVec3::new(x, y0, aisle),
+        DVec3::new(x, y0, outer(y0)),
+        DVec3::new(x, y1, outer(y1)),
+        DVec3::new(x, y1, aisle),
+    ];
+    // The glass, a little inside its frame.
+    let inset = |p: DVec3, toward: DVec3| p + (toward - p).normalize() * 0.012;
+    let middle = (corners[0] + corners[2]) / 2.0;
+    let pane: Vec<DVec3> = corners.iter().map(|&c| inset(c, middle)).collect();
+    for side in [-1.0, 1.0] {
+        let shift = DVec3::X * side * 0.006;
+        quad(
+            glass,
+            [
+                pane[0] + shift,
+                pane[1] + shift,
+                pane[2] + shift,
+                pane[3] + shift,
+            ],
+            DVec3::X * side,
+        );
+    }
+    // The frame, one loop of tube from the lower clamp round and back.
+    let (c0, c1) = (y0 + 0.25, y1 - 0.25);
+    steel.bar(
+        &[
+            DVec3::new(x, c0, aisle),
+            corners[0],
+            corners[1],
+            corners[2],
+            corners[3],
+            DVec3::new(x, c0, aisle),
+        ],
+        TUBE,
+    );
+    for y in [c0, c1] {
+        let (on_frame, on_pole) = (DVec3::new(x, y, aisle), DVec3::new(x, y, zp));
+        steel.bar(&[on_frame, on_pole], TUBE);
+        steel.tee(on_frame, DVec3::Y, TUBE);
+        steel.tee(on_pole, DVec3::Y, POLE);
+    }
+    let foot = DVec3::new(x, FLOOR, zp);
+    let top = DVec3::new(x, RAIL_AT, zp);
+    steel.flange(foot, DVec3::Y, POLE);
+    steel.bar(&[foot, top], POLE);
+    steel.tee(top, DVec3::X, POLE);
 }
 
 /// Where the lights that light the saloon hang, metres in the car's
@@ -419,4 +525,131 @@ pub(super) fn lights(cab: bool) -> Vec<DVec3> {
     .into_iter()
     .map(|x| DVec3::new(x, CEILING_MIDDLE - 0.1, 0.0))
     .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::steel::Joint;
+    use super::*;
+
+    /// How far `p` is from the flat four-cornered `quad` (a rectangle).
+    fn off_quad(p: DVec3, quad: &[DVec3; 4]) -> f64 {
+        let (o, a, b) = (quad[0], quad[1] - quad[0], quad[3] - quad[0]);
+        let d = p - o;
+        let s = (d.dot(a) / a.length_squared()).clamp(0.0, 1.0);
+        let t = (d.dot(b) / b.length_squared()).clamp(0.0, 1.0);
+        p.distance(o + a * s + b * t)
+    }
+
+    #[test]
+    fn no_bar_runs_through_a_seat_a_light_a_wall_or_the_ceiling_and_every_bar_ends_in_a_fitting() {
+        for cab in [false, true] {
+            let saloon = layout(cab);
+            let steel = &saloon.steel;
+            let near = |p: DVec3, kinds: &[Joint]| {
+                steel
+                    .joints
+                    .iter()
+                    .any(|(j, k)| kinds.contains(k) && j.distance(p) < 0.06)
+            };
+            let all = [Joint::Flange, Joint::Tee, Joint::Socket];
+            let bars: Vec<_> = steel.bars.iter().chain(&steel.handles).collect();
+            assert!(bars.len() > 100, "{}", bars.len());
+            for bar in &bars {
+                let r = bar.radius;
+                for w in bar.points.windows(2) {
+                    let steps = (w[0].distance(w[1]) / 0.01).ceil().max(1.0) as usize;
+                    for k in 0..=steps {
+                        let p = w[0].lerp(w[1], k as f64 / steps as f64);
+                        let at = format!("{p:.3} (cab {cab})");
+                        // Clear of every padded piece, but where it goes
+                        // into a seat in a socket.
+                        if !near(p, &[Joint::Socket]) {
+                            for solid in &saloon.solids {
+                                let gap = solid.distance(p);
+                                assert!(gap > r - 0.002, "a bar through a seat at {at}: {gap}");
+                            }
+                        }
+                        // Clear of the lights by a hand's thickness.
+                        for quad in &saloon.lights {
+                            assert!(off_quad(p, quad) > r + 0.02, "a bar by a light at {at}");
+                        }
+                        // Inside the ceiling, the walls and the floor,
+                        // but where a flange screws it to them.
+                        if !near(p, &[Joint::Flange]) {
+                            assert!(
+                                p.y + r <= ceiling_at(p.z) + 1e-6,
+                                "into the ceiling at {at}"
+                            );
+                            assert!(p.z.abs() + r <= wall_at(p.y) + 1e-6, "into a wall at {at}");
+                            assert!(p.y - r >= FLOOR - 1e-6, "into the floor at {at}");
+                        }
+                    }
+                }
+                // Each end in a fitting, or the bar a loop closed on one.
+                let (a, b) = (bar.points[0], *bar.points.last().unwrap());
+                for end in [a, b] {
+                    assert!(
+                        near(end, &all),
+                        "a bar ending in the air at {end:.3} (cab {cab})"
+                    );
+                }
+            }
+            // At every doorway: a pole up its middle on a flange, and a
+            // screen each side, each side of the car, with its own pole.
+            for &(a, b) in &saloon.doors {
+                let c = (a + b) / 2.0;
+                let on_floor = |x: f64, z: f64| {
+                    steel.joints.iter().any(|(j, k)| {
+                        *k == Joint::Flange
+                            && (j.y - FLOOR).abs() < 1e-6
+                            && (j.x - x).abs() < 1e-6
+                            && (j.z - z).abs() < 1e-6
+                    })
+                };
+                assert!(on_floor(c, 0.0), "no pole in the doorway at {c}");
+                for x in [a - 0.22, b + 0.22] {
+                    for s in [-1.0, 1.0] {
+                        assert!(on_floor(x, s * POLE_LINE), "no screen pole at {x} {s}");
+                    }
+                }
+            }
+            // In every bay between doorways, a pole from each seat pair
+            // up to the rail: as many as there are pairs.
+            for w in saloon.doors.windows(2) {
+                let (x0, x1) = (w[0].1, w[1].0);
+                for s in [-1.0, 1.0] {
+                    let inside = |p: DVec3| p.x > x0 + 0.3 && p.x < x1 - 0.3 && p.z * s > 0.0;
+                    let poles = steel
+                        .bars
+                        .iter()
+                        .filter(|bar| {
+                            let (a, b) = (bar.points[0], *bar.points.last().unwrap());
+                            inside(a)
+                                && (b.y - RAIL_AT).abs() < 1e-6
+                                && a.y < FLOOR + 0.5
+                                && (a.x - b.x).abs() < 1e-6
+                        })
+                        .count();
+                    let shells = saloon
+                        .solids
+                        .iter()
+                        .filter(|solid| inside(solid.centre) && solid.half[0] < 0.02)
+                        .count();
+                    assert!(poles >= 4, "{poles} poles in the bay at {x0}");
+                    assert_eq!(poles, shells, "a pole for each pair at {x0}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn the_seat_handles_are_a_part_of_their_own() {
+        let parts = fit(false);
+        let handles = parts.iter().find(|p| p.name == "CarSeatHandles").unwrap();
+        assert!(!handles.body.indices.is_empty());
+        // The poles stand on without them.
+        let poles = parts.iter().find(|p| p.name == "CarGrabPoles").unwrap();
+        assert!(!poles.body.indices.is_empty());
+    }
 }

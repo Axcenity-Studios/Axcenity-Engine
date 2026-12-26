@@ -25,6 +25,7 @@ use crate::street_kit::{Fixture, Part, m, shapes};
 mod face;
 mod inside;
 mod seating;
+mod steel;
 
 /// A car's body: its length, half its width, its height over the rails.
 pub const LENGTH: f64 = 22.6;
@@ -41,31 +42,39 @@ const WHEEL: f64 = 0.355;
 /// side windows' openings and where the roof begins, over the rails.
 const SOLE: f64 = 0.95;
 pub const FLOOR: f64 = 1.04;
-const WINDOW_BOTTOM: f64 = 1.9;
-const WINDOW_TOP: f64 = 2.72;
-const CANT_RAIL: f64 = 3.04;
+const WINDOW_BOTTOM: f64 = 1.84;
+const WINDOW_TOP: f64 = 2.84;
+const CANT_RAIL: f64 = 3.08;
+/// Up to its waist the side stands upright; above, it leans in `TUMBLE`
+/// metres a metre (about 11 degrees) to the cant rail, so the roof is
+/// half a metre narrower than the floor, as the real cars' are.
+const WAIST: f64 = 1.65;
+const TUMBLE: f64 = 0.19;
 /// The doorways: their middles along the car, half their width (each
 /// 1.28 m wide), and their heads.
 pub const DOORWAYS: [f64; 3] = [-7.25, 0.0, 7.25];
 pub const DOOR_HALF: f64 = 0.64;
-pub const DOOR_TOP: f64 = 2.95;
+pub const DOOR_TOP: f64 = 2.98;
 /// How far past a doorway's side its leaves slide, into the wall.
 const POCKET: f64 = DOOR_HALF + 0.06;
 /// Where the cab's back wall stands, from the car's middle.
 const CAB_WALL: f64 = LENGTH / 2.0 - 1.65;
+/// How far the cab's black mask stands out in front of the shell's own
+/// end: the depth its end door is set back.
+const MASK_DEPTH: f64 = 0.15;
 /// Below this the cab's face stands upright; above it, it leans back
-/// `RAKE` degrees. Its sides are rounded over `CORNER`, its top over
-/// `DOME`.
+/// `RAKE` degrees. The shell's end is rounded over `CORNER` at its sides
+/// and `DOME` at its top, the aluminium rim showing round the mask.
 const NOSE: f64 = 1.25;
-const RAKE: f64 = 4.0;
-const CORNER: f64 = 0.17;
-const DOME: f64 = 0.3;
+const RAKE: f64 = 3.0;
+const CORNER: f64 = 0.07;
+const DOME: f64 = 0.12;
 /// How far the cab's face bows out at its middle, over its sides.
-const BULGE: f64 = 0.1;
+const BULGE: f64 = 0.03;
 /// Above this (just under the windscreens) the face leans back further,
 /// `SCREEN_RAKE` degrees.
-const SCREENS: f64 = 1.92;
-const SCREEN_RAKE: f64 = 10.0;
+const SCREENS: f64 = 1.9;
+const SCREEN_RAKE: f64 = 6.0;
 
 /// Our own colours: bare brushed aluminium with one teal line under the
 /// windows, the cab's face black inside an aluminium rim.
@@ -84,18 +93,14 @@ const TAIL: Color3 = Color3::new(0.55, 0.04, 0.03);
 const SIGNS: Color3 = Color3::new(0.1, 0.085, 0.05);
 
 /// The side's distance out from the middle at height `y`, metres: upright
-/// to the windows' sills, then leaning in a little to the cant rail.
+/// to the waist, then leaning in to the cant rail.
 fn side_at(y: f64) -> f64 {
-    if y <= WINDOW_BOTTOM {
-        HALF_WIDTH
-    } else {
-        HALF_WIDTH - 0.03 * (y - WINDOW_BOTTOM) / (CANT_RAIL - WINDOW_BOTTOM)
-    }
+    HALF_WIDTH - TUMBLE * (y - WAIST).max(0.0)
 }
 
 /// The body's section, metres (across, up), anticlockwise seen from the
-/// front: a rounded foot, near-upright sides, a rounded shoulder and a
-/// low roof.
+/// front: a rounded foot, upright sides to the waist, leaning in above
+/// it, a tight shoulder and a low, shallow roof.
 fn section() -> Vec<DVec2> {
     let mut right = vec![
         DVec2::new(1.42, SOLE),
@@ -103,18 +108,21 @@ fn section() -> Vec<DVec2> {
         DVec2::new(1.548, FLOOR),
         DVec2::new(HALF_WIDTH, FLOOR + 0.08),
     ];
-    for y in [WINDOW_BOTTOM, WINDOW_TOP, DOOR_TOP, CANT_RAIL] {
+    for y in [WAIST, WINDOW_BOTTOM, WINDOW_TOP, DOOR_TOP, CANT_RAIL] {
         right.push(DVec2::new(side_at(y), y));
     }
-    // The shoulder, a quarter round turning onto the roof.
-    let (centre, r) = (DVec2::new(side_at(CANT_RAIL) - 0.22, CANT_RAIL), 0.22);
-    for degrees in [20.0, 40.0, 60.0, 76.0_f64] {
+    // The shoulder, round from the side's lean onto the roof.
+    let lean = TUMBLE.atan();
+    let r = 0.16;
+    let out = DVec2::new(lean.cos(), lean.sin());
+    let centre = DVec2::new(side_at(CANT_RAIL), CANT_RAIL) - out * r;
+    for degrees in [26.0, 42.0, 58.0, 72.0_f64] {
         let a = degrees.to_radians();
         right.push(centre + DVec2::new(a.cos(), a.sin()) * r);
     }
-    // The roof, crowned a little over the middle.
+    // The roof, a shallow curve over the middle.
     let edge = *right.last().unwrap();
-    for x in [1.0, 0.6, 0.25] {
+    for x in [0.85, 0.5, 0.2] {
         let t = x / edge.x;
         right.push(DVec2::new(x, HEIGHT - (HEIGHT - edge.y) * t * t));
     }
@@ -125,14 +133,14 @@ fn section() -> Vec<DVec2> {
     all
 }
 
-/// Where the cab's face is at height `y` and `z` across, metres from
-/// the car's middle: bowed out `BULGE` in the middle, leaning back above
-/// the nose.
+/// Where the shell's cab end is at height `y` and `z` across, metres
+/// from the car's middle: `MASK_DEPTH` behind the mask's front, bowed out
+/// `BULGE` in the middle, leaning back above the nose.
 fn face_at(y: f64, z: f64) -> f64 {
     let t = (z / HALF_WIDTH).clamp(-1.0, 1.0);
     let low = RAKE.to_radians().tan() * (y.min(SCREENS) - NOSE).max(0.0);
     let high = SCREEN_RAKE.to_radians().tan() * (y - SCREENS).max(0.0);
-    LENGTH / 2.0 - BULGE * t * t - low - high
+    LENGTH / 2.0 - MASK_DEPTH - BULGE * t * t - low - high
 }
 
 /// The cab face's outward normal at height `y` and `z` across.
@@ -224,8 +232,9 @@ pub fn metro_car(cab: bool, whole: bool) -> Fixture {
             return false;
         };
         let (a, b) = (section[i], section[(i + 1) % n]);
-        a.x.abs() > 1.45
-            && b.x.abs() > 1.45
+        a.x.abs() > 1.2
+            && b.x.abs() > 1.2
+            && a.y.max(b.y) <= CANT_RAIL
             && a.y.min(b.y) >= y0 - 1e-9
             && a.y.max(b.y) <= y1 + 1e-9
     };
@@ -565,8 +574,8 @@ fn roof(section: &[DVec2]) -> [Part; 2] {
         shapes::add(
             &mut coolers,
             shapes::mbox(
-                [x - 1.5, HEIGHT - 0.06, -1.05],
-                [x + 1.5, HEIGHT + 0.16, 1.05],
+                [x - 1.5, HEIGHT - 0.1, -0.85],
+                [x + 1.5, HEIGHT + 0.14, 0.85],
                 0.06,
                 false,
             ),
@@ -645,8 +654,13 @@ fn collision(cab: bool) -> Part {
     for c in DOORWAYS.iter().copied().chain([f64::INFINITY]) {
         let to = (c - DOOR_HALF).min(x1);
         for s in [-1.0, 1.0] {
-            let (z0, z1) = (s * wall, s * HALF_WIDTH);
-            solid([from, FLOOR, z0.min(z1)], [to, CANT_RAIL, z0.max(z1)]);
+            // In bands up the wall, each as far in as the wall leans at
+            // its top.
+            for (y0, y1) in [(FLOOR, WAIST), (WAIST, 2.4), (2.4, CANT_RAIL)] {
+                let (z0, z1) = (s * inside::wall_at(y1).min(wall), s * HALF_WIDTH);
+                solid([from, y0, z0.min(z1)], [to, y1, z0.max(z1)]);
+            }
+            let (z0, z1) = (s * inside::wall_at(DOOR_TOP), s * HALF_WIDTH);
             if c.is_finite() {
                 solid(
                     [to, DOOR_TOP, z0.min(z1)],
@@ -708,7 +722,19 @@ mod tests {
                             [hi[0].max(p[0]), hi[1].max(p[1]), hi[2].max(p[2])],
                         )
                     });
-            assert!((hi[0] - lo[0] - LENGTH).abs() < 0.01, "{lo:?} {hi:?}");
+            // A cab's shell stops short of its mask, which stands out the
+            // rest of the car's length.
+            let length = if cab { LENGTH - MASK_DEPTH } else { LENGTH };
+            assert!((hi[0] - lo[0] - length).abs() < 0.01, "{lo:?} {hi:?}");
+            if cab {
+                let mask = &part(&car, "CarFaces").body;
+                let nose = mask
+                    .positions
+                    .iter()
+                    .map(|p| f64::from(p[0]) * 0.35)
+                    .fold(f64::MIN, f64::max);
+                assert!((nose - LENGTH / 2.0).abs() < 0.02, "{nose}");
+            }
             assert!(
                 (hi[2] - lo[2] - 2.0 * HALF_WIDTH).abs() < 0.01,
                 "{lo:?} {hi:?}"

@@ -1,18 +1,21 @@
-//! A metro cab's front: a black face inside the body's aluminium rim,
-//! two windscreens with round corners in grey frames either side of a
-//! middle door set back into the face (it opens onto the track, for
-//! getting out in a tunnel), the destination sign over that door, a
-//! headlight pair set into a housing low on each side, marker and tail
-//! lights high in the corners, grab handles by the door and the
-//! anticlimber across the face's foot.
+//! A metro cab's front: a black mask standing out from the shell's end
+//! and filling nearly all of it, its outer edges angled back round the
+//! corners onto a thin aluminium rim; two tall windscreens close either
+//! side of a middle door set deep into the mask (it opens onto the track,
+//! for getting out in a tunnel), the destination sign over that door, a
+//! big headlight and a smaller lamp low on each side, marker and tail
+//! lights high in the corners, grab handles by the door, the ribbed
+//! anticlimber across the foot and an aluminium skirt round each lower
+//! corner. Its proportions are measured from photographs of a big
+//! American metro's newest cars (shape only: no operator's marks).
 
 use axcenity_core::{Color3, Material};
 use axcenity_mesh_edit::profile::Body;
 use glam::{DVec2, DVec3};
 
 use super::{
-    CANT_RAIL, CORNER, GLASS, HALF_WIDTH, LAMPS, MASK, RUBBER, SIGNS, TAIL, UNDER, face_at,
-    face_normal,
+    CORNER, GLASS, HALF_WIDTH, LAMPS, MASK, MASK_DEPTH, RUBBER, SIGNS, TAIL, UNDER, brushed,
+    face_at, face_normal, side_at,
 };
 use crate::street_kit::{Part, m, shapes};
 
@@ -21,21 +24,41 @@ const LIT: Color3 = Color3::new(1.0, 0.97, 0.88);
 const TAIL_LIT: Color3 = Color3::new(1.0, 0.08, 0.04);
 const HANDLES: Color3 = Color3::new(0.7, 0.71, 0.72);
 
-/// The face's black, across (either side of the middle) and up.
-const RIM: f64 = HALF_WIDTH - CORNER - 0.08;
-const LOW: f64 = 1.22;
-const HIGH: f64 = CANT_RAIL + 0.04;
-/// The middle door: half its width, its sill and head, how far it's set
-/// back into the face.
-const DOOR_HALF: f64 = 0.42;
-const DOOR_LOW: f64 = LOW + 0.04;
-const DOOR_HIGH: f64 = HIGH - 0.24;
-const DOOR_BACK: f64 = 0.075;
-/// How far the black panel stands out from the shell.
-const PANEL: f64 = 0.09;
-/// The windscreens' bottom and top.
-const SCREEN_LOW: f64 = 2.0;
-const SCREEN_HIGH: f64 = 2.86;
+/// The mask's foot over the anticlimber, and its top just under the
+/// roof's edge; its lower corners give way to the skirts, `SKIRT_IN`
+/// out from the middle and up to `SKIRT_TOP`, which reach down with the
+/// anticlimber to `FOOT`.
+pub(super) const MASK_LOW: f64 = 1.06;
+pub(super) const MASK_TOP: f64 = 3.24;
+const SKIRT_IN: f64 = 1.1;
+const SKIRT_TOP: f64 = 1.27;
+const FOOT: f64 = 0.73;
+/// How far across the mask's outer edges angle back to the shell.
+const CHAMFER: f64 = 0.1;
+/// The end door: half its width and its head (its sill is the mask's
+/// foot, its floor the anticlimber's top).
+pub(super) const DOOR_HALF: f64 = 0.36;
+pub(super) const DOOR_HIGH: f64 = 3.0;
+/// The windscreens: their inner edge, close to the door, and their
+/// bottom and top.
+const SCREEN_IN: f64 = 0.6;
+const SCREEN_LOW: f64 = 1.9;
+const SCREEN_HIGH: f64 = 2.92;
+
+/// The mask's front edge at height `y`, out from the middle; the shell's
+/// rim it angles back to.
+fn edge(y: f64) -> f64 {
+    rim(y) - CHAMFER
+}
+
+fn rim(y: f64) -> f64 {
+    side_at(y) - CORNER
+}
+
+/// A windscreen's outer edge at height `y`, following the side's lean.
+fn screen_out(y: f64) -> f64 {
+    edge(y) - 0.06
+}
 
 /// A point on the face `z` across and `y` up, `proud` metres off it
 /// along its normal, in units.
@@ -126,36 +149,53 @@ fn band(body: &mut Body, outline: &[DVec2], width: f64, proud: f64) {
     }
 }
 
-/// The sides of a rectangular hole `z` by `y` in the face, from `proud`
-/// back to `back` off it.
-fn reveal(body: &mut Body, z: (f64, f64), y: (f64, f64), proud: f64, back: f64) {
-    let edges = [
-        ((z.0, y.0), (z.1, y.0)),
-        ((z.1, y.0), (z.1, y.1)),
-        ((z.1, y.1), (z.0, y.1)),
-        ((z.0, y.1), (z.0, y.0)),
-    ];
-    for (a, b) in edges {
-        shapes::add(
-            body,
-            shapes::surface(1, 4, |u, v| {
-                let (zz, yy) = (a.0 + (b.0 - a.0) * v, a.1 + (b.1 - a.1) * v);
-                on(zz, yy, proud + (back - proud) * u)
-            }),
-        );
-    }
+/// A patch of the face from `z0(y)` to `z1(y)` across (z0 < z1) and
+/// `y` up, `proud` metres off it.
+fn region(
+    body: &mut Body,
+    z0: impl Fn(f64) -> f64,
+    z1: impl Fn(f64) -> f64,
+    y: (f64, f64),
+    proud: f64,
+) {
+    let rows = ((y.1 - y.0) / 0.12).ceil().max(1.0) as usize;
+    shapes::add(
+        body,
+        shapes::surface(rows, 6, |u, v| {
+            let yy = y.0 + (y.1 - y.0) * u;
+            let (a, b) = (z0(yy), z1(yy));
+            on(a + (b - a) * v, yy, proud)
+        }),
+    );
 }
 
-/// Where the lamps are on the face: each headlight's and marker
-/// light's middle, (across, up), and each tail light's.
-fn lamp_spots() -> (Vec<DVec2>, Vec<DVec2>) {
+/// A windscreen's glass outline on side `s`: a rectangle with round
+/// corners, its outer edge leaning with the side.
+fn screen(s: f64) -> Vec<DVec2> {
+    rounded_rect((0.0, 1.0), (SCREEN_LOW, SCREEN_HIGH), 0.14)
+        .into_iter()
+        .map(|p| {
+            // Across runs 0 at the inner edge to 1 at the outer.
+            let (a, b) = (SCREEN_IN, screen_out(p.y));
+            DVec2::new(s * (a + (b - a) * p.x), p.y)
+        })
+        .collect()
+}
+
+/// A lamp's middle on the face (across, up) and its radius.
+type Lamp = (DVec2, f64);
+
+/// Where the lamps are on the face: the big headlights low and inboard,
+/// the smaller lamps beside them, a little higher, and the marker lights
+/// high up; then each tail light's middle, high in the corners.
+fn lamp_spots() -> (Vec<Lamp>, Vec<Lamp>) {
     let mut white = Vec::new();
     let mut red = Vec::new();
     for s in [-1.0, 1.0] {
-        white.push(DVec2::new(s * (RIM - 0.14), 1.55));
-        white.push(DVec2::new(s * (RIM - 0.38), 1.55));
-        white.push(DVec2::new(s * (RIM - 0.31), HIGH - 0.12));
-        red.push(DVec2::new(s * (RIM - 0.12), HIGH - 0.12));
+        white.push((DVec2::new(s * 0.94, 1.28), 0.12));
+        white.push((DVec2::new(s * 1.2, 1.39), 0.095));
+        white.push((DVec2::new(s * 0.86, 3.03), 0.055));
+        red.push((DVec2::new(s * 1.08, 3.0), 0.058));
     }
     (white, red)
 }
@@ -165,7 +205,7 @@ fn lamp_spots() -> (Vec<DVec2>, Vec<DVec2>) {
 /// a domed glass lens over it (`lenses`), so it has depth seen from the
 /// side and glows from inside when lit.
 fn lamp(cups: &mut Body, bulbs: &mut Body, lenses: &mut Body, at: DVec2, radius: f64) {
-    let base = on(at.x, at.y, PANEL + 0.006);
+    let base = on(at.x, at.y, MASK_DEPTH + 0.004);
     let r = |k: f64| m(radius * k);
     shapes::add(
         cups,
@@ -225,12 +265,11 @@ pub(super) fn lamps(leads: bool) -> Vec<Part> {
     let (mut white_bulbs, mut white) = (Body::default(), Body::default());
     let (mut red_bulbs, mut red) = (Body::default(), Body::default());
     let (whites, reds) = lamp_spots();
-    for at in whites {
-        let r = if at.y < 2.0 { 0.085 } else { 0.05 };
+    for (at, r) in whites {
         lamp(&mut cups, &mut white_bulbs, &mut white, at, r);
     }
-    for at in reds {
-        lamp(&mut cups, &mut red_bulbs, &mut red, at, 0.055);
+    for (at, r) in reds {
+        lamp(&mut cups, &mut red_bulbs, &mut red, at, r);
     }
     let bulb = |name, body, lit: bool, on: Color3| {
         if lit {
@@ -262,7 +301,7 @@ pub(super) fn lamps(leads: bool) -> Vec<Part> {
 /// which way: ahead from between them, a little down.
 pub(super) fn headlight() -> (DVec3, DVec3) {
     (
-        DVec3::new(face_at(1.55, 0.0) + 0.15, 1.55, 0.0),
+        DVec3::new(face_at(1.28, 0.0) + MASK_DEPTH + 0.15, 1.28, 0.0),
         DVec3::new(1.0, -0.03, 0.0).normalize(),
     )
 }
@@ -277,104 +316,166 @@ pub(super) fn front() -> Vec<Part> {
         Body::default(),
         Body::default(),
     );
-    let (mut handles, mut steel) = (Body::default(), Body::default());
-    // The black: a panel standing out from the shell, open where the
-    // door is set back into it.
-    let proud = PANEL;
-    patch(&mut face, (-RIM, -DOOR_HALF), (LOW, HIGH), proud);
-    patch(&mut face, (DOOR_HALF, RIM), (LOW, HIGH), proud);
-    patch(&mut face, (-DOOR_HALF, DOOR_HALF), (DOOR_HIGH, HIGH), proud);
-    patch(&mut face, (-DOOR_HALF, DOOR_HALF), (LOW, DOOR_LOW), proud);
-    reveal(&mut face, (-RIM, RIM), (LOW, HIGH), 0.0, proud);
-    reveal(
-        &mut face,
-        (-DOOR_HALF, DOOR_HALF),
-        (DOOR_LOW, DOOR_HIGH),
-        proud,
-        proud - DOOR_BACK,
+    let (mut handles, mut steel, mut skirts, mut tread) = (
+        Body::default(),
+        Body::default(),
+        Body::default(),
+        Body::default(),
     );
-    let set_back = proud - DOOR_BACK;
-    // A grey surround round the door's opening, standing out a little.
-    let opening = [
-        DVec2::new(DOOR_HALF, DOOR_LOW),
-        DVec2::new(DOOR_HALF, DOOR_HIGH),
-        DVec2::new(-DOOR_HALF, DOOR_HIGH),
-        DVec2::new(-DOOR_HALF, DOOR_LOW),
-    ];
-    band(&mut frames, &opening, 0.035, proud + 0.012);
+    let d = MASK_DEPTH;
+    // The mask's front: a column each side of the door down to the
+    // anticlimber, the outer columns down to the skirts, a header over
+    // the door across the whole face.
+    for s in [-1.0, 1.0] {
+        let (a, b) = (s * DOOR_HALF, s * SKIRT_IN);
+        let span = (a.min(b), a.max(b));
+        region(&mut face, |_| span.0, |_| span.1, (MASK_LOW, DOOR_HIGH), d);
+        let inner = move |_: f64| s * SKIRT_IN;
+        let outer = move |y: f64| s * edge(y);
+        if s > 0.0 {
+            region(&mut face, inner, outer, (SKIRT_TOP, DOOR_HIGH), d);
+        } else {
+            region(&mut face, outer, inner, (SKIRT_TOP, DOOR_HIGH), d);
+        }
+        // Its outer edge angled back round the corner onto the rim.
+        shapes::add(
+            &mut face,
+            shapes::surface(10, 2, |u, v| {
+                let y = SKIRT_TOP + (MASK_TOP - SKIRT_TOP) * u;
+                let v = if s > 0.0 { v } else { 1.0 - v };
+                let z = edge(y) + (rim(y) + 0.004 - edge(y)) * v;
+                on(s * z, y, d * (1.0 - v))
+            }),
+        );
+    }
+    region(&mut face, |y| -edge(y), edge, (DOOR_HIGH, MASK_TOP), d);
+    // Its top, a ledge back into the shell's rounded edge.
+    shapes::add(
+        &mut face,
+        shapes::surface(2, 12, |u, v| {
+            let z = -edge(MASK_TOP) + 2.0 * edge(MASK_TOP) * v;
+            on(z, MASK_TOP, d - (d + 0.03) * u)
+        }),
+    );
+    // The door, set back the mask's depth: its sides and head (each
+    // facing into the opening), and the door at the back of them.
+    for (a, b) in [
+        ((DOOR_HALF, DOOR_HIGH), (DOOR_HALF, MASK_LOW)),
+        ((-DOOR_HALF, DOOR_HIGH), (DOOR_HALF, DOOR_HIGH)),
+        ((-DOOR_HALF, MASK_LOW), (-DOOR_HALF, DOOR_HIGH)),
+    ] {
+        shapes::add(
+            &mut face,
+            shapes::surface(1, 6, |u, v| {
+                let (z, y) = (a.0 + (b.0 - a.0) * v, a.1 + (b.1 - a.1) * v);
+                on(z, y, d * u)
+            }),
+        );
+    }
     patch(
         &mut door,
         (-DOOR_HALF, DOOR_HALF),
-        (DOOR_LOW, DOOR_HIGH),
-        set_back,
+        (MASK_LOW, DOOR_HIGH),
+        0.004,
     );
     // The door's window, and the windscreens either side of it.
-    let window = rounded_rect((-0.27, 0.27), (SCREEN_LOW, SCREEN_HIGH - 0.04), 0.07);
-    fill(&mut glass, &window, set_back + 0.006);
-    band(&mut rubber, &window, 0.03, set_back + 0.01);
+    let window = rounded_rect((-0.24, 0.24), (1.95, 2.86), 0.07);
+    fill(&mut glass, &window, 0.01);
+    band(&mut rubber, &window, 0.03, 0.014);
     for s in [-1.0, 1.0] {
-        let (a, b) = (s * (DOOR_HALF + 0.1), s * (RIM - 0.1));
-        let screen = rounded_rect((a.min(b), a.max(b)), (SCREEN_LOW, SCREEN_HIGH), 0.1);
-        fill(&mut glass, &screen, proud + 0.008);
-        band(&mut frames, &screen, 0.045, proud + 0.016);
+        let screen = screen(s);
+        fill(&mut glass, &screen, d + 0.008);
+        band(&mut rubber, &screen, 0.035, d + 0.012);
         // The wiper parked along its foot.
         let (w0, w1) = (
-            DVec2::new(s * (DOOR_HALF + 0.18), SCREEN_LOW + 0.05),
-            DVec2::new(s * (RIM - 0.2), SCREEN_LOW + 0.09),
+            DVec2::new(s * (SCREEN_IN + 0.08), SCREEN_LOW + 0.06),
+            DVec2::new(s * (screen_out(SCREEN_LOW) - 0.12), SCREEN_LOW + 0.1),
         );
         shapes::add(
             &mut rubber,
             shapes::tube(
-                &[on(w0.x, w0.y, proud + 0.024), on(w1.x, w1.y, proud + 0.024)],
+                &[on(w0.x, w0.y, d + 0.024), on(w1.x, w1.y, d + 0.024)],
                 m(0.008),
                 6,
             ),
         );
         // A grab handle up the face beside the door.
-        let z = s * (DOOR_HALF + 0.05);
+        let z = s * (DOOR_HALF + 0.07);
         shapes::add(
             &mut handles,
             shapes::tube(
                 &[
-                    on(z, 1.55, proud),
-                    on(z, 1.58, proud + 0.05),
-                    on(z, 2.17, proud + 0.05),
-                    on(z, 2.2, proud),
+                    on(z, 1.75, d),
+                    on(z, 1.78, d + 0.05),
+                    on(z, 2.37, d + 0.05),
+                    on(z, 2.4, d),
                 ],
                 m(0.013),
                 8,
             ),
         );
-        // The headlight pair set into a housing low down: a grey bezel,
-        // its black back set in, the two lamps' reflectors and lenses.
-        let (h0, h1) = (s * (RIM - 0.03), s * (RIM - 0.5));
-        let housing = rounded_rect((h0.min(h1), h0.max(h1)), (1.43, 1.67), 0.1);
-        fill(&mut rubber, &housing, proud + 0.004);
-        band(&mut frames, &housing, 0.03, proud + 0.014);
-        // Marker and tail lights high in the corner, in a small bezel.
-        let (t0, t1) = (s * (RIM - 0.04), s * (RIM - 0.4));
-        let marker = rounded_rect((t0.min(t1), t0.max(t1)), (HIGH - 0.2, HIGH - 0.04), 0.06);
-        fill(&mut rubber, &marker, proud + 0.004);
-        band(&mut frames, &marker, 0.02, proud + 0.01);
+        // A bezel round each lamp.
+        for (at, r) in lamp_spots().0.into_iter().chain(lamp_spots().1) {
+            if at.x * s > 0.0 {
+                let ring = rounded_rect(
+                    (at.x - r * 1.35, at.x + r * 1.35),
+                    (at.y - r * 1.35, at.y + r * 1.35),
+                    r * 1.35,
+                );
+                band(&mut frames, &ring, 0.012, d + 0.006);
+            }
+        }
+        // The aluminium skirt round the lower corner, wrapping a little
+        // way along the side.
+        let x = face_at(1.0, s * 1.3);
+        let (z0, z1) = (s * SKIRT_IN, s * (HALF_WIDTH + 0.004));
+        shapes::add(
+            &mut skirts,
+            shapes::mbox(
+                [x - 0.45, FOOT, z0.min(z1)],
+                [x + d, SKIRT_TOP, z0.max(z1)],
+                0.05,
+                false,
+            ),
+        );
     }
-    // The destination sign over the door, in its own frame.
-    let board = rounded_rect((-0.38, 0.38), (HIGH - 0.2, HIGH - 0.04), 0.03);
-    fill(&mut sign, &board, proud + 0.006);
-    band(&mut frames, &board, 0.025, proud + 0.012);
-    // The anticlimber's ribs across the face's foot.
-    for k in 0..3 {
-        let y = 1.0 + 0.07 * k as f64;
-        let x = face_at(1.0, 0.0);
+    // The destination sign over the door.
+    let board = rounded_rect((-0.46, 0.46), (3.03, 3.21), 0.03);
+    fill(&mut sign, &board, d + 0.006);
+    band(&mut frames, &board, 0.022, d + 0.01);
+    // The anticlimber across the foot between the skirts: a block with
+    // ribs along it, and the door's step plate on its top.
+    let x = face_at(1.0, 0.0);
+    shapes::add(
+        &mut steel,
+        shapes::mbox(
+            [x - 0.1, FOOT, -SKIRT_IN],
+            [x + d, MASK_LOW, SKIRT_IN],
+            0.01,
+            false,
+        ),
+    );
+    for k in 0..4 {
+        let y = FOOT + 0.03 + 0.075 * k as f64;
         shapes::add(
             &mut steel,
             shapes::mbox(
-                [x - 0.1, y, -1.05],
-                [x + 0.05, y + 0.05, 1.05],
+                [x + d - 0.02, y, -SKIRT_IN + 0.02],
+                [x + d + 0.03, y + 0.045, SKIRT_IN - 0.02],
                 0.012,
                 false,
             ),
         );
     }
+    shapes::add(
+        &mut tread,
+        shapes::mbox(
+            [x - 0.02, MASK_LOW, -DOOR_HALF],
+            [x + d + 0.03, MASK_LOW + 0.012, DOOR_HALF],
+            0.004,
+            false,
+        ),
+    );
     vec![
         Part::new("CarFaces", face, Material::SmoothPlastic, MASK),
         Part::new("CarFaceDoors", door, Material::SmoothPlastic, MASK),
@@ -384,6 +485,8 @@ pub(super) fn front() -> Vec<Part> {
         Part::new("CarHeadsigns", sign, Material::SmoothPlastic, SIGNS),
         Part::new("CarFaceHandles", handles, Material::Metal, HANDLES),
         Part::new("CarAnticlimbers", steel, Material::Plastic, UNDER),
+        Part::finished("CarSkirts", skirts, brushed()),
+        Part::new("CarSteps", tread, Material::Metal, HANDLES),
     ]
 }
 
@@ -392,15 +495,14 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_cabs_door_is_set_back_and_its_windscreens_have_round_corners() {
-        // The door's panel lies behind the face round it.
-        let face = on(0.0, 1.8, PANEL);
-        let door = on(0.0, 1.8, PANEL - DOOR_BACK);
-        assert!(face.x - door.x > 0.07 / 0.35, "{door} {face}");
-        assert!(
-            door.x * 0.35 > face_at(1.8, 0.0),
-            "the door is in front of the shell"
-        );
+    fn the_cabs_door_is_set_deep_into_its_mask_and_its_windscreens_have_round_corners() {
+        // The door's panel lies the mask's depth behind the face round it.
+        let face = on(0.0, 1.8, MASK_DEPTH);
+        let door = on(0.0, 1.8, 0.004);
+        assert!(face.x - door.x > 0.14 / 0.35, "{door} {face}");
+        // The mask reaches nearly to the side, leaving a thin rim.
+        assert!(side_at(1.5) - edge(1.5) < 0.2);
+        assert!(side_at(3.0) - edge(3.0) < 0.2);
         // A rounded outline stays inside its rectangle and cuts its corners.
         let outline = rounded_rect((0.0, 1.0), (0.0, 0.8), 0.1);
         assert_eq!(outline.len(), 20);
@@ -410,5 +512,8 @@ mod tests {
                 .all(|p| p.x >= -1e-9 && p.x <= 1.0 + 1e-9 && p.y >= -1e-9 && p.y <= 0.8 + 1e-9)
         );
         assert!(outline.iter().all(|p| p.distance(DVec2::ZERO) > 0.04));
+        // The windscreens are tall and start close beside the door.
+        const { assert!(SCREEN_HIGH - SCREEN_LOW > 0.95) };
+        const { assert!(SCREEN_IN - DOOR_HALF < 0.3) };
     }
 }
