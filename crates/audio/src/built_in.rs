@@ -1,9 +1,11 @@
-//! The footstep takes built into the program (`assets/sounds/footsteps/`,
-//! CC0; each file's source and licence are in `sources.json` beside them),
-//! played by sound IDs that start with [`BUILT_IN`] rather than read from
-//! the project.
+//! The footstep and hit takes built into the program
+//! (`assets/sounds/footsteps/` and `assets/sounds/hits/`, CC0; each file's
+//! source and licence are in `sources.json` beside them), played by sound
+//! IDs that start with [`BUILT_IN`] or [`HITS`] rather than read from the
+//! project.
 
 use axcenity_core::sound::footsteps::BUILT_IN;
+use axcenity_core::sound::hits::BUILT_IN as HITS;
 
 /// Each built-in file's name and bytes.
 static FILES: &[(&str, &[u8])] = &[
@@ -281,10 +283,97 @@ static FILES: &[(&str, &[u8])] = &[
     ),
 ];
 
+/// Each built-in hit file's name and bytes.
+static HIT_FILES: &[(&str, &[u8])] = &[
+    (
+        "light_01.ogg",
+        include_bytes!("../../../assets/sounds/hits/light_01.ogg"),
+    ),
+    (
+        "light_02.ogg",
+        include_bytes!("../../../assets/sounds/hits/light_02.ogg"),
+    ),
+    (
+        "light_03.ogg",
+        include_bytes!("../../../assets/sounds/hits/light_03.ogg"),
+    ),
+    (
+        "light_04.ogg",
+        include_bytes!("../../../assets/sounds/hits/light_04.ogg"),
+    ),
+    (
+        "light_05.ogg",
+        include_bytes!("../../../assets/sounds/hits/light_05.ogg"),
+    ),
+    (
+        "body_01.ogg",
+        include_bytes!("../../../assets/sounds/hits/body_01.ogg"),
+    ),
+    (
+        "body_02.ogg",
+        include_bytes!("../../../assets/sounds/hits/body_02.ogg"),
+    ),
+    (
+        "body_03.ogg",
+        include_bytes!("../../../assets/sounds/hits/body_03.ogg"),
+    ),
+    (
+        "body_04.ogg",
+        include_bytes!("../../../assets/sounds/hits/body_04.ogg"),
+    ),
+    (
+        "body_05.ogg",
+        include_bytes!("../../../assets/sounds/hits/body_05.ogg"),
+    ),
+    (
+        "heavy_01.ogg",
+        include_bytes!("../../../assets/sounds/hits/heavy_01.ogg"),
+    ),
+    (
+        "heavy_02.ogg",
+        include_bytes!("../../../assets/sounds/hits/heavy_02.ogg"),
+    ),
+    (
+        "heavy_03.ogg",
+        include_bytes!("../../../assets/sounds/hits/heavy_03.ogg"),
+    ),
+    (
+        "heavy_04.ogg",
+        include_bytes!("../../../assets/sounds/hits/heavy_04.ogg"),
+    ),
+    (
+        "heavy_05.ogg",
+        include_bytes!("../../../assets/sounds/hits/heavy_05.ogg"),
+    ),
+    (
+        "fall_01.ogg",
+        include_bytes!("../../../assets/sounds/hits/fall_01.ogg"),
+    ),
+    (
+        "fall_02.ogg",
+        include_bytes!("../../../assets/sounds/hits/fall_02.ogg"),
+    ),
+    (
+        "fall_03.ogg",
+        include_bytes!("../../../assets/sounds/hits/fall_03.ogg"),
+    ),
+    (
+        "fall_04.ogg",
+        include_bytes!("../../../assets/sounds/hits/fall_04.ogg"),
+    ),
+    (
+        "fall_05.ogg",
+        include_bytes!("../../../assets/sounds/hits/fall_05.ogg"),
+    ),
+];
+
 /// The bytes of the built-in sound `sound_id`, if it names one.
 pub(crate) fn built_in(sound_id: &str) -> Option<&'static [u8]> {
-    let name = sound_id.strip_prefix(BUILT_IN)?;
-    FILES
+    let (files, name) = match sound_id.strip_prefix(BUILT_IN) {
+        Some(name) => (FILES, name),
+        None => (HIT_FILES, sound_id.strip_prefix(HITS)?),
+    };
+    files
         .iter()
         .find(|(file, _)| *file == name)
         .map(|&(_, bytes)| bytes)
@@ -303,7 +392,15 @@ mod tests {
                 crate::decode_sound(&take, bytes.to_vec()).unwrap();
             }
         }
+        for set in axcenity_core::sound::hits::HitSet::ALL {
+            for take in set.built_in() {
+                let bytes = built_in(&take).unwrap_or_else(|| panic!("{take} isn't built in"));
+                crate::decode_sound(&take, bytes.to_vec()).unwrap();
+            }
+        }
         assert!(built_in("builtin:footsteps/none.ogg").is_none());
+        assert!(built_in("builtin:hits/light_01.ogg").is_some());
+        assert!(built_in("builtin:hits/concrete_01.ogg").is_none());
         assert!(built_in("assets/concrete_01.ogg").is_none());
     }
 }

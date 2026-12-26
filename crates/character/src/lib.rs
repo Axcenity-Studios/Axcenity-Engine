@@ -1231,6 +1231,16 @@ impl Controllers {
             .insert(id, moves::Running::new(interrupt));
     }
 
+    /// A blow that character controller `id`'s body felt (hand combat): the
+    /// first-person body camera snaps with it (`bodycam.rs`), by its
+    /// `BodyCamera` and the player's camera motion like the rest of its
+    /// motion. `push` is which way it pushed across the ground, `strength`
+    /// how hard (0 to 1). Only the camera of the character that takes
+    /// input moves; nothing else changes.
+    pub fn jolt(&mut self, id: InstanceId, push: Vector3, strength: f32) {
+        self.bodycam.blow(id, push, strength);
+    }
+
     /// The loose parts the last [`step`](Self::step) pushed (AP2a,
     /// `PushForce`), each with how its `AssemblyLinearVelocity` changed.
     /// The step has already changed it; a multiplayer device sends these

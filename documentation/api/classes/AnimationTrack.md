@@ -70,6 +70,14 @@ AnimationTrack.WeightTarget: number
 
 The weight it's fading to (read-only; use AdjustWeight).
 
+#### LowerBodyWeight
+
+```luau
+AnimationTrack.LowerBodyWeight: number
+```
+
+How much it moves the hips and legs, from 0 to 1, times its weight. 1 (the default) moves the whole body; 0 moves only the spine and up, so the legs keep walking under a punch or a wave.
+
 #### Animation
 
 ```luau

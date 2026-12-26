@@ -207,3 +207,59 @@ fn standing_its_drift_never_repeats() {
         "a stretch comes back within {closest} degrees"
     );
 }
+
+/// Hand combat: a blow taken from the front snaps the view up and it
+/// settles; one from the side turns and tips it away; the player's camera
+/// motion at 0 holds it still, and another character's blow does nothing.
+#[test]
+fn a_blow_snaps_the_view_with_it_and_it_settles() {
+    let run = |push: Vector3, strength: f32, motion: f32, who: Option<InstanceId>| {
+        let (mut world, controller, _) = standing_as(ClassName::FirstPersonController);
+        world
+            .set_property(controller, "BodyCamera", Value::Number(0.5))
+            .unwrap();
+        let mut controllers = Controllers::default();
+        let assets = Assets::default();
+        let input = MoveInput {
+            camera_motion: Some(motion),
+            ..MoveInput::default()
+        };
+        let mut cameras: Vec<CharacterCamera> = (0..30)
+            .map(|_| controllers.step(&mut world, &assets, input, FRAME).unwrap())
+            .collect();
+        let before = *cameras.last().unwrap();
+        controllers.jolt(who.unwrap_or(controller), push, strength);
+        cameras.clear();
+        for _ in 0..90 {
+            cameras.push(controllers.step(&mut world, &assets, input, FRAME).unwrap());
+        }
+        (before, cameras)
+    };
+    // The camera looks along -Z: a blow from the front pushes along +Z.
+    let (before, after) = run(Vector3::new(0.0, 0.0, 1.0), 1.0, 1.0, None);
+    let up = after[..15]
+        .iter()
+        .map(|c| c.orientation.x - before.orientation.x)
+        .fold(f32::MIN, f32::max);
+    assert!(up > 3.0 && up < 8.0, "the view snaps up {up}");
+    let settled = (after[89].orientation.x - before.orientation.x).abs();
+    assert!(settled < 1.0, "and settles {settled}");
+    // From the left: pushed toward +X (the camera's right).
+    let (before, after) = run(Vector3::new(1.0, 0.0, 0.0), 1.0, 1.0, None);
+    let turned = after[..15]
+        .iter()
+        .map(|c| c.orientation.y - before.orientation.y)
+        .fold(f32::MAX, f32::min);
+    assert!(turned < -1.5, "it turns away {turned}");
+    // Camera motion off, or someone else's camera: nothing.
+    let (before, after) = run(Vector3::new(0.0, 0.0, 1.0), 1.0, 0.0, None);
+    assert_eq!(after[5].orientation.x, before.orientation.x);
+    let (_, plain) = run(Vector3::new(0.0, 0.0, 1.0), 0.0, 1.0, None);
+    let (_, other) = run(
+        Vector3::new(0.0, 0.0, 1.0),
+        1.0,
+        1.0,
+        Some(InstanceId::from_bits(123_456)),
+    );
+    assert_eq!(plain[10].orientation.x, other[10].orientation.x);
+}

@@ -13,6 +13,7 @@ a credit can't be left out or go stale:
   * the prototype textures and the tree textures: the
     `LICENSE.txt` and README beside them, and `TREE_MAPS` below;
   * footstep sounds: `assets/sounds/footsteps/sources.json`, file by file;
+  * hit sounds: `assets/sounds/hits/sources.json`, file by file;
   * rain recordings: `assets/sounds/rain/sources.json`, file by file;
   * the human character: the character library's catalogue, every item's
     manifest `source` (author, licence, page) and the `CREDITS.md` tables
@@ -52,6 +53,7 @@ FONTS = ASSETS / "fonts"
 CHARACTERS = ASSETS / "characters"
 HUMAN = CHARACTERS / "human"
 FOOTSTEPS = ASSETS / "sounds" / "footsteps"
+HITS = ASSETS / "sounds" / "hits"
 RAIN = ASSETS / "sounds" / "rain"
 TREES = ASSETS / "trees" / "textures"
 GROUND = ASSETS / "terrain" / "textures"
@@ -855,6 +857,33 @@ def footsteps(credited: set[str], problems: Problems) -> list[str]:
     return out
 
 
+def hits(credited: set[str], problems: Problems) -> list[str]:
+    sources = json.loads((HITS / "sources.json").read_text(encoding="utf-8"))
+    out = heading("Hit sounds")
+    out.append(
+        fill(
+            "assets/sounds/hits/ (built into the editor and the player, played "
+            "as builtin:hits/... by a Fighter's blows). Every file was trimmed of "
+            "silence, mixed to mono 44.1 kHz, low-passed, matched in loudness, "
+            "faded out over its last 15 ms and encoded as Ogg Vorbis (build.sh); "
+            "assets/sounds/hits/sources.json has each one's mirror commit."
+        )
+    )
+    groups: dict[tuple, list[str]] = defaultdict(list)
+    for name, source in sorted(sources.items()):
+        key = (source["author"], source["pack"], source["page"], source["licence"])
+        groups[key].append(f"{name} ({source['original']})")
+    for path in tracked(HITS):
+        if path.endswith(".ogg"):
+            problems.need(Path(path).name in sources, f"`{path}` isn't in sources.json")
+            credited.add(path)
+    for (author, pack, page, licence), files in groups.items():
+        url = LICENCE_URLS.get(licence, "")
+        out.append("")
+        out.append(item(f"{author}, {pack} ({page}). Licence: {licence} ({url}). Files: {', '.join(files)}."))
+    return out
+
+
 def rain(credited: set[str], problems: Problems) -> list[str]:
     sources = json.loads((RAIN / "sources.json").read_text(encoding="utf-8"))
     out = heading("Rain recordings")
@@ -1110,6 +1139,7 @@ def generate() -> tuple[str, Problems]:
         roads(credited, problems),
         rail(credited, problems),
         footsteps(credited, problems),
+        hits(credited, problems),
         rain(credited, problems),
         character(credited, problems),
         samples(problems),

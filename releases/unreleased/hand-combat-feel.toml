@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "gameplay"
+title = "Fights feel real: punches on the move, thuds, winces and the camera taking the blow"
+details = "A Fighter now jabs while walking: the punch plays over the upper body and the legs keep walking (light blows at two thirds of the speed), while a standing or stepping-in punch keeps its own footwork. Every blow lands with a dull thud by how hard it was, duller on a raised guard, and a knocked-down body thuds as it meets the ground (CC0 sounds built in; a Hits folder in SoundService replaces them). A character with a face winces when struck and sets its face while it punches. In first person, the body camera snaps with a blow and settles, under the same Camera motion setting as the rest of its motion. No sparks: a real hit doesn't show any. Animation tracks have a new LowerBodyWeight to play any clip over the upper body only."
+features = ["gameplay.framework", "animation.clips"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

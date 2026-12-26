@@ -376,6 +376,9 @@ struct Running {
     late_ik: HashMap<InstanceId, ik_control::Run>,
     /// The hold of the Tool its character holds (E1).
     hold: hold::HoldRun,
+    /// The hips and legs (below the lowest spine bone), for the model they
+    /// were found on: what a track's `LowerBodyWeight` weighs.
+    lower_body: Option<(u64, Arc<[bool]>)>,
     /// Its Animator at the last update, for the inspector.
     animator: Option<InstanceId>,
     /// What it played over the state machine at the last update.
@@ -463,7 +466,8 @@ struct Layer {
     /// bone its clip moves.
     mask: Option<Arc<[bool]>>,
     /// Bones that take their own weight in place of `weight` (a Tool's
-    /// hold: the fingers, which blend faster than the arms).
+    /// hold: the fingers, which blend faster than the arms; a track's
+    /// `LowerBodyWeight`: the hips and legs).
     fingers: Option<(Arc<[bool]>, f32)>,
 }
 
@@ -2033,6 +2037,11 @@ impl Animators {
         }
         let time = state.time;
         let weight = state.weight.clamp(0.0, 1.0) as f32;
+        let lower_body = if state.lower_body.is_finite() {
+            state.lower_body.clamp(0.0, 1.0) as f32
+        } else {
+            1.0
+        };
         let order = state.order;
         if ended {
             // A clip that doesn't loop stops at its end: its last frame is
@@ -2053,6 +2062,23 @@ impl Animators {
         if ended {
             events.push(AnimatorEvent::TrackStopped { track });
         }
+        // Below the spine it moves the body by `lower_body` of its weight.
+        let fingers = match rig {
+            Some(rig) if lower_body < 1.0 => {
+                let key = running.model_key.unwrap_or_default();
+                let legs = match &running.lower_body {
+                    Some((of, legs)) if *of == key && legs.len() == rig.bones.len() => legs.clone(),
+                    _ => {
+                        let upper = hold::mask(rig, "UpperBody");
+                        let legs: Arc<[bool]> = upper.iter().map(|&up| !up).collect();
+                        running.lower_body = Some((key, legs.clone()));
+                        legs
+                    }
+                };
+                Some((legs, weight * lower_body))
+            }
+            _ => None,
+        };
         (weight > 0.0).then(|| Layer {
             source: track,
             path,
@@ -2061,7 +2087,7 @@ impl Animators {
             weight,
             order,
             mask: None,
-            fingers: None,
+            fingers,
         })
     }
 

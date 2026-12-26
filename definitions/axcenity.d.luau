@@ -6404,6 +6404,8 @@ declare extern type AnimationTrack extends Instance with
 	WeightCurrent: number
 	--- The weight it's fading to (read-only; use AdjustWeight).
 	WeightTarget: number
+	--- How much it moves the hips and legs, from 0 to 1, times its weight. 1 (the default) moves the whole body; 0 moves only the spine and up, so the legs keep walking under a punch or a wave.
+	LowerBodyWeight: number
 	--- The Animation it was loaded from (read-only).
 	Animation: Animation
 	--- Fires when the track has stopped: after Stop's fade, or at the end of a clip that doesn't loop.

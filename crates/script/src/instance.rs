@@ -287,6 +287,7 @@ pub(crate) fn get(lua: &Lua, id: InstanceId, key: &str) -> mlua::Result<mlua::Va
             "TimePosition" => Some(track.time.into_lua(lua)?),
             "WeightCurrent" => Some(track.weight.into_lua(lua)?),
             "WeightTarget" => Some(track.target_weight.into_lua(lua)?),
+            "LowerBodyWeight" => Some(track.lower_body.into_lua(lua)?),
             "Animation" => Some(LuaInstance(track.animation).into_lua(lua)?),
             _ => None,
         };
@@ -448,7 +449,7 @@ pub(crate) fn set(lua: &Lua, id: InstanceId, key: &str, value: mlua::Value) -> m
             ))
         }
         "Looped" | "TimePosition" | "IsPlaying" | "Length" | "Speed" | "WeightCurrent"
-        | "WeightTarget" | "Animation"
+        | "WeightTarget" | "LowerBodyWeight" | "Animation"
             if world(lua)?
                 .get(id)
                 .is_some_and(|i| i.class() == ClassName::AnimationTrack) =>
@@ -1040,7 +1041,8 @@ pub fn animation_track_methods(
     ])
 }
 
-/// Sets an AnimationTrack's `Looped` or `TimePosition`; the rest are read-only.
+/// Sets an AnimationTrack's `Looped`, `TimePosition` or `LowerBodyWeight`;
+/// the rest are read-only.
 fn set_track_field(lua: &Lua, id: InstanceId, key: &str, value: mlua::Value) -> mlua::Result<()> {
     let message =
         |hint: &str| mlua::Error::runtime(format!("AnimationTrack.{key} can't be set{hint}"));
@@ -1081,6 +1083,28 @@ fn set_track_field(lua: &Lua, id: InstanceId, key: &str, value: mlua::Value) -> 
             } else {
                 time.max(0.0)
             };
+            Ok(())
+        }
+        "LowerBodyWeight" => {
+            let amount = match value {
+                mlua::Value::Number(n) => n,
+                mlua::Value::Integer(n) => n as f64,
+                other => {
+                    return Err(mlua::Error::runtime(format!(
+                        "AnimationTrack.LowerBodyWeight must be a number from 0 to 1, not a {}",
+                        type_name(lua, &other)
+                    )));
+                }
+            };
+            if !amount.is_finite() {
+                return Err(mlua::Error::runtime(
+                    "AnimationTrack.LowerBodyWeight must be a number from 0 to 1",
+                ));
+            }
+            world_mut(lua)?
+                .animation_track_mut(id)
+                .ok_or_else(destroyed)?
+                .lower_body = amount.clamp(0.0, 1.0);
             Ok(())
         }
         "Speed" => Err(message("; use track:AdjustSpeed(speed)")),
