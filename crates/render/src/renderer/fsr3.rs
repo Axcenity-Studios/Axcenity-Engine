@@ -750,9 +750,10 @@ mod tests {
             );
             let view = |texture: &wgpu::Texture| texture.create_view(&Default::default());
             let depth_view = view(&depth);
-            // Everything 30 m off, the depth buffer's value there.
+            // Everything 30 m off, the depth buffer's value there (reversed,
+            // `DEPTH_CLEAR`).
             let distance = 30.0;
-            let depth_value = FAR_PLANE * (1.0 - NEAR_PLANE / distance) / (FAR_PLANE - NEAR_PLANE);
+            let depth_value = NEAR_PLANE * (FAR_PLANE / distance - 1.0) / (FAR_PLANE - NEAR_PLANE);
             let mut encoder = device.create_command_encoder(&Default::default());
             encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: None,

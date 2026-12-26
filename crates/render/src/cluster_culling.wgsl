@@ -83,19 +83,21 @@ fn hidden(sphere: vec4<f32>, view: mat4x4<f32>, projection: mat4x4<f32>) -> bool
     let last = size - vec2<i32>(1);
     let a = clamp(vec2<i32>(uv_low * vec2<f32>(size)), vec2<i32>(0), last);
     let b = clamp(vec2<i32>(uv_high * vec2<f32>(size)), vec2<i32>(0), last);
-    let farthest = max(
-        max(
+    // Depth is reversed (renderer/types.rs `DEPTH_CLEAR`): the farthest is
+    // the least, and the sphere is hidden where its nearest depth is less.
+    let farthest = min(
+        min(
             textureLoad(pyramid, a, i32(level)).r,
             textureLoad(pyramid, vec2<i32>(b.x, a.y), i32(level)).r,
         ),
-        max(
+        min(
             textureLoad(pyramid, vec2<i32>(a.x, b.y), i32(level)).r,
             textureLoad(pyramid, b, i32(level)).r,
         ),
     );
     // The sphere's nearest depth.
     let nearest = projection * vec4<f32>(centre.xy, centre.z + radius, 1.0);
-    return nearest.z / nearest.w > farthest;
+    return nearest.z / nearest.w < farthest;
 }
 
 fn with_instances(args: Args, count: u32) -> Args {

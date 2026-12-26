@@ -293,14 +293,14 @@ fn nearest(stations: &[Station], at: Vec2) -> Option<(f32, f32, Station)> {
     })
 }
 
-fn smoothstep(t: f32) -> f32 {
+pub(crate) fn smoothstep(t: f32) -> f32 {
     let t = t.clamp(0.0, 1.0);
     t * t * (3.0 - 2.0 * t)
 }
 
 /// Repeatable noise from -1 to 1 along a line: a few sines whose phases
 /// come from `seed`.
-fn wobble(along: f32, scale: f32, seed: f32) -> f32 {
+pub(crate) fn wobble(along: f32, scale: f32, seed: f32) -> f32 {
     let x = along / scale.max(1.0);
     (0.55 * (x + seed).sin()
         + 0.3 * (x * 2.3 + seed * 1.7).sin()
@@ -310,7 +310,7 @@ fn wobble(along: f32, scale: f32, seed: f32) -> f32 {
 
 /// Value noise from 0 to 1 at a world point, `size` units across, the
 /// same every run.
-fn speckle(at: Vec2, size: f32) -> f32 {
+pub(crate) fn speckle(at: Vec2, size: f32) -> f32 {
     let scaled = at / size;
     let cell = scaled.floor();
     let f = scaled - cell;
@@ -368,17 +368,17 @@ pub fn curve(points: &[Vec2], step: f32) -> Vec<Vec2> {
 
 /// The smallest rectangle round some samples.
 #[derive(Default)]
-struct Bounds(Option<(usize, usize, usize, usize)>);
+pub(crate) struct Bounds(Option<(usize, usize, usize, usize)>);
 
 impl Bounds {
-    fn add(&mut self, x: usize, z: usize) {
+    pub(crate) fn add(&mut self, x: usize, z: usize) {
         self.0 = Some(match self.0 {
             None => (x, z, x + 1, z + 1),
             Some((x0, z0, x1, z1)) => (x0.min(x), z0.min(z), x1.max(x + 1), z1.max(z + 1)),
         });
     }
 
-    fn rect(&self) -> SampleRect {
+    pub(crate) fn rect(&self) -> SampleRect {
         self.0
             .map(|(x0, z0, x1, z1)| SampleRect::new(x0, z0, x1, z1))
             .unwrap_or_default()
@@ -424,7 +424,7 @@ pub fn plan(data: &TerrainData, placement: &Placement, river: &River) -> RiverPl
             _ => Some((here.away, here.y, here.sides)),
         }
     });
-    soften(data, placement, &mut out.ground);
+    soften(data, placement, &mut out.ground, 2);
     // The new heights, to find where the water and the edge go.
     let changed: HashMap<usize, f32> = out.ground.changes.iter().copied().collect();
     let after = |index: usize| {
@@ -618,11 +618,17 @@ pub fn plan(data: &TerrainData, placement: &Placement, river: &River) -> RiverPl
     out
 }
 
-/// Blends `planned`'s new ground into itself and the land round it, two
-/// passes of a 3 by 3 blur over the samples it changes and two round them, so the banks' tops and toes have no crease a sample wide that
+/// Blends `planned`'s new ground into itself and the land round it,
+/// `passes` passes (a river's 2) of a 3 by 3 blur over the samples it
+/// changes and two round them, so the banks' tops and toes have no crease a sample wide that
 /// shows the grid (a bank running across the grid would draw as a
 /// sawtooth otherwise). Its earth is counted again after.
-fn soften(data: &TerrainData, placement: &Placement, planned: &mut GradePlan) {
+pub(crate) fn soften(
+    data: &TerrainData,
+    placement: &Placement,
+    planned: &mut GradePlan,
+    passes: usize,
+) {
     if planned.changes.is_empty() {
         return;
     }
@@ -646,7 +652,7 @@ fn soften(data: &TerrainData, placement: &Placement, planned: &mut GradePlan) {
             }
         }
     }
-    for _ in 0..2 {
+    for _ in 0..passes {
         let was = now.clone();
         for z in 0..d {
             for x in 0..w {

@@ -399,7 +399,8 @@ struct VertexOut {
 fn vs_main(vertex: VertexIn, instance: InstanceIn) -> VertexOut {
     var out = item_vertex(vertex, instance);
     if item_role(out.role) == ROLE_DECAL {
-        out.clip_position.z -= DECAL_DEPTH_BIAS * out.clip_position.w;
+        // Toward the camera: the greater depth, reversed.
+        out.clip_position.z += DECAL_DEPTH_BIAS * out.clip_position.w;
     }
     return out;
 }
@@ -2419,7 +2420,8 @@ fn fs_motion(in: MotionOut) -> @location(0) vec4<f32> {
 // the sky pass (renderer/cloud_trace.rs).
 @group(2) @binding(0) var traced_clouds: texture_2d<f32>;
 
-// A full-screen triangle at the far plane, for drawing the sky.
+// A full-screen triangle at the far plane (depth 0: reversed,
+// renderer/types.rs `DEPTH_CLEAR`), for drawing the sky.
 struct SkyOut {
     @builtin(position) clip_position: vec4<f32>,
     @location(0) clip_xy: vec2<f32>,
@@ -2429,14 +2431,14 @@ struct SkyOut {
 fn vs_sky(@builtin(vertex_index) index: u32) -> SkyOut {
     let xy = vec2<f32>(f32((index << 1u) & 2u), f32(index & 2u)) * 2.0 - 1.0;
     var out: SkyOut;
-    out.clip_position = vec4<f32>(xy, 1.0, 1.0);
+    out.clip_position = vec4<f32>(xy, 0.0, 1.0);
     out.clip_xy = xy;
     return out;
 }
 
 @fragment
 fn fs_sky(in: SkyOut) -> @location(0) vec4<f32> {
-    let far = frame.inv_view_proj * vec4<f32>(in.clip_xy, 1.0, 1.0);
+    let far = frame.inv_view_proj * vec4<f32>(in.clip_xy, 0.0, 1.0);
     let dir = normalize(far.xyz / far.w - frame.camera_position.xyz);
     // How far the direction turns from one pixel to the next: about the
     // angle each pixel covers (taken here, where every pixel runs together).
