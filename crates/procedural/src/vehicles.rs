@@ -72,6 +72,8 @@ pub enum Look {
     /// A livery band's paint: named `Livery`, so a SurfaceAppearance can
     /// recolour it.
     Livery,
+    /// The blue mat on a wheelchair space's floor.
+    WheelchairMat,
     /// Bright metal trim.
     Chrome,
     /// Tyre rubber.
@@ -109,7 +111,7 @@ pub enum Look {
 }
 
 impl Look {
-    pub const ALL: [Look; 33] = [
+    pub const ALL: [Look; 34] = [
         Look::Paint,
         Look::GlossBlack,
         Look::BlackPlastic,
@@ -126,6 +128,7 @@ impl Look {
         Look::AmberLens,
         Look::WheelSteel,
         Look::Livery,
+        Look::WheelchairMat,
         Look::Chrome,
         Look::Tyre,
         Look::Alloy,
@@ -164,6 +167,7 @@ impl Look {
             Look::AmberLens => "AmberLens",
             Look::WheelSteel => "WheelSteel",
             Look::Livery => "Livery",
+            Look::WheelchairMat => "WheelchairMat",
             Look::Chrome => "Chrome",
             Look::Tyre => "Tyre",
             Look::Alloy => "Alloy",
@@ -234,6 +238,7 @@ impl Look {
             Look::TailGlow => glowing(rgb(0.6, 0.02, 0.02), 0.6, 0.4),
             Look::AmberLens => see_through(rgb(0.85, 0.42, 0.04), 0.7, 0.04),
             Look::WheelSteel => solid(rgb(0.7, 0.71, 0.72), 0.55, 0.34),
+            Look::WheelchairMat => solid(rgb(0.05, 0.17, 0.5), 0.0, 0.85),
             Look::Livery => ModelMaterial {
                 clear_coat: Some(ClearCoat {
                     strength: 1.0,

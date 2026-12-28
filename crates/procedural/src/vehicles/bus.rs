@@ -10,6 +10,8 @@
 //! roof's rounded edge to its middle. The two sides are built from one
 //! grid with their own windows and doors.
 
+mod inside;
+
 use axcenity_mesh_edit::profile::Body;
 use glam::{DVec2, DVec3};
 
@@ -910,6 +912,7 @@ pub fn body() -> Mesh {
         }
     }
     mesh.extend(fairing().mirrored_too());
+    mesh.extend(inside::inside().mesh);
     // What it collides as: one box-like hull.
     let hull: Vec<[f32; 3]> = [-1.29f64, 1.29]
         .iter()

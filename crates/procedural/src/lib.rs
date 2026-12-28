@@ -40,6 +40,7 @@ mod doors;
 pub mod elevation;
 #[cfg(test)]
 mod elevation_tests;
+mod fittings;
 mod flatten;
 pub mod floor_plan;
 #[cfg(test)]
