@@ -77,6 +77,9 @@ pub struct Wording {
     pub arriving: String,
     pub end: String,
     pub closing: String,
+    /// Whether arriving says which side the doors open (a bus's are
+    /// always at the kerb).
+    pub say_doors: bool,
 }
 
 impl Default for Wording {
@@ -89,6 +92,23 @@ impl Default for Wording {
             arriving: "{stop}.".to_owned(),
             end: "This train ends here. Please take everything with you.".to_owned(),
             closing: "Please stand clear, the doors are closing.".to_owned(),
+            say_doors: true,
+        }
+    }
+}
+
+impl Wording {
+    /// A bus's: short, as a bus says them.
+    pub fn bus() -> Wording {
+        Wording {
+            welcome: "This is the {line} to {to}.".to_owned(),
+            welcome_loop: "This is the {line}.".to_owned(),
+            next: "Next stop: {stop}.".to_owned(),
+            next_end: "Next stop: {stop}, the last stop.".to_owned(),
+            arriving: "{stop}.".to_owned(),
+            end: "This bus ends here. Please take everything with you.".to_owned(),
+            closing: "Doors closing.".to_owned(),
+            say_doors: false,
         }
     }
 }
@@ -222,7 +242,9 @@ pub fn round(
             // Its name as it slows, unless it only just left the last.
             let at = (call.arrive - ARRIVING_BEFORE).max(before_leave + 1.0);
             let mut text = fill(&wording.arriving, line, name, "");
-            text.push_str(doors(call.left, call.right));
+            if wording.say_doors {
+                text.push_str(doors(call.left, call.right));
+            }
             let changes = stops.changes.get(call.line_stop).map(Vec::as_slice);
             if let Some(changes) = changes.filter(|c| !c.is_empty()) {
                 let _ = write!(text, " Change here for {}.", listed(changes));
@@ -311,7 +333,11 @@ pub fn platform_words(line: &str, destination: &str) -> String {
 /// Every announcement the lines in `world` make, each once, sorted: the
 /// lines Make voice lines reads aloud.
 pub fn all_words(world: &World) -> Vec<String> {
-    super::signs::all_words(world)
+    let mut words = super::signs::all_words(world);
+    words.extend(super::buses::all_words(world));
+    words.sort();
+    words.dedup();
+    words
 }
 
 /// Where the voice line saying `words` is kept in a project, once made:

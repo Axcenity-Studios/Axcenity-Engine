@@ -89,7 +89,7 @@ pub(super) struct Line {
 }
 
 impl Line {
-    fn badge(&self) -> Badge {
+    pub(super) fn badge(&self) -> Badge {
         let letters = if self.settings.badge.trim().is_empty() {
             self.settings.name.chars().take(1).collect()
         } else {
@@ -236,8 +236,8 @@ struct Row {
 }
 
 /// Every rail line, the railways, and the stations the lines call at.
-/// Every rail line in `world`, in tree order, with its route.
-pub(super) fn rail_lines(world: &World) -> Vec<Line> {
+/// Every line in `world`, in tree order, with its route.
+pub(super) fn all_lines(world: &World) -> Vec<Line> {
     lines(world)
         .into_iter()
         .filter_map(|line| {
@@ -247,8 +247,14 @@ pub(super) fn rail_lines(world: &World) -> Vec<Line> {
                 route: line_route(world, line),
             })
         })
-        .filter(|l| l.settings.mode.on_rails())
         .collect()
+}
+
+/// Every rail line in `world`, in tree order, with its route.
+pub(super) fn rail_lines(world: &World) -> Vec<Line> {
+    let mut lines = all_lines(world);
+    lines.retain(|l| l.settings.mode.on_rails());
+    lines
 }
 
 fn gather(world: &World) -> (Vec<Line>, Vec<Railway>, Vec<Station>) {

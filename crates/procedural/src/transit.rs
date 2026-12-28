@@ -10,8 +10,10 @@
 //! Every name, colour and badge is the developer's own; the defaults are
 //! made up.
 
-pub mod route;
 pub mod announce;
+pub(crate) mod buses;
+pub mod road_route;
+pub mod route;
 pub(crate) mod service;
 pub(crate) mod signs;
 pub mod timetable;
@@ -20,6 +22,7 @@ use axcenity_core::{ClassName, Color3, EnumItem, InstanceId, Value, World};
 use glam::{DVec3, Vec3};
 
 use crate::paths::{PathSettings, Surface, road_line};
+use road_route::RoadPiece;
 use route::{Gap, RailPiece, Route, StopOn};
 
 /// How far from a railway's track a stop may be put and still be at its
@@ -159,7 +162,7 @@ pub struct StopInfo {
     pub id: InstanceId,
     /// The name its signs show and its announcements read.
     pub name: String,
-    /// Where it is on the railways, when it's at a station.
+    /// Where it is on the railways (at a station) or, on a bus line, the roads.
     pub on: Option<StopOn>,
 }
 
@@ -270,15 +273,7 @@ pub fn line_route(world: &World, line: InstanceId) -> LineRoute {
     };
     let ids = stops_of(world, line);
     if !settings.mode.on_rails() {
-        // Bus lines come with stage L4.
-        for (k, &id) in ids.iter().enumerate() {
-            out.stops.push(StopInfo {
-                id,
-                name: stop_name(world, id, "", k),
-                on: None,
-            });
-        }
-        return out;
+        return bus_route(world, &ids, &settings);
     }
     let rails = railways(world);
     for (k, &id) in ids.iter().enumerate() {
@@ -329,6 +324,117 @@ pub fn line_route(world: &World, line: InstanceId) -> LineRoute {
         }),
     }
     out
+}
+
+/// A bus line's route over the paved roads, with its stops at the kerb.
+fn bus_route(world: &World, ids: &[InstanceId], settings: &LineSettings) -> LineRoute {
+    let mut out = LineRoute::default();
+    let roads = roads(world);
+    for (k, &id) in ids.iter().enumerate() {
+        let name = stop_name(world, id, "", k);
+        let found = stop_on_road(&roads, position(world, id));
+        if found.is_none() {
+            out.problems.push(Problem {
+                stop: Some(id),
+                text: format!(
+                    "{name} isn't by a road: put it at the kerb of a paved road, within {:.0} m of it.",
+                    STOP_REACH * 0.35
+                ),
+            });
+        }
+        out.stops.push(StopInfo {
+            id,
+            name,
+            on: found,
+        });
+    }
+    if ids.len() < 2 {
+        out.problems.push(Problem {
+            stop: None,
+            text: "A line needs at least two stops: click by roads in the order it calls at them."
+                .to_owned(),
+        });
+        return out;
+    }
+    if out.stops.iter().any(|s| s.on.is_none()) {
+        return out;
+    }
+    let pieces: Vec<RoadPiece> = roads.iter().map(|(_, piece)| piece.clone()).collect();
+    let on: Vec<StopOn> = out.stops.iter().filter_map(|s| s.on).collect();
+    match road_route::build(&pieces, &on, settings.looped) {
+        Ok(route) => out.route = Some(route),
+        Err(Gap::TooFewStops) => {}
+        Err(Gap::NotJoined { from, to }) => out.problems.push(Problem {
+            stop: Some(out.stops[to].id),
+            text: format!(
+                "No road joins {} to {}: draw one between them, its end meeting the other road.",
+                out.stops[from].name, out.stops[to].name
+            ),
+        }),
+    }
+    out
+}
+
+/// The paved roads in `world` a bus can run on (TerrainPaths of asphalt,
+/// concrete or setts), as a route reads them.
+pub fn roads(world: &World) -> Vec<(InstanceId, RoadPiece)> {
+    world
+        .all_below(world.workspace(), |class| class == ClassName::TerrainPath)
+        .into_iter()
+        .filter_map(|id| {
+            let path = world.get(id).and_then(PathSettings::of)?;
+            if !matches!(
+                path.surface,
+                Surface::Asphalt | Surface::Concrete | Surface::Cobblestone
+            ) {
+                return None;
+            }
+            let line: Vec<DVec3> = road_line(world, id, crate::roads::SPACING)?
+                .into_iter()
+                .map(Vec3::as_dvec3)
+                .collect();
+            if line.len() < 2 {
+                return None;
+            }
+            let half_width = f64::from(path.width) / 2.0;
+            let lanes = f64::from(path.lanes_each_way.max(1));
+            // The kerb lane's middle: the outermost lane the way it goes.
+            let lane = half_width - half_width / lanes / 2.0;
+            Some((
+                id,
+                RoadPiece {
+                    line,
+                    half_width,
+                    lane,
+                },
+            ))
+        })
+        .collect()
+}
+
+/// Where a bus stop at `p` is on the roads: the nearest within
+/// [`STOP_REACH`] of a road's edge.
+fn stop_on_road(roads: &[(InstanceId, RoadPiece)], p: DVec3) -> Option<StopOn> {
+    let mut best: Option<(f64, StopOn)> = None;
+    for (k, (_, piece)) in roads.iter().enumerate() {
+        let alongs = route::alongs_of(&piece.line);
+        let Some((along, away, _)) = road_route::nearest(&piece.line, &alongs, p) else {
+            continue;
+        };
+        let away = (away - piece.half_width).max(0.0);
+        if away > STOP_REACH || best.as_ref().is_some_and(|(b, _)| away >= *b) {
+            continue;
+        }
+        let on = StopOn {
+            railway: k,
+            along,
+            left: false,
+            right: false,
+            island: false,
+        };
+        best = Some((away, on));
+    }
+    best.map(|(_, on)| on)
 }
 
 /// A stop's name: its own StopName, else its station's, else "Stop N".

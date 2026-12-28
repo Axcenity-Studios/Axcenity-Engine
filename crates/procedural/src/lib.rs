@@ -277,6 +277,8 @@ pub struct Generators {
     boards: transit::signs::Boards,
     /// Every transit line's trains (`transit::service`).
     services: transit::service::Services,
+    /// Every bus line's buses (`transit::buses`).
+    buses: transit::buses::Buses,
     /// The parts laid as ground that floor plans stand on (`Grade`).
     ground_parts: Option<obstacles::Obstacles>,
     /// Sketches drawn on floor plan items, kept where they are on them.
@@ -303,6 +305,7 @@ impl Generators {
         self.trains.use_assets(assets);
         self.boards.use_assets(assets);
         self.services.use_assets(assets);
+        self.buses.use_assets(assets);
         self.assets = Some(assets.clone());
         let mut generators: Vec<InstanceId> = world.all_below(world.root(), is_generator);
         // Stable: SplineMeshes and buildings first, each kind in tree order.
@@ -326,6 +329,7 @@ impl Generators {
             self.trains.forget(id);
             self.boards.forget(id);
             self.services.forget(id);
+            self.buses.forget(id);
         }
         // Terrain scatter rules first: what they place is foliage, which
         // scatters don't stand on, so the order only saves a frame.
@@ -515,15 +519,19 @@ impl Generators {
             }
             ClassName::Train => rail::train::make_train(world, assets, id, &mut self.trains),
             ClassName::TransitLine => {
-                let (mut made, models, problem) =
+                let (mut made, mut models, problem) =
                     transit::signs::make_line_signs(world, assets, id, &mut self.boards);
-                let services = &mut self.services;
+                let now = signal_clock();
                 made.extend(transit::service::make_line_trains(
                     world,
                     id,
-                    services,
-                    signal_clock(),
+                    &mut self.services,
+                    now,
                 ));
+                let (buses, signs) =
+                    transit::buses::make_line_buses(world, assets, id, &mut self.buses, now);
+                made.extend(buses);
+                models.extend(signs);
                 (made, models, problem)
             }
             ClassName::Extrude => sketch::make_extrude(world, assets, id),
@@ -602,6 +610,7 @@ impl Generators {
     pub fn run_transit(&mut self, world: &mut World, now: f64, playing: bool) {
         self.boards.run(world, now, playing);
         self.services.run(world, now, playing);
+        self.buses.run(world, now, playing);
     }
 
     /// Seconds from `now` until a TrafficSignal's lamp next changes on its

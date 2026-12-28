@@ -284,6 +284,71 @@ pub(crate) fn arrival_board(rows: &[BoardRow]) -> Arc<Face> {
     })
 }
 
+/// A bus's headsign, `size` inches: amber words on black, lit, with the
+/// line's badge on a tile of its colour at the left; with no `words`
+/// (the back sign) only the badge, larger, in amber.
+pub(crate) fn headsign(badge: &Badge, words: &str, size: Vec2) -> Arc<Face> {
+    let key = format!(
+        "headsign|{}|{words}|{:.1}x{:.1}",
+        badge.key(),
+        size.x,
+        size.y
+    );
+    let (badge, words) = (badge.clone(), words.to_owned());
+    kept(key, move || {
+        let mut c = canvas(size, SCREEN);
+        let pad = size.y * 0.12;
+        let tall = size.y - 2.0 * pad;
+        let letters: String = badge.letters.trim().chars().take(3).collect();
+        if words.trim().is_empty() {
+            let cap = tall * 0.8;
+            c.text(
+                &letters,
+                Vec2::new(0.0, -cap / 2.0),
+                cap,
+                size.x - 2.0 * pad,
+                AMBER,
+            );
+        } else {
+            let left = -size.x / 2.0 + pad;
+            let wide = tall
+                * if letters.chars().count() > 1 {
+                    1.6
+                } else {
+                    1.0
+                };
+            let tile = rounded(
+                &rect(
+                    Vec2::new(left, -tall / 2.0),
+                    Vec2::new(left + wide, tall / 2.0),
+                ),
+                tall * 0.12,
+            );
+            c.fill(&[tile], &[], badge.color);
+            let cap = tall * 0.7;
+            c.text(
+                &letters,
+                Vec2::new(left + wide / 2.0, -cap / 2.0),
+                cap,
+                wide * 0.9,
+                ink_on(badge.color),
+            );
+            let from = left + wide + pad * 1.5;
+            let widest = size.x / 2.0 - pad - from;
+            let cap = tall * 0.62;
+            let shown = text_width(&words, cap).min(widest);
+            c.text(
+                &words,
+                Vec2::new(from + shown / 2.0, -cap / 2.0),
+                cap,
+                widest,
+                AMBER,
+            );
+        }
+        Drawn::new(rect_of(size), size, c, Vec::new())
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
