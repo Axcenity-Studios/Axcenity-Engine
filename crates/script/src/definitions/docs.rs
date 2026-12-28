@@ -6027,6 +6027,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::PlanOpening,
+        "DoorStyle",
+        "How a door's leaves are made when they aren't Glazed: Shaker (flat panels in a plain frame, the default), Slab (one flush slab), TwoPanel, FourPanel or SixPanel (raised panels with bevelled edges), Craftsman (panes of glass over a dentil shelf and tall flat panels), Plank (boards ledged and braced inside) or Dutch (split across over its handle, glass in its top half and a shelf on its bottom half).",
+    ),
+    (
+        ClassName::PlanOpening,
         "PanesAcross",
         "How many panes of glass a window (or a glazed door leaf) is split into across, with bars between them.",
     ),
