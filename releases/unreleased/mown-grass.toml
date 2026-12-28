@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "terrain"
+title = "Short grass between a farm track's wheel tracks"
+details = "Terrains can now keep grass mown short in places. A dirt or gravel road with Wheel tracks mows the strip between its ruts to under half its height, so it reads as short turf beside the taller field, and the grass grows back if the road is removed. Worlds with nothing mown look exactly as before. Network play and Collaborate sessions need both sides on this version."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

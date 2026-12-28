@@ -53,7 +53,9 @@ fn every_fence_style_builds_its_own_parts_with_posts_a_bay_apart() {
         let posts = named(&blocks, "FencePost");
         // At its ends and evenly between, no more than its bay apart.
         let bays = (20.0 / style.bay()).ceil() as usize;
-        assert_eq!(posts.len(), bays + 1, "{style:?}");
+        // (And woven wire's brace posts, a brace in from each end.)
+        let braces = if style == FenceStyle::WovenWire { 2 } else { 0 };
+        assert_eq!(posts.len(), bays + 1 + braces, "{style:?}");
         let mut xs: Vec<f32> = posts.iter().map(|p| p.center.x).collect();
         xs.sort_by(f32::total_cmp);
         for w in xs.windows(2) {
@@ -89,6 +91,22 @@ fn every_fence_style_builds_its_own_parts_with_posts_a_bay_apart() {
                 assert!(room / per_bay - 16.0 * MM < 102.0 * MM, "{per_bay}");
             }
             FenceStyle::BrickWall | FenceStyle::StoneWall | FenceStyle::StuccoWall => {}
+            FenceStyle::WovenWire => {
+                // A wire bay between each two posts, and an H-brace at
+                // each end.
+                let fabric = named(&blocks, "WovenWire");
+                assert_eq!(fabric.len(), bays + braces);
+                assert!(fabric
+                    .iter()
+                    .all(|b| matches!(&b.look, Look::Swept(s) if s.wire.is_some())));
+                assert_eq!(count("FenceRail"), 2);
+                assert_eq!(count("BraceWire"), 2);
+            }
+            FenceStyle::NoiseWall => {
+                // Courses of panels, the same in every bay.
+                let panels = count("NoisePanel");
+                assert!(panels >= bays * 2 && panels % bays == 0, "{panels}");
+            }
             FenceStyle::ChainLink => {
                 // A top rail and a tension wire a bay, woven wire between
                 // them, and a tension bar at each end of the run.
@@ -108,8 +126,11 @@ fn every_fence_style_builds_its_own_parts_with_posts_a_bay_apart() {
         }
         // As tall as it says.
         let top = blocks.iter().map(|b| reach(b).1).fold(f32::MIN, f32::max);
+        // (Woven wire's barbed strands and its posts are over its
+        // fabric's top.)
+        let over = if style == FenceStyle::WovenWire { 1.1 } else { 0.4 };
         assert!(
-            top > look.height - 0.05 && top < look.height + 0.4,
+            top > look.height - 0.05 && top < look.height + over,
             "{style:?} {top}"
         );
     }
@@ -165,7 +186,11 @@ fn on_a_slope_posts_stand_in_the_ground_and_the_fence_follows_or_steps() {
 
 #[test]
 fn a_gate_hangs_between_gate_posts_with_hinges_and_a_latch() {
-    for style in FenceStyle::ALL.into_iter().filter(|s| !s.is_wall()) {
+    // (An opening in a noise wall is left open.)
+    for style in FenceStyle::ALL
+        .into_iter()
+        .filter(|s| !s.is_wall() && *s != FenceStyle::NoiseWall)
+    {
         for (gate, leaves) in [(FenceGate::Walk, 1), (FenceGate::Drive, 2)] {
             let look = FenceLook::new(style);
             let opening = FenceOpening::gate(10.0, gate, style);

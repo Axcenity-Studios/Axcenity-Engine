@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "editor"
+title = "Chimney flashing looks like galvanized steel"
+details = "The metal flashing where a roof meets a chimney, and the small cricket behind a wide one, now look like galvanized sheet steel, with its fine spangle, soft mottling and a dull sheen, instead of flat grey plastic."
+features = ["editor.floor-plans"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"
