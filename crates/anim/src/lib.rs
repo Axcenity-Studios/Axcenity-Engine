@@ -45,6 +45,7 @@
 pub mod anatomy;
 mod animators;
 mod blend_space;
+pub mod arms_clear;
 pub mod body_capsules;
 pub mod body_reach;
 mod body_shape;

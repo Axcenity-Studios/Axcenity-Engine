@@ -77,6 +77,16 @@ UPRIGHT = (("Spine", "Chest", -9.0), ("Chest", "UpperChest", -8.0),
 #: The bones that keep hanging as the library's did, only turned to face
 #: ahead with the body, while the trunk comes upright under them.
 HANGING = ("LeftUpperArm", "RightUpperArm")
+#: Where each wrist hangs: metres across from the hips' middle (the
+#: library's hung 0.30 to 0.34 out, the hands well clear of the body as if
+#: about to draw; the thighs' outside is 0.17 out at that height), and the
+#: elbow's bend, degrees short of straight. The hand keeps its turn on the
+#: forearm, its palm toward the thigh.
+WRIST_OUT = 0.23
+ELBOW = 22.0
+#: How far ahead of its hip joint each wrist hangs, metres: over the
+#: thigh's side seam, not in front of the thigh.
+WRIST_AHEAD = 0.0
 #: Where each ankle stands, metres in the file's space (x across, to the
 #: character's left; z ahead), and how far its toes turn out, degrees.
 FEET = {"Left": (0.115, 0.06, 10.0), "Right": (-0.115, -0.03, 10.0)}
@@ -190,6 +200,39 @@ def reach(keys, placed, key, side, ankle, foot_world):
     keys.set_world_turn(placed, key, side + "Foot", foot_world)
 
 
+def hang_arm(keys, placed, key, side, wrist):
+    """Bends the arm on `side` so its wrist is at `wrist`, the elbow
+    pointing back and a little out, the hand kept on the forearm."""
+    model = keys.model
+    a, b, c = (place(placed, model, side + bone) for bone in ("UpperArm", "LowerArm", "Hand"))
+    upper, lower = np.linalg.norm(b - a), np.linalg.norm(c - b)
+    to = wrist - a
+    length = min(np.linalg.norm(to), upper + lower - 1e-4)
+    way = to / np.linalg.norm(to)
+    out = 1.0 if side == "Left" else -1.0
+    pole = np.array([0.3 * out, 0.0, -1.0])
+    bent = pole - np.dot(pole, way) * way
+    bent /= np.linalg.norm(bent)
+    angle = np.arccos(np.clip((upper ** 2 + length ** 2 - lower ** 2) / (2 * upper * length), -1.0, 1.0))
+    elbow = a + upper * (np.cos(angle) * way + np.sin(angle) * bent)
+    first = between(b - a, elbow - a)
+    second = between(first @ (c - b), a + way * length - elbow)
+    upper_turn = first @ turn(placed, model, side + "UpperArm")
+    lower_turn = second @ first @ turn(placed, model, side + "LowerArm")
+    keys.set_world_turn(placed, key, side + "UpperArm", upper_turn)
+    keys.set_world_turn(keys.pose(key), key, side + "LowerArm", lower_turn)
+
+
+def arm_reach(keys, placed, side):
+    """How far from shoulder to wrist the arm on `side` reaches with its
+    elbow `ELBOW` degrees short of straight."""
+    model = keys.model
+    a, b, c = (place(placed, model, side + bone) for bone in ("UpperArm", "LowerArm", "Hand"))
+    upper, lower = np.linalg.norm(b - a), np.linalg.norm(c - b)
+    inner = np.radians(180.0 - ELBOW)
+    return np.sqrt(upper ** 2 + lower ** 2 - 2 * upper * lower * np.cos(inner))
+
+
 def standing_height(keys, placed, side, ankle):
     """How far the hips go up or down so the leg on `side` reaches
     `ankle` with its knee `KNEE` degrees short of straight."""
@@ -231,10 +274,14 @@ def build(model):
         stance[side] = (np.array([x, place(first, model, side + "Foot")[1], z]),
                         about(UP, np.radians(wanted - heading)))
     middle = (stance["Left"][0] + stance["Right"][0]) / 2.0
+    first_sway = {side: straighten @ (place(first, model, side + "Hand") - place(first, model, side + "UpperArm"))
+                  for side in ("Left", "Right")}
     for key, t in enumerate(times):
         placed = keys.pose(key)
         head = turn(placed, model, "Head")
         arms = {name: straighten @ turn(placed, model, name) for name in HANGING}
+        sway = {side: straighten @ (place(placed, model, side + "Hand") - place(placed, model, side + "UpperArm"))
+                for side in ("Left", "Right")}
         breathing = place(placed, model, "Hips") - place(first, model, "Hips")
         neck = place(placed, model, "Neck")[0] - place(placed, model, "Hips")[0]
         w = weight(t)
@@ -260,6 +307,19 @@ def build(model):
         keys.set_world_turn(placed, key, "Head", head)
         for name, hang in arms.items():
             keys.set_world_turn(keys.pose(key), key, name, hang)
+        # The arms in beside the thighs, the elbows soft, swaying as the
+        # library's did; the wrists across from the hips, so they keep
+        # clear as the hips go over.
+        for side, out in (("Left", 1.0), ("Right", -1.0)):
+            placed = keys.pose(key)
+            shoulder = place(placed, model, side + "UpperArm")
+            moved = sway[side] - first_sway[side]
+            across = wanted[0] + out * WRIST_OUT - shoulder[0] + moved[0]
+            hip = place(placed, model, side + "UpperLeg")
+            ahead = hip[2] + WRIST_AHEAD - shoulder[2] + moved[2]
+            reach_ = arm_reach(keys, placed, side)
+            down = np.sqrt(max(reach_ ** 2 - across ** 2 - ahead ** 2, 0.0))
+            hang_arm(keys, placed, key, side, shoulder + np.array([across, -down + moved[1], ahead]))
         # As high as the standing leg reaches; while the weight crosses,
         # no higher than the other can reach too.
         placed = keys.pose(key)
