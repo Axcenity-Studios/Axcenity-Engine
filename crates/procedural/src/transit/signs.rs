@@ -702,8 +702,9 @@ impl Board {
                 continue;
             };
             if before > PLATFORM_BEFORE && after <= PLATFORM_BEFORE {
-                announce::speak(world, speaker, Chime::Attention);
-                self.said = Some(announce::platform_words(&row.badge.name, &row.destination));
+                let words = announce::platform_words(&row.badge.name, &row.destination);
+                announce::speak(world, speaker, Chime::Attention, &words);
+                self.said = Some(words);
             }
         }
     }

@@ -362,6 +362,11 @@ fn a_platform_speaker_chimes_and_says_each_train_half_a_minute_before_it_comes()
                 world.get(id).unwrap().property("SoundId"),
                 Some(&Value::String(chime.to_owned()))
             );
+            let caption = world.get(id).unwrap().property("Caption").cloned();
+            assert!(
+                matches!(&caption, Some(Value::String(words)) if words.ends_with("is arriving.")),
+                "the words show as its caption: {caption:?}"
+            );
         }
     }
     assert!(

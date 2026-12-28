@@ -346,9 +346,11 @@ pub(crate) fn speaker(world: &mut World, part: InstanceId, name: &str) -> Option
     Some(sound)
 }
 
-/// Plays `chime` on `speaker` for an announcement. One still playing
-/// goes on: the chime isn't started twice over itself.
-pub(crate) fn speak(world: &mut World, speaker: InstanceId, chime: Chime) {
+/// Plays `chime` on `speaker` for an announcement saying `words`, which
+/// show as its caption while it's heard. One still playing goes on with
+/// the new words: the chime isn't started twice over itself.
+pub(crate) fn speak(world: &mut World, speaker: InstanceId, chime: Chime, words: &str) {
+    let _ = world.set_property(speaker, "Caption", Value::String(words.to_owned()));
     let _ = world.set_property(
         speaker,
         "SoundId",
