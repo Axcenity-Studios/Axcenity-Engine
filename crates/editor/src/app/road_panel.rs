@@ -2150,6 +2150,8 @@ fn station_options(ui: &mut egui::Ui, options: &mut RoadOptions, start: &RoadOpt
         tr("Station type"),
         "StationStyle",
         tr("A main-line station on the surface, or a metro's underground or up on a viaduct."),
+        &mut options.station_style,
+        &start.station_style,
     );
     choices_cell(
         ui,
@@ -2174,7 +2176,7 @@ fn station_options(ui: &mut egui::Ui, options: &mut RoadOptions, start: &RoadOpt
             ),
         ],
     );
-    row(
+    setting(
         ui,
         tr("Canopy"),
         "PlatformCanopy",
