@@ -40,6 +40,9 @@ use axcenity_core::{
 use glam::{EulerRot, Quat, Vec3};
 
 use crate::body_capsules::BodyCapsules;
+
+/// [`Animators`]' body capsules, by model key and a second key.
+type BodyShapes = HashMap<(u64, u64), Option<Arc<BodyCapsules>>>;
 use crate::body_shape::BodyShape;
 use crate::clip::{Clip, RootMotion};
 use crate::controller::{Compiled, Machine, Playing};
@@ -200,7 +203,7 @@ pub struct Animators {
     /// asked for: the base body's under 0 ([`Self::body_capsules`]); for
     /// `arms_clear`, the body as it wears its identity and its clothes,
     /// under a key made of theirs ([`Self::dressed_capsules`]).
-    body_shapes: std::sync::Mutex<HashMap<(u64, u64), Option<Arc<BodyCapsules>>>>,
+    body_shapes: std::sync::Mutex<BodyShapes>,
     /// Worn garments simulated as cloth (`ClothSimulation`, AP6).
     pub(crate) garments: crate::garment_cloth::Garments,
 }
