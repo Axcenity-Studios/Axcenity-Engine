@@ -44,17 +44,25 @@ fn railway(world: &mut World, a: f32, b: f32, name: &str, at: f64) -> InstanceId
     path
 }
 
+const COPPER: Color3 = Color3::new(0.72, 0.42, 0.2);
+const TEAL: Color3 = Color3::new(0.1, 0.5, 0.5);
+
 fn line(world: &mut World, name: &str, badge: &str, stops: &[f32]) -> InstanceId {
+    coloured_line(world, name, badge, COPPER, stops)
+}
+
+fn coloured_line(
+    world: &mut World,
+    name: &str,
+    badge: &str,
+    color: Color3,
+    stops: &[f32],
+) -> InstanceId {
     let line = world.create(ClassName::TransitLine).unwrap();
     world.set_parent(line, Some(world.workspace())).unwrap();
     set(world, line, "LineName", Value::String(name.to_owned()));
     set(world, line, "Badge", Value::String(badge.to_owned()));
-    set(
-        world,
-        line,
-        "LineColor",
-        Value::Color3(Color3::new(0.2, 0.5, 0.5)),
-    );
+    set(world, line, "LineColor", Value::Color3(color));
     for &x in stops {
         let stop = world.create(ClassName::TransitStop).unwrap();
         world.set_parent(stop, Some(line)).unwrap();
@@ -103,6 +111,7 @@ fn a_line_puts_up_a_pylon_and_a_board_on_each_platform_at_its_stations() {
     let boards = made(&world, copper, "ArrivalBoard");
     assert_eq!(pylons.len(), 2);
     assert_eq!(boards.len(), 4);
+    assert_eq!(made(&world, copper, "ArrivalBoardScreen").len(), 4);
     // The stops stay the line's own.
     assert_eq!(super::stops_of(&world, copper).len(), 2);
     // Elm Park's platforms run 100 m round 200 units: its pylon stands
@@ -131,7 +140,7 @@ fn lines_sharing_a_station_share_its_signs() {
     let mut world = World::new();
     two_stations(&mut world);
     let copper = line(&mut world, "Copper Line", "C", &[210.0, 1790.0]);
-    let teal = line(&mut world, "Teal Line", "T", &[1790.0, 210.0]);
+    let teal = coloured_line(&mut world, "Teal Line", "T", TEAL, &[1790.0, 210.0]);
     let assets = Assets::new(std::env::temp_dir());
     let mut generators = Generators::default();
     generators.update(&mut world, &assets);
@@ -163,7 +172,12 @@ fn each_platform_board_says_where_its_trains_go() {
         [1.0, -1.0].map(|side| {
             board_rows(station, &lines, rail, side)
                 .into_iter()
-                .map(|r| format!("{} {} {}", r.badge.letters, r.destination, r.when))
+                .map(|r| {
+                    format!(
+                        "{} {} {}",
+                        r.row.badge.letters, r.row.destination, r.row.when
+                    )
+                })
                 .collect::<Vec<_>>()
         })
     };
@@ -183,4 +197,121 @@ fn each_platform_board_says_where_its_trains_go() {
     let mut both = [a.clone(), b.clone()].concat();
     both.sort();
     assert_eq!(both, ["C Mill Street every 6 min"], "{a:?} {b:?}");
+}
+
+/// The picture `part`'s model shows on its face (a pylon's or a screen's).
+fn picture(
+    world: &World,
+    assets: &Assets,
+    part: InstanceId,
+) -> std::sync::Arc<axcenity_assets::Image> {
+    let Some(Value::String(mesh)) = world.get(part).unwrap().property("MeshId") else {
+        panic!("no model");
+    };
+    let model = assets.model_blocking(mesh).unwrap();
+    model
+        .primitives
+        .iter()
+        .find_map(|p| p.material.base_color_texture.clone())
+        .unwrap()
+}
+
+#[test]
+fn each_line_keeps_its_own_colour_on_the_signs() {
+    let mut world = World::new();
+    two_stations(&mut world);
+    let copper = line(&mut world, "Copper Line", "C", &[210.0, 1790.0]);
+    coloured_line(&mut world, "Teal Line", "T", TEAL, &[1790.0, 210.0]);
+    let (lines, _, _) = gather(&world);
+    let colors: Vec<[f32; 3]> = lines.iter().map(|l| l.badge().color).collect();
+    assert_eq!(
+        colors,
+        [[COPPER.r, COPPER.g, COPPER.b], [TEAL.r, TEAL.g, TEAL.b]]
+    );
+    let assets = Assets::new(std::env::temp_dir());
+    let mut generators = Generators::default();
+    generators.update(&mut world, &assets);
+    // The pylon in the world shows the face drawn with both colours.
+    let pylon = made(&world, copper, "StationPylon")[0];
+    let badges: Vec<_> = lines.iter().map(|l| l.badge()).collect();
+    let face = crate::signs::faces::station_pylon("Elm Park", &badges);
+    assert!(std::sync::Arc::ptr_eq(
+        &picture(&world, &assets, pylon),
+        &face.image
+    ));
+}
+
+#[test]
+fn boards_count_down_to_the_next_train_in_a_game_and_say_how_often_while_editing() {
+    let mut world = World::new();
+    two_stations(&mut world);
+    railway(&mut world, 2000.0, 3000.0, "Mill Street", 0.5);
+    let copper = line(&mut world, "Copper Line", "C", &[210.0, 1790.0, 2500.0]);
+    let assets = Assets::new(std::env::temp_dir());
+    let mut generators = Generators::default();
+    generators.update(&mut world, &assets);
+    let screens = made(&world, copper, "ArrivalBoardScreen");
+    let mesh = |world: &World, id| world.get(id).unwrap().property("MeshId").cloned();
+    let editing: Vec<_> = screens.iter().map(|&id| mesh(&world, id)).collect();
+    let now = 1_798_000_000.0;
+    generators.run_transit(&mut world, now, false);
+    assert_eq!(
+        screens
+            .iter()
+            .map(|&id| mesh(&world, id))
+            .collect::<Vec<_>>(),
+        editing
+    );
+    generators.run_transit(&mut world, now, true);
+    let playing: Vec<_> = screens.iter().map(|&id| mesh(&world, id)).collect();
+    assert_ne!(playing, editing);
+    // What a board shows is the line's timetable: the one its trains run.
+    let (lines, rails, stations) = gather(&world);
+    let table =
+        super::LineTimetable::new(lines[0].route.route.as_ref().unwrap(), &lines[0].settings)
+            .unwrap();
+    let station = stations.iter().find(|s| s.name == "Harbor Point").unwrap();
+    let (_, piece, _) = &rails[station.railway];
+    let alongs = super::alongs_of(&piece.line);
+    let rail = (
+        piece.line.as_slice(),
+        alongs.as_slice(),
+        piece.middles.as_slice(),
+    );
+    let mut faces = Vec::new();
+    for side in [1.0, -1.0] {
+        let rows: Vec<crate::signs::faces::BoardRow> = board_rows(station, &lines, rail, side)
+            .into_iter()
+            .map(|r| {
+                let (_, leg, stop) = r.timing.unwrap();
+                crate::signs::faces::BoardRow {
+                    when: super::when_words(table.next_at(leg, stop, now).unwrap()),
+                    ..r.row
+                }
+            })
+            .collect();
+        assert!(
+            rows.iter()
+                .all(|r| r.when == "Arriving" || r.when.ends_with(" min"))
+        );
+        faces.push(crate::signs::faces::arrival_board(&rows).image.clone());
+    }
+    let shown: Vec<_> = screens
+        .iter()
+        .map(|&id| picture(&world, &assets, id))
+        .collect();
+    for face in &faces {
+        assert!(shown.iter().any(|s| std::sync::Arc::ptr_eq(s, face)));
+    }
+    // A minute on, the countdown has moved; back to editing, it says how
+    // often again.
+    generators.run_transit(&mut world, now + 60.0, true);
+    generators.run_transit(&mut world, now + 60.0, false);
+    assert_eq!(
+        screens
+            .iter()
+            .map(|&id| mesh(&world, id))
+            .collect::<Vec<_>>(),
+        editing
+    );
 }

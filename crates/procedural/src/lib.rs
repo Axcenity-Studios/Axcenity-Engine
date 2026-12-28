@@ -260,6 +260,8 @@ pub struct Generators {
     signals: signals::Signals,
     /// Every Train's cars (`rail::train`).
     trains: rail::train::Trains,
+    /// Every transit line's arrival boards (`transit::signs`).
+    boards: transit::signs::Boards,
     /// The parts laid as ground that floor plans stand on (`Grade`).
     ground_parts: Option<obstacles::Obstacles>,
     /// Sketches drawn on floor plan items, kept where they are on them.
@@ -284,6 +286,7 @@ impl Generators {
     pub fn update(&mut self, world: &mut World, assets: &Assets) -> Vec<String> {
         self.signals.use_assets(assets);
         self.trains.use_assets(assets);
+        self.boards.use_assets(assets);
         self.assets = Some(assets.clone());
         let mut generators: Vec<InstanceId> = world.all_below(world.root(), is_generator);
         // Stable: SplineMeshes and buildings first, each kind in tree order.
@@ -305,6 +308,7 @@ impl Generators {
             self.doors.forget(id);
             self.signals.forget(id);
             self.trains.forget(id);
+            self.boards.forget(id);
         }
         // Terrain scatter rules first: what they place is foliage, which
         // scatters don't stand on, so the order only saves a frame.
@@ -493,7 +497,9 @@ impl Generators {
                 street_kit::standing::make_fixture(world, assets, id, strung)
             }
             ClassName::Train => rail::train::make_train(world, assets, id, &mut self.trains),
-            ClassName::TransitLine => transit::signs::make_line_signs(world, assets, id),
+            ClassName::TransitLine => {
+                transit::signs::make_line_signs(world, assets, id, &mut self.boards)
+            }
             ClassName::Extrude => sketch::make_extrude(world, assets, id),
             ClassName::Sweep => sketch::make_sweep(world, assets, id),
             ClassName::Revolve | ClassName::Loft => sketch::make_turned(world, assets, id),
@@ -560,6 +566,15 @@ impl Generators {
     /// put.
     pub fn run_trains(&mut self, world: &mut World, now: f64, playing: bool, leads: bool) {
         self.trains.run(world, now, playing, leads);
+    }
+
+    /// Shows on each transit line's arrival boards when the next trains
+    /// come `now` (seconds of the clock every device shares, as for
+    /// [`Generators::run_signals`]), after [`Generators::update`]: with
+    /// `playing` (in a game) counting down by the line's timetable, the
+    /// one its trains run by; while editing, how often they come.
+    pub fn run_transit(&mut self, world: &mut World, now: f64, playing: bool) {
+        self.boards.run(world, now, playing);
     }
 
     /// Seconds from `now` until a TrafficSignal's lamp next changes on its

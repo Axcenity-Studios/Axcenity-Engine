@@ -16,7 +16,11 @@ use axcenity_assets::{Assets, Model, ModelMaterial, Primitive};
 use axcenity_core::{ClassName, InstanceId, Material, Value, World};
 use glam::{DMat3, DQuat, DVec3, Quat, Vec3};
 
+use std::collections::HashMap;
+use std::sync::Arc;
+
 use super::route::{alongs_of, point_at};
+use super::timetable::{LineTimetable, when_words};
 use super::{LineRoute, LineSettings, line_route, railways, stops_of};
 use crate::paths::PathSettings;
 use crate::rail::Platforms;
@@ -135,11 +139,11 @@ fn board_rows(
     lines: &[Line],
     rail: (&[DVec3], &[f64], &[f64]),
     side: f64,
-) -> Vec<BoardRow> {
+) -> Vec<Row> {
     let (line, alongs, middles) = rail;
     let (at, _, right) = frame(line, alongs, station.along);
     let edge = edge(middles, side);
-    let mut rows: Vec<BoardRow> = Vec::new();
+    let mut rows: Vec<Row> = Vec::new();
     // Trains that end here, shown only for a line with none leaving
     // from this platform.
     let mut ending: Vec<BoardRow> = Vec::new();
@@ -155,14 +159,17 @@ fn board_rows(
                 })
         };
         let Some(route) = &l.route.route else {
-            rows.push(BoardRow {
-                badge: l.badge(),
-                destination: "Not in service".into(),
-                when: String::new(),
+            rows.push(Row {
+                row: BoardRow {
+                    badge: l.badge(),
+                    destination: "Not in service".into(),
+                    when: String::new(),
+                },
+                timing: None,
             });
             continue;
         };
-        for leg in &route.legs {
+        for (leg_k, leg) in route.legs.iter().enumerate() {
             let count = leg.stops.len();
             for (i, stop) in leg.stops.iter().enumerate() {
                 if !here(stop.stop) {
@@ -198,18 +205,33 @@ fn board_rows(
                     destination,
                     when: format!("every {} min", l.settings.every.round()),
                 };
-                if !rows.contains(&row) {
-                    rows.push(row);
+                if !rows.iter().any(|r| r.row == row) {
+                    rows.push(Row {
+                        row,
+                        timing: Some((k, leg_k, i)),
+                    });
                 }
             }
         }
     }
     for row in ending {
-        if !rows.iter().any(|r| r.badge == row.badge) && !rows.contains(&row) {
-            rows.push(row);
+        if !rows
+            .iter()
+            .any(|r| r.row.badge == row.badge || r.row == row)
+        {
+            rows.push(Row { row, timing: None });
         }
     }
     rows
+}
+
+/// One row of a board, and when its trains come from: the line (its
+/// place among the lines), the leg and the stop of the leg, read from
+/// the line's timetable in a game.
+#[derive(Clone, Debug)]
+struct Row {
+    row: BoardRow,
+    timing: Option<(usize, usize, usize)>,
 }
 
 /// Every rail line, the railways, and the stations the lines call at.
@@ -255,8 +277,22 @@ fn gather(world: &World) -> (Vec<Line>, Vec<Railway>, Vec<Station>) {
 }
 
 /// Makes the signs of each station whose first line is `id`.
-pub(crate) fn make_line_signs(world: &mut World, assets: &Assets, id: InstanceId) -> Outcome {
+pub(crate) fn make_line_signs(
+    world: &mut World,
+    assets: &Assets,
+    id: InstanceId,
+    boards: &mut Boards,
+) -> Outcome {
+    boards.forget(id);
     let (all, rails, stations) = gather(world);
+    // Each line's timetable, which its boards count down by in a game.
+    let tables: Vec<Option<Arc<LineTimetable>>> = all
+        .iter()
+        .map(|l| {
+            let route = l.route.route.as_ref()?;
+            LineTimetable::new(route, &l.settings).map(Arc::new)
+        })
+        .collect();
     let Some(mine) = all.iter().position(|l| l.id == id) else {
         return (Vec::new(), Vec::new(), None);
     };
@@ -277,15 +313,46 @@ pub(crate) fn make_line_signs(world: &mut World, assets: &Assets, id: InstanceId
         if let Some(sign) = pylon(station, path, rail, &badges) {
             signs.push(sign);
         }
-        for &side in sides(path.platforms) {
-            let rows = board_rows(station, &all, rail, side);
-            if let Some(sign) = board(path, piece.rail_top, rail, side, &rows) {
-                signs.push(sign);
-            }
-        }
         for sign in signs {
             if let Some((part, model)) = place(world, assets, id, sign) {
                 results.push(part);
+                models.push(model);
+            }
+        }
+        for &side in sides(path.platforms) {
+            let rows = board_rows(station, &all, rail, side);
+            let shown: Vec<BoardRow> = rows.iter().map(|r| r.row.clone()).collect();
+            let Some((case, screen, spot)) = board(path, piece.rail_top, rail, side, &shown) else {
+                continue;
+            };
+            for sign in [case, screen] {
+                let Some((part, model)) = place(world, assets, id, sign) else {
+                    continue;
+                };
+                results.push(part);
+                if world
+                    .get(part)
+                    .is_some_and(|i| i.name() == "ArrivalBoardScreen")
+                {
+                    boards.add(
+                        id,
+                        Board {
+                            part,
+                            spot,
+                            rows: rows
+                                .iter()
+                                .map(|r| {
+                                    let timing = r.timing.and_then(|(k, leg, stop)| {
+                                        Some((tables.get(k)?.clone()?, leg, stop))
+                                    });
+                                    (r.row.clone(), timing)
+                                })
+                                .collect(),
+                            editing: model.clone(),
+                            shown: edit_key(&shown),
+                        },
+                    );
+                }
                 models.push(model);
             }
         }
@@ -484,7 +551,7 @@ fn board(
     (line, alongs, middles): (&[DVec3], &[f64], &[f64]),
     side: f64,
     rows: &[BoardRow],
-) -> Option<Sign> {
+) -> Option<(Sign, Sign, Screen)> {
     let length = alongs.last().copied()?;
     let (from, to) = stretch(path, length)?;
     let along = from + (to - from) * BOARD_AT;
@@ -535,30 +602,176 @@ fn board(
         [Vec3::X, Vec3::Y, Vec3::Z],
         [middle.x.abs() / 2.0 + post, u(0.05) as f32, post * 0.8],
     );
-    let mut screen = Mesh::default();
-    both_faces(&mut screen, &face, middle, depth / 2.0 + u(0.002) as f32);
-    let primitives: Vec<Primitive> = [
-        case.primitive(steel([0.16, 0.16, 0.17])),
-        screen.primitive(face_look(&face, true)),
-    ]
-    .into_iter()
-    .flatten()
-    .collect();
     let model = Model::from_primitives_with_copies(
-        primitives,
+        case.primitive(steel([0.16, 0.16, 0.17]))
+            .into_iter()
+            .collect(),
         vec![hull(
             Vec3::new(-post, 0.0, -post),
             Vec3::new(post, top, post),
         )],
     )
     .ok()?;
-    Some(Sign {
-        name: "ArrivalBoard",
-        model,
-        foot,
-        facing: -way,
-        collides: true,
-    })
+    let spot = Screen {
+        middle,
+        depth: depth / 2.0 + u(0.002) as f32,
+    };
+    let screen = spot.model(&face)?;
+    Some((
+        Sign {
+            name: "ArrivalBoard",
+            model,
+            foot,
+            facing: -way,
+            collides: true,
+        },
+        Sign {
+            name: "ArrivalBoardScreen",
+            model: screen,
+            foot,
+            facing: -way,
+            collides: false,
+        },
+        spot,
+    ))
+}
+
+/// Where a board's screen is in its model: its middle, and how far out
+/// from it each face is.
+#[derive(Clone, Copy, Debug)]
+struct Screen {
+    middle: Vec3,
+    depth: f32,
+}
+
+impl Screen {
+    /// The screen showing `face`: lit, both ways round. Every screen of
+    /// one board has the same box, so one part shows any of them.
+    fn model(&self, face: &Face) -> Option<Model> {
+        let mut mesh = Mesh::default();
+        both_faces(&mut mesh, face, self.middle, self.depth);
+        // Its box is the face's outline both ways round, the same
+        // whatever it shows; it never collides (the board's case does).
+        let primitive = mesh.primitive(face_look(face, true))?;
+        Model::from_primitives_with_copies(vec![primitive], Vec::new()).ok()
+    }
+}
+
+/// What a board shows as words, to tell when it changes.
+fn edit_key(rows: &[BoardRow]) -> String {
+    rows.iter()
+        .map(|r| format!("{}>{}>{}", r.badge.letters, r.destination, r.when))
+        .collect::<Vec<_>>()
+        .join(";")
+}
+
+/// A row's line timetable, and the leg and stop of the leg it reads.
+type Timing = (Arc<LineTimetable>, usize, usize);
+
+/// One arrival board's screen: its part, where the screen is in its
+/// model, its rows with each one's line timetable, leg and stop, the
+/// model it shows while editing, and what it shows now.
+struct Board {
+    part: InstanceId,
+    spot: Screen,
+    rows: Vec<(BoardRow, Option<Timing>)>,
+    editing: String,
+    shown: String,
+}
+
+/// Every line's arrival boards, counting down to the next train in a
+/// game, and the screens they've shown (kept by what they say).
+#[derive(Default)]
+pub(crate) struct Boards {
+    /// By the line that made them, in the order made.
+    lines: Vec<(InstanceId, Vec<Board>)>,
+    screens: HashMap<String, String>,
+    assets: Option<Assets>,
+}
+
+/// The most screens kept before starting again.
+const MOST_SCREENS: usize = 512;
+
+impl Boards {
+    pub(crate) fn use_assets(&mut self, assets: &Assets) {
+        if !self.assets.as_ref().is_some_and(|old| old.same_as(assets)) {
+            self.screens.clear();
+            self.assets = Some(assets.clone());
+        }
+    }
+
+    pub(crate) fn forget(&mut self, line: InstanceId) {
+        self.lines.retain(|(id, _)| *id != line);
+    }
+
+    fn add(&mut self, line: InstanceId, board: Board) {
+        match self.lines.iter_mut().find(|(id, _)| *id == line) {
+            Some((_, boards)) => boards.push(board),
+            None => self.lines.push((line, vec![board])),
+        }
+    }
+
+    /// Shows on each board, `now` (seconds of the clock every device
+    /// shares), when the next train of each row comes: in a game
+    /// (`playing`) from its line's timetable, else how often they come.
+    pub(crate) fn run(&mut self, world: &mut World, now: f64, playing: bool) {
+        let Some(assets) = self.assets.clone() else {
+            return;
+        };
+        if self.screens.len() > MOST_SCREENS {
+            for model in self.screens.values() {
+                assets.forget(model);
+            }
+            self.screens.clear();
+            for (_, boards) in &mut self.lines {
+                for board in boards {
+                    board.shown.clear();
+                }
+            }
+        }
+        for (_, boards) in &mut self.lines {
+            for board in boards {
+                let rows: Vec<BoardRow> = board
+                    .rows
+                    .iter()
+                    .map(|(row, timing)| match timing {
+                        Some((table, leg, stop)) if playing => BoardRow {
+                            when: table
+                                .next_at(*leg, *stop, now)
+                                .map_or_else(String::new, when_words),
+                            ..row.clone()
+                        },
+                        _ => row.clone(),
+                    })
+                    .collect();
+                let key = edit_key(&rows);
+                if key == board.shown {
+                    continue;
+                }
+                let model = if playing {
+                    match self.screens.get(&key) {
+                        Some(model) => model.clone(),
+                        None => {
+                            let Some(made) = board.spot.model(&faces::arrival_board(&rows)) else {
+                                continue;
+                            };
+                            let id = format!(
+                                ":runtime/transitscreen{}.glb",
+                                NEXT_MODEL.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+                            );
+                            assets.insert(&id, made);
+                            self.screens.insert(key.clone(), id.clone());
+                            id
+                        }
+                    }
+                } else {
+                    board.editing.clone()
+                };
+                let _ = world.set_property(board.part, "MeshId", Value::String(model));
+                board.shown = key;
+            }
+        }
+    }
 }
 
 #[cfg(test)]
