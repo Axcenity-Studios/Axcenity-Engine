@@ -57,7 +57,7 @@ pub struct Region {
 }
 
 /// How far each side of a panel gap its soft dark band reaches, metres.
-const SEAM_SHADE: f64 = 0.009;
+const SEAM_SHADE: f64 = 0.007;
 
 impl Region {
     /// A painted panel, 4 mm from its neighbours with a dark return.
@@ -226,6 +226,80 @@ pub fn skin(grid: &Grid, region: impl Fn(usize, usize) -> Option<Region>) -> Mes
             m
         }
     };
+    // A grid point, past an end mirrored back over it.
+    let point = |i: isize, j: isize| {
+        let fold = |k: isize, n: usize| {
+            if k < 0 {
+                (-k, true)
+            } else if k > n as isize - 1 {
+                (2 * (n as isize - 1) - k, true)
+            } else {
+                (k, false)
+            }
+        };
+        let ((i, mi), (j, mj)) = (fold(i, s), fold(j, r));
+        let p = grid.at(i as usize, j as usize);
+        if mi || mj {
+            DVec3::new(-p.x, p.y, p.z)
+        } else {
+            p
+        }
+    };
+    // Which way, and how far per unit of gap, a region's corner at grid
+    // point (i, j) steps back from the region's edges there: square off a
+    // straight edge and mitred at a corner, so the gap is as wide all
+    // along. None where the edges can't tell (regions meeting at a point).
+    let gap_step = |i: usize, j: usize, key: (Look, u16), p: DVec3, n: DVec3| {
+        let (ii, jj) = (i as isize, j as isize);
+        // The four edges out of the point, each with the cells either side.
+        // Only an edge with the region on one side only is its edge: a
+        // straight edge gives two in line, a corner two at an angle.
+        let edges = [
+            ((ii + 1, jj), (ii, jj - 1), (ii, jj)),
+            ((ii - 1, jj), (ii - 1, jj - 1), (ii - 1, jj)),
+            ((ii, jj + 1), (ii - 1, jj), (ii, jj)),
+            ((ii, jj - 1), (ii - 1, jj - 1), (ii, jj - 1)),
+        ];
+        let mut outs: Vec<DVec3> = Vec::new();
+        for (to, a, b) in edges {
+            let (Some((ca, ma)), Some((cb, mb))) = (cell(a.0, a.1), cell(b.0, b.1)) else {
+                continue;
+            };
+            let (ka, kb) = (
+                ca.map(|c| c.key()) == Some(key),
+                cb.map(|c| c.key()) == Some(key),
+            );
+            if ka == kb {
+                continue;
+            }
+            let along = point(to.0, to.1) - p;
+            let Some(along) = (along - n * along.dot(n)).try_normalize() else {
+                continue;
+            };
+            let inside = if ka {
+                centroid(a.0, a.1, ma)
+            } else {
+                centroid(b.0, b.1, mb)
+            } - p;
+            let mut m = n.cross(along);
+            if m.dot(inside) < 0.0 {
+                m = -m;
+            }
+            outs.push(m);
+        }
+        let step = match outs.as_slice() {
+            [a, b] => {
+                let c = a.dot(*b).max(-0.5);
+                (*a + *b) / (1.0 + c)
+            }
+            _ => return None,
+        };
+        Some(if p.x.abs() < 1e-7 {
+            DVec3::new(0.0, step.y, step.z)
+        } else {
+            step
+        })
+    };
     // Each region's copy of a grid point.
     let moved = |i: usize, j: usize, key: (Look, u16), region: &Region| -> DVec3 {
         let p = grid.at(i, j);
@@ -245,6 +319,9 @@ pub fn skin(grid: &Grid, region: impl Fn(usize, usize) -> Option<Region>) -> Mes
         }
         let mut at = p - n * region.inset;
         if boundary && region.gap > 0.0 {
+            if let Some(step) = gap_step(i, j, key, p, n) {
+                return at + step * (region.gap / 2.0);
+            }
             let tangent = inward - n * inward.dot(n);
             let tangent = if p.x.abs() < 1e-7 {
                 DVec3::new(0.0, tangent.y, tangent.z)

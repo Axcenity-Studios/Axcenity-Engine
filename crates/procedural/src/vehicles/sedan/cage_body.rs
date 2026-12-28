@@ -227,11 +227,11 @@ fn side_column(z: f64) -> [DVec3; ROWS] {
         abs(w * 0.5, FLOOR),
         side(-0.08, FLOOR + 0.005),
         side(-0.045, SILL),
-        side(-0.034, 0.30),
-        side(-0.006, 0.41),
-        side(-0.017, 0.56),
-        side(0.009, crease),
-        side(-0.010, crease + (b - crease) * 0.6),
+        side(-0.03, 0.31),
+        side(0.004, 0.43),
+        side(-0.022, 0.58),
+        side(0.016, crease),
+        side(-0.012, crease + (b - crease) * 0.6),
         side(-0.048, b),
         rim,
         glass(
@@ -283,13 +283,13 @@ fn face_column(at: DVec3, out: DVec3, face: &[DVec2; 8], hub_z: f64) -> [DVec3; 
 /// face and its shelf, the grille's face leaning back, the bonnet's lip.
 const FRONT_FACE: [DVec2; 8] = [
     DVec2::new(-0.13, 0.20),
-    DVec2::new(-0.01, 0.28),
-    DVec2::new(0.0, 0.42),
-    DVec2::new(-0.05, 0.47),
-    DVec2::new(-0.06, 0.525),
-    DVec2::new(-0.105, 0.655),
-    DVec2::new(-0.155, 0.745),
-    DVec2::new(-0.225, 0.79),
+    DVec2::new(-0.01, 0.26),
+    DVec2::new(0.0, 0.50),
+    DVec2::new(-0.045, 0.545),
+    DVec2::new(-0.06, 0.59),
+    DVec2::new(-0.10, 0.665),
+    DVec2::new(-0.15, 0.745),
+    DVec2::new(-0.22, 0.79),
 ];
 
 /// Round the tail, rows 3 to 10: the lower lip, the bumper's face and
@@ -300,9 +300,9 @@ const REAR_FACE: [DVec2; 8] = [
     DVec2::new(0.012, 0.56),
     DVec2::new(-0.05, 0.60),
     DVec2::new(-0.065, 0.645),
-    DVec2::new(-0.13, 0.85),
-    DVec2::new(-0.17, 0.965),
-    DVec2::new(-0.235, 1.035),
+    DVec2::new(-0.11, 0.85),
+    DVec2::new(-0.098, 0.975),
+    DVec2::new(-0.20, 1.03),
 ];
 
 fn column(st: Station) -> [DVec3; ROWS] {
@@ -565,10 +565,19 @@ const TAIL_LAMP_SIDE: f64 = 0.12;
 /// The lamps' feet and tops, as rows: each runs along one row, so its
 /// edge is clean, and rises round the corner with the row itself, so
 /// the lamp sweeps up into the wing or quarter and narrows there.
-pub(in super::super) const HEADLAMP_FOOT: f64 = 7.5;
+pub(in super::super) const HEADLAMP_FOOT: f64 = 8.25;
 const HEADLAMP_TOP: f64 = 9.75;
-const TAIL_LAMP_FOOT: f64 = 7.375;
-const TAIL_LAMP_TOP: f64 = 9.0;
+const TAIL_LAMP_FOOT: f64 = 8.0;
+/// Where the headlamp starts round the nose, and the grille's foot and
+/// top, as rows.
+const HEADLAMP_INNER: f64 = GRILLE_HALF + 0.005;
+pub(in super::super) const GRILLE_FOOT: f64 = 7.75;
+pub(in super::super) const GRILLE_TOP: f64 = 9.5;
+const TAIL_LAMP_TOP: f64 = 8.875;
+/// Where round the tail the boot lid's sides are, and how far onto the
+/// lid the tail lamps carry.
+const LID_SIDE: f64 = 0.44;
+const LID_LAMP: f64 = 0.27;
 
 /// The row in the middle of a cell.
 fn cell_v(j: usize) -> f64 {
@@ -670,24 +679,28 @@ fn region(built: &Built, i: usize, j: usize) -> Option<Region> {
     }
     Some(match zone {
         Zone::Front(a) => match v {
-            v if v < 4.0 => lip,
-            v if v < 4.85 && a < 0.5 => intake,
-            v if (3.95..4.9).contains(&v) && (0.62..0.84).contains(&a) => intake,
-            v if (6.25..9.3).contains(&v) && a < GRILLE_HALF => grille,
-            v if (HEADLAMP_FOOT..HEADLAMP_TOP).contains(&v) && a > GRILLE_HALF + 0.03 => headlamp,
+            v if v < 3.875 => lip,
+            v if v < 4.375 && a < 0.55 => intake,
+            v if v < 4.5 && (0.62..0.84).contains(&a) => intake,
+            v if (GRILLE_FOOT..GRILLE_TOP).contains(&v) && a < GRILLE_HALF => grille,
+            v if (HEADLAMP_FOOT..HEADLAMP_TOP).contains(&v) && a > HEADLAMP_INNER => headlamp,
             v if v >= 10.0 => paint(HOOD),
             v if v >= 9.0 && a > 0.9 => paint(FENDER),
             _ => paint(FRONT_BUMPER),
         },
         Zone::Rear(a) => match v {
             v if v < 4.0 => lip,
-            v if v < 6.6 => paint(REAR_BUMPER),
-            v if (7.25..8.45).contains(&v) && a < 0.19 => Region {
+            v if v < 6.625 => paint(REAR_BUMPER),
+            v if (7.0..7.875).contains(&v) && a < 0.2 => Region {
                 flange_look: Look::Paint,
-                ..Region::recessed(Look::Paint, PLATE, 0.012, Look::Paint)
+                ..Region::recessed(Look::Paint, PLATE, 0.022, Look::Paint)
             },
-            v if (TAIL_LAMP_FOOT..TAIL_LAMP_TOP).contains(&v) && a >= 0.42 => tail_lamp,
-            v if v >= TAIL_LAMP_TOP || a < 0.42 => paint(TRUNK),
+            v if (TAIL_LAMP_FOOT..TAIL_LAMP_TOP).contains(&v) && a >= LID_SIDE => tail_lamp,
+            v if (TAIL_LAMP_FOOT..TAIL_LAMP_TOP).contains(&v) && a >= LID_LAMP => Region {
+                panel: TAIL_LAMP_LID,
+                ..tail_lamp
+            },
+            v if v >= TAIL_LAMP_TOP || a < LID_SIDE => paint(TRUNK),
             _ => paint(QUARTER),
         },
         Zone::Side(z) => side_region(z, v, arch_top(z).is_some()),
@@ -736,7 +749,7 @@ fn side_region(z: f64, v: f64, arched: bool) -> Region {
         DOOR_FRAME.1,
     ]
     .iter()
-    .any(|e| (z - e).abs() < 0.022)
+    .any(|e| (z - e).abs() < 0.014)
         || glass_top(z) - belt(z) < 0.09;
     match v {
         _ if v < 3.0 => Region::plain(Look::Underbody, UNDER),
@@ -812,7 +825,9 @@ fn lamp_back(built: &Built, i: usize, j: usize) -> Option<Region> {
     let v = cell_v(j);
     match r.look {
         Look::HeadLens => Some(Region::sunk(Look::LampHousing, 30, 0.065)),
-        Look::TailLens if (7.875..8.5).contains(&v) => Some(Region::sunk(Look::TailGlow, 33, 0.03)),
+        Look::TailLens if (8.25..8.625).contains(&v) => {
+            Some(Region::sunk(Look::TailGlow, 33, 0.03))
+        }
         Look::TailLens => Some(Region::sunk(Look::TailHousing, 32, 0.05)),
         _ => None,
     }

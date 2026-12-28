@@ -126,7 +126,7 @@ pub fn sedan_trim() -> Mesh {
     // Door handles under the shoulder line: a grip standing off the door
     // between its two ends, over a dark cup pressed in for the fingers.
     for z in [-0.30, 0.62] {
-        let (p, n) = sedan::surface(Zone::Side(z), 6.7);
+        let (p, n) = sedan::surface(Zone::Side(z), 6.95);
         let along = n.cross(DVec3::Y).normalize();
         let up = along.cross(n).normalize();
         side.add(
@@ -144,31 +144,31 @@ pub fn sedan_trim() -> Mesh {
     }
     // The headlamps' two projectors each, deep in the dark housing: a
     // silvered bowl with a clear glass lens in a black ring.
-    for (a, v) in [(0.47, 8.55), (0.64, 8.7)] {
+    for (a, v) in [(0.47, 9.0), (0.6, 9.05)] {
         let (p, n) = sedan::surface(Zone::Front(a), v);
-        let base = p - n * 0.062;
+        let base = p - n * 0.05;
         let bowl = [
             DVec2::new(0.0, 0.0),
-            DVec2::new(0.0, 0.036),
-            DVec2::new(0.018, 0.038),
-            DVec2::new(0.03, 0.034),
+            DVec2::new(0.0, 0.0252),
+            DVec2::new(0.0126, 0.0266),
+            DVec2::new(0.021, 0.0238),
         ];
         let mut body = revolve(&bowl, 28, |_, _, _| 0.0);
         orient_x_to(&mut body, base, n);
         side.add(Look::LampChrome, body);
         let ring = [
-            DVec2::new(0.03, 0.034),
-            DVec2::new(0.034, 0.03),
-            DVec2::new(0.036, 0.024),
-            DVec2::new(0.03, 0.022),
+            DVec2::new(0.021, 0.0238),
+            DVec2::new(0.0238, 0.021),
+            DVec2::new(0.0252, 0.0168),
+            DVec2::new(0.021, 0.0154),
         ];
         let mut body = revolve(&ring, 28, |_, _, _| 0.0);
         orient_x_to(&mut body, base, n);
         side.add(Look::GlossBlack, body);
         let lens = [
-            DVec2::new(0.03, 0.023),
-            DVec2::new(0.042, 0.016),
-            DVec2::new(0.047, 0.0),
+            DVec2::new(0.021, 0.0161),
+            DVec2::new(0.0294, 0.0112),
+            DVec2::new(0.0329, 0.0),
         ];
         let mut body = revolve(&lens, 28, |_, _, _| 0.0);
         orient_x_to(&mut body, base, n);
@@ -190,10 +190,10 @@ pub fn sedan_trim() -> Mesh {
     }
     side.add(Look::RunningLamp, beam(&guide, &|_| 0.009, 0.012, DVec3::Z));
     // The tail lamps' light bars, behind their lenses.
-    for row in [8.0, 8.6] {
+    for row in [8.3, 8.6] {
         let bar: Vec<DVec3> = (0..=16)
             .map(|k| {
-                let a = 0.45 + 0.53 * k as f64 / 16.0;
+                let a = 0.29 + 0.69 * k as f64 / 16.0;
                 let (p, n) = sedan::surface(Zone::Rear(a), row);
                 p - n * 0.022
             })
@@ -237,15 +237,17 @@ pub fn sedan_trim() -> Mesh {
                 .collect();
             mesh.add(look, beam(&points, &|_| width, thick, DVec3::Z));
         };
-    for row in [4.2, 4.43, 4.66] {
-        bars(row, 0.026, 0.52, Look::BlackPlastic, 0.008, 0.03, &mut side);
+    for row in [4.12, 4.32] {
+        bars(row, 0.026, 0.55, Look::BlackPlastic, 0.008, 0.03, &mut side);
     }
     // The grille's slats, set back in its opening, with a bright strip
     // along its top.
     // Each slat runs on into the opening's side wall.
     let edge = sedan::GRILLE_HALF + 0.006;
-    for k in 0..6 {
-        let row = 6.55 + 0.5 * k as f64;
+    let slats = 7;
+    for k in 0..slats {
+        let row = sedan::GRILLE_FOOT
+            + (sedan::GRILLE_TOP - sedan::GRILLE_FOOT) * (k as f64 + 0.5) / slats as f64;
         bars(
             row,
             0.034,
@@ -257,7 +259,7 @@ pub fn sedan_trim() -> Mesh {
         );
     }
     bars(
-        9.36,
+        sedan::GRILLE_TOP + 0.08,
         -0.002,
         sedan::GRILLE_HALF,
         Look::Chrome,
@@ -269,8 +271,8 @@ pub fn sedan_trim() -> Mesh {
     // Number plates in their holders: the front one on the bumper bar
     // under the grille, the back one in its recess in the boot lid.
     let (front, front_out) = sedan::surface(Zone::Front(0.0), 4.75);
-    let (back, back_out) = sedan::surface(Zone::Rear(0.0), 7.85);
-    for (on, n) in [(front, front_out), (back - back_out * 0.012, back_out)] {
+    let (back, back_out) = sedan::surface(Zone::Rear(0.0), 7.44);
+    for (on, n) in [(front, front_out), (back - back_out * 0.022, back_out)] {
         // Square to the car, on its middle line.
         let (on, n) = (
             on * DVec3::new(0.0, 1.0, 1.0),

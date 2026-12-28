@@ -35,18 +35,18 @@ const ARCH_MIDDLE: f64 = 0.358;
 const ROOF_BACK: f64 = 0.95;
 /// Where the doors meet (inside the B-pillar), the rear door's trailing
 /// edge, and where the side glass stops at the C-pillar.
-const B_PILLAR: (f64, f64) = (-0.045, 0.075);
+const B_PILLAR: (f64, f64) = (-0.03, 0.05);
 const DOOR_BACK: f64 = 1.0;
 const GLASS_BACK: f64 = 1.55;
 /// The rear door's window frame, between its glass and the quarter glass.
-const DOOR_FRAME: (f64, f64) = (DOOR_BACK - 0.035, DOOR_BACK + 0.012);
+const DOOR_FRAME: (f64, f64) = (DOOR_BACK - 0.02, DOOR_BACK + 0.008);
 
 /// How far round the nose (0 the middle, 1 the side) the grille reaches
 /// and the headlamps start: on a station, so its edge is straight.
-pub const GRILLE_HALF: f64 = 0.316;
+pub const GRILLE_HALF: f64 = 0.33;
 
 pub mod cage_body;
-pub(super) use cage_body::HEADLAMP_FOOT;
+pub(super) use cage_body::{GRILLE_FOOT, GRILLE_TOP, HEADLAMP_FOOT};
 
 /// The panels, for gaps between them.
 mod panel {
@@ -74,6 +74,7 @@ mod panel {
     pub const DIFFUSER: u16 = 23;
     pub const GLASS_QUARTER: u16 = 24;
     pub const WINDOW_CHROME: u16 = 25;
+    pub const TAIL_LAMP_LID: u16 = 26;
 }
 
 /// Which part of the plan a station is in.
