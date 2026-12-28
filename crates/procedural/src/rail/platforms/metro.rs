@@ -34,7 +34,7 @@ const TILE: f64 = 0.03;
 /// The sign pylons: how far back from the edge, how far apart, how tall,
 /// how wide their faces toward the platform's ends are, and how deep.
 const PYLON_AT: f64 = 3.1;
-const PYLON_PITCH: f64 = 32.0;
+const PYLON_PITCH: f64 = 24.0;
 const PYLON_HEIGHT: f64 = 3.6;
 const PYLON_WIDE: f64 = 0.64;
 const PYLON_DEEP: f64 = 0.4;
@@ -44,7 +44,7 @@ const NAME_LONG: f64 = 1.9;
 const CONCRETE: Color3 = Color3::new(0.42, 0.41, 0.39);
 const GRANITE_GREY: Color3 = Color3::new(0.84, 0.82, 0.77);
 pub(super) const EDGE_GLOW: Color3 = Color3::new(1.0, 0.86, 0.62);
-const PYLON_DARK: Color3 = Color3::new(0.15, 0.15, 0.16);
+pub(super) const PYLON_DARK: Color3 = Color3::new(0.11, 0.09, 0.08);
 const PYLON_BAND: Color3 = Color3::new(0.0, 0.5, 0.52);
 
 /// The platform itself: its face, granite edge and its lights, tactile
@@ -160,19 +160,34 @@ pub(super) fn edge_lights(p: &Side) -> Body {
     body
 }
 
+/// How far along the line (units) each of `p`'s pylons stands, evenly
+/// about every `PYLON_PITCH` metres.
+pub(super) fn pylon_alongs(p: &Side) -> Vec<f64> {
+    let long = p.to - p.from;
+    let count = (long / u(PYLON_PITCH)).floor().max(1.0) as usize;
+    let pitch = long / count as f64;
+    (0..count)
+        .map(|k| p.from + pitch * (k as f64 + 0.5))
+        .collect()
+}
+
+/// Whether `along` is outside every stretch of `clear`.
+pub(super) fn is_clear(along: f64, clear: &[(f64, f64)]) -> bool {
+    clear.iter().all(|&(a, b)| along < a || along > b)
+}
+
 /// The sign pylons along a platform, each a tall dark post a little wider
 /// along the platform than across, a line-coloured band near its top and
 /// the station's name on both faces that look along the platform (none
 /// without a name).
-pub(super) fn pylons(p: &Side, path: &PathSettings, pieces: &mut Vec<Piece>) {
+pub(super) fn pylons(p: &Side, path: &PathSettings, clear: &[(f64, f64)], pieces: &mut Vec<Piece>) {
     let (mut posts, mut bands, mut names) = (Body::default(), Body::default(), Body::default());
     let name = path.station_name.trim();
     let face = (!name.is_empty()).then(|| crate::signs::faces::station_name(name));
-    let long = p.to - p.from;
-    let count = (long / u(PYLON_PITCH)).floor().max(1.0) as usize;
-    let pitch = long / count as f64;
-    for k in 0..count {
-        let along = p.from + pitch * (k as f64 + 0.5);
+    for along in pylon_alongs(p) {
+        if !is_clear(along, clear) {
+            continue;
+        }
         let (Some(foot), Some((way, out))) = (p.point(along, PYLON_AT, 0.0), p.axes(along)) else {
             continue;
         };

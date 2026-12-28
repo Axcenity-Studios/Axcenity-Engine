@@ -985,6 +985,21 @@ pub(crate) fn lay(
     Ok(())
 }
 
+/// Where the lines' own signs go at `path`'s station along `line`: see
+/// [`platforms::sign_spots`]. None but on an open railway with platforms.
+pub fn station_sign_spots(
+    path: &PathSettings,
+    line: &[DVec3],
+    closed: bool,
+) -> Vec<platforms::SignSpot> {
+    if path.surface != crate::paths::Surface::Track || closed || line.len() < 2 {
+        return Vec::new();
+    }
+    let length: f64 = line.windows(2).map(|p| flat(p[0], p[1])).sum();
+    let cant = Cant::new(path, line);
+    platforms::sign_spots(path, line, length, &cant)
+}
+
 /// The lights of `path`'s station along `line` (its points, `closed` for
 /// a ring), as SpotLights named StationLight in the TerrainPath `id`: an
 /// underground station's, hidden at the vault's foot and between the

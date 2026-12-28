@@ -96,6 +96,8 @@ const WALKWAY_GREY: Color3 = Color3::new(0.55, 0.54, 0.52);
 const WALKWAY_GLOW: Color3 = Color3::new(0.78, 0.72, 0.6);
 const STEPS: Color3 = Color3::new(0.24, 0.24, 0.25);
 const STAINLESS: Color3 = Color3::new(0.74, 0.74, 0.73);
+/// The escalators' side panels: dark bronze, as the photo's.
+const CLADDING: Color3 = Color3::new(0.09, 0.08, 0.07);
 const HANDRAIL: Color3 = Color3::new(0.05, 0.05, 0.05);
 
 /// The station's cross-section: the line's x (units right of it) of the
@@ -613,6 +615,19 @@ fn mezzanine(
     );
 }
 
+/// Where along the line the escalators stand (`from`, `to`: the
+/// station's stretch, units), a metre clear each way: kept free of lamps,
+/// pylons and benches.
+pub(super) fn escalator_clear((from, to): (f64, f64)) -> Vec<(f64, f64)> {
+    [(from, 1.0), (to, -1.0)]
+        .into_iter()
+        .map(|(end, inwards)| {
+            let (a, b) = escalator_span(end, inwards);
+            (a.min(b) - u(1.0), a.max(b) + u(1.0))
+        })
+        .collect()
+}
+
 /// Where a bank of escalators up to the mezzanine at `end` (its deck
 /// reaching `inwards` from it) starts on the platform and where it
 /// reaches the deck's edge, units along the line.
@@ -812,11 +827,18 @@ fn escalators(p: &Side, (start, end): (f64, f64), high: f64, pieces: &mut Vec<Pi
             &mut rails,
             shapes::tube(
                 &[
-                    low + up - DVec3::Y * u(0.1),
+                    // In from under the newel at the foot, round it...
+                    low + up * 0.72 + way * u(0.12),
+                    low + up * 0.78 - way * u(0.08),
+                    low + up - way * u(0.02),
                     low + up + way * u(0.12),
                     bend + up,
                     bend + up + slope * u(0.6) + DVec3::Y * u(0.05),
                     high + normal * u(0.98),
+                    // ...and round the top newel, back in under it.
+                    high + normal * u(0.98) + way * u(0.25),
+                    high + normal * u(0.82) + way * u(0.33),
+                    high + normal * u(0.72) + way * u(0.2),
                 ],
                 u(0.035),
                 8,
@@ -845,7 +867,7 @@ fn escalators(p: &Side, (start, end): (f64, f64), high: f64, pieces: &mut Vec<Pi
         pieces,
         "EscalatorBalustrades",
         sides,
-        (Material::Metal, STAINLESS),
+        (Material::Metal, CLADDING),
     );
     put(
         pieces,
@@ -879,13 +901,7 @@ pub(super) fn lights(
         return Vec::new();
     };
     // Where the escalators stand along the line, a metre clear each way.
-    let banks: Vec<(f64, f64)> = [(from, 1.0), (to, -1.0)]
-        .into_iter()
-        .map(|(end, inwards)| {
-            let (a, b) = escalator_span(end, inwards);
-            (a.min(b) - u(1.0), a.max(b) + u(1.0))
-        })
-        .collect();
+    let banks = escalator_clear((from, to));
     let clear = |along: f64| banks.iter().all(|&(a, b)| along < a || along > b);
     let mut lights = Vec::new();
     for p in sides {

@@ -22,6 +22,7 @@ mod canopies;
 mod furniture;
 mod looks;
 mod metro;
+mod metro_furniture;
 mod vault;
 
 use axcenity_core::{Color3, Material};
@@ -311,10 +312,17 @@ pub(super) fn lay(
     let Some((stretch, sides)) = sides(path, line, length, cant) else {
         return;
     };
+    // Where the escalators stand, kept clear of furniture.
+    let clear = if path.station_style == StationStyle::Underground {
+        vault::escalator_clear(stretch)
+    } else {
+        Vec::new()
+    };
     for platform in &sides {
         if path.station_style.metro() {
             metro::deck(platform, pieces);
-            metro::pylons(platform, path, pieces);
+            metro::pylons(platform, path, &clear, pieces);
+            metro_furniture::lay(platform, &clear, pieces);
         } else {
             deck(platform, pieces);
             fence(platform, pieces);
@@ -330,6 +338,78 @@ pub(super) fn lay(
             piece.collides = true;
         }
     }
+}
+
+/// Where a sign of the lines' own goes on a platform: which platform (in
+/// the order the path's `Platforms` gives them), what it's for
+/// (`ArrivalBoard`, `StationPylon`), the middle of its face or its foot
+/// (units, in the world), which way it looks, and its size (metres,
+/// across and up).
+pub struct SignSpot {
+    pub platform: usize,
+    pub name: &'static str,
+    pub at: DVec3,
+    pub facing: DVec3,
+    pub size: glam::DVec2,
+}
+
+/// The sign spots of `path`'s station along `line` (`length` units, its
+/// cant `cant`). A metro's arrival board is the face of the board on its
+/// frame (two faces, along the platform) and its pylon stands on the
+/// platform, clear of the escalators, near the station's start; a main
+/// line station's board stands just in front of the fence, 44% along,
+/// and its pylon 1.5 m before the platform, both facing the track.
+pub(super) fn sign_spots(
+    path: &PathSettings,
+    line: &[DVec3],
+    length: f64,
+    cant: &Cant,
+) -> Vec<SignSpot> {
+    let Some((stretch, sides)) = sides(path, line, length, cant) else {
+        return Vec::new();
+    };
+    let clear = if path.station_style == StationStyle::Underground {
+        vault::escalator_clear(stretch)
+    } else {
+        Vec::new()
+    };
+    let mut spots = Vec::new();
+    for (k, p) in sides.iter().enumerate() {
+        let mut spot = |name, at, facing, size| {
+            spots.push(SignSpot {
+                platform: k,
+                name,
+                at,
+                facing,
+                size,
+            })
+        };
+        if path.station_style.metro() {
+            for (at, facing, size) in metro_furniture::board_faces(p) {
+                spot("ArrivalBoard", at, facing, size);
+            }
+            // Past the escalators at the start, or 1.5 m in from it.
+            let along = clear
+                .iter()
+                .filter(|(a, _)| *a <= p.from + u(1.0))
+                .map(|&(_, b)| b + u(1.5))
+                .fold(p.from + u(1.5), f64::max);
+            if let (Some(at), Some((_, out))) = (p.point(along, 2.0, 0.0), p.axes(along)) {
+                spot("StationPylon", at, -out, glam::DVec2::new(0.6, 3.0));
+            }
+        } else {
+            let along = p.from + (p.to - p.from) * 0.44;
+            if let (Some(at), Some((_, out))) = (p.point(along, DEPTH - 0.12, 4.05), p.axes(along))
+            {
+                spot("ArrivalBoard", at, -out, glam::DVec2::new(1.6, 0.5));
+            }
+            let along = p.from - u(1.5);
+            if let (Some(at), Some((_, out))) = (p.point(along, 3.5, 0.0), p.axes(along)) {
+                spot("StationPylon", at, -out, glam::DVec2::new(0.6, 3.0));
+            }
+        }
+    }
+    spots
 }
 
 /// One of an underground station's lights: where it stands and which way
