@@ -331,10 +331,16 @@ def refine(model, report):
     divide_mesh(model, BODY, choose, report)
 
 
-def divide_mesh(model, node_name, choose, report):
+def divide_mesh(model, node_name, choose, report, keep_corners=False):
     """Divides the triangles of the node `node_name`'s mesh that
     `choose(bone names, each corner's main bone, triangles)` picks, with
-    its bones, texture coordinates and shapes (see the module's text)."""
+    its bones, texture coordinates and shapes (see the module's text).
+
+    With `keep_corners` the old corners stay where they are, in the rest
+    pose and in every shape: the surface is rounded by Loop's rules and
+    then moved back onto them, each new corner by the mean of its two old
+    corners' moves (`on_surface`), so the new corners lie on a rounded surface
+    through the old ones."""
     nodes = model.json["nodes"]
     node = next(n for n in nodes if n.get("name") == node_name and "mesh" in n)
     mesh = model.json["meshes"][node["mesh"]]
@@ -391,9 +397,21 @@ def divide_mesh(model, node_name, choose, report):
     # Each corner's place on the divided surface.
     new_place = np.concatenate([place, np.array([edge_place[m[2]] for m in mixes_of], dtype=np.int64)])
 
+    edge_ends = np.array(stencil.edges, dtype=np.int64).reshape(-1, 2)
+
+    def on_surface(values_by_place):
+        """Values per new place: Loop's, or with `keep_corners` moved back
+        onto the old places' own values."""
+        out = stencil.apply(values_by_place)
+        if keep_corners:
+            back = values_by_place - out[: len(places)]
+            out[: len(places)] = values_by_place
+            out[len(places):] += 0.5 * (back[edge_ends[:, 0]] + back[edge_ends[:, 1]])
+        return out
+
     def moved(values_by_place):
         """Every corner's value from values given per old place."""
-        return stencil.apply(values_by_place)[new_place]
+        return on_surface(values_by_place)[new_place]
 
     new_position = moved(places)
 
@@ -457,7 +475,7 @@ def divide_mesh(model, node_name, choose, report):
     # Normals: kept where nothing changed round a corner, worked out again
     # (over the welded surface, so seams don't show) where it did.
     welded_faces = new_place[faces]
-    place_points = stencil.apply(places)
+    place_points = on_surface(places)
     place_normals = normals_of(place_points, welded_faces, len(place_points))
     touched = np.zeros(len(place_points), dtype=bool)
     for f, out in enumerate(plan):
@@ -509,6 +527,9 @@ def divide_mesh(model, node_name, choose, report):
     report.update({"corners": [count, total], "triangles": [len(corners), len(faces)],
                    "divided": int(chosen.sum()), "moved_mm": round(float(
                        np.linalg.norm(new_position[:count] - position, axis=1).max() * 1000), 2)})
+    if added:
+        off = np.linalg.norm(new_position[count:] - 0.5 * (position[a_of] + position[b_of]), axis=1) * 1000
+        report["rounded_mm"] = [round(float(np.percentile(off, 95)), 2), round(float(off.max()), 2)]
 
 
 def change(path, check=False):
