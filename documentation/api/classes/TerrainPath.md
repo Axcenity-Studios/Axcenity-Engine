@@ -388,7 +388,7 @@ Units Apply sinks the ground in the strip's middle, rising smoothly to its edges
 TerrainPath.WheelTracks: boolean
 ```
 
-Whether Apply wears a dirt or gravel road (one that lays nothing, only its Layer's paint) into two ruts where the wheels run, 1.64 m apart and about 0.44 m wide, their edges ragged: they're painted with its Layer, sunk by Dip and 0.07 m more, and the strip between them only partly, so a GrassLayer growing by the ground there comes up thin and low, in patches, with grass beside the ruts too. Its shoulder isn't painted. Applying again wears it no further. Off by default.
+Whether Apply wears a dirt or gravel road (one that lays nothing, only its Layer's paint) into two ruts where the wheels run, 1.64 m apart and about 0.5 m wide, their edges ragged: they're painted with its Layer, sunk by Dip and 0.07 m more, and the strip between them only partly, so a GrassLayer growing by the ground there comes up thin and low, in patches, with grass beside the ruts too. Its shoulder isn't painted. Applying again wears it no further. Off by default.
 
 #### Camber
 
