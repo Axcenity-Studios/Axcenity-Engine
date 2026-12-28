@@ -416,7 +416,7 @@ impl CharacterWorkspace {
             Intent::Wear {
                 slot,
                 item: Some(_),
-            } if slot.contains("hair") => Some(React::Hair),
+            } if slot.contains("hair") || slot == "beard" => Some(React::Hair),
             Intent::Wear { item: Some(_), .. }
             | Intent::SetItemVariant { .. }
             | Intent::SetItemMaterial {
