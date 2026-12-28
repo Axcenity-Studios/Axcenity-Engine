@@ -6082,6 +6082,31 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::PlanOpening,
+        "PorchLight",
+        "A light beside a door in an outside wall (`PlanPorchLight`), its top just under the door's top, that really shines (free PointLights or SpotLights named PorchLight, made with the door): None (the default), Lantern (a coach lantern hung off the wall on a plate and arm, 42 cm tall, on the side the door opens from, a clear bulb with a glowing filament inside its glass), Lanterns (one either side), Cylinder (a 28 cm up-and-down cylinder washing the wall with two soft beams) or Cylinders. The lights are warm white and cast shadows, so they don't shine into the house, and are on from dusk to dawn (while Lighting's sun stands under about 5°) and off by day. A light that would run off the wall or into another opening is left out.",
+    ),
+    (
+        ClassName::PlanOpening,
+        "Doorbell",
+        "A doorbell beside a door's casing on the side it opens from, 1.22 m (48 in) up (`PlanDoorbell`): None (the default), Button (a narrow plate with a lit push button) or Video (a video doorbell, its camera over its button).",
+    ),
+    (
+        ClassName::PlanOpening,
+        "HouseNumber",
+        "The house number put up beside a door, on the side away from its doorbell, in figures 12.7 cm (5 in) tall cut from flat metal and standing off the wall, painted FixtureColor. Its figures are drawn and anything else leaves a gap; up to 8 characters. Empty (the default) for none.",
+    ),
+    (
+        ClassName::PlanOpening,
+        "Mailbox",
+        "A wall mailbox beside a door, under its house number: a box 38 cm wide with a steeply sloping lid on a hinge along the wall and two newspaper hooks, painted FixtureColor. False by default.",
+    ),
+    (
+        ClassName::PlanOpening,
+        "FixtureColor",
+        "The paint of a door's porch lights, house number and mailbox. Near black by default.",
+    ),
+    (
+        ClassName::PlanOpening,
         "WindowType",
         "How a window opens (`PlanWindowType`): Fixed (the default, glass in the frame), Casement (sashes hinged at their sides swinging out: one on its Hinge side, or a pair when Leaves is 2), Awning (one sash hinged at its top), DoubleHung (two sashes one over the other) or Sliding (two side by side). The panes split each sash's glass. Open stands a casement's or awning's sashes open, up to 90 degrees. Every kind but Fixed opens and closes in Play (IsOpen): casements and awnings swing out to SwingAngle, a double-hung window slides its lower sash up and a sliding one slides its inside sash across. Arched-top, Circle and Free windows keep fixed glass.",
     ),
@@ -6707,7 +6732,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::PlanFence,
         "Style",
-        "How it's built (`PlanFenceStyle`): Picket (the default: pointed 1x4 pickets 2 1/2 inches apart on two rails, posts with flat caps, posts at most 8 ft apart), Privacy (dog-eared 1x6 boards tight together on three rails, the posts behind them), Ranch (three 1x6 boards on the posts' faces), SplitRail (rough split rails 10 ft long through split posts), Metal (ornamental aluminium: square pickets with spear tops through three rails, posts at most 6 ft apart; black unless its Material is Metal) or ChainLink (galvanized 2 inch woven wire diamonds on round pipe posts at most 10 ft apart, under a pipe top rail; galvanized unless its Material is Metal, when its Color is the vinyl coating's).",
+        "How it's built (`PlanFenceStyle`): Picket (the default: pointed 1x4 pickets 2 1/2 inches apart on two rails, posts with flat caps, posts at most 8 ft apart), Privacy (dog-eared 1x6 boards tight together on three rails, the posts behind them), Ranch (three 1x6 boards on the posts' faces), SplitRail (rough split rails 10 ft long through split posts), Metal (ornamental aluminium: square pickets with spear tops through three rails, posts at most 6 ft apart; black unless its Material is Metal), ChainLink (galvanized 2 inch woven wire diamonds on round pipe posts at most 10 ft apart, under a pipe top rail; galvanized unless its Material is Metal, when its Color is the vinyl coating's), or a garden wall: BrickWall (one brick thick in the Red brick wall finish, piers at most 10 ft apart, a tile creasing and brick on edge coping, stone caps, a stone ball on each gate pier, a boarded gate), StoneWall (18 inches of mortared Fieldstone, cope stones on edge, stone piers at its ends, turns and gates, a five-bar gate) or StuccoWall (rendered block in the Stucco finish, pilasters at most 10 ft apart, a precast cap, an ornamental metal gate). A wall is laid in its finish tinted by Color, unless Material or MaterialVariant names another.",
     ),
     (
         ClassName::PlanFence,

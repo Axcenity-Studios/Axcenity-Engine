@@ -306,6 +306,17 @@ pub const LAYOUTS: &[Layout] = &[
                     ("KickplateModel", tr_key("Kickplate model")),
                 ],
             ),
+            // What's by a door outside.
+            (
+                tr_key("By the door"),
+                &[
+                    ("PorchLight", tr_key("Porch light")),
+                    ("Doorbell", tr_key("Doorbell")),
+                    ("HouseNumber", tr_key("House number")),
+                    ("Mailbox", tr_key("Mailbox")),
+                    ("FixtureColor", tr_key("Fixture color")),
+                ],
+            ),
             (
                 tr_key("Glass"),
                 &[

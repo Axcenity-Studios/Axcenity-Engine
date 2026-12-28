@@ -340,13 +340,46 @@ impl Piece {
     }
 }
 
+/// Units across and up a square of bricks, stones or form panels is
+/// ([`Relief::Units`]): each square its own block, so each drops out to
+/// the flat picture under it by itself once the camera is
+/// [`RELIEF_DRAWN`] from its middle (`drawn_near_only` in `lib.rs`),
+/// before a 1 cm joint is thinner than a pixel and the joints alias into
+/// arcs across a wall from further off (2026-12-25). 2.8 m: 1.4 m
+/// squares were four times the parts, and a street of 20 brick houses
+/// took 4.6 times the draws and the scene's CPU time of one block a face.
+pub const RELIEF_TILE: f32 = 8.0;
+
+/// How far from a square's middle, in units, its bricks or stones are
+/// drawn ([`RELIEF_TILE`]): 7 m, so they go between about 5 and 9 m off,
+/// fading out over the last tenth. Past it a square costs no draw at all
+/// (`Model::drawn_within`).
+pub const RELIEF_DRAWN: f32 = 20.0;
+
+/// How far from its middle a relief block drawn with the material file
+/// `file` is drawn ([`axcenity_assets::Model::drawn_within`]):
+/// [`RELIEF_DRAWN`] for a finish's whose relief is its units (bricks,
+/// stones, blocks, a [`RELIEF_TILE`] square a block), 0 (as far as its
+/// size on screen keeps it) for the rest, a face a block: siding's
+/// courses read from further off.
+pub(crate) fn relief_drawn_within(file: Option<&str>) -> f32 {
+    let units = Finish::ALL.into_iter().any(|finish| {
+        matches!(finish.relief(), Some(Relief::Units { .. }))
+            && finish
+                .material_file()
+                .is_some_and(|own| Some(own.as_str()) == file)
+    });
+    if units { RELIEF_DRAWN } else { 0.0 }
+}
+
 /// `relief` on the skin `pieces` of one face, drawn as `look` (theirs):
-/// one block, or none when nothing of it fits on them.
+/// one block, a block a [`RELIEF_TILE`] square for units, or none when
+/// nothing of it fits on them.
 pub(in crate::floor_plan) fn relief_block(
     relief: Relief,
     pieces: &[Block],
     look: &Look,
-) -> Option<Block> {
+) -> Vec<Block> {
     let Look::Part {
         material,
         color,
@@ -354,21 +387,44 @@ pub(in crate::floor_plan) fn relief_block(
         ..
     } = look
     else {
-        return None;
+        return Vec::new();
     };
-    let mut body = Body::default();
     // Not on a corner's post (`cladding::skin`), too narrow to carry any.
-    for piece in pieces
+    let pieces: Vec<Piece> = pieces
         .iter()
         // Boxes only: a shaped hole's fill is a mesh (`openings::shaped`).
         // Nor on the wedges round a sharp corner.
         .filter(|block| matches!(block.look, Look::Part { wedge: false, .. }))
         .map(Piece::of)
         .filter(|piece| piece.to - piece.from >= 0.05)
-    {
-        relief_on(&mut body, relief, &piece);
+        .collect();
+    tiled(relief, &pieces)
+        .into_iter()
+        .filter_map(|body| of_body("Relief", body, *material, *color, variant.clone()))
+        .collect()
+}
+
+/// `relief` over `pieces`: one body, or one a [`RELIEF_TILE`] square for
+/// units, each unit in the square its middle is in.
+fn tiled(relief: Relief, pieces: &[Piece]) -> Vec<Body> {
+    if !matches!(relief, Relief::Units { .. }) {
+        let mut body = Body::default();
+        for piece in pieces {
+            relief_on(&mut body, relief, piece);
+        }
+        return vec![body];
     }
-    of_body("Relief", body, *material, *color, variant.clone())
+    let Relief::Units { set, out, bevel } = relief else {
+        unreachable!("units only, from here")
+    };
+    let mut squares = std::collections::BTreeMap::new();
+    for piece in pieces {
+        units::lay(&mut squares, Some(RELIEF_TILE), piece, set, (out, bevel));
+    }
+    squares
+        .into_values()
+        .filter(|body| !body.indices.is_empty())
+        .collect()
 }
 
 /// `relief` over `piece`, added to `body`.
@@ -435,7 +491,18 @@ fn relief_on(body: &mut Body, relief: Relief, piece: &Piece) {
                 along(body, piece, &section);
             }
         }
-        Relief::Units { set, out, bevel } => units::lay(body, piece, set, out, bevel),
+        Relief::Units { set, out, bevel } => {
+            let mut bodies = std::collections::BTreeMap::new();
+            units::lay(&mut bodies, None, piece, set, (out, bevel));
+            if let Some(laid) = bodies.remove(&(0, 0)) {
+                let first = body.positions.len() as u32;
+                body.positions.extend(laid.positions);
+                body.normals.extend(laid.normals);
+                body.uvs.extend(laid.uvs);
+                body.indices.extend(laid.indices.iter().map(|i| i + first));
+                body.pieces.extend(laid.pieces);
+            }
+        }
     }
 }
 
@@ -517,11 +584,13 @@ pub(in crate::floor_plan) fn face_finish(
         .into_iter()
         .collect();
     if let Some(relief) = relief {
-        let mut body = Body::default();
         let k = outline.len();
         let cuts = (0..k).map(|i| [outline[i], outline[(i + 1) % k]]).collect();
-        relief_on(&mut body, relief, &Piece { cuts, ..piece });
-        out.extend(of_body("Relief", body, *material, *color, variant.clone()));
+        out.extend(
+            tiled(relief, &[Piece { cuts, ..piece }])
+                .into_iter()
+                .filter_map(|body| of_body("Relief", body, *material, *color, variant.clone())),
+        );
     }
     out
 }
@@ -861,6 +930,42 @@ mod tests {
         }
     }
 
+    /// `blocks` (a relief's squares) as one, its points where they were.
+    fn one(blocks: Vec<Block>) -> Option<Block> {
+        let first = blocks.first()?;
+        let mut body = Body::default();
+        for block in &blocks {
+            let Look::Swept(swept) = &block.look else {
+                panic!("{:?}", block.look);
+            };
+            let base = body.positions.len() as u32;
+            let at = |p: &[f32; 3]| (block.center + Vec3::from(*p)).to_array();
+            body.positions.extend(swept.body.positions.iter().map(at));
+            body.normals.extend(&swept.body.normals);
+            body.uvs.extend(&swept.body.uvs);
+            body.indices
+                .extend(swept.body.indices.iter().map(|i| i + base));
+            body.pieces.extend(
+                swept
+                    .body
+                    .pieces
+                    .iter()
+                    .map(|piece| piece.iter().map(at).collect()),
+            );
+        }
+        let Look::Swept(swept) = &first.look else {
+            unreachable!()
+        };
+        Some(Block {
+            center: Vec3::ZERO,
+            look: Look::Swept(Arc::new(Swept {
+                body,
+                ..(**swept).clone()
+            })),
+            ..first.clone()
+        })
+    }
+
     fn body_of(block: &Block) -> (Vec<Vec3>, &Body) {
         let Look::Swept(swept) = &block.look else {
             panic!("{:?}", block.look);
@@ -878,7 +983,12 @@ mod tests {
     fn lap_siding_courses_overlap_down_the_piece_and_stop_at_its_edges() {
         let piece = skin_piece();
         let relief = Finish::LapSiding.relief().unwrap();
-        let block = relief_block(relief, std::slice::from_ref(&piece), &piece.look).unwrap();
+        let block = one(relief_block(
+            relief,
+            std::slice::from_ref(&piece),
+            &piece.look,
+        ))
+        .unwrap();
         assert_eq!(block.name, "Relief");
         let Look::Swept(swept) = &block.look else {
             unreachable!()
@@ -928,11 +1038,11 @@ mod tests {
             (Finish::BoardAndBatten, 0.01),
             (Finish::MetalCladding, 0.25),
         ] {
-            let block = relief_block(
+            let block = one(relief_block(
                 finish.relief().unwrap(),
                 std::slice::from_ref(&piece),
                 &piece.look,
-            )
+            ))
             .unwrap();
             let (points, body) = body_of(&block);
             // Every 0.5 along the 4 units, each from the piece's foot to
@@ -972,7 +1082,12 @@ mod tests {
         let relief = Finish::Wainscoting.relief().unwrap();
         // The piece stops at 2.5, under the rail's top (2.6): the rail is
         // cut there.
-        let block = relief_block(relief, std::slice::from_ref(&piece), &piece.look).unwrap();
+        let block = one(relief_block(
+            relief,
+            std::slice::from_ref(&piece),
+            &piece.look,
+        ))
+        .unwrap();
         let (points, _) = body_of(&block);
         assert!(
             points
@@ -985,7 +1100,7 @@ mod tests {
             size: Vec3::new(4.0, 1.5, 0.16),
             ..piece.clone()
         };
-        assert!(relief_block(relief, &[low], &piece.look).is_none());
+        assert!(relief_block(relief, &[low], &piece.look).is_empty());
         // Finishes without depth have none.
         assert!(Finish::Stucco.relief().is_none());
         assert!(Finish::FloralWallpaper.relief().is_none());

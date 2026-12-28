@@ -149,6 +149,10 @@ pub fn grow(recipe: &TreeRecipe, variant: u32) -> Skeleton {
     }
 }
 
+/// The share of a level's dead stubs (below its `bare_below`) that have
+/// rotted away altogether.
+const DEAD_STUBS_GONE: f32 = 0.3;
+
 /// How many segments a limb `length` units long is cut into: at least 3,
 /// unless that would make them shorter than `least` units (a short, thick
 /// stub's rings would overlap), then 2.
@@ -258,9 +262,11 @@ fn branch(
     let t = if terminal {
         1.0
     } else if let Some((tier, _, _, tiers)) = whorl {
-        // A tier's limbs all start at about one height.
-        (start + (end - start) * ((tier as f32 + 0.5 + jitter * 0.15) / tiers as f32))
-            .clamp(0.0, 1.0)
+        // A tier's limbs all start at about one height, the tiers closer
+        // together toward the end as far as `crowding` says.
+        let along = ((tier as f32 + 0.5 + jitter * 0.15) / tiers as f32).clamp(0.0, 1.0);
+        let along = 1.0 - (1.0 - along).powf(1.0 + level.crowding.max(0.0));
+        (start + (end - start) * along).clamp(0.0, 1.0)
     } else {
         (start + (end - start) * ((i as f32 + 0.5 + jitter) / count)).clamp(0.0, 1.0)
     };
@@ -284,15 +290,27 @@ fn branch(
     // stub bends only as much as that part of the whole limb would.
     let mut kept = 1.0;
     if broken {
-        // Snapped off somewhere along its first half.
-        kept = rng.range(0.2, 0.55);
+        // Snapped off somewhere along its first half; a shaded-out dead
+        // limb rots back shorter still.
+        kept = if bare {
+            rng.range(0.08, 0.3)
+        } else {
+            rng.range(0.2, 0.55)
+        };
         length *= kept;
+    }
+    // Dead stubs rot away unevenly: some are gone, the rest thinner than
+    // the living limbs and set at odd angles, not neat pairs.
+    if bare && rng.unit() < DEAD_STUBS_GONE {
+        return None;
     }
     let cap = parent_radius * 0.9;
     // A terminal limb starts as thick as its parent's tip, so the two read
     // as one limb.
     let radius = if terminal {
         parent_radius * 0.9
+    } else if bare {
+        (parent_radius * level.radius * 0.6).min(cap)
     } else {
         (parent_radius * level.radius).min(cap)
     };
@@ -307,8 +325,16 @@ fn branch(
         return None;
     }
     // Turned round its parent by the roll, from a side that doesn't twist
-    // with the parent's own direction.
-    let side = parent_direction.any_orthonormal_vector();
+    // with the parent's own direction: on a leaning parent, from the side
+    // that turns a limb level (so a roll of 180 lays twigs left and right
+    // in one level plane on every bough, not upright on some, which seen
+    // edge on looked bare).
+    let up = Vec3::Y - parent_direction * parent_direction.y;
+    let side = if parent_direction.y.abs() < 0.95 {
+        up.normalize()
+    } else {
+        parent_direction.any_orthonormal_vector()
+    };
     let roll = match whorl {
         // Evenly round the parent in each tier, each tier turned on from
         // the one below.
@@ -322,6 +348,8 @@ fn branch(
     let angle = if terminal {
         // Nearly straight on, as a leader carries on its limb.
         rng.range(5.0, 15.0)
+    } else if bare {
+        level.angle + rng.range(-1.0, 1.0) * level.angle_spread.max(25.0)
     } else {
         level.angle + rng.range(-1.0, 1.0) * level.angle_spread
     }
