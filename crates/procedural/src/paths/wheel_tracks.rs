@@ -1,0 +1,83 @@
+//! Wheel tracks (`WheelTracks`): a dirt or gravel road worn into two ruts
+//! where the wheels run, as a farm track is, with the ground's own grass
+//! left between and beside them. Apply paints the road's layer fully in
+//! the ruts, their edges ragged and wandering from place to place, and
+//! only partly between them, so a GrassLayer growing by the ground under
+//! it ([`LayerThreshold`](crate::paths)) comes up thin and low there, in
+//! patches that don't repeat along the road; and sinks the ruts into the
+//! ground.
+
+use axcenity_core::units::METRES_PER_UNIT;
+use axcenity_terrain::noise::{Noise, smoothstep};
+use glam::Vec2;
+
+/// `metres` in units.
+const fn m(metres: f32) -> f32 {
+    metres / METRES_PER_UNIT as f32
+}
+
+/// Units from the middle to each rut's middle: wheels 1.64 m apart, as a
+/// car's or a pickup's are.
+pub const TRACK_HALF: f32 = m(0.82);
+/// Units from a rut's middle to its edge: 0.5 m wide, a tyre and the
+/// wander of the wheels in it.
+pub const RUT_HALF: f32 = m(0.25);
+/// Units over which a rut's edge fades into the ground beside it.
+const RUT_FADE: f32 = m(0.12);
+/// How far a rut's edge goes in and out from place to place, a share of
+/// [`RUT_HALF`].
+const RAGGED: f32 = 0.45;
+/// Units the ruts wander in and out together over a few metres, as the
+/// wheels that wore them did.
+const WANDER: f32 = m(0.06);
+/// Units a rut sinks below the ground between and beside the ruts, on
+/// top of the road's `Dip`.
+pub const RUT_SINK: f32 = m(0.07);
+/// The share of the road's layer worn into the strip between the ruts,
+/// give or take [`MIDDLE_PATCHES`] from place to place: grass growing by
+/// its usual 0.3 threshold comes up a little thinner and lower there in
+/// patches, its ground still green (more and it reads as bare earth from
+/// above, as the ground under thin grass takes less of its colour).
+const MIDDLE_WORN: f32 = 0.62;
+const MIDDLE_PATCHES: f32 = 0.12;
+/// The share worn just outside a rut, and the units past its edge over
+/// which that eases to none.
+const OUTSIDE_WORN: f32 = 0.7;
+const OUTSIDE_WEAR: f32 = m(0.4);
+const SEED: u64 = 0x2_7EAC_C500_0001;
+
+/// 0 to 1: how much of a rut's depth the ground `away` units from the
+/// road's middle has (the same all along, so Apply keeps the ground under
+/// it smooth).
+pub fn rut(away: f32) -> f32 {
+    1.0 - smoothstep(
+        RUT_HALF * 0.5,
+        RUT_HALF + RUT_FADE,
+        (away - TRACK_HALF).abs(),
+    )
+}
+
+/// 0 to 1: how much of the road's layer is worn into the ground `away`
+/// units from its middle at world `at` (X, Z): all of it in the ruts, out
+/// to their ragged edges, most of it between them and less and less
+/// beside them.
+pub fn worn(away: f32, at: Vec2) -> f32 {
+    let noise = Noise::new(SEED);
+    let ragged = noise
+        .fbm(at.x / m(0.4), at.y / m(0.4), 3, 0.55, 2.0)
+        .clamp(-1.0, 1.0);
+    let wander = noise.offset(1).get(at.x / m(6.0), at.y / m(6.0));
+    let patches = noise
+        .offset(2)
+        .fbm(at.x / m(1.2), at.y / m(1.2), 3, 0.5, 2.0)
+        .clamp(-1.0, 1.0);
+    let edge = RUT_HALF * (1.0 + RAGGED * ragged);
+    let from = (away - TRACK_HALF - wander * WANDER).abs();
+    let in_rut = 1.0 - smoothstep(edge, edge + RUT_FADE, from);
+    let beside = if away < TRACK_HALF {
+        MIDDLE_WORN + MIDDLE_PATCHES * patches
+    } else {
+        OUTSIDE_WORN * (1.0 - smoothstep(edge, edge + OUTSIDE_WEAR, from)) * (0.8 + 0.2 * patches)
+    };
+    in_rut.max(beside).clamp(0.0, 1.0)
+}

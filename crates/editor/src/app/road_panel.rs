@@ -168,6 +168,9 @@ pub(crate) struct RoadOptions {
     pub wear: f64,
     /// 0 to 1: how much of that wear is tyres' (wheel paths, skids).
     pub tire_wear: f64,
+    /// A dirt or gravel road worn into two ruts, grass thin between them
+    /// (`procedural::paths::wheel_tracks`).
+    pub wheel_tracks: bool,
 }
 
 impl Default for RoadOptions {
@@ -370,6 +373,7 @@ impl RoadOptions {
                 .and_then(|v| v.as_number())
                 .unwrap_or(0.5)
                 .clamp(0.0, 1.0),
+            wheel_tracks: on("WheelTracks"),
         }
     }
 
@@ -566,6 +570,7 @@ impl RoadOptions {
             ),
             ("Wear", Value::Number(self.wear)),
             ("TireWear", Value::Number(self.tire_wear)),
+            ("WheelTracks", Value::Bool(self.wheel_tracks)),
         ]
     }
 
@@ -1732,6 +1737,21 @@ fn look_options(ui: &mut egui::Ui, options: &mut RoadOptions, start: &RoadOption
         });
         options.layer = if dirt { "Dirt" } else { "Gravel" }.to_owned();
         ui.end_row();
+        if options.for_traffic() {
+            setting(
+                ui,
+                tr("Wheel tracks"),
+                "WheelTracks",
+                tr(
+                    "Two ruts worn where the wheels run, with the grass thin and low between \
+                     them, like a farm track. Apply wears them into the ground.",
+                ),
+                &mut options.wheel_tracks,
+                &start.wheel_tracks,
+            );
+            crate::widgets::toggle(ui, &mut options.wheel_tracks);
+            ui.end_row();
+        }
     }
 }
 
