@@ -178,6 +178,7 @@ fn every_message() -> Vec<Message> {
                 holes: vec![false, true],
                 water: vec![0.75, -1.0],
                 grass: vec![[0, 0, 200, 0, 0, 0, 0, 0], [0; 8]],
+                mown: vec![0, 170],
                 foliage: vec![crate::WireFoliage {
                     source: "plant:Bush".to_owned(),
                     x: 0.5,
