@@ -8,7 +8,7 @@
 
 use axcenity_core::{Color3, Material};
 use axcenity_mesh_edit::profile::Body;
-use glam::DVec3;
+use glam::{DVec2, DVec3};
 
 use super::super::interior::quad;
 use super::super::looks;
@@ -23,15 +23,14 @@ use super::{
 use crate::street_kit::{Part, shapes};
 use axcenity_assets::{AlphaMode, Channel, ChannelTexture, ModelMaterial};
 
-const WALLS: Color3 = Color3::new(0.45, 0.455, 0.46);
-const CEILINGS: Color3 = Color3::new(0.74, 0.74, 0.73);
-const LIGHTS: Color3 = Color3::new(1.0, 0.97, 0.9);
+const WALLS: Color3 = Color3::new(0.84, 0.84, 0.82);
+const CEILINGS: Color3 = Color3::new(0.88, 0.885, 0.885);
+const LIGHTS: Color3 = Color3::new(0.97, 0.98, 1.0);
 const FRAMES: Color3 = Color3::new(0.3, 0.31, 0.32);
 const POLES: Color3 = Color3::new(0.78, 0.79, 0.8);
 const DISPLAYS: Color3 = Color3::new(0.02, 0.02, 0.025);
 const BULKHEADS: Color3 = Color3::new(0.66, 0.67, 0.68);
 const CARDS: Color3 = Color3::new(0.93, 0.93, 0.9);
-const WINDOW_RUBBER: Color3 = Color3::new(0.03, 0.03, 0.035);
 
 /// The inside of the side walls out from the middle below the waist,
 /// the ceiling's height at the walls and along the middle, metres.
@@ -90,9 +89,24 @@ const SIGN_Y: (f64, f64) = (0.55, 0.71);
 const SIGN_X: (f64, f64) = (0.25, 0.41);
 /// The saloon's lamps along each ceiling strip: each about this long,
 /// with this gap between.
-const LAMP: f64 = 1.16;
-const LAMP_GAP: f64 = 0.12;
-const KICKS: Color3 = Color3::new(0.34, 0.35, 0.36);
+const LAMP: f64 = 1.8;
+const LAMP_GAP: f64 = 0.05;
+/// Where the side walls round over into the ceiling's slopes: from this
+/// height on the wall to [`SHOULDER_IN`] of the way down the slope from
+/// the flat middle.
+const SHOULDER: f64 = DOOR_TOP;
+const SHOULDER_IN: f64 = 0.75;
+/// The light strips across the slope, as fractions from the flat middle
+/// toward the wall: narrow, at the ceiling's edge by the shoulder.
+const STRIP: (f64, f64) = (0.44, 0.69);
+/// How far the kick ledge along the foot of the walls stands out.
+const LEDGE: f64 = 0.07;
+/// The end doors' window: half across, and from and to over the rail
+/// top.
+const END_WINDOW: f64 = 0.25;
+const END_WINDOW_Y: (f64, f64) = (1.78, 2.62);
+const KICKS: Color3 = Color3::new(0.3, 0.31, 0.32);
+const GANGWAY: Color3 = Color3::new(0.05, 0.05, 0.055);
 const JOINTS: Color3 = Color3::new(0.2, 0.2, 0.21);
 
 /// The inside of the side wall at height `y`: upright to the waist, then
@@ -217,12 +231,41 @@ pub(super) fn layout(cab: bool) -> Saloon {
     let mut from = x0;
     for &(a, b) in &doors {
         wall(&mut room, (from, a), (FLOOR, low));
-        wall(&mut room, (from, a), (high, CEILING));
-        wall(&mut room, (a, b), (DOOR_TOP, CEILING));
+        wall(&mut room, (from, a), (high, SHOULDER));
         from = b;
     }
     wall(&mut room, (from, x1), (FLOOR, low));
-    wall(&mut room, (from, x1), (high, CEILING));
+    wall(&mut room, (from, x1), (high, SHOULDER));
+    // Each doorway's sides and head, closing the wall's hollow back to the
+    // leaves' track (the leaves run on outside it), and its threshold.
+    for &(a, b) in &doors {
+        for s in [-1.0, 1.0] {
+            for (x, facing) in [(a, 1.0), (b, -1.0)] {
+                for (ya, yb) in [(FLOOR, WAIST), (WAIST, DOOR_TOP)] {
+                    quad(
+                        &mut room,
+                        [
+                            DVec3::new(x, ya, s * wall_at(ya)),
+                            DVec3::new(x, ya, s * (side_at(ya) - 0.034)),
+                            DVec3::new(x, yb, s * (side_at(yb) - 0.034)),
+                            DVec3::new(x, yb, s * wall_at(yb)),
+                        ],
+                        DVec3::X * facing,
+                    );
+                }
+            }
+            quad(
+                &mut room,
+                [
+                    DVec3::new(a, DOOR_TOP, s * wall_at(DOOR_TOP)),
+                    DVec3::new(b, DOOR_TOP, s * wall_at(DOOR_TOP)),
+                    DVec3::new(b, DOOR_TOP, s * (side_at(DOOR_TOP) - 0.034)),
+                    DVec3::new(a, DOOR_TOP, s * (side_at(DOOR_TOP) - 0.034)),
+                ],
+                -DVec3::Y,
+            );
+        }
+    }
     let mut gaps: Vec<(f64, f64)> = side_windows(cab)
         .into_iter()
         .filter(|w| w.1 < x1)
@@ -284,18 +327,57 @@ pub(super) fn layout(cab: bool) -> Saloon {
         );
     }
     let mut bulkheads = Body::default();
+    let (mut end_glass, mut end_frames, mut gangways) =
+        (Body::default(), Body::default(), Body::default());
     for (x, facing) in [(x0, 1.0), (x1, -1.0)] {
-        // An end door (to the next car, or the cab), a little proud.
+        // An end door (to the next car, or the cab), a little proud, round
+        // a window in a dark frame; the dim gangway beyond it.
         let x = x + facing * 0.012;
-        shapes::add(
-            &mut bulkheads,
-            shapes::mbox(
-                [x - 0.01, FLOOR, -0.42],
-                [x + 0.01, DOOR_TOP - 0.05, 0.42],
-                0.005,
-                false,
-            ),
-        );
+        let (w, (wy0, wy1)) = (END_WINDOW, END_WINDOW_Y);
+        for (a, b) in [
+            ([-0.42, FLOOR], [0.42, wy0]),
+            ([-0.42, wy1], [0.42, DOOR_TOP - 0.05]),
+            ([-0.42, wy0], [-w, wy1]),
+            ([w, wy0], [0.42, wy1]),
+        ] {
+            shapes::add(
+                &mut bulkheads,
+                shapes::mbox(
+                    [x - 0.01, b[1].min(a[1]), a[0]],
+                    [x + 0.01, b[1].max(a[1]), b[0]],
+                    0.004,
+                    false,
+                ),
+            );
+        }
+        let f = 0.03;
+        for (a, b) in [
+            ([-w - f, wy0 - f], [w + f, wy0]),
+            ([-w - f, wy1], [w + f, wy1 + f]),
+            ([-w - f, wy0], [-w, wy1]),
+            ([w, wy0], [w + f, wy1]),
+        ] {
+            shapes::add(
+                &mut end_frames,
+                shapes::mbox(
+                    [x - 0.016, a[1], a[0]],
+                    [x + 0.016, b[1], b[0]],
+                    0.006,
+                    false,
+                ),
+            );
+        }
+        let pane = |x: f64| {
+            [
+                DVec3::new(x, wy0, -w),
+                DVec3::new(x, wy0, w),
+                DVec3::new(x, wy1, w),
+                DVec3::new(x, wy1, -w),
+            ]
+        };
+        quad(&mut end_glass, pane(x), DVec3::X * facing);
+        let behind = x - facing * 0.1;
+        quad(&mut gangways, pane(behind), DVec3::X * facing);
     }
     // The floor, a lighter strip down the aisle and across each doorway.
     let mut floors = Body::default();
@@ -323,7 +405,12 @@ pub(super) fn layout(cab: bool) -> Saloon {
     );
     for &(a, b) in &doors {
         for s in [-1.0, 1.0] {
-            strip(&mut aisle, (a, b), (s * (AISLE_EDGE - 0.04), s * WALL));
+            // Out to the leaves, a threshold.
+            strip(
+                &mut aisle,
+                (a, b),
+                (s * (AISLE_EDGE - 0.04), s * (HALF_WIDTH - 0.005)),
+            );
         }
     }
     // The ceiling: flat down the middle, sloping down to the walls, the
@@ -347,26 +434,65 @@ pub(super) fn layout(cab: bool) -> Saloon {
     for s in [-1.0, 1.0] {
         let normal =
             DVec3::new(0.0, -(wall_top - flat), -s * (CEILING_MIDDLE - CEILING)).normalize();
+        // On the slope, `t` of the way from the flat middle to the wall.
+        let slope = |t: f64| {
+            DVec2::new(
+                flat + (wall_top - flat) * t,
+                CEILING_MIDDLE + (CEILING - CEILING_MIDDLE) * t,
+            )
+        };
+        let foot = slope(SHOULDER_IN);
         quad(
             &mut ceiling,
             [
                 DVec3::new(x0, CEILING_MIDDLE, s * flat),
                 DVec3::new(x1, CEILING_MIDDLE, s * flat),
-                DVec3::new(x1, CEILING, s * wall_top),
-                DVec3::new(x0, CEILING, s * wall_top),
+                DVec3::new(x1, foot.y, s * foot.x),
+                DVec3::new(x0, foot.y, s * foot.x),
             ],
             normal,
         );
-        // The diffuser down most of the slope, just under it, lit.
-        let along = |t: f64| {
-            DVec3::new(
-                0.0,
-                CEILING_MIDDLE + (CEILING - CEILING_MIDDLE) * t,
-                s * (flat + (wall_top - flat) * t),
-            ) + normal * 0.012
+        // The shoulder: the wall rounding over into the slope, a curve
+        // from the wall's top to the slope's foot about their corner,
+        // smooth shaded.
+        let (top, corner) = (
+            DVec2::new(wall_at(SHOULDER), SHOULDER),
+            DVec2::new(wall_top, CEILING),
+        );
+        let curve = |t: f64| {
+            let point = top * (1.0 - t) * (1.0 - t) + corner * 2.0 * t * (1.0 - t) + foot * t * t;
+            let way = (corner - top) * (1.0 - t) + (foot - corner) * t;
+            // Square to the curve, in toward the aisle and down.
+            let way = way.normalize();
+            (point, DVec3::new(0.0, -way.x.abs(), -s * way.y.abs()))
         };
-        // Separate lamps, as on the real cars, a short gap between each.
-        let (p, q) = (along(0.08), along(0.7));
+        const BENDS: usize = 8;
+        for k in 0..BENDS {
+            let (a, na) = curve(k as f64 / BENDS as f64);
+            let (b, nb) = curve((k + 1) as f64 / BENDS as f64);
+            quad(
+                &mut ceiling,
+                [
+                    DVec3::new(x0, a.y, s * a.x),
+                    DVec3::new(x1, a.y, s * a.x),
+                    DVec3::new(x1, b.y, s * b.x),
+                    DVec3::new(x0, b.y, s * b.x),
+                ],
+                (na + nb).normalize(),
+            );
+            let n = ceiling.normals.len();
+            for (k, nv) in [na, na, nb, nb].into_iter().enumerate() {
+                ceiling.normals[n - 4 + k] = [nv.x as f32, nv.y as f32, nv.z as f32];
+            }
+        }
+        // The diffusers: narrow strips at the ceiling's edge, just under
+        // the slope, lit.
+        let along = |t: f64| {
+            let p = slope(t);
+            DVec3::new(0.0, p.y, s * p.x) + normal * 0.012
+        };
+        // Long lamps, as on the real cars, a short break between each.
+        let (p, q) = (along(STRIP.0), along(STRIP.1));
         let (run0, run1) = (x0 + 0.25, x1 - 0.25);
         let n = ((run1 - run0 + LAMP_GAP) / (LAMP + LAMP_GAP))
             .round()
@@ -557,14 +683,6 @@ pub(super) fn layout(cab: bool) -> Saloon {
                 let chair = chairs
                     .iter()
                     .any(|&((p, q), side)| side == s && edge > p - 0.3 && edge < q + 0.3);
-                on_wall(
-                    &mut kicks,
-                    span((0.0, PANEL - 0.2)),
-                    (0.0, KICK),
-                    s,
-                    0.004,
-                    flip,
-                );
                 on_wall(&mut displays, span(DISPLAY_X), DISPLAY_Y, s, 0.012, flip);
                 let grow = |(p, q): (f64, f64), by: f64| (p - by, q + by);
                 on_wall(
@@ -599,6 +717,24 @@ pub(super) fn layout(cab: bool) -> Saloon {
             }
         }
     }
+    // The kick ledge: a boxed run of dark steel along the foot of each
+    // wall between the doorways, its top a shelf.
+    let mut from = x0;
+    for &(a, b) in doors.iter().chain([(x1, x1)].iter()) {
+        for s in [-1.0, 1.0] {
+            let (zi, zo) = (s * (WALL - LEDGE), s * WALL);
+            shapes::add(
+                &mut kicks,
+                shapes::mbox(
+                    [from, FLOOR - 0.01, zi.min(zo)],
+                    [a, FLOOR + KICK, zi.max(zo)],
+                    0.01,
+                    false,
+                ),
+            );
+        }
+        from = b;
+    }
     // A joint under each pillar between windows.
     let windows: Vec<(f64, f64)> = side_windows(cab).into_iter().filter(|w| w.1 < x1).collect();
     for w in windows.windows(2) {
@@ -608,28 +744,12 @@ pub(super) fn layout(cab: bool) -> Saloon {
                 on_wall(
                     &mut joints,
                     (x - 0.004, x + 0.004),
-                    (0.05, WINDOW_BOTTOM - FLOOR - 0.03),
+                    (KICK, WINDOW_BOTTOM - FLOOR - 0.03),
                     s,
                     0.002,
                     false,
                 );
             }
-        }
-    }
-    for &(a, b) in &doors {
-        let c = (a + b) / 2.0;
-        // The display over the doorway, leaning out from the wall's top.
-        for s in [-1.0, 1.0] {
-            let z = s * (wall_at(CEILING) - 0.02);
-            shapes::add(
-                &mut displays,
-                shapes::mbox(
-                    [c - 0.48, DOOR_TOP + 0.01, z.min(z - s * 0.04)],
-                    [c + 0.48, CEILING - 0.005, z.max(z - s * 0.04)],
-                    0.008,
-                    false,
-                ),
-            );
         }
     }
     // The grab rails overhead, the car's length either side of the
@@ -667,18 +787,30 @@ pub(super) fn layout(cab: bool) -> Saloon {
             x += 1.1;
         }
     }
-    // A display high on each end wall, facing down the car.
+    // A display high on each end wall over the door, facing down the
+    // car: a dark case, and its face (CarEndSigns) where the line's next
+    // stop shows.
+    let mut end_signs = Body::default();
     for (x, facing) in [(x0, 1.0), (x1, -1.0)] {
         let x = x + facing * 0.03;
+        let (y0, y1) = (DOOR_TOP - 0.02, DOOR_TOP + 0.11);
         shapes::add(
             &mut displays,
-            shapes::mbox(
-                [x - 0.02, DOOR_TOP - 0.02, -0.55],
-                [x + 0.02, DOOR_TOP + 0.13, 0.55],
-                0.008,
-                false,
-            ),
+            shapes::mbox([x - 0.02, y0, -0.5], [x + 0.02, y1, 0.5], 0.008, false),
         );
+        let face = x + facing * 0.021;
+        quad(
+            &mut end_signs,
+            [
+                DVec3::new(face, y0 + 0.02, -facing * 0.46),
+                DVec3::new(face, y0 + 0.02, facing * 0.46),
+                DVec3::new(face, y1 - 0.02, facing * 0.46),
+                DVec3::new(face, y1 - 0.02, -facing * 0.46),
+            ],
+            DVec3::X * facing,
+        );
+        let n = end_signs.uvs.len();
+        end_signs.uvs[n - 4..].copy_from_slice(&[[0.0, 1.0], [1.0, 1.0], [1.0, 0.0], [0.0, 0.0]]);
     }
     let looked = |name, body, material, color| Part::new(name, body, material, color);
     let textured = |image, tint: f32, roughness| ModelMaterial {
@@ -700,7 +832,12 @@ pub(super) fn layout(cab: bool) -> Saloon {
     let (bars, handles) = seating.steel.draw();
     let fittings = std::mem::take(&mut seating.steel.fittings);
     let parts = vec![
-        looked("CarInteriors", room, Material::SmoothPlastic, WALLS),
+        Part::finished("CarInteriors", room, {
+            // Bright, with a slight sheen.
+            let mut look = crate::sketch::material_look(Material::SmoothPlastic, WALLS);
+            look.roughness = 0.38;
+            look
+        }),
         looked(
             "CarBulkheads",
             bulkheads,
@@ -721,11 +858,22 @@ pub(super) fn layout(cab: bool) -> Saloon {
         }),
         looked("CarCeilingLights", light_body, Material::Neon, LIGHTS),
         looked("CarCards", cards, Material::SmoothPlastic, CARDS),
-        looked(
-            "CarWindowSurrounds",
-            window_rubber,
-            Material::Rubber,
-            WINDOW_RUBBER,
+        Part::finished("CarWindowSurrounds", window_rubber, super::rubber()),
+        Part::finished("CarEndDoorFrames", end_frames, super::stainless(FRAMES)),
+        Part::new("CarEndDoorGlass", end_glass, Material::Glass, super::GLASS),
+        looked("CarGangways", gangways, Material::SmoothPlastic, GANGWAY),
+        Part::finished(
+            "CarEndSigns",
+            end_signs,
+            ModelMaterial {
+                base_color: [1.0, 1.0, 1.0, 1.0],
+                base_color_texture: Some(looks::metro_end_sign()),
+                emissive: [1.0, 1.0, 1.0],
+                emissive_texture: Some(looks::metro_end_sign()),
+                metalness: 0.0,
+                roughness: 0.4,
+                ..ModelMaterial::default()
+            },
         ),
         Part::finished("CarSeats", seating.padded, seats),
         looked(

@@ -89,7 +89,7 @@ const BODY: Color3 = Color3::new(0.6, 0.605, 0.61);
 const ROOF: Color3 = Color3::new(0.42, 0.43, 0.44);
 const LINE: Color3 = Color3::new(0.0, 0.5, 0.52);
 const MASK: Color3 = Color3::new(0.03, 0.035, 0.04);
-const GLASS: Color3 = Color3::new(0.3, 0.36, 0.38);
+pub(super) const GLASS: Color3 = Color3::new(0.3, 0.36, 0.38);
 const RUBBER: Color3 = Color3::new(0.06, 0.06, 0.06);
 const DOORS: Color3 = Color3::new(0.62, 0.625, 0.63);
 const UNDER: Color3 = Color3::new(0.13, 0.13, 0.14);
@@ -369,6 +369,17 @@ pub(super) fn stainless(c: Color3) -> ModelMaterial {
     }
 }
 
+/// The windows' and doors' seals: plain smooth black rubber (the
+/// built-in Rubber's grain read as bark at this size).
+pub(super) fn rubber() -> ModelMaterial {
+    ModelMaterial {
+        base_color: [RUBBER.r, RUBBER.g, RUBBER.b, 1.0],
+        metalness: 0.0,
+        roughness: 0.55,
+        ..ModelMaterial::default()
+    }
+}
+
 /// The cab end's glossy black paint.
 pub(super) fn gloss_black() -> ModelMaterial {
     ModelMaterial {
@@ -507,7 +518,7 @@ fn leaf(x: f64, s: f64) -> Vec<Part> {
     vec![
         Part::finished("CarDoors", panel, stainless(DOORS)),
         Part::new("CarDoorGlass", glass, Material::Glass, GLASS),
-        Part::new("CarDoorRubbers", rubber, Material::Rubber, RUBBER),
+        Part::finished("CarDoorRubbers", rubber, self::rubber()),
     ]
 }
 
@@ -579,7 +590,7 @@ fn outside(cab: bool) -> Vec<Part> {
     }
     let mut parts = vec![
         Part::new("CarWindows", glass, Material::Glass, GLASS),
-        Part::new("CarWindowRubbers", rubber, Material::Rubber, RUBBER),
+        Part::finished("CarWindowRubbers", rubber, self::rubber()),
         Part::finished("CarWindowCorners", corners, brushed()),
         Part::new("CarLines", line, Material::SmoothPlastic, LINE),
         Part::new("CarSideSigns", signs, Material::SmoothPlastic, SIGNS),

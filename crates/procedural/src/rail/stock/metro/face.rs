@@ -14,7 +14,7 @@ use axcenity_mesh_edit::profile::Body;
 use glam::{DVec2, DVec3};
 
 use super::{
-    CORNER, GLASS, HALF_WIDTH, LAMPS, MASK_DEPTH, RUBBER, SIGNS, TAIL, UNDER, brushed, face_at,
+    CORNER, GLASS, HALF_WIDTH, LAMPS, MASK_DEPTH, SIGNS, TAIL, UNDER, brushed, face_at,
     face_normal, gloss_black, side_at,
 };
 use crate::street_kit::{Part, m, shapes};
@@ -481,7 +481,7 @@ pub(super) fn front() -> Vec<Part> {
         Part::finished("CarFaceDoors", door, gloss_black()),
         Part::new("CarWindscreens", glass, Material::Glass, GLASS),
         Part::new("CarFaceFrames", frames, Material::SmoothPlastic, FRAMES),
-        Part::new("CarFaceRubbers", rubber, Material::Rubber, RUBBER),
+        Part::finished("CarFaceRubbers", rubber, super::rubber()),
         Part::new("CarHeadsigns", sign, Material::SmoothPlastic, SIGNS),
         Part::new("CarFaceHandles", handles, Material::Metal, HANDLES),
         Part::new("CarAnticlimbers", steel, Material::Plastic, UNDER),

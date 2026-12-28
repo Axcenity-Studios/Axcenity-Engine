@@ -83,8 +83,8 @@ fn flute_map() -> Image {
     Image::new(FLUTE as u32, FLUTE as u32, rgba)
 }
 
-/// A metro saloon's floor: near-black rubber with small pale flecks,
-/// one tile.
+/// A metro saloon's floor: near-black rubber with small pale and
+/// coloured flecks, one tile.
 pub(super) fn metro_floor() -> Arc<Image> {
     static MADE: OnceLock<Arc<Image>> = OnceLock::new();
     MADE.get_or_init(|| Arc::new(paint(metro_floor_at))).clone()
@@ -445,19 +445,24 @@ fn brushed_at(i: usize, j: usize) -> [f64; 3] {
 }
 
 fn metro_floor_at(i: usize, j: usize) -> [f64; 3] {
-    // Near black, as the photographs' floors, with small pale flecks: most
-    // white and light grey, a few mid grey, very few rust or blue.
-    const BASE: [f64; 3] = [0.075, 0.072, 0.074];
+    // Near black, as the photographs' floors, with small flecks: most
+    // white and light grey, some mid grey, a few red, blue and ochre.
+    const BASE: [f64; 3] = [0.05, 0.05, 0.052];
     let fleck = noise(i, j, 6);
+    let kind = noise(i / 2, j / 2, 8);
     let mut c = BASE;
-    if fleck > 0.978 {
-        c = [0.78, 0.78, 0.76];
-    } else if fleck > 0.962 {
-        c = [0.5, 0.5, 0.5];
-    } else if fleck < 0.004 {
-        c = [0.42, 0.24, 0.2];
-    } else if fleck < 0.008 {
-        c = [0.28, 0.32, 0.45];
+    if fleck > 0.975 {
+        c = if kind < 0.12 {
+            [0.55, 0.16, 0.13]
+        } else if kind < 0.24 {
+            [0.2, 0.3, 0.55]
+        } else if kind < 0.32 {
+            [0.6, 0.48, 0.24]
+        } else {
+            [0.8, 0.8, 0.78]
+        };
+    } else if fleck > 0.958 {
+        c = [0.42, 0.42, 0.42];
     }
     let mottle = 0.96 + 0.08 * noise(i / 24, j / 24, 7);
     c.map(|v| v * mottle)
@@ -505,39 +510,57 @@ pub(super) fn metro_cloth_roughness() -> Arc<Image> {
     .clone()
 }
 
-/// A doorway screen's glass, printed: frosted squares on a grid, thick
-/// across its middle and thinning up and down, and on that band a frosted
-/// panel with our own plain mark on it (three bars, the longest on top), never
-/// an operator's. Across is from the aisle (left) to the wall; the rest
-/// of the glass clear, faintly tinted. Its alpha is how much it hides.
+/// A doorway screen's glass, printed: neat rows of small frosted
+/// rectangles, none near the top, growing and closing up toward the foot
+/// until they join, and across the middle a frosted panel with our own
+/// plain mark on it (three bars, the longest on top), never an
+/// operator's. Across is from the aisle (left) to the wall; the rest of
+/// the glass clear, faintly tinted. Its alpha is how much it hides; its
+/// mipmaps blend the rectangles to an even frost far off.
 pub(super) fn frosted_screen() -> Arc<Image> {
     static MADE: OnceLock<Arc<Image>> = OnceLock::new();
     MADE.get_or_init(|| {
-        // Fine: at 256 by 512 with 8-texel cells the print's squares
-        // showed a couple of centimetres across, coarse beside the photo's.
+        // About 1.5 mm a texel on a 0.75 by 1.16 m screen: a cell is a
+        // couple of centimetres, as the photographs' print.
         const W: usize = 512;
         const H: usize = 1024;
-        const CELL: usize = 6;
+        const CELL: usize = 16;
         let mut rgba = Vec::with_capacity(W * H * 4);
         let byte = |v: f64| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
         // The mark's panel, in the texture's own fractions.
         let (pu0, pu1, pv0, pv1) = (0.42, 0.68, 0.4, 0.55);
+        let smooth = |a: f64, b: f64, t: f64| {
+            let t = ((t - a) / (b - a)).clamp(0.0, 1.0);
+            t * t * (3.0 - 2.0 * t)
+        };
         for j in 0..H {
             for i in 0..W {
                 let (u, v) = ((i as f64 + 0.5) / W as f64, (j as f64 + 0.5) / H as f64);
-                let (ci, cj) = (i / CELL, j / CELL);
-                // Each cell's square: kept by how thick the print is there,
-                // its size a little different each time.
-                let band = (v - 0.45) / 0.24;
-                let thick = (0.06 + 0.9 * (-band * band).exp() - 0.1 * u).clamp(0.0, 1.0);
-                let size = CELL as f64 * (0.35 + 0.45 * noise(ci, cj, 21));
-                let (fi, fj) = ((i % CELL) as f64 + 0.5, (j % CELL) as f64 + 0.5);
-                let half = CELL as f64 / 2.0;
-                let inside = (fi - half).abs() < size / 2.0 && (fj - half).abs() < size / 2.0;
-                let mut c = [0.6, 0.66, 0.7, 0.06];
-                if inside && noise(ci, cj, 22) < thick {
-                    c = [0.92, 0.94, 0.95, 0.78];
-                }
+                // Each cell's rectangle, sized by how far down its row is,
+                // the same across the row: wider than tall, a texel's
+                // soft edge so it doesn't shimmer.
+                let row = ((j / CELL) as f64 + 0.5) * CELL as f64 / H as f64;
+                let dense = smooth(0.18, 0.97, row);
+                let (wide, tall) = (
+                    CELL as f64 * (0.25 + 0.8 * dense),
+                    CELL as f64 * (0.18 + 0.85 * dense),
+                );
+                let (fi, fj) = (
+                    (i % CELL) as f64 + 0.5 - CELL as f64 / 2.0,
+                    (j % CELL) as f64 + 0.5 - CELL as f64 / 2.0,
+                );
+                let cover = |d: f64, size: f64| (size / 2.0 - d.abs() + 0.5).clamp(0.0, 1.0);
+                let print = if dense > 0.02 {
+                    cover(fi, wide) * cover(fj, tall)
+                } else {
+                    0.0
+                };
+                let mut c = [
+                    0.6 + 0.32 * print,
+                    0.66 + 0.28 * print,
+                    0.7 + 0.25 * print,
+                    0.06 + 0.72 * print,
+                ];
                 // The panel and the mark on it.
                 let (pu, pv) = ((u - pu0) / (pu1 - pu0), (v - pv0) / (pv1 - pv0));
                 let round = 0.12;
@@ -564,6 +587,47 @@ pub(super) fn frosted_screen() -> Arc<Image> {
                     c[3] = 0.0;
                 }
                 rgba.extend([byte(c[0]), byte(c[1]), byte(c[2]), byte(c[3])]);
+            }
+        }
+        Arc::new(Image::new(W as u32, H as u32, rgba))
+    })
+    .clone()
+}
+
+/// A metro car's end display, lit: amber dots on black in one line of
+/// made-up letters, standing in for the next stop until the line's own
+/// words are shown there.
+pub(super) fn metro_end_sign() -> Arc<Image> {
+    static MADE: OnceLock<Arc<Image>> = OnceLock::new();
+    MADE.get_or_init(|| {
+        const W: usize = 512;
+        const H: usize = 64;
+        // A dot every 4 pixels; letters 5 dots by 7 with a dot between.
+        const DOT: usize = 4;
+        let mut rgba = Vec::with_capacity(W * H * 4);
+        let lit = |di: usize, dj: usize| {
+            let (letter, col) = (di / 6, di % 6);
+            let row = dj.wrapping_sub(4);
+            // Words of a few letters, a space between.
+            let word = letter % 6 == 5 || letter < 2 || letter > 122 / 6 - 2;
+            col < 5 && row < 7 && !word && noise(letter * 5 + col, row, 31) > 0.45
+        };
+        for j in 0..H {
+            for i in 0..W {
+                let (di, dj) = (i / DOT, j / DOT);
+                let (fi, fj) = (
+                    (i % DOT) as f64 + 0.5 - DOT as f64 / 2.0,
+                    (j % DOT) as f64 + 0.5 - DOT as f64 / 2.0,
+                );
+                let round = ((1.9 - (fi * fi + fj * fj).sqrt()) / 1.2).clamp(0.0, 1.0);
+                let on = if lit(di, dj) { round } else { 0.08 * round };
+                let byte = |v: f64| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
+                rgba.extend([
+                    byte(0.02 + 0.98 * on),
+                    byte(0.015 + 0.6 * on),
+                    byte(0.01 + 0.08 * on),
+                    255,
+                ]);
             }
         }
         Arc::new(Image::new(W as u32, H as u32, rgba))
@@ -611,6 +675,7 @@ mod tests {
             (metro_cloth_normal(), 4),
             (metro_cloth_roughness(), 2),
             (frosted_screen(), 2),
+            (metro_end_sign(), 2),
             (brushed(), 1),
             (flutes(), 2),
         ] {
