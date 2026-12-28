@@ -995,17 +995,58 @@ fn flashing(
             }
         }
     }
-    // Dull lead grey, one sheet for both: bare shiny Metal mirrors the sky
-    // and what's round it (a cricket facing the stack showed its brick).
-    let lead = Color3::new(0.47, 0.48, 0.49);
     let mut blocks = Vec::new();
     if !mesh.is_empty() {
-        blocks.push(mesh.block("ChimneyFlashing", Material::Plastic, lead, 0.0));
+        blocks.push(sheet_metal(mesh.block(
+            "ChimneyFlashing",
+            Material::Plastic,
+            FLASHING_TINT,
+            0.0,
+        )));
     }
     if !cricket.is_empty() {
-        blocks.push(cricket.block("ChimneyCricket", Material::Plastic, lead, 0.0));
+        blocks.push(sheet_metal(cricket.block(
+            "ChimneyCricket",
+            Material::Plastic,
+            FLASHING_TINT,
+            0.0,
+        )));
     }
     blocks
+}
+
+/// What the flashing's galvanized steel is tinted: a little darker than
+/// new, as flashing a few winters old is (so its flat apron
+/// doesn't mirror the sky as brightly as new zinc does).
+const FLASHING_TINT: Color3 = Color3::new(0.68, 0.69, 0.7);
+
+/// `block` (a flashing or a cricket) in the galvanized steel the
+/// roadside steel is drawn in (`road_props::GALVANIZED_MATERIAL`: zinc
+/// spangle, soft mottling, a dull sheen that varies with them, oxide runs
+/// down the picture), written into a project by the editor the first time
+/// a piece names it. Bare shiny Metal mirrored the sky and what's round it
+/// (a cricket facing the stack showed its brick), and a flat grey read as
+/// plastic. Its texture is laid on each face from where it is, U level
+/// along the face and V down it, one copy every `TILE_SIZE` units, so the
+/// pieces of a run share one sheet and its runs go down the slope.
+fn sheet_metal(mut block: Block) -> Block {
+    let center = block.center;
+    if let Look::Swept(swept) = &mut block.look {
+        let swept = Arc::make_mut(swept);
+        swept.variant = Some(crate::road_props::GALVANIZED_MATERIAL.to_owned());
+        let body = &mut swept.body;
+        for (uv, (p, n)) in body
+            .uvs
+            .iter_mut()
+            .zip(body.positions.iter().zip(&body.normals))
+        {
+            let (p, n) = (center + Vec3::from(*p), Vec3::from(*n));
+            let u = Vec3::Y.cross(n).try_normalize().unwrap_or(Vec3::X);
+            let down = u.cross(n);
+            *uv = [p.dot(u) / TILE_SIZE, p.dot(down) / TILE_SIZE];
+        }
+    }
+    block
 }
 
 /// The roof's height at `t` along a side, from the `roofed` samples (`t`
