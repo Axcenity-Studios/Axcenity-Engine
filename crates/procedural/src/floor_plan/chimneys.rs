@@ -67,6 +67,26 @@ const FLASH_UP: f32 = 0.15 / 0.35;
 const FLASH_OFF: f32 = 0.005 / 0.35;
 /// Counter-flashing's top steps up the stack a course at a time.
 const FLASH_STEP: f32 = COURSE;
+/// Step flashing up a side the roof climbs along: one small L piece per
+/// course of the covering, its leg this high up the stack (100 mm), each
+/// running on under the next by a head lap (50 mm), its low end standing
+/// this much farther out than its high end so it laps over the piece
+/// below (3 mm). Where the covering has no courses, pieces as long as an
+/// asphalt shingle's exposure (5 in).
+const STEP_LEG: f32 = 0.1 / 0.35;
+const STEP_HEADLAP: f32 = 0.05 / 0.35;
+const STEP_LAP_OUT: f32 = 0.003 / 0.35;
+const STEP_EXPOSURE: f32 = 0.127 / 0.35;
+/// How far each step piece's shading turns from square to the stack
+/// (radians, alternately one way and the other), so neighbouring pieces
+/// read apart as they do in daylight.
+const STEP_TURN: f32 = 0.12;
+/// Counter flashing over the legs: how far out from the stack's face it
+/// stands (10 mm), how far over the roof its foot stops (40 mm), and its
+/// foot kicked out to shed water (15 mm down, 6 mm out).
+const COUNTER_OFF: f32 = 0.01 / 0.35;
+const COUNTER_CLEAR: f32 = 0.04 / 0.35;
+const COUNTER_KICK: (f32, f32) = (0.015 / 0.35, 0.006 / 0.35);
 const APRON: f32 = 0.12 / 0.35;
 /// The apron on its downhill side, dressed down over the covering (250 mm).
 const APRON_FRONT: f32 = 0.25 / 0.35;
@@ -540,7 +560,14 @@ pub fn chimney_blocks(plan: &Plan, layout: &Layout, chimney: &Chimney) -> Vec<Bl
     }
     // Flashing where the roof meets it, and a cricket on its high side.
     if roof_high.is_some() {
-        blocks.extend(flashing(chimney, &faces, middle, along, out));
+        // The covering's courses, for the step flashing.
+        let exposure = plan
+            .roofs
+            .iter()
+            .map(|roof| roof.covering.courses())
+            .find(|&courses| courses > 0)
+            .map_or(STEP_EXPOSURE, |courses| TILE_SIZE / courses as f32);
+        blocks.extend(flashing(chimney, &faces, middle, along, out, exposure));
     }
     blocks
 }
@@ -726,15 +753,21 @@ fn rain_cap(foot: Vec2, at: f32, half: f32, turned: Quat) -> Vec<Block> {
     ]
 }
 
-/// Step flashing round the stack where the roof meets it, an apron over
-/// the roof below each side, and a cricket on the high side of a wide
-/// stack.
+/// Flashing round the stack where the roof meets it, as a roofer builds
+/// it: up each side the roof climbs along, step flashing, one small L
+/// piece per course of the covering (`exposure` up the slope), its foot
+/// under the course (so not drawn) and its leg up the stack; an apron
+/// over the roof below the downhill side and a pan behind the uphill one,
+/// each turned up the stack; over all of them a counter flashing let into
+/// the brick's bed joints, stepping up a course at a time with the roof;
+/// and a cricket on the high side of a wide stack.
 fn flashing(
     chimney: &Chimney,
     faces: &[RoofFace],
     middle: Vec2,
     along: Vec2,
     out: Vec2,
+    exposure: f32,
 ) -> Vec<Block> {
     let corners = chimney.corners(middle, along, out);
     let mut mesh = Mesh::default();
@@ -774,57 +807,192 @@ fn flashing(
             cricket.triangle([pa, ridge, tip], Vec3::Y);
             cricket.triangle([ridge, pb, tip], Vec3::Y);
         }
-        // Up the stack's face, following the roof along it, and out over
-        // the roof: on the downhill side dressed farther down over the
-        // covering and past the corners, as a front apron is.
         let downhill = uphill.is_some_and(|(facing, _)| facing < -0.7);
-        let (reach, past) = if downhill {
-            (APRON_FRONT, APRON)
-        } else {
-            (APRON, 0.0)
-        };
+        let behind = uphill.is_some_and(|(facing, _)| facing > 0.7);
         let side = (b - a).normalize_or_zero();
-        let mut low = Vec::new();
-        for k in 0..=samples {
-            let p = a.lerp(b, k as f32 / samples as f32);
-            let sideways = match k {
-                0 => -side * past,
-                k if k == samples => side * past,
-                _ => Vec2::ZERO,
+        let up = Vec3::new(normal.x, 0.0, normal.y);
+        // Along the side (0 to 1), where the roof is under it.
+        let roofed: Vec<(f32, f32)> = (0..=samples)
+            .filter_map(|k| {
+                let t = k as f32 / samples as f32;
+                roof_at(faces, a.lerp(b, t)).map(|h| (t, h))
+            })
+            .collect();
+        let at = |t: f32| a.lerp(b, t);
+        // `off` out from the face at `t`, and as far on round a corner at
+        // either end, so the pieces of two sides meet there over the
+        // brick's corner rather than leaving a slot of it showing.
+        let out_at = |t: f32, off: f32| {
+            let round = if t <= 1e-4 {
+                -1.0
+            } else if t >= 1.0 - 1e-4 {
+                1.0
+            } else {
+                0.0
             };
-            let o = p + normal * reach + sideways;
-            let (Some(h), apron) = (roof_at(faces, p), roof_at(faces, o)) else {
-                low.push(None);
-                continue;
+            at(t) + normal * off + side * off * round
+        };
+        let height = |t: f32| height_along(&roofed, t);
+        if downhill || behind {
+            // The apron below the stack (dressed farther down over the
+            // covering and past the corners) or the pan behind it: out
+            // over the roof, and turned up the stack's face.
+            let (reach, past) = if downhill {
+                (APRON_FRONT, APRON)
+            } else {
+                (APRON, 0.0)
             };
-            low.push(Some((p + side_face, h, o, apron.unwrap_or(h))));
+            let mut low = Vec::new();
+            for k in 0..=samples {
+                let p = a.lerp(b, k as f32 / samples as f32);
+                let sideways = match k {
+                    0 => -side * past,
+                    k if k == samples => side * past,
+                    _ => Vec2::ZERO,
+                };
+                let o = p + normal * reach + sideways;
+                let (Some(h), apron) = (roof_at(faces, p), roof_at(faces, o)) else {
+                    low.push(None);
+                    continue;
+                };
+                let round = match k {
+                    0 => -side * FLASH_OFF,
+                    k if k == samples => side * FLASH_OFF,
+                    _ => Vec2::ZERO,
+                };
+                low.push(Some((p + side_face + round, h, o, apron.unwrap_or(h))));
+            }
+            for pair in low.windows(2) {
+                let (Some((p0, h0, o0, a0)), Some((p1, h1, o1, a1))) = (pair[0], pair[1]) else {
+                    continue;
+                };
+                let top = h0.max(h1) + STEP_LEG;
+                mesh.quad(
+                    [
+                        Vec3::new(p0.x, h0 - 0.02, p0.y),
+                        Vec3::new(p1.x, h1 - 0.02, p1.y),
+                        Vec3::new(p1.x, top, p1.y),
+                        Vec3::new(p0.x, top, p0.y),
+                    ],
+                    up,
+                );
+                mesh.quad(
+                    [
+                        Vec3::new(p0.x, h0 + 0.008, p0.y),
+                        Vec3::new(p1.x, h1 + 0.008, p1.y),
+                        Vec3::new(o1.x, a1 + 0.008, o1.y),
+                        Vec3::new(o0.x, a0 + 0.008, o0.y),
+                    ],
+                    Vec3::Y,
+                );
+            }
+        } else if roofed.len() >= 2 {
+            // Step flashing: a piece per course, each from where its
+            // course starts up to where the next starts plus the head lap,
+            // its low end out over the piece below.
+            let course_of = |t: f32| -> f32 {
+                let p = at(t);
+                let Some(face) = face_at(faces, p) else {
+                    return 0.0;
+                };
+                up_slope_of(face, Vec3::new(p.x, height(t), p.y)) / exposure
+            };
+            let (first, last) = (roofed[0].0, roofed[roofed.len() - 1].0);
+            let mut breaks = vec![first];
+            for pair in roofed.windows(2) {
+                let (t0, t1) = (pair[0].0, pair[1].0);
+                let (c0, c1) = (course_of(t0), course_of(t1));
+                let (low, high) = (c0.min(c1), c0.max(c1));
+                let mut line = low.floor() + 1.0;
+                while line < high {
+                    breaks.push(t0 + (t1 - t0) * (line - c0) / (c1 - c0));
+                    line += 1.0;
+                }
+            }
+            breaks.push(last);
+            // Which way along the side is up the roof.
+            let climbs = height(last) >= height(first);
+            for (k, pair) in breaks.windows(2).enumerate() {
+                let (mut t0, mut t1) = (pair[0], pair[1]);
+                if t1 - t0 < 1e-4 {
+                    continue;
+                }
+                // Run on under the next piece up by the head lap.
+                let lap = STEP_HEADLAP / length.max(1e-3);
+                if climbs {
+                    t1 = (t1 + lap).min(last);
+                } else {
+                    t0 = (t0 - lap).max(first);
+                }
+                let off = |t: f32, high_end: bool| {
+                    out_at(t, FLASH_OFF + if high_end { 0.0 } else { STEP_LAP_OUT })
+                };
+                let (p0, p1) = (off(t0, !climbs), off(t1, climbs));
+                let (h0, h1) = (height(t0), height(t1));
+                let turn = if k % 2 == 0 { STEP_TURN } else { -STEP_TURN };
+                let lit = up * turn.cos() + Vec3::new(side.x, 0.0, side.y) * turn.sin();
+                mesh.smooth_quad(
+                    [
+                        Vec3::new(p0.x, h0 - 0.02, p0.y),
+                        Vec3::new(p1.x, h1 - 0.02, p1.y),
+                        Vec3::new(p1.x, h1 + STEP_LEG, p1.y),
+                        Vec3::new(p0.x, h0 + STEP_LEG, p0.y),
+                    ],
+                    [lit; 4],
+                );
+            }
         }
-        for pair in low.windows(2) {
-            let (Some((p0, h0, o0, a0)), Some((p1, h1, o1, a1))) = (pair[0], pair[1]) else {
-                continue;
-            };
-            let up = Vec3::new(normal.x, 0.0, normal.y);
-            // Its top tucked into a joint: level, stepping up a course at
-            // a time where the roof climbs along the side.
-            let top = on_joint(h0.max(h1) + FLASH_UP, FLASH_STEP);
-            mesh.quad(
-                [
-                    Vec3::new(p0.x, h0 - 0.02, p0.y),
-                    Vec3::new(p1.x, h1 - 0.02, p1.y),
-                    Vec3::new(p1.x, top, p1.y),
-                    Vec3::new(p0.x, top, p0.y),
-                ],
-                up,
-            );
-            mesh.quad(
-                [
-                    Vec3::new(p0.x, h0 + 0.008, p0.y),
-                    Vec3::new(p1.x, h1 + 0.008, p1.y),
-                    Vec3::new(o1.x, a1 + 0.008, o1.y),
-                    Vec3::new(o0.x, a0 + 0.008, o0.y),
-                ],
-                Vec3::Y,
-            );
+        // The counter flashing over them all: its top let into a bed
+        // joint, stepping up a course at a time as the roof climbs along
+        // the side, its foot following the roof a little over it and
+        // kicked out.
+        if roofed.len() >= 2 {
+            let top_at = |t: f32| on_joint(height(t) + FLASH_UP, FLASH_STEP);
+            let (first, last) = (roofed[0].0, roofed[roofed.len() - 1].0);
+            let mut breaks = vec![first];
+            for pair in roofed.windows(2) {
+                let ((t0, h0), (t1, h1)) = (pair[0], pair[1]);
+                let (y0, y1) = (h0 + FLASH_UP, h1 + FLASH_UP);
+                if (y1 - y0).abs() < 1e-6 {
+                    continue;
+                }
+                // Where it crosses each joint: there the top steps.
+                let (low, high) = (y0.min(y1), y0.max(y1));
+                let mut joint = on_joint(low, FLASH_STEP);
+                while joint < high {
+                    breaks.push(t0 + (t1 - t0) * (joint - y0) / (y1 - y0));
+                    joint += FLASH_STEP;
+                }
+            }
+            breaks.push(last);
+            breaks.sort_by(f32::total_cmp);
+            let (down, out_by) = (COUNTER_KICK.0, normal * COUNTER_KICK.1);
+            for pair in breaks.windows(2) {
+                let (t0, t1) = (pair[0], pair[1]);
+                if t1 - t0 < 1e-4 {
+                    continue;
+                }
+                let top = top_at((t0 + t1) / 2.0);
+                let (q0, q1) = (out_at(t0, COUNTER_OFF), out_at(t1, COUNTER_OFF));
+                let (f0, f1) = (
+                    height(t0) + COUNTER_CLEAR + down,
+                    height(t1) + COUNTER_CLEAR + down,
+                );
+                let point = |q: Vec2, y: f32| Vec3::new(q.x, y, q.y);
+                mesh.quad(
+                    [point(q0, f0), point(q1, f1), point(q1, top), point(q0, top)],
+                    up,
+                );
+                mesh.quad(
+                    [
+                        point(q0 + out_by, f0 - down),
+                        point(q1 + out_by, f1 - down),
+                        point(q1, f1),
+                        point(q0, f0),
+                    ],
+                    up - Vec3::Y,
+                );
+            }
         }
     }
     // Dull lead grey, one sheet for both: bare shiny Metal mirrors the sky
@@ -838,6 +1006,28 @@ fn flashing(
         blocks.push(cricket.block("ChimneyCricket", Material::Plastic, lead, 0.0));
     }
     blocks
+}
+
+/// The roof's height at `t` along a side, from the `roofed` samples (`t`
+/// and the height there, in order) either side of it.
+fn height_along(roofed: &[(f32, f32)], t: f32) -> f32 {
+    let Some(k) = roofed.iter().position(|&(at, _)| at >= t) else {
+        return roofed.last().map_or(0.0, |&(_, h)| h);
+    };
+    if k == 0 {
+        return roofed[0].1;
+    }
+    let ((t0, h0), (t1, h1)) = (roofed[k - 1], roofed[k]);
+    h0 + (h1 - h0) * ((t - t0) / (t1 - t0).max(1e-6))
+}
+
+/// How far up `face`'s slope `p` (on it) is from where its covering's
+/// courses start: as the covering lays them (`roofing.rs`, from the eave
+/// line less how far up it already is).
+fn up_slope_of(face: &RoofFace, p: Vec3) -> f32 {
+    let n = face.normal.normalize_or_zero();
+    let v = (Vec3::Y - n * n.y).normalize_or_zero();
+    (p - (face.eave[0] - v * face.climbed)).dot(v)
 }
 
 /// Faces (flat-shaded, or smooth with their own normals) gathered into

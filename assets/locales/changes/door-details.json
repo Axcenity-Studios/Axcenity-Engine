@@ -1,0 +1,90 @@
+{
+  "de": {
+    "By the door": "An der Tür",
+    "Doorbell": "Türklingel",
+    "Fixture color": "Farbe der Beschläge",
+    "House number": "Hausnummer",
+    "Mailbox": "Briefkasten",
+    "Porch light": "Eingangsleuchte"
+  },
+  "es": {
+    "By the door": "Junto a la puerta",
+    "Doorbell": "Timbre",
+    "Fixture color": "Color de los accesorios",
+    "House number": "Número de casa",
+    "Mailbox": "Buzón",
+    "Porch light": "Luz de entrada"
+  },
+  "fr": {
+    "By the door": "Près de la porte",
+    "Doorbell": "Sonnette",
+    "Fixture color": "Couleur des accessoires",
+    "House number": "Numéro de maison",
+    "Mailbox": "Boîte aux lettres",
+    "Porch light": "Applique d'entrée"
+  },
+  "it": {
+    "By the door": "Accanto alla porta",
+    "Doorbell": "Campanello",
+    "Fixture color": "Colore degli accessori",
+    "House number": "Numero civico",
+    "Mailbox": "Cassetta delle lettere",
+    "Porch light": "Luce d'ingresso"
+  },
+  "ja": {
+    "By the door": "ドアまわり",
+    "Doorbell": "ドアベル",
+    "Fixture color": "器具の色",
+    "House number": "番地表示",
+    "Mailbox": "郵便受け",
+    "Porch light": "玄関灯"
+  },
+  "ko": {
+    "By the door": "문 옆",
+    "Doorbell": "초인종",
+    "Fixture color": "부착물 색",
+    "House number": "집 번호",
+    "Mailbox": "우편함",
+    "Porch light": "현관등"
+  },
+  "pl": {
+    "By the door": "Przy drzwiach",
+    "Doorbell": "Dzwonek",
+    "Fixture color": "Kolor osprzętu",
+    "House number": "Numer domu",
+    "Mailbox": "Skrzynka na listy",
+    "Porch light": "Lampa przy wejściu"
+  },
+  "pt-BR": {
+    "By the door": "Junto à porta",
+    "Doorbell": "Campainha",
+    "Fixture color": "Cor dos acessórios",
+    "House number": "Número da casa",
+    "Mailbox": "Caixa de correio",
+    "Porch light": "Luz da entrada"
+  },
+  "ru": {
+    "By the door": "У двери",
+    "Doorbell": "Дверной звонок",
+    "Fixture color": "Цвет фурнитуры",
+    "House number": "Номер дома",
+    "Mailbox": "Почтовый ящик",
+    "Porch light": "Фонарь у входа"
+  },
+  "tr": {
+    "By the door": "Kapının yanında",
+    "Doorbell": "Kapı zili",
+    "Fixture color": "Aksesuar rengi",
+    "House number": "Kapı numarası",
+    "Mailbox": "Posta kutusu",
+    "Porch light": "Giriş lambası"
+  },
+  "zh-Hans": {
+    "By the door": "门旁",
+    "Doorbell": "门铃",
+    "Fixture color": "配件颜色",
+    "House number": "门牌号",
+    "Mailbox": "信箱",
+    "Porch light": "门廊灯"
+  }
+}
