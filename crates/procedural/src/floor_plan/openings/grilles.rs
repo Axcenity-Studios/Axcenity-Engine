@@ -653,6 +653,37 @@ pub(super) fn patterned(
             ));
         }
     }
+    // A leaded light is bound by a came round its edges, inside it, so
+    // its quarries and pieces end straight at the frame, not in points.
+    // Across, the side cames stand a hair apart from the top and foot's,
+    // as crossing cames do.
+    if leaded {
+        let (bar, x0, x1, y0, y1) = (f64::from(bar), x64.0, x64.1, y64.0, y64.1);
+        let rectangle = |(a, b): (f64, f64), (c, d): (f64, f64)| {
+            [
+                DVec2::new(a, c),
+                DVec2::new(b, c),
+                DVec2::new(b, d),
+                DVec2::new(a, d),
+            ]
+        };
+        let borders = [
+            (rectangle((x0, x1), (y0, y0 + bar)), 0.0),
+            (rectangle((x0, x1), (y1 - bar, y1)), 0.0),
+            (rectangle((x0, x0 + bar), (y0, y1)), BAR_STEP / 2.0),
+            (rectangle((x1 - bar, x1), (y0, y1)), BAR_STEP / 2.0),
+        ];
+        for (outline, proud) in borders {
+            strips.extend(extruded(
+                &outline,
+                z - depth / 2.0 - proud,
+                1.0,
+                depth + proud * 2.0,
+                0.0,
+                Edge::Sharp,
+            ));
+        }
+    }
     let bars: Option<Body> = (!strips.is_empty()).then(|| joined(strips));
     let look = if leaded { lead() } else { wood.clone() };
     if let Some(mut block) = bars.and_then(|body| leaf_solid(frame, "Bar", body, &look)) {

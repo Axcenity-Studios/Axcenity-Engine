@@ -327,3 +327,42 @@ fn a_glass_doors_bars_stop_at_its_glass() {
         );
     }
 }
+
+#[test]
+fn a_leaded_lights_cames_bind_its_edges_straight() {
+    for properties in [
+        vec![grille("Leaded")],
+        vec![grille("Stained"), pattern("Lozenge")],
+    ] {
+        let made = blocks("Window", &properties);
+        let glass: Vec<Vec3> = named(&made, "Glass")
+            .iter()
+            .flat_map(|g| points(g))
+            .collect();
+        let cames: Vec<Vec3> = named(&made, "Bar").iter().flat_map(|b| points(b)).collect();
+        let (low, high) = bounds(&cames);
+        let (glass_low, glass_high) = bounds(&glass);
+        // The cames bound the glass, which stops a little short under them.
+        assert!(
+            (glass_low - low).truncate().abs().max_element() < 0.03
+                && (glass_high - high).truncate().abs().max_element() < 0.03,
+            "{properties:?}"
+        );
+        // A came along each edge, inside it: its inner face a came's
+        // width (0.035) in, from the foot to the top.
+        let came = 0.035;
+        for (x, y) in [
+            (low.x + came, low.y),
+            (low.x + came, high.y),
+            (high.x - came, low.y),
+            (high.x - came, high.y),
+        ] {
+            assert!(
+                cames
+                    .iter()
+                    .any(|p| (p.x - x).abs() < 1e-3 && (p.y - y).abs() < 1e-3),
+                "{properties:?}: no came along the side at {x} {y}"
+            );
+        }
+    }
+}
