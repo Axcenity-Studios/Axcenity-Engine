@@ -1005,7 +1005,8 @@ pub(crate) fn add_station_lights(
     let cant = Cant::new(path, line);
     platforms::lights(path, line, length, &cant)
         .into_iter()
-        .filter_map(|(at, toward)| {
+        .filter_map(|lamp| {
+            let (at, toward) = (lamp.at, lamp.toward);
             crate::add_instance(
                 world,
                 id,
@@ -1024,11 +1025,11 @@ pub(crate) fn add_station_lights(
                             toward.z as f32,
                         )),
                     ),
-                    ("Angle", Value::Number(100.0)),
+                    ("Angle", Value::Number(lamp.angle)),
                     ("ConeSoftness", Value::Number(1.0)),
-                    ("Range", Value::Number(u(22.0))),
-                    ("Brightness", Value::Number(6.0)),
-                    ("Lumens", Value::Number(3_000.0)),
+                    ("Range", Value::Number(lamp.range)),
+                    ("Brightness", Value::Number(lamp.brightness)),
+                    ("Lumens", Value::Number(lamp.brightness / 6.0 * 3_000.0)),
                     ("Color", Value::Color3(platforms::STATION_LIGHT)),
                     ("Shadows", Value::Bool(false)),
                 ],

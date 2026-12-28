@@ -10,7 +10,7 @@ use axcenity_core::{Color3, Material};
 use axcenity_mesh_edit::profile::Body;
 use glam::{DVec2, DVec3};
 
-use super::{BURY, Piece, SET_BACK, Side, each_slab, fan, put, strip, u};
+use super::{BURY, Piece, SET_BACK, Side, each_slab, face, fan, put, strip, u};
 use crate::paths::PathSettings;
 use crate::street_kit::shapes;
 
@@ -19,13 +19,15 @@ pub const DEPTH: f64 = 3.8;
 /// Metres its top stands over the rails' tops: a metro car's floor.
 pub const HEIGHT: f64 = crate::rail::stock::metro::FLOOR;
 /// The granite along its edge: how far back, how thick, each slab's length.
-const GRANITE: f64 = 0.5;
+const GRANITE: f64 = 0.6;
 const GRANITE_THICK: f64 = 0.12;
 const GRANITE_SLAB: f64 = 1.2;
 /// The round lights set in the granite: their radius, how far back from
 /// the edge, and how far apart.
-const EDGE_LIGHT: f64 = 0.055;
-const EDGE_LIGHT_AT: f64 = 0.24;
+const EDGE_LIGHT: f64 = 0.065;
+const EDGE_LIGHT_AT: f64 = 0.3;
+/// How far the edge lights stand proud of the granite, metres.
+const EDGE_LIGHT_PROUD: f64 = 0.006;
 const EDGE_LIGHT_PITCH: f64 = 1.6;
 /// How thick the floor tiles are.
 const TILE: f64 = 0.03;
@@ -40,7 +42,7 @@ const PYLON_DEEP: f64 = 0.4;
 const NAME_LONG: f64 = 1.9;
 
 const CONCRETE: Color3 = Color3::new(0.42, 0.41, 0.39);
-const GRANITE_GREY: Color3 = Color3::new(0.7, 0.69, 0.66);
+const GRANITE_GREY: Color3 = Color3::new(0.84, 0.82, 0.77);
 pub(super) const EDGE_GLOW: Color3 = Color3::new(1.0, 0.86, 0.62);
 const PYLON_DARK: Color3 = Color3::new(0.15, 0.15, 0.16);
 const PYLON_BAND: Color3 = Color3::new(0.0, 0.5, 0.52);
@@ -119,16 +121,19 @@ pub(super) fn deck(p: &Side, pieces: &mut Vec<Piece>) {
     );
 }
 
-/// The round lights along the granite, each a flat disc just proud of it.
+/// The round lights along the granite, each a low puck just proud of it
+/// (a flat disc on a level platform was a piece with no height, and
+/// pieces with no depth one way are not drawn).
 pub(super) fn edge_lights(p: &Side) -> Body {
     let mut body = Body::default();
     let count = ((p.to - p.from) / u(EDGE_LIGHT_PITCH)).floor() as usize;
     let start = p.from + (p.to - p.from - count as f64 * u(EDGE_LIGHT_PITCH)) / 2.0;
     for k in 0..=count {
         let along = start + u(EDGE_LIGHT_PITCH) * k as f64;
-        let (Some(middle), Some((way, out))) =
-            (p.point(along, EDGE_LIGHT_AT, 0.003), p.axes(along))
-        else {
+        let (Some(middle), Some((way, out))) = (
+            p.point(along, EDGE_LIGHT_AT, EDGE_LIGHT_PROUD),
+            p.axes(along),
+        ) else {
             continue;
         };
         let corners: Vec<DVec3> = (0..14)
@@ -138,6 +143,19 @@ pub(super) fn edge_lights(p: &Side) -> Body {
             })
             .collect();
         fan(&mut body, &corners, DVec3::Y);
+        // Its rim, down into the stone.
+        let down = DVec3::Y * u(EDGE_LIGHT_PROUD + 0.01);
+        for i in 0..corners.len() {
+            let (a, b) = (corners[i], corners[(i + 1) % corners.len()]);
+            let out = ((a + b) / 2.0 - middle).normalize_or_zero();
+            face(
+                &mut body,
+                [a, b, b - down, a - down],
+                [[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]],
+                out,
+                1.0,
+            );
+        }
     }
     body
 }

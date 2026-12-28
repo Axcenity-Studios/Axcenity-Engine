@@ -332,6 +332,17 @@ pub(super) fn lay(
     }
 }
 
+/// One of an underground station's lights: where it stands and which way
+/// it shines (units, in the world), its cone (degrees), its reach (units)
+/// and how strong it is.
+pub(crate) struct StationLamp {
+    pub at: DVec3,
+    pub toward: DVec3,
+    pub angle: f64,
+    pub range: f64,
+    pub brightness: f64,
+}
+
 /// Where the lights of `path`'s station stand along `line` (`length`
 /// units), units in the world, and which way each shines: an
 /// underground station's; none for any other (their lamps glow, lighting
@@ -341,7 +352,7 @@ pub(super) fn lights(
     line: &[DVec3],
     length: f64,
     cant: &Cant,
-) -> Vec<(DVec3, DVec3)> {
+) -> Vec<StationLamp> {
     if path.station_style != StationStyle::Underground {
         return Vec::new();
     }
