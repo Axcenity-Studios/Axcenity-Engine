@@ -817,6 +817,9 @@ struct SkyGrid {
     cursor: usize,
     /// Last camera Y used for ray height bounds.
     camera_y: f32,
+    /// How much of a crown that drops its leaves is left (`crowns_leafy`):
+    /// the Season's now.
+    leafy: f32,
 }
 
 impl SkyGrid {
@@ -833,6 +836,7 @@ impl SkyGrid {
             roof_drift: roof_drift::RoofDrift::new(count),
             cursor: 0,
             camera_y,
+            leafy: 1.0,
         }
     }
 
@@ -1008,6 +1012,7 @@ impl SkyGrid {
             FIELD_CELL_SIZE,
             (top_y, bottom_y),
             passers,
+            self.leafy,
         );
         for (&idx, column) in indices.iter().zip(columns) {
             if !self.sampled[idx] || (self.roof_y[idx] - column.roof).abs() > 0.05 {
@@ -1115,6 +1120,7 @@ fn cast_columns(
     cell: f32,
     heights: (f32, f32),
     passers: &[prints::Passer],
+    leafy: f32,
 ) -> Vec<Column> {
     let (top_y, bottom_y) = heights;
     let paths: Vec<(Vector3, Vector3)> = places
@@ -1128,6 +1134,12 @@ fn cast_columns(
     // `CANOPY_LAYERS` crowns. What's under them is the roof.
     let mut paths = paths;
     let mut crowns = vec![0u8; paths.len()];
+    // What the crowns let through, each catching `CANOPY_CATCH`, or as much
+    // of it as is left of one that drops its leaves (`leafy`).
+    let mut through_crowns = vec![1.0f32; paths.len()];
+    let catch = |plant: &axcenity_core::weather::Plant| {
+        CANOPY_CATCH * if plant.keeps_leaves { 1.0 } else { leafy }
+    };
     let mut crown_top = vec![OPEN_SKY_Y; paths.len()];
     let mut trunk = vec![false; paths.len()];
     for _ in 0..CANOPY_LAYERS {
@@ -1148,12 +1160,15 @@ fn cast_columns(
                     crown_top[ray] = hit.position.y;
                     // The first crown's trunk stands in this ray's cell.
                     let (x, z) = (paths[ray].0.x, paths[ray].0.z);
-                    trunk[ray] = hit.plant.is_some_and(|foot| {
-                        (foot.x / cell).floor() == (x / cell).floor()
-                            && (foot.z / cell).floor() == (z / cell).floor()
+                    trunk[ray] = hit.plant.is_some_and(|plant| {
+                        (plant.foot.x / cell).floor() == (x / cell).floor()
+                            && (plant.foot.z / cell).floor() == (z / cell).floor()
                     });
                 }
                 crowns[ray] += 1;
+                if let Some(plant) = &hit.plant {
+                    through_crowns[ray] *= 1.0 - catch(plant);
+                }
                 let from = Vector3::new(paths[ray].0.x, hit.position.y - 0.05, paths[ray].0.z);
                 paths[ray].0 = from;
                 (from, paths[ray].1)
@@ -1165,8 +1180,8 @@ fn cast_columns(
     }
     // Still on leaves after the most crowns: taken as under them all.
     for (ray, hit) in hits.iter_mut().enumerate() {
-        if hit.as_ref().is_some_and(|hit| hit.plant.is_some()) {
-            crowns[ray] += 1;
+        if let Some(plant) = hit.as_ref().and_then(|hit| hit.plant) {
+            through_crowns[ray] *= 1.0 - catch(&plant);
             *hit = None;
         }
     }
@@ -1201,12 +1216,25 @@ fn cast_columns(
         .enumerate()
         .map(|(ray, hit)| Column {
             roof: hit.map_or(OPEN_SKY_Y, |hit| hit.position.y),
-            canopy: 1.0 - (1.0 - CANOPY_CATCH).powi(i32::from(crowns[ray])),
+            canopy: 1.0 - through_crowns[ray],
             canopy_y: crown_top[ray],
             trunk: trunk[ray],
             part: hit.and_then(|hit| hit.part),
         })
         .collect()
+}
+
+/// How much of a crown that drops its leaves is left with `cover` snow
+/// lying, by the world's Season (its share bare, `Season::uniform`): 1 in
+/// leaf, down to `BARE_CROWN_KEEPS` bare, when only its branches catch the
+/// snow and rain and shade what's under them. A crown that keeps its
+/// leaves (`Plant::keeps_leaves`, a pine's) stays whole: until 2026-12-28
+/// the Season left every crown bare for the snow under it, pines too, and
+/// a deck under a pine took a winter's snow as the open did, while the
+/// rain and the shade under a bare oak's crown were a leafy one's.
+fn crowns_leafy(world: &World, cover: f32) -> f32 {
+    let bare = crate::season::season_of(world).uniform(cover)[1];
+    1.0 - (1.0 - axcenity_render::BARE_CROWN_KEEPS) * bare
 }
 
 /// A host's weather: eased toward the world's, with its rain, snow,
@@ -1498,6 +1526,8 @@ impl WeatherState {
                 .sky_grid
                 .get_or_insert_with(|| SkyGrid::new(origin, camera.y));
             grid.recenter(origin, camera.y);
+            let leafy = crowns_leafy(world, now.cover);
+            grid.leafy = leafy;
             let passers = self.prints.passers();
             let see_through = &|id| lets_light_through(world, id);
             let surfaces = &mut past_movers(world, surfaces);
@@ -1537,6 +1567,7 @@ impl WeatherState {
                     .far_grid
                     .get_or_insert_with(|| far::FarGrid::new(far_origin));
                 far.recenter(far_origin);
+                far.leafy = leafy;
                 if let Some(grid) = &self.sky_grid {
                     let drift = &grid.roof_drift;
                     far.learn_sky(grid.origin, FIELD_SIZE, || drift.sky_codes(), &|cell| {
@@ -3251,7 +3282,10 @@ mod tests {
                     Some(SurfaceHit {
                         position: Vector3::new(from.x, 2.0, from.z),
                         normal,
-                        plant: plant.then(|| Vector3::new(from.x, 0.0, from.z)),
+                        plant: plant.then(|| axcenity_core::weather::Plant {
+                            foot: Vector3::new(from.x, 0.0, from.z),
+                            keeps_leaves: false,
+                        }),
                         crown: false,
                         part: None,
                     })
@@ -3768,6 +3802,72 @@ mod tests {
         assert!(bank(cell(11.5, 0.5)) > 1.0);
     }
 
+    /// In winter a crown that drops its leaves catches only what its
+    /// branches do (`BARE_CROWN_KEEPS` of a leafy one's), and an evergreen's
+    /// (a pine's) catches as in summer: the field's canopy, which the snow,
+    /// the rain and the shade under the crowns all read. Until 2026-12-28 the
+    /// Season left every crown bare for the snow, a pine's too, while the
+    /// rain and the shade took a bare oak's as a leafy one's.
+    #[test]
+    fn in_winter_an_evergreens_crown_keeps_the_ground_sheltered_and_a_bare_ones_doesnt() {
+        let (mut world, _) = world_with_weather();
+        assert_eq!(
+            crowns_leafy(&world, 1.0),
+            1.0,
+            "in summer every crown is in leaf"
+        );
+        let season = world.create(ClassName::Season).unwrap();
+        world.set_parent(season, Some(world.lighting())).unwrap();
+        set(
+            &mut world,
+            season,
+            "Season",
+            Value::EnumItem(EnumItem {
+                enum_name: "Season".into(),
+                item: "Winter".into(),
+            }),
+        );
+        let leafy = crowns_leafy(&world, 1.0);
+        assert!(
+            (leafy - axcenity_render::BARE_CROWN_KEEPS).abs() < 0.05,
+            "a deep winter's crowns are bare: {leafy}"
+        );
+        // One crown over each place from y = 10 down: west of x = 0 an
+        // evergreen's, east of it one that drops its leaves.
+        let mut crowns = |_skip: Option<InstanceId>, paths: &[(Vector3, Vector3)]| {
+            paths
+                .iter()
+                .map(|(from, _)| {
+                    let on_leaves = from.y > 10.0;
+                    Some(SurfaceHit {
+                        position: Vector3::new(from.x, if on_leaves { 10.0 } else { 0.0 }, from.z),
+                        normal: Vector3::new(0.0, 1.0, 0.0),
+                        plant: on_leaves.then(|| axcenity_core::weather::Plant {
+                            foot: Vector3::new(from.x.signum() * 3.0, 0.0, 0.0),
+                            keeps_leaves: from.x < 0.0,
+                        }),
+                        crown: true,
+                        part: None,
+                    })
+                })
+                .collect()
+        };
+        let places = [(-2.5, 0.5), (2.5, 0.5)];
+        let columns = cast_columns(&mut crowns, &places, 1.0, (30.0, -10.0), &[], leafy);
+        let (pine, oak) = (columns[0].canopy, columns[1].canopy);
+        assert!(
+            (pine - CANOPY_CATCH).abs() < 1e-5,
+            "the evergreen's: {pine}"
+        );
+        assert!(
+            (oak - CANOPY_CATCH * leafy).abs() < 1e-5,
+            "the bare one's: {oak}"
+        );
+        // In leaf both catch alike.
+        let columns = cast_columns(&mut crowns, &places, 1.0, (30.0, -10.0), &[], 1.0);
+        assert!((columns[0].canopy - columns[1].canopy).abs() < 1e-6);
+    }
+
     #[test]
     fn rain_falls_through_a_trees_crown_thinned_and_drips_from_it() {
         let (mut world, weather) = world_with_weather();
@@ -3794,7 +3894,10 @@ mod tests {
                         // lower's at -15.3.
                         plant: leaves_at.map(|top| {
                             let x = if top == 14.0 { -5.3 } else { -15.3 };
-                            Vector3::new(x, 0.0, 0.4)
+                            axcenity_core::weather::Plant {
+                                foot: Vector3::new(x, 0.0, 0.4),
+                                keeps_leaves: false,
+                            }
                         }),
                         crown: false,
                         part: None,

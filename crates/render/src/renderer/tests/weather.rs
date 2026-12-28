@@ -1124,10 +1124,11 @@ fn bare_ground_under_a_crown_in_snow_is_mud_and_dead_leaves() {
 }
 
 /// Under crowns that have dropped their leaves, the snow lies on the floor
-/// nearly as in the open (`BARE_CROWN_KEEPS`): most of it as white as the
-/// open snow, where under the same crowns in leaf most is bare mud. Paul's
-/// Overgrown Street (2026-12-07) had a forest floor two thirds brown under
-/// winter trees.
+/// nearly as in the open: most of it as white as the open snow, where under
+/// the same crowns in leaf most is bare mud. Paul's Overgrown Street
+/// (2026-12-07) had a forest floor two thirds brown under winter trees. The
+/// field gives a bare crown `BARE_CROWN_KEEPS` of its canopy (scene's
+/// `crowns_leafy`); the Season itself changes nothing here.
 #[test]
 fn bare_crowns_leave_the_floor_under_them_mostly_snow() {
     let Some((device, queue)) = test_device() else {
@@ -1166,6 +1167,10 @@ fn bare_crowns_leave_the_floor_under_them_mostly_snow() {
         under.iter().filter(|&&b| b * 10 >= open * 9).count() as f32 / under.len() as f32
     };
     let in_leaf = white_under_crown(&list);
+    let weather = list.weather;
+    let bare = 0.45 * crate::BARE_CROWN_KEEPS;
+    let mut list = terrain_ground_with(|x| [0.0, if x < 0.0 { bare } else { 0.0 }, 0.0, 0.0]);
+    list.weather = weather;
     list.season.bare = 1.0;
     let leafless = white_under_crown(&list);
     assert!(

@@ -111,6 +111,9 @@ pub(super) struct FarGrid {
     sky: Vec<Option<u16>>,
     /// Updates since the near field's looks were last carried in.
     learn_turn: u32,
+    /// How much of a crown that drops its leaves is left (the near field's
+    /// `SkyGrid::leafy`).
+    pub(super) leafy: f32,
 }
 
 /// The far field's corner for a camera at `camera`: the camera in its
@@ -129,6 +132,7 @@ impl FarGrid {
             roof_y: vec![OPEN_SKY_Y; count],
             canopy: vec![0.0; count],
             trunk: vec![false; count],
+            leafy: 1.0,
             sampled: vec![false; BLOCKS * BLOCKS],
             cursor: 0,
             changed: true,
@@ -350,7 +354,7 @@ impl FarGrid {
                     )
                 })
                 .collect();
-            let columns = cast_columns(surfaces, &places, FAR_CELL, heights, passers);
+            let columns = cast_columns(surfaces, &places, FAR_CELL, heights, passers, self.leafy);
             let mut block_changed = false;
             for (&cell, column) in cells.iter().zip(columns) {
                 // A roof that moved less than a few hundredths is the same.

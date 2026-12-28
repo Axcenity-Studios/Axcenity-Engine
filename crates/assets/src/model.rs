@@ -183,6 +183,17 @@ impl Model {
             .any(|primitive| primitive.material.is_leaf())
     }
 
+    /// Whether every leaf it has stays on all year: evergreen
+    /// ([`ModelMaterial::evergreen`]), or one the Season can't drop (it
+    /// drops only leaves with foliage data, a Tree Studio tree's). A pine's
+    /// crown catches the snow in winter; a bare oak's lets most through.
+    pub fn keeps_leaves(&self) -> bool {
+        self.primitives.iter().all(|primitive| {
+            let material = &primitive.material;
+            !material.is_leaf() || material.evergreen || !material.foliage_data
+        })
+    }
+
     /// A model of `primitives` (see [`Primitive::new`]), fitted into the
     /// 1×1×1 cube as a loaded one is, without simpler copies: one being
     /// edited changes too often to simplify.

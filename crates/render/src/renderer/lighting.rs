@@ -391,14 +391,6 @@ fn water_ripples_uniform(
     (out, ripples.len())
 }
 
-/// How much of the snow a crown in leaf keeps off the ground (the
-/// Weather's `CanopySnowShare` below its `OpenSnowShare`) a bare one still
-/// does: its branches and twigs. Leafless woods hold nearly all the snow on
-/// their floor; with the leafy crowns' share under every tree in winter,
-/// Paul's Overgrown Street (2026-12-07) showed a forest floor two thirds
-/// brown mud and leaves under trees that had dropped theirs.
-pub(super) const BARE_CROWN_KEEPS: f32 = 0.2;
-
 /// How deep a snow (in units: about 7 cm) the crowns hold up before what
 /// falls after slides and drops through to the floor: under the trees the
 /// snow's share climbs from the crowns' own toward the open's with depth,
@@ -410,9 +402,11 @@ pub(super) const BARE_CROWN_KEEPS: f32 = 0.2;
 pub(super) const CROWNS_HOLD: f32 = 0.2;
 
 /// The share of the snow's thickness lying in the open and under a whole
-/// canopy (less kept off as the season's deciduous crowns are bare,
-/// [`BARE_CROWN_KEEPS`]), and the leaf litter and the share of it still bright, as
+/// canopy, and the leaf litter and the share of it still bright, as
 /// `Frame::climate` holds them (each 0 to 1; a NaN counts as the default).
+/// A Season's bare crowns are the field's to say, each by whether its tree
+/// drops its leaves ([`crate::BARE_CROWN_KEEPS`]): until 2026-12-28 they
+/// thinned the share under every crown here, a pine's too.
 fn climate_uniform(weather: &crate::Weather, season: &crate::Season) -> [f32; 4] {
     let share = |value: f32, default: f32| {
         if value.is_finite() {
@@ -424,11 +418,6 @@ fn climate_uniform(weather: &crate::Weather, season: &crate::Season) -> [f32; 4]
     let [open, canopy] = weather.snow_shares;
     let open = share(open, crate::DEFAULT_SNOW_SHARES[0]);
     let canopy = share(canopy, crate::DEFAULT_SNOW_SHARES[1]);
-    // Bare deciduous crowns keep little snow off the floor: only their
-    // branches catch it.
-    let bare = season.uniform(weather.snow)[1];
-    let keeps = 1.0 - (1.0 - BARE_CROWN_KEEPS) * bare;
-    let canopy = open + (canopy - open) * keeps;
     // What falls once the crowns are full: the thin cover of the first
     // snow they hold whole (`snow_cap`'s smoothstep of cover, lighting.wgsl).
     let thickness = if weather.snow_thickness > 0.0 {
@@ -3455,8 +3444,11 @@ mod sort_tests {
 
 #[cfg(test)]
 mod climate_tests {
+    /// The share under a whole canopy is the Weather's whatever the
+    /// Season: which crowns are bare is the weather field's to say (scene's
+    /// `crowns_leafy`, a pine's crown staying whole in winter).
     #[test]
-    fn bare_crowns_keep_little_snow_off_the_floor() {
+    fn the_share_under_a_canopy_is_the_weathers_whatever_the_season() {
         // A light snow, which the crowns hold up whole.
         let weather = crate::Weather {
             snow: 1.0,
@@ -3464,33 +3456,26 @@ mod climate_tests {
             ..crate::Weather::default()
         };
         let canopy_share = |season: &crate::Season| super::climate_uniform(&weather, season)[1];
-        // In leaf, the Weather's own share under a whole canopy.
-        let leafy = crate::Season::default();
-        assert!((canopy_share(&leafy) - crate::DEFAULT_SNOW_SHARES[1]).abs() < 1e-6);
-        // Bare, most of the open snow reaches the floor.
-        let bare = crate::Season {
-            bare: 1.0,
-            ..crate::Season::default()
-        };
-        let [open, kept] = crate::DEFAULT_SNOW_SHARES;
-        let want = open - (open - kept) * super::BARE_CROWN_KEEPS;
-        assert!(
-            (canopy_share(&bare) - want).abs() < 1e-6,
-            "{}",
-            canopy_share(&bare)
-        );
-        // A season that follows the snow goes bare under it.
-        let following = crate::Season {
-            follows_snow: 1.0,
-            ..crate::Season::default()
-        };
-        assert!(canopy_share(&following) > 0.8);
-        // Shade snow a Climate keeps after the open's melted stays, less
-        // the bare crowns' share of it.
+        let kept = crate::DEFAULT_SNOW_SHARES[1];
+        for season in [
+            crate::Season::default(),
+            crate::Season {
+                bare: 1.0,
+                ..crate::Season::default()
+            },
+            crate::Season {
+                follows_snow: 1.0,
+                ..crate::Season::default()
+            },
+        ] {
+            assert!((canopy_share(&season) - kept).abs() < 1e-6, "{season:?}");
+        }
+        // Shade snow a Climate keeps after the open's melted stays.
         let thawed = crate::Weather {
             snow_shares: [0.0, 0.6],
             ..weather
         };
+        let leafy = crate::Season::default();
         assert!((super::climate_uniform(&thawed, &leafy)[1] - 0.6).abs() < 1e-6);
     }
 
