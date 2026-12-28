@@ -79,7 +79,7 @@ from refine import Writer, armature, read  # noqa: E402
 PARTS = "HumanParts.glb"
 DATA = "Human.build.json"
 MARK = "axcenity_face_shapes"
-VERSION = 9
+VERSION = 10
 BODY = "Body"
 #: The face parts that carry the face's shapes (the teeth and the tongue
 #: ride the head and jaw bones).
@@ -372,6 +372,13 @@ SEALED = ("Mouth_Smile_Left", "Mouth_Smile_Right", "Lip_Corner_Pull_Left", "Lip_
           "Upper_Lip_Arc", "Lower_Lip_Arc", "Lower_Lip_Lower", "Upper_Lip_Thin", "Lower_Lip_Thin",
           "Smile_Fold_Left", "Smile_Fold_Right", "Mouth_Open", "Jaw_Open")
 SEAL, SEAL_HELD, SEAL_REACH = 1.0, 0.003, 0.004
+#: The opening controls' own hold (version 10): the jaw's and the mouth's
+#: opening held whole 2 mm round the corner and fading over 12 mm, so an
+#: open mouth closes to a point at its corners, as in Paul's photographs
+#: of Laughing and Excited (held as the others, their corners opened into
+#: wide round ends that showed the lower side teeth; the coordinator,
+#: 2026-12-28).
+OPENING = {"Jaw_Open": (0.002, 0.012), "Mouth_Open": (0.002, 0.012)}
 #: Where the lips' seam ends (the mouth's corner as seen), from the smile's
 #: most moved corner (metres): that is skin 4.6 mm outside it.
 LIP_CORNER = np.array([-0.0046, -0.0014, -0.0005])
@@ -384,6 +391,16 @@ LIP_CORNER = np.array([-0.0046, -0.0014, -0.0005])
 #: below the corner that reaches (all of it there, fading over 10 mm).
 JAW_LIP, JAW_ARC, JAW_DEGREES = 0.86, (0.58, 0.78), 25.0
 JAW_DEPTH, JAW_FADE = 0.02, 0.01
+#: The open mouth's corners closing to a point (version 10): the share of
+#: the jaw's own drop the lower lip's sides take back, from `JAW_CORNER_AT`
+#: of the way to the corner to all of it at the corner, and how far below
+#: the corner the lip is held (all of it to `JAW_CORNER_DEPTH`, fading
+#: over 4 mm). The jaw's skin weights still drop the lip 0.2 of the jaw at
+#: the corner and 0.7 a quarter of the way in, so Laughing and Excited
+#: opened into wide round ends with MakeHuman's lower side teeth standing
+#: in them, where Paul's photographs close to a point and the lower teeth
+#: hardly show at the sides (the coordinator, 2026-12-28).
+JAW_CORNER, JAW_CORNER_AT, JAW_CORNER_DEPTH = 1.0, 0.4, 0.01
 #: The whole upper lip and the skin over it to the nose lifted with the
 #: smile (Paul's Happy: the upper lip's top 3.4 mm up, measured on his
 #: sheet against his neutral), and how high above the corners it fades out.
@@ -938,9 +955,10 @@ def seal_corners(body, shapes, corner):
         if name not in shapes:
             continue
         moves = shapes[name]
+        held, reach = OPENING.get(name, (SEAL_HELD, SEAL_REACH))
         for at in corners:
             away = np.linalg.norm(rest - rest[at], axis=1)
-            near = (1.0 - smooth((away - SEAL_HELD) / SEAL_REACH)) * SEAL
+            near = (1.0 - smooth((away - held) / reach)) * SEAL
             moves[:] = moves * (1.0 - near[:, None]) + near[:, None] * moves[at]
 
 
@@ -955,6 +973,10 @@ def jaw_arc(body, corner):
     region *= 1.0 - smooth(((corner[1] - JAW_DEPTH) - rest[:, 1]) / JAW_FADE)
     region *= smooth((rest[:, 2] - (corner[2] - 0.014)) / 0.006)
     more = np.maximum(wanted - body.jaw, 0.0) * region
+    sides = smooth((share - JAW_CORNER_AT) / (1.0 - JAW_CORNER_AT))
+    sides *= 1.0 - smooth((np.abs(rest[:, 0]) / abs(corner[0]) - 1.0) / 0.3)
+    sides *= smooth((rest[:, 1] - (corner[1] - JAW_CORNER_DEPTH - 0.004)) / 0.004)
+    more -= JAW_CORNER * body.jaw * sides * region
     pivot = body.joint("Jaw")
     angle = np.radians(JAW_DEGREES)
     turn = np.array([[1.0, 0.0, 0.0], [0.0, np.cos(angle), -np.sin(angle)], [0.0, np.sin(angle), np.cos(angle)]])
