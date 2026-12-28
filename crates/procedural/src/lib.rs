@@ -119,6 +119,8 @@ mod floor_plan_texture_tests;
 #[cfg(test)]
 mod floor_plan_trim_tests;
 #[cfg(test)]
+mod floor_plan_vent_tests;
+#[cfg(test)]
 mod floor_plan_wall_sides_tests;
 #[cfg(test)]
 mod floor_plan_window_tests;
@@ -156,6 +158,7 @@ pub mod plan_sketches;
 mod plan_sketches_tests;
 pub mod quantities;
 pub mod rail;
+pub mod transit;
 #[cfg(test)]
 mod rail_tests;
 mod rng;
@@ -931,7 +934,11 @@ fn make_plan_item(
                     accent.finial =
                         piece(&format!("{}#Finial", accent.model)).filter(|_| accent.split);
                 }
-                floor_plan::roof_blocks(&plan, &layout.roof_outlines(&plan, &roof), &roof)
+                let mut blocks =
+                    floor_plan::roof_blocks(&plan, &layout.roof_outlines(&plan, &roof), &roof);
+                // Vents and service details: its gable vents and vent pipes.
+                blocks.extend(floor_plan::vent_blocks(&plan, layout, &roof));
+                blocks
             }
             ClassName::PlanStair => {
                 floor_plan::stair_blocks(plan.stairs.iter().find(|s| s.id == item)?)
@@ -1034,6 +1041,8 @@ fn make_plan_item(
             Ok(mut model) => {
                 if relief {
                     drawn_near_only(&mut model);
+                    model.drawn_within =
+                        floor_plan::relief_drawn_within(swept.variant.as_deref());
                 }
                 let id = format!(
                     ":runtime/swept{}.glb",
@@ -1362,7 +1371,9 @@ fn fitted_copy(
 /// where a brick's 1 cm is about a pixel at 1080p) and the flat textured
 /// skin under it carries the look from there. A brick wall face is
 /// ~21,000 triangles; a street of brick houses would draw millions far
-/// away for nothing.
+/// away for nothing. A square of bricks or stones is also left out
+/// altogether past `floor_plan::relief_drawn_within`, where even its empty
+/// copy would cost a draw.
 fn drawn_near_only(model: &mut axcenity_assets::Model) {
     for primitive in &mut model.primitives {
         let Some(&corner) = primitive.positions.first() else {

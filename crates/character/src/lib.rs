@@ -452,6 +452,10 @@ impl Footing {
 pub struct Intent {
     /// Units a second across the ground: its walk, or nothing.
     pub velocity: Vector3,
+    /// The walk asked for (units a second), before it speeds up or slows
+    /// down toward it (`Acceleration`, `Deceleration`): turning round, the
+    /// walk passes nothing while this still goes.
+    pub asked: Vector3,
     /// How far it still turns to face the way it's going (radians around
     /// up, positive to the left), with `AutoRotate` on; `None` keeps the
     /// way it faces. A turn, not a facing, so a part that faces another way
@@ -860,6 +864,7 @@ impl Controllers {
         }
         // Speeding up, slowing down and steering in the air (AP2b); by
         // default it goes at the speed asked at once, as it always did.
+        let asked = (dx, dz);
         let feel = feel::Feel::read(world, id);
         if feel.has_momentum() && dt > 0.0 && water.is_none() {
             let was = self.falls.get(&id).copied().unwrap_or_default();
@@ -886,9 +891,10 @@ impl Controllers {
             }
         }
         // Knocked back by the hit that interrupted it: the push fades.
+        let mut knocked = (0.0, 0.0);
         if let Some(running) = &interrupted {
-            let (px, pz) = running.pushed(dt);
-            (dx, dz) = (dx + px, dz + pz);
+            knocked = running.pushed(dt);
+            (dx, dz) = (dx + knocked.0, dz + knocked.1);
         }
         let rotates = flag(world, id, "AutoRotate");
         // On a ladder or a wall it faces that (`climb`), not where it goes.
@@ -940,6 +946,7 @@ impl Controllers {
                 id,
                 Intent {
                     velocity: Vector3::new(dx / dt, 0.0, dz / dt),
+                    asked: Vector3::new(asked.0 / dt, 0.0, asked.1 / dt),
                     turn,
                 },
             );
@@ -1092,7 +1099,13 @@ impl Controllers {
             self.pushes.extend(pushed);
         }
         if dt > 0.0 {
-            fall.run = [(body.pivot_x - start_x) / dt, (body.pivot_z - start_z) / dt];
+            // The knockback is the push's own (it fades by itself): kept in
+            // the walk's momentum, it would be pushed again every step and
+            // gather speed.
+            fall.run = [
+                (body.pivot_x - start_x - knocked.0) / dt,
+                (body.pivot_z - start_z - knocked.1) / dt,
+            ];
         }
         if fall.grounded {
             fall.kick = [0.0, 0.0];
@@ -1170,6 +1183,7 @@ impl Controllers {
             walk: number(world, id, "WalkSpeed").unwrap_or(0.0),
             run: number(world, id, "RunSpeed").unwrap_or(0.0),
             facing,
+            turning: self.intents.get(&id).and_then(|intent| intent.turn),
         };
         let last = self.asks.tracked.get(&id).copied().unwrap_or_default();
         let tracked = moves::next(&seen, &last, &body, velocity, dt, |hold| {

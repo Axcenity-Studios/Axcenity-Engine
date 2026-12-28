@@ -1,0 +1,4 @@
+---
+date: 2026-12-25
+---
+- **Roof vents** (`procedural` `floor_plan/vents.rs`; PlanRoof `GableVent`, `VentPipes`; FloorPlan `SoffitVents`): louvred gable vents (triangle, round, half round, rectangle) under each gable's peak on the wall's outside face, plumbing vent pipes in rubber boots on flashing plates up the back slope, and soffit vent strips or grilles in boxed soffits, from the building gap list (Paul 2026-12-25). All built in code; the vents are kept in `Plan::roof_vents` by roof id so the roof's own `Roof` is untouched, and the soffit vents are swept from `roof_edges.rs` `soffits` (one call). The roof sweep run with every vent on found a vent floating before a Dutch gable's set-back gable and pipe plates over hips, a mansard's knee and each other; all fixed. Roof step rows in `editor` `app/plan_vents.rs`. `docs/editor/floor-plans.md`.
