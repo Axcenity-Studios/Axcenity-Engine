@@ -1,18 +1,19 @@
 //! An underground metro station's box (`StationStyle::Underground`),
 //! checked against photos of real metro stations, look and feel only: a
 //! coffered concrete vault over the tracks and both platforms, springing
-//! from a wall behind each platform's back, lit softly from below by a
-//! trough of light along each back; an end wall at each end of the
-//! platforms with the tracks' tunnel through it, and at the far end a
-//! bank of two escalators rising from each platform into its own lit
-//! shaft.
+//! from a panelled wall behind each platform's back, washed evenly from
+//! its foot by lights hidden behind a ledge along each back and in a
+//! walkway between the tracks; a dark track bed; an end wall at each end
+//! with the tracks' tunnel through it, shut off dark a way on; and at the
+//! far end a mezzanine across the vault with a bank of two escalators
+//! down from its edge to each platform.
 
 use axcenity_core::{Color3, Material};
 use axcenity_mesh_edit::profile::Body;
 use glam::{DVec2, DVec3};
 
 use super::metro::DEPTH;
-use super::{BURY, Piece, Side, face, fan, put, rows, skin, strip, u};
+use super::{BURY, Piece, Side, face, put, rows, skin, strip, u};
 use crate::paths::PathSettings;
 use crate::rail::frame_at;
 use crate::street_kit::shapes;
@@ -39,26 +40,43 @@ const TUNNEL_LONG: f64 = 40.0;
 /// vault's foot.
 const NO_PLATFORM: f64 = 2.4;
 /// The escalators: each one's steps' width, the balustrades' width, the
-/// flat landing at their foot, their slope, the height their steps pass
-/// the end wall at, each step's tread, and how far up the shaft they run.
+/// flat landing at their foot, their slope and each step's tread.
 const STEP_WIDE: f64 = 1.0;
 const BALUSTRADE: f64 = 0.16;
 const LANDING: f64 = 1.2;
 const SLOPE: f64 = 30.0;
-const AT_WALL: f64 = 1.2;
 const TREAD: f64 = 0.4;
-const SHAFT_LONG: f64 = 14.0;
-/// Metres back from the platform's edge to the bank's near side, and how
-/// high its shaft's mouth is over the platform.
-const BANK_AT: f64 = 1.35;
-const SHAFT_HIGH: f64 = 3.6;
-/// Metres between the lights along each trough.
-const LIGHT_PITCH: f64 = 9.0;
+/// Metres back from the platform's edge to the bank's near side.
+const BANK_AT: f64 = 0.75;
+/// The mezzanine across the far end: how far it reaches in from the end
+/// wall, how high its floor is over the platforms, how thick it is, and
+/// its parapet's height.
+const MEZZANINE_LONG: f64 = 6.0;
+const MEZZANINE_HIGH: f64 = 3.4;
+const MEZZANINE_THICK: f64 = 0.5;
+const PARAPET: f64 = 1.05;
+/// How thick the end walls are, metres.
+const END_THICK: f64 = 0.4;
+/// The walkway between two tracks: its width, and how high its top is
+/// over the rails' tops (below a car's floor).
+const WALKWAY: f64 = 0.8;
+const WALKWAY_TOP: f64 = 0.05;
+/// How big the lamps set in the walkway are, metres square.
+const LAMP: f64 = 0.3;
+/// Metres between the hidden lights along each ledge and the walkway.
+const LIGHT_PITCH: f64 = 3.0;
+/// How far across the vault the hidden lights aim (tan of the lean from
+/// upright): toward the far side, so the wall each one hides behind is
+/// out of its own beam and lit evenly from across the vault instead.
+const AIM_ACROSS: f64 = 1.2;
 
 const VAULT: Color3 = Color3::new(0.66, 0.63, 0.58);
 const WALL: Color3 = Color3::new(0.5, 0.48, 0.45);
 const TUNNEL: Color3 = Color3::new(0.26, 0.25, 0.24);
-pub(super) const UPLIGHT: Color3 = Color3::new(1.0, 0.88, 0.68);
+const DARK: Color3 = Color3::new(0.01, 0.01, 0.01);
+const BED: Color3 = Color3::new(0.11, 0.105, 0.1);
+const WALKWAY_GREY: Color3 = Color3::new(0.55, 0.54, 0.52);
+const WALKWAY_GLOW: Color3 = Color3::new(0.5, 0.42, 0.3);
 const STEPS: Color3 = Color3::new(0.24, 0.24, 0.25);
 const STAINLESS: Color3 = Color3::new(0.74, 0.74, 0.73);
 const HANDRAIL: Color3 = Color3::new(0.05, 0.05, 0.05);
@@ -224,43 +242,66 @@ pub(super) fn lay(
             let inwards = -(right * mid.x + DVec3::Y * mid.y);
             let (s0, s1) = (u0 * section.length(), u1 * section.length());
             let uv = [[v0, s0], [v0, s1], [v1, s1], [v1, s0]];
-            for k in 0..4 {
-                let l = (k + 1) % 4;
-                face(
-                    &mut vault,
-                    [outer[k], outer[l], rim[l], rim[k]],
-                    uv,
-                    inwards,
-                    u(2.0),
-                );
-                face(
-                    &mut vault,
-                    [rim[k], rim[l], inner[l], inner[k]],
-                    uv,
-                    inwards,
-                    u(2.0),
-                );
-            }
-            face(
-                &mut vault,
-                [inner[0], inner[1], inner[2], inner[3]],
-                uv,
-                inwards,
-                u(2.0),
+            cell(&mut vault, [&outer, &rim, &inner], uv, inwards);
+        }
+    }
+    // Behind each platform, from its ledge up to where the vault springs,
+    // a row of panels sunk as the coffers are, each under a coffer.
+    for p in sides {
+        let x = if p.side > 0.0 {
+            section.right
+        } else {
+            section.left
+        };
+        let (y0, y1) = (section.floor + u(TROUGH), section.spring);
+        for j in 0..along {
+            let (v0, v1) = (
+                from + (to - from) * j as f64 / along as f64,
+                from + (to - from) * (j + 1) as f64 / along as f64,
             );
+            let corners = |inset_v: f64, inset_y: f64, deep: f64| {
+                [
+                    point(v0 + inset_v, DVec2::new(x + p.side * deep, y0 + inset_y)),
+                    point(v1 - inset_v, DVec2::new(x + p.side * deep, y0 + inset_y)),
+                    point(v1 - inset_v, DVec2::new(x + p.side * deep, y1 - inset_y)),
+                    point(v0 + inset_v, DVec2::new(x + p.side * deep, y1 - inset_y)),
+                ]
+                .into_iter()
+                .collect::<Option<Vec<_>>>()
+            };
+            let (Some(outer), Some(rim), Some(inner)) = (
+                corners(0.0, 0.0, 0.0),
+                corners(rib_v, rib_v, 0.0),
+                corners(rib_v + bevel_v, rib_v + bevel_v, u(COFFER_DEEP)),
+            ) else {
+                continue;
+            };
+            let Some((_, _, right, _)) = frame_at(line, alongs, (v0 + v1) / 2.0) else {
+                continue;
+            };
+            let uv = [[v0, y0], [v1, y0], [v1, y1], [v0, y1]];
+            cell(&mut vault, [&outer, &rim, &inner], uv, -right * p.side);
         }
     }
     put(pieces, "StationVault", vault, (Material::Concrete, VAULT));
     // Below the vault's feet: the wall behind each platform, up from its
     // floor, or from under the track where there's none.
     let rows = rows(line, alongs, from, to);
-    let (mut walls, mut troughs, mut glow) = (Body::default(), Body::default(), Body::default());
+    let (mut walls, mut troughs) = (Body::default(), Body::default());
     for (x, side) in [(section.right, 1.0), (section.left, -1.0)] {
         let platform = sides.iter().any(|p| p.side == side);
-        let bottom = if platform { section.floor } else { -BURY };
-        skin(&mut walls, &rows, x, -side, section.spring, bottom, u(2.0));
         if platform {
-            // The trough along its foot, its top lit.
+            // Behind the panels, and the ledge along its foot, whose
+            // lights are hidden behind its lip.
+            skin(
+                &mut walls,
+                &rows,
+                x + side * u(COFFER_DEEP),
+                -side,
+                section.spring,
+                section.floor,
+                u(2.0),
+            );
             let front = x - side * u(TROUGH_DEEP);
             strip(
                 &mut troughs,
@@ -270,14 +311,8 @@ pub(super) fn lay(
                 section.floor,
                 u(2.0),
             );
-            strip(
-                &mut glow,
-                &rows,
-                (front + side * u(0.08), x - side * u(0.08)),
-                section.floor + u(TROUGH + 0.012),
-                section.floor + u(TROUGH),
-                u(2.0),
-            );
+        } else {
+            skin(&mut walls, &rows, x, -side, section.spring, -BURY, u(2.0));
         }
     }
     put(pieces, "StationWalls", walls, (Material::Concrete, WALL));
@@ -287,9 +322,8 @@ pub(super) fn lay(
         troughs,
         (Material::Concrete, WALL),
     );
-    put(pieces, "StationUplights", glow, (Material::Neon, UPLIGHT));
-    // The end walls, the tracks' tunnel through each, and at the far end
-    // each platform's escalator shaft.
+    bed(&section, &rows, line, alongs, path, sides, pieces);
+    // The end walls, each with the tracks' tunnel through it.
     let portal = (
         section.tracks.0 - u(TUNNEL_SIDE),
         section.tracks.1 + u(TUNNEL_SIDE),
@@ -297,29 +331,26 @@ pub(super) fn lay(
         section.rail_top + u(TUNNEL_TOP),
     );
     let mut ends = Body::default();
-    let mut shafts = Vec::new();
     for (at, inwards) in [(from, 1.0), (to, -1.0)] {
-        let mut holes = vec![portal];
-        if inwards < 0.0 {
-            for p in sides {
-                let (a, b) = (p.x(BANK_AT), p.x(BANK_AT + bank_wide()));
-                shafts.push((p, a.min(b), a.max(b)));
-                holes.push((
-                    a.min(b),
-                    a.max(b),
-                    section.floor,
-                    section.floor + u(SHAFT_HIGH),
-                ));
-            }
-        }
         end_wall(
-            &mut ends, &section, &point, line, alongs, at, inwards, &holes,
+            &mut ends,
+            &section,
+            &point,
+            line,
+            alongs,
+            at,
+            inwards,
+            &[portal],
         );
     }
     put(pieces, "StationEndWalls", ends, (Material::Concrete, WALL));
-    // The tracks' tunnels, a little way on from each end.
-    let mut tunnels = Body::default();
-    for (a, b) in [(from - u(TUNNEL_LONG), from), (to, to + u(TUNNEL_LONG))] {
+    // The tracks' tunnels, a little way on from each end, shut off dark
+    // where they stop.
+    let (mut tunnels, mut dark) = (Body::default(), Body::default());
+    for (a, b, end) in [
+        (from - u(TUNNEL_LONG), from, from - u(TUNNEL_LONG)),
+        (to, to + u(TUNNEL_LONG), to + u(TUNNEL_LONG)),
+    ] {
         let rows = rows_within(line, alongs, a, b);
         for (x, side) in [(portal.0, -1.0), (portal.1, 1.0)] {
             skin(&mut tunnels, &rows, x, -side, portal.3, portal.2, u(2.0));
@@ -332,6 +363,21 @@ pub(super) fn lay(
             portal.3,
             u(2.0),
         );
+        // A dark plug filling the bore where it stops (a flat cap with
+        // no depth along the line would not be drawn).
+        let plug = if end < from {
+            rows_within(line, alongs, end, end + u(1.0))
+        } else {
+            rows_within(line, alongs, end - u(1.0), end)
+        };
+        strip(
+            &mut dark,
+            &plug,
+            (portal.0, portal.1),
+            portal.3,
+            portal.2,
+            u(2.0),
+        );
     }
     put(
         pieces,
@@ -339,53 +385,213 @@ pub(super) fn lay(
         tunnels,
         (Material::Concrete, TUNNEL),
     );
-    // Each bank of escalators, and the lit shaft it rises into.
-    let mut shaft = Body::default();
-    let mut lit = Body::default();
-    let rise = SLOPE.to_radians().tan();
-    for &(p, x0, x1) in &shafts {
-        let rows = rows_within(line, alongs, to, to + u(SHAFT_LONG));
-        let floor = |s: f64| section.floor + (s - to) * rise;
-        let roof = |s: f64| section.floor + u(SHAFT_HIGH) + (s - to) * rise;
-        skin(&mut shaft, &rows, x0, 1.0, roof, floor, u(2.0));
-        skin(&mut shaft, &rows, x1, -1.0, roof, floor, u(2.0));
-        strip(
-            &mut shaft,
-            &rows,
-            (x0, x1),
-            |s: f64| roof(s) + u(0.2),
-            roof,
-            u(2.0),
-        );
-        let middle = (x0 + x1) / 2.0;
-        strip(
-            &mut lit,
-            &rows,
-            (middle - u(0.3), middle + u(0.3)),
-            |s: f64| roof(s) - u(0.01),
-            |s: f64| roof(s) - u(0.03),
-            u(2.0),
-        );
-        // Its far end shut.
-        let end = to + u(SHAFT_LONG);
-        if let (Some(a), Some(b), Some(c), Some(d)) = (
-            point(end, DVec2::new(x0, floor(end))),
-            point(end, DVec2::new(x1, floor(end))),
-            point(end, DVec2::new(x1, roof(end))),
-            point(end, DVec2::new(x0, roof(end))),
-        ) && let Some((_, way, _, _)) = frame_at(line, alongs, end)
-        {
-            fan(&mut shaft, &[a, b, c, d], -way);
-        }
-        escalators(p, to, pieces);
+    put(
+        pieces,
+        "StationTunnelEnds",
+        dark,
+        (Material::SmoothPlastic, DARK),
+    );
+    // A mezzanine across the vault at the far end, and from its edge a
+    // bank of escalators down to each platform.
+    mezzanine(&section, line, alongs, to, sides, pieces);
+    for p in sides {
+        let rise = SLOPE.to_radians().tan();
+        let top = to - u(MEZZANINE_LONG);
+        let start = top - u(MEZZANINE_HIGH / rise + LANDING);
+        escalators(p, (start, top), u(MEZZANINE_HIGH), pieces);
     }
-    put(pieces, "StationShafts", shaft, (Material::Concrete, WALL));
-    put(pieces, "StationShaftLights", lit, (Material::Neon, UPLIGHT));
+}
+
+/// One coffer or panel: its `outer` rim on the surface, `rim` inset by
+/// its rib and `inner` sunk back, faces lit toward `inwards`.
+fn cell(body: &mut Body, [outer, rim, inner]: [&[DVec3]; 3], uv: [[f64; 2]; 4], inwards: DVec3) {
+    for k in 0..4 {
+        let l = (k + 1) % 4;
+        face(
+            body,
+            [outer[k], outer[l], rim[l], rim[k]],
+            uv,
+            inwards,
+            u(2.0),
+        );
+        face(
+            body,
+            [rim[k], rim[l], inner[l], inner[k]],
+            uv,
+            inwards,
+            u(2.0),
+        );
+    }
+    face(
+        body,
+        [inner[0], inner[1], inner[2], inner[3]],
+        uv,
+        inwards,
+        u(2.0),
+    );
+}
+
+/// The track bed between the platforms (or the vault's feet), dark
+/// concrete up round the ties, and between each two tracks a walkway
+/// with a lamp set in it under each of the lights that shine up from it.
+#[allow(clippy::too_many_arguments)]
+fn bed(
+    section: &Section,
+    rows: &[super::Row],
+    line: &[DVec3],
+    alongs: &[f64],
+    path: &PathSettings,
+    sides: &[Side],
+    pieces: &mut Vec<Piece>,
+) {
+    let edge = |side: f64, foot: f64| {
+        sides
+            .iter()
+            .find(|p| p.side == side)
+            .map_or(foot, |p| p.x(0.0))
+    };
+    let (left, right) = (edge(-1.0, section.left), edge(1.0, section.right));
+    let top = u(crate::rail::tie_top(path) - path.ties.size().1 * 0.5);
+    let mut bed = Body::default();
+    strip(&mut bed, rows, (left, right), top, -BURY, u(2.0));
+    put(pieces, "StationTrackBed", bed, (Material::Concrete, BED));
+    let middles = crate::rail::track_middles(path);
+    let (mut walkway, mut glow) = (Body::default(), Body::default());
+    for w in middles.windows(2) {
+        let c = (w[0] + w[1]) / 2.0;
+        let half = u(WALKWAY / 2.0);
+        let high = section.rail_top + u(WALKWAY_TOP);
+        strip(&mut walkway, rows, (c - half, c + half), high, top, u(1.0));
+        let (Some(first), Some(last)) = (rows.first(), rows.last()) else {
+            continue;
+        };
+        for along in light_alongs(first.along, last.along) {
+            let lamp = rows_within_short(line, alongs, along, u(LAMP / 2.0));
+            strip(
+                &mut glow,
+                &lamp,
+                (c - u(LAMP / 2.0), c + u(LAMP / 2.0)),
+                high + u(0.01),
+                high,
+                u(1.0),
+            );
+        }
+    }
+    put(
+        pieces,
+        "StationWalkway",
+        walkway,
+        (Material::Concrete, WALKWAY_GREY),
+    );
+    put(
+        pieces,
+        "StationWalkwayGlow",
+        glow,
+        (Material::Neon, WALKWAY_GLOW),
+    );
+}
+
+/// The mezzanine across the vault from `to` back `MEZZANINE_LONG`, its
+/// floor `MEZZANINE_HIGH` over the platforms, with a parapet along its
+/// edge but where each platform's escalators come up.
+fn mezzanine(
+    section: &Section,
+    line: &[DVec3],
+    alongs: &[f64],
+    to: f64,
+    sides: &[Side],
+    pieces: &mut Vec<Piece>,
+) {
+    let edge = to - u(MEZZANINE_LONG);
+    let floor = section.floor + u(MEZZANINE_HIGH);
+    let half = section.width_at(floor) - u(0.05);
+    let c = section.middle();
+    let mut deck = Body::default();
+    let span = rows_within(line, alongs, edge, to);
+    let under = floor - u(MEZZANINE_THICK);
+    strip(&mut deck, &span, (c - half, c + half), floor, under, u(2.0));
+    // Its underside, seen from the platforms.
+    let at = |r: &super::Row, x: f64| r.at + r.right * x + DVec3::Y * under;
+    for pair in span.windows(2) {
+        let (a, b) = (&pair[0], &pair[1]);
+        face(
+            &mut deck,
+            [
+                at(a, c - half),
+                at(a, c + half),
+                at(b, c + half),
+                at(b, c - half),
+            ],
+            [
+                [a.along, 0.0],
+                [a.along, 2.0 * half],
+                [b.along, 2.0 * half],
+                [b.along, 0.0],
+            ],
+            -DVec3::Y,
+            u(2.0),
+        );
+    }
+    put(pieces, "StationMezzanine", deck, (Material::Concrete, WALL));
+    // The parapet, in stretches between the escalators' tops.
+    let mut gaps: Vec<(f64, f64)> = sides
+        .iter()
+        .map(|p| {
+            let (a, b) = (p.x(BANK_AT), p.x(BANK_AT + bank_wide()));
+            (a.min(b), a.max(b))
+        })
+        .collect();
+    gaps.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let mut stretches = Vec::new();
+    let mut start = c - half;
+    for (a, b) in gaps {
+        stretches.push((start, a));
+        start = b;
+    }
+    stretches.push((start, c + half));
+    let rows = rows(line, alongs, edge, edge + u(0.25));
+    let mut parapet = Body::default();
+    for (a, b) in stretches.into_iter().filter(|(a, b)| b - a > u(0.1)) {
+        strip(
+            &mut parapet,
+            &rows,
+            (a, b),
+            floor + u(PARAPET),
+            floor,
+            u(2.0),
+        );
+    }
+    put(
+        pieces,
+        "StationMezzanineParapet",
+        parapet,
+        (Material::Concrete, VAULT),
+    );
 }
 
 /// How wide a bank of two escalators is, balustrades and all, metres.
 fn bank_wide() -> f64 {
     2.0 * STEP_WIDE + 3.0 * BALUSTRADE
+}
+
+/// How far along the line each light stands between `from` and `to`
+/// (units): every `LIGHT_PITCH` or so, half a pitch in from each end.
+fn light_alongs(from: f64, to: f64) -> Vec<f64> {
+    let count = ((to - from) / u(LIGHT_PITCH)).round().max(1.0) as usize;
+    (0..count)
+        .map(|k| from + (to - from) * (k as f64 + 0.5) / count as f64)
+        .collect()
+}
+
+/// The two ends of a short stretch of `line`, `half` either side of
+/// `along` (units), however short.
+fn rows_within_short(line: &[DVec3], alongs: &[f64], along: f64, half: f64) -> Vec<super::Row> {
+    let total = alongs.last().copied().unwrap_or(0.0);
+    let (a, b) = ((along - half).max(0.0), (along + half).min(total));
+    if b <= a {
+        return Vec::new();
+    }
+    rows(line, alongs, a, b)
 }
 
 /// Steps along `line` from `a` to `b`, only where the line is.
@@ -456,32 +662,30 @@ fn end_wall(
                 point(at, DVec2::new(a1, y1)),
             ];
             if let [Some(p0), Some(p1), Some(p2), Some(p3)] = corners {
-                face(
-                    body,
-                    [p0, p1, p2, p3],
-                    [[a0, y0], [b0, y0], [b1, y1], [a1, y1]],
-                    facing,
-                    u(2.0),
-                );
+                let uv = [[a0, y0], [b0, y0], [b1, y1], [a1, y1]];
+                face(body, [p0, p1, p2, p3], uv, facing, u(2.0));
+                // Its back, a wall's thickness behind: a piece with no
+                // depth at all along the line is never drawn.
+                let back = -facing * u(END_THICK);
+                let behind = [p0 + back, p1 + back, p2 + back, p3 + back];
+                face(body, behind, uv, -facing, u(2.0));
             }
         }
     }
 }
 
 /// A bank of two escalators on platform `p`, rising from a landing on
-/// it toward the station's end `to` and on up through the end wall:
-/// ribbed steps, stainless balustrades with black handrails, and the
-/// truss under them.
-fn escalators(p: &Side, to: f64, pieces: &mut Vec<Piece>) {
+/// it at `start` along the line to `high` (units) over it at `end`, the
+/// mezzanine's edge: ribbed steps, stainless balustrades with black
+/// handrails, and the truss under them.
+fn escalators(p: &Side, (start, end): (f64, f64), high: f64, pieces: &mut Vec<Piece>) {
     let rise = SLOPE.to_radians().tan();
-    let start = to - u(LANDING + AT_WALL / rise);
-    let end = to + u(SHAFT_LONG - 1.0);
     let Some((way, out)) = p.axes(start) else {
         return;
     };
     let foot = |s: f64, x: f64| p.point(start, x, 0.0).map(|q| q + way * (s - start));
     // How high a step's nose is `s` along: flat over the landing, then up.
-    let height = |s: f64| (s - start - u(LANDING)).max(0.0) * rise;
+    let height = |s: f64| ((s - start - u(LANDING)).max(0.0) * rise).min(high);
     let slope = (way + DVec3::Y * rise).normalize();
     let normal = slope.cross(out).normalize() * if slope.cross(out).y < 0.0 { -1.0 } else { 1.0 };
     let (mut steps, mut sides, mut rails, mut truss) = (
@@ -611,35 +815,40 @@ fn escalators(p: &Side, to: f64, pieces: &mut Vec<Piece>) {
     );
 }
 
-/// Where the station's lights hang (units, in the world): over each
-/// platform's trough every few metres, and up each escalator shaft.
+/// Where the station's lights stand (units, in the world) and which way
+/// each shines: hidden behind each platform's ledge and in the walkway
+/// between the tracks, every few metres, all turned up to wash the vault
+/// from its foot.
 pub(super) fn lights(
     path: &PathSettings,
     line: &[DVec3],
     alongs: &[f64],
     (from, to): (f64, f64),
     sides: &[Side],
-) -> Vec<DVec3> {
+) -> Vec<(DVec3, DVec3)> {
     let Some(section) = Section::new(path, sides) else {
         return Vec::new();
     };
+    let mut rows: Vec<(f64, f64, f64)> = sides
+        .iter()
+        .map(|p| {
+            (
+                p.x(DEPTH - TROUGH_DEEP / 2.0),
+                section.floor + u(TROUGH - 0.1),
+                -p.side,
+            )
+        })
+        .collect();
+    let middles = crate::rail::track_middles(path);
+    for w in middles.windows(2) {
+        rows.push(((w[0] + w[1]) / 2.0, section.rail_top, 0.0));
+    }
     let mut lights = Vec::new();
-    let count = ((to - from) / u(LIGHT_PITCH)).round().max(1.0) as usize;
-    for p in sides {
-        let x = p.x(DEPTH - TROUGH_DEEP / 2.0);
-        for k in 0..count {
-            let along = from + (to - from) * (k as f64 + 0.5) / count as f64;
+    for (x, y, lean) in rows {
+        for along in light_alongs(from, to) {
             if let Some((q, _, right, _)) = frame_at(line, alongs, along) {
-                lights.push(q + right * x + DVec3::Y * (section.floor + u(TROUGH + 0.5)));
-            }
-        }
-        let middle = p.x(BANK_AT + bank_wide() / 2.0);
-        let rise = SLOPE.to_radians().tan();
-        for s in [3.0, 8.0, 13.0] {
-            let along = to + u(s);
-            if let Some((q, _, right, _)) = frame_at(line, alongs, along) {
-                let y = section.floor + u(SHAFT_HIGH - 0.6) + u(s) * rise;
-                lights.push(q + right * middle + DVec3::Y * y);
+                let toward = (DVec3::Y + right * lean * AIM_ACROSS).normalize();
+                lights.push((q + right * x + DVec3::Y * y, toward));
             }
         }
     }

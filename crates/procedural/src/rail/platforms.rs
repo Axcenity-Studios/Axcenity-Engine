@@ -332,10 +332,16 @@ pub(super) fn lay(
     }
 }
 
-/// Where the lights of `path`'s station hang along `line` (`length`
-/// units), units in the world: an underground station's; none for any
-/// other (their lamps glow, lighting nothing).
-pub(super) fn lights(path: &PathSettings, line: &[DVec3], length: f64, cant: &Cant) -> Vec<DVec3> {
+/// Where the lights of `path`'s station stand along `line` (`length`
+/// units), units in the world, and which way each shines: an
+/// underground station's; none for any other (their lamps glow, lighting
+/// nothing).
+pub(super) fn lights(
+    path: &PathSettings,
+    line: &[DVec3],
+    length: f64,
+    cant: &Cant,
+) -> Vec<(DVec3, DVec3)> {
     if path.station_style != StationStyle::Underground {
         return Vec::new();
     }

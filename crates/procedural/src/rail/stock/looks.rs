@@ -333,9 +333,11 @@ pub(super) fn metro_cloth_roughness() -> Arc<Image> {
 pub(super) fn frosted_screen() -> Arc<Image> {
     static MADE: OnceLock<Arc<Image>> = OnceLock::new();
     MADE.get_or_init(|| {
-        const W: usize = 256;
-        const H: usize = 512;
-        const CELL: usize = 8;
+        // Fine: at 256 by 512 with 8-texel cells the print's squares
+        // showed a couple of centimetres across, coarse beside the photo's.
+        const W: usize = 512;
+        const H: usize = 1024;
+        const CELL: usize = 6;
         let mut rgba = Vec::with_capacity(W * H * 4);
         let byte = |v: f64| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
         // The mark's panel, in the texture's own fractions.

@@ -97,7 +97,7 @@ fn hex_tile_picture() -> Image {
             }
             let (_, c, r) = near;
             let pixel = if next - near.0 < 0.05 {
-                [0.55, 0.53, 0.5]
+                [0.36, 0.33, 0.31]
             } else {
                 let seed = (c.rem_euclid(cols) * 31 + r.rem_euclid(rows) * 17) as u64;
                 let h =
@@ -105,7 +105,7 @@ fn hex_tile_picture() -> Image {
                 let k = 0.88 + 0.22 * h;
                 // A little darker toward each tile's edge, as a glazed tile.
                 let edge = 1.0 - 0.06 * (near.0 / 0.95).clamp(0.0, 1.0).powi(3);
-                [0.6 * k * edge, 0.29 * k * edge, 0.21 * k * edge]
+                [0.4 * k * edge, 0.22 * k * edge, 0.14 * k * edge]
             };
             let byte = |v: f64| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
             rgba.extend([byte(pixel[0]), byte(pixel[1]), byte(pixel[2]), 255]);

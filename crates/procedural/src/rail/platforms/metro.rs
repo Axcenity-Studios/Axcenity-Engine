@@ -1,8 +1,8 @@
 //! A metro station's platforms (a `StationStyle` other than Surface),
 //! checked against photos of real metro stations, look and feel only:
-//! level with a metro car's floor, 5 m deep, a pale granite edge set with
-//! round lights, a dark tactile strip behind it, a floor of hexagon tiles
-//! in a warm red, a concrete face under the edge, and no ramps (the
+//! level with a metro car's floor, 3.8 m deep, a pale granite edge set
+//! with round lights, a floor of hexagon tiles in a dark brownish red
+//! running up to it, a concrete face under the edge, and no ramps (the
 //! platform stops at the station's walls). Tall sign pylons stand along
 //! each platform with the station's name near their tops.
 
@@ -27,8 +27,6 @@ const GRANITE_SLAB: f64 = 1.2;
 const EDGE_LIGHT: f64 = 0.055;
 const EDGE_LIGHT_AT: f64 = 0.24;
 const EDGE_LIGHT_PITCH: f64 = 1.6;
-/// The dark tactile strip behind the granite.
-const TACTILE: f64 = 0.6;
 /// How thick the floor tiles are.
 const TILE: f64 = 0.03;
 /// The sign pylons: how far back from the edge, how far apart, how tall,
@@ -44,7 +42,6 @@ const NAME_LONG: f64 = 1.9;
 const CONCRETE: Color3 = Color3::new(0.42, 0.41, 0.39);
 const GRANITE_GREY: Color3 = Color3::new(0.7, 0.69, 0.66);
 pub(super) const EDGE_GLOW: Color3 = Color3::new(1.0, 0.86, 0.62);
-const TACTILE_DARK: Color3 = Color3::new(0.17, 0.17, 0.18);
 const PYLON_DARK: Color3 = Color3::new(0.15, 0.15, 0.16);
 const PYLON_BAND: Color3 = Color3::new(0.0, 0.5, 0.52);
 
@@ -105,26 +102,11 @@ pub(super) fn deck(p: &Side, pieces: &mut Vec<Piece>) {
         edge_lights(p),
         (Material::Neon, EDGE_GLOW),
     );
-    let mut tactile = Body::default();
-    strip(
-        &mut tactile,
-        &rows,
-        (p.x(GRANITE), p.x(GRANITE + TACTILE)),
-        top,
-        |s| top(s) - u(TILE),
-        u(0.4),
-    );
-    put(
-        pieces,
-        "PlatformTactile",
-        tactile,
-        (Material::Rubber, TACTILE_DARK),
-    );
     let mut tiles = Body::default();
     strip(
         &mut tiles,
         &rows,
-        (p.x(GRANITE + TACTILE), p.x(DEPTH)),
+        (p.x(GRANITE), p.x(DEPTH)),
         top,
         |s| top(s) - u(TILE),
         u(super::looks::HEX_TILE),

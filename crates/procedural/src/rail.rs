@@ -986,8 +986,10 @@ pub(crate) fn lay(
 }
 
 /// The lights of `path`'s station along `line` (its points, `closed` for
-/// a ring), as PointLights named StationLight in the TerrainPath `id`:
-/// an underground station's, warm and casting no shadows. Returns them.
+/// a ring), as SpotLights named StationLight in the TerrainPath `id`: an
+/// underground station's, hidden at the vault's foot and between the
+/// tracks and turned up to wash it, warm, wide, soft-edged and casting no
+/// shadows. Returns them.
 pub(crate) fn add_station_lights(
     world: &mut axcenity_core::World,
     id: axcenity_core::InstanceId,
@@ -1003,19 +1005,29 @@ pub(crate) fn add_station_lights(
     let cant = Cant::new(path, line);
     platforms::lights(path, line, length, &cant)
         .into_iter()
-        .filter_map(|at| {
+        .filter_map(|(at, toward)| {
             crate::add_instance(
                 world,
                 id,
-                ClassName::PointLight,
+                ClassName::SpotLight,
                 "StationLight",
                 vec![
                     (
                         "Position",
                         Value::Vector3(Vector3::new(at.x as f32, at.y as f32, at.z as f32)),
                     ),
-                    ("Range", Value::Number(u(18.0))),
-                    ("Brightness", Value::Number(1.8)),
+                    (
+                        "Direction",
+                        Value::Vector3(Vector3::new(
+                            toward.x as f32,
+                            toward.y as f32,
+                            toward.z as f32,
+                        )),
+                    ),
+                    ("Angle", Value::Number(100.0)),
+                    ("ConeSoftness", Value::Number(1.0)),
+                    ("Range", Value::Number(u(22.0))),
+                    ("Brightness", Value::Number(6.0)),
                     ("Lumens", Value::Number(3_000.0)),
                     ("Color", Value::Color3(platforms::STATION_LIGHT)),
                     ("Shadows", Value::Bool(false)),

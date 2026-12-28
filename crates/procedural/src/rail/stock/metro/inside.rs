@@ -563,18 +563,25 @@ fn screen(glass: &mut Body, steel: &mut Steel, x: f64, s: f64) {
     steel.tee(top, DVec3::X, POLE);
 }
 
+/// How far under the ceiling's middle the saloon's lights hang, metres:
+/// at 0.1 m the ceiling over each burned white.
+const LIGHT_DROP: f64 = 0.5;
+
 /// Where the lights that light the saloon hang, metres in the car's
-/// space: one over each bay between doorways and one over each end bay.
+/// space: two over each bay between doorways and two over each end bay.
 pub(super) fn lights(cab: bool) -> Vec<DVec3> {
     let x1 = if cab { CAB_WALL } else { LENGTH / 2.0 };
+    // One a bay was too few: the saloon read dim at night, and dark from
+    // outside.
     [
-        (-LENGTH / 2.0 + DOORWAYS[0]) / 2.0,
-        DOORWAYS[0] / 2.0,
-        DOORWAYS[2] / 2.0,
-        (DOORWAYS[2] + x1) / 2.0,
+        (-LENGTH / 2.0, DOORWAYS[0]),
+        (DOORWAYS[0], DOORWAYS[1]),
+        (DOORWAYS[1], DOORWAYS[2]),
+        (DOORWAYS[2], x1),
     ]
     .into_iter()
-    .map(|x| DVec3::new(x, CEILING_MIDDLE - 0.1, 0.0))
+    .flat_map(|(a, b)| [a + (b - a) * 0.3, a + (b - a) * 0.7])
+    .map(|x| DVec3::new(x, CEILING_MIDDLE - LIGHT_DROP, 0.0))
     .collect()
 }
 
