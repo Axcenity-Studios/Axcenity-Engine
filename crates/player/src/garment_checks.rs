@@ -808,10 +808,19 @@ pub(super) fn check_motion(
 // the body (`garment_refit.py`): the elder men's armpit holes fell in the
 // walk 52.0 to 44.8 mm and in the idle 51.7 to 48.6 mm (the run's stayed
 // under its record).
+//
+// 2026-12-26: the Idle stands at ease (`relaxed_stand.py`), its arms in
+// beside the thighs and kept clear of each body by the Animator
+// (`arms_clear`), which turns an arm out at the shoulder where the
+// hand would meet a wider body or its clothes. On the distinctive man
+// that turn opens his right armpit's deepest hidden corner 48.6 to
+// 48.8 mm (frame 28; 48.61 without the turn). Drawn as the game draws it
+// (hidden skin left out), from beside and below the armpit, with and
+// without the turn: nothing opens, the same cloth either way.
 const HUMAN_IDLE_RECORDS: [Record; 1] = [Record {
     what: "holes",
     case: "Idle",
-    most: 0.0486,
+    most: 0.0488,
 }];
 const HUMAN_WALK_RECORDS: [Record; 2] = [
     Record {

@@ -39,6 +39,7 @@ use axcenity_core::{
 };
 use glam::{EulerRot, Quat, Vec3};
 
+use crate::body_capsules::BodyCapsules;
 use crate::body_shape::BodyShape;
 use crate::clip::{Clip, RootMotion};
 use crate::controller::{Compiled, Machine, Playing};
@@ -199,8 +200,7 @@ pub struct Animators {
     /// asked for: the base body's under 0 ([`Self::body_capsules`]); for
     /// `arms_clear`, the body as it wears its identity and its clothes,
     /// under a key made of theirs ([`Self::dressed_capsules`]).
-    body_shapes:
-        std::sync::Mutex<HashMap<(u64, u64), Option<Arc<crate::body_capsules::BodyCapsules>>>>,
+    body_shapes: std::sync::Mutex<HashMap<(u64, u64), Option<Arc<BodyCapsules>>>>,
     /// Worn garments simulated as cloth (`ClothSimulation`, AP6).
     pub(crate) garments: crate::garment_cloth::Garments,
 }
@@ -227,9 +227,11 @@ struct PoseJob {
     held: Option<axcenity_assets::Pose>,
     /// Its walk's turn toward where it goes (`heading_turn`).
     turn: Option<crate::heading_turn::Turn>,
-    /// Its upper arms and body capsules, to keep its hands out of its body
+    /// Its upper arms and body capsules, to keep its hands out of its body,
+    /// and how far each arm turned the frame before and may grow by now
     /// (`arms_clear`).
     arms: Option<([usize; 2], Arc<crate::body_capsules::BodyCapsules>)>,
+    arms_eased: Option<([f32; 2], f32)>,
 }
 
 /// A face's layers this frame (shared with the frames that reuse them
@@ -402,8 +404,11 @@ struct Running {
     lean_bones: Option<crate::lean::LeanBones>,
     lean: crate::lean::Run,
     /// The skeleton's upper arms (left, right), for hands that hang clear
-    /// of the body (`arms_clear`; found again for a new model).
+    /// of the body (`arms_clear`; found again for a new model), and how
+    /// far the pass turned each the frame it last posed them (`None`
+    /// before it first has: the first pose isn't eased).
     arms: Option<[usize; 2]>,
+    arms_turned: Option<[f32; 2]>,
     face: Option<FaceRun>,
     /// Its face's blinks, darts and gaze, carried from frame to frame.
     face_motion: Option<FaceMotion>,
@@ -841,9 +846,9 @@ impl Animators {
             if let Some(turn) = &job.turn {
                 crate::heading_turn::apply(&job.rig, &mut pose, turn);
             }
-            if let Some((arms, capsules)) = &job.arms {
-                crate::arms_clear::keep_clear(&job.rig, capsules, &mut pose, *arms);
-            }
+            let turned = job.arms.as_ref().map(|(arms, capsules)| {
+                crate::arms_clear::keep_clear(&job.rig, capsules, &mut pose, *arms, job.arms_eased)
+            });
             let posed = skinned(
                 &job.model,
                 &job.rig,
@@ -852,10 +857,13 @@ impl Animators {
                 &mut shape,
                 job.live.as_deref(),
             );
-            (pose, shape, posed)
+            (pose, shape, posed, turned)
         });
         self.thread_times = times;
-        for (job, (local, shape, pose)) in jobs.iter().zip(made) {
+        for (job, (local, shape, pose, turned)) in jobs.iter().zip(made) {
+            if let Some(running) = self.running.get_mut(&job.owner) {
+                running.arms_turned = turned;
+            }
             match pose {
                 Some(pose) => {
                     self.poses.insert(job.owner, Arc::new(pose));
@@ -1453,14 +1461,6 @@ impl Animators {
         let worn = mesh
             .as_ref()
             .and_then(|mesh| self.identities.of(world, assets, owner, mesh));
-        // Its upper arms and its own body's capsules (as it wears its
-        // identity), to keep its hands out of its body.
-        let arms = match (running.arms, &model) {
-            (Some(arms), Some(model)) => self
-                .dressed_capsules(world, assets, owner, model, worn.as_deref())
-                .map(|capsules| (arms, capsules)),
-            _ => None,
-        };
 
         // Bones: the state machine's pose, then each layer over it.
         let mut posed = false;
@@ -1500,6 +1500,25 @@ impl Animators {
                     })
                 }) || sockets::holds_on_a_socket(world, owner));
             let held = self.held.get(&owner).map(|held| fitted(held, rig));
+            // Its upper arms and its own body's capsules (as it wears its
+            // identity and its clothes), to keep its hands out of its body:
+            // only when clips move it, not at rest or in a pose held still
+            // (fitting clothes, posing in Character Studio).
+            let arms = match running.arms {
+                Some(arms)
+                    if held.is_none() && (running.machine.is_some() || !bone_layers.is_empty()) =>
+                {
+                    self.dressed_capsules(world, assets, owner, model, worn.as_deref())
+                        .map(|capsules| (arms, capsules))
+                }
+                _ => None,
+            };
+            if arms.is_none() {
+                running.arms_turned = None;
+            }
+            let arms_eased = running
+                .arms_turned
+                .map(|turned| (turned, crate::arms_clear::EASE * game_dt as f32));
             if running.machine.is_some()
                 || leads
                 || held.is_some()
@@ -1567,6 +1586,7 @@ impl Animators {
                         held,
                         turn,
                         arms: arms.clone(),
+                        arms_eased,
                     });
                     posed = true;
                 } else {
@@ -1655,9 +1675,11 @@ impl Animators {
                         // Hands out of a wider body than the clip's
                         // (after the feet, which may move the hips; before
                         // IKControls, so a hand that reaches still does).
-                        if let Some((arms, capsules)) = &arms {
-                            crate::arms_clear::keep_clear(rig, capsules, &mut pose, *arms);
-                        }
+                        running.arms_turned = arms.as_ref().map(|(arms, capsules)| {
+                            crate::arms_clear::keep_clear(
+                                rig, capsules, &mut pose, *arms, arms_eased,
+                            )
+                        });
                         // The head turns to what it looks at, before
                         // IKControls (a script's LookAt wins).
                         if let (true, Some(bones)) = (wants_look, &running.look_bones) {

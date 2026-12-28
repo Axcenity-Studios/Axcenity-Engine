@@ -25,6 +25,9 @@ use crate::retarget::Side;
 pub const CLEAR: f32 = 0.015;
 /// The most an arm turns out, in radians.
 const MOST: f32 = 0.6;
+/// How fast a turn may grow, in radians a second ([`keep_clear`]'s
+/// `eased`).
+pub const EASE: f32 = 1.2;
 /// Times the turn is worked out again from the moved arm.
 const PASSES: usize = 3;
 
@@ -74,13 +77,17 @@ fn worst(
 
 /// Turns each arm of `pose` out at the shoulder until its hand and
 /// forearm are [`CLEAR`] of the hips, waist and thigh. `upper_arms` are
-/// the left and right upper arm bones. Returns how far each turned, in
-/// radians.
+/// the left and right upper arm bones. `eased`, when given, is how far
+/// each arm turned the frame before and the most a turn may grow by now
+/// (radians): a body that widens at once (a jacket put on, a heavier
+/// build chosen) moves the arms out over a few frames, not in one jolt.
+/// Returns how far each turned, in radians.
 pub fn keep_clear(
     rig: &Rig,
     capsules: &BodyCapsules,
     pose: &mut Pose,
     upper_arms: [usize; 2],
+    eased: Option<([f32; 2], f32)>,
 ) -> [f32; 2] {
     let mut turned = [0.0; 2];
     for (k, side) in [Side::Left, Side::Right].into_iter().enumerate() {
@@ -103,7 +110,8 @@ pub fn keep_clear(
                 break;
             };
             let reach = arm.length().max(1e-3);
-            let angle = (-gap / reach).min(MOST - turned[k]);
+            let most = eased.map_or(MOST, |(before, step)| MOST.min(before[k] + step));
+            let angle = (-gap / reach).min(most - turned[k]);
             if angle <= 1e-5 {
                 break;
             }

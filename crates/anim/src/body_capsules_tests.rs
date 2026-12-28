@@ -196,7 +196,7 @@ fn an_arm_swung_into_the_thigh_turns_out_and_one_clear_of_it_stays() {
     let before = gaps(&pose);
     assert!(before.iter().all(|gap| *gap > 0.0), "{before:?}");
     assert_eq!(
-        crate::arms_clear::keep_clear(rig, &shape, &mut pose, arms),
+        crate::arms_clear::keep_clear(rig, &shape, &mut pose, arms, None),
         [0.0; 2]
     );
     // Each arm swung down and in across the body, the hand into the
@@ -221,7 +221,7 @@ fn an_arm_swung_into_the_thigh_turns_out_and_one_clear_of_it_stays() {
     }
     let swung = gaps(&pose);
     assert!(swung.iter().all(|gap| *gap < -0.02), "swung in: {swung:?}");
-    let turned = crate::arms_clear::keep_clear(rig, &shape, &mut pose, arms);
+    let turned = crate::arms_clear::keep_clear(rig, &shape, &mut pose, arms, None);
     let after = gaps(&pose);
     assert!(
         turned.iter().all(|angle| *angle > 0.05),
