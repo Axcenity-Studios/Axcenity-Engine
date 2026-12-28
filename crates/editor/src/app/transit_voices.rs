@@ -46,7 +46,7 @@ impl VoiceLines {
 
 /// The voice the announcements are read in: Qwen3's described announcer,
 /// else a preset voice, from what's installed.
-fn announcer(installed: &[Model]) -> Option<VoiceChoice> {
+pub(in crate::app) fn announcer(installed: &[Model]) -> Option<VoiceChoice> {
     let model = [Model::Described, Model::Preset, Model::Zonos]
         .into_iter()
         .find(|model| installed.contains(model))?;

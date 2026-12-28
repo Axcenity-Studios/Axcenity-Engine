@@ -5,13 +5,18 @@
 //! made it), Run (F8, so the fly camera stays the view) and the board
 //! again counting down, then Stop. Trains come every 2 minutes, so while
 //! it runs it waits for a platform's announcement and takes its picture
-//! with the caption. When a voice is installed (`AXCENITY_VOICES_TEST_DIR`
-//! naming the editor's Voices folder) it first makes the voice lines and
-//! copies them, with the chimes, into `voice-lines/` beside the pictures.
-//! Writes `line-signs-result.txt` with what each board's screen showed
-//! while editing, running and after, and what was announced:
+//! with the caption. Writes `line-signs-result.txt` with what each board's
+//! screen showed while editing, running and after, and what was announced:
 //!
 //! `AXCENITY_SNAPSHOTS=<folder> TOUR_ONLY=line_signs cargo test -p axcenity-editor --bin axcenity-editor guide_steps -- --ignored`
+//!
+//! Its voice lines are made first, in a process of their own so the voice's
+//! memory is given back before the editor starts (`line_signs_voice_lines`,
+//! with `AXCENITY_VOICES_TEST_DIR` naming the editor's Voices folder and
+//! `AXCENITY_VOICE_LINES` the folder they go in). The hand test, given the
+//! same `AXCENITY_VOICE_LINES`, puts them in its project before Run and
+//! copies them, with the chimes, into `voice-lines/` beside the pictures;
+//! without them the platforms chime and caption only.
 
 use super::*;
 use axcenity_core::{ClassName, Color3, EnumItem, InstanceId, Value, Vector3, World};
@@ -126,8 +131,9 @@ fn wait_for(f: &mut Flow, most: f64, done: impl Fn(&EditorApp) -> bool) -> Optio
     None
 }
 
-/// Makes the voice lines when a voice is installed and copies them, with
-/// the chimes, into `voice-lines/`.
+/// Puts the voice lines made by `line_signs_voice_lines` (in
+/// `AXCENITY_VOICE_LINES`) in the project, and copies them, with the
+/// chimes, into `voice-lines/`.
 fn voice_lines(f: &mut Flow, report: &mut String) {
     let into = f.out.join("voice-lines");
     std::fs::create_dir_all(&into).unwrap();
@@ -138,75 +144,117 @@ fn voice_lines(f: &mut Flow, report: &mut String) {
         )
         .unwrap();
     }
-    let started = std::time::Instant::now();
-    f.app.make_voice_lines();
-    while f.app.transit.voices.busy() && started.elapsed().as_secs() < 1800 {
-        f.app.follow_voice_lines();
-        std::thread::sleep(std::time::Duration::from_millis(200));
-    }
-    let voices = &f.app.transit.voices;
-    let _ = writeln!(
-        report,
-        "voice lines made: {} of {} in {:.0} s{}",
-        voices.made,
-        voices.total,
-        started.elapsed().as_secs_f64(),
-        voices
-            .problem
-            .as_ref()
-            .map(|why| format!(" ({why})"))
-            .unwrap_or_default()
-    );
+    let made = std::env::var_os("AXCENITY_VOICE_LINES").map(std::path::PathBuf::from);
     let Some(folder) = f.app.project.as_ref().map(|p| p.folder.clone()) else {
         return;
     };
     let mut list = String::new();
-    for words in announce::all_words(&f.app.world) {
-        let file = announce::voice_file(&words);
-        let made = folder.join(&file);
-        if made.is_file() {
-            let name = made.file_name().unwrap();
-            std::fs::copy(&made, into.join(name)).unwrap();
-            let _ = writeln!(list, "{}\t{words}", name.to_string_lossy());
-        }
+    let mut count = 0;
+    let words = announce::all_words(&f.app.world);
+    for words in &words {
+        let file = announce::voice_file(words);
+        let Some(from) = made.as_ref().map(|m| m.join(&file)).filter(|p| p.is_file()) else {
+            continue;
+        };
+        let to = folder.join(&file);
+        std::fs::create_dir_all(to.parent().unwrap()).unwrap();
+        std::fs::copy(&from, &to).unwrap();
+        let name = to.file_name().unwrap();
+        std::fs::copy(&from, into.join(name)).unwrap();
+        let _ = writeln!(list, "{}\t{words}", name.to_string_lossy());
+        count += 1;
     }
     std::fs::write(into.join("lines.txt"), list).unwrap();
+    let _ = writeln!(
+        report,
+        "voice lines: {count} of {} announcements",
+        words.len()
+    );
+}
+
+/// The hand test's voice lines, made in a process of their own before it:
+/// every announcement its lines make, read by the installed voice into
+/// `AXCENITY_VOICE_LINES`. Does nothing without that folder.
+#[test]
+#[ignore]
+fn line_signs_voice_lines() {
+    let Some(out) = std::env::var_os("AXCENITY_VOICE_LINES").map(std::path::PathBuf::from) else {
+        return;
+    };
+    let layout =
+        crate::voices::default_layout().expect("AXCENITY_VOICES_TEST_DIR names the Voices folder");
+    let voice = crate::app::transit_voices::announcer(&axcenity_voice::installed(&layout))
+        .expect("a voice is installed");
+    let mut app = EditorApp::new(None);
+    scene(&mut app.world);
+    let speaker = axcenity_voice::Speaker::new(layout);
+    let all = announce::all_words(&app.world);
+    let started = std::time::Instant::now();
+    for (index, words) in all.iter().enumerate() {
+        let path = out.join(announce::voice_file(words));
+        if path.is_file() {
+            continue;
+        }
+        let made = speaker
+            .say(axcenity_voice::Line::from_marked(words, "", voice.clone()))
+            .recv()
+            .expect("the voice answers")
+            .unwrap_or_else(|why| panic!("the voice couldn't read {words:?}: {why}"));
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(&path, &made.wav).unwrap();
+        eprintln!(
+            "voice line {} of {} ({:.1} s, took {:.1} s): {words}",
+            index + 1,
+            all.len(),
+            made.seconds,
+            made.took
+        );
+    }
+    eprintln!(
+        "voice lines done: {} in {:.0} s",
+        all.len(),
+        started.elapsed().as_secs_f64()
+    );
 }
 
 /// Where Elm Park's pylon stands, and a board on its far platform.
 const PYLON: Vec3 = Vec3::new(53.0, 5.0, 20.5);
 const BOARD: Vec3 = Vec3::new(183.0, 11.4, -19.0);
 
+/// The railways, stations and lines of the hand test.
+fn scene(world: &mut World) {
+    let workspace = world.workspace();
+    let ground = world.create(ClassName::Part).unwrap();
+    for (key, value) in [
+        ("Position", Value::Vector3(Vector3::new(1000.0, -0.5, 0.0))),
+        ("Size", Value::Vector3(Vector3::new(2400.0, 1.0, 800.0))),
+        ("Anchored", Value::Bool(true)),
+    ] {
+        world.set_property(ground, key, value).unwrap();
+    }
+    world.set_name(ground, "Ground").unwrap();
+    world.set_parent(ground, Some(workspace)).unwrap();
+    railway(world, 0.0, 1000.0, "Elm Park", 0.2);
+    railway(world, 1000.0, 2000.0, "Harbor Point", 0.8);
+    line(
+        world,
+        "Copper Line",
+        "C",
+        Color3::new(0.72, 0.42, 0.2),
+        &[210.0, 1790.0],
+    );
+    line(
+        world,
+        "Teal Line",
+        "T",
+        Color3::new(0.1, 0.5, 0.5),
+        &[1790.0, 210.0],
+    );
+}
+
 pub(super) fn line_signs(flow: &FlowFn) {
     let setup = |app: &mut EditorApp| {
-        let world = &mut app.world;
-        let workspace = world.workspace();
-        let ground = world.create(ClassName::Part).unwrap();
-        for (key, value) in [
-            ("Position", Value::Vector3(Vector3::new(1000.0, -0.5, 0.0))),
-            ("Size", Value::Vector3(Vector3::new(2400.0, 1.0, 800.0))),
-            ("Anchored", Value::Bool(true)),
-        ] {
-            world.set_property(ground, key, value).unwrap();
-        }
-        world.set_name(ground, "Ground").unwrap();
-        world.set_parent(ground, Some(workspace)).unwrap();
-        railway(world, 0.0, 1000.0, "Elm Park", 0.2);
-        railway(world, 1000.0, 2000.0, "Harbor Point", 0.8);
-        line(
-            world,
-            "Copper Line",
-            "C",
-            Color3::new(0.72, 0.42, 0.2),
-            &[210.0, 1790.0],
-        );
-        line(
-            world,
-            "Teal Line",
-            "T",
-            Color3::new(0.1, 0.5, 0.5),
-            &[1790.0, 210.0],
-        );
+        scene(&mut app.world);
         app.viewport
             .look_at(Vec3::new(25.0, 4.9, 32.0), PYLON + Vec3::new(0.0, 1.0, 0.0));
     };
