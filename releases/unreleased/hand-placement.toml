@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "animation"
+title = "Characters put a hand on a wall they're close to and rest it on rails (HandPlacement)"
+details = "A character controller's new HandPlacement makes a character put its hand flat on a wall it stands or walks close beside, and rest a hand on a rail, counter or table top at waist height beside it. Hands ease on and off and slide along as the character moves, and leave things alone while it runs, jumps or holds a tool. It's off unless you turn it on."
+features = ["animation.ik"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

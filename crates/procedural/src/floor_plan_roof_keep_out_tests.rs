@@ -189,3 +189,29 @@ fn the_eaves_stop_at_the_sides_of_a_chimney_against_an_eave_wall() {
     };
     assert_eq!(back(&blocks), back(&plain));
 }
+
+#[test]
+fn a_rake_board_stops_at_the_sides_of_a_chimney_against_a_gable_wall() {
+    // Outside the left gable wall, part way up the front slope.
+    let (blocks, stack) = made(Some((-1.0, 6.0)));
+    let (plain, _) = made(None);
+    let (_, low, high) = box_of(&stack);
+    // Without the chimney the board runs where its stack stands.
+    assert!(inside(&plain, "Rake", &stack, 0.05) > 0);
+    assert_eq!(
+        inside(&blocks, "Rake", &stack, 0.05),
+        0,
+        "the rake board runs through the stack"
+    );
+    // It's there either side of it, up and down the slope.
+    let beside = |below: bool| {
+        blocks
+            .iter()
+            .filter(|b| b.name == "Rake")
+            .flat_map(triangles)
+            .flatten()
+            .any(|p| p.x < 0.5 && if below { p.z < low.y } else { p.z > high.y })
+    };
+    assert!(beside(true) && beside(false), "a rake board each side");
+    assert_eq!(count(&blocks, "Rake"), count(&plain, "Rake") + 1);
+}

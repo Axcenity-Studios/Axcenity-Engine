@@ -334,6 +334,85 @@ fn free_spot_around(world: &World, top: Vector3, reach: f32, player: InstanceId)
         .unwrap_or(top)
 }
 
+/// What StarterPlayer turns on in each player's `character` as it spawns:
+/// with `CharacterFootPlacement`, each controller's FootPlacement; with
+/// `CharacterReactions`, everything that has it react to its surroundings
+/// (the feet, a lean, looking around, hands on walls and rails, and a face
+/// that answers the body). It only turns things on: what a prefab already
+/// set stays.
+fn starter_switches(world: &mut World, character: InstanceId) {
+    let switch = |world: &World, name: &str| {
+        world
+            .get(world.starter_player())
+            .and_then(|starter| starter.property(name))
+            .and_then(Value::as_bool)
+            == Some(true)
+    };
+    let feet = switch(world, "CharacterFootPlacement");
+    let reactions = switch(world, "CharacterReactions");
+    if !feet && !reactions {
+        return;
+    }
+    let of_class = |world: &World, wanted: fn(ClassName) -> bool| -> Vec<InstanceId> {
+        world
+            .descendants_iter(character)
+            .filter(|&id| {
+                world
+                    .get(id)
+                    .is_some_and(|instance| wanted(instance.class()))
+            })
+            .collect()
+    };
+    for controller in of_class(world, ClassName::is_character_controller) {
+        let _ = world.set_property(controller, "FootPlacement", Value::Bool(true));
+        if reactions {
+            let _ = world.set_property(controller, "LookAround", Value::Bool(true));
+            let _ = world.set_property(controller, "HandPlacement", Value::Bool(true));
+            let lean = world
+                .get(controller)
+                .and_then(|controller| controller.property("BodyLean"))
+                .and_then(Value::as_number)
+                .unwrap_or(0.0);
+            if lean <= 0.0 {
+                let _ = world.set_property(controller, "BodyLean", Value::Number(1.0));
+            }
+        }
+    }
+    if !reactions {
+        return;
+    }
+    let mut faces = of_class(world, |class| class == ClassName::FaceControls);
+    if faces.is_empty() {
+        // A face for the MeshPart the character's Animator is in.
+        let body = of_class(world, |class| class == ClassName::Animator)
+            .into_iter()
+            .filter_map(|animator| world.get(animator)?.parent())
+            .find(|&part| {
+                world
+                    .get(part)
+                    .is_some_and(|part| part.class() == ClassName::MeshPart)
+            });
+        if let Some(body) = body
+            && let Ok(face) = world.create(ClassName::FaceControls)
+        {
+            let _ = world.set_name(face, "Face");
+            let _ = world.set_property(face, "Liveliness", Value::Number(0.7));
+            let _ = world.set_parent(face, Some(body));
+            faces.push(face);
+        }
+    }
+    for face in faces {
+        let reacting = world
+            .get(face)
+            .and_then(|face| face.property("Reactions"))
+            .and_then(Value::as_number)
+            .unwrap_or(0.0);
+        if reacting <= 0.0 {
+            let _ = world.set_property(face, "Reactions", Value::Number(1.0));
+        }
+    }
+}
+
 /// Copies `template` and everything in it, noting each copied script for
 /// the runtime to start once the copy is in the Workspace.
 fn copy_of(lua: &Lua, world: &mut World, template: InstanceId) -> Option<InstanceId> {
@@ -389,24 +468,7 @@ pub fn load_character(lua: &Lua, player: InstanceId) -> mlua::Result<InstanceId>
             Some(copy) => copy,
             None => axcenity_character::rig::character(&mut world, Vector3::default(), ""),
         };
-        if world
-            .get(world.starter_player())
-            .and_then(|starter| starter.property("CharacterFootPlacement"))
-            .and_then(Value::as_bool)
-            == Some(true)
-        {
-            let controllers: Vec<InstanceId> = world
-                .descendants_iter(character)
-                .filter(|&id| {
-                    world
-                        .get(id)
-                        .is_some_and(|instance| instance.class().is_character_controller())
-                })
-                .collect();
-            for controller in controllers {
-                let _ = world.set_property(controller, "FootPlacement", Value::Bool(true));
-            }
-        }
+        starter_switches(&mut world, character);
         let name = world
             .get(player)
             .map(|instance| instance.name().to_owned())

@@ -201,11 +201,6 @@ impl Creases<'_> {
     /// the mitre where two eaves meet (as the slabs are mitred there,
     /// `roofs::pitched_parts`), so its cap reaches the eaves' edge.
     fn eave_hips(&self, out: &mut Vec<Crease>) {
-        let o = self.overhang;
-        if o <= 0.01 {
-            return;
-        }
-        let n = self.outer.len();
         // A sloping triangle of edge `edge`'s slope with a corner at `p`
         // at the foot.
         let slope_at = |edge: usize, p: Vec2| {
@@ -217,30 +212,58 @@ impl Creases<'_> {
                         .any(|c| c.0.distance(p) < SAME && c.1.abs() < SAME)
             })
         };
-        for k in 0..n {
+        let n = self.outer.len();
+        for (k, mitre) in self.eave_corners() {
             let before = (k + n - 1) % n;
-            if self.ends[before] || self.ends[k] {
-                continue;
-            }
-            let (one, two) = (self.normal(before), self.normal(k));
-            // Outside corners only: an inside one's eaves cross under a
-            // valley.
-            if one.perp_dot(two) <= 1e-4 {
-                continue;
-            }
             let corner = self.outer[k];
             let (Some(face), Some(other)) = (slope_at(before, corner), slope_at(k, corner)) else {
                 continue;
             };
-            let speeds = (self.speeds[before], self.speeds[k]);
-            let mitre = corner - super::roofs::velocity((one, speeds.0), (two, speeds.1)) * o;
             out.push(Crease {
-                ends: [(mitre, -o), (corner, 0.0)],
+                ends: [(mitre, -self.overhang), (corner, 0.0)],
                 kind: Kind::Ridge,
                 face,
                 other,
             });
         }
+    }
+
+    /// The outside corners of the eaves (out where a hip comes down to
+    /// them), each as the corner of the outline it's out from and where
+    /// it is on the plan.
+    fn eave_corners(&self) -> Vec<(usize, Vec2)> {
+        let o = self.overhang;
+        if o <= 0.01 {
+            return Vec::new();
+        }
+        let n = self.outer.len();
+        (0..n)
+            .filter_map(|k| {
+                let before = (k + n - 1) % n;
+                if self.ends[before] || self.ends[k] {
+                    return None;
+                }
+                let (one, two) = (self.normal(before), self.normal(k));
+                // Outside corners only: an inside one's eaves cross under
+                // a valley.
+                if one.perp_dot(two) <= 1e-4 {
+                    return None;
+                }
+                let speeds = (self.speeds[before], self.speeds[k]);
+                let velocity = super::roofs::velocity((one, speeds.0), (two, speeds.1));
+                Some((k, self.outer[k] - velocity * o))
+            })
+            .collect()
+    }
+
+    /// Where a hip comes down to an eaves' corner: the corner on the plan
+    /// and its two eaves' edges, each as the way it faces (out or in).
+    fn eave_feet(&self) -> Vec<(Vec2, [Vec2; 2])> {
+        let n = self.outer.len();
+        self.eave_corners()
+            .into_iter()
+            .map(|(k, at)| (at, [self.normal((k + n - 1) % n), self.normal(k)]))
+            .collect()
     }
 
     /// How steeply the roof falls away from `crease` (on the roof's top
@@ -382,6 +405,7 @@ impl Creases<'_> {
                 |points: &[Vec3]| points.windows(2).any(|w| (w[0].y - w[1].y).abs() < 1e-3);
             let mut pieces = pieces;
             pieces.sort_by_key(|(points, _, _)| !has_level(points));
+            let feet = self.eave_feet();
             let mut steps: Vec<usize> = Vec::new();
             for (k, (points, _, _)) in pieces.iter().enumerate() {
                 let meets = |other: &[Vec3]| {
@@ -424,12 +448,56 @@ impl Creases<'_> {
                 // Its ends cut plumb, so a hip's foot ends over the eaves'
                 // corner rather than lifting off the slopes there.
                 let last = path.len() - 1;
-                let how = Sweep {
-                    ends: (!closed)
-                        .then(|| [plumb(path[1] - path[0]), plumb(path[last] - path[last - 1])]),
-                    ..how(closed)
+                let foot = |p: Vec3| {
+                    feet.iter()
+                        .find(|(at, _)| at.distance(Vec2::new(p.x, p.z)) < 0.05)
+                        .map(|(_, edges)| *edges)
                 };
-                out.extend(sweeps::swept("RidgeCap", &cap, &path, &how, &capped));
+                let footed = [foot(path[0]), foot(path[last])];
+                if closed || footed.iter().all(Option::is_none) {
+                    let how = Sweep {
+                        ends: (!closed).then(|| {
+                            [plumb(path[1] - path[0]), plumb(path[last] - path[last - 1])]
+                        }),
+                        ..how(closed)
+                    };
+                    out.extend(sweeps::swept("RidgeCap", &cap, &path, &how, &capped));
+                    continue;
+                }
+                // A hip's foot at the eaves' corner: each wing on its own,
+                // trimmed along the eave beside it, as a hip shingle is cut
+                // to the drip edge, so neither hangs out past the eaves
+                // (a saltbox's skewed hip has its steep wing out over the
+                // long eave).
+                let ways = [path[1] - path[0], path[last] - path[last - 1]];
+                for (wing, side) in [(&cap[..4], 1.0), (&cap[3..], -1.0)] {
+                    let wing: Vec<DVec2> = if side > 0.0 {
+                        wing.to_vec()
+                    } else {
+                        wing.iter().copied().chain([cap[0]]).collect()
+                    };
+                    let ends = [0, 1].map(|e| {
+                        let way = ways[e];
+                        let Some(edges) = footed[e] else {
+                            return plumb(way);
+                        };
+                        // The wing's side, on the plan, and into the roof.
+                        let beside = Vec2::new(-way.z, way.x) * side;
+                        let inward = Vec2::new(way.x, way.z) * if e == 0 { 1.0 } else { -1.0 };
+                        let out_of = |n: Vec2| if n.dot(inward) > 0.0 { -n } else { n };
+                        let edge = edges
+                            .map(out_of)
+                            .into_iter()
+                            .max_by(|a, b| a.dot(beside).total_cmp(&b.dot(beside)))
+                            .unwrap_or(edges[0]);
+                        DVec3::new(edge.x as f64, 0.0, edge.y as f64)
+                    });
+                    let how = Sweep {
+                        ends: Some(ends),
+                        ..how(false)
+                    };
+                    out.extend(sweeps::swept("RidgeCap", &wing, &path, &how, &capped));
+                }
             }
         }
         if roof.flashing {
@@ -604,6 +672,9 @@ impl Creases<'_> {
         let trim = super::roof_trim::rake_look(plan, roof);
         let fascia = sweeps::profile_of(Moulding::Fascia);
         let raked = |edge: usize| creases.iter().any(|c| c.kind == Kind::Rake(edge));
+        // A chimney's stack against a gable wall: the board stops at its
+        // sides (`roof_keep_out.rs`).
+        let keep_out = super::roof_keep_out::keep_outs(plan);
         for edge in (0..n).filter(|&i| raked(i)) {
             let start = self.outer[edge];
             let d = (self.outer[(edge + 1) % n] - start).normalize_or_zero();
@@ -658,17 +729,43 @@ impl Creases<'_> {
             let flat = |cut: Option<Vec2>, square: Vec3| {
                 cut.map_or(square, |c| Vec3::new(c.x, 0.0, c.y)).as_dvec3()
             };
-            // Along the edge as the outline goes, outward is the path's
-            // left (as along the eaves).
-            let how = Sweep {
-                flip: true,
-                ends: Some([
-                    flat(start_cut, path[1] - path[0]),
-                    flat(end_cut, path[last] - path[last - 1]),
-                ]),
-                ..sweeps::open()
-            };
-            out.extend(sweeps::swept("Rake", &fascia, &path, &how, &trim));
+            // Where it would run through a stack, in pieces, each cut
+            // plumb inside the stack's side (found along the board's
+            // middle, out from the edge).
+            let outward = -self.normal(edge) * RAKE_MIDDLE;
+            let middle: Vec<Vec2> = path.iter().map(|p| Vec2::new(p.x, p.z) + outward).collect();
+            let pieces = super::roof_keep_out::split(&middle, false, &keep_out);
+            for (points, stops) in pieces {
+                let piece: Vec<Vec3> = points.iter().map(|&p| lifted(&path, p - outward)).collect();
+                let first = piece.first().is_some_and(|p| p.distance(path[0]) < 1e-4);
+                let final_ = piece.last().is_some_and(|p| p.distance(path[last]) < 1e-4);
+                let k = piece.len() - 1;
+                let plumb = |way: Vec3| Vec3::new(way.x, 0.0, way.z).as_dvec3();
+                let ends = [
+                    if stops[0] {
+                        plumb(piece[1] - piece[0])
+                    } else if first {
+                        flat(start_cut, piece[1] - piece[0])
+                    } else {
+                        (piece[1] - piece[0]).as_dvec3()
+                    },
+                    if stops[1] {
+                        plumb(piece[k] - piece[k - 1])
+                    } else if final_ {
+                        flat(end_cut, piece[k] - piece[k - 1])
+                    } else {
+                        (piece[k] - piece[k - 1]).as_dvec3()
+                    },
+                ];
+                // Along the edge as the outline goes, outward is the
+                // path's left (as along the eaves).
+                let how = Sweep {
+                    flip: true,
+                    ends: Some(ends),
+                    ..sweeps::open()
+                };
+                out.extend(sweeps::swept("Rake", &fascia, &piece, &how, &trim));
+            }
         }
     }
 }
@@ -685,6 +782,29 @@ pub(super) fn level_foot(foot: Vec3, from: Vec3) -> Vec3 {
 
 /// How far a board's level foot runs on past its cut.
 const LEVEL_FOOT: f32 = 0.002;
+
+/// How far out from the gable's edge a rake board's middle is, where
+/// it's found whether it runs into a chimney's stack.
+const RAKE_MIDDLE: f32 = 0.08;
+
+/// The point of the board's `path` over `p` on the plan (on one of its
+/// stretches, or nearest one).
+fn lifted(path: &[Vec3], p: Vec2) -> Vec3 {
+    let flat = |v: Vec3| Vec2::new(v.x, v.z);
+    path.windows(2)
+        .map(|w| {
+            let (a, b) = (flat(w[0]), flat(w[1]));
+            let d = b - a;
+            let t = if d.length_squared() < 1e-12 {
+                0.0
+            } else {
+                ((p - a).dot(d) / d.length_squared()).clamp(0.0, 1.0)
+            };
+            (a.lerp(b, t).distance(p), w[0].lerp(w[1], t))
+        })
+        .min_by(|x, y| x.0.total_cmp(&y.0))
+        .map_or(path[0], |(_, at)| at)
+}
 
 impl Creases<'_> {
     /// Every crease on the roof's top: its ends and what it is (for

@@ -1402,11 +1402,15 @@ impl ScenePipeline {
         // off.
         if let Some(field) = list.weather_field.as_ref().filter(|field| field.is_valid()) {
             // The snow's print map goes after the field's cells, four of
-            // its cells to an entry.
+            // its cells to an entry: only while there's weather, as what's
+            // pressed into the snow and puddles shows only then. In clear
+            // weather the field goes up for its roofs alone, and the map,
+            // a megabyte written whole whenever it's another, is left out.
             let prints = field
                 .prints
                 .as_ref()
-                .filter(|prints| prints.cells.is_valid() && prints.fill.is_finite());
+                .filter(|prints| prints.cells.is_valid() && prints.fill.is_finite())
+                .filter(|_| !list.weather.is_clear());
             let print_entries = prints.map_or(0, |prints| prints.cells.cells.len() / 4);
             // And the far field after both.
             let far = field.far.as_ref().filter(|far| far.is_valid());
