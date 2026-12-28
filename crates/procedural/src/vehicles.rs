@@ -237,7 +237,7 @@ impl Look {
             Look::Carpet => solid(rgb(0.12, 0.12, 0.12), 0.0, 1.0),
             Look::Screen => glowing(rgb(0.05, 0.09, 0.15), 2.2, 0.1),
             Look::Plate => solid(rgb(0.9, 0.9, 0.88), 0.0, 0.5),
-            Look::LampHousing => solid(rgb(0.07, 0.072, 0.075), 0.6, 0.35),
+            Look::LampHousing => solid(rgb(0.34, 0.35, 0.36), 0.9, 0.22),
             Look::TailHousing => solid(rgb(0.16, 0.012, 0.014), 0.0, 0.3),
             Look::Switch => solid(rgb(0.035, 0.035, 0.037), 0.0, 0.45),
             Look::Belt => solid(rgb(0.05, 0.05, 0.052), 0.0, 0.85),

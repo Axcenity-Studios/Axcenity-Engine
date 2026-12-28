@@ -90,7 +90,7 @@ fn panel(center: DVec3, right: DVec3, up: DVec3, half: DVec2) -> Body {
 pub fn sedan_trim() -> Mesh {
     let mut side = Mesh::default();
     // The door mirror on its sail, below the A-pillar's foot.
-    let (sail, out) = sedan::surface(Zone::Side(-0.75), 21.0);
+    let (sail, out) = sedan::surface(Zone::Side(-0.91), 10.4);
     let arm_from = sail + out * 0.005 + DVec3::Y * 0.02;
     let housing = arm_from + DVec3::new(0.11, 0.07, 0.03);
     side.add(
@@ -126,7 +126,7 @@ pub fn sedan_trim() -> Mesh {
     // Door handles under the shoulder line: a grip standing off the door
     // between its two ends, over a dark cup pressed in for the fingers.
     for z in [-0.30, 0.62] {
-        let (p, n) = sedan::surface(Zone::Side(z), 14.6);
+        let (p, n) = sedan::surface(Zone::Side(z), 6.7);
         let along = n.cross(DVec3::Y).normalize();
         let up = along.cross(n).normalize();
         side.add(
@@ -144,8 +144,8 @@ pub fn sedan_trim() -> Mesh {
     }
     // The headlamps' two projectors each, deep in the dark housing: a
     // silvered bowl with a clear glass lens in a black ring.
-    for a in [0.5, 0.71] {
-        let (p, n) = sedan::surface(Zone::Front(a), 16.1);
+    for (a, v) in [(0.47, 8.55), (0.64, 8.7)] {
+        let (p, n) = sedan::surface(Zone::Front(a), v);
         let base = p - n * 0.062;
         let bowl = [
             DVec2::new(0.0, 0.0),
@@ -175,24 +175,25 @@ pub fn sedan_trim() -> Mesh {
         side.add(Look::Glass, body);
     }
     // The running lamp: a thin light guide along the headlamp's foot,
-    // turning up its outer end.
-    let mut guide: Vec<DVec3> = (0..=14)
+    // round the corner with it and on into the wing.
+    let row = sedan::HEADLAMP_FOOT + 0.25;
+    let mut guide: Vec<DVec3> = (0..=16)
         .map(|k| {
-            let a = 0.34 + 0.6 * k as f64 / 14.0;
-            let (p, n) = sedan::surface(Zone::Front(a), 15.3);
+            let a = 0.36 + 0.63 * k as f64 / 16.0;
+            let (p, n) = sedan::surface(Zone::Front(a), row);
             p - n * 0.03
         })
         .collect();
-    for row in [15.8, 16.4, 17.0] {
-        let (p, n) = sedan::surface(Zone::Front(0.95), row);
+    for z in [-1.79, -1.76, -1.73] {
+        let (p, n) = sedan::surface(Zone::Side(z), row);
         guide.push(p - n * 0.03);
     }
     side.add(Look::RunningLamp, beam(&guide, &|_| 0.009, 0.012, DVec3::Z));
     // The tail lamps' light bars, behind their lenses.
-    for row in [16.35, 17.0] {
+    for row in [8.0, 8.6] {
         let bar: Vec<DVec3> = (0..=16)
             .map(|k| {
-                let a = 0.25 + 0.75 * k as f64 / 16.0;
+                let a = 0.45 + 0.53 * k as f64 / 16.0;
                 let (p, n) = sedan::surface(Zone::Rear(a), row);
                 p - n * 0.022
             })
@@ -203,7 +204,7 @@ pub fn sedan_trim() -> Mesh {
     let reflector: Vec<DVec3> = (0..=8)
         .map(|k| {
             let a = 0.7 + 0.22 * k as f64 / 8.0;
-            let (p, n) = sedan::surface(Zone::Rear(a), 8.6);
+            let (p, n) = sedan::surface(Zone::Rear(a), 4.6);
             p + n * 0.002
         })
         .collect();
@@ -212,7 +213,7 @@ pub fn sedan_trim() -> Mesh {
         beam(&reflector, &|_| 0.022, 0.006, DVec3::Z),
     );
     // The exhaust tip, under the rear bumper.
-    let (tip, n) = sedan::surface(Zone::Rear(0.62), 7.5);
+    let (tip, n) = sedan::surface(Zone::Rear(0.62), 3.35);
     let pipe = [
         DVec2::new(-0.16, 0.0),
         DVec2::new(-0.16, 0.038),
@@ -236,15 +237,15 @@ pub fn sedan_trim() -> Mesh {
                 .collect();
             mesh.add(look, beam(&points, &|_| width, thick, DVec3::Z));
         };
-    for row in [7.35, 7.85, 8.4] {
-        bars(row, 0.028, 0.57, Look::BlackPlastic, 0.008, 0.03, &mut side);
+    for row in [4.2, 4.43, 4.66] {
+        bars(row, 0.026, 0.52, Look::BlackPlastic, 0.008, 0.03, &mut side);
     }
     // The grille's slats, set back in its opening, with a bright strip
     // along its top.
     // Each slat runs on into the opening's side wall.
     let edge = sedan::GRILLE_HALF + 0.006;
     for k in 0..6 {
-        let row = 11.55 + 0.9 * k as f64;
+        let row = 6.55 + 0.5 * k as f64;
         bars(
             row,
             0.034,
@@ -256,7 +257,7 @@ pub fn sedan_trim() -> Mesh {
         );
     }
     bars(
-        16.95,
+        9.36,
         -0.002,
         sedan::GRILLE_HALF,
         Look::Chrome,
@@ -267,8 +268,8 @@ pub fn sedan_trim() -> Mesh {
     let mut mesh = side.mirrored_too();
     // Number plates in their holders: the front one on the bumper bar
     // under the grille, the back one in its recess in the boot lid.
-    let (front, front_out) = sedan::surface(Zone::Front(0.0), 10.0);
-    let (back, back_out) = sedan::surface(Zone::Rear(0.0), 15.0);
+    let (front, front_out) = sedan::surface(Zone::Front(0.0), 4.75);
+    let (back, back_out) = sedan::surface(Zone::Rear(0.0), 7.85);
     for (on, n) in [(front, front_out), (back - back_out * 0.012, back_out)] {
         // Square to the car, on its middle line.
         let (on, n) = (
@@ -293,16 +294,20 @@ pub fn sedan_trim() -> Mesh {
             panel(on + n * 0.0145, right, up, DVec2::new(0.26, 0.055)),
         );
     }
-    // Wipers lying along the foot of the windshield.
-    let cowl_y = |x: f64| {
-        let (p, _) = sedan::surface(Zone::Side(-0.9), 30.0);
-        p.y + 0.01 + 0.02 * (1.0 - (x / 0.8).powi(2))
+    // Wipers lying on the foot of the windshield: each point just over the
+    // glass, found up the station's rows from the roof rail to the middle.
+    let on_glass = |x: f64, z: f64| {
+        (0..=120)
+            .map(|k| sedan::surface(Zone::Side(z), 13.0 + 3.0 * k as f64 / 120.0).0)
+            .min_by(|p, q| (p.x - x.abs()).abs().total_cmp(&(q.x - x.abs()).abs()))
+            .map_or(1.0, |p| p.y)
     };
     for (from, to) in [(-0.58, 0.02), (0.04, 0.6)] {
         let points: Vec<DVec3> = (0..=6)
             .map(|k| {
                 let x = from + (to - from) * k as f64 / 6.0;
-                DVec3::new(x, cowl_y(x), -0.90 + 0.04 * (k as f64 / 6.0))
+                let z = -1.05 + 0.04 * (k as f64 / 6.0);
+                DVec3::new(x, on_glass(x, z) + 0.014, z)
             })
             .collect();
         mesh.add(
@@ -316,12 +321,11 @@ pub fn sedan_trim() -> Mesh {
         );
     }
     // A small fin aerial at the back of the roof.
-    let (roof, _) = sedan::surface(Zone::Side(0.42), 30.0);
-    let _ = roof;
+    let (roof, _) = sedan::surface(Zone::Side(0.42), 16.0);
     mesh.add(
         Look::GlossBlack,
         blob(
-            DVec3::new(0.0, 1.425, 0.40),
+            DVec3::new(0.0, roof.y - 0.015, 0.42),
             level_axes(DVec3::Z),
             [0.022, 0.03, 0.07],
             2.4,
@@ -355,7 +359,7 @@ pub fn sedan_headlights() -> Vec<KitLight> {
     [-1.0, 1.0]
         .into_iter()
         .map(|side| {
-            let (p, n) = sedan::surface(Zone::Front(0.6), 16.1);
+            let (p, n) = sedan::surface(Zone::Front(0.55), 8.7);
             let p = p - n * 0.05;
             KitLight {
                 at: DVec3::new(p.x * side, p.y, p.z),
