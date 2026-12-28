@@ -26,8 +26,9 @@ This step, in plain Python and NumPy, gives the body every shape again:
   `Cheek_Raise_*`, so the eye narrows from below, as it does), the
   cheek pushed up and out under the eye (`Cheek_Raise_*`), the cheeks
   puffed (`Cheek_Puff`), the lips and the skin round them turned to one
-  side (`Mouth_Left`, `Mouth_Right`) and the jaw's skin pushed forward
-  with the jaw (`Jaw_Forward`). Each is a smooth falloff round a place
+  side (`Mouth_Left`, `Mouth_Right`), the jaw's skin pushed forward
+  with the jaw (`Jaw_Forward`) and the furrow between the brows as they
+  lower (part of `Brow_Lower_*`, version 9). Each is a smooth falloff round a place
   read from the body (the eye's joint and ball, the mouth's corner, the
   jaw's weights), mirrored for the other side.
 
@@ -78,7 +79,7 @@ from refine import Writer, armature, read  # noqa: E402
 PARTS = "HumanParts.glb"
 DATA = "Human.build.json"
 MARK = "axcenity_face_shapes"
-VERSION = 8
+VERSION = 9
 BODY = "Body"
 #: The face parts that carry the face's shapes (the teeth and the tongue
 #: ride the head and jaw bones).
@@ -164,7 +165,7 @@ KEPT = [c for c in face.CONTROLS
 SCULPTED = {
     "Eye_Squint_{Side}": [("lower_lid", 0.75)],
     "Cheek_Raise_{Side}": [("cheek", 1.0), ("lower_lid", 0.55)],
-    "Brow_Lower_{Side}": [("brows_together", 1.0), ("brow_down", 1.0)],
+    "Brow_Lower_{Side}": [("brows_together", 1.0), ("brow_down", 1.0), ("brow_furrow", 1.0)],
     "Brow_Raise_{Side}": [("brow_up", 1.0)],
     "Brow_Inward_{Side}": [("brow_inner_up", 1.0)],
     "Cheek_Puff": [("puff", 1.0)],
@@ -225,8 +226,24 @@ LID_PUFF, LID_PUFF_AT, LID_PUFF_WIDTH = 0.002, 0.0155, 0.004
 #: beside his Happy, 2026-12-25).
 LID_FOLD, LID_FOLD_AT, LID_FOLD_WIDTH = 0.0012, 0.0185, 0.0015
 #: How far the brow's inner end goes toward the nose as it lowers (in,
-#: down), and the spread of that pull round it.
-BROWS_TOGETHER, BROWS_SPREAD = np.array([-0.0015, -0.0004, 0.0]), 0.011
+#: down), and the spread of that pull round it. Version 9: 2.2 mm in
+#: (1.5), with the furrow below.
+BROWS_TOGETHER, BROWS_SPREAD = np.array([-0.0022, -0.0004, 0.0]), 0.011
+#: The furrow between the brows as they lower (AU4): an upright valley
+#: from just inside the brow's inner end (in, lean out at the top, length,
+#: depth, half-width, metres), the skin at the face's middle bulging beside
+#: it and over the brow's head (out from the skin). Paul's Angry, Pain and
+#: Disgusted photos: one or two deep furrows up from each inner brow with
+#: soft skin between. The face's mesh there is a row of corners every
+#: 7 mm across (the middle, 7 mm and 16 mm out) and 6 mm up, so the shape
+#: can only make the valley on the 7 mm row; its sharp crease is left for
+#: the planned wrinkle maps. 2.4 mm deep (1.8) beside the coordinator's look at Angry
+#: and Pain (2026-12-28: too faint next to the photographs).
+FURROW_IN, FURROW_LEAN, FURROW_LENGTH = 0.0022, 0.001, 0.024
+FURROW_DEPTH, FURROW_WIDTH = 0.0024, 0.0035
+FURROW_BULGE, FURROW_HEAD = 0.0013, 0.0007
+#: How far below the top of the brow's inner end the furrow starts.
+FURROW_BELOW = 0.003
 #: The brows' own moves at 1 (metres): the whole brow up, the inner end
 #: up (none at the outer end), and the brow down (forward a little, most
 #: at the arch). MakeHuman's brow units move the brow's inner end 1.4 mm;
@@ -291,7 +308,10 @@ SMILE_CORNER, SMILE_SPREAD = np.array([0.0055, 0.0065, -0.0045]), 0.014
 #: Version 5: 4.5 mm out (7): with the cheek's apple above it the 7 mm
 #: bulge left a brown, stain-like band beside the corners of Excited and
 #: Laughing (the coordinator, 2026-12-24) instead of a soft crease.
-FOLD_OUT, FOLD_UP, FOLD_EDGE, FOLD_REACH = 0.0075, 0.003, 0.008, 0.03
+#: Version 9: 9.5 mm out, starting 6 mm beside the fold (7.5, 8), so the
+#: fold reads as a shape at the whole face's distance and the wrinkle map
+#: only sharpens it (the coordinator, 2026-12-26).
+FOLD_OUT, FOLD_UP, FOLD_EDGE, FOLD_REACH = 0.0095, 0.003, 0.006, 0.03
 #: The fold's line: from beside the nose's wing (its share of the corner's
 #: distance from the middle, and its height over the corner) to below and
 #: outside the corner (metres). On Paul's Happy it runs from beside the
@@ -302,8 +322,9 @@ FOLD_TOP, FOLD_BOTTOM = (0.68, 0.02), (0.016, -0.012)
 #: Paul's Happy has a clear fold from the nose's wing to past the corner,
 #: and ours was a soft slope. 1.4 mm over 8 mm (2 over 6) since the
 #: 2026-12-25 engine capture: under its high sun Excited's fold cast a
-#: hard straight shadow from the nose's wing toward the corner.
-FOLD_IN, FOLD_WIDTH = 0.0014, 0.008
+#: hard straight shadow from the nose's wing toward the corner. Version 9:
+#: 2.2 mm over 5 mm, with the deeper bulge beside it.
+FOLD_IN, FOLD_WIDTH = 0.0022, 0.005
 #: The share of the fold's length from the nose's wing over which it
 #: fades in: at a quarter it began halfway to the corner, a short patch
 #: beside the mouth where Paul's runs from the nostril.
@@ -313,7 +334,8 @@ FOLD_START = 0.06
 #: in a hard-edged wedge. 28 (16), with the bulge 7.5 mm out (9), since
 #: the 2026-12-25 engine capture: under its high sun the bulge's top edge
 #: cast a hard straight shadow from the nose's wing to Excited's corner.
-FOLD_RELAX = 28
+#: 18 since version 9, with the bulge 9.5 mm out.
+FOLD_RELAX = 18
 #: The upper lip thinning as it stretches: how far its edge on the teeth
 #: goes up and back toward its top (none at the top), and how tall it is.
 LIP_THIN, LIP_HEIGHT = np.array([0.0, 0.002, 0.0]), 0.014
@@ -746,6 +768,24 @@ def sculpted(body, human, model):
     # higher than ours were).
     arch = 4.0 * toward_inner * (1.0 - toward_inner)
     out["brow_down"] = (region * (0.95 + 0.4 * arch - 0.3 * toward_inner ** 2))[:, None] * BROW_DOWN
+    # The furrow above the brow's inner end, and the skin bunched beside
+    # it: toward the face's middle (half of it from each side there, where
+    # `left` would give none) and over the brow's head.
+    inner_top = cards[cards[:, 0] < brow_in + 0.003][:, 1].max()
+    start = np.array([brow_in - FURROW_IN, inner_top - FURROW_BELOW])
+    up = np.array([FURROW_LEAN, FURROW_LENGTH]) / np.hypot(FURROW_LEAN, FURROW_LENGTH)
+    offset = rest[:, :2] - start
+    t = offset @ up / FURROW_LENGTH
+    across = offset @ np.array([up[1], -up[0]])
+    length = smooth(t / 0.2) * smooth((1.0 - t) / 0.35) * front
+    furrow = -FURROW_DEPTH * np.exp(-(across / FURROW_WIDTH) ** 2) * length * left
+    middle = np.exp(-(rest[:, 0] / 0.004) ** 2 - ((rest[:, 1] - (inner_top + 0.007)) / 0.008) ** 2)
+    middle *= front * smooth(0.5 + rest[:, 0] / 0.012)
+    head = np.exp(-((rest[:, 0] - (brow_in + 0.006)) / 0.004) ** 2 - ((rest[:, 1] - (inner_top + 0.006)) / 0.005) ** 2)
+    bunched = furrow + FURROW_BULGE * middle + FURROW_HEAD * head * front * left
+    # Not averaged: on corners 7 mm apart one round took the bulge at the
+    # middle into the valleys beside it and left nothing.
+    out["brow_furrow"] = bunched[:, None] * body.normals
     # The smile: the corner out, up and back, the lips and the skin round
     # it going with it less the farther they are (so the lips curve up to
     # the corner instead of hooking at it), and the cheek beside the fold
