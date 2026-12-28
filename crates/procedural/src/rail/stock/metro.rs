@@ -340,6 +340,13 @@ pub fn saloon_lights(cab: bool) -> Vec<DVec3> {
     inside::lights(cab)
 }
 
+/// Each seat place in a metro car's saloon, metres in its space: the
+/// middle of the crease where cushion meets back, at the cushion front's
+/// height, and which way whoever sits there faces. For seating riders.
+pub fn seat_places(cab: bool) -> Vec<(DVec3, DVec3)> {
+    inside::layout(cab).places
+}
+
 /// Bare aluminium, brushed along the car: a little metal, a little
 /// rough, so it catches the light without going dark as a mirror would.
 fn brushed() -> ModelMaterial {

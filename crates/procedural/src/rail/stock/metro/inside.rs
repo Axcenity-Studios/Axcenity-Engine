@@ -12,6 +12,8 @@ use glam::DVec3;
 
 use super::super::interior::quad;
 use super::super::looks;
+#[cfg(test)]
+use super::seating::{KNEE, PITCH};
 use super::seating::{POLE_LINE, Seating, Solid};
 use super::steel::{POLE, Steel, TUBE};
 use super::{
@@ -52,6 +54,24 @@ pub(super) const RAIL_LINE: f64 = POLE_LINE - 0.13;
 const SCREEN_OFF: f64 = 0.47;
 const SCREEN_LOW: f64 = 0.4;
 const SCREEN_HIGH: f64 = 1.56;
+/// The sideways priority seats by each doorway into a middle bay: two
+/// places along the wall, as on the newest cars.
+const PRIORITY: f64 = 1.0;
+/// A wheelchair's space: 1.22 m along the wall and 0.76 m out from it,
+/// clear floor (the 30 by 48 inches the accessibility rules ask), a
+/// little in from the doorway's edge.
+const CHAIR_LONG: f64 = 1.22;
+const CHAIR_DEEP: f64 = 0.76;
+const CHAIR_OFF: f64 = 0.08;
+/// The rail on the wall along a wheelchair space: its height and how far
+/// it stands off the wall.
+const CHAIR_RAIL: f64 = 0.85;
+const CHAIR_RAIL_OFF: f64 = 0.07;
+/// The poles up each doorway's edges by the wall: how far in from the
+/// edge and from the wall at the ceiling.
+const DOOR_POLE_IN: f64 = 0.06;
+const DOOR_POLE_OFF: f64 = 0.07;
+const CHAIR_MAT: Color3 = Color3::new(0.11, 0.2, 0.42);
 
 /// The inside of the side wall at height `y`: upright to the waist, then
 /// leaning in with the body.
@@ -106,6 +126,12 @@ pub(super) struct Saloon {
     pub solids: Vec<Solid>,
     /// Each seat pair's middle.
     pub pairs: Vec<DVec3>,
+    /// Each place's crease middle and which way it faces.
+    pub places: Vec<(DVec3, DVec3)>,
+    /// The glass screens as boxes, and the wheelchair spaces' floor
+    /// (from, to along the car; side).
+    pub screens: Vec<Solid>,
+    pub chairs: Vec<((f64, f64), f64)>,
     pub lights: Vec<[DVec3; 4]>,
     pub steel: Steel,
     pub handles: Body,
@@ -320,10 +346,43 @@ pub(super) fn layout(cab: bool) -> Saloon {
     // The seats, screens, poles and rails.
     let (mut screens, mut displays) = (Body::default(), Body::default());
     let mut seating = Seating::default();
-    // Each bay between doorways: rows across the car, the first half
-    // facing toward the bay's start, the rest toward its end.
-    for w in doors.windows(2) {
-        seating.rows((w[0].1 + 0.32, w[1].0 - 0.32));
+    // Each middle bay, each side: by each doorway either a screen with
+    // two sideways priority seats behind it, or (one side of the middle
+    // doorway, the other side in the next bay) a wheelchair space and
+    // then the priority seats; rows across the car between them.
+    let mut screen_at: Vec<(f64, f64)> = Vec::new();
+    let mut chairs: Vec<((f64, f64), f64)> = Vec::new();
+    let mut ends: Vec<(f64, f64)> = Vec::new();
+    for (k, w) in doors.windows(2).enumerate() {
+        let (a, b) = (w[0].1, w[1].0);
+        // The first bay's space at its end, the next bay's at its start:
+        // both by the middle doorway, on opposite sides.
+        let (chair_side, chair_by_b) = if k == 0 { (-1.0, true) } else { (1.0, false) };
+        for s in [-1.0, 1.0] {
+            let mut room = (a, b);
+            for by_b in [false, true] {
+                let (edge, inward) = if by_b { (b, -1.0) } else { (a, 1.0) };
+                let start = if s == chair_side && by_b == chair_by_b {
+                    let far = edge + inward * (CHAIR_OFF + CHAIR_LONG);
+                    let near = edge + inward * CHAIR_OFF;
+                    chairs.push(((near.min(far), near.max(far)), s));
+                    far + inward * 0.04
+                } else {
+                    let x = edge + inward * SCREEN_OFF;
+                    screen_at.push((x, s));
+                    x + inward * 0.06
+                };
+                let end = start + inward * PRIORITY;
+                seating.bench((start.min(end), start.max(end)), s);
+                ends.push((end, s));
+                if by_b {
+                    room.1 = end;
+                } else {
+                    room.0 = end;
+                }
+            }
+            seating.rows(room, s);
+        }
     }
     // The end bays: benches along both walls.
     let clear = SCREEN_OFF + 0.06;
@@ -336,13 +395,75 @@ pub(super) fn layout(cab: bool) -> Saloon {
             seating.bench((a, b), s);
         }
     }
+    // The end bays' screens.
+    for s in [-1.0, 1.0] {
+        screen_at.push((doors[0].0 - SCREEN_OFF, s));
+        screen_at.push((doors[2].1 + SCREEN_OFF, s));
+    }
     let steel = &mut seating.steel;
+    let mut screen_boxes = Vec::new();
+    for &(x, s) in &screen_at {
+        screen(&mut screens, steel, x, s);
+        let (zi, zo) = (POLE_LINE + 0.045, wall_at(FLOOR + SCREEN_LOW) - 0.04);
+        screen_boxes.push(Solid {
+            centre: DVec3::new(
+                x,
+                FLOOR + (SCREEN_LOW + SCREEN_HIGH) / 2.0,
+                s * (zi + zo) / 2.0,
+            ),
+            axes: [DVec3::X, DVec3::Y, DVec3::Z],
+            half: [0.02, (SCREEN_HIGH - SCREEN_LOW) / 2.0, (zo - zi) / 2.0],
+        });
+    }
+    // A pole at the far end of each run of priority seats, from the
+    // floor to the rail, as on the real cars.
+    for &(x, s) in &ends {
+        stanchion(steel, x, s);
+    }
+    // Poles up each doorway's edges by the wall, floor to ceiling.
     for &(a, b) in &doors {
-        for s in [-1.0, 1.0] {
-            for x in [a - SCREEN_OFF, b + SCREEN_OFF] {
-                screen(&mut screens, steel, x, s);
+        for x in [a - DOOR_POLE_IN, b + DOOR_POLE_IN] {
+            for s in [-1.0, 1.0] {
+                let z = s * (wall_at(CEILING) - DOOR_POLE_OFF);
+                let (foot, top) = (DVec3::new(x, FLOOR, z), DVec3::new(x, CEILING, z));
+                steel.bar(&[foot, top], POLE);
+                steel.flange(foot, DVec3::Y, POLE);
+                steel.flange(top, -DVec3::Y, POLE);
             }
         }
+    }
+    // Each wheelchair space: a blue mat on the floor and a rail along
+    // the wall.
+    let mut mats = Body::default();
+    for &((a, b), s) in &chairs {
+        let (z0, z1) = (s * (WALL - 0.02), s * (WALL - CHAIR_DEEP));
+        shapes::add(
+            &mut mats,
+            shapes::mbox(
+                [a, FLOOR, z0.min(z1)],
+                [b, FLOOR + 0.004, z0.max(z1)],
+                0.0,
+                false,
+            ),
+        );
+        let y = FLOOR + CHAIR_RAIL;
+        let (w, z) = (s * wall_at(y), s * (wall_at(y) - CHAIR_RAIL_OFF));
+        let (xa, xb) = (a + 0.15, b - 0.15);
+        steel.bent(
+            &[
+                DVec3::new(xa, y, w),
+                DVec3::new(xa, y, z),
+                DVec3::new(xb, y, z),
+                DVec3::new(xb, y, w),
+            ],
+            TUBE,
+            0.05,
+        );
+        for x in [xa, xb] {
+            steel.flange(DVec3::new(x, y, w), DVec3::new(0.0, 0.0, -s), TUBE);
+        }
+    }
+    for &(a, b) in &doors {
         let c = (a + b) / 2.0;
         // The display over the doorway, leaning out from the wall's top.
         for s in [-1.0, 1.0] {
@@ -479,11 +600,20 @@ pub(super) fn layout(cab: bool) -> Saloon {
             },
         ),
         looked("CarDisplays", displays, Material::SmoothPlastic, DISPLAYS),
+        looked(
+            "CarWheelchairSpaces",
+            mats,
+            Material::SmoothPlastic,
+            CHAIR_MAT,
+        ),
     ];
     Saloon {
         parts,
         solids: seating.solids,
         pairs: seating.pairs,
+        places: seating.places,
+        screens: screen_boxes,
+        chairs,
         lights: light_quads,
         steel: seating.steel,
         handles,
@@ -546,7 +676,13 @@ fn screen(glass: &mut Body, steel: &mut Steel, x: f64, s: f64) {
         steel.tee(on_frame, DVec3::Y, TUBE);
         steel.tee(on_pole, DVec3::Y, POLE);
     }
-    // The pole, bent in at its top to the rail.
+    stanchion(steel, x, s);
+}
+
+/// A pole at `x` on side `s` on the poles' line, from a flange on the
+/// floor up and bent in at its top to the rail.
+fn stanchion(steel: &mut Steel, x: f64, s: f64) {
+    let zp = s * POLE_LINE;
     let foot = DVec3::new(x, FLOOR, zp);
     let top = DVec3::new(x, RAIL_AT, s * RAIL_LINE);
     steel.flange(foot, DVec3::Y, POLE);
@@ -667,11 +803,45 @@ mod tests {
                 };
                 // The doorway itself clear, as on the real cars.
                 assert!(!on_floor(c, 0.0), "a pole in the doorway at {c}");
+                // Beside it, a screen with its own pole each side of the
+                // car, but where a wheelchair space is.
                 for x in [a - SCREEN_OFF, b + SCREEN_OFF] {
                     for s in [-1.0, 1.0] {
-                        assert!(on_floor(x, s * POLE_LINE), "no screen pole at {x} {s}");
+                        let chair = saloon
+                            .chairs
+                            .iter()
+                            .any(|&((p, q), side)| side == s && x > p - 0.6 && x < q + 0.6);
+                        assert!(
+                            chair || on_floor(x, s * POLE_LINE),
+                            "no screen pole at {x} {s}"
+                        );
                     }
                 }
+                // A pole up each of its edges by the wall.
+                let edge_poles = steel
+                    .bars
+                    .iter()
+                    .filter(|bar| {
+                        let p = bar.points[0];
+                        (p.y - FLOOR).abs() < 1e-6
+                            && ((p.x - a).abs() < 0.1 || (p.x - b).abs() < 0.1)
+                            && p.z.abs() > 1.0
+                    })
+                    .count();
+                assert_eq!(edge_poles, 4, "poles by the doorway at {c}");
+            }
+            // Two wheelchair spaces, by the middle doorway, one each side.
+            assert_eq!(saloon.chairs.len(), 2);
+            let middle = (saloon.doors[1].0 + saloon.doors[1].1) / 2.0;
+            assert!(
+                saloon.chairs.iter().any(|c| c.1 > 0.0) && saloon.chairs.iter().any(|c| c.1 < 0.0)
+            );
+            for &((p, q), _) in &saloon.chairs {
+                assert!((q - p - CHAIR_LONG).abs() < 1e-9);
+                assert!(
+                    ((p + q) / 2.0 - middle).abs() < 2.5,
+                    "a wheelchair space at {p}"
+                );
             }
             // In every bay between doorways, a pole from each seat pair
             // up to the rail: as many as there are pairs.
@@ -690,8 +860,44 @@ mod tests {
                         })
                         .count();
                     let pairs = saloon.pairs.iter().filter(|p| inside(**p)).count();
-                    assert!(poles >= 4, "{poles} poles in the bay at {x0}");
-                    assert_eq!(poles, pairs, "a pole for each pair at {x0}");
+                    assert!(pairs >= 2, "{pairs} pairs in the bay at {x0}");
+                    assert!(poles >= pairs, "a pole for each pair at {x0}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_tall_riders_knees_clear_every_seat_and_screen_in_front() {
+        for cab in [false, true] {
+            let saloon = layout(cab);
+            assert!(saloon.places.len() > 40, "{} places", saloon.places.len());
+            for &(crease, forward) in &saloon.places {
+                // The knee: a tall rider's thigh's length out from the back,
+                // across the knee's width either side.
+                let side = forward.cross(DVec3::Y).normalize();
+                for across in [-0.1, 0.0, 0.1] {
+                    let knee = crease
+                        + forward * KNEE.0
+                        + side * across
+                        + DVec3::Y * (FLOOR + KNEE.1 - crease.y);
+                    let at = format!("{crease:.2} facing {forward:.0} (cab {cab})");
+                    for solid in saloon.solids.iter().chain(&saloon.screens) {
+                        let gap = solid.distance(knee);
+                        assert!(gap > 0.05, "knees {gap:.3} from a seat or screen at {at}");
+                    }
+                    assert!(
+                        knee.z.abs() < wall_at(knee.y) - 0.05,
+                        "knees in the wall at {at}"
+                    );
+                }
+                // Room for the feet: a pitch out from the back, on the floor
+                // in the car and on no wheelchair space.
+                let toe = crease + forward * (PITCH - 0.1);
+                assert!(toe.z.abs() < WALL, "feet in the wall at {crease:.2}");
+                for &((a, b), s) in &saloon.chairs {
+                    let on = toe.x > a && toe.x < b && toe.z * s > WALL - CHAIR_DEEP;
+                    assert!(!on, "feet on a wheelchair space at {crease:.2}");
                 }
             }
         }

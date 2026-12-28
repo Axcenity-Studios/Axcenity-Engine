@@ -20,8 +20,17 @@ use super::inside::{AISLE_EDGE, RAIL_AT, RAIL_LINE, WALL, wall_at};
 use super::steel::{POLE, Steel, TRIM, TUBE};
 use crate::street_kit::shapes;
 
-/// Seat rows' pitch.
-pub(super) const PITCH: f64 = 0.76;
+/// Seat rows' pitch: from one row's back to the next's, the 32 inches
+/// of a roomy metro row, which leaves a tall rider's knees (see
+/// [`KNEE`]) a hand clear of the back in front.
+pub(super) const PITCH: f64 = 0.81;
+/// A tall rider sitting (a 95th percentile man): from the seat back to
+/// the front of the knee, and the knee's height over the floor.
+#[cfg_attr(not(test), allow(dead_code))]
+pub(super) const KNEE: (f64, f64) = (0.66, 0.6);
+/// How much room a row's back needs behind its crease: the back's lean,
+/// its pole and the pan's edge.
+const BEHIND: f64 = 0.22;
 /// The cushion's front top over the floor, its depth and thickness; how
 /// far it falls toward the back (per metre), and how far its front rolls
 /// down.
@@ -99,6 +108,8 @@ pub(super) struct Seating {
     pub steel: Steel,
     pub solids: Vec<Solid>,
     pub pairs: Vec<DVec3>,
+    /// Each place: the middle of its crease and which way it faces.
+    pub places: Vec<(DVec3, DVec3)>,
 }
 
 /// A row of seats moulded as one: the crease (where cushion meets back,
@@ -418,6 +429,7 @@ impl Seating {
         let w = row.width();
         for k in 0..row.seats {
             let u = (k as f64 + 0.5) * w;
+            self.places.push((row.at(0.0, 0.0, u), row.forward));
             let cushion = (CREASE_AT - THICK / 2.0) / 2.0;
             self.solids.push(Solid {
                 centre: row.at((DEEP + CREASE) / 2.0, cushion, u),
@@ -437,22 +449,35 @@ impl Seating {
         }
     }
 
-    /// Rows of seat pairs across the car from `a` to `b` along it: the
-    /// first half facing toward `a`, the rest toward `b`, their backs
-    /// together in the middle.
-    pub(super) fn rows(&mut self, (a, b): (f64, f64)) {
+    /// Rows of seat pairs across the car on side `s`, from `a` to `b`
+    /// along it, with a pitch's room in front of every row: either back
+    /// to back in the middle, facing out to the ends, or all facing toward
+    /// `a`, the last one's back at `b`, whichever seats more (back to back
+    /// when it's even).
+    pub(super) fn rows(&mut self, (a, b): (f64, f64), s: f64) {
         let middle = (a + b) / 2.0;
         // The backs in the middle far enough apart that their tops (which
         // lean back toward each other) leave room for a pole each.
         let first = -back_d(BACK) + BACK_THICK / 2.0 + 0.012 + 2.0 * POLE + 0.03;
         let half = (b - a) / 2.0;
-        let count = ((half - first - DEEP - 2.0 * ROLL) / PITCH).floor() as usize + 1;
-        for k in 0..count {
-            for facing in [-1.0, 1.0] {
-                let back = middle + facing * (first + k as f64 * PITCH);
-                for s in [-1.0, 1.0] {
-                    self.pair(back, facing, s);
+        let fit = |room: f64| {
+            if room < PITCH {
+                0
+            } else {
+                ((room - PITCH) / PITCH + 1e-9).floor() as usize + 1
+            }
+        };
+        let paired = fit(half - first);
+        let one_way = fit(b - a - BEHIND);
+        if 2 * paired >= one_way {
+            for k in 0..paired {
+                for facing in [-1.0, 1.0] {
+                    self.pair(middle + facing * (first + k as f64 * PITCH), facing, s);
                 }
+            }
+        } else {
+            for k in 0..one_way {
+                self.pair(b - BEHIND - k as f64 * PITCH, -1.0, s);
             }
         }
     }
@@ -587,11 +612,12 @@ impl Seating {
         self.steel.bent(&pole, POLE, 0.1);
         self.steel.flange(pole[0], DVec3::new(0.0, 0.0, -s), POLE);
         self.steel.tee(pole[4], DVec3::X, POLE);
-        // The handle along the backs' top: from a socket in the back's top
-        // near the wall, along over the backs, and bent down at the aisle
-        // end into the trim's top.
+        // The handle along the aisle seat's back top: from a socket in the
+        // back's top by the other seat, along over it, and bent down at the
+        // aisle end into the trim's top.
         let lift = BACK + skin + TUBE + 0.02;
-        let near_wall = length - TAPER * 1.25 - 0.05;
+        // Over the aisle seat only, from a socket near its far edge.
+        let near_wall = row.width() - 0.06;
         let wall_end = on_back(DVec2::new(near_wall, row.back_top(near_wall) + skin));
         self.steel.handle(
             &[
