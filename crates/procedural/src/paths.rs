@@ -1734,6 +1734,10 @@ pub fn apply_line_held(
     let (road, verge) = (layer.map(paint), shoulder.map(paint));
     // Worked out first, so the heights aren't borrowed while reading.
     let mut set = Vec::new();
+    // Wheel tracks' grass mown short between and beside the ruts: only
+    // where it's to be shorter than it is, so applying again changes
+    // nothing and a terrain no road mows keeps none.
+    let mut mow = Vec::new();
     for z in rect.z0..rect.z1 {
         for x in rect.x0..rect.x1 {
             let at = placement.to_world_xz(data, Vec2::new(x as f32, z as f32));
@@ -1842,6 +1846,12 @@ pub fn apply_line_held(
             {
                 height = placement.height_of(cap);
             }
+            if paints && path.has_wheel_tracks() {
+                let cut = (wheel_tracks::mown(away) * 255.0).round() as u8;
+                if cut > data.mown().get(index).copied().unwrap_or(0) {
+                    mow.push((index, cut));
+                }
+            }
             let mut weights = was.1;
             if paints {
                 let (road_amount, verge_amount) = path.paint_amounts(away, at, verge.is_some());
@@ -1884,7 +1894,13 @@ pub fn apply_line_held(
         }
         data.clamp_heights_in(rect);
     }
-    applied.samples = set.len();
+    if !mow.is_empty() {
+        let mown = data.mown_mut_in(rect);
+        for &(index, cut) in &mow {
+            mown[index] = cut;
+        }
+    }
+    applied.samples = set.len().max(mow.len());
     if path.flatten {
         // A tunnel's mouth is holed, so the hill doesn't close it.
         applied.samples += crate::structures::hole_portals(data, placement, path, &line, held);

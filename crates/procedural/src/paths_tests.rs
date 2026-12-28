@@ -429,10 +429,22 @@ fn wheel_tracks_wear_two_sunk_ragged_ruts_and_leave_patchy_grass_between_them() 
         .collect();
     let (least, most) = (widths.iter().min().unwrap(), widths.iter().max().unwrap());
     assert!(most - least >= 3, "an even rut: {widths:?}");
+    // The grass between the ruts is mown short, and a little just outside
+    // them; none in them or past them.
+    let mown = |data: &TerrainData, x: f32, z: f32| {
+        let grid = placement.to_grid(data, x, z);
+        data.mown_at(grid.x.round() as usize, grid.y.round() as usize)
+    };
+    for &x in &xs {
+        assert!(mown(&data, x, 0.0) > 0.5, "{x}: the middle grows tall");
+        assert_eq!(mown(&data, x, TRACK_HALF), 0.0, "{x}: mown in the rut");
+        assert_eq!(mown(&data, x, TRACK_HALF + 3.0), 0.0, "{x}: mown past it");
+    }
     // Applying again wears it no further.
     let mut again = data.clone();
     apply_path(&mut again, &placement, &curve, &settings, Some(2), None);
     assert_eq!(again.paint(), data.paint());
+    assert_eq!(again.mown(), data.mown());
     let moved = again
         .heights()
         .iter()
@@ -440,6 +452,21 @@ fn wheel_tracks_wear_two_sunk_ragged_ruts_and_leave_patchy_grass_between_them() 
         .map(|(a, b)| (a - b).abs())
         .fold(0.0, f32::max);
     assert!(moved < 1e-6, "applying again moved the ground {moved}");
+    // Taking the road away lets the grass grow back to its full height.
+    let line: Vec<Vec3> = curve
+        .polyline(1.0)
+        .iter()
+        .map(|p| Vec3::new(p.x, p.y, p.z))
+        .collect();
+    crate::ground_back::smooth_back(
+        &mut again,
+        &placement,
+        &line,
+        &settings,
+        [Some(2), None],
+        &|_| false,
+    );
+    assert!(!again.has_mown(), "the grass is left mown");
     // Not on a road that lays a surface: there the whole width is road.
     let paved = PathSettings {
         surface: crate::paths::Surface::Asphalt,
