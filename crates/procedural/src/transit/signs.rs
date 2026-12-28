@@ -758,12 +758,12 @@ impl Board {
         let Some(speaker) = self.speaker else {
             return;
         };
-        if let Some((_, file, words)) = self.pending.take_if(|(at, ..)| *at <= now) {
-            if let Some(voice) = self.voice {
-                let _ = world.set_property(voice, "SoundId", Value::String(file));
-                let _ = world.set_property(voice, "Caption", Value::String(words));
-                let _ = world.set_property(voice, "Playing", Value::Bool(true));
-            }
+        if let Some((_, file, words)) = self.pending.take_if(|(at, ..)| *at <= now)
+            && let Some(voice) = self.voice
+        {
+            let _ = world.set_property(voice, "SoundId", Value::String(file));
+            let _ = world.set_property(voice, "Caption", Value::String(words));
+            let _ = world.set_property(voice, "Playing", Value::Bool(true));
         }
         for (row, timing) in &self.rows {
             let Some((table, leg, stop)) = timing else {
