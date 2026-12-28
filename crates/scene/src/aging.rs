@@ -190,7 +190,8 @@ impl AgingScopes {
 }
 
 /// The way a wooden piece's grain runs: along its longest side (a picket
-/// up, a rail along the fence), in the world as its item is placed.
+/// up, a rail along the fence), in the world as its item is placed, as
+/// long as half that side.
 fn grain_of(instance: &Instance, item: &DrawItem) -> Option<[f32; 3]> {
     let Some(Value::Vector3(size)) = instance.property("Size") else {
         return None;
@@ -198,7 +199,7 @@ fn grain_of(instance: &Instance, item: &DrawItem) -> Option<[f32; 3]> {
     let sides = [size.x, size.y, size.z];
     let longest = (0..3).max_by(|&a, &b| sides[a].total_cmp(&sides[b]))?;
     let way = item.transform.col(longest).truncate().normalize_or_zero();
-    (way != Vec3::ZERO).then(|| way.to_array())
+    (way != Vec3::ZERO).then(|| (way * 0.5 * sides[longest]).to_array())
 }
 
 /// What a part takes of a Weathering: by its Material; for a MeshPart left

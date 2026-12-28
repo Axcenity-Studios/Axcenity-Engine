@@ -2801,11 +2801,14 @@ pub(super) fn aging_values(aging: &crate::Aging) -> ([f32; 4], [f32; 4]) {
     )
 }
 
-/// The way `aging`'s wood grain runs, as aging.wgsl's `grain_of` reads it
-/// from [`MapsUniform::levels`]' `w`: 0 for none (or no wood under its
-/// paint), else 1 plus its tilt from level in whole degrees (0 to 90)
-/// times 400 plus its heading round the up axis (0 to 359): whole numbers
-/// a float holds exactly, and a degree is plenty for a crack's way.
+/// The way `aging`'s wood grain runs and how long its piece is, as
+/// aging.wgsl's `grain_of` reads them from [`MapsUniform::levels`]' `w`: 0
+/// for none (or no wood under its paint), else 1 plus its tilt from level
+/// in whole degrees (0 to 90) times 400, plus its heading round the up
+/// axis (0 to 359), plus half the piece's length along it ([`crate::Aging`]
+/// `grain`'s length) in tenths of a unit (at most 45 units) times 36400:
+/// whole numbers a float holds exactly, and a degree is plenty for a
+/// crack's way.
 pub(super) fn grain_code(aging: &crate::Aging) -> f32 {
     let Some([x, y, z]) = aging.grain.filter(|_| aging.wood_under) else {
         return 0.0;
@@ -2823,7 +2826,8 @@ pub(super) fn grain_code(aging: &crate::Aging) -> f32 {
     } else {
         z.atan2(x).to_degrees().round().rem_euclid(360.0)
     };
-    1.0 + tilt * 400.0 + heading
+    let tenths = (length * 10.0).round().min(450.0);
+    1.0 + tilt * 400.0 + heading + tenths * 36400.0
 }
 
 /// [`MapsUniform::shading`] and [`MapsUniform::toon`] for `material`.
@@ -3520,17 +3524,28 @@ mod grain_tests {
 
     #[test]
     fn a_grains_way_is_coded_in_whole_degrees_either_way_along_it() {
-        // Up a picket: tilted 90 degrees.
-        assert_eq!(grain_code(&wood(Some([0.0, 1.0, 0.0]))), 1.0 + 90.0 * 400.0);
+        let tenths = |half: f32| half * 10.0 * 36400.0;
+        // Up a picket 2 units tall: tilted 90 degrees, half its length 1.
+        assert_eq!(
+            grain_code(&wood(Some([0.0, 1.0, 0.0]))),
+            1.0 + 90.0 * 400.0 + tenths(1.0)
+        );
         assert_eq!(
             grain_code(&wood(Some([0.0, -2.0, 0.0]))),
-            1.0 + 90.0 * 400.0
+            1.0 + 90.0 * 400.0 + tenths(2.0)
         );
         // Level along a rail: its heading round the up axis.
-        assert_eq!(grain_code(&wood(Some([1.0, 0.0, 0.0]))), 1.0);
-        assert_eq!(grain_code(&wood(Some([0.0, 0.0, 1.0]))), 91.0);
+        assert_eq!(grain_code(&wood(Some([3.5, 0.0, 0.0]))), 1.0 + tenths(3.5));
+        assert_eq!(grain_code(&wood(Some([0.0, 0.0, 0.5]))), 91.0 + tenths(0.5));
         // A racked rail, 45 degrees up toward +x.
-        assert_eq!(grain_code(&wood(Some([1.0, 1.0, 0.0]))), 1.0 + 45.0 * 400.0);
+        // (Half its length is 1.41 units: 14 tenths.)
+        assert_eq!(
+            grain_code(&wood(Some([1.0, 1.0, 0.0]))),
+            1.0 + 45.0 * 400.0 + 14.0 * 36400.0
+        );
+        // Its length is held to 45 units, so the code stays a whole number
+        // a float holds exactly.
+        assert!(grain_code(&wood(Some([0.0, 1000.0, 0.0]))) < 16_777_216.0);
         // None, nothing to go by, or plaster under the paint.
         assert_eq!(grain_code(&wood(None)), 0.0);
         assert_eq!(grain_code(&wood(Some([0.0; 3]))), 0.0);

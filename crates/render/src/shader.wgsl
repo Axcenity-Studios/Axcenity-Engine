@@ -1697,7 +1697,7 @@ fn lit_pixel(
         var surface = Aged(base_color, metalness, roughness, shaded.normal);
         if maps.aging_place.x > 0.0 && !foliage {
             surface = aged(in.world_position, geometric, shaded.normal, base_color, metalness,
-                roughness, cavity, in.item_middle.y - in.item_half_size.y);
+                roughness, cavity, in.item_middle.y - in.item_half_size.y, in.item_middle);
         }
         color = light_surface_low(in.world_position, geometric, surface.normal,
             in.clip_position.xy, surface.base_color, surface.metalness,
@@ -2493,7 +2493,8 @@ fn fs_sky(in: SkyOut) -> @location(0) vec4<f32> {
 // The surface at `world_position` (its own normal `geometric`, its
 // shading normal `n`) aged as the material's Weathering says (aging.wgsl). `cavity` is how low
 // its maps say it lies (0 to 1; below 0 not known), `foot` the bottom of
-// its item.
+// its item and `piece` its middle (so each board of a fence peels its own
+// share).
 fn aged(
     world_position: vec3<f32>,
     geometric: vec3<f32>,
@@ -2503,6 +2504,7 @@ fn aged(
     roughness: f32,
     cavity: f32,
     foot: f32,
+    piece: vec3<f32>,
 ) -> Aged {
     return aged_by(
         maps.aging,
@@ -2516,6 +2518,7 @@ fn aged(
         cavity,
         foot,
         maps.levels.w,
+        piece,
     );
 }
 

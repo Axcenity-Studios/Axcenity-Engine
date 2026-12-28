@@ -171,9 +171,11 @@ fn paint_on_wood_peels_in_strips_along_its_grain() {
     };
     // Up the wall (a picket), then along it (a rail). (Peeling also
     // grows toward the ground, which adds changes down the wall: measured
-    // 278 across and 146 down with the grain up, 128 and 410 along.)
-    let (up_across, up_down) = peeled_along([0.0, 1.0, 0.0]);
-    let (along_across, along_down) = peeled_along([1.0, 0.0, 0.0]);
+    // 240 across and 154 down with the grain up, 130 and 276 along.)
+    // (As long as half the wall, 3 tall and 4 wide, so its ends are its
+    // edges.)
+    let (up_across, up_down) = peeled_along([0.0, 1.5, 0.0]);
+    let (along_across, along_down) = peeled_along([2.0, 0.0, 0.0]);
     eprintln!("grain up: {up_across} across, {up_down} down; along: {along_across}, {along_down}");
     assert!(
         up_across > 0 && along_down > 0,

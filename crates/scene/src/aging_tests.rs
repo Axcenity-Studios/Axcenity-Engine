@@ -261,9 +261,10 @@ fn paint_peels_to_what_a_parts_under_paint_names() {
     assert!(painted_wood.wood_under, "{painted_wood:?}");
     assert_eq!(painted_wood.peel, plaster.peel, "it peels as paint does");
     // Its grain runs along its longest side: up the picket, along the rail.
+    // (As long as half the piece.)
     let up = painted_wood.grain.expect("a grain");
-    assert!(up[1].abs() > 0.99, "{up:?}");
+    assert!((up[1].abs() - 1.0).abs() < 0.01, "{up:?}");
     assert!(aging_of(&list, 7.0).unwrap().wood_under);
     let along = aging_of(&list, 10.0).unwrap().grain.expect("a grain");
-    assert!(along[2].abs() > 0.99, "{along:?}");
+    assert!((along[2].abs() - 3.0).abs() < 0.01, "{along:?}");
 }
