@@ -682,6 +682,7 @@ FINISH_MAPS = {
     "wood_shingles": None,
     "subway_tile": None,
     "awning_canvas": None,
+    "cathedral_glass": None,
     "floral_wallpaper": None,
     "geometric_wallpaper": None,
     "wainscoting": None,
@@ -697,6 +698,7 @@ def finishes(credited: set[str], problems: Problems) -> list[str]:
             "ambientCG's 1K and 2K JPEG photo sets by Lennart Demes "
             "(https://ambientcg.com), the colour, OpenGL normal, roughness and "
             "ambient occlusion maps; the wood shingles, subway tile, awning canvas, "
+            "cathedral glass, "
             "both wallpapers and the wainscoting drawn by the script itself; the "
             "concrete's form joints and tie holes, the limewash over the brick, "
             "the ledgestone and concrete block faces, and the wood boards, "

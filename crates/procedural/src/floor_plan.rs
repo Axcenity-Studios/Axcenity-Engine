@@ -91,7 +91,7 @@ pub use openings::free_shape::{FreeShape, ShapePoint};
 #[cfg(test)]
 pub(crate) use openings::shaped::leftover as openings_shaped_leftover;
 pub use openings::door_styles::DoorStyle;
-pub use openings::grilles::{Grille, StainedPattern};
+pub use openings::grilles::{Grille, LEADED_GLASS, STAINED_GLASS, StainedPattern};
 pub use openings::surrounds::{Band, Head as OpeningHead, Sill as OpeningSill, Surround};
 pub use openings::{PRESETS, Preset, Swing, aperture, inside_side, opening_blocks, swings};
 pub use porches::{

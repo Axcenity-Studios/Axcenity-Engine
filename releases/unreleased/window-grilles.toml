@@ -1,7 +1,7 @@
 category = "feature"
 subsystem = "editor"
 title = "Floor plan windows with Prairie and diamond grilles, leaded lights and stained glass"
-details = "A floor plan window's or door's glass can now be divided in more ways than a grid: a Prairie margin round one large pane, wooden diamonds, small clear diamonds held in lead, or stained glass in one of three patterns of our own: a coloured border, a lozenge of amber and ruby, or a sunrise. Pick them from the pictures in the Floor Plan panel's Doors & Windows Grille row, and the pattern from the Pattern row. Casements and awnings swing their pattern open with them. Windows in older projects keep their grid."
+details = "A floor plan window's or door's glass can now be divided in more ways than a grid: a Prairie margin round one large pane, wooden diamonds, small clear diamonds held in lead, or stained glass in one of three patterns of our own: a coloured border, a lozenge of amber and ruby, or a sunrise. Stained and leaded glass is rolled glass, rippled and streaked, each pane a shade lighter or darker than the next, and coloured glass glows with the sun behind it. Pick them from the pictures in the Floor Plan panel's Doors & Windows Grille row, and the pattern from the Pattern row. Casements and awnings swing their pattern open with them. Windows in older projects keep their grid."
 features = ["editor.floor-plans"]
 fixes = []
 introduces_issues = []

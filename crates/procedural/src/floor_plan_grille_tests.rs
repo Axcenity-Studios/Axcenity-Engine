@@ -7,7 +7,7 @@ use axcenity_core::{EnumItem, Material, Value, World};
 use glam::Vec3;
 
 use crate::building::{Block, Look, Swept};
-use crate::floor_plan::{Layout, Plan, opening_blocks};
+use crate::floor_plan::{LEADED_GLASS, Layout, Plan, STAINED_GLASS, opening_blocks};
 use crate::floor_plan_tests::{floor_plan, opening, square};
 
 fn item(enum_name: &str, name: &str) -> Value {
@@ -119,14 +119,14 @@ fn every_grille_divides_a_windows_glass_within_its_light() {
         let body = &swept(bars[0]).expect("a solid").body;
         assert!(body.volume() > 0.0, "{name}: its bars face out");
         let (bar_low, bar_high) = bounds(&points(bars[0]));
-        // Within the light (reaching at most half a bar into its frame),
-        // across it no deeper than the grid's bars.
+        // Within the light, not reaching onto its frame, across it no
+        // deeper than the grid's bars.
         assert!(
-            bar_low.x > low.x - 0.07 && bar_high.x < high.x + 0.07,
+            bar_low.x > low.x - 1e-3 && bar_high.x < high.x + 1e-3,
             "{name}"
         );
         assert!(
-            bar_low.y > low.y - 0.07 && bar_high.y < high.y + 0.07,
+            bar_low.y > low.y - 1e-3 && bar_high.y < high.y + 1e-3,
             "{name}"
         );
         assert!(bar_high.z - bar_low.z < 0.22, "{name}");
@@ -155,6 +155,28 @@ fn stained_glass_is_coloured_pieces_in_dull_lead_each_pattern_its_own() {
         let glass = named(&made, "Glass");
         // A solid for each colour of its pieces.
         assert!(glass.len() >= 4, "{name}: {}", glass.len());
+        // Its coloured pieces cathedral glass, its pale ones rippled
+        // clear glass, each colour in shades.
+        for piece in &glass {
+            let variant = swept(piece).unwrap().variant.as_deref();
+            assert!(
+                [Some(STAINED_GLASS), Some(LEADED_GLASS)].contains(&variant),
+                "{name}: {variant:?}"
+            );
+        }
+        // Shades of one colour: the same once each is brought to its
+        // brightest channel.
+        let mut hues: Vec<[u8; 3]> = glass
+            .iter()
+            .map(|g| {
+                let c = swept(g).unwrap().color;
+                let top = c.r.max(c.g).max(c.b);
+                [c.r, c.g, c.b].map(|v| (v / top * 20.0).round() as u8)
+            })
+            .collect();
+        hues.sort();
+        hues.dedup();
+        assert!(hues.len() < glass.len(), "{name}: no colour in shades");
         let mut colors: Vec<[u8; 3]> = glass
             .iter()
             .map(|g| {
@@ -235,4 +257,73 @@ fn a_glazed_door_and_a_craftsmans_lights_take_their_grille() {
         craftsman.iter().map(|b| b.name).collect::<Vec<_>>(),
         ajar.iter().map(|b| b.name).collect::<Vec<_>>()
     );
+}
+
+#[test]
+fn a_leaded_lights_clear_quarries_are_rippled_glass_in_shades_and_frosted_stays_plain() {
+    let made = blocks("Window", &[grille("Leaded")]);
+    let glass = named(&made, "Glass");
+    assert_eq!(glass.len(), 3, "three shades");
+    for piece in &glass {
+        let piece = swept(piece).unwrap();
+        assert_eq!(piece.material, Material::Glass);
+        assert_eq!(piece.variant.as_deref(), Some(LEADED_GLASS));
+        assert!(piece.transparency > 0.5, "clear glass stays clear");
+    }
+    let frosted = blocks(
+        "Window",
+        &[grille("Leaded"), ("Glass", item("PlanGlass", "Frosted"))],
+    );
+    assert!(
+        named(&frosted, "Glass")
+            .iter()
+            .all(|g| swept(g).unwrap().variant.is_none())
+    );
+}
+
+#[test]
+fn a_glass_doors_bars_stop_at_its_glass() {
+    for name in ["Grid", "Prairie", "Diamond", "Leaded"] {
+        let door = blocks(
+            "Door",
+            &[
+                ("Glazed", Value::Bool(true)),
+                ("PanesAcross", Value::Number(2.0)),
+                ("PanesUp", Value::Number(3.0)),
+                grille(name),
+            ],
+        );
+        let corners = |b: &Block| match swept(b) {
+            Some(_) => points(b),
+            None => {
+                let h = b.size / 2.0;
+                (0..8)
+                    .map(|i| {
+                        let pick = |bit: i32, v: f32| if i & bit == 0 { -v } else { v };
+                        b.center + b.rotation * Vec3::new(pick(1, h.x), pick(2, h.y), pick(4, h.z))
+                    })
+                    .collect()
+            }
+        };
+        let glass: Vec<Vec3> = named(&door, "Glass")
+            .iter()
+            .flat_map(|g| corners(g))
+            .collect();
+        let bars: Vec<Vec3> = named(&door, "Bar")
+            .iter()
+            .flat_map(|b| corners(b))
+            .collect();
+        assert!(!bars.is_empty(), "{name}");
+        let (low, high) = bounds(&glass);
+        let (bar_low, bar_high) = bounds(&bars);
+        // Along the wall (x) and up (y): the door is shut in the wall at z 0.
+        assert!(
+            bar_low.x > low.x - 1e-3 && bar_high.x < high.x + 1e-3,
+            "{name}: bars {bar_low} {bar_high}, glass {low} {high}"
+        );
+        assert!(
+            bar_low.y > low.y - 1e-3 && bar_high.y < high.y + 1e-3,
+            "{name}: bars {bar_low} {bar_high}, glass {low} {high}"
+        );
+    }
 }

@@ -64,6 +64,7 @@ mod dialogues;
 mod documents;
 mod door_details;
 mod door_styles;
+mod glass_finishes;
 mod opening_grilles;
 mod drop_to_surface;
 mod edit_characters;

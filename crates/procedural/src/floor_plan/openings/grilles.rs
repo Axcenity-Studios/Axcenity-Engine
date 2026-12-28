@@ -283,6 +283,14 @@ fn cut_out(x: (f64, f64), y: (f64, f64), sides: &[Side], by: f64, edge: f64) -> 
     }
 }
 
+/// The four sides of the light `x` by `y`, keeping what's on it.
+fn light_sides(x: (f64, f64), y: (f64, f64)) -> [Side; 4] {
+    let [along, up] = [DVec2::X, DVec2::Y];
+    let [a, b] = between(along, x.0, x.1);
+    let [c, d] = between(up, y.0, y.1);
+    [a, b, c, d]
+}
+
 /// How many cells of `aim` units fit along `span`, or `asked` if the
 /// opening asks for more than one.
 fn count(span: f64, aim: f32, asked: u32) -> u32 {
@@ -537,23 +545,31 @@ pub(super) fn patterned(
         out.extend(frame.block("Glass", x, y, (z - GLASS / 2.0, z + GLASS / 2.0), glass));
         return;
     }
-    // Its glass: one light, or a stained light's pieces, one solid of
-    // each colour (under the cames' middles, so no two meet).
-    if grille == Grille::Stained {
-        let mut tints: Vec<Tint> = cells.iter().map(|cell| cell.tint).collect();
-        tints.sort();
-        tints.dedup();
-        for tint in tints {
+    // Its glass: one light, or a leaded light's pieces, one solid for
+    // each colour and shade of them (under the cames' middles, so no two
+    // meet). Each piece is a little lighter or darker than the next, as
+    // panes cut from different sheets are.
+    if leaded {
+        let mut looks: Vec<(Tint, usize)> = cells
+            .iter()
+            .enumerate()
+            .map(|(i, cell)| (cell.tint, shade_of(i)))
+            .collect();
+        looks.sort();
+        looks.dedup();
+        for (tint, shade) in looks {
             let pieces = cells
                 .iter()
-                .filter(|cell| cell.tint == tint)
-                .map(|cell| cut_out(x64, y64, &cell.sides, f64::from(bar) / 4.0, 0.0))
+                .enumerate()
+                .filter(|&(i, cell)| cell.tint == tint && shade_of(i) == shade)
+                .map(|(_, cell)| cut_out(x64, y64, &cell.sides, f64::from(bar) / 4.0, 0.0))
                 .filter(|piece| !piece.is_empty())
                 .filter_map(|piece| {
                     extruded(&piece, z - GLASS / 2.0, 1.0, GLASS, 0.0, Edge::Sharp)
                 });
             let body = joined(pieces);
-            out.extend(leaf_solid(frame, "Glass", body, &stained_look(tint, glass)));
+            let look = pane_look(grille, tint, shade, glass);
+            out.extend(leaf_solid(frame, "Glass", body, &look));
         }
     } else {
         out.extend(frame.block("Glass", x, y, (z - GLASS / 2.0, z + GLASS / 2.0), glass));
@@ -611,7 +627,22 @@ pub(super) fn patterned(
             // Reaching half a bar past each end, so bars meet whole.
             let (p, q) = (across + along * (from - half), across + along * (to + half));
             let n = along.perp() * half;
-            let strip = [p - n, q - n, q + n, p + n];
+            // Stopped at the light's edges: past them is its frame (a
+            // door's stiles and rails, a sash's), which a bar mustn't
+            // reach onto.
+            let strip = light_sides(x64, y64).into_iter().fold(
+                vec![p - n, q - n, q + n, p + n],
+                |strip, side| {
+                    if strip.len() < 3 {
+                        strip
+                    } else {
+                        clip(&strip, side)
+                    }
+                },
+            );
+            if strip.len() < 3 || area(&strip) < 1e-6 {
+                continue;
+            }
             strips.extend(extruded(
                 &strip,
                 z - depth / 2.0 - proud,
@@ -646,19 +677,71 @@ fn lead() -> Look {
     part(Material::Metal, Color3::new(0.2, 0.2, 0.21), 0.0)
 }
 
-/// A stained piece's look: its pale glass the opening's own glass, its
-/// coloured glass a deep, less clear one (cathedral glass lets light
-/// through but little view).
-fn stained_look(tint: Tint, glass: &Look) -> Look {
+/// How much lighter or darker each of a leaded light's three shades of
+/// a colour is: stained pieces vary more than clear quarries.
+const SHADES: [f32; 3] = [0.84, 1.0, 1.1];
+const CLEAR_SHADES: [f32; 3] = [0.95, 1.0, 1.04];
+
+/// The shade of a leaded light's `i`th piece: scattered, so neighbours
+/// mostly differ.
+fn shade_of(i: usize) -> usize {
+    ((i as u32).wrapping_mul(2_654_435_761) >> 16) as usize % SHADES.len()
+}
+
+/// `color` times `by`, kept within 0 to 1.
+fn shaded(color: Color3, by: f32) -> Color3 {
+    let scale = |c: f32| (c * by).clamp(0.0, 1.0);
+    Color3::new(scale(color.r), scale(color.g), scale(color.b))
+}
+
+/// A leaded piece's look, in its `shade`: a clear quarry or a stained
+/// light's pale glass the opening's own glass (rolled and rippled,
+/// `LEADED_GLASS`, unless it's frosted), its coloured glass deep
+/// cathedral glass (`STAINED_GLASS`), streaked and clouded, which glows
+/// with the light behind it but shows little of the view. Without the
+/// material files (a project the editor hasn't written them into) each is
+/// plain: the glass, or a smooth plastic its colour.
+fn pane_look(grille: Grille, tint: Tint, shade: usize, glass: &Look) -> Look {
     match tint {
         Tint::Pale => match glass {
             Look::Part {
                 material,
+                color,
                 transparency,
                 ..
-            } => part(*material, tint.color(), *transparency),
+            } => {
+                let base = if grille == Grille::Stained {
+                    tint.color()
+                } else {
+                    *color
+                };
+                let look = part(*material, shaded(base, CLEAR_SHADES[shade]), *transparency);
+                if *material == Material::Glass {
+                    look.with_variant(Some(LEADED_GLASS))
+                } else {
+                    look
+                }
+            }
             _ => glass.clone(),
         },
-        _ => part(Material::SmoothPlastic, tint.color(), 0.3),
+        _ => part(
+            Material::SmoothPlastic,
+            shaded(tint.color(), SHADES[shade]),
+            STAINED_TRANSPARENCY,
+        )
+        .with_variant(Some(STAINED_GLASS)),
     }
 }
+
+/// How see-through coloured cathedral glass is.
+const STAINED_TRANSPARENCY: f32 = 0.3;
+
+/// The material file a leaded light's clear glass is drawn in: rolled
+/// glass, gently rippled and a touch uneven (`assets/finishes/cathedral_glass_*`
+/// on the glass's own colour). The editor writes it into the project.
+pub const LEADED_GLASS: &str = "assets/materials/finishes/Leaded glass.material.json";
+
+/// The material file a stained light's coloured glass is drawn in:
+/// cathedral glass, streaked and clouded and rippled, which lets the light
+/// behind it through in its colour. The editor writes it into the project.
+pub const STAINED_GLASS: &str = "assets/materials/finishes/Stained glass.material.json";
