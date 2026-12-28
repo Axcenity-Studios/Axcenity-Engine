@@ -381,3 +381,63 @@ fn a_platform_speaker_chimes_and_says_each_train_half_a_minute_before_it_comes()
         "{said:?}"
     );
 }
+
+#[test]
+fn a_made_voice_line_is_read_after_the_chime_and_every_announcement_has_a_file_name() {
+    let folder = std::env::temp_dir().join(format!("axcenity-voice-lines-{}", std::process::id()));
+    let mut world = World::new();
+    two_stations(&mut world);
+    let copper = line(&mut world, "Copper Line", "C", &[210.0, 1790.0]);
+    let words = super::announce::all_words(&world);
+    let platform = "A Copper Line train to Harbor Point is arriving.".to_owned();
+    assert!(words.contains(&platform), "{words:?}");
+    assert!(
+        words
+            .iter()
+            .any(|w| w.starts_with("This is a Copper Line train to"))
+    );
+    let file = super::announce::voice_file(&platform);
+    assert!(
+        file.starts_with("assets/voice/transit/a-copper-line-train-"),
+        "{file}"
+    );
+    assert_eq!(file, super::announce::voice_file(&platform));
+    let path = folder.join(&file);
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(
+        &path,
+        super::announce::chime_wav(super::announce::Chime::Doors),
+    )
+    .unwrap();
+    let assets = Assets::new(folder.clone());
+    let mut generators = Generators::default();
+    generators.update(&mut world, &assets);
+    let voices: Vec<InstanceId> = made(&world, copper, "ArrivalBoardScreen")
+        .into_iter()
+        .filter_map(|screen| world.find_first_child(screen, "PlatformVoice"))
+        .collect();
+    assert_eq!(voices.len(), 4);
+    let (lines, _, _) = gather(&world);
+    let table =
+        super::LineTimetable::new(lines[0].route.route.as_ref().unwrap(), &lines[0].settings)
+            .unwrap();
+    let start = 1_798_000_000.0;
+    let mut t = start;
+    while t < start + table.headway + 5.0 {
+        generators.run_transit(&mut world, t, true);
+        t += 0.25;
+    }
+    let read: Vec<_> = voices
+        .iter()
+        .filter_map(|&id| {
+            let voice = world.get(id).unwrap();
+            (voice.property("Playing") == Some(&Value::Bool(true)))
+                .then(|| voice.property("SoundId").cloned())
+        })
+        .collect();
+    assert!(
+        read.contains(&Some(Value::String(file.clone()))),
+        "the Harbor Point platform reads its line: {read:?}"
+    );
+    let _ = std::fs::remove_dir_all(&folder);
+}

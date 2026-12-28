@@ -308,6 +308,41 @@ pub fn platform_words(line: &str, destination: &str) -> String {
     }
 }
 
+/// Every announcement the lines in `world` make, each once, sorted: the
+/// lines Make voice lines reads aloud.
+pub fn all_words(world: &World) -> Vec<String> {
+    super::signs::all_words(world)
+}
+
+/// Where the voice line saying `words` is kept in a project, once made:
+/// a few of its words and a hash of them all, so the same words always
+/// find the same file.
+pub fn voice_file(words: &str) -> String {
+    // FNV-1a: the same on every device and every run.
+    let mut hash: u32 = 0x811c_9dc5;
+    for byte in words.trim().bytes() {
+        hash = (hash ^ u32::from(byte)).wrapping_mul(0x0100_0193);
+    }
+    let slug: Vec<String> = words
+        .split_whitespace()
+        .take(4)
+        .map(|w| {
+            w.chars()
+                .filter(|c| c.is_ascii_alphanumeric())
+                .collect::<String>()
+                .to_ascii_lowercase()
+        })
+        .filter(|w| !w.is_empty())
+        .collect();
+    format!("{VOICE_FOLDER}/{}-{hash:08x}.wav", slug.join("-"))
+}
+
+/// The project folder a line's voice lines are made in.
+pub const VOICE_FOLDER: &str = "assets/voice/transit";
+
+/// Seconds from an announcement's chime to its voice.
+pub const VOICE_AFTER: f64 = 1.6;
+
 /// Where each chime is kept in a game's assets.
 pub fn chime_file(chime: Chime) -> &'static str {
     match chime {

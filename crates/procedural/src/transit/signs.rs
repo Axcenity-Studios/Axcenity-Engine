@@ -336,12 +336,15 @@ pub(crate) fn make_line_signs(
                     .is_some_and(|i| i.name() == "ArrivalBoardScreen")
                 {
                     let speaker = announce::speaker(world, part, "PlatformSpeaker");
+                    let voice = announce::speaker(world, part, "PlatformVoice");
                     boards.add(
                         id,
                         Board {
                             part,
                             speaker,
+                            voice,
                             said: None,
+                            pending: None,
                             spot,
                             rows: rows
                                 .iter()
@@ -362,6 +365,63 @@ pub(crate) fn make_line_signs(
         }
     }
     (results, models, None)
+}
+
+/// Every announcement the lines in `world` make, each once, sorted: what
+/// each platform's speaker says of the trains calling there, and what
+/// each line's trains say on the way round.
+pub(crate) fn all_words(world: &World) -> Vec<String> {
+    let (lines, rails, stations) = gather(world);
+    let mut words = std::collections::BTreeSet::new();
+    for station in &stations {
+        let Some((_, piece, path)) = rails.get(station.railway) else {
+            continue;
+        };
+        let alongs = alongs_of(&piece.line);
+        let rail = (
+            piece.line.as_slice(),
+            alongs.as_slice(),
+            piece.middles.as_slice(),
+        );
+        for &side in sides(path.platforms) {
+            for row in board_rows(station, &lines, rail, side) {
+                if row.timing.is_some() {
+                    let b = &row.row;
+                    words.insert(announce::platform_words(&b.badge.name, &b.destination));
+                }
+            }
+        }
+    }
+    for line in &lines {
+        let Some(route) = &line.route.route else {
+            continue;
+        };
+        let Some(table) = LineTimetable::new(route, &line.settings) else {
+            continue;
+        };
+        let names: Vec<String> = line.route.stops.iter().map(|s| s.name.clone()).collect();
+        // The other lines calling at a stop of the same name.
+        let changes: Vec<Vec<String>> = names
+            .iter()
+            .map(|name| {
+                lines
+                    .iter()
+                    .filter(|other| other.id != line.id)
+                    .filter(|other| other.route.stops.iter().any(|s| &s.name == name))
+                    .map(|other| other.settings.name.trim().to_owned())
+                    .collect()
+            })
+            .collect();
+        let stops = announce::Stops {
+            names: &names,
+            changes: &changes,
+        };
+        let wording = announce::Wording::default();
+        for said in announce::round(route, &table, line.settings.name.trim(), &stops, &wording) {
+            words.insert(said.text);
+        }
+    }
+    words.into_iter().collect()
 }
 
 /// A sign as made: its name, its model (its foot at its origin, facing
@@ -677,9 +737,14 @@ type Timing = (Arc<LineTimetable>, usize, usize);
 /// model it shows while editing, and what it shows now.
 struct Board {
     part: InstanceId,
-    /// Its platform's speaker, and the last thing it said (in a game).
+    /// Its platform's speaker (the chime) and the voice after it, and
+    /// the last thing it said (in a game).
     speaker: Option<InstanceId>,
+    voice: Option<InstanceId>,
     said: Option<String>,
+    /// A voice line to start when the chime has rung: when, its file and
+    /// its words.
+    pending: Option<(f64, String, String)>,
     spot: Screen,
     rows: Vec<(BoardRow, Option<Timing>)>,
     editing: String,
@@ -689,10 +754,17 @@ struct Board {
 impl Board {
     /// Says on the platform's speaker each train that comes within
     /// [`PLATFORM_BEFORE`] seconds between `last` and `now`.
-    fn announce(&mut self, world: &mut World, last: f64, now: f64) {
+    fn announce(&mut self, world: &mut World, assets: &Assets, last: f64, now: f64) {
         let Some(speaker) = self.speaker else {
             return;
         };
+        if let Some((_, file, words)) = self.pending.take_if(|(at, ..)| *at <= now) {
+            if let Some(voice) = self.voice {
+                let _ = world.set_property(voice, "SoundId", Value::String(file));
+                let _ = world.set_property(voice, "Caption", Value::String(words));
+                let _ = world.set_property(voice, "Playing", Value::Bool(true));
+            }
+        }
         for (row, timing) in &self.rows {
             let Some((table, leg, stop)) = timing else {
                 continue;
@@ -704,6 +776,11 @@ impl Board {
             if before > PLATFORM_BEFORE && after <= PLATFORM_BEFORE {
                 let words = announce::platform_words(&row.badge.name, &row.destination);
                 announce::speak(world, speaker, Chime::Attention, &words);
+                // Read aloud after the chime, once its voice line is made.
+                let file = announce::voice_file(&words);
+                if assets.read_file(&file).is_ok() {
+                    self.pending = Some((now + announce::VOICE_AFTER, file, words.clone()));
+                }
                 self.said = Some(words);
             }
         }
@@ -779,7 +856,7 @@ impl Boards {
         for (_, boards) in &mut self.lines {
             for board in boards {
                 if let Some(last) = step {
-                    board.announce(world, last, now);
+                    board.announce(world, &assets, last, now);
                 }
                 let rows: Vec<BoardRow> = board
                     .rows
