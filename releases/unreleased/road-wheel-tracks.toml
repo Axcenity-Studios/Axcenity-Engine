@@ -1,7 +1,7 @@
 category = "feature"
 subsystem = "terrain"
 title = "Wheel tracks on dirt and gravel roads"
-details = "Dirt and gravel roads can now be worn into a two-track farm road: turn on Wheel tracks and Apply wears two ruts where the wheels run, with ragged edges that wander along the road, sunk a little into the ground, and leaves the ground's own grass growing thin and low in a strip between them and beside them. Grass also stands lower now wherever the ground grows less of it, such as at the edge of its ground layer."
+details = "Dirt and gravel roads can now be worn into a two-track farm road: turn on Wheel tracks and Apply wears two ruts where the wheels run, with ragged edges that wander along the road, sunk a little into the ground, and leaves the field's own grass growing in a strip between them, with bare patches here and there. Grass also stands lower now wherever the ground grows less of it, such as at the edge of its ground layer."
 features = ["terrain.studio"]
 fixes = []
 introduces_issues = []

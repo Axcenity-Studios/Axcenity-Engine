@@ -400,15 +400,21 @@ fn wheel_tracks_wear_two_sunk_ragged_ruts_and_leave_patchy_grass_between_them() 
                 "{x}: the rut is {sunk} down"
             );
         }
-        // Grass is left between them, thinned, and beyond them.
-        let middle = paint(&data, x, 0.0);
-        assert!((120..200).contains(&middle), "{x}: {middle} in the middle");
+        // Grass is left beyond them.
         assert_eq!(paint(&data, x, TRACK_HALF + 3.0), 0, "past the ruts at {x}");
     }
-    // Thinner in some places than in others along the strip.
-    let middles: Vec<u8> = xs.iter().map(|&x| paint(&data, x, 0.0)).collect();
-    let (least, most) = (middles.iter().min().unwrap(), middles.iter().max().unwrap());
-    assert!(most - least > 20, "the strip is even: {least} to {most}");
+    // Between them the field's own turf, hardly worn, but for a few bare
+    // patches here and there.
+    let middles: Vec<u8> = xs
+        .iter()
+        .flat_map(|&x| [-0.6, 0.0, 0.6].map(|z| paint(&data, x, z)))
+        .collect();
+    let share = |keep: fn(u8) -> bool| {
+        middles.iter().filter(|&&p| keep(p)).count() as f32 / middles.len() as f32
+    };
+    let (turf, bare) = (share(|p| p < 60), share(|p| p > 200));
+    assert!(turf > 0.7, "{turf} of the strip is turf");
+    assert!((0.01..0.2).contains(&bare), "{bare} of the strip is bare");
     // The ruts' worn width wanders from place to place.
     let widths: Vec<usize> = xs
         .iter()

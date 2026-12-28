@@ -1747,7 +1747,7 @@ fn look_options(ui: &mut egui::Ui, options: &mut RoadOptions, start: &RoadOption
                 tr("Wheel tracks"),
                 "WheelTracks",
                 tr(
-                    "Two ruts worn where the wheels run, with the grass thin and low between \
+                    "Two ruts worn where the wheels run, with a strip of grass left between \
                      them, like a farm track. Apply wears them into the ground.",
                 ),
                 &mut options.wheel_tracks,

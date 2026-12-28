@@ -134,8 +134,8 @@ pub struct PathSettings {
     /// Units the middle sinks below the edges when Apply flattens it
     /// (with wheel tracks, the ruts below the strip between them).
     pub dip: f32,
-    /// Two ruts worn where the wheels run, with the ground's own grass
-    /// thin and low between them (`WheelTracks`, [`wheel_tracks`]): only
+    /// Two ruts worn where the wheels run, with the ground's own turf
+    /// left between them (`WheelTracks`, [`wheel_tracks`]): only
     /// on a road that lays nothing, only its paint.
     pub wheel_tracks: bool,
     /// Percent its surface falls from the crown down to each edge, so rain

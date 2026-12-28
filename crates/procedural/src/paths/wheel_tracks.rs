@@ -2,10 +2,10 @@
 //! where the wheels run, as a farm track is, with the ground's own grass
 //! left between and beside them. Apply paints the road's layer fully in
 //! the ruts, their edges ragged and wandering from place to place, and
-//! only partly between them, so a GrassLayer growing by the ground under
-//! it ([`LayerThreshold`](crate::paths)) comes up thin and low there, in
-//! patches that don't repeat along the road; and sinks the ruts into the
-//! ground.
+//! hardly at all between them, so the strip keeps the field's own turf
+//! (its ground's colour, and a GrassLayer growing by it,
+//! [`LayerThreshold`](crate::paths)) but for bare patches here and there
+//! that don't repeat along the road; and sinks the ruts into the ground.
 
 use axcenity_core::units::METRES_PER_UNIT;
 use axcenity_terrain::noise::{Noise, smoothstep};
@@ -34,16 +34,19 @@ const WANDER: f32 = m(0.06);
 /// top of the road's `Dip`.
 pub const RUT_SINK: f32 = m(0.07);
 /// The share of the road's layer worn into the strip between the ruts,
-/// give or take [`MIDDLE_PATCHES`] from place to place: grass growing by
-/// its usual 0.3 threshold comes up a little thinner and lower there in
-/// patches, its ground still green (more and it reads as bare earth from
-/// above, as the ground under thin grass takes less of its colour).
-const MIDDLE_WORN: f32 = 0.62;
-const MIDDLE_PATCHES: f32 = 0.12;
+/// give or take [`MIDDLE_PATCHES`] from place to place: little, so the
+/// strip stays the field's own green turf (the ground under it keeps its
+/// colour, and grass growing by its usual 0.3 threshold grows fully)...
+const MIDDLE_WORN: f32 = 0.12;
+const MIDDLE_PATCHES: f32 = 0.08;
+/// ...but for bare patches here and there, where the patch noise rises
+/// past [`BARE_FROM`]: worn through to soil in their middles.
+const BARE_FROM: f32 = 0.1;
+const BARE_FULL: f32 = 0.35;
 /// The share worn just outside a rut, and the units past its edge over
 /// which that eases to none.
-const OUTSIDE_WORN: f32 = 0.7;
-const OUTSIDE_WEAR: f32 = m(0.4);
+const OUTSIDE_WORN: f32 = 0.5;
+const OUTSIDE_WEAR: f32 = m(0.35);
 const SEED: u64 = 0x2_7EAC_C500_0001;
 
 /// 0 to 1: how much of a rut's depth the ground `away` units from the
@@ -59,8 +62,8 @@ pub fn rut(away: f32) -> f32 {
 
 /// 0 to 1: how much of the road's layer is worn into the ground `away`
 /// units from its middle at world `at` (X, Z): all of it in the ruts, out
-/// to their ragged edges, most of it between them and less and less
-/// beside them.
+/// to their ragged edges, little between them but for bare patches here
+/// and there, and less and less beside them.
 pub fn worn(away: f32, at: Vec2) -> f32 {
     let noise = Noise::new(SEED);
     let ragged = noise
@@ -75,7 +78,12 @@ pub fn worn(away: f32, at: Vec2) -> f32 {
     let from = (away - TRACK_HALF - wander * WANDER).abs();
     let in_rut = 1.0 - smoothstep(edge, edge + RUT_FADE, from);
     let beside = if away < TRACK_HALF {
-        MIDDLE_WORN + MIDDLE_PATCHES * patches
+        let bare = noise
+            .offset(3)
+            .fbm(at.x / m(0.9), at.y / m(0.9), 3, 0.5, 2.0)
+            .clamp(-1.0, 1.0);
+        let bare = smoothstep(BARE_FROM, BARE_FULL, bare);
+        (MIDDLE_WORN + MIDDLE_PATCHES * patches).max(bare)
     } else {
         OUTSIDE_WORN * (1.0 - smoothstep(edge, edge + OUTSIDE_WEAR, from)) * (0.8 + 0.2 * patches)
     };
