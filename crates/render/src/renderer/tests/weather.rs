@@ -1137,7 +1137,9 @@ fn bare_crowns_leave_the_floor_under_them_mostly_snow() {
     let mut list = terrain_ground_with(|x| [0.0, if x < 0.0 { 0.45 } else { 0.0 }, 0.0, 0.0]);
     list.weather = Weather {
         snow: 1.0,
-        snow_thickness: 0.3,
+        // A light snow, which crowns in leaf hold up (a deeper one falls
+        // partly through them, `CROWNS_HOLD`).
+        snow_thickness: crate::renderer::lighting::CROWNS_HOLD,
         ..Weather::default()
     };
     let mut renderer = TextureRenderer::new(&device, &queue, SIZE, SIZE);
