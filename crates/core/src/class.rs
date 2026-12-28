@@ -4107,6 +4107,10 @@ impl ClassName {
                 // Units the middle of the strip sinks below its edges when
                 // Apply flattens it: a worn trail.
                 ("Dip", Value::Number(0.0)),
+                // On, a dirt or gravel road is worn into two ruts where the
+                // wheels run, sunk by Dip and a little more, with the
+                // ground's own grass left between them.
+                ("WheelTracks", Value::Bool(false)),
                 // Percent its surface falls from the crown to each edge.
                 ("Camber", Value::Number(2.0)),
                 // On, its height follows the ground beside it, smoothed,
