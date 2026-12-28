@@ -254,6 +254,14 @@ FloorPlan.TrimMaterialVariant: string
 
 A material file (as a part's MaterialVariant) its door and window frames, casings, sills, baseboards and crowns are drawn with, as pictured, its grain running along each piece, instead of TrimColor's paint. A TrimSheet still wins where it has the role. The Floor Plan panel's Trim row sets it from the material picker. Empty (the default) for none.
 
+#### SoffitVents
+
+```luau
+FloorPlan.SoffitVents: any
+```
+
+Vents in the boxed soffits under its roofs' eaves (`PlanSoffitVents`), porch roofs' too: None (the default), Strip (a slotted aluminium strip down the middle of each soffit, stopping short of its ends) or Grilles (a louvred grille about 40 cm long every 8 units). Only under eaves boxed in (a PlanRoof's Eaves Boxed).
+
 ### Functions
 
 #### AddWalls

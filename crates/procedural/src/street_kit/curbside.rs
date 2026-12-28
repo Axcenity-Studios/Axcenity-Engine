@@ -854,6 +854,10 @@ fn galvanized_finish() -> axcenity_assets::ModelMaterial {
         base_color: [0.62, 0.63, 0.62, 1.0],
         metalness: 0.35,
         roughness: 0.68,
+        // The box's coordinates go once every 1.4 units (0.49 m); the
+        // spangle is four inches a copy.
+        uv_scale: [4.9, 4.9],
+        base_color_texture: Some(crate::signs::finish::weathered_galvanized()),
         ..crate::signs::galvanized()
     }
 }

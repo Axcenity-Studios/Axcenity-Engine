@@ -920,6 +920,37 @@ fn a_mesh_part_hands_over_its_models_simpler_copies_with_an_id_of_its_own() {
     assert!(mesh.lod(3).is_none() && half.lod(1).is_none());
 }
 
+#[test]
+fn a_mesh_part_of_a_model_drawn_near_only_is_culled_past_its_distance() {
+    use axcenity_assets::{Model, ModelMaterial, Primitive};
+    let triangle = || {
+        Primitive::new(
+            vec![[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]],
+            vec![[0.0, 0.0, 1.0]; 3],
+            Vec::new(),
+            vec![0, 1, 2],
+            ModelMaterial::default(),
+        )
+    };
+    let assets = Assets::default();
+    let mut near = Model::from_primitives(vec![triangle()]).unwrap();
+    near.drawn_within = 20.0;
+    assets.insert(":runtime/near.glb", near);
+    assets.insert(
+        ":runtime/any.glb",
+        Model::from_primitives(vec![triangle()]).unwrap(),
+    );
+    let mut world = World::new();
+    mesh_part(&mut world, ":runtime/near.glb");
+    let list = build_draw_list(&world, &assets, camera());
+    assert_eq!(list.items.len(), 1);
+    assert_eq!(list.items[0].cull_distance, 20.0);
+    let mut world = World::new();
+    mesh_part(&mut world, ":runtime/any.glb");
+    let list = build_draw_list(&world, &assets, camera());
+    assert_eq!(list.items[0].cull_distance, 0.0, "drawn at any distance");
+}
+
 fn csg_assets() -> Assets {
     Assets::new(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../samples/projects/csg"))
 }

@@ -4770,6 +4770,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::TerrainPath,
+        "MedianGlareScreen",
+        "If true (and MedianBarrier is), a glare screen runs along the median barrier's top: dark green plastic paddles 30 inches tall and 9 inches wide, 2 ft apart, each turned 20 degrees to the road in a galvanized channel along each barrier segment, so the other way's headlights are hidden from a driver looking ahead. False by default. Pieces GlareScreenPaddles and GlareScreenChannels.",
+    ),
+    (
+        ClassName::TerrainPath,
         "StreetLights",
         "The streetlights along the road: `Enum.TerrainPathLights.None` (the default), `Arm` (a cobra-head streetlight: a tapered galvanized pole 9.1 m tall on a bolted base plate and concrete footing, an upswept arm over the road and a cobra-head luminaire shining down), `Lantern` (a short black post with a glowing lantern) or `HighMast` (a 16-sided galvanized mast 30 m tall with a ring of six floodlights, one wide light shining down; stand them far apart). Each shines a real light, named StreetLight.",
     ),
@@ -5604,6 +5609,66 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         "When it set off, in seconds of the clock every device shares (the seconds since 1970): set by the game as it starts, so every device puts it in the same place. 0 while editing. Set it to 0 in a game to send it off again from where it was put.",
     ),
     (
+        ClassName::TransitLine,
+        "LineName",
+        "The name its signs show and its announcements read, such as \"Copper Line\". Copper Line by default.",
+    ),
+    (
+        ClassName::TransitLine,
+        "LineColor",
+        "Its colour on its badge, signs, maps and route.",
+    ),
+    (
+        ClassName::TransitLine,
+        "Mode",
+        "What runs it (Enum.TransitMode): Metro (metro cars, doors both sides, room to stand), Train (regional train cars) or Bus. Metro by default.",
+    ),
+    (
+        ClassName::TransitLine,
+        "Badge",
+        "The letter or number on its round badge, up to 3 characters. C by default.",
+    ),
+    (
+        ClassName::TransitLine,
+        "Every",
+        "Minutes between one train or bus and the next at each stop, 1 to 120. 6 by default.",
+    ),
+    (
+        ClassName::TransitLine,
+        "Ends",
+        "What its trains do at the last stop (Enum.TransitLineEnds): TurnBack runs back to the first stop, Loop goes on round to the first (its railways must join up in a ring). TurnBack by default.",
+    ),
+    (
+        ClassName::TransitLine,
+        "Cars",
+        "Cars in each train, 1 to 8. 6 by default.",
+    ),
+    (
+        ClassName::TransitLine,
+        "Speed",
+        "Its trains' top speed in km/h, 5 to 300; on a railway whose LineSpeed is lower, that. 90 by default.",
+    ),
+    (
+        ClassName::TransitLine,
+        "StopTime",
+        "Seconds its doors stay open at each stop, 0 to 600. 20 by default.",
+    ),
+    (
+        ClassName::TransitStop,
+        "StopName",
+        "The name its line's signs show and its announcements read. Empty (the default) takes the name of the station it's at, else Stop and its number.",
+    ),
+    (
+        ClassName::TransitStop,
+        "Position",
+        "Where it was put, in units: its line stops at the station platform nearest here, within 25 m of the track.",
+    ),
+    (
+        ClassName::TransitStop,
+        "Station",
+        "The railway whose station it's at (a TerrainPath with a Track surface and platforms). Nil (the default) takes the railway nearest its Position.",
+    ),
+    (
         ClassName::SignalCabinet,
         "Position",
         "The ground under its middle, in units, or under the middle of the pole it's strapped to (Kind PoleMounted).",
@@ -5758,6 +5823,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::FloorPlan,
         "TrimMaterialVariant",
         "A material file (as a part's MaterialVariant) its door and window frames, casings, sills, baseboards and crowns are drawn with, as pictured, its grain running along each piece, instead of TrimColor's paint. A TrimSheet still wins where it has the role. The Floor Plan panel's Trim row sets it from the material picker. Empty (the default) for none.",
+    ),
+    (
+        ClassName::FloorPlan,
+        "SoffitVents",
+        "Vents in the boxed soffits under its roofs' eaves (`PlanSoffitVents`), porch roofs' too: None (the default), Strip (a slotted aluminium strip down the middle of each soffit, stopping short of its ends) or Grilles (a louvred grille about 40 cm long every 8 units). Only under eaves boxed in (a PlanRoof's Eaves Boxed).",
     ),
     (
         ClassName::FloorPlan,
@@ -6017,6 +6087,31 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::PlanOpening,
+        "PorchLight",
+        "A light beside a door in an outside wall (`PlanPorchLight`), its top just under the door's top, that really shines (free PointLights or SpotLights named PorchLight, made with the door): None (the default), Lantern (a coach lantern hung off the wall on a plate and arm, 42 cm tall, on the side the door opens from, a clear bulb with a glowing filament inside its glass), Lanterns (one either side), Cylinder (a 28 cm up-and-down cylinder washing the wall with two soft beams) or Cylinders. The lights are warm white and cast shadows, so they don't shine into the house, and are on from dusk to dawn (while Lighting's sun stands under about 5°) and off by day. A light that would run off the wall or into another opening is left out.",
+    ),
+    (
+        ClassName::PlanOpening,
+        "Doorbell",
+        "A doorbell beside a door's casing on the side it opens from, 1.22 m (48 in) up (`PlanDoorbell`): None (the default), Button (a narrow plate with a lit push button) or Video (a video doorbell, its camera over its button).",
+    ),
+    (
+        ClassName::PlanOpening,
+        "HouseNumber",
+        "The house number put up beside a door, on the side away from its doorbell, in figures 12.7 cm (5 in) tall cut from flat metal and standing off the wall, painted FixtureColor. Its figures are drawn and anything else leaves a gap; up to 8 characters. Empty (the default) for none.",
+    ),
+    (
+        ClassName::PlanOpening,
+        "Mailbox",
+        "A wall mailbox beside a door, under its house number: a box 38 cm wide with a steeply sloping lid on a hinge along the wall and two newspaper hooks, painted FixtureColor. False by default.",
+    ),
+    (
+        ClassName::PlanOpening,
+        "FixtureColor",
+        "The paint of a door's porch lights, house number and mailbox. Near black by default.",
+    ),
+    (
+        ClassName::PlanOpening,
         "WindowType",
         "How a window opens (`PlanWindowType`): Fixed (the default, glass in the frame), Casement (sashes hinged at their sides swinging out: one on its Hinge side, or a pair when Leaves is 2), Awning (one sash hinged at its top), DoubleHung (two sashes one over the other) or Sliding (two side by side). The panes split each sash's glass. Open stands a casement's or awning's sashes open, up to 90 degrees. Every kind but Fixed opens and closes in Play (IsOpen): casements and awnings swing out to SwingAngle, a double-hung window slides its lower sash up and a sliding one slides its inside sash across. Arched-top, Circle and Free windows keep fixed glass.",
     ),
@@ -6039,6 +6134,36 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::PlanOpening,
         "ShutterColor",
         "The shutters' paint: multiplies the color of their model's `Paint` material, keeping its grain.",
+    ),
+    (
+        ClassName::PlanOpening,
+        "Canopy",
+        "What hangs over it outside (`PlanCanopy`): None (the default), Fabric (sloping canvas on a thin steel frame, sagging a little between its rafters, with a hemmed valance hanging from its front bar and arms from the wall up to that bar), Striped (the same in stripes of CanopyColor and CanopyStripeColor), Metal (a standing-seam sheet held up by two tie rods from the wall), Hood (a painted wooden door hood on two curved brackets, its metal cap in CanopyColor) or Chains (a flat metal canopy hung from the wall on two chains). It is as wide as the opening with a little more each side, its top just over the frame or casing (under the wall's top), its back against the wall's outside face over any cladding.",
+    ),
+    (
+        ClassName::PlanOpening,
+        "CanopyDepth",
+        "How far its Canopy reaches out from the wall, in units. 0 (the default) takes the style's own: a fabric awning 2.2 over a window and 2.8 over a door, Metal 2.6, Hood 2.0, Chains 3.0.",
+    ),
+    (
+        ClassName::PlanOpening,
+        "CanopySides",
+        "If true, a Fabric or Striped awning's ends are closed with cloth from under its slope down to a line from its valance's foot back to its arms' feet on the wall; false (the default) leaves them open, showing the frame's arms.",
+    ),
+    (
+        ClassName::PlanOpening,
+        "CanopyValance",
+        "How a Fabric or Striped awning's valance (the cloth hanging from its front bar) ends (`PlanValance`): Scalloped (the default; round scallops, one to each stripe of a striped awning) or Straight, each with a hem along its foot.",
+    ),
+    (
+        ClassName::PlanOpening,
+        "CanopyColor",
+        "The Canopy's cloth, sheet or slab colour (a hood's metal cap).",
+    ),
+    (
+        ClassName::PlanOpening,
+        "CanopyStripeColor",
+        "A Striped awning's other stripes.",
     ),
     (
         ClassName::PlanOpening,
@@ -6612,7 +6737,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::PlanFence,
         "Style",
-        "How it's built (`PlanFenceStyle`): Picket (the default: pointed 1x4 pickets 2 1/2 inches apart on two rails, posts with flat caps, posts at most 8 ft apart), Privacy (dog-eared 1x6 boards tight together on three rails, the posts behind them), Ranch (three 1x6 boards on the posts' faces), SplitRail (rough split rails 10 ft long through split posts), Metal (ornamental aluminium: square pickets with spear tops through three rails, posts at most 6 ft apart; black unless its Material is Metal) or ChainLink (galvanized 2 inch woven wire diamonds on round pipe posts at most 10 ft apart, under a pipe top rail; galvanized unless its Material is Metal, when its Color is the vinyl coating's).",
+        "How it's built (`PlanFenceStyle`): Picket (the default: pointed 1x4 pickets 2 1/2 inches apart on two rails, posts with flat caps, posts at most 8 ft apart), Privacy (dog-eared 1x6 boards tight together on three rails, the posts behind them), Ranch (three 1x6 boards on the posts' faces), SplitRail (rough split rails 10 ft long through split posts), Metal (ornamental aluminium: square pickets with spear tops through three rails, posts at most 6 ft apart; black unless its Material is Metal), ChainLink (galvanized 2 inch woven wire diamonds on round pipe posts at most 10 ft apart, under a pipe top rail; galvanized unless its Material is Metal, when its Color is the vinyl coating's), or a garden wall: BrickWall (one brick thick in the Red brick wall finish, piers at most 10 ft apart, a tile creasing and brick on edge coping, stone caps, a stone ball on each gate pier, a boarded gate), StoneWall (18 inches of mortared Fieldstone, cope stones on edge, stone piers at its ends, turns and gates, a five-bar gate) or StuccoWall (rendered block in the Stucco finish, pilasters at most 10 ft apart, a precast cap, an ornamental metal gate). A wall is laid in its finish tinted by Color, unless Material or MaterialVariant names another.",
     ),
     (
         ClassName::PlanFence,
@@ -6786,6 +6911,16 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::PlanRoof,
         "GableEnds",
         "Which edges of a gable, gambrel, saltbox, clipped gable or Dutch gable roof are gable ends, chosen by hand (the Scene view's end switches and ridge ring set it): a plan point `x z` on each end edge, split by commas (\"15 0, 15 20\" turns a 30 by 20 roof's ridge across). The other edges slope, so a gable roof with one end chosen is hipped at the other, and \"none\" slopes every edge, a hip roof. An edge is an end only if both its corners stick out and neither neighbour is already one. Empty (the default) puts them on the short ends, worked out.",
+    ),
+    (
+        ClassName::PlanRoof,
+        "GableVent",
+        "A louvred attic vent in each of its gable ends (`PlanGableVent`), in the plan's TrimColor, with dark slats behind its frame: None (the default), Triangle (under the peak, its sides at the roof's pitch), Round, HalfRound (its flat side down) or Rectangle. Each is sized to its gable and kept clear of the rake boards and the walls' top; a gable too small for it has none.",
+    ),
+    (
+        ClassName::PlanRoof,
+        "VentPipes",
+        "How many plumbing vent pipes (0, the default, to 4) come up through it: round pipes 8 cm across standing a foot clear of the roof, each in a flashing boot, spread along its back slope (the one facing away from the plan's first door) two thirds of the way up, clear of chimneys and skylights.",
     ),
     (
         ClassName::PlanRoof,
@@ -7470,6 +7605,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::ThirdPersonController,
+        "HandPlacement",
+        "If true, a skinned character puts its hands on what's beside it, on each device: flat on a wall it's close beside or facing, a little below the shoulder, and resting on a top at waist height (a rail, a counter, a table). Hands ease on and off, slide with the body, and leave things alone while running, in the air or holding a Tool. It needs an Animator, a humanoid skeleton with fingers, and a host that gives foot placement its rays.",
+    ),
+    (
+        ClassName::ThirdPersonController,
         "FootPlacement",
         "If true, a skinned character plants each foot on what's under it on slopes and stairs, and lowers its hips to match, on each device. It needs an Animator and a skeleton with `LeftFoot` and `RightFoot` bones.",
     ),
@@ -7682,6 +7822,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::FirstPersonController,
         "LookTarget",
         "What the character looks at above everything else: a Part, an Attachment, or a Model (its head). It works even with LookAround off; set it to nil to stop. Its head turns to it more quickly than to what it looks at by itself.",
+    ),
+    (
+        ClassName::FirstPersonController,
+        "HandPlacement",
+        "If true, a skinned character puts its hands on what's beside it, on each device: flat on a wall it's close beside or facing, a little below the shoulder, and resting on a top at waist height (a rail, a counter, a table). Hands ease on and off, slide with the body, and leave things alone while running, in the air or holding a Tool. It needs an Animator, a humanoid skeleton with fingers, and a host that gives foot placement its rays.",
     ),
     (
         ClassName::FirstPersonController,
@@ -8180,6 +8325,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::FaceControls,
+        "Reactions",
+        "How much the face answers what the character's body does in play, from 0 (not at all, the default) to 1: it strains sprinting and climbing, gets out of breath the longer it runs and pants a while after it stops (its breathing quickens too, with Breathing), and winces on a hard landing or a hit that takes Health. They are the expressions Straining, Panting, Wincing and Pain (a project's own of the same name first), shown under the expressions scripts play, which win where they meet.",
+    ),
+    (
+        ClassName::FaceControls,
         "ExpressionStagger",
         "How out of step the face's parts are as an expression comes and goes, as real faces are: the share of the transition, 0 to 0.5, the mouth trails the brows and eyes by as an expression arrives (and lets go before them as it leaves). 0 moves every part together.",
     ),
@@ -8297,6 +8447,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::StarterPlayer,
         "CharacterFootPlacement",
         "If true, each player's character spawns with its controller's FootPlacement on. If false, a StarterCharacter prefab keeps its own setting.",
+    ),
+    (
+        ClassName::StarterPlayer,
+        "CharacterReactions",
+        "If true, each player's character spawns reacting to its surroundings: its controller's FootPlacement, LookAround and HandPlacement on and BodyLean at 1, and its face's Reactions at 1 (with a FaceControls added to the MeshPart its Animator is in, at Liveliness 0.7, if it has none). What a StarterCharacter prefab already turned on stays on. New projects start with it on; an older project keeps its characters as they were until it's turned on.",
     ),
     (ClassName::WeldConstraint, "BreakForce", BREAK_FORCE_DOC),
     (ClassName::WeldConstraint, "BreakTorque", BREAK_TORQUE_DOC),
@@ -11516,6 +11671,12 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
         }
         ClassName::Train => {
             "A train on a railway (a TerrainPath with a Track surface): a regional diesel unit of Cars cars (a cab at each end) at its real size, standing on the track nearest its Position, or on its Railway when that's set. In a game it sets off in its Direction, speeds up and slows down at a regional train's rate to no more than its Speed (km/h, and the railway's LineSpeed), stops with its middle at the station's platforms for StopTime seconds, and at each end of the line waits as long and turns back, for good. Where it is comes from the seconds since it set off (Departed, on the clock every device shares, set as the game starts), so every device shows it in the same place. While editing it stands where it was put. Its cars (MeshParts named Car1, Car2, …, with their doors' leaves, Car1Door, and each cab's lamps, Car1Lamps) are made again whenever its settings or a railway change and are never saved. A player standing in a car rides along; at the station the doors on the platform's side open, and the leading cab shows white headlights, the last red tail lights."
+        }
+        ClassName::TransitLine => {
+            "A metro, train or bus line (transit lines): its name, colour and badge, what runs it and how often, and its stops, the TransitStops inside it in the order it calls at them. Its route runs along the railways joining one stop to the next; on a double track trains keep to their own track each way. In the editor, the Lines panel makes one: click its stations in the Scene view in order."
+        }
+        ClassName::TransitStop => {
+            "One stop of the TransitLine it's in, in order among its stops: a station's platform its trains call at. Its name is its StopName, else its station's."
         }
         ClassName::StreetFixture => {
             "A street kit piece standing on its own at its real size: a wooden or concrete utility pole, with or without a transformer, or a utility box (a pad-mounted transformer, telecom pedestal, splice box or fiber handhole), a fire hydrant, its blue road marker, a valve lid or a stretch of painted curb, or a bus stop's shelter, sign, arrival sign, pad or litter bin, or a parking lot's wheel stop, cart corral, pay station, EV charger, lot light, speed hump or table, clearance bar or pipe guard, or a railroad crossing's track and panels, flashing-light signal (gate up or down) or relay bungalow (a unit is 0.35 m). Its model fills its own box (Position, Orientation, Size), which the editor's Move, Rotate and Scale handles change. With LinesTo another StreetFixture, its lines hang from its crossarm and racks to the same points on that pole, and follow either pole when it moves. A piece with lamps, such as the lot light, also makes a SpotLight named Light under each. Its parts are made again on every device whenever it or its LinesTo pole changes and are never saved; Bake in the editor keeps them as a Model."

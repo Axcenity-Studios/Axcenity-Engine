@@ -68,14 +68,18 @@ fn more_texture_data_than_the_budget_stays_within_it_and_draws() {
     };
     let list = eight_textured_blocks();
     let (width, height) = (96, 64);
+    // Both drawn until screen-space GI's bounce has settled
+    // (`GI_SETTLES`), so their pictures differ only by the textures.
     let mut unlimited = TextureRenderer::new(&device, &queue, width, height);
-    unlimited.render(&list).unwrap();
+    for _ in 0..GI_SETTLES {
+        unlimited.render(&list).unwrap();
+    }
     let full_bytes = unlimited.stats().texture_bytes;
     assert!(full_bytes > 40 * MIB, "{full_bytes} bytes");
 
     let mut renderer = TextureRenderer::new(&device, &queue, width, height);
     renderer.set_graphics(&with_budget(16));
-    for _ in 0..3 {
+    for _ in 0..GI_SETTLES {
         renderer.render(&list).unwrap();
         let bytes = renderer.stats().texture_bytes;
         assert!(bytes <= 16 * MIB, "{bytes} bytes over a 16 MiB budget");

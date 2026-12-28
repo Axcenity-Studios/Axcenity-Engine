@@ -415,3 +415,76 @@ fn three_pots_widen_a_default_stack_to_fit_them() {
     // 2.6 asked for, but three pots need 2.89.
     assert!(stack.size.x > 2.85, "{}", stack.size.x);
 }
+
+/// The corners of `name`'s triangles, where they are in the world.
+fn points_of(blocks: &[Block], name: &str) -> Vec<glam::Vec3> {
+    blocks
+        .iter()
+        .filter(|b| b.name == name)
+        .flat_map(|b| match &b.look {
+            Look::Swept(swept) => swept
+                .body
+                .positions
+                .iter()
+                .map(|p| b.center + b.rotation * glam::Vec3::from(*p))
+                .collect(),
+            _ => Vec::new(),
+        })
+        .collect()
+}
+
+#[test]
+fn up_a_slope_a_stack_has_step_flashing_under_counter_flashing_stepped_on_the_bed_joints() {
+    let mut world = World::new();
+    let plan = house(&mut world);
+    // On the front slope: its left and right sides (X 13.7 and 16.3) run
+    // up the roof, from Z 5.9 up to 4.1.
+    chimney(&mut world, plan, (15.0, 5.0), &[]);
+    let (blocks, corners, _, _) = made(&world, plan);
+    let left = corners.iter().map(|c| c.x).fold(f32::MAX, f32::min);
+    let points = points_of(&blocks, "ChimneyFlashing");
+    let beside = |p: &glam::Vec3| p.z > 4.2 && p.z < 5.8;
+    // Up the sides, nothing lies out over the roof: the step pieces' feet
+    // are under the covering's courses.
+    assert!(
+        points
+            .iter()
+            .filter(|p| beside(p))
+            .all(|p| (p.x - left).abs() < 0.06 || (p.x - left).abs() > 2.5),
+        "a sheet lies out on the roof beside the stack"
+    );
+    // Step flashing: a piece every course (5 in on a plain roof) up the
+    // 1.8 the side climbs, each its own four corners.
+    let step_off = (0.005 / 0.35, 0.008 / 0.35);
+    let legs = points
+        .iter()
+        .filter(|p| {
+            let off = left - p.x;
+            off > step_off.0 - 1e-3 && off < step_off.1 + 1e-3
+        })
+        .count();
+    let courses = (1.8 / (0.127 / 0.35)) as usize;
+    assert!(
+        legs / 4 >= courses,
+        "{} pieces for {courses} courses",
+        legs / 4
+    );
+    // Counter flashing over them, its top on the brick's bed joints (28
+    // courses to 8 units, each joint's middle 8.9/1024 of a copy down),
+    // stepping up as the roof climbs.
+    let course = 8.0 / 28.0;
+    let joint = 8.9 / 1024.0 * 8.0;
+    let counter: Vec<f32> = points
+        .iter()
+        .filter(|p| ((left - p.x) - 0.01 / 0.35).abs() < 1e-3 && beside(p))
+        .map(|p| p.y)
+        .collect();
+    let mut tops: Vec<f32> = Vec::new();
+    for &y in &counter {
+        let on_joint = ((y + joint) / course - ((y + joint) / course).round()).abs() < 1e-3;
+        if on_joint && !tops.iter().any(|t| (t - y).abs() < 1e-3) {
+            tops.push(y);
+        }
+    }
+    assert!(tops.len() >= 3, "steps on the joints: {tops:?}");
+}

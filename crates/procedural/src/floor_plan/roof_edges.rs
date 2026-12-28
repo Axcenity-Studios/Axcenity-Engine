@@ -690,6 +690,8 @@ impl Eaves<'_> {
             };
             let path: Vec<Vec3> = points.iter().map(|p| Vec3::new(p.x, top, p.y)).collect();
             out.extend(sweeps::swept("Soffit", &board, &path, &how, look));
+            // Vents and service details: its soffit vents.
+            super::vents::soffit_vents(out, plan, (&points, closed), top - SOFFIT, self.overhang);
             if closed || points.len() < 2 {
                 continue;
             }

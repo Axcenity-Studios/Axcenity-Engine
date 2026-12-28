@@ -335,7 +335,11 @@ pub(super) fn round_stack(section: &[(f32, f32)]) -> Body {
     }
     if let Some(&first) = section.first().filter(|s| s.0 > 1e-6) {
         for i in 1..ROUND - 1 {
-            triangle(&mut body, [at(0, first), at(i + 1, first), at(i, first)], flat);
+            triangle(
+                &mut body,
+                [at(0, first), at(i + 1, first), at(i, first)],
+                flat,
+            );
         }
     }
     centred(body)

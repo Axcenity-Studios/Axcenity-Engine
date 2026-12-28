@@ -335,6 +335,14 @@ pub(crate) struct Tied {
     next: Vec<u32>,
     /// How many times [`BODY_HEIGHT`] tall its body is.
     scale: f32,
+    /// The garment's own corrective shapes
+    /// ([`crate::correctives::GARMENT_CORRECTIVES`]), by morph target, and
+    /// each one's weight when it was tied: a tie keeps the garment's place
+    /// as it was then, so as one of them leans in or out the tie moves by
+    /// what it moves the corner ([`Tied::own_lean`]). Without it the
+    /// default shirt's back stayed folded in a landing however far its
+    /// shape pulled it taut.
+    own: Vec<(u16, f32)>,
 }
 
 struct Tie {
@@ -611,7 +619,63 @@ impl Tied {
                 .map(|&[a, b]| targets[a as usize].distance(targets[b as usize]))
                 .collect(),
             scale,
+            own: own_shapes(&worn.model)
+                .map(|target| {
+                    let weight = worn.posed.morph_weights().get(usize::from(target));
+                    (target, weight.copied().unwrap_or(0.0))
+                })
+                .collect(),
         })
+    }
+
+    /// How far each particle's place moves by the garment's own corrective
+    /// shapes leaning in since it was tied (posed, in the world): empty if
+    /// none has. A particle of several corners takes its first corner's
+    /// move (corners at one place move as one).
+    fn own_lean(&self, worn: &Worn, particle_of: &[u32], count: usize) -> Vec<Vec3> {
+        let weights = worn.posed.morph_weights();
+        let joints = worn.posed.joints();
+        let mut lean = Vec::new();
+        let mut moved = Vec::new();
+        let mut first = 0;
+        for primitive in &worn.model.primitives {
+            for morph in &primitive.morphs {
+                let Some(&(_, was)) = self.own.iter().find(|(target, _)| *target == morph.target)
+                else {
+                    continue;
+                };
+                let now = weights
+                    .get(usize::from(morph.target))
+                    .copied()
+                    .unwrap_or(0.0);
+                let weight = now - was;
+                if weight.abs() < 1e-4 || !weight.is_finite() {
+                    continue;
+                }
+                if lean.is_empty() {
+                    lean = vec![Vec3::ZERO; count];
+                }
+                moved.clear();
+                moved.resize(count, false);
+                for (&corner, delta) in morph.corners.iter().zip(&morph.positions) {
+                    let corner = corner as usize;
+                    let Some(&particle) = particle_of.get(first + corner) else {
+                        continue;
+                    };
+                    let particle = particle as usize;
+                    if particle >= count || moved[particle] {
+                        continue;
+                    }
+                    moved[particle] = true;
+                    let by = Vec3::from_array(*delta) * weight;
+                    let posed = blend(primitive, corner, joints)
+                        .map_or(by, |matrix| matrix.transform_vector3(by));
+                    lean[particle] += worn.place.transform_vector3(posed);
+                }
+            }
+            first += primitive.positions.len();
+        }
+        lean
     }
 
     /// Each of `values` with its neighbours': their least (`least`), or
@@ -674,12 +738,21 @@ impl Tied {
         sides: &[[u32; 2]],
         reach: Option<&[f32]>,
         fade: f32,
+        lean: &[Vec3],
     ) {
         if skin.model.key() != self.model_key {
             return;
         }
         let count = targets.len();
-        let stretch = self.stretch(targets, sides);
+        // How far the garment's own skinning stretches it, without its own
+        // shapes: one that smooths its folds away shortens its sides, and
+        // read with it the cloth was pulled less taut than it is.
+        let stretch = if lean.is_empty() {
+            self.stretch(targets, sides)
+        } else {
+            let plain: Vec<Vec3> = targets.iter().zip(lean).map(|(at, by)| *at - *by).collect();
+            self.stretch(&plain, sides)
+        };
         // How much of its stand-off from the skin each particle keeps.
         let taut: Vec<f32> = stretch
             .iter()
@@ -739,7 +812,12 @@ impl Tied {
                 .copied()
                 .unwrap_or(1.0);
             let taut = 1.0 - (1.0 - taut[particle]) * keep;
-            let mut offset = tie.offset;
+            // The garment's own shapes move the tie's offset, in the
+            // triangle's frame (orthonormal: its transpose undoes it),
+            // before the pull taut shortens it: added after, they undid
+            // what the pull had already flattened.
+            let mut offset =
+                tie.offset + frame.transpose() * lean.get(particle).copied().unwrap_or_default();
             let least = offset.z.min(TAUT_GAP * self.scale);
             offset.z = (offset.z * taut).max(least);
             tied[particle] = on + frame * offset;
@@ -788,6 +866,21 @@ impl Tied {
             }
         }
     }
+}
+
+/// The morph targets of `model` that are garment corrective shapes of its
+/// own ([`crate::correctives::GARMENT_CORRECTIVES`]).
+fn own_shapes(model: &Model) -> impl Iterator<Item = u16> + '_ {
+    model
+        .morph_targets
+        .iter()
+        .enumerate()
+        .filter(|(_, target)| {
+            crate::correctives::GARMENT_CORRECTIVES
+                .iter()
+                .any(|rule| rule.0 == target.name)
+        })
+        .filter_map(|(index, _)| u16::try_from(index).ok())
 }
 
 /// The blend of `joints` that moves corner `corner` of `primitive` (its
@@ -1269,7 +1362,8 @@ impl Sim {
             && worn.tie > 0.0
         {
             let reach = self.folds.as_ref().map(|folds| &folds.reach[..]);
-            tied.place(skin, &mut targets, &self.sides, reach, worn.tie);
+            let lean = tied.own_lean(worn, &self.particle_of, targets.len());
+            tied.place(skin, &mut targets, &self.sides, reach, worn.tie, &lean);
         }
         targets
     }
