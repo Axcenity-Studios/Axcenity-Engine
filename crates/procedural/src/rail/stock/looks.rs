@@ -270,7 +270,7 @@ pub(super) fn metro_notice() -> Arc<Image> {
                 let (u, v) = ((i as f64 + 0.5) / W as f64, (j as f64 + 0.5) / H as f64);
                 let mut c = [0.95, 0.95, 0.93];
                 let hazard = ((i + j) / 14) % 2 == 0;
-                if v < 0.05 || v > 0.95 {
+                if !(0.05..=0.95).contains(&v) {
                     c = if hazard {
                         [0.95, 0.78, 0.1]
                     } else {
