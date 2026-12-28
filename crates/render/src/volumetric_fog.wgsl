@@ -87,19 +87,17 @@ fn air_sun_visibility(position: vec3<f32>) -> f32 {
 
 // The lamps' light at `position` scattered toward the camera looking along
 // `dir` (at `uv` on screen), before the fog's own share of it: each lamp
-// listed for the cell's tile of the screen, where its shadows allow.
+// listed for the cell's cluster, where its shadows allow.
 fn lamp_air_light(position: vec3<f32>, dir: vec3<f32>, uv: vec2<f32>) -> vec3<f32> {
     var light = vec3<f32>(0.0);
     if frame.lights.x == 0u {
         return light;
     }
     let pixel = uv / frame.ambient_occlusion.zw;
-    let tile = vec2<u32>(pixel) / max(frame.lights.y, 1u);
-    let first = (tile.y * frame.lights.z + tile.x) * (LIGHTS_PER_TILE + 1u);
-    let count = min(tile_lights[first], LIGHTS_PER_TILE);
+    let listed = cluster_lamps(pixel, distance(frame.camera_position.xyz, position));
     let unturned = mat2x2<f32>(1.0, 0.0, 0.0, 1.0);
-    for (var i = 0u; i < count; i++) {
-        let lamp = lights[tile_lights[first + 1u + i]];
+    for (var i = 0u; i < listed.y; i++) {
+        let lamp = lights[tile_lights[listed.x + i]];
         // The same falloff, cone and rectangle as on surfaces.
         let reach = lamp_reach(lamp, position);
         let strength = reach.w;

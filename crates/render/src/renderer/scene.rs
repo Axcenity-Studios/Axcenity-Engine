@@ -39,7 +39,7 @@ impl ScenePipeline {
         });
         let tile_buffer = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("light tiles"),
-            size: (MAX_TILES * (LIGHTS_PER_TILE + 1) * size_of::<u32>()) as u64,
+            size: ((MAX_TILES * LIGHT_SLICES + MAX_CLUSTER_LIGHTS) * size_of::<u32>()) as u64,
             usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });

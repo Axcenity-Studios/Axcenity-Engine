@@ -2242,7 +2242,7 @@ fn toon_surface(
     if flash.radiance.b > 0.0 {
         lit += toon_light(n, v, flash, color) + lightning_fill(world_position, n, color, flash);
     }
-    let lamps = tile_lamps(pixel);
+    let lamps = tile_lamps(pixel, world_position);
     var slot = 0u;
     for (var i = 0u; i < lamps.count; i++) {
         let lamp = lamp_arrival(lamps, i, slot, world_position, geometric, pixel, solid);
