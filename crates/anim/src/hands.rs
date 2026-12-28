@@ -15,12 +15,25 @@
 //!
 //! A hand eases on in about a fifth of a second and off a little slower,
 //! and slides with the body while it's on. It leaves surroundings alone
-//! running (faster than 24 units a second), in the air (the box rising or
-//! falling faster than 12 units a second), and while the character holds a
+//! running (faster than 1.5 times its controller's WalkSpeed: 24 units a
+//! second with Classic), in the air (by the movement record, or the box
+//! rising or falling faster than three quarters of WalkSpeed), and while the character holds a
 //! Tool (its hands are the Tool's). The arm reaches as a body does, on its
 //! elbow's hinge within its joints' limits (`limb::reach_limb`).
+//!
+//! **Ledges** (2026-12-26): while the movement record
+//! (`AnimatorState::movement`) says the character holds on to something
+//! (`MoveKind::holds_on`: a vault, a mantle, a climb up, a hang or a
+//! shimmy) and gives its [`Ledge`], both hands go on the ledge's top a
+//! shoulder apart either side of its edge point, palms down and fingers
+//! over the edge, whatever the speed. They take hold in under a tenth of a
+//! second and let go as the body passes over: from 0.6 of a vault and 0.85
+//! of a mantle or a climb up. A fight move owning the pose
+//! (`AnimatorState::combat_weight`) fades the hands off walls and rails by
+//! as much.
 
 use axcenity_assets::{Assets, Pose, Rig};
+use axcenity_core::locomotion::{Ledge, MoveFrame, MoveKind};
 use axcenity_core::{ClassName, InstanceId, Value, Vector3, World};
 use glam::{Mat3, Quat, Vec3};
 
@@ -45,15 +58,45 @@ const TOP_AHEAD: f32 = 0.15;
 /// shoulder, and ahead of it.
 const WALL_BELOW: f32 = 0.15;
 const WALL_AHEAD: f32 = 0.2;
-/// The palm sits this share of the arm's reach off what it's on.
-const PALM_OFF: f32 = 0.03;
+/// The hand's joint sits this share of the arm's reach off what it's on:
+/// the palm's thickness, so the palm rests on it.
+const PALM_OFF: f32 = 0.06;
+/// A finger's bones lie this share of the arm's reach off the surface:
+/// its pad's thickness, thinner than the palm.
+const FINGER_OFF: f32 = 0.025;
 /// A hand goes on in about this many seconds, and off in this many.
 const ON_TIME: f32 = 0.18;
 const OFF_TIME: f32 = 0.3;
-/// Faster than this across, or this up or down (units a second), hands
-/// leave the surroundings alone.
-const RUNNING: f32 = 24.0;
-const AIRBORNE: f32 = 12.0;
+/// Faster than this share of the character's walk across, or this share
+/// up or down (Classic: 24 and 12 units a second), hands leave the
+/// surroundings alone.
+const RUNNING: f32 = 1.5;
+const AIRBORNE: f32 = 0.75;
+/// A hand takes hold of a ledge in about this many seconds.
+const LEDGE_ON_TIME: f32 = 0.06;
+/// How far onto a ledge's top from its edge a hand goes (shares of the
+/// arm's reach).
+const LEDGE_IN: f32 = 0.06;
+/// The share of a vault, and of a mantle or a climb up, after which the
+/// hands let go of the ledge.
+const VAULT_LET_GO: f32 = 0.6;
+const CLIMB_LET_GO: f32 = 0.85;
+/// A hand on a ledge under the shoulder lets go past this share of the
+/// arm's reach (it took hold within the whole reach).
+const LEDGE_KEEP: f32 = 1.03;
+/// A collarbone lifts at most this far (degrees) to bring a short arm's
+/// hand onto a ledge, so the arm reaches this share of its length.
+const SHRUG_MOST: f32 = 25.0;
+const SHRUG_TO: f32 = 0.995;
+/// A hand on something opens its fingers to rest, keeping this share of
+/// the clip's curl so they don't look stiff.
+const CURL_KEPT: f32 = 0.15;
+/// A hand going onto a wall or a ledge, or leaving it, is posed on the
+/// way there past this share of its weight, and mixed with the clip's arm
+/// below it.
+const MIX_IN: f32 = 0.2;
+/// A hand this far onto what it's on is there.
+const SETTLED: f32 = 0.999;
 /// A wall's normal is about level: its height at most this.
 const WALL_NORMAL_Y: f32 = 0.4;
 /// A top's normal is about straight up: its height at least this.
@@ -70,6 +113,10 @@ struct Arm {
     rest_turn: Quat,
     fingers: Vec3,
     palm: Vec3,
+    /// Each digit's bones, from the hand out, with their turns at rest: a
+    /// hand on something lies open on it (the walk's clip carries a loose
+    /// fist).
+    digits: Vec<[(usize, Quat); 3]>,
 }
 
 /// The arms a character's hands are placed with, found once per model.
@@ -85,7 +132,8 @@ impl HandBones {
     pub(crate) fn find(rig: &Rig) -> Option<Self> {
         let anatomy = Anatomy::of(rig)?;
         let map = HumanoidMap::detect(&rig.bones);
-        let rest = rig.world(&rig.rest_pose());
+        let rest_pose = rig.rest_pose();
+        let rest = rig.world(&rest_pose);
         let at = |bone: usize| rest[bone].w_axis.truncate();
         let arm = |side: Side| {
             let limb = Limb::Arm(side);
@@ -107,6 +155,20 @@ impl HandBones {
                 Side::Right => across.cross(fingers),
             };
             let palm = (palm - fingers * palm.dot(fingers)).try_normalize()?;
+            let digits = Digit::ALL
+                .into_iter()
+                .filter_map(|digit| {
+                    let bone = |segment| {
+                        let bone = map.get(HumanBone::Finger(side, digit, segment))?;
+                        Some((bone, rest_pose.get(bone)?.rotation))
+                    };
+                    Some([
+                        bone(Segment::Proximal)?,
+                        bone(Segment::Intermediate)?,
+                        bone(Segment::Distal)?,
+                    ])
+                })
+                .collect();
             Some(Arm {
                 limb,
                 shoulder,
@@ -114,6 +176,7 @@ impl HandBones {
                 rest_turn: rest[hand].to_scale_rotation_translation().1.normalize(),
                 fingers,
                 palm,
+                digits,
             })
         };
         Some(Self {
@@ -133,6 +196,37 @@ struct Contact {
     fingers: Vec3,
     /// It's a wall (let go farther than it was taken).
     wall: bool,
+    /// It's a ledge the movement holds: the hand goes all the way there.
+    hold: bool,
+    /// What it's on, which the hand going to it or leaving it stays out of.
+    block: Option<Block>,
+}
+
+/// A wall's face, or a ledge's face and top: what's behind the face (and
+/// below the top) is solid.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Block {
+    /// A point on the face (the world).
+    point: Vec3,
+    /// Out of the face, level.
+    normal: Vec3,
+    /// The top's height; infinite for a wall.
+    top: f32,
+}
+
+impl Block {
+    /// `p` moved out of the block by the shorter way, to `margin` off it.
+    fn push_out(&self, p: Vec3, margin: f32) -> Vec3 {
+        let out = margin - (p - self.point).dot(self.normal);
+        let up = self.top + margin - p.y;
+        if out <= 0.0 || up <= 0.0 {
+            p
+        } else if out <= up {
+            p + self.normal * out
+        } else {
+            p + Vec3::Y * up
+        }
+    }
 }
 
 /// Where a character's hands have got to.
@@ -142,6 +236,14 @@ pub(crate) struct Run {
     /// The last contact each hand had, eased off from.
     last: [Option<Contact>; 2],
     weights: [f32; 2],
+    /// Each arm's last turns on a hold (upper arm, forearm, hand): a hold
+    /// no reach from the clip's arm gets to within the joints' limits
+    /// starts from them, so the hand stays on it rather than jumping off
+    /// for a frame.
+    held_arms: [Option<[Quat; 3]>; 2],
+    /// Whether the clip had each hand inside what it was on last frame: it's
+    /// kept out of it until the clip's hand comes out by itself.
+    inside: [bool; 2],
     at: Option<Vec3>,
     velocity: Vec3,
 }
@@ -199,8 +301,192 @@ fn vector(v: Vec3) -> Vector3 {
     Vector3::new(v.x, v.y, v.z)
 }
 
+/// What the character's movement and fighting say of its hands this
+/// frame (from its Animator's live state).
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(crate) struct Moving {
+    /// The movement record (`AnimatorState::movement`).
+    pub frame: Option<MoveFrame>,
+    /// How much a fight move owns the pose, 0 to 1
+    /// (`AnimatorState::combat_weight`).
+    pub combat: f32,
+}
+
+impl Moving {
+    /// The ledge the hands hold now, if the movement holds one and hasn't
+    /// gone far enough over it to let go.
+    fn ledge(&self) -> Option<Ledge> {
+        let frame = self.frame?;
+        if !frame.kind.holds_on() {
+            return None;
+        }
+        let ledge = frame.ledge?;
+        let let_go = match frame.kind {
+            MoveKind::Vault => VAULT_LET_GO,
+            MoveKind::Mantle | MoveKind::ClimbUp => CLIMB_LET_GO,
+            _ => f32::INFINITY,
+        };
+        (frame.phase.unwrap_or(0.0) < let_go).then_some(ledge)
+    }
+}
+
+/// Opens a hand's `digits` (in `pose`; `before` has the clip's) on a
+/// surface whose normal, out of it, is `surface`, with the hand's joint
+/// `wrist_off` from it (the rig's file space): each finger to its rest turn
+/// with a little of the clip's curl kept, then each of its bones turned
+/// toward or away from the surface so the next joint lies a finger pad's
+/// thickness off it (the pads rest on it, none in it).
+fn open_on(
+    rig: &Rig,
+    pose: &mut [axcenity_assets::BoneTransform],
+    before: &[axcenity_assets::BoneTransform],
+    digits: &[[(usize, Quat); 3]],
+    (surface, plane, wrist_off): (Vec3, Vec3, f32),
+) {
+    for digit in digits {
+        for &(bone, open) in digit {
+            pose[bone].rotation = open.slerp(before[bone].rotation, CURL_KEPT).normalize();
+        }
+    }
+    if surface == Vec3::ZERO || wrist_off <= 0.0 {
+        return;
+    }
+    let pad = wrist_off * (FINGER_OFF / PALM_OFF);
+    for digit in digits {
+        let bones = digit.map(|(bone, _)| bone);
+        for (k, &bone) in bones.iter().enumerate() {
+            let world = rig.world(pose);
+            let at = world[bone].w_axis.truncate();
+            // The next joint out: the next bone's, or the tip's from the
+            // last bone's length along it.
+            let next = match bones.get(k + 1) {
+                Some(&child) => world[child].w_axis.truncate(),
+                None => {
+                    let previous = world[bones[k.saturating_sub(1)]].w_axis.truncate();
+                    at + (at - previous)
+                }
+            };
+            let length = at.distance(next);
+            let Some(along) = (next - at).try_normalize() else {
+                continue;
+            };
+            let Some(flat) = (along - surface * along.dot(surface)).try_normalize() else {
+                continue;
+            };
+            let off = (at - plane).dot(surface);
+            let rise = ((pad - off) / length.max(1e-6)).clamp(-0.7, 0.7);
+            let wanted = flat * (1.0 - rise * rise).sqrt() + surface * rise;
+            crate::ik::turn_bone(
+                rig,
+                pose,
+                &world,
+                bone,
+                Quat::from_rotation_arc(along, wanted),
+            );
+        }
+    }
+}
+
+/// Lifts the collarbone above `limb` (in `pose`) so its shoulder comes
+/// within the arm's reach of `target` (the rig's file space), up to
+/// [`SHRUG_MOST`]: a hang's arm that's a little short (the clip hangs one
+/// shoulder lower) still gets its hand onto the ledge.
+fn shrug_toward(
+    anatomy: &Anatomy,
+    rig: &Rig,
+    pose: &mut [axcenity_assets::BoneTransform],
+    limb: Limb,
+    target: Vec3,
+) {
+    let Some([upper, lower, end]) = limb::bones(anatomy, limb) else {
+        return;
+    };
+    let Some(collar) = rig.bones.get(upper).and_then(|bone| bone.parent) else {
+        return;
+    };
+    let world = rig.world(pose);
+    let at = |bone: usize| world[bone].w_axis.truncate();
+    let length = at(upper).distance(at(lower)) + at(lower).distance(at(end));
+    let (pivot, shoulder) = (at(collar), at(upper));
+    let short = |shoulder: Vec3| shoulder.distance(target) - length * SHRUG_TO;
+    if short(shoulder) <= 0.0 {
+        return;
+    }
+    let (Some(from), Some(to)) = (
+        (shoulder - pivot).try_normalize(),
+        (target - pivot).try_normalize(),
+    ) else {
+        return;
+    };
+    let most = from.angle_between(to).min(SHRUG_MOST.to_radians());
+    let Some(axis) = from.cross(to).try_normalize() else {
+        return;
+    };
+    let turned = |angle: f32| pivot + Quat::from_axis_angle(axis, angle) * (shoulder - pivot);
+    // The least turn that brings it within reach, by halving; all of
+    // `most` when even that doesn't.
+    let angle = if short(turned(most)) > 0.0 {
+        most
+    } else {
+        let (mut low, mut high) = (0.0, most);
+        for _ in 0..12 {
+            let middle = (low + high) * 0.5;
+            if short(turned(middle)) > 0.0 {
+                low = middle;
+            } else {
+                high = middle;
+            }
+        }
+        high
+    };
+    crate::ik::turn_bone(
+        rig,
+        pose,
+        &world,
+        collar,
+        Quat::from_axis_angle(axis, angle),
+    );
+}
+
+/// Whether a hand can be on a ledge's top at `at` from a shoulder at
+/// `shoulder`, with an arm reaching `reach`: a top under the shoulder that's
+/// out of reach isn't held (a low wall vaulted over, or a ledge climbed up
+/// past the arm's length), and a hand on it (`held`) lets go a little
+/// farther than it took hold. A top above the shoulder is always held: a
+/// hang's arms are straight.
+fn within_hold(shoulder: Vec3, at: Vec3, reach: f32, held: bool) -> bool {
+    let most = if held { LEDGE_KEEP } else { 1.0 };
+    at.y >= shoulder.y || shoulder.distance(at) <= reach * most
+}
+
+/// The contact of the hand on the side `out` of the body (the way that
+/// side's shoulder faces) on `ledge`, with shoulders `apart` wide and an
+/// arm reaching `reach`.
+fn on_ledge(ledge: &Ledge, out: Vec3, apart: f32, reach: f32) -> Option<Contact> {
+    let edge = ragdoll::to_vec3(ledge.edge);
+    let normal = Vec3::new(ledge.normal.x, 0.0, ledge.normal.z).try_normalize()?;
+    let along = Vec3::new(ledge.along.x, 0.0, ledge.along.z).try_normalize()?;
+    // Whichever way along the edge is this hand's side.
+    let side = if along.dot(out) >= 0.0 { along } else { -along };
+    let at = Vec3::new(edge.x, ledge.top, edge.z) + side * (apart * 0.5)
+        - normal * (reach * LEDGE_IN)
+        + Vec3::Y * (reach * PALM_OFF);
+    at.is_finite().then_some(Contact {
+        at,
+        palm: Vec3::NEG_Y,
+        fingers: -normal,
+        wall: false,
+        hold: true,
+        block: Some(Block {
+            point: edge,
+            normal,
+            top: ledge.top,
+        }),
+    })
+}
+
 /// Puts the hands of the skinned MeshPart `owner` in `pose` on what's
-/// beside it, with `on` saying its HandPlacement is on (off, they ease back
+/// beside it (or on the ledge `moving` holds), with `on` saying its HandPlacement is on (off, they ease back
 /// to the animation). `holder` is what the character's parts are in.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn place(
@@ -214,9 +500,16 @@ pub(crate) fn place(
     pose: &mut Pose,
     run: &mut Run,
     on: bool,
+    moving: Moving,
     dt: f64,
 ) {
     let seconds = (dt as f32).max(0.0);
+    let ledge = moving.ledge().filter(|_| on);
+    let combat = if moving.combat.is_finite() {
+        moving.combat.clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
     let Some(place) = ragdoll::placement(world, owner, rig) else {
         return;
     };
@@ -243,8 +536,19 @@ pub(crate) fn place(
         run.at = Some(now);
     }
     let across = Vec3::new(run.velocity.x, 0.0, run.velocity.z).length();
-    let free =
-        on && across <= RUNNING && run.velocity.y.abs() <= AIRBORNE && !holds_a_tool(world, holder);
+    let walk = crate::pace::Pace::of(world, owner).walk;
+    // Off the ground by the movement record when there is one.
+    let in_air = moving
+        .frame
+        .map_or(run.velocity.y.abs() > AIRBORNE * walk, |frame| {
+            !frame.grounded
+        });
+    let free = on
+        && ledge.is_none()
+        && combat < 1.0
+        && across <= RUNNING * walk
+        && !in_air
+        && !holds_a_tool(world, holder);
 
     let joints = rig.world(pose);
     let skip = if free {
@@ -253,6 +557,12 @@ pub(crate) fn place(
         Vec::new()
     };
     let right_of = ahead.cross(Vec3::Y);
+    let shoulders = bones
+        .arms
+        .each_ref()
+        .map(|arm| in_world(joints[arm.shoulder].w_axis.truncate()));
+    let apart = shoulders[0].distance(shoulders[1]);
+    let mut reaches = [0.0f32; 2];
     for (side, arm) in bones.arms.iter().enumerate() {
         let out = if side == 0 { -right_of } else { right_of };
         let shoulder = in_world(joints[arm.shoulder].w_axis.truncate());
@@ -262,7 +572,15 @@ pub(crate) fn place(
             let hand = in_world(joints[arm.hand].w_axis.truncate());
             shoulder.distance(elbow) + elbow.distance(hand)
         });
-        let contact = if free && reach > 0.0 {
+        reaches[side] = reach;
+        let held = run.contacts[side].is_some_and(|contact| contact.hold);
+        let on_ledge = ledge
+            .filter(|_| reach > 0.0)
+            .and_then(|ledge| on_ledge(&ledge, out, apart, reach))
+            .filter(|contact| within_hold(shoulder, contact.at, reach, held));
+        let contact = if on_ledge.is_some() {
+            on_ledge
+        } else if free && reach > 0.0 {
             let held = run.contacts[side];
             find(
                 world, assets, probe, &skip, shoulder, out, ahead, reach, held,
@@ -274,23 +592,28 @@ pub(crate) fn place(
         if contact.is_some() {
             run.last[side] = contact;
         }
-        let (wanted, time) = if contact.is_some() {
-            (1.0, ON_TIME)
-        } else {
-            (0.0, OFF_TIME)
+        // A fight move takes the hands off walls and rails as it owns the
+        // pose (a ledge's hold isn't a fight's: attacks wait for it).
+        let (wanted, time) = match contact {
+            Some(_) if on_ledge.is_some() => (1.0, LEDGE_ON_TIME),
+            Some(_) => (1.0 - combat, ON_TIME),
+            None => (0.0, OFF_TIME),
         };
         let weight = &mut run.weights[side];
         *weight += (wanted - *weight) * (1.0 - (-seconds / time).exp());
         if *weight <= 1e-4 {
             *weight = 0.0;
-            run.last[side] = None;
+            if !run.inside[side] {
+                run.last[side] = None;
+            }
         }
     }
 
     let place_inv = place.inverse();
     for (side, arm) in bones.arms.iter().enumerate() {
         let weight = run.weights[side];
-        let Some(contact) = run.last[side].filter(|_| weight > 0.0) else {
+        let Some(contact) = run.last[side].filter(|_| weight > 0.0 || run.inside[side]) else {
+            run.inside[side] = false;
             continue;
         };
         let before = pose.clone();
@@ -305,23 +628,109 @@ pub(crate) fn place(
         }
         let wanted = Mat3::from_cols(fingers, palm, fingers.cross(palm));
         let turn = Quat::from_mat3(&(wanted * rest.transpose())).normalize();
-        limb::reach_limb(
-            &bones.anatomy,
-            rig,
-            pose,
-            arm.limb,
-            Reach {
-                target: place_inv.transform_point3(contact.at),
-                pole: None,
-                end_turn: Some(turn * arm.rest_turn),
-                soft: true,
-                keep_end_turn: false,
-            },
-        );
-        if weight < 1.0 {
+        let clip_world = rig.world(&before);
+        let clip_hand = place.transform_point3(clip_world[arm.hand].w_axis.truncate());
+        let margin = reaches[side] * PALM_OFF;
+        // Coming onto a wall or a ledge, or leaving it, the hand goes along
+        // the straight way from the clip's hand to it, kept out of what it's
+        // on, and the arm is posed for that (mixing the clip's arm with the
+        // arm on the ledge swings the hand through the wall). Only the last
+        // bit of the way out is mixed back into the clip's arm, which is
+        // near it by then.
+        let inside = contact
+            .block
+            .is_some_and(|block| block.push_out(clip_hand, margin) != clip_hand);
+        run.inside[side] = inside;
+        let (aim, mix, turn) = match contact.block {
+            Some(block) if weight < SETTLED => {
+                let clip_turn = clip_world[arm.hand].to_scale_rotation_translation().1;
+                let turn = clip_turn.slerp(turn * arm.rest_turn, weight) * arm.rest_turn.inverse();
+                let mix = if inside {
+                    1.0
+                } else {
+                    (weight / MIX_IN).min(1.0)
+                };
+                let aim = block.push_out(clip_hand.lerp(contact.at, weight), margin);
+                (aim, mix * mix * (3.0 - 2.0 * mix), turn)
+            }
+            _ => (contact.at, weight, turn),
+        };
+        let target = place_inv.transform_point3(aim);
+        if contact.hold {
+            shrug_toward(&bones.anatomy, rig, pose, arm.limb, target);
+        }
+        let reach = |pose: &mut [axcenity_assets::BoneTransform], end_turn| {
+            limb::reach_limb(
+                &bones.anatomy,
+                rig,
+                pose,
+                arm.limb,
+                Reach {
+                    target,
+                    pole: None,
+                    end_turn,
+                    soft: !contact.hold,
+                    keep_end_turn: true,
+                },
+            )
+        };
+        let reached = reach(pose, Some(turn * arm.rest_turn));
+        // A hold the palm can't lie flat on within the wrist's and the
+        // shoulder's limits keeps the hand on it turned as the forearm
+        // leaves it, rather than off it: from the clip's arm, then from the
+        // arm as it held last frame (the clip's can twist out of reach).
+        let limb_bones = limb::bones(&bones.anatomy, arm.limb);
+        if !reached && contact.hold {
+            let miss = |pose: &[axcenity_assets::BoneTransform]| {
+                rig.world(pose)[arm.hand].w_axis.truncate().distance(target)
+            };
+            let mut from_clip = before.clone();
+            shrug_toward(&bones.anatomy, rig, &mut from_clip, arm.limb, target);
+            let mut from_last = from_clip.clone();
+            if let (Some(turns), Some(arm_bones)) = (run.held_arms[side], limb_bones) {
+                for (bone, turn) in arm_bones.into_iter().zip(turns) {
+                    from_last[bone].rotation = turn;
+                }
+            }
+            // The nearest of: the first reach, the reach from the clip's arm
+            // and from last frame's, and last frame's arm as it was.
+            let mut best = (miss(pose), None);
+            let mut tries = vec![from_clip, from_last.clone()];
+            for free in &mut tries {
+                reach(free, None);
+            }
+            if run.held_arms[side].is_some() {
+                tries.push(from_last);
+            }
+            for (k, free) in tries.iter().enumerate() {
+                let missed = miss(free);
+                if missed < best.0 * 0.999 {
+                    best = (missed, Some(k));
+                }
+            }
+            if let Some(k) = best.1 {
+                pose.copy_from_slice(&tries[k]);
+            }
+        }
+        let surface = (turned.inverse() * -contact.palm).normalize_or_zero();
+        let wrist = rig.world(pose)[arm.hand].w_axis.truncate();
+        let on = place_inv.transform_point3(contact.at + contact.palm * margin);
+        let wrist_off = (wrist - on).dot(surface);
+        let plane = wrist - surface * wrist_off;
+        open_on(rig, pose, &before, &arm.digits, (surface, plane, wrist_off));
+        if contact.block.is_some() && weight < SETTLED {
+            // Only `weight` of the way open.
+            for &(bone, _) in arm.digits.iter().flatten() {
+                pose[bone] = before[bone].lerp(&pose[bone], weight);
+            }
+        }
+        run.held_arms[side] = limb_bones
+            .filter(|_| contact.hold)
+            .map(|arm_bones| arm_bones.map(|bone| pose[bone].rotation));
+        if mix < 1.0 {
             // Mixed in by the weight, bone by bone.
             for (now, was) in pose.iter_mut().zip(before.iter()) {
-                *now = was.lerp(now, weight);
+                *now = was.lerp(now, mix);
             }
         }
     }
@@ -361,6 +770,8 @@ fn find(
             palm: Vec3::NEG_Y,
             fingers: (ahead + out * 0.3).normalize(),
             wall: false,
+            hold: false,
+            block: None,
         });
     }
     // A wall beside, ahead and out, or ahead.
@@ -402,5 +813,11 @@ fn find(
         palm: -normal,
         fingers,
         wall: true,
+        hold: false,
+        block: Some(Block {
+            point,
+            normal,
+            top: f32::INFINITY,
+        }),
     })
 }
