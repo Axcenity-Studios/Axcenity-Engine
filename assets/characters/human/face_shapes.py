@@ -387,24 +387,29 @@ LIP_CORNER = np.array([-0.0046, -0.0014, -0.0005])
 JAW_LIP, JAW_ARC, JAW_DEGREES = 0.86, (0.58, 0.78), 25.0
 JAW_DEPTH, JAW_FADE = 0.02, 0.01
 #: `Smile_Corner_*` (version 11), a corrective only the open smiles drive
-#: (Laughing at 1, Excited at 0.7): the upper lip's edge brought down by
-#: the corner, `DROP` at the corner and fading over `DROP_REACH` in from
-#: it, so it meets the lower lip in a point; the corner and the lower lip
-#: within `DROP_CORNER` of it come down as far, the cheek beside it fading
-#: over `DROP_OUTSIDE` (4 mm made a crease there from three quarters); and
-#: the lower lip's edge lifted `LIFT` just short of the corner, fading
-#: over `LIFT_REACH` inward. Laughing's upper edge rose 2.4 mm toward its
+#: (Laughing at 1, Excited at 0.7): the upper lip's edge brought down
+#: `DROP` from 3 mm in from the corner, fading over `DROP_REACH` past that,
+#: so it comes down into the corner; the corner itself, and the lips
+#: within `DROP_CORNER` of it, `DROP_AT` of that (all of it pushed the
+#: lower lip by the corner down into a step, seen from three quarters);
+#: the cheek beside the corner fading over `DROP_OUTSIDE` (4 mm folded the
+#: skin there over itself); and the lower lip's edge lifted `LIFT`,
+#: growing over the first `LIFT_IN` from the corner and fading over
+#: `LIFT_REACH` past `LIFT_FROM` (lifted only over the last 6 mm, it
+#: pinched up into a notch). Laughing's upper edge rose 2.4 mm toward its
 #: corners over its middle (Paul's photograph about 1) and the opening
 #: ended in a round dark end; now the gap between the lips' edges is 14,
-#: 10, 5 and 3 mm at 15, 10, 5 and 2 mm from the corner (the photograph
+#: 9, 5 and 3 mm at 15, 10, 5 and 2 mm from the corner (the photograph
 #: 16, 13, 8 and 3.5 by face landmarks; the coordinator, 2026-12-28).
-#: Version 10 held the corners together in `Jaw_Open` and `Mouth_Open`
-#: themselves, which squared off the top corners of the mouths that open
-#: round (Yawning, Screaming, Surprised, Shocked, Panting); a first
-#: version of this one took the jaw's drop off the lower lip's sides,
-#: which made it a V with straight sides.
-DROP, DROP_REACH, DROP_CORNER, DROP_OUTSIDE = 0.003, 0.012, 0.006, 0.012
-LIFT, LIFT_REACH = 0.0015, 0.008
+#: Closer than 2 mm the mesh has only the lips' insides left to move, and
+#: lifting the lower one there crossed it into the upper one. Version 10
+#: held the corners together in `Jaw_Open` and `Mouth_Open` themselves,
+#: which squared off the top corners of the mouths that open round
+#: (Yawning, Screaming, Surprised, Shocked, Panting); a first version of
+#: this one took the jaw's drop off the lower lip's sides, which made it a
+#: V with straight sides.
+DROP, DROP_AT, DROP_REACH, DROP_CORNER, DROP_OUTSIDE = 0.003, 0.5, 0.012, 0.008, 0.012
+LIFT, LIFT_IN, LIFT_FROM, LIFT_REACH = 0.002, 0.004, 0.004, 0.011
 #: The whole upper lip and the skin over it to the nose lifted with the
 #: smile (Paul's Happy: the upper lip's top 3.4 mm up, measured on his
 #: sheet against his neutral), and how high above the corners it fades out.
@@ -997,15 +1002,25 @@ def corner_dropped(body, corner):
     # none of it, the lower's 0.6 or more), smoothly so no crease runs
     # where they meet beside the corner.
     upper = (1.0 - smooth((body.jaw - 0.2) / 0.3)) * smooth((above + 0.004) / 0.002)
-    along = 1.0 - smooth((inward - 0.001) / DROP_REACH)
+    # The corner itself comes down `DROP_AT` of the way, the upper lip's
+    # edge all of it from 3 mm in, so the edge comes down into the corner.
+    along = DROP_AT + (1.0 - DROP_AT) * smooth(inward / 0.003)
+    along *= 1.0 - smooth((inward - 0.003) / DROP_REACH)
     along *= 1.0 - smooth(-inward / DROP_OUTSIDE)
     lip = 1.0 - smooth((above - 0.008) / 0.006)
-    near = 1.0 - smooth(np.linalg.norm(rest - rest[at], axis=1) / DROP_CORNER)
+    near = DROP_AT * (1.0 - smooth(np.linalg.norm(rest - rest[at], axis=1) / DROP_CORNER))
     near *= 1.0 - smooth(-inward / DROP_OUTSIDE)
-    lower = (1.0 - upper) * (1.0 - near) * (1.0 - smooth((inward - 0.002) / LIFT_REACH)) * smooth(inward / 0.002)
-    lower *= 1.0 - smooth((-above - 0.010) / 0.006)
+    # The lower lip's lift grows from none at the corner (where it comes
+    # down with it) over `LIFT_IN` and fades over `LIFT_REACH` past
+    # `LIFT_FROM`, as long as the upper lip's drop, so no step shows.
+    lift = smooth(inward / LIFT_IN) * (1.0 - smooth((inward - LIFT_FROM) / LIFT_REACH))
+    lift *= (1.0 - upper) * (1.0 - near / DROP_AT) * (1.0 - smooth((-above - 0.010) / 0.006))
     moves = np.zeros_like(rest)
-    moves[:, 1] = front * (-DROP * np.maximum(upper * along * lip, near) + LIFT * lower)
+    # Beside the corner, outside it, the cheek under it comes down with the
+    # corner too (held, the skin there folded over itself, a thin line
+    # from three quarters).
+    beside = (1.0 - smooth((inward + 0.002) / 0.002)) * along * (1.0 - smooth((-above - 0.008) / 0.006))
+    moves[:, 1] = front * (-DROP * np.maximum(np.maximum(upper * along * lip, near), beside) + LIFT * lift)
     return moves
 
 
