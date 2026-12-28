@@ -325,6 +325,54 @@ fn a_chimney_on_a_level_above_keeps_clear_of_a_window_on_the_level_below() {
 }
 
 #[test]
+fn a_stacks_flashing_and_cricket_are_galvanized_sheet_metal_laid_on_each_face() {
+    // The coordinator's look at the step flashing: a flat grey read as
+    // plastic. They're drawn in the roadside steel's galvanized file now,
+    // its texture laid on each face from where it is.
+    let mut world = World::new();
+    let plan = house(&mut world);
+    // Wide across the slope, so it has a cricket behind it.
+    chimney(
+        &mut world,
+        plan,
+        (15.0, 5.0),
+        &[("Width", Value::Number(4.0))],
+    );
+    let (blocks, ..) = made(&world, plan);
+    for name in ["ChimneyFlashing", "ChimneyCricket"] {
+        let block = blocks.iter().find(|b| b.name == name).unwrap();
+        let Look::Swept(swept) = &block.look else {
+            panic!("{name} is one model");
+        };
+        assert_eq!(
+            swept.variant.as_deref(),
+            Some(crate::road_props::GALVANIZED_MATERIAL),
+            "{name}"
+        );
+        // Its texture is laid in units: a corner's U and V are where it
+        // is along its face, one copy every TILE_SIZE.
+        let body = &swept.body;
+        for ((p, n), uv) in body.positions.iter().zip(&body.normals).zip(&body.uvs) {
+            let (p, n) = (block.center + glam::Vec3::from(*p), glam::Vec3::from(*n));
+            let u = glam::Vec3::Y
+                .cross(n)
+                .try_normalize()
+                .unwrap_or(glam::Vec3::X);
+            assert!(
+                (uv[0] * crate::building::TILE_SIZE - p.dot(u)).abs() < 1e-3,
+                "{name}"
+            );
+        }
+        let spread = body
+            .uvs
+            .iter()
+            .map(|uv| uv[0])
+            .fold((f32::MAX, f32::MIN), |(lo, hi), u| (lo.min(u), hi.max(u)));
+        assert!(spread.1 - spread.0 > 0.1, "{name}: {spread:?}");
+    }
+}
+
+#[test]
 fn a_wide_stack_gets_a_cricket_on_its_high_side_and_a_narrow_one_doesnt() {
     let mut world = World::new();
     let plan = house(&mut world);
