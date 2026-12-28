@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "animation"
+title = "Hands grip the ledge while vaulting, climbing and hanging, and give way to fight moves"
+details = "With HandPlacement on, a character's hands now go on the ledge's top, a shoulder apart, while it vaults over something, climbs up, hangs or shimmies along an edge, and let go as the body passes over. During a punch, block or hit reaction, the hands come off walls and rails and the body stops leaning, so the fight move isn't pulled out of shape."
+features = ["animation.ik"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

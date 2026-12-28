@@ -32,6 +32,8 @@ struct DrawArgs {
 
 // The highest level tufts thin to.
 const TOP_LEVEL: u32 = 3u;
+// The share of its height grass keeps where the ground hardly grows any.
+const GRASS_THIN_HEIGHT: f32 = 0.35;
 
 fn bucket_base(bucket: u32) -> u32 {
     return grass_field.bases[bucket / 4u][bucket % 4u];
@@ -164,10 +166,16 @@ fn place_tuft(cell: vec2<i32>, step: f32) {
     let dryness = grass_dryness_at(place);
     let kind = kind_at(place, h.w, dryness);
     let tuft_seed = grass_pcg(word + 41u) & TUFT_SEED_MASK;
-    let tall = grass_tall(place, tuft_seed);
+    // Lower where the ground grows less of it (thin at a layer's edge, on
+    // a slope near its steepest, between a farm track's ruts): from
+    // GRASS_THIN_HEIGHT of its height where hardly any grows to all of it
+    // where it grows fully.
+    let low = mix(GRASS_THIN_HEIGHT, 1.0, smoothstep(0.0, 1.0, groundy.y));
+    let tall = grass_tall(place, tuft_seed) * low;
     let height = grass_field.shape.x * tall;
-    // Shrinks into the ground over the last fifth of its reach.
-    let fade = 1.0 - smoothstep(0.8 * reach, reach, distance);
+    // Shrinks into the ground over the last fifth of its reach (and is
+    // kept as a share of its height, so lower where the ground is thin).
+    let fade = (1.0 - smoothstep(0.8 * reach, reach, distance)) * low;
     // Wider the more tufts round it have thinned out: each level leaves a
     // quarter of the tufts, and each is spread by 2^(`reach.x`) to cover
     // some of what the four did (0.9 at Ultra keeps about 87% of the cover

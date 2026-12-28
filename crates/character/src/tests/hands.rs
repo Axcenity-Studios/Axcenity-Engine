@@ -206,3 +206,186 @@ fn a_hand_rests_on_a_rail_at_waist_height_beside_the_character() {
     let out = (hand - body.shoulder[1]).dot(right);
     assert!(out > 0.0, "out over the rail: {out}");
 }
+
+/// The Animator in the character `part`.
+fn animator_of(world: &World, part: InstanceId) -> InstanceId {
+    world
+        .get(part)
+        .unwrap()
+        .children()
+        .iter()
+        .copied()
+        .find(|&child| world.get(child).unwrap().class() == ClassName::Animator)
+        .unwrap()
+}
+
+/// Says the character `part` moves as `kind` (at `phase`) holding a ledge
+/// whose edge is `edge` (its top's height) facing back toward it.
+fn hold(
+    world: &mut World,
+    part: InstanceId,
+    kind: axcenity_core::locomotion::MoveKind,
+    phase: Option<f32>,
+    edge: Vec3,
+    ahead: Vec3,
+) {
+    use axcenity_core::locomotion::{Ledge, MoveFrame};
+    let animator = animator_of(world, part);
+    let vector = |v: Vec3| Vector3::new(v.x, v.y, v.z);
+    let normal = -ahead;
+    let ledge = Ledge {
+        part,
+        edge: vector(edge),
+        normal: vector(normal),
+        along: vector(normal.cross(Vec3::Y)),
+        top: edge.y,
+        height: edge.y,
+        depth: None,
+        land: None,
+    };
+    world.animator_mut(animator).unwrap().movement = Some(MoveFrame {
+        kind,
+        phase,
+        ledge: Some(ledge),
+        ..Default::default()
+    });
+}
+
+/// While the movement record says the character hangs from a ledge, both
+/// hands go on its top, a shoulder apart, palms down; past the point of a
+/// vault where it lets go, they don't.
+#[test]
+fn hanging_from_a_ledge_puts_both_hands_on_its_top_and_a_vault_lets_go() {
+    use axcenity_core::locomotion::MoveKind;
+    let assets = assets();
+    let rig = rig_of(&assets);
+    for (kind, phase, held) in [
+        (MoveKind::Hang, None, true),
+        (MoveKind::Vault, Some(0.3), true),
+        (MoveKind::Vault, Some(0.8), false),
+    ] {
+        let mut world = World::new();
+        let part = character(&mut world, true);
+        let body = body(&world, &rig, part);
+        let ahead = body.left.cross(Vec3::Y);
+        let middle = (body.shoulder[0] + body.shoulder[1]) * 0.5;
+        let edge = middle + ahead * (body.reach * 0.4) + Vec3::Y * (body.reach * 0.45);
+        hold(&mut world, part, kind, phase, edge, ahead);
+        let mut animators = Animators::with_ground(foot_ground);
+        run(&mut world, &assets, &mut animators, 30);
+        let hands =
+            ["LeftHand", "RightHand"].map(|name| joint(&world, Some(&animators), &rig, part, name));
+        let rest = ["LeftHand", "RightHand"].map(|name| joint(&world, None, &rig, part, name));
+        if !held {
+            for (hand, rest) in hands.iter().zip(&rest) {
+                assert!(hand.distance(*rest) < 1e-3, "{kind:?} {phase:?}: let go");
+            }
+            continue;
+        }
+        for hand in hands {
+            assert!(
+                (hand.y - edge.y).abs() < body.reach * 0.12,
+                "{kind:?}: a hand on the top ({} vs {})",
+                hand.y,
+                edge.y
+            );
+            let onto = (hand - edge).dot(ahead);
+            assert!(
+                (-0.05 * body.reach..body.reach * 0.2).contains(&onto),
+                "{kind:?}: at the edge: {onto}"
+            );
+        }
+        let apart = (hands[0] - hands[1]).dot(body.left);
+        let shoulders = body.shoulder[0].distance(body.shoulder[1]);
+        assert!(
+            (apart - shoulders).abs() < shoulders * 0.25,
+            "{kind:?}: left on the left, a shoulder apart: {apart} vs {shoulders}"
+        );
+    }
+}
+
+/// A fight move that owns the pose takes the hands off a wall.
+#[test]
+fn a_fight_move_takes_the_hand_off_a_wall() {
+    let assets = assets();
+    let rig = rig_of(&assets);
+    let mut world = World::new();
+    let part = character(&mut world, true);
+    let body = body(&world, &rig, part);
+    wall_left(&mut world, &body, body.reach * 0.6);
+    let animator = animator_of(&world, part);
+    world.animator_mut(animator).unwrap().combat_weight = 1.0;
+    let mut animators = Animators::with_ground(foot_ground);
+    run(&mut world, &assets, &mut animators, 60);
+    let hand = joint(&world, Some(&animators), &rig, part, "LeftHand");
+    let rest = joint(&world, None, &rig, part, "LeftHand");
+    assert!(hand.distance(rest) < 1e-3, "{hand} rests at {rest}");
+}
+
+/// A hang whose top is a little past the arms' length lifts the shoulders
+/// to it: the hands are on the top, not under it in the wall. A top below
+/// the shoulders and out of reach (a low wall vaulted over, the end of a
+/// climb up) isn't reached for.
+#[test]
+fn a_hang_just_past_arms_length_lifts_the_shoulders_and_a_low_top_is_left() {
+    use axcenity_core::locomotion::MoveKind;
+    let assets = assets();
+    let rig = rig_of(&assets);
+    for (kind, phase, up, held) in [
+        (MoveKind::Hang, None, 1.04, true),
+        (MoveKind::Vault, Some(0.3), -1.3, false),
+    ] {
+        let mut world = World::new();
+        let part = character(&mut world, true);
+        let body = body(&world, &rig, part);
+        let ahead = body.left.cross(Vec3::Y);
+        let middle = (body.shoulder[0] + body.shoulder[1]) * 0.5;
+        // The hand goes a little onto the top and a palm's thickness up.
+        let edge = middle + ahead * (body.reach * 0.06) + Vec3::Y * (body.reach * (up - 0.06));
+        hold(&mut world, part, kind, phase, edge, ahead);
+        let mut animators = Animators::with_ground(foot_ground);
+        run(&mut world, &assets, &mut animators, 30);
+        for name in ["LeftHand", "RightHand"] {
+            let hand = joint(&world, Some(&animators), &rig, part, name);
+            let rest = joint(&world, None, &rig, part, name);
+            if held {
+                let on = edge.y + body.reach * 0.06;
+                assert!(
+                    (hand.y - on).abs() < body.reach * 0.02,
+                    "{name}: on the top ({} vs {on})",
+                    hand.y
+                );
+            } else {
+                assert!(hand.distance(rest) < 1e-3, "{name}: not reached for");
+            }
+        }
+    }
+}
+
+/// A hand on a wall lies open on it: every finger joint of the left hand
+/// sits a finger's thickness off the wall's face, none behind it (the clip
+/// it walks with carries a loose fist).
+#[test]
+fn a_hand_on_a_wall_lies_open_with_its_fingers_along_it() {
+    let assets = assets();
+    let rig = rig_of(&assets);
+    let mut world = World::new();
+    let part = character(&mut world, true);
+    let body = body(&world, &rig, part);
+    let distance = body.reach * 0.6;
+    let face = body.shoulder[0] + body.left * distance;
+    wall_left(&mut world, &body, distance);
+    let mut animators = Animators::with_ground(foot_ground);
+    run(&mut world, &assets, &mut animators, 60);
+    for finger in ["Index", "Middle", "Ring", "Little"] {
+        for segment in ["Proximal", "Intermediate", "Distal"] {
+            let name = format!("Left{finger}{segment}");
+            let at = joint(&world, Some(&animators), &rig, part, &name);
+            let off = (face - at).dot(body.left);
+            assert!(
+                (0.0..body.reach * 0.08).contains(&off),
+                "{name} lies along the wall: {off} off it"
+            );
+        }
+    }
+}
