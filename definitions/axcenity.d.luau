@@ -877,7 +877,7 @@ declare extern type LocalizationService with
 	function GetString(self, key: string): string?
 end
 
---- The player's game UI settings, from `game:GetService("GuiService")`, for a settings menu. They change every HUD and menu (and the UI Designer's artboard) and never the 3D world, and they're separate from the editor's own appearance. Both sides share them, and save slots keep them (as the settings `UI/TextScale`, `UI/HighContrast` and `UI/ReducedMotion`).
+--- The player's game UI settings, from `game:GetService("GuiService")`, for a settings menu. They change every HUD and menu (and the UI Designer's artboard) and never the 3D world, and they're separate from the editor's own appearance. Both sides share them, and save slots keep them (as the settings `UI/TextScale`, `UI/HighContrast`, `UI/ReducedMotion`, `UI/Captions` and `UI/CaptionSounds`).
 declare extern type GuiService with
 	--- How much bigger UI text is drawn than it's authored, from 0.5 to 3; 1 is as authored. Text with TextScaled on still fits its box. Anything else is an error and changes nothing.
 	TextScale: number
@@ -885,6 +885,10 @@ declare extern type GuiService with
 	HighContrast: boolean
 	--- If true, UI motion that's only for looks happens at once: CSS transitions, tweens of UI elements, and the Animations and AnimationTracks playing on them jump to where they end (a looping one holds its first frame). Events such as Completed and Stopped still fire.
 	ReducedMotion: boolean
+	--- True (the default) shows the words of speech and announcements this player hears at the bottom of the screen: a playing Sound's Caption (CaptionKind Speech) and the text of a line played with PlayLipSync and its Sound. At most two show at once, the nearest first, each long enough to read. False shows none.
+	Captions: boolean
+	--- If true (false by default), sound effects' captions show too: a Sound's Caption with CaptionKind SoundEffect, such as "[door creaks]". Nothing shows while Captions is false.
+	CaptionSounds: boolean
 	--- Read only. True while a Sequence with LockPlayerInput plays or is paused (a cutscene): the engine draws none of its overlays but the dialogue box (no InteractPrompts, hotbar, quest tracker, chat or leaderboard), so a game's own HUD can hide too, as the templates' GameMenu hides its menu button. Both sides.
 	CutsceneIsPlaying: boolean
 	--- Set by a game menu's ClientScript while it's open (the templates' GameMenu does): the cursor is free and shown, the character stands still, InteractPrompts, the hotbar, chat and leaderboard hide, and input reaches the game's scripts with gameProcessedEvent true. This device only; ClientScripts only. ClientScripts only.
@@ -1861,6 +1865,17 @@ declare extern type EnumRollOffModeItems with
 	function GetEnumItems(self): { EnumRollOffMode }
 end
 
+--- One choice of `Enum.CaptionKind`.
+declare extern type EnumCaptionKind extends EnumItem with
+end
+
+--- The choices of `Enum.CaptionKind`.
+declare extern type EnumCaptionKindItems with
+	Speech: EnumCaptionKind
+	SoundEffect: EnumCaptionKind
+	function GetEnumItems(self): { EnumCaptionKind }
+end
+
 --- One choice of `Enum.Precipitation`.
 declare extern type EnumPrecipitation extends EnumItem with
 end
@@ -2457,6 +2472,7 @@ declare extern type EnumLibrary with
 	HumanoidStateType: EnumHumanoidStateTypeItems
 	ReverbType: EnumReverbTypeItems
 	RollOffMode: EnumRollOffModeItems
+	CaptionKind: EnumCaptionKindItems
 	Precipitation: EnumPrecipitationItems
 	Season: EnumSeasonItems
 	ClimateBiome: EnumClimateBiomeItems
@@ -5041,6 +5057,10 @@ declare extern type Sound extends Instance with
 	RollOffMode: EnumRollOffMode | "Inverse" | "Linear" | "LinearSquare" | "InverseTapered"
 	--- The SoundGroup it plays through, so that group's Volume and effects (and its parent groups') apply to it. nil plays it straight out.
 	SoundGroup: Instance?
+	--- Its words, shown at the bottom of the screen while it plays and a player can hear it (a spatial sound within its RollOffMaxDistance, any other anywhere), with that player's GuiService.Captions on: what's said, such as an announcement or a character's line, or for a sound effect a few words in brackets, such as "[door creaks]". At most two captions show at once, the nearest first, and each stays long enough to read. Empty (the default) shows nothing.
+	Caption: string
+	--- What its Caption is (`Enum.CaptionKind`): Speech (the default), shown whenever captions are on, or SoundEffect, shown only to players who turned GuiService.CaptionSounds on.
+	CaptionKind: EnumCaptionKind | "Speech" | "SoundEffect"
 	--- Fires when the sound plays to its end. Looped sounds, and sounds stopped with Stop, don't fire it.
 	Ended: Signal
 	[string]: any

@@ -261,6 +261,8 @@ pub(super) const GROUPS: &[(&str, &[&str])] = &[
             "TimePosition",
             "TimeLength",
             "SoundGroup",
+            "Caption",
+            "CaptionKind",
         ],
     ),
     (
@@ -1474,7 +1476,13 @@ pub fn is_advanced(class: ClassName, name: &str) -> bool {
             ClassName::VehicleWheel => &["WheelPartOrientation", "DustIntensity"],
             ClassName::Mechanism => &["Prompt"],
             // How it fades, where it's at and what it plays through.
-            ClassName::Sound => &["RollOffMode", "TimePosition", "TimeLength", "SoundGroup"],
+            ClassName::Sound => &[
+                "RollOffMode",
+                "TimePosition",
+                "TimeLength",
+                "SoundGroup",
+                "CaptionKind",
+            ],
             ClassName::Model => &[],
             // The sky's tints and the viewer's height, and how the height
             // fog thins and where it starts.

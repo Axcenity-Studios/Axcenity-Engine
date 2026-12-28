@@ -176,6 +176,7 @@ impl HostIo for App {
         // Footsteps (`sim::footsteps`), then buttons' sounds.
         let mut extra = self.sim.footsteps.take_actions();
         extra.append(&mut self.ui_sounds);
+        let listener = heard.position();
         apply_audio(
             &mut self.sim.scripts,
             &mut self.sim.world,
@@ -184,6 +185,13 @@ impl HostIo for App {
             heard,
             extra,
             (self.sim.occlusion.portals(), self.sim.acoustics.rooms()),
+        );
+        // The words of what's heard, shown over the game.
+        axcenity_sim::hear_captions(
+            &mut self.captions,
+            &self.sim.world,
+            &self.sim.assets,
+            listener,
         );
     }
 
@@ -416,6 +424,8 @@ impl HostIo for App {
                 prompts: &prompts,
                 menu_open: self.sim.scripts.menu_open(),
                 cutscene: self.sim.scripts.input_locked(&self.sim.world),
+                captions: &self.captions.lines(),
+                touch_covered: &self.input.touch.covered(),
             },
             &self.stylesheets,
             &render_camera,
