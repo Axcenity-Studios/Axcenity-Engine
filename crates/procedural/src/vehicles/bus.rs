@@ -65,6 +65,22 @@ const UNDER: u16 = 7;
 const GLASS: u16 = 8;
 const SIGN: u16 = 9;
 const DOOR: u16 = 10;
+const LAMP: u16 = 11;
+const LAMP_BACK: u16 = 12;
+const LOUVRE: u16 = 13;
+
+/// The tail lamps' strip round the back (Rear(a)), and how far across the
+/// engine louvres over them reach.
+const TAIL_ROUND: (f64, f64) = (0.615, 0.715);
+const LOUVRE_ROUND: f64 = 0.55;
+
+/// The headlamps round the front corners: how far round (Front(a)) and
+/// how high.
+const LAMP_ROUND: (f64, f64) = (0.6, 0.9);
+const LAMP_HEIGHT: (f64, f64) = (0.58, 0.92);
+/// The glass band's black frame along its foot and top.
+const GLASS_FOOT: f64 = 1.16;
+const GLASS_TOP: f64 = 2.45;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Zone {
@@ -81,18 +97,22 @@ enum Hand {
     Left,
 }
 
-/// The front face's Z at height `y`: the bumper standing out, the
-/// windscreen leaning back a little to the sign over it.
+/// The front face's Z at height `y`: the deep bumper standing out, the
+/// windscreen leaning back, and over it the brow round the headsign
+/// sloping back to the roof.
 fn front_z(y: f64) -> f64 {
     curve(
         &[
-            (BOTTOM, -6.05),
-            (0.38, -6.10),
-            (0.66, -6.11),
-            (0.78, -6.075),
+            (BOTTOM, -6.06),
+            (0.36, -6.13),
+            (0.56, -6.13),
+            (0.62, -6.085),
             (BELT, -6.07),
-            (WINDOW_TOP, -6.01),
-            (EAVE, -5.985),
+            (WINDOW_TOP, -5.965),
+            (2.58, -5.96),
+            // No further back than the roof's edge can round over from:
+            // its eave must stay ahead of where the roof's rows meet.
+            (EAVE, -5.925),
         ],
         y,
     )
@@ -187,7 +207,7 @@ fn stations() -> Vec<Zone> {
 fn window_pillars() -> Vec<(f64, f64)> {
     [-3.0, -1.55, -0.1, 2.38, 3.83, 5.2]
         .iter()
-        .map(|&z| (z - 0.05, z + 0.05))
+        .map(|&z| (z - 0.025, z + 0.025))
         .collect()
 }
 
@@ -271,17 +291,36 @@ fn region(zones: &[Zone], i: usize, j: usize, hand: Hand) -> Option<Region> {
     let (y0, y1) = (SIDE_HEIGHTS[side_row], SIDE_HEIGHTS[side_row + 1]);
     let mid = (y0 + y1) / 2.0;
     match zone {
-        Zone::Front(a) => Some(if mid < 0.70 {
+        Zone::Front(a) => Some(if mid < 0.53 {
             Region::plain(Look::BlackPlastic, BUMPER)
+        } else if (LAMP_HEIGHT.0..LAMP_HEIGHT.1).contains(&mid)
+            && (LAMP_ROUND.0..LAMP_ROUND.1).contains(&a)
+        {
+            Region {
+                cavity: 0.06,
+                flange_look: Look::LampHousing,
+                gap: 0.003,
+                ..Region::glass(Look::HeadLens, LAMP, 0.002)
+            }
         } else if mid > BELT && mid < WINDOW_TOP && a < 0.97 {
-            glass(GLASS)
+            if !(GLASS_FOOT..=GLASS_TOP).contains(&mid) || a > 0.93 {
+                black(GLASS)
+            } else {
+                glass(GLASS)
+            }
         } else if mid > WINDOW_TOP + 0.04 && mid < 2.80 && a < 0.78 {
             black(SIGN)
         } else {
             paint(FRONT_CAP)
         }),
-        Zone::Rear(_) => Some(if mid < 0.72 {
+        Zone::Rear(a) => Some(if mid < 0.72 {
             Region::plain(Look::BlackPlastic, BUMPER)
+        } else if (0.78..1.6).contains(&mid) && (TAIL_ROUND.0..TAIL_ROUND.1).contains(&a) {
+            black(LAMP)
+        } else if (1.6..GLASS_TOP).contains(&mid) && a < LOUVRE_ROUND {
+            Region::recessed(Look::BlackPlastic, LOUVRE, 0.035, Look::BlackPlastic)
+        } else if (2.58..2.80).contains(&mid) && a < 0.4 {
+            black(SIGN)
         } else {
             paint(BACK_CAP)
         }),
@@ -313,7 +352,11 @@ fn region(zones: &[Zone], i: usize, j: usize, hand: Hand) -> Option<Region> {
                 Hand::Left => (z > DRIVER_WINDOW.0 && z < DRIVER_WINDOW.1) || (z > -4.3 && z < 5.6),
             };
             Some(if mid > BELT && mid < WINDOW_TOP && windows {
-                if pillar { black(GLASS) } else { glass(GLASS) }
+                if pillar || !(GLASS_FOOT..=GLASS_TOP).contains(&mid) {
+                    black(GLASS)
+                } else {
+                    glass(GLASS)
+                }
             } else if mid < BELT {
                 paint(SKIRT)
             } else {
@@ -321,6 +364,145 @@ fn region(zones: &[Zone], i: usize, j: usize, hand: Hand) -> Option<Region> {
             })
         }
     }
+}
+
+/// The headlamps' insides on the right: two projectors in each, in
+/// chrome bowls behind the lens, and an amber indicator beside them.
+fn lamps() -> Mesh {
+    let mut mesh = Mesh::default();
+    let y = (LAMP_HEIGHT.0 + LAMP_HEIGHT.1) / 2.0;
+    for (a, size) in [(0.66, 1.0), (0.76, 1.0), (0.85, 0.7)] {
+        let (p, out) = outline(Zone::Front(a), y);
+        let base = p - out * 0.055;
+        let scaled = |pts: &[(f64, f64)]| -> Vec<DVec2> {
+            pts.iter()
+                .map(|&(x, r)| DVec2::new(x * size, r * size))
+                .collect()
+        };
+        let bowl = scaled(&[(0.0, 0.0), (0.0, 0.05), (0.03, 0.055), (0.045, 0.05)]);
+        let lens = scaled(&[(0.045, 0.038), (0.05, 0.02), (0.052, 0.0)]);
+        let mut body = super::wheel::revolve(&bowl, 28, |_, _, _| 0.0);
+        super::trim::orient_x_to(&mut body, base, out);
+        mesh.add(Look::LampChrome, body);
+        let mut body = super::wheel::revolve(&lens, 28, |_, _, _| 0.0);
+        super::trim::orient_x_to(&mut body, base, out);
+        mesh.add(
+            if size < 1.0 {
+                Look::AmberLens
+            } else {
+                Look::Glass
+            },
+            body,
+        );
+    }
+    mesh
+}
+
+/// The tail lamps on the right, a column of round lamps up the black
+/// strip (stop, tail, indicator, reversing), and the engine louvres' slats.
+fn tail() -> Mesh {
+    let mut mesh = Mesh::default();
+    let a = (TAIL_ROUND.0 + TAIL_ROUND.1) / 2.0;
+    for (y, look) in [
+        (0.88, Look::TailLens),
+        (1.07, Look::TailLens),
+        (1.27, Look::AmberLens),
+        (1.47, Look::Glass),
+    ] {
+        let (p, out) = outline(Zone::Rear(a), y);
+        let ring = [
+            DVec2::new(0.0, 0.074),
+            DVec2::new(0.012, 0.074),
+            DVec2::new(0.016, 0.066),
+        ];
+        let lens = [
+            DVec2::new(0.006, 0.066),
+            DVec2::new(0.018, 0.045),
+            DVec2::new(0.022, 0.0),
+        ];
+        for (outline, look) in [(&ring[..], Look::LampChrome), (&lens[..], look)] {
+            let mut body = super::wheel::revolve(outline, 32, |_, _, _| 0.0);
+            super::trim::orient_x_to(&mut body, p, out);
+            mesh.add(look, body);
+        }
+    }
+    let edge = outline(Zone::Rear(LOUVRE_ROUND), 2.0).0.x;
+    let mut slats = Body::default();
+    let mut y = 1.64;
+    while y < GLASS_TOP - 0.02 {
+        crate::street_kit::shapes::add(
+            &mut slats,
+            super::trim::blob(
+                DVec3::new(0.0, y, back_z(y) - 0.016),
+                [DVec3::X, DVec3::Y, DVec3::Z],
+                [edge - 0.01, 0.013, 0.016],
+                5.0,
+                12,
+            ),
+        );
+        y += 0.068;
+    }
+    mesh.add(Look::Paint, slats);
+    mesh
+}
+
+/// The mirrors on the right, each on an arm from over the windscreen's
+/// corner, curving out and down to its head ahead of the corner, and the
+/// wipers parked up the windscreen.
+fn mirrors_and_wipers() -> (Mesh, Mesh) {
+    let mut mirrors = Mesh::default();
+    let top = 2.62;
+    let foot = outline(Zone::Front(0.86), top).0;
+    let head = DVec3::new(1.52, 2.02, -6.42);
+    let arm: Vec<DVec3> = (0..=10)
+        .map(|k| {
+            let t = k as f64 / 10.0;
+            // Out and forward first, then down to the head.
+            let bend = DVec3::new(head.x, top - 0.04, head.z + 0.05);
+            let a = foot.lerp(bend, t);
+            let b = bend.lerp(head + DVec3::Y * 0.2, t);
+            a.lerp(b, t)
+        })
+        .collect();
+    mirrors.add(
+        Look::GlossBlack,
+        super::wheel::beam(&arm, &|_| 0.03, 0.03, DVec3::Y),
+    );
+    mirrors.add(
+        Look::GlossBlack,
+        super::trim::blob(
+            head,
+            [DVec3::X, DVec3::Y, DVec3::Z],
+            [0.11, 0.2, 0.045],
+            3.0,
+            20,
+        ),
+    );
+    mirrors.add(
+        Look::Chrome,
+        super::trim::blob(
+            head + DVec3::Z * 0.042,
+            [DVec3::X, DVec3::Y, DVec3::Z],
+            [0.095, 0.18, 0.006],
+            3.0,
+            20,
+        ),
+    );
+    let mut wipers = Mesh::default();
+    for (from, to) in [((0.62, 1.22), (0.42, 2.32)), ((-0.08, 1.22), (-0.28, 2.32))] {
+        let points: Vec<DVec3> = (0..=8)
+            .map(|k| {
+                let t = k as f64 / 8.0;
+                let (x, y) = (from.0 + (to.0 - from.0) * t, from.1 + (to.1 - from.1) * t);
+                DVec3::new(x, y, front_z(y) - 0.03)
+            })
+            .collect();
+        wipers.add(
+            Look::BlackPlastic,
+            super::wheel::beam(&points, &|_| 0.025, 0.018, -DVec3::Z),
+        );
+    }
+    (mirrors, wipers)
 }
 
 /// The wheel wells' liners on the right: an arched roof over each wheel
@@ -380,11 +562,12 @@ fn wells() -> Mesh {
 }
 
 /// The fairing along the roof that hides its air conditioning and tanks:
-/// lofted like the body, smaller, its front sloping up from the roof.
+/// lofted like the body, smaller, its front rising out of the brow over
+/// the headsign.
 fn fairing() -> Mesh {
     let mut body = Body::default();
-    let (front, back, half, height) = (-5.15, 4.9, 1.02, 0.30);
-    let slope = 0.9;
+    let (front, back, half, height) = (-5.74, 4.9, 1.02, 0.34);
+    let slope = 1.5;
     let stations = 40;
     let section: Vec<DVec2> = vec![
         DVec2::new(half, 0.0),
@@ -482,6 +665,18 @@ pub fn body() -> Mesh {
     let zones = stations();
     let grid = grid(&zones);
     let mut mesh = skin(&grid, |i, j| region(&zones, i, j, Hand::Right));
+    mesh.extend(
+        skin(&grid, |i, j| {
+            let r = region(&zones, i, j, Hand::Right)?;
+            (r.look == Look::HeadLens).then(|| Region::sunk(Look::LampHousing, LAMP_BACK, 0.06))
+        })
+        .mirrored_too(),
+    );
+    mesh.extend(lamps().mirrored_too());
+    mesh.extend(tail().mirrored_too());
+    let (mirrors, wipers) = mirrors_and_wipers();
+    mesh.extend(mirrors.mirrored_too());
+    mesh.extend(wipers);
     let left = skin(&grid, |i, j| region(&zones, i, j, Hand::Left));
     for (look, body) in &left.bodies {
         mesh.add(*look, mirror(body));
@@ -548,7 +743,7 @@ pub fn city_bus() -> Vehicle {
         name: "City Bus",
         preset: "Truck",
         body,
-        wheel: wheel::wheel(TYRE_RADIUS, TYRE_WIDTH, 0.286),
+        wheel: wheel::truck_wheel(TYRE_RADIUS, TYRE_WIDTH, 0.286),
         wheel_radius: TYRE_RADIUS,
         wheel_width: TYRE_WIDTH,
         wheels,

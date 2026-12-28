@@ -65,6 +65,10 @@ pub enum Look {
     RunningLamp,
     /// A tail lamp's own glow, behind its lens.
     TailGlow,
+    /// An indicator's amber lens.
+    AmberLens,
+    /// A truck wheel's painted steel rim and hub.
+    WheelSteel,
     /// Bright metal trim.
     Chrome,
     /// Tyre rubber.
@@ -102,7 +106,7 @@ pub enum Look {
 }
 
 impl Look {
-    pub const ALL: [Look; 30] = [
+    pub const ALL: [Look; 32] = [
         Look::Paint,
         Look::GlossBlack,
         Look::BlackPlastic,
@@ -116,6 +120,8 @@ impl Look {
         Look::LampChrome,
         Look::RunningLamp,
         Look::TailGlow,
+        Look::AmberLens,
+        Look::WheelSteel,
         Look::Chrome,
         Look::Tyre,
         Look::Alloy,
@@ -151,6 +157,8 @@ impl Look {
             Look::LampChrome => "LampChrome",
             Look::RunningLamp => "RunningLamp",
             Look::TailGlow => "TailGlow",
+            Look::AmberLens => "AmberLens",
+            Look::WheelSteel => "WheelSteel",
             Look::Chrome => "Chrome",
             Look::Tyre => "Tyre",
             Look::Alloy => "Alloy",
@@ -213,12 +221,14 @@ impl Look {
             Look::Seam => solid(rgb(0.04, 0.04, 0.043), 0.0, 0.9),
             Look::SeamShade => see_through(rgb(0.01, 0.01, 0.012), 0.5, 0.9),
             Look::Glass => see_through(rgb(0.09, 0.115, 0.115), 0.45, 0.02),
-            Look::TintedGlass => see_through(rgb(0.04, 0.05, 0.05), 0.72, 0.02),
+            Look::TintedGlass => see_through(rgb(0.02, 0.025, 0.026), 0.86, 0.02),
             Look::HeadLens => see_through(rgb(0.85, 0.88, 0.9), 0.06, 0.01),
             Look::TailLens => see_through(rgb(0.55, 0.02, 0.03), 0.78, 0.04),
             Look::LampChrome => solid(rgb(0.86, 0.87, 0.88), 1.0, 0.12),
             Look::RunningLamp => glowing(rgb(0.96, 0.97, 1.0), 3.0, 0.3),
             Look::TailGlow => glowing(rgb(0.6, 0.02, 0.02), 0.6, 0.4),
+            Look::AmberLens => see_through(rgb(0.85, 0.42, 0.04), 0.7, 0.04),
+            Look::WheelSteel => solid(rgb(0.7, 0.71, 0.72), 0.55, 0.34),
             Look::Chrome => solid(rgb(0.9, 0.9, 0.91), 1.0, 0.08),
             Look::Tyre => solid(rgb(0.035, 0.035, 0.037), 0.0, 0.88),
             Look::Alloy => ModelMaterial {

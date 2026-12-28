@@ -339,7 +339,7 @@ pub fn sedan_trim() -> Mesh {
 
 /// `body`, built along +X from the origin, carried to `at` and turned so
 /// its +X points along `toward`.
-fn orient_x_to(body: &mut Body, at: DVec3, toward: DVec3) {
+pub(super) fn orient_x_to(body: &mut Body, at: DVec3, toward: DVec3) {
     let x = toward.normalize_or_zero();
     let helper = if x.y.abs() > 0.9 { DVec3::Z } else { DVec3::Y };
     let y = helper.cross(x).cross(x).normalize_or_zero() * -1.0;

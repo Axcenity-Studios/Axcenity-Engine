@@ -150,45 +150,7 @@ pub fn wheel(radius: f64, width: f64, rim: f64) -> Mesh {
     let mut mesh = Mesh::default();
     let v = DVec2::new;
     let half = width / 2.0;
-    // The tyre, from the inner bead round the tread to the outer bead.
-    let sidewall = radius - rim;
-    let bulge = half + 0.012;
-    let mut tyre = vec![
-        v(-half + 0.012, rim + 0.004),
-        v(-half - 0.002, rim + 0.012),
-        v(-bulge, rim + sidewall * 0.35),
-        v(-bulge + 0.002, rim + sidewall * 0.62),
-        v(-half + 0.004, rim + sidewall * 0.86),
-        v(-half + 0.016, radius - 0.008),
-        v(-half + 0.03, radius - 0.001),
-    ];
-    // Across the tread, with four grooves.
-    let grooves = [-0.068, -0.024, 0.024, 0.068].map(|g| g * width / 0.235);
-    let tread_from = -half + 0.03;
-    let mut x = tread_from;
-    for g in grooves {
-        tyre.push(v(g - 0.006, radius));
-        tyre.push(v(g - 0.005, radius - 0.008));
-        tyre.push(v(g + 0.005, radius - 0.008));
-        tyre.push(v(g + 0.006, radius));
-        x = g + 0.006;
-    }
-    let _ = x;
-    for p in tyre.clone().iter().take(7).rev() {
-        tyre.push(v(-p.x, p.y));
-    }
-    let blocks = 72.0;
-    let tyre_body = revolve(&tyre, 216, |x, r, angle| {
-        // Sipes across the shoulders, between the tread blocks.
-        if r > radius - 0.004 && x.abs() > grooves[3] - 0.002 && x.abs() < half - 0.01 {
-            let phase = (angle * blocks / std::f64::consts::TAU + x * 6.0).fract();
-            if phase < 0.12 {
-                return -0.006;
-            }
-        }
-        0.0
-    });
-    mesh.add(Look::Tyre, tyre_body);
+    mesh.add(Look::Tyre, tyre(radius, width, rim));
     // The rim's barrel (seen inside the spokes) and its outer lip.
     let lip = half - 0.004;
     let barrel = [
@@ -264,6 +226,138 @@ pub fn wheel(radius: f64, width: f64, rim: f64) -> Mesh {
         v(-0.02, 0.08),
     ];
     mesh.add(Look::BrakeDisc, revolve(&disc, 64, |_, _, _| 0.0));
+    mesh
+}
+
+/// A tyre `radius` round and `width` wide on a rim `rim` round: its
+/// sidewalls bulging a little and its tread grooved, sipes across the
+/// shoulders.
+fn tyre(radius: f64, width: f64, rim: f64) -> Body {
+    let v = DVec2::new;
+    let half = width / 2.0;
+    // The tyre, from the inner bead round the tread to the outer bead.
+    let sidewall = radius - rim;
+    let bulge = half + 0.012;
+    let mut tyre = vec![
+        v(-half + 0.012, rim + 0.004),
+        v(-half - 0.002, rim + 0.012),
+        v(-bulge, rim + sidewall * 0.35),
+        v(-bulge + 0.002, rim + sidewall * 0.62),
+        v(-half + 0.004, rim + sidewall * 0.86),
+        v(-half + 0.016, radius - 0.008),
+        v(-half + 0.03, radius - 0.001),
+    ];
+    // Across the tread, with four grooves.
+    let grooves = [-0.068, -0.024, 0.024, 0.068].map(|g| g * width / 0.235);
+    let tread_from = -half + 0.03;
+    let mut x = tread_from;
+    for g in grooves {
+        tyre.push(v(g - 0.006, radius));
+        tyre.push(v(g - 0.005, radius - 0.008));
+        tyre.push(v(g + 0.005, radius - 0.008));
+        tyre.push(v(g + 0.006, radius));
+        x = g + 0.006;
+    }
+    let _ = x;
+    for p in tyre.clone().iter().take(7).rev() {
+        tyre.push(v(-p.x, p.y));
+    }
+    let blocks = 72.0;
+    revolve(&tyre, 216, |x, r, angle| {
+        // Sipes across the shoulders, between the tread blocks.
+        if r > radius - 0.004 && x.abs() > grooves[3] - 0.002 && x.abs() < half - 0.01 {
+            let phase = (angle * blocks / std::f64::consts::TAU + x * 6.0).fract();
+            if phase < 0.12 {
+                return -0.006;
+            }
+        }
+        0.0
+    })
+}
+
+/// A truck or bus wheel: the tyre on a deep steel rim, its disc set well
+/// in behind the lip with ten hand holes round it, ten wheel nuts on the
+/// disc and the hub standing out through it to a domed cap.
+pub fn truck_wheel(radius: f64, width: f64, rim: f64) -> Mesh {
+    let mut mesh = Mesh::default();
+    let v = DVec2::new;
+    let half = width / 2.0;
+    mesh.add(Look::Tyre, tyre(radius, width, rim));
+    // The rim: its outer lip, the barrel's inside sloping deep in to the
+    // disc, and the inner lip.
+    let lip = half - 0.004;
+    let disc = lip - 0.11;
+    let rim_body = [
+        v(lip + 0.004, rim + 0.014),
+        v(lip + 0.008, rim - 0.002),
+        v(lip - 0.004, rim - 0.012),
+        v(lip - 0.03, rim - 0.02),
+        v(disc + 0.012, rim - 0.04),
+        v(disc, rim - 0.05),
+        // Down the disc's face to the hub.
+        v(disc, 0.215),
+        v(disc + 0.004, 0.2),
+        v(disc + 0.004, 0.16),
+        v(disc - 0.004, 0.15),
+    ];
+    mesh.add(Look::WheelSteel, revolve(&rim_body, 96, |_, _, _| 0.0));
+    // The barrel's back, so no gap shows past the disc.
+    let back = [
+        v(disc - 0.004, 0.15),
+        v(disc - 0.01, rim - 0.05),
+        v(-half + 0.03, rim - 0.024),
+        v(-half + 0.004, rim - 0.01),
+        v(-half + 0.006, rim + 0.008),
+    ];
+    mesh.add(Look::WheelSteel, revolve(&back, 96, |_, _, _| 0.0));
+    // Ten hand holes between the nuts and the barrel: dark ovals on the disc.
+    let mut holes = Body::default();
+    for k in 0..10 {
+        let angle = (k as f64 + 0.5) / 10.0 * std::f64::consts::TAU;
+        let (sin, cos) = angle.sin_cos();
+        let out = DVec3::new(0.0, cos, sin);
+        let across = DVec3::new(0.0, -sin, cos);
+        crate::street_kit::shapes::add(
+            &mut holes,
+            super::trim::blob(
+                DVec3::new(disc + 0.0015, 0.0, 0.0) + out * 0.232,
+                [out, across, DVec3::X],
+                [0.026, 0.036, 0.001],
+                2.2,
+                16,
+            ),
+        );
+    }
+    mesh.add(Look::Tyre, holes);
+    // The hub: a drum standing out through the disc to a domed cap.
+    let hub = [
+        v(disc - 0.004, 0.13),
+        v(disc + 0.05, 0.13),
+        v(disc + 0.058, 0.122),
+        v(disc + 0.062, 0.09),
+        v(disc + 0.075, 0.084),
+        v(disc + 0.095, 0.06),
+        v(disc + 0.104, 0.03),
+        v(disc + 0.106, 0.0),
+    ];
+    mesh.add(Look::WheelSteel, revolve(&hub, 48, |_, _, _| 0.0));
+    // Ten nuts on the disc round the hub.
+    for k in 0..10 {
+        let angle = k as f64 / 10.0 * std::f64::consts::TAU;
+        let at = DVec3::new(disc + 0.004, 0.143 * angle.cos(), 0.143 * angle.sin());
+        let nut = [
+            v(0.0, 0.0),
+            v(0.0, 0.016),
+            v(0.022, 0.016),
+            v(0.028, 0.01),
+            v(0.03, 0.0),
+        ];
+        let mut body = revolve(&nut, 6, |_, _, _| 0.0);
+        for p in &mut body.positions {
+            *p = [p[0] + at.x as f32, p[1] + at.y as f32, p[2] + at.z as f32];
+        }
+        mesh.add(Look::Chrome, body);
+    }
     mesh
 }
 
