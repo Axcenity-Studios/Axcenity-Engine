@@ -213,6 +213,22 @@ fn lamp_lift(zone: Zone, y: f64) -> f64 {
 }
 
 /// The wheel arch's top at `z`, or nothing where there's no arch.
+/// The front wheels' furthest turn (the inner wheel's, at the Truck
+/// preset's 38° with full Ackermann, and a little more), degrees.
+pub(crate) const FRONT_LOCK: f64 = 42.0;
+
+/// How far in from the middle a wheel well's inner wall stands: in from
+/// the tyre's inner face at its furthest turn, 3 cm clear.
+pub(super) fn well_inside(axle: f64) -> f64 {
+    let lock = if axle == FRONT_AXLE {
+        FRONT_LOCK.to_radians()
+    } else {
+        0.0
+    };
+    let reach = TYRE_WIDTH / 2.0 * lock.cos() + TYRE_RADIUS * lock.sin();
+    TRACK - reach.max(TYRE_WIDTH / 2.0) - 0.03
+}
+
 fn arch(z: f64) -> Option<f64> {
     [FRONT_AXLE, REAR_AXLE].iter().find_map(|&axle| {
         let d = (z - axle).abs();
@@ -825,8 +841,8 @@ fn mirrors_and_wipers() -> (Mesh, Mesh) {
 /// and an inner wall, so the arches show dark depth.
 fn wells() -> Mesh {
     let mut body = Body::default();
-    let inner = 1.295 - 0.44;
     for axle in [FRONT_AXLE, REAR_AXLE] {
+        let inner = well_inside(axle);
         let n = 48;
         let arc: Vec<DVec2> = (0..=n)
             .map(|k| {
@@ -871,6 +887,28 @@ fn wells() -> Mesh {
                 base + 2 * k + 2,
             );
             body.indices.extend([a, c, b, a, d, c]);
+        }
+        // Its ends under the arch's foot, facing the wheel, so nothing of
+        // the floor shows past the tyre.
+        for end in [-1.0, 1.0] {
+            let z = axle + end * ARCH;
+            let toward = DVec3::Z * -end;
+            let base = body.positions.len() as u32;
+            for (x, y) in [
+                (inner, BOTTOM),
+                (1.29, BOTTOM),
+                (1.29, TYRE_RADIUS),
+                (inner, TYRE_RADIUS),
+            ] {
+                shell::push(&mut body, DVec3::new(x, y, z), toward, [x, y]);
+            }
+            let quad = [base, base + 1, base + 2, base, base + 2, base + 3];
+            let normal = DVec3::X.cross(DVec3::Y);
+            body.indices.extend(if normal.dot(toward) > 0.0 {
+                quad
+            } else {
+                [base, base + 2, base + 1, base, base + 3, base + 2]
+            });
         }
     }
     let mut mesh = Mesh::default();

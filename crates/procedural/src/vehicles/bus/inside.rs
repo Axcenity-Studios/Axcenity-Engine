@@ -13,7 +13,7 @@ use glam::DVec3;
 
 #[cfg(test)]
 use super::back_z;
-use super::{ARCH, FRONT_AXLE, FRONT_DOOR, REAR_AXLE, REAR_DOOR, front_z, half_width};
+use super::{ARCH, FRONT_AXLE, FRONT_DOOR, REAR_AXLE, REAR_DOOR, front_z, half_width, well_inside};
 use crate::fittings::{self, BACK_TOP, PITCH, PLACE, POLE, SeatRow, Steel, TUBE};
 use crate::street_kit::shapes;
 use crate::vehicles::{Look, Mesh};
@@ -30,6 +30,8 @@ const LIGHT_X: f64 = 0.78;
 /// Where the cove from the window tops up to the ceiling's edge starts and
 /// meets it.
 const COVE: ((f64, f64), (f64, f64)) = ((1.215, 2.45), (0.98, CEILING));
+/// The top of the housings over the wheels, just over their wells' roofs.
+const HOUSING_TOP: f64 = 1.18;
 /// The wheelchair spaces along each side behind the front wheel.
 const WHEELCHAIR: (f64, f64) = (-3.06, -1.62);
 /// The forward rows' backs, front to back, each side, and the rear
@@ -195,16 +197,10 @@ pub(super) fn inside() -> Inside {
         steel.flange(bar_end, DVec3::X * -side, TUBE);
         // A pole at the front of the space too.
         floor_to_ceiling(&mut steel, DVec3::new(side * 0.45, FLOOR, from - 0.05));
-        // The boxes over the wheels.
+        // The housings over the wheels: an inner wall, a top and two
+        // ends round the well (open to it, so the tyre shows in its arch).
         for axle in [FRONT_AXLE, REAR_AXLE] {
-            let (a, b) = (side * wall(1.18), side * (1.295 - 0.46));
-            block(
-                &mut mesh,
-                &mut solids,
-                Look::InteriorPlastic,
-                DVec3::new(a.min(b), FLOOR - 0.02, axle - ARCH - 0.03),
-                DVec3::new(a.max(b), 1.18, axle + ARCH + 0.03),
-            );
+            housing(&mut mesh, &mut solids, side, axle);
         }
         // The overhead rail: along the ceiling but over the wheelchair
         // space, its ends bent up into the ceiling, hung from it between.
@@ -278,9 +274,9 @@ pub(super) fn inside() -> Inside {
             DVec3::new(x, CEILING, -5.95),
         ),
     );
-    // Poles at the doors: behind the front door, and either side of the
+    // Poles at the doors: at the front doorway's back edge, and either side of the
     // rear doorway.
-    floor_to_ceiling(&mut steel, DVec3::new(0.7, FLOOR, FRONT_DOOR.1 + 0.06));
+    floor_to_ceiling(&mut steel, DVec3::new(0.7, FLOOR, FRONT_DOOR.1 - 0.02));
     // and screens there: behind the seats before it, in front of the
     // wheel box after it, each with its pole at the aisle end.
     for z in [REAR_DOOR.0 - 0.01, REAR_DOOR.1 + 0.1] {
@@ -359,6 +355,49 @@ pub(super) fn inside() -> Inside {
         knees,
         hips,
     }
+}
+
+/// The housing over the `side` wheel on `axle`, seen from the inside: its
+/// inner wall, top and ends, each facing out of it, kept as one solid.
+fn housing(mesh: &mut Mesh, solids: &mut Vec<Solid>, side: f64, axle: f64) {
+    let (x0, x1) = (side * (well_inside(axle) - 0.02), side * wall(HOUSING_TOP));
+    let (y0, y1) = (FLOOR - 0.02, HOUSING_TOP);
+    let (z0, z1) = (axle - ARCH - 0.03, axle + ARCH + 0.03);
+    let p = DVec3::new;
+    let faces = [
+        (
+            [p(x0, y0, z0), p(x0, y0, z1), p(x0, y1, z1), p(x0, y1, z0)],
+            DVec3::X * -side,
+        ),
+        (
+            [p(x0, y1, z0), p(x0, y1, z1), p(x1, y1, z1), p(x1, y1, z0)],
+            DVec3::Y,
+        ),
+        (
+            [p(x0, y0, z0), p(x1, y0, z0), p(x1, y1, z0), p(x0, y1, z0)],
+            -DVec3::Z,
+        ),
+        (
+            [p(x0, y0, z1), p(x1, y0, z1), p(x1, y1, z1), p(x0, y1, z1)],
+            DVec3::Z,
+        ),
+    ];
+    for ([a, b, c, d], out) in faces {
+        let mut face = quad(a, b, c, d);
+        if DVec3::new(
+            face.normals[0][0].into(),
+            face.normals[0][1].into(),
+            face.normals[0][2].into(),
+        )
+        .dot(out)
+            < 0.0
+        {
+            super::super::wheel::flip(&mut face);
+        }
+        mesh.add(Look::InteriorPlastic, face);
+    }
+    let (low, high) = (p(x0.min(x1), y0, z0), p(x0.max(x1), y1, z1));
+    solids.push((low, high));
 }
 
 /// A pole from a flange on the floor at `foot` to a flange on the ceiling.

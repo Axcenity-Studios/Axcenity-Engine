@@ -510,3 +510,87 @@ fn kneeling_tips_the_bus_about_its_rear_left_tyre_and_drops_the_front_kerb_corne
     let drop = front_right.y - moved(front_right).y;
     assert!((drop - KNEEL_DROP).abs() < 0.005, "{drop}");
 }
+
+/// How far each built-in vehicle's front wheels turn at most, degrees.
+fn lock_of(vehicle: &vehicles::Vehicle) -> f64 {
+    if vehicle.name == "City Bus" {
+        vehicles::bus::FRONT_LOCK
+    } else {
+        35.0
+    }
+}
+
+#[test]
+fn every_wheel_shows_in_its_arch_and_nothing_of_the_body_is_in_its_way_at_full_lock() {
+    use glam::{DQuat, DVec3};
+    // How close the body may come to a tyre.
+    const CLEAR: f64 = 0.01;
+    let mut faults = Vec::new();
+    // The sedan's tyres come within a centimetre of its arches' edges at
+    // the hub and of its front wells at lock: its arches and wells are
+    // reshaped with its nose in its next round, then it joins this test.
+    for kind in vehicles::KINDS.iter().filter(|kind| kind.name != "Sedan") {
+        let vehicle = (kind.build)();
+        let shell = Shell::of(&vehicle.body);
+        let (radius, width) = (vehicle.wheel_radius, vehicle.wheel_width);
+        let triangles: Vec<[DVec3; 3]> = shell.triangles.clone();
+        for spot in &vehicle.wheels {
+            let out = if spot.left { -1.0 } else { 1.0 };
+            // Nothing between the tyre's outer wall and the outside: rays
+            // out from it, up to most of its height, reach the open air.
+            for r in [0.0, 0.25, 0.45, 0.7] {
+                for k in 0..8 {
+                    let a = k as f64 * std::f64::consts::TAU / 8.0;
+                    let from = spot.at
+                        + DVec3::new(out * (width / 2.0 + 0.005), 0.0, 0.0)
+                        + DVec3::new(0.0, a.sin(), a.cos()) * r * radius;
+                    if shell.hit(from, 0, out) {
+                        faults.push(format!(
+                            "{} {}: something covers the tyre at {from:?}",
+                            kind.name, spot.name
+                        ));
+                    }
+                }
+            }
+            // Nothing of the body inside the tyre, turned either way to its
+            // lock and pushed up a little on its spring.
+            let lock = if spot.steers { lock_of(&vehicle) } else { 0.0 };
+            let near: Vec<&[DVec3; 3]> = triangles
+                .iter()
+                .filter(|t| t.iter().any(|p| p.distance(spot.at) < radius + 0.6))
+                .collect();
+            for turn in [-1.0, -0.5, 0.0, 0.5, 1.0] {
+                let turn = DQuat::from_rotation_y((lock * turn).to_radians());
+                for bump in [0.0, 0.06] {
+                    let middle = spot.at + DVec3::Y * bump;
+                    let inside = |p: DVec3| {
+                        let local = turn.inverse() * (p - middle);
+                        local.x.abs() < width / 2.0 + CLEAR
+                            && local.y.hypot(local.z) < radius + CLEAR
+                    };
+                    for &&[a, b, c] in &near {
+                        let edge = (b - a).length().max((c - a).length()).max((c - b).length());
+                        let n = (edge / 0.02).ceil().max(1.0) as usize;
+                        for i in 0..=n {
+                            for j in 0..=(n - i) {
+                                let p = a
+                                    + (b - a) * (i as f64 / n as f64)
+                                    + (c - a) * (j as f64 / n as f64);
+                                if inside(p) {
+                                    faults.push(format!(
+                                        "{} {}: the body is in the tyre at {p:?} \
+                                         ({turn:?}, bump {bump})",
+                                        kind.name, spot.name
+                                    ));
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    // One line for each wheel that has any.
+    faults.dedup_by(|a, b| a.split(':').next() == b.split(':').next());
+    assert!(faults.is_empty(), "{faults:#?}");
+}
