@@ -15,6 +15,8 @@
 
 use super::route::Route;
 use super::timetable::LineTimetable;
+use axcenity_assets::Assets;
+use axcenity_core::{ClassName, InstanceId, Value, World};
 use std::fmt::Write as _;
 
 /// Seconds after leaving a stop it says the next one.
@@ -291,6 +293,67 @@ pub fn due<'a>(
                 s.at > a || s.at <= b
             }
     })
+}
+
+/// Seconds before a train comes to a platform its speaker says so (as
+/// its board turns to "Arriving").
+pub const PLATFORM_BEFORE: f64 = 30.0;
+
+/// What a platform's speaker says as a train comes: the line and where
+/// it goes, as the board shows it ("Loop via ..." for a loop).
+pub fn platform_words(line: &str, destination: &str) -> String {
+    match destination.strip_prefix("Loop via ") {
+        Some(via) => format!("A {line} train, going round via {via}, is arriving."),
+        None => format!("A {line} train to {destination} is arriving."),
+    }
+}
+
+/// Where each chime is kept in a game's assets.
+pub fn chime_file(chime: Chime) -> &'static str {
+    match chime {
+        Chime::Attention => ":runtime/transit-chime-attention.wav",
+        Chime::Doors => ":runtime/transit-chime-doors.wav",
+    }
+}
+
+/// Keeps both chimes in `assets`, for Sounds to play.
+pub fn keep_chimes(assets: &Assets) {
+    for chime in [Chime::Attention, Chime::Doors] {
+        assets.insert_file(chime_file(chime), chime_wav(chime));
+    }
+}
+
+/// Units in `metres`.
+const fn u(metres: f64) -> f64 {
+    metres / 0.35
+}
+
+/// A speaker on `part`: a Sound heard clearly within 8 m and fading out
+/// by 45 m, so a platform's announcements carry along it but not to the
+/// next station.
+pub(crate) fn speaker(world: &mut World, part: InstanceId, name: &str) -> Option<InstanceId> {
+    let sound = world.create(ClassName::Sound).ok()?;
+    let _ = world.set_name(sound, name);
+    for (key, value) in [
+        ("Volume", Value::Number(0.7)),
+        ("RollOffMinDistance", Value::Number(u(8.0))),
+        ("RollOffMaxDistance", Value::Number(u(45.0))),
+    ] {
+        let _ = world.set_property(sound, key, value);
+    }
+    world.set_parent(sound, Some(part)).ok()?;
+    Some(sound)
+}
+
+/// Plays `chime` on `speaker` for an announcement. One still playing
+/// goes on: the chime isn't started twice over itself.
+pub(crate) fn speak(world: &mut World, speaker: InstanceId, chime: Chime) {
+    let _ = world.set_property(
+        speaker,
+        "SoundId",
+        Value::String(chime_file(chime).to_owned()),
+    );
+    let _ = world.set_property(speaker, "Playing", Value::Bool(true));
 }
 
 /// Samples a second of the chimes.

@@ -19,6 +19,7 @@ use glam::{DMat3, DQuat, DVec3, Quat, Vec3};
 use std::collections::HashMap;
 use std::sync::Arc;
 
+use super::announce::{self, Chime, PLATFORM_BEFORE};
 use super::route::{alongs_of, point_at};
 use super::timetable::{LineTimetable, when_words};
 use super::{LineRoute, LineSettings, line_route, railways, stops_of};
@@ -334,10 +335,13 @@ pub(crate) fn make_line_signs(
                     .get(part)
                     .is_some_and(|i| i.name() == "ArrivalBoardScreen")
                 {
+                    let speaker = announce::speaker(world, part, "PlatformSpeaker");
                     boards.add(
                         id,
                         Board {
                             part,
+                            speaker,
+                            said: None,
                             spot,
                             rows: rows
                                 .iter()
@@ -673,10 +677,36 @@ type Timing = (Arc<LineTimetable>, usize, usize);
 /// model it shows while editing, and what it shows now.
 struct Board {
     part: InstanceId,
+    /// Its platform's speaker, and the last thing it said (in a game).
+    speaker: Option<InstanceId>,
+    said: Option<String>,
     spot: Screen,
     rows: Vec<(BoardRow, Option<Timing>)>,
     editing: String,
     shown: String,
+}
+
+impl Board {
+    /// Says on the platform's speaker each train that comes within
+    /// [`PLATFORM_BEFORE`] seconds between `last` and `now`.
+    fn announce(&mut self, world: &mut World, last: f64, now: f64) {
+        let Some(speaker) = self.speaker else {
+            return;
+        };
+        for (row, timing) in &self.rows {
+            let Some((table, leg, stop)) = timing else {
+                continue;
+            };
+            let coming = |at: f64| table.next_at(*leg, *stop, at);
+            let (Some(before), Some(after)) = (coming(last), coming(now)) else {
+                continue;
+            };
+            if before > PLATFORM_BEFORE && after <= PLATFORM_BEFORE {
+                announce::speak(world, speaker, Chime::Attention);
+                self.said = Some(announce::platform_words(&row.badge.name, &row.destination));
+            }
+        }
+    }
 }
 
 /// Every line's arrival boards, counting down to the next train in a
@@ -687,6 +717,8 @@ pub(crate) struct Boards {
     lines: Vec<(InstanceId, Vec<Board>)>,
     screens: HashMap<String, String>,
     assets: Option<Assets>,
+    /// The clock when the boards were last run in a game.
+    last: Option<f64>,
 }
 
 /// The most screens kept before starting again.
@@ -696,12 +728,20 @@ impl Boards {
     pub(crate) fn use_assets(&mut self, assets: &Assets) {
         if !self.assets.as_ref().is_some_and(|old| old.same_as(assets)) {
             self.screens.clear();
+            announce::keep_chimes(assets);
             self.assets = Some(assets.clone());
         }
     }
 
     pub(crate) fn forget(&mut self, line: InstanceId) {
         self.lines.retain(|(id, _)| *id != line);
+    }
+
+    /// What each board's speaker last said.
+    #[cfg(test)]
+    pub(crate) fn said(&self) -> Vec<String> {
+        let boards = self.lines.iter().flat_map(|(_, boards)| boards);
+        boards.filter_map(|b| b.said.clone()).collect()
     }
 
     fn add(&mut self, line: InstanceId, board: Board) {
@@ -729,8 +769,17 @@ impl Boards {
                 }
             }
         }
+        // The step since the boards last ran, if it's a game's next
+        // frame (not a jump of the clock or a game just started).
+        let step = self
+            .last
+            .filter(|&last| playing && now > last && now - last < 10.0);
+        self.last = playing.then_some(now);
         for (_, boards) in &mut self.lines {
             for board in boards {
+                if let Some(last) = step {
+                    board.announce(world, last, now);
+                }
                 let rows: Vec<BoardRow> = board
                     .rows
                     .iter()
