@@ -13,6 +13,7 @@ use super::*;
 
 mod description;
 mod description_lua;
+mod film;
 
 const MODEL: &str = "assets/models/Humanoid/Humanoid.glb";
 const ANIMATIONS: &str = "assets/models/Humanoid/HumanoidAnimations.glb";
