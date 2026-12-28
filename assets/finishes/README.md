@@ -8,11 +8,11 @@ Each finish has three 1024 × 1024 JPEG maps, one copy covering a part's `TileSi
 - `<name>_normal.jpg`: the OpenGL normal map.
 - `<name>_rough_ao.jpg`: roughness in red, ambient occlusion in green, metalness in blue (linear).
 
-`brick_units.json` and `fieldstone_units.json` are each brick's or stone's outline over one copy of the map, in units across and up from its bottom left, traced from the set's displacement map (`bake.py` `units`), so the wall's 3D bricks and stones (`floor_plan/wall_sides/relief/units.rs`) stand where the picture draws them. `ashlar_units.json` is found course by course (`coursed_units`: bed joints, then each course's head joints), and `ledgestone_units.json`, `concrete_block_units.json`, `painted_brick_units.json`, `half_timber_units.json` and `fish_scale_shingles_units.json` are written as the script draws the stones, blocks, bricks, timbers and shingles. Limewashed brick uses the red brick's.
+`brick_units.json` and `fieldstone_units.json` are each brick's or stone's outline over one copy of the map, in units across and up from its bottom left, traced from the set's displacement map (`bake.py` `units`; brick's are the rectangles `standard_brick` lays), so the wall's 3D bricks and stones (`floor_plan/wall_sides/relief/units.rs`) stand where the picture draws them. `ashlar_units.json` is found course by course (`coursed_units`: bed joints, then each course's head joints), and `ledgestone_units.json`, `concrete_block_units.json`, `painted_brick_units.json`, `half_timber_units.json` and `fish_scale_shingles_units.json` are written as the script draws the stones, blocks, bricks, timbers and shingles. Limewashed brick uses the red brick's.
 
 | Files | Source | Copies across a map |
 |---|---|---|
-| `brick_*` | ambientCG Bricks059 | 3 |
+| `brick_*` | ambientCG Bricks101, each brick's face cut from it and laid by `bake.py` in running bond (215 × 65 mm bricks, 10 mm joints) | |
 | `lap_siding_*` | ambientCG WoodSiding009, brought to white | 2 |
 | `board_and_batten_*` | ambientCG WoodSiding005, turned upright | 1 |
 | `fieldstone_*` | ambientCG Bricks102 | 1 |
@@ -33,7 +33,7 @@ Each finish has three 1024 × 1024 JPEG maps, one copy covering a part's `TileSi
 | `ledgestone_*` | drawn by `bake.py` (split stones 3.5 to 16 cm tall, dry-stacked almost touching (3 mm gaps), broken corners, ragged edges and stepped split faces in tan, rust, buff, brown or grey), each face the grain of ambientCG Rock030 | |
 | `concrete_block_*` | drawn by `bake.py` (40 × 20 cm blocks, 1 cm tooled joints in a grey mortar close to the blocks'), each face a piece of ambientCG Concrete017 | |
 | `painted_brick_*` | drawn by `bake.py` (modular bricks in running bond, every course the same height, white paint filling the joints and rounding the arrises), the faint grain of ambientCG Bricks060 | |
-| `limewashed_brick_*` | `brick_*` (Bricks059) under a limewash drawn by `bake.py`, brick by brick: a few nearly bare in loose clusters, some thin, most well covered | 3 |
+| `limewashed_brick_*` | `brick_*` (cut from Bricks101) under a limewash drawn by `bake.py`, brick by brick: a few nearly bare in loose clusters, some thin, most well covered | |
 | `adobe_*` | drawn by `bake.py`: warm earth orange with soft broad swells and a few fine cracks, the fine grain of ambientCG Plaster006 | 1 |
 | `half_timber_*` | drawn by `bake.py`: dark oak timbers (the grain of ambientCG Wood026) framing cream lime plaster (ambientCG Plaster003) in plain bays: a beam at the foot, a post every 0.7 m and a rail a little over a metre up | |
 | `shiplap_*` | drawn by `bake.py`: 17.5 cm boards over a 1 cm shadow gap, one butt joint a course, painted white over the faint grain of ambientCG Wood048, so a tint paints it | |

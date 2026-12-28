@@ -15,11 +15,14 @@ const FOUR_TIMES: f32 = 8.0;
 /// across the picture (the mean absolute difference between neighbouring
 /// pixels, in levels), seen level from 4 units up.
 fn far_stripes(renderer: &mut TextureRenderer) -> f32 {
-    // Stripes four texels wide down the texture's Y (the floor's length),
-    // the same across its X. In the cloud (lavapipe) the far band varies
-    // by about 2.5 levels with no anisotropic filtering and 25 with 16.
-    let stripes = super::card_set::Made::shared(0x0574_19e5, 256, |_, y| {
-        let value = if (y / 4).is_multiple_of(2) { 230 } else { 30 };
+    // Stripes four texels wide down the texture's X, which on a block's
+    // top runs along the floor's length since its textures stand upright
+    // on every face (2026-12-23, 3630d58e7): down its Y, as until then,
+    // they lay across the view and the far band was one even grey. In the cloud (lavapipe) the far
+    // band varies by about 2.5 levels with no anisotropic filtering and 25
+    // with 16.
+    let stripes = super::card_set::Made::shared(0x0574_19e6, 256, |x, _| {
+        let value = if (x / 4).is_multiple_of(2) { 230 } else { 30 };
         [value, value, value, 255]
     });
     let floor = DrawItem {

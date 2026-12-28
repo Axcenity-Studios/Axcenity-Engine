@@ -143,7 +143,7 @@ pub struct Ledge {
     /// pointing toward the character.
     pub normal: Vector3,
     /// The way along the edge, flat and of length 1: `normal` crossed with
-    /// up (the character's right as it faces the wall).
+    /// up (the character's left as it faces the wall).
     pub along: Vector3,
     /// The top's height in the world (Y).
     pub top: f32,

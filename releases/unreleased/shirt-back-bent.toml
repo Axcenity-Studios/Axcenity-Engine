@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "animation"
+title = "No diagonal crease across the shirt's back in a landing"
+details = "As a character crouches or lands, the default shirt's back is now pulled taut over the bent back and its folds, modelled and painted, flatten, so the diagonal crease that ran from the right shoulder blade toward the spine is gone. Standing, walking and running look as before."
+features = []
+fixes = []
+introduces_issues = []
+prs = [1767]
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"
