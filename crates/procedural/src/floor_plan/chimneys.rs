@@ -1016,8 +1016,9 @@ fn flashing(
 }
 
 /// What the flashing's galvanized steel is tinted: a little darker than
-/// new, as flashing a few winters old is.
-const FLASHING_TINT: Color3 = Color3::new(0.84, 0.85, 0.86);
+/// new, as flashing a few winters old is (so its flat apron
+/// doesn't mirror the sky as brightly as new zinc does).
+const FLASHING_TINT: Color3 = Color3::new(0.68, 0.69, 0.7);
 
 /// `block` (a flashing or a cricket) in the galvanized steel the
 /// roadside steel is drawn in (`road_props::GALVANIZED_MATERIAL`: zinc
