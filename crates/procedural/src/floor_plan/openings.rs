@@ -25,6 +25,8 @@ use super::*;
 pub(crate) mod shaped;
 pub mod surrounds;
 pub use shaped::OpeningTop;
+// Door leaf styles: raised panels, Craftsman, plank, Dutch.
+pub mod door_styles;
 pub mod free_shape;
 
 /// Units thick: a door leaf.
@@ -749,6 +751,7 @@ pub fn opening_blocks(plan: &Plan, layout: &Layout, opening: &Opening) -> Vec<Bl
                         look,
                         glazed: opening.glazed,
                         panes: opening.panes,
+                        style: opening.door_style,
                         fit: opening.fittings.door(),
                     };
                     // Seen from outside (looking in), its left is this way.
@@ -1068,6 +1071,8 @@ struct Leaf {
     look: Look,
     glazed: bool,
     panes: (u32, u32),
+    /// How it's made when it isn't glazed.
+    style: door_styles::DoorStyle,
     /// Its handle, deadbolt and kickplate models.
     fit: shutters::DoorFit,
 }
@@ -1115,9 +1120,7 @@ impl Leaf {
                 (glass, bars),
                 out,
             );
-        } else if w > RAIL * 2.0 + SMALLEST_PANE && top - bottom > 3.0 {
-            self.panelled(&frame, out);
-        } else {
+        } else if !self.styled(&frame, (glass, bars), out) {
             out.extend(frame.block("Leaf", (0.0, w), (bottom, top), body, &self.look));
         }
         self.hardware(&frame, &handle, out);

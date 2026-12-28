@@ -55,6 +55,8 @@ mod floor_plan_door_detail_tests;
 #[cfg(test)]
 mod floor_plan_door_tests;
 #[cfg(test)]
+mod floor_plan_door_style_tests;
+#[cfg(test)]
 mod floor_plan_downspout_head_tests;
 #[cfg(test)]
 mod floor_plan_fence_tests;
