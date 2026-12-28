@@ -612,12 +612,11 @@ impl Seating {
         self.steel.bent(&pole, POLE, 0.1);
         self.steel.flange(pole[0], DVec3::new(0.0, 0.0, -s), POLE);
         self.steel.tee(pole[4], DVec3::X, POLE);
-        // The handle along the aisle seat's back top: from a socket in the
-        // back's top by the other seat, along over it, and bent down at the
-        // aisle end into the trim's top.
+        // The handle along the backs' top, across the whole pair: from a
+        // socket in the back's top near the wall, along over both backs,
+        // and bent down at the aisle end into the trim's top.
         let lift = BACK + skin + TUBE + 0.02;
-        // Over the aisle seat only, from a socket near its far edge.
-        let near_wall = row.width() - 0.06;
+        let near_wall = length - TAPER * 1.25 - 0.05;
         let wall_end = on_back(DVec2::new(near_wall, row.back_top(near_wall) + skin));
         self.steel.handle(
             &[

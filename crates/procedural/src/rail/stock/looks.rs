@@ -83,8 +83,8 @@ fn flute_map() -> Image {
     Image::new(FLUTE as u32, FLUTE as u32, rgba)
 }
 
-/// A metro saloon's floor: warm grey rubber with fine light and dark
-/// flecks, one tile.
+/// A metro saloon's floor: near-black rubber with small pale flecks,
+/// one tile.
 pub(super) fn metro_floor() -> Arc<Image> {
     static MADE: OnceLock<Arc<Image>> = OnceLock::new();
     MADE.get_or_init(|| Arc::new(paint(metro_floor_at))).clone()
@@ -161,6 +161,186 @@ fn priority(x: f64, y: f64) -> [f64; 3] {
     ];
     let limb = limbs.iter().any(|&(a, b, w)| to_line(x, y, a, b) < w);
     if head || limb { WHITE } else { BLUE }
+}
+
+/// The wheelchair symbol, white, at (`x`, `y`) in its square (-1 to 1
+/// each way, up positive): a head, a body upright, an arm forward, the
+/// thigh and shin, and the big wheel open at its front top.
+fn wheelchair(x: f64, y: f64) -> bool {
+    let head = (x + 0.12).hypot(y - 0.68) < 0.14;
+    let limbs = [
+        ((-0.2, 0.44), (-0.25, -0.08), 0.09),
+        ((-0.22, 0.22), (0.14, 0.22), 0.06),
+        ((-0.25, -0.08), (0.3, -0.08), 0.08),
+        ((0.3, -0.08), (0.46, -0.58), 0.07),
+        ((0.46, -0.58), (0.62, -0.58), 0.05),
+    ];
+    let limb = limbs.iter().any(|&(a, b, w)| to_line(x, y, a, b) < w);
+    let (wx, wy) = (x + 0.14, y + 0.3);
+    let r = wx.hypot(wy);
+    let angle = wy.atan2(wx).to_degrees();
+    let wheel = (0.36..0.45).contains(&r) && !(5.0..80.0).contains(&angle);
+    head || limb || wheel
+}
+
+/// The access sign on the wall by a wheelchair space: the wheelchair
+/// symbol in white on blue, a white edge round it.
+pub(super) fn metro_chair_sign() -> Arc<Image> {
+    static MADE: OnceLock<Arc<Image>> = OnceLock::new();
+    MADE.get_or_init(|| {
+        const N: usize = 128;
+        let mut rgba = Vec::with_capacity(N * N * 4);
+        for j in 0..N {
+            for i in 0..N {
+                let x = (i as f64 + 0.5) / N as f64 * 2.0 - 1.0;
+                let y = 1.0 - (j as f64 + 0.5) / N as f64 * 2.0;
+                let edge = x.abs().max(y.abs()) > 0.9;
+                let c = if edge || wheelchair(x * 1.2, y * 1.2) {
+                    [242, 242, 238]
+                } else {
+                    [26, 77, 158]
+                };
+                rgba.extend([c[0], c[1], c[2], 255]);
+            }
+        }
+        Arc::new(Image::new(N as u32, N as u32, rgba))
+    })
+    .clone()
+}
+
+/// A wheelchair space's mat, 1.22 by 0.76 m (along by across, `u` along
+/// it): dark blue, its corners rounded (cut out by alpha), the symbol in
+/// white in its middle.
+pub(super) fn metro_chair_mat() -> Arc<Image> {
+    static MADE: OnceLock<Arc<Image>> = OnceLock::new();
+    MADE.get_or_init(|| {
+        const W: usize = 488;
+        const H: usize = 304;
+        let (long, deep, round) = (1.22, 0.76, 0.09);
+        let mut rgba = Vec::with_capacity(W * H * 4);
+        for j in 0..H {
+            for i in 0..W {
+                let (x, y) = (
+                    ((i as f64 + 0.5) / W as f64 - 0.5) * long,
+                    (0.5 - (j as f64 + 0.5) / H as f64) * deep,
+                );
+                // Inside the rounded rectangle?
+                let (qx, qy) = (
+                    x.abs() - (long / 2.0 - round),
+                    y.abs() - (deep / 2.0 - round),
+                );
+                let outside = qx.max(0.0).hypot(qy.max(0.0)) > round;
+                let fleck = noise(i, j, 31);
+                let mut c = [
+                    0.11 + 0.03 * fleck,
+                    0.19 + 0.03 * fleck,
+                    0.38 + 0.04 * fleck,
+                ];
+                // The symbol, 0.4 m across.
+                if wheelchair(x / 0.2, y / 0.2) {
+                    c = [0.9, 0.9, 0.88];
+                }
+                let byte = |v: f64| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
+                rgba.extend([
+                    byte(c[0]),
+                    byte(c[1]),
+                    byte(c[2]),
+                    if outside { 0 } else { 255 },
+                ]);
+            }
+        }
+        Arc::new(Image::new(W as u32, H as u32, rgba))
+    })
+    .clone()
+}
+
+/// The emergency notice in its frame by the doors, our own: yellow and
+/// black hazard bands at its top and foot, a dark title bar, three
+/// pictogram panels (a door with an arrow out, the intercom's grille, a
+/// handle pulled down) each with lines of small print beside it, and a
+/// red box at its foot.
+pub(super) fn metro_notice() -> Arc<Image> {
+    static MADE: OnceLock<Arc<Image>> = OnceLock::new();
+    MADE.get_or_init(|| {
+        const W: usize = 256;
+        const H: usize = 384;
+        let mut rgba = Vec::with_capacity(W * H * 4);
+        for j in 0..H {
+            for i in 0..W {
+                let (u, v) = ((i as f64 + 0.5) / W as f64, (j as f64 + 0.5) / H as f64);
+                let mut c = [0.95, 0.95, 0.93];
+                let hazard = ((i + j) / 14) % 2 == 0;
+                if v < 0.05 || v > 0.95 {
+                    c = if hazard {
+                        [0.95, 0.78, 0.1]
+                    } else {
+                        [0.08, 0.08, 0.08]
+                    };
+                } else if (0.07..0.16).contains(&v) && (0.06..0.94).contains(&u) {
+                    c = [0.16, 0.18, 0.22];
+                    // The title's letters, light blocks on the bar.
+                    let k = ((u - 0.1) / 0.06).floor();
+                    if (0.1..0.82).contains(&u)
+                        && (0.095..0.135).contains(&v)
+                        && (u - 0.1 - k * 0.06) < 0.045
+                        && noise(k as usize, 3, 33) > 0.15
+                    {
+                        c = [0.95, 0.95, 0.93];
+                    }
+                } else if (0.82..0.92).contains(&v) && (0.06..0.94).contains(&u) {
+                    c = [0.78, 0.12, 0.12];
+                    if (0.1..0.7).contains(&u) && (0.855..0.885).contains(&v) {
+                        c = [0.96, 0.92, 0.9];
+                    }
+                } else {
+                    // Three rows: a pictogram panel at the left, print beside.
+                    for (k, top) in [0.19, 0.4, 0.61].into_iter().enumerate() {
+                        let (pv, pu) = ((v - top) / 0.18, (u - 0.06) / 0.3);
+                        if (0.0..1.0).contains(&pv) && (0.0..1.0).contains(&pu) {
+                            c = [0.85, 0.87, 0.9];
+                            let (x, y) = (pu * 2.0 - 1.0, 1.0 - pv * 2.0);
+                            let mark = match k {
+                                0 => {
+                                    (x.abs() < 0.45
+                                        && y.abs() < 0.75
+                                        && (x.abs() > 0.33 || y > 0.63))
+                                        || to_line(x, y, (-0.2, 0.0), (0.75, 0.0)) < 0.08
+                                        || to_line(x, y, (0.75, 0.0), (0.5, 0.25)) < 0.07
+                                        || to_line(x, y, (0.75, 0.0), (0.5, -0.25)) < 0.07
+                                }
+                                1 => {
+                                    let r = x.hypot(y);
+                                    (0.62..0.72).contains(&r)
+                                        || ((x * 4.0).round() - x * 4.0).abs() < 0.2
+                                            && ((y * 4.0).round() - y * 4.0).abs() < 0.2
+                                            && r < 0.5
+                                }
+                                _ => {
+                                    to_line(x, y, (-0.5, 0.55), (0.5, 0.55)) < 0.1
+                                        || to_line(x, y, (0.0, 0.55), (0.0, -0.3)) < 0.07
+                                        || to_line(x, y, (0.0, -0.3), (-0.25, -0.05)) < 0.06
+                                        || to_line(x, y, (0.0, -0.3), (0.25, -0.05)) < 0.06
+                                }
+                            };
+                            if mark {
+                                c = [0.1, 0.12, 0.16];
+                            }
+                        }
+                        let lines = (0.0..1.0).contains(&pv) && (0.42..0.94).contains(&u);
+                        let line = ((pv * 6.0).fract() - 0.5).abs() < 0.17;
+                        let long = 0.6 + 0.34 * noise(k, (pv * 6.0) as usize, 34);
+                        if lines && line && (u - 0.42) / 0.52 < long {
+                            c = [0.42, 0.44, 0.48];
+                        }
+                    }
+                }
+                let byte = |v: f64| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
+                rgba.extend([byte(c[0]), byte(c[1]), byte(c[2]), 255]);
+            }
+        }
+        Arc::new(Image::new(W as u32, H as u32, rgba))
+    })
+    .clone()
 }
 
 /// A tile with each pixel's colour (sRGB, 0 to 1) from `colour(i, j)`.
@@ -265,25 +445,25 @@ fn brushed_at(i: usize, j: usize) -> [f64; 3] {
 }
 
 fn metro_floor_at(i: usize, j: usize) -> [f64; 3] {
-    // Near black, a little blue, with fine specks: most grey and white,
-    // a few rust red and blue.
-    const BASE: [f64; 3] = [0.18, 0.155, 0.16];
+    // Near black, as the photographs' floors, with small pale flecks: most
+    // white and light grey, a few mid grey, very few rust or blue.
+    const BASE: [f64; 3] = [0.075, 0.072, 0.074];
     let fleck = noise(i, j, 6);
     let mut c = BASE;
-    if fleck > 0.965 {
-        c = [0.72, 0.72, 0.7];
-    } else if fleck > 0.94 {
-        c = [0.42, 0.42, 0.43];
-    } else if fleck < 0.012 {
-        c = [0.5, 0.26, 0.22];
-    } else if fleck < 0.022 {
-        c = [0.3, 0.36, 0.55];
+    if fleck > 0.978 {
+        c = [0.78, 0.78, 0.76];
+    } else if fleck > 0.962 {
+        c = [0.5, 0.5, 0.5];
+    } else if fleck < 0.004 {
+        c = [0.42, 0.24, 0.2];
+    } else if fleck < 0.008 {
+        c = [0.28, 0.32, 0.45];
     }
-    let mottle = 0.95 + 0.1 * noise(i / 24, j / 24, 7);
+    let mottle = 0.96 + 0.08 * noise(i / 24, j / 24, 7);
     c.map(|v| v * mottle)
 }
 
-/// The metro seats' plain cloth, one tile: a deep violet blue, the weave
+/// The metro seats' plain cloth, one tile: a dull slate blue, the weave
 /// only just showing in its colour (it shows in [`metro_cloth_normal`]
 /// and [`metro_cloth_roughness`]).
 pub(super) fn metro_cloth() -> Arc<Image> {
@@ -406,7 +586,8 @@ fn weave_height(i: usize, j: usize) -> f64 {
 }
 
 fn metro_cloth_at(i: usize, j: usize) -> [f64; 3] {
-    const BASE: [f64; 3] = [0.33, 0.37, 0.64];
+    // A dull slate blue, as read off the photographs' seats.
+    const BASE: [f64; 3] = [0.31, 0.37, 0.5];
     let weave = 0.95 + 0.07 * weave_height(i, j);
     let slub = 0.97 + 0.06 * noise(i / 3, j, 9);
     BASE.map(|v| v * weave * slub)
@@ -424,6 +605,9 @@ mod tests {
             (signs(), 4),
             (metro_floor(), 8),
             (metro_cloth(), 2),
+            (metro_chair_sign(), 1),
+            (metro_chair_mat(), 2),
+            (metro_notice(), 6),
             (metro_cloth_normal(), 4),
             (metro_cloth_roughness(), 2),
             (frosted_screen(), 2),
