@@ -53,13 +53,13 @@ fn blister_map() -> Image {
 /// Metres across one copy of the hexagon tile floor's picture.
 pub(super) const HEX_TILE: f64 = 1.2;
 /// Pixels across it.
-const HEX_SIZE: usize = 256;
+const HEX_SIZE: usize = 512;
 /// Hexagons across one copy (flat-topped, in columns) and down it.
 const HEX_COLUMNS: usize = 8;
 const HEX_ROWS: usize = 7;
 
 /// A metro platform's floor: flat-topped hexagon tiles about 200 mm across
-/// in a warm red, each a little lighter or darker than the next, in thin
+/// in a warm brown-red, each a little lighter or darker than the next, in thin
 /// grey grout. One copy is [`HEX_TILE`] metres square and repeats.
 pub(super) fn hex_tiles() -> Arc<Image> {
     static MADE: OnceLock<Arc<Image>> = OnceLock::new();
@@ -96,16 +96,18 @@ fn hex_tile_picture() -> Image {
                 }
             }
             let (_, c, r) = near;
-            let pixel = if next - near.0 < 0.05 {
-                [0.36, 0.33, 0.31]
+            // Joints wide enough to read from standing height (at 0.05 radii
+            // they were a pixel and vanished, a red carpet).
+            let pixel = if next - near.0 < 0.12 {
+                [0.25, 0.23, 0.21]
             } else {
                 let seed = (c.rem_euclid(cols) * 31 + r.rem_euclid(rows) * 17) as u64;
                 let h =
                     (seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) >> 40) as f64 / (1u64 << 24) as f64;
-                let k = 0.88 + 0.22 * h;
+                let k = 0.84 + 0.3 * h;
                 // A little darker toward each tile's edge, as a glazed tile.
                 let edge = 1.0 - 0.06 * (near.0 / 0.95).clamp(0.0, 1.0).powi(3);
-                [0.4 * k * edge, 0.22 * k * edge, 0.14 * k * edge]
+                [0.34 * k * edge, 0.21 * k * edge, 0.14 * k * edge]
             };
             let byte = |v: f64| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
             rgba.extend([byte(pixel[0]), byte(pixel[1]), byte(pixel[2]), 255]);
