@@ -1077,7 +1077,7 @@ impl Preset {
                 "A Scots pine: a tall trunk, orange higher up, under a crooked, open crown."
             }
             Preset::Spruce => "A dark cone of drooping boughs down to the ground.",
-            Preset::WhitePine => "A white pine: flat, layered tiers of soft blue-green needles.",
+            Preset::WhitePine => "A white pine: flat, layered tiers of soft grey-green needles.",
             Preset::BlueSpruce => "A blue spruce: a stiff, broad cone of silver-blue needles.",
             Preset::Bush => "A low shrub of many stems, leafy all over.",
             Preset::Boxwood => "A rounded boxwood: a dense ball of tiny leaves.",
@@ -1470,9 +1470,11 @@ impl TreeRecipe {
             Preset::Birch => TreeRecipe {
                 trunk: Trunk {
                     length: 30.0,
-                    radius: 0.55,
-                    tip_radius: 0.1,
-                    flare: 0.25,
+                    // A slim trunk with a slight flare at its foot (2026-12-28
+                    // review).
+                    radius: 0.35,
+                    tip_radius: 0.08,
+                    flare: 0.5,
                     lean: 5.0,
                     wobble: 0.4,
                     buttress: 0.05,
@@ -1518,18 +1520,19 @@ impl TreeRecipe {
                         texture: textures::BIRCH_BARK.to_owned(),
                         normal_map: textures::BIRCH_BARK_NORMAL.to_owned(),
                         orm_map: textures::BIRCH_BARK_ORM.to_owned(),
-                        from: 0.1,
+                        from: 0.12,
                         // Tongues of dark bark reaching up into the white
-                        // (the PC picture showed 0.4 as a near-straight line).
+                        // (the PC picture showed 0.4 as a near-straight line),
+                        // breaking up into dark marks above the line.
                         ragged: 0.9,
-                        blend: 0.0,
+                        blend: 0.5,
                     }),
                     ..BarkLook::named("Rough (oak)").bark()
                 },
                 leaves: Leaves {
-                    clusters: 2.0,
+                    clusters: 2.5,
                     per_cluster: 7,
-                    size: 0.45,
+                    size: 0.35,
                     size_jitter: 0.25,
                     spread: 45.0,
                     droop: 0.55,
@@ -1560,28 +1563,32 @@ impl TreeRecipe {
                 },
                 growth: Growth {
                     method: GrowthMethod::Grown,
-                    crown_base: 0.3,
-                    crown_width: 0.21,
-                    widest: 0.45,
+                    // One leader above a narrow, uneven top, the crown widest in
+                    // its lower part, and limbs of mixed lengths whose hanging
+                    // curtains stand apart with sky between (2026-12-28).
+                    crown_base: 0.25,
+                    crown_width: 0.22,
+                    widest: 0.28,
                     fullness: 1.8,
-                    lobes: 0.6,
+                    lobes: 0.9,
                     buds: 1400,
-                    leader: 0.75,
-                    up: 0.5,
+                    leader: 0.7,
+                    up: 0.65,
+                    scaffolds: 5,
                     straightness: 0.7,
-                    droop: 0.5,
+                    droop: 0.9,
                     exponent: 2.6,
                     prune: 0.5,
-                    twigs: 3.0,
-                    twig_length: 1.6,
-                    twig_droop: 1.4,
+                    twigs: 2.0,
+                    twig_length: 3.0,
+                    twig_droop: 2.6,
                     reach: 0.15,
                     kill: 0.037,
                     step: 0.015,
-                    lobe_size: 0.13,
+                    lobe_size: 0.2,
                     crooked: 0.25,
-                    variety: 1.0,
-                    gaps: 0.4,
+                    variety: 1.5,
+                    gaps: 0.7,
                     ..Growth::default()
                 },
                 ..base
