@@ -1209,7 +1209,7 @@ impl ScenePipeline {
             planned_lights.lights.len() as u32,
             planned_lights.tile_size,
             planned_lights.tiles_across,
-            0,
+            planned_lights.tiles_across * planned_lights.tiles_down,
         ];
         for (matrix, spot) in frame_uniform
             .spot_shadows
@@ -1280,9 +1280,13 @@ impl ScenePipeline {
                     (
                         size,
                         if planned_lights.lights.is_empty() {
-                            (planned_lights.tile_size, 0)
+                            (planned_lights.tile_size, 0, 0)
                         } else {
-                            (planned_lights.tile_size, planned_lights.tiles_across)
+                            (
+                                planned_lights.tile_size,
+                                planned_lights.tiles_across,
+                                planned_lights.tiles_across * planned_lights.tiles_down,
+                            )
                         },
                     ),
                     (turn, frame_uniform.fog.dust_count[2]),

@@ -40,7 +40,7 @@ struct Frame {
     sky_horizon: vec4<f32>,
     sky_ground: vec4<f32>,
     // x: how many lights there are, y: the size of a light tile in pixels,
-    // z: how many tiles across.
+    // z: how many tiles across, w: how many tiles in all.
     lights: vec4<u32>,
     // Turns world space to each shadow-casting spot light's view, by its
     // layer of `spot_shadow_map`.
@@ -312,8 +312,8 @@ fn fog_air(i: u32) -> vec3<f32> {
 @group(0) @binding(1) var shadow_map: texture_depth_2d_array;
 @group(0) @binding(2) var shadow_sampler: sampler_comparison;
 @group(0) @binding(3) var<storage, read> lights: array<Light>;
-// The lights' clusters: for each screen tile and each of its `LIGHT_SLICES`
-// (nearest first), where its list starts here (above 8 bits) and how many
+// The lights' clusters: for each of the `LIGHT_SLICES` (nearest first) and
+// each screen tile (`frame.lights.w` of them), where its list starts here (above 8 bits) and how many
 // lights it lists (the low 8 bits); then the lists, indexes in `lights`.
 @group(0) @binding(4) var<storage, read> tile_lights: array<u32>;
 // One layer per shadow-casting spot light: its depth as the light sees it.
@@ -5028,8 +5028,8 @@ fn tile_lamps(pixel: vec2<f32>, world_position: vec3<f32>) -> TileLamps {
 // `tile_lights` (x), and how many there are (y). Volumetric fog shares it.
 fn cluster_lamps(pixel: vec2<f32>, distance: f32) -> vec2<u32> {
     let tile = vec2<u32>(pixel) / max(frame.lights.y, 1u);
-    let header = tile_lights[(tile.y * frame.lights.z + tile.x) * LIGHT_SLICES
-        + light_slice(distance)];
+    let header = tile_lights[light_slice(distance) * frame.lights.w
+        + tile.y * frame.lights.z + tile.x];
     return vec2<u32>(header >> 8u, min(header & 255u, LIGHTS_PER_TILE));
 }
 

@@ -510,14 +510,15 @@ fn lightning_uniform(weather: &crate::Weather) -> f32 {
 /// The lights to draw, and which of them reach each tile of the screen.
 pub(super) struct PlannedLights {
     pub(super) lights: Vec<LightRaw>,
-    /// The lights' clusters: for each tile, row by row, and each of its
-    /// [`LIGHT_SLICES`] of distance from the camera, nearest first, one
+    /// The lights' clusters: for each of the [`LIGHT_SLICES`] of distance
+    /// from the camera, nearest first, and each tile, row by row, one
     /// number: where its list starts in `tiles` (above 8 bits) and how many
     /// lights it lists (the low 8 bits, at most [`LIGHTS_PER_TILE`]). The
-    /// lists follow, indexes into `lights`. See [`cluster_header`].
+    /// lists follow, indexes into `lights`. See `cluster_header` (in tests).
     pub(super) tiles: Vec<u32>,
     pub(super) tile_size: u32,
     pub(super) tiles_across: u32,
+    pub(super) tiles_down: u32,
     /// The spot lights casting shadows, by their layer of the spot shadow map.
     pub(super) spot_shadows: Vec<SpotShadow>,
     /// The point lights casting shadows, by their place in the point shadow
@@ -573,6 +574,7 @@ pub(super) fn plan_lights(
         tiles: Vec::new(),
         tile_size,
         tiles_across: across,
+        tiles_down: down,
         spot_shadows: Vec::new(),
         point_shadows: Vec::new(),
     };
@@ -581,42 +583,18 @@ pub(super) fn plan_lights(
     }
 
     let view_proj = view_projection(list, aspect);
-    let clusters = (across * down) as usize * LIGHT_SLICES;
-    // How many each cluster lists, counted in the same order as they're
-    // listed below, so the nearest go in.
-    let mut counts = vec![0u32; clusters];
-    let mut reaches = Vec::with_capacity(lights.len());
+    let tiles = (across * down) as usize;
+    // Each slice's lights, nearest first, with the tiles they reach there.
+    let mut slices: Vec<Vec<(u32, TileRect)>> = vec![Vec::new(); LIGHT_SLICES];
+    let mut visits = 0;
     // Lights are nearest first, so the nearest that cast shadows get layers.
     let (spot_map, point_map) = (quality.spot_map(), quality.point_map());
     let spot_layers = spot_map.map_or(0, |map| (map.lights as usize).min(MAX_SPOT_SHADOWS));
     let point_lights = point_map.map_or(0, |map| (map.lights as usize).min(MAX_POINT_SHADOWS));
     for light in lights {
-        let Some((first, last)) = light_tiles(view_proj, light, (width, height), tile_size) else {
+        let Some(whole) = light_tiles(view_proj, light, (width, height), tile_size) else {
             continue;
         };
-        let spans = light_spans(
-            view_proj,
-            light,
-            camera,
-            (first, last),
-            (width, height),
-            tile_size,
-        );
-        for_each_cluster(&spans, across, |cluster| {
-            counts[cluster] = (counts[cluster] + 1).min(LIGHTS_PER_TILE as u32);
-        });
-        reaches.push((light, spans));
-    }
-    // Each cluster's list after the last, while they fit.
-    planned.tiles = vec![0; clusters];
-    let mut start = clusters;
-    for (cluster, count) in counts.iter_mut().enumerate() {
-        *count = (*count).min((clusters + MAX_CLUSTER_LIGHTS - start) as u32);
-        planned.tiles[cluster] = (start as u32) << 8;
-        start += *count as usize;
-    }
-    planned.tiles.resize(start, 0);
-    for (light, spans) in reaches {
         let index = planned.lights.len() as u32;
         let mut raw = light_raw(light);
         // Ray traced shadows (LE1) trace every lamp that casts shadows.
@@ -645,38 +623,98 @@ pub(super) fn plan_lights(
             planned.point_shadows.push(shadow);
         }
         planned.lights.push(raw);
-        let tiles = &mut planned.tiles;
-        for_each_cluster(&spans, across, |cluster| {
-            let (start, listed) = cluster_header(tiles[cluster]);
-            if listed < counts[cluster] as usize {
-                tiles[start + listed] = index;
-                tiles[cluster] += 1;
-            }
-        });
+        for (slice, rect) in
+            light_spans(view_proj, light, camera, whole, (width, height), tile_size)
+        {
+            visits += rect_tiles(rect);
+            slices[slice].push((index, rect));
+        }
+    }
+    // Each slice's lists on their own: slices share nothing, so they're
+    // shared among the threads when there's enough to do.
+    let lists = super::parallel::map_each(&slices, visits > CLUSTER_VISITS_SHARED, |reaching| {
+        slice_lists(reaching, tiles, across)
+    });
+    // Clusters slice by slice, nearest first, then their lists one after
+    // another, while they fit.
+    let headers = tiles * LIGHT_SLICES;
+    let total: usize = lists.iter().map(|(_, entries)| entries.len()).sum();
+    planned.tiles = vec![0; headers];
+    planned.tiles.reserve(total.min(MAX_CLUSTER_LIGHTS));
+    for (slice, (counts, entries)) in lists.iter().enumerate() {
+        let mut taken = 0;
+        for (tile, &count) in counts.iter().enumerate() {
+            let count = count as usize;
+            let kept = count.min(headers + MAX_CLUSTER_LIGHTS - planned.tiles.len());
+            planned.tiles[slice * tiles + tile] = ((planned.tiles.len() as u32) << 8) | kept as u32;
+            planned
+                .tiles
+                .extend_from_slice(&entries[taken..taken + kept]);
+            taken += count;
+        }
     }
     planned
 }
 
 /// Where cluster `header` (a number of [`PlannedLights::tiles`]) has its
 /// list in `tiles`, and how many lights it lists.
+#[cfg(test)]
 pub(super) fn cluster_header(header: u32) -> (usize, usize) {
     ((header >> 8) as usize, (header & 255) as usize)
 }
 
-/// The tiles a light reaches in one slice: the slice, and its first and
-/// last tile (column, row).
-type Span = (usize, ((u32, u32), (u32, u32)));
+/// A light's first and last tile (column, row).
+type TileRect = ((u32, u32), (u32, u32));
 
-/// Calls `visit` with the index of each cluster in `spans` (`across` tiles
-/// a row).
-fn for_each_cluster(spans: &[Span], across: u32, mut visit: impl FnMut(usize)) {
-    for &(slice, (first, last)) in spans {
-        for y in first.1..=last.1 {
-            for x in first.0..=last.0 {
-                visit((y * across + x) as usize * LIGHT_SLICES + slice);
+/// The tiles a light reaches in one slice: the slice, and its tiles.
+type Span = (usize, TileRect);
+
+/// Above this many tiles visited in all slices, planning the slices' lists
+/// is shared among the threads (about a third of a millisecond of work).
+const CLUSTER_VISITS_SHARED: usize = 100_000;
+
+/// How many tiles `rect` covers.
+fn rect_tiles(((x0, y0), (x1, y1)): TileRect) -> usize {
+    ((x1 - x0 + 1) * (y1 - y0 + 1)) as usize
+}
+
+/// One slice's clusters, from the lights `reaching` it (nearest first,
+/// each with its tiles in this slice): how many each of its `tiles` lists
+/// (`across` a row), and their lists one after another, the nearest
+/// [`LIGHTS_PER_TILE`] each.
+fn slice_lists(reaching: &[(u32, TileRect)], tiles: usize, across: u32) -> (Vec<u32>, Vec<u32>) {
+    let each_tile = |rect: TileRect, visit: &mut dyn FnMut(usize)| {
+        let ((x0, y0), (x1, y1)) = rect;
+        for y in y0..=y1 {
+            let row = (y * across) as usize;
+            for x in x0..=x1 {
+                visit(row + x as usize);
             }
         }
+    };
+    let mut counts = vec![0u32; tiles];
+    for &(_, rect) in reaching {
+        each_tile(rect, &mut |tile| {
+            counts[tile] = (counts[tile] + 1).min(LIGHTS_PER_TILE as u32);
+        });
     }
+    let mut starts = Vec::with_capacity(tiles);
+    let mut total = 0;
+    for &count in &counts {
+        starts.push(total);
+        total += count as usize;
+    }
+    let mut entries = vec![0; total];
+    let mut listed = vec![0u32; tiles];
+    for &(index, rect) in reaching {
+        each_tile(rect, &mut |tile| {
+            if listed[tile] < counts[tile] {
+                entries[starts[tile] + listed[tile] as usize] = index;
+                listed[tile] += 1;
+            }
+        });
+    }
+    (counts, entries)
 }
 
 /// Where `light`'s sphere of reach could touch, slice by slice: in each of

@@ -580,7 +580,8 @@ fn cluster_lamps(
     (x, y): (usize, usize),
     slice: usize,
 ) -> &[u32] {
-    let cluster = (y * planned.tiles_across as usize + x) * LIGHT_SLICES + slice;
+    let tiles = (planned.tiles_across * planned.tiles_down) as usize;
+    let cluster = slice * tiles + y * planned.tiles_across as usize + x;
     let (start, count) = lighting::cluster_header(planned.tiles[cluster]);
     &planned.tiles[start..start + count]
 }

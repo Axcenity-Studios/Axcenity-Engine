@@ -136,8 +136,8 @@ pub(super) struct FrameUniform {
     pub(super) sky_top: [f32; 4],
     pub(super) sky_horizon: [f32; 4],
     pub(super) sky_ground: [f32; 4],
-    /// How many lights there are, the size of a light tile in pixels, and
-    /// how many tiles are across the screen.
+    /// How many lights there are, the size of a light tile in pixels, how
+    /// many tiles are across the screen and how many there are in all.
     pub(super) lights: [u32; 4],
     /// Turns world space to each shadow-casting spot light's view, one per
     /// layer of the spot shadow map (see [`LightRaw::shadow`]).

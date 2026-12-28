@@ -32,7 +32,7 @@ struct RayShadows {
     // of each 2 × 2 that is this frame (0 to 3; `traced_in_block`).
     size: vec4<u32>,
     // Lamps' ray traced shadows: x: 1 to trace them, y: the size of a light
-    // tile in pixels, z: how many tiles across.
+    // tile in pixels, z: how many tiles across, w: how many tiles in all.
     lamps: vec4<u32>,
     // x: how wide a lamp's bulb is taken to be, in units (0 for hard
     // shadows), y: rays per lamp for soft shadows, z: the volumetric fog's
@@ -371,8 +371,8 @@ fn lamps_slice(distance: f32) -> u32 {
 // (x), and how many there are (y).
 fn lamps_cluster(pixel: vec2<i32>, distance: f32) -> vec2<u32> {
     let tile = vec2<u32>(pixel) / max(rays.lamps.y, 1u);
-    let header = tile_lights[(tile.y * rays.lamps.z + tile.x) * LIGHT_SLICES
-        + lamps_slice(distance)];
+    let header = tile_lights[lamps_slice(distance) * rays.lamps.w
+        + tile.y * rays.lamps.z + tile.x];
     return vec2<u32>(header >> 8u, min(header & 255u, LIGHTS_PER_TILE));
 }
 
