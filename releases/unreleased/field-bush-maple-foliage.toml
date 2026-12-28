@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "editor"
+title = "Trees: a field bush of many stems, a maple with maple leaves, a denser birch"
+details = "The Tree Studio bush grows as a clump of separate stems coming up across a patch of ground, leafy nearly to the soil; a new Clump setting does this for any many-stemmed plant. The maple has a textbook crown and a new maple leaf look whose five lobes read from 10 m off, and the birch has smaller, denser leaves and the dark dashes and patches of a silver birch's bark."
+features = ["renderer.foliage"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

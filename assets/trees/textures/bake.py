@@ -171,8 +171,54 @@ BARKS = [
 ]
 
 
-def bake_bark(root: Path):
+def birch_marks(color, normal, ao):
+    """A silver birch's dark marks on its white bark: short horizontal
+    dashes (lenticels), a few cm long, and a few bigger, ragged dark
+    patches, drawn across the picture's width (round the trunk) and
+    wrapped at its edges so it still tiles."""
+    h, w = color.shape[:2]
+    rng = np.random.default_rng(13)
+    dark = np.zeros((h, w), np.float32)
+    yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
+
+    def blot(cx, cy, rx, ry, strength, rough_edge):
+        # Its box, wrapped: distances measured the short way round.
+        dx = (xx - cx + w / 2) % w - w / 2
+        dy = (yy - cy + h / 2) % h - h / 2
+        box = (np.abs(dx) < rx * 1.6) & (np.abs(dy) < ry * 1.6)
+        d = np.sqrt((dx[box] / rx) ** 2 + (dy[box] / ry) ** 2)
+        edge = 1 + rough_edge * (rng.random(d.shape) - 0.5)
+        v = np.clip((edge - d) * 8, 0, 1) * strength
+        dark[box] = np.maximum(dark[box], v)
+
+    # (the picture covers about 0.9 m round the trunk and 1.75 m along it)
+    for _ in range(55):
+        blot(rng.uniform(0, w), rng.uniform(0, h), rng.uniform(30, 140),
+             rng.uniform(5, 13), rng.uniform(0.8, 1.0), 0.5)
+    for _ in range(7):
+        cx, cy = rng.uniform(0, w), rng.uniform(0, h)
+        rx, ry = rng.uniform(90, 220), rng.uniform(25, 60)
+        for _ in range(9):
+            blot(cx + rng.normal(0, rx * 0.5), cy + rng.normal(0, ry * 0.5),
+                 rx * rng.uniform(0.25, 0.6), ry * rng.uniform(0.3, 0.8), rng.uniform(0.85, 1.0), 0.8)
+    dark = blur(dark, 2)
+    # Near black, a little warm: sRGB about 40, 36, 32.
+    ink = srgb8((40, 36, 32))
+    color = color * (1 - dark[..., None]) + ink * dark[..., None]
+    # The marks are rough cracks, sunk a little into the paper.
+    ao = ao * (1 - 0.3 * dark)
+    gy, gx = np.gradient(dark)
+    n = normal * 2 - 1
+    n[..., 0] -= gx * 6
+    n[..., 1] += gy * 6
+    n /= np.maximum(np.linalg.norm(n, axis=-1, keepdims=True), 1e-5)
+    return color, n * 0.5 + 0.5, ao
+
+
+def bake_bark(root: Path, only=None):
     for name, stem, target, rough, saturation, strength in BARKS:
+        if only and stem not in only:
+            continue
         folder = find_set(root, name)
         prefix = folder / f"{name}_4K-JPG_"
         color = to_linear(load(Path(f"{prefix}Color.jpg"), "RGB"))
@@ -203,6 +249,8 @@ def bake_bark(root: Path):
         color = color * (0.6 + 0.4 * ao[..., None])
         mean_after = color.reshape(-1, 3).mean(0)
         color = color * (srgb8(target) / np.maximum(mean_after, 1e-4))
+        if stem == "bark_birch":
+            color, normal, ao = birch_marks(color, normal, ao)
         lo, hi = rough
         r = lo + (hi - lo) * (roughness - roughness.min()) / max(np.ptp(roughness), 1e-4)
         # Deep cracks are rougher still (and darker, above).
@@ -487,13 +535,14 @@ def flatten_scan(leaves: list[Leaf], saturation: float):
 
 
 def broad_spray(canvas: Canvas, leaves, rng, target, *, count, leaf_len, width_scale=1.0,
-                angle=(35, 65), droop=0.0, stem_color=(0.06, 0.045, 0.025), side_shoots=1):
+                angle=(35, 65), droop=0.0, stem_color=(0.06, 0.045, 0.025), side_shoots=1,
+                stalk_len=(0.08, 0.16), stem_len=0.82):
     """A twig with `count` alternate leaves (each about `leaf_len` of the
     cell's height) and a few side shoots: a broadleaf's spray."""
     w, h = canvas.w, canvas.h
     base = np.array([w * 0.5, h - 2 * SUPER], np.float32)
     lean = rng.normal(0, 0.12)
-    stem = curve(base, rotate(np.array([0, -1.0]), lean), h * 0.82, rng.normal(0, 0.35) + droop, 24, rng)
+    stem = curve(base, rotate(np.array([0, -1.0]), lean), h * stem_len, rng.normal(0, 0.35) + droop, 24, rng)
     stem_w = np.linspace(7.0, 2.0, len(stem)) * SUPER
     shoots = [(stem, stem_w, count)]
     for k in range(side_shoots):
@@ -521,7 +570,7 @@ def broad_spray(canvas: Canvas, leaves, rng, target, *, count, leaf_len, width_s
             size = leaf_len * h * (0.65 + 0.45 * math.sin(math.pi * min(t * 1.1, 1.0))) * rng.uniform(0.85, 1.12)
             if pts is not stem:
                 size *= 0.8
-            stalk = size * rng.uniform(0.08, 0.16)
+            stalk = size * rng.uniform(*stalk_len)
             pieces.append((rng.uniform(), p, ld, size, stalk, side))
     pieces.sort(key=lambda x: x[0])
     for depth, p, ld, size, stalk, side in pieces:
@@ -885,6 +934,8 @@ LIGHT = srgb8((92, 106, 44))
 WILLOW = srgb8((92, 104, 62))
 PINE = srgb8((72, 86, 46))
 SPRUCE = srgb8((54, 72, 50))
+# A maple's deeper, cooler green.
+MAPLE = srgb8((70, 92, 38))
 
 
 def bake_leaves(root: Path):
@@ -961,6 +1012,26 @@ def bake_needles():
     write_atlas("needles_spruce", cells(spruce, 41), (0.35, 0.6), paint=True)
 
 
+def bake_maple(root: Path):
+    """Maple sprays: a few big five-lobed leaves on long stalks near a
+    short twig's end, so the lobes still read 10 m off (LeafSet027's
+    scans, autumn-coloured, are taken to grey and painted summer green)."""
+    grid = [
+        (c / 3, r / 3, (c + 1) / 3, (r + 1) / 3) for r in range(3) for c in range(3)
+    ]
+    maple = cut_leaves(find_set(root, "LeafSet027"), "LeafSet027", grid, stem_right=False)
+    # Red and yellow patches would stay in the paint as blotches: keep
+    # only a little of each scan's own colour.
+    flatten_scan(maple, 0.15)
+    print(len(maple), "maple leaves")
+
+    def maple_cell(c, rng, i):
+        broad_spray(c, maple, rng, MAPLE, count=int(rng.integers(7, 10)), leaf_len=0.27,
+                    angle=(15, 38), side_shoots=0, stalk_len=(0.15, 0.3), stem_len=0.72)
+
+    write_atlas("leaves_maple_sprays", cells(maple_cell, 27), (0.4, 0.62), paint=True)
+
+
 def main():
     if len(sys.argv) < 2:
         sys.exit(__doc__)
@@ -968,8 +1039,13 @@ def main():
     only = set(sys.argv[2:])
     if not only or "bark" in only:
         bake_bark(root)
+    elif any(o.startswith("bark_") for o in only):
+        # One bark alone: `bark_birch`.
+        bake_bark(root, only)
     if not only or "leaves" in only:
         bake_leaves(root)
+    if not only or "maple" in only:
+        bake_maple(root)
     if "needles" in only:
         bake_needles()
 

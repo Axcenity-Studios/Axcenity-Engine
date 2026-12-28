@@ -16,7 +16,7 @@ Colours are calibrated to measured albedo rather than the scans' exposure: real 
 |---|---|---|
 | `bark_oak_*` | Bark001 (https://ambientcg.com/a/Bark001) | 2048 × 4096. Deep grey plates. No AO map in the set: the occlusion is worked out from its height map |
 | `bark_pine_*` | Bark014 (https://ambientcg.com/a/Bark014) | Red-brown plates |
-| `bark_birch_*` | Bark013 (https://ambientcg.com/a/Bark013) | Made pale and grey, for a birch |
+| `bark_birch_*` | Bark013 (https://ambientcg.com/a/Bark013) | Made pale and grey, for a birch, with a silver birch's short dark horizontal dashes and a few ragged dark patches drawn on (`birch_marks`, tiling) |
 | `bark_mossy_*` | Bark016 (https://ambientcg.com/a/Bark016) | Brown with moss |
 | `bark_smooth_*` | Bark003 (https://ambientcg.com/a/Bark003) | Pale, smooth |
 
@@ -30,6 +30,7 @@ A card is a twig with its leaves at their real size, not one leaf: a crown made 
 |---|---|---|
 | `leaves_broad_sprays*` | LeafSet024 (https://ambientcg.com/a/LeafSet024) | Broad green leaves (beech-like) on twigs; `_paint.png` is it in greys, for any colour |
 | `leaves_small_sprays*` | LeafSet024 | Smaller, lighter leaves on finer twigs (birch, poplar, shrubs); `_paint.png` in greys |
+| `leaves_maple_sprays*` | LeafSet027 (https://ambientcg.com/a/LeafSet027) | Five-lobed maple leaves, five to seven on long stalks along a short twig, big enough on the card (about a quarter of its height) that the lobes still read 10 m off; the autumn scans taken to grey and painted summer green; `_paint.png` in greys |
 | `leaves_willow_sprays*` | LeafSet024, narrowed | Long narrow grey-green leaves; `_paint.png` in greys |
 | `leaves_autumn_sprays*` | LeafSet030 (https://ambientcg.com/a/LeafSet030) | Dry oak leaves, rust to gold |
 | `needles_pine*` | Drawn in 3D | Scots pine shoots: a shoot with three or four side shoots (top row) or two (bottom row), each a bottle brush of close-set short needles (6 to 7 cm on a card about 40 cm high), fanned round a twig on the tree; `_paint.png` in greys |
