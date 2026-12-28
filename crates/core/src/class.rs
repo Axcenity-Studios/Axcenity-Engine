@@ -4487,6 +4487,14 @@ impl ClassName {
                 // inside) or Dutch (split across, glass in its top half,
                 // a shelf on its bottom half).
                 ("DoorStyle", enum_item("PlanDoorStyle", "Shaker")),
+                // How its glass is divided: a Grid of PanesAcross by
+                // PanesUp (as before grilles), Prairie (a narrow margin
+                // round a large pane), Diamond (wooden diamonds), Leaded
+                // (small clear diamonds in lead) or Stained (coloured
+                // glass in lead, in its StainedPattern).
+                ("Grille", enum_item("PlanGrille", "Grid")),
+                // A Stained grille's pattern: Border, Lozenge or Sunrise.
+                ("StainedPattern", enum_item("PlanStainedPattern", "Border")),
                 // Which side a single leaf hangs on, seen from the side it
                 // opens away from.
                 ("Hinge", enum_item("PlanOpeningHinge", "Left")),

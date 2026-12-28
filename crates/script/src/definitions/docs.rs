@@ -6042,6 +6042,16 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::PlanOpening,
+        "Grille",
+        "How a window's or a door's glass is divided: Grid (PanesAcross by PanesUp panes with wooden bars, the default), Prairie (a narrow margin of panes round one large pane), Diamond (wooden bars crossing in diamonds), Leaded (small clear diamonds held in lead) or Stained (coloured glass held in lead, in its StainedPattern). Diamond and Leaded take PanesAcross and PanesUp as the diamonds across and up when either is over 1.",
+    ),
+    (
+        ClassName::PlanOpening,
+        "StainedPattern",
+        "A Stained grille's pattern: Border (ruby and blue strips with amber corners round pale glass), Lozenge (an amber diamond ringed in ruby among pale diamonds, blue at the edges) or Sunrise (a gold half sun at its foot, its rays fanning out to a blue sky).",
+    ),
+    (
+        ClassName::PlanOpening,
         "Hinge",
         "Which side a single door leaf or casement sash hangs on, seen from outside (the side it opens away from): Left or Right.",
     ),

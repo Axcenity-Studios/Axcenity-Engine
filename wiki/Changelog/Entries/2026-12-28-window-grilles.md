@@ -1,0 +1,4 @@
+---
+date: 2026-12-28
+---
+- **Window grilles and leaded and stained glass** (`procedural` `floor_plan/openings/grilles.rs`; PlanOpening `Grille` (`PlanGrille` Grid, Prairie, Diamond, Leaded, Stained) and `StainedPattern` (`PlanStainedPattern` Border, Lozenge, Sunrise, our own patterns)): a window's or door's glass divided by wooden bars or lead cames. Each grille is a tiling of the light into convex cells; bars are one swept solid of strips (one per line, crossing strips a hair apart in depth so no faces are coplanar), stained glass one solid per colour, all made in the glass's own frame so sashes and leaves still swing them. Shared frame-solid helpers moved to `openings/solids.rs`. From the building gap list's group 6 (Paul 2026-12-25). Editor Grille and Pattern rows in `app/opening_grilles.rs`. `docs/editor/floor-plans.md`.
