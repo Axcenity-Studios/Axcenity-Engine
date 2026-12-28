@@ -74,6 +74,8 @@ pub enum Look {
     Livery,
     /// The blue mat on a wheelchair space's floor.
     WheelchairMat,
+    /// The yellow edge on each step's nose.
+    StepEdge,
     /// Bright metal trim.
     Chrome,
     /// Tyre rubber.
@@ -111,7 +113,7 @@ pub enum Look {
 }
 
 impl Look {
-    pub const ALL: [Look; 34] = [
+    pub const ALL: [Look; 35] = [
         Look::Paint,
         Look::GlossBlack,
         Look::BlackPlastic,
@@ -129,6 +131,7 @@ impl Look {
         Look::WheelSteel,
         Look::Livery,
         Look::WheelchairMat,
+        Look::StepEdge,
         Look::Chrome,
         Look::Tyre,
         Look::Alloy,
@@ -168,6 +171,7 @@ impl Look {
             Look::WheelSteel => "WheelSteel",
             Look::Livery => "Livery",
             Look::WheelchairMat => "WheelchairMat",
+            Look::StepEdge => "StepEdge",
             Look::Chrome => "Chrome",
             Look::Tyre => "Tyre",
             Look::Alloy => "Alloy",
@@ -239,6 +243,7 @@ impl Look {
             Look::AmberLens => see_through(rgb(0.85, 0.42, 0.04), 0.7, 0.04),
             Look::WheelSteel => solid(rgb(0.7, 0.71, 0.72), 0.55, 0.34),
             Look::WheelchairMat => solid(rgb(0.05, 0.17, 0.5), 0.0, 0.85),
+            Look::StepEdge => solid(rgb(0.85, 0.62, 0.04), 0.0, 0.6),
             Look::Livery => ModelMaterial {
                 clear_coat: Some(ClearCoat {
                     strength: 1.0,
