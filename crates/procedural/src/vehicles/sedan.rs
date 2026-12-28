@@ -179,6 +179,8 @@ pub fn sedan() -> Vehicle {
         exit: DVec3::new(-1.6, 0.0, -0.35),
         mass: 1550.0,
         signs: Vec::new(),
+        doors: Vec::new(),
+        scripts: Vec::new(),
         attributes: Vec::new(),
     }
 }

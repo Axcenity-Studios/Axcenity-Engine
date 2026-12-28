@@ -223,7 +223,22 @@ pub fn files(vehicle: &Vehicle) -> Vec<(String, Vec<u8>)> {
         );
         files.push((sign_file(sign.name), glb(&plate, sign.name)));
     }
+    for leaf in &vehicle.doors {
+        let (middle, _) = bounds(&leaf.mesh);
+        files.push((
+            format!("{}.glb", leaf.name),
+            glb(&moved(&leaf.mesh, -middle), leaf.name),
+        ));
+    }
+    for script in &vehicle.scripts {
+        files.push((script_file(script.name), script.source.as_bytes().to_vec()));
+    }
     files
+}
+
+/// The file a vehicle's script `name` is written to beside its models.
+pub fn script_file(name: &str) -> String {
+    format!("{name}.server.lua")
 }
 
 /// The wheel moved so its box's middle is on its axle (across, the brake
@@ -359,6 +374,62 @@ pub fn build(world: &mut World, vehicle: &Vehicle, folder: &str, at: Vector3) ->
             ],
         );
         weld(world, body, part, &format!("{}Weld", sign.name));
+    }
+    // The door leaves: anchored and unwelded, as the wheels are, each
+    // swung by its Mechanism round a Pivot on the body (the Pivot's X axis
+    // is the upright hinge line), so it follows the body as it moves.
+    for leaf in &vehicle.doors {
+        let (middle, size) = bounds(&leaf.mesh);
+        let part = make(
+            world,
+            ClassName::MeshPart,
+            leaf.name,
+            model,
+            vec![
+                ("MeshId", file(&format!("{}.glb", leaf.name))),
+                ("Size", Value::Vector3(v3(units_of(size)))),
+                ("Position", Value::Vector3(place(middle))),
+                ("Anchored", Value::Bool(true)),
+                ("CanCollide", Value::Bool(false)),
+            ],
+        );
+        let pivot = make(
+            world,
+            ClassName::Attachment,
+            &format!("{}Hinge", leaf.name),
+            body,
+            vec![
+                (
+                    "Position",
+                    Value::Vector3(v3(units_of(leaf.hinge - body_middle))),
+                ),
+                ("Orientation", Value::Vector3(Vector3::new(0.0, 0.0, 90.0))),
+            ],
+        );
+        make(
+            world,
+            ClassName::Mechanism,
+            "Mechanism",
+            part,
+            vec![
+                ("Pivot", Value::Instance(Some(pivot))),
+                ("OpenAmount", Value::Number(leaf.swing)),
+                ("OpenTime", Value::Number(leaf.open_time)),
+                ("Interactive", Value::Bool(false)),
+            ],
+        );
+    }
+    for script in &vehicle.scripts {
+        make(
+            world,
+            ClassName::Script,
+            script.name,
+            model,
+            vec![(
+                "SourceFile",
+                Value::String(format!("{folder}/{}", script_file(script.name))),
+            )],
+        );
     }
     for (name, value) in &vehicle.attributes {
         world

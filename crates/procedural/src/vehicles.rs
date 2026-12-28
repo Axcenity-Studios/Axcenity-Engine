@@ -431,6 +431,34 @@ pub struct Vehicle {
     /// Attributes the Model starts with (a bus's DoorsOpen, Kneel and
     /// PosedBy, for scripts that run it).
     pub attributes: Vec<(&'static str, axcenity_core::Value)>,
+    /// Its door leaves, each its own part swung by a Mechanism.
+    pub doors: Vec<DoorLeaf>,
+    /// Scripts that come with it (the bus's, which works its doors and
+    /// kneel from its attributes).
+    pub scripts: Vec<VehicleScript>,
+}
+
+/// A door leaf: its own part (anchored, unwelded), swung open by a
+/// Mechanism hinged round an upright line on the body.
+#[derive(Clone, Debug)]
+pub struct DoorLeaf {
+    pub name: &'static str,
+    pub mesh: Mesh,
+    /// A point on the hinge line, metres.
+    pub hinge: DVec3,
+    /// Degrees it swings open, turning round +Y (positive turns +Z toward
+    /// +X).
+    pub swing: f64,
+    /// Seconds to swing all the way.
+    pub open_time: f64,
+}
+
+/// A Script that comes with a vehicle: written as `<name>.server.lua`
+/// beside its model files, run from the Model.
+#[derive(Clone, Debug)]
+pub struct VehicleScript {
+    pub name: &'static str,
+    pub source: &'static str,
 }
 
 /// A built-in vehicle's row: its name, a line on it, and how it's made.

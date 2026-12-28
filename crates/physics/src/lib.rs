@@ -209,8 +209,9 @@ pub struct Physics {
     /// The cars, read again every frame, and how far each wheel has rolled.
     vehicles: Vec<vehicles::Vehicle>,
     rolling: BTreeMap<InstanceId, vehicles::Rolling>,
-    /// Where each VehicleSeat's `SteeringWheel` sits on its car, as first
-    /// seen there (it's turned from that place). Not saved.
+    /// Where each VehicleSeat's `SteeringWheel` sits on its car, and each
+    /// part a Mechanism moves on a car sits on its moved pivot, as first
+    /// seen there (they're moved from that place). Not saved.
     steering_homes: BTreeMap<InstanceId, Pose>,
     /// Each VehicleSeat's gearbox, by seat.
     engines: BTreeMap<InstanceId, vehicles::Engine>,

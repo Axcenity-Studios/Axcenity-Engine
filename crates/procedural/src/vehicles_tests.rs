@@ -85,7 +85,7 @@ fn every_built_in_vehicle_s_files_load_at_their_parts_sizes() {
             Vector3::new(0.0, 0.0, 0.0),
         );
         world.set_parent(model, Some(world.workspace())).unwrap();
-        for (name, bytes) in &files {
+        for (name, bytes) in files.iter().filter(|(name, _)| name.ends_with(".glb")) {
             let loaded =
                 axcenity_assets::load_model(bytes, &folder, axcenity_assets::ModelFormat::Gltf)
                     .unwrap_or_else(|e| panic!("{} {name}: {e}", kind.name));
@@ -407,4 +407,106 @@ fn the_bus_has_its_headsigns_welded_on_and_its_attributes_for_scripts() {
     assert_eq!(attribute("DoorsOpen"), Some(Value::String("None".into())));
     assert_eq!(attribute("Kneel"), Some(Value::Bool(false)));
     assert_eq!(attribute("PosedBy"), Some(Value::String(String::new())));
+}
+
+#[test]
+fn the_buses_door_leaves_swing_out_clear_of_the_body_and_their_mechanisms_hang_on_it() {
+    use axcenity_core::{ClassName, Value, Vector3, World};
+    use glam::{DQuat, DVec3};
+    let vehicle = vehicles::make("City Bus").unwrap();
+    assert_eq!(vehicle.doors.len(), 4);
+    for leaf in &vehicle.doors {
+        let points: Vec<DVec3> = leaf
+            .mesh
+            .bodies
+            .iter()
+            .flat_map(|(_, b)| {
+                b.positions
+                    .iter()
+                    .map(|p| DVec3::new(p[0].into(), p[1].into(), p[2].into()))
+            })
+            .collect();
+        assert!(points.len() > 100, "{} is empty", leaf.name);
+        // Shut, it is in the doorway's side; open, every point of it has
+        // swung out past the side (the hinge's own edge stays on it).
+        for t in [0.5, 1.0] {
+            let turn = DQuat::from_rotation_y((leaf.swing * t).to_radians());
+            for &p in &points {
+                let on_hinge = DVec3::new(leaf.hinge.x, p.y, leaf.hinge.z);
+                let q = on_hinge + turn * (p - on_hinge);
+                assert!(
+                    q.x > leaf.hinge.x - 0.12,
+                    "{} at {t} open goes into the bus at {q:?}",
+                    leaf.name
+                );
+            }
+        }
+    }
+    let mut world = World::new();
+    let folder = "assets/vehicles/Test";
+    let model = vehicles::place::build(&mut world, &vehicle, folder, Vector3::new(0.0, 0.0, 0.0));
+    let named = |name: &str| {
+        world
+            .descendants_iter(model)
+            .find(|&id| world.get(id).is_some_and(|i| i.name() == name))
+    };
+    let body = named("Body").unwrap();
+    for leaf in &vehicle.doors {
+        let part = named(leaf.name).unwrap();
+        let instance = world.get(part).unwrap();
+        assert_eq!(instance.property("Anchored"), Some(&Value::Bool(true)));
+        let mechanism = world
+            .get(part)
+            .unwrap()
+            .children()
+            .iter()
+            .copied()
+            .find(|&c| world.get(c).unwrap().class() == ClassName::Mechanism)
+            .unwrap_or_else(|| panic!("{} has no Mechanism", leaf.name));
+        let pivot = world
+            .get(mechanism)
+            .unwrap()
+            .property("Pivot")
+            .unwrap()
+            .as_instance()
+            .unwrap();
+        assert_eq!(world.get(pivot).unwrap().parent(), Some(body));
+        // No weld holds a leaf: a Mechanism moves its part and all that is
+        // welded to it.
+        assert!(
+            world.descendants_iter(model).all(|id| {
+                let i = world.get(id).unwrap();
+                !(i.class() == ClassName::WeldConstraint
+                    && [i.property("Part0"), i.property("Part1")]
+                        .contains(&Some(&Value::Instance(Some(part)))))
+            }),
+            "{} is welded",
+            leaf.name
+        );
+    }
+    // The script that works them, run from a file beside the models.
+    let script = named("BusControls").unwrap();
+    let file = world.get(script).unwrap().property("SourceFile").cloned();
+    let name = vehicles::place::script_file("BusControls");
+    assert_eq!(file, Some(Value::String(format!("{folder}/{name}"))));
+    assert!(
+        vehicles::place::files(&vehicle)
+            .iter()
+            .any(|(n, _)| *n == name)
+    );
+}
+
+#[test]
+fn kneeling_tips_the_bus_about_its_rear_left_tyre_and_drops_the_front_kerb_corner() {
+    use glam::DVec3;
+    use vehicles::bus::{KNEEL_DROP, kneel_pose};
+    let (shift, turn) = kneel_pose(0.0);
+    assert!(shift.length() < 1e-12 && turn.angle_between(glam::DQuat::IDENTITY) < 1e-12);
+    let (shift, turn) = kneel_pose(1.0);
+    let moved = |p: DVec3| turn * p + shift;
+    let rear_left = DVec3::new(-1.04, 0.0, 3.40);
+    let front_right = DVec3::new(1.04, 0.0, -3.75);
+    assert!((moved(rear_left) - rear_left).length() < 1e-9);
+    let drop = front_right.y - moved(front_right).y;
+    assert!((drop - KNEEL_DROP).abs() < 0.005, "{drop}");
 }

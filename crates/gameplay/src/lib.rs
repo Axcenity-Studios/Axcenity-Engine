@@ -56,6 +56,8 @@ pub mod world_items;
 #[cfg(test)]
 mod ability_tests;
 #[cfg(test)]
+mod bus_door_tests;
+#[cfg(test)]
 mod debris_tests;
 #[cfg(test)]
 mod description_tests;

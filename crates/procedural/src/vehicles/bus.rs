@@ -16,7 +16,10 @@ use axcenity_mesh_edit::profile::Body;
 use glam::{DVec2, DVec3};
 
 use super::shell::{self, Grid, Region, curve, skin};
-use super::{Look, Mesh, SeatSpot, SignSpot, Vehicle, WheelSpot, cabin, mirror, wheel};
+use super::{
+    DoorLeaf, Look, Mesh, SeatSpot, SignSpot, Vehicle, VehicleScript, WheelSpot, cabin, mirror,
+    wheel,
+};
 
 /// Front and back of the body, metres (front is -Z).
 const FRONT: f64 = -6.1;
@@ -352,8 +355,53 @@ fn cell_zone(zones: &[Zone], i: usize) -> Zone {
     }
 }
 
-/// What the cell at station `i`, row `j` is on the `hand` side.
+/// The door leaves: each door's two, fore and aft, front door first.
+const LEAVES: [&str; 4] = [
+    "FrontDoorFore",
+    "FrontDoorAft",
+    "RearDoorFore",
+    "RearDoorAft",
+];
+/// Seconds a door takes to open or close, and the kneel to go down or up.
+pub const DOOR_TIME: f64 = 1.8;
+pub const KNEEL_TIME: f64 = 2.0;
+/// How far kneeling lowers the front kerb-side corner, metres.
+pub const KNEEL_DROP: f64 = 0.09;
+/// How far each leaf swings out, degrees.
+const DOOR_SWING: f64 = 85.0;
+
+/// Which leaf (an index into [`LEAVES`]) the cell at station `i`, row `j`
+/// on the right is, if any: the doorway inside its seal, under the
+/// window tops.
+fn leaf_of(zones: &[Zone], i: usize, j: usize) -> Option<usize> {
+    let Zone::Side(z) = cell_zone(zones, i) else {
+        return None;
+    };
+    if j < UNDER_ROWS || j - UNDER_ROWS + 1 >= SIDE_HEIGHTS.len() {
+        return None;
+    }
+    let mid = (SIDE_HEIGHTS[j - UNDER_ROWS] + SIDE_HEIGHTS[j - UNDER_ROWS + 1]) / 2.0;
+    let (door, (a, b)) = [FRONT_DOOR, REAR_DOOR]
+        .into_iter()
+        .enumerate()
+        .find(|(_, (a, b))| z > *a && z < *b)?;
+    let centre = (a + b) / 2.0;
+    let inside = z > a + DOOR_SEAL && z < b - DOOR_SEAL && (z - centre).abs() > DOOR_SPLIT;
+    (inside && mid < WINDOW_TOP).then_some(door * 2 + usize::from(z > centre))
+}
+
+/// What the cell at station `i`, row `j` is on the `hand` side of the
+/// body: the doorways are left open for the leaves.
 fn region(zones: &[Zone], i: usize, j: usize, hand: Hand) -> Option<Region> {
+    if hand == Hand::Right && leaf_of(zones, i, j).is_some() {
+        return None;
+    }
+    region_with_leaves(zones, i, j, hand)
+}
+
+/// What the cell at station `i`, row `j` is on the `hand` side, the door
+/// leaves included.
+fn region_with_leaves(zones: &[Zone], i: usize, j: usize, hand: Hand) -> Option<Region> {
     let zone = cell_zone(zones, i);
     let paint = Region::panel;
     let glass = |panel| Region::glass(Look::TintedGlass, panel, 0.012);
@@ -566,24 +614,80 @@ fn plate_and_handles() -> Mesh {
             20,
         ),
     );
-    for (a, b) in [FRONT_DOOR, REAR_DOOR] {
-        let centre = (a + b) / 2.0;
-        for side in [-1.0, 1.0] {
-            let z = centre + side * 0.11;
-            let x = |y: f64| half_width(y) + 0.008;
-            let points = [
-                DVec3::new(x(0.95), 0.95, z),
-                DVec3::new(x(0.95) + 0.045, 0.98, z),
-                DVec3::new(x(1.5) + 0.045, 1.47, z),
-                DVec3::new(x(1.5), 1.5, z),
-            ];
-            mesh.add(
-                Look::WheelSteel,
-                super::wheel::beam(&points, &|_| 0.022, 0.022, DVec3::Z),
-            );
-        }
-    }
     mesh
+}
+
+/// A grab handle on the outside of a leaf, beside the split (`side` -1 on
+/// the fore leaf, 1 on the aft).
+fn door_handle(door: (f64, f64), side: f64) -> Mesh {
+    let mut mesh = Mesh::default();
+    let z = (door.0 + door.1) / 2.0 + side * 0.11;
+    let x = |y: f64| half_width(y) + 0.008;
+    let points = [
+        DVec3::new(x(0.95), 0.95, z),
+        DVec3::new(x(0.95) + 0.045, 0.98, z),
+        DVec3::new(x(1.5) + 0.045, 1.47, z),
+        DVec3::new(x(1.5), 1.5, z),
+    ];
+    mesh.add(
+        Look::WheelSteel,
+        super::wheel::beam(&points, &|_| 0.022, 0.022, DVec3::Z),
+    );
+    mesh
+}
+
+/// The door leaves, each skinned from the body's own grid (so a shut
+/// leaf is the body's surface) with its inside face and its handle,
+/// hinged on the doorway's edge to swing out.
+fn doors() -> Vec<DoorLeaf> {
+    let zones = stations();
+    let grid = grid(&zones);
+    LEAVES
+        .iter()
+        .enumerate()
+        .map(|(k, &name)| {
+            let mine = |i: usize, j: usize| leaf_of(&zones, i, j) == Some(k);
+            let mut mesh = skin(&grid, |i, j| {
+                mine(i, j)
+                    .then(|| region_with_leaves(&zones, i, j, Hand::Right))
+                    .flatten()
+            });
+            mesh.extend(shell::lining(&grid, 0.04, |i, j| {
+                let r = region_with_leaves(&zones, i, j, Hand::Right)?;
+                (mine(i, j) && !matches!(r.look, Look::TintedGlass)).then_some(Look::WheelSteel)
+            }));
+            let door = [FRONT_DOOR, REAR_DOOR][k / 2];
+            let aft = k % 2 == 1;
+            mesh.extend(door_handle(door, if aft { 1.0 } else { -1.0 }));
+            let y = 1.2;
+            let z = if aft {
+                door.1 - DOOR_SEAL
+            } else {
+                door.0 + DOOR_SEAL
+            };
+            DoorLeaf {
+                name,
+                mesh,
+                hinge: DVec3::new(half_width(y), y, z),
+                swing: if aft { -DOOR_SWING } else { DOOR_SWING },
+                open_time: DOOR_TIME,
+            }
+        })
+        .collect()
+}
+
+/// The bus kneeling `k` of the way down (0 to 1): how the level bus is
+/// moved, as `p -> turn * p + shift` in metres from the ground under its
+/// middle. It tips about the rear left tyre's foot, so the front kerb-side
+/// corner goes down [`KNEEL_DROP`], the front left and rear right half
+/// that.
+pub fn kneel_pose(k: f64) -> (DVec3, glam::DQuat) {
+    let drop = KNEEL_DROP * k.clamp(0.0, 1.0);
+    let roll = (drop / 2.0 / (2.0 * TRACK)).atan();
+    let pitch = (drop / 2.0 / (REAR_AXLE - FRONT_AXLE)).atan();
+    let turn = glam::DQuat::from_rotation_z(-roll) * glam::DQuat::from_rotation_x(-pitch);
+    let foot = DVec3::new(-TRACK, 0.0, REAR_AXLE);
+    (foot - turn * foot, turn)
 }
 
 /// The slats in the engine bay's louvres behind the rear wheel, on the
@@ -1004,6 +1108,11 @@ pub fn city_bus() -> Vehicle {
         exit: DVec3::new(1.9, 0.0, -5.0),
         mass: 13000.0,
         signs: signs(),
+        doors: doors(),
+        scripts: vec![VehicleScript {
+            name: "BusControls",
+            source: include_str!("bus/controls.server.lua"),
+        }],
         attributes: vec![
             ("DoorsOpen", axcenity_core::Value::String("None".into())),
             ("Kneel", axcenity_core::Value::Bool(false)),
