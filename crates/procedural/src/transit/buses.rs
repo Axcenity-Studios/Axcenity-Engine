@@ -65,7 +65,11 @@ fn bus_folder(assets: &Assets) -> &'static str {
         return PROJECT_FOLDER;
     }
     for (name, bytes) in vehicles::place::files(city_bus()) {
-        let _ = assets.insert_model_file(&format!("{MADE_FOLDER}/{name}"), bytes);
+        let path = format!("{MADE_FOLDER}/{name}");
+        if assets.insert_model_file(&path, bytes.clone()).is_err() {
+            // Its script, beside the models.
+            assets.insert_file(&path, bytes);
+        }
     }
     MADE_FOLDER
 }
@@ -76,6 +80,8 @@ struct Posed {
     part: InstanceId,
     at: DVec3,
     turn: DQuat,
+    /// Whether it tips with the body as the bus kneels (not a wheel).
+    kneels: bool,
 }
 
 /// What one stop's call looks like to a bus: which leg and stop, and
@@ -95,6 +101,11 @@ struct Bus {
     leg: Option<usize>,
     doors: bool,
     kneel: bool,
+    /// How far down it was (0 up, 1 knelt) when `kneel` last changed, and
+    /// when.
+    kneel_from: (f64, f64),
+    /// Its door leaves' Mechanisms.
+    doors_of: Vec<InstanceId>,
 }
 
 /// A line's buses and what they share.
@@ -150,7 +161,7 @@ impl Buses {
         for line in &mut self.lines {
             for bus in &mut line.buses {
                 let phase = line.table.phase(bus.train, now);
-                pose(world, bus, &line.table, &line.route, phase);
+                pose(world, bus, &line.table, &line.route, phase, now);
                 show_leg(world, bus, line.table.place(phase).leg);
                 // At a stop: kneel as it stops, doors a second later; doors
                 // shut, then up again, before it pulls away.
@@ -165,6 +176,7 @@ impl Buses {
                     )
                 });
                 if kneel != bus.kneel {
+                    bus.kneel_from = (bus.down(now), now);
                     bus.kneel = kneel;
                     let _ = world.set_attribute(bus.model, "Kneel", Some(Value::Bool(kneel)));
                 }
@@ -176,6 +188,11 @@ impl Buses {
                         "DoorsOpen",
                         Some(Value::String(open.to_owned())),
                     );
+                    // Its BusControls script does the same from DoorsOpen
+                    // where scripts run; a made bus's may not.
+                    for &mechanism in &bus.doors_of {
+                        let _ = world.set_property(mechanism, "IsOpen", Value::Bool(doors));
+                    }
                     // Outside, as the doors open: which line, where to.
                     if let Some(&(leg, _, _, _)) = call.filter(|_| doors)
                         && let Some(going) = line.going.get(leg)
@@ -193,6 +210,23 @@ impl Buses {
                 }
             }
         }
+    }
+}
+
+impl Bus {
+    /// How far down it is `now`: 0 standing up, 1 knelt, easing between
+    /// over the kneel's time.
+    fn down(&self, now: f64) -> f64 {
+        let (from, at) = self.kneel_from;
+        let to = if self.kneel { 1.0 } else { 0.0 };
+        let left = (from - to).abs();
+        if left <= 0.0 {
+            return to;
+        }
+        // The whole way takes KNEEL_TIME; part of it, that part.
+        let t = ((now - at) / (vehicles::bus::KNEEL_TIME * left)).clamp(0.0, 1.0);
+        let eased = t * t * (3.0 - 2.0 * t);
+        from + (to - from) * eased
     }
 }
 
@@ -214,14 +248,22 @@ fn frame(table: &LineTimetable, route: &Route, phase: f64) -> Option<(DVec3, DQu
     Some((at, turn))
 }
 
-/// Puts each of `bus`'s parts where its frame has it.
-fn pose(world: &mut World, bus: &Bus, table: &LineTimetable, route: &Route, phase: f64) {
+/// Puts each of `bus`'s parts where its frame has it `now`, the body
+/// tipped toward the kerb as far as it's knelt.
+fn pose(world: &mut World, bus: &Bus, table: &LineTimetable, route: &Route, phase: f64, now: f64) {
     let Some((at, turn)) = frame(table, route, phase) else {
         return;
     };
+    let (shift, tip) = vehicles::bus::kneel_pose(bus.down(now));
+    let shift = shift * u(1.0);
     for part in &bus.parts {
-        let place = at + turn * part.at;
-        let facing = (turn * part.turn).as_quat();
+        let (local, local_turn) = if part.kneels {
+            (tip * part.at + shift, tip * part.turn)
+        } else {
+            (part.at, part.turn)
+        };
+        let place = at + turn * local;
+        let facing = (turn * local_turn).as_quat();
         let _ = world.set_property(
             part.part,
             "Position",
@@ -481,9 +523,11 @@ pub(crate) fn make_line_buses(
             leg: None,
             doors: false,
             kneel: false,
+            kneel_from: (0.0, now),
+            doors_of: world.all_below(model, |class| class == ClassName::Mechanism),
         };
         let phase = table.phase(train, now);
-        pose(world, &bus, &table, &route, phase);
+        pose(world, &bus, &table, &route, phase, now);
         show_leg(world, &mut bus, table.place(phase).leg);
         running.push(bus);
     }
@@ -504,6 +548,14 @@ pub(crate) fn make_line_buses(
 /// that move themselves (a door leaf with its Mechanism) are left out.
 fn posed_parts(world: &mut World, model: InstanceId) -> Vec<Posed> {
     let ids = world.all_below(model, |_| true);
+    // The wheels stay on the road as the body kneels.
+    let wheels: Vec<InstanceId> = ids
+        .iter()
+        .filter_map(|&id| match world.get(id)?.property("WheelPart") {
+            Some(Value::Instance(Some(part))) => Some(*part),
+            _ => None,
+        })
+        .collect();
     let mut parts = Vec::new();
     for id in ids {
         let Some(instance) = world.get(id) else {
@@ -537,6 +589,7 @@ fn posed_parts(world: &mut World, model: InstanceId) -> Vec<Posed> {
             part: id,
             at,
             turn: turn.as_dquat(),
+            kneels: !wheels.contains(&id),
         });
     }
     parts

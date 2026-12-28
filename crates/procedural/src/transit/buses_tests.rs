@@ -158,6 +158,9 @@ fn a_bus_drives_the_kerb_lane_kneels_and_opens_its_doors_at_each_stop() {
     let bus = buses(&world, line)[0];
     let body = world.find_first_child(bus, "Body").unwrap();
     let front = world.find_first_child(bus, "HeadsignFront").unwrap();
+    let wheel = world.find_first_child(bus, "FrontRightWheel").unwrap();
+    let leaves = world.all_below(bus, |class| class == ClassName::Mechanism);
+    assert_eq!(leaves.len(), 4, "four door leaves, each with its Mechanism");
     let start: f64 = 1_798_000_000.0;
     // Phase 0 is bus 1 at its first stop: it stands there its wait.
     let calls: Vec<(usize, usize, f64, f64)> = table.stop_times().collect();
@@ -173,6 +176,10 @@ fn a_bus_drives_the_kerb_lane_kneels_and_opens_its_doors_at_each_stop() {
     let mut seen_up = None;
     let mut signs = std::collections::BTreeSet::new();
     let (mut least_z, mut most_z) = (f32::MAX, f32::MIN);
+    // The body and a wheel as it stops and once it's knelt.
+    let mut stopped = None;
+    let mut knelt = None;
+    let mut leaves_open = None;
     let mut t = t0;
     while t < t0 + table.period {
         generators.run_transit(&mut world, t, true);
@@ -194,6 +201,16 @@ fn a_bus_drives_the_kerb_lane_kneels_and_opens_its_doors_at_each_stop() {
             }
         }
         let at = position(&world, body);
+        let here = (at.y, position(&world, wheel).y);
+        if phase >= arrive && stopped.is_none() {
+            stopped = Some(here);
+        }
+        if phase >= arrive + 3.0 && knelt.is_none() {
+            knelt = Some(here);
+            leaves_open = Some(leaves.iter().all(|&leaf| {
+                world.get(leaf).unwrap().property("IsOpen") == Some(&Value::Bool(true))
+            }));
+        }
         least_z = least_z.min(at.z);
         most_z = most_z.max(at.z);
         signs.insert(mesh(&world, front));
@@ -207,6 +224,19 @@ fn a_bus_drives_the_kerb_lane_kneels_and_opens_its_doors_at_each_stop() {
     assert!(near(seen_open, arrive + DOORS_OPEN_AFTER), "{seen_open:?}");
     assert!(near(seen_shut, leave - DOORS_CLOSE_BEFORE), "{seen_shut:?}");
     assert!(near(seen_up, leave - KNEEL_UP_BEFORE), "{seen_up:?}");
+    // Knelt, the body is lower toward the kerb; the wheels stay down.
+    let ((body_up, wheel_up), (body_down, wheel_down)) = (stopped.unwrap(), knelt.unwrap());
+    let dropped = (body_up - body_down) / crate::street_kit::m(1.0) as f32;
+    assert!(
+        dropped > 0.01 && dropped < 0.09,
+        "the body drops {dropped} m"
+    );
+    assert!((wheel_up - wheel_down).abs() < 1e-4, "the wheels stay");
+    assert_eq!(
+        leaves_open,
+        Some(true),
+        "its door leaves open with DoorsOpen"
+    );
     // Out on one side of the street, back on the other, never its middle.
     assert!(least_z < -1.0 && most_z > 1.0, "{least_z}..{most_z}");
     assert_eq!(signs.len(), 2, "each way shows where it goes: {signs:?}");
