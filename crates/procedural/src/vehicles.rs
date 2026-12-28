@@ -212,7 +212,7 @@ impl Look {
             Look::Underbody => solid(rgb(0.05, 0.05, 0.05), 0.0, 0.9),
             Look::Seam => solid(rgb(0.04, 0.04, 0.043), 0.0, 0.9),
             Look::SeamShade => see_through(rgb(0.01, 0.01, 0.012), 0.5, 0.9),
-            Look::Glass => see_through(rgb(0.16, 0.2, 0.19), 0.28, 0.02),
+            Look::Glass => see_through(rgb(0.09, 0.115, 0.115), 0.45, 0.02),
             Look::TintedGlass => see_through(rgb(0.04, 0.05, 0.05), 0.72, 0.02),
             Look::HeadLens => see_through(rgb(0.85, 0.88, 0.9), 0.06, 0.01),
             Look::TailLens => see_through(rgb(0.55, 0.02, 0.03), 0.78, 0.04),
