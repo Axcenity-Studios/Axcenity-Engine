@@ -805,6 +805,8 @@ pub fn opening_blocks(plan: &Plan, layout: &Layout, opening: &Opening) -> Vec<Bl
         }
         OpeningKind::Opening => {}
     }
+    // Its porch light, doorbell, house number and mailbox outside.
+    out.extend(super::door_details::detail_blocks(plan, layout, opening));
     if whole.is_shaped() {
         lights(frame, across).arch_head(&mut out);
     }
