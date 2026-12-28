@@ -178,5 +178,7 @@ pub fn sedan() -> Vehicle {
         lights: trim::sedan_headlights(),
         exit: DVec3::new(-1.6, 0.0, -0.35),
         mass: 1550.0,
+        signs: Vec::new(),
+        attributes: Vec::new(),
     }
 }

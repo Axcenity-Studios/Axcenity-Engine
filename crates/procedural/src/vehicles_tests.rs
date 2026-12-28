@@ -350,3 +350,61 @@ fn the_sedans_body_is_the_same_on_both_sides() {
         "points with no mirror image: {unmatched:?}"
     );
 }
+
+#[test]
+fn the_bus_has_its_headsigns_welded_on_and_its_attributes_for_scripts() {
+    use axcenity_core::{ClassName, Value, Vector3, World};
+    let vehicle = vehicles::make("City Bus").unwrap();
+    let mut world = World::new();
+    let model = vehicles::place::build(
+        &mut world,
+        &vehicle,
+        "assets/vehicles/Test",
+        Vector3::new(0.0, 0.0, 0.0),
+    );
+    let named = |name: &str| {
+        world
+            .descendants_iter(model)
+            .find(|&id| world.get(id).is_some_and(|i| i.name() == name))
+    };
+    let body = named("Body").unwrap();
+    let body_at = world
+        .get(body)
+        .unwrap()
+        .property("Position")
+        .unwrap()
+        .as_vector3()
+        .unwrap();
+    for (sign, facing) in [
+        ("HeadsignFront", -1.0f32),
+        ("HeadsignSide", 0.0),
+        ("HeadsignRear", 1.0),
+    ] {
+        let id = named(sign).unwrap_or_else(|| panic!("no {sign}"));
+        let part = world.get(id).unwrap();
+        assert_eq!(part.class(), ClassName::MeshPart, "{sign}");
+        // Flat, and held on by a weld to the body.
+        let size = part.property("Size").unwrap().as_vector3().unwrap();
+        assert!(
+            size.z < 0.05 && size.x > 1.0 && size.y > 0.3,
+            "{sign} {size:?}"
+        );
+        let weld = named(&format!("{sign}Weld")).unwrap();
+        assert_eq!(
+            world.get(weld).unwrap().property("Part0"),
+            Some(&Value::Instance(Some(body)))
+        );
+        // At its end of the bus (or on the kerb side, +X), up at the roof.
+        let at = part.property("Position").unwrap().as_vector3().unwrap();
+        if facing == 0.0 {
+            assert!(at.x > body_at.x + 3.0, "{sign} {at:?}");
+        } else {
+            assert!((at.z - body_at.z) * facing > 15.0, "{sign} {at:?}");
+        }
+        assert!(at.y > 7.0, "{sign} {at:?}");
+    }
+    let attribute = |name: &str| world.get(model).unwrap().attribute(name).cloned();
+    assert_eq!(attribute("DoorsOpen"), Some(Value::String("None".into())));
+    assert_eq!(attribute("Kneel"), Some(Value::Bool(false)));
+    assert_eq!(attribute("PosedBy"), Some(Value::String(String::new())));
+}

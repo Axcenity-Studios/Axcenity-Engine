@@ -14,7 +14,7 @@ use axcenity_mesh_edit::profile::Body;
 use glam::{DVec2, DVec3};
 
 use super::shell::{self, Grid, Region, curve, skin};
-use super::{Look, Mesh, SeatSpot, Vehicle, WheelSpot, cabin, mirror, wheel};
+use super::{Look, Mesh, SeatSpot, SignSpot, Vehicle, WheelSpot, cabin, mirror, wheel};
 
 /// Front and back of the body, metres (front is -Z).
 const FRONT: f64 = -6.1;
@@ -41,15 +41,22 @@ const WINDOW_TOP: f64 = 2.52;
 /// The doors on the kerb side, front to back along the body.
 const FRONT_DOOR: (f64, f64) = (-5.68, -4.46);
 const REAR_DOOR: (f64, f64) = (1.0, 2.22);
+/// Each door's rubber seal round its edge, its leaves' frames, and the
+/// split down its middle (each side of it).
+const DOOR_SEAL: f64 = 0.02;
+const DOOR_FRAME: f64 = 0.07;
+const DOOR_SPLIT: f64 = 0.008;
 /// The driver's side window, on the left.
 const DRIVER_WINDOW: (f64, f64) = (-5.70, -4.42);
 
 /// Rows of the grid: under the floor, up the side, over the roof.
 const UNDER_ROWS: usize = 4;
-const SIDE_HEIGHTS: [f64; 19] = [
-    BOTTOM, 0.335, 0.40, 0.48, 0.58, 0.68, 0.78, 0.92, 1.04, BELT, 1.16, 1.6, 2.05, 2.45,
-    WINDOW_TOP, 2.58, 2.70, 2.80, EAVE,
+const SIDE_HEIGHTS: [f64; 21] = [
+    BOTTOM, 0.335, 0.40, 0.48, 0.58, 0.68, 0.78, 0.92, 1.04, BELT, 1.16, 1.6, 2.05, SLIDER.0,
+    SLIDER.1, 2.45, WINDOW_TOP, 2.58, 2.70, 2.80, EAVE,
 ];
+/// The bar across each side window under its upper sliding part.
+const SLIDER: (f64, f64) = (2.08, 2.11);
 const EAVE_ROWS: usize = 4;
 const ROOF_ROWS: usize = 3;
 const ROWS: usize = UNDER_ROWS + SIDE_HEIGHTS.len() + EAVE_ROWS + ROOF_ROWS;
@@ -63,11 +70,29 @@ const ROOF_PANEL: u16 = 5;
 const BUMPER: u16 = 6;
 const UNDER: u16 = 7;
 const GLASS: u16 = 8;
+const GLASS_UPPER: u16 = 20;
 const SIGN: u16 = 9;
 const DOOR: u16 = 10;
 const LAMP: u16 = 11;
 const LAMP_BACK: u16 = 12;
 const LOUVRE: u16 = 13;
+const DOOR_LEAF: u16 = 14;
+const FRONT_CORNER: u16 = 15;
+const FRONT_APRON: u16 = 16;
+const ENGINE_DOOR: u16 = 17;
+const SIDE_LOUVRE: u16 = 18;
+const LIVERY_BAND: u16 = 19;
+
+/// The livery band's foot and top along the skirt, and its foot round
+/// the back (over the bumper).
+const BAND: (f64, f64) = (0.48, 0.92);
+const BAND_REAR_FOOT: f64 = 0.72;
+/// The engine bay's louvres in the side behind the rear wheel.
+const SIDE_LOUVRES: (f64, f64) = (4.2, 4.95);
+const SIDE_LOUVRE_HEIGHT: (f64, f64) = (0.48, 1.04);
+/// How far up the headlamp's rows rise at the corners, so the lamps slant
+/// up toward the sides.
+const LAMP_RISE: f64 = 0.08;
 
 /// The tail lamps' strip round the back (Rear(a)), and how far across the
 /// engine louvres over them reach.
@@ -76,8 +101,11 @@ const LOUVRE_ROUND: f64 = 0.55;
 
 /// The headlamps round the front corners: how far round (Front(a)) and
 /// how high.
-const LAMP_ROUND: (f64, f64) = (0.6, 0.9);
-const LAMP_HEIGHT: (f64, f64) = (0.58, 0.92);
+const LAMP_ROUND: (f64, f64) = (0.5, 0.95);
+const LAMP_HEIGHT: (f64, f64) = (0.68, 0.92);
+/// The headsigns' rows, and where along the kerb side the side one is.
+const SIGN_ROWS: (f64, f64) = (2.58, 2.80);
+const SIDE_SIGN: (f64, f64) = (-4.3, -3.0);
 /// The glass band's black frame along its foot and top.
 const GLASS_FOOT: f64 = 1.16;
 const GLASS_TOP: f64 = 2.45;
@@ -109,7 +137,9 @@ fn front_z(y: f64) -> f64 {
             (0.62, -6.085),
             (BELT, -6.07),
             (WINDOW_TOP, -5.965),
-            (2.58, -5.96),
+            // The brow standing out over the windscreen, round the sign.
+            (2.58, -6.03),
+            (2.80, -6.0),
             // No further back than the roof's edge can round over from:
             // its eave must stay ahead of where the roof's rows meet.
             (EAVE, -5.925),
@@ -143,6 +173,38 @@ fn half_width(y: f64) -> f64 {
         ],
         y,
     )
+}
+
+/// How far row height `y` is lifted at `zone`: the headlamp's rows rise
+/// toward the front corners (and die away along the side), so the lamps
+/// slant up toward the sides with their edges still on rows.
+fn lamp_lift(zone: Zone, y: f64) -> f64 {
+    let toward = match zone {
+        Zone::Front(a) => shell::smoothstep(0.45, 0.95, a),
+        Zone::Side(z) => 1.0 - ((z - FRONT_CORNER_END) / 0.25).clamp(0.0, 1.0),
+        Zone::Rear(_) => 0.0,
+    };
+    if toward == 0.0 {
+        return 0.0;
+    }
+    let share = curve(
+        &[
+            (0.58, 0.0),
+            (0.68, 0.35),
+            (0.78, 0.7),
+            (0.92, 1.0),
+            (1.04, 0.5),
+            (BELT, 0.0),
+        ],
+        y,
+    )
+    .max(0.0);
+    let share = if (0.58..BELT).contains(&y) {
+        share
+    } else {
+        0.0
+    };
+    LAMP_RISE * toward * share
 }
 
 /// The wheel arch's top at `z`, or nothing where there's no arch.
@@ -186,14 +248,29 @@ fn stations() -> Vec<Zone> {
         z += 0.3;
     }
     for axle in [FRONT_AXLE, REAR_AXLE] {
-        for k in 0..=16 {
-            keys.push(axle - ARCH + 2.0 * ARCH * k as f64 / 16.0);
+        for k in 0..=36 {
+            keys.push(axle - ARCH + 2.0 * ARCH * k as f64 / 36.0);
         }
         keys.extend([axle - ARCH - 0.003, axle + ARCH + 0.003]);
     }
-    for (a, b) in [FRONT_DOOR, REAR_DOOR, DRIVER_WINDOW] {
-        keys.extend([a, b, a + 0.06, b - 0.06]);
+    for (a, b) in [FRONT_DOOR, REAR_DOOR] {
+        let mid = (a + b) / 2.0;
+        keys.extend([
+            a,
+            b,
+            a + DOOR_SEAL,
+            b - DOOR_SEAL,
+            a + DOOR_FRAME,
+            b - DOOR_FRAME,
+            mid - DOOR_SPLIT,
+            mid + DOOR_SPLIT,
+            mid - DOOR_FRAME + DOOR_SEAL,
+            mid + DOOR_FRAME - DOOR_SEAL,
+        ]);
     }
+    let (a, b) = DRIVER_WINDOW;
+    keys.extend([a, b, a + 0.06, b - 0.06]);
+    keys.extend([SIDE_LOUVRES.0, SIDE_LOUVRES.1, SIDE_SIGN.0, SIDE_SIGN.1]);
     keys.extend(window_pillars().iter().flat_map(|&(a, b)| [a, b]));
     keys.retain(|&z| z > FRONT_CORNER_END && z < BACK_CORNER_START);
     keys.sort_by(f64::total_cmp);
@@ -229,7 +306,10 @@ fn grid(zones: &[Zone]) -> Grid {
         };
         let side: Vec<DVec3> = SIDE_HEIGHTS
             .iter()
-            .map(|&y| outline(zone, lift.map_or(y, |top| y.max(top))).0)
+            .map(|&y| {
+                let y = y + lamp_lift(zone, y);
+                outline(zone, lift.map_or(y, |top| y.max(top))).0
+            })
             .collect();
         let under_hub = DVec3::new(0.0, BOTTOM, hub_z(zone));
         for k in 0..UNDER_ROWS {
@@ -293,6 +373,8 @@ fn region(zones: &[Zone], i: usize, j: usize, hand: Hand) -> Option<Region> {
     match zone {
         Zone::Front(a) => Some(if mid < 0.53 {
             Region::plain(Look::BlackPlastic, BUMPER)
+        } else if mid < LAMP_HEIGHT.0 {
+            paint(FRONT_APRON)
         } else if (LAMP_HEIGHT.0..LAMP_HEIGHT.1).contains(&mid)
             && (LAMP_ROUND.0..LAMP_ROUND.1).contains(&a)
         {
@@ -310,6 +392,8 @@ fn region(zones: &[Zone], i: usize, j: usize, hand: Hand) -> Option<Region> {
             }
         } else if mid > WINDOW_TOP + 0.04 && mid < 2.80 && a < 0.78 {
             black(SIGN)
+        } else if mid < BELT && a > LAMP_ROUND.0 {
+            paint(FRONT_CORNER)
         } else {
             paint(FRONT_CAP)
         }),
@@ -319,8 +403,10 @@ fn region(zones: &[Zone], i: usize, j: usize, hand: Hand) -> Option<Region> {
             black(LAMP)
         } else if (1.6..GLASS_TOP).contains(&mid) && a < LOUVRE_ROUND {
             Region::recessed(Look::BlackPlastic, LOUVRE, 0.035, Look::BlackPlastic)
-        } else if (2.58..2.80).contains(&mid) && a < 0.4 {
+        } else if (SIGN_ROWS.0..SIGN_ROWS.1).contains(&mid) && a < 0.4 {
             black(SIGN)
+        } else if (0.78..1.6).contains(&mid) && a < LOUVRE_ROUND {
+            paint(ENGINE_DOOR)
         } else {
             paint(BACK_CAP)
         }),
@@ -337,14 +423,41 @@ fn region(zones: &[Zone], i: usize, j: usize, hand: Hand) -> Option<Region> {
                 Hand::Left => None,
             };
             if let Some((a, b)) = door {
-                let inner = z > a + 0.06 && z < b - 0.06 && (z - (a + b) / 2.0).abs() > 0.012;
-                return Some(if inner && mid > 0.42 && mid < WINDOW_TOP - 0.06 {
-                    glass(DOOR)
-                } else if mid < WINDOW_TOP {
-                    black(DOOR)
-                } else {
+                // Two leaves meeting down the middle: each a glass pane in
+                // a frame, a rubber seal round the doorway and the split.
+                let centre = (a + b) / 2.0;
+                let leaf = if z < centre { DOOR } else { DOOR_LEAF };
+                let off_centre = (z - centre).abs();
+                let frame = Region::plain(Look::WheelSteel, leaf);
+                return Some(if mid >= WINDOW_TOP {
                     paint(UPPER)
+                } else if z < a + DOOR_SEAL || z > b - DOOR_SEAL || off_centre < DOOR_SPLIT {
+                    Region::plain(Look::BlackPlastic, DOOR + 100)
+                } else if z < a + DOOR_FRAME
+                    || z > b - DOOR_FRAME
+                    || off_centre < DOOR_FRAME - DOOR_SEAL
+                    || !(0.48..=GLASS_TOP).contains(&mid)
+                {
+                    frame
+                } else {
+                    glass(leaf)
                 });
+            }
+            if hand == Hand::Right
+                && (SIDE_SIGN.0..SIDE_SIGN.1).contains(&z)
+                && (SIGN_ROWS.0..SIGN_ROWS.1).contains(&mid)
+            {
+                return Some(black(SIGN));
+            }
+            if (SIDE_LOUVRES.0..SIDE_LOUVRES.1).contains(&z)
+                && (SIDE_LOUVRE_HEIGHT.0..SIDE_LOUVRE_HEIGHT.1).contains(&mid)
+            {
+                return Some(Region::recessed(
+                    Look::BlackPlastic,
+                    SIDE_LOUVRE,
+                    0.03,
+                    Look::BlackPlastic,
+                ));
             }
             let pillar = window_pillars().iter().any(|&(a, b)| z > a && z < b);
             let windows = match hand {
@@ -352,8 +465,14 @@ fn region(zones: &[Zone], i: usize, j: usize, hand: Hand) -> Option<Region> {
                 Hand::Left => (z > DRIVER_WINDOW.0 && z < DRIVER_WINDOW.1) || (z > -4.3 && z < 5.6),
             };
             Some(if mid > BELT && mid < WINDOW_TOP && windows {
-                if pillar || !(GLASS_FOOT..=GLASS_TOP).contains(&mid) {
+                if pillar
+                    || !(GLASS_FOOT..=GLASS_TOP).contains(&mid)
+                    || (SLIDER.0..SLIDER.1).contains(&mid)
+                {
                     black(GLASS)
+                } else if mid > SLIDER.1 {
+                    // The upper sliding part, standing a little proud.
+                    Region::glass(Look::TintedGlass, GLASS_UPPER, 0.004)
                 } else {
                     glass(GLASS)
                 }
@@ -366,13 +485,35 @@ fn region(zones: &[Zone], i: usize, j: usize, hand: Hand) -> Option<Region> {
     }
 }
 
+/// The livery band on the `hand` side: a coat over the paint along the
+/// skirt and round the back, its edges on rows.
+fn livery(zones: &[Zone], i: usize, j: usize, hand: Hand) -> Option<Region> {
+    let r = region(zones, i, j, hand)?;
+    if r.look != Look::Paint || j < UNDER_ROWS {
+        return None;
+    }
+    let side_row = j - UNDER_ROWS;
+    if side_row + 1 >= SIDE_HEIGHTS.len() {
+        return None;
+    }
+    let mid = (SIDE_HEIGHTS[side_row] + SIDE_HEIGHTS[side_row + 1]) / 2.0;
+    let foot = match cell_zone(zones, i) {
+        Zone::Front(_) => return None,
+        Zone::Rear(_) => BAND_REAR_FOOT,
+        Zone::Side(_) => BAND.0,
+    };
+    (foot..BAND.1)
+        .contains(&mid)
+        .then(|| Region::sunk(Look::Livery, LIVERY_BAND, -0.0015))
+}
+
 /// The headlamps' insides on the right: two projectors in each, in
 /// chrome bowls behind the lens, and an amber indicator beside them.
 fn lamps() -> Mesh {
     let mut mesh = Mesh::default();
     let y = (LAMP_HEIGHT.0 + LAMP_HEIGHT.1) / 2.0;
-    for (a, size) in [(0.66, 1.0), (0.76, 1.0), (0.85, 0.7)] {
-        let (p, out) = outline(Zone::Front(a), y);
+    for (a, size) in [(0.6, 1.25), (0.72, 1.25), (0.86, 0.8)] {
+        let (p, out) = outline(Zone::Front(a), y + lamp_lift(Zone::Front(a), y));
         let base = p - out * 0.055;
         let scaled = |pts: &[(f64, f64)]| -> Vec<DVec2> {
             pts.iter()
@@ -395,6 +536,75 @@ fn lamps() -> Mesh {
             body,
         );
     }
+    mesh
+}
+
+/// The front plate in its holder on the bumper, and a grab handle on each
+/// door leaf beside the split.
+fn plate_and_handles() -> Mesh {
+    let mut mesh = Mesh::default();
+    let (y, z) = (0.44, front_z(0.44));
+    mesh.add(
+        Look::BlackPlastic,
+        super::trim::blob(
+            DVec3::new(0.0, y, z - 0.006),
+            [DVec3::X, DVec3::Y, DVec3::Z],
+            [0.165, 0.085, 0.008],
+            6.0,
+            20,
+        ),
+    );
+    mesh.add(
+        Look::Plate,
+        super::trim::blob(
+            DVec3::new(0.0, y, z - 0.015),
+            [DVec3::X, DVec3::Y, DVec3::Z],
+            [0.152, 0.076, 0.002],
+            8.0,
+            20,
+        ),
+    );
+    for (a, b) in [FRONT_DOOR, REAR_DOOR] {
+        let centre = (a + b) / 2.0;
+        for side in [-1.0, 1.0] {
+            let z = centre + side * 0.11;
+            let x = |y: f64| half_width(y) + 0.008;
+            let points = [
+                DVec3::new(x(0.95), 0.95, z),
+                DVec3::new(x(0.95) + 0.045, 0.98, z),
+                DVec3::new(x(1.5) + 0.045, 1.47, z),
+                DVec3::new(x(1.5), 1.5, z),
+            ];
+            mesh.add(
+                Look::WheelSteel,
+                super::wheel::beam(&points, &|_| 0.022, 0.022, DVec3::Z),
+            );
+        }
+    }
+    mesh
+}
+
+/// The slats in the engine bay's louvres behind the rear wheel, on the
+/// right.
+fn side_louvres() -> Mesh {
+    let mut slats = Body::default();
+    let mut y = SIDE_LOUVRE_HEIGHT.0 + 0.04;
+    let (z0, z1) = SIDE_LOUVRES;
+    while y < SIDE_LOUVRE_HEIGHT.1 - 0.02 {
+        crate::street_kit::shapes::add(
+            &mut slats,
+            super::trim::blob(
+                DVec3::new(half_width(y) - 0.016, y, (z0 + z1) / 2.0),
+                [DVec3::X, DVec3::Y, DVec3::Z],
+                [0.014, 0.012, (z1 - z0) / 2.0 - 0.012],
+                5.0,
+                12,
+            ),
+        );
+        y += 0.055;
+    }
+    let mut mesh = Mesh::default();
+    mesh.add(Look::Paint, slats);
     mesh
 }
 
@@ -511,7 +721,7 @@ fn wells() -> Mesh {
     let mut body = Body::default();
     let inner = 1.295 - 0.44;
     for axle in [FRONT_AXLE, REAR_AXLE] {
-        let n = 24;
+        let n = 48;
         let arc: Vec<DVec2> = (0..=n)
             .map(|k| {
                 let t = std::f64::consts::PI * k as f64 / n as f64;
@@ -533,7 +743,8 @@ fn wells() -> Mesh {
                 base + 2 * k + 3,
                 base + 2 * k + 2,
             );
-            body.indices.extend([a, b, c, a, c, d]);
+            // Wound to face down, toward the wheel.
+            body.indices.extend([a, c, b, a, d, c]);
         }
         // The inner wall, facing out toward the wheel.
         let base = body.positions.len() as u32;
@@ -654,7 +865,7 @@ fn lining(zones: &[Zone], grid: &Grid, hand: Hand) -> Mesh {
         }
         Some(match j {
             j if j < UNDER_ROWS => Look::Carpet,
-            j if j < UNDER_ROWS + 18 => Look::InteriorPlastic,
+            j if j < UNDER_ROWS + 20 => Look::InteriorPlastic,
             _ => Look::Headliner,
         })
     })
@@ -678,6 +889,12 @@ pub fn body() -> Mesh {
     mesh.extend(mirrors.mirrored_too());
     mesh.extend(wipers);
     let left = skin(&grid, |i, j| region(&zones, i, j, Hand::Left));
+    mesh.extend(skin(&grid, |i, j| livery(&zones, i, j, Hand::Right)));
+    for (look, body) in &skin(&grid, |i, j| livery(&zones, i, j, Hand::Left)).bodies {
+        mesh.add(*look, mirror(body));
+    }
+    mesh.extend(plate_and_handles());
+    mesh.extend(side_louvres().mirrored_too());
     for (look, body) in &left.bodies {
         mesh.add(*look, mirror(body));
     }
@@ -710,6 +927,35 @@ pub fn body() -> Mesh {
         paint.pieces = vec![hull];
     }
     mesh
+}
+
+/// The headsigns: over the windscreen, on the kerb side over the first
+/// windows behind the front door, and over the back, each on its black
+/// panel and standing just off it.
+fn signs() -> Vec<SignSpot> {
+    let y = (SIGN_ROWS.0 + SIGN_ROWS.1) / 2.0;
+    let height = SIGN_ROWS.1 - SIGN_ROWS.0 - 0.03;
+    let (side_from, side_to) = SIDE_SIGN;
+    vec![
+        SignSpot {
+            name: "HeadsignFront",
+            at: DVec3::new(0.0, y, front_z(y) - 0.008),
+            size: (1.9, height),
+            yaw: 0.0,
+        },
+        SignSpot {
+            name: "HeadsignSide",
+            at: DVec3::new(half_width(y) + 0.008, y, (side_from + side_to) / 2.0),
+            size: (side_to - side_from - 0.06, height),
+            yaw: -90.0,
+        },
+        SignSpot {
+            name: "HeadsignRear",
+            at: DVec3::new(0.0, y, back_z(y) + 0.008),
+            size: (1.0, height),
+            yaw: 180.0,
+        },
+    ]
 }
 
 /// The city bus, made.
@@ -754,6 +1000,12 @@ pub fn city_bus() -> Vehicle {
         lights: Vec::new(),
         exit: DVec3::new(1.9, 0.0, -5.0),
         mass: 13000.0,
+        signs: signs(),
+        attributes: vec![
+            ("DoorsOpen", axcenity_core::Value::String("None".into())),
+            ("Kneel", axcenity_core::Value::Bool(false)),
+            ("PosedBy", axcenity_core::Value::String(String::new())),
+        ],
     }
 }
 

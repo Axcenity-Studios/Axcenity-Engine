@@ -12,13 +12,17 @@ use axcenity_core::{ClassName, Color3, InstanceId, Value, Vector3, World};
 use axcenity_mesh_edit::MaterialMaps;
 use glam::{DQuat, DVec3};
 
-use super::{Look, Mesh, PAINT, UPHOLSTERY, Vehicle, units};
+use super::{LIVERY, Look, Mesh, PAINT, UPHOLSTERY, Vehicle, units};
 use crate::street_kit::m;
 
 /// The model files a vehicle is drawn from, by file name.
 pub const BODY_FILE: &str = "Body.glb";
 pub const WHEEL_FILE: &str = "Wheel.glb";
 pub const STEERING_FILE: &str = "SteeringWheel.glb";
+/// A sign's file: its plate, a centimetre thick, its face to -Z.
+pub fn sign_file(name: &str) -> String {
+    format!("{name}.glb")
+}
 
 /// The body's paint in its file: white, so the `Paint` SurfaceAppearance's
 /// Color is the colour it's drawn.
@@ -183,7 +187,7 @@ fn objects(mesh: &Mesh, name: &str) -> Vec<(String, Vec<Primitive>)> {
 /// The vehicle's model files, by name ([`BODY_FILE`], [`WHEEL_FILE`],
 /// [`STEERING_FILE`]): `.glb` bytes, each centred on its middle (the
 /// wheel on its axle).
-pub fn files(vehicle: &Vehicle) -> Vec<(&'static str, Vec<u8>)> {
+pub fn files(vehicle: &Vehicle) -> Vec<(String, Vec<u8>)> {
     let (body_middle, _) = bounds(&vehicle.body);
     let (steering, _) = upright_steering_wheel(vehicle);
     let (steering_middle, _) = bounds(&steering);
@@ -194,14 +198,32 @@ pub fn files(vehicle: &Vehicle) -> Vec<(&'static str, Vec<u8>)> {
     let glb = |mesh: &Mesh, name: &str| {
         axcenity_mesh_edit::write_objects_glb(&objects(mesh, name), &maps)
     };
-    vec![
-        (BODY_FILE, glb(&moved(&vehicle.body, -body_middle), "Body")),
-        (WHEEL_FILE, glb(&wheel_centred(vehicle), "Wheel")),
+    let mut files = vec![
         (
-            STEERING_FILE,
+            BODY_FILE.to_owned(),
+            glb(&moved(&vehicle.body, -body_middle), "Body"),
+        ),
+        (WHEEL_FILE.to_owned(), glb(&wheel_centred(vehicle), "Wheel")),
+        (
+            STEERING_FILE.to_owned(),
             glb(&moved(&steering, -steering_middle), "SteeringWheel"),
         ),
-    ]
+    ];
+    for sign in &vehicle.signs {
+        let mut plate = Mesh::default();
+        plate.add(
+            Look::GlossBlack,
+            crate::vehicles::trim::blob(
+                DVec3::ZERO,
+                [DVec3::X, DVec3::Y, DVec3::Z],
+                [sign.size.0 / 2.0, sign.size.1 / 2.0, 0.005],
+                12.0,
+                8,
+            ),
+        );
+        files.push((sign_file(sign.name), glb(&plate, sign.name)));
+    }
+    files
 }
 
 /// The wheel moved so its box's middle is on its axle (across, the brake
@@ -291,6 +313,58 @@ pub fn build(world: &mut World, vehicle: &Vehicle, folder: &str, at: Vector3) ->
             ("ClearCoatRoughness", Value::Number(0.04)),
         ],
     );
+    // A livery band, where the body has one: its own colour to set.
+    if vehicle
+        .body
+        .bodies
+        .iter()
+        .any(|(look, _)| *look == Look::Livery)
+    {
+        make(
+            world,
+            ClassName::SurfaceAppearance,
+            "Livery",
+            body,
+            vec![
+                (
+                    "MaterialName",
+                    Value::String(Look::Livery.name().to_owned()),
+                ),
+                ("Color", Value::Color3(LIVERY)),
+                ("ClearCoat", Value::Number(1.0)),
+                ("ClearCoatRoughness", Value::Number(0.04)),
+            ],
+        );
+    }
+    // The signs: flat parts welded on, for a script to show a route on.
+    for sign in &vehicle.signs {
+        let part = make(
+            world,
+            ClassName::MeshPart,
+            sign.name,
+            model,
+            vec![
+                ("MeshId", file(&sign_file(sign.name))),
+                (
+                    "Size",
+                    Value::Vector3(v3(units_of(DVec3::new(sign.size.0, sign.size.1, 0.01)))),
+                ),
+                ("Position", Value::Vector3(place(sign.at))),
+                (
+                    "Orientation",
+                    Value::Vector3(Vector3::new(0.0, sign.yaw as f32, 0.0)),
+                ),
+                ("Anchored", Value::Bool(false)),
+                ("CanCollide", Value::Bool(false)),
+            ],
+        );
+        weld(world, body, part, &format!("{}Weld", sign.name));
+    }
+    for (name, value) in &vehicle.attributes {
+        world
+            .set_attribute(model, name, Some(value.clone()))
+            .expect("a plain attribute");
+    }
     // The steering wheel: unwelded and anchored, as a wheel's part is, so
     // the driver's seat turns it as the car steers (its file's Z is the
     // column, tipped back here to where it's held).

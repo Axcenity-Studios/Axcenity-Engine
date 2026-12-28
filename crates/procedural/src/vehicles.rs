@@ -69,6 +69,9 @@ pub enum Look {
     AmberLens,
     /// A truck wheel's painted steel rim and hub.
     WheelSteel,
+    /// A livery band's paint: named `Livery`, so a SurfaceAppearance can
+    /// recolour it.
+    Livery,
     /// Bright metal trim.
     Chrome,
     /// Tyre rubber.
@@ -106,7 +109,7 @@ pub enum Look {
 }
 
 impl Look {
-    pub const ALL: [Look; 32] = [
+    pub const ALL: [Look; 33] = [
         Look::Paint,
         Look::GlossBlack,
         Look::BlackPlastic,
@@ -122,6 +125,7 @@ impl Look {
         Look::TailGlow,
         Look::AmberLens,
         Look::WheelSteel,
+        Look::Livery,
         Look::Chrome,
         Look::Tyre,
         Look::Alloy,
@@ -159,6 +163,7 @@ impl Look {
             Look::TailGlow => "TailGlow",
             Look::AmberLens => "AmberLens",
             Look::WheelSteel => "WheelSteel",
+            Look::Livery => "Livery",
             Look::Chrome => "Chrome",
             Look::Tyre => "Tyre",
             Look::Alloy => "Alloy",
@@ -221,7 +226,7 @@ impl Look {
             Look::Seam => solid(rgb(0.04, 0.04, 0.043), 0.0, 0.9),
             Look::SeamShade => see_through(rgb(0.01, 0.01, 0.012), 0.5, 0.9),
             Look::Glass => see_through(rgb(0.09, 0.115, 0.115), 0.45, 0.02),
-            Look::TintedGlass => see_through(rgb(0.02, 0.025, 0.026), 0.86, 0.02),
+            Look::TintedGlass => see_through(rgb(0.012, 0.014, 0.016), 0.95, 0.02),
             Look::HeadLens => see_through(rgb(0.85, 0.88, 0.9), 0.06, 0.01),
             Look::TailLens => see_through(rgb(0.55, 0.02, 0.03), 0.78, 0.04),
             Look::LampChrome => solid(rgb(0.86, 0.87, 0.88), 1.0, 0.12),
@@ -229,6 +234,15 @@ impl Look {
             Look::TailGlow => glowing(rgb(0.6, 0.02, 0.02), 0.6, 0.4),
             Look::AmberLens => see_through(rgb(0.85, 0.42, 0.04), 0.7, 0.04),
             Look::WheelSteel => solid(rgb(0.7, 0.71, 0.72), 0.55, 0.34),
+            Look::Livery => ModelMaterial {
+                clear_coat: Some(ClearCoat {
+                    strength: 1.0,
+                    roughness: 0.04,
+                }),
+                // White in the file, like Paint: its SurfaceAppearance's
+                // Color is the colour drawn.
+                ..solid(lin(paint), 0.0, 0.35)
+            },
             Look::Chrome => solid(rgb(0.9, 0.9, 0.91), 1.0, 0.08),
             Look::Tyre => solid(rgb(0.035, 0.035, 0.037), 0.0, 0.88),
             Look::Alloy => ModelMaterial {
@@ -368,6 +382,18 @@ pub struct SeatSpot {
     pub driver: bool,
 }
 
+/// A flat sign on the body for a script to show a route on (a bus's
+/// headsigns): its name, its face's middle, its width and height
+/// (metres), and which way it faces (degrees about Y; 0 faces -Z, the
+/// front).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SignSpot {
+    pub name: &'static str,
+    pub at: DVec3,
+    pub size: (f64, f64),
+    pub yaw: f64,
+}
+
 /// A built-in vehicle, made: its body (with its cabin), one wheel (the
 /// right front, its axle along X, its outer face toward +X), the steering
 /// wheel to turn with the steering, and where everything goes.
@@ -395,6 +421,11 @@ pub struct Vehicle {
     pub exit: DVec3,
     /// The body's mass, kilograms.
     pub mass: f64,
+    /// Its signs, each its own part welded on.
+    pub signs: Vec<SignSpot>,
+    /// Attributes the Model starts with (a bus's DoorsOpen, Kneel and
+    /// PosedBy, for scripts that run it).
+    pub attributes: Vec<(&'static str, axcenity_core::Value)>,
 }
 
 /// A built-in vehicle's row: its name, a line on it, and how it's made.
@@ -429,3 +460,5 @@ pub fn make(name: &str) -> Option<Vehicle> {
 /// The default paint and upholstery: a deep metallic blue, warm grey seats.
 pub const PAINT: Color3 = Color3::new(0.11, 0.2, 0.34);
 pub const UPHOLSTERY: Color3 = Color3::new(0.52, 0.49, 0.44);
+/// The default livery band: a deep teal of our own.
+pub const LIVERY: Color3 = Color3::new(0.0, 0.28, 0.27);
