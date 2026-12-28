@@ -3,14 +3,20 @@
 //! Teal) calling at both, then pictures of Elm Park's pylon and arrival
 //! board while editing, a click on the pylon (which selects the line that
 //! made it), Run (F8, so the fly camera stays the view) and the board
-//! again counting down, then Stop. Writes `line-signs-result.txt` with
-//! what each board's screen showed while editing, running and after:
+//! again counting down, then Stop. Trains come every 2 minutes, so while
+//! it runs it waits for a platform's announcement and takes its picture
+//! with the caption. When a voice is installed (`AXCENITY_VOICES_TEST_DIR`
+//! naming the editor's Voices folder) it first makes the voice lines and
+//! copies them, with the chimes, into `voice-lines/` beside the pictures.
+//! Writes `line-signs-result.txt` with what each board's screen showed
+//! while editing, running and after, and what was announced:
 //!
 //! `AXCENITY_SNAPSHOTS=<folder> TOUR_ONLY=line_signs cargo test -p axcenity-editor --bin axcenity-editor guide_steps -- --ignored`
 
 use super::*;
 use axcenity_core::{ClassName, Color3, EnumItem, InstanceId, Value, Vector3, World};
 use axcenity_procedural::PathPreset;
+use axcenity_procedural::transit::announce::{self, Chime};
 use axcenity_render::glam::Vec3;
 use std::fmt::Write as _;
 
@@ -54,6 +60,7 @@ fn line(world: &mut World, name: &str, badge: &str, color: Color3, xs: &[f32]) {
         ("LineName", Value::String(name.to_owned())),
         ("Badge", Value::String(badge.to_owned())),
         ("LineColor", Value::Color3(color)),
+        ("Every", Value::Number(2.0)),
     ] {
         world.set_property(line, key, value).unwrap();
     }
@@ -87,6 +94,83 @@ fn count(world: &World, name: &str) -> usize {
         .into_iter()
         .filter(|&id| world.get(id).is_some_and(|p| p.name() == name))
         .count()
+}
+
+/// The captions of the Sounds called `name` playing in `world`.
+fn playing(world: &World, name: &str) -> Vec<String> {
+    world
+        .all_below(world.workspace(), |c| c == ClassName::Sound)
+        .into_iter()
+        .filter_map(|id| {
+            let sound = world.get(id)?;
+            let on = matches!(sound.property("Playing"), Some(Value::Bool(true)));
+            (sound.name() == name && on).then(|| match sound.property("Caption") {
+                Some(Value::String(text)) => text.clone(),
+                _ => String::new(),
+            })
+        })
+        .collect()
+}
+
+/// Waits in real time, a frame each tenth of a second, until `done` or
+/// `most` seconds have gone; the seconds it took, or `None`.
+fn wait_for(f: &mut Flow, most: f64, done: impl Fn(&EditorApp) -> bool) -> Option<f64> {
+    let started = std::time::Instant::now();
+    while started.elapsed().as_secs_f64() < most {
+        if done(&f.app) {
+            return Some(started.elapsed().as_secs_f64());
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100));
+        f.input(Vec::new());
+    }
+    None
+}
+
+/// Makes the voice lines when a voice is installed and copies them, with
+/// the chimes, into `voice-lines/`.
+fn voice_lines(f: &mut Flow, report: &mut String) {
+    let into = f.out.join("voice-lines");
+    std::fs::create_dir_all(&into).unwrap();
+    for (chime, name) in [(Chime::Attention, "attention"), (Chime::Doors, "doors")] {
+        std::fs::write(
+            into.join(format!("chime-{name}.wav")),
+            announce::chime_wav(chime),
+        )
+        .unwrap();
+    }
+    let started = std::time::Instant::now();
+    f.app.make_voice_lines();
+    while f.app.transit.voices.busy() && started.elapsed().as_secs() < 1800 {
+        f.app.follow_voice_lines();
+        std::thread::sleep(std::time::Duration::from_millis(200));
+    }
+    let voices = &f.app.transit.voices;
+    let _ = writeln!(
+        report,
+        "voice lines made: {} of {} in {:.0} s{}",
+        voices.made,
+        voices.total,
+        started.elapsed().as_secs_f64(),
+        voices
+            .problem
+            .as_ref()
+            .map(|why| format!(" ({why})"))
+            .unwrap_or_default()
+    );
+    let Some(folder) = f.app.project.as_ref().map(|p| p.folder.clone()) else {
+        return;
+    };
+    let mut list = String::new();
+    for words in announce::all_words(&f.app.world) {
+        let file = announce::voice_file(&words);
+        let made = folder.join(&file);
+        if made.is_file() {
+            let name = made.file_name().unwrap();
+            std::fs::copy(&made, into.join(name)).unwrap();
+            let _ = writeln!(list, "{}\t{words}", name.to_string_lossy());
+        }
+    }
+    std::fs::write(into.join("lines.txt"), list).unwrap();
 }
 
 /// Where Elm Park's pylon stands, and a board on its far platform.
@@ -172,6 +256,7 @@ pub(super) fn line_signs(flow: &FlowFn) {
         f.shot("board-editing", &[]);
         let editing = screens(&f.app.world);
         let _ = writeln!(report, "editing, screens show {editing:?}");
+        voice_lines(f, &mut report);
 
         // Run: the game goes, the fly camera stays where it is.
         f.key(egui::Key::F8);
@@ -202,6 +287,42 @@ pub(super) fn line_signs(flow: &FlowFn) {
             "screens counting down: {counting} of {}",
             running.len()
         );
+
+        // A train every 2 minutes: wait for a platform's announcement where
+        // the camera hears it, then its picture once the voice has begun.
+        let heard = wait_for(f, 300.0, |app| {
+            app.play
+                .as_ref()
+                .is_some_and(|play| !play.captions().is_empty())
+        });
+        match heard {
+            Some(secs) => {
+                let _ = writeln!(report, "first announcement heard after {secs:.0} s");
+                wait_for(f, announce::VOICE_AFTER + 0.6, |_| false);
+                f.draw(2);
+                f.rest();
+                f.shot("announcement", &[]);
+                let world = f.app.play.as_ref().map(|play| play.server().world());
+                let _ = writeln!(
+                    report,
+                    "announcement captions {:?}, chimes playing {:?}, voices playing {:?}",
+                    f.app
+                        .play
+                        .as_ref()
+                        .map(|play| play.captions())
+                        .unwrap_or_default(),
+                    world
+                        .map(|w| playing(w, "PlatformSpeaker"))
+                        .unwrap_or_default(),
+                    world
+                        .map(|w| playing(w, "PlatformVoice"))
+                        .unwrap_or_default(),
+                );
+            }
+            None => {
+                let _ = writeln!(report, "MISSING: no announcement heard in 300 s");
+            }
+        }
 
         f.click_in("Stop", top());
         f.draw(6);
