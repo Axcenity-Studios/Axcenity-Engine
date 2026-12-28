@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "terrain"
+title = "Standing utility poles are guyed at the ends of a line and its corners"
+details = "Utility poles that stand on their own, a road's separate poles and the ones you place from the Street kit, now get guy wires as drawn poles always had: at each end of a line and where the line turns a corner, pulling against the lines to an anchor in the ground with its yellow guard. Moving a pole re-guys its neighbours, and a pole with no lines has no guy."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

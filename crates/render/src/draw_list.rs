@@ -2269,6 +2269,43 @@ pub struct Light {
     /// the camera do, as the graphics settings allow. A spot light's
     /// shadows are its cone's.
     pub point_shadows: Option<PointShadows>,
+    /// Which surfaces show its highlight: [`Highlights::Everywhere`], as a
+    /// real lamp, unless a studio splits a face's light from the eyes'
+    /// catchlight.
+    pub highlights: Highlights,
+}
+
+/// Which surfaces show a lamp's highlight. A portrait's big softbox lights
+/// the face well but shows in each eye as a big square; a photographer
+/// gives the eyes a small round catchlight of their own. So the softbox can
+/// keep out of mirror-like surfaces, and a small lamp can light nothing but
+/// a highlight on them. Mirror-like is roughness below about 0.2
+/// (`MIRROR_ROUGHNESS` in lighting.wgsl): an eye (0.08), polished stone or
+/// glass, not skin, cloth or hair (0.45 and up). Only surfaces see the
+/// difference: fog, bounced light and the path tracer take the lamp as it
+/// is, or not at all for [`Highlights::MirrorsOnly`].
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Highlights {
+    /// On every surface, as a real lamp's.
+    #[default]
+    Everywhere,
+    /// Not on mirror-like surfaces: it lights them as it did, without its
+    /// reflection, and shines on rougher ones as before.
+    NotOnMirrors,
+    /// Only its reflection in mirror-like surfaces, and no other light: a
+    /// catchlight.
+    MirrorsOnly,
+}
+
+impl Highlights {
+    /// How lighting.wgsl reads it (`Light.shadow.w`).
+    pub(crate) fn code(self) -> f32 {
+        match self {
+            Highlights::Everywhere => 0.0,
+            Highlights::NotOnMirrors => 1.0,
+            Highlights::MirrorsOnly => 2.0,
+        }
+    }
 }
 
 /// The rectangle a rect light shines from, like a window or a softbox.
@@ -2949,6 +2986,15 @@ pub trait TextureSource: Send + Sync {
     fn bc7_levels(&self) -> &[Vec<u8>] {
         &[]
     }
+    /// The `level`th of [`bc7_levels`](Self::bc7_levels) decoded to RGBA
+    /// like [`rgba`](Self::rgba), and not kept: the renderer reads a leaf
+    /// cut-out's levels with it, on a thread of its own, to keep its
+    /// coverage as it's drawn smaller (`renderer/cut_out_levels.rs`).
+    /// `None` (the default) when it can't, and the renderer works the levels
+    /// out from [`rgba`](Self::rgba) instead.
+    fn bc7_level_rgba(&self, _level: usize) -> Option<Vec<u8>> {
+        None
+    }
     /// A normal map's mip levels made ahead in BC5 blocks, red and green
     /// only, like [`bc7_levels`](Self::bc7_levels) otherwise. Blue is
     /// worked out from them when drawn (`MapsUniform::specular`'s y), so
@@ -3065,6 +3111,11 @@ pub struct Material {
     /// How much light from behind passes through it, from 0 (none) to 1,
     /// for thin things like leaves. Only the standard shading has it.
     pub translucency: f32,
+    /// What lets light through (`translucency` above 0) is thin cloth (an
+    /// awning, a blind, a lampshade: a material file's `translucency`), lit
+    /// as a drape is whether or not it hangs, never as a leaf: no crown,
+    /// no leaf green in the light through it, no Season.
+    pub thin_cloth: bool,
     /// A leaf (`translucency` above 0) with a sheen of its own, such as
     /// ivy: lit as a leaf even when it hangs, at its own roughness rather
     /// than a leaf's least.
@@ -3503,6 +3554,7 @@ impl Default for Material {
             terrain_blend: 0.0,
             shading: Shading::Standard,
             translucency: 0.0,
+            thin_cloth: false,
             glossy_leaf: false,
             evergreen: false,
             season_shift: 0.0,

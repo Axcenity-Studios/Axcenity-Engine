@@ -719,16 +719,19 @@ impl EditorApp {
                 files.mesh_id
             ));
         }
-        self.insert_named(
-            Insertable::Tree,
-            near,
-            "Tree",
-            vec![
-                ("MeshId", Value::String(files.mesh_id)),
-                ("Size", Value::Vector3(files.size)),
-                ("Anchored", Value::Bool(true)),
-            ],
-        );
+        let mut properties = vec![
+            ("MeshId", Value::String(files.mesh_id)),
+            ("Size", Value::Vector3(files.size)),
+            ("Anchored", Value::Bool(true)),
+        ];
+        // From a shortcut or the command palette with the mouse over the
+        // Scene view: on the ground under it (the tools plan's step 11).
+        if let Some(spot) = self.viewport.spawn_spot_under_mouse(&self.world) {
+            let size = axcenity_render::glam::Vec3::new(files.size.x, files.size.y, files.size.z);
+            let at = crate::spawning::center(spot, size, |v| (v * 1000.0).round() / 1000.0 + 0.0);
+            properties.push(("Position", Value::Vector3(Vector3::new(at.x, at.y, at.z))));
+        }
+        self.insert_named(Insertable::Tree, near, "Tree", properties);
     }
 
     /// Inserts a tree of `species`: Insert > Nature's species list.

@@ -237,6 +237,24 @@ impl ObjectViewer {
         shown
     }
 
+    /// Shows a copy of `id` from `world` as [`show_instance`](Self::show_instance)
+    /// does, but keeps the camera where it is when something is already on
+    /// show, as [`show_model_again`](Self::show_model_again) does: for an
+    /// object made again as its settings change (the Roads panel's picture
+    /// of the next road).
+    pub fn show_instance_again(&mut self, world: &World, id: InstanceId) -> bool {
+        if self.is_empty() {
+            return self.show_instance(world, id);
+        }
+        let (view, reach) = (self.view, self.reach);
+        let shown = self.show_instance(world, id);
+        self.view = view;
+        if shown && (self.reach / reach - 1.0).abs() > REFIT_CHANGE {
+            self.frame();
+        }
+        shown
+    }
+
     /// Shows `subject` (whose Workspace holds the object), framed.
     fn take(&mut self, subject: World, title: String) -> bool {
         let Some((low, high)) = parts_box(&subject) else {

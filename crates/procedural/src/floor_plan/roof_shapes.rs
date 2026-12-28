@@ -98,17 +98,28 @@ pub fn has_gable_feet(shape: RoofShape) -> bool {
     )
 }
 
-/// The gable ends `shape` has anywhere (at the foot or higher up), of
-/// `outline`'s edges.
-pub(super) fn gable_edges(shape: RoofShape, outline: &[Vec2]) -> Vec<bool> {
-    match shape {
+/// The gable ends `roof`'s shape has anywhere (at the foot or higher
+/// up), of `outline`'s edges: the ones chosen by hand (`GableEnds`,
+/// [`super::drawn_roofs::chosen_ends`]), else its short ends.
+pub(super) fn gable_edges(roof: &Roof, outline: &[Vec2]) -> Vec<bool> {
+    let ends = match roof.shape {
         RoofShape::Gable
         | RoofShape::Gambrel
         | RoofShape::Saltbox
         | RoofShape::ClippedGable
-        | RoofShape::DutchGable => gable_ends(outline),
+        | RoofShape::DutchGable => match &roof.gable_points {
+            Some(points) => super::drawn_roofs::chosen_ends(outline, points),
+            None => gable_ends(outline),
+        },
         _ => vec![false; outline.len()],
-    }
+    };
+    // An edge against a wall it rises to is an end on every shape: its
+    // slope climbs to the wall there (`roof_joins.rs`).
+    let against = super::roof_joins::against_edges(roof, outline);
+    ends.iter()
+        .zip(against)
+        .map(|(&end, wall)| end || wall)
+        .collect()
 }
 
 /// The speeds of `outline`'s edges for `shape` with gable `ends`: 0 for

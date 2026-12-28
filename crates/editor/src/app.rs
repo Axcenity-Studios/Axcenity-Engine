@@ -36,6 +36,7 @@ mod assets;
 mod assistant;
 mod assistant_settings;
 mod autorecover;
+mod awning_canvas;
 mod behavior_trees;
 mod block_undo;
 mod bookmarks;
@@ -82,6 +83,7 @@ mod guides;
 mod headset_play;
 pub(crate) mod import_presets;
 mod input_settings;
+mod lane_lines;
 mod layers;
 mod layouts;
 mod levels;
@@ -103,6 +105,12 @@ mod nav_overlay;
 mod next_step;
 mod open;
 mod openers;
+mod opening_canopies;
+#[cfg(test)]
+mod opening_canopies_tests;
+mod opening_surrounds;
+#[cfg(test)]
+mod opening_surrounds_tests;
 mod opening_tops;
 #[cfg(test)]
 mod opening_tops_tests;
@@ -122,13 +130,17 @@ mod probe_fill;
 mod probes;
 mod project_materials;
 mod project_upgrade;
+mod point_keys;
 mod road_ground;
+mod road_reshape;
+mod road_segments;
 mod pull;
 mod quantities;
 mod review_kit;
 mod roadside_materials;
 mod roof_coverings;
 mod roof_trim_rows;
+mod plan_vents;
 mod save_template;
 mod scatter_pane;
 mod search;
@@ -170,7 +182,11 @@ mod plan_drawing;
 mod plan_drawn_roofs;
 mod stair_pictures;
 mod stair_styles;
+// Stair handles and railings at creation.
+mod new_railings;
+mod stair_handles;
 mod plan_elevations;
+mod plan_ghost;
 mod plan_gutters;
 mod plan_gutter_pieces;
 mod plan_materials;
@@ -179,9 +195,12 @@ mod plan_presets;
 mod plan_print;
 mod plan_sheet;
 mod porch_options;
+mod intersections;
 mod road_kinds;
 mod road_panel;
+mod road_pick;
 mod road_pictures;
+mod road_preview;
 pub(crate) mod ribbon_pictures;
 mod roads;
 mod sketches;
@@ -208,6 +227,7 @@ mod toolbox;
 mod tree_ops;
 mod trees;
 mod utility_line;
+mod transit_lines;
 mod vehicles;
 mod wall_finishes;
 pub(crate) use organize::{PUT_BACK_FLAG, put_back_from_command_line};
@@ -617,6 +637,12 @@ pub struct EditorApp {
     measure_tool: Option<measure::MeasureTool>,
     /// A road point being dragged, held as one step with its ground.
     road_drag: Option<road_ground::RoadDrag>,
+    /// Selected Spline points being moved by the arrow keys, until the
+    /// keys stop (`app/point_keys.rs`).
+    point_nudge: Option<point_keys::PointNudge>,
+    /// The selected stretches of the Spline being edited, by their start
+    /// points (`road_segments.rs`).
+    spline_segments: Vec<InstanceId>,
     /// The Pull tool, while it's on (`app/pull.rs`).
     pull_tool: Option<pull::PullTool>,
     /// A solid being made or changed from a sketch, until it's kept or
@@ -639,17 +665,40 @@ pub struct EditorApp {
     road_tool: Option<axcenity_procedural::PathPreset>,
     /// The Utility line tool's roads while it's on (`app/utility_line.rs`).
     utility_line: Option<Vec<crate::viewport::utility_line::RoadSide>>,
+    /// The Lines panel's Add stops and the edited line's route as the
+    /// Scene view draws it (`app/transit_lines.rs`).
+    transit: transit_lines::TransitLines,
     /// The road the Draw Road tool is laying as it's drawn (its
     /// TerrainPath), while more legs may come.
     laying_road: Option<InstanceId>,
     /// The options the next road is drawn with (the Roads panel).
     road_options: road_panel::RoadOptions,
+    /// A junction clicked in the Scene view that has no Intersection yet
+    /// (`app/intersections.rs`), and the intersection settings copied.
+    picked_junction: Option<axcenity_procedural::intersections::Junction>,
+    copied_intersection: Option<Vec<(&'static str, Value)>>,
+    /// The junction last shown, by the world's revision and the
+    /// Intersection selected, as working it out reads every road.
+    /// A junction's corner handle being dragged (`app/intersections.rs`).
+    corner_drag: Option<intersections::CornerDrag>,
+    /// The handles on the shown junction's corners, this frame.
+    corner_handles: Vec<axcenity_plugins::Handle>,
+    junction_cache: Option<(
+        u64,
+        Option<InstanceId>,
+        Option<axcenity_procedural::intersections::Junction>,
+    )>,
+    /// The Roads panel's 3D picture of the next road (`app/road_preview.rs`).
+    road_preview: road_preview::RoadPreview,
     /// The user's own road kinds and the project's (`app/road_kinds.rs`),
     /// the one the Roads panel's options are of, its Name and picture
     /// dialog while it's open, the one asked to be deleted, and the one
     /// whose roads may be updated after a change.
     road_kinds: road_kinds::RoadKinds,
     road_kind: Option<String>,
+    /// The surface look of the road whose options were copied (or picked
+    /// with Alt+click), for roads drawn while the options are still those.
+    road_variant: Option<(road_panel::RoadOptions, String)>,
     road_kind_draft: Option<road_kinds::KindDraft>,
     road_kind_deleting: Option<String>,
     road_kind_update: Option<String>,
@@ -657,6 +706,9 @@ pub struct EditorApp {
     road_draw: road_panel::RoadDrawSettings,
     /// The roads in the edited world that the Draw Road tool snaps to.
     road_lines: road_panel::RoadLines,
+    /// The selected road's painted lines, and the stretches of them picked
+    /// (`app/lane_lines.rs`).
+    lane_lines: lane_lines::LanePicker,
     /// The Clearances overlay's marks, while it's on (`app/clearances.rs`).
     clearances: Option<clearances::ClearanceCache>,
     /// How the Scene view is cut open (Model > Measure > Section), if it
@@ -816,6 +868,12 @@ pub struct EditorApp {
     terrain: TerrainStudio,
     /// The Grade tool's hover and preview (`app/terrain/grading.rs`).
     grade_view: terrain::GradeView,
+    /// The River tool's hover and preview (`app/terrain/rivers.rs`).
+    river_view: terrain::RiverView,
+    /// The Tunnel Mouth tool's hover and preview (`app/terrain/mouths.rs`).
+    mouth_view: terrain::MouthView,
+    /// The Coast tool's hover and preview (`app/terrain/coasts.rs`).
+    coast_view: terrain::CoastView,
     /// Environment Weather Inspector state (custom profiles & surface mask brush).
     weather_ui: crate::weather_inspector::WeatherInspectorState,
     /// The Paint Surfaces brush (scene paint).
@@ -1059,7 +1117,9 @@ impl DockViewer<'_> {
             Pane::Sketch => self.app.sketch_pane(ui),
             Pane::PhysicsDrop => self.app.physics_drop_pane(ui),
             Pane::Section => self.app.section_pane(ui),
+            Pane::LaneLines => self.app.lane_lines_pane(ui),
             Pane::Roads => self.app.road_pane(ui),
+            Pane::Lines => self.app.lines_pane(ui),
             Pane::Quantities => self.app.quantities_pane(ui),
             Pane::Layers => self.app.layers_pane(ui),
             Pane::Levels => self.app.levels_pane(ui),
@@ -1576,6 +1636,8 @@ impl EditorApp {
             constraint_tool: None,
             measure_tool: None,
             road_drag: None,
+            point_nudge: None,
+            spline_segments: Vec::new(),
             pull_tool: None,
             shaping: None,
             tool_menus_wanted: HashMap::new(),
@@ -1584,15 +1646,24 @@ impl EditorApp {
             guide_tool: None,
             road_tool: None,
             utility_line: None,
+            transit: transit_lines::TransitLines::default(),
             laying_road: None,
             road_options: road_panel::RoadOptions::default(),
+            picked_junction: None,
+            copied_intersection: None,
+            junction_cache: None,
+            corner_drag: None,
+            corner_handles: Vec::new(),
+            road_preview: road_preview::RoadPreview::default(),
             road_kinds: road_kinds::RoadKinds::default(),
             road_kind: None,
+            road_variant: None,
             road_kind_draft: None,
             road_kind_deleting: None,
             road_kind_update: None,
             road_draw: road_panel::RoadDrawSettings::default(),
             road_lines: road_panel::RoadLines::default(),
+            lane_lines: lane_lines::LanePicker::default(),
             clearances: None,
             section: None,
             quantities: Default::default(),
@@ -1660,6 +1731,9 @@ impl EditorApp {
             ui_designer: Box::default(),
             terrain: TerrainStudio::default(),
             grade_view: terrain::GradeView::default(),
+            river_view: terrain::RiverView::default(),
+            mouth_view: terrain::MouthView::default(),
+            coast_view: terrain::CoastView::default(),
             weather_ui: crate::weather_inspector::WeatherInspectorState::default(),
             surface_brush: crate::surface_brush::SurfaceBrush::default(),
             dropper: Default::default(),
@@ -2886,7 +2960,8 @@ impl EditorApp {
             let dropped = clicked
                 .part
                 .is_some_and(|part| self.material_dropper_clicked(part));
-            if !dropped {
+            if !dropped && !(self.tool == Tool::Select && self.junction_clicked(&clicked)) {
+                self.picked_junction = None;
                 self.select_clicked(clicked.part, clicked.modifiers, None, clicked.keep_group);
             }
             // The panels were already drawn this frame, so draw again to
@@ -2929,6 +3004,13 @@ impl EditorApp {
             self.road_action(action);
             ctx.request_repaint();
         }
+        if let Some(action) = output.lane_line.take() {
+            self.lane_line_action(action);
+            ctx.request_repaint();
+        }
+        if let Some(action) = output.line_tool.take() {
+            self.line_tool_action(action);
+        }
         if let Some(action) = output.utility_line.take() {
             self.utility_line_action(action);
             ctx.request_repaint();
@@ -2949,7 +3031,11 @@ impl EditorApp {
             self.plugin_mouse(mouse);
         }
         if let Some(moved) = output.plugin_handle.take() {
-            self.drag_plugin_handle(moved);
+            if moved.plugin == intersections::CORNER_HANDLES {
+                self.drag_junction_corner(moved);
+            } else {
+                self.drag_plugin_handle(moved);
+            }
             ctx.request_repaint();
         }
         if let Some(edit) = output.light_edit.take() {
@@ -3021,6 +3107,7 @@ impl EditorApp {
             self.sketch_panel(ctx, rect);
             self.physics_drop_panel(ctx, rect);
             self.section_panel(ctx, rect);
+            self.lane_lines_panel(ctx, rect);
             self.copy_array_label(ctx, rect);
         }
 
@@ -3296,6 +3383,8 @@ mod plan_materials_tests;
 #[cfg(test)]
 mod roof_trim_rows_tests;
 #[cfg(test)]
+mod plan_vents_tests;
+#[cfg(test)]
 mod plan_presets_tests;
 #[cfg(test)]
 mod plan_print_tests;
@@ -3322,11 +3411,23 @@ mod ribbon_editor_tests;
 #[cfg(test)]
 mod ribbon_picture_tests;
 #[cfg(test)]
+mod intersections_tests;
+#[cfg(test)]
 mod road_ground_tests;
+#[cfg(test)]
+mod road_segments_tests;
+#[cfg(test)]
+mod point_keys_tests;
 #[cfg(test)]
 mod road_structures_project_tests;
 #[cfg(test)]
+mod road_pick_tests;
+#[cfg(test)]
+mod road_panel_tests;
+#[cfg(test)]
 mod roads_tests;
+#[cfg(test)]
+mod lane_lines_tests;
 #[cfg(test)]
 mod round_trip_tests;
 #[cfg(test)]
@@ -3347,6 +3448,8 @@ mod spline_tests;
 mod street_kit_tests;
 #[cfg(test)]
 mod utility_line_tests;
+#[cfg(test)]
+mod transit_lines_tests;
 #[cfg(test)]
 mod style_picture_tests;
 #[cfg(test)]

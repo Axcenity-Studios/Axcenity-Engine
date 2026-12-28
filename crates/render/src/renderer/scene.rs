@@ -502,6 +502,7 @@ impl ScenePipeline {
             keep_undrawn: false,
             texture_needs: Default::default(),
             level_reads: Default::default(),
+            cut_out_levels: Default::default(),
             freed_for_budget: 0,
         };
         pipeline.bind_frame();
@@ -1401,11 +1402,15 @@ impl ScenePipeline {
         // off.
         if let Some(field) = list.weather_field.as_ref().filter(|field| field.is_valid()) {
             // The snow's print map goes after the field's cells, four of
-            // its cells to an entry.
+            // its cells to an entry: only while there's weather, as what's
+            // pressed into the snow and puddles shows only then. In clear
+            // weather the field goes up for its roofs alone, and the map,
+            // a megabyte written whole whenever it's another, is left out.
             let prints = field
                 .prints
                 .as_ref()
-                .filter(|prints| prints.cells.is_valid() && prints.fill.is_finite());
+                .filter(|prints| prints.cells.is_valid() && prints.fill.is_finite())
+                .filter(|_| !list.weather.is_clear());
             let print_entries = prints.map_or(0, |prints| prints.cells.cells.len() / 4);
             // And the far field after both.
             let far = field.far.as_ref().filter(|far| far.is_valid());
@@ -2682,7 +2687,7 @@ impl ScenePipeline {
                     depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
                         view: &occlusion.depth_view,
                         depth_ops: Some(wgpu::Operations {
-                            load: wgpu::LoadOp::Clear(1.0),
+                            load: wgpu::LoadOp::Clear(DEPTH_CLEAR),
                             store: wgpu::StoreOp::Store,
                         }),
                         stencil_ops: None,
@@ -4473,6 +4478,8 @@ impl ScenePipeline {
         let mut replaced = self.free_undrawn_textures();
         replaced.extend(self.fit_texture_budget(list));
         replaced.extend(arrived);
+        // Leaf cut-outs whose levels' coverage arrived are made again with it.
+        replaced.extend(self.cut_out_levels.arrived());
         if !replaced.is_empty() {
             self.materials.retain(|key, _| {
                 !key.textures
@@ -4497,18 +4504,24 @@ impl ScenePipeline {
                 Entry::Occupied(mut cached) => cached.get_mut().last_drawn = frame,
                 Entry::Vacant(slot) => {
                     // A texture with broken data is drawn as white instead.
-                    let textures = sources.map(|source| {
-                        source
-                            .and_then(|source| self.textures.get(&source.key())?.gpu.as_ref())
-                            .unwrap_or(&self.white_texture)
-                    });
+                    let uploaded =
+                        sources.map(|source| self.textures.get(&source?.key())?.gpu.as_ref());
+                    let textures = uploaded.map(|gpu| gpu.unwrap_or(&self.white_texture));
+                    let mut maps = maps_uniform_of(&key);
+                    // A leaf cut-out keeps its coverage level by level.
+                    if let Some((alpha, read)) = super::cut_out_levels::leaf_alpha(&maps, item)
+                        && let (Some(source), Some(gpu)) = (sources[alpha], uploaded[alpha])
+                    {
+                        let coverage = self.cut_out_levels.of(source, read, self.one_frame_ahead);
+                        maps.coverage = super::cut_out_levels::shader_scales(coverage, gpu);
+                    }
                     slot.insert(Cached {
                         gpu: Some(create_material(
                             &self.device,
                             &self.material_layout,
                             &self.sampler,
                             textures,
-                            maps_uniform_of(&key),
+                            maps,
                         )),
                         last_drawn: frame,
                     });
@@ -4835,7 +4848,7 @@ fn begin_scene_pass<'a>(
     let depth_load = if load_depth {
         wgpu::LoadOp::Load
     } else {
-        wgpu::LoadOp::Clear(1.0)
+        wgpu::LoadOp::Clear(DEPTH_CLEAR)
     };
     let kept = if keep {
         wgpu::StoreOp::Store

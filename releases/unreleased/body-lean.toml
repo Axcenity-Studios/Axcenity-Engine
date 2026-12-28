@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "animation"
+title = "Characters lean into turns, as they set off and stop, and up slopes (BodyLean)"
+details = "A character controller's new BodyLean (0 to 1) makes a skinned character's body lean the way it moves: it banks toward the inside of a turn, leans forward as it sets off and back as it pulls up, and leans into a climb uphill. The head keeps the eyes about level. It's worked out from how the character moves, so characters moved by scripts lean too. It's off (0) unless you turn it up."
+features = ["animation.ik"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

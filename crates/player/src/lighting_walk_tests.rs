@@ -11,7 +11,9 @@
 //! - `AXCENITY_WALK_STEPS` (default 24) points, each drawn
 //!   `AXCENITY_WALK_FRAMES` (default 12) frames after the camera moves
 //!   there, so temporal effects and the exposure follow a walk; models are
-//!   loaded first, from the start.
+//!   loaded first, from the start, then the weather field is filled
+//!   (`AXCENITY_WALK_FIELD_FRAMES`, default 1200, as the player has it
+//!   some 20 seconds into Play).
 //! - `AXCENITY_WALK_VARIANTS`: a comma list of `base`, `fixed-exposure`,
 //!   `no-light-probes`, `no-reflection-probes`, `no-sky-occlusion`,
 //!   `no-leaf-light`, `no-ssgi`, `no-weather` (default: all).
@@ -205,6 +207,9 @@ fn a_projects_light_along_a_walk() {
     // How many frames the models get to load in, at most; and whether the
     // camera stays at the walk's start (to tell what moving costs).
     let warm_up = number("AXCENITY_WALK_WARM_UP", 600);
+    // Frames the weather field gets to fill in before the walk, built
+    // but not drawn (`AXCENITY_WALK_FIELD_FRAMES`, 0 for none).
+    let field_frames = number("AXCENITY_WALK_FIELD_FRAMES", 1200);
     let still = std::env::var("AXCENITY_WALK_STILL").is_ok_and(|v| v == "1");
     let began = std::time::Instant::now();
     enough_memory(least, "before loading");
@@ -267,49 +272,52 @@ fn a_projects_light_along_a_walk() {
         let fresh = std::env::var("AXCENITY_WALK_FRESH").is_ok_and(|v| v == "1");
         let mut kept = axcenity_scene::TerrainCache::new();
         let poses = axcenity_scene::Poses::new();
-        let mut draw = |world: &World, camera: &FlyCamera, renderer: &mut TextureRenderer| {
-            let mut list = if fresh {
-                axcenity_scene::build_draw_list(world, &assets, camera.to_render_camera())
-            } else {
-                axcenity_scene::build_draw_list_posed(
-                    world,
-                    &assets,
-                    camera.to_render_camera(),
-                    &poses,
-                    &mut kept,
-                )
-            };
-            if !leaf_light {
-                for item in &mut list.items {
-                    item.material.translucency = 0.0;
+        let mut draw =
+            |world: &World, camera: &FlyCamera, renderer: &mut TextureRenderer, shown: bool| {
+                let mut list = if fresh {
+                    axcenity_scene::build_draw_list(world, &assets, camera.to_render_camera())
+                } else {
+                    axcenity_scene::build_draw_list_posed(
+                        world,
+                        &assets,
+                        camera.to_render_camera(),
+                        &poses,
+                        &mut kept,
+                    )
+                };
+                if !leaf_light {
+                    for item in &mut list.items {
+                        item.material.translucency = 0.0;
+                    }
                 }
-            }
-            if weather {
-                particles.add_weather(&mut list);
-                particles.update_against(world, 1.0 / 60.0, &mut |skip, paths| {
-                    axcenity_physics::surface_hits(world, &assets, skip, paths)
-                        .into_iter()
-                        .map(|hit| {
-                            hit.map(|hit| axcenity_scene::SurfaceHit {
-                                position: hit.position,
-                                normal: hit.normal,
-                                plant: hit.plant,
-                                crown: !hit.can_collide,
-                                part: Some(hit.instance),
+                if weather {
+                    particles.add_weather(&mut list);
+                    particles.update_against(world, 1.0 / 60.0, &mut |skip, paths| {
+                        axcenity_physics::surface_hits(world, &assets, skip, paths)
+                            .into_iter()
+                            .map(|hit| {
+                                hit.map(|hit| axcenity_scene::SurfaceHit {
+                                    position: hit.position,
+                                    normal: hit.normal,
+                                    plant: hit.plant,
+                                    crown: !hit.can_collide,
+                                    part: Some(hit.instance),
+                                })
                             })
-                        })
-                        .collect()
-                });
-            }
-            let counts = (
-                list.items.len(),
-                list.lights.len(),
-                list.light_probe_volumes.len(),
-                list.reflection_probes.len(),
-            );
-            renderer.render(&list).unwrap();
-            counts
-        };
+                            .collect()
+                    });
+                }
+                let counts = (
+                    list.items.len(),
+                    list.lights.len(),
+                    list.light_probe_volumes.len(),
+                    list.reflection_probes.len(),
+                );
+                if shown {
+                    renderer.render(&list).unwrap();
+                }
+                counts
+            };
         // Models load the first times they're drawn: draw from the start
         // until the count of items has held for a while (at most `warm_up`
         // frames).
@@ -323,11 +331,23 @@ fn a_projects_light_along_a_walk() {
                     memory_line(began)
                 );
             }
-            let (items, ..) = draw(&world, &start, &mut renderer);
+            let (items, ..) = draw(&world, &start, &mut renderer, true);
             held = if items == last { held + 1 } else { 0 };
             last = items;
             if held >= 30 {
                 break;
+            }
+        }
+        // The weather field filled first, as it is some 20 seconds into
+        // Play (clear weather casts its roofs one update in eight): a cell
+        // not yet cast reads as open sky, so walks taken on a field this
+        // young lit every room as the street (2026-12-25, PR 1730's walk).
+        if weather {
+            for frame in 0..field_frames {
+                if frame % 300 == 0 {
+                    enough_memory(least, "filling the weather field");
+                }
+                draw(&world, &start, &mut renderer, false);
             }
         }
         for step in 0..steps {
@@ -337,7 +357,7 @@ fn a_projects_light_along_a_walk() {
             enough_memory(least, "walking");
             let mut counts = (0, 0, 0, 0);
             for _ in 0..frames {
-                counts = draw(&world, &camera, &mut renderer);
+                counts = draw(&world, &camera, &mut renderer, true);
             }
             let pixels = renderer.read_pixels();
             let mut light = brightness(&pixels);
@@ -468,4 +488,218 @@ fn a_projects_memory_over_frames() {
             assert!(own < 8.0, "stopped: this run takes {own:.1} GB");
         }
     }
+}
+
+/// How open the weather field's cell over `(x, z)` says a point `y` high
+/// is, 0 to 1, as the shader's `field_cell_open` reads it facing up: a
+/// wall's cell open over its top, else by the most open cell beside it;
+/// below 0 outside the field
+/// or where every cell beside a wall's is a wall too.
+fn field_open_at(field: &axcenity_render::WeatherField, at: Vec3) -> f32 {
+    let gx = ((at.x - field.origin[0]) / field.cell_size).floor();
+    let gz = ((at.z - field.origin[1]) / field.cell_size).floor();
+    let size = field.size as i32;
+    if gx < 0.0 || gz < 0.0 || gx >= size as f32 || gz >= size as f32 {
+        return -1.0;
+    }
+    let (gx, gz) = (gx as i32, gz as i32);
+    let cell =
+        |x: i32, z: i32| field.cells[(z.clamp(0, size - 1) * size + x.clamp(0, size - 1)) as usize];
+    let solid = |cell: [f32; 4]| (cell[3].max(0.0) / 1_048_576.0).floor() > 14.5;
+    let open = |cell: [f32; 4]| {
+        if cell[1] < -0.5 {
+            return 0.0;
+        }
+        if cell[1] > 0.5 || cell[0] <= -1.0e8 {
+            return 1.0;
+        }
+        let t = ((at.y - (cell[0] - 0.6)) / 0.5).clamp(0.0, 1.0);
+        let above = t * t * (3.0 - 2.0 * t);
+        let up = ((cell[2].max(0.0) / 2.0).floor() % 16.0) / 15.0;
+        above.max(up * up)
+    };
+    let own = cell(gx, gz);
+    if !solid(own) {
+        return open(own);
+    }
+    // Over the wall's (or a bank's) top: the sky.
+    let t = ((at.y - (own[0] - 0.6)) / 0.5).clamp(0.0, 1.0);
+    let over = t * t * (3.0 - 2.0 * t);
+    [(-1, 0), (1, 0), (0, -1), (0, 1)]
+        .into_iter()
+        .map(|(dx, dz)| cell(gx + dx, gz + dz))
+        .filter(|&beside| !solid(beside))
+        .map(open)
+        .fold(if over > 0.0 { over } else { -1.0 }, f32::max)
+}
+
+/// Diagnostic (ignored, CPU only): the baked light probes round one point
+/// of a project and what the weather field, filled as in Play, says of
+/// each, to tell why a room inside a street's probe volume still takes
+/// its light (PR 1730's walk into Overgrown Street's HouseFarWest).
+/// `AXCENITY_WALK_PROJECT`, `AXCENITY_WALK_FROM` (the camera),
+/// `AXCENITY_WALK_LOOK` (the point), `AXCENITY_WALK_FIELD_FRAMES`
+/// (default 1200). Prints each volume holding the point and its eight
+/// probes round it: place, light (the constant coefficient), whether it's
+/// left out as inside a solid, and the field's openness there.
+#[test]
+#[ignore = "diagnostic: needs a project (AXCENITY_WALK_PROJECT)"]
+fn which_probes_light_a_point() {
+    let Ok(folder) = std::env::var("AXCENITY_WALK_PROJECT") else {
+        eprintln!("AXCENITY_WALK_PROJECT not set");
+        return;
+    };
+    let from = vec3_from_env("AXCENITY_WALK_FROM");
+    let look = vec3_from_env("AXCENITY_WALK_LOOK");
+    let frames: usize = std::env::var("AXCENITY_WALK_FIELD_FRAMES")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(1200);
+    let assets = Assets::new(&folder);
+    let mut world = axcenity_project::load(std::path::Path::new(&folder))
+        .unwrap()
+        .world;
+    let mut generators = axcenity_procedural::Generators::default();
+    generators.update(&mut world, &assets);
+    std::mem::forget(generators);
+    let camera = FlyCamera::looking_at(from, look);
+    let mut kept = axcenity_scene::TerrainCache::new();
+    let poses = axcenity_scene::Poses::new();
+    let mut particles = Particles::new();
+    let mut list = None;
+    for frame in 0..=frames {
+        let mut built = axcenity_scene::build_draw_list_posed(
+            &world,
+            &assets,
+            camera.to_render_camera(),
+            &poses,
+            &mut kept,
+        );
+        particles.add_weather(&mut built);
+        particles.update_against(&world, 1.0 / 60.0, &mut |skip, paths| {
+            axcenity_physics::surface_hits(&world, &assets, skip, paths)
+                .into_iter()
+                .map(|hit| {
+                    hit.map(|hit| axcenity_scene::SurfaceHit {
+                        position: hit.position,
+                        normal: hit.normal,
+                        plant: hit.plant,
+                        crown: !hit.can_collide,
+                        part: Some(hit.instance),
+                    })
+                })
+                .collect()
+        });
+        if (frame % 300 == 0 || frame == frames)
+            && let Some(field) = &built.weather_field
+        {
+            println!(
+                "frame {frame}: the field says the point is {:.2} open",
+                field_open_at(field, look)
+            );
+        }
+        list = Some(built);
+    }
+    let list = list.expect("a draw list");
+    let Some(field) = list.weather_field.as_ref() else {
+        println!("no weather field");
+        return;
+    };
+    println!(
+        "{} light probe volumes; the point {look} is {:.2} open by the field",
+        list.light_probe_volumes.len(),
+        field_open_at(field, look)
+    );
+    // The field round the point, a cell a character at the point's
+    // height: `#` a wall's (solid) cell, `.` outside the field, else its
+    // openness in tenths (0 closed, 9 open, `+` for 1). `@` is the point.
+    let reach = 14;
+    let (cx, cz) = (look.x.floor() as i32, look.z.floor() as i32);
+    let size = field.size as i32;
+    for dz in -reach..=reach {
+        let row: String = (-reach..=reach)
+            .map(|dx| {
+                let (x, z) = (cx + dx, cz + dz);
+                let gx = ((x as f32 + 0.5 - field.origin[0]) / field.cell_size).floor() as i32;
+                let gz = ((z as f32 + 0.5 - field.origin[1]) / field.cell_size).floor() as i32;
+                if (dx, dz) == (0, 0) {
+                    return '@';
+                }
+                if gx < 0 || gz < 0 || gx >= size || gz >= size {
+                    return '.';
+                }
+                let cell = field.cells[(gz * size + gx) as usize];
+                if (cell[3].max(0.0) / 1_048_576.0).floor() > 14.5 {
+                    return '#';
+                }
+                let open = field_open_at(field, Vec3::new(x as f32 + 0.5, look.y, z as f32 + 0.5));
+                if open >= 0.95 {
+                    '+'
+                } else {
+                    char::from(b'0' + (open * 10.0).clamp(0.0, 9.0) as u8)
+                }
+            })
+            .collect();
+        println!("field z {:6}: {row}", cz + dz);
+    }
+    println!("(x from {} to {})", cx - reach, cx + reach);
+    for (n, volume) in list.light_probe_volumes.iter().enumerate() {
+        let local = volume.rotation.inverse() * (look - volume.center);
+        if local.abs().cmpgt(volume.half_size).any() {
+            continue;
+        }
+        let counts = volume.probes.counts;
+        let size = Vec3::new(counts[0] as f32, counts[1] as f32, counts[2] as f32);
+        println!(
+            "volume {n}: middle {}, half size {}, {:?} probes ({:.1} units apart), blend {}",
+            volume.center,
+            volume.half_size,
+            counts,
+            (volume.half_size * 2.0 / size).max_element(),
+            volume.blend_distance
+        );
+        // The probe grid's coordinates of the point, and the eight round it.
+        let at = (local / (volume.half_size * 2.0) + 0.5) * size - 0.5;
+        let low = at.floor();
+        for corner in 0..8u32 {
+            let step = Vec3::new(
+                (corner & 1) as f32,
+                ((corner >> 1) & 1) as f32,
+                ((corner >> 2) & 1) as f32,
+            );
+            let probe = (low + step).clamp(Vec3::ZERO, size - 1.0);
+            let index = probe.x as u32 + counts[0] * (probe.y as u32 + counts[1] * probe.z as u32);
+            let place = volume.center
+                + volume.rotation * (((probe + 0.5) / size - 0.5) * 2.0 * volume.half_size);
+            let light = volume.probes.probes[index as usize][0];
+            let left_out = volume.probes.invalid.contains(&index);
+            let weight = (1.0 - (at - (low + step)).abs()).clamp(Vec3::ZERO, Vec3::ONE);
+            println!(
+                "  probe {index} at {place:.1}: light {:.3} {:.3} {:.3}, weight {:.2}{}, field {:.2} open, its cell's top at {:.2}",
+                light[0],
+                light[1],
+                light[2],
+                weight.x * weight.y * weight.z,
+                if left_out {
+                    ", left out (in a solid)"
+                } else {
+                    ""
+                },
+                field_open_at(field, place),
+                field_top_at(field, place)
+            );
+        }
+    }
+}
+
+/// The height of the top of the weather field's cell over `at` (its
+/// roof's, a wall's or the ground's), or NaN outside the field.
+fn field_top_at(field: &axcenity_render::WeatherField, at: Vec3) -> f32 {
+    let gx = ((at.x - field.origin[0]) / field.cell_size).floor();
+    let gz = ((at.z - field.origin[1]) / field.cell_size).floor();
+    let size = field.size as f32;
+    if gx < 0.0 || gz < 0.0 || gx >= size || gz >= size {
+        return f32::NAN;
+    }
+    field.cells[gz as usize * field.size as usize + gx as usize][0]
 }

@@ -358,6 +358,7 @@ pub(super) fn light_of(world: &World, instance: &Instance) -> Option<Light> {
         cone,
         rect,
         point_shadows,
+        highlights: Default::default(),
         radius: number("SourceRadius").map_or(0.0, |radius| radius.max(0.0) as f32),
     })
 }

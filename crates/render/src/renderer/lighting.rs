@@ -75,7 +75,18 @@ pub(super) fn view_matrices(camera: &Camera, view: &View, aspect: f32) -> (Mat4,
             FAR_PLANE,
         ),
     };
-    (look, projection)
+    (look, reversed_depth(projection))
+}
+
+/// `projection` (DirectX-style, depth 0 near to 1 far) with its depth
+/// reversed, 1 at the near plane and 0 at the far one ([`DEPTH_CLEAR`]).
+/// Only depth's row changes, set outright: subtracting it from `w`'s
+/// would take one nearly equal number from another and lose its last
+/// digits.
+pub(super) fn reversed_depth(mut projection: Mat4) -> Mat4 {
+    projection.z_axis.z = NEAR_PLANE / (FAR_PLANE - NEAR_PLANE);
+    projection.w_axis.z = NEAR_PLANE * FAR_PLANE / (FAR_PLANE - NEAR_PLANE);
+    projection
 }
 
 /// The frame's camera matrices: [`view_matrices`] of its camera and view.
@@ -248,9 +259,9 @@ pub(super) fn frame_uniform(
         ray_shadows: [0.0; 4],
         // And while ray traced reflections are.
         ray_reflections: [0.0; 4],
-        // And while TAA is on (x and y). z: how often lightning flashes
-        // (`lightning` in lighting.wgsl).
-        noise: [0.0, 0.0, lightning_uniform(&list.weather), 0.0],
+        // And while TAA is on (x and y) and the scene upscaled (z). w: how
+        // often lightning flashes (`lightning` in lighting.wgsl).
+        noise: [0.0, 0.0, 0.0, lightning_uniform(&list.weather)],
         leaves: leaf_light(),
         season: list.season.uniform(list.weather.snow),
         weather_boxes,
@@ -258,7 +269,7 @@ pub(super) fn frame_uniform(
         weather_prints: [0.0; 4],
         weather_far: [0.0; 4],
         // And while screen-space GI is gathered.
-        screen_gi: [0.0; 4],
+        screen_gi: [0.0, canopy_bounce_strength(), 0.0, 0.0],
         climate: climate_uniform(&list.weather, &list.season),
         wind_shelter: [0.0; 4],
         water_ripple_count: [water_ripple_count as f32, 0.0, 0.0, 0.0],
@@ -485,7 +496,7 @@ fn precipitation_uniform(weather: &crate::Weather) -> [f32; 4] {
     [share(weather.rain), share(weather.snowfall), 0.0, 0.0]
 }
 
-/// How often lightning flashes, as `Frame::noise.z` holds it: 0 to 1 (a NaN
+/// How often lightning flashes, as `Frame::noise.w` holds it: 0 to 1 (a NaN
 /// counts as never).
 fn lightning_uniform(weather: &crate::Weather) -> f32 {
     if weather.lightning > 0.0 {
@@ -581,7 +592,12 @@ pub(super) fn plan_lights(
             && let Some(map) = spot_map
             && let Some((shadow, texel)) = spot_shadow(light, map.size)
         {
-            raw.shadow = [planned.spot_shadows.len() as f32, texel, raw.shadow[2], 0.0];
+            raw.shadow = [
+                planned.spot_shadows.len() as f32,
+                texel,
+                raw.shadow[2],
+                raw.shadow[3],
+            ];
             planned.spot_shadows.push(shadow);
         } else if planned.point_shadows.len() < point_lights
             && let Some(map) = point_map
@@ -591,7 +607,7 @@ pub(super) fn plan_lights(
                 planned.point_shadows.len() as f32,
                 texel,
                 raw.shadow[2],
-                0.0,
+                raw.shadow[3],
             ];
             planned.point_shadows.push(shadow);
         }
@@ -705,7 +721,7 @@ pub(super) fn light_raw(light: &Light) -> LightRaw {
         position_range: light.position.extend(light.range).to_array(),
         radiance_cone: radiance.extend(cone_edge).to_array(),
         direction_inner: direction.extend(cone_inner).to_array(),
-        shadow: [-1.0, 0.0, 0.0, 0.0],
+        shadow: [-1.0, 0.0, 0.0, light.highlights.code()],
         rect,
     }
 }
@@ -2799,8 +2815,12 @@ fn shading_uniform(material: &Material) -> ([f32; 4], [f32; 4]) {
                 // shader.wgsl's `glossy_leaf`.
                 if material.glossy_leaf { 1.0 } else { 0.0 },
                 // Its `keeps_leaves`: the Season leaves it be (1), or its
-                // species' turn (`season_shift`, 0.4 a whole shift).
-                if material.evergreen {
+                // species' turn (`season_shift`, 0.4 a whole shift); 2 for
+                // thin cloth (shader.wgsl's `lit_thin_cloth`), which the
+                // Season leaves be too.
+                if material.thin_cloth && material.translucency > 0.0 {
+                    2.0
+                } else if material.evergreen {
                     1.0
                 } else if material.season_shift.is_finite() {
                     material.season_shift.clamp(-1.0, 1.0) * 0.4
@@ -3040,6 +3060,8 @@ pub(super) fn material_key_with(item: &DrawItem, last: &mut LastArrays) -> Mater
         // (shader.wgsl's `wire_spread`), standard shading only, then how
         // retroreflective it is (lighting.wgsl's `retroreflection`).
         levels: [0.0, wire_radius(&item.material, standard), retro, 0.0],
+        // (Set by the scene's material loop: `cut_out_levels.rs`.)
+        coverage: [[1.0; 4]; 3],
     };
     MaterialKey {
         textures,
@@ -3073,6 +3095,29 @@ pub(super) fn is_wire(material: &Material) -> bool {
         && material.terrain.is_none()
 }
 
+/// How strong the sun's light bounced in under plants' crowns is
+/// (lighting.wgsl's `canopy_bounce`): [`CANOPY_BOUNCE`], or
+/// `AXCENITY_CANOPY_BOUNCE=<strength>` to tune it, and 0 (as before it
+/// was added) with `AXCENITY_NO_CANOPY_BOUNCE=1`, to compare in one build.
+pub(super) fn canopy_bounce_strength() -> f32 {
+    static STRENGTH: std::sync::OnceLock<f32> = std::sync::OnceLock::new();
+    *STRENGTH.get_or_init(|| {
+        if std::env::var_os("AXCENITY_NO_CANOPY_BOUNCE").is_some() {
+            return 0.0;
+        }
+        std::env::var("AXCENITY_CANOPY_BOUNCE")
+            .ok()
+            .and_then(|value| value.parse::<f32>().ok())
+            .filter(|value| value.is_finite() && *value >= 0.0)
+            .unwrap_or(CANOPY_BOUNCE)
+    })
+}
+
+/// [`canopy_bounce_strength`] unless set: as much of the bounce as a
+/// forest floor's shade takes (tuned on the Taiga sample's pines at High,
+/// ray traced GI off, for a gentle lift).
+const CANOPY_BOUNCE: f32 = 1.0;
+
 /// The [`MapsUniform`] a key was made from. The default key's is the plain
 /// material's: no maps.
 pub(super) fn maps_uniform_of(key: &MaterialKey) -> MapsUniform {
@@ -3095,6 +3140,7 @@ pub(super) fn maps_uniform_of(key: &MaterialKey) -> MapsUniform {
             aging: [0.0; 4],
             aging_place: [0.0; 4],
             levels: [0.0; 4],
+            coverage: [[1.0; 4]; 3],
         };
     }
     bytemuck::cast(key.maps)

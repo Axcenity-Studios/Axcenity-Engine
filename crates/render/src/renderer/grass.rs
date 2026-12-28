@@ -619,9 +619,9 @@ impl GrassPass {
                 // step farther (renderer/depth_start.rs), so a blade
                 // behind another is never lit.
                 depth_compare: Some(if drawn == Drawn::Scene {
-                    wgpu::CompareFunction::LessEqual
+                    super::NEARER_OR_SAME
                 } else {
-                    wgpu::CompareFunction::Less
+                    super::NEARER
                 }),
                 stencil: Default::default(),
                 bias: Default::default(),

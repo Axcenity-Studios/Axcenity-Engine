@@ -2714,6 +2714,11 @@ pub(super) const VALUE_TYPES: &[ValueType] = &[
                 doc: "True swaps up and down when the mouse or a stick looks round with the built-in controllers' camera. Kept as the SaveService setting `Look/InvertLook`.",
             },
             Field {
+                name: "CameraMotion",
+                ty: "number",
+                doc: "How much of a first-person controller's BodyCamera motion the player sees, from 0 (the camera holds still) to 1 (all of it, the usual). The game menu's Camera motion slider sets it, for players who feel sick. nil sets it back to 1. Kept as the SaveService setting `Look/CameraMotion`.",
+            },
+            Field {
                 name: "CloudQuality",
                 ty: "EnumCloudQuality",
                 doc: "How Lighting's Clouds are drawn: Low as a flat sheet, Medium, High and Ultra looked through in 16, 32 or 64 steps (High and Ultra with fine detail and light traced toward the sun). Every quality casts the same shadows.",
@@ -3792,6 +3797,33 @@ pub(super) const CLASS_METHODS: &[(ClassName, Function)] = &[
             name: "Damage",
             doc: "A Progressive Fracture (DamageMode) takes a hit at `point` with `amount` as its force before the next physics step, as an impact would: the pieces near it take damage, falling off to none about two pieces' size away, and break off past Strength or part where their damage passes ConnectionStrength times the face they share. What no longer reaches a support falls as one welded piece. Fires Shattered when the part first breaks. Does nothing to a Fracture in Shatter mode, or until Generate has made the pieces.",
             params: &[("point", "Vector3"), ("amount", "number")],
+            returns: "()",
+        },
+    ),
+    (
+        ClassName::Fighter,
+        Function {
+            name: "Attack",
+            doc: "Attacks: the next attack of the combo playing, or the moveset's first from rest; `name` starts that attack instead (such as \"Hook\"). Pressed a little early, it waits for the moment it can. In a ClientScript only the player's own character's Fighter.",
+            params: &[("name", "string?")],
+            returns: "()",
+        },
+    ),
+    (
+        ClassName::Fighter,
+        Function {
+            name: "HeavyAttack",
+            doc: "A heavy attack: the combo's heavy finisher, or the moveset's heavy attack from rest.",
+            params: &[],
+            returns: "()",
+        },
+    ),
+    (
+        ClassName::Fighter,
+        Function {
+            name: "Block",
+            doc: "Raises the guard (true, the default) or lowers it (false). A guard raised just before a blow arrives parries it.",
+            params: &[("held", "boolean?")],
             returns: "()",
         },
     ),

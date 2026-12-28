@@ -468,6 +468,54 @@ fn barriers_keep_to_their_sides_and_stop_where_a_side_road_joins() {
 }
 
 #[test]
+fn a_glare_screen_stands_on_the_median_barriers_top_turned_to_the_road() {
+    let mut world = World::new();
+    let path = road(&mut world, &[(-100.0, 0.0, 0.0), (100.0, 0.0, 0.0)]);
+    country(&mut world, path);
+    set(&mut world, path, "MedianBarrier", Value::Bool(true));
+    set(&mut world, path, "MedianGlareScreen", Value::Bool(true));
+    let (path_settings, props) = settings(&world, path);
+    let line = straight(-100.0, 100.0);
+    let mut cuts = Cuts::default();
+    cuts.paint.push((95.0, 105.0));
+    let pieces = road_props::pieces(&path_settings, &props, &line, false, &cuts, |_| None).unwrap();
+    let find = |name: &str| pieces.iter().find(|p| p.name == name).expect(name);
+    let paddles = points(find("GlareScreenPaddles"));
+    let channels = points(find("GlareScreenChannels"));
+    let mm = 1.0 / 350.0;
+    let line_y = straight(-100.0, 100.0)[0].y + f64::from(crate::paths::SURFACE_RISE);
+    // On the barrier's top (813 mm) in its 60 mm channel, 760 mm tall.
+    let low = paddles.iter().map(|p| p.y).fold(f64::MAX, f64::min) - line_y;
+    let high = paddles.iter().map(|p| p.y).fold(f64::MIN, f64::max) - line_y;
+    assert!((low - 843.0 * mm).abs() < 2.0 * mm, "{}", low / mm);
+    assert!((high - 1603.0 * mm).abs() < 2.0 * mm, "{}", high / mm);
+    let channel_low = channels.iter().map(|p| p.y).fold(f64::MAX, f64::min) - line_y;
+    assert!(
+        (channel_low - 813.0 * mm).abs() < 2.0 * mm,
+        "{}",
+        channel_low / mm
+    );
+    // Down the middle, stopping where the barrier does.
+    assert!(paddles.iter().all(|p| p.z.abs() < 150.0 * mm));
+    assert!(paddles.iter().all(|p| p.x < -7.99 || p.x > 7.99));
+    // About 2 ft apart: 36 corners a paddle.
+    let count = paddles.len() / 36;
+    let room = (200.0 - 16.0) * 350.0 / 610.0;
+    assert!((count as f64 - room).abs() < 12.0, "{count}");
+    // Each turned about 20° to the road: its width spans across a little.
+    let first = &paddles[..36];
+    let across = first.iter().map(|p| p.z).fold(f64::MIN, f64::max)
+        - first.iter().map(|p| p.z).fold(f64::MAX, f64::min);
+    let turned = (230.0 * 20f64.to_radians().sin() + 10.0 * 20f64.to_radians().cos()) * mm;
+    assert!((across - turned).abs() < 2.0 * mm, "{}", across / mm);
+    // Nothing without the barrier.
+    set(&mut world, path, "MedianBarrier", Value::Bool(false));
+    let (path_settings, props) = settings(&world, path);
+    let pieces = road_props::pieces(&path_settings, &props, &line, false, &cuts, |_| None).unwrap();
+    assert!(pieces.iter().all(|p| !p.name.starts_with("GlareScreen")));
+}
+
+#[test]
 fn concrete_barriers_are_precast_jersey_segments_pinned_and_flared() {
     let mut world = World::new();
     let path = road(&mut world, &[(-100.0, 5.0, 0.0), (100.0, 5.0, 0.0)]);
@@ -1132,6 +1180,236 @@ fn sign_gantries_span_the_road_on_frames_with_mounts_over_each_lane() {
             triangles("GantryCatwalks"),
         );
     }
+}
+
+#[test]
+fn gantry_signs_hang_over_each_lane_and_boards_read_left_to_right() {
+    let mm: f64 = 1.0 / 350.0;
+    let make = |kind: &str, message: Option<&str>| {
+        let mut world = World::new();
+        let path = road(&mut world, &[(-100.0, 5.0, 0.0), (100.0, 5.0, 0.0)]);
+        country(&mut world, path);
+        set(&mut world, path, "Width", Value::Number(40.0));
+        set(&mut world, path, "LanesEachWay", Value::Number(2.0));
+        set(
+            &mut world,
+            path,
+            "Gantries",
+            item("TerrainPathGantries", kind),
+        );
+        set(&mut world, path, "GantrySpacing", Value::Number(100.0));
+        set(&mut world, path, "GantryLaneSignals", Value::Bool(true));
+        set(&mut world, path, "GantryMessageBoard", Value::Bool(true));
+        if let Some(message) = message {
+            set(
+                &mut world,
+                path,
+                "GantryMessage",
+                Value::String(message.into()),
+            );
+        }
+        let (path_settings, props) = settings(&world, path);
+        let line = straight(-100.0, 100.0);
+        let mounts =
+            road_props::gantry_mounts(&path_settings, &props, &line, false, &Cuts::default());
+        let mut pieces = road_props::pieces(
+            &path_settings,
+            &props,
+            &line,
+            false,
+            &Cuts::default(),
+            |_| None,
+        )
+        .unwrap();
+        // The LEDs and faces come with their own far copies, a gantry's
+        // each: the far one lighter, its LEDs grown into solid shapes.
+        for copied in road_props::own_copies(&path_settings, &props, &line, false, &Cuts::default())
+        {
+            let [middle, far] = &copied.lods[..] else {
+                panic!("{} has {} copies", copied.piece.name, copied.lods.len());
+            };
+            let triangles = |body: &axcenity_mesh_edit::profile::Body| body.indices.len() / 3;
+            assert!(triangles(far) <= triangles(middle));
+            assert!(triangles(middle) <= triangles(&copied.piece.body));
+            if copied.piece.name.ends_with("Lights") {
+                assert!(triangles(far) * 4 < triangles(&copied.piece.body));
+            }
+            pieces.push(copied.piece);
+        }
+        (mounts, pieces)
+    };
+    let (mounts, pieces) = make("SignBridge", None);
+    // Every gantry's pieces of a name, as one.
+    let find = |name: &str| {
+        let all: Vec<&crate::roads::Piece> = pieces.iter().filter(|p| p.name == name).collect();
+        assert!(!all.is_empty(), "no {name}");
+        let mut body = axcenity_mesh_edit::profile::Body::default();
+        for piece in &all {
+            let base = body.positions.len() as u32;
+            body.positions.extend(&piece.body.positions);
+            body.normals.extend(&piece.body.normals);
+            body.uvs.extend(&piece.body.uvs);
+            body.indices
+                .extend(piece.body.indices.iter().map(|i| i + base));
+        }
+        crate::roads::Piece {
+            name: all[0].name,
+            body,
+            material: all[0].material,
+            color: all[0].color,
+            variant: String::new(),
+            collides: all[0].collides,
+            shadow: all[0].shadow,
+            retroreflection: all[0].retroreflection,
+        }
+    };
+    for piece in &pieces {
+        assert_eq!(backwards(piece), 0, "{} faces inward", piece.name);
+    }
+    // A signal over each lane: its box under the bottom chord, its foot
+    // over 17 ft clear, its green arrow's LEDs over the lane's middle.
+    let heads = find("GantrySignalHeads");
+    assert!(heads.collides);
+    let heads = points(&heads);
+    let foot = heads.iter().map(|p| p.y).fold(f64::MAX, f64::min) - 5.0;
+    assert!(foot > 5180.0 * mm && foot < 5700.0 * mm, "{}", foot / mm);
+    let top = heads.iter().map(|p| p.y).fold(f64::MIN, f64::max) - 5.0;
+    assert!(top < 6400.0 * mm, "{}", top / mm);
+    let arrows = points(&find("GantrySignalLights"));
+    assert_eq!(
+        find("GantrySignalLights").material,
+        axcenity_core::Material::Neon
+    );
+    for mount in &mounts {
+        let near: Vec<&DVec3> = arrows
+            .iter()
+            .filter(|p| (p.x - mount.at.x).abs() < 1.0 && (p.z - mount.lane.centre).abs() < 1.2)
+            .collect();
+        assert!(near.len() > 100, "{:?}", mount.lane);
+        let mean = near.iter().map(|p| p.z).sum::<f64>() / near.len() as f64;
+        assert!((mean - mount.lane.centre).abs() < 0.05, "{mean}");
+    }
+    // A board over each way's lanes on each gantry, clear of the road and
+    // in front of the truss, lit with the default message.
+    let boards = find("GantryBoards");
+    assert!(boards.collides);
+    let board = points(&boards);
+    let low = board.iter().map(|p| p.y).fold(f64::MAX, f64::min) - 5.0;
+    assert!(low > 5800.0 * mm && low < 6400.0 * mm, "{}", low / mm);
+    assert!(!find("GantryBoardLights").body.indices.is_empty());
+    assert!(board.iter().any(|p| p.z > 3.0) && board.iter().any(|p| p.z < -3.0));
+    // An empty message leaves the boards dark.
+    let (_, dark) = make("SignBridge", Some(""));
+    assert!(dark.iter().all(|p| p.name != "GantryBoardLights"));
+    assert!(dark.iter().any(|p| p.name == "GantryBoards"));
+    // "L" reads the right way round to a driver coming along the line
+    // (going +X, their right +Z): its upright on their left, its foot
+    // along the bottom.
+    let (_, one) = make("Cantilever", Some("L"));
+    let lights = points(one.iter().find(|p| p.name == "GantryBoardLights").unwrap());
+    let near: Vec<&DVec3> = lights.iter().filter(|p| p.x < 0.0).collect();
+    let (zs, ys): (Vec<f64>, Vec<f64>) = near.iter().map(|p| (p.z, p.y)).unzip();
+    let middle = |v: &[f64]| {
+        let (lo, hi) = v
+            .iter()
+            .fold((f64::MAX, f64::MIN), |(a, b), &x| (a.min(x), b.max(x)));
+        (lo + hi) / 2.0
+    };
+    let mean = |v: &[f64]| v.iter().sum::<f64>() / v.len() as f64;
+    assert!(
+        mean(&zs) < middle(&zs) - 0.05,
+        "{} {}",
+        mean(&zs),
+        middle(&zs)
+    );
+    assert!(mean(&ys) < middle(&ys) - 0.02);
+    // Lines split at "/", at most three, cut to the board.
+    assert_eq!(
+        road_props::board_lines("one/two/three/four", 4),
+        ["ONE", "TWO", "THRE"]
+    );
+}
+
+/// A closed lane's signals show a red X instead of the green arrow, on
+/// every gantry, and the rest stay open; the lanes are written and read
+/// as `R1`, `L2` and so on. Each way's boards show its own message.
+#[test]
+fn a_closed_lanes_signals_show_a_red_x_and_each_way_has_its_message() {
+    assert_eq!(
+        road_props::closed_lanes("R2, l1,x3,R0,L"),
+        vec![(0, 1), (1, 0)]
+    );
+    assert_eq!(
+        road_props::closed_lanes_text(&[(1, 0), (0, 1), (0, 1)]),
+        "R2, L1"
+    );
+    let mut world = World::new();
+    let path = road(&mut world, &[(-100.0, 5.0, 0.0), (100.0, 5.0, 0.0)]);
+    country(&mut world, path);
+    set(&mut world, path, "Width", Value::Number(40.0));
+    set(&mut world, path, "LanesEachWay", Value::Number(2.0));
+    set(
+        &mut world,
+        path,
+        "Gantries",
+        item("TerrainPathGantries", "SignBridge"),
+    );
+    set(&mut world, path, "GantrySpacing", Value::Number(100.0));
+    set(&mut world, path, "GantryLaneSignals", Value::Bool(true));
+    set(
+        &mut world,
+        path,
+        "GantryClosedLanes",
+        Value::String("R2".into()),
+    );
+    // Each way's boards can say their own thing; the way back says the
+    // first's when it has nothing of its own.
+    set(
+        &mut world,
+        path,
+        "GantryMessage",
+        Value::String("RIGHT LANE CLOSED".into()),
+    );
+    let (_, props) = settings(&world, path);
+    assert_eq!(props.gantry_message_for(1), "RIGHT LANE CLOSED");
+    set(
+        &mut world,
+        path,
+        "GantryMessageBack",
+        Value::String("LEFT LANE CLOSED".into()),
+    );
+    let (path_settings, props) = settings(&world, path);
+    assert_eq!(props.gantry_message_for(0), "RIGHT LANE CLOSED");
+    assert_eq!(props.gantry_message_for(1), "LEFT LANE CLOSED");
+    let line = straight(-100.0, 100.0);
+    let mounts = road_props::gantry_mounts(&path_settings, &props, &line, false, &Cuts::default());
+    let copies = road_props::own_copies(&path_settings, &props, &line, false, &Cuts::default());
+    let lit = |name: &str| -> Vec<DVec3> {
+        copies
+            .iter()
+            .filter(|c| c.piece.name == name)
+            .flat_map(|c| points(&c.piece))
+            .collect()
+    };
+    let (green, red) = (lit("GantrySignalLights"), lit("GantrySignalClosedLights"));
+    let over = |lights: &[DVec3], mount: &road_props::GantryMount| {
+        lights
+            .iter()
+            .filter(|p| (p.x - mount.at.x).abs() < 1.0 && (p.z - mount.lane.centre).abs() < 1.2)
+            .count()
+    };
+    assert_eq!(mounts.len(), 8, "two gantries, four lanes each");
+    for mount in &mounts {
+        let closed = (mount.lane.way, mount.lane.index) == (0, 1);
+        assert_eq!(over(&red, mount) > 50, closed, "{:?}", mount.lane);
+        assert_eq!(over(&green, mount) > 50, !closed, "{:?}", mount.lane);
+    }
+    assert!(
+        copies
+            .iter()
+            .filter(|c| c.piece.name == "GantrySignalClosedLights")
+            .all(|c| c.piece.material == axcenity_core::Material::Neon)
+    );
 }
 
 #[test]

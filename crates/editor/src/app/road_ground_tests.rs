@@ -67,6 +67,116 @@ fn deleting_a_road_lays_its_ground_back_in_the_same_step() {
 }
 
 #[test]
+fn a_dragged_point_shows_its_road_blue_or_red_and_goes_back_from_a_shape_that_cant_be_built() {
+    let (mut app, terrain) = sloped_ground();
+    let (_, spline) = road_across(&mut app, terrain);
+    let points = crate::splines::points(&app.world, spline);
+    let middle = points[1];
+    let was = app.world.get(middle).unwrap().property("Position").cloned();
+    let label = app.history.undo_label().map(str::to_owned);
+    let y = land(&app, terrain, 0.0);
+    app.spline_action(SplineAction::Pick(middle));
+    // A little to the side: it fits, drawn blue.
+    app.spline_action(SplineAction::Move {
+        point: middle,
+        to: Vec3::new(8.0, y + 0.8, 0.0),
+    });
+    let fits = app
+        .viewport
+        .road_reshaping
+        .clone()
+        .expect("the road's strip");
+    assert!(fits.line.len() > 100 && fits.half > 3.0);
+    assert_eq!(fits.blocked, None);
+    // Nearly onto the first point: the road would fold back on itself.
+    app.spline_action(SplineAction::Move {
+        point: middle,
+        to: Vec3::new(3.0, y, -57.0),
+    });
+    let red = app.viewport.road_reshaping.clone().unwrap();
+    assert!(red.blocked.is_some(), "{red:?}");
+    // Let go there: the point goes back, and no step is kept.
+    app.spline_action(SplineAction::Moved(middle));
+    assert!(app.viewport.road_reshaping.is_none());
+    assert_eq!(
+        app.world.get(middle).unwrap().property("Position").cloned(),
+        was
+    );
+    assert_eq!(app.history.undo_label().map(str::to_owned), label);
+}
+
+#[test]
+fn a_bridge_dragged_too_low_over_another_road_says_how_much_room_it_needs() {
+    let (mut app, terrain) = sloped_ground();
+    // A Street on the ground along Z at X = 0.
+    road_across(&mut app, terrain);
+    // Another along X over it, a bridge all along at one height.
+    let y = land(&app, terrain, 0.0) + 8.0;
+    let line = [
+        Vec3::new(-60.0, y, 0.0),
+        Vec3::new(0.0, y, 0.0),
+        Vec3::new(60.0, y, 0.0),
+    ];
+    let path = app.draw_road(PathPreset::Street, &line).expect("a road");
+    let spline = app.world.get(path).unwrap().parent().unwrap();
+    let points = crate::splines::points(&app.world, spline);
+    for (&point, at) in points.iter().zip(line) {
+        let world = &mut app.world;
+        world
+            .set_property(
+                point,
+                "Position",
+                Value::Vector3(Vector3::new(at.x, at.y, at.z)),
+            )
+            .unwrap();
+        world
+            .set_property(
+                point,
+                "Elevation",
+                Value::EnumItem(axcenity_core::EnumItem {
+                    enum_name: "RoadElevation".to_owned(),
+                    item: "Bridge".to_owned(),
+                }),
+            )
+            .unwrap();
+    }
+    app.history.seal();
+    // Dragged along itself, still 8 units over the Street: red, saying
+    // how much room it has and needs.
+    app.spline_action(SplineAction::Pick(points[1]));
+    app.spline_action(SplineAction::Move {
+        point: points[1],
+        to: Vec3::new(4.0, y, 0.0),
+    });
+    let reshaping = app.viewport.road_reshaping.clone().expect("the strip");
+    assert!(
+        matches!(
+            reshaping.blocked,
+            Some(crate::viewport::road::Blocked::Clearance { have, need })
+                if (have - 8.0).abs() < 0.5 && need > have
+        ),
+        "{:?}",
+        reshaping.blocked
+    );
+}
+
+#[test]
+fn a_roads_own_pieces_are_skipped_when_its_point_is_dragged_over_them() {
+    let (mut app, terrain) = sloped_ground();
+    let (path, spline) = road_across(&mut app, terrain);
+    app.generate_frame();
+    let pieces = axcenity_core::spline::made_children(&app.world, path);
+    assert!(!pieces.is_empty());
+    for piece in pieces {
+        assert!(crate::splines::built_by_road_of(&app.world, piece, spline));
+        assert!(!crate::splines::built_by_road_of(&app.world, piece, path));
+    }
+    assert!(!crate::splines::built_by_road_of(
+        &app.world, terrain, spline
+    ));
+}
+
+#[test]
 fn dragging_a_roads_point_away_lays_the_old_ground_back_and_the_new_down() {
     let (mut app, terrain) = sloped_ground();
     let (_, spline) = road_across(&mut app, terrain);

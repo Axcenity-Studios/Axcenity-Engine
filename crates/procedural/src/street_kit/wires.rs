@@ -143,9 +143,9 @@ pub fn string_between(from: &[poles::WirePoint], to: &[poles::WirePoint], parts:
 }
 
 /// Turns sharper than this (degrees) get a guy wire.
-const GUY_TURN: f64 = 12.0;
+pub(crate) const GUY_TURN: f64 = 12.0;
 /// A guy's anchor is this share of its height out from the pole.
-const GUY_LEAD: f64 = 0.45;
+pub(crate) const GUY_LEAD: f64 = 0.45;
 
 /// A row of poles of `kind` standing at `feet` (world points on the
 /// ground, in order), strung with their lines from first to last, `out`
