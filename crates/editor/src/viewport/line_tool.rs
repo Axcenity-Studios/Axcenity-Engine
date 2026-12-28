@@ -46,9 +46,12 @@ pub struct LineView {
     pub gaps: Vec<(Vec3, Vec3)>,
     /// Where stops can go, while Add stops is on.
     pub stations: Vec<StationSpot>,
-    /// Railway lines a stop can stand beside, while Add stops is on.
+    /// Railway lines (or, for a bus line, roads) a stop can stand beside,
+    /// while Add stops is on.
     pub tracks: Vec<Vec<Vec3>>,
     pub adding: bool,
+    /// A bus line: its stops go by roads, not at stations.
+    pub bus: bool,
 }
 
 /// What the tool did this frame.
@@ -258,12 +261,12 @@ pub fn paint(painter: &egui::Painter, screen: &Screen, input: &LineToolInput, vi
         }
         None => {
             if let Some(at) = input.pointer {
-                label(
-                    painter,
-                    at,
-                    axcenity_locale::tr("Click stations in the order the line calls at them"),
-                    Color32::from_black_alpha(170),
-                );
+                let hint = if view.bus {
+                    axcenity_locale::tr("Click by roads in the order the bus calls at them")
+                } else {
+                    axcenity_locale::tr("Click stations in the order the line calls at them")
+                };
+                label(painter, at, hint, Color32::from_black_alpha(170));
             }
         }
     }

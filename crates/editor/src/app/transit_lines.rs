@@ -187,7 +187,8 @@ impl EditorApp {
         let mut view = LineView {
             color: color32(settings.color),
             badge: settings.badge.clone(),
-            adding: adding && settings.mode.on_rails(),
+            adding,
+            bus: !settings.mode.on_rails(),
             ..LineView::default()
         };
         let rails = if settings.mode.on_rails() {
@@ -195,10 +196,21 @@ impl EditorApp {
         } else {
             Vec::new()
         };
-        // Where each stop is: where its train's middle stops, or where it
-        // was put when it's at no railway.
+        let roads = if settings.mode.on_rails() {
+            Vec::new()
+        } else {
+            transit::roads(&self.world)
+        };
+        // Where each stop is: where its train's middle stops (a bus's, on
+        // its way out), or where it was put when it's at no railway.
         let place_of = |k: usize| -> Vec3 {
             let info = &found.stops[k];
+            if !settings.mode.on_rails()
+                && let Some(leg) = found.route.as_ref().and_then(|r| r.legs.first())
+                && let Some(stop) = leg.stops.iter().find(|s| s.stop == k)
+            {
+                return transit::route::point_at(&leg.line, &leg.alongs, stop.along).as_vec3();
+            }
             if let Some(on) = info.on
                 && let Some((_, piece, _)) = rails.get(on.railway)
             {
@@ -228,7 +240,7 @@ impl EditorApp {
         } else if found
             .problems
             .iter()
-            .any(|p| p.text.starts_with("No railway joins"))
+            .any(|p| p.text.starts_with("No railway joins") || p.text.starts_with("No road joins"))
         {
             // The first stop nothing joins to the one before it.
             for (k, info) in found.stops.iter().enumerate().skip(1) {
@@ -238,6 +250,10 @@ impl EditorApp {
             }
         }
         if view.adding {
+            for (_, road) in &roads {
+                view.tracks
+                    .push(road.line.iter().map(|p| p.as_vec3()).collect());
+            }
             for (_, piece, path) in &rails {
                 view.tracks
                     .push(piece.line.iter().map(|p| p.as_vec3()).collect());
@@ -302,7 +318,26 @@ impl EditorApp {
             properties,
         );
         self.layout.open(crate::layout::Pane::Lines);
-        self.transit.adding = mode.on_rails();
+        self.transit.adding = true;
+        if mode == Mode::Bus {
+            self.keep_bus_files();
+        }
+    }
+
+    /// Writes the City Bus's files into the project, as Insert ▸ Vehicle
+    /// does, so a bus line's buses are drawn with its cabin maps (without
+    /// them they're made in memory, plainer).
+    fn keep_bus_files(&mut self) {
+        let Some(folder) = self.project.as_ref().map(|p| p.folder.clone()) else {
+            return;
+        };
+        let Some(bus) = axcenity_procedural::vehicles::make("City Bus") else {
+            return;
+        };
+        if let Err(err) = super::vehicles::write_vehicle_files(&folder, &bus) {
+            self.output
+                .error(format!("Could not write the City Bus's files: {err}"));
+        }
     }
 
     /// A stop at `at` added to the edited line as its last, as one undo
@@ -449,11 +484,15 @@ impl EditorApp {
                     {
                         self.insert_transit_line(Mode::Train);
                     }
-                    ui.add_enabled(
-                        false,
-                        egui::Button::new(theme::with_icon(icons::BUS, tr("New bus line"))),
-                    )
-                    .tip(tr("Not ready yet: bus lines, with stops at the curb and buses along the roads, are on their way."));
+                    if ui
+                        .button(theme::with_icon(icons::BUS, tr("New bus line")))
+                        .tip(tr(
+                            "A bus line: city buses along the roads, stopping at the kerb at each stop you click beside a road.",
+                        ))
+                        .clicked()
+                    {
+                        self.insert_transit_line(Mode::Bus);
+                    }
                 });
             });
             let Some(line) = edited else {
@@ -526,7 +565,14 @@ impl EditorApp {
                 });
             });
             let mut mode = settings.mode;
-            if crate::widgets::segmented_tips(
+            if mode == Mode::Bus {
+                ui.label(
+                    egui::RichText::new(tr(
+                        "A bus line: city buses along the roads, kneeling at the kerb at each stop.",
+                    ))
+                    .weak(),
+                );
+            } else if crate::widgets::segmented_tips(
                 ui,
                 &mut mode,
                 &[
@@ -568,9 +614,12 @@ impl EditorApp {
                 self.transit.adding = !on;
             }
             if self.transit.adding {
-                ui.label(tr(
-                    "Click stations in the Scene view in order: each white ring is one. Press Esc when you're done.",
-                ));
+                let bus = self.transit.view.as_ref().is_some_and(|v| v.bus);
+                ui.label(if bus {
+                    tr("Click beside roads in the Scene view in order: each click is a stop at the kerb. Press Esc when you're done.")
+                } else {
+                    tr("Click stations in the Scene view in order: each white ring is one. Press Esc when you're done.")
+                });
             }
             if found.stops.is_empty() {
                 ui.label(tr("No stops yet."));
@@ -631,16 +680,25 @@ impl EditorApp {
             return;
         };
         crate::widgets::section_label(ui, tr("3  How it runs"));
+        let bus = settings.mode == Mode::Bus;
         ui.add_enabled_ui(!playing, |ui| {
             let mut ends_loop = settings.looped;
+            let tips = if bus {
+                [
+                    tr("Buses run to the last stop, turn round, and come back to the first, for good."),
+                    tr("A ring: from the last stop buses go on round to the first. The roads must join up."),
+                ]
+            } else {
+                [
+                    tr("Trains run to the last stop, then back to the first, for good."),
+                    tr("A ring: from the last stop trains go on round to the first. The railways must join up."),
+                ]
+            };
             if crate::widgets::segmented_tips(
                 ui,
                 &mut ends_loop,
                 &[(false, None, tr("Turn back at each end")), (true, None, tr("Loop"))],
-                &[
-                    tr("Trains run to the last stop, then back to the first, for good."),
-                    tr("A ring: from the last stop trains go on round to the first. The railways must join up."),
-                ],
+                &tips,
             )
             .0
             {
@@ -658,12 +716,20 @@ impl EditorApp {
             if found.route.is_none() && !found.problems.is_empty() {
                 problem_lines(ui, &found.problems);
             }
-            let rows = [
-                ("Every", tr("Every"), settings.every, [1.0, 60.0], " min", tr("Minutes between one train and the next at each stop.")),
-                ("Cars", tr("Cars"), settings.cars as f64, [1.0, 8.0], "", tr("Cars in each train.")),
-                ("Speed", tr("Top speed"), settings.speed_kmh, [20.0, 160.0], " km/h", tr("The fastest its trains go, where the railway allows.")),
-                ("StopTime", tr("Wait at stops"), settings.stop_secs, [5.0, 120.0], " s", tr("Seconds the doors stay open at each stop.")),
-            ];
+            let rows = if bus {
+                vec![
+                    ("Every", tr("Every"), settings.every, [1.0, 60.0], " min", tr("Minutes between one bus and the next at each stop.")),
+                    ("Speed", tr("Top speed"), settings.speed_kmh, [20.0, 160.0], " km/h", tr("The fastest its buses go between stops.")),
+                    ("StopTime", tr("Wait at stops"), settings.stop_secs, [5.0, 120.0], " s", tr("Seconds each bus waits at a stop, kneeling with its doors open.")),
+                ]
+            } else {
+                vec![
+                    ("Every", tr("Every"), settings.every, [1.0, 60.0], " min", tr("Minutes between one train and the next at each stop.")),
+                    ("Cars", tr("Cars"), settings.cars as f64, [1.0, 8.0], "", tr("Cars in each train.")),
+                    ("Speed", tr("Top speed"), settings.speed_kmh, [20.0, 160.0], " km/h", tr("The fastest its trains go, where the railway allows.")),
+                    ("StopTime", tr("Wait at stops"), settings.stop_secs, [5.0, 120.0], " s", tr("Seconds the doors stay open at each stop.")),
+                ]
+            };
             for (name, label, value, range, suffix, tip) in rows {
                 ui.horizontal(|ui| {
                     ui.label(label).tip(tip);
@@ -692,7 +758,19 @@ impl EditorApp {
                 transit::vehicles_needed(seconds, settings.every)
             };
             let minutes = (seconds / 60.0).round().max(1.0);
-            ui.label(if trains == 1 {
+            ui.label(if bus {
+                if trains == 1 {
+                    tr_args(
+                        "A round trip takes about {minutes} minutes, so one bus runs it.",
+                        &[("minutes", &minutes)],
+                    )
+                } else {
+                    tr_args(
+                        "A round trip takes about {minutes} minutes, so {trains} buses run it.",
+                        &[("minutes", &minutes), ("trains", &trains)],
+                    )
+                }
+            } else if trains == 1 {
                 tr_args(
                     "A round trip takes about {minutes} minutes, so one train runs it.",
                     &[("minutes", &minutes)],
