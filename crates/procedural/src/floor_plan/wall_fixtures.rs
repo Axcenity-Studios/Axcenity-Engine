@@ -86,7 +86,7 @@ pub struct WallFixture {
 }
 
 /// The brass of a hose tap.
-const BRASS: Color3 = Color3::new(0.66, 0.5, 0.28);
+const BRASS: Color3 = Color3::new(0.63, 0.54, 0.36);
 /// The red cast wheel of a hose tap.
 const WHEEL_RED: Color3 = Color3::new(0.55, 0.09, 0.07);
 /// Galvanized or stainless steel.
@@ -226,8 +226,9 @@ fn add(at: &Piece, name: &'static str, body: Option<Body>, look: &Look, out: &mu
 
 /// An electric meter: a grey socket box 28 by 40 cm with a drip lip over
 /// it, the round glass meter (18 cm across, standing 26 cm off the wall)
-/// in a steel ring on the box's hub, its works inside (a grey register
-/// with a green-grey display and a nameplate), and a 2 in conduit from the
+/// in a steel ring on the box's hub, its works set back under the clear
+/// cover (a grey register, its white face with the display in a black
+/// bezel, a printed nameplate and the optical port), and a 2 in conduit from the
 /// box's foot down into the ground `up` cm below the meter's middle,
 /// strapped to the wall.
 fn electric_meter(at: &Piece, paint: &Look, up: f32, out: &mut Vec<Block>) {
@@ -266,15 +267,12 @@ fn electric_meter(at: &Piece, paint: &Look, up: f32, out: &mut Vec<Block>) {
     add(at, "MeterRing", out_turned(&ring, [0.0; 3]), &steel, out);
     let base = [(0.0, 15.2), (9.0, 15.2), (9.0, 13.5), (0.0, 13.5)];
     add(at, "MeterBase", out_turned(&base, [0.0; 3]), &dark, out);
-    // The works: a register, its display and nameplate on its face.
-    let works = part(Material::Plastic, Color3::new(0.84, 0.85, 0.84), 0.0);
-    let register = [
-        (0.0, 21.6),
-        (7.0, 21.6),
-        (7.2, 21.3),
-        (7.2, 15.1),
-        (0.0, 15.1),
-    ];
+    // The works, set back under the clear cover: a short grey register
+    // whose flat white face carries the display in a black bezel (six
+    // sharp digits), the nameplate with its printed lines and barcode, and
+    // the optical port.
+    let works = part(Material::Plastic, Color3::new(0.62, 0.63, 0.62), 0.0);
+    let register = [(0.0, 19.4), (7.4, 19.4), (7.4, 15.1), (0.0, 15.1)];
     add(
         at,
         "MeterWorks",
@@ -282,20 +280,59 @@ fn electric_meter(at: &Piece, paint: &Look, up: f32, out: &mut Vec<Block>) {
         &works,
         out,
     );
-    let display = part(Material::SmoothPlastic, Color3::new(0.42, 0.47, 0.4), 0.0);
-    out.push(at.cube("MeterWorks", [0.0, 3.0, 21.7], [6.4, 2.2, 0.4], &display));
-    out.push(at.cube("MeterWorks", [0.3, 3.0, 21.9], [5.0, 0.9, 0.1], &dark));
-    let label = part(Material::Plastic, Color3::new(0.93, 0.93, 0.9), 0.0);
-    out.push(at.cube("MeterWorks", [0.0, -3.0, 21.65], [9.0, 3.4, 0.3], &label));
-    let port = [(0.0, 22.0), (1.1, 22.0), (1.1, 21.4), (0.0, 21.4)];
+    let face = part(Material::SmoothPlastic, Color3::new(0.92, 0.92, 0.9), 0.0);
+    let plate = [
+        (0.0, 19.7),
+        (7.1, 19.7),
+        (7.3, 19.5),
+        (7.3, 19.3),
+        (0.0, 19.3),
+    ];
+    add(at, "MeterWorks", out_turned(&plate, [0.0; 3]), &face, out);
+    let bezel = part(Material::SmoothPlastic, Color3::new(0.05, 0.05, 0.055), 0.0);
+    out.push(at.cube("MeterWorks", [0.0, 3.1, 19.75], [7.2, 2.8, 0.1], &bezel));
+    let lcd = part(Material::SmoothPlastic, Color3::new(0.5, 0.56, 0.47), 0.0);
+    out.push(at.cube("MeterWorks", [0.0, 3.1, 19.82], [6.2, 1.9, 0.06], &lcd));
+    let ink = part(Material::SmoothPlastic, Color3::new(0.08, 0.09, 0.08), 0.0);
+    for k in 0..6 {
+        let x = -2.25 + 0.9 * k as f32;
+        out.push(at.cube("MeterWorks", [x, 3.1, 19.86], [0.62, 1.15, 0.03], &ink));
+        // The digit's lit segments are the LCD showing through two gaps.
+        for y in [2.85, 3.35] {
+            out.push(at.cube("MeterWorks", [x, y, 19.88], [0.34, 0.18, 0.03], &lcd));
+        }
+    }
+    let label = part(Material::SmoothPlastic, Color3::new(0.97, 0.97, 0.95), 0.0);
+    out.push(at.cube("MeterWorks", [0.0, -2.6, 19.72], [9.0, 3.6, 0.06], &label));
+    for (k, w) in [7.6, 6.0, 6.8].into_iter().enumerate() {
+        let y = -1.4 - 0.55 * k as f32;
+        out.push(at.cube(
+            "MeterWorks",
+            [-0.6 - (7.6 - w) / 2.0, y, 19.76],
+            [w, 0.22, 0.03],
+            &ink,
+        ));
+    }
+    for k in 0..14 {
+        let w = if k % 3 == 0 { 0.22 } else { 0.11 };
+        let x = -0.2 + 0.3 * k as f32 - 2.0;
+        out.push(at.cube("MeterWorks", [x, -3.6, 19.76], [w, 1.0, 0.03], &ink));
+    }
+    let port = [
+        (0.0, 20.2),
+        (1.0, 20.2),
+        (1.1, 20.0),
+        (1.1, 19.6),
+        (0.0, 19.6),
+    ];
     add(
         at,
         "MeterWorks",
-        out_turned(&port, [4.2, -0.2, 0.0]),
+        out_turned(&port, [4.4, -0.4, 0.0]),
         &dark,
         out,
     );
-    // The glass cover, domed.
+    // The clear cover, domed, standing well proud of the works.
     let cover = [
         (0.0, 26.4),
         (3.0, 26.2),
@@ -306,7 +343,7 @@ fn electric_meter(at: &Piece, paint: &Look, up: f32, out: &mut Vec<Block>) {
         (8.5, 14.8),
         (0.0, 14.8),
     ];
-    let glass = part(Material::Glass, Color3::new(0.86, 0.9, 0.92), 0.7);
+    let glass = part(Material::Glass, Color3::new(0.93, 0.95, 0.96), 0.88);
     add(at, "MeterGlass", out_turned(&cover, [0.0; 3]), &glass, out);
     // The conduit down from the box's foot into the ground.
     let z = 4.6;
@@ -458,6 +495,10 @@ fn hose_tap(at: &Piece, out: &mut Vec<Block>) {
     add(at, "HoseTap", up_turned(&cap, [0.0, 1.4, 7.3]), &cream, out);
 }
 
+/// Half a dryer vent's flap's width, cm: into the frame's sides (its
+/// opening is 14.4 across) so no gap shows at their ends.
+const FLAP_HALF: f64 = 7.3;
+
 /// A louvred dryer vent: a 22.5 cm square flange on the wall, a raised
 /// frame round a dark duct, and three curved flaps hung from rolls along
 /// their tops, each lapping the one below, their feet out at the front.
@@ -490,11 +531,20 @@ fn dryer_vent(at: &Piece, paint: &Look, out: &mut Vec<Block>) {
             }
         }
     }
-    out.push(at.cube("DryerVent", [0.0, 0.0, 0.75], [14.4, 14.4, 0.1], &dark));
+    // The hood's back is its own plastic round the duct's dark mouth, so
+    // no black shows between the flaps and the frame.
+    out.push(at.cube("DryerVent", [0.0, 0.0, 0.75], [14.4, 14.4, 0.1], paint));
+    add(
+        at,
+        "DryerVent",
+        wall_plate(vec![circle(5.1, 48)], 0.8, 0.85, 0.0, [0.0; 3]),
+        &dark,
+        out,
+    );
     // Extruded along X: an outline's X out of the wall, its Y up.
     let along_x = DQuat::from_mat3(&DMat3::from_cols(DVec3::Z, DVec3::X, DVec3::Y));
     for i in 0..3 {
-        let top = 7.0 - 4.7 * i as f32;
+        let top = 7.1 - 4.7 * i as f32;
         let foot = top - 5.0;
         let line: Vec<DVec2> = (0..=8)
             .map(|k| {
@@ -519,8 +569,8 @@ fn dryer_vent(at: &Piece, paint: &Look, out: &mut Vec<Block>) {
         let blade = profile::extrude(
             &profile::arrange(vec![outline]),
             &Extrusion {
-                bottom: -7.0,
-                top: 7.0,
+                bottom: -FLAP_HALF,
+                top: FLAP_HALF,
                 ..Extrusion::default()
             },
         )
@@ -529,8 +579,8 @@ fn dryer_vent(at: &Piece, paint: &Look, out: &mut Vec<Block>) {
         let roll = tube(
             0.7,
             &[
-                DVec3::new(-7.0, f64::from(top), 1.55),
-                DVec3::new(7.0, f64::from(top), 1.55),
+                DVec3::new(-FLAP_HALF, f64::from(top), 1.55),
+                DVec3::new(FLAP_HALF, f64::from(top), 1.55),
             ],
             0.0,
             false,
@@ -692,7 +742,17 @@ fn air_conditioner(at: &Piece, paint: &Look, entry: f32, out: &mut Vec<Block>) {
         ],
         [0.0, 0.0, c],
     ));
-    add(at, "AcFan", Some(merged(fan)), &dark, out);
+    // Charcoal blades over the galvanized floor of the unit, so they show
+    // through the guard.
+    let blades = part(Material::SmoothPlastic, Color3::new(0.3, 0.3, 0.31), 0.0);
+    add(at, "AcFan", Some(merged(fan)), &blades, out);
+    let floor = part(Material::Metal, Color3::new(0.58, 0.59, 0.58), 0.0);
+    out.push(at.cube(
+        "AcCasing",
+        [0.0, low + 0.2, c],
+        [AC_SIDE - 6.0, 0.4, AC_SIDE - 6.0],
+        &floor,
+    ));
     // The service panel on its right, near the wall, the valves under it.
     let panel_z = c - half + 15.5;
     out.push(at.cube(
