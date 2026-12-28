@@ -50,6 +50,9 @@ pub(super) struct RockShape {
     joints: Vec<(Vec3, f32)>,
     joint_depth: f32,
     joint_width: f32,
+    /// Straight cracks (a crag's): planes it's cracked along, each a
+    /// narrow groove that comes and goes along its length.
+    splits: Vec<(Vec3, f32)>,
     bumps: f32,
     bump_scale: f32,
     octaves: u32,
@@ -127,12 +130,33 @@ impl RockShape {
             }
         }
         let mut joints = Vec::new();
+        let mut splits = Vec::new();
         if recipe.kind == Kind::Crag {
+            // Its long upright edges broken: a slanting face across a
+            // corner, and a front leaning a little out of plumb.
+            for _ in 0..3 {
+                let mut sign = || if rng.range(0.0, 1.0) < 0.5 { -1.0 } else { 1.0 };
+                let (sx, sz) = (sign(), sign());
+                let n = Vec3::new(sx * 0.7, rng.range(-0.1, 0.1), sz * 0.7).normalize();
+                cuts.push((n, support(n) * (1.0 - rng.range(0.03, 0.07))));
+            }
+            let n = Vec3::new(rng.range(-0.15, 0.15), rng.range(-0.2, 0.2), -1.0).normalize();
+            cuts.push((n, support(n) * (1.0 - rng.range(0.04, 0.12))));
+            // Straight cracks, most of them slanting across its faces.
+            for _ in 0..6 + (rng.range(0.0, 3.99) as usize) {
+                let n = Vec3::new(
+                    rng.range(-1.0, 1.0),
+                    rng.range(-0.8, 0.8),
+                    rng.range(-1.0, 1.0),
+                )
+                .normalize_or(Vec3::X);
+                splits.push((n, rng.range(-0.7, 0.7) * support(n)));
+            }
             // A top broken off at a slant, and joints: two or three
             // upright ones splitting it into columns across its width (a
             // little off plumb), and one slanting across it.
-            let n = Vec3::new(rng.range(-0.5, 0.5), 1.0, rng.range(-0.3, 0.3)).normalize();
-            cuts.push((n, support(n) * rng.range(0.8, 0.95)));
+            let n = Vec3::new(rng.range(-0.25, 0.25), 1.0, rng.range(-0.2, 0.2)).normalize();
+            cuts.push((n, support(n) * rng.range(0.85, 0.95)));
             for _ in 0..2 + (rng.range(0.0, 1.99) as usize) {
                 let n = Vec3::new(1.0, rng.range(-0.25, 0.25), rng.range(-0.2, 0.2)).normalize();
                 joints.push((n, rng.range(-0.6, 0.6) * radii.x));
@@ -193,6 +217,7 @@ impl RockShape {
                 },
             bottom: -radii.y * (1.0 - 2.0 * shape.buried).clamp(0.05, 1.2),
             joints,
+            splits,
             // Shallow for its width: the surface is found along rays from
             // the middle, and a V whose far side those rays can't see
             // stretches the grid across it (smeared streaks).
@@ -201,7 +226,13 @@ impl RockShape {
             bumps: small * 0.09 * roughness,
             bump_scale,
             octaves,
-            cracks: small * 0.05 * shape.cracks * (1.0 - look.worn),
+            // (A crag's cracks are straight `splits`: the noise's wander
+            // like melted swirls on its flat faces.)
+            cracks: if recipe.kind == Kind::Crag {
+                0.0
+            } else {
+                small * 0.05 * shape.cracks * (1.0 - look.worn)
+            },
             crack_scale: 1.1 / small.max(1e-3),
             layers: small * 0.11 * layers,
             layer_scale: 5.0 / radii.y.max(1e-3),
@@ -232,6 +263,20 @@ impl RockShape {
             // A V-shaped cleft along the joint.
             let off = (n.dot(p) - offset).abs();
             d += self.joint_depth * (1.0 - smoothstep(0.0, self.joint_width, off));
+        }
+        for (k, &(n, offset)) in self.splits.iter().enumerate() {
+            // Narrow and shallow (see `joint_depth`), and only along
+            // stretches of the plane, so it starts and stops.
+            let off = (n.dot(p) - offset).abs();
+            let width = self.small * 0.05;
+            if off < width {
+                let along = noise(
+                    p * (0.6 / self.small.max(1e-3)) + Vec3::splat(k as f32 * 3.1),
+                    self.seed ^ 23,
+                );
+                let open = smoothstep(-0.05, 0.2, along);
+                d += self.small * 0.022 * open * (1.0 - smoothstep(0.0, width, off));
+            }
         }
         if self.bumps > 0.0 {
             d += self.bumps * fbm(p * self.bump_scale, self.seed, self.octaves);

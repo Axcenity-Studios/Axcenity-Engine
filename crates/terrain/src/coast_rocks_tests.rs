@@ -37,89 +37,203 @@ fn cliff(height: f32) -> (TerrainData, Placement, Coast, coast::CoastPlan) {
     (data, placement, made, planned)
 }
 
+fn blocks(rocks: &[CoastRock]) -> Vec<&CoastRock> {
+    rocks
+        .iter()
+        .filter(|r| matches!(r.place, RockPlace::Top | RockPlace::Lower))
+        .collect()
+}
+
 #[test]
-fn rocks_stand_in_groups_along_a_cliffs_top_and_up_its_face_leaning_out_over_the_water() {
+fn blocks_build_a_cliffs_face_in_columns_from_its_top_down_to_the_water() {
     let (data, placement, made, planned) = cliff(20.0);
     let rocks = cliff_rocks(&data, &placement, &made, &planned);
-    let crest: Vec<_> = rocks
-        .iter()
-        .filter(|r| r.place == RockPlace::Crest)
-        .collect();
-    let face: Vec<_> = rocks
-        .iter()
-        .filter(|r| r.place == RockPlace::Face)
-        .collect();
-    // 120 long: about one every 4.5 on its top where they gather, fewer on
-    // its face, none past its ends.
-    assert!(crest.len() >= 12 && crest.len() <= 27, "{}", crest.len());
-    assert!(
-        !face.is_empty() && face.len() < crest.len(),
-        "{}",
-        face.len()
-    );
+    let tops: Vec<_> = rocks.iter().filter(|r| r.place == RockPlace::Top).collect();
+    assert!(tops.len() >= 10, "{}", tops.len());
+    let ground = |x: f32, z: f32| placement.ground_y(&data, x, z).unwrap();
     for rock in &rocks {
         assert!(rock.middle.z.abs() < 60.0, "{rock:?}");
         // The water is -X here.
         assert!(rock.facing.x < -0.99, "{rock:?}");
-        let ground = placement
-            .ground_y(&data, rock.middle.x, rock.middle.z)
-            .unwrap();
-        match rock.place {
-            RockPlace::Crest => {
-                // Leaning out, standing on the land at its top (as high
-                // over the water as a cliff that gets rocks, its foot
-                // sunk into the ground).
-                assert!(rock.lean >= CREST_LEAN[0] && rock.lean <= 26.0, "{rock:?}");
-                assert!(rock.middle.y > WATER + LEAST_RISE, "{rock:?}");
-                let foot = rock.middle - rock.up() * rock.size.y * 0.5;
-                let under = placement.ground_y(&data, foot.x, foot.z).unwrap();
-                assert!(foot.y < under, "{rock:?} {under}");
-                // Its top out over the face, past where its foot stands.
-                let tip = rock.middle + rock.up() * rock.size.y * 0.5;
-                assert!(tip.x < foot.x, "{rock:?}");
-            }
-            RockPlace::Face => {
-                assert!(
-                    rock.middle.y > WATER + 1.0 && rock.middle.y < WATER + 20.0,
-                    "{rock:?}"
-                );
-                // Partly in the face: the ground at its middle within its
-                // height of it.
-                assert!(
-                    (ground - rock.middle.y).abs() < rock.size.y,
-                    "{rock:?} {ground}"
-                );
-            }
-        }
-        assert!(rock.size.y >= 1.5 && rock.size.y <= 12.0, "{rock:?}");
     }
-    // Groups: some gaps along its top wider than two spacings.
-    let mut zs: Vec<f32> = crest.iter().map(|r| r.middle.z).collect();
-    zs.sort_by(f32::total_cmp);
-    assert!(
-        zs.windows(2).any(|p| p[1] - p[0] > 2.0 * CREST_EVERY),
-        "{zs:?}"
-    );
+    // Each top just under the land's edge, never over it.
+    for rock in &tops {
+        // (Away from its ends, which come down to the water.)
+        if rock.middle.z.abs() < 40.0 {
+            let land = (-40..120)
+                .map(|i| ground(i as f32 * 0.25, rock.middle.z))
+                .fold(f32::MIN, f32::max);
+            assert!(
+                rock.top() < land && rock.top() > land - 4.0,
+                "{rock:?} {land}"
+            );
+        }
+        assert_eq!(rock.lean, 0.0);
+    }
+    // Over most of the face, from just over the water to under its top,
+    // the face stands inside a block.
+    let (mut covered, mut all) = (0, 0);
+    for z in (-50..=50).step_by(2) {
+        let z = z as f32;
+        let mut y = WATER + 1.0;
+        while y < ground(30.0, z) - 3.0 {
+            // The face at this height: the first ground over `y` going
+            // inland.
+            let Some(face) = (-160..160)
+                .map(|i| i as f32 * 0.25)
+                .find(|&x| ground(x, z) >= y)
+            else {
+                break;
+            };
+            all += 1;
+            let inside = blocks(&rocks).iter().any(|r| {
+                let d = Vec2::new(face - r.middle.x, z - r.middle.z);
+                d.dot(r.facing.perp()).abs() <= r.size.x * 0.5
+                    && d.dot(r.facing).abs() <= r.size.z * 0.5
+                    && (y - r.middle.y).abs() <= r.size.y * 0.5
+            });
+            covered += usize::from(inside);
+            y += 2.0;
+        }
+    }
+    assert!(covered * 10 >= all * 9, "{covered} of {all}");
+    // A wet block along the waterline in front of each wide column.
+    let feet: Vec<_> = rocks
+        .iter()
+        .filter(|r| r.place == RockPlace::Foot)
+        .collect();
+    assert_eq!(feet.len(), tops.iter().filter(|r| !r.narrow).count());
+    for foot in feet {
+        assert_eq!(foot.tint, WET);
+        assert!(foot.top() > WATER && foot.top() < WATER + 3.0, "{foot:?}");
+    }
+    // Narrow and wide columns.
+    assert!(tops.iter().any(|r| r.narrow) && tops.iter().any(|r| !r.narrow));
     // The same every time.
     assert_eq!(rocks, cliff_rocks(&data, &placement, &made, &planned));
 }
 
 #[test]
-fn a_rock_is_turned_to_face_the_water_and_its_top_leans_that_way() {
+fn a_low_cliffs_face_gets_as_many_blocks_as_a_high_ones() {
+    let count = |height: f32| {
+        let (data, placement, made, planned) = cliff(height);
+        blocks(&cliff_rocks(&data, &placement, &made, &planned)).len()
+    };
+    let (low, high) = (count(12.0), count(20.0));
+    assert!(low * 10 >= high * 8, "{low} and {high}");
+}
+
+#[test]
+fn the_soil_is_laid_over_the_top_blocks_to_a_ragged_edge_and_eased_back_to_the_land() {
+    let (mut data, placement, made, planned) = cliff(20.0);
+    let rocks = cliff_rocks(&data, &placement, &made, &planned);
+    let before = data.clone();
+    assert!(lay_soil(&mut data, &placement, &rocks).is_some());
+    let ground = |data: &TerrainData, p: Vec2| placement.ground_y(data, p.x, p.y).unwrap();
+    let highest_soil = rocks
+        .iter()
+        .filter(|r| r.place == RockPlace::Top)
+        .map(|r| r.top() + SOIL_OVER + r.size.x * 0.5 * r.roll.to_radians().sin().abs())
+        .fold(f32::MIN, f32::max);
+    let mut showing = 0;
+    for rock in rocks.iter().filter(|r| r.place == RockPlace::Top) {
+        let middle = Vec2::new(rock.middle.x, rock.middle.z);
+        // Toward its back: soil on it.
+        let back = middle - rock.facing * rock.size.z * 0.3;
+        let on = ground(&data, back);
+        // (Or a taller neighbour's, where they overlap.)
+        assert!(
+            on > rock.top() && on <= highest_soil + 0.05,
+            "{rock:?} {on}"
+        );
+        // At its very front, here and there under its top: rock showing.
+        let front = middle + rock.facing * (rock.size.z * 0.5 - 0.5);
+        showing += usize::from(ground(&data, front) < rock.top());
+    }
+    assert!(showing > 0);
+    // Away from the blocks, the land is untouched; next to them it's only
+    // lowered.
+    for z in (-56..56).step_by(4) {
+        for x in [-30.0f32, 0.0, 10.0, 30.0, 60.0] {
+            let p = Vec2::new(x, z as f32);
+            let covered = rocks.iter().any(|r| {
+                r.place == RockPlace::Top
+                    && (p - Vec2::new(r.middle.x, r.middle.z)).length()
+                        < r.size.x.max(r.size.z) * 0.75
+            });
+            if !covered {
+                assert!(ground(&data, p) <= ground(&before, p) + 1e-3, "{p}");
+            }
+        }
+    }
+    assert!(
+        (ground(&data, Vec2::new(60.0, 0.0)) - ground(&before, Vec2::new(60.0, 0.0))).abs() < 1e-3
+    );
+}
+
+#[test]
+fn the_soil_slopes_from_a_higher_top_block_over_a_lower_neighbour_with_no_step() {
+    // Two top blocks side by side facing -X, their tops 1.5 apart, on flat
+    // land at 10.
+    let mut data = TerrainData::flat(129, 129, 0.5).unwrap();
+    let placement = Placement {
+        position: Vec3::new(0.0, -10.0, 0.0),
+        size: Vec3::new(128.0, 40.0, 128.0),
+    };
+    let block = |z: f32, top: f32| CoastRock {
+        place: RockPlace::Top,
+        middle: Vec3::new(0.0, top - 3.0, z),
+        facing: Vec2::new(-1.0, 0.0),
+        turn: 0.0,
+        lean: 0.0,
+        roll: 0.0,
+        size: Vec3::new(12.0, 6.0, 10.0),
+        narrow: false,
+        pick: 0,
+        tint: [1.0; 3],
+    };
+    let rocks = [block(-6.0, 11.0), block(6.0, 9.5)];
+    assert!(lay_soil(&mut data, &placement, &rocks).is_some());
+    // Across both, well back from their fronts: no step a character
+    // would stop at (one of 1.5 did, as one of 2 on a coast).
+    let ground = |z: f32| placement.ground_y(&data, 3.0, z).unwrap();
+    let mut last = ground(-10.0);
+    assert!((last - 11.3).abs() < 1e-2, "{last}");
+    for i in 1..=40 {
+        let here = ground(-10.0 + i as f32 * 0.5);
+        assert!(
+            (here - last).abs() < 0.25,
+            "{} {last} {here}",
+            -10.0 + i as f32 * 0.5
+        );
+        assert!(
+            here > 9.5,
+            "under the lower top at {}",
+            -10.0 + i as f32 * 0.5
+        );
+        last = here;
+    }
+}
+
+#[test]
+fn a_rock_is_turned_to_face_the_water_and_leaned_and_rolled() {
     let rock = CoastRock {
-        place: RockPlace::Crest,
+        place: RockPlace::Lower,
         middle: Vec3::ZERO,
         facing: Vec2::new(-1.0, 0.0),
-        lean: 20.0,
+        turn: 5.0,
+        lean: 4.0,
+        roll: -3.0,
         size: Vec3::ONE,
+        narrow: false,
         pick: 0,
+        tint: [1.0; 3],
     };
     let turn = rock.orientation();
-    // -Z toward -X is a turn of 90 about Y; leaned out is pitched down.
-    assert!((turn.y - 90.0).abs() < 1e-3, "{turn:?}");
-    assert!((turn.x + 20.0).abs() < 1e-3, "{turn:?}");
-    let up = rock.up();
-    assert!(up.x < -0.3 && up.y > 0.9, "{up:?}");
+    // -Z toward -X is a turn of 90 about Y, and its own 5 more.
+    assert!((turn.y - 95.0).abs() < 1e-3, "{turn:?}");
+    assert!((turn.x + 4.0).abs() < 1e-3, "{turn:?}");
+    assert!((turn.z + 3.0).abs() < 1e-3, "{turn:?}");
 }
 
 #[test]

@@ -323,8 +323,12 @@ impl Coast {
                     };
                     (away, foot + (high - foot) * block, sides)
                 } else {
+                    // Its sea floor, dug with gentle sides out into the
+                    // water but as steep as its face past its ends: a 1 in
+                    // 3 side rising from the sea floor cut a ramp a hundred
+                    // units long down through the top of a cliff beside it.
                     let sides = Sides {
-                        side_slope: 3.0,
+                        side_slope: if past > 0.0 { 0.5 } else { 3.0 },
                         earthwork: Earthwork::CutOnly,
                         rounding: 1.0,
                     };

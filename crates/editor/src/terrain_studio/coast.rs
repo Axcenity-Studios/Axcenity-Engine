@@ -189,9 +189,9 @@ impl TerrainStudio {
                 }
                 if coast.shore == Shore::Cliff {
                     field_reset(ui, tr("Rocks"), &mut coast.rocks, start.rocks).on_hover_text(
-                        tr("Stand rocks along the cliff's top, leaning out over the water, and against its face, so its edge breaks up and hangs over (the terrain itself can't). They're models written into the project's assets/debris folder."),
+                        tr("Build the cliff's face from tall rock blocks stepping in and out, with a dark wet band along the waterline and rubble at its foot, and lay the soil over the top blocks. They're models written into the project's assets/debris folder."),
                     );
-                    ui.checkbox(&mut coast.rocks, tr("On its top and face"));
+                    ui.checkbox(&mut coast.rocks, tr("Build its face from rock blocks"));
                     ui.end_row();
                 }
                 if coast.shore != Shore::Quay {

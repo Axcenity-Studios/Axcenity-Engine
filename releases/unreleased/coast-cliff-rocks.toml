@@ -1,6 +1,6 @@
 category = "feature"
 subsystem = "terrain"
-title = "Coast tool: rocks along a cliff's top and face"
-details = "A cliff shaped with the Coast tool can stand rocks along its top edge, leaning out over the water, and against its face, so its edge breaks up and hangs over the water, which the terrain itself can't do. They're the rock generator's grey granite rocks, in a Cliff Rocks model, shaped in the same undo step; shaping the same cliff again replaces them. Turn it off with Rocks in the Coast tool's settings."
+title = "Coast tool: a cliff's face built from rock blocks"
+details = "A cliff shaped with the Coast tool has its face built from tall rock blocks, narrow and wide, stepping in and out and leaning a little, in grey to warm tan, with a dark wet band of low blocks along the waterline and rubble at its foot. The soil is laid over the top blocks out to a ragged edge, so grass runs up to the rock. Blocks are sized by the cliff's height, so a low cove gets as many as a high cliff. They're the rock generator's Crags in a Cliff Rocks model, made in the same undo step; shaping the same cliff again replaces them. Turn it off with Rocks in the Coast tool's settings. Also fixed: shaping a cliff no longer cuts a long ramp down through the top of another cliff beside its end."
 features = ["terrain.studio"]
 prs = [1805]

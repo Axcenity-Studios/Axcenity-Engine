@@ -203,7 +203,7 @@ fn along_high_ground_it_shows_red_with_why() {
 }
 
 #[test]
-fn a_cliff_stands_rocks_on_its_top_and_face_in_the_same_step_and_again_replaces_them() {
+fn a_cliff_builds_its_face_from_blocks_in_the_same_step_and_again_replaces_them() {
     let (mut app, terrain, folder) = app_with_shore("cliff-rocks", true);
     app.terrain.coast.shore = axcenity_terrain::coast::Shore::Cliff;
     app.terrain.coast.height = 16.0;
@@ -233,7 +233,7 @@ fn a_cliff_stands_rocks_on_its_top_and_face_in_the_same_step_and_again_replaces_
         let Some(Value::String(mesh)) = part.property("MeshId") else {
             panic!("a MeshId");
         };
-        assert!(mesh.starts_with("assets/debris/CliffRock"), "{mesh}");
+        assert!(mesh.starts_with("assets/debris/Cliff"), "{mesh}");
         assert!(project.join(mesh).is_file(), "{mesh}");
         // On the cliff (its face runs out a little past the old
         // waterline at x = 0), not out at sea.
@@ -246,15 +246,20 @@ fn a_cliff_stands_rocks_on_its_top_and_face_in_the_same_step_and_again_replaces_
                 .unwrap()
                 .position
                 .x;
-        assert!(x < 15.0 && x > -40.0, "{x}");
+        // (A top block reaches back into the land behind its edge.)
+        assert!(x < 25.0 && x > -40.0, "{x}");
     }
     // Shaped again, the new rocks take the old ones' place.
     click_along(&mut app, terrain);
     app.finish_coast(terrain);
     let models = rock_models(&app);
     assert_eq!(models.len(), 1);
-    assert_eq!(
-        app.world.get(models[0]).unwrap().children().len(),
+    // (About as many: the soil laid over the first blocks shifts where
+    // the new ones' tops are found.)
+    let again = app.world.get(models[0]).unwrap().children().len();
+    assert!(
+        again * 4 > rocks.len() * 3 && again * 3 < rocks.len() * 4,
+        "{again} and {}",
         rocks.len()
     );
     // Each shaping undoes with its rocks.

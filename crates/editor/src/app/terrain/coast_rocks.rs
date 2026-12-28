@@ -1,15 +1,17 @@
-//! The Coast tool's rocks on a cliff (`terrain::coast_rocks`): the debris
-//! generator's granite rock faces (`app/debris.rs`) stood along its top edge
-//! and against its face, in a Model named [`CLIFF_ROCKS`].
+//! The Coast tool's rock blocks on a cliff (`terrain::coast_rocks`): the
+//! debris generator's Crags (`app/debris.rs`) building its face, its wet
+//! band and its rubble, in a Model named [`CLIFF_ROCKS`], and the soil laid
+//! over the top blocks.
 
 use std::collections::HashMap;
 
-use axcenity_procedural::debris::{DebrisRecipe, Environment, Kind};
+use axcenity_core::material_value_attribute;
+use axcenity_procedural::debris::{DebrisRecipe, Detail, Environment, Kind, Shape};
 use axcenity_terrain::coast::{Coast, CoastPlan};
-use axcenity_terrain::coast_rocks::{self, CoastRock};
+use axcenity_terrain::coast_rocks::{self, CoastRock, RockPlace};
 
 use super::*;
-use crate::app::debris::{DebrisFiles, VARIANTS, debris_files_named, variant_recipe};
+use crate::app::debris::{DebrisFiles, debris_files_named, variant_recipe};
 
 /// The Model a cliff's rocks stand in.
 pub(in crate::app) const CLIFF_ROCKS: &str = "Cliff Rocks";
@@ -22,47 +24,52 @@ const ROCK_LOOK: Environment = Environment::Snow;
 /// How much of the look's cover (snow) settles on the rocks: none.
 const ROCK_COVER: f32 = 0.0;
 
-/// The piece for `rock`: one of [`VARIANTS`] rock faces (Outcrops; a
-/// boulder read as a stone dropped on top), its stem and recipe.
-fn piece_for(rock: &CoastRock) -> (u32, String, DebrisRecipe) {
-    let variant = rock.pick % VARIANTS;
-    let stem = match variant {
-        0 => "CliffRock".to_owned(),
-        n => format!("CliffRock{}", n + 1),
-    };
-    let recipe = DebrisRecipe {
-        cover: ROCK_COVER,
-        ..variant_recipe(Kind::Outcrop, ROCK_LOOK, variant)
-    };
-    (variant, stem, recipe)
-}
+/// A paler base than the look's, so each block's own tint
+/// (`CoastRock::tint`) can warm or grey it.
+const ROCK_BASE: [f32; 3] = [1.2, 1.17, 1.12];
 
-/// The Size and Orientation to give a piece whose model is `natural` in
-/// size to stand as `rock`: its height the rock's, scaled evenly (so it
-/// keeps its shape), but a little wider or narrower toward the rock's
-/// box, and turned so its wider side runs along the cliff.
-fn fit(rock: &CoastRock, natural: Vector3) -> (Vector3, Vector3) {
-    let scale = rock.size.y / natural.y.max(1e-3);
-    let near =
-        |want: f32, has: f32| has * scale * (want / (has * scale).max(1e-3)).clamp(0.75, 1.4);
-    let turn = rock.orientation();
-    if natural.z > natural.x {
-        // Its Z along the cliff and its X toward the water: a quarter
-        // turn more about Y, and leaned about Z instead of X.
-        let size = Vector3::new(
-            near(rock.size.z, natural.x),
-            rock.size.y,
-            near(rock.size.x, natural.z),
-        );
-        (size, Vector3::new(0.0, turn.y + 90.0, -rock.lean))
-    } else {
-        let size = Vector3::new(
-            near(rock.size.x, natural.x),
-            rock.size.y,
-            near(rock.size.z, natural.z),
-        );
-        (size, Vector3::new(turn.x, turn.y, turn.z))
-    }
+/// How many wide block shapes there are, and rubble shapes of each size:
+/// few, reused and turned.
+const BLOCK_SHAPES: u32 = 2;
+const RUBBLE_SHAPES: u32 = 2;
+
+/// The piece for `rock`: its kind, a key for its shape, its stem and
+/// recipe. Coarse meshes (Low detail), the fine relief in their normal
+/// maps: a cliff stands dozens of them.
+fn piece_for(rock: &CoastRock) -> (Kind, u32, String, DebrisRecipe) {
+    let (kind, variant, stem) = match rock.place {
+        _ if rock.narrow => (Kind::Crag, BLOCK_SHAPES, "CliffCragNarrow".to_owned()),
+        RockPlace::Top | RockPlace::Lower | RockPlace::Foot => {
+            let variant = rock.pick % BLOCK_SHAPES;
+            (Kind::Crag, variant, format!("CliffCrag{}", variant + 1))
+        }
+        RockPlace::Rubble => {
+            let variant = rock.pick % RUBBLE_SHAPES;
+            let (kind, name) = if rock.size.z > 3.0 {
+                (Kind::Boulder, "CliffBoulder")
+            } else {
+                (Kind::Rock, "CliffStone")
+            };
+            (kind, variant, format!("{name}{}", variant + 1))
+        }
+    };
+    let base = variant_recipe(kind, ROCK_LOOK, variant);
+    let recipe = DebrisRecipe {
+        // A narrow block is its own shape, not a wide one squeezed.
+        shape: if rock.narrow {
+            Shape {
+                length: 0.6,
+                ..base.shape
+            }
+        } else {
+            base.shape
+        },
+        cover: ROCK_COVER,
+        detail: Detail::Low,
+        tint: ROCK_BASE,
+        ..base
+    };
+    (kind, variant, stem, recipe)
 }
 
 /// How far `at` is from the line through `curve`, or `None` when its
@@ -90,11 +97,12 @@ fn distance_to(curve: &[Vec2], at: Vec2) -> Option<f32> {
 }
 
 impl EditorApp {
-    /// Stands rocks on the cliff `made` just shaped as `planned` into
-    /// `terrain`, in a new [`CLIFF_ROCKS`] model, after taking away the
-    /// rocks an earlier cliff stood within its band (shaping it again
-    /// doesn't pile them up). Writes the pieces' models into the project
-    /// the first time. How many it stood.
+    /// Builds the face of the cliff `made` just shaped as `planned` into
+    /// `terrain` from rock blocks, in a new [`CLIFF_ROCKS`] model, and lays
+    /// the soil over the top ones, after taking away the rocks an earlier
+    /// cliff stood within its band (shaping it again doesn't pile them
+    /// up). Writes the pieces' models into the project the first time. How
+    /// many it stood.
     pub(super) fn stand_cliff_rocks(
         &mut self,
         terrain: InstanceId,
@@ -119,15 +127,15 @@ impl EditorApp {
         if rocks.is_empty() {
             return 0;
         }
-        let mut files: HashMap<u32, DebrisFiles> = HashMap::new();
+        let mut files: HashMap<String, (Kind, DebrisFiles)> = HashMap::new();
         for rock in &rocks {
-            let (variant, stem, recipe) = piece_for(rock);
-            if files.contains_key(&variant) {
+            let (kind, _, stem, recipe) = piece_for(rock);
+            if files.contains_key(&stem) {
                 continue;
             }
             match debris_files_named(&project, &stem, || recipe) {
                 Ok(made) => {
-                    files.insert(variant, made);
+                    files.insert(stem, (kind, made));
                 }
                 Err(err) => {
                     self.output
@@ -142,31 +150,50 @@ impl EditorApp {
         };
         let _ = self.world.set_name(model, CLIFF_ROCKS);
         let _ = self.world.set_parent(model, Some(workspace));
+        let tint = material_value_attribute("Stone", "tint");
         let mut stood = 0;
         for rock in &rocks {
-            let (variant, ..) = piece_for(rock);
-            let Some(piece) = files.get(&variant) else {
+            let (.., stem, _) = piece_for(rock);
+            let Some((kind, piece)) = files.get(&stem) else {
                 continue;
             };
             let Ok(part) = self.world.create(ClassName::MeshPart) else {
                 continue;
             };
-            let (size, turn) = fit(rock, piece.size);
+            let size = Vector3::new(rock.size.x, rock.size.y, rock.size.z);
+            let turn = rock.orientation();
             let middle = Vector3::new(rock.middle.x, rock.middle.y, rock.middle.z);
             let _ = self.world.set_name(part, "Cliff Rock");
             for (name, value) in
-                super::super::debris::piece_properties(piece.mesh_id.clone(), Kind::Outcrop, size)
+                super::super::debris::piece_properties(piece.mesh_id.clone(), *kind, size)
             {
                 let _ = self.world.set_property(part, name, value);
             }
             let _ = self
                 .world
                 .set_property(part, "Position", Value::Vector3(middle));
-            let _ = self
-                .world
-                .set_property(part, "Orientation", Value::Vector3(turn));
+            let _ = self.world.set_property(
+                part,
+                "Orientation",
+                Value::Vector3(Vector3::new(turn.x, turn.y, turn.z)),
+            );
+            // Low by the water, their shadows are lost in the face's: not
+            // worth drawing them again into the shadow maps.
+            if matches!(rock.place, RockPlace::Foot | RockPlace::Rubble) {
+                let _ = self
+                    .world
+                    .set_property(part, "CastShadow", Value::Bool(false));
+            }
+            let [r, g, b] = rock.tint;
+            let _ =
+                self.world
+                    .set_attribute(part, &tint, Some(Value::Color3(Color3::new(r, g, b))));
             let _ = self.world.set_parent(part, Some(model));
             stood += 1;
+        }
+        // The soil over the top blocks, out to a ragged edge.
+        if let Some(data) = self.world.terrain_mut(terrain) {
+            coast_rocks::lay_soil(data, &placement, &rocks);
         }
         stood
     }

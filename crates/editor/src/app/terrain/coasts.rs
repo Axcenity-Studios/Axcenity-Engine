@@ -214,7 +214,7 @@ impl EditorApp {
             let stood = self.stand_cliff_rocks(terrain, &made, &planned);
             if stood > 0 {
                 self.output.info(format!(
-                    "Stood {stood} rocks along the cliff's top and against its face (Workspace > {}).",
+                    "Built the cliff's face from {stood} rock blocks (Workspace > {}).",
                     super::coast_rocks::CLIFF_ROCKS
                 ));
             }
