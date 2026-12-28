@@ -511,25 +511,15 @@ fn dryer_vent(at: &Piece, paint: &Look, out: &mut Vec<Block>) {
         paint,
         out,
     );
-    let frame = wall_plate(
-        vec![rounded(17.4, 17.4, 1.4), rounded(14.4, 14.4, 0.5)],
-        0.5,
-        4.4,
-        0.4,
-        [0.0; 3],
-    );
-    match frame {
-        Some(frame) => add(at, "DryerVent", Some(frame), paint, out),
-        None => {
-            for (c, s) in [
-                ([0.0, 7.95, 2.45], [17.4, 1.5, 3.9]),
-                ([0.0, -7.95, 2.45], [17.4, 1.5, 3.9]),
-                ([7.95, 0.0, 2.45], [1.5, 14.4, 3.9]),
-                ([-7.95, 0.0, 2.45], [1.5, 14.4, 3.9]),
-            ] {
-                out.push(at.cube("DryerVent", c, s, paint));
-            }
-        }
+    // The raised frame: four bars, top and bottom the whole width (a plate
+    // with a hole through it triangulates badly at its rounded corners).
+    for (c, size) in [
+        ([0.0, 7.95, 2.45], [17.4, 1.5, 3.9]),
+        ([0.0, -7.95, 2.45], [17.4, 1.5, 3.9]),
+        ([7.95, 0.0, 2.45], [1.5, 14.4, 3.9]),
+        ([-7.95, 0.0, 2.45], [1.5, 14.4, 3.9]),
+    ] {
+        out.push(at.cube("DryerVent", c, size, paint));
     }
     // The hood's back is its own plastic round the duct's dark mouth, so
     // no black shows between the flaps and the frame.
