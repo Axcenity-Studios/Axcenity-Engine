@@ -512,7 +512,7 @@ pub(super) fn metro_cloth_roughness() -> Arc<Image> {
 
 /// A doorway screen's glass, printed: neat rows of small frosted
 /// rectangles, none near the top, growing and closing up toward the foot
-/// until they join, and across the middle a frosted panel with our own
+/// (gaps always between them, a few left out), and across the middle a frosted panel with our own
 /// plain mark on it (three bars, the longest on top), never an
 /// operator's. Across is from the aisle (left) to the wall; the rest of
 /// the glass clear, faintly tinted. Its alpha is how much it hides; its
@@ -541,16 +541,19 @@ pub(super) fn frosted_screen() -> Arc<Image> {
                 // soft edge so it doesn't shimmer.
                 let row = ((j / CELL) as f64 + 0.5) * CELL as f64 / H as f64;
                 let dense = smooth(0.18, 0.97, row);
+                // Never quite joining: dark gaps stay between them even at
+                // the foot, and there some are left out here and there.
                 let (wide, tall) = (
-                    CELL as f64 * (0.25 + 0.8 * dense),
-                    CELL as f64 * (0.18 + 0.85 * dense),
+                    CELL as f64 * (0.25 + 0.5 * dense),
+                    CELL as f64 * (0.18 + 0.46 * dense),
                 );
+                let dropped = noise(i / CELL, j / CELL, 22) < 0.18 * dense;
                 let (fi, fj) = (
                     (i % CELL) as f64 + 0.5 - CELL as f64 / 2.0,
                     (j % CELL) as f64 + 0.5 - CELL as f64 / 2.0,
                 );
                 let cover = |d: f64, size: f64| (size / 2.0 - d.abs() + 0.5).clamp(0.0, 1.0);
-                let print = if dense > 0.02 {
+                let print = if dense > 0.02 && !dropped {
                     cover(fi, wide) * cover(fj, tall)
                 } else {
                     0.0
@@ -609,7 +612,7 @@ pub(super) fn metro_end_sign() -> Arc<Image> {
             let (letter, col) = (di / 6, di % 6);
             let row = dj.wrapping_sub(4);
             // Words of a few letters, a space between.
-            let word = letter % 6 == 5 || letter < 2 || letter > 122 / 6 - 2;
+            let word = letter % 6 == 5 || !(2..=18).contains(&letter);
             col < 5 && row < 7 && !word && noise(letter * 5 + col, row, 31) > 0.45
         };
         for j in 0..H {

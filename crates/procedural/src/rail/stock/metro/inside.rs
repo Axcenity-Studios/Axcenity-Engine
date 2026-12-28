@@ -882,8 +882,8 @@ pub(super) fn layout(cab: bool) -> Saloon {
             Material::SmoothPlastic,
             FRAMES,
         ),
-        Part::finished("CarGrabPoles", bars, super::stainless(POLES)),
-        Part::finished("CarPoleFittings", fittings, super::stainless(POLES)),
+        Part::finished("CarGrabPoles", bars, satin()),
+        Part::finished("CarPoleFittings", fittings, satin()),
         Part::finished(
             "CarScreens",
             screens,
@@ -938,6 +938,18 @@ pub(super) fn layout(cab: bool) -> Saloon {
         steel: seating.steel,
         handles,
         doors,
+    }
+}
+
+/// The poles' and rails' steel: brushed to a satin, so the lights
+/// spread along them instead of flaring white. (The tubes carry no uvs,
+/// so a brushed texture wouldn't show on them.)
+fn satin() -> ModelMaterial {
+    ModelMaterial {
+        base_color: [POLES.r, POLES.g, POLES.b, 1.0],
+        metalness: 0.75,
+        roughness: 0.5,
+        ..ModelMaterial::default()
     }
 }
 
