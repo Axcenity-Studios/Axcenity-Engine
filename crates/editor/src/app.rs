@@ -195,6 +195,7 @@ mod plan_presets;
 mod plan_print;
 mod plan_sheet;
 mod porch_options;
+mod wall_fixtures;
 mod intersections;
 mod road_kinds;
 mod road_panel;
@@ -3546,3 +3547,5 @@ mod undo_tests;
 mod vehicle_tests;
 #[cfg(test)]
 mod version_history_tests;
+#[cfg(test)]
+mod wall_fixtures_tests;

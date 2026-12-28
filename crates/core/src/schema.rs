@@ -309,6 +309,11 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
         name: "PlanPorchLight",
         items: &["None", "Lantern", "Lanterns", "Cylinder", "Cylinders"],
     },
+    // What a FloorPlan's PlanFixture is (world building).
+    PropertyEnum {
+        name: "PlanFixtureKind",
+        items: &["ElectricMeter", "HoseTap", "DryerVent", "AirConditioner"],
+    },
     // A PlanOpening's doorbell (world building).
     PropertyEnum {
         name: "PlanDoorbell",
