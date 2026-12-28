@@ -189,8 +189,17 @@ impl EditorApp {
             badge: settings.badge.clone(),
             adding,
             bus: !settings.mode.on_rails(),
+            pairs: !settings.mode.on_rails() && !settings.looped,
             ..LineView::default()
         };
+        let ids: Vec<InstanceId> = found.stops.iter().map(|s| s.id).collect();
+        // A bus line's calls: each stop and its other side share a number.
+        let calls = if settings.mode.on_rails() {
+            (0..ids.len()).map(|k| vec![k]).collect()
+        } else {
+            transit::bus_calls(&self.world, &ids)
+        };
+        let call_of = |k: usize| calls.iter().position(|c| c.contains(&k)).unwrap_or(k);
         let rails = if settings.mode.on_rails() {
             transit::railways(&self.world)
         } else {
@@ -201,17 +210,12 @@ impl EditorApp {
         } else {
             transit::roads(&self.world)
         };
-        // Where each stop is: where its train's middle stops (a bus's, on
-        // its way out), or where it was put when it's at no railway.
+        // Where each stop is: where its train's middle stops, or where it
+        // was put (a bus stop, on the pavement; a stop at no railway).
         let place_of = |k: usize| -> Vec3 {
             let info = &found.stops[k];
-            if !settings.mode.on_rails()
-                && let Some(leg) = found.route.as_ref().and_then(|r| r.legs.first())
-                && let Some(stop) = leg.stops.iter().find(|s| s.stop == k)
-            {
-                return transit::route::point_at(&leg.line, &leg.alongs, stop.along).as_vec3();
-            }
-            if let Some(on) = info.on
+            if settings.mode.on_rails()
+                && let Some(on) = info.on
                 && let Some((_, piece, _)) = rails.get(on.railway)
             {
                 let alongs = transit::route::alongs_of(&piece.line);
@@ -227,6 +231,7 @@ impl EditorApp {
         for (k, info) in found.stops.iter().enumerate() {
             view.stops.push(StopMark {
                 at: place_of(k),
+                number: (call_of(k) + 1).to_string(),
                 name: info.name.clone(),
                 problem: found.problems.iter().any(|p| p.stop == Some(info.id)),
             });
@@ -243,9 +248,11 @@ impl EditorApp {
             .any(|p| p.text.starts_with("No railway joins") || p.text.starts_with("No road joins"))
         {
             // The first stop nothing joins to the one before it.
-            for (k, info) in found.stops.iter().enumerate().skip(1) {
-                if found.problems.iter().any(|p| p.stop == Some(info.id)) {
-                    view.gaps.push((view.stops[k - 1].at, view.stops[k].at));
+            for (k, info) in found.stops.iter().enumerate() {
+                let c = call_of(k);
+                if c > 0 && found.problems.iter().any(|p| p.stop == Some(info.id)) {
+                    view.gaps
+                        .push((view.stops[calls[c - 1][0]].at, view.stops[k].at));
                 }
             }
         }
@@ -347,27 +354,136 @@ impl EditorApp {
             return None;
         }
         let line = self.edited_line()?;
-        let index = transit::stops_of(&self.world, line).len();
-        let id = self.world.create(ClassName::TransitStop).ok()?;
-        self.world
-            .set_property(
-                id,
-                "Position",
-                Value::Vector3(Vector3::new(at.x, at.y, at.z)),
-            )
-            .ok()?;
-        let name = crate::tree::unique_name(&self.world, line, &format!("Stop{}", index + 1));
-        self.world.set_name(id, &name).ok()?;
-        let end = self.world.get(line).map_or(0, |l| l.children().len());
-        let place = Place {
-            parent: line,
-            index: end,
+        let settings = LineSettings::of(&self.world, line)?;
+        let stops = transit::stops_of(&self.world, line);
+        let number = if settings.mode.on_rails() {
+            stops.len()
+        } else {
+            transit::bus_calls(&self.world, &stops).len()
+        } + 1;
+        // A bus stop stands on the pavement on the side clicked; out and
+        // back, its other side goes across the road too, a little further
+        // along, so buses going the other way have their own.
+        let (here, across) = if settings.mode.on_rails() {
+            (at, None)
+        } else {
+            match transit::kerb_spots(&self.world, at.as_dvec3()) {
+                Some((here, there)) => {
+                    (here.as_vec3(), (!settings.looped).then(|| there.as_vec3()))
+                }
+                None => (at, None),
+            }
         };
-        if !self.place(id, Some(place), tr("Add stop").to_owned()) {
+        let make = |world: &mut World, at: Vec3, name: &str| -> Option<InstanceId> {
+            let id = world.create(ClassName::TransitStop).ok()?;
+            world
+                .set_property(
+                    id,
+                    "Position",
+                    Value::Vector3(Vector3::new(at.x, at.y, at.z)),
+                )
+                .ok()?;
+            let name = crate::tree::unique_name(world, line, name);
+            world.set_name(id, &name).ok()?;
+            Some(id)
+        };
+        let id = make(&mut self.world, here, &format!("Stop{number}"))?;
+        let mut puts = vec![id];
+        if let Some(there) = across
+            && let Some(other) = make(&mut self.world, there, &format!("Stop{number}Across"))
+        {
+            let _ = self
+                .world
+                .set_property(id, "Across", Value::Instance(Some(other)));
+            let _ = self
+                .world
+                .set_property(other, "Across", Value::Instance(Some(id)));
+            puts.push(other);
+        }
+        let end = self.world.get(line).map_or(0, |l| l.children().len());
+        let places = puts
+            .iter()
+            .enumerate()
+            .map(|(k, &stop)| {
+                let place = Place {
+                    parent: line,
+                    index: end + k,
+                };
+                (stop, Some(place))
+            })
+            .collect();
+        if !self.put_all(places, tr("Add stop").to_owned()) {
             return None;
         }
         self.selected = Some(line);
         Some(id)
+    }
+
+    /// Puts each of `places`' instances at its place in the tree (`None`
+    /// takes it out), in order, as one undo step named `label`.
+    fn put_all(&mut self, places: Vec<(InstanceId, Option<Place>)>, label: String) -> bool {
+        let mut moves = Vec::new();
+        for (id, place) in places {
+            let before = crate::history::place_of(&self.world, id);
+            if let Err(err) = crate::history::put(&mut self.world, id, place) {
+                self.output.error(format!("Could not do that: {err}"));
+                // What's done so far is still one step.
+                self.history.record_tree(&mut self.world, label, moves);
+                return false;
+            }
+            moves.push(crate::history::Move {
+                id,
+                before,
+                after: place,
+            });
+        }
+        self.history.record_tree(&mut self.world, label, moves);
+        true
+    }
+
+    /// Takes `stops` off their line, as one undo step.
+    pub(in crate::app) fn remove_transit_stops(&mut self, line: InstanceId, stops: &[InstanceId]) {
+        let places = stops.iter().map(|&stop| (stop, None)).collect();
+        self.put_all(places, tr("Take stop off").to_owned());
+        self.selected = Some(line);
+    }
+
+    /// Moves the bus line `line`'s call `call` (a stop, with its other
+    /// side) `by` places along its order, as one undo step.
+    pub(in crate::app) fn move_bus_call(&mut self, line: InstanceId, call: usize, by: isize) {
+        let stops = transit::stops_of(&self.world, line);
+        let mut calls = transit::bus_calls(&self.world, &stops);
+        let to = call as isize + by;
+        if to < 0 || to as usize >= calls.len() {
+            return;
+        }
+        calls.swap(call, to as usize);
+        // The stops in their new order, where the stops were among all
+        // the line's children: all out, then back in, in order.
+        let mut slots: Vec<usize> = stops
+            .iter()
+            .filter_map(|&s| crate::history::place_of(&self.world, s).map(|p| p.index))
+            .collect();
+        slots.sort_unstable();
+        let order: Vec<InstanceId> = calls.iter().flatten().map(|&k| stops[k]).collect();
+        let mut places: Vec<(InstanceId, Option<Place>)> =
+            order.iter().rev().map(|&s| (s, None)).collect();
+        // Out from the last, so the indices of the rest hold; then in from
+        // the first.
+        places.sort_by_key(|&(s, _)| {
+            std::cmp::Reverse(crate::history::place_of(&self.world, s).map_or(0, |p| p.index))
+        });
+        for (k, &stop) in order.iter().enumerate() {
+            let index = slots.get(k).copied().unwrap_or(usize::MAX);
+            places.push((
+                stop,
+                Some(Place {
+                    parent: line,
+                    index,
+                }),
+            ));
+        }
+        self.put_all(places, tr("Move stop").to_owned());
     }
 
     pub(in crate::app) fn line_tool_action(&mut self, action: LineToolAction) {
@@ -375,6 +491,18 @@ impl EditorApp {
             LineToolAction::AddStop(at) => {
                 self.add_transit_stop(at);
                 self.generate_frame();
+            }
+            LineToolAction::MoveStop(k, at) => {
+                let stop = self
+                    .edited_route()
+                    .and_then(|(_, found)| found.stops.get(k).map(|s| s.id));
+                if let Some(stop) = stop {
+                    self.history.seal();
+                    let at = Value::Vector3(Vector3::new(at.x, at.y, at.z));
+                    self.set_line_property(stop, "Position", at, tr("Move stop"));
+                    self.history.seal();
+                    self.generate_frame();
+                }
             }
             LineToolAction::Done => self.transit.adding = false,
         }
@@ -616,13 +744,18 @@ impl EditorApp {
             if self.transit.adding {
                 let bus = self.transit.view.as_ref().is_some_and(|v| v.bus);
                 ui.label(if bus {
-                    tr("Click beside roads in the Scene view in order: each click is a stop at the kerb. Press Esc when you're done.")
+                    tr("Click beside roads in the Scene view in order: each click is a stop at the kerb, with its other side across the road. Drag a stop's disc to move it. Press Esc when you're done.")
                 } else {
                     tr("Click stations in the Scene view in order: each white ring is one. Press Esc when you're done.")
                 });
             }
             if found.stops.is_empty() {
                 ui.label(tr("No stops yet."));
+            }
+            let bus = self.transit.view.as_ref().is_some_and(|v| v.bus);
+            if bus {
+                self.bus_stop_rows(ui, line, &found);
+                return;
             }
             let count = found.stops.len();
             for (k, stop) in found.stops.iter().enumerate() {
@@ -675,6 +808,81 @@ impl EditorApp {
         });
     }
 
+    /// A bus line's stops in the Lines panel: one row a call (its name,
+    /// earlier, later, off), and under it its other side across the road,
+    /// which can come off by itself.
+    fn bus_stop_rows(&mut self, ui: &mut egui::Ui, line: InstanceId, found: &LineRoute) {
+        let ids: Vec<InstanceId> = found.stops.iter().map(|s| s.id).collect();
+        let calls = transit::bus_calls(&self.world, &ids);
+        let count = calls.len();
+        let problem = |id: InstanceId| found.problems.iter().find(|p| p.stop == Some(id));
+        for (c, call) in calls.iter().enumerate() {
+            let stop = &found.stops[call[0]];
+            ui.horizontal(|ui| {
+                ui.label(egui::RichText::new(format!("{}", c + 1)).strong());
+                for &k in call {
+                    if let Some(problem) = problem(found.stops[k].id) {
+                        ui.colored_label(theme::palette(ui.ctx()).error, icons::WARNING)
+                            .tip(&problem.text);
+                    }
+                }
+                let mut name = stop.name.clone();
+                let edit = ui
+                    .add(egui::TextEdit::singleline(&mut name).desired_width(120.0))
+                    .tip(tr(
+                        "The stop's name on signs and in announcements, both sides of the road.",
+                    ));
+                if edit.changed() {
+                    self.set_line_property(
+                        stop.id,
+                        "StopName",
+                        Value::String(name),
+                        tr("Rename stop"),
+                    );
+                }
+                if edit.lost_focus() {
+                    self.history.seal();
+                }
+                if ui
+                    .add_enabled(c > 0, egui::Button::new(icons::ARROW_UP).small())
+                    .tip(tr("Call here one stop earlier."))
+                    .clicked()
+                {
+                    self.move_bus_call(line, c, -1);
+                }
+                if ui
+                    .add_enabled(c + 1 < count, egui::Button::new(icons::ARROW_DOWN).small())
+                    .tip(tr("Call here one stop later."))
+                    .clicked()
+                {
+                    self.move_bus_call(line, c, 1);
+                }
+                if ui
+                    .add(egui::Button::new(icons::X).small())
+                    .tip(tr("Take this stop off the line, both sides of the road."))
+                    .clicked()
+                {
+                    let both: Vec<InstanceId> = call.iter().map(|&k| ids[k]).collect();
+                    self.remove_transit_stops(line, &both);
+                }
+            });
+            if let Some(&other) = call.get(1) {
+                ui.horizontal(|ui| {
+                    ui.add_space(18.0);
+                    ui.label(egui::RichText::new(tr("↳ its other side, across the road")).weak())
+                        .tip(tr("Buses going the other way stop here. Drag either side's disc in the Scene view to move it."));
+                    if ui
+                        .add(egui::Button::new(icons::X).small())
+                        .tip(tr("Take this side off: buses both ways stop at the other."))
+                        .clicked()
+                    {
+                        self.remove_transit_stops(line, &[ids[other]]);
+                    }
+                });
+            }
+        }
+    }
+
     fn line_service_section(&mut self, ui: &mut egui::Ui, line: InstanceId, playing: bool) {
         let Some(settings) = LineSettings::of(&self.world, line) else {
             return;
@@ -685,7 +893,7 @@ impl EditorApp {
             let mut ends_loop = settings.looped;
             let tips = if bus {
                 [
-                    tr("Buses run to the last stop, turn round, and come back to the first, for good."),
+                    tr("Buses run to the last stop, drive round to its other side, and come back to the first, for good."),
                     tr("A ring: from the last stop buses go on round to the first. The roads must join up."),
                 ]
             } else {
@@ -715,6 +923,21 @@ impl EditorApp {
                 .unwrap_or_default();
             if found.route.is_none() && !found.problems.is_empty() {
                 problem_lines(ui, &found.problems);
+            }
+            // Where buses can't drive round to the other side, they turn
+            // round out of sight: say how to make it look better.
+            if bus
+                && found
+                    .route
+                    .as_ref()
+                    .is_some_and(|r| r.legs.iter().any(|l| !l.turns.is_empty()))
+            {
+                ui.label(
+                    egui::RichText::new(tr(
+                        "Buses fade out to turn round where no roads lead round: a loop, a roundabout or a block to drive round at each end would look better.",
+                    ))
+                    .weak(),
+                );
             }
             let rows = if bus {
                 vec![

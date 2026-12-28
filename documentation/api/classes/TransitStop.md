@@ -1,5 +1,5 @@
 ---
-description: "One stop of the TransitLine it's in, in order among its stops: a station's platform its trains call at."
+description: "One stop of the TransitLine it's in, in order among its stops: a station's platform its trains call at, or a kerb its buses stop at (with its other side Across the road)."
 ---
 
 # TransitStop
@@ -8,7 +8,7 @@ description: "One stop of the TransitLine it's in, in order among its stops: a s
 Instance.new("TransitStop")
 ```
 
-One stop of the TransitLine it's in, in order among its stops: a station's platform its trains call at. Its name is its StopName, else its station's.
+One stop of the TransitLine it's in, in order among its stops: a station's platform its trains call at, or a kerb its buses stop at (with its other side Across the road). Its name is its StopName, else its station's.
 
 It also has every member of [Instance](Instance.md).
 
@@ -37,4 +37,12 @@ TransitStop.Station: Instance?
 ```
 
 The railway whose station it's at (a TerrainPath with a Track surface and platforms). Nil (the default) takes the railway nearest its Position.
+
+#### Across
+
+```luau
+TransitStop.Across: Instance?
+```
+
+On a bus line, the stop across the road where buses going the other way call: its other side (each names the other, and it takes this one's name). Nil (the default): buses both ways call here. The Lines panel makes both when you click beside a road.
 

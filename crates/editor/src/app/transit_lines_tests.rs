@@ -202,11 +202,53 @@ fn a_new_bus_line_takes_its_stops_from_clicks_beside_a_road_and_draws_its_route(
 
     app.line_tool_action(LineToolAction::AddStop(Vec3::new(150.0, 0.0, 10.0)));
     app.line_tool_action(LineToolAction::AddStop(Vec3::new(850.0, 0.0, 10.0)));
+    // Each click made a stop on the pavement and its other side across the
+    // street, a little further along, as one undo step each.
+    let stops = transit::stops_of(&app.world, line);
+    assert_eq!(stops.len(), 4);
+    assert_eq!(
+        transit::bus_calls(&app.world, &stops),
+        [vec![0, 1], vec![2, 3]]
+    );
+    let z = |app: &EditorApp, k: usize| match app.world.get(stops[k]).unwrap().property("Position")
+    {
+        Some(Value::Vector3(v)) => v.z,
+        _ => f32::NAN,
+    };
+    assert!(z(&app, 0) > 6.0 && z(&app, 1) < -6.0, "on the pavements");
     let found = transit::line_route(&app.world, line);
     assert!(found.problems.is_empty(), "{:?}", found.problems);
     let view = app.transit.view.clone().expect("the route is drawn");
     assert_eq!(view.legs.len(), 2, "out and back");
-    assert_eq!(view.stops.len(), 2);
+    assert_eq!(view.stops.len(), 4);
+    let numbers: Vec<&str> = view.stops.iter().map(|s| s.number.as_str()).collect();
+    assert_eq!(
+        numbers,
+        ["1", "1", "2", "2"],
+        "each side has its stop's number"
+    );
+    // Out along +X at the +Z kerb, back at the -Z.
+    let route = found.route.unwrap();
+    let called: Vec<usize> = route.legs[1].stops.iter().map(|s| s.stop).collect();
+    assert_eq!(called, [3, 1]);
+    // A side dragged moves; taken off, buses both ways use the other.
+    app.line_tool_action(LineToolAction::MoveStop(3, Vec3::new(900.0, 0.0, -12.0)));
+    assert_eq!(z(&app, 3), -12.0);
+    app.remove_transit_stops(line, &[stops[3]]);
+    let left = transit::stops_of(&app.world, line);
+    assert_eq!(transit::bus_calls(&app.world, &left), [vec![0, 1], vec![2]]);
+    app.undo();
+    assert_eq!(
+        transit::stops_of(&app.world, line).len(),
+        4,
+        "undone in one step"
+    );
+    // Quarry Road first: both its sides move together.
+    app.move_bus_call(line, 1, -1);
+    let moved = transit::stops_of(&app.world, line);
+    assert_eq!(moved, [stops[2], stops[3], stops[0], stops[1]]);
+    app.undo();
+    assert_eq!(transit::stops_of(&app.world, line), stops);
     // A stop by no road says so.
     app.line_tool_action(LineToolAction::AddStop(Vec3::new(500.0, 0.0, 400.0)));
     let found = transit::line_route(&app.world, line);

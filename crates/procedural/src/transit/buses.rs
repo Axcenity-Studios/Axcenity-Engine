@@ -23,7 +23,7 @@ use glam::{DMat3, DQuat, DVec3, Quat, Vec2, Vec3};
 use super::announce::{self, Announcement, Announcer, Chime, Stops, Wording};
 use super::route::{Route, point_at};
 use super::signs::{Line, all_lines};
-use super::timetable::LineTimetable;
+use super::timetable::{LineTimetable, Place};
 use crate::signs::faces::{self, Face};
 use crate::signs::{INCH, Mesh};
 use crate::vehicles::{self, Vehicle};
@@ -33,6 +33,10 @@ use crate::{NEXT_MODEL, orientation_from_rotation, rotation_from_orientation, ve
 const fn u(metres: f64) -> f64 {
     metres / 0.35
 }
+
+/// Units either side of where a bus turns round on the spot over which
+/// it fades out and in again.
+const FADE: f64 = u(15.0);
 
 /// Seconds after a bus stops that its doors open (it kneels as it stops).
 pub const DOORS_OPEN_AFTER: f64 = 1.0;
@@ -106,6 +110,10 @@ struct Bus {
     kneel_from: (f64, f64),
     /// Its door leaves' Mechanisms.
     doors_of: Vec<InstanceId>,
+    /// Every part of it and how see-through it is of itself, and how much
+    /// of it shows now (1 all, 0 none: it's turning round out of sight).
+    looks: Vec<(InstanceId, f64)>,
+    shown: f64,
 }
 
 /// A line's buses and what they share.
@@ -162,6 +170,7 @@ impl Buses {
             for bus in &mut line.buses {
                 let phase = line.table.phase(bus.train, now);
                 pose(world, bus, &line.table, &line.route, phase, now);
+                fade(world, bus, &line.route, line.table.place(phase));
                 show_leg(world, bus, line.table.place(phase).leg);
                 // At a stop: kneel as it stops, doors a second later; doors
                 // shut, then up again, before it pulls away.
@@ -227,6 +236,25 @@ impl Bus {
         let t = ((now - at) / (vehicles::bus::KNEEL_TIME * left)).clamp(0.0, 1.0);
         let eased = t * t * (3.0 - 2.0 * t);
         from + (to - from) * eased
+    }
+}
+
+/// Fades `bus` out as it comes to where its route turns round on the
+/// spot and in again after (`Leg::turns`), so nobody sees it spin.
+fn fade(world: &mut World, bus: &mut Bus, route: &Route, place: Place) {
+    let shown = route.legs.get(place.leg).map_or(1.0, |leg| {
+        leg.turns
+            .iter()
+            .map(|&at| ((place.along - at).abs() / FADE).clamp(0.0, 1.0))
+            .fold(1.0, f64::min)
+    });
+    if (shown - bus.shown).abs() < 0.02 && (shown < 1.0 || bus.shown == 1.0) {
+        return;
+    }
+    bus.shown = shown;
+    for &(part, own) in &bus.looks {
+        let see_through = own + (1.0 - own) * (1.0 - shown);
+        let _ = world.set_property(part, "Transparency", Value::Number(see_through));
     }
 }
 
@@ -525,6 +553,15 @@ pub(crate) fn make_line_buses(
             kneel: false,
             kneel_from: (0.0, now),
             doors_of: world.all_below(model, |class| class == ClassName::Mechanism),
+            looks: world
+                .all_below(model, |_| true)
+                .into_iter()
+                .filter_map(|part| {
+                    let own = world.get(part)?.property("Transparency")?.as_number()?;
+                    Some((part, own))
+                })
+                .collect(),
+            shown: 1.0,
         };
         let phase = table.phase(train, now);
         pose(world, &bus, &table, &route, phase, now);

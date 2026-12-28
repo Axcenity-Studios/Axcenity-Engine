@@ -107,9 +107,12 @@ impl LineTimetable {
                 times.leave.push(t);
                 at = along;
             }
-            // On a turn-back leg the last stop is the leg's end, and its
-            // wait is the next leg's first (turning back).
-            if !route.looped {
+            // On a turn-back leg whose last stop is its end, that stop's
+            // wait is the next leg's first (turning back). A bus calls at
+            // its last stop, then drives on round to the next leg's first,
+            // across the road, and waits at both.
+            let last_at_end = alongs.last().is_some_and(|&a| a >= length - 1e-6);
+            if !route.looped && last_at_end {
                 t -= wait;
                 if let Some(last) = times.leave.last_mut() {
                     *last = t;

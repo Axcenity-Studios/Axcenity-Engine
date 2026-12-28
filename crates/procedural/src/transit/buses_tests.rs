@@ -180,6 +180,7 @@ fn a_bus_drives_the_kerb_lane_kneels_and_opens_its_doors_at_each_stop() {
     let mut stopped = None;
     let mut knelt = None;
     let mut leaves_open = None;
+    let mut least_shown: f64 = 1.0;
     let mut t = t0;
     while t < t0 + table.period {
         generators.run_transit(&mut world, t, true);
@@ -199,6 +200,14 @@ fn a_bus_drives_the_kerb_lane_kneels_and_opens_its_doors_at_each_stop() {
             if seen_kneel.is_some() && !kneel && seen_up.is_none() {
                 seen_up = Some(phase);
             }
+        }
+        let shown = match world.get(body).unwrap().property("Transparency") {
+            Some(Value::Number(t)) => 1.0 - t,
+            _ => 1.0,
+        };
+        least_shown = least_shown.min(shown);
+        if phase >= arrive && phase < leave {
+            assert!(shown > 0.99, "seen at its stop: {shown}");
         }
         let at = position(&world, body);
         let here = (at.y, position(&world, wheel).y);
@@ -237,6 +246,8 @@ fn a_bus_drives_the_kerb_lane_kneels_and_opens_its_doors_at_each_stop() {
         Some(true),
         "its door leaves open with DoorsOpen"
     );
+    // On this dead-end street it turns round at each end out of sight.
+    assert!(least_shown < 0.01, "{least_shown}");
     // Out on one side of the street, back on the other, never its middle.
     assert!(least_z < -1.0 && most_z > 1.0, "{least_z}..{most_z}");
     assert_eq!(signs.len(), 2, "each way shows where it goes: {signs:?}");
@@ -264,4 +275,53 @@ fn a_bus_drives_the_kerb_lane_kneels_and_opens_its_doors_at_each_stop() {
         !words.iter().any(|w| w.contains("Doors open on")),
         "a bus's doors are always at the kerb"
     );
+}
+
+#[test]
+fn each_stop_has_its_other_side_across_the_road_and_buses_call_at_one_each_way() {
+    let mut world = World::new();
+    let line = bus_line(&mut world);
+    // Each stop's other side, where the editor puts it.
+    let stops = crate::transit::stops_of(&world, line);
+    for &stop in &stops {
+        let at = position(&world, stop);
+        let at = glam::DVec3::new(at.x.into(), at.y.into(), at.z.into());
+        let (here, there) = crate::transit::kerb_spots(&world, at).expect("by the street");
+        assert!(here.z > 0.0 && there.z < 0.0, "across: {here} {there}");
+        assert!(
+            (there.x - here.x - 20.0 / 0.35).abs() < 1.0,
+            "further along"
+        );
+        let other = world.create(ClassName::TransitStop).unwrap();
+        let v = |p: glam::DVec3| Value::Vector3(Vector3::new(p.x as f32, p.y as f32, p.z as f32));
+        set(&mut world, other, "Position", v(there));
+        set(&mut world, other, "Across", Value::Instance(Some(stop)));
+        set(&mut world, stop, "Across", Value::Instance(Some(other)));
+        set(&mut world, stop, "Position", v(here));
+        world.set_parent(other, Some(line)).unwrap();
+    }
+    let ids = crate::transit::stops_of(&world, line);
+    assert_eq!(
+        crate::transit::bus_calls(&world, &ids),
+        [vec![0, 2], vec![1, 3]],
+        "two calls, each a stop and its other side"
+    );
+    let found = line_route(&world, line);
+    assert!(found.problems.is_empty(), "{:?}", found.problems);
+    // The other sides take their stop's name.
+    let names: Vec<&str> = found.stops.iter().map(|s| s.name.as_str()).collect();
+    assert_eq!(
+        names,
+        ["Mill Lane", "Quarry Road", "Mill Lane", "Quarry Road"]
+    );
+    let route = found.route.unwrap();
+    let called = |leg: usize| {
+        route.legs[leg]
+            .stops
+            .iter()
+            .map(|s| s.stop)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(called(0), [0, 1], "out along +X at the +Z kerb");
+    assert_eq!(called(1), [3, 2], "back at the -Z kerb");
 }
