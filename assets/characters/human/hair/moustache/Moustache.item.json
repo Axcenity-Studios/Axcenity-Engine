@@ -189,7 +189,7 @@
     "strands": "Moustache.groom",
     "mesh": {
       "file": "Moustache.glb",
-      "object": "Beard/Moustache"
+      "object": "AxcenityHuman/Moustache"
     }
   },
   "variants": [

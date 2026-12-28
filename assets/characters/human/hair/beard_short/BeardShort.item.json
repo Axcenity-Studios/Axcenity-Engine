@@ -276,7 +276,7 @@
     "strands": "BeardShort.groom",
     "mesh": {
       "file": "BeardShort.glb",
-      "object": "Beard/BeardShort"
+      "object": "AxcenityHuman/BeardShort"
     }
   },
   "variants": [

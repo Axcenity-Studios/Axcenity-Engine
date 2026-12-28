@@ -382,7 +382,7 @@ def make(folder, key, label, words, how, skin, template, colours):
         "bases": ["axcenity/human"],
         "materials": [{"name": "Hair", "shading": "hair", "label": "Hair", "role": "primary", "values": VALUES}],
         "fit": {"method": "shapes", "follows": names},
-        "groom": {"mesh": {"file": name + ".glb", "object": "Beard/" + name}},
+        "groom": {"mesh": {"file": name + ".glb", "object": "AxcenityHuman/" + name}},
         "variants": colours,
         "tags": sorted(set(words) | {"facial-hair"}),
         "source": {"author": AUTHOR, "licence": "CC0-1.0", "url": "https://github.com/Axcenity-Studios/Axcenity-Engine"},
