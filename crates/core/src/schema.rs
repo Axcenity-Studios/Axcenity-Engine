@@ -319,6 +319,16 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
         name: "PlanDoorOperation",
         items: &["Hinged", "Sliding", "RollUp"],
     },
+    // The light beside a PlanOpening's door outside (world building).
+    PropertyEnum {
+        name: "PlanPorchLight",
+        items: &["None", "Lantern", "Lanterns", "Cylinder", "Cylinders"],
+    },
+    // A PlanOpening's doorbell (world building).
+    PropertyEnum {
+        name: "PlanDoorbell",
+        items: &["None", "Button", "Video"],
+    },
     // How a PlanOpening's window opens (world building).
     PropertyEnum {
         name: "PlanWindowType",
@@ -444,7 +454,7 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
     // A PlanPorch's roof shape (simple porches).
     PropertyEnum {
         name: "PlanPorchRoof",
-        items: &["Shed", "Flat", "Gable", "Hip"],
+        items: &["Shed", "Flat", "Gable", "Hip", "Pergola"],
     },
     // How a PlanRoof's gutters and downspouts are laid out (world building).
     PropertyEnum {

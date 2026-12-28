@@ -556,6 +556,9 @@ impl EditorApp {
                             self.opening_canopy_rows(ui, chosen);
                             // Architectural materials: the doors' leaves.
                             self.door_material_row(ui, chosen);
+                            // What's by a door outside: its light, bell,
+                            // number and mailbox.
+                            self.door_detail_rows(ui, chosen);
                         },
                     );
                 } else if let Some(kind) = input.tool.opening() {
