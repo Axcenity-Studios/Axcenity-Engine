@@ -329,6 +329,10 @@ fn a_platform_speaker_chimes_and_says_each_train_half_a_minute_before_it_comes()
         .filter_map(|screen| world.find_first_child(screen, "PlatformSpeaker"))
         .collect();
     assert_eq!(speakers.len(), 4, "one speaker for each platform's board");
+    for &id in &speakers {
+        let spatial = world.get(id).unwrap().property("Spatial").cloned();
+        assert_eq!(spatial, Some(Value::Bool(true)), "heard from the board");
+    }
     let playing = |world: &World| {
         speakers
             .iter()

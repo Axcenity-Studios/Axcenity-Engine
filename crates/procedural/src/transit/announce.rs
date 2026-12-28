@@ -336,6 +336,7 @@ pub(crate) fn speaker(world: &mut World, part: InstanceId, name: &str) -> Option
     let _ = world.set_name(sound, name);
     for (key, value) in [
         ("Volume", Value::Number(0.7)),
+        ("Spatial", Value::Bool(true)),
         ("RollOffMinDistance", Value::Number(u(8.0))),
         ("RollOffMaxDistance", Value::Number(u(45.0))),
     ] {
