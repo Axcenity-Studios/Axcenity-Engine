@@ -822,6 +822,22 @@ FaceControls.Lower_Lip_Arc: number
 
 Drops the lower lip in a wide, level arc under the front teeth, rising steeply to the corners, 0 to 1, as in a smile that shows the teeth.
 
+#### Smile_Corner_Left
+
+```luau
+FaceControls.Smile_Corner_Left: number
+```
+
+Draws the left corner of an open smile together to a point, 0 to 1; open smiles drive it as far as the jaw.
+
+#### Smile_Corner_Right
+
+```luau
+FaceControls.Smile_Corner_Right: number
+```
+
+Draws the right corner of an open smile together to a point, 0 to 1; open smiles drive it as far as the jaw.
+
 ### Functions
 
 #### SetExpression

@@ -220,6 +220,8 @@ const PARTING: &[&str] = &[
     "Lower_Lip_Lower",
     "Lower_Lip_Lower_Left",
     "Lower_Lip_Lower_Right",
+    "Smile_Corner_Left",
+    "Smile_Corner_Right",
 ];
 
 /// See [`PARTING`].

@@ -30,7 +30,9 @@ This step, in plain Python and NumPy, gives the body every shape again:
   with the jaw (`Jaw_Forward`) and the furrow between the brows as they
   lower (part of `Brow_Lower_*`, version 9). Each is a smooth falloff round a place
   read from the body (the eye's joint and ball, the mouth's corner, the
-  jaw's weights), mirrored for the other side.
+  jaw's weights), mirrored for the other side. `Smile_Corner_*` (version
+  11) is a corrective only the open smiles drive: Laughing's mouth with
+  its corners closed to a point, less that mouth.
 
 Only the tongue's three controls stay without a shape (`UNMAPPED`): the
 tongue has no unit and no bones of its own.
@@ -79,7 +81,7 @@ from refine import Writer, armature, read  # noqa: E402
 PARTS = "HumanParts.glb"
 DATA = "Human.build.json"
 MARK = "axcenity_face_shapes"
-VERSION = 10
+VERSION = 11
 BODY = "Body"
 #: The face parts that carry the face's shapes (the teeth and the tongue
 #: ride the head and jaw bones).
@@ -372,13 +374,6 @@ SEALED = ("Mouth_Smile_Left", "Mouth_Smile_Right", "Lip_Corner_Pull_Left", "Lip_
           "Upper_Lip_Arc", "Lower_Lip_Arc", "Lower_Lip_Lower", "Upper_Lip_Thin", "Lower_Lip_Thin",
           "Smile_Fold_Left", "Smile_Fold_Right", "Mouth_Open", "Jaw_Open")
 SEAL, SEAL_HELD, SEAL_REACH = 1.0, 0.003, 0.004
-#: The opening controls' own hold (version 10): the jaw's and the mouth's
-#: opening held whole 2 mm round the corner and fading over 12 mm, so an
-#: open mouth closes to a point at its corners, as in Paul's photographs
-#: of Laughing and Excited (held as the others, their corners opened into
-#: wide round ends that showed the lower side teeth; the coordinator,
-#: 2026-12-28).
-OPENING = {"Jaw_Open": (0.002, 0.012), "Mouth_Open": (0.002, 0.012)}
 #: Where the lips' seam ends (the mouth's corner as seen), from the smile's
 #: most moved corner (metres): that is skin 4.6 mm outside it.
 LIP_CORNER = np.array([-0.0046, -0.0014, -0.0005])
@@ -391,16 +386,34 @@ LIP_CORNER = np.array([-0.0046, -0.0014, -0.0005])
 #: below the corner that reaches (all of it there, fading over 10 mm).
 JAW_LIP, JAW_ARC, JAW_DEGREES = 0.86, (0.58, 0.78), 25.0
 JAW_DEPTH, JAW_FADE = 0.02, 0.01
-#: The open mouth's corners closing to a point (version 10): the share of
-#: the jaw's own drop the lower lip's sides take back, from `JAW_CORNER_AT`
-#: of the way to the corner to all of it at the corner, and how far below
-#: the corner the lip is held (all of it to `JAW_CORNER_DEPTH`, fading
-#: over 4 mm). The jaw's skin weights still drop the lip 0.2 of the jaw at
-#: the corner and 0.7 a quarter of the way in, so Laughing and Excited
-#: opened into wide round ends with MakeHuman's lower side teeth standing
-#: in them, where Paul's photographs close to a point and the lower teeth
-#: hardly show at the sides (the coordinator, 2026-12-28).
-JAW_CORNER, JAW_CORNER_AT, JAW_CORNER_DEPTH = 1.0, 0.4, 0.01
+#: `Smile_Corner_*` (version 11), the open smile's corners closing to a
+#: point, made on Laughing's mouth (`CORNER_POSE`): the share of the jaw's
+#: own drop the lower lip's sides take back, from `JAW_CORNER_AT` of the
+#: way to the corner to all of it at the corner, and how far below the
+#: corner the lip is held (all of it to `JAW_CORNER_DEPTH`, fading over
+#: 4 mm); then the opening held whole `CORNER_HELD` round the corner,
+#: fading over `CORNER_REACH`. The jaw's skin weights drop the lip 0.2 of
+#: the jaw at the corner and 0.7 a quarter of the way in, so Laughing and
+#: Excited opened into wide round ends with MakeHuman's lower side teeth
+#: standing in them, where Paul's photographs close to a point (the
+#: coordinator, 2026-12-28). Version 10 put the hold and the lip's take
+#: back into `Jaw_Open` and `Mouth_Open` themselves, which squared off the
+#: top corners of the mouths that open round (Yawning, Screaming,
+#: Surprised, Shocked, Panting): those keep their oval, and only the open
+#: smiles drive this.
+JAW_CORNER, JAW_CORNER_AT, JAW_CORNER_DEPTH = 1.0, 0.25, 0.01
+CORNER_HELD, CORNER_REACH = 0.0005, 0.02
+#: The lips' edges by the corner then drawn to the corner's own height:
+#: by `SQUEEZE` at the corner, fading over `SQUEEZE_REACH` inward, so the
+#: opening narrows to a point there instead of ending in a round dark end.
+SQUEEZE, SQUEEZE_REACH = 0.8, 0.008
+#: The mouth it is made for, at 1: Laughing's (the mouth's controls of its
+#: preset). Excited drives it about as far as its jaw is open beside
+#: Laughing's.
+CORNER_POSE = {"Jaw_Open": 0.38, "Mouth_Open": 0.15, "Upper_Lip_Raise": 0.55, "Mouth_Wide": 0.45,
+               "Lip_Corner_Pull_Left": 0.55, "Lip_Corner_Pull_Right": 0.55, "Mouth_Smile_Left": 0.65,
+               "Mouth_Smile_Right": 0.65, "Cheek_Raise_Left": 1.0, "Cheek_Raise_Right": 1.0,
+               "Upper_Lip_Full": 0.45, "Lower_Lip_Thin": 0.5, "Upper_Lip_Arc": 0.3, "Chin_Raise": 0.2}
 #: The whole upper lip and the skin over it to the nose lifted with the
 #: smile (Paul's Happy: the upper lip's top 3.4 mm up, measured on his
 #: sheet against his neutral), and how high above the corners it fades out.
@@ -948,23 +961,54 @@ def seal_corners(body, shapes, corner):
     the controls that stretch the mouth: the lips' seam there opened a
     small dark tear into the mouth in every smile (Character Studio,
     2026-12-24)."""
-    rest = body.rest
-    seam = corner + LIP_CORNER
-    corners = [int(np.linalg.norm(rest - seam * [sx, 1.0, 1.0], axis=1).argmin()) for sx in (1.0, -1.0)]
     for name in SEALED:
         if name not in shapes:
             continue
         moves = shapes[name]
-        held, reach = OPENING.get(name, (SEAL_HELD, SEAL_REACH))
-        for at in corners:
-            away = np.linalg.norm(rest - rest[at], axis=1)
-            near = (1.0 - smooth((away - held) / reach)) * SEAL
-            moves[:] = moves * (1.0 - near[:, None]) + near[:, None] * moves[at]
+        moves[:] = sealed(body, moves, corner, SEAL_HELD, SEAL_REACH)
 
 
-def jaw_arc(body, corner):
+def seam_corners(body, corner):
+    """The two corners of the lips' seam, as corner indices."""
+    seam = corner + LIP_CORNER
+    return [int(np.linalg.norm(body.rest - seam * [sx, 1.0, 1.0], axis=1).argmin()) for sx in (1.0, -1.0)]
+
+
+def sealed(body, moves, corner, held, reach):
+    """`moves` with the skin round each seam corner moved as the corner
+    is, by `SEAL`: all of it within `held`, fading over `reach`."""
+    moves = moves.copy()
+    for at in seam_corners(body, corner):
+        away = np.linalg.norm(body.rest - body.rest[at], axis=1)
+        near = (1.0 - smooth((away - held) / reach)) * SEAL
+        moves = moves * (1.0 - near[:, None]) + near[:, None] * moves[at]
+    return moves
+
+
+def smile_corner(body, shapes, corner):
+    """`Smile_Corner_Left`: Laughing's mouth (`CORNER_POSE`) with its left
+    corner closed to a point (`JAW_CORNER`, `CORNER_HELD`, `SQUEEZE`), less
+    that mouth as the other controls make it. Taken before
+    `seal_corners`, whose hold it takes as theirs."""
+    rest = body.rest
+    jaw = CORNER_POSE["Jaw_Open"]
+    others = sum(share * shapes[name] for name, share in CORNER_POSE.items() if name in shapes and name != "Jaw_Open")
+    plain = sealed(body, jaw * jaw_arc(body, corner) + others, corner, SEAL_HELD, SEAL_REACH)
+    closed = sealed(body, jaw * jaw_arc(body, corner, JAW_CORNER) + others, corner, CORNER_HELD, CORNER_REACH)
+    posed = rest + closed
+    at = max(seam_corners(body, corner), key=lambda i: np.sign(corner[0]) * rest[i, 0])
+    near = 1.0 - smooth(np.linalg.norm(rest - rest[at], axis=1) / SQUEEZE_REACH)
+    near *= 1.0 - smooth((np.abs(rest[:, 0]) - abs(rest[at, 0])) / 0.002)
+    closed[:, 1] -= SQUEEZE * near * (posed[:, 1] - posed[at, 1])
+    left = smooth(0.5 + np.sign(corner[0]) * rest[:, 0] / 0.004)
+    return (closed - plain) * left[:, None]
+
+
+def jaw_arc(body, corner, closing=0.0):
     """`Jaw_Open`'s shape: the lower lip dropped with the jaw as a wide U
-    (`JAW_LIP`), on top of the jaw bone's turn."""
+    (`JAW_LIP`), on top of the jaw bone's turn; with `closing`, that share
+    of the jaw's drop taken back on the lip's sides by the corner
+    (`smile_corner`)."""
     rest = body.rest
     share = np.clip(np.abs(rest[:, 0]) / abs(corner[0]), 0.0, 1.0)
     wanted = JAW_LIP * (1.0 - smooth((share - JAW_ARC[0]) / (JAW_ARC[1] - JAW_ARC[0])))
@@ -976,7 +1020,7 @@ def jaw_arc(body, corner):
     sides = smooth((share - JAW_CORNER_AT) / (1.0 - JAW_CORNER_AT))
     sides *= 1.0 - smooth((np.abs(rest[:, 0]) / abs(corner[0]) - 1.0) / 0.3)
     sides *= smooth((rest[:, 1] - (corner[1] - JAW_CORNER_DEPTH - 0.004)) / 0.004)
-    more -= JAW_CORNER * body.jaw * sides * region
+    more -= closing * body.jaw * sides * region
     pivot = body.joint("Jaw")
     angle = np.radians(JAW_DEGREES)
     turn = np.array([[1.0, 0.0, 0.0], [0.0, np.cos(angle), -np.sin(angle)], [0.0, np.sin(angle), np.cos(angle)]])
@@ -1201,6 +1245,8 @@ def make(body, human, model):
     corner = body.rest[np.linalg.norm(face_unit_control(human, "Mouth_Smile_Left", body.rest), axis=1).argmax()]
     lower_arc(body, shapes, corner)
     shapes["Jaw_Open"] = jaw_arc(body, corner)
+    closing = smile_corner(body, shapes, corner)
+    shapes["Smile_Corner_Left"], shapes["Smile_Corner_Right"] = closing, body.mirror(closing)
     seal_corners(body, shapes, corner)
     fold = smile_fold(body, shapes, corner)
     shapes["Smile_Fold_Left"], shapes["Smile_Fold_Right"] = fold, body.mirror(fold)

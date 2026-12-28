@@ -310,6 +310,12 @@ pub const ROWS: &[Row] = &[
     ),
     row(
         Mouth,
+        tr_key("Smile corners"),
+        tr_key("Draws an open smile's corners together to a point"),
+        Pair("Smile_Corner"),
+    ),
+    row(
+        Mouth,
         tr_key("Corners back"),
         tr_key("Draws the corners back toward the ears"),
         Pair("Lip_Corner_Pull"),

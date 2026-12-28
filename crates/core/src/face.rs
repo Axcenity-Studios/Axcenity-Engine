@@ -378,6 +378,19 @@ pub const FACE_CONTROLS: &[FaceControl] = &[
         Mouth,
         "Drops the lower lip in a wide, level arc under the front teeth, rising steeply to the corners, 0 to 1, as in a smile that shows the teeth.",
     ),
+    // Added 2026-12-28, after the others for the same reason: a corrective
+    // for the open smiles, which close to a point at their corners where
+    // the jaw alone opens them round (round open mouths keep their oval).
+    control(
+        "Smile_Corner_Left",
+        Mouth,
+        "Draws the left corner of an open smile together to a point, 0 to 1; open smiles drive it as far as the jaw.",
+    ),
+    control(
+        "Smile_Corner_Right",
+        Mouth,
+        "Draws the right corner of an open smile together to a point, 0 to 1; open smiles drive it as far as the jaw.",
+    ),
 ];
 
 /// The index of the control named `name` in [`FACE_CONTROLS`].
@@ -636,7 +649,7 @@ mod tests {
                 Some(*control)
             );
         }
-        assert_eq!(FACE_CONTROLS.len(), 70);
+        assert_eq!(FACE_CONTROLS.len(), 72);
         assert_eq!(face_control("Blink"), None);
     }
 

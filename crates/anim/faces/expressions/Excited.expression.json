@@ -8,6 +8,8 @@
     "Cheek_Raise_Left": 0.9,
     "Cheek_Raise_Right": 0.9,
     "Jaw_Open": 0.26,
+    "Smile_Corner_Left": 0.7,
+    "Smile_Corner_Right": 0.7,
     "Lip_Corner_Pull_Left": 0.55,
     "Lip_Corner_Pull_Right": 0.55,
     "Mouth_Smile_Left": 0.8,
