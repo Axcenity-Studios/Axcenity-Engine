@@ -7456,9 +7456,9 @@ declare extern type FaceControls extends Instance with
 	Upper_Lip_Arc: number
 	--- Drops the lower lip in a wide, level arc under the front teeth, rising steeply to the corners, 0 to 1, as in a smile that shows the teeth.
 	Lower_Lip_Arc: number
-	--- Draws the left corner of an open smile together to a point, 0 to 1; open smiles drive it as far as the jaw.
+	--- Brings the upper lip's edge down to meet the lower lip at the left corner of an open smile, 0 to 1, so the opening ends in a point; Laughing drives it fully.
 	Smile_Corner_Left: number
-	--- Draws the right corner of an open smile together to a point, 0 to 1; open smiles drive it as far as the jaw.
+	--- Brings the upper lip's edge down to meet the lower lip at the right corner of an open smile, 0 to 1, so the opening ends in a point; Laughing drives it fully.
 	Smile_Corner_Right: number
 	[string]: any
 	--- Shows the expression `name` (a built-in one such as `"Happy"`, `"Sad"` or `"Sleepy"`, or a `*.expression.json` file's name or path) at `intensity` (0 to 1, 1 if left out), blending in over `duration` seconds (the expression's own time if left out). `options` may set `Weight` (0 to 1, how much it counts over the expressions under it), `Priority` (higher goes over lower; equal ones go in the order they were set) and `Asymmetry` (-1 shows only the left side, 1 only the right). Setting a shown expression again changes it.

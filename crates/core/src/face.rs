@@ -384,12 +384,12 @@ pub const FACE_CONTROLS: &[FaceControl] = &[
     control(
         "Smile_Corner_Left",
         Mouth,
-        "Draws the left corner of an open smile together to a point, 0 to 1; open smiles drive it as far as the jaw.",
+        "Brings the upper lip's edge down to meet the lower lip at the left corner of an open smile, 0 to 1, so the opening ends in a point; Laughing drives it fully.",
     ),
     control(
         "Smile_Corner_Right",
         Mouth,
-        "Draws the right corner of an open smile together to a point, 0 to 1; open smiles drive it as far as the jaw.",
+        "Brings the upper lip's edge down to meet the lower lip at the right corner of an open smile, 0 to 1, so the opening ends in a point; Laughing drives it fully.",
     ),
 ];
 
