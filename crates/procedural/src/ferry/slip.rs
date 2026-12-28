@@ -33,6 +33,16 @@ const STEEPEST: f64 = 1.0 / 8.0;
 const WALKWAY: f64 = 1.8;
 /// How high the lifting frame's towers stand over the quay.
 const TOWER_TOP: f64 = 10.0;
+/// Half the spread of each tower's legs, and how deep the plate girder
+/// across their tops is.
+const TOWER_LEG: f64 = 0.9;
+const GIRDER_DEEP: f64 = 2.0;
+/// How far the paved approach runs back from the hinge, and its lanes'
+/// width.
+const APPROACH: f64 = 40.0;
+const LANE: f64 = 3.6;
+/// How far the paving reaches past the towers either side.
+const APRON_WIDE: f64 = 6.0;
 /// How deep the water is at the berth, so piles reach the bed.
 pub const BERTH_DEPTH: f64 = 5.0;
 
@@ -44,6 +54,10 @@ const FENDER: Color3 = Color3::new(0.07, 0.07, 0.07);
 const RAILS: Color3 = Color3::new(0.62, 0.64, 0.63);
 const IRON: Color3 = Color3::new(0.1, 0.1, 0.1);
 const CABLE: Color3 = Color3::new(0.15, 0.15, 0.15);
+const YELLOW: Color3 = Color3::new(0.86, 0.68, 0.08);
+const BLACK: Color3 = Color3::new(0.05, 0.05, 0.05);
+const ASPHALT: Color3 = Color3::new(0.17, 0.17, 0.18);
+const PAINT: Color3 = Color3::new(0.88, 0.88, 0.85);
 
 /// Units at a point given in metres.
 fn at(x: f64, y: f64, z: f64) -> DVec3 {
@@ -161,34 +175,57 @@ pub fn ferry_slip(water_below: f64) -> Fixture {
     let mut piers = Body::default();
     for s in [-1.0, 1.0] {
         let z = s * tower_z;
-        for dx in [-0.9, 0.9] {
-            shapes::add(
-                &mut steel,
-                shapes::block(
-                    at(tower_x + dx - 0.3, water + 0.6, z - 0.3),
-                    at(tower_x + dx + 0.3, TOWER_TOP, z + 0.3),
-                    m(0.03),
-                    false,
-                ),
-            );
-        }
-        // Cross braces up each tower.
-        let mut y = water + 1.6;
-        while y + 2.4 < TOWER_TOP {
-            for (from, to) in [(-0.9, 0.9), (0.9, -0.9)] {
+        // Four legs, square, braced across every face and tied at each
+        // panel's top.
+        let leg = TOWER_LEG;
+        for dx in [-leg, leg] {
+            for dz in [-leg, leg] {
                 shapes::add(
                     &mut steel,
-                    shapes::bar(
-                        at(tower_x + from, y, z),
-                        at(tower_x + to, y + 2.4, z),
-                        m(0.14),
-                        m(0.14),
-                        DVec3::Z,
-                        0.0,
+                    shapes::block(
+                        at(tower_x + dx - 0.2, water + 0.6, z + dz - 0.2),
+                        at(tower_x + dx + 0.2, TOWER_TOP, z + dz + 0.2),
+                        m(0.02),
+                        false,
                     ),
                 );
             }
-            y += 2.4;
+        }
+        let panel = (TOWER_TOP - water - 0.6) / 4.0;
+        for k in 0..4 {
+            let y = water + 0.6 + panel * k as f64;
+            for d in [-leg, leg] {
+                // The faces along the ramp and across it.
+                for (a, b, up) in [
+                    ((-leg, d), (leg, d), DVec3::Z),
+                    ((d, -leg), (d, leg), DVec3::X),
+                ] {
+                    for (lo, hi) in [(a, b), (b, a)] {
+                        shapes::add(
+                            &mut steel,
+                            shapes::bar(
+                                at(tower_x + lo.0, y, z + lo.1),
+                                at(tower_x + hi.0, y + panel, z + hi.1),
+                                m(0.12),
+                                m(0.12),
+                                up,
+                                0.0,
+                            ),
+                        );
+                    }
+                    shapes::add(
+                        &mut steel,
+                        shapes::bar(
+                            at(tower_x + a.0, y + panel, z + a.1),
+                            at(tower_x + b.0, y + panel, z + b.1),
+                            m(0.18),
+                            m(0.18),
+                            DVec3::Y,
+                            0.0,
+                        ),
+                    );
+                }
+            }
         }
         shapes::add(
             &mut weights,
@@ -224,15 +261,43 @@ pub fn ferry_slip(water_below: f64) -> Fixture {
             );
         }
     }
+    // A deep plate girder across the towers' tops: a web between two
+    // flanges, stiffened every metre and a half.
+    let (g0, g1) = (TOWER_TOP, TOWER_TOP + GIRDER_DEEP);
+    let span = (-tower_z - TOWER_LEG - 0.3, tower_z + TOWER_LEG + 0.3);
     shapes::add(
         &mut steel,
         shapes::block(
-            at(tower_x - 0.6, TOWER_TOP, -tower_z - 0.4),
-            at(tower_x + 0.6, TOWER_TOP + 1.2, tower_z + 0.4),
-            m(0.03),
+            at(tower_x - 0.06, g0, span.0),
+            at(tower_x + 0.06, g1, span.1),
+            0.0,
             false,
         ),
     );
+    for y in [g0, g1 - 0.1] {
+        shapes::add(
+            &mut steel,
+            shapes::block(
+                at(tower_x - 0.45, y, span.0),
+                at(tower_x + 0.45, y + 0.1, span.1),
+                m(0.01),
+                false,
+            ),
+        );
+    }
+    let mut z = span.0 + 0.75;
+    while z < span.1 - 0.5 {
+        shapes::add(
+            &mut steel,
+            shapes::block(
+                at(tower_x - 0.4, g0, z - 0.04),
+                at(tower_x + 0.4, g1, z + 0.04),
+                0.0,
+                false,
+            ),
+        );
+        z += 1.5;
+    }
     // The abutment the ramp is hinged to, flush with the quay.
     shapes::add(
         &mut piers,
@@ -352,6 +417,143 @@ pub fn ferry_slip(water_below: f64) -> Fixture {
     add("SlipFenders", fenders, Material::Rubber, FENDER);
     add("SlipCaps", caps, Material::Concrete, CONCRETE);
     add("SlipBollards", bollards, Material::Plastic, IRON);
+
+    // The hinge at the quay and at the apron: a steel plate across the
+    // joint, a row of knuckles under it.
+    let mut hinges = Body::default();
+    for (x, y) in [(0.0, 0.0), (RAMP_LENGTH, -drop)] {
+        shapes::add(
+            &mut hinges,
+            shapes::block(
+                at(x - 0.5, y, -half),
+                at(x + 0.5, y + 0.03, half),
+                m(0.01),
+                false,
+            ),
+        );
+        let mut z = -half + 0.5;
+        while z < half {
+            shapes::add(
+                &mut hinges,
+                shapes::tube(
+                    &[at(x, y - 0.2, z - 0.25), at(x, y - 0.2, z + 0.25)],
+                    m(0.16),
+                    8,
+                ),
+            );
+            z += 1.2;
+        }
+    }
+    // Side guides at the tip: a steel beam each side flaring out over the
+    // apron, to steer wheels on and off.
+    for s in [-1.0, 1.0] {
+        shapes::add(
+            &mut hinges,
+            shapes::bar(
+                at(RAMP_LENGTH - 3.0, -drop + 0.3, s * (half - 0.15)),
+                at(RAMP_LENGTH + APRON - 0.2, -drop + 0.2, s * (half + 0.35)),
+                m(0.25),
+                m(0.4),
+                DVec3::Y,
+                m(0.02),
+            ),
+        );
+    }
+    add("SlipHinges", hinges, Material::Metal, IRON);
+    // The approach on the quay: paved back from the hinge and out past
+    // the towers, two lanes
+    // with edge lines, a dashed line between them and a stop line, and at
+    // the ramp's foot a yellow and black striped post either side and a
+    // barrier arm across each lane.
+    let (mut asphalt, mut paint, mut yellow, mut black) = (
+        Body::default(),
+        Body::default(),
+        Body::default(),
+        Body::default(),
+    );
+    let road = LANE + 0.6;
+    shapes::add(
+        &mut asphalt,
+        shapes::block(
+            at(-APPROACH, -0.3, -tower_z - APRON_WIDE),
+            at(-0.5, 0.05, tower_z + APRON_WIDE),
+            0.0,
+            false,
+        ),
+    );
+    let line = |body: &mut Body, x: (f64, f64), z: f64, wide: f64| {
+        shapes::add(
+            body,
+            shapes::block(
+                at(x.0, 0.05, z - wide / 2.0),
+                at(x.1, 0.06, z + wide / 2.0),
+                0.0,
+                false,
+            ),
+        );
+    };
+    for z in [-LANE, LANE] {
+        line(&mut paint, (-APPROACH, -0.6), z, 0.15);
+    }
+    let mut x = -APPROACH + 1.0;
+    while x < -6.0 {
+        line(&mut paint, (x, x + 3.0), 0.0, 0.12);
+        x += 6.0;
+    }
+    shapes::add(
+        &mut paint,
+        shapes::block(at(-5.6, 0.05, -LANE), at(-5.2, 0.06, LANE), 0.0, false),
+    );
+    let striped = |yellow: &mut Body, black: &mut Body, x: f64, z: f64, tall: f64| {
+        let mut y = 0.0;
+        let mut k = 0;
+        while y < tall {
+            let body = if k % 2 == 0 {
+                &mut *yellow
+            } else {
+                &mut *black
+            };
+            shapes::add(
+                body,
+                shapes::block(
+                    at(x - 0.2, y, z - 0.2),
+                    at(x + 0.2, (y + 0.3).min(tall), z + 0.2),
+                    0.0,
+                    false,
+                ),
+            );
+            y += 0.3;
+            k += 1;
+        }
+    };
+    for s in [-1.0, 1.0] {
+        striped(&mut yellow, &mut black, -1.0, s * (half + 0.45), 2.4);
+        // Each lane's barrier: a post at the road's edge and an arm across
+        // its lane, striped.
+        let post_z = s * (road - 0.2);
+        striped(&mut yellow, &mut black, -4.0, post_z, 1.1);
+        let mut z = post_z;
+        let mut k = 0;
+        while (z - post_z).abs() < LANE - 0.3 {
+            let next = z - s * 0.5;
+            let body = if k % 2 == 0 { &mut yellow } else { &mut black };
+            shapes::add(
+                body,
+                shapes::block(
+                    at(-4.05, 0.95, z.min(next)),
+                    at(-3.95, 1.05, z.max(next)),
+                    0.0,
+                    false,
+                ),
+            );
+            z = next;
+            k += 1;
+        }
+    }
+    add("SlipApproach", asphalt, Material::Concrete, ASPHALT);
+    add("SlipLaneLines", paint, Material::SmoothPlastic, PAINT);
+    add("SlipStripesYellow", yellow, Material::SmoothPlastic, YELLOW);
+    add("SlipStripesBlack", black, Material::SmoothPlastic, BLACK);
     Fixture {
         parts,
         ..Fixture::default()
@@ -424,10 +626,14 @@ mod tests {
             "SlipFenders",
             "SlipCaps",
             "SlipBollards",
+            "SlipHinges",
+            "SlipApproach",
+            "SlipLaneLines",
+            "SlipStripesYellow",
         ] {
             assert!(slip.parts.iter().any(|p| p.name == name), "{name}");
         }
-        // The towers stand over the quay by TOWER_TOP.
+        // The towers stand over the quay by TOWER_TOP, the girder on top.
         let steel = slip.parts.iter().find(|p| p.name == "SlipSteel").unwrap();
         let highest = steel
             .body
@@ -436,7 +642,7 @@ mod tests {
             .map(|p| f64::from(p[1]) * 0.35)
             .fold(f64::MIN, f64::max);
         assert!(
-            highest > TOWER_TOP && highest < TOWER_TOP + 1.5,
+            highest > TOWER_TOP && highest < TOWER_TOP + GIRDER_DEEP + 0.1,
             "{highest}"
         );
     }
