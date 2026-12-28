@@ -364,16 +364,21 @@ const fn u(metres: f64) -> f64 {
 }
 
 /// A speaker on `part`: a Sound heard clearly within 8 m and fading out
-/// by 45 m, so a platform's announcements carry along it but not to the
-/// next station.
-pub(crate) fn speaker(world: &mut World, part: InstanceId, name: &str) -> Option<InstanceId> {
+/// by `heard` metres (45 for a platform, so its announcements carry along
+/// it but not to the next station).
+pub(crate) fn speaker(
+    world: &mut World,
+    part: InstanceId,
+    name: &str,
+    heard: f64,
+) -> Option<InstanceId> {
     let sound = world.create(ClassName::Sound).ok()?;
     let _ = world.set_name(sound, name);
     for (key, value) in [
         ("Volume", Value::Number(0.7)),
         ("Spatial", Value::Bool(true)),
         ("RollOffMinDistance", Value::Number(u(8.0))),
-        ("RollOffMaxDistance", Value::Number(u(45.0))),
+        ("RollOffMaxDistance", Value::Number(u(heard.max(9.0)))),
     ] {
         let _ = world.set_property(sound, key, value);
     }
@@ -392,6 +397,70 @@ pub(crate) fn speak(world: &mut World, speaker: InstanceId, chime: Chime, words:
         Value::String(chime_file(chime).to_owned()),
     );
     let _ = world.set_property(speaker, "Playing", Value::Bool(true));
+}
+
+/// A pair of speakers on one part: the chime, its words as the caption,
+/// and 1.6 s later the voice line reading them, when the project has one
+/// (`voice_file`). Without one an announcement is its chime and caption.
+pub(crate) struct Announcer {
+    chime: Option<InstanceId>,
+    voice: Option<InstanceId>,
+    /// A voice line to start when the chime has rung: when, its file and
+    /// its words.
+    pending: Option<(f64, String, String)>,
+    /// The last thing it said.
+    pub said: Option<String>,
+}
+
+impl Announcer {
+    /// Speakers called `names` (the chime's, the voice's) on `part`, heard
+    /// to `heard` metres.
+    pub(crate) fn new(
+        world: &mut World,
+        part: InstanceId,
+        names: (&str, &str),
+        heard: f64,
+    ) -> Announcer {
+        Announcer {
+            chime: speaker(world, part, names.0, heard),
+            voice: speaker(world, part, names.1, heard),
+            pending: None,
+            said: None,
+        }
+    }
+
+    /// Rings `chime` with `words` as its caption, and reads them after it
+    /// when their voice line is made.
+    pub(crate) fn say(
+        &mut self,
+        world: &mut World,
+        assets: &Assets,
+        chime: Chime,
+        words: &str,
+        now: f64,
+    ) {
+        let Some(speaker) = self.chime else {
+            return;
+        };
+        speak(world, speaker, chime, words);
+        let file = voice_file(words);
+        self.pending = assets
+            .read_file(&file)
+            .is_ok()
+            .then(|| (now + VOICE_AFTER, file, words.to_owned()));
+        self.said = Some(words.to_owned());
+    }
+
+    /// Starts a voice line whose chime has rung by `now`.
+    pub(crate) fn follow(&mut self, world: &mut World, now: f64) {
+        if let Some((_, file, words)) = self.pending.take_if(|(at, ..)| *at <= now)
+            && let Some(voice) = self.voice
+        {
+            let _ = world.set_property(voice, "SoundId", Value::String(file));
+            let _ = world.set_property(voice, "Caption", Value::String(words));
+            let _ = world.set_property(voice, "Playing", Value::Bool(true));
+        }
+    }
 }
 
 /// Samples a second of the chimes.

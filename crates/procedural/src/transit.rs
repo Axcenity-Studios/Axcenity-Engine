@@ -12,6 +12,7 @@
 
 pub mod route;
 pub mod announce;
+pub(crate) mod service;
 pub(crate) mod signs;
 pub mod timetable;
 

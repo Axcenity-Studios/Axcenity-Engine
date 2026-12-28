@@ -275,6 +275,8 @@ pub struct Generators {
     trains: rail::train::Trains,
     /// Every transit line's arrival boards (`transit::signs`).
     boards: transit::signs::Boards,
+    /// Every transit line's trains (`transit::service`).
+    services: transit::service::Services,
     /// The parts laid as ground that floor plans stand on (`Grade`).
     ground_parts: Option<obstacles::Obstacles>,
     /// Sketches drawn on floor plan items, kept where they are on them.
@@ -300,6 +302,7 @@ impl Generators {
         self.signals.use_assets(assets);
         self.trains.use_assets(assets);
         self.boards.use_assets(assets);
+        self.services.use_assets(assets);
         self.assets = Some(assets.clone());
         let mut generators: Vec<InstanceId> = world.all_below(world.root(), is_generator);
         // Stable: SplineMeshes and buildings first, each kind in tree order.
@@ -322,6 +325,7 @@ impl Generators {
             self.signals.forget(id);
             self.trains.forget(id);
             self.boards.forget(id);
+            self.services.forget(id);
         }
         // Terrain scatter rules first: what they place is foliage, which
         // scatters don't stand on, so the order only saves a frame.
@@ -511,7 +515,16 @@ impl Generators {
             }
             ClassName::Train => rail::train::make_train(world, assets, id, &mut self.trains),
             ClassName::TransitLine => {
-                transit::signs::make_line_signs(world, assets, id, &mut self.boards)
+                let (mut made, models, problem) =
+                    transit::signs::make_line_signs(world, assets, id, &mut self.boards);
+                let services = &mut self.services;
+                made.extend(transit::service::make_line_trains(
+                    world,
+                    id,
+                    services,
+                    signal_clock(),
+                ));
+                (made, models, problem)
             }
             ClassName::Extrude => sketch::make_extrude(world, assets, id),
             ClassName::Sweep => sketch::make_sweep(world, assets, id),
@@ -588,6 +601,7 @@ impl Generators {
     /// one its trains run by; while editing, how often they come.
     pub fn run_transit(&mut self, world: &mut World, now: f64, playing: bool) {
         self.boards.run(world, now, playing);
+        self.services.run(world, now, playing);
     }
 
     /// Seconds from `now` until a TrafficSignal's lamp next changes on its
