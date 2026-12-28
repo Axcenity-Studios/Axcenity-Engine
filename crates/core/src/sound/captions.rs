@@ -122,6 +122,10 @@ pub fn heard(
         }
     }
     heard.sort_by(|a, b| a.distance.total_cmp(&b.distance));
+    // The same words from two Sounds (a chime and the voice after it, two
+    // speakers along a platform) show once, the nearest.
+    let mut seen = std::collections::HashSet::new();
+    heard.retain(|h| seen.insert(h.text.clone()));
     heard
 }
 

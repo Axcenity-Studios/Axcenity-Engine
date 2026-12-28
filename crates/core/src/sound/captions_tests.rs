@@ -163,3 +163,13 @@ fn a_sound_with_new_words_shows_them_from_then() {
     captions.update(&heard(&world, HERE, &settings, |_| None), 0.2);
     assert_eq!(captions.lines(), ["Mill Street."]);
 }
+
+#[test]
+fn the_same_words_from_two_sounds_show_once() {
+    let mut world = World::new();
+    sound(&mut world, "Mill Street.", Some(40.0));
+    let near = sound(&mut world, "Mill Street.", Some(10.0));
+    let heard = heard(&world, HERE, &UiSettings::default(), |_| None);
+    assert_eq!(heard.len(), 1);
+    assert_eq!(heard[0].sound, near);
+}
