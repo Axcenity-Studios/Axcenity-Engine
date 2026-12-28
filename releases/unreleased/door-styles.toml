@@ -1,7 +1,7 @@
 category = "feature"
 subsystem = "editor"
 title = "Floor plan doors in eight styles: Shaker, flush, two, four and six raised panels, Craftsman, plank and Dutch"
-details = "A floor plan door's leaves can now be made in a real door's style: Shaker (flat panels, as before), a flush slab, two, four or the classic colonial six raised panels with bevelled edges, Craftsman (three panes of glass over a shelf on little blocks and two tall panels), plank (boards with V-grooves, ledged and braced inside) or Dutch (split across over the handle, glass in the top half and a shelf on the bottom one). Pick one, or Glass for a French door, from the pictures in the Floor Plan panel's Doors & Windows Style row. Doors in older projects look as they did."
+details = "A floor plan door's leaves can now be made in a real door's style: Shaker (flat panels, as before), a flush slab, two, four or the classic colonial six raised panels with bevelled edges, Craftsman (three panes of glass over a shelf on little blocks and two tall panels), plank (boards with V-grooves, ledged and braced inside) or Dutch (split across over the handle, glass in the top half and a shelf on the bottom one). Pick one, or Glass for a French door, from the pictures in the Floor Plan panel's Doors & Windows Style row. Doors in older projects look as they did. Door handles now sit a real backset in from the edge, and doors in outside walls get a deadbolt over the handle."
 features = ["editor.floor-plans"]
 fixes = []
 introduces_issues = []

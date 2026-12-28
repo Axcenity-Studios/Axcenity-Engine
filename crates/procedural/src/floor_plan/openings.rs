@@ -46,6 +46,11 @@ const LEDGE: f32 = 0.4;
 const LEDGE_THICKNESS: f32 = 0.15;
 /// Units up from a leaf's bottom: its handle.
 const HANDLE_HEIGHT: f32 = 3.4;
+/// Units from a leaf's free edge to its handle's spindle (the middle of
+/// its plate): a 2 3/8 to 2 3/4 in backset.
+const HANDLE_BACKSET: f32 = 0.19;
+/// Units long a built-in lever is, from its spindle: about 120 mm.
+const LEVER: f32 = 0.34;
 /// Smallest pane of glass, in units across or up.
 const SMALLEST_PANE: f32 = 0.4;
 /// Units tall: a door's threshold plate.
@@ -752,6 +757,7 @@ pub fn opening_blocks(plan: &Plan, layout: &Layout, opening: &Opening) -> Vec<Bl
                         glazed: opening.glazed,
                         panes: opening.panes,
                         style: opening.door_style,
+                        outside: super::foundation::is_outside(plan, layout, index),
                         fit: opening.fittings.door(),
                     };
                     // Seen from outside (looking in), its left is this way.
@@ -1073,6 +1079,8 @@ struct Leaf {
     panes: (u32, u32),
     /// How it's made when it isn't glazed.
     style: door_styles::DoorStyle,
+    /// In an outside wall: it takes a deadbolt.
+    outside: bool,
     /// Its handle, deadbolt and kickplate models.
     fit: shutters::DoorFit,
 }
@@ -1120,7 +1128,7 @@ impl Leaf {
                 (glass, bars),
                 out,
             );
-        } else if !self.styled(&frame, (glass, bars), out) {
+        } else if !self.styled(&frame, glass, out) {
             out.extend(frame.block("Leaf", (0.0, w), (bottom, top), body, &self.look));
         }
         self.hardware(&frame, &handle, out);
@@ -1214,7 +1222,7 @@ impl Leaf {
             // Model handles: one on each face, their levers towards the
             // hinges, and a deadbolt over them.
             let at = self.handle_height();
-            let spindle = w - 0.34;
+            let spindle = w - HANDLE_BACKSET;
             let hinge = -frame.x;
             for (z, facing) in [(-LEAF, outward), (0.0, -outward)] {
                 out.extend(shutters::handle(
@@ -1227,10 +1235,10 @@ impl Leaf {
             }
         } else if w > 1.0 {
             let at = self.handle_height();
-            let spindle = (w - 0.38, w - 0.3);
+            let spindle = (w - HANDLE_BACKSET - 0.04, w - HANDLE_BACKSET + 0.04);
             out.extend(frame.block(
                 "Handle",
-                (w - 0.42, w - 0.26),
+                (w - HANDLE_BACKSET - 0.08, w - HANDLE_BACKSET + 0.08),
                 (at - 0.3, at + 0.2),
                 (-LEAF - 0.02, 0.02),
                 metal,
@@ -1246,7 +1254,7 @@ impl Leaf {
             for face in [(0.12, 0.18), (-LEAF - 0.18, -LEAF - 0.12)] {
                 out.extend(frame.block(
                     "Handle",
-                    (w - 0.85, spindle.1),
+                    (spindle.1 - LEVER, spindle.1),
                     (at - 0.035, at + 0.035),
                     face,
                     metal,
@@ -1260,9 +1268,22 @@ impl Leaf {
                 outward,
                 (-LEAF, 0.0),
                 (w, bottom, top),
-                (w - 0.34, self.handle_height()),
+                (w - HANDLE_BACKSET, self.handle_height()),
                 out,
             );
+            // A hinged door in an outside wall, with the built-in handle,
+            // gets the built-in deadbolt over it (a Dutch leaf splits
+            // there, so it keeps its handle alone).
+            let bolt_at = self.handle_height() + shutters::DEADBOLT_ABOVE;
+            if self.outside
+                && self.hinged
+                && (self.glazed || self.style != door_styles::DoorStyle::Dutch)
+                && bolt_at < top - 0.2
+                && !self.fit.has_handle()
+                && !self.fit.has_deadbolt()
+            {
+                self.deadbolt(frame, (w - HANDLE_BACKSET, bolt_at), metal, out);
+            }
         }
         if self.hinged && top - bottom > HINGE * 4.0 {
             for middle in [bottom + 0.9, (bottom + top) / 2.0, top - 0.7] {

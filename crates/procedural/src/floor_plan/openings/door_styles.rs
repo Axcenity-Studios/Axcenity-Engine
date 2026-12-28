@@ -129,9 +129,14 @@ fn inch(tall: f32) -> f32 {
 
 /// Units a raised panel's field (its flat middle) is below its stiles'
 /// faces.
-const FIELD_DOWN: f32 = 0.025;
+const FIELD_DOWN: f32 = 0.02;
 /// Units a raised panel's bevel reaches in from its frame's edge.
-const BEVEL: f32 = 0.12;
+const BEVEL: f32 = 0.11;
+/// Units a raised panel's field stands square over its bevel: the small
+/// step that catches a line of light round it.
+const FIELD_STEP: f32 = 0.014;
+/// Units thick a raised panel's tongue is, in its frame's grooves.
+const TONGUE: f32 = 0.04;
 /// Units a panel runs into its frame's grooves, out of sight.
 const GROOVE: f32 = 0.02;
 /// Units wide a plank leaf's boards are at most: about 5.5 in.
@@ -143,6 +148,9 @@ const BOARD_CHAMFER: f32 = 0.014;
 const BOARDS: f32 = 0.1;
 /// Units a plank leaf's ledges and braces are wide.
 const LEDGE_WIDE: f32 = 0.42;
+/// Units a plank leaf's ledges stop short of its hinge edge and its
+/// latch edge.
+const LEDGE_IN: (f32, f32) = (0.06, 0.14);
 /// Units a Dutch leaf's halves are apart inside, where they meet.
 const DUTCH_GAP: f32 = 0.015;
 /// Units a Dutch leaf's shelf reaches out of its bottom half, and is
@@ -227,13 +235,11 @@ impl DoorStyle {
 impl Leaf {
     /// The leaf made in its style (not glazed): true if it was, false if
     /// it's too small for one and wants a slab.
-    pub(super) fn styled(
-        &self,
-        frame: &Frame,
-        (glass, bars): (&Look, &Look),
-        out: &mut Vec<Block>,
-    ) -> bool {
+    pub(super) fn styled(&self, frame: &Frame, glass: &Look, out: &mut Vec<Block>) -> bool {
         let (w, tall) = (self.width, self.top - self.bottom);
+        // A door's glazing bars are part of it, in its colour on both
+        // faces.
+        let bars = &self.look;
         if w <= RAIL * 2.0 + SMALLEST_PANE || tall <= 3.0 {
             return false;
         }
@@ -419,7 +425,9 @@ impl Leaf {
         }
         out.extend(leaf_solid(frame, "Leaf", boards, &self.look));
         let inside = (-LEAF + BOARDS, 0.0);
-        let along = (0.06, w - 0.06);
+        // The ledges stop short of the edges, further on the latch side
+        // so they clear its jamb as the leaf swings shut.
+        let along = (LEDGE_IN.0, w - LEDGE_IN.1);
         let handle = self.handle_height();
         let ledges = [
             (bottom + 0.35, bottom + 0.35 + LEDGE_WIDE),
@@ -468,9 +476,16 @@ impl Leaf {
             rails: vec![9.0, 5.0],
             runs: vec![(1.0, Fill::Flat(across))],
         };
+        // Three lights across and two up (two across on a narrow leaf),
+        // unless its own panes say otherwise.
+        let lights = match self.panes {
+            (1, 1) if w > CRAFTSMAN_TWO => (3, 2),
+            (1, 1) => (2, 2),
+            panes => panes,
+        };
         let upper = Framing {
             rails: vec![4.0, 4.5],
-            runs: vec![(1.0, Fill::Glass(self.panes.0, self.panes.1))],
+            runs: vec![(1.0, Fill::Glass(lights.0, lights.1))],
         };
         let mut panels = Vec::new();
         self.framed(
@@ -499,6 +514,69 @@ impl Leaf {
         ));
         out.append(&mut panels);
     }
+}
+
+impl Leaf {
+    /// The built-in deadbolt at `at` (along the leaf, up): a round rose on
+    /// each face, its key cylinder outside and its thumb turn inside.
+    pub(super) fn deadbolt(
+        &self,
+        frame: &Frame,
+        at: (f32, f32),
+        metal: &Look,
+        out: &mut Vec<Block>,
+    ) {
+        let rose = circle(at, ROSE);
+        let cylinder = circle(at, KEY_CYLINDER);
+        let round = Edge::Fillet(f64::from(ROSE_THICK) / 3.0);
+        for (face, towards) in [(-LEAF, -1.0), (0.0, 1.0)] {
+            let Some(plate) = extruded(&rose, face, towards, ROSE_THICK, 0.0, round) else {
+                continue;
+            };
+            let on = face + towards as f32 * ROSE_THICK;
+            let knob = if towards < 0.0 {
+                extruded(&cylinder, on, towards, KEY_PROUD, 0.0, round)
+            } else {
+                // The thumb turn: a flat tab standing up.
+                extruded(
+                    &rectangle(
+                        (at.0 - TURN.0 / 2.0, at.0 + TURN.0 / 2.0),
+                        (at.1 - TURN.1 / 2.0, at.1 + TURN.1 / 2.0),
+                    ),
+                    on,
+                    towards,
+                    TURN.2,
+                    0.0,
+                    Edge::Fillet(f64::from(TURN.0) / 4.0),
+                )
+            };
+            let body = joined([plate].into_iter().chain(knob));
+            out.extend(leaf_solid(frame, "Deadbolt", body, metal));
+        }
+    }
+}
+
+/// Units round a built-in deadbolt's rose is: 2 1/4 in across.
+const ROSE: f32 = 0.0815;
+/// Units thick its rose is.
+const ROSE_THICK: f32 = 0.025;
+/// Units round its key cylinder is, and how far it stands out of the rose.
+const KEY_CYLINDER: f32 = 0.045;
+const KEY_PROUD: f32 = 0.03;
+/// Units its thumb turn is wide, tall and deep.
+const TURN: (f32, f32, f32) = (0.04, 0.13, 0.06);
+
+/// A circle `r` round `middle` on the leaf, anticlockwise.
+fn circle(middle: (f32, f32), r: f32) -> Vec<DVec2> {
+    (0..32)
+        .map(|i| {
+            let t = std::f64::consts::TAU * f64::from(i) / 32.0;
+            DVec2::new(
+                f64::from(middle.0) + f64::from(r) * t.cos(),
+                f64::from(middle.1) + f64::from(r) * t.sin(),
+            )
+        })
+        .collect()
 }
 
 /// `span` split into `count` columns `between` apart.
@@ -549,12 +627,17 @@ fn raised_panel(
 fn raised_body(x: (f32, f32), y: (f32, f32)) -> Option<Body> {
     let middle = -LEAF / 2.0;
     let outline = rectangle((x.0 - GROOVE, x.1 + GROOVE), (y.0 - GROOVE, y.1 + GROOVE));
-    let tongue = PANEL_THICKNESS / 2.0;
-    let rise = LEAF / 2.0 - FIELD_DOWN - tongue;
-    if rise <= 0.0 {
+    let tongue = TONGUE / 2.0;
+    let rise = LEAF / 2.0 - FIELD_DOWN - FIELD_STEP - tongue;
+    let run = GROOVE + BEVEL;
+    let field = rectangle(
+        (x.0 - GROOVE + run, x.1 + GROOVE - run),
+        (y.0 - GROOVE + run, y.1 + GROOVE - run),
+    );
+    if rise <= 0.0 || x.1 - x.0 <= BEVEL * 2.0 || y.1 - y.0 <= BEVEL * 2.0 {
         return None;
     }
-    let taper = f64::from((GROOVE + BEVEL) / rise).atan().to_degrees();
+    let taper = f64::from(run / rise).atan().to_degrees();
     let slab = extruded(
         &outline,
         middle - tongue,
@@ -563,9 +646,21 @@ fn raised_body(x: (f32, f32), y: (f32, f32)) -> Option<Body> {
         0.0,
         Edge::Sharp,
     )?;
-    let front = extruded(&outline, middle - tongue, -1.0, rise, taper, Edge::Sharp)?;
-    let back = extruded(&outline, middle + tongue, 1.0, rise, taper, Edge::Sharp)?;
-    Some(joined([slab, front, back]))
+    let mut parts = vec![slab];
+    // On each face its bevel, then its field square over that.
+    for (from, towards) in [(middle - tongue, -1.0), (middle + tongue, 1.0)] {
+        parts.push(extruded(&outline, from, towards, rise, taper, Edge::Sharp)?);
+        let top = from + towards as f32 * rise;
+        parts.push(extruded(
+            &field,
+            top,
+            towards,
+            FIELD_STEP,
+            0.0,
+            Edge::Sharp,
+        )?);
+    }
+    Some(joined(parts))
 }
 
 /// `x` by `y` on the leaf, anticlockwise.

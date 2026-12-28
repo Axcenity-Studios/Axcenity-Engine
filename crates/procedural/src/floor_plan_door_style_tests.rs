@@ -154,7 +154,7 @@ fn raised_panels_are_bevelled_solids_that_face_out_and_turn_with_their_leaf() {
             // Its field stands between a flat panel's thickness and the
             // leaf's, so its faces sit a little under the stiles'.
             assert!(
-                panel.size.z > 0.1 && panel.size.z < 0.2,
+                panel.size.z > 0.15 && panel.size.z < 0.2,
                 "{name}: {}",
                 panel.size
             );
@@ -275,15 +275,27 @@ fn a_plank_leaf_is_grooved_boards_ledged_and_braced_inside_its_braces_rising_fro
             .iter()
             .any(|l| (l.center.y - handle).abs() < l.size.y / 2.0)
     );
+    // Each ledge stops short of the leaf's edges, so the leaf can close.
+    let along: Vec<f32> = points(solids[0]).iter().map(|p| p.x).collect();
+    let (from, to) = along
+        .iter()
+        .fold((f32::MAX, f32::MIN), |(a, b), &x| (a.min(x), b.max(x)));
+    let latch_right = (to - hinge.x).abs() > (from - hinge.x).abs();
+    for ledge in &ledges {
+        let (low, high) = (
+            ledge.center.x - ledge.size.x / 2.0,
+            ledge.center.x + ledge.size.x / 2.0,
+        );
+        assert!(low > from + 0.04 && high < to - 0.04, "{ledge:?}");
+        let latch_gap = if latch_right { to - high } else { low - from };
+        assert!(latch_gap > 0.1, "{latch_gap}");
+    }
 }
 
 #[test]
 fn a_dutch_leaf_splits_over_its_handle_with_glass_above_and_a_shelf_over_the_joint() {
-    let made = blocks(&[
-        ("DoorStyle", style("Dutch")),
-        ("PanesAcross", Value::Number(3.0)),
-        ("PanesUp", Value::Number(2.0)),
-    ]);
+    // Its own panes left as they are: three lights across, two up.
+    let made = blocks(&[("DoorStyle", style("Dutch"))]);
     let frame: Vec<&Block> = named(&made, "Leaf");
     let leaf_face = frame
         .iter()
@@ -321,6 +333,64 @@ fn a_dutch_leaf_splits_over_its_handle_with_glass_above_and_a_shelf_over_the_joi
     assert_eq!(glass.len(), 6);
     assert!(glass.iter().all(|g| g.center.y > joint[0]));
     assert_eq!(named(&made, "Panel").len(), 2);
+    // Its bars are the door's own, in its colour, through to both faces.
+    let bars = named(&made, "Bar");
+    // Two up between the columns, one across each column.
+    assert_eq!(bars.len(), 5);
+    let stile = frame.iter().find(|b| b.size.y > 1.5).unwrap();
+    for bar in &bars {
+        assert_eq!(bar.look, stile.look);
+        assert!((bar.size.z - stile.size.z).abs() < 1e-3);
+    }
+    // No deadbolt where the halves part.
+    assert!(named(&made, "Deadbolt").is_empty());
+    // Panes the door asks for still win.
+    let made = blocks(&[
+        ("DoorStyle", style("Dutch")),
+        ("PanesAcross", Value::Number(2.0)),
+        ("PanesUp", Value::Number(1.0)),
+    ]);
+    assert_eq!(named(&made, "Glass").len(), 2);
+}
+
+#[test]
+fn an_outside_doors_handle_sits_in_from_its_edge_under_a_built_in_deadbolt() {
+    for name in ["Shaker", "SixPanel", "Plank", "Slab"] {
+        let made = blocks(&[("DoorStyle", style(name))]);
+        let leaf: Vec<&Block> = named(&made, "Leaf");
+        let (from, to) = leaf.iter().fold((f32::MAX, f32::MIN), |(a, b), l| {
+            (
+                a.min(l.center.x - l.size.x / 2.0),
+                b.max(l.center.x + l.size.x / 2.0),
+            )
+        });
+        let hinge = named(&made, "Hinge")[0].center.x;
+        let latch = if (to - hinge).abs() > (from - hinge).abs() {
+            to
+        } else {
+            from
+        };
+        // The handle's plate: the tallest handle piece on each face.
+        let handles = named(&made, "Handle");
+        let plate = handles
+            .iter()
+            .max_by(|a, b| a.size.y.total_cmp(&b.size.y))
+            .unwrap();
+        // 60 to 70 mm (0.17 to 0.2 units) from the edge to its middle.
+        let backset = (plate.center.x - latch).abs();
+        assert!(backset > 0.17 && backset < 0.2, "{name}: {backset}");
+        // Its lever about 120 mm long.
+        let lever = handles.iter().map(|h| h.size.x).fold(0.0, f32::max);
+        assert!(lever > 0.3 && lever < 0.4, "{name}: {lever}");
+        // A deadbolt rose on each face, over the handle, in line with it.
+        let bolts = named(&made, "Deadbolt");
+        assert_eq!(bolts.len(), 2, "{name}");
+        for bolt in bolts {
+            assert!(swept(bolt).unwrap().body.volume() > 0.0);
+            assert!((bolt.center.y - plate.center.y) > 0.4, "{name}");
+            assert!((bolt.center.x - latch).abs() - backset < 0.02, "{name}");
+        }
+    }
 }
 
 #[test]
@@ -387,7 +457,9 @@ fn a_six_panel_doors_panels_are_models_that_swing_open_with_it_in_play() {
     };
     let shut = panels(&world);
     assert_eq!(shut.len(), 6);
-    world.set_property(door, "IsOpen", Value::Bool(true)).unwrap();
+    world
+        .set_property(door, "IsOpen", Value::Bool(true))
+        .unwrap();
     for _ in 0..120 {
         assert!(generators.update(&mut world, &assets()).is_empty());
         generators.swing_doors(&mut world, 1.0 / 60.0);
