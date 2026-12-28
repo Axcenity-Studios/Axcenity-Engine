@@ -211,3 +211,59 @@ fn a_mesh_part_whose_model_names_a_built_in_material_ages_as_that() {
     // As brick: mossy, never rusty (a model of unknown materials rusts).
     assert_eq!((aged.moss, aged.rust, aged.peel), (1.0, 0.0, 0.0));
 }
+
+#[test]
+fn paint_peels_to_what_a_parts_under_paint_names() {
+    let mut world = World::new();
+    let workspace = world.workspace();
+    let fence = child(&mut world, workspace, ClassName::Model);
+    // Painted plaster, painted wood (a picket fence: Plastic paint over
+    // wood) and bare wood.
+    part_at(&mut world, fence, 1.0, PartMaterial::Plastic);
+    let painted = part_at(&mut world, fence, 4.0, PartMaterial::Plastic);
+    world
+        .set_attribute(
+            painted,
+            axcenity_core::weathering::UNDER_PAINT,
+            Some(Value::String("Wood".into())),
+        )
+        .unwrap();
+    // Painted wood is a picket, tall and thin.
+    set(
+        &mut world,
+        painted,
+        "Size",
+        Value::Vector3(Vector3::new(0.25, 2.0, 0.06)),
+    );
+    part_at(&mut world, fence, 7.0, PartMaterial::Wood);
+    // A rail, long and turned to run along z.
+    let rail = part_at(&mut world, fence, 10.0, PartMaterial::Wood);
+    set(
+        &mut world,
+        rail,
+        "Size",
+        Value::Vector3(Vector3::new(6.0, 0.2, 0.1)),
+    );
+    set(
+        &mut world,
+        rail,
+        "Orientation",
+        Value::Vector3(Vector3::new(0.0, 90.0, 0.0)),
+    );
+    let weathering = child(&mut world, fence, ClassName::Weathering);
+    set(&mut world, weathering, "Age", Value::Number(1.0));
+    set(&mut world, weathering, "PeelingPaint", Value::Number(1.0));
+    let list = draw(&world, &mut TerrainCache::for_one_frame());
+    let plaster = aging_of(&list, 1.0).unwrap();
+    assert!(plaster.peel > 0.0 && !plaster.wood_under);
+    assert_eq!(plaster.grain, None, "plaster has no grain");
+    let painted_wood = aging_of(&list, 4.0).unwrap();
+    assert!(painted_wood.wood_under, "{painted_wood:?}");
+    assert_eq!(painted_wood.peel, plaster.peel, "it peels as paint does");
+    // Its grain runs along its longest side: up the picket, along the rail.
+    let up = painted_wood.grain.expect("a grain");
+    assert!(up[1].abs() > 0.99, "{up:?}");
+    assert!(aging_of(&list, 7.0).unwrap().wood_under);
+    let along = aging_of(&list, 10.0).unwrap().grain.expect("a grain");
+    assert!(along[2].abs() > 0.99, "{along:?}");
+}

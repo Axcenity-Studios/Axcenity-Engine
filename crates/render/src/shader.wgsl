@@ -53,7 +53,9 @@ struct Maps {
     aging_place: vec4<f32>,
     // The levels the cut-out's alpha texture left out (texture_need.rs),
     // a wire's radius in units (`wire_spread`; 0 for anything else), then
-    // how retroreflective it is (lighting.wgsl's `retroreflection`).
+    // how retroreflective it is (lighting.wgsl's `retroreflection`), and
+    // the way the wood grain under its Weathering's paint runs (aging.wgsl's
+    // `grain_of`; 0 for none).
     levels: vec4<f32>,
     // A leaf cut-out's opacity scale at each level of its alpha texture,
     // 0 to 11 (`leaf_coverage`; renderer/cut_out_levels.rs).
@@ -2513,6 +2515,7 @@ fn aged(
         roughness,
         cavity,
         foot,
+        maps.levels.w,
     );
 }
 

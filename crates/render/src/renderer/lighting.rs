@@ -2801,6 +2801,31 @@ pub(super) fn aging_values(aging: &crate::Aging) -> ([f32; 4], [f32; 4]) {
     )
 }
 
+/// The way `aging`'s wood grain runs, as aging.wgsl's `grain_of` reads it
+/// from [`MapsUniform::levels`]' `w`: 0 for none (or no wood under its
+/// paint), else 1 plus its tilt from level in whole degrees (0 to 90)
+/// times 400 plus its heading round the up axis (0 to 359): whole numbers
+/// a float holds exactly, and a degree is plenty for a crack's way.
+pub(super) fn grain_code(aging: &crate::Aging) -> f32 {
+    let Some([x, y, z]) = aging.grain.filter(|_| aging.wood_under) else {
+        return 0.0;
+    };
+    let length = (x * x + y * y + z * z).sqrt();
+    if !length.is_finite() || length <= 1.0e-6 {
+        return 0.0;
+    }
+    // Either way along it: point it up (or, level, to +x's side).
+    let (x, y, z) = if y < 0.0 { (-x, -y, -z) } else { (x, y, z) };
+    let tilt = (y / length).clamp(0.0, 1.0).asin().to_degrees().round();
+    // (Straight up has no heading.)
+    let heading = if tilt >= 90.0 {
+        0.0
+    } else {
+        z.atan2(x).to_degrees().round().rem_euclid(360.0)
+    };
+    1.0 + tilt * 400.0 + heading
+}
+
 /// [`MapsUniform::shading`] and [`MapsUniform::toon`] for `material`.
 /// Water draws its own way, as standard.
 fn shading_uniform(material: &Material) -> ([f32; 4], [f32; 4]) {
@@ -3059,7 +3084,16 @@ pub(super) fn material_key_with(item: &DrawItem, last: &mut LastArrays) -> Mater
         // (`levels[0]` is set by `create_material`.) A wire's radius
         // (shader.wgsl's `wire_spread`), standard shading only, then how
         // retroreflective it is (lighting.wgsl's `retroreflection`).
-        levels: [0.0, wire_radius(&item.material, standard), retro, 0.0],
+        levels: [
+            0.0,
+            wire_radius(&item.material, standard),
+            retro,
+            if aging_place[0] > 0.0 {
+                item.material.aging.map_or(0.0, |aging| grain_code(&aging))
+            } else {
+                0.0
+            },
+        ],
         // (Set by the scene's material loop: `cut_out_levels.rs`.)
         coverage: [[1.0; 4]; 3],
     };
@@ -3468,5 +3502,42 @@ mod climate_tests {
             ..weather
         };
         assert!((super::climate_uniform(&thawed, &leafy)[1] - 0.6).abs() < 1e-6);
+    }
+}
+
+#[cfg(test)]
+mod grain_tests {
+    use super::grain_code;
+
+    fn wood(grain: Option<[f32; 3]>) -> crate::Aging {
+        crate::Aging {
+            peel: 1.0,
+            wood_under: true,
+            grain,
+            ..crate::Aging::default()
+        }
+    }
+
+    #[test]
+    fn a_grains_way_is_coded_in_whole_degrees_either_way_along_it() {
+        // Up a picket: tilted 90 degrees.
+        assert_eq!(grain_code(&wood(Some([0.0, 1.0, 0.0]))), 1.0 + 90.0 * 400.0);
+        assert_eq!(
+            grain_code(&wood(Some([0.0, -2.0, 0.0]))),
+            1.0 + 90.0 * 400.0
+        );
+        // Level along a rail: its heading round the up axis.
+        assert_eq!(grain_code(&wood(Some([1.0, 0.0, 0.0]))), 1.0);
+        assert_eq!(grain_code(&wood(Some([0.0, 0.0, 1.0]))), 91.0);
+        // A racked rail, 45 degrees up toward +x.
+        assert_eq!(grain_code(&wood(Some([1.0, 1.0, 0.0]))), 1.0 + 45.0 * 400.0);
+        // None, nothing to go by, or plaster under the paint.
+        assert_eq!(grain_code(&wood(None)), 0.0);
+        assert_eq!(grain_code(&wood(Some([0.0; 3]))), 0.0);
+        let plaster = crate::Aging {
+            wood_under: false,
+            ..wood(Some([0.0, 1.0, 0.0]))
+        };
+        assert_eq!(grain_code(&plaster), 0.0);
     }
 }

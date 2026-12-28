@@ -3206,6 +3206,11 @@ pub struct Aging {
     pub seed: f32,
     /// Bare grey wood under the paint, not pale plaster.
     pub wood_under: bool,
+    /// The way that wood's grain runs (world, either way along it): paint
+    /// on wood cracks along the grain and lifts in long strips, and the
+    /// bare wood shows streaks along it. `None`: round flakes, as on
+    /// plaster.
+    pub grain: Option<[f32; 3]>,
 }
 
 impl Aging {

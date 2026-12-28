@@ -679,3 +679,50 @@ fn a_garden_wall_round_a_corner_has_a_pier_on_its_turn() {
             .all(|b| file_of(b).is_none())
     );
 }
+
+#[test]
+fn a_painted_wood_fences_paint_peels_to_wood_and_a_walls_does_not() {
+    use axcenity_core::weathering::UNDER_PAINT;
+    for (style, painted) in [
+        ("Picket", true),
+        ("Ranch", true),
+        ("Privacy", false),
+        ("StuccoWall", false),
+    ] {
+        let mut world = World::new();
+        let plan = floor_plan(&mut world);
+        let id = world.create(ClassName::PlanFence).unwrap();
+        world.set_parent(id, Some(plan)).unwrap();
+        for (name, value) in [
+            ("Start", Value::Vector2(Vector2::new(0.0, 0.0))),
+            ("End", Value::Vector2(Vector2::new(20.0, 0.0))),
+            (
+                "Style",
+                Value::EnumItem(EnumItem {
+                    enum_name: "PlanFenceStyle".into(),
+                    item: style.into(),
+                }),
+            ),
+            (
+                "Gate",
+                Value::EnumItem(EnumItem {
+                    enum_name: "PlanFenceGate".into(),
+                    item: "Walk".into(),
+                }),
+            ),
+        ] {
+            world.set_property(id, name, value).unwrap();
+        }
+        crate::floor_plan_tests::make(&mut world);
+        let pieces = world.get(id).unwrap().children().to_vec();
+        assert!(pieces.len() > 5, "{style}");
+        for piece in pieces {
+            let under = world.get(piece).unwrap().attribute(UNDER_PAINT);
+            if painted {
+                assert_eq!(under, Some(&Value::String("Wood".into())), "{style}");
+            } else {
+                assert_eq!(under, None, "{style}");
+            }
+        }
+    }
+}

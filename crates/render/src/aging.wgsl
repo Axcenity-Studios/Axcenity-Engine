@@ -94,6 +94,30 @@ fn weathered_wood(color: vec3<f32>, amount: f32) -> vec3<f32> {
     return mix(color, min(silver, vec3<f32>(1.0)), clamp(amount, 0.0, 1.0) * WOOD_WEATHERING);
 }
 
+// Paint on wood lifts in strips this many times longer along the grain
+// than across it, and the bare wood's streaks are longer still.
+const GRAIN_STRIPS: f32 = 6.0;
+const GRAIN_STREAKS: f32 = 20.0;
+
+// The way the wood grain runs (unit, world), from its code
+// (renderer/lighting.rs `grain_code`: 1 plus tilt degrees times 400 plus
+// heading degrees); 0 for none.
+fn grain_of(code: f32) -> vec3<f32> {
+    if code < 1.0 {
+        return vec3<f32>(0.0);
+    }
+    let c = round(code - 1.0);
+    let tilt = radians(floor(c / 400.0));
+    let heading = radians(c - floor(c / 400.0) * 400.0);
+    return vec3<f32>(cos(tilt) * cos(heading), sin(tilt), cos(tilt) * sin(heading));
+}
+
+// `p` squeezed `times` along `grain` (unit, or 0 for none), so noise in it
+// is that much longer along the grain.
+fn along_grain(p: vec3<f32>, grain: vec3<f32>, times: f32) -> vec3<f32> {
+    return p - grain * dot(p, grain) * (1.0 - 1.0 / times);
+}
+
 // As `aged`, by the shares and place given (laid out as `maps.aging` and
 // `maps.aging_place`, `renderer/lighting.rs` `aging_uniform`), for a pass
 // whose surface isn't one material's: painted layers, each by its own.
@@ -108,6 +132,7 @@ fn aged_by(
     roughness: f32,
     cavity: f32,
     foot: f32,
+    grain_code: f32,
 ) -> Aged {
     var out = Aged(base_color, metalness, roughness, n);
     // Grime's share is never 0 while it ages (`aging_uniform`).
@@ -152,7 +177,11 @@ fn aged_by(
         let keep = 1.0 - metal;
         let likely = 0.2 + 0.45 * open * wall + 0.35 * near_ground + 0.3 * low_spot
             + 0.4 * (broad - 0.5);
-        let flakes = aging_fbm(p * 2.6 + 7.0);
+        // On wood with a known grain, the paint cracks along it and lifts in
+        // long strips, a board at a time (the strips are finer across).
+        let grain_way = select(vec3<f32>(0.0), grain_of(grain_code), wood_under);
+        let strips = along_grain(p, grain_way, GRAIN_STRIPS);
+        let flakes = aging_fbm(strips * select(2.6, 3.6, grain_code >= 1.0) + 7.0);
         let line = 1.0 - min(shares.w * 0.75, 1.0);
         let past = clamp(likely, 0.0, 1.5) * (0.3 + 0.7 * flakes) - line;
         let peeled = smoothstep(0.0, 0.012, past) * keep;
@@ -161,6 +190,15 @@ fn aged_by(
         var under = PLASTER_UNDER * (0.88 + 0.24 * grain);
         if wood_under {
             under = weathered_wood(WOOD_UNDER * (0.8 + 0.4 * grain), 1.0);
+            if grain_code >= 1.0 {
+                // Grey wood with a little of its brown left, darker lines
+                // and broader bands running along the grain.
+                let along = along_grain(p, grain_way, GRAIN_STREAKS);
+                let lines = smoothstep(0.3, 0.7, cloud_noise3(along * 16.0 + 3.0));
+                let bands = smoothstep(0.25, 0.75, cloud_noise3(along * 5.0 + 11.0));
+                under = weathered_wood(WOOD_UNDER * (0.85 + 0.3 * bands), 0.8)
+                    * (0.55 + 0.6 * (0.6 * lines + 0.4 * bands));
+            }
         }
         // What's left is faded and chalky, most where the flakes come.
         let faded = shares.w * clamp(likely, 0.0, 1.0) * 0.6 * (1.0 - peeled) * keep;

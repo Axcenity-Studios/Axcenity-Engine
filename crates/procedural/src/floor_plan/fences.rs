@@ -291,6 +291,15 @@ impl FenceLook {
         }
     }
 
+    /// Whether its pieces are wood painted over (a Picket or Ranch fence
+    /// of plain Wood, drawn as smooth paint): where its paint peels, wood
+    /// shows (`weathering::UNDER_PAINT`), not plaster.
+    pub fn painted_wood(&self) -> bool {
+        matches!(self.style, Style::Picket | Style::Ranch)
+            && self.material == Material::Wood
+            && self.variant.is_none()
+    }
+
     /// The material and colour its pieces are drawn in: its own, except
     /// that a Metal or ChainLink fence is metal (in its own colour if its
     /// material is Metal, else black or galvanized), and Picket and Ranch fences of plain Wood are
@@ -314,11 +323,7 @@ impl FenceLook {
                 let (material, color) = self.style.finish();
                 (material, color, None)
             }
-            Style::Picket | Style::Ranch
-                if self.material == Material::Wood && self.variant.is_none() =>
-            {
-                (Material::Plastic, self.color, None)
-            }
+            _ if self.painted_wood() => (Material::Plastic, self.color, None),
             _ => (self.material, self.color, self.variant.clone()),
         }
     }

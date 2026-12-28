@@ -34,6 +34,7 @@ mod breakable_tests;
 pub mod building;
 #[cfg(test)]
 mod building_tests;
+pub mod crossings;
 pub mod debris;
 pub mod decal_scatter;
 mod doors;
@@ -47,6 +48,8 @@ mod floor_plan_belly_band_tests;
 #[cfg(test)]
 mod floor_plan_bracket_tests;
 #[cfg(test)]
+mod floor_plan_canopy_tests;
+#[cfg(test)]
 mod floor_plan_chimney_tests;
 #[cfg(test)]
 mod floor_plan_cladding_tests;
@@ -57,11 +60,11 @@ mod floor_plan_door_tests;
 #[cfg(test)]
 mod floor_plan_downspout_head_tests;
 #[cfg(test)]
+mod floor_plan_drawn_roof_tests;
+#[cfg(test)]
 mod floor_plan_fence_tests;
 #[cfg(test)]
 mod floor_plan_finish_tests;
-#[cfg(test)]
-mod floor_plan_canopy_tests;
 #[cfg(test)]
 mod floor_plan_fitting_tests;
 #[cfg(test)]
@@ -81,8 +84,6 @@ mod floor_plan_opening_tests;
 #[cfg(test)]
 mod floor_plan_porch_tests;
 #[cfg(test)]
-mod floor_plan_drawn_roof_tests;
-#[cfg(test)]
 mod floor_plan_railing_style_tests;
 #[cfg(test)]
 mod floor_plan_ramp_tests;
@@ -99,8 +100,6 @@ mod floor_plan_roofing_tests;
 #[cfg(test)]
 mod floor_plan_shaped_tests;
 #[cfg(test)]
-mod floor_plan_surround_tests;
-#[cfg(test)]
 mod floor_plan_skylight_tests;
 #[cfg(test)]
 mod floor_plan_stair_style_tests;
@@ -110,6 +109,8 @@ mod floor_plan_stair_tests;
 mod floor_plan_structure_tests;
 #[cfg(test)]
 mod floor_plan_style_tests;
+#[cfg(test)]
+mod floor_plan_surround_tests;
 #[cfg(test)]
 mod floor_plan_tests;
 #[cfg(test)]
@@ -123,7 +124,7 @@ mod floor_plan_wall_sides_tests;
 #[cfg(test)]
 mod floor_plan_window_tests;
 mod footprint;
-pub mod crossings;
+pub mod ground_back;
 pub mod intersections;
 #[cfg(test)]
 mod intersections_tests;
@@ -140,12 +141,11 @@ mod manholes;
 #[cfg(test)]
 mod objects_tests;
 pub mod obstacles;
+pub mod paint_frame;
 mod part_tops;
 #[cfg(test)]
 mod part_tops_tests;
-pub mod paint_frame;
 pub mod paths;
-pub mod ground_back;
 #[cfg(test)]
 mod paths_tests;
 pub mod plan_faces;
@@ -156,7 +156,6 @@ pub mod plan_sketches;
 mod plan_sketches_tests;
 pub mod quantities;
 pub mod rail;
-pub mod transit;
 #[cfg(test)]
 mod rail_tests;
 mod rng;
@@ -164,14 +163,14 @@ pub mod road_lights;
 #[cfg(test)]
 mod road_lights_tests;
 pub mod road_poles;
-pub mod road_shape;
-#[cfg(test)]
-mod road_shape_tests;
 #[cfg(test)]
 mod road_poles_tests;
 pub mod road_props;
 #[cfg(test)]
 mod road_props_tests;
+pub mod road_shape;
+#[cfg(test)]
+mod road_shape_tests;
 mod roads;
 #[cfg(test)]
 mod roads_tests;
@@ -180,6 +179,7 @@ mod roof_sweep_tests;
 pub mod route;
 mod scatter;
 pub mod signals;
+pub mod transit;
 pub use signals::clock as signal_clock;
 pub mod bikeways;
 #[cfg(test)]
@@ -837,6 +837,8 @@ fn make_plan_item(
 ) -> Outcome {
     let mut door = None;
     let mut shutter_tint = None;
+    // A painted wood fence's paint peels to wood.
+    let mut painted_wood = false;
     let mut lights = Vec::new();
     let blocks = (|| {
         let mut plan = floor_plan::Plan::of(world, floor_plan::plan_of(world, item)?)?;
@@ -944,7 +946,9 @@ fn make_plan_item(
                 floor_plan::railing_blocks(&plan, plan.railings.iter().find(|r| r.id == item)?)
             }
             ClassName::PlanFence => {
-                floor_plan::fence_blocks(&plan, plan.fences.iter().find(|f| f.id == item)?)
+                let fence = plan.fences.iter().find(|f| f.id == item)?;
+                painted_wood = fence.look().painted_wood();
+                floor_plan::fence_blocks(&plan, fence)
             }
             ClassName::PlanRamp => {
                 floor_plan::ramp_blocks(&plan, plan.ramps.iter().find(|r| r.id == item)?)
@@ -1018,7 +1022,10 @@ fn make_plan_item(
         let Look::Swept(swept) = &block.look else {
             continue;
         };
-        if let Some((_, id)) = shared.iter().find(|(s, _)| std::sync::Arc::ptr_eq(s, swept)) {
+        if let Some((_, id)) = shared
+            .iter()
+            .find(|(s, _)| std::sync::Arc::ptr_eq(s, swept))
+        {
             block.look = Look::Model(id.clone());
             continue;
         }
@@ -1033,8 +1040,7 @@ fn make_plan_item(
             Ok(mut model) => {
                 if relief {
                     drawn_near_only(&mut model);
-                    model.drawn_within =
-                        floor_plan::relief_drawn_within(swept.variant.as_deref());
+                    model.drawn_within = floor_plan::relief_drawn_within(swept.variant.as_deref());
                 }
                 let id = format!(
                     ":runtime/swept{}.glb",
@@ -1063,7 +1069,10 @@ fn make_plan_item(
     // can't draw a shadow that close, only a soft box round them, so
     // they cast none.
     for &id in &results {
-        if world.get(id).is_some_and(|part| part.name() == "HouseNumber") {
+        if world
+            .get(id)
+            .is_some_and(|part| part.name() == "HouseNumber")
+        {
             let _ = world.set_property(id, "CastShadow", Value::Bool(false));
         }
     }
@@ -1092,6 +1101,15 @@ fn make_plan_item(
             if world.get(id).is_some_and(|part| part.name() == "Shutter") {
                 let _ = world.set_attribute(id, SHUTTER_TINT, Some(Value::Color3(tint)));
             }
+        }
+    }
+    // Its paint peels to wood (its metal hinges and latch have no paint
+    // to peel, so it changes nothing on them).
+    if painted_wood {
+        use axcenity_core::weathering::{UNDER_PAINT, Underlayer};
+        for &id in &results {
+            let wood = Value::String(Underlayer::Wood.name().into());
+            let _ = world.set_attribute(id, UNDER_PAINT, Some(wood));
         }
     }
     if ramped {
@@ -1141,9 +1159,9 @@ pub const PORCH_LIGHTS_SUN: f64 = 0.08;
 /// dusk-to-dawn sensor does. Only what changes is set.
 fn porch_lights_by_daylight(world: &mut World, generators: &[InstanceId]) {
     let lighting = world.lighting();
-    let sun = world
-        .get(lighting)
-        .map_or(1.0, |lighting| axcenity_core::sun::lighting_sun(lighting)[1]);
+    let sun = world.get(lighting).map_or(1.0, |lighting| {
+        axcenity_core::sun::lighting_sun(lighting)[1]
+    });
     let on = Value::Bool(sun < PORCH_LIGHTS_SUN);
     let lights: Vec<InstanceId> = generators
         .iter()
@@ -1315,11 +1333,20 @@ fn nothing(primitive: &axcenity_assets::Primitive) -> axcenity_assets::Primitive
         )
     } else {
         let corner = primitive.positions.first().copied().unwrap_or_default();
-        (vec![corner; 3], vec![[0.0, 0.0, 1.0]; 3], vec![[0.0, 0.0]; 3])
+        (
+            vec![corner; 3],
+            vec![[0.0, 0.0, 1.0]; 3],
+            vec![[0.0, 0.0]; 3],
+        )
     };
     let corners = positions.len();
-    let mut nothing =
-        axcenity_assets::Primitive::new(positions, normals, uvs, vec![0, 0, 0], primitive.material.clone());
+    let mut nothing = axcenity_assets::Primitive::new(
+        positions,
+        normals,
+        uvs,
+        vec![0, 0, 0],
+        primitive.material.clone(),
+    );
     nothing.tangents = vec![[1.0, 0.0, 0.0, 1.0]; corners];
     nothing
 }

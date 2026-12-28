@@ -976,7 +976,7 @@ fn fs_terrain(in: TerrainOut) -> @location(0) vec4<f32> {
     if terrain.aging_place.x > 0.0 && view == 0u {
         let place = vec4<f32>(max(grime, 1.0e-6), terrain.aging_place.yzw);
         let surface = aged_by(aging, place, in.world_position, n, shading_normal, base_color,
-            metalness, roughness, cavity, terrain.aging_place.y);
+            metalness, roughness, cavity, terrain.aging_place.y, 0.0);
         base_color = surface.base_color;
         metalness = surface.metalness;
         roughness = surface.roughness;
