@@ -489,6 +489,8 @@ impl EditorApp {
                 super::place_browser::Shelf::Category(super::place_browser::Category::Plants),
             )),
             TerrainAction::PaintPlants => self.open_scatter(),
+            TerrainAction::FillLowGround(terrain) => self.fill_low_ground(terrain),
+            TerrainAction::ClearPaintedWater(terrain) => self.clear_painted_water(terrain),
             TerrainAction::StartGenerate => self.start_generate(),
             TerrainAction::StartErode => self.start_erode(),
             TerrainAction::ApplyPreview => self.apply_preview(),

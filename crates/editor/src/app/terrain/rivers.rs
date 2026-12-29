@@ -18,6 +18,10 @@ use crate::viewport::TerrainGhost;
 /// river instead of adding a point: the second click of a double-click.
 const SAME_POINT: f32 = 1.5;
 
+/// Fill the low ground puts one sample in this many under water when the
+/// terrain's own level would cover none or all of it.
+const LOW_GROUND_SHARE: usize = 5;
+
 /// What the River tool is showing, kept between frames.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(in crate::app) struct RiverView {
@@ -247,6 +251,90 @@ impl EditorApp {
             volume_label(planned.ground.cut),
             volume_label(planned.ground.fill),
         ));
+    }
+
+    /// The Water step's Fill the low ground: the terrain's flood on, as one
+    /// undo step, at its level if that puts some of the ground under water
+    /// and leaves some dry, else at the height a fifth of its ground is
+    /// under (a new terrain's level is 0, often under all its ground).
+    pub(in crate::app) fn fill_low_ground(&mut self, terrain: InstanceId) {
+        let Some(instance) = self.world.get(terrain) else {
+            return;
+        };
+        let Some(placement) = Placement::of(instance) else {
+            return;
+        };
+        let Some(data) = self.world.terrain(terrain) else {
+            return;
+        };
+        let level = instance
+            .property("WaterLevel")
+            .and_then(Value::as_number)
+            .map(|level| level as f32)
+            .filter(|level| level.is_finite());
+        let mut heights: Vec<f32> = data
+            .heights()
+            .iter()
+            .map(|&height| placement.world_y(height))
+            .collect();
+        heights.sort_by(f32::total_cmp);
+        let (Some(&lowest), Some(&highest)) = (heights.first(), heights.last()) else {
+            return;
+        };
+        let level = match level {
+            Some(level) if level > lowest && level < highest => level,
+            // Flat ground: a little over it.
+            _ if highest - lowest < 0.01 => lowest + 0.5,
+            _ => heights[heights.len() / LOW_GROUND_SHARE],
+        };
+        let name = instance.name().to_owned();
+        self.change(
+            terrain,
+            Field::Property("Water"),
+            format!("Fill the Low Ground of {name}"),
+            vec![
+                Edit::Property("Water", Value::Bool(true)),
+                Edit::Property("WaterLevel", Value::Number(f64::from(level))),
+            ],
+        );
+        self.output.info(format!(
+            "The low ground of {name} is under water up to Y {level:.1}. Change the level under Water already there."
+        ));
+    }
+
+    /// Takes away all of `terrain`'s painted water (ponds, lakes and
+    /// rivers' water; their beds stay dug) as one undo step.
+    pub(in crate::app) fn clear_painted_water(&mut self, terrain: InstanceId) {
+        let Some(data) = self.world.terrain(terrain) else {
+            return;
+        };
+        if !data.has_water() {
+            return;
+        }
+        let (size_x, size_z) = data.size();
+        let rect = axcenity_core::SampleRect::new(0, 0, size_x, size_z);
+        let mut recorder = EditRecorder::new();
+        recorder.before_change(data, rect);
+        let Some(data) = self.world.terrain_mut(terrain) else {
+            return;
+        };
+        data.water_mut_in(rect).fill(axcenity_core::NO_WATER);
+        let Some(edit) = self
+            .world
+            .terrain(terrain)
+            .and_then(|data| recorder.finish(data))
+        else {
+            return;
+        };
+        let fields = history::snapshot(&self.world, terrain);
+        self.history.record_terrain(
+            &mut self.world,
+            terrain,
+            "Remove Painted Water".to_owned(),
+            TerrainChange::Stroke(edit),
+            fields.clone(),
+            fields,
+        );
     }
 
     /// Lets go of the points clicked. True if there were some (so Esc did

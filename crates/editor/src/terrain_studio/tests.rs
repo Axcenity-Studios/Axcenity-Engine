@@ -471,7 +471,14 @@ fn each_section_is_drawn_under_its_tab_only() {
         ),
         (
             StudioTab::Water,
-            &["Fill the hollows", "Roads are in Transport"],
+            &[
+                "Add water",
+                "Fill the low ground",
+                "Draw a river",
+                "Water already there",
+                "How the water looks",
+                "Roads are in Transport",
+            ],
         ),
     ];
     for (tab, own) in sections {
@@ -814,4 +821,40 @@ fn flat_land_has_a_generate_button_in_the_panel() {
             .any(|(text, _)| text.ends_with("Generate a landscape"))
     );
     assert!(texts.iter().any(|(text, _)| text.contains("Pick Generate")));
+}
+
+/// Rivers, lakes and the coast in one place (2026-12-29 review): the
+/// Water step's Add water card fills the low ground or picks the tool for
+/// a pond, a river or a coast, and a coast waits for water to shape.
+#[test]
+fn the_water_step_adds_each_kind_of_water_from_one_card() {
+    let (mut world, terrain) = layered_terrain();
+    let ctx = crate::theme::test_context();
+    let mut studio = TerrainStudio::default();
+    studio.switch_tab(StudioTab::Water);
+    let (actions, texts) = click_in(&ctx, &world, &mut studio, "Fill the low ground");
+    assert!(
+        actions.contains(&TerrainAction::FillLowGround(terrain)),
+        "{actions:?}"
+    );
+    assert!(texts.iter().any(|(text, _)| text.ends_with("None yet.")));
+    click_in(&ctx, &world, &mut studio, "Draw a river");
+    assert_eq!(studio.tool, Some(TerrainTool::River));
+    click_in(&ctx, &world, &mut studio, "Paint a pond or lake");
+    assert_eq!(studio.tool, Some(TerrainTool::Water));
+    // No sea or lake yet: Shape a coast can't be picked.
+    click_in(&ctx, &world, &mut studio, "Shape a coast");
+    assert_eq!(studio.tool, Some(TerrainTool::Water));
+    world
+        .set_property(terrain, "Water", Value::Bool(true))
+        .unwrap();
+    let (_, texts) = click_in(&ctx, &world, &mut studio, "Shape a coast");
+    assert_eq!(studio.tool, Some(TerrainTool::Coast));
+    assert!(
+        texts
+            .iter()
+            .any(|(text, _)| text.contains("The low ground is under water up to Y")),
+        "{texts:?}"
+    );
+    assert!(texts.iter().any(|(text, _)| text.ends_with("Drain it")));
 }

@@ -1,0 +1,4 @@
+---
+date: 2026-12-29
+---
+- **The Terrain Studio's Water step has rivers, lakes and the coast in one place** (`editor` `terrain_studio/water.rs` `water_step`, `water_cover`; `app/terrain/rivers.rs` `fill_low_ground`, `clear_painted_water`): from the review of Paul's "terrain tools are fighting with me" thread. An **Add water** card has Fill the low ground (the flood on, at a level that floods some of the ground, one undo step), Paint a pond or lake, Draw a river and Shape a coast (greyed until there's water to shape), each with one line. **Water already there** says how much of the terrain is under the flood and painted water, with the level, Drain it and Remove all painted water (one undo step; river beds stay). The look and physics sliders are folded under How the water looks and How the water acts. Tests `the_water_step_adds_each_kind_of_water_from_one_card`, `fill_the_low_ground_and_remove_painted_water_are_one_step_each`. `docs/terrain.md`.
