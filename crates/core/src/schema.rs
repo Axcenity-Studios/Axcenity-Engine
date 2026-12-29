@@ -170,6 +170,11 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
         name: "TransitLineEnds",
         items: &["TurnBack", "Loop"],
     },
+    // Which sides of its railway's tracks a Station's platforms stand on.
+    PropertyEnum {
+        name: "StationPlatforms",
+        items: &["Both", "Right", "Left"],
+    },
     // Which way a Train sets off along its railway.
     PropertyEnum {
         name: "TrainDirection",

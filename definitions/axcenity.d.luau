@@ -10362,13 +10362,13 @@ declare extern type WorkZoneDevice extends Instance with
 	[string]: any
 end
 
---- A train on a railway (a TerrainPath with a Track surface): a regional diesel unit of Cars cars (a cab at each end) at its real size, standing on the track nearest its Position, or on its Railway when that's set. In a game it sets off in its Direction, speeds up and slows down at a regional train's rate to no more than its Speed (km/h, and the railway's LineSpeed), stops with its middle at the station's platforms for StopTime seconds, and at each end of the line waits as long and turns back, for good. Where it is comes from the seconds since it set off (Departed, on the clock every device shares, set as the game starts), so every device shows it in the same place. While editing it stands where it was put. Its cars (MeshParts named Car1, Car2, …, with their doors' leaves, Car1Door, and each cab's lamps, Car1Lamps) are made again whenever its settings or a railway change and are never saved. A player standing in a car rides along; at the station the doors on the platform's side open, and the leading cab shows white headlights, the last red tail lights.
+--- A train on a railway (a TerrainPath with a Track surface): a regional diesel unit of Cars cars (a cab at each end) at its real size, standing on the track nearest its Position, or on its Railway when that's set. In a game it sets off in its Direction, speeds up and slows down at a regional train's rate to no more than its Speed (km/h, and the railway's LineSpeed), stops with its middle at each station's platforms (the railway's own and each Station beside it) for StopTime seconds, and at each end of the line waits as long and turns back, for good. Where it is comes from the seconds since it set off (Departed, on the clock every device shares, set as the game starts), so every device shows it in the same place. While editing it stands where it was put. Its cars (MeshParts named Car1, Car2, …, with their doors' leaves, Car1Door, and each cab's lamps, Car1Lamps) are made again whenever its settings or a railway change and are never saved. A player standing in a car rides along; at a station the doors on its platforms' side open, and the leading cab shows white headlights, the last red tail lights.
 declare extern type Train extends Instance with
 	--- Where it was put, in units: it stands on the railway's track nearest here (on a double track, the nearer track), with its middle level with this point, and sets off from here in a game.
 	Position: Vector3
 	--- Its top speed in km/h, 5 to 300; on a railway whose LineSpeed is lower, that. 100 by default.
 	Speed: number
-	--- Seconds it waits at the station, and at each end of the line before it turns back. 30 by default.
+	--- Seconds it waits at each station, and at each end of the line before it turns back. 30 by default.
 	StopTime: number
 	--- Which way it sets off (Enum.TrainDirection): Forward toward the railway's last point, Backward toward its first. Its first car's cab always faces the last point.
 	Direction: any
@@ -10384,6 +10384,25 @@ declare extern type Train extends Instance with
 	CanCollide: boolean
 	--- When it set off, in seconds of the clock every device shares (the seconds since 1970): set by the game as it starts, so every device puts it in the same place. 0 while editing. Set it to 0 in a game to send it off again from where it was put.
 	Departed: number
+	[string]: any
+end
+
+--- A station on a railway (a TerrainPath with a Track surface): its platforms, the railway's own kind (surface, underground under a vault, or raised under a canopy, as its StationStyle says), beside the tracks nearest its Position, or of its Railway, their middle level with where it was put. A railway takes as many stations as fit along it, each at least 10 m from its ends and 30 m from the next; one put too near another says so. A Train stops at each in turn, the railway's own station too, opening its doors on the side its platforms stand on, and a TransitLine's stop can be any of them. Its parts are made again whenever its settings or its railway change and are never saved.
+declare extern type Station extends Instance with
+	--- Where it was put, in units: its platforms' middle is level with the point on the railway's line nearest here, beside its tracks.
+	Position: Vector3
+	--- The name its name boards show, and a line's stops and announcements read. Empty by default: no boards.
+	StationName: string
+	--- Which sides of the tracks its platforms stand on (Enum.StationPlatforms), seen from where the railway starts: Both (the default), Right or Left.
+	Platforms: any
+	--- How long its platforms are, in units (a unit is 0.35 m): 400 (140 m, six metro cars) by default. Shorter where the railway's ends or another station leave less room.
+	PlatformLength: number
+	--- A canopy over its platforms' middle (Enum.TerrainPathPlatformCanopy): None (the default), Modern steel, or Traditional cast iron and slate.
+	PlatformCanopy: any
+	--- The TerrainPath with a Track surface it stands beside. Nil (the default) takes the railway nearest its Position.
+	Railway: Instance?
+	--- If true (the default), its platforms and walls are solid.
+	CanCollide: boolean
 	[string]: any
 end
 
@@ -10634,6 +10653,7 @@ declare extern type InstanceLibrary with
 		& ((className: "SignalCabinet") -> SignalCabinet)
 		& ((className: "WorkZoneDevice") -> WorkZoneDevice)
 		& ((className: "Train") -> Train)
+		& ((className: "Station") -> Station)
 		& ((className: "TransitLine") -> TransitLine)
 		& ((className: "TransitStop") -> TransitStop)
 		& ((className: "CFrameValue") -> TransformValue)

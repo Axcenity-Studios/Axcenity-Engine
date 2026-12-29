@@ -784,6 +784,13 @@ pub enum ClassName {
     /// back at each end of the line; every device shows it in the same
     /// place. Its cars are made again whenever it changes and never saved.
     Train,
+    /// A station on a railway (a TerrainPath with a Track surface): its
+    /// platforms, `PlatformLength` long on the `Platforms` sides of the
+    /// tracks of the railway nearest its `Position` (or its `Railway`),
+    /// their middle level with where it was put. A railway takes as many
+    /// as fit along it, and a Train stops at each. Its parts are made
+    /// again whenever it or its railway changes and never saved.
+    Station,
     /// A metro, train or bus line: its name, colour and badge, how often
     /// it runs, and its TransitStops (its children) in the order it calls
     /// at them. Its route is found along the railways or roads joining
@@ -1012,6 +1019,7 @@ impl ClassName {
         ClassName::SignalCabinet,
         ClassName::WorkZoneDevice,
         ClassName::Train,
+        ClassName::Station,
         ClassName::TransitLine,
         ClassName::TransitStop,
     ];
@@ -1218,6 +1226,7 @@ impl ClassName {
             ClassName::PedestrianSignal => "PedestrianSignal",
             ClassName::SignalCabinet => "SignalCabinet",
             ClassName::Train => "Train",
+            ClassName::Station => "Station",
             ClassName::TransitLine => "TransitLine",
             ClassName::TransitStop => "TransitStop",
             ClassName::WorkZoneDevice => "WorkZoneDevice",
@@ -5393,6 +5402,28 @@ impl ClassName {
                 // shares (set by the game as it starts; 0 while editing).
                 ("Departed", Value::Number(0.0)),
             ],
+            ClassName::Station => vec![
+                // Where it was put: its platforms' middle is level with
+                // here, beside the railway's track nearest it.
+                ("Position", Value::Vector3(Vector3::new(0.0, 0.0, 0.0))),
+                // The name its name boards show, and a line's stops and
+                // announcements read.
+                ("StationName", Value::String(String::new())),
+                // Which sides of the tracks its platforms stand on, and how
+                // long they are (units; 140 m fits six metro cars).
+                ("Platforms", enum_item("StationPlatforms", "Both")),
+                ("PlatformLength", Value::Number(140.0 / 0.35)),
+                // A canopy over its platforms' middle: none, steel
+                // (Modern), or cast iron and slate (Traditional).
+                (
+                    "PlatformCanopy",
+                    enum_item("TerrainPathPlatformCanopy", "None"),
+                ),
+                // The TerrainPath it stands beside; None takes the railway
+                // nearest its Position.
+                ("Railway", Value::Instance(None)),
+                ("CanCollide", Value::Bool(true)),
+            ],
             ClassName::TransitLine => vec![
                 // What it's called on its signs and in its announcements.
                 ("LineName", Value::String("Copper Line".to_owned())),
@@ -6521,6 +6552,7 @@ impl ClassName {
             | ClassName::SignalCabinet
             | ClassName::WorkZoneDevice
             | ClassName::Train
+            | ClassName::Station
             | ClassName::TransitLine
             | ClassName::TransitStop
             | ClassName::Checkpoint
