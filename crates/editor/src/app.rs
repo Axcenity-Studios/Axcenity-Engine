@@ -3375,6 +3375,8 @@ mod organize_tests;
 #[cfg(test)]
 mod palette_tests;
 #[cfg(test)]
+mod editor_overview;
+#[cfg(test)]
 mod panel_gallery;
 #[cfg(test)]
 mod phases_tests;
