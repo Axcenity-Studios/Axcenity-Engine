@@ -10,6 +10,10 @@
 //! then times the line to what it said and plays it; Save line writes the
 //! sound and its lip sync for a game to play (`Face:PlayLipSync`).
 //!
+//! Each line the voice makes is kept while the character is open (the
+//! last [`KEPT`]), so an earlier take can be played or saved again
+//! without the voice making it again.
+//!
 //! The rest is editor state, like the rest of the page. The line is a lip
 //! sync made in memory and put in the workspace's own asset cache under a
 //! name of its own, so a new take never shows an old one.
@@ -107,10 +111,21 @@ pub struct Making {
     receive: Receiver<Result<Made, String>>,
 }
 
-/// The last line the voice made: what plays, and what Save line writes.
+/// How many of the voice's lines are kept: the oldest goes after that.
+pub const KEPT: usize = 8;
+
+/// A line the voice made: what plays, and what Save line writes.
 pub struct Voiced {
     pub line: axcenity_voice::Line,
+    /// The typed line, with its stars.
+    pub marked: String,
     pub wav: Vec<u8>,
+    /// Its length in seconds.
+    pub seconds: f64,
+    /// Which line the voice made this was, counted from 1.
+    pub number: u32,
+    /// Its lip sync, once said, as Save line writes it.
+    lip_sync: Option<LipSync>,
 }
 
 /// The test's state (editor state).
@@ -127,11 +142,16 @@ pub struct Speech {
     /// Started the first time the voice says a line.
     speaker: Option<Speaker>,
     pub making: Option<Making>,
-    pub voiced: Option<Voiced>,
+    /// The lines the voice made, newest first (at most [`KEPT`]).
+    pub lines: Vec<Voiced>,
+    /// Which of them plays and Save line writes.
+    pub current: usize,
+    /// The recording is the current line's (not a file picked).
+    recording_is_voice: bool,
+    /// Lines the voice made so far.
+    made: u32,
     /// Which take of a line the voice says: New take changes it.
     take_seed: u64,
-    /// The lip sync of the last line said, as Save line writes it.
-    last_line: Option<LipSync>,
     /// What the last line said.
     pub said: Option<Said>,
     /// Lines said so far: each take's lip sync has a name of its own.
@@ -149,6 +169,11 @@ impl Speech {
             voices,
             ..Speech::default()
         }
+    }
+
+    /// The line that plays and that Save line writes, if the voice made one.
+    pub fn voiced(&self) -> Option<&Voiced> {
+        self.lines.get(self.current)
     }
 }
 
@@ -178,10 +203,14 @@ impl CharacterWorkspace {
         self.speech.said = Some(said(text, options.rate, audio, &line));
         self.speech.takes += 1;
         let path = take_path(self.speech.takes);
-        let mut saved = line.clone();
-        saved.text = text.to_owned();
-        saved.mood = self.expression.clone().unwrap_or_default();
-        self.speech.last_line = Some(saved);
+        if self.speech.recording_is_voice
+            && let Some(voiced) = self.speech.lines.get_mut(self.speech.current)
+        {
+            let mut saved = line.clone();
+            saved.text = text.to_owned();
+            saved.mood = voiced.line.mood.clone();
+            voiced.lip_sync = Some(saved);
+        }
         self.assets.insert_lip_sync(&path, line);
         self.speech.active = true;
         self.sync_preview_face(false);
@@ -210,7 +239,7 @@ impl CharacterWorkspace {
     /// it just made this very take. Otherwise the face mouths it as typed.
     pub(super) fn speak_line(&mut self, marked: &str) {
         let Some(choice) = self.voice_choice() else {
-            if self.speech.voiced.take().is_some() {
+            if std::mem::take(&mut self.speech.recording_is_voice) {
                 self.speech.recording = None;
             }
             self.speak(marked);
@@ -222,13 +251,13 @@ impl CharacterWorkspace {
         let mood = self.expression.clone().unwrap_or_default();
         let mut line = axcenity_voice::Line::from_marked(marked, &mood, choice);
         line.seed = self.speech.take_seed;
-        if self
+        if let Some(kept) = self
             .speech
-            .voiced
-            .as_ref()
-            .is_some_and(|voiced| voiced.line == line)
+            .lines
+            .iter()
+            .position(|voiced| voiced.line == line)
         {
-            self.speak(marked);
+            self.play_line(kept);
             return;
         }
         let Some(layout) = self.speech.voices.clone() else {
@@ -246,6 +275,39 @@ impl CharacterWorkspace {
             started: Instant::now(),
             receive,
         });
+    }
+
+    /// Plays line `index` of the kept ones (newest first) again, in the
+    /// expression it was said in; New take then goes on from it.
+    pub(super) fn play_line(&mut self, index: usize) {
+        let Some(voiced) = self.speech.lines.get(index) else {
+            return;
+        };
+        let marked = voiced.marked.clone();
+        let mood = voiced.line.mood.clone();
+        let seed = voiced.line.seed;
+        let recording = Recording::from_bytes(tr("Voice").to_owned() + ".wav", voiced.wav.clone());
+        self.stop_speaking();
+        let showing = self.expression.clone().unwrap_or_default();
+        if !mood.eq_ignore_ascii_case(&showing) {
+            self.preview_expression((!mood.is_empty()).then_some(mood));
+        }
+        match recording {
+            Ok(recording) => {
+                self.speech.current = index;
+                self.speech.take_seed = seed;
+                self.speech.recording = Some(recording);
+                self.speech.recording_is_voice = true;
+                self.speak(&marked);
+            }
+            Err(err) => self.notice = Some(err),
+        }
+    }
+
+    /// Sets which take the voice says next (as New take does).
+    #[cfg(test)]
+    pub(super) fn speech_seed_for_tests(&mut self, seed: u64) {
+        self.speech.take_seed = seed;
     }
 
     /// Says the line again in another take of the voice.
@@ -318,11 +380,22 @@ impl CharacterWorkspace {
         };
         match Recording::from_bytes(tr("Voice").to_owned() + ".wav", made.wav.clone()) {
             Ok(recording) => {
+                self.speech.made += 1;
+                self.speech.lines.insert(
+                    0,
+                    Voiced {
+                        line,
+                        marked: marked.to_owned(),
+                        wav: made.wav,
+                        seconds: recording.seconds(),
+                        number: self.speech.made,
+                        lip_sync: None,
+                    },
+                );
+                self.speech.lines.truncate(KEPT);
+                self.speech.current = 0;
                 self.speech.recording = Some(recording);
-                self.speech.voiced = Some(Voiced {
-                    line,
-                    wav: made.wav,
-                });
+                self.speech.recording_is_voice = true;
                 self.speak(marked);
             }
             Err(err) => self.notice = Some(err),
@@ -332,7 +405,11 @@ impl CharacterWorkspace {
     /// Saves the voice's last line as `<file>.wav` and its lip sync
     /// beside it, `<file>.lipsync.json`, for a game to play.
     pub(super) fn save_voice_line(&mut self, wav: &Path) -> Result<(), String> {
-        let (Some(voiced), Some(line)) = (&self.speech.voiced, &self.speech.last_line) else {
+        let Some((voiced, line)) = self
+            .speech
+            .voiced()
+            .and_then(|voiced| Some((voiced, voiced.lip_sync.as_ref()?)))
+        else {
             return Err(tr("Speak the line in the character's voice first.").to_owned());
         };
         let wav = wav.with_extension("wav");
@@ -366,8 +443,7 @@ impl CharacterWorkspace {
         let folder = self.folder.join("Voice Lines").join(character);
         let words: String = self
             .speech
-            .voiced
-            .as_ref()
+            .voiced()
             .map(|voiced| {
                 voiced
                     .line
@@ -424,7 +500,7 @@ impl CharacterWorkspace {
     pub(super) fn set_recording(&mut self, path: Option<PathBuf>) {
         self.stop_speaking();
         self.speech.recording = None;
-        self.speech.voiced = None;
+        self.speech.recording_is_voice = false;
         let Some(path) = path else {
             return;
         };

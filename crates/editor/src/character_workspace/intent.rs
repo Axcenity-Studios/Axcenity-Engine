@@ -225,6 +225,8 @@ pub enum Intent {
     SetVoice(Option<axcenity_avatar::Voice>),
     /// Says the line again in another take of the character's voice.
     NewTake(String),
+    /// Plays this one of the voice's kept lines again (newest first).
+    PlayLine(usize),
     /// Saves the voice's last line as a sound and its lip sync (a file
     /// dialog).
     SaveVoiceLine,
