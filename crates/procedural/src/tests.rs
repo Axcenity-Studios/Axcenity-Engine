@@ -235,6 +235,85 @@ fn placements(world: &World, scatter: InstanceId) -> Vec<(String, Vector3, Vecto
         .collect()
 }
 
+/// One tree taken away or moved by hand stays so when the line is made
+/// again, and the others stay where they were.
+#[test]
+fn a_scatter_spot_taken_away_or_moved_by_hand_stays_so_when_made_again() {
+    let assets = example_assets();
+    let mut world = World::new();
+    let (path, scatter) = scattered(&mut world);
+    let mut generators = Generators::default();
+    generators.update(&mut world, &assets);
+    let first = placements(&world, scatter);
+    let pieces = children(&world, scatter);
+    let spot_of = |generators: &Generators, piece| generators.scatter_spot(scatter, piece).unwrap();
+    let (gone, nudged) = (
+        spot_of(&generators, pieces[3]),
+        spot_of(&generators, pieces[5]),
+    );
+    assert_eq!(generators.scatter_piece(scatter, gone), Some(pieces[3]));
+    set(
+        &mut world,
+        scatter,
+        crate::REMOVED_SPOTS,
+        Value::String(crate::write_removed(&[gone])),
+    );
+    set(
+        &mut world,
+        scatter,
+        crate::MOVED_SPOTS,
+        Value::String(crate::write_moved(&[(nudged, glam::Vec2::new(2.0, -1.0))])),
+    );
+    generators.update(&mut world, &assets);
+    let after = placements(&world, scatter);
+    assert_eq!(after.len(), first.len() - 1);
+    assert!(generators.scatter_piece(scatter, gone).is_none());
+    let moved = generators.scatter_piece(scatter, nudged).unwrap();
+    let at = world
+        .get(moved)
+        .unwrap()
+        .property("Position")
+        .unwrap()
+        .as_vector3()
+        .unwrap();
+    let was = first[5].1;
+    assert!((at.x - was.x - 2.0).abs() < 1e-3 && (at.z - was.z + 1.0).abs() < 1e-3);
+    // The rest stay as they were.
+    let mut rest = first.clone();
+    rest.remove(5);
+    rest.remove(3);
+    let mut kept = after.clone();
+    kept.retain(|p| p.1 != at);
+    assert_eq!(kept, rest);
+    // Moving a point makes it again: still without that spot.
+    let corner = children(&world, path)[2];
+    set(
+        &mut world,
+        corner,
+        "Position",
+        Value::Vector3(Vector3::new(40.0, 0.0, 40.0)),
+    );
+    generators.update(&mut world, &assets);
+    assert!(generators.scatter_piece(scatter, gone).is_none());
+    assert!(generators.scatter_piece(scatter, nudged).is_some());
+}
+
+#[test]
+fn hand_edits_read_back_as_written() {
+    let removed = crate::parse_removed("12 3,7;3 x");
+    assert_eq!(removed, vec![3, 7, 12]);
+    assert_eq!(crate::write_removed(&removed), "3 7 12");
+    let moved = crate::parse_moved("5:1.5,-2 bad 9:0.25,0 5:1,1");
+    assert_eq!(
+        moved,
+        vec![
+            (5, glam::Vec2::new(1.0, 1.0)),
+            (9, glam::Vec2::new(0.25, 0.0))
+        ]
+    );
+    assert_eq!(crate::write_moved(&moved), "5:1,1 9:0.25,0");
+}
+
 #[test]
 fn moving_a_spline_point_makes_the_scatter_again_and_the_same_seed_gives_the_same_layout() {
     let assets = example_assets();

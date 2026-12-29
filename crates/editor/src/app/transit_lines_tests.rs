@@ -300,7 +300,11 @@ fn clicks_on_bare_track_make_stations_and_a_click_too_near_one_says_why() {
     // makes nothing, and the ghost says why.
     app.line_tool_action(LineToolAction::AddStop(Vec3::new(2200.0 + 260.0, 0.0, 0.0)));
     assert_eq!(stop_names(&app, line).len(), 2);
-    let click = transit::station_click(&app.world, glam_d(2200.0 + 260.0));
+    let click = transit::station_click(
+        &app.world,
+        glam_d(2200.0 + 260.0),
+        axcenity_procedural::rail::station::STATION_LENGTH,
+    );
     assert!(
         matches!(click, Some(transit::StationClick::Blocked { .. })),
         "{click:?}"

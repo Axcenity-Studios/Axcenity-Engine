@@ -402,7 +402,13 @@ fn cant_and_the_tightest_curve_follow_the_line_speed() {
     // at most, none under 40 km/h.
     assert!((rail::tightest_radius(100.0) - 455.9).abs() < 1.0);
     assert!((rail::tightest_radius(160.0) - 1167.0).abs() < 3.0);
-    assert_eq!(rail::tightest_radius(20.0), 100.0);
+    // A slow line bends as tightly as light rail and yards do, to 25 m.
+    assert!((rail::tightest_radius(30.0) - 41.0).abs() < 1.0);
+    assert_eq!(rail::tightest_radius(15.0), 25.0);
+    // And the other way: the speed that goes with a curve.
+    assert_eq!(rail::fastest_for(456.0), 100.0);
+    assert_eq!(rail::fastest_for(41.5), 30.0);
+    assert_eq!(rail::fastest_for(20.0), 0.0);
     assert_eq!(rail::cant::cant_for(100.0, 455.9), 0.15);
     assert_eq!(rail::cant::cant_for(100.0, 2000.0), 0.04);
     assert_eq!(rail::cant::cant_for(30.0, 100.0), 0.0);

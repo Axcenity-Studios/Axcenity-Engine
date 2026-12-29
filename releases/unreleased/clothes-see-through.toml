@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "assets"
+title = "Less skin showing through several clothes"
+details = "The fisherman sweater, the harem trousers, the women's casual jeans, the women's sports top and the sports bra and briefs let the skin show through them in small specks, and the sports bra's lower band looked ragged. They now sit a little off the body on every body type, so standing the skin stays under them. A few small specks are still left while walking, at the front of the armpit and just below the waistbands."
+features = []
+fixes = []
+introduces_issues = []
+prs = [1940]
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

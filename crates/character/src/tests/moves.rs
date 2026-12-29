@@ -292,6 +292,59 @@ fn a_warp_lunges_to_its_point_and_stops_at_a_wall() {
 }
 
 #[test]
+fn a_lunge_stops_where_it_points_with_momentum_on() {
+    // Seen on the Hand Combat sample's strips (2026-12-29): a fighter whose
+    // walk keeps its speed (Deceleration) ran on a unit past where its
+    // jab's lunge stopped, into the other.
+    let (mut world, controller, body) = standing();
+    set(&mut world, controller, "Acceleration", 60.0);
+    set(&mut world, controller, "Deceleration", 40.0);
+    let mut controllers = Controllers::default();
+    run(&mut world, &mut controllers, MoveInput::default(), 5);
+    controllers.set_request(
+        controller,
+        MoveRequest {
+            warp: Some(Warp {
+                to: Vector3::new(0.0, 0.0, -1.3),
+                seconds: 0.08,
+                max_distance: 3.0,
+                face: None,
+            }),
+            ..MoveRequest::default()
+        },
+    );
+    run(&mut world, &mut controllers, MoveInput::default(), 30);
+    let at = pos(&world, body);
+    assert!(
+        (at.z + 1.3).abs() < 0.15,
+        "it ran on past the lunge: {at:?}"
+    );
+}
+
+#[test]
+fn a_lunge_or_push_stopped_short_leaves_no_speed_back_against_it() {
+    // Seen on the strips: a shoulder charge stopped by the one it hit took
+    // its whole lunge away from a step that moved less, and the attacker
+    // ran 12 units backwards. A lunge keeps nothing of the walk.
+    let dt = 0.1;
+    assert_eq!(
+        crate::moves::walk_left((0.0, 0.0), (0.0, 0.0), true, dt),
+        [0.0, 0.0]
+    );
+    // A push stopped by a wall leaves the body still, not running back.
+    assert_eq!(
+        crate::moves::walk_left((0.0, 0.0), (0.0, -0.5), false, dt),
+        [0.0, 0.0]
+    );
+    // A walk sideways under a push keeps its own speed, without the push.
+    let [x, z] = crate::moves::walk_left((0.3, -0.5), (0.0, -0.5), false, dt);
+    assert!((x - 3.0).abs() < 1e-4 && z.abs() < 1e-4, "{x} {z}");
+    // A push cut short leaves nothing running back against it.
+    let [x, z] = crate::moves::walk_left((0.0, -0.2), (0.0, -0.5), false, dt);
+    assert!(x.abs() < 1e-4 && z.abs() < 1e-4, "{x} {z}");
+}
+
+#[test]
 fn an_interrupt_drops_a_hang_ignores_input_pushes_back_and_ends() {
     let (mut world, controller, body) = standing();
     solid(

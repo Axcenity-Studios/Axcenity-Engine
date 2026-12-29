@@ -214,6 +214,7 @@ mod plan_print;
 mod plan_sheet;
 mod porch_options;
 mod wall_fixtures;
+mod ceiling_lights;
 mod bay_windows;
 mod intersections;
 mod road_kinds;
@@ -249,6 +250,7 @@ mod tree_ops;
 mod trees;
 mod utility_line;
 mod transit_ferry;
+mod transit_land;
 mod transit_lines;
 mod transit_steps;
 mod transit_voices;
@@ -268,6 +270,7 @@ mod voice_settings;
 pub(crate) use breakable::{already_breakable, can_make_breakable};
 pub(crate) use fit_to_face::prefab_fits;
 pub(crate) use debris::debris_model_in_memory;
+pub(crate) use road_panel::{KIND_TILES_SHOWN, kind_tile};
 pub(crate) use roads::{preset_hint as road_preset_hint, preset_label as road_preset_label};
 pub(crate) use version_history::local_when;
 mod scene_pill;
@@ -3075,9 +3078,15 @@ impl EditorApp {
             let dropped = clicked
                 .part
                 .is_some_and(|part| self.material_dropper_clicked(part));
+            let piece = clicked
+                .scattered
+                .and_then(|part| self.scatter_piece_of(part));
             if let Some(plant) = clicked.plant {
                 self.picked_junction = None;
                 self.select_plant_clicked(plant, clicked.modifiers);
+            } else if let Some(piece) = piece {
+                self.picked_junction = None;
+                self.select_piece_clicked(piece, clicked.modifiers);
             } else if !dropped && !(self.tool == Tool::Select && self.junction_clicked(&clicked)) {
                 self.picked_junction = None;
                 self.plants_part_clicked(clicked.modifiers);
@@ -3089,13 +3098,20 @@ impl EditorApp {
             ctx.request_repaint();
         }
         if let Some(boxed) = output.boxed.take() {
-            let (plants, mode) = (boxed.plants.clone(), boxed.mode);
+            let (plants, grass, mode) = (boxed.plants.clone(), boxed.grass.clone(), boxed.mode);
+            let pieces = boxed.pieces.clone();
             self.select_boxed(boxed);
             self.select_boxed_plants(plants, mode);
+            self.select_boxed_pieces(&pieces, mode);
+            self.remove_area_boxed(grass, mode);
             ctx.request_repaint();
         }
         if let Some(drag) = output.plant_drag.take() {
             self.drag_plants(drag);
+            ctx.request_repaint();
+        }
+        if let Some(drag) = output.piece_drag.take() {
+            self.drag_pieces(drag);
             ctx.request_repaint();
         }
         if let Some(pointer) = output.terrain.take() {
@@ -3438,6 +3454,8 @@ mod bookmark_tests;
 #[cfg(test)]
 mod box_select_tests;
 #[cfg(test)]
+mod box_tree_line_tests;
+#[cfg(test)]
 mod building_tests;
 #[cfg(test)]
 mod camera_tests;
@@ -3492,6 +3510,8 @@ mod game_tests_tests;
 #[cfg(test)]
 mod game_ui_tests;
 #[cfg(test)]
+mod grass_edge_tests;
+#[cfg(test)]
 mod graph_zoom_tests;
 #[cfg(test)]
 mod graphics_benchmark_tests;
@@ -3543,6 +3563,8 @@ mod organize_tests;
 mod palette_tests;
 #[cfg(test)]
 mod editor_overview;
+#[cfg(test)]
+mod first_jobs_walk;
 #[cfg(test)]
 mod panel_gallery;
 #[cfg(test)]
@@ -3637,6 +3659,8 @@ mod street_kit_tests;
 mod utility_line_tests;
 #[cfg(test)]
 mod transit_lines_tests;
+#[cfg(test)]
+mod transit_land_tests;
 #[cfg(test)]
 mod transit_ferry_tests;
 #[cfg(test)]
@@ -3748,5 +3772,7 @@ mod vehicle_tests;
 mod version_history_tests;
 #[cfg(test)]
 mod wall_fixtures_tests;
+#[cfg(test)]
+mod ceiling_lights_tests;
 #[cfg(test)]
 mod bay_windows_tests;

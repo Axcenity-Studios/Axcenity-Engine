@@ -29,6 +29,10 @@ pub struct Cage {
     pub row_creases: Vec<f64>,
     /// Each control station's sharpness across it.
     pub station_creases: Vec<f64>,
+    /// For a station creased only part of the way round, the rows it's
+    /// creased between (fading over a quarter of a row at each end); a
+    /// station not listed is creased all the way.
+    pub station_crease_rows: Vec<(usize, f64, f64)>,
 }
 
 /// The subdivided surface: a dense grid of points with the control
@@ -57,10 +61,17 @@ impl Cage {
             *column = refine(column, &self.row_creases, levels);
         }
         let rows = columns[0].len();
+        let scale = f64::from(1u32 << levels);
         let mut dense: Vec<Vec<DVec3>> = (0..rows)
             .map(|j| {
                 let row: Vec<DVec3> = columns.iter().map(|c| c[j]).collect();
-                refine(&row, &self.station_creases, levels)
+                let v = j as f64 / scale;
+                let mut creases = self.station_creases.clone();
+                for &(i, from, to) in &self.station_crease_rows {
+                    let fade = ((v - from) / 0.25).min((to - v) / 0.25).clamp(0.0, 1.0);
+                    creases[i] *= fade;
+                }
+                refine(&row, &creases, levels)
             })
             .collect();
         let stations = dense[0].len();
@@ -168,6 +179,7 @@ mod tests {
             points,
             row_creases: vec![0.0; 5],
             station_creases: vec![0.0; 4],
+            station_crease_rows: Vec::new(),
         };
         let smooth = cage.subdivide(4).sample(1.5, 2.0).y;
         cage.row_creases[2] = 10.0;
@@ -191,6 +203,7 @@ mod tests {
             points,
             row_creases: vec![0.0; 4],
             station_creases: vec![0.0; 3],
+            station_crease_rows: Vec::new(),
         };
         let surface = cage.subdivide(3);
         for i in 0..surface.stations {
