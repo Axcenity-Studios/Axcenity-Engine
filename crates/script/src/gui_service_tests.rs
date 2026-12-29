@@ -89,6 +89,7 @@ fn gui_service_reads_and_sets_the_game_ui_settings_on_both_sides() {
             text_scale: 1.2,
             high_contrast: true,
             reduced_motion: true,
+            ..UiSettings::default()
         }
     );
 }
@@ -125,7 +126,7 @@ fn a_wrong_game_ui_setting_is_an_error_and_changes_nothing() {
     assert!(
         output[3].ends_with(
             "\"UI/Colours\" isn't a game UI setting; the UI/ settings are UI/TextScale, \
-             UI/HighContrast, UI/ReducedMotion"
+             UI/HighContrast, UI/ReducedMotion, UI/Captions, UI/CaptionSounds"
         ),
         "{}",
         output[3]
@@ -444,4 +445,31 @@ fn touch_controls_follow_the_device_and_scripts_add_buttons() {
         "{lines:?}"
     );
     assert_eq!(lines[3..], ["Reload\tBegin\tTouch", "Reload\tEnd\tTouch"]);
+}
+
+#[test]
+fn captions_start_on_for_speech_and_a_settings_menu_can_change_them() {
+    let mut world = World::new();
+    let mut runtime = ScriptRuntime::new();
+    run(
+        &mut runtime,
+        &mut world,
+        ClassName::LocalScript,
+        r#"
+        local GuiService = game:GetService("GuiService")
+        print(GuiService.Captions, GuiService.CaptionSounds)
+        GuiService.CaptionSounds = true
+        GuiService.Captions = false
+        print(pcall(function() GuiService.Captions = "off" end))
+        "#,
+    );
+    let output = output(&mut runtime);
+    assert_eq!(output[0], "true\tfalse");
+    assert!(
+        output[1].ends_with("GuiService.Captions must be true or false, not a string"),
+        "{}",
+        output[1]
+    );
+    let settings = world.ui_settings();
+    assert!(!settings.captions && settings.caption_sounds);
 }

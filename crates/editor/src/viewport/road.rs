@@ -47,11 +47,13 @@ use super::road_draw::{self, DrawMode, NearbyRoad, RoadSnaps, Snapped};
 use super::typed_line::{self, TypedLine};
 use crate::screen::Screen;
 
-/// The road being drawn: its line and its strip's edges.
-const LINE_COLOR: Color32 = Color32::from_rgb(255, 196, 64);
-const EDGE_COLOR: Color32 = Color32::from_rgba_premultiplied(160, 120, 40, 160);
-/// The road being drawn where its next leg can't go.
-const BLOCKED_COLOR: Color32 = Color32::from_rgb(235, 70, 60);
+/// The road being drawn: its line and its strip's edges, in the blue of
+/// every ghost of what a tool would make (`ghost::FITS`), its 3D ghost
+/// under them (`app/road_ghost.rs`).
+const LINE_COLOR: Color32 = super::ghost::FITS;
+const EDGE_COLOR: Color32 = Color32::from_rgba_premultiplied(46, 107, 166, 166);
+/// The road being drawn where its next leg can't go (`ghost::BLOCKED`).
+const BLOCKED_COLOR: Color32 = super::ghost::BLOCKED;
 const BLOCKED_EDGE: Color32 = Color32::from_rgba_premultiplied(170, 40, 34, 170);
 /// Turns snap to this many degrees when the Rotate snap is off.
 const TURN_STEP: f32 = 15.0;
@@ -501,6 +503,29 @@ impl RoadToolInput {
             *end = at;
         }
         points
+    }
+
+    /// The road a click at the mouse would make of what's drawn so far, in
+    /// the world: the points placed and the leg (or curve stretch, on the
+    /// ground) to the mouse. Empty unless drawing legs or curves with the
+    /// mouse over somewhere and a point placed.
+    pub fn would_lay(&self, world: &World) -> Vec<Vec3> {
+        let Some(hover) = self.hover.filter(|_| {
+            matches!(self.mode, DrawMode::Line | DrawMode::Curve) && !self.points.is_empty()
+        }) else {
+            return Vec::new();
+        };
+        let mut line = self.points.clone();
+        match self.bend {
+            Some(bend) => line.extend(self.curve_to(world, bend, hover)),
+            None => {
+                // On the last point again: nothing more.
+                if line.last().is_some_and(|last| last.distance(hover) >= 0.5) {
+                    line.push(hover);
+                }
+            }
+        }
+        line
     }
 
     /// Why the next stretch to `hover` can't be drawn, in this mode.

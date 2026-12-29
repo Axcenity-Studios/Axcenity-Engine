@@ -507,6 +507,8 @@ pub struct ViewportScene<'a> {
     /// A Sequence with `LockPlayerInput` plays during Play: only the
     /// dialogue box is drawn of the overlays.
     pub cutscene: bool,
+    /// The captions during Play, nearest first (`Session::captions`).
+    pub captions: Vec<String>,
     /// The cursor over a ClickDetector during Play (a CSS cursor name).
     pub click_cursor: Option<String>,
     /// The Game Console and its `fps` readout during Play (Phase 71),
@@ -1129,6 +1131,10 @@ pub struct Viewport {
     /// What a click with the tool in use would make, see-through, as the
     /// app last worked it out (`ghost`, `app/plan_ghost.rs`).
     pub ghost: ghost::GhostCache,
+    /// The road the Draw Road tool would lay, or the road whose point is
+    /// dragged, as a ghost at its real height (`app/road_ghost.rs`): kept
+    /// apart from [`Self::ghost`], which the other tools clear each frame.
+    pub road_ghost: ghost::GhostCache,
     /// The ray under the mouse while it's over the Scene view (last
     /// frame), for inserting where the mouse is (`spawn_spot_under_mouse`).
     pub pointer_ray: Option<axcenity_scene::Ray>,
@@ -1331,6 +1337,7 @@ impl Viewport {
             light_aim_at: None,
             plan: floor_plan::PlanInput::default(),
             ghost: ghost::GhostCache::default(),
+            road_ghost: ghost::GhostCache::default(),
             pointer_ray: None,
             underlays: underlay::Shown::default(),
             sketch: sketch::SketchInput::default(),
@@ -1807,6 +1814,7 @@ impl Viewport {
             prompts,
             menu_open,
             cutscene,
+            captions,
             click_cursor,
             console,
             light_cones,
@@ -2521,6 +2529,9 @@ impl Viewport {
         if !game_playing && let Some(ghost) = self.ghost.ghost() {
             ghost.add_to(&mut draw_list, world);
         }
+        if !game_playing && let Some(ghost) = self.road_ghost.ghost() {
+            ghost.add_to(&mut draw_list, world);
+        }
         // The game's Screens: hidden while editing unless asked for, so
         // its HUD isn't over the scene being built (P3.2).
         if game_ui {
@@ -2544,6 +2555,8 @@ impl Viewport {
                 prompts: &prompts,
                 menu_open,
                 cutscene,
+                captions: &captions,
+                touch_covered: &[],
             },
             stylesheets,
             &camera,

@@ -1078,6 +1078,12 @@ def character(credited: set[str], problems: Problems) -> list[str]:
                 f"hair_variants.py from MakeHuman's {made_from} hairstyle, by "
                 f"{MAKEHUMAN_TEAM}. {licence}."
             )
+        elif manifest.get("slot") == "beard":
+            # Our own facial hair (`beards.py`), grown over the base's skin.
+            text = (
+                f"{entry['label']} ({entry['id']}, {where}): made for the engine by "
+                f"beards.py over the skin of MakeHuman's base mesh, by {MAKEHUMAN_TEAM}. {licence}."
+            )
         elif entry["id"].startswith("axcenity/"):
             text = (
                 f"{entry['label']} ({entry['id']}, {where}): cut from MakeHuman's "

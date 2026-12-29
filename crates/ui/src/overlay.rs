@@ -3,7 +3,8 @@
 //! because they belong to the 3D world (a shop window opened beside a
 //! prompt covers it). The hotbar, the ability bar, the quest tracker and
 //! dialogue box, the leaderboard and the chat window go over them, in that
-//! order. While a cutscene plays only the dialogue box is drawn.
+//! order, then the captions. While a cutscene plays only the dialogue box
+//! and captions are drawn.
 
 use axcenity_core::ability::AbilitySlot;
 use axcenity_core::dialogue::{DialogueView, QuestView};
@@ -11,8 +12,8 @@ use axcenity_core::{InstanceId, World};
 use axcenity_render::{Camera, UiDrawItem};
 
 use crate::{
-    PromptView, Stylesheet, ability_bar_items, chat_items, dialogue_box_items, hotbar_items,
-    leaderboard_items, prompt_items, quest_tracker_items,
+    PromptView, Stylesheet, ability_bar_items, caption_items, chat_items, dialogue_box_items,
+    hotbar_items, leaderboard_items, prompt_items, quest_tracker_items,
 };
 
 /// One chat line: who said it (`None` for a system message) and what.
@@ -38,6 +39,11 @@ pub struct OverlayView<'a> {
     /// `ScriptRuntime::input_locked`): only the dialogue box is drawn, so
     /// no HUD widget or prompt is in the shot.
     pub cutscene: bool,
+    /// The captions shown, nearest first (`core::sound::captions`), and
+    /// the boxes the touch controls cover, which they keep clear of
+    /// (`TouchControls::covered`).
+    pub captions: &'a [String],
+    pub touch_covered: &'a [[f32; 4]],
 }
 
 /// Adds the overlays to `ui`, the game's own UI draw items (bottom first):
@@ -54,6 +60,8 @@ pub fn add_overlays(
     if view.menu_open {
         return;
     }
+    let scale = world.ui_settings().text_scale as f32;
+    let captions = caption_items(view.captions, scale, view.touch_covered, width, height);
     if view.cutscene {
         if let Some(dialogue) = view.dialogue {
             ui.extend(dialogue_box_items(
@@ -64,11 +72,13 @@ pub fn add_overlays(
                 height,
             ));
         }
+        ui.extend(captions);
         return;
     }
     let prompts = prompt_items(world, view.prompts, stylesheets, camera, width, height);
     ui.splice(0..0, prompts);
     ui.extend(top_items(world, view, stylesheets, width, height));
+    ui.extend(captions);
 }
 
 /// The overlays drawn over the game's Screens, bottom first.
