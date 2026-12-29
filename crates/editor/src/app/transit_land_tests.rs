@@ -86,6 +86,34 @@ fn shorter_trains_shorten_the_lines_stations_in_one_undo_step() {
 }
 
 #[test]
+fn a_station_another_lines_longer_trains_call_at_keeps_its_platforms() {
+    let mut app = EditorApp::new(None);
+    baseplate(&mut app);
+    let station = app.world.create(ClassName::Station).unwrap();
+    app.world
+        .set_parent(station, Some(app.world.workspace()))
+        .unwrap();
+    let stop_at = |app: &mut EditorApp, line: InstanceId| {
+        let stop = app.world.create(ClassName::TransitStop).unwrap();
+        app.world.set_parent(stop, Some(line)).unwrap();
+        app.world
+            .set_property(stop, "Station", Value::Instance(Some(station)))
+            .unwrap();
+    };
+    app.insert_transit_line(Mode::Metro);
+    let long_line = app.edited_line().unwrap();
+    stop_at(&mut app, long_line);
+    app.insert_transit_line(Mode::Metro);
+    let line = app.edited_line().unwrap();
+    assert_ne!(line, long_line);
+    stop_at(&mut app, line);
+
+    app.use_short_trains();
+    assert_eq!(number(&app, line, "Cars"), SHORT_TRAIN as f64);
+    assert_eq!(number(&app, station, "PlatformLength"), STATION_LENGTH);
+}
+
+#[test]
 fn make_the_land_bigger_grows_a_baseplate_until_two_stations_fit() {
     let mut app = EditorApp::new(None);
     let part = baseplate(&mut app);

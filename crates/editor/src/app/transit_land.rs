@@ -232,8 +232,27 @@ impl EditorApp {
                     .is_some_and(|s| s.class() == ClassName::Station)
             })
             .collect();
+        // A Station another line's longer trains call at keeps its length.
+        let shared_with_longer = |station: InstanceId| {
+            super::transit_lines::lines(&self.world)
+                .into_iter()
+                .filter(|&other| other != line)
+                .filter(|&other| {
+                    LineSettings::of(&self.world, other).is_some_and(|s| s.cars > SHORT_TRAIN)
+                })
+                .any(|other| {
+                    axcenity_procedural::transit::stops_of(&self.world, other)
+                        .into_iter()
+                        .any(|stop| {
+                            matches!(
+                                self.world.get(stop).and_then(|i| i.property("Station")),
+                                Some(Value::Instance(Some(id))) if *id == station
+                            )
+                        })
+                })
+        };
         for station in stations {
-            if !edits.iter().any(|(id, _)| *id == station) {
+            if !edits.iter().any(|(id, _)| *id == station) && !shared_with_longer(station) {
                 edits.push((
                     station,
                     vec![Edit::Property("PlatformLength", Value::Number(long))],
