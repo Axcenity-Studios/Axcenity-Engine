@@ -1,0 +1,4 @@
+---
+date: 2026-12-29
+---
+- **Sedan sides, and the hatchback's bare shape** (`procedural` `vehicles/sedan/cage_body.rs`, `vehicles/trim.rs`): the sedan's sides now have a sharper crease through the door handles, a lower fold rising from behind the front wheel to the rear arch, and a sill that tucks in under it. The plate is a fifth smaller, so its holder no longer stands off the bumper's curve, and the grille is 15% lower. The running lamp stops before the headlamp's thin tip, where it glowed onto the wing. The bright strip under the side windows runs on under the pillars, and the quarter glass is dark like the pillar. The body's roofline, greenhouse and tail are now one `Shape` per body, so a hatchback (bare shape only, not yet in Insert ▸ Vehicle) shares the sedan's nose, doors and wheelbase under a longer roof, a raked hatch and a shorter tail.
