@@ -74,12 +74,6 @@ pub enum Subject {
 impl Subject {
     /// Puts it on show in `viewer`, framed. False if it has no part to see.
     pub fn show_in(&self, viewer: &mut ObjectViewer) -> bool {
-        // A street piece's front faces -Z: seen from there, against a
-        // lighter backdrop, so its thin dark poles stand out.
-        let street = matches!(self, Subject::Made(..));
-        let (yaw, pitch) = ObjectViewer::START_TURN;
-        viewer.set_start_turn(street.then_some((yaw + 180.0, pitch)));
-        viewer.set_bright(street);
         match self {
             Subject::Instances(world, id) | Subject::Made(world, id, _) => {
                 viewer.show_instance(world, *id)
@@ -88,56 +82,27 @@ impl Subject {
         }
     }
 
-    /// The part of it a tile picture frames, and from where, when not
-    /// all of it from the first view: the top of a utility pole, a
-    /// streetlight or a tall sign (its crossarm, lamp or sign face), since
-    /// whole they're thin sticks at tile size; curb paint's words, seen
-    /// straight on. Its live view still shows all of it.
-    pub fn picture_view(&self) -> Option<PictureView> {
+    /// The part of it a tile picture frames, low and high corners, when
+    /// not all of it: a utility pole's top (its crossarm, insulators and
+    /// any transformer), since a whole pole is a thin stick at tile size,
+    /// the same for every kind. Its live view still shows all of it.
+    pub fn picture_box(&self) -> Option<(Vec3, Vec3)> {
         let Subject::Made(world, id, _) = self else {
             return None;
         };
         let Some(Value::String(piece)) = world.get(*id)?.property("Piece") else {
             return None;
         };
-        let kit = axcenity_procedural::street_kit::KIT
-            .iter()
-            .find(|kit| kit.name == piece.as_str())?;
         let fixture = axcenity_procedural::street_kit::make(piece)?;
+        if fixture.points.is_empty() {
+            return None;
+        }
         let model = fixture.model()?;
         let (center, size) = (Vec3::from(model.center), Vec3::from(model.size));
         let (low, high) = (center - size / 2.0, center + size / 2.0);
-        if piece.starts_with("CurbPaint") {
-            // Its words, in the middle of its length, from the street.
-            let half = (size.x / 2.0).min(1.6);
-            return Some(PictureView {
-                low: low.with_x(center.x - half),
-                high: high.with_x(center.x + half),
-                turn: Some((180.0, 6.0)),
-            });
-        }
-        let tall = !fixture.points.is_empty()
-            || kit.group == "Streetlights"
-            || matches!(piece.as_str(), "LotLight" | "ArrivalSign" | "BusStopSign");
-        if !tall {
-            return None;
-        }
         let side = (size.x.max(size.z) * 1.5).min(size.y);
-        Some(PictureView {
-            low: low.with_y(high.y - side),
-            high,
-            turn: None,
-        })
+        Some((low.with_y(high.y - side), high))
     }
-}
-
-/// What a tile picture frames ([`Subject::picture_view`]): the box from
-/// `low` to `high`, from the first view or from `turn` (yaw and pitch,
-/// degrees, as `ObjectViewer::set_start_turn`'s).
-pub struct PictureView {
-    pub low: Vec3,
-    pub high: Vec3,
-    pub turn: Option<(f32, f32)>,
 }
 
 /// How far [`subject`] got.
