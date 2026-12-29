@@ -1,0 +1,4 @@
+---
+date: 2026-12-29
+---
+- **Sedan front detail** (`procedural` `vehicles/trim.rs`, `vehicles/sedan/cage_body.rs`, `vehicles.rs`): the headlamps read as lamps up to the bonnet's shut line (one housing inside, a reflector bowl round each projector and a bright strip under the lamp's top edge, instead of a mirror back that showed the road as a grey strip); the grille has a wide rounded surround with round corners following the nose, its slats and new upright bars set further back; the fog lamps sit in black bezels with round corners whose inner face slopes into the pocket, a round lamp in each; both number plates carry a made-up number, the front holder follows the bumper's curve and the rear plate is centred in its recess; the shoulder crease is a little softer; and the side windows are darker, more opaque glass (`SideGlass`), so they no longer look like open holes.

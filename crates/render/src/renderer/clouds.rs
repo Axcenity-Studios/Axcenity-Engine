@@ -12,6 +12,14 @@ use crate::draw_list::Clouds;
 /// How much light the thickest cloud takes away per unit at `Density` 1.
 const EXTINCTION: f32 = 0.05;
 
+/// How much of the light the clouds' layer scatters on its way down, from
+/// 0 for a thin veil to nearly 1: `thick` in lighting.wgsl's
+/// `under_clouds`.
+pub(super) fn thickness(clouds: &Clouds) -> f32 {
+    let extinction = clouds.density.clamp(0.0, 1.0) * EXTINCTION;
+    1.0 - (-extinction * (Clouds::TOP - Clouds::BOTTOM) * 0.25).exp()
+}
+
 /// The clouds as the shaders read them. Must match `Clouds` in
 /// clouds.wgsl.
 #[repr(C)]

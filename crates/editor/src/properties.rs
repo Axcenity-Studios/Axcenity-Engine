@@ -410,22 +410,29 @@ pub fn show(
             if !playing && instance.class() == ClassName::TerrainPath {
                 // One click sets every road setting (in one undo step);
                 // the kind it's set up as now is lit.
+                // As picture tiles, the Roads options' own; left out while
+                // those show this frame (the road tool's options on top,
+                // where they set this road too).
                 let current = axcenity_procedural::PathPreset::of(instance);
-                ui.horizontal_wrapped(|ui| {
-                    ui.label(tr("Kind"));
-                    for (index, preset) in axcenity_procedural::PathPreset::ALL.into_iter().enumerate() {
-                        if ui
-                            .selectable_label(
-                                current == Some(preset),
-                                crate::app::road_preset_label(preset),
-                            )
-                            .tip(tr(crate::app::road_preset_hint(preset)))
-                            .clicked()
-                        {
-                            edit = Some(Edit::TerrainPathPreset(index));
-                        }
-                    }
+                let pass = ui.ctx().cumulative_pass_nr();
+                let shown = ui.data(|data| {
+                    data.get_temp::<u64>(egui::Id::new(crate::app::KIND_TILES_SHOWN))
                 });
+                if shown != Some(pass) {
+                    crate::widgets::section_label(ui, tr("Kind"));
+                    ui.horizontal_wrapped(|ui| {
+                        ui.spacing_mut().item_spacing = egui::vec2(6.0, 6.0);
+                        for (index, preset) in
+                            axcenity_procedural::PathPreset::ALL.into_iter().enumerate()
+                        {
+                            if crate::app::kind_tile(ui, preset, current == Some(preset), true)
+                                .clicked()
+                            {
+                                edit = Some(Edit::TerrainPathPreset(index));
+                            }
+                        }
+                    });
+                }
                 ui.horizontal_wrapped(|ui| {
                     if ui
                         .button(theme::with_icon(icons::MOUNTAINS, tr("Apply to Terrain")))

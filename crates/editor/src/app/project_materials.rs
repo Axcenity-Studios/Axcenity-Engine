@@ -120,6 +120,41 @@ pub(super) fn write_built_in(folder: &Path, file: &str) -> Option<std::io::Resul
     Some(write(folder, &source))
 }
 
+/// Writes into the project at `folder` each built-in material that
+/// `root` or what's under it in `world` names and the project lacks (a
+/// ghost's throwaway world, which the edit world's watch doesn't see),
+/// forgetting `assets`' tries at them.
+pub(super) fn write_named(
+    folder: &Path,
+    world: &axcenity_core::World,
+    root: InstanceId,
+    assets: &axcenity_assets::Assets,
+) {
+    let mut files: Vec<String> = Vec::new();
+    for id in std::iter::once(root).chain(world.descendants(root)) {
+        let file = world
+            .get(id)
+            .and_then(|instance| instance.property("MaterialVariant"))
+            .and_then(Value::as_str)
+            .filter(|file| !file.is_empty());
+        if let Some(file) = file
+            && !files.iter().any(|f| f == file)
+        {
+            files.push(file.to_owned());
+        }
+    }
+    for file in files {
+        if folder.join(&file).exists() {
+            continue;
+        }
+        if let Some(Ok(paths)) = write_built_in(folder, &file) {
+            for path in &paths {
+                assets.forget(path);
+            }
+        }
+    }
+}
+
 /// Where the editor is in the edit world: its project, the
 /// [`revision_version`](axcenity_core::World::revision_version) last
 /// looked at, and the material files already there or written.
@@ -234,6 +269,7 @@ impl EditorApp {
 
 #[cfg(test)]
 mod tests {
+    use axcenity_core::Value;
     use axcenity_core::spline::Elevation;
     use axcenity_procedural::PathPreset;
     use axcenity_procedural::bikeways::BikeLane;
@@ -320,6 +356,32 @@ mod tests {
             app.road_options.bike_lanes = BikeLane::Buffered;
             app.road_options.bike_lane_green = true;
         });
+    }
+
+    /// The ghost of a road being drawn is made in a throwaway world: the
+    /// materials its pieces name go into the project before it's drawn
+    /// (the first-jobs walk, 2026-12-29: drawing a first street said
+    /// "Could not load the material" for its curb and sidewalk).
+    #[test]
+    fn a_ghosts_built_in_materials_go_into_the_project_before_its_drawn() {
+        use axcenity_core::{ClassName, World};
+        use axcenity_procedural::streetscape::{CURB_MATERIAL, SIDEWALK_MATERIAL};
+        let folder = super::super::tests::copy_of_example("part", "ghost-materials");
+        let mut world = World::new();
+        let root = world.workspace();
+        for file in [SIDEWALK_MATERIAL, CURB_MATERIAL] {
+            let part = world.create(ClassName::Part).unwrap();
+            world.set_parent(part, Some(root)).unwrap();
+            world
+                .set_property(part, "MaterialVariant", Value::String(file.to_owned()))
+                .unwrap();
+        }
+        assert!(!folder.join(SIDEWALK_MATERIAL).exists());
+        let assets = axcenity_assets::Assets::new(&folder);
+        super::write_named(&folder, &world, root, &assets);
+        assert!(folder.join(SIDEWALK_MATERIAL).exists());
+        assert!(folder.join(CURB_MATERIAL).exists());
+        let _ = std::fs::remove_dir_all(&folder);
     }
 
     #[test]

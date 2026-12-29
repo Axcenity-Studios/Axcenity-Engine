@@ -187,6 +187,12 @@ impl Gallery {
         }
     }
 
+    /// `subject`'s picture, once it's here (the Place panel's Plants
+    /// tiles show the species').
+    pub fn picture(&self, subject: &Subject) -> Option<&egui::TextureHandle> {
+        self.pictures.get(subject)
+    }
+
     /// Whether `subject`'s picture is here.
     #[cfg(test)]
     pub fn has_picture(&self, subject: &Subject) -> bool {

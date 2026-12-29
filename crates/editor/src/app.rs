@@ -198,9 +198,11 @@ mod stair_handles;
 mod plan_elevations;
 mod plan_ghost;
 mod place_building;
+mod place_debris;
 mod place_lights;
 mod place_vehicles;
 mod place_parts;
+mod place_plants;
 mod place_browser;
 mod plan_gutters;
 mod plan_gutter_pieces;
@@ -246,6 +248,7 @@ mod tree_ops;
 mod trees;
 mod utility_line;
 mod transit_ferry;
+mod transit_land;
 mod transit_lines;
 mod transit_steps;
 mod transit_voices;
@@ -264,6 +267,8 @@ mod version_history;
 mod voice_settings;
 pub(crate) use breakable::{already_breakable, can_make_breakable};
 pub(crate) use fit_to_face::prefab_fits;
+pub(crate) use debris::debris_model_in_memory;
+pub(crate) use road_panel::{KIND_TILES_SHOWN, kind_tile};
 pub(crate) use roads::{preset_hint as road_preset_hint, preset_label as road_preset_label};
 pub(crate) use version_history::local_when;
 mod scene_pill;
@@ -3080,9 +3085,10 @@ impl EditorApp {
             ctx.request_repaint();
         }
         if let Some(boxed) = output.boxed.take() {
-            let (plants, mode) = (boxed.plants.clone(), boxed.mode);
+            let (plants, grass, mode) = (boxed.plants.clone(), boxed.grass.clone(), boxed.mode);
             self.select_boxed(boxed);
             self.select_boxed_plants(plants, mode);
+            self.remove_area_boxed(grass, mode);
             ctx.request_repaint();
         }
         if let Some(drag) = output.plant_drag.take() {
@@ -3483,6 +3489,8 @@ mod game_tests_tests;
 #[cfg(test)]
 mod game_ui_tests;
 #[cfg(test)]
+mod grass_edge_tests;
+#[cfg(test)]
 mod graph_zoom_tests;
 #[cfg(test)]
 mod graphics_benchmark_tests;
@@ -3534,6 +3542,8 @@ mod organize_tests;
 mod palette_tests;
 #[cfg(test)]
 mod editor_overview;
+#[cfg(test)]
+mod first_jobs_walk;
 #[cfg(test)]
 mod panel_gallery;
 #[cfg(test)]
@@ -3626,6 +3636,8 @@ mod street_kit_tests;
 mod utility_line_tests;
 #[cfg(test)]
 mod transit_lines_tests;
+#[cfg(test)]
+mod transit_land_tests;
 #[cfg(test)]
 mod transit_ferry_tests;
 #[cfg(test)]

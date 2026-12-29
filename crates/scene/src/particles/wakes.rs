@@ -18,9 +18,11 @@ use rustc_hash::FxHashMap;
 pub(crate) const BOAT_LENGTH: f32 = 12.0;
 /// The most trail points kept for each boat.
 const MOST_POINTS: usize = 64;
-/// A trail point each time the bow has gone this share of the beam (at
-/// least [`POINT_STEP`] units).
+/// A trail point each time the bow has gone this share of the beam, or a
+/// quarter of its length (so 64 reach 16 lengths back), whichever is more
+/// (at least [`POINT_STEP`] units).
 const POINT_SPACING: f32 = 0.6;
+const POINT_LENGTHS: f32 = 0.25;
 const POINT_STEP: f32 = 6.0;
 /// Speeding up or slowing down by this much (units a second, each second)
 /// stirs the water behind it fully (a ferry's 0.12 m/s² is about 0.34).
@@ -153,7 +155,7 @@ impl Wakes {
         boat.beam = beam;
         boat.seen = clock;
         let bow = boat.bow();
-        let step = (beam * POINT_SPACING).max(POINT_STEP);
+        let step = (beam * POINT_SPACING).max(length * POINT_LENGTHS).max(POINT_STEP);
         let far_enough = boat
             .trail
             .last()

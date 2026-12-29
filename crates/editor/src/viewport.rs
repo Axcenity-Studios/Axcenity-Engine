@@ -1222,6 +1222,9 @@ pub struct Viewport {
     pub box_mode: bool,
     /// What a selection box picks up (`box_filter.rs`).
     pub box_filter: box_filter::BoxFilter,
+    /// A box also finds the ground it reaches, for the Terrain Studio's
+    /// Remove an area to take the grass there away.
+    pub box_grass: bool,
 }
 
 /// The texture the scene is drawn into, and egui's name for it.
@@ -1291,8 +1294,12 @@ impl Viewport {
             .spawn(move || {
                 // Made with its settings from the start, so its pipelines
                 // are built once, not again by a `set_graphics`.
-                let renderer =
+                let mut renderer =
                     TextureRenderer::with_graphics(&device, &queue, (640, 360), graphics);
+                // The pipelines that light standard materials too, so the
+                // first frame doesn't build them; other kinds are built in
+                // the background as they first appear.
+                renderer.prepare_pipelines();
                 let _ = sender.send(renderer);
             });
         if spawned.is_ok() {
@@ -1404,6 +1411,7 @@ impl Viewport {
             box_left_press: false,
             box_mode: false,
             box_filter: box_filter::BoxFilter::default(),
+            box_grass: false,
             // What's dragged into water while editing isn't a dive (AP1e).
             particles: {
                 let mut particles = Particles::new();

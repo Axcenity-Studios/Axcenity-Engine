@@ -320,7 +320,16 @@ impl EditorApp {
         let palette = theme::palette(&ctx);
         // The Terrain Studio is a whole step's options (pictures, sliders,
         // its buttons): most of the column, the selection's rows under it.
-        let share = if pane == Pane::Terrain { 0.92 } else { 0.6 };
+        // Selected plants keep room for their own rows under it.
+        let share = match pane {
+            Pane::Terrain if !self.plants.picked.is_empty() => 0.45,
+            Pane::Terrain
+                if self.terrain.tool == Some(crate::terrain_studio::TerrainTool::Generate) =>
+            {
+                0.92
+            }
+            _ => 0.6,
+        };
         let most = (ui.available_height() * share).max(160.0);
         egui::Frame::new()
             .fill(palette.elevated)
