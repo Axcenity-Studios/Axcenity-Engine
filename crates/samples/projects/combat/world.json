@@ -282,19 +282,42 @@
             "properties": {
               "Position": [
                 0,
-                30,
+                24,
                 1,
-                -130
+                -196
               ],
               "Size": [
                 0,
-                900,
+                1040,
                 0,
-                110
+                172
               ],
               "Text": "Left click: punch. Click again during it for a combo (jab, cross, hook).\nHold left click: a heavy blow. From standing, a shoulder charge that knocks down.\nF (or the left trigger): hold up your guard. Raise it just as a blow comes to parry.\nW A S D: move. Shift: run. Space: jump.",
-              "BackgroundTransparency": 1,
-              "Class": "hud-small"
+              "BackgroundTransparency": 0,
+              "Class": "hud-controls"
+            }
+          }
+        ]
+      },
+      {
+        "class": "Folder",
+        "name": "Looks",
+        "properties": {},
+        "children": [
+          {
+            "class": "HumanoidDescription",
+            "name": "BlueCorner",
+            "properties": {
+              "Base": "axcenity/human",
+              "Data": "{\n  \"format_version\": 2,\n  \"name\": \"BlueCorner\",\n  \"base\": \"axcenity/human\",\n  \"parameters\": {\n    \"hand_size\": 0.94\n  },\n  \"items\": [\n    {\n      \"id\": \"axcenity/human-boxer-briefs\"\n    },\n    {\n      \"id\": \"makehuman/male-casualsuit06-tshirt\",\n      \"materials\": {\n        \"MaleCasualsuit06\": {\n          \"tint\": \"#4f86ff\"\n        }\n      }\n    },\n    {\n      \"id\": \"makehuman/male-casualsuit01-jeans\"\n    },\n    {\n      \"id\": \"makehuman/shoes01\"\n    },\n    {\n      \"id\": \"makehuman/hair-short02\"\n    }\n  ]\n}"
+            }
+          },
+          {
+            "class": "HumanoidDescription",
+            "name": "RedCorner",
+            "properties": {
+              "Base": "axcenity/human",
+              "Data": "{\n  \"format_version\": 2,\n  \"name\": \"RedCorner\",\n  \"base\": \"axcenity/human\",\n  \"parameters\": {\n    \"hand_size\": 0.94\n  },\n  \"items\": [\n    {\n      \"id\": \"axcenity/human-boxer-briefs\"\n    },\n    {\n      \"id\": \"makehuman/male-casualsuit06-tshirt\",\n      \"materials\": {\n        \"MaleCasualsuit06\": {\n          \"tint\": \"#ff3b30\"\n        }\n      }\n    },\n    {\n      \"id\": \"makehuman/male-casualsuit01-jeans\"\n    },\n    {\n      \"id\": \"makehuman/shoes01\"\n    },\n    {\n      \"id\": \"makehuman/hair-short02\"\n    }\n  ]\n}"
             }
           }
         ]

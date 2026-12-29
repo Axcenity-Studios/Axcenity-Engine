@@ -466,3 +466,32 @@ impl Asks {
                 .is_some_and(|request| request.warp.is_some())
     }
 }
+
+/// The walk's own speed after a step that `moved` the body (units, across
+/// the ground), for the controller's momentum: without what a knockback
+/// pushed it by (`knocked`) or a lunge moved it (`lunging`), which aren't
+/// the walk's and end on their own. A lunge replaces the walk, so nothing
+/// of it is kept. A push that was stopped short (a wall, the one it was
+/// pushed into) leaves no speed back against it: taking the whole push away
+/// from a move that fell short of it would leave the body running the
+/// other way (a lunge stopped by its target ran its attacker backwards).
+pub(crate) fn walk_left(
+    moved: (f32, f32),
+    knocked: (f32, f32),
+    lunging: bool,
+    dt: f32,
+) -> [f32; 2] {
+    if lunging || dt <= 0.0 {
+        return [0.0, 0.0];
+    }
+    let mut left = (moved.0 - knocked.0, moved.1 - knocked.1);
+    let push = knocked.0.hypot(knocked.1);
+    if push > 0.0 {
+        let along = (left.0 * knocked.0 + left.1 * knocked.1) / push;
+        if along < 0.0 {
+            left.0 -= along * knocked.0 / push;
+            left.1 -= along * knocked.1 / push;
+        }
+    }
+    [left.0 / dt, left.1 / dt]
+}

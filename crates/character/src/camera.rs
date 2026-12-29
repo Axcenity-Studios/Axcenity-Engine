@@ -38,8 +38,16 @@ pub fn clear_distance(
     if wanted <= 0.0 || !wanted.is_finite() {
         return wanted.max(0.0);
     }
+    // Other characters aren't walls either, standing or lying: one knocked
+    // down behind the player pulled the camera into their back.
+    let mut filter: Vec<InstanceId> = crate::find::controllers(world)
+        .into_iter()
+        .filter_map(|controller| world.get(controller)?.parent())
+        .filter(|&model| model != world.workspace())
+        .collect();
+    filter.push(character);
     let params = QueryParams {
-        filter: vec![character],
+        filter,
         respect_can_collide: true,
         respect_can_query: true,
         ..QueryParams::default()

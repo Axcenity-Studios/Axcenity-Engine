@@ -973,6 +973,32 @@ fn a_wall_behind_the_character_holds_the_camera_in_front_of_it() {
 }
 
 #[test]
+fn another_character_behind_doesnt_hold_the_camera_in() {
+    // Seen in the Hand Combat sample (2026-12-29): a fighter knocked down
+    // behind the player held the camera in like a wall.
+    let (mut world, controller, _) = standing();
+    set(&mut world, controller, "CameraDistance", 10.0);
+    let fallen = world.create(ClassName::Model).unwrap();
+    world.set_parent(fallen, Some(world.workspace())).unwrap();
+    let body = solid(
+        &mut world,
+        PartType::Block,
+        Vector3::new(20.0, 20.0, 1.0),
+        Vector3::new(0.0, 10.0, 4.0),
+    );
+    world.set_parent(body, Some(fallen)).unwrap();
+    let theirs = world.create(ClassName::ThirdPersonController).unwrap();
+    world.set_parent(theirs, Some(fallen)).unwrap();
+    let mut controllers = Controllers::default();
+    run(&mut world, &mut controllers, MoveInput::default(), 1);
+    assert!((zoomed(&world, &controllers) - 10.0).abs() < 1e-3);
+    // The same block, not a character's, is a wall.
+    world.destroy(theirs).unwrap();
+    run(&mut world, &mut controllers, MoveInput::default(), 1);
+    assert!(zoomed(&world, &controllers) < 9.0);
+}
+
+#[test]
 fn a_camera_held_at_the_head_leaves_its_character_out_of_the_frame() {
     // Found shooting the showcase (2026-12-14): entering a house, the wall
     // by the door held the camera inside the character's head.
