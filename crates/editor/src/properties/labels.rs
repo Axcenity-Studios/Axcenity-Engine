@@ -1251,6 +1251,15 @@ pub const LAYOUTS: &[Layout] = &[
         sections: &[(PLACEMENT, &[POSITION, ORIENTATION])],
         advanced: &[],
     },
+    // A parked airliner: its stairs, and where it stands.
+    Layout {
+        class: ClassName::Airliner,
+        sections: &[
+            (tr_key("Airliner"), &[("Stairs", tr_key("Boarding stairs"))]),
+            (PLACEMENT, &[POSITION, ORIENTATION]),
+        ],
+        advanced: &[],
+    },
     // A work zone device: which one, its lights, its stripes.
     Layout {
         class: ClassName::WorkZoneDevice,

@@ -314,6 +314,7 @@ impl EditorApp {
                 | Insertable::Station
                 | Insertable::Ferry
                 | Insertable::FerrySlip
+                | Insertable::Airliner
         ) {
             self.insert_road_sign(what);
             return;

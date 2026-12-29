@@ -115,10 +115,25 @@ impl EditorApp {
         };
         // A slip's ramp reaches out along its front: away from the camera,
         // out over the water it looks at.
-        let yaw = if what == Insertable::FerrySlip {
-            if yaw > 0.0 { yaw - 180.0 } else { yaw + 180.0 }
-        } else {
-            yaw
+        let yaw = match what {
+            Insertable::FerrySlip => {
+                if yaw > 0.0 {
+                    yaw - 180.0
+                } else {
+                    yaw + 180.0
+                }
+            }
+            // An airliner side on, its left (its doors and stairs) toward
+            // the camera: its nose a quarter turn round from facing it.
+            Insertable::Airliner => {
+                let turned = yaw - 90.0;
+                if turned < -180.0 {
+                    turned + 360.0
+                } else {
+                    turned
+                }
+            }
+            _ => yaw,
         };
         let mut properties = vec![("Position", Value::Vector3(Vector3::new(at.x, at.y, at.z)))];
         // A train runs along its railway, and a station stands beside one,
@@ -154,5 +169,22 @@ impl EditorApp {
         };
         self.insert_named(what, None, &name, properties);
         self.generate_frame();
+        // A camera close to where an airliner lands would end up inside
+        // it: step back until the whole plane is in view.
+        if what == Insertable::Airliner {
+            use axcenity_procedural::air::{AIRLINER_HEIGHT, AIRLINER_LENGTH, AIRLINER_SPAN};
+            let units = |metres: f64| (metres / 0.35) as f32;
+            let center = at + axcenity_render::glam::Vec3::Y * units(AIRLINER_HEIGHT / 2.0);
+            let radius = 0.5
+                * axcenity_render::glam::Vec3::new(
+                    units(AIRLINER_SPAN),
+                    units(AIRLINER_HEIGHT),
+                    units(AIRLINER_LENGTH),
+                )
+                .length();
+            if self.viewport.fly_camera().position.distance(center) < radius * 2.0 {
+                self.viewport.frame(center, radius, 0.0, 0.0);
+            }
+        }
     }
 }

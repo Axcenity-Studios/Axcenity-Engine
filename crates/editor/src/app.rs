@@ -3671,6 +3671,8 @@ mod transit_land_tests;
 #[cfg(test)]
 mod transit_ferry_tests;
 #[cfg(test)]
+mod airliner_tests;
+#[cfg(test)]
 mod style_picture_tests;
 #[cfg(test)]
 mod surface_paint_tests;

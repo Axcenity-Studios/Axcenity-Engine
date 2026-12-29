@@ -293,6 +293,7 @@
     * [Station](api/classes/Station.md)
     * [Ferry](api/classes/Ferry.md)
     * [FerrySlip](api/classes/FerrySlip.md)
+    * [Airliner](api/classes/Airliner.md)
     * [TransitLine](api/classes/TransitLine.md)
     * [TransitStop](api/classes/TransitStop.md)
   * [Data types](api/types.md)
