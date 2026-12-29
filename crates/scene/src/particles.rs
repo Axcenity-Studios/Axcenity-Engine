@@ -795,12 +795,12 @@ impl Particles {
         if !on {
             return;
         }
-        let cells = self.weather.ground_cells();
         let Ok(mut ground) = self.ground.lock() else {
             return;
         };
+        let weather = &self.weather;
         list.sky.world_ground = ground
-            .albedo(&cells, list, world)
+            .albedo(|| weather.ground_cells(), list, world)
             .map(|albedo| albedo.to_array());
     }
 
