@@ -206,6 +206,19 @@ impl EditorApp {
                     (can, not),
                     clicks,
                 );
+                let route = RibbonButton::new(icons::MAP_PIN_LINE, tr("Ferry route"))
+                    .picture(ribbon_pictures::draw_line);
+                if ui
+                    .add_enabled(can, route)
+                    .tip(tr(
+                        "Make a ferry route: click the ferry, click the slip across the water, \
+                        press Play. It opens in the Transit panel.",
+                    ))
+                    .on_disabled_hover_text(not)
+                    .clicked()
+                {
+                    clicks.ferry_route = true;
+                }
             }
             RibbonGroup::Vehicles => {
                 insert_button(

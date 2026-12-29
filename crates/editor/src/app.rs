@@ -240,6 +240,7 @@ mod toolbox;
 mod tree_ops;
 mod trees;
 mod utility_line;
+mod transit_ferry;
 mod transit_lines;
 mod transit_steps;
 mod transit_voices;
@@ -1083,6 +1084,8 @@ struct RibbonClicks {
     transit_line: Option<axcenity_procedural::transit::Mode>,
     /// Transport ▸ Metro ▸ Metro train.
     metro_train: bool,
+    /// Transport ▸ Ferries ▸ Ferry route.
+    ferry_route: bool,
     /// Shape ▸ Combine: Union, Negate, Intersect or Separate.
     solid: Option<crate::app::solid::SolidAction>,
     /// Shape ▸ Constraints ▸ Constraint: the joint picked, or `Some(None)`
@@ -3577,6 +3580,8 @@ mod street_kit_tests;
 mod utility_line_tests;
 #[cfg(test)]
 mod transit_lines_tests;
+#[cfg(test)]
+mod transit_ferry_tests;
 #[cfg(test)]
 mod style_picture_tests;
 #[cfg(test)]

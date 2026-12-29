@@ -333,6 +333,8 @@ pub(super) enum Command {
     TransitLine(axcenity_procedural::transit::Mode),
     /// Transport ▸ Metro ▸ Metro train.
     MetroTrain,
+    /// Transport ▸ Ferries ▸ Ferry route.
+    FerryRoute,
     /// Transport ▸ Roads ▸ Street pieces, Trains ▸ Level crossing or
     /// Buses ▸ Bus stop: the Place panel opened on that shelf.
     PlaceShelf(super::place_browser::Shelf),
@@ -1887,6 +1889,14 @@ impl EditorApp {
             None,
             when(!playing, tr_key("Press Stop to edit.")),
         );
+        add(
+            Command::FerryRoute,
+            tr_key("Ferry route"),
+            &ribbon(tr_key("Ferries")),
+            &["ferry", "boat", "route", "slip", "sail", "destination", "transit"],
+            None,
+            when(!playing, tr_key("Press Stop to edit.")),
+        );
         {
             use super::place_browser::{Category, Shelf};
             for (shelf, label, group, words) in [
@@ -2680,6 +2690,7 @@ impl EditorApp {
             Command::VehicleKind(name) if !playing => self.insert_vehicle_kind(name, self.selected),
             Command::TransitLine(mode) if !playing => self.insert_transit_line(mode),
             Command::MetroTrain if !playing => self.insert_metro_train(),
+            Command::FerryRoute if !playing => self.insert_ferry_route(),
             Command::PlaceShelf(shelf) if !playing => self.open_place(Some(shelf)),
             Command::Constraint(class) => {
                 if !playing || class.is_none() {
@@ -2745,6 +2756,7 @@ impl EditorApp {
             | Command::VehicleKind(_)
             | Command::TransitLine(_)
             | Command::MetroTrain
+            | Command::FerryRoute
             | Command::PlaceShelf(_)
             | Command::InsertScript(_)
             | Command::InsertControls
