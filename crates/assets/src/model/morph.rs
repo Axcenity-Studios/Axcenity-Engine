@@ -213,8 +213,23 @@ fn turned_normals(
 }
 
 /// Fits a primitive's shapes as its corners were fitted: moves scaled by
-/// `scale`, and each normal change worked out again from the corner's
-/// `normals` before fitting, scaled by `normal_scale` as the normals were.
+/// `scale`, and each normal change scaled by `normal_scale` and by what
+/// the corner's normal (`normals` before fitting) was divided by to be
+/// made unit length again, as its normal was.
+///
+/// So the changes still add as the file's do (glTF adds a corner's normal
+/// changes to its normal and only then makes it unit length): the drawn
+/// normal is the fitted one turned back by the inverse scale, and every
+/// change here is the file's times the same per-corner amounts, so it
+/// comes back as the file's blend of them. Worked out instead as the
+/// change between the fitted normals of the corner with and without the
+/// shape, each made unit length in the squashed fitted space, two shapes
+/// at once stacked wrongly: a body is about five and a half times taller
+/// than it is deep, and the feminine frame with a raised cheek turned
+/// normals under the lower lids up to 76° away from the file's blend, so
+/// they faced away from a front light in thin black lines (2026-12-29,
+/// the face's cloud captures). One shape alone at its full weight comes
+/// out as it did.
 pub(super) fn fit(primitive: &mut Primitive, before: &[[f32; 3]], scale: Vec3, normal_scale: Vec3) {
     for morph in &mut primitive.morphs {
         for delta in &mut morph.positions {
@@ -224,8 +239,15 @@ pub(super) fn fit(primitive: &mut Primitive, before: &[[f32; 3]], scale: Vec3, n
             let Some(normal) = before.get(*corner as usize).map(|n| Vec3::from(*n)) else {
                 continue;
             };
-            let fitted = |n: Vec3| (n * normal_scale).normalize_or_zero();
-            *delta = (fitted(normal + Vec3::from(*delta)) - fitted(normal)).to_array();
+            let length = (normal * normal_scale).length();
+            *delta = if length > 1e-12 {
+                (Vec3::from(*delta) * normal_scale / length).to_array()
+            } else {
+                // A corner with no normal: the shape's own, fitted.
+                (Vec3::from(*delta) * normal_scale)
+                    .normalize_or_zero()
+                    .to_array()
+            };
         }
     }
 }
@@ -337,6 +359,53 @@ mod tests {
             vec![[0.0, 0.0, 1.0]; 4],
             vec![0, 1, 2, 0, 2, 3],
         )
+    }
+
+    /// Two shapes' normal changes, fitted into a squashed space and drawn
+    /// back out of it, blend as the file's do: added, then made unit length.
+    #[test]
+    fn fitted_normal_changes_add_as_the_files_do() {
+        let normal = Vec3::new(0.0, 0.3, 0.95).normalize();
+        let first = Vec3::new(0.0, 0.5, -0.55);
+        let second = Vec3::new(0.2, 0.45, -0.2);
+        let mut primitive = Primitive::new(
+            vec![[0.0; 3]],
+            vec![normal.to_array()],
+            Vec::new(),
+            Vec::new(),
+            super::super::ModelMaterial::default(),
+        );
+        primitive.morphs = [first, second]
+            .iter()
+            .enumerate()
+            .map(|(target, change)| PrimitiveMorph {
+                target: target as u16,
+                corners: vec![0],
+                positions: vec![[0.0; 3]],
+                normals: vec![change.to_array()],
+            })
+            .collect();
+        // A body's proportions: tall, narrower, shallow.
+        let size = Vec3::new(1.33, 1.75, 0.31);
+        fit(&mut primitive, &[normal.to_array()], size.recip(), size);
+        let fitted_rest = (normal * size).normalize();
+        for (weights, wanted) in [
+            ([1.0, 0.0], normal + first),
+            ([1.0, 1.0], normal + first + second),
+            ([0.5, 1.0], normal + first * 0.5 + second),
+        ] {
+            let mut fitted = fitted_rest;
+            for (morph, weight) in primitive.morphs.iter().zip(weights) {
+                fitted += Vec3::from(morph.normals[0]) * weight;
+            }
+            // Drawn: turned back by the fit's inverse scale.
+            let drawn = (fitted.normalize() / size).normalize();
+            assert!(
+                drawn.dot(wanted.normalize()) > 0.99999,
+                "weights {weights:?}: {drawn} for {}",
+                wanted.normalize()
+            );
+        }
     }
 
     #[test]
