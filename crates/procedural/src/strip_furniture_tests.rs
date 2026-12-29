@@ -292,6 +292,14 @@ fn a_strip_without_trees_has_no_grates_and_a_grass_strip_holds_its_trees_bare() 
     let assets = Assets::new(std::env::temp_dir());
     let pavers = street(&mut world, "Pavers", 0.0);
     let grass = street(&mut world, "Grass", 25.0);
+    // Well apart: laid one over the other they'd meet at their ends.
+    let spline = world.get(grass).unwrap().parent().unwrap();
+    for point in world.get(spline).unwrap().children().to_vec() {
+        if let Some(Value::Vector3(at)) = world.get(point).unwrap().property("Position") {
+            let moved = Vector3::new(at.x, at.y, at.z + 100.0);
+            set(&mut world, point, "Position", Value::Vector3(moved));
+        }
+    }
     let mut generators = Generators::default();
     let problems = generators.update(&mut world, &assets);
     assert!(problems.is_empty(), "{problems:?}");

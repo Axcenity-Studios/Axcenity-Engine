@@ -227,6 +227,7 @@ mod tests {
             shape,
             rise,
             free: None,
+            surround: Default::default(),
         }
     }
 

@@ -86,6 +86,7 @@ fn stroke(app: &mut EditorApp, at: Vec3, shift: bool) {
             pressed,
             down,
             released,
+            picked: false,
             seconds: 1.0 / 60.0,
             modifiers,
         });

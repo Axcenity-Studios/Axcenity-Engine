@@ -1039,6 +1039,40 @@ pub(in crate::app) fn section(ui: &mut egui::Ui, name: &str) {
     found(ui, &row, name);
 }
 
+/// [`section`] with ↺ after its label while `value` isn't `start`, how a
+/// new install starts (Paul 2026-12-25: "for each setting ... a reset
+/// option for me to click to have it go back to normal"). The ↺ is as
+/// small as the label, so the page doesn't move when it shows.
+pub(in crate::app) fn section_with_reset<T: PartialEq + Clone>(
+    ui: &mut egui::Ui,
+    name: &str,
+    value: &mut T,
+    start: &T,
+) {
+    if value == start {
+        section(ui, name);
+        return;
+    }
+    ui.horizontal(|ui| {
+        section(ui, name);
+        let palette = theme::palette(ui.ctx());
+        let reset = egui::Button::new(
+            egui::RichText::new(icons::ARROW_COUNTER_CLOCKWISE)
+                .size(type_scale::CAPTION)
+                .color(palette.text_secondary),
+        )
+        .frame(false)
+        .small();
+        if ui
+            .add(reset)
+            .on_hover_text(tr("Changed. Click to set it back to how it starts."))
+            .clicked()
+        {
+            *value = start.clone();
+        }
+    });
+}
+
 /// A row's label that search can find.
 pub(super) fn found_label(ui: &mut egui::Ui, name: &str) {
     let row = ui.label(tr(name));

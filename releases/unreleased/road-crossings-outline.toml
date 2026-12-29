@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "terrain"
+title = "Road crossings with any number of roads round every corner and keep their paint out"
+details = "Where roads meet, the crossing is laid as a whole: each two neighbouring roads get one rounded corner, lines, stop lines and centre lines stop at the crossing on every side, and the middle is filled with no gaps or overlaps, for three to eight roads or more. A crossing of equal roads, or one where the widest road ends instead of going on through, stops every way. A road ending just past a crossing is cut back to it, and roads too close in angle or laid one over the other are refused with the reason. A straight road crossing another no longer loses its surface on the far side, and three roads drawn out from one spot now join."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

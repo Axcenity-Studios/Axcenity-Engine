@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "renderer"
+title = "Rain no longer turns the forest, the ground and logs white"
+details = "In rain, wet leaves, bark and ground under trees reflected the open sky as if nothing stood over them, so a rainy forest looked chalky white in the distance, the ground like snow and a wet log like plastic. Trees scattered on a terrain with collision off now count as cover for the weather too (before, rain fell as hard under them and nothing under them was shaded), the sky's reflection is shaded by the tree crowns over every surface, not only smooth ones, soaked leaves stay a little rougher, and rough surfaces like bark gather less of a smooth water sheet. Rain also closes thin clouds toward overcast while it falls, so the sun no longer breaks through in patches and leaves a character's shadow side black, and raindrops are thinner, fainter and lit by the light round them, darker under trees, instead of white sticks. A wet forest is now only a little darker than a dry one instead of nearly half as bright, wet planks and logs are darker and richer with a soft shine instead of a glossy grey, and a damp road between its puddles is darker than dry, with only the puddles mirroring the sky. Rain itself shows again as faint streaks against dark trees, where before it had become too faint to see."
+features = ["renderer.weather"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

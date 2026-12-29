@@ -16,13 +16,17 @@ Usage (from the repository root):
   python3 scripts/panel-gallery/panel-gallery.py --update
       The timer's run: fetch origin/main into this checkout, and draw only
       if the editor's files changed since the gallery was last drawn and
-      the computer isn't busy. Use it in a checkout kept for the gallery.
+      the computer isn't busy (load under half the cores, 16 GB of memory
+      free, no other build, editor or engine test running). Use it in a checkout kept for the gallery.
   python3 scripts/panel-gallery/panel-gallery.py --install-timer
       Make a git worktree for the gallery next to this checkout and a
       systemd user timer that runs --update in it every hour (Linux).
   --out <folder>       where the gallery goes
   --pictures <folder>  build the page from pictures already drawn there
   --force              with --update, draw even if nothing changed
+  --timer-off          with --install-timer, install the timer switched off
+  --jobs <n>           cargo build jobs (default 2, so the build leaves
+                       room for other work on the computer)
 
 Needs Pillow (`pip install pillow`, or `dnf install python3-pillow`).
 """
@@ -44,6 +48,7 @@ HERE = Path(__file__).resolve().parent
 DEFAULT_OUT = Path.home() / "Documents" / "Axcenity Panel Gallery"
 # A change under any of these redraws the gallery.
 WATCHED = ["crates", "assets/locales", "scripts/panel-gallery"]
+JOBS = 2  # cargo build jobs; --jobs changes it
 TESTS = [
     "app::panel_gallery::panel_gallery_properties",
     "app::panel_gallery::panel_gallery_panes",
@@ -78,7 +83,8 @@ def git(*args, cwd=ROOT):
 def test_binary():
     """Builds the editor's test binary and returns its path."""
     out = subprocess.run(
-        ["cargo", "test", "-p", "axcenity-editor", "--no-run", "--message-format=json-render-diagnostics"],
+        ["cargo", "test", "-p", "axcenity-editor", "--no-run", "-j", str(JOBS),
+         "--message-format=json-render-diagnostics"],
         cwd=ROOT, check=True, stdout=subprocess.PIPE, text=True,
     ).stdout
     for line in out.splitlines():
@@ -244,9 +250,45 @@ def watched_tree(ref):
     return " ".join(hashes)
 
 
+BUILDS = {"cargo", "rustc", "cargo-nextest", "cc1", "cc1plus", "ld", "mold", "lld"}
+FREE_MEMORY_NEEDED = 16 * 1024**3
+
+
+def free_memory():
+    """MemAvailable from /proc/meminfo in bytes, or None off Linux."""
+    try:
+        for line in Path("/proc/meminfo").read_text().splitlines():
+            if line.startswith("MemAvailable:"):
+                return int(line.split()[1]) * 1024
+    except OSError:
+        pass
+    return None
+
+
 def busy():
+    """Why the computer is too busy to draw now, or None. The timer skips
+    its run rather than slow down a build, a test run or the editor."""
     load = os.getloadavg()[0]
-    return load > (os.cpu_count() or 4) * 0.5
+    if load > (os.cpu_count() or 4) * 0.5:
+        return f"the load average is {load:.1f}"
+    free = free_memory()
+    if free is not None and free < FREE_MEMORY_NEEDED:
+        return f"only {free / 1024**3:.1f} GB of memory is free (it needs 16)"
+    mine = {os.getpid(), os.getppid()}
+    for proc in Path("/proc").glob("[0-9]*"):
+        if int(proc.name) in mine:
+            continue
+        try:
+            name = (proc / "comm").read_text().strip()
+        except OSError:
+            continue
+        if name in BUILDS:
+            return f"another build is running ({name})"
+        # The editor (axcenity-editor), the player, or an engine test binary
+        # (axcenity_editor-<hash>, ...).
+        if name.startswith("axcenity"):
+            return f"the editor or an engine test is running ({name})"
+    return None
 
 
 def update(out, force):
@@ -257,17 +299,18 @@ def update(out, force):
     if now == last and not force:
         print("no editor changes since the gallery was drawn")
         return
-    if busy() and not force:
-        print("the computer is busy; trying again next hour")
+    reason = busy()
+    if reason and not force:
+        print(f"skipped: {reason}; trying again next hour")
         return
     if git("status", "--porcelain"):
         sys.exit("this checkout has changes of its own; --update only runs in the gallery's own worktree")
     git("checkout", "--detach", "FETCH_HEAD")
     # The script may have changed with main: run main's copy from here on.
-    run([sys.executable, str(ROOT / "scripts/panel-gallery/panel-gallery.py"), "--out", str(out)])
+    run([sys.executable, str(ROOT / "scripts/panel-gallery/panel-gallery.py"), "--out", str(out), "--jobs", str(JOBS)])
 
 
-def install_timer(out):
+def install_timer(out, start):
     if not sys.platform.startswith("linux"):
         sys.exit("--install-timer makes a systemd user timer, so it's Linux only; run the script by hand elsewhere")
     common = Path(git("rev-parse", "--path-format=absolute", "--git-common-dir"))
@@ -288,6 +331,7 @@ WorkingDirectory={worktree}
 Nice=19
 IOSchedulingClass=idle
 CPUWeight=10
+MemoryMax=10G
 ExecStart=/usr/bin/env python3 "{script}" --update --out "{out}"
 """)
     (units / "axcenity-panel-gallery.timer").write_text("""[Unit]
@@ -302,7 +346,11 @@ RandomizedDelaySec=300
 WantedBy=timers.target
 """)
     run(["systemctl", "--user", "daemon-reload"])
-    run(["systemctl", "--user", "enable", "--now", "axcenity-panel-gallery.timer"])
+    if start:
+        run(["systemctl", "--user", "enable", "--now", "axcenity-panel-gallery.timer"])
+    else:
+        print("timer installed but off; start it with: "
+              "systemctl --user enable --now axcenity-panel-gallery.timer")
     print(f"gallery worktree: {worktree}\ngallery: {out / 'index.html'}\n"
           "log: journalctl --user -u axcenity-panel-gallery")
 
@@ -313,11 +361,15 @@ def main():
     parser.add_argument("--pictures", type=Path)
     parser.add_argument("--update", action="store_true")
     parser.add_argument("--force", action="store_true")
+    parser.add_argument("--jobs", type=int, default=2)
     parser.add_argument("--install-timer", action="store_true")
+    parser.add_argument("--timer-off", action="store_true")
     args = parser.parse_args()
+    global JOBS
+    JOBS = max(1, args.jobs)
     out = args.out.expanduser()
     if args.install_timer:
-        install_timer(out)
+        install_timer(out, start=not args.timer_off)
         return
     if args.update:
         update(out, args.force)
@@ -326,7 +378,9 @@ def main():
     if args.pictures:
         build(args.pictures, out, commit)
     else:
-        with tempfile.TemporaryDirectory(prefix="axcenity-panel-gallery-") as folder:
+        # Drawn next to the gallery, not in /tmp (often a small RAM disk).
+        out.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(prefix=".drawing-", dir=out) as folder:
             draw(Path(folder))
             build(Path(folder), out, commit)
     # What was drawn, so --update knows when there's something new.

@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "renderer"
+title = "Surfaces close together no longer flicker far away"
+details = "Depth was stored the usual way round, which keeps it precise near the camera and coarse far off: at 100 m two surfaces less than about 2 cm apart, such as a road sign's face over its backing or a painted line over the road, flickered through each other as the camera moved. The camera's depth is now stored reversed, which keeps it precise all the way out, at no cost."
+features = []
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

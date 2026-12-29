@@ -219,7 +219,7 @@ fn insert_edit_in_character_studio_return_and_play_wears_the_edit() {
     // A hat too: the studio's library has it, the project's only what
     // the default game character wears.
     const HAT: &str = "makehuman/fedora";
-    const NOT_WORN: &str = "makehuman/cargo-pants";
+    const NOT_WORN: &str = "makehuman/pants-wool";
     let (before, _, _) = Library::read(&folder.join(LIBRARY_FOLDER));
     assert!(before.item(HAT).is_none() && before.item(NOT_WORN).is_none());
     assert!(workspace.library().item(NOT_WORN).is_some());

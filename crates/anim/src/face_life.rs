@@ -119,6 +119,9 @@ pub(crate) struct Life {
     /// Seconds into this breath, and how long it is.
     breath_time: f64,
     breath_length: f64,
+    /// How out of breath the character is, 0 to 1 (`face_react.rs`): its
+    /// breaths come quicker and deeper.
+    pace: f32,
     /// Seconds to the next press of the lips, and how far into one.
     press_wait: f64,
     pressing: Option<f64>,
@@ -143,6 +146,7 @@ impl Life {
             head_amount: 0.0,
             breath_time: 0.0,
             breath_length: 4.2,
+            pace: 0.0,
             press_wait: 0.0,
             pressing: None,
             talking: 0.0,
@@ -155,6 +159,16 @@ impl Life {
         life.breath_time = life.next() * life.breath_length;
         life.press_wait = 4.0 + 8.0 * life.next();
         life
+    }
+
+    /// How out of breath the character is, 0 to 1: from the next breath
+    /// on, they come up to three times as often and nearly twice as deep.
+    pub fn set_pace(&mut self, pace: f32) {
+        self.pace = if pace.is_finite() {
+            pace.clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
     }
 
     /// 0 to 1 (xorshift64*).
@@ -311,7 +325,7 @@ impl Life {
             self.breath_time += dt;
             if self.breath_time >= self.breath_length {
                 self.breath_time -= self.breath_length;
-                self.breath_length = 3.6 + 1.6 * self.next();
+                self.breath_length = (3.6 + 1.6 * self.next()) / (1.0 + 2.2 * self.pace as f64);
             }
             let at = self.breath_time / self.breath_length;
             let filled = if at < 0.4 {
@@ -321,7 +335,7 @@ impl Life {
             } else {
                 0.0
             } as f32;
-            frame.breath = filled * breathing;
+            frame.breath = filled * breathing * (1.0 + 0.8 * self.pace);
             frame.sway = Vec3::new(
                 1.0 * self.wobble(3, 0.05),
                 0.5 * self.wobble(4, 0.04),

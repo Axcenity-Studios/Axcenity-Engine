@@ -18,6 +18,7 @@ Map only. Luau and block scripts (shown as blocks or as a graph) share one runti
 - Avatar (MoveTo, states, dying) and Insert ▸ Character: [scripting/api-character.md](scripting/api-character.md)
 - Character descriptions: AvatarLook (parameters, items, material values), `Avatar:ApplyDescription`, `GetAppliedDescription`, `Players:CreateHumanoidModelFromDescription`: [scripting/api-character.md](scripting/api-character.md)
 - Ability, Effect, `Model:ApplyEffect`, the ability bar: [scripting/api-abilities.md](scripting/api-abilities.md)
+- Fighter (hand combat: attacks, combos, blocks, parries, hit reactions): [scripting/api-combat.md](scripting/api-combat.md)
 - DialogueService, QuestService, `.dialogue.json` files, the dialogue box and quest tracker, the Dialogue tab: [scripting/api-dialogue.md](scripting/api-dialogue.md)
 - Players, SpawnPoints, Teams, respawning and the leaderboard: [scripting/api-character.md](scripting/api-character.md)
 - NavigationAgent (Destination, Velocity, Status, sight and hearing, PlayerSensed): [architecture/navigation.md](architecture/navigation.md)

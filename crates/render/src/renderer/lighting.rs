@@ -33,11 +33,12 @@ use super::terrain_blend::{BlendItem, GroundChunk};
 use super::{
     Batch, CASCADE_SPLIT_BLEND, CLASSIC_CONTACT_SHADOW_LENGTH, CONTACT_SHADOW_LENGTH,
     CONTACT_SHADOW_THICKNESS, FAR_PLANE, FrameUniform, HEADSET_CASCADE_SPLIT_BLEND, InstanceRaw,
-    LIGHT_SCALE, LIGHTS_PER_TILE, LightRaw, MATERIAL_TEXTURES, MAX_LIGHTS, MAX_POINT_SHADOWS,
-    MAX_SPOT_SHADOW_DEGREES, MAX_SPOT_SHADOWS, MAX_SUN_SIZE, MAX_TILES, MIN_TILE_SIZE, MapsUniform,
-    MaterialKey, MeshKey, NEAR_PLANE, POINT_SHADOW_SPREAD, PointShadow, PostUniform, SHADING_CLOTH,
-    SHADING_HAIR, SHADING_SKIN, SHADING_STANDARD, SHADING_TOON, SHADING_UNLIT, SHADOW_CASCADES,
-    SHADOW_CASTER_RANGE, SpotShadow, StandInKey, WeatherBoxRaw,
+    LIGHT_SCALE, LIGHT_SLICE_NEAR, LIGHT_SLICES, LIGHTS_PER_TILE, LightRaw, MATERIAL_TEXTURES,
+    MAX_CLUSTER_LIGHTS, MAX_LIGHTS, MAX_POINT_SHADOWS, MAX_SPOT_SHADOW_DEGREES, MAX_SPOT_SHADOWS,
+    MAX_SUN_SIZE, MAX_TILES, MIN_TILE_SIZE, MapsUniform, MaterialKey, MeshKey, NEAR_PLANE,
+    POINT_SHADOW_SPREAD, PointShadow, PostUniform, SHADING_CLOTH, SHADING_HAIR, SHADING_SKIN,
+    SHADING_STANDARD, SHADING_TOON, SHADING_UNLIT, SHADOW_CASCADES, SHADOW_CASTER_RANGE,
+    SpotShadow, StandInKey, WeatherBoxRaw,
 };
 use crate::{HairShading, SKIN_MAKEUP_LAYERS, SURFACE_PARAMETERS, SkinLayers};
 
@@ -75,7 +76,18 @@ pub(super) fn view_matrices(camera: &Camera, view: &View, aspect: f32) -> (Mat4,
             FAR_PLANE,
         ),
     };
-    (look, projection)
+    (look, reversed_depth(projection))
+}
+
+/// `projection` (DirectX-style, depth 0 near to 1 far) with its depth
+/// reversed, 1 at the near plane and 0 at the far one ([`DEPTH_CLEAR`]).
+/// Only depth's row changes, set outright: subtracting it from `w`'s
+/// would take one nearly equal number from another and lose its last
+/// digits.
+pub(super) fn reversed_depth(mut projection: Mat4) -> Mat4 {
+    projection.z_axis.z = NEAR_PLANE / (FAR_PLANE - NEAR_PLANE);
+    projection.w_axis.z = NEAR_PLANE * FAR_PLANE / (FAR_PLANE - NEAR_PLANE);
+    projection
 }
 
 /// The frame's camera matrices: [`view_matrices`] of its camera and view.
@@ -248,9 +260,9 @@ pub(super) fn frame_uniform(
         ray_shadows: [0.0; 4],
         // And while ray traced reflections are.
         ray_reflections: [0.0; 4],
-        // And while TAA is on (x and y). z: how often lightning flashes
-        // (`lightning` in lighting.wgsl).
-        noise: [0.0, 0.0, lightning_uniform(&list.weather), 0.0],
+        // And while TAA is on (x and y) and the scene upscaled (z). w: how
+        // often lightning flashes (`lightning` in lighting.wgsl).
+        noise: [0.0, 0.0, 0.0, lightning_uniform(&list.weather)],
         leaves: leaf_light(),
         season: list.season.uniform(list.weather.snow),
         weather_boxes,
@@ -258,7 +270,7 @@ pub(super) fn frame_uniform(
         weather_prints: [0.0; 4],
         weather_far: [0.0; 4],
         // And while screen-space GI is gathered.
-        screen_gi: [0.0; 4],
+        screen_gi: [0.0, canopy_bounce_strength(), 0.0, 0.0],
         climate: climate_uniform(&list.weather, &list.season),
         wind_shelter: [0.0; 4],
         water_ripple_count: [water_ripple_count as f32, 0.0, 0.0, 0.0],
@@ -485,7 +497,7 @@ fn precipitation_uniform(weather: &crate::Weather) -> [f32; 4] {
     [share(weather.rain), share(weather.snowfall), 0.0, 0.0]
 }
 
-/// How often lightning flashes, as `Frame::noise.z` holds it: 0 to 1 (a NaN
+/// How often lightning flashes, as `Frame::noise.w` holds it: 0 to 1 (a NaN
 /// counts as never).
 fn lightning_uniform(weather: &crate::Weather) -> f32 {
     if weather.lightning > 0.0 {
@@ -498,11 +510,15 @@ fn lightning_uniform(weather: &crate::Weather) -> f32 {
 /// The lights to draw, and which of them reach each tile of the screen.
 pub(super) struct PlannedLights {
     pub(super) lights: Vec<LightRaw>,
-    /// For each tile, row by row: how many lights reach it, then up to
-    /// [`LIGHTS_PER_TILE`] indexes into `lights`.
+    /// The lights' clusters: for each of the [`LIGHT_SLICES`] of distance
+    /// from the camera, nearest first, and each tile, row by row, one
+    /// number: where its list starts in `tiles` (above 8 bits) and how many
+    /// lights it lists (the low 8 bits, at most [`LIGHTS_PER_TILE`]). The
+    /// lists follow, indexes into `lights`. See `cluster_header` (in tests).
     pub(super) tiles: Vec<u32>,
     pub(super) tile_size: u32,
     pub(super) tiles_across: u32,
+    pub(super) tiles_down: u32,
     /// The spot lights casting shadows, by their layer of the spot shadow map.
     pub(super) spot_shadows: Vec<SpotShadow>,
     /// The point lights casting shadows, by their place in the point shadow
@@ -511,10 +527,13 @@ pub(super) struct PlannedLights {
 }
 
 /// Picks the lights to draw (the nearest [`MAX_LIGHTS`]) and sorts them into
-/// screen tiles, so each pixel only loops over the few lights that can
-/// reach it instead of all of them. A light goes in every tile that its
-/// sphere of reach could touch; tiles with more than [`LIGHTS_PER_TILE`]
-/// keep the nearest ones to the camera. Of the spot lights that cast
+/// clusters, so each pixel only loops over the few lights that can reach
+/// it instead of all of them. A cluster is a screen tile between two
+/// distances from the camera ([`light_slice`]): a light goes in every
+/// cluster that its sphere of reach could touch, so a tile looking down a
+/// long lit hall lists the far end's lamps for the far end's pixels, and
+/// the near lamps in front of them only for the near ones. Clusters with
+/// more than [`LIGHTS_PER_TILE`] keep the nearest ones to the camera. Of the spot lights that cast
 /// shadows, the nearest in view get a layer of `quality`'s spot map each,
 /// as many as it has, and likewise the point lights six layers each of its
 /// point map; the rest light without shadows.
@@ -555,6 +574,7 @@ pub(super) fn plan_lights(
         tiles: Vec::new(),
         tile_size,
         tiles_across: across,
+        tiles_down: down,
         spot_shadows: Vec::new(),
         point_shadows: Vec::new(),
     };
@@ -563,14 +583,16 @@ pub(super) fn plan_lights(
     }
 
     let view_proj = view_projection(list, aspect);
-    let stride = LIGHTS_PER_TILE + 1;
-    planned.tiles = vec![0; (across * down) as usize * stride];
+    let tiles = (across * down) as usize;
+    // Each slice's lights, nearest first, with the tiles they reach there.
+    let mut slices: Vec<Vec<(u32, TileRect)>> = vec![Vec::new(); LIGHT_SLICES];
+    let mut visits = 0;
     // Lights are nearest first, so the nearest that cast shadows get layers.
     let (spot_map, point_map) = (quality.spot_map(), quality.point_map());
     let spot_layers = spot_map.map_or(0, |map| (map.lights as usize).min(MAX_SPOT_SHADOWS));
     let point_lights = point_map.map_or(0, |map| (map.lights as usize).min(MAX_POINT_SHADOWS));
     for light in lights {
-        let Some((first, last)) = light_tiles(view_proj, light, (width, height), tile_size) else {
+        let Some(whole) = light_tiles(view_proj, light, (width, height), tile_size) else {
             continue;
         };
         let index = planned.lights.len() as u32;
@@ -581,7 +603,12 @@ pub(super) fn plan_lights(
             && let Some(map) = spot_map
             && let Some((shadow, texel)) = spot_shadow(light, map.size)
         {
-            raw.shadow = [planned.spot_shadows.len() as f32, texel, raw.shadow[2], 0.0];
+            raw.shadow = [
+                planned.spot_shadows.len() as f32,
+                texel,
+                raw.shadow[2],
+                raw.shadow[3],
+            ];
             planned.spot_shadows.push(shadow);
         } else if planned.point_shadows.len() < point_lights
             && let Some(map) = point_map
@@ -591,23 +618,184 @@ pub(super) fn plan_lights(
                 planned.point_shadows.len() as f32,
                 texel,
                 raw.shadow[2],
-                0.0,
+                raw.shadow[3],
             ];
             planned.point_shadows.push(shadow);
         }
         planned.lights.push(raw);
-        for y in first.1..=last.1 {
-            for x in first.0..=last.0 {
-                let tile = (y * across + x) as usize * stride;
-                let count = planned.tiles[tile] as usize;
-                if count < LIGHTS_PER_TILE {
-                    planned.tiles[tile + 1 + count] = index;
-                    planned.tiles[tile] += 1;
-                }
-            }
+        for (slice, rect) in
+            light_spans(view_proj, light, camera, whole, (width, height), tile_size)
+        {
+            visits += rect_tiles(rect);
+            slices[slice].push((index, rect));
+        }
+    }
+    // Each slice's lists on their own: slices share nothing, so they're
+    // shared among the threads when there's enough to do.
+    let lists = super::parallel::map_each(&slices, visits > CLUSTER_VISITS_SHARED, |reaching| {
+        slice_lists(reaching, tiles, across)
+    });
+    // Clusters slice by slice, nearest first, then their lists one after
+    // another, while they fit.
+    let headers = tiles * LIGHT_SLICES;
+    let total: usize = lists.iter().map(|(_, entries)| entries.len()).sum();
+    planned.tiles = vec![0; headers];
+    planned.tiles.reserve(total.min(MAX_CLUSTER_LIGHTS));
+    for (slice, (counts, entries)) in lists.iter().enumerate() {
+        let mut taken = 0;
+        for (tile, &count) in counts.iter().enumerate() {
+            let count = count as usize;
+            let kept = count.min(headers + MAX_CLUSTER_LIGHTS - planned.tiles.len());
+            planned.tiles[slice * tiles + tile] = ((planned.tiles.len() as u32) << 8) | kept as u32;
+            planned
+                .tiles
+                .extend_from_slice(&entries[taken..taken + kept]);
+            taken += count;
         }
     }
     planned
+}
+
+/// Where cluster `header` (a number of [`PlannedLights::tiles`]) has its
+/// list in `tiles`, and how many lights it lists.
+#[cfg(test)]
+pub(super) fn cluster_header(header: u32) -> (usize, usize) {
+    ((header >> 8) as usize, (header & 255) as usize)
+}
+
+/// A light's first and last tile (column, row).
+type TileRect = ((u32, u32), (u32, u32));
+
+/// The tiles a light reaches in one slice: the slice, and its tiles.
+type Span = (usize, TileRect);
+
+/// Above this many tiles visited in all slices, planning the slices' lists
+/// is shared among the threads (about a third of a millisecond of work).
+const CLUSTER_VISITS_SHARED: usize = 100_000;
+
+/// How many tiles `rect` covers.
+fn rect_tiles(((x0, y0), (x1, y1)): TileRect) -> usize {
+    ((x1 - x0 + 1) * (y1 - y0 + 1)) as usize
+}
+
+/// One slice's clusters, from the lights `reaching` it (nearest first,
+/// each with its tiles in this slice): how many each of its `tiles` lists
+/// (`across` a row), and their lists one after another, the nearest
+/// [`LIGHTS_PER_TILE`] each.
+fn slice_lists(reaching: &[(u32, TileRect)], tiles: usize, across: u32) -> (Vec<u32>, Vec<u32>) {
+    let each_tile = |rect: TileRect, visit: &mut dyn FnMut(usize)| {
+        let ((x0, y0), (x1, y1)) = rect;
+        for y in y0..=y1 {
+            let row = (y * across) as usize;
+            for x in x0..=x1 {
+                visit(row + x as usize);
+            }
+        }
+    };
+    let mut counts = vec![0u32; tiles];
+    for &(_, rect) in reaching {
+        each_tile(rect, &mut |tile| {
+            counts[tile] = (counts[tile] + 1).min(LIGHTS_PER_TILE as u32);
+        });
+    }
+    let mut starts = Vec::with_capacity(tiles);
+    let mut total = 0;
+    for &count in &counts {
+        starts.push(total);
+        total += count as usize;
+    }
+    let mut entries = vec![0; total];
+    let mut listed = vec![0u32; tiles];
+    for &(index, rect) in reaching {
+        each_tile(rect, &mut |tile| {
+            if listed[tile] < counts[tile] {
+                entries[starts[tile] + listed[tile] as usize] = index;
+                listed[tile] += 1;
+            }
+        });
+    }
+    (counts, entries)
+}
+
+/// Where `light`'s sphere of reach could touch, slice by slice: in each of
+/// [`light_slices`], the tiles of the part of the sphere between that
+/// slice's distances from `camera`, within `whole` (the whole sphere's
+/// tiles, [`light_tiles`]). A lamp near the camera covers most of the
+/// screen close up, but its far edge only a little of it.
+fn light_spans(
+    view_proj: Mat4,
+    light: &Light,
+    camera: Vec3,
+    whole: ((u32, u32), (u32, u32)),
+    size: (u32, u32),
+    tile_size: u32,
+) -> Vec<Span> {
+    let (to_light, distance) = (light.position - camera).normalize_and_length();
+    let range = light.range;
+    light_slices(light, camera)
+        .filter_map(|slice| {
+            let (near, far) = slice_reach(slice);
+            let (near, far) = (near.max(distance - range), far.min(distance + range));
+            // The widest the sphere is seen from the camera between them,
+            // as the cosine of the angle off the way to its middle: where a
+            // line from the camera grazes it, or the nearest end to that.
+            let grazing = (distance * distance - range * range).max(0.0).sqrt();
+            let at = grazing.clamp(near, far).max(1e-3);
+            let cos = (at * at + distance * distance - range * range) / (2.0 * at * distance);
+            // Wide (or the camera inside it, or not a number): its whole tiles.
+            if cos.is_nan() || cos <= 0.2 || !to_light.is_finite() {
+                return Some((slice, whole));
+            }
+            // A sphere round that piece of the cone: from `near` along its
+            // edge out to `far` along its middle, `far` round.
+            let sin = (1.0 - cos * cos).max(0.0).sqrt();
+            let middle = (near * cos + far) * 0.5;
+            let half_length = (far - near * cos) * 0.5;
+            let piece = Light {
+                position: camera + to_light * middle,
+                range: (half_length * half_length + far * sin * far * sin).sqrt(),
+                ..*light
+            };
+            let (first, last) = light_tiles(view_proj, &piece, size, tile_size)?;
+            let first = (first.0.max(whole.0.0), first.1.max(whole.0.1));
+            let last = (last.0.min(whole.1.0), last.1.min(whole.1.1));
+            (first.0 <= last.0 && first.1 <= last.1).then_some((slice, (first, last)))
+        })
+        .collect()
+}
+
+/// How far from the camera slice `slice` reaches: from, to.
+fn slice_reach(slice: usize) -> (f32, f32) {
+    let edge = |slice: usize| match slice {
+        0 => 0.0,
+        _ => LIGHT_SLICE_NEAR * 2f32.powf((slice - 1) as f32 * 0.5),
+    };
+    let far = if slice + 1 >= LIGHT_SLICES {
+        f32::MAX
+    } else {
+        edge(slice + 1)
+    };
+    // A hair wider, as `light_slices`.
+    (edge(slice) * 0.99, far * 1.01)
+}
+
+/// Which of the [`LIGHT_SLICES`] of distance from the camera `distance` is
+/// in: the first reaches [`LIGHT_SLICE_NEAR`], and each after it √2 times
+/// as far as the one before. As `light_slice` in lighting.wgsl.
+pub(super) fn light_slice(distance: f32) -> usize {
+    if distance.is_nan() || distance <= LIGHT_SLICE_NEAR {
+        return 0;
+    }
+    let slice = (2.0 * (distance / LIGHT_SLICE_NEAR).log2()).floor() as usize + 1;
+    slice.min(LIGHT_SLICES - 1)
+}
+
+/// The slices that `light`'s sphere of reach could touch, seen from
+/// `camera`: a hair wider than the sphere, so a pixel on the sphere's
+/// edge that the shader puts in the next slice still finds it.
+fn light_slices(light: &Light, camera: Vec3) -> std::ops::RangeInclusive<usize> {
+    let middle = light.position.distance(camera);
+    light_slice((middle - light.range) * 0.99)..=light_slice((middle + light.range) * 1.01)
 }
 
 /// The first and last tile (column, row) a light's sphere of reach could
@@ -686,10 +874,18 @@ pub(super) fn light_raw(light: &Light) -> LightRaw {
         }
         (Some(cone), _) => {
             let half = (cone.angle_degrees.clamp(1.0, 179.0) * 0.5).to_radians();
+            // The inner edge, where the fade starts; a hair inside the outer
+            // one at least, so the smoothstep between them stays defined.
+            let softness = if cone.softness.is_finite() {
+                cone.softness.clamp(0.0, 1.0)
+            } else {
+                0.2
+            };
+            let inner = (half * (1.0 - softness)).min(half - 1e-4).max(0.0);
             (
                 half.cos(),
                 cone.direction.normalize_or(Vec3::NEG_Y),
-                (half * 0.8).cos(),
+                inner.cos(),
             )
         }
     };
@@ -697,7 +893,7 @@ pub(super) fn light_raw(light: &Light) -> LightRaw {
         position_range: light.position.extend(light.range).to_array(),
         radiance_cone: radiance.extend(cone_edge).to_array(),
         direction_inner: direction.extend(cone_inner).to_array(),
-        shadow: [-1.0, 0.0, 0.0, 0.0],
+        shadow: [-1.0, 0.0, 0.0, light.highlights.code()],
         rect,
     }
 }
@@ -2777,6 +2973,35 @@ pub(super) fn aging_values(aging: &crate::Aging) -> ([f32; 4], [f32; 4]) {
     )
 }
 
+/// The way `aging`'s wood grain runs and how long its piece is, as
+/// aging.wgsl's `grain_of` reads them from [`MapsUniform::levels`]' `w`: 0
+/// for none (or no wood under its paint), else 1 plus its tilt from level
+/// in whole degrees (0 to 90) times 400, plus its heading round the up
+/// axis (0 to 359), plus half the piece's length along it ([`crate::Aging`]
+/// `grain`'s length) in tenths of a unit (at most 45 units) times 36400:
+/// whole numbers a float holds exactly, and a degree is plenty for a
+/// crack's way.
+pub(super) fn grain_code(aging: &crate::Aging) -> f32 {
+    let Some([x, y, z]) = aging.grain.filter(|_| aging.wood_under) else {
+        return 0.0;
+    };
+    let length = (x * x + y * y + z * z).sqrt();
+    if !length.is_finite() || length <= 1.0e-6 {
+        return 0.0;
+    }
+    // Either way along it: point it up (or, level, to +x's side).
+    let (x, y, z) = if y < 0.0 { (-x, -y, -z) } else { (x, y, z) };
+    let tilt = (y / length).clamp(0.0, 1.0).asin().to_degrees().round();
+    // (Straight up has no heading.)
+    let heading = if tilt >= 90.0 {
+        0.0
+    } else {
+        z.atan2(x).to_degrees().round().rem_euclid(360.0)
+    };
+    let tenths = (length * 10.0).round().min(450.0);
+    1.0 + tilt * 400.0 + heading + tenths * 36400.0
+}
+
 /// [`MapsUniform::shading`] and [`MapsUniform::toon`] for `material`.
 /// Water draws its own way, as standard.
 fn shading_uniform(material: &Material) -> ([f32; 4], [f32; 4]) {
@@ -2791,8 +3016,12 @@ fn shading_uniform(material: &Material) -> ([f32; 4], [f32; 4]) {
                 // shader.wgsl's `glossy_leaf`.
                 if material.glossy_leaf { 1.0 } else { 0.0 },
                 // Its `keeps_leaves`: the Season leaves it be (1), or its
-                // species' turn (`season_shift`, 0.4 a whole shift).
-                if material.evergreen {
+                // species' turn (`season_shift`, 0.4 a whole shift); 2 for
+                // thin cloth (shader.wgsl's `lit_thin_cloth`), which the
+                // Season leaves be too; 3 for thin glass.
+                if material.thin_cloth && material.translucency > 0.0 {
+                    if material.thin_glass { 3.0 } else { 2.0 }
+                } else if material.evergreen {
                     1.0
                 } else if material.season_shift.is_finite() {
                     material.season_shift.clamp(-1.0, 1.0) * 0.4
@@ -3031,7 +3260,18 @@ pub(super) fn material_key_with(item: &DrawItem, last: &mut LastArrays) -> Mater
         // (`levels[0]` is set by `create_material`.) A wire's radius
         // (shader.wgsl's `wire_spread`), standard shading only, then how
         // retroreflective it is (lighting.wgsl's `retroreflection`).
-        levels: [0.0, wire_radius(&item.material, standard), retro, 0.0],
+        levels: [
+            0.0,
+            wire_radius(&item.material, standard),
+            retro,
+            if aging_place[0] > 0.0 {
+                item.material.aging.map_or(0.0, |aging| grain_code(&aging))
+            } else {
+                0.0
+            },
+        ],
+        // (Set by the scene's material loop: `cut_out_levels.rs`.)
+        coverage: [[1.0; 4]; 3],
     };
     MaterialKey {
         textures,
@@ -3065,6 +3305,29 @@ pub(super) fn is_wire(material: &Material) -> bool {
         && material.terrain.is_none()
 }
 
+/// How strong the sun's light bounced in under plants' crowns is
+/// (lighting.wgsl's `canopy_bounce`): [`CANOPY_BOUNCE`], or
+/// `AXCENITY_CANOPY_BOUNCE=<strength>` to tune it, and 0 (as before it
+/// was added) with `AXCENITY_NO_CANOPY_BOUNCE=1`, to compare in one build.
+pub(super) fn canopy_bounce_strength() -> f32 {
+    static STRENGTH: std::sync::OnceLock<f32> = std::sync::OnceLock::new();
+    *STRENGTH.get_or_init(|| {
+        if std::env::var_os("AXCENITY_NO_CANOPY_BOUNCE").is_some() {
+            return 0.0;
+        }
+        std::env::var("AXCENITY_CANOPY_BOUNCE")
+            .ok()
+            .and_then(|value| value.parse::<f32>().ok())
+            .filter(|value| value.is_finite() && *value >= 0.0)
+            .unwrap_or(CANOPY_BOUNCE)
+    })
+}
+
+/// [`canopy_bounce_strength`] unless set: as much of the bounce as a
+/// forest floor's shade takes (tuned on the Taiga sample's pines at High,
+/// ray traced GI off, for a gentle lift).
+const CANOPY_BOUNCE: f32 = 1.0;
+
 /// The [`MapsUniform`] a key was made from. The default key's is the plain
 /// material's: no maps.
 pub(super) fn maps_uniform_of(key: &MaterialKey) -> MapsUniform {
@@ -3087,6 +3350,7 @@ pub(super) fn maps_uniform_of(key: &MaterialKey) -> MapsUniform {
             aging: [0.0; 4],
             aging_place: [0.0; 4],
             levels: [0.0; 4],
+            coverage: [[1.0; 4]; 3],
         };
     }
     bytemuck::cast(key.maps)
@@ -3414,5 +3678,53 @@ mod climate_tests {
             ..weather
         };
         assert!((super::climate_uniform(&thawed, &leafy)[1] - 0.6).abs() < 1e-6);
+    }
+}
+
+#[cfg(test)]
+mod grain_tests {
+    use super::grain_code;
+
+    fn wood(grain: Option<[f32; 3]>) -> crate::Aging {
+        crate::Aging {
+            peel: 1.0,
+            wood_under: true,
+            grain,
+            ..crate::Aging::default()
+        }
+    }
+
+    #[test]
+    fn a_grains_way_is_coded_in_whole_degrees_either_way_along_it() {
+        let tenths = |half: f32| half * 10.0 * 36400.0;
+        // Up a picket 2 units tall: tilted 90 degrees, half its length 1.
+        assert_eq!(
+            grain_code(&wood(Some([0.0, 1.0, 0.0]))),
+            1.0 + 90.0 * 400.0 + tenths(1.0)
+        );
+        assert_eq!(
+            grain_code(&wood(Some([0.0, -2.0, 0.0]))),
+            1.0 + 90.0 * 400.0 + tenths(2.0)
+        );
+        // Level along a rail: its heading round the up axis.
+        assert_eq!(grain_code(&wood(Some([3.5, 0.0, 0.0]))), 1.0 + tenths(3.5));
+        assert_eq!(grain_code(&wood(Some([0.0, 0.0, 0.5]))), 91.0 + tenths(0.5));
+        // A racked rail, 45 degrees up toward +x.
+        // (Half its length is 1.41 units: 14 tenths.)
+        assert_eq!(
+            grain_code(&wood(Some([1.0, 1.0, 0.0]))),
+            1.0 + 45.0 * 400.0 + 14.0 * 36400.0
+        );
+        // Its length is held to 45 units, so the code stays a whole number
+        // a float holds exactly.
+        assert!(grain_code(&wood(Some([0.0, 1000.0, 0.0]))) < 16_777_216.0);
+        // None, nothing to go by, or plaster under the paint.
+        assert_eq!(grain_code(&wood(None)), 0.0);
+        assert_eq!(grain_code(&wood(Some([0.0; 3]))), 0.0);
+        let plaster = crate::Aging {
+            wood_under: false,
+            ..wood(Some([0.0, 1.0, 0.0]))
+        };
+        assert_eq!(grain_code(&plaster), 0.0);
     }
 }

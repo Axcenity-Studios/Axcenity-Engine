@@ -236,8 +236,11 @@ pub fn extrude(sides: &[Vec<DVec2>], extrusion: &Extrusion) -> Result<Body, Stri
         }
     }
 
-    // The regions filled on the plane: the same triangles serve every
-    // level, as each level's points line up with the sides' own.
+    // The regions filled on the plane. Each level's points line up with
+    // the sides' own, so these triangles serve the walls, the collision
+    // pieces and any cap whose sides weren't moved; a cap whose sides were
+    // (a rounded or bevelled edge, a taper, a shell's inside) is filled
+    // again, as moving a hole out and an outline in can turn these over.
     let flat: Vec<DVec2> = sides.iter().flat_map(|s| s.iter().copied()).collect();
     let mut loops = Vec::new();
     let mut first = 0u32;
@@ -405,9 +408,10 @@ fn finish(edge: Edge, end: f64, toward: f64) -> Vec<(f64, f64)> {
     }
 }
 
-/// A cap over `rings` (every side at one height) at height `h`, its
-/// triangles those of the sides on the plane, facing up (`facing` 1) or
-/// down (-1).
+/// A cap over `rings` (every side at one height) at height `h`, facing
+/// up (`facing` 1) or down (-1): its triangles `triangles` (those of the
+/// sides on the plane) where they still lie the way they did there, else
+/// `rings` filled again.
 fn cap(
     body: &mut Body,
     rings: &[Vec<DVec2>],
@@ -416,8 +420,31 @@ fn cap(
     facing: f64,
     tile: f64,
 ) {
+    let points: Vec<DVec2> = rings.iter().flatten().copied().collect();
+    let turn = |&[a, b, c]: &[u32; 3]| {
+        let [a, b, c] = [a, b, c].map(|k| points[k as usize]);
+        (b - a).perp_dot(c - a)
+    };
+    // The plane's triangles all turn one way (anticlockwise).
+    let refilled;
+    let triangles = if triangles.iter().all(|t| turn(t) > 0.0) {
+        triangles
+    } else {
+        let mut loops = Vec::new();
+        let mut first = 0u32;
+        for side in rings {
+            loops.push((first..first + side.len() as u32).collect::<Vec<u32>>());
+            first += side.len() as u32;
+        }
+        refilled = crate::fill::fill(&points, loops);
+        if refilled.is_empty() {
+            triangles
+        } else {
+            &refilled
+        }
+    };
     let base = body.positions.len() as u32;
-    for p in rings.iter().flatten() {
+    for p in &points {
         body.push(
             DVec3::new(p.x, h, p.y),
             DVec3::new(0.0, facing, 0.0),

@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "networking"
+title = "Crouching in a multiplayer game no longer gets a player moved back and flagged"
+details = "When a player's own device moves their character (the default), a server checked a crouch as if the character still stood, so its feet seemed to sink into the floor: a crouched walk was moved back and flagged for going through a wall. The server now allows for a crouch, and for a slide from a run, which crouches too. Characters on the Natural movement preset, which sweeps for walls, weren't affected."
+features = ["networking.multiplayer"]
+fixes = []
+introduces_issues = []
+prs = [1834]
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

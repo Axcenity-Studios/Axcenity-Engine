@@ -23,6 +23,7 @@ const PICTURE: egui::Vec2 = egui::vec2(34.0, 26.0);
 const CARD_WIDTH: f32 = 54.0;
 
 const CONCRETE: Color32 = Color32::from_rgb(196, 200, 206);
+const GRASS: Color32 = Color32::from_rgb(120, 156, 92);
 
 /// A tool's card, lit when `on`.
 pub(crate) fn tool_button(ui: &mut egui::Ui, on: bool, tool: PlanTool) -> egui::Response {
@@ -64,6 +65,11 @@ pub(crate) fn draw_tool(painter: &Painter, rect: Rect, accent: Color32, tool: Pl
         PlanTool::Opening => draw_openings(painter, rect),
         PlanTool::Stairs => draw_stairs(painter, rect, accent, StairShape::Straight, false),
         PlanTool::Roof => draw_drawn_roof(painter, rect, accent),
+        PlanTool::Fixture => super::wall_fixtures::draw_kind(
+            painter,
+            rect,
+            axcenity_procedural::floor_plan::FixtureKind::ElectricMeter,
+        ),
         tool => {
             let mut scene = house_view();
             match tool {
@@ -71,10 +77,12 @@ pub(crate) fn draw_tool(painter: &Painter, rect: Rect, accent: Color32, tool: Pl
                 PlanTool::Room => room(&mut scene),
                 PlanTool::Ramp => ramp(&mut scene, accent),
                 PlanTool::Railing => railing(&mut scene),
+                PlanTool::Fence => fence(&mut scene),
                 PlanTool::Column => column(&mut scene),
                 PlanTool::Beam => beam(&mut scene),
                 PlanTool::Porch => porch(&mut scene),
                 PlanTool::Skylight => skylight(&mut scene),
+                PlanTool::Chimney => chimney(&mut scene),
                 _ => scene.cuboid(Vec3::ZERO, Vec3::ONE, HOUSE),
             }
             scene.paint(painter, rect);
@@ -282,6 +290,44 @@ fn railing(scene: &mut Scene) {
     );
 }
 
+/// A white picket fence on the grass: posts, two rails and pointed
+/// pickets, stepping off to the right.
+fn fence(scene: &mut Scene) {
+    let length = 2.2;
+    scene.cuboid(
+        Vec3::new(-0.15, -0.06, -0.2),
+        Vec3::new(length + 0.15, 0.0, 0.4),
+        GRASS,
+    );
+    scene.layer = 1.0;
+    let z = 0.1;
+    for x in [0.0, length / 2.0, length] {
+        scene.line(
+            vec![Vec3::new(x, 0.0, z), Vec3::new(x, 0.8, z)],
+            Stroke::new(2.2, TRIM_SHADE),
+        );
+    }
+    for y in [0.2, 0.55] {
+        scene.line(
+            vec![Vec3::new(0.0, y, z), Vec3::new(length, y, z)],
+            Stroke::new(1.0, TRIM_SHADE),
+        );
+    }
+    scene.layer = 2.0;
+    let pickets = 12;
+    for i in 0..pickets {
+        let x = length * (i as f32 + 0.5) / pickets as f32;
+        scene.line(
+            vec![
+                Vec3::new(x, 0.06, z + 0.03),
+                Vec3::new(x, 0.68, z + 0.03),
+                Vec3::new(x, 0.74, z + 0.03),
+            ],
+            Stroke::new(1.4, TRIM),
+        );
+    }
+}
+
 /// A round white column on a square base, under a square cap.
 fn column(scene: &mut Scene) {
     scene.cuboid(Vec3::new(-0.3, 0.0, -0.3), Vec3::new(0.3, 0.1, 0.3), TRIM);
@@ -411,6 +457,69 @@ fn skylight(scene: &mut Scene) {
         Stroke::new(1.0, Color32::from_white_alpha(140)),
     );
 }
+
+/// A brick chimney standing up through a roof's slope, a corbelled
+/// course at its top and two pots on it.
+fn chimney(scene: &mut Scene) {
+    let (w, h, d) = (1.6, 0.75, 1.3);
+    let inside = Vec3::new(w / 2.0, 0.0, d / 2.0);
+    // The slope, falling towards the viewer, and the gable end under it.
+    scene.face(
+        vec![
+            Vec3::new(0.0, 0.0, d),
+            Vec3::new(w, 0.0, d),
+            Vec3::new(w, h, 0.0),
+            Vec3::new(0.0, h, 0.0),
+        ],
+        inside,
+        ROOF,
+    );
+    scene.face(
+        vec![
+            Vec3::new(w, -0.35, d),
+            Vec3::new(w, -0.35, 0.0),
+            Vec3::new(w, h, 0.0),
+            Vec3::new(w, 0.0, d),
+        ],
+        inside,
+        HOUSE,
+    );
+    scene.face(
+        vec![
+            Vec3::new(0.0, -0.35, d),
+            Vec3::new(w, -0.35, d),
+            Vec3::new(w, 0.0, d),
+            Vec3::new(0.0, 0.0, d),
+        ],
+        inside,
+        HOUSE,
+    );
+    // The stack near the ridge, its foot under the slope.
+    scene.layer = 1.0;
+    let (x0, x1, z0, z1) = (0.95, 1.3, 0.2, 0.5);
+    let foot = h * (1.0 - z1 / d) - 0.05;
+    scene.cuboid(Vec3::new(x0, foot, z0), Vec3::new(x1, 1.45, z1), BRICK);
+    scene.layer = 2.0;
+    scene.cuboid(
+        Vec3::new(x0 - 0.04, 1.45, z0 - 0.04),
+        Vec3::new(x1 + 0.04, 1.53, z1 + 0.04),
+        CONCRETE,
+    );
+    scene.layer = 3.0;
+    for x in [x0 + 0.1, x1 - 0.1] {
+        let r = 0.045;
+        let z = (z0 + z1) / 2.0;
+        scene.cuboid(
+            Vec3::new(x - r, 1.53, z - r),
+            Vec3::new(x + r, 1.68, z + r),
+            POT,
+        );
+    }
+}
+
+/// A chimney's brick and its clay pots.
+const BRICK: Color32 = Color32::from_rgb(160, 84, 62);
+const POT: Color32 = Color32::from_rgb(196, 120, 82);
 
 // ---------------------------------------------------- the row's other buttons
 

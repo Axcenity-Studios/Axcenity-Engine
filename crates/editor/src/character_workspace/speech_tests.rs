@@ -209,6 +209,137 @@ fn a_characters_voice_is_kept_in_its_file_and_its_line_plays_and_saves() {
     assert!(workspace.description().voice.is_none());
 }
 
+/// `seconds` of hum at `pitch` Hz, as a voice's line.
+fn hum_of(seconds: f64, pitch: f64) -> Vec<u8> {
+    let rate = 16_000u32;
+    let samples: Vec<i16> = (0..(seconds * f64::from(rate)) as u32)
+        .map(|i| {
+            let t = f64::from(i) / f64::from(rate);
+            (0.4 * (2.0 * std::f64::consts::PI * pitch * t).sin() * 32_000.0) as i16
+        })
+        .collect();
+    wav(&samples, rate)
+}
+
+#[test]
+fn the_voices_lines_are_kept_and_an_earlier_one_plays_again() {
+    use axcenity_voice::{Line, Made, Model, VoiceChoice};
+    let folder = test_folder("speech-kept");
+    let mut workspace = CharacterWorkspace::open_new(&folder, &Start::default()).unwrap();
+    workspace.apply(Intent::PickCategory(Category::Expressions));
+    workspace.apply(Intent::SetVoice(Some(axcenity_avatar::Voice {
+        model: "qwen3-preset".into(),
+        voice: "Ryan".into(),
+    })));
+    workspace.speech.installed = vec![Model::Preset];
+    let ryan = VoiceChoice {
+        model: Model::Preset,
+        voice: "Ryan".into(),
+    };
+    let made = |seconds| {
+        Ok(Made {
+            wav: hum_of(seconds, 150.0),
+            seconds,
+            took: 3.0,
+        })
+    };
+    let marked = "You *knew* about this.";
+
+    // The first take, said angry; then a second, calm, another way.
+    workspace.apply(Intent::PreviewExpression(Some("Angry".into())));
+    let mut angry = Line::from_marked(marked, "Angry", ryan.clone());
+    angry.seed = 0;
+    workspace.take_voiced(angry.clone(), marked, made(1.0));
+    workspace.apply(Intent::StopSpeaking);
+    workspace.apply(Intent::PreviewExpression(None));
+    let mut calm = Line::from_marked(marked, "", ryan.clone());
+    calm.seed = 1;
+    workspace.take_voiced(calm.clone(), marked, made(1.6));
+    workspace.apply(Intent::StopSpeaking);
+    assert_eq!(workspace.speech.lines.len(), 2, "both lines are kept");
+    assert_eq!(
+        workspace.speech.voiced().unwrap().line,
+        calm,
+        "the newest plays"
+    );
+
+    // Picking the first plays it again, in its own expression, without the voice.
+    workspace.apply(Intent::PlayLine(1));
+    assert!(workspace.speech.making.is_none());
+    assert!(workspace.speaking());
+    assert_eq!(workspace.speech.voiced().unwrap().line, angry);
+    assert_eq!(workspace.expression.as_deref(), Some("Angry"));
+    let said = workspace.speech.said.clone().unwrap();
+    assert!(
+        (said.seconds - 1.0).abs() < 0.05,
+        "its own sound: {}",
+        said.seconds
+    );
+
+    // Save line writes the line picked, with its own mood.
+    let file = folder.join("lines").join("knew.wav");
+    workspace.save_voice_line(&file).unwrap();
+    assert_eq!(std::fs::read(&file).unwrap(), hum_of(1.0, 150.0));
+    let lip_sync = axcenity_assets::LipSync::from_json(
+        &std::fs::read_to_string(folder.join("lines").join("knew.lipsync.json")).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(lip_sync.mood, "Angry");
+
+    // Speak with the calm take's settings plays that one, without the voice.
+    workspace.apply(Intent::StopSpeaking);
+    workspace.apply(Intent::PreviewExpression(None));
+    workspace.speech_seed_for_tests(1);
+    workspace.apply(Intent::Speak(marked.into()));
+    assert!(workspace.speech.making.is_none());
+    assert_eq!(workspace.speech.voiced().unwrap().line, calm);
+
+    // Only the last few are kept.
+    for seed in 2..20 {
+        let mut line = Line::from_marked(marked, "", ryan.clone());
+        line.seed = seed;
+        workspace.take_voiced(line, marked, made(0.5));
+    }
+    assert_eq!(workspace.speech.lines.len(), super::speech::KEPT);
+    assert_eq!(workspace.speech.lines[0].number, 20);
+}
+
+#[test]
+fn with_no_expression_picked_the_face_follows_what_the_line_says() {
+    let folder = test_folder("speech-follows");
+    let mut workspace = CharacterWorkspace::open_new(&folder, &Start::default()).unwrap();
+    workspace.apply(Intent::PickCategory(Category::Expressions));
+    workspace.apply(Intent::Speak("Thank you. But I can't stay.".into()));
+    let said = workspace.speech.said.clone().unwrap();
+    assert_eq!(said.moods, ["Happy", "Sad"], "read phrase by phrase");
+
+    // A picked expression is the mood: the face wears it, nothing is read.
+    workspace.apply(Intent::StopSpeaking);
+    workspace.apply(Intent::PreviewExpression(Some("Angry".into())));
+    workspace.apply(Intent::Speak("Thank you. But I can't stay.".into()));
+    let said = workspace.speech.said.clone().unwrap();
+    assert!(said.moods.is_empty(), "{:?}", said.moods);
+
+    // The voice is asked for the line in the mood its words read in.
+    use axcenity_voice::Model;
+    workspace.apply(Intent::StopSpeaking);
+    workspace.apply(Intent::PreviewExpression(None));
+    workspace.apply(Intent::SetVoice(Some(axcenity_avatar::Voice {
+        model: "qwen3-preset".into(),
+        voice: "Ryan".into(),
+    })));
+    workspace.speech.installed = vec![Model::Preset];
+    workspace.speech.voices = Some(axcenity_voice::Layout::new(folder.join("no-voices")));
+    workspace.apply(Intent::Speak("How *dare* you!".into()));
+    let making = workspace
+        .speech
+        .making
+        .as_ref()
+        .expect("the voice is asked");
+    assert_eq!(making.line.mood, "Angry");
+    workspace.apply(Intent::StopSpeaking);
+}
+
 /// A mono 16-bit WAV file.
 fn wav(samples: &[i16], rate: u32) -> Vec<u8> {
     let data = (samples.len() * 2) as u32;

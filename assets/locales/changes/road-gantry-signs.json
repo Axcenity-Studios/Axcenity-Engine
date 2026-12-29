@@ -1,0 +1,79 @@
+{
+  "de": {
+    "A signal over each lane on every gantry, its green arrow showing the lane is open.": "Ein Signal über jedem Fahrstreifen an jeder Schilderbrücke; sein grüner Pfeil zeigt, dass der Fahrstreifen frei ist.",
+    "An LED message board on every gantry over each direction's lanes.": "Eine LED-Anzeigetafel an jeder Schilderbrücke über den Fahrstreifen jeder Richtung.",
+    "Lane signals": "Fahrstreifensignale",
+    "Message board": "Anzeigetafel",
+    "What the boards show, up to three lines: put a / where a new line starts.": "Was die Tafeln zeigen, bis zu drei Zeilen: Setze ein / dort, wo eine neue Zeile beginnt."
+  },
+  "es": {
+    "A signal over each lane on every gantry, its green arrow showing the lane is open.": "Una señal sobre cada carril en cada pórtico; su flecha verde indica que el carril está abierto.",
+    "An LED message board on every gantry over each direction's lanes.": "Un panel de mensajes LED en cada pórtico sobre los carriles de cada sentido.",
+    "Lane signals": "Señales de carril",
+    "Message board": "Panel de mensajes",
+    "What the boards show, up to three lines: put a / where a new line starts.": "Lo que muestran los paneles, hasta tres líneas: pon una / donde empieza una línea nueva."
+  },
+  "fr": {
+    "A signal over each lane on every gantry, its green arrow showing the lane is open.": "Un signal au-dessus de chaque voie sur chaque portique ; sa flèche verte indique que la voie est ouverte.",
+    "An LED message board on every gantry over each direction's lanes.": "Un panneau à messages à LED sur chaque portique, au-dessus des voies de chaque sens.",
+    "Lane signals": "Signaux de voie",
+    "Message board": "Panneau à messages",
+    "What the boards show, up to three lines: put a / where a new line starts.": "Ce qu'affichent les panneaux, jusqu'à trois lignes : mettez un / là où commence une nouvelle ligne."
+  },
+  "it": {
+    "A signal over each lane on every gantry, its green arrow showing the lane is open.": "Un segnale sopra ogni corsia su ogni portale; la freccia verde indica che la corsia è aperta.",
+    "An LED message board on every gantry over each direction's lanes.": "Un pannello a messaggio a LED su ogni portale sopra le corsie di ogni senso di marcia.",
+    "Lane signals": "Segnali di corsia",
+    "Message board": "Pannello a messaggio",
+    "What the boards show, up to three lines: put a / where a new line starts.": "Cosa mostrano i pannelli, fino a tre righe: metti una / dove inizia una nuova riga."
+  },
+  "ja": {
+    "A signal over each lane on every gantry, its green arrow showing the lane is open.": "各門型標識柱の各車線の上に信号を付けます。緑の矢印は車線が通行できることを示します。",
+    "An LED message board on every gantry over each direction's lanes.": "各門型標識柱に、方向ごとの車線の上にLED情報板を付けます。",
+    "Lane signals": "車線信号",
+    "Message board": "情報板",
+    "What the boards show, up to three lines: put a / where a new line starts.": "情報板に表示する内容(3行まで)。改行したい所に / を入れます。"
+  },
+  "ko": {
+    "A signal over each lane on every gantry, its green arrow showing the lane is open.": "모든 갠트리의 각 차로 위에 신호를 답니다. 초록 화살표는 차로가 열려 있음을 뜻합니다.",
+    "An LED message board on every gantry over each direction's lanes.": "모든 갠트리에서 방향별 차로 위에 LED 전광판을 답니다.",
+    "Lane signals": "차로 신호",
+    "Message board": "전광판",
+    "What the boards show, up to three lines: put a / where a new line starts.": "전광판에 표시할 내용(최대 세 줄). 새 줄이 시작될 곳에 / 를 넣으세요."
+  },
+  "pl": {
+    "A signal over each lane on every gantry, its green arrow showing the lane is open.": "Sygnalizator nad każdym pasem na każdej bramownicy; zielona strzałka pokazuje, że pas jest otwarty.",
+    "An LED message board on every gantry over each direction's lanes.": "Tablica komunikatów LED na każdej bramownicy nad pasami każdego kierunku.",
+    "Lane signals": "Sygnalizatory pasów",
+    "Message board": "Tablica komunikatów",
+    "What the boards show, up to three lines: put a / where a new line starts.": "Co pokazują tablice, do trzech wierszy: wstaw / tam, gdzie zaczyna się nowy wiersz."
+  },
+  "pt-BR": {
+    "A signal over each lane on every gantry, its green arrow showing the lane is open.": "Um sinal sobre cada faixa em cada pórtico; a seta verde mostra que a faixa está aberta.",
+    "An LED message board on every gantry over each direction's lanes.": "Um painel de mensagens de LED em cada pórtico sobre as faixas de cada sentido.",
+    "Lane signals": "Sinais de faixa",
+    "Message board": "Painel de mensagens",
+    "What the boards show, up to three lines: put a / where a new line starts.": "O que os painéis mostram, até três linhas: coloque uma / onde começa uma nova linha."
+  },
+  "ru": {
+    "A signal over each lane on every gantry, its green arrow showing the lane is open.": "Сигнал над каждой полосой на каждой эстакаде; зелёная стрелка показывает, что полоса открыта.",
+    "An LED message board on every gantry over each direction's lanes.": "Светодиодное табло на каждой эстакаде над полосами каждого направления.",
+    "Lane signals": "Сигналы полос",
+    "Message board": "Информационное табло",
+    "What the boards show, up to three lines: put a / where a new line starts.": "Что показывают табло, до трёх строк: поставьте / там, где начинается новая строка."
+  },
+  "tr": {
+    "A signal over each lane on every gantry, its green arrow showing the lane is open.": "Her portaldeki her şeridin üstünde bir sinyal; yeşil oku şeridin açık olduğunu gösterir.",
+    "An LED message board on every gantry over each direction's lanes.": "Her portalde, her yönün şeritlerinin üstünde bir LED mesaj panosu.",
+    "Lane signals": "Şerit sinyalleri",
+    "Message board": "Mesaj panosu",
+    "What the boards show, up to three lines: put a / where a new line starts.": "Panoların gösterdiği yazı, en fazla üç satır: yeni satırın başladığı yere / koyun."
+  },
+  "zh-Hans": {
+    "A signal over each lane on every gantry, its green arrow showing the lane is open.": "每个龙门架上每条车道的上方各有一个信号灯,绿色箭头表示车道开放。",
+    "An LED message board on every gantry over each direction's lanes.": "每个龙门架上、每个方向的车道上方各有一块 LED 情报板。",
+    "Lane signals": "车道信号灯",
+    "Message board": "情报板",
+    "What the boards show, up to three lines: put a / where a new line starts.": "情报板显示的内容,最多三行:在新的一行开始处加 /。"
+  }
+}

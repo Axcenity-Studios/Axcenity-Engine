@@ -1,0 +1,4 @@
+---
+date: 2026-12-26
+---
+- **Lightning flashes again, and render tests that failed on main pass** (`render`): lightning read its rate from `Frame::noise.z`, which the upscaling setting's mip bias took on 2026-12-22, so nothing flashed; it's `noise.w` now. In clear weather the snow's print map is no longer written into the weather field (the field goes up there for its roofs alone). Tests brought up to date: screen-space GI lights each frame from the one before, so still-frame comparisons let its bounce settle first (`tests.rs` `GI_SETTLES`, `settled_pixels`); the contact shadow gap test stands inside contact shadows' reach without TAA (`STILL_CONTACT_REACH`); `water_sea`'s copy of `WaterLook` has the murky-water fields; the snow-under-a-crown floor takes a thin layer (a deeper one raises a whole slab on a part); the crack test soaks its rough floor (which gathers water in its cracks only once soaked). `docs/rendering/weather.md`.

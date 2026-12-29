@@ -147,6 +147,12 @@ pub enum Insertable {
     /// A WorkZoneDevice in front of the camera, its front toward it: a
     /// traffic cone to start with.
     WorkZoneDevice,
+    /// A Train in front of the camera, on the railway selected if one is
+    /// (otherwise on the nearest): it runs along it in Play.
+    Train,
+    /// A metro line, its stops clicked in the Scene view in order (the
+    /// Lines panel opens with Add stops on); its trains run it in Play.
+    TransitLine,
     /// An empty FloorPlan where the view looks, to draw walls on (world
     /// building).
     FloorPlan,
@@ -190,6 +196,8 @@ pub enum Insertable {
     /// Makes the selected part or Model open and close: a door, drawer,
     /// lid or hatch.
     Mechanism,
+    /// Hand combat for a character (`ClassName::Fighter`).
+    Fighter,
     /// Something a character carries: a Tool with a Handle part and its
     /// Grip (see [`tool`]).
     Tool,
@@ -363,11 +371,12 @@ impl Insertable {
     /// Checkpoints, which a game returns the player character to.
     pub const CHECKPOINTS: [Insertable; 1] = [Insertable::Checkpoint];
     /// Health, and the zones that take it away.
-    pub const HEALTH: [Insertable; 4] = [
+    pub const HEALTH: [Insertable; 5] = [
         Insertable::Health,
         Insertable::DamageZone,
         Insertable::Ability,
         Insertable::Effect,
+        Insertable::Fighter,
     ];
     /// Seats, which a character that touches them sits on.
     pub const SEATS: [Insertable; 1] = [Insertable::Seat];
@@ -400,7 +409,7 @@ impl Insertable {
     /// Splines, the mover that carries a part along one (Phase 73), what
     /// bends models along one or scatters them (Phase 74), roads (PW4) and
     /// buildings (PW6, and floor plans).
-    pub const SPLINES: [Insertable; 13] = [
+    pub const SPLINES: [Insertable; 15] = [
         Insertable::Spline,
         Insertable::SplineFollower,
         Insertable::SplineMesh,
@@ -412,6 +421,8 @@ impl Insertable {
         Insertable::PedestrianSignal,
         Insertable::SignalCabinet,
         Insertable::WorkZoneDevice,
+        Insertable::Train,
+        Insertable::TransitLine,
         Insertable::FloorPlan,
         Insertable::Sketch,
     ];
@@ -537,6 +548,8 @@ impl Insertable {
             Insertable::PedestrianSignal => "Pedestrian Signal",
             Insertable::SignalCabinet => "Signal Cabinet",
             Insertable::WorkZoneDevice => "Work Zone Device",
+            Insertable::Train => "Train",
+            Insertable::TransitLine => "Transit Line",
             Insertable::FloorPlan => "Floor Plan",
             Insertable::Sketch => "Sketch",
             Insertable::ThirdPersonController => "Third Person",
@@ -552,6 +565,7 @@ impl Insertable {
             Insertable::PromptStyle => "Prompt Style",
             Insertable::ClickDetector => "Click Detector",
             Insertable::Mechanism => "Mechanism",
+            Insertable::Fighter => "Fighter",
             Insertable::Tool => "Tool",
             Insertable::Inventory => "Inventory",
             Insertable::ItemContainer => "Item Container",
@@ -651,6 +665,8 @@ impl Insertable {
             Insertable::PedestrianSignal => ClassName::PedestrianSignal,
             Insertable::SignalCabinet => ClassName::SignalCabinet,
             Insertable::WorkZoneDevice => ClassName::WorkZoneDevice,
+            Insertable::Train => ClassName::Train,
+            Insertable::TransitLine => ClassName::TransitLine,
             Insertable::FloorPlan => ClassName::FloorPlan,
             Insertable::Sketch => ClassName::Sketch,
             Insertable::ThirdPersonController => ClassName::ThirdPersonController,
@@ -666,6 +682,7 @@ impl Insertable {
             Insertable::PromptStyle => ClassName::PromptStyle,
             Insertable::ClickDetector => ClassName::ClickDetector,
             Insertable::Mechanism => ClassName::Mechanism,
+            Insertable::Fighter => ClassName::Fighter,
             Insertable::Tool => ClassName::Tool,
             Insertable::Inventory => ClassName::Inventory,
             Insertable::ItemContainer => ClassName::ItemContainer,

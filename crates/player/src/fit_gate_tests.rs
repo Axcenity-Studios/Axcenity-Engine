@@ -327,6 +327,162 @@ pub(super) fn poke_through(
     (count, worst)
 }
 
+/// Glasses stand off the face and rest on the nose and the ears, so they
+/// aren't measured as cloth over skin (the cheek a few centimetres below a
+/// rim is beside them, not through them). Instead: seen from the front (the
+/// face looks along +z), no skin in front of the frame where the frame is
+/// over it (the brow or the nose through a lens or the bridge), and no point
+/// along an arm's edges inside the head or an ear (a ray from it crosses the
+/// skin an odd number of times both ways along x). How many skin corners and
+/// arm points are more than `POKE` through, and the worst (metres).
+pub(super) fn eyewear_fit(label: &str, body: &Posed, glasses: &Posed) -> (usize, f32) {
+    let foremost = glasses
+        .positions
+        .iter()
+        .map(|p| p.z)
+        .fold(f32::NEG_INFINITY, f32::max);
+    let hinge = foremost - EYEWEAR_FRONT;
+    let corners = |t: &[u32; 3], of: &Posed| t.map(|v| of.positions[v as usize]);
+    let front: Vec<[Vec3; 3]> = glasses
+        .triangles
+        .iter()
+        .map(|t| corners(t, glasses))
+        .filter(|c| c.iter().all(|p| p.z > hinge))
+        .collect();
+    let (lo, hi) = front.iter().flatten().fold(
+        (Vec3::splat(f32::INFINITY), Vec3::splat(f32::NEG_INFINITY)),
+        |(lo, hi), p| (lo.min(*p), hi.max(*p)),
+    );
+    let mut count = 0;
+    let mut worst = f32::NEG_INFINITY;
+    let debug = std::env::var_os("AXCENITY_FIT_GATE_DEBUG").is_some();
+    // Skin in front of the frame: a ray from it back along -z meets the frame.
+    for p in &body.positions {
+        if p.x < lo.x || p.x > hi.x || p.y < lo.y || p.y > hi.y || p.z < lo.z - 0.005 {
+            continue;
+        }
+        let through = front
+            .iter()
+            .filter_map(|c| ray_hit(*p, Vec3::NEG_Z, c))
+            .fold(f32::NEG_INFINITY, f32::max);
+        if through.is_finite() {
+            worst = worst.max(through);
+            if through > POKE {
+                count += 1;
+                if debug {
+                    println!(
+                        "  {label} {} skin {:.1} mm in front of the frame at {p}",
+                        glasses.name,
+                        through * 1000.0
+                    );
+                }
+            }
+        }
+    }
+    // Arms inside the head or an ear: only the skin beside the head counts.
+    // An arm is tested along each of its edges, not only at its corners: a
+    // long edge can run through the thin top of an ear with both its ends
+    // clear. A ray along x keeps its y and z, so the side's triangles are
+    // kept by the cells of a grid on (y, z) they cover.
+    let side: Vec<[Vec3; 3]> = body
+        .triangles
+        .iter()
+        .map(|t| corners(t, body))
+        .filter(|c| c.iter().all(|p| p.x.abs() > 0.04))
+        .collect();
+    let cell = |y: f32, z: f32| ((y / ARM_CELL).floor() as i32, (z / ARM_CELL).floor() as i32);
+    let mut grid: std::collections::HashMap<(i32, i32), Vec<usize>> = Default::default();
+    for (k, c) in side.iter().enumerate() {
+        let (lo, hi) = c.iter().fold(
+            (Vec3::splat(f32::INFINITY), Vec3::splat(f32::NEG_INFINITY)),
+            |(lo, hi), p| (lo.min(*p), hi.max(*p)),
+        );
+        let ((i0, j0), (i1, j1)) = (cell(lo.y, lo.z), cell(hi.y, hi.z));
+        for i in i0..=i1 {
+            for j in j0..=j1 {
+                grid.entry((i, j)).or_default().push(k);
+            }
+        }
+    }
+    let mut edges: Vec<(u32, u32)> = glasses
+        .triangles
+        .iter()
+        .filter(|t| t.iter().all(|&v| glasses.positions[v as usize].z < hinge))
+        .flat_map(|t| [(t[0], t[1]), (t[1], t[2]), (t[2], t[0])])
+        .map(|(a, b)| (a.min(b), a.max(b)))
+        .collect();
+    edges.sort_unstable();
+    edges.dedup();
+    let mut samples: Vec<Vec3> = glasses
+        .positions
+        .iter()
+        .copied()
+        .filter(|p| p.z < hinge)
+        .collect();
+    for (a, b) in edges {
+        let (a, b) = (glasses.positions[a as usize], glasses.positions[b as usize]);
+        let steps = (a.distance(b) / ARM_STEP) as usize;
+        samples.extend((1..steps).map(|k| a.lerp(b, k as f32 / steps as f32)));
+    }
+    for p in samples {
+        let Some(near) = grid.get(&cell(p.y, p.z)) else {
+            continue;
+        };
+        let out = if p.x >= 0.0 { Vec3::X } else { Vec3::NEG_X };
+        let crossings = |way: Vec3| {
+            near.iter()
+                .filter(|&&k| ray_hit(p, way, &side[k]).is_some())
+                .count()
+        };
+        if crossings(out) % 2 == 1 && crossings(-out) % 2 == 1 {
+            let depth = body
+                .positions
+                .iter()
+                .map(|q| q.distance(p))
+                .fold(f32::INFINITY, f32::min);
+            worst = worst.max(depth);
+            if depth > POKE {
+                count += 1;
+                if debug {
+                    println!(
+                        "  {label} {} arm {:.1} mm inside the head or an ear at {p}",
+                        glasses.name,
+                        depth * 1000.0
+                    );
+                }
+            }
+        }
+    }
+    (count, worst.max(0.0))
+}
+
+/// A pair's front (frame and lenses): its corners within this of its
+/// foremost (metres); the rest is its arms.
+const EYEWEAR_FRONT: f32 = 0.02;
+
+/// An arm is tested at points this far apart along each edge, and the
+/// skin's triangles kept by cells this wide on (y, z) (metres).
+const ARM_STEP: f32 = 0.0005;
+const ARM_CELL: f32 = 0.004;
+
+/// How far along `way` (a unit vector) from `from` the ray meets the
+/// triangle `c` (Moller-Trumbore), if it does.
+fn ray_hit(from: Vec3, way: Vec3, c: &[Vec3; 3]) -> Option<f32> {
+    let (e1, e2) = (c[1] - c[0], c[2] - c[0]);
+    let h = way.cross(e2);
+    let det = e1.dot(h);
+    if det.abs() < 1e-12 {
+        return None;
+    }
+    let f = 1.0 / det;
+    let s = from - c[0];
+    let u = f * s.dot(h);
+    let q = s.cross(e1);
+    let v = f * way.dot(q);
+    let t = f * e2.dot(q);
+    (u >= 0.0 && v >= 0.0 && u + v <= 1.0 && t > 0.0).then_some(t)
+}
+
 /// The body triangles the worn items hide (review fixes 2): those `bare`
 /// (the body with nothing worn) draws and `dressed` doesn't. Both are the
 /// same body at rest, so they share their corners.
@@ -358,34 +514,61 @@ pub(super) fn holes(
     hidden: &[[u32; 3]],
     garments: &[Posed],
 ) -> (usize, f32) {
-    let surfaces: Vec<Surface> = garments
-        .iter()
-        .filter(|g| !is_footwear(g))
-        .map(|g| Surface::new(g.positions.clone(), g.normals.clone(), g.triangles.clone()))
-        .collect();
-    let mut all = body.triangles.clone();
-    all.extend_from_slice(hidden);
-    let skin = Surface::new(body.positions.clone(), body.normals.clone(), all);
+    // The garment check measures every frame of a clip, so the surfaces
+    // are built and the corners measured on several threads at once (one
+    // thread took 0.11 s a frame, and the three clips ran past nextest's
+    // limit). `std::thread::scope` lets the threads borrow what is here.
+    let (surfaces, skin) = std::thread::scope(|scope| {
+        let skin = scope.spawn(|| {
+            let mut all = body.triangles.clone();
+            all.extend_from_slice(hidden);
+            Surface::new(body.positions.clone(), body.normals.clone(), all)
+        });
+        let surfaces: Vec<Surface> = garments
+            .iter()
+            .filter(|g| !is_footwear(g))
+            .map(|g| Surface::new(g.positions.clone(), g.normals.clone(), g.triangles.clone()))
+            .collect();
+        (surfaces, skin.join().expect("the skin's surface"))
+    });
     let mut corners: Vec<u32> = hidden.iter().flatten().copied().collect();
     corners.sort_unstable();
     corners.dedup();
-    let mut count = 0;
-    let mut worst = f32::NEG_INFINITY;
-    for k in corners {
-        let (p, n) = (body.positions[k as usize], body.normals[k as usize]);
-        let out = uncovered(&surfaces, &skin, p, n);
-        worst = worst.max(out);
-        if out > POKE {
-            count += 1;
-            if std::env::var_os("AXCENITY_FIT_GATE_DEBUG").is_some() {
-                println!(
-                    "  {label} hole: hidden corner {k} out {:.1} mm at {p} (normal {n})",
-                    out * 1000.0
-                );
-            }
-        }
-    }
-    (count, worst)
+    let threads = std::thread::available_parallelism().map_or(1, |n| n.get().min(8));
+    let share = corners.len().div_ceil(threads).max(1);
+    let (surfaces, skin) = (&surfaces, &skin);
+    std::thread::scope(|scope| {
+        let parts: Vec<_> = corners
+            .chunks(share)
+            .map(|part| {
+                scope.spawn(move || {
+                    let mut count = 0;
+                    let mut worst = f32::NEG_INFINITY;
+                    for &k in part {
+                        let (p, n) = (body.positions[k as usize], body.normals[k as usize]);
+                        let out = uncovered(surfaces, skin, p, n);
+                        worst = worst.max(out);
+                        if out > POKE {
+                            count += 1;
+                            if std::env::var_os("AXCENITY_FIT_GATE_DEBUG").is_some() {
+                                println!(
+                                    "  {label} hole: hidden corner {k} out {:.1} mm at {p} (normal {n})",
+                                    out * 1000.0
+                                );
+                            }
+                        }
+                    }
+                    (count, worst)
+                })
+            })
+            .collect();
+        parts
+            .into_iter()
+            .map(|part| part.join().expect("a share of the corners"))
+            .fold((0, f32::NEG_INFINITY), |(count, worst), (c, w)| {
+                (count + c, worst.max(w))
+            })
+    })
 }
 
 /// The name holes are recorded under in the gate.
@@ -413,11 +596,21 @@ pub(super) struct Cover {
     /// The body triangles the worn items hide ([`hidden_triangles`]),
     /// checked for holes in every pose.
     hidden: Vec<[u32; 3]>,
+    /// Items that rest on the skin rather than wrap it (glasses).
+    resting: Vec<String>,
 }
 
 /// `bare` is the same body at rest with nothing worn, to find the skin
 /// the worn items hide.
-pub(super) fn cover_at_rest(body: &Posed, garments: &[Posed], bare: &Posed) -> Cover {
+/// What the garments cover at rest. Those named in `resting` (glasses)
+/// rest on the skin rather than wrap it: they are measured by
+/// [`eyewear_fit`] instead.
+pub(super) fn cover_at_rest(
+    body: &Posed,
+    garments: &[Posed],
+    bare: &Posed,
+    resting: &[&str],
+) -> Cover {
     let mut layers = Vec::new();
     for lower in garments.iter().filter(|g| UNDER.contains(&g.name.as_str())) {
         for upper in garments {
@@ -438,6 +631,7 @@ pub(super) fn cover_at_rest(body: &Posed, garments: &[Posed], bare: &Posed) -> C
             .map(|g| (g.name.clone(), covered(body, g, 0.04)))
             .collect(),
         layers,
+        resting: resting.iter().map(|name| (*name).to_owned()).collect(),
     }
 }
 
@@ -545,7 +739,11 @@ pub(super) fn measure(
             continue;
         };
         let label = format!("{name} {}", pose_name(stance));
-        let (count, worst) = poke_through(&label, body, garment, covered);
+        let (count, worst) = if cover.resting.contains(&garment.name) {
+            eyewear_fit(&label, body, garment)
+        } else {
+            poke_through(&label, body, garment, covered)
+        };
         checked += 1;
         fail(&garment.name, count, worst);
     }
@@ -795,7 +993,7 @@ fn human_clothes_cover_the_human_cast() {
         ];
         for (name, outfit) in &outfits {
             let (body, garments) = worn(&stage.assets, outfit, Stance::Rest);
-            let cover = cover_at_rest(&body, &garments, &bare);
+            let cover = cover_at_rest(&body, &garments, &bare, &[]);
             checked += measure(name, Stance::Rest, &body, &garments, &cover, &mut failures);
             for stance in [WALK, Stance::Held(HeldPose::TPose)] {
                 let (body, garments) = worn(&stage.assets, outfit, stance);
@@ -866,17 +1064,43 @@ fn human_clothes_cover_the_human_cast() {
     // in the world: the women's T-shirt in the stride shows skin on 6
     // bodies instead of 13, by up to 5.80 mm on the heavyset woman (was
     // 4.14), and hidden skin showing in the stride fell to 29.44 mm.
+    // 2026-12-25: the men's shirt's back and sides drawn in nearer the
+    // body (`garment_refit.py`): hidden skin at rest 34.61 to 22.80 mm on
+    // 7 bodies (the collar's 34.5 mm is gone); in the stride one body
+    // fewer, but one hidden corner deep in the brawny man's front armpit
+    // crease, its normal pointing into the crease, reads 37.38 mm (29.44
+    // on the muscular man before). Leaving the armpit, the sides or the
+    // front of the shirt as they were moved it to another body or made it
+    // deeper (35.9 to 40.7 mm).
+    // 2026-12-26: the walks' upper arms come in toward the body
+    // (`relaxed_arms.py`, KEEP 0.6 of how far out the library held them):
+    // in the stride the women's T-shirt shows skin on 14 bodies, by up to
+    // 9.38 mm (under the muscular woman's bust), and hidden skin showing
+    // reads 44.39 mm on 28 (behind the elder man's right shoulder, where
+    // the swung-back arm meets the back). Drawn close against the
+    // library's arms (the gate's OBJ dumps) the two look the same: the
+    // same few specks at the sleeves' edges, nothing new open. Turning
+    // the arms in by as little as 2 degrees, or about their own length
+    // instead, moved the readings up all the same.
+    //
+    // Since 2026-12-29 the T-shirt is eased off the skin
+    // (`garment_room.py`): none of its readings at rest or with the arms
+    // out, and in the stride 13 bodies by up to 7.51 mm.
+    // 2026-12-29: elbows and knees bend on their hinges (`hinges.py`, the
+    // upper arms turned about their length): in the stride the T-shirt
+    // reads 11.09 mm under the elder woman's bust and hidden skin 41.71 mm.
+    // Drawn as the game draws them from 36 views round the chest, the
+    // elder and distinctive women show fewer skin pixels through it than
+    // before (352 to 314, 924 to 801).
     let known = [
-        ("FemaleCasualsuit01Tshirt", "rest", 2, 0.00206),
-        ("FemaleCasualsuit01Tshirt", "TPose", 5, 0.00217),
-        ("FemaleCasualsuit01Tshirt", "Walk@18", 6, 0.00580),
+        ("FemaleCasualsuit01Tshirt", "Walk@18", 13, 0.01109),
         ("MaleCasualsuit01Shirt", "rest", 1, 0.00100),
         ("MaleCasualsuit01Shirt", "TPose", 1, 0.00100),
         ("MaleCasualsuit01Shirt", "Walk@18", 1, 0.00159),
         ("SportsBra", "TPose", 1, 0.00101),
-        ("hidden skin showing", "rest", 8, 0.03461),
+        ("hidden skin showing", "rest", 7, 0.02280),
         ("hidden skin showing", "TPose", 7, 0.00463),
-        ("hidden skin showing", "Walk@18", 28, 0.02944),
+        ("hidden skin showing", "Walk@18", 28, 0.04171),
     ]
     .map(|(garment, pose, cases, worst)| Known {
         garment,
@@ -944,7 +1168,9 @@ fn every_garment_of_the_human_wardrobe_is_in_the_gate() {
                     garments.iter().any(|g| g.name == part),
                     "{label}: the garment isn't worn"
                 );
-                let cover = cover_at_rest(&body_at_rest, &garments, &bare);
+                // Glasses rest on the nose and the ears (`eyewear_fit`).
+                let resting: &[&str] = if item.slot == "eyewear" { &[part] } else { &[] };
+                let cover = cover_at_rest(&body_at_rest, &garments, &bare, resting);
                 checked += measure(
                     &label,
                     Stance::Rest,
@@ -979,7 +1205,8 @@ fn every_garment_of_the_human_wardrobe_is_in_the_gate() {
         "wardrobe: {garments_measured} garments, {checked} garment checks, {} failing",
         failures.len()
     );
-    assert!(garments_measured >= 51, "{garments_measured} garments");
+    // 49 since the 14 garments whose meshes say AGPL3 went (2026-12-28).
+    assert!(garments_measured >= 49, "{garments_measured} garments");
     if std::env::var_os("AXCENITY_FIT_GATE_RECORDS").is_some() {
         records(&failures);
     }
@@ -1100,6 +1327,11 @@ const fn known(garment: &'static str, pose: &'static str, cases: usize, worst: f
 /// 2026-12-24: the default shirt's weights behind each armpit change from
 /// back to sleeve over a wider band (`armhole_weights.py`): its hidden
 /// skin in the stride 34.45 to 29.26 mm.
+/// 2026-12-25: the default shirt's back and sides are drawn in nearer the
+/// body (`garment_refit.py`, keeping 6 mm off the skin in the muscular
+/// and heavy builds too): its hidden skin at rest 34.40 to 21.80 mm
+/// (the default and heavy men's gone, the muscular man's left) and in
+/// the stride 29.26 to 21.64 mm; nothing else of it moved.
 /// 2026-12-25: every starter animation holds the head 11 degrees higher
 /// (`head_level.py`). In the stride the halter turtleneck's armhole edge,
 /// which runs from the collar to under the arm, now meets the skin
@@ -1116,108 +1348,116 @@ const fn known(garment: &'static str, pose: &'static str, cases: usize, worst: f
 /// the body as the skin does (`hem_slide.py`): the strip is gone, and the
 /// halter's hidden skin is 1.42 mm at rest and in the T-pose (22.21 mm)
 /// and 4.02 mm in the stride (27.74 mm); nothing else moved.
+/// 2026-12-26: the walks' upper arms come in toward the body
+/// (`relaxed_arms.py`): the stride's readings under the arms and at the
+/// back of the shoulders moved, up on 17 records (the men's fifth casual
+/// jacket's hidden skin most, 35.12 to 47.47 mm) and down on 12, and
+/// the women's casual T-shirt's hidden skin and the men's fourth casual
+/// T-shirt's poke are new (7.00 and 4.47 mm). Drawn close against the
+/// library's arms, no new opening shows (the readings sit in the armpit
+/// and shoulder folds, under the arm).
+/// 2026-12-29: elbows and knees bend on their hinges (`hinges.py`: each
+/// upper arm turns about its length so the elbow folds across its axis,
+/// the forearm no longer turned at the elbow): in the stride 14 records
+/// rose and 13 fell, the most at the front armpit's fold where the turned
+/// upper arm meets the chest (the men's third casual shirt's hidden skin
+/// 8.21 to 30.12 mm, the elegant jacket's 19.65 to 32.92 mm) and one
+/// corner between the heavy woman's thighs under the elegant skirt (1.45
+/// to 16.62 mm). Drawn as the game draws them (the gate's OBJ dumps, a
+/// depth buffer, 36 views round each), skin through the cloth covers the
+/// same number of pixels as before or fewer on every one looked at.
 /// Lower these as items improve; never raise one to pass an item.
 #[rustfmt::skip]
-const WARDROBE_KNOWN: [Known; 140] = [
-    known("ArmsleeveFishnetLarge", "Walk@18", 5, 0.00284),
-    known("ArmsleeveFishnetMedium", "Walk@18", 5, 0.00284),
-    known("ArmsleeveFishnetSmall", "Walk@18", 5, 0.00284),
-    known("ArmsleeveWhiteL", "Walk@18", 5, 0.00284),
-    known("ArmsleeveWhiteM", "Walk@18", 5, 0.00284),
-    known("ArmsleeveWhiteS", "Walk@18", 5, 0.00284),
+const WARDROBE_KNOWN: [Known; 124] = [
     known("BodiceStyleTop: hidden skin showing", "rest", 1, 0.00145),
-    known("BoxerBriefs through MaleCasualsuit02Top", "Walk@18", 1, 0.00803),
-    known("BoxerBriefs through MaleCasualsuit06Tshirt", "Walk@18", 3, 0.01080),
-    known("BoxerBriefs through SweaterFisherman", "Walk@18", 2, 0.00166),
+    known("BoxerBriefs through MaleCasualsuit02Top", "Walk@18", 1, 0.00799),
+    known("BoxerBriefs through MaleCasualsuit06Tshirt", "Walk@18", 3, 0.01132),
+    known("BoxerBriefs through SweaterFisherman", "Walk@18", 2, 0.00164),
     known("CamisoleTop", "TPose", 4, 0.00754),
-    known("CamisoleTop", "Walk@18", 4, 0.00936),
+    known("CamisoleTop", "Walk@18", 6, 0.00309),
     known("CamisoleTop", "rest", 2, 0.00345),
     known("CamisoleTop: hidden skin showing", "TPose", 1, 0.02869),
-    known("CamisoleTop: hidden skin showing", "Walk@18", 1, 0.02762),
+    known("CamisoleTop: hidden skin showing", "Walk@18", 1, 0.02763),
     known("CamisoleTop: hidden skin showing", "rest", 1, 0.02869),
-    known("CargoPants", "TPose", 1, 0.00140),
-    known("CargoPants", "Walk@18", 6, 0.00961),
-    known("CargoPants", "rest", 1, 0.00140),
     known("CrudeMaleShirt", "TPose", 1, 0.00104),
-    known("CrudeMaleShirt", "Walk@18", 2, 0.00136),
-    known("CrudeMaleShirt: hidden skin showing", "Walk@18", 1, 0.00403),
-    known("Crudefemaletshirt: hidden skin showing", "Walk@18", 4, 0.01462),
-    known("FemaleCasualsuit01Jeans: hidden skin showing", "Walk@18", 3, 0.00832),
-    known("FemaleCasualsuit01Tshirt", "TPose", 2, 0.00203),
-    known("FemaleCasualsuit01Tshirt", "Walk@18", 2, 0.00581),
-    known("FemaleCasualsuit01Tshirt", "rest", 2, 0.00181),
+    known("CrudeMaleShirt", "Walk@18", 4, 0.00292),
+    known("CrudeMaleShirt: hidden skin showing", "Walk@18", 4, 0.01719),
+    known("Crudefemaletshirt: hidden skin showing", "Walk@18", 6, 0.01739),
+    known("FemaleCasualsuit01Jeans: hidden skin showing", "Walk@18", 3, 0.00830),
+    known("FemaleCasualsuit01Tshirt", "Walk@18", 3, 0.00910),
+    known("FemaleCasualsuit01Tshirt: hidden skin showing", "Walk@18", 2, 0.00525),
+    known("FemaleCasualsuit01Tshirt: hidden skin showing", "rest", 1, 0.01470),
     known("FemaleCasualsuit02Shorts", "TPose", 3, 0.02464),
-    known("FemaleCasualsuit02Shorts", "Walk@18", 3, 0.02880),
+    known("FemaleCasualsuit02Shorts", "Walk@18", 3, 0.02888),
     known("FemaleCasualsuit02Shorts", "rest", 3, 0.02464),
-    known("FemaleCasualsuit02Shorts: hidden skin showing", "Walk@18", 3, 0.02115),
+    known("FemaleCasualsuit02Shorts: hidden skin showing", "Walk@18", 3, 0.02102),
     known("FemaleElegantsuit01Blouse", "TPose", 3, 0.00372),
-    known("FemaleElegantsuit01Blouse", "Walk@18", 3, 0.00288),
+    known("FemaleElegantsuit01Blouse", "Walk@18", 3, 0.00342),
     known("FemaleElegantsuit01Blouse", "rest", 3, 0.00337),
-    known("FemaleElegantsuit01Blouse: hidden skin showing", "Walk@18", 3, 0.00763),
-    known("FemaleElegantsuit01Skirt", "Walk@18", 1, 0.00145),
+    known("FemaleElegantsuit01Blouse: hidden skin showing", "Walk@18", 3, 0.00872),
+    known("FemaleElegantsuit01Skirt", "Walk@18", 1, 0.01662),
     known("FemaleElegantsuit01Skirt: hidden skin showing", "TPose", 3, 0.10000),
-    known("FemaleElegantsuit01Skirt: hidden skin showing", "Walk@18", 3, 0.04490),
+    known("FemaleElegantsuit01Skirt: hidden skin showing", "Walk@18", 3, 0.04359),
     known("FemaleElegantsuit01Skirt: hidden skin showing", "rest", 3, 0.10000),
     known("FemalePanties01", "TPose", 3, 0.02260),
-    known("FemalePanties01", "Walk@18", 3, 0.01808),
+    known("FemalePanties01", "Walk@18", 3, 0.01792),
     known("FemalePanties01", "rest", 3, 0.02260),
-    known("FemaleSportsuit01Leggings: hidden skin showing", "Walk@18", 3, 0.00832),
+    known("FemaleSportsuit01Leggings: hidden skin showing", "Walk@18", 3, 0.00830),
     known("FemaleSportsuit01Top", "TPose", 2, 0.00203),
-    known("FemaleSportsuit01Top", "Walk@18", 2, 0.00891),
+    known("FemaleSportsuit01Top", "Walk@18", 3, 0.00340),
     known("FemaleSportsuit01Top", "rest", 2, 0.00181),
-    known("FemaleSportsuit01Top: hidden skin showing", "Walk@18", 2, 0.01845),
+    known("FemaleSportsuit01Top: hidden skin showing", "Walk@18", 3, 0.01592),
     known("FemaleTop01", "TPose", 3, 0.01935),
-    known("FemaleTop01", "Walk@18", 3, 0.01546),
+    known("FemaleTop01", "Walk@18", 3, 0.01292),
     known("FemaleTop01", "rest", 3, 0.01612),
-    known("JeanShorts", "Walk@18", 2, 0.00141),
-    known("JeanShorts: hidden skin showing", "Walk@18", 3, 0.00942),
     known("LegWarmerSocks", "TPose", 3, 0.00117),
     known("LegWarmerSocks", "Walk@18", 3, 0.00117),
     known("LegWarmerSocks", "rest", 3, 0.00117),
-    known("MaleCasualsuit01Jeans", "Walk@18", 1, 0.00388),
+    known("MaleCasualsuit01Jeans", "Walk@18", 1, 0.00381),
     known("MaleCasualsuit01Shirt", "TPose", 1, 0.00179),
-    known("MaleCasualsuit01Shirt", "Walk@18", 1, 0.00168),
+    known("MaleCasualsuit01Shirt", "Walk@18", 1, 0.00173),
     known("MaleCasualsuit01Shirt", "rest", 1, 0.00179),
-    known("MaleCasualsuit01Shirt: hidden skin showing", "TPose", 1, 0.02224),
-    known("MaleCasualsuit01Shirt: hidden skin showing", "Walk@18", 3, 0.02926),
-    known("MaleCasualsuit01Shirt: hidden skin showing", "rest", 3, 0.03440),
-    known("MaleCasualsuit02Top: hidden skin showing", "Walk@18", 3, 0.01036),
-    known("MaleCasualsuit03Jeans", "Walk@18", 1, 0.00351),
+    known("MaleCasualsuit01Shirt: hidden skin showing", "TPose", 1, 0.02180),
+    known("MaleCasualsuit01Shirt: hidden skin showing", "Walk@18", 3, 0.03742),
+    known("MaleCasualsuit01Shirt: hidden skin showing", "rest", 1, 0.02180),
+    known("MaleCasualsuit02Top: hidden skin showing", "Walk@18", 3, 0.02152),
+    known("MaleCasualsuit03Jeans", "Walk@18", 1, 0.00344),
     known("MaleCasualsuit03Shirt", "TPose", 2, 0.03481),
-    known("MaleCasualsuit03Shirt", "Walk@18", 2, 0.03236),
+    known("MaleCasualsuit03Shirt", "Walk@18", 1, 0.03449),
     known("MaleCasualsuit03Shirt", "rest", 1, 0.03481),
-    known("MaleCasualsuit03Shirt: hidden skin showing", "Walk@18", 3, 0.01156),
-    known("MaleCasualsuit04Tshirt: hidden skin showing", "Walk@18", 2, 0.01037),
+    known("MaleCasualsuit03Shirt: hidden skin showing", "Walk@18", 3, 0.03012),
+    known("MaleCasualsuit04Tshirt", "Walk@18", 3, 0.00409),
+    known("MaleCasualsuit04Tshirt: hidden skin showing", "Walk@18", 2, 0.02152),
     known("MaleCasualsuit05Jacket", "TPose", 2, 0.00485),
-    known("MaleCasualsuit05Jacket", "Walk@18", 2, 0.00353),
+    known("MaleCasualsuit05Jacket", "Walk@18", 2, 0.00321),
     known("MaleCasualsuit05Jacket", "rest", 2, 0.00364),
     known("MaleCasualsuit05Jacket: hidden skin showing", "TPose", 3, 0.03880),
-    known("MaleCasualsuit05Jacket: hidden skin showing", "Walk@18", 3, 0.03512),
+    known("MaleCasualsuit05Jacket: hidden skin showing", "Walk@18", 3, 0.05399),
     known("MaleCasualsuit05Jacket: hidden skin showing", "rest", 3, 0.04003),
-    known("MaleCasualsuit06Tshirt", "Walk@18", 3, 0.00930),
+    known("MaleCasualsuit06Tshirt", "Walk@18", 3, 0.00787),
     known("MaleCasualsuit06Tshirt: hidden skin showing", "TPose", 1, 0.00754),
-    known("MaleCasualsuit06Tshirt: hidden skin showing", "Walk@18", 1, 0.01189),
+    known("MaleCasualsuit06Tshirt: hidden skin showing", "Walk@18", 3, 0.01934),
     known("MaleElegantsuit01Jacket", "TPose", 1, 0.03409),
     known("MaleElegantsuit01Jacket", "Walk@18", 3, 0.03482),
     known("MaleElegantsuit01Jacket", "rest", 1, 0.03409),
-    known("MaleElegantsuit01Jacket: hidden skin showing", "Walk@18", 3, 0.01504),
+    known("MaleElegantsuit01Jacket: hidden skin showing", "Walk@18", 3, 0.03292),
     known("MaleWorksuit01Overalls", "TPose", 5, 0.01349),
-    known("MaleWorksuit01Overalls", "Walk@18", 4, 0.01579),
+    known("MaleWorksuit01Overalls", "Walk@18", 5, 0.01578),
     known("MaleWorksuit01Overalls", "rest", 5, 0.01308),
     known("MaleWorksuit01Overalls: hidden skin showing", "TPose", 6, 0.01495),
-    known("MaleWorksuit01Overalls: hidden skin showing", "Walk@18", 6, 0.01918),
+    known("MaleWorksuit01Overalls: hidden skin showing", "Walk@18", 6, 0.01829),
     known("MaleWorksuit01Overalls: hidden skin showing", "rest", 6, 0.01495),
     known("PantsHarem", "TPose", 5, 0.00507),
-    known("PantsHarem", "Walk@18", 5, 0.00681),
+    known("PantsHarem", "Walk@18", 5, 0.00680),
     known("PantsHarem", "rest", 5, 0.00507),
     known("PantsHarem: hidden skin showing", "TPose", 1, 0.01156),
-    known("PantsHarem: hidden skin showing", "Walk@18", 3, 0.02957),
+    known("PantsHarem: hidden skin showing", "Walk@18", 3, 0.02805),
     known("PantsHarem: hidden skin showing", "rest", 1, 0.01156),
     known("PantsWool", "TPose", 1, 0.00135),
-    known("PantsWool", "Walk@18", 3, 0.01324),
+    known("PantsWool", "Walk@18", 3, 0.01226),
     known("PantsWool", "rest", 1, 0.00135),
     known("PoloTShirt", "TPose", 1, 0.00619),
-    known("PoloTShirt", "Walk@18", 3, 0.01230),
+    known("PoloTShirt", "Walk@18", 3, 0.01085),
     known("Shoes02: hidden skin showing", "TPose", 2, 0.00468),
     known("Shoes02: hidden skin showing", "Walk@18", 2, 0.00498),
     known("Shoes02: hidden skin showing", "rest", 2, 0.00468),
@@ -1234,27 +1474,21 @@ const WARDROBE_KNOWN: [Known; 140] = [
     known("Sockslacefrill", "Walk@18", 3, 0.00198),
     known("Sockslacefrill", "rest", 3, 0.00198),
     known("SportsBra", "TPose", 3, 0.00275),
-    known("SportsBra", "Walk@18", 3, 0.00290),
+    known("SportsBra", "Walk@18", 3, 0.00285),
     known("SportsBra", "rest", 3, 0.00276),
     known("SportsBriefs through SweaterFisherman", "TPose", 1, 0.00725),
-    known("SportsBriefs through SweaterFisherman", "Walk@18", 3, 0.00743),
+    known("SportsBriefs through SweaterFisherman", "Walk@18", 3, 0.00741),
     known("SportsBriefs through SweaterFisherman", "rest", 1, 0.00725),
-    known("StockingsFishnetLarge", "Walk@18", 4, 0.00260),
-    known("StockingsFishnetMedium", "Walk@18", 4, 0.00260),
-    known("StockingsFishnetSmall", "Walk@18", 4, 0.00260),
-    known("StockingsWhiteL", "Walk@18", 4, 0.00260),
-    known("StockingsWhiteM", "Walk@18", 4, 0.00260),
-    known("StockingsWhiteS", "Walk@18", 4, 0.00260),
     known("SweaterFisherman", "TPose", 6, 0.00443),
-    known("SweaterFisherman", "Walk@18", 6, 0.02103),
+    known("SweaterFisherman", "Walk@18", 6, 0.02102),
     known("SweaterFisherman", "rest", 5, 0.00376),
     known("TShirtBasicTucked", "TPose", 3, 0.00287),
-    known("TShirtBasicTucked", "Walk@18", 6, 0.00446),
+    known("TShirtBasicTucked", "Walk@18", 6, 0.00369),
     known("TShirtBasicTucked", "rest", 2, 0.00290),
-    known("TankKeyholeNeck", "Walk@18", 5, 0.00564),
+    known("TankKeyholeNeck", "Walk@18", 5, 0.00537),
     known("TankKeyholeNeck: hidden skin showing", "Walk@18", 1, 0.00494),
     known("TurtleneckHalter", "TPose", 6, 0.00997),
-    known("TurtleneckHalter", "Walk@18", 5, 0.00726),
+    known("TurtleneckHalter", "Walk@18", 6, 0.00534),
     known("TurtleneckHalter", "rest", 1, 0.00245),
     known("TurtleneckHalter: hidden skin showing", "TPose", 1, 0.00142),
     known("TurtleneckHalter: hidden skin showing", "Walk@18", 4, 0.00402),

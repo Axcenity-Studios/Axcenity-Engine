@@ -567,6 +567,15 @@ impl EditorApp {
             if ui.add_enabled(editable, duplicate).clicked() && selected.is_some() {
                 self.duplicate_selected();
             }
+            let drop = egui::Button::new(item(ui, icons::ARROW_LINE_DOWN, tr("Drop to Surface")))
+                .shortcut_text(crate::shortcuts::Action::DropToSurface.menu_text(ui.ctx()));
+            if ui
+                .add_enabled(editable, drop)
+                .tip(tr("Drop what's selected straight down onto the surface below it."))
+                .clicked()
+            {
+                self.drop_selection_to_surface();
+            }
             let deletable =
                 selected.is_some_and(|id| tree::check_delete(&self.world, id).is_ok()) && !busy;
             let delete = egui::Button::new(item(ui, icons::TRASH, tr("Delete")))
@@ -609,16 +618,27 @@ impl EditorApp {
             for group in Pane::GROUPS {
                 crate::widgets::menu_button(ui, Some(group.icon), group.label, |ui| {
                     for &pane in group.panes {
-                        let entry = egui::Button::selectable(
-                            self.layout.is_open(pane),
-                            item(ui, pane.icon(), pane.label()),
-                        );
-                        if ui
-                            .add(entry)
-                            .tip(tr("Show or hide it. Drag a panel by its tab to move it."))
-                            .clicked()
-                        {
-                            self.layout.toggle(pane);
+                        // A tool menu shows while its tool is in use,
+                        // over the Scene view or docked, unless it's hidden.
+                        let menu = pane.is_tool_menu();
+                        let shown = if menu {
+                            self.layout.menu_shown(pane)
+                        } else {
+                            self.layout.is_open(pane)
+                        };
+                        let entry =
+                            egui::Button::selectable(shown, item(ui, pane.icon(), pane.label()));
+                        let tip = if menu {
+                            tr("Show or hide it while its tool is in use. Drag it by its name to move it, or onto a panel to dock it there.")
+                        } else {
+                            tr("Show or hide it. Drag a panel by its tab to move it.")
+                        };
+                        if ui.add(entry).tip(tip).clicked() {
+                            if menu {
+                                self.layout.toggle_menu(pane);
+                            } else {
+                                self.layout.toggle(pane);
+                            }
                         }
                     }
                 });

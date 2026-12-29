@@ -94,8 +94,9 @@ def main():
     # The aggregate a little proud where the paste is worn: soft blobs.
     stones = np.clip(filtered(rng, 3.0, 3.0) - 1.3, 0.0, None)
 
-    # Height in millimetres.
-    height = 0.05 * strokes + 0.05 * grain + 0.25 * wave + 0.08 * stones - 0.6 * holes
+    # Height in millimetres. The broad wave is shallow: its swells are
+    # few to a copy, so stronger they make a grid where the map tiles (2026-12-26).
+    height = 0.05 * strokes + 0.05 * grain + 0.1 * wave + 0.08 * stones - 0.6 * holes
 
     dx = (np.roll(height, -1, axis=1) - np.roll(height, 1, axis=1)) / (2.0 * MM)
     dy = (np.roll(height, -1, axis=0) - np.roll(height, 1, axis=0)) / (2.0 * MM)
@@ -104,13 +105,13 @@ def main():
 
     # Colour: the paste a little lighter and smoother than a sidewalk's,
     # the worn aggregate a touch darker and warmer, broad mottle, the
-    # holes dark with dirt.
+    # holes dark with dirt. The mottle faint, like the wave.
     specks = filtered(rng, 0.6, 0.6)
-    mottle = filtered(rng, 70.0, 70.0) + 0.5 * filtered(rng, 220.0, 220.0)
+    mottle = filtered(rng, 70.0, 70.0) + 0.2 * filtered(rng, 220.0, 220.0)
     grey = (
         1.0
         + 0.025 * specks
-        + 0.04 * mottle
+        + 0.02 * mottle
         + 0.012 * np.clip(strokes, -2.5, 2.5)
         - 0.05 * np.clip(stones, 0, 2)
         - 0.35 * holes

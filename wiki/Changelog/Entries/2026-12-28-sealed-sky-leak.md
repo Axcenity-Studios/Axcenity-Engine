@@ -1,0 +1,4 @@
+---
+date: 2026-12-28
+---
+- **A sealed tunnel takes none of the sky** (`scene` `weather/roof_drift.rs` `sky_ray_length`): the weather field's sky rays stopped after 64 units, and in a sealed tunnel longer than that and taller than a low ray rises over it (17 units at 15°), the low rays ended in the air under its roof and counted as sky, so its walls took about 2% of the noon sky from every side and its floor up to 2% (the trains thread's Closed Tunnel). Each ray now goes on until it's a unit over the highest top round it (64 to 1,024 units); nothing small is cut to 0, so a room with a window keeps exactly its share and a tunnel open at one end still fades in from its mouth. Same update cost. Tests `a_sealed_tunnel_lets_no_sky_in`, `a_tunnel_open_at_one_end_takes_the_sky_in_from_it_evenly`, `a_station_under_the_ground_takes_no_sky`, `a_room_walled_thinner_than_a_cell_takes_no_sky`. `docs/rendering/sky.md`.
