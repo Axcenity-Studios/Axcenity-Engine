@@ -4956,6 +4956,10 @@ impl ClassName {
                 // carried into it), Brackets (hung off the wall at its
                 // sill, a seat inside) or None (hung, nothing under it).
                 ("Base", enum_item("PlanBayBase", "Ground")),
+                // Its face under the sill: Auto (plain on brick or stone,
+                // a moulding frame on each face elsewhere), None (plain),
+                // Moulding, or Painted (painted wood panels in frames).
+                ("Panels", enum_item("PlanBayPanels", "Auto")),
                 // Hip (sloping up to the wall), Bell (a hip flaring out at
                 // its foot), Flat, or None (its walls up to the eaves).
                 ("Roof", enum_item("PlanBayRoof", "Hip")),

@@ -167,10 +167,13 @@ fn plan_ghost(
             continue;
         };
         if let Some(real) = pieces.iter().find_map(|piece| {
-            piece.properties.iter().find_map(|(name, value)| match value {
-                Value::Instance(Some(real)) if *name == "Wall" => Some(*real),
-                _ => None,
-            })
+            piece
+                .properties
+                .iter()
+                .find_map(|(name, value)| match value {
+                    Value::Instance(Some(real)) if *name == "Wall" => Some(*real),
+                    _ => None,
+                })
         }) {
             hides.push(real);
             around.push(wall);
@@ -180,7 +183,7 @@ fn plan_ghost(
             label = Some((
                 data.to_world(middle, bay.sill + bay.window_height + 1.2),
                 format!(
-                    "{} × {}",
+                    "{} wide × {} deep",
                     length_text(bay.width.min(on.length())),
                     length_text(bay.depth)
                 ),
@@ -239,6 +242,40 @@ fn plan_ghost(
         warning,
     };
     Some((ghost, scratch))
+}
+
+/// An item's name as words in a sentence: "FrontDoor" as "the front
+/// door", "Window2" as "window 2"; a name with spaces (typed by hand) as
+/// it is.
+fn in_words(name: &str) -> String {
+    if name.is_empty() || name.contains(char::is_whitespace) {
+        return name.to_owned();
+    }
+    let mut words: Vec<String> = Vec::new();
+    let mut last: Option<char> = None;
+    for c in name.chars() {
+        let starts = match last {
+            None => true,
+            Some(l) => {
+                (c.is_uppercase() && !l.is_uppercase())
+                    || (c.is_ascii_digit() != l.is_ascii_digit())
+            }
+        };
+        if starts {
+            words.push(String::new());
+        }
+        words.last_mut().unwrap().extend(c.to_lowercase());
+        last = Some(c);
+    }
+    let numbered = words
+        .last()
+        .is_some_and(|w| w.chars().all(|c| c.is_ascii_digit()));
+    let text = words.join(" ");
+    if numbered {
+        text
+    } else {
+        format!("the {text}")
+    }
 }
 
 /// Whether the new items `ids` in `plan` (read from `world`, the scratch
@@ -305,7 +342,9 @@ fn verdict(world: &World, plan: &Plan, ids: &[InstanceId]) -> Verdict {
                     length_text(room)
                 ));
             }
-            Some(BayMisfit::Overlaps(other)) => return blocked(format!("Overlaps {}", name(other))),
+            Some(BayMisfit::Overlaps(other)) => {
+                return blocked(format!("Overlaps {}", in_words(&name(other))));
+            }
             Some(BayMisfit::TooLow) => {
                 return blocked("No room for its windows under the eaves".to_owned());
             }

@@ -94,6 +94,50 @@ impl BayBase {
     }
 }
 
+/// What a bay's face under its sill shows (`PlanBayPanels`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum BayPanels {
+    /// Plain on a brick or stone wall, a moulding frame on each face
+    /// elsewhere.
+    #[default]
+    Auto,
+    /// Plain: the wall's own finish.
+    None,
+    /// A moulding frame on each face, the wall's finish inside it.
+    Moulding,
+    /// Painted wood panels: a board in the trim's colour on each face with
+    /// a moulding frame round it.
+    Painted,
+}
+
+impl BayPanels {
+    pub const ALL: [BayPanels; 4] = [
+        BayPanels::Auto,
+        BayPanels::None,
+        BayPanels::Moulding,
+        BayPanels::Painted,
+    ];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            BayPanels::Auto => "Auto",
+            BayPanels::None => "None",
+            BayPanels::Moulding => "Moulding",
+            BayPanels::Painted => "Painted",
+        }
+    }
+
+    pub(super) fn of(value: Option<&Value>) -> BayPanels {
+        match value {
+            Some(Value::EnumItem(item)) => BayPanels::ALL
+                .into_iter()
+                .find(|panels| panels.name() == item.item)
+                .unwrap_or_default(),
+            _ => BayPanels::default(),
+        }
+    }
+}
+
 /// A bay's roof (`PlanBayRoof`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum BayRoof {
@@ -147,6 +191,7 @@ pub struct Bay {
     /// A bow's faces.
     pub lights: usize,
     pub base: BayBase,
+    pub panels: BayPanels,
     pub roof: BayRoof,
     /// Its hip's slope, radians.
     pub pitch: f32,
@@ -187,6 +232,9 @@ const MULLION: f32 = 0.2;
 const MOULD: f32 = 0.1;
 const MOULD_PROUD: f32 = 0.05;
 const PANEL_IN: f32 = 0.3;
+/// How proud a painted panel's board stands of its face, under its
+/// frame's moulding.
+const PANEL_BOARD: f32 = 0.035;
 /// Units of face over its windows' heads, under its ceiling.
 const HEAD_GAP: f32 = 0.3;
 /// Units of face over its ceiling: the band its roof sits on.
@@ -1001,6 +1049,14 @@ fn hips(
 fn panels(out: &mut Vec<Block>, faces: &Faces, look: &Look) {
     let bay = &faces.bay;
     let heights = &faces.heights;
+    // Its first face's wall (the house's is first), as all its faces are.
+    let masonry = faces.plan.walls.len() > 1 && super::openings::surrounds::masonry(&faces.plan, 1);
+    let painted = match bay.panels {
+        BayPanels::None => return,
+        BayPanels::Auto if masonry => return,
+        BayPanels::Auto | BayPanels::Moulding => false,
+        BayPanels::Painted => true,
+    };
     let low = match bay.base {
         BayBase::Ground => faces
             .plan
@@ -1043,6 +1099,16 @@ fn panels(out: &mut Vec<Block>, faces: &Faces, look: &Look) {
             Vec3::new(m.x, y, m.y) + out_of * (MOULD_PROUD / 2.0)
         };
         let (width, tall) = (a.distance(b), high - low);
+        // A painted panel: a board under its frame, a little less proud.
+        if painted {
+            out.push(oriented(
+                "BayPanel",
+                face_at(0.5, (low + high) / 2.0) - out_of * (MOULD_PROUD - PANEL_BOARD) / 2.0,
+                (along, Vec3::Y),
+                Vec3::new(width, tall, PANEL_BOARD),
+                look,
+            ));
+        }
         for (center, (x, y), long) in [
             (face_at(0.5, low + MOULD / 2.0), (along, Vec3::Y), width),
             (face_at(0.5, high - MOULD / 2.0), (along, Vec3::Y), width),

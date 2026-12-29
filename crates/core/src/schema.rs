@@ -524,6 +524,10 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
         items: &["Ground", "Brackets", "None"],
     },
     PropertyEnum {
+        name: "PlanBayPanels",
+        items: &["Auto", "None", "Moulding", "Painted"],
+    },
+    PropertyEnum {
         name: "PlanBayRoof",
         items: &["Hip", "Bell", "Flat", "None"],
     },

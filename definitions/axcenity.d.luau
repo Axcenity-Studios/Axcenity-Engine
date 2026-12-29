@@ -9989,6 +9989,8 @@ declare extern type PlanBay extends Instance with
 	Lights: number
 	--- What it stands on (`PlanBayBase`): Ground (the default: its walls down to the ground and the room's floor carried into it), Brackets (hung off the wall at its sill, with a seat inside and brackets under it) or None (hung, a panelled base with nothing under it).
 	Base: any
+	--- What its face under the sill shows (`PlanBayPanels`): Auto (the default: plain on a brick or stone wall, a moulding frame on each face elsewhere), None (plain), Moulding (a frame on each face with the wall's finish inside), or Painted (painted wood panels: a board in the trim's colour inside each frame).
+	Panels: any
 	--- Its roof (`PlanBayRoof`): Hip (the default: sloping up to the wall, flattened to fit under the house's eaves), Bell (a hip whose foot flares out flatter, as copper bells are), Flat, or None (its walls up to the house's soffit, closed with a flat head board).
 	Roof: any
 	--- Degrees its roof rises (30 by default); it comes down where that wouldn't fit under the eaves.

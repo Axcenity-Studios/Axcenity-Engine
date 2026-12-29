@@ -100,9 +100,27 @@ fn its_ghost_says_why_a_bay_cant_go_there_and_a_click_there_adds_nothing() {
     app.history.seal();
     let window = Plan::of(&app.world, plan).unwrap().openings[0].id;
     let name = app.world.get(window).unwrap().name().to_owned();
+    assert!(name.starts_with("Window"), "{name}");
+    let words = name.trim_start_matches("Window");
+    let words = if words.is_empty() {
+        "the window".to_owned()
+    } else {
+        format!("window {words}")
+    };
     assert_eq!(
         reason(&app, plan, wall, 10.0),
-        Some(format!("Overlaps {name}"))
+        Some(format!("Overlaps {words}"))
+    );
+    // A name of its own reads as words too, one typed with spaces as it is.
+    app.world.set_name(window, "FrontDoor").unwrap();
+    assert_eq!(
+        reason(&app, plan, wall, 10.0).as_deref(),
+        Some("Overlaps the front door")
+    );
+    app.world.set_name(window, "Kitchen Window").unwrap();
+    assert_eq!(
+        reason(&app, plan, wall, 10.0).as_deref(),
+        Some("Overlaps Kitchen Window")
     );
     app.plan_action(PlanAction::AddBay {
         plan,

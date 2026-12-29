@@ -628,6 +628,7 @@ pub const LAYOUTS: &[Layout] = &[
                 &[
                     ("Base", tr_key("Base")),
                     ("Knee", tr_key("Base under the sill")),
+                    ("Panels", tr_key("Under the sill")),
                     ("Sill", tr_key("Sill above the floor")),
                     ("WindowHeight", tr_key("Window height")),
                     ("MatchHouseWindows", tr_key("Windows like the house's")),

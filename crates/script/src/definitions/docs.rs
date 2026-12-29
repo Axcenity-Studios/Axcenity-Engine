@@ -6751,6 +6751,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::PlanBay,
+        "Panels",
+        "What its face under the sill shows (`PlanBayPanels`): Auto (the default: plain on a brick or stone wall, a moulding frame on each face elsewhere), None (plain), Moulding (a frame on each face with the wall's finish inside), or Painted (painted wood panels: a board in the trim's colour inside each frame).",
+    ),
+    (
+        ClassName::PlanBay,
         "Roof",
         "Its roof (`PlanBayRoof`): Hip (the default: sloping up to the wall, flattened to fit under the house's eaves), Bell (a hip whose foot flares out flatter, as copper bells are), Flat, or None (its walls up to the house's soffit, closed with a flat head board).",
     ),

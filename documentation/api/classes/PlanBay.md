@@ -78,6 +78,14 @@ PlanBay.Base: any
 
 What it stands on (`PlanBayBase`): Ground (the default: its walls down to the ground and the room's floor carried into it), Brackets (hung off the wall at its sill, with a seat inside and brackets under it) or None (hung, a panelled base with nothing under it).
 
+#### Panels
+
+```luau
+PlanBay.Panels: any
+```
+
+What its face under the sill shows (`PlanBayPanels`): Auto (the default: plain on a brick or stone wall, a moulding frame on each face elsewhere), None (plain), Moulding (a frame on each face with the wall's finish inside), or Painted (painted wood panels: a board in the trim's colour inside each frame).
+
 #### Roof
 
 ```luau

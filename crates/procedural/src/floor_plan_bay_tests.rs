@@ -197,6 +197,46 @@ fn a_roofless_bay_closes_against_the_soffit_and_a_hung_one_stands_off_the_ground
 }
 
 #[test]
+fn a_bay_on_brick_is_plain_brick_under_its_sill_unless_painted_panels_are_asked_for() {
+    let base = |panels: &str, brick: bool| {
+        let (mut world, plan, _, id) =
+            house(BayShape::Box, &[("Panels", item("PlanBayPanels", panels))]);
+        if brick {
+            world
+                .set_property(plan, "Cladding", Value::Bool(true))
+                .unwrap();
+            world
+                .set_property(
+                    plan,
+                    "CladdingMaterial",
+                    Value::Material(axcenity_core::Material::Brick),
+                )
+                .unwrap();
+        }
+        let (p, layout) = read(&world, plan);
+        let bay = p.bays.iter().find(|b| b.id == id).unwrap();
+        bay_blocks(&p, &layout, bay)
+    };
+    let panels = |blocks: &[Block]| named(blocks, "BayPanel").count();
+    // A box's three faces, each a frame of four mouldings.
+    assert_eq!(
+        panels(&base("Auto", false)),
+        12,
+        "a frame on each face off brick"
+    );
+    assert_eq!(panels(&base("Auto", true)), 0, "plain brick");
+    assert_eq!(panels(&base("None", false)), 0);
+    assert_eq!(panels(&base("Moulding", true)), 12);
+    // Painted: a board under each frame.
+    let painted = base("Painted", true);
+    assert_eq!(panels(&painted), 15);
+    let boards = named(&painted, "BayPanel")
+        .filter(|b| b.size.x > 1.0 && b.size.y > 1.0)
+        .count();
+    assert_eq!(boards, 3);
+}
+
+#[test]
 fn a_bell_roof_flares_at_its_foot_with_rolled_hips() {
     let bell = blocks_of(
         BayShape::Angled,

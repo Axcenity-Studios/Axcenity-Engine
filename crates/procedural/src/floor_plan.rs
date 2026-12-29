@@ -72,7 +72,7 @@ mod undersides;
 mod vents;
 mod wall_fixtures;
 mod wall_sides;
-pub use bays::{Bay, BayBase, BayMisfit, BayRoof, BayShape, bay_blocks, bay_misfit};
+pub use bays::{Bay, BayBase, BayMisfit, BayPanels, BayRoof, BayShape, bay_blocks, bay_misfit};
 pub use brackets::Brackets;
 pub use canopies::{AWNING_CANVAS, Canopy, CanopyStyle, Valance};
 pub use chimneys::{Chimney, chimney_blocks, chimney_footprint};
@@ -982,6 +982,7 @@ impl Plan {
                     side_angle: number(item, "SideAngle", 45.0).clamp(15.0, 90.0).to_radians(),
                     lights: number(item, "Lights", 5.0).clamp(3.0, 9.0).round() as usize,
                     base: BayBase::of(item.property("Base")),
+                    panels: bays::BayPanels::of(item.property("Panels")),
                     roof: BayRoof::of(item.property("Roof")),
                     pitch: number(item, "RoofPitch", 30.0).clamp(5.0, 60.0).to_radians(),
                     covering: (!flag(item, "MatchHouseRoof", true))
