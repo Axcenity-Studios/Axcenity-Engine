@@ -397,6 +397,14 @@ impl FoliageInstance {
         Vector3::new(x / length, y / length, z / length)
     }
 
+    /// True when this is the plant `spot` stands for: the same source at
+    /// the same sample, within a thousandth of a sample.
+    pub fn is_at(&self, spot: &RemovedPlant) -> bool {
+        self.source == spot.source
+            && (self.x - spot.x).abs() <= SAME_SPOT
+            && (self.z - spot.z).abs() <= SAME_SPOT
+    }
+
     /// True when this instance's sample sits inside `rect` (end excluded).
     pub fn in_rect(&self, rect: SampleRect) -> bool {
         self.x >= rect.x0 as f32
@@ -457,6 +465,24 @@ fn sample_bytes(
         + std::mem::size_of_val(mown)
 }
 
+/// A spot where a scatter rule placed a plant that was then deleted or
+/// moved by hand in the editor (select plants in the Scene view, Paul
+/// 2026-12-29). The rules leave the spot empty from then on, however often
+/// they run again; a moved plant lives on as painted foliage. Saved with the
+/// terrain (`removed-plants.json`).
+#[derive(Clone, Debug, PartialEq)]
+pub struct RemovedPlant {
+    pub source: FoliageSource,
+    /// The sample it stood on (as [`FoliageInstance::x`] and `z`).
+    pub x: f32,
+    pub z: f32,
+}
+
+/// How near (in samples) a generated plant has to be to a [`RemovedPlant`]
+/// to be the plant it stands for. Rules place the same plant on the same
+/// spot to the last bit, so this only has to be above rounding.
+const SAME_SPOT: f32 = 1e-3;
+
 /// What a terrain's scatter rules placed in one chunk, and the key of the
 /// inputs it was made from (0: never made). Shared, so copying a terrain
 /// doesn't copy every generated plant.
@@ -475,6 +501,11 @@ pub struct TerrainData {
     heights: Vec<f32>,
     paint: Vec<PaintWeights>,
     foliage: Vec<FoliageInstance>,
+    /// Spots the scatter rules leave empty: their plants were deleted or
+    /// moved by hand.
+    removed: Vec<RemovedPlant>,
+    /// Bumped each time `removed` changes, so the rules run again.
+    removed_version: u64,
     /// One flag a sample, row by row: the cell from it to +X and +Z is cut
     /// out. Empty while the terrain has never had a hole.
     holes: Vec<bool>,
@@ -525,6 +556,8 @@ impl Clone for TerrainData {
             heights: self.heights.clone(),
             paint: self.paint.clone(),
             foliage: self.foliage.clone(),
+            removed: self.removed.clone(),
+            removed_version: self.removed_version,
             holes: self.holes.clone(),
             water: self.water.clone(),
             grass: self.grass.clone(),
@@ -624,6 +657,8 @@ impl TerrainData {
             heights,
             paint,
             foliage: Vec::new(),
+            removed: Vec::new(),
+            removed_version: 0,
             holes: Vec::new(),
             water: Vec::new(),
             grass: Vec::new(),
@@ -783,6 +818,66 @@ impl TerrainData {
     /// [`revision`](Self::revision) are.
     pub fn generated_collide_version(&self) -> u64 {
         self.generated_collide_version
+    }
+
+    /// The spots the scatter rules leave empty because their plants were
+    /// deleted or moved by hand.
+    pub fn removed_plants(&self) -> &[RemovedPlant] {
+        &self.removed
+    }
+
+    /// Changes each time [`removed_plants`](Self::removed_plants) does.
+    pub fn removed_version(&self) -> u64 {
+        self.removed_version
+    }
+
+    /// Takes the generated plant `instance` away for good: the rules leave
+    /// its spot empty from then on, and it's gone from the generated lists
+    /// at once. Counts as an edit (it's saved). Returns false if the spot
+    /// was already taken away.
+    pub fn remove_generated(&mut self, instance: &FoliageInstance) -> bool {
+        let spot = RemovedPlant {
+            source: instance.source.clone(),
+            x: instance.x,
+            z: instance.z,
+        };
+        if self.removed.iter().any(|known| instance.is_at(known)) {
+            return false;
+        }
+        for chunk in &mut self.generated {
+            if chunk.instances.iter().any(|plant| plant.is_at(&spot)) {
+                let kept: Vec<FoliageInstance> = chunk
+                    .instances
+                    .iter()
+                    .filter(|plant| !plant.is_at(&spot))
+                    .cloned()
+                    .collect();
+                if instance.collide {
+                    self.generated_collide_version += 1;
+                }
+                chunk.instances = kept.into();
+                self.generated_version += 1;
+            }
+        }
+        self.removed.push(spot);
+        self.removed_version += 1;
+        self.revision += 1;
+        true
+    }
+
+    /// Lets the rules place plants on every spot again. Counts as an edit.
+    pub fn clear_removed_plants(&mut self) {
+        if !self.removed.is_empty() {
+            self.removed.clear();
+            self.removed_version += 1;
+            self.revision += 1;
+        }
+    }
+
+    /// Puts loaded removed spots on this terrain without counting as an edit.
+    pub fn load_removed_plants(&mut self, removed: Vec<RemovedPlant>) {
+        self.removed = removed;
+        self.removed_version += 1;
     }
 
     /// Puts loaded foliage on this terrain without counting as an edit.
@@ -1252,6 +1347,10 @@ impl TerrainData {
         self.mown.clone_from(&other.mown);
         self.foliage.clone_from(&other.foliage);
         self.generation.clone_from(&other.generation);
+        // What the ground was under its roads goes with the ground: a new
+        // landscape keeping the old one's would lay a strip of the old
+        // ground back into it when a road came off.
+        self.kept.clone_from(&other.kept);
         let chunks = chunk_count(self.size_x) * chunk_count(self.size_z);
         let next = self.newest_version() + 1;
         self.height_versions = vec![next; chunks];
@@ -1261,6 +1360,37 @@ impl TerrainData {
         self.generated = vec![GeneratedChunk::default(); chunks];
         self.generated_version += 1;
         self.revision += 1;
+    }
+
+    /// Lays what was on `old`'s ground onto this landscape, keeping this
+    /// one's heights: its painted materials (with `paint`), holes, painted
+    /// grass, mowing and painted plants and trees (which stand on whatever
+    /// ground is under them). `old` is resampled first if its samples
+    /// differ. The painted water isn't taken: it filled the old ground's
+    /// hollows. For a new landscape that keeps what was put on the old one
+    /// (the Generate tool's Keep).
+    pub fn take_surface_from(&mut self, old: &TerrainData, paint: bool) {
+        let resampled;
+        let old = if old.size() == self.size() {
+            old
+        } else {
+            match old.resampled(self.size_x, self.size_z) {
+                Ok(data) => {
+                    resampled = data;
+                    &resampled
+                }
+                Err(_) => return,
+            }
+        };
+        if paint {
+            self.paint.clone_from(&old.paint);
+        }
+        self.load_holes(old.holes.clone());
+        self.load_grass(old.grass.clone());
+        self.load_mown(old.mown.clone());
+        self.foliage.clone_from(&old.foliage);
+        let all = self.bounds();
+        self.touch(all, false, true);
     }
 
     /// The same landscape with `size_x` × `size_z` samples, blended from

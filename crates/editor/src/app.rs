@@ -128,6 +128,7 @@ mod phases;
 mod photo_match;
 mod plan_pick;
 mod plan_tool_icons;
+mod plant_selection;
 mod plugins;
 mod prefabs;
 mod probe_bake;
@@ -369,6 +370,9 @@ pub struct EditorApp {
     /// Every selected Instance, in the order they were added. The viewport and
     /// Explorer highlight all of them. Ctrl toggles; Shift extends.
     selection: Vec<InstanceId>,
+    /// The plants selected on terrains, beside `selection`
+    /// (`app/plant_selection.rs`).
+    plants: plant_selection::PlantSelection,
     /// Background work shown on the status bar (V22), set at the end of
     /// each frame by `place_busy`.
     status_busy: Option<toast::Busy>,
@@ -1548,6 +1552,7 @@ impl EditorApp {
             physics_drop: Default::default(),
             selected: None,
             selection: Vec::new(),
+            plants: Default::default(),
             status_busy: None,
             recent_selections: (0, Vec::new()),
             lod_preview: None,
@@ -2560,6 +2565,7 @@ impl EditorApp {
         let ctx = &ui.ctx().clone();
         color_palette::install(ctx, &self.colors);
         style_pictures::keep_gpu(ctx, render_state);
+        self.plants_frame();
         // The Assets panel draws its 3D tiles' pictures and live views on it.
         if self.asset_browser.render_state.is_none() {
             self.asset_browser.render_state = render_state.cloned();
@@ -3004,16 +3010,27 @@ impl EditorApp {
             let dropped = clicked
                 .part
                 .is_some_and(|part| self.material_dropper_clicked(part));
-            if !dropped && !(self.tool == Tool::Select && self.junction_clicked(&clicked)) {
+            if let Some(plant) = clicked.plant {
                 self.picked_junction = None;
+                self.select_plant_clicked(plant, clicked.modifiers);
+            } else if !dropped && !(self.tool == Tool::Select && self.junction_clicked(&clicked)) {
+                self.picked_junction = None;
+                self.plants_part_clicked(clicked.modifiers);
                 self.select_clicked(clicked.part, clicked.modifiers, None, clicked.keep_group);
+                self.plants_follow_selection();
             }
             // The panels were already drawn this frame, so draw again to
             // show the new selection there.
             ctx.request_repaint();
         }
         if let Some(boxed) = output.boxed.take() {
+            let (plants, mode) = (boxed.plants.clone(), boxed.mode);
             self.select_boxed(boxed);
+            self.select_boxed_plants(plants, mode);
+            ctx.request_repaint();
+        }
+        if let Some(drag) = output.plant_drag.take() {
+            self.drag_plants(drag);
             ctx.request_repaint();
         }
         if let Some(pointer) = output.terrain.take() {
@@ -3480,6 +3497,8 @@ mod plan_print_tests;
 mod plan_sketch_tests;
 #[cfg(test)]
 mod plan_tool_icon_tests;
+#[cfg(test)]
+mod plant_selection_tests;
 #[cfg(test)]
 mod play_tests;
 #[cfg(test)]

@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "editor"
+title = "Garage doors have a slim trim in their own colour"
+details = "A floor plan's garage door is now framed by a slim painted mould in the door's own colour, as real garage doors are, instead of the deep wooden casing of a house door."
+features = ["editor.floor-plans"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"
