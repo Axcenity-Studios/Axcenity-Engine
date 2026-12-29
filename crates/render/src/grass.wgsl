@@ -698,10 +698,15 @@ const GRASS_LAWN_OVER: f32 = 0.1;
 // `blade` by a part that keeps the grass off (`grass_edge_in`): none if
 // its foot is under it, and a lawn's (`lawn`) leaning out over its edge,
 // no farther than `GRASS_LAWN_OVER`.
-fn by_a_part(blade_in: GrassBlade, lawn: f32) -> GrassBlade {
+fn by_a_part(blade_in: GrassBlade, lawn: f32, plant_root: vec2<f32>) -> GrassBlade {
     var blade = blade_in;
-    // A flower's or a seed head's foot is up on its stem.
+    // A flower's or a seed head's foot is up on its stem: it goes with its
+    // stem, by the plant's root (it was kept, floating with no stem, over
+    // the ground under a tree's box).
     if blade.profile == PROFILE_HEAD || blade.profile == PROFILE_PETALS {
+        if grass_edge_in(grass_edge, plant_root) < GRASS_EDGE_FOOT {
+            blade.width = 0.0;
+        }
         return blade;
     }
     let foot = blade.root.xz;
@@ -789,7 +794,7 @@ fn vs_grass(@builtin(vertex_index) vertex: u32, @builtin(instance_index) instanc
     }
     let height = grass_field.shape.x * tall * fade;
     var blade = tuft_blade(tuft.root, tuft.packed, k, shape.x, height, widen, lawn, edge);
-    blade = by_a_part(blade, lawn);
+    blade = by_a_part(blade, lawn, tuft.root.xz);
     // Under lying snow (`grass_under_snow`): pressed over toward lying
     // flat, shorter for it, dead and straw-coloured, and not drawn where
     // it's matted down or lies wholly under the snow's surface.
