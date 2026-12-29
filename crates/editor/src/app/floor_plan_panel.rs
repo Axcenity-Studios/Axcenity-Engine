@@ -224,7 +224,6 @@ fn step_id() -> egui::Id {
 }
 
 /// The step the panel shows now.
-#[cfg(test)]
 pub(crate) fn shown_step(ctx: &egui::Context) -> Step {
     ctx.data(|d| d.get_temp::<StepState>(step_id()))
         .unwrap_or_default()

@@ -241,26 +241,21 @@ pub const LAYOUTS: &[Layout] = &[
     },
     Layout {
         class: ClassName::PlanWall,
-        sections: &[
-            (
-                tr_key("Wall"),
-                &[
-                    ("Height", tr_key("Height")),
-                    ("Thickness", tr_key("Thickness")),
-                    ("Rise", tr_key("Top rises by")),
-                ],
-            ),
-            (
-                tr_key("Wall finishes"),
-                &[
-                    ("OutsideFinish", tr_key("Outside finish")),
-                    ("OutsideFinishColor", tr_key("Outside tint")),
-                    ("InsideFinish", tr_key("Inside finish")),
-                    ("InsideFinishColor", tr_key("Inside tint")),
-                ],
-            ),
-        ],
+        sections: &[(
+            tr_key("Wall"),
+            &[
+                ("Height", tr_key("Height")),
+                ("Thickness", tr_key("Thickness")),
+                ("Rise", tr_key("Top rises by")),
+            ],
+        )],
+        // The finish tiles lead Properties for selected walls
+        // (`app/wall_finishes.rs`); these are the same values as rows.
         advanced: &[
+            ("OutsideFinish", tr_key("Outside finish")),
+            ("OutsideFinishColor", tr_key("Outside tint")),
+            ("InsideFinish", tr_key("Inside finish")),
+            ("InsideFinishColor", tr_key("Inside tint")),
             ("Start", tr_key("Start point")),
             ("End", tr_key("End point")),
         ],
