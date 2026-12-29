@@ -122,7 +122,17 @@ impl EditorApp {
                 .show(ui, |ui| self.intersection_section(ui, junction, true));
             return;
         }
-        let intersection_card = junction.as_ref().map(|junction| self.intersection_card_for(junction));
+        // Plants on terrains alone selected: the Plant panel
+        // (`app/plant_selection.rs`), in place of "Nothing selected".
+        if editing && self.selection.is_empty() && !self.plants.picked.is_empty() {
+            egui::ScrollArea::vertical()
+                .auto_shrink(false)
+                .show(ui, |ui| self.plant_panel(ui));
+            return;
+        }
+        let intersection_card = junction
+            .as_ref()
+            .map(|junction| self.intersection_card_for(junction));
         let mut intersection_action = None;
         // Over the Sequencer's preview, what it shows; a change there is
         // tried on it (`sequence_edit`).
@@ -1552,6 +1562,7 @@ impl EditorApp {
         let sketch = self.sketch_editing();
         let others = self.team_selections();
         let has_sequence = sequence.is_some();
+        let plants_shown = !self.playing();
         let mut output = egui::CentralPanel::default()
             .frame(egui::Frame::NONE)
             .show(ui, |ui| match render_state {
@@ -1573,6 +1584,11 @@ impl EditorApp {
                             assets: &self.assets,
                             selected: self.selected,
                             selection: &self.selection,
+                            plants: if plants_shown {
+                                &self.plants.picked
+                            } else {
+                                &[]
+                            },
                             tool,
                             snap: self.snap,
                             modes: self.modes,
