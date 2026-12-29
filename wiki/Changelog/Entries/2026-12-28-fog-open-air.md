@@ -1,0 +1,4 @@
+---
+date: 2026-12-28
+---
+- **The world's fog stays out of sealed spaces** (`render` `fog.wgsl` `fogged_open`, `volumetric_fog.wgsl` `air_sky_open`): the outdoor fog and distance haze filled a sealed metro station as thick as outside, and at Ultra the volumetric grid lit it by the open sky wherever no light probes stood (it never read the weather field), so the vault glowed blue-white down its length (the trains thread's PC run: fog off, it was neutral). Both are now only as thick as the weather field says the air is open to the sky: none in a sealed tunnel or station, thinning in from a tunnel's mouth, their light and what they take away alike. A mist placed inside (a fog volume) keeps its density and its lamp light. Test `the_worlds_fog_stays_out_of_a_sealed_space_and_a_mist_placed_there_doesnt`. `docs/rendering/fog.md`.

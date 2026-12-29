@@ -1718,8 +1718,9 @@ fn lit_pixel(
     if see_through && !solid && standard {
         let specular = see_through_specular(in.world_position, geometric, shaded.normal,
             in.clip_position.xy, shaded.base_color, metalness, roughness, occlusion, dielectric);
-        reflected = fogged(frame.fog, eye, in.world_position, specular)
-            - fogged(frame.fog, eye, in.world_position, vec3<f32>(0.0));
+        let open = haze_open();
+        reflected = fogged_open(frame.fog, eye, in.world_position, specular, open)
+            - fogged_open(frame.fog, eye, in.world_position, vec3<f32>(0.0), open);
     }
     return vec4<f32>(seen * alpha + reflected * (1.0 - alpha), alpha);
 }
