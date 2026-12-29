@@ -229,29 +229,30 @@ fn fog_transmittance(fog: Fog, eye: vec3<f32>, dir: vec3<f32>, distance: f32) ->
 // height fog's own light (by how open the air is) and the dust's, so those
 // are left out here.
 fn fogged(fog: Fog, eye: vec3<f32>, position: vec3<f32>, color: vec3<f32>) -> vec3<f32> {
+    return fogged_open(fog, eye, position, color, 1.0);
+}
+
+// `fogged`, with the world's fog and distance haze only `open` (0 to 1) as
+// thick: the share of the way that's out in the open air, where the sky
+// lights it (`haze_open`). Both are the open air's: inside a sealed tunnel
+// or station there's none of either, neither the light they scatter nor
+// what they take away. The boxes of dust (a mist placed inside) take light
+// away all the same; only their flat light, the open sky's and the sun's
+// with nothing in the way, is held to `open`. Until 2026-12-28 only the
+// light was (since 2026-12-24) and a sealed station's far end went on
+// fading, into the dark, as thick as outside.
+fn fogged_open(fog: Fog, eye: vec3<f32>, position: vec3<f32>, color: vec3<f32>, open: f32) -> vec3<f32> {
     if fog.color.w == 0.0 && fog.air_extinction.w < 0.5 {
         return color;
     }
     let to = position - eye;
     let distance = length(to);
     let dir = to / max(distance, 1e-4);
-    let hazed = air_hazed(fog, dir, distance, color);
+    let hazed = air_hazed_open(fog, dir, distance, color, open);
     if fog.color.w == 0.0 {
         return hazed;
     }
-    return fogged_along(fog, eye, dir, distance, hazed);
-}
-
-// `fogged`, with only `open` (0 to 1) of the light the air and fog scatter
-// toward the eye along the way: what's lost on the way is lost all the
-// same. `fogged` is the color times what gets through plus that light, so
-// the light is what it gives black.
-fn fogged_open(fog: Fog, eye: vec3<f32>, position: vec3<f32>, color: vec3<f32>, open: f32) -> vec3<f32> {
-    let seen = fogged(fog, eye, position, color);
-    if open >= 1.0 {
-        return seen;
-    }
-    return seen - (1.0 - open) * fogged(fog, eye, position, vec3<f32>(0.0));
+    return fogged_along_open(fog, eye, dir, distance, hazed, open);
 }
 
 // The sky's light just above the horizon looking along `dir`, between the
@@ -273,21 +274,34 @@ fn air_light(dir: vec3<f32>) -> vec3<f32> {
 // paler and, far enough, melt into the sky behind them. Unlike the height
 // fog it's in the sky's own colors, through the air's own thickness.
 fn air_hazed(fog: Fog, dir: vec3<f32>, distance: f32, color: vec3<f32>) -> vec3<f32> {
+    return air_hazed_open(fog, dir, distance, color, 1.0);
+}
+
+// `air_hazed` through air only `open` as thick (`fogged_open`).
+fn air_hazed_open(fog: Fog, dir: vec3<f32>, distance: f32, color: vec3<f32>, open: f32) -> vec3<f32> {
     if fog.air_extinction.w < 0.5 {
         return color;
     }
-    let through = exp(-fog.air_extinction.rgb * distance);
+    let through = mix(vec3<f32>(1.0), exp(-fog.air_extinction.rgb * distance), open);
     return color * through + air_light(dir) * (1.0 - through);
 }
 
 // `fogged` for what's `distance` units along `dir` (normalized) from `eye`.
 fn fogged_along(fog: Fog, eye: vec3<f32>, dir: vec3<f32>, distance: f32, color: vec3<f32>) -> vec3<f32> {
+    return fogged_along_open(fog, eye, dir, distance, color, 1.0);
+}
+
+// `fogged_along` with the world's fog only `open` as thick (`fogged_open`).
+fn fogged_along_open(fog: Fog, eye: vec3<f32>, dir: vec3<f32>, distance: f32, color: vec3<f32>,
+    open: f32) -> vec3<f32> {
     if fog.color.w == 0.0 {
         return color;
     }
-    let through = fog_transmittance(fog, eye, dir, distance);
+    // Taking away `open` of what the fog would is its transmittance's
+    // `mix` toward 1; what it scatters in shrinks with it.
+    let through = mix(1.0, fog_transmittance(fog, eye, dir, distance), open);
     let reach = min(fog.height.w, distance);
-    let near = select(1.0, fog_transmittance(fog, eye, dir, reach), reach > 0.0);
+    let near = select(1.0, mix(1.0, fog_transmittance(fog, eye, dir, reach), open), reach > 0.0);
     var light = fog.color.rgb * max(select(1.0, near, fog.distance.w > 0.5) - through, 0.0);
     if any(fog.sun.rgb > vec3<f32>(0.0)) {
         light += fog.sun.rgb * fog_phase(dir, fog.sun_direction.xyz, fog.sun.w) * max(near - through, 0.0);
@@ -332,7 +346,7 @@ fn fogged_along(fog: Fog, eye: vec3<f32>, dir: vec3<f32>, distance: f32, color: 
         let beyond = clamp((span.y - max(span.x, fog.height.w)) / (span.y - span.x), 0.0, 1.0);
         if beyond > 0.0 {
             let sun = b.sun.rgb * fog_phase(dir, fog.sun_direction.xyz, b.params.y);
-            seen += (b.ambient.rgb + sun) * (1.0 - dust_through) * beyond;
+            seen += (b.ambient.rgb + sun) * (1.0 - dust_through) * beyond * open;
         }
     }
     return seen;

@@ -816,3 +816,100 @@ fn far_parts_turn_bluer_and_paler_in_the_atmospheres_air_with_no_fog() {
         "the far block is bluer than it is red: {far:?}"
     );
 }
+
+/// A weather field over the whole view (4-unit cells, 256 units across)
+/// whose every cell is under a roof 200 units up that lets none of the sky
+/// in: a sealed tunnel or station round the camera.
+fn sealed_field() -> std::sync::Arc<crate::WeatherField> {
+    let size = 64u32;
+    std::sync::Arc::new(crate::WeatherField {
+        origin: [-128.0, -128.0],
+        cell_size: 4.0,
+        size,
+        cells: vec![[200.0, 0.0, 0.0, 0.0]; (size * size) as usize],
+        prints: None,
+        far: None,
+        shelter: None,
+    })
+}
+
+/// The world's fog is the open air's, lit by the sky: where the weather
+/// field says the sky can't reach (a sealed tunnel or station) there's none
+/// of it, neither its light nor what it takes away, with or without
+/// volumetric fog; a mist placed there (a box of dust) still thickens the
+/// air. Until 2026-12-28 the outdoor fog filled a sealed metro station as
+/// thick as outside and, at Ultra, lit by the open sky, so it glowed
+/// blue-white down its length (the trains thread's PC run: with fog off
+/// the vault was neutral).
+#[test]
+fn the_worlds_fog_stays_out_of_a_sealed_space_and_a_mist_placed_there_doesnt() {
+    let Some((device, queue)) = test_device() else {
+        eprintln!("skipped: no graphics adapter on this machine");
+        return;
+    };
+    let wall_at = Vec3::new(20.0, 0.0, -80.0);
+    let list_with = |fog: Fog, sealed: bool| {
+        let mut list = list_of(vec![red_block(
+            Vec3::new(0.0, 0.0, -80.0),
+            Vec3::new(200.0, 100.0, 1.0),
+        )]);
+        list.sun.direction = Vec3::new(0.0, 1.0, -0.3);
+        // A lit blue sky, for the fog to take its light from.
+        list.sky = Sky {
+            top_color: [0.35, 0.5, 0.8],
+            horizon_color: [0.7, 0.75, 0.85],
+            ground_color: [0.1; 3],
+            environment_intensity: 0.5,
+            image: None,
+            ..Sky::default()
+        };
+        list.fog = fog;
+        list.weather_field = sealed.then(sealed_field);
+        list
+    };
+    let grey_fog = Fog {
+        color: Some([0.8; 3]),
+        density: 0.04,
+        height: 100.0,
+        falloff: 50.0,
+        ..Fog::default()
+    };
+    let mut renderer = TextureRenderer::new(&device, &queue, SIZE, SIZE);
+    for volumetric in [true, false] {
+        renderer.set_graphics(&ultra(volumetric));
+        let mut seen = |list: &DrawList| {
+            for _ in 0..3 {
+                renderer.render(list).unwrap();
+            }
+            pixel_at(&renderer.read_pixels(), screen_of(list, wall_at)).map(u32::from)
+        };
+        let clear = seen(&list_with(Fog::default(), true));
+        let foggy = seen(&list_with(grey_fog, false));
+        let sealed = seen(&list_with(grey_fog, true));
+        let misty = seen(&list_with(
+            Fog {
+                dust: crate::DustBoxes::one(dust_box(-60.0, 60.0)),
+                ..grey_fog
+            },
+            true,
+        ));
+        eprintln!(
+            "volumetric {volumetric}: the wall clear {clear:?}, in the open fog {foggy:?}, \
+             sealed in it {sealed:?}, sealed with a mist {misty:?}"
+        );
+        assert!(
+            foggy[1] > clear[1] + 30 && foggy[0] + 20 < clear[0],
+            "the open air's fog hides the wall (volumetric {volumetric}): {foggy:?} against {clear:?}"
+        );
+        for channel in 0..3 {
+            assert!(
+                sealed[channel].abs_diff(clear[channel]) <= 4,
+                "the world's fog in a sealed space (volumetric {volumetric}): {sealed:?} against {clear:?}"
+            );
+        }
+        assert!(
+            misty[0] + 30 < sealed[0],
+            "the mist placed in the sealed space (volumetric {volumetric}): {misty:?} against {sealed:?}"
+        );
+    }
+}
