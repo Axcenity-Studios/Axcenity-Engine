@@ -9,6 +9,7 @@ mod menus;
 mod panes;
 mod ribbon_menus;
 mod toolbar;
+mod transport;
 mod windows;
 
 pub(super) use menus::HISTORY_ROWS;

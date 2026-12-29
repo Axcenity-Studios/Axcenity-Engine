@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "terrain"
+title = "The Generate tool previews as you change it, keeps your settings and generates again over a finished terrain"
+details = "In the Terrain Studio's Generate tool, every moved setting and every picked world now shows a new preview after a short pause, without pressing Preview first. Picking a world fills the Landscape settings once, so changes made after stay instead of snapping back. Generate keeps the terrain's own size, and Apply can always generate again over a generated terrain as one undo step: On the old ground chooses whether its paint, holes, painted plants and grass are kept and its roads laid again on the new ground, or the new landscape starts bare."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

@@ -13,7 +13,7 @@
 //! a click adds or takes away). The filter (`box_filter.rs`) chooses which
 //! kinds it picks up, and whether it needs them wholly inside.
 
-use super::box_filter::kind_of;
+use super::box_filter::{BoxKind, kind_of};
 use super::*;
 
 /// Points the mouse must move before a box selects anything, so a
@@ -59,6 +59,10 @@ impl BoxMode {
 pub struct BoxSelected {
     /// What it picked, each once.
     pub ids: Vec<InstanceId>,
+    /// The plants on terrains it reached, while the filter keeps Plants
+    /// (`axcenity_scene::plants_in_screen_box`; worked out only as it's
+    /// let go, as a forest can hold hundreds of thousands).
+    pub plants: Vec<axcenity_scene::PlantRef>,
     pub mode: BoxMode,
 }
 
@@ -90,6 +94,7 @@ impl Viewport {
         response: &egui::Response,
         screen: &Screen,
         world: &World,
+        assets: &Assets,
         overlays: OverlayToggles,
         plain: bool,
         empty: bool,
@@ -179,7 +184,8 @@ impl Viewport {
             return (true, None);
         }
         let ids = self.boxed(world, screen, area, overlays);
-        (true, Some(BoxSelected { ids, mode }))
+        let plants = self.boxed_plants(world, assets, screen, area);
+        (true, Some(BoxSelected { ids, plants, mode }))
     }
 
     /// The box being dragged, on screen, to draw.
@@ -302,6 +308,31 @@ impl Viewport {
                     .any(|&other| other != id && world.is_descendant_of(other, id))
         });
         picked
+    }
+
+    /// The plants on terrains the screen box `area` reaches (or holds
+    /// wholly, with the filter's Wholly inside), while the filter keeps
+    /// Plants.
+    pub(super) fn boxed_plants(
+        &self,
+        world: &World,
+        assets: &Assets,
+        screen: &Screen,
+        area: egui::Rect,
+    ) -> Vec<axcenity_scene::PlantRef> {
+        if !self.box_filter.allows(BoxKind::Plants) {
+            return Vec::new();
+        }
+        let corners = [
+            area.left_top(),
+            area.right_top(),
+            area.right_bottom(),
+            area.left_bottom(),
+        ]
+        .map(|corner| screen.ray(corner));
+        axcenity_scene::plants_in_screen_box(world, assets, corners, self.box_filter.whole, |id| {
+            self.unpickable(world, id)
+        })
     }
 
     /// The parts a box must hold for `id` to be wholly inside: itself if

@@ -764,6 +764,7 @@ fn box_frame_focused(
                     &response,
                     &screen,
                     world,
+                    &axcenity_assets::Assets::default(),
                     OverlayToggles::default(),
                     plain.is_some(),
                     plain == Some(true) && response.drag_started(),
@@ -856,6 +857,7 @@ fn a_ctrl_alt_drag_box_selects_the_parts_it_reaches_instead_of_orbiting() {
         boxed,
         Some(BoxSelected {
             ids: vec![part],
+            plants: Vec::new(),
             mode: BoxMode::Replace,
         })
     );
@@ -974,6 +976,7 @@ fn a_plain_drag_from_empty_space_with_the_select_tool_draws_a_box() {
         boxed,
         Some(BoxSelected {
             ids: vec![part],
+            plants: Vec::new(),
             mode: BoxMode::Replace,
         })
     );

@@ -28,6 +28,11 @@ const NOT_TOOL_MENUS: &[(&str, usize, &str)] = &[
         "the bar along the Scene view's top",
     ),
     (
+        "app/scene_pill.rs",
+        1,
+        "the pill of a tool's own tools along the Scene view's bottom (no settings)",
+    ),
+    (
         "app/cameras.rs",
         1,
         "the banner while looking through a camera",
