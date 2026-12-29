@@ -3,6 +3,12 @@
 //! at real size, under no airline's or maker's name or colours.
 
 pub mod airliner;
+#[path = "air/airliner_engines.rs"]
+mod airliner_engines;
+#[path = "air/airliner_gear.rs"]
+mod airliner_gear;
+#[path = "air/airliner_skin.rs"]
+mod airliner_skin;
 #[cfg(test)]
 #[path = "air/airliner_tests.rs"]
 mod airliner_tests;

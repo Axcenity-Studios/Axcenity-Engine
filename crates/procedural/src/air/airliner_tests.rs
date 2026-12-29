@@ -1,5 +1,7 @@
-//! The airliner's bare shape is at its real size, stands on its wheels
-//! with its engines clear of the ground, and every part faces out.
+//! The airliner is at its real size, stands on its wheels with its
+//! engines clear of the ground, and every part faces out; its nose slopes
+//! at the windscreen, its fin curves into the roof, its windows lie on
+//! its skin, and its lights are on the right sides.
 
 use super::airliner::*;
 
@@ -35,7 +37,7 @@ fn it_is_an_airliners_size_and_stands_on_its_wheels() {
     );
     // On its tyres, nothing else below them.
     assert!(low[1].abs() < 0.02, "{}", low[1]);
-    let (engine_low, _) = bounds(&plane, Some("AirlinerEngines"));
+    let (engine_low, _) = bounds(&plane, Some("AirlinerNacelles"));
     assert!(
         engine_low[1] > 0.4 && engine_low[1] < 0.9,
         "engines {}",
@@ -45,9 +47,145 @@ fn it_is_an_airliners_size_and_stands_on_its_wheels() {
     assert!(body_low[1] > 1.2, "belly {}", body_low[1]);
 }
 
+/// Parts that are open sheets or hollow stretches, not closed shapes.
+const OPEN: &[&str] = &[
+    "AirlinerWindows",
+    "AirlinerSeams",
+    "AirlinerEngineLips",
+    "AirlinerNacelles",
+];
+
 #[test]
 fn every_part_faces_out() {
     for part in airliner().parts {
-        assert!(part.body.volume() > 0.0, "{}", part.name);
+        if OPEN.contains(&part.name) {
+            // An open part's triangles turn the way its normals point.
+            let b = &part.body;
+            let at = |i: u32| glam::DVec3::from(b.positions[i as usize].map(f64::from));
+            for t in b.indices.chunks_exact(3) {
+                let face = (at(t[1]) - at(t[0])).cross(at(t[2]) - at(t[0]));
+                let n: glam::DVec3 = t
+                    .iter()
+                    .map(|&i| glam::DVec3::from(b.normals[i as usize].map(f64::from)))
+                    .sum();
+                assert!(
+                    face.dot(n) >= -1e-9,
+                    "{} at {:?}",
+                    part.name,
+                    at(t[0]) * 0.35
+                );
+            }
+        } else {
+            assert!(part.body.volume() > 0.0, "{}", part.name);
+        }
+    }
+}
+
+#[test]
+fn the_nose_slopes_down_at_the_windscreen_to_a_small_low_tip() {
+    let top = |d: f64| fuselage_at(NOSE + d).0;
+    let slope = |a: f64, b: f64| (top(b) - top(a)) / (b - a);
+    // A straight slope where the windscreen sits, 20° to 35°...
+    let (front, back) = (slope(2.5, 3.0), slope(3.2, 3.7));
+    for s in [front, back] {
+        assert!(
+            s > 20f64.to_radians().tan() && s < 35f64.to_radians().tan(),
+            "{s}"
+        );
+    }
+    assert!((front - back).abs() < 0.15 * front, "{front} {back}");
+    // ...steeper below it, curving down to the tip...
+    assert!(slope(0.5, 1.5) > 1.15 * front);
+    // ...which is low: under a third of the way up the body.
+    let (tip, _, _) = fuselage_at(NOSE);
+    let (roof, belly, _) = fuselage_at(0.0);
+    assert!((tip - belly) / (roof - belly) < 1.0 / 3.0, "{tip}");
+}
+
+#[test]
+fn the_fins_front_edge_curves_into_the_roof() {
+    // Walking up the fin's leading edge from the roof, it sweeps back
+    // steeply at first, then less and less, to the fin's own sweep.
+    let roof = BODY_Y + HALF_TALL;
+    let mut last: Option<(f64, f64)> = None;
+    let mut steepest = f64::MAX;
+    for k in 0..=40 {
+        let (lead, _, _) = fin_at(k as f64 / 40.0);
+        if lead.y < roof {
+            continue;
+        }
+        if let Some((y, z)) = last {
+            let back = (lead.z - z) / (lead.y - y);
+            assert!(back > 0.0 && back <= steepest + 1e-9, "{back}");
+            steepest = back;
+        }
+        last = Some((lead.y, lead.z));
+    }
+    // Its foot reaches well ahead of where the straight edge would meet
+    // the roof.
+    let straight = fin_at(1.0).0;
+    let sweep = (fin_at(1.0).0.z - fin_at(0.9).0.z) / (fin_at(1.0).0.y - fin_at(0.9).0.y);
+    let at_roof = straight.z - (straight.y - roof) * sweep;
+    let foot = (0..=40)
+        .map(|k| fin_at(k as f64 / 40.0).0)
+        .find(|p| p.y >= roof)
+        .unwrap();
+    assert!(at_roof - foot.z > 2.0, "{} {}", at_roof, foot.z);
+}
+
+#[test]
+fn the_windows_lie_just_over_the_skin() {
+    let plane = airliner();
+    let windows = plane
+        .parts
+        .iter()
+        .find(|p| p.name == "AirlinerWindows")
+        .unwrap();
+    for p in &windows.body.positions {
+        let [x, y, z] = p.map(|c| f64::from(c) * 0.35);
+        let (top, bottom, wide) = fuselage_at(z);
+        let (middle, tall) = ((top + bottom) / 2.0, (top - bottom) / 2.0);
+        let reach = (x / wide).abs().powf(2.0 / ROUND_POWER)
+            + ((y - middle) / tall).abs().powf(2.0 / ROUND_POWER);
+        assert!(reach > 1.0 && reach < 1.04, "{x} {y} {z}: {reach}");
+    }
+}
+
+#[test]
+fn red_is_on_the_left_wing_and_green_on_the_right() {
+    // Facing its nose (-Z), its left is -X.
+    let plane = airliner();
+    let (red, _) = bounds(&plane, Some("AirlinerLightsRed"));
+    let (green, _) = bounds(&plane, Some("AirlinerLightsGreen"));
+    assert!(red[0] < -17.0, "{}", red[0]);
+    assert!(green[0] > 17.0, "{}", green[0]);
+}
+
+#[test]
+fn every_lamp_sits_on_the_plane() {
+    // Each light's corners are near the body, a wing or the gear: none
+    // hangs in the air.
+    let plane = airliner();
+    let solid: Vec<glam::DVec3> = plane
+        .parts
+        .iter()
+        .filter(|p| !p.name.starts_with("AirlinerLights"))
+        .flat_map(|p| {
+            p.body
+                .positions
+                .iter()
+                .map(|v| glam::DVec3::from(v.map(f64::from)) * 0.35)
+        })
+        .collect();
+    for part in plane
+        .parts
+        .iter()
+        .filter(|p| p.name.starts_with("AirlinerLights"))
+    {
+        for v in &part.body.positions {
+            let v = glam::DVec3::from(v.map(f64::from)) * 0.35;
+            let near = solid.iter().map(|s| s.distance(v)).fold(f64::MAX, f64::min);
+            assert!(near < 0.3, "{} at {v:?}: {near}", part.name);
+        }
     }
 }
