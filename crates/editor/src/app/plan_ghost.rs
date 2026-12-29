@@ -377,14 +377,29 @@ fn verdict(world: &World, plan: &Plan, ids: &[InstanceId]) -> Verdict {
                 ));
             }
         }
-        let door = plan.openings.iter().any(|o| {
+        let at = |o: &&axcenity_procedural::floor_plan::Opening| {
             o.wall == balcony.wall
-                && (o.kind == OpeningKind::Door || (o.kind == OpeningKind::Opening && o.sill < 0.5))
                 && plan
                     .hole(o)
                     .is_some_and(|h| h.from - 0.3 <= balcony.offset && balcony.offset <= h.to + 0.3)
-        });
-        if !door {
+        };
+        let walks_out = |o: &axcenity_procedural::floor_plan::Opening| {
+            matches!(o.kind, OpeningKind::Door | OpeningKind::Opening) && o.sill < 0.5
+        };
+        if !plan.openings.iter().filter(at).any(walks_out) {
+            // A window, or a door up off the floor, there: say how to make
+            // it one to walk out of.
+            if plan
+                .openings
+                .iter()
+                .filter(at)
+                .any(|o| o.kind != OpeningKind::Opening)
+            {
+                return blocked(
+                    "Balconies need a door down to the floor: select this one and set its Kind to Door and Above floor to 0"
+                        .to_owned(),
+                );
+            }
             return blocked("Click a door: a balcony goes in front of one".to_owned());
         }
     }

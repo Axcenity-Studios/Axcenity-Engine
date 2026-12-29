@@ -147,3 +147,42 @@ fn switching_selected_balconies_kind_is_one_undo_step() {
     app.undo();
     assert_eq!(kind(&app), BalconyKind::Slab);
 }
+
+#[test]
+fn a_pointer_on_the_wall_beside_a_door_takes_that_door() {
+    use crate::viewport::floor_plan::door_at;
+    let mut app = EditorApp::new(None);
+    let (_, up, wall, door) = house(&mut app);
+    let plan = Plan::of(&app.world, up).unwrap();
+    // The door's hole runs 8 to 12 along the wall.
+    for along in [10.0, 12.0, 14.5, 5.5] {
+        assert_eq!(
+            door_at(&plan, wall, along).map(|(id, _)| id),
+            Some(door),
+            "at {along}"
+        );
+        let (_, middle) = door_at(&plan, wall, along).unwrap();
+        assert!((middle - 10.0).abs() < 1e-3, "{middle}");
+    }
+    for along in [15.5, 4.0] {
+        assert_eq!(door_at(&plan, wall, along), None, "at {along}");
+    }
+}
+
+#[test]
+fn on_an_upstairs_window_the_ghost_says_to_make_it_a_door() {
+    let mut app = EditorApp::new(None);
+    let (_, up, wall, _) = house(&mut app);
+    app.plan_action(PlanAction::AddOpening {
+        plan: up,
+        wall,
+        kind: OpeningKind::Window,
+        offset: 3.0,
+    });
+    app.history.seal();
+    let window = reason(&app, up, wall, 3.0, None).expect("blocked on a window");
+    assert!(
+        window.contains("set its Kind to Door and Above floor to 0"),
+        "{window}"
+    );
+}

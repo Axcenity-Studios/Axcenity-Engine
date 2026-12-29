@@ -2790,19 +2790,26 @@ struct OpeningNote {
     height: f32,
 }
 
-/// The door (or plain opening down to the floor) in `wall` at `along`
-/// units along it, and its middle along the wall.
-fn door_at(plan: &Plan, wall: InstanceId, along: f32) -> Option<(InstanceId, f32)> {
+/// How far beside a door's hole (in units) the pointer can be on the wall
+/// and the Balcony tool still takes that door: people aim at the wall
+/// under or beside a door as often as at the door itself.
+const BALCONY_SNAP: f32 = 3.0;
+
+/// The door (or plain opening down to the floor) in `wall` nearest
+/// `along` units along it, within [`BALCONY_SNAP`] of its hole, and its
+/// middle along the wall.
+pub(crate) fn door_at(plan: &Plan, wall: InstanceId, along: f32) -> Option<(InstanceId, f32)> {
     plan.openings
         .iter()
         .filter(|o| o.wall == Some(wall))
-        .filter(|o| o.kind == OpeningKind::Door || (o.kind == OpeningKind::Opening && o.sill < 0.5))
-        .find_map(|o| {
+        .filter(|o| matches!(o.kind, OpeningKind::Door | OpeningKind::Opening) && o.sill < 0.5)
+        .filter_map(|o| {
             let hole = plan.hole(o)?;
-            (hole.from - 0.3..=hole.to + 0.3)
-                .contains(&along)
-                .then_some((o.id, (hole.from + hole.to) / 2.0))
+            let away = (hole.from - along).max(along - hole.to).max(0.0);
+            (away <= BALCONY_SNAP).then_some((away, o.id, (hole.from + hole.to) / 2.0))
         })
+        .min_by(|a, b| a.0.total_cmp(&b.0))
+        .map(|(_, id, middle)| (id, middle))
 }
 
 /// Where an opening's handle is drawn: the middle of its hole, on its

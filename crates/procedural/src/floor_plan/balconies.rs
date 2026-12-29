@@ -93,6 +93,8 @@ const DECK_WOOD: Color3 = Color3 {
 /// when one is (9 cm, clear of its posts' plates).
 const JULIET_OUT: f32 = 0.4;
 const JULIET_IN: f32 = 0.25;
+/// Units thick: a balcony railing's unseen guard.
+const GUARD: f32 = 0.1;
 /// A bracket's square steel tube (35 mm) and the most between brackets.
 const STEEL: f32 = 0.1;
 const BRACKETS_APART: f32 = 5.0;
@@ -321,7 +323,27 @@ pub fn balcony_blocks(plan: &Plan, layout: &Layout, balcony: &Balcony) -> Vec<Bl
     } else {
         out.extend(railing_along(&path, &rail));
     }
+    guards(&mut out, &path, balcony.railing_height);
     out
+}
+
+/// Unseen guards a railing's height along `path`'s sides, that the railing
+/// is walked into: its rails are swept round the balcony's corners, and a
+/// MeshPart collides as its model's hull, so they'd floor the balcony over
+/// at the bottom rail and roof it at the top (the railing's own parts
+/// don't collide, `lib.rs`).
+fn guards(out: &mut Vec<Block>, path: &[Vec3], height: f32) {
+    let unseen = part(Material::SmoothPlastic, Color3::new(1.0, 1.0, 1.0), 1.0);
+    for pair in path.windows(2) {
+        let up = Vec3::Y * height / 2.0;
+        out.extend(super::railings::beam(
+            "BalconyGuard",
+            pair[0] + up,
+            pair[1] + up,
+            (GUARD, height),
+            &unseen,
+        ));
+    }
 }
 
 /// The across-the-wall span (from, to) of the opening behind a balcony's

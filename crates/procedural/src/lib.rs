@@ -1374,6 +1374,16 @@ fn make_plan_item(
             let _ = world.set_property(id, "CastShadow", Value::Bool(false));
         }
     }
+    // A balcony's railing is walked into its unseen guards: its swept
+    // rails, round three sides, would collide as hulls over the whole
+    // balcony (`floor_plan::balconies::guards`).
+    if world.get(item).is_some_and(|i| i.class() == ClassName::PlanBalcony) {
+        for &id in &results {
+            if world.get(id).is_some_and(|part| part.class() == ClassName::MeshPart) {
+                let _ = world.set_property(id, "CanCollide", Value::Bool(false));
+            }
+        }
+    }
     // Their material files, on the MeshParts drawing them.
     set_variants(world, &results, &variants);
     // Shutters are painted their opening's ShutterColor: it tints their
