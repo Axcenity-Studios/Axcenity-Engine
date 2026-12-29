@@ -116,7 +116,15 @@ fn a_box_round_a_few_trees_of_a_line_takes_those_trees_not_the_line_road_or_grou
 
     // Delete takes only those trees, as one undo step, and the line stays.
     let count = pieces.len();
-    let spots: Vec<usize> = app.plants.pieces.iter().map(|piece| piece.spot).collect();
+    // Where they grew.
+    let grew: Vec<Vec3> = app
+        .piece_parts()
+        .into_iter()
+        .map(|part| {
+            let placed = app.generators.scatter_placed(trees, part).unwrap();
+            Vec3::new(placed.grown.x, 0.0, placed.grown.y)
+        })
+        .collect();
     assert!(app.delete_plants());
     assert_eq!(
         app.history.undo_label(),
@@ -129,17 +137,30 @@ fn a_box_round_a_few_trees_of_a_line_takes_those_trees_not_the_line_road_or_grou
     assert_eq!(app.world.get(trees).unwrap().children().len(), all - count);
     assert!(trees_between(&app, trees, 12.0, 41.0).is_empty());
 
-    // Made again after its curve changes, the line leaves them out still.
+    // Made again after it gets longer (17 more at its start, so every
+    // tree's number and place shifts), the line leaves those places empty
+    // still: no tree stands within half its spacing of where they grew.
     let point = crate::splines::points(&app.world, line)[0];
     let was = position(&app, point);
-    app.move_spline_point(point, Vec3::new(was.x, was.y, was.z + 20.0));
+    app.move_spline_point(point, Vec3::new(was.x, was.y, was.z + 17.0));
     app.history.seal();
     app.generate_frame();
-    assert!(
-        spots
-            .iter()
-            .all(|&spot| app.generators.scatter_piece(trees, spot).is_none())
-    );
+    let standing: Vec<Vector3> = app
+        .world
+        .get(trees)
+        .unwrap()
+        .children()
+        .iter()
+        .map(|&tree| position(&app, tree))
+        .collect();
+    for place in &grew {
+        assert!(
+            standing
+                .iter()
+                .all(|at| Vec3::new(at.x, 0.0, at.z).distance(*place) > 2.0),
+            "a tree stands where one was taken away, near {place:?}"
+        );
+    }
     app.undo();
     app.undo();
     app.generate_frame();
@@ -183,8 +204,26 @@ fn a_clicked_tree_of_a_line_moves_and_deletes_alone_and_stays_so_when_the_line_i
     assert!(app.selection.is_empty());
     assert_eq!(app.piece_parts(), vec![tree]);
 
-    // Dragged 3 along X and 2 back along Z, over several frames: one step.
+    // A drag let go where it started (or Escape) changes nothing.
     let from = Vec3::new(was.x, 0.0, was.z);
+    let steps = app.history.undo_label().map(str::to_owned);
+    app.drag_pieces(PieceDrag {
+        from,
+        to: from + Vec3::new(1.0, 0.0, 0.0),
+        done: false,
+    });
+    app.drag_pieces(PieceDrag {
+        from,
+        to: from,
+        done: true,
+    });
+    app.generate_frame();
+    app.keep_standing_pieces();
+    assert_eq!(app.history.undo_label().map(str::to_owned), steps);
+    assert_eq!(app.plants.pieces, vec![piece]);
+    assert_eq!(app.piece_parts().len(), 1);
+
+    // Dragged 3 along X and 2 back along Z, over several frames: one step.
     for step in 1..=3 {
         let by = step as f32 / 3.0;
         app.drag_pieces(PieceDrag {
@@ -195,9 +234,15 @@ fn a_clicked_tree_of_a_line_moves_and_deletes_alone_and_stays_so_when_the_line_i
         app.generate_frame();
     }
     assert_eq!(app.history.undo_label(), Some("Move Plants"));
+    // Now a moved tree, named by where it grew.
+    let moved_piece = app.plants.pieces[0];
+    assert!(matches!(
+        moved_piece.spot,
+        axcenity_procedural::Spot::Moved(_)
+    ));
     let moved = app
         .generators
-        .scatter_piece(piece.scatter, piece.spot)
+        .scatter_piece(trees, moved_piece.spot)
         .unwrap();
     let now = position(&app, moved);
     assert!((now.x - was.x - 3.0).abs() < 0.01 && (now.z - was.z + 2.0).abs() < 0.01);
@@ -221,7 +266,7 @@ fn a_clicked_tree_of_a_line_moves_and_deletes_alone_and_stays_so_when_the_line_i
     let again_trees = find(&again, &["Treeline", "Trees"]);
     let still = again
         .generators
-        .scatter_piece(again_trees, piece.spot)
+        .scatter_piece(again_trees, moved_piece.spot)
         .map(|id| position(&again, id))
         .unwrap();
     assert!((still.x - now.x).abs() < 0.01 && (still.z - now.z).abs() < 0.01);
@@ -230,6 +275,11 @@ fn a_clicked_tree_of_a_line_moves_and_deletes_alone_and_stays_so_when_the_line_i
     assert!(app.delete_plants());
     assert_eq!(app.history.undo_label(), Some("Delete Plant"));
     app.generate_frame();
+    assert!(
+        app.generators
+            .scatter_piece(trees, moved_piece.spot)
+            .is_none()
+    );
     assert!(app.generators.scatter_piece(trees, piece.spot).is_none());
     assert_eq!(app.world.get(trees).unwrap().children().len(), others.len());
     app.put_lines_back(&[trees]);

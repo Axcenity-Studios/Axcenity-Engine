@@ -3,8 +3,9 @@
 //! piece rather than the whole line, a selected one gets the blue box, and
 //! a drag that starts on a selected one moves the selected pieces across
 //! the ground. The pieces are made again whenever the line changes, so the
-//! app keeps them by their spots' numbers (`app/plant_selection.rs`) and
-//! gives the Scene View the pieces standing at them each frame.
+//! app keeps them by which spot or moved tree they are
+//! (`app/plant_selection.rs`) and gives the Scene View the pieces standing
+//! for them each frame.
 
 use super::*;
 
