@@ -1,7 +1,8 @@
 //! A film of two computer fighters (`Fighter.ControlledBy` "Computer")
-//! fighting each other with no script of their own, on two very different
-//! bodies: a tall heavy one and a small slim one. Made from the Hand
-//! Combat sample with its own sparring partner's script left out; the
+//! fighting each other with no script of their own, on two adults of
+//! different heights: about 1.90 m and 1.65 m tall (the base is 1.75 m).
+//! Made from the Hand Combat sample with its own sparring partner's script
+//! left out; the
 //! player's character stands aside with no Fighter. One camera, from the
 //! side at chest height, following the two.
 
@@ -45,10 +46,10 @@ local function fighter(name, look, body, z, skill)
 	health.MaxHealth = 10000
 	health.Health = 10000
 end
-fighter("Heavy", "BlueCorner",
-	'"height": 1.12, "fat": 0.85, "muscle": 0.6, "shoulder_width": 1.08, "waist_width": 1.1', start.Position.Z - 4, 0.7)
-fighter("Slim", "RedCorner",
-	'"height": 0.84, "fat": -0.8, "muscle": -0.5, "shoulder_width": 0.94, "hand_size": 0.94', start.Position.Z + 4, 0.7)
+fighter("Tall", "BlueCorner",
+	'"height": 1.086, "fat": 0.4, "muscle": 0.4, "hand_size": 0.94', start.Position.Z - 4, 0.7)
+fighter("Short", "RedCorner",
+	'"height": 0.943, "muscle": 0.2, "hand_size": 0.94', start.Position.Z + 4, 0.7)
 world.Hud.Enabled = false
 "#;
 
@@ -101,12 +102,12 @@ fn write_computer_fighters_clip() {
         frame(&mut app);
     }
     let world = &app.sim.world;
-    let heavy = world
-        .find_first_child(world.workspace(), "Heavy")
-        .expect("Heavy");
-    let slim = world
-        .find_first_child(world.workspace(), "Slim")
-        .expect("Slim");
+    let tall = world
+        .find_first_child(world.workspace(), "Tall")
+        .expect("Tall");
+    let short = world
+        .find_first_child(world.workspace(), "Short")
+        .expect("Short");
     let steps = (LENGTH * 60.0) as usize;
     let mut camera: Option<Camera> = None;
     for step in 0..steps {
@@ -114,7 +115,7 @@ fn write_computer_fighters_clip() {
         frame(&mut app);
         let (a, b) = {
             let world = &app.sim.world;
-            let (a, b) = (character_at(world, heavy), character_at(world, slim));
+            let (a, b) = (character_at(world, tall), character_at(world, short));
             (Vec3::new(a.x, a.y, a.z), Vec3::new(b.x, b.y, b.z))
         };
         // From the side of the line between the two, at chest height,
@@ -142,13 +143,13 @@ fn write_computer_fighters_clip() {
         let name = format!("{:04}", step / (60 / RATE));
         if dry {
             eprintln!(
-                "{name} {seconds:.2}: heavy {} {} at {:.2?}; slim {} {} at {:.2?}; apart {:.2}",
-                health(world, heavy),
-                state(world, heavy),
-                character_at(world, heavy),
-                health(world, slim),
-                state(world, slim),
-                character_at(world, slim),
+                "{name} {seconds:.2}: tall {} {} at {:.2?}; short {} {} at {:.2?}; apart {:.2}",
+                health(world, tall),
+                state(world, tall),
+                character_at(world, tall),
+                health(world, short),
+                state(world, short),
+                character_at(world, short),
                 Vec3::new(a.x - b.x, 0.0, a.z - b.z).length(),
             );
             continue;
