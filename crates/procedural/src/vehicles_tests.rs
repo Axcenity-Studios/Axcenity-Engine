@@ -1,22 +1,10 @@
 //! Built-in vehicles: sizes, closed bodies, every part where it belongs.
 
-use crate::vehicles::{self, Look, VehicleKind};
-
-/// Every vehicle made here: those Insert ▸ Vehicle lists, and the sedan,
-/// which is tested before it is listed.
-fn every_kind() -> Vec<VehicleKind> {
-    let mut kinds = vehicles::KINDS.to_vec();
-    kinds.push(VehicleKind {
-        name: "Sedan",
-        about: "",
-        build: vehicles::sedan::sedan,
-    });
-    kinds
-}
+use crate::vehicles::{self, Look};
 
 #[test]
 fn every_built_in_vehicle_is_made_at_its_real_size() {
-    for kind in every_kind() {
+    for kind in vehicles::KINDS {
         let vehicle = (kind.build)();
         let (mut lo, mut hi) = ([f32::MAX; 3], [f32::MIN; 3]);
         for (look, body) in &vehicle.body.bodies {
@@ -43,7 +31,7 @@ fn every_built_in_vehicle_is_made_at_its_real_size() {
 #[ignore]
 fn dump_vehicles() {
     use std::fmt::Write;
-    for kind in every_kind() {
+    for kind in vehicles::KINDS {
         let vehicle = (kind.build)();
         let mut parts = vec![("body", vehicle.body.clone())];
         parts.push(("wheel", vehicle.wheel.clone()));
@@ -77,7 +65,7 @@ fn dump_vehicles() {
 #[test]
 fn every_built_in_vehicle_s_files_load_at_their_parts_sizes() {
     use axcenity_core::{ClassName, Value, Vector3, World};
-    for kind in every_kind() {
+    for kind in vehicles::KINDS {
         let vehicle = (kind.build)();
         let files = vehicles::place::files(&vehicle);
         // The model files' folder, with the cabin's maps beside them.

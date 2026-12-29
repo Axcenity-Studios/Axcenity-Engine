@@ -543,14 +543,18 @@ pub struct VehicleKind {
 }
 
 /// Every built-in vehicle, in the order Insert ▸ Vehicle lists them.
-///
-/// The sedan (`sedan::sedan`) is made and tested but not listed yet: it
-/// joins once its body is reshaped to its photographs.
-pub const KINDS: &[VehicleKind] = &[VehicleKind {
-    name: "City Bus",
-    about: "A 12 m low-floor city bus: doors on the kerb side, rear-wheel drive",
-    build: bus::city_bus,
-}];
+pub const KINDS: &[VehicleKind] = &[
+    VehicleKind {
+        name: "Sedan",
+        about: "A four-door family sedan: 4.6 m long, five seats, front-wheel drive",
+        build: sedan::sedan,
+    },
+    VehicleKind {
+        name: "City Bus",
+        about: "A 12 m low-floor city bus: doors on the kerb side, rear-wheel drive",
+        build: bus::city_bus,
+    },
+];
 
 /// The built-in vehicle called `name`, made.
 pub fn make(name: &str) -> Option<Vehicle> {

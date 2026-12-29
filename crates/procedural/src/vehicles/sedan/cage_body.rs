@@ -256,13 +256,7 @@ fn side_column(z: f64) -> [DVec3; ROWS] {
 /// A face's column round the nose or tail: its profile `face` (rows 3 to
 /// 10, each out from the plan point and up), under to the middle below
 /// and back over the bonnet or boot lid to the middle above.
-fn face_column(
-    at: DVec3,
-    out: DVec3,
-    face: &[DVec2; 8],
-    hub_z: f64,
-    kick: f64,
-) -> [DVec3; ROWS] {
+fn face_column(at: DVec3, out: DVec3, face: &[DVec2; 8], hub_z: f64, kick: f64) -> [DVec3; ROWS] {
     let p = |d: DVec2| at + out * d.x + DVec3::Y * d.y;
     let below = DVec3::new(0.0, FLOOR + kick * 0.4, hub_z);
     let edge = p(DVec2::new(-0.16, FLOOR + kick));

@@ -1,0 +1,4 @@
+---
+date: 2026-12-29
+---
+- **Insert ▸ Vehicle ▸ Sedan** (`procedural` `vehicles/sedan/cage_body.rs`, `vehicles.rs`): the sedan joins the list (the City Bus came first, PR 1787) once its body's silhouette was fitted to a side photograph scaled to its wheelbase: one long roofline to a rear glass foot 20 cm further back, a beltline rising toward the back so the side glass narrows to a point, the door's curve carried down over the sill with a crisper shoulder crease, a hollow under it and a swell round each wheel, a tail 12 cm shorter (4.63 m) that leans in at the top with its underside kicked up, and a higher, blunter nose. The paint's clear coat is a little less sharp (0.075) so the sun's glint no longer blooms on tight curves. `docs/scripting/api-character.md`, `documentation/learn/vehicles.md`.
