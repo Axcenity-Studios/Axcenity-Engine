@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "renderer"
+title = "Bounce light without hardware ray tracing walks the scene nearest first"
+details = "With hardware ray tracing off, global illumination's rays are traced in software. Each ray now looks at the nearer part of the scene first, so it stops at what's in front of it instead of walking boxes along its whole length first. The light is the same. --bench and the editor's frame log also show what this software scene holds and what its rays cost."
+features = ["renderer.pbr"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "unknown"

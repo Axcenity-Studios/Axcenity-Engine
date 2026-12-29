@@ -97,7 +97,7 @@ pub use pacing::{FramePacer, PacedFrame};
 pub use renderer::PATH_TRACED_MOST_PATHS;
 pub use renderer::{
     Albedos, BakedProbe, CpuSection, CullingBounds, DrawnPart, EyePanel, EyePicture, EyeShade,
-    EyeView, FramePass, LIGHT_PROBE_BAKE_SIZE, LOD_LEVELS, LOD_SCREEN_SIZES, LightProbeBaker,
+    EyeView, FramePass, GiStats, LIGHT_PROBE_BAKE_SIZE, LOD_LEVELS, LOD_SCREEN_SIZES, LightProbeBaker,
     MAX_GPU_PARTICLES, PROBE_BAKE_SIZE, PartPass, PartTimes, PosingStats, RayCpuStep, RayStep,
     RayTracingStats, RenderStats, Renderer, SHADOW_CASCADE_COUNT, ShaderError, SurfaceShader,
     TargetBytes, TextureRenderer, WindowSurface, part_label, pipeline_builds,

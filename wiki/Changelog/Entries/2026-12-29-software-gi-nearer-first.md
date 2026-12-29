@@ -1,0 +1,4 @@
+---
+date: 2026-12-29
+---
+- **Software rays walk the nearer child first** (`render` `ray_soft.wgsl`): GI traced in software (hardware ray tracing off) walked each BVH node's children in stored order, testing each box when taken off, so a closest-hit ray could walk boxes along its whole reach (800 units at Ultra) before its nearest hit. A batch's trace waits on its slowest ray, which the time budget can't shrink: the editor's "Ray traced GI" pass on the owner's project was 15-19 ms with ray tracing off at High (builds before the Medium cap of PR 1990). Now both children are tested at the parent and the nearer walked first; the same hits (`traced_in_software_walking_the_nearer_box_first_finds_the_same_light`). `AXCENITY_SOFT_RAYS_STORED_ORDER=1` compares. New counts: `RenderStats::gi` (`GiStats`) in `--bench` and the editor's frame log. `docs/rendering/ray-tracing.md`.

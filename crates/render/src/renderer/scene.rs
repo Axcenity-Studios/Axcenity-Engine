@@ -4126,6 +4126,24 @@ impl ScenePipeline {
                     }
                     stats
                 }),
+            gi: {
+                let mut gi = crate::GiStats::default();
+                if let Some(pass) = &self.ray_gi {
+                    pass.stats(&mut gi);
+                }
+                if let Some(soft) = &self.soft_scene {
+                    let scene = soft.stats;
+                    gi.items = scene.items;
+                    gi.meshes = scene.meshes;
+                    gi.triangles = scene.triangles;
+                    gi.meshes_waiting = scene.meshes_waiting;
+                    gi.terrain_items = scene.terrain_items;
+                    gi.terrain_triangles = scene.terrain_triangles;
+                    gi.scattered_items = scene.scattered_items;
+                    gi.scattered_triangles = scene.scattered_triangles;
+                }
+                gi
+            },
             posing: self.posing.stats(),
             texture_bytes: self.texture_bytes.total(),
             mesh_bytes: self.mesh_bytes.total(),
