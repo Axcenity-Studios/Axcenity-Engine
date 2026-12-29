@@ -62,6 +62,14 @@ Fighter.TargetRange: number
 
 How far it looks for an opponent to turn to, in units (12 is about 4 m).
 
+#### FallWhenKnockedOut
+
+```luau
+Fighter.FallWhenKnockedOut: boolean
+```
+
+If true, its character falls to the floor as a ragdoll when its Health runs out, as an Avatar's RagdollOnDeath makes it, with or without an Avatar. A character with no Avatar that a script has already put down (a ragdoll on, or its controller's Movement "Dead") is left alone. False for a Fighter made by Instance.new, so a game that handles its own knockouts plays as before; true for one made by Insert > Fighter or PlayerSetup's CharacterFighting.
+
 #### State
 
 ```luau

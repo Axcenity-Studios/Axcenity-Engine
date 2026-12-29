@@ -134,6 +134,7 @@ fn changes_has_a_row_for_every_setting() {
         ray_traced_shadow_resolution: _,
         ray_traced_ambient_occlusion: _,
         ray_traced_global_illumination: _,
+        software_gi_full_quality: _,
         ray_traced_reflections: _,
         ray_tracing: _,
         // Not a setting anyone changes: a headset's renderer sets it, and
@@ -143,7 +144,7 @@ fn changes_has_a_row_for_every_setting() {
         // viewport, the player's window); never saved.
         pixels_per_point: _,
     } = &high;
-    let edits: [fn(&mut GraphicsSettings); 39] = [
+    let edits: [fn(&mut GraphicsSettings); 40] = [
         |s| s.quality = Quality::Low,
         |s| s.automatic = !s.automatic,
         |s| s.shadow_quality = other(s.shadow_quality(), ShadowQuality::Low, ShadowQuality::Ultra),
@@ -249,6 +250,7 @@ fn changes_has_a_row_for_every_setting() {
             )
         },
         |s| s.ray_tracing = Some(!s.ray_tracing()),
+        |s| s.software_gi_full_quality = Some(!s.software_gi_full_quality()),
     ];
     for (index, edit) in edits.iter().enumerate() {
         let mut edited = high.clone();

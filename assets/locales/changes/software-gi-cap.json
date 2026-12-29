@@ -1,0 +1,79 @@
+{
+  "de": {
+    "Baked probes cost nothing a frame. Traced in software, on a forest at 1080p, its pass took about 1.7 ms at Low, 3.4 at Medium and 5.9 at High, which is traced at Medium unless Full quality is ticked. With hardware ray tracing it added 0 to 2 fps on top of traced shadows and ambient occlusion in Desert Homestead.": "Gebackene Proben kosten pro Frame nichts. In Software berechnet dauerte der Durchlauf in einem Wald bei 1080p etwa 1,7 ms auf Niedrig, 3,4 auf Mittel und 5,9 auf Hoch; Hoch wird auf Mittel berechnet, außer Volle Qualität ist angehakt. Mit Hardware-Raytracing kostete es in Desert Homestead 0 bis 2 fps zusätzlich zu geraytracten Schatten und Umgebungsverdeckung.",
+    "Full quality": "Volle Qualität",
+    "Traced in software at {cap}: {level} looked the same and costs more.": "In Software auf {cap} berechnet: {level} sah gleich aus und kostet mehr.",
+    "Traced in software at {level}.": "In Software auf {level} berechnet.",
+    "Traces ray traced GI at {level} in software too. On a forest at 1080p its pass took 5.9 ms at High against 3.4 at Medium.": "Berechnet Raytracing-GI auch in Software auf {level}. In einem Wald bei 1080p dauerte der Durchlauf 5,9 ms auf Hoch gegenüber 3,4 auf Mittel."
+  },
+  "es": {
+    "Baked probes cost nothing a frame. Traced in software, on a forest at 1080p, its pass took about 1.7 ms at Low, 3.4 at Medium and 5.9 at High, which is traced at Medium unless Full quality is ticked. With hardware ray tracing it added 0 to 2 fps on top of traced shadows and ambient occlusion in Desert Homestead.": "Las sondas horneadas no cuestan nada por fotograma. Trazado por software, en un bosque a 1080p, su pase tardó unos 1,7 ms en Bajo, 3,4 en Medio y 5,9 en Alto; Alto se traza en Medio salvo que esté marcada Calidad completa. Con trazado de rayos por hardware añadió de 0 a 2 fps sobre las sombras y la oclusión ambiental trazadas en Desert Homestead.",
+    "Full quality": "Calidad completa",
+    "Traced in software at {cap}: {level} looked the same and costs more.": "Trazado por software en {cap}: {level} se veía igual y cuesta más.",
+    "Traced in software at {level}.": "Trazado por software en {level}.",
+    "Traces ray traced GI at {level} in software too. On a forest at 1080p its pass took 5.9 ms at High against 3.4 at Medium.": "Traza la GI con trazado de rayos en {level} también por software. En un bosque a 1080p su pase tardó 5,9 ms en Alto frente a 3,4 en Medio."
+  },
+  "fr": {
+    "Baked probes cost nothing a frame. Traced in software, on a forest at 1080p, its pass took about 1.7 ms at Low, 3.4 at Medium and 5.9 at High, which is traced at Medium unless Full quality is ticked. With hardware ray tracing it added 0 to 2 fps on top of traced shadows and ambient occlusion in Desert Homestead.": "Les sondes précalculées ne coûtent rien par image. Tracée en logiciel, sur une forêt en 1080p, sa passe a pris environ 1,7 ms en Bas, 3,4 en Moyen et 5,9 en Élevé ; Élevé est tracé en Moyen sauf si Qualité complète est cochée. Avec le ray tracing matériel, elle a ajouté 0 à 2 fps aux ombres et à l'occlusion ambiante tracées dans Desert Homestead.",
+    "Full quality": "Qualité complète",
+    "Traced in software at {cap}: {level} looked the same and costs more.": "Tracée en logiciel en {cap} : {level} semblait identique et coûte plus.",
+    "Traced in software at {level}.": "Tracée en logiciel en {level}.",
+    "Traces ray traced GI at {level} in software too. On a forest at 1080p its pass took 5.9 ms at High against 3.4 at Medium.": "Trace aussi la GI en ray tracing en {level} en logiciel. Sur une forêt en 1080p, sa passe a pris 5,9 ms en Élevé contre 3,4 en Moyen."
+  },
+  "it": {
+    "Baked probes cost nothing a frame. Traced in software, on a forest at 1080p, its pass took about 1.7 ms at Low, 3.4 at Medium and 5.9 at High, which is traced at Medium unless Full quality is ticked. With hardware ray tracing it added 0 to 2 fps on top of traced shadows and ambient occlusion in Desert Homestead.": "Le sonde precalcolate non costano nulla per fotogramma. Tracciata via software, in una foresta a 1080p, la sua passata ha richiesto circa 1,7 ms su Basso, 3,4 su Medio e 5,9 su Alto; Alto viene tracciato su Medio a meno che Qualità piena sia spuntata. Con il ray tracing hardware ha aggiunto da 0 a 2 fps oltre alle ombre e all'occlusione ambientale tracciate in Desert Homestead.",
+    "Full quality": "Qualità piena",
+    "Traced in software at {cap}: {level} looked the same and costs more.": "Tracciata via software su {cap}: {level} sembrava uguale e costa di più.",
+    "Traced in software at {level}.": "Tracciata via software su {level}.",
+    "Traces ray traced GI at {level} in software too. On a forest at 1080p its pass took 5.9 ms at High against 3.4 at Medium.": "Traccia la GI in ray tracing su {level} anche via software. In una foresta a 1080p la sua passata ha richiesto 5,9 ms su Alto contro 3,4 su Medio."
+  },
+  "ja": {
+    "Baked probes cost nothing a frame. Traced in software, on a forest at 1080p, its pass took about 1.7 ms at Low, 3.4 at Medium and 5.9 at High, which is traced at Medium unless Full quality is ticked. With hardware ray tracing it added 0 to 2 fps on top of traced shadows and ambient occlusion in Desert Homestead.": "ベイク済みプローブはフレームごとのコストがかかりません。ソフトウェアでトレースすると、1080p の森でこのパスは 低 で約 1.7 ms、中 で 3.4、高 で 5.9 かかりました。フル品質 にチェックしない限り、高 は 中 でトレースされます。ハードウェアレイトレーシングでは、Desert Homestead でトレースした影とアンビエントオクルージョンに加えて 0〜2 fps のコストでした。",
+    "Full quality": "フル品質",
+    "Traced in software at {cap}: {level} looked the same and costs more.": "ソフトウェアで {cap} でトレースします: {level} は見た目が同じでコストが高くなります。",
+    "Traced in software at {level}.": "ソフトウェアで {level} でトレースします。",
+    "Traces ray traced GI at {level} in software too. On a forest at 1080p its pass took 5.9 ms at High against 3.4 at Medium.": "ソフトウェアでもレイトレース GI を {level} でトレースします。1080p の森では、このパスは 高 で 5.9 ms、中 で 3.4 ms でした。"
+  },
+  "ko": {
+    "Baked probes cost nothing a frame. Traced in software, on a forest at 1080p, its pass took about 1.7 ms at Low, 3.4 at Medium and 5.9 at High, which is traced at Medium unless Full quality is ticked. With hardware ray tracing it added 0 to 2 fps on top of traced shadows and ambient occlusion in Desert Homestead.": "베이크된 프로브는 프레임당 비용이 없습니다. 소프트웨어로 트레이스하면 1080p 숲에서 이 패스는 낮음 약 1.7 ms, 중간 3.4, 높음 5.9가 걸렸습니다. 전체 품질을 체크하지 않으면 높음은 중간으로 트레이스됩니다. 하드웨어 레이 트레이싱에서는 Desert Homestead에서 트레이스한 그림자와 앰비언트 오클루전에 더해 0~2 fps가 들었습니다.",
+    "Full quality": "전체 품질",
+    "Traced in software at {cap}: {level} looked the same and costs more.": "소프트웨어로 {cap}에서 트레이스합니다: {level}은 똑같아 보였고 비용이 더 듭니다.",
+    "Traced in software at {level}.": "소프트웨어로 {level}에서 트레이스합니다.",
+    "Traces ray traced GI at {level} in software too. On a forest at 1080p its pass took 5.9 ms at High against 3.4 at Medium.": "소프트웨어에서도 레이 트레이스 GI를 {level}에서 트레이스합니다. 1080p 숲에서 이 패스는 높음 5.9 ms, 중간 3.4 ms였습니다."
+  },
+  "pl": {
+    "Baked probes cost nothing a frame. Traced in software, on a forest at 1080p, its pass took about 1.7 ms at Low, 3.4 at Medium and 5.9 at High, which is traced at Medium unless Full quality is ticked. With hardware ray tracing it added 0 to 2 fps on top of traced shadows and ambient occlusion in Desert Homestead.": "Wypalone sondy nie kosztują nic na klatkę. Śledzone programowo, w lesie przy 1080p, ich przebieg trwał około 1,7 ms na Niskiej, 3,4 na Średniej i 5,9 na Wysokiej; Wysoka jest śledzona na Średniej, chyba że zaznaczono Pełną jakość. Ze sprzętowym ray tracingiem kosztowało od 0 do 2 fps ponad śledzone cienie i okluzję otoczenia w Desert Homestead.",
+    "Full quality": "Pełna jakość",
+    "Traced in software at {cap}: {level} looked the same and costs more.": "Śledzone programowo na {cap}: {level} wyglądało tak samo i kosztuje więcej.",
+    "Traced in software at {level}.": "Śledzone programowo na {level}.",
+    "Traces ray traced GI at {level} in software too. On a forest at 1080p its pass took 5.9 ms at High against 3.4 at Medium.": "Śledzi GI z ray tracingiem na {level} także programowo. W lesie przy 1080p przebieg trwał 5,9 ms na Wysokiej wobec 3,4 na Średniej."
+  },
+  "pt-BR": {
+    "Baked probes cost nothing a frame. Traced in software, on a forest at 1080p, its pass took about 1.7 ms at Low, 3.4 at Medium and 5.9 at High, which is traced at Medium unless Full quality is ticked. With hardware ray tracing it added 0 to 2 fps on top of traced shadows and ambient occlusion in Desert Homestead.": "Sondas pré-calculadas não custam nada por quadro. Traçada por software, em uma floresta a 1080p, sua passada levou cerca de 1,7 ms em Baixo, 3,4 em Médio e 5,9 em Alto; Alto é traçado em Médio a menos que Qualidade total esteja marcada. Com ray tracing por hardware, custou de 0 a 2 fps além das sombras e da oclusão de ambiente traçadas em Desert Homestead.",
+    "Full quality": "Qualidade total",
+    "Traced in software at {cap}: {level} looked the same and costs more.": "Traçada por software em {cap}: {level} parecia igual e custa mais.",
+    "Traced in software at {level}.": "Traçada por software em {level}.",
+    "Traces ray traced GI at {level} in software too. On a forest at 1080p its pass took 5.9 ms at High against 3.4 at Medium.": "Traça a GI com ray tracing em {level} também por software. Em uma floresta a 1080p sua passada levou 5,9 ms em Alto contra 3,4 em Médio."
+  },
+  "ru": {
+    "Baked probes cost nothing a frame. Traced in software, on a forest at 1080p, its pass took about 1.7 ms at Low, 3.4 at Medium and 5.9 at High, which is traced at Medium unless Full quality is ticked. With hardware ray tracing it added 0 to 2 fps on top of traced shadows and ambient occlusion in Desert Homestead.": "Запечённые пробы ничего не стоят за кадр. При программной трассировке в лесу при 1080p проход занимал около 1,7 мс на Низком, 3,4 на Среднем и 5,9 на Высоком; Высокое трассируется на Среднем, если не отмечено Полное качество. С аппаратной трассировкой лучей это добавляло от 0 до 2 fps к трассированным теням и затенению окружения в Desert Homestead.",
+    "Full quality": "Полное качество",
+    "Traced in software at {cap}: {level} looked the same and costs more.": "Программно трассируется на {cap}: {level} выглядело так же и стоит дороже.",
+    "Traced in software at {level}.": "Программно трассируется на {level}.",
+    "Traces ray traced GI at {level} in software too. On a forest at 1080p its pass took 5.9 ms at High against 3.4 at Medium.": "Трассирует GI с трассировкой лучей на {level} и программно. В лесу при 1080p проход занимал 5,9 мс на Высоком против 3,4 на Среднем."
+  },
+  "tr": {
+    "Baked probes cost nothing a frame. Traced in software, on a forest at 1080p, its pass took about 1.7 ms at Low, 3.4 at Medium and 5.9 at High, which is traced at Medium unless Full quality is ticked. With hardware ray tracing it added 0 to 2 fps on top of traced shadows and ambient occlusion in Desert Homestead.": "Pişirilmiş sondalar kare başına hiçbir şeye mal olmaz. Yazılımla izlendiğinde, 1080p bir ormanda geçişi Düşük'te yaklaşık 1,7 ms, Orta'da 3,4 ve Yüksek'te 5,9 sürdü; Tam kalite işaretli değilse Yüksek, Orta'da izlenir. Donanım ışın izlemeyle Desert Homestead'de izlenen gölgeler ve ortam perdelemesine ek olarak 0 ila 2 fps maliyeti oldu.",
+    "Full quality": "Tam kalite",
+    "Traced in software at {cap}: {level} looked the same and costs more.": "Yazılımla {cap} seviyesinde izlenir: {level} aynı göründü ve daha pahalı.",
+    "Traced in software at {level}.": "Yazılımla {level} seviyesinde izlenir.",
+    "Traces ray traced GI at {level} in software too. On a forest at 1080p its pass took 5.9 ms at High against 3.4 at Medium.": "Işın izlemeli GI'yi yazılımda da {level} seviyesinde izler. 1080p bir ormanda geçişi Yüksek'te 5,9 ms, Orta'da 3,4 ms sürdü."
+  },
+  "zh-Hans": {
+    "Baked probes cost nothing a frame. Traced in software, on a forest at 1080p, its pass took about 1.7 ms at Low, 3.4 at Medium and 5.9 at High, which is traced at Medium unless Full quality is ticked. With hardware ray tracing it added 0 to 2 fps on top of traced shadows and ambient occlusion in Desert Homestead.": "烘焙探针每帧没有开销。以软件追踪时，在 1080p 的森林中，此通道在低约 1.7 ms、中 3.4 ms、高 5.9 ms；除非勾选完整质量，高会按中追踪。使用硬件光线追踪时，在 Desert Homestead 中，在追踪阴影和环境光遮蔽之外又多耗 0 到 2 fps。",
+    "Full quality": "完整质量",
+    "Traced in software at {cap}: {level} looked the same and costs more.": "以软件按{cap}追踪：{level}看起来一样，开销更大。",
+    "Traced in software at {level}.": "以软件按{level}追踪。",
+    "Traces ray traced GI at {level} in software too. On a forest at 1080p its pass took 5.9 ms at High against 3.4 at Medium.": "以软件时也按{level}追踪光线追踪 GI。在 1080p 的森林中，此通道在高为 5.9 ms，在中为 3.4 ms。"
+  }
+}
