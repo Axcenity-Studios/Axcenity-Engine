@@ -86,6 +86,34 @@ fn a_line_on_one_double_track_runs_out_on_one_track_and_back_on_the_other() {
     assert!(biggest_step(&out.line) < 4.0 && biggest_step(&back.line) < 4.0);
 }
 
+/// The 2026-12-29 walk: two 2-car stations 250 units apart on a double
+/// track, and the drawn route wove from one track to the other between
+/// them. A crossover starts past the platform's end and is done before
+/// the next station's platforms.
+#[test]
+fn a_crossover_stays_clear_of_both_stations_platforms() {
+    let pieces = [piece((0.0, 0.0), (700.0, 0.0), 2)];
+    // 50 m platforms: 71 units each side of a stop's middle.
+    let half = 25.0 / 0.35;
+    let stop = |along| StopOn {
+        half,
+        ..at(0, along)
+    };
+    let stops = [stop(200.0), stop(450.0)];
+    let route = route::build(&pieces, &stops, false).unwrap();
+    let back = &route.legs[1];
+    let (a, b) = (DVec3::ZERO, DVec3::X);
+    let spacing = 4.1 / 0.35;
+    let side = |along: f64| right_of(a, b, route::point_at(&back.line, &back.alongs, along));
+    // Along the whole of the platform it stood at: the track it came in on.
+    let stood = side(0.0);
+    assert!((side(half) - stood).abs() < 0.01, "still on it at the platform's end");
+    // Along the whole of the next station's platforms: its own track.
+    let next = back.stops[1].along;
+    assert!((side(next - half) + spacing / 2.0).abs() < 0.01);
+    assert!((side(next) + spacing / 2.0).abs() < 0.01);
+}
+
 #[test]
 fn a_line_crosses_railways_that_join_end_to_end_either_way_round() {
     // The second railway is drawn from its far end back to the join.

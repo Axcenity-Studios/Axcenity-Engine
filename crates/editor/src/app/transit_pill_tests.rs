@@ -144,6 +144,17 @@ fn the_transit_bar_ends_each_step_where_the_pointer_is() {
         "step 1 is named: {texts:?}"
     );
 
+    // Play puts the camera low on the first station's platform, looking
+    // along the way the train leaves (not straight down from far away).
+    let (eye, target) = app.watch_spot().expect("a place to watch from");
+    let first = Vec3::new(-300.0, 0.0, 0.0);
+    assert!(eye.y < 10.0 / 0.35, "low: {eye}");
+    assert!((eye - first).length() < 40.0 / 0.35, "beside it: {eye}");
+    assert!(
+        (target - eye).x.abs() > (target - eye).z.abs(),
+        "along the track"
+    );
+
     // 3. The bar now offers Play, and more stations.
     let at = app.transit_bar().unwrap();
     assert_eq!(at.step, Step::Run);

@@ -385,6 +385,39 @@ impl EditorApp {
         }
     }
 
+    /// Step 3's Play: first the Scene view's camera goes low beside the
+    /// line's first stop, on its platform, looking along the way the train
+    /// leaves, so the person sees it go (from above and far away they
+    /// didn't, 2026-12-29 walk). It's the ordinary camera: any camera key
+    /// moves it, and a game whose character holds the camera keeps its own.
+    pub(in crate::app) fn play_to_watch(&mut self) {
+        if let Some((eye, target)) = self.watch_spot() {
+            self.viewport.look_at(eye, target);
+        }
+        self.play();
+    }
+
+    /// Where step 3's Play puts the camera, and what it looks at.
+    pub(in crate::app) fn watch_spot(&mut self) -> Option<(Vec3, Vec3)> {
+        let u = |metres: f64| metres / METRES;
+        let (_, found) = self.edited_route()?;
+        let leg = found.route.as_ref()?.legs.first()?;
+        let stop = leg.stops.first()?;
+        let end = *leg.alongs.last()?;
+        let at = transit::route::point_at(&leg.line, &leg.alongs, stop.along);
+        let ahead = transit::route::point_at(&leg.line, &leg.alongs, (stop.along + u(5.0)).min(end));
+        let way = axcenity_render::glam::DVec3::new(ahead.x - at.x, 0.0, ahead.z - at.z)
+            .try_normalize()?;
+        let right = axcenity_render::glam::DVec3::new(-way.z, 0.0, way.x);
+        // On the platform's side (the doors that open there), a person's
+        // eye height over it, a little behind the train's middle.
+        let side = if stop.left_doors && !stop.right_doors { -1.0 } else { 1.0 };
+        let up = axcenity_render::glam::DVec3::Y;
+        let eye = at + right * side * u(4.5) + up * u(2.7) - way * u(20.0);
+        let target = at + way * u(40.0) + up * u(1.5);
+        Some((eye.as_vec3(), target.as_vec3()))
+    }
+
     /// Each frame: when drawing the track ends with a railway made, step 2
     /// starts by itself; Play once seen offers riding next.
     pub(in crate::app) fn follow_transit_steps(&mut self) {
@@ -757,7 +790,7 @@ impl EditorApp {
             }
         });
         if play {
-            self.play();
+            self.play_to_watch();
         }
     }
 

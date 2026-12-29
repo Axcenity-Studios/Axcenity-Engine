@@ -883,6 +883,26 @@ fn shows_editor_icons(tool: bool, game_camera: bool) -> bool {
     tool && !game_camera
 }
 
+/// Whether the light `id` shows its icon. A train's or a station's own
+/// lamps (made by a Train, TransitLine or Station) don't, unless what made
+/// them, or something in it, is selected: dozens of them would cover the
+/// train and the line's stop numbers (2026-12-29 walk).
+fn light_icon_shown(world: &World, selection: &[InstanceId], id: InstanceId) -> bool {
+    let Some(maker) = axcenity_core::spline::generator_of(world, id) else {
+        return true;
+    };
+    let transit = world.get(maker).is_some_and(|m| {
+        matches!(
+            m.class(),
+            ClassName::Train | ClassName::TransitLine | ClassName::Station
+        )
+    });
+    !transit
+        || selection
+            .iter()
+            .any(|&picked| picked == maker || world.is_descendant_of(picked, maker))
+}
+
 /// Keeps a drag from resizing free-standing lights and emitters: they have
 /// no Size. Those left with nothing to change are dropped.
 pub fn drop_free_sizes(world: &World, parts: &mut PartValues) {
@@ -2183,6 +2203,7 @@ impl Viewport {
         let markers = if shows_editor_icons(tool.is_some(), play_camera.is_some()) {
             let mut markers = axcenity_scene::light_markers(world);
             markers.retain(|marker| Some(marker.id) != self.looking_through());
+            markers.retain(|marker| light_icon_shown(world, selection, marker.id));
             markers
         } else {
             Vec::new()
