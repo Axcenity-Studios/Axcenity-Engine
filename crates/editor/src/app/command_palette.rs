@@ -248,6 +248,8 @@ pub(super) enum Command {
     Overlay(Overlay),
     NewRibbonTab,
     RibbonTab(BuiltInTab),
+    /// A mode on the rail (`ribbon_tabs/modes.rs`).
+    Mode(crate::ribbon_tabs::modes::Mode),
     Learn,
     About,
     /// Help > Check for Updates…: Settings > Updates, checking.
@@ -339,6 +341,10 @@ pub(super) enum Command {
     /// Insert ▸ Nature ▸ Rocks and wood: a piece of that kind for the
     /// environment picked there.
     InsertDebris(axcenity_procedural::debris::Kind),
+    /// Insert ▸ Nature ▸ Ivy on the selection: that kind of ivy grown over
+    /// the selected parts.
+    GrowIvy(super::ivy::IvyStyle),
+    GrowEdgeWeeds(axcenity_procedural::edge_weeds::Amount),
     /// A "Rocks and Wood" scatter palette for that environment.
     DebrisPalette(axcenity_procedural::debris::Environment),
     /// Turn the scene's rocks and wood into that environment's.
@@ -1207,12 +1213,24 @@ impl EditorApp {
             None,
             Ok(()),
         );
+        // The rail's modes, and each tab they show by its old name and its
+        // name in its mode's row of pages.
+        for mode in crate::ribbon_tabs::modes::Mode::ALL {
+            add(
+                Command::Mode(mode),
+                &tr_args("Mode: {mode}", &[("mode", &mode.label())]),
+                tr_key("View"),
+                &[mode.label()],
+                None,
+                Ok(()),
+            );
+        }
         for tab in BuiltInTab::ALL {
             add(
                 Command::RibbonTab(tab),
                 &tr_args("Ribbon Tab: {tab}", &[("tab", &tr(tab.label()))]),
                 tr_key("View"),
-                &[tab.label()],
+                &[tab.label(), crate::ribbon_tabs::modes::page_label(tab)],
                 None,
                 Ok(()),
             );
@@ -1898,6 +1916,49 @@ impl EditorApp {
                 when(!playing, tr_key("Press Stop to edit.")),
             );
         }
+        for style in super::ivy::IvyStyle::ALL {
+            add(
+                Command::GrowIvy(style),
+                &tr_args(
+                    "Grow ivy on the selection: {what}",
+                    &[("what", &tr(style.name()))],
+                ),
+                &ribbon(tr_key("Nature")),
+                &[
+                    style.name(),
+                    "ivy",
+                    "vines",
+                    "creeper",
+                    "climbing plant",
+                    "overgrown",
+                ],
+                None,
+                when(!playing, tr_key("Press Stop to edit.")),
+            );
+        }
+        for amount in axcenity_procedural::edge_weeds::Amount::ALL {
+            let name = super::edge_weeds::amount_name(amount);
+            add(
+                Command::GrowEdgeWeeds(amount),
+                &tr_args(
+                    "Edge weeds on the selection: {what}",
+                    &[("what", &tr(name))],
+                ),
+                &ribbon(tr_key("Nature")),
+                &[
+                    name,
+                    "weeds",
+                    "dandelion",
+                    "plantain",
+                    "clover",
+                    "grass",
+                    "wall foot",
+                    "kerb",
+                ],
+                None,
+                when(!playing, tr_key("Press Stop to edit.")),
+            );
+        }
         for piece in axcenity_procedural::street_kit::KIT {
             let label = super::street_kit::label(piece.name);
             add(
@@ -2119,6 +2180,7 @@ impl EditorApp {
             crate::viewport::floor_plan::PlanTool::Room,
             crate::viewport::floor_plan::PlanTool::Door,
             crate::viewport::floor_plan::PlanTool::Window,
+            crate::viewport::floor_plan::PlanTool::Fixture,
             crate::viewport::floor_plan::PlanTool::Stairs,
             crate::viewport::floor_plan::PlanTool::Ramp,
             crate::viewport::floor_plan::PlanTool::Railing,
@@ -2391,6 +2453,7 @@ impl EditorApp {
             }
             Command::NewRibbonTab => self.ribbon_tabs.edit(None),
             Command::RibbonTab(tab) => self.ribbon_tabs.set_active(ActiveTab::BuiltIn(tab)),
+            Command::Mode(mode) => self.ribbon_tabs.set_mode(mode),
             Command::Learn => {
                 if self.project.is_some() {
                     self.learn_open = !self.learn_open;
@@ -2458,6 +2521,8 @@ impl EditorApp {
                 let near = self.selected;
                 self.insert_debris(kind, near);
             }
+            Command::GrowIvy(style) if !playing => self.grow_ivy(style),
+            Command::GrowEdgeWeeds(amount) if !playing => self.grow_edge_weeds(amount),
             Command::InsertStreetPiece(piece) if !playing => {
                 let near = self.selected;
                 self.insert_street_piece(piece, near);
@@ -2542,6 +2607,8 @@ impl EditorApp {
             Command::Insert(_)
             | Command::InsertTree(_)
             | Command::InsertDebris(_)
+            | Command::GrowIvy(_)
+            | Command::GrowEdgeWeeds(_)
             | Command::InsertStreetPiece(_)
             | Command::DebrisPalette(_)
             | Command::SwitchDebris(_)

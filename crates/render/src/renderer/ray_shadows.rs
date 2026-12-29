@@ -35,8 +35,8 @@ pub(super) struct RayShadowUniform {
     settings: [f32; 4],
     /// The scene's width and height in pixels.
     size: [u32; 4],
-    /// 1 to trace lamps' shadows, the light tiles' size in pixels and how
-    /// many there are across.
+    /// 1 to trace lamps' shadows, the light tiles' size in pixels, how many
+    /// there are across and how many in all.
     lamps: [u32; 4],
     /// How wide a lamp's bulb is in units (0: hard shadows), rays per lamp
     /// for soft shadows, the volumetric fog's turn (`Fog.dust_count.z`),
@@ -684,13 +684,14 @@ fn buffer_entry(binding: u32, ty: wgpu::BufferBindingType) -> wgpu::BindGroupLay
 
 /// What the pass reads this frame: `plan` for `list`, drawn through
 /// `inv_view_proj` (the prepass's, with TAA's jitter) from `view`, at
-/// `size`, its lamps tiled in `lamps` (tile size, tiles across). `turn`
+/// `size`, its lamps clustered in `lamps` (tile size, tiles across, tiles
+/// in all). `turn`
 /// changes each frame under TAA (0 without).
 pub(super) fn ray_shadow_uniform(
     list: &DrawList,
     plan: &RayShadowPlan,
     (inv_view_proj, view): (Mat4, Mat4),
-    (size, lamps): ((u32, u32), (u32, u32)),
+    (size, lamps): ((u32, u32), (u32, u32, u32)),
     (turn, air_turn): (f32, u32),
 ) -> RayShadowUniform {
     let sun = list.sun.direction.normalize_or(Vec3::Y);
@@ -717,7 +718,7 @@ pub(super) fn ray_shadow_uniform(
             u32::from(plan.lamps && lamps.1 > 0),
             lamps.0.max(1),
             lamps.1,
-            0,
+            lamps.2,
         ],
         lamp: [
             plan.sun_size / MAX_SUN_SIZE * MAX_LAMP_SIZE,

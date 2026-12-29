@@ -2968,6 +2968,172 @@
                         },
                         {
                           "class": "Panel",
+                          "name": "Captions",
+                          "properties": {
+                            "Position": [
+                              0,
+                              0,
+                              0,
+                              0
+                            ],
+                            "Size": [
+                              1,
+                              0,
+                              0,
+                              64
+                            ],
+                            "BackgroundTransparency": 0,
+                            "Class": "gm-row"
+                          },
+                          "children": [
+                            {
+                              "class": "Label",
+                              "name": "Label",
+                              "properties": {
+                                "Position": [
+                                  0,
+                                  20,
+                                  0,
+                                  12
+                                ],
+                                "Size": [
+                                  0.6,
+                                  -20,
+                                  0,
+                                  22
+                                ],
+                                "Text": "Captions",
+                                "BackgroundTransparency": 1,
+                                "Class": "gm-row-label"
+                              }
+                            },
+                            {
+                              "class": "Label",
+                              "name": "Hint",
+                              "properties": {
+                                "Position": [
+                                  0,
+                                  20,
+                                  0,
+                                  34
+                                ],
+                                "Size": [
+                                  0.6,
+                                  -20,
+                                  0,
+                                  18
+                                ],
+                                "Text": "Words of speech and announcements at the bottom.",
+                                "BackgroundTransparency": 1,
+                                "Class": "gm-row-hint"
+                              }
+                            },
+                            {
+                              "class": "Toggle",
+                              "name": "Control",
+                              "properties": {
+                                "Position": [
+                                  1,
+                                  -72,
+                                  0.5,
+                                  -14
+                                ],
+                                "Size": [
+                                  0,
+                                  52,
+                                  0,
+                                  28
+                                ],
+                                "Class": "gm-toggle"
+                              }
+                            }
+                          ]
+                        },
+                        {
+                          "class": "Panel",
+                          "name": "CaptionSounds",
+                          "properties": {
+                            "Position": [
+                              0,
+                              0,
+                              0,
+                              0
+                            ],
+                            "Size": [
+                              1,
+                              0,
+                              0,
+                              64
+                            ],
+                            "BackgroundTransparency": 0,
+                            "Class": "gm-row"
+                          },
+                          "children": [
+                            {
+                              "class": "Label",
+                              "name": "Label",
+                              "properties": {
+                                "Position": [
+                                  0,
+                                  20,
+                                  0,
+                                  12
+                                ],
+                                "Size": [
+                                  0.6,
+                                  -20,
+                                  0,
+                                  22
+                                ],
+                                "Text": "Sound captions",
+                                "BackgroundTransparency": 1,
+                                "Class": "gm-row-label"
+                              }
+                            },
+                            {
+                              "class": "Label",
+                              "name": "Hint",
+                              "properties": {
+                                "Position": [
+                                  0,
+                                  20,
+                                  0,
+                                  34
+                                ],
+                                "Size": [
+                                  0.6,
+                                  -20,
+                                  0,
+                                  18
+                                ],
+                                "Text": "Captions for sound effects too, such as [door creaks].",
+                                "BackgroundTransparency": 1,
+                                "Class": "gm-row-hint"
+                              }
+                            },
+                            {
+                              "class": "Toggle",
+                              "name": "Control",
+                              "properties": {
+                                "Position": [
+                                  1,
+                                  -72,
+                                  0.5,
+                                  -14
+                                ],
+                                "Size": [
+                                  0,
+                                  52,
+                                  0,
+                                  28
+                                ],
+                                "Class": "gm-toggle"
+                              }
+                            }
+                          ]
+                        },
+                        {
+                          "class": "Panel",
                           "name": "LeaderboardEnabled",
                           "properties": {
                             "Position": [

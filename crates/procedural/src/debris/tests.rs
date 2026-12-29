@@ -518,3 +518,40 @@ fn wood_faces_outward() {
         }
     }
 }
+
+#[test]
+fn a_crag_is_taller_than_deep_and_its_joints_dont_stretch_the_surface() {
+    for seed in 0..4 {
+        let recipe = DebrisRecipe {
+            seed,
+            ..DebrisRecipe::new(Kind::Crag, Environment::Snow)
+        };
+        let mesh = &generate(&recipe).levels[0];
+        let (low, high) = mesh.positions.iter().fold(
+            (Vec3::splat(f32::MAX), Vec3::splat(f32::MIN)),
+            |(low, high), &p| (low.min(Vec3::from(p)), high.max(Vec3::from(p))),
+        );
+        let size = high - low;
+        assert!(size.y > 1.2 * size.z, "seed {seed}: {size}");
+        // The surface is found along rays from the middle: a cleft whose
+        // far side they can't see stretches triangles across it (smeared
+        // streaks on the face).
+        let at = |i: u32| Vec3::from(mesh.positions[i as usize]);
+        let mut longest: Vec<f32> = mesh
+            .indices
+            .chunks(3)
+            .map(|t| {
+                let (a, b, c) = (at(t[0]), at(t[1]), at(t[2]));
+                (a - b).length().max((b - c).length()).max((c - a).length())
+            })
+            .collect();
+        longest.sort_by(f32::total_cmp);
+        let median = longest[longest.len() / 2];
+        let stretched = longest.iter().filter(|&&l| l > 3.0 * median).count();
+        assert!(
+            stretched * 200 < longest.len(),
+            "seed {seed}: {stretched} of {} triangles stretched",
+            longest.len()
+        );
+    }
+}

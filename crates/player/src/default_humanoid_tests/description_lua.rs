@@ -19,7 +19,7 @@ fn game(name: &str) -> Game {
         "makehuman/hair-bob02",
         "makehuman/hair-long01",
         "makehuman/crude-male-shirt",
-        "makehuman/cargo-pants",
+        "makehuman/pants-wool",
         "makehuman/shoes01",
     ]
     .map(axcenity_avatar::WornItem::new)
@@ -107,7 +107,7 @@ description:SetParameter("height", 1.1)
 description:SetParameter("fat", 0.5)
 description:SetItem("hair", "makehuman/hair-bob02")
 description:SetItem("top", "makehuman/crude-male-shirt")
-description:SetItem("bottom", "makehuman/cargo-pants")
+description:SetItem("bottom", "makehuman/pants-wool")
 description:SetItem("shoes", "makehuman/shoes01")
 description:RemoveItem("outerwear")
 description:SetMaterialValue("Skin", "melanin", 0.4)
@@ -144,11 +144,11 @@ print(#humanoid:GetAppliedDescription():GetItems())
         // (The boxer briefs aren't drawn under the trousers.)
         [
             "Brows",
-            "CargoPants",
             "CrudeMaleShirt",
             "Eyes",
             "HairBob02",
             "Lashes",
+            "PantsWool",
             "Shoes01",
             "Teeth",
             "Tongue"
@@ -202,10 +202,10 @@ print("applied")
         // (The boxer briefs aren't drawn under the trousers.)
         [
             "Brows",
-            "CargoPants",
             "Eyes",
             "HairBob02",
             "Lashes",
+            "PantsWool",
             "Shoes01",
             "Teeth",
             "Tongue"

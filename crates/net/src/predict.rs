@@ -191,6 +191,12 @@ pub struct Moved {
     /// (flag 128), how fast, across the ground (AP2d).
     pub kick: [f32; 2],
     pub slide: [f32; 2],
+    /// While it slides along the ground from a run (`RunSlide`), how
+    /// fast, across the ground.
+    pub run_slide: Option<[f32; 2]>,
+    /// While it vaults a wall at a run, the course it's on
+    /// (`axcenity_character::vault::Vault::to_array`).
+    pub vault: Option<[f32; 10]>,
 }
 
 impl Moved {
@@ -223,6 +229,8 @@ impl Moved {
             kind: state.climb.hold.map_or(0, |hold| hold.kind.index()),
             kick: state.climb.kick,
             slide: state.climb.slide.unwrap_or_default(),
+            run_slide: state.climb.run_slide,
+            vault: state.climb.vault.map(|vault| vault.to_array()),
         }
     }
 
@@ -254,6 +262,8 @@ impl Moved {
                 regrab: self.timers[2],
                 kick: self.kick,
                 slide: (self.flags & 128 != 0).then_some(self.slide),
+                run_slide: self.run_slide,
+                vault: self.vault.map(axcenity_character::vault::Vault::from_array),
             },
         }
     }

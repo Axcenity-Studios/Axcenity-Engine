@@ -1142,10 +1142,16 @@ fn cobblestones_are_stone_and_an_alley_is_bare_concrete() {
     let problems = generators.update(&mut world, &assets);
     assert!(problems.is_empty(), "{problems:?}");
     let names: Vec<String> = made(&world, alley).into_iter().map(|(n, _)| n).collect();
-    assert_eq!(names, ["Surface"]);
+    // With no curbs, it slopes into the ground each side (`EDGE_BANK`).
+    assert_eq!(names, ["Surface", "Bank"]);
     assert_eq!(
         material(&world, alley, "Surface"),
         Material::Concrete.model_material_name()
+    );
+    // Its banks are soil.
+    assert_eq!(
+        material(&world, alley, "Bank"),
+        Material::Sand.model_material_name()
     );
 }
 
@@ -1605,5 +1611,62 @@ fn a_gravel_road_spills_its_gravel_onto_the_asphalt_it_runs_onto() {
             at.z.abs() < 10.0 && at.z.abs() > 3.0 && at.x.abs() < 0.01,
             "{at}"
         );
+    }
+}
+
+#[test]
+fn a_concrete_paths_edges_slope_into_the_ground_and_a_curbed_streets_dont() {
+    // Lawn round 3 (2026-12-29): standing straight down, a path's side
+    // showed as a dark band wherever the ground stood a little lower.
+    let (wide, down) = crate::roads::EDGE_BANK;
+    for (preset, banked) in [
+        (crate::paths::PathPreset::ConcretePath, true),
+        (crate::paths::PathPreset::Street, false),
+    ] {
+        let mut world = World::new();
+        let assets = Assets::new(std::env::temp_dir());
+        let path = preset_road(&mut world, preset);
+        let mut generators = Generators::default();
+        let problems = generators.update(&mut world, &assets);
+        assert!(problems.is_empty(), "{problems:?}");
+        let banks = corners_named(&world, &assets, path, "Bank");
+        if !banked {
+            assert!(banks.is_empty(), "{preset:?}");
+            continue;
+        }
+        // Its top: its surface at its edges.
+        let top = corners_named(&world, &assets, path, "Surface")
+            .iter()
+            .filter(|(p, _)| (p.z.abs() - 3.0).abs() < 1e-3)
+            .map(|(p, _)| p.y)
+            .fold(f32::MIN, f32::max);
+        for side in [-1.0_f32, 1.0] {
+            let at = |z: f32| {
+                banks
+                    .iter()
+                    .filter(|(p, _)| (p.z - z).abs() < 1e-3)
+                    .map(|(p, _)| p.y)
+                    .fold(f32::MIN, f32::max)
+            };
+            // From the surface's edge, as high, down to its foot.
+            assert!((at(3.0 * side) - top).abs() < 1e-3, "{side}: {top}");
+            let foot = at((3.0 + wide as f32) * side);
+            assert!(
+                (top - foot - down as f32).abs() < 1e-3,
+                "{side}: {top} {foot}"
+            );
+        }
+        // Only seen, so grass grows up through it.
+        let bank = made(&world, path)
+            .into_iter()
+            .find(|(name, _)| name == "Bank")
+            .unwrap()
+            .1;
+        let collides = world
+            .get(bank)
+            .unwrap()
+            .property("CanCollide")
+            .and_then(Value::as_bool);
+        assert_eq!(collides, Some(false));
     }
 }

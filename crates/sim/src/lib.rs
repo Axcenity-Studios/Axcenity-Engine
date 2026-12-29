@@ -9,6 +9,7 @@
 //! The order is written down in `docs/architecture/frame-loop.md`.
 
 pub mod acoustics;
+pub mod captions;
 pub mod footsteps;
 pub mod hearing;
 mod host;
@@ -69,6 +70,7 @@ pub use acoustics::{Acoustics, Outside, RoomReverb, Surroundings};
 /// this, never `ScriptRuntime::new`, or scripts miss services such as
 /// Debris.
 pub use axcenity_gameplay::script_runtime;
+pub use captions::hear_captions;
 pub use footsteps::Footsteps;
 pub use hearing::{Hearing, SILENT_DB};
 pub use host::{FrameCtx, HostIo};

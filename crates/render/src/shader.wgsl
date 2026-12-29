@@ -53,7 +53,9 @@ struct Maps {
     aging_place: vec4<f32>,
     // The levels the cut-out's alpha texture left out (texture_need.rs),
     // a wire's radius in units (`wire_spread`; 0 for anything else), then
-    // how retroreflective it is (lighting.wgsl's `retroreflection`).
+    // how retroreflective it is (lighting.wgsl's `retroreflection`), and
+    // the way the wood grain under its Weathering's paint runs (aging.wgsl's
+    // `grain_of`; 0 for none).
     levels: vec4<f32>,
     // A leaf cut-out's opacity scale at each level of its alpha texture,
     // 0 to 11 (`leaf_coverage`; renderer/cut_out_levels.rs).
@@ -1658,7 +1660,7 @@ fn lit_pixel(
     } else if maps.shading.y > 0.0 && (in.hangs > 0.5 || maps.shading.w > 1.5)
         && maps.shading.z < 0.5 {
         color = lit_thin_cloth(in, shaded, geometric, metalness, roughness, occlusion, dielectric,
-            solid, maps.shading.y);
+            solid, maps.shading.y, maps.shading.w > 2.5);
     } else if maps.shading.y > 0.0 {
         // A crown of leaf cards isn't a solid ball: light comes through its
         // leaves and its holes, and `lit_leaf` shades its inside and its foot
@@ -1695,7 +1697,7 @@ fn lit_pixel(
         var surface = Aged(base_color, metalness, roughness, shaded.normal);
         if maps.aging_place.x > 0.0 && !foliage {
             surface = aged(in.world_position, geometric, shaded.normal, base_color, metalness,
-                roughness, cavity, in.item_middle.y - in.item_half_size.y);
+                roughness, cavity, in.item_middle.y - in.item_half_size.y, in.item_middle);
         }
         color = light_surface_low(in.world_position, geometric, surface.normal,
             in.clip_position.xy, surface.base_color, surface.metalness,
@@ -1716,8 +1718,9 @@ fn lit_pixel(
     if see_through && !solid && standard {
         let specular = see_through_specular(in.world_position, geometric, shaded.normal,
             in.clip_position.xy, shaded.base_color, metalness, roughness, occlusion, dielectric);
-        reflected = fogged(frame.fog, eye, in.world_position, specular)
-            - fogged(frame.fog, eye, in.world_position, vec3<f32>(0.0));
+        let open = haze_open();
+        reflected = fogged_open(frame.fog, eye, in.world_position, specular, open)
+            - fogged_open(frame.fog, eye, in.world_position, vec3<f32>(0.0), open);
     }
     return vec4<f32>(seen * alpha + reflected * (1.0 - alpha), alpha);
 }
@@ -1741,6 +1744,10 @@ const LEAF_MIRROR_SHADE: f32 = 0.9;
 
 // How much of what a translucent surface passes on it no longer reflects.
 const LEAF_REFLECTION_LOSS: f32 = 0.6;
+// How much of its colour thin glass's face keeps of the light falling on
+// it (`lit_thin_cloth`): stained glass is almost all colour passed
+// through, little scattered back.
+const THIN_GLASS_DIFFUSE: f32 = 0.06;
 
 // How much of screen-space ambient occlusion's darkening a leaf takes (an
 // exponent on it). The prepass sees a crown as a heap of solid cards, so
@@ -1887,8 +1894,7 @@ fn seasoned_leaf(color: vec3<f32>, mask: f32, middle: vec3<f32>, tall: f32, deci
     // A species that feels the cold sooner turns sooner: twice as far
     // along at a shift of 1, half at -1 (`season_shift`).
     season.x = saturate(season.x * exp2(shift));
-    let plant = fract(sin(vec2<f32>(dot(middle.xz, vec2<f32>(7.131, 3.717)),
-        dot(middle.xz, vec2<f32>(5.393, 9.271)))) * 43758.5453);
+    let plant = plant_random(middle.xz, 1u);
     let cluster = select(plant.y, mask, mask >= 0.0);
     // Its turn, and where its tree's colours lie between yellow and red.
     let wait = cluster * SEASON_TURN_WAIT;
@@ -1953,8 +1959,7 @@ fn leaf_tone(unflipped_normal: vec3<f32>, world_position: vec3<f32>, base_color:
     mask: f32, middle: vec3<f32>, tall: f32) -> vec3<f32> {
     let n = unflipped_normal;
     // The whole plant's own tone and hue, -1 to 1 each, from where it stands.
-    let plant = fract(sin(vec2<f32>(dot(middle.xz, vec2<f32>(12.9898, 78.233)),
-        dot(middle.xz, vec2<f32>(39.3468, 11.135)))) * 43758.5453) * 2.0 - 1.0;
+    let plant = plant_random(middle.xz, 0u) * 2.0 - 1.0;
     let plant_tone = plant.x * LEAF_PLANT_TONE * tall;
     let plant_hue = (0.6 * plant.x + 0.4 * plant.y) * LEAF_PLANT_HUE * tall;
     let spray = select(sin(dot(world_position, vec3<f32>(1.13, 0.71, 1.37))), 2.0 * mask - 1.0,
@@ -1964,7 +1969,30 @@ fn leaf_tone(unflipped_normal: vec3<f32>, world_position: vec3<f32>, base_color:
     // Olive one way, blue-green the other.
     let tint = vec3<f32>(1.0 + LEAF_HUE_VARIATION * hue + plant_hue, 1.0,
         1.0 - LEAF_HUE_VARIATION * hue - plant_hue);
-    return base_color * tint * (1.0 + LEAF_TONE_VARIATION * tone) * (1.0 + plant_tone);
+    // Never more than all the light that reaches it: toned up, a white or
+    // very pale leaf's color came out over 1.
+    let toned = base_color * tint * (1.0 + LEAF_TONE_VARIATION * tone) * (1.0 + plant_tone);
+    return min(toned, max(base_color, vec3<f32>(1.0)));
+}
+
+// Two numbers from 0 to 1 for the plant whose item's middle stands at
+// `place` (`salt` for another pair), the same on every GPU: an integer
+// hash of where it stands, to a centimetre (pcg2d, Jarzynski and Olano
+// 2020, "Hash Functions for GPU Rendering"). Until 2026-12-28 they were
+// `fract(sin(x) * 43758.5453)`, which hangs on the last bits of a sine
+// some hundreds of radians round, and GPUs work those out differently: the
+// same tree took another tone on Paul's PC than on the test machine (a
+// white leaf about a fifth brighter there).
+fn plant_random(place: vec2<f32>, salt: u32) -> vec2<f32> {
+    var v = bitcast<vec2<u32>>(vec2<i32>(floor(place * 100.0)));
+    v = v * 1664525u + vec2<u32>(1013904223u) + vec2<u32>(salt, salt * 2654435761u);
+    v.x += v.y * 1664525u;
+    v.y += v.x * 1664525u;
+    v = v ^ (v >> vec2<u32>(16u));
+    v.x += v.y * 1664525u;
+    v.y += v.x * 1664525u;
+    v = v ^ (v >> vec2<u32>(16u));
+    return vec2<f32>(v >> vec2<u32>(8u)) / 16777216.0;
 }
 
 // The way snow lies on a clinging or hanging leaf facing `normal` at
@@ -2108,14 +2136,30 @@ fn lit_thin_cloth(
     dielectric: vec3<f32>,
     solid: bool,
     amount: f32,
+    glass: bool,
 ) -> vec3<f32> {
     // PHONE INSTEAD: return vec3<f32>(0.0);
     let weather = weathered(in.world_position, geometric, shaded.normal, shaded.base_color,
         metalness, roughness);
+    let through = amount * (1.0 - weather.snow);
+    if glass {
+        // Glass: its colour is what comes through. Its face keeps almost
+        // none of the light falling on it (only its gloss, the sky's
+        // reflection), so from the bright side it's dark and from the dim
+        // side it glows; what passes isn't held back by a reflection it
+        // hardly has.
+        let faced = weather.base_color * THIN_GLASS_DIFFUSE;
+        let reflected_light = shade_surface(in.world_position, geometric, weather.normal,
+            in.clip_position.xy, faced, weather.metalness, weather.roughness, occlusion,
+            dielectric, solid, false);
+        return reflected_light
+            + through_thin(in.world_position, geometric, shaded.normal, -shaded.normal,
+                in.clip_position.xy, weather.base_color, vec3<f32>(1.0), occlusion, 1.0,
+                through, vec4<f32>(0.0));
+    }
     let reflected_light = shade_surface(in.world_position, geometric, weather.normal,
         in.clip_position.xy, weather.base_color, weather.metalness, weather.roughness,
         occlusion, dielectric, solid, false);
-    let through = amount * (1.0 - weather.snow);
     return reflected_light * (1.0 - LEAF_REFLECTION_LOSS * through)
         + through_thin(in.world_position, geometric, shaded.normal, -shaded.normal,
             in.clip_position.xy, weather.base_color, vec3<f32>(1.0), occlusion, 1.0, through,
@@ -2242,7 +2286,7 @@ fn toon_surface(
     if flash.radiance.b > 0.0 {
         lit += toon_light(n, v, flash, color) + lightning_fill(world_position, n, color, flash);
     }
-    let lamps = tile_lamps(pixel);
+    let lamps = tile_lamps(pixel, world_position);
     var slot = 0u;
     for (var i = 0u; i < lamps.count; i++) {
         let lamp = lamp_arrival(lamps, i, slot, world_position, geometric, pixel, solid);
@@ -2491,7 +2535,8 @@ fn fs_sky(in: SkyOut) -> @location(0) vec4<f32> {
 // The surface at `world_position` (its own normal `geometric`, its
 // shading normal `n`) aged as the material's Weathering says (aging.wgsl). `cavity` is how low
 // its maps say it lies (0 to 1; below 0 not known), `foot` the bottom of
-// its item.
+// its item and `piece` its middle (so each board of a fence peels its own
+// share).
 fn aged(
     world_position: vec3<f32>,
     geometric: vec3<f32>,
@@ -2501,6 +2546,7 @@ fn aged(
     roughness: f32,
     cavity: f32,
     foot: f32,
+    piece: vec3<f32>,
 ) -> Aged {
     return aged_by(
         maps.aging,
@@ -2513,6 +2559,8 @@ fn aged(
         roughness,
         cavity,
         foot,
+        maps.levels.w,
+        piece,
     );
 }
 

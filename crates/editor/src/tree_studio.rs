@@ -2081,6 +2081,10 @@ pub fn paint_leaves(leaves: &mut axcenity_procedural::tree::Leaves, color: [f32;
             "Needles (any color)"
         } else if leaves.texture.contains("willow_sprays") {
             "Narrow (any color)"
+        } else if leaves.texture.contains("maple_sprays") {
+            "Maple (any color)"
+        } else if leaves.texture.contains("shrub_shoots") {
+            "Shrub shoots (any color)"
         } else if leaves.texture.contains("small_sprays") {
             "Small (any color)"
         } else {

@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "editor"
+title = "Turning hardware ray tracing off turns ray traced GI off too"
+details = "Unticking Hardware ray tracing in Settings > Graphics left ray traced GI as it was, and without hardware ray tracing GI is traced in software, every frame, so the editor could still pay for traced light with ray tracing \"off\". Unticking it now switches GI to light probes as well, says so, and offers Keep software GI for anyone who wants it; ticking it again puts the GI level back. Settings saved before this with ray tracing off and GI traced keep working, and the Ray tracing section now marks them Software GI on, with Use probes to turn it off."
+features = ["renderer.global-illumination"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

@@ -76,6 +76,8 @@ struct FieldUniform {
     eye: [f32; 4],
     tiles: [f32; 4],
     reach: [f32; 4],
+    lawn_root: [f32; 4],
+    lawn_tip: [f32; 4],
     planes: [[f32; 4]; 6],
     bases: [[u32; 4]; 2],
     capacities: [[u32; 4]; 2],
@@ -130,6 +132,23 @@ pub(super) fn toned(color: [f32; 3], saturation: f32, brightness: f32, w: f32) -
     let c = (Vec3::splat(grey) + (l - grey) * saturation.clamp(0.0, 2.0)).max(Vec3::ZERO)
         * brightness.max(0.0);
     [c.x, c.y, c.z, w]
+}
+
+/// A lawn's own colours (sRGB), which grass mown short enough to be one
+/// takes in place of its layer's (`grass_lawn` in grass_field.wgsl): the
+/// mid yellow-green of a lawn in the sun, fresher than a meadow's, its
+/// short blades' tips over their darker feet. The layer's Saturation,
+/// Brightness, Dryness and the time of year change it as they do its own.
+pub(super) const LAWN_ROOT_COLOR: [f32; 3] = [0.28, 0.42, 0.1];
+pub(super) const LAWN_TIP_COLOR: [f32; 3] = [0.46, 0.66, 0.18];
+
+/// `look` with the lawn's colours in place of its own.
+pub(super) fn as_lawn(look: &GrassLook) -> GrassLook {
+    GrassLook {
+        root_color: LAWN_ROOT_COLOR,
+        tip_color: LAWN_TIP_COLOR,
+        ..*look
+    }
 }
 
 /// The straw the time of year dries toward, at the brightness of the
@@ -240,6 +259,8 @@ fn field_uniform(
         eye: [eye.x, eye.y, eye.z, TILE],
         tiles: [first.x, first.y, counts[0] as f32, counts[1] as f32],
         reach: [reach.widen, dry, fresh, 0.0],
+        lawn_root: linear(LAWN_ROOT_COLOR, f32::from(u8::from(look.mowing_stripes))),
+        lawn_tip: linear(LAWN_TIP_COLOR, look.stripe_angle.to_radians()),
         planes: frustum.planes().map(|plane| plane.to_array()),
         bases: quads(bases),
         capacities: quads(CAPACITIES),
@@ -339,6 +360,26 @@ impl GrassPass {
                     uniform,
                 ),
                 entry(1, wgpu::ShaderStages::VERTEX, storage(true)),
+                // How far it's mown, which makes mown grass a lawn, and
+                // where it grows, whose edge a lawn's blades lean over.
+                entry(
+                    2,
+                    wgpu::ShaderStages::VERTEX,
+                    wgpu::BindingType::Texture {
+                        sample_type: wgpu::TextureSampleType::Float { filterable: false },
+                        view_dimension: wgpu::TextureViewDimension::D2,
+                        multisampled: false,
+                    },
+                ),
+                entry(
+                    3,
+                    wgpu::ShaderStages::VERTEX,
+                    wgpu::BindingType::Texture {
+                        sample_type: wgpu::TextureSampleType::Float { filterable: false },
+                        view_dimension: wgpu::TextureViewDimension::D2,
+                        multisampled: false,
+                    },
+                ),
             ],
         });
         let module = shader_module(device, "grass placing", GRASS_PLACE_SHADER);
@@ -628,6 +669,14 @@ impl GrassPass {
                                 ),
                             }),
                         },
+                        wgpu::BindGroupEntry {
+                            binding: 2,
+                            resource: wgpu::BindingResource::TextureView(&mown_view),
+                        },
+                        wgpu::BindGroupEntry {
+                            binding: 3,
+                            resource: wgpu::BindingResource::TextureView(&view),
+                        },
                     ],
                 })
             })
@@ -852,8 +901,8 @@ mod tests {
 
     #[test]
     fn the_uniform_matches_the_shaders_layout() {
-        // 13 vec4s of floats, 6 planes, then 4 vec4s of words.
-        assert_eq!(size_of::<FieldUniform>(), 23 * 16);
+        // 15 vec4s of floats, 6 planes, then 4 vec4s of words.
+        assert_eq!(size_of::<FieldUniform>(), 25 * 16);
     }
 
     #[test]

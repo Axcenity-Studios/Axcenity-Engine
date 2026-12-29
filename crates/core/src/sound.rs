@@ -13,7 +13,9 @@
 use std::collections::HashSet;
 
 pub mod acoustic_presets;
+pub mod captions;
 pub mod footsteps;
+pub mod hits;
 pub mod rain;
 mod spatial;
 

@@ -338,7 +338,8 @@ pub(super) fn command_category(command: &Command) -> Category {
         | Command::PlanTool(_)
         | Command::AddPlanRoof
         | Command::Constraint(_)
-        | Command::RibbonTab(_) => Category::Tool,
+        | Command::RibbonTab(_)
+        | Command::Mode(_) => Category::Tool,
         Command::TogglePane(pane) if TOOL_PANES.contains(pane) => Category::Tool,
         _ => Category::Command,
     }
@@ -367,6 +368,7 @@ const TOOL_PANES: &[Pane] = &[
     Pane::PhysicsDrop,
     Pane::Section,
     Pane::LaneLines,
+    Pane::Place,
     Pane::Roads,
     Pane::Lines,
     Pane::Quantities,
@@ -625,6 +627,7 @@ fn command_description(command: &Command) -> String {
         Command::NewRibbonTab => {
             tr_key("Make your own ribbon tab from any of the ribbon's groups.")
         }
+        Command::Mode(mode) => return mode.about().to_owned(),
         Command::RibbonTab(tab) => {
             return tr_args(
                 "Show the ribbon's {tab} tab.",
@@ -739,6 +742,10 @@ fn command_description(command: &Command) -> String {
         }
         Command::InsertTree(species) => return species.description().to_owned(),
         Command::InsertDebris(kind) => return tr(kind.description()).to_owned(),
+        Command::GrowIvy(style) => return tr(style.description()).to_owned(),
+        Command::GrowEdgeWeeds(amount) => {
+            return tr(super::edge_weeds::description(*amount)).to_owned();
+        }
         Command::InsertStreetPiece(piece) => {
             return axcenity_procedural::street_kit::KIT
                 .iter()

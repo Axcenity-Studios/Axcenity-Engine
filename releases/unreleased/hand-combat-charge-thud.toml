@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "gameplay"
+title = "The heavy Charge now hits players online, and their fall thuds"
+details = "The shoulder Charge only hit by ramming on past where its lunge stopped, so online, where the server can't see that in time, it missed other players. Each attack now steps in to where its blow really reaches into the target, and the Charge, thrown with the body's weight, reaches a little past its forearm, so it lands from where it stops. A player knocked down online now makes the thud of meeting the ground for everyone: their own device says when they land."
+features = ["gameplay.framework", "networking.multiplayer"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

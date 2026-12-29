@@ -446,6 +446,7 @@ pub fn apply_description(
         if wears_cloth(part) {
             give_cloth(world, instance);
         }
+        set_wearing_order(world, instance, part);
         parts.push(instance);
     }
     for (leftover, _) in worn {
@@ -682,6 +683,25 @@ fn give_cloth(world: &mut World, garment: InstanceId) {
     if !has && let Ok(cloth) = world.create(ClassName::ClothSimulation) {
         let _ = world.set_name(cloth, "Cloth");
         let _ = world.set_parent(cloth, Some(garment));
+    }
+}
+
+/// Writes how far out `part` is worn on its MeshPart `instance` (its
+/// layer, then its slot: `anim`'s [`WEARING_ORDER`]), so its cloth is kept
+/// outside the garments worn under it; takes it off what isn't a garment.
+///
+/// [`WEARING_ORDER`]: axcenity_anim::garment_layers::WEARING_ORDER
+fn set_wearing_order(world: &mut World, instance: InstanceId, part: &ResolvedPart) {
+    use axcenity_anim::garment_layers::WEARING_ORDER;
+    let wanted = part
+        .wearing
+        .map(|(layer, slot)| Value::Number(f64::from(layer) * 10.0 + f64::from(slot)));
+    let held = world
+        .get(instance)
+        .and_then(|held| held.attribute(WEARING_ORDER))
+        .cloned();
+    if held != wanted {
+        let _ = world.set_attribute(instance, WEARING_ORDER, wanted);
     }
 }
 

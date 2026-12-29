@@ -52,6 +52,17 @@ SMOOTH = 0.002
 #: bent down behind the ear, by `DROP` at its end (metres).
 DROP_MIN = 0.005
 DROP = 0.014
+#: A tip more than `SLIM` times as tall as the arm near the hinge, and well
+#: over `TIP_HEIGHT` (a sleeve MPFB crumpled round MakeHuman's ear), is drawn
+#: in to `TIP_HEIGHT` by `TIP_WIDTH`, carried on along the arm's line and bent
+#: down by `TIP_DROP` over its last part behind the ear's top (metres). A tall
+#: tip only behind the ear's middle is a hook, and is left.
+SLIM = 3.0
+TIP_HEIGHT = 0.002
+TIP_WIDTH = 0.0015
+TIP_DROP = 0.008
+#: How far out a tip lowered onto the ear may move past the head (metres).
+TIP_OUT = 0.002
 #: The ears' corners: those a shape that moves the whole ear moves fully.
 EAR_SHAPES = {1.0: "Face_Ear_Trans_Up_Left", -1.0: "Face_Ear_Trans_Up_Right"}
 #: The pair's front: its corners within this of its foremost (metres).
@@ -306,6 +317,75 @@ def along(zs, places, sizes, hinge, behind):
     return np.interp(zs, grid, np.maximum(smooth, 0.0))
 
 
+def slim_tip(points, triangles, hinge, skin, skin_triangles, ear, sign):
+    """Draws a crumpled tip on one arm (the side `sign`) in to the arm's
+    own width and lays it along the arm's line, bending down behind the
+    ear's top, then lowers the arm (turning it about the hinge) until it
+    rests on the ear. Its corners (in `points`) change in place; the most
+    any moved (metres)."""
+    ear_points = skin[ear]
+    arm = np.nonzero((points[:, 2] < hinge) & (points[:, 0] * sign > 0.0))[0]
+    if not len(arm):
+        return 0.0
+    q = sampled(points, edge_samples(points, triangles, arm))
+    bins = np.floor(q[:, 2] / 0.001)
+    keys = np.unique(bins)
+    z = np.array([q[bins == k, 2].mean() for k in keys])
+    mid_y = np.array([0.5 * (q[bins == k, 1].min() + q[bins == k, 1].max()) for k in keys])
+    mid_x = np.array([0.5 * (q[bins == k, 0].min() + q[bins == k, 0].max()) for k in keys])
+    tall = np.array([np.ptp(q[bins == k, 1]) for k in keys])
+    wide = np.array([np.ptp(q[bins == k, 0]) for k in keys])
+    near = (z > hinge - 0.04) & (z < hinge - 0.005)
+    if not near.any():
+        return 0.0
+    own = max(np.median(tall[near]), 1e-4)
+    crumpled = (tall > SLIM * own) & (tall > 1.8 * TIP_HEIGHT)
+    if not crumpled.any():
+        return 0.0
+    start = z[crumpled].max()
+    if start < 0.5 * (ear_points[:, 2].min() + ear_points[:, 2].max()):
+        return 0.0  # a hook behind the ear's top (the round pair's curl), not a sleeve over it
+    wire = (z > start + 0.002) & (z < start + 0.03)
+    if wire.sum() < 2:
+        return 0.0
+    line_y = np.polyfit(z[wire], mid_y[wire], 1)
+    hold_x = np.polyval(np.polyfit(z[wire], mid_x[wire], 1), start)
+    end = q[:, 2].min()
+    bend = max(end, 0.5 * (ear_points[:, 2].min() + ear_points[:, 2].max()) - 0.01)
+    order = np.argsort(z)
+    at = points[arm, 2]
+    my, mx = np.interp(at, z[order], mid_y[order]), np.interp(at, z[order], mid_x[order])
+    ty, tx = np.interp(at, z[order], tall[order]), np.interp(at, z[order], wide[order])
+    down = TIP_DROP * np.clip((bend - at) / max(bend - end, 1e-6), 0.0, 1.0) ** 1.5
+    y = np.polyval(line_y, at) - down + (points[arm, 1] - my) * np.minimum(1.0, TIP_HEIGHT / np.maximum(ty, 1e-6))
+    x = hold_x + (points[arm, 0] - mx) * np.minimum(1.0, TIP_WIDTH / np.maximum(tx, 1e-6))
+    weight = ease((start + 0.004 - at) / 0.004)
+    before = points[arm].copy()
+    points[arm, 1] += weight * (y - points[arm, 1])
+    points[arm, 0] += weight * (x - points[arm, 0])
+    # Down onto the ear: as far as it goes without touching.
+    samples = edge_samples(points, triangles, arm)
+    side = Side(skin, skin_triangles, sign)
+    lower = along(at, [end], [1.0], hinge, [False])
+    rested = points.copy()
+    for d in np.arange(EDGE_STEP, 0.012, EDGE_STEP):
+        trial = points.copy()
+        trial[arm, 1] -= d * lower
+        q = sampled(trial, samples)
+        bad = side.touching(q)
+        if bad.any():
+            # Where it meets the head beside the ear, it may move out a little.
+            out = way_out(q[bad], side, (sign, 0.0, 0.0))
+            if out.max() > TIP_OUT:
+                break
+            trial[arm, 0] += sign * along(at, q[bad, 2], out, hinge, [False] * int(bad.sum()))
+            if side.touching(sampled(trial, samples)).any():
+                break
+        rested = trial
+    points[arm] = rested[arm]
+    return float(np.linalg.norm(points[arm] - before, axis=1).max())
+
+
 def over_the_ear(points, triangles, hinge, skin, skin_triangles, ear, sign):
     """Lays one arm (the side `sign`) over its ear: where it runs into the
     ear's top or the head beside it, it is lifted over or moved out, the
@@ -372,6 +452,7 @@ def fit(points, triangles, skin, lashes, skin_triangles, ears):
     # lie `ARM_CLEAR` off the skin.
     lift = 0.0
     for sign, ear in ears.items():
+        lift = max(lift, slim_tip(points, triangles, hinge, skin, skin_triangles, ear, sign))
         lift = max(lift, over_the_ear(points, triangles, hinge, skin, skin_triangles, ear, sign))
     for _ in range(3):
         lift = max(lift, bend_out(points, hinge, skin, skin_triangles))

@@ -812,3 +812,132 @@ fn platforms(item: &str) -> Value {
         item: item.into(),
     })
 }
+
+#[test]
+fn an_underground_metro_station_is_level_with_a_metro_floor_under_its_lit_vault() {
+    let mut world = World::new();
+    let assets = Assets::new(std::env::temp_dir());
+    let path = railway_through(
+        &mut world,
+        PathPreset::DoubleTrack,
+        &[(-300.0, 0.0), (300.0, 0.0)],
+    );
+    set(&mut world, path, "Platforms", platforms("Both"));
+    set(
+        &mut world,
+        path,
+        "StationStyle",
+        Value::EnumItem(axcenity_core::EnumItem {
+            enum_name: "TerrainPathStationStyle".into(),
+            item: "Underground".into(),
+        }),
+    );
+    set(
+        &mut world,
+        path,
+        "StationName",
+        Value::String("Harbour Square".into()),
+    );
+    let mut generators = Generators::default();
+    let pieces = built(&mut generators, &mut world, &assets, path);
+    let settings = PathSettings::of(world.get(path).unwrap()).unwrap();
+    let tiles = all_corners(&world, &assets, &pieces, "PlatformHexTiles");
+    // Its floor level with a metro car's, all the way to its ends.
+    let rail = rail::rail_top(&settings) * 0.35;
+    let (low, high) = tiles
+        .iter()
+        .fold((f32::MAX, f32::MIN), |(l, h), c| (l.min(c[1]), h.max(c[1])));
+    let over = f64::from(high) * 0.35 - rail;
+    assert!((over - 1.04).abs() < 0.01, "{over} m over the rails");
+    assert!(
+        f64::from(high - low) * 0.35 < 0.05,
+        "it isn't level: {low} to {high}"
+    );
+    for name in [
+        "PlatformGranite",
+        "PlatformEdgeLights",
+        "StationVault",
+        "StationEndWalls",
+        "StationTunnels",
+        "StationTunnelEnds",
+        "StationTrackBed",
+        "StationWalkway",
+        "StationMezzanine",
+        "StationPylons",
+        "StationNameBoards",
+        "EscalatorSteps",
+        "EscalatorHandrails",
+    ] {
+        assert!(
+            pieces.iter().any(|(n, _)| n == name),
+            "no {name}: {pieces:?}"
+        );
+    }
+    // None of a main-line station's fittings.
+    for name in ["PlatformFence", "CanopyRoof", "PlatformCoping"] {
+        assert!(!pieces.iter().any(|(n, _)| n == name), "a {name}");
+    }
+    // The vault high over the tracks, and lights under it.
+    let vault = all_corners(&world, &assets, &pieces, "StationVault");
+    let crown = vault.iter().fold(f32::MIN, |a, c| a.max(c[1])) as f64 * 0.35 - rail;
+    assert!(crown > 7.0 && crown < 11.0, "its crown {crown} m up");
+    let lights = world
+        .get(path)
+        .unwrap()
+        .children()
+        .iter()
+        .filter(|&&id| world.get(id).unwrap().name() == "StationLight")
+        .count();
+    assert!(lights >= 10, "{lights} lights");
+}
+
+#[test]
+fn an_underground_station_gives_its_signs_spots_on_its_platforms() {
+    let mut world = World::new();
+    let path = railway_through(
+        &mut world,
+        PathPreset::DoubleTrack,
+        &[(-300.0, 0.0), (300.0, 0.0)],
+    );
+    set(&mut world, path, "Platforms", platforms("Both"));
+    set(
+        &mut world,
+        path,
+        "StationStyle",
+        Value::EnumItem(axcenity_core::EnumItem {
+            enum_name: "TerrainPathStationStyle".into(),
+            item: "Underground".into(),
+        }),
+    );
+    let settings = PathSettings::of(world.get(path).unwrap()).unwrap();
+    let line = [
+        glam::DVec3::new(-300.0, 0.0, 0.0),
+        glam::DVec3::new(300.0, 0.0, 0.0),
+    ];
+    let spots = rail::station_sign_spots(&settings, &line, false);
+    // Per platform, the arrival board's two faces and a pylon.
+    for k in 0..2 {
+        let names: Vec<&str> = spots
+            .iter()
+            .filter(|s| s.platform == k)
+            .map(|s| s.name)
+            .collect();
+        assert_eq!(names, ["ArrivalBoard", "ArrivalBoard", "StationPylon"]);
+    }
+    let rail = rail::rail_top(&settings);
+    for spot in &spots {
+        // Over a platform, not over the tracks (4.1 m apart, so their
+        // middles 2.05 m out) and inside the 100 m station.
+        let out = spot.at.z.abs() * 0.35;
+        assert!(out > 2.05 + 1.5, "{} {out} m out", spot.name);
+        assert!(spot.at.x.abs() * 0.35 < 50.0, "{}", spot.name);
+        let up = (spot.at.y - rail) * 0.35;
+        match spot.name {
+            "ArrivalBoard" => {
+                assert!(spot.facing.x.abs() > 0.99, "read along the platform");
+                assert!((3.0..5.0).contains(&up), "board {up} m over the rails");
+            }
+            _ => assert!(up < 1.5, "pylon foot {up} m over the rails"),
+        }
+    }
+}

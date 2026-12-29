@@ -152,6 +152,41 @@ pub(crate) struct Vehicle {
     axles: Vec<(usize, usize)>,
     /// What the weather leaves its tyres of their grip.
     weather: WeatherGrip,
+    /// The seat's `SteeringWheel`, turned with the steering wheels.
+    steering_wheel: Option<SteeringWheel>,
+    /// Parts Mechanisms move on the car (a bus's door leaves), placed on
+    /// it after each step so they don't trail it.
+    riders: Vec<Rider>,
+}
+
+/// A part a Mechanism moves, whose Pivot is on the car: alone in its own
+/// body (anchored and unwelded, as a wheel's part is), placed after each
+/// step where its Mechanism has it on the car. The gameplay system still
+/// works the Mechanism (its `Openness`); this only keeps the part on the
+/// car between that system's steps.
+struct Rider {
+    part: InstanceId,
+    body: RigidBodyHandle,
+    /// The Mechanism's pivot on the chassis body, shut.
+    pivot: Pose,
+    /// How far it has moved the pivot now.
+    moved: Pose,
+    /// The part on the moved pivot.
+    offset: Pose,
+}
+
+/// A VehicleSeat's `SteeringWheel`: a part alone in its body (as a
+/// `WheelPart` is), placed on the car after each step where it was
+/// first seen on it, turned round its own Z (the column, toward the
+/// driver) `SteeringRatio` times as far as the steering wheels have
+/// turned on average.
+#[derive(Clone, Copy, Debug)]
+struct SteeringWheel {
+    part: InstanceId,
+    body: RigidBodyHandle,
+    /// Where it is on the chassis body, unturned.
+    home: Pose,
+    ratio: f32,
 }
 
 /// A VehicleSeat's settings, read once a frame.
@@ -205,6 +240,9 @@ pub(crate) struct Rolling {
     rotation: f32,
     steering: f32,
     grip: f32,
+    /// Where its spring was fixed on the car last step: a wheel moved on
+    /// it (a bus kneeling) wakes a car that's asleep.
+    fixed_at: Vec3,
 }
 
 impl Default for Rolling {
@@ -213,6 +251,7 @@ impl Default for Rolling {
             rotation: 0.0,
             steering: 0.0,
             grip: 1.0,
+            fixed_at: Vec3::ZERO,
         }
     }
 }
@@ -237,9 +276,12 @@ pub(crate) fn read(
     parts: &BTreeMap<InstanceId, Body>,
     bodies: &RigidBodySet,
     rolling: &BTreeMap<InstanceId, Rolling>,
+    steering_homes: &mut BTreeMap<InstanceId, Pose>,
 ) -> Vec<Vehicle> {
     let wheels: Vec<InstanceId> =
         world.all_below(world.workspace(), |class| class == ClassName::VehicleWheel);
+    let mechanisms: Vec<InstanceId> =
+        world.all_below(world.workspace(), |class| class == ClassName::Mechanism);
     // Dry and bare roads need no look at the car.
     let target = Some(WeatherTarget::of(world))
         .filter(|target| target.wetness > 0.0 || target.cover > 0.0 || has_weather_volumes(world));
@@ -268,7 +310,19 @@ pub(crate) fn read(
             wheelbase: 0.0,
             axles: Vec::new(),
             weather: WeatherGrip::at(world, target.as_ref(), instance),
+            steering_wheel: read_steering_wheel(instance, parts, bodies, chassis, steering_homes),
+            riders: Vec::new(),
         };
+        if let Some(wheel) = &vehicle.steering_wheel {
+            vehicle.wheel_bodies.insert(wheel.body);
+        }
+        vehicle.riders = mechanisms
+            .iter()
+            .filter_map(|&id| read_rider(world, parts, bodies, chassis, id, steering_homes))
+            .collect();
+        for rider in &vehicle.riders {
+            vehicle.wheel_bodies.insert(rider.body);
+        }
         let mut found: Vec<Wheel> = wheels
             .iter()
             .filter_map(|&id| read_wheel(world, parts, chassis, id))
@@ -335,6 +389,106 @@ impl Drive {
             brake_strength: number("BrakeStrength").max(0.0),
         }
     }
+}
+
+/// The seat's `SteeringWheel`, if it's a part alone in its own body; its
+/// place on the chassis is the one it had when first seen there.
+fn read_steering_wheel(
+    seat: &axcenity_core::Instance,
+    parts: &BTreeMap<InstanceId, Body>,
+    bodies: &RigidBodySet,
+    chassis: RigidBodyHandle,
+    homes: &mut BTreeMap<InstanceId, Pose>,
+) -> Option<SteeringWheel> {
+    let part = seat
+        .property("SteeringWheel")
+        .and_then(Value::as_instance)?;
+    let body = parts.get(&part).filter(|body| body.root)?.body;
+    if body == chassis {
+        return None;
+    }
+    let home = match homes.get(&part) {
+        Some(home) => *home,
+        None => {
+            let on = bodies.get(chassis)?.position().inverse() * *bodies.get(body)?.position();
+            homes.insert(part, on);
+            on
+        }
+    };
+    let ratio = seat
+        .property("SteeringRatio")
+        .and_then(Value::as_number)
+        .map(|n| n as f32)
+        .filter(|n| n.is_finite())
+        .unwrap_or(0.0);
+    Some(SteeringWheel {
+        part,
+        body,
+        home,
+        ratio,
+    })
+}
+
+/// The part Mechanism `id` moves, if its Pivot is an Attachment on
+/// `chassis` and the part is alone in its own body. Its place on the
+/// moved pivot is the one it had when first seen there (kept in `homes`).
+fn read_rider(
+    world: &World,
+    parts: &BTreeMap<InstanceId, Body>,
+    bodies: &RigidBodySet,
+    chassis: RigidBodyHandle,
+    id: InstanceId,
+    homes: &mut BTreeMap<InstanceId, Pose>,
+) -> Option<Rider> {
+    let mechanism = world.get(id)?;
+    let part = mechanism.parent()?;
+    let body = parts.get(&part).filter(|body| body.root)?.body;
+    if body == chassis {
+        return None;
+    }
+    let attachment = world.get(mechanism.property("Pivot").and_then(Value::as_instance)?)?;
+    let on = parts
+        .get(&attachment.parent()?)
+        .filter(|on| on.body == chassis)?;
+    let pivot = if on.root {
+        local_pose(attachment)?
+    } else {
+        on.offset * local_pose(attachment)?
+    };
+    let number = |name: &str| {
+        mechanism
+            .property(name)
+            .and_then(Value::as_number)
+            .filter(|n| n.is_finite())
+            .unwrap_or(0.0) as f32
+    };
+    let amount = number("Openness") * number("OpenAmount");
+    let slide = matches!(
+        mechanism.property("Motion"),
+        Some(Value::EnumItem(item)) if item.item == "Slide"
+    );
+    // As the gameplay system moves it: round the pivot's X axis, or along it.
+    let moved = if slide {
+        Pose::from_parts(Vec3::X * amount, Quat::IDENTITY)
+    } else {
+        Pose::from_parts(Vec3::ZERO, Quat::from_rotation_x(amount.to_radians()))
+    };
+    let offset = match homes.get(&part) {
+        Some(offset) => *offset,
+        None => {
+            let on_car = bodies.get(chassis)?.position().inverse() * *bodies.get(body)?.position();
+            let offset = (pivot * moved).inverse() * on_car;
+            homes.insert(part, offset);
+            offset
+        }
+    };
+    Some(Rider {
+        part,
+        body,
+        pivot,
+        moved,
+        offset,
+    })
 }
 
 /// A VehicleWheel on a part of `chassis`.
@@ -534,6 +688,20 @@ pub(crate) fn drive(
     let gravity = rapier.gravity.length();
     let pull = rapier.gravity * dt;
     for vehicle in vehicles {
+        let respring =
+            vehicle
+                .controller
+                .wheels()
+                .iter()
+                .zip(&vehicle.wheels)
+                .any(|(state, wheel)| {
+                    rolling
+                        .get(&wheel.id)
+                        .is_some_and(|r| r.fixed_at != state.chassis_connection_point_cs)
+                });
+        if respring && let Some(body) = rapier.bodies.get_mut(vehicle.chassis) {
+            body.wake_up(true);
+        }
         let Some(body) = rapier.bodies.get(vehicle.chassis) else {
             continue;
         };
@@ -705,6 +873,7 @@ pub(crate) fn drive(
                     steering: state.steering,
                     // In the air it keeps the last ground's.
                     grip: ground.map_or(kept, |collider| surface_grip(collider.friction())),
+                    fixed_at: state.chassis_connection_point_cs,
                 },
             );
         }
@@ -961,7 +1130,7 @@ pub(crate) fn write_seats(
     }
 }
 
-/// Each wheel's part, with its car's body.
+/// Each wheel's part and steering wheel, with its car's body.
 pub(crate) fn wheel_parts(
     vehicles: &[Vehicle],
 ) -> impl Iterator<Item = (RigidBodyHandle, InstanceId)> + '_ {
@@ -969,7 +1138,10 @@ pub(crate) fn wheel_parts(
         vehicle
             .wheels
             .iter()
-            .filter_map(|wheel| wheel.part.map(|(part, _)| (vehicle.chassis, part)))
+            .filter_map(|wheel| wheel.part.map(|(part, _)| part))
+            .chain(vehicle.steering_wheel.map(|wheel| wheel.part))
+            .chain(vehicle.riders.iter().map(|rider| rider.part))
+            .map(|part| (vehicle.chassis, part))
     })
 }
 
@@ -1013,7 +1185,57 @@ pub(crate) fn place_wheels(
             }
             placed.insert(part, pose);
         }
+        if let Some(steering_wheel) = &vehicle.steering_wheel {
+            place_steering_wheel(bodies, vehicle, steering_wheel, chassis, placed);
+        }
+        for rider in &vehicle.riders {
+            let pose = chassis * rider.pivot * rider.moved * rider.offset;
+            if let Some(body) = bodies.get_mut(rider.body)
+                && *body.position() != pose
+            {
+                body.set_position(pose, false);
+            }
+            placed.insert(rider.part, pose);
+        }
     }
+}
+
+/// Turns a car's steering wheel to match its steering wheels (left, the
+/// positive way, turns it anticlockwise as the driver sees it).
+fn place_steering_wheel(
+    bodies: &mut RigidBodySet,
+    vehicle: &Vehicle,
+    steering_wheel: &SteeringWheel,
+    chassis: Pose,
+    placed: &mut BTreeMap<InstanceId, Pose>,
+) {
+    let states = vehicle.controller.wheels();
+    // A sleeping car's wheels stay where they are, and so does this.
+    if states
+        .iter()
+        .all(|state| state.raycast_info().hard_point_ws == Vec3::ZERO)
+    {
+        return;
+    }
+    let (sum, count) = states
+        .iter()
+        .zip(&vehicle.wheels)
+        .filter(|(_, wheel)| wheel.steers)
+        .fold((0.0, 0u32), |(sum, count), (state, _)| {
+            (sum + state.steering, count + 1)
+        });
+    let steering = if count > 0 { sum / count as f32 } else { 0.0 };
+    let turn = Pose::from_parts(
+        Vec3::ZERO,
+        Quat::from_rotation_z(steering * steering_wheel.ratio),
+    );
+    let pose = chassis * steering_wheel.home * turn;
+    if let Some(body) = bodies.get_mut(steering_wheel.body)
+        && *body.position() != pose
+    {
+        body.set_position(pose, false);
+    }
+    placed.insert(steering_wheel.part, pose);
 }
 
 /// Once per frame, after the write-back: moves each wheel's part to the

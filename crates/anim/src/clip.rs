@@ -179,6 +179,11 @@ impl Clip {
         &self.animated
     }
 
+    /// Whether a bone track of the clip (not its take) moves `bone`.
+    pub fn tracks_bone(&self, bone: usize) -> bool {
+        self.bones.iter().any(|&(moved, _)| moved == bone)
+    }
+
     /// One per bone of the rig it was bound to: whether its linked take
     /// moves it (by name, or through retargeting). All false without a take.
     pub fn take_bones(&self) -> Vec<bool> {

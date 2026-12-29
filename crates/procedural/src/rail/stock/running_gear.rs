@@ -22,12 +22,12 @@ const WHEELS: Color3 = Color3::new(0.25, 0.22, 0.2);
 /// How far out the bogies' side frames are, outside the wheels.
 const SIDE_FRAME: f64 = TREAD + 0.25;
 
-fn add_box(body: &mut Body, a: [f64; 3], b: [f64; 3], bevel: f64) {
+pub(super) fn add_box(body: &mut Body, a: [f64; 3], b: [f64; 3], bevel: f64) {
     shapes::add(body, shapes::mbox(a, b, bevel, false));
 }
 
 /// A round drum along X, metres: its middle, radius and length.
-fn drum(body: &mut Body, middle: [f64; 3], radius: f64, length: f64) {
+pub(super) fn drum(body: &mut Body, middle: [f64; 3], radius: f64, length: f64) {
     let base = DVec3::new(m(middle[0] - length / 2.0), m(middle[1]), m(middle[2]));
     let (r, l) = (m(radius), m(length));
     shapes::add(
@@ -133,13 +133,28 @@ pub fn under(cab: bool) -> Vec<Part> {
             m(0.02),
         ),
     );
+    let mut parts = vec![
+        Part::new("CarFrames", frame, Material::Plastic, UNDER),
+        Part::new("CarCouplers", couplers, Material::Metal, COUPLERS),
+        Part::new("CarEquipment", kit, Material::Plastic, EQUIPMENT),
+    ];
+    parts.extend(bogies(BOGIE_CENTRES, WHEELBASE, WHEEL));
+    parts
+}
+
+/// A car's two bogies, their middles `centres` either side of the car's,
+/// each with two wheelsets `wheelbase` either side of its middle on
+/// wheels of radius `wheel` (metres); their frames and springs sit as
+/// much lower than the regional car's as their wheels are smaller.
+pub(super) fn bogies(centres: f64, wheelbase: f64, wheel: f64) -> [Part; 4] {
+    let lift = wheel - WHEEL;
     let (mut bogies, mut springs, mut air, mut wheels) = (
         Body::default(),
         Body::default(),
         Body::default(),
         Body::default(),
     );
-    for bogie in [-BOGIE_CENTRES, BOGIE_CENTRES] {
+    for bogie in [-centres, centres] {
         for z in [-SIDE_FRAME, SIDE_FRAME] {
             // The side frame: over the springs at each end, dipping in
             // the middle round the transom.
@@ -155,8 +170,8 @@ pub fn under(cab: bool) -> Vec<Part> {
                 shapes::add(
                     &mut bogies,
                     shapes::bar(
-                        DVec3::new(m(bogie + w[0].0), m(w[0].1), m(z)),
-                        DVec3::new(m(bogie + w[1].0), m(w[1].1), m(z)),
+                        DVec3::new(m(bogie + w[0].0), m(w[0].1 + lift), m(z)),
+                        DVec3::new(m(bogie + w[1].0), m(w[1].1 + lift), m(z)),
                         m(0.18),
                         m(0.14),
                         DVec3::Z,
@@ -165,7 +180,7 @@ pub fn under(cab: bool) -> Vec<Part> {
                 );
             }
             // An air spring on it carrying the body, and a yaw damper.
-            let base = DVec3::new(m(bogie), m(0.72), m(z * 0.96));
+            let base = DVec3::new(m(bogie), m(0.72 + lift), m(z * 0.96));
             let r = m(0.2);
             shapes::add(
                 &mut air,
@@ -188,21 +203,21 @@ pub fn under(cab: bool) -> Vec<Part> {
             shapes::add(
                 &mut bogies,
                 shapes::bar(
-                    DVec3::new(m(bogie + 0.9), m(0.88), m(side)),
-                    DVec3::new(m(bogie - 0.35), m(0.72), m(side)),
+                    DVec3::new(m(bogie + 0.9), m(0.88 + lift), m(side)),
+                    DVec3::new(m(bogie - 0.35), m(0.72 + lift), m(side)),
                     m(0.07),
                     m(0.07),
                     DVec3::Z,
                     m(0.01),
                 ),
             );
-            for axle in [-WHEELBASE, WHEELBASE] {
+            for axle in [-wheelbase, wheelbase] {
                 let x = bogie + axle;
                 // The axlebox, and a coil spring on it under the frame.
                 add_box(
                     &mut bogies,
-                    [x - 0.17, WHEEL - 0.13, z - 0.1],
-                    [x + 0.17, WHEEL + 0.12, z + 0.1],
+                    [x - 0.17, wheel - 0.13, z - 0.1],
+                    [x + 0.17, wheel + 0.12, z + 0.1],
                     0.03,
                 );
                 let coil: Vec<(f64, f64)> = (0..=10)
@@ -216,7 +231,7 @@ pub fn under(cab: bool) -> Vec<Part> {
                 shapes::add(
                     &mut springs,
                     shapes::lathe(
-                        DVec3::new(m(x), m(WHEEL + 0.12), m(z)),
+                        DVec3::new(m(x), m(wheel + 0.12), m(z)),
                         DVec3::Y,
                         &coil,
                         14,
@@ -228,28 +243,28 @@ pub fn under(cab: bool) -> Vec<Part> {
         // The transom across between the side frames.
         add_box(
             &mut bogies,
-            [bogie - 0.22, 0.52, -SIDE_FRAME],
-            [bogie + 0.22, 0.7, SIDE_FRAME],
+            [bogie - 0.22, 0.52 + lift, -SIDE_FRAME],
+            [bogie + 0.22, 0.7 + lift, SIDE_FRAME],
             0.02,
         );
-        for axle in [-WHEELBASE, WHEELBASE] {
+        for axle in [-wheelbase, wheelbase] {
             let x = bogie + axle;
             for z in [-1.0, 1.0] {
                 // A wheel turned about the axle, its flange inside the
                 // rail and its tread on the rail's head.
-                let base = DVec3::new(m(x), m(WHEEL), m(z * (TREAD - 0.07)));
+                let base = DVec3::new(m(x), m(wheel), m(z * (TREAD - 0.07)));
                 shapes::add(
                     &mut wheels,
                     shapes::lathe(
                         base,
                         DVec3::Z * z,
                         &[
-                            (0.0, m(WHEEL * 0.4)),
-                            (0.0, m(WHEEL + 0.03)),
-                            (m(0.03), m(WHEEL + 0.03)),
-                            (m(0.035), m(WHEEL)),
-                            (m(0.135), m(WHEEL - 0.01)),
-                            (m(0.135), m(WHEEL * 0.4)),
+                            (0.0, m(wheel * 0.4)),
+                            (0.0, m(wheel + 0.03)),
+                            (m(0.03), m(wheel + 0.03)),
+                            (m(0.035), m(wheel)),
+                            (m(0.135), m(wheel - 0.01)),
+                            (m(0.135), m(wheel * 0.4)),
                         ],
                         24,
                         false,
@@ -259,7 +274,7 @@ pub fn under(cab: bool) -> Vec<Part> {
             shapes::add(
                 &mut wheels,
                 shapes::lathe(
-                    DVec3::new(m(x), m(WHEEL), m(-SIDE_FRAME)),
+                    DVec3::new(m(x), m(wheel), m(-SIDE_FRAME)),
                     DVec3::Z,
                     &[(0.0, m(0.09)), (m(2.0 * SIDE_FRAME), m(0.09))],
                     12,
@@ -268,10 +283,7 @@ pub fn under(cab: bool) -> Vec<Part> {
             );
         }
     }
-    vec![
-        Part::new("CarFrames", frame, Material::Plastic, UNDER),
-        Part::new("CarCouplers", couplers, Material::Metal, COUPLERS),
-        Part::new("CarEquipment", kit, Material::Plastic, EQUIPMENT),
+    [
         Part::new("CarBogies", bogies, Material::Plastic, UNDER),
         Part::new("CarSprings", springs, Material::Metal, SPRINGS),
         Part::new("CarAirSprings", air, Material::Rubber, RUBBER),

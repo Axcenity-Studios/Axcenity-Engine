@@ -1,6 +1,0 @@
-category = "performance"
-subsystem = "assets"
-title = "Shared texture files stay shared on every load"
-details = "Models that point at the same texture files shared one copy only the first time a project loaded. From the second load on, read back from the import cache, each model loaded its own copy again, so a street built from one kit used several times the video memory. They now share one copy on every load."
-features = ["assets.model-import"]
-prs = [928]

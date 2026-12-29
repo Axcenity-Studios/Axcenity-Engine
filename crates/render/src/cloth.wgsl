@@ -165,7 +165,7 @@ fn cloth_surface(
             sheen_roughness, under) * flash.radiance * flash.visible
             + lightning_fill(world_position, n, base_color * (1.0 - metal), flash);
     }
-    let lamps = tile_lamps(pixel);
+    let lamps = tile_lamps(pixel, world_position);
     var slot = 0u;
     for (var i = 0u; i < lamps.count; i++) {
         let lamp = lamp_arrival(lamps, i, slot, world_position, geometric, pixel, solid);

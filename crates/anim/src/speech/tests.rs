@@ -245,3 +245,39 @@ fn accents_mark_stress_by_mood_and_rest_between() {
     let half = SpeechAccent::at(&cues, "", 1.0, 0.5);
     assert!((half.brow_raise - calm.brow_raise * 0.5).abs() < 1e-6);
 }
+
+#[test]
+fn a_line_said_in_the_auto_mood_follows_its_words_phrase_by_phrase() {
+    let auto = SpeakOptions {
+        mood: AUTO_MOOD.into(),
+        ..SpeakOptions::default()
+    };
+    let line = speak("Thank you. But I can't stay.", None, &auto);
+    let moods: Vec<&str> = line.moods.iter().map(|key| key.mood.as_str()).collect();
+    assert_eq!(moods, ["Happy", "Sad"]);
+    assert!(line.moods[0].time < 0.1, "{:?}", line.moods);
+    assert!(
+        line.moods[1].time > 0.5,
+        "the second phrase: {:?}",
+        line.moods
+    );
+    assert!(
+        !line.mood.is_empty(),
+        "the line's mood overall: {}",
+        line.mood
+    );
+    assert_eq!(mood_at(&line, 0.1), "Happy");
+    assert_eq!(mood_at(&line, line.duration), "Sad");
+
+    // One mood all through is the line's mood alone; nothing read is calm.
+    let one = speak("How dare you!", None, &auto);
+    assert_eq!(one.mood, "Angry");
+    assert!(one.moods.is_empty(), "{:?}", one.moods);
+    let calm = speak("The train leaves at nine.", None, &auto);
+    assert_eq!(calm.mood, "");
+    assert!(calm.moods.is_empty());
+
+    // A file with moods reads back the same.
+    let read = LipSync::from_json(&line.to_json()).unwrap();
+    assert_eq!(read.moods, line.moods);
+}

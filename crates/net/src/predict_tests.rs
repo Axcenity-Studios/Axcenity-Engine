@@ -110,6 +110,8 @@ fn moves_and_answers_survive_the_wire() {
         kind: 1,
         kick: [4.0, -1.0],
         slide: [0.5, 2.0],
+        run_slide: Some([-6.0, 1.5]),
+        vault: Some([0.6, -0.8, -0.6, 0.8, 12.0, 0.0, 3.0, 1.7, 0.0, 0.3]),
     };
     assert_eq!(Moved::from_bytes(&moved.to_bytes()), Some(moved));
     let state = moved.state();
@@ -123,6 +125,13 @@ fn moves_and_answers_survive_the_wire() {
     assert_eq!(hold.wall, [0.6, -0.8]);
     assert_eq!(hold.kind, axcenity_character::climb::HoldKind::Hang);
     assert_eq!(hold.top, 12.5);
+    // And a slide from a run.
+    assert_eq!(state.climb.run_slide, Some([-6.0, 1.5]));
+    // A vault at a run goes too, its course whole.
+    assert_eq!(
+        state.climb.vault.map(|vault| vault.to_array()),
+        Some([0.6, -0.8, -0.6, 0.8, 12.0, 0.0, 3.0, 1.7, 0.0, 0.3])
+    );
     assert_eq!(state.climb.kick, [4.0, -1.0]);
     assert_eq!(state.climb.slide, None, "flag 128 is off");
     assert_eq!(state.climb.regrab, 0.3);
