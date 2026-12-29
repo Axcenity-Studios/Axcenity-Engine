@@ -823,6 +823,10 @@ pub(super) struct MapsUniform {
     /// its largest covers (`cut_out_levels.rs`; set by the scene's
     /// material loop, all 1 in keys and for everything else).
     pub(super) coverage: [[f32; 4]; 3],
+    /// The inside of a mouth's shade ([`crate::MouthShade`]): its front,
+    /// where it starts to darken behind it, over how far (0: none), and
+    /// the darkest share of the light.
+    pub(super) mouth: [f32; 4],
 }
 
 /// [`MapsUniform::shading`]'s models, as shader.wgsl names them.
@@ -876,7 +880,7 @@ pub(super) const MATERIAL_TEXTURES: usize = 8;
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub(super) struct MaterialKey {
     pub(super) textures: [Option<u64>; MATERIAL_TEXTURES],
-    pub(super) maps: [[u32; 4]; 18 + SURFACE_PARAMETERS],
+    pub(super) maps: [[u32; 4]; 19 + SURFACE_PARAMETERS],
     /// A terrain chunk's binding (see `terrain::TerrainKey`), all 0 for
     /// everything else.
     pub(super) terrain: terrain::TerrainKey,
