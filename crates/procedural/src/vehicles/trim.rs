@@ -171,6 +171,21 @@ pub fn sedan_trim() -> Mesh {
             .collect();
         side.add(Look::TailGlow, beam(&bar, &|_| 0.008, 0.01, DVec3::Z));
     }
+    // Round reflector cups in each tail lamp's red, part way in, so the
+    // lamp has layers behind its lens.
+    for a in [0.5, 0.66, 0.82] {
+        let (p, n) = sedan::surface(Zone::Rear(a), 8.75);
+        let along = DVec3::Y.cross(n).normalize_or_zero();
+        let up = n.cross(along).normalize_or_zero();
+        side.add(
+            Look::LampChrome,
+            blob(p - n * 0.04, [n, up, along], [0.01, 0.022, 0.03], 2.2, 24),
+        );
+        side.add(
+            Look::TailGlow,
+            blob(p - n * 0.03, [n, up, along], [0.004, 0.009, 0.013], 2.2, 16),
+        );
+    }
     // Red reflectors low in the rear bumper's corners.
     let reflector: Vec<DVec3> = (0..=8)
         .map(|k| {

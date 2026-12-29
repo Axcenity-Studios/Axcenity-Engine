@@ -128,7 +128,7 @@ const FRONT_END: f64 = -1.81;
 const REAR_END: f64 = 2.04;
 /// How square the plan's corners are (2 a quarter circle).
 const FRONT_SQUARENESS: f64 = 2.0;
-const REAR_SQUARENESS: f64 = 2.6;
+const REAR_SQUARENESS: f64 = 2.2;
 
 #[derive(Clone, Copy, Debug)]
 enum Station {
@@ -384,15 +384,12 @@ pub fn cage() -> Cage {
     for st in &stations {
         points.extend(column(*st));
     }
-    let mut station_creases = vec![0.0; stations.len()];
-    // The tail's corners stand square.
-    station_creases[stations.len() - 5] = 1.5;
     Cage {
         stations: stations.len(),
         rows: ROWS,
         points,
         row_creases: ROW_CREASES.to_vec(),
-        station_creases,
+        station_creases: vec![0.0; stations.len()],
     }
 }
 
@@ -571,23 +568,36 @@ pub fn bare_body() -> Mesh {
 /// inside.
 fn wells() -> Mesh {
     let mut body = axcenity_mesh_edit::profile::Body::default();
-    let (outer, inner) = (HALF_WIDTH - 0.02, WELL_INSIDE);
-    let radius = ARCH + LIP_GAP + 0.004;
+    let inner = WELL_INSIDE;
+    // The liner's outer edge stays inside the side, which leans in and
+    // tucks under toward the sill, so none of it shows below the arch.
+    let outer = |p: DVec2| {
+        let tuck = if p.y < 0.30 {
+            0.13
+        } else {
+            0.13 - 0.09 * ((p.y - 0.30) / 0.12).min(1.0)
+        };
+        (side_half_width(p.x) - tuck - 0.015).min(HALF_WIDTH - 0.02)
+    };
+    let reach = ARCH + (ARCH_MIDDLE - SILL);
     for axle in [FRONT_AXLE, REAR_AXLE] {
-        let n = 32;
-        let mut path = vec![DVec2::new(axle - radius, FLOOR)];
+        // Along the arch's opening, round corners and all, just above
+        // its lip, then down to the floor at each end.
+        let n = 48;
+        let mut path = vec![DVec2::new(axle - reach, FLOOR)];
         path.extend((0..=n).map(|k| {
-            let t = std::f64::consts::PI * k as f64 / n as f64;
-            DVec2::new(axle - radius * t.cos(), ARCH_MIDDLE + radius * t.sin())
+            let dz = -reach + 2.0 * reach * k as f64 / n as f64;
+            let z = axle + dz * 0.999;
+            DVec2::new(z, arch_top(z).unwrap_or(SILL) + LIP_GAP + 0.004)
         }));
-        path.push(DVec2::new(axle + radius, FLOOR));
+        path.push(DVec2::new(axle + reach, FLOOR));
         let toward = |p: DVec2| {
             let d = DVec2::new(axle, ARCH_MIDDLE) - p;
             DVec3::new(0.0, d.y, d.x).normalize_or(DVec3::Y)
         };
         let base = body.positions.len() as u32;
         for p in &path {
-            for x in [outer, inner] {
+            for x in [outer(*p), inner] {
                 shell::push(&mut body, DVec3::new(x, p.y, p.x), toward(*p), [x, p.x]);
             }
         }
@@ -787,13 +797,13 @@ fn region(built: &Built, i: usize, j: usize) -> Option<Region> {
     let under = Region::plain(Look::Underbody, UNDER);
     let lip = Region::plain(Look::BlackPlastic, DIFFUSER);
     let headlamp = Region {
-        cavity: 0.065,
+        cavity: 0.08,
         flange_look: Look::LampHousing,
         gap: 0.002,
         ..Region::glass(Look::HeadLens, HEADLAMP, 0.002)
     };
     let tail_lamp = Region {
-        cavity: 0.05,
+        cavity: 0.065,
         flange_look: Look::TailHousing,
         gap: 0.002,
         ..Region::glass(Look::TailLens, TAIL_LAMP, 0.001)
@@ -859,13 +869,13 @@ fn side_region(z: f64, v: f64, arched: bool) -> Region {
         ..Region::plain(Look::GlossBlack, p)
     };
     let headlamp = Region {
-        cavity: 0.065,
+        cavity: 0.08,
         flange_look: Look::LampHousing,
         gap: 0.002,
         ..Region::glass(Look::HeadLens, HEADLAMP, 0.002)
     };
     let tail_lamp = Region {
-        cavity: 0.05,
+        cavity: 0.065,
         flange_look: Look::TailHousing,
         gap: 0.002,
         ..Region::glass(Look::TailLens, TAIL_LAMP, 0.001)
@@ -977,11 +987,17 @@ fn lamp_back(built: &Built, i: usize, j: usize) -> Option<Region> {
         Look::HeadLens if r.panel == panel::TAIL_LAMP => {
             Some(Region::sunk(Look::LampChrome, 34, 0.035))
         }
-        Look::HeadLens => Some(Region::sunk(Look::LampHousing, 30, 0.065)),
+        // A headlamp's back: a silvered reflector over its upper half,
+        // the dark housing below, both deep behind the lens.
+        Look::HeadLens if v > 9.1 => Some(Region::sunk(Look::LampChrome, 35, 0.08)),
+        Look::HeadLens => Some(Region::sunk(Look::LampHousing, 30, 0.08)),
         Look::TailLens if (8.25..8.625).contains(&v) => {
             Some(Region::sunk(Look::TailGlow, 33, 0.03))
         }
-        Look::TailLens => Some(Region::sunk(Look::TailHousing, 32, 0.05)),
+        // Behind the red, a silvered back deep in the lamp, so the lens
+        // reads as a coloured glass over a reflector, not a flat red.
+        Look::TailLens if v > 8.625 => Some(Region::sunk(Look::LampChrome, 36, 0.065)),
+        Look::TailLens => Some(Region::sunk(Look::TailHousing, 32, 0.065)),
         _ => None,
     }
 }
