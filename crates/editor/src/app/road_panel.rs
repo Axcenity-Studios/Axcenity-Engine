@@ -1000,16 +1000,9 @@ impl EditorApp {
                     ui.label(tr("Pick a kind of road to start drawing it."));
                 }
             }
-            self.utility_line_row(ui, playing);
-            ui.add_space(6.0);
-            let mut draw = self.road_draw;
-            draw_settings(ui, &mut draw);
-            if draw != self.road_draw {
-                if draw.mode != self.road_draw.mode {
-                    self.viewport.road_tool.stop();
-                }
-                self.road_draw = draw;
-            }
+            // The kinds come first: the Road and Railway buttons start the
+            // kind drawn last, and this is the one place to pick another
+            // (2026-12-29).
             ui.add_space(6.0);
             crate::widgets::section_label(ui, tr("Kind"));
             let mut picked = None;
@@ -1036,6 +1029,17 @@ impl EditorApp {
             });
             if let Some(kind) = picked {
                 self.pick_built_in_kind(kind);
+            }
+            ui.add_space(6.0);
+            self.utility_line_row(ui, playing);
+            ui.add_space(6.0);
+            let mut draw = self.road_draw;
+            draw_settings(ui, &mut draw);
+            if draw != self.road_draw {
+                if draw.mode != self.road_draw.mode {
+                    self.viewport.road_tool.stop();
+                }
+                self.road_draw = draw;
             }
             ui.add_space(6.0);
             let mut ask = self.own_kinds_section(ui, playing);
