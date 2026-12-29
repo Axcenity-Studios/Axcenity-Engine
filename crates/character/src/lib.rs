@@ -1116,9 +1116,12 @@ impl Controllers {
             pressed = false;
         }
         // Ladders and climbable walls (AP2d): grabbed by walking into
-        // them; Jump leaps off.
+        // them; Jump leaps off. They read the keys as asked, not the eased
+        // walk: on a hold the walk's momentum is cleared every step, so
+        // with `Acceleration` it never built up and a hang crept along at
+        // a fiftieth of `ClimbSpeed` (2026-12-29).
         let ask = climb::Ask {
-            wish: (dx, dz),
+            wish: asked,
             full: speed * dt,
             leap: pressed,
             let_go: crouch,

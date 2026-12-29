@@ -270,12 +270,27 @@ pub(crate) fn next(
             top: vault.top,
         }));
     // The ledge is kept for the whole of a hold; a new hold finds it again.
+    // Its edge point stays in front of the body's middle as a hang goes
+    // along it (kept where it was grabbed, the hands stretched back there
+    // and a pull-up after a shimmy reached for it).
     let ledge = match hold {
         Some(hold) if kind.holds_on() && kind != MoveKind::Climb => {
             let kept = last
                 .frame
                 .ledge
-                .filter(|kept| last.frame.kind.holds_on() && (kept.top - hold.top).abs() < 0.01);
+                .filter(|kept| last.frame.kind.holds_on() && (kept.top - hold.top).abs() < 0.01)
+                .map(|kept| {
+                    let along = (body.pivot_x - kept.edge.x) * kept.along.x
+                        + (body.pivot_z - kept.edge.z) * kept.along.z;
+                    Ledge {
+                        edge: Vector3::new(
+                            kept.edge.x + kept.along.x * along,
+                            kept.edge.y,
+                            kept.edge.z + kept.along.z * along,
+                        ),
+                        ..kept
+                    }
+                });
             kept.or_else(|| {
                 ledge(&hold).map(|found| Ledge {
                     height: found.top - start_feet,

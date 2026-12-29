@@ -7293,6 +7293,9 @@ fn movement_properties() -> Vec<(&'static str, Value)> {
         // hands' reach hangs from it.
         ("MantleHeight", Value::Number(0.0)),
         ("LedgeGrab", Value::Bool(false)),
+        // 2026-12-29. Units a second a hang goes along its ledge; 0 goes
+        // at ClimbSpeed, as it always did.
+        ("ShimmySpeed", Value::Number(0.0)),
         // Jump in the air beside a wall jumps off it, kicked away; and on
         // ground steeper than MaxSlopeAngle the character slides down.
         ("WallJump", Value::Bool(false)),
