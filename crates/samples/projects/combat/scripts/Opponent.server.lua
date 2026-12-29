@@ -27,6 +27,9 @@ world:SetAttribute("Won", 0)
 world:SetAttribute("Lost", 0)
 world:SetAttribute("Status", "")
 
+-- Its look: a red T-shirt (yours is blue), in the World's Looks folder.
+local RED = world:WaitForChild("Looks"):WaitForChild("RedCorner")
+
 local function rootOf(character)
 	return character and character:FindFirstChild("HumanoidRootPart")
 end
@@ -46,10 +49,15 @@ local function spawnOpponent()
 	local root = rootOf(model)
 	local lift = model:GetPivot().Position.Y - (root.Position.Y - root.Size.Y / 2)
 	model:PivotTo(Transform.new(start.Position + Vector3.new(0, lift, 0)))
+	-- Knocked out, it falls (a ragdoll) rather than standing at 0.
+	local humanoid = Instance.new("Humanoid")
+	humanoid.RagdollOnDeath = true
+	humanoid.Parent = model
 	fighter = Instance.new("Fighter")
 	fighter.PlayerControlled = false
 	fighter.Parent = model
 	model.Parent = world
+	humanoid:ApplyDescription(RED)
 	controller = model:FindFirstChild("ThirdPersonController")
 	opponent = model
 	cooldown = 1.5

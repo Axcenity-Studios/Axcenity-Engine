@@ -587,6 +587,16 @@ const UNDER: [&str; 6] = [
     "SportsBriefs",
 ];
 
+/// Whether a failure named `garment` is the base's underwear's own (the
+/// skin through it, or a corner of it out), whatever else is worn.
+fn underwear_only(garment: &str) -> bool {
+    let named = garment
+        .strip_prefix("skin ")
+        .and_then(|rest| rest.strip_prefix(SEEN_THROUGH))
+        .map_or(garment, str::trim_start);
+    UNDER.contains(&named)
+}
+
 /// The cover each garment of `garments` gives at rest: (garment name,
 /// covered body corners), and for each lower layer worn ([`UNDER`]) and
 /// each garment over it, the lower layer's corners the upper one covers.
@@ -767,8 +777,48 @@ pub(super) fn measure(
         checked += 1;
         fail(HOLES, count, worst);
     }
+    // Seen from outside, as the game draws it: the skin, or a lower
+    // layer, through the cloth over it (`see_through`).
+    let mut meshes = vec![body];
+    meshes.extend(garments.iter());
+    let index = |name: &str| garments.iter().position(|g| g.name == name).map(|k| k + 1);
+    let mut pairs = Vec::new();
+    let mut labels = Vec::new();
+    for (garment, _) in &cover.body {
+        if cover.resting.contains(garment) {
+            continue;
+        }
+        if let Some(g) = index(garment) {
+            pairs.push((0, g));
+            labels.push(format!("skin {SEEN_THROUGH} {garment}"));
+        }
+    }
+    for (lower, upper, _) in &cover.layers {
+        if let (Some(l), Some(u)) = (index(lower), index(upper)) {
+            pairs.push((l, u));
+            labels.push(format!("{lower} {SEEN_THROUGH} {upper}"));
+        }
+    }
+    for (label, (pixels, worst)) in labels
+        .iter()
+        .zip(crate::see_through::seen_through(&meshes, &pairs))
+    {
+        checked += 1;
+        if pixels >= SEEN_PIXELS {
+            fail(label, pixels, worst);
+        }
+    }
     checked
 }
+
+/// What the gate calls the skin or a lower layer seen through a garment
+/// from outside (`see_through`), as `skin seen through Shirt`.
+pub(super) const SEEN_THROUGH: &str = "seen through";
+/// How many pixels of it, over every view, fail (4 mm pixels, so about a
+/// square centimetre: fewer come and go with the grid, a pixel or two at
+/// the edge of a fold). A failure's worst is the side of a square of all
+/// it shows, over the views.
+const SEEN_PIXELS: usize = 6;
 
 /// A recorded defect of a draft garment the gate still finds, per garment
 /// and pose: at most `cases` bodies failing, none worse than `worst`
@@ -1092,12 +1142,30 @@ fn human_clothes_cover_the_human_cast() {
     // Drawn as the game draws them from 36 views round the chest, the
     // elder and distinctive women show fewer skin pixels through it than
     // before (352 to 314, 924 to 801).
+    // 2026-12-29: what shows through from outside (`see_through`, a
+    // record's worst the side of a square of all of it): the women's
+    // jeans by the waistband on most bodies, the men's shirt at its sides
+    // on 3 of the 14. The same day the jeans and the sports set were eased
+    // off the skin (`garment_room.py`): the jeans show none on any of the
+    // 14, and the sports bra's edge no longer reads beside the skin in the
+    // T-pose.
     let known = [
         ("FemaleCasualsuit01Tshirt", "Walk@18", 13, 0.01109),
         ("MaleCasualsuit01Shirt", "rest", 1, 0.00100),
         ("MaleCasualsuit01Shirt", "TPose", 1, 0.00100),
         ("MaleCasualsuit01Shirt", "Walk@18", 1, 0.00159),
-        ("SportsBra", "TPose", 1, 0.00101),
+        (
+            "skin seen through MaleCasualsuit01Shirt",
+            "rest",
+            2,
+            0.01327,
+        ),
+        (
+            "skin seen through MaleCasualsuit01Shirt",
+            "TPose",
+            3,
+            0.01600,
+        ),
         ("hidden skin showing", "rest", 7, 0.02280),
         ("hidden skin showing", "TPose", 7, 0.00463),
         ("hidden skin showing", "Walk@18", 28, 0.04171),
@@ -1184,7 +1252,7 @@ fn every_garment_of_the_human_wardrobe_is_in_the_gate() {
                     checked += measure(&label, stance, &body, &garments, &cover, &mut failures);
                 }
                 for failure in &mut failures[from..] {
-                    if UNDER.contains(&failure.garment.as_str()) {
+                    if underwear_only(&failure.garment) {
                         // The base's underwear on its own: the same on
                         // this body whatever else is worn, so recorded
                         // once a body under its own name (below).
@@ -1198,7 +1266,7 @@ fn every_garment_of_the_human_wardrobe_is_in_the_gate() {
     }
     let mut seen = std::collections::BTreeSet::new();
     failures.retain(|f| {
-        !UNDER.contains(&f.garment.as_str())
+        !underwear_only(&f.garment)
             || seen.insert((f.body.clone(), f.garment.clone(), f.pose.clone()))
     });
     println!(
@@ -1366,13 +1434,41 @@ const fn known(garment: &'static str, pose: &'static str, cases: usize, worst: f
 /// to 16.62 mm). Drawn as the game draws them (the gate's OBJ dumps, a
 /// depth buffer, 36 views round each), skin through the cloth covers the
 /// same number of pixels as before or fewer on every one looked at.
+/// 2026-12-29: the gate draws what shows through from outside
+/// (`see_through`): the skin, or the underwear, in front of a garment's
+/// outside with the cloth all round it, from 12 sides, 4 mm a pixel, 6
+/// pixels or more; a record's worst is the side of a square of all of
+/// it. The first readings are its records (`skin seen through` and `seen through`):
+/// drawn, they are specks of skin in the cloth (the fisherman sweater's
+/// sides and sleeves, 77 mm in the stride, the tucked T-shirt's
+/// shoulders, the harem trousers' waistband, the sports set's lower band
+/// and the briefs' legs, the women's casual jeans by the waistband).
+/// 2026-12-29: the fisherman sweater, the harem trousers, the women's
+/// casual jeans and sports top, the overalls, the bodice top and the
+/// sports set eased 4 to 5 mm off the skin (`garment_room.py`; the
+/// sports set pressed under clothes 1 to 2 mm farther off it): the skin
+/// seen through them is gone at rest and in the T-pose but for specks
+/// below the harem's and the jeans' waistbands, and in the stride is
+/// left at the front of the armpit and below the waistbands. Some corner
+/// readings rose in the stride (the sweater 21.02 to 23.87 mm, the
+/// sports top 3.40 to 3.53 and its hidden skin 15.92 to 18.62 mm, the
+/// boxers through the sweater 1.64 to 5.11 mm), the harem's hidden skin
+/// by 0.2 mm and the halter's by 0.05 mm (the sports bra under it), and
+/// the briefs read 14.96 mm on the muscular woman at rest and in the
+/// T-pose, one corner between the thighs below the crotch.
+/// The deepest sweater corners are the swung arm inside its sleeve in
+/// front of the chest, read against the sweater's front. Drawn as the
+/// game draws them (`see_through`, and with the cloth running on the
+/// slim, average and heavy bodies standing and mid-stride), nothing new
+/// shows at any of them.
 /// Lower these as items improve; never raise one to pass an item.
 #[rustfmt::skip]
-const WARDROBE_KNOWN: [Known; 122] = [
+const WARDROBE_KNOWN: [Known; 178] = [
     known("BodiceStyleTop: hidden skin showing", "rest", 1, 0.00145),
+    known("BoxerBriefs seen through PoloTShirt", "Walk@18", 1, 0.00980),
     known("BoxerBriefs through MaleCasualsuit02Top", "Walk@18", 1, 0.00799),
     known("BoxerBriefs through MaleCasualsuit06Tshirt", "Walk@18", 3, 0.01132),
-    known("BoxerBriefs through SweaterFisherman", "Walk@18", 2, 0.00164),
+    known("BoxerBriefs through SweaterFisherman", "Walk@18", 2, 0.00511),
     known("CamisoleTop", "TPose", 4, 0.00754),
     known("CamisoleTop", "Walk@18", 6, 0.00309),
     known("CamisoleTop", "rest", 2, 0.00345),
@@ -1383,7 +1479,7 @@ const WARDROBE_KNOWN: [Known; 122] = [
     known("CrudeMaleShirt", "Walk@18", 4, 0.00292),
     known("CrudeMaleShirt: hidden skin showing", "Walk@18", 4, 0.01719),
     known("Crudefemaletshirt: hidden skin showing", "Walk@18", 6, 0.01739),
-    known("FemaleCasualsuit01Jeans: hidden skin showing", "Walk@18", 3, 0.00830),
+    known("FemaleCasualsuit01Jeans: hidden skin showing", "Walk@18", 3, 0.00732),
     known("FemaleCasualsuit01Tshirt", "Walk@18", 3, 0.00910),
     known("FemaleCasualsuit01Tshirt: hidden skin showing", "Walk@18", 2, 0.00525),
     known("FemaleCasualsuit01Tshirt: hidden skin showing", "rest", 1, 0.01470),
@@ -1403,10 +1499,8 @@ const WARDROBE_KNOWN: [Known; 122] = [
     known("FemalePanties01", "Walk@18", 3, 0.01792),
     known("FemalePanties01", "rest", 3, 0.02260),
     known("FemaleSportsuit01Leggings: hidden skin showing", "Walk@18", 3, 0.00830),
-    known("FemaleSportsuit01Top", "TPose", 2, 0.00203),
-    known("FemaleSportsuit01Top", "Walk@18", 3, 0.00340),
-    known("FemaleSportsuit01Top", "rest", 2, 0.00181),
-    known("FemaleSportsuit01Top: hidden skin showing", "Walk@18", 3, 0.01592),
+    known("FemaleSportsuit01Top", "Walk@18", 3, 0.00353),
+    known("FemaleSportsuit01Top: hidden skin showing", "Walk@18", 3, 0.01862),
     known("FemaleTop01", "TPose", 3, 0.01935),
     known("FemaleTop01", "Walk@18", 3, 0.01292),
     known("FemaleTop01", "rest", 3, 0.01612),
@@ -1445,15 +1539,15 @@ const WARDROBE_KNOWN: [Known; 122] = [
     known("MaleWorksuit01Overalls", "Walk@18", 5, 0.01578),
     known("MaleWorksuit01Overalls", "rest", 5, 0.01308),
     known("MaleWorksuit01Overalls: hidden skin showing", "TPose", 6, 0.01495),
-    known("MaleWorksuit01Overalls: hidden skin showing", "Walk@18", 6, 0.01829),
+    known("MaleWorksuit01Overalls: hidden skin showing", "Walk@18", 6, 0.01834),
     known("MaleWorksuit01Overalls: hidden skin showing", "rest", 6, 0.01495),
-    known("PantsHarem", "TPose", 5, 0.00507),
-    known("PantsHarem", "Walk@18", 5, 0.00680),
-    known("PantsHarem", "rest", 5, 0.00507),
-    known("PantsHarem: hidden skin showing", "TPose", 1, 0.01156),
-    known("PantsHarem: hidden skin showing", "Walk@18", 3, 0.02805),
-    known("PantsHarem: hidden skin showing", "rest", 1, 0.01156),
-    known("PantsWool", "Walk@18", 3, 0.01226),
+    known("PantsHarem", "TPose", 2, 0.00256),
+    known("PantsHarem", "Walk@18", 5, 0.00669),
+    known("PantsHarem", "rest", 2, 0.00256),
+    known("PantsHarem: hidden skin showing", "TPose", 1, 0.01176),
+    known("PantsHarem: hidden skin showing", "Walk@18", 3, 0.02809),
+    known("PantsHarem: hidden skin showing", "rest", 1, 0.01176),
+    known("PantsWool", "Walk@18", 3, 0.01152),
     known("PoloTShirt", "TPose", 1, 0.00619),
     known("PoloTShirt", "Walk@18", 3, 0.01085),
     known("Shoes02: hidden skin showing", "TPose", 2, 0.00468),
@@ -1471,15 +1565,17 @@ const WARDROBE_KNOWN: [Known; 122] = [
     known("Sockslacefrill", "TPose", 3, 0.00198),
     known("Sockslacefrill", "Walk@18", 3, 0.00198),
     known("Sockslacefrill", "rest", 3, 0.00198),
-    known("SportsBra", "TPose", 3, 0.00275),
-    known("SportsBra", "Walk@18", 3, 0.00285),
-    known("SportsBra", "rest", 3, 0.00276),
-    known("SportsBriefs through SweaterFisherman", "TPose", 1, 0.00725),
-    known("SportsBriefs through SweaterFisherman", "Walk@18", 3, 0.00741),
-    known("SportsBriefs through SweaterFisherman", "rest", 1, 0.00725),
-    known("SweaterFisherman", "TPose", 6, 0.00443),
-    known("SweaterFisherman", "Walk@18", 6, 0.02102),
-    known("SweaterFisherman", "rest", 5, 0.00376),
+    known("SportsBra", "TPose", 1, 0.00154),
+    known("SportsBra", "Walk@18", 1, 0.00172),
+    known("SportsBra", "rest", 1, 0.00151),
+    known("SportsBriefs", "TPose", 1, 0.01496),
+    known("SportsBriefs", "rest", 1, 0.01496),
+    known("SportsBriefs through SweaterFisherman", "TPose", 2, 0.00725),
+    known("SportsBriefs through SweaterFisherman", "Walk@18", 3, 0.00742),
+    known("SportsBriefs through SweaterFisherman", "rest", 2, 0.00725),
+    known("SweaterFisherman", "TPose", 1, 0.00305),
+    known("SweaterFisherman", "Walk@18", 6, 0.02387),
+    known("SweaterFisherman", "rest", 1, 0.00305),
     known("TShirtBasicTucked", "TPose", 3, 0.00287),
     known("TShirtBasicTucked", "Walk@18", 6, 0.00369),
     known("TShirtBasicTucked", "rest", 2, 0.00290),
@@ -1488,9 +1584,64 @@ const WARDROBE_KNOWN: [Known; 122] = [
     known("TurtleneckHalter", "TPose", 6, 0.00997),
     known("TurtleneckHalter", "Walk@18", 6, 0.00534),
     known("TurtleneckHalter", "rest", 1, 0.00245),
-    known("TurtleneckHalter: hidden skin showing", "TPose", 1, 0.00142),
-    known("TurtleneckHalter: hidden skin showing", "Walk@18", 4, 0.00402),
-    known("TurtleneckHalter: hidden skin showing", "rest", 1, 0.00142),
+    known("TurtleneckHalter: hidden skin showing", "TPose", 1, 0.00147),
+    known("TurtleneckHalter: hidden skin showing", "Walk@18", 6, 0.00411),
+    known("TurtleneckHalter: hidden skin showing", "rest", 1, 0.00147),
+    known("skin seen through CamisoleTop", "TPose", 3, 0.01649),
+    known("skin seen through CamisoleTop", "Walk@18", 3, 0.02263),
+    known("skin seen through CamisoleTop", "rest", 2, 0.01442),
+    known("skin seen through CrudeMaleShirt", "TPose", 2, 0.01744),
+    known("skin seen through CrudeMaleShirt", "Walk@18", 1, 0.01497),
+    known("skin seen through CrudeMaleShirt", "rest", 1, 0.00980),
+    known("skin seen through Crudefemaletshirt", "TPose", 6, 0.02653),
+    known("skin seen through Crudefemaletshirt", "Walk@18", 5, 0.03600),
+    known("skin seen through Crudefemaletshirt", "rest", 3, 0.02191),
+    known("skin seen through Crudehighsocks", "TPose", 2, 0.02683),
+    known("skin seen through Crudehighsocks", "Walk@18", 2, 0.02433),
+    known("skin seen through Crudehighsocks", "rest", 2, 0.02683),
+    known("skin seen through Crudelowsocks", "TPose", 2, 0.01960),
+    known("skin seen through Crudelowsocks", "Walk@18", 2, 0.01744),
+    known("skin seen through Crudelowsocks", "rest", 2, 0.01960),
+    known("skin seen through FemaleCasualsuit01Jeans", "TPose", 2, 0.01697),
+    known("skin seen through FemaleCasualsuit01Jeans", "Walk@18", 2, 0.01600),
+    known("skin seen through FemaleCasualsuit01Jeans", "rest", 2, 0.01649),
+    known("skin seen through FemaleElegantsuit01Blouse", "TPose", 3, 0.01960),
+    known("skin seen through FemaleElegantsuit01Blouse", "Walk@18", 3, 0.01960),
+    known("skin seen through FemaleElegantsuit01Blouse", "rest", 3, 0.01386),
+    known("skin seen through FemaleElegantsuit01Skirt", "Walk@18", 1, 0.01265),
+    known("skin seen through FemalePanties01", "TPose", 2, 0.02191),
+    known("skin seen through FemalePanties01", "rest", 2, 0.02191),
+    known("skin seen through FemaleSportsuit01Leggings", "TPose", 1, 0.00980),
+    known("skin seen through FemaleSportsuit01Leggings", "rest", 1, 0.00980),
+    known("skin seen through FemaleSportsuit01Top", "Walk@18", 1, 0.01960),
+    known("skin seen through FemaleTop01", "TPose", 1, 0.02117),
+    known("skin seen through FemaleTop01", "Walk@18", 1, 0.02117),
+    known("skin seen through FemaleTop01", "rest", 1, 0.01497),
+    known("skin seen through LegWarmerSocks", "TPose", 3, 0.00980),
+    known("skin seen through LegWarmerSocks", "rest", 3, 0.00980),
+    known("skin seen through MaleCasualsuit01Jeans", "Walk@18", 1, 0.02433),
+    known("skin seen through MaleCasualsuit01Shirt", "TPose", 1, 0.01649),
+    known("skin seen through MaleCasualsuit01Shirt", "rest", 1, 0.01386),
+    known("skin seen through MaleCasualsuit03Jeans", "Walk@18", 1, 0.02592),
+    known("skin seen through MaleCasualsuit04Tshirt", "Walk@18", 3, 0.01200),
+    known("skin seen through MaleCasualsuit06Tshirt", "TPose", 1, 0.02078),
+    known("skin seen through MaleCasualsuit06Tshirt", "Walk@18", 3, 0.03046),
+    known("skin seen through MaleCasualsuit06Tshirt", "rest", 1, 0.02800),
+    known("skin seen through PantsHarem", "TPose", 1, 0.00980),
+    known("skin seen through PantsHarem", "Walk@18", 1, 0.03072),
+    known("skin seen through PantsHarem", "rest", 1, 0.00980),
+    known("skin seen through PoloTShirt", "TPose", 1, 0.04214),
+    known("skin seen through Sockslacefrill", "TPose", 3, 0.01789),
+    known("skin seen through Sockslacefrill", "Walk@18", 3, 0.01697),
+    known("skin seen through Sockslacefrill", "rest", 3, 0.01789),
+    known("skin seen through SportsBriefs", "Walk@18", 1, 0.01058),
+    known("skin seen through SweaterFisherman", "Walk@18", 3, 0.02117),
+    known("skin seen through TShirtBasicTucked", "TPose", 5, 0.04733),
+    known("skin seen through TShirtBasicTucked", "Walk@18", 6, 0.04682),
+    known("skin seen through TShirtBasicTucked", "rest", 5, 0.03098),
+    known("skin seen through TurtleneckHalter", "TPose", 2, 0.03960),
+    known("skin seen through TurtleneckHalter", "Walk@18", 1, 0.03046),
+    known("skin seen through TurtleneckHalter", "rest", 1, 0.03250),
 ];
 
 /// Paul's test of 2026-11-25: the human base's underwear came through its

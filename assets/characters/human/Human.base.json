@@ -11477,6 +11477,42 @@
       "advanced": false
     },
     {
+      "id": "brows_thickness",
+      "label": "Brow thickness",
+      "group": "brows",
+      "range": [
+        -1,
+        1
+      ],
+      "level": "quick",
+      "about": "Brow thickness: from thin to full.",
+      "random": [
+        -0.3,
+        0.3
+      ],
+      "shapes": [
+        {
+          "shape": "Brows_Thinner",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ]
+        },
+        {
+          "shape": "Brows_Thicker",
+          "from": [
+            0,
+            1
+          ]
+        }
+      ],
+      "advanced": false
+    },
+    {
       "id": "eyes_scale_left",
       "label": "Left eye size",
       "group": "eyes",
@@ -16392,6 +16428,50 @@
         }
       ],
       "advanced": true
+    },
+    {
+      "id": "upper_lid_height",
+      "label": "Upper lid height",
+      "group": "eyes",
+      "range": [
+        -1,
+        1
+      ],
+      "default": 0,
+      "level": "quick",
+      "about": "Where the upper lids rest, from heavy to wide open. Blinks still close all the way.",
+      "attributes": [
+        {
+          "attribute": "UpperLidHeight",
+          "from": [
+            -1,
+            1
+          ]
+        }
+      ],
+      "advanced": false
+    },
+    {
+      "id": "lower_lid_height",
+      "label": "Lower lid height",
+      "group": "eyes",
+      "range": [
+        0,
+        1
+      ],
+      "default": 0,
+      "level": "detailed",
+      "about": "How high the lower lids rest, from as built to raised. Blinks still close all the way.",
+      "attributes": [
+        {
+          "attribute": "LowerLidHeight",
+          "from": [
+            0,
+            1
+          ]
+        }
+      ],
+      "advanced": false
     },
     {
       "id": "skin",

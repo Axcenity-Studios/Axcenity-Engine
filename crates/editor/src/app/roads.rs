@@ -1100,6 +1100,7 @@ impl EditorApp {
         }
         self.put_left_button_tools_away();
         self.road_tool = Some(preset);
+        self.last_path_kinds[usize::from(preset.rail())] = preset;
         // Another kind than one of the user's own (`app/road_kinds.rs`),
         // keeping the options changed for the last one when asked.
         let was_own = self.road_kind.take().is_some();
@@ -1110,7 +1111,9 @@ impl EditorApp {
                 super::road_panel::RoadOptions::of(preset)
             };
         }
-        if !self.layout.is_open(Pane::Roads) {
+        // Its options are at the top of Properties while it's on
+        // (`app/tool_panel.rs`); with Properties closed, in its tab.
+        if !self.layout.is_open(Pane::Roads) && !self.layout.is_open(Pane::Properties) {
             self.layout.open(Pane::Roads);
         }
         self.output.info(tr_args(
@@ -1145,6 +1148,13 @@ impl EditorApp {
                     self.lay_more(preset, &points, true);
                 }
                 self.stop_laying();
+                // The Transit panel's step 1 draws one track (or road):
+                // finishing it puts the tool down, so step 2 starts as
+                // its card says (`app/transit_steps.rs`).
+                if self.transit.drawing_track {
+                    self.road_tool = None;
+                    self.viewport.road_tool.stop();
+                }
             }
             RoadAction::Grid(lines) => {
                 if let Some(preset) = self.road_tool {

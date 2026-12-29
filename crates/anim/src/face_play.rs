@@ -205,6 +205,64 @@ impl LayerValues {
     }
 }
 
+/// The controls that part the lips and bare the teeth (FACS AU25 to AU27,
+/// and the upper lip's raise, AU10). At part strength an expression's
+/// corners and cheeks lead and these follow: each takes the strength to
+/// the power `PARTING_LATER`, so a Happy at 25 % lifts its corners a
+/// quarter of the way with the lips still nearly together. Taken alike,
+/// the lips parted before the corners lifted, and a weak smile read as
+/// unease (the coordinator beside Paul's references, 2026-12-24).
+const PARTING: &[&str] = &[
+    "Jaw_Open",
+    "Mouth_Open",
+    "Upper_Lip_Raise",
+    "Upper_Lip_Raise_Left",
+    "Upper_Lip_Raise_Right",
+    "Lower_Lip_Lower",
+    "Lower_Lip_Lower_Left",
+    "Lower_Lip_Lower_Right",
+    "Smile_Corner_Left",
+    "Smile_Corner_Right",
+];
+
+/// See [`PARTING`].
+pub const PARTING_LATER: f32 = 1.8;
+
+/// The controls that lift the corners and cheeks and narrow the eyes from
+/// below (FACS AU12 and AU6): at part strength they come in sooner, each
+/// taking the strength to the power `LEADING_SOONER`. At a straight share
+/// a Happy at 25 % lifted its corners too little to read and looked
+/// neutral or stern with its lips closed (the coordinator, 2026-12-24).
+const LEADING: &[&str] = &[
+    "Mouth_Smile_Left",
+    "Mouth_Smile_Right",
+    "Lip_Corner_Pull_Left",
+    "Lip_Corner_Pull_Right",
+    "Cheek_Raise_Left",
+    "Cheek_Raise_Right",
+    "Eye_Squint_Left",
+    "Eye_Squint_Right",
+];
+
+/// See [`LEADING`].
+pub const LEADING_SOONER: f32 = 0.55;
+
+/// The share of an expression's value `control` takes at `strength`: the
+/// strength itself, or between 0 and 1 its power `PARTING_LATER` for a
+/// control in [`PARTING`] and `LEADING_SOONER` for one in [`LEADING`]
+/// (full strength and past it unchanged).
+pub fn strength_for(control: &str, strength: f32) -> f32 {
+    if !(0.0..1.0).contains(&strength) {
+        strength
+    } else if PARTING.contains(&control) {
+        strength.powf(PARTING_LATER)
+    } else if LEADING.contains(&control) {
+        strength.powf(LEADING_SOONER)
+    } else {
+        strength
+    }
+}
+
 /// Eases 0 to 1 in and out.
 fn smooth(t: f64) -> f64 {
     let t = t.clamp(0.0, 1.0);
@@ -305,7 +363,8 @@ pub(crate) fn advance_expressions_staggered(
             let amount = (smooth(presence) * weight) as f32;
             let side = side_scale(FACE_CONTROLS[control].name, play.asymmetry as f32);
             if side > 0.0 && amount > 0.0 {
-                layer.cover(control, value * intensity * side, amount);
+                let strength = strength_for(FACE_CONTROLS[control].name, intensity);
+                layer.cover(control, value * strength * side, amount);
             }
         }
     }
@@ -394,6 +453,90 @@ pub(crate) struct FaceLayers {
     pub overrides: Vec<(usize, f32)>,
     pub order: Vec<FaceLayer>,
     pub settings: Vec<FaceLayerSetting>,
+    /// The character's own lid placement, over everything.
+    pub lids: LidPlacement,
+}
+
+/// The MeshPart attributes that place a character's lids at rest (set by
+/// the Upper lid height and Lower lid height sliders): `UpperLidHeight`
+/// from -1 (heavy) to 1 (wide), `LowerLidHeight` from 0 to 1 (raised).
+pub const LID_ATTRIBUTES: [&str; 2] = ["UpperLidHeight", "LowerLidHeight"];
+
+/// How much of each eye control a lid slider at 1 adds: the upper lid
+/// raised takes `Eye_Wide`, lowered `Eye_Closed`, the lower lid raised
+/// `Lower_Lid_Raise` (since 2026-12-29: it lifts the lower lid alone, about
+/// as far as `Eye_Squint`, which also drops the upper lid).
+const UPPER_RAISED: f32 = 0.5;
+const UPPER_LOWERED: f32 = 0.3;
+const LOWER_RAISED: f32 = 0.5;
+
+/// A character's own lid placement (Paul, 2026-12-24: "upper and lower
+/// eyelid placement"). It isn't a shape baked into the face: an upper lid
+/// moved by a shape would no longer meet the lower one in a blink, or
+/// would pass it. It adds to the eye controls instead, by as much of the
+/// eye as is still open, so a blink or a closed eye shuts as it always
+/// does and the placement comes back as the eye opens.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(crate) struct LidPlacement {
+    /// -1 (heavy) to 1 (wide).
+    pub upper: f32,
+    /// 0 to 1 (raised).
+    pub lower: f32,
+}
+
+impl LidPlacement {
+    /// From the attributes `value` gives ([`LID_ATTRIBUTES`]); a missing
+    /// or non-finite one is 0, and each is kept to its range.
+    pub fn from_attributes(value: impl Fn(&str) -> Option<f64>) -> Self {
+        let read = |name| value(name).filter(|v| v.is_finite()).unwrap_or(0.0) as f32;
+        Self {
+            upper: read(LID_ATTRIBUTES[0]).clamp(-1.0, 1.0),
+            lower: read(LID_ATTRIBUTES[1]).clamp(0.0, 1.0),
+        }
+    }
+
+    /// Adds the placement to the face's controls `out` (composed, with
+    /// the blink already limited), each eye by how open it still is.
+    pub fn apply(&self, out: &mut [f32]) {
+        if *self == Self::default() {
+            return;
+        }
+        let room = blink_room(out);
+        let sides = [
+            (
+                "Blink_Left",
+                "Eye_Wide_Left",
+                "Eye_Closed_Left",
+                "Lower_Lid_Raise_Left",
+            ),
+            (
+                "Blink_Right",
+                "Eye_Wide_Right",
+                "Eye_Closed_Right",
+                "Lower_Lid_Raise_Right",
+            ),
+        ];
+        for (eye, (blink, wide, closed, lower)) in sides.into_iter().enumerate() {
+            let (Some(blink), Some(wide), Some(closed), Some(lower)) = (
+                face_control(blink),
+                face_control(wide),
+                face_control(closed),
+                face_control(lower),
+            ) else {
+                continue;
+            };
+            let open = (room[eye] - out[blink]).clamp(0.0, 1.0);
+            let mut add = |control: usize, amount: f32| {
+                out[control] = (out[control] + amount * open).clamp(0.0, 1.0);
+            };
+            if self.upper > 0.0 {
+                add(wide, self.upper * UPPER_RAISED);
+            } else {
+                add(closed, -self.upper * UPPER_LOWERED);
+            }
+            add(lower, self.lower * LOWER_RAISED);
+        }
+    }
 }
 
 /// How much of the way to shut each control already takes an eye at 1,
@@ -476,6 +619,7 @@ impl FaceLayers {
             };
             out[blink] = out[blink].min(blink_room(&out)[eye]);
         }
+        self.lids.apply(&mut out);
         out
     }
 
@@ -963,6 +1107,11 @@ mod tests {
         }
     }
 
+    /// A built-in expression's value for one control.
+    fn preset(expression: &str, control: &str) -> f32 {
+        built_in_expression(expression).unwrap().controls[control]
+    }
+
     fn at(layer: &LayerValues, name: &str) -> (f32, f32) {
         let control = face_control(name).unwrap();
         (layer.value[control], layer.cover[control])
@@ -996,10 +1145,11 @@ mod tests {
         let layer = advance_expressions(&mut state, &project, 0.25, &mut unknown);
         let (value, cover) = at(&layer, "Mouth_Smile_Left");
         assert!((cover - 0.5).abs() < 1e-6, "halfway in, eased: {cover}");
-        // (Happy's smile is 0.9: the cheeks and upper lip do the rest.)
-        assert!((value - 0.9 * 0.5).abs() < 1e-6);
+        let smile = preset("Happy", "Mouth_Smile_Left");
+        // (The value grows with the fade: half the smile, halfway in.)
+        assert!((value - 0.5 * smile).abs() < 1e-6, "{value} {smile}");
         let layer = advance_expressions(&mut state, &project, 0.5, &mut unknown);
-        assert_eq!(at(&layer, "Mouth_Smile_Left"), (0.9, 1.0));
+        assert_eq!(at(&layer, "Mouth_Smile_Left"), (smile, 1.0));
         assert_eq!(
             at(&layer, "Blink_Left"),
             (0.0, 0.0),
@@ -1011,10 +1161,11 @@ mod tests {
         sad.presence = 1.0;
         state.expressions.push(sad);
         let layer = advance_expressions(&mut state, &project, 0.0, &mut unknown);
-        assert_eq!(at(&layer, "Mouth_Frown_Left"), (0.7, 1.0));
+        let frown = preset("Sad", "Mouth_Frown_Left");
+        assert_eq!(at(&layer, "Mouth_Frown_Left"), (frown, 1.0));
         assert_eq!(
             at(&layer, "Mouth_Smile_Left"),
-            (0.9, 1.0),
+            (smile, 1.0),
             "Sad doesn't say"
         );
 
@@ -1075,9 +1226,11 @@ mod tests {
             0.0,
             &mut Vec::new(),
         );
-        assert_eq!(at(&layer, "Mouth_Smile_Left"), (0.95, 1.0));
+        let smile = preset("Excited", "Mouth_Smile_Left");
+        assert_eq!(at(&layer, "Mouth_Smile_Left"), (smile, 1.0));
         assert_eq!(at(&layer, "Mouth_Smile_Right"), (0.0, 0.0));
-        assert_eq!(at(&layer, "Jaw_Open"), (0.2, 1.0), "middle controls stay");
+        let jaw = preset("Excited", "Jaw_Open");
+        assert_eq!(at(&layer, "Jaw_Open"), (jaw, 1.0), "middle controls stay");
     }
 
     #[test]

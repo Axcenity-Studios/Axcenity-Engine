@@ -106,6 +106,19 @@ impl EditorApp {
             {
                 self.insert_floor_plan();
             }
+            // A house made for you, beside the one you draw (coordinator
+            // 2026-12-29: it was a Building Generator in World's Splines
+            // menu, where nobody making a house looked).
+            let quick = RibbonButton::new(icons::BUILDINGS, "Quick Building")
+                .picture(super::ribbon_pictures::draw_quick_building);
+            if ui
+                .add_enabled(can, quick)
+                .tip("Put a whole building in front of the camera, made for you: its floors, walls, windows and roof come from a few settings in Properties (a Building Generator). Drag its handles to size its footprint, or select a Spline first to build along it. Floor Plan is for drawing one yourself.")
+                .on_disabled_hover_text(why)
+                .clicked()
+            {
+                self.insert_building(self.selected);
+            }
         });
     }
 
@@ -191,6 +204,7 @@ impl EditorApp {
             }
             action @ (PlanAction::AddOpening { .. }
             | PlanAction::AddFixture { .. }
+            | PlanAction::AddBay { .. }
             | PlanAction::AddStair { .. }
             | PlanAction::AddColumn { .. }
             | PlanAction::AddSkylight { .. }
@@ -591,6 +605,21 @@ impl EditorApp {
                     ],
                 )
             }
+            PlanAction::AddBay { plan, wall, offset } => {
+                use axcenity_procedural::floor_plan::BayShape;
+                let kind = BayShape::ALL[self.viewport.plan.bay_kind.min(BayShape::ALL.len() - 1)];
+                let mut properties = vec![
+                    ("Wall", Value::Instance(Some(wall))),
+                    ("Offset", Value::Number(f64::from(tidy(offset)))),
+                ];
+                properties.extend(super::bay_windows::kind_properties(kind));
+                one(
+                    plan,
+                    ClassName::PlanBay,
+                    super::bay_windows::kind_label(kind),
+                    properties,
+                )
+            }
             PlanAction::AddStair { plan, start, end } => one(
                 plan,
                 ClassName::PlanStair,
@@ -859,6 +888,10 @@ impl EditorApp {
             ("Offset", Value::Number(f64::from(tidy(offset)))),
         ];
         properties.extend(preset.properties());
+        // The look picked for new ones in the Place panel.
+        let looks = self.new_looks.properties(preset);
+        properties.retain(|(key, _)| looks.iter().all(|(set, _)| set != key));
+        properties.extend(looks);
         // Your own preset, when one is picked for the tool.
         let kind_of = super::plan_presets::SavedKind::of_opening(kind);
         properties.extend(self.plan_presets.for_new(kind_of));

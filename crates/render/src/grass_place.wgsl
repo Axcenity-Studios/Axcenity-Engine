@@ -32,6 +32,8 @@ struct DrawArgs {
 // How far the grass is mown at each of the ground's samples, 0 (its full
 // height) to 1 (cut to nothing): one texel of 0 when none of it is.
 @group(0) @binding(4) var mown: texture_2d<f32>;
+// How far from the nearest part that keeps grass off (`grass_edge_in`).
+@group(0) @binding(5) var edges: texture_2d<f32>;
 
 // The highest level tufts thin to.
 const TOP_LEVEL: u32 = 3u;
@@ -214,6 +216,13 @@ fn place_one(cell: vec2<i32>, step: f32, word: u32, level: u32, lawn: f32, quart
     }
     let cut = mown_at(place);
     let lawned = grass_lawn(cut);
+    // Not under a part, nor by one: a lawn's tufts up to its very edge
+    // (`vs_grass` takes off any blade whose foot would be under it), a
+    // field's, which spread and lean wider, half a sample short of it.
+    let clear = mix(0.5 * max(grass_field.grid.z, grass_field.grid.w), 0.0, lawned);
+    if grass_edge_in(edges, place) < clear {
+        return;
+    }
     let root = vec3<f32>(place.x, groundy.x, place.y);
     let distance = length(root - grass_field.eye.xyz);
     let reach = level_reach(level);

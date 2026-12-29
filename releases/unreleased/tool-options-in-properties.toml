@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "editor"
+title = "A tool's options show at the top of Properties"
+details = "While Properties is showing, the options of the tool in use (Move, Resize and the other building tools, Sketch, Floor Plan, Physics Drop, Section, Lane Lines) are at the top of Properties, with the selection's properties under them, instead of in a menu over the Scene View. They go when you put the tool down. A menu you docked as its own tab stays there, and with Properties hidden the menu floats over the Scene View as before."
+features = []
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

@@ -1,0 +1,46 @@
+{
+  "de": {
+    "Click, then click in the Scene view to place one. It stays on to place more; Escape puts it down.": "Klicke, dann klicke in die Szenenansicht, um eines zu platzieren. Es bleibt an, um weitere zu platzieren; Escape beendet es.",
+    "Plain lights": "Einfache Lichter"
+  },
+  "es": {
+    "Click, then click in the Scene view to place one. It stays on to place more; Escape puts it down.": "Haz clic y luego haz clic en la vista de escena para colocar una. Sigue activa para colocar más; Escape la desactiva.",
+    "Plain lights": "Luces sencillas"
+  },
+  "fr": {
+    "Click, then click in the Scene view to place one. It stays on to place more; Escape puts it down.": "Cliquez, puis cliquez dans la vue de la scène pour en placer une. L'outil reste actif pour en placer d'autres ; Échap l'arrête.",
+    "Plain lights": "Lumières simples"
+  },
+  "it": {
+    "Click, then click in the Scene view to place one. It stays on to place more; Escape puts it down.": "Fai clic, poi fai clic nella vista della scena per posizionarne una. Resta attivo per posizionarne altre; Esc lo disattiva.",
+    "Plain lights": "Luci semplici"
+  },
+  "ja": {
+    "Click, then click in the Scene view to place one. It stays on to place more; Escape puts it down.": "クリックしてから、シーンビューをクリックして配置します。続けて配置できます。Escape で終了します。",
+    "Plain lights": "シンプルなライト"
+  },
+  "ko": {
+    "Click, then click in the Scene view to place one. It stays on to place more; Escape puts it down.": "클릭한 다음 씬 뷰를 클릭해 하나를 배치합니다. 계속 켜져 있어 더 배치할 수 있고, Escape로 끕니다.",
+    "Plain lights": "기본 조명"
+  },
+  "pl": {
+    "Click, then click in the Scene view to place one. It stays on to place more; Escape puts it down.": "Kliknij, a potem kliknij w widoku sceny, aby umieścić jedno. Narzędzie zostaje włączone, by umieścić więcej; Escape je wyłącza.",
+    "Plain lights": "Zwykłe światła"
+  },
+  "pt-BR": {
+    "Click, then click in the Scene view to place one. It stays on to place more; Escape puts it down.": "Clique e depois clique na visualização da cena para posicionar uma. Continua ativa para posicionar mais; Escape desativa.",
+    "Plain lights": "Luzes simples"
+  },
+  "ru": {
+    "Click, then click in the Scene view to place one. It stays on to place more; Escape puts it down.": "Щёлкните, затем щёлкните в виде сцены, чтобы поставить источник. Инструмент остаётся включённым для следующих; Escape выключает его.",
+    "Plain lights": "Простые источники света"
+  },
+  "tr": {
+    "Click, then click in the Scene view to place one. It stays on to place more; Escape puts it down.": "Tıklayın, sonra yerleştirmek için Sahne görünümüne tıklayın. Daha fazlası için açık kalır; Escape kapatır.",
+    "Plain lights": "Basit ışıklar"
+  },
+  "zh-Hans": {
+    "Click, then click in the Scene view to place one. It stays on to place more; Escape puts it down.": "点击后,在场景视图中点击放置一盏。工具保持开启以便继续放置;按 Escape 关闭。",
+    "Plain lights": "普通灯光"
+  }
+}

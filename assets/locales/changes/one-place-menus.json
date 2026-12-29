@@ -1,0 +1,123 @@
+{
+  "de": {
+    "Draw a railway, branch line, siding or double track: click points on the ground, then press Enter. It starts with the kind drawn last; pick another in its options in Properties.": "Eine Bahnstrecke, Nebenbahn, ein Abstellgleis oder Doppelgleis zeichnen: Punkte auf den Boden klicken, dann Enter drücken. Es beginnt mit der zuletzt gezeichneten Art; eine andere wählst du in seinen Optionen in den Eigenschaften.",
+    "Draw a road, street, path or trail: click points on the ground, then press Enter. The ground is shaped and painted under it. It starts with the kind drawn last; pick another in its options in Properties.": "Eine Straße, Gasse, einen Weg oder Pfad zeichnen: Punkte auf den Boden klicken, dann Enter drücken. Der Boden darunter wird geformt und bemalt. Es beginnt mit der zuletzt gezeichneten Art; eine andere wählst du in seinen Optionen in den Eigenschaften.",
+    "Fit the selected parts or models to the Terrain: turn them into ground, set them on it, or level the ground under them.": "Die ausgewählten Teile oder Modelle an das Gelände anpassen: zu Boden machen, daraufsetzen oder den Boden darunter einebnen.",
+    "Fit to Terrain": "An Gelände anpassen",
+    "Insert a Spline, something that follows one, bends models along one or scatters them, or a Terrain Path. Roads, railways and their pieces are in Transport; Quick Building is beside Floor Plan in Build.": "Einen Spline einfügen, etwas, das ihm folgt, Modelle an ihm entlang biegt oder verstreut, oder einen Geländepfad. Straßen, Bahnstrecken und ihre Teile sind unter Verkehr; Schnelles Gebäude steht neben Grundriss unter Bauen.",
+    "Light probes:": "Lichtsonden:",
+    "Place a Point, Spot or Rect light with a click in the Scene view, add one to the selected parts, attach the selected light to a part{key}, or add and bake light probes.": "Ein Punkt-, Spot- oder Flächenlicht mit einem Klick in der Szenenansicht platzieren, eines zu den ausgewählten Teilen hinzufügen, das ausgewählte Licht an ein Teil anhängen{key} oder Lichtsonden hinzufügen und backen.",
+    "Remove lights from the selected parts": "Lichter aus den ausgewählten Teilen entfernen",
+    "Take every Point, Spot and Rect light out of the selected parts.": "Alle Punkt-, Spot- und Flächenlichter aus den ausgewählten Teilen nehmen."
+  },
+  "es": {
+    "Draw a railway, branch line, siding or double track: click points on the ground, then press Enter. It starts with the kind drawn last; pick another in its options in Properties.": "Dibuja una vía férrea, ramal, apartadero o vía doble: haz clic en puntos del suelo y pulsa Intro. Empieza con el último tipo dibujado; elige otro en sus opciones en Propiedades.",
+    "Draw a road, street, path or trail: click points on the ground, then press Enter. The ground is shaped and painted under it. It starts with the kind drawn last; pick another in its options in Properties.": "Dibuja una carretera, calle, camino o sendero: haz clic en puntos del suelo y pulsa Intro. El suelo bajo ella se moldea y se pinta. Empieza con el último tipo dibujado; elige otro en sus opciones en Propiedades.",
+    "Fit the selected parts or models to the Terrain: turn them into ground, set them on it, or level the ground under them.": "Ajusta las piezas o modelos seleccionados al terreno: conviértelos en suelo, colócalos encima o nivela el suelo bajo ellos.",
+    "Fit to Terrain": "Ajustar al terreno",
+    "Insert a Spline, something that follows one, bends models along one or scatters them, or a Terrain Path. Roads, railways and their pieces are in Transport; Quick Building is beside Floor Plan in Build.": "Inserta un spline, algo que lo siga, doble modelos a lo largo de él o los disperse, o un camino de terreno. Las carreteras, vías y sus piezas están en Transporte; Edificio rápido está junto a Plano en Construir.",
+    "Light probes:": "Sondas de luz:",
+    "Place a Point, Spot or Rect light with a click in the Scene view, add one to the selected parts, attach the selected light to a part{key}, or add and bake light probes.": "Coloca una luz puntual, de foco o rectangular con un clic en la vista de escena, añade una a las piezas seleccionadas, une la luz seleccionada a una pieza{key}, o añade y hornea sondas de luz.",
+    "Remove lights from the selected parts": "Quitar las luces de las piezas seleccionadas",
+    "Take every Point, Spot and Rect light out of the selected parts.": "Quita todas las luces puntuales, de foco y rectangulares de las piezas seleccionadas."
+  },
+  "fr": {
+    "Draw a railway, branch line, siding or double track: click points on the ground, then press Enter. It starts with the kind drawn last; pick another in its options in Properties.": "Dessine une voie ferrée, une ligne secondaire, une voie de garage ou une double voie : clique des points sur le sol, puis appuie sur Entrée. Il commence avec le dernier type dessiné ; choisis-en un autre dans ses options dans Propriétés.",
+    "Draw a road, street, path or trail: click points on the ground, then press Enter. The ground is shaped and painted under it. It starts with the kind drawn last; pick another in its options in Properties.": "Dessine une route, une rue, un chemin ou un sentier : clique des points sur le sol, puis appuie sur Entrée. Le sol dessous est façonné et peint. Il commence avec le dernier type dessiné ; choisis-en un autre dans ses options dans Propriétés.",
+    "Fit the selected parts or models to the Terrain: turn them into ground, set them on it, or level the ground under them.": "Adapte les pièces ou modèles sélectionnés au terrain : les transformer en sol, les poser dessus ou aplanir le sol sous eux.",
+    "Fit to Terrain": "Adapter au terrain",
+    "Insert a Spline, something that follows one, bends models along one or scatters them, or a Terrain Path. Roads, railways and their pieces are in Transport; Quick Building is beside Floor Plan in Build.": "Insère une spline, un objet qui la suit, plie des modèles le long d'elle ou les disperse, ou un chemin de terrain. Les routes, voies ferrées et leurs pièces sont dans Transport ; Bâtiment rapide est à côté de Plan dans Construire.",
+    "Light probes:": "Sondes de lumière :",
+    "Place a Point, Spot or Rect light with a click in the Scene view, add one to the selected parts, attach the selected light to a part{key}, or add and bake light probes.": "Place une lumière ponctuelle, spot ou rectangulaire d'un clic dans la vue de scène, ajoute-en une aux pièces sélectionnées, attache la lumière sélectionnée à une pièce{key}, ou ajoute et précalcule des sondes de lumière.",
+    "Remove lights from the selected parts": "Retirer les lumières des pièces sélectionnées",
+    "Take every Point, Spot and Rect light out of the selected parts.": "Retire toutes les lumières ponctuelles, spots et rectangulaires des pièces sélectionnées."
+  },
+  "it": {
+    "Draw a railway, branch line, siding or double track: click points on the ground, then press Enter. It starts with the kind drawn last; pick another in its options in Properties.": "Disegna una ferrovia, una linea secondaria, un binario di raccordo o un doppio binario: clicca punti sul terreno, poi premi Invio. Parte dall'ultimo tipo disegnato; scegline un altro nelle sue opzioni in Proprietà.",
+    "Draw a road, street, path or trail: click points on the ground, then press Enter. The ground is shaped and painted under it. It starts with the kind drawn last; pick another in its options in Properties.": "Disegna una strada, via, vialetto o sentiero: clicca punti sul terreno, poi premi Invio. Il terreno sotto viene modellato e dipinto. Parte dall'ultimo tipo disegnato; scegline un altro nelle sue opzioni in Proprietà.",
+    "Fit the selected parts or models to the Terrain: turn them into ground, set them on it, or level the ground under them.": "Adatta le parti o i modelli selezionati al terreno: trasformali in suolo, appoggiali sopra o livella il suolo sotto di loro.",
+    "Fit to Terrain": "Adatta al terreno",
+    "Insert a Spline, something that follows one, bends models along one or scatters them, or a Terrain Path. Roads, railways and their pieces are in Transport; Quick Building is beside Floor Plan in Build.": "Inserisci una spline, qualcosa che la segue, piega modelli lungo di essa o li sparge, o un percorso del terreno. Strade, ferrovie e i loro pezzi sono in Trasporti; Edificio rapido è accanto a Pianta in Costruisci.",
+    "Light probes:": "Sonde di luce:",
+    "Place a Point, Spot or Rect light with a click in the Scene view, add one to the selected parts, attach the selected light to a part{key}, or add and bake light probes.": "Posiziona una luce puntiforme, spot o rettangolare con un clic nella vista scena, aggiungine una alle parti selezionate, collega la luce selezionata a una parte{key}, o aggiungi e calcola sonde di luce.",
+    "Remove lights from the selected parts": "Rimuovi le luci dalle parti selezionate",
+    "Take every Point, Spot and Rect light out of the selected parts.": "Togli tutte le luci puntiformi, spot e rettangolari dalle parti selezionate."
+  },
+  "ja": {
+    "Draw a railway, branch line, siding or double track: click points on the ground, then press Enter. It starts with the kind drawn last; pick another in its options in Properties.": "鉄道、支線、側線、複線を描きます: 地面に点をクリックし、Enter を押します。最後に描いた種類で始まります。別の種類はプロパティのオプションで選びます。",
+    "Draw a road, street, path or trail: click points on the ground, then press Enter. The ground is shaped and painted under it. It starts with the kind drawn last; pick another in its options in Properties.": "道路、通り、小道、山道を描きます: 地面に点をクリックし、Enter を押します。下の地面が整形され塗られます。最後に描いた種類で始まります。別の種類はプロパティのオプションで選びます。",
+    "Fit the selected parts or models to the Terrain: turn them into ground, set them on it, or level the ground under them.": "選択したパーツやモデルを地形に合わせます: 地面に変える、上に置く、または下の地面を平らにします。",
+    "Fit to Terrain": "地形に合わせる",
+    "Insert a Spline, something that follows one, bends models along one or scatters them, or a Terrain Path. Roads, railways and their pieces are in Transport; Quick Building is beside Floor Plan in Build.": "スプライン、それに沿って動くもの、それに沿ってモデルを曲げたり散らしたりするもの、または地形パスを挿入します。道路、鉄道とその部品は交通にあります。クイック建物は作成の間取り図の隣にあります。",
+    "Light probes:": "ライトプローブ:",
+    "Place a Point, Spot or Rect light with a click in the Scene view, add one to the selected parts, attach the selected light to a part{key}, or add and bake light probes.": "シーンビューをクリックしてポイント、スポット、矩形ライトを置く、選択したパーツに追加する、選択したライトをパーツに付ける{key}、またはライトプローブを追加してベイクします。",
+    "Remove lights from the selected parts": "選択したパーツからライトを削除",
+    "Take every Point, Spot and Rect light out of the selected parts.": "選択したパーツからすべてのポイント、スポット、矩形ライトを取り除きます。"
+  },
+  "ko": {
+    "Draw a railway, branch line, siding or double track: click points on the ground, then press Enter. It starts with the kind drawn last; pick another in its options in Properties.": "철도, 지선, 측선 또는 복선을 그립니다: 땅에 점을 클릭한 뒤 Enter를 누르세요. 마지막으로 그린 종류로 시작하며, 다른 종류는 속성의 옵션에서 고릅니다.",
+    "Draw a road, street, path or trail: click points on the ground, then press Enter. The ground is shaped and painted under it. It starts with the kind drawn last; pick another in its options in Properties.": "도로, 거리, 길 또는 오솔길을 그립니다: 땅에 점을 클릭한 뒤 Enter를 누르세요. 아래 땅이 다듬어지고 칠해집니다. 마지막으로 그린 종류로 시작하며, 다른 종류는 속성의 옵션에서 고릅니다.",
+    "Fit the selected parts or models to the Terrain: turn them into ground, set them on it, or level the ground under them.": "선택한 파트나 모델을 지형에 맞춥니다: 땅으로 바꾸거나, 위에 올리거나, 아래 땅을 평평하게 합니다.",
+    "Fit to Terrain": "지형에 맞추기",
+    "Insert a Spline, something that follows one, bends models along one or scatters them, or a Terrain Path. Roads, railways and their pieces are in Transport; Quick Building is beside Floor Plan in Build.": "스플라인, 그것을 따라가는 것, 그것을 따라 모델을 구부리거나 흩뿌리는 것, 또는 지형 경로를 삽입합니다. 도로, 철도와 그 부품은 교통에 있고, 빠른 건물은 만들기의 평면도 옆에 있습니다.",
+    "Light probes:": "라이트 프로브:",
+    "Place a Point, Spot or Rect light with a click in the Scene view, add one to the selected parts, attach the selected light to a part{key}, or add and bake light probes.": "장면 뷰를 클릭해 포인트, 스폿, 사각 조명을 놓거나, 선택한 파트에 추가하거나, 선택한 조명을 파트에 붙이거나{key}, 라이트 프로브를 추가하고 굽습니다.",
+    "Remove lights from the selected parts": "선택한 파트에서 조명 제거",
+    "Take every Point, Spot and Rect light out of the selected parts.": "선택한 파트에서 모든 포인트, 스폿, 사각 조명을 꺼냅니다."
+  },
+  "pl": {
+    "Draw a railway, branch line, siding or double track: click points on the ground, then press Enter. It starts with the kind drawn last; pick another in its options in Properties.": "Narysuj linię kolejową, bocznicę, tor odstawczy lub tor podwójny: kliknij punkty na ziemi, potem naciśnij Enter. Zaczyna od ostatnio rysowanego rodzaju; inny wybierzesz w jego opcjach we Właściwościach.",
+    "Draw a road, street, path or trail: click points on the ground, then press Enter. The ground is shaped and painted under it. It starts with the kind drawn last; pick another in its options in Properties.": "Narysuj drogę, ulicę, ścieżkę lub szlak: kliknij punkty na ziemi, potem naciśnij Enter. Grunt pod nią zostanie ukształtowany i pomalowany. Zaczyna od ostatnio rysowanego rodzaju; inny wybierzesz w jego opcjach we Właściwościach.",
+    "Fit the selected parts or models to the Terrain: turn them into ground, set them on it, or level the ground under them.": "Dopasuj zaznaczone części lub modele do terenu: zamień je w grunt, postaw na nim albo wyrównaj grunt pod nimi.",
+    "Fit to Terrain": "Dopasuj do terenu",
+    "Insert a Spline, something that follows one, bends models along one or scatters them, or a Terrain Path. Roads, railways and their pieces are in Transport; Quick Building is beside Floor Plan in Build.": "Wstaw splajn, coś, co za nim podąża, wygina wzdłuż niego modele lub je rozrzuca, albo ścieżkę terenu. Drogi, linie kolejowe i ich elementy są w Transporcie; Szybki budynek jest obok Rzutu w Budowaniu.",
+    "Light probes:": "Sondy światła:",
+    "Place a Point, Spot or Rect light with a click in the Scene view, add one to the selected parts, attach the selected light to a part{key}, or add and bake light probes.": "Postaw światło punktowe, reflektor lub prostokątne kliknięciem w widoku sceny, dodaj je do zaznaczonych części, przyczep zaznaczone światło do części{key} albo dodaj i wypal sondy światła.",
+    "Remove lights from the selected parts": "Usuń światła z zaznaczonych części",
+    "Take every Point, Spot and Rect light out of the selected parts.": "Wyjmij wszystkie światła punktowe, reflektory i prostokątne z zaznaczonych części."
+  },
+  "pt-BR": {
+    "Draw a railway, branch line, siding or double track: click points on the ground, then press Enter. It starts with the kind drawn last; pick another in its options in Properties.": "Desenhe uma ferrovia, ramal, desvio ou via dupla: clique em pontos no chão e pressione Enter. Começa com o último tipo desenhado; escolha outro nas opções dele em Propriedades.",
+    "Draw a road, street, path or trail: click points on the ground, then press Enter. The ground is shaped and painted under it. It starts with the kind drawn last; pick another in its options in Properties.": "Desenhe uma estrada, rua, caminho ou trilha: clique em pontos no chão e pressione Enter. O chão embaixo é moldado e pintado. Começa com o último tipo desenhado; escolha outro nas opções dele em Propriedades.",
+    "Fit the selected parts or models to the Terrain: turn them into ground, set them on it, or level the ground under them.": "Ajusta as peças ou modelos selecionados ao terreno: transforme-os em chão, coloque-os sobre ele ou nivele o chão sob eles.",
+    "Fit to Terrain": "Ajustar ao terreno",
+    "Insert a Spline, something that follows one, bends models along one or scatters them, or a Terrain Path. Roads, railways and their pieces are in Transport; Quick Building is beside Floor Plan in Build.": "Insere uma spline, algo que a segue, curva modelos ao longo dela ou os espalha, ou um caminho de terreno. Estradas, ferrovias e suas peças ficam em Transporte; Prédio rápido fica ao lado de Planta em Construir.",
+    "Light probes:": "Sondas de luz:",
+    "Place a Point, Spot or Rect light with a click in the Scene view, add one to the selected parts, attach the selected light to a part{key}, or add and bake light probes.": "Coloque uma luz pontual, spot ou retangular com um clique na vista da cena, adicione uma às peças selecionadas, prenda a luz selecionada a uma peça{key}, ou adicione e asse sondas de luz.",
+    "Remove lights from the selected parts": "Remover as luzes das peças selecionadas",
+    "Take every Point, Spot and Rect light out of the selected parts.": "Tira todas as luzes pontuais, spots e retangulares das peças selecionadas."
+  },
+  "ru": {
+    "Draw a railway, branch line, siding or double track: click points on the ground, then press Enter. It starts with the kind drawn last; pick another in its options in Properties.": "Нарисовать железную дорогу, ветку, запасной путь или двойной путь: щёлкните точки на земле и нажмите Enter. Начинается с последнего нарисованного вида; другой выберите в её параметрах в «Свойствах».",
+    "Draw a road, street, path or trail: click points on the ground, then press Enter. The ground is shaped and painted under it. It starts with the kind drawn last; pick another in its options in Properties.": "Нарисовать дорогу, улицу, дорожку или тропу: щёлкните точки на земле и нажмите Enter. Земля под ней выравнивается и окрашивается. Начинается с последнего нарисованного вида; другой выберите в её параметрах в «Свойствах».",
+    "Fit the selected parts or models to the Terrain: turn them into ground, set them on it, or level the ground under them.": "Подогнать выбранные детали или модели к рельефу: превратить их в землю, поставить на неё или выровнять землю под ними.",
+    "Fit to Terrain": "Подогнать к рельефу",
+    "Insert a Spline, something that follows one, bends models along one or scatters them, or a Terrain Path. Roads, railways and their pieces are in Transport; Quick Building is beside Floor Plan in Build.": "Вставить сплайн, то, что движется по нему, изгибает модели вдоль него или разбрасывает их, или тропу рельефа. Дороги, железные дороги и их детали в разделе «Транспорт»; «Быстрое здание» рядом с «Планом этажа» в разделе «Строительство».",
+    "Light probes:": "Световые зонды:",
+    "Place a Point, Spot or Rect light with a click in the Scene view, add one to the selected parts, attach the selected light to a part{key}, or add and bake light probes.": "Поставить точечный, прожекторный или прямоугольный свет щелчком в окне сцены, добавить его в выбранные детали, прикрепить выбранный свет к детали{key} или добавить и запечь световые зонды.",
+    "Remove lights from the selected parts": "Убрать источники света из выбранных деталей",
+    "Take every Point, Spot and Rect light out of the selected parts.": "Убрать все точечные, прожекторные и прямоугольные источники света из выбранных деталей."
+  },
+  "tr": {
+    "Draw a railway, branch line, siding or double track: click points on the ground, then press Enter. It starts with the kind drawn last; pick another in its options in Properties.": "Bir demiryolu, branş hattı, yan hat veya çift hat çizin: zemine noktalar tıklayın, sonra Enter'a basın. En son çizilen türle başlar; başkasını Özellikler'deki seçeneklerinden seçin.",
+    "Draw a road, street, path or trail: click points on the ground, then press Enter. The ground is shaped and painted under it. It starts with the kind drawn last; pick another in its options in Properties.": "Bir yol, cadde, patika veya iz çizin: zemine noktalar tıklayın, sonra Enter'a basın. Altındaki zemin şekillenir ve boyanır. En son çizilen türle başlar; başkasını Özellikler'deki seçeneklerinden seçin.",
+    "Fit the selected parts or models to the Terrain: turn them into ground, set them on it, or level the ground under them.": "Seçili parçaları veya modelleri araziye uydurun: zemine dönüştürün, üzerine oturtun ya da altlarındaki zemini düzleştirin.",
+    "Fit to Terrain": "Araziye uydur",
+    "Insert a Spline, something that follows one, bends models along one or scatters them, or a Terrain Path. Roads, railways and their pieces are in Transport; Quick Building is beside Floor Plan in Build.": "Bir spline, onu izleyen bir şey, modelleri onun boyunca büken veya saçan bir şey ya da bir arazi yolu ekleyin. Yollar, demiryolları ve parçaları Ulaşım'da; Hızlı Bina, Yapı'da Kat Planı'nın yanında.",
+    "Light probes:": "Işık sondaları:",
+    "Place a Point, Spot or Rect light with a click in the Scene view, add one to the selected parts, attach the selected light to a part{key}, or add and bake light probes.": "Sahne görünümüne tıklayarak nokta, spot veya dikdörtgen ışık yerleştirin, seçili parçalara ekleyin, seçili ışığı bir parçaya bağlayın{key} ya da ışık sondaları ekleyip pişirin.",
+    "Remove lights from the selected parts": "Seçili parçalardaki ışıkları kaldır",
+    "Take every Point, Spot and Rect light out of the selected parts.": "Seçili parçalardaki tüm nokta, spot ve dikdörtgen ışıkları çıkarır."
+  },
+  "zh-Hans": {
+    "Draw a railway, branch line, siding or double track: click points on the ground, then press Enter. It starts with the kind drawn last; pick another in its options in Properties.": "绘制铁路、支线、侧线或复线：在地面上点击各点，然后按 Enter。它从上次绘制的类型开始；在“属性”中它的选项里选择其他类型。",
+    "Draw a road, street, path or trail: click points on the ground, then press Enter. The ground is shaped and painted under it. It starts with the kind drawn last; pick another in its options in Properties.": "绘制道路、街道、小路或步道：在地面上点击各点，然后按 Enter。它下面的地面会被塑形并上色。它从上次绘制的类型开始；在“属性”中它的选项里选择其他类型。",
+    "Fit the selected parts or models to the Terrain: turn them into ground, set them on it, or level the ground under them.": "让所选部件或模型贴合地形：把它们变成地面、放到地面上，或把它们下面的地面整平。",
+    "Fit to Terrain": "贴合地形",
+    "Insert a Spline, something that follows one, bends models along one or scatters them, or a Terrain Path. Roads, railways and their pieces are in Transport; Quick Building is beside Floor Plan in Build.": "插入样条线、沿它移动的东西、沿它弯曲或散布模型的东西，或地形路径。道路、铁路及其部件在“交通”中；“快速建筑”在“建造”中“平面图”旁边。",
+    "Light probes:": "光照探针：",
+    "Place a Point, Spot or Rect light with a click in the Scene view, add one to the selected parts, attach the selected light to a part{key}, or add and bake light probes.": "在场景视图中点击放置点光、聚光或矩形光，给所选部件添加一个，把所选灯光附到部件上{key}，或添加并烘焙光照探针。",
+    "Remove lights from the selected parts": "移除所选部件中的灯光",
+    "Take every Point, Spot and Rect light out of the selected parts.": "取出所选部件中的所有点光、聚光和矩形光。"
+  }
+}

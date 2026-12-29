@@ -343,3 +343,129 @@ fn a_far_slip_whose_ramp_faces_land_says_to_turn_it() {
     let check = placed::route_to(&world, ferry, far).unwrap();
     assert_eq!(check.problem, Some(placed::RouteProblem::BerthDry));
 }
+
+#[test]
+fn it_rises_rolls_and_pitches_slightly_at_sea_and_less_at_a_slip() {
+    let route = Route::new(
+        glam::DVec3::ZERO,
+        glam::DVec3::Z,
+        glam::DVec3::Z * m(300.0),
+        glam::DVec3::Z,
+        [0.0, 0.0],
+    );
+    let timing = Timing::of(40.0, 22.0, 0.0);
+    let mut most = [[0.0f64; 3]; 2];
+    let sail = timing.sail(route.length());
+    for k in 0..4000 {
+        let t = f64::from(k) * 0.05;
+        let place = place(&route, &timing, [true, true], t);
+        let at_slip = place.along <= 0.0 || place.along >= route.length();
+        let into = (t + SWING).rem_euclid(2.0 * (40.0 + sail));
+        let at_sea = into > 40.0 + 1.0 && into < 40.0 + sail - 1.0;
+        for (i, v) in place.ride.iter().enumerate() {
+            if at_slip {
+                most[0][i] = most[0][i].max(v.abs());
+            } else if at_sea {
+                most[1][i] = most[1][i].max(v.abs());
+            }
+        }
+        // The keel stays under the water at its draught, give or take the
+        // rise.
+        let (keel, _) = frame(&route, &place);
+        assert!((keel.y + m(FERRY_DRAUGHT)).abs() < m(0.1), "{keel}");
+    }
+    let [slip, sea] = most;
+    assert!(sea[0] > 0.03 && sea[0] <= 0.06, "rise {sea:?}");
+    assert!(sea[1] > 0.4 && sea[1] <= 0.7, "roll {sea:?}");
+    assert!(sea[2] > 0.1 && sea[2] <= 0.2, "pitch {sea:?}");
+    for i in 0..3 {
+        assert!(
+            slip[i] <= sea[i] * 0.31 && slip[i] > 0.0,
+            "{slip:?} {sea:?}"
+        );
+    }
+}
+
+#[test]
+fn its_engines_hum_louder_at_sea_its_horn_blows_as_it_leaves_and_each_ramp_sounds_as_it_swings() {
+    let (mut world, assets, mut generators, ferry, _slips) = crossing();
+    let hull = part(&world, ferry, "Ferry");
+    let ramps = [
+        part(&world, ferry, "FerryRamp1"),
+        part(&world, ferry, "FerryRamp2"),
+    ];
+    let engine = world.find_first_child(hull, "FerryEngine").unwrap();
+    let horn = world.find_first_child(hull, "FerryHorn").unwrap();
+    let ramp_sounds = ramps.map(|r| world.find_first_child(r, "FerryRampSound").unwrap());
+    for file in [
+        super::super::sounds::ENGINE,
+        super::super::sounds::HORN,
+        super::super::sounds::RAMP,
+    ] {
+        assert!(assets.read_file(file).is_ok(), "{file}");
+    }
+    let number = |world: &World, id: InstanceId, name: &str| {
+        world
+            .get(id)
+            .unwrap()
+            .property(name)
+            .and_then(Value::as_number)
+            .unwrap()
+    };
+    let playing = |world: &World, id: InstanceId| {
+        world
+            .get(id)
+            .unwrap()
+            .property("Playing")
+            .and_then(Value::as_bool)
+            .unwrap()
+    };
+    let started = |world: &mut World, id: InstanceId| {
+        let was = playing(world, id);
+        let _ = world.set_property(id, "Playing", Value::Bool(false));
+        was
+    };
+    // Nothing plays while editing.
+    assert!(!playing(&world, engine) && !playing(&world, horn));
+
+    let set_off = 10_000.0;
+    let mut horns = Vec::new();
+    let mut swings = [Vec::new(), Vec::new()];
+    let (mut at_slip, mut at_sea) = (f64::MAX, 0.0f64);
+    let mut t = 0.0;
+    while t < 400.0 {
+        generators.run_ferries(&mut world, set_off + t, true, true);
+        if started(&mut world, horn) {
+            horns.push(t);
+        }
+        for k in 0..2 {
+            if started(&mut world, ramp_sounds[k]) {
+                swings[k].push(t);
+            }
+        }
+        if t > 1.0 {
+            assert!(playing(&world, engine), "the engines run all the while");
+            let volume = number(&world, engine, "Volume");
+            if t < 20.0 {
+                at_slip = at_slip.min(volume);
+            }
+            at_sea = at_sea.max(volume);
+        }
+        t += 0.5;
+    }
+    assert!(
+        at_sea > at_slip + 0.3,
+        "{at_slip} at the slip, {at_sea} at sea"
+    );
+    // The horn as it leaves each slip: a few times, never twice together.
+    assert!(horns.len() >= 2, "{horns:?}");
+    assert!(horns.windows(2).all(|w| w[1] - w[0] > 60.0), "{horns:?}");
+    // Each ramp sounds as it starts down and as it starts up.
+    for (k, swung) in swings.iter().enumerate() {
+        assert!(swung.len() >= 2, "ramp {k}: {swung:?}");
+        assert!(
+            swung.windows(2).all(|w| w[1] - w[0] >= super::SWING - 0.5),
+            "ramp {k}: {swung:?}"
+        );
+    }
+}

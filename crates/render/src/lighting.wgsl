@@ -168,6 +168,16 @@ struct Frame {
     // its age in seconds; then x its first crest's height, y its size
     // (water.wgsl's `water_ripples`).
     water_ripples: array<vec4<f32>, 96>,
+    // x: how many of `water_wakes` are drawn.
+    water_wake_count: vec4<f32>,
+    // Boats' wakes, four entries each: xy its bow's x z, zw its heading;
+    // its length, beam, speed and churn; the box round its trail (min x z,
+    // max x z); x its first entry in `water_wake_points`, y how many
+    // (water.wgsl's `water_wakes`).
+    water_wakes: array<vec4<f32>, 16>,
+    // Its trail's points: xy where the bow was, z how many seconds ago,
+    // w how fast it went then.
+    water_wake_points: array<vec4<f32>, 128>,
     // The section cutting the scene open (`DrawList::section`): x how many
     // of `section_planes` there are (0: none), then unused.
     section: vec4<f32>,
@@ -190,6 +200,9 @@ const MAX_PLANT_TOUCHES: u32 = 32u;
 // The most rings on water drawn at once (`Frame::water_ripples` holds two
 // entries each). Must match `MAX_WATER_RIPPLES` in draw_list.rs.
 const MAX_WATER_RIPPLES: u32 = 48u;
+// Must match `MAX_WATER_WAKES` and `MAX_WATER_WAKE_POINTS` in draw_list.rs.
+const MAX_WATER_WAKES: u32 = 4u;
+const MAX_WATER_WAKE_POINTS: u32 = 128u;
 
 // The most weather boxes drawn at once. Must match `MAX_WEATHER_BOXES` in
 // draw_list.rs.
@@ -1470,6 +1483,11 @@ const PROBES_FIELD_FINER: f32 = 4.0;
 var<private> coarse_facing: vec3<f32> = vec3<f32>(0.0);
 var<private> coarse_toward: vec3<f32> = vec3<f32>(0.0);
 var<private> coarse_share: f32 = 0.0;
+// Which way most of the last `surrounding_parts_seen`'s light comes from:
+// its probes' first band, by brightness, summed as their light is (not
+// normalized; zero where no probe gave any). `surroundings` takes it for
+// the way to the open sky (`sky_cone_share`).
+var<private> probes_bent: vec3<f32> = vec3<f32>(0.0);
 
 // How open to the sky the surface `surroundings` is lighting stands, by
 // the weather field (`sky_open`'s y), for the baked probes around it
@@ -1566,6 +1584,7 @@ fn surrounding_parts_seen(position: vec3<f32>, n: vec3<f32>, d: vec3<f32>, seen:
     coarse_facing = vec3<f32>(0.0);
     coarse_toward = vec3<f32>(0.0);
     coarse_share = 0.0;
+    probes_bent = vec3<f32>(0.0);
     let count = min(frame.light_probes.x, MAX_VOLUMES);
     let visibility = select(0u, frame.light_probes.z, seen);
     for (var i = 0u; i < count; i++) {
@@ -1664,6 +1683,9 @@ fn surrounding_parts_seen(position: vec3<f32>, n: vec3<f32>, d: vec3<f32>, seen:
             color += weight * trusted * max(light, vec3<f32>(0.0));
             let along = (c0 * 0.282095 + (c1 * d.y + c2 * d.z + c3 * d.x) * 0.488603) / valid;
             toward += weight * trusted * max(along, vec3<f32>(0.0));
+            let luma = vec3<f32>(0.2126, 0.7152, 0.0722);
+            probes_bent += weight * trusted
+                * vec3<f32>(dot(c3, luma), dot(c1, luma), dot(c2, luma)) / valid;
             doubted += weight * (1.0 - trusted);
             if spacing > PROBES_FIELD_FINER {
                 coarse_facing += weight * trusted * max(light, vec3<f32>(0.0));
@@ -1759,11 +1781,85 @@ fn surroundings(position: vec3<f32>, n: vec3<f32>, r: vec3<f32>, roughness: f32,
         - held * (roofs.y * sky + frame.ambient.rgb), vec3<f32>(0.0));
     let toward_light = toward_parts + open * sky;
     let counts = smoothstep(SKY_SEEN_ROUGHNESS.x, SKY_SEEN_ROUGHNESS.y, roughness);
+    // The probes' light from about the way it reflects is what a whole
+    // hemisphere round that way takes in, wider than a reflection's lobe:
+    // no more than the lobe sees of the open sky by cones
+    // (`sky_cone_share`), the way to the sky being where the probes' light
+    // comes from, and the sky's share of the light facing `n` how wide it
+    // is.
+    let bent = probes_bent + open * environment * sky_first_band();
+    let visible = seen_share(facing + open * sky_facing, sky_facing);
+    let cone = sky_cone_share(bent, visible, roughness, toward, n);
     // A smooth surface's reflection is too sharp for the probes, so under a
     // roof it sees the sky the roofs let in (`sky_open`): until 2026-12-24
     // all of it, and glossy walls in a closed room mirrored a blue sky.
-    let seen = mix(roofs.x, seen_share(toward_light, sky), counts);
+    let seen = mix(roofs.x, min(seen_share(toward_light, sky), cone), counts);
     return Surroundings(light, ambient, seen, toward, toward_light, counts);
+}
+
+// Which way the sky's light comes from most: its first band, by
+// brightness, as x, y and z (`sky_irradiance`'s order is y, z, x).
+fn sky_first_band() -> vec3<f32> {
+    let luma = vec3<f32>(0.2126, 0.7152, 0.0722);
+    return vec3<f32>(dot(frame.sky_light[3].rgb, luma), dot(frame.sky_light[1].rgb, luma),
+        dot(frame.sky_light[2].rgb, luma));
+}
+
+// How much of the open sky a reflection of `roughness` about `toward` sees
+// from a surface facing `n` that sees `visible` of the sky's light, most
+// of it from about the way `bent` (unnormalized): the overlap of two cones,
+// the open sky's round `bent` (as wide as `visible` makes it, the cosine
+// weighted share of a cone being the square of its half angle's sine) and
+// the reflection's lobe round `toward` (narrower as it's smoother), over
+// what of the lobe the whole sky over `n` would leave it (Jimenez et al.
+// 2016, "Practical Real-Time Strategies for Accurate Indirect Occlusion",
+// specular occlusion; the cones' overlap after Oat and Sander 2007,
+// "Ambient Aperture Lighting"). A rough floor under a roof, 3.5 units in
+// from its edge, reflected 0.38 of the sky's light with ray traced GI's
+// probes, all of it from the light they'd have from the whole hemisphere
+// round the way it reflects (the 3-unit probes can't hold more than that
+// in their first band); its lobe, toward the roof's middle, sees about
+// 0.18 (a Monte Carlo estimate of the scene), the cones about 0.17. That
+// shows mostly where a hidden probe's light used to darken it: before the
+// probes' visibility (2026-12-22), the floor's took half its light from
+// the probes under it (renderer/tests/screen_reflections.rs
+// `light_probes_shade_the_sky_a_roof_hides_in_reflections`). It only ever
+// takes light away (`surroundings` takes the smaller), so no wall lets
+// more through.
+fn sky_cone_share(bent: vec3<f32>, visible: f32, roughness: f32, toward: vec3<f32>,
+    n: vec3<f32>) -> f32 {
+    let length_bent = length(bent);
+    if length_bent <= 1e-6 || visible >= 1.0 {
+        return 1.0;
+    }
+    let open_cos = sqrt(saturate(1.0 - visible));
+    let lobe_cos = exp2(-3.321928 * roughness * roughness);
+    let whole = cones_overlap(0.0, lobe_cos, dot(n, toward));
+    if whole <= 1e-5 {
+        return 1.0;
+    }
+    return saturate(cones_overlap(open_cos, lobe_cos, dot(bent / length_bent, toward)) / whole);
+}
+
+// How much two cones round the sphere share, as `1 - cos` of a cone that
+// size (a cone's solid angle over 2 pi): of half angles whose cosines are
+// `a` and `b`, their middles `between` (cosine) apart. Where one is
+// inside the other, the smaller; where they meet, smoothly less to none
+// (Oat and Sander 2007).
+fn cones_overlap(a: f32, b: f32, between: f32) -> f32 {
+    let wide_a = acos(clamp(a, -1.0, 1.0));
+    let wide_b = acos(clamp(b, -1.0, 1.0));
+    let apart = acos(clamp(between, -1.0, 1.0));
+    let smaller = 1.0 - max(a, b);
+    if min(wide_a, wide_b) <= max(wide_a, wide_b) - apart {
+        return smaller;
+    }
+    if wide_a + wide_b <= apart {
+        return 0.0;
+    }
+    let differ = abs(wide_a - wide_b);
+    let x = 1.0 - saturate((apart - differ) / max(wide_a + wide_b - differ, 1e-4));
+    return x * x * (3.0 - 2.0 * x) * smaller;
 }
 
 // The sun's light that reaches a surface facing `n` under plants' crowns

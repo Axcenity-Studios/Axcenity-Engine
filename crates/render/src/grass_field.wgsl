@@ -227,6 +227,34 @@ fn grass_cover_in(ground: texture_2d<f32>, place: vec2<f32>) -> f32 {
     return mix(mix(open.x, open.y, f.x), mix(open.z, open.w, f.x), f.y);
 }
 
+// A ground's edge (z) where no part is near. Must match `NO_EDGE` in
+// renderer/grass.rs.
+const GRASS_NO_EDGE: f32 = 1.0e6;
+
+// How far world `place` is from the nearest part that keeps the grass off
+// (a path's slab, a floor), seen from above, in units and below 0 under
+// one, from `edge` (one texel when no part is near), between its spots.
+// Its grid splits each of the ground's cells into as many a side, and its
+// spots near a part hold how far each is from its edge, so read between
+// them the edge falls where the part's does, not at a sample.
+fn grass_edge_in(edge: texture_2d<f32>, place: vec2<f32>) -> f32 {
+    let size = textureDimensions(edge);
+    if size.x < 2u || size.y < 2u {
+        return textureLoad(edge, vec2<i32>(0), 0).x;
+    }
+    let split = f32(size.x - 1u) / max(grass_field.samples.x - 1.0, 1.0);
+    let grid = (place - grass_field.grid.xy) / grass_field.grid.zw * split;
+    let last = vec2<f32>(size) - 1.0;
+    let cell = clamp(floor(grid), vec2<f32>(0.0), last - 1.0);
+    let f = clamp(grid - cell, vec2<f32>(0.0), vec2<f32>(1.0));
+    let i = vec2<i32>(cell);
+    let a = textureLoad(edge, i, 0).x;
+    let b = textureLoad(edge, i + vec2<i32>(1, 0), 0).x;
+    let c = textureLoad(edge, i + vec2<i32>(0, 1), 0).x;
+    let d = textureLoad(edge, i + vec2<i32>(1, 1), 0).x;
+    return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+}
+
 // Mowing stripes (`MowingStripes`): a mower's passes, each
 // `GRASS_STRIPE_WIDTH` wide, going one way and then back, so the blades of
 // each lean the way it went. At `place`, xy: the way this pass's blades

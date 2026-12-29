@@ -552,17 +552,17 @@ mod tests {
     }
 
     #[test]
-    fn a_lawn_is_its_own_fresher_green_and_still_dries_with_the_year() {
+    fn a_lawn_is_its_own_brighter_greyer_green_and_still_dries_with_the_year() {
         let look = GrassLook::default();
         let field = far_color(&look, [0.0; 4]);
         let lawn = far_color(&as_lawn(&look), [0.0; 4]);
         let autumn = far_color(&as_lawn(&look), [0.0, 0.0, 1.0, 0.0]);
-        // Brighter and greener than the meadow's olive.
+        // Brighter than the meadow, still green, and less saturated (a
+        // park lawn's mid green, a little olive and grey, not neon).
+        let saturation = |c: [f32; 3]| (c[1] - c[2].min(c[0])) / c[1];
         assert!(lawn[1] > field[1] * 1.15, "{lawn:?} {field:?}");
-        assert!(
-            lawn[1] / lawn[0] > field[1] / field[0],
-            "{lawn:?} {field:?}"
-        );
+        assert!(lawn[1] > lawn[0] && lawn[1] > lawn[2], "{lawn:?}");
+        assert!(saturation(lawn) < saturation(field), "{lawn:?} {field:?}");
         assert!(
             autumn[0] / autumn[1] > lawn[0] / lawn[1] + 0.2,
             "{lawn:?} {autumn:?}"
@@ -644,6 +644,8 @@ mod tests {
             height_range: [0.0, 0.0],
             samples: values,
             mown: Vec::new(),
+            edge: Vec::new(),
+            edge_split: 1,
         };
         let a = ground(1, vec![[0.0, 1.0], [0.0, -1.5]]);
         let b = ground(2, vec![[0.0, 0.5], [0.0, 0.0]]);
@@ -661,6 +663,8 @@ mod tests {
             height_range: [0.0, 0.0],
             samples: vec![[0.0, 1.0]; 3],
             mown,
+            edge: Vec::new(),
+            edge_split: 1,
         };
         let unmown = ground(1, Vec::new());
         // A farm track's middle strip (0.6) is shorter grass, not a lawn.
@@ -736,6 +740,8 @@ mod tests {
             height_range: [0.0, 0.0],
             samples: vec![[0.0, 1.0]],
             mown: vec![255],
+            edge: Vec::new(),
+            edge_split: 1,
         };
         let (a, b, c, d) = (ground(1), ground(2), ground(3), ground(4));
         assert_eq!(cover_texels(&[&a]), vec![255, 0, 0, 255]);

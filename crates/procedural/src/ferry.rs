@@ -16,6 +16,7 @@ mod lounge;
 pub mod placed;
 pub(crate) mod run;
 pub mod slip;
+pub mod sounds;
 mod solid;
 mod upper;
 

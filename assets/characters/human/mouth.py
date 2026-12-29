@@ -1,24 +1,23 @@
-"""Gives the inside of the mouth its colour: ivory teeth, and the back of
-the mouth in its own shadow.
+"""Gives the inside of the mouth its shadow: the tongue darker the further
+back it lies.
 
 MakeHuman's teeth are painted a cool light grey (the enamel's texels about
 150 of 255) and its tongue a flat pink, and the engine lights both as it
 lights the face: in Paul's pictures of the expressions (2026-12-23) an
-open mouth showed blue-grey teeth and a bright tongue far back in it, lit
-by the sky as if nothing were round them. A mouth is a hollow the light
+open mouth showed a bright tongue far back in it, lit by the sky as if
+nothing were round them. (Its teeth keep MakeHuman's own map since
+2026-12-26; `teeth.py` tints their material.) A mouth is a hollow the light
 hardly reaches: the front teeth catch some of it, the molars and the back
 of the tongue almost none.
 
 This step, in plain Python with NumPy and Pillow:
 
-- **Enamel is ivory.** The teeth's texels that aren't gum (red) are made
-  lighter and warmer (`ENAMEL`), keeping the painting's own shading.
-- **The back of the mouth is dark.** Every texel of the teeth and the
-  tongue is darkened by how far it lies behind the front teeth
+- **The back of the mouth is dark.** Every texel of the tongue is
+  darkened by how far it lies behind the front teeth
   (`DEPTH`, `DARKEST`): its place on the model, found by drawing the
   mesh's triangles over its texture.
 
-It rewrites the two colour maps in `HumanParts.glb` in place and marks the
+It rewrites the tongue's colour map in `HumanParts.glb` in place and marks the
 file (`extras.axcenity_mouth` on the armature), so a second run changes
 nothing (`default_model.py` takes the teeth and the tongue from it):
 
@@ -43,9 +42,7 @@ from refine import Writer, armature, read  # noqa: E402
 
 PARTS = "HumanParts.glb"
 MARK = "axcenity_mouth"
-VERSION = 2
-#: The enamel's colour: what its lightest painted texels become (sRGB).
-ENAMEL = np.array([236.0, 226.0, 206.0])
+VERSION = 3
 #: How far behind the front teeth a texel is darkest (metres), and how
 #: dark it is there (its share of the light kept).
 DEPTH, DARKEST = 0.05, 0.55
@@ -114,17 +111,6 @@ def light_kept(depth, size):
     return np.asarray(picture, dtype=np.float32)[:, :, None] / 255.0
 
 
-def teeth_colours(rgb):
-    """The teeth's map with the enamel ivory: a texel's share of enamel by
-    how little its red stands out of its lightness (gum is red, however
-    light), lifted to `ENAMEL` by its own lightness."""
-    r, g, b = rgb[..., 0], rgb[..., 1], rgb[..., 2]
-    gum = smooth(((r - (g + b) / 2) / np.maximum(r, 1.0) - 0.07) / 0.06)
-    light = rgb.mean(axis=2, keepdims=True) / 165.0
-    enamel = np.clip(light, 0.0, 1.05) * ENAMEL
-    return rgb * gum[..., None] + enamel * (1 - gum[..., None])
-
-
 def put(model, writer, image, rgb):
     out = io.BytesIO()
     Image.fromarray(np.clip(rgb + 0.5, 0, 255).astype(np.uint8)).save(out, "JPEG", quality=92)
@@ -150,16 +136,18 @@ def main():
     if done:
         # Its maps are already painted: painting them again would darken
         # them twice. Version 2 (2026-12-24) left more light in the back of
-        # the mouth (Paul: no dark hollow gaps).
+        # the mouth (Paul: no dark hollow gaps). Version 3 (2026-12-26) left
+        # the teeth's map as MakeHuman paints it.
         raise SystemExit(f"{PARTS} has mouth version {done}: build it again, then run this")
     teeth = next(m for m in model.json["meshes"] if m.get("name") == "Teeth")
     front = float(read(model, teeth["primitives"][0]["attributes"]["POSITION"])[:, 2].max())
     writer = Writer(model)
-    for mesh_name in ("Teeth", "Tongue"):
+    # The teeth keep MakeHuman's own map (version 3, 2026-12-26: their
+    # ivory repaint and depth shading are gone with the reshaped teeth;
+    # `teeth.py` tints their material). The tongue still darkens by depth.
+    for mesh_name in ("Tongue",):
         image, rgb = image_of(model, mesh_name)
         kept = light_kept(depth_map(model, mesh_name, front), (rgb.shape[1], rgb.shape[0]))
-        if mesh_name == "Teeth":
-            rgb = teeth_colours(rgb)
         put(model, writer, image, rgb * kept)
         print(f"{mesh_name}: {rgb.shape[1]}x{rgb.shape[0]}, light kept {kept.min():.2f} to {kept.max():.2f}")
     writer.done()
