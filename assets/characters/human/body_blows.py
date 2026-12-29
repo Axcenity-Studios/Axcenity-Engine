@@ -22,7 +22,12 @@ feet a metre up as it goes over backwards, so the body looked thrown.
   `GetUp`'s first pose. Nothing in it leaves the floor by more than the
   legs' fall. Version 1 played `Death` from 0.35 s, its knees buckling
   forward first, so the body stood a moment before it fell (side-view
-  strips, 2026-12-29).
+  strips, 2026-12-29). Version 3 (2026-12-29): the chin tucks as the back
+  goes down (`NECK`), so the head lands after the shoulders, and it lies
+  for `LIE` seconds rather than stopping dead straight: the head resting
+  back on the floor, the right knee up (`KNEE`), the left arm out on the
+  floor (`ARM_OUT`) and the chest breathing (`BREATH`), gathering back
+  into `GetUp`'s first pose as it ends.
 
     python body_blows.py            (no Blender needed)
     python body_blows.py --check
@@ -49,7 +54,7 @@ from posture import about  # noqa: E402
 from vault import curve, place_of, turn_world, two_bone  # noqa: E402
 
 ANIMATIONS = "HumanoidAnimations.glb"
-MARK, VERSION = "axcenity_body_blows", 2
+MARK, VERSION = "axcenity_body_blows", 3
 STANCE = "FightStance"
 FIST = ("PunchJab", 0.0)
 RATE = 60.0
@@ -82,8 +87,10 @@ HEAD_UP = 0.8
 HEAD_TILT = ((0.0, 0.0), (0.12, 14.0), (0.42, 18.0), (0.66, 0.0), (CHARGE, 0.0))
 CHIN = np.array([-0.075, -0.04, 0.17])
 
-# The fall.
+# The fall, then lying until `GetUp` (the Fighter starts it 1.8 s after
+# the blow).
 DOWN = 0.95
+LIE = 1.75
 #: The library's collapse, seconds of `Death` played from `FALL_FROM`
 #: while this one goes from `INTO[0]` to `INTO[1]`.
 FALL = (0.6, 1.0)
@@ -95,6 +102,19 @@ SETTLE = (0.5, 0.68)
 #: Degrees the chest and neck snap back, over the first moments.
 RECOIL = ((0.0, 0.0), (0.05, 1.0), (0.1, 1.0), (0.3, 0.0), (DOWN, 0.0))
 RECOIL_CHEST, RECOIL_NECK = 14.0, 24.0
+#: Degrees the neck bends forward (the chin tucked as the back goes down,
+#: so the head lands after the shoulders), then back (the head resting on
+#: the floor), then lifting again as it gathers to get up.
+NECK = ((0.0, 0.0), (0.3, 0.0), (0.45, 24.0), (0.64, 24.0), (0.85, -28.0), (1.45, -28.0), (1.7, 0.0), (LIE, 0.0))
+#: Lying: degrees the right thigh comes up (the knee bending twice that,
+#: the foot sliding in on the floor) and the left arm goes out on the
+#: floor, and then back as it gathers to get up.
+KNEE = ((0.0, 0.0), (0.75, 0.0), (1.05, 28.0), (1.45, 28.0), (1.7, 0.0), (LIE, 0.0))
+ARM_OUT = ((0.0, 0.0), (0.7, 0.0), (0.95, 30.0), (1.45, 30.0), (1.7, 0.0), (LIE, 0.0))
+#: Breathing on the floor: degrees the chest lifts, each breath's seconds,
+#: from when, and how it comes and goes.
+BREATH, BREATH_SECONDS, BREATH_FROM = 3.0, 0.8, 0.8
+BREATHING = ((0.0, 0.0), (0.8, 0.0), (1.0, 1.0), (1.55, 1.0), (LIE, 0.0))
 #: Each joint's skin under it (metres): nothing goes under the floor.
 SKIN = {"LeftFoot": 0.04, "RightFoot": 0.04, "LeftToes": 0.01, "RightToes": 0.01, "Hips": 0.08,
         "Head": 0.12, "UpperChest": 0.08, "LeftHand": 0.02, "RightHand": 0.02}
@@ -194,7 +214,7 @@ def charge(model):
 
 def knocked_down(model):
     stance, fall, lying = Take(model, STANCE), Take(model, "Death"), Take(model, "GetUp")
-    times = np.linspace(0.0, DOWN, int(round(DOWN * RATE)) + 1)
+    times = np.linspace(0.0, LIE, int(round(LIE * RATE)) + 1)
     keys = keyed(model, [stance, fall, lying])
     channels = {k: np.array([stance.at(*k, 0.0)] * len(times)) for k in keys}
     for key, t in enumerate(times):
@@ -212,6 +232,22 @@ def knocked_down(model):
         if r > 1e-4:
             turn_world(model, channels, stance, key, "Chest", about(ACROSS, np.radians(-RECOIL_CHEST * r)))
             turn_world(model, channels, stance, key, "Neck", about(ACROSS, np.radians(-RECOIL_NECK * r)))
+        # Lying on its back along +Z (the feet that way): turning about
+        # +X by a negative angle lifts what points at the feet.
+        k = at(KNEE, t)
+        if k > 1e-4:
+            turn_world(model, channels, stance, key, "RightUpperLeg", about(ACROSS, np.radians(-k)))
+            turn_world(model, channels, stance, key, "RightLowerLeg", about(ACROSS, np.radians(2.0 * k)))
+        a = at(ARM_OUT, t)
+        if a > 1e-4:
+            # About up, the arm along the side swings out to the left (+X).
+            turn_world(model, channels, stance, key, "LeftUpperArm", about(UP, np.radians(a)))
+        b = at(BREATHING, t) * 0.5 * (1.0 - np.cos(2.0 * np.pi * max(t - BREATH_FROM, 0.0) / BREATH_SECONDS))
+        if b > 1e-4:
+            turn_world(model, channels, stance, key, "UpperChest", about(ACROSS, np.radians(-BREATH * b)))
+        n = at(NECK, t)
+        if abs(n) > 1e-4:
+            turn_world(model, channels, stance, key, "Neck", about(ACROSS, np.radians(n)))
         floor(model, stance, channels, key)
     return times, channels
 

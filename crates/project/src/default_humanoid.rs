@@ -1576,7 +1576,8 @@ mod tests {
     /// The shoulder charge (`body_blows.py`, 2026-12-29) leads with the
     /// lead shoulder, the head out of the way to the rear side, and comes
     /// back to the stance; the knockdown goes from the stance onto the back
-    /// with the feet on the floor (not thrown), ending as GetUp starts.
+    /// with the feet on the floor (not thrown), the head landing after the
+    /// shoulders, lies a while, and ends as GetUp starts.
     #[test]
     fn the_charge_and_knockdown_stay_on_the_floor() {
         let model = axcenity_assets::load_model(
@@ -1642,6 +1643,38 @@ mod tests {
             );
         }
         assert!(place(&end, "Head").y < 0.3, "it ends lying down");
+        // The head lands after the shoulders (the chin tucked as it goes
+        // down), at least 0.1 s after.
+        let frames: Vec<_> = (0..=(down * 60.0) as usize)
+            .map(|frame| posed("KnockedDown", frame as f32 / 60.0))
+            .collect();
+        let lowest = |bone: &str| {
+            frames
+                .iter()
+                .map(|pose| place(pose, bone).y)
+                .fold(f32::MAX, f32::min)
+        };
+        let landed = |bone: &str| {
+            let floor = lowest(bone);
+            frames
+                .iter()
+                .position(|pose| place(pose, bone).y < floor + 0.02)
+                .unwrap() as f32
+                / 60.0
+        };
+        let (shoulders, head) = (landed("UpperChest"), landed("Head"));
+        assert!(
+            head > shoulders + 0.1,
+            "the head lands at {head:.2} s, the shoulders at {shoulders:.2} s"
+        );
+        // It lies a while, not dead straight: the right knee up and the
+        // left arm out on the floor, then gathers into GetUp's first pose.
+        assert!(down > 1.6, "it lies {down:.2} s");
+        let lying = posed("KnockedDown", 1.2);
+        let knee = place(&lying, "RightLowerLeg").y - place(&end, "RightLowerLeg").y;
+        assert!(knee > 0.1, "the right knee is up {knee:.2} m");
+        let arm = place(&lying, "LeftHand").x - place(&end, "LeftHand").x;
+        assert!(arm > 0.15, "the left arm is out {arm:.2} m");
     }
 
     /// A boxer struck (`hit_reactions.py`, 2026-12-29): the head gives way
