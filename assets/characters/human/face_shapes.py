@@ -81,7 +81,7 @@ from refine import Writer, armature, read  # noqa: E402
 PARTS = "HumanParts.glb"
 DATA = "Human.build.json"
 MARK = "axcenity_face_shapes"
-VERSION = 13
+VERSION = 14
 BODY = "Body"
 #: The face parts that carry the face's shapes (the teeth and the tongue
 #: ride the head and jaw bones).
@@ -419,9 +419,14 @@ JAW_DEPTH, JAW_FADE = 0.02, 0.01
 #: which squared off the top corners of the mouths that open round
 #: (Yawning, Screaming, Surprised, Shocked, Panting); a first version of
 #: this one took the jaw's drop off the lower lip's sides, which made it a
-#: V with straight sides.
+#: V with straight sides. Version 14 lifts the lower lip's edge more and
+#: further in (5 mm, from 5 mm, fading over 14 mm; it was 2 mm from 4 mm
+#: over 11 mm): in the engine's pictures the lower row's side teeth stood
+#: up in Laughing's and Excited's corners, where the photographs show the
+#: lower lip over them (the coordinator, 2026-12-29). Lifted more (6.5 to
+#: 8 mm) the lower lip turned into a V.
 DROP, DROP_AT, DROP_REACH, DROP_CORNER, DROP_OUTSIDE = 0.003, 0.5, 0.012, 0.008, 0.012
-LIFT, LIFT_IN, LIFT_FROM, LIFT_REACH = 0.002, 0.004, 0.004, 0.011
+LIFT, LIFT_IN, LIFT_FROM, LIFT_REACH = 0.005, 0.005, 0.005, 0.014
 #: The whole upper lip and the skin over it to the nose lifted with the
 #: smile (Paul's Happy: the upper lip's top 3.4 mm up, measured on his
 #: sheet against his neutral), and how high above the corners it fades out.

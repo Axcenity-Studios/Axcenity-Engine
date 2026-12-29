@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "animation"
+title = "Laughing and Excited look like real laughs"
+details = "The laughing faces were narrower than a real laugh and showed the whole lower row of teeth, with its side teeth standing up in the mouth's corners. They now smile wider and open further, and the lower lip covers most of the lower teeth, as in photographs. Screaming is a wider oval, and Pain's brows come down together instead of slanting like anger, with the eyes squeezed shut."
+features = ["gameplay.humanoid"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

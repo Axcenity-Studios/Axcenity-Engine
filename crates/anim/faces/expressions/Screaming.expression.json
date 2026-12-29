@@ -16,11 +16,13 @@
     "Lip_Corner_Pull_Right": 0.3,
     "Lower_Lip_Lower": 1.0,
     "Mouth_Open": 0.9,
-    "Mouth_Wide": 0.35,
+    "Mouth_Wide": 0.5,
     "Neck_Tense": 0.4,
     "Nose_Sneer_Left": 0.4,
     "Nose_Sneer_Right": 0.4,
     "Tongue_Down": 0.6,
-    "Upper_Lip_Raise": 0.25
+    "Upper_Lip_Raise": 0.25,
+    "Smile_Corner_Left": 0.6,
+    "Smile_Corner_Right": 0.6
   }
 }
