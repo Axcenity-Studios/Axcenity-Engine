@@ -67,7 +67,7 @@ pub use draw_list::{
 };
 pub use draw_list::{MAX_PLANT_TOUCHES, PlantTouch, TOUCH_REACH};
 pub use draw_list::{MAX_SECTION_PLANES, Section, SectionPlane};
-pub use draw_list::{NO_ANCHOR, is_strands, without_strands};
+pub use draw_list::{MouthShade, NO_ANCHOR, is_strands, without_strands};
 pub use draw_list::{
     WEATHER_PRINT_CELLS_PER_STUD, WEATHER_PRINT_LEVELS, WEATHER_PRINT_MOST, WEATHER_PRINT_SIZE,
     WeatherFar, WeatherPrintCells, WeatherPrints, WeatherSurface, WindShelter,
@@ -82,8 +82,8 @@ pub use graphics::{
     MotionBlurQuality, POINT_SHADOW_FACES, PointShadowMapSize, Quality, RAY_TRACING_DISTANCE_RANGE,
     RENDER_SCALE_RANGE, RayShadowResolution, RayTracedAmbientOcclusion,
     RayTracedGlobalIllumination, RayTracedReflections, RayTracedShadows, RealtimeGiTier,
-    ReflectionQuality, ShadowMapSize, ShadowQuality, SpotShadowMapSize, TEXTURE_BUDGET_RANGE,
-    TextureQuality, read_capabilities,
+    ReflectionQuality, SOFTWARE_GI_CAP, ShadowMapSize, ShadowQuality, SpotShadowMapSize,
+    TEXTURE_BUDGET_RANGE, TextureQuality, read_capabilities,
 };
 pub use graphics::{
     DEFAULT_UPSCALE_SHARPNESS, UPSCALE_SHARPNESS_RANGE, Upscaler, UpscalingMode, texture_mip_bias,

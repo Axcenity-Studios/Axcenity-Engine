@@ -1918,6 +1918,8 @@ mod global_illumination {
         crate::GraphicsSettings {
             shadow_quality: Some(crate::ShadowQuality::Medium),
             ray_traced_global_illumination: Some(gi),
+            // The level named, in software too (not capped at Medium).
+            software_gi_full_quality: Some(true),
             ..msaa_default()
         }
     }

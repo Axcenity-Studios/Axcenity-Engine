@@ -26,8 +26,11 @@ gave way 26 degrees at the neck for a cross and 0.7 of that for a jab, and
 on the sample's strips the blows looked alike).
 
 The arms keep the stance's guard: they ride on the chest, so the fists stay
-at the face. The legs and feet don't move (the Fighter's push moves the body
-for a heavier blow).
+at the face. The legs and feet don't move: the Fighter's push moves the
+body back, a light blow too, so the one struck gives ground with a step
+rather than bending away. Version 3 (2026-12-29, beside real boxers):
+the upper chest gives way less to a straight blow (9 degrees, was 15) and
+the neck 30 (was 34), since the body now goes back with it.
 
     python hit_reactions.py            (no Blender needed)
     python hit_reactions.py --check
@@ -54,7 +57,7 @@ from posture import about  # noqa: E402
 from vault import curve, turn_world  # noqa: E402
 
 ANIMATIONS = "HumanoidAnimations.glb"
-MARK, VERSION = "axcenity_hit_reactions", 2
+MARK, VERSION = "axcenity_hit_reactions", 3
 STANCE = "FightStance"
 RATE = 60.0
 #: The file's axes: up, the body's left (+X) and ahead (+Z).
@@ -65,7 +68,7 @@ UP, LEFT, AHEAD = np.array([0.0, 1.0, 0.0]), np.array([1.0, 0.0, 0.0]), np.array
 SECONDS = 0.5
 GIVE = ((0.0, 0.0), (0.05, 1.0), (0.13, 0.85), (0.3, 0.3), (0.45, 0.0), (SECONDS, 0.0))
 #: Degrees, for a straight blow: the neck back, the upper chest back.
-NECK, CHEST = 34.0, 15.0
+NECK, CHEST = 30.0, 9.0
 #: Degrees, for a blow on one side: the head turned away and tipped away,
 #: the shoulders turned with it, the neck back a little.
 TURN, TIP, SHOULDERS, SIDE_BACK = 55.0, 20.0, 22.0, 8.0

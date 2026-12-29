@@ -86,6 +86,7 @@ fn compound(kind: Insertable) -> bool {
     matches!(
         kind,
         Insertable::Character
+            | Insertable::EnemyFighter
             | Insertable::Tree
             | Insertable::HealthBar
             | Insertable::Health

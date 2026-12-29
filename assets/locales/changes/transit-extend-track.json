@@ -1,0 +1,90 @@
+{
+  "de": {
+    "Click to carry this road on": "Klicke, um diese Straße weiterzuführen",
+    "Click to extend this track": "Klicke, um dieses Gleis zu verlängern",
+    "Join into one track": "Zu einem Gleis verbinden",
+    "Join tracks": "Gleise verbinden",
+    "Makes them one track with the first one's settings, so trains run through.": "Macht daraus ein Gleis mit den Einstellungen des ersten, sodass Züge durchfahren.",
+    "Two tracks meet end to end but are separate, so trains stop at buffer stops there.": "Zwei Gleise stoßen Ende an Ende aneinander, sind aber getrennt, daher halten Züge dort an Prellböcken."
+  },
+  "es": {
+    "Click to carry this road on": "Haz clic para continuar esta carretera",
+    "Click to extend this track": "Haz clic para alargar esta vía",
+    "Join into one track": "Unir en una sola vía",
+    "Join tracks": "Unir vías",
+    "Makes them one track with the first one's settings, so trains run through.": "Las convierte en una sola vía con los ajustes de la primera, para que los trenes pasen de largo.",
+    "Two tracks meet end to end but are separate, so trains stop at buffer stops there.": "Dos vías se tocan por sus extremos pero están separadas, así que los trenes se detienen allí en topes."
+  },
+  "fr": {
+    "Click to carry this road on": "Cliquez pour prolonger cette route",
+    "Click to extend this track": "Cliquez pour prolonger cette voie",
+    "Join into one track": "Réunir en une seule voie",
+    "Join tracks": "Réunir les voies",
+    "Makes them one track with the first one's settings, so trains run through.": "En fait une seule voie avec les réglages de la première, pour que les trains passent.",
+    "Two tracks meet end to end but are separate, so trains stop at buffer stops there.": "Deux voies se rejoignent bout à bout mais sont séparées, donc les trains s'arrêtent là sur des heurtoirs."
+  },
+  "it": {
+    "Click to carry this road on": "Fai clic per proseguire questa strada",
+    "Click to extend this track": "Fai clic per allungare questo binario",
+    "Join into one track": "Unisci in un solo binario",
+    "Join tracks": "Unisci binari",
+    "Makes them one track with the first one's settings, so trains run through.": "Li rende un solo binario con le impostazioni del primo, così i treni passano.",
+    "Two tracks meet end to end but are separate, so trains stop at buffer stops there.": "Due binari si toccano alle estremità ma sono separati, quindi lì i treni si fermano ai respingenti."
+  },
+  "ja": {
+    "Click to carry this road on": "クリックしてこの道路を延ばす",
+    "Click to extend this track": "クリックしてこの線路を延ばす",
+    "Join into one track": "1本の線路につなぐ",
+    "Join tracks": "線路をつなぐ",
+    "Makes them one track with the first one's settings, so trains run through.": "1本目の設定で1本の線路にし、列車が通り抜けられるようにします。",
+    "Two tracks meet end to end but are separate, so trains stop at buffer stops there.": "2本の線路が端で接していますが別々なので、列車はそこで車止めに止まります。"
+  },
+  "ko": {
+    "Click to carry this road on": "클릭하여 이 도로 이어가기",
+    "Click to extend this track": "클릭하여 이 선로 연장",
+    "Join into one track": "하나의 선로로 잇기",
+    "Join tracks": "선로 잇기",
+    "Makes them one track with the first one's settings, so trains run through.": "첫 번째 선로의 설정으로 하나의 선로로 만들어 열차가 지나가게 합니다.",
+    "Two tracks meet end to end but are separate, so trains stop at buffer stops there.": "두 선로가 끝과 끝이 맞닿아 있지만 따로 있어서, 열차가 그곳의 차막이에서 멈춥니다."
+  },
+  "pl": {
+    "Click to carry this road on": "Kliknij, aby poprowadzić tę drogę dalej",
+    "Click to extend this track": "Kliknij, aby przedłużyć ten tor",
+    "Join into one track": "Połącz w jeden tor",
+    "Join tracks": "Połącz tory",
+    "Makes them one track with the first one's settings, so trains run through.": "Robi z nich jeden tor z ustawieniami pierwszego, by pociągi przejeżdżały.",
+    "Two tracks meet end to end but are separate, so trains stop at buffer stops there.": "Dwa tory stykają się końcami, ale są osobne, więc pociągi zatrzymują się tam na kozłach oporowych."
+  },
+  "pt-BR": {
+    "Click to carry this road on": "Clique para continuar esta estrada",
+    "Click to extend this track": "Clique para estender esta via",
+    "Join into one track": "Unir em uma só via",
+    "Join tracks": "Unir vias",
+    "Makes them one track with the first one's settings, so trains run through.": "Transforma em uma só via com as configurações da primeira, para os trens passarem direto.",
+    "Two tracks meet end to end but are separate, so trains stop at buffer stops there.": "Duas vias se encontram ponta a ponta, mas são separadas, então os trens param ali em para-choques."
+  },
+  "ru": {
+    "Click to carry this road on": "Щёлкните, чтобы продолжить эту дорогу",
+    "Click to extend this track": "Щёлкните, чтобы продлить этот путь",
+    "Join into one track": "Соединить в один путь",
+    "Join tracks": "Соединить пути",
+    "Makes them one track with the first one's settings, so trains run through.": "Делает из них один путь с настройками первого, чтобы поезда проходили насквозь.",
+    "Two tracks meet end to end but are separate, so trains stop at buffer stops there.": "Два пути сходятся концами, но они раздельные, поэтому поезда останавливаются там у упоров."
+  },
+  "tr": {
+    "Click to carry this road on": "Bu yolu sürdürmek için tıklayın",
+    "Click to extend this track": "Bu hattı uzatmak için tıklayın",
+    "Join into one track": "Tek hatta birleştir",
+    "Join tracks": "Hatları birleştir",
+    "Makes them one track with the first one's settings, so trains run through.": "Onları ilkinin ayarlarıyla tek hat yapar, böylece trenler geçip gider.",
+    "Two tracks meet end to end but are separate, so trains stop at buffer stops there.": "İki hat uç uca buluşuyor ama ayrı, bu yüzden trenler orada tamponlarda duruyor."
+  },
+  "zh-Hans": {
+    "Click to carry this road on": "点击以延续这条道路",
+    "Click to extend this track": "点击以延长这条轨道",
+    "Join into one track": "连成一条轨道",
+    "Join tracks": "连接轨道",
+    "Makes them one track with the first one's settings, so trains run through.": "用第一条的设置把它们连成一条轨道，让列车直接通过。",
+    "Two tracks meet end to end but are separate, so trains stop at buffer stops there.": "两条轨道首尾相接但彼此分开，所以列车会在那里的车挡前停下。"
+  }
+}

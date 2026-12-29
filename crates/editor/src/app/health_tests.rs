@@ -100,3 +100,73 @@ fn inserted_health_bars_follow_the_nearest_health_with_no_script() {
     );
     assert!(!folder.join("health-bar.css").exists());
 }
+
+/// Insert > Fighter makes one whose character falls when knocked out
+/// (`FallWhenKnockedOut`), where a script's `Instance.new("Fighter")` has
+/// it off so a game handling its own knockouts plays as before.
+#[test]
+fn an_inserted_fighter_falls_when_knocked_out() {
+    let folder = copy_of_example("seat", "insert-fighter");
+    let mut app = EditorApp::new(Some(&folder));
+    let character = part(&app, "Character");
+    let fighter = inserted(&mut app, Insertable::Fighter, Some(character));
+    let fighter = app.world.get(fighter).unwrap();
+    assert_eq!(fighter.class(), ClassName::Fighter);
+    assert_eq!(fighter.parent(), Some(character));
+    assert_eq!(
+        fighter.property("FallWhenKnockedOut"),
+        Some(&Value::Bool(true))
+    );
+    assert_eq!(
+        ClassName::Fighter
+            .default_properties()
+            .iter()
+            .find(|(name, _)| *name == "FallWhenKnockedOut")
+            .map(|(_, value)| value.clone()),
+        Some(Value::Bool(false)),
+        "off for a Fighter made any other way"
+    );
+}
+
+/// Insert > Enemy Fighter makes a character whose Fighter the computer
+/// controls: it falls when knocked out, plants its feet, and isn't taken
+/// as the player's character when Play starts.
+#[test]
+fn an_inserted_enemy_fighter_fights_for_the_computer() {
+    let folder = copy_of_example("seat", "insert-enemy-fighter");
+    let mut app = EditorApp::new(Some(&folder));
+    let player = part(&app, "Character");
+    let enemy = inserted(&mut app, Insertable::EnemyFighter, None);
+    let model = app.world.get(enemy).unwrap();
+    assert_eq!(model.class(), ClassName::Model);
+    assert_eq!(model.name(), "Enemy");
+    let fighter = app.world.find_first_child(enemy, "Fighter").unwrap();
+    let fighter = app.world.get(fighter).unwrap();
+    assert!(matches!(
+        fighter.property("ControlledBy"),
+        Some(Value::EnumItem(item)) if item.item == "Computer"
+    ));
+    assert_eq!(
+        fighter.property("FallWhenKnockedOut"),
+        Some(&Value::Bool(true))
+    );
+    let controller = app
+        .world
+        .find_first_child(enemy, "ThirdPersonController")
+        .unwrap();
+    assert_eq!(
+        app.world.get(controller).unwrap().property("FootPlacement"),
+        Some(&Value::Bool(true))
+    );
+    assert_eq!(
+        axcenity_character::player_character(&app.world),
+        Some(player),
+        "the player's character is still the player's"
+    );
+    app.world.destroy(player).unwrap();
+    assert_eq!(
+        axcenity_character::player_character(&app.world),
+        None,
+        "nor is the enemy on its own"
+    );
+}
