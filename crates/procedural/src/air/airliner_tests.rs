@@ -212,3 +212,28 @@ fn every_lamp_sits_on_the_plane() {
         }
     }
 }
+
+#[test]
+fn no_skin_lies_in_front_of_any_window_or_door() {
+    // Every point of every window pane and door or hatch seam, not only
+    // its corners, lies outside the body's own surface. The body's mesh
+    // has its corners on that surface and it bulges outwards everywhere,
+    // so nothing of it can stand in front of them.
+    let plane = airliner();
+    for name in ["AirlinerWindows", "AirlinerSeams"] {
+        let body = &plane.parts.iter().find(|p| p.name == name).unwrap().body;
+        let at = |i: u32| body.positions[i as usize].map(|c| f64::from(c) * 0.35);
+        for t in body.indices.chunks_exact(3) {
+            let (a, b, c) = (at(t[0]), at(t[1]), at(t[2]));
+            for (wa, wb) in [(1.0 / 3.0, 1.0 / 3.0), (0.5, 0.5), (0.5, 0.0), (0.0, 0.5)] {
+                let wc = 1.0 - wa - wb;
+                let p: [f64; 3] = std::array::from_fn(|k| a[k] * wa + b[k] * wb + c[k] * wc);
+                let (top, bottom, wide) = fuselage_at(p[2]);
+                let (middle, tall) = ((top + bottom) / 2.0, (top - bottom) / 2.0);
+                let reach = (p[0] / wide).abs().powf(2.0 / ROUND_POWER)
+                    + ((p[1] - middle) / tall).abs().powf(2.0 / ROUND_POWER);
+                assert!(reach > 1.0, "{name} at {p:?}: {reach}");
+            }
+        }
+    }
+}

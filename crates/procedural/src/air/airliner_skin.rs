@@ -176,7 +176,7 @@ fn beside_middle(side: f64, h: f64, x: f64) -> f64 {
 /// the nose's tip and its height over BODY_Y for `u` (up it) and `v`
 /// (back along it) from 0 to 1.
 fn pane(side: f64, at: impl Fn(f64, f64) -> (f64, f64)) -> Body {
-    facing_skin(shapes::surface(6, 6, |u, v| {
+    facing_skin(shapes::surface(16, 24, |u, v| {
         let (d, h) = at(u, v);
         let z = NOSE + d;
         let angle = angle_at(z, BODY_Y + h, side);
