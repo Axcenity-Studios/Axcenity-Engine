@@ -40,8 +40,19 @@ pub(super) struct RockShape {
     edge: f32,
     /// How far its body is a rounded box rather than an egg, 0 to 1.
     blocky: f32,
+    /// How far the box's corners are rounded, in units.
+    corner: f32,
     /// Where it's cut flat underneath (it sits in the ground).
     bottom: f32,
+    /// Joints (a crag's): planes it's split along, each a cleft
+    /// `joint_depth` deep and `joint_width` wide where it meets the
+    /// surface.
+    joints: Vec<(Vec3, f32)>,
+    joint_depth: f32,
+    joint_width: f32,
+    /// Straight cracks (a crag's): planes it's cracked along, each a
+    /// narrow groove that comes and goes along its length.
+    splits: Vec<(Vec3, f32)>,
     bumps: f32,
     bump_scale: f32,
     octaves: u32,
@@ -88,6 +99,8 @@ impl RockShape {
             Kind::Pebble => 2 + (sharp * 4.0) as usize,
             Kind::Stone => 4 + (sharp * 8.0) as usize,
             Kind::Outcrop => 8 + (sharp * 10.0) as usize,
+            // A few big flat faces: a block, not a gem.
+            Kind::Crag => 4 + (sharp * 3.0) as usize,
             // Broken rock: many flat faces meeting at edges, not a lump.
             _ => 6 + (sharp * 12.0) as usize,
         };
@@ -98,9 +111,15 @@ impl RockShape {
                 Kind::Slab => horizontal(&mut rng, 0.25),
                 // An outcrop's are steep: a rock face, not a heap.
                 Kind::Outcrop => horizontal(&mut rng, 0.45),
+                // Upright faces, so its corners run straight up it.
+                Kind::Crag => horizontal(&mut rng, 0.1),
                 _ => sphere(&mut rng),
             };
-            let depth = rng.range(0.08, 0.18 + 0.4 * sharp);
+            let depth = if recipe.kind == Kind::Crag {
+                rng.range(0.03, 0.15)
+            } else {
+                rng.range(0.08, 0.18 + 0.4 * sharp)
+            };
             cuts.push((n, support(n) * (1.0 - depth)));
         }
         if recipe.kind == Kind::Slab {
@@ -109,6 +128,46 @@ impl RockShape {
                 let n = tilt.normalize();
                 cuts.push((n, support(n) * rng.range(0.82, 0.92)));
             }
+        }
+        let mut joints = Vec::new();
+        let mut splits = Vec::new();
+        if recipe.kind == Kind::Crag {
+            // Its long upright edges broken: a slanting face across a
+            // corner, and a front leaning a little out of plumb.
+            for _ in 0..3 {
+                let mut sign = || if rng.range(0.0, 1.0) < 0.5 { -1.0 } else { 1.0 };
+                let (sx, sz) = (sign(), sign());
+                let n = Vec3::new(sx * 0.7, rng.range(-0.1, 0.1), sz * 0.7).normalize();
+                cuts.push((n, support(n) * (1.0 - rng.range(0.03, 0.07))));
+            }
+            let n = Vec3::new(rng.range(-0.15, 0.15), rng.range(-0.2, 0.2), -1.0).normalize();
+            cuts.push((n, support(n) * (1.0 - rng.range(0.04, 0.12))));
+            // Straight cracks, most of them slanting across its faces.
+            for _ in 0..6 + (rng.range(0.0, 3.99) as usize) {
+                let n = Vec3::new(
+                    rng.range(-1.0, 1.0),
+                    rng.range(-0.8, 0.8),
+                    rng.range(-1.0, 1.0),
+                )
+                .normalize_or(Vec3::X);
+                splits.push((n, rng.range(-0.7, 0.7) * support(n)));
+            }
+            // A top broken off at a slant, and joints: two or three
+            // upright ones splitting it into columns across its width (a
+            // little off plumb), and one slanting across it.
+            let n = Vec3::new(rng.range(-0.25, 0.25), 1.0, rng.range(-0.2, 0.2)).normalize();
+            cuts.push((n, support(n) * rng.range(0.85, 0.95)));
+            for _ in 0..2 + (rng.range(0.0, 1.99) as usize) {
+                let n = Vec3::new(1.0, rng.range(-0.25, 0.25), rng.range(-0.2, 0.2)).normalize();
+                joints.push((n, rng.range(-0.6, 0.6) * radii.x));
+            }
+            let n = Vec3::new(
+                rng.range(-1.0, 1.0),
+                rng.range(0.5, 0.9),
+                rng.range(-0.3, 0.3),
+            )
+            .normalize();
+            joints.push((n, rng.range(-0.4, 0.4) * radii.y));
         }
         if recipe.kind == Kind::Outcrop {
             // A sloping top.
@@ -145,13 +204,35 @@ impl RockShape {
                 Kind::Pebble => 0.0,
                 // A rock face, not a cube.
                 Kind::Outcrop => (sharp * 0.3).clamp(0.0, 0.3),
+                // A block: flat sides, sharp corners.
+                Kind::Crag => sharp.clamp(0.0, 1.0),
                 _ => (sharp * 0.8).clamp(0.0, 0.8),
             },
+            // A crag's corners are broken, not worn round.
+            corner: small
+                * if recipe.kind == Kind::Crag {
+                    0.08
+                } else {
+                    0.35
+                },
             bottom: -radii.y * (1.0 - 2.0 * shape.buried).clamp(0.05, 1.2),
+            joints,
+            splits,
+            // Shallow for its width: the surface is found along rays from
+            // the middle, and a V whose far side those rays can't see
+            // stretches the grid across it (smeared streaks).
+            joint_depth: small * 0.08,
+            joint_width: small * 0.35,
             bumps: small * 0.09 * roughness,
             bump_scale,
             octaves,
-            cracks: small * 0.05 * shape.cracks * (1.0 - look.worn),
+            // (A crag's cracks are straight `splits`: the noise's wander
+            // like melted swirls on its flat faces.)
+            cracks: if recipe.kind == Kind::Crag {
+                0.0
+            } else {
+                small * 0.05 * shape.cracks * (1.0 - look.worn)
+            },
             crack_scale: 1.1 / small.max(1e-3),
             layers: small * 0.11 * layers,
             layer_scale: 5.0 / radii.y.max(1e-3),
@@ -170,7 +251,7 @@ impl RockShape {
         let k1 = (p / (r * r)).length().max(1e-9);
         let round = k0 * (k0 - 1.0) / k1;
         // Part way to a box with rounded edges: rock breaks into blocks.
-        let e = self.small * 0.35;
+        let e = self.corner;
         let q = p.abs() - r * 0.9 + Vec3::splat(e);
         let boxy = q.max(Vec3::ZERO).length() + q.max_element().min(0.0) - e;
         let mut d = round + (boxy - round) * self.blocky;
@@ -178,6 +259,25 @@ impl RockShape {
             d = smooth_max(d, n.dot(p) - offset, self.edge);
         }
         d = smooth_max(d, self.bottom - p.y, self.edge * 0.5);
+        for &(n, offset) in &self.joints {
+            // A V-shaped cleft along the joint.
+            let off = (n.dot(p) - offset).abs();
+            d += self.joint_depth * (1.0 - smoothstep(0.0, self.joint_width, off));
+        }
+        for (k, &(n, offset)) in self.splits.iter().enumerate() {
+            // Narrow and shallow (see `joint_depth`), and only along
+            // stretches of the plane, so it starts and stops.
+            let off = (n.dot(p) - offset).abs();
+            let width = self.small * 0.05;
+            if off < width {
+                let along = noise(
+                    p * (0.6 / self.small.max(1e-3)) + Vec3::splat(k as f32 * 3.1),
+                    self.seed ^ 23,
+                );
+                let open = smoothstep(-0.05, 0.2, along);
+                d += self.small * 0.022 * open * (1.0 - smoothstep(0.0, width, off));
+            }
+        }
         if self.bumps > 0.0 {
             d += self.bumps * fbm(p * self.bump_scale, self.seed, self.octaves);
         }
@@ -620,6 +720,8 @@ pub(super) fn mesh(grid: &Grid, charts: &Charts, step: usize) -> DebrisMesh {
 pub(super) fn cells(recipe: &DebrisRecipe) -> usize {
     let share = match recipe.kind {
         Kind::Outcrop => 1.4,
+        // Fine enough for its joints' clefts.
+        Kind::Crag => 1.6,
         Kind::Boulder => 1.0,
         Kind::Slab => 0.9,
         Kind::Rock => 0.7,

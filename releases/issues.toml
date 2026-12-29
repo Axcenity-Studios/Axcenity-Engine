@@ -18,3 +18,31 @@ status = "fixed"
 introduced = "0.1.0-alpha.3"
 confirmed_affected = ["0.1.0-alpha.3"]
 details = "The About box and start page read Cargo.toml's version (0.1.0); the tag and installer said 0.1.0-alpha.3."
+
+[[issue]]
+id = "AX-0003"
+title = "Script tabs lose type checking of the engine API with luau-lsp 1.71.0"
+subsystem = "scripting"
+status = "open"
+introduced = "0.4.0-alpha.1"
+confirmed_affected = ["0.4.0-alpha.1"]
+workaround = "Use the luau-lsp 1.70.1 that ships in the editor's tools folder (the default). If AXCENITY_LUAU_LSP, the PATH or a VS Code Luau extension points at 1.71.0, point AXCENITY_LUAU_LSP at tools/luau-lsp instead."
+details = "luau-lsp 1.71.0 refuses the engine's definitions file (\"Code is too complex to typecheck\"), so a script tab shows only the editor's own checks. 1.70.1, the version every package ships, is not affected."
+
+[[issue]]
+id = "AX-0004"
+title = "A ragdoll's arm can rest inside its chest, and a joint can bend past its limit for a moment on a hard landing"
+subsystem = "animation"
+status = "open"
+introduced = "0.4.0-alpha.1"
+confirmed_affected = ["0.4.0-alpha.1"]
+details = "An upper arm and the chest it hangs from don't collide, so a ragdoll lying on its arm can press it into the chest, and a hip, wrist or elbow can stay past its limit for a few frames after a fall. Both settle within the limits once the body lies still."
+
+[[issue]]
+id = "AX-0005"
+title = "Thick snow can draw its raised layer on things under a roof"
+subsystem = "renderer"
+status = "open"
+introduced = "0.4.0-alpha.1"
+confirmed_affected = ["0.4.0-alpha.1"]
+details = "Under a roof, where no snow falls, a block can still show the raised snow layer that thick snow lays on things in the open."

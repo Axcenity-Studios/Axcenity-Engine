@@ -25,6 +25,10 @@ pub enum Kind {
     Slab,
     /// A tall rock face that sticks out of the ground.
     Outcrop,
+    /// A tall, blocky piece of a cliff: flat faces meeting at sharp
+    /// corners, cut by deep joints and a few ledges, for building a rock
+    /// face from (the Coast tool stands them in a cliff's face).
+    Crag,
     /// A thin dead stick.
     Stick,
     /// A fallen branch with a few side limbs.
@@ -37,13 +41,14 @@ pub enum Kind {
 }
 
 impl Kind {
-    pub const ALL: [Kind; 10] = [
+    pub const ALL: [Kind; 11] = [
         Kind::Boulder,
         Kind::Rock,
         Kind::Stone,
         Kind::Pebble,
         Kind::Slab,
         Kind::Outcrop,
+        Kind::Crag,
         Kind::Stick,
         Kind::Branch,
         Kind::Log,
@@ -58,6 +63,7 @@ impl Kind {
             Kind::Pebble => "Pebble",
             Kind::Slab => "Slab",
             Kind::Outcrop => "Outcrop",
+            Kind::Crag => "Crag",
             Kind::Stick => "Stick",
             Kind::Branch => "Branch",
             Kind::Log => "Log",
@@ -74,6 +80,9 @@ impl Kind {
             Kind::Pebble => "A small rounded pebble, for gravel and stream beds.",
             Kind::Slab => "A flat, wide piece of rock, lying or tilted.",
             Kind::Outcrop => "A tall rock face sticking out of the ground.",
+            Kind::Crag => {
+                "A tall, blocky piece of cliff with sharp corners, deep joints and ledges."
+            }
             Kind::Stick => "A thin dead stick, broken at the ends.",
             Kind::Branch => "A fallen branch with a few side limbs.",
             Kind::Log => "A fallen trunk, snapped or sawn at its ends.",
@@ -95,6 +104,7 @@ impl Kind {
             Kind::Pebble => 0.25,
             Kind::Slab => 5.0,
             Kind::Outcrop => 12.0,
+            Kind::Crag => 24.0,
             Kind::Stick => 3.0,
             Kind::Branch => 7.0,
             Kind::Log => 12.0,
@@ -148,6 +158,16 @@ impl Kind {
                 sharpness: 0.85,
                 cracks: 0.6,
                 layers: 0.3,
+                ..shape
+            },
+            // Taller than wide, deeper than a slab: a cliff's buttress.
+            Kind::Crag => Shape {
+                length: 1.5,
+                height: 2.2,
+                sharpness: 1.0,
+                roughness: 0.35,
+                cracks: 0.7,
+                layers: 0.35,
                 ..shape
             },
             Kind::Stick => Shape {

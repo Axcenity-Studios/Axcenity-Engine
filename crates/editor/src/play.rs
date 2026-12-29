@@ -62,6 +62,8 @@ pub struct Session {
     schedule: Schedule,
     /// Dropped at Stop, which silences every sound.
     audio: GameAudio,
+    /// The words of what's heard, shown at the bottom of the view.
+    captions: axcenity_core::sound::captions::Captions,
     /// The ParticleEmitters' particles, moved on in the frame as the
     /// player does. The Scene viewport borrows them to draw
     /// ([`Session::swap_effects`]).
@@ -196,6 +198,7 @@ impl Session {
             sim: Sim::new(edit_world.clone(), axcenity_sim::script_runtime(), assets),
             schedule: Schedule::for_host(Hosts::EDITOR_PLAY),
             audio: GameAudio::default(),
+            captions: Default::default(),
             particles: Particles::new(),
             streaming: Streaming::default(),
             ui_sounds: Vec::new(),
@@ -769,6 +772,12 @@ impl Session {
                 listener.position,
                 listener.orientation,
             ));
+            axcenity_sim::hear_captions(
+                &mut self.captions,
+                &self.sim.world,
+                &self.sim.assets,
+                listener.position,
+            );
         }
         self.schedule = schedule;
         self.laps = laps;
@@ -839,6 +848,12 @@ impl Session {
     /// `GuiService.MenuIsOpen`: the game menu is open.
     pub fn menu_open(&self) -> bool {
         self.sim.scripts.menu_open()
+    }
+
+    /// The captions shown, nearest first: the words of what the player
+    /// hears (`core::sound::captions`).
+    pub fn captions(&self) -> Vec<String> {
+        self.captions.lines()
     }
 
     /// A Sequence with `LockPlayerInput` plays: the engine's overlays but
@@ -1293,7 +1308,9 @@ impl HostIo for PlayHost<'_> {
             motion.look_dy = 0.0;
             motion.zoom = 0.0;
         }
-        session.network.set_running(motion.run);
+        session
+            .network
+            .set_running(motion.run || session.sim.characters.active_run_sliding());
         motion
     }
 

@@ -12,10 +12,10 @@ use eframe::egui;
 use serde::{Deserialize, Serialize};
 
 use crate::theme::{self, icons, type_scale};
-use crate::widgets;
 
 mod editor;
 mod icon_picker;
+pub mod modes;
 
 use editor::TabEditor;
 pub use icon_picker::{DEFAULT_ICON, icon_glyph};
@@ -370,6 +370,9 @@ pub struct RibbonTabs {
     active: ActiveTab,
     pub custom: Vec<CustomTab>,
     editing: Option<TabEditor>,
+    /// The page each mode showed last ([`modes::Mode`]), so going back to
+    /// a mode shows it again.
+    last_page: Vec<BuiltInTab>,
 }
 
 impl Default for RibbonTabs {
@@ -378,6 +381,7 @@ impl Default for RibbonTabs {
             active: ActiveTab::BuiltIn(BuiltInTab::Home),
             custom: Vec::new(),
             editing: None,
+            last_page: Vec::new(),
         }
     }
 }
@@ -427,9 +431,9 @@ impl RibbonTabs {
         };
     }
 
-    /// Draws the row of tabs, from the left or `centered`: the built-in
-    /// ones, the custom ones (right-click to change or delete), and + to
-    /// make a new one. The active tab is filled like the ribbon under it
+    /// Draws the row of tabs, from the left or `centered`: the pages of the
+    /// mode showing (the modes, custom tabs and + to make one are on the
+    /// rail, [`Self::rail`]), or the custom tab showing. The active tab is filled like the ribbon under it
     /// and underlined in the accent colour, and the line slides to a newly
     /// picked tab. Returns where the active tab is, so the ribbon can join it.
     pub fn tab_bar(&mut self, ui: &mut egui::Ui, centered: bool) -> Option<egui::Rect> {
@@ -447,81 +451,40 @@ impl RibbonTabs {
                 ui.add_space(((ui.available_width() - last_width) / 2.0).max(0.0));
             }
             let start = ui.cursor().left();
-            for tab in BuiltInTab::ALL {
-                let active = ActiveTab::BuiltIn(tab);
-                let label = theme::with_icon(tab.icon(), tab.label());
-                let response = tab_button(ui, &label, self.active == active);
-                if self.active == active {
-                    active_rect = Some(response.rect);
-                }
-                if response.clicked() {
-                    self.active = active;
-                }
-            }
-            if !self.custom.is_empty() {
-                ui.add(egui::Separator::default().vertical().spacing(8.0));
-            }
-            let mut remove = None;
-            for index in 0..self.custom.len() {
-                let active = ActiveTab::Custom(index);
-                let tab = &self.custom[index];
-                let label = theme::with_icon(tab.glyph(), &tab.name);
-                let response = tab_button(ui, &label, self.active == active)
-                    .on_hover_text(tr("Your tab. Right-click to change or delete it."));
-                if self.active == active {
-                    active_rect = Some(response.rect);
-                }
-                if response.clicked() {
-                    self.active = active;
-                }
-                response.context_menu(|ui| {
-                    if ui
-                        .button(theme::menu_item(
-                            ui.ctx(),
-                            icons::PENCIL_SIMPLE,
-                            tr("Edit Tab…"),
-                        ))
-                        .clicked()
-                    {
-                        self.edit(Some(index));
-                        ui.close();
-                    }
-                    if ui
-                        .button(theme::menu_item(
-                            ui.ctx(),
-                            icons::SMILEY,
-                            tr("Change Icon…"),
-                        ))
-                        .clicked()
-                    {
-                        self.edit(Some(index));
-                        if let Some(editor) = &mut self.editing {
-                            editor.picking_icon = true;
+            // Only the showing mode's pages: the modes are on the rail
+            // (`modes.rs`), and so are people's own tabs. A mode of one page
+            // shows its own name; a custom tab its name.
+            match self.mode() {
+                Some(mode) => {
+                    let pages = mode.pages();
+                    for &tab in pages {
+                        let active = ActiveTab::BuiltIn(tab);
+                        let label = match pages.len() {
+                            1 => theme::with_icon(mode.icon(), mode.label()),
+                            _ => theme::with_icon(tab.icon(), modes::page_label(tab)),
+                        };
+                        let response = tab_button(ui, &label, self.active == active)
+                            .on_hover_text(modes::page_about(tab));
+                        if self.active == active {
+                            active_rect = Some(response.rect);
                         }
-                        ui.close();
+                        if response.clicked() {
+                            self.active = active;
+                        }
                     }
-                    if ui
-                        .button(theme::menu_item(ui.ctx(), icons::TRASH, tr("Delete Tab")))
-                        .clicked()
+                }
+                None => {
+                    if let ActiveTab::Custom(index) = self.active
+                        && let Some(tab) = self.custom.get(index)
                     {
-                        remove = Some(index);
-                        ui.close();
+                        let label = theme::with_icon(tab.glyph(), &tab.name);
+                        let response = tab_button(ui, &label, true);
+                        active_rect = Some(response.rect);
+                        if self.custom_tab_menu(&response, index) {
+                            self.remove_custom(index);
+                        }
                     }
-                });
-            }
-            if let Some(index) = remove {
-                self.remove_custom(index);
-            }
-            ui.add_space(2.0);
-            if widgets::icon_button(
-                ui,
-                icons::PLUS,
-                tr("Make your own tab from any of the ribbon's groups."),
-                false,
-            )
-            .clicked()
-            {
-                self.edit(None);
+                }
             }
             let width = ui.min_rect().right() - start;
             if (width - last_width).abs() > 0.5 {
@@ -593,6 +556,49 @@ impl RibbonTabs {
 }
 
 /// One ribbon tab: its name, brighter when hovered or active.
+impl RibbonTabs {
+    /// A custom tab's right-click menu: Edit Tab…, Change Icon… and Delete
+    /// Tab. True when Delete was picked.
+    fn custom_tab_menu(&mut self, response: &egui::Response, index: usize) -> bool {
+        let mut remove = false;
+        response.context_menu(|ui| {
+            if ui
+                .button(theme::menu_item(
+                    ui.ctx(),
+                    icons::PENCIL_SIMPLE,
+                    tr("Edit Tab…"),
+                ))
+                .clicked()
+            {
+                self.edit(Some(index));
+                ui.close();
+            }
+            if ui
+                .button(theme::menu_item(
+                    ui.ctx(),
+                    icons::SMILEY,
+                    tr("Change Icon…"),
+                ))
+                .clicked()
+            {
+                self.edit(Some(index));
+                if let Some(editor) = &mut self.editing {
+                    editor.picking_icon = true;
+                }
+                ui.close();
+            }
+            if ui
+                .button(theme::menu_item(ui.ctx(), icons::TRASH, tr("Delete Tab")))
+                .clicked()
+            {
+                remove = true;
+                ui.close();
+            }
+        });
+        remove
+    }
+}
+
 fn tab_button(ui: &mut egui::Ui, label: &str, active: bool) -> egui::Response {
     let palette = theme::palette(ui.ctx());
     let galley = ui.painter().layout_no_wrap(

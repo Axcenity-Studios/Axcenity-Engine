@@ -224,6 +224,11 @@ pub struct AnimationTrackState {
     pub order: u64,
     /// True while it fades out after stopping; `Stopped` fires when it's done.
     pub stopping: bool,
+    /// How much it moves the hips and legs, from 0 to 1, times its weight
+    /// (`LowerBodyWeight`). 1 moves the whole body; 0 moves only the lowest
+    /// spine bone and what hangs from it, so the legs keep what plays under
+    /// it (a punch thrown while walking).
+    pub lower_body: f64,
 }
 
 impl AnimationTrackState {
@@ -241,6 +246,7 @@ impl AnimationTrackState {
             fade: 0.0,
             order: 0,
             stopping: false,
+            lower_body: 1.0,
         }
     }
 }

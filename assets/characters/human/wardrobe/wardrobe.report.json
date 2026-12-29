@@ -358,162 +358,6 @@
    "hidden_faces": 2264
   },
   {
-   "id": "makehuman/armsleeve-fishnet-large",
-   "label": "Armsleeve fishnet large",
-   "name": "armsleeve_fishnet_large",
-   "licence": "CC0",
-   "author": "V0rT3X",
-   "url": "http://www.makehumancommunity.org/node/305",
-   "pack": "underwear01",
-   "slot": "gloves",
-   "corners": 384,
-   "shapes": 52,
-   "hidden_faces": 0
-  },
-  {
-   "id": "makehuman/armsleeve-fishnet-medium",
-   "label": "Armsleeve fishnet medium",
-   "name": "armsleeve_fishnet_medium",
-   "licence": "CC0",
-   "author": "V0rT3X",
-   "url": "http://www.makehumancommunity.org/node/304",
-   "pack": "underwear01",
-   "slot": "gloves",
-   "corners": 384,
-   "shapes": 52,
-   "hidden_faces": 0
-  },
-  {
-   "id": "makehuman/armsleeve-fishnet-small",
-   "label": "Armsleeve fishnet small",
-   "name": "armsleeve_fishnet_small",
-   "licence": "CC0",
-   "author": "V0rT3X",
-   "url": "http://www.makehumancommunity.org/node/303",
-   "pack": "underwear01",
-   "slot": "gloves",
-   "corners": 384,
-   "shapes": 52,
-   "hidden_faces": 0
-  },
-  {
-   "id": "makehuman/armsleeve-white-l",
-   "label": "Armsleeve white l",
-   "name": "armsleeve_white_l",
-   "licence": "CC0",
-   "author": "V0rT3X",
-   "url": "http://www.makehumancommunity.org/node/302",
-   "pack": "underwear01",
-   "slot": "gloves",
-   "corners": 384,
-   "shapes": 52,
-   "hidden_faces": 0
-  },
-  {
-   "id": "makehuman/armsleeve-white-m",
-   "label": "Armsleeve white m",
-   "name": "armsleeve_white_m",
-   "licence": "CC0",
-   "author": "V0rT3X",
-   "url": "http://www.makehumancommunity.org/node/301",
-   "pack": "underwear01",
-   "slot": "gloves",
-   "corners": 384,
-   "shapes": 52,
-   "hidden_faces": 0
-  },
-  {
-   "id": "makehuman/armsleeve-white-s",
-   "label": "Armsleeve white s",
-   "name": "armsleeve_white_s",
-   "licence": "CC0",
-   "author": "V0rT3X",
-   "url": "http://www.makehumancommunity.org/node/300",
-   "pack": "underwear01",
-   "slot": "gloves",
-   "corners": 384,
-   "shapes": 52,
-   "hidden_faces": 0
-  },
-  {
-   "id": "makehuman/stockings-fishnet-large",
-   "label": "Stockings fishnet large",
-   "name": "stockings_fishnet_large",
-   "licence": "CC0",
-   "author": "V0rT3X",
-   "url": "http://www.makehumancommunity.org/node/296",
-   "pack": "underwear01",
-   "slot": "legwear",
-   "corners": 1064,
-   "shapes": 59,
-   "hidden_faces": 0
-  },
-  {
-   "id": "makehuman/stockings-fishnet-medium",
-   "label": "Stockings fishnet medium",
-   "name": "stockings_fishnet_medium",
-   "licence": "CC0",
-   "author": "V0rT3X",
-   "url": "http://www.makehumancommunity.org/node/295",
-   "pack": "underwear01",
-   "slot": "legwear",
-   "corners": 1064,
-   "shapes": 59,
-   "hidden_faces": 0
-  },
-  {
-   "id": "makehuman/stockings-fishnet-small",
-   "label": "Stockings fishnet small",
-   "name": "stockings_fishnet_small",
-   "licence": "CC0",
-   "author": "V0rT3X",
-   "url": "http://www.makehumancommunity.org/node/294",
-   "pack": "underwear01",
-   "slot": "legwear",
-   "corners": 1064,
-   "shapes": 59,
-   "hidden_faces": 0
-  },
-  {
-   "id": "makehuman/stockings-white-l",
-   "label": "Stockings white l",
-   "name": "stockings_white_l",
-   "licence": "CC0",
-   "author": "V0rT3X",
-   "url": "http://www.makehumancommunity.org/node/299",
-   "pack": "underwear01",
-   "slot": "legwear",
-   "corners": 1064,
-   "shapes": 59,
-   "hidden_faces": 0
-  },
-  {
-   "id": "makehuman/stockings-white-m",
-   "label": "Stockings white m",
-   "name": "stockings_white_m",
-   "licence": "CC0",
-   "author": "V0rT3X",
-   "url": "http://www.makehumancommunity.org/node/298",
-   "pack": "underwear01",
-   "slot": "legwear",
-   "corners": 1064,
-   "shapes": 59,
-   "hidden_faces": 0
-  },
-  {
-   "id": "makehuman/stockings-white-s",
-   "label": "Stockings white s",
-   "name": "stockings_white_s",
-   "licence": "CC0",
-   "author": "V0rT3X",
-   "url": "http://www.makehumancommunity.org/node/297",
-   "pack": "underwear01",
-   "slot": "legwear",
-   "corners": 1064,
-   "shapes": 59,
-   "hidden_faces": 0
-  },
-  {
    "id": "makehuman/female-panties-01",
    "label": "Female panties 01",
    "name": "female_panties_01",
@@ -707,32 +551,6 @@
    "corners": 2875,
    "shapes": 71,
    "hidden_faces": 862
-  },
-  {
-   "id": "makehuman/cargo-pants",
-   "label": "Cargo pants",
-   "name": "cargo_pants",
-   "licence": "CC0",
-   "author": "Cortu",
-   "url": "http://www.makehumancommunity.org/node/2798",
-   "pack": "pants01",
-   "slot": "bottom",
-   "corners": 211,
-   "shapes": 68,
-   "hidden_faces": 0
-  },
-  {
-   "id": "makehuman/jean-shorts",
-   "label": "Jean shorts",
-   "name": "jean_shorts",
-   "licence": "CC0",
-   "author": "Cortu",
-   "url": "http://www.makehumancommunity.org/node/2800",
-   "pack": "pants01",
-   "slot": "bottom",
-   "corners": 285,
-   "shapes": 60,
-   "hidden_faces": 207
   },
   {
    "id": "makehuman/pants-harem",
@@ -1019,6 +837,62 @@
   {
    "file": "shapewear",
    "reason": "its licence is CC-BY (the item's own: CC-BY-4.0), not CC0"
+  },
+  {
+   "file": "v0rt3x_armsleeves_black_fishnet_large",
+   "reason": "its file `armsleeve_fishnet_large.obj` says AGPL3"
+  },
+  {
+   "file": "v0rt3x_armsleeves_black_fishnet_medium",
+   "reason": "its file `armsleeve_fishnet_medium.obj` says AGPL3"
+  },
+  {
+   "file": "v0rt3x_armsleeves_black_fishnet_small",
+   "reason": "its file `armsleeve_fishnet_small.obj` says AGPL3"
+  },
+  {
+   "file": "v0rt3x_armsleeves_white_fishnet_large",
+   "reason": "its file `armsleeve_white_l.obj` says AGPL3"
+  },
+  {
+   "file": "v0rt3x_armsleeves_white_fishnet_medium",
+   "reason": "its file `armsleeve_white_m.obj` says AGPL3"
+  },
+  {
+   "file": "v0rt3x_armsleeves_white_fishnet_small",
+   "reason": "its file `armsleeve_white_s.obj` says AGPL3"
+  },
+  {
+   "file": "v0rt3x_stockings_black_fishnet_large",
+   "reason": "its file `stockings_fishnet_large.obj` says AGPL3"
+  },
+  {
+   "file": "v0rt3x_stockings_black_fishnet_medium",
+   "reason": "its file `stockings_fishnet_medium.obj` says AGPL3"
+  },
+  {
+   "file": "v0rt3x_stockings_black_fishnet_small",
+   "reason": "its file `stockings_fishnet_small.obj` says AGPL3"
+  },
+  {
+   "file": "v0rt3x_stockings_white_fishnet_large",
+   "reason": "its file `stockings_white_l.obj` says AGPL3"
+  },
+  {
+   "file": "v0rt3x_stockings_white_fishnet_medium",
+   "reason": "its file `stockings_white_m.obj` says AGPL3"
+  },
+  {
+   "file": "v0rt3x_stockings_white_fishnet_small",
+   "reason": "its file `stockings_white_s.obj` says AGPL3"
+  },
+  {
+   "file": "cortu_cargo_pants",
+   "reason": "its file `cargo_pants.obj` says AGPL3"
+  },
+  {
+   "file": "cortu_jeans_shorts",
+   "reason": "its file `jean_shorts.obj` says AGPL3"
   }
  ]
 }

@@ -43,6 +43,8 @@ pub(in crate::app) struct TransitLines {
     pub view: Option<LineView>,
     /// The world revision, line and Add stops `view` was made for.
     view_for: Option<(u64, InstanceId, bool)>,
+    /// Make voice lines (`transit_voices.rs`).
+    pub voices: super::transit_voices::VoiceLines,
 }
 
 fn enum_item(enum_name: &str, item: &str) -> Value {
@@ -451,7 +453,7 @@ impl EditorApp {
                         false,
                         egui::Button::new(theme::with_icon(icons::BUS, tr("New bus line"))),
                     )
-                    .tip(tr("Bus lines come with the city bus: stops at the curb, buses along the roads."));
+                    .tip(tr("Not ready yet: bus lines, with stops at the curb and buses along the roads, are on their way."));
                 });
             });
             let Some(line) = edited else {
@@ -472,6 +474,8 @@ impl EditorApp {
             self.line_stops_section(ui, line, playing);
             ui.add_space(10.0);
             self.line_service_section(ui, line, playing);
+            ui.add_space(10.0);
+            self.line_voices_section(ui, playing);
         });
     }
 
@@ -708,5 +712,12 @@ impl EditorApp {
                 );
             }
         }
+        // Lines don't make their own trains yet, so say how to see one.
+        ui.label(
+            egui::RichText::new(tr(
+                "Lines don't run their own trains yet. To see a train in Play, insert a Train on the railway (Vehicle ▸ Train).",
+            ))
+            .weak(),
+        );
     }
 }

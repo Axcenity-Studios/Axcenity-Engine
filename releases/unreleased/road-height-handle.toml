@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "terrain"
+title = "Drag a road's height: a handle on its points, and press and drag while drawing"
+details = "A selected road point now has an up and down handle over it that shows how high it is over the ground; drag it to raise or lower the point a whole step at a time, in one undo step with its ground. While drawing with an Automatic height, the next point's height is always shown at the cursor, and pressing and dragging up or down sets it before the point goes down. A raised point dragged across the land keeps its height over the ground instead of dropping onto it."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

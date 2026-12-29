@@ -357,6 +357,28 @@ fn the_leading_cab_shows_headlights_and_the_last_its_tail_lights_turning_back() 
         middle_was = cars(&world, train)[0].x;
     }
     assert!(swapped, "never swapped");
+    // Only the leading cab's headlights throw their beam down the track,
+    // ahead of it.
+    let beams: Vec<(bool, Vector3)> = named(&world, train, |name| name.ends_with("Lamps"))
+        .iter()
+        .map(|&lamps| {
+            let beam = world.find_first_child(lamps, "Headlight").unwrap();
+            let light = world.get(beam).unwrap();
+            assert_eq!(light.class(), ClassName::SpotLight);
+            assert_eq!(light.property("SitsOnPart"), Some(&Value::Bool(false)));
+            let on = light.property("Enabled") == Some(&Value::Bool(true));
+            let toward = light
+                .property("Direction")
+                .and_then(Value::as_vector3)
+                .unwrap();
+            (on, toward)
+        })
+        .collect();
+    assert_eq!(beams.iter().filter(|(on, _)| *on).count(), 1, "{beams:?}");
+    // Car 2 leads now, back toward the line's start.
+    assert!(beams[1].0, "{beams:?}");
+    // Ahead in its own car's space, a little down.
+    assert!(beams[1].1.x > 0.95 && beams[1].1.y < 0.0, "{beams:?}");
     // Lit ones are emissive; the others aren't.
     let model = |mesh: &str| assets.model_ready(mesh).unwrap();
     let glows = |mesh: &str| {
@@ -377,4 +399,470 @@ fn sub(a: Vector3, b: Vector3) -> Vector3 {
 
 fn length(a: Vector3) -> f32 {
     (a.x * a.x + a.y * a.y + a.z * a.z).sqrt()
+}
+
+#[test]
+fn each_car_is_lit_inside_by_lights_that_ride_with_it() {
+    let mut world = World::new();
+    let assets = Assets::new(std::env::temp_dir());
+    railway(&mut world, 800.0, false);
+    let train = train(&mut world, Vector3::new(0.0, 0.0, 0.0));
+    let mut generators = Generators::default();
+    generators.update(&mut world, &assets);
+    generators.run_trains(&mut world, 1000.0, true, true);
+    let car = named(&world, train, |name| name == "Car1")[0];
+    let size = world
+        .get(car)
+        .unwrap()
+        .property("Size")
+        .and_then(Value::as_vector3)
+        .unwrap();
+    let lights: Vec<_> = world
+        .get(car)
+        .unwrap()
+        .children()
+        .iter()
+        .copied()
+        .filter(|&id| world.get(id).unwrap().class() == ClassName::PointLight)
+        .collect();
+    assert_eq!(lights.len(), 3);
+    for id in lights {
+        let light = world.get(id).unwrap();
+        assert_eq!(light.property("SitsOnPart"), Some(&Value::Bool(false)));
+        assert_eq!(light.property("Shadows"), Some(&Value::Bool(false)));
+        // Kept inside the car's box, as an offset from its middle.
+        let at = light
+            .property("Position")
+            .and_then(Value::as_vector3)
+            .unwrap();
+        assert!(
+            at.x.abs() < size.x / 2.0 && at.y.abs() < size.y / 2.0 && at.z.abs() < 0.1,
+            "{at:?} in {size:?}"
+        );
+    }
+}
+
+#[test]
+fn a_metro_train_has_three_doorways_a_side_whose_leaves_slide_into_its_walls() {
+    let mut world = World::new();
+    let assets = Assets::new(std::env::temp_dir());
+    railway(&mut world, 1500.0, true);
+    let train = train(&mut world, Vector3::new(-1200.0, 0.0, 0.0));
+    let metro = EnumItem {
+        enum_name: "TrainStock".into(),
+        item: "Metro".into(),
+    };
+    set(&mut world, train, "Stock", Value::EnumItem(metro));
+    set(&mut world, train, "Cars", Value::Number(3.0));
+    set(&mut world, train, "StopTime", Value::Number(20.0));
+    let mut generators = Generators::default();
+    let problems = generators.update(&mut world, &assets);
+    assert!(problems.is_empty(), "{problems:?}");
+    let start = 5000.0;
+    generators.run_trains(&mut world, start, true, true);
+    let at = cars(&world, train);
+    assert_eq!(at.len(), 3);
+    // Coupled a metro car apart.
+    let apart = (at[0].x - at[1].x).abs() * 0.35;
+    assert!((apart - 23.2).abs() < 0.1, "{apart}");
+    // Three doorways a side, two leaves each, in every car.
+    for car in 1..=3 {
+        assert_eq!(leaves(&world, train, car).len(), 12);
+    }
+    let shut: Vec<Vector3> = leaves(&world, train, 2)
+        .iter()
+        .map(|p| sub(*p, cars(&world, train)[1]))
+        .collect();
+    // Find it waiting at the station, then look halfway through.
+    let middle = |world: &World| cars(world, train)[1].x;
+    let mut t = 0.0;
+    let mut stopped = None;
+    while t < 300.0 {
+        t += 0.5;
+        generators.run_trains(&mut world, start + t, true, true);
+        let a = middle(&world);
+        generators.run_trains(&mut world, start + t + 0.5, true, true);
+        if (middle(&world) - a).abs() < 1e-4 && a.abs() < 1.0 {
+            stopped = Some(t);
+            break;
+        }
+    }
+    let stopped = stopped.expect("it stops at the station");
+    generators.run_trains(&mut world, start + stopped + 10.0, true, true);
+    let car = cars(&world, train)[1];
+    for (k, leaf) in leaves(&world, train, 2).iter().enumerate() {
+        let now = sub(*leaf, car);
+        let was = shut[k];
+        // Slid along off its doorway, and in, not out, from its side.
+        assert!(
+            (now.x - was.x).abs() * 0.35 > 0.6,
+            "leaf {k}: {now:?} {was:?}"
+        );
+        assert!(now.z.abs() < was.z.abs(), "leaf {k}: {now:?} {was:?}");
+    }
+}
+
+#[test]
+fn a_metro_stations_edge_lights_flash_as_a_train_pulls_in_and_stop_once_it_stands() {
+    let mut world = World::new();
+    let assets = Assets::new(std::env::temp_dir());
+    let path = railway(&mut world, 1500.0, true);
+    let underground = EnumItem {
+        enum_name: "TerrainPathStationStyle".into(),
+        item: "Underground".into(),
+    };
+    set(
+        &mut world,
+        path,
+        "StationStyle",
+        Value::EnumItem(underground),
+    );
+    let train = train(&mut world, Vector3::new(-1200.0, 0.0, 0.0));
+    let metro = EnumItem {
+        enum_name: "TrainStock".into(),
+        item: "Metro".into(),
+    };
+    set(&mut world, train, "Stock", Value::EnumItem(metro));
+    let mut generators = Generators::default();
+    let problems = generators.update(&mut world, &assets);
+    assert!(problems.is_empty(), "{problems:?}");
+    let lights: Vec<InstanceId> = world
+        .get(path)
+        .unwrap()
+        .children()
+        .iter()
+        .copied()
+        .filter(|&c| world.get(c).unwrap().name() == "PlatformEdgeLights")
+        .collect();
+    assert!(!lights.is_empty());
+    let shown = |world: &World| {
+        world.get(lights[0]).unwrap().property("Transparency") != Some(&Value::Number(1.0))
+    };
+    let start = 5000.0;
+    generators.run_trains(&mut world, start, true, true);
+    assert!(shown(&world), "lit while the train is far off");
+    // Every quarter second until it stands at the station.
+    let (mut hidden, mut lit_near, mut t) = (0, 0, 0.0);
+    let middle = |world: &World| {
+        let cars = cars(world, train);
+        (cars[0].x + cars[1].x) / 2.0
+    };
+    loop {
+        t += 0.25;
+        assert!(t < 300.0, "it never stopped");
+        generators.run_trains(&mut world, start + t, true, true);
+        let at = middle(&world);
+        if (at * 0.35).abs() < 140.0 {
+            if shown(&world) {
+                lit_near += 1;
+            } else {
+                hidden += 1;
+            }
+        }
+        if at.abs() < 0.5 {
+            break;
+        }
+    }
+    assert!(hidden > 2 && lit_near > 2, "{hidden} dark, {lit_near} lit");
+    // Standing at the station, they stay lit.
+    for k in 1..8 {
+        generators.run_trains(&mut world, start + t + 1.0 + k as f64 * 0.3, true, true);
+        assert!(shown(&world), "dark while it stands");
+    }
+}
+
+/// Where a lit headlight's beam is in the world: from (units), toward.
+fn beam_in_world(world: &World, lamps: InstanceId) -> Option<(glam::Vec3, glam::Vec3)> {
+    let beam = world.find_first_child(lamps, "Headlight")?;
+    let light = world.get(beam)?;
+    if light.property("Enabled") != Some(&Value::Bool(true)) {
+        return None;
+    }
+    let v = |id: InstanceId, name: &str| {
+        let p = world
+            .get(id)
+            .unwrap()
+            .property(name)
+            .unwrap()
+            .as_vector3()
+            .unwrap();
+        glam::Vec3::new(p.x, p.y, p.z)
+    };
+    let turn = crate::rotation_from_orientation(v(lamps, "Orientation"));
+    let at = v(lamps, "Position") + turn * v(beam, "Position");
+    Some((at, (turn * v(beam, "Direction")).normalize()))
+}
+
+/// Where a beam from `at` toward `toward` (units) comes down to the
+/// level `y`, if it does.
+fn lands(at: glam::Vec3, toward: glam::Vec3, y: f32) -> Option<glam::Vec3> {
+    (toward.y < 0.0).then(|| at + toward * ((at.y - y) / -toward.y))
+}
+
+#[test]
+fn the_leading_headlights_beam_lands_on_the_track_ahead_from_either_end() {
+    for stock in ["Regional", "Metro"] {
+        beam_lands_ahead(stock);
+    }
+}
+
+fn beam_lands_ahead(stock: &str) {
+    let mut world = World::new();
+    let assets = Assets::new(std::env::temp_dir());
+    // A railway at a slant across the world, so a beam aimed in the
+    // world's frame instead of the car's would miss it.
+    let path = railway(&mut world, 800.0, false);
+    let spline = world.get(path).unwrap().parent().unwrap();
+    let way = glam::Vec3::new(1.0, 0.0, 0.6).normalize();
+    for point in world.get(spline).unwrap().children().to_vec() {
+        if world.get(point).unwrap().class() == ClassName::SplinePoint {
+            let x = position(&world, point).x;
+            let p = way * x.abs() * x.signum();
+            set(
+                &mut world,
+                point,
+                "Position",
+                Value::Vector3(Vector3::new(p.x, 0.0, p.z)),
+            );
+        }
+    }
+    let train = train(&mut world, Vector3::new(0.0, 0.0, 0.0));
+    set(&mut world, train, "StopTime", Value::Number(10.0));
+    let item = EnumItem {
+        enum_name: "TrainStock".into(),
+        item: stock.into(),
+    };
+    set(&mut world, train, "Stock", Value::EnumItem(item));
+    let mut generators = Generators::default();
+    generators.update(&mut world, &assets);
+    let settings = crate::paths::PathSettings::of(world.get(path).unwrap()).unwrap();
+    let rail_top = crate::rail::rail_top(&settings) as f32;
+    if stock == "Metro" {
+        // A metro saloon's lamps shine down only: its low ceiling burned
+        // white over all-round ones.
+        let car = named(&world, train, |n| n == "Car1")[0];
+        let lamps: Vec<InstanceId> = world.get(car).unwrap().children().to_vec();
+        assert!(!lamps.is_empty());
+        for lamp in lamps {
+            let light = world.get(lamp).unwrap();
+            if light.name() != "SaloonLight" {
+                continue;
+            }
+            assert_eq!(light.class(), ClassName::SpotLight);
+            let down = light.property("Direction").unwrap().as_vector3().unwrap();
+            assert!(down.y < -0.99, "{down:?}");
+        }
+    }
+    let middle = |world: &World| {
+        let c = cars(world, train);
+        c.iter()
+            .map(|v| glam::Vec3::new(v.x, v.y, v.z))
+            .sum::<glam::Vec3>()
+            / c.len() as f32
+    };
+    let mut seen = std::collections::BTreeSet::new();
+    let mut t = 1000.0;
+    while t < 1700.0 && seen.len() < 2 {
+        generators.run_trains(&mut world, t, true, true);
+        let before = middle(&world);
+        generators.run_trains(&mut world, t + 0.5, true, true);
+        let moving = middle(&world) - before;
+        t += 7.0;
+        if moving.length() < 0.5 {
+            continue;
+        }
+        let ahead = moving.normalize();
+        let lit: Vec<(usize, InstanceId)> = named(&world, train, |n| n.ends_with("Lamps"))
+            .into_iter()
+            .enumerate()
+            .filter(|&(_, lamps)| beam_in_world(&world, lamps).is_some())
+            .collect();
+        assert_eq!(lit.len(), 1, "one lit headlight at {t}");
+        let (k, lamps) = lit[0];
+        let (at, toward) = beam_in_world(&world, lamps).unwrap();
+        let hit = lands(at, toward, rail_top).expect("aimed down");
+        // On the track's line, between 15 and 60 m ahead of the lamps,
+        // the way the train is going.
+        let along = (hit - at).dot(ahead) * 0.35;
+        let off = hit - at - ahead * (hit - at).dot(ahead);
+        let off_line = {
+            let h = glam::Vec3::new(hit.x, 0.0, hit.z);
+            (h - way * h.dot(way)).length() * 0.35
+        };
+        assert!(
+            (15.0..45.0).contains(&along),
+            "lands {along} m ahead at {t}"
+        );
+        // Where it lands, it lights the track better than a road is lit
+        // midway between streetlights (brightness 2, 8 m up, 30 m apart).
+        let beam = world.find_first_child(lamps, "Headlight").unwrap();
+        let light = world.get(beam).unwrap();
+        let bright = light.property("Brightness").unwrap().as_number().unwrap() as f32;
+        let d = (hit - at).length();
+        let lit = bright / (d * d + 1.0) * -toward.y;
+        let street = (8.0f32 / 0.35).hypot(15.0 / 0.35);
+        let midway = 2.0 / (street * street + 1.0) * (8.0 / 17.0);
+        assert!(
+            lit > midway * 1.5,
+            "lights the track {lit} against a street's {midway}"
+        );
+        assert!(
+            off.y.abs() < 1e3 && off_line < 0.5,
+            "{off_line} m off the track at {t}"
+        );
+        seen.insert(k);
+    }
+    assert_eq!(seen.len(), 2, "{stock}: both ends led in turn: {seen:?}");
+}
+
+/// A metro line running straight along X from 0 to 1000 units and back:
+/// a stop at 100 with doors on one side only, and one at 900 with both.
+fn out_and_back() -> crate::transit::route::Route {
+    use crate::transit::route::{Leg, Route, RouteStop};
+    let line: Vec<glam::DVec3> = (0..=100)
+        .map(|k| glam::DVec3::new(k as f64 * 10.0, 0.0, 0.0))
+        .collect();
+    let alongs: Vec<f64> = (0..=100).map(|k| k as f64 * 10.0).collect();
+    let stop = |along: f64, stop: usize, left_doors: bool, right_doors: bool| RouteStop {
+        along,
+        stop,
+        left_doors,
+        right_doors,
+    };
+    Route {
+        legs: vec![
+            Leg {
+                line: line.clone(),
+                alongs: alongs.clone(),
+                stops: vec![stop(100.0, 0, false, true), stop(900.0, 1, true, true)],
+            },
+            // Back again, seen the way it runs: from 1000 to 0, so the
+            // sides swap.
+            Leg {
+                line: line.iter().rev().copied().collect(),
+                alongs,
+                stops: vec![stop(100.0, 1, true, true), stop(900.0, 0, true, false)],
+            },
+        ],
+        looped: false,
+        single_track: false,
+    }
+}
+
+#[test]
+fn a_lines_train_rides_its_route_by_its_timetable_opening_doors_at_each_stop_and_turning_back() {
+    use std::sync::Arc;
+
+    use crate::transit::timetable::LineTimetable;
+    use crate::transit::{LineSettings, Mode};
+
+    let mut world = World::new();
+    let assets = Assets::new(std::env::temp_dir());
+    let holder = world.create(ClassName::Model).unwrap();
+    world.set_parent(holder, Some(world.workspace())).unwrap();
+    let route = out_and_back();
+    let settings = LineSettings {
+        name: "Copper Line".into(),
+        color: axcenity_core::Color3::new(0.7, 0.4, 0.2),
+        mode: Mode::Metro,
+        badge: String::new(),
+        every: 10.0,
+        looped: false,
+        cars: 2,
+        speed_kmh: 60.0,
+        stop_secs: 20.0,
+    };
+    let table = Arc::new(LineTimetable::new(&route, &settings).unwrap());
+    let mut trains = super::Trains::default();
+    trains.use_assets(&assets);
+    let run = super::RouteRun {
+        table: table.clone(),
+        train: 0,
+        stock: super::Stock::Metro,
+        cars: 2,
+    };
+    let (made, _, problem) = super::make_on_route(&mut world, holder, &route, run, &mut trains);
+    assert!(problem.is_none(), "{problem:?}");
+    assert!(!made.is_empty());
+    let parts = trains.cars_of(holder);
+    assert_eq!(parts.len(), 2, "a car each");
+    assert_eq!(world.get(parts[0]).unwrap().name(), "Car1");
+
+    // While editing it stands still once shown.
+    let start = 1_798_000_000.0;
+    trains.run(&mut world, start, false, true);
+    let shown = position(&world, parts[0]);
+    trains.run(&mut world, start + 20.0, false, true);
+    assert_eq!(position(&world, parts[0]), shown);
+
+    // Once round in a game: its middle is where the timetable says, Car1
+    // stays at the far (+X) end both ways, and at each stop the doors
+    // open on that stop's sides only.
+    let shut: Vec<Vector3> = {
+        let mut t = start;
+        while table.place(table.phase(0, t)).standing.is_some() {
+            t += 1.0;
+        }
+        trains.run(&mut world, t, true, true);
+        let car = position(&world, parts[0]);
+        leaves(&world, holder, 1)
+            .iter()
+            .map(|&leaf| sub(leaf, car))
+            .collect()
+    };
+    let (mut least, mut most) = (f32::MAX, f32::MIN);
+    let mut opened: Vec<(f32, Vec<f32>)> = Vec::new();
+    let mut t = start;
+    while t < start + table.period + 1.0 {
+        trains.run(&mut world, t, true, true);
+        let (a, z) = (position(&world, parts[0]), position(&world, parts[1]));
+        let middle = (a.x + z.x) / 2.0;
+        least = least.min(middle);
+        most = most.max(middle);
+        assert!(a.x > z.x, "Car1 ahead at {t}");
+        let place = table.place(table.phase(0, t));
+        let along = if place.leg == 1 {
+            1000.0 - place.along
+        } else {
+            place.along
+        };
+        assert!(
+            (f64::from(middle) - along).abs() < 1.0,
+            "{middle} vs {along} at {t}"
+        );
+        // Halfway through a wait the doors stand open: which sides moved.
+        if let Some(stop) = place.standing {
+            let into = table.phase(0, t);
+            let (_, _, arrive, leave) = table
+                .stop_times()
+                .find(|s| s.0 == place.leg && s.1 == stop)
+                .unwrap();
+            if (into - (arrive + leave) / 2.0).abs() < 0.5 {
+                let car = position(&world, parts[0]);
+                let moved = leaves(&world, holder, 1)
+                    .iter()
+                    .zip(&shut)
+                    .filter(|&(&leaf, &was)| length(sub(sub(leaf, car), was)) > 0.5)
+                    .map(|(_, was)| was.z.signum())
+                    .collect();
+                opened.push((middle, moved));
+            }
+        }
+        t += 0.5;
+    }
+    assert!(least < 150.0 && most > 850.0, "rode {least}..{most}");
+    let sides = |x: f32| -> Vec<f32> {
+        let mut all: Vec<f32> = opened
+            .iter()
+            .filter(|(m, _)| (m - x).abs() < 2.0)
+            .flat_map(|(_, s)| s.iter().copied())
+            .collect();
+        all.sort_by(f32::total_cmp);
+        all.dedup();
+        all
+    };
+    // At 100 one side opens, the same one both ways (the platform is
+    // on one side of the track); at 900 both.
+    assert_eq!(sides(100.0).len(), 1, "{opened:?}");
+    assert_eq!(sides(900.0).len(), 2, "{opened:?}");
 }

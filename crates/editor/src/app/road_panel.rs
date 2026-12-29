@@ -19,7 +19,7 @@ use axcenity_procedural::PathPreset;
 use axcenity_procedural::bikeways::{self, BikeLane, Separator};
 use axcenity_procedural::lane_lines;
 use axcenity_procedural::paths::{Line, Railing, Surface};
-use axcenity_procedural::rail::{self, Canopy, Platforms, Ties};
+use axcenity_procedural::rail::{self, Canopy, Platforms, StationStyle, Ties};
 use axcenity_procedural::road_props::{
     Barrier, Cushions, Ends, Gantries, LightBase, Lights, Mileposts, Poles, Sides,
 };
@@ -172,6 +172,8 @@ pub(crate) struct RoadOptions {
     pub platform_at: f64,
     pub station_name: String,
     pub platform_canopy: Canopy,
+    /// Surface, or a metro's underground or elevated station.
+    pub station_style: StationStyle,
     /// 0 to 1: how worn it looks (its wear decals).
     pub wear: f64,
     /// 0 to 1: how much of that wear is tyres' (wheel paths, skids).
@@ -382,6 +384,7 @@ impl RoadOptions {
                 .clamp(0.0, 1.0),
             station_name: text("StationName"),
             platform_canopy: Canopy::from_name(&item("PlatformCanopy")),
+            station_style: StationStyle::from_name(&item("StationStyle")),
             wear: number("Wear").clamp(0.0, 1.0),
             tire_wear: get("TireWear")
                 .and_then(|v| v.as_number())
@@ -592,6 +595,10 @@ impl RoadOptions {
                 "PlatformCanopy",
                 enum_value("TerrainPathPlatformCanopy", self.platform_canopy.name()),
             ),
+            (
+                "StationStyle",
+                enum_value("TerrainPathStationStyle", self.station_style.name()),
+            ),
             ("Wear", Value::Number(self.wear)),
             ("TireWear", Value::Number(self.tire_wear)),
             ("WheelTracks", Value::Bool(self.wheel_tracks)),
@@ -724,6 +731,14 @@ impl RoadDrawSettings {
         if self.raise.abs() < step * 0.01 {
             self.raise = 0.0;
         }
+    }
+
+    /// Raises the next point to `units` over what's under it, on the
+    /// nearest whole step (its height handle dragged while drawing): only
+    /// with an Automatic height.
+    pub fn raise_to(&mut self, units: f64) {
+        let step = self.raise_step.max(0.01);
+        self.raise_by((units / step).round() - (self.raise / step).round());
     }
 
     /// Units the next road's points are raised (lowered, for a tunnel),
@@ -1042,6 +1057,14 @@ impl EditorApp {
                 &self.road_options,
                 project.as_deref(),
             );
+            if self.road_options.rail() {
+                ui.label(
+                    egui::RichText::new(tr(
+                        "Set Station below before you draw to give this railway a platform where trains stop.",
+                    ))
+                    .weak(),
+                );
+            }
             ui.add_space(6.0);
             let mut options = self.road_options.clone();
             // Simple first: the rows most roads are picked by, then the rest
@@ -2138,6 +2161,37 @@ fn station_options(ui: &mut egui::Ui, options: &mut RoadOptions, start: &RoadOpt
         options.platform_at = (f64::from(percent) / 100.0).clamp(0.0, 1.0);
     }
     ui.end_row();
+    setting(
+        ui,
+        tr("Station type"),
+        "StationStyle",
+        tr("A main-line station on the surface, or a metro's underground or up on a viaduct."),
+        &mut options.station_style,
+        &start.station_style,
+    );
+    choices_cell(
+        ui,
+        &mut options.station_style,
+        &[
+            (
+                StationStyle::Surface,
+                tr("Surface"),
+                tr("Brick platforms with ramps at their ends, lamps, benches and a canopy."),
+            ),
+            (
+                StationStyle::Underground,
+                tr("Underground"),
+                tr(
+                    "A metro station under a coffered concrete vault lit from below, with escalators at one end.",
+                ),
+            ),
+            (
+                StationStyle::Elevated,
+                tr("Elevated"),
+                tr("A metro station up on a viaduct."),
+            ),
+        ],
+    );
     setting(
         ui,
         tr("Canopy"),

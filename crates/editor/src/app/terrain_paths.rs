@@ -264,11 +264,14 @@ impl EditorApp {
                     super::culvert_soil::soil_layer(&self.world, terrain, &settings)
                         .map(|(place, _)| place);
             }
+            let before = Arc::clone(data);
             let mut data = TerrainData::clone(data);
             let applied = axcenity_procedural::apply_line_held(
                 &mut data, &placement, &line, &held, &settings, places[0], places[1],
             );
             if applied.any() {
+                // What the ground was before it, to put back when it goes.
+                axcenity_procedural::ground_back::keep_what_was(&before, &mut data);
                 changed.samples += applied.samples;
                 changed.foliage += applied.foliage;
                 self.world.set_terrain(terrain, Arc::new(data));

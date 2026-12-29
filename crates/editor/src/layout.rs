@@ -796,6 +796,7 @@ impl Layout {
                     node,
                 ));
         }
+        let scene = self.documents_place();
         let tree = self.dock.main_surface_mut();
         match (pane, beside) {
             (_, Some(node)) => {
@@ -828,6 +829,23 @@ impl Layout {
                 None,
             ) => {
                 tree.split_right(NodeIndex::root(), 0.78, vec![pane]);
+            }
+            // Under the Scene, the height of the old Console row, so the
+            // panels down the right keep their height.
+            (
+                Pane::Console
+                | Pane::Assets
+                | Pane::Toolbox
+                | Pane::Profiler
+                | Pane::PerformanceAdvisor
+                | Pane::Mixer
+                | Pane::AssetCheck
+                | Pane::Tests,
+                None,
+            ) if scene.is_some() => {
+                if let Some(scene) = scene {
+                    tree.split_below(scene, 0.8, vec![pane]);
+                }
             }
             _ => {
                 tree.split_below(NodeIndex::root(), 0.78, vec![pane]);
@@ -1079,6 +1097,9 @@ impl Layout {
             });
         let mut layout = Self::default();
         if let Some(saved) = saved {
+            // A saved layout loads as it was left, the old starting layout
+            // too: the simple layout is offered once instead
+            // (`app/layouts.rs`, `offer_simple_layout`).
             layout.dock = saved.dock;
             for window in saved.windows {
                 layout.restore_window(window);
@@ -1121,30 +1142,47 @@ fn zero_nulls(json: &mut serde_json::Value) {
     }
 }
 
-/// The Scene in the middle (with the Animation tab and
-/// the UI Designer beside it, like Unity's), the Explorer with
-/// Properties (and the Terrain Studio as a tab beside it) under it down the
-/// right, and the Console, Assets and Profiler as tabs under the Scene,
-/// short enough to leave the Scene most of the height (its tab bar's
-/// chevron collapses it to its tabs).
+/// The starting layout: the Scene alone in the middle, and the Explorer
+/// with Properties under it down the right (Paul 2026-12-29: the editor
+/// "looks like an infinite switchboard"). Everything else opens when it's
+/// asked for: the Console from the status bar's Console chip or a message
+/// there, Assets, Animation, the UI Designer and the Terrain Studio from
+/// their ribbon buttons or View > Panels.
 fn default_dock() -> DockState<Pane> {
+    let mut dock = DockState::new(vec![Pane::Scene]);
+    let tree = dock.main_surface_mut();
+    let [_, explorer] = tree.split_right(NodeIndex::root(), 0.78, vec![Pane::Explorer]);
+    tree.split_below(explorer, 0.45, vec![Pane::Properties]);
+    dock
+}
+
+/// The starting layout before 2026-12-29 (the Scene, Animation and UI
+/// Designer; Console, Assets and Profiler; Explorer; Properties and
+/// Terrain): what an editor that never changed its layout has saved, and a
+/// busy layout for tests of docking, floating and collapsing panels.
+#[cfg(test)]
+pub(crate) fn busy_dock() -> DockState<Pane> {
     let mut dock = DockState::new(vec![Pane::Scene, Pane::Animation, Pane::UiDesigner]);
-    let _ = dock.set_active_tab(egui_dock::TabPath::new(
-        egui_dock::SurfaceIndex::main(),
-        NodeIndex::root(),
-        egui_dock::TabIndex(0),
-    ));
     let tree = dock.main_surface_mut();
     let [scene, explorer] = tree.split_right(NodeIndex::root(), 0.78, vec![Pane::Explorer]);
     tree.split_below(explorer, 0.45, vec![Pane::Properties, Pane::Terrain]);
-    // 0.8: at 1600 × 900 the Console then shows three or four lines of
-    // output under its filter bar, not one (QA audit, QA-007).
     tree.split_below(
         scene,
         0.8,
         vec![Pane::Console, Pane::Assets, Pane::Profiler],
     );
     dock
+}
+
+#[cfg(test)]
+impl Layout {
+    /// The default layout with the old starting panels open (`busy_dock`).
+    pub(crate) fn busy() -> Self {
+        Self {
+            dock: busy_dock(),
+            ..Self::default()
+        }
+    }
 }
 
 /// The docking area's look, from the theme's tokens: quiet tab bars on the
@@ -1269,54 +1307,57 @@ mod tests {
         layout.restore_dock(dock);
     }
 
+    /// A new editor opens on the Scene alone, with the Explorer and
+    /// Properties beside it; every other panel starts closed.
     #[test]
-    fn every_panel_starts_open() {
+    fn only_the_scene_explorer_and_properties_start_open() {
         let layout = Layout::default();
         for pane in Pane::CLOSABLE.iter().copied().chain([Pane::Scene]) {
-            if matches!(
-                pane,
-                Pane::AssetCheck
-                    | Pane::LodInspector
-                    | Pane::PerformanceAdvisor
-                    | Pane::Assistant
-                    | Pane::BehaviorTree
-                    | Pane::Dialogue
-                    | Pane::DataTable
-                    | Pane::Material
-                    | Pane::Tags
-                    | Pane::FloorPlan
-                    | Pane::ToolOptions
-                    | Pane::Sketch
-                    | Pane::PhysicsDrop
-                    | Pane::Section
-                    | Pane::LaneLines
-                    | Pane::Place
-                    | Pane::Roads
-                    | Pane::Lines
-                    | Pane::Quantities
-                    | Pane::Layers
-                    | Pane::Levels
-                    | Pane::Sequencer
-                    | Pane::Mixer
-                    | Pane::Tests
-                    | Pane::Plugins
-                    | Pane::ModelStudio
-                    | Pane::TreeStudio
-                    | Pane::DebrisStudio
-                    | Pane::ObjectViewer
-                    | Pane::Effect
-                    | Pane::CharacterStudio
-                    | Pane::Toolbox
-                    | Pane::VersionExplorer
-                    | Pane::TeamCreate
-                    | Pane::TeamBoard
-                    | Pane::Scatter
-            ) {
-                assert!(!layout.is_open(pane), "{pane:?} starts closed");
-                continue;
-            }
-            assert!(layout.is_open(pane), "{pane:?}");
+            let open = matches!(pane, Pane::Scene | Pane::Explorer | Pane::Properties);
+            assert_eq!(layout.is_open(pane), open, "{pane:?}");
         }
+        let scene = leaf_of(&layout, Pane::Scene);
+        let tabs = layout
+            .dock
+            .iter_leaves()
+            .find(|(_, leaf)| leaf.tabs.contains(&Pane::Scene))
+            .map(|(_, leaf)| leaf.tabs.clone());
+        assert_eq!(
+            tabs,
+            Some(vec![Pane::Scene]),
+            "the Scene is its leaf's only tab"
+        );
+        assert_ne!(scene, leaf_of(&layout, Pane::Explorer));
+    }
+
+    /// A saved layout, the old starting layout too, loads as it was: the
+    /// simple one is only offered (`app/layouts.rs`).
+    #[test]
+    fn a_saved_old_starting_layout_loads_as_it_was() {
+        let saved = Layout::busy().to_text();
+        let loaded = Layout::from_text(&saved);
+        assert!(loaded.is_open(Pane::Console));
+        assert!(loaded.is_open(Pane::Animation));
+        assert!(!loaded.is_preset(Preset::Default));
+        assert!(Layout::default().is_preset(Preset::Default));
+    }
+
+    /// The Console (from its status bar chip) opens as a strip under the
+    /// Scene, not beside the Explorer.
+    #[test]
+    fn the_console_opens_under_the_scene() {
+        let mut layout = Layout::default();
+        layout.open(Pane::Console);
+        let console = leaf_of(&layout, Pane::Console);
+        assert_ne!(console, leaf_of(&layout, Pane::Scene));
+        assert_ne!(console, leaf_of(&layout, Pane::Explorer));
+        assert_ne!(console, leaf_of(&layout, Pane::Properties));
+        // Split below the node the Scene was in: they share a parent.
+        let (_, scene) = leaf_of(&layout, Pane::Scene);
+        assert_eq!(console.1.parent(), scene.parent());
+        // Toggling again closes it.
+        layout.toggle(Pane::Console);
+        assert!(!layout.is_open(Pane::Console));
     }
 
     #[test]
@@ -1339,7 +1380,7 @@ mod tests {
     #[test]
     fn the_layout_survives_saving_and_bad_text_gives_the_default() {
         let mut layout = Layout::default();
-        layout.toggle(Pane::Assets);
+        layout.open(Pane::Console);
         let reloaded = Layout::from_text(&layout.to_text());
         assert!(!reloaded.is_open(Pane::Assets));
         assert!(reloaded.is_open(Pane::Console));
@@ -1347,13 +1388,16 @@ mod tests {
         let old = layout.to_text().replace("\"Console\"", "\"Output\"");
         assert!(old.contains("\"Output\""));
         assert!(Layout::from_text(&old).is_open(Pane::Console));
-        assert!(Layout::from_text("not json").is_open(Pane::Assets));
+        let bad = Layout::from_text("not json");
+        assert!(bad.is_open(Pane::Scene) && !bad.is_open(Pane::Console));
     }
 
     #[test]
     fn a_layout_with_the_old_animator_tab_keeps_one_animation_tab() {
-        let layout = Layout::default();
-        let mut dock = layout.dock.clone();
+        let mut dock = busy_dock();
+        // Arranged a little, so it isn't loaded as the new starting layout.
+        let terrain = dock.find_tab(&Pane::Terrain).unwrap();
+        dock.remove_tab(terrain);
         let egui_dock::TabPath { surface, node, .. } = dock.find_tab(&Pane::Animation).unwrap();
         dock.set_focused_node_and_surface(egui_dock::NodePath::new(surface, node));
         dock.push_to_focused_leaf(Pane::Console);
@@ -1504,9 +1548,7 @@ mod tests {
         // tab in that leaf) and then calling Show Scene left `leaf.active`
         // pointing past the end of `leaf.tabs`, rendering a black screen.
         let mut layout = Layout::default();
-        // Close Animation and UiDesigner so Welcome is the sole tab.
-        layout.toggle(Pane::Animation);
-        layout.toggle(Pane::UiDesigner);
+        // The Scene starts as its leaf's only tab, so Welcome is the sole tab.
         layout.close_scene();
         assert!(layout.is_open(Pane::Welcome));
         assert!(!layout.is_open(Pane::Scene));

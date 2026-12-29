@@ -33,6 +33,8 @@ pub(crate) struct Status<'a> {
     pub measure: Option<Measurements>,
     /// What to do next with the tool in use (`app/next_step.rs`).
     pub next: Option<String>,
+    /// The Console panel is open, so its chip shows as on.
+    pub console_open: bool,
 }
 
 /// What the Measurements box shows.
@@ -57,6 +59,8 @@ pub(crate) struct StatusClick {
     pub warnings: bool,
     /// A number typed into the Measurements box, with Enter.
     pub measured: Option<String>,
+    /// The Console chip: show or hide the Console.
+    pub console: bool,
 }
 
 /// How much of the strip's free width the next step takes when there's a
@@ -114,6 +118,37 @@ fn measurements(ui: &mut egui::Ui, font: &egui::FontId, measure: &Measurements) 
     entered.then_some(text)
 }
 
+/// The Console chip at the right end: the Console isn't open when a project
+/// opens, and this is where it's found. Returns whether it was clicked.
+fn console_chip(ui: &mut egui::Ui, font: &egui::FontId, status: &Status) -> bool {
+    let palette = theme::palette(ui.ctx());
+    let open = status.console_open;
+    // Closed, it takes the colour of what's waiting in it, so a failing
+    // script shows even with the Console out of the way.
+    let color = if open {
+        palette.accent
+    } else if status.errors > 0 {
+        palette.error
+    } else if status.warnings > 0 {
+        palette.warning
+    } else {
+        palette.text_secondary
+    };
+    let text = egui::RichText::new(format!("{} {}", icons::TERMINAL_WINDOW, tr("Console")))
+        .font(font.clone())
+        .color(color);
+    let hint = if open {
+        tr("Hide the Console: script output, errors and commands.")
+    } else {
+        tr("Show the Console: script output, errors and commands.")
+    };
+    let response = ui
+        .add(egui::Button::new(text).frame(false).selected(open))
+        .on_hover_text(hint);
+    widgets::describe(&response, egui::WidgetType::Button, None, tr("Console"));
+    response.clicked()
+}
+
 /// Draws the strip into `ui`, which spans the window's width.
 pub(crate) fn draw(ui: &mut egui::Ui, status: &Status) -> StatusClick {
     let mut click = StatusClick::default();
@@ -125,14 +160,12 @@ pub(crate) fn draw(ui: &mut egui::Ui, status: &Status) -> StatusClick {
     ui.spacing_mut().interact_size.y = ui.available_height();
     ui.horizontal_centered(|ui| {
         ui.add_space(theme::space::S);
-        // Right to left: the counts, then work, then the selection; the
-        // message takes what's left, on the left.
+        // Right to left: the Console chip and the error and warning counts
+        // beside it, the Measurements box, then work, then the selection;
+        // the message takes what's left, on the left.
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             ui.add_space(theme::space::M);
-            if let Some(measure) = &status.measure {
-                click.measured = measurements(ui, &font, measure);
-                ui.add_space(theme::space::S);
-            }
+            click.console = console_chip(ui, &font, status);
             let counts = [
                 (status.errors, icons::X_CIRCLE, palette.error, "errors", 0),
                 (
@@ -166,6 +199,10 @@ pub(crate) fn draw(ui: &mut egui::Ui, status: &Status) -> StatusClick {
                         click.warnings = true;
                     }
                 }
+            }
+            if let Some(measure) = &status.measure {
+                ui.add_space(theme::space::S);
+                click.measured = measurements(ui, &font, measure);
             }
             if let Some(busy) = status.busy {
                 let bar = egui::ProgressBar::new(busy.fraction.clamp(0.0, 1.0))
@@ -264,13 +301,16 @@ impl EditorApp {
             selected: self.selection.len(),
             measure,
             next,
+            console_open: self.layout.is_open(crate::layout::Pane::Console),
         };
         let click = draw(ui, &status);
         let last_kind = last.map(|line| line.kind);
         if let Some(text) = &click.measured {
             self.exact_redo(text);
         }
-        if click.errors || (click.message && last_kind == Some(OutputKind::Error)) {
+        if click.console {
+            self.layout.toggle(crate::layout::Pane::Console);
+        } else if click.errors || (click.message && last_kind == Some(OutputKind::Error)) {
             self.layout.open(crate::layout::Pane::Console);
             self.output.reveal_last_error();
         } else if click.message || click.warnings {
@@ -329,6 +369,36 @@ mod tests {
         }
     }
 
+    /// Where a text is drawn in the status bar, as `drawn` draws it.
+    fn text_center(status: &Status, needle: &str) -> egui::Pos2 {
+        let ctx = theme::test_context();
+        let mut at = None;
+        for _ in 0..2 {
+            let input = egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(900.0, 200.0),
+                )),
+                ..Default::default()
+            };
+            let output = theme::run(&ctx, input, |ui| {
+                egui::Panel::bottom("status")
+                    .exact_size(HEIGHT)
+                    .show(ui, |ui| {
+                        draw(ui, status);
+                    });
+            });
+            for clipped in &output.shapes {
+                if let egui::Shape::Text(text) = &clipped.shape
+                    && text.galley.text().contains(needle)
+                {
+                    at = Some(text.visual_bounding_rect().center());
+                }
+            }
+        }
+        at.unwrap_or_else(|| panic!("{needle} is drawn"))
+    }
+
     fn drawn(status: &Status, frames: Vec<Vec<egui::Event>>) -> (StatusClick, Vec<String>) {
         let ctx = theme::test_context();
         ctx.enable_accesskit();
@@ -354,6 +424,7 @@ mod tests {
                         click.message |= drawn.message;
                         click.errors |= drawn.errors;
                         click.warnings |= drawn.warnings;
+                        click.console |= drawn.console;
                         if drawn.measured.is_some() {
                             click.measured = drawn.measured;
                         }
@@ -392,6 +463,7 @@ mod tests {
             selected: 3,
             measure: None,
             next: None,
+            console_open: false,
         };
         let (_, labels) = drawn(&status, Vec::new());
         for wanted in [
@@ -409,6 +481,76 @@ mod tests {
             labels.iter().any(|l| l.contains("Loading textures")),
             "{labels:?}"
         );
+    }
+
+    /// The Console isn't open when a project opens: the chip at the right
+    /// end is where it's found.
+    #[test]
+    fn the_console_chip_shows_and_hides_the_console() {
+        let status = Status::default();
+        let (_, labels) = drawn(&status, Vec::new());
+        assert!(labels.iter().any(|l| l.contains("Console")), "{labels:?}");
+        let at = text_center(&status, "Console");
+        let press = |pressed| egui::Event::PointerButton {
+            pos: at,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: Default::default(),
+        };
+        let (click, _) = drawn(
+            &status,
+            vec![
+                vec![egui::Event::PointerMoved(at)],
+                vec![press(true)],
+                vec![press(false)],
+            ],
+        );
+        assert!(click.console, "the chip asks for the Console");
+        assert!(!click.message && !click.errors && !click.warnings);
+    }
+
+    /// Closed, the chip takes the colour of the errors waiting in the
+    /// Console; open, the accent.
+    #[test]
+    fn the_console_chip_is_red_while_errors_wait_in_it() {
+        let ctx = theme::test_context();
+        let palette = theme::palette(&ctx);
+        let chip_color = |status: &Status| {
+            let mut color = None;
+            for _ in 0..2 {
+                let output = theme::run(&ctx, Default::default(), |ui| {
+                    egui::Panel::bottom("status")
+                        .exact_size(HEIGHT)
+                        .show(ui, |ui| {
+                            draw(ui, status);
+                        });
+                });
+                for clipped in &output.shapes {
+                    if let egui::Shape::Text(text) = &clipped.shape
+                        && text.galley.text().contains("Console")
+                    {
+                        color = text.galley.job.sections.first().map(|s| s.format.color);
+                    }
+                }
+            }
+            color.expect("the chip is drawn")
+        };
+        let errors = Status {
+            errors: 2,
+            ..Default::default()
+        };
+        assert_eq!(chip_color(&errors), palette.error);
+        let warnings = Status {
+            warnings: 1,
+            ..Default::default()
+        };
+        assert_eq!(chip_color(&warnings), palette.warning);
+        let open = Status {
+            errors: 2,
+            console_open: true,
+            ..Default::default()
+        };
+        assert_eq!(chip_color(&open), palette.accent);
     }
 
     #[test]
@@ -462,10 +604,7 @@ mod tests {
             measure: Some(measure),
             ..Default::default()
         };
-        let at = egui::pos2(
-            900.0 - theme::space::XS - MEASURE_WIDTH / 2.0,
-            200.0 - HEIGHT / 2.0,
-        );
+        let at = text_center(&after, "2.5m");
         let press = |pressed| egui::Event::PointerButton {
             pos: at,
             button: egui::PointerButton::Primary,

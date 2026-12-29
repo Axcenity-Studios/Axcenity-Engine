@@ -447,6 +447,7 @@ impl EditorApp {
                 prompts: session.prompts(),
                 menu_open: session.menu_open(),
                 cutscene: session.cutscene(),
+                captions: session.captions(),
                 console,
                 poses: session.poses(),
                 blends: session.blends(),

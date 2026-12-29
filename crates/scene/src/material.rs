@@ -113,6 +113,7 @@ pub(crate) fn variant_material(standard: &StandardMaterial, assets: &Assets) -> 
         },
         translucency: standard.translucency,
         thin_cloth: standard.translucency > 0.0,
+        thin_glass: standard.translucency > 0.0 && standard.glass,
         glossy_leaf: false,
         evergreen: false,
         season_shift: 0.0,
