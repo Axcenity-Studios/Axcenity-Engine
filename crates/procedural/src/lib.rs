@@ -129,6 +129,7 @@ pub mod crossings;
 pub mod intersections;
 #[cfg(test)]
 mod intersections_tests;
+pub mod ivy;
 mod junction_control;
 #[cfg(test)]
 mod junction_control_tests;
