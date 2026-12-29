@@ -1189,6 +1189,17 @@ impl Humanoids {
             Some(State::Running | State::Landed)
                 if pieces
                     .controller
+                    .is_some_and(|controller| controllers.vaulting(controller))
+                    && (has(VAULT) || has("Jump")) =>
+            {
+                // Over a wall at a run (`vault.rs`): one hand on the top,
+                // the legs swung over, down running. A state machine
+                // without it hops.
+                Some(if has(VAULT) { VAULT } else { "Jump" })
+            }
+            Some(State::Running | State::Landed)
+                if pieces
+                    .controller
                     .is_some_and(|controller| controllers.run_sliding(controller))
                     && (has(SLIDE_START) || has("Slide")) =>
             {
@@ -1387,6 +1398,12 @@ impl Humanoids {
                     Some(SETTLE_BLEND)
                 } else if playing == Some(Some(SLIDE_START)) && name == "Crouch" {
                     Some(SLIDE_SETTLE)
+                } else if name == VAULT {
+                    // It leaves the ground at once.
+                    Some(VAULT_BLEND)
+                } else if playing == Some(Some(VAULT)) {
+                    // Down running: the take ends in the run's stride.
+                    Some(VAULT_BLEND)
                 } else {
                     (name == LAND || matches!(playing, Some(Some(JOG_STOP | SLIDE_END))))
                         .then_some(LAND_BLEND)
@@ -1407,6 +1424,10 @@ pub const JOG_STOP: &str = "JogStop";
 /// loop), and getting up out of it when it stands still after.
 const SLIDE_START: &str = "SlideStart";
 const SLIDE_END: &str = "SlideEnd";
+/// The Animator state a Humanoid plays vaulting a wall at a run
+/// (`axcenity_character::vault`), and how long it blends in and out.
+const VAULT: &str = "Vault";
+const VAULT_BLEND: f64 = 0.08;
 /// How far from straight ahead (radians, 35°) a character may be going
 /// for a stop to brake: strafing or turning, it just stands.
 const STOP_AHEAD: f32 = 35.0 * std::f32::consts::PI / 180.0;

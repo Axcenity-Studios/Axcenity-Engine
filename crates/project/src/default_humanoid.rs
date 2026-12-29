@@ -53,12 +53,14 @@ pub const HUMANOID_SOCKETS: [(&str, &str); 7] = [
     ("RightFootSocket", "RightFoot"),
 ];
 
-/// Its 92 starter animations (`HumanoidAnimations.glb`): the 84 takes of
+/// Its 95 starter animations (`HumanoidAnimations.glb`): the 84 takes of
 /// Quaternius's Universal Animation Library (CC0), baked onto this
 /// skeleton (`assets/characters/human/mocap.py`), its walk and jog again
 /// with root motion, a natural jump, fall and landing made from its own
-/// (`assets/characters/human/jump_natural.py`, 2026-12-25), and its walk,
-/// jog and crouched walk played backward (`walk_back.py`, 2026-12-26).
+/// (`assets/characters/human/jump_natural.py`, 2026-12-25), its walk,
+/// jog and crouched walk played backward (`walk_back.py`, 2026-12-26),
+/// the stops from a jog (`jog_stop.py`) and a vault at a run (`vault.py`,
+/// 2026-12-29). `assets/characters/human/README.md` lists every step.
 pub static DEFAULT_HUMANOID_ANIMATIONS: &[u8] =
     include_bytes!("../../../assets/characters/human/HumanoidAnimations.glb");
 
@@ -133,7 +135,7 @@ const STUDS: f64 = axcenity_core::units::UNITS_PER_METRE;
 /// every other take of the file, so each can be played by name. A state
 /// whose take doesn't loop says where it goes when the take has played
 /// ([`End`]).
-const STATES: [State; 92] = {
+const STATES: [State; 93] = {
     use End::*;
     const fn s(name: &'static str, take: &'static str, speed: f64, end: End) -> State {
         State {
@@ -163,6 +165,9 @@ const STATES: [State; 92] = {
         // that comes down next, then standing (`jog_stop.py`).
         s("JogStop", "JogStopLeft", 1.0, ReturnsToIdle),
         s("JogStopRight", "JogStopRight", 1.0, ReturnsToIdle),
+        // Over a wall at a run (2026-12-29): a speed vault, one hand on
+        // the top, for the controller's course over it (`vault.py`).
+        s("Vault", "Vault", 1.0, ReturnsToIdle),
         s("Sit", "Sit", 1.0, Loops),
         s("Crouch", "Crouch", 1.0, Loops),
         s("CrouchWalk", "CrouchWalk", 1.0, Loops),
@@ -706,7 +711,7 @@ mod tests {
         );
         // Every take of the file can be played by a state, but the
         // versions with root motion (clips of a creator's own).
-        assert_eq!(takes.len(), 94);
+        assert_eq!(takes.len(), 95);
         let played: std::collections::BTreeSet<&str> =
             STATES.iter().map(|state| state.take).collect();
         let unplayed: Vec<&str> = takes
@@ -1112,6 +1117,7 @@ mod tests {
             "Interact",
             "SlideStart",
             "Slide",
+            "Vault",
         ] {
             let take = takes.iter().find(|take| take.name == name).unwrap();
             let bound = take.bind(rig);
@@ -1153,6 +1159,63 @@ mod tests {
     /// glides slowing as the body does. The chest comes up past the Idle's
     /// and the hips sink as the legs take the weight, and each ends on the
     /// Idle's first pose, so it runs on into standing.
+    /// The vault at a run (`vault.py`, 2026-12-29) lasts the controller's
+    /// course (`axcenity_character::vault::SECONDS` is 0.64 s), starts on
+    /// the jog where its right foot pushes off and ends on it where its
+    /// left comes down ahead, so it runs on; going over, both legs are
+    /// drawn up and the right hand is down ahead on the top, the left out.
+    #[test]
+    fn the_vault_reaches_the_top_and_clears_it() {
+        let model = axcenity_assets::load_model(
+            DEFAULT_HUMANOID_MODEL,
+            Path::new(""),
+            axcenity_assets::ModelFormat::Gltf,
+        )
+        .unwrap();
+        let rig = model.rig.as_deref().unwrap();
+        let takes = axcenity_assets::load_takes(
+            DEFAULT_HUMANOID_ANIMATIONS,
+            axcenity_assets::ModelFormat::Gltf,
+        )
+        .unwrap();
+        let take = |name: &str| takes.iter().find(|take| take.name == name).unwrap();
+        let posed = |name: &str, at: f32| {
+            let take = take(name);
+            let mut pose = rig.rest_pose();
+            take.sample(at, &take.bind(rig), rig, &mut pose);
+            pose
+        };
+        let place = |pose: &axcenity_assets::Pose, name: &str| {
+            rig.world(pose)[rig.bone(name).unwrap()].w_axis.truncate()
+        };
+        let vault = take("Vault");
+        assert!((vault.duration - 0.64).abs() < 0.01, "{}", vault.duration);
+        let jog = take("Run").duration;
+        for (at, on) in [(0.0, 0.62 * jog), (vault.duration, 0.0)] {
+            let (ours, theirs) = (posed("Vault", at), posed("Run", on));
+            for name in ["LeftFoot", "RightFoot", "LeftHand", "RightHand", "Head"] {
+                let off = place(&ours, name).distance(place(&theirs, name));
+                assert!(off < 0.03, "{name} at {at} s is {off:.3} m off the jog's");
+            }
+        }
+        let ground = place(&posed("Idle", 0.0), "LeftFoot").y;
+        let over = posed("Vault", 0.3);
+        for name in ["LeftFoot", "RightFoot"] {
+            let up = place(&over, name).y - ground;
+            assert!(up > 0.5, "{name} only {up:.2} m up going over");
+        }
+        let hips = place(&over, "Hips");
+        let (right, left) = (place(&over, "RightHand"), place(&over, "LeftHand"));
+        assert!(
+            left.y - right.y > 0.3,
+            "the right hand down: {right} {left}"
+        );
+        assert!(
+            right.y < hips.y,
+            "the right hand under the hips: {right} {hips}"
+        );
+    }
+
     #[test]
     fn the_jog_stops_brake_on_planted_feet_and_end_standing() {
         let model = axcenity_assets::load_model(
