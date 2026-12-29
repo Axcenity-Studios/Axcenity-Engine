@@ -4479,6 +4479,14 @@ impl ClassName {
                 // The glass is split into panes this many across and up.
                 ("PanesAcross", Value::Number(1.0)),
                 ("PanesUp", Value::Number(1.0)),
+                // How a door's leaves are made when they aren't glazed:
+                // Shaker (flat panels in a plain frame), a flush Slab,
+                // TwoPanel, FourPanel or SixPanel (raised panels with
+                // bevelled edges), Craftsman (glass over a dentil shelf
+                // and tall flat panels), Plank (boards, ledged and braced
+                // inside) or Dutch (split across, glass in its top half,
+                // a shelf on its bottom half).
+                ("DoorStyle", enum_item("PlanDoorStyle", "Shaker")),
                 // Which side a single leaf hangs on, seen from the side it
                 // opens away from.
                 ("Hinge", enum_item("PlanOpeningHinge", "Left")),

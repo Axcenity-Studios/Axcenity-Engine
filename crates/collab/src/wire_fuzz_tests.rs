@@ -310,3 +310,24 @@ fn a_packed_message_never_unpacks_past_the_limit() {
     // Packed bytes that aren't zstd.
     assert!(wire::decode_to_client(&[wire::FORMAT | 0x80, 1, 2, 3]).is_err());
 }
+
+/// A message from the last format (packed or not) is turned away with a
+/// sentence naming both formats, never read as this one's shape.
+#[test]
+fn a_message_from_the_last_format_is_refused_by_name() {
+    let mut bytes = wire::encode_to_host(&ToHost::DocUpdate {
+        path: "scripts/a.lua".into(),
+        update: vec![7; 100],
+    });
+    for older in [wire::FORMAT - 1, (wire::FORMAT - 1) | 0x80] {
+        bytes[0] = older;
+        let error = wire::decode_to_host(&bytes).unwrap_err().to_string();
+        let named = format!(
+            "different version (format {}, this one reads {})",
+            wire::FORMAT - 1,
+            wire::FORMAT
+        );
+        assert!(error.contains(&named), "{error}");
+        assert!(wire::decode_to_client(&bytes).is_err());
+    }
+}
