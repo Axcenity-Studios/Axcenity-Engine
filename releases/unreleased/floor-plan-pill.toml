@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "editor"
+title = "Floor plan steps and tools in a pill along the Scene View's bottom"
+details = "While a floor plan is edited, its six steps and the shown step's tools sit in one rounded row along the bottom of the Scene View, beside what you draw, with a tick on each step the plan already has. The Floor Plan panel keeps the step's how-to line and options, at the top left and narrower. The ribbon's Architecture group is now just Floor Plan, as its other buttons are the pill's tools; each tool is still in search."
+features = []
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"
