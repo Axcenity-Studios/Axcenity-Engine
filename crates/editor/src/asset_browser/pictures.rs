@@ -278,7 +278,7 @@ fn cache_file(cache: &Path, (root, path): &Key) -> Option<PathBuf> {
         // A street kit piece: what it's made of, so a piece made
         // differently in a newer engine is drawn again.
         let fixture = axcenity_procedural::street_kit::make(piece)?;
-        format!("street piece\n{piece}\n{}", piece_summary(&fixture))
+        format!("street piece, framed\n{piece}\n{}", piece_summary(&fixture))
     } else if root.as_os_str().is_empty() {
         // A built-in prop: its parts are the picture.
         let prop = PROPS.iter().find(|prop| prop.name == path)?;
@@ -506,6 +506,12 @@ impl Painter {
         }
         viewer.set_floor(false);
         viewer.set_sky(false);
+        if let Some((low, high)) = subject.picture_box() {
+            // Framed on the part that tells it apart, so not moved in on
+            // what's drawn (that starts again from the whole box).
+            viewer.frame_box(low, high);
+            return Ok((self.draw(&viewer.draw_list(assets))?, None));
+        }
         // A prefab's models: read now, so the picture has them (a frame
         // draws nothing for a model on its way).
         for id in viewer.subject().descendants(viewer.subject().workspace()) {

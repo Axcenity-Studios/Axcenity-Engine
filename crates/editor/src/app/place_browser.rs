@@ -666,7 +666,9 @@ impl EditorApp {
             egui::pos2(rect.min.x + 4.0, frame.max.y + 2.0),
             egui::pos2(rect.max.x - 4.0, rect.max.y - 2.0),
         );
-        let galley = painter.layout(
+        // Two lines at most, a longer name cut short with "…" (the
+        // tooltip has all of it).
+        let mut job = egui::text::LayoutJob::simple(
             name.to_owned(),
             egui::FontId::proportional(theme::type_scale::SMALL),
             if response.hovered() || armed {
@@ -676,6 +678,8 @@ impl EditorApp {
             },
             text.width(),
         );
+        job.wrap.max_rows = 2;
+        let galley = painter.layout_job(job);
         let at = egui::pos2(text.center().x - galley.size().x / 2.0, text.min.y);
         painter
             .with_clip_rect(text)

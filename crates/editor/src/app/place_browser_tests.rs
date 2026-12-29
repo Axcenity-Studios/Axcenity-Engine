@@ -326,8 +326,10 @@ fn place_panel_pictures() {
     };
     std::fs::create_dir_all(&dir).unwrap();
     let project = crate::app::tests::copy_of_example("touched", "place-panel");
-    let mut app = EditorApp::new(Some(&project));
-    for (name, width, height) in [("wide", 560.0, 2500.0), ("narrow", 270.0, 4200.0)] {
+    for (name, width, height) in [("wide", 560.0, 3300.0), ("narrow", 270.0, 4000.0)] {
+        // An app of its own for each: its pictures are textures of the
+        // recorder's own context (the second reads them from the cache).
+        let mut app = EditorApp::new(Some(&project));
         let mut recorder =
             crate::snapshot::Recorder::new(egui::vec2(width, height)).expect("a GPU");
         let waiting = std::cell::Cell::new(usize::MAX);

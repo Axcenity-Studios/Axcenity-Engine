@@ -24,6 +24,7 @@ use axcenity_core::{ClassName, Color3, InstanceId, PartType, Value, Vector3, Wor
 use axcenity_editor_tools::object_viewer::{DrawnFit, ObjectViewer};
 use axcenity_locale::{tr, tr_args};
 use axcenity_render::TextureRenderer;
+use axcenity_render::glam::Vec3;
 use eframe::egui;
 use eframe::egui_wgpu::RenderState;
 
@@ -79,6 +80,28 @@ impl Subject {
             }
             Subject::Model(path, model) => viewer.show_model(path, model),
         }
+    }
+
+    /// The part of it a tile picture frames, low and high corners, when
+    /// not all of it: a utility pole's top (its crossarm, insulators and
+    /// any transformer), since a whole pole is a thin stick at tile size,
+    /// the same for every kind. Its live view still shows all of it.
+    pub fn picture_box(&self) -> Option<(Vec3, Vec3)> {
+        let Subject::Made(world, id, _) = self else {
+            return None;
+        };
+        let Some(Value::String(piece)) = world.get(*id)?.property("Piece") else {
+            return None;
+        };
+        let fixture = axcenity_procedural::street_kit::make(piece)?;
+        if fixture.points.is_empty() {
+            return None;
+        }
+        let model = fixture.model()?;
+        let (center, size) = (Vec3::from(model.center), Vec3::from(model.size));
+        let (low, high) = (center - size / 2.0, center + size / 2.0);
+        let side = (size.x.max(size.z) * 1.5).min(size.y);
+        Some((low.with_y(high.y - side), high))
     }
 }
 
