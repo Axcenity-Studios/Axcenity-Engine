@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "assets"
+title = "The clothing check now catches skin showing through clothes"
+details = "The clothing fit check now looks at every garment from all round, as the game draws it, and counts any skin or underwear that shows through the cloth. What shows today is recorded, so a garment that starts to show more fails the check."
+features = []
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = false
+evidence = "verified"
