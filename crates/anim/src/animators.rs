@@ -396,6 +396,10 @@ struct Running {
     /// The skeleton's legs (found again for a new model), if it has them.
     legs: Option<Legs>,
     feet: feet::Run,
+    /// The skeleton's hands and feet, kept on top of the floor while it
+    /// slides (`floor.rs`).
+    floor_bones: Option<crate::floor::FloorBones>,
+    floor: crate::floor::Run,
     /// The skeleton's spine, neck and head for looking around (found
     /// again for a new model), and what it looks at.
     look_bones: Option<crate::look_around::LookBones>,
@@ -1175,6 +1179,8 @@ impl Animators {
             running.clips.clear();
             running.legs = rig.as_deref().and_then(Legs::find);
             running.feet = feet::Run::default();
+            running.floor_bones = rig.as_deref().and_then(crate::floor::FloorBones::find);
+            running.floor = crate::floor::Run::default();
             running.look_bones = rig.as_deref().and_then(crate::look_around::LookBones::find);
             running.hand_bones = rig.as_deref().and_then(crate::hands::HandBones::find);
             running.hands = crate::hands::Run::default();
@@ -1661,6 +1667,27 @@ impl Animators {
                                 &mut running.lean,
                                 lean_amount,
                                 wants_feet && running.legs.is_some(),
+                                game_dt,
+                            );
+                        }
+                        // Hands and feet a slide's take puts in the floor
+                        // go on top of it, before the feet are placed on
+                        // the ground under them.
+                        let sliding = moving.frame.is_some_and(|frame| {
+                            frame.grounded
+                                && frame.kind == axcenity_core::locomotion::MoveKind::Slide
+                        });
+                        if let (Some(_), Some(bones)) = (controller, &running.floor_bones)
+                            && (sliding || running.floor.busy())
+                        {
+                            crate::floor::keep_on_top(
+                                world,
+                                owner,
+                                rig,
+                                bones,
+                                &mut pose,
+                                &mut running.floor,
+                                sliding,
                                 game_dt,
                             );
                         }

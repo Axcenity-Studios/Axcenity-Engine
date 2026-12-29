@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "gameplay"
+title = "A slide keeps the character's hands and feet on the floor, and new characters slide from a run"
+details = "While a character slides along the ground, and as it gets up or settles into a crouch after, its hands and feet no longer go through the floor: a limb the animation puts under it bends to rest on top. A slide that ends with Crouch held now settles straight into the crouch without a jump. With that, the Natural movement preset (new projects' default character) slides again when Crouch is pressed at a run."
+features = ["gameplay.humanoid"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"
