@@ -1084,6 +1084,45 @@ pub const LAYOUTS: &[Layout] = &[
     },
     // A train: the few settings for how it runs, where it was put, and
     // the rest folded away.
+    // A Quick Building (coordinator 2026-12-29: its settings were all in
+    // Other, model files first): how big and how tall, its walls' look and
+    // windows, where it stands; the seed, thickness and model files folded.
+    Layout {
+        class: ClassName::BuildingGenerator,
+        sections: &[
+            (
+                tr_key("Building"),
+                &[
+                    ("Floors", tr_key("Floors")),
+                    ("FloorHeight", tr_key("Floor height")),
+                    ("Size", tr_key("Footprint")),
+                    ("RoofStyle", tr_key("Roof")),
+                    ("RoofHeight", tr_key("Roof height")),
+                ],
+            ),
+            (
+                tr_key("Walls and windows"),
+                &[
+                    ("WallMaterial", tr_key("Wall material")),
+                    ("WallColor", tr_key("Wall color")),
+                    ("TrimColor", tr_key("Trim color")),
+                    ("RoofColor", tr_key("Roof color")),
+                    ("WindowChance", tr_key("Windows")),
+                    ("BayWidth", tr_key("Window spacing")),
+                ],
+            ),
+            (PLACEMENT, &[POSITION, ORIENTATION]),
+        ],
+        advanced: &[
+            ("Seed", tr_key("Variation")),
+            ("WallThickness", tr_key("Wall thickness")),
+            ("WallModel", tr_key("Wall model")),
+            ("WindowModel", tr_key("Window model")),
+            ("DoorModel", tr_key("Door model")),
+            ("CornerModel", tr_key("Corner model")),
+            ("CanCollide", tr_key("Can collide")),
+        ],
+    },
     Layout {
         class: ClassName::Train,
         sections: &[

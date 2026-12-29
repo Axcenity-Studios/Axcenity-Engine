@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "editor"
+title = "A first street with no Console errors, road kinds shown once, plain building settings"
+details = "Drawing a first street in a new project no longer leaves two material errors in the Console. Road kinds show once in Properties, as pictures, and picking one while drawing changes the road you just drew too. The cursor shows one label while drawing a road. A Quick Building's settings come first under Building and Walls and windows with plain names. Properties gets more of the right column in the starting layout."
+features = []
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"
