@@ -1361,6 +1361,22 @@ pub(super) fn roomy(ui: &egui::Ui) -> bool {
 const ROOMY: f32 = 600.0;
 
 /// A quiet box around related controls.
+/// `body` kept to the room left before the panel's edge, so a checkbox or
+/// label in a form's value column wraps there rather than running off it
+/// (a form's columns can be wider than the panel).
+pub(crate) fn to_edge<R>(ui: &mut egui::Ui, body: impl FnOnce(&mut egui::Ui) -> R) -> R {
+    let room = ui.clip_rect().right() - ui.cursor().left();
+    ui.scope(|ui| {
+        if room.is_finite() && room > 40.0 {
+            ui.set_max_width(room);
+        }
+        // A grid's cells are rows, where text runs on unless told to wrap.
+        ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Wrap);
+        body(ui)
+    })
+    .inner
+}
+
 pub(crate) fn card(ui: &mut egui::Ui, body: impl FnOnce(&mut egui::Ui)) {
     let palette = theme::palette(ui.ctx());
     egui::Frame::new()

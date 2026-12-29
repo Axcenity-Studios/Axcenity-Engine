@@ -193,8 +193,8 @@ impl TerrainStudio {
                 tr("Make the sea's or lake's edge a beach, a cliff or a quay."),
             )
             .on_disabled_hover_text(tr(
-                "Fill the low ground first: a coast is shaped where the ground meets that water.",
-            ))
+                    "Add water first: fill the low ground, then shape the coast where it meets the land.",
+                ))
             .clicked()
             {
                 picked = Some(TerrainTool::Coast);

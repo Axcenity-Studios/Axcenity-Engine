@@ -532,10 +532,21 @@ fn frame_actions(
     studio: &mut TerrainStudio,
     events: Vec<egui::Event>,
 ) -> (Vec<TerrainAction>, Vec<(String, egui::Rect)>) {
+    frame_actions_at(260.0, ctx, world, studio, events)
+}
+
+/// [`frame_actions`] in a panel `width` points wide.
+fn frame_actions_at(
+    width: f32,
+    ctx: &egui::Context,
+    world: &World,
+    studio: &mut TerrainStudio,
+    events: Vec<egui::Event>,
+) -> (Vec<TerrainAction>, Vec<(String, egui::Rect)>) {
     let input = egui::RawInput {
         screen_rect: Some(egui::Rect::from_min_size(
             egui::Pos2::ZERO,
-            egui::vec2(260.0, 2400.0),
+            egui::vec2(width, 2400.0),
         )),
         events,
         ..Default::default()
@@ -857,4 +868,48 @@ fn the_water_step_adds_each_kind_of_water_from_one_card() {
         "{texts:?}"
     );
     assert!(texts.iter().any(|(text, _)| text.ends_with("Drain it")));
+}
+
+/// At the narrowest panel (the tests' 260 points), every tool of every
+/// step keeps its words inside the panel: choices wrap onto a second row
+/// rather than running off the right (2026-12-29 review: Quay, "units"
+/// and "Beach Sand (adds the layer)" were cut away).
+#[test]
+fn every_tools_panel_fits_the_narrowest_column() {
+    let (mut world, terrain) = layered_terrain();
+    world
+        .set_property(terrain, "Water", Value::Bool(true))
+        .unwrap();
+    let ctx = crate::theme::test_context();
+    let mut wide = Vec::new();
+    // The narrowest column, and widths where a form keeps its labels
+    // beside the values.
+    for width in [240.0, 280.0, 320.0, 360.0] {
+        for tab in StudioTab::ALL {
+            for tool in std::iter::once(None).chain(tab.tools().iter().copied().map(Some)) {
+                let mut studio = TerrainStudio::default();
+                studio.switch_tab(tab);
+                studio.pick(tool);
+                for _ in 0..3 {
+                    frame_actions_at(width, &ctx, &world, &mut studio, Vec::new());
+                }
+                // Every widget as laid out, before the panel clips it.
+                ctx.viewport(|viewport| {
+                    for (_, rects) in viewport.prev_pass.widgets.layers() {
+                        for widget in rects {
+                            if widget.rect.right() > width + 0.5
+                                && widget.rect.width() < width - 5.0
+                            {
+                                wide.push(format!(
+                                    "{width} {tab:?} {tool:?}: {:?} at {:?}",
+                                    widget.id, widget.rect
+                                ));
+                            }
+                        }
+                    }
+                });
+            }
+        }
+    }
+    assert!(wide.is_empty(), "{}", wide.join("\n"));
 }

@@ -80,6 +80,11 @@ impl EditorApp {
         // A tool in use: its options first (`app/tool_panel.rs`).
         self.tool_options_section(ui);
         let editing = !self.playing();
+        // The Terrain Studio's terrain selected: its own rows folded to a
+        // line, so the studio has the room.
+        if self.terrain_properties_foldable(ui.ctx()) && !self.terrain_properties_line(ui) {
+            return;
+        }
         // In Collaborate, who else has this selected: their changes may
         // land while you edit (the later one wins).
         if editing && let Some(selected) = self.selected {
@@ -134,14 +139,16 @@ impl EditorApp {
             && self.selection.is_empty()
             && !(self.plants.picked.is_empty() && self.plants.pieces.is_empty())
         {
-            egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
-                self.plant_panel(ui);
-                // Single trees of tree lines and scatters.
-                if !self.plants.picked.is_empty() && !self.plants.pieces.is_empty() {
-                    ui.separator();
-                }
-                self.piece_panel(ui);
-            });
+            egui::ScrollArea::vertical()
+                .auto_shrink(false)
+                .show(ui, |ui| {
+                    self.plant_panel(ui);
+                    // Single trees of tree lines and scatters.
+                    if !self.plants.picked.is_empty() && !self.plants.pieces.is_empty() {
+                        ui.separator();
+                    }
+                    self.piece_panel(ui);
+                });
             return;
         }
         let intersection_card = junction

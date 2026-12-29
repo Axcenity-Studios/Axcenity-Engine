@@ -2,11 +2,13 @@
   "de": {
     "A sea or a lake: all the ground below a level goes under water. Set the level below.": "Ein Meer oder ein See: Alles Gelände unter einer Höhe steht unter Wasser. Lege die Höhe unten fest.",
     "Add water": "Wasser hinzufügen",
+    "Add water first: fill the low ground, then shape the coast where it meets the land.": "Füge zuerst Wasser hinzu: Flute das tiefe Gelände und forme dann die Küste, wo es auf das Land trifft.",
     "Click along its course: it's dug in, with water running downhill.": "Klicke entlang seines Laufs: Er wird eingegraben, mit Wasser, das bergab fließt.",
     "Drain it": "Ablassen",
     "Draw a river": "Fluss zeichnen",
     "Fill the low ground": "Tiefes Gelände fluten",
     "Fill the low ground first: a coast is shaped where the ground meets that water.": "Flute zuerst das tiefe Gelände: Eine Küste entsteht dort, wo der Boden dieses Wasser trifft.",
+    "Folded while Terrain Studio is open, so it has the room. Click to show them.": "Eingeklappt, solange das Terrain Studio offen ist, damit es Platz hat. Klicke, um sie zu zeigen.",
     "For the water you add: its color, how clear it is and its waves.": "Für das Wasser, das du hinzufügst: seine Farbe, wie klar es ist und seine Wellen.",
     "Hold Shift with Paint a pond or lake to take some away.": "Halte Umschalt mit „Teich oder See malen“, um etwas davon wegzunehmen.",
     "How the water acts": "Wie das Wasser wirkt",
@@ -23,16 +25,19 @@
     "The world height of the water's surface at rest. Higher floods more of the land.": "Die Welthöhe der ruhenden Wasseroberfläche. Höher flutet mehr vom Land.",
     "Water already there": "Vorhandenes Wasser",
     "Water at a level of its own, where you paint it: above the sea, or with none.": "Wasser auf eigener Höhe, wo du es malst: über dem Meer oder ganz ohne.",
-    "under 1%": "unter 1 %"
+    "under 1%": "unter 1 %",
+    "{name}'s own properties": "Eigene Eigenschaften von {name}"
   },
   "es": {
     "A sea or a lake: all the ground below a level goes under water. Set the level below.": "Un mar o un lago: todo el suelo por debajo de un nivel queda bajo el agua. Fija el nivel abajo.",
     "Add water": "Añadir agua",
+    "Add water first: fill the low ground, then shape the coast where it meets the land.": "Añade agua primero: inunda el terreno bajo y luego da forma a la costa donde se encuentra con la tierra.",
     "Click along its course: it's dug in, with water running downhill.": "Haz clic a lo largo de su curso: se excava, con agua que corre cuesta abajo.",
     "Drain it": "Vaciarlo",
     "Draw a river": "Dibujar un río",
     "Fill the low ground": "Inundar el terreno bajo",
     "Fill the low ground first: a coast is shaped where the ground meets that water.": "Inunda primero el terreno bajo: una costa se forma donde el suelo se encuentra con esa agua.",
+    "Folded while Terrain Studio is open, so it has the room. Click to show them.": "Plegadas mientras Terrain Studio está abierto, para que tenga sitio. Haz clic para mostrarlas.",
     "For the water you add: its color, how clear it is and its waves.": "Para el agua que añadas: su color, lo clara que es y sus olas.",
     "Hold Shift with Paint a pond or lake to take some away.": "Mantén Mayús con Pintar un estanque o lago para quitar parte.",
     "How the water acts": "Cómo actúa el agua",
@@ -49,16 +54,19 @@
     "The world height of the water's surface at rest. Higher floods more of the land.": "La altura en el mundo de la superficie del agua en reposo. Más alta inunda más tierra.",
     "Water already there": "Agua que ya hay",
     "Water at a level of its own, where you paint it: above the sea, or with none.": "Agua a un nivel propio, donde la pintes: sobre el mar o sin él.",
-    "under 1%": "menos del 1 %"
+    "under 1%": "menos del 1 %",
+    "{name}'s own properties": "Propiedades propias de {name}"
   },
   "fr": {
     "A sea or a lake: all the ground below a level goes under water. Set the level below.": "Une mer ou un lac : tout le sol sous un niveau passe sous l'eau. Réglez le niveau plus bas.",
     "Add water": "Ajouter de l'eau",
+    "Add water first: fill the low ground, then shape the coast where it meets the land.": "Ajoutez d'abord de l'eau : inondez les terres basses, puis façonnez la côte là où elle rencontre la terre.",
     "Click along its course: it's dug in, with water running downhill.": "Cliquez le long de son cours : elle est creusée, avec de l'eau qui descend la pente.",
     "Drain it": "Vider",
     "Draw a river": "Tracer une rivière",
     "Fill the low ground": "Inonder les terres basses",
     "Fill the low ground first: a coast is shaped where the ground meets that water.": "Inondez d'abord les terres basses : une côte se façonne là où le sol rencontre cette eau.",
+    "Folded while Terrain Studio is open, so it has the room. Click to show them.": "Repliées tant que Terrain Studio est ouvert, pour lui laisser la place. Cliquez pour les afficher.",
     "For the water you add: its color, how clear it is and its waves.": "Pour l'eau que vous ajoutez : sa couleur, sa clarté et ses vagues.",
     "Hold Shift with Paint a pond or lake to take some away.": "Maintenez Maj avec Peindre un étang ou un lac pour en retirer.",
     "How the water acts": "Comportement de l'eau",
@@ -75,16 +83,19 @@
     "The world height of the water's surface at rest. Higher floods more of the land.": "La hauteur dans le monde de la surface de l'eau au repos. Plus haut inonde plus de terre.",
     "Water already there": "Eau déjà présente",
     "Water at a level of its own, where you paint it: above the sea, or with none.": "De l'eau à son propre niveau, là où vous la peignez : au-dessus de la mer, ou sans mer.",
-    "under 1%": "moins de 1 %"
+    "under 1%": "moins de 1 %",
+    "{name}'s own properties": "Propriétés propres de {name}"
   },
   "it": {
     "A sea or a lake: all the ground below a level goes under water. Set the level below.": "Un mare o un lago: tutto il terreno sotto un livello finisce sott'acqua. Imposta il livello qui sotto.",
     "Add water": "Aggiungi acqua",
+    "Add water first: fill the low ground, then shape the coast where it meets the land.": "Aggiungi prima l'acqua: allaga il terreno basso, poi modella la costa dove incontra la terra.",
     "Click along its course: it's dug in, with water running downhill.": "Fai clic lungo il suo corso: viene scavato, con l'acqua che scorre in discesa.",
     "Drain it": "Svuota",
     "Draw a river": "Traccia un fiume",
     "Fill the low ground": "Allaga il terreno basso",
     "Fill the low ground first: a coast is shaped where the ground meets that water.": "Allaga prima il terreno basso: una costa si modella dove il terreno incontra quell'acqua.",
+    "Folded while Terrain Studio is open, so it has the room. Click to show them.": "Chiuse mentre Terrain Studio è aperto, per lasciargli spazio. Fai clic per mostrarle.",
     "For the water you add: its color, how clear it is and its waves.": "Per l'acqua che aggiungi: il colore, quanto è limpida e le sue onde.",
     "Hold Shift with Paint a pond or lake to take some away.": "Tieni premuto Maiusc con Dipingi uno stagno o un lago per toglierne un po'.",
     "How the water acts": "Comportamento dell'acqua",
@@ -101,16 +112,19 @@
     "The world height of the water's surface at rest. Higher floods more of the land.": "L'altezza nel mondo della superficie dell'acqua a riposo. Più alta allaga più terra.",
     "Water already there": "Acqua già presente",
     "Water at a level of its own, where you paint it: above the sea, or with none.": "Acqua a un livello tutto suo, dove la dipingi: sopra il mare, o senza.",
-    "under 1%": "meno dell'1%"
+    "under 1%": "meno dell'1%",
+    "{name}'s own properties": "Proprietà proprie di {name}"
   },
   "ja": {
     "A sea or a lake: all the ground below a level goes under water. Set the level below.": "海や湖: ある高さより下の地面がすべて水に沈みます。高さは下で決めます。",
     "Add water": "水を加える",
+    "Add water first: fill the low ground, then shape the coast where it meets the land.": "まず水を加えてください: 低い土地に水を張り、陸と接する所で海岸を形づくります。",
     "Click along its course: it's dug in, with water running downhill.": "流れる道筋に沿ってクリックします。川床が掘られ、水が下流へ流れます。",
     "Drain it": "水を抜く",
     "Draw a river": "川を描く",
     "Fill the low ground": "低い土地に水を張る",
     "Fill the low ground first: a coast is shaped where the ground meets that water.": "まず低い土地に水を張ってください。海岸は地面がその水に接する所に作られます。",
+    "Folded while Terrain Studio is open, so it has the room. Click to show them.": "Terrain Studio が開いている間は、場所をあけるために畳んでいます。クリックで表示します。",
     "For the water you add: its color, how clear it is and its waves.": "加える水の色、透明度、波です。",
     "Hold Shift with Paint a pond or lake to take some away.": "「池や湖を描く」で Shift を押しながら描くと一部を取り除けます。",
     "How the water acts": "水のふるまい",
@@ -127,16 +141,19 @@
     "The world height of the water's surface at rest. Higher floods more of the land.": "静止した水面のワールド高さです。高くするほど多くの土地が沈みます。",
     "Water already there": "すでにある水",
     "Water at a level of its own, where you paint it: above the sea, or with none.": "描いた場所に、独自の高さの水を置きます。海より上でも、海がなくても使えます。",
-    "under 1%": "1% 未満"
+    "under 1%": "1% 未満",
+    "{name}'s own properties": "{name} 自体のプロパティ"
   },
   "ko": {
     "A sea or a lake: all the ground below a level goes under water. Set the level below.": "바다나 호수: 어떤 높이 아래의 땅이 모두 물에 잠깁니다. 높이는 아래에서 정하세요.",
     "Add water": "물 추가",
+    "Add water first: fill the low ground, then shape the coast where it meets the land.": "먼저 물을 추가하세요: 낮은 땅에 물을 채운 뒤, 땅과 만나는 곳에서 해안을 다듬습니다.",
     "Click along its course: it's dug in, with water running downhill.": "물길을 따라 클릭하세요. 강바닥이 파이고 물이 내리막으로 흐릅니다.",
     "Drain it": "물 빼기",
     "Draw a river": "강 그리기",
     "Fill the low ground": "낮은 땅에 물 채우기",
     "Fill the low ground first: a coast is shaped where the ground meets that water.": "먼저 낮은 땅에 물을 채우세요. 해안은 땅이 그 물과 만나는 곳에 만들어집니다.",
+    "Folded while Terrain Studio is open, so it has the room. Click to show them.": "Terrain Studio가 열려 있는 동안 공간을 위해 접혀 있습니다. 클릭하면 보입니다.",
     "For the water you add: its color, how clear it is and its waves.": "추가하는 물의 색, 맑기, 물결입니다.",
     "Hold Shift with Paint a pond or lake to take some away.": "'연못이나 호수 칠하기'에서 Shift를 누르고 칠하면 일부를 지웁니다.",
     "How the water acts": "물의 성질",
@@ -153,16 +170,19 @@
     "The world height of the water's surface at rest. Higher floods more of the land.": "잔잔한 수면의 월드 높이입니다. 높일수록 더 많은 땅이 잠깁니다.",
     "Water already there": "이미 있는 물",
     "Water at a level of its own, where you paint it: above the sea, or with none.": "칠한 곳에 고유한 높이의 물을 둡니다. 바다 위에도, 바다가 없어도 됩니다.",
-    "under 1%": "1% 미만"
+    "under 1%": "1% 미만",
+    "{name}'s own properties": "{name}의 자체 속성"
   },
   "pl": {
     "A sea or a lake: all the ground below a level goes under water. Set the level below.": "Morze lub jezioro: cały teren poniżej poziomu znajdzie się pod wodą. Ustaw poziom poniżej.",
     "Add water": "Dodaj wodę",
+    "Add water first: fill the low ground, then shape the coast where it meets the land.": "Najpierw dodaj wodę: zalej niskie tereny, a potem ukształtuj wybrzeże tam, gdzie styka się z lądem.",
     "Click along its course: it's dug in, with water running downhill.": "Klikaj wzdłuż jej biegu: zostanie wykopana, a woda popłynie w dół.",
     "Drain it": "Spuść wodę",
     "Draw a river": "Narysuj rzekę",
     "Fill the low ground": "Zalej niskie tereny",
     "Fill the low ground first: a coast is shaped where the ground meets that water.": "Najpierw zalej niskie tereny: wybrzeże kształtuje się tam, gdzie ziemia styka się z tą wodą.",
+    "Folded while Terrain Studio is open, so it has the room. Click to show them.": "Zwinięte, gdy Terrain Studio jest otwarte, aby miało miejsce. Kliknij, aby je pokazać.",
     "For the water you add: its color, how clear it is and its waves.": "Dla wody, którą dodasz: jej kolor, przejrzystość i fale.",
     "Hold Shift with Paint a pond or lake to take some away.": "Przytrzymaj Shift z Namaluj staw lub jezioro, aby trochę usunąć.",
     "How the water acts": "Jak działa woda",
@@ -179,16 +199,19 @@
     "The world height of the water's surface at rest. Higher floods more of the land.": "Wysokość w świecie spokojnej powierzchni wody. Wyżej zalewa więcej lądu.",
     "Water already there": "Woda, która już jest",
     "Water at a level of its own, where you paint it: above the sea, or with none.": "Woda na własnym poziomie, tam gdzie ją namalujesz: nad morzem albo bez niego.",
-    "under 1%": "poniżej 1%"
+    "under 1%": "poniżej 1%",
+    "{name}'s own properties": "Własne właściwości: {name}"
   },
   "pt-BR": {
     "A sea or a lake: all the ground below a level goes under water. Set the level below.": "Um mar ou um lago: todo o chão abaixo de um nível fica debaixo d'água. Defina o nível abaixo.",
     "Add water": "Adicionar água",
+    "Add water first: fill the low ground, then shape the coast where it meets the land.": "Adicione água primeiro: encha o terreno baixo e depois molde a costa onde ela encontra a terra.",
     "Click along its course: it's dug in, with water running downhill.": "Clique ao longo do curso: ele é escavado, com água correndo morro abaixo.",
     "Drain it": "Esvaziar",
     "Draw a river": "Desenhar um rio",
     "Fill the low ground": "Encher o terreno baixo",
     "Fill the low ground first: a coast is shaped where the ground meets that water.": "Encha o terreno baixo primeiro: uma costa se molda onde o chão encontra essa água.",
+    "Folded while Terrain Studio is open, so it has the room. Click to show them.": "Recolhidas enquanto o Terrain Studio está aberto, para que ele tenha espaço. Clique para mostrá-las.",
     "For the water you add: its color, how clear it is and its waves.": "Para a água que você adicionar: a cor, quão limpa ela é e as ondas.",
     "Hold Shift with Paint a pond or lake to take some away.": "Segure Shift com Pintar um lago ou lagoa para tirar um pouco.",
     "How the water acts": "Como a água age",
@@ -205,16 +228,19 @@
     "The world height of the water's surface at rest. Higher floods more of the land.": "A altura no mundo da superfície da água parada. Mais alto inunda mais terra.",
     "Water already there": "Água que já existe",
     "Water at a level of its own, where you paint it: above the sea, or with none.": "Água num nível próprio, onde você pintar: acima do mar ou sem ele.",
-    "under 1%": "menos de 1%"
+    "under 1%": "menos de 1%",
+    "{name}'s own properties": "Propriedades próprias de {name}"
   },
   "ru": {
     "A sea or a lake: all the ground below a level goes under water. Set the level below.": "Море или озеро: вся земля ниже уровня уходит под воду. Задайте уровень ниже.",
     "Add water": "Добавить воду",
+    "Add water first: fill the low ground, then shape the coast where it meets the land.": "Сначала добавьте воду: затопите низины, затем оформите берег там, где вода встречается с сушей.",
     "Click along its course: it's dug in, with water running downhill.": "Щёлкайте вдоль её русла: оно прокапывается, а вода течёт под уклон.",
     "Drain it": "Спустить",
     "Draw a river": "Провести реку",
     "Fill the low ground": "Затопить низины",
     "Fill the low ground first: a coast is shaped where the ground meets that water.": "Сначала затопите низины: берег оформляется там, где земля встречается с этой водой.",
+    "Folded while Terrain Studio is open, so it has the room. Click to show them.": "Свёрнуты, пока открыт Terrain Studio, чтобы ему хватало места. Щёлкните, чтобы показать.",
     "For the water you add: its color, how clear it is and its waves.": "Для воды, которую вы добавляете: её цвет, прозрачность и волны.",
     "Hold Shift with Paint a pond or lake to take some away.": "Удерживайте Shift с «Нарисовать пруд или озеро», чтобы убрать часть.",
     "How the water acts": "Как ведёт себя вода",
@@ -231,16 +257,19 @@
     "The world height of the water's surface at rest. Higher floods more of the land.": "Высота спокойной поверхности воды в мире. Выше — больше суши под водой.",
     "Water already there": "Вода, что уже есть",
     "Water at a level of its own, where you paint it: above the sea, or with none.": "Вода на своём уровне там, где вы её рисуете: выше моря или без него.",
-    "under 1%": "меньше 1%"
+    "under 1%": "меньше 1%",
+    "{name}'s own properties": "Собственные свойства: {name}"
   },
   "tr": {
     "A sea or a lake: all the ground below a level goes under water. Set the level below.": "Bir deniz ya da göl: belli bir seviyenin altındaki tüm zemin su altında kalır. Seviyeyi aşağıda ayarla.",
     "Add water": "Su ekle",
+    "Add water first: fill the low ground, then shape the coast where it meets the land.": "Önce su ekle: alçak araziyi doldur, sonra kıyıyı karayla buluştuğu yerde şekillendir.",
     "Click along its course: it's dug in, with water running downhill.": "Akış yolu boyunca tıkla: yatağı kazılır ve su yokuş aşağı akar.",
     "Drain it": "Suyu boşalt",
     "Draw a river": "Nehir çiz",
     "Fill the low ground": "Alçak araziyi doldur",
     "Fill the low ground first: a coast is shaped where the ground meets that water.": "Önce alçak araziyi doldur: kıyı, zeminin o suyla buluştuğu yerde şekillenir.",
+    "Folded while Terrain Studio is open, so it has the room. Click to show them.": "Terrain Studio açıkken yer açmak için katlanır. Göstermek için tıkla.",
     "For the water you add: its color, how clear it is and its waves.": "Eklediğin su için: rengi, ne kadar berrak olduğu ve dalgaları.",
     "Hold Shift with Paint a pond or lake to take some away.": "Bir kısmını kaldırmak için Gölet ya da göl boya ile Shift'e basılı tut.",
     "How the water acts": "Suyun davranışı",
@@ -257,16 +286,19 @@
     "The world height of the water's surface at rest. Higher floods more of the land.": "Durgun su yüzeyinin dünyadaki yüksekliği. Yükseldikçe daha çok kara su altında kalır.",
     "Water already there": "Zaten olan su",
     "Water at a level of its own, where you paint it: above the sea, or with none.": "Boyadığın yerde kendi seviyesinde su: denizin üstünde ya da hiç deniz yokken.",
-    "under 1%": "%1'in altında"
+    "under 1%": "%1'in altında",
+    "{name}'s own properties": "{name} öğesinin kendi özellikleri"
   },
   "zh-Hans": {
     "A sea or a lake: all the ground below a level goes under water. Set the level below.": "海或湖：低于某个高度的地面都会没入水中。在下方设置高度。",
     "Add water": "添加水",
+    "Add water first: fill the low ground, then shape the coast where it meets the land.": "请先添加水：淹没低处，然后在水与陆地相接处塑造海岸。",
     "Click along its course: it's dug in, with water running downhill.": "沿着河道点击：河床会被挖出，水向下坡流去。",
     "Drain it": "排干",
     "Draw a river": "绘制河流",
     "Fill the low ground": "淹没低处",
     "Fill the low ground first: a coast is shaped where the ground meets that water.": "请先淹没低处：海岸会在地面与这片水相接的地方塑造。",
+    "Folded while Terrain Studio is open, so it has the room. Click to show them.": "Terrain Studio 打开时折叠起来，给它留出空间。点击即可显示。",
     "For the water you add: its color, how clear it is and its waves.": "你添加的水的颜色、清澈程度和波浪。",
     "Hold Shift with Paint a pond or lake to take some away.": "在“绘制池塘或湖泊”时按住 Shift 可去掉一部分。",
     "How the water acts": "水的行为",
@@ -283,6 +315,7 @@
     "The world height of the water's surface at rest. Higher floods more of the land.": "静止水面在世界中的高度。越高，被淹没的陆地越多。",
     "Water already there": "已有的水",
     "Water at a level of its own, where you paint it: above the sea, or with none.": "在你绘制的地方放置有自己高度的水：可以高于海面，也可以没有海。",
-    "under 1%": "不到 1%"
+    "under 1%": "不到 1%",
+    "{name}'s own properties": "{name} 自身的属性"
   }
 }
