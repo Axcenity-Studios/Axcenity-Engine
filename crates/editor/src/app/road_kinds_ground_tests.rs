@@ -88,7 +88,11 @@ fn lay(app: &mut EditorApp, terrain: InstanceId, kind: PathPreset, shape: Shape)
     let at = |app: &EditorApp, x: f32, z: f32| Vec3::new(x, ground(app, terrain, x, z), z);
     app.toggle_road_tool(kind);
     let line: Vec<Vec3> = match shape {
-        Shape::Line => vec![at(app, -60.0, -70.0), at(app, -20.0, 0.0), at(app, 20.0, 70.0)],
+        Shape::Line => vec![
+            at(app, -60.0, -70.0),
+            at(app, -20.0, 0.0),
+            at(app, 20.0, 70.0),
+        ],
         Shape::Curve => (0..=6)
             .map(|i| {
                 let a = i as f32 / 6.0 * std::f32::consts::PI;
@@ -110,8 +114,9 @@ fn lay(app: &mut EditorApp, terrain: InstanceId, kind: PathPreset, shape: Shape)
     }
     app.road_tool = None;
     app.generate_frame();
-    app.world
-        .all_below(app.world.workspace(), |class| class == ClassName::TerrainPath)[0]
+    app.world.all_below(app.world.workspace(), |class| {
+        class == ClassName::TerrainPath
+    })[0]
 }
 
 /// The road's line as it's built, a unit apart.
@@ -213,7 +218,8 @@ fn grass_grows(app: &EditorApp) -> Vec<(Vec2, f32, f32)> {
 /// `half` of its line, beside it rather than past its ends, where it lies
 /// on the ground) that grass grows at, and those past `reach` it grew at
 /// before the road that it doesn't now (but under the small things it
-/// stands beside itself, `props`: poles, signs, lights).
+/// stands beside itself, `props`: poles, signs, lights, and where its Apply
+/// sloped the ground).
 fn grass_faults(
     line: &[Vec3],
     props: &[Vec2],
@@ -227,7 +233,10 @@ fn grass_faults(
         line.windows(2)
             .enumerate()
             .map(|(i, pair)| {
-                let (a, b) = (Vec2::new(pair[0].x, pair[0].z), Vec2::new(pair[1].x, pair[1].z));
+                let (a, b) = (
+                    Vec2::new(pair[0].x, pair[0].z),
+                    Vec2::new(pair[1].x, pair[1].z),
+                );
                 let way = b - a;
                 let raw = (at - a).dot(way) / way.length_squared().max(1e-9);
                 let t = raw.clamp(0.0, 1.0);
@@ -238,14 +247,32 @@ fn grass_faults(
             .min_by(|a, b| a.0.total_cmp(&b.0))
             .unwrap_or((f32::INFINITY, 0.0, false))
     };
+    // Ground the road's Apply sloped (an embankment's or a cutting's
+    // sides) may grow less by its slope, there and a sample or two round
+    // it, where the slope is read.
+    let changed: Vec<bool> = before
+        .iter()
+        .zip(after)
+        .map(|(b, a)| (a.1 - b.1).abs() > 0.02)
+        .collect();
+    let n = SAMPLES as isize;
+    let shaped = |i: usize| {
+        let (x, z) = ((i % SAMPLES) as isize, (i / SAMPLES) as isize);
+        (-2..=2).any(|dz| {
+            (-2..=2).any(|dx| {
+                let (x, z) = (x + dx, z + dz);
+                x >= 0 && z >= 0 && x < n && z < n && changed[(z * n + x) as usize]
+            })
+        })
+    };
     let (mut through, mut cleared) = (0, 0);
-    for (&(at, ground_y, was), &(_, _, now)) in before.iter().zip(after) {
+    for (i, (&(at, ground_y, was), &(_, _, now))) in before.iter().zip(after).enumerate() {
         let (away, road_y, beside) = nearest(at);
         if beside && away <= half && now > 0.0 && (road_y - ground_y).abs() < 1.5 {
             through += 1;
         }
         let by_a_prop = props.iter().any(|p| p.distance(at) < PROP_REACH);
-        if away > reach && was > 0.0 && now <= 0.0 && !by_a_prop {
+        if away > reach && was > 0.0 && now <= 0.0 && !by_a_prop && !shaped(i) {
             cleared += 1;
         }
     }

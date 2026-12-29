@@ -450,8 +450,7 @@ impl TerrainCache {
                 world,
                 (id, instance),
                 &data,
-                placement,
-                Some(assets),
+                (placement, Some(assets)),
                 &mut seen,
                 &mut fields,
             );

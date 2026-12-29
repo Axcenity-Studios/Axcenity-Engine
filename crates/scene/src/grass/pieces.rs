@@ -41,14 +41,16 @@ impl Outline {
         if hull.len() < 3 {
             return None;
         }
-        let (min, max) = hull.iter().fold(
-            (Vec2::INFINITY, Vec2::NEG_INFINITY),
-            |(min, max), &p| (min.min(p), max.max(p)),
-        );
-        let (low, high) = corners.iter().fold(
-            (f32::INFINITY, f32::NEG_INFINITY),
-            |(low, high), c| (low.min(c.y), high.max(c.y)),
-        );
+        let (min, max) = hull
+            .iter()
+            .fold((Vec2::INFINITY, Vec2::NEG_INFINITY), |(min, max), &p| {
+                (min.min(p), max.max(p))
+            });
+        let (low, high) = corners
+            .iter()
+            .fold((f32::INFINITY, f32::NEG_INFINITY), |(low, high), c| {
+                (low.min(c.y), high.max(c.y))
+            });
         Some(Outline {
             corners: hull,
             min,
@@ -109,7 +111,8 @@ fn convex_hull(mut points: Vec<Vec2>) -> Vec<Vec2> {
             Box::new(points.iter().rev())
         };
         for &p in ordered {
-            while hull.len() >= start + 2 && turn(hull[hull.len() - 2], hull[hull.len() - 1], p) <= 0.0
+            while hull.len() >= start + 2
+                && turn(hull[hull.len() - 2], hull[hull.len() - 1], p) <= 0.0
             {
                 hull.pop();
             }
@@ -256,6 +259,9 @@ mod tests {
         assert!(outline.covers(Vec2::new(2.0, 1.0), column, 0.0));
         assert!(!outline.covers(Vec2::new(2.0, 2.4), column, 0.0));
         assert!(outline.covers(Vec2::new(2.0, 2.4), column, 0.5));
-        assert!(!outline.covers(Vec2::new(2.0, 1.0), (2.0, 3.0), 0.0), "above it");
+        assert!(
+            !outline.covers(Vec2::new(2.0, 1.0), (2.0, 3.0), 0.0),
+            "above it"
+        );
     }
 }

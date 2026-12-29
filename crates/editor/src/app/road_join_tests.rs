@@ -16,8 +16,9 @@ fn on_ground(app: &EditorApp, terrain: InstanceId, x: f32, z: f32) -> Vec3 {
 
 /// Every road (TerrainPath) in the place.
 fn roads(app: &EditorApp) -> Vec<InstanceId> {
-    app.world
-        .all_below(app.world.workspace(), |class| class == ClassName::TerrainPath)
+    app.world.all_below(app.world.workspace(), |class| {
+        class == ClassName::TerrainPath
+    })
 }
 
 /// Where the points of `path`'s Spline are, in order.
@@ -63,7 +64,11 @@ fn a_road_drawn_on_from_another_roads_end_carries_it_on_as_one_road() {
     let start = line_of(&app, b)[1];
     let next = on_ground(&app, terrain, 12.0, 40.0);
     app.road_action(RoadAction::Lay(vec![start, next]));
-    assert_eq!(roads(&app), vec![b], "one road, not a second one meeting it");
+    assert_eq!(
+        roads(&app),
+        vec![b],
+        "one road, not a second one meeting it"
+    );
     let further = on_ground(&app, terrain, 30.0, 90.0);
     app.road_action(RoadAction::Finish(vec![start, next, further]));
     app.history.seal();
@@ -115,7 +120,10 @@ fn a_road_drawn_to_another_roads_end_takes_it_in_as_one_road() {
     app.road_action(RoadAction::Lay(vec![start, mid]));
     app.road_action(RoadAction::Finish(vec![start, mid, end]));
     assert_eq!(roads(&app), vec![a], "one road from end to end");
-    assert!(app.world.get(c_spline).is_none(), "the other's Spline is gone");
+    assert!(
+        app.world.get(c_spline).is_none(),
+        "the other's Spline is gone"
+    );
     let line = line_of(&app, a);
     assert_eq!(line.len(), 5, "{line:?}");
     assert!(near(line[3], end) && near(line[4], on_ground(&app, terrain, 40.0, 90.0)));
@@ -193,5 +201,9 @@ fn the_ghost_of_a_road_drawn_on_from_an_end_shows_the_road_it_carries_on() {
     app.update_road_ghost();
     let ghost = app.viewport.road_ghost.ghost().expect("a ghost");
     assert!(!ghost.pieces.is_empty());
-    assert_eq!(ghost.hides, vec![spline], "it shows the whole road carried on");
+    assert_eq!(
+        ghost.hides,
+        vec![spline],
+        "it shows the whole road carried on"
+    );
 }

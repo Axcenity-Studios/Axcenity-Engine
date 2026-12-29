@@ -1307,7 +1307,10 @@ impl EditorApp {
             &points[1..]
         };
         let old = drawn_points(&self.world, spline, &run);
-        let old_at: Vec<Vec3> = old.iter().filter_map(|&id| position(&self.world, id)).collect();
+        let old_at: Vec<Vec3> = old
+            .iter()
+            .filter_map(|&id| position(&self.world, id))
+            .collect();
         let took = if finish {
             points
                 .last()

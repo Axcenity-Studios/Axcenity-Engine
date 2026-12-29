@@ -2118,6 +2118,8 @@ fn seen_from_above(p: DVec3) -> DVec2 {
 struct Bend {
     beside: crate::paths::PavedBeside,
     line: Vec<Vec3>,
+    /// `line` in blocks, for its nearest point.
+    blocks: crate::plan_index::LineBlocks,
     /// Each mouth's middle and how far from it the bending reaches.
     mouths: Vec<(Vec2, f32)>,
 }
@@ -2139,6 +2141,7 @@ impl Bend {
             .collect();
         Bend {
             beside,
+            blocks: crate::plan_index::LineBlocks::new(&line),
             line,
             mouths,
         }
@@ -2153,7 +2156,8 @@ impl Bend {
         {
             return 0.0;
         }
-        let Some((_, y, segment, t)) = crate::elevation::nearest_on(&self.line, at) else {
+        let Some((_, y, segment, t)) = crate::plan_index::nearest_on(&self.line, &self.blocks, at)
+        else {
             return 0.0;
         };
         let (a, b) = (

@@ -360,10 +360,11 @@ pub fn paved_beside(world: &World, id: InstanceId) -> PavedBeside {
                 line.push(first);
             }
             beside.bigger.push(Bigger {
-                line,
                 half: other.settings.width / 2.0,
                 span: other.settings.level_span(),
                 reach: other.settings.span() + BLEND,
+                blocks: crate::plan_index::LineBlocks::new(&line),
+                line,
             });
         }
         let plan: Vec<_> = other.plan.iter().map(|&p| flat(p)).collect();

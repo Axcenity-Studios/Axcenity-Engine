@@ -199,8 +199,9 @@ impl GrassCache {
         world: &World,
         (terrain, instance): (InstanceId, &Instance),
         data: &Arc<TerrainData>,
-        placement: Placement,
-        assets: Option<&Assets>,
+        // Where it is, and the models of the parts on it (for their own
+        // pieces; `None` in tests without any).
+        (placement, assets): (Placement, Option<&Assets>),
         seen: &mut HashSet<InstanceId>,
         fields: &mut Vec<GrassField>,
     ) {
@@ -245,7 +246,10 @@ impl GrassCache {
             .into_iter()
             .filter(|part| {
                 part.outlines.iter().any(|o| {
-                    o.max.x >= corner.x && o.max.y >= corner.y && o.min.x <= far.x && o.min.y <= far.y
+                    o.max.x >= corner.x
+                        && o.max.y >= corner.y
+                        && o.min.x <= far.x
+                        && o.min.y <= far.y
                 })
             })
             .collect();
@@ -536,8 +540,7 @@ mod tests {
             world,
             (terrain, instance),
             &data,
-            placement,
-            None,
+            (placement, None),
             &mut HashSet::new(),
             &mut fields,
         );
