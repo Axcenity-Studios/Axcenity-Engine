@@ -2718,7 +2718,7 @@ impl Viewport {
             paint_selection_box(ui, rect, &screen, &occluders, selected, eye);
         }
         if play_camera.is_none() {
-            plants::paint_plant_boxes(ui, rect, &screen, world, assets, plants);
+            plants::paint_plant_boxes(ui, rect, &screen, world, assets, eye, plants);
         }
         if play_camera.is_none() {
             for member in others {

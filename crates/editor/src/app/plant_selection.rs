@@ -489,8 +489,10 @@ impl EditorApp {
             .iter()
             .filter(|plant| !plant.painted)
             .count();
-        let note = if from_rules == 0 {
+        let note = if from_rules == 0 && count == 1 {
             tr("Painted on the terrain. Drag it to move it along the ground, or press Delete.")
+        } else if from_rules == 0 {
+            tr("Painted on the terrain. Drag them to move them along the ground, or press Delete.")
         } else if count == 1 {
             tr(
                 "Placed by a scatter rule. Changing, moving or deleting it makes it the terrain's \

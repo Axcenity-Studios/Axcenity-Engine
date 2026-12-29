@@ -115,19 +115,22 @@ impl Viewport {
 }
 
 /// Up to this many selected plants each get their own blue box; more (a
-/// box over a wood) are tinted, with one outline round the ground they
-/// stand on, as 44 boxes over each other can't be read (2026-12-29 review).
+/// box over a wood) get a small ring on the ground under each, with one
+/// outline on the ground round them all, as 44 boxes over each other
+/// can't be read and see-through boxes hide the trees (2026-12-29 review).
 pub(super) const FEW_PLANT_BOXES: usize = 5;
 
-/// The selected plants: a blue box round each of a few, or a tint over
+/// The selected plants: a blue box round each of a few, or a ring under
 /// each of many (up to [`MAX_PLANT_BOXES`]) and one outline on the ground
-/// round them all.
+/// round them all. Ground lines a plant stands in front of are drawn
+/// faintly, so they stay on the ground behind the trees.
 pub(super) fn paint_plant_boxes(
     ui: &egui::Ui,
     rect: egui::Rect,
     screen: &Screen,
     world: &World,
     assets: &Assets,
+    eye: Vec3,
     plants: &[PlantRef],
 ) {
     if plants.is_empty() {
@@ -137,29 +140,22 @@ pub(super) fn paint_plant_boxes(
     let glow = egui::Stroke::new(SELECTION_WIDTH + 3.0, SELECTION_COLOR.gamma_multiply(0.25));
     let stroke = egui::Stroke::new(SELECTION_WIDTH, SELECTION_COLOR);
     let many = plants.len() > FEW_PLANT_BOXES;
-    let tint = SELECTION_COLOR.gamma_multiply(0.22);
-    let mut bases: Vec<(InstanceId, Vec3)> = Vec::new();
+    // Ground lines: each terrain's rings, then its outline.
+    let mut ground: Vec<(Vec3, Vec3)> = Vec::new();
+    let mut bases: Vec<(InstanceId, [f32; 2], f32)> = Vec::new();
     for plant in plants.iter().take(MAX_PLANT_BOXES) {
         let Some(transform) = axcenity_scene::plant_box(world, assets, plant) else {
             continue;
         };
         if many {
-            // The plant's box seen from here, filled faintly: a tint over
-            // the plant rather than its wire edges.
-            let corners: Vec<[f32; 2]> = axcenity_scene::box_edges(transform)
-                .into_iter()
-                .flat_map(|(a, b)| [a, b])
-                .filter_map(|corner| screen.point(corner))
-                .map(|at| [at.x, at.y])
-                .collect();
-            let hull: Vec<egui::Pos2> = convex_hull(corners)
-                .into_iter()
-                .map(|[x, y]| egui::pos2(x, y))
-                .collect();
-            if hull.len() >= 3 {
-                painter.add(egui::Shape::convex_polygon(hull, tint, egui::Stroke::NONE));
-            }
-            bases.push((plant.terrain, transform.w_axis.truncate()));
+            // A ring a little wider than the trunk, under the plant.
+            let width = transform
+                .x_axis
+                .truncate()
+                .length()
+                .max(transform.z_axis.truncate().length());
+            let at = transform.w_axis.truncate();
+            bases.push((plant.terrain, [at.x, at.z], (width * 0.2).clamp(0.5, 1.5)));
             continue;
         }
         let lines: Vec<_> = axcenity_scene::box_edges(transform)
@@ -173,24 +169,47 @@ pub(super) fn paint_plant_boxes(
             painter.line_segment(*line, stroke);
         }
     }
-    // One outline on each terrain's ground round the plants on it.
-    let mut terrains: Vec<InstanceId> = bases.iter().map(|(terrain, _)| *terrain).collect();
+    let mut terrains: Vec<InstanceId> = bases.iter().map(|(terrain, ..)| *terrain).collect();
     terrains.sort();
     terrains.dedup();
     for terrain in terrains {
-        let spots: Vec<[f32; 2]> = bases
-            .iter()
-            .filter(|(on, _)| *on == terrain)
-            .map(|(_, at)| [at.x, at.z])
-            .collect();
-        for line in ground_outline(world, terrain, &spots) {
-            if let Some(line) = screen.line(line.0, line.1) {
-                painter.line_segment(line, glow);
-                painter.line_segment(line, stroke);
-            }
+        let on: Vec<_> = bases.iter().filter(|(t, ..)| *t == terrain).collect();
+        for (_, [x, z], radius) in &on {
+            let ring: Vec<[f32; 2]> = (0..RING_PIECES)
+                .map(|i| {
+                    let turn = i as f32 / RING_PIECES as f32 * std::f32::consts::TAU;
+                    [x + radius * turn.cos(), z + radius * turn.sin()]
+                })
+                .collect();
+            ground.extend(ground_loop(world, terrain, &ring, 0.0));
         }
+        let spots: Vec<[f32; 2]> = on.iter().map(|(_, at, _)| *at).collect();
+        ground.extend(ground_outline(world, terrain, &spots));
+    }
+    if ground.is_empty() {
+        return;
+    }
+    let middles: Vec<Vec3> = ground.iter().map(|(a, b)| (*a + *b) * 0.5).collect();
+    let hidden = axcenity_scene::hidden_by_plants(world, assets, eye, &middles);
+    let faint = egui::Stroke::new(SELECTION_WIDTH * 0.75, SELECTION_COLOR.gamma_multiply(0.3));
+    let lines: Vec<_> = ground
+        .iter()
+        .zip(&hidden)
+        .filter_map(|(line, hidden)| Some((screen.line(line.0, line.1)?, *hidden)))
+        .collect();
+    for (line, _) in lines.iter().filter(|(_, hidden)| *hidden) {
+        painter.line_segment(*line, faint);
+    }
+    for (line, _) in lines.iter().filter(|(_, hidden)| !*hidden) {
+        painter.line_segment(*line, glow);
+    }
+    for (line, _) in lines.iter().filter(|(_, hidden)| !*hidden) {
+        painter.line_segment(*line, stroke);
     }
 }
+
+/// How many pieces the ring under each of many selected plants is drawn in.
+const RING_PIECES: usize = 12;
 
 /// How far the outline round many selected plants stands out from the
 /// outermost of them, in world units.
@@ -199,12 +218,6 @@ const OUTLINE_MARGIN: f32 = 2.5;
 /// The outline on `terrain`'s ground round the world X, Z `spots`, a
 /// little outside them, as short pieces that follow the ground.
 fn ground_outline(world: &World, terrain: InstanceId, spots: &[[f32; 2]]) -> Vec<(Vec3, Vec3)> {
-    let (Some(placement), Some(data)) = (
-        world.get(terrain).and_then(axcenity_terrain::Placement::of),
-        world.terrain(terrain),
-    ) else {
-        return Vec::new();
-    };
     let hull = convex_hull(spots.to_vec());
     if hull.is_empty() {
         return Vec::new();
@@ -240,6 +253,24 @@ fn ground_outline(world: &World, terrain: InstanceId, spots: &[[f32; 2]]) -> Vec
             })
             .collect()
     };
+    ground_loop(world, terrain, &corners, 1.5)
+}
+
+/// The closed loop through the world X, Z `corners` on `terrain`'s ground,
+/// a little over it: each side in pieces about `piece` units long (0 for
+/// one piece a side) that follow the ground.
+fn ground_loop(
+    world: &World,
+    terrain: InstanceId,
+    corners: &[[f32; 2]],
+    piece: f32,
+) -> Vec<(Vec3, Vec3)> {
+    let (Some(placement), Some(data)) = (
+        world.get(terrain).and_then(axcenity_terrain::Placement::of),
+        world.terrain(terrain),
+    ) else {
+        return Vec::new();
+    };
     let ground = |x: f32, z: f32| {
         placement
             .ground_y(data, x, z)
@@ -249,7 +280,11 @@ fn ground_outline(world: &World, terrain: InstanceId, spots: &[[f32; 2]]) -> Vec
     for (i, a) in corners.iter().enumerate() {
         let b = corners[(i + 1) % corners.len()];
         let length = ((b[0] - a[0]).powi(2) + (b[1] - a[1]).powi(2)).sqrt();
-        let steps = (length / 1.5).ceil().max(1.0) as usize;
+        let steps = if piece > 0.0 {
+            (length / piece).ceil().max(1.0) as usize
+        } else {
+            1
+        };
         let mut last = ground(a[0], a[1]);
         for step in 1..=steps {
             let t = step as f32 / steps as f32;
