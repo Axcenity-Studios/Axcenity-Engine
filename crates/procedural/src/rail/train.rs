@@ -559,6 +559,15 @@ impl Trains {
     }
 }
 
+/// A headlight's beam: how wide (degrees, edge to edge) and how bright.
+/// Lights fall off with the square of their distance in units, so a beam
+/// that reaches 20 to 40 m down the track, striking it at a slant, needs
+/// many times a lamp's brightness overhead (a streetlight's is 2 from
+/// 8 m up) to light it as well as a street is lit between its lamps: at
+/// 6 the track ahead stayed as dark as the night.
+pub(super) const HEADLIGHT_ANGLE: f64 = 28.0;
+pub(super) const HEADLIGHT_BRIGHTNESS: f64 = 60.0;
+
 /// A light's settings in a part of a car whose model's middle is
 /// `center`: at `at` (metres in the car's space), kept there as the part
 /// moves; a headlight's beam `toward` a way, a saloon light (`None`) all
@@ -573,11 +582,11 @@ fn light_properties(at: DVec3, center: Vec3, toward: Option<DVec3>) -> Vec<(&'st
     match toward {
         Some(toward) => properties.extend([
             ("Direction", Value::Vector3(vector3(toward.as_vec3()))),
-            ("Angle", Value::Number(24.0)),
+            ("Angle", Value::Number(HEADLIGHT_ANGLE)),
             ("ConeSoftness", Value::Number(0.5)),
-            ("Range", Value::Number(u(60.0))),
-            ("Brightness", Value::Number(6.0)),
-            ("Lumens", Value::Number(12_000.0)),
+            ("Range", Value::Number(u(70.0))),
+            ("Brightness", Value::Number(HEADLIGHT_BRIGHTNESS)),
+            ("Lumens", Value::Number(60_000.0)),
             ("Color", Value::Color3(Color3::new(1.0, 0.97, 0.9))),
         ]),
         None => properties.extend([
