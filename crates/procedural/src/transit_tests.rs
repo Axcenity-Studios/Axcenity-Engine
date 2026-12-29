@@ -393,8 +393,9 @@ fn a_click_calls_at_a_station_puts_a_new_one_or_says_why_not() {
     );
     assert!(
         matches!(
-            near,
-            Some(StationClick::Blocked(TooClose::NearStation { .. }))
+            &near,
+            Some(StationClick::Blocked { why: TooClose::NearStation { .. }, outline })
+                if !outline.is_empty()
         ),
         "{near:?}"
     );

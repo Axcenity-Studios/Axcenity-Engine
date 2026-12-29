@@ -68,7 +68,8 @@ pub struct LineView {
 pub struct StationGhost {
     /// The track spot it's for.
     pub spot: Vec3,
-    /// Its platforms' tops, as quads (blue if it fits, else orange).
+    /// Its platforms' tops, as quads (blue if it fits, else a faint
+    /// orange where it would have gone).
     pub outline: Vec<[Vec3; 4]>,
     pub fits: bool,
     /// What a click does, or why it can't.
@@ -348,7 +349,9 @@ pub fn paint(painter: &egui::Painter, screen: &Screen, input: &LineToolInput, vi
                     if let Some(corners) = corners {
                         painter.add(egui::Shape::convex_polygon(
                             corners,
-                            color.gamma_multiply(0.55),
+                            // A refused one is fainter: it's only where it
+                            // would have gone.
+                            color.gamma_multiply(if ghost.fits { 0.55 } else { 0.3 }),
                             Stroke::NONE,
                         ));
                     }

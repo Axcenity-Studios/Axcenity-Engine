@@ -189,7 +189,7 @@ fn station_ghost(spot: Vec3, next: usize, click: transit::StationClick) -> Stati
             true,
             tr_args("Click to add station {number} here", &[("number", &next)]),
         ),
-        transit::StationClick::Blocked(why) => {
+        transit::StationClick::Blocked { why, outline } => {
             let words = match why {
                 TooClose::NearEnd { .. } => tr(
                     "Too near the end of the track: a station needs 140 m of platform and 10 m of track past each end.",
@@ -205,7 +205,11 @@ fn station_ghost(spot: Vec3, next: usize, click: transit::StationClick) -> Stati
                 ),
                 TooClose::NoRailway => tr("No track here.").to_owned(),
             };
-            (Vec::new(), false, words)
+            let outline = outline
+                .iter()
+                .map(|quad| quad.map(|c| c.as_vec3()))
+                .collect();
+            (outline, false, words)
         }
     };
     StationGhost {
@@ -658,11 +662,15 @@ impl EditorApp {
             if playing {
                 ui.label(tr("Running. Press Stop to come back and change it."));
             } else {
+                // The one thing to press here, so it's filled.
+                let palette = theme::palette(ui.ctx());
                 if ui
-                    .add(egui::Button::new(theme::with_icon(
-                        icons::PLAY,
+                    .add(crate::widgets::button(
+                        crate::widgets::Role::Primary,
+                        Some(icons::PLAY),
                         tr("Play to watch it run"),
-                    )))
+                        &palette,
+                    ))
                     .clicked()
                 {
                     play = true;
