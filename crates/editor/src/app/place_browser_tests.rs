@@ -729,6 +729,8 @@ fn place_panel_pictures() {
     for (name, shelf, width, height) in [
         ("vehicles", Category::Vehicles, 560.0, 500.0),
         ("lamps", Category::Lights, 560.0, 900.0),
+        ("rocks", Category::Debris, 560.0, 1300.0),
+        ("plants", Category::Plants, 560.0, 2700.0),
         ("wide", Category::Roads, 560.0, 3300.0),
         ("narrow", Category::Roads, 270.0, 4000.0),
         ("trains", Category::Trains, 560.0, 700.0),
@@ -777,7 +779,19 @@ fn place_panel_pictures() {
                                 .piece_picture(ui.ctx(), item.piece)
                                 .is_none()
                     })
-                    .count(),
+                    .count()
+                    // A tree's is the Tree Studio gallery's.
+                    + super::super::place_plants::species()
+                        .iter()
+                        .filter(|(_, species)| {
+                            shelf == Category::Plants
+                                && app
+                                    .tree_studio
+                                    .gallery
+                                    .picture(&crate::tree_studio::Subject::Species(*species))
+                                    .is_none()
+                        })
+                        .count(),
             );
         };
         let started = std::time::Instant::now();
@@ -924,7 +938,10 @@ fn a_plants_tile_stands_a_tree_of_its_species_where_clicked() {
     };
     let shown = browser.shown();
     assert_eq!(
-        shown.iter().map(|(section, _)| section.as_str()).collect::<Vec<_>>(),
+        shown
+            .iter()
+            .map(|(section, _)| section.as_str())
+            .collect::<Vec<_>>(),
         ["Trees", "Shrubs", "Palms and desert plants"]
     );
     let listed: usize = shown.iter().map(|(_, items)| items.len()).sum();
@@ -939,7 +956,11 @@ fn a_plants_tile_stands_a_tree_of_its_species_where_clicked() {
     let ctx = egui::Context::default();
     app.arm_piece("tree:Boxwood");
     app.update_place_ghost();
-    let ghost = app.viewport.ghost.ghost().expect("a stand-in under the mouse");
+    let ghost = app
+        .viewport
+        .ghost
+        .ghost()
+        .expect("a stand-in under the mouse");
     assert!(!ghost.pieces.is_empty());
     app.place_armed_piece(&ctx);
     assert_eq!(app.history.undo_label(), Some("Insert Boxwood"));
@@ -950,11 +971,17 @@ fn a_plants_tile_stands_a_tree_of_its_species_where_clicked() {
     let Some(Value::String(mesh_id)) = get("MeshId") else {
         panic!("a model");
     };
-    assert!(folder.join(&mesh_id).exists(), "{mesh_id} grown into the project");
+    assert!(
+        folder.join(&mesh_id).exists(),
+        "{mesh_id} grown into the project"
+    );
     let (Some(Value::Vector3(at)), Some(Value::Vector3(size))) = (get("Position"), get("Size"))
     else {
         panic!("placed");
     };
     assert!((at.x - foot.x).abs() < 1e-3 && (at.z - foot.z).abs() < 1e-3);
-    assert!((at.y - size.y / 2.0).abs() < 1e-3, "standing on the floor: {at:?}");
+    assert!(
+        (at.y - size.y / 2.0).abs() < 1e-3,
+        "standing on the floor: {at:?}"
+    );
 }

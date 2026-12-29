@@ -278,7 +278,10 @@ fn cache_file(cache: &Path, (root, path): &Key) -> Option<PathBuf> {
         // A street kit piece: what it's made of, so a piece made
         // differently in a newer engine is drawn again.
         let fixture = axcenity_procedural::street_kit::make(piece)?;
-        format!("street piece, framed\n{piece}\n{}", piece_summary(&fixture))
+        format!(
+            "street piece, from the front\n{piece}\n{}",
+            piece_summary(&fixture)
+        )
     } else if let Some(name) = path.strip_prefix(look::VEHICLE) {
         // A built-in vehicle: its model files, so one made differently in
         // a newer engine is drawn again.
@@ -288,7 +291,7 @@ fn cache_file(cache: &Path, (root, path): &Key) -> Option<PathBuf> {
         for file in axcenity_procedural::vehicles::place::plain_files(&vehicle) {
             file.hash(&mut hasher);
         }
-        format!("vehicle\n{name}\n{:x}", hasher.finish())
+        format!("vehicle, from the front\n{name}\n{:x}", hasher.finish())
     } else if let Some(name) = path.strip_prefix(look::DEBRIS) {
         // A Rocks and wood kind: its recipe, as the picture makes it.
         let kind = axcenity_procedural::debris::Kind::ALL
@@ -526,10 +529,13 @@ impl Painter {
         }
         viewer.set_floor(false);
         viewer.set_sky(false);
-        if let Some((low, high)) = subject.picture_box() {
+        if let Some(view) = subject.picture_view() {
             // Framed on the part that tells it apart, so not moved in on
             // what's drawn (that starts again from the whole box).
-            viewer.frame_box(low, high);
+            match view.turn {
+                Some((yaw, pitch)) => viewer.frame_box_from(view.low, view.high, yaw, pitch),
+                None => viewer.frame_box(view.low, view.high),
+            }
             return Ok((self.draw(&viewer.draw_list(assets))?, None));
         }
         // A prefab's models: read now, so the picture has them (a frame
