@@ -28,6 +28,12 @@ fn doc_tabs() -> Rect {
     Rect::from_min_max(pos2(0.0, 142.0), pos2(1248.0, 166.0))
 }
 
+/// The bar along the bottom of the Scene View (the Terrain Studio's steps
+/// and their tools, the floor plan's).
+fn scene_bar() -> Rect {
+    Rect::from_min_max(pos2(0.0, 700.0), pos2(1248.0, 900.0))
+}
+
 /// The left half of the window, where a tab's own toolbar and palette are.
 fn left() -> Rect {
     Rect::from_min_max(pos2(0.0, 140.0), pos2(640.0, 900.0))
@@ -867,10 +873,10 @@ fn terrain(flow: &FlowFn, nothing: &dyn Fn() -> Box<dyn Fn(&mut EditorApp)>) {
             f.shot(
                 "tabs",
                 &[
-                    In("Land", side()),
-                    In("Ground", side()),
-                    In("Plants", side()),
-                    In("Water", side()),
+                    In("Land", scene_bar()),
+                    In("Ground", scene_bar()),
+                    In("Plants", scene_bar()),
+                    In("Water", scene_bar()),
                 ],
             );
             f.app.terrain.pick(Some(TerrainTool::Generate));

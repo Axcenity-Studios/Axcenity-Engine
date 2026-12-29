@@ -245,57 +245,26 @@ fn an_open_layer_and_its_texture_menu_snapshot() {
     );
 }
 
-/// A wide panel names the tools beside their icons; a narrow one keeps
-/// the icons (names on hover), so it still fits a 260-point column.
+/// The panel shows the step and the held tool's name over its options,
+/// but not the steps or a row of tools: those are in the Scene View's bar
+/// only (2026-12-29: everything was in both, "too many places to look").
 #[test]
-fn a_wide_panel_names_its_tools() {
-    let mut world = World::new();
-    let terrain = world.create(ClassName::Terrain).unwrap();
-    world.set_parent(terrain, Some(world.workspace())).unwrap();
-    let names_drawn = |width: f32| {
-        let ctx = crate::theme::test_context();
-        let mut studio = TerrainStudio::default();
-        let mut output = None;
-        for _ in 0..2 {
-            let input = egui::RawInput {
-                screen_rect: Some(egui::Rect::from_min_size(
-                    egui::Pos2::ZERO,
-                    egui::vec2(width, 900.0),
-                )),
-                ..Default::default()
-            };
-            output = Some(crate::theme::run(&ctx, input, |ui| {
-                egui::CentralPanel::default().show(ui, |ui| {
-                    studio.show(
-                        ui,
-                        &StudioContext {
-                            world: &world,
-                            selected: None,
-                            editing: true,
-                            time: 0.0,
-                            textures: &[],
-                            pictures: &HashMap::new(),
-                            world_presets: &[],
-                        },
-                    );
-                });
-            }));
-        }
-        fn walk(shape: &egui::Shape, found: &mut Vec<String>) {
-            match shape {
-                egui::Shape::Text(text) => found.push(text.galley.text().to_owned()),
-                egui::Shape::Vec(shapes) => shapes.iter().for_each(|s| walk(s, found)),
-                _ => {}
-            }
-        }
-        let mut found = Vec::new();
-        for clipped in &output.unwrap().shapes {
-            walk(&clipped.shape, &mut found);
-        }
-        found.iter().any(|text| text.contains("Raise / Lower"))
-    };
-    assert!(names_drawn(600.0));
-    assert!(!names_drawn(260.0));
+fn the_panel_is_the_held_tools_options_without_a_second_row_of_tools() {
+    let (world, _) = layered_terrain();
+    let ctx = crate::theme::test_context();
+    let mut studio = TerrainStudio::default();
+    studio.pick(Some(TerrainTool::Smooth));
+    let mut texts = Vec::new();
+    for _ in 0..2 {
+        texts = frame(&ctx, &world, None, &mut studio, 600.0, Vec::new());
+    }
+    let count = |name: &str| texts.iter().filter(|(t, _)| t.ends_with(name)).count();
+    assert_eq!(count(" Land"), 1, "the step, once: {texts:?}");
+    assert_eq!(count("Smooth"), 1, "the held tool's name");
+    for other in ["Raise / Lower", "Holes", "Generate", " Ground", " Water"] {
+        assert_eq!(count(other), 0, "{other} isn't in the panel");
+    }
+    assert!(count("Strength") > 0, "its options");
 }
 
 /// The texts drawn by the panel at 260 points wide with `selected`.
@@ -480,64 +449,17 @@ fn a_picked_tool_shows_its_tab_and_a_tab_picks_its_last_tool_again() {
 }
 
 #[test]
-fn clicking_a_tab_shows_it_and_picks_its_last_tool() {
-    let (world, _) = layered_terrain();
-    let ctx = crate::theme::test_context();
-    let mut studio = TerrainStudio::default();
-    studio.pick(Some(TerrainTool::Coast));
-    studio.pick(Some(TerrainTool::Smooth));
-    let mut texts = Vec::new();
-    for _ in 0..2 {
-        texts = frame(&ctx, &world, None, &mut studio, 260.0, Vec::new());
-    }
-    let (_, rect) = texts
-        .iter()
-        .find(|(text, _)| text.starts_with("4 ") && text.ends_with(" Water"))
-        .expect("the Water step is drawn")
-        .clone();
-    let at = rect.center();
-    let click = |pressed| egui::Event::PointerButton {
-        pos: at,
-        button: egui::PointerButton::Primary,
-        pressed,
-        modifiers: egui::Modifiers::NONE,
-    };
-    let moved = vec![egui::Event::PointerMoved(at)];
-    frame(&ctx, &world, None, &mut studio, 260.0, moved);
-    frame(&ctx, &world, None, &mut studio, 260.0, vec![click(true)]);
-    frame(&ctx, &world, None, &mut studio, 260.0, vec![click(false)]);
-    assert_eq!(studio.tab(), StudioTab::Water);
-    assert_eq!(studio.tool, Some(TerrainTool::Coast));
-}
-
-#[test]
 fn each_section_is_drawn_under_its_tab_only() {
     let (world, _) = layered_terrain();
-    // The sections' titles (and Layers' Add layer), and each tab's tools'
-    // names, which a wide panel shows.
+    // Each step's own sections' titles (and Layers' buttons).
+
     let sections: [(StudioTab, &[&str]); 4] = [
-        (
-            StudioTab::Land,
-            &[
-                "Raise / Lower",
-                "Holes",
-                "Generate",
-                "Masks",
-                "Terrain data",
-                "New ground",
-            ],
-        ),
-        (StudioTab::Ground, &["Auto Materials", "Add layer", "Clear painted"]),
+        (StudioTab::Land, &["Tiles", "Terrain data"]),
+        (StudioTab::Ground, &["Add layer", "Clear painted"]),
         (StudioTab::Plants, &["Biomes", "Scatter Rules"]),
-        // "Water" alone is the Water brush's name, on its own step only.
         (
             StudioTab::Water,
-            &[
-                "River",
-                "Coast",
-                "Fill the hollows",
-                "Roads are in Transport",
-            ],
+            &["Fill the hollows", "Roads are in Transport"],
         ),
     ];
     for (tab, own) in sections {
@@ -669,6 +591,12 @@ fn the_tiles_section_adds_a_tile_on_a_free_side_only() {
         }
         (actions, texts)
     };
+    // Tiles starts folded: open it, and let it finish opening (each frame
+    // is a sixtieth of a second, and its grid is measured on the first).
+    click(&ctx, &world, &mut studio, "Tiles");
+    for _ in 0..10 {
+        frame_actions(&ctx, &world, &mut studio, Vec::new());
+    }
     let (actions, texts) = click(&ctx, &world, &mut studio, "+X");
     assert!(
         texts.iter().any(|(text, _)| text.contains("One tile")),

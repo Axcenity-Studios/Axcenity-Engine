@@ -1,8 +1,9 @@
 //! The Terrain Studio's four steps, in the order a landscape is made: Land
 //! (its shape), Ground (what it's covered with), Plants, and Water. Each
-//! holds a row of tools and the sections that go with them, and the steps
-//! and the shown step's tools are also in the Scene View's bar, as the
-//! floor plan's are (`app/terrain_pill.rs`). Before 2026-12-29 they were
+//! holds a row of tools and the sections that go with them. The steps and
+//! the shown step's tools are in the Scene View's bar, as the floor plan's
+//! are (`app/terrain_pill.rs`); the panel shows the step's sections and the
+//! held tool's options. Before 2026-12-29 they were
 //! three tabs, Sculpt, Materials and Terrain, with Generate on the last
 //! one, after the brushes that shape what it makes (Paul: "lack of clarity
 //! behind the tools").
@@ -220,29 +221,5 @@ impl TerrainStudio {
         }
         let index = self.tab().index();
         ctx.data_mut(|data| data.insert_persisted(memory, index));
-    }
-
-    /// The steps across the panel: 1 Land, 2 Ground, 3 Plants, 4 Water,
-    /// the same chips as the Scene View's bar.
-    pub(super) fn tab_strip(&mut self, ui: &mut egui::Ui) {
-        let shown = self.tab();
-        let mut picked = None;
-        ui.horizontal_wrapped(|ui| {
-            for tab in StudioTab::ALL {
-                if crate::widgets::chip(
-                    ui,
-                    &format!("{} {} {}", tab.number(), tab.icon(), tab.label()),
-                    tab == shown,
-                )
-                .on_hover_text(tab.tip())
-                .clicked()
-                {
-                    picked = Some(tab);
-                }
-            }
-        });
-        if let Some(tab) = picked {
-            self.switch_tab(tab);
-        }
     }
 }

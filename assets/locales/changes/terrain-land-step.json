@@ -7,7 +7,6 @@
     "Hill height": "Hügelhöhe",
     "Hill size": "Hügelgröße",
     "How far across a hill is: bigger makes fewer, broader hills.": "Wie breit ein Hügel ist: größer ergibt weniger, breitere Hügel.",
-    "How high the hills rise above the valleys, as part of the terrain's height.": "Wie hoch die Hügel über die Täler ragen, als Anteil der Terrainhöhe.",
     "Keeps this terrain's own layers, biomes and plants": "Behält die eigenen Ebenen, Biome und Pflanzen dieses Terrains",
     "Keeps this terrain's shape and replaces its layers, biomes and scatter rules (and water) with the picked world's, as one undo step": "Behält die Form dieses Terrains und ersetzt seine Ebenen, Biome und Streuregeln (und das Wasser) durch die der gewählten Welt, als ein Rückgängig-Schritt",
     "Land": "Land",
@@ -24,7 +23,6 @@
     "Roads are in Transport": "Straßen findest du unter Verkehr",
     "Roads are in Transport, on the left.": "Straßen findest du links unter Verkehr.",
     "Size, result and presets": "Größe, Ergebnis und Vorlagen",
-    "Smooth slopes at 0, broken rocky ground at 1.": "Glatte Hänge bei 0, zerklüfteter, felsiger Boden bei 1.",
     "Step 1: make a landscape, then shape it with the brushes": "Schritt 1: Erstelle eine Landschaft und forme sie dann mit den Pinseln",
     "Step 2: grass, rock, sand and snow on the ground": "Schritt 2: Gras, Fels, Sand und Schnee auf dem Boden",
     "Step 3: grass, trees and bushes": "Schritt 3: Gras, Bäume und Büsche",
@@ -36,7 +34,11 @@
     "Use this landscape also puts in {name}'s ground, plants and water.": "„Diese Landschaft verwenden“ setzt auch den Boden, die Pflanzen und das Wasser von {name} ein.",
     "Use this landscape or Cancel first: the brushes shape the ground you keep.": "Erst „Diese Landschaft verwenden“ oder „Abbrechen“: Die Pinsel formen den Boden, den du behältst.",
     "With its own ground, plants and water.": "Mit eigenem Boden, eigenen Pflanzen und eigenem Wasser.",
-    "Pick a landscape by its picture, then adjust it. The view shows it as you change it.": "Wähle eine Landschaft anhand ihres Bildes und passe sie dann an. Die Ansicht zeigt sie, während du sie änderst."
+    "Pick a landscape by its picture, then adjust it. The view shows it as you change it.": "Wähle eine Landschaft anhand ihres Bildes und passe sie dann an. Die Ansicht zeigt sie, während du sie änderst.",
+    "How high the hills rise above the valleys.": "Wie hoch die Hügel über die Täler ragen.",
+    "Smooth slopes at 0%, broken rocky ground at 100%.": "Glatte Hänge bei 0 %, zerklüfteter, felsiger Boden bei 100 %.",
+    "The steps and their tools are in the bar along the bottom of the Scene View.": "Die Schritte und ihre Werkzeuge sind in der Leiste am unteren Rand der Szenenansicht.",
+    "Lake": "See"
   },
   "es": {
     "Adjust": "Ajustar",
@@ -46,7 +48,6 @@
     "Hill height": "Altura de las colinas",
     "Hill size": "Tamaño de las colinas",
     "How far across a hill is: bigger makes fewer, broader hills.": "Qué tan ancha es una colina: más grande da menos colinas, más amplias.",
-    "How high the hills rise above the valleys, as part of the terrain's height.": "Cuánto se elevan las colinas sobre los valles, como parte de la altura del terreno.",
     "Keeps this terrain's own layers, biomes and plants": "Conserva las capas, biomas y plantas propias de este terreno",
     "Keeps this terrain's shape and replaces its layers, biomes and scatter rules (and water) with the picked world's, as one undo step": "Conserva la forma de este terreno y reemplaza sus capas, biomas y reglas de dispersión (y el agua) por las del mundo elegido, como un solo paso de deshacer",
     "Land": "Tierra",
@@ -63,7 +64,6 @@
     "Roads are in Transport": "Las carreteras están en Transporte",
     "Roads are in Transport, on the left.": "Las carreteras están en Transporte, a la izquierda.",
     "Size, result and presets": "Tamaño, resultado y preajustes",
-    "Smooth slopes at 0, broken rocky ground at 1.": "Pendientes suaves en 0, suelo roto y rocoso en 1.",
     "Step 1: make a landscape, then shape it with the brushes": "Paso 1: crea un paisaje y luego dale forma con los pinceles",
     "Step 2: grass, rock, sand and snow on the ground": "Paso 2: hierba, roca, arena y nieve en el suelo",
     "Step 3: grass, trees and bushes": "Paso 3: hierba, árboles y arbustos",
@@ -75,7 +75,11 @@
     "Use this landscape also puts in {name}'s ground, plants and water.": "Usar este paisaje también pone el suelo, las plantas y el agua de {name}.",
     "Use this landscape or Cancel first: the brushes shape the ground you keep.": "Primero usa este paisaje o cancela: los pinceles dan forma al suelo que conservas.",
     "With its own ground, plants and water.": "Con su propio suelo, plantas y agua.",
-    "Pick a landscape by its picture, then adjust it. The view shows it as you change it.": "Elige un paisaje por su imagen y luego ajústalo. La vista lo muestra mientras lo cambias."
+    "Pick a landscape by its picture, then adjust it. The view shows it as you change it.": "Elige un paisaje por su imagen y luego ajústalo. La vista lo muestra mientras lo cambias.",
+    "How high the hills rise above the valleys.": "Cuánto se elevan las colinas sobre los valles.",
+    "Smooth slopes at 0%, broken rocky ground at 100%.": "Pendientes suaves al 0 %, suelo roto y rocoso al 100 %.",
+    "The steps and their tools are in the bar along the bottom of the Scene View.": "Los pasos y sus herramientas están en la barra de la parte inferior de la Vista de escena.",
+    "Lake": "Lago"
   },
   "fr": {
     "Adjust": "Ajuster",
@@ -85,7 +89,6 @@
     "Hill height": "Hauteur des collines",
     "Hill size": "Taille des collines",
     "How far across a hill is: bigger makes fewer, broader hills.": "Largeur d'une colline : plus grand donne moins de collines, plus larges.",
-    "How high the hills rise above the valleys, as part of the terrain's height.": "Hauteur des collines au-dessus des vallées, en part de la hauteur du terrain.",
     "Keeps this terrain's own layers, biomes and plants": "Garde les couches, biomes et plantes propres à ce terrain",
     "Keeps this terrain's shape and replaces its layers, biomes and scatter rules (and water) with the picked world's, as one undo step": "Garde la forme de ce terrain et remplace ses couches, biomes et règles de dispersion (et l'eau) par ceux du monde choisi, en une seule étape d'annulation",
     "Land": "Terrain",
@@ -102,7 +105,6 @@
     "Roads are in Transport": "Les routes sont dans Transport",
     "Roads are in Transport, on the left.": "Les routes sont dans Transport, à gauche.",
     "Size, result and presets": "Taille, résultat et préréglages",
-    "Smooth slopes at 0, broken rocky ground at 1.": "Pentes douces à 0, sol accidenté et rocheux à 1.",
     "Step 1: make a landscape, then shape it with the brushes": "Étape 1 : créez un paysage, puis façonnez-le avec les pinceaux",
     "Step 2: grass, rock, sand and snow on the ground": "Étape 2 : herbe, roche, sable et neige au sol",
     "Step 3: grass, trees and bushes": "Étape 3 : herbe, arbres et buissons",
@@ -114,7 +116,11 @@
     "Use this landscape also puts in {name}'s ground, plants and water.": "Utiliser ce paysage ajoute aussi le sol, les plantes et l'eau de {name}.",
     "Use this landscape or Cancel first: the brushes shape the ground you keep.": "Utilisez d'abord ce paysage ou annulez : les pinceaux façonnent le sol que vous gardez.",
     "With its own ground, plants and water.": "Avec son propre sol, ses plantes et son eau.",
-    "Pick a landscape by its picture, then adjust it. The view shows it as you change it.": "Choisissez un paysage d'après son image, puis ajustez-le. La vue le montre pendant que vous le modifiez."
+    "Pick a landscape by its picture, then adjust it. The view shows it as you change it.": "Choisissez un paysage d'après son image, puis ajustez-le. La vue le montre pendant que vous le modifiez.",
+    "How high the hills rise above the valleys.": "Hauteur des collines au-dessus des vallées.",
+    "Smooth slopes at 0%, broken rocky ground at 100%.": "Pentes douces à 0 %, sol accidenté et rocheux à 100 %.",
+    "The steps and their tools are in the bar along the bottom of the Scene View.": "Les étapes et leurs outils sont dans la barre en bas de la Vue de la scène.",
+    "Lake": "Lac"
   },
   "it": {
     "Adjust": "Regola",
@@ -124,7 +130,6 @@
     "Hill height": "Altezza delle colline",
     "Hill size": "Grandezza delle colline",
     "How far across a hill is: bigger makes fewer, broader hills.": "Quanto è larga una collina: più grande dà meno colline, più ampie.",
-    "How high the hills rise above the valleys, as part of the terrain's height.": "Quanto si alzano le colline sopra le valli, come parte dell'altezza del terreno.",
     "Keeps this terrain's own layers, biomes and plants": "Mantiene i livelli, i biomi e le piante propri di questo terreno",
     "Keeps this terrain's shape and replaces its layers, biomes and scatter rules (and water) with the picked world's, as one undo step": "Mantiene la forma di questo terreno e sostituisce livelli, biomi e regole di dispersione (e l'acqua) con quelli del mondo scelto, in un solo passo di annullamento",
     "Land": "Terreno",
@@ -141,7 +146,6 @@
     "Roads are in Transport": "Le strade sono in Trasporti",
     "Roads are in Transport, on the left.": "Le strade sono in Trasporti, a sinistra.",
     "Size, result and presets": "Dimensioni, risultato e preset",
-    "Smooth slopes at 0, broken rocky ground at 1.": "Pendii lisci a 0, suolo roccioso e frastagliato a 1.",
     "Step 1: make a landscape, then shape it with the brushes": "Passo 1: crea un paesaggio, poi modellalo con i pennelli",
     "Step 2: grass, rock, sand and snow on the ground": "Passo 2: erba, roccia, sabbia e neve sul suolo",
     "Step 3: grass, trees and bushes": "Passo 3: erba, alberi e cespugli",
@@ -153,7 +157,11 @@
     "Use this landscape also puts in {name}'s ground, plants and water.": "Usa questo paesaggio aggiunge anche il suolo, le piante e l'acqua di {name}.",
     "Use this landscape or Cancel first: the brushes shape the ground you keep.": "Prima usa questo paesaggio o annulla: i pennelli modellano il suolo che tieni.",
     "With its own ground, plants and water.": "Con il proprio suolo, piante e acqua.",
-    "Pick a landscape by its picture, then adjust it. The view shows it as you change it.": "Scegli un paesaggio dalla sua immagine, poi regolalo. La vista lo mostra mentre lo cambi."
+    "Pick a landscape by its picture, then adjust it. The view shows it as you change it.": "Scegli un paesaggio dalla sua immagine, poi regolalo. La vista lo mostra mentre lo cambi.",
+    "How high the hills rise above the valleys.": "Quanto si alzano le colline sopra le valli.",
+    "Smooth slopes at 0%, broken rocky ground at 100%.": "Pendii lisci allo 0%, suolo roccioso e frastagliato al 100%.",
+    "The steps and their tools are in the bar along the bottom of the Scene View.": "I passi e i loro strumenti sono nella barra in basso nella Vista scena.",
+    "Lake": "Lago"
   },
   "ja": {
     "Adjust": "調整",
@@ -163,7 +171,6 @@
     "Hill height": "丘の高さ",
     "Hill size": "丘の大きさ",
     "How far across a hill is: bigger makes fewer, broader hills.": "丘の幅: 大きくすると、少なく広い丘になります。",
-    "How high the hills rise above the valleys, as part of the terrain's height.": "谷に対して丘がどれだけ高くなるか (テレインの高さに対する割合)。",
     "Keeps this terrain's own layers, biomes and plants": "このテレインのレイヤー、バイオーム、植物をそのまま残します",
     "Keeps this terrain's shape and replaces its layers, biomes and scatter rules (and water) with the picked world's, as one undo step": "このテレインの形を残し、レイヤー、バイオーム、散布ルール (と水) を選んだワールドのものに置き換えます (1 回で元に戻せます)",
     "Land": "土地",
@@ -180,7 +187,6 @@
     "Roads are in Transport": "道路は「交通」にあります",
     "Roads are in Transport, on the left.": "道路は左の「交通」にあります。",
     "Size, result and presets": "サイズ、結果、プリセット",
-    "Smooth slopes at 0, broken rocky ground at 1.": "0 でなめらかな斜面、1 で荒れた岩の地面。",
     "Step 1: make a landscape, then shape it with the brushes": "ステップ 1: 地形を作り、ブラシで形を整えます",
     "Step 2: grass, rock, sand and snow on the ground": "ステップ 2: 地面の草、岩、砂、雪",
     "Step 3: grass, trees and bushes": "ステップ 3: 草、木、低木",
@@ -192,7 +198,11 @@
     "Use this landscape also puts in {name}'s ground, plants and water.": "「この地形を使う」で {name} の地面、植物、水も入ります。",
     "Use this landscape or Cancel first: the brushes shape the ground you keep.": "先に「この地形を使う」か「キャンセル」を押してください。ブラシは残す地面を形づくります。",
     "With its own ground, plants and water.": "独自の地面、植物、水付き。",
-    "Pick a landscape by its picture, then adjust it. The view shows it as you change it.": "画像から地形を選び、調整します。変更するとビューに表示されます。"
+    "Pick a landscape by its picture, then adjust it. The view shows it as you change it.": "画像から地形を選び、調整します。変更するとビューに表示されます。",
+    "How high the hills rise above the valleys.": "谷に対して丘がどれだけ高くなるか。",
+    "Smooth slopes at 0%, broken rocky ground at 100%.": "0% でなめらかな斜面、100% で荒れた岩の地面。",
+    "The steps and their tools are in the bar along the bottom of the Scene View.": "ステップとそのツールはシーンビュー下部のバーにあります。",
+    "Lake": "湖"
   },
   "ko": {
     "Adjust": "조정",
@@ -202,7 +212,6 @@
     "Hill height": "언덕 높이",
     "Hill size": "언덕 크기",
     "How far across a hill is: bigger makes fewer, broader hills.": "언덕의 폭: 클수록 언덕이 적고 넓어집니다.",
-    "How high the hills rise above the valleys, as part of the terrain's height.": "언덕이 골짜기보다 얼마나 높이 솟는지 (테레인 높이에 대한 비율).",
     "Keeps this terrain's own layers, biomes and plants": "이 테레인의 레이어, 바이옴, 식물을 그대로 둡니다",
     "Keeps this terrain's shape and replaces its layers, biomes and scatter rules (and water) with the picked world's, as one undo step": "이 테레인의 모양은 두고 레이어, 바이옴, 분산 규칙 (과 물)을 고른 월드의 것으로 바꿉니다 (한 번에 실행 취소)",
     "Land": "땅",
@@ -219,7 +228,6 @@
     "Roads are in Transport": "도로는 교통에 있습니다",
     "Roads are in Transport, on the left.": "도로는 왼쪽의 교통에 있습니다.",
     "Size, result and presets": "크기, 결과, 프리셋",
-    "Smooth slopes at 0, broken rocky ground at 1.": "0이면 매끄러운 경사, 1이면 거친 바위 땅.",
     "Step 1: make a landscape, then shape it with the brushes": "1단계: 지형을 만든 다음 브러시로 다듬습니다",
     "Step 2: grass, rock, sand and snow on the ground": "2단계: 땅의 풀, 바위, 모래, 눈",
     "Step 3: grass, trees and bushes": "3단계: 풀, 나무, 덤불",
@@ -231,7 +239,11 @@
     "Use this landscape also puts in {name}'s ground, plants and water.": "이 지형 사용을 누르면 {name}의 땅, 식물, 물도 들어갑니다.",
     "Use this landscape or Cancel first: the brushes shape the ground you keep.": "먼저 이 지형 사용 또는 취소를 누르세요. 브러시는 남길 땅을 다듬습니다.",
     "With its own ground, plants and water.": "고유한 땅, 식물, 물 포함.",
-    "Pick a landscape by its picture, then adjust it. The view shows it as you change it.": "그림을 보고 지형을 고른 뒤 조정하세요. 바꾸는 대로 뷰에 보입니다."
+    "Pick a landscape by its picture, then adjust it. The view shows it as you change it.": "그림을 보고 지형을 고른 뒤 조정하세요. 바꾸는 대로 뷰에 보입니다.",
+    "How high the hills rise above the valleys.": "언덕이 골짜기보다 얼마나 높이 솟는지.",
+    "Smooth slopes at 0%, broken rocky ground at 100%.": "0%면 매끄러운 경사, 100%면 거친 바위 땅.",
+    "The steps and their tools are in the bar along the bottom of the Scene View.": "단계와 그 도구는 씬 뷰 아래쪽 막대에 있습니다.",
+    "Lake": "호수"
   },
   "pl": {
     "Adjust": "Dostosuj",
@@ -241,7 +253,6 @@
     "Hill height": "Wysokość wzgórz",
     "Hill size": "Wielkość wzgórz",
     "How far across a hill is: bigger makes fewer, broader hills.": "Jak szerokie jest wzgórze: większe daje mniej, szerszych wzgórz.",
-    "How high the hills rise above the valleys, as part of the terrain's height.": "Jak wysoko wzgórza wznoszą się nad doliny, jako część wysokości terenu.",
     "Keeps this terrain's own layers, biomes and plants": "Zachowuje własne warstwy, biomy i rośliny tego terenu",
     "Keeps this terrain's shape and replaces its layers, biomes and scatter rules (and water) with the picked world's, as one undo step": "Zachowuje kształt tego terenu i zastępuje jego warstwy, biomy i reguły rozmieszczania (oraz wodę) tymi z wybranego świata, jako jeden krok cofania",
     "Land": "Teren",
@@ -258,7 +269,6 @@
     "Roads are in Transport": "Drogi są w Transporcie",
     "Roads are in Transport, on the left.": "Drogi są w Transporcie, po lewej.",
     "Size, result and presets": "Rozmiar, wynik i ustawienia wstępne",
-    "Smooth slopes at 0, broken rocky ground at 1.": "Gładkie stoki przy 0, poszarpany, skalisty grunt przy 1.",
     "Step 1: make a landscape, then shape it with the brushes": "Krok 1: utwórz krajobraz, a potem kształtuj go pędzlami",
     "Step 2: grass, rock, sand and snow on the ground": "Krok 2: trawa, skała, piasek i śnieg na gruncie",
     "Step 3: grass, trees and bushes": "Krok 3: trawa, drzewa i krzewy",
@@ -270,7 +280,11 @@
     "Use this landscape also puts in {name}'s ground, plants and water.": "Użyj tego krajobrazu dodaje też grunt, rośliny i wodę z {name}.",
     "Use this landscape or Cancel first: the brushes shape the ground you keep.": "Najpierw użyj tego krajobrazu albo anuluj: pędzle kształtują grunt, który zostaje.",
     "With its own ground, plants and water.": "Z własnym gruntem, roślinami i wodą.",
-    "Pick a landscape by its picture, then adjust it. The view shows it as you change it.": "Wybierz krajobraz po obrazku, a potem go dostosuj. Widok pokazuje go, gdy go zmieniasz."
+    "Pick a landscape by its picture, then adjust it. The view shows it as you change it.": "Wybierz krajobraz po obrazku, a potem go dostosuj. Widok pokazuje go, gdy go zmieniasz.",
+    "How high the hills rise above the valleys.": "Jak wysoko wzgórza wznoszą się nad doliny.",
+    "Smooth slopes at 0%, broken rocky ground at 100%.": "Gładkie stoki przy 0%, poszarpany, skalisty grunt przy 100%.",
+    "The steps and their tools are in the bar along the bottom of the Scene View.": "Kroki i ich narzędzia są na pasku u dołu Widoku sceny.",
+    "Lake": "Jezioro"
   },
   "pt-BR": {
     "Adjust": "Ajustar",
@@ -280,7 +294,6 @@
     "Hill height": "Altura das colinas",
     "Hill size": "Tamanho das colinas",
     "How far across a hill is: bigger makes fewer, broader hills.": "Qual a largura de uma colina: maior dá menos colinas, mais largas.",
-    "How high the hills rise above the valleys, as part of the terrain's height.": "Quanto as colinas sobem acima dos vales, como parte da altura do terreno.",
     "Keeps this terrain's own layers, biomes and plants": "Mantém as camadas, biomas e plantas próprios deste terreno",
     "Keeps this terrain's shape and replaces its layers, biomes and scatter rules (and water) with the picked world's, as one undo step": "Mantém a forma deste terreno e substitui suas camadas, biomas e regras de dispersão (e a água) pelas do mundo escolhido, como um só passo de desfazer",
     "Land": "Terra",
@@ -297,7 +310,6 @@
     "Roads are in Transport": "As estradas estão em Transporte",
     "Roads are in Transport, on the left.": "As estradas estão em Transporte, à esquerda.",
     "Size, result and presets": "Tamanho, resultado e predefinições",
-    "Smooth slopes at 0, broken rocky ground at 1.": "Encostas suaves em 0, chão rochoso e acidentado em 1.",
     "Step 1: make a landscape, then shape it with the brushes": "Passo 1: crie uma paisagem e depois molde-a com os pincéis",
     "Step 2: grass, rock, sand and snow on the ground": "Passo 2: grama, rocha, areia e neve no chão",
     "Step 3: grass, trees and bushes": "Passo 3: grama, árvores e arbustos",
@@ -309,7 +321,11 @@
     "Use this landscape also puts in {name}'s ground, plants and water.": "Usar esta paisagem também coloca o chão, as plantas e a água de {name}.",
     "Use this landscape or Cancel first: the brushes shape the ground you keep.": "Primeiro use esta paisagem ou cancele: os pincéis moldam o chão que você mantém.",
     "With its own ground, plants and water.": "Com seu próprio chão, plantas e água.",
-    "Pick a landscape by its picture, then adjust it. The view shows it as you change it.": "Escolha uma paisagem pela imagem e depois ajuste-a. A vista a mostra enquanto você a muda."
+    "Pick a landscape by its picture, then adjust it. The view shows it as you change it.": "Escolha uma paisagem pela imagem e depois ajuste-a. A vista a mostra enquanto você a muda.",
+    "How high the hills rise above the valleys.": "Quanto as colinas sobem acima dos vales.",
+    "Smooth slopes at 0%, broken rocky ground at 100%.": "Encostas suaves em 0%, chão rochoso e acidentado em 100%.",
+    "The steps and their tools are in the bar along the bottom of the Scene View.": "Os passos e suas ferramentas ficam na barra na parte de baixo da Visão da cena.",
+    "Lake": "Lago"
   },
   "ru": {
     "Adjust": "Настройка",
@@ -319,7 +335,6 @@
     "Hill height": "Высота холмов",
     "Hill size": "Размер холмов",
     "How far across a hill is: bigger makes fewer, broader hills.": "Ширина холма: больше — меньше холмов, и они шире.",
-    "How high the hills rise above the valleys, as part of the terrain's height.": "Насколько холмы поднимаются над долинами, как доля высоты рельефа.",
     "Keeps this terrain's own layers, biomes and plants": "Сохраняет собственные слои, биомы и растения этого рельефа",
     "Keeps this terrain's shape and replaces its layers, biomes and scatter rules (and water) with the picked world's, as one undo step": "Сохраняет форму этого рельефа и заменяет его слои, биомы и правила рассеивания (и воду) на выбранный мир, одним шагом отмены",
     "Land": "Земля",
@@ -336,7 +351,6 @@
     "Roads are in Transport": "Дороги в разделе «Транспорт»",
     "Roads are in Transport, on the left.": "Дороги в разделе «Транспорт» слева.",
     "Size, result and presets": "Размер, результат и пресеты",
-    "Smooth slopes at 0, broken rocky ground at 1.": "Плавные склоны при 0, изрезанная каменистая земля при 1.",
     "Step 1: make a landscape, then shape it with the brushes": "Шаг 1: создайте ландшафт, затем придайте ему форму кистями",
     "Step 2: grass, rock, sand and snow on the ground": "Шаг 2: трава, камень, песок и снег на земле",
     "Step 3: grass, trees and bushes": "Шаг 3: трава, деревья и кусты",
@@ -348,7 +362,11 @@
     "Use this landscape also puts in {name}'s ground, plants and water.": "«Использовать этот ландшафт» также добавит землю, растения и воду из {name}.",
     "Use this landscape or Cancel first: the brushes shape the ground you keep.": "Сначала нажмите «Использовать этот ландшафт» или «Отмена»: кисти меняют землю, которая останется.",
     "With its own ground, plants and water.": "Со своей землёй, растениями и водой.",
-    "Pick a landscape by its picture, then adjust it. The view shows it as you change it.": "Выберите ландшафт по картинке, затем настройте его. Вид показывает его по мере изменения."
+    "Pick a landscape by its picture, then adjust it. The view shows it as you change it.": "Выберите ландшафт по картинке, затем настройте его. Вид показывает его по мере изменения.",
+    "How high the hills rise above the valleys.": "Насколько холмы поднимаются над долинами.",
+    "Smooth slopes at 0%, broken rocky ground at 100%.": "Плавные склоны при 0 %, изрезанная каменистая земля при 100 %.",
+    "The steps and their tools are in the bar along the bottom of the Scene View.": "Шаги и их инструменты находятся на панели внизу окна сцены.",
+    "Lake": "Озеро"
   },
   "tr": {
     "Adjust": "Ayarla",
@@ -358,7 +376,6 @@
     "Hill height": "Tepe yüksekliği",
     "Hill size": "Tepe boyutu",
     "How far across a hill is: bigger makes fewer, broader hills.": "Bir tepenin genişliği: büyüdükçe daha az ve daha geniş tepeler olur.",
-    "How high the hills rise above the valleys, as part of the terrain's height.": "Tepelerin vadilerin üstüne ne kadar yükseldiği, arazi yüksekliğinin payı olarak.",
     "Keeps this terrain's own layers, biomes and plants": "Bu arazinin kendi katmanlarını, biyomlarını ve bitkilerini korur",
     "Keeps this terrain's shape and replaces its layers, biomes and scatter rules (and water) with the picked world's, as one undo step": "Bu arazinin şeklini korur ve katmanlarını, biyomlarını ve dağıtım kurallarını (ve suyunu) seçilen dünyanınkilerle tek bir geri alma adımında değiştirir",
     "Land": "Arazi",
@@ -375,7 +392,6 @@
     "Roads are in Transport": "Yollar Ulaşım'da",
     "Roads are in Transport, on the left.": "Yollar soldaki Ulaşım'da.",
     "Size, result and presets": "Boyut, sonuç ve hazır ayarlar",
-    "Smooth slopes at 0, broken rocky ground at 1.": "0'da düzgün yamaçlar, 1'de kırık kayalık zemin.",
     "Step 1: make a landscape, then shape it with the brushes": "Adım 1: bir manzara oluşturun, sonra fırçalarla şekillendirin",
     "Step 2: grass, rock, sand and snow on the ground": "Adım 2: zeminde çimen, kaya, kum ve kar",
     "Step 3: grass, trees and bushes": "Adım 3: çimen, ağaçlar ve çalılar",
@@ -387,7 +403,11 @@
     "Use this landscape also puts in {name}'s ground, plants and water.": "Bu manzarayı kullan, {name} zeminini, bitkilerini ve suyunu da ekler.",
     "Use this landscape or Cancel first: the brushes shape the ground you keep.": "Önce Bu manzarayı kullan'a veya İptal'e basın: fırçalar tuttuğunuz zemini şekillendirir.",
     "With its own ground, plants and water.": "Kendi zemini, bitkileri ve suyuyla.",
-    "Pick a landscape by its picture, then adjust it. The view shows it as you change it.": "Resmine bakarak bir manzara seçin, sonra ayarlayın. Görünüm, değiştirdikçe onu gösterir."
+    "Pick a landscape by its picture, then adjust it. The view shows it as you change it.": "Resmine bakarak bir manzara seçin, sonra ayarlayın. Görünüm, değiştirdikçe onu gösterir.",
+    "How high the hills rise above the valleys.": "Tepelerin vadilerin üstüne ne kadar yükseldiği.",
+    "Smooth slopes at 0%, broken rocky ground at 100%.": "%0'da düzgün yamaçlar, %100'de kırık kayalık zemin.",
+    "The steps and their tools are in the bar along the bottom of the Scene View.": "Adımlar ve araçları Sahne Görünümü'nün altındaki çubukta.",
+    "Lake": "Göl"
   },
   "zh-Hans": {
     "Adjust": "调整",
@@ -397,7 +417,6 @@
     "Hill height": "山丘高度",
     "Hill size": "山丘大小",
     "How far across a hill is: bigger makes fewer, broader hills.": "一座山丘的宽度：越大山丘越少、越宽。",
-    "How high the hills rise above the valleys, as part of the terrain's height.": "山丘高出山谷多少，按地形高度的比例。",
     "Keeps this terrain's own layers, biomes and plants": "保留此地形自己的图层、生物群系和植物",
     "Keeps this terrain's shape and replaces its layers, biomes and scatter rules (and water) with the picked world's, as one undo step": "保留此地形的形状，并将其图层、生物群系和散布规则（以及水）替换为所选世界的，作为一步撤销",
     "Land": "土地",
@@ -414,7 +433,6 @@
     "Roads are in Transport": "道路在“交通”中",
     "Roads are in Transport, on the left.": "道路在左侧的“交通”中。",
     "Size, result and presets": "大小、结果和预设",
-    "Smooth slopes at 0, broken rocky ground at 1.": "0 为平滑山坡，1 为破碎的岩石地面。",
     "Step 1: make a landscape, then shape it with the brushes": "第 1 步：生成地貌，然后用笔刷塑形",
     "Step 2: grass, rock, sand and snow on the ground": "第 2 步：地面上的草、岩石、沙子和雪",
     "Step 3: grass, trees and bushes": "第 3 步：草、树木和灌木",
@@ -426,6 +444,10 @@
     "Use this landscape also puts in {name}'s ground, plants and water.": "“使用此地貌”也会放入 {name} 的地面、植物和水。",
     "Use this landscape or Cancel first: the brushes shape the ground you keep.": "请先“使用此地貌”或“取消”：笔刷塑造的是你保留的地面。",
     "With its own ground, plants and water.": "带有自己的地面、植物和水。",
-    "Pick a landscape by its picture, then adjust it. The view shows it as you change it.": "按图片选择一个地貌，然后调整它。更改时视图会显示它。"
+    "Pick a landscape by its picture, then adjust it. The view shows it as you change it.": "按图片选择一个地貌，然后调整它。更改时视图会显示它。",
+    "How high the hills rise above the valleys.": "山丘高出山谷多少。",
+    "Smooth slopes at 0%, broken rocky ground at 100%.": "0% 为平滑山坡，100% 为破碎的岩石地面。",
+    "The steps and their tools are in the bar along the bottom of the Scene View.": "步骤及其工具在场景视图底部的栏中。",
+    "Lake": "湖泊"
   }
 }

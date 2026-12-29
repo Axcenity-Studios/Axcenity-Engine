@@ -442,25 +442,29 @@ impl TerrainStudio {
             seed: self.generator.seed,
             ..self.generator_base.settings()
         };
+        let tall = self.new_terrain.height.max(1.0);
         let settings = &mut self.generator;
         section(ui, tr("Adjust"), |ui| {
             responsive::form(ui, "generate main", |ui| {
-                field_number(
-                    ui,
-                    tr("Hill height"),
-                    &mut settings.amplitude,
-                    start.amplitude,
-                );
-                numeric::slider(
+                // In the terrain's own units, not as a share of its height.
+                let mut rise = settings.amplitude * tall;
+                let rise_was = rise;
+                field_number(ui, tr("Hill height"), &mut rise, start.amplitude * tall);
+                numeric::scrub_with(
                     ui,
                     "settings.amplitude",
-                    &mut settings.amplitude,
-                    0.0..=1.0,
-                    "",
+                    &mut rise,
+                    &numeric::Scrub {
+                        range: [0.0, tall],
+                        unit: "units",
+                        default: None,
+                        scale: numeric::Scale::Linear,
+                    },
                 )
-                .on_hover_text(tr(
-                    "How high the hills rise above the valleys, as part of the terrain's height.",
-                ));
+                .on_hover_text(tr("How high the hills rise above the valleys."));
+                if rise != rise_was {
+                    settings.amplitude = (rise / tall).clamp(0.0, 1.0);
+                }
                 ui.end_row();
                 field_number(
                     ui,
@@ -483,24 +487,23 @@ impl TerrainStudio {
                     "How far across a hill is: bigger makes fewer, broader hills.",
                 ));
                 ui.end_row();
-                field_number(
+                percent(
                     ui,
                     tr("Roughness"),
-                    &mut settings.roughness,
-                    start.roughness,
-                );
-                numeric::slider(
-                    ui,
                     "settings.roughness",
                     &mut settings.roughness,
-                    0.0..=1.0,
-                    "",
+                    start.roughness,
                 )
-                .on_hover_text(tr("Smooth slopes at 0, broken rocky ground at 1."));
+                .on_hover_text(tr("Smooth slopes at 0%, broken rocky ground at 100%."));
                 ui.end_row();
-                field_number(ui, tr("Valleys"), &mut settings.valleys, start.valleys);
-                numeric::slider(ui, "settings.valleys", &mut settings.valleys, 0.0..=1.0, "")
-                    .on_hover_text(tr("Cuts winding valleys between the hills."));
+                percent(
+                    ui,
+                    tr("Valleys"),
+                    "settings.valleys",
+                    &mut settings.valleys,
+                    start.valleys,
+                )
+                .on_hover_text(tr("Cuts winding valleys between the hills."));
                 ui.end_row();
             });
             responsive::toolbar(ui, |ui| {
@@ -701,6 +704,7 @@ impl TerrainStudio {
             .default_open(false)
             .show(ui, |ui| {
                 section(ui, tr("Size"), |ui| {
+                    TerrainStudio::size_line(ui, cx.world, terrain);
                     ui.label(
                         egui::RichText::new(tr(
                             "The terrain's own size. Change it here to make the new landscape \
@@ -1175,4 +1179,24 @@ impl OnGround {
             _ => parts.join(""),
         }
     }
+}
+
+/// A row for a 0 to 1 setting shown as a percent, 0 to 100: its name (with
+/// ↺ back to `start`) and its slider. `value` changes only when the slider
+/// is moved, so drawing never rounds a value that isn't a whole percent.
+fn percent(
+    ui: &mut egui::Ui,
+    name: &str,
+    id_salt: &str,
+    value: &mut f32,
+    start: f32,
+) -> egui::Response {
+    let mut shown = *value * 100.0;
+    let was = shown;
+    field_number(ui, name, &mut shown, start * 100.0);
+    let response = numeric::slider(ui, id_salt, &mut shown, 0.0..=100.0, "%");
+    if shown != was {
+        *value = (shown / 100.0).clamp(0.0, 1.0);
+    }
+    response
 }

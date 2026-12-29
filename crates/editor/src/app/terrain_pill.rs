@@ -36,7 +36,11 @@ impl EditorApp {
             return;
         }
         let shown = self.terrain.tab();
-        let named = scene.width() >= scene_pill::NAMED_STEPS_FROM;
+        // Every step says its name: they're the only steps shown (the
+        // panel has none), so a bare number would say nothing. On a narrow
+        // Scene View, fewer of Land's tools are buttons.
+        let wide = scene.width() >= scene_pill::NAMED_STEPS_FROM;
+        let in_bar = if wide { LAND_IN_BAR } else { LAND_IN_BAR - 2 };
         let held = self.terrain.tool;
         let studio = &self.terrain;
         let mut asks = Asks::default();
@@ -49,7 +53,7 @@ impl EditorApp {
                     step.label(),
                     step == shown,
                     false,
-                    named,
+                    true,
                 )
                 .on_hover_text(step.tip())
                 .clicked()
@@ -60,7 +64,7 @@ impl EditorApp {
             scene_pill::divider(ui);
             let tools = shown.tools();
             let (bar, more) = if shown == StudioTab::Land {
-                tools.split_at(LAND_IN_BAR)
+                tools.split_at(in_bar)
             } else {
                 (tools, &[][..])
             };

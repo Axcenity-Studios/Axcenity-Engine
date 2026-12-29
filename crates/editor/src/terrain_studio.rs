@@ -86,10 +86,6 @@ pub const LAYER_MAPS: [(&str, &str); 6] = [
     ("HeightMap", tr_key("Height")),
 ];
 
-/// From this panel width (in points), the tool palette names its tools
-/// beside their icons instead of only on hover.
-const CAPTIONS_WIDTH: f32 = 400.0;
-
 /// The resolutions offered for a terrain, in samples along a side.
 pub const RESOLUTIONS: [usize; 5] = [129, 257, 513, 1025, 2049];
 
@@ -591,17 +587,24 @@ impl TerrainStudio {
                         return;
                     };
                     ui.add_space(6.0);
-                    self.tab_strip(ui);
-                    ui.add_space(4.0);
                     let tab = self.tab();
-                    self.palette(ui, tab);
+                    // The steps and tools are in the Scene View's bar
+                    // (`app/terrain_pill.rs`), not here as well: the panel
+                    // is the held tool's options.
+                    self.heading(ui, tab);
                     self.status(ui, &mut actions);
                     match self.tool {
                         Some(tool) => {
                             hint(ui, tool.hint());
                             self.tool_settings(ui, cx, terrain, tool, &mut actions);
                         }
-                        None => hint(ui, tab.pick_hint()),
+                        None => {
+                            hint(ui, tab.pick_hint());
+                            hint(
+                                ui,
+                                tr("The steps and their tools are in the bar along the bottom of the Scene View."),
+                            );
+                        }
                     }
                     match tab {
                         StudioTab::Land => {
@@ -726,8 +729,14 @@ impl TerrainStudio {
                 });
             }
         });
-        if let Some(target) = target
-            && let (Some(instance), Some(data)) = (cx.world.get(target), cx.world.terrain(target))
+    }
+
+    /// The terrain's size, height and samples, in one small line (in the
+    /// Land step's size section; until 2026-12-29 under the picker on
+    /// every step).
+    pub(super) fn size_line(ui: &mut egui::Ui, world: &World, target: InstanceId) {
+        let palette = theme::palette(ui.ctx());
+        if let (Some(instance), Some(data)) = (world.get(target), world.terrain(target))
             && let Some(size) = instance.property("Size").and_then(Value::as_vector3)
         {
             let (x, z) = data.size();
@@ -858,60 +867,17 @@ impl TerrainStudio {
         );
     }
 
-    /// The tool palette: `tab`'s tools as icon buttons, with each tool's
-    /// name beside its icon when the panel is wide enough for it.
-    fn palette(&mut self, ui: &mut egui::Ui, tab: StudioTab) {
-        let captions = ui.available_width() >= CAPTIONS_WIDTH;
-        ui.horizontal_wrapped(|ui| {
-            for &tool in tab.tools() {
-                let tooltip = match tool.key() {
-                    Some(key) => format!(
-                        "{} ({})
-{}",
-                        tool.label(),
-                        key.name(),
-                        tool.hint()
-                    ),
-                    None => format!(
-                        "{}
-{}",
-                        tool.label(),
-                        tool.hint()
-                    ),
-                };
-                let picked = self.tool == Some(tool);
-                let blocked = self.blocked(tool);
-                // `add_enabled`, not `add_enabled_ui`: a child Ui would stop
-                // the row wrapping.
-                let button = ui
-                    .add_enabled(blocked.is_none(), |ui: &mut egui::Ui| {
-                        if captions {
-                            let palette = theme::palette(ui.ctx());
-                            ui.add(
-                                widgets::button(
-                                    Role::Ghost,
-                                    Some(tool.icon()),
-                                    tool.label(),
-                                    &palette,
-                                )
-                                .selected(picked)
-                                .frame(picked),
-                            )
-                            .on_hover_text(&tooltip)
-                        } else {
-                            widgets::icon_button(ui, tool.icon(), &tooltip, picked)
-                        }
-                    })
-                    .on_disabled_hover_text(blocked.unwrap_or_default());
-                if button.clicked() {
-                    self.pick(if picked { None } else { Some(tool) });
-                }
-            }
-        });
+    /// Which step is shown, then the held tool's name, over its options.
+    fn heading(&mut self, ui: &mut egui::Ui, tab: StudioTab) {
+        let palette = theme::palette(ui.ctx());
+        ui.label(
+            egui::RichText::new(format!("{} {} {}", tab.number(), tab.icon(), tab.label()))
+                .size(theme::type_scale::SMALL)
+                .color(palette.text_weak),
+        );
         if let Some(tool) = self.tool {
-            let palette = theme::palette(ui.ctx());
             ui.label(
-                egui::RichText::new(tool.label())
+                egui::RichText::new(theme::with_icon(tool.icon(), tool.label()))
                     .family(theme::medium_family())
                     .color(palette.text_strong),
             );
@@ -999,6 +965,15 @@ impl TerrainStudio {
 
 /// A collapsible group, like the Properties panel's.
 pub(crate) fn section(ui: &mut egui::Ui, title: &str, body: impl FnOnce(&mut egui::Ui)) {
+    section_open(ui, title, true, body);
+}
+
+/// A [`section`] folded until it's first opened.
+pub(crate) fn section_folded(ui: &mut egui::Ui, title: &str, body: impl FnOnce(&mut egui::Ui)) {
+    section_open(ui, title, false, body);
+}
+
+fn section_open(ui: &mut egui::Ui, title: &str, open: bool, body: impl FnOnce(&mut egui::Ui)) {
     let palette = theme::palette(ui.ctx());
     ui.add_space(4.0);
     widgets::divider(ui);
@@ -1008,7 +983,7 @@ pub(crate) fn section(ui: &mut egui::Ui, title: &str, body: impl FnOnce(&mut egu
             .color(palette.text_secondary),
     )
     .id_salt(("terrain section", title))
-    .default_open(true)
+    .default_open(open)
     .icon(widgets::chevron)
     .show_unindented(ui, body);
 }

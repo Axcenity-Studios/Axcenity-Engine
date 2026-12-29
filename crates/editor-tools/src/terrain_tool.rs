@@ -78,7 +78,7 @@ impl TerrainTool {
             TerrainTool::Holes => tr("Holes"),
             TerrainTool::Paint => tr("Paint"),
             TerrainTool::Grass => tr("Grass"),
-            TerrainTool::Water => tr("Water"),
+            TerrainTool::Water => tr("Lake"),
             TerrainTool::Auto => tr("Auto Materials"),
             TerrainTool::Generate => tr("Generate"),
             TerrainTool::Erode => tr("Erosion"),
