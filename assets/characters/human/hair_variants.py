@@ -1,5 +1,6 @@
 """Makes hairstyles MakeHuman has none of out of its own: receding at the
-temples, bald on top, thin on top, a side parting and short curls (2026-12-26:
+temples, bald on top, thin on top, a side parting, short curls, a buzz cut and short
+hair combed back (2026-12-26:
 the avatar maker on axcenity.com matches a photo's hair to the nearest
 hairstyle, and these are what most faces it was tried on lacked; no
 community pack has one that is CC0 in every file, `wardrobe.vet`).
@@ -79,6 +80,11 @@ VARIANTS = {
     "short03_side_part": ("short03", "Short with a side parting", ["short", "parted"],
                           {"thin": "fringe", "keep": 0.0}),
     "afro01_short_curls": ("afro01", "Short curls", ["short", "curly"], {"lower": 0.4}),
+    # 2026-12-29: the avatar maker's ordinary test photos needed a buzz cut and a short cut
+    # combed back. MakeHuman's short hair brought down to the scalp is a buzz cut; its
+    # swept-back short hair, lowered by half, lies flat instead of standing in spikes.
+    "short01_buzz": ("short01", "Buzz cut", ["short", "buzz"], {"lower": 0.12}),
+    "short04_swept_back": ("short04", "Short, combed back", ["short", "swept"], {"lower": 0.5}),
 }
 
 
