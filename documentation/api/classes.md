@@ -195,6 +195,7 @@ Instance classes: everything that can be in the tree.
 | [PlanGutter](classes/PlanGutter.md) | Inside a FloorPlan: a gutter placed by hand on the stretch of eaves nearest Point, for a PlanRoof whose GutterLayout is ByHand (the floor plan panel's Gutter tool places them). |
 | [PlanDownspout](classes/PlanDownspout.md) | Inside a FloorPlan: a downspout placed by hand under the gutter nearest Point, for a PlanRoof whose GutterLayout is ByHand (the floor plan panel's Downspout tool places them). |
 | [PlanPorch](classes/PlanPorch.md) | Inside a FloorPlan: a porch or patio along the outside of a wall from Start to End, reaching Depth out from the wall's face. |
+| [PlanBay](classes/PlanBay.md) | Inside a FloorPlan: a bay window standing out from the outside of its Wall, Offset along it: Width across and Depth out, angled, square or bowed (Shape), with a window in each face. |
 | [PlanUnderlay](classes/PlanUnderlay.md) | Inside a FloorPlan: a 2D drawing, such as a DXF floor plan from a CAD program, laid faintly on the plan's ground to trace walls over. |
 | [Sketch](classes/Sketch.md) | A sketch (sketch modeling): a flat plane at Position, turned by Orientation, with 2D shapes drawn on it (SketchProfiles) and Extrudes that push them into solids. |
 | [SketchProfile](classes/SketchProfile.md) | Inside a Sketch: one closed shape: a Rectangle (with round corners when CornerRadius is more than 0), Circle, Polygon, Slot or a Path through the SketchPoints inside it, straight or curved. |

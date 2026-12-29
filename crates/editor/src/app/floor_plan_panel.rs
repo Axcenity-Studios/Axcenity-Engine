@@ -126,6 +126,7 @@ impl Step {
                 PlanTool::Opening,
                 PlanTool::Fixture,
                 PlanTool::CeilingLight,
+                PlanTool::Bay,
             ],
             Step::Stairs => &[
                 PlanTool::Select,
@@ -163,9 +164,10 @@ impl Step {
     /// The step that edits a selected `class`, if it has one of its own.
     pub(crate) fn of_class(class: ClassName) -> Option<Step> {
         match class {
-            ClassName::PlanOpening | ClassName::PlanFixture | ClassName::PlanCeilingLight => {
-                Some(Step::Openings)
-            }
+            ClassName::PlanOpening
+            | ClassName::PlanFixture
+            | ClassName::PlanCeilingLight
+            | ClassName::PlanBay => Some(Step::Openings),
             ClassName::PlanStair | ClassName::PlanRamp | ClassName::PlanRailing => {
                 Some(Step::Stairs)
             }
@@ -288,6 +290,8 @@ struct Asks {
     // Wall fixtures:
     fixture: Option<super::wall_fixtures::FixtureAsk>,
     ceiling: Option<super::ceiling_lights::CeilingAsk>,
+    // Bay windows:
+    bay: Option<super::bay_windows::BayAsk>,
 }
 
 impl EditorApp {
@@ -523,6 +527,7 @@ impl EditorApp {
         if matches!(step, Step::Openings) {
             asks.fixture = self.fixture_options(ui, plan);
             asks.ceiling = self.ceiling_light_options(ui, plan);
+            asks.bay = self.bay_options(ui, plan);
         }
         let input = &mut self.viewport.plan;
         match step {
@@ -1066,6 +1071,9 @@ impl EditorApp {
         }
         if let Some(ask) = asks.ceiling {
             self.do_ceiling_ask(ask);
+        }
+        if let Some(ask) = asks.bay {
+            self.do_bay_ask(ask);
         }
         if let (Some(ask), Some(roof)) = (asks.gutter_pieces, roof) {
             self.do_piece_ask(roof.id, ask);

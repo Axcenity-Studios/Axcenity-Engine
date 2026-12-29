@@ -73,7 +73,7 @@ fn tip(path: &StrikePath, time: f32) -> Vec3 {
 fn a_punch_hits_only_while_its_fist_goes_out() {
     // Which fist each punch throws is the library's; try both and keep the
     // one that reaches out further.
-    for take in ["PunchJab", "PunchCross"] {
+    for take in ["PunchJab", "PunchCross", "BoxingJab", "BoxingCross"] {
         let right = path(take, &RIGHT_FIST);
         let left = path(take, &LEFT_FIST);
         let punch = if right.reach >= left.reach {

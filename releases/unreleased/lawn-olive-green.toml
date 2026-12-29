@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "terrain"
+title = "A lawn is a park lawn's mid green, not neon"
+details = "Grass mown to a lawn takes a little olive and grey mid green, as photos of park lawns show, instead of the bright yellow-green it had, which read as neon beside the rest of a scene."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

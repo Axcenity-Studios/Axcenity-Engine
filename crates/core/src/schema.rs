@@ -531,6 +531,24 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
             "Gravel",
         ],
     },
+    // How a PlanBay's faces stand, what it stands on and its roof (bay
+    // windows).
+    PropertyEnum {
+        name: "PlanBayShape",
+        items: &["Angled", "Box", "Bow"],
+    },
+    PropertyEnum {
+        name: "PlanBayBase",
+        items: &["Ground", "Brackets", "None"],
+    },
+    PropertyEnum {
+        name: "PlanBayPanels",
+        items: &["Auto", "None", "Moulding", "Painted"],
+    },
+    PropertyEnum {
+        name: "PlanBayRoof",
+        items: &["Hip", "Bell", "Flat", "None"],
+    },
     // A PlanPorch's roof shape (simple porches).
     PropertyEnum {
         name: "PlanPorchRoof",

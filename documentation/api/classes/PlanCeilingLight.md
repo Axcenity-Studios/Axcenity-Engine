@@ -68,7 +68,7 @@ When its light is on (`PlanLightSwitch`): DuskToDawn (the default: from when the
 PlanCeilingLight.Brightness: number
 ```
 
-Its light, times its kind's usual bulb (1, the default): in Lighting's Artistic units its Brightness, in Physical its lumens, 1,600 lm for a flush light, 800 lm for a pendant. 0 shines nothing.
+Its light, times its kind's usual bulb (1, the default): in Lighting's Artistic units its Brightness, in Physical its lumens, 1,600 lm for a flush light, 1,000 lm for a pendant. 0 shines nothing.
 
 #### Temperature
 

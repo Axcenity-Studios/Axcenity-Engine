@@ -30,6 +30,7 @@ use crate::building::{
 use crate::rotation_from_orientation;
 use crate::v3;
 
+mod bays;
 mod brackets;
 mod canopies;
 mod chimneys;
@@ -72,6 +73,7 @@ mod undersides;
 mod vents;
 mod wall_fixtures;
 mod wall_sides;
+pub use bays::{Bay, BayBase, BayMisfit, BayPanels, BayRoof, BayShape, bay_blocks, bay_misfit};
 pub use brackets::Brackets;
 pub use canopies::{AWNING_CANVAS, Canopy, CanopyStyle, Valance};
 pub use chimneys::{Chimney, chimney_blocks, chimney_footprint};
@@ -148,6 +150,8 @@ const SHORTEST: f32 = 0.05;
 const MITRE_LIMIT: f32 = 4.0;
 /// Units wide and deep: door and window frames.
 const FRAME: f32 = 0.3;
+/// Units wide: a bay's windows' frames, mulled at its corners.
+const BAY_FRAME: f32 = 0.12;
 /// Units a frame stands out from each face of its wall.
 const FRAME_PROUD: f32 = 0.05;
 /// Units thick: a window's glass.
@@ -559,6 +563,12 @@ pub struct Plan {
     /// Its PlanCeilingLights.
     pub ceiling_lights: Vec<CeilingLight>,
     pub porches: Vec<Porch>,
+    /// Its PlanBays: bay and bow windows out of its walls.
+    pub bays: Vec<Bay>,
+    /// A bay's own plan, whose lights it lays out itself: openings keep
+    /// the width and place they're given however near a corner, and
+    /// windows have slim frames, mulled into the bay's corner posts.
+    pub bay_lights: bool,
     /// The stairwells the level below's stairs need in this plan's
     /// floors, on this plan (anticlockwise), when it's a level above:
     /// inside another FloorPlan.
@@ -729,6 +739,7 @@ impl Plan {
         // Whether lamps switched on from dusk to dawn are on.
         let dusk = crate::after_dusk(world);
         let mut porches = Vec::new();
+        let mut bays = Vec::new();
         let mut by_hand = roof_edges::ByHand::default();
         for &child in instance.children() {
             let Some(item) = world.get(child) else {
@@ -975,6 +986,31 @@ impl Plan {
                     color: color(item, "Color", Color3::new(0.07, 0.07, 0.075)),
                     lamp: Lamp::of(item, dusk),
                 }),
+                ClassName::PlanBay => bays.push(Bay {
+                    id: child,
+                    wall: match item.property("Wall") {
+                        Some(Value::Instance(wall)) => *wall,
+                        _ => None,
+                    },
+                    shape: BayShape::of(item.property("Shape")),
+                    offset: number(item, "Offset", 8.0),
+                    width: number(item, "Width", 8.0).clamp(1.0, 100.0),
+                    depth: number(item, "Depth", 2.0).clamp(0.2, 50.0),
+                    side_angle: number(item, "SideAngle", 45.0).clamp(15.0, 90.0).to_radians(),
+                    lights: number(item, "Lights", 5.0).clamp(3.0, 9.0).round() as usize,
+                    base: BayBase::of(item.property("Base")),
+                    panels: bays::BayPanels::of(item.property("Panels")),
+                    roof: BayRoof::of(item.property("Roof")),
+                    pitch: number(item, "RoofPitch", 30.0).clamp(5.0, 60.0).to_radians(),
+                    covering: (!flag(item, "MatchHouseRoof", true))
+                        .then(|| roofing::Covering::of(item.property("RoofCovering"))),
+                    knee: number(item, "Knee", 1.2).clamp(0.1, 100.0),
+                    sill: number(item, "Sill", 2.5).clamp(0.0, 100.0),
+                    window_height: number(item, "WindowHeight", 5.0).clamp(0.5, 100.0),
+                    window: WindowType::of(item.property("WindowType")),
+                    match_windows: flag(item, "MatchHouseWindows", true),
+                    flip: flag(item, "Flip", false),
+                }),
                 ClassName::PlanPorch => porches.push(Porch {
                     id: child,
                     start: vector2(item, "Start").unwrap_or(Vec2::ZERO),
@@ -1124,6 +1160,8 @@ impl Plan {
             fixtures,
             ceiling_lights,
             porches,
+            bays,
+            bay_lights: false,
             wells_below: Vec::new(),
             guards_below: Vec::new(),
             openings_below: Vec::new(),
@@ -1284,7 +1322,9 @@ impl Plan {
                 (sin > 0.3).then(|| other.thickness / 2.0 / sin)
             })
             .fold(0.0, f32::max);
-        if face > 0.0 {
+        if self.bay_lights {
+            0.0
+        } else if face > 0.0 {
             face + openings::CASING_REACH
         } else {
             0.0
@@ -1300,6 +1340,8 @@ impl Plan {
             .iter()
             .filter(|opening| opening.wall == Some(id))
             .filter_map(|opening| self.hole(opening))
+            // A bay opens the wall between its faces.
+            .chain(self.bays.iter().filter_map(|bay| bay.host_hole(self, index)))
             .collect();
         holes.sort_by(|a, b| a.from.total_cmp(&b.from));
         let mut kept: Vec<Hole> = Vec::new();

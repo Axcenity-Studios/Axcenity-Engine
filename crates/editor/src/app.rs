@@ -198,9 +198,11 @@ mod stair_handles;
 mod plan_elevations;
 mod plan_ghost;
 mod place_building;
+mod place_debris;
 mod place_lights;
 mod place_vehicles;
 mod place_parts;
+mod place_plants;
 mod place_browser;
 mod plan_gutters;
 mod plan_gutter_pieces;
@@ -212,6 +214,7 @@ mod plan_sheet;
 mod porch_options;
 mod wall_fixtures;
 mod ceiling_lights;
+mod bay_windows;
 mod intersections;
 mod road_kinds;
 mod road_panel;
@@ -264,6 +267,7 @@ mod version_history;
 mod voice_settings;
 pub(crate) use breakable::{already_breakable, can_make_breakable};
 pub(crate) use fit_to_face::prefab_fits;
+pub(crate) use debris::debris_model_in_memory;
 pub(crate) use roads::{preset_hint as road_preset_hint, preset_label as road_preset_label};
 pub(crate) use version_history::local_when;
 mod scene_pill;
@@ -3483,6 +3487,8 @@ mod game_tests_tests;
 #[cfg(test)]
 mod game_ui_tests;
 #[cfg(test)]
+mod grass_edge_tests;
+#[cfg(test)]
 mod graph_zoom_tests;
 #[cfg(test)]
 mod graphics_benchmark_tests;
@@ -3739,3 +3745,5 @@ mod version_history_tests;
 mod wall_fixtures_tests;
 #[cfg(test)]
 mod ceiling_lights_tests;
+#[cfg(test)]
+mod bay_windows_tests;

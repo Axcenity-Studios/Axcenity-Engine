@@ -910,8 +910,10 @@ fn water_ripples(rest: vec2<f32>, footprint: f32) -> vec3<f32> {
 //   sends out in a V behind it, a third as far to each side as it went
 //   (the Kelvin wake's 19.5°), that lengthen, widen and lower as they go;
 // - behind its stern, the band of white and churned water its propellers
-//   leave, its beam wide and slowly widening, broken into patches, fading
-//   over half a minute or so (a photo of a ferry's wake, 2026-12-29);
+//   leave, its beam wide and slowly widening, white just behind the
+//   stern, laced further back, fading over ten lengths and more (a photo
+//   of a ferry's wake, 2026-12-29), and two thin lines of foam from the
+//   bow's breaking crests down the arms;
 // - the waves it pulls along behind it across the V (as long as the
 //   speed it went makes them: 2π v² / g);
 // - stirred water round its stern while it speeds up, slows or holds
@@ -1007,24 +1009,49 @@ fn water_wakes(rest: vec2<f32>, footprint: f32, time: f32) -> vec4<f32> {
         out.x += back.x * pulled * fine;
         out.y += back.y * pulled * fine;
 
-        // Behind the stern, the band of white and churned water.
-        let past_stern = smoothstep(0.8 * hull_length, 1.1 * hull_length, behind);
-        let band = 0.6 * beam + 0.04 * max(behind - hull_length, 0.0);
-        let in_band = exp(-(d * d) / (band * band));
-        let foam_scale = 0.12;
+        // Foam's texture at three sizes: patches, the threads laced round
+        // them, and a coarse breaking-up that a far pixel still sees, so
+        // from a distance the wake keeps a ragged, broken edge and holes
+        // instead of turning into a soft white smear. Each finer one gives
+        // way to the coarse one as it grows too small for the pixel.
         let drift = vec2<f32>(0.013, 0.009) * time;
-        let patches = water_foam_noise(rest * foam_scale + drift, footprint * foam_scale);
-        let band_foam = in_band * past_stern * moving * exp(-age / 28.0);
-        let broken = smoothstep(0.25, 0.7, patches + 0.55 * band_foam - 0.05);
-        // Laced: foam lies in threads and rims round the clear patches
-        // (where the noise crosses its middle), not in a soft cloud.
+        let near_shown = 1.0 - smoothstep(FOAM_FLECKS_SHOWN.x, FOAM_FLECKS_SHOWN.y, footprint * 0.12);
+        let lace_shown = 1.0 - smoothstep(FOAM_FLECKS_SHOWN.x, FOAM_FLECKS_SHOWN.y, footprint * 0.35);
+        let coarse = water_foam_noise(rest * 0.025 + 0.3 * drift, footprint * 0.025);
+        let coarse_lace = water_foam_noise(rest * 0.05 - 0.3 * drift, footprint * 0.05);
+        let patches = mix(coarse, water_foam_noise(rest * 0.12 + drift, footprint * 0.12), near_shown);
         let threads = water_foam_noise(rest * 0.35 - drift, footprint * 0.35);
-        let lace = smoothstep(0.7, 0.92, 1.0 - abs(2.0 * threads - 1.0));
-        // Close behind the stern it's nearly all white.
-        let wash = in_band * past_stern * moving * exp(-age / 6.0);
-        var foam = band_foam * (0.55 * broken + 0.75 * lace * (0.4 + 0.6 * broken)) + 0.45 * wash
-            + bow_white * smoothstep(0.25, 0.65, patches + 0.25);
-        var aerated = in_band * past_stern * moving * exp(-age / 45.0);
+        let lace = mix(
+            smoothstep(0.6, 0.9, 1.0 - abs(2.0 * coarse_lace - 1.0)),
+            smoothstep(0.7, 0.92, 1.0 - abs(2.0 * threads - 1.0)),
+            lace_shown,
+        );
+
+        // Behind the stern, the band of white and churned water: its beam
+        // wide, slowly widening, its edge torn by the coarse noise, white
+        // and dense just behind the stern, broken into lace further back,
+        // and fading out over ten lengths and more (a ferry's at 12 knots:
+        // foam for about two minutes, the colour for longer).
+        let past_stern = smoothstep(0.8 * hull_length, 1.1 * hull_length, behind);
+        let after = max(behind - hull_length, 0.0);
+        let band = (0.55 * beam + 0.03 * after) * (0.75 + 0.5 * coarse);
+        let in_band = exp(-(d * d) / (band * band));
+        let band_foam = in_band * past_stern * moving * exp(-age / 60.0);
+        let broken = smoothstep(0.3, 0.7, patches + 0.4 * band_foam - 0.05);
+        // Close behind the stern it's nearly all white, for a length or two.
+        let wash = in_band * past_stern * moving * exp(-after / (1.5 * hull_length)) * exp(-age / 30.0);
+        var foam = band_foam * (0.5 * broken + 0.7 * lace * (0.35 + 0.65 * broken))
+            + wash * (0.4 + 0.6 * smoothstep(0.25, 0.6, patches + 0.3 * lace));
+
+        // The bow wave's breaking crests, two lines of foam running out
+        // from the bow down the arms of the V, outside the band, thin,
+        // broken, fading over most of a minute.
+        let line_width = 0.04 * beam + 0.01 * behind;
+        let line = exp(-(s * s) / (line_width * line_width)) * before;
+        let arm_foam = line * moving * exp(-age / 45.0) * inverseSqrt(1.0 + behind / (2.0 * hull_length))
+            * smoothstep(0.3, 0.6, patches) * (0.5 + 0.5 * lace);
+        foam += bow_white * smoothstep(0.25, 0.65, patches + 0.25) + 0.8 * arm_foam;
+        var aerated = in_band * past_stern * moving * exp(-age / 100.0) * (0.7 + 0.3 * coarse);
 
         // Its propellers stirring the water round its ends: a double-ended
         // ferry has them at both, and works them hardest setting off from

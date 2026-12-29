@@ -21,6 +21,8 @@
 // Where it grows (the placing pass's `ground`): a lawn's blades at its
 // edge lean out over it.
 @group(2) @binding(3) var grass_ground: texture_2d<f32>;
+// How far from the nearest part that keeps grass off (`grass_edge_in`).
+@group(2) @binding(4) var grass_edge: texture_2d<f32>;
 
 // Width along a blade (0 at its root, 1 at its tip), as a share of its width.
 const PROFILE_BLADE: u32 = 0u;
@@ -479,6 +481,67 @@ fn grass_under_snow(root: vec3<f32>, seed: u32, kind: u32, height: f32) -> vec4<
     return vec4<f32>(press, depth, lying, matted);
 }
 
+// How far (units) a blade's foot stays out from a part's edge; how near
+// its edge a lawn's blades lean out over it, and how far out over it
+// they reach at most (3.5 cm): a lawn beside a path flops a little over
+// its slab, but never grows up through it.
+const GRASS_EDGE_FOOT: f32 = 0.01;
+const GRASS_LAWN_OVER_FROM: f32 = 0.35;
+const GRASS_LAWN_OVER: f32 = 0.1;
+
+// `blade` by a part that keeps the grass off (`grass_edge_in`): none if
+// its foot is under it, and a lawn's (`lawn`) leaning out over its edge,
+// no farther than `GRASS_LAWN_OVER`.
+fn by_a_part(blade_in: GrassBlade, lawn: f32) -> GrassBlade {
+    var blade = blade_in;
+    // A flower's or a seed head's foot is up on its stem.
+    if blade.profile == PROFILE_HEAD {
+        return blade;
+    }
+    let foot = blade.root.xz;
+    let at = grass_edge_in(grass_edge, foot);
+    if at < GRASS_EDGE_FOOT {
+        blade.width = 0.0;
+        return blade;
+    }
+    if lawn <= 0.0 || at >= GRASS_LAWN_OVER_FROM {
+        return blade;
+    }
+    let d = 0.05;
+    let slope = vec2<f32>(
+        grass_edge_in(grass_edge, foot + vec2<f32>(d, 0.0))
+            - grass_edge_in(grass_edge, foot - vec2<f32>(d, 0.0)),
+        grass_edge_in(grass_edge, foot + vec2<f32>(0.0, d))
+            - grass_edge_in(grass_edge, foot - vec2<f32>(0.0, d))) / (2.0 * d);
+    let steep = length(slope);
+    if steep < 0.1 {
+        return blade;
+    }
+    let toward = -slope / steep;
+    let near = (1.0 - at / GRASS_LAWN_OVER_FROM) * lawn;
+    blade.out = normalize(mix(blade.out, toward, 0.7 * near));
+    blade.lean += 0.9 * near;
+    // No farther out over it than it may: less lean and bend, found by
+    // halving, until its tip's reach toward the part is short enough.
+    let facing = max(dot(blade.out, toward), 0.0);
+    let room = at + GRASS_LAWN_OVER;
+    var low = 0.0;
+    var high = 1.0;
+    if blade_arc(blade.lean, blade.bend, 1.0).x * blade.length * facing > room {
+        for (var i = 0; i < 5; i++) {
+            let s = 0.5 * (low + high);
+            if blade_arc(blade.lean * s, blade.bend * s, 1.0).x * blade.length * facing > room {
+                high = s;
+            } else {
+                low = s;
+            }
+        }
+        blade.lean *= low;
+        blade.bend *= low;
+    }
+    return blade;
+}
+
 @vertex
 fn vs_grass(@builtin(vertex_index) vertex: u32, @builtin(instance_index) instance: u32)
     -> VertexOut {
@@ -520,6 +583,7 @@ fn vs_grass(@builtin(vertex_index) vertex: u32, @builtin(instance_index) instanc
     }
     let height = grass_field.shape.x * tall * fade;
     var blade = tuft_blade(tuft.root, tuft.packed, k, shape.x, height, widen, lawn, edge);
+    blade = by_a_part(blade, lawn);
     // Under lying snow (`grass_under_snow`): pressed over toward lying
     // flat, shorter for it, dead and straw-coloured, and not drawn where
     // it's matted down or lies wholly under the snow's surface.

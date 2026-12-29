@@ -1,0 +1,46 @@
+{
+  "de": {
+    "Lamps": "Lampen",
+    "Panel Light": "Flächenlicht"
+  },
+  "es": {
+    "Lamps": "Lámparas",
+    "Panel Light": "Luz de panel"
+  },
+  "fr": {
+    "Lamps": "Lampes",
+    "Panel Light": "Lumière panneau"
+  },
+  "it": {
+    "Lamps": "Lampade",
+    "Panel Light": "Luce a pannello"
+  },
+  "ja": {
+    "Lamps": "ランプ",
+    "Panel Light": "パネルライト"
+  },
+  "ko": {
+    "Lamps": "램프",
+    "Panel Light": "패널 조명"
+  },
+  "pl": {
+    "Lamps": "Lampy",
+    "Panel Light": "Światło panelowe"
+  },
+  "pt-BR": {
+    "Lamps": "Luminárias",
+    "Panel Light": "Luz de painel"
+  },
+  "ru": {
+    "Lamps": "Лампы",
+    "Panel Light": "Панельный свет"
+  },
+  "tr": {
+    "Lamps": "Lambalar",
+    "Panel Light": "Panel Işığı"
+  },
+  "zh-Hans": {
+    "Lamps": "灯具",
+    "Panel Light": "面板灯"
+  }
+}

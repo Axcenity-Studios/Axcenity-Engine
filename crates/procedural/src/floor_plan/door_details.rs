@@ -468,7 +468,10 @@ pub(super) fn cylinder_lights(at: &Piece) -> [DoorLight; 2] {
         brightness: 1.5,
         lumens: 4_500.0,
         kelvin: 2700.0,
-        shadow_start: f64::from(1.0 * CM),
+        // Past the cylinder's rim and lens (5 cm off), which would cut
+        // a hard V out of the beam, but short of the wall 9 cm behind,
+        // which still shadows the rooms.
+        shadow_start: f64::from(6.0 * CM),
         source_radius: f64::from(4.5 * CM),
     })
 }

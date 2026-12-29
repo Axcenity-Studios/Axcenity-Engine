@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "terrain"
+title = "Boats' wakes run longer and stay lacy from far off"
+details = "A ferry's wake now runs ten boat lengths and more as it fades, is white and dense just behind the stern, keeps a broken, lacy edge when seen from a distance instead of a soft white patch, and has two thin lines of foam spreading from the bow."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

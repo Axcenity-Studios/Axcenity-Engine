@@ -361,10 +361,11 @@ fn a_boat_leaves_a_wake_from_its_bow_back_and_sends_no_rings() {
         (wake.bow.z - (100.0 - 120.0 - 20.0)).abs() < 1.0 && wake.bow.y.abs() < 1e-4,
         "{wake:?}"
     );
-    // Its trail runs back from the bow, newest first, a point every 6
-    // units (0.6 of its beam).
+    // Its trail runs back from the bow, newest first, a point every 10
+    // units (a quarter of its length, more than 0.6 of its beam): 120
+    // units in 8 s.
     assert!(
-        (18..=22).contains(&wake.trail.len()),
+        (11..=13).contains(&wake.trail.len()),
         "{}",
         wake.trail.len()
     );

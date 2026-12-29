@@ -7799,7 +7799,7 @@ end
 declare extern type Fighter extends Instance with
 	--- Off, it doesn't attack, block or react, and its character moves as it would without it.
 	Enabled: boolean
-	--- The attacks it plays. Unarmed: a jab, a cross and a hook that chain into each other (holding Primary through the jab finishes with the hook), and a shoulder charge from rest that knocks down. Sword (with a Tool in the right hand): three slashes and a heavy combo. Each plays the Animator state of the same name, such as PunchJab, from the character's state machine.
+	--- The attacks it plays. Unarmed: a jab, a cross and a hook that chain into each other (holding Primary through the jab finishes with the hook), and a shoulder charge from rest that knocks down. Sword (with a Tool in the right hand): three slashes and a heavy combo. Each plays its Animator state from the character's state machine, such as BoxingJab. With bare hands and AutoTarget on, the character stands in a fighting stance (FightStance) between blows, and holds Guard while the guard is up.
 	Moveset: EnumFighterMoveset | "Unarmed" | "Sword"
 	--- On, the player whose character it's in fights with their keys: Primary attacks (hold it for a heavy attack) and Block (F, or the left trigger) holds the guard up. Off, only scripts make it fight, as an enemy's would.
 	PlayerControlled: boolean
@@ -9920,7 +9920,7 @@ declare extern type PlanCeilingLight extends Instance with
 	Color: Color
 	--- When its light is on (`PlanLightSwitch`): DuskToDawn (the default: from when the sun is about 5° over the horizon in the evening until it is again in the morning, as Lighting's sun says), On or Off. Off, it shines nothing and its glass stops glowing.
 	Switch: any
-	--- Its light, times its kind's usual bulb (1, the default): in Lighting's Artistic units its Brightness, in Physical its lumens, 1,600 lm for a flush light, 800 lm for a pendant. 0 shines nothing.
+	--- Its light, times its kind's usual bulb (1, the default): in Lighting's Artistic units its Brightness, in Physical its lumens, 1,600 lm for a flush light, 1,000 lm for a pendant. 0 shines nothing.
 	Brightness: number
 	--- Its light's colour temperature in kelvin, and its glass's glow: 2700 (the default) is a warm white household bulb, 4000 a neutral white.
 	Temperature: number
@@ -9995,6 +9995,49 @@ declare extern type PlanPorch extends Instance with
 	RoofCovering: any
 	--- How its railing is built (`PlanRailingStyle`, Porch by default), as a PlanStair's `RailingStyle`. Its posts, when it has them, stay its own.
 	RailingStyle: any
+	[string]: any
+end
+
+--- Inside a FloorPlan: a bay window standing out from the outside of its Wall, Offset along it: Width across and Depth out, angled, square or bowed (Shape), with a window in each face. It stands on the ground or hangs off the wall on brackets (Base), under a hipped, bell-cast or flat roof of its own or up to the house's soffit (Roof). The wall is opened behind it, so the room runs into it, its floor and ceiling carried in; its walls take the house's cladding, finish and trim, and by default its windows and roofing match the house's. Its parts are made again on every device whenever the plan changes and are never saved.
+declare extern type PlanBay extends Instance with
+	--- The PlanWall it stands out from, on the outside (on the side away from the room it closes; Flip: the other side). The wall is opened between its faces' insides, so the room runs into it.
+	Wall: Instance?
+	--- How its faces stand (`PlanBayShape`): Angled (the default: a front and two sides turned SideAngle from the wall), Box (square sides) or Bow (Lights faces round a shallow curve, with short returns square to the wall so its end windows start at the wall).
+	Shape: any
+	--- Units along its wall from the wall's Start to its middle (kept on the wall).
+	Offset: number
+	--- Units across where it leaves the wall, outside its faces (8 by default), at most the wall's length.
+	Width: number
+	--- Units out from the wall's face to its front (2 by default).
+	Depth: number
+	--- An angled bay's sides' turn from the wall, in degrees (45 by default).
+	SideAngle: number
+	--- A bow's windows round its curve, 3 to 9 (5 by default).
+	Lights: number
+	--- What it stands on (`PlanBayBase`): Ground (the default: its walls down to the ground and the room's floor carried into it), Brackets (hung off the wall at its sill, with a seat inside and brackets under it) or None (hung, a panelled base with nothing under it).
+	Base: any
+	--- What its face under the sill shows (`PlanBayPanels`): Auto (the default: plain on a brick or stone wall, a moulding frame on each face elsewhere), None (plain), Moulding (a frame on each face with the wall's finish inside), or Painted (painted wood panels: a board in the trim's colour inside each frame).
+	Panels: any
+	--- Its roof (`PlanBayRoof`): Hip (the default: sloping up to the wall, flattened to fit under the house's eaves), Bell (a hip whose foot flares out flatter, as copper bells are), Flat, or None (its walls up to the house's soffit, closed with a flat head board).
+	Roof: any
+	--- Degrees its roof rises (30 by default); it comes down where that wouldn't fit under the eaves.
+	RoofPitch: number
+	--- Roofed as the house's first PlanRoof is (on by default); off, in its own RoofCovering.
+	MatchHouseRoof: boolean
+	--- Its own roofing (`PlanRoofCovering`) when MatchHouseRoof is off. Metal ones get their standing seams; a bell's hips are rolled seams.
+	RoofCovering: any
+	--- A hung bay's face under its windows' sill, in units (1.2 by default).
+	Knee: number
+	--- Units its windows' sill stands over the floor (2.5 by default).
+	Sill: number
+	--- Units tall its windows are (5 by default), kept under the eaves.
+	WindowHeight: number
+	--- Its windows made as the house's nearest window is (on by default): its kind, panes, glass, grille and sash colour. Off, WindowType.
+	MatchHouseWindows: boolean
+	--- Its windows' kind (`PlanWindowType`) when MatchHouseWindows is off (DoubleHung by default). A face wider than a sash is made is split into two or three units, except for Fixed.
+	WindowType: any
+	--- Out from the wall's other side (off by default).
+	Flip: boolean
 	[string]: any
 end
 
@@ -10783,6 +10826,7 @@ declare extern type InstanceLibrary with
 		& ((className: "PlanGutter") -> PlanGutter)
 		& ((className: "PlanDownspout") -> PlanDownspout)
 		& ((className: "PlanPorch") -> PlanPorch)
+		& ((className: "PlanBay") -> PlanBay)
 		& ((className: "PlanUnderlay") -> PlanUnderlay)
 		& ((className: "Sketch") -> Sketch)
 		& ((className: "SketchProfile") -> SketchProfile)
