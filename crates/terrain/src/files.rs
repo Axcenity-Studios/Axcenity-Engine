@@ -13,6 +13,10 @@
 //! - `grass-mown.png`: how far the grass is mown, 8-bit greyscale, black
 //!   for its full height and white for cut to nothing. Written only when
 //!   some is; missing means none (an older engine shows it full height).
+//! - `grass-thinned.png`: how much of the grass was taken away by hand,
+//!   8-bit greyscale, black where all of it grows and white where none
+//!   does. Written only when some is; missing means none (an older engine
+//!   grows it all).
 //! - `foliage.json`: painted plants, props, and models, with whether each
 //!   collides. Missing means none. An extra file, so older engines ignore
 //!   it and this engine does not bump the terrain format.
@@ -53,6 +57,8 @@ pub const WATER_FILE: &str = "water.png";
 pub const GRASS_FILES: [&str; 2] = ["grass-1-4.png", "grass-5-8.png"];
 /// How far the grass is mown (written only when some is).
 pub const MOWN_FILE: &str = "grass-mown.png";
+/// How much of the grass is thinned (written only when some is).
+pub const THINNED_FILE: &str = "grass-thinned.png";
 /// The ground under its roads as it was before them
 /// (`axcenity_core::kept_ground`): the samples, and the painted plants and
 /// trees the roads took away. Written only when there's some.
@@ -211,6 +217,18 @@ pub fn encode(data: &TerrainData) -> Vec<(&'static str, Vec<u8>)> {
                 size_x,
                 size_z,
                 data.mown(),
+                png::ColorType::Grayscale,
+                png::BitDepth::Eight,
+            ),
+        ));
+    }
+    if data.has_thinned() {
+        files.push((
+            THINNED_FILE,
+            encode_png(
+                size_x,
+                size_z,
+                data.thinned(),
                 png::ColorType::Grayscale,
                 png::BitDepth::Eight,
             ),
@@ -523,6 +541,23 @@ pub fn decode_reporting(
                 .collect(),
         );
     }
+    if let Some(bytes) = read(THINNED_FILE) {
+        let image = decode_image(&bytes).map_err(invalid(THINNED_FILE))?;
+        if (image.width, image.height) != (manifest.size_x, manifest.size_z) {
+            return Err(invalid(THINNED_FILE)(
+                "its size doesn't match the heightmap".to_owned(),
+            ));
+        }
+        data.load_thinned(
+            image
+                .rgba8
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .map(|rgba| rgba[0])
+                .collect(),
+        );
+    }
     // The ground under its roads from before them: without it, a road
     // taken away smooths its banks instead, so a damaged file is noted,
     // not refused.
@@ -783,6 +818,30 @@ mod tests {
         })
         .unwrap();
         assert!(older.grass().is_empty());
+    }
+
+    #[test]
+    fn thinned_grass_saves_only_when_there_is_some_and_loads_the_same() {
+        let mut data = TerrainData::flat(17, 17, 0.5).unwrap();
+        let written =
+            |data: &TerrainData| encode(data).iter().any(|(name, _)| *name == THINNED_FILE);
+        assert!(!written(&data));
+        let (size_x, _) = data.size();
+        let thinned = data.thinned_mut_in(data.bounds());
+        thinned[4 * size_x + 3] = 128;
+        thinned[9 * size_x + 12] = 255;
+        assert!(written(&data));
+        let files: HashMap<&str, Vec<u8>> = encode(&data).into_iter().collect();
+        let loaded = decode(|name| files.get(name).cloned()).unwrap();
+        assert_eq!(loaded.thinned(), data.thinned());
+        // A terrain saved before grass could be thinned loads with none.
+        let older = decode(|name| {
+            (name != THINNED_FILE)
+                .then(|| files.get(name).cloned())
+                .flatten()
+        })
+        .unwrap();
+        assert!(older.thinned().is_empty());
     }
 
     #[test]

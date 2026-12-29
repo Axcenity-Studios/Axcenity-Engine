@@ -442,10 +442,21 @@ pub enum Operation {
     /// taking from the other types so they never add up to more than
     /// the whole ground. With `erase`, takes it away instead: only `slot`,
     /// or every type when `all` is set.
+    ///
+    /// Painting also brings back grass thinned there by hand, and erasing
+    /// every type takes away all the grass there, also the grass a
+    /// GrassLayer grows over a whole TerrainLayer (see
+    /// `core::TerrainData::thinned`).
     Grass {
         slot: usize,
         erase: bool,
         all: bool,
+    },
+    /// Thins whatever grass grows under the brush, of every type, until
+    /// `leave` of it (0 to 1) is left: 0 takes it all away, 1 brings back
+    /// all of it.
+    Thin {
+        leave: f32,
     },
 }
 
@@ -460,6 +471,7 @@ impl Operation {
                 | Operation::Holes { .. }
                 | Operation::Water { .. }
                 | Operation::Grass { .. }
+                | Operation::Thin { .. }
         )
     }
 }
@@ -650,6 +662,28 @@ fn apply_one(
         return changed;
     }
 
+    // How much of the grass each changed sample is to have thinned, toward
+    // which it moves.
+    let thin_to = match *operation {
+        Operation::Grass { erase: false, .. } => Some(0),
+        Operation::Grass {
+            erase: true,
+            all: true,
+            ..
+        } => Some(255),
+        Operation::Thin { leave } => Some((255.0 * (1.0 - leave.clamp(0.0, 1.0))).round() as u8),
+        _ => None,
+    };
+    let thinned = match thin_to {
+        // Nothing to bring back on a terrain nothing ever thinned.
+        Some(0) if !data.has_thinned() => SampleRect::default(),
+        Some(target) => thin_grass(data, rect, &weights, target, brush.strength),
+        None => SampleRect::default(),
+    };
+    if let Operation::Thin { .. } = operation {
+        return thinned;
+    }
+
     if let Operation::Grass { slot, erase, all } = *operation {
         // Only the samples that change are written, so a stamp that
         // changes nothing (the brush held still over full grass) marks no
@@ -681,13 +715,17 @@ fn apply_one(
                 Some(bounds.map_or(one, |bounds| bounds.union(one)))
             })
         else {
-            return SampleRect::default();
+            return thinned;
         };
         let grass = data.grass_mut_in(changed);
         for (x, z, after) in changes {
             grass[z * size_x + x] = after;
         }
-        return changed;
+        return if thinned.is_empty() {
+            changed
+        } else {
+            changed.union(thinned)
+        };
     }
 
     if !operation.sculpts() {
@@ -832,7 +870,8 @@ fn apply_one(
                 | Operation::Scatter(_)
                 | Operation::Holes { .. }
                 | Operation::Water { .. }
-                | Operation::Grass { .. } => height,
+                | Operation::Grass { .. }
+                | Operation::Thin { .. } => height,
             };
             let new = match limits {
                 // Raising stops at the top limit and lowering at the bottom;
@@ -880,6 +919,66 @@ fn limits_mask(
         }
     }
     1.0
+}
+
+/// Moves how much of the grass is thinned at each sample under the brush
+/// (`weights`, row by row over `rect`) toward `target` (0 to 255), by the
+/// brush's weight there times `strength`, and returns the samples changed.
+fn thin_grass(
+    data: &mut TerrainData,
+    rect: SampleRect,
+    weights: &[f32],
+    target: u8,
+    strength: f32,
+) -> SampleRect {
+    let (size_x, _) = data.size();
+    let mut changes = Vec::new();
+    let mut index = 0;
+    for z in rect.z0..rect.z1 {
+        for x in rect.x0..rect.x1 {
+            let weight = weights[index];
+            index += 1;
+            if weight <= 0.0 {
+                continue;
+            }
+            let before = data.thinned().get(z * size_x + x).copied().unwrap_or(0);
+            let after = step_toward(before, target, weight * strength);
+            if after != before {
+                changes.push((x, z, after));
+            }
+        }
+    }
+    let Some(changed) = changes
+        .iter()
+        .fold(None, |bounds: Option<SampleRect>, &(x, z, _)| {
+            let one = SampleRect::new(x, z, x + 1, z + 1);
+            Some(bounds.map_or(one, |bounds| bounds.union(one)))
+        })
+    else {
+        return SampleRect::default();
+    };
+    let thinned = data.thinned_mut_in(changed);
+    for (x, z, after) in changes {
+        thinned[z * size_x + x] = after;
+    }
+    changed
+}
+
+/// `from` moved toward `to` by `amount` (0 to 1) of the way, and at least
+/// one step, so a light brush still gets there.
+fn step_toward(from: u8, to: u8, amount: f32) -> u8 {
+    let amount = amount.clamp(0.0, 1.0);
+    if amount <= 0.0 || from == to {
+        return from;
+    }
+    let (start, end) = (f32::from(from), f32::from(to));
+    let moved = start + (end - start) * amount;
+    let moved = if end > start {
+        moved.ceil().max(start + 1.0).min(end)
+    } else {
+        moved.floor().min(start - 1.0).max(end)
+    };
+    moved as u8
 }
 
 /// One sample's painted grass after painting type `slot` with `amount` (0

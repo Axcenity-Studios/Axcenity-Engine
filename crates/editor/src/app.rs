@@ -3098,6 +3098,10 @@ impl EditorApp {
             self.aim_light(aim);
             ctx.request_repaint();
         }
+        if let Some(pick) = output.grass.take() {
+            self.grass_picked(pick);
+            ctx.request_repaint();
+        }
         if let Some(action) = output.wind.take() {
             self.wind_dial_action(action);
             ctx.request_repaint();

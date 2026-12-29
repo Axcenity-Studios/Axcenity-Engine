@@ -2,7 +2,8 @@
 //! G1): each layer's look from its properties, and where it grows as a
 //! grid of samples over its terrain (the ground's height, and how much
 //! grows there by the layer's TerrainLayer, slope and water rules and, for a
-//! layer with a `PaintSlot`, by the Grass brush's paint; nothing over holes).
+//! layer with a `PaintSlot`, by the Grass brush's paint; less where it was
+//! thinned by hand; nothing over holes).
 //!
 //! The grid is kept between frames and only the chunks whose heights,
 //! paint, painted water or painted grass changed are worked out again (each chunk counts
@@ -150,7 +151,9 @@ fn cover(
         // Thinning out over the 0.2 below its threshold.
         fit *= ((weight - (rules.threshold - 0.2)) / 0.2).clamp(0.0, 1.0);
     }
-    fit * painted
+    // Grass taken away by hand (Remove and Thin grass, the Grass brush's
+    // erase) goes from every layer.
+    fit * painted * (1.0 - data.thinned_at(x, z))
 }
 
 /// The sample at (`x`, `z`): its ground's world Y and how much grows,
@@ -648,6 +651,30 @@ mod tests {
         assert_eq!(mown[0].ground.mown[10 * size_x + 10], 170);
         // Its cover is untouched: mown grass still grows there.
         assert_eq!(mown[0].ground.samples[10 * size_x + 10][1], 1.0);
+    }
+
+    #[test]
+    fn thinned_grass_grows_less_of_every_layer_where_it_was_thinned() {
+        let (mut world, terrain) = terrain_world();
+        let layer = world.create(ClassName::GrassLayer).unwrap();
+        world.set_parent(layer, Some(terrain)).unwrap();
+        let mut cache = GrassCache::default();
+        let full = fields(&world, terrain, &mut cache);
+        let size_x = world.terrain(terrain).unwrap().size().0;
+        let (half, gone) = (10 * size_x + 10, 10 * size_x + 11);
+        assert_eq!(full[0].ground.samples[gone][1], 1.0);
+        {
+            let data = world.terrain_mut(terrain).unwrap();
+            let thinned = data.thinned_mut_in(axcenity_core::SampleRect::new(10, 10, 12, 11));
+            thinned[half] = 128;
+            thinned[gone] = 255;
+        }
+        let thinned = fields(&world, terrain, &mut cache);
+        assert_ne!(thinned[0].ground.key, full[0].ground.key, "sent again");
+        let samples = &thinned[0].ground.samples;
+        assert!((samples[half][1] - 127.0 / 255.0).abs() < 1e-4);
+        assert_eq!(samples[gone][1], 0.0);
+        assert_eq!(samples[10 * size_x + 14][1], 1.0, "beside it grows");
     }
 
     #[test]
