@@ -6710,6 +6710,101 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         "On the wall's other side (off by default).",
     ),
     (
+        ClassName::PlanBay,
+        "Wall",
+        "The PlanWall it stands out from, on the outside (on the side away from the room it closes; Flip: the other side). The wall is opened between its faces' insides, so the room runs into it.",
+    ),
+    (
+        ClassName::PlanBay,
+        "Shape",
+        "How its faces stand (`PlanBayShape`): Angled (the default: a front and two sides turned SideAngle from the wall), Box (square sides) or Bow (Lights faces round a shallow curve, with short returns square to the wall so its end windows start at the wall).",
+    ),
+    (
+        ClassName::PlanBay,
+        "Offset",
+        "Units along its wall from the wall's Start to its middle (kept on the wall).",
+    ),
+    (
+        ClassName::PlanBay,
+        "Width",
+        "Units across where it leaves the wall, outside its faces (8 by default), at most the wall's length.",
+    ),
+    (
+        ClassName::PlanBay,
+        "Depth",
+        "Units out from the wall's face to its front (2 by default).",
+    ),
+    (
+        ClassName::PlanBay,
+        "SideAngle",
+        "An angled bay's sides' turn from the wall, in degrees (45 by default).",
+    ),
+    (
+        ClassName::PlanBay,
+        "Lights",
+        "A bow's windows round its curve, 3 to 9 (5 by default).",
+    ),
+    (
+        ClassName::PlanBay,
+        "Base",
+        "What it stands on (`PlanBayBase`): Ground (the default: its walls down to the ground and the room's floor carried into it), Brackets (hung off the wall at its sill, with a seat inside and brackets under it) or None (hung, a panelled base with nothing under it).",
+    ),
+    (
+        ClassName::PlanBay,
+        "Panels",
+        "What its face under the sill shows (`PlanBayPanels`): Auto (the default: plain on a brick or stone wall, a moulding frame on each face elsewhere), None (plain), Moulding (a frame on each face with the wall's finish inside), or Painted (painted wood panels: a board in the trim's colour inside each frame).",
+    ),
+    (
+        ClassName::PlanBay,
+        "Roof",
+        "Its roof (`PlanBayRoof`): Hip (the default: sloping up to the wall, flattened to fit under the house's eaves), Bell (a hip whose foot flares out flatter, as copper bells are), Flat, or None (its walls up to the house's soffit, closed with a flat head board).",
+    ),
+    (
+        ClassName::PlanBay,
+        "RoofPitch",
+        "Degrees its roof rises (30 by default); it comes down where that wouldn't fit under the eaves.",
+    ),
+    (
+        ClassName::PlanBay,
+        "MatchHouseRoof",
+        "Roofed as the house's first PlanRoof is (on by default); off, in its own RoofCovering.",
+    ),
+    (
+        ClassName::PlanBay,
+        "RoofCovering",
+        "Its own roofing (`PlanRoofCovering`) when MatchHouseRoof is off. Metal ones get their standing seams; a bell's hips are rolled seams.",
+    ),
+    (
+        ClassName::PlanBay,
+        "Knee",
+        "A hung bay's face under its windows' sill, in units (1.2 by default).",
+    ),
+    (
+        ClassName::PlanBay,
+        "Sill",
+        "Units its windows' sill stands over the floor (2.5 by default).",
+    ),
+    (
+        ClassName::PlanBay,
+        "WindowHeight",
+        "Units tall its windows are (5 by default), kept under the eaves.",
+    ),
+    (
+        ClassName::PlanBay,
+        "MatchHouseWindows",
+        "Its windows made as the house's nearest window is (on by default): its kind, panes, glass, grille and sash colour. Off, WindowType.",
+    ),
+    (
+        ClassName::PlanBay,
+        "WindowType",
+        "Its windows' kind (`PlanWindowType`) when MatchHouseWindows is off (DoubleHung by default). A face wider than a sash is made is split into two or three units, except for Fixed.",
+    ),
+    (
+        ClassName::PlanBay,
+        "Flip",
+        "Out from the wall's other side (off by default).",
+    ),
+    (
         ClassName::PlanGutter,
         "Point",
         "Where it is on the plan (X across, Y deep, in units): the stretch of eaves nearest it, within 6, gets a gutter. Gutters on stretches side by side are one gutter.",
@@ -7751,7 +7846,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::ThirdPersonController,
         "MovementPreset",
-        "A named set of movement settings. Setting a new name writes that preset's values into WalkSpeed, RunSpeed, JumpHeight, MaxSlopeAngle, MaxStepHeight, TurnSpeed, PushForce, Acceleration, Deceleration, AirControl, CoyoteTime, JumpBuffer, MaxJumps, JumpCutoff, TerminalVelocity, GroundFriction, CollisionMode, ClimbSpeed, WallClimb, MantleHeight, LedgeGrab, ShimmySpeed, WallJump, SlopeSlide, RunSlide, SlideFriction, HardLandingHeight, LandingRoll, SwimSpeed, SprintSpeed, SprintBuildTime and GravityScale: \"Classic\" (the default: how characters always moved), \"Natural\" (moves like a person: a brisk walk, a jog that builds to a sprint, eased starts and stops, a low jump that stays in the air about half a second, ledge climbing and hangs that go along hand over hand, a slide when Crouch is pressed at a run, and a hard landing from higher than 6 units, rolled out of at a run; new projects' default character starts on it), \"Realistic\" (weighty, low jumps, slides on ice and steep slopes, climbs ledges, pushes crates, sweeps for walls), \"Arcade\" (fast and snappy, high jumps, pushes crates), \"Platformer\" (double jump, short hops, coyote time, wall jumps, ledge grabs) or \"Shooter\" (quick starts, low jumps, mantles over cover). Tune any value afterwards: setting the same name again keeps it. \"Custom\" writes nothing.",
+        "A named set of movement settings. Setting a new name writes that preset's values into WalkSpeed, RunSpeed, JumpHeight, MaxSlopeAngle, MaxStepHeight, TurnSpeed, PushForce, Acceleration, Deceleration, AirControl, CoyoteTime, JumpBuffer, MaxJumps, JumpCutoff, TerminalVelocity, GroundFriction, CollisionMode, ClimbSpeed, WallClimb, MantleHeight, LedgeGrab, ShimmySpeed, PullUpSpeed, WallJump, SlopeSlide, RunSlide, SlideFriction, HardLandingHeight, LandingRoll, SwimSpeed, SprintSpeed, SprintBuildTime and GravityScale: \"Classic\" (the default: how characters always moved), \"Natural\" (moves like a person: a brisk walk, a jog that builds to a sprint, eased starts and stops, a low jump that stays in the air about half a second, ledge climbing and hangs that go along hand over hand and pull up onto the top, a slide when Crouch is pressed at a run, and a hard landing from higher than 6 units, rolled out of at a run; new projects' default character starts on it), \"Realistic\" (weighty, low jumps, slides on ice and steep slopes, climbs ledges, pushes crates, sweeps for walls), \"Arcade\" (fast and snappy, high jumps, pushes crates), \"Platformer\" (double jump, short hops, coyote time, wall jumps, ledge grabs) or \"Shooter\" (quick starts, low jumps, mantles over cover). Tune any value afterwards: setting the same name again keeps it. \"Custom\" writes nothing.",
     ),
     (
         ClassName::ThirdPersonController,
@@ -7940,6 +8035,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::ThirdPersonController,
+        "PullUpSpeed",
+        "Units a second a character hanging from a ledge rises as it pulls up onto it (LedgeGrab): the default character's PullUp take keeps step with it however fast, pulling up, pressing over the edge, bringing a knee up and standing, and the pull-up ends with it standing on the top. 0 (the default) rises at ClimbSpeed and steps just over the edge, as it always did; the Natural preset sets 3.5 (about 1.4 s).",
+    ),
+    (
+        ClassName::ThirdPersonController,
         "WallJump",
         "On, Jump pressed in the air beside a wall (upright, too steep to walk on) jumps as from the ground and kicks the character away from the wall at its walking speed; the kick fades over about half a second. A wall jump counts as the first jump, so with MaxJumps 2 a double jump can follow. Off (the default), Jump in the air does what MaxJumps says.",
     ),
@@ -7996,7 +8096,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::FirstPersonController,
         "MovementPreset",
-        "A named set of movement settings. Setting a new name writes that preset's values into WalkSpeed, RunSpeed, JumpHeight, MaxSlopeAngle, MaxStepHeight, TurnSpeed, PushForce, Acceleration, Deceleration, AirControl, CoyoteTime, JumpBuffer, MaxJumps, JumpCutoff, TerminalVelocity, GroundFriction, CollisionMode, ClimbSpeed, WallClimb, MantleHeight, LedgeGrab, ShimmySpeed, WallJump, SlopeSlide, RunSlide, SlideFriction, HardLandingHeight, LandingRoll, SwimSpeed, SprintSpeed, SprintBuildTime and GravityScale: \"Classic\" (the default: how characters always moved), \"Natural\" (moves like a person: a brisk walk, a jog that builds to a sprint, eased starts and stops, a low jump that stays in the air about half a second, ledge climbing and hangs that go along hand over hand, a slide when Crouch is pressed at a run, and a hard landing from higher than 6 units, rolled out of at a run; new projects' default character starts on it), \"Realistic\" (weighty, low jumps, slides on ice and steep slopes, climbs ledges, pushes crates, sweeps for walls), \"Arcade\" (fast and snappy, high jumps, pushes crates), \"Platformer\" (double jump, short hops, coyote time, wall jumps, ledge grabs) or \"Shooter\" (quick starts, low jumps, mantles over cover). Tune any value afterwards: setting the same name again keeps it. \"Custom\" writes nothing.",
+        "A named set of movement settings. Setting a new name writes that preset's values into WalkSpeed, RunSpeed, JumpHeight, MaxSlopeAngle, MaxStepHeight, TurnSpeed, PushForce, Acceleration, Deceleration, AirControl, CoyoteTime, JumpBuffer, MaxJumps, JumpCutoff, TerminalVelocity, GroundFriction, CollisionMode, ClimbSpeed, WallClimb, MantleHeight, LedgeGrab, ShimmySpeed, PullUpSpeed, WallJump, SlopeSlide, RunSlide, SlideFriction, HardLandingHeight, LandingRoll, SwimSpeed, SprintSpeed, SprintBuildTime and GravityScale: \"Classic\" (the default: how characters always moved), \"Natural\" (moves like a person: a brisk walk, a jog that builds to a sprint, eased starts and stops, a low jump that stays in the air about half a second, ledge climbing and hangs that go along hand over hand and pull up onto the top, a slide when Crouch is pressed at a run, and a hard landing from higher than 6 units, rolled out of at a run; new projects' default character starts on it), \"Realistic\" (weighty, low jumps, slides on ice and steep slopes, climbs ledges, pushes crates, sweeps for walls), \"Arcade\" (fast and snappy, high jumps, pushes crates), \"Platformer\" (double jump, short hops, coyote time, wall jumps, ledge grabs) or \"Shooter\" (quick starts, low jumps, mantles over cover). Tune any value afterwards: setting the same name again keeps it. \"Custom\" writes nothing.",
     ),
     (
         ClassName::FirstPersonController,
@@ -8182,6 +8282,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::FirstPersonController,
         "ShimmySpeed",
         "Units a second a character hanging from a ledge goes along it (LedgeGrab), its hands going over one another on the top with HandPlacement on. 0 (the default) goes at ClimbSpeed, as it always did; the Natural preset sets 2 (0.7 m/s).",
+    ),
+    (
+        ClassName::FirstPersonController,
+        "PullUpSpeed",
+        "Units a second a character hanging from a ledge rises as it pulls up onto it (LedgeGrab): the default character's PullUp take keeps step with it however fast, pulling up, pressing over the edge, bringing a knee up and standing, and the pull-up ends with it standing on the top. 0 (the default) rises at ClimbSpeed and steps just over the edge, as it always did; the Natural preset sets 3.5 (about 1.4 s).",
     ),
     (
         ClassName::FirstPersonController,
@@ -11981,6 +12086,9 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
         }
         ClassName::PlanFixture => {
             "Inside a FloorPlan: a fixture on the outside of its Wall, Offset along it: an electric meter, a hose tap, a dryer vent or an air conditioner's outdoor unit (Kind), each built at its real size, its middle Height over the ground (0: its kind's own). Its parts are made again on every device whenever the plan changes and are never saved."
+        }
+        ClassName::PlanBay => {
+            "Inside a FloorPlan: a bay window standing out from the outside of its Wall, Offset along it: Width across and Depth out, angled, square or bowed (Shape), with a window in each face. It stands on the ground or hangs off the wall on brackets (Base), under a hipped, bell-cast or flat roof of its own or up to the house's soffit (Roof). The wall is opened behind it, so the room runs into it, its floor and ceiling carried in; its walls take the house's cladding, finish and trim, and by default its windows and roofing match the house's. Its parts are made again on every device whenever the plan changes and are never saved."
         }
         ClassName::PlanGutter => {
             "Inside a FloorPlan: a gutter placed by hand on the stretch of eaves nearest Point, for a PlanRoof whose GutterLayout is ByHand (the floor plan panel's Gutter tool places them). It makes nothing itself: the roof hangs the gutter, with its downspouts from PlanDownspouts."

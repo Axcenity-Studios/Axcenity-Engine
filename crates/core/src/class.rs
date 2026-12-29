@@ -702,6 +702,11 @@ pub enum ClassName {
     /// under the main roof's eaves with its own gutter. Made again
     /// whenever the plan changes and never saved.
     PlanPorch,
+    /// Inside a FloorPlan: a bay or bow window pushing out of its `Wall`
+    /// `Offset` along it: short walls with a window in each, a floor or
+    /// a seat inside, and a hip or flat roof of its own. Made again
+    /// whenever the plan changes and never saved.
+    PlanBay,
     /// Inside a FloorPlan: a 2D drawing (a DXF floor plan) laid faintly on
     /// the plan's ground to trace walls over, `File` in the project, placed
     /// by `Offset`, `Rotation` and `Scale` (units per drawing unit). Only
@@ -1013,6 +1018,7 @@ impl ClassName {
         ClassName::PlanGutter,
         ClassName::PlanDownspout,
         ClassName::PlanPorch,
+        ClassName::PlanBay,
         ClassName::PlanUnderlay,
         ClassName::Sketch,
         ClassName::SketchProfile,
@@ -1223,6 +1229,7 @@ impl ClassName {
             ClassName::PlanGutter => "PlanGutter",
             ClassName::PlanDownspout => "PlanDownspout",
             ClassName::PlanPorch => "PlanPorch",
+            ClassName::PlanBay => "PlanBay",
             ClassName::PlanUnderlay => "PlanUnderlay",
             ClassName::Sketch => "Sketch",
             ClassName::SketchProfile => "SketchProfile",
@@ -4927,6 +4934,51 @@ impl ClassName {
                 ("Color", Value::Color3(Color3::new(0.74, 0.75, 0.74))),
                 ("Flip", Value::Bool(false)),
             ],
+            ClassName::PlanBay => vec![
+                // The PlanWall it pushes out of, on the outside (Flip: the
+                // other side).
+                ("Wall", Value::Instance(None)),
+                // Angled (a front and two sides turned SideAngle from the
+                // wall), Box (square sides) or Bow (Lights faces round a
+                // curve).
+                ("Shape", enum_item("PlanBayShape", "Angled")),
+                // Units along its wall from the wall's Start to its middle.
+                ("Offset", Value::Number(8.0)),
+                // Units across where it leaves the wall, outside its faces.
+                ("Width", Value::Number(8.0)),
+                // Units out from the wall's face to its front.
+                ("Depth", Value::Number(2.0)),
+                // An angled bay's sides' turn from the wall, degrees.
+                ("SideAngle", Value::Number(45.0)),
+                // A bow's windows round its curve (3 to 9).
+                ("Lights", Value::Number(5.0)),
+                // Ground (its walls down to the ground, the room's floor
+                // carried into it), Brackets (hung off the wall at its
+                // sill, a seat inside) or None (hung, nothing under it).
+                ("Base", enum_item("PlanBayBase", "Ground")),
+                // Its face under the sill: Auto (plain on brick or stone,
+                // a moulding frame on each face elsewhere), None (plain),
+                // Moulding, or Painted (painted wood panels in frames).
+                ("Panels", enum_item("PlanBayPanels", "Auto")),
+                // Hip (sloping up to the wall), Bell (a hip flaring out at
+                // its foot), Flat, or None (its walls up to the eaves).
+                ("Roof", enum_item("PlanBayRoof", "Hip")),
+                ("RoofPitch", Value::Number(30.0)),
+                // Roofed like the house's first PlanRoof; off, in its own
+                // RoofCovering.
+                ("MatchHouseRoof", Value::Bool(true)),
+                ("RoofCovering", enum_item("PlanRoofCovering", "Plain")),
+                // A bracketed bay's face under its windows' sill, units.
+                ("Knee", Value::Number(1.2)),
+                // Its windows' sill over the floor and their height, units.
+                ("Sill", Value::Number(2.5)),
+                ("WindowHeight", Value::Number(5.0)),
+                // Its windows made as the house's nearest window is (its
+                // kind, panes, glass and sash colour); off, WindowType.
+                ("MatchHouseWindows", Value::Bool(true)),
+                ("WindowType", enum_item("PlanWindowType", "DoubleHung")),
+                ("Flip", Value::Bool(false)),
+            ],
             ClassName::PlanPorch => vec![
                 // Its ends along the outside of a wall, on the plan: it
                 // reaches out from that wall's face on the side away from
@@ -6610,6 +6662,7 @@ impl ClassName {
             | ClassName::PlanGutter
             | ClassName::PlanDownspout
             | ClassName::PlanPorch
+            | ClassName::PlanBay
             | ClassName::PlanUnderlay
             | ClassName::Sketch
             | ClassName::SketchProfile
@@ -7317,6 +7370,9 @@ fn movement_properties() -> Vec<(&'static str, Value)> {
         // 2026-12-29. Units a second a hang goes along its ledge; 0 goes
         // at ClimbSpeed, as it always did.
         ("ShimmySpeed", Value::Number(0.0)),
+        // 2026-12-29. Units a second a pull-up from a hang rises; 0 rises
+        // at ClimbSpeed and ends as a mantle does, as it always did.
+        ("PullUpSpeed", Value::Number(0.0)),
         // Jump in the air beside a wall jumps off it, kicked away; and on
         // ground steeper than MaxSlopeAngle the character slides down.
         ("WallJump", Value::Bool(false)),

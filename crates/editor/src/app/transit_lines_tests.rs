@@ -56,7 +56,10 @@ fn a_new_line_takes_its_stops_from_clicks_and_draws_its_route() {
     railway(&mut app, 1000.0, 2000.0, "Harbor Point");
     app.insert_transit_line(Mode::Metro);
     let line = app.edited_line().expect("the new line is selected");
-    assert!(app.layout.is_open(crate::layout::Pane::Lines));
+    // Its panel is at the top of Properties (`app/tool_panel.rs`), not a
+    // tab of its own.
+    assert!(app.transit_in_use());
+    assert!(!app.layout.is_open(crate::layout::Pane::Lines));
     assert!(app.transit.adding, "Add stops is on");
     let settings = transit::LineSettings::of(&app.world, line).unwrap();
     assert_eq!(settings.name, "Copper Line");
@@ -318,4 +321,24 @@ fn clicks_on_bare_track_make_stations_and_a_click_too_near_one_says_why() {
 
 fn glam_d(x: f32) -> axcenity_render::glam::DVec3 {
     axcenity_render::glam::DVec3::new(f64::from(x), 0.0, 0.0)
+}
+
+#[test]
+fn finishing_the_track_in_step_one_puts_the_tool_down_and_starts_adding_stations() {
+    let mut app = EditorApp::new(None);
+    app.insert_transit_line(Mode::Metro);
+    app.start_drawing_track();
+    assert!(app.road_tool.is_some() && app.transit.drawing_track);
+    // The panel is at the top of Properties, as drawing it marks.
+    app.transit.in_properties = true;
+    // Double-click or Enter, as step 1's card says.
+    app.road_action(crate::viewport::road::RoadAction::Finish(vec![
+        Vec3::new(-300.0, 0.0, 0.0),
+        Vec3::new(300.0, 0.0, 0.0),
+    ]));
+    assert!(app.road_tool.is_none(), "the tool is put down");
+    app.follow_transit_steps();
+    assert!(!app.transit.drawing_track);
+    assert_eq!(transit::railways(&app.world).len(), 1);
+    assert!(app.transit.adding, "step 2 starts by itself");
 }

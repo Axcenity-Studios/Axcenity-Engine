@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "terrain"
+title = "The Terrain Studio's settings show at the top of Properties"
+details = "The Terrain Studio no longer needs a tab of its own. Press Terrain on the World ribbon: its tools are in the bar along the bottom of the Scene View, and the tool you hold shows its settings at the top of Properties, above the terrain's own. Press Terrain again to put it away. The ribbon's Brush menu is gone, since the bar holds every terrain tool."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

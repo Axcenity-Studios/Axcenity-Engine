@@ -464,10 +464,17 @@ pub(crate) fn draw_light_kind(painter: &egui::Painter, rect: egui::Rect, class: 
 }
 
 impl EditorApp {
-    /// The Build tab's Lighting button: a menu of the lights to place with
-    /// a click (each with a picture), to add to the selected parts or take
-    /// out of them, and to attach or detach the selected light.
-    pub(in crate::app) fn lighting_menu(&mut self, ui: &mut egui::Ui) {
+    /// World ▸ Lights & Sky's Lights button: a menu of the lights to place
+    /// with a click (each with a picture), to add to the selected parts or
+    /// take out of them, and to attach or detach the selected light; then
+    /// `more` (the probes). One menu for lights since 2026-12-29: Part
+    /// Tools' Lighting and World's Light were two (coordinator; the Place
+    /// panel's Lights group uses the same names).
+    pub(in crate::app) fn lighting_menu(
+        &mut self,
+        ui: &mut egui::Ui,
+        more: impl FnOnce(&mut egui::Ui),
+    ) {
         let playing = self.playing();
         let placing = self.tool == Tool::Lighting;
         let class = self.build.light;
@@ -475,7 +482,7 @@ impl EditorApp {
             .key()
             .map(|key| format!(" ({})", key.name()))
             .unwrap_or_default();
-        let button = crate::ribbon::RibbonButton::new(icons::LIGHTBULB, tr("Lighting"))
+        let button = crate::ribbon::RibbonButton::new(icons::LIGHTBULB, tr("Lights"))
             .picture(move |painter, rect| draw_light_kind(painter, rect, class))
             .dropdown()
             .selected(placing);
@@ -483,7 +490,8 @@ impl EditorApp {
             .add_enabled(!playing, button)
             .on_hover_text(tr_args(
                 "Place a Point, Spot or Rect light with a click in the Scene view, add one \
-                 to the selected parts, or attach the selected light to a part{key}.",
+                 to the selected parts, attach the selected light to a part{key}, or add and \
+                 bake light probes.",
                 &[("key", &key)],
             ))
             .on_disabled_hover_text(tr("Press Stop to edit."));
@@ -615,6 +623,7 @@ impl EditorApp {
                     }
                 }
             }
+            more(ui);
         });
         if let Some(asked) = asked {
             self.lighting_menu_action(asked);

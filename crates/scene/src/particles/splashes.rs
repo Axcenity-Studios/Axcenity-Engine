@@ -16,10 +16,11 @@
 
 use axcenity_core::water::WaterCache;
 use axcenity_core::{ClassName, InstanceId, ParticleType, Value, Vector3, World};
-use axcenity_render::glam::Vec3;
+use axcenity_render::glam::{Mat3, Vec3};
 use axcenity_render::{Sprite, WATER_RIPPLE_LIFE, WaterRipple};
 use rustc_hash::FxHashMap;
 
+use super::wakes::Wakes;
 use super::{Random, built_in};
 
 /// Slower than this across the surface (units a second), nothing splashes.
@@ -92,6 +93,8 @@ pub(crate) struct Splashes {
     clock: f64,
     drops: Vec<Drop>,
     rings: Vec<Ring>,
+    /// Boats' wakes, from the long parts through the surface.
+    wakes: Wakes,
     random: Random,
 }
 
@@ -105,6 +108,7 @@ impl Default for Splashes {
             clock: 0.0,
             drops: Vec::new(),
             rings: Vec::new(),
+            wakes: Wakes::default(),
             random: Random(0x5EED_5A1A_D0D5_2D11),
         }
     }
@@ -121,6 +125,7 @@ impl Splashes {
     pub(crate) fn clear(&mut self) {
         self.drops.clear();
         self.rings.clear();
+        self.wakes.clear();
         self.parts.clear();
         self.read_from = None;
     }
@@ -132,7 +137,10 @@ impl Splashes {
     /// Nothing out and no part followed.
     #[cfg(test)]
     pub(crate) fn is_idle(&self) -> bool {
-        self.drops.is_empty() && self.parts.is_empty() && self.rings.is_empty()
+        self.drops.is_empty()
+            && self.parts.is_empty()
+            && self.rings.is_empty()
+            && self.wakes.count() == 0
     }
 
     /// Moves the droplets on by `seconds`, and splashes where a part that
@@ -159,6 +167,7 @@ impl Splashes {
         let clock = self.clock;
         self.rings
             .retain(|ring| clock - ring.born < f64::from(WATER_RIPPLE_LIFE));
+        self.wakes.age(clock, seconds);
         let (water, _) = self.water.update(world);
         let now = (world.identity(), world.revision_version());
         let since = match self.read_from {
@@ -222,12 +231,25 @@ impl Splashes {
             if elapsed <= 0.0 || (dx * dx + dy * dy + dz * dz).sqrt() > TELEPORT {
                 continue;
             }
-            // Through the surface: rings as it goes along or bobs.
+            // Through the surface: rings as it goes along or bobs, or a
+            // boat's wake.
             let width = (size.x.abs() * size.z.abs()).sqrt().clamp(0.2, 8.0);
             let mut rippled = was.rippled;
-            if let Some(found) =
-                found.filter(|found| position.y + size.y.abs() * 0.5 > found.surface)
+            let through = found.filter(|found| position.y + size.y.abs() * 0.5 > found.surface);
+            let rotation = || {
+                let orientation = instance
+                    .property("Orientation")
+                    .and_then(Value::as_vector3)
+                    .unwrap_or_default();
+                Mat3::from_quat(crate::rotation_from_orientation(orientation))
+            };
+            if let Some(found) = through
+                && Wakes::is_boat(size, rotation())
             {
+                self.wakes
+                    .saw(id, position, size, rotation(), found.surface, self.clock);
+                rippled = None;
+            } else if let Some(found) = through {
                 // Counted from where it was first seen in the surface.
                 let (from, then) = was.rippled.unwrap_or((was.position, was.at));
                 let along = (position.x - from.x).hypot(position.z - from.z);
@@ -353,6 +375,16 @@ impl Splashes {
                 foam: true,
             });
         }
+    }
+
+    /// Every boat's wake now, for the water's shader.
+    pub(crate) fn wakes(&self) -> impl Iterator<Item = axcenity_render::WaterWake> + '_ {
+        self.wakes.wakes(self.clock)
+    }
+
+    /// How many boats' wakes are followed.
+    pub(crate) fn wake_count(&self) -> usize {
+        self.wakes.count()
     }
 
     /// How many rings are spreading on the water.

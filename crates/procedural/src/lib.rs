@@ -59,6 +59,8 @@ mod floor_plan_door_detail_tests;
 #[cfg(test)]
 mod floor_plan_fixture_tests;
 #[cfg(test)]
+mod floor_plan_bay_tests;
+#[cfg(test)]
 mod floor_plan_door_tests;
 #[cfg(test)]
 mod floor_plan_door_style_tests;
@@ -937,6 +939,7 @@ fn is_plan_item(class: ClassName) -> bool {
             | ClassName::PlanChimney
             | ClassName::PlanFixture
             | ClassName::PlanPorch
+            | ClassName::PlanBay
     )
 }
 
@@ -1169,6 +1172,9 @@ fn make_plan_item(
             }
             ClassName::PlanPorch => {
                 floor_plan::porch_blocks(&plan, layout, plan.porches.iter().find(|p| p.id == item)?)
+            }
+            ClassName::PlanBay => {
+                floor_plan::bay_blocks(&plan, layout, plan.bays.iter().find(|b| b.id == item)?)
             }
             ClassName::PlanSkylight => floor_plan::skylight_blocks(
                 &plan,

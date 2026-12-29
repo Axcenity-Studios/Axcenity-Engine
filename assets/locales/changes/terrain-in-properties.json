@@ -1,0 +1,46 @@
+{
+  "de": {
+    "Close the Terrain Studio": "Das Terrain Studio schließen",
+    "Open the Terrain Studio: make, sculpt, paint and generate terrain. Its tools are in the bar along the bottom of the Scene View.": "Das Terrain Studio öffnen: Terrain erstellen, sculpten, bemalen und generieren. Seine Werkzeuge sind in der Leiste am unteren Rand der Szenenansicht."
+  },
+  "es": {
+    "Close the Terrain Studio": "Cerrar el Terrain Studio",
+    "Open the Terrain Studio: make, sculpt, paint and generate terrain. Its tools are in the bar along the bottom of the Scene View.": "Abre el Terrain Studio: crea, esculpe, pinta y genera terreno. Sus herramientas están en la barra de la parte inferior de la vista de escena."
+  },
+  "fr": {
+    "Close the Terrain Studio": "Fermer le Terrain Studio",
+    "Open the Terrain Studio: make, sculpt, paint and generate terrain. Its tools are in the bar along the bottom of the Scene View.": "Ouvre le Terrain Studio : créer, sculpter, peindre et générer du terrain. Ses outils sont dans la barre en bas de la vue de scène."
+  },
+  "it": {
+    "Close the Terrain Studio": "Chiudi il Terrain Studio",
+    "Open the Terrain Studio: make, sculpt, paint and generate terrain. Its tools are in the bar along the bottom of the Scene View.": "Apri il Terrain Studio: crea, scolpisci, dipingi e genera il terreno. I suoi strumenti sono nella barra in fondo alla vista scena."
+  },
+  "ja": {
+    "Close the Terrain Studio": "Terrain Studio を閉じる",
+    "Open the Terrain Studio: make, sculpt, paint and generate terrain. Its tools are in the bar along the bottom of the Scene View.": "Terrain Studio を開きます：地形の作成、スカルプト、ペイント、生成。ツールはシーンビュー下部のバーにあります。"
+  },
+  "ko": {
+    "Close the Terrain Studio": "Terrain Studio 닫기",
+    "Open the Terrain Studio: make, sculpt, paint and generate terrain. Its tools are in the bar along the bottom of the Scene View.": "Terrain Studio를 엽니다: 지형을 만들고, 조각하고, 칠하고, 생성합니다. 도구는 씬 뷰 아래쪽 막대에 있습니다."
+  },
+  "pl": {
+    "Close the Terrain Studio": "Zamknij Terrain Studio",
+    "Open the Terrain Studio: make, sculpt, paint and generate terrain. Its tools are in the bar along the bottom of the Scene View.": "Otwórz Terrain Studio: twórz, rzeźb, maluj i generuj teren. Jego narzędzia są na pasku u dołu widoku sceny."
+  },
+  "pt-BR": {
+    "Close the Terrain Studio": "Fechar o Terrain Studio",
+    "Open the Terrain Studio: make, sculpt, paint and generate terrain. Its tools are in the bar along the bottom of the Scene View.": "Abre o Terrain Studio: crie, esculpa, pinte e gere terreno. As ferramentas ficam na barra na parte de baixo da visão da cena."
+  },
+  "ru": {
+    "Close the Terrain Studio": "Закрыть Terrain Studio",
+    "Open the Terrain Studio: make, sculpt, paint and generate terrain. Its tools are in the bar along the bottom of the Scene View.": "Открыть Terrain Studio: создание, лепка, раскраска и генерация ландшафта. Его инструменты — на панели внизу окна сцены."
+  },
+  "tr": {
+    "Close the Terrain Studio": "Terrain Studio'yu kapat",
+    "Open the Terrain Studio: make, sculpt, paint and generate terrain. Its tools are in the bar along the bottom of the Scene View.": "Terrain Studio'yu açar: arazi oluşturun, şekillendirin, boyayın ve üretin. Araçları Sahne Görünümü'nün altındaki çubukta."
+  },
+  "zh-Hans": {
+    "Close the Terrain Studio": "关闭 Terrain Studio",
+    "Open the Terrain Studio: make, sculpt, paint and generate terrain. Its tools are in the bar along the bottom of the Scene View.": "打开 Terrain Studio：创建、雕刻、绘制和生成地形。它的工具在场景视图底部的工具栏中。"
+  }
+}
