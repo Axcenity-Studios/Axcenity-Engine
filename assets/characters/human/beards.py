@@ -92,14 +92,14 @@ LIPS_BOTTOM = np.array([[0.0, 1.5547], [0.0064, 1.5552], [0.0131, 1.5566], [0.01
 #: The beard's edges round the head (degrees from the front: height in
 #: metres). The top: under the nose, over the cheek to the sideburn; the
 #: bottom: the neckline under the jaw, rising to under the ear.
-FULL_TOP = ([0, 7, 15, 25, 40, 52, 60, 66], [1.5885, 1.5885, 1.5865, 1.590, 1.600, 1.612, 1.632, 1.650])
+FULL_TOP = ([0, 7, 15, 25, 40, 52, 58, 64], [1.5885, 1.5885, 1.5865, 1.590, 1.600, 1.614, 1.640, 1.675])
 FULL_BOTTOM = ([0, 30, 50, 62, 72], [1.505, 1.508, 1.515, 1.535, 1.560])
 #: The sideburn's back edge (degrees: in front of the ear, whose front is
 #: at about 75 degrees and whose lobe hangs to 1.59 m) and how soft each edge is: the
 #: neckline sharper (a trimmed line just above the Adam's apple), the
 #: moustache's top softer. Over how far below the cheek line the beard
 #: thickens (metres).
-FULL_BACK = 63.0
+FULL_BACK = 64.0
 SOFT_ANGLE = 4.0
 SOFT_HEIGHT = 0.003
 NECK_SOFT = 0.0015
@@ -112,7 +112,7 @@ CHEEK_FADE = 0.015
 MOUSTACHE_REACH = ([0.0, 0.008, 0.016, 0.0236, 0.030], [0.0095, 0.0095, 0.008, 0.0055, 0.0028])
 MOUSTACHE_END = 0.030
 MOUSTACHE_DROOP = 0.6
-MOUSTACHE_GAP = 0.0018
+MOUSTACHE_GAP = 0.0014
 #: Where a beard's own map is seen from (metres): inside the mouth.
 MAP_FROM = np.array([0.0, 1.565, 0.05])
 #: The lips are left bare this far round their outline (metres).
@@ -123,8 +123,8 @@ LIP_MARGIN = 0.0008
 #: over how many texels its edges thin out (and `scale`, see `painting`).
 BEARDS = {
     "beard_short": ("Short full beard", ["beard", "short", "full"],
-                    {"region": "full", "lift": 0.0035, "cover": 0.86, "edge": 22.0}),
-    "moustache": ("Moustache", ["moustache"], {"region": "moustache", "lift": 0.003, "cover": 0.66, "edge": 11.0, "scale": 3.0}),
+                    {"region": "full", "lift": 0.0035, "cover": 0.86, "edge": 14.0}),
+    "moustache": ("Moustache", ["moustache"], {"region": "moustache", "lift": 0.003, "cover": 0.8, "edge": 11.0, "scale": 3.0}),
 }
 
 
@@ -186,7 +186,7 @@ def regions(name, points):
         share *= smooth(-0.002, 0.002, MOUSTACHE_END - x)
         # Thinner toward its ends, and a small gap under the nose's middle.
         share *= 1.0 - 0.55 * smooth(0.014, MOUSTACHE_END, x)
-        share *= 1.0 - 0.7 * (1.0 - smooth(0.4 * MOUSTACHE_GAP, MOUSTACHE_GAP, x))
+        share *= 1.0 - 0.4 * (1.0 - smooth(0.4 * MOUSTACHE_GAP, MOUSTACHE_GAP, x))
         # Only the front of the face (not the cheeks behind the corners).
         share *= points[:, 2] > 0.105
     else:
@@ -289,7 +289,7 @@ def painting(points, triangles, uvs, share, way, cover, edge, scale, rng):
     short, long = (round(6 * scale), round(15 * scale))
     strands = np.where(lengths < 0.5, ranked(convolve(noise, flow, short)), ranked(convolve(noise, flow, long)))
     rank = ranked(strands)
-    depth = np.clip((blur((there > 0.5).astype(np.float64), edge) - 0.5) / 0.45, 0.0, 1.0)
+    depth = inward(there > 0.5, edge)
     keep = there * cover * (0.72 + 0.4 * clumps) * depth
     alpha = np.clip((keep - rank) / 0.06 + 0.5, 0.0, 1.0) * (there > 0.01) * (0.35 + 0.65 * depth)
     shade = ranked(convolve(rng.random((SIZE, SIZE)), flow, round(10 * scale)))
@@ -301,6 +301,35 @@ def painting(points, triangles, uvs, share, way, cover, edge, scale, rng):
     return (Image.fromarray(np.round(colour * 255).astype(np.uint8), "RGBA"),
             Image.fromarray(np.round(flow_picture * 255).astype(np.uint8), "RGB"),
             {"covered_texels": int((alpha > 0.5).sum())})
+
+
+def inward(mask, edge):
+    """0 at the edge of `mask` to 1 `edge` texels in (4-neighbour steps),
+    softened a little. Holes in it (the mouth, inside the full beard) are
+    counted as inside, so the hair runs full to the lips; a band narrower
+    than twice `edge` (the full beard over the top lip) still keeps its
+    middle."""
+    outside = np.zeros(mask.shape, dtype=bool)
+    outside[0, :] = outside[-1, :] = outside[:, 0] = outside[:, -1] = True
+    outside &= ~mask
+    # The background, grown from the border through everything not in the mask.
+    while True:
+        grown = outside.copy()
+        grown[1:, :] |= outside[:-1, :]
+        grown[:-1, :] |= outside[1:, :]
+        grown[:, 1:] |= outside[:, :-1]
+        grown[:, :-1] |= outside[:, 1:]
+        grown &= ~mask
+        if (grown == outside).all():
+            break
+        outside = grown
+    current = ~outside
+    steps = np.zeros(mask.shape)
+    for _ in range(int(round(edge))):
+        current = (current & np.roll(current, 1, 0) & np.roll(current, -1, 0)
+                   & np.roll(current, 1, 1) & np.roll(current, -1, 1))
+        steps += current
+    return np.clip(blur(steps / max(edge, 1.0), 1.5), 0.0, 1.0)
 
 
 def bary_mean():
