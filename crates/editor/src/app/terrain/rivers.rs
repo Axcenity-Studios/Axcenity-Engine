@@ -25,6 +25,14 @@ const LOW_GROUND_SHARE: usize = 5;
 /// A level that floods more than this share of the ground is too high for
 /// Fill the low ground to keep.
 const MOST_GROUND: f32 = 0.35;
+/// Water this shallow or less (units) over the ground is the shore's: its
+/// foam and wet edge. Fill the low ground keeps no more than
+/// [`THIN_SHARE`] of the terrain that shallow, so its water doesn't lie
+/// in a wide, ragged film over a plain with only its bumps out of it
+/// (2026-12-29: a white rim like snow round new water, dark blots in it).
+const THIN_WATER: f32 = 0.5;
+/// See [`THIN_WATER`].
+const THIN_SHARE: f32 = 0.04;
 
 /// What the River tool is showing, kept between frames.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -281,7 +289,7 @@ impl EditorApp {
         let floods = |level: f32| {
             heights.partition_point(|&height| height < level) as f32 / heights.len() as f32
         };
-        let level = match level {
+        let mut level = match level {
             Some(level) if level > lowest && floods(level) < MOST_GROUND => level,
             // Flat ground: a little over it.
             _ if highest - lowest < 0.01 => lowest + 0.5,
@@ -294,6 +302,12 @@ impl EditorApp {
                 level => level,
             },
         };
+        // A level in among a plain's bumps leaves a film of water over
+        // it: up over the plain instead, so it's water, not a wet patch.
+        let thin = |level: f32| floods(level) - floods(level - THIN_WATER);
+        while thin(level) > THIN_SHARE && level < highest {
+            level += 0.1;
+        }
         Some((level, floods(level)))
     }
 

@@ -244,6 +244,36 @@ fn filling_a_plain_with_a_hill_on_it_puts_the_plain_under_water() {
     std::fs::remove_dir_all(folder).unwrap();
 }
 
+/// On a plain with small bumps, Fill the low ground doesn't stop in among
+/// them, a film of water with the bumps out of it (it drew as a wide white
+/// rim with dark blots in it, 2026-12-29): it goes over the plain.
+#[test]
+fn filling_a_bumpy_plain_puts_it_under_water_not_a_film_over_it() {
+    let (mut app, terrain, folder) = app_with_slope("fill-bumps");
+    let placement = Placement::of(app.world.get(terrain).unwrap()).unwrap();
+    let data = app.world.terrain_mut(terrain).unwrap();
+    let (size_x, size_z) = data.size();
+    let heights = data.heights_mut_in(axcenity_core::SampleRect::new(0, 0, size_x, size_z));
+    // Bumps about a fifth of a unit high, and a hill.
+    let bump = 0.2 / placement.size.y;
+    for z in 0..size_z {
+        for x in 0..size_x {
+            let (dx, dz) = (x as f32 - 64.0, z as f32 - 64.0);
+            let hill = (0.3 - (dx * dx + dz * dz).sqrt() / 60.0).max(0.0);
+            let bumps = bump * (x as f32 * 0.7).sin() * (z as f32 * 0.5).cos();
+            heights[z * size_x + x] = 0.1 + hill + bumps;
+        }
+    }
+    let plain = placement.world_y(0.1);
+    app.terrain_action(TerrainAction::FillLowGround(terrain));
+    app.terrain_action(TerrainAction::KeepFill);
+    let level = flood_of(&app.world, terrain).expect("the flood is on");
+    assert!(level > plain + 0.2 + 0.4, "{level} over a plain at {plain}");
+    let cover = crate::terrain_studio::water_cover(&app.world, terrain, Some(level));
+    assert!(cover.flooded > 0.3 && cover.flooded < 1.0, "{cover:?}");
+    std::fs::remove_dir_all(folder).unwrap();
+}
+
 /// Fill the low ground's preview goes back once the Water step isn't
 /// shown: another step, a tool picked or the studio put away, and isn't
 /// saved.
