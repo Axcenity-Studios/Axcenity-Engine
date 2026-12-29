@@ -10,10 +10,13 @@
 
 use std::sync::OnceLock;
 
-use axcenity_locale::{tr_args, tr_ctx, tr_key};
-use axcenity_procedural::floor_plan::{FixtureKind, OpeningKind, PRESETS, Preset, StairShape};
+use axcenity_locale::{tr, tr_args, tr_ctx, tr_key};
+use axcenity_procedural::floor_plan::{
+    DoorStyle, FixtureKind, Grille, OpeningKind, PRESETS, Preset, StairShape,
+};
 use egui::{Painter, Rect};
 
+use super::door_styles::Pick as DoorPick;
 use super::plan_presets::SavedKind;
 use super::porch_options::PorchKind;
 use super::*;
@@ -338,5 +341,124 @@ impl EditorApp {
             PlanPick::Fixture(index) => input.fixture_kind == index,
             PlanPick::Tool(_) => true,
         }
+    }
+}
+
+/// The look new doors and windows take, picked in the Place panel's style
+/// row while a door or window tile is: `None` is the preset's own.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(in crate::app) struct NewLooks {
+    /// Glass, or a style for leaves without it.
+    pub door: Option<DoorPick>,
+    /// How windows' glass is divided.
+    pub grille: Option<Grille>,
+}
+
+impl NewLooks {
+    /// What a new opening made from `preset` takes from them, after the
+    /// preset's own properties.
+    pub(in crate::app) fn properties(&self, preset: &Preset) -> Vec<(&'static str, Value)> {
+        let mut properties = Vec::new();
+        if has_leaves(preset) {
+            match self.door {
+                Some(DoorPick::Glass) => properties.push(("Glazed", Value::Bool(true))),
+                Some(DoorPick::Style(style)) => {
+                    properties.push(("Glazed", Value::Bool(false)));
+                    properties.push(("DoorStyle", super::door_styles::item(style.name())));
+                }
+                None => {}
+            }
+        }
+        if preset.kind == OpeningKind::Window
+            && let Some(grille) = self.grille
+        {
+            properties.push((
+                "Grille",
+                Value::EnumItem(axcenity_core::EnumItem {
+                    enum_name: "PlanGrille".to_owned(),
+                    item: grille.name().to_owned(),
+                }),
+            ));
+        }
+        properties
+    }
+
+    /// The door look a new door from `preset` has: the one picked, else
+    /// the preset's own.
+    fn door_of(&self, preset: &Preset) -> DoorPick {
+        self.door.unwrap_or(if preset.glazed {
+            DoorPick::Glass
+        } else {
+            DoorPick::Style(DoorStyle::default())
+        })
+    }
+}
+
+/// Whether a door from `preset` has leaves the plan makes (not a doorway,
+/// not one that rolls up), so it takes a door style.
+fn has_leaves(preset: &Preset) -> bool {
+    preset.kind == OpeningKind::Door && preset.leaves > 0 && !preset.operation.rises()
+}
+
+impl EditorApp {
+    /// The style row over the Place panel's tiles while a door, window or
+    /// stairs tile is picked: how new ones are made, as cards. Nothing for
+    /// other tiles.
+    pub(in crate::app) fn place_style_row(&mut self, ui: &mut egui::Ui) {
+        let Some(pick) = tiles()
+            .iter()
+            .map(|tile| tile.pick)
+            .find(|&pick| self.plan_armed(pick))
+        else {
+            return;
+        };
+        match pick {
+            PlanPick::Preset(index) if has_leaves(&PRESETS[index]) => {
+                let preset = &PRESETS[index];
+                crate::widgets::section_label(ui, tr("Style for new doors"));
+                let mut picked = None;
+                ui.horizontal_wrapped(|ui| {
+                    let picks = std::iter::once(DoorPick::Glass)
+                        .chain(DoorStyle::ALL.into_iter().map(DoorPick::Style));
+                    for choice in picks {
+                        let on = self.new_looks.door_of(preset) == choice;
+                        if super::door_styles::style_button(ui, on, choice)
+                            .on_hover_text(super::door_styles::tip(choice))
+                            .clicked()
+                        {
+                            picked = Some(choice);
+                        }
+                    }
+                });
+                if let Some(choice) = picked {
+                    self.new_looks.door = Some(choice);
+                }
+            }
+            PlanPick::Preset(index) if PRESETS[index].kind == OpeningKind::Window => {
+                crate::widgets::section_label(ui, tr("Glass of new windows"));
+                let mut picked = None;
+                ui.horizontal_wrapped(|ui| {
+                    for grille in Grille::ALL {
+                        let on = self.new_looks.grille.unwrap_or_default() == grille;
+                        let choice = super::opening_grilles::Pick::Grille(grille);
+                        if super::opening_grilles::grille_button(ui, on, choice)
+                            .on_hover_text(grille.tip())
+                            .clicked()
+                        {
+                            picked = Some(grille);
+                        }
+                    }
+                });
+                if let Some(grille) = picked {
+                    self.new_looks.grille = Some(grille);
+                }
+            }
+            PlanPick::Stairs(..) => {
+                crate::widgets::section_label(ui, tr("New stairs"));
+                super::stair_styles::new_stair_rows(ui, &mut self.viewport.plan);
+            }
+            _ => return,
+        }
+        ui.add_space(6.0);
     }
 }

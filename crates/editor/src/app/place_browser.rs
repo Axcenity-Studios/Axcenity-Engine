@@ -689,6 +689,8 @@ impl EditorApp {
                 let width = ui.available_width();
                 let columns = columns(width, spacing);
                 let tile = ((width - spacing * (columns as f32 - 1.0)) / columns as f32).floor();
+                // The picked Building tile's styles under its row, once.
+                let mut styled = false;
                 for (section, list) in &sections {
                     crate::widgets::section_label(ui, section);
                     for row in list.chunks(columns) {
@@ -697,6 +699,14 @@ impl EditorApp {
                                 self.place_tile(ui, *item, tile, can_place);
                             }
                         });
+                        let picked = row
+                            .iter()
+                            .any(|item| item.plan.is_some_and(|pick| self.plan_armed(pick)));
+                        if picked && !styled {
+                            styled = true;
+                            ui.add_space(4.0);
+                            self.place_style_row(ui);
+                        }
                     }
                     ui.add_space(6.0);
                 }

@@ -13,7 +13,7 @@ const PICTURE: egui::Vec2 = vec2(44.0, 44.0);
 const CARD_WIDTH: f32 = 64.0;
 
 /// A style card's pick: glass, or a style for a leaf without it.
-#[derive(Clone, Copy, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) enum Pick {
     Glass,
     Style(DoorStyle),
@@ -101,7 +101,7 @@ fn pick_of(opening: &Opening) -> Pick {
     }
 }
 
-fn tip(pick: Pick) -> &'static str {
+pub(super) fn tip(pick: Pick) -> &'static str {
     match pick {
         Pick::Glass => {
             "Glass in a frame, as a French door: Panes Across and Panes Up split it into panes."
@@ -110,7 +110,7 @@ fn tip(pick: Pick) -> &'static str {
     }
 }
 
-fn item(name: &str) -> Value {
+pub(super) fn item(name: &str) -> Value {
     Value::EnumItem(axcenity_core::EnumItem {
         enum_name: "PlanDoorStyle".to_owned(),
         item: name.to_owned(),

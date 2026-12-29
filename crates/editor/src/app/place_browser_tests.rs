@@ -549,10 +549,28 @@ fn the_building_tiles_snapshots() {
     let Some(folder) = std::env::var_os("AXCENITY_SNAPSHOTS").map(std::path::PathBuf::from) else {
         return;
     };
-    for (name, size) in [
-        ("place-panel-building.png", egui::vec2(560.0, 2900.0)),
-        ("place-panel-building-narrow.png", egui::vec2(270.0, 4000.0)),
-        ("place-panel-parts.png", egui::vec2(560.0, 600.0)),
+    // Each with a tile picked, its styles under its row.
+    for (name, size, picked) in [
+        (
+            "place-panel-building.png",
+            egui::vec2(560.0, 3400.0),
+            "Panel Door",
+        ),
+        (
+            "place-panel-building-narrow.png",
+            egui::vec2(270.0, 4000.0),
+            "Casement",
+        ),
+        (
+            "place-panel-building-stairs.png",
+            egui::vec2(420.0, 2600.0),
+            "U-shaped stairs",
+        ),
+        (
+            "place-panel-parts.png",
+            egui::vec2(560.0, 600.0),
+            "Panel Door",
+        ),
     ] {
         let mut app = EditorApp::new(None);
         let parts = name.contains("parts");
@@ -563,7 +581,7 @@ fn the_building_tiles_snapshots() {
         })));
         let door = super::super::place_building::tiles()
             .iter()
-            .find(|t| t.name == "Panel Door")
+            .find(|t| t.name == picked)
             .unwrap();
         app.arm_plan(door.pick);
         crate::snapshot::snapshot(&folder.join(name), size, vec![Vec::new(); 3], |ui| {

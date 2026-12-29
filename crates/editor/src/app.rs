@@ -624,6 +624,8 @@ pub struct EditorApp {
     /// Your own floor plan presets and the tools' picks of them
     /// (`app/plan_presets.rs`).
     plan_presets: plan_presets::PlanPresets,
+    /// The look new doors and windows take, picked in the Place panel.
+    new_looks: place_building::NewLooks,
     /// Play starts in the start level, whichever level is open (the Levels
     /// panel's Play from Start Level).
     play_from_start: bool,
@@ -1670,6 +1672,7 @@ impl EditorApp {
             confirm_sky: None,
             levels_panel: Default::default(),
             plan_presets: Default::default(),
+            new_looks: Default::default(),
             play_from_start: false,
             stale_light_probes: None,
             bake_probes_asked: false,
