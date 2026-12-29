@@ -320,3 +320,94 @@ fn a_dragged_roads_pieces_are_made_again_once_its_point_is_let_go() {
         "made again where it was let go"
     );
 }
+
+/// Each sample's height on `terrain`.
+fn heights(app: &EditorApp, terrain: InstanceId) -> Vec<f32> {
+    let data = app.world.terrain(terrain).expect("a terrain");
+    data.heights().to_vec()
+}
+
+/// `sloped_ground` with a road across it, its whole road dragged 70 units
+/// up the slope a point at a time, laying its ground in the background
+/// (as the editor does) or in the frame.
+fn dragged_up_the_slope(background: bool) -> (EditorApp, InstanceId, InstanceId) {
+    let (mut app, terrain) = sloped_ground();
+    app.lay_roads_in_tests = background;
+    let (path, spline) = road_across(&mut app, terrain);
+    app.finish_roads();
+    let points = crate::splines::points(&app.world, spline);
+    let y = land(&app, terrain, 70.0);
+    for (&point, z) in points.iter().zip([-60.0, 0.0, 60.0]) {
+        app.spline_action(SplineAction::Pick(point));
+        app.spline_action(SplineAction::Move {
+            point,
+            to: Vec3::new(70.0, y, z),
+        });
+        app.spline_action(SplineAction::Moved(point));
+        app.history.seal();
+    }
+    (app, terrain, path)
+}
+
+#[test]
+fn a_let_go_road_point_returns_before_its_ground_is_back_which_comes_out_as_in_the_frame() {
+    // Coordinator, 2026-12-29: a release must return at once (a let go
+    // took 2.6 s in a town, putting the ground back).
+    let (mut app, terrain, path) = dragged_up_the_slope(true);
+    assert!(app.ground_job.is_some(), "the ground is put back meanwhile");
+    assert_eq!(app.roads_with_ground_coming(), vec![path]);
+    app.update_roads_being_made();
+    assert!(
+        app.viewport.roads_being_made.iter().any(|b| b.path == path),
+        "its outline shows till then"
+    );
+    let made = axcenity_core::spline::made_children(&app.world, path);
+    app.generate_frame();
+    assert_eq!(
+        axcenity_core::spline::made_children(&app.world, path),
+        made,
+        "its pieces wait for the ground"
+    );
+    // Saving (or Play) waits for the ground, then the road on it.
+    app.finish_roads();
+    assert!(app.ground_job.is_none());
+    assert!(app.generators.roads_being_made().is_empty());
+    let (mut inline, inline_terrain, inline_path) = dragged_up_the_slope(false);
+    inline.generate_frame();
+    assert_eq!(heights(&app, terrain), heights(&inline, inline_terrain));
+    assert_eq!(
+        axcenity_core::spline::made_children(&app.world, path).len(),
+        axcenity_core::spline::made_children(&inline.world, inline_path).len()
+    );
+}
+
+#[test]
+fn undoing_a_let_go_whose_ground_is_still_coming_puts_back_the_ground_too() {
+    let (mut app, terrain, _) = dragged_up_the_slope(true);
+    let (mut inline, inline_terrain, _) = dragged_up_the_slope(false);
+    // Straight away, before the ground is in: undo waits for it, so the
+    // step it's of is undone whole (and redone whole).
+    app.undo();
+    inline.undo();
+    assert!(app.ground_job.is_none());
+    assert_eq!(heights(&app, terrain), heights(&inline, inline_terrain));
+    app.redo();
+    inline.redo();
+    assert_eq!(heights(&app, terrain), heights(&inline, inline_terrain));
+    // And a frame with a key pressed (a shortcut, or typing) waits for it.
+    let ctx = egui::Context::default();
+    let press = egui::RawInput {
+        events: vec![egui::Event::Key {
+            key: egui::Key::Z,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: egui::Modifiers::COMMAND,
+        }],
+        ..Default::default()
+    };
+    let (mut again, ..) = dragged_up_the_slope(true);
+    let mut out = ctx.run_ui(press, |ui| again.ground_frame(ui.ctx()));
+    out.textures_delta.clear();
+    assert!(again.ground_job.is_none(), "a key waits for the ground");
+}

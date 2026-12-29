@@ -726,6 +726,9 @@ pub struct EditorApp {
     /// The road tool's ghost being made on its own thread
     /// (`app/road_ghost.rs`).
     road_ghost_job: road_ghost::RoadGhostJob,
+    /// The ground a let go road point's road leaves, being put back on a
+    /// thread of its own (`road_ground::GroundJob`).
+    ground_job: Option<road_ground::GroundJob>,
     /// Whether this test lays roads in the background, as the editor does
     /// (`road_laying`).
     lay_roads_in_tests: bool,
@@ -1735,6 +1738,7 @@ impl EditorApp {
             laying_road: None,
             laying_run: None,
             road_ghost_job: Default::default(),
+            ground_job: None,
             lay_roads_in_tests: false,
             road_options: road_panel::RoadOptions::default(),
             picked_junction: None,
@@ -2621,6 +2625,9 @@ impl EditorApp {
         let ctx = &ui.ctx().clone();
         color_palette::install(ctx, &self.colors);
         style_pictures::keep_gpu(ctx, render_state);
+        // First, so whatever this frame's clicks and keys do sees the
+        // ground a let go road left put back.
+        self.ground_frame(ctx);
         self.plants_frame();
         // The Assets panel draws its 3D tiles' pictures and live views on it.
         if self.asset_browser.render_state.is_none() {

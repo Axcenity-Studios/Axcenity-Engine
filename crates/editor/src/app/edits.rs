@@ -1816,6 +1816,8 @@ impl EditorApp {
 
     /// Ctrl+Z (`undo`) or Ctrl+Y. False when nothing changed.
     fn step_history(&mut self, undo: bool) -> bool {
+        // Ground a let go road left goes back first, into the step it's of.
+        self.finish_ground(true);
         // Undo or redo while a Physics Drop runs ends the drop instead.
         if self.physics_drop.active() {
             self.discard_physics_drop();

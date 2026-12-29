@@ -1,0 +1,12 @@
+category = "performance"
+subsystem = "terrain"
+title = "Letting go of a dragged road point no longer holds up the editor"
+details = "The ground a dragged road leaves is put back on a thread of its own, so letting go returns at once (in a town of eight roads it took 2.6 s or more). The next click or key, an undo, Play and saving wait for it first, so the move and its ground stay one undo step."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"
