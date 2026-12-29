@@ -1277,6 +1277,7 @@ impl ScenePipeline {
                     .as_ref()
                     .map_or(0, |shadows| shadows.lamp_words());
                 frame_uniform.ray_shadows = [1.0, size.0 as f32, plan.reach, lamp_words as f32];
+                let handover = lighting::cut_out_handover(list, &self.graphics, aspect);
                 frame_uniform.fog.dust_count[1] = self
                     .ray_shadows
                     .as_ref()
@@ -1308,6 +1309,7 @@ impl ScenePipeline {
                         },
                     ),
                     (turn, frame_uniform.fog.dust_count[2]),
+                    handover,
                 ))
             }
         };
@@ -1515,6 +1517,12 @@ impl ScenePipeline {
             }
         }
         let cascade_drawn = self.schedule_cascades(list, &mut frame_uniform, aspect);
+        // EXPERIMENT: where the scene takes leaf cut-outs' sun shadow from
+        // the maps while rays trace the rest (`lighting::cut_out_handover`),
+        // in ray traced reflections' unused w.
+        if frame_uniform.ray_shadows[0] > 0.0 {
+            frame_uniform.ray_reflections[3] = lighting::cut_out_handover(list, &self.graphics, aspect);
+        }
         self.queue
             .write_buffer(&self.frame_buffer, 0, bytemuck::bytes_of(&frame_uniform));
         // Each face of the camera's reflection probe drawn this frame sees

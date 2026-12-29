@@ -44,6 +44,26 @@ pub(super) struct RayShadowUniform {
     /// deciduous tree's leaves fallen (`DrawList::season`), which their
     /// cut-outs leave out of their shadow (`casts_on_this_ray`).
     lamp: [f32; 4],
+    /// EXPERIMENT: x the view depth from which sun rays leave cut-outs to
+    /// the shadow maps (0: never, `lighting::cut_out_handover`), y where
+    /// that's whole; z and w: soft shadows' rays fall from all to one
+    /// between these distances (0: all everywhere,
+    /// `AXCENITY_RT_FAR_RAYS=near,far`).
+    far: [f32; 4],
+}
+
+/// Soft shadows' far rays (EXPERIMENT): `AXCENITY_RT_FAR_RAYS=near,far`.
+fn far_rays() -> [f32; 2] {
+    static FAR: std::sync::OnceLock<[f32; 2]> = std::sync::OnceLock::new();
+    *FAR.get_or_init(|| {
+        std::env::var("AXCENITY_RT_FAR_RAYS")
+            .ok()
+            .and_then(|v| {
+                let (a, b) = v.split_once(',')?;
+                Some([a.trim().parse().ok()?, b.trim().parse().ok()?])
+            })
+            .unwrap_or([0.0, 0.0])
+    })
 }
 
 /// How wide a lamp's bulb is taken to be, in units, at the world's
@@ -693,7 +713,9 @@ pub(super) fn ray_shadow_uniform(
     (inv_view_proj, view): (Mat4, Mat4),
     (size, lamps): ((u32, u32), (u32, u32, u32)),
     (turn, air_turn): (f32, u32),
+    handover: f32,
 ) -> RayShadowUniform {
+    let far = far_rays();
     let sun = list.sun.direction.normalize_or(Vec3::Y);
     let (tan_half, _) = super::lighting::half_extent(list, 1.0);
     RayShadowUniform {
@@ -726,6 +748,7 @@ pub(super) fn ray_shadow_uniform(
             air_turn as f32,
             list.season.uniform(list.weather.snow)[1],
         ],
+        far: [handover, handover * 1.25, far[0], far[1]],
     }
 }
 

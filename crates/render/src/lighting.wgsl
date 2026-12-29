@@ -644,10 +644,21 @@ fn sun_visibility(world_position: vec3<f32>, normal: vec3<f32>, pixel: vec2<f32>
     let reach = frame.ray_shadows.z;
     let away = distance(frame.camera_position.xyz, world_position);
     let blend = smoothstep(reach * 0.85, reach, away);
-    if blend <= 0.0 {
+    // EXPERIMENT: past the handover depth the rays leave leaf cut-outs out,
+    // and the shadow maps (which hold both) give theirs: the smaller of the
+    // two, over the same band (`frame.ray_reflections.w`).
+    let handover = frame.ray_reflections.w;
+    var handed = 0.0;
+    if handover > 0.0 {
+        let depth = -(frame.view * vec4<f32>(world_position, 1.0)).z;
+        handed = smoothstep(handover, handover * 1.25, depth);
+    }
+    if blend <= 0.0 && handed <= 0.0 {
         return traced;
     }
-    return mix(traced, cascade_sun_visibility(world_position, normal, pixel), blend);
+    let maps = cascade_sun_visibility(world_position, normal, pixel);
+    let near = mix(traced, min(traced, maps), handed);
+    return mix(near, maps, blend);
 }
 
 // How much sunlight reaches `world_position` by the shadow maps: 1 in the

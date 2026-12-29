@@ -1366,6 +1366,37 @@ pub(super) fn cascades_under_rays(
         .count()
 }
 
+/// EXPERIMENT (`AXCENITY_RT_CUT_OUTS_TO_MAPS=1`): the view depth from which
+/// ray traced sun shadows leave leaf cut-outs to the shadow maps, fading
+/// over to 1.25 times it: where the first cascade drawn starts (the end of
+/// the last one [`cascades_under_rays`] leaves out), so no cascade is drawn
+/// that wasn't, and at least `AXCENITY_RT_CUT_OUTS_FROM` (default 60)
+/// units. 0 while off.
+pub(super) fn cut_out_handover(list: &DrawList, graphics: &EffectiveGraphics, aspect: f32) -> f32 {
+    static ON: std::sync::OnceLock<Option<f32>> = std::sync::OnceLock::new();
+    let Some(least) = *ON.get_or_init(|| {
+        (std::env::var("AXCENITY_RT_CUT_OUTS_TO_MAPS").as_deref() == Ok("1")).then(|| {
+            std::env::var("AXCENITY_RT_CUT_OUTS_FROM")
+                .ok()
+                .and_then(|v| v.parse().ok())
+                .unwrap_or(60.0)
+        })
+    }) else {
+        return 0.0;
+    };
+    let Some((settings, map)) = shadows_drawn(list.shadows, graphics) else {
+        return 0.0;
+    };
+    let under = cascades_under_rays(list, graphics, aspect);
+    let distance = settings.distance.clamp(NEAR_PLANE * 4.0, FAR_PLANE);
+    let start = if under == 0 {
+        0.0
+    } else {
+        cascade_ends(distance, map.cascades as usize, graphics.headset)[under - 1]
+    };
+    start.max(least)
+}
+
 /// The views of the sun's `cascades` (the frame's, as many as are drawn)
 /// that the frame keeps items for: not the first `under_rays`
 /// ([`cascades_under_rays`]), whose views cover nothing, and as a frustum

@@ -39,6 +39,10 @@ struct RayShadows {
     // turn (`air_shift`; `Fog.dust_count.z`), w: the share of a deciduous
     // tree's leaves fallen (`casts_on_this_ray`).
     lamp: vec4<f32>,
+    // EXPERIMENT: x the view depth from which sun rays leave cut-outs to the
+    // shadow maps (0: never), y where that's whole; z and w: soft shadows'
+    // rays fall from all to one between these distances (0: all).
+    far: vec4<f32>,
 }
 
 @group(0) @binding(0) var scene: acceleration_structure;
@@ -116,6 +120,10 @@ const CUT_OUT_NEAR: f32 = 0.35;
 // The prepass normal's w on a cut-out's pixel (shader.wgsl's
 // `PREPASS_CUT_OUT`).
 const PREPASS_CUT_OUT: f32 = 0.875;
+// The rays' mask for the pixel being traced: cut-outs left out where they're
+// handed to the shadow maps (EXPERIMENT, `rays.far.xy`).
+var<private> sun_mask_here: u32 = MASK_SOLID | MASK_CUT_OUT;
+
 // The pixel being traced's `cut_out_near`, set by `cs_trace` and `cs_air`.
 var<private> cut_out_near_here: f32 = CUT_OUT_NEAR;
 // The ray being traced's place in the pattern a thinning shadow is left
@@ -244,7 +252,7 @@ fn first_blocker(origin: vec3<f32>, direction: vec3<f32>, far: f32) -> vec2<f32>
     }
     var query: ray_query;
     rayQueryInitialize(&query, scene, RayDesc(
-        RAY_FLAG_TERMINATE_ON_FIRST_HIT, MASK_SOLID | MASK_CUT_OUT, 0.0, far, origin, direction));
+        RAY_FLAG_TERMINATE_ON_FIRST_HIT, sun_mask_here, 0.0, far, origin, direction));
     var cut_out = 0.0;
     while rayQueryProceed(&query) {
         let candidate = rayQueryGetCandidateIntersection(&query);
@@ -426,6 +434,18 @@ fn cs_trace(@builtin(global_invocation_id) id: vec3<u32>) {
     if rays.lamps.x != 0u && index < arrayLength(&lamp_mask) {
         lamp_mask[index] = traced_lamps(pixel, point.xyz, normal, distance);
     }
+    // EXPERIMENT: past the handover depth leaf cut-outs are left to the
+    // shadow maps, by a share of the pixels growing over the band (the
+    // smoothing and TAA even it out), as `sun_visibility` blends.
+    if rays.far.x > 0.0 {
+        let forward = -normalize(rays.view_to_world[2].xyz);
+        let depth = dot(point.xyz - rays.camera.xyz, forward);
+        let handed = smoothstep(rays.far.x, rays.far.y, depth);
+        let dice = fract(pixel_noise(vec2<f32>(pixel)) + rays.settings.y * 0.381966);
+        if dice < handed {
+            sun_mask_here = MASK_SOLID;
+        }
+    }
     let sun = rays.sun.xyz;
     // Facing away from the sun: it shades itself.
     if dot(normal, sun) <= 0.0 {
@@ -447,7 +467,12 @@ fn cs_trace(@builtin(global_invocation_id) id: vec3<u32>) {
     let right = normalize(cross(sun, up));
     let forward = cross(right, sun);
     let radius = rays.sun.w * 0.5;
-    let count = max(u32(rays.settings.x), 1u);
+    var count = max(u32(rays.settings.x), 1u);
+    // EXPERIMENT: fewer rays far away, down to one (`rays.far.zw`).
+    if rays.far.w > rays.far.z {
+        let near_share = 1.0 - smoothstep(rays.far.z, rays.far.w, distance);
+        count = max(u32(round(mix(1.0, f32(count), near_share))), 1u);
+    }
     let turn = (pixel_noise(vec2<f32>(pixel)) + rays.settings.y * 0.618034) * 6.2831853;
     var lit = 0.0;
     var blocker = 0.0;
