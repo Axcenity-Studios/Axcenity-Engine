@@ -191,6 +191,40 @@ fn painting_with_no_type_starts_a_wild_meadow_and_each_type_gets_its_own_slot() 
     std::fs::remove_dir_all(parent).unwrap();
 }
 
+/// Paul's new project (2026-12-29): its Lowland Forest's grass was saved
+/// as Forest Grass made it then. Opening it gives an untouched layer
+/// today's preset, and leaves one the user changed as they set it.
+#[test]
+fn an_untouched_old_forest_grass_takes_todays_preset_when_opened() {
+    let (mut app, terrain, parent) = grass_app("old-forest-grass");
+    let forest = crate::terrain_studio::grass::FOREST_GRASS;
+    app.terrain_action(TerrainAction::AddGrass(forest));
+    app.terrain_action(TerrainAction::AddGrass(forest));
+    let layers = grass_layers(&app.world, terrain);
+    assert_eq!(layers.len(), 2);
+    for &layer in &layers {
+        for (name, value) in [("Clumping", 0.65), ("ClumpSize", 5.0)] {
+            app.world
+                .set_property(layer, name, Value::Number(value))
+                .unwrap();
+        }
+    }
+    // The user's own: thicker.
+    app.world
+        .set_property(layers[1], "Density", Value::Number(20.0))
+        .unwrap();
+    let changed = super::refresh_old_grass_presets(&mut app.world);
+    assert_eq!(changed, vec!["Forest Grass".to_owned()]);
+    let number = |layer, name| app.world.get(layer).unwrap().property(name).cloned();
+    assert_eq!(number(layers[0], "Clumping"), Some(Value::Number(0.45)));
+    assert_eq!(number(layers[0], "ClumpSize"), Some(Value::Number(6.0)));
+    assert_eq!(number(layers[1], "Clumping"), Some(Value::Number(0.65)));
+    assert_eq!(number(layers[1], "Density"), Some(Value::Number(20.0)));
+    // Today's is left as it is.
+    assert!(super::refresh_old_grass_presets(&mut app.world).is_empty());
+    std::fs::remove_dir_all(parent).unwrap();
+}
+
 /// Paul (2026-12-29): grass a layer grows over the whole terrain (no brush
 /// painted it) couldn't be taken away. Right-click Remove grass here takes
 /// it away under the brush as one step and leaves the Grass brush in its
