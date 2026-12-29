@@ -2237,6 +2237,7 @@ d4ec5d3e2b72575c55dcc8fca1a47a17d443b87b realistic/presets/nose-wide.preset.json
 d4f043e70df56db0a585386ae417d110a1de424e realistic/README.md
 d50a58a461e6b9b06c7152237a666714448b8620 human/wardrobe/stockings_white_l/StockingsWhiteL.glb
 d540eb35b88a64babfdf635293366f9fd1b20620 human/rig.py
+d551a65b4efbbc8824a98203e7d5bfc3d3da6fba shipped-versions.txt
 d58c27c8b87ca93785b50ba93406db38c173f6f7 realistic/clothing/joggers/Pants_Joggers.glb
 d5a3ecf8ae6edf8b9d54a1c34f2ed1e9d36149e4 benchmarks/human-feminine-cast-broad-face.character.json
 d5db3cb0ad7d5a65d23bbb552a9bf2be8542055b human/hair/short01/HairShort01.item.json
