@@ -40,7 +40,7 @@
               "Position": [0, 24, 0, 24],
               "Size": [0, 940, 0, 450],
               "BackgroundColor": [0.08, 0.09, 0.12],
-              "BackgroundTransparency": 0.35
+              "BackgroundTransparency": 0.2
             },
             "children": []
           },
