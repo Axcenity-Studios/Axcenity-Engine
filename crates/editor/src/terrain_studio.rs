@@ -426,6 +426,9 @@ pub struct TerrainStudio {
     /// for the Land step's Generate button: (terrain, when looked at in
     /// egui seconds, flat). Looked at again every half second.
     flat: Option<(InstanceId, f64, bool)>,
+    /// What Remove an area's box held when the panel was last drawn, to
+    /// scroll to its line when a new box is drawn.
+    held_box: Option<String>,
     /// What Remove an area's box takes: trees and bushes, rocks, grass.
     pub remove: RemoveKinds,
     /// When a generator setting last changed (egui seconds), to make a
@@ -515,6 +518,7 @@ impl Default for TerrainStudio {
             shown: false,
             plants_box: None,
             flat: None,
+            held_box: None,
             remove: RemoveKinds::default(),
             changed_at: None,
             stroke: None,
@@ -1228,7 +1232,7 @@ impl TerrainStudio {
                     ui.checkbox(&mut self.remove.grass, tr("Grass"));
                 });
                 if let Some(holds) = &cx.area_holds {
-                    ui.horizontal_wrapped(|ui| {
+                    let row = ui.horizontal_wrapped(|ui| {
                         ui.label(egui::RichText::new(holds).color(palette.text));
                         if ui
                             .add(widgets::button(
@@ -1243,6 +1247,14 @@ impl TerrainStudio {
                             actions.push(TerrainAction::DeletePlants);
                         }
                     });
+                    // A box just drawn: its line is scrolled to, as the
+                    // panel is short beside the selected plants' own.
+                    if self.held_box.as_deref() != Some(holds.as_str()) {
+                        row.response.scroll_to_me(None);
+                        self.held_box = Some(holds.clone());
+                    }
+                } else {
+                    self.held_box = None;
                 }
             }
             hint(

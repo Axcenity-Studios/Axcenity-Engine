@@ -63,6 +63,9 @@ impl EditorApp {
         let selecting_plants = selecting && !self.viewport.box_mode;
         let boxing_plants =
             selecting && self.viewport.box_mode && self.terrain.plants_box.is_some();
+        // What Remove an area's box holds, with its Delete beside it, so
+        // it shows where the box was drawn as well as in the panel.
+        let holds = boxing_plants.then(|| self.remove_area_holds()).flatten();
         let studio = &self.terrain;
         let mut asks = Asks::default();
         scene_pill::scene_pill(ctx, scene, "terrain", |ui| {
@@ -151,6 +154,16 @@ impl EditorApp {
                         .clicked()
                     {
                         asks.plants = Some(action);
+                    }
+                }
+                if let Some(holds) = &holds {
+                    scene_pill::divider(ui);
+                    ui.label(holds);
+                    if scene_pill::icon_tool(ui, false, icons::TRASH, tr("Delete"))
+                        .on_hover_text(tr("Take them away (Delete). Undo puts them back."))
+                        .clicked()
+                    {
+                        asks.plants = Some(TerrainAction::DeletePlants);
                     }
                 }
             }
