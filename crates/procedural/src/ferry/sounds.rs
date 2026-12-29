@@ -10,19 +10,27 @@ use axcenity_core::{ClassName, InstanceId, Value, World};
 /// Samples a second.
 pub const RATE: u32 = 22_050;
 
-/// The engines' hum: two seconds that loop.
+/// The engines' hum: nine seconds that loop.
 pub const ENGINE: &str = ":runtime/ferry-engine.wav";
 /// The horn: one long low blast.
 pub const HORN: &str = ":runtime/ferry-horn.wav";
 /// A ramp swinging: hydraulics for its whole swing, then a clank.
 pub const RAMP: &str = ":runtime/ferry-ramp.wav";
 
-/// How long the engine loop is (seconds): a whole number of every tone
-/// in it, so it loops without a click.
-pub const ENGINE_LOOP: f32 = 2.0;
-/// The engines' firing rate (hertz): a medium-speed diesel's, its half
-/// a whole number of cycles in the loop.
-const FIRING: f32 = 37.0;
+/// How long the engine loop is (seconds): long enough that its slow
+/// swells don't read as a pattern, and a whole number of cycles of every
+/// tone and swell in it, so it loops without a click.
+pub const ENGINE_LOOP: f32 = 9.0;
+/// The two engines' firing rates (hertz): a medium-speed diesel's, the
+/// second a little faster so the pair beat slowly (about once every two
+/// seconds), each a whole number of firings (324 and 328) in the loop.
+const FIRING: [f32; 2] = [36.0, 328.0 / 9.0];
+/// Each engine's slow swells: (period in seconds, a whole fraction of
+/// the loop; how much its loudness and its pitch change; where it starts).
+const SWELLS: [[(f32, f32, f32, f32); 2]; 2] = [
+    [(9.0, 0.1, 0.004, 0.0), (3.0, 0.05, 0.002, 1.3)],
+    [(4.5, 0.09, 0.003, 2.1), (1.8, 0.04, 0.0015, 0.4)],
+];
 /// The horn's two notes (hertz), a low fifth apart, and how long it blows.
 const HORN_NOTES: [f32; 2] = [98.0, 147.0];
 const HORN_LONG: f32 = 2.6;
@@ -46,10 +54,12 @@ fn noise(state: &mut u32) -> f32 {
     (*state >> 8) as f32 / (1u32 << 23) as f32 - 1.0
 }
 
-/// The engines: the firing rate and its harmonics, each firing a thump
-/// of low rumble, and a little mechanical hiss. Two seconds, every tone a
-/// whole number of cycles long, the rumble's noise crossfaded over the
-/// seam, so it loops smoothly.
+/// The engines: two of them, each its firing rate and its harmonics and
+/// a thump of low rumble each firing, rising and falling slowly and a
+/// little unevenly (two swells each, of different lengths), and a little
+/// mechanical hiss. Nine seconds; every tone and swell a whole number of
+/// cycles long and the rumble's noise crossfaded over the seam, so it
+/// loops smoothly.
 pub fn engine() -> Vec<f32> {
     let count = (ENGINE_LOOP * RATE as f32) as usize;
     let tau = std::f32::consts::TAU;
@@ -58,30 +68,21 @@ pub fn engine() -> Vec<f32> {
     let fade = RATE as usize / 5;
     let mut state = 7;
     let mut low = 0.0;
+    let mut lower = 0.0;
     let mut hiss_low = 0.0;
+    // Filtered twice, so it's a low rumble with no edge to it.
     let rumble: Vec<(f32, f32)> = (0..count + fade)
         .map(|_| {
             let n = noise(&mut state);
-            low += (n - low) * 0.02;
+            low += (n - low) * 0.03;
+            lower += (low - lower) * 0.03;
             hiss_low += (n - hiss_low) * 0.3;
-            (low, n - hiss_low)
+            (lower, n - hiss_low)
         })
         .collect();
     (0..count)
         .map(|i| {
             let t = i as f32 / RATE as f32;
-            // Harmonics fall off gently; a few carry more, as a hull's
-            // resonances do.
-            let mut tone = 0.0;
-            for h in 1..=12 {
-                let hz = FIRING * h as f32 / 2.0;
-                let weight =
-                    (1.0 / (h as f32).powf(0.9)) * if h == 4 || h == 6 { 1.6 } else { 1.0 };
-                tone += weight * (tau * hz * t + h as f32 * 0.7).sin();
-            }
-            // Each firing a thump.
-            let beat = (t * FIRING).fract();
-            let thump = (-beat * 9.0).exp();
             let (mut rumble_now, mut hiss_now) = rumble[i];
             if i < fade {
                 let k = i as f32 / fade as f32;
@@ -89,7 +90,35 @@ pub fn engine() -> Vec<f32> {
                 rumble_now = rumble_now * k + r * (1.0 - k);
                 hiss_now = hiss_now * k + s * (1.0 - k);
             }
-            0.09 * tone + 0.9 * rumble_now * (0.5 + thump) + 0.008 * hiss_now
+            let mut out = 0.008 * hiss_now;
+            for (engine, firing) in FIRING.into_iter().enumerate() {
+                // How loud it is now, and how many firings it has made:
+                // its pitch wavers with its swells, worked out whole so
+                // the count comes back to a whole number at the seam.
+                let mut loud = 1.0;
+                // The second fires between the first's firings.
+                let mut fired = firing * t + 0.5 * engine as f32;
+                for (period, louder, faster, from) in SWELLS[engine] {
+                    let turn = tau * t / period + from;
+                    loud += louder * turn.sin();
+                    fired -= firing * faster * period / tau * (turn.cos() - from.cos());
+                }
+                // Harmonics of half the firing rate fall off gently; a
+                // few carry more, as a hull's resonances do.
+                let mut tone = 0.0;
+                for h in 1..=12 {
+                    let weight =
+                        (1.0 / (h as f32).powf(0.9)) * if h == 4 || h == 6 { 1.6 } else { 1.0 };
+                    let at = (fired * h as f32 / 2.0).fract();
+                    tone += weight * (tau * at + h as f32 * (0.7 + engine as f32)).sin();
+                }
+                // Each firing's thump swells in and dies away, with no
+                // edge to click.
+                let beat = fired.fract() / 0.11;
+                let thump = beat * (1.0 - beat).exp();
+                out += 0.45 * loud * (0.09 * tone + 2.0 * rumble_now * (0.5 + thump));
+            }
+            out
         })
         .map(|s| s.clamp(-1.0, 1.0))
         .collect()

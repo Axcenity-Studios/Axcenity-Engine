@@ -37,5 +37,20 @@
       "LeaderboardEnabled": true,
       "RespawnTime": 5
     }
+  },
+  "lighting": {
+    "children": [
+      {
+        "class": "Atmosphere",
+        "name": "Atmosphere"
+      },
+      {
+        "class": "Clouds",
+        "name": "Clouds",
+        "properties": {
+          "Cover": 0.3
+        }
+      }
+    ]
   }
 }

@@ -125,6 +125,16 @@ const BOXER_GUARD_STATE: &str = "Guard";
 const STANCE_STATE: &str = "FightStance";
 /// Seconds the stance fades over as it gives way to a guard or a blow.
 const STANCE_FADE: f32 = 0.15;
+/// Seconds getting up turns into the stance over, and lying into getting
+/// up (`LIE_BLEND`): long enough to read as one movement (cut, the knee raised on
+/// the floor went flat first, and the body stood to attention before its
+/// guard came up).
+const RISE_BLEND: f32 = 0.3;
+const LIE_BLEND: f32 = 0.4;
+/// How far through `GetUp` (its share of the clip) the fighter is up
+/// enough to fight: half crouched, the hips about halfway up, where its
+/// stance takes over and the guard comes up as the legs straighten.
+const RISE_AT: f32 = 0.66;
 const GUARD_HOLD: f32 = 0.35;
 
 /// The reactions' states.
@@ -132,13 +142,26 @@ const HIT_REACT: &str = "HitReact";
 const HIT_HEAD: &str = "HitHead";
 const KNOCKBACK: &str = "KnockedDown";
 const GET_UP: &str = "GetUp";
+/// Getting up with the hands brought in to the chest (`body_blows.py`),
+/// for the stance's guard to take over from: over `GetUp`, the guard came
+/// in with both forearms pointing ahead a moment. A state machine without
+/// it gets `GetUp`.
+const BOXER_GET_UP: &str = "BoxingGetUp";
 /// A boxer's reactions (`hit_reactions.py`): a fighter in the stance
-/// struck straight on, or on its left or right, keeps its guard up and
+/// struck straight on, on its left or right, or from behind, keeps its guard up and
 /// gives way with the head and shoulders, where the library's `HitReact`
 /// swung its arms down to the waist (side-view strips, 2026-12-29).
 const BOXER_HIT_HEAD: &str = "BoxingHitHead";
 const BOXER_HIT_LEFT: &str = "BoxingHitLeft";
 const BOXER_HIT_RIGHT: &str = "BoxingHitRight";
+const BOXER_HIT_BACK: &str = "BoxingHitBack";
+/// How much of a boxer's reaction a light blow (a jab) gives: under half
+/// of a cross's or hook's, so the harder blows read as harder (at 0.7 the
+/// strips' jab and cross looked alike).
+const BOXER_LIGHT: f32 = 0.45;
+/// How far along the way it faces a blow must travel, as a share of its
+/// speed, to count as coming from behind.
+const BACK_BLOW: f32 = 0.5;
 /// How far across a blow must travel, as a share of its speed, to count as
 /// landing on the side (a hook) rather than straight on.
 const SIDE_BLOW: f32 = 0.4;
@@ -152,7 +175,7 @@ const STRIKE_DEPTH: f32 = 0.15;
 /// Metres short of the other's middle a lunging punch's fist stops: in
 /// the face of a fighter in the stance, whose head is forward, but not
 /// out past the back of it (at `STRIKE_DEPTH` a jab went past the ear,
-/// side-view strips 2026-12-29).
+/// side-view strips 2026-12-29). From behind, as far past the middle.
 const PUNCH_SHORT: f32 = 0.08;
 
 /// How fast a knockdown lifts the body as it drives it back (units a
@@ -173,15 +196,20 @@ fn knockback(weight: Weight) -> f32 {
     }
 }
 
-/// The boxer's reaction to `blow`: struck on its left or right when the
-/// blow travels across it ([`SIDE_BLOW`]), else straight on.
+/// The boxer's reaction to `blow`: from behind when the blow travels the
+/// way it faces ([`BACK_BLOW`]), on its left or right when it travels
+/// across it ([`SIDE_BLOW`]), else straight on.
 fn boxer_reaction(blow: &Landed) -> &'static str {
     let facing = blow.target.facing;
     // The target's right, along the ground (it faces `facing`).
     let right = facing.cross(Vec3::Y).normalize_or_zero();
     let travel = Vec3::new(blow.travel.x, 0.0, blow.travel.z);
     let across = travel.dot(right);
-    if across.abs() < SIDE_BLOW * travel.length().max(1e-6) {
+    let length = travel.length().max(1e-6);
+    if travel.dot(facing) > BACK_BLOW * length {
+        // Going the way it faces: it came from behind.
+        BOXER_HIT_BACK
+    } else if across.abs() < SIDE_BLOW * length {
         BOXER_HIT_HEAD
     } else if across > 0.0 {
         // Going toward its right, it came in on its left.
@@ -224,6 +252,11 @@ struct State {
     plays: BTreeMap<InstanceId, Play>,
     /// Characters reacting to a blow, by character.
     reactions: BTreeMap<InstanceId, Reaction>,
+    /// Tracks kept at full weight under one fading in over them, then
+    /// stopped: a cross-fade between two of the fight's own clips (both
+    /// fading at once lets the state machine's standing pose show through
+    /// halfway, and a lying body tipped up stiff), with seconds left.
+    retiring: Vec<(InstanceId, f32)>,
     /// The blows' thuds, winces and camera jolts (`combat_feel.rs`).
     feel: Feel,
     /// What this step asked of controllers, for the devices that move
@@ -407,6 +440,8 @@ struct Reaction {
     track: Option<InstanceId>,
     left: f32,
     get_up: bool,
+    /// Its track is `GetUp`: the stance takes over from it.
+    rising: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -1311,6 +1346,40 @@ impl State {
         found
     }
 
+    /// The clip a knocked-down fighter gets up with.
+    fn get_up_clip(&mut self, assets: &Assets, machine: &str) -> Option<String> {
+        self.clip_of(assets, machine, BOXER_GET_UP)
+            .or_else(|| self.clip_of(assets, machine, GET_UP))
+    }
+
+    /// Seconds a blow of `weight` keeps `target` from fighting and moving:
+    /// its stun, and for a knockdown the time on the floor and then its
+    /// `GetUp` (before, the stance came back the moment it began getting
+    /// up and covered it: up in about 0.2 s, the body tipping up stiff).
+    fn down_for(
+        &mut self,
+        world: &World,
+        assets: &Assets,
+        target: &Character,
+        weight: Weight,
+    ) -> f32 {
+        if weight != Weight::Knockdown {
+            return weight.stun();
+        }
+        let machine = target
+            .animator
+            .and_then(|a| world.get(a))
+            .and_then(|a| a.property("StateMachine"))
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_owned();
+        let get_up = self
+            .get_up_clip(assets, &machine)
+            .and_then(|clip| self.length_of(assets, &clip))
+            .unwrap_or(0.0);
+        weight.stun() + get_up * RISE_AT
+    }
+
     fn length_of(&mut self, assets: &Assets, clip: &str) -> Option<f32> {
         if let Some(&length) = self.lengths.get(clip) {
             return Some(length);
@@ -1392,9 +1461,14 @@ impl State {
             let reach = (ready.path.reach * 0.75 + 0.1) * upm;
             let punch = matches!(attack.striker, Striker::LeftFist | Striker::RightFist)
                 && attack.contact == 0.0;
+            // From behind, the back of the head is about at the middle, so
+            // the fist goes as far past it instead (short of it, a punch
+            // from behind never reached).
+            let behind = t.facing.dot(t.position - me.position) > 0.0;
+            let short = if behind { -PUNCH_SHORT } else { PUNCH_SHORT };
             let reach = forward_reach(world, assets, me, ready, &attack).map_or(reach, |ahead| {
                 if punch {
-                    ahead + PUNCH_SHORT * upm
+                    ahead + short * upm
                 } else {
                     reach.min(ahead - STRIKE_DEPTH * upm)
                 }
@@ -1577,6 +1651,21 @@ impl State {
             ) {
                 let length = self.length_of(assets, &clip).unwrap_or(1.1);
                 let track = self.play_loop(world, animator, &clip, length);
+                // Getting up, it comes up into the stance: the guard rising
+                // and the body turning to its opponent as the legs
+                // straighten, `GetUp` held under it until it's in.
+                let rising = self
+                    .reactions
+                    .get(&me.holder)
+                    .filter(|r| r.rising)
+                    .and_then(|r| r.track);
+                if let Some(rise) = rising {
+                    self.reactions.remove(&me.holder);
+                    self.retiring.push((rise, RISE_BLEND));
+                    if let Some(state) = track.and_then(|t| world.animation_track_mut(t)) {
+                        state.fade = f64::from(RISE_BLEND);
+                    }
+                }
                 self.runs
                     .get_mut(&fighter)
                     .expect("made above")
@@ -1588,6 +1677,18 @@ impl State {
                 .expect("made above")
                 .stance_track = None;
             self.stop(world, track, STANCE_FADE);
+        }
+        // In the stance it keeps its eyes on the one it's squared up to,
+        // down on the floor too.
+        if wants_stance
+            && let (Some(controller), Some(target)) = (me.controller, square)
+            && world
+                .get(controller)
+                .and_then(|c| c.property("LookTarget"))
+                .and_then(Value::as_instance)
+                != Some(target)
+        {
+            let _ = world.set_property(controller, "LookTarget", Value::Instance(Some(target)));
         }
         // The move request.
         let run = self.runs.get_mut(&fighter).expect("made above");
@@ -1762,10 +1863,14 @@ impl State {
                 }
                 // In its stance (squared up, bare hands) as the blow lands.
                 let mut boxer = false;
+                // Knocked down, it's down until it's up again: on the floor,
+                // then its `GetUp` (it fights again, and squares up in its
+                // stance, only once it stands).
+                let down = self.down_for(world, assets, &blow.target, weight);
                 if let Some(run) = defender_fighter.and_then(|f| self.runs.get_mut(&f)) {
                     boxer = run.stance_track.is_some();
                     run.fighter.freeze(weight.hit_stop());
-                    run.fighter.stun(weight.stun(), weight);
+                    run.fighter.stun(down, weight);
                 }
                 self.react(world, assets, controllers, &blow, weight, boxer);
                 self.feel.hit(
@@ -1900,7 +2005,7 @@ impl State {
         let head = blow.bone.contains("Head") || blow.bone.contains("Neck");
         let (state, weight_of_clip) = match weight {
             // A light blow gives way less.
-            Weight::Light if boxing.is_some() => (boxing, 0.7),
+            Weight::Light if boxing.is_some() => (boxing, BOXER_LIGHT),
             _ if boxing.is_some() => (boxing, 1.0),
             Weight::Light if flinched => (None, 0.0),
             Weight::Light => (Some(HIT_REACT), 0.5),
@@ -1925,7 +2030,7 @@ impl State {
                 } else {
                     MoveKind::Stagger
                 },
-                seconds: weight.stun(),
+                seconds: self.down_for(world, assets, target, weight),
                 push: to_vector3(push),
             })
             .give(controllers, controller, &mut self.orders);
@@ -1959,11 +2064,24 @@ impl State {
                 track,
                 left: if knockdown { weight.stun() } else { length },
                 get_up: knockdown,
+                rising: false,
             },
         );
     }
 
     fn step_reactions(&mut self, world: &mut World, assets: &Assets, seconds: f32) {
+        let mut retired = Vec::new();
+        self.retiring.retain_mut(|(track, left)| {
+            *left -= seconds;
+            let done = *left <= 0.0;
+            if done {
+                retired.push(*track);
+            }
+            !done
+        });
+        for track in retired {
+            self.stop(world, track, 0.0);
+        }
         let holders: Vec<InstanceId> = self.reactions.keys().copied().collect();
         for holder in holders {
             let Some(reaction) = self.reactions.get_mut(&holder) else {
@@ -1992,21 +2110,30 @@ impl State {
                 .and_then(Value::as_str)
                 .unwrap_or_default()
                 .to_owned();
-            let clip = self.clip_of(assets, &machine, GET_UP);
-            if let Some(old) = reaction.track {
-                self.stop(world, old, FADE_IN);
-            }
+            let clip = self.get_up_clip(assets, &machine);
+            let old = reaction.track;
             if let Some(clip) = clip {
                 let length = self.length_of(assets, &clip).unwrap_or(1.5);
                 let track = self.play(world, animator, &clip, length, 1.0, None);
+                // From the settled pose on the floor into getting up, the
+                // lying clip held under it until it's in.
+                if let Some(state) = track.and_then(|t| world.animation_track_mut(t)) {
+                    state.fade = f64::from(LIE_BLEND);
+                }
+                if let Some(old) = old {
+                    self.retiring.push((old, LIE_BLEND));
+                }
                 self.reactions.insert(
                     holder,
                     Reaction {
                         track,
                         left: length,
                         get_up: false,
+                        rising: true,
                     },
                 );
+            } else if let Some(old) = old {
+                self.stop(world, old, FADE_IN);
             }
         }
     }

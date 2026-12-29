@@ -180,6 +180,7 @@ impl EditorApp {
             // not a plant clicked before.
             self.plants.picked.clear();
             self.plants.grass.clear();
+            self.plants.pieces.clear();
         }
         let filter = &mut self.viewport.box_filter;
         for kind in crate::viewport::box_filter::BoxKind::ALL {
@@ -209,6 +210,10 @@ impl EditorApp {
                 kinds.trees
             }
         });
+        // Single trees of tree lines count as trees.
+        if !kinds.trees {
+            self.plants.pieces.clear();
+        }
         if !kinds.grass {
             self.plants.grass.clear();
             return;
@@ -264,7 +269,8 @@ impl EditorApp {
             .iter()
             .filter(|plant| crate::terrain_studio::is_rock(&plant.instance.source))
             .count();
-        let plants = self.plants.picked.len() - rocks;
+        // Tree lines' and scatters' single pieces are plants too.
+        let plants = self.plants.picked.len() - rocks + self.plants.pieces.len();
         let mut parts: Vec<String> = Vec::new();
         match plants {
             0 => {}
