@@ -6,7 +6,8 @@
 //! standing. Each footfall lands with a thud and a small sideways jolt,
 //! heavier at a jog or sprint; a landing or a sudden stop overshoots a
 //! little and settles; and an uneven hand-held drift keeps it from ever
-//! looking like a repeating wave. The controller's `BodyCamera` (0 to 1; 0, off, is the class
+//! looking like a repeating wave. A blow in a fight (`Controllers::jolt`)
+//! snaps it the way the blow pushed and lets it settle. The controller's `BodyCamera` (0 to 1; 0, off, is the class
 //! default) sets how much, and the player's `UserGameSettings.CameraMotion`
 //! (0 to 1, 1 by default; the game menu's Camera motion) scales it, so a
 //! player who feels sick turns it down or off.
@@ -59,6 +60,10 @@ pub(crate) struct Bodycam {
     /// was going down.
     grounded: bool,
     falling: f32,
+    /// A blow's springs (`Controllers::jolt`): degrees of pitch (up),
+    /// yaw (left) and roll, and how fast each moves.
+    blow: [f32; 3],
+    blow_speed: [f32; 3],
 }
 
 /// What the body camera adds to the camera at the eyes: degrees of pitch
@@ -127,6 +132,12 @@ const NOD_DAMPING: f32 = 0.35;
 const NOD_SHARE: f32 = 0.45;
 const NOD_MOST: f32 = 4.0;
 const NOD_PITCH: f32 = 1.25;
+/// A blow's springs: stiffness and damping (under 1: the head snaps with
+/// it and comes back a little past), and how fast a blow of strength 1
+/// kicks them (about 5 degrees at the most, at full strength).
+const BLOW_STIFFNESS: f32 = 18.0;
+const BLOW_DAMPING: f32 = 0.38;
+const BLOW_KICK: f32 = 130.0;
 /// The hand-held drift: degrees of pitch, yaw and roll standing, how much
 /// more at full speed, and its two speeds (changes a second).
 const DRIFT: [f32; 3] = [0.18, 0.24, 0.12];
@@ -301,6 +312,38 @@ impl Bodycam {
             DIP_DAMPING,
             dt,
         );
+        for (value, speed) in self.blow.iter_mut().zip(&mut self.blow_speed) {
+            spring(value, speed, BLOW_STIFFNESS, BLOW_DAMPING, dt);
+        }
+    }
+
+    /// A blow the body felt (`Controllers::jolt`): `push` is which way it
+    /// pushed across the ground, `strength` how hard, 0 to 1 (a heavy hit
+    /// taken is about 1, a jab landed on someone else a tenth). Pushed
+    /// back, the view snaps up; pushed aside, it turns and tips away; a
+    /// blow of one's own that lands tips it down a little as the body
+    /// stops. Nothing for another character's camera.
+    pub(crate) fn blow(&mut self, id: InstanceId, push: Vector3, strength: f32) {
+        if self.of != Some(id) || !strength.is_finite() || strength <= 0.0 {
+            return;
+        }
+        let across = push.x.hypot(push.z);
+        let (ahead, right) = match self.yaw {
+            Some(yaw) if across > 1e-4 => {
+                let (sin, cos) = yaw.sin_cos();
+                let (x, z) = (push.x / across, push.z / across);
+                (-x * sin - z * cos, x * cos - z * sin)
+            }
+            _ => (-1.0, 0.0),
+        };
+        let kick = BLOW_KICK * strength.min(1.5);
+        // Pushed back (ahead < 0), the head goes back and the view up.
+        self.blow_speed[0] -= ahead * kick;
+        // Pushed to the right, the view turns right (negative yaw) and
+        // tips that way.
+        self.blow_speed[1] -= right * 0.6 * kick;
+        self.blow_speed[2] -=
+            right * 0.5 * kick + 0.15 * kick * hashed(self.time.to_bits() as i64, 7);
     }
 
     /// What it adds at `strength` (0 to 1). `posed` is whether the camera
@@ -342,6 +385,9 @@ impl Bodycam {
         yaw += self.trail;
         pitch -= DIP_PITCH * self.dip + THUD_PITCH * self.thud + NOD_PITCH * self.nod;
         roll -= JOLT_ROLL * self.jolt;
+        pitch += self.blow[0];
+        yaw += self.blow[1];
+        roll += self.blow[2];
         let right = 0.05 * rock * (speed / 10.0).min(1.0) * half.sin() + JOLT_ACROSS * self.jolt;
         let mut up = -DIP_DROP * self.dip - THUD_DROP * self.thud;
         if !posed {

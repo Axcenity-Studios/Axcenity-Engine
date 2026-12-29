@@ -257,7 +257,8 @@ impl Spoken {
     /// `clip` said from `from` to `to` seconds, at `weight`, with the
     /// accent at `expressiveness`.
     fn of(clip: &LipSync, from: f64, to: f64, expressiveness: f32, weight: f32) -> Self {
-        let said = crate::speech::SpeechAccent::at(&clip.cues, &clip.mood, to, expressiveness);
+        let mood = crate::speech::mood_at(clip, to);
+        let said = crate::speech::SpeechAccent::at(&clip.cues, mood, to, expressiveness);
         let accent = Accent {
             brow_raise: said.brow_raise * weight,
             brow_inner: said.brow_inner * weight,
@@ -384,15 +385,10 @@ fn advance_lip_sync(
 /// The face a line's mood (its lip sync's `mood`, an expression) wears
 /// under the mouth while it's said: everything but what speech moves,
 /// easing in over 0.4 s from the start and out over 0.6 s after the end.
+/// A line whose mood changes as it goes (`moods`) eases from one to the
+/// next over 0.35 s, starting just before the phrase that changes it.
 fn mood_layer(clip: &LipSync, time: f64, speech: &CompiledVisemes, assets: &Assets) -> LayerValues {
-    let mut layer = LayerValues::empty();
-    if clip.mood.trim().is_empty() {
-        return layer;
-    }
-    let expressions = assets.face_expressions();
-    let Some(expression) = crate::face_play::find_expression(&expressions, &clip.mood) else {
-        return layer;
-    };
+    let layer = LayerValues::empty();
     let ease = |t: f64| {
         let t = t.clamp(0.0, 1.0);
         t * t * (3.0 - 2.0 * t)
@@ -402,15 +398,53 @@ fn mood_layer(clip: &LipSync, time: f64, speech: &CompiledVisemes, assets: &Asse
     if amount <= 0.0 {
         return layer;
     }
-    for (name, &value) in &expression.controls {
-        let Some(control) = axcenity_core::face::face_control(name) else {
-            continue;
-        };
-        if speech.controls.contains(&control) {
+    // The moods worn now, each with how much.
+    let mut worn: Vec<(&str, f32)> = Vec::new();
+    if clip.moods.is_empty() {
+        worn.push((clip.mood.as_str(), 1.0));
+    } else {
+        const LEAD: f64 = 0.15;
+        const BLEND: f64 = 0.35;
+        if let Some(index) = clip.moods.iter().rposition(|key| key.time - LEAD <= time) {
+            let key = &clip.moods[index];
+            let toward = ease((time - (key.time - LEAD)) / BLEND) as f32;
+            // Before the first change, the line is calm.
+            if let Some(before) = index.checked_sub(1).map(|before| &clip.moods[before]) {
+                worn.push((before.mood.as_str(), before.weight * (1.0 - toward)));
+            }
+            worn.push((key.mood.as_str(), key.weight * toward));
+        }
+    }
+    wear(layer, &worn, amount, speech, assets)
+}
+
+/// Lays `worn` expressions (each by its share) at `amount` on `layer`.
+fn wear(
+    mut layer: LayerValues,
+    worn: &[(&str, f32)],
+    amount: f32,
+    speech: &CompiledVisemes,
+    assets: &Assets,
+) -> LayerValues {
+    let expressions = assets.face_expressions();
+    for &(mood, share) in worn {
+        if mood.trim().is_empty() || share <= 0.0 {
             continue;
         }
-        layer.value[control] = value * expression.intensity * amount;
-        layer.cover[control] = amount;
+        let Some(expression) = crate::face_play::find_expression(&expressions, mood) else {
+            continue;
+        };
+        let amount = amount * share.clamp(0.0, 1.0);
+        for (name, &value) in &expression.controls {
+            let Some(control) = axcenity_core::face::face_control(name) else {
+                continue;
+            };
+            if speech.controls.contains(&control) {
+                continue;
+            }
+            layer.value[control] += value * expression.intensity * amount;
+            layer.cover[control] = (layer.cover[control] + amount).min(1.0);
+        }
     }
     layer
 }

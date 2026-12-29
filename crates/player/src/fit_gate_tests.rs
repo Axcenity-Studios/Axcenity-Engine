@@ -327,6 +327,162 @@ pub(super) fn poke_through(
     (count, worst)
 }
 
+/// Glasses stand off the face and rest on the nose and the ears, so they
+/// aren't measured as cloth over skin (the cheek a few centimetres below a
+/// rim is beside them, not through them). Instead: seen from the front (the
+/// face looks along +z), no skin in front of the frame where the frame is
+/// over it (the brow or the nose through a lens or the bridge), and no point
+/// along an arm's edges inside the head or an ear (a ray from it crosses the
+/// skin an odd number of times both ways along x). How many skin corners and
+/// arm points are more than `POKE` through, and the worst (metres).
+pub(super) fn eyewear_fit(label: &str, body: &Posed, glasses: &Posed) -> (usize, f32) {
+    let foremost = glasses
+        .positions
+        .iter()
+        .map(|p| p.z)
+        .fold(f32::NEG_INFINITY, f32::max);
+    let hinge = foremost - EYEWEAR_FRONT;
+    let corners = |t: &[u32; 3], of: &Posed| t.map(|v| of.positions[v as usize]);
+    let front: Vec<[Vec3; 3]> = glasses
+        .triangles
+        .iter()
+        .map(|t| corners(t, glasses))
+        .filter(|c| c.iter().all(|p| p.z > hinge))
+        .collect();
+    let (lo, hi) = front.iter().flatten().fold(
+        (Vec3::splat(f32::INFINITY), Vec3::splat(f32::NEG_INFINITY)),
+        |(lo, hi), p| (lo.min(*p), hi.max(*p)),
+    );
+    let mut count = 0;
+    let mut worst = f32::NEG_INFINITY;
+    let debug = std::env::var_os("AXCENITY_FIT_GATE_DEBUG").is_some();
+    // Skin in front of the frame: a ray from it back along -z meets the frame.
+    for p in &body.positions {
+        if p.x < lo.x || p.x > hi.x || p.y < lo.y || p.y > hi.y || p.z < lo.z - 0.005 {
+            continue;
+        }
+        let through = front
+            .iter()
+            .filter_map(|c| ray_hit(*p, Vec3::NEG_Z, c))
+            .fold(f32::NEG_INFINITY, f32::max);
+        if through.is_finite() {
+            worst = worst.max(through);
+            if through > POKE {
+                count += 1;
+                if debug {
+                    println!(
+                        "  {label} {} skin {:.1} mm in front of the frame at {p}",
+                        glasses.name,
+                        through * 1000.0
+                    );
+                }
+            }
+        }
+    }
+    // Arms inside the head or an ear: only the skin beside the head counts.
+    // An arm is tested along each of its edges, not only at its corners: a
+    // long edge can run through the thin top of an ear with both its ends
+    // clear. A ray along x keeps its y and z, so the side's triangles are
+    // kept by the cells of a grid on (y, z) they cover.
+    let side: Vec<[Vec3; 3]> = body
+        .triangles
+        .iter()
+        .map(|t| corners(t, body))
+        .filter(|c| c.iter().all(|p| p.x.abs() > 0.04))
+        .collect();
+    let cell = |y: f32, z: f32| ((y / ARM_CELL).floor() as i32, (z / ARM_CELL).floor() as i32);
+    let mut grid: std::collections::HashMap<(i32, i32), Vec<usize>> = Default::default();
+    for (k, c) in side.iter().enumerate() {
+        let (lo, hi) = c.iter().fold(
+            (Vec3::splat(f32::INFINITY), Vec3::splat(f32::NEG_INFINITY)),
+            |(lo, hi), p| (lo.min(*p), hi.max(*p)),
+        );
+        let ((i0, j0), (i1, j1)) = (cell(lo.y, lo.z), cell(hi.y, hi.z));
+        for i in i0..=i1 {
+            for j in j0..=j1 {
+                grid.entry((i, j)).or_default().push(k);
+            }
+        }
+    }
+    let mut edges: Vec<(u32, u32)> = glasses
+        .triangles
+        .iter()
+        .filter(|t| t.iter().all(|&v| glasses.positions[v as usize].z < hinge))
+        .flat_map(|t| [(t[0], t[1]), (t[1], t[2]), (t[2], t[0])])
+        .map(|(a, b)| (a.min(b), a.max(b)))
+        .collect();
+    edges.sort_unstable();
+    edges.dedup();
+    let mut samples: Vec<Vec3> = glasses
+        .positions
+        .iter()
+        .copied()
+        .filter(|p| p.z < hinge)
+        .collect();
+    for (a, b) in edges {
+        let (a, b) = (glasses.positions[a as usize], glasses.positions[b as usize]);
+        let steps = (a.distance(b) / ARM_STEP) as usize;
+        samples.extend((1..steps).map(|k| a.lerp(b, k as f32 / steps as f32)));
+    }
+    for p in samples {
+        let Some(near) = grid.get(&cell(p.y, p.z)) else {
+            continue;
+        };
+        let out = if p.x >= 0.0 { Vec3::X } else { Vec3::NEG_X };
+        let crossings = |way: Vec3| {
+            near.iter()
+                .filter(|&&k| ray_hit(p, way, &side[k]).is_some())
+                .count()
+        };
+        if crossings(out) % 2 == 1 && crossings(-out) % 2 == 1 {
+            let depth = body
+                .positions
+                .iter()
+                .map(|q| q.distance(p))
+                .fold(f32::INFINITY, f32::min);
+            worst = worst.max(depth);
+            if depth > POKE {
+                count += 1;
+                if debug {
+                    println!(
+                        "  {label} {} arm {:.1} mm inside the head or an ear at {p}",
+                        glasses.name,
+                        depth * 1000.0
+                    );
+                }
+            }
+        }
+    }
+    (count, worst.max(0.0))
+}
+
+/// A pair's front (frame and lenses): its corners within this of its
+/// foremost (metres); the rest is its arms.
+const EYEWEAR_FRONT: f32 = 0.02;
+
+/// An arm is tested at points this far apart along each edge, and the
+/// skin's triangles kept by cells this wide on (y, z) (metres).
+const ARM_STEP: f32 = 0.0005;
+const ARM_CELL: f32 = 0.004;
+
+/// How far along `way` (a unit vector) from `from` the ray meets the
+/// triangle `c` (Moller-Trumbore), if it does.
+fn ray_hit(from: Vec3, way: Vec3, c: &[Vec3; 3]) -> Option<f32> {
+    let (e1, e2) = (c[1] - c[0], c[2] - c[0]);
+    let h = way.cross(e2);
+    let det = e1.dot(h);
+    if det.abs() < 1e-12 {
+        return None;
+    }
+    let f = 1.0 / det;
+    let s = from - c[0];
+    let u = f * s.dot(h);
+    let q = s.cross(e1);
+    let v = f * way.dot(q);
+    let t = f * e2.dot(q);
+    (u >= 0.0 && v >= 0.0 && u + v <= 1.0 && t > 0.0).then_some(t)
+}
+
 /// The body triangles the worn items hide (review fixes 2): those `bare`
 /// (the body with nothing worn) draws and `dressed` doesn't. Both are the
 /// same body at rest, so they share their corners.
@@ -440,11 +596,21 @@ pub(super) struct Cover {
     /// The body triangles the worn items hide ([`hidden_triangles`]),
     /// checked for holes in every pose.
     hidden: Vec<[u32; 3]>,
+    /// Items that rest on the skin rather than wrap it (glasses).
+    resting: Vec<String>,
 }
 
 /// `bare` is the same body at rest with nothing worn, to find the skin
 /// the worn items hide.
-pub(super) fn cover_at_rest(body: &Posed, garments: &[Posed], bare: &Posed) -> Cover {
+/// What the garments cover at rest. Those named in `resting` (glasses)
+/// rest on the skin rather than wrap it: they are measured by
+/// [`eyewear_fit`] instead.
+pub(super) fn cover_at_rest(
+    body: &Posed,
+    garments: &[Posed],
+    bare: &Posed,
+    resting: &[&str],
+) -> Cover {
     let mut layers = Vec::new();
     for lower in garments.iter().filter(|g| UNDER.contains(&g.name.as_str())) {
         for upper in garments {
@@ -465,6 +631,7 @@ pub(super) fn cover_at_rest(body: &Posed, garments: &[Posed], bare: &Posed) -> C
             .map(|g| (g.name.clone(), covered(body, g, 0.04)))
             .collect(),
         layers,
+        resting: resting.iter().map(|name| (*name).to_owned()).collect(),
     }
 }
 
@@ -572,7 +739,11 @@ pub(super) fn measure(
             continue;
         };
         let label = format!("{name} {}", pose_name(stance));
-        let (count, worst) = poke_through(&label, body, garment, covered);
+        let (count, worst) = if cover.resting.contains(&garment.name) {
+            eyewear_fit(&label, body, garment)
+        } else {
+            poke_through(&label, body, garment, covered)
+        };
         checked += 1;
         fail(&garment.name, count, worst);
     }
@@ -822,7 +993,7 @@ fn human_clothes_cover_the_human_cast() {
         ];
         for (name, outfit) in &outfits {
             let (body, garments) = worn(&stage.assets, outfit, Stance::Rest);
-            let cover = cover_at_rest(&body, &garments, &bare);
+            let cover = cover_at_rest(&body, &garments, &bare, &[]);
             checked += measure(name, Stance::Rest, &body, &garments, &cover, &mut failures);
             for stance in [WALK, Stance::Held(HeldPose::TPose)] {
                 let (body, garments) = worn(&stage.assets, outfit, stance);
@@ -991,7 +1162,9 @@ fn every_garment_of_the_human_wardrobe_is_in_the_gate() {
                     garments.iter().any(|g| g.name == part),
                     "{label}: the garment isn't worn"
                 );
-                let cover = cover_at_rest(&body_at_rest, &garments, &bare);
+                // Glasses rest on the nose and the ears (`eyewear_fit`).
+                let resting: &[&str] = if item.slot == "eyewear" { &[part] } else { &[] };
+                let cover = cover_at_rest(&body_at_rest, &garments, &bare, resting);
                 checked += measure(
                     &label,
                     Stance::Rest,
@@ -1026,7 +1199,8 @@ fn every_garment_of_the_human_wardrobe_is_in_the_gate() {
         "wardrobe: {garments_measured} garments, {checked} garment checks, {} failing",
         failures.len()
     );
-    assert!(garments_measured >= 51, "{garments_measured} garments");
+    // 49 since the 14 garments whose meshes say AGPL3 went (2026-12-28).
+    assert!(garments_measured >= 49, "{garments_measured} garments");
     if std::env::var_os("AXCENITY_FIT_GATE_RECORDS").is_some() {
         records(&failures);
     }
@@ -1178,13 +1352,7 @@ const fn known(garment: &'static str, pose: &'static str, cases: usize, worst: f
 /// and shoulder folds, under the arm).
 /// Lower these as items improve; never raise one to pass an item.
 #[rustfmt::skip]
-const WARDROBE_KNOWN: [Known; 141] = [
-    known("ArmsleeveFishnetLarge", "Walk@18", 5, 0.00284),
-    known("ArmsleeveFishnetMedium", "Walk@18", 5, 0.00284),
-    known("ArmsleeveFishnetSmall", "Walk@18", 5, 0.00284),
-    known("ArmsleeveWhiteL", "Walk@18", 5, 0.00284),
-    known("ArmsleeveWhiteM", "Walk@18", 5, 0.00284),
-    known("ArmsleeveWhiteS", "Walk@18", 5, 0.00284),
+const WARDROBE_KNOWN: [Known; 124] = [
     known("BodiceStyleTop: hidden skin showing", "rest", 1, 0.00145),
     known("BoxerBriefs through MaleCasualsuit02Top", "Walk@18", 1, 0.00803),
     known("BoxerBriefs through MaleCasualsuit06Tshirt", "Walk@18", 3, 0.01080),
@@ -1195,9 +1363,6 @@ const WARDROBE_KNOWN: [Known; 141] = [
     known("CamisoleTop: hidden skin showing", "TPose", 1, 0.02869),
     known("CamisoleTop: hidden skin showing", "Walk@18", 1, 0.02762),
     known("CamisoleTop: hidden skin showing", "rest", 1, 0.02869),
-    known("CargoPants", "TPose", 1, 0.00140),
-    known("CargoPants", "Walk@18", 6, 0.00961),
-    known("CargoPants", "rest", 1, 0.00140),
     known("CrudeMaleShirt", "TPose", 1, 0.00104),
     known("CrudeMaleShirt", "Walk@18", 1, 0.00211),
     known("CrudeMaleShirt: hidden skin showing", "Walk@18", 2, 0.01356),
@@ -1234,8 +1399,6 @@ const WARDROBE_KNOWN: [Known; 141] = [
     known("FemaleTop01", "TPose", 3, 0.01935),
     known("FemaleTop01", "Walk@18", 3, 0.01316),
     known("FemaleTop01", "rest", 3, 0.01612),
-    known("JeanShorts", "Walk@18", 2, 0.00141),
-    known("JeanShorts: hidden skin showing", "Walk@18", 3, 0.00942),
     known("LegWarmerSocks", "TPose", 3, 0.00117),
     known("LegWarmerSocks", "Walk@18", 3, 0.00117),
     known("LegWarmerSocks", "rest", 3, 0.00117),
@@ -1305,12 +1468,6 @@ const WARDROBE_KNOWN: [Known; 141] = [
     known("SportsBriefs through SweaterFisherman", "TPose", 1, 0.00725),
     known("SportsBriefs through SweaterFisherman", "Walk@18", 3, 0.00743),
     known("SportsBriefs through SweaterFisherman", "rest", 1, 0.00725),
-    known("StockingsFishnetLarge", "Walk@18", 4, 0.00260),
-    known("StockingsFishnetMedium", "Walk@18", 4, 0.00260),
-    known("StockingsFishnetSmall", "Walk@18", 4, 0.00260),
-    known("StockingsWhiteL", "Walk@18", 4, 0.00260),
-    known("StockingsWhiteM", "Walk@18", 4, 0.00260),
-    known("StockingsWhiteS", "Walk@18", 4, 0.00260),
     known("SweaterFisherman", "TPose", 6, 0.00443),
     known("SweaterFisherman", "Walk@18", 6, 0.01606),
     known("SweaterFisherman", "rest", 5, 0.00376),

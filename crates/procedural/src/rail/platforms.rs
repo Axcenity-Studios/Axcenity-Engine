@@ -21,6 +21,9 @@
 mod canopies;
 mod furniture;
 mod looks;
+mod metro;
+mod metro_furniture;
+mod vault;
 
 use axcenity_core::{Color3, Material};
 use axcenity_mesh_edit::profile::Body;
@@ -31,6 +34,43 @@ use crate::paths::PathSettings;
 use crate::street_kit::shapes::{self, Place};
 
 pub use canopies::Canopy;
+
+/// What kind of station: on the surface (a main-line station's brick
+/// platforms, ramps and canopy), or a metro's, underground under a
+/// coffered vault or up on a viaduct, its platforms level with a metro
+/// car's floor.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum StationStyle {
+    #[default]
+    Surface,
+    Underground,
+    Elevated,
+}
+
+impl StationStyle {
+    pub const NAMES: [&'static str; 3] = ["Surface", "Underground", "Elevated"];
+
+    pub fn from_name(name: &str) -> StationStyle {
+        match name {
+            "Underground" => StationStyle::Underground,
+            "Elevated" => StationStyle::Elevated,
+            _ => StationStyle::Surface,
+        }
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            StationStyle::Surface => "Surface",
+            StationStyle::Underground => "Underground",
+            StationStyle::Elevated => "Elevated",
+        }
+    }
+
+    /// Whether it's a metro's: platforms level with a metro car's floor.
+    pub fn metro(self) -> bool {
+        self != StationStyle::Surface
+    }
+}
 
 /// Which sides of the tracks a station's platforms stand on.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -127,6 +167,8 @@ const WARNING_YELLOW: Color3 = Color3::new(0.86, 0.68, 0.1);
 const EDGE_WHITE: Color3 = Color3::new(0.92, 0.92, 0.9);
 const PAVING: Color3 = Color3::new(0.33, 0.33, 0.32);
 const FENCE_WHITE: Color3 = Color3::new(0.86, 0.87, 0.86);
+/// An underground station's lights.
+pub(super) const STATION_LIGHT: Color3 = Color3::new(1.0, 0.88, 0.7);
 
 /// Where along `length` units of line the platforms of `path` run: from
 /// and to (units), or `None` with no station.
@@ -144,7 +186,8 @@ pub fn stretch(path: &PathSettings, length: f64) -> Option<(f64, f64)> {
 struct Side<'a> {
     line: &'a [DVec3],
     cant: &'a Cant,
-    /// From and to along the line (units), and how long each ramp is.
+    /// From and to along the line (units), and how long each ramp is
+    /// (none for a metro's).
     from: f64,
     to: f64,
     ramp: f64,
@@ -169,7 +212,12 @@ impl Side<'_> {
     /// at its ends, risen with the near rail.
     fn top(&self, along: f64) -> f64 {
         let ends = (along - self.from).min(self.to - along).max(0.0);
-        self.full * (ends / self.ramp).min(1.0) + self.cant.lift(along, self.middle, self.edge)
+        let share = if self.ramp > 0.0 {
+            (ends / self.ramp).min(1.0)
+        } else {
+            1.0
+        };
+        self.full * share + self.cant.lift(along, self.middle, self.edge)
     }
 
     /// Where its level top runs, between its ramps.
@@ -210,8 +258,50 @@ impl Side<'_> {
     }
 }
 
+/// The platforms of `path` along `line` (`length` units, its cant
+/// `cant`): where along it they run, and each one.
+fn sides<'a>(
+    path: &PathSettings,
+    line: &'a [DVec3],
+    length: f64,
+    cant: &'a Cant,
+) -> Option<((f64, f64), Vec<Side<'a>>)> {
+    let (from, to) = stretch(path, length)?;
+    let middles = super::track_middles(path);
+    let metro = path.station_style.metro();
+    let full = super::rail_top(path) + u(if metro { metro::HEIGHT } else { HEIGHT });
+    let sides = path
+        .platforms
+        .sides()
+        .iter()
+        .enumerate()
+        .map(|(k, &side)| {
+            // Beside the outermost track on that side.
+            let middle = middles
+                .iter()
+                .copied()
+                .fold(f64::MIN, |m, x| m.max(x * side))
+                * side;
+            Side {
+                line,
+                cant,
+                from,
+                to,
+                ramp: if metro { 0.0 } else { full * RAMP },
+                side,
+                middle,
+                edge: middle + side * u(EDGE),
+                full,
+                first: k == 0,
+            }
+        })
+        .collect();
+    Some(((from, to), sides))
+}
+
 /// The platforms of `path` along `line` (open, `length` units, its cant
-/// `cant`), and their fittings.
+/// `cant`), and their fittings: a main-line station's, or a metro's with,
+/// underground, its vault.
 pub(super) fn lay(
     path: &PathSettings,
     line: &[DVec3],
@@ -219,40 +309,136 @@ pub(super) fn lay(
     cant: &Cant,
     pieces: &mut Vec<Piece>,
 ) {
-    let Some((from, to)) = stretch(path, length) else {
+    let Some((stretch, sides)) = sides(path, line, length, cant) else {
         return;
     };
-    let middles = super::track_middles(path);
-    let full = super::rail_top(path) + u(HEIGHT);
-    for (k, &side) in path.platforms.sides().iter().enumerate() {
-        // Beside the outermost track on that side.
-        let middle = middles
-            .iter()
-            .copied()
-            .fold(f64::MIN, |m, x| m.max(x * side))
-            * side;
-        let platform = Side {
-            line,
-            cant,
-            from,
-            to,
-            ramp: full * RAMP,
-            side,
-            middle,
-            edge: middle + side * u(EDGE),
-            full,
-            first: k == 0,
-        };
-        deck(&platform, pieces);
-        fence(&platform, pieces);
-        let canopy = canopies::lay(&platform, path.platform_canopy, pieces);
-        furniture::lay(&platform, path, canopy, pieces);
+    // Where the escalators stand, kept clear of furniture.
+    let clear = if path.station_style == StationStyle::Underground {
+        vault::escalator_clear(stretch)
+    } else {
+        Vec::new()
+    };
+    for platform in &sides {
+        if path.station_style.metro() {
+            metro::deck(platform, pieces);
+            metro::pylons(platform, path, &clear, pieces);
+            metro_furniture::lay(platform, &clear, pieces);
+        } else {
+            deck(platform, pieces);
+            fence(platform, pieces);
+            let canopy = canopies::lay(platform, path.platform_canopy, pieces);
+            furniture::lay(platform, path, canopy, pieces);
+        }
+    }
+    if path.station_style == StationStyle::Underground {
+        vault::lay(path, line, &cant.alongs, stretch, &sides, pieces);
     }
     for name in ["PlatformWalls", "CanopyColumns", "CanopySteel"] {
         if let Some(piece) = pieces.iter_mut().find(|p| p.name == name) {
             piece.collides = true;
         }
     }
+}
+
+/// Where a sign of the lines' own goes on a platform: which platform (in
+/// the order the path's `Platforms` gives them), what it's for
+/// (`ArrivalBoard`, `StationPylon`), the middle of its face or its foot
+/// (units, in the world), which way it looks, and its size (metres,
+/// across and up).
+pub struct SignSpot {
+    pub platform: usize,
+    pub name: &'static str,
+    pub at: DVec3,
+    pub facing: DVec3,
+    pub size: glam::DVec2,
+}
+
+/// The sign spots of `path`'s station along `line` (`length` units, its
+/// cant `cant`). A metro's arrival board is the face of the board on its
+/// frame (two faces, along the platform) and its pylon stands on the
+/// platform, clear of the escalators, near the station's start; a main
+/// line station's board stands just in front of the fence, 44% along,
+/// and its pylon 1.5 m before the platform, both facing the track.
+pub(super) fn sign_spots(
+    path: &PathSettings,
+    line: &[DVec3],
+    length: f64,
+    cant: &Cant,
+) -> Vec<SignSpot> {
+    let Some((stretch, sides)) = sides(path, line, length, cant) else {
+        return Vec::new();
+    };
+    let clear = if path.station_style == StationStyle::Underground {
+        vault::escalator_clear(stretch)
+    } else {
+        Vec::new()
+    };
+    let mut spots = Vec::new();
+    for (k, p) in sides.iter().enumerate() {
+        let mut spot = |name, at, facing, size| {
+            spots.push(SignSpot {
+                platform: k,
+                name,
+                at,
+                facing,
+                size,
+            })
+        };
+        if path.station_style.metro() {
+            for (at, facing, size) in metro_furniture::board_faces(p) {
+                spot("ArrivalBoard", at, facing, size);
+            }
+            // Past the escalators at the start, or 1.5 m in from it.
+            let along = clear
+                .iter()
+                .filter(|(a, _)| *a <= p.from + u(1.0))
+                .map(|&(_, b)| b + u(1.5))
+                .fold(p.from + u(1.5), f64::max);
+            if let (Some(at), Some((_, out))) = (p.point(along, 2.0, 0.0), p.axes(along)) {
+                spot("StationPylon", at, -out, glam::DVec2::new(0.6, 3.0));
+            }
+        } else {
+            let along = p.from + (p.to - p.from) * 0.44;
+            if let (Some(at), Some((_, out))) = (p.point(along, DEPTH - 0.12, 4.05), p.axes(along))
+            {
+                spot("ArrivalBoard", at, -out, glam::DVec2::new(1.6, 0.5));
+            }
+            let along = p.from - u(1.5);
+            if let (Some(at), Some((_, out))) = (p.point(along, 3.5, 0.0), p.axes(along)) {
+                spot("StationPylon", at, -out, glam::DVec2::new(0.6, 3.0));
+            }
+        }
+    }
+    spots
+}
+
+/// One of an underground station's lights: where it stands and which way
+/// it shines (units, in the world), its cone (degrees), its reach (units)
+/// and how strong it is.
+pub(crate) struct StationLamp {
+    pub at: DVec3,
+    pub toward: DVec3,
+    pub angle: f64,
+    pub range: f64,
+    pub brightness: f64,
+}
+
+/// Where the lights of `path`'s station stand along `line` (`length`
+/// units), units in the world, and which way each shines: an
+/// underground station's; none for any other (their lamps glow, lighting
+/// nothing).
+pub(super) fn lights(
+    path: &PathSettings,
+    line: &[DVec3],
+    length: f64,
+    cant: &Cant,
+) -> Vec<StationLamp> {
+    if path.station_style != StationStyle::Underground {
+        return Vec::new();
+    }
+    sides(path, line, length, cant).map_or_else(Vec::new, |(stretch, sides)| {
+        vault::lights(path, line, &cant.alongs, stretch, &sides)
+    })
 }
 
 /// The platform itself: its wall, coping, blister paving and paving, and
@@ -767,6 +953,23 @@ pub(super) fn dress(
             look.normal_texture = Some(looks::blisters());
             look.normal_scale = 1.0;
             look.roughness = 0.9;
+        }
+        "PlatformHexTiles" => {
+            look.base_color = [1.0; 4];
+            look.base_color_texture = Some(looks::hex_tiles());
+            look.metalness = 0.0;
+            look.roughness = 0.45;
+        }
+        "PlatformGranite" => {
+            look.roughness = 0.5;
+        }
+        "StationPylons" | "EscalatorBalustrades" | "EscalatorTruss" => {
+            look.metalness = 0.5;
+            look.roughness = 0.4;
+        }
+        "EscalatorSteps" => {
+            look.metalness = 0.4;
+            look.roughness = 0.55;
         }
         "PlatformSteel" | "CanopySteel" | "CanopyColumns" | "StationHelpPoints"
         | "TicketMachines" => {
