@@ -1634,12 +1634,14 @@ mod tests {
                 assert!(y < 0.18, "knocked down at {step}: {foot} is up at {y:.2} m");
             }
         }
+        // It ends near where GetUp starts (the Fighter fades GetUp in over
+        // it, the raised knee and the arm out as they lie).
         let (end, up) = (posed("KnockedDown", down), posed("GetUp", 0.0));
-        for bone in ["Hips", "Head", "LeftHand", "LeftFoot"] {
+        for bone in ["Hips", "Head", "LeftFoot"] {
             let off = place(&end, bone).distance(place(&up, bone));
             assert!(
                 off < 0.05,
-                "knocked down doesn't end as GetUp starts: {bone} {off:.3} m"
+                "knocked down doesn't end near where GetUp starts: {bone} {off:.3} m"
             );
         }
         assert!(place(&end, "Head").y < 0.3, "it ends lying down");
@@ -1668,12 +1670,14 @@ mod tests {
             "the head lands at {head:.2} s, the shoulders at {shoulders:.2} s"
         );
         // It lies a while, not dead straight: the right knee up and the
-        // left arm out on the floor, then gathers into GetUp's first pose.
+        // left arm out on the floor, to the end.
         assert!(down > 1.6, "it lies {down:.2} s");
         let lying = posed("KnockedDown", 1.2);
-        let knee = place(&lying, "RightLowerLeg").y - place(&end, "RightLowerLeg").y;
+        let settled = place(&end, "RightLowerLeg").y - place(&up, "RightLowerLeg").y;
+        assert!(settled > 0.1, "the knee goes flat again: {settled:.2} m");
+        let knee = place(&lying, "RightLowerLeg").y - place(&up, "RightLowerLeg").y;
         assert!(knee > 0.1, "the right knee is up {knee:.2} m");
-        let arm = place(&lying, "LeftHand").x - place(&end, "LeftHand").x;
+        let arm = place(&lying, "LeftHand").x - place(&up, "LeftHand").x;
         assert!(arm > 0.15, "the left arm is out {arm:.2} m");
     }
 

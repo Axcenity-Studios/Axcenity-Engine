@@ -26,8 +26,9 @@ feet a metre up as it goes over backwards, so the body looked thrown.
   goes down (`NECK`), so the head lands after the shoulders, and it lies
   for `LIE` seconds rather than stopping dead straight: the head resting
   back on the floor, the right knee up (`KNEE`), the left arm out on the
-  floor (`ARM_OUT`) and the chest breathing (`BREATH`), gathering back
-  into `GetUp`'s first pose as it ends.
+  floor (`ARM_OUT`) and the chest breathing (`BREATH`), the head lifting
+  as it ends. Version 4: the knee and the arm stay as they lie, and the
+  Fighter fades `GetUp` in over the settled pose.
 
     python body_blows.py            (no Blender needed)
     python body_blows.py --check
@@ -54,7 +55,7 @@ from posture import about  # noqa: E402
 from vault import curve, place_of, turn_world, two_bone  # noqa: E402
 
 ANIMATIONS = "HumanoidAnimations.glb"
-MARK, VERSION = "axcenity_body_blows", 3
+MARK, VERSION = "axcenity_body_blows", 4
 STANCE = "FightStance"
 FIST = ("PunchJab", 0.0)
 RATE = 60.0
@@ -108,9 +109,10 @@ RECOIL_CHEST, RECOIL_NECK = 14.0, 24.0
 NECK = ((0.0, 0.0), (0.3, 0.0), (0.45, 24.0), (0.64, 24.0), (0.85, -28.0), (1.45, -28.0), (1.7, 0.0), (LIE, 0.0))
 #: Lying: degrees the right thigh comes up (the knee bending twice that,
 #: the foot sliding in on the floor) and the left arm goes out on the
-#: floor, and then back as it gathers to get up.
-KNEE = ((0.0, 0.0), (0.75, 0.0), (1.05, 28.0), (1.45, 28.0), (1.7, 0.0), (LIE, 0.0))
-ARM_OUT = ((0.0, 0.0), (0.7, 0.0), (0.95, 30.0), (1.45, 30.0), (1.7, 0.0), (LIE, 0.0))
+#: floor, kept to the end: the Fighter fades `GetUp` in over it
+#: (version 3 laid them flat again first).
+KNEE = ((0.0, 0.0), (0.75, 0.0), (1.05, 28.0), (LIE, 28.0))
+ARM_OUT = ((0.0, 0.0), (0.7, 0.0), (0.95, 30.0), (LIE, 30.0))
 #: Breathing on the floor: degrees the chest lifts, each breath's seconds,
 #: from when, and how it comes and goes.
 BREATH, BREATH_SECONDS, BREATH_FROM = 3.0, 0.8, 0.8
