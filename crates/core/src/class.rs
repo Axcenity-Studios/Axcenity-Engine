@@ -7185,6 +7185,12 @@ fn movement_properties() -> Vec<(&'static str, Value)> {
         // ground steeper than MaxSlopeAngle the character slides down.
         ("WallJump", Value::Bool(false)),
         ("SlopeSlide", Value::Bool(false)),
+        // 2026-12-29. Crouch pressed while it runs on the ground slides it
+        // along the ground, low, at the speed it ran; the slide slows by
+        // SlideFriction units a second, each second, and ends at a
+        // crouched walk's speed.
+        ("RunSlide", Value::Bool(false)),
+        ("SlideFriction", Value::Number(14.0)),
         // True while it sits on a Seat. Set false to stand it up.
         ("Sit", Value::Bool(false)),
         // Phase 46. Where a controller that doesn't receive input walks:
