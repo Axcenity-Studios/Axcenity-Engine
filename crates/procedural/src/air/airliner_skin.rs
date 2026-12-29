@@ -41,9 +41,33 @@ pub(crate) fn front_door() -> DVec3 {
 const WINDOWS_FROM: f64 = 6.9;
 const WINDOWS_TO: f64 = 28.8;
 const WINDOW_PITCH: f64 = 0.533;
-const WINDOW_WIDE: f64 = 0.23;
-const WINDOW_TALL: f64 = 0.33;
-const WINDOW_Y: f64 = 0.68;
+pub(super) const WINDOW_WIDE: f64 = 0.23;
+pub(super) const WINDOW_TALL: f64 = 0.33;
+pub(super) const WINDOW_Y: f64 = 0.68;
+/// Which windows the two overwing exits are round (counted from the
+/// first), a window apart, so a row of seats fits between their ways
+/// out.
+const EXIT_WINDOWS: [usize; 2] = [19, 21];
+
+/// Where each cabin window's middle is along the body (Z, metres).
+pub(super) fn window_middles() -> Vec<f64> {
+    let count = ((WINDOWS_TO - WINDOWS_FROM) / WINDOW_PITCH).round() as usize;
+    (0..=count)
+        .map(|k| NOSE + WINDOWS_FROM + k as f64 * WINDOW_PITCH)
+        .collect()
+}
+
+/// Where each overwing exit's middle is along the body (Z, metres).
+pub(super) fn exit_middles() -> [f64; 2] {
+    let windows = window_middles();
+    EXIT_WINDOWS.map(|k| windows[k.min(windows.len() - 1)])
+}
+
+/// How long each overwing exit is, and its sill's and top's heights over
+/// BODY_Y.
+pub(super) const EXIT_LONG: f64 = 0.52;
+pub(super) const EXIT_SILL: f64 = 0.2;
+pub(super) const EXIT_TOP: f64 = 1.12;
 
 /// The skin at `z`, `angle` round its section (0 along +X, a quarter
 /// turn at the top).
@@ -83,7 +107,9 @@ fn sheet(z0: f64, z1: f64, k: f64, place: impl Fn(f64, f64) -> f64) -> Body {
         let angle = place(z, b);
         skin_at(z, angle) + skin_normal(z, angle) * LIFT
     };
-    facing_skin(shapes::surface(8, 8, point))
+    // Finer round than along: a tall seam bends with the body's
+    // shoulder, its facets kept off the skin.
+    facing_skin(shapes::surface(16, 8, point))
 }
 
 /// `body` (a sheet on the skin) facing the skin's way out, each triangle
@@ -104,7 +130,7 @@ fn facing_skin(mut body: Body) -> Body {
 
 /// `body` with each triangle wound to face the way its corners'
 /// normals point.
-fn wound_to_normals(mut body: Body) -> Body {
+pub(super) fn wound_to_normals(mut body: Body) -> Body {
     let at = |i: u32| DVec3::from(body.positions[i as usize].map(f64::from));
     let mut indices = body.indices.clone();
     for t in indices.chunks_exact_mut(3) {
@@ -239,15 +265,11 @@ pub(super) fn skin(parts: &mut Vec<Part>) {
     for side in [-1.0, 1.0] {
         windows.extend(cockpit(side));
         // The cabin windows.
-        let count = ((WINDOWS_TO - WINDOWS_FROM) / WINDOW_PITCH).round() as usize;
-        let mut along = Vec::new();
-        for k in 0..=count {
-            let d = WINDOWS_FROM + k as f64 * WINDOW_PITCH;
-            along.push(d);
+        for middle in window_middles() {
             windows.push(sheet_high(
                 side,
-                z(d - WINDOW_WIDE / 2.0),
-                z(d + WINDOW_WIDE / 2.0),
+                middle - WINDOW_WIDE / 2.0,
+                middle + WINDOW_WIDE / 2.0,
                 BODY_Y + WINDOW_Y - WINDOW_TALL / 2.0,
                 BODY_Y + WINDOW_Y + WINDOW_TALL / 2.0,
                 4.0,
@@ -272,15 +294,14 @@ pub(super) fn skin(parts: &mut Vec<Part>) {
                 2.0,
             ));
         }
-        // Two overwing exits round the windows over the wing's middle.
-        for k in [19, 20] {
-            let d = along[k.min(along.len() - 1)];
+        // Two overwing exits round windows over the wing's middle.
+        for middle in exit_middles() {
             seams.extend(outline(
                 side,
-                z(d - 0.26),
-                z(d + 0.26),
-                BODY_Y + 0.2,
-                BODY_Y + 1.12,
+                middle - EXIT_LONG / 2.0,
+                middle + EXIT_LONG / 2.0,
+                BODY_Y + EXIT_SILL,
+                BODY_Y + EXIT_TOP,
             ));
         }
     }

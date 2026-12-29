@@ -42,6 +42,9 @@ pub(super) const HALF_TALL: f64 = 2.05;
 /// tail starts to sweep up.
 pub(super) const NOSE_ENDS: f64 = NOSE + 5.8;
 pub(super) const TAIL_STARTS: f64 = 4.5;
+/// Where the body starts narrowing seen from above (its underside sweeps
+/// up from `TAIL_STARTS`, sooner).
+const WIDE_UNTIL: f64 = 9.0;
 /// The nose's top, chin and half width (over and under BODY_Y) by the
 /// distance back from its tip, metres, traced from a side photo of the
 /// type: a full, short dome from the tip (0.54 m under the middle) up to
@@ -209,7 +212,10 @@ pub(crate) fn fuselage_at(z: f64) -> (f64, f64, f64) {
         let top_t = smooth((t - 0.2) / 0.8);
         let top_y = top + (end_y + 0.28 - top) * top_t.powf(1.3);
         let bottom_y = bottom + (end_y - 0.28 - bottom) * t.powf(1.5);
-        let wide = HALF_WIDE + (0.3 - HALF_WIDE) * t.powf(1.25);
+        // Seen from above it stays full width back to the back doors,
+        // the cabin's six across reaching them, then narrows.
+        let w = ((z - WIDE_UNTIL) / (TAIL - WIDE_UNTIL)).clamp(0.0, 1.0);
+        let wide = HALF_WIDE + (0.3 - HALF_WIDE) * smooth(w);
         // Rounded shut over its last 15 cm.
         let shut = ((TAIL - z) / 0.15).clamp(0.0, 1.0).sqrt();
         let middle = (top_y + bottom_y) / 2.0;
@@ -417,16 +423,31 @@ fn tailplane(side: f64) -> Body {
 }
 
 /// The belly fairing where the wings pass under the body: a long, low
-/// bulge.
+/// bulge, drawn up only to just under the cabin floor (where it's well
+/// inside the body), so none of it shows in the cabin.
 fn belly() -> Body {
     let (front, back) = (-8.0, 3.2);
-    facing_out(shapes::surface(40, 32, |u, v| {
+    let middle = BODY_Y - HALF_TALL + 0.85;
+    let top = super::cabin::FLOOR - 0.15;
+    let mut body = shapes::surface(40, 32, |u, v| {
         let z = front + (back - front) * u;
         let t = 2.0 * u - 1.0;
         let fill = (1.0 - t * t).max(0.0).powf(0.45);
-        let (x, y) = round_point(std::f64::consts::TAU * v, 2.15 * fill, 1.2 * fill);
-        DVec3::new(x, BODY_Y - HALF_TALL + 0.85 + y, z)
-    }))
+        // From the right side at the floor's height down round the
+        // bottom and up the left side to it.
+        let c = ((top - middle) / (1.2 * fill).max(1e-6)).clamp(-1.0, 1.0);
+        let reach = c.signum() * c.abs().powf(1.0 / ROUND_POWER).asin();
+        let angle = reach - v * (std::f64::consts::PI + 2.0 * reach);
+        let (x, y) = round_point(angle, 2.15 * fill, 1.2 * fill);
+        DVec3::new(x, middle + y, z)
+    });
+    for (p, n) in body.positions.iter().zip(body.normals.iter_mut()) {
+        let out = DVec3::new(f64::from(p[0]), f64::from(p[1]) - middle, 0.0);
+        if DVec3::from(n.map(f64::from)).dot(out) < 0.0 {
+            *n = n.map(|c| -c);
+        }
+    }
+    super::airliner_skin::wound_to_normals(body)
 }
 
 /// Where the wing's underside is at `s` out and `z` along, roughly.
@@ -456,7 +477,8 @@ pub(super) fn wheel(at: DVec3, radius: f64, width: f64) -> Body {
 pub(super) const WING_GREY: Color3 = Color3::new(0.78, 0.79, 0.8);
 
 /// The airliner, standing on its gear: its shape and its outside detail
-/// (windscreen, windows, doors, gear, engines, flap fairings, lights).
+/// (windscreen, windows, doors, gear, engines, flap fairings, lights)
+/// and its cabin.
 pub fn airliner() -> Fixture {
     let mut parts = Vec::new();
     let mut add = |name: &'static str, body: Body, color: Color3| {
@@ -479,6 +501,7 @@ pub fn airliner() -> Fixture {
     super::airliner_skin::skin(&mut parts);
     super::airliner_skin::wings(&mut parts);
     super::airliner_skin::lights(&mut parts);
+    super::cabin_build::cabin_parts(&mut parts);
     Fixture {
         parts,
         ..Fixture::default()
