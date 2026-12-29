@@ -310,14 +310,14 @@ impl EditorApp {
     }
 
     /// Whether the line the panel is making is a bus line.
-    fn edited_line_is_bus(&self) -> bool {
+    pub(in crate::app) fn edited_line_is_bus(&self) -> bool {
         self.edited_line()
             .and_then(|l| LineSettings::of(&self.world, l))
             .is_some_and(|s| !s.mode.on_rails())
     }
 
     /// What step 1 is about for the line: railways, or roads for a bus.
-    fn ways(&self, bus: bool) -> usize {
+    pub(in crate::app) fn ways(&self, bus: bool) -> usize {
         if bus {
             transit::roads(&self.world).len()
         } else {
@@ -583,10 +583,19 @@ impl EditorApp {
                     .weak(),
                 );
             }
+            if adding {
+                // Ending it is in the bar along the Scene View's bottom,
+                // where the pointer is (`transit_pill.rs`).
+                ui.label(
+                    egui::RichText::new(tr(
+                        "When they're all there, press Done adding in the bar at the bottom of the Scene View, or Esc.",
+                    ))
+                    .weak(),
+                );
+                return;
+            }
             ui.add_enabled_ui(!playing, |ui| {
-                let text = if adding {
-                    tr("Done adding")
-                } else if bus && stops == 0 {
+                let text = if bus && stops == 0 {
                     tr("Add stops")
                 } else if bus {
                     tr("Add more stops")
@@ -597,7 +606,7 @@ impl EditorApp {
                 };
                 if ui
                     .add(egui::Button::selectable(
-                        adding,
+                        false,
                         theme::with_icon(icons::MAP_PIN_PLUS, text),
                     ))
                     .tip(if bus {

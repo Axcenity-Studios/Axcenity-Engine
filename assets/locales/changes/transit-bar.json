@@ -1,0 +1,101 @@
+{
+  "de": {
+    "Done adding stops": "Haltestellen fertig",
+    "Done drawing the road": "Straße fertig",
+    "Done drawing the track": "Gleis fertig",
+    "Double-click or Enter ends the track too; Esc keeps what's laid.": "Doppelklick oder Enter beendet das Gleis auch; Esc behält, was schon liegt.",
+    "Stop adding: what you clicked stays. Esc does the same.": "Hinzufügen beenden: Was du geklickt hast, bleibt. Esc macht dasselbe.",
+    "Waiting for the problem in the Transit panel to be fixed.": "Wartet, bis das Problem im Nahverkehr-Panel behoben ist.",
+    "When they're all there, press Done adding in the bar at the bottom of the Scene View, or Esc.": "Wenn alle da sind, drücke „Fertig“ in der Leiste unten in der Szenenansicht oder Esc."
+  },
+  "es": {
+    "Done adding stops": "Paradas terminadas",
+    "Done drawing the road": "Calle terminada",
+    "Done drawing the track": "Vía terminada",
+    "Double-click or Enter ends the track too; Esc keeps what's laid.": "Doble clic o Intro también terminan la vía; Esc conserva lo ya colocado.",
+    "Stop adding: what you clicked stays. Esc does the same.": "Dejar de añadir: lo que pulsaste se queda. Esc hace lo mismo.",
+    "Waiting for the problem in the Transit panel to be fixed.": "Esperando a que se corrija el problema en el panel de Transporte.",
+    "When they're all there, press Done adding in the bar at the bottom of the Scene View, or Esc.": "Cuando estén todas, pulsa Terminar en la barra de abajo de la Vista de escena, o Esc."
+  },
+  "fr": {
+    "Done adding stops": "Arrêts terminés",
+    "Done drawing the road": "Route terminée",
+    "Done drawing the track": "Voie terminée",
+    "Double-click or Enter ends the track too; Esc keeps what's laid.": "Un double-clic ou Entrée termine aussi la voie ; Échap garde ce qui est posé.",
+    "Stop adding: what you clicked stays. Esc does the same.": "Arrêter d'ajouter : ce que vous avez cliqué reste. Échap fait de même.",
+    "Waiting for the problem in the Transit panel to be fixed.": "En attente de la correction du problème dans le panneau Transports.",
+    "When they're all there, press Done adding in the bar at the bottom of the Scene View, or Esc.": "Quand elles y sont toutes, appuyez sur Terminer dans la barre en bas de la vue de scène, ou sur Échap."
+  },
+  "it": {
+    "Done adding stops": "Fermate finite",
+    "Done drawing the road": "Strada finita",
+    "Done drawing the track": "Binario finito",
+    "Double-click or Enter ends the track too; Esc keeps what's laid.": "Anche un doppio clic o Invio terminano il binario; Esc tiene ciò che è posato.",
+    "Stop adding: what you clicked stays. Esc does the same.": "Smetti di aggiungere: ciò che hai cliccato resta. Esc fa lo stesso.",
+    "Waiting for the problem in the Transit panel to be fixed.": "In attesa che il problema nel pannello Trasporti sia risolto.",
+    "When they're all there, press Done adding in the bar at the bottom of the Scene View, or Esc.": "Quando ci sono tutte, premi Fatto nella barra in fondo alla Vista scena, oppure Esc."
+  },
+  "ja": {
+    "Done adding stops": "停留所を完了",
+    "Done drawing the road": "道路を完了",
+    "Done drawing the track": "線路を完了",
+    "Double-click or Enter ends the track too; Esc keeps what's laid.": "ダブルクリックや Enter でも線路を終えます。Esc は敷いた分を残します。",
+    "Stop adding: what you clicked stays. Esc does the same.": "追加をやめます。クリックしたものは残ります。Esc でも同じです。",
+    "Waiting for the problem in the Transit panel to be fixed.": "交通パネルの問題が直るのを待っています。",
+    "When they're all there, press Done adding in the bar at the bottom of the Scene View, or Esc.": "すべて置いたら、シーンビュー下部のバーの「追加を終了」か Esc を押します。"
+  },
+  "ko": {
+    "Done adding stops": "정류장 완료",
+    "Done drawing the road": "도로 완료",
+    "Done drawing the track": "선로 완료",
+    "Double-click or Enter ends the track too; Esc keeps what's laid.": "더블클릭이나 Enter로도 선로를 끝냅니다. Esc는 깔린 것을 그대로 둡니다.",
+    "Stop adding: what you clicked stays. Esc does the same.": "추가를 멈춥니다. 클릭한 것은 남습니다. Esc도 같습니다.",
+    "Waiting for the problem in the Transit panel to be fixed.": "교통 패널의 문제가 해결되기를 기다리는 중입니다.",
+    "When they're all there, press Done adding in the bar at the bottom of the Scene View, or Esc.": "모두 추가했으면 씬 뷰 아래 바에서 추가 완료를 누르거나 Esc를 누르세요."
+  },
+  "pl": {
+    "Done adding stops": "Przystanki gotowe",
+    "Done drawing the road": "Droga gotowa",
+    "Done drawing the track": "Tor gotowy",
+    "Double-click or Enter ends the track too; Esc keeps what's laid.": "Dwuklik lub Enter też kończą tor; Esc zostawia to, co ułożone.",
+    "Stop adding: what you clicked stays. Esc does the same.": "Zakończ dodawanie: to, co kliknięto, zostaje. Esc działa tak samo.",
+    "Waiting for the problem in the Transit panel to be fixed.": "Czeka na naprawienie problemu w panelu Transport.",
+    "When they're all there, press Done adding in the bar at the bottom of the Scene View, or Esc.": "Gdy wszystkie są na miejscu, naciśnij Gotowe na pasku u dołu widoku sceny albo Esc."
+  },
+  "pt-BR": {
+    "Done adding stops": "Paradas concluídas",
+    "Done drawing the road": "Rua concluída",
+    "Done drawing the track": "Trilho concluído",
+    "Double-click or Enter ends the track too; Esc keeps what's laid.": "Clique duplo ou Enter também terminam o trilho; Esc mantém o que já foi colocado.",
+    "Stop adding: what you clicked stays. Esc does the same.": "Parar de adicionar: o que você clicou fica. Esc faz o mesmo.",
+    "Waiting for the problem in the Transit panel to be fixed.": "Aguardando o problema no painel Transporte ser corrigido.",
+    "When they're all there, press Done adding in the bar at the bottom of the Scene View, or Esc.": "Quando todas estiverem lá, pressione Concluir na barra embaixo da Visão de cena, ou Esc."
+  },
+  "ru": {
+    "Done adding stops": "Остановки готовы",
+    "Done drawing the road": "Дорога готова",
+    "Done drawing the track": "Путь готов",
+    "Double-click or Enter ends the track too; Esc keeps what's laid.": "Двойной щелчок или Enter тоже заканчивают путь; Esc оставляет уложенное.",
+    "Stop adding: what you clicked stays. Esc does the same.": "Закончить добавление: то, что вы щёлкнули, остаётся. Esc делает то же.",
+    "Waiting for the problem in the Transit panel to be fixed.": "Ждёт, пока проблема на панели «Транспорт» будет исправлена.",
+    "When they're all there, press Done adding in the bar at the bottom of the Scene View, or Esc.": "Когда все на месте, нажмите «Готово» на панели внизу окна сцены или Esc."
+  },
+  "tr": {
+    "Done adding stops": "Duraklar bitti",
+    "Done drawing the road": "Yol bitti",
+    "Done drawing the track": "Ray bitti",
+    "Double-click or Enter ends the track too; Esc keeps what's laid.": "Çift tıklama veya Enter da rayı bitirir; Esc döşeneni bırakır.",
+    "Stop adding: what you clicked stays. Esc does the same.": "Eklemeyi bitir: tıkladıkların kalır. Esc de aynısını yapar.",
+    "Waiting for the problem in the Transit panel to be fixed.": "Ulaşım panelindeki sorunun düzeltilmesi bekleniyor.",
+    "When they're all there, press Done adding in the bar at the bottom of the Scene View, or Esc.": "Hepsi yerleşince Sahne Görünümü'nün altındaki çubukta Eklemeyi bitir'e ya da Esc'ye bas."
+  },
+  "zh-Hans": {
+    "Done adding stops": "完成添加站点",
+    "Done drawing the road": "完成道路",
+    "Done drawing the track": "完成轨道",
+    "Double-click or Enter ends the track too; Esc keeps what's laid.": "双击或按 Enter 也会结束轨道；Esc 保留已铺设的部分。",
+    "Stop adding: what you clicked stays. Esc does the same.": "停止添加：点过的会保留。Esc 也一样。",
+    "Waiting for the problem in the Transit panel to be fixed.": "正在等待交通面板中的问题被修复。",
+    "When they're all there, press Done adding in the bar at the bottom of the Scene View, or Esc.": "全部添加后，按场景视图底部栏中的“完成添加”，或按 Esc。"
+  }
+}
