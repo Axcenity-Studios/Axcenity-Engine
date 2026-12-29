@@ -761,3 +761,47 @@ fn a_rule_with_a_shore_width_keeps_round_the_waters_edge() {
     assert!(wet.len() > 100, "{} in the shallows", wet.len());
     assert!(wet.iter().all(|&(distance, _)| distance < 8.0));
 }
+
+#[test]
+fn a_plant_taken_away_by_hand_stays_gone_and_its_neighbours_stay_put() {
+    let mut world = World::new();
+    let land = terrain(&mut world, |x, z| ((x * 7 + z * 3) % 50) as f32 * 0.002);
+    let trees = rule(&mut world, land, "plant:Tree", 10.0);
+    set(&mut world, trees, "Density", Value::Number(0.6));
+    let bushes = rule(&mut world, land, "plant:Bush", 3.0);
+    set(&mut world, bushes, "AvoidRadius", Value::Number(5.0));
+    let mut scatter = TerrainScatter::default();
+    scatter.update(&mut world);
+    let before = generated(&world, land);
+    let tree = FoliageSource::Plant(FoliagePlant::Tree);
+    let gone = before.iter().find(|i| i.source == tree).unwrap().clone();
+    assert!(world.terrain_mut(land).unwrap().remove_generated(&gone));
+    // Gone at once, before the rules run again.
+    assert_eq!(generated(&world, land).len(), before.len() - 1);
+    // Running again remakes only its chunk, and leaves it out; every other
+    // plant, the bushes that kept clear of it too, stays where it was.
+    assert_eq!(scatter.update(&mut world), 1);
+    let after = generated(&world, land);
+    let expected: Vec<_> = before.iter().filter(|i| *i != &gone).cloned().collect();
+    assert_eq!(after, expected);
+    // Sculpting the ground there makes the chunk again: still gone.
+    let all = world.terrain(land).unwrap().bounds();
+    let heights = world.terrain_mut(land).unwrap().heights_mut_in(all);
+    for height in heights.iter_mut() {
+        *height += 0.01;
+    }
+    scatter.update(&mut world);
+    assert!(
+        !generated(&world, land)
+            .iter()
+            .any(|i| i.source == tree && i.x == gone.x && i.z == gone.z)
+    );
+    // Letting the rules have every spot again puts it back.
+    world.terrain_mut(land).unwrap().clear_removed_plants();
+    scatter.update(&mut world);
+    assert!(
+        generated(&world, land)
+            .iter()
+            .any(|i| i.source == tree && i.x == gone.x && i.z == gone.z)
+    );
+}

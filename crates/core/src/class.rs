@@ -4261,7 +4261,10 @@ impl ClassName {
                 // WovenWire, ChainLink, Ranch, SplitRail or NoiseWall) on
                 // RoadsideFenceSides, RoadsideFenceOffset units out past
                 // its outermost piece, open at side roads.
-                ("RoadsideFence", enum_item("TerrainPathRoadsideFence", "None")),
+                (
+                    "RoadsideFence",
+                    enum_item("TerrainPathRoadsideFence", "None"),
+                ),
                 ("RoadsideFenceSides", enum_item("TerrainPathSides", "Both")),
                 ("RoadsideFenceOffset", Value::Number(12.0)),
                 // On, a concrete wall holds the ground back wherever it
@@ -7300,6 +7303,12 @@ fn movement_properties() -> Vec<(&'static str, Value)> {
         // crouched walk's speed.
         ("RunSlide", Value::Bool(false)),
         ("SlideFriction", Value::Number(14.0)),
+        // 2026-12-29. A fall from higher than HardLandingHeight units lands
+        // hard: slowed for about half a second, no jump for the first
+        // fifth. With LandingRoll on, a hard landing at a run rolls on at
+        // its speed instead. 0 never lands hard.
+        ("HardLandingHeight", Value::Number(0.0)),
+        ("LandingRoll", Value::Bool(false)),
         // True while it sits on a Seat. Set false to stand it up.
         ("Sit", Value::Bool(false)),
         // Phase 46. Where a controller that doesn't receive input walks:

@@ -580,8 +580,13 @@ impl EditorApp {
                 selected.is_some_and(|id| tree::check_delete(&self.world, id).is_ok()) && !busy;
             let delete = egui::Button::new(item(ui, icons::TRASH, tr("Delete")))
                 .shortcut_text(crate::shortcuts::Action::Delete.menu_text(ui.ctx()));
-            if ui.add_enabled(deletable, delete).clicked() && selected.is_some() {
-                self.delete_selected();
+            let plants = !self.plants.picked.is_empty() && !busy;
+            if ui.add_enabled(deletable || plants, delete).clicked() {
+                if selected.is_some() {
+                    self.delete_selected();
+                } else {
+                    self.delete_plants();
+                }
             }
             ui.separator();
             // One search for everything: commands, objects, files and

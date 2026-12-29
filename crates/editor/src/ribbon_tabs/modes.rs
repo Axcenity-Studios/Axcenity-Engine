@@ -20,6 +20,7 @@ pub const RAIL_WIDTH: f32 = 76.0;
 pub enum Mode {
     Build,
     World,
+    Transport,
     Characters,
     Interface,
     Code,
@@ -27,9 +28,10 @@ pub enum Mode {
 }
 
 impl Mode {
-    pub const ALL: [Mode; 6] = [
+    pub const ALL: [Mode; 7] = [
         Mode::Build,
         Mode::World,
+        Mode::Transport,
         Mode::Characters,
         Mode::Interface,
         Mode::Code,
@@ -40,6 +42,7 @@ impl Mode {
         match self {
             Mode::Build => tr("Build"),
             Mode::World => tr("World"),
+            Mode::Transport => tr("Transport"),
             Mode::Characters => tr("Characters"),
             Mode::Interface => tr("Interface"),
             Mode::Code => tr("Code"),
@@ -51,6 +54,7 @@ impl Mode {
         match self {
             Mode::Build => icons::HAMMER,
             Mode::World => icons::GLOBE_HEMISPHERE_WEST,
+            Mode::Transport => icons::TRAIN,
             Mode::Characters => icons::PERSON_SIMPLE,
             Mode::Interface => icons::LAYOUT,
             Mode::Code => icons::CODE,
@@ -65,9 +69,12 @@ impl Mode {
                 "Place parts, move and snap them, floor plans, sketches, solids and models. \
                  Was the Create and Build tabs.",
             ),
-            Mode::World => tr(
-                "Terrain, roads, nature, lights, sky, effects and gameplay objects. Was the \
-                 World tab.",
+            Mode::World => {
+                tr("Terrain, nature, lights, sky, effects and gameplay objects. Was the World tab.")
+            }
+            Mode::Transport => tr(
+                "Roads, trains, metro, buses, ferries and vehicles, a tab for each. Their tools \
+                 were on World.",
             ),
             Mode::Characters => tr(
                 "Animation, the Sequencer, Character Studio and Face Studio. Was the Animate tab.",
@@ -86,6 +93,14 @@ impl Mode {
         match self {
             Mode::Build => &[BuiltInTab::Home, BuiltInTab::Model],
             Mode::World => &[BuiltInTab::World],
+            Mode::Transport => &[
+                BuiltInTab::Roads,
+                BuiltInTab::Trains,
+                BuiltInTab::Metro,
+                BuiltInTab::Buses,
+                BuiltInTab::Ferries,
+                BuiltInTab::Vehicles,
+            ],
             Mode::Characters => &[BuiltInTab::Animate],
             Mode::Interface => &[BuiltInTab::Ui],
             Mode::Code => &[BuiltInTab::Script, BuiltInTab::Plugins],
@@ -116,6 +131,14 @@ pub fn page_label(tab: BuiltInTab) -> &'static str {
 
 /// Which tab a page was, for its tooltip.
 pub fn page_about(tab: BuiltInTab) -> String {
+    if Mode::of(tab) == Mode::Transport {
+        // New with the mode: no tab of its own before.
+        return tab
+            .groups()
+            .first()
+            .map_or("", |g| tr(g.description()))
+            .to_owned();
+    }
     tr_args_was(tab.label())
 }
 

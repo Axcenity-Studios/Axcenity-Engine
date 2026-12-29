@@ -303,7 +303,10 @@ pub fn layers_for(preset: Preset) -> Vec<LayerPreset> {
                 rule: Rule::SlopeAbove(22.0),
                 ..SAND
             },
-            ROCK,
+            // No Rock: a dune is sand all through. Until 2026-12-29 Rock
+            // came in above 34 degrees, sand's own steepest, so slip faces
+            // and every bank a brush or a road cut steeper turned to grey
+            // stones in blotches (Paul's dunes beside a road).
         ],
         Preset::RockyHighlands => vec![
             LayerPreset {

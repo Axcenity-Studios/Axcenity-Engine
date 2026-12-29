@@ -86,6 +86,20 @@ pub enum RibbonGroup {
     /// ribbon once the tools went onto the Scene View's bar (2026-12-29).
     /// Last, after the saved names, so older saves still read.
     Pivot,
+    /// The Transport mode's groups, one a tab (Paul 2026-12-29: "go to a
+    /// tab and find the items pertaining to that transportation type"):
+    /// roads, their street pieces and signs.
+    Roads,
+    /// Railways, trains, train lines and level crossings.
+    Trains,
+    /// Metro track, metro trains and metro lines.
+    Metro,
+    /// City buses and bus stops.
+    Buses,
+    /// Car ferries and their slips.
+    Ferries,
+    /// Cars to drive and the pieces to build one.
+    Vehicles,
 }
 
 impl RibbonGroup {
@@ -114,10 +128,16 @@ impl RibbonGroup {
             RibbonGroup::Terrain | RibbonGroup::Nature => Hue::Teal,
             RibbonGroup::Studios => Hue::Purple,
             RibbonGroup::Panels | RibbonGroup::Overlays | RibbonGroup::Plugins => Hue::Slate,
+            RibbonGroup::Roads
+            | RibbonGroup::Trains
+            | RibbonGroup::Metro
+            | RibbonGroup::Buses
+            | RibbonGroup::Ferries
+            | RibbonGroup::Vehicles => Hue::Cyan,
         }
     }
 
-    pub const ALL: [RibbonGroup; 25] = [
+    pub const ALL: [RibbonGroup; 31] = [
         RibbonGroup::Game,
         RibbonGroup::Clients,
         RibbonGroup::Tools,
@@ -143,6 +163,12 @@ impl RibbonGroup {
         RibbonGroup::Plugins,
         RibbonGroup::Nature,
         RibbonGroup::Studios,
+        RibbonGroup::Roads,
+        RibbonGroup::Trains,
+        RibbonGroup::Metro,
+        RibbonGroup::Buses,
+        RibbonGroup::Ferries,
+        RibbonGroup::Vehicles,
     ];
 
     /// Whether its buttons act on what the Scene View shows (picking a
@@ -192,10 +218,16 @@ impl RibbonGroup {
             RibbonGroup::Plugins => tr("Plugins"),
             RibbonGroup::Nature => tr("Nature"),
             RibbonGroup::Studios => tr("Studios"),
+            RibbonGroup::Roads => tr("Roads"),
+            RibbonGroup::Trains => tr("Trains"),
+            RibbonGroup::Metro => tr("Metro"),
+            RibbonGroup::Buses => tr("Buses"),
+            RibbonGroup::Ferries => tr("Ferries"),
+            RibbonGroup::Vehicles => tr("Vehicles"),
         }
     }
 
-    fn description(self) -> &'static str {
+    pub(crate) fn description(self) -> &'static str {
         match self {
             RibbonGroup::Game => "Play and Stop",
             RibbonGroup::Clients => "How many clients Play runs, and the network between them",
@@ -249,6 +281,18 @@ impl RibbonGroup {
             RibbonGroup::Check => "Scan the project for missing and broken assets",
             RibbonGroup::Overlays => "Overlays, the view cube, light cones and view modes",
             RibbonGroup::Plugins => "Buttons the project's and your plugins add",
+            RibbonGroup::Roads => {
+                "Draw roads, streets and paths, and place street pieces and signs"
+            }
+            RibbonGroup::Trains => {
+                "Draw railways, place trains and level crossings, and make train lines"
+            }
+            RibbonGroup::Metro => "Draw metro track, place metro trains and make metro lines",
+            RibbonGroup::Buses => "Place city buses and bus stops",
+            RibbonGroup::Ferries => "Place car ferries and the slips they load at",
+            RibbonGroup::Vehicles => {
+                "Insert a car to drive, make a car model drivable, or add seats and wheels"
+            }
         }
     }
 }
@@ -272,13 +316,26 @@ pub enum BuiltInTab {
     #[serde(alias = "View")]
     Test,
     Plugins,
+    /// The Transport mode's tabs (2026-12-29), a tab for each kind.
+    Roads,
+    Trains,
+    Metro,
+    Buses,
+    Ferries,
+    Vehicles,
 }
 
 impl BuiltInTab {
-    pub const ALL: [BuiltInTab; 8] = [
+    pub const ALL: [BuiltInTab; 14] = [
         BuiltInTab::Home,
         BuiltInTab::Model,
         BuiltInTab::World,
+        BuiltInTab::Roads,
+        BuiltInTab::Trains,
+        BuiltInTab::Metro,
+        BuiltInTab::Buses,
+        BuiltInTab::Ferries,
+        BuiltInTab::Vehicles,
         BuiltInTab::Animate,
         BuiltInTab::Ui,
         BuiltInTab::Script,
@@ -296,6 +353,12 @@ impl BuiltInTab {
             BuiltInTab::Script => tr("Code"),
             BuiltInTab::Test => tr("Playtest"),
             BuiltInTab::Plugins => tr("Add-ons"),
+            BuiltInTab::Roads => tr("Roads"),
+            BuiltInTab::Trains => tr("Trains"),
+            BuiltInTab::Metro => tr("Metro"),
+            BuiltInTab::Buses => tr("Buses"),
+            BuiltInTab::Ferries => tr("Ferries"),
+            BuiltInTab::Vehicles => tr("Vehicles"),
         }
     }
 
@@ -310,6 +373,12 @@ impl BuiltInTab {
             BuiltInTab::Script => icons::CODE,
             BuiltInTab::Test => icons::FLASK,
             BuiltInTab::Plugins => icons::PUZZLE_PIECE,
+            BuiltInTab::Roads => icons::ROAD_HORIZON,
+            BuiltInTab::Trains => icons::TRAIN_REGIONAL,
+            BuiltInTab::Metro => icons::TRAIN_SIMPLE,
+            BuiltInTab::Buses => icons::BUS,
+            BuiltInTab::Ferries => icons::BOAT,
+            BuiltInTab::Vehicles => icons::CAR,
         }
     }
 
@@ -336,6 +405,14 @@ impl BuiltInTab {
             BuiltInTab::Script => &[Scripts],
             BuiltInTab::Test => &[Clients, Check, Overlays],
             BuiltInTab::Plugins => &[Plugins],
+            // Transport: a tab for each kind, each its own group, so only
+            // that kind's tools show (roads and vehicles left World).
+            BuiltInTab::Roads => &[Roads],
+            BuiltInTab::Trains => &[Trains],
+            BuiltInTab::Metro => &[Metro],
+            BuiltInTab::Buses => &[Buses],
+            BuiltInTab::Ferries => &[Ferries],
+            BuiltInTab::Vehicles => &[Vehicles],
         }
     }
 }

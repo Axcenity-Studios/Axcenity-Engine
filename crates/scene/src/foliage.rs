@@ -352,6 +352,23 @@ fn pieces(source: &FoliageSource) -> &'static [Piece] {
     }
 }
 
+/// The box a built-in plant or prop fills at scale 1, standing on the
+/// origin (its lowest and highest corner), from its pieces as drawn;
+/// `None` for a model.
+pub(crate) fn built_in_bounds(source: &FoliageSource) -> Option<(Vec3, Vec3)> {
+    let mut low = Vec3::splat(f32::INFINITY);
+    let mut high = Vec3::splat(f32::NEG_INFINITY);
+    for piece in pieces(source) {
+        let transform = piece_transform(piece);
+        for corner in corners() {
+            let point = transform.transform_point3(corner);
+            low = low.min(point);
+            high = high.max(point);
+        }
+    }
+    low.is_finite().then_some((low, high))
+}
+
 /// A tint the editor brush can show for `source`.
 pub fn brush_color(source: &FoliageSource) -> [f32; 3] {
     pieces(source)

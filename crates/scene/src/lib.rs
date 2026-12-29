@@ -46,6 +46,7 @@ mod outlines;
 mod own_head;
 mod particles;
 mod pick;
+mod plant_pick;
 mod preload;
 #[cfg(test)]
 mod reload_tests;
@@ -87,9 +88,13 @@ pub use particles::{
     preset_emitter,
 };
 pub use pick::{
-    CameraView, Hit, Occluders, Ray, part_box_edges, part_half_extent, part_hit,
+    CameraView, Hit, Occluders, Ray, box_edges, part_box_edges, part_half_extent, part_hit,
     parts_in_screen_box, parts_wholly_in_screen_box, pick, pick_hit, pick_hit_skipping,
     pick_hit_where, visible_box_edges,
+};
+pub use plant_pick::{
+    PlantBoxes, PlantHit, PlantRef, PlantSizes, find_plant, pick_plant, plant_box,
+    plants_in_screen_box,
 };
 pub use preload::{AssetFile, asset_files};
 pub use streaming::Streaming;

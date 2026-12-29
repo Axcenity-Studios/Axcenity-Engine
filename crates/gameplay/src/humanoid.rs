@@ -1184,6 +1184,23 @@ impl Humanoids {
                 });
         let playing = self.playing.get(&humanoid).copied();
         let settle = self.settling.get(&humanoid).copied();
+        // Down from high up (`HardLandingHeight`): a roll at a run, else a
+        // hard landing, while the controller takes it.
+        let recovery = pieces
+            .controller
+            .and_then(|controller| controllers.landing(controller));
+        // A hard landing still playing out, standing still after it.
+        let landed_hard = playing == Some(Some(LAND_HARD))
+            && pieces
+                .animator
+                .and_then(|animator| world.animator(animator))
+                .is_some_and(|live| {
+                    live.current_state == LAND_HARD
+                        || live
+                            .play
+                            .as_ref()
+                            .is_some_and(|play| play.state == LAND_HARD)
+                });
         let mut settled = None;
         let wanted = match state {
             Some(State::Running | State::Landed)
@@ -1196,6 +1213,18 @@ impl Humanoids {
                 // the legs swung over, down running. A state machine
                 // without it hops.
                 Some(if has(VAULT) { VAULT } else { "Jump" })
+            }
+            Some(State::Running | State::Landed)
+                if recovery.is_some_and(|recovery| recovery.roll)
+                    && (has(LAND_ROLL) || has("Roll")) =>
+            {
+                // Rolling on out of a high landing at a run, up into the
+                // jog; a state machine without it plays its own roll.
+                Some(if has(LAND_ROLL) { LAND_ROLL } else { "Roll" })
+            }
+            Some(State::Running | State::Landed) if recovery.is_some() && has(LAND_HARD) => {
+                // The legs take a high fall, low, then up.
+                Some(LAND_HARD)
             }
             Some(State::Running | State::Landed)
                 if pieces
@@ -1323,6 +1352,8 @@ impl Humanoids {
                 } else if locomotion_speed < idle_cutoff {
                     Some(if crouched && has("Crouch") {
                         "Crouch"
+                    } else if landed_hard {
+                        LAND_HARD
                     } else if landing || (state == Some(State::Landed) && !crouched && lands()) {
                         LAND
                     } else {
@@ -1373,7 +1404,10 @@ impl Humanoids {
         };
         // Land or a stop went back to Idle by itself: nothing to ask for.
         if name == "Idle"
-            && matches!(playing, Some(Some(LAND | JOG_STOP | SLIDE_END)))
+            && matches!(
+                playing,
+                Some(Some(LAND | LAND_HARD | LAND_ROLL | JOG_STOP | SLIDE_END))
+            )
             && world
                 .animator(animator)
                 .is_some_and(|live| live.current_state == "Idle")
@@ -1404,6 +1438,12 @@ impl Humanoids {
                 } else if playing == Some(Some(VAULT)) {
                     // Down running: the take ends in the run's stride.
                     Some(VAULT_BLEND)
+                } else if matches!(name, LAND_HARD | LAND_ROLL) {
+                    // The ground is met at once.
+                    Some(VAULT_BLEND)
+                } else if playing == Some(Some(LAND_ROLL)) {
+                    // Up running: the take ends in the jog's stride.
+                    Some(ROLL_BLEND)
                 } else {
                     (name == LAND || matches!(playing, Some(Some(JOG_STOP | SLIDE_END))))
                         .then_some(LAND_BLEND)
@@ -1427,6 +1467,12 @@ const SLIDE_END: &str = "SlideEnd";
 /// The Animator state a Humanoid plays vaulting a wall at a run
 /// (`axcenity_character::vault`), and how long it blends in and out.
 const VAULT: &str = "Vault";
+/// The Animator states a Humanoid plays landing from high up
+/// (`HardLandingHeight`): hard, and rolled out of at a run.
+const LAND_HARD: &str = "LandHard";
+const LAND_ROLL: &str = "LandRoll";
+/// How long up out of a roll blends into the run, in seconds.
+const ROLL_BLEND: f64 = 0.15;
 const VAULT_BLEND: f64 = 0.08;
 /// How far from straight ahead (radians, 35°) a character may be going
 /// for a stop to brake: strafing or turning, it just stands.

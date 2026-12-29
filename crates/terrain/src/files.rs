@@ -35,13 +35,18 @@
 //!   painted plants and trees the roads took away (as `foliage.json`).
 //!   Extra files, written only when there's some; missing, a road taken
 //!   away smooths its banks instead.
+//! - `removed-plants.json`: the spots where the scatter rules placed a
+//!   plant that was deleted or moved by hand, which they leave empty
+//!   (`axcenity_core::RemovedPlant`). An extra file, written only when
+//!   there are some; an older engine puts those plants back.
 
 use std::io::Cursor;
 
 use axcenity_core::kept_ground::{GroundSample, KeptGround, KeptSample};
 use axcenity_core::{
     FoliageInstance, FoliagePlant, FoliageProp, FoliageSource, MAX_FOLIAGE_INSTANCES,
-    MAX_GRASS_TYPES, MAX_TERRAIN_LAYERS, NO_WATER, PaintWeights, TerrainData, valid_terrain_size,
+    MAX_GRASS_TYPES, MAX_TERRAIN_LAYERS, NO_WATER, PaintWeights, RemovedPlant, TerrainData,
+    valid_terrain_size,
 };
 use serde::{Deserialize, Serialize};
 
@@ -64,6 +69,9 @@ pub const THINNED_FILE: &str = "grass-thinned.png";
 /// trees the roads took away. Written only when there's some.
 pub const KEPT_GROUND_FILE: &str = "roads-ground.bin";
 pub const KEPT_FOLIAGE_FILE: &str = "roads-foliage.json";
+/// The spots the scatter rules leave empty (written only when there are
+/// some).
+pub const REMOVED_PLANTS_FILE: &str = "removed-plants.json";
 /// What a [`KEPT_GROUND_FILE`] starts with.
 const KEPT_MAGIC: &[u8; 4] = b"AXRG";
 
@@ -118,6 +126,20 @@ struct FoliageRecord {
     /// Whether it casts a shadow; left out when it does.
     #[serde(default = "casts", skip_serializing_if = "is_true")]
     shadow: bool,
+}
+
+/// `removed-plants.json`.
+#[derive(Serialize, Deserialize)]
+struct RemovedFile {
+    spots: Vec<RemovedRecord>,
+}
+
+#[derive(Serialize, Deserialize)]
+struct RemovedRecord {
+    kind: String,
+    name: String,
+    x: f32,
+    z: f32,
 }
 
 fn casts() -> bool {
@@ -241,7 +263,65 @@ pub fn encode(data: &TerrainData) -> Vec<(&'static str, Vec<u8>)> {
     if !kept.foliage.is_empty() {
         files.push((KEPT_FOLIAGE_FILE, encode_foliage(&kept.foliage)));
     }
+    if !data.removed_plants().is_empty() {
+        files.push((REMOVED_PLANTS_FILE, encode_removed(data.removed_plants())));
+    }
     files
+}
+
+/// The removed spots as JSON: `{"spots": [{"kind", "name", "x", "z"}]}`,
+/// named as `foliage.json` names its plants.
+fn encode_removed(removed: &[RemovedPlant]) -> Vec<u8> {
+    let file = RemovedFile {
+        spots: removed
+            .iter()
+            .map(|spot| RemovedRecord {
+                kind: spot.source.kind_key().to_owned(),
+                name: source_name(&spot.source),
+                x: spot.x,
+                z: spot.z,
+            })
+            .collect(),
+    };
+    let mut text = serde_json::to_string_pretty(&file).expect("plain numbers and strings");
+    text.push('\n');
+    text.into_bytes()
+}
+
+/// The spots in a `removed-plants.json`; ones naming nothing known, or
+/// standing nowhere, are left out.
+fn decode_removed(bytes: &[u8]) -> Result<Vec<RemovedPlant>, String> {
+    let file: RemovedFile = serde_json::from_slice(bytes).map_err(|error| error.to_string())?;
+    Ok(file
+        .spots
+        .into_iter()
+        .filter(|record| record.x.is_finite() && record.z.is_finite())
+        .filter_map(|record| {
+            Some(RemovedPlant {
+                source: source_of(&record.kind, record.name)?,
+                x: record.x,
+                z: record.z,
+            })
+        })
+        .collect())
+}
+
+/// How `foliage.json` names a plant's source.
+fn source_name(source: &FoliageSource) -> String {
+    match source {
+        FoliageSource::Model(path) => path.clone(),
+        other => other.name().to_owned(),
+    }
+}
+
+/// The source `foliage.json`'s `kind` and `name` stand for, if known.
+fn source_of(kind: &str, name: String) -> Option<FoliageSource> {
+    match kind {
+        "plant" => FoliagePlant::from_name(&name).map(FoliageSource::Plant),
+        "prop" => FoliageProp::from_name(&name).map(FoliageSource::Prop),
+        "model" if !name.is_empty() => Some(FoliageSource::Model(name)),
+        _ => None,
+    }
 }
 
 /// The kept samples, little-endian: [`KEPT_MAGIC`], a version (1), how
@@ -363,10 +443,7 @@ fn encode_foliage(foliage: &[FoliageInstance]) -> Vec<u8> {
 fn foliage_record(instance: &FoliageInstance) -> FoliageRecord {
     FoliageRecord {
         kind: instance.source.kind_key().to_owned(),
-        name: match &instance.source {
-            FoliageSource::Model(path) => path.clone(),
-            other => other.name().to_owned(),
-        },
+        name: source_name(&instance.source),
         x: instance.x,
         z: instance.z,
         yaw: instance.yaw,
@@ -395,13 +472,7 @@ fn decode_foliage(bytes: &[u8], notes: &mut Vec<String>) -> Result<Vec<FoliageIn
         if instances.len() >= MAX_FOLIAGE_INSTANCES {
             break;
         }
-        let source = match record.kind.as_str() {
-            "plant" => FoliagePlant::from_name(&record.name).map(FoliageSource::Plant),
-            "prop" => FoliageProp::from_name(&record.name).map(FoliageSource::Prop),
-            "model" if !record.name.is_empty() => Some(FoliageSource::Model(record.name)),
-            _ => None,
-        };
-        let Some(source) = source else {
+        let Some(source) = source_of(&record.kind, record.name) else {
             continue;
         };
         instances.push(FoliageInstance {
@@ -484,6 +555,15 @@ pub fn decode_reporting(
             Ok(foliage) => data.load_foliage(foliage),
             Err(error) => notes.push(format!(
                 "`{FOLIAGE_FILE}` couldn't be read ({error}), so the terrain has no painted plants"
+            )),
+        }
+    }
+    if let Some(bytes) = read(REMOVED_PLANTS_FILE) {
+        match decode_removed(&bytes) {
+            Ok(removed) => data.load_removed_plants(removed),
+            Err(error) => notes.push(format!(
+                "`{REMOVED_PLANTS_FILE}` couldn't be read ({error}), so the scatter rules put back \
+                 the plants deleted by hand"
             )),
         }
     }
@@ -1060,6 +1140,41 @@ mod tests {
         let text = String::from_utf8(files[FOLIAGE_FILE].clone()).unwrap();
         assert_eq!(text.matches("\"lean\"").count(), 1, "{text}");
         assert_eq!(text.matches("\"sink\"").count(), 1, "{text}");
+    }
+
+    #[test]
+    fn plants_removed_by_hand_are_saved_and_a_terrain_without_writes_no_file() {
+        let mut data = TerrainData::flat(9, 9, 0.0).unwrap();
+        assert!(
+            encode(&data)
+                .iter()
+                .all(|(name, _)| *name != REMOVED_PLANTS_FILE)
+        );
+        let oak = axcenity_core::FoliageInstance {
+            source: axcenity_core::FoliageSource::Model("assets/trees/Oak.glb".to_owned()),
+            x: 3.25,
+            z: 4.5,
+            yaw: 0.0,
+            scale: 1.0,
+            collide: true,
+            shadow: true,
+            lean: 0.0,
+            sink: 0.0,
+        };
+        assert!(data.remove_generated(&oak));
+        // The same spot twice is kept once.
+        assert!(!data.remove_generated(&oak));
+        let files: HashMap<&str, Vec<u8>> = encode(&data).into_iter().collect();
+        let loaded = decode(|name| files.get(name).cloned()).unwrap();
+        assert_eq!(loaded.removed_plants(), data.removed_plants());
+        assert!(oak.is_at(&loaded.removed_plants()[0]));
+        // A damaged file loads the terrain and says so.
+        let mut damaged = files.clone();
+        damaged.insert(REMOVED_PLANTS_FILE, b"{".to_vec());
+        let mut notes = Vec::new();
+        let loaded = decode_reporting(|name| damaged.get(name).cloned(), &mut notes).unwrap();
+        assert!(loaded.removed_plants().is_empty());
+        assert!(notes[0].contains(REMOVED_PLANTS_FILE), "{notes:?}");
     }
 
     #[test]

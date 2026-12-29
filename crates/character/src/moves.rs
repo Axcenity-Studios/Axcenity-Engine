@@ -190,6 +190,15 @@ fn kind_of(seen: &Seen, last: &Tracked, velocity: Vector3, dt: f32) -> MoveKind 
     if fall.slide.is_some() || fall.run_slide.is_some() {
         return MoveKind::Slide;
     }
+    // Out of a high landing: a roll, or a hard landing for as long as its
+    // legs take it (`landing.rs`).
+    if let Some(recovery) = fall.landing {
+        return if recovery.roll {
+            MoveKind::Roll
+        } else {
+            MoveKind::Land
+        };
+    }
     if !fall.grounded {
         if !fall.airborne {
             return MoveKind::Fall;
@@ -251,6 +260,7 @@ pub(crate) fn next(
     };
     // A vault at a run holds its wall's top as a mantle does.
     let vault = seen.fall.and_then(|fall| fall.vault);
+    let recovery = seen.fall.and_then(|fall| fall.landing);
     let hold = seen
         .fall
         .and_then(|fall| fall.climb)
@@ -292,6 +302,9 @@ pub(crate) fn next(
                     1.0
                 }
             }),
+        MoveKind::Roll | MoveKind::Land if recovery.is_some() => {
+            recovery.map(|recovery| recovery.phase())
+        }
         MoveKind::Land => Some((time / LAND_TIME).clamp(0.0, 1.0)),
         MoveKind::Stagger | MoveKind::Down => seen.interrupt.map(Running::phase),
         _ => None,
