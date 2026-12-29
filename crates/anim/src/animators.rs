@@ -61,6 +61,7 @@ use crate::retarget::{HumanBone, HumanoidMap, RetargetProfile};
 use crate::sockets;
 use crate::threads::{ThreadTimes, Threads};
 
+mod captured;
 mod files;
 mod held_ik;
 mod hold;
@@ -2422,6 +2423,10 @@ impl Animators {
             });
         }
         let rig = running.face.as_ref()?.rig.clone()?;
+        let held = captured::captured(world, owner, face, &rig, running);
+        if let Some(state) = world.face_mut(face) {
+            state.captured = held;
+        }
         let started = web_time::Instant::now();
         let lod = self.face_lod(world, face, owner);
         let lod_run = &mut running.face_lod;

@@ -318,6 +318,38 @@ pub fn save_mocap(
     ))
 }
 
+/// Saves a face take recorded with a camera as `<name>.facetake` in
+/// [`MOCAP_FOLDER`] (a number added if the name is taken, the take renamed
+/// to match) and `clip` (its face keyed) in [`MOCAP_CLIPS_FOLDER`] under the
+/// same name. Returns the take file's path and the clip as written.
+pub fn save_face_take(
+    project: &Path,
+    name: &str,
+    take: &mut axcenity_facecap::FaceTake,
+    clip: &ClipFile,
+) -> std::io::Result<(String, Written)> {
+    let extension = format!(".{}", axcenity_facecap::take::FACE_TAKE_EXTENSION);
+    let take_path = free_file_path(project, MOCAP_FOLDER, name, &extension);
+    let stem = take_path
+        .rsplit('/')
+        .next()
+        .and_then(|file| file.strip_suffix(extension.as_str()))
+        .unwrap_or(name)
+        .to_owned();
+    take.name = stem.clone();
+    let full = project.join(&take_path);
+    if let Some(folder) = full.parent() {
+        std::fs::create_dir_all(folder)?;
+    }
+    std::fs::write(&full, take.to_bytes())?;
+    let clip_path = free_clip_path(project, MOCAP_CLIPS_FOLDER, &stem);
+    save_clip(project, &clip_path, clip)?;
+    Ok((
+        take_path,
+        written_new(&clip_path, read_text(project, &clip_path)),
+    ))
+}
+
 /// Saves `pose` (one key a bone) as `name` in the pose library's Hands
 /// folder, never over another pose (a number goes after the name).
 pub fn save_hand_pose(project: &Path, name: &str, pose: &ClipFile) -> std::io::Result<Written> {
