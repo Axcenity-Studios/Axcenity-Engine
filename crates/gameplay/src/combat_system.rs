@@ -175,6 +175,11 @@ const BOXER_GIVE: f32 = 3.0;
 /// Seconds a boxer takes to step back out after its blows (to where it
 /// stood before it stepped in).
 const STEP_OUT_TIME: f32 = 0.4;
+/// Squared up close and walking, a fighter shuffles as a boxer does: its
+/// legs keep the stance and its feet step in turn every this many seconds,
+/// the one on the side it goes first, so they never cross (the forward
+/// walk turned sideways crossed them).
+const SHUFFLE_EVERY: f32 = 0.3;
 /// How far into a step in or out (a share of its time) the feet are asked
 /// to step: by then the body has carried them off where the clip has them.
 const FEET_STEP_AT: f32 = 0.5;
@@ -399,6 +404,8 @@ struct Run {
     /// way into a step in or out, once the body has moved them off where
     /// the animation has them.
     step_feet: Option<(f32, ragdoll::Side)>,
+    /// Seconds until its next shuffle step, circling close in.
+    shuffle: f32,
 }
 
 /// A lunge the server asked of another device's character.
@@ -464,6 +471,7 @@ impl Run {
             aim_bias: aim::Bias::default(),
             heading_to: None,
             step_feet: None,
+            shuffle: 0.0,
         }
     }
 }
@@ -1295,11 +1303,13 @@ impl State {
             })
             .flatten();
         self.sync_run(world, assets, controllers, fighter, &me, &prepared, square);
-        let walk = me
+        let going = me
             .controller
             .and_then(|c| controllers.intent(c))
-            .map_or(0.0, |intent| intent.velocity.x.hypot(intent.velocity.z));
-        self.sync_legs(world, fighter, walk, seconds);
+            .map_or(Vec3::ZERO, |intent| {
+                Vec3::new(intent.velocity.x, 0.0, intent.velocity.z)
+            });
+        self.sync_legs(world, fighter, going, me.facing, me.body, seconds);
         self.aim_arm(world, assets, animators, fighter, &me, &prepared);
         let attacking = matches!(self.runs[&fighter].fighter.phase, Phase::Attacking { .. });
         self.feel.effort(world, me.holder, attacking);
@@ -1644,7 +1654,14 @@ impl State {
                 speed_scale: attack_speed_scale(attack.weight),
                 turn_limit: Some(ATTACK_TURN_LIMIT),
                 warp,
-                face: None,
+                // Its front stays on the one it hits at as it steps, as a
+                // boxer's does: walking, a blow used to turn the body the
+                // way it went (round to the side while circling), so the
+                // punch swung wide.
+                face: target.map(|target| Face {
+                    target,
+                    while_moving: true,
+                }),
             })
             .give(controllers, controller, &mut self.orders);
             if let Some(target) = target {
@@ -1959,14 +1976,60 @@ impl State {
     /// Walking, a fighter's attack and guard leave the hips and legs to
     /// the walk (`LowerBodyWeight`), so a jab is thrown on the move;
     /// standing, or lunging at a target, the clip's own footwork plays.
-    /// `walk` is how fast its controller means to walk (units a second:
-    /// the player's keys or its `MoveDirection`, not a lunge or a push).
-    fn sync_legs(&mut self, world: &mut World, fighter: InstanceId, walk: f32, seconds: f32) {
+    /// Squared up close, it shuffles instead (`SHUFFLE_EVERY`). `going` is
+    /// how its controller means to walk (units a second: the player's keys
+    /// or its `MoveDirection`, not a lunge or a push).
+    fn sync_legs(
+        &mut self,
+        world: &mut World,
+        fighter: InstanceId,
+        going: Vec3,
+        facing: Vec3,
+        body: Option<InstanceId>,
+        seconds: f32,
+    ) {
         let Some(run) = self.runs.get_mut(&fighter) else {
             return;
         };
         run.lunging = (run.lunging - seconds).max(0.0);
-        let walking = run.lunging <= 0.0 && walk > WALKING;
+        let walk = going.length();
+        let moving = run.lunging <= 0.0 && walk > WALKING;
+        let shuffling = moving
+            && matches!(run.fighter.phase, Phase::Ready)
+            && run.stance_track.is_some()
+            && run.squared.is_some_and(|face| face.while_moving);
+        let walking = moving && !shuffling;
+        run.shuffle = (run.shuffle - seconds).max(0.0);
+        if shuffling
+            && run.shuffle <= 0.0
+            && run.step_feet.is_none()
+            && let Some(body) = body
+        {
+            run.shuffle = SHUFFLE_EVERY;
+            // The foot on the side it goes leads: going left, the left;
+            // going in, the lead (left) foot; backing off, the rear.
+            let left = Vec3::Y.cross(facing).normalize_or_zero();
+            let (across, ahead) = (going.dot(left), going.dot(facing));
+            let first = if across.abs() > ahead.abs() {
+                if across > 0.0 {
+                    ragdoll::Side::Left
+                } else {
+                    ragdoll::Side::Right
+                }
+            } else if ahead > 0.0 {
+                ragdoll::Side::Left
+            } else {
+                ragdoll::Side::Right
+            };
+            let second = match first {
+                ragdoll::Side::Left => ragdoll::Side::Right,
+                ragdoll::Side::Right => ragdoll::Side::Left,
+            };
+            self.foot_steps.extend([(body, first), (body, second)]);
+        }
+        let Some(run) = self.runs.get_mut(&fighter) else {
+            return;
+        };
         let step = LEGS_RATE * seconds;
         let target = if walking { 0.0 } else { 1.0 };
         run.legs += (target - run.legs).clamp(-step, step);

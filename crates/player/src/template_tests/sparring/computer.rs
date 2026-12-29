@@ -225,7 +225,7 @@ world.Hud.Enabled = false
 #[ignore = "films a player against an Enemy Fighter; run by hand to watch it"]
 fn write_player_vs_enemy_clip() {
     use axcenity_render::glam::Vec3;
-    use axcenity_render::{GraphicsSettings, Quality, TextureRenderer};
+    use axcenity_render::{Camera, GraphicsSettings, Quality, TextureRenderer};
     /// Units the player keeps from the enemy while it circles.
     const KEEP: f32 = 3.6;
     /// When the player throws (seconds) and how many blows.
@@ -236,7 +236,8 @@ fn write_player_vs_enemy_clip() {
         || Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/enemy-clip"),
         PathBuf::from,
     );
-    fs::create_dir_all(&out).unwrap();
+    fs::create_dir_all(out.join("game")).unwrap();
+    fs::create_dir_all(out.join("side")).unwrap();
     let folder = built_game(COMBAT, "enemy-clip");
     let _ = fs::remove_file(folder.join("scripts/Opponent.server.lua"));
     let saves = temp("enemy-clip", "saves");
@@ -272,6 +273,7 @@ fn write_player_vs_enemy_clip() {
         .expect("the enemy");
     let mut thrown = 0;
     let mut way = 1.0f32;
+    let mut side: Option<Camera> = None;
     for step in 0..(LONG * 60.0) as usize {
         let seconds = step as f32 / 60.0;
         if let Some(&(_, blows)) = THROWS.get(thrown).filter(|(at, _)| *at <= seconds) {
@@ -323,11 +325,42 @@ fn write_player_vs_enemy_clip() {
         if step % 2 != 0 {
             continue;
         }
+        // A side view too, as in the computer fighters' film: across the
+        // line between the two, following them slowly.
+        let middle = (a + b) / 2.0;
+        let line = Vec3::new(b.x - a.x, 0.0, b.z - a.z).normalize_or(Vec3::Z);
+        let across = Vec3::new(line.z, 0.0, -line.x);
+        let across = side.map_or(across, |c: Camera| {
+            let was = Vec3::new(c.position.x - c.look_at.x, 0.0, c.position.z - c.look_at.z)
+                .normalize_or(across);
+            let across = if across.dot(was) < 0.0 {
+                -across
+            } else {
+                across
+            };
+            was.lerp(across, 0.02).normalize_or(across)
+        });
+        let chest = Vec3::new(middle.x, middle.y + 0.3, middle.z);
+        let look = side.map_or(chest, |c| c.look_at.lerp(chest, 0.05));
+        side = Some(Camera {
+            position: look + across * 13.5 + Vec3::Y * 0.6,
+            look_at: look,
+            fov_y_degrees: 30.0,
+        });
+        if step % 2 != 0 {
+            continue;
+        }
         let world = &app.sim.world;
         let name = format!("{:04}", step / 2);
         if dry {
+            // How far the player's front is off the enemy, in degrees
+            // (positive: the enemy is to its left).
+            let off = facing(world, me).map_or(f32::NAN, |ahead| {
+                let to = Vec3::new(b.x - a.x, 0.0, b.z - a.z).normalize_or_zero();
+                ahead.cross(to).y.atan2(ahead.dot(to)).to_degrees()
+            });
             eprintln!(
-                "{name} {seconds:.2}: player {} {} at {:.2?}; enemy {} {} at {:.2?}; apart {:.2}",
+                "{name} {seconds:.2}: player {} {} off {off:.0} at {:.2?}; enemy {} {} at {:.2?}; apart {:.2}",
                 health(world, me),
                 state(world, me),
                 character_at(world, me),
@@ -338,27 +371,38 @@ fn write_player_vs_enemy_clip() {
             );
             continue;
         }
-        let (list, _) = axcenity_scene::build_draw_list_with_ui_interaction(
-            world,
-            &app.sim.assets,
-            app.shown_camera(),
-            VIEW,
-            &app.stylesheets,
-            axcenity_scene::UiFrame {
-                interaction: &mut Default::default(),
-                input: Default::default(),
-                seconds: 0.0,
-                seen_from: None,
-            },
-            app.sim.animators.poses(),
-            &mut terrain,
-        );
         let renderer = renderer.as_mut().unwrap();
-        renderer.render(&list).unwrap();
-        super::super::super::tests::write_png(
-            &out.join(format!("{name}.png")),
-            &renderer.read_pixels(),
-            VIEW,
-        );
+        for (view, camera) in [("game", app.shown_camera()), ("side", side.unwrap())] {
+            let (list, _) = axcenity_scene::build_draw_list_with_ui_interaction(
+                world,
+                &app.sim.assets,
+                camera,
+                VIEW,
+                &app.stylesheets,
+                axcenity_scene::UiFrame {
+                    interaction: &mut Default::default(),
+                    input: Default::default(),
+                    seconds: 0.0,
+                    seen_from: None,
+                },
+                app.sim.animators.poses(),
+                &mut terrain,
+            );
+            renderer.render(&list).unwrap();
+            super::super::super::tests::write_png(
+                &out.join(view).join(format!("{name}.png")),
+                &renderer.read_pixels(),
+                VIEW,
+            );
+        }
     }
+}
+
+/// Which way `character`'s root part faces across the ground (its
+/// `Orientation` turns about Y first, and its front is -Z).
+fn facing(world: &World, character: InstanceId) -> Option<axcenity_render::glam::Vec3> {
+    let root = world.find_first_child(character, "HumanoidRootPart")?;
+    let turn = world.get(root)?.property("Orientation")?.as_vector3()?;
+    let yaw = turn.y.to_radians();
+    Some(axcenity_render::glam::Vec3::new(-yaw.sin(), 0.0, -yaw.cos()))
 }
