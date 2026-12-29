@@ -235,6 +235,7 @@ mod team_panel;
 mod terrain;
 mod terrain_objects;
 mod terrain_paths;
+mod terrain_pill;
 mod texture_set;
 mod to_terrain;
 mod tool_panel;
@@ -676,6 +677,10 @@ pub struct EditorApp {
     /// the Scene view comes back when its tool starts again
     /// (`app/tool_panel.rs`).
     tool_menus_wanted: HashMap<Pane, u64>,
+    /// The frame Properties was last drawn on: while it shows, a tool's
+    /// options are at its top instead of over the Scene view
+    /// (`app/tool_panel.rs`, [`EditorApp::tool_options_section`]).
+    properties_drawn: u64,
     /// The Offset tool or Sweep Around, while one is on
     /// (`app/face_tools.rs`).
     face_tool: Option<face_tools::FaceTool>,
@@ -1693,6 +1698,7 @@ impl EditorApp {
             pull_tool: None,
             shaping: None,
             tool_menus_wanted: HashMap::new(),
+            properties_drawn: 0,
             face_tool: None,
             copy_run: None,
             guide_tool: None,
@@ -3228,6 +3234,7 @@ impl EditorApp {
         if let Some(rect) = self.viewport_rect {
             self.tool_panel(ctx, rect);
             self.floor_plan_panel(ctx, rect);
+            self.terrain_pill(ctx, rect);
             self.sketch_panel(ctx, rect);
             self.physics_drop_panel(ctx, rect);
             self.section_panel(ctx, rect);
