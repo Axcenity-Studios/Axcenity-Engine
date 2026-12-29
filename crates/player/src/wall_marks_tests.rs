@@ -269,6 +269,7 @@ fn everything_on() -> GraphicsSettings {
         ray_traced_shadows: Some(RayTracedShadows::High),
         ray_traced_ambient_occlusion: Some(RayTracedAmbientOcclusion::High),
         ray_traced_global_illumination: Some(RayTracedGlobalIllumination::High),
+        software_gi_full_quality: Some(true),
         ray_traced_reflections: Some(RayTracedReflections::High),
         ..GraphicsSettings::preset(Quality::High)
     }
@@ -516,6 +517,8 @@ fn lit_pixels_with(
     let assets = test_assets();
     let settings = GraphicsSettings {
         ray_traced_global_illumination: Some(gi),
+        // The level named, in software too (not capped at Medium).
+        software_gi_full_quality: Some(true),
         anti_aliasing: Some(axcenity_render::AntiAliasing::Off),
         ..GraphicsSettings::default()
     };

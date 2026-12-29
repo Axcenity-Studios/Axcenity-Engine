@@ -503,7 +503,7 @@ fn first_jobs_walk() {
         // until there are hills, by the flat land's own button.
         walk.click_text(tr("Generate a landscape"), None);
         walk.idle(4);
-        walk.click_text(tr("Rolling Hills"), None);
+        walk.click_text("Rolling Hills", None);
         // The preview grows on a thread: wait for it, in real time.
         let mut previewed = false;
         for _ in 0..240 {
@@ -773,9 +773,9 @@ fn second_day_walk() {
             walk.click(room, "in the living room (lands on the roof)");
             walk.idle(4);
             walk.shoot("offered");
-            walk.click_text(tr("Ceiling lamp"), None);
+            walk.click_text(tr("Ceiling Light"), None);
         } else {
-            walk.click_text(tr("Ceiling lamp"), below_ribbon());
+            walk.click_text(tr("Ceiling Light"), below_ribbon());
         }
         walk.shoot("tool");
         walk.hover(room);
@@ -842,3 +842,5 @@ fn second_day_walk() {
         walk.finish(serde_json::json!({"block back": back, "saved": saved}));
     }
 }
+
+mod plants;
