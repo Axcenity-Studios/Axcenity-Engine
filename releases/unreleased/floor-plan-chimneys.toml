@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "editor"
+title = "Chimneys on floor plans"
+details = "The Floor Plan panel's Roof step has a Chimney tool: click inside the walls for a chimney that rises through the roof, or just outside a wall for one that stands against it from the ground, with a wider base and sloped shoulders. It rises 3 ft over the roof where it comes through and 2 ft over any roof within 10 ft, as building codes ask, with a corbelled top, a concrete crown, clay pots or a flue tile, optional rain caps, stepped flashing and a cricket on the uphill side of a wide one. Size, pots, cap, material and a model of your own for the part above the roof are in Properties."
+features = ["editor.floor-plans"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

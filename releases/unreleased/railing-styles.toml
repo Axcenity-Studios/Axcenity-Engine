@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "editor"
+title = "Railing styles for floor plan railings, stairs and ramps"
+details = "PlanRailing has a Style setting, and PlanStair and PlanRamp a RailingStyle: Porch (the wood porch railing), Turned (a Victorian moulded rail with turned balusters and ball-topped posts), Modern (a flat wood cap with slim black pickets), Metal (black aluminium), Cable (stainless cables), Glass (a pane in each bay) or Pipe (an industrial pipe guard with a mid rail and toe board). Metal styles use the railing's own colour when its Material is Metal. Long railings now get a post at least every 8 feet (closer for metal, glass and cable), as real railings do. Saved railings stay Porch."
+features = ["editor.floor-plans"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

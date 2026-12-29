@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "editor"
+title = "Trees: a maple with maple leaves, a fuller birch with white, marked bark, sunlit leaf colour"
+details = "The maple has a textbook crown and a new maple leaf look whose five lobes read from 10 m off, and the birch has smaller, denser leaves that stay full far off, near-white bark with a silver birch's dark dashes and branch scars, and a dark foot that breaks into patches going up. New projects get the new birch bark; a project keeps the bark pictures it already has. Every broadleaf's leaves are a warmer, lighter yellow-green that glows against the sun."
+features = ["renderer.foliage"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

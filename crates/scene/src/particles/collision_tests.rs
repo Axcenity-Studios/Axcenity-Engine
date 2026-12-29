@@ -74,6 +74,7 @@ fn floor(
                         ),
                         normal: Vector3::new(0.0, 1.0, 0.0),
                         plant: None,
+                        crown: false,
                         part: None,
                     }
                 })
@@ -357,4 +358,37 @@ fn without_roofs() -> Particles {
     let mut particles = Particles::new();
     particles.weather.no_roofs_in_clear = true;
     particles
+}
+
+/// A tree's crown that only shelters from the weather (2026-12-25: every
+/// scattered tree with collide off has one) stops no particle: embers and
+/// sparks rise and fall through the leaves.
+#[test]
+fn colliding_particles_pass_through_a_crown_that_only_shelters() {
+    let (mut world, _part, emitter) = falling_emitter(0.0);
+    world
+        .set_property(emitter, "Collides", Value::Bool(true))
+        .unwrap();
+    let mut particles = without_roofs();
+    particles.emit(&world, emitter, 5);
+    // A crown at y = 5 across every path that crosses it.
+    let mut crown = |_skip: Option<InstanceId>, paths: &[(Vector3, Vector3)]| {
+        paths
+            .iter()
+            .map(|&(from, to)| {
+                (from.y >= 5.0 && to.y < 5.0).then(|| SurfaceHit {
+                    position: Vector3::new(from.x, 5.0, from.z),
+                    normal: Vector3::new(0.0, 1.0, 0.0),
+                    plant: Some(Vector3::new(0.0, 0.0, 0.0)),
+                    crown: true,
+                    part: None,
+                })
+            })
+            .collect()
+    };
+    for _ in 0..60 {
+        particles.update_against(&world, 1.0 / 60.0, &mut crown);
+    }
+    let fallen = heights(&particles, emitter);
+    assert!(fallen.iter().all(|y| *y < 4.0), "{fallen:?}");
 }

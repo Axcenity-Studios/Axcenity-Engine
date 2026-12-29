@@ -142,38 +142,46 @@ pub(super) fn thumbnail(
         .clone()
 }
 
-/// The Covering menu for a roof covered with `current`: a button showing
-/// it, opening a list of every covering with its picture. Gives the one
-/// picked.
+/// The coverings the Covering row shows before More: the ones most roofs
+/// have.
+const EVERYDAY: [RoofCovering; 5] = [
+    RoofCovering::AsphaltShingles,
+    RoofCovering::StandingSeam,
+    RoofCovering::Slate,
+    RoofCovering::ClayTiles,
+    RoofCovering::CedarShakes,
+];
+
+/// The Covering row for a roof covered with `current`: picture tiles of
+/// the everyday coverings (and `current`, if it isn't one), More opening
+/// every other one under them. Gives the one picked.
 pub(super) fn covering_menu(ui: &mut egui::Ui, current: RoofCovering) -> Option<RoofCovering> {
+    use super::quick_tiles::{self, Clicked};
+    const SALT: &str = "roof covering";
+    ui.label("Covering").tip("What covers the roof: shingles, tiles, slate, metal, shakes or gravel. Picking one sets the roof's Color to its usual color; change Color afterwards to tint it.");
+    let ctx = ui.ctx().clone();
+    let open = quick_tiles::is_open(&ctx, SALT);
+    let shown = quick_tiles::first_then(EVERYDAY.to_vec(), vec![current]);
+    let tile = |covering| quick_tiles::covering_tile(&ctx, covering, covering);
+    let tiles: Vec<_> = shown.iter().copied().map(tile).collect();
     let mut picked = None;
-    let (label, _) = words(current);
-    ui.label("Covering");
-    let button = ui.menu_button(label, |ui| {
-        for covering in RoofCovering::ALL {
-            let (label, tip) = words(covering);
-            let clicked = ui
-                .horizontal(|ui| {
-                    match thumbnail(ui.ctx(), covering) {
-                        Some(picture) => {
-                            ui.image((picture.id(), egui::vec2(32.0, 32.0)));
-                        }
-                        None => {
-                            ui.add_space(32.0 + ui.spacing().item_spacing.x);
-                        }
-                    }
-                    ui.selectable_label(current == covering, label)
-                        .tip(tip)
-                        .clicked()
-                })
-                .inner;
-            if clicked {
-                picked = Some(covering);
-                ui.close();
-            }
+    match quick_tiles::tile_row(ui, &tiles, Some(&current), Some(open)) {
+        Some(Clicked::Pick(covering)) => picked = Some(covering),
+        Some(Clicked::More) => quick_tiles::set_open(&ctx, SALT, !open),
+        None => {}
+    }
+    if open {
+        let rest: Vec<_> = RoofCovering::ALL
+            .into_iter()
+            .filter(|covering| !shown.contains(covering))
+            .map(tile)
+            .collect();
+        if let Some(Clicked::Pick(covering)) =
+            quick_tiles::tile_row(ui, &rest, Some(&current), None)
+        {
+            picked = Some(covering);
         }
-    });
-    button.response.tip("What covers the roof: shingles, tiles, slate, metal, shakes or gravel. Picking one sets the roof's Color to its usual color; change Color afterwards to tint it.");
+    }
     picked
 }
 

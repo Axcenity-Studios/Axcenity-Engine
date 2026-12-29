@@ -672,6 +672,7 @@ mod path_traced {
             cone: None,
             rect: None,
             point_shadows: None,
+            highlights: Default::default(),
             radius: 0.0,
         });
         let lamp_lit = traced(&mut renderer, &list, 2);
@@ -1555,6 +1556,7 @@ mod lamp_shadows {
             cone: None,
             rect: None,
             point_shadows: Some(crate::PointShadows { near: [0.0; 6] }),
+            highlights: Default::default(),
             radius: 0.0,
         };
         // Toward the wall's middle, through the block.
@@ -1567,9 +1569,11 @@ mod lamp_shadows {
                     cone: Some(crate::Cone {
                         direction: toward,
                         angle_degrees: 90.0,
+                        softness: 0.2,
                         shadows: Some(crate::SpotShadows { near: 0.0 }),
                     }),
                     point_shadows: None,
+                    highlights: Default::default(),
                     ..base
                 },
             ),
@@ -1626,6 +1630,7 @@ mod lamp_shadows {
         let (_, lamp) = lamps().remove(0);
         let mut list = lamp_lit_wall(Light {
             point_shadows: None,
+            highlights: Default::default(),
             ..lamp
         });
         let through = middle_of(&mut renderer, &list);

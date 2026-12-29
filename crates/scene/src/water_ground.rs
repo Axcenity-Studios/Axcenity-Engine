@@ -24,7 +24,7 @@ pub(crate) struct WaterGrounds {
 
 /// A ground map's texels as a texture: the depth in red (and green and
 /// blue), opaque.
-struct GroundTexture {
+pub(crate) struct GroundTexture {
     key: u64,
     size: (u32, u32),
     rgba: Vec<u8>,
@@ -32,16 +32,17 @@ struct GroundTexture {
 
 impl GroundTexture {
     fn of(map: &GroundMap) -> Self {
-        let rgba = map
-            .texels
+        Self::new(map.key, (map.width, map.height), &map.texels)
+    }
+
+    /// From `texels` (rows along X, as [`GroundMap::texels`]), `size`
+    /// texels across and along.
+    pub(crate) fn new(key: u64, size: (u32, u32), texels: &[u8]) -> Self {
+        let rgba = texels
             .iter()
             .flat_map(|&depth| [depth, depth, depth, 255])
             .collect();
-        GroundTexture {
-            key: map.key,
-            size: (map.width, map.height),
-            rgba,
-        }
+        GroundTexture { key, size, rgba }
     }
 }
 
@@ -61,6 +62,12 @@ impl TextureSource for GroundTexture {
 }
 
 impl WaterGrounds {
+    /// The WaterVolumes with ground under their water, as of the last
+    /// [`attach`](Self::attach).
+    pub(crate) fn volumes(&self) -> impl Iterator<Item = InstanceId> + '_ {
+        self.cache.maps().map(|(id, _)| id)
+    }
+
     /// Brings the maps up to date and gives each WaterVolume's water
     /// surface in `items` (drawn by `terrain_water::volume_item`, before
     /// it's cut into tiles) its ground.

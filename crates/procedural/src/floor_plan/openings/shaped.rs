@@ -564,6 +564,8 @@ fn of_body(
             color,
             variant,
             transparency,
+            wire: None,
+            dull: false,
         })),
     })
 }

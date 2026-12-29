@@ -143,7 +143,9 @@ fn fs_taa(@builtin(position) position: vec4<f32>) -> @location(0) vec4<f32> {
     var low = vec3<f32>(1e9);
     var high = vec3<f32>(-1e9);
     var nearest = pixel;
-    var nearest_depth = 2.0;
+    // Depth is reversed (renderer/types.rs `DEPTH_CLEAR`): nearest is
+    // greatest.
+    var nearest_depth = -1.0;
     var sum = vec3<f32>(0.0);
     var squares = vec3<f32>(0.0);
     for (var y = -1; y <= 1; y += 1) {
@@ -155,7 +157,7 @@ fn fs_taa(@builtin(position) position: vec4<f32>) -> @location(0) vec4<f32> {
             sum += color;
             squares += color * color;
             let depth = textureLoad(depth_texture, at, 0);
-            if depth < nearest_depth {
+            if depth > nearest_depth {
                 nearest_depth = depth;
                 nearest = at;
             }
@@ -270,7 +272,9 @@ fn fs_taau(@builtin(position) position: vec4<f32>) -> @location(0) vec4<f32> {
     var low = vec3<f32>(1e9);
     var high = vec3<f32>(-1e9);
     var nearest = clamp(base, vec2<i32>(0), last);
-    var nearest_depth = 2.0;
+    // Depth is reversed (renderer/types.rs `DEPTH_CLEAR`): nearest is
+    // greatest.
+    var nearest_depth = -1.0;
     for (var y = -1; y <= 1; y += 1) {
         for (var x = -1; x <= 1; x += 1) {
             let offset = vec2<i32>(x, y);
@@ -284,7 +288,7 @@ fn fs_taau(@builtin(position) position: vec4<f32>) -> @location(0) vec4<f32> {
             low = min(low, ycocg);
             high = max(high, ycocg);
             let depth = textureLoad(depth_texture, at, 0);
-            if depth < nearest_depth {
+            if depth > nearest_depth {
                 nearest_depth = depth;
                 nearest = at;
             }
@@ -380,12 +384,13 @@ fn fs_tile_max(@builtin(position) position: vec4<f32>) -> @location(0) vec4<f32>
 }
 
 // How far in front of the camera the prepass's surface at `pixel` is, in
-// units (the far plane for the sky).
+// units (the far plane for the sky). Depth is reversed (renderer/types.rs
+// `DEPTH_CLEAR`: 1 near, 0 far).
 fn distance_at(pixel: vec2<i32>) -> f32 {
     let depth = textureLoad(depth_texture, pixel, 0);
     let near = temporal.settings.z;
     let far = temporal.settings.w;
-    return near * far / max(far - depth * (far - near), 1e-6);
+    return near * far / max(depth * (far - near) + near, 1e-6);
 }
 
 // 1 when a surface at `a` units is in front of one at `b`, fading to 0 as it

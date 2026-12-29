@@ -1,0 +1,654 @@
+//! Hand combat C2: two default characters with Fighters, in the player's
+//! frame order with physics, Animators and the combat step. The blows are
+//! judged on the real starter clips (`HumanoidAnimations.glb`, CC0).
+
+use axcenity_core::{ClassName, Value, Vector3};
+
+use super::*;
+
+const FRAME: f64 = 1.0 / 60.0;
+
+/// A new Ground project's files (for the default humanoid's model, clips
+/// and state machine) with a world of only a floor and two default
+/// characters, "Attacker" facing -Z and "Target" 3 units ahead of it.
+struct Game {
+    parent: std::path::PathBuf,
+    world: World,
+    scripts: ScriptRuntime,
+    assets: Assets,
+    characters: Controllers,
+    physics: Physics,
+    animators: Animators,
+    printed: Vec<String>,
+}
+
+impl Game {
+    /// `gap`: units from the Attacker to the Target; `facing_back`: the
+    /// Target turned to face the Attacker.
+    fn new(name: &str, gap: f32, facing_back: bool) -> Self {
+        let parent = std::env::temp_dir().join(format!(
+            "axcenity-player-combat-{name}-{}",
+            axcenity_platform::process_id()
+        ));
+        let _ = std::fs::remove_dir_all(&parent);
+        std::fs::create_dir_all(&parent).unwrap();
+        let folder = axcenity_project::create_project_from(
+            &parent,
+            "Combat Test",
+            axcenity_project::Template::Ground,
+        )
+        .unwrap();
+        let mut world = World::new();
+        let workspace = world.workspace();
+        let floor = world.create(ClassName::Part).unwrap();
+        world.set_name(floor, "Floor").unwrap();
+        for (property, value) in [
+            ("Size", Value::Vector3(Vector3::new(80.0, 1.0, 80.0))),
+            ("Position", Value::Vector3(Vector3::new(0.0, -0.5, 0.0))),
+            ("Anchored", Value::Bool(true)),
+        ] {
+            world.set_property(floor, property, value).unwrap();
+        }
+        world.set_parent(floor, Some(workspace)).unwrap();
+        for (name, z) in [("Attacker", 0.0), ("Target", -gap)] {
+            let model = axcenity_project::default_character(&mut world, Vector3::new(0.0, 0.0, z));
+            world.set_name(model, name).unwrap();
+            world.set_parent(model, Some(workspace)).unwrap();
+            let fighter = world.create(ClassName::Fighter).unwrap();
+            world.set_name(fighter, "Fighter").unwrap();
+            world
+                .set_property(fighter, "PlayerControlled", Value::Bool(false))
+                .unwrap();
+            world.set_parent(fighter, Some(model)).unwrap();
+            if name == "Target" && facing_back {
+                turn_around(&mut world, model);
+            }
+        }
+        let assets = Assets::new(&folder);
+        let mut scripts = axcenity_sim::script_runtime();
+        scripts.set_assets(assets.clone());
+        Self {
+            parent,
+            world,
+            scripts,
+            physics: Physics::with_assets(assets.clone()),
+            animators: Animators::new(),
+            assets,
+            characters: Controllers::default(),
+            printed: Vec::new(),
+        }
+    }
+
+    fn run(&mut self, source: &str) {
+        let script = self.world.create(ClassName::Script).unwrap();
+        let service = self.world.server_script_service();
+        self.world.set_parent(script, Some(service)).unwrap();
+        self.scripts
+            .start_script(&mut self.world, script, "scripts/Test.server.lua", source);
+        self.take_printed();
+    }
+
+    /// The player's frame, from the controllers to the Animators.
+    fn frame(&mut self) {
+        self.characters.step(
+            &mut self.world,
+            &self.assets,
+            MoveInput::default(),
+            FRAME as f32,
+        );
+        axcenity_gameplay::step_humanoids(
+            &mut self.scripts,
+            &mut self.world,
+            &self.characters,
+            FRAME,
+        );
+        self.scripts.step(&mut self.world, FRAME);
+        self.characters.keep_kinematic(&mut self.world);
+        self.physics.step(&mut self.world, FRAME);
+        axcenity_gameplay::step_combat(
+            &mut self.scripts,
+            &mut self.world,
+            &mut self.characters,
+            Some(&self.animators),
+            FRAME,
+        );
+        axcenity_gameplay::step_health(&mut self.scripts, &mut self.world, FRAME);
+        self.animators.update(&mut self.world, &self.assets, FRAME);
+        self.take_printed();
+    }
+
+    fn frames(&mut self, count: usize) {
+        for _ in 0..count {
+            self.frame();
+        }
+    }
+
+    fn take_printed(&mut self) {
+        for line in self.scripts.take_output() {
+            assert!(
+                !matches!(line.kind, OutputKind::Error),
+                "script error: {}",
+                line.text
+            );
+            self.printed.push(line.text.replace('\t', " "));
+        }
+    }
+
+    fn character(&self, name: &str) -> InstanceId {
+        self.world
+            .find_first_child(self.world.workspace(), name)
+            .unwrap()
+    }
+
+    fn health(&self, name: &str) -> f64 {
+        let health = self
+            .world
+            .find_first_child(self.character(name), "Health")
+            .unwrap();
+        self.world
+            .get(health)
+            .unwrap()
+            .property("Health")
+            .and_then(Value::as_number)
+            .unwrap()
+    }
+
+    fn fighter_state(&self, name: &str) -> String {
+        let fighter = self
+            .world
+            .find_first_child(self.character(name), "Fighter")
+            .unwrap();
+        self.world
+            .get(fighter)
+            .unwrap()
+            .property("State")
+            .and_then(Value::as_str)
+            .unwrap()
+            .to_owned()
+    }
+
+    fn root(&self, name: &str) -> Vector3 {
+        let root = self
+            .world
+            .find_first_child(self.character(name), "HumanoidRootPart")
+            .unwrap();
+        self.world
+            .get(root)
+            .unwrap()
+            .property("Position")
+            .and_then(Value::as_vector3)
+            .unwrap()
+    }
+
+    /// The tracks playing on `name`'s Animator: each one's name and
+    /// `LowerBodyWeight`.
+    fn playing(&self, name: &str) -> Vec<(String, f64)> {
+        let body = self
+            .world
+            .find_first_child(self.character(name), "Body")
+            .unwrap();
+        let animator = self.world.find_first_child(body, "Animator").unwrap();
+        self.world
+            .animator(animator)
+            .unwrap()
+            .tracks
+            .iter()
+            .filter_map(|&track| {
+                let state = self.world.animation_track(track).filter(|t| t.playing)?;
+                Some((
+                    self.world.get(track).unwrap().name().to_owned(),
+                    state.lower_body,
+                ))
+            })
+            .collect()
+    }
+
+    fn printed_starting(&self, start: &str) -> Vec<String> {
+        self.printed
+            .iter()
+            .filter(|line| line.starts_with(start))
+            .cloned()
+            .collect()
+    }
+}
+
+impl Game {
+    /// A `Hits` Folder in SoundService with a Sound for each set, whose
+    /// SoundId is `hits/<set>.ogg`.
+    fn own_hit_sounds(&mut self) {
+        let service = self.world.sound_service();
+        let folder = self.world.create(ClassName::Folder).unwrap();
+        self.world.set_name(folder, "Hits").unwrap();
+        self.world.set_parent(folder, Some(service)).unwrap();
+        for set in ["Light", "Body", "Heavy", "Fall"] {
+            let sound = self.world.create(ClassName::Sound).unwrap();
+            self.world.set_name(sound, set).unwrap();
+            self.world
+                .set_property(
+                    sound,
+                    "SoundId",
+                    Value::String(format!("hits/{}.ogg", set.to_lowercase())),
+                )
+                .unwrap();
+            self.world.set_parent(sound, Some(folder)).unwrap();
+        }
+    }
+}
+
+impl Drop for Game {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.parent);
+    }
+}
+
+/// Turns a character half round about its root part, to face +Z.
+fn turn_around(world: &mut World, model: InstanceId) {
+    let root = world.find_first_child(model, "HumanoidRootPart").unwrap();
+    let centre = world
+        .get(root)
+        .unwrap()
+        .property("Position")
+        .and_then(Value::as_vector3)
+        .unwrap();
+    let parts: Vec<InstanceId> = world
+        .descendants_iter(model)
+        .filter(|&id| world.get(id).is_some_and(|i| i.class().is_base_part()))
+        .collect();
+    for part in parts {
+        let get = |world: &World, name: &str| {
+            world
+                .get(part)
+                .unwrap()
+                .property(name)
+                .and_then(Value::as_vector3)
+                .unwrap_or_default()
+        };
+        let p = get(world, "Position");
+        let o = get(world, "Orientation");
+        let moved = Vector3::new(2.0 * centre.x - p.x, p.y, 2.0 * centre.z - p.z);
+        world
+            .set_property(part, "Position", Value::Vector3(moved))
+            .unwrap();
+        world
+            .set_property(
+                part,
+                "Orientation",
+                Value::Vector3(Vector3::new(o.x, o.y + 180.0, o.z)),
+            )
+            .unwrap();
+    }
+}
+
+const WATCH: &str = r#"
+local attacker = workspace.Attacker.Fighter
+local target = workspace.Target.Fighter
+attacker.AttackStarted:Connect(function(name) print("started", name) end)
+attacker.Hit:Connect(function(model, damage, weight) print("hit", model.Name, damage, weight) end)
+attacker.Blocked:Connect(function(model, broke) print("blocked", model.Name, broke) end)
+attacker.Parried:Connect(function(model) print("parried", model.Name) end)
+"#;
+
+/// A jab from rest turns to the character ahead, steps in, lands with the
+/// left fist inside its window and deals its damage once.
+#[test]
+fn a_jab_lands_on_the_character_ahead_once_and_hurts_it() {
+    let mut game = Game::new("jab", 4.0, false);
+    game.frames(20);
+    let before = game.health("Target");
+    game.run(&format!("{WATCH}\nattacker:Attack()"));
+    game.frames(3);
+    assert_eq!(game.fighter_state("Attacker"), "Attacking");
+    game.frames(90);
+    assert_eq!(game.printed_starting("started"), ["started Jab"]);
+    assert_eq!(game.printed_starting("hit"), ["hit Target 6 Light"]);
+    assert_eq!(game.health("Target"), before - 6.0);
+    assert_eq!(game.fighter_state("Attacker"), "Ready");
+    assert_eq!(game.animators.take_errors(), Vec::<String>::new());
+}
+
+/// Pressing during each attack chains the combo: jab, cross, hook, each
+/// landing once with its own damage and weight.
+#[test]
+fn presses_during_the_combo_chain_jab_cross_and_hook() {
+    let mut game = Game::new("combo", 4.0, false);
+    game.frames(20);
+    let before = game.health("Target");
+    game.run(&format!(
+        "{WATCH}\nattacker:Attack()\ntask.delay(0.3, function() attacker:Attack() end)\ntask.delay(0.75, function() attacker:Attack() end)"
+    ));
+    game.frames(200);
+    assert_eq!(
+        game.printed_starting("started"),
+        ["started Jab", "started Cross", "started Hook"]
+    );
+    let hits = game.printed_starting("hit");
+    assert!(!hits.is_empty(), "{:?}", game.printed);
+    let dealt = before - game.health("Target");
+    assert_eq!(
+        hits,
+        [
+            "hit Target 6 Light",
+            "hit Target 9 Medium",
+            "hit Target 14 Heavy"
+        ]
+    );
+    assert_eq!(dealt, 29.0);
+}
+
+/// A guard raised well before the blow blocks it (no damage); one raised
+/// just as it comes parries it, and the attacker reels.
+#[test]
+fn a_raised_guard_blocks_and_a_last_moment_one_parries() {
+    let mut game = Game::new("block", 4.0, true);
+    game.frames(20);
+    let before = game.health("Target");
+    game.run(&format!("{WATCH}\ntarget:Block(true)"));
+    game.frames(30);
+    assert_eq!(game.fighter_state("Target"), "Blocking");
+    game.run("workspace.Attacker.Fighter:Attack()");
+    game.frames(90);
+    assert_eq!(
+        game.printed_starting("blocked"),
+        ["blocked Target false"],
+        "{:?}",
+        game.printed
+    );
+    assert_eq!(game.health("Target"), before);
+
+    let mut game = Game::new("parry", 4.0, true);
+    game.frames(20);
+    game.run(&format!("{WATCH}\nattacker:Attack()\ntarget:Block(true)"));
+    game.frames(10);
+    assert_eq!(game.printed_starting("parried"), ["parried Target"]);
+    assert_eq!(game.fighter_state("Attacker"), "Stunned");
+}
+
+/// Out of reach, an attack swings at nothing: no one is hurt, and the
+/// lunge goes no further than the attack's own.
+#[test]
+fn an_attack_out_of_reach_swings_at_nothing() {
+    let mut game = Game::new("reach", 20.0, false);
+    game.frames(20);
+    let start = game.root("Attacker");
+    game.run(&format!("{WATCH}\nattacker:Attack()"));
+    game.frames(90);
+    assert_eq!(game.printed_starting("hit"), Vec::<String>::new());
+    let moved = game.root("Attacker");
+    let travelled = ((moved.x - start.x).powi(2) + (moved.z - start.z).powi(2)).sqrt();
+    assert!(travelled < 0.5, "it stayed put: {travelled}");
+}
+
+/// A heavy attack from rest is the shoulder charge: it knocks the other
+/// down (its controller reads Down), the Knockback clip plays over its
+/// state machine, and the fight owns both poses while it lasts.
+#[test]
+fn the_heavy_charge_knocks_the_other_down_and_they_get_up() {
+    let mut game = Game::new("charge", 5.0, false);
+    game.own_hit_sounds();
+    game.frames(20);
+    let before = game.health("Target");
+    game.run(&format!("{WATCH}\nattacker:HeavyAttack()"));
+    game.frames(60);
+    assert_eq!(game.printed_starting("started"), ["started Charge"]);
+    assert_eq!(game.printed_starting("hit"), ["hit Target 12 Knockdown"]);
+    assert_eq!(game.health("Target"), before - 12.0);
+    let target = game.character("Target");
+    // Knocked back away from the blow: the controller's interrupt.
+    assert!(game.root("Target").z < -5.5, "{:?}", game.root("Target"));
+    let controller = game
+        .world
+        .find_first_child(target, "ThirdPersonController")
+        .unwrap();
+    let movement = game.characters.movement(controller).unwrap();
+    assert_eq!(movement.kind, axcenity_core::locomotion::MoveKind::Down);
+    let body = game.world.find_first_child(target, "Body").unwrap();
+    let animator = game.world.find_first_child(body, "Animator").unwrap();
+    let playing: Vec<String> = game
+        .world
+        .animator(animator)
+        .unwrap()
+        .tracks
+        .iter()
+        .filter(|&&track| game.world.animation_track(track).is_some_and(|t| t.playing))
+        .map(|&track| game.world.get(track).unwrap().name().to_owned())
+        .collect();
+    assert_eq!(playing, ["Knockback"]);
+    let weight = game.world.animator(animator).unwrap().combat_weight;
+    assert!(weight > 0.9, "{weight}");
+    // Up again, and the fight lets go of the pose.
+    game.frames(300);
+    assert_eq!(game.fighter_state("Target"), "Ready");
+    let weight = game.world.animator(animator).unwrap().combat_weight;
+    assert!(weight < 0.1, "{weight}");
+    // A heavy thud as it landed, then the body meeting the ground.
+    let heard: Vec<String> = game
+        .scripts
+        .take_sound_actions()
+        .into_iter()
+        .filter_map(|action| match action {
+            axcenity_core::sound::SoundAction::PlayAt { sound_id, .. } => Some(
+                sound_id
+                    .trim_start_matches("hits/")
+                    .trim_end_matches(".ogg")
+                    .to_owned(),
+            ),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(heard, ["heavy", "fall"]);
+    assert_eq!(game.animators.take_errors(), Vec::<String>::new());
+}
+
+/// A jab thrown while walking plays over the upper body only: the legs
+/// keep walking and the fighter keeps going. Standing, the jab's own
+/// footwork plays.
+#[test]
+fn a_jab_thrown_while_walking_leaves_the_legs_walking() {
+    let mut game = Game::new("walking", 12.0, false);
+    game.frames(20);
+    game.run(
+        "workspace.Attacker.Fighter.AutoTarget = false\nworkspace.Attacker.Humanoid:Move(Vector3.new(1, 0, 0))",
+    );
+    game.frames(40);
+    let start = game.root("Attacker");
+    game.run(&format!("{WATCH}\nattacker:Attack()"));
+    game.frames(15);
+    assert_eq!(game.fighter_state("Attacker"), "Attacking");
+    let playing = game.playing("Attacker");
+    assert_eq!(playing.len(), 1, "{playing:?}");
+    assert!(playing[0].1 < 0.05, "the legs are the walk's: {playing:?}");
+    // A quarter of a second at the default character's walk (5 units a
+    // second) times the jab's 0.65 is about 0.8 units.
+    let walked = game.root("Attacker").x - start.x;
+    assert!(walked > 0.75, "it kept walking: {walked}");
+    // Stopped, the next jab is the whole body's.
+    game.run("workspace.Attacker.Humanoid:Move(Vector3.new(0, 0, 0))");
+    game.frames(90);
+    game.run("workspace.Attacker.Fighter:Attack()");
+    game.frames(15);
+    let playing = game.playing("Attacker");
+    assert!(!playing.is_empty());
+    assert!(
+        playing.iter().all(|(_, legs)| *legs > 0.95),
+        "standing, the clip moves the legs: {playing:?}"
+    );
+    assert_eq!(game.animators.take_errors(), Vec::<String>::new());
+}
+
+/// A blow sounds and shows as a real one does: a dull thud where it lands
+/// (the light set for a jab), and the face of the one struck
+/// winces, then lets go. The attacker's face sets while it punches.
+#[test]
+fn a_jab_thuds_where_it_lands_and_the_one_struck_winces() {
+    let mut game = Game::new("feel", 4.0, false);
+    game.own_hit_sounds();
+    let faces: Vec<InstanceId> = ["Attacker", "Target"]
+        .into_iter()
+        .map(|name| {
+            let body = game
+                .world
+                .find_first_child(game.character(name), "Body")
+                .unwrap();
+            let face = game.world.create(ClassName::FaceControls).unwrap();
+            game.world.set_parent(face, Some(body)).unwrap();
+            face
+        })
+        .collect();
+    let showing = |game: &Game, face: InstanceId, name: &str| {
+        game.world
+            .face(face)
+            .and_then(|state| state.expressions.iter().find(|p| p.name == name).cloned())
+            .filter(|play| play.target_presence > 0.0)
+            .map(|play| play.target_intensity)
+    };
+    game.frames(20);
+    let _ = game.scripts.take_sound_actions();
+    game.run(&format!("{WATCH}\nattacker:Attack()"));
+    game.frames(5);
+    assert!(
+        showing(&game, faces[0], "Determined").is_some(),
+        "the attacker's face sets"
+    );
+    let mut thuds = Vec::new();
+    let mut winced = None;
+    for _ in 0..30 {
+        game.frame();
+        thuds.extend(game.scripts.take_sound_actions().into_iter().filter_map(
+            |action| match action {
+                axcenity_core::sound::SoundAction::PlayAt {
+                    sound_id, position, ..
+                } => Some((sound_id, position)),
+                _ => None,
+            },
+        ));
+        winced = winced.or(showing(&game, faces[1], "Pain"));
+    }
+    assert_eq!(game.printed_starting("hit"), ["hit Target 6 Light"]);
+    assert_eq!(thuds.len(), 1, "{thuds:?}");
+    assert_eq!(thuds[0].0, "hits/light.ogg", "{thuds:?}");
+    // Where the fist met the other body: between the two, at chest or
+    // head height.
+    assert!(thuds[0].1.z < -0.5 && thuds[0].1.y > 2.5, "{thuds:?}");
+    let winced = winced.expect("the one struck winces");
+    assert!(winced > 0.3 && winced < 0.6, "a jab's wince {winced}");
+    game.frames(90);
+    assert_eq!(showing(&game, faces[1], "Pain"), None, "and lets go");
+    assert_eq!(showing(&game, faces[0], "Determined"), None);
+}
+
+/// Films a short exchange for review (not a check): a jab and a cross
+/// that land, a blow on a raised guard, the other's jab back, and a
+/// charge that knocks it down and it gets up. Writes `frame_NNNN.png` at
+/// 30 frames a second into `AXCENITY_FILM_DIR`:
+///
+/// ```text
+/// AXCENITY_FILM_DIR=/tmp/exchange cargo test -p axcenity-player --release -- --ignored film_a_short_exchange --nocapture
+/// ```
+#[test]
+#[ignore = "films for review; needs a GPU and AXCENITY_FILM_DIR"]
+fn film_a_short_exchange() {
+    use axcenity_render::glam::Vec3;
+    use axcenity_render::{Camera, GraphicsSettings, Quality, TextureRenderer};
+    let Some(out) = std::env::var_os("AXCENITY_FILM_DIR").map(std::path::PathBuf::from) else {
+        return;
+    };
+    let Some((device, queue)) = tests::test_gpu() else {
+        eprintln!("no GPU");
+        return;
+    };
+    std::fs::create_dir_all(&out).unwrap();
+    let size: (u32, u32) = std::env::var("AXCENITY_FILM_SIZE")
+        .ok()
+        .and_then(|s| {
+            let (w, h) = s.split_once('x')?;
+            Some((w.parse().ok()?, h.parse().ok()?))
+        })
+        .unwrap_or((960, 540));
+    let mut game = Game::new("film", 4.0, true);
+    for name in ["Attacker", "Target"] {
+        let body = game
+            .world
+            .find_first_child(game.character(name), "Body")
+            .unwrap();
+        let face = game.world.create(ClassName::FaceControls).unwrap();
+        game.world.set_parent(face, Some(body)).unwrap();
+    }
+    game.frames(30);
+    game.run(&format!(
+        "{WATCH}\n\
+         target.Hit:Connect(function(model, damage, weight) print('hit', model.Name, damage, weight) end)\n\
+         attacker:Attack()\n\
+         task.delay(0.35, function() attacker:Attack() end)\n\
+         task.delay(1.3, function() target:Block(true) end)\n\
+         task.delay(1.7, function() attacker:Attack() end)\n\
+         task.delay(2.4, function() target:Block(false) end)\n\
+         task.delay(2.6, function() target:Attack() end)\n\
+         task.delay(3.6, function() attacker:HeavyAttack() end)"
+    ));
+    let mut renderer = TextureRenderer::new(&device, &queue, size.0, size.1);
+    renderer.set_graphics(&GraphicsSettings::preset(
+        match std::env::var("AXCENITY_FILM_QUALITY").as_deref() {
+            Ok("Medium") => Quality::Medium,
+            Ok("High") => Quality::High,
+            _ => Quality::Low,
+        },
+    ));
+    let mut cache = axcenity_scene::TerrainCache::new();
+    let seconds = std::env::var("AXCENITY_FILM_SECONDS")
+        .ok()
+        .and_then(|s| s.parse::<f64>().ok())
+        .unwrap_or(6.5);
+    let frames = (seconds / FRAME) as usize;
+    for index in 0..frames {
+        game.frame();
+        if index % 2 != 0 {
+            continue;
+        }
+        // From the side, a little above, keeping both in the picture.
+        let a = game.root("Attacker");
+        let b = game.root("Target");
+        let middle = Vec3::new((a.x + b.x) / 2.0, 2.6, (a.z + b.z) / 2.0);
+        let camera = Camera {
+            position: middle + Vec3::new(11.0, 1.6, 1.5),
+            look_at: middle,
+            fov_y_degrees: 40.0,
+        };
+        let list = axcenity_scene::build_draw_list_posed(
+            &game.world,
+            &game.assets,
+            camera,
+            game.animators.poses(),
+            &mut cache,
+        );
+        renderer.render(&list).unwrap();
+        tests::write_png(
+            &out.join(format!("frame_{:04}.png", index / 2)),
+            &renderer.read_pixels(),
+            size,
+        );
+    }
+    for line in &game.printed {
+        eprintln!("{line}");
+    }
+}
+
+/// With no `Hits` Folder, a blow plays the built-in takes.
+#[test]
+fn without_sounds_of_its_own_a_blow_plays_the_built_in_thud() {
+    let mut game = Game::new("built-in-thud", 4.0, false);
+    game.frames(20);
+    let _ = game.scripts.take_sound_actions();
+    game.run(&format!("{WATCH}\nattacker:Attack()"));
+    game.frames(40);
+    let heard: Vec<String> = game
+        .scripts
+        .take_sound_actions()
+        .into_iter()
+        .filter_map(|action| match action {
+            axcenity_core::sound::SoundAction::PlayAt { sound_id, .. } => Some(sound_id),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(heard.len(), 1, "{heard:?}");
+    assert!(heard[0].starts_with("builtin:hits/light_"), "{heard:?}");
+}

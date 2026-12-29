@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "terrain"
+title = "Page Up and Page Down raise placed road points, and raised earth stops short of a road under it"
+details = "Page Up and Page Down now raise and lower a selected road point the road's Step over the ground under it (five steps with Shift), turning a point on the ground Automatic so the road becomes raised earth or a bridge there, and a note says how high it is. A raised embankment passing over another road becomes a bridge over it, so the fill stops short of that road. A suspension bridge's towers keep off a road under it, or it is built as a girder bridge."
+features = ["terrain.studio", "editor.building-tools"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

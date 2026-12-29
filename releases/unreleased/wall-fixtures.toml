@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "editor"
+title = "Electric meters, hose taps, dryer vents and air conditioners on floor plan walls"
+details = "A new Wall Fixture tool in the Floor Plan panel's Doors & Windows step puts service fixtures on a house's outside walls, all at real size: an electric meter on its socket box with its conduit into the ground, a brass hose tap, a louvred dryer vent, or an air conditioner's outdoor unit on its pad with its lines into the wall and a disconnect box beside it. Each stands at its usual height, can move up or down or to the wall's other side, and takes a color."
+features = ["editor.floor-plans"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

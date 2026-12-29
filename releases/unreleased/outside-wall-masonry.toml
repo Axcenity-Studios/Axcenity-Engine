@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "editor"
+title = "Six more outside wall finishes: cut stone, ledgestone, concrete block, painted and limewashed brick, adobe"
+details = "A floor plan's walls can now also be faced in Cut stone (squared limestone blocks in level courses), Stacked ledgestone (thin split stones, dry-stacked), Concrete block (gray 16 by 8 inch blocks), Painted brick (white, so its tint paints it), Limewashed brick (red brick under a worn chalky wash) or Adobe (hand-smoothed earth plaster). As with brick and fieldstone, each block, stone or brick stands out of the wall where the texture draws it. They're on the Walls row of the Floor Plan panel and in the Outside and Inside finish properties."
+features = ["editor.floor-plans"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

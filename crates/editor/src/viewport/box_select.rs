@@ -1,27 +1,65 @@
-//! Box selection in the Scene View, as Unreal's marquee: Ctrl+Alt+left-drag
-//! (Cmd+Option on macOS) draws a box, and letting go selects every part and
-//! light icon it reaches. With Shift held too, they're added to the
-//! selection instead.
+//! Box selection in the Scene View, as Unreal's marquee. Ctrl+Alt+left-drag
+//! (Cmd+Option on macOS) draws a box anywhere; with the Select tool, so
+//! does a plain drag that starts on empty space (sky, ground or something
+//! locked), or any drag while the Scene View bar's Box Select is on.
+//! What the box will pick lights up while it's dragged, and letting go
+//! selects everything it reaches: parts (a road's or a floor plan's piece
+//! standing for the road or plan, as with a click), the icons of free
+//! lights, emitters, Cameras and pins, and joints, gears and movers by the
+//! middle of what they join. With View > Overlays on, Attachments
+//! (Constraints) and spatial Sounds (Emitters) are picked by their markers
+//! too. The box replaces the selection; with Shift it adds to it, and on a
+//! plain drag Ctrl takes away from it (the shared rules: Shift or Ctrl with
+//! a click adds or takes away). The filter (`box_filter.rs`) chooses which
+//! kinds it picks up, and whether it needs them wholly inside.
 
+use super::box_filter::kind_of;
 use super::*;
 
 /// Points the mouse must move before a box selects anything, so a
 /// Ctrl+Alt click on its own leaves the selection alone.
 const MIN_BOX_POINTS: f32 = 4.0;
 
-/// A selection box being dragged: where the left button went down.
+/// A selection box being dragged: where the left button went down, and
+/// whether it's a plain drag (no Ctrl+Alt), on which Ctrl takes away.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct BoxDrag {
     from: egui::Pos2,
+    plain: bool,
+}
+
+/// What letting go of a box does to the selection.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum BoxMode {
+    /// Selects what it picked instead.
+    #[default]
+    Replace,
+    /// Adds what it picked (Shift).
+    Add,
+    /// Takes what it picked out of the selection (Ctrl on a plain drag).
+    Remove,
+}
+
+impl BoxMode {
+    /// The mode `modifiers` give a box: Shift adds, and Ctrl takes away
+    /// unless it's held to start the box (Ctrl+Alt).
+    pub fn of(modifiers: egui::Modifiers, plain: bool) -> Self {
+        if modifiers.shift {
+            BoxMode::Add
+        } else if plain && modifiers.command {
+            BoxMode::Remove
+        } else {
+            BoxMode::Replace
+        }
+    }
 }
 
 /// What a box selection picked when it was let go, for the app to select.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct BoxSelected {
-    /// What to select, each once.
+    /// What it picked, each once.
     pub ids: Vec<InstanceId>,
-    /// Shift was held: add to the selection rather than replace it.
-    pub add: bool,
+    pub mode: BoxMode,
 }
 
 /// True when `modifiers` start a box selection: Ctrl (Cmd) and Alt
@@ -30,10 +68,22 @@ pub(super) fn starts_box(modifiers: egui::Modifiers) -> bool {
     modifiers.command && modifiers.alt
 }
 
+/// What lights up while a box is dragged: each thing it would pick, with
+/// the marker point it was picked by when it has no body.
+#[derive(Clone, Debug, Default)]
+pub(super) struct BoxPreview {
+    pub picked: Vec<(InstanceId, Option<Vec3>)>,
+    pub mode: BoxMode,
+}
+
 impl Viewport {
-    /// Starts, draws or ends a selection box. Returns whether the box has
+    /// Starts, draws or ends a selection box. `plain` says whether a plain
+    /// drag may start one (the Select tool, and no other tool or edit has
+    /// the left button), and `empty` that the drag starting this frame
+    /// began on empty space. Returns whether the box has
     /// the left button this frame (so nothing else takes the press), and
     /// what it picked on the frame it's let go.
+    #[allow(clippy::too_many_arguments)]
     pub(super) fn box_select_input(
         &mut self,
         ui: &egui::Ui,
@@ -41,6 +91,8 @@ impl Viewport {
         screen: &Screen,
         world: &World,
         overlays: OverlayToggles,
+        plain: bool,
+        empty: bool,
     ) -> (bool, Option<BoxSelected>) {
         let (pressed, down, pointer, origin, modifiers, escape) = ui.input(|input| {
             (
@@ -58,36 +110,53 @@ impl Viewport {
             && response.contains_pointer()
             && let Some(from) = origin.or(pointer)
         {
-            self.box_drag = Some(BoxDrag { from });
+            self.box_drag = Some(BoxDrag { from, plain: false });
+        }
+        // A plain drag starts a box once it's a drag, not a click, from
+        // where the button went down: on empty space, or anywhere with
+        // Box Select on. Alt alone turns the camera.
+        if self.box_drag.is_none()
+            && plain
+            && !modifiers.alt
+            && !self.box_press_taken
+            && response.drag_started_by(egui::PointerButton::Primary)
+            && let Some(from) = origin
+            && (self.box_mode || empty)
+        {
+            self.box_drag = Some(BoxDrag { from, plain: true });
         }
         let Some(drag) = self.box_drag else {
+            self.box_preview = None;
             return (false, None);
         };
         // Escape lets go without selecting anything.
         if escape {
             self.box_drag = None;
+            self.box_preview = None;
             return (true, None);
         }
         let Some(to) = pointer else {
             return (true, None);
         };
+        let area = egui::Rect::from_two_pos(drag.from, to);
+        let big_enough = area.width() >= MIN_BOX_POINTS || area.height() >= MIN_BOX_POINTS;
+        let mode = BoxMode::of(modifiers, drag.plain);
         if down {
+            // What it would pick lights up as it's dragged.
+            self.box_preview = big_enough.then(|| BoxPreview {
+                picked: self.boxed_at(world, screen, area, overlays),
+                mode,
+            });
             ui.ctx().request_repaint();
             return (true, None);
         }
         self.box_drag = None;
-        let area = egui::Rect::from_two_pos(drag.from, to);
-        if area.width() < MIN_BOX_POINTS && area.height() < MIN_BOX_POINTS {
+        self.box_preview = None;
+        if !big_enough {
             return (true, None);
         }
         let ids = self.boxed(world, screen, area, overlays);
-        (
-            true,
-            Some(BoxSelected {
-                ids,
-                add: modifiers.shift,
-            }),
-        )
+        (true, Some(BoxSelected { ids, mode }))
     }
 
     /// The box being dragged, on screen, to draw.
@@ -113,12 +182,7 @@ impl Viewport {
         self.boxed(world, &screen, egui::Rect::from_two_pos(from, to), overlays)
     }
 
-    /// Everything a click could pick that the screen box `area` reaches:
-    /// parts partly inside it (by their drawn box), and what has no body of
-    /// its own whose marker is inside it ([`Self::markers`]). As with a
-    /// click, a road's piece or a scattered tree stands for what made it and
-    /// a character's part for the character, and what's locked or in a
-    /// hidden layer is left out.
+    /// What the screen box `area` picks ([`Self::boxed_at`]), each once.
     pub(super) fn boxed(
         &self,
         world: &World,
@@ -126,6 +190,29 @@ impl Viewport {
         area: egui::Rect,
         overlays: OverlayToggles,
     ) -> Vec<InstanceId> {
+        self.boxed_at(world, screen, area, overlays)
+            .into_iter()
+            .map(|(id, _)| id)
+            .collect()
+    }
+
+    /// Everything a click could pick that the screen box `area` reaches,
+    /// of the kinds the filter keeps: parts partly inside it (by their
+    /// drawn box), and what has no body of its own whose marker is inside
+    /// it ([`Self::markers`]), with that marker's point. As with a click, a
+    /// road's piece or a scattered tree stands for what made it and a
+    /// character's part for the character, and what's locked or in a
+    /// hidden layer is left out. With the filter's Wholly inside, a thing
+    /// counts only when all of it is in the box: each of its parts, and
+    /// all of a spline's curve.
+    pub(super) fn boxed_at(
+        &self,
+        world: &World,
+        screen: &Screen,
+        area: egui::Rect,
+        overlays: OverlayToggles,
+    ) -> Vec<(InstanceId, Option<Vec3>)> {
+        let filter = &self.box_filter;
         let corners = [
             area.left_top(),
             area.right_top(),
@@ -133,38 +220,77 @@ impl Viewport {
             area.left_bottom(),
         ]
         .map(|corner| screen.ray(corner));
-        let parts =
-            axcenity_scene::parts_in_screen_box(world, corners, |id| self.unpickable(world, id));
-        let markers = self
-            .markers(world, overlays)
-            .into_iter()
-            .filter(|&(_, at)| screen.point(at).is_some_and(|at| area.contains(at)))
-            .map(|(id, _)| id)
-            .filter(|&id| !self.unpickable(world, id));
-        let mut picked: Vec<InstanceId> = Vec::new();
-        for id in parts.into_iter().chain(markers) {
+        let skip = |id| self.unpickable(world, id);
+        let touched = axcenity_scene::parts_in_screen_box(world, corners, skip);
+        let inside: std::collections::HashSet<InstanceId> = if filter.whole {
+            axcenity_scene::parts_wholly_in_screen_box(world, corners, skip)
+                .into_iter()
+                .collect()
+        } else {
+            Default::default()
+        };
+        let stands_for = |id| {
             let id = axcenity_core::spline::generator_of(world, id).unwrap_or(id);
-            let id = input::character_model_of(world, id).unwrap_or(id);
-            if !picked.contains(&id) {
-                picked.push(id);
+            input::character_model_of(world, id).unwrap_or(id)
+        };
+        let mut picked: Vec<(InstanceId, Option<Vec3>)> = Vec::new();
+        let mut add = |id: InstanceId, at: Option<Vec3>| {
+            if filter.allows(kind_of(world, id)) && !picked.iter().any(|(other, _)| *other == id) {
+                picked.push((id, at));
             }
+        };
+        for part in touched {
+            let id = stands_for(part);
+            // Wholly inside: every part of what it stands for is.
+            if filter.whole && !self.all_parts_of(world, id).all(|p| inside.contains(&p)) {
+                continue;
+            }
+            add(id, None);
+        }
+        let markers = self.markers(world, overlays);
+        let in_area = |at: Vec3| screen.point(at).is_some_and(|at| area.contains(at));
+        for &(id, at) in &markers {
+            if self.unpickable(world, id) || !in_area(at) {
+                continue;
+            }
+            // Wholly inside: all of a spline's curve is.
+            if filter.whole
+                && markers
+                    .iter()
+                    .any(|&(other, there)| other == id && !in_area(there))
+            {
+                continue;
+            }
+            add(stands_for(id), Some(at));
         }
         // A road or a spline's mesh stands for the Spline it's laid along,
         // as a click on the road selects the road, not its Spline.
-        let stands_in = |spline: InstanceId| {
-            picked
-                .iter()
-                .any(|&other| other != spline && world.is_descendant_of(other, spline))
-        };
-        let lone_splines: Vec<bool> = picked
-            .iter()
-            .map(|&id| {
-                world.get(id).map(Instance::class) != Some(ClassName::Spline) || !stands_in(id)
-            })
-            .collect();
-        let mut keep = lone_splines.into_iter();
-        picked.retain(|_| keep.next().unwrap_or(true));
+        let ids: Vec<InstanceId> = picked.iter().map(|(id, _)| *id).collect();
+        picked.retain(|&(id, _)| {
+            world.get(id).map(Instance::class) != Some(ClassName::Spline)
+                || !ids
+                    .iter()
+                    .any(|&other| other != id && world.is_descendant_of(other, id))
+        });
         picked
+    }
+
+    /// The parts a box must hold for `id` to be wholly inside: itself if
+    /// it's a part, else every part in it that a box could pick.
+    fn all_parts_of<'w>(
+        &'w self,
+        world: &'w World,
+        id: InstanceId,
+    ) -> impl Iterator<Item = InstanceId> + 'w {
+        std::iter::once(id)
+            .chain(world.descendants_iter(id))
+            .filter(move |&part| {
+                world
+                    .get(part)
+                    .is_some_and(|part| part.class().is_base_part())
+                    && !axcenity_core::csg::out_of_world(world, part)
+                    && !self.unpickable(world, part)
+            })
     }
 
     /// Where each thing in the Workspace without a body of its own stands,
@@ -283,4 +409,42 @@ pub(super) fn paint(painter: &egui::Painter, area: egui::Rect) {
         egui::Stroke::new(1.0, SELECTION_COLOR),
         egui::StrokeKind::Inside,
     );
+}
+
+/// The colour of what a box would take out of the selection.
+const REMOVE_COLOR: egui::Color32 = egui::Color32::from_rgb(255, 96, 96);
+
+/// Lights up what the box being dragged would pick: outlined as the
+/// selection is, but softer, or in red for what Ctrl would take out of
+/// the selection (only what's selected now). What has no body gets a ring
+/// at the point it was picked by.
+pub(super) fn paint_preview(
+    ui: &egui::Ui,
+    rect: egui::Rect,
+    screen: &Screen,
+    occluders: &axcenity_scene::Occluders,
+    eye: Vec3,
+    preview: &BoxPreview,
+    selection: &[InstanceId],
+) {
+    let color = match preview.mode {
+        BoxMode::Remove => REMOVE_COLOR,
+        BoxMode::Replace | BoxMode::Add => SELECTION_COLOR.gamma_multiply(0.7),
+    };
+    let painter = ui.painter_at(rect);
+    for &(id, at) in &preview.picked {
+        if preview.mode == BoxMode::Remove && !selection.contains(&id) {
+            continue;
+        }
+        match at {
+            Some(at) => {
+                if let Some(at) = screen.point(at) {
+                    painter.circle_stroke(at, 8.0, egui::Stroke::new(SELECTION_WIDTH, color));
+                }
+            }
+            None => {
+                paint_box(ui, rect, screen, occluders, id, eye, color);
+            }
+        }
+    }
 }

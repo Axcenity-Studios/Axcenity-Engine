@@ -67,7 +67,7 @@ Areas are in square units, m² for any metric unit, in² for inches and ft² for
 
 ## Section views
 
-**Model > Measure > Section** (search "section", "cutaway" or "plan view") cuts the Scene View open. It starts as a plan view: everything more than 1.2 m (4 ft, about 3.4 units) above the bottom of the selection, or above the ground with nothing selected, is cut away. The **Section** panel at the bottom left sets how:
+**Model > Measure > Section** (search "section", "cutaway" or "plan view") cuts the Scene View open. It starts as a plan view: everything more than 1.2 m (4 ft, about 3.4 units) above the bottom of the selection, or above the ground with nothing selected, is cut away. The **Section** menu, at the bottom left at first, sets how (a tool menu like every other: drag it by its name, dock it as a tab, close it; `docs/editor/shell.md`, Tool menus):
 
 - **Height**: everything above **Cut at** is cut away. Drag the box, or type a length in any unit (`1.2m`, `4ft`, `+=2`).
 - **Box**: only what's inside the box is kept. **Box Around Selection** fits it round the selected objects with half a unit to spare; **From** and **To** are its corners. Its edges are drawn in blue.

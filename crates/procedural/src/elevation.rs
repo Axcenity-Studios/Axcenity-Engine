@@ -9,6 +9,16 @@
 //! other point says. So points Ground, Bridge, Bridge, Ground make a bridge
 //! with a ramp at each end.
 //!
+//! An `Automatic` point (the Roads panel's default) is picked from its
+//! height over what's under it ([`automatic`]): within
+//! [`ON_GROUND_WITHIN`] of the ground (or a block's top) it's on the
+//! ground; higher it's a `Bridge` (raised earth where it's low, a span
+//! where it's high enough over a dip); lower, a `Tunnel` (a cutting, then
+//! a bore where it's deep enough). The ground it's read against is beside
+//! the road, where its own Apply doesn't change it
+//! ([`point_elevations`](crate::paths::point_elevations)), so Apply never
+//! turns a raised point into one on the ground.
+//!
 //! Two roads only meet where they're at about the same height
 //! ([`MEET_HEIGHT`]), so a bridge passes over a road under it.
 //!
@@ -51,6 +61,25 @@ pub const SHORTEST_SPAN: f32 = 12.0;
 /// Every bore's lining fits under this much hill (about 6.3 m).
 pub const TUNNEL_COVER: f32 = 18.0;
 
+/// Units an `Automatic` point may be over or under the ground and still be
+/// on it (about 0.35 m): a step of Page Up (1 m) lifts it off.
+pub const ON_GROUND_WITHIN: f32 = 1.0;
+
+/// What an `Automatic` point at height `y` is, with the ground (or a
+/// block's top) under it at `under`: on the ground within
+/// [`ON_GROUND_WITHIN`] of it, or off any ground; over it a `Bridge`,
+/// under it a `Tunnel`. Any other Elevation is kept.
+pub fn automatic(elevation: Elevation, y: f32, under: Option<f32>) -> Elevation {
+    if elevation != Elevation::Automatic {
+        return elevation;
+    }
+    match under {
+        Some(g) if y - g > ON_GROUND_WITHIN => Elevation::Bridge,
+        Some(g) if g - y > ON_GROUND_WITHIN => Elevation::Tunnel,
+        _ => Elevation::Ground,
+    }
+}
+
 /// What holds one point of a road's line up.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Held {
@@ -60,6 +89,10 @@ pub struct Held {
     /// 0 to 1: from the ground's height (0) to its points' own heights (1),
     /// easing along a ramp.
     pub lift: f32,
+    /// On the ground, lying on a block's top rather than the terrain
+    /// ([`part_tops`](crate::part_tops)): Apply leaves the terrain under it
+    /// alone.
+    pub on_part: bool,
 }
 
 impl Held {
@@ -96,18 +129,9 @@ pub fn held_for(points: &[Elevation], curve: &SplineCurve, count: usize) -> Vec<
             if stretches == 0 || points.is_empty() {
                 return Held::default();
             }
-            let along = if count > 1 {
-                length * i as f32 / (count - 1) as f32
-            } else {
-                0.0
-            };
-            let k = starts[1..]
-                .partition_point(|&end| end < along)
-                .min(stretches - 1);
+            let (k, u) = stretch_of(&starts, length, count, i);
             let first = points[k.min(points.len() - 1)];
             let second = points[(k + 1) % points.len()];
-            let span = (starts[k + 1] - starts[k]).max(1e-6);
-            let u = ((along - starts[k]) / span).clamp(0.0, 1.0);
             let eased = u * u * (3.0 - 2.0 * u);
             Held {
                 elevation: if first == Elevation::Ground {
@@ -116,9 +140,52 @@ pub fn held_for(points: &[Elevation], curve: &SplineCurve, count: usize) -> Vec<
                     first
                 },
                 lift: lift(first) + (lift(second) - lift(first)) * eased,
+                on_part: false,
             }
         })
         .collect()
+}
+
+/// Which stretch of a curve (from point `.0`, `.1` of the way to the
+/// next) the `i`th of `count` points evenly spaced along it is on: the
+/// curve `length` long, its stretches starting at `starts`.
+fn stretch_of(starts: &[f32], length: f32, count: usize, i: usize) -> (usize, f32) {
+    let stretches = starts.len().saturating_sub(1).max(1);
+    let along = if count > 1 {
+        length * i as f32 / (count - 1) as f32
+    } else {
+        0.0
+    };
+    let k = starts[1..]
+        .partition_point(|&end| end < along)
+        .min(stretches - 1);
+    let span = (starts.get(k + 1).copied().unwrap_or(length) - starts[k]).max(1e-6);
+    (k, ((along - starts[k]) / span).clamp(0.0, 1.0))
+}
+
+/// Makes each stretch of `held` (from [`held_for`], `curve`'s) between two
+/// points drawn [`Automatic`](Elevation::Automatic) (`drawn`, as the
+/// points are) follow the curve's own heights, a straight grade from one
+/// point up or down to the next, rather than easing up from the ground: an
+/// Automatic point on the ground is already at its height (or a block's
+/// top), so a ramp off a block's edge doesn't dip to the terrain under it
+/// first.
+pub(crate) fn graded(drawn: &[Elevation], curve: &SplineCurve, held: &mut [Held]) {
+    let automatic = |k: usize| drawn.get(k % drawn.len().max(1)) == Some(&Elevation::Automatic);
+    if !drawn.contains(&Elevation::Automatic) {
+        return;
+    }
+    let starts = curve.stretch_starts();
+    if starts.len() < 2 {
+        return;
+    }
+    let (length, count) = (curve.length(), held.len());
+    for (i, held) in held.iter_mut().enumerate() {
+        let (k, _) = stretch_of(&starts, length, count, i);
+        if held.elevation != Elevation::Ground && automatic(k) && automatic(k + 1) {
+            held.lift = 1.0;
+        }
+    }
 }
 
 /// Whether two roads at heights `a` and `b` where they cross are at the
@@ -171,6 +238,10 @@ pub(crate) enum Shape {
 /// with the line at `y` and the ground under the line at `under` (if
 /// there's ground there).
 pub(crate) fn shape(held: Held, y: f32, under: Option<f32>) -> Shape {
+    if held.on_part {
+        // On a block: the terrain under it isn't the road's.
+        return Shape::Left;
+    }
     if held.on_ground() {
         return Shape::Ground;
     }
@@ -178,7 +249,8 @@ pub(crate) fn shape(held: Held, y: f32, under: Option<f32>) -> Shape {
         return Shape::Skirted;
     };
     match held.elevation {
-        Elevation::Ground => Shape::Ground,
+        // An Automatic point read nothing to be over or under.
+        Elevation::Ground | Elevation::Automatic => Shape::Ground,
         Elevation::Embankment => Shape::Skirted,
         Elevation::Bridge if y - under > BRIDGE_CLEAR => Shape::Left,
         Elevation::Tunnel if under - y > TUNNEL_COVER => Shape::Left,
@@ -281,6 +353,20 @@ mod tests {
     }
 
     #[test]
+    fn an_automatic_point_is_on_the_ground_raised_or_lowered_by_its_height() {
+        use Elevation::*;
+        assert_eq!(automatic(Automatic, 10.5, Some(10.0)), Ground);
+        assert_eq!(automatic(Automatic, 9.2, Some(10.0)), Ground);
+        assert_eq!(automatic(Automatic, 13.0, Some(10.0)), Bridge);
+        assert_eq!(automatic(Automatic, 4.0, Some(10.0)), Tunnel);
+        // Off any ground, nothing to be over.
+        assert_eq!(automatic(Automatic, 40.0, None), Ground);
+        // Picked by hand: kept.
+        assert_eq!(automatic(Embankment, 10.0, Some(10.0)), Embankment);
+        assert_eq!(automatic(Ground, 30.0, Some(10.0)), Ground);
+    }
+
+    #[test]
     fn roads_far_apart_in_height_do_not_meet() {
         assert_eq!(meeting(10.0, 12.0), 1.0);
         assert_eq!(meeting(0.0, 20.0), 0.0);
@@ -336,7 +422,11 @@ mod tests {
 
     impl Held {
         fn with(self, elevation: Elevation, lift: f32) -> Self {
-            Held { elevation, lift }
+            Held {
+                elevation,
+                lift,
+                on_part: false,
+            }
         }
     }
 }

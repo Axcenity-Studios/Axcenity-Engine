@@ -334,6 +334,8 @@ pub(crate) fn cut(
             color,
             variant: variant.clone(),
             transparency,
+            wire: None,
+            dull: false,
         };
         match crate::swept_model(&swept, true) {
             Ok(model) => {

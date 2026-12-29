@@ -2,6 +2,8 @@
 //! along with its lines strung back, and lines that follow a moved pole.
 
 use axcenity_core::{ClassName, InstanceId, Value, Vector3};
+use axcenity_procedural::PathPreset;
+use axcenity_render::glam::Vec3;
 
 use super::*;
 
@@ -87,6 +89,144 @@ fn a_pole_inserted_with_a_pole_selected_stands_a_span_along_strung_back_to_it() 
     app.generate_frame();
     let after = vector(&app, lines_of(&app, second).unwrap(), "Position");
     assert!((after.x - before.x).abs() > 5.0, "{before:?} -> {after:?}");
+}
+
+fn strung_to(app: &EditorApp, pole: InstanceId) -> Option<InstanceId> {
+    match app.world.get(pole).and_then(|i| i.property("LinesTo")) {
+        Some(Value::Instance(to)) => *to,
+        _ => None,
+    }
+}
+
+#[test]
+fn a_pole_inserted_between_two_splits_the_line_and_deleting_it_joins_them_again() {
+    let mut app = EditorApp::new(None);
+    app.insert_street_piece("WoodUtilityPole", None);
+    let first = app.selected.unwrap();
+    app.history.seal();
+    app.insert_street_piece("WoodUtilityPole", Some(first));
+    let second = app.selected.unwrap();
+    app.history.seal();
+
+    // With the first selected, whose lines the second's run back to, the
+    // new pole goes halfway between them.
+    app.insert_street_piece("WoodUtilityPole", Some(first));
+    let middle = app.selected.unwrap();
+    let (a, b, m) = (
+        vector(&app, first, "Position"),
+        vector(&app, second, "Position"),
+        vector(&app, middle, "Position"),
+    );
+    let halfway = ((a.x + b.x) / 2.0 - m.x).hypot((a.z + b.z) / 2.0 - m.z);
+    assert!(halfway < 0.5, "{halfway} from halfway");
+    assert_eq!(strung_to(&app, middle), Some(first));
+    assert_eq!(strung_to(&app, second), Some(middle));
+    // One step takes both back.
+    app.undo();
+    assert_eq!(strung_to(&app, second), Some(first));
+    app.redo();
+    assert_eq!(strung_to(&app, second), Some(middle));
+    app.history.seal();
+
+    // Deleting it strings the second back to the first, in one step.
+    app.delete(middle);
+    assert!(app.world.get(middle).is_none_or(|p| p.parent().is_none()));
+    assert_eq!(strung_to(&app, second), Some(first));
+    assert_eq!(app.history.undo_label(), Some("Delete Wooden pole3"));
+    app.undo();
+    assert_eq!(strung_to(&app, second), Some(middle));
+}
+
+#[test]
+fn a_new_roads_poles_are_its_own_movable_poles_and_go_with_it() {
+    use axcenity_procedural::road_props::Poles;
+    let mut app = EditorApp::new(None);
+    let plate = app.world.create(ClassName::Part).unwrap();
+    for (property, value) in [
+        ("Position", Value::Vector3(Vector3::new(0.0, -0.5, 0.0))),
+        ("Size", Value::Vector3(Vector3::new(1024.0, 1.0, 1024.0))),
+        ("Anchored", Value::Bool(true)),
+    ] {
+        app.world.set_property(plate, property, value).unwrap();
+    }
+    let workspace = app.world.workspace();
+    app.world.set_parent(plate, Some(workspace)).unwrap();
+    app.road_options.poles = Poles::Wood;
+    let road = app
+        .draw_road(
+            PathPreset::Road,
+            &[Vec3::new(-300.0, 0.0, 0.0), Vec3::new(300.0, 0.0, 0.0)],
+        )
+        .unwrap();
+    app.generate_frame();
+    let poles: Vec<_> = app
+        .world
+        .get(road)
+        .unwrap()
+        .children()
+        .iter()
+        .copied()
+        .filter(|&id| {
+            app.world
+                .get(id)
+                .is_some_and(|i| i.class() == ClassName::StreetFixture)
+        })
+        .collect();
+    assert!(poles.len() >= 4, "{} poles", poles.len());
+    for &pole in &poles {
+        // Each can be selected and moved like any pole.
+        assert!(tree::check_editable(&app.world, pole).is_ok());
+    }
+    let strung = poles
+        .iter()
+        .filter(|&&pole| strung_to(&app, pole).is_some())
+        .count();
+    assert_eq!(strung, poles.len() - 1, "strung one to the next");
+
+    // Deleting the road takes its poles and lines with it, in one step.
+    app.history.seal();
+    app.delete(road);
+    app.generate_frame();
+    for &pole in &poles {
+        assert!(!app.world.is_descendant_of(pole, workspace));
+    }
+    app.undo();
+    app.generate_frame();
+    assert!(poles.iter().all(|&pole| {
+        app.world
+            .get(pole)
+            .is_some_and(|p| p.parent() == Some(road))
+    }));
+}
+
+#[test]
+fn changing_an_older_roads_poles_makes_them_separate() {
+    let mut app = EditorApp::new(None);
+    let path = app.world.create(ClassName::TerrainPath).unwrap();
+    app.world
+        .set_parent(path, Some(app.world.workspace()))
+        .unwrap();
+    let separate = |app: &EditorApp| {
+        app.world
+            .get(path)
+            .and_then(|i| i.property("UtilityPolesSeparate"))
+            .cloned()
+    };
+    // Saved before poles stood on their own, it keeps drawing them.
+    assert_eq!(separate(&app), Some(Value::Bool(false)));
+    app.apply(
+        path,
+        crate::properties::Edit::Property("UtilityPoleSpacing", Value::Number(100.0)),
+    );
+    assert_eq!(separate(&app), Some(Value::Bool(true)));
+    assert_eq!(
+        app.world
+            .get(path)
+            .and_then(|i| i.property("UtilityPoleSpacing")),
+        Some(&Value::Number(100.0))
+    );
+    app.undo();
+    assert_eq!(separate(&app), Some(Value::Bool(false)));
 }
 
 #[test]

@@ -257,9 +257,16 @@ impl EditorApp {
             else {
                 continue;
             };
+            // Round its culverts' walls, the layer their soil is drawn in.
+            let mut settings = settings.clone();
+            if settings.culverts {
+                settings.soil_layer =
+                    super::culvert_soil::soil_layer(&self.world, terrain, &settings)
+                        .map(|(place, _)| place);
+            }
             let mut data = TerrainData::clone(data);
             let applied = axcenity_procedural::apply_line_held(
-                &mut data, &placement, &line, &held, settings, places[0], places[1],
+                &mut data, &placement, &line, &held, &settings, places[0], places[1],
             );
             if applied.any() {
                 changed.samples += applied.samples;
