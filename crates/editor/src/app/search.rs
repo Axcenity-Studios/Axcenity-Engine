@@ -367,6 +367,7 @@ const TOOL_PANES: &[Pane] = &[
     Pane::PhysicsDrop,
     Pane::Section,
     Pane::LaneLines,
+    Pane::Place,
     Pane::Roads,
     Pane::Lines,
     Pane::Quantities,

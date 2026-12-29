@@ -274,7 +274,12 @@ fn draw_pictures(
 
 /// Where the picture of `key` is cached: `None` for a file that's gone.
 fn cache_file(cache: &Path, (root, path): &Key) -> Option<PathBuf> {
-    let what = if root.as_os_str().is_empty() {
+    let what = if let Some(piece) = path.strip_prefix(look::STREET_PIECE) {
+        // A street kit piece: what it's made of, so a piece made
+        // differently in a newer engine is drawn again.
+        let fixture = axcenity_procedural::street_kit::make(piece)?;
+        format!("street piece\n{piece}\n{}", piece_summary(&fixture))
+    } else if root.as_os_str().is_empty() {
         // A built-in prop: its parts are the picture.
         let prop = PROPS.iter().find(|prop| prop.name == path)?;
         format!("prop\n{}\n{}", prop.name, prop.prefab)
@@ -290,6 +295,30 @@ fn cache_file(cache: &Path, (root, path): &Key) -> Option<PathBuf> {
     };
     let keyed = format!("{PICTURE_VERSION}\n{}\n{what}", env!("CARGO_PKG_VERSION"));
     Some(cache.join(format!("{:016x}.png", fnv1a(keyed.as_bytes()))))
+}
+
+/// What a street kit piece is made of, in short: each part's name, look
+/// and triangles (how many, and where their corners are on the whole), so
+/// a piece built differently has another picture.
+fn piece_summary(fixture: &axcenity_procedural::street_kit::Fixture) -> String {
+    let mut summary = String::new();
+    for part in &fixture.parts {
+        let corners = part.body.positions.iter().fold([0.0_f64; 3], |sum, p| {
+            [0, 1, 2].map(|axis| sum[axis] + f64::from(p[axis]))
+        });
+        summary.push_str(&format!(
+            "{} {:?} {:?} {} {} {:?} {:?}\n",
+            part.name,
+            part.material,
+            part.color,
+            part.body.positions.len(),
+            part.body.indices.len(),
+            corners.map(|sum| (sum * 1000.0).round()),
+            part.finish.as_ref().map(|finish| format!("{finish:?}")),
+        ));
+    }
+    summary.push_str(&format!("{:?}", fixture.lights));
+    summary
 }
 
 /// A 64-bit FNV-1a hash: stable across builds, unlike the standard

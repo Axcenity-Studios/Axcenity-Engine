@@ -1449,6 +1449,8 @@ impl EditorApp {
         self.update_plan_ghost();
         // What a Scatter Single click would place, or Fill's outline.
         self.update_scatter_ghost();
+        // What a click with a piece armed in the Place panel would place.
+        self.update_place_ghost();
         // Looking through a Camera, outside the Sequencer's preview (which
         // shows its own camera cut).
         let previewing = !self.playing()
@@ -1662,6 +1664,10 @@ impl EditorApp {
                                 .map(|tool| tool.first.map(|first| first.point)),
                             measure: self.measure_tool.as_ref().map(|tool| tool.view()),
                             light_place: (self.tool == Tool::Lighting).then_some(self.build.light),
+                            piece_place: self.placing.as_ref().map(|placing| {
+                                super::super::place_browser::item(placing.piece)
+                                    .map_or(placing.piece, |item| item.name())
+                            }),
                             pull: self.pull_tool.is_some(),
                             face_tool: self.face_tool.as_ref().map(|tool| tool.kind),
                             guide_tool: self.guide_tool,
