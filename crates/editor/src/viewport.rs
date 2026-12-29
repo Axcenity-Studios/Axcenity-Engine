@@ -1174,6 +1174,8 @@ pub struct Viewport {
     light_aim_at: Option<LightAim>,
     /// The terrain and spot a right click on grass opened its menu at.
     grass_menu_at: Option<(InstanceId, Vec3)>,
+    /// The grass menu was opened by a left click, which says why.
+    grass_menu_left: bool,
     /// The Floor Plan tools: the tool picked, its grid, what's being drawn.
     pub plan: floor_plan::PlanInput,
     /// What a click with the tool in use would make, see-through, as the
@@ -1407,6 +1409,7 @@ impl Viewport {
             light_handle_typing: None,
             light_aim_at: None,
             grass_menu_at: None,
+            grass_menu_left: false,
             plan: floor_plan::PlanInput::default(),
             ghost: ghost::GhostCache::default(),
             road_ghost: ghost::GhostCache::default(),
@@ -3307,7 +3310,7 @@ impl Viewport {
             None
         };
         let grass = if editing {
-            self.grass_menu(&response, &screen, world)
+            self.grass_menu(&response, &screen, world, assets, clicked.as_ref())
         } else {
             self.grass_menu_at = None;
             None

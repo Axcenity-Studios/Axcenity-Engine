@@ -2090,6 +2090,39 @@ mod water_emitter_and_joint_tests {
         assert!(hidden(&world, "FluidDrag") && hidden(&world, "WavePhysics"));
     }
 
+    /// A tree line shows Spacing first, under its own Tree line section,
+    /// not far down under Other (the plant walk, 2026-12-29), and Density
+    /// only once it fills its inside.
+    #[test]
+    fn a_tree_line_shows_its_spacing_first() {
+        let mut world = World::new();
+        let line = placed(&mut world, ClassName::SplineScatter);
+        let shown = shown_with_filter(&world, line, "");
+        let at = |text: &str| shown.iter().position(|t| t == text);
+        // A section's title has its icon before it.
+        let section = shown.iter().position(|t| t.ends_with("  Tree line"));
+        let (Some(section), Some(spacing)) = (section, at("Spacing")) else {
+            panic!("{shown:?}");
+        };
+        let other = shown.iter().any(|t| t.ends_with("  Other"));
+        assert!(spacing > section && !other, "{shown:?}");
+        for later in ["Models", "Size range", "Can collide"] {
+            assert!(
+                at(later).is_some_and(|row| row > spacing),
+                "{later}: {shown:?}"
+            );
+        }
+        assert!(at("Per 100 square units").is_none() && at("Trees moved").is_none());
+        world
+            .set_property(line, "FillInside", Value::Bool(true))
+            .unwrap();
+        let shown = shown_with_filter(&world, line, "");
+        assert!(
+            shown.iter().any(|t| t == "Per 100 square units"),
+            "{shown:?}"
+        );
+    }
+
     /// An emitter's size, color and transparency at birth and death are
     /// one row each; its Rate gives way to its Count as a sub-emitter, and
     /// bouncing shows while it collides.

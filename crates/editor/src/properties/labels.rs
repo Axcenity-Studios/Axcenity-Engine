@@ -155,6 +155,44 @@ pub const LAYOUTS: &[Layout] = &[
         ],
         advanced: &[],
     },
+    // A tree line or scatter along a spline: what people change most
+    // first (the plant walk, 2026-12-29: Spacing was under Other, below the
+    // bottom of a 1080p Properties panel).
+    Layout {
+        class: ClassName::SplineScatter,
+        sections: &[
+            (
+                tr_key("Tree line"),
+                &[
+                    ("Spacing", tr_key("Spacing")),
+                    ("Models", tr_key("Models")),
+                    ("ScaleRange", tr_key("Size range")),
+                    ("Offset", tr_key("Spread to the sides")),
+                    ("RotationRange", tr_key("Turn range")),
+                    ("Seed", tr_key("Seed")),
+                ],
+            ),
+            (
+                tr_key("Fill inside"),
+                &[
+                    ("FillInside", tr_key("Fill inside")),
+                    ("Density", tr_key("Per 100 square units")),
+                ],
+            ),
+            (
+                tr_key("Ground"),
+                &[
+                    ("AlignToSurface", tr_key("Stand up from the ground")),
+                    ("MaxSlope", tr_key("Steepest slope")),
+                    ("CanCollide", tr_key("Can collide")),
+                ],
+            ),
+        ],
+        advanced: &[
+            ("RemovedSpots", tr_key("Trees taken away")),
+            ("MovedSpots", tr_key("Trees moved")),
+        ],
+    },
     // A simulated rope (AP6) and its own model along it (custom mesh ropes).
     Layout {
         class: ClassName::Rope,

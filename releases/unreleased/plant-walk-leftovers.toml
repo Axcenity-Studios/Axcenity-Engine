@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "editor"
+title = "Plants under a forest canopy can be clicked, grass offers to thin it, and tree lines show Spacing first"
+details = "A plain click on a terrain's grass layer, which can't be picked blade by blade, now opens Thin grass here and Remove grass here where you clicked, also when the click lands on the leaf litter or moss a forest's grass grows among. A tree line's Properties start with Spacing and the other settings changed most. Dragging a plant's Size makes it 1.5 times bigger every 60 pixels, however big it is, and a small selected plant such as a grass clump gets a frame big enough to see. A click on the ground or a bush under a broad tree such as a Maple no longer selects the tree. A box round trees in a forest takes the trees, not the moss, ferns and leaf litter under them, and leaves anything buried in the ground, such as a sunk SpawnPoint."
+features = ["editor.properties", "editor.building-tools"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

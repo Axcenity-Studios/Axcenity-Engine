@@ -83,6 +83,55 @@ const GROUND_AREA: f32 = 256.0;
 /// the whole tree line, and Delete removed all three): a road or a
 /// spline's mesh, a spline something is made along, and a big flat part
 /// such as a base plate.
+/// Of the `plants` a box reached, those of a kind at least half as tall
+/// as the tallest kind there, each measured at its own size 1 so a young
+/// tree still counts as a tree: a box round trees takes the trees, not
+/// the moss, ferns and leaf litter under them, which in a forest are
+/// everywhere (the forest walk, 2026-12-29: a box round four trees in a
+/// Deciduous Forest took 68 plants); a box round bushes takes the bushes
+/// and plants near their height, and one over the floor alone takes the
+/// floor's plants.
+pub(super) fn tallest_kind(
+    world: &World,
+    assets: &Assets,
+    plants: Vec<axcenity_scene::PlantRef>,
+) -> Vec<axcenity_scene::PlantRef> {
+    let tall = |plant: &axcenity_scene::PlantRef| {
+        axcenity_scene::plant_box(world, assets, plant).map_or(0.0, |b| {
+            b.y_axis.truncate().length() / plant.instance.scale.max(0.01)
+        })
+    };
+    let heights: Vec<f32> = plants.iter().map(tall).collect();
+    let tallest = heights.iter().copied().fold(0.0, f32::max);
+    plants
+        .into_iter()
+        .zip(heights)
+        .filter(|(_, height)| *height >= tallest * 0.5)
+        .map(|(plant, _)| plant)
+        .collect()
+}
+
+/// Whether the part `id` is wholly under a terrain's ground where it
+/// stands: the top of its box below the ground there.
+fn buried(world: &World, id: InstanceId) -> bool {
+    let Some(instance) = world.get(id) else {
+        return false;
+    };
+    if instance.class() == ClassName::Terrain {
+        return false;
+    }
+    let Some(edges) = axcenity_scene::part_box_edges(world, id) else {
+        return false;
+    };
+    let corners = edges.iter().flat_map(|(a, b)| [*a, *b]);
+    let top = corners.clone().map(|c| c.y).fold(f32::MIN, f32::max);
+    let (count, sum) = corners.fold((0.0, Vec3::ZERO), |(n, s), c| (n + 1.0, s + c));
+    let middle = sum / count;
+    let from = Vec3::new(middle.x, top + 1000.0, middle.z);
+    axcenity_scene::terrain_hit(world, from, Vec3::NEG_Y, &[])
+        .is_some_and(|(_, distance, _)| from.y - distance > top)
+}
+
 pub(super) fn ground_like(world: &World, id: InstanceId) -> bool {
     let Some(instance) = world.get(id) else {
         return false;
@@ -371,6 +420,13 @@ impl Viewport {
                 .all(|&(other, there)| other != spline || in_area(there))
         };
         for part in touched {
+            // Something buried in a terrain's ground (a SpawnPoint sunk
+            // into it) can't be seen, so a box over the ground leaves it
+            // (the forest walk, 2026-12-29: a box round four trees took
+            // the SpawnPoint and Delete removed it).
+            if buried(world, part) {
+                continue;
+            }
             // One tree of a line stands for itself.
             if super::scatter_of(world, part).is_some() {
                 if filter.allows(BoxKind::Plants)
@@ -445,9 +501,20 @@ impl Viewport {
             area.left_bottom(),
         ]
         .map(|corner| screen.ray(corner));
-        axcenity_scene::plants_in_screen_box(world, assets, corners, self.box_filter.whole, |id| {
-            self.unpickable(world, id)
-        })
+        let plants = axcenity_scene::plants_in_screen_box(
+            world,
+            assets,
+            corners,
+            self.box_filter.whole,
+            |id| self.unpickable(world, id),
+        );
+        // Remove an area clears all of it; a selection box takes the
+        // tallest kind it reaches.
+        if self.box_grass {
+            plants
+        } else {
+            tallest_kind(world, assets, plants)
+        }
     }
 
     /// The parts a box must hold for `id` to be wholly inside: itself if
