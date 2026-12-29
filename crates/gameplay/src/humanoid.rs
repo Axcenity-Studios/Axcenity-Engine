@@ -1269,6 +1269,17 @@ impl Humanoids {
                     Some(SLIDE_END)
                 } else if local_intent.is_some()
                     && !wants
+                    && crouched
+                    && (slid || playing == Some(Some("Crouch")))
+                    && has("Crouch")
+                {
+                    // Ending crouched, it settles straight into the crouch
+                    // and stays, with no key held, while the slide still
+                    // creeps: through a crouched walk for those few frames,
+                    // the blend started over and jumped.
+                    Some("Crouch")
+                } else if local_intent.is_some()
+                    && !wants
                     && !crouched
                     && (stopping || (jogging && ahead && !backing && has(JOG_STOP)))
                 {
@@ -1339,8 +1350,12 @@ impl Humanoids {
                 // The ground is met at once: a landing blends in faster
                 // than the Animator's own quarter second. Moving again
                 // cuts a stop short as quickly.
-                blend: (name == LAND || matches!(playing, Some(Some(JOG_STOP | SLIDE_END))))
-                    .then_some(LAND_BLEND),
+                blend: if playing == Some(Some(SLIDE_START)) && name == "Crouch" {
+                    Some(SLIDE_SETTLE)
+                } else {
+                    (name == LAND || matches!(playing, Some(Some(JOG_STOP | SLIDE_END))))
+                        .then_some(LAND_BLEND)
+                },
             });
         }
     }
@@ -1368,6 +1383,9 @@ pub const SPEED_PARAMETER: &str = "Speed";
 const SPEED_EASE: f32 = 0.1;
 /// How long the fall blends into the landing, in seconds.
 const LAND_BLEND: f64 = 0.1;
+/// How long a slide that ends crouched blends into the crouch, in seconds:
+/// the body comes up off the floor onto its feet, further than a step.
+const SLIDE_SETTLE: f64 = 0.45;
 /// Eased speed below which a remote character returns to Idle (prevents
 /// single-frame network stalls from flickering Walk -> Idle while still
 /// settling to Idle smoothly after stopping).

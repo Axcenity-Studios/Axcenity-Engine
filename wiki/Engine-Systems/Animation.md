@@ -26,7 +26,7 @@ flowchart LR
     R1[runner per animated thing] --> R2[state machine: transitions,<br/>blend tree / blend space, layers]
     R2 --> R3[AnimationTracks and played Animations<br/>over it, latest start wins]
     R3 --> RS["LiveIdentity::settle: the identity's<br/>bone changes (Model::settle if baked);<br/>then body sliders"]
-    RS --> R4[IKControls, FootPlacement<br/>via character::foot_ground;<br/>controls reaching into a Tool wait]
+    RS --> R4[floor.rs: a slide's hands and feet on the floor;<br/>IKControls, FootPlacement<br/>via character::foot_ground;<br/>controls reaching into a Tool wait]
     R4 --> R5[ragdoll pose override, blend back]
     R5 --> R6["twist.rs: twist and helper bones<br/>turned by name, last"]
     R6 --> R7["correctives.rs: pose-driven shapes<br/>set on the posed skin"]
