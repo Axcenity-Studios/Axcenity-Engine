@@ -50,6 +50,21 @@ impl ShadingKind {
         Self::Foliage,
     ];
 
+    /// Which of the kinds waiting for their own pipelines the background
+    /// builds first (lowest first). Leaves come first: lit as standard
+    /// they lose the light through them, and a forest of them is most of a
+    /// view. Then skin, which is in every character's face.
+    pub(super) fn build_rank(self) -> u8 {
+        match self {
+            Self::Standard => 0,
+            Self::Foliage => 1,
+            Self::Skin => 2,
+            Self::Hair => 3,
+            Self::Cloth => 4,
+            Self::Toon => 5,
+        }
+    }
+
     /// The kind `lit_pixel` lights a material of `shading` as: the same
     /// tests in the same order. On a phone every kind is lit as standard
     /// (`gpu::PHONE_SHADERS` cuts the rest out), so there's one.
@@ -306,6 +321,19 @@ struct Queue {
     closed: bool,
 }
 
+impl Queue {
+    /// The next to build: the urgent before the quiet, and of those the
+    /// kind that shows most first ([`ShadingKind::build_rank`]), in the
+    /// order they came.
+    fn next(&mut self) -> Option<(ShadingKind, LitSlot)> {
+        let first = |queue: &mut std::collections::VecDeque<(ShadingKind, LitSlot)>| {
+            let at = (0..queue.len()).min_by_key(|&at| queue[at].0.build_rank())?;
+            queue.remove(at)
+        };
+        first(&mut self.urgent).or_else(|| first(&mut self.quiet))
+    }
+}
+
 type SharedQueue = std::sync::Arc<(std::sync::Mutex<Queue>, std::sync::Condvar)>;
 
 /// The thread that builds pipelines in the background, and what's queued
@@ -413,11 +441,7 @@ fn build_in_background(
                 if waiting.closed {
                     return;
                 }
-                if let Some(next) = waiting
-                    .urgent
-                    .pop_front()
-                    .or_else(|| waiting.quiet.pop_front())
-                {
+                if let Some(next) = waiting.next() {
                     break (next.0, next.1, waiting.samples);
                 }
                 waiting = queue
@@ -803,6 +827,39 @@ mod tests {
     use super::*;
     use std::collections::HashMap;
     use wgpu::naga;
+
+    #[test]
+    fn the_background_builds_the_urgent_first_and_leaves_then_skin_before_the_rest() {
+        let mut queue = Queue::default();
+        let opaque = LitSlot::Opaque;
+        queue
+            .quiet
+            .push_back((ShadingKind::Foliage, LitSlot::Capped));
+        for kind in [
+            ShadingKind::Toon,
+            ShadingKind::Cloth,
+            ShadingKind::Skin,
+            ShadingKind::Hair,
+            ShadingKind::Foliage,
+        ] {
+            queue.urgent.push_back((kind, opaque));
+        }
+        queue.urgent.push_back((ShadingKind::Skin, LitSlot::Capped));
+        let order: Vec<_> = std::iter::from_fn(|| queue.next()).collect();
+        assert_eq!(
+            order,
+            [
+                (ShadingKind::Foliage, opaque),
+                (ShadingKind::Skin, opaque),
+                (ShadingKind::Skin, LitSlot::Capped),
+                (ShadingKind::Hair, opaque),
+                (ShadingKind::Cloth, opaque),
+                (ShadingKind::Toon, opaque),
+                // A quiet one only once nothing urgent waits.
+                (ShadingKind::Foliage, LitSlot::Capped),
+            ]
+        );
+    }
 
     /// The expressions `function` comes to once every function it calls
     /// is copied in where it's called, as a GPU's compiler does (`memo`

@@ -14,6 +14,13 @@ A hook keeps the elbow bent near a right angle at shoulder height and
 swings the fist across by turning the whole body, the rear heel turned up
 and out; the other hand stays at the chin.
 
+Version 2 (2026-12-29, Paul found the fighting stiff): measured, every
+part of a punch started and peaked on the same frame and the fist held
+at full reach. A real punch goes up the body one part after another: the
+hips lead, the chest follows (and turns on a little past the blow, then
+settles back), and the fist comes last, staying out through the blow's
+window while the body turns on, then easing back.
+
 Each take is made at `RATE` keys a second from curves (seconds, value):
 how far the punching hand is out (`OUT`), the hips' and chest's turns about
 the upright (`HIPS`, `CHEST`, degrees: positive turns the right side
@@ -48,7 +55,7 @@ from posture import about, matrix_quat, quat_matrix  # noqa: E402
 from vault import curve, place_of, turn_world, two_bone  # noqa: E402
 
 ANIMATIONS = "HumanoidAnimations.glb"
-MARK, VERSION = "axcenity_punches", 1
+MARK, VERSION = "axcenity_punches", 2
 STANCE = "FightStance"
 #: Whose fist the punches close to.
 FIST = ("PunchJab", 0.0)
@@ -74,23 +81,23 @@ PUNCHES = {
     "BoxingJab": {
         "side": "Left",
         "length": 0.5,
-        "OUT": ((0.0, 0.0), (0.03, 0.04), (0.11, 1.0), (0.15, 1.0), (0.30, 0.0), (0.5, 0.0)),
-        "HIPS": ((0.0, 0.0), (0.11, -8.0), (0.15, -8.0), (0.32, 0.0), (0.5, 0.0)),
-        "CHEST": ((0.0, 0.0), (0.11, -14.0), (0.15, -14.0), (0.32, 0.0), (0.5, 0.0)),
-        "AHEAD": ((0.0, 0.0), (0.11, 0.03), (0.15, 0.03), (0.32, 0.0), (0.5, 0.0)),
-        "HEEL": ((0.0, 0.0), (0.11, 12.0), (0.16, 12.0), (0.32, 0.0), (0.5, 0.0)),
+        "OUT": ((0.0, 0.0), (0.04, 0.05), (0.11, 1.0), (0.15, 1.0), (0.2, 0.72), (0.3, 0.0), (0.5, 0.0)),
+        "HIPS": ((0.0, 0.0), (0.07, -7.0), (0.13, -9.5), (0.18, -8.0), (0.34, 0.0), (0.5, 0.0)),
+        "CHEST": ((0.0, 0.0), (0.025, -0.5), (0.1, -13.0), (0.145, -16.5), (0.19, -14.0), (0.36, 0.0), (0.5, 0.0)),
+        "AHEAD": ((0.0, 0.0), (0.08, 0.025), (0.13, 0.035), (0.18, 0.03), (0.34, 0.0), (0.5, 0.0)),
+        "HEEL": ((0.0, 0.0), (0.08, 10.0), (0.14, 13.0), (0.18, 12.0), (0.34, 0.0), (0.5, 0.0)),
         "PIVOT": ((0.0, 0.0), (0.5, 0.0)),
         "COVER": ((0.0, 0.0), (0.06, 1.0), (0.2, 1.0), (0.36, 0.0), (0.5, 0.0)),
     },
     "BoxingCross": {
         "side": "Right",
         "length": 0.6,
-        "OUT": ((0.0, 0.0), (0.05, 0.04), (0.15, 1.0), (0.2, 1.0), (0.38, 0.0), (0.6, 0.0)),
-        "HIPS": ((0.0, 0.0), (0.15, 32.0), (0.2, 32.0), (0.42, 0.0), (0.6, 0.0)),
-        "CHEST": ((0.0, 0.0), (0.15, 24.0), (0.2, 24.0), (0.42, 0.0), (0.6, 0.0)),
-        "AHEAD": ((0.0, 0.0), (0.15, 0.06), (0.2, 0.06), (0.42, 0.0), (0.6, 0.0)),
-        "HEEL": ((0.0, 0.0), (0.15, 32.0), (0.22, 32.0), (0.42, 0.0), (0.6, 0.0)),
-        "PIVOT": ((0.0, 0.0), (0.15, 25.0), (0.22, 25.0), (0.42, 0.0), (0.6, 0.0)),
+        "OUT": ((0.0, 0.0), (0.06, 0.05), (0.15, 1.0), (0.19, 1.0), (0.25, 0.7), (0.36, 0.0), (0.6, 0.0)),
+        "HIPS": ((0.0, 0.0), (0.1, 27.0), (0.17, 35.0), (0.23, 32.0), (0.44, 0.0), (0.6, 0.0)),
+        "CHEST": ((0.0, 0.0), (0.03, 1.0), (0.13, 21.0), (0.185, 28.0), (0.24, 24.5), (0.46, 0.0), (0.6, 0.0)),
+        "AHEAD": ((0.0, 0.0), (0.11, 0.05), (0.17, 0.07), (0.23, 0.06), (0.44, 0.0), (0.6, 0.0)),
+        "HEEL": ((0.0, 0.0), (0.11, 29.0), (0.18, 33.0), (0.24, 32.0), (0.44, 0.0), (0.6, 0.0)),
+        "PIVOT": ((0.0, 0.0), (0.11, 23.0), (0.18, 26.0), (0.24, 25.0), (0.44, 0.0), (0.6, 0.0)),
         "COVER": ((0.0, 0.0), (0.1, 1.0), (0.3, 1.0), (0.45, 0.0), (0.6, 0.0)),
     },
     "BoxingHook": {
@@ -98,8 +105,8 @@ PUNCHES = {
         "length": 0.65,
         "hook": True,
         "OUT": ((0.0, 0.0), (0.1, 1.0), (0.3, 1.0), (0.48, 0.0), (0.65, 0.0)),
-        "HIPS": ((0.0, 0.0), (0.09, -8.0), (0.22, 26.0), (0.28, 31.0), (0.5, 0.0), (0.65, 0.0)),
-        "CHEST": ((0.0, 0.0), (0.09, -6.0), (0.22, 20.0), (0.28, 25.0), (0.5, 0.0), (0.65, 0.0)),
+        "HIPS": ((0.0, 0.0), (0.08, -8.0), (0.18, 22.0), (0.25, 33.0), (0.31, 30.0), (0.5, 0.0), (0.65, 0.0)),
+        "CHEST": ((0.0, 0.0), (0.1, -7.0), (0.21, 19.0), (0.28, 28.0), (0.33, 25.0), (0.52, 0.0), (0.65, 0.0)),
         "AHEAD": ((0.0, 0.0), (0.22, 0.03), (0.28, 0.03), (0.5, 0.0), (0.65, 0.0)),
         "HEEL": ((0.0, 0.0), (0.09, 0.0), (0.22, 30.0), (0.3, 30.0), (0.5, 0.0), (0.65, 0.0)),
         "PIVOT": ((0.0, 0.0), (0.09, 0.0), (0.22, 30.0), (0.3, 30.0), (0.5, 0.0), (0.65, 0.0)),

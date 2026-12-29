@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "terrain"
+title = "Adding a station near a track's end works, or says why"
+details = "Clicking the track to add a station close to its end did nothing. The station now goes as near the click as it fits, a track too short for the line's trains offers shorter trains in the same click, and a click that can't add a station says why."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"
