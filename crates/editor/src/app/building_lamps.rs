@@ -1,10 +1,10 @@
 //! Lamps for a building, where people look for a light: the ribbon's
-//! Lights menu and search list a ceiling lamp (hung in a room) and a wall
-//! lamp (a lantern on an outside wall) beside Point Light. Each one picks
+//! Lights menu and search list a Ceiling Light (hung in a room) and a Wall
+//! Lantern (on an outside wall) beside Point Light. Each one picks
 //! the Floor Plan tool that makes it (Ceiling Light, or Wall Fixture with
 //! the lantern) on the floor plan the view is on, so placing it works the
 //! way the tool does. A Point Light that lands on a floor plan's roof
-//! offers the ceiling lamp instead.
+//! offers the Ceiling Light instead.
 
 use axcenity_locale::{tr, tr_key};
 use axcenity_procedural::floor_plan::{CeilingKind, FixtureKind};
@@ -27,8 +27,8 @@ impl Lamp {
     /// Its name on the menu and in search (English; shown through `tr`).
     pub(crate) fn label(self) -> &'static str {
         match self {
-            Lamp::Ceiling => tr_key("Ceiling lamp"),
-            Lamp::Wall => tr_key("Wall lamp"),
+            Lamp::Ceiling => tr_key("Ceiling Light"),
+            Lamp::Wall => tr_key("Wall Lantern"),
         }
     }
 
@@ -45,7 +45,7 @@ impl Lamp {
         match self {
             Lamp::Ceiling => tr_key(
                 "Click inside a room of the floor plan you're looking at to hang a ceiling \
-                 lamp there. It shines a warm light from dusk to dawn.",
+                 light there. It shines a warm light from dusk to dawn.",
             ),
             Lamp::Wall => tr_key(
                 "Click a wall of the floor plan you're looking at to put a lantern on its \
@@ -60,7 +60,7 @@ impl Lamp {
             Lamp::Ceiling => &[
                 "Lamp",
                 "Light",
-                "Ceiling Light",
+                "Ceiling lamp",
                 "Room light",
                 "Flush Light",
                 "Pendant Light",
@@ -68,7 +68,7 @@ impl Lamp {
             Lamp::Wall => &[
                 "Lamp",
                 "Light",
-                "Wall Lantern",
+                "Wall lamp",
                 "Wall Sconce",
                 "Porch light",
                 "Outside light",
@@ -98,7 +98,7 @@ fn index_of<T: PartialEq>(all: &[T], kind: T) -> usize {
 
 /// Why a lamp can't be placed now: there's no floor plan to put it in.
 pub(crate) const NO_PLAN: &str = tr_key(
-    "Ceiling lamps hang in a floor plan's rooms, wall lamps on its walls. Draw one with Floor Plan first.",
+    "Ceiling lights hang in a floor plan's rooms, wall lanterns on its walls. Draw one with Floor Plan first.",
 );
 
 impl EditorApp {
@@ -211,10 +211,10 @@ impl EditorApp {
         self.toasts.offer = Some(crate::toast::Offer {
             action: crate::toast::OfferAction::CeilingLamp { light, plan },
             text: axcenity_locale::tr_args(
-                "The light is on the roof of {house}. To light a room, hang a ceiling lamp in it instead.",
+                "The light is on the roof of {house}. To light a room, hang a ceiling light in it instead.",
                 &[("house", &house)],
             ),
-            button: tr("Ceiling lamp").to_owned(),
+            button: tr("Ceiling Light").to_owned(),
             decline: Some(tr("Keep it on the roof").to_owned()),
         });
     }

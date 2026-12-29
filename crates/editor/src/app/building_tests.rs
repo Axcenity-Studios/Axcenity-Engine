@@ -69,6 +69,42 @@ fn quick_building_steps_the_camera_back_to_see_the_whole_building() {
 }
 
 #[test]
+fn quick_building_lands_beside_a_road_the_view_is_on_not_over_it() {
+    use axcenity_render::glam::Vec3;
+    let mut app = EditorApp::new(None);
+    // A baseplate with an 8-unit road strip on it running away from the
+    // camera, right where it looks.
+    let workspace = app.world.workspace();
+    for (position, size) in [
+        (
+            Vector3::new(0.0, -0.5, 0.0),
+            Vector3::new(512.0, 1.0, 512.0),
+        ),
+        (Vector3::new(0.0, 0.5, 0.0), Vector3::new(8.0, 1.0, 300.0)),
+    ] {
+        let part = app.world.create(ClassName::Part).unwrap();
+        for (name, value) in [("Position", position), ("Size", size)] {
+            app.world
+                .set_property(part, name, Value::Vector3(value))
+                .unwrap();
+        }
+        app.world
+            .set_property(part, "Anchored", Value::Bool(true))
+            .unwrap();
+        app.world.set_parent(part, Some(workspace)).unwrap();
+    }
+    app.viewport
+        .look_at(Vec3::new(0.0, 60.0, 80.0), Vec3::new(0.0, 0.0, 0.0));
+    let building = inserted(&mut app, Insertable::BuildingGenerator, None);
+    let Some(Value::Vector3(at)) = app.world.get(building).unwrap().property("Position") else {
+        panic!("no Position");
+    };
+    // Its 24-unit-wide footprint clear of the road's 8, both sides.
+    assert!(at.x.abs() >= 4.0 + 12.0, "over the road: {at:?}");
+    assert!(at.x.abs() < 60.0 && at.z.abs() < 60.0, "far off: {at:?}");
+}
+
+#[test]
 fn a_building_inserted_in_a_selected_spline_uses_its_points_as_corners() {
     let mut app = EditorApp::new(None);
     let spline = inserted(&mut app, Insertable::Spline, None);

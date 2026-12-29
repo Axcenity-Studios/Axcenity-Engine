@@ -21,6 +21,11 @@ pub(super) const MAX_PLANT_BOXES: usize = 400;
 pub struct PlantDrag {
     /// The plant the drag started on, as it was then.
     pub grabbed: PlantRef,
+    /// Where on its terrain's ground the mouse was when the drag began.
+    /// The plants move as far as the mouse has gone from here, so a tree
+    /// grabbed by its crown doesn't first jump to put its foot under the
+    /// mouse.
+    pub from: Vec3,
     /// Where on its terrain's ground the mouse is now (world units).
     pub to: Vec3,
     /// True on the frame the button is let go, which ends the undo step.
@@ -86,9 +91,12 @@ impl Viewport {
             && !ui.input(|input| input.modifiers.alt)
             && let Some(plant) = grab
         {
-            self.plant_grab = Some(plant);
+            let from = ui
+                .input(|input| input.pointer.press_origin())
+                .and_then(|at| ground_point(world, plant.terrain, screen.ray(at)));
+            self.plant_grab = Some((plant, from));
         }
-        let Some(grabbed) = self.plant_grab.clone() else {
+        let Some((grabbed, from)) = self.plant_grab.clone() else {
             return (false, None);
         };
         let (down, escape) = ui.input(|input| {
@@ -104,13 +112,25 @@ impl Viewport {
         if let Some(to) = to {
             self.plant_last = Some(to);
         }
+        // Pressed where no ground is under the mouse: the drag goes from
+        // the first ground it finds.
+        let from = from.or(to);
+        if let Some((_, start @ None)) = &mut self.plant_grab {
+            *start = from;
+        }
         let done = !down || escape;
         if done {
             self.plant_grab = None;
             self.plant_last = None;
         }
         ui.ctx().request_repaint();
-        (true, to.map(|to| PlantDrag { grabbed, to, done }))
+        let drag = to.zip(from).map(|(to, from)| PlantDrag {
+            grabbed,
+            from,
+            to,
+            done,
+        });
+        (true, drag)
     }
 }
 

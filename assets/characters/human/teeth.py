@@ -32,6 +32,14 @@ What is left changes only materials, in plain Python:
   of the cheek), and under the studio's light 0.97 of the cheek (0.79)
   without going yellow.
 - **The tongue rougher and redder** (`TONGUE_ROUGHNESS`, `TONGUE_SHADE`).
+- **The mouth's shade** (`MOUTH_SHADE`, version 9): the teeth (and their
+  gums) and the tongue are marked `axcenity_mouth_shade`, so the engine
+  darkens them the deeper they lie behind the front teeth, as the lips
+  and cheeks keep the light out (`docs/rendering/skin.md`): the front
+  teeth as bright as they are, the side teeth by the mouth's corners
+  darker (in the smiles they read as a full ring of lower teeth, like
+  dentures, beside Paul's photographs: the coordinator, 2026-12-29). The
+  teeth's mesh and map are not touched for it.
 
 It writes `HumanParts.glb` in place and marks it (`extras.axcenity_teeth`
 on the armature). Setting a material twice gives the same material, and
@@ -61,7 +69,8 @@ MARK = "axcenity_teeth"
 #: Version 6 (2026-12-26): MakeHuman's own teeth, materials only.
 #: Version 7 (2026-12-28, withdrawn): their map's shading lighter.
 #: Version 8 (2026-12-29): ivory, and their map lighter.
-VERSION = 8
+#: Version 9 (2026-12-29): the mouth's shade on the teeth and tongue.
+VERSION = 9
 #: The teeth's base colour factor, in linear light: (1, 0.94, 0.90) in
 #: sRGB (version 6: (1, 0.96, 0.91)).
 ENAMEL_TINT = (1.0, 0.879, 0.794)
@@ -79,6 +88,19 @@ TONGUE_ROUGHNESS = 0.7
 #: The tongue's colour, a factor on its map: at 0.6 grey it read lavender
 #: in the mouth's light; a real tongue in the mouth's shadow reads dark red.
 TONGUE_SHADE = (0.8, 0.5, 0.5)
+#: The mouth's shade, in metres behind the front teeth's front: as bright
+#: as they are to `from` (the four front teeth's faces lie within 8 mm,
+#: the canines' 7 to 15 mm, the side teeth's by the corners 10 to 30 mm),
+#: then darker, to `darkest` of the light from `to` on. (0.15 from 10 to
+#: 32 mm left the side teeth by the corners grey walls in the engine.)
+MOUTH_SHADE = {"darkest": 0.1, "from": 0.008, "to": 0.025}
+#: The tongue's, from its own tip: a character is put together from the
+#: parts of `HumanParts.glb`, each its own model, so the tongue's front is
+#: its tip (10 mm behind the front teeth's). With the teeth's values its
+#: top between the rows read pink where the photographs show a dark gap,
+#: and still pink from 4 to 18 mm, the part that shows lying 0 to 12 mm
+#: behind its tip.
+TONGUE_MOUTH_SHADE = {"darkest": 0.06, "from": 0.0, "to": 0.012}
 
 
 def material_of(model, mesh_name):
@@ -150,9 +172,13 @@ def main():
     tongue = material_of(model, "Tongue")
     tongue["roughnessFactor"] = TONGUE_ROUGHNESS
     tongue["baseColorFactor"] = [*TONGUE_SHADE, 1.0]
+    for name, shade in (("Teeth", MOUTH_SHADE), ("Tongue", TONGUE_MOUTH_SHADE)):
+        mesh = next(m for m in model.json["meshes"] if m.get("name") == name)
+        material = model.json["materials"][mesh["primitives"][0]["material"]]
+        material.setdefault("extras", {})["axcenity_mouth_shade"] = dict(shade)
     armature(model).setdefault("extras", {})[MARK] = VERSION
     model.write(path)
-    print(f"Teeth: MakeHuman's own, enamel tinted {ENAMEL_TINT}, lightened {ENAMEL_GAIN} keeping {ENAMEL_SHADING_KEPT} of its shading; tongue roughness {TONGUE_ROUGHNESS}, shade {TONGUE_SHADE}")
+    print(f"Teeth: MakeHuman's own, enamel tinted {ENAMEL_TINT}, lightened {ENAMEL_GAIN} keeping {ENAMEL_SHADING_KEPT} of its shading; tongue roughness {TONGUE_ROUGHNESS}, shade {TONGUE_SHADE}; mouth shade {MOUTH_SHADE}, tongue {TONGUE_MOUTH_SHADE}")
 
 
 if __name__ == "__main__":

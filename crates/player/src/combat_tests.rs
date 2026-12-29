@@ -960,3 +960,108 @@ fn a_boxer_steps_in_to_jab_and_back_out_and_the_one_struck_gives_ground() {
         "it stepped back out: {nearest} to {after} (stood {before})"
     );
 }
+
+impl Game {
+    /// Sets who fights with `name`'s Fighter, and how well.
+    fn controlled_by(&mut self, name: &str, control: &str, skill: f64) {
+        let fighter = self
+            .world
+            .find_first_child(self.character(name), "Fighter")
+            .unwrap();
+        self.world
+            .set_property(
+                fighter,
+                "ControlledBy",
+                Value::EnumItem(axcenity_core::EnumItem {
+                    enum_name: "FighterControl".to_owned(),
+                    item: control.to_owned(),
+                }),
+            )
+            .unwrap();
+        self.world
+            .set_property(fighter, "Skill", Value::Number(skill))
+            .unwrap();
+    }
+
+    fn gap(&self) -> f32 {
+        let (a, t) = (self.root("Attacker"), self.root("Target"));
+        (a.x - t.x).hypot(a.z - t.z)
+    }
+}
+
+/// A Fighter the computer controls, with no script: it walks up to the
+/// one standing still, keeps about a jab's reach away, attacks and hurts
+/// it. The other, controlled by nothing, never swings back.
+#[test]
+fn a_computer_fighter_walks_up_circles_and_attacks_with_no_script() {
+    let mut game = Game::new("computer", 12.0, true);
+    game.controlled_by("Target", "Computer", 0.5);
+    game.controlled_by("Attacker", "Nothing", 0.5);
+    let start = game.gap();
+    let mut nearest = start;
+    let mut attacked = false;
+    let mut moved_round = 0.0f32;
+    let mut last = game.root("Target");
+    for frame in 0..(60 * 9) {
+        game.frames(1);
+        nearest = nearest.min(game.gap());
+        attacked |= game.fighter_state("Target") == "Attacking";
+        assert_ne!(game.fighter_state("Attacker"), "Attacking");
+        let now = game.root("Target");
+        if frame > 60 * 4 {
+            moved_round += (now.x - last.x).abs();
+        }
+        last = now;
+    }
+    assert!(nearest < 4.5, "it closed in from {start} to {nearest}");
+    assert!(attacked, "it attacked");
+    assert!(game.health("Attacker") < 100.0, "it landed a blow");
+    assert!(moved_round > 1.0, "it circled: {moved_round} across");
+    let gap = game.gap();
+    assert!((2.0..6.0).contains(&gap), "it keeps its distance: {gap}");
+}
+
+/// Two computer fighters on their own fight each other; neither is taken
+/// as the player's character.
+#[test]
+fn two_computer_fighters_fight_each_other_and_neither_is_the_players() {
+    let mut game = Game::new("computers", 8.0, true);
+    game.controlled_by("Target", "Computer", 1.0);
+    game.controlled_by("Attacker", "Computer", 1.0);
+    assert_eq!(axcenity_character::player_character(&game.world), None);
+    game.frames(60 * 10);
+    assert!(game.health("Attacker") < 100.0, "the Attacker was struck");
+    assert!(game.health("Target") < 100.0, "the Target was struck");
+}
+
+/// A hard computer fighter throws more blows than an easy one in the
+/// same time.
+#[test]
+fn a_hard_computer_fighter_attacks_more_often_than_an_easy_one() {
+    let attacks = |skill: f64| {
+        let mut game = Game::new(&format!("skill-{skill}"), 4.0, true);
+        game.controlled_by("Target", "Computer", skill);
+        game.controlled_by("Attacker", "Nothing", 0.5);
+        let health = game
+            .world
+            .find_first_child(game.character("Attacker"), "Health")
+            .unwrap();
+        game.world
+            .set_property(health, "MaxHealth", Value::Number(10000.0))
+            .unwrap();
+        game.world
+            .set_property(health, "Health", Value::Number(10000.0))
+            .unwrap();
+        let mut count = 0;
+        let mut was = false;
+        for _ in 0..(60 * 12) {
+            game.frames(1);
+            let now = game.fighter_state("Target") == "Attacking";
+            count += usize::from(now && !was);
+            was = now;
+        }
+        count
+    };
+    let (easy, hard) = (attacks(0.0), attacks(1.0));
+    assert!(hard > easy, "easy {easy}, hard {hard}");
+}

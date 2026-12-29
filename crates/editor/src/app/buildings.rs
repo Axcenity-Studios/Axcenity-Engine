@@ -9,6 +9,11 @@ use axcenity_core::{ClassName, InstanceId, Value, Vector3};
 use super::EditorApp;
 use crate::tree::Insertable;
 
+/// Room kept clear round a new building's footprint, in units.
+const BUILDING_ROOM: f32 = 2.0;
+/// How far, in building widths, a new building looks for open ground.
+const BUILDING_REACH: f32 = 3.0;
+
 impl EditorApp {
     /// Insert > Building: into the Spline `near` is (or is a point of),
     /// whose points are then its corners, or standing free in front of the
@@ -41,6 +46,17 @@ impl EditorApp {
         let spot = crate::spawning::Spot {
             normal: axcenity_render::glam::Vec3::Y,
             ..spot
+        };
+        // Onto open ground near there, with room round it, not over a
+        // road or among trees (the walk's awkward spot, 2026-12-29).
+        let spot = match crate::spawning::open_ground_for(
+            &self.world,
+            spot.point,
+            axcenity_render::glam::Vec2::new(size.x, size.z) + BUILDING_ROOM * 2.0,
+            BUILDING_REACH * size.x.max(size.z),
+        ) {
+            Some(point) if !spot.floating => crate::spawning::Spot { point, ..spot },
+            _ => spot,
         };
         let at = crate::spawning::center(spot, size, tidy);
         self.insert_named(

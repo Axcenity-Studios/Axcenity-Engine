@@ -431,6 +431,170 @@ fn a_grass_strip_is_the_ground_with_no_strip_laid() {
     assert!((inner - (10.0 + CURB_WIDTH + 4.0)).abs() < 0.01, "{inner}");
 }
 
+/// Each pad's points: the pads of one piece split where they lie apart
+/// (more than 0.4 units from any point of another).
+fn pads_apart(points: &[Vec3]) -> Vec<Vec<Vec3>> {
+    let flat = |q: Vec3| glam::Vec2::new(q.x, q.z);
+    let mut group: Vec<usize> = (0..points.len()).collect();
+    fn root(group: &mut [usize], mut i: usize) -> usize {
+        while group[i] != i {
+            group[i] = group[group[i]];
+            i = group[i];
+        }
+        i
+    }
+    for i in 0..points.len() {
+        for j in i + 1..points.len() {
+            if flat(points[i]).distance(flat(points[j])) < 0.4 {
+                let (a, b) = (root(&mut group, i), root(&mut group, j));
+                group[a] = b;
+            }
+        }
+    }
+    let mut pads: std::collections::BTreeMap<usize, Vec<Vec3>> = Default::default();
+    for (i, &p) in points.iter().enumerate() {
+        let r = root(&mut group, i);
+        pads.entry(r).or_default().push(p);
+    }
+    pads.into_values().collect()
+}
+
+#[test]
+fn each_end_of_each_crosswalk_gets_a_ramp_and_pad_facing_it() {
+    let mut world = World::new();
+    let assets = Assets::new(std::env::temp_dir());
+    let (major, minor) = tee(&mut world);
+    for road in [major, minor] {
+        set(&mut world, road, "Crosswalks", Value::Bool(true));
+    }
+    let mut generators = Generators::default();
+    let problems = generators.update(&mut world, &assets);
+    assert!(problems.is_empty(), "{problems:?}");
+    // The street's crosswalk runs 1 to 9.6 units out from the avenue's
+    // edge (z 15): a pad at each end, round each corner's arc, within the
+    // crosswalk, not at the corners' middles across both crossings
+    // (2026-12-29).
+    let minor_pads = pads_apart(&corners(
+        &world,
+        &assets,
+        child(&world, minor, "TactilePads").expect("the street's pads"),
+    ));
+    let centres = |pads: &[Vec<Vec3>]| -> Vec<Vec3> {
+        pads.iter()
+            .map(|pad| pad.iter().fold(Vec3::ZERO, |sum, p| sum + *p) / pad.len() as f32)
+            .collect()
+    };
+    assert_eq!(
+        minor_pads.len(),
+        2,
+        "one at each end of the street's crosswalk: {:?}",
+        centres(&minor_pads)
+    );
+    for pad in &minor_pads {
+        assert!(
+            pad.iter().all(|p| p.z > 16.0 && p.z < 24.6),
+            "within its crosswalk"
+        );
+        assert!(pad.iter().all(|p| p.x.abs() > 10.0), "behind the curb");
+    }
+    // The avenue's crosswalks, one each side of the street's mouth just
+    // past its corners, and across from it: a pad at each end of each,
+    // on the avenue's straight curbs, within its crosswalk.
+    let major_pads = pads_apart(&corners(
+        &world,
+        &assets,
+        child(&world, major, "TactilePads").expect("the avenue's pads"),
+    ));
+    let middles: Vec<Vec3> = major_pads
+        .iter()
+        .map(|pad| pad.iter().fold(Vec3::ZERO, |sum, p| sum + *p) / pad.len() as f32)
+        .collect();
+    assert_eq!(
+        major_pads.len(),
+        4,
+        "two crosswalks, a pad at each end: {middles:?}"
+    );
+    for pad in &major_pads {
+        let across = pad.iter().map(|p| p.z.abs());
+        assert!(
+            across
+                .clone()
+                .all(|z| z > 15.0 + CURB_WIDTH && z < 15.0 + CURB_WIDTH + 3.0)
+        );
+        assert!(
+            pad.iter().all(|p| p.x.abs() > 22.0 && p.x.abs() < 31.6),
+            "within its crosswalk"
+        );
+    }
+    assert!(
+        major_pads.iter().any(|pad| pad[0].z > 0.0) && major_pads.iter().any(|pad| pad[0].z < 0.0)
+    );
+    assert!(
+        major_pads.iter().any(|pad| pad[0].x > 0.0) && major_pads.iter().any(|pad| pad[0].x < 0.0)
+    );
+    // The avenue's curb comes down to a lip at each.
+    let curbs = corners(&world, &assets, child(&world, major, "Curbs").unwrap());
+    let curb_top = SURFACE_RISE + 0.45;
+    for pad in &major_pads {
+        let middle = pad.iter().fold(Vec3::ZERO, |sum, p| sum + *p) / pad.len() as f32;
+        let lowest_top = curbs
+            .iter()
+            .filter(|p| (p.x - middle.x).abs() < 1.0 && (p.z.abs() - 15.0).abs() < 0.3 && p.y > 0.0)
+            .map(|p| p.y)
+            .fold(f32::MIN, f32::max);
+        assert!(lowest_top < curb_top - 0.3, "{lowest_top}");
+    }
+}
+
+#[test]
+fn a_tee_of_two_streets_as_the_road_tool_lays_them_has_a_pad_at_each_crosswalk_end() {
+    let mut world = World::new();
+    let assets = Assets::new(std::env::temp_dir());
+    let main = street(&mut world, &[(-100.0, 0.0, 0.0), (100.0, 0.0, 0.0)], 22.0);
+    let side = street(&mut world, &[(0.0, 0.0, 100.0), (0.0, 0.0, 0.0)], 22.0);
+    for road in [main, side] {
+        for (name, value) in crate::paths::PathPreset::Street.properties() {
+            set(&mut world, road, name, value);
+        }
+    }
+    let mut generators = Generators::default();
+    let problems = generators.update(&mut world, &assets);
+    assert!(problems.is_empty(), "{problems:?}");
+    let pads = |road| {
+        child(&world, road, "TactilePads").map_or(Vec::new(), |pads| corners(&world, &assets, pads))
+    };
+    // The main street's crosswalks' far ends lie on its own straight
+    // curb: a pad each.
+    assert_eq!(pads_apart(&pads(main)).len(), 2);
+    // Both streets' crosswalks end near each corner, on its arc, which
+    // the side street lays (both 22 wide; the side street's curb face at
+    // x 11, the main street's at z 11): one dropped curb round each
+    // corner, with a pad down to the side street's crosswalk (z 12 to
+    // 20.6, running along X) and one down to the main street's (x 12 to
+    // 20.6 out, running along Z). Their backs meet where the two ramps
+    // share the corner's landing.
+    let side_pads = pads(side);
+    for sign in [1.0, -1.0] {
+        let x = |p: &Vec3| p.x * sign;
+        assert!(
+            side_pads
+                .iter()
+                .any(|p| x(p) > 11.0 && x(p) < 15.5 && p.z > 16.5 && p.z < 20.6)
+        );
+        assert!(
+            side_pads
+                .iter()
+                .any(|p| x(p) > 16.5 && x(p) < 20.6 && p.z > 11.0 && p.z < 15.5)
+        );
+        assert!(
+            side_pads
+                .iter()
+                .filter(|p| x(p) > 0.0)
+                .all(|p| x(p) > 11.0 && p.z > 11.0)
+        );
+    }
+}
+
 /// A 30-wide avenue along X and a 20-wide street coming up to it from +Z,
 /// both with curbs and sidewalks.
 fn tee(world: &mut World) -> (InstanceId, InstanceId) {

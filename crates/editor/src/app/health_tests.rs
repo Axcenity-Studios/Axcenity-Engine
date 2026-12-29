@@ -127,3 +127,46 @@ fn an_inserted_fighter_falls_when_knocked_out() {
         "off for a Fighter made any other way"
     );
 }
+
+/// Insert > Enemy Fighter makes a character whose Fighter the computer
+/// controls: it falls when knocked out, plants its feet, and isn't taken
+/// as the player's character when Play starts.
+#[test]
+fn an_inserted_enemy_fighter_fights_for_the_computer() {
+    let folder = copy_of_example("seat", "insert-enemy-fighter");
+    let mut app = EditorApp::new(Some(&folder));
+    let player = part(&app, "Character");
+    let enemy = inserted(&mut app, Insertable::EnemyFighter, None);
+    let model = app.world.get(enemy).unwrap();
+    assert_eq!(model.class(), ClassName::Model);
+    assert_eq!(model.name(), "Enemy");
+    let fighter = app.world.find_first_child(enemy, "Fighter").unwrap();
+    let fighter = app.world.get(fighter).unwrap();
+    assert!(matches!(
+        fighter.property("ControlledBy"),
+        Some(Value::EnumItem(item)) if item.item == "Computer"
+    ));
+    assert_eq!(
+        fighter.property("FallWhenKnockedOut"),
+        Some(&Value::Bool(true))
+    );
+    let controller = app
+        .world
+        .find_first_child(enemy, "ThirdPersonController")
+        .unwrap();
+    assert_eq!(
+        app.world.get(controller).unwrap().property("FootPlacement"),
+        Some(&Value::Bool(true))
+    );
+    assert_eq!(
+        axcenity_character::player_character(&app.world),
+        Some(player),
+        "the player's character is still the player's"
+    );
+    app.world.destroy(player).unwrap();
+    assert_eq!(
+        axcenity_character::player_character(&app.world),
+        None,
+        "nor is the enemy on its own"
+    );
+}
