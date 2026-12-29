@@ -708,8 +708,9 @@ fn editor_icons_show_while_editing_but_not_through_a_shot_or_the_game_camera() {
 }
 
 /// The 2026-12-29 train walk: a line's trains' lamp icons covered the
-/// train and its stop numbers. They show only once the line (or a part of
-/// it) is selected; a light standing on its own always shows.
+/// train and its stop numbers. They show only once that train (or a part
+/// of it) is selected, not the line, which is selected the whole time it's
+/// made; a light standing on its own always shows.
 #[test]
 fn a_train_lines_own_lamps_show_their_icons_only_when_the_line_is_selected() {
     let mut world = World::new();
@@ -722,9 +723,18 @@ fn a_train_lines_own_lamps_show_their_icons_only_when_the_line_is_selected() {
     world.set_parent(lamp, Some(train)).unwrap();
     let own = world.create(ClassName::PointLight).unwrap();
     world.set_parent(own, Some(workspace)).unwrap();
+    let car = world.create(ClassName::Part).unwrap();
+    world.set_parent(car, Some(train)).unwrap();
     assert!(!light_icon_shown(&world, &[], lamp));
-    assert!(light_icon_shown(&world, &[line], lamp));
-    assert!(light_icon_shown(&world, &[train], lamp), "a part of it");
+    assert!(
+        !light_icon_shown(&world, &[line], lamp),
+        "the line being made"
+    );
+    assert!(light_icon_shown(&world, &[train], lamp));
+    assert!(
+        light_icon_shown(&world, &[car], lamp),
+        "a part of the train"
+    );
     assert!(light_icon_shown(&world, &[], own));
 }
 
