@@ -11,16 +11,19 @@
     "Cheek_Raise_Right": 0.7,
     "Eye_Squint_Left": 0.8,
     "Eye_Squint_Right": 0.8,
-    "Jaw_Open": 1.0,
-    "Lip_Corner_Pull_Left": 0.3,
-    "Lip_Corner_Pull_Right": 0.3,
-    "Lower_Lip_Lower": 1.0,
+    "Jaw_Open": 0.65,
+    "Lip_Corner_Pull_Left": 0.15,
+    "Lip_Corner_Pull_Right": 0.15,
+    "Lower_Lip_Lower": 0.15,
     "Mouth_Open": 0.9,
-    "Mouth_Wide": 0.35,
     "Neck_Tense": 0.4,
-    "Nose_Sneer_Left": 0.4,
-    "Nose_Sneer_Right": 0.4,
+    "Nose_Sneer_Left": 0.3,
+    "Nose_Sneer_Right": 0.3,
     "Tongue_Down": 0.6,
-    "Upper_Lip_Raise": 0.25
+    "Upper_Lip_Raise": 0.2,
+    "Mouth_Narrow": 0.4,
+    "Lower_Lip_Arc": 0.6,
+    "Mouth_Frown_Left": 0.3,
+    "Mouth_Frown_Right": 0.3
   }
 }
