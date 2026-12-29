@@ -131,7 +131,14 @@ impl<'a> Walk<'a> {
 
     /// Whether `label` is drawn anywhere now.
     fn has_text(&self, label: &str) -> bool {
-        self.recorder.texts().iter().any(|t| t.text.trim() == label)
+        self.recorder.texts().iter().any(|t| {
+            let plain: String = t
+                .text
+                .chars()
+                .filter(|c| !('\u{e000}'..='\u{f8ff}').contains(c))
+                .collect();
+            plain.trim() == label
+        })
     }
 
     /// Moves the mouse to `at` without a click (what it shows there).
@@ -492,8 +499,45 @@ fn first_jobs_walk() {
         // Its panel, or the Terrain Studio at the top of Properties.
         let open = walk.app.layout.is_open(Pane::Terrain)
             || walk.recorder.find(tr("Terrain Studio")).is_some();
+        // Opening the tool isn't a landscape (coordinator 2026-12-29): on
+        // until there are hills, by the flat land's own button.
+        walk.click_text(tr("Generate a landscape"), None);
+        walk.idle(4);
+        walk.click_text(tr("Rolling Hills"), None);
+        // The preview grows on a thread: wait for it, in real time.
+        let mut previewed = false;
+        for _ in 0..240 {
+            if walk.has_text(tr("Hold to compare")) {
+                previewed = true;
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(250));
+            walk.idle(1);
+        }
+        walk.shoot("preview");
+        walk.click_text(tr("Use this landscape"), None);
+        for _ in 0..120 {
+            std::thread::sleep(std::time::Duration::from_millis(250));
+            walk.idle(1);
+            if !walk.has_text(tr("Hold to compare")) {
+                break;
+            }
+        }
+        walk.idle(10);
+        walk.shoot("used");
+        // A look across it from higher up (not a click).
+        walk.app.viewport.look_at(
+            axcenity_render::glam::Vec3::new(0.0, 160.0, 260.0),
+            axcenity_render::glam::Vec3::ZERO,
+        );
+        walk.idle(10);
+        walk.shoot("hills");
         let terrains = count(walk.app, ClassName::Terrain);
-        walk.finish(serde_json::json!({"Terrain panel open": open, "terrains": terrains}));
+        walk.finish(serde_json::json!({
+            "Terrain panel open": open,
+            "terrains": terrains,
+            "previewed": previewed,
+        }));
     }
     if wanted("5-character") {
         let mut app = EditorApp::new(Some(&copy_of_example("part", "walk-character")));
