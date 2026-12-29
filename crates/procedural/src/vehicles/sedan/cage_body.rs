@@ -23,21 +23,21 @@ use super::{
 };
 
 /// Where the windscreen meets the bonnet.
-const COWL: f64 = -1.13;
+const COWL: f64 = -1.10;
 
 /// The beltline along the car (over the front wheels, the wing's top).
 fn belt(z: f64) -> f64 {
     curve(
         &[
-            (-1.84, 0.785),
-            (-1.60, 0.83),
-            (-1.41, 0.868),
-            (-1.0, 0.908),
-            (-0.84, 0.915),
-            (0.0, 0.925),
-            (1.0, 0.945),
-            (1.6, 0.96),
-            (2.01, 0.965),
+            (-1.84, 0.83),
+            (-1.60, 0.862),
+            (-1.41, 0.89),
+            (-1.0, 0.915),
+            (-0.84, 0.92),
+            (0.0, 0.93),
+            (1.0, 0.952),
+            (1.6, 0.975),
+            (2.01, 0.985),
         ],
         z,
     )
@@ -48,14 +48,14 @@ fn belt(z: f64) -> f64 {
 fn top(z: f64) -> f64 {
     curve(
         &[
-            (-1.84, 0.80),
-            (-1.60, 0.865),
-            (-1.40, 0.915),
-            (-1.22, 0.965),
-            (COWL, 0.99),
-            (-0.92, 1.125),
-            (-0.66, 1.26),
-            (-0.44, 1.35),
+            (-1.84, 0.845),
+            (-1.60, 0.90),
+            (-1.40, 0.94),
+            (-1.22, 0.978),
+            (COWL, 1.0),
+            (-0.92, 1.105),
+            (-0.66, 1.24),
+            (-0.44, 1.335),
             (-0.26, 1.395),
             (-0.05, 1.43),
             (0.20, 1.445),
@@ -63,10 +63,10 @@ fn top(z: f64) -> f64 {
             (0.95, 1.415),
             (1.15, 1.345),
             (1.40, 1.235),
-            (1.60, 1.135),
-            (1.80, 1.035),
-            (1.95, 1.04),
-            (2.01, 1.04),
+            (1.60, 1.15),
+            (1.80, 1.07),
+            (1.95, 1.075),
+            (2.01, 1.075),
         ],
         z,
     )
@@ -282,14 +282,14 @@ fn face_column(at: DVec3, out: DVec3, face: &[DVec2; 8], hub_z: f64) -> [DVec3; 
 /// Round the nose, rows 3 to 10: the lower lip tucked back, the bumper's
 /// face and its shelf, the grille's face leaning back, the bonnet's lip.
 const FRONT_FACE: [DVec2; 8] = [
-    DVec2::new(-0.13, 0.20),
+    DVec2::new(-0.12, 0.20),
     DVec2::new(-0.01, 0.26),
     DVec2::new(0.0, 0.50),
-    DVec2::new(-0.045, 0.545),
-    DVec2::new(-0.06, 0.59),
-    DVec2::new(-0.10, 0.665),
-    DVec2::new(-0.15, 0.745),
-    DVec2::new(-0.22, 0.79),
+    DVec2::new(-0.03, 0.55),
+    DVec2::new(-0.04, 0.605),
+    DVec2::new(-0.06, 0.70),
+    DVec2::new(-0.09, 0.785),
+    DVec2::new(-0.15, 0.835),
 ];
 
 /// Round the tail, rows 3 to 10: the lower lip, the bumper's face and
@@ -300,9 +300,9 @@ const REAR_FACE: [DVec2; 8] = [
     DVec2::new(0.012, 0.56),
     DVec2::new(-0.05, 0.60),
     DVec2::new(-0.065, 0.645),
-    DVec2::new(-0.11, 0.85),
-    DVec2::new(-0.098, 0.975),
-    DVec2::new(-0.20, 1.03),
+    DVec2::new(-0.12, 0.85),
+    DVec2::new(-0.135, 1.01),
+    DVec2::new(-0.245, 1.068),
 ];
 
 fn column(st: Station) -> [DVec3; ROWS] {
