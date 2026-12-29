@@ -1085,11 +1085,10 @@ impl Layout {
             });
         let mut layout = Self::default();
         if let Some(saved) = saved {
-            // A layout nobody changed follows the starting layout as it
-            // changes; one somebody arranged stays as they left it.
-            if !(is_old_default(&saved.dock) && saved.windows.is_empty()) {
-                layout.dock = saved.dock;
-            }
+            // A saved layout loads as it was left, the old starting layout
+            // too: the simple layout is offered once instead
+            // (`app/layouts.rs`, `offer_simple_layout`).
+            layout.dock = saved.dock;
             for window in saved.windows {
                 layout.restore_window(window);
             }
@@ -1145,22 +1144,10 @@ fn default_dock() -> DockState<Pane> {
     dock
 }
 
-/// The starting layout before 2026-12-29: the Scene with the Animation tab
-/// and the UI Designer beside it, the Explorer over Properties and the
-/// Terrain Studio down the right, and the Console, Assets and Profiler
-/// under the Scene. A saved layout that still holds these tabs in these
-/// panels was never changed, so it opens as today's starting layout
-/// ([`is_old_default`]).
-const OLD_DEFAULT: [&[Pane]; 4] = [
-    &[Pane::Scene, Pane::Animation, Pane::UiDesigner],
-    &[Pane::Console, Pane::Assets, Pane::Profiler],
-    &[Pane::Explorer],
-    &[Pane::Properties, Pane::Terrain],
-];
-
-/// The starting layout before 2026-12-29 (the panes of `OLD_DEFAULT`):
-/// what an editor that never changed its layout has saved, and a busy
-/// layout for tests of docking, floating and collapsing panels.
+/// The starting layout before 2026-12-29 (the Scene, Animation and UI
+/// Designer; Console, Assets and Profiler; Explorer; Properties and
+/// Terrain): what an editor that never changed its layout has saved, and a
+/// busy layout for tests of docking, floating and collapsing panels.
 #[cfg(test)]
 pub(crate) fn busy_dock() -> DockState<Pane> {
     let mut dock = DockState::new(vec![Pane::Scene, Pane::Animation, Pane::UiDesigner]);
@@ -1184,20 +1171,6 @@ impl Layout {
             ..Self::default()
         }
     }
-}
-
-/// Whether `dock` is the old starting layout: the same tabs in the same
-/// panels, whatever their sizes or which tab is in front.
-fn is_old_default(dock: &DockState<Pane>) -> bool {
-    let mut leaves: Vec<Vec<Pane>> = dock
-        .main_surface()
-        .iter()
-        .filter_map(|node| node.tabs().map(<[Pane]>::to_vec))
-        .collect();
-    let mut old: Vec<Vec<Pane>> = OLD_DEFAULT.iter().map(|tabs| tabs.to_vec()).collect();
-    leaves.sort_by_key(|tabs| format!("{tabs:?}"));
-    old.sort_by_key(|tabs| format!("{tabs:?}"));
-    dock.surfaces_count() == 1 && leaves == old
 }
 
 /// The docking area's look, from the theme's tokens: quiet tab bars on the
@@ -1345,29 +1318,16 @@ mod tests {
         assert_ne!(scene, leaf_of(&layout, Pane::Explorer));
     }
 
-    /// An old starting layout nobody changed loads as the new one, while a
-    /// layout someone arranged (even only a panel closed) is kept.
+    /// A saved layout, the old starting layout too, loads as it was: the
+    /// simple one is only offered (`app/layouts.rs`).
     #[test]
-    fn the_old_starting_layout_becomes_the_new_one_and_arranged_ones_stay() {
-        let saved = |dock: DockState<Pane>| {
-            let layout = Layout {
-                dock,
-                ..Layout::default()
-            };
-            layout.to_text()
-        };
-        let upgraded = Layout::from_text(&saved(busy_dock()));
-        assert!(!upgraded.is_open(Pane::Console));
-        assert!(!upgraded.is_open(Pane::Animation));
-        assert!(upgraded.is_open(Pane::Properties));
-
-        let mut arranged = busy_dock();
-        let found = arranged.find_tab(&Pane::Profiler).unwrap();
-        arranged.remove_tab(found);
-        let kept = Layout::from_text(&saved(arranged));
-        assert!(kept.is_open(Pane::Console));
-        assert!(kept.is_open(Pane::Animation));
-        assert!(!kept.is_open(Pane::Profiler));
+    fn a_saved_old_starting_layout_loads_as_it_was() {
+        let saved = Layout::busy().to_text();
+        let loaded = Layout::from_text(&saved);
+        assert!(loaded.is_open(Pane::Console));
+        assert!(loaded.is_open(Pane::Animation));
+        assert!(!loaded.is_preset(Preset::Default));
+        assert!(Layout::default().is_preset(Preset::Default));
     }
 
     /// The Console (from its status bar chip) opens as a strip under the

@@ -120,10 +120,17 @@ fn measurements(ui: &mut egui::Ui, font: &egui::FontId, measure: &Measurements) 
 
 /// The Console chip at the right end: the Console isn't open when a project
 /// opens, and this is where it's found. Returns whether it was clicked.
-fn console_chip(ui: &mut egui::Ui, font: &egui::FontId, open: bool) -> bool {
+fn console_chip(ui: &mut egui::Ui, font: &egui::FontId, status: &Status) -> bool {
     let palette = theme::palette(ui.ctx());
+    let open = status.console_open;
+    // Closed, it takes the colour of what's waiting in it, so a failing
+    // script shows even with the Console out of the way.
     let color = if open {
         palette.accent
+    } else if status.errors > 0 {
+        palette.error
+    } else if status.warnings > 0 {
+        palette.warning
     } else {
         palette.text_secondary
     };
@@ -153,15 +160,12 @@ pub(crate) fn draw(ui: &mut egui::Ui, status: &Status) -> StatusClick {
     ui.spacing_mut().interact_size.y = ui.available_height();
     ui.horizontal_centered(|ui| {
         ui.add_space(theme::space::S);
-        // Right to left: the counts, then work, then the selection; the
-        // message takes what's left, on the left.
+        // Right to left: the Console chip and the error and warning counts
+        // beside it, the Measurements box, then work, then the selection;
+        // the message takes what's left, on the left.
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             ui.add_space(theme::space::M);
-            click.console = console_chip(ui, &font, status.console_open);
-            if let Some(measure) = &status.measure {
-                click.measured = measurements(ui, &font, measure);
-                ui.add_space(theme::space::S);
-            }
+            click.console = console_chip(ui, &font, status);
             let counts = [
                 (status.errors, icons::X_CIRCLE, palette.error, "errors", 0),
                 (
@@ -195,6 +199,10 @@ pub(crate) fn draw(ui: &mut egui::Ui, status: &Status) -> StatusClick {
                         click.warnings = true;
                     }
                 }
+            }
+            if let Some(measure) = &status.measure {
+                ui.add_space(theme::space::S);
+                click.measured = measurements(ui, &font, measure);
             }
             if let Some(busy) = status.busy {
                 let bar = egui::ProgressBar::new(busy.fraction.clamp(0.0, 1.0))
@@ -499,6 +507,50 @@ mod tests {
         );
         assert!(click.console, "the chip asks for the Console");
         assert!(!click.message && !click.errors && !click.warnings);
+    }
+
+    /// Closed, the chip takes the colour of the errors waiting in the
+    /// Console; open, the accent.
+    #[test]
+    fn the_console_chip_is_red_while_errors_wait_in_it() {
+        let ctx = theme::test_context();
+        let palette = theme::palette(&ctx);
+        let chip_color = |status: &Status| {
+            let mut color = None;
+            for _ in 0..2 {
+                let output = theme::run(&ctx, Default::default(), |ui| {
+                    egui::Panel::bottom("status")
+                        .exact_size(HEIGHT)
+                        .show(ui, |ui| {
+                            draw(ui, status);
+                        });
+                });
+                for clipped in &output.shapes {
+                    if let egui::Shape::Text(text) = &clipped.shape
+                        && text.galley.text().contains("Console")
+                    {
+                        color = text.galley.job.sections.first().map(|s| s.format.color);
+                    }
+                }
+            }
+            color.expect("the chip is drawn")
+        };
+        let errors = Status {
+            errors: 2,
+            ..Default::default()
+        };
+        assert_eq!(chip_color(&errors), palette.error);
+        let warnings = Status {
+            warnings: 1,
+            ..Default::default()
+        };
+        assert_eq!(chip_color(&warnings), palette.warning);
+        let open = Status {
+            errors: 2,
+            console_open: true,
+            ..Default::default()
+        };
+        assert_eq!(chip_color(&open), palette.accent);
     }
 
     #[test]
