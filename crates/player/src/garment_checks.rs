@@ -824,10 +824,14 @@ pub(super) fn check_motion(
 // 48.8 mm (frame 28; 48.61 without the turn). Drawn as the game draws it
 // (hidden skin left out), from beside and below the armpit, with and
 // without the turn: nothing opens, the same cloth either way.
+//
+// 2026-12-29: with the takes' joints turned on their hinges (PRs 1837 and
+// 1853), the light elder man's deepest hidden corner fell in the idle
+// 48.8 to 47.7 mm and in the run 47.5 to 46.1 mm.
 const HUMAN_IDLE_RECORDS: [Record; 1] = [Record {
     what: "holes",
     case: "Idle",
-    most: 0.0488,
+    most: 0.0477,
 }];
 const HUMAN_WALK_RECORDS: [Record; 2] = [
     Record {
@@ -845,7 +849,7 @@ const HUMAN_RUN_RECORDS: [Record; 2] = [
     Record {
         what: "holes",
         case: "Run",
-        most: 0.0475,
+        most: 0.0461,
     },
     Record {
         what: "HairPonytail01 pop",

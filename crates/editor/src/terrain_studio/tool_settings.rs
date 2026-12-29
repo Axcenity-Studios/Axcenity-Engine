@@ -1,5 +1,5 @@
 use super::*;
-use axcenity_locale::tr;
+use axcenity_locale::{tr, tr_args};
 
 impl TerrainStudio {
     /// Size, strength and falloff, then the rest folded away. `extra` adds
@@ -420,6 +420,10 @@ impl TerrainStudio {
         terrain: InstanceId,
         actions: &mut Vec<TerrainAction>,
     ) {
+        // A terrain is generated at its own size until that's changed.
+        if self.size_of != Some(terrain) {
+            self.match_terrain_size(cx.world, terrain);
+        }
         self.world_presets_section(ui, cx, actions);
         let palette = theme::palette(ui.ctx());
         if self.generator.preset != Preset::Custom {
@@ -674,7 +678,8 @@ impl TerrainStudio {
         section(ui, tr("Size"), |ui| {
             ui.label(
                 egui::RichText::new(tr(
-                    "The terrain gets this size when the landscape is applied.",
+                    "The terrain's own size. Change it here to make the new landscape \
+                     bigger, smaller or more detailed.",
                 ))
                 .size(theme::type_scale::SMALL)
                 .color(palette.text_weak),
@@ -689,16 +694,8 @@ impl TerrainStudio {
                     .small_button(tr("Use the terrain's size"))
                     .on_hover_text(tr("Keep the terrain's current size and resolution."))
                     .clicked()
-                    && let (Some(instance), Some(data)) =
-                        (cx.world.get(terrain), cx.world.terrain(terrain))
-                    && let Some(size) = instance.property("Size").and_then(Value::as_vector3)
+                    && self.match_terrain_size(cx.world, terrain)
                 {
-                    self.new_terrain = NewTerrain {
-                        width: size.x,
-                        length: size.z,
-                        height: size.y,
-                        samples: data.size().0,
-                    };
                     self.changed_at = Some(cx.time);
                 }
             });
@@ -719,6 +716,7 @@ impl TerrainStudio {
                 }
                 ui.end_row();
             });
+            self.old_ground_choice(ui, cx.world, terrain);
             ui.checkbox(
                 &mut self.setup_materials,
                 tr("Add matching layers if the terrain has none"),
@@ -795,6 +793,71 @@ impl TerrainStudio {
                 });
             }
         });
+    }
+
+    /// Sets the size a landscape is generated at to `terrain`'s own. False
+    /// if it isn't a terrain with a size.
+    pub(super) fn match_terrain_size(&mut self, world: &World, terrain: InstanceId) -> bool {
+        let (Some(instance), Some(data)) = (world.get(terrain), world.terrain(terrain)) else {
+            return false;
+        };
+        let Some(size) = instance.property("Size").and_then(Value::as_vector3) else {
+            return false;
+        };
+        self.new_terrain = NewTerrain {
+            width: size.x,
+            length: size.z,
+            height: size.y,
+            samples: data.size().0,
+        };
+        self.size_of = Some(terrain);
+        true
+    }
+
+    /// What happens to what's on the old ground when a new landscape is
+    /// applied: kept (roads laid again, paint, holes and painted plants
+    /// stay) or cleared. Shown only when there's something on it.
+    fn old_ground_choice(&mut self, ui: &mut egui::Ui, world: &World, terrain: InstanceId) {
+        let on_it = OnGround::of(world, terrain);
+        if on_it.is_empty() {
+            return;
+        }
+        let studio = TerrainStudio::default();
+        responsive::form(ui, "old ground", |ui| {
+            field_reset(
+                ui,
+                tr("On the old ground"),
+                &mut self.keep_on_ground,
+                studio.keep_on_ground,
+            );
+            widgets::segmented(
+                ui,
+                &mut self.keep_on_ground,
+                &[(true, None, tr("Keep")), (false, None, tr("Clear"))],
+            );
+            ui.end_row();
+        });
+        if self.keep_on_ground {
+            let what = on_it.describe(true);
+            hint(
+                ui,
+                &tr_args(
+                    "Keeps {what}: roads are laid again on the new ground, and plants stand \
+                     on it. Hand sculpting is replaced (Adds to it keeps it).",
+                    &[("what", &what)],
+                ),
+            );
+        } else {
+            let what = on_it.describe(false);
+            hint(
+                ui,
+                &tr_args(
+                    "Starts bare, without {what}. Roads stay but aren't laid on the new \
+                     ground again.",
+                    &[("what", &what)],
+                ),
+            );
+        }
     }
 
     pub(super) fn erosion_settings(&mut self, ui: &mut egui::Ui, actions: &mut Vec<TerrainAction>) {
@@ -969,5 +1032,74 @@ impl TerrainStudio {
                 actions.push(TerrainAction::StartErode);
             }
         });
+    }
+}
+
+/// What's on a terrain's ground that a new landscape could keep or clear
+/// (the Generate tool's "On the old ground").
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+struct OnGround {
+    roads: usize,
+    plants: usize,
+    holes: bool,
+    grass: bool,
+}
+
+impl OnGround {
+    fn of(world: &World, terrain: InstanceId) -> OnGround {
+        let roads = world
+            .all_below(world.workspace(), |class| class == ClassName::TerrainPath)
+            .into_iter()
+            .filter(|&id| {
+                world
+                    .get(id)
+                    .and_then(|path| path.property("Enabled"))
+                    .and_then(Value::as_bool)
+                    != Some(false)
+            })
+            .count();
+        let Some(data) = world.terrain(terrain) else {
+            return OnGround {
+                roads,
+                ..OnGround::default()
+            };
+        };
+        OnGround {
+            roads,
+            plants: data.foliage().len(),
+            holes: !data.holes().is_empty(),
+            grass: !data.grass().is_empty(),
+        }
+    }
+
+    fn is_empty(self) -> bool {
+        self == OnGround::default()
+    }
+
+    /// "its paint, 2 roads and 340 painted plants" (with `roads`).
+    fn describe(self, roads: bool) -> String {
+        let mut parts = vec![tr("its paint").to_owned()];
+        match if roads { self.roads } else { 0 } {
+            0 => {}
+            1 => parts.push(tr("1 road").to_owned()),
+            n => parts.push(tr_args("{n} roads", &[("n", &n.to_string())])),
+        }
+        match self.plants {
+            0 => {}
+            1 => parts.push(tr("1 painted plant").to_owned()),
+            n => parts.push(tr_args("{n} painted plants", &[("n", &n.to_string())])),
+        }
+        if self.grass {
+            parts.push(tr("painted grass").to_owned());
+        }
+        if self.holes {
+            parts.push(tr("holes").to_owned());
+        }
+        match parts.split_last() {
+            Some((last, rest)) if !rest.is_empty() => {
+                format!("{} {} {last}", rest.join(", "), tr("and"))
+            }
+            _ => parts.join(""),
+        }
     }
 }

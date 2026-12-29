@@ -57,6 +57,21 @@ impl EditorApp {
     /// its handles move and turn it. (A signal's Position is its foot; a
     /// sign's the middle of its box.)
     pub(super) fn insert_road_sign(&mut self, what: Insertable) {
+        self.insert_road_sign_with(what, Vec::new());
+    }
+
+    /// Transport ▸ Metro ▸ Metro train: a Train with metro cars, on the
+    /// railway selected if one is.
+    pub(super) fn insert_metro_train(&mut self) {
+        let stock = Value::EnumItem(axcenity_core::EnumItem {
+            enum_name: "TrainStock".to_owned(),
+            item: "Metro".to_owned(),
+        });
+        self.insert_road_sign_with(Insertable::Train, vec![("Stock", stock)]);
+    }
+
+    /// [`Self::insert_road_sign`], with `extra` properties set on it too.
+    fn insert_road_sign_with(&mut self, what: Insertable, extra: Vec<(&'static str, Value)>) {
         let size = what
             .class()
             .default_properties()
@@ -83,10 +98,18 @@ impl EditorApp {
         } else {
             0.0
         };
+        // A slip's ramp reaches out along its front: away from the camera,
+        // out over the water it looks at.
+        let yaw = if what == Insertable::FerrySlip {
+            if yaw > 0.0 { yaw - 180.0 } else { yaw + 180.0 }
+        } else {
+            yaw
+        };
         let mut properties = vec![("Position", Value::Vector3(Vector3::new(at.x, at.y, at.z)))];
-        // A train runs along its railway, so only where it stands counts:
-        // on the railway selected, if one is.
-        if what == Insertable::Train {
+        // A train runs along its railway, and a station stands beside one,
+        // so only where it stands counts: on the railway selected, if one
+        // is.
+        if matches!(what, Insertable::Train | Insertable::Station) {
             if let Some(railway) = self.selected.filter(|&id| {
                 self.world
                     .get(id)
@@ -107,6 +130,7 @@ impl EditorApp {
         {
             properties.push(("Signal", Value::Instance(Some(signal))));
         }
+        properties.extend(extra);
         self.insert_named(what, None, what.class().as_str(), properties);
         self.generate_frame();
     }

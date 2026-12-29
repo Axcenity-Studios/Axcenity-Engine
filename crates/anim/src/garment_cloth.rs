@@ -48,6 +48,7 @@ use axcenity_core::{ClassName, InstanceId, Value, Vector3, World};
 use glam::{Mat4, Vec3};
 
 use crate::body_capsules::Capsule;
+use crate::body_shape::BodyShape;
 use crate::retarget::HumanBone;
 
 /// The height of the body the lengths here are for: a body of another
@@ -248,6 +249,16 @@ pub(crate) struct Worn {
     /// How much it is tied to the skin ([`tie_for`]): 1 near the viewer,
     /// 0 far off.
     pub(crate) tie: f32,
+    /// The body sliders of the body it's worn on (`BodyHeight`,
+    /// `LegLength`, …), if any is set: the ties and the folds measure the
+    /// cloth at rest on the body as these shape it ([`shaped_rest`]).
+    pub(crate) shape: Option<BodyShape>,
+    /// The body MeshPart it's worn on.
+    pub(crate) on: InstanceId,
+    /// How far out it is worn ([`crate::garment_layers::WEARING_ORDER`]):
+    /// its cloth is kept outside the cloth of garments on the same body
+    /// worn under it. `None` keeps it off nothing but the body.
+    pub(crate) order: Option<f32>,
 }
 
 /// A posed body's corners, read once when a garment starts simulating.
@@ -375,6 +386,11 @@ impl Tied {
         let posed = skin.posed.primitives(model);
         let body_joints = skin.posed.joints();
         let garment_joints = worn.posed.joints();
+        // At rest on the body as its sliders shape it.
+        let body_rest = shaped_rest(model, worn.shape);
+        let body_rest = body_rest.as_ref().map(|rest| rest.joints());
+        let garment_rest = shaped_rest(&worn.model, worn.shape);
+        let garment_rest = garment_rest.as_ref().map(|rest| rest.joints());
         let targets: Vec<Vec3> = corner_of
             .iter()
             .map(|&(index, corner)| {
@@ -387,8 +403,13 @@ impl Tied {
                     .or_else(|| primitive.positions.get(corner))
                     .copied()
                     .unwrap_or_default();
-                worn.place
-                    .transform_point3(unposed(primitive, corner, garment_joints, at))
+                worn.place.transform_point3(unposed(
+                    primitive,
+                    corner,
+                    garment_joints,
+                    garment_rest,
+                    at,
+                ))
             })
             .collect();
         let targets = &targets[..];
@@ -405,8 +426,13 @@ impl Tied {
                     .iter()
                     .enumerate()
                     .map(|(corner, &at)| {
-                        skin.place
-                            .transform_point3(unposed(primitive, corner, body_joints, at))
+                        skin.place.transform_point3(unposed(
+                            primitive,
+                            corner,
+                            body_joints,
+                            body_rest,
+                            at,
+                        ))
                     })
                     .collect()
             })
@@ -910,13 +936,34 @@ fn unposed(
     primitive: &axcenity_assets::Primitive,
     corner: usize,
     joints: &[Mat4],
+    rest: Option<&[Mat4]>,
     at: [f32; 3],
 ) -> Vec3 {
     let at = Vec3::from_array(at);
-    match blend(primitive, corner, joints) {
+    let unposed = match blend(primitive, corner, joints) {
         Some(matrix) if matrix.determinant().abs() > 1e-9 => matrix.inverse().transform_point3(at),
         _ => at,
+    };
+    match rest.and_then(|rest| blend(primitive, corner, rest)) {
+        Some(matrix) => matrix.transform_point3(unposed),
+        None => unposed,
     }
+}
+
+/// `model` at rest on a body its sliders `shape` (legs shorter, a taller
+/// spine, …), or `None` with no sliders set (the file's own rest). Cloth
+/// measured at the file's rest on a shaped body reads as squeezed or
+/// stretched all along a limb the sliders shortened or lengthened: on the
+/// shortest legs (`BodyHeight` 0.82, `LegLength` 0.85, the thighs 0.7 as
+/// long) the ties smoothed the whole of a pair of trousers as squeezed,
+/// pulling it into the hips and thighs, and the skin showed through in
+/// holes a hand wide (Paul, 2026-12-29).
+pub(crate) fn shaped_rest(model: &Model, shape: Option<BodyShape>) -> Option<Posed> {
+    let rig = model.rig.as_ref()?;
+    let shape = shape?;
+    let mut pose = rig.rest_pose();
+    let scales = shape.apply(rig, &mut pose);
+    model.pose_shaped(&pose, &scales)
 }
 
 /// A triangle's frame: along its first side, across it, out of it.
@@ -928,7 +975,7 @@ fn frame(a: Vec3, b: Vec3, c: Vec3) -> Option<glam::Mat3> {
 
 /// The shares of `a`, `b` and `c` of the point of their triangle nearest
 /// `p` (Ericson, Real-Time Collision Detection, 5.1.5).
-fn closest_on_triangle(p: Vec3, a: Vec3, b: Vec3, c: Vec3) -> Vec3 {
+pub(crate) fn closest_on_triangle(p: Vec3, a: Vec3, b: Vec3, c: Vec3) -> Vec3 {
     let (ab, ac, ap) = (b - a, c - a, p - a);
     let (d1, d2) = (ab.dot(ap), ac.dot(ap));
     if d1 <= 0.0 && d2 <= 0.0 {
@@ -1011,11 +1058,22 @@ impl Garments {
         // The update as long as it was: the cloth's step takes at most
         // `LONGEST_STEP` of it and carries the rest with the body.
         let dt = (dt as f32).max(0.0);
+        // Under-layers first, so a garment is kept outside their cloth as
+        // it is this update.
+        let mut worn = worn;
+        worn.sort_by(|a, b| {
+            (a.on.to_bits(), a.order.unwrap_or(f32::MIN))
+                .partial_cmp(&(b.on.to_bits(), b.order.unwrap_or(f32::MIN)))
+                .unwrap_or(std::cmp::Ordering::Equal)
+        });
+        let mut layers: HashMap<InstanceId, Vec<(f32, crate::garment_layers::Under)>> =
+            HashMap::new();
         for worn in worn {
             let sim = match self.sims.get_mut(&worn.garment) {
                 Some(sim)
                     if sim.model_key == worn.model.key()
-                        && sim.looseness == worn.settings.looseness =>
+                        && sim.looseness == worn.settings.looseness
+                        && sim.shape == worn.shape =>
                 {
                     sim
                 }
@@ -1052,6 +1110,33 @@ impl Garments {
                 world.set_soft_shape(worn.garment, None);
                 continue;
             }
+            if let Some(order) = worn.order {
+                let worn_on = layers.entry(worn.on).or_default();
+                let unders: Vec<&crate::garment_layers::Under> = worn_on
+                    .iter()
+                    .filter(|(under, _)| *under < order)
+                    .map(|(_, under)| under)
+                    .collect();
+                if unders.is_empty() {
+                    sim.over = None;
+                } else {
+                    if !sim.over.as_ref().is_some_and(|over| over.matches(&unders)) {
+                        sim.over =
+                            Some(crate::garment_layers::Over::new(&sim.x, &unders, sim.scale));
+                    }
+                    if let Some(over) = &sim.over {
+                        over.keep_out(&mut sim.x, &mut sim.previous, &unders, sim.scale);
+                    }
+                }
+                worn_on.push((
+                    order,
+                    crate::garment_layers::Under {
+                        key: worn.garment.to_bits(),
+                        points: sim.x.clone(),
+                        triangles: Arc::clone(&sim.triangles),
+                    },
+                ));
+            }
             let points: Vec<Vector3> = sim
                 .particle_of
                 .iter()
@@ -1081,6 +1166,9 @@ impl Garments {
 pub(crate) struct Sim {
     model_key: u64,
     looseness: f32,
+    /// The body sliders it was measured on ([`Worn::shape`]): moved (a
+    /// slider in Character Studio), it starts again.
+    shape: Option<BodyShape>,
     /// Each corner's particle: the corners of each primitive in turn.
     particle_of: Vec<u32>,
     /// Each particle's first corner, as (primitive, corner).
@@ -1091,7 +1179,10 @@ pub(crate) struct Sim {
     sides: Vec<[u32; 2]>,
     /// The garment's triangles that face with their normals at rest, by
     /// particle.
-    triangles: Vec<[u32; 3]>,
+    triangles: Arc<[[u32; 3]]>,
+    /// Its corners bound to the cloth of the garments worn under it
+    /// ([`crate::garment_layers`]), once it has any.
+    over: Option<crate::garment_layers::Over>,
     /// Each particle's neighbours along [`sides`](Self::sides).
     around: Vec<Vec<u32>>,
     /// How it folds, once worked out (`None` without a skeleton).
@@ -1174,10 +1265,12 @@ impl Sim {
         let mut sim = Self {
             model_key: worn.model.key(),
             looseness: worn.settings.looseness,
+            shape: worn.shape,
             particle_of,
             corner_of,
             sides: edges.clone(),
-            triangles,
+            triangles: triangles.into(),
+            over: None,
             around,
             folds: None,
             measured: 0.0,
@@ -1239,6 +1332,24 @@ impl Sim {
     #[cfg(test)]
     pub(crate) fn particle_of(&self) -> &[u32] {
         &self.particle_of
+    }
+
+    /// Its cloth as the garments worn over it see it.
+    #[cfg(test)]
+    pub(crate) fn layer(&self) -> crate::garment_layers::Under {
+        crate::garment_layers::Under {
+            key: 0,
+            points: self.x.clone(),
+            triangles: Arc::clone(&self.triangles),
+        }
+    }
+
+    /// How many of its corners are kept outside the garments under it.
+    #[cfg(test)]
+    pub(crate) fn kept_out(&self) -> usize {
+        self.over
+            .as_ref()
+            .map_or(0, crate::garment_layers::Over::bound)
     }
 
     /// Leaves the garment untied from the skin (to time it without).
@@ -1323,7 +1434,7 @@ impl Sim {
         let mut moved = Vec::new();
         for _ in 0..UNTANGLE_ROUNDS {
             crossed.fill(false);
-            for triangle in &self.triangles {
+            for triangle in self.triangles.iter() {
                 let [a, b, c] = triangle.map(|end| end as usize);
                 if a >= count || b >= count || c >= count {
                     continue;
@@ -1562,7 +1673,7 @@ impl Folds {
     fn new(sim: &Sim, worn: &Worn) -> Option<Self> {
         let model = &worn.model;
         let rig = model.rig.as_ref()?;
-        let mut rest = model.rest_posed();
+        let mut rest = shaped_rest(model, worn.shape).unwrap_or_else(|| model.rest_posed());
         rest.set_morph_weights(worn.posed.morph_weights());
         let place = worn.place;
         let at: Vec<Vec3> = sim

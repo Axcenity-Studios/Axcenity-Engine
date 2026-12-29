@@ -1,0 +1,4 @@
+---
+date: 2026-12-29
+---
+- **Stained glass shades through one copy of the lighting code** (`render` `shader.wgsl` `lit_thin_cloth`): PR 1826's thin glass gave `lit_thin_cloth` its own second calls to `shade_surface` and `through_thin`, and both inline whole into the scene shader. The bigger shader pushed lavapipe (the software GPU in the cloud) over its memory while building the scene pipeline: one 64x64 offscreen picture peaked at 11.6 GB before that merge and was killed past 12.5 GB after it (bisected 2026-12-29 over 2112fae..bd0650d). Glass and cloth now pick their inputs with `select` and share one call to each, which brings it back to 11.7 GB. The look is the same. On a real GPU the extra cost was in compiling the shader, not in graphics memory, and it didn't grow with the picture's size.

@@ -53,12 +53,14 @@ pub const HUMANOID_SOCKETS: [(&str, &str); 7] = [
     ("RightFootSocket", "RightFoot"),
 ];
 
-/// Its 92 starter animations (`HumanoidAnimations.glb`): the 84 takes of
+/// Its 96 starter animations (`HumanoidAnimations.glb`): the 84 takes of
 /// Quaternius's Universal Animation Library (CC0), baked onto this
 /// skeleton (`assets/characters/human/mocap.py`), its walk and jog again
 /// with root motion, a natural jump, fall and landing made from its own
-/// (`assets/characters/human/jump_natural.py`, 2026-12-25), and its walk,
-/// jog and crouched walk played backward (`walk_back.py`, 2026-12-26).
+/// (`assets/characters/human/jump_natural.py`, 2026-12-25), its walk,
+/// jog and crouched walk played backward (`walk_back.py`, 2026-12-26),
+/// the stops from a jog (`jog_stop.py`), a vault at a run (`vault.py`,
+/// 2026-12-29) and a roll out of a high landing (`land_roll.py`). `assets/characters/human/README.md` lists every step.
 pub static DEFAULT_HUMANOID_ANIMATIONS: &[u8] =
     include_bytes!("../../../assets/characters/human/HumanoidAnimations.glb");
 
@@ -133,7 +135,7 @@ const STUDS: f64 = axcenity_core::units::UNITS_PER_METRE;
 /// every other take of the file, so each can be played by name. A state
 /// whose take doesn't loop says where it goes when the take has played
 /// ([`End`]).
-const STATES: [State; 92] = {
+const STATES: [State; 94] = {
     use End::*;
     const fn s(name: &'static str, take: &'static str, speed: f64, end: End) -> State {
         State {
@@ -163,6 +165,13 @@ const STATES: [State; 92] = {
         // that comes down next, then standing (`jog_stop.py`).
         s("JogStop", "JogStopLeft", 1.0, ReturnsToIdle),
         s("JogStopRight", "JogStopRight", 1.0, ReturnsToIdle),
+        // Over a wall at a run (2026-12-29): a speed vault, one hand on
+        // the top, for the controller's course over it (`vault.py`).
+        s("Vault", "Vault", 1.0, ReturnsToIdle),
+        // Down from high up at a run (`HardLandingHeight`, `LandingRoll`):
+        // the legs take the fall and it rolls on and up into the jog
+        // (`land_roll.py`, 2026-12-29).
+        s("LandRoll", "LandRoll", 1.0, ReturnsToIdle),
         s("Sit", "Sit", 1.0, Loops),
         s("Crouch", "Crouch", 1.0, Loops),
         s("CrouchWalk", "CrouchWalk", 1.0, Loops),
@@ -706,7 +715,7 @@ mod tests {
         );
         // Every take of the file can be played by a state, but the
         // versions with root motion (clips of a creator's own).
-        assert_eq!(takes.len(), 94);
+        assert_eq!(takes.len(), 96);
         let played: std::collections::BTreeSet<&str> =
             STATES.iter().map(|state| state.take).collect();
         let unplayed: Vec<&str> = takes
@@ -1059,12 +1068,218 @@ mod tests {
         assert!(bent("Sprint") > 60.0);
     }
 
+    /// Elbows and knees bend on their hinges (`hinges.py`, 2026-12-29): in
+    /// the takes the character moves in and Character Studio's gestures,
+    /// no elbow or knee goes past `anim`'s joint table, and no forearm
+    /// turns about itself at the elbow (the thumbs up turned the left one
+    /// 104 degrees there, a pinch in the skin), nor a shin at a straight
+    /// knee (the library's stance turned the right one 42 degrees). The
+    /// run's slide too (its tucked knee bent 14 degrees off its hinge until
+    /// the thigh could turn further in deep bends, `DEEP`); `SlideEnd`
+    /// folds the knee 7 degrees past its fullest bend as it gets up, which
+    /// is the take's own fold, not its hinge.
+    #[test]
+    fn the_starter_takes_bend_elbows_and_knees_on_their_hinges() {
+        use axcenity_anim::Side;
+        use axcenity_anim::anatomy::{Anatomy, Joint};
+        use axcenity_anim::twist::twist_angle;
+        let model = axcenity_assets::load_model(
+            DEFAULT_HUMANOID_MODEL,
+            Path::new(""),
+            axcenity_assets::ModelFormat::Gltf,
+        )
+        .unwrap();
+        let rig = model.rig.as_deref().unwrap();
+        let anatomy = Anatomy::of(rig).unwrap();
+        let takes = axcenity_assets::load_takes(
+            DEFAULT_HUMANOID_ANIMATIONS,
+            axcenity_assets::ModelFormat::Gltf,
+        )
+        .unwrap();
+        let hinges = [Side::Left, Side::Right]
+            .into_iter()
+            .flat_map(|side| [Joint::Elbow(side), Joint::Knee(side)]);
+        let hinges: Vec<Joint> = hinges.collect();
+        for name in [
+            "Idle",
+            "Walk",
+            "Run",
+            "Sprint",
+            "StrollBack",
+            "JogBack",
+            "JumpNatural",
+            "FallNatural",
+            "LandNatural",
+            "JogStopLeft",
+            "JogStopRight",
+            "Crouch",
+            "CrouchWalk",
+            "IdleTalking",
+            "Yes",
+            "No",
+            "Dance",
+            "Interact",
+            "SlideStart",
+            "Slide",
+            "Vault",
+            "LandRoll",
+        ] {
+            let take = takes.iter().find(|take| take.name == name).unwrap();
+            let bound = take.bind(rig);
+            let keys = (take.duration * 30.0).round() as usize;
+            for key in 0..=keys {
+                let mut pose = rig.rest_pose();
+                take.sample(key as f32 / 30.0, &bound, rig, &mut pose);
+                for (joint, past) in anatomy.violations(rig, &pose) {
+                    assert!(
+                        // A landing's knee straightens a few degrees past the
+                        // rest's slight bend, which `hinges.py` leaves.
+                        !hinges.contains(&joint) || past < 5.0,
+                        "{name} at {key}: {joint:?} {past:.1} degrees past its limits"
+                    );
+                }
+                for &joint in &hinges {
+                    let found = anatomy.get(joint).unwrap();
+                    let rest = rig.bones[found.bone].rest.rotation;
+                    let (_, kept) = found.hinge_parts(pose[found.bone].rotation, rest);
+                    let roll = twist_angle(kept, found.rest_dir).to_degrees().abs();
+                    // A bent knee turns the shin a little (KNEE_TURN).
+                    let most = if matches!(joint, Joint::Elbow(_)) {
+                        3.0
+                    } else {
+                        20.0
+                    };
+                    assert!(
+                        roll < most,
+                        "{name} at {key}: {joint:?} turns {roll:.1} degrees about itself"
+                    );
+                }
+            }
+        }
+    }
+
     /// The stops from a jog (`jog_stop.py`, 2026-12-26) brake on two
     /// steps: the foot ahead stays on the ground and glides back under the
     /// body, the other comes down ahead and glides the rest of the way, the
     /// glides slowing as the body does. The chest comes up past the Idle's
     /// and the hips sink as the legs take the weight, and each ends on the
     /// Idle's first pose, so it runs on into standing.
+    /// The vault at a run (`vault.py`, 2026-12-29) lasts the controller's
+    /// course (`axcenity_character::vault::SECONDS` is 0.64 s), starts on
+    /// the jog where its right foot pushes off and ends on it where its
+    /// left comes down ahead, so it runs on; going over, both legs are
+    /// drawn up and the right hand is down ahead on the top, the left out.
+    #[test]
+    fn the_vault_reaches_the_top_and_clears_it() {
+        let model = axcenity_assets::load_model(
+            DEFAULT_HUMANOID_MODEL,
+            Path::new(""),
+            axcenity_assets::ModelFormat::Gltf,
+        )
+        .unwrap();
+        let rig = model.rig.as_deref().unwrap();
+        let takes = axcenity_assets::load_takes(
+            DEFAULT_HUMANOID_ANIMATIONS,
+            axcenity_assets::ModelFormat::Gltf,
+        )
+        .unwrap();
+        let take = |name: &str| takes.iter().find(|take| take.name == name).unwrap();
+        let posed = |name: &str, at: f32| {
+            let take = take(name);
+            let mut pose = rig.rest_pose();
+            take.sample(at, &take.bind(rig), rig, &mut pose);
+            pose
+        };
+        let place = |pose: &axcenity_assets::Pose, name: &str| {
+            rig.world(pose)[rig.bone(name).unwrap()].w_axis.truncate()
+        };
+        let vault = take("Vault");
+        assert!((vault.duration - 0.64).abs() < 0.01, "{}", vault.duration);
+        let jog = take("Run").duration;
+        for (at, on) in [(0.0, 0.62 * jog), (vault.duration, 0.0)] {
+            let (ours, theirs) = (posed("Vault", at), posed("Run", on));
+            for name in ["LeftFoot", "RightFoot", "LeftHand", "RightHand", "Head"] {
+                let off = place(&ours, name).distance(place(&theirs, name));
+                assert!(off < 0.03, "{name} at {at} s is {off:.3} m off the jog's");
+            }
+        }
+        let ground = place(&posed("Idle", 0.0), "LeftFoot").y;
+        let over = posed("Vault", 0.3);
+        for name in ["LeftFoot", "RightFoot"] {
+            let up = place(&over, name).y - ground;
+            assert!(up > 0.5, "{name} only {up:.2} m up going over");
+        }
+        let hips = place(&over, "Hips");
+        let (right, left) = (place(&over, "RightHand"), place(&over, "LeftHand"));
+        assert!(
+            left.y - right.y > 0.3,
+            "the right hand down: {right} {left}"
+        );
+        assert!(
+            right.y < hips.y,
+            "the right hand under the hips: {right} {hips}"
+        );
+    }
+
+    /// The roll out of a high landing (`land_roll.py`, 2026-12-29) starts
+    /// on the landing just after its first pose, squats, puts the hands
+    /// down, goes over curled up (the hips above the head, the feet off the
+    /// floor) and ends on the jog where its left foot comes down ahead, so
+    /// it runs on; the head's top stays off the floor.
+    #[test]
+    fn the_landing_roll_goes_down_and_comes_up_running() {
+        let model = axcenity_assets::load_model(
+            DEFAULT_HUMANOID_MODEL,
+            Path::new(""),
+            axcenity_assets::ModelFormat::Gltf,
+        )
+        .unwrap();
+        let rig = model.rig.as_deref().unwrap();
+        let takes = axcenity_assets::load_takes(
+            DEFAULT_HUMANOID_ANIMATIONS,
+            axcenity_assets::ModelFormat::Gltf,
+        )
+        .unwrap();
+        let take = |name: &str| takes.iter().find(|take| take.name == name).unwrap();
+        let posed = |name: &str, at: f32| {
+            let take = take(name);
+            let mut pose = rig.rest_pose();
+            take.sample(at, &take.bind(rig), rig, &mut pose);
+            pose
+        };
+        let world =
+            |pose: &axcenity_assets::Pose, name: &str| rig.world(pose)[rig.bone(name).unwrap()];
+        let place = |pose: &axcenity_assets::Pose, name: &str| world(pose, name).w_axis.truncate();
+        let roll = take("LandRoll").duration;
+        assert!((0.7..0.9).contains(&roll), "{roll}");
+        for (ours, theirs) in [
+            (posed("LandRoll", 0.0), posed("Land", 0.03)),
+            (posed("LandRoll", roll), posed("Run", 0.0)),
+        ] {
+            for name in ["LeftFoot", "RightFoot", "LeftHand", "RightHand", "Head"] {
+                let off = place(&ours, name).distance(place(&theirs, name));
+                assert!(off < 0.03, "{name} is {off:.3} m off");
+            }
+        }
+        let ground = place(&posed("Idle", 0.0), "LeftFoot").y;
+        let (mut hands_down, mut over) = (false, false);
+        for step in 0..=80 {
+            let pose = posed("LandRoll", roll * step as f32 / 80.0);
+            let hand = place(&pose, "LeftHand").y.min(place(&pose, "RightHand").y);
+            hands_down |= hand < ground + 0.1;
+            let head = world(&pose, "Head");
+            over |= place(&pose, "Hips").y > head.w_axis.y + 0.3
+                && place(&pose, "LeftFoot").y.min(place(&pose, "RightFoot").y) > ground + 0.2;
+            let crown = head.w_axis.y + 0.2 * head.y_axis.y;
+            assert!(
+                crown > 0.0,
+                "the head's top {crown:.3} m into the floor at {step}"
+            );
+        }
+        assert!(hands_down, "the hands go down");
+        assert!(over, "it goes over");
+    }
+
     #[test]
     fn the_jog_stops_brake_on_planted_feet_and_end_standing() {
         let model = axcenity_assets::load_model(
@@ -1145,8 +1360,10 @@ mod tests {
                 (0.12..0.26).contains(&landed),
                 "{name}'s second foot lands at {landed:.2} s"
             );
+            // 0.050 m as `jog_stop.py` made it; `hinges.py` writes the
+            // legs' keys again, a few micrometres off.
             assert!(
-                ahead > 0.05,
+                ahead > 0.049,
                 "{name}'s second foot lands {ahead:.2} m ahead of the hips"
             );
             assert!(
@@ -1223,7 +1440,7 @@ mod tests {
             let take = takes.iter().find(|take| take.name == name).unwrap();
             let bound = take.bind(rig);
             let (mut foot, mut reach, mut low, mut stray) = (f32::MIN, f32::MIN, f32::MAX, 0.0_f32);
-            for step in 0..=40 {
+            for step in 0..=80 {
                 let time = take.duration * step as f32 / 40.0;
                 let mut pose = rig.rest_pose();
                 take.sample(time, &bound, rig, &mut pose);

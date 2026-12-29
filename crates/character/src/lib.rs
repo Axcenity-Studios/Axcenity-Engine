@@ -35,6 +35,7 @@ pub mod climb;
 mod collide;
 mod feel;
 mod find;
+pub mod landing;
 mod look;
 mod moves;
 mod predict;
@@ -45,6 +46,7 @@ mod seat;
 mod slide;
 mod snow;
 mod swim;
+pub mod vault;
 mod wall_jump;
 mod wearer;
 
@@ -295,6 +297,12 @@ struct Fall {
     /// While it slides along the ground from a run (`RunSlide`,
     /// `run_slide.rs`), how fast across the ground (x, z).
     run_slide: Option<[f32; 2]>,
+    /// While it vaults a wall at a run (`MantleHeight`, `vault.rs`): the
+    /// course it's on. It's then neither grounded nor airborne.
+    vault: Option<vault::Vault>,
+    /// While it takes a landing from high up (`HardLandingHeight`,
+    /// `landing.rs`): a roll or a hard landing, and how far through.
+    landing: Option<landing::Recovery>,
     /// Seconds before it may grab again after leaping off or letting go;
     /// while it hangs from a ledge it just grabbed, before pushing toward
     /// the wall pulls it up.
@@ -837,17 +845,24 @@ impl Controllers {
             if !slides || water.is_some() || interrupted.is_some() || jump_pressed {
                 fall.run_slide = None;
             }
+            // Water or a hit ends a landing being taken.
+            if water.is_some() || interrupted.is_some() {
+                fall.landing = None;
+            }
         }
         let run_sliding = self
             .falls
             .get(&id)
             .is_some_and(|fall| fall.run_slide.is_some());
+        // A roll out of a high landing goes on low (`landing.rs`).
+        let recovery = self.falls.get(&id).and_then(|fall| fall.landing);
+        let rolling = recovery.is_some_and(|recovery| recovery.roll);
         set_crouch(
             world,
             assets,
             id,
             &mut self.crouches,
-            (crouch || run_sliding) && water.is_none(),
+            (crouch || run_sliding || rolling) && water.is_none(),
         );
         let Some(mut body) = Body::read(world, id) else {
             return;
@@ -879,6 +894,10 @@ impl Controllers {
         let request = self.asks.requests.get(&id).copied();
         if let Some(request) = &request {
             speed *= moves::speed_scale(request);
+        }
+        // Landed hard, its legs take the fall: slow, then back to speed.
+        if let Some(recovery) = recovery {
+            speed *= recovery.speed_scale();
         }
         // Wading through deep snow, it goes slower (`SnowSlowdown`).
         if water.is_none() && self.falls.get(&id).is_some_and(|fall| fall.grounded) {
@@ -925,6 +944,32 @@ impl Controllers {
                 set_crouch(world, assets, id, &mut self.crouches, false);
                 if let Some(stood) = Body::read(world, id) {
                     body = stood;
+                }
+            }
+        }
+        // Rolling out of a high landing, it goes on at the speed it landed,
+        // the keys only steering it; a hard landing's time runs out too.
+        if dt > 0.0
+            && let Some(fall) = self.falls.get_mut(&id)
+            && let Some(mut recovery) = fall.landing
+        {
+            if recovery.roll {
+                let next = landing::roll_step(recovery.velocity, asked, dt);
+                (dx, dz) = (next[0] * dt, next[1] * dt);
+                recovery.velocity = next;
+            }
+            recovery.time += dt;
+            if recovery.time < recovery.seconds() {
+                fall.landing = Some(recovery);
+            } else {
+                fall.landing = None;
+                // Up from the roll, running on (crouched while Crouch is
+                // held or something overhead is in the way).
+                if recovery.roll && !crouch && !run_sliding {
+                    set_crouch(world, assets, id, &mut self.crouches, false);
+                    if let Some(stood) = Body::read(world, id) {
+                        body = stood;
+                    }
                 }
             }
         }
@@ -1026,6 +1071,10 @@ impl Controllers {
             fall.climb = None;
             fall.slide = None;
             fall.run_slide = None;
+            fall.landing = None;
+            if fall.vault.take().is_some() {
+                fall.airborne = true;
+            }
             fall.kick = [0.0, 0.0];
             if running.elapsed == 0.0 && running.interrupt.push.y > 0.0 {
                 fall.velocity = running.interrupt.push.y;
@@ -1061,6 +1110,11 @@ impl Controllers {
         // A press is Jump newly held, or a script's jump.
         let mut pressed = scripted || (input.jump && !fall.held);
         fall.held = input.jump;
+        // No jump while a roll goes on or the legs take a hard landing.
+        let grounded_hard = fall.landing.is_some_and(|recovery| !recovery.may_jump());
+        if grounded_hard {
+            pressed = false;
+        }
         // Ladders and climbable walls (AP2d): grabbed by walking into
         // them; Jump leaps off.
         let ask = climb::Ask {
@@ -1071,11 +1125,43 @@ impl Controllers {
         };
         let was_climbing = fall.climb.is_some();
         let grip = climb::Grip::read(world, id);
+        // Running at a wall it may vault (`vault.rs`), it takes off at the
+        // right distance and goes over in one movement.
+        if interrupted.is_none() {
+            if !(crouch || pressed)
+                && fall.landing.is_none()
+                && let Some(started) = vault::starts(
+                    world,
+                    assets,
+                    &body,
+                    &limits,
+                    &grip,
+                    fall,
+                    (dx, dz),
+                    (number(world, id, "WalkSpeed").unwrap_or(0.0)
+                        + number(world, id, "RunSpeed").unwrap_or(0.0).max(0.0))
+                        * 0.5,
+                )
+            {
+                fall.vault = Some(started);
+                fall.run_slide = None;
+            }
+            if let Some(face) = vault::step(world, &mut body, fall, dt) {
+                self.footings.remove(&id);
+                if rotates && !matches!(view, Some((_, Eye::Eyes))) {
+                    self.headings.insert(id, face);
+                    let face = self.ease_turn(world, &body, id, face, dt);
+                    self.turn(world, &body, id, face);
+                }
+                return;
+            }
+        }
         if interrupted.is_none()
             && let Some(face) =
                 climb::climb(world, assets, &mut body, &limits, &grip, fall, &ask, dt)
         {
             fall.run_slide = None;
+            fall.landing = None;
             self.footings.remove(&id);
             if rotates && !matches!(view, Some((_, Eye::Eyes))) {
                 self.headings.insert(id, face);
@@ -1105,7 +1191,7 @@ impl Controllers {
             walled = true;
             pressed = false;
         }
-        if feel::jumps(fall, &feel, jump && !walled, pressed, dt) {
+        if feel::jumps(fall, &feel, jump && !walled && !grounded_hard, pressed, dt) {
             // The same launch speed whatever the Workspace's Gravity:
             // JumpHeight is how high it reaches at the default, so in
             // lower gravity characters jump higher, as parts fly.
@@ -1171,11 +1257,36 @@ impl Controllers {
                     .grounded
                     .then(|| run_slide::after_walls(velocity, fall.run));
             }
+            // A wall stops a roll as it stops a slide.
+            if let Some(recovery) = &mut fall.landing
+                && recovery.roll
+            {
+                recovery.velocity = run_slide::after_walls(recovery.velocity, fall.run);
+            }
         }
         if fall.grounded {
             fall.kick = [0.0, 0.0];
         }
+        // Off an edge, a landing being taken is over: it falls.
+        if !fall.grounded {
+            fall.landing = None;
+        }
         if let Some(speed) = fall.landed.take() {
+            // From high up it lands hard, or rolls at a run (`landing.rs`).
+            let walk = number(world, id, "WalkSpeed").unwrap_or(0.0).max(0.0);
+            let run = number(world, id, "RunSpeed").unwrap_or(0.0).max(walk);
+            fall.landing = landing::starts(
+                speed,
+                gravity(world) * limits.gravity_scale,
+                landing::hard_height(world, id),
+                landing::rolls(world, id),
+                fall.run,
+                asked,
+                (walk + run) * 0.5,
+            );
+            if fall.landing.is_some_and(|recovery| recovery.roll) {
+                fall.run_slide = None;
+            }
             self.landings.push((id, speed));
         }
         let mut footing = if fall.grounded {
@@ -1251,8 +1362,13 @@ impl Controllers {
             turning: self.intents.get(&id).and_then(|intent| intent.turn),
         };
         let last = self.asks.tracked.get(&id).copied().unwrap_or_default();
+        let ahead = self
+            .falls
+            .get(&id)
+            .and_then(|fall| fall.vault)
+            .map_or(0.0, |vault| vault.speed * vault::UP);
         let tracked = moves::next(&seen, &last, &body, velocity, dt, |hold| {
-            moves::find_ledge(world, assets, &body, hold)
+            moves::find_ledge(world, assets, &body, hold, ahead)
         });
         self.asks.tracked.insert(id, tracked);
         if let Some(running) = self.asks.interrupts.get_mut(&id) {
@@ -1431,18 +1547,38 @@ impl Controllers {
         self.falls.get(&id).is_some_and(|fall| fall.climb.is_some())
     }
 
+    /// Whether the character `id` drives is vaulting a wall at a run
+    /// (`vault.rs`).
+    pub fn vaulting(&self, id: InstanceId) -> bool {
+        self.falls.get(&id).is_some_and(|fall| fall.vault.is_some())
+    }
+
     /// Whether the character `id` drives is sliding down a steep slope
     /// (AP2d, `SlopeSlide`).
     pub fn sliding(&self, id: InstanceId) -> bool {
         self.falls.get(&id).is_some_and(|fall| fall.slide.is_some())
     }
 
-    /// Whether the character that takes input is sliding from a run: its
-    /// device tells the server it runs while it does, so a slide that goes
-    /// on after Run is let go is checked as a run, which it's no faster
-    /// than.
+    /// Whether the character that takes input is sliding from a run or
+    /// rolling out of a high landing: its device tells the server it runs
+    /// while it does, so a slide or roll that goes on after Run is let go
+    /// (or crouched) is checked as a run, which it's no faster than.
     pub fn active_run_sliding(&self) -> bool {
-        self.active.is_some_and(|id| self.run_sliding(id))
+        self.active
+            .is_some_and(|id| self.run_sliding(id) || self.rolling(id))
+    }
+
+    /// Whether the character `id` drives is rolling out of a high landing
+    /// (`LandingRoll`).
+    pub fn rolling(&self, id: InstanceId) -> bool {
+        self.landing(id).is_some_and(|recovery| recovery.roll)
+    }
+
+    /// The landing from high up the character `id` drives is taking, if
+    /// any (`HardLandingHeight`, `landing.rs`): a roll or a hard landing,
+    /// and how far through it is.
+    pub fn landing(&self, id: InstanceId) -> Option<landing::Recovery> {
+        self.falls.get(&id)?.landing
     }
 
     /// Whether the character `id` drives is sliding along the ground from

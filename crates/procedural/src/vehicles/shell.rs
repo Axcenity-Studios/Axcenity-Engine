@@ -57,7 +57,7 @@ pub struct Region {
 }
 
 /// How far each side of a panel gap its soft dark band reaches, metres.
-const SEAM_SHADE: f64 = 0.007;
+const SEAM_SHADE: f64 = 0.003;
 
 impl Region {
     /// A painted panel, 4 mm from its neighbours with a dark return.

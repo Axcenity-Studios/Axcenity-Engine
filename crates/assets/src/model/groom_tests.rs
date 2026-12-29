@@ -429,8 +429,20 @@ fn shipped_strand_files_have_their_own_roots_and_locks_a_few_millimetres_wide() 
             .collect();
         widths.sort_by(f32::total_cmp);
         let middle = widths[widths.len() / 2];
+        // Facial hair (`beards.py`, its folder's item in the `beard` slot)
+        // is coarser and closer: its locks are narrower.
+        let facial = std::fs::read_dir(&folder)
+            .unwrap()
+            .map(|entry| entry.unwrap().path())
+            .find(|path| path.to_string_lossy().ends_with(".item.json"))
+            .is_some_and(|path| {
+                std::fs::read_to_string(path)
+                    .unwrap()
+                    .contains(r#""slot": "beard""#)
+            });
+        let wide = if facial { 0.001..0.006 } else { 0.003..0.009 };
         assert!(
-            (0.003..0.009).contains(&middle),
+            wide.contains(&middle),
             "{}: locks {middle} m wide in the middle",
             file.display()
         );

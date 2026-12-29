@@ -1,0 +1,79 @@
+{
+  "de": {
+    "1  Name and color": "1  Name und Farbe",
+    "Change line color": "Linienfarbe ändern",
+    "Its color on badges, signs, maps and its route.": "Ihre Farbe auf Badges, Schildern, Plänen und ihrer Strecke.",
+    "Name and color, Metro or Train, stop order, how often it runs, announcements.": "Name und Farbe, Metro oder Zug, Reihenfolge der Halte, Takt, Ansagen.",
+    "Start the line in step 1 to set its name, color and how often it runs.": "Beginne die Linie in Schritt 1, um Name, Farbe und Takt festzulegen."
+  },
+  "es": {
+    "1  Name and color": "1  Nombre y color",
+    "Change line color": "Cambiar color de la línea",
+    "Its color on badges, signs, maps and its route.": "Su color en insignias, letreros, mapas y en su recorrido.",
+    "Name and color, Metro or Train, stop order, how often it runs, announcements.": "Nombre y color, Metro o Tren, orden de paradas, frecuencia, anuncios.",
+    "Start the line in step 1 to set its name, color and how often it runs.": "Empieza la línea en el paso 1 para elegir su nombre, su color y su frecuencia."
+  },
+  "fr": {
+    "1  Name and color": "1  Nom et couleur",
+    "Change line color": "Changer la couleur de la ligne",
+    "Its color on badges, signs, maps and its route.": "Sa couleur sur les badges, les panneaux, les plans et son tracé.",
+    "Name and color, Metro or Train, stop order, how often it runs, announcements.": "Nom et couleur, Métro ou Train, ordre des arrêts, fréquence, annonces.",
+    "Start the line in step 1 to set its name, color and how often it runs.": "Commencez la ligne à l'étape 1 pour choisir son nom, sa couleur et sa fréquence."
+  },
+  "it": {
+    "1  Name and color": "1  Nome e colore",
+    "Change line color": "Cambia colore della linea",
+    "Its color on badges, signs, maps and its route.": "Il suo colore su badge, cartelli, mappe e sul suo percorso.",
+    "Name and color, Metro or Train, stop order, how often it runs, announcements.": "Nome e colore, Metro o Treno, ordine delle fermate, frequenza, annunci.",
+    "Start the line in step 1 to set its name, color and how often it runs.": "Inizia la linea al passo 1 per sceglierne nome, colore e frequenza."
+  },
+  "ja": {
+    "1  Name and color": "1  名前と色",
+    "Change line color": "路線の色を変更",
+    "Its color on badges, signs, maps and its route.": "バッジ、標識、路線図、経路に使う色です。",
+    "Name and color, Metro or Train, stop order, how often it runs, announcements.": "名前と色、メトロか列車か、停車順、運行間隔、案内放送。",
+    "Start the line in step 1 to set its name, color and how often it runs.": "ステップ 1 で路線を始めると、名前、色、運行間隔を設定できます。"
+  },
+  "ko": {
+    "1  Name and color": "1  이름과 색",
+    "Change line color": "노선 색 바꾸기",
+    "Its color on badges, signs, maps and its route.": "배지, 표지판, 노선도, 경로에 쓰이는 색입니다.",
+    "Name and color, Metro or Train, stop order, how often it runs, announcements.": "이름과 색상, 메트로 또는 열차, 정차 순서, 운행 간격, 안내 방송.",
+    "Start the line in step 1 to set its name, color and how often it runs.": "1단계에서 노선을 시작하면 이름, 색상, 운행 간격을 정할 수 있습니다."
+  },
+  "pl": {
+    "1  Name and color": "1  Nazwa i kolor",
+    "Change line color": "Zmień kolor linii",
+    "Its color on badges, signs, maps and its route.": "Jej kolor na plakietkach, tablicach, planach i trasie.",
+    "Name and color, Metro or Train, stop order, how often it runs, announcements.": "Nazwa i kolor, Metro lub Pociąg, kolejność przystanków, częstotliwość, zapowiedzi.",
+    "Start the line in step 1 to set its name, color and how often it runs.": "Zacznij linię w kroku 1, aby ustawić jej nazwę, kolor i częstotliwość."
+  },
+  "pt-BR": {
+    "1  Name and color": "1  Nome e cor",
+    "Change line color": "Mudar cor da linha",
+    "Its color on badges, signs, maps and its route.": "Sua cor em selos, placas, mapas e no seu trajeto.",
+    "Name and color, Metro or Train, stop order, how often it runs, announcements.": "Nome e cor, Metrô ou Trem, ordem das paradas, frequência, anúncios.",
+    "Start the line in step 1 to set its name, color and how often it runs.": "Comece a linha no passo 1 para definir nome, cor e frequência."
+  },
+  "ru": {
+    "1  Name and color": "1  Название и цвет",
+    "Change line color": "Изменить цвет линии",
+    "Its color on badges, signs, maps and its route.": "Её цвет на значках, указателях, схемах и маршруте.",
+    "Name and color, Metro or Train, stop order, how often it runs, announcements.": "Название и цвет, метро или поезд, порядок остановок, интервал, объявления.",
+    "Start the line in step 1 to set its name, color and how often it runs.": "Начните линию на шаге 1, чтобы задать её название, цвет и интервал."
+  },
+  "tr": {
+    "1  Name and color": "1  Ad ve renk",
+    "Change line color": "Hat rengini değiştir",
+    "Its color on badges, signs, maps and its route.": "Rozetlerde, tabelalarda, haritalarda ve güzergâhında kullanılan rengi.",
+    "Name and color, Metro or Train, stop order, how often it runs, announcements.": "Ad ve renk, Metro ya da Tren, durak sırası, sıklık, anonslar.",
+    "Start the line in step 1 to set its name, color and how often it runs.": "Adını, rengini ve sıklığını ayarlamak için hattı 1. adımda başlatın."
+  },
+  "zh-Hans": {
+    "1  Name and color": "1  名称和颜色",
+    "Change line color": "更改线路颜色",
+    "Its color on badges, signs, maps and its route.": "它在标志、标牌、线路图和路线上的颜色。",
+    "Name and color, Metro or Train, stop order, how often it runs, announcements.": "名称和颜色、地铁或火车、停靠顺序、发车间隔、广播。",
+    "Start the line in step 1 to set its name, color and how often it runs.": "在第 1 步开始这条线路，即可设置名称、颜色和发车间隔。"
+  }
+}

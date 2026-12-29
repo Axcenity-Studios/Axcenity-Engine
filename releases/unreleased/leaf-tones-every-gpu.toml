@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "renderer"
+title = "Trees have the same shade of green on every graphics card"
+details = "Each tree's own shade of green, and which trees turn first in autumn, came out differently depending on the graphics card, so the same forest could look a fifth brighter on one computer than another. They are now the same everywhere. Very pale leaves also no longer reflect more light than reaches them."
+features = []
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

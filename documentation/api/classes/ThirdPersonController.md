@@ -44,7 +44,7 @@ ThirdPersonController.Movement: string
 ThirdPersonController.MovementPreset: string
 ```
 
-A named set of movement settings. Setting a new name writes that preset's values into WalkSpeed, RunSpeed, JumpHeight, MaxSlopeAngle, MaxStepHeight, TurnSpeed, PushForce, Acceleration, Deceleration, AirControl, CoyoteTime, JumpBuffer, MaxJumps, JumpCutoff, TerminalVelocity, GroundFriction, CollisionMode, ClimbSpeed, WallClimb, MantleHeight, LedgeGrab, WallJump, SlopeSlide, RunSlide, SlideFriction, SwimSpeed, SprintSpeed, SprintBuildTime and GravityScale: "Classic" (the default: how characters always moved), "Natural" (moves like a person: a brisk walk, a jog that builds to a sprint, eased starts and stops, a low jump that stays in the air about half a second, ledge climbing and hangs; new projects' default character starts on it), "Realistic" (weighty, low jumps, slides on ice and steep slopes, climbs ledges, pushes crates, sweeps for walls), "Arcade" (fast and snappy, high jumps, pushes crates), "Platformer" (double jump, short hops, coyote time, wall jumps, ledge grabs) or "Shooter" (quick starts, low jumps, mantles over cover). Tune any value afterwards: setting the same name again keeps it. "Custom" writes nothing.
+A named set of movement settings. Setting a new name writes that preset's values into WalkSpeed, RunSpeed, JumpHeight, MaxSlopeAngle, MaxStepHeight, TurnSpeed, PushForce, Acceleration, Deceleration, AirControl, CoyoteTime, JumpBuffer, MaxJumps, JumpCutoff, TerminalVelocity, GroundFriction, CollisionMode, ClimbSpeed, WallClimb, MantleHeight, LedgeGrab, WallJump, SlopeSlide, RunSlide, SlideFriction, HardLandingHeight, LandingRoll, SwimSpeed, SprintSpeed, SprintBuildTime and GravityScale: "Classic" (the default: how characters always moved), "Natural" (moves like a person: a brisk walk, a jog that builds to a sprint, eased starts and stops, a low jump that stays in the air about half a second, ledge climbing and hangs, a slide when Crouch is pressed at a run, and a hard landing from higher than 6 units, rolled out of at a run; new projects' default character starts on it), "Realistic" (weighty, low jumps, slides on ice and steep slopes, climbs ledges, pushes crates, sweeps for walls), "Arcade" (fast and snappy, high jumps, pushes crates), "Platformer" (double jump, short hops, coyote time, wall jumps, ledge grabs) or "Shooter" (quick starts, low jumps, mantles over cover). Tune any value afterwards: setting the same name again keeps it. "Custom" writes nothing.
 
 #### LookAround
 
@@ -349,6 +349,22 @@ ThirdPersonController.SlideFriction: number
 ```
 
 How fast a slide from a run (RunSlide) slows, in units a second each second (14: from a sprint of 17, about a second and 10 units).
+
+#### HardLandingHeight
+
+```luau
+ThirdPersonController.HardLandingHeight: number
+```
+
+Above 0, a fall from higher than this, in units, lands hard: for about half a second the legs take it, slowing the character to a fifth of its speed and back, and it can't jump for the first 0.2 seconds. An Animator with a LandHard state plays it. 0 (the default) lands from any height as always.
+
+#### LandingRoll
+
+```luau
+ThirdPersonController.LandingRoll: boolean
+```
+
+On, a hard landing (HardLandingHeight) while the character runs on toward where it was going rolls instead: for 0.7 seconds it goes on low (crouched) at the speed it ran and comes up running. A hit stops it. An Animator with a LandRoll state plays it (else Roll). Off (the default), it lands hard.
 
 #### Sit
 

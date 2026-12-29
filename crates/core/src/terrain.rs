@@ -56,6 +56,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use crate::Vector3;
+use crate::kept_ground::KeptGround;
 
 /// A sample's painted water level when its cell holds none.
 pub const NO_WATER: f32 = -1.0;
@@ -101,6 +102,20 @@ static NEXT_UID: AtomicU64 = AtomicU64::new(1);
 
 fn next_uid() -> u64 {
     NEXT_UID.fetch_add(1, Ordering::Relaxed)
+}
+
+/// The chunk versions of every terrain's data come from one count, so a
+/// version names one chunk's ground in all of them: the renderer keeps a
+/// chunk's mesh by its terrain, place and level and uploads it again only
+/// when the version differs. Until 2026-12-29 each data counted on from
+/// its own newest version, so two different landscapes made the same way
+/// (every Generate preview, or Generate again after an undo) had the same
+/// versions, and the renderer went on drawing chunks of the one before,
+/// spliced into the new one with the sky showing through the seams.
+static NEXT_VERSION: AtomicU64 = AtomicU64::new(1);
+
+fn next_version() -> u64 {
+    NEXT_VERSION.fetch_add(1, Ordering::Relaxed)
 }
 
 #[derive(Debug, PartialEq, thiserror::Error)]
@@ -396,6 +411,14 @@ impl FoliageInstance {
         Vector3::new(x / length, y / length, z / length)
     }
 
+    /// True when this is the plant `spot` stands for: the same source at
+    /// the same sample, within a thousandth of a sample.
+    pub fn is_at(&self, spot: &RemovedPlant) -> bool {
+        self.source == spot.source
+            && (self.x - spot.x).abs() <= SAME_SPOT
+            && (self.z - spot.z).abs() <= SAME_SPOT
+    }
+
     /// True when this instance's sample sits inside `rect` (end excluded).
     pub fn in_rect(&self, rect: SampleRect) -> bool {
         self.x >= rect.x0 as f32
@@ -456,6 +479,24 @@ fn sample_bytes(
         + std::mem::size_of_val(mown)
 }
 
+/// A spot where a scatter rule placed a plant that was then deleted or
+/// moved by hand in the editor (select plants in the Scene view, Paul
+/// 2026-12-29). The rules leave the spot empty from then on, however often
+/// they run again; a moved plant lives on as painted foliage. Saved with the
+/// terrain (`removed-plants.json`).
+#[derive(Clone, Debug, PartialEq)]
+pub struct RemovedPlant {
+    pub source: FoliageSource,
+    /// The sample it stood on (as [`FoliageInstance::x`] and `z`).
+    pub x: f32,
+    pub z: f32,
+}
+
+/// How near (in samples) a generated plant has to be to a [`RemovedPlant`]
+/// to be the plant it stands for. Rules place the same plant on the same
+/// spot to the last bit, so this only has to be above rounding.
+const SAME_SPOT: f32 = 1e-3;
+
 /// What a terrain's scatter rules placed in one chunk, and the key of the
 /// inputs it was made from (0: never made). Shared, so copying a terrain
 /// doesn't copy every generated plant.
@@ -474,6 +515,11 @@ pub struct TerrainData {
     heights: Vec<f32>,
     paint: Vec<PaintWeights>,
     foliage: Vec<FoliageInstance>,
+    /// Spots the scatter rules leave empty: their plants were deleted or
+    /// moved by hand.
+    removed: Vec<RemovedPlant>,
+    /// Bumped each time `removed` changes, so the rules run again.
+    removed_version: u64,
     /// One flag a sample, row by row: the cell from it to +X and +Z is cut
     /// out. Empty while the terrain has never had a hole.
     holes: Vec<bool>,
@@ -509,6 +555,9 @@ pub struct TerrainData {
     /// The generator settings (JSON) of the last generated landscape, saved
     /// with the terrain so the result can be made again.
     pub generation: Option<String>,
+    /// The ground under its roads as it was before them
+    /// ([`crate::kept_ground`]). Shared until changed.
+    kept: Arc<KeptGround>,
 }
 
 /// A copy is a different terrain from then on, with a number of its own.
@@ -521,6 +570,8 @@ impl Clone for TerrainData {
             heights: self.heights.clone(),
             paint: self.paint.clone(),
             foliage: self.foliage.clone(),
+            removed: self.removed.clone(),
+            removed_version: self.removed_version,
             holes: self.holes.clone(),
             water: self.water.clone(),
             grass: self.grass.clone(),
@@ -536,6 +587,7 @@ impl Clone for TerrainData {
             water_revisions: self.water_revisions,
             grass_revisions: self.grass_revisions,
             generation: self.generation.clone(),
+            kept: self.kept.clone(),
         }
     }
 }
@@ -569,7 +621,7 @@ impl TerrainData {
             &self.water,
             &self.grass,
             &self.mown,
-        )
+        ) + self.kept.memory_bytes()
     }
 
     /// A flat terrain at `height` (0 to 1) with nothing painted.
@@ -612,6 +664,7 @@ impl TerrainData {
             *height = clean_height(*height);
         }
         let chunks = chunk_count(size_x) * chunk_count(size_z);
+        let version = next_version();
         Ok(Self {
             uid: next_uid(),
             size_x,
@@ -619,14 +672,16 @@ impl TerrainData {
             heights,
             paint,
             foliage: Vec::new(),
+            removed: Vec::new(),
+            removed_version: 0,
             holes: Vec::new(),
             water: Vec::new(),
             grass: Vec::new(),
             mown: Vec::new(),
-            height_versions: vec![1; chunks],
-            paint_versions: vec![1; chunks],
-            water_versions: vec![1; chunks],
-            grass_versions: vec![1; chunks],
+            height_versions: vec![version; chunks],
+            paint_versions: vec![version; chunks],
+            water_versions: vec![version; chunks],
+            grass_versions: vec![version; chunks],
             generated: vec![GeneratedChunk::default(); chunks],
             generated_version: 0,
             generated_collide_version: 0,
@@ -634,7 +689,19 @@ impl TerrainData {
             water_revisions: 0,
             grass_revisions: 0,
             generation: None,
+            kept: Arc::default(),
         })
+    }
+
+    /// The ground under its roads as it was before them
+    /// ([`crate::kept_ground`]).
+    pub fn kept_ground(&self) -> &KeptGround {
+        &self.kept
+    }
+
+    /// The ground kept under its roads, to change.
+    pub fn kept_ground_mut(&mut self) -> &mut KeptGround {
+        Arc::make_mut(&mut self.kept)
     }
 
     /// This terrain's number: no other terrain data has had it.
@@ -766,6 +833,66 @@ impl TerrainData {
     /// [`revision`](Self::revision) are.
     pub fn generated_collide_version(&self) -> u64 {
         self.generated_collide_version
+    }
+
+    /// The spots the scatter rules leave empty because their plants were
+    /// deleted or moved by hand.
+    pub fn removed_plants(&self) -> &[RemovedPlant] {
+        &self.removed
+    }
+
+    /// Changes each time [`removed_plants`](Self::removed_plants) does.
+    pub fn removed_version(&self) -> u64 {
+        self.removed_version
+    }
+
+    /// Takes the generated plant `instance` away for good: the rules leave
+    /// its spot empty from then on, and it's gone from the generated lists
+    /// at once. Counts as an edit (it's saved). Returns false if the spot
+    /// was already taken away.
+    pub fn remove_generated(&mut self, instance: &FoliageInstance) -> bool {
+        let spot = RemovedPlant {
+            source: instance.source.clone(),
+            x: instance.x,
+            z: instance.z,
+        };
+        if self.removed.iter().any(|known| instance.is_at(known)) {
+            return false;
+        }
+        for chunk in &mut self.generated {
+            if chunk.instances.iter().any(|plant| plant.is_at(&spot)) {
+                let kept: Vec<FoliageInstance> = chunk
+                    .instances
+                    .iter()
+                    .filter(|plant| !plant.is_at(&spot))
+                    .cloned()
+                    .collect();
+                if instance.collide {
+                    self.generated_collide_version += 1;
+                }
+                chunk.instances = kept.into();
+                self.generated_version += 1;
+            }
+        }
+        self.removed.push(spot);
+        self.removed_version += 1;
+        self.revision += 1;
+        true
+    }
+
+    /// Lets the rules place plants on every spot again. Counts as an edit.
+    pub fn clear_removed_plants(&mut self) {
+        if !self.removed.is_empty() {
+            self.removed.clear();
+            self.removed_version += 1;
+            self.revision += 1;
+        }
+    }
+
+    /// Puts loaded removed spots on this terrain without counting as an edit.
+    pub fn load_removed_plants(&mut self, removed: Vec<RemovedPlant>) {
+        self.removed = removed;
+        self.removed_version += 1;
     }
 
     /// Puts loaded foliage on this terrain without counting as an edit.
@@ -1235,8 +1362,12 @@ impl TerrainData {
         self.mown.clone_from(&other.mown);
         self.foliage.clone_from(&other.foliage);
         self.generation.clone_from(&other.generation);
+        // What the ground was under its roads goes with the ground: a new
+        // landscape keeping the old one's would lay a strip of the old
+        // ground back into it when a road came off.
+        self.kept.clone_from(&other.kept);
         let chunks = chunk_count(self.size_x) * chunk_count(self.size_z);
-        let next = self.newest_version() + 1;
+        let next = next_version();
         self.height_versions = vec![next; chunks];
         self.paint_versions = vec![next; chunks];
         self.water_versions = vec![next; chunks];
@@ -1244,6 +1375,37 @@ impl TerrainData {
         self.generated = vec![GeneratedChunk::default(); chunks];
         self.generated_version += 1;
         self.revision += 1;
+    }
+
+    /// Lays what was on `old`'s ground onto this landscape, keeping this
+    /// one's heights: its painted materials (with `paint`), holes, painted
+    /// grass, mowing and painted plants and trees (which stand on whatever
+    /// ground is under them). `old` is resampled first if its samples
+    /// differ. The painted water isn't taken: it filled the old ground's
+    /// hollows. For a new landscape that keeps what was put on the old one
+    /// (the Generate tool's Keep).
+    pub fn take_surface_from(&mut self, old: &TerrainData, paint: bool) {
+        let resampled;
+        let old = if old.size() == self.size() {
+            old
+        } else {
+            match old.resampled(self.size_x, self.size_z) {
+                Ok(data) => {
+                    resampled = data;
+                    &resampled
+                }
+                Err(_) => return,
+            }
+        };
+        if paint {
+            self.paint.clone_from(&old.paint);
+        }
+        self.load_holes(old.holes.clone());
+        self.load_grass(old.grass.clone());
+        self.load_mown(old.mown.clone());
+        self.foliage.clone_from(&old.foliage);
+        let all = self.bounds();
+        self.touch(all, false, true);
     }
 
     /// The same landscape with `size_x` × `size_z` samples, blended from
@@ -1377,14 +1539,6 @@ impl TerrainData {
         self.grass_versions[cz * chunks_x + cx]
     }
 
-    fn newest_version(&self) -> u64 {
-        let newest = |versions: &[u64]| versions.iter().copied().max().unwrap_or(0);
-        newest(&self.height_versions)
-            .max(newest(&self.paint_versions))
-            .max(newest(&self.water_versions))
-            .max(newest(&self.grass_versions))
-    }
-
     /// Marks the chunks holding `rect`'s samples as having new painted
     /// grass. A sample on a chunk's edge belongs to the chunks on both
     /// sides, since each chunk's grass reads its own edge samples.
@@ -1396,7 +1550,7 @@ impl TerrainData {
         self.revision += 1;
         self.grass_revisions += 1;
         let (chunks_x, chunks_z) = self.chunk_counts();
-        let next = self.newest_version() + 1;
+        let next = next_version();
         let first = |sample: usize| sample.saturating_sub(1) / CHUNK_CELLS;
         let last = |sample: usize, chunks: usize| ((sample - 1) / CHUNK_CELLS).min(chunks - 1);
         for cz in first(rect.z0)..=last(rect.z1, chunks_z) {
@@ -1415,7 +1569,7 @@ impl TerrainData {
         self.revision += 1;
         self.water_revisions += 1;
         let (chunks_x, chunks_z) = self.chunk_counts();
-        let next = self.newest_version() + 1;
+        let next = next_version();
         let first = |sample: usize, chunks: usize| (sample / CHUNK_CELLS).min(chunks - 1);
         let last = |sample: usize, chunks: usize| ((sample - 1) / CHUNK_CELLS).min(chunks - 1);
         for cz in first(rect.z0, chunks_z)..=last(rect.z1, chunks_z) {
@@ -1445,7 +1599,7 @@ impl TerrainData {
         // A sample on a chunk's edge belongs to the chunks on both sides.
         let first = |sample: usize| sample.saturating_sub(1) / CHUNK_CELLS;
         let last = |sample: usize, chunks: usize| ((sample - 1) / CHUNK_CELLS).min(chunks - 1);
-        let next = self.newest_version() + 1;
+        let next = next_version();
         for cz in first(rect.z0)..=last(rect.z1, chunks_z) {
             for cx in first(rect.x0)..=last(rect.x1, chunks_x) {
                 let chunk = cz * chunks_x + cx;
@@ -1619,6 +1773,7 @@ mod tests {
             data.chunk_paint_version(1, 1),
             data.chunk_grass_version(1, 1),
         );
+        let untouched = data.chunk_grass_version(0, 0);
         let (revision, ground) = (data.revision(), data.revision_for_foliage());
         let (size_x, _) = data.size();
         let weights = data.grass_mut_in(SampleRect::new(33, 33, 36, 35));
@@ -1626,7 +1781,7 @@ mod tests {
         // Only the grass counts it: nothing else about the ground is made
         // again, nor painted foliage, though the terrain is saved.
         assert!(data.chunk_grass_version(1, 1) > grass);
-        assert_eq!(data.chunk_grass_version(0, 0), 1);
+        assert_eq!(data.chunk_grass_version(0, 0), untouched);
         assert_eq!(data.chunk_height_version(1, 1), heights);
         assert_eq!(data.chunk_paint_version(1, 1), paint);
         assert!(data.revision() > revision);
@@ -1695,6 +1850,48 @@ mod tests {
         assert!(!loaded.load_mown(vec![9; 3]));
     }
 
+    /// The renderer keeps each chunk's mesh by its terrain, place and level
+    /// and uploads it again only for a new version, so no two different
+    /// grounds may share one: two landscapes made the same way (each
+    /// Generate preview, or Generate again after an undo) drew the first
+    /// one's chunks spliced into the second until 2026-12-29.
+    #[test]
+    fn a_chunk_version_is_never_shared_by_two_different_grounds() {
+        let made = |height: f32| {
+            let mut data = TerrainData::flat(65, 65, 0.0).unwrap();
+            let all = data.bounds();
+            data.heights_mut_in(all).fill(height);
+            data
+        };
+        let (first, second) = (made(0.2), made(0.7));
+        assert_ne!(
+            first.chunk_height_version(1, 1),
+            second.chunk_height_version(1, 1)
+        );
+        assert_ne!(
+            TerrainData::flat(9, 9, 0.0)
+                .unwrap()
+                .chunk_height_version(0, 0),
+            TerrainData::flat(9, 9, 0.5)
+                .unwrap()
+                .chunk_height_version(0, 0)
+        );
+        // A ground put in place of another, and the one before it put back
+        // (undo), then a third: each version still names one ground.
+        let mut terrain = made(0.4);
+        let old = terrain.clone();
+        terrain.replace_with(&first);
+        let applied = terrain.chunk_height_version(1, 1);
+        terrain.replace_with(&old);
+        terrain.replace_with(&second);
+        assert_ne!(terrain.chunk_height_version(1, 1), applied);
+        // A copy is the same ground, so it keeps its versions.
+        assert_eq!(
+            terrain.clone().chunk_height_version(1, 1),
+            terrain.chunk_height_version(1, 1)
+        );
+    }
+
     #[test]
     fn painted_water_is_cells_that_regions_undo_and_resizing_keeps() {
         let mut data = TerrainData::flat(65, 65, 0.5).unwrap();
@@ -1705,6 +1902,7 @@ mod tests {
             data.chunk_height_version(1, 1),
             data.chunk_water_version(1, 1),
         );
+        let untouched = data.chunk_water_version(0, 0);
         let (revision, ground) = (data.revision(), data.revision_for_foliage());
         let rect = SampleRect::new(33, 33, 36, 35);
         let (size_x, _) = data.size();
@@ -1723,7 +1921,7 @@ mod tests {
         assert_eq!(data.revision_for_foliage(), ground);
         data.foliage_mut();
         assert_eq!(data.revision_for_foliage(), ground + 1);
-        assert_eq!(data.chunk_water_version(0, 0), 1);
+        assert_eq!(data.chunk_water_version(0, 0), untouched);
         assert!(data.has_water());
         assert_eq!(data.water_at(33, 33), Some(0.6));
         assert_eq!(data.water_at(36, 34), None);

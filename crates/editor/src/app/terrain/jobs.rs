@@ -196,7 +196,9 @@ impl EditorApp {
     }
 
     /// Puts the preview into the world, as one undo step, with layers that
-    /// suit it if the terrain has none (and that was asked for).
+    /// suit it if the terrain has none (and that was asked for). A new
+    /// landscape keeps what was on the old ground, or starts bare, as the
+    /// Generate tool's "On the old ground" says ([`Self::new_ground`]).
     pub(super) fn apply_preview(&mut self) {
         let Some(preview) = self.terrain.preview.take() else {
             return;
@@ -207,12 +209,25 @@ impl EditorApp {
         if self.apply_world_preview(&preview) {
             return;
         }
-        self.replace_terrain(
-            preview.terrain,
-            preview.label.clone(),
-            &preview.data,
-            preview.size,
-        );
+        if preview.erosion {
+            // Worn down from the terrain as it is: everything on it stays.
+            self.replace_terrain(
+                preview.terrain,
+                preview.label.clone(),
+                &preview.data,
+                preview.size,
+            );
+            return;
+        }
+        let terrain = preview.terrain;
+        let before = self.world.clone();
+        if !self.new_ground(terrain, &preview, true) {
+            return;
+        }
+        self.lay_kept_roads();
+        self.history
+            .record_world(&mut self.world, preview.label.clone(), before);
+        self.generate_frame();
         let preset = preview
             .data
             .generation
@@ -221,10 +236,64 @@ impl EditorApp {
             .map(|settings| settings.preset);
         if self.terrain.setup_materials
             && let Some(preset) = preset
-            && materials::layers(&self.world, preview.terrain).is_empty()
+            && materials::layers(&self.world, terrain).is_empty()
         {
             let label = format!("Add {} Layers", preset.label());
-            self.add_terrain_layers(preview.terrain, &layers_for(preset), label);
+            self.add_terrain_layers(terrain, &layers_for(preset), label);
+        }
+    }
+
+    /// Puts a generated `preview`'s landscape into `terrain` (and its Size),
+    /// with no undo step of its own. With the Generate tool's Keep, what was
+    /// on the old ground stays (its paint too, with `paint`; the roads come
+    /// back with [`Self::lay_kept_roads`]); with Clear, the ground starts bare.
+    /// Either way the ground kept under the old roads goes, so taking a road
+    /// off later can't lay a strip of the old landscape back. False if the
+    /// terrain couldn't take it.
+    pub(super) fn new_ground(
+        &mut self,
+        terrain: InstanceId,
+        preview: &Preview,
+        paint: bool,
+    ) -> bool {
+        let Some(old) = self.world.terrain(terrain).cloned() else {
+            return false;
+        };
+        let keep = self.terrain.keep_on_ground;
+        let mut data = TerrainData::clone(&preview.data);
+        // "Adds to it" brought the old ground's surface along already.
+        let added = data.generation.is_none();
+        if keep && !added {
+            data.take_surface_from(&old, paint);
+        } else if !keep && added {
+            data = bare(&data);
+        }
+        if let Some(size) = preview.size
+            && let Err(err) = self
+                .world
+                .set_property(terrain, "Size", Value::Vector3(size))
+        {
+            self.output
+                .error(format!("Could not resize the terrain: {err}"));
+            return false;
+        }
+        if let Some(current) = self.world.terrain_mut(terrain) {
+            current.replace_with(&data);
+        }
+        true
+    }
+
+    /// With the Generate tool's Keep, lays the roads on the new ground
+    /// again (after [`Self::new_ground`] and any layers it brings).
+    pub(super) fn lay_kept_roads(&mut self) {
+        if self.terrain.keep_on_ground {
+            let laid = self.lay_roads_again();
+            if laid > 0 {
+                self.output.info(match laid {
+                    1 => "Laid the road on the new ground again.".to_owned(),
+                    n => format!("Laid the {n} roads on the new ground again."),
+                });
+            }
         }
     }
 
@@ -398,4 +467,16 @@ impl EditorApp {
         self.replace_terrain(terrain, label, &data, None);
         Ok(())
     }
+}
+
+/// `data`'s heights alone: no paint, holes, water, grass or plants.
+fn bare(data: &TerrainData) -> TerrainData {
+    let (size_x, size_z) = data.size();
+    let Ok(mut bare) = TerrainData::flat(size_x, size_z, 0.0) else {
+        return data.clone();
+    };
+    let all = bare.bounds();
+    bare.heights_mut_in(all).copy_from_slice(data.heights());
+    bare.generation.clone_from(&data.generation);
+    bare
 }

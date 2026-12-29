@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "editor"
+title = "Click, edit, move and delete trees, bushes and rocks on a terrain"
+details = "The trees, bushes, rocks and props a terrain holds, painted with the Scatter pane or placed by scatter rules, can now be clicked in the Scene View. Shift or Ctrl adds more, and the selection box picks them with its Plants filter on. A selected plant gets the blue box. Properties shows a Plant panel to change its size, turn, slope, sink, collision and shadow, or delete it, and a drag from a selected plant moves the selected plants along the ground. A plant a scatter rule placed keeps your change: once edited, moved or deleted, its spot is left alone when the rules run again, and the terrain saves that. Each change is one undo step."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

@@ -784,14 +784,31 @@ pub enum ClassName {
     /// back at each end of the line; every device shows it in the same
     /// place. Its cars are made again whenever it changes and never saved.
     Train,
+    /// A station on a railway (a TerrainPath with a Track surface): its
+    /// platforms, `PlatformLength` long on the `Platforms` sides of the
+    /// tracks of the railway nearest its `Position` (or its `Railway`),
+    /// their middle level with where it was put. A railway takes as many
+    /// as fit along it, and a Train stops at each. Its parts are made
+    /// again whenever it or its railway changes and never saved.
+    Station,
+    /// A double-ended car ferry of our own design, afloat: its waterline
+    /// on the water under its `Position`, its length along its front
+    /// (-Z). Its parts are made again whenever it or the water under it
+    /// changes and never saved.
+    Ferry,
+    /// A ferry slip on a quay: a ramp hinged at its `Position` reaching
+    /// out along its front (-Z), its tip level with a ferry's car deck on
+    /// the water there, between towers, fenders and dolphins. Its parts
+    /// are made again whenever it or the water changes and never saved.
+    FerrySlip,
     /// A metro, train or bus line: its name, colour and badge, how often
     /// it runs, and its TransitStops (its children) in the order it calls
     /// at them. Its route is found along the railways or roads joining
     /// one stop to the next; in a game its trains or buses run it.
     TransitLine,
     /// One stop of a TransitLine (its parent): a station on a railway,
-    /// or a curb beside a road, with the name its signs show and its
-    /// announcements read.
+    /// or a curb beside a road (with its other side `Across` the road),
+    /// with the name its signs show and its announcements read.
     TransitStop,
 }
 
@@ -1012,6 +1029,9 @@ impl ClassName {
         ClassName::SignalCabinet,
         ClassName::WorkZoneDevice,
         ClassName::Train,
+        ClassName::Station,
+        ClassName::Ferry,
+        ClassName::FerrySlip,
         ClassName::TransitLine,
         ClassName::TransitStop,
     ];
@@ -1218,6 +1238,9 @@ impl ClassName {
             ClassName::PedestrianSignal => "PedestrianSignal",
             ClassName::SignalCabinet => "SignalCabinet",
             ClassName::Train => "Train",
+            ClassName::Station => "Station",
+            ClassName::Ferry => "Ferry",
+            ClassName::FerrySlip => "FerrySlip",
             ClassName::TransitLine => "TransitLine",
             ClassName::TransitStop => "TransitStop",
             ClassName::WorkZoneDevice => "WorkZoneDevice",
@@ -3248,6 +3271,17 @@ impl ClassName {
                 // The SoundGroup it plays through, or none for straight
                 // out.
                 ("SoundGroup", Value::Instance(None)),
+                // Its words, shown at the bottom of the screen while a
+                // player hears it (with captions on), and whether they're
+                // speech or a sound effect (`Enum.CaptionKind`).
+                ("Caption", Value::String(String::new())),
+                (
+                    "CaptionKind",
+                    Value::EnumItem(EnumItem {
+                        enum_name: "CaptionKind".to_owned(),
+                        item: "Speech".to_owned(),
+                    }),
+                ),
             ],
             ClassName::SoundGroup => vec![
                 // A multiplier, as Sound.Volume: 1 leaves what goes
@@ -3970,6 +4004,10 @@ impl ClassName {
                 ("DeadBrush", Value::Number(0.04)),
                 // The flowers that aren't white or yellow.
                 ("FlowerColor", Value::Color3(Color3::new(0.55, 0.38, 0.72))),
+                // Where it's mown to a lawn: whether the mower's passes
+                // show as stripes, and which way they run (degrees from X).
+                ("MowingStripes", Value::Bool(false)),
+                ("StripeAngle", Value::Number(0.0)),
                 // Only on ground this TerrainLayer (by name) covers at least
                 // LayerThreshold of, thinning out below it. Empty for any ground.
                 ("Layer", Value::String(String::new())),
@@ -4223,7 +4261,10 @@ impl ClassName {
                 // WovenWire, ChainLink, Ranch, SplitRail or NoiseWall) on
                 // RoadsideFenceSides, RoadsideFenceOffset units out past
                 // its outermost piece, open at side roads.
-                ("RoadsideFence", enum_item("TerrainPathRoadsideFence", "None")),
+                (
+                    "RoadsideFence",
+                    enum_item("TerrainPathRoadsideFence", "None"),
+                ),
                 ("RoadsideFenceSides", enum_item("TerrainPathSides", "Both")),
                 ("RoadsideFenceOffset", Value::Number(12.0)),
                 // On, a concrete wall holds the ground back wherever it
@@ -4523,8 +4564,15 @@ impl ClassName {
                 // it's shut (ajar).
                 ("Open", Value::Number(0.0)),
                 // How a door opens: swinging on hinges, sliding along its
-                // wall or rolling up into its head.
+                // wall, rolling up into its head, or Sectional (a garage
+                // door's hinged sections riding up tracks and back under
+                // the ceiling).
                 ("Operation", enum_item("PlanDoorOperation", "Hinged")),
+                // A Sectional door's panels: ShortPanel or LongPanel
+                // (raised), or Flush; and whether its top section is a
+                // row of windows.
+                ("GarageStyle", enum_item("PlanGarageStyle", "ShortPanel")),
+                ("GarageWindows", Value::Bool(false)),
                 // Whether a door (or a window that opens) is open: in Play
                 // it swings, slides or rolls there, on every device.
                 ("IsOpen", Value::Bool(false)),
@@ -5393,6 +5441,56 @@ impl ClassName {
                 // shares (set by the game as it starts; 0 while editing).
                 ("Departed", Value::Number(0.0)),
             ],
+            ClassName::Station => vec![
+                // Where it was put: its platforms' middle is level with
+                // here, beside the railway's track nearest it.
+                ("Position", Value::Vector3(Vector3::new(0.0, 0.0, 0.0))),
+                // The name its name boards show, and a line's stops and
+                // announcements read.
+                ("StationName", Value::String(String::new())),
+                // Which sides of the tracks its platforms stand on, and how
+                // long they are (units; 140 m fits six metro cars).
+                ("Platforms", enum_item("StationPlatforms", "Both")),
+                ("PlatformLength", Value::Number(140.0 / 0.35)),
+                // A canopy over its platforms' middle: none, steel
+                // (Modern), or cast iron and slate (Traditional).
+                (
+                    "PlatformCanopy",
+                    enum_item("TerrainPathPlatformCanopy", "None"),
+                ),
+                // The TerrainPath it stands beside; None takes the railway
+                // nearest its Position.
+                ("Railway", Value::Instance(None)),
+                ("CanCollide", Value::Bool(true)),
+            ],
+            ClassName::Ferry => vec![
+                // Where it stands (its middle on the water) and its turn;
+                // its front (-Z) faces along its length. Near a slip it
+                // lies in that slip's berth.
+                ("Position", Value::Vector3(Vector3::new(0.0, 0.0, 0.0))),
+                ("Orientation", Value::Vector3(Vector3::new(0.0, 0.0, 0.0))),
+                // The FerrySlip it sails to and back from, for good, in a
+                // game; None stands where it is.
+                ("Destination", Value::Instance(None)),
+                // Its top speed, km/h.
+                ("Speed", Value::Number(22.0)),
+                // Seconds it stands at each slip, its ramp down for all
+                // but the first and last 8 of them.
+                ("StopTime", Value::Number(60.0)),
+                // Seconds it stands at its first slip before it first
+                // sets off.
+                ("StartDelay", Value::Number(0.0)),
+                // When it set off, seconds of the clock every device
+                // shares (set by the game as it starts; 0 while editing).
+                ("Departed", Value::Number(0.0)),
+            ],
+            ClassName::FerrySlip => vec![
+                // Where it stands (its ramp's hinge on the quay's top) and
+                // its turn; its front (-Z) faces along its ramp, out over
+                // the water.
+                ("Position", Value::Vector3(Vector3::new(0.0, 0.0, 0.0))),
+                ("Orientation", Value::Vector3(Vector3::new(0.0, 0.0, 0.0))),
+            ],
             ClassName::TransitLine => vec![
                 // What it's called on its signs and in its announcements.
                 ("LineName", Value::String("Copper Line".to_owned())),
@@ -5422,6 +5520,13 @@ impl ClassName {
                 // The station (a railway, or a Station on one) it's at;
                 // None takes the one nearest Position.
                 ("Station", Value::Instance(None)),
+                // On a bus line, its other side: the stop across the road
+                // where buses going the other way call. None: buses both
+                // ways call here.
+                ("Across", Value::Instance(None)),
+                // On a bus line, a glass shelter with a bench behind the
+                // pavement; the stop's sign stands either way.
+                ("Shelter", Value::Bool(true)),
             ],
             ClassName::Guide => vec![
                 // A point it goes through, in the world, in units.
@@ -6521,6 +6626,9 @@ impl ClassName {
             | ClassName::SignalCabinet
             | ClassName::WorkZoneDevice
             | ClassName::Train
+            | ClassName::Station
+            | ClassName::Ferry
+            | ClassName::FerrySlip
             | ClassName::TransitLine
             | ClassName::TransitStop
             | ClassName::Checkpoint
@@ -7216,6 +7324,12 @@ fn movement_properties() -> Vec<(&'static str, Value)> {
         // crouched walk's speed.
         ("RunSlide", Value::Bool(false)),
         ("SlideFriction", Value::Number(14.0)),
+        // 2026-12-29. A fall from higher than HardLandingHeight units lands
+        // hard: slowed for about half a second, no jump for the first
+        // fifth. With LandingRoll on, a hard landing at a run rolls on at
+        // its speed instead. 0 never lands hard.
+        ("HardLandingHeight", Value::Number(0.0)),
+        ("LandingRoll", Value::Bool(false)),
         // True while it sits on a Seat. Set false to stand it up.
         ("Sit", Value::Bool(false)),
         // Phase 46. Where a controller that doesn't receive input walks:

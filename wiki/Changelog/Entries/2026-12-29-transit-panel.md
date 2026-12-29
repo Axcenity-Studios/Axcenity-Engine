@@ -1,0 +1,4 @@
+---
+date: 2026-12-29
+---
+- **Transit panel** (`editor/src/app/transit_steps.rs`, `transit_lines.rs` `lines_pane`, `viewport/line_tool.rs`; `procedural` `transit::station_click`): the Lines panel becomes a guided path, after a newcomer walk-through found that a train couldn't stop at two stations and one station took 5 places and about 10 clicks with 6 dead ends. The path has three step cards: draw the track (a bus line uses the roads), click to add stations, then Play. The line's other settings are under More options. **Decision:** a click on bare track makes a real Station object (the trains thread's `ClassName::Station`) with the stop naming it, as one undo step, and the ghost under the pointer comes from the station's own `station_footprint`, so the panel never has its own idea of where platforms go. The track ghost and height keys are the road tool's own. `docs/editor/transit-lines.md`.

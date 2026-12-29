@@ -295,6 +295,8 @@ pub const LAYOUTS: &[Layout] = &[
                     ("DoorStyle", tr_key("Door style")),
                     ("Hinge", tr_key("Hinge side")),
                     ("Operation", tr_key("Opens by")),
+                    ("GarageStyle", tr_key("Garage door panels")),
+                    ("GarageWindows", tr_key("Garage door window row")),
                     ("Flip", tr_key("Flip sides")),
                     ("LeafColor", tr_key("Door color")),
                 ],
@@ -1103,6 +1105,52 @@ pub const LAYOUTS: &[Layout] = &[
             ("CanCollide", tr_key("Can collide")),
             ("Departed", tr_key("Set off at")),
         ],
+    },
+    // A station: its name and platforms, where it was put, and the rest
+    // folded away.
+    Layout {
+        class: ClassName::Station,
+        sections: &[
+            (
+                tr_key("Station"),
+                &[
+                    ("StationName", tr_key("Station name")),
+                    ("Platforms", tr_key("Platforms")),
+                    ("PlatformLength", tr_key("Platform length")),
+                    ("PlatformCanopy", tr_key("Canopy")),
+                ],
+            ),
+            (PLACEMENT, &[POSITION]),
+        ],
+        advanced: &[
+            ("Railway", tr_key("Railway")),
+            ("CanCollide", tr_key("Can collide")),
+        ],
+    },
+    // A ferry: where it sails to and how, where it stands, and the rest
+    // folded away. A slip: only where it stands and its turn.
+    Layout {
+        class: ClassName::Ferry,
+        sections: &[
+            (
+                tr_key("Ferry"),
+                &[
+                    ("Destination", tr_key("Sails to")),
+                    ("Speed", tr_key("Speed (km/h)")),
+                    ("StopTime", tr_key("Stop time (seconds)")),
+                ],
+            ),
+            (PLACEMENT, &[POSITION, ORIENTATION]),
+        ],
+        advanced: &[
+            ("StartDelay", tr_key("Start delay (seconds)")),
+            ("Departed", tr_key("Set off at")),
+        ],
+    },
+    Layout {
+        class: ClassName::FerrySlip,
+        sections: &[(PLACEMENT, &[POSITION, ORIENTATION])],
+        advanced: &[],
     },
     // A work zone device: which one, its lights, its stripes.
     Layout {

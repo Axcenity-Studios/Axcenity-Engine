@@ -14,7 +14,8 @@ use std::sync::OnceLock;
 
 use axcenity_assets::{FaceExpression, FaceExpressions, Pose, Rig, expression_name};
 use axcenity_core::face::{
-    ExpressionPlay, FACE_CONTROLS, FaceBlend, FaceLayer, FaceLayerSetting, FaceState, face_control,
+    CaptureMask, CapturePart, ExpressionPlay, FACE_CONTROLS, FaceBlend, FaceLayer,
+    FaceLayerSetting, FaceState, face_control,
 };
 use glam::{Vec2, Vec3};
 
@@ -342,6 +343,46 @@ pub(crate) struct Procedural {
     pub accent: Accent,
 }
 
+/// Seconds a face takes to be its own again once a performance lets go.
+pub(crate) const CAPTURE_RELEASE: f64 = 0.3;
+
+impl Procedural {
+    /// Leaves to a performance what `held` says it holds: the blinks (the
+    /// eyes), the gaze and its darts and glances, the brows' drift and
+    /// speech's brow accent, the head's own turns and speech's nods, and
+    /// the life's small moves of each part. The breath and the body's sway
+    /// go on.
+    pub(crate) fn leave_to(&mut self, held: &CaptureMask) {
+        if held.is_empty() {
+            return;
+        }
+        let keep = |part| 1.0 - held.get(part);
+        for blink in &mut self.blink {
+            *blink *= keep(CapturePart::Eyes);
+        }
+        let gaze = keep(CapturePart::Gaze);
+        if let Some((_, amount)) = &mut self.gaze {
+            *amount *= gaze;
+        }
+        self.saccade *= gaze;
+        self.life.away *= gaze;
+        let brows = keep(CapturePart::Brows);
+        self.brow *= brows;
+        self.accent.brow_raise *= brows;
+        self.accent.brow_inner *= brows;
+        let head = keep(CapturePart::Head);
+        self.accent.head_pitch *= head;
+        self.accent.head_roll *= head;
+        self.life.head_turn *= head;
+        if let Some((_, share)) = &mut self.life.head_point {
+            *share *= head;
+        }
+        for (control, amount) in &mut self.life.face {
+            *amount *= 1.0 - held.of_control(*control);
+        }
+    }
+}
+
 /// Everything a face's controls are made from this frame.
 #[derive(Clone, Debug)]
 pub(crate) struct FaceLayers {
@@ -665,6 +706,8 @@ pub(crate) struct FaceMotion {
     since_blink: f64,
     /// The face's life (`face_life.rs`).
     pub(crate) life: Life,
+    /// What a performance holds of the face, eased back as it lets go.
+    held: CaptureMask,
 }
 
 impl FaceMotion {
@@ -686,10 +729,30 @@ impl FaceMotion {
             blink_depth: 1.0,
             since_blink: 0.0,
             life: Life::new(seed),
+            held: CaptureMask::default(),
         };
         motion.blink_wait = motion.next() * 3.0;
         motion.saccade_wait = motion.next() * 2.0;
         motion
+    }
+
+    /// What a performance holds of the face this frame, from what it
+    /// holds now (`captured`): a part is taken at once and given back over
+    /// [`CAPTURE_RELEASE`] seconds, so the face's own motion and speech fade
+    /// in again rather than jump.
+    pub fn hold_capture(&mut self, captured: Option<CaptureMask>, dt: f64) -> CaptureMask {
+        let now = captured.unwrap_or_default();
+        let step = (dt / CAPTURE_RELEASE) as f32;
+        for part in CapturePart::ALL {
+            let held = self.held.get_mut(part);
+            let wanted = now.get(part);
+            *held = if wanted >= *held {
+                wanted
+            } else {
+                (*held - step).max(wanted)
+            };
+        }
+        self.held
     }
 
     /// 0 to 1 (xorshift64*).

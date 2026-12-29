@@ -1680,6 +1680,16 @@ pub fn load_takes(bytes: &[u8], format: ModelFormat) -> Result<Vec<Take>, ModelE
     .unwrap_or(Err(ModelError::Damaged))
 }
 
+/// Whether the object at `path` comes with another when that one loads
+/// (it is, or is inside, a `_LOD1`, `_LOD2` or `_PROXY` copy or a `_COL`
+/// collision piece), rather than being drawn as a model of its own.
+pub(crate) fn comes_with_another(path: &str) -> bool {
+    path.match_indices('/')
+        .map(|(end, _)| &path[..end])
+        .chain([path])
+        .any(|outer| lod::full_path(outer).is_some() || collision::owner_path(outer).is_some())
+}
+
 /// The objects in a model file, parents first (see [`ModelObject`]), for
 /// choosing which to import. Reads only the file itself, not its textures.
 pub fn list_objects(bytes: &[u8], format: ModelFormat) -> Result<Vec<ModelObject>, ModelError> {

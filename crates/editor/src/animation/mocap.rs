@@ -11,9 +11,11 @@
 //! shows where a hand was lost and blended over. Inside the headset a
 //! status panel and a wrist menu show, and controller buttons and the menu
 //! work the recorder ([`inside`]). The design:
-//! `docs/research/xr/README.md`.
+//! `docs/research/xr/README.md`. Its Face camera source records a face
+//! from a webcam instead ([`face`]).
 
 mod body;
+pub(super) mod face;
 mod hands;
 mod inside;
 mod pictures;
@@ -142,8 +144,20 @@ pub(super) struct Recorded {
     playing_since: f64,
 }
 
+/// What the Mocap view records from.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(super) enum Kind {
+    /// A VR headset: head, hands, fingers and body.
+    #[default]
+    Headset,
+    /// A webcam: the face and head.
+    FaceCamera,
+}
+
 /// The Mocap view's state.
 pub(super) struct Mocap {
+    pub(super) kind: Kind,
+    pub(super) face: face::FaceMocap,
     pub(super) source: Option<Source>,
     /// A game is being played in the headset (Play ▸ VR Headset), which
     /// one program can use for one thing at a time: no connecting here
@@ -198,6 +212,8 @@ pub(super) struct Mocap {
 impl Default for Mocap {
     fn default() -> Self {
         Self {
+            kind: Kind::Headset,
+            face: face::FaceMocap::default(),
             source: None,
             lent: false,
             latest: None,
@@ -684,6 +700,12 @@ impl Mocap {
         self.shown_pose(now).map(|(_, pose)| pose)
     }
 
+    /// What the preview draws now, posed (for tests).
+    #[cfg(test)]
+    pub(super) fn preview_poses(&mut self, assets: &Assets) -> axcenity_scene::Poses {
+        self.preview.staged(assets)
+    }
+
     #[cfg(test)]
     pub(super) fn solver_rig(&self) -> Option<&axcenity_assets::Rig> {
         Some(self.solver().ok()?.rig())
@@ -705,6 +727,9 @@ impl Mocap {
     ) -> Option<String> {
         let now = ui.input(|i| i.time);
         self.follow(world, assets, character);
+        if self.kind == Kind::FaceCamera {
+            return self.show_face(ui, project, assets, render_state, now, output, actions);
+        }
         self.update(now);
         self.run_commands(project, now, output, actions);
         if self.source.is_some() {
@@ -735,6 +760,7 @@ impl Mocap {
                 egui::ScrollArea::vertical()
                     .id_salt("mocap panel scroll")
                     .show(ui, |ui| {
+                        self.kind_choice(ui);
                         self.headset_section(ui, now);
                         ui.separator();
                         open_clip = self.record_section(ui, project, now, output, actions);
@@ -751,6 +777,7 @@ impl Mocap {
                 let rect = ui.max_rect();
                 let skeleton = self.shown_pose(now);
                 self.preview.pose_bones(skeleton);
+                self.preview.pose_face(None);
                 let settings = PoseSettings {
                     show_controls: false,
                     ..PoseSettings::default()
@@ -767,6 +794,117 @@ impl Mocap {
         // pose.
         self.draw_pictures(assets, render_state, now);
         self.show_inside(now);
+        open_clip
+    }
+
+    /// Headset or Face camera, over the panel.
+    fn kind_choice(&mut self, ui: &mut egui::Ui) {
+        let before = self.kind;
+        ui.horizontal_wrapped(|ui| {
+            ui.selectable_value(
+                &mut self.kind,
+                Kind::Headset,
+                format!("{} Headset", icons::VIRTUAL_REALITY),
+            );
+            ui.selectable_value(
+                &mut self.kind,
+                Kind::FaceCamera,
+                format!("{} Face camera", icons::WEBCAM),
+            );
+        });
+        if self.kind != before {
+            match self.kind {
+                Kind::FaceCamera => {
+                    self.disconnect();
+                    self.face.open();
+                }
+                Kind::Headset => self.face.stop(),
+            }
+        }
+        ui.separator();
+    }
+
+    /// The view with the face camera: its panel, and the character copying
+    /// the face.
+    #[allow(clippy::too_many_arguments)]
+    fn show_face(
+        &mut self,
+        ui: &mut egui::Ui,
+        project: &Path,
+        assets: &Assets,
+        render_state: Option<&RenderState>,
+        now: f64,
+        output: &mut Output,
+        actions: &mut Vec<StudioAction>,
+    ) -> Option<String> {
+        self.face.update(now);
+        if self.face.filming() || self.face.recorded.is_some() {
+            ui.ctx().request_repaint();
+        }
+        let mut open_clip = None;
+        let mut panel_open = self.panel_open;
+        let rig = self.character.as_ref().and_then(|c| c.model.rig.clone());
+        let has_character = self.character.is_some();
+        let saved_before = self.face.saved.len();
+        crate::panels::panel(
+            ui,
+            crate::panels::Edge::Left,
+            "mocap panel",
+            &mut panel_open,
+            |ui| {
+                egui::ScrollArea::vertical()
+                    .id_salt("mocap panel scroll")
+                    .show(ui, |ui| {
+                        self.kind_choice(ui);
+                        if self.kind == Kind::FaceCamera {
+                            open_clip = self.face.panel(
+                                ui,
+                                project,
+                                rig.as_deref(),
+                                has_character,
+                                now,
+                                output,
+                                actions,
+                            );
+                        }
+                    });
+            },
+        );
+        self.panel_open = panel_open;
+        if self.face.saved.len() != saved_before {
+            self.unscanned = true;
+        }
+        let shown = self.character.as_ref().and_then(|character| {
+            let (pose, controls) =
+                self.face
+                    .shown(&character.mesh, &character.model, assets, now)?;
+            Some((character.model.clone(), pose, controls))
+        });
+        match shown {
+            Some((model, pose, controls)) => {
+                self.preview.pose_bones(Some((model, pose)));
+                self.preview.pose_face(Some(controls));
+            }
+            None => {
+                self.preview.pose_bones(None);
+                self.preview.pose_face(None);
+            }
+        }
+        egui::CentralPanel::default()
+            .frame(egui::Frame::NONE)
+            .show(ui, |ui| {
+                let rect = ui.max_rect();
+                let settings = PoseSettings {
+                    show_controls: false,
+                    ..PoseSettings::default()
+                };
+                let height = ui.available_height();
+                let _ = self
+                    .preview
+                    .show_ui(ui, render_state, assets, &[], height, &settings);
+                self.face.frame(&mut self.preview);
+                self.face.overlay(ui, rect, now);
+            });
         open_clip
     }
 

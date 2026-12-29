@@ -423,7 +423,7 @@ fn hair_surface(
             * flash.radiance * flash_visible
             + lightning_fill(world_position, outward, colour, flash);
     }
-    let lamps = tile_lamps(pixel);
+    let lamps = tile_lamps(pixel, world_position);
     var slot = 0u;
     for (var i = 0u; i < lamps.count; i++) {
         let lamp = lamp_arrival(lamps, i, slot, world_position, geometric, pixel, solid);

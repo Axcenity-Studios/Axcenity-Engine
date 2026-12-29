@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "gameplay"
+title = "Hand Combat sample: fight a sparring partner"
+details = "A new sample, opened from Learn › Hand combat: press Play and a sparring partner walks up and fights you with jabs, combos, heavy blows and a guard. Knock it out to win the round and a new one steps in. Your health, its health, the score and the controls are on screen, and the numbers at the top of its script make it harder or easier. The new Learn page shows how the sample is made and how to give your own characters and enemies a Fighter."
+features = ["gameplay.framework"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

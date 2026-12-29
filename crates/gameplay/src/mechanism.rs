@@ -381,6 +381,15 @@ impl Run {
     }
 }
 
+/// Moves every Mechanism in a world toward open or closed as the server's
+/// step does, at the time it's given: for tests that run the world's
+/// other systems on a clock of their own (a transit line's buses).
+#[cfg(test)]
+pub(crate) fn mover() -> impl FnMut(&mut World, f64) {
+    let mut state = State::default();
+    move |world, now| state.step(world, now)
+}
+
 impl State {
     /// The server's step: every Mechanism moves toward open or closed.
     fn step(&mut self, world: &mut World, now: f64) {

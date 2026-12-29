@@ -714,3 +714,157 @@ fn beam_lands_ahead(stock: &str) {
     }
     assert_eq!(seen.len(), 2, "{stock}: both ends led in turn: {seen:?}");
 }
+
+/// A metro line running straight along X from 0 to 1000 units and back:
+/// a stop at 100 with doors on one side only, and one at 900 with both.
+fn out_and_back() -> crate::transit::route::Route {
+    use crate::transit::route::{Leg, Route, RouteStop};
+    let line: Vec<glam::DVec3> = (0..=100)
+        .map(|k| glam::DVec3::new(k as f64 * 10.0, 0.0, 0.0))
+        .collect();
+    let alongs: Vec<f64> = (0..=100).map(|k| k as f64 * 10.0).collect();
+    let stop = |along: f64, stop: usize, left_doors: bool, right_doors: bool| RouteStop {
+        along,
+        stop,
+        left_doors,
+        right_doors,
+    };
+    Route {
+        legs: vec![
+            Leg {
+                line: line.clone(),
+                alongs: alongs.clone(),
+                stops: vec![stop(100.0, 0, false, true), stop(900.0, 1, true, true)],
+                turns: Vec::new(),
+            },
+            // Back again, seen the way it runs: from 1000 to 0, so the
+            // sides swap.
+            Leg {
+                line: line.iter().rev().copied().collect(),
+                alongs,
+                stops: vec![stop(100.0, 1, true, true), stop(900.0, 0, true, false)],
+                turns: Vec::new(),
+            },
+        ],
+        looped: false,
+        single_track: false,
+    }
+}
+
+#[test]
+fn a_lines_train_rides_its_route_by_its_timetable_opening_doors_at_each_stop_and_turning_back() {
+    use std::sync::Arc;
+
+    use crate::transit::timetable::LineTimetable;
+    use crate::transit::{LineSettings, Mode};
+
+    let mut world = World::new();
+    let assets = Assets::new(std::env::temp_dir());
+    let holder = world.create(ClassName::Model).unwrap();
+    world.set_parent(holder, Some(world.workspace())).unwrap();
+    let route = out_and_back();
+    let settings = LineSettings {
+        name: "Copper Line".into(),
+        color: axcenity_core::Color3::new(0.7, 0.4, 0.2),
+        mode: Mode::Metro,
+        badge: String::new(),
+        every: 10.0,
+        looped: false,
+        cars: 2,
+        speed_kmh: 60.0,
+        stop_secs: 20.0,
+    };
+    let table = Arc::new(LineTimetable::new(&route, &settings).unwrap());
+    let mut trains = super::Trains::default();
+    trains.use_assets(&assets);
+    let run = super::RouteRun {
+        table: table.clone(),
+        train: 0,
+        stock: super::Stock::Metro,
+        cars: 2,
+    };
+    let (made, _, problem) = super::make_on_route(&mut world, holder, &route, run, &mut trains);
+    assert!(problem.is_none(), "{problem:?}");
+    assert!(!made.is_empty());
+    let parts = trains.cars_of(holder);
+    assert_eq!(parts.len(), 2, "a car each");
+    assert_eq!(world.get(parts[0]).unwrap().name(), "Car1");
+
+    // While editing it stands still once shown.
+    let start = 1_798_000_000.0;
+    trains.run(&mut world, start, false, true);
+    let shown = position(&world, parts[0]);
+    trains.run(&mut world, start + 20.0, false, true);
+    assert_eq!(position(&world, parts[0]), shown);
+
+    // Once round in a game: its middle is where the timetable says, Car1
+    // stays at the far (+X) end both ways, and at each stop the doors
+    // open on that stop's sides only.
+    let shut: Vec<Vector3> = {
+        let mut t = start;
+        while table.place(table.phase(0, t)).standing.is_some() {
+            t += 1.0;
+        }
+        trains.run(&mut world, t, true, true);
+        let car = position(&world, parts[0]);
+        leaves(&world, holder, 1)
+            .iter()
+            .map(|&leaf| sub(leaf, car))
+            .collect()
+    };
+    let (mut least, mut most) = (f32::MAX, f32::MIN);
+    let mut opened: Vec<(f32, Vec<f32>)> = Vec::new();
+    let mut t = start;
+    while t < start + table.period + 1.0 {
+        trains.run(&mut world, t, true, true);
+        let (a, z) = (position(&world, parts[0]), position(&world, parts[1]));
+        let middle = (a.x + z.x) / 2.0;
+        least = least.min(middle);
+        most = most.max(middle);
+        assert!(a.x > z.x, "Car1 ahead at {t}");
+        let place = table.place(table.phase(0, t));
+        let along = if place.leg == 1 {
+            1000.0 - place.along
+        } else {
+            place.along
+        };
+        assert!(
+            (f64::from(middle) - along).abs() < 1.0,
+            "{middle} vs {along} at {t}"
+        );
+        // Halfway through a wait the doors stand open: which sides moved.
+        if let Some(stop) = place.standing {
+            let into = table.phase(0, t);
+            let (_, _, arrive, leave) = table
+                .stop_times()
+                .find(|s| s.0 == place.leg && s.1 == stop)
+                .unwrap();
+            if (into - (arrive + leave) / 2.0).abs() < 0.5 {
+                let car = position(&world, parts[0]);
+                let moved = leaves(&world, holder, 1)
+                    .iter()
+                    .zip(&shut)
+                    .filter(|&(&leaf, &was)| length(sub(sub(leaf, car), was)) > 0.5)
+                    .map(|(_, was)| was.z.signum())
+                    .collect();
+                opened.push((middle, moved));
+            }
+        }
+        t += 0.5;
+    }
+    assert!(least < 150.0 && most > 850.0, "rode {least}..{most}");
+    let sides = |x: f32| -> Vec<f32> {
+        let mut all: Vec<f32> = opened
+            .iter()
+            .filter(|(m, _)| (m - x).abs() < 2.0)
+            .flat_map(|(_, s)| s.iter().copied())
+            .collect();
+        all.sort_by(f32::total_cmp);
+        all.dedup();
+        all
+    };
+    // At 100 one side opens, the same one both ways (the platform is
+    // on one side of the track); at 900 both.
+    assert_eq!(sides(100.0).len(), 1, "{opened:?}");
+    assert_eq!(sides(900.0).len(), 2, "{opened:?}");
+}
