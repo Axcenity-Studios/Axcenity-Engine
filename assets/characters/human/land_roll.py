@@ -14,7 +14,13 @@ over onto the ground, hands first (`FROM`), to where it is up on its feet (`TO`)
 played `SPEED` times as fast so it is up about when the controller's
 roll ends (`landing.rs` `ROLL_TIME`), and turning over its last `JOIN`
 seconds to the jog's pose where the left foot comes down ahead (`Run`,
-`LAND`), so it runs on into the jog.
+`LAND`), so it runs on into the jog. Going over, the dive's straight
+legs are drawn up toward the chest (`TUCK`), the chin tucked and the
+body leaned over its right shoulder (`OVER`), so the hands, the right
+shoulder and upper back, the hips and then the feet take the floor and
+the head carries no weight; the hips are lifted wherever a joint would
+go lower than the body is thick there (`THICK`, `HEAD_UP`) and lowered
+while it lies on its back (`ON_BACK`, `BACK`) so it touches the floor.
 
     python land_roll.py            (no Blender needed)
     python land_roll.py --check
@@ -60,6 +66,7 @@ LEGS_LATE = 0.05
 #: The joints kept off the floor, and the head's top, `CROWN` metres up
 #: the head from its joint, kept `CROWN_ROOM` up.
 KEPT_UP = ("Hips", "Spine", "Chest", "UpperChest", "Neck", "Head", "LeftShoulder", "RightShoulder",
+           "LeftUpperArm", "RightUpperArm",
            "LeftLowerArm", "RightLowerArm", "LeftHand", "RightHand", "LeftLowerLeg", "RightLowerLeg",
            "LeftFoot", "RightFoot", "LeftToes", "RightToes")
 CROWN, CROWN_ROOM = 0.2, 0.04
@@ -68,12 +75,30 @@ CROWN, CROWN_ROOM = 0.2, 0.04
 #: it is lower; the head's top is `CROWN_ROOM`).
 THICK = {"LeftLowerLeg": 0.06, "RightLowerLeg": 0.06, "LeftFoot": 0.06, "RightFoot": 0.06,
          "LeftLowerArm": 0.045, "RightLowerArm": 0.045, "LeftHand": 0.03, "RightHand": 0.03,
-         "LeftShoulder": 0.07, "RightShoulder": 0.07, "Neck": 0.06, "Head": 0.07}
+         "LeftShoulder": 0.07, "RightShoulder": 0.07, "LeftUpperArm": 0.08, "RightUpperArm": 0.08}
+#: The head carries no weight: it is kept this far up (its joint, the back
+#: of the head, its top).
+HEAD_UP = {"Neck": 0.09, "Head": 0.115, "Crown": 0.06}
 #: The library's roll is a dive: going over, its legs reach straight up.
 #: From `TUCK[0]` to `TUCK[1]` seconds into the take the thighs are drawn
 #: up toward the chest by as much as `TUCK_DEGREES`, curling it into a ball.
 TUCK = (0.17, 0.45)
-TUCK_DEGREES = 40.0
+TUCK_DEGREES = 30.0
+#: Going over, the chin is tucked (`CHIN_DEGREES`, `NECK_SHARE` of it on
+#: the neck, the rest on the head) and the body leaned over its right shoulder
+#: (`LEAN_DEGREES`, about the way it rolls), so the upper back and the
+#: shoulder take the floor, not the head, between `OVER`'s times.
+OVER = (0.1, 0.5)
+CHIN_DEGREES = 50.0
+NECK_SHARE = 0.9
+LEAN_DEGREES = 45.0
+#: While it lies on its back, between `ON_BACK`'s times (eased in and out
+#: over `ON_BACK_EASE`), it is lowered until the part nearest the floor
+#: touches it: the back (`BACK` metres from its joints), the hips, a
+#: shoulder.
+ON_BACK = (0.24, 0.6)
+ON_BACK_EASE = 0.05
+BACK = {"Hips": 0.06, "Spine": 0.085, "Chest": 0.085, "UpperChest": 0.085}
 #: How much faster than the library's the roll plays.
 SPEED = 1.3
 #: The jog it runs on into, and where in it (a share of its length): the
@@ -104,12 +129,13 @@ def build(model):
             values.append(mix(here, ends, smoothstep(seconds - JOIN, seconds, t), path))
         channels[(node, path)] = np.array(values)
     tuck(model, channels, times)
+    chin_and_shoulder(model, channels, times)
     floors = lowest(model, [(land, LAND_FROM, LAND_FROM + SQUAT), (roll, FROM, TO), (jog, 0.0, jog.duration)])
     # No joint need stay higher than the body is thick there.
     floors = {name: min(y, THICK.get(name, y)) for name, y in floors.items()}
     # The library's roll brings the head's top to the floor: a little room.
     floors["Crown"] = max(floors["Crown"], CROWN_ROOM)
-    off_the_floor(model, channels, floors)
+    off_the_floor(model, channels, floors, times)
     return times, channels
 
 
@@ -142,6 +168,54 @@ def tuck(model, channels, times):
             channels[(thigh, "rotation")][key] = best[1]
 
 
+def turned_about(model, channels, key, bone, axis, degrees):
+    """`bone`'s turn at `key` with a turn by `degrees` about `axis` (in the
+    file's space) put before it."""
+    calm = Take(model, JOG)
+    placed = pose_at(model, calm, channels, key)
+    above = placed[model.parent[bone]][:3, :3]
+    local = quat_matrix(channels[(bone, "rotation")][key])
+    return matrix_quat(above.T @ about(axis, np.radians(degrees)) @ above @ local)
+
+
+def chin_and_shoulder(model, channels, times):
+    """Tucks the chin and leans the body over its right shoulder between
+    `OVER`'s times, most in the middle."""
+    calm = Take(model, JOG)
+    names = model.names
+    middle, half = (OVER[0] + OVER[1]) / 2, (OVER[1] - OVER[0]) / 2
+    for key, t in enumerate(times):
+        share = 1.0 - smoothstep(0.0, 1.0, abs(t - middle) / half)
+        if share <= 0.0:
+            continue
+        # The chin toward the chest: the head's top turns toward the front.
+        for name, part in (("Neck", NECK_SHARE), ("Head", 1.0 - NECK_SHARE)):
+            bone = names[name]
+            placed = pose_at(model, calm, channels, key)
+            across = placed[bone][:3, 0]
+            front = placed[names["UpperChest"]][:3, 2]
+            options = [turned_about(model, channels, key, bone, across, sign * CHIN_DEGREES * part * share)
+                       for sign in (1.0, -1.0)]
+            def up_toward_front(q):
+                trial = dict(channels)
+                trial[(bone, "rotation")] = channels[(bone, "rotation")].copy()
+                trial[(bone, "rotation")][key] = q
+                return pose_at(model, calm, trial, key)[names["Head"]][:3, 1] @ front
+            channels[(bone, "rotation")][key] = max(options, key=up_toward_front)
+        # Over the right shoulder: the whole body turned about the way it
+        # rolls, the right shoulder lower.
+        hips = names["Hips"]
+        options = [turned_about(model, channels, key, hips, np.array([0.0, 0.0, 1.0]), sign * LEAN_DEGREES * share)
+                   for sign in (1.0, -1.0)]
+        def right_low(q):
+            trial = dict(channels)
+            trial[(hips, "rotation")] = channels[(hips, "rotation")].copy()
+            trial[(hips, "rotation")][key] = q
+            placed = pose_at(model, calm, trial, key)
+            return placed[names["LeftUpperArm"]][1, 3] - placed[names["RightUpperArm"]][1, 3]
+        channels[(hips, "rotation")][key] = max(options, key=right_low)
+
+
 def mix(a, b, f, path):
     return slerp(a, b, f) if path == "rotation" else a + (b - a) * f
 
@@ -166,17 +240,22 @@ def lowest(model, spans):
     return floors
 
 
-def off_the_floor(model, channels, floors):
+def off_the_floor(model, channels, floors, times):
     """Lifts the hips at each key by as much as the joint furthest below its
-    floor (`floors`, by name) is."""
+    floor (`floors`, by name) is; on its back (`ON_BACK`), also lowers them
+    until the nearest touches it."""
     hips = model.names["Hips"]
     calm = Take(model, JOG)
-    for key in range(len(channels[(hips, "translation")])):
-        low = heights(model, pose_at(model, calm, channels, key))
-        lift = max(0.0, max(floors[name] - y for name, y in low.items()))
-        if lift > 0.0:
-            above = pose_at(model, calm, channels, key)[model.parent[hips]][:3, :3] if hips in model.parent else np.eye(3)
-            channels[(hips, "translation")][key] += above.T @ np.array([0.0, lift, 0.0])
+    floors = dict(floors, **BACK, **HEAD_UP)
+    for key, t in enumerate(times):
+        placed = pose_at(model, calm, channels, key)
+        low = heights(model, placed)
+        gap = min(y - floors[name] for name, y in low.items())
+        down = smoothstep(ON_BACK[0] - ON_BACK_EASE, ON_BACK[0], t) * (1.0 - smoothstep(ON_BACK[1], ON_BACK[1] + ON_BACK_EASE, t))
+        move = -gap if gap < 0.0 else -gap * down
+        if move != 0.0:
+            above = placed[model.parent[hips]][:3, :3] if hips in model.parent else np.eye(3)
+            channels[(hips, "translation")][key] += above.T @ np.array([0.0, move, 0.0])
 
 
 def marked(model, mark=MARK):

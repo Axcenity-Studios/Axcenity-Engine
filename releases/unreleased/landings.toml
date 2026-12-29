@@ -1,7 +1,7 @@
 category = "feature"
 subsystem = "gameplay"
 title = "Characters land hard from high up and roll out of it at a run"
-details = "Two new character controller properties: HardLandingHeight (off at 0) makes a fall from higher than it land hard, slowing the character for about half a second with no jump while the legs take it, and LandingRoll turns a hard landing at a run into a roll that keeps the run's speed and comes up running. The Natural movement preset turns both on, from 2.1 m; other presets and existing characters land as before. The default character plays the library's deep landing and a new roll animation that goes down on the hands and over the shoulders. Multiplayer predicts both; hosts and players need this version to play together (network protocol 49)."
+details = "Two new character controller properties: HardLandingHeight (off at 0) makes a fall from higher than it land hard, slowing the character for about half a second with no jump while the legs take it, and LandingRoll turns a hard landing at a run into a roll that keeps the run's speed and comes up running. The Natural movement preset turns both on, from 2.1 m; other presets and existing characters land as before. The default character plays the library's deep landing and a new roll animation that goes down on the hands and over the right shoulder. Multiplayer predicts both; hosts and players need this version to play together (network protocol 49)."
 features = ["gameplay.humanoid"]
 fixes = []
 introduces_issues = []
