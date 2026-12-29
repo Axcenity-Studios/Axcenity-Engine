@@ -858,6 +858,7 @@ fn a_ctrl_alt_drag_box_selects_the_parts_it_reaches_instead_of_orbiting() {
         Some(BoxSelected {
             ids: vec![part],
             plants: Vec::new(),
+            grass: Vec::new(),
             mode: BoxMode::Replace,
         })
     );
@@ -977,6 +978,7 @@ fn a_plain_drag_from_empty_space_with_the_select_tool_draws_a_box() {
         Some(BoxSelected {
             ids: vec![part],
             plants: Vec::new(),
+            grass: Vec::new(),
             mode: BoxMode::Replace,
         })
     );

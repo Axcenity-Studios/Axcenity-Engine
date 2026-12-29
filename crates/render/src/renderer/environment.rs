@@ -14,7 +14,7 @@ use std::ops::Range;
 use bytemuck::{Pod, Zeroable};
 use glam::Vec3;
 
-use crate::draw_list::SkyImage;
+use crate::draw_list::{Clouds, SkyImage};
 use crate::graphics::{EnvironmentMapSize, ReflectionQuality};
 
 use super::atmosphere_sky::SkyLook;
@@ -27,6 +27,9 @@ pub(super) const ENVIRONMENT_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::
 pub(super) const ROUGHEST_LEVEL_SIZE: u32 = 4;
 /// The widest grid of a sky image's pixels its harmonics are worked out on.
 const HARMONICS_WIDTH: u32 = 128;
+/// The widest grid the clouds are laid over the sky's light on
+/// (`Environment::light`): the harmonics hold no finer detail.
+const CLOUDED_WIDTH: u32 = 32;
 
 /// The bake shader's settings. Must match `Bake` in environment.wgsl.
 #[repr(C)]
@@ -58,8 +61,14 @@ pub(super) struct Environment {
     image: Option<ImageTexture>,
     /// What the maps were last baked from.
     baked: Option<BakeKey>,
-    /// The sky's diffuse light (see [`harmonics`]).
+    /// The clear sky's diffuse light (see [`harmonics`]).
     harmonics: [Vec3; 9],
+    /// The clear sky's light on a small grid, for laying the clouds over
+    /// (`light`).
+    light_grid: LightGrid,
+    /// The harmonics with this frame's clouds laid over the sky
+    /// (`light`), as the frame's `sky_light` holds them.
+    lit: [Vec3; 9],
     /// How many times the maps have been baked, for tests.
     pub(super) bakes: u32,
 }
@@ -85,7 +94,25 @@ struct ImageTexture {
     view: wgpu::TextureView,
     /// Its diffuse light (see [`harmonics`]).
     harmonics: [Vec3; 9],
+    /// Its light on a small grid (`Environment::light_grid`).
+    light_grid: LightGrid,
     bytes: u64,
+}
+
+/// The sky's light on a small grid wrapped round the world like a sky
+/// image (linear light, rows from the top), with the ground below the
+/// horizon as it lights things (`light_below_horizon`).
+#[derive(Clone, Debug, Default)]
+pub(super) struct LightGrid {
+    width: u32,
+    height: u32,
+    rgb: Vec<Vec3>,
+}
+
+impl LightGrid {
+    fn at(&self, x: u32, y: u32) -> Vec3 {
+        self.rgb[(y * self.width + x) as usize]
+    }
 }
 
 /// What a bake depends on: the gradient's colors (linear light, as bits)
@@ -220,6 +247,8 @@ impl Environment {
             image: None,
             baked: None,
             harmonics: [Vec3::ZERO; 9],
+            light_grid: LightGrid::default(),
+            lit: [Vec3::ZERO; 9],
             bakes: 0,
         }
     }
@@ -241,7 +270,12 @@ impl Environment {
         let image = sky.image.as_ref().filter(|_| map.is_some());
         let wanted = image.map(|image| (image.key, max_texture_size));
         if self.image.as_ref().map(|image| (image.key, image.max_size)) != wanted {
-            self.image = image.map(|image| upload_image(device, queue, image, max_texture_size));
+            // An atmosphere's image fades from the horizon's sky into the
+            // ground below it, so its horizon isn't a line; a creator's
+            // picture has its own ground there.
+            let ground = sky.scattered.then_some(sky.colors[2]);
+            self.image =
+                image.map(|image| upload_image(device, queue, image, max_texture_size, ground));
             rebind = true;
         }
         if self.maps.as_ref().map(|maps| maps.size) != map {
@@ -265,10 +299,26 @@ impl Environment {
             map,
         };
         if self.baked != Some(key) {
-            self.harmonics = match &self.image {
-                Some(image) => image.harmonics,
-                None => harmonics(64, 32, |_, _, dir| gradient_sky(dir, colors)),
+            (self.harmonics, self.light_grid) = match &self.image {
+                Some(image) => (image.harmonics, image.light_grid.clone()),
+                None => {
+                    let light =
+                        |dir: Vec3| light_below_horizon(dir, colors[2], gradient_sky(dir, colors));
+                    let grid = LightGrid {
+                        width: CLOUDED_WIDTH,
+                        height: CLOUDED_WIDTH / 2,
+                        rgb: (0..CLOUDED_WIDTH / 2)
+                            .flat_map(|y| {
+                                (0..CLOUDED_WIDTH).map(move |x| {
+                                    light(pixel_direction(x, y, CLOUDED_WIDTH, CLOUDED_WIDTH / 2))
+                                })
+                            })
+                            .collect(),
+                    };
+                    (harmonics(64, 32, |_, _, dir| light(dir)), grid)
+                }
             };
+            self.lit = self.harmonics;
             self.bake(device, queue, colors);
             self.baked = Some(key);
             self.bakes += 1;
@@ -283,7 +333,8 @@ impl Environment {
     /// were baked with (roadmap R18.3).
     pub(super) fn sky_band0(&self, colors: [Vec3; 3], picture_light: f32) -> Vec3 {
         match &self.image {
-            Some(image) => image.harmonics[0] * picture_light,
+            // As the frame lights things: with its clouds (`light`).
+            Some(_) => self.lit[0] * picture_light,
             None => harmonics(32, 16, |_, _, dir| gradient_sky(dir, colors))[0],
         }
     }
@@ -291,9 +342,28 @@ impl Environment {
     /// The sky's diffuse light on what faces straight up (lighting.wgsl's
     /// `sky_irradiance` there), for the light sprites take (`sprites.rs`).
     pub(super) fn light_from_above(&self) -> Vec3 {
-        let light = &self.harmonics;
-        (light[0] * 0.282095 + light[1] * 0.488603 - light[6] * 0.315392 - light[8] * 0.546274)
-            .max(Vec3::ZERO)
+        irradiance(&self.lit, Vec3::Y)
+    }
+
+    /// Lays this frame's `clouds` over the sky's light (the harmonics the
+    /// frame's `sky_light` holds, `light_from_above` and `sky_band0`), lit
+    /// by the sun's light on the level ground (`sun_on_ground`, linear).
+    ///
+    /// The maps hold the clear sky. Until 2026-12-29 the clouds changed
+    /// the light only from broken cloud on (`under_clouds` in
+    /// lighting.wgsl): under fair-weather clouds, half the sky drawn white,
+    /// the shade was lit by a clear blue sky. Now each way into the sky
+    /// takes the clouds' light by the share of it they hide, which grows
+    /// toward the horizon, where the clouds' sides close the gaps between
+    /// them (`seen_cover`); so a wall, which sees mostly the low sky, takes
+    /// more of their light than the ground does. The clouds' own light goes
+    /// from that of sunlit fair-weather clouds (`CUMULUS_LIGHT`) to the
+    /// overcast's grey that `under_clouds` gave, from `OVERCAST_FROM`.
+    pub(super) fn light(&mut self, clouds: &Clouds, sun_on_ground: Vec3) {
+        self.lit = match &self.maps {
+            Some(_) => clouded(&self.harmonics, &self.light_grid, clouds, sun_on_ground),
+            None => self.harmonics,
+        };
     }
 
     /// The frame uniform's `environment` and `sky_light` (see lighting.wgsl).
@@ -308,7 +378,7 @@ impl Environment {
             .map_or((0.0, 0.0), |image| (1.0, image.width as f32));
         (
             [1.0, last_level, image, width],
-            self.harmonics.map(|light| light.extend(0.0).to_array()),
+            self.lit.map(|light| light.extend(0.0).to_array()),
         )
     }
 
@@ -652,6 +722,7 @@ fn upload_image(
     queue: &wgpu::Queue,
     image: &SkyImage,
     max_size: u32,
+    ground: Option<Vec3>,
 ) -> ImageTexture {
     let pixels = (image.width as usize) * (image.height as usize);
     let mut level = if pixels > 0 && image.rgb.len() == pixels * 3 {
@@ -730,18 +801,64 @@ fn upload_image(
         .iter()
         .find(|level| level.width <= HARMONICS_WIDTH)
         .unwrap_or(&levels[levels.len() - 1]);
-    let harmonics = harmonics(small.width, small.height, |x, y, _| {
-        let at = ((y * small.width + x) * 3) as usize;
-        Vec3::from_slice(&small.rgb[at..at + 3])
-    });
+    let (harmonics, light_grid) = image_light(small.width, small.height, &small.rgb, ground);
     ImageTexture {
         key: image.key,
         max_size,
         width,
         view: texture.create_view(&wgpu::TextureViewDescriptor::default()),
         harmonics,
+        light_grid,
         bytes,
     }
+}
+
+/// The diffuse light of a sky image's level `small` (its harmonics) and
+/// that light on a grid no wider than `CLOUDED_WIDTH`, with `ground` below
+/// the horizon when it's given (`light_below_horizon`).
+pub(super) fn image_light(
+    width: u32,
+    height: u32,
+    rgb: &[f32],
+    ground: Option<Vec3>,
+) -> ([Vec3; 9], LightGrid) {
+    let light = |x: u32, y: u32| {
+        let at = ((y * width + x) * 3) as usize;
+        let seen = Vec3::from_slice(&rgb[at..at + 3]);
+        let dir = pixel_direction(x, y, width, height);
+        ground.map_or(seen, |ground| light_below_horizon(dir, ground, seen))
+    };
+    let harmonics = harmonics(width, height, |x, y, _| light(x, y));
+    let mut grid = Level {
+        width,
+        height,
+        rgb: Cow::Owned(
+            (0..height)
+                .flat_map(|y| (0..width).map(move |x| (x, y)))
+                .flat_map(|(x, y)| light(x, y).to_array())
+                .collect(),
+        ),
+    };
+    // The horizon falls between rows at every level, so the ground stays
+    // the ground's.
+    while grid.width > CLOUDED_WIDTH {
+        grid = grid.halved();
+    }
+    let rgb = grid
+        .rgb
+        .as_chunks::<3>()
+        .0
+        .iter()
+        .map(|&rgb| Vec3::from(rgb))
+        .collect();
+    (
+        harmonics,
+        LightGrid {
+            width: grid.width,
+            height: grid.height,
+            rgb,
+        },
+    )
 }
 
 /// `value` as a 16-bit float's bits, for a texture. Light is never below
@@ -766,6 +883,87 @@ fn gradient_sky(dir: Vec3, [top, horizon, ground]: [Vec3; 3]) -> Vec3 {
     let sky = horizon.lerp(top, up.powf(0.45));
     let t = (-dir.y / 0.2).clamp(0.0, 1.0);
     sky.lerp(ground, t * t * (3.0 - 2.0 * t))
+}
+
+/// `clear`, the harmonics of the sky's light on `grid`, with `clouds` laid
+/// over it, lit by the sun's light on level ground (`sun_on_ground`). See
+/// `Environment::light`. Every frame, as the sun moves: 512 looks.
+pub(super) fn clouded(
+    clear: &[Vec3; 9],
+    grid: &LightGrid,
+    clouds: &Clouds,
+    sun_on_ground: Vec3,
+) -> [Vec3; 9] {
+    if !clouds.is_drawn() || grid.rgb.is_empty() {
+        return *clear;
+    }
+    let cover = clouds.cover.clamp(0.0, 1.0);
+    let thick = super::clouds::thickness(clouds);
+    // What a white surface facing up returns of the clear sky, and the
+    // clouds' own light from it and the sun.
+    let from_above = irradiance(clear, Vec3::Y);
+    let color = super::lighting::linear_color(clouds.color);
+    let cumulus = color * (sun_on_ground / PI + from_above) * CUMULUS_LIGHT;
+    let grey = from_above.dot(Vec3::new(0.2126, 0.7152, 0.0722));
+    let overcast =
+        grey * Vec3::ONE.lerp(color, OVERCAST_TINT) * (1.0 + (OVERCAST_LIGHT - 1.0) * thick);
+    let t = ((cover - OVERCAST_FROM[0]) / (OVERCAST_FROM[1] - OVERCAST_FROM[0])).clamp(0.0, 1.0);
+    let light = cumulus.lerp(overcast, t * t * (3.0 - 2.0 * t));
+    // Each way, the clear sky where the clouds leave it and their light
+    // where they hide it.
+    let change = harmonics(grid.width, grid.height, |x, y, dir| {
+        (light - grid.at(x, y)) * thick * seen_cover(cover, dir)
+    });
+    std::array::from_fn(|band| clear[band] + change[band])
+}
+
+/// What a white matte surface facing `n` returns of the light in
+/// `harmonics` (as lighting.wgsl's `sky_irradiance` reads them, over pi).
+pub(super) fn irradiance(harmonics: &[Vec3; 9], n: Vec3) -> Vec3 {
+    harmonics
+        .iter()
+        .zip(basis(n))
+        .fold(Vec3::ZERO, |sum, (coefficient, basis)| {
+            sum + *coefficient * basis
+        })
+        .max(Vec3::ZERO)
+}
+
+/// How bright fair-weather clouds are, as a share of what a white matte
+/// card lying in the open returns: sunlit cumulus are about 10,000 to
+/// 20,000 cd/m² against the card's 30,000 or so at midday, their sides and
+/// bellies darker than their tops.
+const CUMULUS_LIGHT: f32 = 0.4;
+/// The cover over which the clouds' light turns from fair-weather clouds'
+/// to the overcast's, its brightness under a thick layer and how far it
+/// goes toward the clouds' color: as `OVERCAST_FROM`, `OVERCAST_LIGHT` and
+/// `OVERCAST_TINT` in lighting.wgsl.
+const OVERCAST_FROM: [f32; 2] = [0.4, 0.9];
+const OVERCAST_LIGHT: f32 = 0.8;
+const OVERCAST_TINT: f32 = 0.5;
+
+/// How much of the sky looking along `dir` clouds that cover `cover` of it
+/// hide. Straight up, `cover`; lower down, a look crosses the cloud layer
+/// over a longer way and meets more clouds (for clouds about as tall as
+/// they're wide, 1 over the look's height as many), so near the horizon
+/// they close up. None below the horizon.
+fn seen_cover(cover: f32, dir: Vec3) -> f32 {
+    if dir.y <= 0.0 {
+        return 0.0;
+    }
+    1.0 - (1.0 - cover).powf(1.0 / dir.y.max(0.1))
+}
+
+/// The light a surface takes from the sky drawn `seen` looking along
+/// `dir`: below the horizon, the ground's (`ground`). The sky drawn fades
+/// from the horizon's sky into the ground over 11.5 degrees below it
+/// (`gradient_sky`, and an atmosphere's `sky_pixels`), so its horizon is
+/// soft; lit by that band, a wall took the horizon's sky as if from below
+/// it too. Facing away from the sun, it was about 28% more light, all of it
+/// the horizon's blue (2026-12-29: a white wall in the shade read red over
+/// blue 0.52 at 1.3 times the light of one with the band left out).
+fn light_below_horizon(dir: Vec3, ground: Vec3, seen: Vec3) -> Vec3 {
+    if dir.y < 0.0 { ground } else { seen }
 }
 
 /// The direction the middle of pixel (`x`, `y`) of a `width` × `height`
@@ -833,16 +1031,6 @@ fn harmonics(width: u32, height: u32, radiance: impl Fn(u32, u32, Vec3) -> Vec3)
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    /// What a white matte surface facing `n` returns, as lighting.wgsl's
-    /// `sky_irradiance` works it out.
-    fn irradiance(harmonics: &[Vec3; 9], n: Vec3) -> Vec3 {
-        let mut light = Vec3::ZERO;
-        for (coefficient, basis) in harmonics.iter().zip(basis(n)) {
-            light += *coefficient * basis;
-        }
-        light.max(Vec3::ZERO)
-    }
 
     #[test]
     fn an_even_sky_lights_every_surface_with_its_own_color() {
