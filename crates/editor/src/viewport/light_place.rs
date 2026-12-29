@@ -175,26 +175,43 @@ impl Viewport {
                 ClassName::RectLight => axcenity_locale::tr("Click to place a Rect Light"),
                 _ => axcenity_locale::tr("Click to place a Point Light"),
             };
-            super::move_overlay::paint_number(
-                &painter,
-                rect,
-                light + egui::vec2(0.0, 24.0),
-                name.to_owned(),
-            );
-            // A house opened for placing inside: which floor, and how to
-            // go to another.
-            if let Some(floor) = &self.inside_floor {
+            // What a click does, until a light has been placed: then the
+            // label would only cover the room being aimed at.
+            if !self.light_placed {
                 super::move_overlay::paint_number(
                     &painter,
                     rect,
-                    light + egui::vec2(0.0, 48.0),
-                    floor.clone(),
+                    light + egui::vec2(0.0, 24.0),
+                    name.to_owned(),
                 );
+            }
+            // A house opened for placing inside: which floor, small, to
+            // the side (the status line says the keys).
+            if let Some(floor) = &self.inside_floor {
+                side_label(&painter, light, floor.clone());
             }
         }
         ui.ctx().set_cursor_icon(egui::CursorIcon::Crosshair);
         (response.clicked_by(egui::PointerButton::Primary) && !alt).then_some(drop)
     }
+}
+
+/// `text` small, just right of `at`, on a dark back: the floor a house is
+/// opened to, by the light being placed.
+fn side_label(painter: &egui::Painter, at: egui::Pos2, text: String) {
+    let galley = painter.layout_no_wrap(
+        text,
+        egui::FontId::proportional(crate::theme::type_scale::SMALL),
+        egui::Color32::WHITE,
+    );
+    let size = galley.size() + egui::vec2(8.0, 4.0);
+    let back = egui::Rect::from_min_size(at + egui::vec2(14.0, -size.y / 2.0), size);
+    painter.rect_filled(back, 2.0, egui::Color32::from_black_alpha(170));
+    painter.galley(
+        back.min + egui::vec2(4.0, 2.0),
+        galley,
+        egui::Color32::WHITE,
+    );
 }
 
 #[cfg(test)]

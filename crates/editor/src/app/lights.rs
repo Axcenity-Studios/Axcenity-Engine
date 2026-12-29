@@ -86,6 +86,7 @@ impl EditorApp {
         if let Some(light) = self.selected {
             self.offer_ceiling_lamp(light, drop.point);
         }
+        self.viewport.light_placed = true;
     }
 
     /// Point at Here: turns a spot or rect light so its beam's middle meets

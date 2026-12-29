@@ -77,6 +77,9 @@ impl EditorApp {
     /// puts the view back as it was. Once a frame, before the viewport.
     /// With the pointer off the Scene view (on a menu) the cut holds.
     pub(super) fn update_inside_cutaway(&mut self) {
+        if self.tool != Tool::Lighting {
+            self.viewport.light_placed = false;
+        }
         if !self.places_inside() {
             self.close_inside_cut();
             return;
@@ -85,7 +88,20 @@ impl EditorApp {
             self.show_inside_floor();
             return;
         };
-        match inside_storey(&self.world, ray, self.section_cut()) {
+        let found = inside_storey(&self.world, ray, self.section_cut());
+        let open = self.inside_cut.as_ref().map(|cut| cut.building);
+        // Over what's cut away of the open building (its wall over the
+        // cut, seen from outside), the ray goes on through: to the lawn
+        // or a house behind. It's still on this one, so the cut holds,
+        // rather than closing and opening again frame by frame.
+        if open.is_some()
+            && found.as_ref().map(|(building, ..)| *building) != open
+            && inside_storey(&self.world, ray, None).map(|(building, ..)| building) == open
+        {
+            self.show_inside_floor();
+            return;
+        }
+        match found {
             None => self.close_inside_cut(),
             Some((building, floors, storey)) => {
                 // A floor picked by hand holds while on its building.
@@ -133,12 +149,10 @@ impl EditorApp {
 
     /// The floor the house is opened to, by the pointer in the Scene view.
     fn show_inside_floor(&mut self) {
-        self.viewport.inside_floor = self.inside_cut.as_ref().map(|cut| {
-            tr_args(
-                "{floor}: Page Up or Page Down for another floor",
-                &[("floor", &floor_name(cut.storey, cut.floors.len()))],
-            )
-        });
+        self.viewport.inside_floor = self
+            .inside_cut
+            .as_ref()
+            .map(|cut| floor_name(cut.storey, cut.floors.len()));
     }
 
     /// Opens the house to the floor `step` up from the one it's open to
@@ -163,6 +177,19 @@ impl EditorApp {
         }
         self.open_inside(cut.building, cut.floors, storey, true);
         self.show_inside_floor();
+    }
+
+    /// The FloorPlan level of the storey a house is opened to, for tools
+    /// that put what they place in a level (a Ceiling Light goes in the
+    /// room you see, not the level picked in the panel).
+    pub(crate) fn inside_level(&self) -> Option<InstanceId> {
+        let cut = self.inside_cut.as_ref()?;
+        let floor = *cut.floors.get(cut.storey)?;
+        std::iter::once(cut.building)
+            .chain(self.world.descendants(cut.building))
+            .find(|&id| {
+                Plan::of(&self.world, id).is_some_and(|plan| plan.settings.origin.y == floor)
+            })
     }
 
     /// Page Up and Page Down while a house is open: the floor above or
@@ -336,6 +363,14 @@ mod tests {
         app.viewport.pointer_ray = Some(at_the_front(6.0));
         app.update_inside_cutaway();
         assert_eq!(app.section_cut(), Some(SectionCut::Below(over(2.0))));
+        let level = app.inside_level().expect("the open level");
+        assert_eq!(Plan::of(&app.world, level).unwrap().settings.origin.y, 2.0);
+        // Still on that wall, now over the cut: it holds, frame after
+        // frame.
+        for _ in 0..3 {
+            app.update_inside_cutaway();
+            assert_eq!(app.section_cut(), Some(SectionCut::Below(over(2.0))));
+        }
         // Down into the open rooms from above: on the ground floor's
         // floor, so it stays, and that's where a light would go.
         let down = Ray {
@@ -374,24 +409,13 @@ mod tests {
         app.viewport.pointer_ray = Some(at_the_front(6.0));
         app.update_inside_cutaway();
         assert_eq!(app.section_cut(), Some(SectionCut::Below(over(2.0))));
-        assert_eq!(
-            app.viewport.inside_floor.as_deref(),
-            Some("Ground floor: Page Up or Page Down for another floor")
-        );
+        assert_eq!(app.viewport.inside_floor.as_deref(), Some("Ground floor"));
         press_floor_key(&mut app, egui::Key::PageUp);
         assert_eq!(app.section_cut(), Some(SectionCut::Below(over(13.0))));
         // The pointer on the ground floor's wall: still upstairs.
         app.update_inside_cutaway();
         assert_eq!(app.section_cut(), Some(SectionCut::Below(over(13.0))));
-        assert!(
-            app.viewport
-                .inside_floor
-                .as_deref()
-                .unwrap()
-                .starts_with("Upstairs"),
-            "{:?}",
-            app.viewport.inside_floor
-        );
+        assert_eq!(app.viewport.inside_floor.as_deref(), Some("Upstairs"));
         // No floor over the top one.
         press_floor_key(&mut app, egui::Key::PageUp);
         assert_eq!(app.section_cut(), Some(SectionCut::Below(over(13.0))));
@@ -456,6 +480,27 @@ mod tests {
         crate::viewport::section::cut_open(&mut list, cut, &mut Default::default(), &whole);
         let kept = steps(&list);
         assert!(kept > 0 && kept < all, "{kept} of {all} steps kept");
+    }
+
+    #[test]
+    fn once_a_light_is_placed_only_the_floor_shows_by_the_pointer() {
+        let mut app = farmhouse();
+        app.tool = Tool::Lighting;
+        app.viewport.pointer_ray = Some(at_the_front(6.0));
+        app.update_inside_cutaway();
+        assert!(!app.viewport.light_placed, "the click label shows at first");
+        app.place_light(crate::viewport::LightDrop {
+            point: Vec3::new(10.0, 2.6, 12.0),
+            normal: Some(Vec3::Y),
+        });
+        app.generate_frame();
+        app.update_inside_cutaway();
+        assert!(app.viewport.light_placed, "then only the floor's name");
+        assert_eq!(app.viewport.inside_floor.as_deref(), Some("Ground floor"));
+        // Picked up again later: the label is back.
+        app.tool = Tool::Select;
+        app.update_inside_cutaway();
+        assert!(!app.viewport.light_placed);
     }
 
     #[test]
@@ -733,8 +778,22 @@ fn overlay(
             egui::Color32::WHITE,
         );
     };
-    label(tr("Click to place a Point Light").to_owned(), 24.0);
+    if !app.viewport.light_placed {
+        label(tr("Click to place a Point Light").to_owned(), 24.0);
+    }
     if let Some(floor) = &app.viewport.inside_floor {
-        label(floor.clone(), 48.0);
+        let galley = painter.layout_no_wrap(
+            floor.clone(),
+            egui::FontId::proportional(crate::theme::type_scale::SMALL),
+            egui::Color32::WHITE,
+        );
+        let size = galley.size() + egui::vec2(8.0, 4.0);
+        let back = egui::Rect::from_min_size(dot + egui::vec2(14.0, -size.y / 2.0), size);
+        painter.rect_filled(back, 2.0, egui::Color32::from_black_alpha(170));
+        painter.galley(
+            back.min + egui::vec2(4.0, 2.0),
+            galley,
+            egui::Color32::WHITE,
+        );
     }
 }

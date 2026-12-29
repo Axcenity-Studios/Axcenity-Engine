@@ -1191,6 +1191,9 @@ pub struct Viewport {
     /// The floor a house is opened to while placing inside it
     /// (`app/inside_cutaway.rs`), said by the pointer.
     pub inside_floor: Option<String>,
+    /// A light has been placed since the Lighting tool was picked up: its
+    /// "Click to place" label is no longer shown.
+    pub light_placed: bool,
     /// Drawings laid under floor plans to trace over, as the app last
     /// worked them out (`app/floor_plan_underlay.rs`).
     pub underlays: underlay::Shown,
@@ -1417,6 +1420,7 @@ impl Viewport {
             road_ghost: ghost::GhostCache::default(),
             pointer_ray: None,
             inside_floor: None,
+            light_placed: false,
             underlays: underlay::Shown::default(),
             sketch: sketch::SketchInput::default(),
             pull: pull::PullInput::default(),
