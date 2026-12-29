@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "assets"
+title = "Facial hair for characters: a short full beard and a moustache"
+details = "Character Studio has a Facial hair choice on the Hair page, with a short full beard and a moustache. They follow the face sliders and expressions (a smile or an open jaw moves them with the skin) and take the same hair colour values as hairstyles. Both are early versions with one length each."
+features = []
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

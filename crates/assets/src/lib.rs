@@ -963,6 +963,19 @@ impl Assets {
         Ok(())
     }
 
+    /// Keeps the file `bytes` at `path` (a name of its own, such as
+    /// `:runtime/transit-chime.wav`) for as long as these assets live,
+    /// never writing it to disk: [`read_file`](Self::read_file) gives its
+    /// bytes, so a Sound plays it as it would a file in the project. For
+    /// a model file use [`insert_model_file`](Self::insert_model_file).
+    /// Does nothing if `path` is already kept.
+    pub fn insert_file(&self, path: &str, bytes: Vec<u8>) {
+        self.lock()
+            .made_files
+            .entry(path.to_owned())
+            .or_insert_with(|| Arc::new(bytes));
+    }
+
     /// Whether `path` is a model file kept by
     /// [`insert_model_file`](Self::insert_model_file).
     pub fn has_model_file(&self, path: &str) -> bool {

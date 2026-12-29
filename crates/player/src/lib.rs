@@ -1093,6 +1093,8 @@ struct App {
     stylesheets: Vec<axcenity_ui::Stylesheet>,
     /// Audio output and handles, created only when a script first plays a sound.
     audio: GameAudio,
+    /// The words of what's heard, shown at the bottom of the screen.
+    captions: axcenity_core::sound::captions::Captions,
     /// Mouse look, in pixels, for the character camera. Right and down are positive.
     look_dx: f32,
     look_dy: f32,
@@ -1350,6 +1352,7 @@ impl App {
             },
             stylesheets,
             audio: GameAudio::default(),
+            captions: Default::default(),
             particles: axcenity_scene::Particles::new(),
             terrain: game_terrain_cache(),
             region_waits: Vec::new(),

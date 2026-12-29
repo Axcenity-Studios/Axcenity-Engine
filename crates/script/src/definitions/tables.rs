@@ -2462,7 +2462,7 @@ pub(super) const VALUE_TYPES: &[ValueType] = &[
     },
     ValueType {
         class: "GuiService",
-        doc: "The player's game UI settings, from `game:GetService(\"GuiService\")`, for a settings menu. They change every HUD and menu (and the UI Designer's artboard) and never the 3D world, and they're separate from the editor's own appearance. Both sides share them, and save slots keep them (as the settings `UI/TextScale`, `UI/HighContrast` and `UI/ReducedMotion`).",
+        doc: "The player's game UI settings, from `game:GetService(\"GuiService\")`, for a settings menu. They change every HUD and menu (and the UI Designer's artboard) and never the 3D world, and they're separate from the editor's own appearance. Both sides share them, and save slots keep them (as the settings `UI/TextScale`, `UI/HighContrast`, `UI/ReducedMotion`, `UI/Captions` and `UI/CaptionSounds`).",
         fields: &[
             Field {
                 name: "TextScale",
@@ -2478,6 +2478,16 @@ pub(super) const VALUE_TYPES: &[ValueType] = &[
                 name: "ReducedMotion",
                 ty: "boolean",
                 doc: "If true, UI motion that's only for looks happens at once: CSS transitions, tweens of UI elements, and the Animations and AnimationTracks playing on them jump to where they end (a looping one holds its first frame). Events such as Completed and Stopped still fire.",
+            },
+            Field {
+                name: "Captions",
+                ty: "boolean",
+                doc: "True (the default) shows the words of speech and announcements this player hears at the bottom of the screen: a playing Sound's Caption (CaptionKind Speech) and the text of a line played with PlayLipSync and its Sound. At most two show at once, the nearest first, each long enough to read. False shows none.",
+            },
+            Field {
+                name: "CaptionSounds",
+                ty: "boolean",
+                doc: "If true (false by default), sound effects' captions show too: a Sound's Caption with CaptionKind SoundEffect, such as \"[door creaks]\". Nothing shows while Captions is false.",
             },
             Field {
                 name: "CutsceneIsPlaying",

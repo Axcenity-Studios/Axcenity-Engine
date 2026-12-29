@@ -89,7 +89,8 @@ pub struct OpeningTakeoff {
     pub height: f64,
     pub sill: f64,
     pub leaves: u8,
-    /// Hinged, Sliding or RollUp; empty for windows and plain openings.
+    /// Hinged, Sliding, RollUp or Sectional; empty for windows and plain
+    /// openings.
     pub operation: String,
     /// Its renovation phase (`axcenity_core::renovation`).
     pub phase: Phase,

@@ -74,6 +74,10 @@ flowchart LR
 - **The blend** is plain data in `core` (`footsteps::layers`): surfaces by share, then wetness (wet slap, mud, dulling, puddle splashes past ~0.55), snow (crunch from a dusting, hides the ground by 0.2 units), slush, wading, and tread by gait.
 - **Playing**: `SoundAction::PlayAt` is a spatial one-shot with no Sound Instance (default `Inverse` roll-off 8 to 100 units, zone reverb, a SoundGroup if given), capped at 32. The 68 CC0 takes are built into the program (`built_in.rs`, `builtin:footsteps/` ids); a game overrides a set with Sounds in SoundService's `Footsteps` Folder. Settings: `SoundService.Footsteps`, `FootstepVolume`, attributes `Footsteps`/`FootstepVolume` on a character and `FootstepSurface` on parts, Models and TerrainLayers. `docs/scripting/api-sound.md` (Footsteps).
 
+## Captions (2026-12-28)
+
+- **What shows**: a playing Sound's `Caption`, heard where it carries (a spatial one within `RollOffMaxDistance` of the listener, any other anywhere), and the `text` of a line said with `PlayLipSync` and a Sound. `CaptionKind` Speech shows with `GuiService.Captions` (on by default), SoundEffect only with `CaptionSounds` too. `core::sound::captions` finds them (`heard`) and keeps them steady (`Captions`: two at most, nearest first, each up for its reading time); `sim::hear_captions` runs it in the player and editor Play after the sounds play; `ui::caption_items` draws them in the overlays (over the hotbar, above any touch control). **Decision:** captions live with the sounds, not in each feature, so announcements, dialogue lines and cutscenes share one system and one player switch. `docs/scripting/api-sound.md` (Captions).
+
 ## Dependencies
 
 `core`, `assets` (sound files via `Assets::read_file`), `kira`, `mint`. Never reads project files directly. The footsteps' finder lives in `sim` (physics rays, `terrain` layer weights), which must not link `kira`.
@@ -90,6 +94,7 @@ flowchart LR
 
 - No HRTF; stereo panning only. Occlusion is ray-weighed walls plus one portal (doorway or window) at most: no sound through two openings in a row, no reflections off walls round a corner without an opening, and a hand-built door is a portal only with a `SoundPortal` attribute. Steps from other players' devices (sent over the network) carry no `struck`, so they don't drum through floors. Room reverb is one estimate for the listener's room (no early reflections per Sound); in a floor plan room it comes from the room's shape and materials, but a plan's ceiling is assumed (a room open to the floor above through a stairwell rings as if shut), furniture is only the fixed clutter, and two rooms joined by an open door don't share one decay (each rings with its own, the door only shortening it). Outdoor beds come in through openings found by 32 rays, so a narrow window can be missed.
 - A file that can't be played is reported once, not every frame.
+- Captions: walls don't hide a caption (a Sound heard faintly through one shows in full); a line said with PlayLipSync and no Sound shows nothing.
 - Footsteps: puddles are guessed from wetness, not read from the drawn hollows (`scene`'s weather field is the GPU's); shelter is one ray up, so an open doorway under a roof edge counts as covered; ice and glass sound like concrete (no CC0 takes yet); prints already pressed in the snow don't change the crunch.
 
 ## Related documentation

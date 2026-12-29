@@ -68,8 +68,20 @@ Fights aim to look like real ones, so a hit shows no sparks or flashes:
 
 Attacks and reactions play as AnimationTracks over the state machine (each one an `Animation` the Fighter adds to the Animator, named after its clip), so a project's own clips work: give the state machine states with the names above, or a state machine whose states play your clips.
 
+## Players on their own devices
+
+In a game with a server (hand combat C5, part 1), a joined player's keys ask the server, which plays every Fighter's attacks and judges every blow, as for an NPC:
+
+- **Where they saw it.** A joined player sees the others where they were half a round trip and the smoothing delay ago, the same lag that a gun's shots are compensated for. Their blows are swept against the others' bodies moved back to where those characters' root parts were when the attacker's device showed them, and their lunge goes where they saw the target. Over 100 ms each way, a jab at someone walking past lands as it looked to the attacker; without this it whiffs.
+- **The movement goes to the device that moves the character.** With `Players.CharacterAuthority` "Client" (the default), each player's device moves their own character, so what a fight does to it (slower and turning less while attacking or blocking, the lunge, a stagger's or knockdown's push, the body camera's jolt) is sent from the server to that device, which gives it to its own controller (`FighterOrder`, reliable). While a joined player's lunge plays, the server throws their blow from where the lunge has them, since their own updates reach it a round trip later. A lunge or a knockback moves a character faster than it walks, so the server's movement check lets it for as long as it lasts and a second after (Shield's `AllowMovement`, which notes each in the player's evidence at Info).
+- **Your own attack starts at once** (part 2, `gameplay/src/combat_system/predict.rs`). A joined player's device keeps its own copy of their Fighter's rules, fed the same presses it sends, and plays the attack's clip (and a combo's next) on a track of its own the frame they click. When the server's track for that attack arrives, the device hands over to it where its own had got to, so the swing carries on without a restart or a second swing over it; from then on the server's track decides (hit stop, the recovery, being cut short by a blow). If the server doesn't start the attack within a second (the fighter was hit first, or swimming), the device's own fades out. While the server has the fighter stunned or blocking, presses aren't guessed at. The device also sets its own fight clips' `LowerBodyWeight` from the player's own keys, so a jab on the move keeps the legs walking on their screen.
+- The others' attacks, the reactions and the faces are the server's AnimationTracks and expressions, which replicate as usual.
+
 ## Limits now
 
 - Jumping and sliding attacks, and finishers, aren't made yet.
 - The sword's blade is a capsule along the forearm, as long as the Tool's longest side.
-- In a game with a server, a joined player's attack starts when the server hears of it (no prediction yet, stage C5); `Hit`, `Blocked` and `Parried` fire on the server and, in a game on one device, its ClientScripts.
+- In a game with a server, only the attack's clip is played at once on the attacker's device: its slowing, turn limit and lunge, the block's guard clip and the face come with the server's word a round trip later. `Hit`, `Blocked` and `Parried` fire on the server and, in a game on one device, its ClientScripts.
+- `LowerBodyWeight` isn't replicated: other players see a joined player's walking jab with the clip's own footwork.
+- The thud of a knocked-down joined player meeting the ground isn't played: the server watches its own controller for the landing, which a joined player's device moves.
+- The heavy Charge only just reaches: it stops at three quarters of its reach plus a torso and lands from the lunge's run-on, so it can miss a character a little smaller or turned away (seen against joined players' characters in `player`'s `template_tests/fights.rs`).

@@ -1128,6 +1128,7 @@ impl EditorApp {
     pub(super) fn road_action(&mut self, action: RoadAction) {
         match action {
             RoadAction::Raise(steps) => self.road_draw.raise_by(steps),
+            RoadAction::RaiseTo(units) => self.road_draw.raise_to(units),
             RoadAction::Stop => {
                 self.road_tool = None;
                 self.laying_road = None;
@@ -1383,32 +1384,49 @@ impl EditorApp {
         closed: bool,
         ramps: bool,
     ) {
+        for (at, elevation) in self.road_points(preset, points, closed, ramps) {
+            let id = super::splines::new_point(&mut self.world, spline, at);
+            if let Some(elevation) = elevation {
+                let _ = self.world.set_property(id, "Elevation", elevation);
+            }
+            let _ = self.world.set_parent(id, Some(spline));
+        }
+    }
+
+    /// Where the SplinePoints of a road set up as `preset` through `points`
+    /// go (see [`Self::put_road_points`]), and each one's `Elevation` where
+    /// it isn't the class's own.
+    pub(super) fn road_points(
+        &self,
+        preset: PathPreset,
+        points: &[Vec3],
+        closed: bool,
+        ramps: bool,
+    ) -> Vec<(Vector3, Option<Value>)> {
         let points = match self.road_draw.lift(preset) {
             Some((height, ramp)) => {
                 crate::viewport::road_draw::lifted(points, height, ramp.filter(|_| ramps), closed)
             }
             None => points.iter().map(|&p| (p, 0.0)).collect(),
         };
-        for (point, share) in points {
-            let tidy = |v: f32| (v * 1000.0).round() / 1000.0 + 0.0;
-            let at = Vector3::new(tidy(point.x), tidy(point.y), tidy(point.z));
-            let id = super::splines::new_point(&mut self.world, spline, at);
-            // Automatic, every point: each is on the ground, raised or
-            // lowered as its height over what's under it makes it.
-            let automatic = self.road_draw.elevation == axcenity_core::spline::Elevation::Automatic;
-            if share > 0.0 || automatic {
-                let elevation = self.road_draw.elevation;
-                let _ = self.world.set_property(
-                    id,
-                    "Elevation",
+        // Automatic, every point: each is on the ground, raised or
+        // lowered as its height over what's under it makes it.
+        let elevation = self.road_draw.elevation;
+        let automatic = elevation == axcenity_core::spline::Elevation::Automatic;
+        points
+            .into_iter()
+            .map(|(point, share)| {
+                let tidy = |v: f32| (v * 1000.0).round() / 1000.0 + 0.0;
+                let at = Vector3::new(tidy(point.x), tidy(point.y), tidy(point.z));
+                let elevation = (share > 0.0 || automatic).then(|| {
                     Value::EnumItem(axcenity_core::EnumItem {
                         enum_name: "RoadElevation".to_owned(),
                         item: elevation.name().to_owned(),
-                    }),
-                );
-            }
-            let _ = self.world.set_parent(id, Some(spline));
-        }
+                    })
+                });
+                (at, elevation)
+            })
+            .collect()
     }
 
     /// Writes the riprap stones' granite and its material file
