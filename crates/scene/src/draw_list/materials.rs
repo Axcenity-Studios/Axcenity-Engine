@@ -375,6 +375,15 @@ pub(super) fn model_material(material: &ModelMaterial) -> Material {
         clear_coat_roughness: material.clear_coat.map_or(0.05, |coat| coat.roughness),
         wire_radius: material.wire_radius,
         retroreflection: material.retroreflection.clamp(0.0, 1.0),
+        // The inside of a mouth darkens with depth (`docs/rendering/skin.md`).
+        mouth_shade: material
+            .mouth_shade
+            .map(|shade| axcenity_render::MouthShade {
+                darkest: shade.darkest,
+                front: shade.front,
+                from: shade.from,
+                to: shade.to,
+            }),
         terrain: None,
         shading: match material.shading {
             ModelShading::Standard => Shading::Standard,

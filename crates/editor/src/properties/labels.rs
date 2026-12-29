@@ -284,6 +284,20 @@ pub const LAYOUTS: &[Layout] = &[
         )],
         advanced: &[],
     },
+    // PlayerSetup (`StarterPlayer`): how every player's character starts.
+    Layout {
+        class: ClassName::StarterPlayer,
+        sections: &[(
+            tr_key("Characters"),
+            &[
+                ("StarterCharacter", tr_key("Character")),
+                ("CharacterFootPlacement", tr_key("Plant feet")),
+                ("CharacterReactions", tr_key("React to surroundings")),
+                ("CharacterFighting", tr_key("Players fight hand to hand")),
+            ],
+        )],
+        advanced: &[],
+    },
     Layout {
         class: ClassName::PlanWall,
         sections: &[(

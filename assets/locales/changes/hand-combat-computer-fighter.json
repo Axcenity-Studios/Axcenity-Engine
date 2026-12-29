@@ -1,0 +1,57 @@
+{
+  "de": {
+    "Controlled by": "Gesteuert von",
+    "Easy": "Leicht",
+    "Hard": "Schwer"
+  },
+  "es": {
+    "Controlled by": "Controlado por",
+    "Easy": "Fácil",
+    "Hard": "Difícil"
+  },
+  "fr": {
+    "Controlled by": "Contrôlé par",
+    "Easy": "Facile",
+    "Hard": "Difficile"
+  },
+  "it": {
+    "Controlled by": "Controllato da",
+    "Easy": "Facile",
+    "Hard": "Difficile"
+  },
+  "ja": {
+    "Controlled by": "操作するのは",
+    "Easy": "易しい",
+    "Hard": "難しい"
+  },
+  "ko": {
+    "Controlled by": "조종 주체",
+    "Easy": "쉬움",
+    "Hard": "어려움"
+  },
+  "pl": {
+    "Controlled by": "Sterowany przez",
+    "Easy": "Łatwy",
+    "Hard": "Trudny"
+  },
+  "pt-BR": {
+    "Controlled by": "Controlado por",
+    "Easy": "Fácil",
+    "Hard": "Difícil"
+  },
+  "ru": {
+    "Controlled by": "Кто управляет",
+    "Easy": "Легко",
+    "Hard": "Сложно"
+  },
+  "tr": {
+    "Controlled by": "Kontrol eden",
+    "Easy": "Kolay",
+    "Hard": "Zor"
+  },
+  "zh-Hans": {
+    "Controlled by": "控制者",
+    "Easy": "简单",
+    "Hard": "困难"
+  }
+}

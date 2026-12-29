@@ -1,0 +1,68 @@
+{
+  "de": {
+    "Click to add station {number}, as near here as it fits": "Klicke, um Bahnhof {number} so nah wie möglich hier hinzuzufügen",
+    "This track is {metres} m long, too short for this line's trains. Click to use {cars}-car trains and add the station.": "Dieses Gleis ist {metres} m lang, zu kurz für die Züge dieser Linie. Klicke, um Züge mit {cars} Wagen zu nehmen und den Bahnhof hinzuzufügen.",
+    "This track is {metres} m long: a station needs at least {need} m. Draw more track first.": "Dieses Gleis ist {metres} m lang: Ein Bahnhof braucht mindestens {need} m. Zeichne zuerst mehr Gleis.",
+    "Use {cars}-car trains": "Züge mit {cars} Wagen"
+  },
+  "es": {
+    "Click to add station {number}, as near here as it fits": "Haz clic para añadir la estación {number} lo más cerca de aquí que quepa",
+    "This track is {metres} m long, too short for this line's trains. Click to use {cars}-car trains and add the station.": "Esta vía mide {metres} m, demasiado corta para los trenes de esta línea. Haz clic para usar trenes de {cars} coches y añadir la estación.",
+    "This track is {metres} m long: a station needs at least {need} m. Draw more track first.": "Esta vía mide {metres} m: una estación necesita al menos {need} m. Dibuja más vía primero.",
+    "Use {cars}-car trains": "Usar trenes de {cars} coches"
+  },
+  "fr": {
+    "Click to add station {number}, as near here as it fits": "Cliquez pour ajouter la gare {number} au plus près d'ici",
+    "This track is {metres} m long, too short for this line's trains. Click to use {cars}-car trains and add the station.": "Cette voie fait {metres} m, trop courte pour les trains de cette ligne. Cliquez pour prendre des trains de {cars} voitures et ajouter la gare.",
+    "This track is {metres} m long: a station needs at least {need} m. Draw more track first.": "Cette voie fait {metres} m : une gare demande au moins {need} m. Tracez d'abord plus de voie.",
+    "Use {cars}-car trains": "Trains de {cars} voitures"
+  },
+  "it": {
+    "Click to add station {number}, as near here as it fits": "Fai clic per aggiungere la stazione {number} il più vicino possibile a qui",
+    "This track is {metres} m long, too short for this line's trains. Click to use {cars}-car trains and add the station.": "Questo binario è lungo {metres} m, troppo corto per i treni di questa linea. Fai clic per usare treni da {cars} carrozze e aggiungere la stazione.",
+    "This track is {metres} m long: a station needs at least {need} m. Draw more track first.": "Questo binario è lungo {metres} m: una stazione richiede almeno {need} m. Disegna prima altro binario.",
+    "Use {cars}-car trains": "Usa treni da {cars} carrozze"
+  },
+  "ja": {
+    "Click to add station {number}, as near here as it fits": "クリックして、ここにできるだけ近く駅 {number} を追加",
+    "This track is {metres} m long, too short for this line's trains. Click to use {cars}-car trains and add the station.": "この線路は {metres} m で、この路線の列車には短すぎます。クリックすると {cars} 両編成にして駅を追加します。",
+    "This track is {metres} m long: a station needs at least {need} m. Draw more track first.": "この線路は {metres} m です。駅には少なくとも {need} m 必要です。先に線路を延ばしてください。",
+    "Use {cars}-car trains": "{cars} 両編成にする"
+  },
+  "ko": {
+    "Click to add station {number}, as near here as it fits": "클릭해 여기에서 가능한 한 가까이 역 {number} 추가",
+    "This track is {metres} m long, too short for this line's trains. Click to use {cars}-car trains and add the station.": "이 선로는 {metres} m로, 이 노선의 열차에는 너무 짧습니다. 클릭하면 {cars}량 열차로 바꾸고 역을 추가합니다.",
+    "This track is {metres} m long: a station needs at least {need} m. Draw more track first.": "이 선로는 {metres} m입니다. 역에는 최소 {need} m가 필요합니다. 먼저 선로를 더 그리세요.",
+    "Use {cars}-car trains": "{cars}량 열차 사용"
+  },
+  "pl": {
+    "Click to add station {number}, as near here as it fits": "Kliknij, aby dodać stację {number} jak najbliżej tego miejsca",
+    "This track is {metres} m long, too short for this line's trains. Click to use {cars}-car trains and add the station.": "Ten tor ma {metres} m, za mało dla pociągów tej linii. Kliknij, aby użyć pociągów {cars}-wagonowych i dodać stację.",
+    "This track is {metres} m long: a station needs at least {need} m. Draw more track first.": "Ten tor ma {metres} m: stacja potrzebuje co najmniej {need} m. Najpierw narysuj więcej toru.",
+    "Use {cars}-car trains": "Pociągi {cars}-wagonowe"
+  },
+  "pt-BR": {
+    "Click to add station {number}, as near here as it fits": "Clique para adicionar a estação {number} o mais perto daqui que couber",
+    "This track is {metres} m long, too short for this line's trains. Click to use {cars}-car trains and add the station.": "Esta via tem {metres} m, curta demais para os trens desta linha. Clique para usar trens de {cars} carros e adicionar a estação.",
+    "This track is {metres} m long: a station needs at least {need} m. Draw more track first.": "Esta via tem {metres} m: uma estação precisa de pelo menos {need} m. Desenhe mais via primeiro.",
+    "Use {cars}-car trains": "Usar trens de {cars} carros"
+  },
+  "ru": {
+    "Click to add station {number}, as near here as it fits": "Щёлкните, чтобы добавить станцию {number} как можно ближе к этому месту",
+    "This track is {metres} m long, too short for this line's trains. Click to use {cars}-car trains and add the station.": "Этот путь длиной {metres} м — слишком короткий для поездов этой линии. Щёлкните, чтобы взять поезда из {cars} вагонов и добавить станцию.",
+    "This track is {metres} m long: a station needs at least {need} m. Draw more track first.": "Этот путь длиной {metres} м: станции нужно не меньше {need} м. Сначала проложите путь длиннее.",
+    "Use {cars}-car trains": "Поезда из {cars} вагонов"
+  },
+  "tr": {
+    "Click to add station {number}, as near here as it fits": "{number}. istasyonu buraya sığabildiği kadar yakın eklemek için tıklayın",
+    "This track is {metres} m long, too short for this line's trains. Click to use {cars}-car trains and add the station.": "Bu hat {metres} m uzunluğunda, bu hattın trenleri için çok kısa. {cars} vagonlu trenlere geçip istasyonu eklemek için tıklayın.",
+    "This track is {metres} m long: a station needs at least {need} m. Draw more track first.": "Bu hat {metres} m uzunluğunda: bir istasyon en az {need} m ister. Önce daha fazla hat çizin.",
+    "Use {cars}-car trains": "{cars} vagonlu trenler"
+  },
+  "zh-Hans": {
+    "Click to add station {number}, as near here as it fits": "点击在尽量靠近此处的位置添加车站 {number}",
+    "This track is {metres} m long, too short for this line's trains. Click to use {cars}-car trains and add the station.": "这段轨道长 {metres} 米，对这条线路的列车来说太短。点击改用 {cars} 节编组列车并添加车站。",
+    "This track is {metres} m long: a station needs at least {need} m. Draw more track first.": "这段轨道长 {metres} 米：车站至少需要 {need} 米。请先画更多轨道。",
+    "Use {cars}-car trains": "改用 {cars} 节编组列车"
+  }
+}

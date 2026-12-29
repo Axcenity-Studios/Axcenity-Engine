@@ -24,8 +24,8 @@ use glam::{Mat4, Quat, Vec3};
 use super::stamped::Cache;
 use super::{
     AlphaMode, Anisotropy, Bone, BoneTransform, Channel, ChannelTexture, ClearCoat, Image,
-    ImageOrigin, Joint, Model, ModelMaterial, ModelShading, MorphTarget, Primitive, PrimitiveMorph,
-    Rig, Sheen, new_key,
+    ImageOrigin, Joint, Model, ModelMaterial, ModelShading, MorphTarget, MouthShade, Primitive,
+    PrimitiveMorph, Rig, Sheen, new_key,
 };
 use crate::cooked::{self, SourceStamp, content_hash};
 
@@ -350,6 +350,7 @@ fn encode_material(out: &mut Output, images: &mut Images, material: &ModelMateri
         height_texture,
         parallax_depth,
         retroreflection,
+        mouth_shade,
     } = material;
     out.text(name);
     out.floats(base_color);
@@ -429,6 +430,16 @@ fn encode_material(out: &mut Output, images: &mut Images, material: &ModelMateri
     images.write_channel(out, height_texture.as_ref());
     out.floats(&[*parallax_depth, *draw_distance, *retroreflection]);
     out.u8(u8::from(*lowness_data));
+    out.u8(u8::from(mouth_shade.is_some()));
+    if let Some(MouthShade {
+        darkest,
+        front,
+        from,
+        to,
+    }) = mouth_shade
+    {
+        out.floats(&[*darkest, *front, *from, *to]);
+    }
     Some(())
 }
 
@@ -975,6 +986,17 @@ fn decode_material(input: &mut Input<'_>, images: &[Arc<Image>]) -> Option<Model
     let height_texture = channel(input)?;
     let [parallax_depth, draw_distance, retroreflection] = input.floats()?;
     let lowness_data = input.bool()?;
+    let mouth_shade = if input.bool()? {
+        let [darkest, front, from, to] = input.floats()?;
+        Some(MouthShade {
+            darkest,
+            front,
+            from,
+            to,
+        })
+    } else {
+        None
+    };
     Some(ModelMaterial {
         name,
         base_color,
@@ -1022,6 +1044,7 @@ fn decode_material(input: &mut Input<'_>, images: &[Arc<Image>]) -> Option<Model
         height_texture,
         parallax_depth,
         retroreflection,
+        mouth_shade,
     })
 }
 
@@ -1518,6 +1541,41 @@ mod tests {
         for loaded in [&first, &again] {
             assert_eq!(loaded.primitives[0].material.retroreflection, 0.8);
         }
+        let _ = fs::remove_dir_all(project);
+    }
+
+    #[test]
+    fn a_cooked_model_keeps_its_mouth_shade() {
+        // A mouth's inside: read from the material's extras and fitted, and
+        // the same read back from the cache.
+        let project = std::env::temp_dir().join(format!(
+            "axcenity-cooked-model-mouth-{}",
+            axcenity_platform::process_id()
+        ));
+        let _ = fs::remove_dir_all(&project);
+        let folder = project.join("assets/models");
+        fs::create_dir_all(&folder).unwrap();
+        let mut file: serde_json::Value = serde_json::from_str(&crate::model::tests::pyramid_with(
+            r#"{"axcenity_mouth_shade": {"darkest": 0.25, "from": 0.5, "to": 1.0}}"#,
+            "",
+        ))
+        .unwrap();
+        file["materials"][0]["pbrMetallicRoughness"]
+            .as_object_mut()
+            .unwrap()
+            .remove("baseColorTexture");
+        fs::write(folder.join("teeth.gltf"), file.to_string()).unwrap();
+        let model = "assets/models/teeth.gltf";
+        let first = Assets::new(&project).model_blocking(model).unwrap();
+        assert!(read(&project, model, "").is_some());
+        let again = Assets::new(&project).model_blocking(model).unwrap();
+        let shade = first.primitives[0]
+            .material
+            .mouth_shade
+            .expect("a mouth shade");
+        assert_eq!(shade.darkest, 0.25);
+        assert!(shade.to > shade.from && shade.from > 0.0);
+        assert_eq!(again.primitives[0].material.mouth_shade, Some(shade));
         let _ = fs::remove_dir_all(project);
     }
 
