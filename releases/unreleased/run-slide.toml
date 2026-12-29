@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "gameplay"
+title = "Character controllers can slide when Crouch is pressed at a run"
+details = "With a character controller's new RunSlide on, Crouch pressed while it runs slides it along the ground: it drops low and keeps the speed it ran at, slowing over about a second from a sprint (two thirds of a second from a jog), steered a little by the keys, and ends crouched while Crouch is held or stands up after. Jump jumps out of the slide, a wall stops it and off an edge it falls. SlideFriction sets how quickly a slide slows. It is off everywhere for now, the Natural preset too, until the slide has been looked at moving; off, Crouch at a run crouches as before."
+features = ["gameplay.humanoid"]
+fixes = []
+introduces_issues = []
+prs = [1834]
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"
