@@ -514,7 +514,11 @@ impl EditorApp {
                     }
                     return None;
                 }
-                None => {}
+                // Open ground: no track near enough to put a station on.
+                None => {
+                    self.toasts.warning(tr("Click on a track to add a station"));
+                    return None;
+                }
             }
         }
         let Some(id) = make(&mut self.world, here, &format!("Stop{number}")) else {

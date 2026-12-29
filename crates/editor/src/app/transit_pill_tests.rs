@@ -340,3 +340,25 @@ fn a_hand_picked_length_stays_and_a_station_too_near_another_offers_shorter_trai
     assert_eq!(cars_of(&app, line), 5, "one undo step");
     assert_eq!(app.line_stations(line).len(), 1);
 }
+
+/// The layout thread's two-tracks job (2026-12-29): a station click on
+/// open ground did nothing and said nothing. It says where to click.
+#[test]
+fn a_station_click_off_the_track_says_to_click_on_a_track() {
+    let end = 400.0 / 0.35;
+    let mut app = adding_on_a_track(end, "station-off-track");
+    let line = app.edited_line().unwrap();
+    assert!(
+        app.add_transit_stop(Vec3::new(end / 2.0, 0.0, 300.0))
+            .is_none()
+    );
+    assert!(transit::stops_of(&app.world, line).is_empty());
+    assert!(
+        app.toasts
+            .texts()
+            .iter()
+            .any(|t| t.contains("Click on a track to add a station")),
+        "{:?}",
+        app.toasts.texts()
+    );
+}
