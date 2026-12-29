@@ -163,6 +163,7 @@ pub mod paint_frame;
 pub mod paths;
 pub mod ground_back;
 mod ground_near;
+mod road_jobs;
 #[cfg(test)]
 mod paths_tests;
 pub mod plan_faces;
@@ -184,6 +185,8 @@ pub mod road_poles;
 pub mod road_shape;
 #[cfg(test)]
 mod road_rebuild_tests;
+#[cfg(test)]
+mod road_jobs_tests;
 #[cfg(test)]
 mod road_shape_tests;
 #[cfg(test)]
@@ -295,6 +298,10 @@ pub struct Generators {
     plan_sketches: plan_sketches::Follow,
     /// The ground near each road, last it was read (`ground_near`).
     ground_near: ground_near::GroundNear,
+    /// Roads being made on threads of their own (`road_jobs`).
+    road_jobs: road_jobs::RoadJobs,
+    /// Whether this update waits for them ([`Self::finish_roads`]).
+    waiting: bool,
 }
 
 struct Made {
@@ -307,6 +314,30 @@ struct Made {
 }
 
 impl Generators {
+    /// Makes roads on threads of their own from now on (`on`), so an
+    /// update never waits for one: a road's old pieces stay until its new
+    /// ones are made ([`Self::roads_being_made`]). Off (as it starts),
+    /// each road is made in the update, as the player and tests want.
+    pub fn lay_in_background(&mut self, on: bool) {
+        self.road_jobs.on = on;
+    }
+
+    /// The roads being made on their own threads now, whose pieces are
+    /// still the ones they had before.
+    pub fn roads_being_made(&self) -> Vec<InstanceId> {
+        self.road_jobs.making()
+    }
+
+    /// [`Self::update`], waiting for every road being made on its own
+    /// thread (and making the rest here): before Play or saving, so
+    /// every road is as its settings say.
+    pub fn finish_roads(&mut self, world: &mut World, assets: &Assets) -> Vec<String> {
+        self.waiting = true;
+        let problems = self.update(world, assets);
+        self.waiting = false;
+        problems
+    }
+
     /// Makes again what each SplineMesh and SplineScatter in `world` makes,
     /// where its spline, its settings or its children changed since the
     /// last call (all of them the first time). SplineMeshes go first, so a
@@ -345,6 +376,7 @@ impl Generators {
             self.buses.forget(id);
             self.ground_near.forget(id);
         }
+        self.road_jobs.keep_only(&generators);
         // Terrain scatter rules first: what they place is foliage, which
         // scatters don't stand on, so the order only saves a frame.
         self.terrain_scatter.update(world);
@@ -507,7 +539,46 @@ impl Generators {
                 && made.signature == signature
                 && children.as_ref() == Some(&made.results)
             {
+                self.road_jobs.forget(id);
                 continue;
+            }
+            // A road made on its own thread: its old pieces stay till then.
+            if class == ClassName::TerrainPath && self.road_jobs.on {
+                match self.road_jobs.poll(world, id, signature, self.waiting) {
+                    road_jobs::Poll::Laid(done, results) => {
+                        if let Some(made) = self.made.remove(&id) {
+                            forget(assets, &made.models);
+                        }
+                        problems.extend(done.problem);
+                        strung = None;
+                        self.made.insert(
+                            id,
+                            Made {
+                                signature: poles(world),
+                                results,
+                                models: done.models,
+                            },
+                        );
+                        continue;
+                    }
+                    road_jobs::Poll::Waiting => continue,
+                    road_jobs::Poll::Failed(why) => {
+                        let name = world
+                            .get(id)
+                            .map(|i| i.name().to_owned())
+                            .unwrap_or_default();
+                        problems.push(format!(
+                            "The road `{name}` couldn't be made, so it keeps the pieces it had: {why}."
+                        ));
+                        continue;
+                    }
+                    road_jobs::Poll::None
+                        if !self.waiting && self.road_jobs.start(world, assets, id, signature) =>
+                    {
+                        continue;
+                    }
+                    road_jobs::Poll::None => {}
+                }
             }
             for child in children.unwrap_or_default() {
                 let _ = world.destroy(child);

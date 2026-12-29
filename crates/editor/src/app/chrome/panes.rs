@@ -1480,6 +1480,10 @@ impl EditorApp {
         if let Some(wait) = self.update_road_ghost() {
             ctx.request_repaint_after(wait);
         }
+        // The roads being made on their own threads, outlined.
+        if let Some(wait) = self.update_roads_being_made() {
+            ctx.request_repaint_after(wait);
+        }
         // What a click with a piece armed in the Place panel would place.
         self.update_place_ghost();
         // Looking through a Camera, outside the Sequencer's preview (which

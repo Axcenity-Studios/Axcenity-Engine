@@ -140,6 +140,7 @@ mod project_upgrade;
 mod point_keys;
 mod road_ground;
 mod road_ghost;
+mod road_laying;
 mod road_reshape;
 mod road_segments;
 mod pull;
@@ -725,6 +726,9 @@ pub struct EditorApp {
     /// The road tool's ghost being made on its own thread
     /// (`app/road_ghost.rs`).
     road_ghost_job: road_ghost::RoadGhostJob,
+    /// Whether this test lays roads in the background, as the editor does
+    /// (`road_laying`).
+    lay_roads_in_tests: bool,
     /// The options the next road is drawn with (the Roads panel).
     road_options: road_panel::RoadOptions,
     /// A junction clicked in the Scene view that has no Intersection yet
@@ -1731,6 +1735,7 @@ impl EditorApp {
             laying_road: None,
             laying_run: None,
             road_ghost_job: Default::default(),
+            lay_roads_in_tests: false,
             road_options: road_panel::RoadOptions::default(),
             picked_junction: None,
             copied_intersection: None,
@@ -3586,6 +3591,8 @@ mod ribbon_picture_tests;
 mod intersections_tests;
 #[cfg(test)]
 mod road_ground_tests;
+#[cfg(test)]
+mod road_laying_tests;
 #[cfg(test)]
 mod road_segments_tests;
 #[cfg(test)]

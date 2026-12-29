@@ -1128,6 +1128,9 @@ pub struct Viewport {
     /// or red with why it can't be built (`road::Reshaping`). The app sets
     /// it while the drag lasts.
     pub road_reshaping: Option<road::Reshaping>,
+    /// The roads being made on threads of their own, outlined where
+    /// they're going till they're made (`app/road_laying.rs`).
+    pub roads_being_made: Vec<road::BeingMade>,
     /// The selected stretches of the Spline being edited, each by the point
     /// it starts at: drawn picked out, with the segment bar by the last.
     /// The app sets it.
@@ -1439,6 +1442,7 @@ impl Viewport {
             rays_hidden: false,
             lod_preview: None,
             road_reshaping: None,
+            roads_being_made: Vec::new(),
             spline_segments: Vec::new(),
             swing: None,
             swing_next: None,
@@ -2806,6 +2810,9 @@ impl Viewport {
             );
             if let Some(reshaping) = &self.road_reshaping {
                 road::paint_reshaping(&ui.painter_at(rect), &screen, reshaping);
+            }
+            for being in &self.roads_being_made {
+                road::paint_reshaping(&ui.painter_at(rect), &screen, &being.outline);
             }
             if let Some(handle) = &self.lift_handle {
                 road::paint_lift_handle(&ui.painter_at(rect), &screen, handle);
