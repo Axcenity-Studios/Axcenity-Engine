@@ -400,16 +400,12 @@ impl EditorApp {
         if let Some((eye, target)) = self.watch_spot() {
             self.viewport.look_at(eye, target);
         }
-        let shift = self.watch_shift(axcenity_procedural::signal_clock());
         self.play();
-        // Nobody waits for the timetable: for this game the shared clock
-        // runs a little behind, so a train comes in about now. Stop (and
-        // any other Play) puts it back.
-        if self.playing()
-            && let Some(shift) = shift
-        {
-            axcenity_procedural::shift_signal_clock(shift);
-        }
+        // Nobody waits for the timetable: once the game runs (starting
+        // it can take seconds), its shared clock is moved so a train
+        // comes in soon (`follow_transit_steps`). Stop, and any other
+        // Play, put it back.
+        self.transit.watching = self.playing();
     }
 
     /// Seconds to move the shared clock by so the edited line's next
@@ -469,8 +465,14 @@ impl EditorApp {
             if self.edited_line().is_some() {
                 self.transit.played = true;
             }
+            if std::mem::take(&mut self.transit.watching)
+                && let Some(shift) = self.watch_shift(axcenity_procedural::signal_clock())
+            {
+                axcenity_procedural::shift_signal_clock(shift);
+            }
             return;
         }
+        self.transit.watching = false;
         if self.transit.drawing_track && self.road_tool.is_none() {
             self.transit.drawing_track = false;
             let bus = self.edited_line_is_bus();
