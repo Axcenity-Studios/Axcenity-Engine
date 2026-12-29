@@ -445,9 +445,11 @@ fn brushed_at(i: usize, j: usize) -> [f64; 3] {
 }
 
 fn metro_floor_at(i: usize, j: usize) -> [f64; 3] {
-    // Near black, as the photographs' floors, with small flecks: most
-    // white and light grey, some mid grey, a few red, blue and ochre.
-    const BASE: [f64; 3] = [0.05, 0.05, 0.052];
+    // Mid grey, as the floors read under the saloon's lights, with small
+    // flecks: most white and light grey, some dark grey, a few red, blue
+    // and ochre. (Near black read navy and shone like a mirror down the
+    // aisle on the PC.)
+    const BASE: [f64; 3] = [0.34, 0.34, 0.335];
     let fleck = noise(i, j, 6);
     let kind = noise(i / 2, j / 2, 8);
     let mut c = BASE;
@@ -459,10 +461,10 @@ fn metro_floor_at(i: usize, j: usize) -> [f64; 3] {
         } else if kind < 0.32 {
             [0.6, 0.48, 0.24]
         } else {
-            [0.8, 0.8, 0.78]
+            [0.82, 0.82, 0.8]
         };
     } else if fleck > 0.958 {
-        c = [0.42, 0.42, 0.42];
+        c = [0.14, 0.14, 0.14];
     }
     let mottle = 0.96 + 0.08 * noise(i / 24, j / 24, 7);
     c.map(|v| v * mottle)

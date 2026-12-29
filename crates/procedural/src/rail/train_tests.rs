@@ -601,6 +601,12 @@ fn lands(at: glam::Vec3, toward: glam::Vec3, y: f32) -> Option<glam::Vec3> {
 
 #[test]
 fn the_leading_headlights_beam_lands_on_the_track_ahead_from_either_end() {
+    for stock in ["Regional", "Metro"] {
+        beam_lands_ahead(stock);
+    }
+}
+
+fn beam_lands_ahead(stock: &str) {
     let mut world = World::new();
     let assets = Assets::new(std::env::temp_dir());
     // A railway at a slant across the world, so a beam aimed in the
@@ -622,10 +628,31 @@ fn the_leading_headlights_beam_lands_on_the_track_ahead_from_either_end() {
     }
     let train = train(&mut world, Vector3::new(0.0, 0.0, 0.0));
     set(&mut world, train, "StopTime", Value::Number(10.0));
+    let item = EnumItem {
+        enum_name: "TrainStock".into(),
+        item: stock.into(),
+    };
+    set(&mut world, train, "Stock", Value::EnumItem(item));
     let mut generators = Generators::default();
     generators.update(&mut world, &assets);
     let settings = crate::paths::PathSettings::of(world.get(path).unwrap()).unwrap();
     let rail_top = crate::rail::rail_top(&settings) as f32;
+    if stock == "Metro" {
+        // A metro saloon's lamps shine down only: its low ceiling burned
+        // white over all-round ones.
+        let car = named(&world, train, |n| n == "Car1")[0];
+        let lamps: Vec<InstanceId> = world.get(car).unwrap().children().to_vec();
+        assert!(!lamps.is_empty());
+        for lamp in lamps {
+            let light = world.get(lamp).unwrap();
+            if light.name() != "SaloonLight" {
+                continue;
+            }
+            assert_eq!(light.class(), ClassName::SpotLight);
+            let down = light.property("Direction").unwrap().as_vector3().unwrap();
+            assert!(down.y < -0.99, "{down:?}");
+        }
+    }
     let middle = |world: &World| {
         let c = cars(world, train);
         c.iter()
@@ -685,5 +712,5 @@ fn the_leading_headlights_beam_lands_on_the_track_ahead_from_either_end() {
         );
         seen.insert(k);
     }
-    assert_eq!(seen.len(), 2, "both ends led in turn: {seen:?}");
+    assert_eq!(seen.len(), 2, "{stock}: both ends led in turn: {seen:?}");
 }

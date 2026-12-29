@@ -603,6 +603,16 @@ impl Trains {
 pub(super) const HEADLIGHT_ANGLE: f64 = 28.0;
 pub(super) const HEADLIGHT_BRIGHTNESS: f64 = 60.0;
 
+/// A saloon light that shines down and out only: everything under the
+/// ceiling, not the ceiling.
+fn saloon_down() -> [(&'static str, Value); 3] {
+    [
+        ("Direction", Value::Vector3(vector3(Vec3::NEG_Y))),
+        ("Angle", Value::Number(150.0)),
+        ("ConeSoftness", Value::Number(0.6)),
+    ]
+}
+
 /// A light's settings in a part of a car whose model's middle is
 /// `center`: at `at` (metres in the car's space), kept there as the part
 /// moves; a headlight's beam `toward` a way, a saloon light (`None`) all
@@ -1002,13 +1012,14 @@ pub(crate) fn make_train(
         results.push(car);
         // The lights that light its saloon, carried along with it.
         for at in stock.saloon_lights(cab) {
-            add_instance(
-                world,
-                car,
-                ClassName::PointLight,
-                "SaloonLight",
-                light_properties(at, model.center, None),
-            );
+            let mut properties = light_properties(at, model.center, None);
+            let class = if stock.saloon_lights_down() {
+                properties.extend(saloon_down());
+                ClassName::SpotLight
+            } else {
+                ClassName::PointLight
+            };
+            add_instance(world, car, class, "SaloonLight", properties);
         }
         let mut leaves = Vec::new();
         for &doorway in sizes.doorways {

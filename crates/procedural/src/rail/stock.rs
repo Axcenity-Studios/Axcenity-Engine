@@ -128,6 +128,13 @@ impl Stock {
         }
     }
 
+    /// Whether its saloon lights shine only down and out (spot lights),
+    /// leaving the ceiling to its own light strips: a metro car's low
+    /// ceiling burned white over each all-round light.
+    pub fn saloon_lights_down(self) -> bool {
+        matches!(self, Stock::Metro)
+    }
+
     /// Where a cab's headlights shine from, and which way.
     pub fn headlight(self) -> (DVec3, DVec3) {
         match self {

@@ -302,7 +302,8 @@ pub(super) fn lamps(leads: bool) -> Vec<Part> {
 pub(super) fn headlight() -> (DVec3, DVec3) {
     (
         DVec3::new(face_at(1.28, 0.0) + MASK_DEPTH + 0.15, 1.28, 0.0),
-        DVec3::new(1.0, -0.03, 0.0).normalize(),
+        // Its beam's middle on the track some 20 m ahead.
+        DVec3::new(1.0, -0.06, 0.0).normalize(),
     )
 }
 

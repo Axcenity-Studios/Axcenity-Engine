@@ -25,7 +25,10 @@ use axcenity_assets::{AlphaMode, Channel, ChannelTexture, ModelMaterial};
 
 const WALLS: Color3 = Color3::new(0.84, 0.84, 0.82);
 const CEILINGS: Color3 = Color3::new(0.88, 0.885, 0.885);
-const LIGHTS: Color3 = Color3::new(0.97, 0.98, 1.0);
+const LIGHTS: Color3 = Color3::new(0.9, 0.91, 0.93);
+/// How rough the floor's vinyl is: at 0.3 the aisle shone with a white
+/// streak of the light strips down its middle.
+const FLOOR_ROUGH: f32 = 0.8;
 const FRAMES: Color3 = Color3::new(0.3, 0.31, 0.32);
 const POLES: Color3 = Color3::new(0.78, 0.79, 0.8);
 const DISPLAYS: Color3 = Color3::new(0.02, 0.02, 0.025);
@@ -847,9 +850,13 @@ pub(super) fn layout(cab: bool) -> Saloon {
         Part::finished(
             "CarFloors",
             floors,
-            textured(looks::metro_floor(), 1.0, 0.3),
+            textured(looks::metro_floor(), 1.0, FLOOR_ROUGH),
         ),
-        Part::finished("CarAisles", aisle, textured(looks::metro_floor(), 1.0, 0.3)),
+        Part::finished(
+            "CarAisles",
+            aisle,
+            textured(looks::metro_floor(), 1.0, FLOOR_ROUGH),
+        ),
         Part::finished("CarCeilings", ceiling, {
             // Lit through by the diffusers either side, as a real one is.
             let mut look = crate::sketch::material_look(Material::SmoothPlastic, CEILINGS);
