@@ -116,12 +116,15 @@ const STEP_CURL: f32 = 0.4;
 /// Round a corner, the elbow points away from the wall and this much out
 /// to the side (shares of the way out of the wall).
 const ELBOW_OUT: f32 = 0.5;
+/// Pulling up, a take's hand this near its hold (a share of the arm's
+/// reach) is on it already.
+const TAKE_HOLDS: f32 = 0.06;
 /// A thumb's pad is this many times a finger's.
 const THUMB_PAD: f32 = 1.5;
 /// Pulling up from a hang, the hands turn over from round the corner to
 /// flat on the top between these shares of the climb.
-const PRESS_FROM: f32 = 0.25;
-const PRESS_BY: f32 = 0.45;
+const PRESS_FROM: f32 = 0.18;
+const PRESS_BY: f32 = 0.33;
 const STEP_MOST: f32 = 0.25;
 /// Slower along the ledge than this share of the arm's reach a second, a
 /// hang is still: a hand out of its place by over this share of a stride
@@ -716,7 +719,16 @@ fn on_ledge(
         wall: false,
         hold: true,
         block,
-        fingers_on: Some([(Vec3::Y, corner), (normal, corner)]),
+        // The thumb under the corner on the wall's face, or on the top
+        // beside the fingers once the hand has turned over flat.
+        fingers_on: Some([
+            (Vec3::Y, corner),
+            if wrap > 0.5 {
+                (normal, corner)
+            } else {
+                (Vec3::Y, corner)
+            },
+        ]),
         open,
     })
 }
@@ -866,6 +878,11 @@ pub(crate) fn place(
         }
         _ => 0.0,
     };
+    // Whether a pull-up's take is playing (`PullUp`, or the library's
+    // climb).
+    let pulling_up = moving
+        .frame
+        .is_some_and(|frame| frame.kind == MoveKind::ClimbUp);
     for (side, arm) in bones.arms.iter().enumerate() {
         let out = if side == 0 { -right_of } else { right_of };
         let shoulder = in_world(joints[arm.shoulder].w_axis.truncate());
@@ -953,7 +970,11 @@ pub(crate) fn place(
             _ => (contact.at, weight, turn),
         };
         let target = place_inv.transform_point3(aim);
-        if contact.hold {
+        // Pulling up, a take whose hand is already on the hold keeps its
+        // own arm (`PullUp`, made for the ledge): reached again within the
+        // joints' limits, its elbows swung into the wall.
+        let take_holds = pulling_up && clip_hand.distance(aim) <= reaches[side] * TAKE_HOLDS;
+        if contact.hold && !take_holds {
             shrug_toward(&bones.anatomy, rig, pose, arm.limb, target);
         }
         // Round a ledge's corner the elbow points away from the wall and a
@@ -978,7 +999,7 @@ pub(crate) fn place(
                 },
             )
         };
-        let reached = reach(pose, Some(turn * arm.rest_turn));
+        let reached = take_holds || reach(pose, Some(turn * arm.rest_turn));
         // A hold the palm can't lie flat on within the wrist's and the
         // shoulder's limits keeps the hand on it turned as the forearm
         // leaves it, rather than off it: from the clip's arm, then from the

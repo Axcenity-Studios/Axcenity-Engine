@@ -1989,6 +1989,16 @@ impl Animators {
             let advanced = running
                 .machine
                 .advance(&compiled, rig, &parameters, dt * quicker);
+            // A take keeping step with the body's movement plays where the
+            // movement has got to (`AnimatorState::phase_hold`).
+            if let Some(hold) = world
+                .animator(animator)
+                .and_then(|live| live.phase_hold.as_ref())
+                .filter(|hold| compiled.state_name(running.machine.current.state) == hold.state)
+                .filter(|hold| hold.phase.is_finite())
+            {
+                running.machine.current.phase = f64::from(hold.phase.clamp(0.0, 0.999));
+            }
             // A stop's feet glide as far as the body still goes.
             if let (Some(rig), Some(body)) = (rig, body)
                 && running.machine.current.state == before.state

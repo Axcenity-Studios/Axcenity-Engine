@@ -474,7 +474,7 @@ pub(super) fn scrub_rule(class: ClassName, name: &str) -> Option<ScrubRule> {
         (
             class,
             "WalkSpeed" | "RunSpeed" | "SprintSpeed" | "SwimSpeed" | "SwimVerticalSpeed"
-            | "ClimbSpeed" | "ShimmySpeed" | "TerminalVelocity",
+            | "ClimbSpeed" | "ShimmySpeed" | "PullUpSpeed" | "TerminalVelocity",
         ) if class.is_character_controller() => rule([0.0, 200.0], "units/s", Log),
         (class, "Acceleration" | "Deceleration") if class.is_character_controller() => {
             rule([0.0, 1_000.0], "units/s²", Log)

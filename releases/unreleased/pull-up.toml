@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "gameplay"
+title = "Characters pull up from a hang onto the top, and grip the edge while hanging"
+details = "A new character controller property, PullUpSpeed, sets how fast a character pulls up from a hang (0 keeps the climb at ClimbSpeed, as before; the Natural movement preset sets 3.5). The default character has a new pull-up animation that follows the climb: it pulls up, turns its hands over flat with the chest over the edge, presses up, puts a knee and then a foot on the top, brings the other foot up and stands, without going into the wall. While hanging, its fingers now hook over the edge with the palm on the corner, a hand that moves opens and closes again, and the legs swing a little behind the hips while going along a ledge and rest the toes on a wall below. Network protocol 50."
+features = ["gameplay.humanoid"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"
