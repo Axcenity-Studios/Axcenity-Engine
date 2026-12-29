@@ -298,6 +298,7 @@ pub(crate) fn draw_top(painter: &Painter, rect: Rect, top: OpeningTop) {
             .flatten(),
         surround: Default::default(),
         drive_through: false,
+        passage: false,
     };
     let area = rect.shrink(8.0);
     let unit = (area.width() / 4.0).min(area.height() / 5.0);

@@ -1208,3 +1208,40 @@ fn layered_cloth_cost() {
     let (_, _, _, after) = walk_layered(&assets, true);
     eprintln!("a step of both garments: {before:.3} ms on their own, {after:.3} ms kept apart");
 }
+
+/// A fold or the cloth's swing never takes a tied corner nearer the skin
+/// than 4 mm, nor nearer than its target lay if that was nearer (a
+/// garment's own file that close, or inside, is left as it was), and
+/// leaves a corner that has slid far along the skin alone. Where the body
+/// squeezed a T-shirt's sleeve in a stride the folds pushed it along its
+/// own normals, which pointed into the arm there, up to 8 mm into it, and
+/// the arm showed through in specks (2026-12-29).
+#[test]
+fn folds_never_take_cloth_into_the_skin() {
+    use crate::garment_cloth::SkinFloor;
+    let out = Vec3::Y;
+    // On the skin at the origin: 2 cm off, 1 mm off, 3 mm inside, and 2 cm
+    // off but 5 cm along the skin from its tie.
+    let targets = [
+        Vec3::new(0.0, 0.02, 0.0),
+        Vec3::new(0.0, 0.001, 0.0),
+        Vec3::new(0.0, -0.003, 0.0),
+        Vec3::new(0.05, 0.02, 0.0),
+    ];
+    let under: Vec<_> = (0..4).map(|i| (i as u32, Vec3::ZERO, out)).collect();
+    let mut floor = SkinFloor::default();
+    floor.set(&targets, &under, 1.0);
+    // Each pushed 2.5 cm in toward the body.
+    let mut points: Vec<Vec3> = targets.iter().map(|t| *t - out * 0.025).collect();
+    let mut previous = points.clone();
+    floor.keep_off(&mut points, Some(&mut previous));
+    let height: Vec<f32> = points.iter().map(|p| p.y).collect();
+    assert!((height[0] - 0.004).abs() < 1e-6, "{height:?}");
+    assert!((height[1] - 0.001).abs() < 1e-6, "{height:?}");
+    assert!((height[2] + 0.003).abs() < 1e-6, "{height:?}");
+    assert!((height[3] + 0.005).abs() < 1e-6, "{height:?}");
+    // Moved with it, the last place adds no speed.
+    for (point, was) in points.iter().zip(&previous) {
+        assert!(point.distance(*was) < 1e-6);
+    }
+}

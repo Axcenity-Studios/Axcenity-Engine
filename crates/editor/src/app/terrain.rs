@@ -259,20 +259,48 @@ impl EditorApp {
     /// What Remove an area's box holds now, for its line under the
     /// buttons: "42 plants and the grass here", or `None` with nothing.
     pub(crate) fn remove_area_holds(&self) -> Option<String> {
+        use axcenity_locale::{tr, tr_args};
         if self.terrain.plants_box.is_none() || !self.plants.any() {
             return None;
         }
-        let count = self.plants.picked.len() + self.plants.pieces.len();
-        let grass = !self.plants.grass.is_empty();
-        Some(match (count, grass) {
-            (0, _) => axcenity_locale::tr("The grass here.").to_owned(),
-            (1, false) => axcenity_locale::tr("1 plant.").to_owned(),
-            (n, false) => axcenity_locale::tr_args("{count} plants.", &[("count", &n)]),
-            (1, true) => axcenity_locale::tr("1 plant and the grass here.").to_owned(),
-            (n, true) => {
-                axcenity_locale::tr_args("{count} plants and the grass here.", &[("count", &n)])
-            }
-        })
+        // Rocks are counted apart from the plants (2026-12-29 review).
+        let rocks = self
+            .plants
+            .picked
+            .iter()
+            .filter(|plant| crate::terrain_studio::is_rock(&plant.instance.source))
+            .count();
+        // Tree lines' and scatters' single pieces are plants too.
+        let plants = self.plants.picked.len() - rocks + self.plants.pieces.len();
+        let mut parts: Vec<String> = Vec::new();
+        match plants {
+            0 => {}
+            1 => parts.push(tr("1 plant").to_owned()),
+            n => parts.push(tr_args("{count} plants", &[("count", &n)])),
+        }
+        match rocks {
+            0 => {}
+            1 => parts.push(tr("1 rock").to_owned()),
+            n => parts.push(tr_args("{count} rocks", &[("count", &n)])),
+        }
+        if !self.plants.grass.is_empty() {
+            parts.push(tr("the grass here").to_owned());
+        }
+        let mut said = parts.pop()?;
+        if let Some(before) = parts.pop() {
+            said = tr_args("{a} and {b}", &[("a", &before), ("b", &said)]);
+        }
+        while let Some(before) = parts.pop() {
+            said = tr_args("{a}, {b}", &[("a", &before), ("b", &said)]);
+        }
+        // A capital to start, as a sentence.
+        let mut letters = said.chars();
+        let first = letters.next().map(|c| c.to_uppercase().collect::<String>());
+        Some(format!(
+            "{}{}.",
+            first.unwrap_or_default(),
+            letters.as_str()
+        ))
     }
 
     /// Puts back the box filter Remove an area narrowed, if it did.
@@ -468,6 +496,8 @@ impl EditorApp {
                 super::place_browser::Shelf::Category(super::place_browser::Category::Plants),
             )),
             TerrainAction::PaintPlants => self.open_scatter(),
+            TerrainAction::FillLowGround(terrain) => self.fill_low_ground(terrain),
+            TerrainAction::ClearPaintedWater(terrain) => self.clear_painted_water(terrain),
             TerrainAction::StartGenerate => self.start_generate(),
             TerrainAction::StartErode => self.start_erode(),
             TerrainAction::ApplyPreview => self.apply_preview(),
