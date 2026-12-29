@@ -1411,14 +1411,17 @@ fn make_plan_item(
     }
     let results = breakable::left_out(world, item, results, &keys);
     // The unseen walls under railings' handrails (`floor_plan::railings`'
-    // `RailGuard`) stop characters only: bullets, raycasts, the camera,
+    // `RailGuard`, and a balcony's `BalconyGuard`) stop characters only: bullets, raycasts, the camera,
     // thrown things and sound pass between the balusters. A breakable
     // plan's railings give way to a running push, so none stand there.
     let breaks = floor_plan::plan_of(world, item).is_some_and(|plan| breakable::on(world, plan));
     let results = results
         .into_iter()
         .filter(|&id| {
-            if world.get(id).is_none_or(|part| part.name() != "RailGuard") {
+            let guard = world
+                .get(id)
+                .is_some_and(|part| matches!(part.name(), "RailGuard" | "BalconyGuard"));
+            if !guard {
                 return true;
             }
             if breaks {
