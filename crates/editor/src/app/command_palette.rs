@@ -2411,6 +2411,8 @@ impl EditorApp {
             Command::Delete => {
                 if self.selected.is_some() {
                     self.delete_selected();
+                } else {
+                    self.delete_plants();
                 }
             }
             Command::Theme(theme) => {
