@@ -31,6 +31,7 @@ use axcenity_core::{ClassName, InstanceId, Value, Vector3, World};
 use glam::Vec3;
 
 use crate::combat::Weight;
+use crate::combat_net::Order;
 
 /// The expression a face takes when struck, and while throwing a blow.
 const WINCE: &str = "Pain";
@@ -61,6 +62,8 @@ pub(crate) struct Feel {
     falling: BTreeMap<InstanceId, (InstanceId, bool, f32)>,
     /// For the takes' pick, pitch and loudness.
     seed: u32,
+    /// The jolts given, for the devices that move those characters.
+    pub(crate) orders: Vec<(InstanceId, Order)>,
 }
 
 impl Feel {
@@ -100,10 +103,10 @@ impl Feel {
         };
         let push = to_vector3(travel);
         if let Some(controller) = target_controller {
-            controllers.jolt(controller, push, felt);
+            Order::Jolt(push, felt).give(controllers, controller, &mut self.orders);
         }
         if let Some(controller) = attacker_controller {
-            controllers.jolt(controller, push, 0.1 + 0.1 * felt);
+            Order::Jolt(push, 0.1 + 0.1 * felt).give(controllers, controller, &mut self.orders);
         }
         if weight == Weight::Knockdown
             && let Some(controller) = target_controller
@@ -131,10 +134,10 @@ impl Feel {
             self.thud(world, HitSet::Light, point, 0.4, 0.85);
         }
         if let Some(controller) = target.1 {
-            controllers.jolt(
+            Order::Jolt(to_vector3(travel), if broke { 0.5 } else { 0.2 }).give(
+                controllers,
                 controller,
-                to_vector3(travel),
-                if broke { 0.5 } else { 0.2 },
+                &mut self.orders,
             );
         }
     }
@@ -150,7 +153,7 @@ impl Feel {
     ) {
         self.thud(world, HitSet::Body, point, 0.55, 1.1);
         if let Some(controller) = attacker.1 {
-            controllers.jolt(controller, to_vector3(-travel), 0.4);
+            Order::Jolt(to_vector3(-travel), 0.4).give(controllers, controller, &mut self.orders);
         }
     }
 

@@ -1616,6 +1616,16 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::Sound,
+        "Caption",
+        "Its words, shown at the bottom of the screen while it plays and a player can hear it (a spatial sound within its RollOffMaxDistance, any other anywhere), with that player's GuiService.Captions on: what's said, such as an announcement or a character's line, or for a sound effect a few words in brackets, such as \"[door creaks]\". At most two captions show at once, the nearest first, and each stays long enough to read. Empty (the default) shows nothing.",
+    ),
+    (
+        ClassName::Sound,
+        "CaptionKind",
+        "What its Caption is (`Enum.CaptionKind`): Speech (the default), shown whenever captions are on, or SoundEffect, shown only to players who turned GuiService.CaptionSounds on.",
+    ),
+    (
+        ClassName::Sound,
         "RollOffMode",
         "How a spatial sound gets quieter between RollOffMinDistance and RollOffMaxDistance (`Enum.RollOffMode`): Inverse (the default, as sound behaves in the open: half as loud at twice the min distance), Linear, LinearSquare (quieter sooner) or InverseTapered (Inverse, fading out smoothly before the max distance).",
     ),
@@ -5019,6 +5029,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         "With `Platforms` set: the name on the station's boards, white on dark blue, two to a platform. Empty by default, for no boards.",
     ),
     (
+        ClassName::TerrainPath,
+        "StationStyle",
+        "With `Platforms` set: what kind of station (Enum.TerrainPathStationStyle). `Surface` (the default) is a main-line station as `Platforms` says. `Underground` and `Elevated` are a metro's: platforms 5 m deep and 1.04 m over the rails' tops, level with a metro car's floor, with a granite edge whose lights glow, a dark tactile strip and a hexagon tiled floor, and no ramps. `Underground` puts them under a coffered concrete vault lit from below along the platforms' backs, with escalators rising from one end and tunnels at both; `Elevated` gives them a canopy instead, for a railway raised on a viaduct (its `Bridge`).",
+    ),
+    (
         ClassName::GrassLayer,
         "Enabled",
         "If false, it isn't drawn. True by default.",
@@ -5591,12 +5606,17 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::Train,
         "StopTime",
-        "Seconds it waits at the station, and at each end of the line before it turns back. 30 by default.",
+        "Seconds it waits at each station, and at each end of the line before it turns back. 30 by default.",
     ),
     (
         ClassName::Train,
         "Direction",
         "Which way it sets off (Enum.TrainDirection): Forward toward the railway's last point, Backward toward its first. Its first car's cab always faces the last point.",
+    ),
+    (
+        ClassName::Train,
+        "Stock",
+        "What its cars are (Enum.TrainStock): Regional (the default), a diesel unit with two doors a side, or Metro, a 22.6 m metro car with three wide doors a side that slide into its walls.",
     ),
     (
         ClassName::Train,
@@ -5622,6 +5642,61 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::Train,
         "Departed",
         "When it set off, in seconds of the clock every device shares (the seconds since 1970): set by the game as it starts, so every device puts it in the same place. 0 while editing. Set it to 0 in a game to send it off again from where it was put.",
+    ),
+    (
+        ClassName::Station,
+        "Position",
+        "Where it was put, in units: its platforms' middle is level with the point on the railway's line nearest here, beside its tracks.",
+    ),
+    (
+        ClassName::Station,
+        "StationName",
+        "The name its name boards show, and a line's stops and announcements read. Empty by default: no boards.",
+    ),
+    (
+        ClassName::Station,
+        "Platforms",
+        "Which sides of the tracks its platforms stand on (Enum.StationPlatforms), seen from where the railway starts: Both (the default), Right or Left.",
+    ),
+    (
+        ClassName::Station,
+        "PlatformLength",
+        "How long its platforms are, in units (a unit is 0.35 m): 400 (140 m, six metro cars) by default. Shorter where the railway's ends or another station leave less room.",
+    ),
+    (
+        ClassName::Station,
+        "PlatformCanopy",
+        "A canopy over its platforms' middle (Enum.TerrainPathPlatformCanopy): None (the default), Modern steel, or Traditional cast iron and slate.",
+    ),
+    (
+        ClassName::Station,
+        "Railway",
+        "The TerrainPath with a Track surface it stands beside. Nil (the default) takes the railway nearest its Position.",
+    ),
+    (
+        ClassName::Station,
+        "CanCollide",
+        "If true (the default), its platforms and walls are solid.",
+    ),
+    (
+        ClassName::Ferry,
+        "Position",
+        "Where it floats, in units: its middle, its waterline on the water under here (within 40 units below), or level with here when there's no water.",
+    ),
+    (
+        ClassName::Ferry,
+        "Orientation",
+        "Its turn in degrees: its length runs along its front (-Z), so turned as a FerrySlip is, it lies end on to the slip's ramp.",
+    ),
+    (
+        ClassName::FerrySlip,
+        "Position",
+        "The middle of its ramp's hinge on the quay's top, in units.",
+    ),
+    (
+        ClassName::FerrySlip,
+        "Orientation",
+        "Its turn in degrees: its ramp reaches out along its front (-Z), over the water; its approach runs back behind it.",
     ),
     (
         ClassName::TransitLine,
@@ -7631,7 +7706,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::ThirdPersonController,
         "MovementPreset",
-        "A named set of movement settings. Setting a new name writes that preset's values into WalkSpeed, RunSpeed, JumpHeight, MaxSlopeAngle, MaxStepHeight, TurnSpeed, PushForce, Acceleration, Deceleration, AirControl, CoyoteTime, JumpBuffer, MaxJumps, JumpCutoff, TerminalVelocity, GroundFriction, CollisionMode, ClimbSpeed, WallClimb, MantleHeight, LedgeGrab, WallJump, SlopeSlide, RunSlide, SlideFriction, SwimSpeed, SprintSpeed, SprintBuildTime and GravityScale: \"Classic\" (the default: how characters always moved), \"Natural\" (moves like a person: a brisk walk, a jog that builds to a sprint, eased starts and stops, a low jump that stays in the air about half a second, ledge climbing and hangs; new projects' default character starts on it), \"Realistic\" (weighty, low jumps, slides on ice and steep slopes, climbs ledges, pushes crates, sweeps for walls), \"Arcade\" (fast and snappy, high jumps, pushes crates), \"Platformer\" (double jump, short hops, coyote time, wall jumps, ledge grabs) or \"Shooter\" (quick starts, low jumps, mantles over cover). Tune any value afterwards: setting the same name again keeps it. \"Custom\" writes nothing.",
+        "A named set of movement settings. Setting a new name writes that preset's values into WalkSpeed, RunSpeed, JumpHeight, MaxSlopeAngle, MaxStepHeight, TurnSpeed, PushForce, Acceleration, Deceleration, AirControl, CoyoteTime, JumpBuffer, MaxJumps, JumpCutoff, TerminalVelocity, GroundFriction, CollisionMode, ClimbSpeed, WallClimb, MantleHeight, LedgeGrab, WallJump, SlopeSlide, RunSlide, SlideFriction, SwimSpeed, SprintSpeed, SprintBuildTime and GravityScale: \"Classic\" (the default: how characters always moved), \"Natural\" (moves like a person: a brisk walk, a jog that builds to a sprint, eased starts and stops, a low jump that stays in the air about half a second, ledge climbing and hangs, and a slide when Crouch is pressed at a run; new projects' default character starts on it), \"Realistic\" (weighty, low jumps, slides on ice and steep slopes, climbs ledges, pushes crates, sweeps for walls), \"Arcade\" (fast and snappy, high jumps, pushes crates), \"Platformer\" (double jump, short hops, coyote time, wall jumps, ledge grabs) or \"Shooter\" (quick starts, low jumps, mantles over cover). Tune any value afterwards: setting the same name again keeps it. \"Custom\" writes nothing.",
     ),
     (
         ClassName::ThirdPersonController,
@@ -7861,7 +7936,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::FirstPersonController,
         "MovementPreset",
-        "A named set of movement settings. Setting a new name writes that preset's values into WalkSpeed, RunSpeed, JumpHeight, MaxSlopeAngle, MaxStepHeight, TurnSpeed, PushForce, Acceleration, Deceleration, AirControl, CoyoteTime, JumpBuffer, MaxJumps, JumpCutoff, TerminalVelocity, GroundFriction, CollisionMode, ClimbSpeed, WallClimb, MantleHeight, LedgeGrab, WallJump, SlopeSlide, RunSlide, SlideFriction, SwimSpeed, SprintSpeed, SprintBuildTime and GravityScale: \"Classic\" (the default: how characters always moved), \"Natural\" (moves like a person: a brisk walk, a jog that builds to a sprint, eased starts and stops, a low jump that stays in the air about half a second, ledge climbing and hangs; new projects' default character starts on it), \"Realistic\" (weighty, low jumps, slides on ice and steep slopes, climbs ledges, pushes crates, sweeps for walls), \"Arcade\" (fast and snappy, high jumps, pushes crates), \"Platformer\" (double jump, short hops, coyote time, wall jumps, ledge grabs) or \"Shooter\" (quick starts, low jumps, mantles over cover). Tune any value afterwards: setting the same name again keeps it. \"Custom\" writes nothing.",
+        "A named set of movement settings. Setting a new name writes that preset's values into WalkSpeed, RunSpeed, JumpHeight, MaxSlopeAngle, MaxStepHeight, TurnSpeed, PushForce, Acceleration, Deceleration, AirControl, CoyoteTime, JumpBuffer, MaxJumps, JumpCutoff, TerminalVelocity, GroundFriction, CollisionMode, ClimbSpeed, WallClimb, MantleHeight, LedgeGrab, WallJump, SlopeSlide, RunSlide, SlideFriction, SwimSpeed, SprintSpeed, SprintBuildTime and GravityScale: \"Classic\" (the default: how characters always moved), \"Natural\" (moves like a person: a brisk walk, a jog that builds to a sprint, eased starts and stops, a low jump that stays in the air about half a second, ledge climbing and hangs, and a slide when Crouch is pressed at a run; new projects' default character starts on it), \"Realistic\" (weighty, low jumps, slides on ice and steep slopes, climbs ledges, pushes crates, sweeps for walls), \"Arcade\" (fast and snappy, high jumps, pushes crates), \"Platformer\" (double jump, short hops, coyote time, wall jumps, ledge grabs) or \"Shooter\" (quick starts, low jumps, mantles over cover). Tune any value afterwards: setting the same name again keeps it. \"Custom\" writes nothing.",
     ),
     (
         ClassName::FirstPersonController,
@@ -11770,7 +11845,16 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
             "A road works device standing where it is (traffic control, MUTCD Part 6): a traffic cone, a tall channelizer cone, a tubular marker, a drum, a Type II, Type III or folding barricade, a solar hazard beacon, a temporary rumble strip, a trailer arrow board, a message board, a radar speed trailer or a roll-up sign on its spring stand, at its real size, its white bands and rails retroreflective. Drums and barricades can carry warning lights, flashing or steady, an arrow board shows a flashing or sequential arrow, chevrons, a double arrow or caution, a message board shows the words you type and a speed trailer the speed a script sets; their lamps change on every device without making it again, flashing together on the clock the traffic signals share. Position is the ground under its middle; its front faces its -Z. Its parts are made again on every device whenever its settings change and are never saved."
         }
         ClassName::Train => {
-            "A train on a railway (a TerrainPath with a Track surface): a regional diesel unit of Cars cars (a cab at each end) at its real size, standing on the track nearest its Position, or on its Railway when that's set. In a game it sets off in its Direction, speeds up and slows down at a regional train's rate to no more than its Speed (km/h, and the railway's LineSpeed), stops with its middle at the station's platforms for StopTime seconds, and at each end of the line waits as long and turns back, for good. Where it is comes from the seconds since it set off (Departed, on the clock every device shares, set as the game starts), so every device shows it in the same place. While editing it stands where it was put. Its cars (MeshParts named Car1, Car2, …, with their doors' leaves, Car1Door, and each cab's lamps, Car1Lamps) are made again whenever its settings or a railway change and are never saved. A player standing in a car rides along; at the station the doors on the platform's side open, and the leading cab shows white headlights, the last red tail lights."
+            "A train on a railway (a TerrainPath with a Track surface): a regional diesel unit of Cars cars (a cab at each end) at its real size, standing on the track nearest its Position, or on its Railway when that's set. In a game it sets off in its Direction, speeds up and slows down at a regional train's rate to no more than its Speed (km/h, and the railway's LineSpeed), stops with its middle at each station's platforms (the railway's own and each Station beside it) for StopTime seconds, and at each end of the line waits as long and turns back, for good. Where it is comes from the seconds since it set off (Departed, on the clock every device shares, set as the game starts), so every device shows it in the same place. While editing it stands where it was put. Its cars (MeshParts named Car1, Car2, …, with their doors' leaves, Car1Door, and each cab's lamps, Car1Lamps) are made again whenever its settings or a railway change and are never saved. A player standing in a car rides along; at a station the doors on its platforms' side open, and the leading cab shows white headlights, the last red tail lights."
+        }
+        ClassName::Station => {
+            "A station on a railway (a TerrainPath with a Track surface): its platforms, the railway's own kind (surface, underground under a vault, or raised under a canopy, as its StationStyle says), beside the tracks nearest its Position, or of its Railway, their middle level with where it was put. A railway takes as many stations as fit along it, each at least 10 m from its ends and 30 m from the next; one put too near another says so. A Train stops at each in turn, the railway's own station too, opening its doors on the side its platforms stand on, and a TransitLine's stop can be any of them. Its parts are made again whenever its settings or its railway change and are never saved."
+        }
+        ClassName::Ferry => {
+            "A double-ended car ferry of our own design (transit ferries), 62 m long and 15 m across: a car deck for two lanes of cars and trucks between two tall casings, a passenger lounge over it with seats, tables, wheelchair spaces and a lift at each end, and a wheelhouse on top. It floats with its waterline on the water under its Position, its keel 2.6 m under, its length along its front (-Z). Its parts don't block characters yet. They are made again whenever it or the water under it changes and are never saved."
+        }
+        ClassName::FerrySlip => {
+            "A ferry slip on a quay (transit ferries): a 22 m steel ramp hinged at its Position on the quay's top, reaching out along its front (-Z), its tip hung between two lifting towers level with a ferry's car deck on the water there (never steeper than 1 in 8), with a hinged apron, a walkway, timber wingwalls with fenders, dolphins, bollards and a paved approach. With no water under its ramp, the quay stands 1.4 m over the water. Its parts don't block characters yet. They are made again whenever it or the water changes and are never saved."
         }
         ClassName::TransitLine => {
             "A metro, train or bus line (transit lines): its name, colour and badge, what runs it and how often, and its stops, the TransitStops inside it in the order it calls at them. Its route runs along the railways joining one stop to the next; on a double track trains keep to their own track each way. It puts up its stations' signs: a pylon naming each station and the lines calling there, and an arrival board over each platform (lines sharing a station share one set). In the editor, the Lines panel makes one: click its stations in the Scene view in order."

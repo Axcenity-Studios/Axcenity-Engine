@@ -877,7 +877,7 @@ declare extern type LocalizationService with
 	function GetString(self, key: string): string?
 end
 
---- The player's game UI settings, from `game:GetService("GuiService")`, for a settings menu. They change every HUD and menu (and the UI Designer's artboard) and never the 3D world, and they're separate from the editor's own appearance. Both sides share them, and save slots keep them (as the settings `UI/TextScale`, `UI/HighContrast` and `UI/ReducedMotion`).
+--- The player's game UI settings, from `game:GetService("GuiService")`, for a settings menu. They change every HUD and menu (and the UI Designer's artboard) and never the 3D world, and they're separate from the editor's own appearance. Both sides share them, and save slots keep them (as the settings `UI/TextScale`, `UI/HighContrast`, `UI/ReducedMotion`, `UI/Captions` and `UI/CaptionSounds`).
 declare extern type GuiService with
 	--- How much bigger UI text is drawn than it's authored, from 0.5 to 3; 1 is as authored. Text with TextScaled on still fits its box. Anything else is an error and changes nothing.
 	TextScale: number
@@ -885,6 +885,10 @@ declare extern type GuiService with
 	HighContrast: boolean
 	--- If true, UI motion that's only for looks happens at once: CSS transitions, tweens of UI elements, and the Animations and AnimationTracks playing on them jump to where they end (a looping one holds its first frame). Events such as Completed and Stopped still fire.
 	ReducedMotion: boolean
+	--- True (the default) shows the words of speech and announcements this player hears at the bottom of the screen: a playing Sound's Caption (CaptionKind Speech) and the text of a line played with PlayLipSync and its Sound. At most two show at once, the nearest first, each long enough to read. False shows none.
+	Captions: boolean
+	--- If true (false by default), sound effects' captions show too: a Sound's Caption with CaptionKind SoundEffect, such as "[door creaks]". Nothing shows while Captions is false.
+	CaptionSounds: boolean
 	--- Read only. True while a Sequence with LockPlayerInput plays or is paused (a cutscene): the engine draws none of its overlays but the dialogue box (no InteractPrompts, hotbar, quest tracker, chat or leaderboard), so a game's own HUD can hide too, as the templates' GameMenu hides its menu button. Both sides.
 	CutsceneIsPlaying: boolean
 	--- Set by a game menu's ClientScript while it's open (the templates' GameMenu does): the cursor is free and shown, the character stands still, InteractPrompts, the hotbar, chat and leaderboard hide, and input reaches the game's scripts with gameProcessedEvent true. This device only; ClientScripts only. ClientScripts only.
@@ -1861,6 +1865,17 @@ declare extern type EnumRollOffModeItems with
 	function GetEnumItems(self): { EnumRollOffMode }
 end
 
+--- One choice of `Enum.CaptionKind`.
+declare extern type EnumCaptionKind extends EnumItem with
+end
+
+--- The choices of `Enum.CaptionKind`.
+declare extern type EnumCaptionKindItems with
+	Speech: EnumCaptionKind
+	SoundEffect: EnumCaptionKind
+	function GetEnumItems(self): { EnumCaptionKind }
+end
+
 --- One choice of `Enum.Precipitation`.
 declare extern type EnumPrecipitation extends EnumItem with
 end
@@ -2457,6 +2472,7 @@ declare extern type EnumLibrary with
 	HumanoidStateType: EnumHumanoidStateTypeItems
 	ReverbType: EnumReverbTypeItems
 	RollOffMode: EnumRollOffModeItems
+	CaptionKind: EnumCaptionKindItems
 	Precipitation: EnumPrecipitationItems
 	Season: EnumSeasonItems
 	ClimateBiome: EnumClimateBiomeItems
@@ -5045,6 +5061,10 @@ declare extern type Sound extends Instance with
 	RollOffMode: EnumRollOffMode | "Inverse" | "Linear" | "LinearSquare" | "InverseTapered"
 	--- The SoundGroup it plays through, so that group's Volume and effects (and its parent groups') apply to it. nil plays it straight out.
 	SoundGroup: Instance?
+	--- Its words, shown at the bottom of the screen while it plays and a player can hear it (a spatial sound within its RollOffMaxDistance, any other anywhere), with that player's GuiService.Captions on: what's said, such as an announcement or a character's line, or for a sound effect a few words in brackets, such as "[door creaks]". At most two captions show at once, the nearest first, and each stays long enough to read. Empty (the default) shows nothing.
+	Caption: string
+	--- What its Caption is (`Enum.CaptionKind`): Speech (the default), shown whenever captions are on, or SoundEffect, shown only to players who turned GuiService.CaptionSounds on.
+	CaptionKind: EnumCaptionKind | "Speech" | "SoundEffect"
 	--- Fires when the sound plays to its end. Looped sounds, and sounds stopped with Stop, don't fire it.
 	Ended: Signal
 	[string]: any
@@ -6879,7 +6899,7 @@ declare extern type ThirdPersonController extends Instance with
 	BodyLean: number
 	--- "Walk", "Run" or "Crouch", or any other name for a custom mode: the controller stops moving the character, and scripts and blocks move it. Set "" to clear a custom mode; the controller puts back the built-in mode it had. Set and read from a script or the set-property and property blocks.
 	Movement: string
-	--- A named set of movement settings. Setting a new name writes that preset's values into WalkSpeed, RunSpeed, JumpHeight, MaxSlopeAngle, MaxStepHeight, TurnSpeed, PushForce, Acceleration, Deceleration, AirControl, CoyoteTime, JumpBuffer, MaxJumps, JumpCutoff, TerminalVelocity, GroundFriction, CollisionMode, ClimbSpeed, WallClimb, MantleHeight, LedgeGrab, WallJump, SlopeSlide, RunSlide, SlideFriction, SwimSpeed, SprintSpeed, SprintBuildTime and GravityScale: "Classic" (the default: how characters always moved), "Natural" (moves like a person: a brisk walk, a jog that builds to a sprint, eased starts and stops, a low jump that stays in the air about half a second, ledge climbing and hangs; new projects' default character starts on it), "Realistic" (weighty, low jumps, slides on ice and steep slopes, climbs ledges, pushes crates, sweeps for walls), "Arcade" (fast and snappy, high jumps, pushes crates), "Platformer" (double jump, short hops, coyote time, wall jumps, ledge grabs) or "Shooter" (quick starts, low jumps, mantles over cover). Tune any value afterwards: setting the same name again keeps it. "Custom" writes nothing.
+	--- A named set of movement settings. Setting a new name writes that preset's values into WalkSpeed, RunSpeed, JumpHeight, MaxSlopeAngle, MaxStepHeight, TurnSpeed, PushForce, Acceleration, Deceleration, AirControl, CoyoteTime, JumpBuffer, MaxJumps, JumpCutoff, TerminalVelocity, GroundFriction, CollisionMode, ClimbSpeed, WallClimb, MantleHeight, LedgeGrab, WallJump, SlopeSlide, RunSlide, SlideFriction, SwimSpeed, SprintSpeed, SprintBuildTime and GravityScale: "Classic" (the default: how characters always moved), "Natural" (moves like a person: a brisk walk, a jog that builds to a sprint, eased starts and stops, a low jump that stays in the air about half a second, ledge climbing and hangs, and a slide when Crouch is pressed at a run; new projects' default character starts on it), "Realistic" (weighty, low jumps, slides on ice and steep slopes, climbs ledges, pushes crates, sweeps for walls), "Arcade" (fast and snappy, high jumps, pushes crates), "Platformer" (double jump, short hops, coyote time, wall jumps, ledge grabs) or "Shooter" (quick starts, low jumps, mantles over cover). Tune any value afterwards: setting the same name again keeps it. "Custom" writes nothing.
 	MovementPreset: string
 	--- If true, a skinned character looks around while it plays, on each device: into a turn before its body gets there, at people near it and in front of it (picking someone every few seconds, sometimes no one), and, for the player's own character, where the camera looks while that's ahead of it. Its spine, neck and head share the turn, within 75 degrees to the side and 35 up or down, and a FaceControls with GazeMode Animation looks there with its eyes. It needs an Animator and a humanoid skeleton with a head.
 	LookAround: boolean
@@ -6992,7 +7012,7 @@ declare extern type FirstPersonController extends Instance with
 	BodyLean: number
 	--- "Walk", "Run" or "Crouch", or any other name for a custom mode: the controller stops moving the character, and scripts and blocks move it. Set "" to clear a custom mode; the controller puts back the built-in mode it had. Set and read from a script or the set-property and property blocks.
 	Movement: string
-	--- A named set of movement settings. Setting a new name writes that preset's values into WalkSpeed, RunSpeed, JumpHeight, MaxSlopeAngle, MaxStepHeight, TurnSpeed, PushForce, Acceleration, Deceleration, AirControl, CoyoteTime, JumpBuffer, MaxJumps, JumpCutoff, TerminalVelocity, GroundFriction, CollisionMode, ClimbSpeed, WallClimb, MantleHeight, LedgeGrab, WallJump, SlopeSlide, RunSlide, SlideFriction, SwimSpeed, SprintSpeed, SprintBuildTime and GravityScale: "Classic" (the default: how characters always moved), "Natural" (moves like a person: a brisk walk, a jog that builds to a sprint, eased starts and stops, a low jump that stays in the air about half a second, ledge climbing and hangs; new projects' default character starts on it), "Realistic" (weighty, low jumps, slides on ice and steep slopes, climbs ledges, pushes crates, sweeps for walls), "Arcade" (fast and snappy, high jumps, pushes crates), "Platformer" (double jump, short hops, coyote time, wall jumps, ledge grabs) or "Shooter" (quick starts, low jumps, mantles over cover). Tune any value afterwards: setting the same name again keeps it. "Custom" writes nothing.
+	--- A named set of movement settings. Setting a new name writes that preset's values into WalkSpeed, RunSpeed, JumpHeight, MaxSlopeAngle, MaxStepHeight, TurnSpeed, PushForce, Acceleration, Deceleration, AirControl, CoyoteTime, JumpBuffer, MaxJumps, JumpCutoff, TerminalVelocity, GroundFriction, CollisionMode, ClimbSpeed, WallClimb, MantleHeight, LedgeGrab, WallJump, SlopeSlide, RunSlide, SlideFriction, SwimSpeed, SprintSpeed, SprintBuildTime and GravityScale: "Classic" (the default: how characters always moved), "Natural" (moves like a person: a brisk walk, a jog that builds to a sprint, eased starts and stops, a low jump that stays in the air about half a second, ledge climbing and hangs, and a slide when Crouch is pressed at a run; new projects' default character starts on it), "Realistic" (weighty, low jumps, slides on ice and steep slopes, climbs ledges, pushes crates, sweeps for walls), "Arcade" (fast and snappy, high jumps, pushes crates), "Platformer" (double jump, short hops, coyote time, wall jumps, ledge grabs) or "Shooter" (quick starts, low jumps, mantles over cover). Tune any value afterwards: setting the same name again keeps it. "Custom" writes nothing.
 	MovementPreset: string
 	--- If true, a skinned character looks around while it plays, on each device: into a turn before its body gets there, at people near it and in front of it (picking someone every few seconds, sometimes no one), and, for the player's own character, where the camera looks while that's ahead of it. Its spine, neck and head share the turn, within 75 degrees to the side and 35 up or down, and a FaceControls with GazeMode Animation looks there with its eyes. It needs an Animator and a humanoid skeleton with a head.
 	LookAround: boolean
@@ -9077,6 +9097,8 @@ declare extern type TerrainPath extends Instance with
 	PlatformAt: number
 	--- With `Platforms` set: the name on the station's boards, white on dark blue, two to a platform. Empty by default, for no boards.
 	StationName: string
+	--- With `Platforms` set: what kind of station (Enum.TerrainPathStationStyle). `Surface` (the default) is a main-line station as `Platforms` says. `Underground` and `Elevated` are a metro's: platforms 5 m deep and 1.04 m over the rails' tops, level with a metro car's floor, with a granite edge whose lights glow, a dark tactile strip and a hexagon tiled floor, and no ramps. `Underground` puts them under a coffered concrete vault lit from below along the platforms' backs, with escalators rising from one end and tunnels at both; `Elevated` gives them a canopy instead, for a railway raised on a viaduct (its `Bridge`).
+	StationStyle: any
 	[string]: any
 	--- Applies this TerrainPath to every Terrain in the World, as its Apply to Terrain button does: flattens the ground along its Spline, paints its Layer and ShoulderLayer and clears scatter. Returns whether anything changed. Edits from server Scripts reach every player.
 	function Apply(self): boolean
@@ -10364,16 +10386,18 @@ declare extern type WorkZoneDevice extends Instance with
 	[string]: any
 end
 
---- A train on a railway (a TerrainPath with a Track surface): a regional diesel unit of Cars cars (a cab at each end) at its real size, standing on the track nearest its Position, or on its Railway when that's set. In a game it sets off in its Direction, speeds up and slows down at a regional train's rate to no more than its Speed (km/h, and the railway's LineSpeed), stops with its middle at the station's platforms for StopTime seconds, and at each end of the line waits as long and turns back, for good. Where it is comes from the seconds since it set off (Departed, on the clock every device shares, set as the game starts), so every device shows it in the same place. While editing it stands where it was put. Its cars (MeshParts named Car1, Car2, …, with their doors' leaves, Car1Door, and each cab's lamps, Car1Lamps) are made again whenever its settings or a railway change and are never saved. A player standing in a car rides along; at the station the doors on the platform's side open, and the leading cab shows white headlights, the last red tail lights.
+--- A train on a railway (a TerrainPath with a Track surface): a regional diesel unit of Cars cars (a cab at each end) at its real size, standing on the track nearest its Position, or on its Railway when that's set. In a game it sets off in its Direction, speeds up and slows down at a regional train's rate to no more than its Speed (km/h, and the railway's LineSpeed), stops with its middle at each station's platforms (the railway's own and each Station beside it) for StopTime seconds, and at each end of the line waits as long and turns back, for good. Where it is comes from the seconds since it set off (Departed, on the clock every device shares, set as the game starts), so every device shows it in the same place. While editing it stands where it was put. Its cars (MeshParts named Car1, Car2, …, with their doors' leaves, Car1Door, and each cab's lamps, Car1Lamps) are made again whenever its settings or a railway change and are never saved. A player standing in a car rides along; at a station the doors on its platforms' side open, and the leading cab shows white headlights, the last red tail lights.
 declare extern type Train extends Instance with
 	--- Where it was put, in units: it stands on the railway's track nearest here (on a double track, the nearer track), with its middle level with this point, and sets off from here in a game.
 	Position: Vector3
 	--- Its top speed in km/h, 5 to 300; on a railway whose LineSpeed is lower, that. 100 by default.
 	Speed: number
-	--- Seconds it waits at the station, and at each end of the line before it turns back. 30 by default.
+	--- Seconds it waits at each station, and at each end of the line before it turns back. 30 by default.
 	StopTime: number
 	--- Which way it sets off (Enum.TrainDirection): Forward toward the railway's last point, Backward toward its first. Its first car's cab always faces the last point.
 	Direction: any
+	--- What its cars are (Enum.TrainStock): Regional (the default), a diesel unit with two doors a side, or Metro, a 22.6 m metro car with three wide doors a side that slide into its walls.
+	Stock: any
 	--- The TerrainPath it runs on. Nil (the default) takes the railway nearest its Position.
 	Railway: Instance?
 	--- How many cars, 1 to 8: a cab at each end, the cars between without. 2 by default.
@@ -10384,6 +10408,43 @@ declare extern type Train extends Instance with
 	CanCollide: boolean
 	--- When it set off, in seconds of the clock every device shares (the seconds since 1970): set by the game as it starts, so every device puts it in the same place. 0 while editing. Set it to 0 in a game to send it off again from where it was put.
 	Departed: number
+	[string]: any
+end
+
+--- A station on a railway (a TerrainPath with a Track surface): its platforms, the railway's own kind (surface, underground under a vault, or raised under a canopy, as its StationStyle says), beside the tracks nearest its Position, or of its Railway, their middle level with where it was put. A railway takes as many stations as fit along it, each at least 10 m from its ends and 30 m from the next; one put too near another says so. A Train stops at each in turn, the railway's own station too, opening its doors on the side its platforms stand on, and a TransitLine's stop can be any of them. Its parts are made again whenever its settings or its railway change and are never saved.
+declare extern type Station extends Instance with
+	--- Where it was put, in units: its platforms' middle is level with the point on the railway's line nearest here, beside its tracks.
+	Position: Vector3
+	--- The name its name boards show, and a line's stops and announcements read. Empty by default: no boards.
+	StationName: string
+	--- Which sides of the tracks its platforms stand on (Enum.StationPlatforms), seen from where the railway starts: Both (the default), Right or Left.
+	Platforms: any
+	--- How long its platforms are, in units (a unit is 0.35 m): 400 (140 m, six metro cars) by default. Shorter where the railway's ends or another station leave less room.
+	PlatformLength: number
+	--- A canopy over its platforms' middle (Enum.TerrainPathPlatformCanopy): None (the default), Modern steel, or Traditional cast iron and slate.
+	PlatformCanopy: any
+	--- The TerrainPath with a Track surface it stands beside. Nil (the default) takes the railway nearest its Position.
+	Railway: Instance?
+	--- If true (the default), its platforms and walls are solid.
+	CanCollide: boolean
+	[string]: any
+end
+
+--- A double-ended car ferry of our own design (transit ferries), 62 m long and 15 m across: a car deck for two lanes of cars and trucks between two tall casings, a passenger lounge over it with seats, tables, wheelchair spaces and a lift at each end, and a wheelhouse on top. It floats with its waterline on the water under its Position, its keel 2.6 m under, its length along its front (-Z). Its parts don't block characters yet. They are made again whenever it or the water under it changes and are never saved.
+declare extern type Ferry extends Instance with
+	--- Where it floats, in units: its middle, its waterline on the water under here (within 40 units below), or level with here when there's no water.
+	Position: Vector3
+	--- Its turn in degrees: its length runs along its front (-Z), so turned as a FerrySlip is, it lies end on to the slip's ramp.
+	Orientation: Vector3
+	[string]: any
+end
+
+--- A ferry slip on a quay (transit ferries): a 22 m steel ramp hinged at its Position on the quay's top, reaching out along its front (-Z), its tip hung between two lifting towers level with a ferry's car deck on the water there (never steeper than 1 in 8), with a hinged apron, a walkway, timber wingwalls with fenders, dolphins, bollards and a paved approach. With no water under its ramp, the quay stands 1.4 m over the water. Its parts don't block characters yet. They are made again whenever it or the water changes and are never saved.
+declare extern type FerrySlip extends Instance with
+	--- The middle of its ramp's hinge on the quay's top, in units.
+	Position: Vector3
+	--- Its turn in degrees: its ramp reaches out along its front (-Z), over the water; its approach runs back behind it.
+	Orientation: Vector3
 	[string]: any
 end
 
@@ -10634,6 +10695,9 @@ declare extern type InstanceLibrary with
 		& ((className: "SignalCabinet") -> SignalCabinet)
 		& ((className: "WorkZoneDevice") -> WorkZoneDevice)
 		& ((className: "Train") -> Train)
+		& ((className: "Station") -> Station)
+		& ((className: "Ferry") -> Ferry)
+		& ((className: "FerrySlip") -> FerrySlip)
 		& ((className: "TransitLine") -> TransitLine)
 		& ((className: "TransitStop") -> TransitStop)
 		& ((className: "CFrameValue") -> TransformValue)

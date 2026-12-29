@@ -58,7 +58,7 @@ const GRID: usize = 12;
 const DIMMING: f32 = 0.3;
 
 /// The most a kept cluster grows when a simpler copy keeps a share of them.
-const MAX_GROWTH: f32 = 1.8;
+pub(super) const MAX_GROWTH: f32 = 1.8;
 
 /// The most the most detailed copy's leaves grow when its budget leaves
 /// out clusters (a tree made big has many more than it has room for).
@@ -339,6 +339,15 @@ impl CopyLeaves {
             cards: None,
             max_growth: MAX_GROWTH,
             area: 1.0,
+        }
+    }
+
+    /// The same, its kept clusters growing at most `most` times
+    /// ([`LodDetail::growth`](super::LodDetail)).
+    pub fn growing(self, most: f32) -> Self {
+        Self {
+            max_growth: most,
+            ..self
         }
     }
 

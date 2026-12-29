@@ -784,6 +784,23 @@ pub enum ClassName {
     /// back at each end of the line; every device shows it in the same
     /// place. Its cars are made again whenever it changes and never saved.
     Train,
+    /// A station on a railway (a TerrainPath with a Track surface): its
+    /// platforms, `PlatformLength` long on the `Platforms` sides of the
+    /// tracks of the railway nearest its `Position` (or its `Railway`),
+    /// their middle level with where it was put. A railway takes as many
+    /// as fit along it, and a Train stops at each. Its parts are made
+    /// again whenever it or its railway changes and never saved.
+    Station,
+    /// A double-ended car ferry of our own design, afloat: its waterline
+    /// on the water under its `Position`, its length along its front
+    /// (-Z). Its parts are made again whenever it or the water under it
+    /// changes and never saved.
+    Ferry,
+    /// A ferry slip on a quay: a ramp hinged at its `Position` reaching
+    /// out along its front (-Z), its tip level with a ferry's car deck on
+    /// the water there, between towers, fenders and dolphins. Its parts
+    /// are made again whenever it or the water changes and never saved.
+    FerrySlip,
     /// A metro, train or bus line: its name, colour and badge, how often
     /// it runs, and its TransitStops (its children) in the order it calls
     /// at them. Its route is found along the railways or roads joining
@@ -1012,6 +1029,9 @@ impl ClassName {
         ClassName::SignalCabinet,
         ClassName::WorkZoneDevice,
         ClassName::Train,
+        ClassName::Station,
+        ClassName::Ferry,
+        ClassName::FerrySlip,
         ClassName::TransitLine,
         ClassName::TransitStop,
     ];
@@ -1218,6 +1238,9 @@ impl ClassName {
             ClassName::PedestrianSignal => "PedestrianSignal",
             ClassName::SignalCabinet => "SignalCabinet",
             ClassName::Train => "Train",
+            ClassName::Station => "Station",
+            ClassName::Ferry => "Ferry",
+            ClassName::FerrySlip => "FerrySlip",
             ClassName::TransitLine => "TransitLine",
             ClassName::TransitStop => "TransitStop",
             ClassName::WorkZoneDevice => "WorkZoneDevice",
@@ -3248,6 +3271,17 @@ impl ClassName {
                 // The SoundGroup it plays through, or none for straight
                 // out.
                 ("SoundGroup", Value::Instance(None)),
+                // Its words, shown at the bottom of the screen while a
+                // player hears it (with captions on), and whether they're
+                // speech or a sound effect (`Enum.CaptionKind`).
+                ("Caption", Value::String(String::new())),
+                (
+                    "CaptionKind",
+                    Value::EnumItem(EnumItem {
+                        enum_name: "CaptionKind".to_owned(),
+                        item: "Speech".to_owned(),
+                    }),
+                ),
             ],
             ClassName::SoundGroup => vec![
                 // A multiplier, as Sound.Volume: 1 leaves what goes
@@ -4284,6 +4318,13 @@ impl ClassName {
                 ("PlatformLength", Value::Number(100.0 / 0.35)),
                 ("PlatformAt", Value::Number(0.5)),
                 ("StationName", Value::String(String::new())),
+                // Surface, or a metro's Underground (under a vault) or
+                // Elevated station, its platforms level with a metro
+                // car's floor.
+                (
+                    "StationStyle",
+                    enum_item("TerrainPathStationStyle", "Surface"),
+                ),
             ],
             ClassName::BuildingGenerator => vec![
                 // The same seed gives the same building.
@@ -5378,6 +5419,9 @@ impl ClassName {
                 // Forward sets off toward the railway's last point,
                 // Backward toward its first.
                 ("Direction", enum_item("TrainDirection", "Forward")),
+                // What its cars are: Regional (a diesel unit, two doors
+                // a side) or Metro (three wide doors a side).
+                ("Stock", enum_item("TrainStock", "Regional")),
                 // The TerrainPath it runs on; None takes the railway
                 // nearest its Position.
                 ("Railway", Value::Instance(None)),
@@ -5389,6 +5433,35 @@ impl ClassName {
                 // When it set off, seconds of the clock every device
                 // shares (set by the game as it starts; 0 while editing).
                 ("Departed", Value::Number(0.0)),
+            ],
+            ClassName::Station => vec![
+                // Where it was put: its platforms' middle is level with
+                // here, beside the railway's track nearest it.
+                ("Position", Value::Vector3(Vector3::new(0.0, 0.0, 0.0))),
+                // The name its name boards show, and a line's stops and
+                // announcements read.
+                ("StationName", Value::String(String::new())),
+                // Which sides of the tracks its platforms stand on, and how
+                // long they are (units; 140 m fits six metro cars).
+                ("Platforms", enum_item("StationPlatforms", "Both")),
+                ("PlatformLength", Value::Number(140.0 / 0.35)),
+                // A canopy over its platforms' middle: none, steel
+                // (Modern), or cast iron and slate (Traditional).
+                (
+                    "PlatformCanopy",
+                    enum_item("TerrainPathPlatformCanopy", "None"),
+                ),
+                // The TerrainPath it stands beside; None takes the railway
+                // nearest its Position.
+                ("Railway", Value::Instance(None)),
+                ("CanCollide", Value::Bool(true)),
+            ],
+            ClassName::Ferry | ClassName::FerrySlip => vec![
+                // Where it stands (a ferry's middle on the water, a slip's
+                // ramp hinge on the quay's top) and its turn; its front
+                // (-Z) faces along its length, out over the water.
+                ("Position", Value::Vector3(Vector3::new(0.0, 0.0, 0.0))),
+                ("Orientation", Value::Vector3(Vector3::new(0.0, 0.0, 0.0))),
             ],
             ClassName::TransitLine => vec![
                 // What it's called on its signs and in its announcements.
@@ -6518,6 +6591,9 @@ impl ClassName {
             | ClassName::SignalCabinet
             | ClassName::WorkZoneDevice
             | ClassName::Train
+            | ClassName::Station
+            | ClassName::Ferry
+            | ClassName::FerrySlip
             | ClassName::TransitLine
             | ClassName::TransitStop
             | ClassName::Checkpoint

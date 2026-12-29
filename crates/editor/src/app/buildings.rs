@@ -83,10 +83,18 @@ impl EditorApp {
         } else {
             0.0
         };
+        // A slip's ramp reaches out along its front: away from the camera,
+        // out over the water it looks at.
+        let yaw = if what == Insertable::FerrySlip {
+            if yaw > 0.0 { yaw - 180.0 } else { yaw + 180.0 }
+        } else {
+            yaw
+        };
         let mut properties = vec![("Position", Value::Vector3(Vector3::new(at.x, at.y, at.z)))];
-        // A train runs along its railway, so only where it stands counts:
-        // on the railway selected, if one is.
-        if what == Insertable::Train {
+        // A train runs along its railway, and a station stands beside one,
+        // so only where it stands counts: on the railway selected, if one
+        // is.
+        if matches!(what, Insertable::Train | Insertable::Station) {
             if let Some(railway) = self.selected.filter(|&id| {
                 self.world
                     .get(id)

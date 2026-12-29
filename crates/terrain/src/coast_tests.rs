@@ -196,6 +196,36 @@ fn a_cliff_leaves_land_already_higher_than_its_top() {
 }
 
 #[test]
+fn a_cliff_dug_into_the_sea_leaves_high_land_past_its_ends() {
+    // High land (another cliff's top) from z = 70 on, out over the water.
+    let (mut data, placement) = shore_ground();
+    let all = data.bounds();
+    let heights = data.heights_mut_in(all);
+    for z in 0..257 {
+        if z as f32 - 128.0 >= 70.0 {
+            for x in 0..257 {
+                heights[z * 257 + x] = (40.0 + 20.0) / 64.0;
+            }
+        }
+    }
+    let original = data.clone();
+    let mut coast = Coast::new(line(), Shore::Cliff, WATER);
+    coast.height = 10.0;
+    apply(&mut data, &placement, &coast);
+    // (A 1 in 3 side rising from its sea floor cut a long ramp down
+    // through land like this.)
+    for z in [90.0, 100.0, 120.0] {
+        for x in [-30.0, -10.0, 0.0, 10.0] {
+            assert_eq!(
+                ground(&data, &placement, x, z),
+                ground(&original, &placement, x, z),
+                "{x}, {z}"
+            );
+        }
+    }
+}
+
+#[test]
 fn a_quay_is_level_over_the_water_and_deep_at_its_face() {
     let (mut data, placement) = shore_ground();
     let coast = Coast::new(line(), Shore::Quay, WATER);
