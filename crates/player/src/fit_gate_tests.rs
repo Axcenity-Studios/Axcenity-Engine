@@ -1587,7 +1587,7 @@ const WARDROBE_KNOWN: [Known; 189] = [
     known("TurtleneckHalter", "Walk@18", 6, 0.00534),
     known("TurtleneckHalter", "rest", 1, 0.00245),
     known("TurtleneckHalter: hidden skin showing", "TPose", 1, 0.00142),
-    known("TurtleneckHalter: hidden skin showing", "Walk@18", 4, 0.00402),
+    known("TurtleneckHalter: hidden skin showing", "Walk@18", 6, 0.00411),
     known("TurtleneckHalter: hidden skin showing", "rest", 1, 0.00142),
     known("skin seen through CamisoleTop", "TPose", 3, 0.01649),
     known("skin seen through CamisoleTop", "Walk@18", 3, 0.02263),
