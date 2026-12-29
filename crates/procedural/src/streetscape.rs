@@ -726,14 +726,25 @@ pub(crate) fn ramp_half() -> f64 {
 /// A pad's width along the curb at its front.
 const PAD_WIDE: f64 = RAMP_WIDTH - 0.2;
 
-/// How far a pad at `crossing` reaches each way along its curb from its
-/// middle, as it leans back from its front.
+/// Where the pad facing `crossing` lies near its curb: along the curb and
+/// out from its face, the middle of its front (on the crosswalk's middle
+/// line, its nearer front corner [`PAD_BEHIND`] behind the curb), and the
+/// sine and cosine of its turn off square to the curb, so it's a true
+/// rectangle square to its crosswalk.
+fn pad_frame(crossing: &Crossing) -> (f64, f64, f64, f64) {
+    let lean = crossing.lean.clamp(-MOST_LEAN, MOST_LEAN);
+    let (sin, cos) = lean.atan().sin_cos();
+    let out = f64::from(CURB_WIDTH) + PAD_BEHIND + PAD_WIDE / 2.0 * sin.abs();
+    (crossing.along + lean * out, out, sin, cos)
+}
+
+/// How far a pad at `crossing` reaches each way along its curb, as it
+/// turns to face its crosswalk.
 fn pad_reach(crossing: &Crossing) -> (f64, f64) {
-    let shift = crossing.lean * PAD_DEPTH;
-    (
-        crossing.along - PAD_WIDE / 2.0 + shift.min(0.0),
-        crossing.along + PAD_WIDE / 2.0 + shift.max(0.0),
-    )
+    let (middle, _, sin, cos) = pad_frame(crossing);
+    let half = PAD_WIDE / 2.0 * cos;
+    let back = PAD_DEPTH * sin;
+    (middle - half + back.min(0.0), middle + half + back.max(0.0))
 }
 
 /// A ramp on a curb `length` long down to `crossings` (the first the one
@@ -947,61 +958,91 @@ pub(crate) fn corner_ramp(
 
 /// The yellow truncated dome pad at the foot of a ramp by `crossing`, on
 /// its sloped surface (from `lip` behind the curb up to `curb_top` over
-/// `run`): its front along the curb, as wide as the ramp's foot, and its
-/// sides leaning along the curb as it reaches back, so it faces the
-/// crosswalk.
+/// `run`): a rectangle as wide as the ramp's foot and 600 mm deep, square
+/// to its crosswalk and centred on it, so it faces the crossing. It was
+/// sheared along the curb to lean that way, which drew a diamond
+/// (2026-12-29).
 fn tactile_pad(round: &[DVec3], crossing: &Crossing, lip: f64, curb_top: f64, run: f64) -> Body {
     let cw = f64::from(CURB_WIDTH);
-    let (x0, x1) = (
-        cw + PAD_BEHIND,
-        (cw + PAD_BEHIND + PAD_DEPTH).min(cw + run - 0.1),
-    );
-    if x1 <= x0 {
+    let surface = |x: f64| lip + (curb_top - lip) * ((x - cw) / run).clamp(0.0, 1.0);
+    let (middle, out, sin, cos) = pad_frame(crossing);
+    let half = PAD_WIDE / 2.0;
+    let depth = PAD_DEPTH.min((cw + run - 0.1 - out - half * sin.abs()) / cos);
+    if depth <= 0.1 {
         return Body::default();
     }
-    let surface = |x: f64| lip + (curb_top - lip) * ((x - cw) / run).clamp(0.0, 1.0);
-    let lean = crossing.lean.clamp(-MOST_LEAN, MOST_LEAN);
-    // `along` the front, `x` out from the curb.
-    let at = |along: f64, x: f64, y: f64| ramp_at(round, along + lean * (x - x0), x, y);
-    let (a, b) = (
-        crossing.along - PAD_WIDE / 2.0,
-        crossing.along + PAD_WIDE / 2.0,
-    );
-    let count = ((b - a) / RAMP_STEP).ceil().max(1.0) as usize;
+    let (p, way) = at_along(round, middle);
+    let right = right_of(way);
+    let front = DVec2::new(p.x, p.z) + DVec2::new(right.x, right.z) * out;
+    // Across the pad (its front's way) and back from it, square to it.
+    let across = DVec2::new(way.x, way.z) * cos - DVec2::new(right.x, right.z) * sin;
+    let back = DVec2::new(way.x, way.z) * sin + DVec2::new(right.x, right.z) * cos;
+    // A point of it, `a` across from its front's middle and `b` back,
+    // `y` over the ramp's surface there.
+    let at = |a: f64, b: f64, y: f64| {
+        let (along, x) = on_curb(round, front + across * a + back * b);
+        ramp_at(round, along, x, surface(x) + y)
+    };
+    let count = (2.0 * half / RAMP_STEP).ceil().max(1.0) as usize;
     let alongs: Vec<f64> = (0..=count)
-        .map(|k| a + (b - a) * k as f64 / count as f64)
+        .map(|k| -half + 2.0 * half * k as f64 / count as f64)
         .collect();
     let stations: Vec<_> = alongs
         .iter()
-        .map(|&along| {
-            let (p, way) = at_along(round, along);
-            (p, right_of(way))
-        })
+        .map(|&a| (at(a, 0.0, 0.0), DVec3::new(back.x, 0.0, back.y)))
         .collect();
+    let mid = depth / 2.0;
     let outline = vec![
-        DVec2::new(x0, surface(x0) - 0.02),
-        DVec2::new(x1, surface(x1) - 0.02),
-        DVec2::new(x1, surface(x1) + PAD_RISE),
-        DVec2::new(x0, surface(x0) + PAD_RISE),
+        DVec2::new(0.0, -0.02),
+        DVec2::new(mid, -0.02),
+        DVec2::new(depth, -0.02),
+        DVec2::new(depth, PAD_RISE),
+        DVec2::new(mid, PAD_RISE),
+        DVec2::new(0.0, PAD_RISE),
     ];
     let outlines = vec![outline; alongs.len()];
-    let mut body = loft(&stations, &outlines, &[], 2.0, |i, p| {
-        at(alongs[i], p.x, p.y)
+    let mut body = loft(&stations, &outlines, &[], 2.0, |i, q| {
+        at(alongs[i], q.x, q.y)
     });
     body.pieces.clear();
-    // The domes, in rows across the ramp and up it.
-    let across = ((b - a - DOME_PITCH) / DOME_PITCH).floor().max(0.0) as usize + 1;
-    let up = ((x1 - x0 - DOME_PITCH) / DOME_PITCH).floor().max(0.0) as usize + 1;
-    let start_a = a + (b - a - (across - 1) as f64 * DOME_PITCH) / 2.0;
-    let start_x = x0 + (x1 - x0 - (up - 1) as f64 * DOME_PITCH) / 2.0;
-    for i in 0..across {
-        let along = start_a + i as f64 * DOME_PITCH;
-        for j in 0..up {
-            let x = start_x + j as f64 * DOME_PITCH;
-            add(&mut body, dome(at(along, x, surface(x) + PAD_RISE - 0.004)));
+    // The domes, in rows across the pad and back.
+    let rows_across = ((2.0 * half - DOME_PITCH) / DOME_PITCH).floor().max(0.0) as usize + 1;
+    let rows_back = ((depth - DOME_PITCH) / DOME_PITCH).floor().max(0.0) as usize + 1;
+    let start_a = -((rows_across - 1) as f64) * DOME_PITCH / 2.0;
+    let start_b = (depth - (rows_back - 1) as f64 * DOME_PITCH) / 2.0;
+    for i in 0..rows_across {
+        for j in 0..rows_back {
+            let (a, b) = (
+                start_a + i as f64 * DOME_PITCH,
+                start_b + j as f64 * DOME_PITCH,
+            );
+            add(&mut body, dome(at(a, b, PAD_RISE - 0.004)));
         }
     }
     body
+}
+
+/// Where world `at` (X, Z) is from `round` (flat, the block on its
+/// right): units along it and out from it to its right, by its nearest
+/// stretch.
+fn on_curb(round: &[DVec3], at: DVec2) -> (f64, f64) {
+    let (mut best, mut found, mut walked) = (f64::MAX, (0.0, 0.0), 0.0);
+    for w in round.windows(2) {
+        let (a, b) = (DVec2::new(w[0].x, w[0].z), DVec2::new(w[1].x, w[1].z));
+        let length = a.distance(b);
+        if length <= 0.0 {
+            continue;
+        }
+        let way = (b - a) / length;
+        let t = (at - a).dot(way).clamp(0.0, length);
+        let away = at.distance(a + way * t);
+        if away < best {
+            best = away;
+            found = (walked + t, (at - a).dot(DVec2::new(-way.y, way.x)));
+        }
+        walked += length;
+    }
+    found
 }
 
 /// One truncated dome standing on `foot`: a six-sided frustum.
