@@ -68,6 +68,7 @@ use crate::combat_feel::{FALL_WATCH, Feel};
 use crate::combat_net::{FIGHTER_ORDER, Order, Told};
 use crate::health::{self, HealthEvent};
 
+mod aim;
 mod computer;
 mod predict;
 
@@ -378,6 +379,16 @@ struct Run {
     /// How far from the one it struck at it stood before its first blow
     /// stepped in: back in the stance, it steps back out to there.
     rest: Option<f32>,
+    /// How far up (units) the punch playing is aimed from its clip's line,
+    /// at the other's head or chest (`aim.rs`), and where the pose has
+    /// its wrist apart from the clip's.
+    aim: f32,
+    aim_bias: aim::Bias,
+    /// Where the attack playing steps it in to, while it plays: another
+    /// stepping in at it at the same time stops a reach from there, not
+    /// from where it stood (both stepping in to where the other stood ran
+    /// their bodies into each other).
+    heading_to: Option<Vec3>,
 }
 
 /// A lunge the server asked of another device's character.
@@ -439,6 +450,9 @@ impl Run {
             shown: ("Ready".to_owned(), String::new(), None),
             lunge: None,
             rest: None,
+            aim: 0.0,
+            aim_bias: aim::Bias::default(),
+            heading_to: None,
         }
     }
 }
@@ -1210,6 +1224,8 @@ impl State {
                 FighterEvent::Ended { .. } => {
                     let run = self.runs.get_mut(&fighter).expect("made above");
                     run.lunge = None;
+                    run.aim = 0.0;
+                    run.heading_to = None;
                     let tracks = [run.attack_track.take()];
                     run.recover = None;
                     run.last_time = None;
@@ -1225,6 +1241,7 @@ impl State {
                 world,
                 assets,
                 controllers,
+                animators,
                 fighter,
                 &me,
                 &name,
@@ -1250,6 +1267,7 @@ impl State {
             .and_then(|c| controllers.intent(c))
             .map_or(0.0, |intent| intent.velocity.x.hypot(intent.velocity.z));
         self.sync_legs(world, fighter, walk, seconds);
+        self.aim_arm(world, assets, animators, fighter, &me, &prepared);
         let attacking = matches!(self.runs[&fighter].fighter.phase, Phase::Attacking { .. });
         self.feel.effort(world, me.holder, attacking);
         // The sweep.
@@ -1275,8 +1293,13 @@ impl State {
         if let Some(lunge) = &run.lunge {
             place = lunge.place(place, me.position, me.facing);
         }
-        let striking =
-            |time: f32| striking_capsules(&ready.path, &attack, time, place, ready.blade);
+        let aimed = run.aim;
+        let striking = |time: f32| {
+            aim::raised(
+                striking_capsules(&ready.path, &attack, time, place, ready.blade),
+                aimed * aim::share(&ready.path, time),
+            )
+        };
         let (from, to) = (striking(last), striking(now));
         let struck = run.struck.clone();
         let guarding: Vec<InstanceId> = self
@@ -1467,6 +1490,7 @@ impl State {
         world: &mut World,
         assets: &Assets,
         controllers: &mut Controllers,
+        animators: Option<&Animators>,
         fighter: InstanceId,
         me: &Character,
         name: &str,
@@ -1545,7 +1569,11 @@ impl State {
                     reach.min(ahead - STRIKE_DEPTH * upm)
                 }
             });
-            let to = combat::lunge_to(me.position, t.position, reach, attack.lunge * upm)
+            // Where the other will be: where it's stepping in to, if it is.
+            let there = fighter_in(world, t.holder)
+                .and_then(|theirs| self.runs.get(&theirs)?.heading_to)
+                .unwrap_or(t.position);
+            let to = combat::lunge_to(me.position, there, reach, attack.lunge * upm)
                 .unwrap_or(me.position);
             Warp {
                 to: to_vector3(to),
@@ -1555,6 +1583,16 @@ impl State {
             }
         });
         let lunging = warp.map_or(0.0, |w| w.seconds);
+        // A punch goes at the other's head, or chest, at their height.
+        let punch = matches!(attack.striker, Striker::LeftFist | Striker::RightFist)
+            && attack.contact == 0.0;
+        let aim = target_at.filter(|_| punch).map_or(0.0, |t| {
+            aim::rise(
+                &me.hurt_capsules(world, assets, animators),
+                &t.hurt_capsules(world, assets, animators),
+                upm,
+            )
+        });
         // Stepping in from out of reach, a boxer steps back out once its
         // blows are done (`sync_run`).
         let stepped_in = warp.filter(|w| to_vec3(w.to).distance(me.position) > 0.05 * upm);
@@ -1591,6 +1629,9 @@ impl State {
         if run.rest.is_none() {
             run.rest = from;
         }
+        run.aim = aim;
+        run.aim_bias = aim::Bias::default();
+        run.heading_to = Some(warp.map_or(me.position, |w| to_vec3(w.to)));
         run.lunge = warp.filter(|_| elsewhere).map(|warp| Lunge {
             from: me.position,
             to: to_vec3(warp.to),
@@ -1928,6 +1969,64 @@ impl State {
 
     /// A Fighter turned off, died or went away: its clips stop and its
     /// controller is its own again.
+    /// The punching arm raised or lowered toward the other's head or chest
+    /// as the punch plays (`aim.rs`); let go otherwise.
+    fn aim_arm(
+        &mut self,
+        world: &mut World,
+        assets: &Assets,
+        animators: Option<&Animators>,
+        fighter: InstanceId,
+        me: &Character,
+        prepared: &HashMap<String, Prepared>,
+    ) {
+        let Some(body) = me.body else {
+            return;
+        };
+        let run = self.runs.get_mut(&fighter).expect("made above");
+        if run.aim != 0.0
+            && let Some(posed) = animators.and_then(|a| a.body_capsules(world, assets, body))
+        {
+            run.aim_bias.update(&posed, run.aim);
+        }
+        let playing = run
+            .fighter
+            .attack()
+            .zip(run.fighter.clip_time())
+            .filter(|_| run.aim != 0.0)
+            .and_then(|(attack, time)| Some((prepared.get(&attack.name)?, time)));
+        let placed = playing.and_then(|(ready, time)| {
+            let model = model_of(world, assets, body)?;
+            let mut place = ragdoll::placement(world, body, model.rig.as_deref()?)?;
+            if let Some(lunge) = &run.lunge {
+                place = lunge.place(place, me.position, me.facing);
+            }
+            Some((ready, time, place, place_of(world, me.root)?))
+        });
+        match placed {
+            Some((ready, time, place, root)) => {
+                let weight = aim::share(&ready.path, time);
+                let asked = aim::move_arm(
+                    world,
+                    body,
+                    me.root,
+                    root,
+                    &ready.path,
+                    time,
+                    place,
+                    run.aim,
+                    weight,
+                    run.aim_bias.by,
+                );
+                run.aim_bias.last = asked.map(|(wrist, bone)| (wrist, bone, weight));
+            }
+            None => {
+                run.aim_bias.last = None;
+                aim::rest_arm(world, body);
+            }
+        }
+    }
+
     fn end_run(
         &mut self,
         world: &mut World,
@@ -1938,6 +2037,7 @@ impl State {
         let Some(run) = self.runs.remove(&fighter) else {
             return;
         };
+        aim::remove(world, me.body, me.root);
         for track in [run.attack_track, run.guard_track, run.stance_track]
             .into_iter()
             .flatten()

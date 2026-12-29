@@ -1065,3 +1065,124 @@ fn a_hard_computer_fighter_attacks_more_often_than_an_easy_one() {
     let (easy, hard) = (attacks(0.0), attacks(1.0));
     assert!(hard > easy, "easy {easy}, hard {hard}");
 }
+
+impl Game {
+    /// The posed body capsules of `name` (as the last frame posed it).
+    fn capsules(&self, name: &str) -> Vec<axcenity_anim::body_capsules::Capsule> {
+        let body = self
+            .world
+            .find_first_child(self.character(name), "Body")
+            .unwrap();
+        self.animators
+            .body_capsules(&self.world, &self.assets, body)
+            .unwrap_or_default()
+    }
+
+    /// Stands `name` on a block `metres` high under its feet.
+    fn raise_on_block(&mut self, name: &str, metres: f32) {
+        let upm = axcenity_core::units::UNITS_PER_METRE as f32;
+        let height = metres * upm;
+        let at = self.root(name);
+        let block = self.world.create(ClassName::Part).unwrap();
+        for (property, value) in [
+            // Long enough ahead that its lunge doesn't step off.
+            ("Size", Value::Vector3(Vector3::new(2.5, height, 3.85))),
+            (
+                "Position",
+                Value::Vector3(Vector3::new(at.x, height * 0.5, at.z - 0.675)),
+            ),
+            ("Anchored", Value::Bool(true)),
+        ] {
+            self.world.set_property(block, property, value).unwrap();
+        }
+        let workspace = self.world.workspace();
+        self.world.set_parent(block, Some(workspace)).unwrap();
+        self.run(&format!(
+            "workspace.{name}:PivotTo(workspace.{name}:GetPivot() + Vector3.new(0, {height}, 0))"
+        ));
+    }
+}
+
+/// A jab thrown down at someone standing 30 cm lower (the attacker on a
+/// block) goes at their head: the fist is lowered to it (the arm by the
+/// PunchAim IKControl) and lands. Before, the clip's fist went where the
+/// head of someone as tall as the attacker would be.
+#[test]
+fn a_jab_at_someone_shorter_is_lowered_to_their_head_and_lands() {
+    let upm = axcenity_core::units::UNITS_PER_METRE as f32;
+    // How near the jab's fist gets to the other's head, whether the arm
+    // was aimed, and what landed.
+    let jab = |raised: Option<f32>| {
+        let mut game = Game::new(&format!("aim-{raised:?}"), 4.0, true);
+        if let Some(metres) = raised {
+            game.raise_on_block("Attacker", metres);
+        }
+        game.frames(40);
+        game.run(&format!("{WATCH}\nattacker:Attack()"));
+        let mut nearest = f32::INFINITY;
+        let mut aimed = false;
+        for _ in 0..60 {
+            game.frames(1);
+            let capsules = game.capsules("Target");
+            let head = capsules
+                .iter()
+                .max_by(|a, b| a.a.y.max(a.b.y).total_cmp(&b.a.y.max(b.b.y)))
+                .map(|c| (c.a + c.b) * 0.5)
+                .unwrap();
+            let fist = game
+                .capsules("Attacker")
+                .into_iter()
+                .find(|c| c.bone.contains("LeftHand"))
+                .unwrap();
+            nearest = nearest.min(((fist.a + fist.b) * 0.5).distance(head));
+            let body = game
+                .world
+                .find_first_child(game.character("Attacker"), "Body")
+                .unwrap();
+            aimed |= game
+                .world
+                .find_first_child(body, "PunchAim")
+                .and_then(|aim| game.world.get(aim)?.property("Weight")?.as_number())
+                .is_some_and(|weight| weight > 0.5);
+        }
+        game.frames(60);
+        (nearest / upm, aimed, game.printed_starting("hit"))
+    };
+    let (level, aimed_level, _) = jab(None);
+    assert!(!aimed_level, "at the same height the arm isn't moved");
+    let (lower, aimed, hits) = jab(Some(0.3));
+    assert!(aimed, "the arm was aimed down");
+    assert_eq!(hits, ["hit Target 6 Light"]);
+    assert!(
+        lower < level + 0.05,
+        "the fist met the head as near as on level ground: {lower:.2} m (level {level:.2} m)"
+    );
+}
+
+/// Two fighters stepping in to jab each other at the same moment stop a
+/// body apart: before, each stepped in to reach where the other stood, so
+/// they ran into each other and their chests overlapped.
+#[test]
+fn two_fighters_stepping_in_at_once_stay_a_body_apart() {
+    let upm = axcenity_core::units::UNITS_PER_METRE as f32;
+    let nearest = |both: bool| {
+        let mut game = Game::new(&format!("both-in-{both}"), 4.5, true);
+        game.frames(40);
+        let second = if both { "\ntarget:Attack()" } else { "" };
+        game.run(&format!("{WATCH}\nattacker:Attack(){second}"));
+        let mut nearest = f32::INFINITY;
+        for _ in 0..90 {
+            game.frames(1);
+            nearest = nearest.min(game.gap());
+        }
+        nearest
+    };
+    let one = nearest(false);
+    let nearest = nearest(true);
+    assert!(
+        nearest > one - 0.05 * upm,
+        "they stayed as far apart as one stepping in alone: {:.2} m at the nearest ({:.2} m alone)",
+        nearest / upm,
+        one / upm
+    );
+}
