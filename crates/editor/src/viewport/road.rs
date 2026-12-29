@@ -450,6 +450,12 @@ pub struct RoadToolInput {
     pub bend: Option<Vec3>,
     /// The mode the points so far were drawn in: changing it starts again.
     pub mode: DrawMode,
+    /// A track's end that drawing carries on from until the first click
+    /// (the Transit panel's Draw more track), and the way the track went
+    /// there. With the pointer behind it (a turn of more than a right
+    /// angle, which no track takes) the end is let go, so a click there
+    /// starts a new track beside it.
+    pub carry_on: Option<(Vec3, Vec3)>,
     /// Pressed and dragged up or down: the next point's height is being
     /// dragged, where it goes held still.
     lifting: Option<Lifting>,
@@ -469,6 +475,24 @@ impl RoadToolInput {
     /// Forgets the road being drawn.
     pub fn stop(&mut self) {
         *self = Self::default();
+    }
+
+    /// Until the first click, drawing starts at the end carried on from,
+    /// unless the pointer is behind it: then nowhere yet, so the click
+    /// starts a new track there.
+    pub fn follow_carry_on(&mut self) {
+        let Some((end, way)) = self.carry_on else {
+            return;
+        };
+        if self.points.len() > 1 || self.bend.is_some() {
+            self.carry_on = None;
+            return;
+        }
+        let behind = self.hover.is_some_and(|hover| {
+            let to = Vec3::new(hover.x - end.x, 0.0, hover.z - end.z);
+            to.length() > 0.5 && way.dot(to) < 0.0
+        });
+        self.points = if behind { Vec::new() } else { vec![end] };
     }
 
     /// Where the mouse puts the next point: on a road's end, point, middle
@@ -671,6 +695,7 @@ impl RoadToolInput {
             self.hover = Some(lift.foot + Vec3::Y * raise);
             self.snapped = None;
         }
+        self.follow_carry_on();
         self.blocked = self
             .hover
             .and_then(|hover| self.why_not(world, hover, &drawing));
@@ -769,6 +794,7 @@ impl RoadToolInput {
         let had = self.points.len();
         if back && self.bend.take().is_none() {
             self.points.pop();
+            self.carry_on = None;
         }
         if let (Some(line), Some(&last)) = (typed, self.points.last()) {
             let toward = self
@@ -890,6 +916,9 @@ impl RoadToolInput {
                         .last()
                         .is_some_and(|last| last.distance(at) < 0.5);
                     if !again && self.blocked.is_none() {
+                        // The first point is placed: the end carried on
+                        // from (or not) is settled.
+                        self.carry_on = None;
                         match (self.mode, self.bend) {
                             (DrawMode::Curve, None) if !self.points.is_empty() => {
                                 self.bend = Some(at);

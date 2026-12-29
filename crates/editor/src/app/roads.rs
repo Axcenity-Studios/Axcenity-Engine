@@ -2123,7 +2123,11 @@ pub(super) fn carry_on_ends(
         .collect()
 }
 
-/// Where the open road `path` was drawn to: its last Spline point.
-pub(super) fn drawn_to(world: &World, path: InstanceId) -> Option<Vec3> {
-    open_ends(world, path).map(|(_, _, last)| last)
+/// Where the open road `path` was drawn to, and the way it was going
+/// there (flat, from its last point but one).
+pub(super) fn drawn_on_from(world: &World, path: InstanceId) -> Option<(Vec3, Vec3)> {
+    let (kept, _, last) = open_ends(world, path)?;
+    let before = position(world, kept[kept.len() - 2])?;
+    let way = Vec3::new(last.x - before.x, 0.0, last.z - before.z).normalize_or_zero();
+    Some((last, way))
 }
