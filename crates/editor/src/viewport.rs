@@ -1258,7 +1258,8 @@ pub struct Viewport {
     box_press_taken: bool,
     /// The selected plant a drag started on, while the selected plants are
     /// dragged, and where on the ground the mouse last was.
-    plant_grab: Option<PlantRef>,
+    /// The plant a drag has, and where on the ground it was grabbed.
+    plant_grab: Option<(PlantRef, Option<Vec3>)>,
     plant_last: Option<Vec3>,
     /// Where a drag of the selected tree line pieces started, and where it
     /// last was, on the level of the grabbed one's base.

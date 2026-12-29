@@ -39,12 +39,12 @@ pub(crate) const HEIGHT: u32 = 250;
 
 /// The GPU the editor draws with, kept for the pictures' renderer.
 #[derive(Clone)]
-struct Gpu {
+pub(super) struct Gpu {
     device: wgpu::Device,
     queue: wgpu::Queue,
 }
 
-fn gpu_id() -> egui::Id {
+pub(super) fn gpu_id() -> egui::Id {
     egui::Id::new("style pictures gpu")
 }
 
@@ -90,7 +90,7 @@ pub(crate) struct StylePictures {
 /// that the project hasn't got yet.
 pub(crate) struct PreviewAssets {
     assets: axcenity_assets::Assets,
-    folder: Option<PathBuf>,
+    pub(super) folder: Option<PathBuf>,
     /// The material files already looked at.
     seen: HashSet<String>,
 }
@@ -201,13 +201,13 @@ fn daylight(list: &mut DrawList) {
 /// A thread with one offscreen renderer of its own, which draws each
 /// draw list it's sent and sends back the pixels, so the renderer's
 /// pipelines are built once, not for every picture.
-struct Painter {
-    lists: Sender<DrawList>,
-    pixels: Receiver<Result<Vec<u8>, String>>,
+pub(super) struct Painter {
+    pub(super) lists: Sender<DrawList>,
+    pub(super) pixels: Receiver<Result<Vec<u8>, String>>,
 }
 
 impl Painter {
-    fn start(gpu: Gpu, graphics: GraphicsSettings) -> Option<Painter> {
+    pub(super) fn start(gpu: Gpu, graphics: GraphicsSettings) -> Option<Painter> {
         let (lists, take) = mpsc::channel::<DrawList>();
         let (send, pixels) = mpsc::channel();
         std::thread::Builder::new()
@@ -513,6 +513,37 @@ fn building_key(world: &World, root: InstanceId) -> u64 {
 
 /// The style `root`'s building has: the one whose every setting it
 /// already has, on every plan, roof, window and room.
+/// What `style` sets on `id`, a piece of a building in `world`: its
+/// settings for the piece, but a level above (a FloorPlan inside one)
+/// stands on the walls below, so it gets no plinth or footing of its own,
+/// which was a band of brick, stone or concrete round the house at each
+/// upper floor (2026-12-29).
+pub(crate) fn settings_in_building(
+    world: &World,
+    id: InstanceId,
+    style: &Style,
+) -> Vec<(&'static str, Value)> {
+    let Some(instance) = world.get(id) else {
+        return Vec::new();
+    };
+    let mut settings = style.settings_of(instance);
+    let level = instance.class() == ClassName::FloorPlan
+        && instance
+            .parent()
+            .and_then(|parent| world.get(parent))
+            .is_some_and(|parent| parent.class() == ClassName::FloorPlan);
+    if level {
+        for (name, value) in &mut settings {
+            match *name {
+                "PlinthHeight" => *value = Value::Number(0.0),
+                "Foundation" => *value = Value::Bool(false),
+                _ => {}
+            }
+        }
+    }
+    settings
+}
+
 pub(crate) fn current_style(world: &World, root: InstanceId) -> Option<usize> {
     let ids: Vec<InstanceId> = std::iter::once(root)
         .chain(world.descendants(root))
@@ -520,8 +551,7 @@ pub(crate) fn current_style(world: &World, root: InstanceId) -> Option<usize> {
     STYLES.iter().position(|style| {
         ids.iter().all(|&id| {
             world.get(id).is_none_or(|instance| {
-                style
-                    .settings_of(instance)
+                settings_in_building(world, id, style)
                     .iter()
                     .all(|(name, value)| instance.property(name) == Some(value))
             })
@@ -562,11 +592,7 @@ pub(crate) fn styled_copy(
         building
     };
     for id in std::iter::once(building).chain(copy.descendants(building)) {
-        let settings = copy
-            .get(id)
-            .map(|i| style.settings_of(i))
-            .unwrap_or_default();
-        for (name, value) in settings {
+        for (name, value) in settings_in_building(&copy, id, style) {
             let _ = copy.set_property(id, name, value);
         }
     }
@@ -777,8 +803,12 @@ pub(crate) fn sample_house(world: &mut World) -> InstanceId {
 }
 
 /// `list` drawn by `renderer` until its meshes and textures have reached
-/// the GPU and anti-aliasing settles: its pixels (RGBA rows).
+/// the GPU and anti-aliasing settles: its pixels (RGBA rows). What the
+/// renderer kept from the picture before is forgotten first: TAA blended
+/// it in, so the Modern House's big windows showed faintly over the
+/// Stone Lodge's porch drawn after it (2026-12-29).
 pub(crate) fn draw(renderer: &mut TextureRenderer, list: &DrawList) -> Result<Vec<u8>, String> {
+    renderer.forget_history();
     let mut settled = 0;
     for _ in 0..30 {
         renderer
