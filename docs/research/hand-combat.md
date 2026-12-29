@@ -37,5 +37,5 @@ Paul's ask of 2026-12-25: hand combat and attacks that feel as fluid as the move
 
 ## Limits
 
-- The starter library has front hit reactions only; side and back blows read through the physical flinch (which turns the body the way it's struck) rather than their own clips.
+- The starter library has front hit reactions only; side and back blows read through the physical flinch (which turns the body the way it's struck) rather than their own clips. A fighter in the stance has the boxer's own front and side reactions (`hit_reactions.py`); there is no back one yet.
 - Its clips are snappy (a fist peaks at 10–16 m/s), so found windows are short (two to five frames at 60 a second); swept contacts cover the motion between frames.

@@ -335,6 +335,44 @@ fn presses_during_the_combo_chain_jab_cross_and_hook() {
     assert_eq!(dealt, 29.0);
 }
 
+/// A fighter in its stance struck by the combo reacts as a boxer
+/// (`hit_reactions.py`): the jab and cross straight on, the hook (the
+/// attacker's right hand, round onto its left) on its left; never the
+/// library's `HitReact`, which dropped its guard.
+#[test]
+fn a_boxer_struck_keeps_its_guard_and_gives_way_the_way_the_blow_goes() {
+    let mut game = Game::new("boxer", 4.0, true);
+    game.frames(40);
+    game.run(&format!(
+        "{WATCH}\nattacker:Attack()\ntask.delay(0.3, function() attacker:Attack() end)\ntask.delay(0.75, function() attacker:Attack() end)"
+    ));
+    let mut seen: Vec<String> = Vec::new();
+    for _ in 0..200 {
+        game.frames(1);
+        for (name, _) in game.playing("Target") {
+            if (name.starts_with("Boxing") || name.starts_with("Hit")) && seen.last() != Some(&name)
+            {
+                seen.push(name);
+            }
+        }
+    }
+    assert_eq!(game.printed_starting("hit").len(), 3, "{:?}", game.printed);
+    assert!(
+        seen.iter().all(|name| !name.starts_with("Hit")),
+        "the library's reaction played: {seen:?}"
+    );
+    assert_eq!(
+        seen.first().map(String::as_str),
+        Some("BoxingHitHead"),
+        "{seen:?}"
+    );
+    assert_eq!(
+        seen.last().map(String::as_str),
+        Some("BoxingHitLeft"),
+        "{seen:?}"
+    );
+}
+
 /// A guard raised well before the blow blocks it (no damage); one raised
 /// just as it comes parries it, and the attacker reels.
 #[test]
