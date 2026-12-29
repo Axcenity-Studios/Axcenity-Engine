@@ -56,7 +56,7 @@ pub(in crate::app) fn step_of(railways: usize, stops: usize) -> Step {
 
 /// How a step's card looks.
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Card {
+pub(in crate::app) enum Card {
     Done,
     Now,
     Later,
@@ -64,7 +64,7 @@ enum Card {
 
 /// One step's card: its number (a tick when done), its title, a short
 /// summary on the right, and what's inside.
-fn card(
+pub(in crate::app) fn card(
     ui: &mut egui::Ui,
     number: u8,
     title: &str,

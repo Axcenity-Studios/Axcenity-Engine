@@ -149,6 +149,9 @@ impl EditorApp {
         if clicks.metro_train {
             self.insert_metro_train();
         }
+        if clicks.ferry_route {
+            self.insert_ferry_route();
+        }
         if let Some(action) = clicks.solid {
             self.solid_action(action);
         }

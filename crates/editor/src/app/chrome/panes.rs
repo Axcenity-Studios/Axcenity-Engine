@@ -1444,6 +1444,7 @@ impl EditorApp {
         self.refresh_utility_line();
         self.follow_transit_steps();
         self.refresh_transit_view();
+        self.follow_ferry_route();
         self.follow_station_ghost();
         self.update_sequence_preview();
         // The junction picked, outlined (`app/intersections.rs`).
@@ -1706,7 +1707,11 @@ impl EditorApp {
                                 .utility_line
                                 .as_deref()
                                 .filter(|_| self.road_tool.is_none()),
-                            transit_line: self.transit.view.as_ref(),
+                            transit_line: if self.transit.ferry.on {
+                                self.transit.ferry.view.as_ref()
+                            } else {
+                                self.transit.view.as_ref()
+                            },
                             clearances: self.clearances.as_ref().map(|cache| &cache.clearances),
                             section: self.section,
                             spline_editing,

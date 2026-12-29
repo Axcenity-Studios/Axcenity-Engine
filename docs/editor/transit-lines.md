@@ -65,6 +65,8 @@ The **Transit** panel (`Pane::Lines`, `editor/src/app/transit_lines.rs` `lines_p
 
 Insert ▸ Transit Line (and New train line) makes a metro line with a made-up name, colour and badge (Copper Line C, Teal Line T, Plum Line P, …, never a real system's), selects it and opens the panel; Add stations is turned on only if there is track to click. In Play (and in the Scene view) a metro or train line runs as many trains of as many cars as it says, by its timetable: each is a Model `Train N` under the line, made by `make_on_route`, so nothing needs inserting. **New bus line** makes a bus line ("Route 40", badge 40, every 10 min, 50 km/h, 15 s at stops) and writes the City Bus's files into the project as Insert ▸ Vehicle does.
 
+**New ferry route** (and Transport ▸ Ferries ▸ Ferry route) puts the panel on a ferry instead, with its own three cards: a ferry at a slip, the slip it sails to (a click on it in the Scene view), Play. The ferries are listed under the lines. See [ferries.md](ferries.md#making-a-route) (`editor/src/app/transit_ferry.rs`).
+
 Other pointers for newcomers: the ribbon's Road button tip says it draws railways too, the Vehicle button tip names Train, and the Roads panel says to set Station before drawing when a railway kind is picked.
 
 ## Tests

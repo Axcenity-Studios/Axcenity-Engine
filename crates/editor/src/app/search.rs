@@ -732,6 +732,9 @@ fn command_description(command: &Command) -> String {
             "Make a line, then click stations in the Scene View in the order it calls at them.",
         ),
         Command::MetroTrain => tr_key("Insert a metro train, on the railway selected if one is."),
+        Command::FerryRoute => tr_key(
+            "Make a ferry route: click the ferry, click the slip across the water, press Play.",
+        ),
         Command::PlaceShelf(_) => tr_key("Show pictures of these pieces in the Place panel: click one, then click in the Scene to place it."),
         Command::Constraint(Some(_)) => tr_key("Pick two surfaces to join with this constraint."),
         Command::Constraint(None) => tr_key("Stop picking surfaces for a constraint."),
