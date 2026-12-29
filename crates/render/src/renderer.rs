@@ -78,6 +78,7 @@ mod eye_panel;
 mod eyes;
 mod fog;
 mod foliage;
+mod frame_shots;
 mod fsr3;
 mod gpu;
 mod gpu_particles;
@@ -208,6 +209,8 @@ pub struct Renderer {
     /// How long the startup pipelines took to build.
     pipelines_ms: f64,
     frames_drawn: u32,
+    /// `AXCENITY_FRAME_SHOTS`: two shown frames saved for a check.
+    frame_shots: Option<frame_shots::FrameShots>,
     /// Only a renderer made for a VR headset ([`Renderer::on_headset`]):
     /// the headset's pictures. The scene is then drawn at their size, by
     /// [`Renderer::render_eyes`], and the window shows a copy of one eye.
@@ -772,6 +775,13 @@ impl Renderer {
             if eyes.is_some() || vsync_off(std::env::var("AXCENITY_VSYNC").ok().as_deref()) {
                 config.present_mode = wgpu::PresentMode::AutoNoVsync;
             }
+        }
+        // `AXCENITY_FRAME_SHOTS`: the frames must be copyable, set before configuring.
+        let frame_shots = surface.as_ref().and_then(|surface| {
+            let supported = surface.get_capabilities(&adapter).usages;
+            frame_shots::FrameShots::asked(supported, &mut config.usage)
+        });
+        if let Some(surface) = &surface {
             surface.configure(&device, &config);
         }
         let capabilities = read_capabilities(&device, Some(&adapter.get_info()));
@@ -830,6 +840,7 @@ impl Renderer {
             pipeline_cache,
             pipelines_ms,
             frames_drawn: 0,
+            frame_shots,
             eyes,
         })
     }
@@ -1230,6 +1241,20 @@ impl Renderer {
         // Blocked on the frame before the last, not working.
         self.present_wait += self.scene.gpu_wait;
         before_present();
+        let finished = self.scene.lit_pipelines.take_finished();
+        let stood_in = self.scene.lit_pipelines.take_stood_in();
+        if let Some(shots) = &mut self.frame_shots
+            && let Some(name) = shots.due(stood_in, finished)
+        {
+            let scene = &self.scene;
+            shots.save(
+                &scene.device,
+                &scene.queue,
+                &frame.texture,
+                name,
+                self.frames_drawn + 1,
+            );
+        }
         let presenting = web_time::Instant::now();
         self.scene.queue.present(frame);
         self.present_wait += presenting.elapsed();

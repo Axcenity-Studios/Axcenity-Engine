@@ -277,6 +277,12 @@ struct Report {
     stand_ins: AtomicU64,
     /// Batches a frame skipped as no pipeline, nor a stand-in, was built.
     skipped: AtomicU64,
+    /// Whether it ran out of work since [`LitPipelines::take_finished`]
+    /// last asked.
+    finished: bool,
+    /// Whether a stand-in lit something since
+    /// [`LitPipelines::take_stood_in`] last asked.
+    stood_in: std::sync::atomic::AtomicBool,
 }
 
 /// What the background thread sends back.
@@ -525,7 +531,10 @@ impl LitPipelines {
             _ => None,
         });
         let count = match stand_in {
-            Some(_) => &self.report.stand_ins,
+            Some(_) => {
+                self.report.stood_in.store(true, Ordering::Relaxed);
+                &self.report.stand_ins
+            }
             None => &self.report.skipped,
         };
         count.fetch_add(1, Ordering::Relaxed);
@@ -709,6 +718,7 @@ impl LitPipelines {
                 );
                 report.since = None;
                 report.built = 0;
+                report.finished = true;
             }
             _ => {}
         }
@@ -752,6 +762,16 @@ impl LitPipelines {
             self.built[kind as usize][slot.index()] = Some(pipeline);
         }
         self.built_new = true;
+    }
+
+    /// Whether a stand-in lit anything since this was last asked.
+    pub(super) fn take_stood_in(&mut self) -> bool {
+        self.report.stood_in.swap(false, Ordering::Relaxed)
+    }
+
+    /// Whether the background ran out of work since this was last asked.
+    pub(super) fn take_finished(&mut self) -> bool {
+        std::mem::take(&mut self.report.finished)
     }
 
     /// Whether any were built since this was last asked.
