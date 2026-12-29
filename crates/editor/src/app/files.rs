@@ -204,6 +204,8 @@ impl EditorApp {
         }
         // What's saved is what's on screen: a Physics Drop is kept first.
         self.apply_physics_drop();
+        // A waiting Fill the low ground isn't saved: it's put back.
+        self.cancel_fill_preview();
         // The Model Studio's model first: its save is an undo step, so the
         // world is marked saved after it.
         if self
@@ -445,6 +447,8 @@ impl EditorApp {
     }
 
     fn save_world_file(&mut self) -> bool {
+        // Every road as its settings say, not as it was before.
+        self.finish_roads();
         // Borrows only the `project` field, so the other fields can be used too.
         let Some(project) = &mut self.project else {
             return false;

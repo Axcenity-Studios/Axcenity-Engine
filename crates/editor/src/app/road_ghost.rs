@@ -8,9 +8,13 @@
 //! tool's card). The part already laid (Lay as you go) is hidden under it
 //! while the ghost shows, so the road reads as one.
 //!
-//! While one of a road's points is dragged, the road itself is laid again
-//! as it moves (`road_ground.rs`), so its pieces are drawn as the ghost
-//! where they are: blue, or red with the reason on the drag's card.
+//! The ghost is made on a thread of its own, so drawing never waits for
+//! it: the one before stays until the next is ready.
+//!
+//! While one of a road's points is dragged, its outline follows the mouse
+//! and the road is laid again once it's let go (`spline_content.rs`), so
+//! its pieces are drawn as the ghost where they are: blue, or red with the
+//! reason on the drag's card.
 //!
 //! The throwaway world holds copies of what the road reads: the terrains,
 //! the other roads (for junctions, clearance and piers kept off them) and
@@ -18,7 +22,8 @@
 
 use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
-use std::time::{Duration, Instant};
+use std::sync::mpsc::{Receiver, TryRecvError};
+use std::time::Duration;
 
 use axcenity_procedural::PathPreset;
 use axcenity_render::glam::{Vec2, Vec3};
@@ -28,42 +33,61 @@ use crate::viewport::ghost::{Ghost, Scratch, Verdict};
 
 /// Units past the road's ends and sides a block is copied from.
 const PARTS_REACH: f32 = 30.0;
-/// How many times as long as the last ghost took to make the editor waits
-/// before making the next, so a long road's ghost following the mouse
-/// leaves it most of each second to draw in.
-const PACE: u32 = 2;
+/// How soon to look again for a ghost being made away from the frame.
+const LOOK_AGAIN: Duration = Duration::from_millis(30);
+/// The stack of the thread a ghost is made on: laying a road goes deep.
+const GHOST_STACK: usize = 32 << 20;
 
-/// When the road's ghost was last made and how long it took.
-#[derive(Clone, Copy, Debug, Default)]
-pub(super) struct RoadGhostPace {
-    made: Option<Instant>,
-    took: Duration,
+/// What a road ghost's thread gives back: the ghost and the world it was
+/// made in, or nothing.
+type Made = Option<(Ghost, Option<Scratch>)>;
+
+/// The road's ghost being made on a thread of its own, so no frame waits
+/// for it (in a town a road's ghost takes about a third of a second): the
+/// one before is shown until it's ready.
+#[derive(Default)]
+pub(super) struct RoadGhostJob {
+    making: Option<(u64, Receiver<Made>)>,
+    /// In the tests, which look at the ghost straight after asking for it,
+    /// it's made in the frame, unless this is set.
+    pub(super) threaded_in_tests: bool,
 }
 
 impl EditorApp {
     /// Works out the ghost of the road being drawn or reshaped, for the
     /// viewport to draw: made again only when what a click would lay, or
-    /// the world, changed, and not sooner than [`PACE`] times as long as
-    /// the last took after it (the last is kept meanwhile). How long until
-    /// it may be made again, when it's waiting for that.
+    /// the world, changed, on a thread of its own (the last is kept
+    /// meanwhile). How soon to look again, while one is being made.
     pub(in crate::app) fn update_road_ghost(&mut self) -> Option<Duration> {
         if self.playing() {
-            self.viewport.road_ghost.clear();
+            self.clear_road_ghost();
             return None;
         }
         if let Some(reshaping) = self.road_drag_ghost() {
             let (key, ghost) = reshaping;
+            self.road_ghost_job.making = None;
             self.viewport.road_ghost.update(key, || Some((ghost, None)));
             return None;
         }
         let Some(preset) = self.road_tool else {
-            self.viewport.road_ghost.clear();
+            self.clear_road_ghost();
             return None;
         };
         let line = self.viewport.road_tool.would_lay(&self.world);
         if line.len() < 2 {
-            self.viewport.road_ghost.clear();
+            self.clear_road_ghost();
             return None;
+        }
+        // One being made: shown once it's ready, then the next begun.
+        if let Some((key, making)) = &self.road_ghost_job.making {
+            match making.try_recv() {
+                Err(TryRecvError::Empty) => return Some(LOOK_AGAIN),
+                made => {
+                    let (key, made) = (*key, made.ok().flatten());
+                    self.road_ghost_job.making = None;
+                    self.viewport.road_ghost.update(key, || made);
+                }
+            }
         }
         let blocked = self.viewport.road_tool.blocked;
         let laying = self.ghost_carries_on(preset, &line);
@@ -86,27 +110,56 @@ impl EditorApp {
         if self.viewport.road_ghost.key() == Some(key) {
             return None;
         }
-        let pace = self.road_ghost_pace;
-        if let Some(made) = pace.made
-            && self.viewport.road_ghost.ghost().is_some()
-        {
-            let wait = (pace.took * PACE).saturating_sub(made.elapsed());
-            if !wait.is_zero() {
-                return Some(wait);
-            }
-        }
         let verdict = match blocked {
             Some(blocked) => Verdict::Blocked(blocked.text()),
             None => Verdict::Fits,
         };
-        let started = Instant::now();
-        let built = self.road_ghost(preset, &line, laying, verdict);
-        self.viewport.road_ghost.update(key, || built);
-        self.road_ghost_pace = RoadGhostPace {
-            made: Some(Instant::now()),
-            took: started.elapsed(),
+        let Some((mut scratch, path, ghost)) =
+            self.road_ghost_world(preset, &line, laying, verdict)
+        else {
+            self.viewport.road_ghost.update(key, || None);
+            return None;
         };
-        None
+        let assets = self.assets.clone();
+        let camera = self.viewport.render_camera();
+        let folder = self.project.as_ref().map(|project| project.folder.clone());
+        let make = move || -> Made {
+            scratch.make(&assets, &[path]);
+            // The built-in materials its pieces name go into the project
+            // first, as a laid road's do, or drawing them asks for files
+            // that aren't there yet (an error in the Console for each).
+            if let Some(folder) = &folder
+                && let Some(spline) = scratch.world.get(path).and_then(|p| p.parent())
+            {
+                super::project_materials::write_named(folder, &scratch.world, spline, &assets);
+            }
+            let pieces = scratch.draw_items(&assets, camera, &[path]);
+            Some((Ghost { pieces, ..ghost }, Some(scratch)))
+        };
+        if cfg!(test) && !self.road_ghost_job.threaded_in_tests {
+            self.viewport.road_ghost.update(key, make);
+            return None;
+        }
+        let (send, receive) = std::sync::mpsc::channel();
+        let started = std::thread::Builder::new()
+            .name("road ghost".into())
+            .stack_size(GHOST_STACK)
+            .spawn(move || {
+                // Gone when the drawing stopped meanwhile.
+                let _ = send.send(make());
+            });
+        if started.is_err() {
+            self.viewport.road_ghost.update(key, || None);
+            return None;
+        }
+        self.road_ghost_job.making = Some((key, receive));
+        Some(LOOK_AGAIN)
+    }
+
+    /// No road ghost, and none being made.
+    fn clear_road_ghost(&mut self) {
+        self.road_ghost_job.making = None;
+        self.viewport.road_ghost.clear();
     }
 
     /// The road whose point is being dragged, as its ghost, and its key.
@@ -148,16 +201,16 @@ impl EditorApp {
         (self.world.get(spline)?.class() == ClassName::Spline).then_some((spline, run))
     }
 
-    /// The ghost of a `preset` road through `line` (carrying on the road
-    /// `laying`, when it's being laid as it's drawn), and the world it was
-    /// made in.
-    fn road_ghost(
+    /// The world to make the ghost of a `preset` road through `line` in
+    /// (carrying on the road `laying`, when it's being laid as it's
+    /// drawn), the road there to make, and its ghost but for its pieces.
+    fn road_ghost_world(
         &self,
         preset: PathPreset,
         line: &[Vec3],
         carries: Option<(InstanceId, super::roads::LayingRun)>,
         verdict: Verdict,
-    ) -> Option<(Ghost, Option<Scratch>)> {
+    ) -> Option<(Scratch, InstanceId, Ghost)> {
         let laying = carries.as_ref().map(|(spline, _)| *spline);
         let mut scratch = Scratch::of(&self.world, &self.road_ghost_roots(line, laying));
         // The road laid so far (or carried on), with its drawn points to
@@ -208,26 +261,12 @@ impl EditorApp {
                     .get(id)
                     .is_some_and(|i| i.class() == ClassName::TerrainPath)
             })?;
-        scratch.make(&self.assets, &[path]);
-        // The built-in materials its pieces name go into the project
-        // first, as a laid road's do, or drawing them asks for files that
-        // aren't there yet (an error in the Console for each).
-        if let Some(project) = self.project.as_ref() {
-            super::project_materials::write_named(
-                &project.folder,
-                &scratch.world,
-                spline,
-                &self.assets,
-            );
-        }
-        let pieces = scratch.draw_items(&self.assets, self.viewport.render_camera(), &[path]);
         let ghost = Ghost {
-            pieces,
             hides: laying.into_iter().collect(),
             verdict,
             ..Ghost::default()
         };
-        Some((ghost, Some(scratch)))
+        Some((scratch, path, ghost))
     }
 
     /// What a road through `line` reads, to copy into its ghost's world:

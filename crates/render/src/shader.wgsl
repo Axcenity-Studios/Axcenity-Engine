@@ -60,6 +60,10 @@ struct Maps {
     // A leaf cut-out's opacity scale at each level of its alpha texture,
     // 0 to 11 (`leaf_coverage`; renderer/cut_out_levels.rs).
     coverage: array<vec4<f32>, 3>,
+    // The inside of a mouth (`MouthShade`, `mouth_light`): its front
+    // along the mesh's +Z, how far behind it it starts to darken, over how
+    // far (0: not a mouth), and the darkest share of the light.
+    mouth: vec4<f32>,
 }
 
 // The item's material textures. Color ones (base color, emission) are read
@@ -552,6 +556,11 @@ fn item_vertex(vertex: VertexIn, instance: InstanceIn) -> VertexOut {
         (model * vec4<f32>(cross(posed.normal, posed.tangent), 0.0)).xyz, handed);
     if under > 0.0 {
         out.rise = under_rise(under);
+    }
+    // The inside of a mouth: how far into its darkening this corner lies
+    // (0 to 1), in `rise` below -1 (it takes no snow).
+    if maps.mouth.z > 0.0 {
+        out.rise = -1.0 - saturate((maps.mouth.x - vertex.position.z - maps.mouth.y) / maps.mouth.z);
     }
     if is_strand_corner(vertex.tangent.w) {
         // A hair strand's corner, spread across it (hair.wgsl's
@@ -1604,6 +1613,25 @@ fn fs_depth_coverage(in: VertexOut) -> @location(0) vec4<f32> {
 // texels already read, and (for skin) its `footprint`.
 // `data_texel` is the metalness map's texel, which on hair is the card
 // atlas's data (and `specular_texel` its flow).
+// How much of a mouth's darkening the sun's and lamps' light takes beside
+// the micro-shadowing of what comes in at a slant: a lamp shining straight
+// into an open mouth still lights the teeth it reaches. (At 0.5 a studio's
+// light from beside the camera left a wide smile's side teeth nearly as
+// bright as the front ones, and 0.7 its tongue pink.)
+const MOUTH_DIRECT: f32 = 0.85;
+
+// How much light reaches a point inside a mouth (a mouth-shaded material,
+// `maps.mouth`; 1 for everything else): all of it at the front, down to
+// `maps.mouth.w` deep inside, by how deep it lies (`item_vertex` carries
+// how far into the darkening in `rise`).
+fn mouth_light(rise: f32) -> f32 {
+    if maps.mouth.z <= 0.0 {
+        return 1.0;
+    }
+    let deep = smoothstep(0.0, 1.0, clamp(-rise - 1.0, 0.0, 1.0));
+    return mix(1.0, maps.mouth.w, deep);
+}
+
 fn lit_pixel(
     in: VertexOut,
     facing: f32,
@@ -1631,7 +1659,8 @@ fn lit_pixel(
     // and in the crotches of its limbs.
     let foliage = in.foliage.y >= 0.0;
     let baked = select(1.0, clamp(in.foliage.x, 0.0, 1.0), foliage);
-    let occlusion = mapped * screen * baked;
+    let mouth = mouth_light(in.rise);
+    let occlusion = mapped * screen * baked * mouth;
     // Non-metals reflect about 4% of light, or as their specular map says.
     let dielectric = mix(vec3<f32>(0.04), 0.08 * specular_texel.rgb, maps.specular.x);
 
@@ -1693,14 +1722,22 @@ fn lit_pixel(
             // Its own relief shades slanting sunlight in its cracks.
             micro_open = mapped;
         }
+        // Deep in a mouth, the lips and cheeks shade the sun and lamps too:
+        // what comes in at a slant (`micro_shadow`), and a share of the rest.
+        if mouth < 1.0 {
+            micro_open = min(micro_open, mouth);
+            direct_open = mix(1.0, mouth, MOUTH_DIRECT);
+        }
         // Its clear coat, if any (`clear_coat_uniform`).
         clear_coat = maps.toon.xw;
         // How brightly it shines back at lamps by the eye
         // (`retroreflection_uniform`).
         retroreflection = maps.levels.z;
-        // A tree's bark greys where its mask says it's weathered.
+        // A tree's bark greys where its mask says it's weathered. On a leaf
+        // (lit as standard only while its own lighting builds, or on a
+        // phone) the mask is its cluster's shade, which mustn't grey it.
         var base_color = shaded.base_color;
-        if foliage {
+        if foliage && maps.shading.y <= 0.0 {
             base_color = weathered_wood(base_color, in.foliage.y);
         }
         // Its Weathering's moss, damp, rust, peeling paint and grime

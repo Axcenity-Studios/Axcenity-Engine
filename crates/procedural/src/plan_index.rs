@@ -156,6 +156,17 @@ impl LineBlocks {
             .collect();
         LineBlocks { blocks }
     }
+
+    /// Whether every point of the line is at least `reach` from `at`, seen
+    /// from above, told from its blocks' boxes alone (so `false` can still
+    /// be so). `false` for a line with no segments.
+    pub fn all_farther_than(&self, at: Vec2, reach: f32) -> bool {
+        !self.blocks.is_empty()
+            && self
+                .blocks
+                .iter()
+                .all(|&(_, _, min, max)| (min - at).max(at - max).max(Vec2::ZERO).length() >= reach)
+    }
 }
 
 /// What [`elevation::nearest_on`](crate::elevation::nearest_on) gives for

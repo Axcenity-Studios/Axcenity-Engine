@@ -191,7 +191,9 @@ impl TerrainStudio {
                     field_reset(ui, tr("Rocks"), &mut coast.rocks, start.rocks).on_hover_text(
                         tr("Build the cliff's face from tall rock blocks stepping in and out, with a dark wet band along the waterline and rubble at its foot, and lay the soil over the top blocks. They're models written into the project's assets/debris folder."),
                     );
-                    ui.checkbox(&mut coast.rocks, tr("Build its face from rock blocks"));
+                    to_edge(ui, |ui| {
+                        ui.checkbox(&mut coast.rocks, tr("Build its face from rock blocks"))
+                    });
                     ui.end_row();
                 }
                 if coast.shore != Shore::Quay {
@@ -208,7 +210,7 @@ impl TerrainStudio {
                         }
                         (None, None) => tr("No rock layer on this terrain").to_owned(),
                     };
-                    ui.checkbox(&mut coast.paint, text);
+                    to_edge(ui, |ui| ui.checkbox(&mut coast.paint, text));
                     ui.end_row();
                 }
             });

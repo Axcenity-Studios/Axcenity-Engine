@@ -531,6 +531,27 @@ fn the_terrain_studio_is_at_the_top_of_properties_with_no_tab_of_its_own() {
         studio < properties.top() + 80.0,
         "the studio at the top of Properties: {studio} in {properties:?}"
     );
+    // The terrain's own rows are folded to one line under it, so the
+    // studio has the room (2026-12-29 review), until that line is clicked.
+    let own = |texts: &[(String, egui::Pos2)]| {
+        texts
+            .iter()
+            .find(|(text, at)| text.ends_with("own properties") && properties.contains(*at))
+            .map(|(_, at)| *at)
+    };
+    let rows = |texts: &[(String, egui::Pos2)]| {
+        texts
+            .iter()
+            .any(|(text, at)| text == "Filter properties" && properties.contains(*at))
+    };
+    let line = own(&texts).expect("the terrain's rows folded to a line");
+    assert!(!rows(&texts), "its rows are folded");
+    click(&mut app, &ctx, line + egui::vec2(30.0, 6.0));
+    for _ in 0..3 {
+        drawn = frame(&mut app, &ctx, Vec::new());
+    }
+    let texts = super::tests::drawn_texts(&drawn);
+    assert!(rows(&texts), "a click shows them");
     app.hide_terrain_studio();
     for _ in 0..3 {
         drawn = frame(&mut app, &ctx, Vec::new());
@@ -542,6 +563,49 @@ fn the_terrain_studio_is_at_the_top_of_properties_with_no_tab_of_its_own() {
             .any(|(text, at)| text.ends_with("Terrain Studio") && properties.contains(*at)),
         "put away"
     );
+}
+
+/// In a new project with nothing selected, the studio's Create terrain is
+/// on screen: the scene's settings fold to one line under it rather than
+/// taking the column (2026-12-29 beginner's pass: only the size rows
+/// showed, the button below the screen).
+#[test]
+fn a_new_projects_terrain_studio_shows_create_terrain_over_the_scenes_settings() {
+    let parent = std::env::temp_dir().join(format!("axcenity-new-studio-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&parent);
+    std::fs::create_dir_all(&parent).unwrap();
+    let folder = axcenity_project::create_project(&parent, "New").unwrap();
+    let mut app = EditorApp::new(Some(&folder));
+    app.selection.clear();
+    app.show_terrain_studio();
+    let ctx = crate::theme::test_context();
+    let mut drawn = frame(&mut app, &ctx, Vec::new());
+    for _ in 0..3 {
+        drawn = frame(&mut app, &ctx, Vec::new());
+    }
+    let properties = panel_rect(&app, Pane::Properties);
+    let texts = super::tests::drawn_texts(&drawn);
+    let shown = |part: &str| {
+        texts
+            .iter()
+            .any(|(text, at)| text.ends_with(part) && properties.contains(*at))
+    };
+    assert!(shown("Create terrain"), "{texts:?}");
+    assert!(shown("The scene's settings"), "{texts:?}");
+    assert!(!shown("Day and night cycle"), "the scene's rows are folded");
+    // They come back by themselves once the studio is put away.
+    app.hide_terrain_studio();
+    for _ in 0..3 {
+        drawn = frame(&mut app, &ctx, Vec::new());
+    }
+    let texts = super::tests::drawn_texts(&drawn);
+    assert!(
+        texts
+            .iter()
+            .any(|(text, at)| text.ends_with("Day and night cycle") && properties.contains(*at)),
+        "{texts:?}"
+    );
+    let _ = std::fs::remove_dir_all(parent);
 }
 
 /// The Transit panel is at the top of Properties while a line is edited,

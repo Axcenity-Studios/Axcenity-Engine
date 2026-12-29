@@ -229,6 +229,7 @@ mod tests {
             free: None,
             surround: Default::default(),
             drive_through: false,
+            passage: false,
         }
     }
 

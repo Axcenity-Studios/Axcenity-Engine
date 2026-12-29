@@ -986,7 +986,6 @@ fn water_wakes(rest: vec2<f32>, footprint: f32, time: f32) -> vec4<f32> {
         let reach = 0.5 * beam + WAKE_ANGLE * behind;
         let s = d - reach;
         let arm_width = 0.08 * beam + 0.035 * behind;
-        let arm = exp(-(s * s) / (arm_width * arm_width)) * before;
         let wave_length = clamp(0.5 * 6.2831853 * went * went / WAKE_GRAVITY, 4.0, 60.0);
         let waves = exp(-(s * s) / (9.0 * arm_width * arm_width)) * before;
         let lowering = moving * exp(-age / 40.0) * inverseSqrt(1.0 + behind / hull_length);
@@ -996,9 +995,6 @@ fn water_wakes(rest: vec2<f32>, footprint: f32, time: f32) -> vec4<f32> {
             * sin(6.2831853 * (0.8 * s + 0.6 * behind) / wave_length);
         out.x += across.x * arm_slope * fine;
         out.y += across.y * arm_slope * fine;
-        // The bow wave's white, along the hull and a little past it, and a
-        // fainter line of it down the arms.
-        let bow_white = arm * moving * (0.85 * exp(-behind / (0.35 * hull_length)) + 0.03 * exp(-age / 20.0));
 
         // Across the V, the waves it pulls along.
         let inside = 1.0 - smoothstep(0.6 * reach, reach, d);
@@ -1015,17 +1011,34 @@ fn water_wakes(rest: vec2<f32>, footprint: f32, time: f32) -> vec4<f32> {
         // instead of turning into a soft white smear. Each finer one gives
         // way to the coarse one as it grows too small for the pixel.
         let drift = vec2<f32>(0.013, 0.009) * time;
+        // Far off, foam lies in streaks along the trail and gathers in
+        // clumps and gaps of every size, not in even blobs: its noise is
+        // read stretched along the heading and bent by a slower one, and
+        // a slower one still thins it in places and thickens it in others.
+        let streak = vec2<f32>(0.45 * dot(rest, heading), dot(rest, vec2<f32>(-heading.y, heading.x)));
+        let clump = water_foam_noise(streak * 0.009 + 0.1 * drift, footprint * 0.009);
+        let bend = vec2<f32>(
+            clump - 0.5,
+            water_foam_noise(streak * 0.013 + vec2<f32>(3.1, -1.7), footprint * 0.013) - 0.5,
+        ) * 40.0;
         let near_shown = 1.0 - smoothstep(FOAM_FLECKS_SHOWN.x, FOAM_FLECKS_SHOWN.y, footprint * 0.12);
         let lace_shown = 1.0 - smoothstep(FOAM_FLECKS_SHOWN.x, FOAM_FLECKS_SHOWN.y, footprint * 0.35);
-        let coarse = water_foam_noise(rest * 0.025 + 0.3 * drift, footprint * 0.025);
+        let coarse = clamp(
+            water_foam_noise((streak + bend) * 0.025 + 0.3 * drift, footprint * 0.025) + 0.35 * (clump - 0.5),
+            0.0,
+            1.0,
+        );
         let coarse_lace = water_foam_noise(rest * 0.05 - 0.3 * drift, footprint * 0.05);
-        let patches = mix(coarse, water_foam_noise(rest * 0.12 + drift, footprint * 0.12), near_shown);
+        let near = water_foam_noise((streak + 0.5 * bend) * 0.12 + drift, footprint * 0.12);
+        let patches = clamp(mix(coarse, near, near_shown) + 0.3 * (clump - 0.5), 0.0, 1.0);
         let threads = water_foam_noise(rest * 0.35 - drift, footprint * 0.35);
+        // Thinned where the clumps are thin, so it doesn't draw the same
+        // rings everywhere.
         let lace = mix(
             smoothstep(0.6, 0.9, 1.0 - abs(2.0 * coarse_lace - 1.0)),
             smoothstep(0.7, 0.92, 1.0 - abs(2.0 * threads - 1.0)),
             lace_shown,
-        );
+        ) * smoothstep(0.2, 0.65, clump + 0.15);
 
         // Behind the stern, the band of white and churned water: its beam
         // wide, slowly widening, its edge torn by the coarse noise, white
@@ -1043,13 +1056,23 @@ fn water_wakes(rest: vec2<f32>, footprint: f32, time: f32) -> vec4<f32> {
         var foam = band_foam * (0.5 * broken + 0.7 * lace * (0.35 + 0.65 * broken))
             + wash * (0.4 + 0.6 * smoothstep(0.25, 0.6, patches + 0.3 * lace));
 
-        // The bow wave's breaking crests, two lines of foam running out
-        // from the bow down the arms of the V, outside the band, thin,
-        // broken, fading over most of a minute.
-        let line_width = 0.04 * beam + 0.01 * behind;
-        let line = exp(-(s * s) / (line_width * line_width)) * before;
-        let arm_foam = line * moving * exp(-age / 45.0) * inverseSqrt(1.0 + behind / (2.0 * hull_length))
-            * smoothstep(0.3, 0.6, patches) * (0.5 + 0.5 * lace);
+        // The bow wave's white: it breaks against the bow and runs back
+        // along the hull's sides, then peels away from the shoulder and
+        // runs out down the arms of the V as two lines of breaking crests,
+        // outside the band, wandering a little, broken, fading over most
+        // of a minute. Along the hull it lies against it, as wide as the
+        // wave piled there, so it never stands apart from the ship.
+        let peel = smoothstep(0.1 * hull_length, 0.75 * hull_length, behind);
+        let wander = (coarse_lace - 0.5) * (0.25 * beam + 0.03 * behind) * peel;
+        let crest = d - (0.52 * beam + WAKE_ANGLE * behind * peel) + wander;
+        let line_width = mix(0.12 * beam, 0.04 * beam, peel) + 0.01 * behind;
+        let line = exp(-(crest * crest) / (line_width * line_width)) * before
+            // Up against the hull, all the way in to its side.
+            + (1.0 - peel) * smoothstep(0.0, -0.1 * beam, crest) * smoothstep(0.3 * beam, 0.45 * beam, d) * before;
+        let bow_white = min(line, 1.0) * moving * (0.85 * exp(-behind / (0.35 * hull_length)) + 0.03 * exp(-age / 20.0));
+        let arm_foam = min(line, 1.0) * peel * moving * exp(-age / 45.0)
+            * inverseSqrt(1.0 + behind / (2.0 * hull_length))
+            * smoothstep(0.2, 0.55, patches + 0.1) * (0.55 + 0.45 * lace);
         foam += bow_white * smoothstep(0.25, 0.65, patches + 0.25) + 0.8 * arm_foam;
         var aerated = in_band * past_stern * moving * exp(-age / 100.0) * (0.7 + 0.3 * coarse);
 
@@ -1189,6 +1212,62 @@ fn water_foam_noise(p: vec2<f32>, spread: f32) -> f32 {
     return clamp(0.5 + 0.65 * (0.7 * a + 0.3 * b), 0.0, 1.0);
 }
 
+// How much surf whitens the water `depth` deep straight down, at `rest`,
+// where it meets a shore or a pile: `look.foam` is how deep it reaches, and
+// `spread` how much `depth` changes across the pixel.
+// A thin, broken line where each wave's swash runs up, coming in and
+// drawing back every few seconds (`SURF_PERIOD`, out of step along the
+// shore), and a see-through lace of threads left behind it and thinning
+// out to sea, gathered in places and gone in others (as the ferry wake's
+// is). Never solid white: until 2026-12-29 it was one band, white over
+// the shallowest part of `look.foam`, broken by holes a unit across with
+// hard edges, which read as spilt paint beside photographs of surf.
+const SURF_PERIOD: f32 = 9.0;
+fn water_shore_surf(
+    rest: vec2<f32>,
+    depth: f32,
+    spread: f32,
+    time: f32,
+    look: WaterLook,
+    footprint: f32,
+) -> f32 {
+    let reach = look.foam;
+    let drift = vec2<f32>(0.15, 0.11) * time * look.speed + look.current * time;
+    // Each stretch of shore surges in its own time.
+    let clump = water_foam_noise(rest * 0.04 + vec2<f32>(7.3, 1.9), footprint * 0.04);
+    let phase = 6.2832 * water_foam_noise(rest * 0.012 + vec2<f32>(-4.1, 2.2), footprint * 0.012);
+    let surge = 0.5 + 0.5 * sin(6.2832 * time / SURF_PERIOD + 3.0 * phase);
+    // The swash's front: from near the waterline (drawn back) out to a
+    // third of the reach (run up), a thin line torn by a coarse noise.
+    let front = reach * (0.06 + 0.3 * (1.0 - surge));
+    // (A pixel and a bit at the least, up to a fifth of the reach:
+    // thinner, far off it was gone.)
+    let wide = max(reach * (0.05 + 0.04 * clump), min(1.2 * spread, reach * 0.2));
+    let off = (depth - front) / wide;
+    let line = exp(-off * off);
+    let coarse = water_foam_noise(rest * 0.35 - 0.3 * drift, footprint * 0.35);
+    let threads = water_foam_noise(rest * 1.6 - drift, footprint * 1.6);
+    let fine_shown = 1.0 - smoothstep(FOAM_FLECKS_SHOWN.x, FOAM_FLECKS_SHOWN.y, footprint * 1.6);
+    let torn = smoothstep(0.3, 0.6, coarse + 0.3 * (clump - 0.5));
+    // Lace: thin threads round holes, the coarse noise's ridges where the
+    // threads are too small for the pixel; in patches with open water
+    // between them (all over, it read as an even net).
+    let patches = smoothstep(0.4, 0.62, coarse + 0.5 * (clump - 0.5));
+    let lace = mix(
+        smoothstep(0.55, 0.9, 1.0 - abs(2.0 * coarse - 1.0)) * 0.6,
+        smoothstep(0.62, 0.92, 1.0 - abs(2.0 * threads - 1.0)),
+        fine_shown,
+    ) * patches;
+    // Left behind the front, between it and the waterline, and spreading
+    // out past it, thinner the further out and as the swash draws back.
+    let behind = 1.0 - smoothstep(front, front + reach * 0.35, depth);
+    let left = behind * (0.45 + 0.35 * surge) * smoothstep(0.25, 0.7, clump + 0.2);
+    // Right at the waterline, a faint edge where the water laps.
+    let lap = (1.0 - smoothstep(0.0, reach * 0.06, depth)) * smoothstep(0.0, 0.02, depth);
+    let foam = line * torn * (0.75 + 0.25 * lace) + left * lace * 0.6 + lap * 0.25 * (0.5 + lace);
+    return clamp(foam, 0.0, 0.8);
+}
+
 // How much a whitecap covers the water at `rest`: a steep sea (high waves
 // for their length) breaks where its crests ride high in a gust, in
 // patches that drift downwind and are torn into streaks along it. Gentle
@@ -1247,6 +1326,10 @@ fn fs_water(in: WaterOut) -> @location(0) vec4<f32> {
     let waves = sea.normal;
     let eye = frame.camera_position.xyz;
     let dist = length(eye - in.world_position);
+    // How much the depth along the view changes across the pixel, for the
+    // surf's line to stay a pixel or so wide far off (before the discard
+    // below: derivatives need every pixel of the quad).
+    let depth_spread = fwidth(straight.a - dist);
     // The surface's slopes calm with its corners at the shore (a little
     // ripple stays). Far off, the ripples too small for a pixel already
     // went into the roughness, so the waves left only ease a little.
@@ -1360,11 +1443,12 @@ fn fs_water(in: WaterOut) -> @location(0) vec4<f32> {
         if look.foam > 0.0 {
             // Depth straight down, from depth along the view (or the
             // distance to a pile).
-            let edge = 1.0 - smoothstep(0.0, look.foam, vertical_depth);
-            let foam_contact = smoothstep(0.0, 0.05, vertical_depth);
-            let drift = vec2<f32>(0.15, 0.11) * time * look.speed + look.current * time;
-            let pattern = smoothstep(0.3, 0.7, water_foam_noise(in.rest * 0.9 - drift, footprint * 0.9) + 0.6 * edge - 0.3);
-            water = mix(water, vec3<f32>(0.9) * lit, edge * foam_contact * pattern);
+            // (Not against a pile or a wall, where the depth jumps from
+            // pixel to pixel at its sides: the line spread over the water
+            // in front of it.)
+            let spread = depth_spread * max(dot(v, up), 0.05) * (1.0 - steep);
+            let surf = water_shore_surf(in.rest, vertical_depth, spread, time, look, footprint);
+            water = mix(water, vec3<f32>(0.9) * lit, surf);
         }
         water = mix(water, vec3<f32>(0.9) * lit, whitecaps);
         // Churned water behind a boat: lighter and greener with the air in

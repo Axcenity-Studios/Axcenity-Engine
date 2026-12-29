@@ -324,6 +324,13 @@ impl Bigger {
         crate::plan_index::nearest_on(&self.line, &self.blocks, at)
     }
 
+    /// Whether it brings a smaller road at `at` none of the way to its
+    /// height (`weight` 0): beyond its reach, told without finding its
+    /// nearest point.
+    fn out_of_reach(&self, at: Vec2) -> bool {
+        self.reach > self.half && self.blocks.all_farther_than(at, self.reach)
+    }
+
     /// How much of the way to its height a smaller road is brought
     /// `away` units from its line, as
     /// [`junctions::meet_majors`](crate::junctions::meet_majors) brings
@@ -422,9 +429,10 @@ impl PavedBeside {
             .bigger
             .iter()
             .filter(|bigger| {
-                bigger
-                    .nearest(on_line)
-                    .is_some_and(|(away, ..)| bigger.weight(away) > 0.0)
+                !bigger.out_of_reach(on_line)
+                    && bigger
+                        .nearest(on_line)
+                        .is_some_and(|(away, ..)| bigger.weight(away) > 0.0)
             })
             .count()
             > 1;
@@ -432,6 +440,9 @@ impl PavedBeside {
         self.bigger
             .iter()
             .filter_map(|bigger| {
+                if bigger.out_of_reach(at) && bigger.out_of_reach(on_line) {
+                    return None;
+                }
                 let (away, there, ..) = bigger.nearest(at)?;
                 let (line_away, line_there, ..) = bigger.nearest(on_line)?;
                 let (weight, line_weight) = (bigger.weight(away), bigger.weight(line_away));
@@ -553,6 +564,14 @@ pub const GUTTER: f32 = 1.3;
 /// 12 as a pan is laid. It's deeper than [`SURFACE_RISE`], so Apply sinks
 /// the ground under the pan to keep it out of sight.
 pub const GUTTER_FALL: f32 = 0.1;
+/// Units above a road's line Apply lays the ground under its gutter pans
+/// and the solid pieces behind its curbs: well under the pan's foot at
+/// the curb, as the ground between a terrain's samples (2 units apart in
+/// an ordinary one) is drawn straight from the one under the surface (at
+/// the line) to the next, and at the pan's foot, 1.3 units from the
+/// surface's edge, it can still be a third of the way up to it. A curb
+/// ramp comes down to the pan there, and shows any ground above it.
+pub const UNDER_PAN: f32 = SURFACE_RISE - GUTTER_FALL - 0.1;
 /// Units a mulch planting strip's top lies under the curb's
 /// ([`streetscape::verge_sink`](crate::streetscape)).
 pub const MULCH_SINK: f32 = 0.08;
@@ -795,7 +814,7 @@ impl PathSettings {
     pub fn ground_offset(&self, away: f32) -> f32 {
         let half = self.width / 2.0;
         if self.curbs && away > half && away < self.solid_behind_curb() - 0.01 {
-            return SURFACE_RISE - GUTTER_FALL - 0.02;
+            return UNDER_PAN;
         }
         if self.curbs && away > half {
             // Under a mulch planting strip, below the mulch.
@@ -812,7 +831,7 @@ impl PathSettings {
         }
         if self.curbs && away > half - GUTTER.min(half) {
             // Under the gutter pan, a little below its foot at the curb.
-            return SURFACE_RISE - GUTTER_FALL - 0.02;
+            return UNDER_PAN;
         }
         if self.has_wheel_tracks() {
             return -(self.dip + wheel_tracks::RUT_SINK) * wheel_tracks::rut(away);
@@ -1830,7 +1849,7 @@ pub fn apply_line_held(
                     // (Under a corner's curb and sidewalk too, which reach
                     // down: by how far this is from the side road, it was
                     // the verge's height, over them.)
-                    SURFACE_RISE - GUTTER_FALL - 0.02
+                    UNDER_PAN
                 } else {
                     path.ground_offset(away.min(half))
                 };
