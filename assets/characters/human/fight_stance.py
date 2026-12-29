@@ -18,7 +18,11 @@ exactly that stance with the lead (left) fist forward. At each key:
 
 - `FightStance`: the body bobs `BOB` metres down and back over `CYCLE`
   seconds, the chest rocking `ROCK` degrees with it; the fingers are
-  `LOOSE` of the way from the idle's open hand to the jab's fist.
+  `LOOSE` of the way from the idle's open hand to the jab's fist. Over
+  `LOOP` seconds (two bobs) the weight shifts `SWAY` metres toward the
+  lead foot and back, and the chest breathes (`BREATH` degrees): version
+  2 (2026-12-29), since a fighter standing over a fallen one held one pose
+  for the whole time it was down.
 - `Guard`: each hand comes to its place in front of the face (`COVER`,
   from the head; mirrored for the right, the rear hand a little lower),
   the elbow toward `ELBOW`, the palm turned in; the neck tips the chin
@@ -51,7 +55,7 @@ from posture import about  # noqa: E402
 from vault import place_of, turn_world, two_bone  # noqa: E402
 
 ANIMATIONS = "HumanoidAnimations.glb"
-MARK, VERSION = "axcenity_fight_stance", 1
+MARK, VERSION = "axcenity_fight_stance", 2
 STANCE_TAKE, GUARD_TAKE = "FightStance", "Guard"
 #: The pose both start from: the jab's first, a boxer's stance.
 STANCE = ("PunchJab", 0.0)
@@ -59,6 +63,12 @@ STANCE = ("PunchJab", 0.0)
 OPEN = ("Idle", 0.0)
 #: The stance's bob: metres down (and a third of it back), over seconds.
 BOB, CYCLE = 0.012, 1.1
+#: The loop's seconds (two bobs), the weight's shift over it toward the
+#: lead foot and back (metres, ahead and to the lead side), and the
+#: breath's degrees at the chest.
+LOOP = 2.2
+SWAY = np.array([0.012, 0.0, 0.025])
+BREATH = 1.2
 #: Degrees the chest rocks with the bob.
 ROCK = 1.5
 #: How far the stance's fingers are from open (0) to the jab's fist (1).
@@ -91,7 +101,7 @@ def build(model, guard):
     """One take's keys, {(node, path): values}, at `times`."""
     jab = Take(model, STANCE[0])
     calm = Take(model, OPEN[0])
-    times = np.linspace(0.0, CYCLE, int(round(CYCLE * RATE)) + 1)
+    times = np.linspace(0.0, LOOP, int(round(LOOP * RATE)) + 1)
     keyed = sorted({k for k in jab.channels if k[1] != "scale"} | {k for k in calm.channels if k[1] == "rotation"})
     channels = {k: np.array([jab.at(*k, STANCE[1])] * len(times)) for k in keyed}
     names = model.names
@@ -109,9 +119,12 @@ def build(model, guard):
         down = 0.5 - 0.5 * np.cos(2.0 * np.pi * t / CYCLE)
         placed = pose_at(model, jab, channels, key)
         above = placed[model.parent[hips]][:3, :3] if hips in model.parent else np.eye(3)
+        shift = np.sin(2.0 * np.pi * t / LOOP)
         channels[(hips, "translation")][key] = channels[(hips, "translation")][key] + above.T @ (
-            share * BOB * down * np.array([0.0, -1.0, -0.33]))
+            share * BOB * down * np.array([0.0, -1.0, -0.33]) + share * SWAY * shift)
         turn_world(model, channels, jab, key, "Chest", about(x, np.radians(share * ROCK * (down - 0.5))))
+        breath = 0.5 - 0.5 * np.cos(2.0 * np.pi * t / LOOP)
+        turn_world(model, channels, jab, key, "UpperChest", about(x, np.radians(-share * BREATH * breath)))
         # The feet stay where they stand: the legs take the bob.
         placed = pose_at(model, jab, channels, key)
         for name, _ in sides():

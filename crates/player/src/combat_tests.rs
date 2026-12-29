@@ -510,9 +510,8 @@ fn the_heavy_charge_knocks_the_other_down_and_they_get_up() {
     assert_eq!(game.animators.take_errors(), Vec::<String>::new());
 }
 
-/// A boxer charged down lies, then gets up over its whole `GetUp` (more
-/// than a second, the head rising steadily) before it squares up in its
-/// stance again; it used to be stood up by its stance in about 0.2 s,
+/// A boxer charged down lies, then gets up (more than a second, the head
+/// rising steadily), its stance taking over as it straightens; it used to be stood up by its stance in about 0.2 s,
 /// the body tipping up stiff (the sample's film, 2026-12-29).
 #[test]
 fn a_knocked_down_boxer_takes_its_time_getting_up() {
@@ -561,11 +560,13 @@ fn a_knocked_down_boxer_takes_its_time_getting_up() {
             "the head jumped: {heads:.2?}"
         );
     }
-    // It fights again only once it stands.
+    // It fights again only once it's well on its way up (its stance
+    // takes over as the legs straighten, the guard coming up).
     let ready_at = ready_at.expect("it fights again");
     assert!(
-        ready_at + 6 >= up_at,
-        "ready at frame {ready_at}, up at {up_at}"
+        ready_at > down_at + 60 && heads[ready_at] > standing * 0.5,
+        "ready at frame {ready_at} with the head at {:.2} m, up at {up_at}",
+        heads[ready_at]
     );
 }
 
