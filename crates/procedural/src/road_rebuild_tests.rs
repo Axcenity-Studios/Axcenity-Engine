@@ -137,3 +137,55 @@ fn ground_changed_far_off_leaves_a_road_that_follows_the_ground_alone() {
     assert!(generators.update(&mut world, &assets).is_empty());
     assert_ne!(pieces(&world, near), near_was, "the ground under it rose");
 }
+
+#[test]
+fn ground_changed_along_a_long_road_it_crosses_leaves_a_road_alone() {
+    use std::sync::Arc;
+
+    use axcenity_core::{SampleRect, TerrainData};
+
+    let mut world = World::new();
+    let workspace = world.workspace();
+    let land = world.create(ClassName::Terrain).unwrap();
+    world.set_parent(land, Some(workspace)).unwrap();
+    world
+        .set_property(
+            land,
+            "Size",
+            Value::Vector3(Vector3::new(1024.0, 100.0, 1024.0)),
+        )
+        .unwrap();
+    world.set_terrain(land, Arc::new(TerrainData::flat(257, 257, 0.1).unwrap()));
+    // A long road crossing two others 600 units apart, as a town's long
+    // streets cross every road across them.
+    let (near, _) = road(&mut world, &[(-100.0, -300.0), (100.0, -300.0)]);
+    let (far, _) = road(&mut world, &[(-100.0, 300.0), (100.0, 300.0)]);
+    let (long, _) = road(&mut world, &[(0.0, -400.0), (0.0, 400.0)]);
+    for path in [near, far, long] {
+        world
+            .set_property(path, "FollowGround", Value::Bool(true))
+            .unwrap();
+    }
+    let assets = Assets::new(std::env::temp_dir());
+    let mut generators = Generators::default();
+    assert!(generators.update(&mut world, &assets).is_empty());
+    let (near_was, far_was) = (pieces(&world, near), pieces(&world, far));
+    // The ground rises round the far road (rows 195 to 210 lie 268 to 328
+    // units along Z), where the long road crosses it: in a copy of the
+    // terrain's data, as a road's Apply changes it.
+    let mut data = TerrainData::clone(world.terrain(land).unwrap());
+    let heights = data.heights_mut_in(SampleRect::new(0, 195, 257, 211));
+    for z in 195..211 {
+        for x in 0..257 {
+            heights[z * 257 + x] += 0.02;
+        }
+    }
+    world.set_terrain(land, Arc::new(data));
+    assert!(generators.update(&mut world, &assets).is_empty());
+    assert_ne!(pieces(&world, far), far_was, "the far road is made again");
+    assert_eq!(
+        pieces(&world, near),
+        near_was,
+        "the near road is left alone: the long road's ground changed only far from it"
+    );
+}

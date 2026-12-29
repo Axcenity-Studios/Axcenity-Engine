@@ -85,7 +85,12 @@ fn heights_within(world: &World, boxes: &[(Vec2, Vec2)]) -> u64 {
         ) else {
             continue;
         };
-        mix(data.uid());
+        // Which terrain by its instance, not its data's number: each
+        // change to its heights copies the data under a new number, and
+        // what matters is only the heights near the road.
+        let mut which = std::collections::hash_map::DefaultHasher::new();
+        terrain.hash(&mut which);
+        mix(which.finish());
         for value in [placement.position, placement.size] {
             for axis in value.to_array() {
                 mix(u64::from(axis.to_bits()));

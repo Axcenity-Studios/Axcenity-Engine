@@ -750,8 +750,8 @@ const ROADS_MEET_WITHIN: f32 = 30.0;
 impl RoadsSignature {
     /// Hashes the inputs of every road whose box comes within
     /// [`ROADS_MEET_WITHIN`] of `id`'s (its own among them), and gives
-    /// their stretches' boxes, or `None` when `id` has no points yet (then
-    /// every road's inputs are hashed).
+    /// where their stretches' boxes overlap its own, or `None` when `id`
+    /// has no points yet (then every road's inputs are hashed).
     fn hash_meeting(
         &self,
         world: &World,
@@ -776,7 +776,13 @@ impl RoadsSignature {
             // gets some.
             if boxes.is_empty() || boxes.iter().any(|b| own.iter().any(|o| overlap(o, b))) {
                 inputs.hash(hasher);
-                meeting.extend_from_slice(boxes);
+                // Only where it comes near `id`: the ground along the rest
+                // of a long road it crosses doesn't change its junction.
+                for b in boxes {
+                    for o in own.iter().filter(|o| overlap(o, b)) {
+                        meeting.push((o.0.max(b.0), o.1.min(b.1)));
+                    }
+                }
             }
         }
         Some(meeting)
