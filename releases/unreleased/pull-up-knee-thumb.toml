@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "gameplay"
+title = "A pull-up's raised knee stays in front, and a hanging thumb lies along the edge"
+details = "With foot placement on, a character pulling up from a hang no longer swings its raised knee out flat to the side: the feet follow the pull-up animation until it's done. While hanging, the default character's thumb lies along the front of the edge instead of sticking out."
+features = ["gameplay.humanoid"]
+fixes = []
+introduces_issues = []
+prs = [1922]
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

@@ -68,7 +68,7 @@ pub mod weathering;
 mod world;
 
 pub use animation::{
-    AnimationTrackState, AnimatorState, LayerWeight, Parameter, PlayRequest,
+    AnimationTrackState, AnimatorState, LayerWeight, Parameter, PhaseHold, PlayRequest,
     PropertyAnimationState, RagdollHit, RagdollState, Trajectory, TrajectoryIntent,
     TrajectoryPoint,
 };

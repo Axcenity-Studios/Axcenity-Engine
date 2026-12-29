@@ -164,6 +164,7 @@ pub fn build_draw_list_posed(
         weather_boxes: crate::weather::weather_boxes(world),
         // A host's particles add the rings on water (`Particles::draw`).
         water_ripples: Vec::new(),
+        water_wakes: Vec::new(),
         // And what pushes plants aside (`Particles::draw`).
         plant_touches: Vec::new(),
         season: crate::season::season_of(world),

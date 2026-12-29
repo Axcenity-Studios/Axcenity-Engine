@@ -22,6 +22,7 @@
 
 mod coast;
 mod grade;
+mod land_pictures;
 mod mouth;
 mod presets;
 mod river;
@@ -72,7 +73,7 @@ pub use presets::Rule as LayerRule;
 pub use presets::{DIRT, GRAVEL, LayerPreset, ground_texture_files, layers_for};
 pub use river::RiverTool;
 pub use scatter::{RulePreset, scatter_rules};
-pub use tabs::StudioTab;
+pub use tabs::{LAND_IN_BAR, StudioTab};
 pub use world_presets::built_in_world_presets;
 
 /// A TerrainLayer's map properties, with what the studio calls them.
@@ -84,10 +85,6 @@ pub const LAYER_MAPS: [(&str, &str); 6] = [
     ("AmbientOcclusionMap", tr_key("Occlusion")),
     ("HeightMap", tr_key("Height")),
 ];
-
-/// From this panel width (in points), the tool palette names its tools
-/// beside their icons instead of only on hover.
-const CAPTIONS_WIDTH: f32 = 400.0;
 
 /// The resolutions offered for a terrain, in samples along a side.
 pub const RESOLUTIONS: [usize; 5] = [129, 257, 513, 1025, 2049];
@@ -291,7 +288,7 @@ pub struct TerrainStudio {
     /// The tab shown while no tool is held (see [`TerrainStudio::tab`]).
     tab: StudioTab,
     /// Each tab's last-used tool, picked again on switching back to it.
-    last_tools: [Option<TerrainTool>; 3],
+    last_tools: [Option<TerrainTool>; 4],
     /// True once the tab shown last run has been read from egui's memory.
     tab_restored: bool,
     /// The selection the panel last saw, to notice a new one.
@@ -383,6 +380,8 @@ pub struct TerrainStudio {
     pub preset_name: String,
     /// How the Tiles section's Add tile makes the new tile's ground.
     pub tile_fill: TileFill,
+    /// The Land step's pictures of each landscape, once made.
+    land_pictures: land_pictures::LandPictures,
 }
 
 /// What the Grass brush does.
@@ -403,8 +402,8 @@ impl Default for TerrainStudio {
     fn default() -> Self {
         Self {
             tool: None,
-            tab: StudioTab::Sculpt,
-            last_tools: [None; 3],
+            tab: StudioTab::Land,
+            last_tools: [None; 4],
             tab_restored: false,
             last_selected: None,
             target: None,
@@ -458,6 +457,7 @@ impl Default for TerrainStudio {
             pending_world: None,
             preset_name: String::new(),
             tile_fill: TileFill::Continue,
+            land_pictures: Default::default(),
         }
     }
 }
@@ -583,6 +583,21 @@ impl TerrainStudio {
         let mut actions = Vec::new();
         let target = self.resolve_target(cx.world, cx.selected);
         self.settle_tab(ui.ctx(), cx);
+        // A new landscape's Use this landscape and Cancel stay below the
+        // scrolling part, so they show however short the panel is.
+        if self.tool == Some(TerrainTool::Generate)
+            && let Some(terrain) = target
+        {
+            egui::Panel::bottom("terrain land footer")
+                .frame(egui::Frame::new().inner_margin(egui::Margin::symmetric(0, 6)))
+                .show_separator_line(false)
+                .resizable(false)
+                .show(ui, |ui| {
+                    ui.add_enabled_ui(cx.editing, |ui| {
+                        self.generate_footer(ui, cx, terrain, &mut actions);
+                    });
+                });
+        }
         egui::ScrollArea::vertical()
             .auto_shrink(false)
             .show(ui, |ui| {
@@ -593,37 +608,52 @@ impl TerrainStudio {
                         return;
                     };
                     ui.add_space(6.0);
-                    self.tab_strip(ui);
-                    ui.add_space(4.0);
                     let tab = self.tab();
-                    self.palette(ui, tab);
+                    // The steps and tools are in the Scene View's bar
+                    // (`app/terrain_pill.rs`), not here as well: the panel
+                    // is the held tool's options.
+                    self.heading(ui, tab);
                     self.status(ui, &mut actions);
                     match self.tool {
                         Some(tool) => {
-                            hint(ui, tool.hint());
+                            // A short panel (as the editor starts, under
+                            // the Explorer) leaves it to the name's hover
+                            // and the status bar, which says it too.
+                            if roomy(ui) {
+                                hint(ui, tool.hint());
+                            }
                             self.tool_settings(ui, cx, terrain, tool, &mut actions);
                         }
-                        None => hint(ui, tab.pick_hint()),
+                        None => {
+                            hint(ui, tab.pick_hint());
+                            hint(
+                                ui,
+                                tr("The steps and their tools are in the bar along the bottom of the Scene View."),
+                            );
+                        }
                     }
                     match tab {
-                        StudioTab::Sculpt => self.view_section(ui),
-                        StudioTab::Materials => {
+                        StudioTab::Land => {
+                            self.tiles_section(ui, cx.world, terrain, &mut actions);
+                            self.view_section(ui);
+                            self.data_section(ui, cx.world, terrain, &mut actions);
+                        }
+                        StudioTab::Ground => {
                             let painting =
                                 matches!(self.tool, Some(TerrainTool::Paint | TerrainTool::Auto));
-                            if self.tool == Some(TerrainTool::Water) {
-                                self.water_section(ui, cx.world, terrain, &mut actions);
-                            }
                             self.layers_section(ui, cx, terrain, painting, &mut actions);
+                            self.view_section(ui);
+                        }
+                        StudioTab::Plants => {
                             self.biomes_section(ui, cx, terrain, &mut actions);
                             self.scatter_section(ui, cx, terrain, &mut actions);
                             self.grass_section(ui, cx, terrain, &mut actions);
                             self.view_section(ui);
                         }
-                        StudioTab::Terrain => {
-                            self.tiles_section(ui, cx.world, terrain, &mut actions);
+                        StudioTab::Water => {
+                            hint(ui, tr("Roads are in Transport, on the left."));
                             self.water_section(ui, cx.world, terrain, &mut actions);
                             self.view_section(ui);
-                            self.data_section(ui, cx.world, terrain, &mut actions);
                         }
                     }
                 });
@@ -725,8 +755,14 @@ impl TerrainStudio {
                 });
             }
         });
-        if let Some(target) = target
-            && let (Some(instance), Some(data)) = (cx.world.get(target), cx.world.terrain(target))
+    }
+
+    /// The terrain's size, height and samples, in one small line (in the
+    /// Land step's size section; until 2026-12-29 under the picker on
+    /// every step).
+    pub(super) fn size_line(ui: &mut egui::Ui, world: &World, target: InstanceId) {
+        let palette = theme::palette(ui.ctx());
+        if let (Some(instance), Some(data)) = (world.get(target), world.terrain(target))
             && let Some(size) = instance.property("Size").and_then(Value::as_vector3)
         {
             let (x, z) = data.size();
@@ -857,52 +893,29 @@ impl TerrainStudio {
         );
     }
 
-    /// The tool palette: `tab`'s tools as icon buttons, with each tool's
-    /// name beside its icon when the panel is wide enough for it.
-    fn palette(&mut self, ui: &mut egui::Ui, tab: StudioTab) {
-        let captions = ui.available_width() >= CAPTIONS_WIDTH;
-        ui.horizontal_wrapped(|ui| {
-            for &tool in tab.tools() {
-                let tooltip = match tool.key() {
-                    Some(key) => format!(
-                        "{} ({})
-{}",
-                        tool.label(),
-                        key.name(),
-                        tool.hint()
-                    ),
-                    None => format!(
-                        "{}
-{}",
-                        tool.label(),
-                        tool.hint()
-                    ),
-                };
-                let picked = self.tool == Some(tool);
-                let button = if captions {
-                    let palette = theme::palette(ui.ctx());
-                    ui.add(
-                        widgets::button(Role::Ghost, Some(tool.icon()), tool.label(), &palette)
-                            .selected(picked)
-                            .frame(picked),
-                    )
-                    .on_hover_text(&tooltip)
-                } else {
-                    widgets::icon_button(ui, tool.icon(), &tooltip, picked)
-                };
-                if button.clicked() {
-                    self.pick(if picked { None } else { Some(tool) });
-                }
-            }
-        });
-        if let Some(tool) = self.tool {
-            let palette = theme::palette(ui.ctx());
+    /// Which step is shown, then the held tool's name, over its options.
+    fn heading(&mut self, ui: &mut egui::Ui, tab: StudioTab) {
+        let palette = theme::palette(ui.ctx());
+        let step = egui::RichText::new(format!("{} {} {}", tab.number(), tab.icon(), tab.label()))
+            .size(theme::type_scale::SMALL)
+            .color(palette.text_weak);
+        let Some(tool) = self.tool else {
+            ui.label(step);
+            return;
+        };
+        // One row, the tool's name and then its step, so a short panel
+        // keeps its room for the settings.
+        ui.horizontal(|ui| {
             ui.label(
-                egui::RichText::new(tool.label())
+                egui::RichText::new(theme::with_icon(tool.icon(), tool.label()))
                     .family(theme::medium_family())
                     .color(palette.text_strong),
-            );
-        }
+            )
+            .on_hover_text(tool.hint());
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                ui.label(step);
+            });
+        });
     }
 
     /// A running job's progress, and a waiting preview's Apply and Cancel.
@@ -926,7 +939,9 @@ impl TerrainStudio {
             });
         }
         let mut comparing = false;
-        if let Some(preview) = &self.preview {
+        // A new landscape's own buttons are under the panel instead.
+        let footer = self.tool == Some(TerrainTool::Generate);
+        if let Some(preview) = self.preview.as_ref().filter(|p| p.erosion || !footer) {
             card(ui, |ui| {
                 ui.label(
                     egui::RichText::new(theme::with_icon(icons::EYE, tr("Previewing")))
@@ -976,12 +991,23 @@ impl TerrainStudio {
                 });
             });
         }
-        self.comparing = comparing;
+        if !footer {
+            self.comparing = comparing;
+        }
     }
 }
 
 /// A collapsible group, like the Properties panel's.
 pub(crate) fn section(ui: &mut egui::Ui, title: &str, body: impl FnOnce(&mut egui::Ui)) {
+    section_open(ui, title, true, body);
+}
+
+/// A [`section`] folded until it's first opened.
+pub(crate) fn section_folded(ui: &mut egui::Ui, title: &str, body: impl FnOnce(&mut egui::Ui)) {
+    section_open(ui, title, false, body);
+}
+
+fn section_open(ui: &mut egui::Ui, title: &str, open: bool, body: impl FnOnce(&mut egui::Ui)) {
     let palette = theme::palette(ui.ctx());
     ui.add_space(4.0);
     widgets::divider(ui);
@@ -991,10 +1017,21 @@ pub(crate) fn section(ui: &mut egui::Ui, title: &str, body: impl FnOnce(&mut egu
             .color(palette.text_secondary),
     )
     .id_salt(("terrain section", title))
-    .default_open(true)
+    .default_open(open)
     .icon(widgets::chevron)
     .show_unindented(ui, body);
 }
+
+/// Whether `ui` shows enough of the panel for the Land step's two rows of
+/// pictures and its tool's hint: in the panel's short place as the editor
+/// starts (under the Explorer, about 380 points) the sliders wouldn't
+/// show under them (2026-12-29 review).
+pub(super) fn roomy(ui: &egui::Ui) -> bool {
+    ui.clip_rect().height() >= ROOMY
+}
+
+/// Points of panel that are [`roomy`].
+const ROOMY: f32 = 600.0;
 
 /// A quiet box around related controls.
 pub(crate) fn card(ui: &mut egui::Ui, body: impl FnOnce(&mut egui::Ui)) {

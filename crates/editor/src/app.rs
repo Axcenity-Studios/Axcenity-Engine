@@ -197,6 +197,8 @@ mod stair_handles;
 mod plan_elevations;
 mod plan_ghost;
 mod place_building;
+mod place_lights;
+mod place_vehicles;
 mod place_parts;
 mod place_browser;
 mod plan_gutters;
@@ -233,6 +235,7 @@ mod team_panel;
 mod terrain;
 mod terrain_objects;
 mod terrain_paths;
+mod terrain_pill;
 mod texture_set;
 mod to_terrain;
 mod tool_panel;
@@ -624,6 +627,8 @@ pub struct EditorApp {
     /// Your own floor plan presets and the tools' picks of them
     /// (`app/plan_presets.rs`).
     plan_presets: plan_presets::PlanPresets,
+    /// The look new doors and windows take, picked in the Place panel.
+    new_looks: place_building::NewLooks,
     /// Play starts in the start level, whichever level is open (the Levels
     /// panel's Play from Start Level).
     play_from_start: bool,
@@ -672,6 +677,10 @@ pub struct EditorApp {
     /// the Scene view comes back when its tool starts again
     /// (`app/tool_panel.rs`).
     tool_menus_wanted: HashMap<Pane, u64>,
+    /// The frame Properties was last drawn on: while it shows, a tool's
+    /// options are at its top instead of over the Scene view
+    /// (`app/tool_panel.rs`, [`EditorApp::tool_options_section`]).
+    properties_drawn: u64,
     /// The Offset tool or Sweep Around, while one is on
     /// (`app/face_tools.rs`).
     face_tool: Option<face_tools::FaceTool>,
@@ -683,6 +692,10 @@ pub struct EditorApp {
     /// The Draw Road tool, while it's on, and what it draws
     /// (`app/roads.rs`).
     road_tool: Option<axcenity_procedural::PathPreset>,
+    /// The last road kind and the last railway kind drawn, which the
+    /// Transport tabs' Road and Railway buttons start with (the kinds are
+    /// picked in the tool's options since 2026-12-29).
+    last_path_kinds: [axcenity_procedural::PathPreset; 2],
     /// The Place panel's search, group and recent pieces
     /// (`app/place_browser.rs`).
     place: place_browser::PlaceBrowser,
@@ -1670,6 +1683,7 @@ impl EditorApp {
             confirm_sky: None,
             levels_panel: Default::default(),
             plan_presets: Default::default(),
+            new_looks: Default::default(),
             play_from_start: false,
             stale_light_probes: None,
             bake_probes_asked: false,
@@ -1688,10 +1702,15 @@ impl EditorApp {
             pull_tool: None,
             shaping: None,
             tool_menus_wanted: HashMap::new(),
+            properties_drawn: 0,
             face_tool: None,
             copy_run: None,
             guide_tool: None,
             road_tool: None,
+            last_path_kinds: [
+                axcenity_procedural::PathPreset::Street,
+                axcenity_procedural::PathPreset::Railway,
+            ],
             place: place_browser::PlaceBrowser::default(),
             placing: None,
             utility_line: None,
@@ -3223,6 +3242,7 @@ impl EditorApp {
         if let Some(rect) = self.viewport_rect {
             self.tool_panel(ctx, rect);
             self.floor_plan_panel(ctx, rect);
+            self.terrain_pill(ctx, rect);
             self.sketch_panel(ctx, rect);
             self.physics_drop_panel(ctx, rect);
             self.section_panel(ctx, rect);

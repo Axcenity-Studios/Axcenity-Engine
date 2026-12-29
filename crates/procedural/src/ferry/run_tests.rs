@@ -343,3 +343,45 @@ fn a_far_slip_whose_ramp_faces_land_says_to_turn_it() {
     let check = placed::route_to(&world, ferry, far).unwrap();
     assert_eq!(check.problem, Some(placed::RouteProblem::BerthDry));
 }
+
+#[test]
+fn it_rises_rolls_and_pitches_slightly_at_sea_and_less_at_a_slip() {
+    let route = Route::new(
+        glam::DVec3::ZERO,
+        glam::DVec3::Z,
+        glam::DVec3::Z * m(300.0),
+        glam::DVec3::Z,
+        [0.0, 0.0],
+    );
+    let timing = Timing::of(40.0, 22.0, 0.0);
+    let mut most = [[0.0f64; 3]; 2];
+    let sail = timing.sail(route.length());
+    for k in 0..4000 {
+        let t = f64::from(k) * 0.05;
+        let place = place(&route, &timing, [true, true], t);
+        let at_slip = place.along <= 0.0 || place.along >= route.length();
+        let into = (t + SWING).rem_euclid(2.0 * (40.0 + sail));
+        let at_sea = into > 40.0 + 1.0 && into < 40.0 + sail - 1.0;
+        for (i, v) in place.ride.iter().enumerate() {
+            if at_slip {
+                most[0][i] = most[0][i].max(v.abs());
+            } else if at_sea {
+                most[1][i] = most[1][i].max(v.abs());
+            }
+        }
+        // The keel stays under the water at its draught, give or take the
+        // rise.
+        let (keel, _) = frame(&route, &place);
+        assert!((keel.y + m(FERRY_DRAUGHT)).abs() < m(0.1), "{keel}");
+    }
+    let [slip, sea] = most;
+    assert!(sea[0] > 0.03 && sea[0] <= 0.06, "rise {sea:?}");
+    assert!(sea[1] > 0.4 && sea[1] <= 0.7, "roll {sea:?}");
+    assert!(sea[2] > 0.1 && sea[2] <= 0.2, "pitch {sea:?}");
+    for i in 0..3 {
+        assert!(
+            slip[i] <= sea[i] * 0.31 && slip[i] > 0.0,
+            "{slip:?} {sea:?}"
+        );
+    }
+}

@@ -69,15 +69,14 @@ impl Mode {
                 "Place parts, move and snap them, floor plans, sketches, solids and models. \
                  Was the Create and Build tabs.",
             ),
-            Mode::World => {
-                tr("Terrain, nature, lights, sky, effects and gameplay objects. Was the World tab.")
-            }
+            Mode::World => tr("Terrain, nature, lights, sky and effects. Was the World tab."),
             Mode::Transport => tr(
                 "Roads, trains, metro, buses, ferries and vehicles, a tab for each. Their tools \
                  were on World.",
             ),
             Mode::Characters => tr(
-                "Animation, the Sequencer, Character Studio and Face Studio. Was the Animate tab.",
+                "Characters to place, what they use and where they spawn, then Animation, the \
+                 Sequencer, Character Studio and Face Studio. Was the Animate tab.",
             ),
             Mode::Interface => tr("Screens, buttons and text for the game. Was the Interface tab."),
             Mode::Code => tr("Scripts and add-ons. Was the Code and Add-ons tabs."),
@@ -121,7 +120,8 @@ impl Mode {
 /// already said ("Build" under Build reads "Shape").
 pub fn page_label(tab: BuiltInTab) -> &'static str {
     match tab {
-        BuiltInTab::Home => tr("Parts & Tools"),
+        // Its tools are on the Scene View's bar now.
+        BuiltInTab::Home => tr("Parts"),
         BuiltInTab::Model => tr("Shape & Models"),
         BuiltInTab::Script => tr("Scripts"),
         BuiltInTab::Plugins => tr("Add-ons"),

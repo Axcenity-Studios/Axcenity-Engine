@@ -60,6 +60,9 @@ pub(in crate::app) struct TransitLines {
     /// The ferry route the panel is on instead of a line
     /// (`transit_ferry.rs`).
     pub ferry: super::transit_ferry::FerryRoute,
+    /// The panel showed at the top of Properties last frame
+    /// (`app/tool_panel.rs`), which counts as open for `current`.
+    pub(in crate::app) in_properties: bool,
 }
 
 fn enum_item(enum_name: &str, item: &str) -> Value {
@@ -143,7 +146,7 @@ impl EditorApp {
     /// The line the panel edits: the one selected, or the line of the
     /// stop selected.
     /// With neither selected, the line the Transit panel is making, while
-    /// the panel is open.
+    /// the panel is open (as a tab, or at the top of Properties).
     pub(in crate::app) fn edited_line(&self) -> Option<InstanceId> {
         let is_line = |id: InstanceId| {
             self.world
@@ -159,10 +162,38 @@ impl EditorApp {
             }
         });
         picked.or_else(|| {
-            self.transit
-                .current
-                .filter(|&l| is_line(l) && self.layout.is_open(crate::layout::Pane::Lines))
+            self.transit.current.filter(|&l| {
+                is_line(l)
+                    && (self.layout.is_open(crate::layout::Pane::Lines)
+                        || self.transit.in_properties)
+            })
         })
+    }
+
+    /// Whether the Transit panel is in use: a line or one of its stops
+    /// selected, or one of its steps going (drawing track, adding stops,
+    /// a ferry route). Then its rows are at the top of Properties.
+    pub(in crate::app) fn transit_in_use(&self) -> bool {
+        let selected = self
+            .selected
+            .and_then(|id| self.world.get(id))
+            .is_some_and(|i| {
+                i.class() == ClassName::TransitLine
+                    || (i.class() == ClassName::TransitStop
+                        && i.parent()
+                            .and_then(|p| self.world.get(p))
+                            .is_some_and(|p| p.class() == ClassName::TransitLine))
+            });
+        selected || self.transit.adding || self.transit.drawing_track || self.transit.ferry.on
+    }
+
+    /// Shows the Transit panel: at the top of Properties while it's in
+    /// use, or as its own tab with Properties closed.
+    pub(in crate::app) fn open_transit_panel(&mut self) {
+        use crate::layout::Pane;
+        if !self.layout.is_open(Pane::Lines) && !self.layout.is_open(Pane::Properties) {
+            self.layout.open(Pane::Lines);
+        }
     }
 
     /// The edited line's route, found again when the world changes.
@@ -350,7 +381,7 @@ impl EditorApp {
             properties,
         );
         self.transit.current = self.selected;
-        self.layout.open(crate::layout::Pane::Lines);
+        self.open_transit_panel();
         // Add stations (stops) is on only when there's track (a road) to
         // click: else the panel starts at step 1.
         self.transit.adding = if mode.on_rails() {

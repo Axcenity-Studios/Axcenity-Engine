@@ -2249,10 +2249,12 @@ mod vehicle_controller_and_ui_tests {
         assert!(!hidden(&world, "LandingRoll"));
         // How fast a hang goes along shows once it hangs from ledges.
         assert!(hidden(&world, "ShimmySpeed"));
+        assert!(hidden(&world, "PullUpSpeed"));
         world
             .set_property(controller, "LedgeGrab", Value::Bool(true))
             .unwrap();
         assert!(!hidden(&world, "ShimmySpeed"));
+        assert!(!hidden(&world, "PullUpSpeed"));
     }
 
     /// A UI element's transparencies are scrub boxes in percent (no

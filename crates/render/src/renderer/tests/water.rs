@@ -936,3 +936,106 @@ fn a_pile_in_deep_water_isnt_foamed_like_a_beach() {
         "{whitened} pixels of the water in front of the pile foamed, as if it were a beach"
     );
 }
+
+/// A boat's wake (2026-12-29, the ferry): open water seen from high up,
+/// a 30-unit hull heading along -Z at 15 units a second, its bow at Z -20
+/// and its trail back to Z 200.
+fn wake_water(with_wake: bool) -> DrawList {
+    let mut sea = water(0.0);
+    sea.transform = Mat4::from_scale_rotation_translation(
+        Vec3::new(600.0, 1.0, 600.0),
+        glam::Quat::IDENTITY,
+        Vec3::new(0.0, -0.5, 0.0),
+    );
+    let mut list = open_water(true, false);
+    list.items = vec![sea];
+    list.camera = Camera {
+        position: Vec3::new(0.0, 190.0, 110.0),
+        look_at: Vec3::new(0.0, 0.0, 40.0),
+        fov_y_degrees: 70.0,
+    };
+    list.sun.direction = Vec3::new(0.3, 0.9, 0.3).normalize();
+    list.sun.intensity = 2.0;
+    if with_wake {
+        list.water_wakes.push(crate::WaterWake {
+            bow: Vec3::new(0.0, 0.0, -20.0),
+            heading: [0.0, -1.0],
+            length: 30.0,
+            beam: 10.0,
+            speed: 15.0,
+            churn: 0.0,
+            trail: (0..23)
+                .map(|k| crate::WakePoint {
+                    at: Vec3::new(0.0, 0.0, -20.0 + 10.0 * k as f32),
+                    age: 10.0 * k as f32 / 15.0,
+                    speed: 15.0,
+                })
+                .collect(),
+        });
+    }
+    list
+}
+
+/// Behind a boat its wake whitens a band its beam wide behind the stern
+/// and shapes waves out in a V a third as wide as it's long; ahead of it,
+/// and outside the V, the water is as it was.
+#[test]
+fn a_boats_wake_foams_behind_its_stern_and_spreads_in_a_v_and_nowhere_else() {
+    let Some((device, queue)) = test_device() else {
+        eprintln!("skipped: no graphics adapter on this machine");
+        return;
+    };
+    let mut renderer = TextureRenderer::new(&device, &queue, SIZE, SIZE);
+    renderer.set_graphics(&graphics(Quality::Medium));
+    let calm = wake_water(false);
+    let waked = wake_water(true);
+    renderer.render(&calm).unwrap();
+    let still = renderer.read_pixels();
+    renderer.render(&waked).unwrap();
+    let after = renderer.read_pixels();
+    if let Some(folder) = std::env::var_os("AXCENITY_SNAPSHOTS") {
+        let path = std::path::Path::new(&folder).join("water-wake.rgba");
+        std::fs::write(path, &after).unwrap();
+    }
+    let all = 0..SIZE as usize;
+    assert!(changed_pixels(&still, &after, all) > 400, "the wake shows");
+    // The band behind the stern is whiter.
+    let band = [Vec3::new(0.0, 0.0, 40.0), Vec3::new(0.0, 0.0, 70.0)];
+    for at in band {
+        let (s, a) = (
+            pixel(&still, on_screen(&calm, at)),
+            pixel(&after, on_screen(&calm, at)),
+        );
+        assert!(
+            brightness(a) > brightness(s) + 30,
+            "foam at {at}: {s:?} then {a:?}"
+        );
+    }
+    // Ahead of the bow and well outside the V (100 behind the bow, the
+    // arms are 40 out), nothing.
+    for at in [
+        Vec3::new(0.0, 0.0, -70.0),
+        Vec3::new(95.0, 0.0, 80.0),
+        Vec3::new(-95.0, 0.0, 80.0),
+    ] {
+        let p = on_screen(&calm, at);
+        assert!(
+            p.x >= 0.0 && p.y >= 0.0 && p.x < SIZE as f32 && p.y < SIZE as f32,
+            "{at} on screen"
+        );
+        assert_eq!(pixel(&still, p), pixel(&after, p), "nothing at {at}");
+    }
+    // Over its life it's gone.
+    let mut old = waked.clone();
+    for point in &mut old.water_wakes[0].trail {
+        point.age += crate::WATER_WAKE_LIFE;
+    }
+    old.water_wakes[0].speed = 0.0;
+    renderer.render(&old).unwrap();
+    let gone = renderer.read_pixels();
+    let rows = (SIZE as usize / 2)..SIZE as usize;
+    assert!(
+        changed_pixels(&still, &gone, rows) < 40,
+        "a long-gone wake leaves nothing"
+    );
+}
