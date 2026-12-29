@@ -198,6 +198,7 @@ mod plan_elevations;
 mod plan_ghost;
 mod place_building;
 mod place_lights;
+mod place_vehicles;
 mod place_parts;
 mod place_browser;
 mod plan_gutters;

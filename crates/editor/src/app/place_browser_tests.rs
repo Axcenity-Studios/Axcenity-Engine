@@ -22,9 +22,12 @@ fn every_street_piece_is_listed_once_in_its_section_in_kit_order() {
         .shown()
         .into_iter()
         .filter(|(_, items)| {
-            items
-                .iter()
-                .all(|item| item.plan.is_none() && item.part.is_none() && item.light.is_none())
+            items.iter().all(|item| {
+                item.plan.is_none()
+                    && item.part.is_none()
+                    && item.light.is_none()
+                    && item.vehicle.is_none()
+            })
         })
         .collect();
     let listed = names(&shown);
@@ -154,7 +157,11 @@ fn a_piece_faces_the_way_it_is_turned_toward() {
 /// An app with a flat floor to place on and the mouse pointing down at
 /// `at` on it.
 fn app_pointing_at(at: Vec3) -> EditorApp {
-    let mut app = EditorApp::new(None);
+    with_floor_pointing_at(EditorApp::new(None), at)
+}
+
+/// `app` with a wide floor at y = 0, the mouse over `at` on it.
+fn with_floor_pointing_at(mut app: EditorApp, at: Vec3) -> EditorApp {
     let floor = app.world.create(ClassName::Part).unwrap();
     for (name, value) in [
         (
@@ -612,12 +619,19 @@ fn the_building_tiles_snapshots() {
             egui::vec2(560.0, 500.0),
             "Panel Door",
         ),
+        (
+            "place-panel-vehicles.png",
+            egui::vec2(560.0, 500.0),
+            "Panel Door",
+        ),
     ] {
         let mut app = EditorApp::new(None);
         let shelf = if name.contains("parts") {
             Category::Parts
         } else if name.contains("lights") {
             Category::Lights
+        } else if name.contains("vehicles") {
+            Category::Vehicles
         } else {
             Category::Building
         };
@@ -692,7 +706,12 @@ fn place_panel_pictures() {
                 .frame(frame)
                 .show(ui, |ui| app.place_pane(ui));
             failed = items()
-                .filter(|item| item.plan.is_none() && item.part.is_none() && item.light.is_none())
+                .filter(|item| {
+                    item.plan.is_none()
+                        && item.part.is_none()
+                        && item.light.is_none()
+                        && item.vehicle.is_none()
+                })
                 .filter_map(|item| {
                     let why = app.asset_browser.piece_picture_failed(item.piece)?;
                     Some(format!("{}: {why}", item.piece))
@@ -704,6 +723,7 @@ fn place_panel_pictures() {
                         item.plan.is_none()
                             && item.part.is_none()
                             && item.light.is_none()
+                            && item.vehicle.is_none()
                             && app.asset_browser.piece_picture_failed(item.piece).is_none()
                             && app
                                 .asset_browser
@@ -730,4 +750,66 @@ fn place_panel_pictures() {
         recorder.save(&dir.join(format!("place-panel-{name}.png")), &[]);
         assert!(failed.is_empty(), "{failed:?}");
     }
+}
+
+#[test]
+fn a_vehicles_tile_places_a_drivable_car_where_clicked_facing_the_camera() {
+    let names: Vec<&str> = items()
+        .filter(|item| item.category == Category::Vehicles)
+        .map(|item| item.piece)
+        .collect();
+    assert_eq!(Category::ALL[3], Category::Vehicles);
+    assert_eq!(
+        names,
+        axcenity_procedural::vehicles::KINDS
+            .iter()
+            .map(|kind| format!("vehicle:{}", kind.name))
+            .collect::<Vec<_>>()
+    );
+    let folder = super::super::tests::copy_of_example("vehicle", "place-panel-vehicle");
+    let foot = Vec3::new(30.0, 0.0, -40.0);
+    let mut app = with_floor_pointing_at(EditorApp::new(Some(&folder)), foot);
+    let ctx = egui::Context::default();
+    app.arm_piece("vehicle:Sedan");
+    assert_eq!(app.armed_piece(), Some("vehicle:Sedan"));
+    app.update_place_ghost();
+    let ghost = app.viewport.ghost.ghost().expect("a ghost under the mouse");
+    assert!(ghost.verdict.fits());
+    assert!(!ghost.pieces.is_empty(), "a box the size of its body");
+    // Turned a quarter from facing the camera, then placed.
+    app.placing.as_mut().unwrap().turn = 90.0;
+    app.update_place_ghost();
+    let pose = app.placing.as_ref().unwrap().at.clone().unwrap();
+    app.place_armed_piece(&ctx);
+    assert_eq!(app.history.undo_label(), Some("Insert Sedan"));
+    let [car] = app.selection[..] else {
+        panic!("the new car is selected");
+    };
+    assert_eq!(app.world.get(car).unwrap().class(), ClassName::Model);
+    assert_eq!(app.place.recent, ["vehicle:Sedan"]);
+    // Its body over the spot clicked, turned as the ghost was.
+    let body = app.world.find_first_child(car, "Body").unwrap();
+    let get = |name| match app.world.get(body).unwrap().property(name) {
+        Some(Value::Vector3(v)) => *v,
+        other => panic!("{name}: {other:?}"),
+    };
+    let kind = super::super::place_vehicles::vehicle_of("vehicle:Sedan").unwrap();
+    let (middle, _) = super::super::place_vehicles::body_box(kind);
+    let at = get("Position");
+    let turn = axcenity_render::glam::DQuat::from_rotation_y(pose.yaw.to_radians());
+    let want = pose.foot + turn * DVec3::new(middle.x.into(), middle.y.into(), middle.z.into());
+    assert!(
+        (at.x as f64 - want.x).abs() < 0.05 && (at.z as f64 - want.z).abs() < 0.05,
+        "body at {at:?}, want {want:?}"
+    );
+    let yaw = axcenity_scene::rotation_from_orientation(get("Orientation"))
+        .to_euler(axcenity_render::glam::EulerRot::YXZ)
+        .0
+        .to_degrees() as f64;
+    assert!(
+        ((yaw - pose.yaw).rem_euclid(360.0) + 0.5) % 360.0 < 1.0,
+        "turned {yaw}, the ghost {}",
+        pose.yaw
+    );
+    assert!(app.placing.is_some(), "it stays armed for the next");
 }
