@@ -53,14 +53,14 @@ pub const HUMANOID_SOCKETS: [(&str, &str); 7] = [
     ("RightFootSocket", "RightFoot"),
 ];
 
-/// Its 95 starter animations (`HumanoidAnimations.glb`): the 84 takes of
+/// Its 96 starter animations (`HumanoidAnimations.glb`): the 84 takes of
 /// Quaternius's Universal Animation Library (CC0), baked onto this
 /// skeleton (`assets/characters/human/mocap.py`), its walk and jog again
 /// with root motion, a natural jump, fall and landing made from its own
 /// (`assets/characters/human/jump_natural.py`, 2026-12-25), its walk,
 /// jog and crouched walk played backward (`walk_back.py`, 2026-12-26),
-/// the stops from a jog (`jog_stop.py`) and a vault at a run (`vault.py`,
-/// 2026-12-29). `assets/characters/human/README.md` lists every step.
+/// the stops from a jog (`jog_stop.py`), a vault at a run (`vault.py`,
+/// 2026-12-29) and a roll out of a high landing (`land_roll.py`). `assets/characters/human/README.md` lists every step.
 pub static DEFAULT_HUMANOID_ANIMATIONS: &[u8] =
     include_bytes!("../../../assets/characters/human/HumanoidAnimations.glb");
 
@@ -135,7 +135,7 @@ const STUDS: f64 = axcenity_core::units::UNITS_PER_METRE;
 /// every other take of the file, so each can be played by name. A state
 /// whose take doesn't loop says where it goes when the take has played
 /// ([`End`]).
-const STATES: [State; 93] = {
+const STATES: [State; 94] = {
     use End::*;
     const fn s(name: &'static str, take: &'static str, speed: f64, end: End) -> State {
         State {
@@ -168,6 +168,10 @@ const STATES: [State; 93] = {
         // Over a wall at a run (2026-12-29): a speed vault, one hand on
         // the top, for the controller's course over it (`vault.py`).
         s("Vault", "Vault", 1.0, ReturnsToIdle),
+        // Down from high up at a run (`HardLandingHeight`, `LandingRoll`):
+        // the legs take the fall and it rolls on and up into the jog
+        // (`land_roll.py`, 2026-12-29).
+        s("LandRoll", "LandRoll", 1.0, ReturnsToIdle),
         s("Sit", "Sit", 1.0, Loops),
         s("Crouch", "Crouch", 1.0, Loops),
         s("CrouchWalk", "CrouchWalk", 1.0, Loops),
@@ -711,7 +715,7 @@ mod tests {
         );
         // Every take of the file can be played by a state, but the
         // versions with root motion (clips of a creator's own).
-        assert_eq!(takes.len(), 95);
+        assert_eq!(takes.len(), 96);
         let played: std::collections::BTreeSet<&str> =
             STATES.iter().map(|state| state.take).collect();
         let unplayed: Vec<&str> = takes
@@ -1118,6 +1122,7 @@ mod tests {
             "SlideStart",
             "Slide",
             "Vault",
+            "LandRoll",
         ] {
             let take = takes.iter().find(|take| take.name == name).unwrap();
             let bound = take.bind(rig);
@@ -1214,6 +1219,65 @@ mod tests {
             right.y < hips.y,
             "the right hand under the hips: {right} {hips}"
         );
+    }
+
+    /// The roll out of a high landing (`land_roll.py`, 2026-12-29) starts
+    /// on the landing just after its first pose, squats, puts the hands
+    /// down, goes over curled up (the hips above the head, the feet off the
+    /// floor) and ends on the jog where its left foot comes down ahead, so
+    /// it runs on; the head's top stays off the floor.
+    #[test]
+    fn the_landing_roll_goes_down_and_comes_up_running() {
+        let model = axcenity_assets::load_model(
+            DEFAULT_HUMANOID_MODEL,
+            Path::new(""),
+            axcenity_assets::ModelFormat::Gltf,
+        )
+        .unwrap();
+        let rig = model.rig.as_deref().unwrap();
+        let takes = axcenity_assets::load_takes(
+            DEFAULT_HUMANOID_ANIMATIONS,
+            axcenity_assets::ModelFormat::Gltf,
+        )
+        .unwrap();
+        let take = |name: &str| takes.iter().find(|take| take.name == name).unwrap();
+        let posed = |name: &str, at: f32| {
+            let take = take(name);
+            let mut pose = rig.rest_pose();
+            take.sample(at, &take.bind(rig), rig, &mut pose);
+            pose
+        };
+        let world =
+            |pose: &axcenity_assets::Pose, name: &str| rig.world(pose)[rig.bone(name).unwrap()];
+        let place = |pose: &axcenity_assets::Pose, name: &str| world(pose, name).w_axis.truncate();
+        let roll = take("LandRoll").duration;
+        assert!((0.7..0.9).contains(&roll), "{roll}");
+        for (ours, theirs) in [
+            (posed("LandRoll", 0.0), posed("Land", 0.03)),
+            (posed("LandRoll", roll), posed("Run", 0.0)),
+        ] {
+            for name in ["LeftFoot", "RightFoot", "LeftHand", "RightHand", "Head"] {
+                let off = place(&ours, name).distance(place(&theirs, name));
+                assert!(off < 0.03, "{name} is {off:.3} m off");
+            }
+        }
+        let ground = place(&posed("Idle", 0.0), "LeftFoot").y;
+        let (mut hands_down, mut over) = (false, false);
+        for step in 0..=80 {
+            let pose = posed("LandRoll", roll * step as f32 / 80.0);
+            let hand = place(&pose, "LeftHand").y.min(place(&pose, "RightHand").y);
+            hands_down |= hand < ground + 0.1;
+            let head = world(&pose, "Head");
+            over |= place(&pose, "Hips").y > head.w_axis.y + 0.3
+                && place(&pose, "LeftFoot").y.min(place(&pose, "RightFoot").y) > ground + 0.2;
+            let crown = head.w_axis.y + 0.2 * head.y_axis.y;
+            assert!(
+                crown > 0.0,
+                "the head's top {crown:.3} m into the floor at {step}"
+            );
+        }
+        assert!(hands_down, "the hands go down");
+        assert!(over, "it goes over");
     }
 
     #[test]
@@ -1376,7 +1440,7 @@ mod tests {
             let take = takes.iter().find(|take| take.name == name).unwrap();
             let bound = take.bind(rig);
             let (mut foot, mut reach, mut low, mut stray) = (f32::MIN, f32::MIN, f32::MAX, 0.0_f32);
-            for step in 0..=40 {
+            for step in 0..=80 {
                 let time = take.duration * step as f32 / 40.0;
                 let mut pose = rig.rest_pose();
                 take.sample(time, &bound, rig, &mut pose);

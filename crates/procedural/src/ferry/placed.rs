@@ -12,6 +12,8 @@ use axcenity_assets::Assets;
 use axcenity_core::{ClassName, InstanceId, Value, Vector3, World};
 use glam::{DQuat, DVec3, Vec3};
 
+use super::End;
+use super::run::{Ferries, Rig, Route, Shape, Timing, place};
 use crate::street_kit::{Fixture, m};
 use crate::{NEXT_MODEL, Outcome, add_result, rotation_from_orientation, vector3};
 
@@ -74,18 +76,32 @@ fn berth(world: &World, slip: InstanceId) -> Option<(DVec3, Vec3)> {
 /// metres.
 const APRON_ON_DECK: f64 = 0.6;
 
-/// The berth of the FerrySlip nearest `position`, if one is within
-/// [`DOCK_REACH`] (across the ground).
-fn nearest_berth(world: &World, position: DVec3) -> Option<(DVec3, Vec3)> {
+/// The FerrySlip nearest `position` whose berth is within
+/// [`DOCK_REACH`] (across the ground), and that berth.
+fn nearest_berth(world: &World, position: DVec3) -> Option<(InstanceId, DVec3, Vec3)> {
     let flat = |p: DVec3| p.with_y(0.0);
     world
         .all_below(world.workspace(), |class| class == ClassName::FerrySlip)
         .into_iter()
-        .filter_map(|slip| berth(world, slip))
-        .map(|(at, turn)| (flat(at).distance(flat(position)), at, turn))
+        .filter_map(|slip| berth(world, slip).map(|(at, turn)| (slip, at, turn)))
+        .map(|(slip, at, turn)| (flat(at).distance(flat(position)), slip, at, turn))
         .filter(|(away, ..)| *away <= DOCK_REACH)
         .min_by(|a, b| a.0.total_cmp(&b.0))
-        .map(|(_, at, turn)| (at, turn))
+        .map(|(_, slip, at, turn)| (slip, at, turn))
+}
+
+/// The FerrySlip a Ferry sails to (its `Destination`), if it's one in
+/// the world other than `from`.
+fn destination(world: &World, ferry: InstanceId, from: Option<InstanceId>) -> Option<InstanceId> {
+    let slip = world.get(ferry)?.property("Destination")?;
+    let Value::Instance(Some(slip)) = *slip else {
+        return None;
+    };
+    world
+        .get(slip)
+        .is_some_and(|i| i.class() == ClassName::FerrySlip)
+        .then_some(slip)
+        .filter(|&slip| Some(slip) != from)
 }
 
 /// The Ferry `id`: the car ferry, its keel `FERRY_DRAUGHT` under the
@@ -93,18 +109,62 @@ fn nearest_berth(world: &World, position: DVec3) -> Option<(DVec3, Vec3)> {
 /// Put within [`DOCK_REACH`] of a FerrySlip's berth, it lies there end on
 /// to the ramp, that end's ramp let down, so people and vehicles can go
 /// aboard over the apron.
-pub(crate) fn make_ferry(world: &mut World, assets: &Assets, id: InstanceId) -> Outcome {
+pub(crate) fn make_ferry(
+    world: &mut World,
+    assets: &Assets,
+    id: InstanceId,
+    ferries: &mut Ferries,
+) -> Outcome {
+    ferries.forget(id);
     let Some((position, orientation)) = placement(world, id) else {
         return (Vec::new(), Vec::new(), None);
     };
-    let (at, orientation, ferry) = match nearest_berth(world, position) {
-        Some((at, turn)) => (at, turn, super::docked_ferry([true, false])),
-        None => (position, orientation, super::car_ferry()),
+    let docked = nearest_berth(world, position);
+    let (at, orientation) = docked.map_or((position, orientation), |(_, at, turn)| (at, turn));
+    let water = |world: &World, p: DVec3| water_under(world, p).unwrap_or(p.y);
+    let to =
+        destination(world, id, docked.map(|(slip, ..)| slip)).and_then(|slip| berth(world, slip));
+    let Some((b_at, b_turn)) = to else {
+        let ferry = super::docked_ferry([docked.is_some(), false]);
+        // Its own origin is its keel's middle.
+        let keel = DVec3::new(at.x, water(world, at) - m(super::FERRY_DRAUGHT), at.z);
+        return put(world, assets, id, "Ferry", ferry, keel, orientation);
     };
-    // Its own origin is its keel's middle.
-    let water = water_under(world, at).unwrap_or(at.y);
-    let keel = DVec3::new(at.x, water - m(super::FERRY_DRAUGHT), at.z);
-    put(world, assets, id, "Ferry", ferry, keel, orientation)
+    // A ferry on its way: its ramps are parts of their own that swing.
+    let route = Route::new(
+        at,
+        turn(orientation) * DVec3::X,
+        b_at,
+        -(turn(b_turn) * DVec3::X),
+        [water(world, at), water(world, b_at)],
+    );
+    let mut made = (Vec::new(), Vec::new(), None);
+    let mut part = |world: &mut World, name: &str, fixture: Fixture| {
+        let (part, shape, model) = model_part(world, assets, id, name, fixture)?;
+        made.0.push(part);
+        made.1.push(model);
+        Some((part, shape))
+    };
+    let hull = part(world, "Ferry", super::ferry_with([End::Apart; 2]));
+    let ramps = [
+        part(world, "FerryRamp1", super::ferry_ramp()),
+        part(world, "FerryRamp2", super::ferry_ramp()),
+    ];
+    if let (Some(hull), [Some(r1), Some(r2)]) = (hull, ramps) {
+        let rig = Rig {
+            hull,
+            ramps: [r1, r2],
+            route,
+            docks: [docked.is_some(), true],
+            last: None,
+        };
+        // Where it stands until it sets off: at its first slip, the ramp
+        // there down.
+        let timing = Timing::of(0.0, 1.0, 0.0);
+        rig.show(world, &place(&rig.route, &timing, rig.docks, 0.0));
+        ferries.set(id, Some(rig));
+    }
+    made
 }
 
 /// The FerrySlip `id`: a slip whose ramp is hinged at its Position (the
@@ -134,34 +194,44 @@ fn put(
     origin: DVec3,
     orientation: Vec3,
 ) -> Outcome {
-    let Some(model) = fixture.model() else {
+    let Some((part, shape, model)) = model_part(world, assets, id, name, fixture) else {
         return (Vec::new(), Vec::new(), None);
     };
-    let rotation = turn(orientation);
-    let center = origin + rotation * Vec3::from(model.center).as_dvec3();
+    super::run::put(world, (part, shape), origin, turn(orientation));
+    (vec![part], vec![model], None)
+}
+
+/// `fixture` as one MeshPart named `name` in `id` (put anywhere), with
+/// its model's shape and the model's name.
+fn model_part(
+    world: &mut World,
+    assets: &Assets,
+    id: InstanceId,
+    name: &str,
+    fixture: Fixture,
+) -> Option<(InstanceId, Shape, String)> {
+    let model = fixture.model()?;
+    let shape = Shape {
+        center: Vec3::from(model.center),
+    };
     let size = Vec3::from(model.size);
     let model_id = format!(
         ":runtime/ferry{}.glb",
         NEXT_MODEL.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
     );
     assets.insert(&model_id, model);
-    let results = add_result(
+    let part = add_result(
         world,
         id,
         name,
         vec![
             ("Anchored", Value::Bool(true)),
             ("MeshId", Value::String(model_id.clone())),
-            ("Position", Value::Vector3(vector3(center.as_vec3()))),
-            (
-                "Orientation",
-                Value::Vector3(crate::orientation_from_rotation(rotation.as_quat())),
-            ),
             ("Size", Value::Vector3(vector3(size))),
             ("CanCollide", Value::Bool(true)),
         ],
-    );
-    (results.into_iter().collect(), vec![model_id], None)
+    )?;
+    Some((part, shape, model_id))
 }
 
 /// What a Ferry or FerrySlip is made from besides its own settings: the

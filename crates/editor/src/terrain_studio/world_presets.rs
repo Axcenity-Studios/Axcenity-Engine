@@ -10,7 +10,7 @@ use axcenity_project::WorldPreset;
 use super::biomes::{ALPINE, BEACH, BiomePreset, DESERT_DUNES, LOWLAND_FOREST, MEADOW};
 use super::grass::{GrassPreset, TUNDRA_GRASS};
 use super::land_pictures;
-use super::presets::{GRASS, GRAVEL, ROCK, Rule as LayerRule, SNOW};
+use super::presets::{GRASS, GRAVEL, ROCK, Rule as LayerRule, SAND, SNOW};
 use super::scatter::{CONIFERS, RulePreset, UNDERGROWTH};
 use super::*;
 
@@ -40,6 +40,9 @@ struct BuiltInWorld {
 /// biome's sparse tufts and pebbles on it (the engine shots of
 /// 2026-12-24 showed a paler band where the steep faces fell back to the
 /// landscape's own Dune Crest layer, and Paul wants no trees or bushes).
+/// A biome's ground only takes the bottom layer's place, and a layer with
+/// a rule still covers it, so the Desert world lays a plain sand under it
+/// ([`DESERT_UNDER`]) rather than the landscape's slope layers.
 const DUNE_SEA: BiomePreset = BiomePreset {
     low: 0.0,
     high: 1.0,
@@ -59,6 +62,17 @@ const JUNGLE: BiomePreset = BiomePreset {
     high: 0.7,
     moisture: (0.0, 1.0),
     ..LOWLAND_FOREST
+};
+
+/// The one layer under the Desert world's sand. The Desert Dunes
+/// landscape's Dune Crest (above 22 degrees) and, until 2026-12-29, Rock
+/// (above 34) covered the biome's sand wherever a brush or a road made it
+/// steep: brown and grey blotches with noisy edges beside every cut
+/// (Paul's dunes, 2026-12-29).
+const DESERT_UNDER: LayerPreset = LayerPreset {
+    rule: LayerRule::None,
+    ripples: Some(super::presets::DUNE_RIPPLES),
+    ..SAND
 };
 
 /// How thick the Desert world makes the Atmosphere's fog (`FogDensity`,
@@ -96,7 +110,7 @@ fn built_in_worlds() -> Vec<BuiltInWorld> {
             name: "Desert",
             description: tr_key("Dunes with scrub here and there"),
             landscape: Preset::DesertDunes,
-            layers: None,
+            layers: Some(vec![DESERT_UNDER]),
             biomes: &[DUNE_SEA],
             rules: &[],
             grass: None,

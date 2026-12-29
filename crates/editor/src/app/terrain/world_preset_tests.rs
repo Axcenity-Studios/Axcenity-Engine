@@ -227,3 +227,38 @@ fn the_desert_thins_the_haze_only_where_it_was_the_default() {
     );
     std::fs::remove_dir_all(folder).unwrap();
 }
+
+/// The Desert world is sand on every slope: a bank a brush or a road cut
+/// steeper than the dunes' own slip faces stays the biome's sand, never
+/// the darker Dune Crest (above 22 degrees) or grey Rock (above 34) that
+/// covered it in blotches until 2026-12-29 (Paul's dunes beside a road).
+#[test]
+fn the_desert_stays_sand_however_steep_the_ground_is_cut() {
+    let (mut app, folder, terrain) = app_with_terrain("desert-slopes");
+    let desert = app
+        .world_presets
+        .list
+        .iter()
+        .position(|world| world.name == "Desert")
+        .unwrap();
+    app.terrain_action(TerrainAction::ApplyWorldPreset(desert));
+    let layers = materials::layers(&app.world, terrain);
+    let names: Vec<&str> = layers
+        .iter()
+        .map(|&id| app.world.get(id).unwrap().name())
+        .collect();
+    let sand = names.iter().position(|&name| name == "Dune Sand").unwrap();
+    let rules = axcenity_terrain::materials::MaterialRules::of(&app.world, terrain);
+    for slope in [0.0, 15.0, 22.0, 28.0, 34.0, 40.0, 50.0, 60.0, 75.0] {
+        // Across the noise that moves the layers' edges.
+        for i in 0..100 {
+            let at = axcenity_render::glam::Vec2::new((i % 10) as f32 * 7.3, (i / 10) as f32 * 7.3);
+            let weights = rules.auto_weights(10.0, slope, at);
+            assert!(
+                weights[sand] > 0.99,
+                "{slope} degrees at {at}: {names:?} {weights:?}"
+            );
+        }
+    }
+    std::fs::remove_dir_all(folder).unwrap();
+}

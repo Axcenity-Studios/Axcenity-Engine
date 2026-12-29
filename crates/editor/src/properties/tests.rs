@@ -2241,6 +2241,12 @@ mod vehicle_controller_and_ui_tests {
             .set_property(controller, "RunSlide", Value::Bool(true))
             .unwrap();
         assert!(!hidden(&world, "SlideFriction"));
+        // A landing roll shows once it lands hard.
+        assert!(hidden(&world, "LandingRoll") && !hidden(&world, "HardLandingHeight"));
+        world
+            .set_property(controller, "HardLandingHeight", Value::Number(6.0))
+            .unwrap();
+        assert!(!hidden(&world, "LandingRoll"));
     }
 
     /// A UI element's transparencies are scrub boxes in percent (no
