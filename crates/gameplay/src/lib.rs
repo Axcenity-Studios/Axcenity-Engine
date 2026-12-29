@@ -30,6 +30,7 @@ pub mod ability;
 mod ability_system;
 mod character_system;
 pub mod combat;
+mod combat_feel;
 mod combat_system;
 pub mod condition;
 mod debris;
