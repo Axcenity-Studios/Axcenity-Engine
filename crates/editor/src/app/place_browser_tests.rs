@@ -726,9 +726,12 @@ fn place_panel_pictures() {
         let _ = std::fs::remove_dir_all(&project);
         std::fs::rename(&copy, &project).expect("the copy moves");
     }
-    // The street pieces by group (the Building tiles are drawings of
-    // their own: `the_building_tiles_snapshots`).
+    // The vehicles, the lamps and the street pieces by group (the
+    // Building tiles are drawings of their own:
+    // `the_building_tiles_snapshots`).
     for (name, shelf, width, height) in [
+        ("vehicles", Category::Vehicles, 560.0, 500.0),
+        ("lamps", Category::Lights, 560.0, 900.0),
         ("wide", Category::Roads, 560.0, 3300.0),
         ("narrow", Category::Roads, 270.0, 4000.0),
         ("trains", Category::Trains, 560.0, 700.0),
@@ -754,10 +757,10 @@ fn place_panel_pictures() {
                 .show(ui, |ui| app.place_pane(ui));
             failed = items()
                 .filter(|item| {
-                    item.plan.is_none()
+                    item.category == shelf
+                        && item.plan.is_none()
                         && item.part.is_none()
                         && item.light.is_none()
-                        && item.vehicle.is_none()
                 })
                 .filter_map(|item| {
                     let why = app.asset_browser.piece_picture_failed(item.piece)?;
@@ -767,10 +770,10 @@ fn place_panel_pictures() {
             waiting.set(
                 items()
                     .filter(|item| {
-                        item.plan.is_none()
+                        item.category == shelf
+                            && item.plan.is_none()
                             && item.part.is_none()
                             && item.light.is_none()
-                            && item.vehicle.is_none()
                             && app.asset_browser.piece_picture_failed(item.piece).is_none()
                             && app
                                 .asset_browser
