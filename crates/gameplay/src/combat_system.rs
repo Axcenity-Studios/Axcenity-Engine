@@ -1416,7 +1416,8 @@ impl State {
     }
 
     /// Keeps a fighter's clips, move request and properties in step with
-    /// its phase.
+    /// its phase. `square` is the opponent it squares up to.
+    #[allow(clippy::too_many_arguments)]
     fn sync_run(
         &mut self,
         world: &mut World,

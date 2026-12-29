@@ -315,7 +315,10 @@ fn a_lunge_stops_where_it_points_with_momentum_on() {
     );
     run(&mut world, &mut controllers, MoveInput::default(), 30);
     let at = pos(&world, body);
-    assert!((at.z + 1.3).abs() < 0.15, "it ran on past the lunge: {at:?}");
+    assert!(
+        (at.z + 1.3).abs() < 0.15,
+        "it ran on past the lunge: {at:?}"
+    );
 }
 
 #[test]

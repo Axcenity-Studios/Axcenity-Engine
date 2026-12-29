@@ -1459,7 +1459,10 @@ mod tests {
                 for side in ["Left", "Right"] {
                     let foot = place(&pose, &format!("{side}Foot"));
                     let still = foot.distance(place(&first, &format!("{side}Foot")));
-                    assert!(still < 0.005, "{name} at {step}: the {side} foot slides {still:.3} m");
+                    assert!(
+                        still < 0.005,
+                        "{name} at {step}: the {side} foot slides {still:.3} m"
+                    );
                     let hand = place(&pose, &format!("{side}Hand"));
                     assert!(
                         hand.y > head.y - 0.25 && hand.z > head.z + 0.05,
@@ -1517,11 +1520,17 @@ mod tests {
                 let pose = posed(name, at);
                 for bone in ["LeftHand", "RightHand", "Hips", "Head"] {
                     let off = place(&pose, bone).distance(place(&stance, bone));
-                    assert!(off < 0.01, "{name} at {at}: {bone} {off:.3} m from the stance");
+                    assert!(
+                        off < 0.01,
+                        "{name} at {at}: {bone} {off:.3} m from the stance"
+                    );
                 }
             }
             let (_, start, end) = HIT_WINDOWS.iter().find(|(take, ..)| *take == name).unwrap();
-            assert!((*start..*end).contains(&f64::from(impact)), "{name}: window");
+            assert!(
+                (*start..*end).contains(&f64::from(impact)),
+                "{name}: window"
+            );
             let hit = posed(name, impact);
             let (shoulder, elbow, fist) = (
                 place(&hit, &format!("{side}UpperArm")),
@@ -1539,13 +1548,19 @@ mod tests {
                 assert!(elbow.y > shoulder.y - 0.05, "{name}: the elbow is down");
                 assert!(fist.z > 0.5, "{name}: the fist at {fist:?}");
                 let cocked = place(&posed(name, 0.12), &format!("{side}Hand"));
-                assert!(cocked.x < -0.3 && fist.x > -0.05, "{name}: across {cocked:?} -> {fist:?}");
+                assert!(
+                    cocked.x < -0.3 && fist.x > -0.05,
+                    "{name}: across {cocked:?} -> {fist:?}"
+                );
             } else {
                 assert!(bend > 160.0, "{name}: the arm is bent {bend:.0} deg");
                 assert!(fist.z > 0.6, "{name}: the fist at {fist:?}");
             }
             let heel = place(&hit, "RightFoot").y - place(&stance, "RightFoot").y;
-            assert!(heel > 0.015, "{name}: the rear heel stays down ({heel:.3} m)");
+            assert!(
+                heel > 0.015,
+                "{name}: the rear heel stays down ({heel:.3} m)"
+            );
             let lead = place(&hit, "LeftFoot").distance(place(&stance, "LeftFoot"));
             assert!(lead < 0.01, "{name}: the lead foot slides {lead:.3} m");
         }
@@ -1584,12 +1599,21 @@ mod tests {
         for at in [0.0, charge] {
             let off = place(&posed("ShoulderCharge", at), "LeftHand")
                 .distance(place(&stance, "LeftHand"));
-            assert!(off < 0.01, "the charge at {at} isn't in the stance: {off:.3} m");
+            assert!(
+                off < 0.01,
+                "the charge at {at} isn't in the stance: {off:.3} m"
+            );
         }
         let hit = posed("ShoulderCharge", 0.32);
         let (shoulder, head) = (place(&hit, "LeftUpperArm"), place(&hit, "Head"));
-        assert!(shoulder.z > head.z + 0.05, "the shoulder leads: {shoulder:?}, head {head:?}");
-        assert!(head.x < shoulder.x - 0.08, "the head is to the side: {head:?}");
+        assert!(
+            shoulder.z > head.z + 0.05,
+            "the shoulder leads: {shoulder:?}, head {head:?}"
+        );
+        assert!(
+            head.x < shoulder.x - 0.08,
+            "the head is to the side: {head:?}"
+        );
         assert!(
             shoulder.z > place(&stance, "LeftUpperArm").z + 0.25,
             "the shoulder drives in: {shoulder:?}"
@@ -1605,7 +1629,10 @@ mod tests {
         let (end, up) = (posed("KnockedDown", down), posed("GetUp", 0.0));
         for bone in ["Hips", "Head", "LeftHand", "LeftFoot"] {
             let off = place(&end, bone).distance(place(&up, bone));
-            assert!(off < 0.05, "knocked down doesn't end as GetUp starts: {bone} {off:.3} m");
+            assert!(
+                off < 0.05,
+                "knocked down doesn't end as GetUp starts: {bone} {off:.3} m"
+            );
         }
         assert!(place(&end, "Head").y < 0.3, "it ends lying down");
     }

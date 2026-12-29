@@ -2220,7 +2220,10 @@ fn wish(yaw: f32, input: MoveInput, distance: f32) -> (f32, f32) {
 /// Hand Combat sample's opponent walked backwards, and one squaring up to
 /// someone turned its back on them (2026-12-29).
 fn facing_base(world: &World, first: InstanceId, now: f32) -> f32 {
-    if world.get(first).is_some_and(|part| part.name() == "HumanoidRootPart") {
+    if world
+        .get(first)
+        .is_some_and(|part| part.name() == "HumanoidRootPart")
+    {
         0.0
     } else {
         now

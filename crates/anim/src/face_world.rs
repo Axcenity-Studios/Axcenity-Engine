@@ -520,7 +520,9 @@ pub(crate) fn look_point(
                 // looked down at the other's belt.
                 .or_else(|| {
                     world.descendants_iter(target).find(|&part| {
-                        world.get(part).is_some_and(|p| p.class() == ClassName::MeshPart)
+                        world
+                            .get(part)
+                            .is_some_and(|p| p.class() == ClassName::MeshPart)
                             && crate::animators::mesh_model(world, assets, part)
                                 .is_some_and(|model| model.rig.is_some())
                     })
