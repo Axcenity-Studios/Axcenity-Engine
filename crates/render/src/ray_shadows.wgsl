@@ -39,6 +39,10 @@ struct RayShadows {
     // turn (`air_shift`; `Fog.dust_count.z`), w: the share of a deciduous
     // tree's leaves fallen (`casts_on_this_ray`).
     lamp: vec4<f32>,
+    // The fog's air (`cs_air`): x: 1 to leave out rays behind the surfaces
+    // the camera sees, y: how far away a cell must start to trace one of
+    // its points a frame, in turn (0: none do; `AirRays`).
+    air: vec4<f32>,
 }
 
 @group(0) @binding(0) var scene: acceleration_structure;
@@ -743,9 +747,15 @@ fn cs_air(@builtin(global_invocation_id) id: vec3<u32>) {
     let shift = air_shift(id, u32(rays.lamp.z));
     let size = vec2<f32>(rays.size.xy);
     let last = vec2<i32>(rays.size.xy) - 1;
+    // Far cells may take turns: one of their points a frame, the next one
+    // the frame after, for the fog's history to average (`AirRays`).
+    let in_turn = rays.air.y > 0.0 && near >= rays.air.y;
+    let first = select(0u, u32(rays.lamp.z) % AIR_SAMPLES, in_turn);
+    let count = select(AIR_SAMPLES, 1u, in_turn);
     var lit = 0.0;
     var traced = 0.0;
-    for (var k = 0u; k < AIR_SAMPLES; k++) {
+    for (var n = 0u; n < count; n++) {
+        let k = (first + n) % AIR_SAMPLES;
         let point = fract(AIR_POINTS[k] + shift);
         let uv = (vec2<f32>(id.xy) + point.xy) / vec2<f32>(AIR_GRID.xy);
         let along = mix(near, far, point.z);
@@ -753,12 +763,12 @@ fn cs_air(@builtin(global_invocation_id) id: vec3<u32>) {
         // the screen: its ray is left out, unless the whole cell is (in a
         // forest or a street, most of the grid's far slices).
         let surface = world_at(clamp(vec2<i32>(uv * size), vec2<i32>(0), last));
-        let hidden = surface.w > 0.0
+        let hidden = rays.air.x > 0.0 && surface.w > 0.0
             && along > distance(surface.xyz, rays.camera.xyz) * AIR_HIDDEN_PAST + 0.5;
         // A cell wholly behind the surfaces still has one ray, from its
         // last point: the pixels between those sampled may see further (a
         // gap in a canopy), and the fog filters it with the cells in front.
-        if hidden && (traced > 0.0 || k + 1u < AIR_SAMPLES) {
+        if hidden && (traced > 0.0 || n + 1u < count) {
             continue;
         }
         traced += 1.0;
