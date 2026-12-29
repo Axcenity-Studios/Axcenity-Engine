@@ -2298,11 +2298,17 @@ impl EditorApp {
             crate::viewport::floor_plan::PlanTool::Roof,
         ] {
             let label = tool.label();
+            // Its step's name too ("Doors & Windows"), so a search finds
+            // the tool by what it's for; not "Roof", which is the Roof
+            // command's own name (Skylight came first for "roof").
+            let step = super::floor_plan_panel::Step::of_tool(tool)
+                .filter(|&step| step != super::floor_plan_panel::Step::Roof)
+                .map_or("", |step| step.label());
             add(
                 Command::PlanTool(tool),
                 label,
                 &ribbon("Architecture"),
-                &[label, "Floor plan", "Architecture", "Building"],
+                &[label, step, "Floor plan", "Architecture", "Building"],
                 None,
                 when(editing, tr_key("Open a project, and press Stop to edit.")),
             );
@@ -2311,12 +2317,9 @@ impl EditorApp {
             Command::AddPlanRoof,
             "Roof",
             &ribbon("Architecture"),
-            &["Add Roof", "Floor plan roof", "Architecture"],
+            &["Add Roof", "Floor plan roof", "Architecture", "Building"],
             None,
-            when(
-                self.floor_plan_editing().is_some(),
-                "Select a floor plan, or anything in one, first.",
-            ),
+            when(editing, tr_key("Open a project, and press Stop to edit.")),
         );
         add(
             Command::InsertControls,
@@ -2698,11 +2701,7 @@ impl EditorApp {
             }
             Command::Scatter => self.open_scatter(),
             Command::PlanTool(tool) if !playing => self.pick_plan_tool(tool),
-            Command::AddPlanRoof if !playing => {
-                if let Some(plan) = self.floor_plan_editing() {
-                    self.add_plan_roof(plan);
-                }
-            }
+            Command::AddPlanRoof if !playing => self.search_roof(ctx),
             Command::TerrainTool(tool) if !playing => self.pick_terrain_tool(tool),
             Command::PluginButton { plugin, button } if !playing => {
                 self.click_plugin_button(plugin, button);
