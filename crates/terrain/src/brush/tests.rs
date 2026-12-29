@@ -755,6 +755,61 @@ fn the_grass_brush_paints_replaces_and_erases_one_type() {
     assert!(!data.has_grass());
 }
 
+/// Thinning takes away grass of every type (also grass no brush painted)
+/// down to what it leaves, brings it back, and painting or erasing every
+/// type takes part in it.
+#[test]
+fn thinning_takes_away_any_grass_and_painting_brings_it_back() {
+    let (mut data, placement) = flat(0.2);
+    let brush = Brush {
+        radius: 6.0,
+        falloff: 0.0,
+        strength: 1.0,
+        ..Brush::default()
+    };
+    let middle = Vec3::new(0.0, 20.0, 0.0);
+    let heights = data.heights().to_vec();
+    // Bringing back grass on a terrain nothing thinned changes nothing.
+    let back = Operation::Thin { leave: 1.0 };
+    assert!(apply(&mut data, &placement, &brush, &back, middle).is_empty());
+    assert!(data.thinned().is_empty());
+    let half = Operation::Thin { leave: 0.5 };
+    assert!(!apply(&mut data, &placement, &brush, &half, middle).is_empty());
+    assert_eq!(data.heights(), heights.as_slice());
+    assert!((data.thinned_at(32, 32) - 0.5).abs() < 0.01);
+    assert_eq!(data.thinned_at(2, 2), 0.0, "outside the brush");
+    // Thinning again to the same share changes nothing.
+    assert!(apply(&mut data, &placement, &brush, &half, middle).is_empty());
+    let remove = Operation::Thin { leave: 0.0 };
+    apply(&mut data, &placement, &brush, &remove, middle);
+    assert_eq!(data.thinned_at(32, 32), 1.0);
+    // Painting a type there brings all the grass back.
+    let lawn = Operation::Grass {
+        slot: 0,
+        erase: false,
+        all: false,
+    };
+    apply(&mut data, &placement, &brush, &lawn, middle);
+    assert_eq!(data.thinned_at(32, 32), 0.0);
+    // Erasing one type leaves the rest; erasing every type takes all.
+    let erase_one = Operation::Grass {
+        slot: 0,
+        erase: true,
+        all: false,
+    };
+    apply(&mut data, &placement, &brush, &erase_one, middle);
+    assert_eq!(data.thinned_at(32, 32), 0.0);
+    let erase_all = Operation::Grass {
+        slot: 0,
+        erase: true,
+        all: true,
+    };
+    apply(&mut data, &placement, &brush, &erase_all, middle);
+    assert_eq!(data.thinned_at(32, 32), 1.0);
+    apply(&mut data, &placement, &brush, &back, middle);
+    assert!(!data.has_thinned());
+}
+
 #[test]
 fn a_light_grass_brush_blends_and_keeps_the_total_within_the_ground() {
     let mut sample = [0u8; axcenity_core::MAX_GRASS_TYPES];

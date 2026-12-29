@@ -296,6 +296,31 @@ fn a_line_takes_its_stops_names_from_their_stations_and_finds_its_route() {
 }
 
 #[test]
+fn stops_at_station_objects_take_their_names_platforms_and_places() {
+    let mut world = World::new();
+    let workspace = world.workspace();
+    let track = railway(&mut world, &[(0.0, 0.0), (2000.0, 0.0)], None);
+    // Two Stations on the one railway, as the Transit panel's clicks make.
+    let elm = crate::rail::station::station_at(&mut world, track, 300.0, "Elm Park");
+    crate::rail::station::station_at(&mut world, track, 1500.0, "Harbor Point");
+    let line = world.create(ClassName::TransitLine).unwrap();
+    world.set_parent(line, Some(workspace)).unwrap();
+    // One stop names its Station; the other is only near the second.
+    let first = stop(&mut world, line, 0.0, 0.0, "");
+    set(&mut world, first, "Station", Value::Instance(Some(elm)));
+    stop(&mut world, line, 1520.0, 20.0, "");
+    let found = line_route(&world, line);
+    assert!(found.problems.is_empty(), "{:?}", found.problems);
+    let names: Vec<&str> = found.stops.iter().map(|s| s.name.as_str()).collect();
+    assert_eq!(names, ["Elm Park", "Harbor Point"]);
+    let out = &found.route.unwrap().legs[0];
+    // Each stop is its station's middle, doors open both sides.
+    let span = out.stops[1].along - out.stops[0].along;
+    assert!((span - 1200.0).abs() < 5.0, "{span}");
+    assert!(out.stops.iter().all(|s| s.left_doors && s.right_doors));
+}
+
+#[test]
 fn a_line_says_in_words_what_keeps_it_from_running() {
     let mut world = World::new();
     let workspace = world.workspace();
@@ -334,4 +359,46 @@ fn a_line_says_in_words_what_keeps_it_from_running() {
             .text
             .starts_with("Nowhere isn't at a railway")
     );
+}
+
+#[test]
+fn a_click_calls_at_a_station_puts_a_new_one_or_says_why_not() {
+    use crate::rail::station::TooClose;
+    let mut world = World::new();
+    let track = railway(&mut world, &[(0.0, 0.0), (3000.0, 0.0)], None);
+    let elm = crate::rail::station::station_at(&mut world, track, 1000.0, "Elm Park");
+    // On Elm Park's platforms: call there.
+    match station_click(&world, DVec3::new(1010.0, 0.0, 5.0)) {
+        Some(StationClick::At(s)) => assert_eq!(s.id, elm),
+        other => panic!("{other:?}"),
+    }
+    // Well clear of it: a new one, its platforms round the click.
+    match station_click(&world, DVec3::new(2000.0, 0.0, -5.0)) {
+        Some(StationClick::New {
+            railway,
+            along,
+            footprint,
+        }) => {
+            assert_eq!(railway, track);
+            assert!((along - 2000.0).abs() < 1.0, "{along}");
+            assert!(footprint.from < along && along < footprint.to);
+            assert!(!footprint.outline.is_empty());
+        }
+        other => panic!("{other:?}"),
+    }
+    // Just past Elm Park's end: too near it.
+    let near = station_click(
+        &world,
+        DVec3::new(1000.0 + 140.0 / 0.35 / 2.0 + 20.0, 0.0, 0.0),
+    );
+    assert!(
+        matches!(
+            &near,
+            Some(StationClick::Blocked { why: TooClose::NearStation { .. }, outline })
+                if !outline.is_empty()
+        ),
+        "{near:?}"
+    );
+    // Far from any railway: nothing.
+    assert_eq!(station_click(&world, DVec3::new(500.0, 0.0, 900.0)), None);
 }

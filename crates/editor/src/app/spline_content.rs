@@ -41,6 +41,7 @@ impl EditorApp {
             generators.run_signals(world, axcenity_procedural::signal_clock(), false);
             // Trains stand where they were put until Play.
             generators.run_trains(world, axcenity_procedural::signal_clock(), false, false);
+            generators.run_ferries(world, axcenity_procedural::signal_clock(), false, false);
             // Arrival boards say how often trains come until Play.
             generators.run_transit(world, axcenity_procedural::signal_clock(), false);
             problems

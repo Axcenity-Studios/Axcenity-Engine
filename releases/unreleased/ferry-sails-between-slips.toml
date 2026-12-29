@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "terrain"
+title = "Ferries sail between slips"
+details = "Give a Ferry a Destination slip and in a game it sails there and back for good on a timetable (Speed, Stop time), lowering its ramp at each slip. People and parked cars on it ride along, and people can walk off at the other end."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

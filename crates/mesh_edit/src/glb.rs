@@ -276,7 +276,21 @@ pub fn write_objects_glb(
     objects: &[(String, Vec<Primitive>)],
     maps: &[(String, MaterialMaps)],
 ) -> Vec<u8> {
-    let mut file = File::default();
+    write_objects_glb_by(objects, maps, GENERATOR)
+}
+
+/// [`write_objects_glb`], naming `generator` as what wrote the file (glTF's
+/// `asset.generator`), such as the tree generator with its version, so a
+/// reader can tell a file an older one wrote.
+pub fn write_objects_glb_by(
+    objects: &[(String, Vec<Primitive>)],
+    maps: &[(String, MaterialMaps)],
+    generator: &str,
+) -> Vec<u8> {
+    let mut file = File {
+        generator: Some(generator.to_owned()),
+        ..File::default()
+    };
     let mut material_of: HashMap<String, usize> = HashMap::new();
     let mut nodes = Vec::new();
     let mut meshes = Vec::new();
@@ -407,9 +421,15 @@ pub(crate) fn plain_material() -> GlbMaterial {
     }
 }
 
+/// What a file names as its writer (glTF's `asset.generator`) unless it's
+/// given another ([`write_objects_glb_by`]).
+pub const GENERATOR: &str = "Axcenity Engine";
+
 /// The glTF document being built, and its binary data.
 #[derive(Default)]
 pub(crate) struct File {
+    /// Its `asset.generator`, when not [`GENERATOR`].
+    generator: Option<String>,
     bin: Vec<u8>,
     buffer_views: Vec<Value>,
     accessors: Vec<Value>,
@@ -818,8 +838,9 @@ impl File {
         roots: Vec<usize>,
         skins: Vec<Value>,
     ) -> Vec<u8> {
+        let generator = self.generator.as_deref().unwrap_or(GENERATOR);
         let mut root = json!({
-            "asset": { "version": "2.0", "generator": "Axcenity Engine" },
+            "asset": { "version": "2.0", "generator": generator },
             "scene": 0,
             "scenes": [{ "nodes": roots }],
             "nodes": nodes,

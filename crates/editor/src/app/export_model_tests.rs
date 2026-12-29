@@ -274,7 +274,9 @@ fn the_export_window_opens_in_front_of_the_floor_plan_panel() {
     app.selected = Some(plan);
     let ctx = crate::theme::test_context();
     let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1600.0, 1000.0));
-    let viewport = egui::Rect::from_min_size(egui::pos2(0.0, 150.0), egui::vec2(1250.0, 650.0));
+    // The panel sits at the view's top left, so the view starts left of the
+    // screen's middle, where the window opens, for the two to overlap.
+    let viewport = egui::Rect::from_min_size(egui::pos2(450.0, 300.0), egui::vec2(1100.0, 650.0));
     let frame = |app: &mut EditorApp| {
         let input = egui::RawInput {
             screen_rect: Some(screen),

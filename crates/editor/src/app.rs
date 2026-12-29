@@ -196,6 +196,10 @@ mod new_railings;
 mod stair_handles;
 mod plan_elevations;
 mod plan_ghost;
+mod place_building;
+mod place_lights;
+mod place_vehicles;
+mod place_parts;
 mod place_browser;
 mod plan_gutters;
 mod plan_gutter_pieces;
@@ -238,7 +242,9 @@ mod toolbox;
 mod tree_ops;
 mod trees;
 mod utility_line;
+mod transit_ferry;
 mod transit_lines;
+mod transit_steps;
 mod transit_voices;
 mod vehicles;
 mod wall_finishes;
@@ -257,6 +263,7 @@ pub(crate) use breakable::{already_breakable, can_make_breakable};
 pub(crate) use fit_to_face::prefab_fits;
 pub(crate) use roads::{preset_hint as road_preset_hint, preset_label as road_preset_label};
 pub(crate) use version_history::local_when;
+mod scene_pill;
 mod viewport_bar;
 mod wake_log;
 pub(crate) mod wear_decals;
@@ -619,6 +626,8 @@ pub struct EditorApp {
     /// Your own floor plan presets and the tools' picks of them
     /// (`app/plan_presets.rs`).
     plan_presets: plan_presets::PlanPresets,
+    /// The look new doors and windows take, picked in the Place panel.
+    new_looks: place_building::NewLooks,
     /// Play starts in the start level, whichever level is open (the Levels
     /// panel's Play from Start Level).
     play_from_start: bool,
@@ -692,6 +701,8 @@ pub struct EditorApp {
     /// The road the Draw Road tool is laying as it's drawn (its
     /// TerrainPath), while more legs may come.
     laying_road: Option<InstanceId>,
+    /// Where the drawing laying it began, and the road it carries on.
+    laying_run: Option<roads::LayingRun>,
     /// When the road tool's ghost was last made (`app/road_ghost.rs`).
     road_ghost_pace: road_ghost::RoadGhostPace,
     /// The options the next road is drawn with (the Roads panel).
@@ -783,6 +794,9 @@ pub struct EditorApp {
     start: StartScreen,
     /// The project's picture being drawn on its thread, if one was asked for.
     thumbnail: Option<crate::thumbnail::PictureJob>,
+    /// The project's built-in trees being brought up to date on their
+    /// thread, if they are (`trees::refresh_old_trees`).
+    tree_refresh: Option<std::sync::mpsc::Receiver<trees::TreeRefresh>>,
     /// Set when a thumbnail should be taken at the end of this frame. True
     /// inside means the project closes once it's saved.
     thumbnail_wanted: Option<bool>,
@@ -1045,10 +1059,11 @@ struct RibbonClicks {
     flip: Option<flip::FlipAxis>,
     /// Build ▸ Sketch ▸ Guides: a guide tool picked.
     guide: Option<crate::viewport::guide_tool::GuideToolKind>,
-    /// World ▸ Terrain ▸ Road: a kind of road to draw picked.
+    /// Transport ▸ Roads ▸ Road (or Trains ▸ Railway, Metro ▸ Metro
+    /// track): a kind of road to draw picked.
     road: Option<axcenity_procedural::PathPreset>,
-    /// Terrain ▸ Street kit: the Place panel opened on the street pieces.
-    street_kit: bool,
+    /// Transport ▸ a tab's pieces: the Place panel opened on this shelf.
+    place: Option<place_browser::Shelf>,
     /// Build ▸ Sketch ▸ Guides ▸ Delete All Guides.
     delete_guides: bool,
     /// Shape ▸ Measure ▸ Measure.
@@ -1068,10 +1083,16 @@ struct RibbonClicks {
     import: bool,
     /// Shape ▸ Constraints ▸ Weld.
     weld: bool,
-    /// World ▸ Vehicle ▸ Make Selected Model Drivable.
+    /// Transport ▸ Vehicles ▸ Make Drivable.
     make_drivable: Option<InstanceId>,
-    /// World ▸ Vehicle ▸ a built-in vehicle, by name.
+    /// Transport ▸ Buses ▸ City Bus: a built-in vehicle, by name.
     vehicle_kind: Option<&'static str>,
+    /// Transport ▸ Trains or Metro ▸ a new line of that kind.
+    transit_line: Option<axcenity_procedural::transit::Mode>,
+    /// Transport ▸ Metro ▸ Metro train.
+    metro_train: bool,
+    /// Transport ▸ Ferries ▸ Ferry route.
+    ferry_route: bool,
     /// Shape ▸ Combine: Union, Negate, Intersect or Separate.
     solid: Option<crate::app::solid::SolidAction>,
     /// Shape ▸ Constraints ▸ Constraint: the joint picked, or `Some(None)`
@@ -1653,6 +1674,7 @@ impl EditorApp {
             confirm_sky: None,
             levels_panel: Default::default(),
             plan_presets: Default::default(),
+            new_looks: Default::default(),
             play_from_start: false,
             stale_light_probes: None,
             bake_probes_asked: false,
@@ -1680,6 +1702,7 @@ impl EditorApp {
             utility_line: None,
             transit: transit_lines::TransitLines::default(),
             laying_road: None,
+            laying_run: None,
             road_ghost_pace: Default::default(),
             road_options: road_panel::RoadOptions::default(),
             picked_junction: None,
@@ -1721,6 +1744,7 @@ impl EditorApp {
             openers: openers::Openers::default(),
             start: StartScreen::default(),
             thumbnail: None,
+            tree_refresh: None,
             thumbnail_wanted: None,
             panorama: Default::default(),
             photo_match: Default::default(),
@@ -2661,6 +2685,7 @@ impl EditorApp {
             );
         }
         self.finish_thumbnail(ctx);
+        self.follow_tree_refresh();
         self.finish_panorama(ctx);
         // Taken from the input before the viewport sees it, so the S doesn't
         // also fly the camera backward.
@@ -3115,6 +3140,10 @@ impl EditorApp {
             self.aim_light(aim);
             ctx.request_repaint();
         }
+        if let Some(pick) = output.grass.take() {
+            self.grass_picked(pick);
+            ctx.request_repaint();
+        }
         if let Some(action) = output.wind.take() {
             self.wind_dial_action(action);
             ctx.request_repaint();
@@ -3530,6 +3559,10 @@ mod road_structures_project_tests;
 #[cfg(test)]
 mod road_ghost_tests;
 #[cfg(test)]
+mod road_join_tests;
+#[cfg(test)]
+mod road_kinds_ground_tests;
+#[cfg(test)]
 mod road_lift_tests;
 #[cfg(test)]
 mod road_pick_tests;
@@ -3561,6 +3594,8 @@ mod street_kit_tests;
 mod utility_line_tests;
 #[cfg(test)]
 mod transit_lines_tests;
+#[cfg(test)]
+mod transit_ferry_tests;
 #[cfg(test)]
 mod style_picture_tests;
 #[cfg(test)]

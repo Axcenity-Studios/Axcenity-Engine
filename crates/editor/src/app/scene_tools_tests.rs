@@ -1,6 +1,7 @@
 //! World tools while the Scene isn't shown (design system V4): their
-//! ribbon buttons are greyed out and their keys do nothing, and both work
-//! again once the Scene shows, beside the tab that hid it or in front.
+//! buttons on the Scene View's bar go with it and their keys do nothing,
+//! and both work again once the Scene shows, beside the tab that hid it or
+//! in front.
 
 use super::tests::example;
 use super::*;
@@ -36,10 +37,42 @@ fn key(key: egui::Key) -> Vec<egui::Event> {
         .into()
 }
 
-/// Whether the ribbon's Move button can be pressed, from AccessKit.
+/// Whether the Scene View bar's Move button can be pressed, from
+/// AccessKit. Without a GPU the Scene pane draws no bar, so this draws it
+/// over the Scene's place when the Scene shows, as the pane would; a
+/// hidden Scene has no bar, so no Move to press.
 fn move_button_enabled(app: &mut EditorApp, ctx: &egui::Context) -> bool {
     ctx.enable_accesskit();
-    let output = frame(app, ctx, Vec::new());
+    let input = || egui::RawInput {
+        screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, SIZE)),
+        ..Default::default()
+    };
+    // Twice: a bar's first frame only measures it, its buttons greyed.
+    let draw = |app: &mut EditorApp| {
+        crate::theme::run(ctx, input(), |ui| {
+            app.frame(ui, None);
+            let ctx = ui.ctx().clone();
+            let scene = app
+                .layout
+                .dock
+                .iter_leaves()
+                .find(|(_, leaf)| leaf.tabs.contains(&Pane::Scene))
+                .map(|(_, leaf)| leaf.viewport);
+            if let Some(scene) = scene
+                && app.scene_shown(&ctx)
+            {
+                app.viewport_bar(
+                    &ctx,
+                    scene,
+                    egui::Order::Middle,
+                    None,
+                    std::time::Duration::ZERO,
+                );
+            }
+        })
+    };
+    draw(app);
+    let output = draw(app);
     let update = output
         .platform_output
         .accesskit_update
@@ -52,8 +85,7 @@ fn move_button_enabled(app: &mut EditorApp, ctx: &egui::Context) -> bool {
                 && node.label().is_some_and(|label| label.ends_with("Move"))
         })
         .collect();
-    assert!(!buttons.is_empty(), "the ribbon has a Move button");
-    buttons.iter().all(|(_, node)| !node.is_disabled())
+    !buttons.is_empty() && buttons.iter().all(|(_, node)| !node.is_disabled())
 }
 
 /// Picks Move with its key, then reports whether it took and goes back to
@@ -91,7 +123,7 @@ fn world_tools_wait_for_the_scene_to_show() {
     app.open_script("scripts/Script.server.lua", None);
     settle(&mut app, &ctx);
     assert!(!app.scene_shown(&ctx), "the script hides the Scene");
-    assert!(!move_button_enabled(&mut app, &ctx), "Move is greyed out");
+    assert!(!move_button_enabled(&mut app, &ctx), "no Move to press");
     assert!(!move_key_works(&mut app, &ctx), "and 2 does nothing");
 
     // Split beside the Scene: both show, so the tools work.

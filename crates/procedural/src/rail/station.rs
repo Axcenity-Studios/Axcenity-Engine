@@ -322,6 +322,25 @@ fn footprint(
             });
         }
     }
+    let (left, right, outline) = platform_tops(&line, from, to, sides);
+    Ok(Footprint {
+        from,
+        to,
+        left,
+        right,
+        outline,
+    })
+}
+
+/// How wide platforms on `sides` from `from` to `to` along `line` are on
+/// the left and right (units, 0 where there's none), and their tops as
+/// quads a metre or two long.
+fn platform_tops(
+    line: &RailLine,
+    from: f64,
+    to: f64,
+    sides: Platforms,
+) -> (f64, f64, Vec<[DVec3; 4]>) {
     let middles = super::track_middles(&line.path);
     let top = super::rail_top(&line.path) + u(HEIGHT);
     let edge_of = |side: f64| {
@@ -358,13 +377,18 @@ fn footprint(
             }
         }
     }
-    Ok(Footprint {
-        from,
-        to,
-        left,
-        right,
-        outline,
-    })
+    (left, right, outline)
+}
+
+/// Where a default Station's platforms would be `along` the railway
+/// `railway` if they were allowed there (kept on the railway), as
+/// [`Footprint::outline`]'s quads: for a ghost of one that doesn't fit.
+pub fn refused_outline(world: &World, railway: InstanceId, along: f64) -> Vec<[DVec3; 4]> {
+    let Some(line) = RailLine::of(world, railway) else {
+        return Vec::new();
+    };
+    let (from, to) = span(along, STATION_LENGTH, line.length());
+    platform_tops(&line, from, to, Platforms::Both).2
 }
 
 fn sides_of(platforms: Platforms) -> &'static [f64] {

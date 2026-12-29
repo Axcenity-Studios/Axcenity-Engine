@@ -144,6 +144,7 @@ mod junction_control;
 #[cfg(test)]
 mod junction_control_tests;
 pub mod junctions;
+pub mod plan_index;
 #[cfg(test)]
 mod junctions_tests;
 pub mod lane_lines;
@@ -276,6 +277,7 @@ pub struct Generators {
     signals: signals::Signals,
     /// Every Train's cars (`rail::train`).
     trains: rail::train::Trains,
+    ferries: ferry::run::Ferries,
     /// Every transit line's arrival boards (`transit::signs`).
     boards: transit::signs::Boards,
     /// Every transit line's trains (`transit::service`).
@@ -330,6 +332,7 @@ impl Generators {
             self.doors.forget(id);
             self.signals.forget(id);
             self.trains.forget(id);
+            self.ferries.forget(id);
             self.boards.forget(id);
             self.services.forget(id);
             self.buses.forget(id);
@@ -538,11 +541,9 @@ impl Generators {
                 let (mut made, mut models, problem) =
                     transit::signs::make_line_signs(world, assets, id, &mut self.boards);
                 let now = signal_clock();
+                let services = (&mut self.services, &mut self.trains);
                 made.extend(transit::service::make_line_trains(
-                    world,
-                    id,
-                    &mut self.services,
-                    now,
+                    world, id, services, now,
                 ));
                 let (buses, signs) =
                     transit::buses::make_line_buses(world, assets, id, &mut self.buses, now);
@@ -554,7 +555,7 @@ impl Generators {
                 (made, models, problem)
             }
             ClassName::Station => rail::station::make_station(world, assets, id),
-            ClassName::Ferry => ferry::placed::make_ferry(world, assets, id),
+            ClassName::Ferry => ferry::placed::make_ferry(world, assets, id, &mut self.ferries),
             ClassName::FerrySlip => ferry::placed::make_slip(world, assets, id),
             ClassName::Extrude => sketch::make_extrude(world, assets, id),
             ClassName::Sweep => sketch::make_sweep(world, assets, id),
@@ -622,6 +623,15 @@ impl Generators {
     /// put.
     pub fn run_trains(&mut self, world: &mut World, now: f64, playing: bool, leads: bool) {
         self.trains.run(world, now, playing, leads);
+    }
+
+    /// Puts each Ferry with a Destination where it is on its way `now`
+    /// (seconds of the shared clock), as [`Generators::run_trains`] does
+    /// trains, after [`Generators::update`]; loose parts on its car deck
+    /// go with it. While editing (without `playing`) it stands at its
+    /// first slip.
+    pub fn run_ferries(&mut self, world: &mut World, now: f64, playing: bool, leads: bool) {
+        self.ferries.run(world, now, playing, leads);
     }
 
     /// Shows on each transit line's arrival boards when the next trains
@@ -739,6 +749,10 @@ fn inputs(world: &World, assets: &Assets, generator: InstanceId, hasher: &mut De
         // Where a road has stood its poles and streetlights is its own
         // note (`road_poles`, `road_lights`).
         if road && (name == "PlacedPoles" || name == "PlacedLights") {
+            continue;
+        }
+        // A ferry sets off without being made again.
+        if instance.class() == ClassName::Ferry && name == "Departed" {
             continue;
         }
         name.hash(hasher);
@@ -1145,11 +1159,7 @@ fn make_plan_item(
     // Its paint peels to wood (its metal hinges and latch have no paint
     // to peel, so it changes nothing on them).
     if painted_wood {
-        use axcenity_core::weathering::{UNDER_PAINT, Underlayer};
-        for &id in &results {
-            let wood = Value::String(Underlayer::Wood.name().into());
-            let _ = world.set_attribute(id, UNDER_PAINT, Some(wood));
-        }
+        under_paint_wood(world, &results);
     }
     if ramped {
         for &id in &results {
@@ -1279,6 +1289,16 @@ fn set_variants(world: &mut World, results: &[InstanceId], variants: &[SweptVari
 /// `parent`, colliding if `can_collide`, their swept pieces made into
 /// models of their own: the parts, the models, and what went wrong with
 /// one, if anything.
+/// Marks `parts` as wood painted over (`weathering::UNDER_PAINT`), so
+/// where a Weathering peels their paint, wood shows, not plaster.
+pub(crate) fn under_paint_wood(world: &mut World, parts: &[InstanceId]) {
+    use axcenity_core::weathering::{UNDER_PAINT, Underlayer};
+    for &id in parts {
+        let wood = Value::String(Underlayer::Wood.name().into());
+        let _ = world.set_attribute(id, UNDER_PAINT, Some(wood));
+    }
+}
+
 pub(crate) fn add_built_blocks(
     world: &mut World,
     assets: &Assets,

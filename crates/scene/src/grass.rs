@@ -2,7 +2,8 @@
 //! G1): each layer's look from its properties, and where it grows as a
 //! grid of samples over its terrain (the ground's height, and how much
 //! grows there by the layer's TerrainLayer, slope and water rules and, for a
-//! layer with a `PaintSlot`, by the Grass brush's paint; nothing over holes).
+//! layer with a `PaintSlot`, by the Grass brush's paint; less where it was
+//! thinned by hand; nothing over holes).
 //!
 //! The grid is kept between frames and only the chunks whose heights,
 //! paint, painted water or painted grass changed are worked out again (each chunk counts
@@ -18,11 +19,14 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
+use axcenity_assets::Assets;
 use axcenity_core::{ClassName, Instance, InstanceId, TerrainData, Value, World};
 use axcenity_procedural::obstacles::{Obstacle, Obstacles};
 use axcenity_render::{GrassField, GrassGround, GrassLook};
 use axcenity_terrain::Placement;
 use axcenity_terrain::materials::{self, MaterialRules};
+
+mod pieces;
 
 /// A new number for each grid sent, so the renderer sends it again.
 static NEXT_KEY: AtomicU64 = AtomicU64::new(1);
@@ -60,6 +64,8 @@ struct Kept {
 pub struct GrassCache {
     kept: HashMap<InstanceId, Kept>,
     parts: Obstacles,
+    /// Generated parts that cover the grass by their own pieces.
+    pieces: pieces::PieceCovers,
 }
 
 fn number(instance: &Instance, name: &str, default: f32) -> f32 {
@@ -150,7 +156,9 @@ fn cover(
         // Thinning out over the 0.2 below its threshold.
         fit *= ((weight - (rules.threshold - 0.2)) / 0.2).clamp(0.0, 1.0);
     }
-    fit * painted
+    // Grass taken away by hand (Remove and Thin grass, the Grass brush's
+    // erase) goes from every layer.
+    fit * painted * (1.0 - data.thinned_at(x, z))
 }
 
 /// The sample at (`x`, `z`): its ground's world Y and how much grows,
@@ -194,7 +202,9 @@ impl GrassCache {
         world: &World,
         (terrain, instance): (InstanceId, &Instance),
         data: &Arc<TerrainData>,
-        placement: Placement,
+        // Where it is, and the models of the parts on it (for their own
+        // pieces; `None` in tests without any).
+        (placement, assets): (Placement, Option<&Assets>),
         seen: &mut HashSet<InstanceId>,
         fields: &mut Vec<GrassField>,
     ) {
@@ -231,11 +241,27 @@ impl GrassCache {
         // The parts over this terrain.
         let corner = placement.to_world_xz(data, axcenity_render::glam::Vec2::ZERO);
         let far = corner + axcenity_render::glam::Vec2::new(placement.size.x, placement.size.z);
+        // Those with pieces of their own cover the grass by them, not by
+        // their box (a road's chunk; see `pieces`).
+        let pieces: Vec<Arc<pieces::PartPieces>> = assets
+            .map(|assets| self.pieces.update(world, assets))
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|part| {
+                part.outlines.iter().any(|o| {
+                    o.max.x >= corner.x
+                        && o.max.y >= corner.y
+                        && o.min.x <= far.x
+                        && o.min.y <= far.y
+                })
+            })
+            .collect();
+        let by_pieces: HashSet<u64> = pieces.iter().map(|part| part.box_hash).collect();
         let over: Vec<Obstacle> = self
             .parts
             .update(world)
             .iter()
-            .filter(|part| part.overlaps(corner, far, 0.0))
+            .filter(|part| part.overlaps(corner, far, 0.0) && !by_pieces.contains(&part.hash))
             .cloned()
             .collect();
         for id in layers {
@@ -271,7 +297,7 @@ impl GrassCache {
             };
             let look = grass_look(layer);
             let ground = self.ground(id, data, &placement, &materials_rules, rules);
-            let ground = self.uncovered(id, ground, &over, look.blade_height);
+            let ground = self.uncovered(id, ground, (&over, &pieces), look.blade_height);
             fields.push(GrassField {
                 id: layer_id(id),
                 terrain: crate::terrain::layers_id(terrain),
@@ -288,16 +314,19 @@ impl GrassCache {
         &mut self,
         id: InstanceId,
         ground: Arc<GrassGround>,
-        parts: &[Obstacle],
+        (parts, pieces): (&[Obstacle], &[Arc<pieces::PartPieces>]),
         blade_height: f32,
     ) -> Arc<GrassGround> {
-        if parts.is_empty() {
+        if parts.is_empty() && pieces.is_empty() {
             return ground;
         }
         let mut hasher = DefaultHasher::new();
         ground.key.hash(&mut hasher);
         blade_height.to_bits().hash(&mut hasher);
         for part in parts {
+            part.hash.hash(&mut hasher);
+        }
+        for part in pieces {
             part.hash.hash(&mut hasher);
         }
         let key = hasher.finish();
@@ -309,7 +338,7 @@ impl GrassCache {
         {
             return covered.clone();
         }
-        let covered = Arc::new(without_parts(&ground, parts, blade_height));
+        let covered = Arc::new(without_parts(&ground, parts, pieces, blade_height));
         kept.covered = Some((key, covered.clone()));
         covered
     }
@@ -397,9 +426,15 @@ impl GrassCache {
 const UNDER: f32 = 0.25;
 
 /// `ground` with nothing growing at the samples a part in `parts` covers,
-/// from just under the ground ([`UNDER`]) to `blade_height` above it. A part is looked
-/// at only over the samples under its box.
-fn without_parts(ground: &GrassGround, parts: &[Obstacle], blade_height: f32) -> GrassGround {
+/// from just under the ground ([`UNDER`]) to `blade_height` above it, or
+/// under one of the pieces of a part in `pieces`. A part (or piece) is
+/// looked at only over the samples under its box.
+fn without_parts(
+    ground: &GrassGround,
+    parts: &[Obstacle],
+    pieces: &[Arc<pieces::PartPieces>],
+    blade_height: f32,
+) -> GrassGround {
     let mut out = ground.clone();
     out.key = NEXT_KEY.fetch_add(1, Ordering::Relaxed);
     let (size_x, size_z) = (out.samples_x as usize, out.samples_z as usize);
@@ -429,6 +464,25 @@ fn without_parts(ground: &GrassGround, parts: &[Obstacle], blade_height: f32) ->
                 let at = axcenity_render::glam::Vec2::new(ox + x as f32 * cx, oz + z as f32 * cz);
                 let y = sample[0];
                 if part.covers(at, (y - UNDER, y + blade_height), margin) {
+                    sample[1] = 0.0;
+                }
+            }
+        }
+    }
+    for outline in pieces.iter().flat_map(|part| &part.outlines) {
+        let x0 = index(outline.min.x - margin, ox, cx, size_x).floor() as usize;
+        let x1 = index(outline.max.x + margin, ox, cx, size_x).ceil() as usize;
+        let z0 = index(outline.min.y - margin, oz, cz, size_z).floor() as usize;
+        let z1 = index(outline.max.y + margin, oz, cz, size_z).ceil() as usize;
+        for z in z0..=z1 {
+            for x in x0..=x1 {
+                let sample = &mut out.samples[z * size_x + x];
+                if sample[1] <= 0.0 {
+                    continue;
+                }
+                let at = axcenity_render::glam::Vec2::new(ox + x as f32 * cx, oz + z as f32 * cz);
+                let y = sample[0];
+                if outline.covers(at, (y - UNDER, y + blade_height), margin) {
                     sample[1] = 0.0;
                 }
             }
@@ -489,7 +543,7 @@ mod tests {
             world,
             (terrain, instance),
             &data,
-            placement,
+            (placement, None),
             &mut HashSet::new(),
             &mut fields,
         );
@@ -648,6 +702,30 @@ mod tests {
         assert_eq!(mown[0].ground.mown[10 * size_x + 10], 170);
         // Its cover is untouched: mown grass still grows there.
         assert_eq!(mown[0].ground.samples[10 * size_x + 10][1], 1.0);
+    }
+
+    #[test]
+    fn thinned_grass_grows_less_of_every_layer_where_it_was_thinned() {
+        let (mut world, terrain) = terrain_world();
+        let layer = world.create(ClassName::GrassLayer).unwrap();
+        world.set_parent(layer, Some(terrain)).unwrap();
+        let mut cache = GrassCache::default();
+        let full = fields(&world, terrain, &mut cache);
+        let size_x = world.terrain(terrain).unwrap().size().0;
+        let (half, gone) = (10 * size_x + 10, 10 * size_x + 11);
+        assert_eq!(full[0].ground.samples[gone][1], 1.0);
+        {
+            let data = world.terrain_mut(terrain).unwrap();
+            let thinned = data.thinned_mut_in(axcenity_core::SampleRect::new(10, 10, 12, 11));
+            thinned[half] = 128;
+            thinned[gone] = 255;
+        }
+        let thinned = fields(&world, terrain, &mut cache);
+        assert_ne!(thinned[0].ground.key, full[0].ground.key, "sent again");
+        let samples = &thinned[0].ground.samples;
+        assert!((samples[half][1] - 127.0 / 255.0).abs() < 1e-4);
+        assert_eq!(samples[gone][1], 0.0);
+        assert_eq!(samples[10 * size_x + 14][1], 1.0, "beside it grows");
     }
 
     #[test]

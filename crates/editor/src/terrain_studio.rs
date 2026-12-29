@@ -335,6 +335,11 @@ pub struct TerrainStudio {
     /// Whether Shift with the Grass brush erases every type, or only
     /// `grass_type`.
     pub grass_erase_all: bool,
+    /// Whether the Grass brush paints a type or thins whatever grass grows.
+    pub grass_mode: GrassMode,
+    /// What share of the grass a Thin stroke leaves, in percent: 0 takes
+    /// it all away (Remove grass).
+    pub grass_leave: f32,
     /// The layer whose material is shown for editing.
     pub open_layer: Option<InstanceId>,
     /// What the open layer's texture pickers are searching for.
@@ -380,6 +385,20 @@ pub struct TerrainStudio {
     pub tile_fill: TileFill,
 }
 
+/// What the Grass brush does.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GrassMode {
+    /// Paints the picked grass type (Shift erases).
+    Paint,
+    /// Thins whatever grass grows there, of every type, until
+    /// `grass_leave` percent of it is left (Shift brings it back). This
+    /// reaches the grass a layer grows over its whole ground too.
+    Thin,
+}
+
+/// The share of the grass Thin leaves at first, in percent.
+pub const GRASS_THIN_LEAVE: f32 = 50.0;
+
 impl Default for TerrainStudio {
     fn default() -> Self {
         Self {
@@ -412,6 +431,8 @@ impl Default for TerrainStudio {
             locked: [false; MAX_TERRAIN_LAYERS],
             grass_type: None,
             grass_erase_all: true,
+            grass_mode: GrassMode::Paint,
+            grass_leave: GRASS_THIN_LEAVE,
             open_layer: None,
             texture_search: String::new(),
             view: TerrainView::Shaded,
