@@ -1,0 +1,4 @@
+---
+date: 2026-12-25
+---
+- **Page Up and Page Down raise placed road points; raised earth and towers keep off roads below** (`editor` `app/point_keys.rs` `nudge_points_by`, `raised_road_points`; `procedural` `paths::bridged_over_roads`, `paths::ground_under_points`, `structures/bridges.rs` `suspension_towers`): on a selected road point the keys now move it the road's Step over the ground under it (Shift five steps), on whole steps, a Ground point turning Automatic, with a toast saying how high; other points still move one move step. A hand-set Embankment over a road more than `MEET_HEIGHT` lower, within its shelf and 3 m, is held as a Bridge, so the fill stops at abutments instead of burying that road. Suspension towers move off roads below like piers, and a suspension bridge that can't place both is a girder bridge.

@@ -1,0 +1,46 @@
+{
+  "de": {
+    "Make streetlights separate": "Straßenlaternen eigenständig machen",
+    "Stand this road's streetlights as streetlights of their own: each can be selected, moved, turned, copied or deleted, shining its own light. They keep following the road, a moved one where you put it beside it. One undo step.": "Die Straßenlaternen dieser Straße als eigene Laternen aufstellen: Jede kann ausgewählt, verschoben, gedreht, kopiert oder gelöscht werden und leuchtet mit ihrem eigenen Licht. Sie folgen weiter der Straße, eine verschobene dort, wo du sie neben sie gestellt hast. Ein Rückgängig-Schritt."
+  },
+  "es": {
+    "Make streetlights separate": "Separar las farolas",
+    "Stand this road's streetlights as streetlights of their own: each can be selected, moved, turned, copied or deleted, shining its own light. They keep following the road, a moved one where you put it beside it. One undo step.": "Coloca las farolas de esta calle como farolas propias: cada una se puede seleccionar, mover, girar, copiar o borrar, y da su propia luz. Siguen acompañando a la calle, una movida donde la pusiste junto a ella. Un paso de deshacer."
+  },
+  "fr": {
+    "Make streetlights separate": "Rendre les lampadaires indépendants",
+    "Stand this road's streetlights as streetlights of their own: each can be selected, moved, turned, copied or deleted, shining its own light. They keep following the road, a moved one where you put it beside it. One undo step.": "Place les lampadaires de cette route comme des lampadaires à part entière : chacun peut être sélectionné, déplacé, tourné, copié ou supprimé, et éclaire de sa propre lumière. Ils continuent de suivre la route, un lampadaire déplacé là où vous l'avez mis à côté d'elle. Une seule étape d'annulation."
+  },
+  "it": {
+    "Make streetlights separate": "Rendi i lampioni separati",
+    "Stand this road's streetlights as streetlights of their own: each can be selected, moved, turned, copied or deleted, shining its own light. They keep following the road, a moved one where you put it beside it. One undo step.": "Posiziona i lampioni di questa strada come lampioni a sé: ognuno si può selezionare, spostare, ruotare, copiare o eliminare, e fa la propria luce. Continuano a seguire la strada, uno spostato dove l'hai messo accanto a essa. Un solo passo di annullamento."
+  },
+  "ja": {
+    "Make streetlights separate": "街灯を個別にする",
+    "Stand this road's streetlights as streetlights of their own: each can be selected, moved, turned, copied or deleted, shining its own light. They keep following the road, a moved one where you put it beside it. One undo step.": "この道路の街灯を個別の街灯として立てます。それぞれ選択、移動、回転、コピー、削除ができ、自分の光で照らします。道路にはついていき、動かしたものは道路のそばの置いた場所に残ります。元に戻す1回分です。"
+  },
+  "ko": {
+    "Make streetlights separate": "가로등 따로 세우기",
+    "Stand this road's streetlights as streetlights of their own: each can be selected, moved, turned, copied or deleted, shining its own light. They keep following the road, a moved one where you put it beside it. One undo step.": "이 도로의 가로등을 각각의 가로등으로 세웁니다. 각각 선택, 이동, 회전, 복사, 삭제할 수 있고 자기 빛으로 비춥니다. 계속 도로를 따라가며, 옮긴 가로등은 도로 옆 놓은 자리에 남습니다. 실행 취소 한 단계입니다."
+  },
+  "pl": {
+    "Make streetlights separate": "Rozdziel latarnie",
+    "Stand this road's streetlights as streetlights of their own: each can be selected, moved, turned, copied or deleted, shining its own light. They keep following the road, a moved one where you put it beside it. One undo step.": "Ustaw latarnie tej drogi jako osobne latarnie: każdą można zaznaczyć, przesunąć, obrócić, skopiować lub usunąć, a świeci własnym światłem. Dalej podążają za drogą, przesunięta tam, gdzie ją postawiono obok niej. Jeden krok cofania."
+  },
+  "pt-BR": {
+    "Make streetlights separate": "Separar os postes de luz",
+    "Stand this road's streetlights as streetlights of their own: each can be selected, moved, turned, copied or deleted, shining its own light. They keep following the road, a moved one where you put it beside it. One undo step.": "Coloca os postes de luz desta rua como postes próprios: cada um pode ser selecionado, movido, girado, copiado ou excluído, e acende a própria luz. Eles continuam acompanhando a rua, um movido onde você o colocou ao lado dela. Uma etapa de desfazer."
+  },
+  "ru": {
+    "Make streetlights separate": "Сделать фонари отдельными",
+    "Stand this road's streetlights as streetlights of their own: each can be selected, moved, turned, copied or deleted, shining its own light. They keep following the road, a moved one where you put it beside it. One undo step.": "Поставить фонари этой дороги как отдельные фонари: каждый можно выбрать, переместить, повернуть, скопировать или удалить, и он светит своим светом. Они по-прежнему следуют за дорогой, перемещённый — там, где вы поставили его рядом с ней. Один шаг отмены."
+  },
+  "tr": {
+    "Make streetlights separate": "Sokak lambalarını ayrı yap",
+    "Stand this road's streetlights as streetlights of their own: each can be selected, moved, turned, copied or deleted, shining its own light. They keep following the road, a moved one where you put it beside it. One undo step.": "Bu yolun sokak lambalarını kendi başına lambalar olarak dik: her biri seçilebilir, taşınabilir, döndürülebilir, kopyalanabilir veya silinebilir ve kendi ışığıyla aydınlatır. Yolu izlemeye devam ederler, taşınan biri yolun yanında koyduğun yerde kalır. Tek geri alma adımı."
+  },
+  "zh-Hans": {
+    "Make streetlights separate": "使路灯独立",
+    "Stand this road's streetlights as streetlights of their own: each can be selected, moved, turned, copied or deleted, shining its own light. They keep following the road, a moved one where you put it beside it. One undo step.": "将这条道路的路灯立为独立的路灯：每一盏都可以选择、移动、旋转、复制或删除，并发出自己的光。它们继续跟随道路，移动过的留在你放在道路旁的位置。一步撤销。"
+  }
+}

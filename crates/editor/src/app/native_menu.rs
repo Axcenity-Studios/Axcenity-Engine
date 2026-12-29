@@ -262,11 +262,7 @@ impl EditorApp {
             )
             .separator()
             .command(tr_key("Import…"), Command::Import, when(editing))
-            .command(
-                tr_key("Match Photo…"),
-                Command::MatchPhoto,
-                when(editing),
-            )
+            .command(tr_key("Match Photo…"), Command::MatchPhoto, when(editing))
             .separator()
             .command(
                 tr_key("Export as Model…"),
@@ -382,6 +378,12 @@ impl EditorApp {
             .keys(shortcuts::Action::Rename)
             .command(tr_key("Duplicate"), Command::Duplicate, when(editable))
             .keys(shortcuts::Action::Duplicate)
+            .command(
+                tr_key("Drop to Surface"),
+                Command::DropToSurface,
+                when(editable),
+            )
+            .keys(shortcuts::Action::DropToSurface)
             .command(tr_key("Delete"), Command::Delete, when(deletable))
             .keys(shortcuts::Action::Delete)
             .separator()
@@ -408,7 +410,7 @@ impl EditorApp {
                     pane.label(),
                     MenuAction::Command(Command::TogglePane(pane)),
                     ready,
-                    self.layout.is_open(pane),
+                    self.layout.menu_shown(pane),
                 );
             }
             view.submenu(group.label, sub);

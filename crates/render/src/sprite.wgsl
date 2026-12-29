@@ -140,7 +140,7 @@ fn fs_main(in: VertexOut) -> @location(0) vec4<f32> {
     if sprites.depth_info.z > 0.5 {
         let pixel = vec2<i32>(clamp(in.clip.xy, vec2<f32>(0.0), sprites.depth_info.xy - 1.0));
         let scene_d = textureLoad(sprite_scene_depth, pixel, 0);
-        if scene_d < 1.0 {
+        if scene_d > 0.0 {
             let uv = in.clip.xy / sprites.depth_info.xy;
             let ndc = vec2<f32>(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0);
             let surface_h = sprites.inv_view_proj * vec4<f32>(ndc, scene_d, 1.0);

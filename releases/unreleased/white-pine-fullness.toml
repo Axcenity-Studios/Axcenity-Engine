@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "editor"
+title = "Trees: the white pine's crown is fuller and one green to the top"
+details = "The white pine's tiers reach as far out as a real one's through the middle of the crown, and its top third is the same green as the rest instead of paler."
+features = ["renderer.foliage"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

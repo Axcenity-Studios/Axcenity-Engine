@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "terrain"
+title = "Broken quarry riprap and dressed stone arch bridges"
+details = "Riprap stones are now angular broken quarry rock with flat faces and sharp edges, in a wider range of sizes and three tones of mostly grey granite, instead of rounded stones. A stone arch bridge is built of dressed stone blocks in courses with light mortar joints, instead of a fine speckled granite that looked like noise on its walls, and each arch is ringed with wedge-shaped stones and a keystone, springing from a projecting stone course on its piers."
+features = ["terrain.studio", "editor.building-tools"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

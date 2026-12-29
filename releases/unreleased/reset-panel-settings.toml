@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "editor"
+title = "Tree Studio settings and Settings sections have a reset button"
+details = "A Tree Studio setting you changed now shows a reset button after its name that puts the species' own value back. In Settings, the Appearance, Text & density, Accessibility and Viewport pages show a small reset button after a section's heading when you changed it, to set that section back to how it starts."
+features = []
+fixes = []
+introduces_issues = []
+prs = [1676]
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

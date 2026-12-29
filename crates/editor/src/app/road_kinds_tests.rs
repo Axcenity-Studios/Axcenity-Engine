@@ -238,6 +238,66 @@ fn kinds_start_from_a_road_and_are_renamed_copied_and_shared() {
     let _ = fs::remove_dir_all(their_folder);
 }
 
+/// Lines changed one by one on a road (its `LineMarkings`) go with its
+/// options into a kind and onto the roads drawn as it, the whole-line
+/// ones only: a change along a stretch stays with the road it's on.
+#[test]
+fn a_kind_keeps_the_lines_changed_on_the_road_it_came_from() {
+    let (mut app, folder) = editor("lines");
+    app.toggle_road_tool(PathPreset::Road);
+    let road = app.draw_road(PathPreset::Road, &POINTS).unwrap();
+    let marks = |text: &str| Value::String(text.to_owned());
+    let _ = app.world.set_property(
+        road,
+        "LineMarkings",
+        marks("Center: Solid White; EdgeL 0-1: None"),
+    );
+    app.toggle_road_tool(PathPreset::Road);
+    app.select_from_viewport(Some(road));
+    assert!(app.copy_selected_road_options());
+    assert_eq!(app.road_options.line_markings, "Center: Solid White");
+    let id = app
+        .save_new_road_kind("White Line Road", KindIcon::Drawn, None)
+        .unwrap();
+    assert_eq!(
+        app.road_kinds.get(&id).unwrap().options().line_markings,
+        "Center: Solid White"
+    );
+
+    // Drawn as it: the same whole-line change.
+    let drawn = app.draw_road(PathPreset::Road, &POINTS).unwrap();
+    assert_eq!(
+        property(&app, drawn, "LineMarkings"),
+        Some(marks("Center: Solid White"))
+    );
+
+    // The road it came from made that kind: its stretch stays, after the
+    // kind's lines.
+    let _ = app.world.set_property(
+        road,
+        "LineMarkings",
+        marks("Center: Dashed; EdgeL 0-1: None"),
+    );
+    app.toggle_road_tool(PathPreset::Road);
+    app.select_from_viewport(Some(road));
+    assert_eq!(app.make_selected_roads(&id), 1);
+    assert_eq!(
+        property(&app, road, "LineMarkings"),
+        Some(marks("Center: Solid White; EdgeL 0-1: None"))
+    );
+
+    // Cleared, the next road is painted as its kind is.
+    app.road_options.line_markings.clear();
+    assert_eq!(
+        app.road_options
+            .properties()
+            .into_iter()
+            .find(|(n, _)| *n == "LineMarkings"),
+        Some(("LineMarkings", marks("")))
+    );
+    let _ = fs::remove_dir_all(folder);
+}
+
 /// A road drawn as a kind copies it into the project, so the project
 /// lists it on a computer that hasn't got it; keeping it there makes it
 /// the user's.
@@ -304,12 +364,13 @@ fn a_picture_file_becomes_a_kinds_card() {
 #[test]
 fn the_roads_panel_shows_your_kinds() {
     let (mut app, folder) = editor("panel");
+    // (Tall enough for every row of the panel, down to its buttons.)
     let texts = |app: &mut EditorApp, width: f32| {
         let ctx = crate::theme::test_context();
         let input = egui::RawInput {
             screen_rect: Some(egui::Rect::from_min_size(
                 egui::Pos2::ZERO,
-                egui::vec2(width, 4000.0),
+                egui::vec2(width, 6000.0),
             )),
             ..egui::RawInput::default()
         };

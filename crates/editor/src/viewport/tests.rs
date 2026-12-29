@@ -320,7 +320,7 @@ fn a_spline_point_drags_onto_the_surface_under_the_mouse_and_alt_drag_adds_one()
         other => panic!("not moved: {other:?}"),
     }
     assert!(taken);
-    let (_, _, released) = spline_frame(
+    let (action, _, released) = spline_frame(
         &ctx,
         &mut viewport,
         &world,
@@ -329,6 +329,11 @@ fn a_spline_point_drags_onto_the_surface_under_the_mouse_and_alt_drag_adds_one()
         none,
     );
     assert!(released, "letting go ends the drag's undo step");
+    assert_eq!(
+        action,
+        Some(SplineAction::Moved(points[1])),
+        "and says it moved"
+    );
 
     // Alt-dragging the first point adds one after it where it's let go.
     let alt = egui::Modifiers::ALT;
@@ -711,6 +716,19 @@ fn box_frame(
     events: Vec<egui::Event>,
     modifiers: egui::Modifiers,
 ) -> (bool, Option<BoxSelected>) {
+    box_frame_with(ctx, viewport, world, events, modifiers, None)
+}
+
+/// [`box_frame`] with the Select tool's plain drag allowed: `empty` says
+/// whether a drag starting this frame began on empty space.
+fn box_frame_with(
+    ctx: &egui::Context,
+    viewport: &mut Viewport,
+    world: &World,
+    events: Vec<egui::Event>,
+    modifiers: egui::Modifiers,
+    plain: Option<bool>,
+) -> (bool, Option<BoxSelected>) {
     let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1280.0, 720.0));
     let mut events = events;
     events.insert(0, egui::Event::ModifiersChanged(modifiers));
@@ -734,6 +752,8 @@ fn box_frame(
                     &screen,
                     world,
                     OverlayToggles::default(),
+                    plain.is_some(),
+                    plain == Some(true) && response.drag_started(),
                 ));
             });
     });
@@ -823,7 +843,7 @@ fn a_ctrl_alt_drag_box_selects_the_parts_it_reaches_instead_of_orbiting() {
         boxed,
         Some(BoxSelected {
             ids: vec![part],
-            add: false
+            mode: BoxMode::Replace,
         })
     );
     assert!(viewport.box_drag.is_none());
@@ -836,7 +856,7 @@ fn a_ctrl_alt_drag_box_selects_the_parts_it_reaches_instead_of_orbiting() {
 
     // With Shift too, it adds.
     let (_, boxed) = drag(&ctx, &mut viewport, &world, ctrl_alt_shift, end);
-    assert!(boxed.is_some_and(|boxed| boxed.add && boxed.ids == vec![part]));
+    assert!(boxed.is_some_and(|boxed| boxed.mode == BoxMode::Add && boxed.ids == vec![part]));
 
     // A click without a drag selects nothing.
     let (_, boxed) = drag(
@@ -900,4 +920,61 @@ fn a_ctrl_alt_drag_box_selects_the_parts_it_reaches_instead_of_orbiting() {
         egui::Modifiers::ALT,
     );
     assert!(!taken && viewport.box_drag.is_none());
+}
+
+/// Paul (2026-12-25): a box should be easy to find. With the Select tool a
+/// plain drag that starts on empty space draws one, Shift adds and Ctrl
+/// takes away (as Shift and Ctrl clicks do); one that starts on something
+/// is left to drag it, unless Box Select is on. What it would pick lights
+/// up while it's dragged.
+#[test]
+fn a_plain_drag_from_empty_space_with_the_select_tool_draws_a_box() {
+    use egui::PointerButton::Primary;
+    let (world, part, middle) = part_in_the_middle();
+    let start = middle - egui::vec2(60.0, 60.0);
+    let end = middle + egui::vec2(60.0, 60.0);
+    // `on_empty`: the drag starts on empty space.
+    let drag = |ctx: &egui::Context, viewport: &mut Viewport, mods, on_empty: bool| {
+        let frame = |viewport: &mut Viewport, events| {
+            box_frame_with(ctx, viewport, &world, events, mods, Some(on_empty))
+        };
+        frame(viewport, vec![egui::Event::PointerMoved(start)]);
+        frame(viewport, vec![with(Primary, start, true, mods)]);
+        let mut lit = Vec::new();
+        for step in [0.3, 0.7, 1.0] {
+            let at = start + (end - start) * step;
+            frame(viewport, vec![egui::Event::PointerMoved(at)]);
+            if let Some(preview) = &viewport.box_preview {
+                lit = preview.picked.iter().map(|(id, _)| *id).collect();
+            }
+        }
+        let (_, boxed) = frame(viewport, vec![with(Primary, end, false, mods)]);
+        (boxed, lit)
+    };
+    let ctx = egui::Context::default();
+    let mut viewport = Viewport::new();
+    let none = egui::Modifiers::NONE;
+
+    let (boxed, lit) = drag(&ctx, &mut viewport, none, true);
+    assert_eq!(lit, vec![part], "lit up before it's let go");
+    assert_eq!(
+        boxed,
+        Some(BoxSelected {
+            ids: vec![part],
+            mode: BoxMode::Replace,
+        })
+    );
+    let (boxed, _) = drag(&ctx, &mut viewport, egui::Modifiers::SHIFT, true);
+    assert_eq!(boxed.map(|boxed| boxed.mode), Some(BoxMode::Add));
+    let (boxed, _) = drag(&ctx, &mut viewport, egui::Modifiers::COMMAND, true);
+    assert_eq!(boxed.map(|boxed| boxed.mode), Some(BoxMode::Remove));
+
+    // Starting on something drags it instead...
+    let (boxed, _) = drag(&ctx, &mut viewport, none, false);
+    assert_eq!(boxed, None);
+    // ...unless Box Select is on.
+    viewport.box_mode = true;
+    let (boxed, _) = drag(&ctx, &mut viewport, none, false);
+    assert!(boxed.is_some_and(|boxed| boxed.ids == vec![part]));
+    assert!(viewport.box_preview.is_none(), "nothing lit once let go");
 }

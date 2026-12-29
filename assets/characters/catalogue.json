@@ -10,6 +10,92 @@
   ],
   "items": [
     {
+      "id": "axcenity/hair-afro01-short-curls",
+      "manifest": "human/hair/afro01_short_curls/HairAfro01ShortCurls.item.json",
+      "label": "Short curls",
+      "kind": "groom",
+      "slot": "hair",
+      "tier": "built_in",
+      "bases": [
+        "axcenity/human"
+      ],
+      "tags": [
+        "coily",
+        "curly",
+        "short",
+        "unisex"
+      ],
+      "thumbnail": "human/hair/afro01_short_curls/HairAfro01ShortCurls.png"
+    },
+    {
+      "id": "axcenity/hair-short01-bald-top",
+      "manifest": "human/hair/short01_bald_top/HairShort01BaldTop.item.json",
+      "label": "Short at the sides, bald on top",
+      "kind": "groom",
+      "slot": "hair",
+      "tier": "built_in",
+      "bases": [
+        "axcenity/human"
+      ],
+      "tags": [
+        "bald",
+        "masculine",
+        "short"
+      ],
+      "thumbnail": "human/hair/short01_bald_top/HairShort01BaldTop.png"
+    },
+    {
+      "id": "axcenity/hair-short02-thin-top",
+      "manifest": "human/hair/short02_thin_top/HairShort02ThinTop.item.json",
+      "label": "Short, thin on top",
+      "kind": "groom",
+      "slot": "hair",
+      "tier": "built_in",
+      "bases": [
+        "axcenity/human"
+      ],
+      "tags": [
+        "short",
+        "thinning",
+        "unisex"
+      ],
+      "thumbnail": "human/hair/short02_thin_top/HairShort02ThinTop.png"
+    },
+    {
+      "id": "axcenity/hair-short03-side-part",
+      "manifest": "human/hair/short03_side_part/HairShort03SidePart.item.json",
+      "label": "Short with a side parting",
+      "kind": "groom",
+      "slot": "hair",
+      "tier": "built_in",
+      "bases": [
+        "axcenity/human"
+      ],
+      "tags": [
+        "parted",
+        "short",
+        "unisex"
+      ],
+      "thumbnail": "human/hair/short03_side_part/HairShort03SidePart.png"
+    },
+    {
+      "id": "axcenity/hair-short04-receding",
+      "manifest": "human/hair/short04_receding/HairShort04Receding.item.json",
+      "label": "Short, receding at the temples",
+      "kind": "groom",
+      "slot": "hair",
+      "tier": "built_in",
+      "bases": [
+        "axcenity/human"
+      ],
+      "tags": [
+        "masculine",
+        "receding",
+        "short"
+      ],
+      "thumbnail": "human/hair/short04_receding/HairShort04Receding.png"
+    },
+    {
       "id": "axcenity/human-bandeau",
       "manifest": "human/items/bandeau/Bandeau.item.json",
       "label": "Bandeau top",
@@ -481,6 +567,117 @@
       "thumbnail": "human/hair/afro01/HairAfro01.png"
     },
     {
+      "id": "makehuman/hair-bob-blunt",
+      "manifest": "human/hair/bob_blunt/HairBobBlunt.item.json",
+      "label": "Long bob, parted to the side",
+      "kind": "groom",
+      "slot": "hair",
+      "tier": "built_in",
+      "bases": [
+        "axcenity/human"
+      ],
+      "tags": [
+        "feminine",
+        "makehuman",
+        "medium",
+        "straight"
+      ],
+      "thumbnail": "human/hair/bob_blunt/HairBobBlunt.png"
+    },
+    {
+      "id": "makehuman/hair-bob-blunt-bangs",
+      "manifest": "human/hair/bob_blunt_bangs/HairBobBluntBangs.item.json",
+      "label": "Long blunt bob with a fringe",
+      "kind": "groom",
+      "slot": "hair",
+      "tier": "built_in",
+      "bases": [
+        "axcenity/human"
+      ],
+      "tags": [
+        "feminine",
+        "fringe",
+        "makehuman",
+        "medium",
+        "straight"
+      ],
+      "thumbnail": "human/hair/bob_blunt_bangs/HairBobBluntBangs.png"
+    },
+    {
+      "id": "makehuman/hair-bob-curled-under",
+      "manifest": "human/hair/bob_curled_under/HairBobCurledUnder.item.json",
+      "label": "Bob curled under",
+      "kind": "groom",
+      "slot": "hair",
+      "tier": "built_in",
+      "bases": [
+        "axcenity/human"
+      ],
+      "tags": [
+        "feminine",
+        "makehuman",
+        "medium",
+        "straight"
+      ],
+      "thumbnail": "human/hair/bob_curled_under/HairBobCurledUnder.png"
+    },
+    {
+      "id": "makehuman/hair-bob-curled-under-bangs",
+      "manifest": "human/hair/bob_curled_under_bangs/HairBobCurledUnderBangs.item.json",
+      "label": "Bob curled under, with a fringe",
+      "kind": "groom",
+      "slot": "hair",
+      "tier": "built_in",
+      "bases": [
+        "axcenity/human"
+      ],
+      "tags": [
+        "feminine",
+        "fringe",
+        "makehuman",
+        "medium",
+        "straight"
+      ],
+      "thumbnail": "human/hair/bob_curled_under_bangs/HairBobCurledUnderBangs.png"
+    },
+    {
+      "id": "makehuman/hair-bob-inverted",
+      "manifest": "human/hair/bob_inverted/HairBobInverted.item.json",
+      "label": "Inverted bob, swept to the side",
+      "kind": "groom",
+      "slot": "hair",
+      "tier": "built_in",
+      "bases": [
+        "axcenity/human"
+      ],
+      "tags": [
+        "feminine",
+        "makehuman",
+        "medium",
+        "straight"
+      ],
+      "thumbnail": "human/hair/bob_inverted/HairBobInverted.png"
+    },
+    {
+      "id": "makehuman/hair-bob-inverted-bangs",
+      "manifest": "human/hair/bob_inverted_bangs/HairBobInvertedBangs.item.json",
+      "label": "Inverted bob with a fringe",
+      "kind": "groom",
+      "slot": "hair",
+      "tier": "built_in",
+      "bases": [
+        "axcenity/human"
+      ],
+      "tags": [
+        "feminine",
+        "fringe",
+        "makehuman",
+        "medium",
+        "straight"
+      ],
+      "thumbnail": "human/hair/bob_inverted_bangs/HairBobInvertedBangs.png"
+    },
+    {
       "id": "makehuman/hair-bob01",
       "manifest": "human/hair/bob01/HairBob01.item.json",
       "label": "Bob",
@@ -913,6 +1110,95 @@
       "thumbnail": "human/wardrobe/polo-t-shirt/PoloTShirt.png"
     },
     {
+      "id": "makehuman/roundglasses-leopard",
+      "manifest": "human/wardrobe/roundglasses_leopard/RoundglassesLeopard.item.json",
+      "label": "Round tinted glasses",
+      "kind": "accessory",
+      "slot": "eyewear",
+      "tier": "built_in",
+      "bases": [
+        "axcenity/human"
+      ],
+      "tags": [
+        "glasses",
+        "makehuman",
+        "unisex"
+      ],
+      "thumbnail": "human/wardrobe/roundglasses_leopard/RoundglassesLeopard.png"
+    },
+    {
+      "id": "makehuman/sagerfrogs-glasses-01",
+      "manifest": "human/wardrobe/sagerfrogs-glasses-01/SagerfrogsGlasses01.item.json",
+      "label": "Angular red glasses",
+      "kind": "accessory",
+      "slot": "eyewear",
+      "tier": "built_in",
+      "bases": [
+        "axcenity/human"
+      ],
+      "tags": [
+        "contemporary",
+        "glasses",
+        "makehuman",
+        "unisex"
+      ],
+      "thumbnail": "human/wardrobe/sagerfrogs-glasses-01/SagerfrogsGlasses01.png"
+    },
+    {
+      "id": "makehuman/sagerfrogs-glasses-02",
+      "manifest": "human/wardrobe/sagerfrogs-glasses-02/SagerfrogsGlasses02.item.json",
+      "label": "Narrow red glasses",
+      "kind": "accessory",
+      "slot": "eyewear",
+      "tier": "built_in",
+      "bases": [
+        "axcenity/human"
+      ],
+      "tags": [
+        "contemporary",
+        "glasses",
+        "makehuman",
+        "unisex"
+      ],
+      "thumbnail": "human/wardrobe/sagerfrogs-glasses-02/SagerfrogsGlasses02.png"
+    },
+    {
+      "id": "makehuman/sagerfrogs-glasses-03",
+      "manifest": "human/wardrobe/sagerfrogs-glasses-03/SagerfrogsGlasses03.item.json",
+      "label": "Thin metal glasses",
+      "kind": "accessory",
+      "slot": "eyewear",
+      "tier": "built_in",
+      "bases": [
+        "axcenity/human"
+      ],
+      "tags": [
+        "contemporary",
+        "glasses",
+        "makehuman",
+        "unisex"
+      ],
+      "thumbnail": "human/wardrobe/sagerfrogs-glasses-03/SagerfrogsGlasses03.png"
+    },
+    {
+      "id": "makehuman/sagerfrogs-glasses-04",
+      "manifest": "human/wardrobe/sagerfrogs-glasses-04/SagerfrogsGlasses04.item.json",
+      "label": "Rimless glasses",
+      "kind": "accessory",
+      "slot": "eyewear",
+      "tier": "built_in",
+      "bases": [
+        "axcenity/human"
+      ],
+      "tags": [
+        "contemporary",
+        "glasses",
+        "makehuman",
+        "unisex"
+      ],
+      "thumbnail": "human/wardrobe/sagerfrogs-glasses-04/SagerfrogsGlasses04.png"
+    },
+    {
       "id": "makehuman/shoes01",
       "manifest": "human/wardrobe/shoes01/Shoes01.item.json",
       "label": "Brown leather shoes",
@@ -1219,6 +1505,25 @@
         "makehuman"
       ],
       "thumbnail": "human/wardrobe/tank_keyhole_neck/TankKeyholeNeck.png"
+    },
+    {
+      "id": "makehuman/tbm-glasses-frames-01",
+      "manifest": "human/wardrobe/tbm-glasses-frames-01/TbmGlassesFrames01.item.json",
+      "label": "Black square glasses",
+      "kind": "accessory",
+      "slot": "eyewear",
+      "tier": "built_in",
+      "bases": [
+        "axcenity/human"
+      ],
+      "tags": [
+        "contemporary",
+        "formal",
+        "glasses",
+        "makehuman",
+        "unisex"
+      ],
+      "thumbnail": "human/wardrobe/tbm-glasses-frames-01/TbmGlassesFrames01.png"
     },
     {
       "id": "makehuman/turtleneck-halter",

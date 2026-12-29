@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "editor"
+title = "Trees: Joshua tree"
+details = "A new species in the Tree Studio and Insert > Nature: the Joshua Tree, a shaggy trunk forking into a few stout arms, each ending in a ball of stiff, spiky blades."
+features = ["renderer.foliage"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

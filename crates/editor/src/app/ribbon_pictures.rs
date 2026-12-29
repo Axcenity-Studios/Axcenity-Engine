@@ -22,6 +22,7 @@ mod interface;
 mod panels;
 mod parts;
 mod places;
+mod sketch;
 mod snapping;
 mod tools;
 mod world;
@@ -38,6 +39,7 @@ pub(crate) use places::{
     draw_character_studio, draw_effect, draw_face_studio, draw_light, draw_road, draw_street_kit,
     draw_tree_studio,
 };
+pub(crate) use sketch::{SketchPicture, draw_sketch};
 pub(crate) use snapping::{SnapPicture, draw_snap};
 pub(crate) use tools::{draw_edit_pivot, draw_reset_pivot, draw_tool};
 

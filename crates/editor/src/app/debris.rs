@@ -72,7 +72,7 @@ const DEBRIS_TEXTURE_BYTES: [(&str, &[u8]); 18] = debris_textures!(
 /// The embedded bytes of a photograph's map at `file` (a path in the
 /// repository, as [`MapSet::files`] names it): the debris set's own, the
 /// terrain's sand and snow, or the trees' bark.
-fn photo_bytes(file: &str) -> Option<&'static [u8]> {
+pub(super) fn photo_bytes(file: &str) -> Option<&'static [u8]> {
     if let Some((_, bytes)) = DEBRIS_TEXTURE_BYTES
         .iter()
         .find(|(known, _)| *known == file)
