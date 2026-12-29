@@ -1409,6 +1409,21 @@ fn make_plan_item(
         breakable::mark(world, assets, plan, &results, &keys);
     }
     let results = breakable::left_out(world, item, results, &keys);
+    // A breakable plan's railings give way to a running push, so no unseen
+    // guards stand in front of them (`floor_plan::railings`' `RailGuard`).
+    let results = match floor_plan::plan_of(world, item) {
+        Some(plan) if breakable::on(world, plan) => results
+            .into_iter()
+            .filter(|&id| {
+                let guard = world.get(id).is_some_and(|part| part.name() == "RailGuard");
+                if guard {
+                    let _ = world.destroy(id);
+                }
+                !guard
+            })
+            .collect(),
+        _ => results,
+    };
     match door {
         Some((plan, layout)) => {
             let prompt = plan
