@@ -52,7 +52,7 @@ impl EditorApp {
                         };
                         let button = egui::Button::selectable(
                             slid == Some(pane),
-                            egui::RichText::new(pane.icon()).size(18.0),
+                            egui::RichText::new(pane.icon()).size(theme::size::ICON_LARGE),
                         )
                         .min_size(egui::vec2(STRIP_WIDTH - 6.0, 34.0));
                         let clicked = ui.add(button);
