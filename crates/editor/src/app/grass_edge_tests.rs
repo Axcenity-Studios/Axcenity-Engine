@@ -104,7 +104,16 @@ fn on_the_ground(app: &EditorApp, y: f32) -> Vec<Obstacle> {
     app.world
         .descendants(app.world.workspace())
         .into_iter()
-        .filter_map(|part| Obstacle::of(app.world.get(part)?))
+        .filter_map(|part| {
+            let part = app.world.get(part)?;
+            // A door's casing doesn't collide (its hull filled the
+            // doorway), but it stands on the floor like any trim, and the
+            // grass stops at its pieces as at a colliding part's.
+            if part.name() == "Casing" && part.property("Anchored") == Some(&Value::Bool(true)) {
+                return Obstacle::part_box(part);
+            }
+            Obstacle::of(part)
+        })
         .filter(|o| o.covers((o.min + o.max) / 2.0, (y - 0.25, y + BLADE_HEIGHT), 0.0))
         .collect()
 }

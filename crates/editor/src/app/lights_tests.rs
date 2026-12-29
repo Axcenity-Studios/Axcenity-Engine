@@ -2,6 +2,7 @@
 
 use axcenity_core::{ClassName, InstanceId, PartType, Value, Vector3};
 use axcenity_render::glam::Vec3;
+use eframe::egui;
 
 use super::super::EditorApp;
 use super::super::tests::{example, inserted, property};
@@ -192,6 +193,56 @@ fn the_bar_is_for_the_selected_light_or_the_one_light_in_a_selected_part() {
     let _second = inserted(&mut app, Insertable::SpotLight, Some(lamp));
     app.select_from_viewport(Some(lamp));
     assert_eq!(app.bar_light(), None, "two lights: pick one");
+}
+
+/// The texts one frame of `draw` paints.
+fn drawn(ctx: &egui::Context, mut draw: impl FnMut(&egui::Ui)) -> Vec<String> {
+    fn texts_in(shape: &egui::Shape, out: &mut Vec<String>) {
+        match shape {
+            egui::Shape::Text(t) => out.push(t.galley.text().to_owned()),
+            egui::Shape::Vec(all) => all.iter().for_each(|s| texts_in(s, out)),
+            _ => {}
+        }
+    }
+    let input = egui::RawInput {
+        screen_rect: Some(egui::Rect::from_min_size(
+            egui::Pos2::ZERO,
+            egui::vec2(1200.0, 720.0),
+        )),
+        ..Default::default()
+    };
+    let out = crate::theme::run(ctx, input, |ui| draw(ui));
+    let mut texts = Vec::new();
+    for clipped in &out.shapes {
+        texts_in(&clipped.shape, &mut texts);
+    }
+    texts
+}
+
+#[test]
+fn the_bar_shows_only_while_properties_does_not() {
+    let mut app = app();
+    let bulb = inserted(&mut app, Insertable::PointLight, None);
+    app.select_from_viewport(Some(bulb));
+    let ctx = crate::theme::test_context();
+    // Two frames: an Area's first is a sizing pass, drawn invisibly.
+    let bar = |app: &mut EditorApp, properties: bool| {
+        (0..2).fold(Vec::new(), |_, _| {
+            drawn(&ctx, |ui| {
+                if properties {
+                    app.properties_drawn = ui.ctx().cumulative_pass_nr();
+                }
+                app.light_bar(ui.ctx(), ui.max_rect());
+            })
+        })
+    };
+    let hidden = bar(&mut app, false);
+    assert!(hidden.iter().any(|t| t == "Temperature"), "{hidden:?}");
+    let shown = bar(&mut app, true);
+    assert!(
+        !shown.iter().any(|t| t == "Temperature"),
+        "Properties has the same rows: {shown:?}"
+    );
 }
 
 #[test]

@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "renderer"
+title = "Leaves no longer look frosty while their lighting builds"
+details = "After an update, the first open builds each kind of lighting in the background while the scene is lit the standard way. Leaves lit that way turned a frosty grey, for up to about 45 seconds on a forest. They now keep their green, and their lighting is built first, then skin's, then the rest."
+features = ["renderer.foliage"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

@@ -1177,6 +1177,22 @@ fn snapshot(snapshots: &Path, name: &str, folder: &Path, workspace: &mut Charact
 }
 
 /// Where text `text` is drawn in `output` (its first appearance).
+/// The heights of the middles of every text drawn.
+fn text_heights(output: &egui::FullOutput) -> Vec<f32> {
+    fn walk(shape: &egui::Shape, found: &mut Vec<f32>) {
+        match shape {
+            egui::Shape::Text(shape) => found.push(shape.visual_bounding_rect().center().y),
+            egui::Shape::Vec(shapes) => shapes.iter().for_each(|s| walk(s, found)),
+            _ => {}
+        }
+    }
+    let mut found = Vec::new();
+    for clipped in &output.shapes {
+        walk(&clipped.shape, &mut found);
+    }
+    found
+}
+
 fn text_at(output: &egui::FullOutput, text: &str) -> Option<egui::Pos2> {
     fn walk(shape: &egui::Shape, text: &str) -> Option<egui::Pos2> {
         match shape {
@@ -1344,9 +1360,15 @@ fn clicking_a_tile_wears_it() {
     let long = text_at(&output, "Short and tousled").expect("the Tousled tile is drawn");
     let bob = text_at(&output, "Afro").expect("the Afro tile is drawn");
     assert!(long.y > bob.y + 50.0, "Tousled is in a lower row than Afro");
-    // A point near the top of Tousled's tile: a row's pitch above its label
-    // is the label of the row above; the tile starts about 20 points lower.
-    let at = egui::pos2(long.x, long.y - (long.y - bob.y) + 35.0);
+    // A point near the top of Tousled's tile: the nearest labels above its
+    // own are the row above's; the tile starts about 20 points below them.
+    // (Found, not counted from Afro: new styles move Tousled down rows.)
+    let above = text_heights(&output)
+        .into_iter()
+        .filter(|&y| y < long.y - 30.0)
+        .fold(f32::MIN, f32::max);
+    assert!(above > bob.y - 1.0, "a row of labels above Tousled's");
+    let at = egui::pos2(long.x, above + 35.0);
     rest_on(&ctx, &mut workspace, at);
     assert_eq!(
         workspace

@@ -1606,6 +1606,9 @@ pub fn hidden_by(world: &World, instance: &Instance, name: &str) -> bool {
             Some(Value::EnumItem(item)) if item.item == "Computer"
         ),
         (ClassName::Fighter, "PlayerControlled") => !off("PlayerControlled"),
+        // A tree line's trees taken away or moved by hand are the Scene
+        // View's to keep; its Plant section puts them back.
+        (ClassName::SplineScatter, "RemovedSpots" | "MovedSpots") => true,
         // Simple sun mode is an equinox day at the latitude: the date, the
         // place's longitude, its time zone and north do nothing.
         (ClassName::Lighting, "Date" | "TimeZone" | "GeographicLongitude" | "NorthOffset") => {

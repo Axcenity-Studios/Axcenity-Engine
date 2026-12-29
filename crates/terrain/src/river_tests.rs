@@ -218,10 +218,17 @@ fn it_fades_in_at_its_source_and_its_width_wanders() {
     let n = even.halves.len();
     let source = even.halves[0];
     let middle = even.halves[n / 2];
-    assert!(source < middle * 0.5, "source {source}, middle {middle}");
     assert!(
-        source < middle * 0.2,
-        "a spring, not a full river: {source}"
+        source < middle * 0.45,
+        "a spring, not a full river: {source}, middle {middle}"
+    );
+    // A rounded start, not a long spike: one width on, it's most of the
+    // way open (2026-12-29 review).
+    let one_width = ((RIVER_WIDTH / 300.0) * (n - 1) as f32).round() as usize;
+    assert!(
+        even.halves[one_width] > middle * 0.7,
+        "{} at one width, middle {middle}",
+        even.halves[one_width]
     );
     // Its first stretch is a damp groove; water shows a little way on.
     let (mut dug, placement) = (data.clone(), placement);

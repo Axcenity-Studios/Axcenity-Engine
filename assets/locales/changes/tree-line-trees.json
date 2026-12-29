@@ -1,0 +1,79 @@
+{
+  "de": {
+    "Brings back every plant of the line taken away or moved by hand.": "Holt jede Pflanze der Reihe zurück, die von Hand entfernt oder verschoben wurde.",
+    "In the line {name}. Drag it to move it, or press Delete: the line keeps the change each time it's made again.": "In der Reihe {name}. Ziehen, um sie zu verschieben, oder Entf drücken: Die Reihe behält die Änderung jedes Mal, wenn sie neu erstellt wird.",
+    "In tree lines or scatters. Drag them to move them, or press Delete: each line keeps the change each time it's made again.": "In Baumreihen oder Streuungen. Ziehen, um sie zu verschieben, oder Entf drücken: Jede Reihe behält die Änderung jedes Mal, wenn sie neu erstellt wird.",
+    "Put Line Back": "Reihe zurücksetzen",
+    "Select its line, {name}": "Ihre Reihe auswählen, {name}"
+  },
+  "es": {
+    "Brings back every plant of the line taken away or moved by hand.": "Devuelve cada planta de la hilera quitada o movida a mano.",
+    "In the line {name}. Drag it to move it, or press Delete: the line keeps the change each time it's made again.": "En la hilera {name}. Arrástrala para moverla o pulsa Supr: la hilera conserva el cambio cada vez que se vuelve a crear.",
+    "In tree lines or scatters. Drag them to move them, or press Delete: each line keeps the change each time it's made again.": "En hileras de árboles o dispersiones. Arrástralas para moverlas o pulsa Supr: cada hilera conserva el cambio cada vez que se vuelve a crear.",
+    "Put Line Back": "Restaurar hilera",
+    "Select its line, {name}": "Seleccionar su hilera, {name}"
+  },
+  "fr": {
+    "Brings back every plant of the line taken away or moved by hand.": "Rétablit chaque plante de la rangée retirée ou déplacée à la main.",
+    "In the line {name}. Drag it to move it, or press Delete: the line keeps the change each time it's made again.": "Dans la rangée {name}. Faites-la glisser pour la déplacer ou appuyez sur Suppr : la rangée garde le changement à chaque fois qu'elle est refaite.",
+    "In tree lines or scatters. Drag them to move them, or press Delete: each line keeps the change each time it's made again.": "Dans des rangées d'arbres ou des dispersions. Faites-les glisser pour les déplacer ou appuyez sur Suppr : chaque rangée garde le changement à chaque fois qu'elle est refaite.",
+    "Put Line Back": "Rétablir la rangée",
+    "Select its line, {name}": "Sélectionner sa rangée, {name}"
+  },
+  "it": {
+    "Brings back every plant of the line taken away or moved by hand.": "Riporta ogni pianta del filare tolta o spostata a mano.",
+    "In the line {name}. Drag it to move it, or press Delete: the line keeps the change each time it's made again.": "Nel filare {name}. Trascinala per spostarla o premi Canc: il filare mantiene la modifica ogni volta che viene ricreato.",
+    "In tree lines or scatters. Drag them to move them, or press Delete: each line keeps the change each time it's made again.": "In filari di alberi o dispersioni. Trascinale per spostarle o premi Canc: ogni filare mantiene la modifica ogni volta che viene ricreato.",
+    "Put Line Back": "Ripristina filare",
+    "Select its line, {name}": "Seleziona il suo filare, {name}"
+  },
+  "ja": {
+    "Brings back every plant of the line taken away or moved by hand.": "手で取り除いたり動かしたりしたラインの植物をすべて元に戻します。",
+    "In the line {name}. Drag it to move it, or press Delete: the line keeps the change each time it's made again.": "ライン「{name}」の中にあります。ドラッグで移動、Delete で削除できます。ラインは作り直されるたびにこの変更を保ちます。",
+    "In tree lines or scatters. Drag them to move them, or press Delete: each line keeps the change each time it's made again.": "並木または散布の中にあります。ドラッグで移動、Delete で削除できます。各ラインは作り直されるたびにこの変更を保ちます。",
+    "Put Line Back": "ラインを元に戻す",
+    "Select its line, {name}": "そのラインを選択（{name}）"
+  },
+  "ko": {
+    "Brings back every plant of the line taken away or moved by hand.": "손으로 없애거나 옮긴 줄의 모든 식물을 되돌립니다.",
+    "In the line {name}. Drag it to move it, or press Delete: the line keeps the change each time it's made again.": "{name} 줄에 있습니다. 끌어서 옮기거나 Delete를 누르세요. 줄은 다시 만들어질 때마다 변경을 유지합니다.",
+    "In tree lines or scatters. Drag them to move them, or press Delete: each line keeps the change each time it's made again.": "가로수 줄이나 흩뿌리기에 있습니다. 끌어서 옮기거나 Delete를 누르세요. 각 줄은 다시 만들어질 때마다 변경을 유지합니다.",
+    "Put Line Back": "줄 되돌리기",
+    "Select its line, {name}": "속한 줄 선택, {name}"
+  },
+  "pl": {
+    "Brings back every plant of the line taken away or moved by hand.": "Przywraca każdą roślinę rzędu usuniętą lub przesuniętą ręcznie.",
+    "In the line {name}. Drag it to move it, or press Delete: the line keeps the change each time it's made again.": "W rzędzie {name}. Przeciągnij, aby przesunąć, lub naciśnij Delete: rząd zachowuje zmianę za każdym razem, gdy jest tworzony od nowa.",
+    "In tree lines or scatters. Drag them to move them, or press Delete: each line keeps the change each time it's made again.": "W rzędach drzew lub rozrzutach. Przeciągnij, aby przesunąć, lub naciśnij Delete: każdy rząd zachowuje zmianę za każdym razem, gdy jest tworzony od nowa.",
+    "Put Line Back": "Przywróć rząd",
+    "Select its line, {name}": "Zaznacz jej rząd, {name}"
+  },
+  "pt-BR": {
+    "Brings back every plant of the line taken away or moved by hand.": "Traz de volta cada planta da fileira removida ou movida à mão.",
+    "In the line {name}. Drag it to move it, or press Delete: the line keeps the change each time it's made again.": "Na fileira {name}. Arraste para mover ou pressione Delete: a fileira mantém a mudança sempre que é refeita.",
+    "In tree lines or scatters. Drag them to move them, or press Delete: each line keeps the change each time it's made again.": "Em fileiras de árvores ou dispersões. Arraste para mover ou pressione Delete: cada fileira mantém a mudança sempre que é refeita.",
+    "Put Line Back": "Restaurar fileira",
+    "Select its line, {name}": "Selecionar sua fileira, {name}"
+  },
+  "ru": {
+    "Brings back every plant of the line taken away or moved by hand.": "Возвращает каждое растение ряда, убранное или перемещённое вручную.",
+    "In the line {name}. Drag it to move it, or press Delete: the line keeps the change each time it's made again.": "В ряду {name}. Перетащите, чтобы переместить, или нажмите Delete: ряд сохраняет изменение каждый раз, когда создаётся заново.",
+    "In tree lines or scatters. Drag them to move them, or press Delete: each line keeps the change each time it's made again.": "В рядах деревьев или россыпях. Перетащите, чтобы переместить, или нажмите Delete: каждый ряд сохраняет изменение каждый раз, когда создаётся заново.",
+    "Put Line Back": "Вернуть ряд",
+    "Select its line, {name}": "Выбрать её ряд, {name}"
+  },
+  "tr": {
+    "Brings back every plant of the line taken away or moved by hand.": "Sıranın elle kaldırılan veya taşınan her bitkisini geri getirir.",
+    "In the line {name}. Drag it to move it, or press Delete: the line keeps the change each time it's made again.": "{name} sırasında. Taşımak için sürükleyin veya Delete'e basın: sıra her yeniden yapıldığında değişikliği korur.",
+    "In tree lines or scatters. Drag them to move them, or press Delete: each line keeps the change each time it's made again.": "Ağaç sıralarında veya serpintilerde. Taşımak için sürükleyin veya Delete'e basın: her sıra her yeniden yapıldığında değişikliği korur.",
+    "Put Line Back": "Sırayı geri getir",
+    "Select its line, {name}": "Sırasını seç, {name}"
+  },
+  "zh-Hans": {
+    "Brings back every plant of the line taken away or moved by hand.": "恢复该行列中所有被手动移除或移动的植物。",
+    "In the line {name}. Drag it to move it, or press Delete: the line keeps the change each time it's made again.": "位于行列 {name} 中。拖动可移动它，或按 Delete 删除：每次重新生成时，该行列都会保留这一更改。",
+    "In tree lines or scatters. Drag them to move them, or press Delete: each line keeps the change each time it's made again.": "位于树行或散布中。拖动可移动它们，或按 Delete 删除：每次重新生成时，各行列都会保留这一更改。",
+    "Put Line Back": "恢复行列",
+    "Select its line, {name}": "选择所在行列：{name}"
+  }
+}

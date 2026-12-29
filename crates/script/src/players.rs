@@ -455,8 +455,9 @@ fn copy_of(lua: &Lua, world: &mut World, template: InstanceId) -> Option<Instanc
 /// Workspace (`CharacterRemoving`, then it's destroyed), and a new copy of
 /// the StarterCharacter stands on one of the player's SpawnLocations,
 /// chosen at random, with a ForceField for the SpawnLocation's `Duration`
-/// (`CharacterAdded`). With no SpawnLocation it stands at the origin, and
-/// Output warns, or (as a copy of a placed character) where that was.
+/// (`CharacterAdded`). With no SpawnLocation it stands at the origin (on
+/// any Terrain there), and Output warns, or (as a copy of a placed
+/// character) where that was.
 pub fn load_character(lua: &Lua, player: InstanceId) -> mlua::Result<InstanceId> {
     let mut events = Vec::new();
     let mut warning = None;
@@ -501,7 +502,11 @@ pub fn load_character(lua: &Lua, player: InstanceId) -> mlua::Result<InstanceId>
             // A copy of a placed character stands where that one was.
             None if starter.is_none() && placed.is_some() => {}
             None => {
-                let spot = free_spot_around(&world, Vector3::default(), ORIGIN_REACH, player);
+                // On the ground of a Terrain there, not inside it.
+                let spot = on_ground(
+                    &world,
+                    free_spot_around(&world, Vector3::default(), ORIGIN_REACH, player),
+                );
                 stand_at(&mut world, character, spot);
                 warning = Some(format!(
                     "{name} has no enabled SpawnPoint to spawn on{}, so their character \
