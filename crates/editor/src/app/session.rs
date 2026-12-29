@@ -235,7 +235,7 @@ impl EditorApp {
         let uploads = (pending > 0).then(|| (self.cover_uploads - pending, self.cover_uploads));
         let mark = self.brand.as_ref().map(|brand| brand.mark());
         let step = if preparing {
-            loading::Finishing::Preparing
+            loading::Finishing::Preparing(axcenity_render::pipeline_builds())
         } else {
             match uploads {
                 Some(uploads) => loading::Finishing::Uploading(uploads),

@@ -212,6 +212,18 @@ def joint_centres(groups, body):
 
 # -- clothes files -----------------------------------------------------------------
 
+def licence_in(text):
+    """`AGPL`, `CC-BY`, `CC0` or `unknown`: what a file header's text says."""
+    text = text.lower()
+    if "agpl" in text:
+        return "AGPL"
+    if "cc0" in text or "cc 0" in text or "cc-0" in text:
+        return "CC0"
+    if "cc-by" in text or "cc by" in text or "cc_by" in text:
+        return "CC-BY"
+    return "unknown"
+
+
 class Clothes:
     """What a `.mhclo` file says: how each of its corners hangs on the
     body, and which body corners it hides."""
@@ -276,16 +288,34 @@ class Clothes:
         self.name = self.fields.get("name", os.path.splitext(os.path.basename(path))[0])
 
     def licence(self):
-        """What the file's own header says of its licence: `CC0`, `CC-BY`,
-        `AGPL` (the old MakeClothes default line, never taken) or `unknown`."""
-        text = " ".join(self.header).lower() + " " + self.fields.get("license", "").lower()
-        if "agpl" in text:
-            return "AGPL"
-        if "cc0" in text or "cc 0" in text:
-            return "CC0"
-        if "cc-by" in text or "cc by" in text:
-            return "CC-BY"
-        return "unknown"
+        """What the clothes file's own header says of its licence: `CC0`,
+        `CC-BY`, `AGPL` (the old MakeClothes default line, never taken) or
+        `unknown`."""
+        return licence_in(" ".join(self.header) + " " + self.fields.get("license", ""))
+
+    def file_licences(self):
+        """{file name: licence} for each file the piece is made of that
+        says one: the clothes file, its mesh (`obj_file`) and its material
+        (`material`). A pack's page can say CC0 for a piece whose mesh
+        still says AGPL3 (checked 2026-12-26: every beard in Body Parts 05,
+        though three of their clothes files say CC0), so each file is read."""
+        found = {os.path.basename(self.path): self.licence()}
+        for field in ("obj_file", "material"):
+            name = self.fields.get(field)
+            if not name:
+                continue
+            path = os.path.join(self.folder, name)
+            if not os.path.isfile(path):
+                continue
+            header = []
+            with open(path, encoding="utf-8", errors="replace") as f:
+                for raw in f:
+                    line = raw.strip()
+                    if line and not line.startswith("#"):
+                        break
+                    header.append(line.lstrip("# "))
+            found[name] = licence_in(" ".join(header))
+        return found
 
     def author(self):
         for line in self.header:

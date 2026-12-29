@@ -16,6 +16,7 @@ mod area_lights;
 mod auto_exposure;
 mod camera_probe;
 mod camera_view;
+mod canopy_bounce;
 mod card_set;
 mod character_models_evidence;
 mod clear_coat;
@@ -30,6 +31,7 @@ mod decals;
 mod depth_from_prepass;
 mod detail_maps;
 mod environment_maps;
+mod far_depth;
 mod fog;
 mod foliage_data;
 mod foliage_light;
@@ -87,6 +89,7 @@ mod terrain_colour;
 mod terrain_ripples;
 mod texture_budget;
 mod texture_levels;
+mod thin_cloth;
 mod ui;
 mod upscaling;
 mod virtual_geometry;
@@ -94,6 +97,7 @@ mod water;
 mod water_sea;
 mod water_shore;
 mod weather;
+mod wet_scenery;
 mod wind;
 mod wires;
 
@@ -184,6 +188,21 @@ fn ui_label(position: [f32; 2], size: [f32; 2]) -> UiDrawItem {
 }
 
 /// A list seen from the origin.
+/// How many frames screen-space GI's bounce takes to settle on a still
+/// scene: it lights each frame by the one before (`previous_scene` in
+/// ssao.wgsl), so the bounce builds up over the first few frames, and from
+/// the fifth on a still scene draws the same pixels every frame.
+pub(super) const GI_SETTLES: usize = 6;
+
+/// `list` drawn until screen-space GI's bounce has settled
+/// ([`GI_SETTLES`] frames), as rows of RGBA pixels.
+pub(super) fn settled_pixels(renderer: &mut TextureRenderer, list: &DrawList) -> Vec<u8> {
+    for _ in 0..GI_SETTLES {
+        renderer.render(list).unwrap();
+    }
+    renderer.read_pixels()
+}
+
 pub(super) fn list_of(items: Vec<DrawItem>) -> DrawList {
     DrawList {
         sky: Sky {
@@ -520,6 +539,7 @@ fn point_light(position: Vec3, range: f32) -> Light {
         cone: None,
         rect: None,
         point_shadows: None,
+        highlights: Default::default(),
         radius: 0.0,
     }
 }
@@ -576,6 +596,7 @@ fn spot_lights_describe_their_cone() {
         cone: Some(Cone {
             direction: Vec3::new(0.0, -2.0, 0.0),
             angle_degrees: 90.0,
+            softness: 0.2,
             shadows: None,
         }),
         ..point_light(Vec3::ZERO, 10.0)
@@ -727,6 +748,7 @@ fn a_spot_light_lights_only_inside_its_cone() {
     light.cone = Some(Cone {
         direction: Vec3::NEG_Z,
         angle_degrees: 40.0,
+        softness: 0.2,
         shadows: None,
     });
     list.lights.push(light);
@@ -738,6 +760,7 @@ fn a_spot_light_lights_only_inside_its_cone() {
     list.lights[0].cone = Some(Cone {
         direction: Vec3::X,
         angle_degrees: 40.0,
+        softness: 0.2,
         shadows: None,
     });
     assert_eq!(middle_pixel(&device, &queue, &list)[..3], [0, 0, 0]);
@@ -1916,6 +1939,7 @@ fn shadowing_point_light(position: Vec3, range: f32) -> Light {
     Light {
         brightness: 4.0,
         point_shadows: Some(crate::PointShadows { near: [0.0; 6] }),
+        highlights: Default::default(),
         radius: 0.0,
         ..point_light(position, range)
     }
@@ -1929,10 +1953,20 @@ fn spot_light(position: Vec3, direction: Vec3, range: f32, shadows: bool) -> Lig
         cone: Some(Cone {
             direction,
             angle_degrees: 90.0,
+            softness: 0.2,
             shadows: shadows.then_some(crate::SpotShadows { near: 0.0 }),
         }),
         ..point_light(position, range)
     }
+}
+
+/// [`pixel_at`] once screen-space GI's bounce has settled on `list`
+/// ([`GI_SETTLES`] frames).
+fn settled_pixel_at(renderer: &mut TextureRenderer, list: &DrawList, point: Vec3) -> [u8; 4] {
+    for _ in 1..GI_SETTLES {
+        renderer.render(list).unwrap();
+    }
+    pixel_at(renderer, list, point)
 }
 
 /// The pixel of a 64 × 64 frame of `list` that `point` is drawn at.

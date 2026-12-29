@@ -206,6 +206,15 @@ impl ScriptRuntime {
         // device shows the same.
         self.generators
             .run_signals(world, axcenity_procedural::signal_clock(), true);
+        // Trains run by the seconds since they set off on that clock: the
+        // device running the game sets them off, a device following it
+        // waits for the time it was told.
+        self.generators.run_trains(
+            world,
+            axcenity_procedural::signal_clock(),
+            true,
+            !self.client_only,
+        );
         self.fire_changes(world);
         let destroyed = world.take_destroyed();
         for side in [Side::Server, Side::Client] {

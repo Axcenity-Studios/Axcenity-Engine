@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "terrain"
+title = "Storm drains in street curbs"
+details = "Streets with curbs now have storm drains where rain would gather: a rusty cast-iron curb box set into the curb, with a low opening under its hood and NO DUMPING DRAINS TO STREAM cast on top, and a deep-barred iron grate with rounded slots filling the gutter in front of it, rusty and grimy with its top worn lighter by tyres. They sit at the low end of each block just before the corner, in dips, and at least every 90 m, and stay off bridges and out of tunnels. Turn them off with StormDrains on the road."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

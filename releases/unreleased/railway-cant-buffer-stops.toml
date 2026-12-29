@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "terrain"
+title = "Railways lean into their curves and end in buffer stops"
+details = "A railway's curves are now canted for the speed its line is laid for: the outer rail rises, up to 150 mm, and the ties and ballast tilt with it. Its Line speed (in the Roads panel, or a TerrainPath's LineSpeed) also sets the tightest curve the Draw Road tool lets you draw for it, 456 m round at 100 km/h and never under 100 m. Each end of the track has a buffer stop with two buffers and a red lamp (BufferStops, on by default), and loose ballast stones match the bed's colour."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

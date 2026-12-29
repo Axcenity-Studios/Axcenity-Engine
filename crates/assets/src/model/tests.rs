@@ -953,6 +953,54 @@ fn a_blend_shape_accessor_without_data_reads_as_no_moves() {
     let _ = std::fs::remove_dir_all(&folder);
 }
 
+/// A shape stored as normalized 16-bit numbers (KHR_mesh_quantization,
+/// as `pack_shapes.py` stores new hair and eyewear) moves as the same
+/// shape in floats does, to within a step (1/32767 m).
+#[test]
+fn a_blend_shape_stored_in_16_bits_reads_as_its_floats() {
+    let folder = std::env::temp_dir().join(format!(
+        "axcenity-gltf-small-shape-{}",
+        axcenity_platform::process_id()
+    ));
+    let gltf = blinking_face(&folder)
+        .replace(r#""byteLength": 324 }"#, r#""byteLength": 344 }"#)
+        .replace(
+            r#"{ "buffer": 0, "byteOffset": 312, "byteLength": 12 }"#,
+            r#"{ "buffer": 0, "byteOffset": 312, "byteLength": 12 },
+            { "buffer": 0, "byteOffset": 324, "byteLength": 18 }"#,
+        )
+        .replace(
+            r#"{ "bufferView": 6, "componentType": 5126, "count": 3, "type": "VEC3",
+              "min": [0, -1, 0], "max": [0, -1, 0] }"#,
+            r#"{ "bufferView": 8, "componentType": 5122, "normalized": true, "count": 3, "type": "VEC3",
+              "min": [0, -32767, 0], "max": [0, -32767, 0] }"#,
+        )
+        .replace(r#""asset": { "version": "2.0" },"#, r#""asset": { "version": "2.0" },
+        "extensionsUsed": ["KHR_mesh_quantization"],
+        "extensionsRequired": ["KHR_mesh_quantization"],"#);
+    assert!(gltf.contains(r#""componentType": 5122"#));
+    let mut bytes = std::fs::read(folder.join("face.bin")).unwrap();
+    for _ in 0..3 {
+        for value in [0i16, -32767, 0] {
+            bytes.extend(value.to_le_bytes());
+        }
+    }
+    bytes.extend([0u8; 2]);
+    std::fs::write(folder.join("face.bin"), &bytes).unwrap();
+    let model = load_model(gltf.as_bytes(), &folder, ModelFormat::Gltf).unwrap();
+    let lash = model
+        .primitives
+        .iter()
+        .find(|primitive| primitive.positions.len() == 3)
+        .unwrap();
+    assert_eq!(lash.morphs.len(), 1);
+    assert_eq!(lash.morphs[0].corners, vec![0, 1, 2]);
+    // Y is fitted from 3 tall to 1, as the float shape's.
+    let down = lash.morphs[0].positions[0][1];
+    assert!((down + 1.0 / 3.0).abs() < 1e-5, "{down}");
+    let _ = std::fs::remove_dir_all(&folder);
+}
+
 /// A second set of texture coordinates that isn't a region map (a
 /// lightmap's) gives no regions; one that is gives each corner's index.
 #[test]

@@ -182,3 +182,51 @@ PlanStair.Color: Color
 
 The color of its steps.
 
+#### Style
+
+```luau
+PlanStair.Style: any
+```
+
+How its treads, risers and sides are built (`PlanStairStyle`): Basic (the default, the plain look of stairs from before styles), Residential (hardwood treads, painted risers and skirt boards on cut stringers), Industrial (grating treads between steel channel stringers), Concrete (cast steps with a nosing lip), Stone (stone treads and risers on a concrete core clad in the same stone), Modern (thick treads on brackets off one steel spine) or Deck (boards on sawtooth stringers). Setting it from the Floor Plan panel also sets its materials, colors, Nosing and railing look; setting it from a script changes only how it's built.
+
+#### Underside
+
+```luau
+PlanStair.Underside: any
+```
+
+What's under its flights and landings (`PlanUnderside`): Solid (the default) fills them in down to the floor, Supports stands them on posts and beams that suit its Style, Open leaves nothing under them (a finished underside), and Custom leaves room for your own PlanColumns and PlanBeams: a column under it with no Height of its own reaches up to its underside. Stairs from before undersides with Solid off are Supports.
+
+#### RiserColor
+
+```luau
+PlanStair.RiserColor: Color
+```
+
+Its risers' color (the riser boards, or a stone stair's riser faces), for styles that have them.
+
+#### RiserMaterialVariant
+
+```luau
+PlanStair.RiserMaterialVariant: string
+```
+
+A material file its risers are drawn with, tinted by RiserColor. Empty for paint.
+
+#### SideColor
+
+```luau
+PlanStair.SideColor: Color
+```
+
+Its sides' color: the stringers, skirt boards, spine or core, and the supports under it.
+
+#### SideMaterialVariant
+
+```luau
+PlanStair.SideMaterialVariant: string
+```
+
+A material file its sides are drawn with, tinted by SideColor. Empty for paint.
+

@@ -20,7 +20,7 @@ use axcenity_procedural::floor_plan::{RoofCovering, WallFinish};
 
 use super::EditorApp;
 use super::built_in_materials::{self, BuiltInMaterial};
-use super::{roads, roadside_materials, roof_coverings, wall_finishes};
+use super::{awning_canvas, roads, roadside_materials, roof_coverings, wall_finishes};
 use axcenity_locale::tr;
 
 /// What brings a material, for the Console's line.
@@ -29,6 +29,7 @@ enum Tool {
     Roads,
     Roofs,
     Walls,
+    Awnings,
 }
 
 impl Tool {
@@ -41,6 +42,7 @@ impl Tool {
             (Tool::Roofs, false) => tr("Added {count} roof coverings to this project."),
             (Tool::Walls, true) => tr("Added a wall finish to this project."),
             (Tool::Walls, false) => tr("Added {count} wall finishes to this project."),
+            (Tool::Awnings, _) => tr("Added the awning canvas to this project."),
         };
         axcenity_locale::fill(template, &[("count", &count.to_string())])
     }
@@ -49,6 +51,8 @@ impl Tool {
 /// How a built-in material is written.
 enum Source {
     BuiltIn(BuiltInMaterial),
+    /// A built-in material written with a file of its own.
+    BuiltInAs(BuiltInMaterial, Box<axcenity_assets::MaterialFile>),
     Photographed(Box<roads::Photographed>),
 }
 
@@ -56,6 +60,9 @@ enum Source {
 fn source(file: &str) -> Option<(Source, Tool)> {
     if let Some(material) = roadside_materials::built_in(file) {
         return Some((Source::BuiltIn(material), Tool::Roads));
+    }
+    if let Some((material, own)) = awning_canvas::built_in(file) {
+        return Some((Source::BuiltInAs(material, Box::new(own)), Tool::Awnings));
     }
     if let Some(photographed) = roads::built_in(file) {
         return Some((Source::Photographed(Box::new(photographed)), Tool::Roads));
@@ -82,6 +89,10 @@ fn write(folder: &Path, source: &Source) -> std::io::Result<Vec<String>> {
             built_in_materials::install(folder, material)?;
             Ok(material.paths().map(str::to_owned).to_vec())
         }
+        Source::BuiltInAs(material, file) => {
+            built_in_materials::install_as(folder, material, file)?;
+            Ok(material.paths().map(str::to_owned).to_vec())
+        }
         Source::Photographed(photographed) => {
             let (maps, file, material) = &**photographed;
             roads::write_photographed(folder, maps, file, material)?;
@@ -92,6 +103,14 @@ fn write(folder: &Path, source: &Source) -> std::io::Result<Vec<String>> {
                 .collect())
         }
     }
+}
+
+/// Writes the built-in material whose file is `file` into `folder` (a
+/// project, or a preview's own folder), keeping what's there; gives the
+/// paths it covers, or `None` if `file` isn't built in.
+pub(super) fn write_built_in(folder: &Path, file: &str) -> Option<std::io::Result<Vec<String>>> {
+    let (source, _) = source(file)?;
+    Some(write(folder, &source))
 }
 
 /// Where the editor is in the edit world: its project, the
@@ -194,7 +213,7 @@ impl EditorApp {
                 )),
             }
         }
-        for tool in [Tool::Roads, Tool::Roofs, Tool::Walls] {
+        for tool in [Tool::Roads, Tool::Roofs, Tool::Walls, Tool::Awnings] {
             let count = added.iter().filter(|&&t| t == tool).count();
             if count > 0 {
                 self.output.info(tool.added(count));
@@ -294,6 +313,42 @@ mod tests {
             app.road_options.bike_lanes = BikeLane::Buffered;
             app.road_options.bike_lane_green = true;
         });
+    }
+
+    #[test]
+    fn a_footpath_or_trail_on_a_baseplate_shows_in_the_terrains_gravel_or_earth() {
+        use axcenity_procedural::bare_paths::{DIRT_PATH_MATERIAL, GRAVEL_PATH_MATERIAL};
+        for (preset, file, maps) in [
+            (PathPreset::Footpath, GRAVEL_PATH_MATERIAL, "gravel"),
+            (PathPreset::Trail, DIRT_PATH_MATERIAL, "dirt"),
+        ] {
+            let folder =
+                super::super::tests::copy_of_example("part", &format!("bare-{}", preset.name()));
+            let mut app = EditorApp::new(Some(&folder));
+            // Only its Block to draw on: no terrain to paint.
+            for (terrain, _) in app.terrains() {
+                let _ = app.world.set_parent(terrain, None);
+            }
+            let points = [Vec3::new(-30.0, 1.0, 0.0), Vec3::new(30.0, 1.0, 10.0)];
+            let path = app.draw_road(preset, &points).unwrap();
+            app.generate_frame();
+            let strip = app
+                .world
+                .get(path)
+                .unwrap()
+                .children()
+                .iter()
+                .copied()
+                .find(|&id| app.world.get(id).is_some_and(|c| c.name() == "Strip"))
+                .expect("the path shows on the baseplate");
+            let variant = app.world.get(strip).unwrap().property("MaterialVariant");
+            assert_eq!(variant.and_then(axcenity_core::Value::as_str), Some(file));
+            assert!(app.assets.material(file).is_some());
+            // In the same maps a terrain's layer uses, one copy of each.
+            for map in crate::terrain_studio::ground_texture_files(maps) {
+                assert!(folder.join(&map).exists(), "{map}");
+            }
+        }
     }
 
     #[test]

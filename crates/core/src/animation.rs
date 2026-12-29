@@ -78,6 +78,15 @@ pub struct AnimatorState {
     /// world beside `trajectory`, for the Skeletons overlay to draw against
     /// it. `None` unless such a state plays.
     pub matched: Option<Trajectory>,
+    /// What its character's movement did this frame (vault, hang, slide,
+    /// ...), copied from the controller by the Humanoid for animation's
+    /// post-pass (feet, hands, head) to read. `None` without a controller.
+    pub movement: Option<crate::locomotion::MoveFrame>,
+    /// How much a fight move (an attack, a block, a hit reaction) owns the
+    /// pose now, 0 to 1, eased in and out by the combat system: animation's
+    /// post-pass fades hand placement and leaning by it and keeps the feet
+    /// planted. Live, not saved.
+    pub combat_weight: f32,
 }
 
 /// One Ragdoll's live state: the hits scripts gave it with `Hit` that the

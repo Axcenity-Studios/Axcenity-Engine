@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "animation"
+title = "No jagged cloth under the arm or at the crotch"
+details = "In a landing or a crouch, a character's shirt could stand off under the arm in a jagged flap, and jeans could show a flap at the crotch, where the body squeezed the cloth until it crossed over itself. Cloth turned inside out like that is now smoothed back out every frame."
+features = []
+fixes = []
+introduces_issues = []
+prs = [1740]
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

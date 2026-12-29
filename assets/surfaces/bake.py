@@ -33,6 +33,9 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
+import tile_evening  # noqa: E402
+
 # Our name -> (Poly Haven set, copies across one map, contrast: how far
 # the grey strays from its average, as a share of it).
 SETS = {
@@ -54,6 +57,17 @@ TARGET = 0.62
 FLATTEN = 0.9
 # The roughness map's average: the part's Roughness times about this.
 ROUGH_MEAN = 0.9
+# Sets whose once-a-copy features are evened out in all three maps
+# (`tile_evening`): (width in texels, share of broad light and dark kept,
+# how far the detail's contrast is drawn to its average). Tiled 8 by 8,
+# Marble's dark vein clusters made a grid in a low sun and Wood's few
+# pale streaks came back in every copy (2026-12-26).
+EVEN = {"marble": (32.0, 0.35, 0.5), "wood": (32.0, 0.35, 0.5)}
+# Sets of boards side by side, each board's own shade drawn to this share
+# of its distance from the average, so the same pale board doesn't stand
+# out in every copy: (boards across one map, share kept). The joints and
+# each board's grain stay.
+BOARDS = {"wood_planks": (9, 0.3)}
 AGENT = {"User-Agent": "axcenity-surface-bake/1.0"}
 
 
@@ -104,6 +118,17 @@ def grey(color: np.ndarray, copies: int, contrast: float) -> np.ndarray:
     return to_srgb(TARGET * (1.0 + relative * (contrast / max(relative.std(), 1e-4))))
 
 
+def boards(size: int, across: int) -> np.ndarray:
+    """A label per texel: which board it's on. The boards run up the map,
+    `across` of them side by side, each with one end joint, so each is one
+    board from joint to joint as the map tiles."""
+    edges = [round(k * size / across) for k in range(across + 1)]
+    labels = np.zeros((size, size), dtype=np.int64)
+    for board in range(across):
+        labels[:, edges[board] : edges[board + 1]] = board
+    return labels
+
+
 def save(values: np.ndarray, path: Path, mode: str) -> None:
     pixels = np.clip(values * 255.0 + 0.5, 0, 255).astype(np.uint8)
     Image.fromarray(pixels, mode).save(path, quality=92)
@@ -111,13 +136,25 @@ def save(values: np.ndarray, path: Path, mode: str) -> None:
 
 def bake(folder: Path, out: Path) -> None:
     for name, (set_id, copies, contrast) in SETS.items():
-        save(grey(load(folder, set_id, "diff", copies), copies, contrast), out / f"{name}_color.jpg", "L")
-        save(load(folder, set_id, "nor_gl", copies), out / f"{name}_normal.jpg", "RGB")
+        color = grey(load(folder, set_id, "diff", copies), copies, contrast)
+        normal = load(folder, set_id, "nor_gl", copies)
         arm = load(folder, set_id, "arm", copies)
         # glTF's packing: occlusion red, roughness green, metal blue.
         # The part's Roughness is the average: the map only varies it.
         rough = np.clip(arm[..., 1] * (ROUGH_MEAN / arm[..., 1].mean()), 0.0, 1.0)
-        packed = np.stack([rough, arm[..., 0], np.zeros_like(rough)], axis=-1)
+        occlusion = arm[..., 0]
+        if name in EVEN:
+            sigma, keep, power = EVEN[name]
+            color = tile_evening.even_color(color, sigma, keep, power)
+            normal = tile_evening.even_normal(normal, sigma, keep, power)
+            occlusion = tile_evening.even_channel(occlusion, sigma, keep, power)
+        if name in BOARDS:
+            across, keep = BOARDS[name]
+            labels = boards(color.shape[0], across)
+            color = to_srgb(tile_evening.regions_evened(to_linear(color), labels, keep))
+        packed = np.stack([rough, occlusion, np.zeros_like(rough)], axis=-1)
+        save(color, out / f"{name}_color.jpg", "L")
+        save(normal, out / f"{name}_normal.jpg", "RGB")
         save(packed, out / f"{name}_rough_ao.jpg", "RGB")
 
 

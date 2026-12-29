@@ -307,10 +307,12 @@ pub fn show(
                     | ClassName::PlanStair
                     | ClassName::PlanRoof
                     | ClassName::PlanRailing
+                    | ClassName::PlanFence
                     | ClassName::PlanRamp
                     | ClassName::PlanColumn
                     | ClassName::PlanBeam
                     | ClassName::PlanSkylight
+                    | ClassName::PlanChimney
                     | ClassName::PlanGutter
                     | ClassName::PlanDownspout
                     | ClassName::PlanPorch
@@ -328,6 +330,7 @@ pub fn show(
                 && instance.class() != ClassName::PedestrianSignal
                 && instance.class() != ClassName::SignalCabinet
                 && instance.class() != ClassName::WorkZoneDevice
+                && instance.class() != ClassName::Train
                 && ui
                     .button(theme::with_icon(icons::PACKAGE, tr("Bake")))
                     .tip(
@@ -427,6 +430,26 @@ pub fn show(
                     edit = Some(Edit::Properties {
                         label: "Make poles separate",
                         values: vec![("UtilityPolesSeparate", Value::Bool(true))],
+                        whole: true,
+                    });
+                }
+                // And its streetlights (`procedural::road_lights`).
+                let lights = matches!(
+                    instance.property("StreetLights"),
+                    Some(Value::EnumItem(item)) if item.item != "None"
+                );
+                if lights
+                    && instance.property("StreetLightsSeparate") == Some(&Value::Bool(false))
+                    && ui
+                        .button(theme::with_icon(icons::LIGHTNING, tr("Make streetlights separate")))
+                        .tip(tr(
+                            "Stand this road's streetlights as streetlights of their own: each can be selected, moved, turned, copied or deleted, shining its own light. They keep following the road, a moved one where you put it beside it. One undo step.",
+                        ))
+                        .clicked()
+                {
+                    edit = Some(Edit::Properties {
+                        label: "Make streetlights separate",
+                        values: vec![("StreetLightsSeparate", Value::Bool(true))],
                         whole: true,
                     });
                 }
@@ -1895,7 +1918,12 @@ fn value_control(
         Value::String(path) if name == "StateMachine" => controller_control(ui, &path, assets),
         Value::String(path) if name == "Clip" => clip_control(ui, &path, assets),
         Value::String(path)
-            if (class == ClassName::PlanRoof && matches!(name, "Brackets" | "GableAccent"))
+            if (class == ClassName::PlanRoof
+                && matches!(
+                    name,
+                    "Brackets" | "GableAccent" | "DownspoutHeadModel" | "DownspoutStrapModel"
+                ))
+                || (class == ClassName::PlanDownspout && name == "HeadModel")
                 || (class == ClassName::PlanOpening
                     && matches!(
                         name,

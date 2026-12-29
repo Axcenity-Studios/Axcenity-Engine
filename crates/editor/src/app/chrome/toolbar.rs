@@ -205,8 +205,22 @@ impl EditorApp {
             for preset in axcenity_procedural::tree::Preset::ALL {
                 let icon = match preset {
                     axcenity_procedural::tree::Preset::Pine
-                    | axcenity_procedural::tree::Preset::Spruce => icons::TREE_EVERGREEN,
-                    axcenity_procedural::tree::Preset::Bush => icons::PLANT,
+                    | axcenity_procedural::tree::Preset::WhitePine
+                    | axcenity_procedural::tree::Preset::Spruce
+                    | axcenity_procedural::tree::Preset::BlueSpruce
+                    | axcenity_procedural::tree::Preset::Juniper
+                    | axcenity_procedural::tree::Preset::PineSapling
+                    | axcenity_procedural::tree::Preset::BaldCypress
+                    | axcenity_procedural::tree::Preset::MontereyCypress => icons::TREE_EVERGREEN,
+                    axcenity_procedural::tree::Preset::Bush
+                    | axcenity_procedural::tree::Preset::Boxwood
+                    | axcenity_procedural::tree::Preset::Bramble
+                    | axcenity_procedural::tree::Preset::BerryShrub
+                    | axcenity_procedural::tree::Preset::SeaGrape
+                    | axcenity_procedural::tree::Preset::Banksia => icons::PLANT,
+                    axcenity_procedural::tree::Preset::CoconutPalm
+                    | axcenity_procedural::tree::Preset::FanPalm
+                    | axcenity_procedural::tree::Preset::TreeFern => icons::TREE_PALM,
                     _ => icons::TREE,
                 };
                 if ui
@@ -824,6 +838,11 @@ impl EditorApp {
     /// The ribbon buttons for `tools`. Clicking one picks it.
     pub(super) fn tool_buttons(&mut self, ui: &mut egui::Ui, tools: &[Tool]) {
         for tool in tools {
+            // Lighting is a menu of lights to place, not a panel.
+            if *tool == Tool::Lighting {
+                self.lighting_menu(ui);
+                continue;
+            }
             let key = tool.key();
             let hover = match key {
                 Some(key) if *tool == Tool::Select => format!("Select tool ({})", key.name()),

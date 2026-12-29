@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "editor"
+title = "Move's guides say how a part lined up"
+details = "When a moved part lines up with one beside it, a label by the dashed guide says how: Edge to edge, In line or Middle. Move, floor plan and sketch guides are now drawn in the same snap colour."
+features = ["editor.building-tools", "editor.floor-plans", "editor.sketches"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"
