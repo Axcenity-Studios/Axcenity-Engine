@@ -261,14 +261,39 @@ pub(super) fn line_buses(flow: &FlowFn) {
         });
         match (ridden, rider) {
             (Some((bus, at)), Some(character)) => {
-                // Into the aisle, between the doors, a little over the floor.
+                // Into the aisle a metre and a half ahead of the bus's
+                // middle (on the low floor between the doors: the front
+                // headsign is on its middle line), the feet a little over
+                // the floor 0.35 m (1 unit) up.
                 let world = f.app.play.as_mut().unwrap().world_mut();
                 let parts = axcenity_character::body_parts(world, character);
-                let first = world
-                    .get(parts[0])
-                    .and_then(|p| p.property("Position")?.as_vector3())
-                    .unwrap_or_default();
-                let by = Vector3::new(at.x - first.x, at.y + 3.0 - first.y, at.z - first.z);
+                let at_of = |world: &axcenity_core::World, id| {
+                    world
+                        .get(id)
+                        .and_then(|p: &axcenity_core::Instance| {
+                            p.property("Position")?.as_vector3()
+                        })
+                        .unwrap_or_default()
+                };
+                let first = at_of(world, parts[0]);
+                let feet = parts
+                    .iter()
+                    .filter_map(|&part| {
+                        let p = world.get(part)?;
+                        let y = p.property("Position")?.as_vector3()?.y;
+                        Some(y - p.property("Size")?.as_vector3()?.y / 2.0)
+                    })
+                    .fold(f32::INFINITY, f32::min);
+                let front = world
+                    .find_first_child(bus, "HeadsignFront")
+                    .map_or(Vector3::new(at.x, at.y, at.z), |sign| at_of(world, sign));
+                let ahead = Vec3::new(front.x - at.x, 0.0, front.z - at.z).normalize_or_zero()
+                    * (1.5 / 0.35);
+                let by = Vector3::new(
+                    at.x + ahead.x - first.x,
+                    1.2 - feet,
+                    at.z + ahead.z - first.z,
+                );
                 for part in parts {
                     if let Some(p) = world
                         .get(part)
