@@ -176,7 +176,13 @@ pub fn sedan() -> Vehicle {
     Vehicle {
         name: "Sedan",
         preset: "Car",
-        drive: Vec::new(),
+        // 0 to 100 km/h in about 9 s, 190 km/h at most, braking at about
+        // 8 m/s² (units per second, and per second squared).
+        drive: vec![
+            ("Torque", 22.0),
+            ("MaxSpeed", 151.0),
+            ("BrakeStrength", 23.0),
+        ],
         body,
         wheel: wheel::wheel(TYRE_RADIUS, TYRE_WIDTH, 0.2413),
         wheel_radius: TYRE_RADIUS,

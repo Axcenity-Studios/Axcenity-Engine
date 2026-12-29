@@ -326,6 +326,35 @@ fn nothing_inside_the_sedan_comes_through_its_body() {
 /// The sedan's body shell is the same on both sides: every point of each
 /// look has its mirror image across the middle.
 #[test]
+fn the_sedan_drives_as_a_family_car_over_its_preset() {
+    use axcenity_core::{ClassName, Value, Vector3, World};
+    let vehicle = vehicles::make("Sedan").unwrap();
+    let mut world = World::new();
+    let model = vehicles::place::build(
+        &mut world,
+        &vehicle,
+        "assets/vehicles/Test",
+        Vector3::new(0.0, 0.0, 0.0),
+    );
+    let seat = world
+        .descendants_iter(model)
+        .find(|&id| world.get(id).unwrap().class() == ClassName::VehicleSeat)
+        .unwrap();
+    let seat = world.get(seat).unwrap();
+    assert_eq!(
+        seat.property("VehiclePreset"),
+        Some(&Value::String("Car".into()))
+    );
+    for (name, value) in [
+        ("Torque", 22.0),
+        ("MaxSpeed", 151.0),
+        ("BrakeStrength", 23.0),
+    ] {
+        assert_eq!(seat.property(name), Some(&Value::Number(value)), "{name}");
+    }
+}
+
+#[test]
 fn the_sedans_body_is_the_same_on_both_sides() {
     use std::collections::BTreeSet;
     let mesh = vehicles::sedan::body();
