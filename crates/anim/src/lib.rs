@@ -64,6 +64,7 @@ mod face_world;
 mod feet;
 mod floor;
 mod hands;
+mod hang_legs;
 pub mod files;
 pub mod garment_cloth;
 pub mod garment_layers;
@@ -122,7 +123,8 @@ pub use face::{
     check_face, choose_face_profile, face_point, pose_face,
 };
 pub use face_play::{
-    BUILT_IN_EXPRESSIONS, FaceLod, built_in_expression, expression_names, find_expression,
+    BUILT_IN_EXPRESSIONS, FaceLod, LID_ATTRIBUTES, built_in_expression, expression_names,
+    find_expression,
 };
 pub use feet::{GroundHit, GroundProbe};
 pub use files::{

@@ -60,6 +60,45 @@ fn slips(world: &World) -> Vec<InstanceId> {
     world.all_below(world.workspace(), |class| class == ClassName::FerrySlip)
 }
 
+/// A slip's name in a box to rename it, after `label`: the new name
+/// while it's typed, and whether typing is done.
+fn slip_name_row(
+    ui: &mut egui::Ui,
+    label: &str,
+    slip: InstanceId,
+    name: &str,
+    playing: bool,
+) -> Option<(InstanceId, Option<String>, bool)> {
+    let mut text = name.to_owned();
+    let edit = ui
+        .horizontal(|ui| {
+            ui.label(label);
+            ui.add_enabled(
+                !playing,
+                egui::TextEdit::singleline(&mut text).desired_width(ui.available_width()),
+            )
+            .tip(tr(
+                "The slip's name, as the Transit panel and the Explorer show it.",
+            ))
+        })
+        .inner;
+    let changed = edit.changed() && !text.trim().is_empty();
+    (changed || edit.lost_focus()).then(|| (slip, changed.then_some(text), edit.lost_focus()))
+}
+
+/// The name for a new FerrySlip: "Slip 1", "Slip 2" and so on, the first
+/// number no slip has.
+pub(in crate::app) fn next_slip_name(world: &World) -> String {
+    let taken: Vec<String> = slips(world)
+        .into_iter()
+        .filter_map(|id| world.get(id).map(|i| i.name().to_owned()))
+        .collect();
+    (1..)
+        .map(|n: usize| tr_args("Slip {number}", &[("number", &n)]))
+        .find(|name| !taken.contains(name))
+        .unwrap_or_default()
+}
+
 /// How long a route is, metres.
 fn metres(check: &RouteCheck) -> f64 {
     check
@@ -74,7 +113,7 @@ impl EditorApp {
     /// Opens the Transit panel on a ferry route: for the ferry selected,
     /// else the first there is, at its first step not done.
     pub(in crate::app) fn insert_ferry_route(&mut self) {
-        self.layout.open(crate::layout::Pane::Lines);
+        self.open_transit_panel();
         // A line's tools are put away: its track drawing and Add stops.
         if self.transit.drawing_track {
             self.transit.drawing_track = false;
@@ -270,7 +309,17 @@ impl EditorApp {
             1 => tr("1 slip").to_owned(),
             n => tr_args("{count} slips", &[("count", &n)]),
         };
+        let name_of = |id: Option<InstanceId>| {
+            id.and_then(|id| self.world.get(id).map(|i| (id, i.name().to_owned())))
+        };
+        let (lies_at, sails_to) = (name_of(docked), name_of(destination));
+        let mut rename = None;
         card(ui, 1, tr("A ferry at a slip"), state, &summary, |ui| {
+            if let Some((slip, name)) = &lies_at {
+                rename = rename
+                    .take()
+                    .or(slip_name_row(ui, tr("Lies at"), *slip, name, playing));
+            }
             if state != Card::Now {
                 return;
             }
@@ -323,6 +372,11 @@ impl EditorApp {
                 ui.label(egui::RichText::new(tr("After the ferry is at a slip.")).weak());
                 return;
             }
+            if let Some((slip, name)) = &sails_to {
+                rename = rename
+                    .take()
+                    .or(slip_name_row(ui, tr("Sails to"), *slip, name, playing));
+            }
             ui.add_enabled_ui(!playing, |ui| {
                 if slip_count < 2 {
                     ui.label(tr("Put a second slip across the water, facing this one."));
@@ -350,6 +404,19 @@ impl EditorApp {
         });
         if let Some(on) = pick {
             self.transit.ferry.picking = on;
+        }
+        if let Some((slip, name, done)) = rename {
+            if let Some(name) = name {
+                self.change(
+                    slip,
+                    Field::Name,
+                    tr("Rename slip").to_owned(),
+                    vec![Edit::Name(name)],
+                );
+            }
+            if done {
+                self.history.seal();
+            }
         }
 
         // 3. Play.

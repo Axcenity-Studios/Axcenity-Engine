@@ -455,3 +455,44 @@ fn a_line_painted_on_a_smooth_floor_isnt_mirrored_by_the_floor_in_front_of_it() 
         "{greener} of {seen} floor points in front mirror the line"
     );
 }
+
+/// Evidence (ignored; run by hand on a GPU with ray queries, pictures as
+/// PPMs in `AXCENITY_RENDER_EVIDENCE`): the floor of
+/// `floor_under_a_bright_sky` with no roof over it, open to the sky, at a
+/// glossy, a semi-gloss and a rough roughness, with ray traced GI's probes
+/// and screen-space reflections on, and the mean of each picture's linear
+/// light printed. Drawn before and after a change to what reflections take
+/// from the probes (`sky_cone_share`), the open floor's should match.
+#[test]
+#[ignore]
+fn an_open_floors_reflections_at_three_roughnesses() {
+    let Some((device, queue)) = ray_test_device() else {
+        eprintln!("skipped: no GPU with hardware ray tracing on this machine");
+        return;
+    };
+    const WIDE: u32 = 384;
+    let mut renderer = TextureRenderer::new(&device, &queue, WIDE, WIDE);
+    renderer.set_graphics(&crate::GraphicsSettings {
+        ray_traced_global_illumination: Some(crate::RayTracedGlobalIllumination::Medium),
+        ..screen_reflections(true)
+    });
+    for roughness in [0.08, 0.3, 0.6] {
+        let mut open = floor_under_a_bright_sky(false);
+        open.items[0].material.roughness = roughness;
+        open.items[0].material.base_color = [0.05; 3];
+        for _ in 0..48 {
+            renderer.render(&open).unwrap();
+        }
+        let pixels = renderer.read_pixels();
+        let mean = pixels
+            .chunks(4)
+            .map(|p| {
+                let linear = linear_color([p[0], p[1], p[2]].map(|c| f32::from(c) / 255.0));
+                linear.x + linear.y + linear.z
+            })
+            .sum::<f32>()
+            / (WIDE * WIDE) as f32;
+        eprintln!("open floor, roughness {roughness}: mean linear light {mean:.5}");
+        super::card_set::evidence(&format!("open-floor-{roughness}"), &pixels, WIDE, WIDE);
+    }
+}

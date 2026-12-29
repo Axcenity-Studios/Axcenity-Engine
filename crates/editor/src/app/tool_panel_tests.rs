@@ -226,8 +226,13 @@ fn click(app: &mut EditorApp, ctx: &egui::Context, at: egui::Pos2) {
     frame(app, ctx, Vec::new());
 }
 
+/// The Section on, over the Scene view: with Properties hidden, since
+/// while it shows a tool's options are at its top instead.
 fn sectioned() -> (EditorApp, egui::Context) {
     let mut app = EditorApp::new(Some(&example("touched")));
+    if app.layout.is_open(Pane::Properties) {
+        app.layout.toggle(Pane::Properties);
+    }
     app.section = Some(SectionCut::Below(3.0));
     let ctx = crate::theme::test_context();
     for _ in 0..3 {
@@ -256,15 +261,15 @@ fn a_tool_menu_moves_by_its_name_and_docks_where_it_is_dropped() {
     );
     assert!(app.layout.menu_place(Pane::Section).offset.is_some());
 
-    // Let go over Properties: it's a tab there, no longer over the view.
+    // Let go over the Explorer: it's a tab there, no longer over the view.
     assert!(!app.layout.is_open(Pane::Section));
-    let properties = panel_rect(&app, Pane::Properties);
+    let explorer = panel_rect(&app, Pane::Explorer);
     let name = moved.min + egui::vec2(40.0, 14.0);
-    drag(&mut app, &ctx, name, properties.center());
+    drag(&mut app, &ctx, name, explorer.center());
     assert!(app.layout.is_open(Pane::Section), "docked as a tab");
     assert_eq!(
         panel_rect(&app, Pane::Section),
-        properties,
+        explorer,
         "in the panel it was dropped on"
     );
     assert!(menu_rect(&ctx).is_none(), "docked, it isn't over the view");
@@ -435,4 +440,86 @@ fn every_tool_menus_tab_fits_a_narrow_column_and_a_short_strip() {
             }
         }
     }
+}
+
+/// While Properties shows, a tool's options are at its top, not over the
+/// Scene view, and the selection's properties are under them; put the
+/// tool down and they go (coordinator 2026-12-29: tools in the bar at the
+/// bottom, their options in Properties).
+#[test]
+fn a_tools_options_are_at_the_top_of_properties_while_it_is_in_use() {
+    let mut app = EditorApp::new(Some(&example("touched")));
+    assert!(app.layout.is_open(Pane::Properties));
+    let part = app
+        .world
+        .get(app.world.workspace())
+        .and_then(|workspace| workspace.children().first().copied())
+        .expect("a part in the Workspace");
+    app.select_from_viewport(Some(part));
+    app.section = Some(SectionCut::Below(3.0));
+    let ctx = crate::theme::test_context();
+    let mut drawn = frame(&mut app, &ctx, Vec::new());
+    for _ in 0..3 {
+        drawn = frame(&mut app, &ctx, Vec::new());
+    }
+    assert!(menu_rect(&ctx).is_none(), "not over the Scene view");
+    let properties = panel_rect(&app, Pane::Properties);
+    let texts = super::tests::drawn_texts(&drawn);
+    let at = |part: &str| {
+        texts
+            .iter()
+            .find(|(text, at)| text.contains(part) && properties.contains(*at))
+            .map(|(_, at)| at.y)
+    };
+    let section = at("Height").expect("the Section's rows in Properties");
+    let name = app.world.get(part).unwrap().name().to_owned();
+    let selection = at(&name).expect("the selection's properties too");
+    assert!(section < selection, "the tool's options first");
+
+    // Put down: Properties is the selection's alone again.
+    app.section = None;
+    for _ in 0..3 {
+        drawn = frame(&mut app, &ctx, Vec::new());
+    }
+    let texts = super::tests::drawn_texts(&drawn);
+    assert!(
+        !texts
+            .iter()
+            .any(|(text, at)| text == "Height" && properties.contains(*at)),
+        "gone with the tool"
+    );
+}
+
+/// The Transit panel is at the top of Properties while a line is edited,
+/// and keeps the line it's making while the railway just drawn is
+/// selected; with Properties closed it's a tab.
+#[test]
+fn the_transit_panel_is_at_the_top_of_properties_while_a_line_is_edited() {
+    let mut app = EditorApp::new(Some(&example("part")));
+    let ctx = crate::theme::test_context();
+    let draw = |app: &mut EditorApp| {
+        let _ = frame(app, &ctx, Vec::new());
+    };
+    app.insert_transit_line(axcenity_procedural::transit::Mode::Metro);
+    let line = app.selected.expect("the new line");
+    assert!(!app.layout.is_open(Pane::Lines), "no tab beside Properties");
+    draw(&mut app);
+    draw(&mut app);
+    assert!(app.transit.in_properties);
+    assert_eq!(app.tool_options_now(&ctx), Some(Pane::Lines));
+    // Something else selected while a step is going: still that line.
+    app.transit.adding = true;
+    app.select_from_viewport(Some(app.world.workspace()));
+    draw(&mut app);
+    assert_eq!(app.edited_line(), Some(line));
+    // Done, nothing of it selected: Properties is the selection's again.
+    app.transit.adding = false;
+    draw(&mut app);
+    draw(&mut app);
+    assert!(!app.transit.in_properties);
+    assert_eq!(app.tool_options_now(&ctx), None);
+    // Properties closed: the tab.
+    app.layout.toggle(Pane::Properties);
+    app.insert_transit_line(axcenity_procedural::transit::Mode::Metro);
+    assert!(app.layout.is_open(Pane::Lines));
 }

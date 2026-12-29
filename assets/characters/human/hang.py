@@ -23,9 +23,13 @@ pose (`IDLE`):
   off it and side to side over `SWAY`'s seconds (`SWAY_BACK`,
   `SWAY_SIDE`); the collarbones are drawn up (`SHRUG`) and the head looks
   up at the top (`LOOK_UP`).
-- Each hand reaches for the top `APART` across and `PALM` over it, the
-  elbow toward `ELBOW`, the palm flat and the fingers over the edge. The
-  game puts it on the real ledge.
+- Each hand holds the corner `APART` across (v2, 2026-12-29): the palm
+  on the corner, turned `WRAP` degrees from facing down toward the wall,
+  the fingers over the top, the elbow toward `ELBOW` (out and back from
+  the wall). The game puts it on the real ledge and hooks the fingers
+  over the top. Holding the corner brings the wrists about 7 cm under the
+  top, so the body hangs that much lower than v1 did, keeping the arms
+  near straight.
 - The legs hang under the hips, knees bent `KNEE` degrees, the feet a
   little back (`FEET_BACK`) and pointed (`TOES`).
 - Shimmying (`SHIMMY_SPEED` along the ledge, a stride of each hand in
@@ -63,7 +67,7 @@ from posture import about  # noqa: E402
 from vault import axis_angle, between, palm_down, place_of, turn_world, two_bone  # noqa: E402
 
 ANIMATIONS = "HumanoidAnimations.glb"
-MARK, VERSION = "axcenity_hang", 1
+MARK, VERSION = "axcenity_hang", 2
 HANG, LEFT, RIGHT = "Hang", "ShimmyLeft", "ShimmyRight"
 #: The pose it starts from: the idle's first.
 IDLE = ("Idle", 0.0)
@@ -73,14 +77,16 @@ IDLE = ("Idle", 0.0)
 TOP, FACE = 1.755, 0.21
 #: How much lower than standing the body hangs, and how much nearer the
 #: wall: arms nearly straight, the chest a few centimetres off it.
-DROP, FORWARD = 0.16, 0.03
-#: Each hand's place: across from the body's middle, its joint over the
-#: top (the palm's thickness) and out in front of the face, the heel of the
-#: hand on the edge and the fingers over the top (`hands.rs` `HANG_OUT`).
-APART, PALM, OUT = 0.38, 0.03, 0.035
+DROP, FORWARD = 0.23, 0.03
+#: Each hand holds the corner (`hands.rs` `WRAP`, 2026-12-29, v2): `APART`
+#: across from the body's middle, the palm on the corner turned `WRAP`
+#: degrees from facing down toward facing the wall, the fingers over the
+#: top; the hand's joint `PALM_BACK` back along the hand from the middle of
+#: the palm and `PALM_OFF` off its skin (metres).
+APART, WRAP, PALM_BACK, PALM_OFF = 0.38, 65.0, 0.052, 0.02
 #: Which way each elbow bends (the left's; the right's is mirrored): out
-#: to the side and a little ahead.
-ELBOW = np.array([1.0, -0.15, 0.45])
+#: to the side and a little back from the wall.
+ELBOW = np.array([1.0, -0.15, -0.3])
 #: Degrees the collarbones are drawn up and the head looks up.
 SHRUG, LOOK_UP = 14.0, 12.0
 #: The legs: knees bent this many degrees, the ankles this far back of the
@@ -157,18 +163,21 @@ def build(model, way):
         # The hands on the top.
         for name, sign in sides():
             across, lift = hand_offset(t, sign, way)
-            target = np.array([sign * APART / 2 + across, TOP + PALM + lift * LIFT, FACE - OUT])
+            wrap = np.radians(WRAP)
+            palm = -y * np.cos(wrap) + z * np.sin(wrap)
+            ahead = z * np.cos(wrap) + y * np.sin(wrap)
+            corner = np.array([sign * APART / 2 + across, TOP + lift * LIFT, FACE])
+            target = corner - ahead * PALM_BACK - palm * PALM_OFF
             placed = pose_at(model, calm, channels, key)
             pole = ELBOW * np.array([sign, 1.0, 1.0])
             two_bone(model, channels, placed, (name + "UpperArm", name + "LowerArm", name + "Hand"), target, pole, key)
             placed = pose_at(model, calm, channels, key)
-            flat = between(palm_down(model, placed, name), -y)
-            turn_world(model, channels, calm, key, name + "Hand", about(*axis_angle(flat, 1.0)))
+            facing = between(palm_down(model, placed, name), palm)
+            turn_world(model, channels, calm, key, name + "Hand", about(*axis_angle(facing, 1.0)))
             placed = pose_at(model, calm, channels, key)
             fingers = place_of(placed, model, name + "MiddleProximal") - place_of(placed, model, name + "Hand")
-            fingers[1] = 0.0
-            ahead = np.array([-sign * 0.15, 0.0, 1.0])
-            turn = between(fingers / np.linalg.norm(fingers), ahead / np.linalg.norm(ahead))
+            fingers = fingers - palm * (fingers @ palm)
+            turn = between(fingers / np.linalg.norm(fingers), ahead)
             turn_world(model, channels, calm, key, name + "Hand", turn)
         # The legs hang loose.
         for name, sign in sides():

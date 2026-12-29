@@ -779,8 +779,7 @@ fn picture_files(
 ) -> Result<PictureFiles, String> {
     let (folder, model, what, which) = match subject {
         Subject::Species(preset) => {
-            let recipe = TreeRecipe::preset(*preset);
-            let what = format!("{}\n{}", tree::TREE_GENERATOR_VERSION, recipe.to_json());
+            let what = species_drawn_from(*preset);
             let which = format!("species {}", preset.file_stem());
             (cache.join("grown"), None, what, which)
         }
@@ -795,20 +794,79 @@ fn picture_files(
             (project.to_owned(), Some(model), what, which)
         }
     };
-    // Not by the editor's version: an editor that grows the same tree draws
-    // the same picture, so an update keeps them.
-    let key = |text: String| {
-        format!(
-            "{:016x}",
-            fnv1a(format!("{PICTURE_VERSION}\n{text}").as_bytes())
-        )
-    };
     Ok(PictureFiles {
         current: cache.join(format!("{}.png", key(what))),
         last: cache.join(format!("last-{}.png", key(which))),
         folder,
         model,
     })
+}
+
+/// What a species' picture is drawn from: the generator's version and its
+/// built-in recipe.
+fn species_drawn_from(preset: Preset) -> String {
+    let recipe = TreeRecipe::preset(preset);
+    format!("{}\n{}", tree::TREE_GENERATOR_VERSION, recipe.to_json())
+}
+
+/// A picture's key from what it's drawn from. Not by the editor's version:
+/// an editor that grows the same tree draws the same picture, so an update
+/// keeps them.
+fn key(text: String) -> String {
+    format!(
+        "{:016x}",
+        fnv1a(format!("{PICTURE_VERSION}\n{text}").as_bytes())
+    )
+}
+
+/// The species' gallery pictures that come with the editor, so its first
+/// gallery is full at once: one JPEG of cells [`SHIPPED_CELL`] apart, in
+/// rows of [`SHIPPED_COLUMNS`], and a line for each, `Stem key`, in the
+/// cells' order. A species whose key isn't today's is shown until it's
+/// drawn again. `draw_the_shipped_tree_pictures` (an ignored test, on a
+/// machine with a GPU) draws them.
+const SHIPPED_PICTURES: &[u8] = include_bytes!("../../../../assets/trees/pictures/species.jpg");
+const SHIPPED_PICTURE_LIST: &str = include_str!("../../../../assets/trees/pictures/species.txt");
+/// Cells a whole number of JPEG blocks across (16 pixels), so one picture
+/// doesn't bleed into the next.
+const SHIPPED_CELL: (u32, u32) = (256, 304);
+const SHIPPED_COLUMNS: u32 = 5;
+
+/// `preset`'s shipped picture in `atlas` (the JPEG's pixels), with whether
+/// it's of today's tree, from the list's lines.
+fn shipped_picture_in(
+    atlas: &image::RgbaImage,
+    list: &str,
+    preset: Preset,
+) -> Option<(Vec<u8>, bool)> {
+    let stem = preset.file_stem();
+    let (cell, kept) = list
+        .lines()
+        .enumerate()
+        .find_map(|(i, line)| (line.split(' ').next()? == stem).then_some((i as u32, line)))?;
+    let kept = kept.split(' ').nth(1).filter(|kept| *kept != "-")?;
+    let (width, height) = PICTURE_SIZE;
+    let (x, y) = (cell % SHIPPED_COLUMNS, cell / SHIPPED_COLUMNS);
+    let (x, y) = (x * SHIPPED_CELL.0, y * SHIPPED_CELL.1);
+    if x + width > atlas.width() || y + height > atlas.height() {
+        return None;
+    }
+    let rgba = image::imageops::crop_imm(atlas, x, y, width, height)
+        .to_image()
+        .into_raw();
+    let current = kept == key(species_drawn_from(preset));
+    Some((rgba, current))
+}
+
+/// `preset`'s picture that came with the editor, as [`shipped_picture_in`].
+fn shipped_picture(preset: Preset) -> Option<(Vec<u8>, bool)> {
+    static ATLAS: std::sync::OnceLock<Option<image::RgbaImage>> = std::sync::OnceLock::new();
+    let atlas = ATLAS.get_or_init(|| {
+        image::load_from_memory(SHIPPED_PICTURES)
+            .ok()
+            .map(|image| image.to_rgba8())
+    });
+    shipped_picture_in(atlas.as_ref()?, SHIPPED_PICTURE_LIST, preset)
 }
 
 /// The picture at `path`, as RGBA rows of [`PICTURE_SIZE`], if it's there.
@@ -831,7 +889,18 @@ pub(crate) fn kept_tree_picture(
     if let Some(rgba) = read_picture(&files.current) {
         return Some((rgba, true));
     }
-    read_picture(&files.last).map(|rgba| (rgba, false))
+    // The one that came with the editor if it's of today's tree, else the
+    // last one drawn here, else the editor's older one.
+    let shipped = match subject {
+        Subject::Species(preset) => shipped_picture(*preset),
+        Subject::Recipe(_) => None,
+    };
+    if let Some((rgba, true)) = shipped {
+        return Some((rgba, true));
+    }
+    read_picture(&files.last)
+        .map(|rgba| (rgba, false))
+        .or(shipped)
 }
 
 /// The gallery's picture of `subject` (RGBA rows of [`PICTURE_SIZE`]):
@@ -2394,17 +2463,24 @@ mod tests {
     fn the_gallery_shows_a_kept_picture_at_once_until_its_drawn_again() {
         let cache = crate::character_studio::test_folder("tree-pictures-kept");
         let subject = Subject::Species(Preset::Birch);
-        assert!(kept_tree_picture(&cache, None, &subject).is_none());
+        // Before any is drawn here, the one that came with the editor.
+        let shipped = shipped_picture(Preset::Birch);
+        assert!(shipped.is_some());
+        assert_eq!(kept_tree_picture(&cache, None, &subject), shipped);
         let (width, height) = PICTURE_SIZE;
         let save = |file: &Path, shade: u8| {
             let rgba = vec![shade; (width * height * 4) as usize];
             image::save_buffer(file, &rgba, width, height, image::ColorType::Rgba8).unwrap();
         };
         let files = picture_files(&cache, None, &subject).unwrap();
-        // The last one drawn (of an older Birch) is shown, to be drawn again.
+        // The last one drawn (of an older Birch) is shown, to be drawn
+        // again, unless the editor's own is of today's.
         save(&files.last, 40);
         let (rgba, current) = kept_tree_picture(&cache, None, &subject).unwrap();
-        assert_eq!((rgba[0], current), (40, false));
+        match &shipped {
+            Some((shipped, true)) => assert_eq!((&rgba, current), (shipped, true)),
+            _ => assert_eq!((rgba[0], current), (40, false)),
+        }
         // Today's is shown as it is.
         save(&files.current, 90);
         let (rgba, current) = kept_tree_picture(&cache, None, &subject).unwrap();
@@ -2413,5 +2489,158 @@ mod tests {
         let oak = picture_files(&cache, None, &Subject::Species(Preset::Oak)).unwrap();
         assert_ne!(oak.last, files.last);
         assert_ne!(oak.current, files.current);
+    }
+
+    #[test]
+    fn every_species_has_a_picture_that_comes_with_the_editor() {
+        let atlas = image::load_from_memory(SHIPPED_PICTURES)
+            .unwrap()
+            .to_rgba8();
+        let mut old = Vec::new();
+        for preset in Preset::ALL {
+            let Some((rgba, current)) = shipped_picture_in(&atlas, SHIPPED_PICTURE_LIST, preset)
+            else {
+                panic!(
+                    "no picture of {} comes with the editor: run \
+                     `draw_the_shipped_tree_pictures` (ignored) on a machine with a GPU",
+                    preset.file_stem()
+                );
+            };
+            let (width, height) = PICTURE_SIZE;
+            assert_eq!(rgba.len(), (width * height * 4) as usize);
+            if !current {
+                old.push(preset.file_stem());
+            }
+        }
+        // A changed species is shown as it was until the gallery draws it
+        // again: fine for a while, but the first gallery should be today's.
+        if !old.is_empty() {
+            eprintln!(
+                "the editor's pictures of {} are of an older tree: draw them again with \
+                 `draw_the_shipped_tree_pictures` (ignored) on a machine with a GPU",
+                old.join(", ")
+            );
+        }
+        // A few hundred kilobytes, not megabytes, in the editor.
+        assert!(
+            SHIPPED_PICTURES.len() < 800_000,
+            "{}",
+            SHIPPED_PICTURES.len()
+        );
+    }
+
+    #[test]
+    fn a_shipped_picture_is_found_by_its_line_and_known_old_by_its_key() {
+        let (width, height) = PICTURE_SIZE;
+        let mut atlas = image::RgbaImage::new(SHIPPED_CELL.0 * SHIPPED_COLUMNS, SHIPPED_CELL.1);
+        // The second cell is Birch's.
+        for (x, y, pixel) in atlas.enumerate_pixels_mut() {
+            let shade = if x >= SHIPPED_CELL.0 && x < SHIPPED_CELL.0 * 2 {
+                90
+            } else {
+                10
+            };
+            *pixel = image::Rgba([shade, shade, shade, 255]);
+            let _ = y;
+        }
+        let today = key(species_drawn_from(Preset::Birch));
+        let list = format!("Oak -\nBirch {today}\n");
+        let (rgba, current) = shipped_picture_in(&atlas, &list, Preset::Birch).unwrap();
+        assert_eq!(
+            (rgba.len(), rgba[0], current),
+            ((width * height * 4) as usize, 90, true)
+        );
+        let (_, current) =
+            shipped_picture_in(&atlas, "Oak -\nBirch 0123456789abcdef\n", Preset::Birch).unwrap();
+        assert!(!current);
+        // Never drawn, or not listed: none.
+        assert!(shipped_picture_in(&atlas, &list, Preset::Oak).is_none());
+        assert!(shipped_picture_in(&atlas, &list, Preset::Maple).is_none());
+    }
+
+    /// Draws the gallery's pictures of the species that come with the
+    /// editor, into `assets/trees/pictures`: the ones not of today's tree,
+    /// or those `AXCENITY_TREES` names (file stems, `Birch,Oak`), keeping
+    /// the rest. `cargo test -p axcenity-editor --bin axcenity-editor
+    /// draw_the_shipped_tree_pictures -- --ignored` on a machine with a GPU
+    /// (on a software one, a few at a time, with
+    /// `AXCENITY_PIPELINE_BUILDS=1`).
+    #[test]
+    #[ignore]
+    fn draw_the_shipped_tree_pictures() {
+        let instance = axcenity_render::adapters::instance();
+        let Some((device, queue)) =
+            pollster::block_on(axcenity_render::adapters::adapter(&instance, None))
+                .ok()
+                .and_then(|adapter| {
+                    pollster::block_on(adapter.request_device(&Default::default())).ok()
+                })
+        else {
+            eprintln!("skipped: no graphics adapter on this machine");
+            return;
+        };
+        let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/trees/pictures");
+        let old = std::fs::read(folder.join("species.jpg"))
+            .ok()
+            .and_then(|bytes| image::load_from_memory(&bytes).ok())
+            .map(|image| image.to_rgba8());
+        let old_list = std::fs::read_to_string(folder.join("species.txt")).unwrap_or_default();
+        let only: Option<String> = std::env::var("AXCENITY_TREES").ok();
+        // Its own cache, kept between runs, so a run at a time can draw a
+        // few.
+        let cache = std::env::temp_dir().join("axcenity-shipped-tree-pictures");
+        let rows = (Preset::ALL.len() as u32).div_ceil(SHIPPED_COLUMNS);
+        let mut atlas = image::RgbImage::from_pixel(
+            SHIPPED_CELL.0 * SHIPPED_COLUMNS,
+            SHIPPED_CELL.1 * rows,
+            image::Rgb([200, 210, 220]),
+        );
+        let mut list = String::new();
+        let (width, height) = PICTURE_SIZE;
+        for (i, preset) in Preset::ALL.into_iter().enumerate() {
+            let stem = preset.file_stem();
+            let kept = old
+                .as_ref()
+                .and_then(|old| shipped_picture_in(old, &old_list, preset));
+            let draw = match &only {
+                Some(only) => only.split(',').any(|name| name == stem),
+                None => !matches!(kept, Some((_, true))),
+            };
+            let (rgba, line) = if draw {
+                eprintln!("drawing {stem}");
+                let subject = Subject::Species(preset);
+                let rgba = tree_picture(&device, &queue, &cache, None, &subject).unwrap();
+                (Some(rgba), key(species_drawn_from(preset)))
+            } else {
+                let line = old_list
+                    .lines()
+                    .find(|line| line.split(' ').next() == Some(stem.as_str()))
+                    .and_then(|line| line.split(' ').nth(1))
+                    .unwrap_or("-")
+                    .to_owned();
+                (kept.map(|(rgba, _)| rgba), line)
+            };
+            list.push_str(&format!("{stem} {line}\n"));
+            let Some(rgba) = rgba else { continue };
+            let picture = image::RgbaImage::from_raw(width, height, rgba).unwrap();
+            let picture = image::DynamicImage::ImageRgba8(picture).to_rgb8();
+            let (x, y) = (i as u32 % SHIPPED_COLUMNS, i as u32 / SHIPPED_COLUMNS);
+            image::imageops::replace(
+                &mut atlas,
+                &picture,
+                i64::from(x * SHIPPED_CELL.0),
+                i64::from(y * SHIPPED_CELL.1),
+            );
+        }
+        let quality = std::env::var("AXCENITY_JPEG_QUALITY")
+            .ok()
+            .and_then(|q| q.parse().ok())
+            .unwrap_or(82);
+        let mut file =
+            std::io::BufWriter::new(std::fs::File::create(folder.join("species.jpg")).unwrap());
+        image::codecs::jpeg::JpegEncoder::new_with_quality(&mut file, quality)
+            .encode_image(&atlas)
+            .unwrap();
+        std::fs::write(folder.join("species.txt"), list).unwrap();
     }
 }

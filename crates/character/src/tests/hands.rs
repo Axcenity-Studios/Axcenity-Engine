@@ -349,7 +349,7 @@ fn a_fight_move_takes_the_hand_off_a_wall() {
 }
 
 /// A hang whose top is a little past the arms' length lifts the shoulders
-/// to it: the hands are on the top, not under it in the wall. A top below
+/// to it: the hands hold its corner, not lower down in the wall. A top below
 /// the shoulders and out of reach (a low wall vaulted over, the end of a
 /// climb up) isn't reached for.
 #[test]
@@ -358,7 +358,7 @@ fn a_hang_just_past_arms_length_lifts_the_shoulders_and_a_low_top_is_left() {
     let assets = assets();
     let rig = rig_of(&assets);
     for (kind, phase, up, held) in [
-        (MoveKind::Hang, None, 1.04, true),
+        (MoveKind::Hang, None, 1.17, true),
         (MoveKind::Vault, Some(0.3), -1.3, false),
     ] {
         let mut world = World::new();
@@ -375,7 +375,9 @@ fn a_hang_just_past_arms_length_lifts_the_shoulders_and_a_low_top_is_left() {
             let hand = joint(&world, Some(&animators), &rig, part, name);
             let rest = joint(&world, None, &rig, part, name);
             if held {
-                let on = edge.y + body.reach * 0.06;
+                // Round the corner: the hand's joint a little under the
+                // top, out in front of the face (2026-12-29).
+                let on = edge.y + body.reach * 0.06 - body.reach * 0.127;
                 assert!(
                     (hand.y - on).abs() < body.reach * 0.02,
                     "{name}: on the top ({} vs {on})",

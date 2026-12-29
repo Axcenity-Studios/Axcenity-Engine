@@ -282,3 +282,38 @@ fn shimmy_speed_sets_how_fast_a_hang_goes_along_its_ledge() {
     // Climbing up and over still goes at ClimbSpeed.
     assert_eq!(controllers.hold(controller), Some(HoldKind::Hang));
 }
+
+#[test]
+fn pull_up_speed_sets_how_fast_a_pull_up_rises_and_how_far_onto_the_top_it_ends() {
+    let (mut world, controller, body, mut controllers) = hanging();
+    set(&mut world, controller, "PullUpSpeed", 2.0);
+    let start = pos(&world, body);
+    // Toward the wall starts it, once settled; let go, it goes on by
+    // itself.
+    for _ in 0..60 {
+        run(&mut world, &mut controllers, forward(), 1);
+        if controllers.hold(controller) == Some(HoldKind::PullUp) {
+            break;
+        }
+    }
+    assert_eq!(controllers.hold(controller), Some(HoldKind::PullUp));
+    let begun = feet(&world, body);
+    run(&mut world, &mut controllers, MoveInput::default(), 30);
+    // Up at 2 units a second, not at ClimbSpeed.
+    let risen = feet(&world, body) - begun;
+    assert!((risen - 1.0).abs() < 0.05, "{risen}");
+    assert_eq!(controllers.hold(controller), Some(HoldKind::PullUp));
+    // Up in 1 s, then on along the top for another.
+    run(&mut world, &mut controllers, MoveInput::default(), 100);
+    assert!(controllers.hold(controller).is_none());
+    assert!(
+        (feet(&world, body) - 6.0).abs() < 1e-3,
+        "{}",
+        feet(&world, body)
+    );
+    // On until the whole box (2 deep) and a skin is on the top, standing
+    // there.
+    let onto = start.z - pos(&world, body).z;
+    assert!((onto - 2.05).abs() < 0.02, "{onto}");
+    assert!(controllers.take_landings().is_empty());
+}

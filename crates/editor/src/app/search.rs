@@ -315,6 +315,7 @@ fn command_icon(command: &Command, category: Category) -> &'static str {
         Command::AddParticles(_) | Command::ParticleBurst => {
             theme::class_icon(ClassName::ParticleEmitter)
         }
+        Command::RemovePartLights => icons::TRASH,
         Command::PaintSurfaces => icons::PAINT_ROLLER,
         Command::TogglePane(pane) => pane.icon(),
         _ if category == Category::Tool => icons::WRENCH,
@@ -434,18 +435,27 @@ fn synonyms(title: &str, detail: &str) -> &'static [&'static str] {
         &["Physics", "Joint", "Attach"]
     } else if has("Overlay: Colliders") {
         &["Physics", "Collision"]
+    } else if has("Terrain Studio") || title == "Show Terrain Panel" {
+        // Where a landscape starts, before the tools that act on parts.
+        &["Landscape", "Ground", "Heightmap", "Hill", "Mountain"]
     } else if has("Terrain") {
-        &["Landscape", "Ground", "Heightmap"]
+        &["Ground"]
+    } else if has("Floor Plan") && !has("Print") {
+        // What a first build is called (fresh-eyes check 2026-12-29).
+        &["House", "Building", "Home", "Walls", "Rooms"]
+    } else if title == "Insert Character" {
+        &["NPC", "Person", "Player character", "Humanoid"]
     } else if has("Material") {
         &["Surface", "Texture", "Shader"]
     } else if has("Animation") {
         &["Animate", "Keyframes", "Clips"]
     } else if has("UI Designer") || detail.contains("Ribbon › UI") {
         &["Interface", "GUI", "HUD"]
+    } else if has("Theme") || has("Appearance") {
+        // Before Light, so "Theme: Light" isn't found as lighting.
+        &["Dark mode", "Light mode", "Colors"]
     } else if detail.contains("Lights & Sky") || has("Light") {
         &["Lighting", "Lamp", "Illumination"]
-    } else if has("Theme") || has("Appearance") {
-        &["Dark mode", "Light mode", "Colors"]
     } else if has("Profiler") {
         &["Performance", "FPS", "Frame time"]
     } else if has("Version History") || has("Checkpoint") {
@@ -486,6 +496,9 @@ fn command_description(command: &Command) -> String {
             "Put a ParticleEmitter set up as this kind in each selected part. Fine-tune it in \
              Properties.",
         ),
+        Command::RemovePartLights => {
+            tr_key("Take every Point, Spot and Rect light out of the selected parts.")
+        }
         Command::ParticleBurst => {
             tr_key("Give off 20 particles from each of the selected parts' emitters, to see them.")
         }
@@ -735,7 +748,17 @@ fn command_description(command: &Command) -> String {
         Command::FerryRoute => tr_key(
             "Make a ferry route: click the ferry, click the slip across the water, press Play.",
         ),
-        Command::PlaceShelf(_) => tr_key("Show pictures of these pieces in the Place panel: click one, then click in the Scene to place it."),
+        Command::EnvironmentPreset(_) => tr_key(
+            "Set the time of day, the air, the clouds, the weather and the wind together (one \
+             undo step).",
+        ),
+        Command::SceneSettings => tr_key(
+            "Select nothing and show Properties: the time of day, the sun, the weather and the \
+             environment presets.",
+        ),
+        Command::PlaceShelf(_) => tr_key(
+            "Show pictures of these pieces in the Place panel: click one, then click in the Scene to place it.",
+        ),
         Command::Constraint(Some(_)) => tr_key("Pick two surfaces to join with this constraint."),
         Command::Constraint(None) => tr_key("Stop picking surfaces for a constraint."),
         Command::InsertControls => tr_key("Add an on-screen controls menu for touch and gamepad."),

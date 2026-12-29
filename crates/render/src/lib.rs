@@ -62,7 +62,7 @@ pub use draw_list::{
     TerrainLayers, TerrainSurface, TerrainView, TextAlign, TextShadow, TextSpan, TextStroke,
     TextureMaps, TextureSource, Toon, UiBorderSide, UiClip, UiDrawItem, UiImage, UiRectangle,
     UiShadow, UiSlice, UiText, Variety, VerticalAlign, Vignette, WATER_RIPPLE_LIFE,
-    WEATHER_FIELD_SIZE, WaterRipple, Weather, WeatherBox, WeatherField, curve_at, is_turned,
+    WEATHER_FIELD_SIZE, WaterRipple, WaterWake, WakePoint, MAX_WATER_WAKES, MAX_WATER_WAKE_POINTS, WATER_WAKE_LIFE, Weather, WeatherBox, WeatherField, curve_at, is_turned,
     turn_point, turned_bounds,
 };
 pub use draw_list::{MAX_PLANT_TOUCHES, PlantTouch, TOUCH_REACH};

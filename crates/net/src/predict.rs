@@ -182,10 +182,10 @@ pub struct Moved {
     pub run: [f32; 2],
     pub timers: [f32; 4],
     pub jumps: u8,
-    /// While it holds on (AP2d), the way the face it holds points (x, z)
-    /// and a ledge's top, and what it holds (0 climbs, 1 hangs, 2
-    /// mantles).
-    pub hold: [f32; 3],
+    /// While it holds on (AP2d), the way the face it holds points (x, z),
+    /// a ledge's top and how far a pull-up has gone on along it, and what
+    /// it holds (0 climbs, 1 hangs, 2 mantles, 3 pulls up).
+    pub hold: [f32; 4],
     pub kind: u8,
     /// A wall jump's fading kick and, while it slides down a steep slope
     /// (flag 128), how fast, across the ground (AP2d).
@@ -225,10 +225,9 @@ impl Moved {
                 state.feel.sprint,
             ],
             jumps: state.feel.jumps,
-            hold: state
-                .climb
-                .hold
-                .map_or([0.0; 3], |hold| [hold.wall[0], hold.wall[1], hold.top]),
+            hold: state.climb.hold.map_or([0.0; 4], |hold| {
+                [hold.wall[0], hold.wall[1], hold.top, hold.on]
+            }),
             kind: state.climb.hold.map_or(0, |hold| hold.kind.index()),
             kick: state.climb.kick,
             slide: state.climb.slide.unwrap_or_default(),
@@ -262,6 +261,7 @@ impl Moved {
                     wall: [self.hold[0], self.hold[1]],
                     kind: HoldKind::from_index(self.kind),
                     top: self.hold[2],
+                    on: self.hold[3],
                 }),
                 regrab: self.timers[2],
                 kick: self.kick,
