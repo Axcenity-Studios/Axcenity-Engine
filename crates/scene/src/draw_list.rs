@@ -1321,7 +1321,7 @@ impl MeshSource for ModelMesh {
                     level: 0,
                     copies: Vec::new(),
                     stand_in: (StandInOf::Own, OnceLock::new()),
-                drawn_normals: OnceLock::new(),
+                    drawn_normals: OnceLock::new(),
                 })
             })
         };

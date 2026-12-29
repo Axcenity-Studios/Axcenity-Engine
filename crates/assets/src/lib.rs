@@ -143,10 +143,9 @@ pub use model::{
     ModelMaterial, ModelObject, ModelShading, MorphTarget, NO_ANCHOR, Pick, Pose, Posed, PosedBone,
     PosedPrimitive, Primitive, PrimitiveMorph, PrimitiveReport, Rig, SKIN_UV_ATTRIBUTE, Sheen,
     Take, TakeClip, TakeEvent, TextureRole, Track, apply_morphs, cached_meshes, cooked_models,
-    drawn_morph_normals,
-    derived_mesh_id, embedded_files, is_collision_piece, list_objects, load_model, load_models,
-    load_takes, lod_level, simplify_triangles, split_derived, srgb_to_linear, strip_tags, tangents,
-    texture_pack_name, texture_roles, without_cooked_images,
+    derived_mesh_id, drawn_morph_normals, embedded_files, is_collision_piece, list_objects,
+    load_model, load_models, load_takes, lod_level, simplify_triangles, split_derived,
+    srgb_to_linear, strip_tags, tangents, texture_pack_name, texture_roles, without_cooked_images,
 };
 pub use model_presets::{
     BringIn, DEFAULT_MODEL_PRESET, ImportCollision, LAST_MODEL_PRESET_FILE, ModelSettings, UpAxis,

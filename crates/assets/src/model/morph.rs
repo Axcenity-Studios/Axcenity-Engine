@@ -267,7 +267,10 @@ pub fn drawn_normals(
             // The corner's fitted normal with the shape at full weight, and
             // how long each would be turned back into the file's space.
             let shaped = normal + Vec3::from(*delta);
-            let (own, with) = ((normal / normal_scale).length(), (shaped / normal_scale).length());
+            let (own, with) = (
+                (normal / normal_scale).length(),
+                (shaped / normal_scale).length(),
+            );
             if own <= 1e-12 || with <= 1e-12 {
                 return *delta;
             }

@@ -46,7 +46,9 @@ pub use lod::simplify_triangles;
 pub use lod_report::{LevelReport, LodReport, LodWarning, PrimitiveReport};
 pub use look_report::{LookReport, MaterialLook, srgb_to_linear};
 pub use maps::{MapSlot, TextureRole, texture_pack_name, texture_roles};
-pub use morph::{MorphTarget, PrimitiveMorph, apply as apply_morphs, drawn_normals as drawn_morph_normals};
+pub use morph::{
+    MorphTarget, PrimitiveMorph, apply as apply_morphs, drawn_normals as drawn_morph_normals,
+};
 pub use objects::{ModelObject, Pick};
 pub use rig::{
     Blend, Bone, BoneTransform, Joint, Keys, Pose, Posed, PosedBone, PosedPrimitive, Rig, Take,
