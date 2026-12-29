@@ -81,7 +81,7 @@ from refine import Writer, armature, read  # noqa: E402
 PARTS = "HumanParts.glb"
 DATA = "Human.build.json"
 MARK = "axcenity_face_shapes"
-VERSION = 11
+VERSION = 13
 BODY = "Body"
 #: The face parts that carry the face's shapes (the teeth and the tongue
 #: ride the head and jaw bones).
@@ -319,7 +319,13 @@ FOLD_OUT, FOLD_UP, FOLD_EDGE, FOLD_REACH = 0.0095, 0.003, 0.006, 0.03
 #: outside the corner (metres). On Paul's Happy it runs from beside the
 #: nostril down and out, well outside the corner (7 mm at the corner's
 #: height); ours ran 2 mm outside it and read as a moustache-shaped arc.
-FOLD_TOP, FOLD_BOTTOM = (0.68, 0.02), (0.016, -0.012)
+#: Version 12 (2026-12-28): from 26 mm over the corner (20) and to 18 mm
+#: outside it (16). From 20 mm, once the smile had lifted the corner, the
+#: fold left the nose's lower edge nearly level about 12 mm over the
+#: corner and only then turned down, still a moustache; in the photographs
+#: it runs diagonally from higher up the nose's wing to about 7 mm outside
+#: the corner, as it now does.
+FOLD_TOP, FOLD_BOTTOM = (0.69, 0.026), (0.018, -0.012)
 #: The fold's own line drawn into the skin (metres), and how wide it is:
 #: Paul's Happy has a clear fold from the nose's wing to past the corner,
 #: and ours was a soft slope. 1.4 mm over 8 mm (2 over 6) since the
@@ -327,6 +333,12 @@ FOLD_TOP, FOLD_BOTTOM = (0.68, 0.02), (0.016, -0.012)
 #: hard straight shadow from the nose's wing toward the corner. Version 9:
 #: 2.2 mm over 5 mm, with the deeper bulge beside it.
 FOLD_IN, FOLD_WIDTH = 0.0022, 0.005
+#: Rounds of averaging the fold's line gets (version 13): drawn straight
+#: into corners 3 to 4 mm apart it bent the cheek's faces at sharp angles,
+#: and the nose's shadow across them came out kinked in the engine's
+#: pictures (2026-12-28), most on the feminine body. The wrinkle map draws
+#: the fine crease now.
+FOLD_CREASE_RELAX = 4
 #: The share of the fold's length from the nose's wing over which it
 #: fades in: at a quarter it began halfway to the corner, a short patch
 #: beside the mouth where Paul's runs from the nostril.
@@ -837,7 +849,7 @@ def sculpted(body, human, model):
     smile += relaxed(body, fold[:, None] * (FOLD_OUT * body.normals + np.array([0.0, FOLD_UP, 0.0])), FOLD_RELAX)
     crease = np.exp(-(beside / FOLD_WIDTH) ** 2) * smooth(t / FOLD_START) * smooth((1.0 - t) / 0.25 + 0.4)
     crease *= smooth((rest[:, 2] - (corner[2] - 0.035)) / 0.02) * left
-    smile -= (FOLD_IN * crease)[:, None] * body.normals
+    smile -= relaxed(body, (FOLD_IN * crease)[:, None] * body.normals, FOLD_CREASE_RELAX)
     # The upper lip thins as it stretches over the teeth: its edge goes up
     # and back toward its top, which stays.
     # From below the lips' seam (which dips under the corners at the
@@ -1318,7 +1330,7 @@ def unfold_held(body, model):
     return near | (body.rest[:, 1] < eye[1])
 
 
-def unfolded(body, moves, where, under, held):
+def unfolded(body, moves, where, under, held, skip_held=False, facing_least=UNFOLD_FACING):
     """`moves` with the skin kept from folding through itself in `where`,
     on top of each of `under` (other shapes' moves it goes with, or 0):
     while a face there turns far from how it faces without them, the moves
@@ -1326,7 +1338,9 @@ def unfolded(body, moves, where, under, held):
     averaged with their neighbours', all but `held`'s. Brow_Lower took the brow's skin 3.4 mm down onto a lid
     that stays, and the skin between folded over: in Pain and Angry the
     upside-down faces drew a hard dark line along the upper lid (2026-12-25
-    engine capture)."""
+    engine capture). With `skip_held`, faces whose corners are all held
+    are not looked at; `facing_least` is how far (the cosine) a face may
+    turn."""
     places = body.places
     at = np.zeros((places, 3))
     np.add.at(at, body.welded, moves)
@@ -1341,6 +1355,9 @@ def unfolded(body, moves, where, under, held):
     kept[body.welded[held]] = True
     tri = body.welded[body.triangles]
     tri = tri[inside[tri].all(axis=1)]
+    if skip_held:
+        # faces whose corners are all held can't be helped: left unlooked at
+        tri = tri[~kept[tri].all(axis=1)]
     a = np.concatenate([tri[:, 0], tri[:, 1], tri[:, 2], tri[:, 1], tri[:, 2], tri[:, 0]])
     b = np.concatenate([tri[:, 1], tri[:, 2], tri[:, 0], tri[:, 0], tri[:, 1], tri[:, 2]])
     degree = np.bincount(a, minlength=places)[:, None]
@@ -1356,7 +1373,7 @@ def unfolded(body, moves, where, under, held):
     for step in range(UNFOLD_ROUNDS):
         flipped = np.zeros(len(tri), bool)
         for base, before in zip(bases, befores):
-            flipped |= (facing(base + at) * before).sum(axis=1) < UNFOLD_FACING
+            flipped |= (facing(base + at) * before).sum(axis=1) < facing_least
         if not flipped.any():
             break
         near = np.zeros(places, bool)

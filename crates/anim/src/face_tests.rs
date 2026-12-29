@@ -1108,3 +1108,105 @@ fn a_lines_stressed_word_marks_the_brows_and_head_by_its_mood() {
     );
     let _ = std::fs::remove_dir_all(&folder);
 }
+
+/// The skin round the eyes doesn't fold through itself in the smiling,
+/// screaming and grieving faces, on either default body: the raised cheek
+/// had turned faces under the lower lids past edge-on, which the engine drew
+/// as dark jagged slivers (2026-12-28; `awake.py`'s `cheek_unfolded`).
+/// Pain's squeezed eye still folds a few faces in its inner corners, where
+/// the closing lid itself folds, so it isn't listed.
+#[test]
+fn the_skin_round_the_eyes_doesnt_fold_in_the_smiles() {
+    use axcenity_assets::{ModelFormat, Pick, load_models};
+
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let bytes = std::fs::read(root.join("assets/characters/human/HumanParts.glb")).unwrap();
+    let picks = [Pick::Objects(vec!["AxcenityHuman/Body".to_owned()])];
+    let model = &load_models(&bytes, Path::new("."), ModelFormat::Gltf, &picks).unwrap()[0];
+    let size = Vec3::from(model.size);
+    let center = Vec3::from(model.center);
+    let body = &model.primitives[0];
+    // Back in the file's metres (the model is fitted into a unit cube).
+    let rest: Vec<Vec3> = body
+        .positions
+        .iter()
+        .map(|p| Vec3::from(*p) * size + center)
+        .collect();
+    let shape = |name: &str| -> Vec<Vec3> {
+        let target = model
+            .morph_targets
+            .iter()
+            .position(|t| t.name == name)
+            .unwrap_or_else(|| panic!("the body has {name}"));
+        let mut moves = vec![Vec3::ZERO; rest.len()];
+        for morph in body.morphs.iter().filter(|m| m.target as usize == target) {
+            for (&corner, delta) in morph.corners.iter().zip(&morph.positions) {
+                moves[corner as usize] = Vec3::from(*delta) * size;
+            }
+        }
+        moves
+    };
+    let facing = |points: &[Vec3], t: &[u32]| {
+        let [a, b, c] = [0, 1, 2].map(|k| points[t[k] as usize]);
+        (b - a).cross(c - a).normalize_or_zero()
+    };
+    // The faces round the eyes: beside the nose to the temples, from the
+    // cheek's top to the brows, in front of the eyeballs.
+    let round_eyes: Vec<&[u32]> = body
+        .indices
+        .chunks(3)
+        .filter(|t| {
+            let middle = (rest[t[0] as usize] + rest[t[1] as usize] + rest[t[2] as usize]) / 3.0;
+            (0.012..0.055).contains(&middle.x.abs())
+                && (1.615..1.665).contains(&middle.y)
+                && middle.z > 0.1
+        })
+        .collect();
+    assert!(
+        round_eyes.len() > 500,
+        "{} faces round the eyes",
+        round_eyes.len()
+    );
+    let feminine = shape("Frame_Feminine");
+    let mut shapes = std::collections::HashMap::new();
+    for face in ["Laughing", "Excited", "Happy", "Screaming", "Grief"] {
+        let text = std::fs::read_to_string(root.join(format!(
+            "crates/anim/faces/expressions/{face}.expression.json"
+        )))
+        .unwrap();
+        let preset: serde_json::Value = serde_json::from_str(&text).unwrap();
+        let controls = preset["controls"].as_object().unwrap();
+        for (frame, body_name) in [(0.0, "masculine"), (1.0, "feminine")] {
+            let mut posed: Vec<Vec3> = rest
+                .iter()
+                .zip(&feminine)
+                .map(|(p, f)| *p + frame * *f)
+                .collect();
+            for (name, value) in controls {
+                // The tongue's and the teeth's controls move other meshes.
+                if !model.morph_targets.iter().any(|t| &t.name == name) {
+                    continue;
+                }
+                let moves = shapes.entry(name.clone()).or_insert_with(|| shape(name));
+                let value = value.as_f64().unwrap() as f32;
+                for (p, m) in posed.iter_mut().zip(moves.iter()) {
+                    *p += value * *m;
+                }
+            }
+            let folded: Vec<Vec3> = round_eyes
+                .iter()
+                .filter(|t| facing(&rest, t).dot(facing(&posed, t)) < 0.0)
+                .map(|t| {
+                    (rest[t[0] as usize] + rest[t[1] as usize] + rest[t[2] as usize])
+                        * (1000.0 / 3.0)
+                })
+                .collect();
+            assert!(
+                folded.is_empty(),
+                "{face} on the {body_name} body folds {} faces round the eyes, at (mm) {:?}",
+                folded.len(),
+                folded
+            );
+        }
+    }
+}
