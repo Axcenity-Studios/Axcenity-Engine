@@ -51,6 +51,7 @@ fn the_panel_draws_with_and_without_a_terrain() {
                         textures: &[],
                         pictures: &HashMap::new(),
                         world_presets: &[],
+                        area_holds: None,
                     },
                 );
             });
@@ -148,6 +149,7 @@ fn the_panel_snapshots_with_its_main_tools() {
                                 textures: &[],
                                 pictures: &HashMap::new(),
                                 world_presets: &[],
+                                area_holds: None,
                             },
                         );
                     });
@@ -226,6 +228,7 @@ fn an_open_layer_and_its_texture_menu_snapshot() {
                             textures: &textures,
                             pictures: &HashMap::new(),
                             world_presets: &[],
+                            area_holds: None,
                         },
                     );
                 });
@@ -311,6 +314,7 @@ fn frame(
                     textures: &[],
                     pictures: &HashMap::new(),
                     world_presets: &[],
+                    area_holds: None,
                 },
             );
         });
@@ -456,7 +460,15 @@ fn each_section_is_drawn_under_its_tab_only() {
     let sections: [(StudioTab, &[&str]); 4] = [
         (StudioTab::Land, &["Tiles", "Terrain data"]),
         (StudioTab::Ground, &["Add layer", "Clear painted"]),
-        (StudioTab::Plants, &["Biomes", "Scatter Rules"]),
+        (
+            StudioTab::Plants,
+            &[
+                "Plant a tree or bush",
+                "Plants already there",
+                "Remove an area",
+                "Plant automatically",
+            ],
+        ),
         (
             StudioTab::Water,
             &["Fill the hollows", "Roads are in Transport"],
@@ -534,6 +546,7 @@ fn frame_actions(
                     textures: &[],
                     pictures: &HashMap::new(),
                     world_presets: &[],
+                    area_holds: None,
                 },
             );
         });
@@ -686,4 +699,119 @@ fn a_changed_brush_setting_resets_to_how_the_brush_starts() {
     assert_eq!(studio.brush.strength, Brush::default().strength);
     let texts = frame(&ctx, &world, None, &mut studio, 260.0, Vec::new());
     assert!(resets(&texts).is_empty(), "no ↺ once it's back");
+}
+
+/// Clicks the text ending in `label` in the panel (drawn first, twice if
+/// it wasn't yet), returning the actions and what was drawn before.
+fn click_in(
+    ctx: &egui::Context,
+    world: &World,
+    studio: &mut TerrainStudio,
+    label: &str,
+) -> (Vec<TerrainAction>, Vec<(String, egui::Rect)>) {
+    let mut texts = frame_actions(ctx, world, studio, Vec::new()).1;
+    if !texts.iter().any(|(text, _)| text.ends_with(label)) {
+        texts = frame_actions(ctx, world, studio, Vec::new()).1;
+    }
+    let at = texts
+        .iter()
+        .find(|(text, _)| text.ends_with(label))
+        .unwrap_or_else(|| panic!("{label} in {texts:?}"))
+        .1
+        .center();
+    let button = |pressed| egui::Event::PointerButton {
+        pos: at,
+        button: egui::PointerButton::Primary,
+        pressed,
+        modifiers: egui::Modifiers::NONE,
+    };
+    let mut actions = Vec::new();
+    for events in [
+        vec![egui::Event::PointerMoved(at)],
+        vec![button(true)],
+        vec![button(false)],
+    ] {
+        actions.extend(frame_actions(ctx, world, studio, events).0);
+    }
+    (actions, texts)
+}
+
+/// The Plants step in the order people work (coordinator 2026-12-29):
+/// adding plants, then grass, then the plants already there, then the
+/// automatic planting folded away; its buttons lead to the Place panel
+/// and the Scatter brush.
+#[test]
+fn the_plants_step_puts_adding_first_and_automatic_planting_last() {
+    let (world, _) = layered_terrain();
+    let mut studio = TerrainStudio::default();
+    studio.switch_tab(StudioTab::Plants);
+    let ctx = crate::theme::test_context();
+    let (actions, texts) = click_in(&ctx, &world, &mut studio, "Plant a tree or bush");
+    assert_eq!(actions, vec![TerrainAction::PlantOne]);
+    let y = |name: &str| {
+        texts
+            .iter()
+            .find(|(text, _)| text.ends_with(name))
+            .unwrap_or_else(|| panic!("{name} in {texts:?}"))
+            .1
+            .top()
+    };
+    let order = [
+        "Add plants",
+        "Paint grass",
+        "Plants already there",
+        "Plant automatically",
+    ];
+    for pair in order.windows(2) {
+        assert!(y(pair[0]) < y(pair[1]), "{} over {}", pair[0], pair[1]);
+    }
+    assert!(
+        !texts
+            .iter()
+            .any(|(text, _)| text.contains("bar along the bottom"))
+    );
+    let (actions, _) = click_in(&ctx, &world, &mut studio, "Paint many plants");
+    assert_eq!(actions, vec![TerrainAction::PaintPlants]);
+    // Plant automatically opens on Biomes and Scatter Rules, a line each.
+    click_in(&ctx, &world, &mut studio, "Plant automatically");
+    let mut texts = Vec::new();
+    for _ in 0..10 {
+        texts = frame_actions(&ctx, &world, &mut studio, Vec::new()).1;
+    }
+    for name in ["Biomes", "Scatter Rules", "Add biome", "Add rule"] {
+        assert!(
+            texts.iter().any(|(text, _)| text.contains(name)),
+            "{name} in {texts:?}"
+        );
+    }
+}
+
+/// On flat land the Land step has its own Generate a landscape button
+/// (layout thread, 2026-12-29), not only the bar's Generate.
+#[test]
+fn flat_land_has_a_generate_button_in_the_panel() {
+    let (mut world, terrain) = layered_terrain();
+    world.set_terrain(terrain, Arc::new(TerrainData::flat(33, 33, 0.3).unwrap()));
+    let ctx = crate::theme::test_context();
+    let mut studio = TerrainStudio::default();
+    studio.switch_tab(StudioTab::Land);
+    click_in(&ctx, &world, &mut studio, "Generate a landscape");
+    assert_eq!(studio.tool, Some(TerrainTool::Generate));
+    // Land with a shape: the usual line, no button.
+    let mut shaped = TerrainData::flat(33, 33, 0.3).unwrap();
+    let all = shaped.bounds();
+    shaped.heights_mut_in(all)[40] = 0.6;
+    world.set_terrain(terrain, Arc::new(shaped));
+    let mut studio = TerrainStudio::default();
+    studio.switch_tab(StudioTab::Land);
+    let mut texts = Vec::new();
+    for _ in 0..2 {
+        texts = frame_actions(&ctx, &world, &mut studio, Vec::new()).1;
+    }
+    assert!(
+        !texts
+            .iter()
+            .any(|(text, _)| text.ends_with("Generate a landscape"))
+    );
+    assert!(texts.iter().any(|(text, _)| text.contains("Pick Generate")));
 }

@@ -2090,7 +2090,7 @@ impl TextureAverages {
 
 /// A base color texture's average color, worked out once; mid grey (and
 /// `waits` set) while it's worked out away from the frame.
-fn texture_color(
+pub(super) fn texture_color(
     texture: &Arc<dyn crate::TextureSource>,
     averages: &mut TextureAverages,
     waits: &mut bool,
@@ -2107,7 +2107,7 @@ fn texture_color(
 /// material's default color): a forest floor's bounced light, and the
 /// ground in the Path Traced view, were grey whatever its layers. `None`
 /// if no layer has any weight.
-fn terrain_color(
+pub(super) fn terrain_color(
     terrain: &crate::TerrainSurface,
     averages: &mut TextureAverages,
     waits: &mut bool,

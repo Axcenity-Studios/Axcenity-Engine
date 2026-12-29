@@ -306,9 +306,10 @@ pub enum StationClick {
 }
 
 /// What a click at `p` (units) does: the station there, else a new one
-/// on the railway nearest within [`STOP_REACH`], or why none fits. None
-/// when no railway is that near.
-pub fn station_click(world: &World, p: DVec3) -> Option<StationClick> {
+/// with platforms `long` units long ([`rail::station::platform_for`] the
+/// line's cars) on the railway nearest within [`STOP_REACH`], or why none
+/// fits. None when no railway is that near.
+pub fn station_click(world: &World, p: DVec3, long: f64) -> Option<StationClick> {
     use crate::rail::station::{railway_near, station_footprint, stations_on};
     let (railway, line, along) = railway_near(world, None, p)?;
     if line.nearest(p).1 > STOP_REACH {
@@ -320,7 +321,7 @@ pub fn station_click(world: &World, p: DVec3) -> Option<StationClick> {
     {
         return Some(StationClick::At(station));
     }
-    Some(match station_footprint(world, railway, along) {
+    Some(match station_footprint(world, railway, along, long) {
         Ok(footprint) => StationClick::New {
             railway,
             along,
@@ -328,7 +329,7 @@ pub fn station_click(world: &World, p: DVec3) -> Option<StationClick> {
         },
         Err(why) => StationClick::Blocked {
             why,
-            outline: crate::rail::station::refused_outline(world, railway, along),
+            outline: crate::rail::station::refused_outline(world, railway, along, long),
         },
     })
 }

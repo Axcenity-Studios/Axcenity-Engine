@@ -248,6 +248,7 @@ mod tree_ops;
 mod trees;
 mod utility_line;
 mod transit_ferry;
+mod transit_land;
 mod transit_lines;
 mod transit_steps;
 mod transit_voices;
@@ -3083,9 +3084,10 @@ impl EditorApp {
             ctx.request_repaint();
         }
         if let Some(boxed) = output.boxed.take() {
-            let (plants, mode) = (boxed.plants.clone(), boxed.mode);
+            let (plants, grass, mode) = (boxed.plants.clone(), boxed.grass.clone(), boxed.mode);
             self.select_boxed(boxed);
             self.select_boxed_plants(plants, mode);
+            self.remove_area_boxed(grass, mode);
             ctx.request_repaint();
         }
         if let Some(drag) = output.plant_drag.take() {
@@ -3631,6 +3633,8 @@ mod street_kit_tests;
 mod utility_line_tests;
 #[cfg(test)]
 mod transit_lines_tests;
+#[cfg(test)]
+mod transit_land_tests;
 #[cfg(test)]
 mod transit_ferry_tests;
 #[cfg(test)]

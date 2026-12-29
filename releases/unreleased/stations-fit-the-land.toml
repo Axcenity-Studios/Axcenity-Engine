@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "terrain"
+title = "Train stations fit a small scene"
+details = "A line's stations get platforms as long as its trains (140 m for six cars, 50 m for two), and a slower line's track may bend tighter: down to 73 m round at light rail's 40 km/h. When two stations won't fit the land, the Transit panel says so at the first step, with how big the land is and how much track they need, and offers Use 2-car trains (which shortens the line's stations too) or Make the land bigger. A curve too tight for the line's speed says what speed it suits, with a button to slow the line to it. Big worlds keep the real main line figures."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"
