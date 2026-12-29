@@ -180,6 +180,8 @@ mod road_lights_tests;
 pub mod road_poles;
 pub mod road_shape;
 #[cfg(test)]
+mod road_rebuild_tests;
+#[cfg(test)]
 mod road_shape_tests;
 #[cfg(test)]
 mod road_poles_tests;
@@ -341,7 +343,7 @@ impl Generators {
         let terrains = terrain_signature(world);
         // Every paved road's inputs (and whether one follows the ground),
         // worked out the first time a road needs them.
-        let mut roads: Option<(u64, bool)> = None;
+        let mut roads: Option<RoadsSignature> = None;
         let mut stations: Option<u64> = None;
         // Which StreetFixtures string their lines to each one, worked out
         // the first time one needs it and again after a road stands its
@@ -396,8 +398,10 @@ impl Generators {
                 // whether a station is too near another).
                 None if matches!(class, ClassName::Train | ClassName::Station) => {
                     rail::train::inputs(world, id, &mut hasher);
-                    let (roads, _) = *roads.get_or_insert_with(|| roads_signature(world, assets));
-                    roads.hash(&mut hasher);
+                    roads
+                        .get_or_insert_with(|| roads_signature(world, assets))
+                        .all
+                        .hash(&mut hasher);
                     stations
                         .get_or_insert_with(|| stations_signature(world))
                         .hash(&mut hasher);
@@ -406,8 +410,10 @@ impl Generators {
                 // along railways that may change.
                 None if class == ClassName::TransitLine => {
                     transit::signs::inputs(world, &mut hasher);
-                    let (roads, _) = *roads.get_or_insert_with(|| roads_signature(world, assets));
-                    roads.hash(&mut hasher);
+                    roads
+                        .get_or_insert_with(|| roads_signature(world, assets))
+                        .all
+                        .hash(&mut hasher);
                 }
                 None => inputs(world, assets, id, &mut hasher),
             }
@@ -420,11 +426,13 @@ impl Generators {
             }
             // A road is made again when a paved road it may meet changes
             // (junctions), and with one that follows the ground, when the
-            // ground does.
+            // ground does. Only those near enough to meet it: a road drawn
+            // across town doesn't make every other road again (each leg
+            // laid through a grid of six crossing roads made all six again).
             if class == ClassName::TerrainPath {
-                let (roads, roads_follow_ground) =
-                    *roads.get_or_insert_with(|| roads_signature(world, assets));
-                roads.hash(&mut hasher);
+                let signature = roads.get_or_insert_with(|| roads_signature(world, assets));
+                signature.hash_meeting(world, id, &mut hasher);
+                let roads_follow_ground = signature.follows;
                 // Retaining walls read the ground too (`road_props`), and a
                 // painted path, for where there's no terrain to paint.
                 if roads_follow_ground
@@ -686,9 +694,54 @@ fn forget(assets: &Assets, models: &[String]) {
 /// A hash of every paved TerrainPath's settings, Spline and Intersections
 /// (what a road's junctions are made from), and whether any of them
 /// follows the ground.
-fn roads_signature(world: &World, assets: &Assets) -> (u64, bool) {
-    let mut hasher = DefaultHasher::new();
+/// Every paved road's inputs: all of them together, and each with where
+/// it may reach, for the roads that may meet it.
+struct RoadsSignature {
+    all: u64,
+    /// Whether any follows the ground.
+    follows: bool,
+    /// Each road's stretches' boxes seen from above (each between two of
+    /// its points, with their curve handles, grown by its half width) and
+    /// its inputs, in tree order.
+    each: Vec<(Vec<(Vec2, Vec2)>, u64)>,
+}
+
+/// How far past two roads' strips they may still shape each other: a
+/// junction's corners and its blend back to each road's own height
+/// ([`junctions::BLEND`]) and the piers of a bridge kept off a road below
+/// all lie within this.
+const ROADS_MEET_WITHIN: f32 = 30.0;
+
+impl RoadsSignature {
+    /// Hashes the inputs of every road whose box comes within
+    /// [`ROADS_MEET_WITHIN`] of `id`'s (its own among them).
+    fn hash_meeting(&self, world: &World, id: InstanceId, hasher: &mut DefaultHasher) {
+        let half = world
+            .get(id)
+            .and_then(PathSettings::of)
+            .map_or(0.0, |path| path.span());
+        let own = stretch_boxes(world, id, half + ROADS_MEET_WITHIN);
+        if own.is_empty() {
+            self.all.hash(hasher);
+            return;
+        }
+        let overlap = |(a0, a1): &(Vec2, Vec2), (b0, b1): &(Vec2, Vec2)| {
+            a0.x <= b1.x && a0.y <= b1.y && a1.x >= b0.x && a1.y >= b0.y
+        };
+        for (boxes, inputs) in &self.each {
+            // A road with no points yet: counted, so it's seen when it
+            // gets some.
+            if boxes.is_empty() || boxes.iter().any(|b| own.iter().any(|o| overlap(o, b))) {
+                inputs.hash(hasher);
+            }
+        }
+    }
+}
+
+fn roads_signature(world: &World, assets: &Assets) -> RoadsSignature {
+    let mut all = DefaultHasher::new();
     let mut follows = false;
+    let mut each = Vec::new();
     for id in world.all_below(world.workspace(), |class| class == ClassName::TerrainPath) {
         let Some(settings) = world.get(id).and_then(PathSettings::of) else {
             continue;
@@ -697,6 +750,7 @@ fn roads_signature(world: &World, assets: &Assets) -> (u64, bool) {
             continue;
         }
         follows |= settings.follow_ground;
+        let mut hasher = DefaultHasher::new();
         inputs(world, assets, id, &mut hasher);
         // What its Intersections change at the junctions it's in.
         for intersection in axcenity_core::spline::kept_children(world, id) {
@@ -710,8 +764,15 @@ fn roads_signature(world: &World, assets: &Assets) -> (u64, bool) {
                 }
             }
         }
+        let inputs = hasher.finish();
+        inputs.hash(&mut all);
+        each.push((stretch_boxes(world, id, settings.span()), inputs));
     }
-    (hasher.finish(), follows)
+    RoadsSignature {
+        all: all.finish(),
+        follows,
+        each,
+    }
 }
 
 /// A hash of every Station's settings.
@@ -1890,6 +1951,47 @@ const PATH_BLOCK_REACH: f32 = 30.0;
 
 /// The box, seen from above (world X and Z), round the Bezier controls of
 /// the Spline the TerrainPath `id` is in: its curve stays within it.
+/// The boxes seen from above of each stretch of the TerrainPath `id`'s
+/// Spline (between two points, with their curve handles; round to the
+/// first for a ring), grown by `grow`. None for a Spline with no points.
+fn stretch_boxes(world: &World, id: InstanceId, grow: f32) -> Vec<(Vec2, Vec2)> {
+    let Some(spline) = world
+        .get(id)
+        .and_then(|path| path.parent())
+        .and_then(|parent| world.get(parent))
+    else {
+        return Vec::new();
+    };
+    let points: Vec<axcenity_core::spline::ControlPoint> = spline
+        .children()
+        .iter()
+        .filter_map(|&child| axcenity_core::spline::ControlPoint::of(world, child))
+        .collect();
+    let closed = spline.property("Closed") == Some(&Value::Bool(true));
+    let controls = axcenity_core::spline::bezier_controls(&points, closed);
+    let flat = |p: axcenity_core::Vector3| Vec2::new(p.x, p.z);
+    let grow = Vec2::splat(grow);
+    let n = points.len();
+    if n == 1 {
+        let p = flat(points[0].position);
+        return vec![(p - grow, p + grow)];
+    }
+    let stretches = if closed { n } else { n.saturating_sub(1) };
+    (0..stretches)
+        .map(|i| {
+            let (a, b) = (points[i].position, points[(i + 1) % n].position);
+            let corners = [flat(a), flat(b)]
+                .into_iter()
+                .chain(controls.get(i).into_iter().flatten().map(|&c| flat(c)));
+            let (min, max) = corners.fold(
+                (Vec2::splat(f32::MAX), Vec2::splat(f32::MIN)),
+                |(min, max), p| (min.min(p), max.max(p)),
+            );
+            (min - grow, max + grow)
+        })
+        .collect()
+}
+
 fn path_reach(world: &World, id: InstanceId) -> Option<(Vec2, Vec2)> {
     let spline = world.get(world.get(id)?.parent()?)?;
     let points: Vec<axcenity_core::spline::ControlPoint> = spline
