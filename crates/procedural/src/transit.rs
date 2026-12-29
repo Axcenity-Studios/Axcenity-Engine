@@ -227,54 +227,110 @@ fn nearest_along(line: &[DVec3], alongs: &[f64], p: DVec3) -> (f64, f64) {
 /// the station nearest, its middle when the stop is within its platforms,
 /// else the nearest place on the line.
 fn stop_on(
+    world: &World,
     rails: &[(InstanceId, RailPiece, PathSettings)],
     chosen: Option<InstanceId>,
     p: DVec3,
 ) -> Option<(StopOn, String)> {
+    use crate::rail::station::{station_on, stations_on};
+    // A stop's Station may be a Station (its railway, and that station)
+    // or a railway (the station on it nearest the stop).
+    let (chosen_rail, chosen_station) =
+        match chosen.and_then(|c| world.get(c).map(|i| (c, i.class()))) {
+            Some((c, ClassName::Station)) => (station_on(world, c).map(|s| s.railway), Some(c)),
+            Some((c, _)) => (Some(c), None),
+            None => (None, None),
+        };
     let mut best: Option<(f64, StopOn, String)> = None;
-    for (k, (id, piece, path)) in rails.iter().enumerate() {
-        if chosen.is_some_and(|c| c != *id) {
+    for (k, (id, piece, _)) in rails.iter().enumerate() {
+        if chosen_rail.is_some_and(|c| c != *id) {
             continue;
         }
         let alongs = route::alongs_of(&piece.line);
-        let length = alongs.last().copied().unwrap_or(0.0);
         let (mut along, away) = nearest_along(&piece.line, &alongs, p);
         let half_width = piece.middles.iter().fold(0.0f64, |m, x| m.max(x.abs()));
         let away = (away - half_width).max(0.0);
-        if chosen.is_none() && away > STOP_REACH {
+        if chosen_rail.is_none() && away > STOP_REACH {
             continue;
         }
-        let station = crate::rail::platforms::stretch(path, length);
-        let (left, right) = match path.platforms {
-            crate::rail::Platforms::None => (false, false),
-            crate::rail::Platforms::Left => (true, false),
-            crate::rail::Platforms::Right => (false, true),
-            crate::rail::Platforms::Both => (true, true),
+        let stations = stations_on(world, *id);
+        let gap = |s: &crate::rail::station::StationOn| (s.middle() - along).abs();
+        let station = match chosen_station {
+            Some(c) => stations.iter().find(|s| s.id == c),
+            None => stations
+                .iter()
+                .filter(|s| {
+                    chosen_rail.is_some()
+                        || (along >= s.from - STOP_REACH && along <= s.to + STOP_REACH)
+                })
+                .min_by(|a, b| gap(a).total_cmp(&gap(b))),
         };
-        let mut at_station = false;
-        if let Some((from, to)) = station
-            && (chosen.is_some() || (along >= from - STOP_REACH && along <= to + STOP_REACH))
-        {
-            along = (from + to) / 2.0;
-            at_station = true;
+        let (mut left, mut right, mut name) = (false, false, String::new());
+        if let Some(station) = station {
+            along = station.middle();
+            (left, right) = station.sides();
+            name = station.name.clone();
         }
         let on = StopOn {
             railway: k,
             along,
-            left: at_station && left,
-            right: at_station && right,
+            left,
+            right,
             island: false,
-        };
-        let name = if at_station {
-            path.station_name.clone()
-        } else {
-            String::new()
         };
         if best.as_ref().is_none_or(|(b, ..)| away < *b) {
             best = Some((away, on, name));
         }
     }
     best.map(|(_, on, name)| (on, name))
+}
+
+/// What a click at a spot on the railways does for a line's stations
+/// (the Transit panel's step 2).
+#[derive(Clone, Debug, PartialEq)]
+pub enum StationClick {
+    /// It's on a station's platforms: the line calls there.
+    At(crate::rail::station::StationOn),
+    /// A new Station fits there, `along` the railway `railway` (units).
+    New {
+        railway: InstanceId,
+        along: f64,
+        footprint: crate::rail::station::Footprint,
+    },
+    /// No station fits there, why, and where its platforms would have
+    /// gone (for a ghost of it).
+    Blocked {
+        why: crate::rail::station::TooClose,
+        outline: Vec<[DVec3; 4]>,
+    },
+}
+
+/// What a click at `p` (units) does: the station there, else a new one
+/// on the railway nearest within [`STOP_REACH`], or why none fits. None
+/// when no railway is that near.
+pub fn station_click(world: &World, p: DVec3) -> Option<StationClick> {
+    use crate::rail::station::{railway_near, station_footprint, stations_on};
+    let (railway, line, along) = railway_near(world, None, p)?;
+    if line.nearest(p).1 > STOP_REACH {
+        return None;
+    }
+    if let Some(station) = stations_on(world, railway)
+        .into_iter()
+        .find(|s| along >= s.from && along <= s.to)
+    {
+        return Some(StationClick::At(station));
+    }
+    Some(match station_footprint(world, railway, along) {
+        Ok(footprint) => StationClick::New {
+            railway,
+            along,
+            footprint,
+        },
+        Err(why) => StationClick::Blocked {
+            why,
+            outline: crate::rail::station::refused_outline(world, railway, along),
+        },
+    })
 }
 
 /// The route of the TransitLine `line`, its stops' names and places, and
@@ -294,7 +350,7 @@ pub fn line_route(world: &World, line: InstanceId) -> LineRoute {
             Some(Value::Instance(Some(s))) => Some(*s),
             _ => None,
         };
-        let found = stop_on(&rails, chosen, position(world, id));
+        let found = stop_on(world, &rails, chosen, position(world, id));
         let station = found.as_ref().map_or("", |(_, n)| n.as_str());
         let name = stop_name(world, id, station, k);
         if found.is_none() {

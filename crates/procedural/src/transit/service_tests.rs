@@ -189,3 +189,63 @@ fn in_a_game_each_trains_speakers_ride_the_route_and_say_its_stops() {
     );
     assert!(generators.services.said().len() >= table.trains);
 }
+
+#[test]
+fn a_metro_lines_trains_have_cars_that_ride_its_route_open_their_doors_at_stops_and_turn_back() {
+    let mut world = World::new();
+    let line = copper_line(&mut world);
+    let assets = Assets::new(std::env::temp_dir());
+    let mut generators = Generators::default();
+    generators.update(&mut world, &assets);
+    let lines = rail_lines(&world);
+    let (table, _) = line_round(&lines, 0).unwrap();
+    let first = trains(&world, line)[0];
+    let cars = generators.trains.cars_of(first);
+    assert_eq!(cars.len(), lines[0].settings.cars, "a car each");
+    let front = cars[0];
+    let back = *cars.last().unwrap();
+    assert_eq!(world.get(front).unwrap().name(), "Car1");
+    let door = world.find_first_child(first, "Car1Door").unwrap();
+    let point = world.find_first_child(first, "TrainSpeakers").unwrap();
+
+    // While editing they stand still once shown.
+    let start = 1_798_000_000.0;
+    generators.run_trains(&mut world, start, false, true);
+    let shown = position(&world, front);
+    generators.run_trains(&mut world, start + 20.0, false, true);
+    assert_eq!(position(&world, front), shown);
+
+    // A game, once round: the cars keep with the speakers, the doors
+    // open at the stops, and Car1 stays at the Harbor Point end both ways.
+    let (mut least, mut most) = (f32::MAX, f32::MIN);
+    let mut opened = false;
+    // The speakers move from the second frame of a game.
+    generators.run_transit(&mut world, start - 0.5, true);
+    let mut t = start;
+    while t < start + table.period + 1.0 {
+        generators.run_trains(&mut world, t, true, true);
+        generators.run_transit(&mut world, t, true);
+        let (a, z, p) = (
+            position(&world, front),
+            position(&world, back),
+            position(&world, point),
+        );
+        let middle = (a.x + z.x) / 2.0;
+        least = least.min(middle);
+        most = most.max(middle);
+        assert!(
+            (middle - p.x).abs() < 3.0,
+            "cars at {middle}, speakers at {}",
+            p.x
+        );
+        assert!(a.x > z.x, "Car1 ahead toward Harbor Point at {t}");
+        // A door leaf off its car's side: open.
+        let car = position(&world, front);
+        let leaf = position(&world, door);
+        let shut = (leaf.z - car.z).abs();
+        opened |= shut > 7.0;
+        t += 0.5;
+    }
+    assert!(least < 300.0 && most > 1700.0, "rode {least}..{most}");
+    assert!(opened, "the doors never opened");
+}

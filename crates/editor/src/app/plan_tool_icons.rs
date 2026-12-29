@@ -10,33 +10,27 @@ use egui::{Color32, Painter, Pos2, Rect, Shape, Stroke, pos2, vec2};
 
 use super::option_pictures::{
     GLASS_TOP, HOLE, HOUSE, INK, RAIL, ROOF, Scene, TRIM, TRIM_SHADE, WALL, WOOD, WOOD_DARK,
-    WOOD_LIGHT, block, card, draw_door, draw_stairs, draw_window,
+    WOOD_LIGHT, block, draw_door, draw_stairs, draw_window,
 };
 use super::*;
 use crate::viewport::floor_plan::PlanTool;
 
-/// Points across and up a tool's picture: smaller than an option's, as
-/// there are thirteen tools in the row.
-const PICTURE: egui::Vec2 = egui::vec2(34.0, 26.0);
+/// Points across and up a tool's picture, beside its name: the floor
+/// plan's pill is one row high.
+const PICTURE: egui::Vec2 = egui::vec2(26.0, 20.0);
 
-/// Points across every tool card, so the row lines up.
-const CARD_WIDTH: f32 = 54.0;
+/// Points up every tool's button, as tall as the pill's row.
+const ROW_HEIGHT: f32 = 30.0;
 
 const CONCRETE: Color32 = Color32::from_rgb(196, 200, 206);
 const GRASS: Color32 = Color32::from_rgb(120, 156, 92);
 
-/// A tool's card, lit when `on`.
+/// A tool's button in the floor plan's pill (its picture, then its name),
+/// lit when `on`.
 pub(crate) fn tool_button(ui: &mut egui::Ui, on: bool, tool: PlanTool) -> egui::Response {
-    card(
-        ui,
-        on,
-        tool.label(),
-        PICTURE,
-        CARD_WIDTH,
-        |painter, rect, accent| {
-            draw_tool(painter, rect, accent, tool);
-        },
-    )
+    row_card(ui, on, tool.label(), |painter, rect, accent| {
+        draw_tool(painter, rect, accent, tool);
+    })
 }
 
 /// `tool`'s picture, fitted into `rect`.
@@ -526,84 +520,63 @@ const POT: Color32 = Color32::from_rgb(196, 120, 82);
 /// A new floor plan on top of this one ("Add Level": the card has room
 /// for two lines).
 pub(crate) fn level_button(ui: &mut egui::Ui) -> egui::Response {
-    card(
-        ui,
-        false,
-        "Add Level",
-        PICTURE,
-        CARD_WIDTH,
-        |painter, rect, accent| {
-            let mut scene = house_view();
-            scene.cuboid(Vec3::ZERO, Vec3::new(1.6, 0.6, 1.1), HOUSE);
-            scene.layer = 1.0;
-            let tint = mix(accent, Color32::WHITE, 0.55);
-            scene.cuboid(Vec3::new(0.0, 0.66, 0.0), Vec3::new(1.6, 1.26, 1.1), tint);
-            scene.paint(painter, rect.shrink2(vec2(5.0, 0.0)));
-            plus(painter, rect, accent);
-        },
-    )
+    row_card(ui, false, "Add Level", |painter, rect, accent| {
+        let mut scene = house_view();
+        scene.cuboid(Vec3::ZERO, Vec3::new(1.6, 0.6, 1.1), HOUSE);
+        scene.layer = 1.0;
+        let tint = mix(accent, Color32::WHITE, 0.55);
+        scene.cuboid(Vec3::new(0.0, 0.66, 0.0), Vec3::new(1.6, 1.26, 1.1), tint);
+        scene.paint(painter, rect.shrink2(vec2(2.0, 0.0)));
+        plus(painter, rect, accent);
+    })
 }
 
 /// The plan's roof: select it, or add one when there's none.
 pub(crate) fn roof_button(ui: &mut egui::Ui, has_roof: bool) -> egui::Response {
     let name = if has_roof { "Roof" } else { "Add Roof" };
-    card(
-        ui,
-        false,
-        name,
-        PICTURE,
-        CARD_WIDTH,
-        |painter, rect, accent| {
-            super::option_pictures::draw_roof(painter, rect, RoofShape::Gable);
-            if !has_roof {
-                plus(painter, rect, accent);
-            }
-        },
-    )
+    row_card(ui, false, name, |painter, rect, accent| {
+        super::option_pictures::draw_roof(painter, rect, RoofShape::Gable);
+        if !has_roof {
+            plus(painter, rect, accent);
+        }
+    })
 }
 
 /// The Style menu's card: paint chips fanned out.
 pub(crate) fn style_button(ui: &mut egui::Ui) -> egui::Response {
-    card(
-        ui,
-        false,
-        "Style",
-        PICTURE,
-        CARD_WIDTH,
-        |painter, rect, _| {
-            let pivot = pos2(rect.center().x, rect.max.y - 1.0);
-            let chips = [
-                (-0.45, Color32::from_rgb(166, 76, 60)),
-                (0.0, Color32::from_rgb(214, 205, 186)),
-                (0.45, Color32::from_rgb(104, 128, 158)),
+    row_card(ui, false, "Style", |painter, rect, _| {
+        let pivot = pos2(rect.center().x, rect.max.y - 1.0);
+        let chips = [
+            (-0.45, Color32::from_rgb(166, 76, 60)),
+            (0.0, Color32::from_rgb(214, 205, 186)),
+            (0.45, Color32::from_rgb(104, 128, 158)),
+        ];
+        for (turn, color) in chips {
+            let (sin, cos) = (turn as f32).sin_cos();
+            let at = |x: f32, y: f32| pivot + vec2(x * cos - y * sin, x * sin + y * cos);
+            let (half, high) = (rect.height() * 0.2, rect.height() * 0.92);
+            let chip = vec![
+                at(-half, 0.0),
+                at(half, 0.0),
+                at(half, -high),
+                at(-half, -high),
             ];
-            for (turn, color) in chips {
-                let (sin, cos) = (turn as f32).sin_cos();
-                let at = |x: f32, y: f32| pivot + vec2(x * cos - y * sin, x * sin + y * cos);
-                let (half, high) = (rect.height() * 0.2, rect.height() * 0.92);
-                let chip = vec![
-                    at(-half, 0.0),
-                    at(half, 0.0),
-                    at(half, -high),
-                    at(-half, -high),
-                ];
-                painter.add(Shape::convex_polygon(chip, color, Stroke::new(0.8, INK)));
-                // A light band across the chip's top, as on a paint card.
-                let band = vec![
-                    at(-half, -high * 0.8),
-                    at(half, -high * 0.8),
-                    at(half, -high),
-                    at(-half, -high),
-                ];
-                painter.add(Shape::convex_polygon(
-                    band,
-                    Color32::from_white_alpha(70),
-                    Stroke::NONE,
-                ));
-            }
-            painter.circle_filled(pivot - vec2(0.0, 3.0), 1.6, INK);
-        },
-    )
+            painter.add(Shape::convex_polygon(chip, color, Stroke::new(0.8, INK)));
+            // A light band across the chip's top, as on a paint card.
+            let band = vec![
+                at(-half, -high * 0.8),
+                at(half, -high * 0.8),
+                at(half, -high),
+                at(-half, -high),
+            ];
+            painter.add(Shape::convex_polygon(
+                band,
+                Color32::from_white_alpha(70),
+                Stroke::NONE,
+            ));
+        }
+        painter.circle_filled(pivot - vec2(0.0, 3.0), 1.6, INK);
+    })
 }
 
 /// A plus in an accent circle at the picture's top right: it adds one.
@@ -619,4 +592,54 @@ fn plus(painter: &Painter, rect: Rect, accent: Color32) {
 fn mix(a: Color32, b: Color32, t: f32) -> Color32 {
     let lerp = |x: u8, y: u8| (x as f32 + (y as f32 - x as f32) * t) as u8;
     Color32::from_rgb(lerp(a.r(), b.r()), lerp(a.g(), b.g()), lerp(a.b(), b.b()))
+}
+
+/// A button in the pill's row: `draw`'s picture at the left, then `name`
+/// on one line, lit (the accent's soft fill and edge) when `on`.
+fn row_card(
+    ui: &mut egui::Ui,
+    on: bool,
+    name: &str,
+    draw: impl FnOnce(&Painter, Rect, Color32),
+) -> egui::Response {
+    let colors = theme::palette(ui.ctx());
+    let galley = ui.painter().layout_no_wrap(
+        name.to_owned(),
+        egui::FontId::proportional(theme::type_scale::SMALL),
+        Color32::PLACEHOLDER,
+    );
+    let size = vec2(6.0 + PICTURE.x + 5.0 + galley.size().x + 9.0, ROW_HEIGHT);
+    let (rect, response) = ui.allocate_exact_size(size, egui::Sense::click());
+    let fill = if on {
+        colors.accent_soft
+    } else if response.hovered() {
+        colors.control_hover
+    } else {
+        colors.control
+    };
+    let painter = ui.painter_at(rect);
+    painter.rect_filled(rect, 6.0, fill);
+    let (edge, weight) = if on {
+        (colors.accent, 1.5)
+    } else {
+        (colors.border, 1.0)
+    };
+    painter.rect_stroke(
+        rect,
+        6.0,
+        Stroke::new(weight, edge),
+        egui::StrokeKind::Inside,
+    );
+    let picture = Rect::from_min_size(
+        pos2(rect.min.x + 6.0, rect.center().y - PICTURE.y / 2.0),
+        PICTURE,
+    );
+    draw(&painter, picture, colors.accent);
+    let ink = if on { colors.accent_text } else { colors.text };
+    painter.galley(
+        pos2(picture.max.x + 5.0, rect.center().y - galley.size().y / 2.0),
+        galley,
+        ink,
+    );
+    response.on_hover_cursor(egui::CursorIcon::PointingHand)
 }

@@ -2142,25 +2142,20 @@ fn lit_thin_cloth(
     let weather = weathered(in.world_position, geometric, shaded.normal, shaded.base_color,
         metalness, roughness);
     let through = amount * (1.0 - weather.snow);
-    if glass {
-        // Glass: its colour is what comes through. Its face keeps almost
-        // none of the light falling on it (only its gloss, the sky's
-        // reflection), so from the bright side it's dark and from the dim
-        // side it glows; what passes isn't held back by a reflection it
-        // hardly has.
-        let faced = weather.base_color * THIN_GLASS_DIFFUSE;
-        let reflected_light = shade_surface(in.world_position, geometric, weather.normal,
-            in.clip_position.xy, faced, weather.metalness, weather.roughness, occlusion,
-            dielectric, solid, false);
-        return reflected_light
-            + through_thin(in.world_position, geometric, shaded.normal, -shaded.normal,
-                in.clip_position.xy, weather.base_color, vec3<f32>(1.0), occlusion, 1.0,
-                through, vec4<f32>(0.0));
-    }
+    // Glass: its colour is what comes through. Its face keeps almost none
+    // of the light falling on it (only its gloss, the sky's reflection), so
+    // from the bright side it's dark and from the dim side it glows; what
+    // passes isn't held back by a reflection it hardly has. One call each
+    // to `shade_surface` and `through_thin` for both, with the inputs
+    // chosen: a second copy of each, inlined, made the scene shader big
+    // enough that a software GPU (lavapipe) ran out of memory building it
+    // (2026-12-29).
+    let faced = select(weather.base_color, weather.base_color * THIN_GLASS_DIFFUSE, glass);
+    let kept = select(1.0 - LEAF_REFLECTION_LOSS * through, 1.0, glass);
     let reflected_light = shade_surface(in.world_position, geometric, weather.normal,
-        in.clip_position.xy, weather.base_color, weather.metalness, weather.roughness,
-        occlusion, dielectric, solid, false);
-    return reflected_light * (1.0 - LEAF_REFLECTION_LOSS * through)
+        in.clip_position.xy, faced, weather.metalness, weather.roughness, occlusion,
+        dielectric, solid, false);
+    return reflected_light * kept
         + through_thin(in.world_position, geometric, shaded.normal, -shaded.normal,
             in.clip_position.xy, weather.base_color, vec3<f32>(1.0), occlusion, 1.0, through,
             vec4<f32>(0.0));

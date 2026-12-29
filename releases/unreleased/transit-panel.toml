@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "terrain"
+title = "Transit panel: a train line in three steps"
+details = "The Lines panel is now the Transit panel, a guided path from an empty project to a train stopping at two stations. Its lines list has New train line and New bus line, and below it are three steps. Draw the track (a bus line uses the roads), with the road tool's ghost and height keys. Click the track to add stations: a blue platform shows where each new Station goes, or an orange one says why it can't go there. Then press Play to watch it run. A problem shows in a sentence with a button that fixes it where one can, such as Join the tracks. Everything else is under More options."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"
