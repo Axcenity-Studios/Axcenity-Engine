@@ -63,6 +63,9 @@ pub struct BoxSelected {
     /// (`axcenity_scene::plants_in_screen_box`; worked out only as it's
     /// let go, as a forest can hold hundreds of thousands).
     pub plants: Vec<axcenity_scene::PlantRef>,
+    /// The ground it reached on each terrain, while `Viewport::box_grass`
+    /// asks for it (the Terrain Studio's Remove an area with Grass on).
+    pub grass: Vec<(InstanceId, Vec<u32>)>,
     pub mode: BoxMode,
 }
 
@@ -185,7 +188,27 @@ impl Viewport {
         }
         let ids = self.boxed(world, screen, area, overlays);
         let plants = self.boxed_plants(world, assets, screen, area);
-        (true, Some(BoxSelected { ids, plants, mode }))
+        let grass = if self.box_grass {
+            let corners = [
+                area.left_top(),
+                area.right_top(),
+                area.right_bottom(),
+                area.left_bottom(),
+            ]
+            .map(|corner| screen.ray(corner));
+            axcenity_scene::ground_in_screen_box(world, corners, |id| self.unpickable(world, id))
+        } else {
+            Vec::new()
+        };
+        (
+            true,
+            Some(BoxSelected {
+                ids,
+                plants,
+                grass,
+                mode,
+            }),
+        )
     }
 
     /// The box being dragged, on screen, to draw.

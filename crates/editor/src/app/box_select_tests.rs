@@ -491,18 +491,21 @@ fn a_ctrl_box_takes_away_and_a_shift_box_adds() {
     app.select_boxed(BoxSelected {
         ids: vec![c],
         plants: Vec::new(),
+        grass: Vec::new(),
         mode: BoxMode::Add,
     });
     assert_eq!(app.selection, vec![a, b, c]);
     app.select_boxed(BoxSelected {
         ids: vec![b, c],
         plants: Vec::new(),
+        grass: Vec::new(),
         mode: BoxMode::Remove,
     });
     assert_eq!(app.selection, vec![a]);
     app.select_boxed(BoxSelected {
         ids: vec![c],
         plants: Vec::new(),
+        grass: Vec::new(),
         mode: BoxMode::Replace,
     });
     assert_eq!(app.selection, vec![c]);

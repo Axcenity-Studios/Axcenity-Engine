@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "renderer"
+title = "Shade is no longer blue and too bright on walls"
+details = "Walls and faces in the shade drew too blue and too bright: the sky's light counted a band of sky below the horizon, the ground was lit as if under a much brighter sky, and scattered clouds added no light. Now the shade takes the white of the clouds in the sky, more on walls than on the ground, as it does outdoors. Shaded walls under fair-weather clouds are about a third darker and much less blue; overcast skies look as before."
+features = ["renderer.sky"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "unknown"

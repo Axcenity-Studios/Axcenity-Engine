@@ -21,8 +21,24 @@ use crate::sketch::material_look;
 use crate::{NEXT_MODEL, Outcome, add_result, vector3};
 
 /// How long a station's platforms are unless set, units (140 m): six
-/// metro cars (about 23 m each) with room to spare.
+/// metro cars (about 23 m each) with room to spare ([`platform_for`]).
 pub const STATION_LENGTH: f64 = 140.0 / 0.35;
+/// Room left at a platform's ends past its train, metres in all.
+const PLATFORM_SPARE: f64 = 140.0 - 6.0 * super::stock::metro::LENGTH;
+
+/// How long platforms for a train of `cars` metro cars are, units: the
+/// train and a little room (140 m for six, 50 m for two), at least
+/// [`platforms::SHORTEST_PLATFORM`].
+pub fn platform_for(cars: usize) -> f64 {
+    u(cars as f64 * super::stock::metro::LENGTH + PLATFORM_SPARE).max(platforms::SHORTEST_PLATFORM)
+}
+
+/// How much track (metres) a line of two stations with platforms `long`
+/// units long needs, straight: both platforms, [`STATION_GAP`] between
+/// them and [`END_CLEAR`] past each end, as [`station_footprint`] asks.
+pub fn two_stations_need(long: f64) -> f64 {
+    2.0 * long * 0.35 + STATION_GAP + 2.0 * END_CLEAR
+}
 /// How near a station's platforms may come to an end of its railway, and
 /// to another station's platforms on it, metres.
 pub const END_CLEAR: f64 = 10.0;
@@ -281,15 +297,16 @@ pub enum TooClose {
     NoRailway,
 }
 
-/// Where a Station of the default size with platforms both sides would
+/// Where a Station with platforms `long` units long both sides would
 /// go `along` the railway `railway` (units from its first point), or why
 /// it can't.
 pub fn station_footprint(
     world: &World,
     railway: InstanceId,
     along: f64,
+    long: f64,
 ) -> Result<Footprint, TooClose> {
-    footprint(world, railway, along, STATION_LENGTH, Platforms::Both, None)
+    footprint(world, railway, along, long, Platforms::Both, None)
 }
 
 /// Where platforms `long` units long on `sides` would go `along`
@@ -380,14 +397,19 @@ fn platform_tops(
     (left, right, outline)
 }
 
-/// Where a default Station's platforms would be `along` the railway
+/// Where a Station's platforms `long` units long would be `along` the railway
 /// `railway` if they were allowed there (kept on the railway), as
 /// [`Footprint::outline`]'s quads: for a ghost of one that doesn't fit.
-pub fn refused_outline(world: &World, railway: InstanceId, along: f64) -> Vec<[DVec3; 4]> {
+pub fn refused_outline(
+    world: &World,
+    railway: InstanceId,
+    along: f64,
+    long: f64,
+) -> Vec<[DVec3; 4]> {
     let Some(line) = RailLine::of(world, railway) else {
         return Vec::new();
     };
-    let (from, to) = span(along, STATION_LENGTH, line.length());
+    let (from, to) = span(along, long, line.length());
     platform_tops(&line, from, to, Platforms::Both).2
 }
 

@@ -125,6 +125,7 @@ python -I assets/characters/human/pull_up.py          # adds pulling up from a h
 python -I assets/characters/human/fight_stance.py     # adds a boxer's stance and guard (FightStance, Guard), after hang.py (settles its own takes)
 python -I assets/characters/human/punches.py          # adds the boxing jab, cross and hook from that stance, after fight_stance.py
 python -I assets/characters/human/body_blows.py       # adds the shoulder charge and the fall onto the back (KnockedDown), after punches.py
+python -I assets/characters/human/hit_reactions.py    # adds a boxer struck: the head and shoulders give way, the guard up (BoxingHit*), after body_blows.py
 python -I assets/characters/human/refine.py           # the hands and toes divided finer
 python -I assets/characters/human/refine_covers.py    # after refine.py and after anything that writes cover maps
 python -I assets/characters/human/skin_detail.py      # the skin's normal map (about 90 s)
