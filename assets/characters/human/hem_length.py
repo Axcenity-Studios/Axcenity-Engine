@@ -10,6 +10,11 @@ under a bottom is tucked into it (the bottom's cover map hides what it
 covers, `avatar` `tucked_into`), so a longer hem goes into the trousers
 and the shirt meets them.
 
+The navy shirt (`male-casualsuit01-shirt`, "Navy shirt, tucked in")
+meets its own dark jeans, but over the light jeans
+(`male-casualsuit03-jeans`), which sit lower, it left a strip of skin
+1 to 2 cm deep at the front, most mid-stride; 5 cm more closes it.
+
 For each garment it lists (`ITEMS`), each corner of the torso (not the
 sleeves: corners with any weight on an arm bone stay) slides down over
 the body by `LONGER` at the hem, eased out to none `FADE` above it, and
@@ -47,7 +52,8 @@ from refine import read  # noqa: E402
 
 #: Each garment and how far its hem comes down (metres) and over what
 #: height above it the move eases out.
-ITEMS = {"wardrobe/t-shirt_basic_tucked/TShirtBasicTucked.glb": (0.105, 0.24)}
+ITEMS = {"wardrobe/t-shirt_basic_tucked/TShirtBasicTucked.glb": (0.105, 0.24),
+         "wardrobe/male-casualsuit01-shirt/MaleCasualsuit01Shirt.glb": (0.05, 0.20)}
 #: How much farther off the skin (metres) the hem stands, eased out with
 #: the move: over the hips the underwear's waistband lies under it, and
 #: as far off as at the waist the briefs' came through it in the stride

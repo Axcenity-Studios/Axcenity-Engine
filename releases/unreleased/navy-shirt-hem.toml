@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "assets"
+title = "The navy shirt tucks into the light jeans"
+details = "The navy shirt was cut short enough that over the light jeans, which sit lower than its own, a strip of skin showed at the front when walking. It now reaches further into the trousers and stands a little off the skin."
+features = []
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"
