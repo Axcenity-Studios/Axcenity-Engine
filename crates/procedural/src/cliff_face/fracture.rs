@@ -36,6 +36,14 @@ const TOP_SETBACK: f32 = 0.25;
 const FOOT_SETBACK: f32 = 0.35;
 /// How far under its top a block counts as at the top.
 const TOP_BAND: f32 = 1.6;
+/// How tall a piece's front must be for its long edges to be knocked off
+/// and its face bent ([`EDGE_CHIP_SHARE`], [`FACET_PIECE_SHARE`]): the
+/// small pieces of a crushed band are broken enough.
+const TALL_PIECE: f32 = 3.0;
+/// The share of a tall piece's two long front edges knocked off.
+const EDGE_CHIP_SHARE: f32 = 0.8;
+/// The share of tall pieces whose face is in two planes.
+const FACET_PIECE_SHARE: f32 = 0.5;
 
 /// A face counts as its front when it faces the water this much (local
 /// -Z, `coast_rocks::Plane::to_rock`).
@@ -314,6 +322,48 @@ pub(super) fn local_blocks(rock: &CoastRock) -> Vec<Vec<Vec3>> {
                 let normal = Vec3::new(side, (r(0.6 + side) - 0.5) * 0.4, -1.0 - r(0.7 + side));
                 let offset = reach(&block, normal.normalize()) - (0.4 + 0.9 * r(0.8 + side));
                 if let Some(cut) = cut(&block, normal, offset) {
+                    block = cut;
+                }
+            }
+        }
+        // A tall piece's long front edges knocked off here and there,
+        // the cut slanting so it runs out along the edge (no two edges
+        // stay parallel), and its face in two planes a few degrees apart
+        // (2026-12-29: ruler-straight edges and flat faces read as
+        // concrete planks nearer than 30 m).
+        let (lo, hi) = front_box(&block);
+        if hi.y - lo.y > TALL_PIECE {
+            for side in [-1.0f32, 1.0] {
+                if r(1.1 + side) < EDGE_CHIP_SHARE {
+                    // Through a point on the edge a way up, inset, and
+                    // tilted a little up or down: it runs out on the edge
+                    // there and widens toward one end.
+                    let up = if r(1.2 + side) < 0.5 { -1.0 } else { 1.0 };
+                    let at = Vec3::new(
+                        if side < 0.0 { lo.x } else { hi.x },
+                        lo.y + (hi.y - lo.y) * (0.15 + 0.7 * r(1.5 + side)),
+                        lo.z,
+                    );
+                    // 0.7 to 1.7 deep by the end it widens toward, a third
+                    // of its width at most.
+                    let run = if up > 0.0 { hi.y - at.y } else { at.y - lo.y };
+                    let into = 1.0 + 0.6 * r(1.4 + side);
+                    let deep = (0.7 + 1.0 * r(1.3 + side)).min((hi.x - lo.x) * 0.35);
+                    let tilt = up * deep * (1.0 + into * into).sqrt() / run.max(1.0);
+                    let normal = Vec3::new(side, tilt, -into).normalize();
+                    let offset = normal.dot(at) - 0.05;
+                    if let Some(cut) = cut(&block, normal, offset) {
+                        block = cut;
+                    }
+                }
+            }
+            if r(1.6) < FACET_PIECE_SHARE && !at_foot {
+                // A crease through its face's middle, half of it turned
+                // back a few degrees.
+                let normal =
+                    Vec3::new((r(1.7) - 0.5) * 0.5, (r(1.8) - 0.5) * 0.4, -1.0).normalize();
+                let at = Vec3::new((lo.x + hi.x) * 0.5, (lo.y + hi.y) * 0.5, lo.z);
+                if let Some(cut) = cut(&block, normal, normal.dot(at)) {
                     block = cut;
                 }
             }

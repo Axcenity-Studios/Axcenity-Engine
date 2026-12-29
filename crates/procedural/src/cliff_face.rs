@@ -457,16 +457,61 @@ pub struct Streak {
     pub transparency: f32,
 }
 
-/// The streak pictures: two of dark weathering, then two of rust.
-pub const STREAK_PICTURES: usize = 4;
+/// The streak pictures: two of dark weathering, two of rust, then a broad
+/// damp wash ([`DAMP_PICTURE`]).
+pub const STREAK_PICTURES: usize = 5;
+/// The damp wash's picture: wide soft bands darker where water runs down
+/// the face from its top.
+pub const DAMP_PICTURE: usize = 4;
+/// The share of the fins that also get a damp wash down from their top.
+pub const DAMP_SHARE: f32 = 0.35;
 /// The share of the face's blocks with a stain: each decal is a draw of
 /// its own, so a few wide ones, not many narrow.
 pub const STREAK_SHARE: f32 = 0.28;
 
 /// The stains down the face of `rocks`: under the crack over
 /// [`STREAK_SHARE`] of the blocks (none on the wet band or the rubble), a
-/// third of them rust.
+/// third of them rust, and a damp wash down from the top of
+/// [`DAMP_SHARE`] of the tall ones.
 pub fn streaks(rocks: &[CoastRock]) -> Vec<Streak> {
+    let mut all = stains(rocks);
+    all.extend(damp(rocks));
+    all
+}
+
+/// The damp washes: wide, from a tall top's edge most of the way down.
+fn damp(rocks: &[CoastRock]) -> Vec<Streak> {
+    rocks
+        .iter()
+        .filter(|rock| rock.place == RockPlace::Top && rock.size.y > 8.0)
+        .filter_map(|rock| {
+            let seed = rock.middle.x * 0.731 + rock.middle.y * 0.413 + rock.middle.z * 1.171;
+            let r = |salt: f32| hash(seed + salt * 2.9);
+            if r(0.0) > DAMP_SHARE {
+                return None;
+            }
+            let facing = Vec3::new(rock.facing.x, 0.0, rock.facing.y);
+            let across = Vec3::new(-rock.facing.y, 0.0, rock.facing.x);
+            let wide = rock.size.x * (0.6 + 0.35 * r(1.0));
+            let high = rock.size.y * (0.5 + 0.45 * r(2.0));
+            let deep = 4.0 + rock.size.y * 0.25;
+            let front = rock.middle
+                + facing * (rock.size.z * 0.5)
+                + across * (r(3.0) - 0.5) * (rock.size.x - wide);
+            let yaw = (-rock.facing.x).atan2(-rock.facing.y).to_degrees();
+            Some(Streak {
+                middle: Vec3::new(front.x, rock.top() - high * 0.5, front.z),
+                orientation: Vec3::new(0.0, yaw, 0.0),
+                size: Vec3::new(wide, high, deep),
+                picture: DAMP_PICTURE,
+                transparency: 0.1 + 0.25 * r(4.0),
+            })
+        })
+        .collect()
+}
+
+/// The thin stains from the cracks.
+fn stains(rocks: &[CoastRock]) -> Vec<Streak> {
     rocks
         .iter()
         .filter(|rock| matches!(rock.place, RockPlace::Top | RockPlace::Lower) && rock.size.y > 2.0)
@@ -502,6 +547,9 @@ pub fn streaks(rocks: &[CoastRock]) -> Vec<Streak> {
 /// running down from its top edge and fading out, darkest along the top.
 pub fn streak_picture(index: usize) -> (u32, u32, Vec<[u8; 4]>) {
     let (w, h) = (128u32, 256u32);
+    if index == DAMP_PICTURE {
+        return damp_picture(w, h);
+    }
     let rust = index >= 2;
     let colour = if rust {
         [118u8, 62, 28]
@@ -539,6 +587,47 @@ pub fn streak_picture(index: usize) -> (u32, u32, Vec<[u8; 4]>) {
             }
             // Darkest along the crack it runs from.
             alpha = alpha.max(0.8 * (1.0 - down / 0.06).max(0.0));
+            pixels[(y * w + x) as usize][3] = (alpha.clamp(0.0, 1.0) * 255.0) as u8;
+        }
+    }
+    (w, h, pixels)
+}
+
+/// The damp wash ([`DAMP_PICTURE`]): three to five wide soft bands of
+/// dark from the top edge, each fading out at its own length, wandering a
+/// little, with soft edges and no hard lines.
+fn damp_picture(w: u32, h: u32) -> (u32, u32, Vec<[u8; 4]>) {
+    let colour = [30u8, 29, 27];
+    let bands: Vec<(f32, f32, f32, f32)> = (0..5)
+        .map(|i| {
+            let r = |salt: f32| hash(91.7 + i as f32 * 7.3 + salt);
+            // Across (0 to 1), half width (share of the width), length
+            // (share of the height) and strength.
+            (
+                0.1 + 0.8 * r(0.1),
+                0.08 + 0.14 * r(0.2),
+                0.45 + 0.55 * r(0.3),
+                0.5 + 0.35 * r(0.4),
+            )
+        })
+        .collect();
+    let mut pixels = vec![[colour[0], colour[1], colour[2], 0u8]; (w * h) as usize];
+    for y in 0..h {
+        let down = y as f32 / h as f32;
+        for x in 0..w {
+            let at = x as f32 / w as f32;
+            let mut alpha = 0.0f32;
+            for &(middle, half, length, strength) in &bands {
+                let middle = middle + 0.03 * (down * 7.0 + middle * 13.0).sin();
+                let across = ((at - middle) / (half * (1.0 + 0.5 * down))).abs();
+                if across < 1.0 && down < length {
+                    let fade = (1.0 - down / length).powf(1.2);
+                    let edge = 1.0 - across * across;
+                    alpha = alpha.max(strength * fade * edge * edge);
+                }
+            }
+            // Fading in over the top few pixels: no hard edge along the top.
+            alpha *= (down / 0.03).min(1.0);
             pixels[(y * w + x) as usize][3] = (alpha.clamp(0.0, 1.0) * 255.0) as u8;
         }
     }

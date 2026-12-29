@@ -203,13 +203,15 @@ fn lerp(range: [f32; 2], t: f32) -> f32 {
     range[0] + (range[1] - range[0]) * t
 }
 
-/// The colours of the cliff's one stone (linear, over its texture): grey
-/// to warm tan, then the wet band's dark, then the weathered tops'.
+/// The colours of the cliff's one stone (linear, over its texture): grey,
+/// pale buff, ochre and rust, then the wet band's dark, then the
+/// weathered tops'. (Grey to a pale tan until 2026-12-29: beside the
+/// photographs the cliff read as one grey.)
 pub const STONES: [[f32; 3]; 6] = [
-    [0.7, 0.7, 0.72],
-    [0.77, 0.74, 0.7],
-    [0.84, 0.78, 0.68],
-    [0.9, 0.8, 0.64],
+    [0.66, 0.67, 0.7],
+    [0.92, 0.85, 0.72],
+    [0.98, 0.8, 0.55],
+    [0.8, 0.6, 0.42],
     WET,
     WEATHERED,
 ];
@@ -223,7 +225,7 @@ pub const TOP_STONE: usize = 5;
 /// A face looking up's colour over the stone's texture.
 pub const WEATHERED: [f32; 3] = [0.38, 0.37, 0.31];
 
-/// The dry stone for `warmth` (0 grey to 1 warm tan).
+/// The dry stone for `warmth` (0 grey, through buff and ochre, to 1 rust).
 fn stone_of(warmth: f32) -> usize {
     ((warmth.clamp(0.0, 1.0) * (WET_STONE - 1) as f32).round() as usize).min(WET_STONE - 1)
 }
@@ -629,7 +631,9 @@ pub fn cliff_rocks(
         let warmth = 0.5
             + 0.35 * (at / (rise * 1.3).max(5.0) + seed * 5.3).sin()
             + 0.15 * (at / (rise * 0.45).max(2.0) + seed).sin();
-        let stone = stone_of(warmth + (r(1.1) - 0.5) * 0.12);
+        // From fin to fin it changes (a little, it was one colour along
+        // a stretch), drifting along the cliff with the slow waves.
+        let stone = stone_of(warmth + (r(1.1) - 0.5) * 0.5);
         // All nearly level along the top (the soil over them is walked
         // on: a bay's fins a unit lower stood two under their
         // neighbours' soil, a step that stopped a walker).

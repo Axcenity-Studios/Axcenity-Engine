@@ -164,3 +164,37 @@ fn stains_run_down_from_the_crack_over_about_a_quarter_of_the_blocks() {
     assert!(pixels[(w / 2) as usize][3] > 150);
     assert!(pixels[((h - 1) * w + w / 2) as usize][3] < 10);
 }
+
+#[test]
+fn some_tall_fins_get_a_soft_damp_wash_down_from_their_top() {
+    let rocks: Vec<CoastRock> = (0..40)
+        .map(|i| {
+            let mut rock = rock(Vec::new());
+            rock.place = RockPlace::Top;
+            rock.size.y = 20.0;
+            rock.middle.y = 10.0;
+            rock.middle.x += i as f32 * 4.0;
+            rock
+        })
+        .collect();
+    let damp: Vec<Streak> = streaks(&rocks)
+        .into_iter()
+        .filter(|s| s.picture == DAMP_PICTURE)
+        .collect();
+    // About a third of them, from the top most of the way down.
+    assert!(damp.len() > 6 && damp.len() < 22, "{}", damp.len());
+    for wash in &damp {
+        assert!((wash.middle.y + wash.size.y * 0.5 - 20.0).abs() < 1e-4);
+        assert!(
+            wash.size.y >= 10.0 - 1e-4 && wash.size.x >= 2.4 - 1e-4,
+            "{wash:?}"
+        );
+    }
+    // Soft: no hard line along its top, darkest a little down, clear at
+    // its foot.
+    let (w, h, pixels) = streak_picture(DAMP_PICTURE);
+    let most = (0..w * h / 4).map(|i| pixels[i as usize][3]).max().unwrap();
+    assert!(most > 60 && most < 230, "{most}");
+    assert!((0..w).all(|x| pixels[x as usize][3] < 20));
+    assert!((0..w).all(|x| pixels[((h - 1) * w + x) as usize][3] < 10));
+}
