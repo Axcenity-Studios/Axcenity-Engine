@@ -82,8 +82,8 @@ pub use graphics::{
     MotionBlurQuality, POINT_SHADOW_FACES, PointShadowMapSize, Quality, RAY_TRACING_DISTANCE_RANGE,
     RENDER_SCALE_RANGE, RayShadowResolution, RayTracedAmbientOcclusion,
     RayTracedGlobalIllumination, RayTracedReflections, RayTracedShadows, RealtimeGiTier,
-    ReflectionQuality, ShadowMapSize, ShadowQuality, SpotShadowMapSize, TEXTURE_BUDGET_RANGE,
-    TextureQuality, read_capabilities,
+    ReflectionQuality, SOFTWARE_GI_CAP, ShadowMapSize, ShadowQuality, SpotShadowMapSize,
+    TEXTURE_BUDGET_RANGE, TextureQuality, read_capabilities,
 };
 pub use graphics::{
     DEFAULT_UPSCALE_SHARPNESS, UPSCALE_SHARPNESS_RANGE, Upscaler, UpscalingMode, texture_mip_bias,
@@ -98,7 +98,7 @@ pub use renderer::PATH_TRACED_MOST_PATHS;
 pub use renderer::{
     Albedos, BakedProbe, CpuSection, CullingBounds, DrawnPart, EyePanel, EyePicture, EyeShade,
     EyeView, FramePass, LIGHT_PROBE_BAKE_SIZE, LOD_LEVELS, LOD_SCREEN_SIZES, LightProbeBaker,
-    MAX_GPU_PARTICLES, PROBE_BAKE_SIZE, PartPass, PartTimes, PosingStats, RayCpuStep, RayStep,
+    MAX_GPU_PARTICLES, PROBE_BAKE_SIZE, PartPass, PartTimes, PosingStats, RayCpuStep, RayShadowStep, RayStep,
     RayTracingStats, RenderStats, Renderer, SHADOW_CASCADE_COUNT, ShaderError, SurfaceShader,
     TargetBytes, TextureRenderer, WindowSurface, part_label, pipeline_builds,
 };

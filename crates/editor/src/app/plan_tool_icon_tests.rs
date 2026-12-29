@@ -9,7 +9,7 @@ use crate::viewport::floor_plan::PlanTool;
 fn every_tool(ui: &mut egui::Ui) {
     ui.horizontal_wrapped(|ui| {
         for tool in PlanTool::ALL {
-            tool_button(ui, tool == PlanTool::Wall, tool);
+            tool_button(ui, tool == PlanTool::Wall, tool, tool.label());
         }
         level_button(ui);
         roof_button(ui, false);

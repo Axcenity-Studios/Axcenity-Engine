@@ -107,6 +107,12 @@ const TAUTEST: f32 = 0.2;
 /// A tied corner is never drawn nearer the skin than this (or than it
 /// was): what is worn under it stays under it.
 const TAUT_GAP: f32 = 0.006;
+/// The nearest a fold or the cloth's swing brings a tied corner to the
+/// skin, for a body [`BODY_HEIGHT`] tall ([`SkinFloor`]), metres.
+const FLOOR_GAP: f32 = 0.004;
+/// How far along the skin from its tie a corner is still kept off it
+/// ([`SkinFloor::reach`]), metres.
+const FLOOR_REACH: f32 = 0.02;
 /// Where a garment's own skinning squeezes it (its sides shorter than
 /// when tied, on average), it folds over itself: a corner is smoothed
 /// toward its neighbours by this much for each unit of squeeze.
@@ -756,7 +762,9 @@ impl Tied {
     /// Moves each tied target to its place on `skin` as posed now, drawn in
     /// where the garment's skinning (`targets`, joined by `sides`)
     /// stretches it, less near an open edge (`reach`: [`Folds`]), where a
-    /// collar or a cuff lies over the garment's own cloth.
+    /// collar or a cuff lies over the garment's own cloth. Returns each
+    /// tied particle with its place on the skin and the skin's way out
+    /// there ([`SkinFloor`]).
     fn place(
         &self,
         skin: &Skin,
@@ -765,9 +773,10 @@ impl Tied {
         reach: Option<&[f32]>,
         fade: f32,
         lean: &[Vec3],
-    ) {
+    ) -> Vec<(u32, Vec3, Vec3)> {
+        let mut under = Vec::new();
         if skin.model.key() != self.model_key {
-            return;
+            return under;
         }
         let count = targets.len();
         // How far the garment's own skinning stretches it, without its own
@@ -833,6 +842,7 @@ impl Tied {
                 continue;
             };
             let on = a * tie.bary.x + b * tie.bary.y + c * tie.bary.z;
+            under.push((tie.particle, on, frame.z_axis));
             let keep = reach
                 .and_then(|reach| reach.get(particle))
                 .copied()
@@ -865,6 +875,7 @@ impl Tied {
             }
         }
         self.unsqueeze(targets, &stretch, fade);
+        under
     }
 
     /// Smooths `targets` where the garment's skinning squeezes it
@@ -1087,7 +1098,8 @@ impl Garments {
                 }
             };
             sim.tie(&worn);
-            let mut targets = sim.targets(&worn);
+            let mut floor = SkinFloor::default();
+            let mut targets = sim.targets_on_skin(&worn, Some(&mut floor));
             if targets.len() != sim.x.len() {
                 continue;
             }
@@ -1098,6 +1110,9 @@ impl Garments {
             // Last, so neither the skinning nor a fold leaves the cloth
             // turned inside out.
             sim.untangle(&mut targets, &worn);
+            // Neither a fold nor the smoothing takes the cloth into the
+            // skin, and nor does the cloth's own swing.
+            floor.keep_off(&mut targets, None);
             let wind = if worn.settings.wind_affected {
                 wind
             } else {
@@ -1106,6 +1121,7 @@ impl Garments {
             // One g at the default gravity, on a body of its height.
             let falls = gravity / DEFAULT_GRAVITY * ONE_G * sim.scale;
             sim.step(&targets, &worn, Vec3::new(0.0, -falls, 0.0), wind, dt);
+            floor.keep_off(&mut sim.x, Some(&mut sim.previous));
             if !folding && !sim.radius.iter().any(|&r| r > 0.0) {
                 world.set_soft_shape(worn.garment, None);
                 continue;
@@ -1159,6 +1175,67 @@ impl Garments {
     #[cfg(test)]
     pub(crate) fn sim(&self, garment: InstanceId) -> Option<&Sim> {
         self.sims.get(&garment)
+    }
+}
+
+/// How near the skin each tied particle of a garment may come in one
+/// update: no nearer its skin than [`FLOOR_GAP`], or than its target was
+/// before it folded if that was nearer (a garment whose own file lies
+/// that close, or inside, is left as it was). The folds push cloth out
+/// along the garment's own normals, and where the body squeezes it, under
+/// an arm swung in a stride, those point along the skin or into it: with
+/// the smoothing after them they took the cloth of a T-shirt's sleeve up
+/// to 8 mm into the upper arm, and the arm showed through it in specks
+/// (2026-12-29, the tucked T-shirt on the average man).
+#[derive(Default)]
+pub(crate) struct SkinFloor {
+    /// Each tied particle, its place on the skin, the skin's way out
+    /// there, and the least it may lie off it, along that way.
+    under: Vec<(u32, Vec3, Vec3, f32)>,
+    /// How far from its place on the skin, along the skin, a particle may
+    /// be and still be kept off it: farther, the skin there may curve
+    /// away from that place's plane.
+    reach: f32,
+}
+
+impl SkinFloor {
+    /// Each particle of `under` (with its place on the skin and the way
+    /// out there) kept no nearer that place than it lies at `targets`, or
+    /// than [`FLOOR_GAP`] for a body `scale` times [`BODY_HEIGHT`] tall.
+    pub(crate) fn set(&mut self, targets: &[Vec3], under: &[(u32, Vec3, Vec3)], scale: f32) {
+        let gap = FLOOR_GAP * scale;
+        self.reach = FLOOR_REACH * scale;
+        self.under = under
+            .iter()
+            .filter_map(|&(particle, on, out)| {
+                let target = *targets.get(particle as usize)?;
+                let height = (target - on).dot(out);
+                Some((particle, on, out, height.min(gap)))
+            })
+            .collect();
+    }
+
+    /// Moves each of `points` that lies nearer the skin than it may out to
+    /// that height, and `previous` with it, so the move adds no speed.
+    pub(crate) fn keep_off(&self, points: &mut [Vec3], mut previous: Option<&mut Vec<Vec3>>) {
+        for &(particle, on, out, least) in &self.under {
+            let Some(point) = points.get_mut(particle as usize) else {
+                continue;
+            };
+            let off = *point - on;
+            let height = off.dot(out);
+            if height >= least || (off - out * height).length() > self.reach {
+                continue;
+            }
+            let by = out * (least - height);
+            *point += by;
+            if let Some(previous) = previous
+                .as_deref_mut()
+                .and_then(|p| p.get_mut(particle as usize))
+            {
+                *previous += by;
+            }
+        }
     }
 }
 
@@ -1468,13 +1545,23 @@ impl Sim {
     /// the garment's own skinning puts it, or, for a corner lying on the
     /// body, on the body's skin as it moves ([`Tied`]).
     pub(crate) fn targets(&self, worn: &Worn) -> Vec<Vec3> {
+        self.targets_on_skin(worn, None)
+    }
+
+    /// [`targets`](Self::targets), and, given `floor`, how near the skin
+    /// each tied particle may come this update ([`SkinFloor`]).
+    fn targets_on_skin(&self, worn: &Worn, floor: Option<&mut SkinFloor>) -> Vec<Vec3> {
         let mut targets = self.skinned(worn);
+        let mut under = Vec::new();
         if let (Some(tied), Some(skin)) = (&self.tied, &worn.skin)
             && worn.tie > 0.0
         {
             let reach = self.folds.as_ref().map(|folds| &folds.reach[..]);
             let lean = tied.own_lean(worn, &self.particle_of, targets.len());
-            tied.place(skin, &mut targets, &self.sides, reach, worn.tie, &lean);
+            under = tied.place(skin, &mut targets, &self.sides, reach, worn.tie, &lean);
+        }
+        if let Some(floor) = floor {
+            floor.set(&targets, &under, self.scale);
         }
         targets
     }
