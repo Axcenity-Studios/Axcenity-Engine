@@ -24,7 +24,7 @@
 //!   through the Health (times `DamageScale`), freezes both for the
 //!   weight's hit stop, stuns the other's Fighter, and plays a reaction (a
 //!   ragdoll flinch or `HitReact` for a light blow, `HitReact`/`HitHead`
-//!   and a stagger for heavier ones, `Knockback` then `GetUp` for a
+//!   and a stagger for heavier ones, `KnockedDown` then `GetUp` for a
 //!   knockdown); a block takes it (a heavy blow breaks the guard); a parry
 //!   makes the attacker recoil.
 //!
@@ -145,12 +145,13 @@ const STRIKE_DEPTH: f32 = 0.15;
 /// side-view strips 2026-12-29).
 const PUNCH_SHORT: f32 = 0.08;
 
-/// Units a second a blow of each weight knocks the one it lands on back
-/// by (a knockdown also lifts them).
 /// How fast a knockdown lifts the body as it drives it back (units a
-/// second, up).
+/// second, up): enough to take the feet off the floor by a few
+/// centimetres, so the body is driven back and falls rather than flies.
 const KNOCKDOWN_LIFT: f32 = 2.0;
 
+/// Units a second a blow of each weight knocks the one it lands on back
+/// by (a knockdown also lifts them, [`KNOCKDOWN_LIFT`]).
 fn knockback(weight: Weight) -> f32 {
     match weight {
         Weight::Light => 0.0,

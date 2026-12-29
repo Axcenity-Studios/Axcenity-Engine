@@ -1268,10 +1268,12 @@ impl Controllers {
             // the walk's momentum, it would be pushed again every step and
             // gather speed. A lunge's too: kept, a fighter with momentum
             // ran on past where its lunge stopped, into the other.
-            fall.run = [
-                (body.pivot_x - start_x - knocked.0 - lunged.0) / dt,
-                (body.pivot_z - start_z - knocked.1 - lunged.1) / dt,
-            ];
+            fall.run = moves::walk_left(
+                (body.pivot_x - start_x, body.pivot_z - start_z),
+                knocked,
+                lunged != (0.0, 0.0),
+                dt,
+            );
             // A wall stops a slide, or turns it along itself; off an edge
             // it falls, keeping its speed in `run`.
             if let Some(velocity) = fall.run_slide {

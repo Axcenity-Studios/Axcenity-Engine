@@ -198,7 +198,7 @@ fn the_fighters_wear_their_corners_colours_and_the_controls_fade() {
     let (mine, theirs) = (worn(world, me), worn(world, them));
     for (look, tint) in [(&mine, "#4f86ff"), (&theirs, "#ff3b30")] {
         assert!(
-            look.contains("makehuman/t-shirt-basic-tucked") && look.contains(tint),
+            look.contains("makehuman/male-casualsuit06-tshirt") && look.contains(tint),
             "{look}"
         );
     }

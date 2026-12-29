@@ -309,7 +309,7 @@
             "name": "BlueCorner",
             "properties": {
               "Base": "axcenity/human",
-              "Data": "{\n  \"format_version\": 2,\n  \"name\": \"BlueCorner\",\n  \"base\": \"axcenity/human\",\n  \"parameters\": {\n    \"hand_size\": 0.94\n  },\n  \"items\": [\n    {\n      \"id\": \"axcenity/human-boxer-briefs\"\n    },\n    {\n      \"id\": \"makehuman/t-shirt-basic-tucked\",\n      \"materials\": {\n        \"TShirtBasicTucked\": {\n          \"tint\": \"#4f86ff\"\n        }\n      }\n    },\n    {\n      \"id\": \"makehuman/male-casualsuit01-jeans\"\n    },\n    {\n      \"id\": \"makehuman/shoes01\"\n    },\n    {\n      \"id\": \"makehuman/hair-short02\"\n    }\n  ]\n}"
+              "Data": "{\n  \"format_version\": 2,\n  \"name\": \"BlueCorner\",\n  \"base\": \"axcenity/human\",\n  \"parameters\": {\n    \"hand_size\": 0.94\n  },\n  \"items\": [\n    {\n      \"id\": \"axcenity/human-boxer-briefs\"\n    },\n    {\n      \"id\": \"makehuman/male-casualsuit06-tshirt\",\n      \"materials\": {\n        \"MaleCasualsuit06\": {\n          \"tint\": \"#4f86ff\"\n        }\n      }\n    },\n    {\n      \"id\": \"makehuman/male-casualsuit01-jeans\"\n    },\n    {\n      \"id\": \"makehuman/shoes01\"\n    },\n    {\n      \"id\": \"makehuman/hair-short02\"\n    }\n  ]\n}"
             }
           },
           {
@@ -317,7 +317,7 @@
             "name": "RedCorner",
             "properties": {
               "Base": "axcenity/human",
-              "Data": "{\n  \"format_version\": 2,\n  \"name\": \"RedCorner\",\n  \"base\": \"axcenity/human\",\n  \"parameters\": {\n    \"hand_size\": 0.94\n  },\n  \"items\": [\n    {\n      \"id\": \"axcenity/human-boxer-briefs\"\n    },\n    {\n      \"id\": \"makehuman/t-shirt-basic-tucked\",\n      \"materials\": {\n        \"TShirtBasicTucked\": {\n          \"tint\": \"#ff3b30\"\n        }\n      }\n    },\n    {\n      \"id\": \"makehuman/male-casualsuit01-jeans\"\n    },\n    {\n      \"id\": \"makehuman/shoes01\"\n    },\n    {\n      \"id\": \"makehuman/hair-short02\"\n    }\n  ]\n}"
+              "Data": "{\n  \"format_version\": 2,\n  \"name\": \"RedCorner\",\n  \"base\": \"axcenity/human\",\n  \"parameters\": {\n    \"hand_size\": 0.94\n  },\n  \"items\": [\n    {\n      \"id\": \"axcenity/human-boxer-briefs\"\n    },\n    {\n      \"id\": \"makehuman/male-casualsuit06-tshirt\",\n      \"materials\": {\n        \"MaleCasualsuit06\": {\n          \"tint\": \"#ff3b30\"\n        }\n      }\n    },\n    {\n      \"id\": \"makehuman/male-casualsuit01-jeans\"\n    },\n    {\n      \"id\": \"makehuman/shoes01\"\n    },\n    {\n      \"id\": \"makehuman/hair-short02\"\n    }\n  ]\n}"
             }
           }
         ]

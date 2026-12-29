@@ -422,8 +422,8 @@ fn a_project_from_a_sample_gets_what_the_looks_in_its_world_wear() {
     let parent = temp_folder("from-sample-looks");
     let sample = axcenity_samples::project("combat");
     let combat = crate::create_project_from_sample(&parent, "My Fight", &sample).unwrap();
-    let shirt = combat.join("assets/characters/human/wardrobe/t-shirt_basic_tucked");
-    assert!(shirt.join("TShirtBasicTucked.item.json").is_file());
+    let shirt = combat.join("assets/characters/human/wardrobe/male-casualsuit06-tshirt");
+    assert!(shirt.join("MaleCasualsuit06Tshirt.item.json").is_file());
     let project = load(&combat).unwrap();
     assert!(project.problems.is_empty(), "{:?}", project.problems);
     fs::remove_dir_all(parent).unwrap();
