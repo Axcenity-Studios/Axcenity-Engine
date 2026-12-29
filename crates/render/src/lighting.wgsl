@@ -4879,6 +4879,11 @@ var<private> sun_through_cover: f32 = 1.0;
 // `grass_cover_light`, and counted twice a meadow's blades went a dull
 // grey-blue, lit by little but the sky).
 var<private> leaf_self_shade: f32 = 1.0;
+// How much of a leaf's light is as it faces, not bent toward the outside
+// of its plant (`CANOPY_BEND`): 0 but for a blade of grass's upper part
+// (`fs_grass`, `GRASS_TIP_UP`), lit as the open ground faces. Bent toward
+// its tuft's rounded side, a tip turned up still faced sideways.
+var<private> leaf_as_it_faces: f32 = 0.0;
 
 // `sun_arrival`, with its visibility in parts.
 fn sun_arrival_parts(world_position: vec3<f32>, geometric: vec3<f32>, pixel: vec2<f32>,

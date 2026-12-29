@@ -427,7 +427,26 @@ const GRASS_LAWN_GROUND_ROUGHNESS: f32 = 0.9;
 // `far_color`'s: root to tip at `GRASS_LAWN_FAR_TIP` (its `FAR_TIP`),
 // its own hue taken again by `GRASS_FIELD_DEEP_GREEN` (its
 // `FAR_DEEP_GREEN`), shaded by `GRASS_FIELD_FAR_SHADE` (its `FAR_SHADE`).
-const GRASS_FIELD_MATCH: vec3<f32> = vec3<f32>(1.5, 3.0, 0.8);
+const GRASS_FIELD_MATCH: vec3<f32> = vec3<f32>(1.0, 2.5, 0.85);
+// How far toward facing up a blade's tip is lit (`fs_grass`), from what
+// share of the way up it starts.
+const GRASS_TIP_UP: f32 = 1.0;
+const GRASS_TIP_UP_FROM: f32 = 0.3;
+// Seen from above, up to what share of its height a near blade takes
+// contact shadows (the screen-space searches of a `solid` surface): enough
+// to root it. Over its whole height they shaded its sunlit upper part on
+// the blades behind it, and from a few metres up the grass round the
+// camera was a ring a fifth darker than the field past it.
+const GRASS_CONTACT_UP_TO: f32 = 0.3;
+// How high over a tuft's ground, in units, the camera starts and has
+// finished looking down on the grass (`GRASS_TIP_UP`,
+// `GRASS_CONTACT_UP_TO`): from over a standing person's eyes (1.7 m) to
+// 3 m up.
+const GRASS_LOOKED_DOWN_ON: vec2<f32> = vec2<f32>(5.2, 8.5);
+// How much lighter a near blade's colour is, looked down on: with what
+// facing up and leaving out the contact shadows gave back, the grass round
+// a camera 3 to 5 m up was still a tenth darker than the field past it.
+const GRASS_LOOKED_DOWN_LIFT: f32 = 0.4;
 const GRASS_FIELD_FAR_SHADE: f32 = 0.68;
 const GRASS_FIELD_DEEP_GREEN: f32 = 0.35;
 const GRASS_OPENNESS: f32 = 0.5;
@@ -735,8 +754,23 @@ fn fs_grass(in: VertexOut, @builtin(front_facing) front: bool) -> @location(0) v
     // Farther off they're lit wholly as the ground is: upright, with all of
     // the sky and sun the ground gets and none through them.
     let matched = in.base_color.x;
+    // A blade's upper part is lit more as the open ground it stands on is
+    // (`GRASS_TIP_UP`): facing up, with the sky and sun over the grass and
+    // none through it. From above what shows of a meadow is its tips,
+    // catching the sun with dark only in the gaps between them; lit by
+    // their upright faces and the shade down in the grass, the blades near
+    // the camera were a ring darker than the field past them. From eye
+    // height it's mostly their lower sides, lit as they face.
+    // Only once the camera is up over the grass (`GRASS_LOOKED_DOWN_ON`):
+    // at eye height the near blades are lit as they always were.
+    let ground = in.item_middle.y - in.item_half_size.y;
+    let over = smoothstep(GRASS_LOOKED_DOWN_ON.x, GRASS_LOOKED_DOWN_ON.y,
+        frame.camera_position.y - ground);
+    let tip_up = GRASS_TIP_UP * smoothstep(GRASS_TIP_UP_FROM, 1.0, in.uv.y) * (1.0 - matched)
+        * over;
+    let open = matched + tip_up;
     let geometric = normalize(mix(normalize(in.normal) * facing, vec3<f32>(0.0, 1.0, 0.0),
-        max(GRASS_LAWN_UP * in.base_color.w, matched)));
+        max(GRASS_LAWN_UP * in.base_color.w, open)));
     // Deep in the grass, what light gets there has come off and through
     // other blades, so it's their green, not the sky's blue: the blade's
     // colour taken again in proportion (`GRASS_DEEP_GREEN` of it by the
@@ -746,7 +780,11 @@ fn fs_grass(in: VertexOut, @builtin(front_facing) front: bool) -> @location(0) v
         * (1.0 - matched);
     let own_hue = in.emissive / max(in.emissive.g, 1e-3);
     var shaded: Surface;
-    shaded.base_color = in.emissive * mix(vec3<f32>(1.0), min(own_hue, vec3<f32>(1.0)),
+    // Looked down on, a near blade is a little lighter (`GRASS_LOOKED_DOWN_LIFT`),
+    // so that with the gaps between them the blades round the camera average
+    // the field past them, whose ground is the grass's own average.
+    let lift = 1.0 + GRASS_LOOKED_DOWN_LIFT * over * (1.0 - matched);
+    shaded.base_color = in.emissive * lift * mix(vec3<f32>(1.0), min(own_hue, vec3<f32>(1.0)),
         GRASS_DEEP_GREEN * deep);
     shaded.metalness = 0.0;
     shaded.roughness = in.surface.y;
@@ -767,22 +805,26 @@ fn fs_grass(in: VertexOut, @builtin(front_facing) front: bool) -> @location(0) v
         sky = mix(sky, 1.0, settled);
         sun = mix(sun, 1.0, settled);
     }
-    sky = mix(sky, 1.0, matched);
-    sun = mix(sun, 1.0, matched);
+    sky = mix(sky, 1.0, open);
+    sun = mix(sun, 1.0, open);
     // A lawn's blades are too small for the screen's ambient occlusion,
     // which darkened each to a speck on the lawn seen from above.
     let occlusion = mix(pow(screen, LEAF_SCREEN_OCCLUSION), 1.0, in.base_color.w) * sky;
     // Dry blades let less light through.
-    let through = grass_field.look.w * (1.0 - 0.6 * in.surface.z) * (1.0 - matched);
+    let through = grass_field.look.w * (1.0 - 0.6 * in.surface.z) * (1.0 - open);
     // Near tufts are `solid`: the screen-space searches a solid surface
     // makes (contact shadows, the bent sky normal, reflections' sky) darken
     // the deep gaps between blades, which roots near grass in the ground.
     // Far tufts (each picks its own distance, so there's no line) skip
     // them: there the gaps are smaller than a pixel and the searches' steps
     // were a third of the grass's scene-pass time.
-    let solid = in.surface.x < 0.5;
+    // Each tuft drops them at its own height of the camera's in that rise,
+    // so there's no step as it goes up.
+    let drops_at = plant_random(in.item_middle.xz, 5u).x;
+    let solid = in.surface.x < 0.5 && (in.uv.y < GRASS_CONTACT_UP_TO || drops_at >= over);
     sun_through_cover = sun;
     leaf_self_shade = 0.0;
+    leaf_as_it_faces = tip_up;
     var color = vec3<f32>(0.0);
     if matched < 1.0 {
         color = lit_leaf(in, shaded, geometric, 0.0, clamp(in.surface.y, 0.04, 1.0), occlusion,
