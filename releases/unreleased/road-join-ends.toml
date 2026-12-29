@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "terrain"
+title = "Road ends join as one road, grass stays up to the road, and laying roads is much quicker"
+details = "Drawing a road on from the end of another road of the same kind, or ending a drawing on one, now carries that road on as one road, so a slight bend where they meet stays a smooth curve instead of becoming a junction with stop lines and a wedge of ground. The preview shows the road it carries on. A road drawn after the last drawing was put away with Esc or Backspace no longer takes the earlier road's place, and that road snaps again. A leg taken back while drawing gives back its ground. Grass now grows right up to a road and never through it: it was cleared in big straight-edged patches beside curved or hilly roads, and grew through paths and streets that paint no ground under themselves. Laying a road where it meets others no longer slows down with every road already there."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

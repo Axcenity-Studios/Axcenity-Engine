@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "editor"
+title = "Clearer time and weather settings when nothing is selected"
+details = "With nothing selected, one line under the time of day says whether the time stays put or passes while you play, following the Day and night switch. The weather section is just Weather with its presets: picking one turns the weather on by itself, Clear turns it off, and the one in use is lit. Roof occlusion, snow footprints, the surface mask brush and custom profiles stay in the full weather panel with Lighting or the Weather selected."
+features = []
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

@@ -57,7 +57,7 @@ impl Underside {
             Underside::Solid => "Solid",
             Underside::Supports => "Supports",
             Underside::Open => "Open",
-            Underside::Custom => "Your Own",
+            Underside::Custom => "Add your own",
         }
     }
 

@@ -335,6 +335,77 @@ fn presses_during_the_combo_chain_jab_cross_and_hook() {
     assert_eq!(dealt, 29.0);
 }
 
+/// A fighter in its stance struck by the combo reacts as a boxer
+/// (`hit_reactions.py`): the jab and cross straight on, the hook (the
+/// attacker's right hand, round onto its left) on its left; never the
+/// library's `HitReact`, which dropped its guard.
+#[test]
+fn a_boxer_struck_keeps_its_guard_and_gives_way_the_way_the_blow_goes() {
+    let mut game = Game::new("boxer", 4.0, true);
+    game.frames(40);
+    game.run(&format!(
+        "{WATCH}\nattacker:Attack()\ntask.delay(0.3, function() attacker:Attack() end)\ntask.delay(0.75, function() attacker:Attack() end)"
+    ));
+    let mut seen: Vec<String> = Vec::new();
+    for _ in 0..200 {
+        game.frames(1);
+        for (name, _) in game.playing("Target") {
+            if (name.starts_with("Boxing") || name.starts_with("Hit")) && seen.last() != Some(&name)
+            {
+                seen.push(name);
+            }
+        }
+    }
+    assert_eq!(game.printed_starting("hit").len(), 3, "{:?}", game.printed);
+    assert!(
+        seen.iter().all(|name| !name.starts_with("Hit")),
+        "the library's reaction played: {seen:?}"
+    );
+    assert_eq!(
+        seen.first().map(String::as_str),
+        Some("BoxingHitHead"),
+        "{seen:?}"
+    );
+    assert_eq!(
+        seen.last().map(String::as_str),
+        Some("BoxingHitLeft"),
+        "{seen:?}"
+    );
+}
+
+/// A boxer squared up to someone ahead and struck from behind gives way
+/// forward (`BoxingHitBack`), its guard still up.
+#[test]
+fn a_boxer_struck_from_behind_gives_way_forward() {
+    // The Target faces away from the Attacker, squared up to a third
+    // fighter ahead of it, nearer than the Attacker.
+    let mut game = Game::new("boxer-back", 3.0, false);
+    game.run(
+        "local third = workspace.Attacker:Clone()\n\
+         third.Name = \"Third\"\n\
+         third:PivotTo(workspace.Attacker:GetPivot() + Vector3.new(0, 0, -5.5))\n\
+         third.Parent = workspace",
+    );
+    game.frames(40);
+    game.run(&format!("{WATCH}\nattacker:Attack()"));
+    let mut seen: Vec<String> = Vec::new();
+    for _ in 0..90 {
+        game.frames(1);
+        for (name, _) in game.playing("Target") {
+            if (name.starts_with("Boxing") || name.starts_with("Hit")) && seen.last() != Some(&name)
+            {
+                seen.push(name);
+            }
+        }
+    }
+    assert_eq!(game.printed_starting("hit").len(), 1, "{:?}", game.printed);
+    assert!(seen.iter().any(|name| name == "BoxingHitBack"), "{seen:?}");
+    assert!(
+        seen.iter().all(|name| !name.starts_with("Hit")),
+        "the library's reaction played: {seen:?}"
+    );
+}
+
 /// A guard raised well before the blow blocks it (no damage); one raised
 /// just as it comes parries it, and the attacker reels.
 #[test]
@@ -412,7 +483,7 @@ fn the_heavy_charge_knocks_the_other_down_and_they_get_up() {
         .filter(|&&track| game.world.animation_track(track).is_some_and(|t| t.playing))
         .map(|&track| game.world.get(track).unwrap().name().to_owned())
         .collect();
-    assert_eq!(playing, ["Knockback"]);
+    assert_eq!(playing, ["KnockedDown"]);
     let weight = game.world.animator(animator).unwrap().combat_weight;
     assert!(weight > 0.9, "{weight}");
     // Up again, and the fight lets go of the pose.
@@ -437,6 +508,66 @@ fn the_heavy_charge_knocks_the_other_down_and_they_get_up() {
         .collect();
     assert_eq!(heard, ["heavy", "fall"]);
     assert_eq!(game.animators.take_errors(), Vec::<String>::new());
+}
+
+/// A boxer charged down lies, then gets up (more than a second, the head
+/// rising steadily), its stance taking over as it straightens; it used to be stood up by its stance in about 0.2 s,
+/// the body tipping up stiff (the sample's film, 2026-12-29).
+#[test]
+fn a_knocked_down_boxer_takes_its_time_getting_up() {
+    let mut game = Game::new("get-up", 4.0, true);
+    game.frames(40);
+    game.run(&format!("{WATCH}\nattacker:HeavyAttack()"));
+    let target = game.character("Target");
+    let body = game.world.find_first_child(target, "Body").unwrap();
+    let upm = axcenity_core::units::UNITS_PER_METRE as f32;
+    // The top of the head, metres up from the root's height at the start.
+    let floor = game.root("Target").y;
+    let head = |game: &Game| {
+        game.animators
+            .body_capsules(&game.world, &game.assets, body)
+            .and_then(|capsules| capsules.into_iter().find(|c| c.bone == "Head"))
+            .map(|c| (c.a.y.max(c.b.y) + c.radius - floor) / upm)
+    };
+    let mut heads = Vec::new();
+    let mut ready_at = None;
+    for frame in 0..420 {
+        game.frames(1);
+        heads.push(head(&game).expect("the head is posed"));
+        if frame > 30 && ready_at.is_none() && game.fighter_state("Target") == "Ready" {
+            ready_at = Some(frame);
+        }
+    }
+    assert_eq!(game.printed_starting("hit").len(), 1, "{:?}", game.printed);
+    let standing = heads[0];
+    let lowest = heads.iter().copied().fold(f32::MAX, f32::min);
+    let down_at = heads.iter().position(|&h| h < lowest + 0.1).unwrap();
+    let up_at = down_at
+        + heads[down_at..]
+            .iter()
+            .position(|&h| h > standing * 0.9)
+            .unwrap();
+    // From the floor to standing: more than a second.
+    let seconds = (up_at - down_at) as f32 * FRAME as f32;
+    assert!(
+        seconds > 1.0,
+        "up {seconds:.2} s after it lay down: {heads:.2?}"
+    );
+    // Up steadily: never more than 6 cm a frame (3.6 m/s).
+    for pair in heads[down_at..].windows(2) {
+        assert!(
+            (pair[1] - pair[0]).abs() < 0.06,
+            "the head jumped: {heads:.2?}"
+        );
+    }
+    // It fights again only once it's well on its way up (its stance
+    // takes over as the legs straighten, the guard coming up).
+    let ready_at = ready_at.expect("it fights again");
+    assert!(
+        ready_at > down_at + 60 && heads[ready_at] > standing * 0.5,
+        "ready at frame {ready_at} with the head at {:.2} m, up at {up_at}",
+        heads[ready_at]
+    );
 }
 
 /// A jab thrown while walking plays over the upper body only: the legs

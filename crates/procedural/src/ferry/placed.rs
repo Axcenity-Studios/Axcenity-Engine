@@ -90,6 +90,16 @@ fn nearest_berth(world: &World, position: DVec3) -> Option<(InstanceId, DVec3, V
         .map(|(_, slip, at, turn)| (slip, at, turn))
 }
 
+/// The FerrySlip the Ferry `ferry` lies at: one whose berth is within
+/// [`DOCK_REACH`] of where it was put.
+pub fn docked_at(world: &World, ferry: InstanceId) -> Option<InstanceId> {
+    let is_ferry = world
+        .get(ferry)
+        .is_some_and(|i| i.class() == ClassName::Ferry);
+    let (position, _) = placement(world, ferry).filter(|_| is_ferry)?;
+    nearest_berth(world, position).map(|(slip, ..)| slip)
+}
+
 /// The FerrySlip a Ferry sails to (its `Destination`), if it's one in
 /// the world other than `from`.
 fn destination(world: &World, ferry: InstanceId, from: Option<InstanceId>) -> Option<InstanceId> {
@@ -124,11 +134,24 @@ pub(crate) fn make_ferry(
     let water = |world: &World, p: DVec3| water_under(world, p).unwrap_or(p.y);
     let to =
         destination(world, id, docked.map(|(slip, ..)| slip)).and_then(|slip| berth(world, slip));
+    // A route it can't sail stands it where it is, and says why.
+    let blocked = to
+        .is_some()
+        .then(|| route_check(world, id).and_then(|check| check.problem))
+        .flatten();
+    let to = to.filter(|_| blocked.is_none());
     let Some((b_at, b_turn)) = to else {
         let ferry = super::docked_ferry([docked.is_some(), false]);
         // Its own origin is its keel's middle.
         let keel = DVec3::new(at.x, water(world, at) - m(super::FERRY_DRAUGHT), at.z);
-        return put(world, assets, id, "Ferry", ferry, keel, orientation);
+        let (parts, models, _) = put(world, assets, id, "Ferry", ferry, keel, orientation);
+        let problem = blocked.map(|problem| {
+            format!(
+                "This ferry can't sail to its Destination. {}",
+                problem.words()
+            )
+        });
+        return (parts, models, problem);
     };
     // A ferry on its way: its ramps are parts of their own that swing.
     let route = Route::new(
@@ -151,12 +174,16 @@ pub(crate) fn make_ferry(
         part(world, "FerryRamp2", super::ferry_ramp()),
     ];
     if let (Some(hull), [Some(r1), Some(r2)]) = (hull, ramps) {
+        super::sounds::keep(assets);
+        let speakers = super::sounds::Speakers::on(world, hull.0, [r1.0, r2.0]);
         let rig = Rig {
             hull,
             ramps: [r1, r2],
             route,
             docks: [docked.is_some(), true],
             last: None,
+            speakers,
+            heard: None,
         };
         // Where it stands until it sets off: at its first slip, the ramp
         // there down.
@@ -234,6 +261,145 @@ fn model_part(
     Some((part, shape, model_id))
 }
 
+/// How deep the water must be under a ferry on its way, metres: its
+/// draught and half a metre under its keel.
+pub const DEEP_ENOUGH: f64 = super::FERRY_DRAUGHT + 0.5;
+
+/// How far apart a route is checked, metres.
+const CHECK_EVERY: f64 = 5.0;
+
+/// What keeps a ferry from sailing to a slip.
+#[derive(Clone, Debug, PartialEq)]
+pub enum RouteProblem {
+    /// It's the slip the ferry lies at.
+    SameSlip,
+    /// There's no water where a ferry would lie at the slip: its ramp
+    /// faces land, or the water's too far below it.
+    BerthDry,
+    /// Land (or no water) where the route crosses `at` (units).
+    Land { at: DVec3 },
+    /// Water only `metres` deep where the route crosses `at`, less than
+    /// [`DEEP_ENOUGH`].
+    Shallow { at: DVec3, metres: f64 },
+}
+
+impl RouteProblem {
+    /// What's wrong, in a sentence.
+    pub fn words(&self) -> String {
+        match self {
+            RouteProblem::SameSlip => {
+                "It's the slip the ferry lies at: pick the slip across the water.".to_owned()
+            }
+            RouteProblem::BerthDry => {
+                "There's no water in front of that slip's ramp: turn the slip to face the water."
+                    .to_owned()
+            }
+            RouteProblem::Land { .. } => {
+                "Land is in the way: move a slip so the water between them is clear.".to_owned()
+            }
+            RouteProblem::Shallow { metres, .. } => {
+                format!("Too shallow on the way ({metres} m deep): a ferry needs {DEEP_ENOUGH} m.")
+            }
+        }
+    }
+}
+
+/// A ferry's route to a slip, as the editor draws it: points along it on
+/// the water (units), and what's wrong with it, if anything.
+#[derive(Clone, Debug, PartialEq)]
+pub struct RouteCheck {
+    pub line: Vec<DVec3>,
+    pub problem: Option<RouteProblem>,
+}
+
+/// The route the Ferry `ferry` would sail to the FerrySlip `slip`, from
+/// the slip it lies at (or where it was put), and whether it can: `None`
+/// for something that isn't a ferry and a slip.
+pub fn route_to(world: &World, ferry: InstanceId, slip: InstanceId) -> Option<RouteCheck> {
+    let is = |id: InstanceId, class: ClassName| world.get(id).is_some_and(|i| i.class() == class);
+    if !is(ferry, ClassName::Ferry) || !is(slip, ClassName::FerrySlip) {
+        return None;
+    }
+    let (position, orientation) = placement(world, ferry)?;
+    let docked = nearest_berth(world, position);
+    let (at, orientation) = docked.map_or((position, orientation), |(_, at, turn)| (at, turn));
+    let (b_at, b_turn) = berth(world, slip)?;
+    let level = |p: DVec3| water_under(world, p);
+    let start = level(at).unwrap_or(at.y);
+    let end = level(b_at);
+    let route = Route::new(
+        at,
+        turn(orientation) * DVec3::X,
+        b_at,
+        -(turn(b_turn) * DVec3::X),
+        [start, end.unwrap_or(start)],
+    );
+    let samples = ((route.length() / m(CHECK_EVERY)).ceil() as usize).max(2);
+    let line: Vec<DVec3> = (0..=samples)
+        .map(|k| route.at(route.length() * k as f64 / samples as f64).0)
+        .collect();
+    let problem = if docked.is_some_and(|(from, ..)| from == slip) {
+        Some(RouteProblem::SameSlip)
+    } else if end.is_none() {
+        Some(RouteProblem::BerthDry)
+    } else {
+        let bodies = axcenity_core::water::WaterBodies::of(world);
+        let terrains = crate::floor_plan::Grade::terrains(world);
+        let ground = |p: DVec3| {
+            terrains
+                .iter()
+                .filter_map(|(placement, data)| placement.ground_y(data, p.x as f32, p.z as f32))
+                .map(f64::from)
+                .fold(None, |high: Option<f64>, y| {
+                    Some(high.map_or(y, |h| h.max(y)))
+                })
+        };
+        let water_at = |p: DVec3, y: f64| {
+            bodies
+                .at(Vector3::new(p.x as f32, y as f32, p.z as f32))
+                .map(|sample| f64::from(sample.surface))
+        };
+        // Its ends lie in the slips' berths, checked there; between, all of
+        // it must be on water deep enough.
+        line.iter()
+            .skip(1)
+            .take(line.len().saturating_sub(2))
+            .find_map(|&p| {
+                let Some(surface) = water_at(p, p.y - 0.05) else {
+                    return Some(RouteProblem::Land { at: p });
+                };
+                let floor = ground(p);
+                if floor.is_some_and(|floor| floor >= surface) {
+                    return Some(RouteProblem::Land { at: p });
+                }
+                let keel = surface - m(DEEP_ENOUGH);
+                let deep = water_at(p, keel).is_some() && floor.is_none_or(|floor| floor < keel);
+                (!deep).then(|| {
+                    // How deep it is, to the nearest 10 cm.
+                    let wet = |tenths: u32| {
+                        let y = surface - m(f64::from(tenths) / 10.0);
+                        water_at(p, y).is_some() && floor.is_none_or(|floor| floor < y)
+                    };
+                    let most = (DEEP_ENOUGH * 10.0).round() as u32;
+                    let tenths = (1..=most).take_while(|&k| wet(k)).last().unwrap_or(0);
+                    RouteProblem::Shallow {
+                        at: p,
+                        metres: f64::from(tenths) / 10.0,
+                    }
+                })
+            })
+    };
+    Some(RouteCheck { line, problem })
+}
+
+/// The route of the Ferry `ferry` to its own Destination, if it has one.
+pub fn route_check(world: &World, ferry: InstanceId) -> Option<RouteCheck> {
+    let Value::Instance(Some(slip)) = *world.get(ferry)?.property("Destination")? else {
+        return None;
+    };
+    route_to(world, ferry, slip)
+}
+
 /// What a Ferry or FerrySlip is made from besides its own settings: the
 /// water under it (and under a slip's ramp tip), so it rises and falls
 /// with the water when that changes.
@@ -256,6 +422,10 @@ pub(crate) fn inputs(world: &World, id: InstanceId, hasher: &mut impl std::hash:
     }
     for point in points {
         water_under(world, point).map(f64::to_bits).hash(hasher);
+    }
+    // A ferry sails only where its route is clear.
+    if world.get(id).is_some_and(|i| i.class() == ClassName::Ferry) {
+        format!("{:?}", route_check(world, id).map(|check| check.problem)).hash(hasher);
     }
 }
 

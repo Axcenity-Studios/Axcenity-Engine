@@ -311,6 +311,7 @@ pub(super) const GROUPS: &[(&str, &[&str])] = &[
             "SkyTopColor",
             "SkyHorizonColor",
             "GroundColor",
+            "GroundFromWorld",
             "EnvironmentIntensity",
             "SkyOcclusion",
             "SkyImage",
@@ -1022,6 +1023,8 @@ pub(super) const GROUPS: &[(&str, &[&str])] = &[
             "WallClimb",
             "MantleHeight",
             "LedgeGrab",
+            "ShimmySpeed",
+            "PullUpSpeed",
             "SlopeSlide",
             "MaxSlopeAngle",
             "MaxStepHeight",
@@ -1596,6 +1599,9 @@ pub fn hidden_by(world: &World, instance: &Instance, name: &str) -> bool {
     match (instance.class(), name) {
         // A range row's high end is drawn on its low end's row.
         (class, name) if super::values::is_range_high(class, name) => true,
+        // A tree line's trees taken away or moved by hand are the Scene
+        // View's to keep; its Plant section puts them back.
+        (ClassName::SplineScatter, "RemovedSpots" | "MovedSpots") => true,
         // Simple sun mode is an equinox day at the latitude: the date, the
         // place's longitude, its time zone and north do nothing.
         (ClassName::Lighting, "Date" | "TimeZone" | "GeographicLongitude" | "NorthOffset") => {
@@ -1742,6 +1748,10 @@ pub fn hidden_by(world: &World, instance: &Instance, name: &str) -> bool {
         (class, "SlideFriction") if class.is_character_controller() => off("RunSlide"),
         // A roll out of a hard landing, only while it lands hard at all.
         (class, "LandingRoll") if class.is_character_controller() => zero("HardLandingHeight"),
+        // How fast a hang goes along its ledge, only while it hangs at all.
+        (class, "ShimmySpeed") if class.is_character_controller() => off("LedgeGrab"),
+        // How fast a pull-up from a hang rises, likewise.
+        (class, "PullUpSpeed") if class.is_character_controller() => off("LedgeGrab"),
         (ClassName::Mechanism, "KeyItem") => off("IsLocked"),
         (ClassName::Mechanism, "IsPowered") => off("NeedsPower"),
         (ClassName::AlignPosition, "Position") | (ClassName::AlignOrientation, "Transform") => {

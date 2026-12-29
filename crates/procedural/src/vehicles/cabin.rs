@@ -17,6 +17,9 @@ use super::{Look, Mesh};
 /// Where the driver's hips go (on the seat cushion, near its back), and
 /// the rear left passenger's.
 pub const DRIVER_HIP: DVec3 = DVec3::new(-0.37, 0.50, 0.04);
+/// Where the driver's eyes are, sitting there: what the door mirrors are
+/// aimed from.
+pub const DRIVER_EYE: DVec3 = DVec3::new(DRIVER_HIP.x, DRIVER_HIP.y + 0.66, DRIVER_HIP.z + 0.08);
 pub const REAR_HIP: DVec3 = DVec3::new(-0.38, 0.53, 0.92);
 /// The steering wheel's middle and how far its rim reaches.
 const WHEEL_AT: DVec3 = DVec3::new(-0.37, 0.87, -0.40);

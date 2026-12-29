@@ -68,13 +68,13 @@ pub mod weathering;
 mod world;
 
 pub use animation::{
-    AnimationTrackState, AnimatorState, LayerWeight, Parameter, PlayRequest,
+    AnimationTrackState, AnimatorState, LayerWeight, Parameter, PhaseHold, PlayRequest,
     PropertyAnimationState, RagdollHit, RagdollState, Trajectory, TrajectoryIntent,
     TrajectoryPoint,
 };
 pub use arena::{Arena, Id};
 pub use class::{
-    ClassName, DEFAULT_ANGULAR_DRAG, DEFAULT_CLOCK_TIME, DEFAULT_LATITUDE, INSTANCE_EVENTS,
+    ClassName, DEFAULT_ANGULAR_DRAG, DEFAULT_CLOCK_TIME, DEFAULT_LATITUDE, INSTANCE_EVENTS, LAMP_KELVIN,
     TEXTURE_MAP_PROPERTIES,
 };
 pub use collision_groups::{CollisionGroups, DEFAULT_GROUP, MAX_COLLISION_GROUPS};

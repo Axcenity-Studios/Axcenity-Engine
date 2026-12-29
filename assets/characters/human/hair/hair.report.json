@@ -288,9 +288,9 @@
    "pack": null,
    "slot": "beard",
    "made_from": "the body's skin",
-   "faces": 1476,
-   "shapes": 249,
-   "covered_texels": 279504
+   "faces": 1688,
+   "shapes": 271,
+   "covered_texels": 279070
   },
   {
    "id": "axcenity/moustache",
@@ -302,9 +302,33 @@
    "pack": null,
    "slot": "beard",
    "made_from": "the body's skin",
-   "faces": 226,
-   "shapes": 135,
-   "covered_texels": 67366
+   "faces": 244,
+   "shapes": 154,
+   "covered_texels": 66870
+  },
+  {
+   "id": "axcenity/hair-short01-buzz",
+   "label": "Buzz cut",
+   "name": "short01_buzz",
+   "licence": "CC0",
+   "author": "Axcenity Engine contributors, from MakeHuman's short01 (CC0)",
+   "url": "http://www.makehumancommunity.org",
+   "pack": "makehuman_system_assets",
+   "slot": "hair",
+   "made_from": "short01",
+   "lowered_mm": 20.6
+  },
+  {
+   "id": "axcenity/hair-short04-swept-back",
+   "label": "Short, combed back",
+   "name": "short04_swept_back",
+   "licence": "CC0",
+   "author": "Axcenity Engine contributors, from MakeHuman's short04 (CC0)",
+   "url": "http://www.makehumancommunity.org",
+   "pack": "makehuman_system_assets",
+   "slot": "hair",
+   "made_from": "short04",
+   "lowered_mm": 11.1
   }
  ],
  "left_out": []

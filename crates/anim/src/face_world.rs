@@ -13,7 +13,7 @@ use glam::{Mat4, Vec3};
 
 use crate::face_life::{Accent, LifeSettings};
 use crate::face_play::{
-    BlinkSettings, FaceDetail, FaceLayers, FaceMotion, LayerValues, Procedural,
+    BlinkSettings, FaceDetail, FaceLayers, FaceMotion, LayerValues, LidPlacement, Procedural,
     advance_expressions_staggered, approach,
 };
 use crate::lip_sync::{CompiledVisemes, LipStyle, LipTiming, find_viseme_map};
@@ -224,6 +224,10 @@ pub(crate) fn face_layers(
     let life = motion.life.step(&life, gaze, dt);
     // (After the life's step: a big glance may ask for a blink now.)
     let blink = motion.blink(&blink, dt);
+    // The character's own lid placement, on its MeshPart (the sliders').
+    let lids = world.get(owner).map_or_else(LidPlacement::default, |part| {
+        LidPlacement::from_attributes(|name| part.attribute(name).and_then(Value::as_number))
+    });
     let mut procedural = Procedural {
         blink,
         gaze,
@@ -245,6 +249,7 @@ pub(crate) fn face_layers(
         overrides,
         order,
         settings,
+        lids,
     })
 }
 
@@ -493,7 +498,7 @@ fn keep_expression_spread(dialogue: &mut LayerValues, expression: &LayerValues) 
 
 /// Where in the world to look at `target`: a part's or Attachment's
 /// position, a skinned MeshPart's resting head, or a Model's Head (else
-/// its PrimaryPart, else its first part).
+/// the head of its skinned body, else its PrimaryPart, else its first part).
 pub(crate) fn look_point(
     world: &World,
     assets: &Assets,
@@ -509,6 +514,18 @@ pub(crate) fn look_point(
                     world
                         .get(head)
                         .is_some_and(|head| head.class().is_base_part())
+                })
+                // A character's skinned body has its head in its rig: at
+                // its root part (by the hips), a fighter a step away
+                // looked down at the other's belt.
+                .or_else(|| {
+                    world.descendants_iter(target).find(|&part| {
+                        world
+                            .get(part)
+                            .is_some_and(|p| p.class() == ClassName::MeshPart)
+                            && crate::animators::mesh_model(world, assets, part)
+                                .is_some_and(|model| model.rig.is_some())
+                    })
                 })
                 .or_else(|| {
                     instance

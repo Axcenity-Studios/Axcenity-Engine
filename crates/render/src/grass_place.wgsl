@@ -32,11 +32,17 @@ struct DrawArgs {
 // How far the grass is mown at each of the ground's samples, 0 (its full
 // height) to 1 (cut to nothing): one texel of 0 when none of it is.
 @group(0) @binding(4) var mown: texture_2d<f32>;
+// How far from the nearest part that keeps grass off (`grass_edge_in`).
+@group(0) @binding(5) var edges: texture_2d<f32>;
 
 // The highest level tufts thin to.
 const TOP_LEVEL: u32 = 3u;
 // The share of its height grass keeps where the ground hardly grows any.
 const GRASS_THIN_HEIGHT: f32 = 0.35;
+// The share of what the clumps leave out that grows between them anyway,
+// and how tall it stands there against the clumps' own.
+const GRASS_BETWEEN: f32 = 0.5;
+const GRASS_BETWEEN_HEIGHT: f32 = 0.45;
 
 fn bucket_base(bucket: u32) -> u32 {
     return grass_field.bases[bucket / 4u][bucket % 4u];
@@ -185,6 +191,13 @@ fn place_one(cell: vec2<i32>, step: f32, word: u32, level: u32, lawn: f32, quart
     }
     let cut = mown_at(place);
     let lawned = grass_lawn(cut);
+    // Not under a part, nor by one: a lawn's tufts up to its very edge
+    // (`vs_grass` takes off any blade whose foot would be under it), a
+    // field's, which spread and lean wider, half a sample short of it.
+    let clear = mix(0.5 * max(grass_field.grid.z, grass_field.grid.w), 0.0, lawned);
+    if grass_edge_in(edges, place) < clear {
+        return;
+    }
     let root = vec3<f32>(place.x, groundy.x, place.y);
     let distance = length(root - grass_field.eye.xyz);
     let reach = level_reach(level);
@@ -201,7 +214,14 @@ fn place_one(cell: vec2<i32>, step: f32, word: u32, level: u32, lawn: f32, quart
     let clump = grass_noise2(place / max(grass_field.form.y, 0.5), seed);
     // A lawn grows evenly, with no clumps or bare spots.
     let patchy = mix(mix(1.0, smoothstep(0.28, 0.62, clump), clumping), 1.0, lawned);
-    if h.z >= groundy.y * patchy {
+    // Between the clumps short grass still grows (`GRASS_BETWEEN` of what
+    // the clumps leave out, at `GRASS_BETWEEN_HEIGHT` of their height),
+    // except in beds (a marsh's reeds stand in clumps on bare mud). Until
+    // 2026-12-29 nothing grew there: a new project's Lowland Forest was
+    // tufts standing on bare dirt (Paul's picture).
+    let beds = smoothstep(0.7, 0.87, clumping);
+    let kept = mix(patchy, 1.0, GRASS_BETWEEN * (1.0 - beds));
+    if h.z >= groundy.y * kept {
         return;
     }
     let dryness = grass_dryness_at(place);
@@ -217,6 +237,7 @@ fn place_one(cell: vec2<i32>, step: f32, word: u32, level: u32, lawn: f32, quart
     // short as it's mown (a farm track's middle strip); none where it's
     // cut to nothing.
     let low = mix(GRASS_THIN_HEIGHT, 1.0, smoothstep(0.0, 1.0, groundy.y))
+        * mix(GRASS_BETWEEN_HEIGHT, 1.0, smoothstep(0.0, 1.0, patchy))
         * (1.0 - cut);
     if low <= 0.01 {
         return;
@@ -245,7 +266,7 @@ fn place_one(cell: vec2<i32>, step: f32, word: u32, level: u32, lawn: f32, quart
     let slot = atomicAdd(&draws[bucket].instance_count, 1u);
     if slot < bucket_capacity(bucket) {
         tufts[bucket_base(bucket) + slot] = Tuft(root,
-            pack_tuft(kind, far, fade, widen, groundy.y * patchy, tuft_seed));
+            pack_tuft(kind, far, fade, widen, groundy.y * kept, tuft_seed));
     }
 }
 

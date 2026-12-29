@@ -248,9 +248,7 @@ fn sky_colors(air: &Air, atmosphere: &Atmosphere, ground_color: Vec3) -> SkyColo
         )
     });
     let horizon = around.iter().sum::<Vec3>() / around.len() as f32;
-    // The sky's light on the ground, about: half from straight up and half
-    // from low around it, over the whole sky (pi).
-    let sky_light = PI * 0.5 * (top + horizon);
+    let sky_light = sky_on_ground(air, atmosphere);
     let mut sunlight = Vec3::ZERO;
     for (toward, strength) in [
         (atmosphere.sun_direction, 1.0),
@@ -266,6 +264,38 @@ fn sky_colors(air: &Air, atmosphere: &Atmosphere, ground_color: Vec3) -> SkyColo
         around,
     }
 }
+
+/// The sky's light on level ground (irradiance, linear): the sky looked at
+/// `GROUND_LOOKS` ways spread over the hemisphere by their cosine, so
+/// each counts as much. Until 2026-12-29 it was taken as pi times the
+/// average of the sky straight up and just above the horizon, which the
+/// glow around a high sun brightens: 2.3 times the sky's real light on the
+/// ground, so the ground lit what faced it as if under a far brighter (and
+/// bluer) sky.
+fn sky_on_ground(air: &Air, atmosphere: &Atmosphere) -> Vec3 {
+    let [rings, around] = GROUND_LOOKS;
+    let mut sum = Vec3::ZERO;
+    for ring in 0..rings {
+        // Equal shares of the cosine-weighted hemisphere: sin² of the angle
+        // from straight up is spread evenly.
+        let sin = ((ring as f32 + 0.5) / rings as f32).sqrt();
+        let cos = (1.0 - sin * sin).sqrt();
+        for step in 0..around {
+            // Each ring turned half a step from the last, so the looks
+            // don't line up.
+            let angle = (step as f32 + 0.5 * (ring % 2) as f32) / around as f32 * 2.0 * PI;
+            sum += air.radiance(
+                atmosphere,
+                Vec3::new(sin * angle.cos(), cos, sin * angle.sin()),
+            );
+        }
+    }
+    sum * PI / (rings * around) as f32
+}
+
+/// The rings from straight up to the horizon and the looks around each
+/// that `sky_on_ground` takes: 512 looks, about a fiftieth of the image's.
+const GROUND_LOOKS: [u32; 2] = [16, 32];
 
 /// The atmosphere's sky as a `SKY_WIDTH` × `SKY_HEIGHT` image's linear rgb
 /// (see `SkyImage`). Below the horizon it fades into `ground` as the
@@ -306,7 +336,9 @@ fn sky_pixels(air: &Air, atmosphere: &Atmosphere, ground: Vec3) -> Vec<f32> {
 
 #[cfg(test)]
 mod tests {
+    use super::super::environment::{clouded, image_light, irradiance};
     use super::*;
+    use crate::draw_list::Clouds;
 
     /// The light on a white wall in the shade, facing away from a sun 60°
     /// up: half the sky's (cosine-weighted, over the half it faces) and
@@ -352,6 +384,141 @@ mod tests {
             "{wall:?}: red over blue {}",
             wall.x / wall.z
         );
+    }
+
+    /// The light of the template's sky (sun 45.6 degrees up, Lighting's
+    /// GroundColor) on a white wall facing away from the sun, and on level
+    /// ground in the shade, as the frame's harmonics give it: clear, and
+    /// under `clouds`.
+    fn shade_light(clouds: &Clouds) -> [Vec3; 2] {
+        let e = 45.6f32.to_radians();
+        let a = Atmosphere {
+            sun_direction: Vec3::new(-0.51 * e.cos(), e.sin(), 0.86 * e.cos()),
+            ..Default::default()
+        };
+        let air = Air::new(a.medium());
+        let colors = sky_colors(&air, &a, linear_color(Sky::default().ground_color));
+        let pixels = sky_pixels(&air, &a, colors.colors[2]);
+        let (clear, grid) = image_light(SKY_WIDTH, SKY_HEIGHT, &pixels, Some(colors.colors[2]));
+        let toward = a.sun_direction.normalize();
+        let sun = a.sunlight(toward) * a.sun_intensity * toward.y;
+        let lit = clouded(&clear, &grid, clouds, sun);
+        let away = -Vec3::new(toward.x, 0.0, toward.z).normalize();
+        [irradiance(&lit, away) * PI, irradiance(&lit, Vec3::Y) * PI]
+    }
+
+    /// A wall facing away from the sun takes the sky over the half it
+    /// faces and the ground under it, nothing of the sky from below the
+    /// horizon: within a few percent of the sky worked out ray by ray with
+    /// the ground's light below it. Until 2026-12-29 the band the sky
+    /// image fades into the ground over gave it 28% more, all blue.
+    #[test]
+    fn a_wall_takes_no_sky_from_below_the_horizon() {
+        let e = 45.6f32.to_radians();
+        let a = Atmosphere {
+            sun_direction: Vec3::new(-0.51 * e.cos(), e.sin(), 0.86 * e.cos()),
+            ..Default::default()
+        };
+        let air = Air::new(a.medium());
+        let toward = a.sun_direction.normalize();
+        let away = -Vec3::new(toward.x, 0.0, toward.z).normalize();
+        let colors = sky_colors(&air, &a, linear_color(Sky::default().ground_color));
+        let ground = colors.colors[2];
+        let (steps, around) = (32, 64);
+        let solid_angle = (PI / 2.0 / steps as f32) * (2.0 * PI / around as f32);
+        let mut on_wall = ground * PI * 0.5;
+        for i in 0..steps {
+            let theta = (i as f32 + 0.5) / steps as f32 * PI / 2.0;
+            for k in 0..around {
+                let phi = (k as f32 + 0.5) / around as f32 * 2.0 * PI;
+                let d = Vec3::new(
+                    theta.sin() * phi.cos(),
+                    theta.cos(),
+                    theta.sin() * phi.sin(),
+                );
+                on_wall += air.radiance(&a, d) * theta.sin() * solid_angle * d.dot(away).max(0.0);
+            }
+        }
+        let [wall, _] = shade_light(&Clouds::default());
+        let off = (wall / on_wall - Vec3::ONE).abs().max_element();
+        assert!(off < 0.04, "harmonics {wall:?}, ray by ray {on_wall:?}");
+    }
+
+    /// The ground's light is the sunlight and the sky's light on it, the
+    /// sky's added up over the hemisphere: for the template's sun, the
+    /// sun's light over the sky's is about 3.4 on green (the sky's measured
+    /// share of the light on level ground at that height is a sixth to a
+    /// quarter). Until 2026-12-29 the sky's was taken as 2.3 times what it
+    /// is.
+    #[test]
+    fn the_ground_is_lit_by_the_skys_real_light() {
+        let e = 45.6f32.to_radians();
+        let a = Atmosphere {
+            sun_direction: Vec3::new(-0.51 * e.cos(), e.sin(), 0.86 * e.cos()),
+            ..Default::default()
+        };
+        let air = Air::new(a.medium());
+        let toward = a.sun_direction.normalize();
+        let sun = a.sunlight(toward) * a.sun_intensity * toward.y;
+        let sky = sky_on_ground(&air, &a);
+        let share = sky.y / (sky.y + sun.y);
+        assert!(
+            (0.15..0.3).contains(&share),
+            "sky {sky:?}, sun {sun:?}: sky's share {share}"
+        );
+    }
+
+    /// Fair-weather clouds (the template's, a third of the sky) light the
+    /// shade with their white: a white wall in the shade goes from a clear
+    /// sky's blue (about 13,000 K, red over blue under 0.5) to about
+    /// 8,000 K (camera presets give 7,000 to 8,000 K for shade; red over
+    /// blue 0.65 or more), and level shade gets a little brighter, as broken
+    /// cloud makes it. No clouds change nothing.
+    #[test]
+    fn fair_weather_clouds_whiten_the_shade() {
+        let [clear_wall, clear_ground] = shade_light(&Clouds::default());
+        let [wall, ground] = shade_light(&Clouds {
+            cover: 0.3,
+            ..Default::default()
+        });
+        println!(
+            "clear wall {clear_wall:?} ground {clear_ground:?}; clouded wall {wall:?} ground {ground:?}"
+        );
+        assert!(clear_wall.x / clear_wall.z < 0.5, "{clear_wall:?}");
+        assert!(
+            wall.x / wall.z > 0.65,
+            "{wall:?}: red over blue {}",
+            wall.x / wall.z
+        );
+        assert!(
+            ground.y > clear_ground.y && ground.y < clear_ground.y * 1.6,
+            "{clear_ground:?} -> {ground:?}"
+        );
+    }
+
+    /// Under a closed, thick layer the sky's light is the overcast's grey,
+    /// as `under_clouds` (lighting.wgsl) made it before the clouds were
+    /// laid over the harmonics: overcast projects keep their look.
+    #[test]
+    fn an_overcast_lights_as_it_did() {
+        let [clear_wall, clear_ground] = shade_light(&Clouds::default());
+        let clouds = Clouds {
+            cover: 1.0,
+            density: 1.0,
+            ..Default::default()
+        };
+        let [wall, ground] = shade_light(&clouds);
+        let thick = super::super::clouds::thickness(&clouds);
+        let grey = |light: Vec3| light.dot(Vec3::new(0.2126, 0.7152, 0.0722));
+        let before = grey(clear_ground) * (1.0 + (0.8 - 1.0) * thick);
+        println!(
+            "overcast wall {wall:?} (clear {clear_wall:?}), ground {ground:?} (under_clouds gave {before})"
+        );
+        assert!(
+            (ground.y / before - 1.0).abs() < 0.1,
+            "{ground:?} against {before}"
+        );
+        assert!((ground.x / ground.z - 1.0).abs() < 0.05, "{ground:?}");
     }
 
     fn atmosphere_sky(sun: Vec3) -> Sky {

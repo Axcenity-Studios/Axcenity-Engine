@@ -56,7 +56,7 @@ pub(in crate::app) fn step_of(railways: usize, stops: usize) -> Step {
 
 /// How a step's card looks.
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Card {
+pub(in crate::app) enum Card {
     Done,
     Now,
     Later,
@@ -64,7 +64,7 @@ enum Card {
 
 /// One step's card: its number (a tick when done), its title, a short
 /// summary on the right, and what's inside.
-fn card(
+pub(in crate::app) fn card(
     ui: &mut egui::Ui,
     number: u8,
     title: &str,
@@ -161,8 +161,13 @@ pub(in crate::app) fn join_for(world: &World, from: InstanceId, to: InstanceId) 
 }
 
 /// The Scene view's ghost for a click at `spot` (the line's stop
-/// `next`) that does `click`.
-fn station_ghost(spot: Vec3, next: usize, click: transit::StationClick) -> StationGhost {
+/// `next`) that does `click`, its platforms `long` units long.
+fn station_ghost(
+    spot: Vec3,
+    next: usize,
+    click: transit::StationClick,
+    long: f64,
+) -> StationGhost {
     use axcenity_procedural::rail::station::TooClose;
     let (outline, fits, words) = match click {
         transit::StationClick::At(station) => {
@@ -191,10 +196,10 @@ fn station_ghost(spot: Vec3, next: usize, click: transit::StationClick) -> Stati
         ),
         transit::StationClick::Blocked { why, outline } => {
             let words = match why {
-                TooClose::NearEnd { .. } => tr(
-                    "Too near the end of the track: a station needs 140 m of platform and 10 m of track past each end.",
-                )
-                .to_owned(),
+                TooClose::NearEnd { .. } => tr_args(
+                    "Too near the end of the track: a station needs {metres} m of platform and 10 m of track past each end.",
+                    &[("metres", &(long * METRES).round())],
+                ),
                 TooClose::NearStation { name, metres } if metres < 1.0 => tr_args(
                     "That would overlap {name}'s platforms: stations need 30 m between them.",
                     &[("name", &name)],
@@ -296,6 +301,11 @@ impl EditorApp {
         } else if !self.road_tool.is_some_and(|k| k.rail()) {
             self.toggle_road_tool(TRACK_KIND);
         }
+        // The track is laid for the line's speed, so a slow line's curves
+        // may be as tight as it can take (`rail::tightest_radius`).
+        if !bus && let Some(speed) = self.edited_line_speed() {
+            self.road_options.line_speed = speed;
+        }
         self.transit.drawing_track = true;
     }
 
@@ -339,8 +349,9 @@ impl EditorApp {
         }
         let next = view.stops.len() + 1;
         self.transit.ghost_for = Some(key);
-        let ghost = transit::station_click(&self.world, spot.as_dvec3())
-            .map(|click| station_ghost(spot, next, click));
+        let long = self.line_platform();
+        let ghost = transit::station_click(&self.world, spot.as_dvec3(), long)
+            .map(|click| station_ghost(spot, next, click, long));
         if let Some(view) = self.transit.view.as_mut() {
             view.ghost = ghost;
         }
@@ -413,6 +424,7 @@ impl EditorApp {
         } else {
             tr("Draw the track")
         };
+        let land_note = !bus && (railways == 0 || drawing) && self.land_too_small();
         card(ui, 1, title, state, &summary, |ui| {
             if bus && railways > 0 && !drawing {
                 ui.label(tr(
@@ -423,6 +435,10 @@ impl EditorApp {
                 ui.label(tr(
                     "Click on the ground where it starts, then at each bend. Double-click or press Enter to finish.",
                 ));
+            }
+            // The land note takes the height keys' place, so its buttons
+            // stay in view in the Properties frame.
+            if state == Card::Now && !land_note {
                 ui.label(
                     egui::RichText::new(tr(
                         "Page Up and Page Down raise or lower the next point (with Shift, five steps). A click on another track's end joins it.",
@@ -457,6 +473,15 @@ impl EditorApp {
                     draw = true;
                 }
             });
+            // Under the button, so it stays in view: whether two stations
+            // fit the land, and a curve too tight for the line's speed
+            // (`transit_land.rs`).
+            if land_note {
+                self.land_note(ui, playing);
+            }
+            if !bus && drawing {
+                self.curve_note(ui, playing);
+            }
         });
         if draw {
             if drawing {

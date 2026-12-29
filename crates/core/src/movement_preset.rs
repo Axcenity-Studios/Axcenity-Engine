@@ -14,7 +14,7 @@
 use crate::Value;
 
 /// The properties every preset writes, in the order it writes them.
-pub const PRESET_PROPERTIES: [&str; 31] = [
+pub const PRESET_PROPERTIES: [&str; 33] = [
     "WalkSpeed",
     "RunSpeed",
     "JumpHeight",
@@ -36,6 +36,8 @@ pub const PRESET_PROPERTIES: [&str; 31] = [
     "WallClimb",
     "MantleHeight",
     "LedgeGrab",
+    "ShimmySpeed",
+    "PullUpSpeed",
     "WallJump",
     "SlopeSlide",
     "RunSlide",
@@ -73,7 +75,7 @@ pub struct MovementPreset {
     /// One line on how it moves, for the Properties panel and the docs.
     pub summary: &'static str,
     /// A value for each of [`PRESET_PROPERTIES`], in that order.
-    pub values: [PresetValue; 31],
+    pub values: [PresetValue; 33],
 }
 
 impl MovementPreset {
@@ -118,6 +120,8 @@ pub const MOVEMENT_PRESETS: [MovementPreset; 6] = [
             B(false),
             N(0.0),
             B(false),
+            N(0.0),
+            N(0.0),
             B(false),
             B(false),
             B(false),
@@ -155,6 +159,8 @@ pub const MOVEMENT_PRESETS: [MovementPreset; 6] = [
             B(false),
             N(4.0),
             B(true),
+            N(0.0),
+            N(0.0),
             B(false),
             B(true),
             B(false),
@@ -192,6 +198,8 @@ pub const MOVEMENT_PRESETS: [MovementPreset; 6] = [
             B(false),
             N(0.0),
             B(false),
+            N(0.0),
+            N(0.0),
             B(false),
             B(false),
             B(false),
@@ -229,6 +237,8 @@ pub const MOVEMENT_PRESETS: [MovementPreset; 6] = [
             B(false),
             N(0.0),
             B(true),
+            N(0.0),
+            N(0.0),
             B(true),
             B(true),
             B(false),
@@ -266,6 +276,8 @@ pub const MOVEMENT_PRESETS: [MovementPreset; 6] = [
             B(false),
             N(4.5),
             B(false),
+            N(0.0),
+            N(0.0),
             B(false),
             B(false),
             B(false),
@@ -308,6 +320,12 @@ pub const MOVEMENT_PRESETS: [MovementPreset; 6] = [
             // Chest high (1.4 m).
             N(4.0),
             B(true),
+            // Along a ledge hand over hand at 0.7 m/s (`anim`'s `hands.rs`
+            // steps the hands; at ClimbSpeed they could only slide).
+            N(2.0),
+            // Up from a hang in about 1.4 s, the PullUp take keeping step
+            // with it, onto the top.
+            N(3.5),
             B(false),
             B(true),
             // Crouch while running slides: from a sprint about 3.5 m in a

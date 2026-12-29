@@ -77,6 +77,8 @@ impl EditorApp {
     /// The Properties panel (with the Style section for UI elements), then
     /// the edit made in it.
     pub(in crate::app) fn properties_pane(&mut self, ui: &mut egui::Ui) {
+        // A tool in use: its options first (`app/tool_panel.rs`).
+        self.tool_options_section(ui);
         let editing = !self.playing();
         // In Collaborate, who else has this selected: their changes may
         // land while you edit (the later one wins).
@@ -111,6 +113,10 @@ impl EditorApp {
                 ui.add_space(theme::space::XS);
             }
         }
+        // Walls selected: their finish first (`app/wall_finishes.rs`).
+        if editing {
+            self.selected_walls_finish(ui);
+        }
         // A junction clicked in the Scene view: its intersection card
         // (`app/intersections.rs`), in place of "Nothing selected".
         let junction = editing.then(|| self.shown_junction()).flatten();
@@ -124,10 +130,18 @@ impl EditorApp {
         }
         // Plants on terrains alone selected: the Plant panel
         // (`app/plant_selection.rs`), in place of "Nothing selected".
-        if editing && self.selection.is_empty() && !self.plants.picked.is_empty() {
-            egui::ScrollArea::vertical()
-                .auto_shrink(false)
-                .show(ui, |ui| self.plant_panel(ui));
+        if editing
+            && self.selection.is_empty()
+            && !(self.plants.picked.is_empty() && self.plants.pieces.is_empty())
+        {
+            egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
+                self.plant_panel(ui);
+                // Single trees of tree lines and scatters.
+                if !self.plants.picked.is_empty() && !self.plants.pieces.is_empty() {
+                    ui.separator();
+                }
+                self.piece_panel(ui);
+            });
             return;
         }
         let intersection_card = junction
@@ -225,22 +239,28 @@ impl EditorApp {
         properties::offer_material_files(ui.ctx(), material_files);
         let edit = properties::show(ui, world, &self.assets, selected, !editing, &kept, |ui| {
             if nothing {
-                picked = properties::nothing_selected(ui, &place, &recent);
+                // The scene's quick settings on top: the time of day and the
+                // sun (Day and Night), the weather, then the looks; the
+                // services and what was selected lately folded below.
+                let shown = crate::climate_inspector::shown_for_scene(world);
+                climate_action = crate::climate_inspector::show(ui, world, shown, editing)
+                    .filter(|_| editing)
+                    .map(|action| (shown.climate, action));
                 if editing {
+                    weather_action = crate::weather_inspector::show_scene(
+                        ui,
+                        world,
+                        &mut self.weather_ui,
+                        project_root.as_deref(),
+                    );
                     environment_action = crate::environment_presets::show(
                         ui,
                         &mut self.environment_presets,
                         &preset_names,
                         project_root.is_some(),
                     );
-                    weather_action = crate::weather_inspector::show(
-                        ui,
-                        world,
-                        &mut self.weather_ui,
-                        project_root.as_deref(),
-                        true,
-                    );
                 }
+                picked = properties::nothing_selected(ui, &place, &recent);
                 return;
             }
             if editing
@@ -1439,11 +1459,17 @@ impl EditorApp {
         self.refresh_nav_mesh(&ctx);
         self.refresh_clearances(&ctx);
         if self.road_tool.is_some() {
+            // Nothing drawn (put away with Backspace, or a mode changed):
+            // the road laid so far is done, and snaps like any other.
+            if self.viewport.road_tool.points.is_empty() {
+                self.stop_laying();
+            }
             self.road_lines.refresh(&self.world, self.laying_road);
         }
         self.refresh_utility_line();
         self.follow_transit_steps();
         self.refresh_transit_view();
+        self.follow_ferry_route();
         self.follow_station_ghost();
         self.update_sequence_preview();
         // The junction picked, outlined (`app/intersections.rs`).
@@ -1567,6 +1593,11 @@ impl EditorApp {
         let others = self.team_selections();
         let has_sequence = sequence.is_some();
         let plants_shown = !self.playing();
+        let pieces = if plants_shown {
+            self.piece_parts()
+        } else {
+            Vec::new()
+        };
         let mut output = egui::CentralPanel::default()
             .frame(egui::Frame::NONE)
             .show(ui, |ui| match render_state {
@@ -1593,6 +1624,7 @@ impl EditorApp {
                             } else {
                                 &[]
                             },
+                            pieces: &pieces,
                             tool,
                             snap: self.snap,
                             modes: self.modes,
@@ -1706,7 +1738,11 @@ impl EditorApp {
                                 .utility_line
                                 .as_deref()
                                 .filter(|_| self.road_tool.is_none()),
-                            transit_line: self.transit.view.as_ref(),
+                            transit_line: if self.transit.ferry.on {
+                                self.transit.ferry.view.as_ref()
+                            } else {
+                                self.transit.view.as_ref()
+                            },
                             clearances: self.clearances.as_ref().map(|cache| &cache.clearances),
                             section: self.section,
                             spline_editing,

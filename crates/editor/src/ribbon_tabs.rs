@@ -304,11 +304,14 @@ impl RibbonGroup {
 pub enum BuiltInTab {
     Home,
     Model,
-    // Gameplay and Terrain were tabs of their own; a saved one opens World.
-    #[serde(alias = "Gameplay", alias = "Terrain")]
+    // Terrain was a tab of its own; a saved one opens World.
+    #[serde(alias = "Terrain")]
     World,
-    /// The studios for moving things: Animation, Sequencer, Character
+    /// Characters: placing them, what they use and where they spawn
+    /// (Gameplay, a tab of its own once, then on World until 2026-12-29),
+    /// and the studios for moving things: Animation, Sequencer, Character
     /// and Face Studio.
+    #[serde(alias = "Gameplay")]
     Animate,
     Ui,
     Script,
@@ -399,8 +402,10 @@ impl BuiltInTab {
             BuiltInTab::Model => &[Sketch, Solid, Build, Measure, Constraints, Import],
             // Each of these is a few menus, not a wall of buttons: the
             // Explorer's Insert menu has every class too.
-            BuiltInTab::World => &[Terrain, Nature, Lights, Effects, Gameplay],
-            BuiltInTab::Animate => &[Studios],
+            BuiltInTab::World => &[Terrain, Nature, Lights, Effects],
+            // A character to place first, then the studios (fresh-eyes
+            // check 2026-12-29: Characters had no way to add one).
+            BuiltInTab::Animate => &[Gameplay, Studios],
             BuiltInTab::Ui => &[Ui],
             BuiltInTab::Script => &[Scripts],
             BuiltInTab::Test => &[Clients, Check, Overlays],
@@ -750,7 +755,7 @@ mod tests {
     fn tabs_saved_before_they_were_merged_open_the_tab_they_joined() {
         for (old, now) in [
             ("View", BuiltInTab::Test),
-            ("Gameplay", BuiltInTab::World),
+            ("Gameplay", BuiltInTab::Animate),
             ("Terrain", BuiltInTab::World),
         ] {
             let text = format!(
@@ -772,9 +777,10 @@ mod tests {
         );
         assert_eq!(
             BuiltInTab::World.groups(),
-            &[Terrain, Nature, Lights, Effects, Gameplay]
+            &[Terrain, Nature, Lights, Effects]
         );
-        assert_eq!(BuiltInTab::Animate.groups(), &[Studios]);
+        // Characters can add one before its studios.
+        assert_eq!(BuiltInTab::Animate.groups(), &[Gameplay, Studios]);
         assert_eq!(BuiltInTab::Model.label(), "Build");
         assert_eq!(BuiltInTab::Animate.label(), "Animate");
         // The tab and the part tools on it don't share a name.

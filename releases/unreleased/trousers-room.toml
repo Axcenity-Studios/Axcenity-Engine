@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "assets"
+title = "The wool trousers no longer show skin through them on heavier characters"
+details = "On heavy characters the black wool trousers let the skin show through in patches at the front of the thighs and the seat, most while walking. They now sit a little off the body on every body type, so the skin stays under them."
+features = []
+fixes = []
+introduces_issues = []
+prs = [1893]
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

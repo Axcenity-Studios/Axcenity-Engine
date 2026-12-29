@@ -54,16 +54,21 @@ use crate::{NEXT_MODEL, Outcome, add_instance, add_result, vector3};
 /// Units every piece reaches below the road's line.
 pub(crate) const BURY: f64 = 0.8;
 /// A surface with neither curbs nor sidewalks (a concrete path, a country
-/// road) has a `Bank` of soil each side sloping down and out from its
-/// edge, this many units across and down (about 14 by 8 cm), into the
-/// ground beside it, as soil banks up against a real slab's edge. Its
+/// road) has a `Bank` each side sloping down and out from its edge, this
+/// many units across and down (about 6 by 8 cm), into the ground beside
+/// it, as soil and old turf bank up against a real slab's edge. It was
+/// 14 cm across until the grass grew right up to a slab (2026-12-29): then
+/// it hid the lawn's blades, a dark strip of bare soil beside the path. Its
 /// straight-down side showed as a dark navy band wherever the ground stood
 /// a little lower: facing away from the sun it's lit by the sky alone, as
 /// a bank as steep as 45° nearly was too. The banks are only seen, not
 /// walked on, so grass grows up through them to the edge (it doesn't grow
 /// under a colliding piece's box: sloping the surface itself left a bare
 /// strip beside a lawn).
-pub(crate) const EDGE_BANK: (f64, f64) = (0.4, 0.24);
+pub(crate) const EDGE_BANK: (f64, f64) = (0.16, 0.24);
+/// A [`EDGE_BANK`]'s colour: soil gone grey-olive with moss and dead
+/// blades, as a lawn's edge is against a path (not a clean dark soil).
+const BANK_TURF: Color3 = Color3::new(0.4, 0.37, 0.26);
 /// Units between the points the road's line is swept through.
 pub(crate) const SPACING: f32 = 1.0;
 /// Units across a painted line (about 12 cm), and how far it stands
@@ -519,7 +524,8 @@ fn solid_piece(path: &PathSettings, name: &'static str) -> Piece {
             };
             (material, color, variant)
         }
-        ("VergeSoil" | "Bank", _) => (Material::Sand, streetscape::SOIL, String::new()),
+        ("VergeSoil", _) => (Material::Sand, streetscape::SOIL, String::new()),
+        ("Bank", _) => (Material::Sand, BANK_TURF, String::new()),
         ("Sidewalks", _) => (
             Material::Concrete,
             SIDEWALK,
@@ -1987,6 +1993,10 @@ pub(crate) fn make_road(world: &mut World, assets: &Assets, id: InstanceId) -> O
         let ground = road_props::ground_reader(world);
         let blocks = road_props::fence_blocks(&path, props, &line, closed, &cuts, &ground);
         let (parts, made, why) = crate::add_built_blocks(world, assets, id, blocks, true);
+        // A Board fence's paint peels to wood, as a floor plan's does.
+        if road_props::fence_painted_wood(props) {
+            crate::under_paint_wood(world, &parts);
+        }
         results.extend(parts);
         models.extend(made);
         fence_problem = why.map(|why| format!("The fence of `{name}` can't be made: {why}"));
@@ -2118,6 +2128,8 @@ fn seen_from_above(p: DVec3) -> DVec2 {
 struct Bend {
     beside: crate::paths::PavedBeside,
     line: Vec<Vec3>,
+    /// `line` in blocks, for its nearest point.
+    blocks: crate::plan_index::LineBlocks,
     /// Each mouth's middle and how far from it the bending reaches.
     mouths: Vec<(Vec2, f32)>,
 }
@@ -2139,6 +2151,7 @@ impl Bend {
             .collect();
         Bend {
             beside,
+            blocks: crate::plan_index::LineBlocks::new(&line),
             line,
             mouths,
         }
@@ -2153,7 +2166,8 @@ impl Bend {
         {
             return 0.0;
         }
-        let Some((_, y, segment, t)) = crate::elevation::nearest_on(&self.line, at) else {
+        let Some((_, y, segment, t)) = crate::plan_index::nearest_on(&self.line, &self.blocks, at)
+        else {
             return 0.0;
         };
         let (a, b) = (

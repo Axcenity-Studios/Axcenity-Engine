@@ -21,7 +21,7 @@ use std::hash::{Hash, Hasher};
 use std::time::{Duration, Instant};
 
 use axcenity_procedural::PathPreset;
-use axcenity_render::glam::Vec3;
+use axcenity_render::glam::{Vec2, Vec3};
 
 use super::*;
 use crate::viewport::ghost::{Ghost, Scratch, Verdict};
@@ -66,7 +66,7 @@ impl EditorApp {
             return None;
         }
         let blocked = self.viewport.road_tool.blocked;
-        let laying = self.laying_spline();
+        let laying = self.ghost_carries_on(preset, &line);
         let mut hasher = DefaultHasher::new();
         // To a centimetre: a mouse that hardly moved lays the same road.
         for point in &line {
@@ -128,11 +128,24 @@ impl EditorApp {
         Some((hasher.finish(), ghost))
     }
 
-    /// The Spline of the road being laid as it's drawn, if there is one.
-    fn laying_spline(&self) -> Option<InstanceId> {
-        let path = self.laying_road?;
+    /// The Spline of the road a drawing through `line` lays more of, as a
+    /// click would: the one being laid as it's drawn, or one whose end it
+    /// begins at, carried on (`roads.rs` `lay_more`); and how.
+    fn ghost_carries_on(
+        &self,
+        preset: PathPreset,
+        line: &[Vec3],
+    ) -> Option<(InstanceId, super::roads::LayingRun)> {
+        let first = *line.first()?;
+        let laying = self
+            .laying_road
+            .zip(self.laying_run.clone())
+            .filter(|(_, run)| {
+                Vec2::new(run.from.x - first.x, run.from.z - first.z).length() <= 0.25
+            });
+        let (path, run) = laying.or_else(|| self.carried_on(preset, first, None))?;
         let spline = self.world.get(path)?.parent()?;
-        (self.world.get(spline)?.class() == ClassName::Spline).then_some(spline)
+        (self.world.get(spline)?.class() == ClassName::Spline).then_some((spline, run))
     }
 
     /// The ghost of a `preset` road through `line` (carrying on the road
@@ -142,16 +155,25 @@ impl EditorApp {
         &self,
         preset: PathPreset,
         line: &[Vec3],
-        laying: Option<InstanceId>,
+        carries: Option<(InstanceId, super::roads::LayingRun)>,
         verdict: Verdict,
     ) -> Option<(Ghost, Option<Scratch>)> {
+        let laying = carries.as_ref().map(|(spline, _)| *spline);
         let mut scratch = Scratch::of(&self.world, &self.road_ghost_roots(line, laying));
-        // The road laid so far, with its points to the mouse; or a new one,
-        // set up as a click would.
+        // The road laid so far (or carried on), with its drawn points to
+        // the mouse; or a new one, set up as a click would.
+        let run = carries.map(|(_, run)| run).unwrap_or_default();
+        let kept: Vec<InstanceId> = run
+            .kept
+            .iter()
+            .filter_map(|&id| scratch.copy_of(id))
+            .collect();
         let spline = match laying.and_then(|spline| scratch.copy_of(spline)) {
             Some(copy) => {
                 for point in crate::splines::points(&scratch.world, copy) {
-                    let _ = scratch.world.destroy(point);
+                    if !kept.contains(&point) {
+                        let _ = scratch.world.destroy(point);
+                    }
                 }
                 copy
             }
@@ -166,13 +188,14 @@ impl EditorApp {
                 spline
             }
         };
-        for (at, elevation) in self.road_points(preset, line, false, true) {
-            let point = super::splines::new_point(&mut scratch.world, spline, at);
-            if let Some(elevation) = elevation {
-                let _ = scratch.world.set_property(point, "Elevation", elevation);
-            }
-            let _ = scratch.world.set_parent(point, Some(spline));
-        }
+        let skip = usize::from(!kept.is_empty());
+        let made = self.road_points(preset, line, false, true);
+        super::roads::put_drawn_points(
+            &mut scratch.world,
+            spline,
+            made.into_iter().skip(skip).collect(),
+            run.at_start,
+        );
         let path = scratch
             .world
             .get(spline)?
@@ -186,6 +209,17 @@ impl EditorApp {
                     .is_some_and(|i| i.class() == ClassName::TerrainPath)
             })?;
         scratch.make(&self.assets, &[path]);
+        // The built-in materials its pieces name go into the project
+        // first, as a laid road's do, or drawing them asks for files that
+        // aren't there yet (an error in the Console for each).
+        if let Some(project) = self.project.as_ref() {
+            super::project_materials::write_named(
+                &project.folder,
+                &scratch.world,
+                spline,
+                &self.assets,
+            );
+        }
         let pieces = scratch.draw_items(&self.assets, self.viewport.render_camera(), &[path]);
         let ghost = Ghost {
             pieces,

@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "editor"
+title = "Parts are in the Place panel, and go where you click"
+details = "Block, Sphere, Cylinder, Wedge, Corner Wedge and Capsule are in the Place panel's Parts group. Click one and its blue ghost stands on the ground under the mouse, lined up with the world and on the move grid; , and . turn it, and a click puts the part there. The tool stays on for the next one, and Esc stops. You can also drag a part into the Scene."
+features = ["editor.building-tools"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

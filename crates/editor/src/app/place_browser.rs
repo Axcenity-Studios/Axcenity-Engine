@@ -13,28 +13,78 @@
 //! anywhere; a tool opens it on its own group ([`EditorApp::open_place`]).
 //! Its first group is the street kit (`procedural::street_kit::KIT`).
 
-use axcenity_locale::{tr, tr_args};
+use axcenity_core::PartType;
+use axcenity_locale::{tr, tr_args, tr_key};
 use axcenity_procedural::street_kit::{self, KIT};
 use axcenity_render::DrawItem;
 use axcenity_render::glam::{DVec3, Mat4, Vec3};
 
+use super::place_building::PlanPick;
 use super::*;
+use crate::viewport::floor_plan::PlanTool;
 use crate::viewport::ghost::{Ghost, Scratch, Verdict};
 
 /// The groups of pieces, each with the sections it's listed in.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(in crate::app) enum Category {
-    /// The street kit: utilities, transit stops, parking, curbside,
-    /// crossings and streetlights.
-    Street,
+    /// Doors, windows, stairs, porches and the other pieces of a house the
+    /// Floor Plan tools place (`place_building.rs`).
+    Building,
+    /// Block, Sphere, Cylinder, Wedge, Corner Wedge and Capsule parts
+    /// (`place_parts.rs`).
+    Parts,
+    /// Point, Spot and Rect lights, on their own (`place_lights.rs`).
+    Lights,
+    /// The built-in drivable vehicles (`place_vehicles.rs`).
+    Vehicles,
+    /// Boulders to pebbles, sticks to stumps (`place_debris.rs`).
+    Debris,
+    /// Trees, shrubs and palms, each species Insert ▸ Nature grows
+    /// (`place_plants.rs`).
+    Plants,
+    /// The street kit beside a road: utilities, hydrants, parking,
+    /// curbside, rural access and streetlights.
+    Roads,
+    /// Railroad crossings.
+    Trains,
+    /// Transit stops.
+    Buses,
 }
 
 impl Category {
-    pub(in crate::app) const ALL: [Category; 1] = [Category::Street];
+    pub(in crate::app) const ALL: [Category; 9] = [
+        Category::Building,
+        Category::Parts,
+        Category::Lights,
+        Category::Vehicles,
+        Category::Debris,
+        Category::Plants,
+        Category::Roads,
+        Category::Trains,
+        Category::Buses,
+    ];
 
     pub(in crate::app) fn label(self) -> &'static str {
         match self {
-            Category::Street => tr("Street and roads"),
+            Category::Building => tr("Building"),
+            Category::Parts => tr("Parts"),
+            Category::Lights => tr("Lights"),
+            Category::Vehicles => tr("Vehicles"),
+            Category::Debris => tr("Rocks and wood"),
+            Category::Plants => tr("Plants"),
+            Category::Roads => tr("Roads"),
+            Category::Trains => tr("Trains"),
+            Category::Buses => tr("Buses"),
+        }
+    }
+
+    /// The category a street kit group is listed in: the editor's
+    /// Transport tabs open one each.
+    fn of_street_group(group: &str) -> Category {
+        match group {
+            "Railroad crossing" => Category::Trains,
+            "Transit stop" => Category::Buses,
+            _ => Category::Roads,
         }
     }
 
@@ -47,6 +97,17 @@ impl Category {
             }
         }
         sections
+    }
+
+    /// The sections the side list shows under it while it's open: none
+    /// for a group of one (Vehicles), whose name says it all.
+    pub(in crate::app) fn listed_sections(self) -> Vec<&'static str> {
+        let sections = self.sections();
+        if sections.len() > 1 {
+            sections
+        } else {
+            Vec::new()
+        }
     }
 }
 
@@ -63,41 +124,199 @@ pub(in crate::app) enum Shelf {
     Section(&'static str),
 }
 
+impl Shelf {
+    /// The group it's in: a group's own, or the one a section is of.
+    pub(in crate::app) fn category(self) -> Option<Category> {
+        match self {
+            Shelf::Category(category) => Some(category),
+            Shelf::Section(section) => Category::ALL
+                .into_iter()
+                .find(|category| category.sections().contains(&section)),
+            Shelf::All | Shelf::Recent => None,
+        }
+    }
+}
+
 /// One piece that can be placed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(in crate::app) struct Item {
-    /// The street kit piece's name (`FireHydrant`).
+    /// The street kit piece's name (`FireHydrant`), or a Building tile's
+    /// id (`plan:Panel Door`).
     pub piece: &'static str,
     pub category: Category,
     /// The section it's listed under (`Hydrants and lids`).
     pub section: &'static str,
+    /// Its name in English.
+    pub label: &'static str,
     pub about: &'static str,
+    /// The Floor Plan tool and choice a Building tile picks; `None` for a
+    /// street piece.
+    pub plan: Option<PlanPick>,
+    /// The part shape a Parts tile places.
+    pub part: Option<PartType>,
+    /// The light class a Lights tile picks the Lighting tool for.
+    pub light: Option<ClassName>,
+    /// The built-in vehicle a Vehicles tile places, by name.
+    pub vehicle: Option<&'static str>,
 }
 
 impl Item {
+    /// Whether it's one of the street kit's lamps the Lights group lists
+    /// above its plain lights ([`super::place_lights::LAMPS`]).
+    pub(in crate::app) fn is_lamp(self) -> bool {
+        self.category == Category::Lights && self.light.is_none()
+    }
+
     /// Its name as its tile says it.
     pub(in crate::app) fn name(self) -> &'static str {
-        tr(street_kit_label(self.piece))
+        match self.plan {
+            // "Slider" is a window here, not a control.
+            Some(_) => super::place_building::building_name(self.label),
+            None => tr(self.label),
+        }
     }
 }
 
-fn street_kit_label(piece: &str) -> &'static str {
-    super::street_kit::label(piece)
+/// Every piece the panel lists, in its order: by category, the Building
+/// tiles in theirs, the street pieces in the kit's.
+pub(in crate::app) fn items() -> impl Iterator<Item = Item> {
+    let building = super::place_building::tiles().iter().map(|tile| Item {
+        piece: tile.id,
+        category: Category::Building,
+        section: tile.section,
+        label: tile.name,
+        about: tile.about,
+        plan: Some(tile.pick),
+        part: None,
+        light: None,
+        vehicle: None,
+    });
+    let parts = super::place_parts::PARTS
+        .iter()
+        .map(|&(shape, id, label, about)| Item {
+            piece: id,
+            category: Category::Parts,
+            section: tr_key("Shapes"),
+            label,
+            about,
+            plan: None,
+            part: Some(shape),
+            light: None,
+            vehicle: None,
+        });
+    let lamps = super::place_lights::LAMPS.iter().filter_map(|&name| {
+        let piece = KIT.iter().find(|piece| piece.name == name)?;
+        Some(Item {
+            piece: piece.name,
+            category: Category::Lights,
+            section: tr_key("Lamps"),
+            label: super::street_kit::label(piece.name),
+            about: piece.about,
+            plan: None,
+            part: None,
+            light: None,
+            vehicle: None,
+        })
+    });
+    let lights = super::place_lights::LIGHTS
+        .iter()
+        .map(|&(class, id, label, about)| Item {
+            piece: id,
+            category: Category::Lights,
+            section: tr_key("Plain lights"),
+            label,
+            about,
+            plan: None,
+            part: None,
+            light: Some(class),
+            vehicle: None,
+        });
+    let street = Category::ALL.into_iter().flat_map(|category| {
+        KIT.iter()
+            .map(|piece| Item {
+                piece: piece.name,
+                category: Category::of_street_group(piece.group),
+                section: piece.group,
+                label: super::street_kit::label(piece.name),
+                about: piece.about,
+                plan: None,
+                part: None,
+                light: None,
+                vehicle: None,
+            })
+            .filter(move |item| item.category == category)
+    });
+    let vehicles = super::place_vehicles::vehicles()
+        .iter()
+        .map(|&(id, kind)| Item {
+            piece: id,
+            category: Category::Vehicles,
+            section: tr_key("Drivable vehicles"),
+            label: kind.name,
+            about: kind.about,
+            plan: None,
+            part: None,
+            light: None,
+            vehicle: Some(kind.name),
+        });
+    let debris = super::place_debris::kinds().iter().map(|&(id, kind)| Item {
+        piece: id,
+        category: Category::Debris,
+        section: if kind.is_wood() {
+            tr_key("Wood")
+        } else {
+            tr_key("Rocks")
+        },
+        label: kind.name(),
+        about: kind.description(),
+        plan: None,
+        part: None,
+        light: None,
+        vehicle: None,
+    });
+    // By section, each in the species' order.
+    let plants = [
+        tr_key("Trees"),
+        tr_key("Shrubs"),
+        tr_key("Palms and desert"),
+    ]
+    .into_iter()
+    .flat_map(|section| {
+        super::place_plants::species()
+            .iter()
+            .filter(move |(_, preset)| super::place_plants::section_of(*preset) == section)
+            .map(move |&(id, preset)| Item {
+                piece: id,
+                category: Category::Plants,
+                section,
+                label: preset.name(),
+                about: preset.description(),
+                plan: None,
+                part: None,
+                light: None,
+                vehicle: None,
+            })
+    });
+    building
+        .chain(parts)
+        .chain(lamps)
+        .chain(lights)
+        .chain(vehicles)
+        .chain(debris)
+        .chain(plants)
+        .chain(street)
 }
 
-/// Every piece the panel lists, in its order.
-pub(in crate::app) fn items() -> impl Iterator<Item = Item> {
-    KIT.iter().map(|piece| Item {
-        piece: piece.name,
-        category: Category::Street,
-        section: piece.group,
-        about: piece.about,
-    })
+/// Every piece once: [`items`] without the Lights group's lamps, which
+/// are street pieces Roads lists too (All and a search show each once,
+/// in Roads).
+fn each_once() -> impl Iterator<Item = Item> {
+    items().filter(|item| !item.is_lamp())
 }
 
 /// The piece named `piece`, if the panel lists it.
 pub(in crate::app) fn item(piece: &str) -> Option<Item> {
-    items().find(|item| item.piece == piece)
+    each_once().find(|item| item.piece == piece)
 }
 
 /// Whether `item` is one a search for `text` finds: every word of it in
@@ -168,7 +387,7 @@ impl PlaceBrowser {
     pub(in crate::app) fn shown(&self) -> Vec<(String, Vec<Item>)> {
         let search = self.search.trim();
         if !search.is_empty() {
-            return by_section(items().filter(|item| matches(*item, search)));
+            return by_section(each_once().filter(|item| matches(*item, search)));
         }
         match self.shelf {
             Shelf::Recent => {
@@ -179,7 +398,7 @@ impl PlaceBrowser {
                     vec![(tr("Recent").to_owned(), recent)]
                 }
             }
-            Shelf::All => by_section(items()),
+            Shelf::All => by_section(each_once()),
             Shelf::Category(category) => {
                 by_section(items().filter(|item| item.category == category))
             }
@@ -224,7 +443,7 @@ pub(in crate::app) struct Placing {
     pub at: Option<Pose>,
     /// Its look at its own origin, made once (its models stay in the
     /// assets while it's kept).
-    look: Option<Look>,
+    pub(in crate::app) look: Option<Look>,
 }
 
 /// An armed piece's look at its own origin ([`piece_look`]).
@@ -294,6 +513,11 @@ impl EditorApp {
         if self.tool == Tool::Lighting {
             self.tool = Tool::Select;
         }
+        // A click in the Scene view places the piece, not a door.
+        if self.viewport.plan.tool != PlanTool::Select {
+            self.viewport.plan.stop();
+            self.viewport.plan.tool = PlanTool::Select;
+        }
         self.placing = Some(Placing::new(piece));
         self.output.info(tr_args(
             "Place {name}: click in the Scene view to place one; the tool stays on for the \
@@ -303,11 +527,21 @@ impl EditorApp {
     }
 
     /// The piece armed for placing, if one is: it becomes `Some` the
-    /// moment a tile is clicked ([`Self::arm_piece`]), so the shell can
-    /// tuck an unpinned drawer away while pieces are placed.
+    /// moment a tile is clicked ([`Self::arm_piece`], or a Building tile's
+    /// [`Self::arm_plan`]: its id), so the shell can tuck an unpinned
+    /// drawer away while pieces are placed.
     #[cfg_attr(not(test), allow(dead_code))]
     pub(in crate::app) fn armed_piece(&self) -> Option<&'static str> {
-        self.placing.as_ref().map(|placing| placing.piece)
+        if let Some(placing) = &self.placing {
+            return Some(placing.piece);
+        }
+        if let Some(id) = self.armed_light() {
+            return Some(id);
+        }
+        super::place_building::tiles()
+            .iter()
+            .find(|tile| self.plan_armed(tile.pick))
+            .map(|tile| tile.id)
     }
 
     /// No piece armed any more.
@@ -330,7 +564,30 @@ impl EditorApp {
             return None;
         }
         let foot = ray.at(hit.distance).as_dvec3();
+        if super::place_parts::shape_of(piece).is_some() {
+            // Square to the world, its middle on the move grid, as it's
+            // put down (`put_part`).
+            let snap = |v: f64| f64::from(self.snap.units(v as f32));
+            return Some(Pose {
+                foot: DVec3::new(snap(foot.x), foot.y, snap(foot.z)),
+                yaw: tidy_yaw(turn),
+                lines_to: None,
+                verdict: Verdict::Fits,
+            });
+        }
         let camera = self.viewport.render_camera();
+        if super::place_vehicles::vehicle_of(piece).is_some()
+            || super::place_debris::kind_of(piece).is_some()
+            || super::place_plants::species_of(piece).is_some()
+        {
+            // Its front toward the camera, as a street piece's.
+            return Some(Pose {
+                foot,
+                yaw: tidy_yaw(yaw_facing(camera.position.as_dvec3() - foot) + turn),
+                lines_to: None,
+                verdict: Verdict::Fits,
+            });
+        }
         let from = self.pole_strung_from(piece, foot);
         let yaw = match from {
             // Its Z along the line, as a pole strung on is.
@@ -386,7 +643,21 @@ impl EditorApp {
         let (piece, turn) = (placing.piece, placing.turn);
         let pose = self.place_pose(piece, turn);
         if self.placing.as_ref().is_some_and(|p| p.look.is_none()) {
-            let look = piece_look(&self.assets, piece, self.viewport.render_camera());
+            let camera = self.viewport.render_camera();
+            let look = match (
+                super::place_parts::shape_of(piece),
+                super::place_vehicles::vehicle_of(piece),
+            ) {
+                (Some(shape), _) => part_look(&self.assets, shape, camera),
+                (_, Some(kind)) => vehicle_look(&self.assets, kind, camera),
+                _ if let Some(kind) = super::place_debris::kind_of(piece) => {
+                    debris_look(&self.assets, kind, self.debris_environment(), camera)
+                }
+                _ if let Some(species) = super::place_plants::species_of(piece) => {
+                    tree_look(&self.assets, species, camera)
+                }
+                _ => piece_look(&self.assets, piece, camera),
+            };
             if let Some(placing) = self.placing.as_mut() {
                 placing.look = look;
             }
@@ -431,7 +702,21 @@ impl EditorApp {
                 .info(format!("{}: {reason}", tr("Can't place it there")));
             return;
         }
-        if self.put_street_piece(piece, pose.foot, pose.yaw, pose.lines_to, None) {
+        let put = match (
+            super::place_parts::shape_of(piece),
+            super::place_vehicles::vehicle_of(piece),
+        ) {
+            (Some(shape), _) => self.put_part(shape, pose.foot, pose.yaw),
+            (_, Some(kind)) => self.put_vehicle(kind, pose.foot, pose.yaw),
+            _ if let Some(kind) = super::place_debris::kind_of(piece) => {
+                self.put_debris(kind, pose.foot, pose.yaw)
+            }
+            _ if let Some(species) = super::place_plants::species_of(piece) => {
+                self.put_tree(species, pose.foot, pose.yaw)
+            }
+            _ => self.put_street_piece(piece, pose.foot, pose.yaw, pose.lines_to, None),
+        };
+        if put {
             self.place.used(ctx, piece);
             // The next one's ghost, from the new selection (a pole strings
             // on from the one just placed).
@@ -446,8 +731,22 @@ impl EditorApp {
         }
         let foot = point.as_dvec3();
         let camera = self.viewport.render_camera();
-        let yaw = tidy_yaw(yaw_facing(camera.position.as_dvec3() - foot));
-        if self.put_street_piece(piece, foot, yaw, None, None) {
+        let facing = tidy_yaw(yaw_facing(camera.position.as_dvec3() - foot));
+        let put = match (
+            super::place_parts::shape_of(piece),
+            super::place_vehicles::vehicle_of(piece),
+        ) {
+            (Some(shape), _) => self.put_part(shape, foot, 0.0),
+            (_, Some(kind)) => self.put_vehicle(kind, foot, facing),
+            _ if let Some(kind) = super::place_debris::kind_of(piece) => {
+                self.put_debris(kind, foot, facing)
+            }
+            _ if let Some(species) = super::place_plants::species_of(piece) => {
+                self.put_tree(species, foot, facing)
+            }
+            _ => self.put_street_piece(piece, foot, facing, None, None),
+        };
+        if put {
             self.place.used(ctx, piece);
         }
     }
@@ -457,6 +756,15 @@ impl EditorApp {
         let ctx = ui.ctx().clone();
         self.place.read_recent(&ctx);
         self.asset_browser.poll_pictures(&ctx);
+        // The Plants tiles' pictures: the Tree Studio gallery's, drawn
+        // (each tree grown once, then cached) only once they're asked for.
+        if self.place.shelf.category() == Some(Category::Plants)
+            || !self.place.search.trim().is_empty()
+        {
+            let render_state = self.asset_browser.render_state.clone();
+            self.tree_gallery_frame(render_state.as_ref());
+        }
+        self.tree_studio.gallery.poll(&ctx);
         ui.add_space(4.0);
         let width = ui.available_width();
         crate::widgets::search_field(
@@ -497,6 +805,9 @@ impl EditorApp {
     /// The shelves down the side: Recent, All, then each group and its
     /// sections.
     fn place_side_list(&mut self, ui: &mut egui::Ui) {
+        // Only the open group lists its sections, so every group's name
+        // shows without scrolling.
+        let open = self.place.shelf.category();
         let searching = !self.place.search.trim().is_empty();
         let mut row = |ui: &mut egui::Ui, shelf: Shelf, label: &str, indent: bool| {
             let picked = !searching && self.place.shelf == shelf;
@@ -504,7 +815,12 @@ impl EditorApp {
                 if indent {
                     ui.add_space(12.0);
                 }
-                if ui.selectable_label(picked, label).clicked() {
+                // A long name (other languages run longer) wraps inside
+                // the list rather than running into the tiles.
+                if ui
+                    .add(egui::Button::selectable(picked, label).wrap())
+                    .clicked()
+                {
                     self.place.shelf = shelf;
                     self.place.search.clear();
                 }
@@ -515,8 +831,10 @@ impl EditorApp {
         for category in Category::ALL {
             ui.add_space(4.0);
             row(ui, Shelf::Category(category), category.label(), false);
-            for section in category.sections() {
-                row(ui, Shelf::Section(section), tr(section), true);
+            if open == Some(category) {
+                for section in category.listed_sections() {
+                    row(ui, Shelf::Section(section), tr(section), true);
+                }
             }
         }
     }
@@ -535,7 +853,8 @@ impl EditorApp {
                 && (self.place.shelf == shelf
                     || matches!(
                         (self.place.shelf, shelf),
-                        (Shelf::Section(_), Shelf::Category(Category::Street))
+                        (Shelf::Section(_), Shelf::Category(category))
+                            if self.place.shelf.category() == Some(category)
                     ));
             if crate::widgets::chip(ui, label, picked).clicked() {
                 self.place.shelf = shelf;
@@ -551,6 +870,8 @@ impl EditorApp {
             tr("Open a project, out of Play, to place pieces.")
         } else if self.placing.is_some() {
             tr("Click in the Scene view to place it; , and . turn it. Esc stops.")
+        } else if self.armed_piece().is_some() {
+            tr("Click in the Scene view, as the Floor Plan panel says. Esc stops.")
         } else {
             tr("Click a piece, then click in the Scene view to place it. Or drag it there.")
         };
@@ -579,6 +900,8 @@ impl EditorApp {
                 let width = ui.available_width();
                 let columns = columns(width, spacing);
                 let tile = ((width - spacing * (columns as f32 - 1.0)) / columns as f32).floor();
+                // The picked Building tile's styles under its row, once.
+                let mut styled = false;
                 for (section, list) in &sections {
                     crate::widgets::section_label(ui, section);
                     for row in list.chunks(columns) {
@@ -587,6 +910,26 @@ impl EditorApp {
                                 self.place_tile(ui, *item, tile, can_place);
                             }
                         });
+                        let picked = row
+                            .iter()
+                            .any(|item| item.plan.is_some_and(|pick| self.plan_armed(pick)));
+                        if picked && !styled {
+                            styled = true;
+                            ui.add_space(4.0);
+                            self.place_style_row(ui);
+                        }
+                        let debris = row.iter().any(|item| {
+                            super::place_debris::kind_of(item.piece).is_some()
+                                && self
+                                    .placing
+                                    .as_ref()
+                                    .is_some_and(|placing| placing.piece == item.piece)
+                        });
+                        if debris && !styled {
+                            styled = true;
+                            ui.add_space(4.0);
+                            self.place_debris_row(ui);
+                        }
                     }
                     ui.add_space(6.0);
                 }
@@ -597,7 +940,10 @@ impl EditorApp {
     /// name; hovered, it turns larger in the tooltip.
     fn place_tile(&mut self, ui: &mut egui::Ui, item: Item, side: f32, can_place: bool) {
         let size = egui::vec2(side, side * 0.82 + NAME_ROOM);
-        let sense = if can_place {
+        let sense = if can_place && (item.plan.is_some() || item.light.is_some()) {
+            // A Floor Plan tool is picked, not dragged.
+            egui::Sense::click()
+        } else if can_place {
             egui::Sense::click_and_drag()
         } else {
             egui::Sense::hover()
@@ -606,14 +952,31 @@ impl EditorApp {
         let name = item.name();
         crate::widgets::describe(&response, egui::WidgetType::Button, None, name.to_owned());
         let visible = ui.is_rect_visible(rect);
-        let picture = visible
-            .then(|| self.asset_browser.piece_picture(ui.ctx(), item.piece))
-            .flatten();
-        let failed = self
-            .asset_browser
-            .piece_picture_failed(item.piece)
+        // A Building tile's picture is the Floor Plan panel's drawing, not
+        // a rendered one.
+        let tree = super::place_plants::species_of(item.piece);
+        let rendered =
+            item.plan.is_none() && item.part.is_none() && item.light.is_none() && tree.is_none();
+        let picture = match tree {
+            // The Tree Studio gallery's picture of it.
+            Some(species) => self
+                .tree_studio
+                .gallery
+                .picture(&crate::tree_studio::Subject::Species(species))
+                .cloned(),
+            None => (visible && rendered)
+                .then(|| self.asset_browser.piece_picture(ui.ctx(), item.piece))
+                .flatten(),
+        };
+        let failed = rendered
+            .then(|| self.asset_browser.piece_picture_failed(item.piece))
+            .flatten()
             .map(str::to_owned);
-        let armed = self.placing.as_ref().is_some_and(|p| p.piece == item.piece);
+        let armed = match (item.plan, item.light) {
+            (Some(pick), _) => self.plan_armed(pick),
+            (_, Some(_)) => self.armed_light() == Some(item.piece),
+            _ => self.placing.as_ref().is_some_and(|p| p.piece == item.piece),
+        };
         let palette = theme::palette(ui.ctx());
         let hover = theme::ease(
             ui.ctx(),
@@ -635,8 +998,37 @@ impl EditorApp {
             rect.min + egui::vec2(4.0, 4.0),
             egui::vec2(side - 8.0, side * 0.82 - 6.0),
         );
-        match &picture {
-            Some(texture) => {
+        match (&picture, item.plan) {
+            (_, Some(pick)) => {
+                painter.rect_filled(frame, 4.0, palette.control_hover.gamma_multiply(0.5));
+                if armed {
+                    pick.draw_as(painter, frame.shrink(4.0), palette.accent, &self.new_looks);
+                } else {
+                    pick.draw(painter, frame.shrink(4.0), palette.accent);
+                }
+            }
+            (_, None) if let Some(class) = item.light => {
+                painter.rect_filled(frame, 4.0, palette.control_hover.gamma_multiply(0.5));
+                super::lights::draw_light_kind(painter, frame.shrink(frame.height() * 0.12), class);
+            }
+            // A vehicle's drawing while its picture is made.
+            (None, None) if let Some(name) = item.vehicle => {
+                painter.rect_filled(frame, 4.0, palette.control_hover.gamma_multiply(0.5));
+                super::place_vehicles::draw_vehicle(
+                    painter,
+                    frame.shrink(frame.height() * 0.12),
+                    name,
+                );
+            }
+            (_, None) if let Some(shape) = item.part => {
+                painter.rect_filled(frame, 4.0, palette.control_hover.gamma_multiply(0.5));
+                super::ribbon_pictures::draw_part(
+                    painter,
+                    frame.shrink(frame.height() * 0.12),
+                    shape,
+                );
+            }
+            (Some(texture), None) => {
                 let fit = egui::Vec2::splat(frame.width().min(frame.height()));
                 let at = egui::Rect::from_center_size(frame.center(), fit);
                 painter.image(
@@ -646,7 +1038,7 @@ impl EditorApp {
                     egui::Color32::WHITE,
                 );
             }
-            None => {
+            (None, None) => {
                 painter.rect_filled(frame, 4.0, palette.control_hover.gamma_multiply(0.5));
                 let icon = if failed.is_some() {
                     icons::WARNING
@@ -661,6 +1053,26 @@ impl EditorApp {
                     palette.text_weak,
                 );
             }
+        }
+        // A Rocks and wood piece's usual size on its picture: framed to
+        // fit, a pebble would look as big as a boulder.
+        if let Some(kind) = super::place_debris::kind_of(item.piece) {
+            let square = egui::Rect::from_center_size(
+                frame.center(),
+                egui::Vec2::splat(frame.width().min(frame.height())),
+            );
+            let galley = painter.layout_no_wrap(
+                super::place_debris::size_label(kind),
+                egui::FontId::proportional(theme::type_scale::SMALL),
+                egui::Color32::WHITE,
+            );
+            let pad = egui::vec2(4.0, 1.0);
+            let badge = egui::Rect::from_min_size(
+                square.right_bottom() - galley.size() - pad * 2.0 - egui::vec2(3.0, 3.0),
+                galley.size() + pad * 2.0,
+            );
+            painter.rect_filled(badge, 3.0, egui::Color32::from_black_alpha(150));
+            painter.galley(badge.min + pad, galley, egui::Color32::WHITE);
         }
         let text = egui::Rect::from_min_max(
             egui::pos2(rect.min.x + 4.0, frame.max.y + 2.0),
@@ -693,8 +1105,46 @@ impl EditorApp {
             ));
         }
         let browser = &mut self.asset_browser;
+        let accent = palette.accent;
         let response = response.on_hover_ui(|ui| {
-            if !browser.piece_hover_view(ui, item.piece, name)
+            if let Some(pick) = item.plan {
+                let (rect, _) = ui.allocate_exact_size(
+                    egui::vec2(HOVER_PICTURE, HOVER_PICTURE * 0.75),
+                    egui::Sense::hover(),
+                );
+                pick.draw(ui.painter(), rect, accent);
+            } else if let Some(class) = item.light {
+                let (rect, _) = ui.allocate_exact_size(
+                    egui::vec2(HOVER_PICTURE, HOVER_PICTURE * 0.75),
+                    egui::Sense::hover(),
+                );
+                super::lights::draw_light_kind(ui.painter(), rect, class);
+            } else if tree.is_some() {
+                if let Some(texture) = &picture {
+                    ui.add(egui::Image::new(texture).max_size(egui::Vec2::splat(HOVER_PICTURE)));
+                }
+            } else if let Some(vehicle) = item.vehicle {
+                // Live and turning, else its picture, else its drawing.
+                if !browser.piece_hover_view(ui, item.piece, name) {
+                    if let Some(texture) = &picture {
+                        ui.add(
+                            egui::Image::new(texture).max_size(egui::Vec2::splat(HOVER_PICTURE)),
+                        );
+                    } else {
+                        let (rect, _) = ui.allocate_exact_size(
+                            egui::vec2(HOVER_PICTURE, HOVER_PICTURE * 0.75),
+                            egui::Sense::hover(),
+                        );
+                        super::place_vehicles::draw_vehicle(ui.painter(), rect, vehicle);
+                    }
+                }
+            } else if let Some(shape) = item.part {
+                let (rect, _) = ui.allocate_exact_size(
+                    egui::vec2(HOVER_PICTURE, HOVER_PICTURE * 0.75),
+                    egui::Sense::hover(),
+                );
+                super::ribbon_pictures::draw_part(ui.painter(), rect, shape);
+            } else if !browser.piece_hover_view(ui, item.piece, name)
                 && let Some(texture) = &picture
             {
                 ui.add(egui::Image::new(texture).max_size(egui::Vec2::splat(HOVER_PICTURE)));
@@ -702,14 +1152,44 @@ impl EditorApp {
             ui.strong(name);
             ui.label(&about);
             if can_place {
-                ui.weak(tr("Click to place it in the Scene view, or drag it there."));
+                match item.plan {
+                    Some(pick) => ui.weak(tr_args(
+                        "Click to pick the Floor Plan's {tool} tool with this, then click in \
+                         the Scene view.",
+                        &[(
+                            "tool",
+                            &super::place_building::building_name(pick.tool().label()),
+                        )],
+                    )),
+                    None if item.light.is_some() => ui.weak(tr(
+                        "Click, then click in the Scene view to place one. It stays on to place \
+                         more; Escape puts it down.",
+                    )),
+                    None => ui.weak(tr("Click to place it in the Scene view, or drag it there.")),
+                };
             }
         });
-        if response.drag_started() {
+        if response.drag_started() && item.plan.is_none() && item.light.is_none() {
             egui::DragAndDrop::set_payload(ui.ctx(), PiecePayload(item.piece));
         }
         if response.clicked() {
-            self.arm_piece(item.piece);
+            match item.plan {
+                Some(pick) => {
+                    let ctx = ui.ctx().clone();
+                    self.arm_plan(pick);
+                    if self.plan_armed(pick) {
+                        self.place.used(&ctx, item.piece);
+                    }
+                }
+                None if let Some(class) = item.light => {
+                    let ctx = ui.ctx().clone();
+                    self.arm_light(class);
+                    if self.armed_light().is_some() {
+                        self.place.used(&ctx, item.piece);
+                    }
+                }
+                None => self.arm_piece(item.piece),
+            }
         }
     }
 }
@@ -741,9 +1221,130 @@ fn piece_look(
     (!items.is_empty()).then_some((items, scratch, model.center[1] + model.size[1] / 2.0))
 }
 
+/// A Rocks and wood piece's ghost look lying at its own origin: the
+/// piece itself for `environment`, made quickly in memory
+/// (`place_debris::ghost_model`).
+fn debris_look(
+    assets: &axcenity_assets::Assets,
+    kind: axcenity_procedural::debris::Kind,
+    environment: axcenity_procedural::debris::Environment,
+    camera: axcenity_render::Camera,
+) -> Option<Look> {
+    let (mesh_id, size) = super::place_debris::ghost_model(assets, kind, environment)?;
+    let mut scratch = Scratch::of(&World::new(), &[]);
+    let workspace = scratch.world.workspace();
+    let id = scratch.world.create(ClassName::MeshPart).ok()?;
+    for (property, value) in [
+        ("MeshId", Value::String(mesh_id)),
+        ("Size", Value::Vector3(size)),
+        (
+            "Position",
+            Value::Vector3(Vector3::new(0.0, size.y / 2.0, 0.0)),
+        ),
+    ] {
+        let _ = scratch.world.set_property(id, property, value);
+    }
+    scratch.world.set_parent(id, Some(workspace)).ok()?;
+    let items = scratch.draw_items(assets, camera, &[id]);
+    (!items.is_empty()).then_some((items, scratch, size.y))
+}
+
+/// A tree's ghost look standing at its own origin: a blueprint stand-in
+/// (a trunk under a crown) about its size class's height, since the tree
+/// is only grown when it's placed.
+fn tree_look(
+    assets: &axcenity_assets::Assets,
+    species: axcenity_procedural::tree::Preset,
+    camera: axcenity_render::Camera,
+) -> Option<Look> {
+    let height = super::place_plants::stand_in_height(species);
+    let mut scratch = Scratch::of(&World::new(), &[]);
+    let workspace = scratch.world.workspace();
+    let trunk = height * 0.45;
+    let crown = height * 0.6;
+    let mut ids = Vec::new();
+    for (shape, size, middle) in [
+        (
+            PartType::Cylinder,
+            Vector3::new(trunk, height * 0.06, height * 0.06),
+            Vector3::new(0.0, trunk / 2.0, 0.0),
+        ),
+        (
+            PartType::Ball,
+            Vector3::new(crown, crown, crown),
+            Vector3::new(0.0, height - crown / 2.0, 0.0),
+        ),
+    ] {
+        let id = tree::create(&mut scratch.world, Insertable::Part(shape), middle);
+        let _ = scratch.world.set_property(id, "Size", Value::Vector3(size));
+        if shape == PartType::Cylinder {
+            // Upright: a cylinder lies along its length (X).
+            let _ = scratch.world.set_property(
+                id,
+                "Orientation",
+                Value::Vector3(Vector3::new(0.0, 0.0, 90.0)),
+            );
+        }
+        let _ = scratch
+            .world
+            .set_property(id, "BlueprintTexture", Value::Bool(true));
+        scratch.world.set_parent(id, Some(workspace)).ok()?;
+        ids.push(id);
+    }
+    let items = scratch.draw_items(assets, camera, &ids);
+    (!items.is_empty()).then_some((items, scratch, height))
+}
+
+/// A vehicle's ghost look standing at its own origin: the vehicle itself,
+/// its models kept in memory (the project's copy is only written when
+/// it's placed, `look::vehicle_in_memory`).
+fn vehicle_look(
+    assets: &axcenity_assets::Assets,
+    kind: &axcenity_procedural::vehicles::VehicleKind,
+    camera: axcenity_render::Camera,
+) -> Option<Look> {
+    let vehicle = (kind.build)();
+    let folder = crate::asset_browser::look::vehicle_in_memory(&vehicle, assets);
+    let mut scratch = Scratch::of(&World::new(), &[]);
+    let workspace = scratch.world.workspace();
+    let id = axcenity_procedural::vehicles::place::build(
+        &mut scratch.world,
+        &vehicle,
+        &folder,
+        Vector3::new(0.0, 0.0, 0.0),
+    );
+    scratch.world.set_parent(id, Some(workspace)).ok()?;
+    let items = scratch.draw_items(assets, camera, &[id]);
+    let (middle, size) = super::place_vehicles::body_box(kind);
+    (!items.is_empty()).then_some((items, scratch, middle.y + size.y / 2.0))
+}
+
 /// The ghost of a piece whose look at its origin is `items`, standing at
 /// `pose`: see-through, its name over it, a line to the pole it strings
 /// back to.
+/// A `shape` part's look standing at its own origin, as `put_part` makes
+/// it: its drawn items, the world it's in, and how tall it is.
+fn part_look(
+    assets: &axcenity_assets::Assets,
+    shape: PartType,
+    camera: axcenity_render::Camera,
+) -> Option<Look> {
+    let mut scratch = Scratch::of(&World::new(), &[]);
+    let workspace = scratch.world.workspace();
+    let size = super::place_parts::part_size(shape);
+    let id = tree::create(
+        &mut scratch.world,
+        Insertable::Part(shape),
+        Vector3::new(0.0, size.y / 2.0, 0.0),
+    );
+    let _ = scratch
+        .world
+        .set_property(id, "BlueprintTexture", Value::Bool(true));
+    scratch.world.set_parent(id, Some(workspace)).ok()?;
+    let items = scratch.draw_items(assets, camera, &[id]);
+    (!items.is_empty()).then_some((items, scratch, size.y))
+}
+
 fn ghost_at(items: &[DrawItem], height: f32, world: &World, pose: &Pose, name: &str) -> Ghost {
     let turn = axcenity_procedural::rotation_from_orientation(Vec3::new(0.0, pose.yaw as f32, 0.0));
     let place = Mat4::from_rotation_translation(turn, pose.foot.as_vec3());

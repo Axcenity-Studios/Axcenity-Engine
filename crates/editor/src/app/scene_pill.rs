@@ -8,6 +8,7 @@
 //! every in-view sub-tool row looks and sits the same.
 
 use eframe::egui;
+use egui::{Color32, Painter, Rect, Stroke, pos2, vec2};
 
 use crate::theme;
 
@@ -44,4 +45,120 @@ pub(crate) fn scene_pill<R>(
 /// A thin upright line between groups of a pill's buttons.
 pub(crate) fn divider(ui: &mut egui::Ui) {
     ui.add(egui::Separator::default().vertical().spacing(10.0));
+}
+
+/// The Scene View is this wide, in points, before every step in a pill
+/// says its name; narrower, only the shown one does (the rest on hover).
+/// The floor plan's, the terrain's and the transit tools' pills all switch
+/// at the same width.
+pub(crate) const NAMED_STEPS_FROM: f32 = 1250.0;
+
+/// Points across and up a tool's picture, beside its name: a pill is one
+/// row high.
+const PICTURE: egui::Vec2 = egui::vec2(26.0, 20.0);
+
+/// Points up every tool's button, as tall as the pill's row.
+const ROW_HEIGHT: f32 = 30.0;
+
+/// One step of a tool's steps in its pill: a chip with its `number`, `icon`
+/// and `name` (only the number and icon when not `named` and not `shown`),
+/// and a tick once `done`, lit when `shown`.
+pub(crate) fn step_chip(
+    ui: &mut egui::Ui,
+    number: usize,
+    icon: &str,
+    name: &str,
+    shown: bool,
+    done: bool,
+    named: bool,
+) -> egui::Response {
+    let check = if done {
+        format!(" {}", crate::theme::icons::CHECK)
+    } else {
+        String::new()
+    };
+    let label = if named || shown {
+        format!("{number} {icon} {name}{check}")
+    } else {
+        format!("{number} {icon}{check}")
+    };
+    crate::widgets::chip(ui, &label, shown)
+}
+
+/// A tool's button in a pill: its picture (`draw` fills the rect it's
+/// given, in the accent colour it's given), then its `name`, lit when `on`.
+/// In a disabled `ui` (`add_enabled_ui`) it's dimmed, doesn't click and
+/// says `why` on hover.
+pub(crate) fn tool_button(
+    ui: &mut egui::Ui,
+    on: bool,
+    name: &str,
+    draw: impl FnOnce(&Painter, Rect, Color32),
+) -> egui::Response {
+    let colors = theme::palette(ui.ctx());
+    let enabled = ui.is_enabled();
+    let galley = ui.painter().layout_no_wrap(
+        name.to_owned(),
+        egui::FontId::proportional(theme::type_scale::SMALL),
+        Color32::PLACEHOLDER,
+    );
+    let size = vec2(6.0 + PICTURE.x + 5.0 + galley.size().x + 9.0, ROW_HEIGHT);
+    let sense = if enabled {
+        egui::Sense::click()
+    } else {
+        egui::Sense::hover()
+    };
+    let (rect, response) = ui.allocate_exact_size(size, sense);
+    response
+        .widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Button, enabled, on, name));
+    let fill = if on {
+        colors.accent_soft
+    } else if enabled && response.hovered() {
+        colors.control_hover
+    } else {
+        colors.control
+    };
+    let painter = ui.painter_at(rect);
+    painter.rect_filled(rect, 6.0, fill);
+    let (edge, weight) = if on {
+        (colors.accent, 1.5)
+    } else {
+        (colors.border, 1.0)
+    };
+    painter.rect_stroke(
+        rect,
+        6.0,
+        Stroke::new(weight, edge),
+        egui::StrokeKind::Inside,
+    );
+    let picture = Rect::from_min_size(
+        pos2(rect.min.x + 6.0, rect.center().y - PICTURE.y / 2.0),
+        PICTURE,
+    );
+    draw(&painter, picture, colors.accent);
+    let ink = if on { colors.accent_text } else { colors.text };
+    painter.galley(
+        pos2(picture.max.x + 5.0, rect.center().y - galley.size().y / 2.0),
+        galley,
+        ink,
+    );
+    if !enabled {
+        // Dimmed: the card's own colour, half see-through, over it.
+        painter.rect_filled(rect, 6.0, fill.gamma_multiply(0.55));
+        return response;
+    }
+    response.on_hover_cursor(egui::CursorIcon::PointingHand)
+}
+
+/// A pill tool drawn as one of the editor's icons, in the accent colour.
+pub(crate) fn icon_tool(ui: &mut egui::Ui, on: bool, icon: &str, name: &str) -> egui::Response {
+    tool_button(ui, on, name, |painter, rect, accent| {
+        painter.text(
+            rect.center(),
+            egui::Align2::CENTER_CENTER,
+            icon,
+            egui::FontId::proportional(crate::theme::size::ICON_LARGE),
+            accent,
+        );
+    })
 }

@@ -533,3 +533,59 @@ fn a_garage_doors_trim_is_a_slim_mould_in_its_own_colour() {
     let (low, _) = bounds(points(named(&blocks, "Casing")[0]));
     assert!(low.x < hole.from - 0.2, "{low}");
 }
+
+/// The sedan's body (`vehicles::sedan`): its widest, with 10 cm a side
+/// for door mirrors (it has none yet), and its tallest, in units.
+fn sedan_size() -> (f32, f32) {
+    let mesh = crate::vehicles::sedan::body();
+    let (low, high) = bounds(
+        mesh.bodies
+            .iter()
+            .flat_map(|(_, body)| body.positions.iter().map(|&p| Vec3::from(p))),
+    );
+    ((high.x - low.x + 0.2) / 0.35, high.y / 0.35)
+}
+
+#[test]
+fn a_sedan_drives_through_an_open_garage_door() {
+    let (car_wide, car_tall) = sedan_size();
+    for (width, cars) in [(7.8, 1), (13.9, 2)] {
+        let (plan, door) = garage(&[("Width", Value::Number(width))]);
+        let hole = plan.hole(&door).unwrap();
+        let open = blocks_at(&plan, &door, 1.0);
+        // Between the jambs, and under whatever of the door and its
+        // hardware is over the doorway once it's open.
+        let jambs: Vec<_> = named(&open, "Frame")
+            .into_iter()
+            .filter(|b| b.size.y > 3.0)
+            .collect();
+        let clear_from = jambs
+            .iter()
+            .map(|b| b.center.x + b.size.x / 2.0)
+            .fold(f32::MAX, f32::min);
+        let clear_to = jambs
+            .iter()
+            .map(|b| b.center.x - b.size.x / 2.0)
+            .fold(f32::MIN, f32::max);
+        let clear_wide = clear_to - clear_from;
+        let over = open
+            .iter()
+            .filter(|b| !matches!(b.name, "Casing"))
+            .filter(|b| {
+                let x = b.center.x;
+                x > clear_from && x < clear_to
+            })
+            .map(|b| b.center.y - (b.rotation * b.size / 2.0).abs().y)
+            .filter(|&y| y > 0.5)
+            .fold(hole.top, f32::min);
+        // A 9 ft door leaves a family car with its mirrors out about 28
+        // cm a side, a 16 ft one two of them side by side 20 cm apart,
+        // and 65 cm over the roof.
+        let room = (clear_wide - car_wide * cars as f32) / (cars + 1) as f32;
+        assert!(room > 0.15 / 0.35, "{width}: {room} units a side");
+        assert!(
+            over - car_tall > 0.5 / 0.35,
+            "{width}: {over} over a {car_tall} car"
+        );
+    }
+}

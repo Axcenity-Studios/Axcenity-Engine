@@ -34,9 +34,16 @@ fn the_level_filters_rows_and_symmetry_merges_only_equal_pairs() {
         rows(&base, description, "eyes", level, None, symmetry)
     };
     // Detailed with Symmetry: one row per pair, the lid gaps and the other
-    // advanced controls left out.
+    // advanced controls left out. The lid heights (2026-12-25, Paul:
+    // "upper and lower eyelid placement") are one slider for both eyes,
+    // no pair, so they are the only rows not mirrored.
+    let both_eyes = ["upper_lid_height", "lower_lid_height"];
     let shown = eyes(&description, Level::Detailed, true);
-    assert!(shown.iter().all(|row| row.mirrored));
+    assert!(
+        shown
+            .iter()
+            .all(|row| row.mirrored != both_eyes.contains(&row.parameter.id.as_str()))
+    );
     assert_eq!(
         ids(&shown),
         [
@@ -51,12 +58,15 @@ fn the_level_filters_rows_and_symmetry_merges_only_equal_pairs() {
             "eyes_eyefold_down_up_left",
             "eyes_eyefold_concave_convex_left",
             "eyes_epicanthus_in_out_left",
-            "eyes_bag_left"
+            "eyes_bag_left",
+            // Both eyes: upper Quick, lower Detailed.
+            "upper_lid_height",
+            "lower_lid_height"
         ]
     );
     // Advanced adds the inner lid gap; Symmetry off shows both sides.
     assert!(ids(&eyes(&description, Level::Advanced, true)).contains(&"eyes_height1_left".into()));
-    assert_eq!(eyes(&description, Level::Detailed, false).len(), 20);
+    assert_eq!(eyes(&description, Level::Detailed, false).len(), 22);
     // Audit D-11: a pair whose sides differ shows both, even with Symmetry.
     description.parameters.insert("eyes_scale_left".into(), 0.3);
     let shown = eyes(&description, Level::Detailed, true);

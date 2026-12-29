@@ -51,6 +51,13 @@
 //! to nothing): a farm track's middle strip, later lawns and verges. It
 //! counts as grass for the chunks' versions. A terrain nothing ever mowed
 //! keeps none, so it looks as it always did.
+//!
+//! **Thinned grass** is how much of whatever grass grows at a sample was
+//! taken away by hand, 0 (all of it grows) to 255 (none): the Scene View's
+//! Remove and Thin grass, and the Grass brush's erase, which reach the
+//! grass a GrassLayer grows over a whole TerrainLayer too, not only painted
+//! grass. It counts as grass for the chunks' versions, and a terrain nothing
+//! ever thinned keeps none.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -443,6 +450,8 @@ pub struct TerrainRegion {
     pub grass: Vec<GrassWeights>,
     /// How far the grass is mown, row by row; empty when none of it is.
     pub mown: Vec<u8>,
+    /// How much of the grass is thinned, row by row; empty when none is.
+    pub thinned: Vec<u8>,
 }
 
 impl TerrainRegion {
@@ -455,7 +464,7 @@ impl TerrainRegion {
             &self.holes,
             &self.water,
             &self.grass,
-            &self.mown,
+            [&self.mown, &self.thinned],
         )
     }
 }
@@ -468,7 +477,8 @@ fn sample_bytes(
     holes: &[bool],
     water: &[f32],
     grass: &[GrassWeights],
-    mown: &[u8],
+    // Mown and thinned grass.
+    shares: [&[u8]; 2],
 ) -> usize {
     std::mem::size_of_val(heights)
         + std::mem::size_of_val(paint)
@@ -476,7 +486,7 @@ fn sample_bytes(
         + std::mem::size_of_val(holes)
         + std::mem::size_of_val(water)
         + std::mem::size_of_val(grass)
-        + std::mem::size_of_val(mown)
+        + shares.iter().map(|share| share.len()).sum::<usize>()
 }
 
 /// A spot where a scatter rule placed a plant that was then deleted or
@@ -532,6 +542,9 @@ pub struct TerrainData {
     /// How far the grass is mown at each sample, row by row (see the
     /// module docs). Empty while nothing has been mown.
     mown: Vec<u8>,
+    /// How much of the grass is thinned at each sample, row by row (see
+    /// the module docs). Empty while nothing has been thinned.
+    thinned: Vec<u8>,
     /// Per chunk, row by row: bumped each time its heights, paint, painted
     /// water or painted grass change.
     height_versions: Vec<u64>,
@@ -576,6 +589,7 @@ impl Clone for TerrainData {
             water: self.water.clone(),
             grass: self.grass.clone(),
             mown: self.mown.clone(),
+            thinned: self.thinned.clone(),
             height_versions: self.height_versions.clone(),
             paint_versions: self.paint_versions.clone(),
             water_versions: self.water_versions.clone(),
@@ -620,7 +634,7 @@ impl TerrainData {
             &self.holes,
             &self.water,
             &self.grass,
-            &self.mown,
+            [&self.mown, &self.thinned],
         ) + self.kept.memory_bytes()
     }
 
@@ -678,6 +692,7 @@ impl TerrainData {
             water: Vec::new(),
             grass: Vec::new(),
             mown: Vec::new(),
+            thinned: Vec::new(),
             height_versions: vec![version; chunks],
             paint_versions: vec![version; chunks],
             water_versions: vec![version; chunks],
@@ -1190,6 +1205,55 @@ impl TerrainData {
         true
     }
 
+    /// How much of the grass is thinned, one value a sample row by row
+    /// (see the module docs), or empty if nothing ever was.
+    pub fn thinned(&self) -> &[u8] {
+        &self.thinned
+    }
+
+    /// Whether any grass is thinned.
+    pub fn has_thinned(&self) -> bool {
+        self.thinned.iter().any(|&thinned| thinned > 0)
+    }
+
+    /// How much of the grass at sample (`x`, `z`) is thinned: 0 (all of it
+    /// grows) to 1 (none).
+    pub fn thinned_at(&self, x: usize, z: usize) -> f32 {
+        if x >= self.size_x || z >= self.size_z {
+            return 0.0;
+        }
+        self.thinned
+            .get(z * self.size_x + x)
+            .map_or(0.0, |&thinned| f32::from(thinned) / 255.0)
+    }
+
+    /// How much of the grass is thinned, for changing samples inside `rect`
+    /// (made, with nothing thinned, if there was none). Only the grass's
+    /// versions count it.
+    pub fn thinned_mut_in(&mut self, rect: SampleRect) -> &mut [u8] {
+        self.touch_grass(rect);
+        if self.thinned.is_empty() {
+            self.thinned = vec![0; self.size_x * self.size_z];
+        }
+        &mut self.thinned
+    }
+
+    /// Sets how much of all the grass is thinned at once, as loaded from a
+    /// file. `thinned` must have one value a sample, or be empty for none;
+    /// anything else is ignored and `false` returned.
+    pub fn load_thinned(&mut self, thinned: Vec<u8>) -> bool {
+        if !thinned.is_empty() && thinned.len() != self.size_x * self.size_z {
+            return false;
+        }
+        self.touch_grass(self.bounds());
+        self.thinned = if thinned.iter().any(|&thinned| thinned > 0) {
+            thinned
+        } else {
+            Vec::new()
+        };
+        true
+    }
+
     /// Puts heights between 0 and 1 again after they were changed in `rect`.
     pub fn clamp_heights_in(&mut self, rect: SampleRect) {
         let rect = self.clip(rect);
@@ -1210,6 +1274,7 @@ impl TerrainData {
         let mut water = Vec::new();
         let mut grass = Vec::new();
         let mut mown = Vec::new();
+        let mut thinned = Vec::new();
         for z in rect.z0..rect.z1 {
             let row = z * self.size_x;
             heights.extend_from_slice(&self.heights[row + rect.x0..row + rect.x1]);
@@ -1226,9 +1291,15 @@ impl TerrainData {
             if !self.mown.is_empty() {
                 mown.extend_from_slice(&self.mown[row + rect.x0..row + rect.x1]);
             }
+            if !self.thinned.is_empty() {
+                thinned.extend_from_slice(&self.thinned[row + rect.x0..row + rect.x1]);
+            }
         }
         if !mown.iter().any(|&mown| mown > 0) {
             mown.clear();
+        }
+        if !thinned.iter().any(|&thinned| thinned > 0) {
+            thinned.clear();
         }
         if !grass.iter().any(|w| w.iter().any(|&w| w > 0)) {
             grass.clear();
@@ -1254,6 +1325,7 @@ impl TerrainData {
             water,
             grass,
             mown,
+            thinned,
         }
     }
 
@@ -1270,7 +1342,8 @@ impl TerrainData {
             && (region.holes.is_empty() || region.holes.len() == count)
             && (region.water.is_empty() || region.water.len() == count)
             && (region.grass.is_empty() || region.grass.len() == count)
-            && (region.mown.is_empty() || region.mown.len() == count);
+            && (region.mown.is_empty() || region.mown.len() == count)
+            && (region.thinned.is_empty() || region.thinned.len() == count);
         if !fits {
             return false;
         }
@@ -1343,6 +1416,22 @@ impl TerrainData {
                 }
             }
         }
+        if !region.thinned.is_empty() || !self.thinned.is_empty() {
+            self.touch_grass(rect);
+        }
+        if !region.thinned.is_empty() && self.thinned.is_empty() {
+            self.thinned = vec![0; self.size_x * self.size_z];
+        }
+        if !self.thinned.is_empty() {
+            for (row, z) in (rect.z0..rect.z1).enumerate() {
+                let at = z * self.size_x + rect.x0;
+                let thinned = &mut self.thinned[at..at + width];
+                match region.thinned.get(row * width..(row + 1) * width) {
+                    Some(from) => thinned.copy_from_slice(from),
+                    None => thinned.fill(0),
+                }
+            }
+        }
         self.foliage.retain(|instance| !instance.in_rect(rect));
         self.foliage.extend(region.foliage.iter().cloned());
         true
@@ -1360,6 +1449,7 @@ impl TerrainData {
         self.water.clone_from(&other.water);
         self.grass.clone_from(&other.grass);
         self.mown.clone_from(&other.mown);
+        self.thinned.clone_from(&other.thinned);
         self.foliage.clone_from(&other.foliage);
         self.generation.clone_from(&other.generation);
         // What the ground was under its roads goes with the ground: a new
@@ -1379,12 +1469,26 @@ impl TerrainData {
 
     /// Lays what was on `old`'s ground onto this landscape, keeping this
     /// one's heights: its painted materials (with `paint`), holes, painted
-    /// grass, mowing and painted plants and trees (which stand on whatever
-    /// ground is under them). `old` is resampled first if its samples
+    /// grass, mowing, grass and rule-placed plants taken away by hand, and
+    /// painted plants and trees (which stand on whatever ground is under
+    /// them). `old` is resampled first if its samples
     /// differ. The painted water isn't taken: it filled the old ground's
     /// hollows. For a new landscape that keeps what was put on the old one
     /// (the Generate tool's Keep).
     pub fn take_surface_from(&mut self, old: &TerrainData, paint: bool) {
+        // The rules' spots taken by hand stay empty on the new ground too,
+        // where its samples are (they're kept in samples).
+        let scale_x = (self.size_x - 1) as f32 / (old.size_x - 1).max(1) as f32;
+        let scale_z = (self.size_z - 1) as f32 / (old.size_z - 1).max(1) as f32;
+        let removed = old
+            .removed
+            .iter()
+            .map(|spot| RemovedPlant {
+                source: spot.source.clone(),
+                x: spot.x * scale_x,
+                z: spot.z * scale_z,
+            })
+            .collect();
         let resampled;
         let old = if old.size() == self.size() {
             old
@@ -1403,7 +1507,10 @@ impl TerrainData {
         self.load_holes(old.holes.clone());
         self.load_grass(old.grass.clone());
         self.load_mown(old.mown.clone());
+        // Grass taken away by hand stays away.
+        self.load_thinned(old.thinned.clone());
         self.foliage.clone_from(&old.foliage);
+        self.load_removed_plants(removed);
         let all = self.bounds();
         self.touch(all, false, true);
     }
@@ -1422,6 +1529,7 @@ impl TerrainData {
         let mut water = Vec::new();
         let mut grass = Vec::new();
         let mut mown = Vec::new();
+        let mut thinned = Vec::new();
         for z in 0..size_z {
             for x in 0..size_x {
                 let (fx, fz) = (x as f32 * scale_x, z as f32 * scale_z);
@@ -1445,6 +1553,9 @@ impl TerrainData {
                 if !self.mown.is_empty() {
                     mown.push(self.mown[near]);
                 }
+                if !self.thinned.is_empty() {
+                    thinned.push(self.thinned[near]);
+                }
                 if !self.holes.is_empty() {
                     // The cell's middle, in the old grid.
                     holes.push(self.hole_at(fx + scale_x / 2.0, fz + scale_z / 2.0));
@@ -1456,6 +1567,7 @@ impl TerrainData {
         data.load_water(water);
         data.load_grass(grass);
         data.load_mown(mown);
+        data.load_thinned(thinned);
         data.generation.clone_from(&self.generation);
         let to_new_x = (size_x - 1) as f32 / (self.size_x - 1) as f32;
         let to_new_z = (size_z - 1) as f32 / (self.size_z - 1) as f32;
@@ -1644,6 +1756,32 @@ fn lerp(a: f32, b: f32, t: f32) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Generate's Keep (2026-12-29): grass and rule-placed plants taken
+    /// away by hand stay away on the new landscape, at its own samples.
+    #[test]
+    fn a_new_landscape_keeps_what_was_taken_away_by_hand() {
+        let mut old = TerrainData::flat(9, 9, 0.2).unwrap();
+        let all = old.bounds();
+        old.thinned_mut_in(all)[4 * 9 + 4] = 255;
+        old.load_removed_plants(vec![RemovedPlant {
+            source: FoliageSource::Prop(FoliageProp::Rock),
+            x: 4.0,
+            z: 2.0,
+        }]);
+        let mut new = TerrainData::flat(9, 9, 0.6).unwrap();
+        new.take_surface_from(&old, true);
+        assert_eq!(new.thinned_at(4, 4), 1.0);
+        assert_eq!(new.removed_plants(), old.removed_plants());
+        // More samples: the spot moves with them.
+        let mut bigger = TerrainData::flat(17, 17, 0.6).unwrap();
+        bigger.take_surface_from(&old, true);
+        assert_eq!(bigger.thinned_at(8, 8), 1.0);
+        assert_eq!(
+            (bigger.removed_plants()[0].x, bigger.removed_plants()[0].z),
+            (8.0, 4.0)
+        );
+    }
 
     #[test]
     fn sizes_outside_the_limits_are_refused() {
@@ -1890,6 +2028,36 @@ mod tests {
             terrain.clone().chunk_height_version(1, 1),
             terrain.chunk_height_version(1, 1)
         );
+    }
+
+    #[test]
+    fn thinned_grass_counts_as_grass_and_regions_undo_and_resizing_keep_it() {
+        let mut data = TerrainData::flat(65, 65, 0.5).unwrap();
+        let (size_x, _) = data.size();
+        assert!(!data.has_thinned() && data.thinned().is_empty());
+        assert_eq!(data.thinned_at(34, 34), 0.0);
+        let before = data.read_region(SampleRect::new(30, 30, 40, 40));
+        assert!(before.thinned.is_empty());
+        let (heights, grass) = (
+            data.chunk_height_version(1, 1),
+            data.chunk_grass_version(1, 1),
+        );
+        data.thinned_mut_in(SampleRect::new(34, 34, 35, 35))[34 * size_x + 34] = 255;
+        assert_eq!(data.chunk_height_version(1, 1), heights);
+        assert!(data.chunk_grass_version(1, 1) > grass);
+        assert_eq!(data.thinned_at(34, 34), 1.0);
+        let after = data.read_region(SampleRect::new(30, 30, 40, 40));
+        assert_eq!(after.thinned.len(), 100);
+        assert!(data.write_region(&before));
+        assert!(!data.has_thinned());
+        assert!(data.write_region(&after));
+        assert_eq!(data.thinned()[34 * size_x + 34], 255);
+        let small = data.resampled(33, 33).unwrap();
+        assert_eq!(small.thinned()[17 * 33 + 17], 255);
+        let mut loaded = TerrainData::flat(9, 9, 0.5).unwrap();
+        assert!(loaded.load_thinned(vec![0; 81]));
+        assert!(loaded.thinned().is_empty());
+        assert!(!loaded.load_thinned(vec![9; 3]));
     }
 
     #[test]
