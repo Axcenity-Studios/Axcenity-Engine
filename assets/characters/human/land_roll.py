@@ -39,6 +39,7 @@ sys.path.insert(0, HERE)
 
 from knuckles import File  # noqa: E402
 from jump_natural import Take, add, part_of, pose_at, slerp, smoothstep  # noqa: E402
+from posture import about, matrix_quat, quat_matrix  # noqa: E402
 
 ANIMATIONS = "HumanoidAnimations.glb"
 MARK, VERSION = "axcenity_land_roll", 1
@@ -62,6 +63,17 @@ KEPT_UP = ("Hips", "Spine", "Chest", "UpperChest", "Neck", "Head", "LeftShoulder
            "LeftLowerArm", "RightLowerArm", "LeftHand", "RightHand", "LeftLowerLeg", "RightLowerLeg",
            "LeftFoot", "RightFoot", "LeftToes", "RightToes")
 CROWN, CROWN_ROOM = 0.2, 0.04
+#: How far over the floor a joint is with the body there lying on it, in
+#: metres: a joint need be no higher (the source takes' lowest is kept where
+#: it is lower; the head's top is `CROWN_ROOM`).
+THICK = {"LeftLowerLeg": 0.06, "RightLowerLeg": 0.06, "LeftFoot": 0.06, "RightFoot": 0.06,
+         "LeftLowerArm": 0.045, "RightLowerArm": 0.045, "LeftHand": 0.03, "RightHand": 0.03,
+         "LeftShoulder": 0.07, "RightShoulder": 0.07, "Neck": 0.06, "Head": 0.07}
+#: The library's roll is a dive: going over, its legs reach straight up.
+#: From `TUCK[0]` to `TUCK[1]` seconds into the take the thighs are drawn
+#: up toward the chest by as much as `TUCK_DEGREES`, curling it into a ball.
+TUCK = (0.17, 0.45)
+TUCK_DEGREES = 40.0
 #: How much faster than the library's the roll plays.
 SPEED = 1.3
 #: The jog it runs on into, and where in it (a share of its length): the
@@ -91,11 +103,43 @@ def build(model):
             here = mix(squat, over, smoothstep(SQUAT + late, SQUAT + MIX + late, t), path)
             values.append(mix(here, ends, smoothstep(seconds - JOIN, seconds, t), path))
         channels[(node, path)] = np.array(values)
+    tuck(model, channels, times)
     floors = lowest(model, [(land, LAND_FROM, LAND_FROM + SQUAT), (roll, FROM, TO), (jog, 0.0, jog.duration)])
+    # No joint need stay higher than the body is thick there.
+    floors = {name: min(y, THICK.get(name, y)) for name, y in floors.items()}
     # The library's roll brings the head's top to the floor: a little room.
     floors["Crown"] = max(floors["Crown"], CROWN_ROOM)
     off_the_floor(model, channels, floors)
     return times, channels
+
+
+def tuck(model, channels, times):
+    """Draws the thighs up toward the chest between `TUCK`'s times, most in
+    the middle."""
+    calm = Take(model, JOG)
+    hips, chest = model.names["Hips"], model.names["UpperChest"]
+    middle, half = (TUCK[0] + TUCK[1]) / 2, (TUCK[1] - TUCK[0]) / 2
+    for key, t in enumerate(times):
+        share = 1.0 - smoothstep(0.0, 1.0, abs(t - middle) / half)
+        if share <= 0.0:
+            continue
+        for side in ("Left", "Right"):
+            thigh, knee = model.names[side + "UpperLeg"], model.names[side + "LowerLeg"]
+            placed = pose_at(model, calm, channels, key)
+            across = placed[hips][:3, 0] / np.linalg.norm(placed[hips][:3, 0])
+            above = placed[model.parent[thigh]][:3, :3]
+            local = quat_matrix(channels[(thigh, "rotation")][key])
+            best = None
+            for sign in (1.0, -1.0):
+                turn = about(across, sign * np.radians(TUCK_DEGREES * share))
+                turned = matrix_quat(above.T @ turn @ above @ local)
+                trial = dict(channels)
+                trial[(thigh, "rotation")] = channels[(thigh, "rotation")].copy()
+                trial[(thigh, "rotation")][key] = turned
+                to_chest = np.linalg.norm(pose_at(model, calm, trial, key)[knee][:3, 3] - placed[chest][:3, 3])
+                if best is None or to_chest < best[0]:
+                    best = (to_chest, turned)
+            channels[(thigh, "rotation")][key] = best[1]
 
 
 def mix(a, b, f, path):
@@ -111,8 +155,7 @@ def heights(model, placed):
 
 
 def lowest(model, spans):
-    """How low each kept-up joint goes in the source takes' spans: the new
-    take keeps each no lower."""
+    """How low each kept-up joint goes in the source takes' spans."""
     floors = {}
     for take, start, until in spans:
         channels = {key: np.array([take.at(*key, t) for t in np.arange(start, until + 1e-6, 1 / RATE)])
@@ -125,7 +168,7 @@ def lowest(model, spans):
 
 def off_the_floor(model, channels, floors):
     """Lifts the hips at each key by as much as the joint furthest below its
-    floor is."""
+    floor (`floors`, by name) is."""
     hips = model.names["Hips"]
     calm = Take(model, JOG)
     for key in range(len(channels[(hips, "translation")])):

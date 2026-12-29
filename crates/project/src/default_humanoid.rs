@@ -1222,10 +1222,10 @@ mod tests {
     }
 
     /// The roll out of a high landing (`land_roll.py`, 2026-12-29) starts
-    /// on the landing (just after its first pose), squats, puts the hands down, goes over
-    /// with the hips above the head and the feet in the air, and ends on the
-    /// jog where its left foot comes down ahead, so it runs on; the head's
-    /// top stays off the floor.
+    /// on the landing just after its first pose, squats, puts the hands
+    /// down, goes over curled up (the hips above the head, the feet off the
+    /// floor) and ends on the jog where its left foot comes down ahead, so
+    /// it runs on; the head's top stays off the floor.
     #[test]
     fn the_landing_roll_goes_down_and_comes_up_running() {
         let model = axcenity_assets::load_model(
@@ -1269,7 +1269,7 @@ mod tests {
             hands_down |= hand < ground + 0.1;
             let head = world(&pose, "Head");
             over |= place(&pose, "Hips").y > head.w_axis.y + 0.3
-                && place(&pose, "LeftFoot").y > ground + 0.5;
+                && place(&pose, "LeftFoot").y.min(place(&pose, "RightFoot").y) > ground + 0.2;
             let crown = head.w_axis.y + 0.2 * head.y_axis.y;
             assert!(
                 crown > 0.0,

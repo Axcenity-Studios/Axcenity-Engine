@@ -1676,12 +1676,17 @@ impl Animators {
                                 game_dt,
                             );
                         }
-                        // Hands and feet a slide's take puts in the floor
-                        // go on top of it, before the feet are placed on
-                        // the ground under them.
+                        // Hands and feet a slide's, a landing's or a
+                        // roll's take puts in the floor go on top of it,
+                        // before the feet are placed on the ground under
+                        // them.
                         let sliding = moving.frame.is_some_and(|frame| {
+                            use axcenity_core::locomotion::MoveKind;
                             frame.grounded
-                                && frame.kind == axcenity_core::locomotion::MoveKind::Slide
+                                && matches!(
+                                    frame.kind,
+                                    MoveKind::Slide | MoveKind::Land | MoveKind::Roll
+                                )
                         });
                         if let (Some(_), Some(bones)) = (controller, &running.floor_bones)
                             && (sliding || running.floor.busy())
