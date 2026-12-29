@@ -1442,7 +1442,9 @@ impl EditorApp {
             self.road_lines.refresh(&self.world, self.laying_road);
         }
         self.refresh_utility_line();
+        self.follow_transit_steps();
         self.refresh_transit_view();
+        self.follow_station_ghost();
         self.update_sequence_preview();
         // The junction picked, outlined (`app/intersections.rs`).
         self.viewport.junction_outline = if self.playing() {

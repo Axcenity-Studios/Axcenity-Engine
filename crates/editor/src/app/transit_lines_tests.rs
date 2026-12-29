@@ -261,3 +261,61 @@ fn a_new_bus_line_takes_its_stops_from_clicks_beside_a_road_and_draws_its_route(
         found.problems
     );
 }
+
+#[test]
+fn clicks_on_bare_track_make_stations_and_a_click_too_near_one_says_why() {
+    let mut app = EditorApp::new(None);
+    let track = railway(&mut app, 0.0, 3000.0, "");
+    app.world
+        .set_property(
+            track,
+            "Platforms",
+            Value::EnumItem(EnumItem {
+                enum_name: "TerrainPathPlatforms".to_owned(),
+                item: "None".to_owned(),
+            }),
+        )
+        .unwrap();
+    app.insert_transit_line(Mode::Metro);
+    let line = app.edited_line().unwrap();
+    let stations = |app: &EditorApp| {
+        app.world
+            .all_below(app.world.workspace(), |class| class == ClassName::Station)
+    };
+
+    // Each click on the track makes a Station there, the line's next stop.
+    app.line_tool_action(LineToolAction::AddStop(Vec3::new(800.0, 0.0, 0.0)));
+    app.line_tool_action(LineToolAction::AddStop(Vec3::new(2200.0, 0.0, 0.0)));
+    assert_eq!(stations(&app).len(), 2);
+    assert_eq!(stop_names(&app, line), ["Station 1", "Station 2"]);
+    let found = transit::line_route(&app.world, line);
+    assert!(found.problems.is_empty(), "{:?}", found.problems);
+    let out = &found.route.unwrap().legs[0];
+    assert!(out.stops.iter().all(|s| s.left_doors && s.right_doors));
+
+    // A click on a station's platforms calls there; one just past its end
+    // makes nothing, and the ghost says why.
+    app.line_tool_action(LineToolAction::AddStop(Vec3::new(2200.0 + 260.0, 0.0, 0.0)));
+    assert_eq!(stop_names(&app, line).len(), 2);
+    let click = transit::station_click(&app.world, glam_d(2200.0 + 260.0));
+    assert!(
+        matches!(click, Some(transit::StationClick::Blocked(_))),
+        "{click:?}"
+    );
+    app.line_tool_action(LineToolAction::AddStop(Vec3::new(810.0, 0.0, 0.0)));
+    assert_eq!(
+        stop_names(&app, line),
+        ["Station 1", "Station 2", "Station 1"]
+    );
+    assert_eq!(stations(&app).len(), 2, "no new station on a station");
+
+    // A new station and its stop are one undo step.
+    app.undo();
+    app.undo();
+    assert_eq!(stop_names(&app, line), ["Station 1"]);
+    assert_eq!(stations(&app).len(), 1);
+}
+
+fn glam_d(x: f32) -> axcenity_render::glam::DVec3 {
+    axcenity_render::glam::DVec3::new(f64::from(x), 0.0, 0.0)
+}

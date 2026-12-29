@@ -285,6 +285,47 @@ fn stop_on(
     best.map(|(_, on, name)| (on, name))
 }
 
+/// What a click at a spot on the railways does for a line's stations
+/// (the Transit panel's step 2).
+#[derive(Clone, Debug, PartialEq)]
+pub enum StationClick {
+    /// It's on a station's platforms: the line calls there.
+    At(crate::rail::station::StationOn),
+    /// A new Station fits there, `along` the railway `railway` (units).
+    New {
+        railway: InstanceId,
+        along: f64,
+        footprint: crate::rail::station::Footprint,
+    },
+    /// No station fits there, and why.
+    Blocked(crate::rail::station::TooClose),
+}
+
+/// What a click at `p` (units) does: the station there, else a new one
+/// on the railway nearest within [`STOP_REACH`], or why none fits. None
+/// when no railway is that near.
+pub fn station_click(world: &World, p: DVec3) -> Option<StationClick> {
+    use crate::rail::station::{railway_near, station_footprint, stations_on};
+    let (railway, line, along) = railway_near(world, None, p)?;
+    if line.nearest(p).1 > STOP_REACH {
+        return None;
+    }
+    if let Some(station) = stations_on(world, railway)
+        .into_iter()
+        .find(|s| along >= s.from && along <= s.to)
+    {
+        return Some(StationClick::At(station));
+    }
+    Some(match station_footprint(world, railway, along) {
+        Ok(footprint) => StationClick::New {
+            railway,
+            along,
+            footprint,
+        },
+        Err(why) => StationClick::Blocked(why),
+    })
+}
+
 /// The route of the TransitLine `line`, its stops' names and places, and
 /// what's wrong with it, in words its maker reads.
 pub fn line_route(world: &World, line: InstanceId) -> LineRoute {
