@@ -57,7 +57,7 @@ const MOVES: &[Move] = &[
 
 /// The sparring partner, as the sample makes it, standing still facing the
 /// player until a script makes it fight.
-const PARTNER: &str = r#"
+const PARTNER: &str = r##"
 local PlayerSetup = game:GetService("PlayerSetup")
 local HttpService = game:GetService("HttpService")
 local model = PlayerSetup:WaitForChild("StarterCharacter"):Clone()
@@ -94,7 +94,7 @@ controller.MoveDirection = Vector3.new(0, 0, 1)
 task.delay(0.3, function()
     controller.MoveDirection = Vector3.new(0, 0, 0)
 end)
-"#;
+"##;
 
 fn run(app: &mut App, name: &str, source: &str) {
     let world = &mut app.sim.world;
