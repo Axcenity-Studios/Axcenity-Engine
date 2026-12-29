@@ -134,14 +134,15 @@ fn upright_steering_wheel(vehicle: &Vehicle) -> (Mesh, f64) {
 
 /// `mesh` as glTF objects in units: one object named `name` with a
 /// primitive per look, and an object `<name>_COL<n>` per convex piece it
-/// collides as (only the corners of a piece are read).
-fn objects(mesh: &Mesh, name: &str) -> Vec<(String, Vec<Primitive>)> {
+/// collides as (only the corners of a piece are read). Untextured, the
+/// mapped looks are plain colours.
+fn objects(mesh: &Mesh, name: &str, textured: bool) -> Vec<(String, Vec<Primitive>)> {
     let mut primitives = Vec::new();
     let mut pieces = Vec::new();
     for (look, body) in &mesh.bodies {
         let mut material = look.material(PAINT_BASE, UPHOLSTERY);
         let mut uvs = body.uvs.clone();
-        if let Some((_, per_metre)) = maps_of(*look) {
+        if let Some((_, per_metre)) = maps_of(*look).filter(|_| textured) {
             // Mapped in metres along the way each face faces, so a map's
             // threads and grain are their real size everywhere.
             uvs = body
@@ -187,17 +188,31 @@ fn objects(mesh: &Mesh, name: &str) -> Vec<(String, Vec<Primitive>)> {
 
 /// The vehicle's model files, by name ([`BODY_FILE`], [`WHEEL_FILE`],
 /// [`STEERING_FILE`]): `.glb` bytes, each centred on its middle (the
-/// wheel on its axle).
+/// wheel on its axle). The cabin's maps are read from
+/// [`TEXTURES_FOLDER`] beside them ([`texture_files`]).
 pub fn files(vehicle: &Vehicle) -> Vec<(String, Vec<u8>)> {
+    files_with(vehicle, true)
+}
+
+/// [`files`] with no cabin maps, its looks in plain colours: for a
+/// vehicle kept only in memory, where there's no folder for the maps
+/// beside its models (a transit line's buses, when the project has no
+/// City Bus of its own).
+pub fn plain_files(vehicle: &Vehicle) -> Vec<(String, Vec<u8>)> {
+    files_with(vehicle, false)
+}
+
+fn files_with(vehicle: &Vehicle, textured: bool) -> Vec<(String, Vec<u8>)> {
     let (body_middle, _) = bounds(&vehicle.body);
     let (steering, _) = upright_steering_wheel(vehicle);
     let (steering_middle, _) = bounds(&steering);
     let maps: Vec<(String, MaterialMaps)> = TEXTURED
         .iter()
+        .filter(|_| textured)
         .filter_map(|(look, _, _)| Some((look.name().to_owned(), maps_of(*look)?.0)))
         .collect();
     let glb = |mesh: &Mesh, name: &str| {
-        axcenity_mesh_edit::write_objects_glb(&objects(mesh, name), &maps)
+        axcenity_mesh_edit::write_objects_glb(&objects(mesh, name, textured), &maps)
     };
     let mut files = vec![
         (

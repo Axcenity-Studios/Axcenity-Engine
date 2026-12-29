@@ -139,6 +139,16 @@ fn a_bus_line_makes_city_buses_posed_by_the_line_with_its_headsigns() {
             );
         }
         assert!(world.find_first_child(body, "BusSpeaker").is_some());
+        // Every part's model loads, kept only in memory: none needs a
+        // file beside it, as the cabin's maps would.
+        for part in world.all_below(bus, |c| c == ClassName::MeshPart) {
+            let id = mesh(&world, part);
+            assert_eq!(
+                assets.request_model(&id).wait(),
+                axcenity_assets::LoadStatus::Ready,
+                "{id}"
+            );
+        }
     }
     // Made again, as many.
     generators.update(&mut world, &assets);

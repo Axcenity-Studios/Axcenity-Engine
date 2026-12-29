@@ -68,7 +68,8 @@ fn bus_folder(assets: &Assets) -> &'static str {
     if assets.read_file(&body).is_ok() {
         return PROJECT_FOLDER;
     }
-    for (name, bytes) in vehicles::place::files(city_bus()) {
+    // In memory there's no folder for the cabin's maps beside the models.
+    for (name, bytes) in vehicles::place::plain_files(city_bus()) {
         let path = format!("{MADE_FOLDER}/{name}");
         if assets.insert_model_file(&path, bytes.clone()).is_err() {
             // Its script, beside the models.
