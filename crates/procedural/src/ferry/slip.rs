@@ -28,7 +28,7 @@ const GIRDER: f64 = 1.1;
 const TIP_GIRDER: f64 = 0.45;
 /// The apron at its tip, the steepest the ramp may lie and the walkway's
 /// width.
-const APRON: f64 = 2.2;
+pub const APRON: f64 = 2.2;
 const STEEPEST: f64 = 1.0 / 8.0;
 const WALKWAY: f64 = 1.8;
 /// How high the lifting frame's towers stand over the quay.
@@ -554,10 +554,104 @@ pub fn ferry_slip(water_below: f64) -> Fixture {
     add("SlipLaneLines", paint, Material::SmoothPlastic, PAINT);
     add("SlipStripesYellow", yellow, Material::SmoothPlastic, YELLOW);
     add("SlipStripesBlack", black, Material::SmoothPlastic, BLACK);
+    // What's solid of it, so people and vehicles go from the quay down
+    // the ramp and over the apron onto a ferry's car deck: pieces only.
+    let solids = solids(drop, water, tower_z, tower_x);
+    parts.push(Part {
+        collides: true,
+        ..Part::new(
+            "SlipSolid",
+            Body {
+                pieces: solids,
+                ..Body::default()
+            },
+            Material::Concrete,
+            CONCRETE,
+        )
+    });
     Fixture {
         parts,
         ..Fixture::default()
     }
+}
+
+/// The slip's solid pieces (units, its own space): its paved approach,
+/// its ramp's deck from the quay to the tip `drop` under it (reaching
+/// back under the hinge to the paving), the curbs along it, its walkway,
+/// the apron lying on a ferry's deck, and each tower standing from the
+/// `water` at `tower_x`, `tower_z` either side.
+fn solids(drop: f64, water: f64, tower_z: f64, tower_x: f64) -> super::solid::Pieces {
+    use super::solid::{cuboid, hull};
+    let mut pieces = super::solid::Pieces::new();
+    let half = RAMP_WIDTH / 2.0;
+    cuboid(
+        &mut pieces,
+        DVec3::new(-APPROACH, -0.3, -tower_z - APRON_WIDE),
+        DVec3::new(-0.5, 0.05, tower_z + APRON_WIDE),
+    );
+    // A slab from `a` to `b` along the ramp (its top's ends, along and
+    // up), `wide` across about `z`, `deep` under its top.
+    let slab = |pieces: &mut super::solid::Pieces,
+                a: (f64, f64),
+                b: (f64, f64),
+                z: f64,
+                wide: f64,
+                deep: f64| {
+        hull(
+            pieces,
+            [a, b].into_iter().flat_map(|(x, y)| {
+                [-1.0, 1.0].into_iter().flat_map(move |s| {
+                    [
+                        DVec3::new(x, y, z + s * wide / 2.0),
+                        DVec3::new(x, y - deep, z + s * wide / 2.0),
+                    ]
+                })
+            }),
+        );
+    };
+    slab(
+        &mut pieces,
+        (-0.5, 0.0),
+        (RAMP_LENGTH, -drop),
+        0.0,
+        RAMP_WIDTH + 0.6,
+        DECK,
+    );
+    for z in [-half - 0.2, half + 0.2] {
+        slab(
+            &mut pieces,
+            (0.0, 0.24),
+            (RAMP_LENGTH, -drop + 0.24),
+            z,
+            0.3,
+            0.24,
+        );
+    }
+    slab(
+        &mut pieces,
+        (-0.5, 0.0),
+        (RAMP_LENGTH, -drop),
+        half + 0.4 + WALKWAY / 2.0,
+        WALKWAY,
+        0.2,
+    );
+    slab(
+        &mut pieces,
+        (RAMP_LENGTH, -drop),
+        (RAMP_LENGTH + APRON, -drop - 0.12),
+        0.0,
+        RAMP_WIDTH - 0.4,
+        0.16,
+    );
+    let leg = TOWER_LEG + 0.2;
+    for s in [-1.0, 1.0] {
+        cuboid(
+            &mut pieces,
+            DVec3::new(tower_x - leg, water + 0.6, s * tower_z - leg),
+            DVec3::new(tower_x + leg, TOWER_TOP, s * tower_z + leg),
+        );
+    }
+    pieces
 }
 
 /// A round pile at (`x`, `z`) from `bottom` to `top`, metres.

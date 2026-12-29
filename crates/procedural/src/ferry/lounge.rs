@@ -17,10 +17,10 @@ use crate::street_kit::shapes;
 
 /// The walls' thickness, the window band (from how high to how high over
 /// the floor), the room's height, and each end's doorway: its width.
-const WALL: f64 = 0.15;
+pub(super) const WALL: f64 = 0.15;
 pub(super) const BAND: (f64, f64) = (0.9, 2.1);
 pub(super) const TWEEN: f64 = 2.6;
-const DOORWAY: f64 = 1.1;
+pub(super) const DOORWAY: f64 = 1.1;
 /// The aisle down the middle, end doorway to end doorway, and the way in
 /// from each end across the room.
 const AISLE: f64 = 1.4;

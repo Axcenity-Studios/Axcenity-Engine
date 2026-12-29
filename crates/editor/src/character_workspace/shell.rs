@@ -700,7 +700,15 @@ impl CharacterWorkspace {
                     let list = self.draw_list(moved);
                     self.other_canvas.paint(ui, left, render_state, &list);
                 }
-                ui.ctx().request_repaint();
+                // While the voice makes a line on the graphics card, the
+                // preview draws at 10 frames a second instead of every
+                // frame, leaving the card to the voice and the desktop.
+                if self.speech.making.is_some() && !self.speaking() {
+                    ui.ctx()
+                        .request_repaint_after(std::time::Duration::from_millis(100));
+                } else {
+                    ui.ctx().request_repaint();
+                }
             }
             None => {
                 for rect in left.into_iter().chain([right]) {

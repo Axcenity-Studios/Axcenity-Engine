@@ -13,7 +13,7 @@
 //! [`egui_dock`] does the docking. This module only says which panels exist,
 //! how they start out, and how the layout is saved between runs.
 
-use axcenity_locale::tr;
+use axcenity_locale::{tr, tr_ctx};
 use std::collections::HashMap;
 
 use eframe::egui;
@@ -114,6 +114,10 @@ pub enum Pane {
     /// as pictures, and the next road's options. Starts closed; the Draw
     /// Road tool opens it.
     Roads,
+    /// The Place panel (`app/place_browser.rs`): every piece that can be
+    /// placed, as pictures, by group, with a search box; a click arms one
+    /// to place in the Scene. Starts closed; Street kit opens it.
+    Place,
     /// The Lines panel (`app/transit_lines.rs`): metro, train and bus
     /// lines, the selected one's stops in order and how often it runs.
     /// Starts closed; Insert ▸ Transit Line and selecting a line open it.
@@ -218,6 +222,7 @@ impl Pane {
                 Pane::Levels,
                 Pane::Layers,
                 Pane::Tags,
+                Pane::Place,
                 Pane::Roads,
                 Pane::Lines,
                 Pane::Quantities,
@@ -306,6 +311,7 @@ impl Pane {
         Pane::PhysicsDrop,
         Pane::Section,
         Pane::LaneLines,
+        Pane::Place,
         Pane::Roads,
         Pane::Lines,
         Pane::Quantities,
@@ -372,6 +378,7 @@ impl Pane {
             Pane::Section => tr("Section"),
             Pane::LaneLines => tr("Lane Lines"),
             Pane::Roads => tr("Roads"),
+            Pane::Place => tr_ctx("panel", "Place"),
             Pane::Lines => tr("Transit"),
             Pane::Quantities => tr("Quantities"),
             Pane::Layers => tr("Layers"),
@@ -425,6 +432,7 @@ impl Pane {
             Pane::Section => icons::SCISSORS,
             Pane::LaneLines => icons::ROAD_HORIZON,
             Pane::Roads => icons::PATH,
+            Pane::Place => icons::SHAPES,
             Pane::Lines => icons::TRAIN,
             Pane::Quantities => icons::CALCULATOR,
             Pane::Layers => icons::STACK_SIMPLE,
@@ -721,6 +729,9 @@ impl Layout {
             Pane::Scene | Pane::Welcome => Some(Pane::Scene),
             Pane::Explorer => Some(Pane::Properties),
             Pane::Properties => Some(Pane::Explorer),
+            // A tab beside the Explorer, down the left: the pieces beside
+            // the place they go.
+            Pane::Place => Some(Pane::Explorer),
             Pane::Console | Pane::Toolbox => Some(Pane::Assets),
             Pane::Assets
             | Pane::Profiler
@@ -805,6 +816,7 @@ impl Layout {
                 | Pane::PhysicsDrop
                 | Pane::Section
                 | Pane::LaneLines
+                | Pane::Place
                 | Pane::Roads
                 | Pane::Lines
                 | Pane::Quantities

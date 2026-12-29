@@ -3802,6 +3802,11 @@ pub struct GrassLook {
     pub dead_brush: f32,
     /// The color of the flowers that aren't white or yellow.
     pub flower_color: [f32; 3],
+    /// Where it's mown to a lawn, whether the mower's passes show as
+    /// stripes of lighter and darker green, and which way they run
+    /// (degrees from the world's X axis toward Z).
+    pub mowing_stripes: bool,
+    pub stripe_angle: f32,
     /// The farthest it's drawn, in units.
     pub max_distance: f32,
     /// The same seed and ground give the same layout.
@@ -3833,6 +3838,8 @@ impl Default for GrassLook {
             seed_heads: 0.04,
             dead_brush: 0.04,
             flower_color: [0.55, 0.38, 0.72],
+            mowing_stripes: false,
+            stripe_angle: 0.0,
             max_distance: 200.0,
             seed: 1,
         }
