@@ -134,18 +134,19 @@ impl Drive {
     }
 }
 
-/// Flat ground 256 across round the origin, its terrain.
-fn ground(app: &mut EditorApp) -> InstanceId {
+/// Flat ground 400 across round the origin (2 units a sample), its
+/// terrain: room for a 100 m street beside the T.
+pub(super) fn ground(app: &mut EditorApp) -> InstanceId {
     let workspace = app.world.workspace();
     let terrain = app.world.create(ClassName::Terrain).unwrap();
     app.world.set_parent(terrain, Some(workspace)).unwrap();
     for (name, value) in [
         ("Position", Value::Vector3(Vector3::default())),
-        ("Size", Value::Vector3(Vector3::new(256.0, 100.0, 256.0))),
+        ("Size", Value::Vector3(Vector3::new(400.0, 100.0, 400.0))),
     ] {
         app.world.set_property(terrain, name, value).unwrap();
     }
-    let data = TerrainData::flat(129, 129, 0.05).unwrap();
+    let data = TerrainData::flat(201, 201, 0.05).unwrap();
     app.world.set_terrain(terrain, std::sync::Arc::new(data));
     let layer = app.world.create(ClassName::TerrainLayer).unwrap();
     app.world.set_name(layer, "Grass".to_owned()).unwrap();
@@ -523,4 +524,71 @@ fn a_road_is_edited_by_its_points_the_buttons_along_it_and_move_resize_and_turn(
     with_tool(&mut drive, &[path], Tool::Move, egui::Key::Num2);
     picture(&drive, "3-move-tool-on-the-street.png");
     handles_on_the_road(&mut drive, path, spline, &points);
+    with_tool(&mut drive, &[path], Tool::Select, egui::Key::Num1);
+    a_fresh_point_goes_where_it_is_pulled(&mut drive);
+}
+
+/// The coordinator's check (2026-12-29): on an ordinary 100 m street, a
+/// point just added by its plus and dragged 10 m sideways at once ends
+/// within half a metre of the mouse, the road bending smoothly to it.
+fn a_fresh_point_goes_where_it_is_pulled(drive: &mut Drive) {
+    use axcenity_core::units::UNITS_PER_METRE;
+    let metre = UNITS_PER_METRE as f32;
+    let (path, spline) = {
+        let mut app = drive.app.borrow_mut();
+        let terrain = app
+            .world
+            .all_below(app.world.workspace(), |class| class == ClassName::Terrain)[0];
+        let half = 50.0 * metre;
+        let line: Vec<Vec3> = [-half, half]
+            .iter()
+            .map(|&x| Vec3::new(x, ground_at(&app, terrain, x, -70.0), -70.0))
+            .collect();
+        let path = app.draw_road(PathPreset::Street, &line).expect("a road");
+        app.history.seal();
+        let spline = app.world.get(path).unwrap().parent().unwrap();
+        let target = Vec3::new(0.0, line[0].y, -80.0);
+        app.viewport
+            .look_at(target + Vec3::new(0.0, 230.0, 120.0), target);
+        app.select_from_viewport(Some(path));
+        (path, spline)
+    };
+    for _ in 0..20 {
+        drive.idle(1);
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    let plus = bar_button(drive, 0, crate::theme::icons::PLUS_CIRCLE);
+    drive.click(plus);
+    let points = crate::splines::points(&drive.app.borrow().world, spline);
+    assert_eq!(points.len(), 3, "a point was added in the middle");
+    let added = at(drive, points[1]);
+    assert!(added.x.abs() < 2.0, "{added}");
+    let mouse = added + Vec3::new(0.0, 0.0, -10.0 * metre);
+    let (from, to) = (drive.on_screen(added), drive.on_screen(mouse));
+    // Only what this drag says.
+    drive.app.borrow_mut().toasts = crate::toast::Toasts::default();
+    drive.drag(from, to);
+    picture(drive, "6-a-fresh-point-pulled-10-m.png");
+    let now = at(drive, points[1]);
+    let off = Vec3::new(now.x - mouse.x, 0.0, now.z - mouse.z).length() / metre;
+    assert!(
+        off < 0.5,
+        "{off} m from the mouse ({added} -> {now}); said: {:?}",
+        drive.app.borrow().toasts.texts()
+    );
+    assert!(
+        !drive
+            .app
+            .borrow()
+            .toasts
+            .texts()
+            .iter()
+            .any(|t| t.starts_with("The point stopped")),
+        "it didn't stop"
+    );
+    let app = &mut drive.app.borrow_mut();
+    app.undo();
+    app.undo();
+    assert_eq!(crate::splines::points(&app.world, spline).len(), 2);
+    app.select_from_viewport(Some(path));
 }

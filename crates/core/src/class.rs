@@ -3065,6 +3065,9 @@ impl ClassName {
                 // On, the curve runs straight from here to the next point,
                 // and bends away along that line at both ends.
                 ("Straight", Value::Bool(false)),
+                // How far the curve rounds out either side of an Auto
+                // point: its handles, times this (0.25 to 3).
+                ("Smoothing", Value::Number(1.0)),
             ],
             ClassName::Decal => vec![
                 // The picture, such as "assets/textures/logo.png". Its

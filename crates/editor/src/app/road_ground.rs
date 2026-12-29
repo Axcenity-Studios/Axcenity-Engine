@@ -287,9 +287,25 @@ impl EditorApp {
         });
     }
 
+    /// The held road drag's line with `point` where the world has it now,
+    /// for the Scene view: a bend too tight spreads along the road
+    /// (`road_reshape.rs` `spread`), so the point can go where it's pulled.
+    fn road_reshaping_spread(&mut self, point: InstanceId) {
+        self.viewport.road_reshaping = match self.road_drag.as_ref() {
+            Some(RoadDrag {
+                check: Some(check),
+                before,
+                ..
+            }) => check.spread(before, &mut self.world, point),
+            _ => None,
+        };
+    }
+
     /// The farthest place from where `point` was pressed toward where it
-    /// is now at which its road can still be built, found by halving; `None`
-    /// when that's less than half a unit from where it started.
+    /// is now at which its road can still be built, its bend spread as far
+    /// as it may be, found by halving; `None` when that's less than half a
+    /// unit from where it started. Found, the world is left with the point
+    /// there and that spread.
     fn farthest_fit(&mut self, drag: &RoadDrag, point: InstanceId) -> Option<Vector3> {
         let check = drag.check.as_ref()?;
         let at = |world: &World| world.get(point)?.property("Position")?.as_vector3();
@@ -308,7 +324,7 @@ impl EditorApp {
                 .world
                 .set_property(point, "Position", Value::Vector3(place(middle)));
             let ok = check
-                .reshaping(&self.world, point)
+                .spread(&drag.before, &mut self.world, point)
                 .is_none_or(|reshaping| reshaping.blocked.is_none());
             if ok {
                 fits = middle;
@@ -316,12 +332,14 @@ impl EditorApp {
                 blocked = middle;
             }
         }
-        let _ = self
-            .world
-            .set_property(point, "Position", Value::Vector3(to));
         let length =
             ((to.x - from.x).powi(2) + (to.y - from.y).powi(2) + (to.z - from.z).powi(2)).sqrt();
-        (fits * length >= 0.5).then(|| place(fits))
+        let fit = (fits * length >= 0.5).then(|| place(fits))?;
+        let _ = self
+            .world
+            .set_property(point, "Position", Value::Vector3(fit));
+        check.spread(&drag.before, &mut self.world, point);
+        Some(fit)
     }
 
     /// How high the road `path`'s `point` stands over the ground under it,
@@ -384,10 +402,7 @@ impl EditorApp {
         let _ = self
             .world
             .set_property(point, "Position", Value::Vector3(to));
-        self.viewport.road_reshaping = self
-            .road_drag
-            .as_ref()
-            .and_then(|drag| drag.check.as_ref()?.reshaping(&self.world, point));
+        self.road_reshaping_spread(point);
         true
     }
 
@@ -453,10 +468,7 @@ impl EditorApp {
                 .world
                 .set_property(point, "Position", Value::Vector3(to));
         }
-        self.viewport.road_reshaping = self
-            .road_drag
-            .as_ref()
-            .and_then(|drag| drag.check.as_ref()?.reshaping(&self.world, point));
+        self.road_reshaping_spread(point);
         true
     }
 
@@ -480,19 +492,16 @@ impl EditorApp {
             .and_then(|reshaping| reshaping.blocked)
         {
             match self.farthest_fit(&drag, point) {
-                Some(fit) => {
-                    let _ = self
-                        .world
-                        .set_property(point, "Position", Value::Vector3(fit));
+                Some(_) => {
                     self.toasts.warning(axcenity_locale::tr_args(
-                        "The point stopped where the road still fits: {why}",
+                        "The point stopped where the road still fits. {why}",
                         &[("why", &why.text())],
                     ));
                 }
                 None => {
                     self.world = drag.before;
                     self.toasts.warning(axcenity_locale::tr_args(
-                        "The point went back: {why}",
+                        "The point went back. {why}",
                         &[("why", &why.text())],
                     ));
                     return false;
