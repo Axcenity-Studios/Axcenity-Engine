@@ -1064,7 +1064,11 @@ mod tests {
     /// no elbow or knee goes past `anim`'s joint table, and no forearm
     /// turns about itself at the elbow (the thumbs up turned the left one
     /// 104 degrees there, a pinch in the skin), nor a shin at a straight
-    /// knee (the library's stance turned the right one 42 degrees).
+    /// knee (the library's stance turned the right one 42 degrees). The
+    /// run's slide too (its tucked knee bent 14 degrees off its hinge until
+    /// the thigh could turn further in deep bends, `DEEP`); `SlideEnd`
+    /// folds the knee 7 degrees past its fullest bend as it gets up, which
+    /// is the take's own fold, not its hinge.
     #[test]
     fn the_starter_takes_bend_elbows_and_knees_on_their_hinges() {
         use axcenity_anim::Side;
@@ -1106,6 +1110,8 @@ mod tests {
             "No",
             "Dance",
             "Interact",
+            "SlideStart",
+            "Slide",
         ] {
             let take = takes.iter().find(|take| take.name == name).unwrap();
             let bound = take.bind(rig);
