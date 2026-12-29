@@ -400,26 +400,38 @@ fn a_leaf_gives_back_no_more_light_than_reaches_it() {
         let pixels = draw(&device, &queue, &list, AmbientOcclusion::Off);
         green(&pixels, on_screen(&list, Vec3::new(3.7, 0.0, -6.0)), 1)
     };
-    let pale = Material {
-        base_color: [1.0; 3],
-        ..leaf(1.0)
+    let pale = |through: f32, color: f32| Material {
+        base_color: [color; 3],
+        ..leaf(through)
     };
-    let barely = Material {
-        base_color: [1.0; 3],
-        ..leaf(BARELY)
-    };
-    let white = Material {
+    let white = card(Material {
         base_color: [1.0; 3],
         roughness: 1.0,
         ..Material::default()
-    };
-    let (pale, barely, white) = (card(pale), card(barely), card(white));
-    eprintln!("a pale leaf {pale} (letting nothing through {barely}), a white card {white}");
-    assert!(
-        pale > barely,
-        "light comes through: {pale} against {barely}"
+    });
+    let (pale_through, pale_barely) = (card(pale(1.0, 1.0)), card(pale(BARELY, 1.0)));
+    eprintln!(
+        "a white leaf {pale_through} (letting nothing through {pale_barely}), a white card {white}"
     );
-    assert!(pale <= white * 1.03, "{pale} against {white}");
+    // Neither gives back more than a white card.
+    assert!(
+        pale_through <= white * 1.03,
+        "{pale_through} against {white}"
+    );
+    assert!(pale_barely <= white * 1.03, "{pale_barely} against {white}");
+    // A leaf that takes some of the light: what comes through adds to what
+    // it reflects. A white leaf takes none, so it gives back all of it
+    // either way: until 2026-12-28 this was asked of the white leaves, and
+    // passed only where the plant's tone (`leaf_tone`) came out dark,
+    // which hung on how the GPU works out a sine (0.84 of the white card
+    // here, 1.0 on Paul's PC, where the leaf letting light through gave
+    // back 0.99 and the other 1.01).
+    let (green_through, green_barely) = (card(pale(1.0, 0.6)), card(pale(BARELY, 0.6)));
+    eprintln!("a 0.6 leaf {green_through} (letting nothing through {green_barely})");
+    assert!(
+        green_through > green_barely * 1.05,
+        "light comes through: {green_through} against {green_barely}"
+    );
 }
 
 /// A wide grey floor and `things` on it, seen from 6 units off and 4 up.

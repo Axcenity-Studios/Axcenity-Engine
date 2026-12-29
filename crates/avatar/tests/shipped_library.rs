@@ -709,7 +709,9 @@ fn the_human_bases_hairstyles_follow_the_head_and_not_its_expressions() {
     let hair: Vec<_> = library
         .items
         .values()
-        .filter(|item| item.kind == ItemKind::Groom && item.bases.contains(&human.id))
+        .filter(|item| {
+            item.kind == ItemKind::Groom && item.bases.contains(&human.id) && item.slot == "hair"
+        })
         .collect();
     assert!(hair.len() >= 5, "{} hairstyles", hair.len());
     // The standard facial controls the base has shapes for.
@@ -790,6 +792,78 @@ fn the_human_bases_hairstyles_follow_the_head_and_not_its_expressions() {
                     "{id} {}",
                     variant.id
                 );
+            }
+        }
+    }
+}
+
+/// The human base's facial hair (`beards.py`): grooms in the Facial hair
+/// slot, our own and credited, with a picture, on the Hair shading model,
+/// and unlike a hairstyle bound to the face: it follows the mouth's and
+/// jaw's expressions as well as the head's shape, and every colour variant
+/// resolves on both body types.
+#[test]
+fn the_human_bases_facial_hair_follows_the_face_and_its_expressions() {
+    use axcenity_avatar::{ItemKind, ShadingModel, resolve};
+    let library = read();
+    let human = library.base("axcenity/human").expect("shipped");
+    let slot = human.slot("beard").expect("a Facial hair slot");
+    assert_eq!(slot.category, axcenity_avatar::Category::Hair);
+    let beards: Vec<_> = library
+        .items
+        .values()
+        .filter(|item| item.bases.contains(&human.id) && item.slot == "beard")
+        .collect();
+    let ids: Vec<&str> = beards.iter().map(|item| item.id.as_str()).collect();
+    assert_eq!(ids, ["axcenity/beard-short", "axcenity/moustache"]);
+    for item in beards {
+        let id = &item.id;
+        assert_eq!(item.kind, ItemKind::Groom, "{id}");
+        let groom = item.groom.as_ref().expect("a groom");
+        assert!(groom.mesh.is_some() && groom.strands.is_some(), "{id}");
+        let source = item.source.as_ref().expect("a credit");
+        assert_eq!(source.licence, "CC0-1.0", "{id}");
+        let picture = library
+            .path_of(id, item.thumbnail.as_deref().expect("a picture"))
+            .unwrap();
+        assert!(root().join(&picture).is_file(), "{picture}");
+        assert_eq!(item.materials[0].shading, ShadingModel::Hair, "{id}");
+        let axcenity_avatar::Fit::Shapes { follows } = &item.fit else {
+            panic!("{id}: fitted by its shapes");
+        };
+        for shape in ["Frame_Feminine", "Mouth_Smile_Left", "Mouth_Open"] {
+            assert!(
+                follows.contains(&shape.to_owned()),
+                "{id} doesn't follow {shape}"
+            );
+        }
+        assert!(item.variants.len() >= 2, "{id}: colours to pick");
+        for variant in &item.variants {
+            for frame in [0.0, 1.0] {
+                let mut character = Description::new("Beard", &human.id);
+                character.parameters.insert("frame".to_owned(), frame);
+                let mut worn = WornItem::new(id.clone());
+                worn.variant = Some(variant.id.clone());
+                character.items = vec![worn];
+                let problems = character.validate(&library);
+                assert!(
+                    problems.is_empty(),
+                    "{id} {}: {}",
+                    variant.id,
+                    lines(&problems)
+                );
+                let resolved = resolve(&library, &character).unwrap();
+                assert!(
+                    resolved.problems.is_empty(),
+                    "{id}: {:?}",
+                    resolved.problems
+                );
+                let part = resolved
+                    .parts
+                    .iter()
+                    .find(|part| part.item.as_deref() == Some(id.as_str()))
+                    .unwrap_or_else(|| panic!("{id} is worn"));
+                assert_eq!(part.slot.as_deref(), Some("beard"));
             }
         }
     }
@@ -1073,11 +1147,11 @@ fn the_human_bases_underwear_goes_under_its_clothes() {
         // A top's piece takes the top's place, a bottom's the bottom's.
         ("makehuman/female-casualsuit01-tshirt", true, false),
         ("makehuman/female-casualsuit01-jeans", false, true),
-        ("makehuman/jean-shorts", false, true),
+        ("makehuman/female-casualsuit02-shorts", false, true),
         ("makehuman/female-panties-01", false, true),
         ("makehuman/camisole-top", true, false),
         ("makehuman/crudefemaletshirt", true, false),
-        ("makehuman/stockings-white-l", true, true),
+        ("makehuman/crudehighsocks", true, true),
         ("makehuman/fedora", true, true),
     ] {
         assert_eq!(drawn(garment), (briefs, bandeau), "{garment}");
@@ -1312,4 +1386,60 @@ fn the_human_bases_body_has_parts_to_pick_and_clothes_follow_them() {
             assert!(body.is_empty(), "{} follows {body:?}", item.id);
         }
     }
+}
+
+/// The 14 garments taken out on 2026-12-26 (their meshes say AGPL3): a
+/// saved character that wore one opens in the nearest garment the library
+/// still has, the cargo pants as the wool trousers, the jean shorts as the
+/// faded ones and any stockings as the high socks. The arm sleeves have
+/// nothing near enough and stay as they were, an item the library lacks,
+/// which its check lists, so the character opens without them.
+#[test]
+fn a_character_in_a_removed_garment_opens_in_its_stand_in() {
+    let library = read();
+    let worn = |ids: &[&str]| {
+        let mut character = Description::new("Ada", "axcenity/human");
+        character.items = ids.iter().map(|id| WornItem::new(*id)).collect();
+        assert!(library.replace_items(&mut character), "{ids:?}");
+        character
+            .items
+            .iter()
+            .map(|w| w.id.clone())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(worn(&["makehuman/cargo-pants"]), ["makehuman/pants-wool"]);
+    assert_eq!(
+        worn(&["makehuman/jean-shorts"]),
+        ["makehuman/female-casualsuit02-shorts"]
+    );
+    for size in [
+        "fishnet-large",
+        "fishnet-medium",
+        "fishnet-small",
+        "white-l",
+        "white-m",
+        "white-s",
+    ] {
+        assert_eq!(
+            worn(&[
+                &format!("makehuman/stockings-{size}"),
+                "makehuman/armsleeve-white-m"
+            ]),
+            ["makehuman/crudehighsocks", "makehuman/armsleeve-white-m"],
+            "{size}"
+        );
+    }
+    let mut sleeves = Description::new("Ada", "axcenity/human");
+    sleeves
+        .items
+        .push(WornItem::new("makehuman/armsleeve-white-m"));
+    assert!(!library.replace_items(&mut sleeves));
+    assert!(
+        sleeves
+            .validate(&library)
+            .iter()
+            .any(|p| p.message.contains("makehuman/armsleeve-white-m")),
+        "{}",
+        lines(&sleeves.validate(&library))
+    );
 }

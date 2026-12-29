@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "gameplay"
+title = "Players can fight each other online: blows land where you saw them, and staggers reach the one struck"
+details = "In a game with a server, a joined player's punches are judged where their screen showed the other player, the same lag compensation their gun's shots get, so a jab at someone walking past lands even on a slow connection. What a fight does to a player's character, slowing while attacking or blocking, the lunge at a target, a stagger or a knockdown's push and the camera's jolt, now happens on that player's own screen, which moves their character; before, a heavy blow hurt them but didn't stagger them. The server's movement check lets a lunge or a knockback go faster than walking for as long as it lasts."
+features = ["gameplay.framework", "networking.multiplayer", "networking.lag-compensation"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

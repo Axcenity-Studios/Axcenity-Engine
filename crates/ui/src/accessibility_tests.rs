@@ -298,6 +298,7 @@ fn navigation_reads_each_controls_accessible_name_in_the_tab_order() {
             text_scale: 2.0,
             high_contrast: true,
             reduced_motion: true,
+            ..UiSettings::default()
         }
     });
     ui.navigate(&world, NavKey::Next).apply(&mut world);

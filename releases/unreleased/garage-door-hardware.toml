@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "editor"
+title = "Garage doors show their hardware inside"
+details = "Inside a garage, a sectional door now shows what a real one has: hinges across each joint between its sections, white rollers running in steel channel tracks, strips hanging the tracks from the ceiling, the torsion spring wound on its shaft with a cable drum at each end, and the lift cables down to the bottom of the door. They all move with the door as it opens."
+features = ["editor.floor-plans"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

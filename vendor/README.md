@@ -200,3 +200,16 @@ Drop this copy once `eframe` builds on accesskit_macos 0.27.2 or later
 (egui 0.37 builds on accesskit_winit 0.34, which takes 0.27). Until then,
 compare `src/subclass.rs` with the newest 0.27 release's, and check that it
 still builds: `cargo check -p accesskit_macos --target aarch64-apple-darwin`.
+
+## tract-tflite 0.23.12 (face capture)
+
+The release as published on crates.io (`.cargo_vcs_info.json` names its
+upstream commit; MIT OR Apache-2.0, `LICENSE-MIT` and `LICENSE-APACHE` from
+https://github.com/sonos/tract at that commit), with one change:
+
+- `src/ops/array.rs`: a `STRIDED_SLICE` with `shrink_axis_mask` set is
+  read instead of refused. tract-core's `StridedSlice` already drops the
+  shrunk axes; only the check was too strict. Google's face blendshapes
+  model (`face_blendshapes.tflite` in `face_landmarker.task`, which
+  `crates/facecap` downloads) slices that way, so the face weights didn't
+  load without it.

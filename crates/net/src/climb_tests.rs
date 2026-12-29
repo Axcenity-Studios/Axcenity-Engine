@@ -4,7 +4,7 @@
 //! (`CharacterAuthority` Client: the server lets a character beside a
 //! ladder be held up) and with the server moving it (Server, predicted).
 //! Parts 2 and 3: mantles and ledge hangs, wall jumps and slope slides,
-//! the same way.
+//! the same way; and (2026-12-29) a slide from a run and a vault at one.
 
 use std::time::Duration;
 
@@ -390,5 +390,116 @@ fn a_wall_jump_and_a_slope_slide_pass_without_flags_or_corrections_with_either_a
             "{authority}: {after:?}"
         );
         clean(&server, &players, &format!("{authority} slide"));
+    }
+}
+
+#[test]
+fn a_slide_from_a_run_passes_without_flags_or_corrections_with_either_authority() {
+    let conditions = Conditions {
+        latency: Duration::from_millis(75),
+        jitter: Duration::from_millis(10),
+        loss: 0.02,
+    };
+    for (make, authority) in [
+        (spawn_arena as fn() -> World, "Client"),
+        (server_arena as fn() -> World, "Server"),
+    ] {
+        let (mut server, mut players) = game_with(make, 1, conditions);
+        let me = players[0].scripts.local_player().unwrap();
+        frames(&mut server, &mut players, 30, &[]);
+        turn_on(&mut server, me, "RunSlide");
+        let character = server.character(me).unwrap();
+        let controller = crate::ownership::controller_of(&server.world, character).unwrap();
+        for (name, value) in [("WalkSpeed", 8.0), ("RunSpeed", 20.0)] {
+            server
+                .world
+                .set_property(controller, name, Value::Number(value))
+                .unwrap();
+        }
+        frames(&mut server, &mut players, 30, &[]);
+        // A crouched walk first: the root comes down, the feet don't.
+        let crouched = MoveInput {
+            crouch: true,
+            ..forward()
+        };
+        frames(&mut server, &mut players, 60, &[crouched]);
+        frames(&mut server, &mut players, 30, &[]);
+        clean(&server, &players, &format!("{authority} crouched walk"));
+        let run = MoveInput {
+            run: true,
+            ..forward()
+        };
+        frames(&mut server, &mut players, 40, &[run]);
+        let slide = MoveInput {
+            crouch: true,
+            ..run
+        };
+        frames(&mut server, &mut players, 1, &[slide]);
+        // Run and Crouch let go of: it slides on, faster than its walk.
+        let mut slid = 0;
+        for _ in 0..60 {
+            frames(&mut server, &mut players, 1, &[forward()]);
+            let character = players[0].character(me).unwrap();
+            let controller = crate::ownership::controller_of(&players[0].world, character).unwrap();
+            slid += usize::from(players[0].characters.run_sliding(controller));
+        }
+        frames(&mut server, &mut players, 60, &[]);
+        assert!(slid > 30, "{authority}: slid {slid} frames");
+        clean(&server, &players, &format!("{authority} slide from a run"));
+    }
+}
+
+/// A vault over a thin wall at a run (2026-12-29): the course rises less
+/// than a jump and goes no faster than the run, so the server takes it.
+#[test]
+fn a_vault_at_a_run_passes_without_flags_or_corrections_with_either_authority() {
+    let conditions = Conditions {
+        latency: Duration::from_millis(75),
+        jitter: Duration::from_millis(10),
+        loss: 0.02,
+    };
+    for (make, authority) in [
+        (spawn_arena as fn() -> World, "Client"),
+        (server_arena as fn() -> World, "Server"),
+    ] {
+        let (mut server, mut players) = game_with(make, 1, conditions);
+        let me = players[0].scripts.local_player().unwrap();
+        frames(&mut server, &mut players, 30, &[]);
+        let character = server.character(me).unwrap();
+        let controller = crate::ownership::controller_of(&server.world, character).unwrap();
+        for (name, value) in [
+            ("WalkSpeed", 8.0),
+            ("RunSpeed", 20.0),
+            ("MantleHeight", 4.0),
+        ] {
+            server
+                .world
+                .set_property(controller, name, Value::Number(value))
+                .unwrap();
+        }
+        let start = server.character_at(me).unwrap();
+        let face = start.z - 24.0;
+        block(
+            &mut server.world,
+            Vector3::new(40.0, 2.4, 0.6),
+            Vector3::new(start.x, 1.2, face - 0.3),
+        );
+        frames(&mut server, &mut players, 30, &[]);
+        let run = MoveInput {
+            run: true,
+            ..forward()
+        };
+        let mut vaulted = 0;
+        for _ in 0..120 {
+            frames(&mut server, &mut players, 1, &[run]);
+            let character = players[0].character(me).unwrap();
+            let controller = crate::ownership::controller_of(&players[0].world, character).unwrap();
+            vaulted += usize::from(players[0].characters.vaulting(controller));
+        }
+        frames(&mut server, &mut players, 60, &[]);
+        assert!(vaulted > 30, "{authority}: vaulted {vaulted} frames");
+        let over = server.character_at(me).unwrap();
+        assert!(over.z < face - 5.0, "{authority}: {over:?}");
+        clean(&server, &players, &format!("{authority} vault"));
     }
 }

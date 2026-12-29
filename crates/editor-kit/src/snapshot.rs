@@ -172,6 +172,11 @@ impl Recorder {
         self.last = Some(output);
     }
 
+    /// The context the frames are drawn with, to read its input state.
+    pub fn ctx(&self) -> &egui::Context {
+        &self.ctx
+    }
+
     /// Draws `count` frames with no input.
     pub fn idle(&mut self, count: usize, show: &mut impl FnMut(&mut egui::Ui, &RenderState)) {
         for _ in 0..count {

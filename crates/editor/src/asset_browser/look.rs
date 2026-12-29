@@ -24,6 +24,7 @@ use axcenity_core::{ClassName, Color3, InstanceId, PartType, Value, Vector3, Wor
 use axcenity_editor_tools::object_viewer::{DrawnFit, ObjectViewer};
 use axcenity_locale::{tr, tr_args};
 use axcenity_render::TextureRenderer;
+use axcenity_render::glam::Vec3;
 use eframe::egui;
 use eframe::egui_wgpu::RenderState;
 
@@ -41,10 +42,31 @@ pub fn in_3d(kind: AssetKind) -> bool {
     )
 }
 
+/// The path a street kit piece (`axcenity_procedural::street_kit::KIT`)
+/// is shown by, after this: `street:FireHydrant`. It's a built-in piece,
+/// as a built-in prop is (an empty source folder, [`AssetKind::Prop`]),
+/// so its tile picture and live view come the same way (the Place panel,
+/// `app/place_browser.rs`).
+pub const STREET_PIECE: &str = "street:";
+
+/// The path the street kit piece `name` is shown by ([`STREET_PIECE`]).
+pub fn street_piece_path(name: &str) -> String {
+    format!("{STREET_PIECE}{name}")
+}
+
 /// An asset alone in a world of its own.
 pub enum Subject {
     /// Instances: the world, and the one holding them (in its Workspace).
     Instances(Box<World>, InstanceId),
+    /// Instances a generator made (a street kit piece's pieces), and the
+    /// generators that made them: their models stay in the assets they
+    /// were made with only while it's kept.
+    Made(
+        Box<World>,
+        InstanceId,
+        // Only kept (never read): dropped, it takes its models with it.
+        #[allow(dead_code)] Box<axcenity_procedural::Generators>,
+    ),
     /// A model file (its `MeshId`), shown as one MeshPart.
     Model(String, Arc<Model>),
 }
@@ -53,9 +75,33 @@ impl Subject {
     /// Puts it on show in `viewer`, framed. False if it has no part to see.
     pub fn show_in(&self, viewer: &mut ObjectViewer) -> bool {
         match self {
-            Subject::Instances(world, id) => viewer.show_instance(world, *id),
+            Subject::Instances(world, id) | Subject::Made(world, id, _) => {
+                viewer.show_instance(world, *id)
+            }
             Subject::Model(path, model) => viewer.show_model(path, model),
         }
+    }
+
+    /// The part of it a tile picture frames, low and high corners, when
+    /// not all of it: a utility pole's top (its crossarm, insulators and
+    /// any transformer), since a whole pole is a thin stick at tile size,
+    /// the same for every kind. Its live view still shows all of it.
+    pub fn picture_box(&self) -> Option<(Vec3, Vec3)> {
+        let Subject::Made(world, id, _) = self else {
+            return None;
+        };
+        let Some(Value::String(piece)) = world.get(*id)?.property("Piece") else {
+            return None;
+        };
+        let fixture = axcenity_procedural::street_kit::make(piece)?;
+        if fixture.points.is_empty() {
+            return None;
+        }
+        let model = fixture.model()?;
+        let (center, size) = (Vec3::from(model.center), Vec3::from(model.size));
+        let (low, high) = (center - size / 2.0, center + size / 2.0);
+        let side = (size.x.max(size.z) * 1.5).min(size.y);
+        Some((low.with_y(high.y - side), high))
     }
 }
 
@@ -76,6 +122,9 @@ pub enum Found {
 pub fn subject(kind: AssetKind, path: &str, assets: &Assets, wait: bool) -> Found {
     let name = path.rsplit('/').next().unwrap_or(path);
     match kind {
+        AssetKind::Prop if path.starts_with(STREET_PIECE) => {
+            street_piece(&path[STREET_PIECE.len()..], assets)
+        }
         AssetKind::Prop => match PROPS.iter().find(|prop| prop.name == path) {
             Some(prop) => prefab(prop.prefab, prop.name),
             None => Found::Failed(tr_args(
@@ -121,6 +170,45 @@ pub fn subject(kind: AssetKind, path: &str, assets: &Assets, wait: bool) -> Foun
         }
         _ => Found::Failed(tr("It has no 3D look.").to_owned()),
     }
+}
+
+/// The street kit piece `piece` standing alone at its real size, its foot
+/// at the middle of the world, made by generators of its own with `assets`.
+fn street_piece(piece: &str, assets: &Assets) -> Found {
+    use axcenity_procedural::street_kit;
+    let Some(model) = street_kit::make(piece).and_then(|fixture| fixture.model()) else {
+        return Found::Failed(tr_args(
+            "There's no street piece called {name}.",
+            &[("name", &piece)],
+        ));
+    };
+    let mut world = World::new();
+    let id = world
+        .create(ClassName::StreetFixture)
+        .expect("not a service");
+    let [x, y, z] = model.center;
+    let [w, h, d] = model.size;
+    for (property, value) in [
+        ("Piece", Value::String(piece.to_owned())),
+        ("Position", Value::Vector3(Vector3::new(x, y, z))),
+        ("Size", Value::Vector3(Vector3::new(w, h, d))),
+    ] {
+        let _ = world.set_property(id, property, value);
+    }
+    let _ = world.set_name(id, piece);
+    let workspace = world.workspace();
+    let _ = world.set_parent(id, Some(workspace));
+    let mut generators = Box::new(axcenity_procedural::Generators::default());
+    let problems = generators.make_only(&mut world, assets, id);
+    if axcenity_core::spline::made_children(&world, id).is_empty() {
+        return Found::Failed(
+            problems
+                .into_iter()
+                .next()
+                .unwrap_or_else(|| tr("It has no part to look at.").to_owned()),
+        );
+    }
+    Found::Ready(Subject::Made(Box::new(world), id, generators))
 }
 
 /// Prefab file `text`, its Instances in a Model named `name`.
@@ -174,6 +262,9 @@ pub struct Look {
     /// Where the shown asset's tile picture found it (`Pictures::fit`):
     /// the first view comes in on it as the picture did.
     fit: Option<DrawnFit>,
+    /// The asset on show, kept while it is: a street piece's models are
+    /// in [`Self::assets`] only while the generators that made them are.
+    kept: Option<Subject>,
 }
 
 impl Default for Look {
@@ -188,6 +279,7 @@ impl Default for Look {
             quick: None,
             turned: None,
             fit: None,
+            kept: None,
         }
     }
 }
@@ -234,6 +326,7 @@ impl Look {
             self.renderer = None;
         }
         if self.shown.as_ref() != Some(asset) {
+            self.kept = None;
             // Its source's assets, fresh, so the last asset's files go.
             self.assets = if asset.root.as_os_str().is_empty() {
                 Assets::new(Path::new("no project"))
@@ -254,6 +347,7 @@ impl Look {
                 Found::Ready(subject) => {
                     if subject.show_in(&mut self.viewer) {
                         self.viewer.set_drawn_fit(self.fit.clone());
+                        self.kept = Some(subject);
                         State::Ready
                     } else {
                         State::Failed(tr("It has no part to look at.").to_owned())

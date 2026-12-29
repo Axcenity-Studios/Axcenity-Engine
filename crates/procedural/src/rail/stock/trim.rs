@@ -16,6 +16,7 @@ const GLASS: Color3 = Color3::new(0.3, 0.36, 0.38);
 const DARK_GLASS: Color3 = Color3::new(0.05, 0.07, 0.08);
 const TRIM: Color3 = Color3::new(0.08, 0.08, 0.09);
 const DOORS: Color3 = Color3::new(0.84, 0.85, 0.86);
+const DOOR_INSIDES: Color3 = Color3::new(0.76, 0.76, 0.74);
 const LINE: Color3 = Color3::new(0.9, 0.45, 0.08);
 const SKIRT: Color3 = Color3::new(0.22, 0.22, 0.23);
 const RUBBER: Color3 = Color3::new(0.06, 0.06, 0.06);
@@ -139,7 +140,7 @@ pub fn side_windows() -> Vec<(f64, f64)> {
     let mut windows = vec![(-(half - 1.6) - 0.4, -(half - 1.6) + 0.4)];
     windows.extend((0..7).map(|k| {
         let x = -3.0 * pitch + k as f64 * pitch;
-        (x - 0.81, x + 0.81)
+        (x - 0.9, x + 0.9)
     }));
     windows.push((half - 1.67 - 0.4, half - 1.67 + 0.4));
     windows
@@ -440,16 +441,43 @@ pub fn dress(cab: bool) -> Vec<Part> {
 pub const LEAF_HALF: f64 = DOOR_HALF / 2.0;
 
 /// One leaf of a sliding plug door, shut, on the car's +Z side with its
-/// middle at X = 0: a panel following the side's lean, a dark window in
+/// middle at X = 0: a panel following the side's lean, a clear window in
 /// a black frame, and a rubber edge down each side where it meets the
 /// other leaf or the doorway. It collides, so a shut door shuts its
 /// doorway. Every leaf is this one moved (and turned half round for the
 /// car's other side).
 pub fn door_leaf() -> Vec<Part> {
-    let (mut panel, mut dark, mut rubber) = (Body::default(), Body::default(), Body::default());
+    let (mut panel, mut glass, mut rubber) = (Body::default(), Body::default(), Body::default());
     let x = (-LEAF_HALF, LEAF_HALF);
     let y = (DOOR_BOTTOM, DOOR_TOP);
-    side_panel_on(&mut panel, x, y, LEAF_PROUD, &[1.0]);
+    // The window, (along, up) from and to, and its rubber round it.
+    let (w0, w1, h0, h1) = (-0.2, 0.2, 2.05, 2.8);
+    let (f0, f1, g0, g1) = (w0 - 0.04, w1 + 0.04, h0 - 0.04, h1 + 0.04);
+    // The leaf's panel round the window's rubber, and its window clear
+    // glass so riders see out through it.
+    for (a, b) in [
+        ((x.0, y.0), (x.1, g0)),
+        ((x.0, g1), (x.1, y.1)),
+        ((x.0, g0), (f0, g1)),
+        ((f1, g0), (x.1, g1)),
+    ] {
+        side_panel_on(&mut panel, (a.0, b.0), (a.1, b.1), LEAF_PROUD, &[1.0]);
+    }
+    for (a, b) in [
+        ((f0, g0), (f1, h0)),
+        ((f0, h1), (f1, g1)),
+        ((f0, h0), (w0, h1)),
+        ((w1, h0), (f1, h1)),
+    ] {
+        side_panel_on(
+            &mut rubber,
+            (a.0, b.0),
+            (a.1, b.1),
+            LEAF_PROUD + 0.007,
+            &[1.0],
+        );
+    }
+    side_panel_on(&mut glass, (w0, w1), (h0, h1), LEAF_PROUD - 0.004, &[1.0]);
     side_panel_on(
         &mut rubber,
         (x.0, x.0 + 0.014),
@@ -464,20 +492,6 @@ pub fn door_leaf() -> Vec<Part> {
         LEAF_PROUD + 0.005,
         &[1.0],
     );
-    side_panel_on(
-        &mut rubber,
-        (-0.24, 0.24),
-        (2.01, 2.84),
-        LEAF_PROUD + 0.007,
-        &[1.0],
-    );
-    side_panel_on(
-        &mut dark,
-        (-0.2, 0.2),
-        (2.05, 2.8),
-        LEAF_PROUD + 0.013,
-        &[1.0],
-    );
     // A grab handle by its inner edge.
     side_panel_on(
         &mut rubber,
@@ -485,6 +499,37 @@ pub fn door_leaf() -> Vec<Part> {
         (1.55, 1.85),
         LEAF_PROUD + 0.02,
         &[1.0],
+    );
+    // Its inside: a pale panel round the window, a reveal from it out to
+    // the glass, and a handle.
+    let mut inside = Body::default();
+    let (z0, z1) = (side_at(WAIST) - 0.115, side_at(WAIST) - 0.11);
+    for (a, b) in [
+        ([x.0, y.0], [x.1, h0]),
+        ([x.0, h1], [x.1, y.1]),
+        ([x.0, h0], [w0, h1]),
+        ([w1, h0], [x.1, h1]),
+    ] {
+        shapes::add(
+            &mut inside,
+            shapes::mbox([a[0], a[1], z0], [b[0], b[1], z1], 0.0, false),
+        );
+    }
+    let out = side_at(WAIST) - 0.02;
+    for (a, b) in [
+        ([w0, h0 - 0.01], [w1, h0]),
+        ([w0, h1], [w1, h1 + 0.01]),
+        ([w0 - 0.01, h0 - 0.01], [w0, h1 + 0.01]),
+        ([w1, h0 - 0.01], [w1 + 0.01, h1 + 0.01]),
+    ] {
+        shapes::add(
+            &mut inside,
+            shapes::mbox([a[0], a[1], z1], [b[0], b[1], out], 0.0, false),
+        );
+    }
+    shapes::add(
+        &mut rubber,
+        shapes::mbox([-0.27, 1.55, z0 - 0.03], [-0.25, 1.85, z0], 0.005, false),
     );
     let mut solid = Body::default();
     solid.pieces.extend(
@@ -498,8 +543,14 @@ pub fn door_leaf() -> Vec<Part> {
     );
     vec![
         Part::new("CarDoors", panel, Material::SmoothPlastic, DOORS),
-        Part::new("CarDoorGlass", dark, Material::SmoothPlastic, DARK_GLASS),
+        Part::new("CarDoorGlass", glass, Material::Glass, GLASS),
         Part::new("CarDoorRubber", rubber, Material::Rubber, RUBBER),
+        Part::new(
+            "CarDoorInsides",
+            inside,
+            Material::SmoothPlastic,
+            DOOR_INSIDES,
+        ),
         Part::new("CarDoorLeaf", solid, Material::SmoothPlastic, DOORS).colliding(),
     ]
 }

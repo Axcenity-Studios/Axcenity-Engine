@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "editor"
+title = "A debug build of the editor draws faster and says it's a debug build"
+details = "A plain cargo run (without --release) now optimizes the engine crates that run every frame (core, render types, UI, scripting, gameplay, character, audio, simulation and the editor kits), so a debug editor draws much closer to a release one. The editor crate itself stays unoptimized so a one-line edit still rebuilds in about the same time. The Scene view bar shows a Debug build tag in such a build, with how to start the fast one: cargo run --release -p axcenity-editor."
+features = ["editor.engine-rebuild"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

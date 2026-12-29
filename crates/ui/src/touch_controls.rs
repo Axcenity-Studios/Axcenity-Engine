@@ -622,6 +622,26 @@ impl TouchControls {
         Some(self.layout.controls[index].name.as_str())
     }
 
+    /// The boxes (left, top, width, height in pixels) the controls shown
+    /// cover, so what's drawn over the game (captions) can keep clear of
+    /// them: none while they aren't shown, every control in edit mode.
+    pub fn covered(&self) -> Vec<[f32; 4]> {
+        if !self.shown() {
+            return Vec::new();
+        }
+        let editing = self.editing.is_some();
+        self.layout
+            .controls
+            .iter()
+            .filter(|control| editing || self.appears(control))
+            .map(|control| {
+                let [x, y] = self.centre(control);
+                let r = self.radius(control);
+                [x - r, y - r, r * 2.0, r * 2.0]
+            })
+            .collect()
+    }
+
     /// The controls' draw items, to go over the rest of the UI: nothing
     /// while they aren't shown. In edit mode every control is drawn (a
     /// hidden one faintly), each with its name, under the toolbar.

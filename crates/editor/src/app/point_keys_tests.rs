@@ -297,3 +297,14 @@ fn page_up_and_down_raise_a_placed_road_point_by_the_road_step_over_the_ground()
     app.nudge_points(Nudge::Up);
     assert!((at(&app, lone).y - 4.0).abs() < 1e-4);
 }
+
+#[test]
+fn no_scene_tool_shows_lit_while_a_road_is_being_drawn() {
+    // The bar and the ribbon agree: Draw Road is the tool in use, not Select.
+    let (mut app, _) = sloped_ground();
+    assert!(app.tool_lit(crate::gizmo::Tool::Select));
+    app.road_tool = Some(PathPreset::Street);
+    assert!(!app.tool_lit(crate::gizmo::Tool::Select));
+    app.road_tool = None;
+    assert!(app.tool_lit(crate::gizmo::Tool::Select));
+}

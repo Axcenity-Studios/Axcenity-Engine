@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "terrain"
+title = "Platform announcements for transit lines"
+details = "Each arrival board on a line's platforms now has a speaker: half a minute before a train, it plays the line's own made-up chime and announces where the train goes, heard from the board and fading with distance. The words show as a caption for every player who can hear it. With the optional voice add-on installed, Make voice lines in the Lines panel reads the line's announcements aloud once and saves them in the project, so platforms speak them after the chime; without it, platforms play the chime and show the caption. The chimes and wording are Axcenity's own."
+features = ["terrain.studio", "audio.sound"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

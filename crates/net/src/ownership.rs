@@ -401,6 +401,9 @@ pub struct CharacterCheck {
     carriers: BTreeMap<InstanceId, Vector3>,
     /// Which parts its wall check met have stayed put (Shield Phase 11).
     still: StillParts,
+    /// How far its moves down have lowered its root as a crouch does,
+    /// feet still (`movement::character_through_wall`).
+    lowered: f32,
     /// The unanchored part under the character at the last update, and
     /// where it was: physics moves it, and the device carries the
     /// character with it (advanced physics AP2a).
@@ -811,6 +814,7 @@ impl CharacterCheck {
                 collision_group(world, root),
                 check.characters,
                 &mut self.still,
+                &mut self.lowered,
                 now,
                 was,
                 to,

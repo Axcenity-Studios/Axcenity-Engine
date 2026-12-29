@@ -65,6 +65,11 @@ pub(crate) fn draw_tool(painter: &Painter, rect: Rect, accent: Color32, tool: Pl
         PlanTool::Opening => draw_openings(painter, rect),
         PlanTool::Stairs => draw_stairs(painter, rect, accent, StairShape::Straight, false),
         PlanTool::Roof => draw_drawn_roof(painter, rect, accent),
+        PlanTool::Fixture => super::wall_fixtures::draw_kind(
+            painter,
+            rect,
+            axcenity_procedural::floor_plan::FixtureKind::ElectricMeter,
+        ),
         tool => {
             let mut scene = house_view();
             match tool {

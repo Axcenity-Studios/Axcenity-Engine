@@ -10,8 +10,14 @@ it with the add-on's own Python. It never runs inside a game.
         line on stdout:
         {"id": 1, "model_dir": "...", "kind": "described" | "preset",
          "text": "...", "voice": "a description" | "a speaker",
-         "direction": "how to say it", "seed": 7, "out": "line.wav"}
-        -> {"id": 1, "ok": true, "seconds": 3.2, "took": 4.1}
+         "direction": "how to say it", "seed": 7, "out": "line.wav",
+         "on_processor": false, "card_share": 0.75}
+        -> {"id": 1, "ok": true, "seconds": 3.2, "took": 4.1, "paused": 0.9,
+            "device": "cuda"}
+        `on_processor` makes the line on the CPU even with a graphics card;
+        `card_share` below 1 has the card wait between steps for the rest
+        of the time, so the desktop, drawn on the same card, keeps its
+        frames.
         or {"id": 1, "ok": false, "error": "..."}
         Lines starting with anything else are progress notes for people.
 
@@ -71,15 +77,51 @@ def stand_in_for_torchaudio():
     sys.path.insert(0, root)
 
 
+class Pace:
+    """Lets the graphics card go between the model's steps.
+
+    A line is hundreds of small steps, queued faster than the card runs
+    them, so the card stays busy from the first to the last and the
+    desktop's frames wait behind them. After each step this waits for the
+    card to finish it, then pauses for the share of the time the voice
+    doesn't take (a step of 12 ms and a share of 0.75: 4 ms)."""
+
+    def __init__(self):
+        self.share = 1.0
+        self.last = None
+        self.paused = 0.0
+
+    def start(self, share):
+        self.share = min(max(float(share), 0.1), 1.0)
+        self.last = None
+        self.paused = 0.0
+
+    def __call__(self, *_):
+        if self.share >= 1.0:
+            return
+        import torch
+        torch.cuda.synchronize()
+        now = time.perf_counter()
+        if self.last is not None:
+            rest = min((now - self.last) * (1.0 - self.share) / self.share, 0.05)
+            time.sleep(rest)
+            self.paused += rest
+        self.last = time.perf_counter()
+
+
 class Models:
-    """Keeps the model last used loaded; loading another frees it first."""
+    """Keeps the model last used loaded; loading another (or the same on
+    another device) frees it first."""
 
     def __init__(self):
         self.dir = None
+        self.where = None
         self.model = None
+        self.pace = Pace()
 
-    def get(self, model_dir):
-        if self.dir == model_dir:
+    def get(self, model_dir, on_processor=False):
+        where = 'cpu' if on_processor else device()
+        if self.dir == model_dir and self.where == where:
             return self.model
         import torch
         stand_in_for_torchaudio()
@@ -87,19 +129,27 @@ class Models:
         self.model = None
         if device() == 'cuda':
             torch.cuda.empty_cache()
-        where = device()
         dtype = torch.float32 if where == 'cpu' else torch.bfloat16
         print(f'loading {os.path.basename(model_dir)} on {where}', file=sys.stderr, flush=True)
         self.model = Qwen3TTSModel.from_pretrained(
             model_dir, device_map=where, dtype=dtype, attn_implementation='sdpa')
+        if where == 'cuda':
+            # Each step of the talker and of its code predictor (15 a frame
+            # of sound) ends in the pace.
+            for module in self.model.model.modules():
+                name = type(module).__name__
+                if name.startswith('Qwen3TTSTalker') and name.endswith('ForConditionalGeneration'):
+                    module.register_forward_hook(self.pace)
         self.dir = model_dir
+        self.where = where
         return self.model
 
 
 def say(models, request):
     import soundfile
     import torch
-    model = models.get(request['model_dir'])
+    model = models.get(request['model_dir'], bool(request.get('on_processor', False)))
+    models.pace.start(request.get('card_share', 1.0) if models.where == 'cuda' else 1.0)
     torch.manual_seed(int(request.get('seed', 7)))
     start = time.time()
     text = request['text']
@@ -114,7 +164,8 @@ def say(models, request):
             text=text, language='English', speaker=request['voice'], instruct=instruct)
     audio = wavs[0]
     soundfile.write(request['out'], audio, rate)
-    return {'seconds': round(len(audio) / rate, 3), 'took': round(time.time() - start, 3)}
+    return {'seconds': round(len(audio) / rate, 3), 'took': round(time.time() - start, 3),
+            'paused': round(models.pace.paused, 3), 'device': models.where}
 
 
 def serve():

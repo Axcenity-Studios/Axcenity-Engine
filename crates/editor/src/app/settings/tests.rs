@@ -465,6 +465,55 @@ fn the_ray_tracing_section_says_what_a_restart_will_do() {
     assert!(!needs_restart(false, true, false));
 }
 
+/// Unticking Hardware ray tracing switches traced GI to probes as well, so
+/// it isn't traced in software every frame (Paul, 2026-12-29), and gives the
+/// level back for Keep software GI; ticking it again puts that level back.
+#[test]
+fn turning_hardware_ray_tracing_off_switches_traced_gi_to_probes() {
+    use super::graphics::{gi_traced_in_software, set_hardware_ray_tracing};
+    use axcenity_render::RayTracedGlobalIllumination as Gi;
+    let mut settings = GraphicsSettings {
+        ray_tracing: Some(true),
+        ray_traced_global_illumination: Some(Gi::High),
+        ..GraphicsSettings::preset(Quality::Ultra)
+    };
+    let before = set_hardware_ray_tracing(&mut settings, false, None);
+    assert!(!settings.ray_tracing());
+    assert_eq!(settings.ray_traced_global_illumination(), Gi::Off);
+    assert_eq!(before, Some(Gi::High), "offered back");
+    let compute = Capabilities {
+        compute_shaders: true,
+        ..Capabilities::default()
+    };
+    assert!(!gi_traced_in_software(&settings, &compute));
+    // Ticked again: GI comes back as it was.
+    assert_eq!(set_hardware_ray_tracing(&mut settings, true, before), None);
+    assert!(settings.ray_tracing());
+    assert_eq!(settings.ray_traced_global_illumination(), Gi::High);
+    // GI already on probes: nothing else changes.
+    let mut plain = GraphicsSettings {
+        ray_tracing: Some(true),
+        ..GraphicsSettings::default()
+    };
+    assert_eq!(set_hardware_ray_tracing(&mut plain, false, None), None);
+    assert_eq!(plain.ray_traced_global_illumination(), Gi::Off);
+    // Settings saved with hardware off and GI traced (before this) are
+    // kept, and said to run in software.
+    let saved = GraphicsSettings {
+        ray_traced_global_illumination: Some(Gi::Medium),
+        ..GraphicsSettings::default()
+    };
+    assert!(gi_traced_in_software(&saved, &compute));
+    let no_compute = Capabilities {
+        compute_shaders: false,
+        ..Capabilities::default()
+    };
+    assert!(
+        !gi_traced_in_software(&saved, &no_compute),
+        "nothing traces it there"
+    );
+}
+
 #[test]
 fn the_texture_memory_row_says_where_its_budget_comes_from() {
     use super::graphics::automatic_texture_budget;

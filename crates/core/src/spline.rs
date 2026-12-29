@@ -559,7 +559,7 @@ pub fn facing(direction: Vector3) -> Vector3 {
 /// A SplineMesh or SplineScatter (Phase 74), a BuildingGenerator
 /// (procedural worlds PW6), or a FloorPlan's PlanWall, PlanOpening or
 /// PlanRoom, PlanStair, PlanRoof, PlanRailing, PlanFence, PlanRamp, PlanColumn,
-/// PlanBeam, PlanSkylight, PlanChimney or PlanPorch (world building), or a
+/// PlanBeam, PlanSkylight, PlanChimney, PlanFixture or PlanPorch (world building), or a
 /// Sketch's Extrude, Sweep, Revolve or Loft (sketch modeling), or a
 /// TerrainPath's road surface, curbs, sidewalks and lane paint, or a
 /// StreetFixture's piece and lines: its
@@ -585,6 +585,7 @@ pub fn is_generator(class: ClassName) -> bool {
             | ClassName::PlanBeam
             | ClassName::PlanSkylight
             | ClassName::PlanChimney
+            | ClassName::PlanFixture
             | ClassName::PlanPorch
             | ClassName::Extrude
             | ClassName::Sweep
@@ -597,6 +598,10 @@ pub fn is_generator(class: ClassName) -> bool {
             | ClassName::SignalCabinet
             | ClassName::WorkZoneDevice
             | ClassName::Train
+            | ClassName::TransitLine
+            | ClassName::Station
+            | ClassName::Ferry
+            | ClassName::FerrySlip
     )
 }
 
@@ -605,7 +610,9 @@ pub fn is_generator(class: ClassName) -> bool {
 /// on a floor plan's wall or floor (`procedural::plan_sketches`), whose
 /// cuts cut it. And a StreetFixture a road stood as one of its utility
 /// poles (`procedural::road_poles`), which the user can move or delete,
-/// and an Intersection, the user's changes to a junction it's in.
+/// and an Intersection, the user's changes to a junction it's in, and a
+/// TransitStop, one of the stops of the TransitLine it's in (which makes
+/// the line's signs).
 /// They're kept when the generator makes its pieces again, and saved and
 /// sent like anything else (each and everything in it).
 pub fn kept_in_generator(class: ClassName) -> bool {
@@ -615,6 +622,7 @@ pub fn kept_in_generator(class: ClassName) -> bool {
             | ClassName::Sketch
             | ClassName::StreetFixture
             | ClassName::Intersection
+            | ClassName::TransitStop
     )
 }
 
