@@ -186,7 +186,7 @@ impl Obstacle {
 /// moves (kinematic), so they read as anchored and colliding, but a
 /// character walks about: kept off like a wall, the ground cover round it
 /// was made again every frame it moved.
-fn in_a_character(world: &World, part: InstanceId) -> bool {
+pub(crate) fn in_a_character(world: &World, part: InstanceId) -> bool {
     let mut at = world.get(part).and_then(|instance| instance.parent());
     while let Some(id) = at {
         let Some(instance) = world.get(id) else {

@@ -193,6 +193,12 @@ pub struct ResolvedPart {
     /// hem has, so this one's cloth is left out wherever theirs is over
     /// it, with no setback from the waistband.
     pub tucked_into: Vec<String>,
+    /// How far out a garment is worn
+    /// ([`ItemManifest::wearing_order`](crate::ItemManifest::wearing_order)):
+    /// its cloth is kept outside the cloth of garments worn under it
+    /// (`anim`'s `garment_layers`). `None` for the body's own parts and
+    /// for what isn't a garment.
+    pub wearing: Option<(u8, u8)>,
 }
 
 /// How a part follows the body.
@@ -247,6 +253,7 @@ pub fn resolve(library: &Library, description: &Description) -> Result<Resolved,
             transform: crate::Transform::default(),
             under: Vec::new(),
             tucked_into: Vec::new(),
+            wearing: None,
         })
     };
     let body = own_part(&base.model.body).ok_or_else(|| {
@@ -467,6 +474,7 @@ pub fn resolve(library: &Library, description: &Description) -> Result<Resolved,
                         .collect()
                 })
                 .unwrap_or_default(),
+            wearing: manifest.wearing_order(),
         });
         hidden.extend(manifest.hides.iter().map(String::as_str));
     }

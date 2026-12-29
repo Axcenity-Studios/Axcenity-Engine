@@ -5145,6 +5145,16 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::GrassLayer,
+        "MowingStripes",
+        "Where the grass is mown short enough to be a lawn, whether the mower's passes show as stripes of lighter and darker green. Off by default.",
+    ),
+    (
+        ClassName::GrassLayer,
+        "StripeAngle",
+        "Which way the mowing stripes run, in degrees from the world's X axis toward Z. 0 by default.",
+    ),
+    (
+        ClassName::GrassLayer,
         "Layer",
         "The name of the Terrain's TerrainLayer it grows on, thinning out where that layer is painted less than LayerThreshold. Empty (the default) grows on the whole terrain.",
     ),
@@ -5757,6 +5767,16 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::TransitStop,
         "Station",
         "The railway whose station it's at (a TerrainPath with a Track surface and platforms). Nil (the default) takes the railway nearest its Position.",
+    ),
+    (
+        ClassName::TransitStop,
+        "Across",
+        "On a bus line, the stop across the road where buses going the other way call: its other side (each names the other, and it takes this one's name). Nil (the default): buses both ways call here. The Lines panel makes both when you click beside a road.",
+    ),
+    (
+        ClassName::TransitStop,
+        "Shelter",
+        "On a bus line, whether the stop has a glass shelter with a bench, behind the pavement facing the road. The stop's sign (its pole and flag with its name and the lines calling there) stands either way, where a bus's front door stops. True by default.",
     ),
     (
         ClassName::SignalCabinet,
@@ -11851,16 +11871,16 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
             "A station on a railway (a TerrainPath with a Track surface): its platforms, the railway's own kind (surface, underground under a vault, or raised under a canopy, as its StationStyle says), beside the tracks nearest its Position, or of its Railway, their middle level with where it was put. A railway takes as many stations as fit along it, each at least 10 m from its ends and 30 m from the next; one put too near another says so. A Train stops at each in turn, the railway's own station too, opening its doors on the side its platforms stand on, and a TransitLine's stop can be any of them. Its parts are made again whenever its settings or its railway change and are never saved."
         }
         ClassName::Ferry => {
-            "A double-ended car ferry of our own design (transit ferries), 62 m long and 15 m across: a car deck for two lanes of cars and trucks between two tall casings, a passenger lounge over it with seats, tables, wheelchair spaces and a lift at each end, and a wheelhouse on top. It floats with its waterline on the water under its Position, its keel 2.6 m under, its length along its front (-Z). Its parts don't block characters yet. They are made again whenever it or the water under it changes and are never saved."
+            "A double-ended car ferry of our own design (transit ferries), 62 m long and 15 m across: a car deck for two lanes of cars and trucks between two tall casings, a passenger lounge over it with seats, tables, wheelchair spaces and a lift at each end, and a wheelhouse on top. It floats with its waterline on the water under its Position, its keel 2.6 m under, its length along its front (-Z). Put within 30 m of a FerrySlip's berth, it docks there instead, end on to the ramp, that end's ramp let down onto the quay's apron. People and vehicles stand on its car deck, stairs, passenger deck and lounge floor; its walls and railings keep them in (its seats and wheelhouse don't block them). They are made again whenever it or the water under it changes and are never saved."
         }
         ClassName::FerrySlip => {
-            "A ferry slip on a quay (transit ferries): a 22 m steel ramp hinged at its Position on the quay's top, reaching out along its front (-Z), its tip hung between two lifting towers level with a ferry's car deck on the water there (never steeper than 1 in 8), with a hinged apron, a walkway, timber wingwalls with fenders, dolphins, bollards and a paved approach. With no water under its ramp, the quay stands 1.4 m over the water. Its parts don't block characters yet. They are made again whenever it or the water changes and are never saved."
+            "A ferry slip on a quay (transit ferries): a 22 m steel ramp hinged at its Position on the quay's top, reaching out along its front (-Z), its tip hung between two lifting towers level with a ferry's car deck on the water there (never steeper than 1 in 8), with a hinged apron, a walkway, timber wingwalls with fenders, dolphins, bollards and a paved approach. With no water under its ramp, the quay stands 1.4 m over the water. People and vehicles go down its approach, ramp and apron onto a Ferry docked at it. They are made again whenever it or the water changes and are never saved."
         }
         ClassName::TransitLine => {
             "A metro, train or bus line (transit lines): its name, colour and badge, what runs it and how often, and its stops, the TransitStops inside it in the order it calls at them. Its route runs along the railways joining one stop to the next; on a double track trains keep to their own track each way. It puts up its stations' signs: a pylon naming each station and the lines calling there, and an arrival board over each platform (lines sharing a station share one set). In the editor, the Lines panel makes one: click its stations in the Scene view in order."
         }
         ClassName::TransitStop => {
-            "One stop of the TransitLine it's in, in order among its stops: a station's platform its trains call at. Its name is its StopName, else its station's."
+            "One stop of the TransitLine it's in, in order among its stops: a station's platform its trains call at, or a kerb its buses stop at (with its other side Across the road). Its name is its StopName, else its station's."
         }
         ClassName::StreetFixture => {
             "A street kit piece standing on its own at its real size: a wooden or concrete utility pole, with or without a transformer, or a utility box (a pad-mounted transformer, telecom pedestal, splice box or fiber handhole), a fire hydrant, its blue road marker, a valve lid or a stretch of painted curb, or a bus stop's shelter, sign, arrival sign, pad or litter bin, or a parking lot's wheel stop, cart corral, pay station, EV charger, lot light, speed hump or table, clearance bar or pipe guard, or a railroad crossing's track and panels, flashing-light signal (gate up or down) or relay bungalow (a unit is 0.35 m). Its model fills its own box (Position, Orientation, Size), which the editor's Move, Rotate and Scale handles change. With LinesTo another StreetFixture, its lines hang from its crossarm and racks to the same points on that pole, and follow either pole when it moves. A piece with lamps, such as the lot light, also makes a SpotLight named Light under each. Its parts are made again on every device whenever it or its LinesTo pole changes and are never saved; Bake in the editor keeps them as a Model."

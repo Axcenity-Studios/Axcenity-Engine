@@ -152,3 +152,90 @@ fn a_footpath_over_the_terrain_is_only_paint_and_lays_a_strip_past_its_edge() {
     // Over the terrain's edge, the paint stops and the strip goes on.
     assert!(laid.iter().map(|s| s.1).fold(f32::MIN, f32::max) > 199.0);
 }
+
+/// An anchored, colliding block `size` round `at`.
+fn block(world: &mut World, parent: InstanceId, at: Vector3, size: Vector3) -> InstanceId {
+    let part = world.create(ClassName::Part).unwrap();
+    world.set_parent(part, Some(parent)).unwrap();
+    set(world, part, "Position", Value::Vector3(at));
+    set(world, part, "Size", Value::Vector3(size));
+    set(world, part, "Anchored", Value::Bool(true));
+    set(world, part, "CanCollide", Value::Bool(true));
+    part
+}
+
+#[test]
+fn a_walking_character_and_a_far_block_make_no_path_again() {
+    // A painted path reads the blocks it may lie on. A controller anchors
+    // the character's root part (kinematic), so it read as a block, and
+    // each frame the character moved every such path was torn down and
+    // made again: a player at 2 fps. A block moving far from the path (a
+    // door, a lift) made it again too.
+    // No terrain: the trail lays its strips, which are what's made again.
+    let mut world = World::new();
+    let trail = path(
+        &mut world,
+        PathPreset::Trail,
+        &[(-40.0, 0.0, 0.0), (0.0, 0.0, 0.0), (40.0, 0.0, 0.0)],
+    );
+    let workspace = world.workspace();
+    let character = world.create(ClassName::Model).unwrap();
+    world.set_parent(character, Some(workspace)).unwrap();
+    let root = block(
+        &mut world,
+        character,
+        Vector3::new(0.0, 3.0, 0.0),
+        Vector3::new(2.0, 2.0, 1.0),
+    );
+    let humanoid = world.create(ClassName::Humanoid).unwrap();
+    world.set_parent(humanoid, Some(character)).unwrap();
+    let far = block(
+        &mut world,
+        workspace,
+        Vector3::new(0.0, 2.0, 100.0),
+        Vector3::new(4.0, 4.0, 4.0),
+    );
+    let assets = Assets::new(std::env::temp_dir());
+    let mut generators = Generators::default();
+    assert!(generators.update(&mut world, &assets).is_empty());
+    let made = world.get(trail).unwrap().children().to_vec();
+    assert!(!strips(&world, trail).is_empty(), "the trail shows");
+    for step in 1..=5 {
+        let s = step as f32;
+        set(
+            &mut world,
+            root,
+            "Position",
+            Value::Vector3(Vector3::new(s * 3.0, 3.0, 0.5)),
+        );
+        set(
+            &mut world,
+            far,
+            "Position",
+            Value::Vector3(Vector3::new(s, 2.0, 100.0)),
+        );
+        assert!(generators.update(&mut world, &assets).is_empty());
+        assert_eq!(
+            world.get(trail).unwrap().children(),
+            made.as_slice(),
+            "step {step}"
+        );
+    }
+    // A block moved under the path still makes it again.
+    let under = block(
+        &mut world,
+        workspace,
+        Vector3::new(60.0, 0.5, 0.0),
+        Vector3::new(8.0, 1.0, 8.0),
+    );
+    generators.update(&mut world, &assets);
+    let before = world.get(trail).unwrap().children().to_vec();
+    set(
+        &mut world,
+        under,
+        "Position",
+        Value::Vector3(Vector3::new(20.0, 0.5, 0.0)),
+    );
+    generators.update(&mut world, &assets);
+    assert_ne!(world.get(trail).unwrap().children(), before.as_slice());
+}

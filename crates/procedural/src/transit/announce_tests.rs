@@ -41,6 +41,7 @@ fn leg(length: f64, stops: &[(f64, usize, bool, bool)]) -> Leg {
                 right_doors,
             })
             .collect(),
+        turns: Vec::new(),
     }
 }
 

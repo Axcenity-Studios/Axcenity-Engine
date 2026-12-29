@@ -317,6 +317,7 @@ impl App {
 }
 
 mod fights;
+mod sparring;
 
 fn key(key: KeyCode, pressed: bool) -> InputEvent {
     InputEvent::new(InputKind::Key { key, pressed })
