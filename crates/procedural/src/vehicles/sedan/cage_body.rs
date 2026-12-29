@@ -211,14 +211,6 @@ fn side_column(z: f64) -> [DVec3; ROWS] {
         f.max(0.016 * (1.0 - smoothstep(ARCH * 0.6, ARCH + 0.4, (z - axle).abs())))
     });
     let crease = shoulder(z);
-    // Behind the rear wheel the hollow's row climbs to under the tail
-    // lamp: the rear bumper's joint runs along it, from the arch's lip
-    // up to the lamp, and the hollow fades out as it rises.
-    let climb = smoothstep(REAR_BUMPER_END, REAR_END, z);
-    let hollow = (
-        0.60 + (crease - 0.015 - 0.60) * climb,
-        -0.036 + flare * 0.5 + 0.03 * climb,
-    );
     let foot = glass_foot(z);
     let gtop = glass_top(z);
     let rise = gtop - b;
@@ -245,7 +237,7 @@ fn side_column(z: f64) -> [DVec3; ROWS] {
         side(-0.075, SILL),
         side(-0.036 + flare * 0.6, 0.30),
         side(-0.006 + flare, 0.42),
-        side(hollow.1, hollow.0),
+        side(-0.036 + flare * 0.5, 0.60),
         side(0.018, crease),
         side(-0.012, crease + (b - crease) * 0.6),
         side(-0.048, b),
@@ -556,7 +548,7 @@ const MIRROR_SAIL: f64 = -0.84;
 const ROOF_FRONT: f64 = -0.27;
 const DECK: f64 = 2.0;
 const FRONT_BUMPER_END: f64 = -1.79;
-const REAR_BUMPER_END: f64 = REAR_AXLE + ARCH + 0.01;
+const REAR_BUMPER_END: f64 = REAR_AXLE + 0.12;
 
 /// The subdivided body, made once: its surface, which cells are open
 /// under the arches, each station's place on the plan, and the grid that
@@ -587,54 +579,44 @@ fn built() -> &'static Built {
     })
 }
 
-/// How far the lamps sweep back onto the side, metres: each narrows to
-/// a point there, its foot rising toward its top.
-const HEADLAMP_SIDE: f64 = 0.24;
+/// How far the lamps sweep back onto the side, metres: the tail lamp
+/// narrows to a point there, its foot rising toward its top.
+const HEADLAMP_SIDE: f64 = 0.22;
 const TAIL_LAMP_SIDE: f64 = 0.26;
 /// The lamps' feet and tops, as rows: each runs along one row, so its
 /// edge is clean, and rises round the corner with the row itself, so
 /// the lamp sweeps up into the wing or quarter and narrows there.
 pub(in super::super) const HEADLAMP_FOOT: f64 = 8.25;
-const HEADLAMP_TOP: f64 = 9.75;
+const HEADLAMP_TOP: f64 = 10.0;
 const TAIL_LAMP_FOOT: f64 = 8.0;
 /// Where the headlamp starts round the nose, and the grille's foot and
 /// top, as rows.
 const HEADLAMP_INNER: f64 = GRILLE_HALF + 0.005;
 pub(in super::super) const GRILLE_FOOT: f64 = 7.0;
-pub(in super::super) const GRILLE_TOP: f64 = 9.75;
+pub(in super::super) const GRILLE_TOP: f64 = 10.0;
 const TAIL_LAMP_TOP: f64 = 8.875;
 /// Where round the tail the boot lid's sides are, and how far onto the
 /// lid the tail lamps carry.
 const LID_SIDE: f64 = 0.44;
 const LID_LAMP: f64 = 0.27;
 
-/// The headlamp's foot, as a row, at `z` along the side: it rises toward
-/// the lamp's top as the lamp sweeps back over the wheel.
-pub(in super::super) fn headlamp_foot(z: f64) -> f64 {
-    let t = ((z - FRONT_END) / HEADLAMP_SIDE).clamp(0.0, 1.0);
-    HEADLAMP_FOOT + (HEADLAMP_TOP - 0.12 - HEADLAMP_FOOT) * t.powf(1.3)
-}
-
 /// The tail lamp's foot, as a row: along the side it rises toward the
-/// lamp's top as the lamp runs forward; across the boot lid it rises a
-/// little toward the middle.
+/// lamp's top as the lamp runs forward, so the lamp ends in a point.
 fn tail_lamp_foot(zone: Zone) -> f64 {
     match zone {
         Zone::Side(z) => {
             let t = ((REAR_END - z) / TAIL_LAMP_SIDE).clamp(0.0, 1.0);
             TAIL_LAMP_FOOT + (TAIL_LAMP_TOP - 0.1 - TAIL_LAMP_FOOT) * t.powf(1.3)
         }
-        Zone::Rear(a) => {
-            TAIL_LAMP_FOOT + 0.3 * ((LID_SIDE - a) / (LID_SIDE - LID_LAMP)).clamp(0.0, 1.0)
-        }
-        Zone::Front(_) => TAIL_LAMP_FOOT,
+        Zone::Rear(_) | Zone::Front(_) => TAIL_LAMP_FOOT,
     }
 }
 
-/// The top of the rear bumper, as a row: the hollow's row all round, which
-/// runs across the back under the boot lid and, from just behind the rear
-/// wheel's arch, climbs to under the tail lamp.
-const REAR_BUMPER_TOP: f64 = 6.0;
+/// The top of the rear bumper, as a row: the shoulder's crease all round,
+/// which runs across the back under the boot lid's plate and, from over
+/// the back of the rear arch, nearly level along the side to under the
+/// tail lamp.
+const REAR_BUMPER_TOP: f64 = 7.0;
 
 /// The row in the middle of a cell.
 fn cell_v(j: usize) -> f64 {
@@ -737,8 +719,7 @@ fn region(built: &Built, i: usize, j: usize) -> Option<Region> {
     Some(match zone {
         Zone::Front(a) => match v {
             v if v < 3.875 => lip,
-            v if v < 4.5 && a < 0.55 => intake,
-            v if v < 4.75 && (0.62..0.84).contains(&a) => intake,
+            v if v < 4.5 && a < 0.8 => intake,
             v if (GRILLE_FOOT..GRILLE_TOP).contains(&v) && a < GRILLE_HALF => grille,
             v if (HEADLAMP_FOOT..HEADLAMP_TOP).contains(&v) && a > HEADLAMP_INNER => headlamp,
             v if v >= 10.0 => paint(HOOD),
@@ -748,7 +729,7 @@ fn region(built: &Built, i: usize, j: usize) -> Option<Region> {
         Zone::Rear(a) => match v {
             v if v < 4.0 => lip,
             v if v < REAR_BUMPER_TOP => paint(REAR_BUMPER),
-            v if (7.0..7.875).contains(&v) && a < 0.2 => Region {
+            v if (7.125..7.875).contains(&v) && a < 0.2 => Region {
                 flange_look: Look::Paint,
                 ..Region::recessed(Look::Paint, PLATE, 0.022, Look::Paint)
             },
@@ -811,8 +792,10 @@ fn side_region(z: f64, v: f64, arched: bool) -> Region {
     match v {
         // The rocker turns under the sill, so its gap is out of sight.
         _ if v < 2.5 => Region::plain(Look::Underbody, UNDER),
+        // Behind the top of the rear arch the bumper runs up to the crease.
+        v if z > REAR_BUMPER_END && v < REAR_BUMPER_TOP => paint(REAR_BUMPER),
         v if v < 7.0 && arched => paint(if z < 0.0 { FENDER } else { QUARTER }),
-        v if z < FRONT_END + HEADLAMP_SIDE && (headlamp_foot(z)..HEADLAMP_TOP).contains(&v) => {
+        v if z < FRONT_END + HEADLAMP_SIDE && (HEADLAMP_FOOT..HEADLAMP_TOP).contains(&v) => {
             headlamp
         }
         v if z > REAR_END - TAIL_LAMP_SIDE
@@ -821,7 +804,6 @@ fn side_region(z: f64, v: f64, arched: bool) -> Region {
             tail_lamp
         }
         v if z < FRONT_BUMPER_END && v < 9.0 => paint(FRONT_BUMPER),
-        v if z > REAR_BUMPER_END && v < REAR_BUMPER_TOP => paint(REAR_BUMPER),
         v if v < 3.6 => paint(ROCKER),
         v if v < 10.0 => paint(body),
         // Over the front: the bonnet, the cowl, the windscreen.

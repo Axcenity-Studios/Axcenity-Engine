@@ -46,7 +46,7 @@ const DOOR_FRAME: (f64, f64) = (DOOR_BACK - 0.02, DOOR_BACK + 0.008);
 pub const GRILLE_HALF: f64 = 0.33;
 
 pub mod cage_body;
-pub(super) use cage_body::{GRILLE_FOOT, GRILLE_TOP, HEADLAMP_FOOT, headlamp_foot};
+pub(super) use cage_body::{GRILLE_FOOT, GRILLE_TOP, HEADLAMP_FOOT};
 
 /// The panels, for gaps between them.
 mod panel {
