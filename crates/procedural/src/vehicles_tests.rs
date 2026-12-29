@@ -299,8 +299,13 @@ fn nothing_inside_the_sedan_comes_through_its_body() {
             let p = glam::DVec3::new(v[0].into(), v[1].into(), v[2].into());
             // Up through the roof or glass, out through the side it's on,
             // and down through the floor.
+            // A ray that runs exactly along a panel gap (2 mm, between
+            // its returns) slips out, so either of two rays 3 mm apart
+            // will do.
             let side = if p.x < 0.0 { -1.0 } else { 1.0 };
-            let within = shell.hit(p, 1, 1.0) && shell.hit(p, 1, -1.0) && shell.hit(p, 0, side);
+            let beside = p + glam::DVec3::new(0.003, 0.0, 0.003);
+            let hit = |axis, sign| shell.hit(p, axis, sign) || shell.hit(beside, axis, sign);
+            let within = hit(1, 1.0) && hit(1, -1.0) && hit(0, side);
             if !within && !shell.touches(p, 0.003) {
                 outside.push((*look, p));
             }

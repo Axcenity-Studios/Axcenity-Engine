@@ -252,9 +252,11 @@ impl Look {
         };
         match self {
             Look::Paint => ModelMaterial {
+                // At 0.04 the sun's glint on a tight curve (the rear
+                // bumper's corner) blooms into a glowing ball.
                 clear_coat: Some(ClearCoat {
                     strength: 1.0,
-                    roughness: 0.04,
+                    roughness: 0.075,
                 }),
                 ..solid(lin(paint), 0.45, 0.38)
             },
