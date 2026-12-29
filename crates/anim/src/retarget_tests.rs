@@ -1216,8 +1216,8 @@ fn the_human_bases_hands_and_feet_are_finer_and_its_skin_has_a_normal_map() {
 /// `hair_detail.py` gives each of the human base's hairstyles a normal map
 /// (without one the engine works out no tangents, and the Hair model lit
 /// every strand along one fixed direction) and a data map (root to tip,
-/// a value per strand, streaks, occlusion). 23 pieces: MakeHuman's ten
-/// hairstyles, Margaret Toigo's six bobs, five cut from MakeHuman's
+/// a value per strand, streaks, occlusion). 25 pieces: MakeHuman's ten
+/// hairstyles, Margaret Toigo's six bobs, seven cut from MakeHuman's
 /// (`hair_variants.py`) and our beard and moustache (`beards.py`).
 #[test]
 fn every_hairstyle_has_a_normal_map_and_a_data_map() {
@@ -1257,7 +1257,7 @@ fn every_hairstyle_has_a_normal_map_and_a_data_map() {
             seen += 1;
         }
     }
-    assert_eq!(seen, 23);
+    assert_eq!(seen, 25);
 }
 
 /// `hair_cards.py` (2026-12-19) laid hair cards over the six hairstyles

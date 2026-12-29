@@ -10,8 +10,8 @@ The engine's one character family ([ADR-0050](../../../wiki/Architecture/Archite
 | `skins/` | MakeHuman's 22 photographed skins, one image each (`skins.py`): what the body's `Skin` material draws, chosen by the manifest's `material_maps` |
 | `Human.build.json` | What the build measured (joints, shape reaches, versions) |
 | `items/` | The underwear a new character wears: boxer briefs cut from the body (`underwear.py`) for the masculine frame, and punkduck's sports bra and briefs from MakeHuman's Underwear 02 pack (CC BY 3.0, `community_underwear.py`) for the feminine one; the bandeau, briefs and bralette cut from the body are only in the library. `CREDITS.md` credits them |
-| `wardrobe/` | 49 MakeHuman garments (six of them glasses, in the Glasses slot), every CC0 one of the converted library (`take_library.py`), MakeHuman's twelve outfits split into 18 pieces worn on their own (`split_outfits.py`), with `CREDITS.md` |
-| `hair/` | 21 hairstyles, with `CREDITS.md`: MakeHuman's ten and Margaret Toigo's six bobs (`hair.py`), and five made here from MakeHuman's (`hair_variants.py`: receding, bald on top, thin on top, a side parting, short curls); and two of our own in the Facial hair slot (`beards.py`: a short full beard and a moustache, grown over the body's skin) |
+| `wardrobe/` | 49 MakeHuman garments (six of them glasses, in the Glasses slot) and a pair of thin round metal glasses of our own (`round_glasses.py`), every CC0 one of the converted library (`take_library.py`), MakeHuman's twelve outfits split into 18 pieces worn on their own (`split_outfits.py`), with `CREDITS.md` |
+| `hair/` | 23 hairstyles, with `CREDITS.md`: MakeHuman's ten and Margaret Toigo's six bobs (`hair.py`), and seven made here from MakeHuman's (`hair_variants.py`: receding, bald on top, thin on top, a side parting, short curls, a buzz cut, short hair combed back); and two of our own in the Facial hair slot (`beards.py`: a short full beard and a moustache, grown over the body's skin) |
 | `Humanoid.glb` | The default humanoid's model, built into the engine: the default body out of `HumanParts.glb` on the same skeleton bone for bone, with its face parts and the boxer briefs, keeping only the face's 41 control shapes and the pose correctives (`default_model.py`, plain Python: `glb.py` rewrites the files without Blender) |
 | `HumanoidAnimations.glb` | The starter animations, built into the engine: 84 takes of Quaternius's Universal Animation Library keyed on this skeleton, and its walk and jog again with root motion (`animations.py`, `mocap.py`) |
 | `presets/` | 42 presets: two characters, six builds, eight faces, seven face shapes, seven noses (`presets.py`), and twelve outfits that put MakeHuman's outfits back together from their pieces (`outfit-*`, `split_outfits.py`) |
@@ -103,6 +103,7 @@ python -I assets/characters/human/hair_cards.py        # cards over 13 of them (
 python -I assets/characters/human/hair_tiles.py        # the afros' tiles take the cap's normals
 python -I assets/characters/human/head_width.py --folder assets/characters/human/hair <glasses and hats>  # once: onto the narrower head (awake.py version 3)
 python -I assets/characters/human/hair_strands.py      # every hairstyle's strands (about 7 minutes each)
+python -I assets/characters/human/round_glasses.py    # our thin round metal pair, placed as MakeHuman's round pair
 python -I assets/characters/human/eyewear_fit.py      # glasses seated on the face: off the brow and lashes, arms over the ears
 python -I assets/characters/human/pack_shapes.py <new files>  # last, new hair and eyewear only: about half the size
 blender -b --python assets/characters/human/animations.py -- --out <folder> \
