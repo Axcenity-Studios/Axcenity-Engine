@@ -2,7 +2,7 @@
 //! `Mailbox`, `FixtureColor`; `floor_plan/door_details.rs`).
 
 use axcenity_core::{ClassName, Color3, EnumItem, Value};
-use glam::Vec3;
+use glam::{Vec2, Vec3};
 
 use crate::building::{Block, Look};
 use crate::floor_plan::{door_lights, opening_blocks};
@@ -300,8 +300,22 @@ fn lanterns_shine_from_inside_their_glass_and_cylinders_up_and_down_the_wall() {
         assert!(start > farthest(light.at, "LanternArm"), "{start}");
         assert!(start < nearest(light.at, "Mailbox"), "{start}");
     }
-    let (_, lights) = by_door_of("Door", &[("PorchLight", light("Cylinder"))]);
+    let (blocks, lights) = by_door_of("Door", &[("PorchLight", light("Cylinder"))]);
     assert_eq!(lights.len(), 2);
+    // Its own rim, round each lens, casts no shadow (it cut a hard V out
+    // of each beam), but the wall behind it still does.
+    let (low, high) = span(&blocks, "WallLight");
+    for light in &lights {
+        let start = light.shadow_start as f32;
+        let end = if light.at.y > (low.y + high.y) / 2.0 {
+            high.y
+        } else {
+            low.y
+        };
+        let rim = Vec2::new((high.x - low.x) / 2.0, end - light.at.y).length();
+        assert!(start > rim, "{start} {rim}");
+        assert!(start < (light.at.z - -0.5).abs(), "{start} {}", light.at.z);
+    }
     // Up and down, leant a little into the wall (+Z).
     let ways: Vec<Vec3> = lights.iter().map(|l| l.toward.unwrap()).collect();
     assert!(

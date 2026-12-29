@@ -100,6 +100,7 @@ pub enum PlanTool {
     Window,
     Opening,
     Fixture,
+    CeilingLight,
     Bay,
     Stairs,
     Ramp,
@@ -119,7 +120,7 @@ impl PlanTool {
     /// Every tool, for the tests that check each has a step in the panel
     /// and a picture card.
     #[cfg_attr(not(test), allow(dead_code))]
-    pub const ALL: [PlanTool; 20] = [
+    pub const ALL: [PlanTool; 21] = [
         PlanTool::Select,
         PlanTool::Wall,
         PlanTool::Room,
@@ -127,6 +128,7 @@ impl PlanTool {
         PlanTool::Window,
         PlanTool::Opening,
         PlanTool::Fixture,
+        PlanTool::CeilingLight,
         PlanTool::Bay,
         PlanTool::Stairs,
         PlanTool::Ramp,
@@ -151,6 +153,7 @@ impl PlanTool {
             PlanTool::Window => "Window",
             PlanTool::Opening => "Opening",
             PlanTool::Fixture => "Wall Fixture",
+            PlanTool::CeilingLight => "Ceiling Light",
             PlanTool::Bay => "Bay Window",
             PlanTool::Stairs => "Stairs",
             PlanTool::Ramp => "Ramp",
@@ -185,7 +188,10 @@ impl PlanTool {
             }
             PlanTool::Opening => "Click a wall to cut a plain opening in it.",
             PlanTool::Fixture => {
-                "Pick an electric meter, a hose tap, a dryer vent or an air conditioner under the tools, then click a wall to put it on the wall's outside there. Its height, color and side are in Properties."
+                "Pick an electric meter, a hose tap, a dryer vent, an air conditioner, a lantern or a sconce under the tools, then click a wall to put it on the wall's outside there. Its height, color and side, and a lamp's switch, brightness and warmth, are in Properties."
+            }
+            PlanTool::CeilingLight => {
+                "Pick a flush light or a pendant under the tools, then click inside a room to hang it from the ceiling there. It shines a warm light from dusk to dawn; its switch, brightness, warmth and a pendant's drop are in Properties."
             }
             PlanTool::Bay => {
                 "Pick an angled bay, a box bay or a bow window under the tools, then click an outside wall: it stands out from the wall there, with the house's windows, trim and roof. Blue where it fits; orange, with the reason, where it doesn't. Its size, base and roof are in Properties."
@@ -334,6 +340,9 @@ pub enum PlanAction {
     /// A chimney at `at`: up through the roof inside the walls, or against
     /// the nearest wall outside them (a click with the Chimney tool).
     AddChimney { plan: InstanceId, at: Vec2 },
+    /// A ceiling light (the kind picked, `PlanInput::ceiling_kind`) over
+    /// `at` (a click with the Ceiling Light tool).
+    AddCeilingLight { plan: InstanceId, at: Vec2 },
     /// A click with the Gutter tool, along `ray`.
     Gutter {
         plan: InstanceId,
@@ -640,6 +649,9 @@ pub struct PlanInput {
     /// The kind of fixture the Wall Fixture tool puts on a wall (its
     /// place in `floor_plan::FixtureKind::ALL`): an electric meter first.
     pub fixture_kind: usize,
+    /// The kind of light the Ceiling Light tool hangs (its place in
+    /// `floor_plan::CeilingKind::ALL`): a flush light first.
+    pub ceiling_kind: usize,
     // Bay windows:
     /// The kind of bay the Bay Window tool puts on a wall (its place in
     /// `floor_plan::BayShape::ALL`): an angled bay first.
@@ -718,6 +730,7 @@ impl Default for PlanInput {
             ghost_blocked: false,
             porch_kind: 0,
             fixture_kind: 0,
+            ceiling_kind: 0,
             bay_kind: 0,
             stair_style: axcenity_procedural::floor_plan::StairStyle::Residential,
             stair_underside: axcenity_procedural::floor_plan::Underside::Solid,
@@ -1388,6 +1401,7 @@ impl PlanInput {
             PlanTool::Column => Some(PlanAction::AddColumn { plan, at: hover? }),
             PlanTool::Skylight => Some(PlanAction::AddSkylight { plan, at: hover? }),
             PlanTool::Chimney => Some(PlanAction::AddChimney { plan, at: hover? }),
+            PlanTool::CeilingLight => Some(PlanAction::AddCeilingLight { plan, at: hover? }),
             // Ramps, fences and drawn roofs draw their own previews.
             PlanTool::Select
             | PlanTool::Ramp
@@ -1754,7 +1768,7 @@ impl PlanInput {
                 (pressed, down, clicked, response.double_clicked()),
                 free_key(modifiers),
             ),
-            PlanTool::Skylight | PlanTool::Chimney => {
+            PlanTool::Skylight | PlanTool::Chimney | PlanTool::CeilingLight => {
                 self.hover =
                     over.and_then(|p| self.snap(screen, &plan, p, None, &[], free_key(modifiers)));
                 if !clicked {
@@ -1763,6 +1777,13 @@ impl PlanInput {
                 match self.hover {
                     Some(hover) if self.tool == PlanTool::Chimney => (
                         Some(PlanAction::AddChimney {
+                            plan: plan_id,
+                            at: hover.at,
+                        }),
+                        true,
+                    ),
+                    Some(hover) if self.tool == PlanTool::CeilingLight => (
+                        Some(PlanAction::AddCeilingLight {
                             plan: plan_id,
                             at: hover.at,
                         }),

@@ -21,7 +21,7 @@
 //!   then, and their lunge goes where they saw the target.
 
 use axcenity_character::Controllers;
-use axcenity_core::locomotion::{Interrupt, MoveKind, MoveRequest, Warp};
+use axcenity_core::locomotion::{Face, Interrupt, MoveKind, MoveRequest, Warp};
 use axcenity_core::{InstanceId, Vector3, World};
 use axcenity_script::RemoteValue;
 
@@ -93,6 +93,10 @@ impl Order {
                     text("Request"),
                     number(request.speed_scale),
                     request.turn_limit.map_or(RemoteValue::Nil, number),
+                    request
+                        .face
+                        .map_or(RemoteValue::Nil, |face| RemoteValue::Instance(face.target)),
+                    RemoteValue::Bool(request.face.is_some_and(|face| face.while_moving)),
                 ];
                 if let Some(warp) = request.warp {
                     args.extend([
@@ -140,12 +144,12 @@ impl Order {
         };
         Some(match name {
             "Request" => {
-                let warp = match vector(3) {
+                let warp = match vector(5) {
                     Some(to) => Some(Warp {
                         to,
-                        seconds: number(4)?.clamp(0.0, 2.0),
-                        max_distance: number(5)?.clamp(0.0, MOST_LUNGE),
-                        face: vector(6),
+                        seconds: number(6)?.clamp(0.0, 2.0),
+                        max_distance: number(7)?.clamp(0.0, MOST_LUNGE),
+                        face: vector(8),
                     }),
                     None => None,
                 };
@@ -153,6 +157,13 @@ impl Order {
                     speed_scale: number(1)?.clamp(0.0, 2.0),
                     turn_limit: number(2).map(|limit| limit.max(0.0)),
                     warp,
+                    face: match args.get(3) {
+                        Some(RemoteValue::Instance(target)) => Some(Face {
+                            target: *target,
+                            while_moving: matches!(args.get(4), Some(RemoteValue::Bool(true))),
+                        }),
+                        _ => None,
+                    },
                 })
             }
             "Clear" => Order::Clear,
@@ -236,11 +247,16 @@ mod tests {
                     max_distance: 2.5,
                     face: Some(Vector3::new(4.0, 5.0, 6.0)),
                 }),
+                face: Some(Face {
+                    target: InstanceId::from_bits(9),
+                    while_moving: true,
+                }),
             }),
             Order::Request(MoveRequest {
                 speed_scale: 0.3,
                 turn_limit: None,
                 warp: None,
+                face: None,
             }),
             Order::Clear,
             Order::Interrupt(Interrupt {
@@ -288,6 +304,7 @@ mod tests {
             speed_scale: 0.3,
             turn_limit: None,
             warp: None,
+            face: None,
         });
         assert!(told.is_news(id, slow));
         assert!(!told.is_news(id, slow));

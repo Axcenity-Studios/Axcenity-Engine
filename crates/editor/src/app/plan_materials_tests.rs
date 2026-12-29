@@ -262,6 +262,34 @@ fn the_walls_rows_are_tiles_match_and_plain_first_with_each_sides_own_finishes()
 }
 
 #[test]
+fn a_selected_walls_finish_tiles_lead_its_properties() {
+    let mut app = EditorApp::new(None);
+    let plan = two_rooms(&mut app);
+    app.history.seal();
+    let wall = Plan::of(&app.world, plan).unwrap().walls[0].id;
+    app.select_from_viewport(Some(wall));
+    let viewport = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(360.0, 1400.0));
+    let ctx = crate::theme::test_context();
+    let mut shown = Vec::new();
+    for _ in 0..3 {
+        let input = egui::RawInput {
+            screen_rect: Some(viewport),
+            ..Default::default()
+        };
+        let out = crate::theme::run(&ctx, input, |ui| app.properties_pane(ui));
+        shown.clear();
+        for clipped in &out.shapes {
+            texts_in(&clipped.shape, &mut shown);
+        }
+    }
+    // The tiles come before the wall's own rows, which no longer repeat
+    // the finish outside Advanced.
+    assert!(at(&shown, "Outside") < at(&shown, "Height"), "{shown:?}");
+    assert!(at(&shown, "Stucco") < at(&shown, "Height"), "{shown:?}");
+    assert!(!shown.contains(&"Outside finish".to_owned()), "{shown:?}");
+}
+
+#[test]
 fn a_house_style_brings_its_materials_into_the_project_and_draws_with_them() {
     let folder = super::tests::copy_of_example("part", "house-style-materials");
     let mut app = EditorApp::new(Some(&folder));

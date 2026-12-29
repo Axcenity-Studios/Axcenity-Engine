@@ -1,6 +1,8 @@
 /* The HUD: both fighters' health, the score, what just happened and the
    controls. The text sits on the game itself, so each rule has a dark
-   shadow: it reads on a bright floor as well as a dark one. */
+   shadow: it reads on a bright floor as well as a dark one. The controls
+   sit on a dark panel of their own (they fade once you've thrown a few
+   blows: Hud.client.lua). */
 
 .hud-health {
     color: #bfdbfe;
@@ -36,4 +38,14 @@
     color: #d1d5db;
     font-size: 16px;
     text-shadow: 0 2px 0 rgba(0, 0, 0, 0.8), 0 0 3px #000, 0 0 8px rgba(0, 0, 0, 0.6);
+}
+
+/* Its dark panel is the Label's BackgroundColor and BackgroundTransparency,
+   not a background-color here: a style's background-color would keep it
+   dark when the HUD fades the panel out. */
+.hud-controls {
+    color: #f3f4f6;
+    font-size: 21px;
+    border-radius: 10px;
+    padding: 14px 18px;
 }

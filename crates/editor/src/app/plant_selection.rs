@@ -13,6 +13,9 @@
 //! rules running again (a sculpt, a changed rule, a road laid and taken
 //! away) never put it back where it was or undo the change. Deleting one
 //! only takes its spot from the rules. Each change is one undo step.
+//!
+//! The single trees of tree lines and scatters (SplineScatters' pieces)
+//! are selected beside them too: `plant_selection/pieces.rs`.
 
 use axcenity_core::{ClassName, FoliageInstance, FoliageSource, MAX_FOLIAGE_INSTANCES, Value};
 use axcenity_locale::{tr, tr_args};
@@ -21,6 +24,9 @@ use axcenity_scene::{PlantRef, find_plant};
 
 use super::*;
 use crate::viewport::{BoxMode, PlantDrag, same_plant};
+
+mod pieces;
+pub(crate) use pieces::ScatterPiece;
 
 /// Up to this many selected plants are looked for again every frame, so
 /// one deleted or undone away lets go at once; a bigger selection (a box
@@ -42,6 +48,30 @@ pub(crate) struct PlantSelection {
     /// Where on the ground a drag started, and each dragged plant's
     /// offset from it (world X, Z).
     drag: Option<(Vec2, Vec<Vec2>)>,
+    /// The ground a Remove an area box reached with Grass on, as each
+    /// terrain's sample indices (`z * size_x + x`): Delete takes the grass
+    /// there away with the plants (`TerrainData::thinned`).
+    pub grass: Vec<(InstanceId, Vec<u32>)>,
+    /// The single pieces of tree lines and scatters selected
+    /// (`plant_selection/pieces.rs`).
+    pub pieces: Vec<ScatterPiece>,
+    /// Each line a pieces drag moves, the spots of it dragged and its
+    /// MovedSpots when the drag started.
+    piece_drag: Option<Vec<pieces::DraggedLine>>,
+}
+
+impl PlantSelection {
+    /// Whether any plant, piece of a line or grass is selected.
+    pub fn any(&self) -> bool {
+        !self.picked.is_empty() || !self.grass.is_empty() || !self.pieces.is_empty()
+    }
+
+    /// Lets go of every plant, piece and grass.
+    fn clear(&mut self) {
+        self.picked.clear();
+        self.grass.clear();
+        self.pieces.clear();
+    }
 }
 
 /// One change the Plant panel makes to every selected plant.
@@ -94,14 +124,18 @@ impl EditorApp {
     /// by something else, and drops those no longer there (deleted, or
     /// undone away). Called once a frame.
     pub(super) fn plants_frame(&mut self) {
-        if self.plants.picked.is_empty() {
+        if !self.plants.any() {
             return;
         }
         if self.selection != self.plants.with || self.playing() {
-            self.plants.picked.clear();
+            self.plants.clear();
             self.plants.before = None;
             self.plants.drag = None;
+            self.plants.piece_drag = None;
             return;
+        }
+        if self.plants.piece_drag.is_none() {
+            self.keep_standing_pieces();
         }
         // Only a small selection is checked every frame; a box over a
         // forest is checked as it's used.
@@ -130,6 +164,7 @@ impl EditorApp {
             }
         } else {
             self.select_many(Vec::new());
+            self.plants.clear();
             self.plants.picked = vec![plant];
         }
         self.plants.with = self.selection.clone();
@@ -139,7 +174,7 @@ impl EditorApp {
     /// let go too.
     pub(super) fn plants_part_clicked(&mut self, modifiers: egui::Modifiers) {
         if !(modifiers.shift || modifiers.command) {
-            self.plants.picked.clear();
+            self.plants.clear();
         }
     }
 
@@ -184,14 +219,43 @@ impl EditorApp {
 
     /// Takes the selected plants away, as one undo step: painted ones from
     /// the terrain's list, ones the scatter rules placed from their spots,
-    /// which the rules leave empty from then on. Returns false when no
-    /// plant is selected.
+    /// which the rules leave empty from then on, single trees of tree lines
+    /// from their lines' spots (`RemovedSpots`), and the grass on the
+    /// ground a Remove an area box reached (thinned to nothing, which
+    /// regrowing never undoes). Returns false when nothing is selected.
     pub(super) fn delete_plants(&mut self) -> bool {
-        if self.plants.picked.is_empty() || self.playing() {
+        if !self.plants.any() || self.playing() {
             return false;
         }
         let before = self.world.clone();
-        let mut gone = 0;
+        let mut grass = false;
+        for (terrain, samples) in std::mem::take(&mut self.plants.grass) {
+            let Some(data) = self.world.terrain_mut(terrain) else {
+                continue;
+            };
+            let (size_x, _) = data.size();
+            let mut rect: Option<axcenity_core::SampleRect> = None;
+            for &at in &samples {
+                let (x, z) = (at as usize % size_x, at as usize / size_x);
+                let one = axcenity_core::SampleRect {
+                    x0: x,
+                    z0: z,
+                    x1: x + 1,
+                    z1: z + 1,
+                };
+                rect = Some(rect.map_or(one, |rect| rect.union(one)));
+            }
+            let Some(rect) = rect else { continue };
+            let thinned = data.thinned_mut_in(rect);
+            for at in samples {
+                if let Some(value) = thinned.get_mut(at as usize) {
+                    grass |= *value < u8::MAX;
+                    *value = u8::MAX;
+                }
+            }
+        }
+        // Pieces of tree lines: their spots are written on the lines.
+        let mut gone = self.delete_pieces();
         let mut from_rules = 0;
         for plant in std::mem::take(&mut self.plants.picked) {
             let Some(instance) = find_plant(&self.world, &plant) else {
@@ -211,14 +275,17 @@ impl EditorApp {
             }
         }
         self.plants.with = self.selection.clone();
-        if gone == 0 {
+        if gone == 0 && !grass {
             return true;
         }
         self.history.record_world(
             &mut self.world,
-            match gone {
-                1 => "Delete Plant".to_owned(),
-                n => format!("Delete {n} Plants"),
+            match (gone, grass) {
+                (0, _) => "Delete Grass".to_owned(),
+                (1, false) => "Delete Plant".to_owned(),
+                (n, false) => format!("Delete {n} Plants"),
+                (1, true) => "Delete Plant and Grass".to_owned(),
+                (n, true) => format!("Delete {n} Plants and Grass"),
             },
             before,
         );
