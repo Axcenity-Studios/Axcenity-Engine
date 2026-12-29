@@ -69,7 +69,7 @@ impl PorchKind {
         }
     }
 
-    fn tip(self) -> &'static str {
+    pub(crate) fn tip(self) -> &'static str {
         match self {
             PorchKind::Patio => {
                 "Paving laid on the ground along the wall: brick pavers to start with, nothing over it. Change the floor, or add posts and a roof, below."
@@ -783,7 +783,7 @@ fn roof(scene: &mut Scene, shape: PorchRoof, eave: f32) {
 }
 
 /// `kind`'s picture, fitted into `rect`.
-fn draw_kind(painter: &Painter, rect: Rect, kind: PorchKind) {
+pub(crate) fn draw_kind(painter: &Painter, rect: Rect, kind: PorchKind) {
     let mut scene = scene();
     match kind {
         PorchKind::Patio => paving(&mut scene),

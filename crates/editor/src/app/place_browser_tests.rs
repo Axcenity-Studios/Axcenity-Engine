@@ -17,7 +17,12 @@ fn names(sections: &[(String, Vec<Item>)]) -> Vec<&'static str> {
 #[test]
 fn every_street_piece_is_listed_once_in_its_section_in_kit_order() {
     let browser = PlaceBrowser::default();
-    let shown = browser.shown();
+    // The street pieces, after the Building tiles.
+    let shown: Vec<(String, Vec<Item>)> = browser
+        .shown()
+        .into_iter()
+        .filter(|(_, items)| items.iter().all(|item| item.plan.is_none()))
+        .collect();
     let listed = names(&shown);
     // Roads' pieces first, then Trains', then Buses', each in the kit's
     // order.
@@ -332,6 +337,167 @@ fn street_kit_opens_the_place_panel_on_the_street_pieces() {
     assert!(app.place.search.is_empty());
 }
 
+#[test]
+fn the_building_tiles_come_first_by_section_each_once() {
+    use super::super::place_building::tiles;
+    let shown = PlaceBrowser::default().shown();
+    let building: Vec<&str> = shown
+        .iter()
+        .take_while(|(_, items)| items[0].category == Category::Building)
+        .map(|(section, _)| section.as_str())
+        .collect();
+    let sections = [
+        "Doors",
+        "Windows",
+        "Openings",
+        "Stairs and ramps",
+        "Porches",
+        "Railings and fences",
+        "Structure",
+        "Roof pieces",
+        "Wall fixtures",
+    ];
+    assert_eq!(building, sections);
+    assert_eq!(Category::Building.sections(), sections);
+    assert_eq!(Category::ALL[0], Category::Building);
+    // Every door, window and opening preset, stair shape, porch and
+    // fixture, and each tool that places one thing; never a drawing tool.
+    let count = |section: &str| tiles().iter().filter(|t| t.section == section).count();
+    use axcenity_procedural::floor_plan::{FixtureKind, OpeningKind, Preset};
+    assert_eq!(count("Doors"), Preset::of_kind(OpeningKind::Door).count());
+    assert_eq!(
+        count("Windows"),
+        Preset::of_kind(OpeningKind::Window).count()
+    );
+    assert_eq!(
+        count("Openings"),
+        Preset::of_kind(OpeningKind::Opening).count()
+    );
+    assert_eq!(count("Stairs and ramps"), 7);
+    assert_eq!(count("Porches"), 4);
+    assert_eq!(count("Wall fixtures"), FixtureKind::ALL.len());
+    for tile in tiles() {
+        assert!(
+            !matches!(
+                tile.pick.tool(),
+                PlanTool::Select | PlanTool::Wall | PlanTool::Room | PlanTool::Roof
+            ),
+            "{} picks a drawing tool",
+            tile.name
+        );
+        assert!(!tile.about.is_empty(), "{} says what it is", tile.name);
+    }
+    let mut ids: Vec<&str> = tiles().iter().map(|t| t.id).collect();
+    ids.sort();
+    ids.dedup();
+    assert_eq!(ids.len(), tiles().len(), "every id is its own");
+    // A search finds them too.
+    let browser = PlaceBrowser {
+        search: "garage".to_owned(),
+        ..PlaceBrowser::default()
+    };
+    assert!(names(&browser.shown()).contains(&"plan:Garage Door"));
+}
+
+#[test]
+fn a_building_tile_picks_its_floor_plan_tool_with_its_choice() {
+    use super::super::place_building::{PlanPick, tiles};
+    let ctx = egui::Context::default();
+    let tile = |name: &str| *tiles().iter().find(|t| t.name == name).unwrap();
+    let mut app = EditorApp::new(None);
+    assert!(app.floor_plan_editing().is_none());
+    // A door: a plan is inserted, the Door tool picked with that door.
+    let garage = tile("Garage Door");
+    app.arm_plan(garage.pick);
+    assert!(app.floor_plan_editing().is_some(), "a plan to put it in");
+    assert_eq!(app.viewport.plan.tool, PlanTool::Door);
+    assert_eq!(
+        app.viewport
+            .plan
+            .preset(axcenity_procedural::floor_plan::OpeningKind::Door)
+            .name,
+        "Garage Door"
+    );
+    assert!(app.plan_armed(garage.pick));
+    assert_eq!(app.armed_piece(), Some("plan:Garage Door"));
+    // Another door of the same tool: only it is lit.
+    let french = tile("French Doors");
+    app.arm_plan(french.pick);
+    assert!(app.plan_armed(french.pick) && !app.plan_armed(garage.pick));
+    // Stairs turning left.
+    let stairs = tile("U-shaped stairs, turning left");
+    app.arm_plan(stairs.pick);
+    assert_eq!(app.viewport.plan.tool, PlanTool::Stairs);
+    assert_eq!(
+        app.viewport.plan.stair_shape,
+        axcenity_procedural::floor_plan::StairShape::U
+    );
+    assert!(app.viewport.plan.stair_turn_left);
+    assert!(!app.plan_armed(tile("U-shaped stairs").pick));
+    // A porch, a fixture and a plain tool.
+    let deck = tile("Deck");
+    app.arm_plan(deck.pick);
+    assert_eq!(app.viewport.plan.tool, PlanTool::Porch);
+    assert!(matches!(deck.pick, PlanPick::Porch(1)));
+    assert_eq!(app.viewport.plan.porch_kind, 1);
+    let tap = tile("Hose Tap");
+    app.arm_plan(tap.pick);
+    assert_eq!(app.viewport.plan.tool, PlanTool::Fixture);
+    assert_eq!(app.viewport.plan.fixture_kind, 1);
+    let chimney = tile("Chimney");
+    app.arm_plan(chimney.pick);
+    assert_eq!(app.viewport.plan.tool, PlanTool::Chimney);
+    // Clicked again, it's put down.
+    app.arm_plan(chimney.pick);
+    assert_eq!(app.viewport.plan.tool, PlanTool::Select);
+    assert_eq!(app.armed_piece(), None);
+    // A street piece puts a Floor Plan tool down, and a tile a piece.
+    app.arm_plan(garage.pick);
+    app.arm_piece("FireHydrant");
+    assert_eq!(app.viewport.plan.tool, PlanTool::Select);
+    app.arm_plan(garage.pick);
+    assert!(app.placing.is_none());
+    assert_eq!(app.viewport.plan.tool, PlanTool::Door);
+    // Recent keeps a tile like a piece.
+    app.place.used(&ctx, garage.id);
+    let recent = PlaceBrowser {
+        shelf: Shelf::Recent,
+        ..std::mem::take(&mut app.place)
+    };
+    assert_eq!(names(&recent.shown()), ["plan:Garage Door"]);
+}
+
+/// With `AXCENITY_SNAPSHOTS`, the Building group wide and narrow, a door
+/// picked, saved to look at (`place-panel-building*.png`).
+#[test]
+fn the_building_tiles_snapshots() {
+    let Some(folder) = std::env::var_os("AXCENITY_SNAPSHOTS").map(std::path::PathBuf::from) else {
+        return;
+    };
+    for (name, size) in [
+        ("place-panel-building.png", egui::vec2(560.0, 2900.0)),
+        ("place-panel-building-narrow.png", egui::vec2(270.0, 4000.0)),
+    ] {
+        let mut app = EditorApp::new(None);
+        app.open_place(Some(Shelf::Category(Category::Building)));
+        let door = super::super::place_building::tiles()
+            .iter()
+            .find(|t| t.name == "Panel Door")
+            .unwrap();
+        app.arm_plan(door.pick);
+        crate::snapshot::snapshot(&folder.join(name), size, vec![Vec::new(); 3], |ui| {
+            ui.ctx().set_pixels_per_point(2.0);
+            let palette = theme::palette(ui.ctx());
+            let frame = egui::Frame::new()
+                .fill(palette.panel)
+                .inner_margin(egui::Margin::symmetric(8, 6));
+            egui::CentralPanel::default()
+                .frame(frame)
+                .show(ui, |ui| app.place_pane(ui));
+        });
+    }
+}
+
 /// The panel drawn wide (groups down the side) and narrow (chips), each
 /// with every tile's picture drawn: with `AXCENITY_SNAPSHOTS` naming a
 /// folder, saved there to look at. Draws every piece on the GPU, so it's
@@ -352,10 +518,18 @@ fn place_panel_pictures() {
         let _ = std::fs::remove_dir_all(&project);
         std::fs::rename(&copy, &project).expect("the copy moves");
     }
-    for (name, width, height) in [("wide", 560.0, 3300.0), ("narrow", 270.0, 4000.0)] {
+    // The street pieces by group (the Building tiles are drawings of
+    // their own: `the_building_tiles_snapshots`).
+    for (name, shelf, width, height) in [
+        ("wide", Category::Roads, 560.0, 3300.0),
+        ("narrow", Category::Roads, 270.0, 4000.0),
+        ("trains", Category::Trains, 560.0, 700.0),
+        ("buses", Category::Buses, 560.0, 900.0),
+    ] {
         // An app of its own for each: its pictures are textures of the
         // recorder's own context (the second reads them from the cache).
         let mut app = EditorApp::new(Some(&project));
+        app.open_place(Some(Shelf::Category(shelf)));
         let mut recorder =
             crate::snapshot::Recorder::new(egui::vec2(width, height)).expect("a GPU");
         let waiting = std::cell::Cell::new(usize::MAX);
@@ -371,6 +545,7 @@ fn place_panel_pictures() {
                 .frame(frame)
                 .show(ui, |ui| app.place_pane(ui));
             failed = items()
+                .filter(|item| item.plan.is_none())
                 .filter_map(|item| {
                     let why = app.asset_browser.piece_picture_failed(item.piece)?;
                     Some(format!("{}: {why}", item.piece))
@@ -379,7 +554,8 @@ fn place_panel_pictures() {
             waiting.set(
                 items()
                     .filter(|item| {
-                        app.asset_browser.piece_picture_failed(item.piece).is_none()
+                        item.plan.is_none()
+                            && app.asset_browser.piece_picture_failed(item.piece).is_none()
                             && app
                                 .asset_browser
                                 .piece_picture(ui.ctx(), item.piece)

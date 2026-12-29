@@ -195,6 +195,7 @@ mod new_railings;
 mod stair_handles;
 mod plan_elevations;
 mod plan_ghost;
+mod place_building;
 mod place_browser;
 mod plan_gutters;
 mod plan_gutter_pieces;

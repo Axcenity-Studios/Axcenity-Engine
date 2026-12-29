@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "editor"
+title = "Doors, windows, stairs, porches and roof pieces are in the Place panel"
+details = "The Place panel has a Building group: a picture of every door, window and opening, each kind of stairs, the porches, railings, fences, columns, beams, skylights, chimneys, gutters, downspouts and wall fixtures. Click one and the Floor Plan tool for it is picked with that choice (a floor plan is added first if you aren't editing one), then click in the Scene to put it there. Walls, rooms and roofs are still drawn with the Floor Plan tools."
+features = ["editor.building-tools"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

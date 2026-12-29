@@ -1,0 +1,330 @@
+//! The Place panel's Building group (`place_browser.rs`): each door,
+//! window and opening preset, stair shape, porch kind and wall fixture,
+//! and the Floor Plan tools that place one thing (ramps, railings, fences,
+//! columns, beams, skylights, chimneys, gutters and downspouts), as a
+//! tile with the Floor Plan panel's own picture of it. A click picks that
+//! Floor Plan tool with that choice ([`EditorApp::arm_plan`]; a plan is
+//! inserted first when none is being edited), so placing is the tool's
+//! own, with its ghost and snapping. Wall, Room and Roof are drawn, not
+//! placed: they stay drawing tools.
+
+use std::sync::OnceLock;
+
+use axcenity_locale::{tr_args, tr_ctx, tr_key};
+use axcenity_procedural::floor_plan::{FixtureKind, OpeningKind, PRESETS, Preset, StairShape};
+use egui::{Painter, Rect};
+
+use super::plan_presets::SavedKind;
+use super::porch_options::PorchKind;
+use super::*;
+use crate::viewport::floor_plan::PlanTool;
+
+/// One Building tile's choice: what the Floor Plan tool it picks makes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(in crate::app) enum PlanPick {
+    /// `PRESETS[index]`, a door, window or opening.
+    Preset(usize),
+    /// Stairs of this shape, turning left or not.
+    Stairs(StairShape, bool),
+    /// `PorchKind::ALL[index]`.
+    Porch(usize),
+    /// `FixtureKind::ALL[index]`.
+    Fixture(usize),
+    /// A tool that makes one thing.
+    Tool(PlanTool),
+}
+
+/// The tools that place one thing, by section, after the presets, stairs,
+/// porches and fixtures.
+const TOOLS: [(PlanTool, &str); 9] = [
+    (PlanTool::Ramp, tr_key("Stairs and ramps")),
+    (PlanTool::Railing, tr_key("Railings and fences")),
+    (PlanTool::Fence, tr_key("Railings and fences")),
+    (PlanTool::Column, tr_key("Structure")),
+    (PlanTool::Beam, tr_key("Structure")),
+    (PlanTool::Skylight, tr_key("Roof pieces")),
+    (PlanTool::Chimney, tr_key("Roof pieces")),
+    (PlanTool::Gutter, tr_key("Roof pieces")),
+    (PlanTool::Downspout, tr_key("Roof pieces")),
+];
+
+/// The stair shapes, by name and what they are.
+const STAIRS: [(StairShape, bool, &str, &str); 6] = [
+    (
+        StairShape::Straight,
+        false,
+        "Straight stairs",
+        tr_key("One straight flight."),
+    ),
+    (
+        StairShape::L,
+        false,
+        "L-shaped stairs",
+        tr_key("Two flights at a quarter turn, a landing between them."),
+    ),
+    (
+        StairShape::L,
+        true,
+        "L-shaped stairs, turning left",
+        tr_key("Two flights at a quarter turn, a landing between them."),
+    ),
+    (
+        StairShape::U,
+        false,
+        "U-shaped stairs",
+        tr_key("Two flights side by side, turning back (a half turn) at a landing across both."),
+    ),
+    (
+        StairShape::U,
+        true,
+        "U-shaped stairs, turning left",
+        tr_key("Two flights side by side, turning back (a half turn) at a landing across both."),
+    ),
+    (
+        StairShape::Spiral,
+        false,
+        "Spiral stairs",
+        tr_key("Wedge treads winding round a pole."),
+    ),
+];
+
+/// A Building tile: its choice, the id the panel knows it by (`plan:` and
+/// its name), its section, name and what it is.
+#[derive(Clone, Copy, Debug)]
+pub(in crate::app) struct Tile {
+    pub pick: PlanPick,
+    pub id: &'static str,
+    pub section: &'static str,
+    pub name: &'static str,
+    pub about: &'static str,
+}
+
+/// Every Building tile, in the panel's order: doors, windows, openings,
+/// stairs and ramps, porches, railings and fences, structure, roof pieces,
+/// wall fixtures.
+pub(in crate::app) fn tiles() -> &'static [Tile] {
+    static TILES: OnceLock<Vec<Tile>> = OnceLock::new();
+    TILES.get_or_init(|| {
+        let id =
+            |name: &str| -> &'static str { Box::leak(format!("plan:{name}").into_boxed_str()) };
+        let mut tiles = Vec::new();
+        for (kind, section, tool) in [
+            (OpeningKind::Door, tr_key("Doors"), PlanTool::Door),
+            (OpeningKind::Window, tr_key("Windows"), PlanTool::Window),
+            (OpeningKind::Opening, tr_key("Openings"), PlanTool::Opening),
+        ] {
+            for (index, preset) in Preset::of_kind(kind) {
+                tiles.push(Tile {
+                    pick: PlanPick::Preset(index),
+                    id: id(preset.name),
+                    section,
+                    name: preset.name,
+                    about: tool.hint(),
+                });
+            }
+        }
+        for (shape, left, name, about) in STAIRS {
+            tiles.push(Tile {
+                pick: PlanPick::Stairs(shape, left),
+                id: id(name),
+                section: tr_key("Stairs and ramps"),
+                name,
+                about,
+            });
+        }
+        let tool_tile = |tool: PlanTool, section| Tile {
+            pick: PlanPick::Tool(tool),
+            id: id(tool.label()),
+            section,
+            name: tool.label(),
+            about: tool.hint(),
+        };
+        tiles.push(tool_tile(PlanTool::Ramp, tr_key("Stairs and ramps")));
+        for (index, kind) in PorchKind::ALL.into_iter().enumerate() {
+            tiles.push(Tile {
+                pick: PlanPick::Porch(index),
+                id: id(kind.label()),
+                section: tr_key("Porches"),
+                name: kind.label(),
+                about: kind.tip(),
+            });
+        }
+        for (tool, section) in TOOLS.into_iter().skip(1) {
+            tiles.push(tool_tile(tool, section));
+        }
+        for (index, kind) in FixtureKind::ALL.into_iter().enumerate() {
+            let name = super::wall_fixtures::kind_label(kind);
+            tiles.push(Tile {
+                pick: PlanPick::Fixture(index),
+                id: id(name),
+                section: tr_key("Wall fixtures"),
+                name,
+                about: super::wall_fixtures::kind_tip(kind),
+            });
+        }
+        tiles
+    })
+}
+
+/// A Building tile's name, or its tool's, in the interface's language: as a
+/// piece of a house ("Slider" is a window, "Column" a post), so each is
+/// listed here for the catalogs.
+pub(in crate::app) fn building_name(name: &'static str) -> &'static str {
+    match name {
+        "Panel Door" => tr_ctx("building", "Panel Door"),
+        "Glazed Door" => tr_ctx("building", "Glazed Door"),
+        "Double Doors" => tr_ctx("building", "Double Doors"),
+        "French Doors" => tr_ctx("building", "French Doors"),
+        "Sliding Patio Door" => tr_ctx("building", "Sliding Patio Door"),
+        "Garage Door" => tr_ctx("building", "Garage Door"),
+        "Doorway" => tr_ctx("building", "Doorway"),
+        "Single" => tr_ctx("building", "Single"),
+        "Casement" => tr_ctx("building", "Casement"),
+        "Six Panes" => tr_ctx("building", "Six Panes"),
+        "Slider" => tr_ctx("building", "Slider"),
+        "Awning" => tr_ctx("building", "Awning"),
+        "Tall" => tr_ctx("building", "Tall"),
+        "Picture" => tr_ctx("building", "Picture"),
+        "Opening" => tr_ctx("building", "Opening"),
+        "Wide Opening" => tr_ctx("building", "Wide Opening"),
+        "Pass-Through" => tr_ctx("building", "Pass-Through"),
+        "Straight stairs" => tr_ctx("building", "Straight stairs"),
+        "L-shaped stairs" => tr_ctx("building", "L-shaped stairs"),
+        "L-shaped stairs, turning left" => tr_ctx("building", "L-shaped stairs, turning left"),
+        "U-shaped stairs" => tr_ctx("building", "U-shaped stairs"),
+        "U-shaped stairs, turning left" => tr_ctx("building", "U-shaped stairs, turning left"),
+        "Spiral stairs" => tr_ctx("building", "Spiral stairs"),
+        "Ramp" => tr_ctx("building", "Ramp"),
+        "Patio" => tr_ctx("building", "Patio"),
+        "Deck" => tr_ctx("building", "Deck"),
+        "Covered Porch" => tr_ctx("building", "Covered Porch"),
+        "Porch" => tr_ctx("building", "Porch"),
+        "Railing" => tr_ctx("building", "Railing"),
+        "Fence" => tr_ctx("building", "Fence"),
+        "Column" => tr_ctx("building", "Column"),
+        "Beam" => tr_ctx("building", "Beam"),
+        "Skylight" => tr_ctx("building", "Skylight"),
+        "Chimney" => tr_ctx("building", "Chimney"),
+        "Gutter" => tr_ctx("building", "Gutter"),
+        "Downspout" => tr_ctx("building", "Downspout"),
+        "Electric Meter" => tr_ctx("building", "Electric Meter"),
+        "Hose Tap" => tr_ctx("building", "Hose Tap"),
+        "Dryer Vent" => tr_ctx("building", "Dryer Vent"),
+        "Air Conditioner" => tr_ctx("building", "Air Conditioner"),
+        "Door" => tr_ctx("building", "Door"),
+        "Window" => tr_ctx("building", "Window"),
+        "Stairs" => tr_ctx("building", "Stairs"),
+        "Wall Fixture" => tr_ctx("building", "Wall Fixture"),
+        other => other,
+    }
+}
+
+impl PlanPick {
+    /// The Floor Plan tool it picks.
+    pub(in crate::app) fn tool(self) -> PlanTool {
+        match self {
+            PlanPick::Preset(index) => match PRESETS[index].kind {
+                OpeningKind::Door => PlanTool::Door,
+                OpeningKind::Window => PlanTool::Window,
+                OpeningKind::Opening => PlanTool::Opening,
+            },
+            PlanPick::Stairs(..) => PlanTool::Stairs,
+            PlanPick::Porch(_) => PlanTool::Porch,
+            PlanPick::Fixture(_) => PlanTool::Fixture,
+            PlanPick::Tool(tool) => tool,
+        }
+    }
+
+    /// The saved preset kind its tool's new pieces can take instead.
+    fn saved_kind(self) -> Option<SavedKind> {
+        match self {
+            PlanPick::Preset(index) => Some(SavedKind::of_opening(PRESETS[index].kind)),
+            PlanPick::Stairs(..) => Some(SavedKind::Stairs),
+            _ => None,
+        }
+    }
+
+    /// Its picture, the Floor Plan panel's own, in `rect`.
+    pub(in crate::app) fn draw(self, painter: &Painter, rect: Rect, accent: egui::Color32) {
+        match self {
+            PlanPick::Preset(index) => {
+                super::option_pictures::draw_preset(painter, rect, &PRESETS[index])
+            }
+            PlanPick::Stairs(shape, left) => {
+                super::option_pictures::draw_stairs(painter, rect, accent, shape, left)
+            }
+            PlanPick::Porch(index) => {
+                super::porch_options::draw_kind(painter, rect, PorchKind::ALL[index])
+            }
+            PlanPick::Fixture(index) => {
+                super::wall_fixtures::draw_kind(painter, rect, FixtureKind::ALL[index])
+            }
+            PlanPick::Tool(tool) => super::plan_tool_icons::draw_tool(painter, rect, accent, tool),
+        }
+    }
+}
+
+impl EditorApp {
+    /// Picks `pick`'s Floor Plan tool with its choice, inserting a plan
+    /// first if none is being edited; or, picked already, puts it down
+    /// (back to Select).
+    pub(in crate::app) fn arm_plan(&mut self, pick: PlanPick) {
+        if self.plan_armed(pick) {
+            self.viewport.plan.stop();
+            self.viewport.plan.tool = PlanTool::Select;
+            return;
+        }
+        self.put_piece_down();
+        self.put_left_button_tools_away();
+        if self.tool == Tool::Lighting {
+            self.tool = Tool::Select;
+        }
+        self.pick_plan_tool(pick.tool());
+        let input = &mut self.viewport.plan;
+        match pick {
+            PlanPick::Preset(index) => input.pick_preset(PRESETS[index].kind, index),
+            PlanPick::Stairs(shape, left) => {
+                input.stair_shape = shape;
+                input.stair_turn_left = left;
+            }
+            PlanPick::Porch(index) => input.porch_kind = index,
+            PlanPick::Fixture(index) => input.fixture_kind = index,
+            PlanPick::Tool(_) => {}
+        }
+        // The tile's own choice, not a saved preset picked for new ones.
+        if let Some(kind) = pick.saved_kind() {
+            self.plan_presets.pick_for_new(kind, None);
+        }
+        self.output.info(tr_args(
+            "{tool}: click in the Scene view, as the Floor Plan panel says. Esc stops.",
+            &[("tool", &building_name(pick.tool().label()))],
+        ));
+    }
+
+    /// Whether `pick`'s tool is picked with its choice on a plan being
+    /// edited.
+    pub(in crate::app) fn plan_armed(&self, pick: PlanPick) -> bool {
+        let input = &self.viewport.plan;
+        if self.floor_plan_editing().is_none() || input.tool != pick.tool() {
+            return false;
+        }
+        if pick
+            .saved_kind()
+            .is_some_and(|kind| self.plan_presets.picked_for_new(kind).is_some())
+        {
+            return false;
+        }
+        match pick {
+            PlanPick::Preset(index) => {
+                input.preset(PRESETS[index].kind).name == PRESETS[index].name
+            }
+            PlanPick::Stairs(shape, left) => {
+                input.stair_shape == shape
+                    && (shape == StairShape::Straight || input.stair_turn_left == left)
+            }
+            PlanPick::Porch(index) => input.porch_kind == index,
+            PlanPick::Fixture(index) => input.fixture_kind == index,
+            PlanPick::Tool(_) => true,
+        }
+    }
+}
