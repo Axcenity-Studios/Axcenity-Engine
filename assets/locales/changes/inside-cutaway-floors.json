@@ -1,0 +1,90 @@
+{
+  "de": {
+    "Click where the light goes, then drag its handles. Page Up or Down: another floor of a house. Escape puts the tool down.": "Klicke, wohin das Licht soll, und ziehe dann an seinen Griffen. Bild auf oder ab: eine andere Etage eines Hauses. Escape legt das Werkzeug weg.",
+    "Floor {number}": "Etage {number}",
+    "Ground floor": "Erdgeschoss",
+    "Page Up or Page Down: another floor.": "Bild auf oder Bild ab: eine andere Etage.",
+    "Upstairs": "Obergeschoss",
+    "{floor}: Page Up or Page Down for another floor": "{floor}: Bild auf oder Bild ab für eine andere Etage"
+  },
+  "es": {
+    "Click where the light goes, then drag its handles. Page Up or Down: another floor of a house. Escape puts the tool down.": "Haz clic donde va la luz y luego arrastra sus controles. Re Pág o Av Pág: otra planta de una casa. Escape deja la herramienta.",
+    "Floor {number}": "Planta {number}",
+    "Ground floor": "Planta baja",
+    "Page Up or Page Down: another floor.": "Re Pág o Av Pág: otra planta.",
+    "Upstairs": "Planta alta",
+    "{floor}: Page Up or Page Down for another floor": "{floor}: Re Pág o Av Pág para otra planta"
+  },
+  "fr": {
+    "Click where the light goes, then drag its handles. Page Up or Down: another floor of a house. Escape puts the tool down.": "Cliquez là où va la lumière, puis faites glisser ses poignées. Page préc. ou suiv. : un autre niveau d’une maison. Échap repose l’outil.",
+    "Floor {number}": "Niveau {number}",
+    "Ground floor": "Rez-de-chaussée",
+    "Page Up or Page Down: another floor.": "Page préc. ou Page suiv. : un autre niveau.",
+    "Upstairs": "Étage",
+    "{floor}: Page Up or Page Down for another floor": "{floor} : Page préc. ou Page suiv. pour un autre niveau"
+  },
+  "it": {
+    "Click where the light goes, then drag its handles. Page Up or Down: another floor of a house. Escape puts the tool down.": "Fai clic dove va la luce, poi trascina le sue maniglie. Pag su o giù: un altro piano di una casa. Esc disattiva lo strumento.",
+    "Floor {number}": "Piano {number}",
+    "Ground floor": "Piano terra",
+    "Page Up or Page Down: another floor.": "Pag su o Pag giù: un altro piano.",
+    "Upstairs": "Piano di sopra",
+    "{floor}: Page Up or Page Down for another floor": "{floor}: Pag su o Pag giù per un altro piano"
+  },
+  "ja": {
+    "Click where the light goes, then drag its handles. Page Up or Down: another floor of a house. Escape puts the tool down.": "ライトを置く場所をクリックし、ハンドルをドラッグします。Page Up か Page Down で家の別の階へ。Esc でツールを終了します。",
+    "Floor {number}": "{number}階",
+    "Ground floor": "1階",
+    "Page Up or Page Down: another floor.": "Page Up か Page Down：別の階。",
+    "Upstairs": "2階",
+    "{floor}: Page Up or Page Down for another floor": "{floor}：Page Up か Page Down で別の階へ"
+  },
+  "ko": {
+    "Click where the light goes, then drag its handles. Page Up or Down: another floor of a house. Escape puts the tool down.": "조명을 놓을 곳을 클릭한 다음 핸들을 끄세요. Page Up 또는 Page Down: 집의 다른 층. Esc로 도구를 끕니다.",
+    "Floor {number}": "{number}층",
+    "Ground floor": "1층",
+    "Page Up or Page Down: another floor.": "Page Up 또는 Page Down: 다른 층.",
+    "Upstairs": "2층",
+    "{floor}: Page Up or Page Down for another floor": "{floor}: Page Up 또는 Page Down으로 다른 층"
+  },
+  "pl": {
+    "Click where the light goes, then drag its handles. Page Up or Down: another floor of a house. Escape puts the tool down.": "Kliknij, gdzie ma być światło, a potem przeciągnij jego uchwyty. Page Up lub Down: inna kondygnacja domu. Escape odkłada narzędzie.",
+    "Floor {number}": "Kondygnacja {number}",
+    "Ground floor": "Parter",
+    "Page Up or Page Down: another floor.": "Page Up lub Page Down: inna kondygnacja.",
+    "Upstairs": "Piętro",
+    "{floor}: Page Up or Page Down for another floor": "{floor}: Page Up lub Page Down, by przejść na inną kondygnację"
+  },
+  "pt-BR": {
+    "Click where the light goes, then drag its handles. Page Up or Down: another floor of a house. Escape puts the tool down.": "Clique onde a luz vai ficar e arraste suas alças. Page Up ou Down: outro andar de uma casa. Esc desliga a ferramenta.",
+    "Floor {number}": "Andar {number}",
+    "Ground floor": "Térreo",
+    "Page Up or Page Down: another floor.": "Page Up ou Page Down: outro andar.",
+    "Upstairs": "Andar de cima",
+    "{floor}: Page Up or Page Down for another floor": "{floor}: Page Up ou Page Down para outro andar"
+  },
+  "ru": {
+    "Click where the light goes, then drag its handles. Page Up or Down: another floor of a house. Escape puts the tool down.": "Нажмите, где будет свет, затем потяните за его маркеры. Page Up или Down: другой этаж дома. Escape выключает инструмент.",
+    "Floor {number}": "Этаж {number}",
+    "Ground floor": "Первый этаж",
+    "Page Up or Page Down: another floor.": "Page Up или Page Down: другой этаж.",
+    "Upstairs": "Второй этаж",
+    "{floor}: Page Up or Page Down for another floor": "{floor}: Page Up или Page Down — другой этаж"
+  },
+  "tr": {
+    "Click where the light goes, then drag its handles. Page Up or Down: another floor of a house. Escape puts the tool down.": "Işığın gideceği yeri tıklayın, sonra tutamaçlarını sürükleyin. Page Up veya Down: evin başka bir katı. Escape aracı kapatır.",
+    "Floor {number}": "{number}. kat",
+    "Ground floor": "Zemin kat",
+    "Page Up or Page Down: another floor.": "Page Up veya Page Down: başka bir kat.",
+    "Upstairs": "Üst kat",
+    "{floor}: Page Up or Page Down for another floor": "{floor}: Başka bir kat için Page Up veya Page Down"
+  },
+  "zh-Hans": {
+    "Click where the light goes, then drag its handles. Page Up or Down: another floor of a house. Escape puts the tool down.": "点击灯要放的位置，然后拖动它的控制柄。Page Up 或 Page Down：房子的另一层。按 Esc 关闭工具。",
+    "Floor {number}": "{number} 楼",
+    "Ground floor": "一楼",
+    "Page Up or Page Down: another floor.": "Page Up 或 Page Down：换一层。",
+    "Upstairs": "楼上",
+    "{floor}: Page Up or Page Down for another floor": "{floor}：按 Page Up 或 Page Down 换一层"
+  }
+}

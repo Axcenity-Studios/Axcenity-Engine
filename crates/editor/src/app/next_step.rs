@@ -336,7 +336,7 @@ fn toolbar(tool: Tool, selected: usize, keys: &Keys) -> String {
             tr("Pick a material, then click a surface to apply it. Alt+click picks one up.")
         }
         Tool::Lighting => {
-            tr("Click where the light should go, then drag its handles. Escape puts the tool down.")
+            tr("Click where the light goes, then drag its handles. Page Up or Down: another floor of a house. Escape puts the tool down.")
         }
         Tool::Angular if none => tr("Click a part to place copies of it round a bend."),
         Tool::Angular => {

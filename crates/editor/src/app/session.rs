@@ -556,6 +556,8 @@ impl EditorApp {
             self.stop_plugin(index);
         }
         self.world = world;
+        // A house opened for placing inside was the old world's.
+        self.close_inside_cut();
         // A Physics Drop's parts were the old world's.
         self.forget_physics_drop();
         // What edit mode applied and posed belongs to the old world (and,
@@ -659,6 +661,8 @@ impl EditorApp {
         // The game starts from the world as it was before the drop.
         self.discard_physics_drop();
         self.cancel_fill_preview();
+        // And with a house opened for placing inside closed again.
+        self.close_inside_cut();
         // Play ▸ VR Headset: the headset is looked for first, and Play
         // starts in it when it answers (`headset_play.rs`). Run has no
         // player to wear one.

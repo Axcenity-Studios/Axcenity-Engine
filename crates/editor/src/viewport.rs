@@ -110,7 +110,7 @@ pub use box_select::{BoxMode, BoxSelected};
 pub use headset::HeadsetScene;
 pub use grass_menu::GrassPick;
 pub use light_handles::{LightAim, LightEdit};
-pub use light_place::{LightDrop, placement as light_placement};
+pub use light_place::{LightDrop, placement_under as light_placement_under};
 pub(crate) use light_place::reach_on_surface;
 pub use plants::{PlantDrag, same_plant};
 pub(crate) use scatter_pieces::scatter_of;
@@ -1187,6 +1187,9 @@ pub struct Viewport {
     /// The ray under the mouse while it's over the Scene view (last
     /// frame), for inserting where the mouse is (`spawn_spot_under_mouse`).
     pub pointer_ray: Option<axcenity_scene::Ray>,
+    /// The floor a house is opened to while placing inside it
+    /// (`app/inside_cutaway.rs`), said by the pointer.
+    pub inside_floor: Option<String>,
     /// Drawings laid under floor plans to trace over, as the app last
     /// worked them out (`app/floor_plan_underlay.rs`).
     pub underlays: underlay::Shown,
@@ -1412,6 +1415,7 @@ impl Viewport {
             ghost: ghost::GhostCache::default(),
             road_ghost: ghost::GhostCache::default(),
             pointer_ray: None,
+            inside_floor: None,
             underlays: underlay::Shown::default(),
             sketch: sketch::SketchInput::default(),
             pull: pull::PullInput::default(),
@@ -2671,7 +2675,8 @@ impl Viewport {
         self.particles.draw(&mut draw_list, world, assets);
         self.particles.add_weather(&mut draw_list);
         if !game_playing && let Some(cut) = self.section {
-            section::cut_open(&mut draw_list, cut, &mut self.section_boxes);
+            let whole = section::whole_items(world);
+            section::cut_open(&mut draw_list, cut, &mut self.section_boxes, &whole);
         }
         if !game_playing {
             self.phase_marks.tint(&mut draw_list, self.phase_view);

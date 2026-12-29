@@ -17,19 +17,49 @@
 //! round the rooms. Over a roof it's the top storey.
 
 use axcenity_core::{InstanceId, World};
+use axcenity_locale::{tr, tr_args};
 use axcenity_procedural::floor_plan::{Plan, plan_of};
 use axcenity_scene::Ray;
+use eframe::egui;
 
 use super::sections::PLAN_CUT_METRES;
 use super::*;
 use crate::viewport::section::SectionCut;
 
 /// The cut Placing inside made, and the view's section before it.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub(crate) struct InsideCut {
     pub(crate) building: InstanceId,
-    pub(crate) height: f32,
+    /// The building's floors' heights, lowest first.
+    pub(crate) floors: Vec<f32>,
+    /// Which of them it's cut over.
+    pub(crate) storey: usize,
+    /// Picked with Page Up or Down or the Floor menu: kept while the
+    /// pointer stays on the building, wherever it points.
+    pinned: bool,
     before: Option<SectionCut>,
+}
+
+impl InsideCut {
+    /// The height it cuts at: [`PLAN_CUT_METRES`] over its floor.
+    pub(crate) fn height(&self) -> f32 {
+        over_floor(self.floors[self.storey])
+    }
+}
+
+/// The height a storey whose floor is `floor` up is cut at.
+fn over_floor(floor: f32) -> f32 {
+    floor + PLAN_CUT_METRES * axcenity_core::units::UNITS_PER_METRE as f32
+}
+
+/// A storey's name: "Ground floor", "Upstairs" in a house of two, else
+/// "Floor 2" and up.
+pub(crate) fn floor_name(storey: usize, floors: usize) -> String {
+    match storey {
+        0 => tr("Ground floor").to_owned(),
+        1 if floors == 2 => tr("Upstairs").to_owned(),
+        _ => tr_args("Floor {number}", &[("number", &(storey + 1))]),
+    }
 }
 
 impl EditorApp {
@@ -45,55 +75,151 @@ impl EditorApp {
 
     /// Opens the building under the pointer while [`places_inside`], or
     /// puts the view back as it was. Once a frame, before the viewport.
+    /// With the pointer off the Scene view (on a menu) the cut holds.
     pub(super) fn update_inside_cutaway(&mut self) {
-        let wanted = if self.places_inside() {
-            self.viewport
-                .pointer_ray
-                .and_then(|ray| inside_storey(&self.world, ray, self.section_cut()))
-        } else {
-            None
+        if !self.places_inside() {
+            self.close_inside_cut();
+            return;
+        }
+        let Some(ray) = self.viewport.pointer_ray else {
+            self.show_inside_floor();
+            return;
         };
-        match (self.inside_cut, wanted) {
-            (None, None) => {}
-            (Some(cut), None) => {
-                // Put back, unless someone changed the section meanwhile.
-                if self.section_cut() == Some(SectionCut::Below(cut.height)) {
-                    self.section = cut.before;
-                }
-                self.inside_cut = None;
+        match inside_storey(&self.world, ray, self.section_cut()) {
+            None => self.close_inside_cut(),
+            Some((building, floors, storey)) => {
+                // A floor picked by hand holds while on its building.
+                let kept = self
+                    .inside_cut
+                    .as_ref()
+                    .filter(|cut| cut.pinned && cut.building == building && cut.floors == floors)
+                    .map(|cut| cut.storey);
+                self.open_inside(building, floors, kept.unwrap_or(storey), kept.is_some());
             }
-            (current, Some((building, height))) => {
-                let before = match current {
-                    Some(cut) if self.section_cut() == Some(SectionCut::Below(cut.height)) => {
-                        cut.before
-                    }
-                    // Someone's own section: theirs, not ours to change.
-                    _ if self.section_cut().is_some() => return,
-                    _ => None,
-                };
-                self.set_section_height(Some(height));
-                self.inside_cut = Some(InsideCut {
-                    building,
-                    height,
-                    before,
-                });
+        }
+        self.show_inside_floor();
+    }
+
+    /// Cuts `building` open over its floor `storey`, unless someone's own
+    /// section is on.
+    fn open_inside(&mut self, building: InstanceId, floors: Vec<f32>, storey: usize, pinned: bool) {
+        let before = match &self.inside_cut {
+            Some(cut) if self.section_cut() == Some(SectionCut::Below(cut.height())) => cut.before,
+            // Someone's own section: theirs, not ours to change.
+            _ if self.section_cut().is_some() => return,
+            _ => None,
+        };
+        let cut = InsideCut {
+            building,
+            floors,
+            storey,
+            pinned,
+            before,
+        };
+        self.set_section_height(Some(cut.height()));
+        self.inside_cut = Some(cut);
+    }
+
+    /// Puts the view back as it was before the building was opened, unless
+    /// someone changed the section meanwhile.
+    pub(crate) fn close_inside_cut(&mut self) {
+        if let Some(cut) = self.inside_cut.take()
+            && self.section_cut() == Some(SectionCut::Below(cut.height()))
+        {
+            self.section = cut.before;
+        }
+        self.viewport.inside_floor = None;
+    }
+
+    /// The floor the house is opened to, by the pointer in the Scene view.
+    fn show_inside_floor(&mut self) {
+        self.viewport.inside_floor = self.inside_cut.as_ref().map(|cut| {
+            tr_args(
+                "{floor}: Page Up or Page Down for another floor",
+                &[("floor", &floor_name(cut.storey, cut.floors.len()))],
+            )
+        });
+    }
+
+    /// Opens the house to the floor `step` up from the one it's open to
+    /// (down when negative), and keeps it there while the pointer is on
+    /// it.
+    pub(crate) fn change_inside_floor(&mut self, step: i32) {
+        let Some(cut) = &self.inside_cut else {
+            return;
+        };
+        let storey = (cut.storey as i32 + step).clamp(0, cut.floors.len() as i32 - 1) as usize;
+        self.pick_inside_floor(storey);
+    }
+
+    /// Opens the house to its floor `storey`, kept while the pointer is on
+    /// it.
+    fn pick_inside_floor(&mut self, storey: usize) {
+        let Some(cut) = self.inside_cut.clone() else {
+            return;
+        };
+        if storey >= cut.floors.len() {
+            return;
+        }
+        self.open_inside(cut.building, cut.floors, storey, true);
+        self.show_inside_floor();
+    }
+
+    /// Page Up and Page Down while a house is open: the floor above or
+    /// below. Once a frame, before [`update_inside_cutaway`].
+    pub(super) fn inside_cutaway_keys(&mut self, ctx: &egui::Context) {
+        if self.inside_cut.is_none() || !self.places_inside() || ctx.egui_wants_keyboard_input() {
+            return;
+        }
+        let step = ctx.input_mut(|input| {
+            if input.consume_key(egui::Modifiers::NONE, egui::Key::PageUp) {
+                Some(1)
+            } else if input.consume_key(egui::Modifiers::NONE, egui::Key::PageDown) {
+                Some(-1)
+            } else {
+                None
             }
+        });
+        if let Some(step) = step {
+            self.change_inside_floor(step);
+        }
+    }
+
+    /// The Floor menu, where the Section menu goes, while a house is open:
+    /// a button for each floor, the top first.
+    pub(super) fn inside_floor_rows(&mut self, ui: &mut egui::Ui) {
+        let Some(cut) = &self.inside_cut else {
+            return;
+        };
+        let (count, open) = (cut.floors.len(), cut.storey);
+        let mut picked = None;
+        for storey in (0..count).rev() {
+            if ui
+                .selectable_label(storey == open, floor_name(storey, count))
+                .clicked()
+            {
+                picked = Some(storey);
+            }
+        }
+        ui.weak(tr("Page Up or Page Down: another floor."));
+        if let Some(storey) = picked {
+            self.pick_inside_floor(storey);
         }
     }
 }
 
-/// The building `ray` points at and where it's cut open to show the
-/// storey the ray meets: [`PLAN_CUT_METRES`] over that storey's floor.
-/// `cut` is how the view is cut now, which the ray goes through first.
+/// The building `ray` points at, its floors' heights (lowest first) and
+/// which of them the ray is on: the highest at or under where it meets
+/// the building. `cut` is how the view is cut now, which the ray goes
+/// through first.
 pub(crate) fn inside_storey(
     world: &World,
     ray: Ray,
     cut: Option<SectionCut>,
-) -> Option<(InstanceId, f32)> {
+) -> Option<(InstanceId, Vec<f32>, usize)> {
     let hit = crate::viewport::section::pick_kept(world, ray, cut, |_| false)?;
     let point = ray.at(hit.distance);
     let root = building_of(world, plan_of_part(world, hit.part)?);
-    // Its levels' floors, lowest first.
     let mut floors: Vec<f32> = std::iter::once(root)
         .chain(world.descendants(root))
         .filter_map(|id| Plan::of(world, id))
@@ -101,15 +227,12 @@ pub(crate) fn inside_storey(
         .collect();
     floors.sort_by(f32::total_cmp);
     floors.dedup();
-    // The highest floor at or under the point (a hand's width of slack,
-    // for a point on a floor's top).
-    let floor = floors
+    // A hand's width of slack, for a point on a floor's top.
+    let storey = floors
         .iter()
-        .copied()
-        .rfind(|&y| y <= point.y + 0.3)
-        .or_else(|| floors.first().copied())?;
-    let units = axcenity_core::units::UNITS_PER_METRE as f32;
-    Some((root, floor + PLAN_CUT_METRES * units))
+        .rposition(|&y| y <= point.y + 0.3)
+        .unwrap_or(0);
+    (!floors.is_empty()).then_some((root, floors, storey))
 }
 
 /// The FloorPlan a generated part (or a plan item's part) belongs to.
@@ -152,6 +275,44 @@ mod tests {
         app.world.set_parent(root, Some(workspace)).unwrap();
         app.generate_frame();
         app
+    }
+
+    /// [`farmhouse`] in a copy of the floor plans sample (its own house
+    /// deleted), for what needs a project: saving, opening, Play.
+    fn farmhouse_in_a_project(test: &str) -> (EditorApp, std::path::PathBuf) {
+        let folder = crate::app::tests::copy_of_example("floor-plans", test);
+        let mut app = EditorApp::new(Some(&folder));
+        let workspace = app.world.workspace();
+        let old: Vec<InstanceId> = app.world.get(workspace).unwrap().children().to_vec();
+        for id in old {
+            if app.world.get(id).is_some_and(|i| i.name() == "House") {
+                app.delete(id);
+            }
+        }
+        let index = HOUSES.iter().position(|h| h.name == "Farmhouse").unwrap();
+        let root = HOUSES[index].make(&mut app.world, Vector3::new(0.0, 0.0, 0.0));
+        app.world.set_parent(root, Some(workspace)).unwrap();
+        app.generate_frame();
+        (app, folder)
+    }
+
+    /// Runs one egui frame in which `key` is pressed, and lets the house's
+    /// floor keys read it.
+    fn press_floor_key(app: &mut EditorApp, key: egui::Key) {
+        let input = egui::RawInput {
+            events: vec![egui::Event::Key {
+                key,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: egui::Modifiers::NONE,
+            }],
+            ..Default::default()
+        };
+        let _ = crate::theme::run(&egui::Context::default(), input, |ui| {
+            let ctx = ui.ctx().clone();
+            app.inside_cutaway_keys(&ctx);
+        });
     }
 
     /// A ray from the street straight at the front wall, `y` up, between
@@ -204,6 +365,99 @@ mod tests {
         app.tool = Tool::Select;
         app.update_inside_cutaway();
         assert_eq!(app.section_cut(), None);
+    }
+
+    #[test]
+    fn page_up_and_down_open_the_floor_above_or_below_and_it_holds_on_the_house() {
+        let mut app = farmhouse();
+        app.tool = Tool::Lighting;
+        app.viewport.pointer_ray = Some(at_the_front(6.0));
+        app.update_inside_cutaway();
+        assert_eq!(app.section_cut(), Some(SectionCut::Below(over(2.0))));
+        assert_eq!(
+            app.viewport.inside_floor.as_deref(),
+            Some("Ground floor: Page Up or Page Down for another floor")
+        );
+        press_floor_key(&mut app, egui::Key::PageUp);
+        assert_eq!(app.section_cut(), Some(SectionCut::Below(over(13.0))));
+        // The pointer on the ground floor's wall: still upstairs.
+        app.update_inside_cutaway();
+        assert_eq!(app.section_cut(), Some(SectionCut::Below(over(13.0))));
+        assert!(
+            app.viewport
+                .inside_floor
+                .as_deref()
+                .unwrap()
+                .starts_with("Upstairs"),
+            "{:?}",
+            app.viewport.inside_floor
+        );
+        // No floor over the top one.
+        press_floor_key(&mut app, egui::Key::PageUp);
+        assert_eq!(app.section_cut(), Some(SectionCut::Below(over(13.0))));
+        press_floor_key(&mut app, egui::Key::PageDown);
+        assert_eq!(app.section_cut(), Some(SectionCut::Below(over(2.0))));
+        // Off the house and back: the floor the pointer is on again.
+        press_floor_key(&mut app, egui::Key::PageUp);
+        app.viewport.pointer_ray = Some(Ray {
+            origin: Vec3::new(200.0, 10.0, 200.0),
+            direction: Vec3::Y,
+        });
+        app.update_inside_cutaway();
+        assert_eq!(app.section_cut(), None);
+        app.viewport.pointer_ray = Some(at_the_front(6.0));
+        app.update_inside_cutaway();
+        assert_eq!(app.section_cut(), Some(SectionCut::Below(over(2.0))));
+        // On a menu (no pointer over the Scene view) it holds.
+        app.viewport.pointer_ray = None;
+        app.update_inside_cutaway();
+        assert_eq!(app.section_cut(), Some(SectionCut::Below(over(2.0))));
+    }
+
+    #[test]
+    fn floors_are_named_ground_floor_upstairs_or_by_number() {
+        assert_eq!(floor_name(0, 1), "Ground floor");
+        assert_eq!(floor_name(0, 2), "Ground floor");
+        assert_eq!(floor_name(1, 2), "Upstairs");
+        assert_eq!(floor_name(1, 3), "Floor 2");
+        assert_eq!(floor_name(2, 3), "Floor 3");
+    }
+
+    #[test]
+    fn the_house_closes_on_escape_on_opening_another_project_and_in_play() {
+        let (mut app, folder) = farmhouse_in_a_project("inside-cutaway-closes");
+        let open = |app: &mut EditorApp| {
+            app.tool = Tool::Lighting;
+            app.viewport.pointer_ray = Some(at_the_front(6.0));
+            app.update_inside_cutaway();
+            assert_eq!(app.section_cut(), Some(SectionCut::Below(over(2.0))));
+        };
+        // Escape puts the tool down, and the view is whole again.
+        open(&mut app);
+        crate::app::tests::press(&mut app, egui::Modifiers::NONE, egui::Key::Escape);
+        assert_eq!(app.tool, Tool::Select);
+        app.update_inside_cutaway();
+        assert_eq!(app.section_cut(), None);
+        // Saved while open: the cut is the view's, not the project's.
+        open(&mut app);
+        assert!(app.save(), "saved");
+        let reopened = EditorApp::new(Some(&folder));
+        assert_eq!(reopened.section_cut(), None, "a project opens whole");
+        // Play: it closes as the game starts.
+        app.play();
+        assert!(app.playing());
+        assert_eq!(app.section_cut(), None, "played whole");
+        app.update_inside_cutaway();
+        assert_eq!(app.section_cut(), None);
+        app.stop();
+        // Another project opened: closed, and the cut is not carried over.
+        open(&mut app);
+        app.open(&crate::app::tests::copy_of_example(
+            "touched",
+            "inside-cutaway-other",
+        ));
+        assert_eq!(app.section_cut(), None, "the next project opens whole");
+        assert!(app.inside_cut.is_none());
     }
 
     #[test]
@@ -335,11 +589,19 @@ fn inside_cutaway_pictures() {
                 );
                 app.build.light = axcenity_core::ClassName::PointLight;
                 app.place_light(drop);
-                let (at, _) =
-                    crate::viewport::light_placement(axcenity_core::ClassName::PointLight, &drop);
+                let (at, _) = crate::viewport::light_placement_under(
+                    axcenity_core::ClassName::PointLight,
+                    &drop,
+                    Some(cut),
+                );
                 let mut assets = PreviewAssets::new(Some(project.clone()));
                 let (mut list, _) = assets.picture_list(&mut app.world, camera);
-                crate::viewport::section::cut_open(&mut list, cut, &mut Default::default());
+                crate::viewport::section::cut_open(
+                    &mut list,
+                    cut,
+                    &mut Default::default(),
+                    &crate::viewport::section::whole_items(&app.world),
+                );
                 let pixels = draw(&mut renderer, &list).unwrap();
                 let mut picture = image::RgbaImage::from_raw(size.0, size.1, pixels).unwrap();
                 // The Scene view's overlay for the light under the

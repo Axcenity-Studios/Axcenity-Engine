@@ -5,10 +5,10 @@
 //! leaves out what's cut away whole, picks only what's kept, and draws the
 //! box's edges.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use axcenity_core::{InstanceId, World};
-use axcenity_render::glam::Vec3;
+use axcenity_render::glam::{Mat4, Vec3};
 use axcenity_render::{DrawList, Section, Shape};
 use eframe::egui::{self, Color32, Stroke};
 
@@ -69,7 +69,19 @@ impl MeshBoxes {
 /// Cuts `list` open by `cut`: the renderer cuts what the planes go
 /// through, and what's cut away whole is left out, so it casts no shadow
 /// into what's kept. Posed (skinned) items stay, as their corners move.
-pub(crate) fn cut_open(list: &mut DrawList, cut: SectionCut, boxes: &mut MeshBoxes) {
+///
+/// What `whole` names (by [`DrawItem::id`], [`whole_items`]) isn't cut
+/// through: what the cut would go through is left out whole too, so a
+/// staircase shows its steps up to the cut, not their insides filling the
+/// stairwell like a box.
+///
+/// [`DrawItem::id`]: axcenity_render::DrawItem::id
+pub(crate) fn cut_open(
+    list: &mut DrawList,
+    cut: SectionCut,
+    boxes: &mut MeshBoxes,
+    whole: &HashSet<u64>,
+) {
     let section = cut.section();
     list.items.retain(|item| {
         if item.skin.is_some() {
@@ -77,9 +89,49 @@ pub(crate) fn cut_open(list: &mut DrawList, cut: SectionCut, boxes: &mut MeshBox
         }
         let (min, max) = boxes.of(&item.shape);
         // A mesh with no corners has nothing to draw either way.
-        !(min.cmple(max).all() && section.hides_box(item.transform, min, max))
+        if !min.cmple(max).all() {
+            return true;
+        }
+        if whole.contains(&item.id) {
+            return keeps_box(&section, item.transform, min, max);
+        }
+        !section.hides_box(item.transform, min, max)
     });
     list.section = Some(section);
+}
+
+/// Whether all of the box from `min` to `max`, placed by `transform`, is
+/// kept by `section`.
+fn keeps_box(section: &Section, transform: Mat4, min: Vec3, max: Vec3) -> bool {
+    (0..8).all(|i| {
+        let corner = transform.transform_point3(Vec3::new(
+            if i & 1 == 0 { min.x } else { max.x },
+            if i & 2 == 0 { min.y } else { max.y },
+            if i & 4 == 0 { min.z } else { max.z },
+        ));
+        section
+            .cuts()
+            .all(|plane| plane.normal.dot(corner) <= plane.offset + 1e-3)
+    })
+}
+
+/// The [`DrawItem::id`]s of what a cut leaves out whole rather than
+/// slicing ([`cut_open`]): every floor plan stair's parts (its steps,
+/// railings and landings), which a slice would show as a solid block.
+///
+/// [`DrawItem::id`]: axcenity_render::DrawItem::id
+pub(crate) fn whole_items(world: &World) -> HashSet<u64> {
+    let workspace = world.workspace();
+    world
+        .descendants_iter(workspace)
+        .filter(|&id| {
+            world
+                .get(id)
+                .is_some_and(|i| i.class() == axcenity_core::ClassName::PlanStair)
+        })
+        .flat_map(|stair| world.descendants(stair))
+        .map(axcenity_scene::item_id)
+        .collect()
 }
 
 /// The nearest part along `ray` that's kept by `cut` (with no cut, the
@@ -175,7 +227,12 @@ mod tests {
             camera,
         );
         list.items = vec![block_at(0.0), block_at(3.5), block_at(8.0)];
-        cut_open(&mut list, SectionCut::Below(4.0), &mut MeshBoxes::default());
+        cut_open(
+            &mut list,
+            SectionCut::Below(4.0),
+            &mut MeshBoxes::default(),
+            &HashSet::new(),
+        );
         let heights: Vec<f32> = list
             .items
             .iter()
@@ -183,6 +240,37 @@ mod tests {
             .collect();
         assert_eq!(heights, [0.0, 3.5], "the block over the cut is left out");
         assert_eq!(list.section, Some(Section::below(4.0)));
+    }
+
+    #[test]
+    fn a_stairs_steps_through_the_cut_are_left_out_whole_and_those_under_it_stay() {
+        let camera = Camera {
+            position: Vec3::new(0.0, 10.0, 10.0),
+            look_at: Vec3::ZERO,
+            fov_y_degrees: 70.0,
+        };
+        let mut list = axcenity_scene::build_draw_list(
+            &World::new(),
+            &axcenity_assets::Assets::default(),
+            camera,
+        );
+        // Steps 2 tall at 1, 2.5 (under the cut at 4) and 3.5 (through
+        // it), and a wall through it.
+        let step = |y: f32, id: u64| DrawItem { id, ..block_at(y) };
+        list.items = vec![step(1.0, 1), step(2.5, 2), step(3.5, 3), step(3.5, 9)];
+        let whole: HashSet<u64> = [1, 2, 3].into_iter().collect();
+        cut_open(
+            &mut list,
+            SectionCut::Below(4.0),
+            &mut MeshBoxes::default(),
+            &whole,
+        );
+        let ids: Vec<u64> = list.items.iter().map(|item| item.id).collect();
+        assert_eq!(
+            ids,
+            [1, 2, 9],
+            "the step through the cut goes; the wall is cut"
+        );
     }
 
     #[test]

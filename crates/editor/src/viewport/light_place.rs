@@ -57,6 +57,28 @@ pub fn placement(class: ClassName, drop: &LightDrop) -> (Vec3, Quat) {
     (drop.point + normal * off, turn)
 }
 
+/// [`placement`] in a view cut open at a height (a house opened for
+/// placing inside, `app/inside_cutaway.rs`): a light clicked onto a floor
+/// stands [`OFF_WALL`] under the cut rather than over it, so it doesn't
+/// float over the cut walls, about a metre up in a storey cut 1.2 m over
+/// its floor.
+pub fn placement_under(
+    class: ClassName,
+    drop: &LightDrop,
+    cut: Option<SectionCut>,
+) -> (Vec3, Quat) {
+    let (mut at, turn) = placement(class, drop);
+    if let Some(SectionCut::Below(top)) = cut
+        && drop.normal.is_some_and(|normal| normal.y > 0.7)
+    {
+        let under = top - OFF_WALL;
+        if at.y > under {
+            at.y = under.max(drop.point.y + OFF_WALL);
+        }
+    }
+    (at, turn)
+}
+
 /// How far round the spot under it a new `class` light, `height` units off
 /// the surface, reaches on that surface at its class's defaults: a point
 /// or rect light's `Range` sphere cut by the surface, a spot light's
@@ -113,7 +135,7 @@ impl Viewport {
         let (pointer, alt) = ui.input(|input| (input.pointer.latest_pos(), input.modifiers.alt));
         let pointer = pointer.filter(|_| response.contains_pointer())?;
         let drop = drop_for(world, screen.ray(pointer), self.section);
-        let (at, turn) = placement(class, &drop);
+        let (at, turn) = placement_under(class, &drop, self.section);
         let painter = ui.painter_at(rect);
         let color = super::SELECTION_COLOR;
         if let (Some(spot), Some(light)) = (screen.point(drop.point), screen.point(at)) {
@@ -159,6 +181,16 @@ impl Viewport {
                 light + egui::vec2(0.0, 24.0),
                 name.to_owned(),
             );
+            // A house opened for placing inside: which floor, and how to
+            // go to another.
+            if let Some(floor) = &self.inside_floor {
+                super::move_overlay::paint_number(
+                    &painter,
+                    rect,
+                    light + egui::vec2(0.0, 48.0),
+                    floor.clone(),
+                );
+            }
         }
         ui.ctx().set_cursor_icon(egui::CursorIcon::Crosshair);
         (response.clicked_by(egui::PointerButton::Primary) && !alt).then_some(drop)
@@ -181,6 +213,22 @@ mod tests {
         );
         assert_eq!(at, Vec3::new(2.0, ABOVE_FLOOR, 5.0));
         assert!((turn * Vec3::NEG_Y).abs_diff_eq(Vec3::NEG_Y, 1e-6));
+    }
+
+    #[test]
+    fn in_a_house_cut_open_a_light_clicked_on_its_floor_stands_under_the_cut() {
+        let floor = drop(Vec3::new(2.0, 1.6, 5.0), Some(Vec3::Y));
+        let (at, _) = placement_under(ClassName::PointLight, &floor, Some(SectionCut::Below(4.4)));
+        assert!((at.y - (4.4 - OFF_WALL)).abs() < 1e-5, "{at}");
+        // With room under the cut, or no cut, where it always goes.
+        let (at, _) = placement_under(ClassName::PointLight, &floor, Some(SectionCut::Below(9.0)));
+        assert_eq!(at.y, 1.6 + ABOVE_FLOOR);
+        let (at, _) = placement_under(ClassName::PointLight, &floor, None);
+        assert_eq!(at.y, 1.6 + ABOVE_FLOOR);
+        // A wall's light stays where it was clicked.
+        let wall = drop(Vec3::new(5.0, 4.3, 0.0), Some(Vec3::NEG_X));
+        let (at, _) = placement_under(ClassName::PointLight, &wall, Some(SectionCut::Below(4.4)));
+        assert_eq!(at.y, 4.3);
     }
 
     #[test]
