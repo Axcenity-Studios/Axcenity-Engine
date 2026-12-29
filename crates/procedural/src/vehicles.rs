@@ -533,6 +533,7 @@ pub struct VehicleScript {
 }
 
 /// A built-in vehicle's row: its name, a line on it, and how it's made.
+#[derive(Clone, Copy)]
 pub struct VehicleKind {
     pub name: &'static str,
     pub about: &'static str,
@@ -540,18 +541,14 @@ pub struct VehicleKind {
 }
 
 /// Every built-in vehicle, in the order Insert ▸ Vehicle lists them.
-pub const KINDS: &[VehicleKind] = &[
-    VehicleKind {
-        name: "Sedan",
-        about: "A four-door family sedan: 4.85 m long, five seats, front-wheel drive",
-        build: sedan::sedan,
-    },
-    VehicleKind {
-        name: "City Bus",
-        about: "A 12 m low-floor city bus: doors on the kerb side, rear-wheel drive",
-        build: bus::city_bus,
-    },
-];
+///
+/// The sedan (`sedan::sedan`) is made and tested but not listed yet: it
+/// joins once its body is reshaped to its photographs.
+pub const KINDS: &[VehicleKind] = &[VehicleKind {
+    name: "City Bus",
+    about: "A 12 m low-floor city bus: doors on the kerb side, rear-wheel drive",
+    build: bus::city_bus,
+}];
 
 /// The built-in vehicle called `name`, made.
 pub fn make(name: &str) -> Option<Vehicle> {
