@@ -33,8 +33,8 @@ use super::*;
 use crate::widgets::Tip;
 
 /// The tools whose options can show at the top of Properties: every tool
-/// menu, the Draw Road tool's Roads panel and the Transit panel while a
-/// line is edited (Terrain to join them).
+/// menu, the Draw Road tool's Roads panel, the Transit panel while a
+/// line is edited, and the Terrain Studio.
 pub(super) const TOOL_OPTIONS: &[Pane] = &[
     Pane::ToolOptions,
     Pane::Sketch,
@@ -44,6 +44,7 @@ pub(super) const TOOL_OPTIONS: &[Pane] = &[
     Pane::LaneLines,
     Pane::Roads,
     Pane::Lines,
+    Pane::Terrain,
 ];
 
 /// The narrowest a menu can be made, in points.
@@ -310,22 +311,17 @@ impl EditorApp {
         let ctx = ui.ctx().clone();
         self.properties_drawn = ctx.cumulative_pass_nr();
         // The tools with a panel of their own, while they're on.
-        let pass = ctx.cumulative_pass_nr();
-        // A line's track is drawn with the road tool: the Transit panel
-        // stays, as its step 1 says when the track is done.
-        if self.road_tool.is_some() && !self.transit.drawing_track {
-            self.tool_menus_wanted.insert(Pane::Roads, pass);
-        }
-        if self.transit_in_use() {
-            self.tool_menus_wanted.insert(Pane::Lines, pass);
-        }
+        self.want_tool_panels(&ctx);
         let shown = self.tool_options_now(&ctx);
         self.transit.in_properties = shown == Some(Pane::Lines);
         let Some(pane) = shown else {
             return false;
         };
         let palette = theme::palette(&ctx);
-        let most = (ui.available_height() * 0.6).max(160.0);
+        // The Terrain Studio is a whole step's options (pictures, sliders,
+        // its buttons): most of the column, the selection's rows under it.
+        let share = if pane == Pane::Terrain { 0.92 } else { 0.6 };
+        let most = (ui.available_height() * share).max(160.0);
         egui::Frame::new()
             .fill(palette.elevated)
             .stroke(egui::Stroke::new(1.0, palette.accent.gamma_multiply(0.5)))
@@ -343,6 +339,21 @@ impl EditorApp {
         true
     }
 
+    /// Notes the tools with a panel of their own (not a tool menu) that
+    /// are on, so Properties shows their options; also from the folded
+    /// column's strip (`app/fold.rs`), which marks Properties then.
+    pub(super) fn want_tool_panels(&mut self, ctx: &egui::Context) {
+        let pass = ctx.cumulative_pass_nr();
+        // A line's track is drawn with the road tool: the Transit panel
+        // stays, as its step 1 says when the track is done.
+        if self.road_tool.is_some() && !self.transit.drawing_track {
+            self.tool_menus_wanted.insert(Pane::Roads, pass);
+        }
+        if self.transit_in_use() {
+            self.tool_menus_wanted.insert(Pane::Lines, pass);
+        }
+    }
+
     /// `pane`'s rows, as its own tab draws them.
     fn tool_options_body(&mut self, ui: &mut egui::Ui, pane: Pane) {
         match pane {
@@ -354,6 +365,7 @@ impl EditorApp {
             Pane::LaneLines => self.lane_lines_pane(ui),
             Pane::Roads => self.road_pane(ui),
             Pane::Lines => self.lines_pane(ui),
+            Pane::Terrain => self.terrain_pane(ui),
             _ => {}
         }
     }
