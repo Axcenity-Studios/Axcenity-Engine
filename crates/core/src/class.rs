@@ -5456,10 +5456,31 @@ impl ClassName {
                 ("Railway", Value::Instance(None)),
                 ("CanCollide", Value::Bool(true)),
             ],
-            ClassName::Ferry | ClassName::FerrySlip => vec![
-                // Where it stands (a ferry's middle on the water, a slip's
-                // ramp hinge on the quay's top) and its turn; its front
-                // (-Z) faces along its length, out over the water.
+            ClassName::Ferry => vec![
+                // Where it stands (its middle on the water) and its turn;
+                // its front (-Z) faces along its length. Near a slip it
+                // lies in that slip's berth.
+                ("Position", Value::Vector3(Vector3::new(0.0, 0.0, 0.0))),
+                ("Orientation", Value::Vector3(Vector3::new(0.0, 0.0, 0.0))),
+                // The FerrySlip it sails to and back from, for good, in a
+                // game; None stands where it is.
+                ("Destination", Value::Instance(None)),
+                // Its top speed, km/h.
+                ("Speed", Value::Number(22.0)),
+                // Seconds it stands at each slip, its ramp down for all
+                // but the first and last 8 of them.
+                ("StopTime", Value::Number(60.0)),
+                // Seconds it stands at its first slip before it first
+                // sets off.
+                ("StartDelay", Value::Number(0.0)),
+                // When it set off, seconds of the clock every device
+                // shares (set by the game as it starts; 0 while editing).
+                ("Departed", Value::Number(0.0)),
+            ],
+            ClassName::FerrySlip => vec![
+                // Where it stands (its ramp's hinge on the quay's top) and
+                // its turn; its front (-Z) faces along its ramp, out over
+                // the water.
                 ("Position", Value::Vector3(Vector3::new(0.0, 0.0, 0.0))),
                 ("Orientation", Value::Vector3(Vector3::new(0.0, 0.0, 0.0))),
             ],
