@@ -1463,7 +1463,7 @@ const fn known(garment: &'static str, pose: &'static str, cases: usize, worst: f
 /// shows at any of them.
 /// Lower these as items improve; never raise one to pass an item.
 #[rustfmt::skip]
-const WARDROBE_KNOWN: [Known; 178] = [
+const WARDROBE_KNOWN: [Known; 175] = [
     known("BodiceStyleTop: hidden skin showing", "rest", 1, 0.00145),
     known("BoxerBriefs seen through PoloTShirt", "Walk@18", 1, 0.00980),
     known("BoxerBriefs through MaleCasualsuit02Top", "Walk@18", 1, 0.00799),
@@ -1602,9 +1602,6 @@ const WARDROBE_KNOWN: [Known; 178] = [
     known("skin seen through Crudelowsocks", "TPose", 2, 0.01960),
     known("skin seen through Crudelowsocks", "Walk@18", 2, 0.01744),
     known("skin seen through Crudelowsocks", "rest", 2, 0.01960),
-    known("skin seen through FemaleCasualsuit01Jeans", "TPose", 2, 0.01697),
-    known("skin seen through FemaleCasualsuit01Jeans", "Walk@18", 2, 0.01600),
-    known("skin seen through FemaleCasualsuit01Jeans", "rest", 2, 0.01649),
     known("skin seen through FemaleElegantsuit01Blouse", "TPose", 3, 0.01960),
     known("skin seen through FemaleElegantsuit01Blouse", "Walk@18", 3, 0.01960),
     known("skin seen through FemaleElegantsuit01Blouse", "rest", 3, 0.01386),

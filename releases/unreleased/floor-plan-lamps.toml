@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "editor"
+title = "Wall lanterns, wall sconces and ceiling lights that really shine"
+details = "Floor plans can now have lamps: a coach lantern or an up-and-down sconce on a wall outside (Wall Fixture tool), and a flush ceiling light or a pendant on a brass rod in any room (the new Ceiling Light tool), all in Place ▸ Building ▸ Lights. Each shines a real, warm white light (2700 K) with shadows, from dusk to dawn by default, or always On or Off; its glass stops glowing when it's off. Set its brightness and warmth in Properties."
+features = ["editor.floor-plans"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

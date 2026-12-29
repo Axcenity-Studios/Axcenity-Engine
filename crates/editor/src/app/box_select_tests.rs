@@ -150,11 +150,12 @@ fn a_box_picks_a_road_as_a_click_does() {
     assert!(boxed.contains(&road), "{boxed:?}");
     assert!(!boxed.contains(&terrain));
     assert!(pieces.iter().all(|piece| !boxed.contains(piece)));
-    // A box over one end of it is enough.
-    // A box over one end of it is enough (the flat ground is at its
-    // middle, 50 down).
+    // A box over one end of it isn't enough: a road is taken only when
+    // the box holds all of its line, so a box round things beside a road
+    // doesn't take it (the layout thread's walk, 2026-12-29). The flat
+    // ground is at its middle, 50 down.
     let end = Vec3::new(-30.0, ground_y(&app, terrain), 0.0);
-    assert!(box_round(&app, end, false).contains(&road));
+    assert!(!box_round(&app, end, false).contains(&road));
 }
 
 #[test]
@@ -492,6 +493,7 @@ fn a_ctrl_box_takes_away_and_a_shift_box_adds() {
         ids: vec![c],
         plants: Vec::new(),
         grass: Vec::new(),
+        pieces: Vec::new(),
         mode: BoxMode::Add,
     });
     assert_eq!(app.selection, vec![a, b, c]);
@@ -499,6 +501,7 @@ fn a_ctrl_box_takes_away_and_a_shift_box_adds() {
         ids: vec![b, c],
         plants: Vec::new(),
         grass: Vec::new(),
+        pieces: Vec::new(),
         mode: BoxMode::Remove,
     });
     assert_eq!(app.selection, vec![a]);
@@ -506,6 +509,7 @@ fn a_ctrl_box_takes_away_and_a_shift_box_adds() {
         ids: vec![c],
         plants: Vec::new(),
         grass: Vec::new(),
+        pieces: Vec::new(),
         mode: BoxMode::Replace,
     });
     assert_eq!(app.selection, vec![c]);

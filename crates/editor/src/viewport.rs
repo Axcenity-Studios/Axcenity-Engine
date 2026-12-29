@@ -89,6 +89,7 @@ mod move_overlay;
 mod overlays;
 mod piece_place;
 mod plants;
+mod scatter_pieces;
 mod plugin_drawings;
 mod plugin_handles;
 mod probe_overlay;
@@ -111,6 +112,8 @@ pub use grass_menu::GrassPick;
 pub use light_handles::{LightAim, LightEdit};
 pub use light_place::{LightDrop, placement as light_placement};
 pub use plants::{PlantDrag, same_plant};
+pub(crate) use scatter_pieces::scatter_of;
+pub use scatter_pieces::PieceDrag;
 pub use plugin_handles::HandleMove;
 pub mod paper;
 mod view_cube;
@@ -190,6 +193,9 @@ pub struct Clicked {
     /// bushes, rocks and props painted or placed by scatter rules), which
     /// selects it.
     pub plant: Option<PlantRef>,
+    /// One tree, bush or rock of a tree line or scatter (a SplineScatter's
+    /// piece) under the mouse, which selects that one, not the line.
+    pub scattered: Option<InstanceId>,
     /// Ctrl, Shift and the other modifier keys held for this click.
     pub modifiers: egui::Modifiers,
     /// True when a selected part was grabbed to drag the whole selection,
@@ -268,6 +274,8 @@ pub struct ViewportOutput {
     pub drag: Option<DragEdit>,
     /// The selected plants being dragged along the ground.
     pub plant_drag: Option<PlantDrag>,
+    /// The selected pieces of tree lines being dragged across the ground.
+    pub piece_drag: Option<PieceDrag>,
     /// A UI element being moved or resized.
     pub ui_drag: Option<UiDragEdit>,
     /// True on the frame a drag is let go, which ends that drag's undo step.
@@ -495,6 +503,10 @@ pub struct ViewportScene<'a> {
     /// The selected plants on terrains (`viewport/plants.rs`): outlined,
     /// and a drag that starts on one moves them.
     pub plants: &'a [PlantRef],
+    /// The selected pieces of tree lines and scatters, as they stand now
+    /// (`viewport/scatter_pieces.rs`): outlined, and a drag that starts on
+    /// one moves them.
+    pub pieces: &'a [InstanceId],
     pub tool: Option<Tool>,
     pub snap: Snap,
     /// The Move, Resize and Rotate tools' options.
@@ -1212,6 +1224,9 @@ pub struct Viewport {
     /// dragged, and where on the ground the mouse last was.
     plant_grab: Option<PlantRef>,
     plant_last: Option<Vec3>,
+    /// Where a drag of the selected tree line pieces started, and where it
+    /// last was, on the level of the grabbed one's base.
+    piece_grab: Option<(Vec3, Vec3)>,
     /// The left button went down over the view (a press egui reported) and
     /// nothing has ended it since, as [`Self::left_press`] for grabbing:
     /// only such a press starts a plain box, never a left button egui
@@ -1294,8 +1309,12 @@ impl Viewport {
             .spawn(move || {
                 // Made with its settings from the start, so its pipelines
                 // are built once, not again by a `set_graphics`.
-                let renderer =
+                let mut renderer =
                     TextureRenderer::with_graphics(&device, &queue, (640, 360), graphics);
+                // The pipelines that light standard materials too, so the
+                // first frame doesn't build them; other kinds are built in
+                // the background as they first appear.
+                renderer.prepare_pipelines();
                 let _ = sender.send(renderer);
             });
         if spawned.is_ok() {
@@ -1404,6 +1423,7 @@ impl Viewport {
             box_press_taken: false,
             plant_grab: None,
             plant_last: None,
+            piece_grab: None,
             box_left_press: false,
             box_mode: false,
             box_filter: box_filter::BoxFilter::default(),
@@ -1851,6 +1871,7 @@ impl Viewport {
             selected,
             selection,
             plants,
+            pieces,
             tool,
             snap,
             modes,
@@ -2236,6 +2257,18 @@ impl Viewport {
         } else {
             None
         };
+        let piece_press = if editing
+            && brush.is_none()
+            && picking.is_none()
+            && !plugin_button
+            && plant_press.is_none()
+            && matches!(drag_tool, Some(Tool::Select | Tool::Move))
+            && response.drag_started_by(egui::PointerButton::Primary)
+        {
+            self.press_on_selected_piece(ui, world, &screen, pieces)
+        } else {
+            None
+        };
         let empty = plain
             && response.drag_started_by(egui::PointerButton::Primary)
             && ui
@@ -2245,12 +2278,14 @@ impl Viewport {
                         && light_at(&lights, at).is_none_or(|id| self.unpickable(world, id))
                         && self.pick_unlocked(world, screen.ray(at)).is_none_or(|hit| {
                             world.get(hit.part).map(Instance::class) == Some(ClassName::Terrain)
+                                || scatter_of(world, hit.part).is_some()
                         })
                 })
             // A drag from a selected plant moves the plants instead; one
-            // from a plant not selected boxes, so a forest seen from
-            // above can be boxed.
-            && plant_press.is_none();
+            // from a plant (or a tree line's tree) not selected boxes, so a
+            // forest seen from above can be boxed.
+            && plant_press.is_none()
+            && piece_press.is_none();
         let (box_taken, boxed) = if editing && brush.is_none() && boxes && cube_hit.is_none() {
             self.box_select_input(
                 ui, &response, &screen, world, assets, overlays, plain, empty,
@@ -2398,6 +2433,14 @@ impl Viewport {
             self.plant_grab = None;
             (false, None)
         };
+        // The selected tree line pieces, dragged by one of them.
+        let (piece_taken, piece_drag) = if editing && brush.is_none() && !box_taken {
+            self.piece_drag_input(ui, &response, &screen, piece_press)
+        } else {
+            self.piece_grab = None;
+            (false, None)
+        };
+        let plant_taken = plant_taken || piece_taken;
         // Whether anything took the left button as it went down, so a drag
         // from there isn't a box.
         if ui.input(|input| input.pointer.primary_pressed()) {
@@ -2438,6 +2481,7 @@ impl Viewport {
             Some(part) => Some(Clicked {
                 part: Some(part),
                 plant: None,
+                scattered: None,
                 modifiers,
                 keep_group: selection.contains(&part),
                 at: None,
@@ -2719,6 +2763,7 @@ impl Viewport {
         }
         if play_camera.is_none() {
             plants::paint_plant_boxes(ui, rect, &screen, world, assets, eye, plants);
+            scatter_pieces::paint_piece_boxes(ui, rect, &screen, world, pieces);
         }
         if play_camera.is_none() {
             for member in others {
@@ -3243,6 +3288,7 @@ impl Viewport {
             widget_values,
             drag: drag.edit,
             plant_drag,
+            piece_drag,
             ui_drag: drag.ui_edit,
             drag_released: drag.released || spline_released || plan_released || sketch_released,
             drag_copy: drag.released && drag.copy,

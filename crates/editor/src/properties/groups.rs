@@ -1599,6 +1599,9 @@ pub fn hidden_by(world: &World, instance: &Instance, name: &str) -> bool {
     match (instance.class(), name) {
         // A range row's high end is drawn on its low end's row.
         (class, name) if super::values::is_range_high(class, name) => true,
+        // A tree line's trees taken away or moved by hand are the Scene
+        // View's to keep; its Plant section puts them back.
+        (ClassName::SplineScatter, "RemovedSpots" | "MovedSpots") => true,
         // Simple sun mode is an equinox day at the latitude: the date, the
         // place's longitude, its time zone and north do nothing.
         (ClassName::Lighting, "Date" | "TimeZone" | "GeographicLongitude" | "NorthOffset") => {

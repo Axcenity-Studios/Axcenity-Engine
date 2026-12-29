@@ -13,6 +13,9 @@
 //! rules running again (a sculpt, a changed rule, a road laid and taken
 //! away) never put it back where it was or undo the change. Deleting one
 //! only takes its spot from the rules. Each change is one undo step.
+//!
+//! The single trees of tree lines and scatters (SplineScatters' pieces)
+//! are selected beside them too: `plant_selection/pieces.rs`.
 
 use axcenity_core::{ClassName, FoliageInstance, FoliageSource, MAX_FOLIAGE_INSTANCES, Value};
 use axcenity_locale::{tr, tr_args};
@@ -21,6 +24,9 @@ use axcenity_scene::{PlantRef, find_plant};
 
 use super::*;
 use crate::viewport::{BoxMode, PlantDrag, same_plant};
+
+mod pieces;
+pub(crate) use pieces::ScatterPiece;
 
 /// Up to this many selected plants are looked for again every frame, so
 /// one deleted or undone away lets go at once; a bigger selection (a box
@@ -46,12 +52,25 @@ pub(crate) struct PlantSelection {
     /// terrain's sample indices (`z * size_x + x`): Delete takes the grass
     /// there away with the plants (`TerrainData::thinned`).
     pub grass: Vec<(InstanceId, Vec<u32>)>,
+    /// The single pieces of tree lines and scatters selected
+    /// (`plant_selection/pieces.rs`).
+    pub pieces: Vec<ScatterPiece>,
+    /// Each line a pieces drag moves, the spots of it dragged and its
+    /// MovedSpots when the drag started.
+    piece_drag: Option<Vec<pieces::DraggedLine>>,
 }
 
 impl PlantSelection {
-    /// Whether any plant or any grass is selected.
+    /// Whether any plant, piece of a line or grass is selected.
     pub fn any(&self) -> bool {
-        !self.picked.is_empty() || !self.grass.is_empty()
+        !self.picked.is_empty() || !self.grass.is_empty() || !self.pieces.is_empty()
+    }
+
+    /// Lets go of every plant, piece and grass.
+    fn clear(&mut self) {
+        self.picked.clear();
+        self.grass.clear();
+        self.pieces.clear();
     }
 }
 
@@ -109,11 +128,14 @@ impl EditorApp {
             return;
         }
         if self.selection != self.plants.with || self.playing() {
-            self.plants.picked.clear();
-            self.plants.grass.clear();
+            self.plants.clear();
             self.plants.before = None;
             self.plants.drag = None;
+            self.plants.piece_drag = None;
             return;
+        }
+        if self.plants.piece_drag.is_none() {
+            self.keep_standing_pieces();
         }
         // Only a small selection is checked every frame; a box over a
         // forest is checked as it's used.
@@ -142,8 +164,8 @@ impl EditorApp {
             }
         } else {
             self.select_many(Vec::new());
+            self.plants.clear();
             self.plants.picked = vec![plant];
-            self.plants.grass.clear();
         }
         self.plants.with = self.selection.clone();
     }
@@ -152,8 +174,7 @@ impl EditorApp {
     /// let go too.
     pub(super) fn plants_part_clicked(&mut self, modifiers: egui::Modifiers) {
         if !(modifiers.shift || modifiers.command) {
-            self.plants.picked.clear();
-            self.plants.grass.clear();
+            self.plants.clear();
         }
     }
 
@@ -198,7 +219,8 @@ impl EditorApp {
 
     /// Takes the selected plants away, as one undo step: painted ones from
     /// the terrain's list, ones the scatter rules placed from their spots,
-    /// which the rules leave empty from then on, and the grass on the
+    /// which the rules leave empty from then on, single trees of tree lines
+    /// from their lines' spots (`RemovedSpots`), and the grass on the
     /// ground a Remove an area box reached (thinned to nothing, which
     /// regrowing never undoes). Returns false when nothing is selected.
     pub(super) fn delete_plants(&mut self) -> bool {
@@ -232,7 +254,8 @@ impl EditorApp {
                 }
             }
         }
-        let mut gone = 0;
+        // Pieces of tree lines: their spots are written on the lines.
+        let mut gone = self.delete_pieces();
         let mut from_rules = 0;
         for plant in std::mem::take(&mut self.plants.picked) {
             let Some(instance) = find_plant(&self.world, &plant) else {

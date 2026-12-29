@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "gameplay"
+title = "Knocked-down fighters get up properly"
+details = "A fighter knocked down by a shoulder charge used to spring back up in a fifth of a second, tipping up stiff like a plank. It now lies for a moment, with a knee up, an arm out on the floor and the chest breathing, then sits up, puts a hand on the floor, gets a knee under and stands over about a second and a half before it raises its guard again. As it falls, the chin tucks in, so the head touches down after the shoulders."
+features = ["gameplay.framework"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

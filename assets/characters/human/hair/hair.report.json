@@ -305,6 +305,30 @@
    "faces": 244,
    "shapes": 154,
    "covered_texels": 66870
+  },
+  {
+   "id": "axcenity/hair-short01-buzz",
+   "label": "Buzz cut",
+   "name": "short01_buzz",
+   "licence": "CC0",
+   "author": "Axcenity Engine contributors, from MakeHuman's short01 (CC0)",
+   "url": "http://www.makehumancommunity.org",
+   "pack": "makehuman_system_assets",
+   "slot": "hair",
+   "made_from": "short01",
+   "lowered_mm": 20.6
+  },
+  {
+   "id": "axcenity/hair-short04-swept-back",
+   "label": "Short, combed back",
+   "name": "short04_swept_back",
+   "licence": "CC0",
+   "author": "Axcenity Engine contributors, from MakeHuman's short04 (CC0)",
+   "url": "http://www.makehumancommunity.org",
+   "pack": "makehuman_system_assets",
+   "slot": "hair",
+   "made_from": "short04",
+   "lowered_mm": 11.1
   }
  ],
  "left_out": []

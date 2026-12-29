@@ -38,7 +38,8 @@
 }
 
 #status {
-    color: #e5e7eb;
+    /* Dark, to read against the pale daytime sky behind it. */
+    color: #1f2937;
     font-size: 20px;
     text-align: center;
 }
