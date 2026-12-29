@@ -261,8 +261,9 @@ fn a_garage_doors_tracks_run_up_its_sides_round_and_back_level() {
     let (plan, door) = garage(&[]);
     let blocks = blocks_at(&plan, &door, 0.0);
     let tracks = named(&blocks, "Track");
-    // Up, round in eight pieces and back, on each side.
-    assert_eq!(tracks.len(), 2 * 10);
+    // Up, round in eight pieces and back, on each side, each piece a
+    // channel: a web and two flanges.
+    assert_eq!(tracks.len(), 2 * 10 * 3);
     let sections = named(&blocks, "Leaf");
     let (low, high) = bounds(sections.iter().flat_map(|s| points(s)));
     for track in &tracks {
@@ -271,8 +272,8 @@ fn a_garage_doors_tracks_run_up_its_sides_round_and_back_level() {
     }
     // The spring's tube over the head, against the wall.
     let springs = named(&blocks, "Spring");
-    // Its tube, the spring on it and three bearing plates.
-    assert_eq!(springs.len(), 5);
+    // Its shaft, three bearing plates, the coil and its two cones.
+    assert_eq!(springs.len(), 7);
     assert!(springs.iter().all(|s| s.center.y > high.y), "{springs:?}");
 }
 
@@ -376,4 +377,114 @@ fn in_play_a_garage_door_opens_its_sections_in_place() {
         open.iter().map(|p| p.0).collect::<Vec<_>>()
     );
     assert!(shut.iter().zip(&open).any(|(a, b)| a.1.distance(b.1) > 3.0));
+}
+
+#[test]
+fn inside_its_sections_are_hinged_and_roll_in_their_tracks_on_a_hung_spring() {
+    let (plan, door) = garage(&[]);
+    let wall = &plan.walls[0];
+    let shut = blocks_at(&plan, &door, 0.0);
+    let sections = named(&shut, "Leaf");
+    let (low, high) = bounds(sections.iter().flat_map(|s| points(s)));
+    // A hinge at each end of each of the three joints and middle ones
+    // between (an 8 wide door has three), a bracket at each end of the
+    // bottom and top edges: all on the sections' inside face.
+    let hinges = named(&shut, "Hinge");
+    assert_eq!(hinges.len(), 3 * (2 + 3));
+    let brackets = named(&shut, "Bracket");
+    assert_eq!(brackets.len(), 4);
+    for piece in hinges.iter().chain(&brackets) {
+        let (l, h) = bounds(corners(piece));
+        assert!(
+            l.z > high.z - 0.03 && l.z < high.z + 0.01,
+            "{}: {l} {h}",
+            piece.name
+        );
+        assert!(
+            l.x >= low.x - 0.01 && h.x <= high.x + 0.01,
+            "{}: {l} {h}",
+            piece.name
+        );
+    }
+    // The middle hinges sit across a joint between two sections.
+    let mut joints: Vec<f32> = sections.iter().map(|s| bounds(points(s)).1.y).collect();
+    joints.pop();
+    for hinge in hinges.iter().filter(|h| h.size.x > 0.15) {
+        assert!(
+            joints.iter().any(|j| (hinge.center.y - j).abs() < 0.01),
+            "{:?} not on a joint of {joints:?}",
+            hinge.center
+        );
+    }
+    // A roller (its wheel and stem) at every joint and edge on each side,
+    // its wheel between its track's flanges however far open.
+    for t in [0.0, 0.3, 0.6, 1.0] {
+        let blocks = blocks_at(&plan, &door, t);
+        let rollers = named(&blocks, "Roller");
+        assert_eq!(rollers.len(), 2 * 2 * 5, "at {t}");
+        let flanges: Vec<_> = named(&blocks, "Track")
+            .into_iter()
+            .filter(|b| b.size.x > 0.05)
+            .collect();
+        for wheel in rollers.iter().filter(|r| r.size.y > 0.05) {
+            let inside = flanges.iter().any(|f| {
+                let local = f.rotation.inverse() * (wheel.center - f.center);
+                local.x.abs() < f.size.x / 2.0
+                    && local.y.abs() < f.size.y / 2.0 + 0.05
+                    && local.z.abs() < 0.12
+            });
+            assert!(
+                inside,
+                "at {t}: a wheel at {} is off its track",
+                wheel.center
+            );
+            assert!(
+                wheel.center.x < low.x || wheel.center.x > high.x,
+                "{}",
+                wheel.center
+            );
+        }
+    }
+    // The level tracks hang from the ceiling; a crossbar joins them.
+    let hangers = named(&shut, "Hanger");
+    assert_eq!(hangers.len(), 2 * 2 + 1);
+    for hanger in &hangers {
+        let top = hanger.center.y + hanger.size.y / 2.0;
+        assert!((top - wall.height).abs() < 0.07, "{hanger:?}");
+    }
+    // A cable drum at each end of the spring's shaft, and a lift cable
+    // from each down to the bottom bracket, shut or open.
+    assert_eq!(named(&shut, "Drum").len(), 2);
+    for t in [0.0, 1.0] {
+        let blocks = blocks_at(&plan, &door, t);
+        let cables = named(&blocks, "Cable");
+        assert_eq!(cables.len(), 2);
+        let feet: Vec<Vec3> = named(&blocks, "Bracket")[..2]
+            .iter()
+            .map(|b| b.center)
+            .collect();
+        for cable in cables {
+            let end = cable.center - cable.rotation * Vec3::Y * (cable.size.y / 2.0);
+            let near = feet
+                .iter()
+                .map(|f| end.distance(*f))
+                .fold(f32::MAX, f32::min);
+            assert!(near < 0.35, "at {t}: {end} vs {feet:?}");
+        }
+    }
+}
+
+/// A box block's eight corners, on the plan.
+fn corners(block: &Block) -> Vec<Vec3> {
+    let half = block.size / 2.0;
+    (0..8)
+        .map(|i| {
+            let s = Vec3::new(
+                if i & 1 == 0 { -1.0 } else { 1.0 },
+                if i & 2 == 0 { -1.0 } else { 1.0 },
+                if i & 4 == 0 { -1.0 } else { 1.0 },
+            );
+            block.center + block.rotation * (half * s)
+        })
+        .collect()
 }
