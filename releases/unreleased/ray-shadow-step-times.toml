@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "renderer"
+title = "Ray traced shadows can be timed step by step"
+details = "With AXCENITY_RAY_STEP_TIMES set, a benchmark run now also times each step of ray traced shadows: the sun and lamp rays, the fog's air, filling at half resolution and smoothing. It shows where their time goes before any of it is made cheaper."
+features = ["renderer.pbr"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = false
+evidence = "verified"
