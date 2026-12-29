@@ -90,6 +90,7 @@
 07fa15046b8840129dcf5a08023ff73312cd9976 benchmarks/stylized-masculine-face-lips-full-min.character.json
 080769a29d3742408fa2c1e483a82cef5e390970 human/HumanParts.glb
 0818533dfe1a88f40561f89e00f90f69f8d63fd7 realistic/README.md
+08226910be2c1c1cadd92f6d61e4820df8bd51ef human/hair/short04_swept_back/HairShort04SweptBack.glb
 0826b2386c3c8d09fbf52ba2c7c8c587211f5f5c human/eyes.py
 082a53007949e3f3934c1cc37297e07f0da895ea human/wardrobe/female-casualsuit01-tshirt/FemaleCasualsuit01Tshirt.glb
 0834fc157a5f7f7da96785ca04114500c9c4b976 human/correctives.py
@@ -949,6 +950,7 @@
 46b524b2de178c2ac5510816d94550318e0b0aa3 benchmarks/human-feminine-cast-elder.character.json
 46ca33928e9b6706ce78b79e42125fa9ba98e900 realistic/manifests.py
 46ddf91d39b3097b508566df74a05c15e4047b32 human/wardrobe/male-elegantsuit01-trousers/MaleElegantsuit01Trousers.item.json
+471922d3953c0026a1481f8b8f0765c09ec117dc human/hair_clear.py
 471f9662c2b2dacc679a516fe5d953d6507eddec benchmarks/human-feminine-cast-average.character.json
 47490048d45ac20944a9ccc60d7fbdcb98d3d0e7 human/brows.py
 477070c6079ffdfd74c37200fbf575e4a4dd042e human/wardrobe/tank_keyhole_neck/TankKeyholeNeck.glb
@@ -1684,6 +1686,7 @@
 7f277c4bcf05e21e8d9e17296d4247ac5d45a17c human/presets/outfit-female-casualsuit01.preset.json
 7f2e1b4fa46e8f165a6c182f8444e2d20cbe4a83 human/wardrobe/turtleneck_halter/TurtleneckHalter.glb
 7f47ff554a9c24350b7b799ee6a3b984b8771c06 human/wardrobe/armsleeve_white_l/ArmsleeveWhiteL.item.json
+7f4b823bd44f9999a40f8cd1bc7e42504eebea4b human/wardrobe/wire_round/WireRound.glb
 7f6497a28e0e6de4411655e3b231fcd00e9cb06a human/Humanoid.glb
 7fac0ba03d20c9e2de3bdbc98c43d832c883a01e human/unpainted.py
 7fadeff857c5d25678d9803b437a97c252b41ea9 human/wardrobe/t-shirt_basic_tucked/TShirtBasicTucked.item.json
@@ -2064,6 +2067,7 @@
 9e7998e2231d1ff15b4a90c145ea5927291a064c realistic/regions.py
 9e7b15a798399bd3809fc71416d4bb482f938cf6 human/hair/beard_short/BeardShort.groom
 9e899029f313b692dcec910573965310f7aa8b5e realistic/clothing/crew-tee/Shirt_CrewTee.glb
+9e9fd7832499659ebe17b3bbb23a4fd5494a017f human/hair/short01_buzz/HairShort01Buzz.groom
 9eaf2c53f55477440c6d733c50f2c49ce7a765f3 human/hair/beard_short/BeardShort.png
 9eb6b93fbb66dc2ef9d55f33ab604d48678590e2 benchmarks/realistic-feminine-face-nostril-width-right-max.character.json
 9ebf2803cb04a483825946d03570d76fed3091f5 benchmarks/human-masculine-body-shortest.character.json
@@ -2550,6 +2554,7 @@ c32c027cf17dd87b1d367518990f5231686c5da1 human/wardrobe/roundglasses_leopard/Rou
 c32dd453df01bfe43934d53a672034c0b7f731da human/hair/short02/HairShort02.png
 c32ee53e4cef0d37e9355b752c6aca511fee5f58 human/HumanParts.glb
 c33723c7c78c2eca7eccad123c0f7f8ec7d82643 human/README.md
+c34922224480ad1bc283b958960d10bda0268111 human/hair/short01_buzz/HairShort01Buzz.glb
 c35303ee31f7a25ebb5aa6e32f227fc9e7c5377d humanoid/qa/measure.py
 c36006ec0eb3c4f1bbdfacd9ff61f331ed273e7c realistic/mouth.py
 c3802c15fa3a8fcbed555d4bdd2e42ea8f080f78 human/jog_stop.py
@@ -2701,6 +2706,7 @@ ce681a8fbf3baf63306e606ad3bf7a1abe888699 benchmarks/realistic-masculine-face-tem
 ce81005f760d1cfa7c1b92d269dbb6116a9410f3 human/armhole_weights.py
 ce8542bbabaea2262c6d89a9df0074a033b49d58 human/hair/short02/HairShort02.item.json
 ce8b6a13d9f2c75dc0b3d6ff467df65f298cfea6 shipped-versions.txt
+ce9209c7be389e8a866f66445468019e2ac7533e human/hair/short04_swept_back/HairShort04SweptBack.groom
 ce9faf661e26e1b554b3af2ad6a3e69f18202e01 realistic/lids.py
 cec3726534376946e234b7b8a6b847ec10f9a109 humanoid/qa/measure.py
 ced10b17bfe7151668a07a6bcf947f5caeb0da01 human/wardrobe/female_casualsuit01/FemaleCasualsuit01.item.json
@@ -2798,6 +2804,7 @@ d62eeaeb7f59a8ee8ded37ba8addec5a226ba047 benchmarks/human-feminine-body-lean-mus
 d6300db992006d45f36d5289506145ff44c67f21 benchmarks/realistic-masculine-face-chin-forward-max.character.json
 d63529d93adaa9eab65e72f648a6e939f53fa4ed benchmarks/stylized-masculine-item-briefs.character.json
 d645efc6b34331a678e86ed1ad9efa10b3bd5d9e human/wardrobe/stockings_white_m/StockingsWhiteM.item.json
+d64992f7ac5bc9d6c6c4869535556a0f4e2ffb7d shipped-versions.txt
 d65937154b3158bc1a667d8de2d3895ca896f418 benchmarks/human-feminine-hair-short02.character.json
 d65953489152d8c893eec1e8ebac14197dd89944 human/wardrobe/male_casualsuit04/MaleCasualsuit04.item.json
 d664be76cfcf6f3294824186d1c42c087c4405c3 benchmarks/human-feminine-body-old.character.json
