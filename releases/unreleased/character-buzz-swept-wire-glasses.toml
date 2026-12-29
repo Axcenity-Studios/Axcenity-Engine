@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "assets"
+title = "Two more short hairstyles and thin round metal glasses for characters"
+details = "Character Studio's Hair page has a buzz cut and short hair combed back, and the Glasses choice has a thin round metal pair. All three follow the body and face sliders like the other hairstyles and glasses, and the hairstyles take the same hair colour values. They are early versions."
+features = []
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"
