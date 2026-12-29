@@ -203,6 +203,10 @@ Universal (https://creativecommons.org/publicdomain/zero/1.0/).
   leaves_small_sprays_normal.jpg, leaves_small_sprays_orm.jpg,
   leaves_small_sprays_paint.png, from LeafSet024
   (https://ambientcg.com/a/LeafSet024).
+- Maple leaf sprays: leaves_maple_sprays.png,
+  leaves_maple_sprays_normal.jpg, leaves_maple_sprays_orm.jpg,
+  leaves_maple_sprays_paint.png, from LeafSet027
+  (https://ambientcg.com/a/LeafSet027).
 - Willow leaf sprays (narrowed): leaves_willow_sprays.png,
   leaves_willow_sprays_normal.jpg, leaves_willow_sprays_orm.jpg,
   leaves_willow_sprays_paint.png, from LeafSet024
@@ -320,6 +324,8 @@ Licence of every source: CC0 1.0 Universal
 - Bilberry.glb: drawn by bake.py, no third-party source.
 - Cattails.glb: from Grass Medium 02 by Rico Cilliers
   (https://polyhaven.com/a/grass_medium_02).
+- CloverPatch.glb: drawn by bake.py, no third-party source.
+- Dandelion.glb: drawn by bake.py, no third-party source.
 - Duckweed.glb: drawn by bake.py, no third-party source.
 - DuneGrass.glb: from Grass Medium 02 by Rico Cilliers
   (https://polyhaven.com/a/grass_medium_02).
@@ -329,6 +335,7 @@ Licence of every source: CC0 1.0 Universal
 - FernSmall.glb: drawn by bake.py, no third-party source.
 - LeafLitter.glb: from LeafSet012 (https://ambientcg.com/a/LeafSet012).
 - LeafLitterWide.glb: from LeafSet012 (https://ambientcg.com/a/LeafSet012).
+- MeadowGrass.glb: drawn by bake.py, no third-party source.
 - MossCushion.glb: from Moss002 (https://ambientcg.com/a/Moss002).
 - MossDrift.glb: from Moss002 (https://ambientcg.com/a/Moss002).
 - MossPatch.glb: from Moss002 (https://ambientcg.com/a/Moss002).
@@ -336,8 +343,10 @@ Licence of every source: CC0 1.0 Universal
 - NeedleCarpet.glb: drawn by bake.py, no third-party source.
 - OakSeedling.glb: from LeafSet016 (https://ambientcg.com/a/LeafSet016).
 - PineCones.glb: from Bark014 (https://ambientcg.com/a/Bark014).
+- Plantain.glb: drawn by bake.py, no third-party source.
 - SedgeTuft.glb: from Grass Medium 02 by Rico Cilliers
   (https://polyhaven.com/a/grass_medium_02).
+- SowThistle.glb: drawn by bake.py, no third-party source.
 - SpruceSeedling.glb: from Bark016 (https://ambientcg.com/a/Bark016).
 - Twigs.glb: from Bark016 (https://ambientcg.com/a/Bark016).
 - WoodSorrel.glb: drawn by bake.py, no third-party source.
@@ -360,12 +369,12 @@ assets/finishes/ (built into the editor and written into a project when a
 floor plan uses one) are baked by bake.py: fourteen from ambientCG's 1K and
 2K JPEG photo sets by Lennart Demes (https://ambientcg.com), the colour,
 OpenGL normal, roughness and ambient occlusion maps; the wood shingles,
-subway tile, awning canvas, both wallpapers and the wainscoting drawn by the
-script itself; the concrete's form joints and tie holes, the limewash over
-the brick, the ledgestone and concrete block faces, and the wood boards,
-shingles, timbers and logs drawn over ambientCG photos (Rock030,
-Concrete017, Bricks101, Wood026, Wood048, Wood063, Plaster003). Licence of
-every set: CC0 1.0 Universal
+subway tile, awning canvas, cathedral glass, both wallpapers and the
+wainscoting drawn by the script itself; the concrete's form joints and tie
+holes, the limewash over the brick, the ledgestone and concrete block faces,
+and the wood boards, shingles, timbers and logs drawn over ambientCG photos
+(Rock030, Concrete017, Bricks101, Wood026, Wood048, Wood063, Plaster003).
+Licence of every set: CC0 1.0 Universal
 (https://creativecommons.org/publicdomain/zero/1.0/).
 - Bricks101 by Lennart Demes (https://ambientcg.com/a/Bricks101):
   brick_color.jpg, brick_normal.jpg, brick_rough_ao.jpg.
@@ -430,6 +439,9 @@ every set: CC0 1.0 Universal
 - Drawn by assets/finishes/bake.py (Axcenity Engine's own):
   awning_canvas_color.jpg, awning_canvas_normal.jpg,
   awning_canvas_rough_ao.jpg.
+- Drawn by assets/finishes/bake.py (Axcenity Engine's own):
+  cathedral_glass_color.jpg, cathedral_glass_normal.jpg,
+  cathedral_glass_rough_ao.jpg.
 - Drawn by assets/finishes/bake.py (Axcenity Engine's own):
   floral_wallpaper_color.jpg, floral_wallpaper_normal.jpg,
   floral_wallpaper_rough_ao.jpg.
@@ -830,6 +842,10 @@ scripts beside it with MPFB: re-posed, re-skinned to the Axcenity Humanoid
 skeleton and given the body's shapes; its textures are as its author made
 them unless the entry says otherwise. The packs:
 https://static.makehumancommunity.org/assets/assetpacks.html.
+- Short full beard (axcenity/beard-short, hair/beard_short/): made for the
+  engine by beards.py over the skin of MakeHuman's base mesh, by The
+  MakeHuman team (Data Collection AB, Joel Palmius, Jonas Hauquier).
+  CC0 1.0.
 - Short curls (axcenity/hair-afro01-short-curls, hair/afro01_short_curls/):
   made for the engine by hair_variants.py from MakeHuman's afro01 hairstyle,
   by The MakeHuman team (Data Collection AB, Joel Palmius, Jonas Hauquier).
@@ -858,6 +874,9 @@ https://static.makehumancommunity.org/assets/assetpacks.html.
   base mesh for the engine by underwear.py. CC0 1.0.
 - Briefs (axcenity/human-briefs, items/briefs/): cut from MakeHuman's base
   mesh for the engine by underwear.py. CC0 1.0.
+- Moustache (axcenity/moustache, hair/moustache/): made for the engine by
+  beards.py over the skin of MakeHuman's base mesh, by The MakeHuman team
+  (Data Collection AB, Joel Palmius, Jonas Hauquier). CC0 1.0.
 - Bodice top (makehuman/bodice-style-top, wardrobe/bodice_style_top/): by
   MargaretToigo. CC0 1.0. Pack shirts01.
   http://www.makehumancommunity.org/node/1667.
@@ -1080,7 +1099,7 @@ https://static.makehumancommunity.org/assets/assetpacks.html.
   wardrobe/turtleneck_halter/): by MargaretToigo. CC0 1.0. Pack shirts01.
   http://www.makehumancommunity.org/node/1642.
 
-(2 CC BY 3.0; 74 CC0 1.0. A CC BY item may be shipped in a game as long as
+(2 CC BY 3.0; 76 CC0 1.0. A CC BY item may be shipped in a game as long as
 its credit goes with it: a game that wears one should credit its author as
 above.)
 

@@ -20,8 +20,7 @@ use axcenity_assets::Assets;
 use axcenity_core::{ClassName, Color3, EnumItem, InstanceId, Value, World};
 use glam::{DMat3, DQuat, DVec3, Quat, Vec3};
 
-use super::stock::{self, BODY_LENGTH, BOGIE_CENTRES, CAR_SPACING};
-use crate::paths::{PathSettings, Surface, road_line};
+use super::stock::{self, Stock};
 use crate::{NEXT_MODEL, Outcome, add_instance, add_result, orientation_from_rotation, vector3};
 
 /// The properties that only say how it runs, so they're left out of
@@ -35,6 +34,9 @@ const ACCELERATION: f64 = 0.6;
 const END_MARGIN: f64 = 6.0;
 /// The most cars a train takes.
 const MOST_CARS: usize = 8;
+/// Metres out from a station's stop a train is pulling in from, while
+/// the station's edge lights flash.
+const ARRIVING: f64 = 150.0;
 
 fn u(metres: f64) -> f64 {
     metres / 0.35
@@ -276,13 +278,13 @@ impl Timetable {
     }
 }
 
-/// What there's a model of: a car (with a cab or not), a door's leaf, or
-/// a cab's lamps lit for leading or trailing.
+/// What there's a model of, of a stock: a car (with a cab or not), a
+/// door's leaf, or a cab's lamps lit for leading or trailing.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 enum Kind {
-    Car(bool),
-    Leaf,
-    Lamps(bool),
+    Car(Stock, bool),
+    Leaf(Stock),
+    Lamps(Stock, bool),
 }
 
 /// A model made: its id, middle and size.
@@ -325,10 +327,12 @@ struct Leaf {
 
 /// What a Train made, and how it runs.
 struct Rig {
+    /// What its cars are.
+    stock: Stock,
     cars: Vec<Car>,
-    /// The sides of the line its station's platforms stand on (seen from
-    /// its start): left, right.
-    platforms: (bool, bool),
+    /// The sides of the line each stop's platforms stand on (seen from
+    /// its start): left, right. None at the ends of the line.
+    sides: Vec<(bool, bool)>,
     track: Track,
     /// Units between car middles, and where its middle was put.
     spacing: f64,
@@ -340,6 +344,10 @@ struct Rig {
     /// What's shown now: its middle, which way it faces, how far open
     /// its doors are.
     shown: Option<(f64, bool, f64)>,
+    /// Its railway's platform edge lights (a metro station's), which
+    /// flash as it pulls in, and whether they're shown now.
+    edge_lights: Vec<InstanceId>,
+    lights_on: bool,
 }
 
 /// Every Train's cars, and the car models they share.
@@ -374,9 +382,9 @@ impl Trains {
         }
         let assets = self.assets.as_ref()?;
         let fixture = match kind {
-            Kind::Car(cab) => stock::regional_car(cab),
-            Kind::Leaf => stock::door_leaf(),
-            Kind::Lamps(leads) => stock::cab_lamps(leads),
+            Kind::Car(stock, cab) => stock.car(cab),
+            Kind::Leaf(stock) => stock.door_leaf(),
+            Kind::Lamps(stock, leads) => stock.cab_lamps(leads),
         };
         let model = fixture.model()?;
         let id = format!(
@@ -454,6 +462,23 @@ impl Trains {
                 Some((stop, into, seconds)) if station(stop) => doors_open(into, seconds),
                 _ => 0.0,
             };
+            // A metro station's edge lights flash as it pulls in: from
+            // ARRIVING metres out until it stops, twice a second.
+            if !rig.edge_lights.is_empty() {
+                let arriving = state.wait.is_none()
+                    && rig.stops[1..rig.stops.len() - 1].iter().any(|&stop| {
+                        let ahead = (stop - state.middle) * if state.forward { 1.0 } else { -1.0 };
+                        ahead > 0.0 && ahead < u(ARRIVING)
+                    });
+                let on = !arriving || (now * 2.0).fract() < 0.5;
+                if on != rig.lights_on {
+                    rig.lights_on = on;
+                    let hidden = Value::Number(if on { 0.0 } else { 1.0 });
+                    for &part in &rig.edge_lights {
+                        let _ = world.set_property(part, "Transparency", hidden.clone());
+                    }
+                }
+            }
             let shown = (state.middle, state.forward, open);
             if let Some((middle, forward, doors)) = rig.shown
                 && (middle - shown.0).abs() < 1e-4
@@ -479,10 +504,19 @@ impl Trains {
             };
             rig.shown = Some(shown);
             let n = rig.cars.len();
-            let (left, right) = rig.platforms;
+            let sizes = rig.stock.sizes();
+            let (left, right) = match state.wait {
+                Some((stop, ..)) => rig
+                    .stops
+                    .iter()
+                    .position(|&s| (s - stop).abs() < 1e-6)
+                    .and_then(|k| rig.sides.get(k).copied())
+                    .unwrap_or((false, false)),
+                None => (false, false),
+            };
             for (k, car) in rig.cars.iter().enumerate() {
                 let along = state.middle + ((n as f64 - 1.0) / 2.0 - k as f64) * rig.spacing;
-                let (place, turn) = car_at(&rig.track, along, car.turned);
+                let (place, turn) = car_at(&rig.track, along, car.turned, u(sizes.bogie_centres));
                 let put = |world: &mut World,
                            part: InstanceId,
                            offset: DVec3,
@@ -507,15 +541,21 @@ impl Trains {
                     let on_right = (leaf.side > 0.0) != car.turned;
                     let opens = if on_right { right } else { left };
                     let offset = leaf_offset(
+                        &sizes,
                         leaf.doorway,
                         leaf.way,
                         leaf.side,
                         if opens { open } else { 0.0 },
                     );
-                    let leaf_turn = if leaf.side > 0.0 {
-                        turn
+                    // A leaf on the -Z side is the +Z one turned round, so
+                    // its offset (in the car's space) is turned back first.
+                    let (offset, leaf_turn) = if leaf.side > 0.0 {
+                        (offset, turn)
                     } else {
-                        turn * Quat::from_rotation_y(std::f32::consts::PI)
+                        (
+                            DVec3::new(-offset.x, offset.y, -offset.z),
+                            turn * Quat::from_rotation_y(std::f32::consts::PI),
+                        )
                     };
                     put(world, leaf.part, offset, leaf_turn, leaf.center);
                     // A leaf on its way collides with nothing, so it
@@ -526,13 +566,15 @@ impl Trains {
                     }
                 }
                 for (parts, at) in &riders {
-                    for doorway in stock::DOORWAYS {
+                    for &doorway in sizes.doorways {
                         for side in [-1.0, 1.0] {
                             let on_right = (side > 0.0) != car.turned;
                             if !(if on_right { right } else { left }) {
                                 continue;
                             }
-                            if let Some(by) = clear_of_doorway(place, turn, *at, doorway, side) {
+                            if let Some(by) =
+                                clear_of_doorway(&sizes, place, turn, *at, doorway, side)
+                            {
                                 shift(world, parts, by);
                             }
                         }
@@ -542,7 +584,7 @@ impl Trains {
                     put(world, lamps.part, DVec3::ZERO, turn, lamps.center);
                     if lamps_changed {
                         let leads = state.forward != car.turned;
-                        if let Some(made) = self.models.get(&Kind::Lamps(leads)) {
+                        if let Some(made) = self.models.get(&Kind::Lamps(rig.stock, leads)) {
                             let _ = world.set_property(
                                 lamps.part,
                                 "MeshId",
@@ -567,6 +609,16 @@ impl Trains {
 /// 6 the track ahead stayed as dark as the night.
 pub(super) const HEADLIGHT_ANGLE: f64 = 28.0;
 pub(super) const HEADLIGHT_BRIGHTNESS: f64 = 60.0;
+
+/// A saloon light that shines down and out only: everything under the
+/// ceiling, not the ceiling.
+fn saloon_down() -> [(&'static str, Value); 3] {
+    [
+        ("Direction", Value::Vector3(vector3(Vec3::NEG_Y))),
+        ("Angle", Value::Number(150.0)),
+        ("ConeSoftness", Value::Number(0.6)),
+    ]
+}
 
 /// A light's settings in a part of a car whose model's middle is
 /// `center`: at `at` (metres in the car's space), kept there as the part
@@ -632,21 +684,28 @@ fn characters(world: &World) -> Vec<(Vec<InstanceId>, Vec3)> {
 /// `side`): standing in it, it's put inside the car if it's more in than
 /// out, or out on the platform past the step if not. `None` when it's
 /// not in the doorway.
-fn clear_of_doorway(place: DVec3, turn: Quat, at: Vec3, doorway: f64, side: f64) -> Option<Vec3> {
+fn clear_of_doorway(
+    sizes: &stock::Sizes,
+    place: DVec3,
+    turn: Quat,
+    at: Vec3,
+    doorway: f64,
+    side: f64,
+) -> Option<Vec3> {
     let local = (turn.inverse() * (at - place.as_vec3())).as_dvec3() * 0.35;
     let out = side * local.z;
-    let inside = (local.x - doorway).abs() < stock::DOOR_HALF + 0.25
+    let inside = (local.x - doorway).abs() < sizes.door_half + 0.25
         && out > 0.95
-        && out < stock::STEP_OUT + 0.3
+        && out < sizes.step_out + 0.3
         && local.y > 0.4
-        && local.y < stock::DOOR_TOP + 0.5;
+        && local.y < sizes.door_top + 0.5;
     if !inside {
         return None;
     }
-    let to = if out < stock::HALF_WIDTH - 0.05 {
+    let to = if out < sizes.half_width - 0.05 {
         0.85
     } else {
-        stock::STEP_OUT + 0.55
+        sizes.step_out + 0.55
     };
     let by = DVec3::new(0.0, 0.0, side * (to - out)) / 0.35;
     Some(turn * by.as_vec3())
@@ -669,10 +728,9 @@ fn shift(world: &mut World, parts: &[InstanceId], by: Vec3) {
 /// Where a car whose middle is `along` its track stands (the rails' top
 /// under its middle) and how it's turned: its front (+X) toward the line's
 /// end, or its start when `turned`, level across, pitched with the line
-/// between its bogies.
-fn car_at(track: &Track, along: f64, turned: bool) -> (DVec3, Quat) {
+/// between its bogies, `bogie` units either side of its middle.
+fn car_at(track: &Track, along: f64, turned: bool, bogie: f64) -> (DVec3, Quat) {
     let (place, _) = track.at(along);
-    let bogie = u(BOGIE_CENTRES);
     let (front, _) = track.at(along + bogie);
     let (back, _) = track.at(along - bogie);
     let mut x = (front - back).normalize_or_zero();
@@ -760,12 +818,12 @@ fn smoothstep(a: f64, b: f64, x: f64) -> f64 {
 }
 
 /// Where a door leaf is, `open` (0 to 1) of the way open, in its car's
-/// space (metres): first out from the side, then along it away from the
-/// doorway's middle, over the side beside it.
-fn leaf_offset(doorway: f64, way: f64, side: f64, open: f64) -> DVec3 {
-    let out = 0.06 * smoothstep(0.0, 0.3, open);
-    let slide = (2.0 * stock::LEAF_HALF + 0.02) * smoothstep(0.25, 1.0, open);
-    DVec3::new(doorway + way * (stock::LEAF_HALF + slide), 0.0, side * out)
+/// space (metres): first out from the side (or in, for a door that
+/// slides into the wall), then along it away from the doorway's middle.
+fn leaf_offset(sizes: &stock::Sizes, doorway: f64, way: f64, side: f64, open: f64) -> DVec3 {
+    let out = sizes.leaf_out * smoothstep(0.0, 0.3, open);
+    let slide = (2.0 * sizes.leaf_half + 0.02) * smoothstep(0.25, 1.0, open);
+    DVec3::new(doorway + way * (sizes.leaf_half + slide), 0.0, side * out)
 }
 
 /// Feeds what `train` is made from into `hasher`: its own settings but
@@ -780,32 +838,6 @@ pub(crate) fn inputs(world: &World, train: InstanceId, hasher: &mut impl Hasher)
             format!("{value:?}").hash(hasher);
         }
     }
-}
-
-/// The railways in `world`: each TerrainPath with a Track surface.
-fn railways(world: &World) -> Vec<InstanceId> {
-    world
-        .all_below(world.workspace(), |class| class == ClassName::TerrainPath)
-        .into_iter()
-        .filter(|&id| {
-            world
-                .get(id)
-                .and_then(PathSettings::of)
-                .is_some_and(|path| path.surface == Surface::Track)
-        })
-        .collect()
-}
-
-/// The railway line nearest where a train was put: how far off it is,
-/// the line and the distances along it, and where along and to the side
-/// the train is.
-struct Nearest {
-    away: f64,
-    railway: InstanceId,
-    line: Vec<DVec3>,
-    alongs: Vec<f64>,
-    along: f64,
-    right: f64,
 }
 
 /// A Train's cars, as MeshParts named Car1, Car2, … in it.
@@ -831,6 +863,11 @@ pub(crate) fn make_train(
         .property("Cars")
         .and_then(Value::as_number)
         .map_or(2, |n| n.round().clamp(1.0, MOST_CARS as f64) as usize);
+    let stock = match instance.property("Stock") {
+        Some(Value::EnumItem(EnumItem { item, .. })) => Stock::named(item),
+        _ => Stock::Regional,
+    };
+    let sizes = stock.sizes();
     let forward = !matches!(
         instance.property("Direction"),
         Some(Value::EnumItem(EnumItem { item, .. })) if item == "Backward"
@@ -844,50 +881,16 @@ pub(crate) fn make_train(
         _ => None,
     };
     // Its railway's line, and the track on it nearest where it was put.
-    let candidates = chosen.map_or_else(|| railways(world), |railway| vec![railway]);
-    let mut best: Option<Nearest> = None;
-    for railway in candidates {
-        let Some(line) = road_line(world, railway, crate::roads::SPACING) else {
-            continue;
-        };
-        let line: Vec<DVec3> = line.into_iter().map(Vec3::as_dvec3).collect();
-        if line.len() < 2 {
-            continue;
-        }
-        let mut alongs = vec![0.0];
-        for pair in line.windows(2) {
-            let last = *alongs.last().unwrap_or(&0.0);
-            alongs.push(last + crate::roads::flat(pair[0], pair[1]));
-        }
-        let (along, right) = Track::nearest(&line, &alongs, position);
-        let away = right.abs();
-        if best.as_ref().is_none_or(|b| away < b.away) {
-            best = Some(Nearest {
-                away,
-                railway,
-                line,
-                alongs,
-                along,
-                right,
-            });
-        }
-    }
-    let Some(Nearest {
-        railway,
-        line,
-        alongs,
-        along,
-        right,
-        ..
-    }) = best
+    let Some((railway, rail_line, along)) = super::station::railway_near(world, chosen, position)
     else {
         return nothing(Some(format!(
             "The Train `{name}` has no railway to run on: draw a Terrain Path with a Track surface (Insert ▸ Terrain Path, preset Railway) and put the train on it."
         )));
     };
-    let Some(path) = world.get(railway).and_then(PathSettings::of) else {
-        return nothing(None);
-    };
+    let super::station::RailLine {
+        line, alongs, path, ..
+    } = rail_line;
+    let (_, right) = Track::nearest(&line, &alongs, position);
     let middles = super::track_middles(&path);
     let right = middles
         .iter()
@@ -901,8 +904,8 @@ pub(crate) fn make_train(
         rail_top: super::rail_top(&path),
     };
     let length = track.length();
-    let spacing = u(CAR_SPACING);
-    let half = ((cars as f64 - 1.0) * spacing + u(BODY_LENGTH)) / 2.0;
+    let spacing = u(sizes.spacing);
+    let half = ((cars as f64 - 1.0) * spacing + u(sizes.length)) / 2.0;
     let (low, high) = (half + u(END_MARGIN), length - half - u(END_MARGIN));
     if high <= low {
         return nothing(Some(format!(
@@ -911,21 +914,25 @@ pub(crate) fn make_train(
         )));
     }
     let start = along.clamp(low, high);
-    // Where it stops: each end of the line, and the station's middle.
+    // Where it stops: each end of the line, and each station's middle on
+    // the way, with the sides its platforms stand on.
     let mut stops = vec![low];
-    if let Some((from, to)) = super::platforms::stretch(&path, length) {
-        let middle = ((from + to) / 2.0).clamp(low, high);
-        if middle - low > 1.0 && high - middle > 1.0 {
+    let mut sides = vec![(false, false)];
+    for station in super::station::stations_on(world, railway) {
+        let middle = station.middle().clamp(low, high);
+        if middle - stops.last().copied().unwrap_or(low) > 1.0 && high - middle > 1.0 {
             stops.push(middle);
+            sides.push(station.sides());
         }
     }
     stops.push(high);
+    sides.push((false, false));
     // The cars: a cab at each end, the first facing the line's end; each
     // with its doors' leaves, and each cab its lamps.
     let (Some(leaf), Some(_), Some(_)) = (
-        trains.model(Kind::Leaf),
-        trains.model(Kind::Lamps(true)),
-        trains.model(Kind::Lamps(false)),
+        trains.model(Kind::Leaf(stock)),
+        trains.model(Kind::Lamps(stock, true)),
+        trains.model(Kind::Lamps(stock, false)),
     ) else {
         return nothing(None);
     };
@@ -933,7 +940,7 @@ pub(crate) fn make_train(
     let mut results = Vec::new();
     for k in 0..cars {
         let cab = k == 0 || k == cars - 1;
-        let Some(model) = trains.model(Kind::Car(cab)) else {
+        let Some(model) = trains.model(Kind::Car(stock, cab)) else {
             return nothing(None);
         };
         let turned = k == cars - 1 && cars > 1;
@@ -955,17 +962,18 @@ pub(crate) fn make_train(
         };
         results.push(car);
         // The lights that light its saloon, carried along with it.
-        for at in stock::saloon_lights() {
-            add_instance(
-                world,
-                car,
-                ClassName::PointLight,
-                "SaloonLight",
-                light_properties(at, model.center, None),
-            );
+        for at in stock.saloon_lights(cab) {
+            let mut properties = light_properties(at, model.center, None);
+            let class = if stock.saloon_lights_down() {
+                properties.extend(saloon_down());
+                ClassName::SpotLight
+            } else {
+                ClassName::PointLight
+            };
+            add_instance(world, car, class, "SaloonLight", properties);
         }
         let mut leaves = Vec::new();
-        for doorway in stock::DOORWAYS {
+        for &doorway in sizes.doorways {
             for side in [-1.0, 1.0] {
                 for way in [-1.0, 1.0] {
                     if let Some(part) = part(world, format!("Car{}Door", k + 1), &leaf) {
@@ -983,11 +991,11 @@ pub(crate) fn make_train(
         }
         let lamps = if cab {
             let leads = forward != turned;
-            trains.model(Kind::Lamps(leads)).and_then(|lit| {
+            trains.model(Kind::Lamps(stock, leads)).and_then(|lit| {
                 let lamps = part(world, format!("Car{}Lamps", k + 1), &lit)?;
                 results.push(lamps);
                 // Its headlights' beam down the track, on when it leads.
-                let (at, toward) = stock::headlight();
+                let (at, toward) = stock.headlight();
                 let mut properties = light_properties(at, lit.center, Some(toward));
                 properties.push(("Enabled", Value::Bool(leads)));
                 let beam =
@@ -1012,13 +1020,9 @@ pub(crate) fn make_train(
     trains.rigs.insert(
         id,
         Rig {
+            stock,
             cars: made,
-            platforms: match path.platforms {
-                super::Platforms::None => (false, false),
-                super::Platforms::Left => (true, false),
-                super::Platforms::Right => (false, true),
-                super::Platforms::Both => (true, true),
-            },
+            sides,
             track,
             spacing,
             start,
@@ -1030,6 +1034,18 @@ pub(crate) fn make_train(
                 f64::INFINITY
             },
             shown: None,
+            edge_lights: world
+                .get(railway)
+                .map(|r| r.children().to_vec())
+                .unwrap_or_default()
+                .into_iter()
+                .filter(|&c| {
+                    world
+                        .get(c)
+                        .is_some_and(|c| c.name() == "PlatformEdgeLights")
+                })
+                .collect(),
+            lights_on: true,
         },
     );
     (results, Vec::new(), None)

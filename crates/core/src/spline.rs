@@ -599,6 +599,7 @@ pub fn is_generator(class: ClassName) -> bool {
             | ClassName::WorkZoneDevice
             | ClassName::Train
             | ClassName::TransitLine
+            | ClassName::Station
     )
 }
 

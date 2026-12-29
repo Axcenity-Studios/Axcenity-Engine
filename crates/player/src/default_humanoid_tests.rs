@@ -929,9 +929,8 @@ fn a_jog_let_go_of_brakes_on_its_next_step_and_moving_again_cuts_it_short() {
     assert_eq!(braked_on.len(), 2, "it braked only on {braked_on:?}");
 }
 
-/// Sliding from a run (2026-12-29): a new project's player with `RunSlide`
-/// turned on (the Natural preset leaves it off until the slide has been
-/// seen moving) pressing Crouch at a jog goes down into the slide
+/// Sliding from a run (2026-12-29): a new project's player (Natural,
+/// so `RunSlide` is on) pressing Crouch at a jog goes down into the slide
 /// (`SlideStart`, then the `Slide` loop) and, standing still once it
 /// ends, gets up (`SlideEnd`) and stands.
 #[test]
@@ -956,9 +955,6 @@ fn crouch_at_a_jog_slides_and_standing_still_after_gets_up() {
         .world
         .find_first_child(character, "ThirdPersonController")
         .unwrap();
-    game.world
-        .set_property(controller, "RunSlide", Value::Bool(true))
-        .unwrap();
     let state = |game: &Game| game.world.animator(animator).unwrap().current_state.clone();
     let jog = MoveInput {
         run: true,
@@ -971,6 +967,15 @@ fn crouch_at_a_jog_slides_and_standing_still_after_gets_up() {
     };
     game.frames(1, slide);
     assert!(game.characters.run_sliding(controller));
+    // The hands and feet stay on top of the floor (2026-12-29: the drop
+    // put both feet 18 cm in and the hand slid on 6 cm): the wrists and
+    // ankles no lower than this over the ground's top.
+    let floor = game.vector(ground, "Position").y + 0.5;
+    let lowest = |game: &Game| {
+        ["LeftHand", "RightHand", "LeftFoot", "RightFoot"]
+            .map(|bone| bone_world(game, body, MODEL, bone).y - floor)
+    };
+    let mut low = [f32::INFINITY; 4];
     let mut seen = Vec::new();
     let mut frames = 0;
     while game.characters.run_sliding(controller) && frames < 120 {
@@ -978,6 +983,9 @@ fn crouch_at_a_jog_slides_and_standing_still_after_gets_up() {
         let now = state(&game);
         if seen.last() != Some(&now) {
             seen.push(now);
+        }
+        for (low, now) in low.iter_mut().zip(lowest(&game)) {
+            *low = low.min(now);
         }
         frames += 1;
     }
@@ -995,9 +1003,79 @@ fn crouch_at_a_jog_slides_and_standing_still_after_gets_up() {
         if seen.last() != Some(&now) {
             seen.push(now);
         }
+        for (low, now) in low.iter_mut().zip(lowest(&game)) {
+            *low = low.min(now);
+        }
     }
+    // Without the floor pass the left wrist went to -0.13, the right
+    // ankle to -0.20.
+    assert!(low.iter().all(|&low| low >= 0.1), "lowest {low:?}");
     let seen: Vec<&str> = seen.iter().map(String::as_str).collect();
     assert!(seen.ends_with(&["SlideEnd", "Idle"]), "it played {seen:?}");
+    game.no_errors();
+}
+
+/// Sliding from a run with Crouch held (2026-12-29): it ends crouched,
+/// gets up with `SlideEnd` as far as the take's crouch and crouches from
+/// there (a blend from lying straight into `Crouch` sat it in the air
+/// halfway), never passing through a crouched walk while the slide still
+/// creeps (that blend started over and jumped, a shoe 30 cm into the
+/// floor), its hands and feet on top of the floor the whole way.
+#[test]
+fn a_slide_ended_crouched_settles_straight_into_the_crouch() {
+    let mut game = Game::new("run-slide-crouched");
+    let ground = game
+        .world
+        .find_first_child(game.world.workspace(), "Ground")
+        .unwrap();
+    game.world
+        .set_property(
+            ground,
+            "Size",
+            Value::Vector3(axcenity_core::Vector3::new(600.0, 1.0, 600.0)),
+        )
+        .unwrap();
+    game.frames(30, MoveInput::default());
+    let character = game.character();
+    let body = game.world.find_first_child(character, "Body").unwrap();
+    let animator = game.world.find_first_child(body, "Animator").unwrap();
+    let controller = game
+        .world
+        .find_first_child(character, "ThirdPersonController")
+        .unwrap();
+    let floor = game.vector(ground, "Position").y + 0.5;
+    let jog = MoveInput {
+        run: true,
+        ..walk()
+    };
+    game.frames(60, jog);
+    game.frames(
+        1,
+        MoveInput {
+            crouch: true,
+            ..jog
+        },
+    );
+    let crouch = MoveInput {
+        crouch: true,
+        ..MoveInput::default()
+    };
+    let mut seen: Vec<String> = Vec::new();
+    let mut low = f32::INFINITY;
+    for _ in 0..150 {
+        game.frames(1, crouch);
+        let now = game.world.animator(animator).unwrap().current_state.clone();
+        if seen.last() != Some(&now) {
+            seen.push(now);
+        }
+        for bone in ["LeftHand", "RightHand", "LeftFoot", "RightFoot"] {
+            low = low.min(bone_world(&game, body, MODEL, bone).y - floor);
+        }
+    }
+    let seen: Vec<&str> = seen.iter().map(String::as_str).collect();
+    assert_eq!(seen, ["SlideStart", "Slide", "SlideEnd", "Crouch"]);
+    assert!(low >= 0.1, "lowest {low}");
+    assert!(game.characters.crouched(controller));
     game.no_errors();
 }
 

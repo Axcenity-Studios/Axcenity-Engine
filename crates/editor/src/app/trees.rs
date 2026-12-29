@@ -23,7 +23,7 @@ pub(crate) use crate::tree_studio::TREES_FOLDER;
 
 /// The bark and leaf maps the built-in looks name, by their path relative
 /// to the trees folder (`assets/trees/textures/README.md`).
-const TEXTURES: [(&str, &[u8]); 42] = [
+const TEXTURES: [(&str, &[u8]); 46] = [
     (
         textures::OAK_BARK,
         include_bytes!("../../../../assets/trees/textures/bark_oak_color.jpg"),
@@ -99,6 +99,22 @@ const TEXTURES: [(&str, &[u8]); 42] = [
     (
         textures::BROAD_SPRAYS_PAINT,
         include_bytes!("../../../../assets/trees/textures/leaves_broad_sprays_paint.png"),
+    ),
+    (
+        textures::MAPLE_SPRAYS,
+        include_bytes!("../../../../assets/trees/textures/leaves_maple_sprays.png"),
+    ),
+    (
+        textures::MAPLE_SPRAYS_NORMAL,
+        include_bytes!("../../../../assets/trees/textures/leaves_maple_sprays_normal.jpg"),
+    ),
+    (
+        textures::MAPLE_SPRAYS_ORM,
+        include_bytes!("../../../../assets/trees/textures/leaves_maple_sprays_orm.jpg"),
+    ),
+    (
+        textures::MAPLE_SPRAYS_PAINT,
+        include_bytes!("../../../../assets/trees/textures/leaves_maple_sprays_paint.png"),
     ),
     (
         textures::SMALL_SPRAYS,
@@ -1386,7 +1402,7 @@ mod tests {
         assert!(leaves.material.base_color_texture.is_some());
         assert!(
             folder
-                .join("assets/trees/textures/leaves_broad_sprays_paint.png")
+                .join("assets/trees/textures/leaves_maple_sprays_paint.png")
                 .exists()
         );
 

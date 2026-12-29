@@ -29,6 +29,7 @@ pub mod bare_paths;
 mod bare_paths_tests;
 mod bend;
 mod breakable;
+pub mod cliff_face;
 #[cfg(test)]
 mod breakable_tests;
 pub mod building;
@@ -37,6 +38,7 @@ mod building_tests;
 pub mod debris;
 pub mod decal_scatter;
 mod doors;
+pub mod edge_weeds;
 pub mod elevation;
 #[cfg(test)]
 mod elevation_tests;
@@ -59,6 +61,8 @@ mod floor_plan_fixture_tests;
 mod floor_plan_door_tests;
 #[cfg(test)]
 mod floor_plan_door_style_tests;
+#[cfg(test)]
+mod floor_plan_grille_tests;
 #[cfg(test)]
 mod floor_plan_downspout_head_tests;
 #[cfg(test)]
@@ -326,6 +330,7 @@ impl Generators {
         // Every paved road's inputs (and whether one follows the ground),
         // worked out the first time a road needs them.
         let mut roads: Option<(u64, bool)> = None;
+        let mut stations: Option<u64> = None;
         // Which StreetFixtures string their lines to each one, worked out
         // the first time one needs it and again after a road stands its
         // poles.
@@ -373,12 +378,17 @@ impl Generators {
                         strung.get_or_insert_with(|| street_kit::standing::strung_to(world));
                     street_kit::standing::inputs(world, id, strung, &mut hasher)
                 }
-                // A train stands on whichever railway is nearest, so it's
-                // made again when any of them changes.
-                None if class == ClassName::Train => {
+                // A train or a station stands on whichever railway is
+                // nearest, so it's made again when any of them changes,
+                // and when any station does (where a train stops, and
+                // whether a station is too near another).
+                None if matches!(class, ClassName::Train | ClassName::Station) => {
                     rail::train::inputs(world, id, &mut hasher);
                     let (roads, _) = *roads.get_or_insert_with(|| roads_signature(world, assets));
                     roads.hash(&mut hasher);
+                    stations
+                        .get_or_insert_with(|| stations_signature(world))
+                        .hash(&mut hasher);
                 }
                 // A line's signs show every line calling at its stations,
                 // along railways that may change.
@@ -509,6 +519,7 @@ impl Generators {
             ClassName::TransitLine => {
                 transit::signs::make_line_signs(world, assets, id, &mut self.boards)
             }
+            ClassName::Station => rail::station::make_station(world, assets, id),
             ClassName::Extrude => sketch::make_extrude(world, assets, id),
             ClassName::Sweep => sketch::make_sweep(world, assets, id),
             ClassName::Revolve | ClassName::Loft => sketch::make_turned(world, assets, id),
@@ -662,6 +673,15 @@ fn roads_signature(world: &World, assets: &Assets) -> (u64, bool) {
         }
     }
     (hasher.finish(), follows)
+}
+
+/// A hash of every Station's settings.
+fn stations_signature(world: &World) -> u64 {
+    let mut hasher = DefaultHasher::new();
+    for id in world.all_below(world.workspace(), |class| class == ClassName::Station) {
+        rail::train::inputs(world, id, &mut hasher);
+    }
+    hasher.finish()
 }
 
 fn inputs(world: &World, assets: &Assets, generator: InstanceId, hasher: &mut DefaultHasher) {
@@ -1204,6 +1224,15 @@ fn set_variants(world: &mut World, results: &[InstanceId], variants: &[SweptVari
                 "tint",
             );
             let _ = world.set_attribute(id, &tint, Some(Value::Color3(swept.color)));
+            // As see-through as the piece (glass), whether the file
+            // or the model's own material draws it (`swept_model`).
+            if swept.transparency > 0.0 {
+                let _ = world.set_property(
+                    id,
+                    "Transparency",
+                    Value::Number(swept.transparency.into()),
+                );
+            }
         }
     }
 }
@@ -1307,12 +1336,17 @@ fn swept_model(swept: &building::Swept, copies: bool) -> Result<axcenity_assets:
     let [r, g, b] = [swept.color.r, swept.color.g, swept.color.b].map(srgb_to_linear);
     let material = ModelMaterial {
         name: swept.material.model_material_name(),
-        // As a part's Transparency takes from its material's opacity.
+        // As a part's Transparency takes from its material's opacity. A
+        // piece with a material file takes it from its MeshPart's
+        // Transparency instead (`set_variants`), file or none.
         base_color: [
             r,
             g,
             b,
-            preset.opacity * (1.0 - swept.transparency.clamp(0.0, 1.0)),
+            match swept.variant {
+                Some(_) => preset.opacity,
+                None => preset.opacity * (1.0 - swept.transparency.clamp(0.0, 1.0)),
+            },
         ],
         metalness: preset.metalness as f32,
         roughness: preset.roughness as f32,

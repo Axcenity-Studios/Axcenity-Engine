@@ -565,6 +565,9 @@ impl EditorApp {
                             // How the doors' leaves are made: glass, panels,
                             // planks.
                             self.door_style_row(ui, chosen);
+                            // How their glass is divided: grids, diamonds,
+                            // leaded and stained glass.
+                            self.opening_grille_rows(ui, chosen);
                             // Architectural materials: the doors' leaves.
                             self.door_material_row(ui, chosen);
                             // What's by a door outside: its light, bell,

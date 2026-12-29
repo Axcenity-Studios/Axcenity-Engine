@@ -442,6 +442,135 @@ fn each_car_is_lit_inside_by_lights_that_ride_with_it() {
     }
 }
 
+#[test]
+fn a_metro_train_has_three_doorways_a_side_whose_leaves_slide_into_its_walls() {
+    let mut world = World::new();
+    let assets = Assets::new(std::env::temp_dir());
+    railway(&mut world, 1500.0, true);
+    let train = train(&mut world, Vector3::new(-1200.0, 0.0, 0.0));
+    let metro = EnumItem {
+        enum_name: "TrainStock".into(),
+        item: "Metro".into(),
+    };
+    set(&mut world, train, "Stock", Value::EnumItem(metro));
+    set(&mut world, train, "Cars", Value::Number(3.0));
+    set(&mut world, train, "StopTime", Value::Number(20.0));
+    let mut generators = Generators::default();
+    let problems = generators.update(&mut world, &assets);
+    assert!(problems.is_empty(), "{problems:?}");
+    let start = 5000.0;
+    generators.run_trains(&mut world, start, true, true);
+    let at = cars(&world, train);
+    assert_eq!(at.len(), 3);
+    // Coupled a metro car apart.
+    let apart = (at[0].x - at[1].x).abs() * 0.35;
+    assert!((apart - 23.2).abs() < 0.1, "{apart}");
+    // Three doorways a side, two leaves each, in every car.
+    for car in 1..=3 {
+        assert_eq!(leaves(&world, train, car).len(), 12);
+    }
+    let shut: Vec<Vector3> = leaves(&world, train, 2)
+        .iter()
+        .map(|p| sub(*p, cars(&world, train)[1]))
+        .collect();
+    // Find it waiting at the station, then look halfway through.
+    let middle = |world: &World| cars(world, train)[1].x;
+    let mut t = 0.0;
+    let mut stopped = None;
+    while t < 300.0 {
+        t += 0.5;
+        generators.run_trains(&mut world, start + t, true, true);
+        let a = middle(&world);
+        generators.run_trains(&mut world, start + t + 0.5, true, true);
+        if (middle(&world) - a).abs() < 1e-4 && a.abs() < 1.0 {
+            stopped = Some(t);
+            break;
+        }
+    }
+    let stopped = stopped.expect("it stops at the station");
+    generators.run_trains(&mut world, start + stopped + 10.0, true, true);
+    let car = cars(&world, train)[1];
+    for (k, leaf) in leaves(&world, train, 2).iter().enumerate() {
+        let now = sub(*leaf, car);
+        let was = shut[k];
+        // Slid along off its doorway, and in, not out, from its side.
+        assert!(
+            (now.x - was.x).abs() * 0.35 > 0.6,
+            "leaf {k}: {now:?} {was:?}"
+        );
+        assert!(now.z.abs() < was.z.abs(), "leaf {k}: {now:?} {was:?}");
+    }
+}
+
+#[test]
+fn a_metro_stations_edge_lights_flash_as_a_train_pulls_in_and_stop_once_it_stands() {
+    let mut world = World::new();
+    let assets = Assets::new(std::env::temp_dir());
+    let path = railway(&mut world, 1500.0, true);
+    let underground = EnumItem {
+        enum_name: "TerrainPathStationStyle".into(),
+        item: "Underground".into(),
+    };
+    set(
+        &mut world,
+        path,
+        "StationStyle",
+        Value::EnumItem(underground),
+    );
+    let train = train(&mut world, Vector3::new(-1200.0, 0.0, 0.0));
+    let metro = EnumItem {
+        enum_name: "TrainStock".into(),
+        item: "Metro".into(),
+    };
+    set(&mut world, train, "Stock", Value::EnumItem(metro));
+    let mut generators = Generators::default();
+    let problems = generators.update(&mut world, &assets);
+    assert!(problems.is_empty(), "{problems:?}");
+    let lights: Vec<InstanceId> = world
+        .get(path)
+        .unwrap()
+        .children()
+        .iter()
+        .copied()
+        .filter(|&c| world.get(c).unwrap().name() == "PlatformEdgeLights")
+        .collect();
+    assert!(!lights.is_empty());
+    let shown = |world: &World| {
+        world.get(lights[0]).unwrap().property("Transparency") != Some(&Value::Number(1.0))
+    };
+    let start = 5000.0;
+    generators.run_trains(&mut world, start, true, true);
+    assert!(shown(&world), "lit while the train is far off");
+    // Every quarter second until it stands at the station.
+    let (mut hidden, mut lit_near, mut t) = (0, 0, 0.0);
+    let middle = |world: &World| {
+        let cars = cars(world, train);
+        (cars[0].x + cars[1].x) / 2.0
+    };
+    loop {
+        t += 0.25;
+        assert!(t < 300.0, "it never stopped");
+        generators.run_trains(&mut world, start + t, true, true);
+        let at = middle(&world);
+        if (at * 0.35).abs() < 140.0 {
+            if shown(&world) {
+                lit_near += 1;
+            } else {
+                hidden += 1;
+            }
+        }
+        if at.abs() < 0.5 {
+            break;
+        }
+    }
+    assert!(hidden > 2 && lit_near > 2, "{hidden} dark, {lit_near} lit");
+    // Standing at the station, they stay lit.
+    for k in 1..8 {
+        generators.run_trains(&mut world, start + t + 1.0 + k as f64 * 0.3, true, true);
+        assert!(shown(&world), "dark while it stands");
+    }
+}
+
 /// Where a lit headlight's beam is in the world: from (units), toward.
 fn beam_in_world(world: &World, lamps: InstanceId) -> Option<(glam::Vec3, glam::Vec3)> {
     let beam = world.find_first_child(lamps, "Headlight")?;
@@ -472,6 +601,12 @@ fn lands(at: glam::Vec3, toward: glam::Vec3, y: f32) -> Option<glam::Vec3> {
 
 #[test]
 fn the_leading_headlights_beam_lands_on_the_track_ahead_from_either_end() {
+    for stock in ["Regional", "Metro"] {
+        beam_lands_ahead(stock);
+    }
+}
+
+fn beam_lands_ahead(stock: &str) {
     let mut world = World::new();
     let assets = Assets::new(std::env::temp_dir());
     // A railway at a slant across the world, so a beam aimed in the
@@ -493,10 +628,31 @@ fn the_leading_headlights_beam_lands_on_the_track_ahead_from_either_end() {
     }
     let train = train(&mut world, Vector3::new(0.0, 0.0, 0.0));
     set(&mut world, train, "StopTime", Value::Number(10.0));
+    let item = EnumItem {
+        enum_name: "TrainStock".into(),
+        item: stock.into(),
+    };
+    set(&mut world, train, "Stock", Value::EnumItem(item));
     let mut generators = Generators::default();
     generators.update(&mut world, &assets);
     let settings = crate::paths::PathSettings::of(world.get(path).unwrap()).unwrap();
     let rail_top = crate::rail::rail_top(&settings) as f32;
+    if stock == "Metro" {
+        // A metro saloon's lamps shine down only: its low ceiling burned
+        // white over all-round ones.
+        let car = named(&world, train, |n| n == "Car1")[0];
+        let lamps: Vec<InstanceId> = world.get(car).unwrap().children().to_vec();
+        assert!(!lamps.is_empty());
+        for lamp in lamps {
+            let light = world.get(lamp).unwrap();
+            if light.name() != "SaloonLight" {
+                continue;
+            }
+            assert_eq!(light.class(), ClassName::SpotLight);
+            let down = light.property("Direction").unwrap().as_vector3().unwrap();
+            assert!(down.y < -0.99, "{down:?}");
+        }
+    }
     let middle = |world: &World| {
         let c = cars(world, train);
         c.iter()
@@ -556,5 +712,5 @@ fn the_leading_headlights_beam_lands_on_the_track_ahead_from_either_end() {
         );
         seen.insert(k);
     }
-    assert_eq!(seen.len(), 2, "both ends led in turn: {seen:?}");
+    assert_eq!(seen.len(), 2, "{stock}: both ends led in turn: {seen:?}");
 }
