@@ -2,7 +2,7 @@
 //! frame order with physics, Animators and the combat step. The blows are
 //! judged on the real starter clips (`HumanoidAnimations.glb`, CC0).
 
-use axcenity_core::{ClassName, Value, Vector3};
+use axcenity_core::{ClassName, InstanceId, Value, Vector3, World};
 
 use super::*;
 
@@ -570,6 +570,70 @@ fn a_knocked_down_boxer_takes_its_time_getting_up() {
     );
 }
 
+/// A Fighter whose FallWhenKnockedOut is on, knocked out, falls as a
+/// ragdoll: through the default character's Avatar (its RagdollOnDeath
+/// off), and put down by the Fighter in a character with no Avatar. Off
+/// (a script's Fighter), it stays standing as before; and a character with
+/// no Avatar that a script already put down (its controller dead) is left
+/// to that.
+#[test]
+fn a_knocked_out_fighter_falls_only_when_asked_and_not_over_a_scripts_own() {
+    // (name, FallWhenKnockedOut, the Avatar kept, a script puts it down)
+    for (name, on, avatar, scripted) in [
+        ("avatar", true, true, false),
+        ("bare", true, false, false),
+        ("off", false, true, false),
+        ("off-bare", false, false, false),
+        ("scripted", true, false, true),
+    ] {
+        let mut game = Game::new(&format!("knockout-{name}"), 4.0, false);
+        let target = game.character("Target");
+        let world = &mut game.world;
+        let fighter = world.find_first_child(target, "Fighter").unwrap();
+        world
+            .set_property(fighter, "FallWhenKnockedOut", Value::Bool(on))
+            .unwrap();
+        let children = |world: &World, class: fn(ClassName) -> bool| -> Vec<InstanceId> {
+            world
+                .descendants_iter(target)
+                .filter(|&id| world.get(id).is_some_and(|i| class(i.class())))
+                .collect()
+        };
+        let avatars = children(world, |c| c == ClassName::Humanoid);
+        assert_eq!(avatars.len(), 1, "the default character has an Avatar");
+        if !avatar {
+            world.destroy(avatars[0]).unwrap();
+        }
+        game.frames(20);
+        let controller = children(&game.world, ClassName::is_character_controller)[0];
+        let movement = |world: &World| world.get(controller).unwrap().property("Movement").cloned();
+        let dead = Some(Value::String(axcenity_character::DEAD.to_owned()));
+        if scripted {
+            game.world
+                .set_property(controller, "Movement", dead.clone().unwrap())
+                .unwrap();
+        }
+        let health = children(&game.world, |c| c == ClassName::Health)[0];
+        game.world
+            .set_property(health, "Health", Value::Number(0.0))
+            .unwrap();
+        game.frames(30);
+        let ragdolls = children(&game.world, |c| c == ClassName::Ragdoll);
+        let fallen = ragdolls
+            .iter()
+            .any(|&r| game.world.get(r).unwrap().property("Enabled") == Some(&Value::Bool(true)));
+        assert_eq!(fallen, on && !scripted, "{name}: ragdolls {ragdolls:?}");
+        assert_eq!(
+            movement(&game.world) == dead,
+            avatar || on || scripted,
+            "{name}: the controller stops"
+        );
+        if !on {
+            assert!(ragdolls.is_empty(), "{name}: nothing is built");
+        }
+    }
+}
+
 /// A jab thrown while walking plays over the upper body only: the legs
 /// keep walking and the fighter keeps going. Standing, the jab's own
 /// footwork plays.
@@ -859,4 +923,40 @@ fn measure_feet_sliding_through_the_combo() {
             lifted[1]
         );
     }
+}
+
+/// A boxer that steps in to throw its jab steps back out once it's done,
+/// to about where it stood; and the one its jab lands on gives ground with
+/// a step back rather than standing where it was struck (2026-12-29,
+/// beside real boxers).
+#[test]
+fn a_boxer_steps_in_to_jab_and_back_out_and_the_one_struck_gives_ground() {
+    let upm = axcenity_core::units::UNITS_PER_METRE as f32;
+    let mut game = Game::new("step-out", 4.0, false);
+    game.frames(40);
+    let gap = |game: &Game| {
+        let (a, t) = (game.root("Attacker"), game.root("Target"));
+        (a.x - t.x).hypot(a.z - t.z)
+    };
+    let (before, target_before) = (gap(&game), game.root("Target"));
+    game.run(&format!("{WATCH}\nattacker:Attack()"));
+    let mut nearest = before;
+    for _ in 0..20 {
+        game.frames(1);
+        nearest = nearest.min(gap(&game));
+    }
+    assert!(
+        before - nearest > 0.25 * upm,
+        "it stepped in: {before} to {nearest}"
+    );
+    let target_now = game.root("Target");
+    let gave = (target_now.z - target_before.z).abs();
+    assert!(gave > 0.1 * upm, "the one struck stepped back: {gave}");
+    game.frames(90);
+    assert_eq!(game.fighter_state("Attacker"), "Ready");
+    let after = gap(&game);
+    assert!(
+        after > nearest + 0.25 * upm,
+        "it stepped back out: {nearest} to {after} (stood {before})"
+    );
 }

@@ -902,10 +902,12 @@ pub fn porch_view(plan: &Plan, layout: &Layout, porch: &Porch) -> Option<PorchVi
 }
 
 /// How `porch`'s roof is covered: as the house's main roof (its covering,
-/// or its own material), or in its own `RoofCovering` over the main
-/// roof's material and colour.
+/// or its own material; the levels above's roof when its own level has
+/// none), or in its own `RoofCovering` over the main roof's material and
+/// colour.
 fn roof_look(plan: &Plan, porch: &Porch) -> Look {
-    let main = main_roof(plan);
+    // On a ground floor whose roof is upstairs, that roof.
+    let main = main_roof(plan).or(plan.roof_above.as_ref());
     match (porch.covering, main) {
         (Some(covering), Some(main)) => super::roofing::look(&Roof {
             covering,

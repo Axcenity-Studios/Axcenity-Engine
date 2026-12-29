@@ -379,12 +379,13 @@ impl EditorApp {
     }
 
     /// The selected plants dragged along the ground by one of them: each
-    /// keeps its place beside the one grabbed. The drag is one undo step.
+    /// goes as far as the mouse has gone on the ground, keeping its place
+    /// beside the one grabbed. The drag is one undo step.
     pub(super) fn drag_plants(&mut self, drag: PlantDrag) {
         if self.playing() {
             return;
         }
-        let to = Vec2::new(drag.to.x, drag.to.z);
+        let moved = Vec2::new(drag.to.x - drag.from.x, drag.to.z - drag.from.z);
         if self.plants.drag.is_none() {
             self.begin_plant_step("Move Plants");
             self.own_plants();
@@ -407,7 +408,7 @@ impl EditorApp {
                         && plant.instance.z.to_bits() == drag.grabbed.instance.z.to_bits()
                 })
                 .and_then(|plant| world_xz(&self.world, plant))
-                .unwrap_or(to);
+                .unwrap_or(Vec2::new(drag.from.x, drag.from.z));
             let offsets = self
                 .plants
                 .picked
@@ -416,7 +417,7 @@ impl EditorApp {
                 .collect();
             self.plants.drag = Some((grabbed, offsets));
         }
-        let Some((_, offsets)) = self.plants.drag.clone() else {
+        let Some((grabbed, offsets)) = self.plants.drag.clone() else {
             return;
         };
         for (index, offset) in offsets.into_iter().enumerate() {
@@ -439,7 +440,7 @@ impl EditorApp {
             let Some(at) = data.foliage().iter().position(|known| *known == instance) else {
                 continue;
             };
-            let target = to + offset;
+            let target = grabbed + moved + offset;
             let (size_x, size_z) = data.size();
             let grid = placement.to_grid(data, target.x, target.y);
             let (x, z) = (

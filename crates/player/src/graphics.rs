@@ -158,6 +158,7 @@ mod tests {
             ray_traced_shadow_resolution: Some(axcenity_render::RayShadowResolution::Half),
             ray_traced_ambient_occlusion: Some(axcenity_render::RayTracedAmbientOcclusion::Medium),
             ray_traced_global_illumination: Some(axcenity_render::RayTracedGlobalIllumination::Low),
+            software_gi_full_quality: Some(true),
             ray_traced_reflections: Some(axcenity_render::RayTracedReflections::High),
             ray_tracing: Some(true),
             headset: false,

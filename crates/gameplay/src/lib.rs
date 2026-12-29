@@ -31,6 +31,7 @@ mod ability_system;
 mod character_system;
 pub mod combat;
 mod combat_feel;
+mod combat_knockout;
 mod combat_net;
 mod combat_system;
 pub mod condition;
