@@ -937,13 +937,14 @@ impl TerrainStudio {
             ui.label(
                 egui::RichText::new(tr(
                     "A terrain is ground you can sculpt, paint and generate: hills, \
-                     mountains, islands. Pick a size to begin.",
+                     mountains, islands. Its size is under the button.",
                 ))
                 .color(palette.text_secondary),
             );
             ui.add_space(6.0);
-            self.size_controls(ui);
-            ui.add_space(6.0);
+            // The button first, then its size: in a new project the scene's
+            // settings under the studio left only the sizes on screen
+            // (2026-12-29 beginner's pass).
             let size = self.new_terrain;
             if ui
                 .add(widgets::button(
@@ -962,6 +963,8 @@ impl TerrainStudio {
                 });
                 self.pick(Some(TerrainTool::Generate));
             }
+            ui.add_space(6.0);
+            self.size_controls(ui);
         });
     }
 
