@@ -12,18 +12,20 @@
 
 use axcenity_assets::FaceExpressions;
 use axcenity_core::face::{FACE_CONTROLS, face_control};
+use axcenity_core::locomotion::MoveKind;
 use glam::Vec3;
 
 use crate::face_play::{LayerValues, find_expression};
+use crate::pace::Pace;
 
-/// Speeds (units a second, across the ground) between which a run grows
-/// into a sprint: a walk is 16, a run 32.
-const RUN_FROM: f32 = 18.0;
-const RUN_FULL: f32 = 30.0;
-/// Rising at least this fast (units a second) without slowing as a jump
-/// does is a climb, full by `CLIMB_FULL`.
-const CLIMB_FROM: f32 = 2.5;
-const CLIMB_FULL: f32 = 8.0;
+/// A run grows into a sprint from a little over the character's walk
+/// ([`Pace::running`]) to this share of its top speed (Classic: 18 to 30
+/// units a second).
+const RUN_FULL: f32 = 0.94;
+/// Rising at least this share of the walk speed a second without slowing
+/// as a jump does is a climb, full by `CLIMB_FULL` (Classic: 2.5 and 8).
+const CLIMB_FROM: f32 = 0.16;
+const CLIMB_FULL: f32 = 0.5;
 /// Seconds effort takes to come and to go.
 const EFFORT_IN: f64 = 0.4;
 const EFFORT_OUT: f64 = 0.8;
@@ -31,10 +33,12 @@ const EFFORT_OUT: f64 = 0.8;
 /// and of rest that bring it back.
 const FILL_TIME: f64 = 10.0;
 const REST_TIME: f64 = 9.0;
-/// Falls shorter than this (units; a jump is 7.2 high) land without a
-/// wince; it is fullest from `LAND_WORST`.
-const LAND_FROM: f32 = 9.0;
-const LAND_WORST: f32 = 30.0;
+/// Falls shorter than this many of the character's jumps, and than
+/// `LAND_LEAST` units (about 1.6 m), land without a wince; it is fullest
+/// from `LAND_WORST` times that (Classic: 9 and 30 units).
+const LAND_FROM: f32 = 1.25;
+const LAND_LEAST: f32 = 4.5;
+const LAND_WORST: f32 = 3.3;
 /// Health lost in one hit for the full wince, and from which it hurts
 /// (Pain) rather than stings (Wincing).
 const HIT_WORST: f64 = 40.0;
@@ -46,8 +50,6 @@ const HIT_HOLD: f64 = 0.35;
 const HIT_FADE: f64 = 0.9;
 /// Pants a second, out of breath.
 const PANT_RATE: f64 = 2.2;
-/// Gravity when the Workspace doesn't say.
-const GRAVITY: f32 = 196.2;
 
 /// What the face knows of its character this frame.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -56,8 +58,11 @@ pub(crate) struct Body {
     pub at: Option<Vec3>,
     /// Its Health, if it has one.
     pub health: Option<f64>,
-    /// The Workspace's gravity.
-    pub gravity: f32,
+    /// How fast its controller moves it and how hard it falls.
+    pub pace: Pace,
+    /// What its movement record says it does (`AnimatorState::movement`),
+    /// if it has one: climbs and hangs strain whatever the speed.
+    pub moving: Option<MoveKind>,
     /// It's a ragdoll: physics moves it, so it isn't running or climbing.
     pub ragdoll: bool,
 }
@@ -91,6 +96,8 @@ impl Wince {
 pub(crate) struct Reactions {
     last: Option<Vec3>,
     velocity: Vec3,
+    /// The fastest it has fallen (units a second) since it last stopped.
+    falling: f32,
     /// How hard the character runs and climbs now, eased (0 to 1).
     run: f32,
     climb: f32,
@@ -123,11 +130,12 @@ impl Reactions {
             }
             return Vec::new();
         }
-        let gravity = if body.gravity > 0.0 {
-            body.gravity
-        } else {
-            GRAVITY
-        };
+        let pace = body.pace;
+        let gravity = pace.gravity.max(1.0);
+        let run_from = pace.running();
+        let run_full = (pace.top * RUN_FULL).max(run_from + 1.0);
+        let land_from = (pace.jump * LAND_FROM).max(LAND_LEAST);
+        let land_worst = land_from * LAND_WORST;
         let seconds = dt as f32;
 
         // How it moves, from where it was.
@@ -141,12 +149,20 @@ impl Reactions {
         self.last = body.at;
         self.velocity = velocity;
 
-        // A hard landing: falling fast, then stopped.
-        let falling = -was.y;
-        let height = falling * falling / (2.0 * gravity);
-        if falling > 0.0 && velocity.y > -0.3 * falling && height > LAND_FROM {
-            let strength = smoothstep((height - LAND_FROM) / (LAND_WORST - LAND_FROM));
-            self.start_wince(strength, WINCE_HOLD, WINCE_FADE, "Wincing");
+        // A hard landing: falling fast, then stopped. The fall is the
+        // fastest of it (the frame it lands in moves only part of a frame's
+        // fall).
+        if velocity.y < 0.0 {
+            self.falling = self.falling.max(-velocity.y);
+        }
+        let falling = self.falling;
+        if falling > 0.0 && velocity.y > -0.3 * falling {
+            self.falling = 0.0;
+            let height = falling * falling / (2.0 * gravity);
+            if height > land_from {
+                let strength = smoothstep((height - land_from) / (land_worst - land_from));
+                self.start_wince(strength, WINCE_HOLD, WINCE_FADE, "Wincing");
+            }
         }
 
         // A hit: Health lost since the last frame.
@@ -174,13 +190,19 @@ impl Reactions {
         let (run, climb) = if body.ragdoll {
             (0.0, 0.0)
         } else {
-            let run = smoothstep((across - RUN_FROM) / (RUN_FULL - RUN_FROM));
-            let climb = if slowing < 0.4 * gravity && across < RUN_FROM {
-                smoothstep((rising - CLIMB_FROM) / (CLIMB_FULL - CLIMB_FROM))
+            let run = smoothstep((across - run_from) / (run_full - run_from));
+            let (from, full) = (CLIMB_FROM * pace.walk, CLIMB_FULL * pace.walk);
+            let rose = if slowing < 0.4 * gravity && across < run_from {
+                smoothstep((rising - from) / (full - from))
             } else {
                 0.0
             };
-            (run, climb)
+            let held = match body.moving {
+                Some(MoveKind::Climb | MoveKind::Mantle | MoveKind::ClimbUp) => 1.0,
+                Some(MoveKind::Hang | MoveKind::Shimmy) => 0.8,
+                _ => 0.0,
+            };
+            (run, rose.max(held))
         };
         let ease = |now: &mut f32, wanted: f32| {
             let time = if wanted > *now { EFFORT_IN } else { EFFORT_OUT };
@@ -295,12 +317,14 @@ mod tests {
     use super::*;
 
     const DT: f64 = 1.0 / 60.0;
+    const GRAVITY: f32 = 196.2;
 
     fn body(at: Vec3) -> Body {
         Body {
             at: Some(at),
             health: Some(100.0),
-            gravity: GRAVITY,
+            pace: Pace::default(),
+            moving: None,
             ragdoll: false,
         }
     }
@@ -345,6 +369,69 @@ mod tests {
             shown = reactions.step(body(at), 1.0, DT);
         }
         assert!(shown.is_empty(), "{shown:?}");
+    }
+
+    /// The Natural preset walks at 5, jogs at 12 and sprints at 17 units a
+    /// second under a quarter of the gravity: its sprint strains and its
+    /// jump lands without a wince, as Classic's do.
+    #[test]
+    fn reactions_follow_the_characters_own_pace() {
+        let natural = Pace {
+            walk: 5.0,
+            top: 17.0,
+            jump: 1.6,
+            gravity: GRAVITY * 0.25,
+        };
+        let paced = |at: Vec3| Body {
+            pace: natural,
+            ..body(at)
+        };
+        let strain_at = |speed: f32| {
+            let mut reactions = Reactions::default();
+            let mut at = Vec3::ZERO;
+            let mut shown = Vec::new();
+            for _ in 0..(3 * 60) {
+                at.x += speed * DT as f32;
+                shown = reactions.step(paced(at), 1.0, DT);
+            }
+            amount(&shown, "Straining")
+        };
+        assert_eq!(strain_at(5.0), 0.0, "a walk");
+        assert!(strain_at(17.0) > 0.25, "a sprint");
+        let landing = |height: f32| {
+            let mut reactions = Reactions::default();
+            let mut at = Vec3::new(0.0, height, 0.0);
+            let mut speed = 0.0;
+            let mut most = 0.0_f32;
+            for _ in 0..(4 * 60) {
+                speed += natural.gravity * DT as f32;
+                at.y = (at.y - speed * DT as f32).max(0.0);
+                if at.y == 0.0 {
+                    speed = 0.0;
+                }
+                most = most.max(amount(&reactions.step(paced(at), 1.0, DT), "Wincing"));
+            }
+            most
+        };
+        assert_eq!(landing(1.6), 0.0, "its own jump");
+        assert!(landing(12.0) > 0.4, "a fall of over two of its heights");
+    }
+
+    #[test]
+    fn climbing_or_hanging_by_the_movement_record_strains_at_any_speed() {
+        let mut reactions = Reactions::default();
+        let mut shown = Vec::new();
+        for _ in 0..60 {
+            shown = reactions.step(
+                Body {
+                    moving: Some(MoveKind::Hang),
+                    ..body(Vec3::ZERO)
+                },
+                1.0,
+                DT,
+            );
+        }
+        assert!(amount(&shown, "Straining") > 0.4, "{shown:?}");
     }
 
     #[test]

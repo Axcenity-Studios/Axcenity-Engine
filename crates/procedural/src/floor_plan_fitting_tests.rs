@@ -242,7 +242,9 @@ fn model_files_that_arent_there_make_nothing_and_keep_the_built_in_handle() {
     }
     make_with(&mut world, &assets);
     assert!(made(&world, id, "Handle").len() >= 4);
-    assert!(made(&world, id, "Deadbolt").is_empty() && made(&world, id, "Kickplate").is_empty());
+    // The built-in deadbolt (a rose on each face) stays too.
+    assert_eq!(made(&world, id, "Deadbolt").len(), 2);
+    assert!(made(&world, id, "Kickplate").is_empty());
     let mut world = World::new();
     let (_, window) = window(&mut world);
     set(&mut world, window, "Shutters", missing);

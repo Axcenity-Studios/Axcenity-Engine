@@ -45,6 +45,7 @@
 pub mod anatomy;
 mod animators;
 mod blend_space;
+pub mod arms_clear;
 pub mod body_capsules;
 pub mod body_reach;
 mod body_shape;
@@ -70,6 +71,7 @@ pub mod ik;
 mod ik_control;
 pub mod inertialize;
 mod lean;
+mod pace;
 pub mod limb;
 mod lip_sync;
 mod live_identity;
