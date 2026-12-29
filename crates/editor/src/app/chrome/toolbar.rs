@@ -1439,7 +1439,8 @@ impl EditorApp {
                                 .dropdown())
                         .on_hover_text(tr(
                             "Insert a ready-to-drive car, turn a selected car Model into a drivable \
-                             vehicle, add a Vehicle Seat and Wheels, or insert a Spline.",
+                             vehicle, add a Vehicle Seat and Wheels, or insert a Train on a \
+                             railway or a Spline.",
                         ))
                         .on_disabled_hover_text(tr("Press Stop to edit."));
                     let drivable_target = self
@@ -2104,7 +2105,7 @@ impl EditorApp {
                                 .dropdown(),
                         )
                         .tip(tr(
-                            "Draw a road, street, path or trail: click points on the ground, \
+                            "Draw a road, street, path, trail or railway: click points on the ground, \
                              then press Enter. The ground is shaped and painted under it.",
                         ))
                         .on_disabled_hover_text(if playing {

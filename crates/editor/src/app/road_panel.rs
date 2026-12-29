@@ -1017,6 +1017,14 @@ impl EditorApp {
                 &self.road_options,
                 project.as_deref(),
             );
+            if self.road_options.rail() {
+                ui.label(
+                    egui::RichText::new(tr(
+                        "Set Station below before you draw to give this railway a platform where trains stop.",
+                    ))
+                    .weak(),
+                );
+            }
             ui.add_space(6.0);
             let mut options = self.road_options.clone();
             // Simple first: the rows most roads are picked by, then the rest

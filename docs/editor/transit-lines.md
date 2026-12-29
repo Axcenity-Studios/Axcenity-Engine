@@ -35,9 +35,11 @@ Insert ▸ Transit Line (or **New metro line** / **New train line** in the panel
 
 1. **Name and colour**: name, badge (up to 3 characters), colour, Metro or Train.
 2. **Stops**: Add stops, then click stations in the Scene view in order; each click is one undo step and the line stays selected. Each stop has a name box, ↑ ↓ to call earlier or later, and ✕. What keeps the line from running is said in red under the stop it's about.
-3. **How it runs**: Turn back at each end or Loop, Every (minutes), Cars, Top speed, Wait at stops, and how long a round trip takes and so how many trains run it.
+3. **How it runs**: Turn back at each end or Loop, Every (minutes), Cars, Top speed, Wait at stops, and how long a round trip takes and so how many trains run it. Lines don't run their own trains yet, so a note under these says to insert a Train on the railway (Vehicle ▸ Train) to see one in Play; the Transit Line insert tip says the same.
 
-Bus lines wait for the city bus (the button is greyed with a note).
+Bus lines wait for the city bus (the button is greyed, its tip saying they aren't ready yet).
+
+Other pointers for newcomers: the ribbon's Road button tip says it draws railways too, the Vehicle button tip names Train, and the Roads panel says to set Station before drawing when a railway kind is picked.
 
 ## Tests
 
