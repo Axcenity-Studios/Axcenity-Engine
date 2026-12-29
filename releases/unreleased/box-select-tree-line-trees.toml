@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "editor"
+title = "Select, move and delete single trees of a tree line; a box leaves the ground and roads alone"
+details = "A selection box no longer takes the ground, a road or a whole tree line just because it crosses them. A road, the spline it's laid along and a big flat part such as a base plate are taken only when the box holds all of them, and the trees, bushes and rocks of a tree line or scatter are taken one by one. A single tree of a line can also be clicked, dragged across the ground and deleted like a plant on a terrain, without baking the line: the line remembers the change each time it's made again, and Put Line Back brings its trees back. Each change is one undo step."
+features = ["editor.properties", "editor.building-tools"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

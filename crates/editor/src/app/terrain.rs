@@ -180,6 +180,7 @@ impl EditorApp {
             // not a plant clicked before.
             self.plants.picked.clear();
             self.plants.grass.clear();
+            self.plants.pieces.clear();
         }
         let filter = &mut self.viewport.box_filter;
         for kind in crate::viewport::box_filter::BoxKind::ALL {
@@ -209,6 +210,10 @@ impl EditorApp {
                 kinds.trees
             }
         });
+        // Single trees of tree lines count as trees.
+        if !kinds.trees {
+            self.plants.pieces.clear();
+        }
         if !kinds.grass {
             self.plants.grass.clear();
             return;
@@ -256,7 +261,7 @@ impl EditorApp {
         if self.terrain.plants_box.is_none() || !self.plants.any() {
             return None;
         }
-        let count = self.plants.picked.len();
+        let count = self.plants.picked.len() + self.plants.pieces.len();
         let grass = !self.plants.grass.is_empty();
         Some(match (count, grass) {
             (0, _) => axcenity_locale::tr("The grass here.").to_owned(),

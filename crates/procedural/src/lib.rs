@@ -255,7 +255,10 @@ pub use paths::{
     apply_path, keep_offs, road_line, road_line_held,
 };
 pub use route::route;
-pub use scatter::{MAX_MODELS, Placed, Settings, layout};
+pub use scatter::{
+    MAX_MODELS, MOVED_SPOTS, Placed, REMOVED_SPOTS, Settings, hand_edits, layout, parse_moved,
+    parse_removed, write_moved, write_removed,
+};
 pub use surface::Surfaces;
 
 /// The made-up model ids of bent pieces: `:runtime/spline<N>.glb`, never
@@ -290,6 +293,9 @@ pub struct Generators {
     ground_parts: Option<obstacles::Obstacles>,
     /// Sketches drawn on floor plan items, kept where they are on them.
     plan_sketches: plan_sketches::Follow,
+    /// Each SplineScatter's pieces with their spots' numbers
+    /// (`scatter::Placed::spot`), as last made.
+    scatter_spots: HashMap<InstanceId, Vec<(InstanceId, usize)>>,
 }
 
 struct Made {
@@ -563,8 +569,32 @@ impl Generators {
             ClassName::Sweep => sketch::make_sweep(world, assets, id),
             ClassName::Revolve | ClassName::Loft => sketch::make_turned(world, assets, id),
             _ if entry.is_some() => make_plan_item(world, assets, id, entry, &mut self.doors),
-            _ => make_scatter(world, assets, id),
+            _ => make_scatter(
+                world,
+                assets,
+                id,
+                self.scatter_spots.entry(id).or_default(),
+            ),
         }
+    }
+
+    /// The number of the spot (see [`scatter`]) the SplineScatter
+    /// `scatter`'s piece `piece` stands at, as last made.
+    pub fn scatter_spot(&self, scatter: InstanceId, piece: InstanceId) -> Option<usize> {
+        self.scatter_spots
+            .get(&scatter)?
+            .iter()
+            .find(|(id, _)| *id == piece)
+            .map(|&(_, spot)| spot)
+    }
+
+    /// The piece the SplineScatter `scatter` last made at spot `spot`.
+    pub fn scatter_piece(&self, scatter: InstanceId, spot: usize) -> Option<InstanceId> {
+        self.scatter_spots
+            .get(&scatter)?
+            .iter()
+            .find(|&&(_, other)| other == spot)
+            .map(|&(id, _)| id)
     }
 
     /// Makes again what `id` makes, alone, whatever changed or didn't, and
@@ -1669,11 +1699,17 @@ fn make_pieces(world: &mut World, assets: &Assets, generator: InstanceId) -> Out
 }
 
 /// A SplineScatter's models: MeshParts named after their files.
-fn make_scatter(world: &mut World, assets: &Assets, generator: InstanceId) -> Outcome {
+fn make_scatter(
+    world: &mut World,
+    assets: &Assets,
+    generator: InstanceId,
+    spots: &mut Vec<(InstanceId, usize)>,
+) -> Outcome {
     let Some(instance) = world.get(generator) else {
         return (Vec::new(), Vec::new(), None);
     };
     let name = instance.name().to_owned();
+    let (removed, moved) = scatter::hand_edits(instance);
     let number = |key| {
         instance
             .property(key)
@@ -1701,6 +1737,8 @@ fn make_scatter(world: &mut World, assets: &Assets, generator: InstanceId) -> Ou
         offset: number("Offset"),
         align: flag("AlignToSurface"),
         max_slope: number("MaxSlope"),
+        removed,
+        moved,
     };
     let can_collide = instance
         .property("CanCollide")
@@ -1709,6 +1747,7 @@ fn make_scatter(world: &mut World, assets: &Assets, generator: InstanceId) -> Ou
     let Some(curve) = curve_of(world, generator) else {
         return (Vec::new(), Vec::new(), None);
     };
+    spots.clear();
     let missing: Vec<&String> = settings
         .models
         .iter()
@@ -1748,6 +1787,7 @@ fn make_scatter(world: &mut World, assets: &Assets, generator: InstanceId) -> Ou
         ];
         if let Some(id) = add_result(world, generator, &stem, properties) {
             results.push(id);
+            spots.push((id, spot.spot));
         }
     }
     (results, Vec::new(), problem)

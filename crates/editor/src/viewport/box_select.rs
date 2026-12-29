@@ -66,7 +66,46 @@ pub struct BoxSelected {
     /// The ground it reached on each terrain, while `Viewport::box_grass`
     /// asks for it (the Terrain Studio's Remove an area with Grass on).
     pub grass: Vec<(InstanceId, Vec<u32>)>,
+    /// The single trees, bushes and rocks of tree lines and scatters it
+    /// reached (SplineScatters' pieces), while the filter keeps Plants:
+    /// the line itself isn't picked.
+    pub pieces: Vec<InstanceId>,
     pub mode: BoxMode,
+}
+
+/// The area seen from above, in square units, from which a flat part
+/// (one at most a quarter as tall as it's narrow) counts as ground.
+const GROUND_AREA: f32 = 256.0;
+
+/// Whether `id` is ground or a line on it that a box picks only when it
+/// holds all of it, never because it crosses it (the layout thread's walk,
+/// 2026-12-29: a box round a few trees took the base plate, the road and
+/// the whole tree line, and Delete removed all three): a road or a
+/// spline's mesh, a spline something is made along, and a big flat part
+/// such as a base plate.
+pub(super) fn ground_like(world: &World, id: InstanceId) -> bool {
+    let Some(instance) = world.get(id) else {
+        return false;
+    };
+    match instance.class() {
+        ClassName::Terrain | ClassName::TerrainPath | ClassName::SplineMesh => true,
+        ClassName::Spline => instance.children().iter().any(|&child| {
+            world.get(child).is_some_and(|child| {
+                matches!(
+                    child.class(),
+                    ClassName::SplineMesh | ClassName::SplineScatter | ClassName::TerrainPath
+                )
+            })
+        }),
+        class if class.is_base_part() => instance
+            .property("Size")
+            .and_then(Value::as_vector3)
+            .is_some_and(|size| {
+                let narrow = size.x.min(size.z);
+                size.x * size.z >= GROUND_AREA && size.y <= narrow / 4.0
+            }),
+        _ => false,
+    }
 }
 
 /// True when `modifiers` start a box selection: Ctrl (Cmd) and Alt
@@ -174,9 +213,10 @@ impl Viewport {
         let mode = BoxMode::of(modifiers, drag.plain);
         if down {
             // What it would pick lights up as it's dragged.
-            self.box_preview = big_enough.then(|| BoxPreview {
-                picked: self.boxed_at(world, screen, area, overlays),
-                mode,
+            self.box_preview = big_enough.then(|| {
+                let (mut picked, pieces) = self.boxed_all(world, screen, area, overlays);
+                picked.extend(pieces.into_iter().map(|piece| (piece, None)));
+                BoxPreview { picked, mode }
             });
             ui.ctx().request_repaint();
             return (true, None);
@@ -186,7 +226,8 @@ impl Viewport {
         if !big_enough {
             return (true, None);
         }
-        let ids = self.boxed(world, screen, area, overlays);
+        let (picked, pieces) = self.boxed_all(world, screen, area, overlays);
+        let ids = picked.into_iter().map(|(id, _)| id).collect();
         let plants = self.boxed_plants(world, assets, screen, area);
         let grass = if self.box_grass {
             let corners = [
@@ -206,6 +247,7 @@ impl Viewport {
                 ids,
                 plants,
                 grass,
+                pieces,
                 mode,
             }),
         )
@@ -240,36 +282,60 @@ impl Viewport {
         self.boxed(world, &screen, egui::Rect::from_two_pos(from, to), overlays)
     }
 
-    /// What the screen box `area` picks ([`Self::boxed_at`]), each once.
-    pub(super) fn boxed(
+    /// [`Self::box_pick`], and the single pieces of tree lines it picks.
+    #[cfg(test)]
+    pub fn box_pick_pieces(
+        &self,
+        world: &World,
+        rect: egui::Rect,
+        from: egui::Pos2,
+        to: egui::Pos2,
+    ) -> (Vec<InstanceId>, Vec<InstanceId>) {
+        let screen = self.editing_screen(rect);
+        let (picked, pieces) = self.boxed_all(
+            world,
+            &screen,
+            egui::Rect::from_two_pos(from, to),
+            OverlayToggles::default(),
+        );
+        (picked.into_iter().map(|(id, _)| id).collect(), pieces)
+    }
+
+    /// What the screen box `area` picks ([`Self::boxed_all`]), each once.
+    #[cfg(test)]
+    fn boxed(
         &self,
         world: &World,
         screen: &Screen,
         area: egui::Rect,
         overlays: OverlayToggles,
     ) -> Vec<InstanceId> {
-        self.boxed_at(world, screen, area, overlays)
+        self.boxed_all(world, screen, area, overlays)
+            .0
             .into_iter()
             .map(|(id, _)| id)
             .collect()
     }
 
     /// Everything a click could pick that the screen box `area` reaches,
-    /// of the kinds the filter keeps: parts partly inside it (by their
-    /// drawn box), and what has no body of its own whose marker is inside
-    /// it ([`Self::markers`]), with that marker's point. As with a click, a
-    /// road's piece or a scattered tree stands for what made it and a
-    /// character's part for the character, and what's locked or in a
-    /// hidden layer is left out. With the filter's Wholly inside, a thing
-    /// counts only when all of it is in the box: each of its parts, and
-    /// all of a spline's curve.
-    pub(super) fn boxed_at(
+    /// of the kinds the filter keeps, each with the marker's point it was
+    /// picked by, if any; and the single trees, bushes and rocks of tree
+    /// lines and scatters it reached, which stand for themselves rather
+    /// than for their line. Picked are parts partly inside the box (by
+    /// their drawn box), and what has no body of its own whose marker is
+    /// inside it ([`Self::markers`]). As with a click, a road's piece
+    /// stands for what made it and a character's part for the character,
+    /// and what's locked or in a hidden layer is left out. With the
+    /// filter's Wholly inside, a thing counts only when all of it is in
+    /// the box: each of its parts, and all of a spline's curve. Ground and
+    /// roads ([`ground_like`]) count only so whatever the filter.
+    pub(super) fn boxed_all(
         &self,
         world: &World,
         screen: &Screen,
         area: egui::Rect,
         overlays: OverlayToggles,
-    ) -> Vec<(InstanceId, Option<Vec3>)> {
+    ) -> (Vec<(InstanceId, Option<Vec3>)>, Vec<InstanceId>) {
         let filter = &self.box_filter;
         let corners = [
             area.left_top(),
@@ -280,13 +346,12 @@ impl Viewport {
         .map(|corner| screen.ray(corner));
         let skip = |id| self.unpickable(world, id);
         let touched = axcenity_scene::parts_in_screen_box(world, corners, skip);
-        let inside: std::collections::HashSet<InstanceId> = if filter.whole {
+        // Wholly inside is also what ground and roads need (`ground_like`).
+        let inside: std::collections::HashSet<InstanceId> =
             axcenity_scene::parts_wholly_in_screen_box(world, corners, skip)
                 .into_iter()
-                .collect()
-        } else {
-            Default::default()
-        };
+                .collect();
+        let mut pieces = Vec::new();
         let stands_for = |id| {
             let id = axcenity_core::spline::generator_of(world, id).unwrap_or(id);
             input::character_model_of(world, id).unwrap_or(id)
@@ -297,26 +362,53 @@ impl Viewport {
                 picked.push((id, at));
             }
         };
+        let markers = self.markers(world, overlays);
+        let in_area = |at: Vec3| screen.point(at).is_some_and(|at| area.contains(at));
+        // Whether all of `spline`'s curve is in the box.
+        let curve_inside = |spline: InstanceId| {
+            markers
+                .iter()
+                .all(|&(other, there)| other != spline || in_area(there))
+        };
         for part in touched {
+            // One tree of a line stands for itself.
+            if super::scatter_of(world, part).is_some() {
+                if filter.allows(BoxKind::Plants)
+                    && (!filter.whole || inside.contains(&part))
+                    && !pieces.contains(&part)
+                {
+                    pieces.push(part);
+                }
+                continue;
+            }
             let id = stands_for(part);
             // Wholly inside: every part of what it stands for is.
-            if filter.whole && !self.all_parts_of(world, id).all(|p| inside.contains(&p)) {
+            // A road is held when all of its line is (its kit's pieces
+            // can reach far past it, bridges and all, even unbuilt).
+            let road = matches!(
+                world.get(id).map(Instance::class),
+                Some(ClassName::TerrainPath | ClassName::SplineMesh)
+            );
+            let held = if road {
+                world
+                    .get(id)
+                    .and_then(Instance::parent)
+                    .is_some_and(curve_inside)
+            } else {
+                self.all_parts_of(world, id).all(|p| inside.contains(&p))
+            };
+            if (filter.whole || ground_like(world, id)) && !held {
                 continue;
             }
             add(id, None);
         }
-        let markers = self.markers(world, overlays);
-        let in_area = |at: Vec3| screen.point(at).is_some_and(|at| area.contains(at));
         for &(id, at) in &markers {
             if self.unpickable(world, id) || !in_area(at) {
                 continue;
             }
-            // Wholly inside: all of a spline's curve is.
-            if filter.whole
-                && markers
-                    .iter()
-                    .any(|&(other, there)| other == id && !in_area(there))
-            {
+            // Wholly inside: all of a spline's curve is. A spline a road
+            // or a tree line is made along counts only so.
+            if (filter.whole || ground_like(world, id)) && !curve_inside(id) {
                 continue;
             }
             add(stands_for(id), Some(at));
@@ -330,7 +422,7 @@ impl Viewport {
                     .iter()
                     .any(|&other| other != id && world.is_descendant_of(other, id))
         });
-        picked
+        (picked, pieces)
     }
 
     /// The plants on terrains the screen box `area` reaches (or holds

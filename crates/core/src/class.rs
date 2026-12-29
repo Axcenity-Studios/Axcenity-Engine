@@ -3238,6 +3238,11 @@ impl ClassName {
                 // Surfaces steeper than this, in degrees, get none.
                 ("MaxSlope", Value::Number(35.0)),
                 ("CanCollide", Value::Bool(true)),
+                // The spots taken away by hand in the Scene View, by number
+                // ("3 7 12"), and the ones moved by hand, by how far across
+                // the ground ("5:1.5,-2"): they stay so when it's made again.
+                ("RemovedSpots", Value::String(String::new())),
+                ("MovedSpots", Value::String(String::new())),
             ],
             ClassName::Sound => vec![
                 ("SoundId", Value::String(String::new())),
