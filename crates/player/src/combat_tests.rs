@@ -523,7 +523,7 @@ fn a_knocked_down_boxer_takes_its_time_getting_up() {
     let body = game.world.find_first_child(target, "Body").unwrap();
     let upm = axcenity_core::units::UNITS_PER_METRE as f32;
     // The top of the head, metres up from the root's height at the start.
-    let floor = game.root("Target").y as f32;
+    let floor = game.root("Target").y;
     let head = |game: &Game| {
         game.animators
             .body_capsules(&game.world, &game.assets, body)
