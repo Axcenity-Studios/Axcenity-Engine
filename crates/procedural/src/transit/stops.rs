@@ -1,6 +1,6 @@
 //! A bus line's stops as they stand by the road: a pole with the stop's
-//! flag (its name and every line calling there) where a bus's front door
-//! stops, and, unless the stop's Shelter is off, the street kit's glass
+//! flag (its name and every line calling there) just ahead of where a
+//! bus's front door stops, and, unless the stop's Shelter is off, the street kit's glass
 //! shelter with a bench (`street_kit::transit`) beside it, facing the
 //! road: at the back of the pavement when that leaves room to walk past,
 //! else just behind it on the kit's concrete pad.
@@ -31,9 +31,11 @@ const fn u(metres: f64) -> f64 {
 
 /// How near two lines' stops are to be one stop.
 pub(crate) const SHARED: f64 = u(6.0);
-/// How far ahead of where a bus's middle stops its front door is: where
-/// the stop's sign stands, so whoever waits by it is at the door.
-pub(crate) const FRONT_DOOR: f64 = u(5.0);
+/// How far ahead of where a bus's middle stops the stop's sign stands:
+/// just ahead of its front door (5.07 m ahead, 1.2 m wide), so whoever
+/// waits by it is at the door but the pole is clear of the door's swing,
+/// its ramp and anyone boarding in a wheelchair.
+pub(crate) const SIGN_AHEAD: f64 = u(6.3);
 /// The sign's pole: how far back from the kerb, how tall, how thick.
 const POLE_BACK: f64 = u(0.6);
 const POLE_TOP: f32 = u(3.0) as f32;
@@ -177,11 +179,11 @@ impl Spot {
 }
 
 /// The stop's sign: a galvanized pole [`POLE_BACK`] back from the kerb
-/// where a bus's front door stops, its two-faced flag
-/// ([`faces::bus_stop_flag`]) near the top, held out from the pole away
-/// from the road and turned to face along it.
+/// just ahead of where a bus's front door stops ([`SIGN_AHEAD`]), its
+/// two-faced flag ([`faces::bus_stop_flag`]) near the top, held out from
+/// the pole away from the road and turned to face along it.
 fn sign(spot: &Spot, name: &str, badges: &[Badge]) -> Option<Sign> {
-    let foot = spot.kerb + spot.out * POLE_BACK + spot.travel * FRONT_DOOR;
+    let foot = spot.kerb + spot.out * POLE_BACK + spot.travel * SIGN_AHEAD;
     // Facing along the road, the model's +X is across it: the flag goes
     // on whichever side of the pole is away from the road.
     let across = DVec3::Y.cross(spot.travel);

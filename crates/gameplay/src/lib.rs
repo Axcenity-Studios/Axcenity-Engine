@@ -66,6 +66,8 @@ mod ability_tests;
 #[cfg(test)]
 mod bus_door_tests;
 #[cfg(test)]
+mod bus_line_door_tests;
+#[cfg(test)]
 mod combat_tests;
 #[cfg(test)]
 mod debris_tests;

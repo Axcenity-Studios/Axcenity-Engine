@@ -1,13 +1,14 @@
-//! A bus line's stops by the road: each side's sign where the front door
-//! stops, its flag away from the road, and a shelter facing the road, at
-//! the back of a wide pavement or just behind a narrow one; one set for
-//! lines sharing a stop, and none where a stop's Shelter is off.
+//! A bus line's stops by the road: each side's sign just ahead of where
+//! the front door stops, its flag away from the road, and a shelter
+//! facing the road, at the back of a wide pavement or just behind a
+//! narrow one; one set for lines sharing a stop, and none where a stop's
+//! Shelter is off.
 
 use axcenity_assets::Assets;
 use axcenity_core::{ClassName, EnumItem, InstanceId, Value, Vector3, World};
 use glam::DVec3;
 
-use super::{FRONT_DOOR, SHELTER_DEPTH};
+use super::{SHELTER_DEPTH, SIGN_AHEAD};
 use crate::Generators;
 use crate::paths::PathPreset;
 use crate::transit::kerb_spots;
@@ -105,16 +106,20 @@ fn each_side_of_a_stop_has_its_sign_by_the_front_door_and_a_shelter_facing_the_r
             .and_then(Value::as_vector3)
             .unwrap();
         let side = p.z.signum() as f64;
-        // Buses keep right: +X on the -Z side... whichever: the sign is
-        // a front door's length along from where the bus's middle stops.
+        // Just ahead of where a bus's front door stops (its middle at the
+        // stop), whichever way buses go on this side.
         let sign = signs
             .iter()
-            .find(|s| s.z.signum() == side && (s.x - f64::from(p.x)).abs() < FRONT_DOOR + 1.0)
+            .find(|s| s.z.signum() == side && (s.x - f64::from(p.x)).abs() < SIGN_AHEAD + 1.0)
             .unwrap_or_else(|| panic!("stop {k}: no sign near {p:?} in {signs:?}"));
+        let ahead = (sign.x - f64::from(p.x)).abs();
         assert!(
-            ((sign.x - f64::from(p.x)).abs() - FRONT_DOOR).abs() < 0.5,
+            (ahead - SIGN_AHEAD).abs() < 0.5,
             "stop {k}: sign at {sign:?}, stop at {p:?}"
         );
+        // Clear of the front door (5.07 m ahead of the middle, 1.22 m
+        // wide) by more than its ramp's edge.
+        assert!(ahead > (5.68 + 0.4) / 0.35, "stop {k}: {ahead}");
         // Back from the kerb, on the pavement, off the road.
         assert!(
             sign.z.abs() > 11.45 && sign.z.abs() < 11.45 + 5.0,
