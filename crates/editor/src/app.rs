@@ -268,6 +268,7 @@ mod voice_settings;
 pub(crate) use breakable::{already_breakable, can_make_breakable};
 pub(crate) use fit_to_face::prefab_fits;
 pub(crate) use debris::debris_model_in_memory;
+pub(crate) use road_panel::{KIND_TILES_SHOWN, kind_tile};
 pub(crate) use roads::{preset_hint as road_preset_hint, preset_label as road_preset_label};
 pub(crate) use version_history::local_when;
 mod scene_pill;
@@ -3541,6 +3542,8 @@ mod organize_tests;
 mod palette_tests;
 #[cfg(test)]
 mod editor_overview;
+#[cfg(test)]
+mod first_jobs_walk;
 #[cfg(test)]
 mod panel_gallery;
 #[cfg(test)]
