@@ -65,18 +65,24 @@ struct Bind {
     bary: Vec3,
 }
 
+/// The nearest place on the cloth of the garments under a corner.
+#[derive(Clone, Copy)]
+struct Near {
+    /// Which of the garments under it.
+    under: u16,
+    triangle: [u32; 3],
+    /// The place's barycentric weights on `triangle`.
+    bary: Vec3,
+    /// How far out along the triangle's normal the corner lies.
+    out: f32,
+}
+
 /// The nearest place on the cloth of `unders` to each of `points`, within
-/// `reach`: (which of `unders`, its triangle, the place's barycentric
-/// weights, how far out along the triangle's normal the point lies).
-fn nearest(
-    points: &[Vec3],
-    unders: &[&Under],
-    reach: f32,
-) -> Vec<Option<(u16, [u32; 3], Vec3, f32)>> {
+/// `reach`.
+fn nearest(points: &[Vec3], unders: &[&Under], reach: f32) -> Vec<Option<Near>> {
     // Corners within `reach` of a point lie in its cell or one beside it.
     let cell = |p: Vec3| (p / reach).floor().as_ivec3().to_array();
-    let mut best: Vec<(f32, Option<(u16, [u32; 3], Vec3, f32)>)> =
-        vec![(reach, None); points.len()];
+    let mut best: Vec<(f32, Option<Near>)> = vec![(reach, None); points.len()];
     for (u, under) in unders.iter().enumerate() {
         let mut touching: Vec<Vec<u32>> = vec![Vec::new(); under.points.len()];
         for (t, triangle) in under.triangles.iter().enumerate() {
@@ -117,7 +123,12 @@ fn nearest(
                 if distance < best[particle].0 {
                     best[particle] = (
                         distance,
-                        Some((u as u16, triangle, bary, (p - on).dot(normal))),
+                        Some(Near {
+                            under: u as u16,
+                            triangle,
+                            bary,
+                            out: (p - on).dot(normal),
+                        }),
                     );
                 }
             }
@@ -132,7 +143,7 @@ fn nearest(
 pub(crate) fn inside(points: &[Vec3], unders: &[&Under], reach: f32) -> Vec<f32> {
     nearest(points, unders, reach)
         .into_iter()
-        .map(|near| near.map_or(0.0, |(_, _, _, out)| (-out).max(0.0)))
+        .map(|near| near.map_or(0.0, |near| (-near.out).max(0.0)))
         .collect()
 }
 
@@ -145,12 +156,12 @@ impl Over {
             .into_iter()
             .enumerate()
             .filter_map(|(particle, near)| {
-                let (under, triangle, bary, out) = near?;
-                (out > -INSIDE * scale).then_some(Bind {
+                let near = near?;
+                (near.out > -INSIDE * scale).then_some(Bind {
                     particle: particle as u32,
-                    under,
-                    triangle,
-                    bary,
+                    under: near.under,
+                    triangle: near.triangle,
+                    bary: near.bary,
                 })
             })
             .collect();
