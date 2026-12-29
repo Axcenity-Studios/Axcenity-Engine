@@ -56,6 +56,8 @@ pub(crate) enum Situation {
     },
     Road {
         started: bool,
+        /// A railway: the words say track.
+        track: bool,
     },
     /// The Transit panel's step 2: clicks add stations (a bus line: stops).
     AddStops {
@@ -177,9 +179,25 @@ pub(crate) fn sentence(situation: &Situation, keys: &Keys) -> String {
         } => tr(
             "Click a corner, then click again to set the angle, or type degrees and press Enter.",
         ),
-        S::Road { started: false } => tr("Click where the road starts."),
-        S::Road { started: true } => tr(
+        S::Road {
+            started: false,
+            track: false,
+        } => tr("Click where the road starts."),
+        S::Road {
+            started: true,
+            track: false,
+        } => tr(
             "Click the next point. Enter finishes the road, Backspace takes the last point back, Escape stops.",
+        ),
+        S::Road {
+            started: false,
+            track: true,
+        } => tr("Click where the track starts."),
+        S::Road {
+            started: true,
+            track: true,
+        } => tr(
+            "Click the next point. Enter finishes the track, Backspace takes the last point back, Escape stops.",
         ),
         S::AddStops { bus: false } => {
             tr("Click the track to add a station. Press Esc or Done adding to finish.")
@@ -411,9 +429,10 @@ impl EditorApp {
                 typing: self.viewport.guide_tool.typing(),
             });
         }
-        if self.road_tool.is_some() {
+        if let Some(kind) = self.road_tool {
             return Some(S::Road {
                 started: !self.viewport.road_tool.points.is_empty(),
+                track: kind.rail(),
             });
         }
         if self.transit.adding && self.edited_line().is_some() {

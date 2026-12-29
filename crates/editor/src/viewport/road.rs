@@ -387,6 +387,8 @@ pub struct RoadDrawing<'a> {
     /// there in place of "End".
     pub carry_on_ends: &'a [Vec3],
     pub carry_on_words: &'static str,
+    /// Railway is being laid: the words at the mouse say track, not road.
+    pub track: bool,
 }
 
 impl RoadDrawing<'_> {
@@ -402,7 +404,7 @@ impl RoadDrawing<'_> {
         if carries_on {
             self.carry_on_words
         } else {
-            kind.label()
+            kind.label(self.track)
         }
     }
 }
@@ -1114,7 +1116,11 @@ pub fn paint(
         // that, then the height.
         let mut text = match input.snapped {
             Some(kind) if kind.joins() => drawing.snap_words(kind, input.hover).to_owned(),
-            Some(kind) => format!("{}\n{}", kind.label(), raise_text(f64::from(raise))),
+            Some(kind) => format!(
+                "{}\n{}",
+                kind.label(drawing.track),
+                raise_text(f64::from(raise))
+            ),
             None => raise_text(f64::from(raise)),
         };
         if input.points.is_empty() && !input.snapped.is_some_and(Snapped::joins) {
@@ -1595,6 +1601,7 @@ mod tests {
             lay_as_you_go: true,
             carry_on_ends: &[],
             carry_on_words: "",
+            track: false,
             raise: None,
         };
         let mut input = RoadToolInput::default();
@@ -1639,6 +1646,7 @@ mod tests {
             lay_as_you_go: true,
             carry_on_ends: &[],
             carry_on_words: "",
+            track: false,
             raise: Some(2.0),
         };
         let at = Vec3::new(0.5, 0.0, 0.5);

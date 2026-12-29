@@ -1116,15 +1116,30 @@ impl EditorApp {
         if !self.layout.is_open(Pane::Roads) && !self.layout.is_open(Pane::Properties) {
             self.layout.open(Pane::Roads);
         }
-        self.output.info(tr_args(
-            "Draw {kind}: click points on the ground. Each leg is laid as you click its end \
-             (Lay as you go, in the Roads panel); a click on another road joins it, and \
-             double-click, Enter or Esc ends the road. Turns snap to whole angles (Shift draws \
-             freely); type a length for an exact leg. Backspace takes a point back. Page Up \
-             and Page Down raise and lower the next point: high enough over a dip or a road it \
-             becomes a bridge, deep enough under the ground a tunnel.",
-            &[("kind", &preset_label(preset))],
-        ));
+        // A railway's words say track, not road.
+        let kind = [("kind", &preset_label(preset) as &dyn std::fmt::Display)];
+        let how = if preset.rail() {
+            tr_args(
+                "Draw {kind}: click points on the ground. Each leg is laid as you click its end \
+                 (Lay as you go, in the Roads panel); a click on another track's end joins it, and \
+                 double-click, Enter or Esc ends the track. Turns snap to whole angles (Shift draws \
+                 freely); type a length for an exact leg. Backspace takes a point back. Page Up \
+                 and Page Down raise and lower the next point: high enough over a dip or a road it \
+                 becomes a bridge, deep enough under the ground a tunnel.",
+                &kind,
+            )
+        } else {
+            tr_args(
+                "Draw {kind}: click points on the ground. Each leg is laid as you click its end \
+                 (Lay as you go, in the Roads panel); a click on another road joins it, and \
+                 double-click, Enter or Esc ends the road. Turns snap to whole angles (Shift draws \
+                 freely); type a length for an exact leg. Backspace takes a point back. Page Up \
+                 and Page Down raise and lower the next point: high enough over a dip or a road it \
+                 becomes a bridge, deep enough under the ground a tunnel.",
+                &kind,
+            )
+        };
+        self.output.info(how);
     }
 
     /// What the Draw Road tool did in the viewport.

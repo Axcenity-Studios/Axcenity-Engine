@@ -1,0 +1,79 @@
+{
+  "de": {
+    "Beside track": "Neben dem Gleis",
+    "Click the next point. Enter finishes the track, Backspace takes the last point back, Escape stops.": "Klicke den nächsten Punkt. Enter beendet das Gleis, Rücktaste nimmt den letzten Punkt zurück, Escape bricht ab.",
+    "Click where the track starts.": "Klicke, wo das Gleis beginnt.",
+    "Draw {kind}: click points on the ground. Each leg is laid as you click its end (Lay as you go, in the Roads panel); a click on another track's end joins it, and double-click, Enter or Esc ends the track. Turns snap to whole angles (Shift draws freely); type a length for an exact leg. Backspace takes a point back. Page Up and Page Down raise and lower the next point: high enough over a dip or a road it becomes a bridge, deep enough under the ground a tunnel.": "{kind} zeichnen: Punkte auf dem Boden anklicken. Jeder Abschnitt wird gelegt, sobald du sein Ende anklickst (Beim Zeichnen legen, im Straßen-Bereich); ein Klick auf das Ende eines anderen Gleises verbindet es, und Doppelklick, Eingabe oder Esc beendet das Gleis. Kurven rasten auf ganze Winkel ein (Umschalt zeichnet frei); gib eine Länge für einen genauen Abschnitt ein. Rücktaste nimmt einen Punkt zurück. Bild auf und Bild ab heben und senken den nächsten Punkt: hoch genug über einer Senke oder Straße wird daraus eine Brücke, tief genug unter dem Boden ein Tunnel.",
+    "On track": "Auf dem Gleis"
+  },
+  "es": {
+    "Beside track": "Junto a la vía",
+    "Click the next point. Enter finishes the track, Backspace takes the last point back, Escape stops.": "Haz clic en el siguiente punto. Intro termina la vía, Retroceso quita el último punto, Escape para.",
+    "Click where the track starts.": "Haz clic donde empieza la vía.",
+    "Draw {kind}: click points on the ground. Each leg is laid as you click its end (Lay as you go, in the Roads panel); a click on another track's end joins it, and double-click, Enter or Esc ends the track. Turns snap to whole angles (Shift draws freely); type a length for an exact leg. Backspace takes a point back. Page Up and Page Down raise and lower the next point: high enough over a dip or a road it becomes a bridge, deep enough under the ground a tunnel.": "Dibujar {kind}: haz clic en puntos del suelo. Cada tramo se coloca al hacer clic en su final (Colocar al dibujar, en el panel Carreteras); un clic en el final de otra vía la une, y doble clic, Intro o Esc terminan la vía. Los giros se ajustan a ángulos enteros (Mayús dibuja libre); escribe una longitud para un tramo exacto. Retroceso quita un punto. Re Pág y Av Pág suben y bajan el siguiente punto: lo bastante alto sobre una hondonada o una carretera se vuelve un puente, lo bastante hondo bajo el suelo un túnel.",
+    "On track": "En la vía"
+  },
+  "fr": {
+    "Beside track": "À côté de la voie",
+    "Click the next point. Enter finishes the track, Backspace takes the last point back, Escape stops.": "Cliquez le point suivant. Entrée termine la voie, Retour arrière retire le dernier point, Échap arrête.",
+    "Click where the track starts.": "Cliquez là où la voie commence.",
+    "Draw {kind}: click points on the ground. Each leg is laid as you click its end (Lay as you go, in the Roads panel); a click on another track's end joins it, and double-click, Enter or Esc ends the track. Turns snap to whole angles (Shift draws freely); type a length for an exact leg. Backspace takes a point back. Page Up and Page Down raise and lower the next point: high enough over a dip or a road it becomes a bridge, deep enough under the ground a tunnel.": "Tracer {kind} : cliquez des points sur le sol. Chaque tronçon est posé quand vous cliquez sa fin (Poser en traçant, dans le panneau Routes) ; un clic sur le bout d'une autre voie la rejoint, et un double-clic, Entrée ou Échap termine la voie. Les virages s'alignent sur des angles entiers (Maj trace librement) ; tapez une longueur pour un tronçon exact. Retour arrière retire un point. Page préc. et Page suiv. montent et descendent le point suivant : assez haut au-dessus d'un creux ou d'une route il devient un pont, assez profond sous le sol un tunnel.",
+    "On track": "Sur la voie"
+  },
+  "it": {
+    "Beside track": "Accanto al binario",
+    "Click the next point. Enter finishes the track, Backspace takes the last point back, Escape stops.": "Fai clic sul punto successivo. Invio finisce il binario, Backspace toglie l'ultimo punto, Esc si ferma.",
+    "Click where the track starts.": "Fai clic dove inizia il binario.",
+    "Draw {kind}: click points on the ground. Each leg is laid as you click its end (Lay as you go, in the Roads panel); a click on another track's end joins it, and double-click, Enter or Esc ends the track. Turns snap to whole angles (Shift draws freely); type a length for an exact leg. Backspace takes a point back. Page Up and Page Down raise and lower the next point: high enough over a dip or a road it becomes a bridge, deep enough under the ground a tunnel.": "Disegna {kind}: fai clic su punti del terreno. Ogni tratto viene posato quando fai clic sulla sua fine (Posa mentre disegni, nel pannello Strade); un clic sulla fine di un altro binario lo unisce, e doppio clic, Invio o Esc terminano il binario. Le curve scattano su angoli interi (Maiusc disegna libero); digita una lunghezza per un tratto esatto. Backspace toglie un punto. Pag Su e Pag Giù alzano e abbassano il punto successivo: abbastanza alto sopra un avvallamento o una strada diventa un ponte, abbastanza profondo sotto il terreno una galleria.",
+    "On track": "Sul binario"
+  },
+  "ja": {
+    "Beside track": "線路の横",
+    "Click the next point. Enter finishes the track, Backspace takes the last point back, Escape stops.": "次の点をクリックします。Enter で線路を完成、Backspace で最後の点を消し、Esc で止めます。",
+    "Click where the track starts.": "線路の始まる場所をクリックします。",
+    "Draw {kind}: click points on the ground. Each leg is laid as you click its end (Lay as you go, in the Roads panel); a click on another track's end joins it, and double-click, Enter or Esc ends the track. Turns snap to whole angles (Shift draws freely); type a length for an exact leg. Backspace takes a point back. Page Up and Page Down raise and lower the next point: high enough over a dip or a road it becomes a bridge, deep enough under the ground a tunnel.": "{kind} を描く: 地面の点をクリックします。各区間は終点をクリックしたときに敷かれます(道路パネルの「描きながら敷く」)。別の線路の端をクリックするとつながり、ダブルクリック、Enter、Esc で線路を終えます。曲がりは整数の角度にスナップします(Shift で自由に描画)。長さを入力すると正確な区間になります。Backspace で点を 1 つ戻します。PageUp と PageDown で次の点を上げ下げします: くぼみや道路の上で十分高ければ橋に、地面の下で十分深ければトンネルになります。",
+    "On track": "線路上"
+  },
+  "ko": {
+    "Beside track": "선로 옆",
+    "Click the next point. Enter finishes the track, Backspace takes the last point back, Escape stops.": "다음 점을 클릭하세요. Enter는 선로를 끝내고, Backspace는 마지막 점을 지우고, Esc는 멈춥니다.",
+    "Click where the track starts.": "선로가 시작되는 곳을 클릭하세요.",
+    "Draw {kind}: click points on the ground. Each leg is laid as you click its end (Lay as you go, in the Roads panel); a click on another track's end joins it, and double-click, Enter or Esc ends the track. Turns snap to whole angles (Shift draws freely); type a length for an exact leg. Backspace takes a point back. Page Up and Page Down raise and lower the next point: high enough over a dip or a road it becomes a bridge, deep enough under the ground a tunnel.": "{kind} 그리기: 땅 위의 점을 클릭하세요. 각 구간은 끝을 클릭할 때 놓입니다(도로 패널의 그리면서 놓기). 다른 선로의 끝을 클릭하면 이어지고, 두 번 클릭, Enter 또는 Esc로 선로를 끝냅니다. 회전은 정수 각도에 맞춰집니다(Shift는 자유롭게 그리기). 정확한 구간은 길이를 입력하세요. Backspace는 점 하나를 되돌립니다. Page Up과 Page Down으로 다음 점을 올리고 내립니다: 움푹한 곳이나 도로 위로 충분히 높으면 다리가, 땅 아래로 충분히 깊으면 터널이 됩니다.",
+    "On track": "선로 위"
+  },
+  "pl": {
+    "Beside track": "Obok toru",
+    "Click the next point. Enter finishes the track, Backspace takes the last point back, Escape stops.": "Kliknij następny punkt. Enter kończy tor, Backspace usuwa ostatni punkt, Esc zatrzymuje.",
+    "Click where the track starts.": "Kliknij, gdzie zaczyna się tor.",
+    "Draw {kind}: click points on the ground. Each leg is laid as you click its end (Lay as you go, in the Roads panel); a click on another track's end joins it, and double-click, Enter or Esc ends the track. Turns snap to whole angles (Shift draws freely); type a length for an exact leg. Backspace takes a point back. Page Up and Page Down raise and lower the next point: high enough over a dip or a road it becomes a bridge, deep enough under the ground a tunnel.": "Rysuj {kind}: klikaj punkty na ziemi. Każdy odcinek jest kładziony, gdy klikniesz jego koniec (Kładź podczas rysowania, w panelu Drogi); kliknięcie końca innego toru łączy się z nim, a dwuklik, Enter lub Esc kończy tor. Skręty przyciągają się do pełnych kątów (Shift rysuje swobodnie); wpisz długość, by uzyskać dokładny odcinek. Backspace cofa punkt. Page Up i Page Down podnoszą i opuszczają następny punkt: dość wysoko nad zagłębieniem lub drogą staje się mostem, dość głęboko pod ziemią tunelem.",
+    "On track": "Na torze"
+  },
+  "pt-BR": {
+    "Beside track": "Ao lado da via",
+    "Click the next point. Enter finishes the track, Backspace takes the last point back, Escape stops.": "Clique no próximo ponto. Enter termina a via, Backspace tira o último ponto, Esc para.",
+    "Click where the track starts.": "Clique onde a via começa.",
+    "Draw {kind}: click points on the ground. Each leg is laid as you click its end (Lay as you go, in the Roads panel); a click on another track's end joins it, and double-click, Enter or Esc ends the track. Turns snap to whole angles (Shift draws freely); type a length for an exact leg. Backspace takes a point back. Page Up and Page Down raise and lower the next point: high enough over a dip or a road it becomes a bridge, deep enough under the ground a tunnel.": "Desenhar {kind}: clique em pontos no chão. Cada trecho é colocado quando você clica no fim dele (Colocar ao desenhar, no painel Estradas); um clique no fim de outra via se une a ela, e clique duplo, Enter ou Esc terminam a via. As curvas se ajustam a ângulos inteiros (Shift desenha livre); digite um comprimento para um trecho exato. Backspace desfaz um ponto. Page Up e Page Down sobem e descem o próximo ponto: alto o bastante sobre uma depressão ou uma estrada vira uma ponte, fundo o bastante sob o chão um túnel.",
+    "On track": "Na via"
+  },
+  "ru": {
+    "Beside track": "Рядом с путём",
+    "Click the next point. Enter finishes the track, Backspace takes the last point back, Escape stops.": "Щёлкните следующую точку. Enter завершает путь, Backspace убирает последнюю точку, Esc останавливает.",
+    "Click where the track starts.": "Щёлкните там, где начинается путь.",
+    "Draw {kind}: click points on the ground. Each leg is laid as you click its end (Lay as you go, in the Roads panel); a click on another track's end joins it, and double-click, Enter or Esc ends the track. Turns snap to whole angles (Shift draws freely); type a length for an exact leg. Backspace takes a point back. Page Up and Page Down raise and lower the next point: high enough over a dip or a road it becomes a bridge, deep enough under the ground a tunnel.": "Рисование {kind}: щёлкайте точки на земле. Каждый участок кладётся, когда вы щёлкаете его конец («Класть при рисовании» на панели «Дороги»); щелчок по концу другого пути присоединяет к нему, а двойной щелчок, Enter или Esc завершают путь. Повороты привязываются к целым углам (Shift рисует свободно); введите длину для точного участка. Backspace убирает точку. Page Up и Page Down поднимают и опускают следующую точку: достаточно высоко над низиной или дорогой она становится мостом, достаточно глубоко под землёй — тоннелем.",
+    "On track": "На пути"
+  },
+  "tr": {
+    "Beside track": "Hattın yanında",
+    "Click the next point. Enter finishes the track, Backspace takes the last point back, Escape stops.": "Sonraki noktaya tıkla. Enter hattı bitirir, Backspace son noktayı kaldırır, Esc durdurur.",
+    "Click where the track starts.": "Hattın başladığı yere tıkla.",
+    "Draw {kind}: click points on the ground. Each leg is laid as you click its end (Lay as you go, in the Roads panel); a click on another track's end joins it, and double-click, Enter or Esc ends the track. Turns snap to whole angles (Shift draws freely); type a length for an exact leg. Backspace takes a point back. Page Up and Page Down raise and lower the next point: high enough over a dip or a road it becomes a bridge, deep enough under the ground a tunnel.": "{kind} çiz: zeminde noktalara tıklayın. Her bölüm, ucuna tıkladığınızda döşenir (Yollar panelinde Çizerken döşe); başka bir hattın ucuna tıklamak ona bağlar, çift tıklama, Enter veya Esc hattı bitirir. Dönüşler tam açılara yapışır (Shift serbest çizer); kesin bir bölüm için uzunluk yazın. Backspace bir noktayı geri alır. Page Up ve Page Down sonraki noktayı yükseltir ve alçaltır: bir çukurun veya yolun üstünde yeterince yüksekte köprü, zeminin altında yeterince derinde tünel olur.",
+    "On track": "Hat üzerinde"
+  },
+  "zh-Hans": {
+    "Beside track": "轨道旁",
+    "Click the next point. Enter finishes the track, Backspace takes the last point back, Escape stops.": "点击下一个点。Enter 完成轨道，Backspace 删除最后一个点，Esc 停止。",
+    "Click where the track starts.": "点击轨道的起点。",
+    "Draw {kind}: click points on the ground. Each leg is laid as you click its end (Lay as you go, in the Roads panel); a click on another track's end joins it, and double-click, Enter or Esc ends the track. Turns snap to whole angles (Shift draws freely); type a length for an exact leg. Backspace takes a point back. Page Up and Page Down raise and lower the next point: high enough over a dip or a road it becomes a bridge, deep enough under the ground a tunnel.": "绘制{kind}：在地面上点击各点。每一段在点击其终点时铺设（道路面板中的“边画边铺”）；点击另一条轨道的末端会与之相连，双击、Enter 或 Esc 结束轨道。转弯吸附到整数角度（按住 Shift 自由绘制）；输入长度可得到精确的一段。Backspace 撤回一个点。Page Up 和 Page Down 升高或降低下一个点：在洼地或道路上方足够高时变成桥，在地下足够深时变成隧道。",
+    "On track": "在轨道上"
+  }
+}

@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "terrain"
+title = "Drawing a railway says track, not road"
+details = "While a railway was drawn, the bottom bar said \"Enter finishes the road\", the hint said \"a click on another road joins it\" and the word at the mouse said \"Beside road\". They now say track: \"Click where the track starts.\", \"Enter finishes the track\", \"a click on another track's end joins it\", \"On track\" and \"Beside track\"."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"
