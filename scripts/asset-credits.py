@@ -119,6 +119,7 @@ TREE_MAPS = {
     "leaves_broad_sprays": ("Broad leaf sprays", ["LeafSet024"]),
     "leaves_small_sprays": ("Small leaf sprays", ["LeafSet024"]),
     "leaves_maple_sprays": ("Maple leaf sprays", ["LeafSet027"]),
+    "leaves_shrub_shoots": ("Shrub shoots of paired leaves", ["LeafSet024"]),
     "leaves_willow_sprays": ("Willow leaf sprays (narrowed)", ["LeafSet024"]),
     "leaves_autumn_sprays": ("Autumn oak leaf sprays", ["LeafSet030"]),
     "needles_pine": ("Pine needles", []),

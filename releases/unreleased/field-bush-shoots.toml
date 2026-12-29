@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "editor"
+title = "Trees: a field bush of real leafy shoots, and a Shrub shoots leaf look"
+details = "The Tree Studio bush is a full, rounded field bush: its stems come up as a clump from the ground, and its crown is a few hundred leafy shoots that turn up toward the top, with its stems showing low down, at about half the triangles it used before. A new leaf look, Shrub shoots, gives any shrub whole shoots of small paired leaves, lighter at their tips."
+features = ["renderer.foliage"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"
