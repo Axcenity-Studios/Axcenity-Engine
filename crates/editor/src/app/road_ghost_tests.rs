@@ -147,7 +147,7 @@ fn the_ghost_is_made_on_a_thread_of_its_own_and_the_last_stays_till_its_ready() 
     // ghost takes about a third of a second in a town: no frame waits for
     // it.
     let (mut app, _) = sloped_ground();
-    app.road_ghost_job.in_frame = false;
+    app.road_ghost_job.threaded_in_tests = true;
     let until_ready = |app: &mut EditorApp| {
         let began = std::time::Instant::now();
         while app.update_road_ghost().is_some() {

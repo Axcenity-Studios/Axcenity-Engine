@@ -45,20 +45,12 @@ type Made = Option<(Ghost, Option<Scratch>)>;
 /// The road's ghost being made on a thread of its own, so no frame waits
 /// for it (in a town a road's ghost takes about a third of a second): the
 /// one before is shown until it's ready.
+#[derive(Default)]
 pub(super) struct RoadGhostJob {
     making: Option<(u64, Receiver<Made>)>,
-    /// Made in the frame instead, at once (the tests, which look at the
-    /// ghost straight after asking for it).
-    pub(super) in_frame: bool,
-}
-
-impl Default for RoadGhostJob {
-    fn default() -> Self {
-        RoadGhostJob {
-            making: None,
-            in_frame: cfg!(test),
-        }
-    }
+    /// In the tests, which look at the ghost straight after asking for it,
+    /// it's made in the frame, unless this is set.
+    pub(super) threaded_in_tests: bool,
 }
 
 impl EditorApp {
@@ -135,7 +127,7 @@ impl EditorApp {
             let pieces = scratch.draw_items(&assets, camera, &[path]);
             Some((Ghost { pieces, ..ghost }, Some(scratch)))
         };
-        if self.road_ghost_job.in_frame {
+        if cfg!(test) && !self.road_ghost_job.threaded_in_tests {
             self.viewport.road_ghost.update(key, make);
             return None;
         }
