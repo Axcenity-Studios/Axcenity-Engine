@@ -1252,6 +1252,10 @@ impl TerrainData {
         self.mown.clone_from(&other.mown);
         self.foliage.clone_from(&other.foliage);
         self.generation.clone_from(&other.generation);
+        // What the ground was under its roads goes with the ground: a new
+        // landscape keeping the old one's would lay a strip of the old
+        // ground back into it when a road came off.
+        self.kept.clone_from(&other.kept);
         let chunks = chunk_count(self.size_x) * chunk_count(self.size_z);
         let next = self.newest_version() + 1;
         self.height_versions = vec![next; chunks];
@@ -1261,6 +1265,37 @@ impl TerrainData {
         self.generated = vec![GeneratedChunk::default(); chunks];
         self.generated_version += 1;
         self.revision += 1;
+    }
+
+    /// Lays what was on `old`'s ground onto this landscape, keeping this
+    /// one's heights: its painted materials (with `paint`), holes, painted
+    /// grass, mowing and painted plants and trees (which stand on whatever
+    /// ground is under them). `old` is resampled first if its samples
+    /// differ. The painted water isn't taken: it filled the old ground's
+    /// hollows. For a new landscape that keeps what was put on the old one
+    /// (the Generate tool's Keep).
+    pub fn take_surface_from(&mut self, old: &TerrainData, paint: bool) {
+        let resampled;
+        let old = if old.size() == self.size() {
+            old
+        } else {
+            match old.resampled(self.size_x, self.size_z) {
+                Ok(data) => {
+                    resampled = data;
+                    &resampled
+                }
+                Err(_) => return,
+            }
+        };
+        if paint {
+            self.paint.clone_from(&old.paint);
+        }
+        self.load_holes(old.holes.clone());
+        self.load_grass(old.grass.clone());
+        self.load_mown(old.mown.clone());
+        self.foliage.clone_from(&old.foliage);
+        let all = self.bounds();
+        self.touch(all, false, true);
     }
 
     /// The same landscape with `size_x` × `size_z` samples, blended from

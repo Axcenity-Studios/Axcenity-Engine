@@ -70,16 +70,10 @@ impl EditorApp {
         }
         let terrain = preview.terrain;
         let before = self.world.clone();
-        if let Some(size) = preview.size
-            && self
-                .world
-                .set_property(terrain, "Size", Value::Vector3(size))
-                .is_err()
-        {
-            return false;
-        }
-        if let Some(current) = self.world.terrain_mut(terrain) {
-            current.replace_with(&preview.data);
+        // Its own layers come in, so the old paint (by layer) doesn't stay.
+        if !self.new_ground(terrain, preview, false) {
+            self.world = before;
+            return true;
         }
         if let Err(problem) = preset.apply_objects(&mut self.world, terrain) {
             self.world = before;
@@ -93,6 +87,7 @@ impl EditorApp {
             self.thin_default_fog(&preset.name, density);
         }
         self.write_built_in_files(terrain);
+        self.lay_kept_roads();
         self.history
             .record_world(&mut self.world, format!("Generate {}", preset.name), before);
         self.generate_frame();
