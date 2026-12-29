@@ -13,7 +13,8 @@
 //! anywhere; a tool opens it on its own group ([`EditorApp::open_place`]).
 //! Its first group is the street kit (`procedural::street_kit::KIT`).
 
-use axcenity_locale::{tr, tr_args};
+use axcenity_core::PartType;
+use axcenity_locale::{tr, tr_args, tr_key};
 use axcenity_procedural::street_kit::{self, KIT};
 use axcenity_render::DrawItem;
 use axcenity_render::glam::{DVec3, Mat4, Vec3};
@@ -29,6 +30,9 @@ pub(in crate::app) enum Category {
     /// Doors, windows, stairs, porches and the other pieces of a house the
     /// Floor Plan tools place (`place_building.rs`).
     Building,
+    /// Block, Sphere, Cylinder, Wedge, Corner Wedge and Capsule parts
+    /// (`place_parts.rs`).
+    Parts,
     /// The street kit beside a road: utilities, hydrants, parking,
     /// curbside, rural access and streetlights.
     Roads,
@@ -39,8 +43,9 @@ pub(in crate::app) enum Category {
 }
 
 impl Category {
-    pub(in crate::app) const ALL: [Category; 4] = [
+    pub(in crate::app) const ALL: [Category; 5] = [
         Category::Building,
+        Category::Parts,
         Category::Roads,
         Category::Trains,
         Category::Buses,
@@ -49,6 +54,7 @@ impl Category {
     pub(in crate::app) fn label(self) -> &'static str {
         match self {
             Category::Building => tr("Building"),
+            Category::Parts => tr("Parts"),
             Category::Roads => tr("Roads"),
             Category::Trains => tr("Trains"),
             Category::Buses => tr("Buses"),
@@ -105,6 +111,8 @@ pub(in crate::app) struct Item {
     /// The Floor Plan tool and choice a Building tile picks; `None` for a
     /// street piece.
     pub plan: Option<PlanPick>,
+    /// The part shape a Parts tile places.
+    pub part: Option<PartType>,
 }
 
 impl Item {
@@ -128,7 +136,19 @@ pub(in crate::app) fn items() -> impl Iterator<Item = Item> {
         label: tile.name,
         about: tile.about,
         plan: Some(tile.pick),
+        part: None,
     });
+    let parts = super::place_parts::PARTS
+        .iter()
+        .map(|&(shape, id, label, about)| Item {
+            piece: id,
+            category: Category::Parts,
+            section: tr_key("Shapes"),
+            label,
+            about,
+            plan: None,
+            part: Some(shape),
+        });
     let street = Category::ALL.into_iter().flat_map(|category| {
         KIT.iter()
             .map(|piece| Item {
@@ -138,10 +158,11 @@ pub(in crate::app) fn items() -> impl Iterator<Item = Item> {
                 label: super::street_kit::label(piece.name),
                 about: piece.about,
                 plan: None,
+                part: None,
             })
             .filter(move |item| item.category == category)
     });
-    building.chain(street)
+    building.chain(parts).chain(street)
 }
 
 /// The piece named `piece`, if the panel lists it.
@@ -391,6 +412,17 @@ impl EditorApp {
             return None;
         }
         let foot = ray.at(hit.distance).as_dvec3();
+        if super::place_parts::shape_of(piece).is_some() {
+            // Square to the world, its middle on the move grid, as it's
+            // put down (`put_part`).
+            let snap = |v: f64| f64::from(self.snap.units(v as f32));
+            return Some(Pose {
+                foot: DVec3::new(snap(foot.x), foot.y, snap(foot.z)),
+                yaw: tidy_yaw(turn),
+                lines_to: None,
+                verdict: Verdict::Fits,
+            });
+        }
         let camera = self.viewport.render_camera();
         let from = self.pole_strung_from(piece, foot);
         let yaw = match from {
@@ -447,7 +479,11 @@ impl EditorApp {
         let (piece, turn) = (placing.piece, placing.turn);
         let pose = self.place_pose(piece, turn);
         if self.placing.as_ref().is_some_and(|p| p.look.is_none()) {
-            let look = piece_look(&self.assets, piece, self.viewport.render_camera());
+            let camera = self.viewport.render_camera();
+            let look = match super::place_parts::shape_of(piece) {
+                Some(shape) => part_look(&self.assets, shape, camera),
+                None => piece_look(&self.assets, piece, camera),
+            };
             if let Some(placing) = self.placing.as_mut() {
                 placing.look = look;
             }
@@ -492,7 +528,11 @@ impl EditorApp {
                 .info(format!("{}: {reason}", tr("Can't place it there")));
             return;
         }
-        if self.put_street_piece(piece, pose.foot, pose.yaw, pose.lines_to, None) {
+        let put = match super::place_parts::shape_of(piece) {
+            Some(shape) => self.put_part(shape, pose.foot, pose.yaw),
+            None => self.put_street_piece(piece, pose.foot, pose.yaw, pose.lines_to, None),
+        };
+        if put {
             self.place.used(ctx, piece);
             // The next one's ghost, from the new selection (a pole strings
             // on from the one just placed).
@@ -507,8 +547,14 @@ impl EditorApp {
         }
         let foot = point.as_dvec3();
         let camera = self.viewport.render_camera();
-        let yaw = tidy_yaw(yaw_facing(camera.position.as_dvec3() - foot));
-        if self.put_street_piece(piece, foot, yaw, None, None) {
+        let put = match super::place_parts::shape_of(piece) {
+            Some(shape) => self.put_part(shape, foot, 0.0),
+            None => {
+                let yaw = tidy_yaw(yaw_facing(camera.position.as_dvec3() - foot));
+                self.put_street_piece(piece, foot, yaw, None, None)
+            }
+        };
+        if put {
             self.place.used(ctx, piece);
         }
     }
@@ -675,12 +721,10 @@ impl EditorApp {
         let visible = ui.is_rect_visible(rect);
         // A Building tile's picture is the Floor Plan panel's drawing, not
         // a rendered one.
-        let picture = (visible && item.plan.is_none())
+        let picture = (visible && item.plan.is_none() && item.part.is_none())
             .then(|| self.asset_browser.piece_picture(ui.ctx(), item.piece))
             .flatten();
-        let failed = item
-            .plan
-            .is_none()
+        let failed = (item.plan.is_none() && item.part.is_none())
             .then(|| self.asset_browser.piece_picture_failed(item.piece))
             .flatten()
             .map(str::to_owned);
@@ -713,6 +757,14 @@ impl EditorApp {
             (_, Some(pick)) => {
                 painter.rect_filled(frame, 4.0, palette.control_hover.gamma_multiply(0.5));
                 pick.draw(painter, frame.shrink(4.0), palette.accent);
+            }
+            (_, None) if let Some(shape) = item.part => {
+                painter.rect_filled(frame, 4.0, palette.control_hover.gamma_multiply(0.5));
+                super::ribbon_pictures::draw_part(
+                    painter,
+                    frame.shrink(frame.height() * 0.12),
+                    shape,
+                );
             }
             (Some(texture), None) => {
                 let fit = egui::Vec2::splat(frame.width().min(frame.height()));
@@ -779,6 +831,12 @@ impl EditorApp {
                     egui::Sense::hover(),
                 );
                 pick.draw(ui.painter(), rect, accent);
+            } else if let Some(shape) = item.part {
+                let (rect, _) = ui.allocate_exact_size(
+                    egui::vec2(HOVER_PICTURE, HOVER_PICTURE * 0.75),
+                    egui::Sense::hover(),
+                );
+                super::ribbon_pictures::draw_part(ui.painter(), rect, shape);
             } else if !browser.piece_hover_view(ui, item.piece, name)
                 && let Some(texture) = &picture
             {
@@ -848,6 +906,29 @@ fn piece_look(
 /// The ghost of a piece whose look at its origin is `items`, standing at
 /// `pose`: see-through, its name over it, a line to the pole it strings
 /// back to.
+/// A `shape` part's look standing at its own origin, as `put_part` makes
+/// it: its drawn items, the world it's in, and how tall it is.
+fn part_look(
+    assets: &axcenity_assets::Assets,
+    shape: PartType,
+    camera: axcenity_render::Camera,
+) -> Option<Look> {
+    let mut scratch = Scratch::of(&World::new(), &[]);
+    let workspace = scratch.world.workspace();
+    let size = super::place_parts::part_size(shape);
+    let id = tree::create(
+        &mut scratch.world,
+        Insertable::Part(shape),
+        Vector3::new(0.0, size.y / 2.0, 0.0),
+    );
+    let _ = scratch
+        .world
+        .set_property(id, "BlueprintTexture", Value::Bool(true));
+    scratch.world.set_parent(id, Some(workspace)).ok()?;
+    let items = scratch.draw_items(assets, camera, &[id]);
+    (!items.is_empty()).then_some((items, scratch, size.y))
+}
+
 fn ghost_at(items: &[DrawItem], height: f32, world: &World, pose: &Pose, name: &str) -> Ghost {
     let turn = axcenity_procedural::rotation_from_orientation(Vec3::new(0.0, pose.yaw as f32, 0.0));
     let place = Mat4::from_rotation_translation(turn, pose.foot.as_vec3());

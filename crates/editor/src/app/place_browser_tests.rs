@@ -17,11 +17,15 @@ fn names(sections: &[(String, Vec<Item>)]) -> Vec<&'static str> {
 #[test]
 fn every_street_piece_is_listed_once_in_its_section_in_kit_order() {
     let browser = PlaceBrowser::default();
-    // The street pieces, after the Building tiles.
+    // The street pieces, after the Building tiles and the parts.
     let shown: Vec<(String, Vec<Item>)> = browser
         .shown()
         .into_iter()
-        .filter(|(_, items)| items.iter().all(|item| item.plan.is_none()))
+        .filter(|(_, items)| {
+            items
+                .iter()
+                .all(|item| item.plan.is_none() && item.part.is_none())
+        })
         .collect();
     let listed = names(&shown);
     // Roads' pieces first, then Trains', then Buses', each in the kit's
@@ -467,6 +471,70 @@ fn a_building_tile_picks_its_floor_plan_tool_with_its_choice() {
     assert_eq!(names(&recent.shown()), ["plan:Garage Door"]);
 }
 
+#[test]
+fn the_parts_group_lists_the_ribbons_six_shapes() {
+    let parts: Vec<Item> = items()
+        .filter(|item| item.category == Category::Parts)
+        .collect();
+    assert_eq!(Category::ALL[1], Category::Parts);
+    assert_eq!(Category::Parts.sections(), ["Shapes"]);
+    let shapes: Vec<Insertable> = parts
+        .iter()
+        .map(|item| Insertable::Part(item.part.unwrap()))
+        .collect();
+    assert_eq!(shapes, Insertable::PARTS);
+    for item in &parts {
+        assert_eq!(item.label, Insertable::Part(item.part.unwrap()).label());
+    }
+}
+
+#[test]
+fn an_armed_part_stands_on_the_ground_square_to_the_grid_and_a_click_inserts_it() {
+    let ctx = egui::Context::default();
+    let mut app = app_pointing_at(Vec3::new(10.3, 0.0, 19.8));
+    app.arm_piece("part:Wedge");
+    assert_eq!(app.armed_piece(), Some("part:Wedge"));
+    app.update_place_ghost();
+    let ghost = app.viewport.ghost.ghost().expect("a ghost under the mouse");
+    assert!(ghost.verdict.fits());
+    assert!(!ghost.pieces.is_empty());
+    let pose = app.placing.as_ref().unwrap().at.clone().unwrap();
+    assert_eq!(pose.yaw, 0.0, "square to the world, not to the camera");
+    // Turned a step with `.`, then placed.
+    app.placing.as_mut().unwrap().turn = TURN_STEP * 6.0;
+    app.update_place_ghost();
+    app.place_armed_piece(&ctx);
+    assert_eq!(app.history.undo_label(), Some("Insert Wedge"));
+    let [part] = app.selection[..] else {
+        panic!("the new part is selected");
+    };
+    let get = |name| app.world.get(part).unwrap().property(name).cloned();
+    assert_eq!(
+        get("Shape"),
+        Some(Value::PartType(axcenity_core::PartType::Wedge))
+    );
+    assert_eq!(get("BlueprintTexture"), Some(Value::Bool(true)));
+    let Some(Value::Vector3(at)) = get("Position") else {
+        panic!("a position");
+    };
+    let size = super::super::place_parts::part_size(axcenity_core::PartType::Wedge);
+    let snapped = |v: f32| app.snap.units(v);
+    assert_eq!((at.x, at.z), (snapped(10.3), snapped(19.8)));
+    assert!(
+        (at.y - size.y / 2.0).abs() < 1e-3,
+        "standing on the floor: {at:?}"
+    );
+    let Some(Value::Vector3(turn)) = get("Orientation") else {
+        panic!("an orientation");
+    };
+    assert_eq!(turn.y, 90.0);
+    assert_eq!(app.place.recent, ["part:Wedge"]);
+    assert!(app.placing.is_some(), "it stays armed for the next");
+    // Dropped from the panel, square to the world.
+    app.drop_piece(&ctx, "part:Sphere", Vec3::new(-4.0, 0.0, 3.0));
+    assert_eq!(app.history.undo_label(), Some("Insert Sphere"));
+}
+
 /// With `AXCENITY_SNAPSHOTS`, the Building group wide and narrow, a door
 /// picked, saved to look at (`place-panel-building*.png`).
 #[test]
@@ -477,9 +545,15 @@ fn the_building_tiles_snapshots() {
     for (name, size) in [
         ("place-panel-building.png", egui::vec2(560.0, 2900.0)),
         ("place-panel-building-narrow.png", egui::vec2(270.0, 4000.0)),
+        ("place-panel-parts.png", egui::vec2(560.0, 600.0)),
     ] {
         let mut app = EditorApp::new(None);
-        app.open_place(Some(Shelf::Category(Category::Building)));
+        let parts = name.contains("parts");
+        app.open_place(Some(Shelf::Category(if parts {
+            Category::Parts
+        } else {
+            Category::Building
+        })));
         let door = super::super::place_building::tiles()
             .iter()
             .find(|t| t.name == "Panel Door")
