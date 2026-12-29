@@ -571,7 +571,9 @@ impl EditorApp {
                 .shortcut_text(crate::shortcuts::Action::DropToSurface.menu_text(ui.ctx()));
             if ui
                 .add_enabled(editable, drop)
-                .tip(tr("Drop what's selected straight down onto the surface below it."))
+                .tip(tr(
+                    "Drop what's selected straight down onto the surface below it.",
+                ))
                 .clicked()
             {
                 self.drop_selection_to_surface();
@@ -580,7 +582,7 @@ impl EditorApp {
                 selected.is_some_and(|id| tree::check_delete(&self.world, id).is_ok()) && !busy;
             let delete = egui::Button::new(item(ui, icons::TRASH, tr("Delete")))
                 .shortcut_text(crate::shortcuts::Action::Delete.menu_text(ui.ctx()));
-            let plants = !self.plants.picked.is_empty() && !busy;
+            let plants = self.plants.any() && !busy;
             if ui.add_enabled(deletable || plants, delete).clicked() {
                 if selected.is_some() {
                     self.delete_selected();

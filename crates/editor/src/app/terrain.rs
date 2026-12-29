@@ -99,6 +99,7 @@ impl EditorApp {
                 textures: &textures,
                 pictures: &pictures,
                 world_presets: &self.world_presets.list,
+                area_holds: self.remove_area_holds(),
             },
         );
         for action in actions {
@@ -180,6 +181,88 @@ impl EditorApp {
         for kind in crate::viewport::box_filter::BoxKind::ALL {
             filter.set(kind, kind == crate::viewport::box_filter::BoxKind::Plants);
         }
+        self.viewport.box_grass = true;
+    }
+
+    /// What a Remove an area box took, by the kinds ticked under it: the
+    /// plants it picked are narrowed to trees and bushes and to rocks as
+    /// ticked, and the ground it reached on terrains that grow grass is
+    /// kept for Delete to take the grass from, as the box's mode says.
+    pub(super) fn remove_area_boxed(
+        &mut self,
+        grass: Vec<(InstanceId, Vec<u32>)>,
+        mode: crate::viewport::BoxMode,
+    ) {
+        use crate::viewport::BoxMode;
+        if self.terrain.plants_box.is_none() {
+            return;
+        }
+        let kinds = self.terrain.remove;
+        self.plants.picked.retain(|plant| {
+            if crate::terrain_studio::is_rock(&plant.instance.source) {
+                kinds.rocks
+            } else {
+                kinds.trees
+            }
+        });
+        if !kinds.grass {
+            self.plants.grass.clear();
+            return;
+        }
+        let world = &self.world;
+        let grows = |terrain: InstanceId| {
+            !world
+                .all_below(terrain, |class| class == ClassName::GrassLayer)
+                .is_empty()
+        };
+        let boxed: Vec<(InstanceId, Vec<u32>)> = grass
+            .into_iter()
+            .filter(|(terrain, _)| grows(*terrain))
+            .collect();
+        let have = &mut self.plants.grass;
+        match mode {
+            BoxMode::Replace => *have = boxed,
+            BoxMode::Add => {
+                for (terrain, samples) in boxed {
+                    match have.iter_mut().find(|(known, _)| *known == terrain) {
+                        Some((_, known)) => {
+                            known.extend(samples);
+                            known.sort_unstable();
+                            known.dedup();
+                        }
+                        None => have.push((terrain, samples)),
+                    }
+                }
+            }
+            BoxMode::Remove => {
+                for (terrain, samples) in boxed {
+                    if let Some((_, known)) = have.iter_mut().find(|(known, _)| *known == terrain) {
+                        let gone: std::collections::HashSet<u32> = samples.into_iter().collect();
+                        known.retain(|at| !gone.contains(at));
+                    }
+                }
+                have.retain(|(_, samples)| !samples.is_empty());
+            }
+        }
+    }
+
+    /// What Remove an area's box holds now, for its line under the
+    /// buttons: "42 plants and the grass here", or `None` with nothing.
+    pub(crate) fn remove_area_holds(&self) -> Option<String> {
+        if self.terrain.plants_box.is_none() || !self.plants.any() {
+            return None;
+        }
+        let count = self.plants.picked.len();
+        let grass = !self.plants.grass.is_empty();
+        Some(match (count, grass) {
+            (0, _) => axcenity_locale::tr("The grass here.").to_owned(),
+            (1, false) => axcenity_locale::tr("1 plant.").to_owned(),
+            (n, false) => axcenity_locale::tr_args("{count} plants.", &[("count", &n)]),
+            (1, true) => axcenity_locale::tr("1 plant and the grass here.").to_owned(),
+            (n, true) => {
+                axcenity_locale::tr_args("{count} plants and the grass here.", &[("count", &n)])
+            }
+        })
     }
 
     /// Puts back the box filter Remove an area narrowed, if it did.
@@ -187,6 +270,8 @@ impl EditorApp {
         if let Some(filter) = self.terrain.plants_box.take() {
             self.viewport.box_filter = filter;
         }
+        self.viewport.box_grass = false;
+        self.plants.grass.clear();
     }
 
     /// Whether the Terrain Studio is in use: shown in Properties or on a
@@ -366,6 +451,13 @@ impl EditorApp {
             TerrainAction::Select(id) => self.select_from_viewport(Some(id)),
             TerrainAction::SelectPlants => self.select_plants_mode(),
             TerrainAction::BoxPlants => self.box_plants_mode(),
+            TerrainAction::DeletePlants => {
+                self.delete_plants();
+            }
+            TerrainAction::PlantOne => self.open_place(Some(
+                super::place_browser::Shelf::Category(super::place_browser::Category::Plants),
+            )),
+            TerrainAction::PaintPlants => self.open_scatter(),
             TerrainAction::StartGenerate => self.start_generate(),
             TerrainAction::StartErode => self.start_erode(),
             TerrainAction::ApplyPreview => self.apply_preview(),

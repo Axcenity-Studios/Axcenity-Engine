@@ -1,7 +1,7 @@
 category = "improvement"
 subsystem = "terrain"
-title = "Select one plant, or clear an area of plants, from the Terrain Studio's Plants step"
-details = "The Plants step's bar and its new Plants already there card have Select plants, to click a tree, bush or rock and move it, change it or delete it, and Remove an area, to drag a box over plants and press Delete. Right-clicking grass still thins it."
+title = "Add, select, and clear an area of plants and grass from the Terrain Studio's Plants step"
+details = "The Plants step now runs in the order you work: Plant a tree or bush (from the Place panel) and Paint many plants, then grass, then the plants already there, then automatic planting (biomes and scatter rules) folded away. Select plants lets you click a tree, bush or rock to move, change or delete it. Remove an area lets you drag a box and press Delete, taking trees and bushes, rocks and grass as ticked, in one undo step; they stay gone when the rules run again or a new landscape keeps the old ground. A flat terrain has a Generate a landscape button in the panel."
 features = ["terrain.studio"]
 fixes = []
 introduces_issues = []

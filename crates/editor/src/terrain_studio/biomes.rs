@@ -511,88 +511,92 @@ impl TerrainStudio {
         let palette = theme::palette(ui.ctx());
         let list = biomes(world, terrain);
         let open = cx.selected.and_then(|id| biome_of(world, id));
-        section(ui, tr("Biomes"), |ui| {
-            if list.is_empty() {
-                hint(
-                    ui,
-                    tr(
-                        "Biomes split the terrain into areas, such as forest low down and alpine \
-                     turf higher up, each with its own ground and scatter rules. They follow \
-                     height, slope and moisture by themselves, and you can paint them.",
-                    ),
-                );
-            }
-            for &biome in &list {
-                let Some(instance) = world.get(biome) else {
-                    continue;
-                };
-                ui.horizontal(|ui| {
-                    let mut on =
-                        instance.property("Enabled").and_then(Value::as_bool) == Some(true);
-                    if crate::widgets::toggle(ui, &mut on)
-                        .on_hover_text(tr("Switch this biome on or off"))
-                        .changed()
-                    {
-                        actions.push(TerrainAction::SetLayer(biome, "Enabled", Value::Bool(on)));
-                    }
-                    let row = ui
-                        .selectable_label(open == Some(biome), instance.name())
-                        .on_hover_text(tr("Select it to change it, paint it, or add rules to it"));
-                    if row.clicked() {
-                        actions.push(TerrainAction::Select(biome));
-                    }
-                    row.context_menu(|ui| {
-                        if ui.button(tr("Move up")).clicked() {
-                            actions.push(TerrainAction::MoveLayer(biome, true));
-                            ui.close();
-                        }
-                        if ui.button(tr("Move down")).clicked() {
-                            actions.push(TerrainAction::MoveLayer(biome, false));
-                            ui.close();
-                        }
-                        if ui.button(tr("Delete")).clicked() {
-                            actions.push(TerrainAction::RemoveLayer(biome));
-                            ui.close();
-                        }
-                    });
-                });
-                ui.label(
-                    egui::RichText::new(biome_summary(world, biome))
-                        .size(theme::type_scale::SMALL)
-                        .color(palette.text_weak),
-                );
-                if open == Some(biome) {
-                    card(ui, |ui| {
-                        self.biome_settings(ui, world, terrain, biome, instance, actions)
-                    });
-                }
-            }
-            if list.len() > 1 {
-                hint(
-                    ui,
-                    tr("Where biomes overlap, the lower one in the list wins."),
-                );
-            }
-            crate::widgets::menu_button(ui, Some(icons::PLUS), tr("Add biome"), |ui| {
-                for preset in BIOME_PRESETS {
-                    let tip = match preset.ground {
-                        Some(ground) if !preset.rules.is_empty() => {
-                            let rules: Vec<&str> = preset.rules.iter().map(|r| r.name).collect();
-                            tr_args(
-                                "{ground} ground, with {rules}",
-                                &[("ground", &ground.name), ("rules", &(rules.join(", ")))],
-                            )
-                        }
-                        Some(ground) => tr_args("{ground} ground", &[("ground", &ground.name)]),
-                        None => tr("Set it up yourself").to_owned(),
+        sub_section(
+            ui,
+            tr("Biomes"),
+            tr(
+                "Areas such as forest low down and turf higher up, each with its own ground and plants.",
+            ),
+            |ui| {
+                for &biome in &list {
+                    let Some(instance) = world.get(biome) else {
+                        continue;
                     };
-                    if ui.button(preset.name).on_hover_text(tip).clicked() {
-                        actions.push(TerrainAction::AddBiome(preset));
-                        ui.close();
+                    ui.horizontal(|ui| {
+                        let mut on =
+                            instance.property("Enabled").and_then(Value::as_bool) == Some(true);
+                        if crate::widgets::toggle(ui, &mut on)
+                            .on_hover_text(tr("Switch this biome on or off"))
+                            .changed()
+                        {
+                            actions.push(TerrainAction::SetLayer(
+                                biome,
+                                "Enabled",
+                                Value::Bool(on),
+                            ));
+                        }
+                        let row = ui
+                            .selectable_label(open == Some(biome), instance.name())
+                            .on_hover_text(tr(
+                                "Select it to change it, paint it, or add rules to it",
+                            ));
+                        if row.clicked() {
+                            actions.push(TerrainAction::Select(biome));
+                        }
+                        row.context_menu(|ui| {
+                            if ui.button(tr("Move up")).clicked() {
+                                actions.push(TerrainAction::MoveLayer(biome, true));
+                                ui.close();
+                            }
+                            if ui.button(tr("Move down")).clicked() {
+                                actions.push(TerrainAction::MoveLayer(biome, false));
+                                ui.close();
+                            }
+                            if ui.button(tr("Delete")).clicked() {
+                                actions.push(TerrainAction::RemoveLayer(biome));
+                                ui.close();
+                            }
+                        });
+                    });
+                    ui.label(
+                        egui::RichText::new(biome_summary(world, biome))
+                            .size(theme::type_scale::SMALL)
+                            .color(palette.text_weak),
+                    );
+                    if open == Some(biome) {
+                        card(ui, |ui| {
+                            self.biome_settings(ui, world, terrain, biome, instance, actions)
+                        });
                     }
                 }
-            });
-        });
+                if list.len() > 1 {
+                    hint(
+                        ui,
+                        tr("Where biomes overlap, the lower one in the list wins."),
+                    );
+                }
+                crate::widgets::menu_button(ui, Some(icons::PLUS), tr("Add biome"), |ui| {
+                    for preset in BIOME_PRESETS {
+                        let tip = match preset.ground {
+                            Some(ground) if !preset.rules.is_empty() => {
+                                let rules: Vec<&str> =
+                                    preset.rules.iter().map(|r| r.name).collect();
+                                tr_args(
+                                    "{ground} ground, with {rules}",
+                                    &[("ground", &ground.name), ("rules", &(rules.join(", ")))],
+                                )
+                            }
+                            Some(ground) => tr_args("{ground} ground", &[("ground", &ground.name)]),
+                            None => tr("Set it up yourself").to_owned(),
+                        };
+                        if ui.button(preset.name).on_hover_text(tip).clicked() {
+                            actions.push(TerrainAction::AddBiome(preset));
+                            ui.close();
+                        }
+                    }
+                });
+            },
+        );
     }
 
     /// The selected biome's main settings (the rest are in Properties), and
