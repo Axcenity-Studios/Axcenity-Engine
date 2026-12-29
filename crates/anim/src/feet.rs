@@ -91,8 +91,10 @@ const MOST_TIP_PITCH: f32 = 0.7;
 /// ball.
 const TOE_SHARE: f32 = 0.45;
 /// The hips dip at most this share of the leg so a foot on its toes can
-/// reach, past what the shoe allows.
-const MOST_DIP_SHARE: f32 = 0.08;
+/// reach, past what the shoe allows, going down and up again over about
+/// `DIP_TIME` seconds, so quick turns don't bob the body.
+const MOST_DIP_SHARE: f32 = 0.03;
+const DIP_TIME: f32 = 0.15;
 /// The heel goes up and down again over about this many seconds.
 const HEEL_TIME: f32 = 0.06;
 /// A character moved farther than this share of a leg in one frame along
@@ -608,7 +610,8 @@ pub(crate) fn plant(
         }
     }
 
-    run.dip = (run.dip + short).clamp(0.0, reach * MOST_DIP_SHARE);
+    let dip = (run.dip + short).clamp(0.0, reach * MOST_DIP_SHARE);
+    run.dip += (dip - run.dip) * (1.0 - (-seconds / DIP_TIME).exp());
     let drop = run.hips;
     let before = rig.world(pose);
     if drop != 0.0 {
