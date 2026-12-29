@@ -11,6 +11,8 @@ use axcenity_locale::tr_args;
 use axcenity_procedural::ground_back;
 use axcenity_procedural::paths::PathSettings;
 use axcenity_render::glam::{Vec2, Vec3};
+use axcenity_terrain::Placement;
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use super::*;
@@ -20,6 +22,8 @@ use super::*;
 #[derive(Default)]
 pub(super) struct LaidGround {
     roads: Vec<(InstanceId, Vec<Vec3>, PathSettings)>,
+    /// The roads it's the ground of.
+    paths: Vec<InstanceId>,
 }
 
 impl LaidGround {
@@ -67,7 +71,10 @@ impl EditorApp {
 
     /// The ground `paths` lay now, on every terrain.
     pub(super) fn laid_ground(&self, paths: &[InstanceId]) -> LaidGround {
-        let mut laid = LaidGround::default();
+        let mut laid = LaidGround {
+            paths: paths.to_vec(),
+            ..LaidGround::default()
+        };
         for (terrain, placement) in self.terrains() {
             let Some(data) = self.world.terrain(terrain) else {
                 continue;
@@ -115,7 +122,12 @@ impl EditorApp {
                 .iter()
                 .flat_map(|(_, laid)| laid.roads.iter().cloned())
                 .collect(),
+            paths: roads.clone(),
         };
+        // Where the ground changed, on each terrain, and whether plants
+        // were put back.
+        let mut changed_at: Vec<(InstanceId, ChangedGround)> = Vec::new();
+        let mut regrown = false;
         let mut unkept = false;
         for (terrain, placement) in self.terrains() {
             let Some(data) = self.world.terrain(terrain) else {
@@ -148,6 +160,7 @@ impl EditorApp {
                 // banks.
                 let back = ground_back::lay_back(&mut data, &placement, line, path, &kept);
                 changed += back.restored + back.foliage;
+                regrown |= back.foliage > 0;
                 if !back.handled.is_empty() || back.foliage > 0 {
                     continue;
                 }
@@ -157,10 +170,23 @@ impl EditorApp {
                     ground_back::smooth_back(&mut data, &placement, line, path, paint, &kept);
             }
             if changed > 0 {
+                if let Some(before) = self.world.terrain(terrain) {
+                    changed_at.push((terrain, ChangedGround::between(before, &data, &placement)));
+                }
                 self.world.set_terrain(terrain, Arc::new(data));
             }
         }
-        // The roads beside what was put back lay their own ground again.
+        // The roads changed, and those that lay ground where it changed
+        // (or read it beside themselves), lay their own ground again: only
+        // those, as laying a road takes a while (each road crossing a
+        // dragged one was laid again, a second of every let go in a town).
+        let lays_where_changed = |terrain: InstanceId, line: &[Vec3], path: &PathSettings| {
+            changed_at.iter().any(|(on, changed)| {
+                *on == terrain && changed.near(line, ground_back::reach(path) + READ_MARGIN)
+            })
+        };
+        // Plants put back aren't compared: with any, every road near the
+        // old one lays its ground again, as each did before.
         let near = |line: &[Vec3], path: &PathSettings| {
             was.roads.iter().any(|(_, old, old_path)| {
                 let reach = ground_back::reach(path) + ground_back::reach(old_path);
@@ -172,7 +198,16 @@ impl EditorApp {
         };
         let again: Vec<InstanceId> = each
             .iter()
-            .filter(|(_, laid)| laid.roads.iter().any(|(_, line, path)| near(line, path)))
+            .filter(|(road, laid)| {
+                was.paths.contains(road)
+                    || laid.roads.iter().any(|(terrain, line, path)| {
+                        if regrown {
+                            near(line, path)
+                        } else {
+                            lays_where_changed(*terrain, line, path)
+                        }
+                    })
+            })
             .map(|&(road, _)| road)
             .collect();
         for road in again {
@@ -405,4 +440,74 @@ impl EditorApp {
         self.history
             .record_world(&mut self.world, format!("Move {name}"), drag.before);
     }
+}
+
+/// How far past its reach a road reads the ground beside it, for its
+/// height (`paths` `GROUND_READ`), and a little more.
+const READ_MARGIN: f32 = 4.0;
+
+/// Where a terrain's ground changed (height, paint, grass, mowing or
+/// holes), as places seen from above, bucketed for finding those near a
+/// road's line.
+struct ChangedGround {
+    cells: HashMap<(i32, i32), Vec<Vec2>>,
+}
+
+/// The size of a bucket of [`ChangedGround`].
+const CHANGED_CELL: f32 = 8.0;
+
+impl ChangedGround {
+    fn between(before: &TerrainData, after: &TerrainData, placement: &Placement) -> Self {
+        let mut cells: HashMap<(i32, i32), Vec<Vec2>> = HashMap::new();
+        let (width, _) = after.size();
+        for i in 0..after.heights().len() {
+            let changed = before.heights().get(i) != after.heights().get(i)
+                || differs(before.paint(), after.paint(), i)
+                || differs(before.grass(), after.grass(), i)
+                || differs(before.mown(), after.mown(), i)
+                || differs(before.holes(), after.holes(), i)
+                || before.paint().len() != after.paint().len()
+                || before.holes().len() != after.holes().len();
+            if changed {
+                let grid = Vec2::new((i % width) as f32, (i / width) as f32);
+                let at = placement.to_world_xz(after, grid);
+                cells.entry(Self::cell(at)).or_default().push(at);
+            }
+        }
+        Self { cells }
+    }
+
+    fn cell(at: Vec2) -> (i32, i32) {
+        // (`at` is a place seen from above: its Y is the world's Z.)
+        (
+            (at.x / CHANGED_CELL).floor() as i32,
+            (at.y / CHANGED_CELL).floor() as i32,
+        )
+    }
+
+    /// Whether any of it lies within `reach` of `line`.
+    fn near(&self, line: &[Vec3], reach: f32) -> bool {
+        if self.cells.is_empty() {
+            return false;
+        }
+        let around = (reach / CHANGED_CELL).ceil() as i32;
+        line.iter().any(|p| {
+            let at = Vec2::new(p.x, p.z);
+            let (cx, cz) = Self::cell(at);
+            (cx - around..=cx + around).any(|x| {
+                (cz - around..=cz + around).any(|z| {
+                    self.cells
+                        .get(&(x, z))
+                        .is_some_and(|points| points.iter().any(|q| q.distance(at) <= reach))
+                })
+            })
+        })
+    }
+}
+
+/// Whether sample `i` of one terrain layer differs from another's (a
+/// layer only one of them has counts as the same: the lengths are
+/// compared on their own).
+fn differs<T: PartialEq>(a: &[T], b: &[T], i: usize) -> bool {
+    a.len() == b.len() && a.get(i) != b.get(i)
 }

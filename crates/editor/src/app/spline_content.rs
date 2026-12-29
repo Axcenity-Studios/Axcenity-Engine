@@ -30,6 +30,9 @@ impl EditorApp {
         self.install_used_roof_coverings();
         // Each copy in a Collaborate session makes its own, so they're
         // never sent.
+        // Each road is made on a thread of its own (`road_laying`).
+        self.generators
+            .lay_in_background(self.roads_in_background());
         let generators = &mut self.generators;
         let assets = &self.assets;
         // While a road's point is dragged only its outline follows the
