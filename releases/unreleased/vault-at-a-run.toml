@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "gameplay"
+title = "Characters vault low walls at a run"
+details = "A character controller with MantleHeight on that runs at a thin wall up to about hip high now vaults it in one movement: it takes off before the wall, goes over with one hand on the top and lands running on the far side, keeping its speed. Before, it stopped at the wall, climbed up, walked across the top and dropped off. The default character plays a new Vault animation, a speed vault, with its hand placed on the wall's real top. Walking, crouched, or at a wall too high or too thick, it climbs as before. Multiplayer predicts the vault; hosts and players need this version to play together (network protocol 48)."
+features = ["gameplay.humanoid"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"
