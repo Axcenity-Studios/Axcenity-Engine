@@ -242,16 +242,27 @@ fn day_and_night(
                 ))
                 .color(palette.text_secondary),
             );
-            let note = if !enabled {
-                Some(tr("Off: Lighting stays as it's set"))
+            // One line that follows the switch.
+            let (note, color) = if !enabled {
+                (
+                    tr_args(
+                        "The time stays at {time} while you play",
+                        &[("time", &clock_text(hour))],
+                    ),
+                    palette.text_secondary,
+                )
             } else if !config.clock_running {
-                Some(tr("Paused: the clock stays at this time"))
+                (
+                    tr("Paused: the clock stays at this time").to_owned(),
+                    palette.warning,
+                )
             } else {
-                None
+                (
+                    tr("Time passes while you play").to_owned(),
+                    palette.text_secondary,
+                )
             };
-            if let Some(note) = note {
-                ui.label(egui::RichText::new(note).color(palette.warning));
-            }
+            ui.label(egui::RichText::new(note).color(color));
         });
     });
 
@@ -330,12 +341,15 @@ fn lighting_clock(
                 .color(palette.text_strong),
             );
             ui.label(sun_text(&sun));
-            let note = if editing {
-                tr("Drag the dial to set the time. Off, it stays there during Play")
-            } else {
-                tr("Off: Lighting stays at this time")
-            };
-            ui.label(egui::RichText::new(note).color(palette.text_secondary));
+            // One line, as the switch is (coordinator 2026-12-29: the two
+            // lines around the dial were hard to follow).
+            ui.label(
+                egui::RichText::new(tr_args(
+                    "The time stays at {time} while you play",
+                    &[("time", &clock_text(hour))],
+                ))
+                .color(palette.text_secondary),
+            );
         });
     });
     if quick {
@@ -363,14 +377,6 @@ fn lighting_clock(
             })
         });
     }
-    ui.label(
-        egui::RichText::new(tr(
-            "Turn it on for days that pass by themselves, short winter days and long summer \
-             ones, and a date and clock scripts can read.",
-        ))
-        .size(theme::type_scale::SMALL)
-        .color(palette.text_weak),
-    );
     action
 }
 
