@@ -18,6 +18,11 @@ const SCREEN: egui::Vec2 = egui::vec2(1440.0, 900.0);
 const NOT_TOOL_MENUS: &[(&str, usize, &str)] = &[
     ("app/tool_panel.rs", 1, "the shared tool menu itself"),
     (
+        "app/fold.rs",
+        1,
+        "a folded right column's panel slid out over the Scene (a panel, not a menu)",
+    ),
+    (
         "app/lights.rs",
         1,
         "the Lighting tool's light bar at the bottom of the Scene view (no menu)",
@@ -522,4 +527,72 @@ fn the_transit_panel_is_at_the_top_of_properties_while_a_line_is_edited() {
     app.layout.toggle(Pane::Properties);
     app.insert_transit_line(axcenity_procedural::transit::Mode::Metro);
     assert!(app.layout.is_open(Pane::Lines));
+}
+
+/// The right column folds to a strip from the button on its tab bar; the
+/// Scene takes the room; selecting slides nothing out; a strip tab slides
+/// its panel out over the Scene, and a click in the Scene puts it back.
+#[test]
+fn the_right_column_folds_to_a_strip_and_a_tab_slides_its_panel_out() {
+    let mut app = EditorApp::new(Some(&example("touched")));
+    let ctx = crate::theme::test_context();
+    for _ in 0..2 {
+        frame(&mut app, &ctx, Vec::new());
+    }
+    let wide = scene_rect(&app).width();
+    let bar = panel_rect(&app, Pane::Explorer);
+    let size = crate::layout::TAB_BAR_HEIGHT - 8.0;
+    let fold = egui::pos2(
+        bar.right() - 4.0 - size / 2.0,
+        bar.top() + crate::layout::TAB_BAR_HEIGHT / 2.0,
+    );
+    click(&mut app, &ctx, fold);
+    assert!(app.layout.is_folded(), "the tab bar's fold button");
+    assert_eq!(
+        app.layout.folded_panes(),
+        [Pane::Explorer, Pane::Properties]
+    );
+    let mut drawn = frame(&mut app, &ctx, Vec::new());
+    assert!(app.fold_strip.is_positive());
+    assert!(
+        scene_rect(&app).width() > wide + 200.0,
+        "the Scene takes the room"
+    );
+
+    // Selecting slides nothing out.
+    let part = app
+        .world
+        .get(app.world.workspace())
+        .and_then(|workspace| workspace.children().first().copied())
+        .expect("a part");
+    app.select_from_viewport(Some(part));
+    for _ in 0..3 {
+        drawn = frame(&mut app, &ctx, Vec::new());
+    }
+    assert_eq!(app.layout.slid(), None);
+
+    // Its tab slides Properties out over the Scene, with the selection.
+    let tab = glyph(&drawn, app.fold_strip, Pane::Properties.icon());
+    click(&mut app, &ctx, tab);
+    assert_eq!(app.layout.slid(), Some(Pane::Properties));
+    for _ in 0..12 {
+        drawn = frame(&mut app, &ctx, Vec::new());
+    }
+    let name = app.world.get(part).unwrap().name().to_owned();
+    let scene = scene_rect(&app);
+    let shown = super::tests::drawn_texts(&drawn)
+        .into_iter()
+        .find(|(text, at)| *text == name && scene.contains(*at) && at.x > scene.center().x);
+    assert!(shown.is_some(), "Properties over the Scene's right side");
+
+    // A click in the Scene: it slides back.
+    click(&mut app, &ctx, scene.left_center() + egui::vec2(80.0, 0.0));
+    assert_eq!(app.layout.slid(), None);
+    assert!(app.layout.is_folded(), "still folded");
+
+    // The strip's last button unfolds it.
+    app.layout.unfold();
+    frame(&mut app, &ctx, Vec::new());
+    assert!(app.layout.dock.find_tab(&Pane::Properties).is_some());
+    assert_eq!(app.fold_strip, egui::Rect::NOTHING);
 }

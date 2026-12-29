@@ -308,6 +308,24 @@ fn editor_overview_moments() {
         pick(&mut recorder, &mut show, "Transport");
         shoot(&recorder, &seen, &dir, "08-train-line");
     }
+    // The right column folded to a strip, then Properties slid out over
+    // the Scene with a part selected.
+    {
+        let mut app = EditorApp::new(Some(&copy_of_example("touched", "overview-folded")));
+        app.layout.fold();
+        let part = app.world.all_of(ClassName::Part).next();
+        app.select_from_viewport(part);
+        let seen: Seen = Default::default();
+        let mut recorder = Recorder::new(SIZE).expect("a GPU");
+        let mut show = show_fn(&mut app, &seen);
+        recorder.idle(6, &mut show);
+        shoot(&recorder, &seen, &dir, "09-folded");
+        drop(show);
+        app.layout.slide(Some(crate::layout::Pane::Properties));
+        let mut show = show_fn(&mut app, &seen);
+        recorder.idle(20, &mut show);
+        shoot(&recorder, &seen, &dir, "10-folded-properties-slid");
+    }
 }
 
 /// A Part's whole Properties panel, as it opens and with every section
