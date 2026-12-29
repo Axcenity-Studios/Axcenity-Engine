@@ -457,6 +457,12 @@ impl EditorApp {
         let mut new_station = None;
         if settings.mode.on_rails() {
             match transit::station_click(&self.world, at.as_dvec3(), self.line_platform()) {
+                // Never the same station twice in a row (a double-click).
+                Some(transit::StationClick::At(on))
+                    if super::transit_steps::last_station(&self.world, line) == Some(on.id) =>
+                {
+                    return None;
+                }
                 Some(transit::StationClick::At(on)) => station = Some(on.id),
                 Some(transit::StationClick::New { railway, .. }) => {
                     let id = self.new_station(railway, at)?;

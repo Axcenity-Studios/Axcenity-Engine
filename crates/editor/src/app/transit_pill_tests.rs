@@ -74,7 +74,9 @@ fn click(
 
 #[test]
 fn the_transit_bar_ends_each_step_where_the_pointer_is() {
-    let mut app = EditorApp::new(None);
+    // A project, for the status bar's next step.
+    let project = super::tests::copy_of_example("roads", "transit-bar");
+    let mut app = EditorApp::new(Some(&project));
     let ctx = crate::theme::test_context();
     let mut time = 1.0;
     // No line being made: no bar.
@@ -98,18 +100,43 @@ fn the_transit_bar_ends_each_step_where_the_pointer_is() {
     click(&mut app, &ctx, &mut time, "Done drawing the track");
     assert!(app.road_tool.is_none(), "the tool is put down");
     assert_eq!(transit::railways(&app.world).len(), 1, "what's laid stays");
-    // Step 2 starts by itself.
+    // Step 2 starts by itself, with the line selected (not the track
+    // just drawn), and the status bar says what a click does now.
     app.follow_transit_steps();
     assert!(app.transit.adding);
+    let line = app.edited_line().unwrap();
+    assert_eq!(app.selected, Some(line));
+    assert_eq!(
+        app.situation(),
+        Some(super::next_step::Situation::AddStops { bus: false })
+    );
     let at = app.transit_bar().unwrap();
     assert_eq!(at.step, Step::Stations);
 
     // 2. Two stations clicked, then Done adding in the bar.
-    let line = app.edited_line().unwrap();
     app.add_transit_stop(Vec3::new(-300.0, 0.0, 0.0))
         .expect("a station on the track");
     app.add_transit_stop(Vec3::new(300.0, 0.0, 0.0))
         .expect("a second station");
+    // A double-click there doesn't add it again, and the pointer over it
+    // doesn't offer it.
+    assert_eq!(app.add_transit_stop(Vec3::new(300.0, 0.0, 0.0)), None);
+    assert_eq!(transit::stops_of(&app.world, line).len(), 2);
+    let last = super::transit_steps::last_station(&app.world, line).unwrap();
+    let over = transit::station_click(
+        &app.world,
+        axcenity_render::glam::DVec3::new(300.0, 0.0, 0.0),
+        app.line_platform(),
+    );
+    assert!(matches!(over, Some(transit::StationClick::At(ref on)) if on.id == last));
+    let ghost = super::transit_steps::station_ghost(
+        Vec3::new(300.0, 0.0, 0.0),
+        3,
+        over.unwrap(),
+        app.line_platform(),
+        Some(last),
+    );
+    assert!(!ghost.fits, "not offered again: {}", ghost.words);
     let texts = click(&mut app, &ctx, &mut time, "Done adding");
     assert!(!app.transit.adding, "adding is done");
     assert!(
