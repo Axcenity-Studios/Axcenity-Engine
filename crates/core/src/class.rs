@@ -1638,6 +1638,10 @@ impl ClassName {
                 // again `RespawnTime` seconds after it dies.
                 ("CharacterAutoLoads", Value::Bool(true)),
                 ("RespawnTime", Value::Number(5.0)),
+                // A character whose every part is below this world height
+                // (or below the lowest Terrain's bottom less 100, if that's
+                // lower) has fallen out of the world: it dies, and respawns.
+                ("FallOutHeight", Value::Number(-500.0)),
                 // Off, the default leaderboard (each Player's `scoreboard`)
                 // isn't drawn, for a game's own.
                 ("LeaderboardEnabled", Value::Bool(true)),

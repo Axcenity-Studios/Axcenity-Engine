@@ -82,6 +82,10 @@ impl EditorApp {
             ],
         );
         self.history.seal();
+        // On a house's roof: offer a ceiling lamp in a room instead.
+        if let Some(light) = self.selected {
+            self.offer_ceiling_lamp(light, drop.point);
+        }
     }
 
     /// Point at Here: turns a spot or rect light so its beam's middle meets
@@ -388,6 +392,8 @@ pub(in crate::app) enum LightMenu {
     Attach,
     /// Take the selected light off its part, where it is.
     Detach,
+    /// Pick the floor plan tool that makes this lamp.
+    Lamp(super::building_lamps::Lamp),
 }
 
 /// What each light is like, on the Lighting menu.
@@ -562,6 +568,9 @@ impl EditorApp {
                 }
             }
             ui.weak(tr("It stays on to place more; Escape puts it down."));
+            if let Some(lamp) = self.lamp_rows(ui) {
+                asked = Some(LightMenu::Lamp(lamp));
+            }
             ui.separator();
             ui.weak(tr("In each selected part:"));
             ui.horizontal(|ui| {
@@ -666,6 +675,7 @@ impl EditorApp {
                     self.detach_light(light);
                 }
             }
+            LightMenu::Lamp(lamp) => self.place_lamp(lamp),
         }
     }
 }

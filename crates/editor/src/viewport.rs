@@ -1140,6 +1140,9 @@ pub struct Viewport {
     /// or red with why it can't be built (`road::Reshaping`). The app sets
     /// it while the drag lasts.
     pub road_reshaping: Option<road::Reshaping>,
+    /// The roads being made on threads of their own, outlined where
+    /// they're going till they're made (`app/road_laying.rs`).
+    pub roads_being_made: Vec<road::BeingMade>,
     /// The selected stretches of the Spline being edited, each by the point
     /// it starts at: drawn picked out, with the segment bar by the last.
     /// The app sets it.
@@ -1463,6 +1466,7 @@ impl Viewport {
             rays_hidden: false,
             lod_preview: None,
             road_reshaping: None,
+            roads_being_made: Vec::new(),
             spline_segments: Vec::new(),
             swing: None,
             swing_next: None,
@@ -1766,6 +1770,34 @@ impl Viewport {
     #[cfg(test)]
     pub fn swinging_to(&self) -> Option<FlyCamera> {
         self.swing_next
+    }
+
+    /// Whether `point` and the spot `height` units above it both show well
+    /// inside the view (not in its outer tenth).
+    pub fn shows(&self, point: Vec3, height: f32) -> bool {
+        let (width, tall) = self.pixel_size();
+        let aspect = if width > 0 && tall > 0 {
+            width as f32 / tall as f32
+        } else {
+            16.0 / 9.0
+        };
+        let view = axcenity_scene::CameraView::new(self.render_camera(), aspect);
+        [point, point + Vec3::Y * height].iter().all(|&at| {
+            view.project_point(at)
+                .is_some_and(|screen| screen.x.abs() <= 0.9 && screen.y.abs() <= 0.9)
+        })
+    }
+
+    /// Slides the camera, without turning or zooming, so `point` is in the
+    /// middle of the view when it and `height` above it don't show: a new
+    /// character moved to open ground beside the view's centre stays seen.
+    pub fn keep_in_view(&mut self, point: Vec3, height: f32) {
+        if self.shows(point, height) {
+            return;
+        }
+        let middle = point + Vec3::Y * (height / 2.0);
+        self.swing = None;
+        self.camera.position += middle - self.camera.focus();
     }
 
     /// The camera as it is now, to swing back to later.
@@ -2855,6 +2887,9 @@ impl Viewport {
             );
             if let Some(reshaping) = &self.road_reshaping {
                 road::paint_reshaping(&ui.painter_at(rect), &screen, reshaping);
+            }
+            for being in &self.roads_being_made {
+                road::paint_reshaping(&ui.painter_at(rect), &screen, &being.outline);
             }
             if let Some(handle) = &self.lift_handle {
                 road::paint_lift_handle(&ui.painter_at(rect), &screen, handle);

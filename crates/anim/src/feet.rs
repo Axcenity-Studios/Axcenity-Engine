@@ -58,10 +58,31 @@ const DOWN_SHARE: f32 = 0.06;
 /// A held foot the animation would carry farther than this share of the
 /// leg from where it was put (along the ground) is let go: the step the
 /// animation would have taken.
-const DRIFT_SHARE: f32 = 0.3;
+const DRIFT_SHARE: f32 = 0.5;
+/// A held foot rolls onto the ball of its foot once the animation has the
+/// ball this share of the leg lower than the ankle (measured from where
+/// each rests), and back onto the heel the other way.
+const ROLL_SHARE: f32 = 0.01;
 /// A foot is held in this many seconds, and let go in this many.
 const HOLD_IN: f32 = 0.03;
 const LET_GO: f32 = 0.12;
+/// A held foot farther from its hip than this share of its leg is let go:
+/// the leg can't reach it, so holding it would lift it off the ground.
+const HELD_REACH_SHARE: f32 = 0.99;
+const HOVER_SHARE: f32 = 0.015;
+/// A foot let go while the animation still has it down steps across to the
+/// animation: lifted at the middle by this share of how far it goes, at
+/// most `STEP_LIFT_SHARE` of the leg, instead of sliding along the ground.
+const STEP_RISE: f32 = 0.5;
+const STEP_LIFT_SHARE: f32 = 0.12;
+/// Such a step takes this many seconds.
+const STEP_TIME_TAKEN: f32 = 0.22;
+/// A foot held on its ball turns heel up, at most this far (radians), to
+/// keep its ankle within reach of the hip, as the heel lifts at toe-off.
+const MOST_HEEL_UP: f32 = 0.9;
+/// A character moved farther than this share of a leg in one frame along
+/// the ground was put there (teleported): its feet aren't held.
+const PUT_SHARE: f32 = 0.5;
 /// How far a foot standing on the ball of its foot pitches up at most
 /// (heel down), and down at most along a slope (toes down), in radians:
 /// about as far as an ankle bends with the body's weight on it.
@@ -115,6 +136,8 @@ pub(crate) struct Legs {
     legs: [Leg; 2],
     /// Each ankle's resting place in the file's space.
     rest: [Vec3; 2],
+    /// Each ball of the foot's (the toe bone's joint), with toe bones.
+    rest_toes: [Option<Vec3>; 2],
 }
 
 impl Legs {
@@ -143,6 +166,7 @@ impl Legs {
             hips,
             legs,
             rest: [joints[legs[0].foot], joints[legs[1].foot]],
+            rest_toes: legs.map(|leg| leg.toe.map(|toe| joints[toe])),
         })
     }
 }
@@ -189,6 +213,17 @@ struct Hold {
     at: Vec3,
     /// How much of the way it's held there, 0 to 1.
     weight: f32,
+    /// Whether what's held is the ball of the foot (the heel lifting as
+    /// the foot rolls onto it) rather than the ankle.
+    on_ball: bool,
+    /// Whether the animation has lifted the foot since it was last let go:
+    /// one let go still down isn't put down again until it has stepped.
+    stepped: bool,
+    /// How high the step of a foot let go while down lifts at its middle
+    /// (0 for one the animation lifted).
+    step: f32,
+    /// How much of that step is still to go, 1 to 0.
+    step_left: f32,
 }
 
 /// Where a part is in the world, unscaled: what a foot standing on it is
@@ -289,6 +324,7 @@ pub(crate) fn plant(
     let in_world = |point: Vec3| place.transform_point3(point);
     let ankles = legs.legs.map(|leg| in_world(joints[leg.foot]));
     let rest_ankles = legs.rest.map(in_world);
+    let rest_toes = legs.rest_toes.map(|toe| toe.map(in_world));
     let reach = legs.legs.map(|leg| {
         let thigh = in_world(joints[leg.thigh]);
         let knee = in_world(joints[leg.calf]);
@@ -331,6 +367,13 @@ pub(crate) fn plant(
         _ => None,
     }
     .unwrap_or(0.0);
+    // Put somewhere new (moved farther than half a leg in one frame): nothing
+    // held is kept where it was.
+    if let (Some(now), Some((was, _))) = (middle, run.stood)
+        && Vec3::new(now.x - was.x, 0.0, now.z - was.z).length() > reach * PUT_SHARE
+    {
+        run.holds = Default::default();
+    }
     run.stood = middle.zip(ground.under);
     for foot in &mut run.feet {
         foot.lift -= stepped;
@@ -361,42 +404,146 @@ pub(crate) fn plant(
     run.started = true;
 
     // A foot the animation has down stays where it was put, along the
-    // ground, until the animation lifts it or would carry it too far.
+    // ground, until the animation lifts it or would carry it too far. It
+    // turns on the end the animation has lower: the heel, then the ball of
+    // the foot once the heel lifts, so the ankle rolls forward over the
+    // held ball instead of dragging it.
     let mut targets = [0, 1].map(|side| ankles[side] + Vec3::Y * run.feet[side].lift);
+    let mut heels_up = [Quat::IDENTITY; 2];
+    // How high the animation has each ankle and ball of the foot over where
+    // they rest, and whether it has the foot down.
+    let ups = [0, 1].map(|side| {
+        let ankle_up = ankles[side].y - rest_ankles[side].y;
+        let ball_up = toes[side]
+            .zip(rest_toes[side])
+            .map(|(toe, rest)| toe.y - rest.y);
+        let down = ankle_up.min(ball_up.unwrap_or(f32::INFINITY)) <= reach * DOWN_SHARE;
+        (ankle_up, ball_up, down)
+    });
     for side in 0..2 {
         let hold = &mut run.holds[side];
         let target = targets[side];
-        let down = ankles[side].y - rest_ankles[side].y <= reach * DOWN_SHARE;
+        let (ankle_up, ball_up, down) = ups[side];
+        // Whether the other foot is down too, so this one can step. While
+        // it isn't, this one carries the body and is held however far the
+        // animation would carry it, while it can reach.
+        let both_down = ups[1 - side].2;
+        // With some give, so a foot flat on the ground keeps to one end.
+        let give = reach * ROLL_SHARE * if hold.on_ball { 1.0 } else { -1.0 };
+        let on_ball = ball_up.is_some_and(|up| up < ankle_up + give);
+        // From the ankle to the ball, along the ground, when the ball is
+        // what's held.
+        let to_ball = toes[side].filter(|_| on_ball).map_or(Vec3::ZERO, |toe| {
+            Vec3::new(toe.x - ankles[side].x, 0.0, toe.z - ankles[side].z)
+        });
+        let pivot = target + to_ball;
+        // Where the hip will be, and how long this leg is.
+        let leg = legs.legs[side];
+        let hip = in_world(joints[leg.thigh]) + Vec3::Y * run.hips;
+        let knee = in_world(joints[leg.calf]);
+        let length = hip.distance(knee) + knee.distance(ankles[side]);
+        let most = length * HELD_REACH_SHARE;
+        let ball_y = toes[side].map_or(target.y, |toe| toe.y + run.feet[side].lift);
+        // A foot held flat must be within reach, or it would hang in the
+        // air. One on its ball is kept, its heel up as far as it goes: out
+        // of reach, the toes peel off the ground where they are, as at the
+        // end of a stride, until the animation lifts the foot.
+        // (As far as the animation has the ankle, if that's farther, and a
+        // little past: a straight standing leg is let go only once its foot
+        // would lift off the ground by more than `HOVER_SHARE` of the leg.)
+        let farthest = hip.distance(target).max(most) + length * HOVER_SHARE;
+        let reachable = |put: Vec3| {
+            let ankle = Vec3::new(put.x - to_ball.x, target.y, put.z - to_ball.z);
+            on_ball || hip.distance(ankle) <= farthest
+        };
         let ground = goals[side].ground;
+        let space = |part| ground_space(world, part);
+        // Onto the other end: held from where the foot is now.
+        if let Some((part, _)) = hold.put
+            && hold.on_ball != on_ball
+        {
+            hold.put = space(part)
+                .map(|space| (part, space.inverse().transform_point3(hold.at + to_ball)));
+        }
+        hold.on_ball = on_ball;
         let put = hold
             .put
-            .and_then(|(part, local)| Some(ground_space(world, part)?.transform_point3(local)));
+            .and_then(|(part, local)| Some(space(part)?.transform_point3(local)));
+        hold.stepped |= !down;
+        let was_held = hold.put.is_some();
         hold.put = match (down, ground, put) {
-            (true, Some(part), None) => ground_space(world, part).map(|space| {
-                hold.at = target;
-                (part, space.inverse().transform_point3(target))
-            }),
+            // Put down where it is now: where the animation has it, or, still
+            // easing away from a hold just let go, on the way from there, so
+            // nothing jumps.
+            (true, Some(part), None) if hold.stepped || hold.weight == 0.0 => {
+                space(part).map(|space| {
+                    hold.stepped = false;
+                    let now = target + (hold.at - target) * Vec3::new(1.0, 0.0, 1.0) * hold.weight;
+                    hold.at = now;
+                    hold.weight = 1.0;
+                    (part, space.inverse().transform_point3(now + to_ball))
+                })
+            }
             (true, Some(_), Some(put))
-                if Vec3::new(put.x - target.x, 0.0, put.z - target.z).length()
-                    <= reach * DRIFT_SHARE =>
+                if (!both_down
+                    || Vec3::new(put.x - pivot.x, 0.0, put.z - pivot.z).length()
+                        <= reach * DRIFT_SHARE)
+                    && reachable(put) =>
             {
-                hold.at = put;
+                hold.at = put - to_ball;
                 hold.put
             }
             _ => None,
         };
-        let (wanted, time) = if hold.put.is_some() {
-            (1.0, HOLD_IN)
+        // Let go while still down (a stop or a turn), the other foot down
+        // too: it steps across to the animation.
+        if was_held && hold.put.is_none() && down && both_down {
+            let far = Vec3::new(hold.at.x - target.x, 0.0, hold.at.z - target.z).length();
+            hold.step = (far * STEP_RISE).min(reach * STEP_LIFT_SHARE) * hold.weight;
+            hold.step_left = hold.weight;
+        } else if hold.put.is_some() {
+            hold.step = 0.0;
+            hold.step_left = 0.0;
+        }
+        let mut lift = 0.0;
+        if hold.put.is_none() && hold.step_left > 0.0 {
+            // A step: across in a set time, eased at both ends, up and down
+            // again on the way, highest half way.
+            hold.step_left = (hold.step_left - seconds / STEP_TIME_TAKEN).max(0.0);
+            let done = 1.0 - hold.step_left;
+            hold.weight = 1.0 - done * done * (3.0 - 2.0 * done);
+            lift = hold.step * (done * std::f32::consts::PI).sin();
         } else {
-            (0.0, LET_GO)
-        };
-        hold.weight += (wanted - hold.weight) * (1.0 - (-seconds / time).exp());
+            let (wanted, time) = if hold.put.is_some() {
+                (1.0, HOLD_IN)
+            } else {
+                (0.0, LET_GO)
+            };
+            hold.weight += (wanted - hold.weight) * (1.0 - (-seconds / time).exp());
+        }
         if hold.weight > 1e-4 {
             let held = hold.at;
             targets[side].x += (held.x - target.x) * hold.weight;
             targets[side].z += (held.z - target.z) * hold.weight;
+            // Up and down again as it eases across, highest half way.
+            if hold.put.is_none() && hold.step > 0.0 {
+                targets[side].y += lift;
+            } else if hold.on_ball {
+                // Held on the ball: the heel lifts as far as the hip needs
+                // (and still as it's let go, so it doesn't drop).
+                let ball = Vec3::new(
+                    targets[side].x + to_ball.x,
+                    ball_y,
+                    targets[side].z + to_ball.z,
+                );
+                let (turn, ankle, _) = heel_up(hip, most, ball, targets[side]);
+                targets[side] = ankle;
+                heels_up[side] = turn;
+            }
         } else {
             hold.weight = 0.0;
+            hold.step = 0.0;
+            hold.step_left = 0.0;
         }
     }
 
@@ -439,12 +586,48 @@ pub(crate) fn plant(
         let lifted = (ankles[side].y - rest_ankles[side].y) / (reach * LIFTED_SHARE);
         let flat = 1.0 - lifted.clamp(0.0, 1.0);
         let lean = Quat::IDENTITY.slerp(Quat::from_rotation_arc(Vec3::Y, planted.normal), flat);
-        let lean = turned.inverse() * lean * turned;
+        let lean = turned.inverse() * heels_up[side] * lean * turned;
         let now = rig.world(pose);
         let animated = before[leg.foot].to_scale_rotation_translation().1;
         let parent = ik::parent_turn(rig, &now, leg.foot);
         pose[leg.foot].rotation = (parent.inverse() * lean * animated).normalize();
     }
+}
+
+/// Turns a foot about the ball of the foot (`ball`), heel up, until its
+/// ankle (at `ankle`) is within `most` of the hip: the turn, where the
+/// ankle is then, and whether that reaches (`false`: turned `MOST_HEEL_UP`,
+/// as far as it goes).
+fn heel_up(hip: Vec3, most: f32, ball: Vec3, ankle: Vec3) -> (Quat, Vec3, bool) {
+    if hip.distance(ankle) <= most {
+        return (Quat::IDENTITY, ankle, true);
+    }
+    let from = ankle - ball;
+    // About the foot's sideways axis, the way that lifts the heel.
+    let Some(axis) = Vec3::new(from.x, 0.0, from.z)
+        .cross(Vec3::Y)
+        .try_normalize()
+    else {
+        return (Quat::IDENTITY, ankle, false);
+    };
+    let at = |angle: f32| ball + Quat::from_axis_angle(axis, angle) * from;
+    if hip.distance(at(MOST_HEEL_UP)) > most {
+        return (
+            Quat::from_axis_angle(axis, MOST_HEEL_UP),
+            at(MOST_HEEL_UP),
+            false,
+        );
+    }
+    let (mut low, mut high) = (0.0, MOST_HEEL_UP);
+    for _ in 0..12 {
+        let middle = 0.5 * (low + high);
+        if hip.distance(at(middle)) > most {
+            low = middle;
+        } else {
+            high = middle;
+        }
+    }
+    (Quat::from_axis_angle(axis, high), at(high), true)
 }
 
 /// What's under the character: each foot's ground, and the ground under

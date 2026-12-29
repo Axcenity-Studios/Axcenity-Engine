@@ -140,6 +140,7 @@ mod project_upgrade;
 mod point_keys;
 mod road_ground;
 mod road_ghost;
+mod road_laying;
 mod road_reshape;
 mod road_segments;
 mod pull;
@@ -213,6 +214,7 @@ mod plan_print;
 mod plan_sheet;
 mod porch_options;
 mod wall_fixtures;
+mod building_lamps;
 mod ceiling_lights;
 mod bay_windows;
 mod intersections;
@@ -251,6 +253,7 @@ mod utility_line;
 mod transit_ferry;
 mod transit_land;
 mod transit_lines;
+mod transit_pill;
 mod transit_steps;
 mod transit_voices;
 mod vehicles;
@@ -725,8 +728,12 @@ pub struct EditorApp {
     laying_road: Option<InstanceId>,
     /// Where the drawing laying it began, and the road it carries on.
     laying_run: Option<roads::LayingRun>,
-    /// When the road tool's ghost was last made (`app/road_ghost.rs`).
-    road_ghost_pace: road_ghost::RoadGhostPace,
+    /// The road tool's ghost being made on its own thread
+    /// (`app/road_ghost.rs`).
+    road_ghost_job: road_ghost::RoadGhostJob,
+    /// Whether this test lays roads in the background, as the editor does
+    /// (`road_laying`).
+    lay_roads_in_tests: bool,
     /// The options the next road is drawn with (the Roads panel).
     road_options: road_panel::RoadOptions,
     /// A junction clicked in the Scene view that has no Intersection yet
@@ -1732,7 +1739,8 @@ impl EditorApp {
             transit: transit_lines::TransitLines::default(),
             laying_road: None,
             laying_run: None,
-            road_ghost_pace: Default::default(),
+            road_ghost_job: Default::default(),
+            lay_roads_in_tests: false,
             road_options: road_panel::RoadOptions::default(),
             picked_junction: None,
             copied_intersection: None,
@@ -3279,6 +3287,7 @@ impl EditorApp {
             self.tool_panel(ctx, rect);
             self.floor_plan_panel(ctx, rect);
             self.terrain_pill(ctx, rect);
+            self.transit_pill(ctx, rect);
             self.sketch_panel(ctx, rect);
             self.physics_drop_panel(ctx, rect);
             self.section_panel(ctx, rect);
@@ -3608,6 +3617,8 @@ mod intersections_tests;
 #[cfg(test)]
 mod road_ground_tests;
 #[cfg(test)]
+mod road_laying_tests;
+#[cfg(test)]
 mod road_segments_tests;
 #[cfg(test)]
 mod point_keys_tests;
@@ -3651,6 +3662,8 @@ mod street_kit_tests;
 mod utility_line_tests;
 #[cfg(test)]
 mod transit_lines_tests;
+#[cfg(test)]
+mod transit_pill_tests;
 #[cfg(test)]
 mod transit_land_tests;
 #[cfg(test)]
@@ -3764,6 +3777,8 @@ mod vehicle_tests;
 mod version_history_tests;
 #[cfg(test)]
 mod wall_fixtures_tests;
+#[cfg(test)]
+mod building_lamps_tests;
 #[cfg(test)]
 mod ceiling_lights_tests;
 #[cfg(test)]

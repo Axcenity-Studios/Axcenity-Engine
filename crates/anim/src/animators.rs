@@ -367,6 +367,43 @@ struct FaceRun {
     rig: Option<Arc<FaceRig>>,
 }
 
+/// The weight a track blends in by: its `weight` moves to its target at
+/// a steady rate over its fade, and the blend follows that eased in and
+/// out (smoothstep from the weight the fade left to the one it's going
+/// to), so a clip comes in and gives way without a sudden start or stop
+/// (2026-12-29: a fighter's moves switched at a constant speed, and Paul
+/// found them stiff). A fade begins wherever the weight was (`before`
+/// this frame's step) when the target changed, also part way through
+/// another.
+fn eased_weight(
+    fades: &mut HashMap<InstanceId, (f64, f64)>,
+    track: InstanceId,
+    (before, weight): (f64, f64),
+    target: f64,
+) -> f32 {
+    let weight = weight.clamp(0.0, 1.0);
+    let target = target.clamp(0.0, 1.0);
+    if (weight - target).abs() < 1e-9 {
+        fades.remove(&track);
+        return weight as f32;
+    }
+    let before = before.clamp(0.0, 1.0);
+    let &mut (to, from) = fades
+        .entry(track)
+        .and_modify(|fade| {
+            if (fade.0 - target).abs() > 1e-9 {
+                *fade = (target, before);
+            }
+        })
+        .or_insert((target, before));
+    let span = to - from;
+    if span.abs() < 1e-9 {
+        return weight as f32;
+    }
+    let u = ((weight - from) / span).clamp(0.0, 1.0);
+    (from + span * u * u * (3.0 - 2.0 * u)) as f32
+}
+
 /// One animated thing being played.
 #[derive(Default)]
 struct Running {
@@ -381,6 +418,9 @@ struct Running {
     /// Where each track and Animation was after the last frame, in seconds,
     /// so a script's seek doesn't fire the events it jumps over.
     seen: HashMap<InstanceId, f64>,
+    /// Each fading track's fade: the weight it's going to and the one it
+    /// left, so the blend eases in and out of it (`eased_weight`).
+    fades: HashMap<InstanceId, (f64, f64)>,
     ragdoll: RagdollRun,
     /// Each IKControl's progress.
     ik: HashMap<InstanceId, ik_control::Run>,
@@ -2235,6 +2275,7 @@ impl Animators {
             return None;
         }
         let from = running.seen.get(&track).copied().unwrap_or(state.time);
+        let before = state.weight;
         let mut ended = false;
         if motion == Motion::Reduced {
             // It ends at once at the end it's going toward, or (looping)
@@ -2265,7 +2306,12 @@ impl Animators {
             state.weight = state.target_weight;
         }
         let time = state.time;
-        let weight = state.weight.clamp(0.0, 1.0) as f32;
+        let weight = eased_weight(
+            &mut running.fades,
+            track,
+            (before, state.weight),
+            state.target_weight,
+        );
         let lower_body = if state.lower_body.is_finite() {
             state.lower_body.clamp(0.0, 1.0) as f32
         } else {
@@ -3004,4 +3050,46 @@ fn in_step(
         );
     }
     Some(stepped)
+}
+
+#[cfg(test)]
+mod eased_fade_tests {
+    use super::*;
+
+    /// A track's blend eases out of the weight it had and into its target
+    /// (smoothstep), ending exactly there, and a fade that changes target
+    /// part way starts again from where it was.
+    #[test]
+    fn a_fade_eases_out_of_one_weight_and_into_the_next() {
+        let track = World::new().workspace();
+        let mut fades = HashMap::new();
+        let mut weight = 0.0;
+        let mut seen = Vec::new();
+        for _ in 0..10 {
+            let before = weight;
+            weight = f64::min(weight + 0.1, 1.0);
+            seen.push(eased_weight(&mut fades, track, (before, weight), 1.0));
+        }
+        assert!(seen[0] < 0.05, "it starts slowly: {seen:?}");
+        assert!((seen[4] - 0.5).abs() < 1e-6, "halfway at half: {seen:?}");
+        assert!(seen.windows(2).all(|w| w[1] >= w[0]));
+        assert_eq!(seen[9], 1.0);
+        assert!(fades.is_empty(), "a fade that's done is let go");
+        // Down to a light weight: from 1 to 0.45, ending on it.
+        let mut weight = 1.0;
+        let mut last = 1.0;
+        while weight > 0.45 {
+            let before = weight;
+            weight = f64::max(weight - 0.05, 0.45);
+            last = eased_weight(&mut fades, track, (before, weight), 0.45);
+        }
+        assert!((last - 0.45).abs() < 1e-6);
+        // Turned back part way: the new fade starts from the weight then.
+        let (before, weight) = (0.45, 0.55);
+        let a = eased_weight(&mut fades, track, (before, weight), 1.0);
+        assert!(
+            a > 0.45 && a < 0.55,
+            "eases out of 0.45, slower than the weight: {a}"
+        );
+    }
 }

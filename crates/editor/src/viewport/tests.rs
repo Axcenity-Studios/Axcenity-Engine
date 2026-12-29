@@ -1104,3 +1104,25 @@ fn key(key: egui::Key) -> egui::Event {
         modifiers: egui::Modifiers::NONE,
     }
 }
+
+#[test]
+fn a_character_put_out_of_sight_brings_the_camera_round_without_turning_it() {
+    let mut viewport = Viewport::new();
+    viewport.look_at(Vec3::new(0.0, 12.0, 24.0), Vec3::ZERO);
+    let forward = viewport.fly_camera().forward();
+    // Beside the focus: it shows, and the camera stays put.
+    let before = viewport.fly_camera().position;
+    viewport.keep_in_view(Vec3::new(1.0, 0.0, 0.0), 5.2);
+    assert_eq!(viewport.fly_camera().position, before);
+    // Far off to the side: the camera slides so it's in the middle.
+    let away = Vec3::new(40.0, 0.0, 0.0);
+    assert!(!viewport.shows(away, 5.2));
+    viewport.keep_in_view(away, 5.2);
+    assert!(viewport.shows(away, 5.2));
+    assert!((viewport.fly_camera().forward() - forward).length() < 1e-5);
+    assert!(
+        (viewport.focus().x - 40.0).abs() < 1e-3,
+        "{}",
+        viewport.focus()
+    );
+}

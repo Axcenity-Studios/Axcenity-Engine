@@ -34,7 +34,8 @@ impl EditorApp {
             || self.project.is_none()
             || !self.terrain_in_use()
             || self.terrain.target.is_none()
-            || self.floor_plan_editing().is_some());
+            || self.floor_plan_editing().is_some()
+            || self.transit_bar_shows());
         // As the bar comes up, or a terrain tool is picked, the rail and
         // ribbon go to World, the terrain's mode, so they don't say Build
         // while the terrain is shaped (2026-12-29 review). Only then: a

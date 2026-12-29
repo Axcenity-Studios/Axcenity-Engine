@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "editor"
+title = "Ceiling and wall lamps in the Lights menu and search"
+details = "World > Lights and search now list a Ceiling lamp and a Wall lamp beside Point Light. Each picks the floor plan you're looking at and its tool, so the next click hangs the lamp in a room or puts it on a wall. A light that lands on a house's roof offers to hang a ceiling lamp in a room instead."
+features = []
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"
