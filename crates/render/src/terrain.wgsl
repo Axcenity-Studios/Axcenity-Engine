@@ -720,8 +720,12 @@ fn field_colour(green: vec3<f32>, meadow: vec3<f32>, variation: f32, far: f32,
 // litter covers between its tufts (x); the share of the litter that's
 // straw outside the meadow's straw patches (y); and how much lighter the
 // litter, lying in the open, is than the grass from afar, which its
-// blades shade (z).
-const GRASS_LITTER: vec3<f32> = vec3<f32>(0.85, 0.18, 1.1);
+// blades shade (z): about as bright on average (its strokes' shades
+// average `LITTER_SHADES.w`). At 0.85 and 1.1 (until later on 2026-12-29)
+// the ground among the blades was a fifth darker than past them, with
+// more bare soil showing, and seen from a rise or a hilltop the meadow
+// round the camera was a darker olive than the field beyond it.
+const GRASS_LITTER: vec3<f32> = vec3<f32>(0.92, 0.18, 1.3);
 // How bright a field's dead straw is against its green from afar, and how
 // much of its dead blades show from afar (the living ones stand over
 // them).
