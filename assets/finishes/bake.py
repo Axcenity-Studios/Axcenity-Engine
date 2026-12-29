@@ -346,6 +346,41 @@ def awning_canvas(out: Path) -> None:
     save(packed(rough, 0.82, ao, 0.0), out / "awning_canvas_rough_ao.jpg")
 
 
+def cathedral_glass(out: Path) -> None:
+    """Rolled cathedral glass for leaded and stained lights, near white so
+    a piece's colour stains it: soft streaks along the roll, waving a
+    little, and broad clouding where the colour ran thicker; its surface
+    gently rippled and a little wavy over all, as rolled glass is, and
+    glossy. One copy is 0.7 m (the material files repeat it four times
+    across a part's 2.8 m `TileSize`, `crates/editor/src/app/glass_finishes.rs`),
+    so the ripples come out about 2 cm apart; the roll runs up the map."""
+    rng = np.random.default_rng(41)
+    yy, xx = np.mgrid[0:SIZE, 0:SIZE].astype(np.float32)
+    # Streaks: noise narrow across and long along, its lines bent by a
+    # broad wave so they aren't ruled straight.
+    sigma_x, sigma_y = 16.0 / 6.0, 320.0 / 6.0
+    f = np.fft.fftfreq(SIZE)
+    kernel = np.exp(-2.0 * np.pi**2 * ((sigma_y * f[:, None]) ** 2 + (sigma_x * f[None, :]) ** 2))
+    raw = np.real(np.fft.ifft2(np.fft.fft2(rng.standard_normal((SIZE, SIZE))) * kernel))
+    raw /= max(np.abs(raw).max(), 1e-6)
+    bend = noise(rng, 300.0) * 22.0
+    cols = (xx + bend).astype(int) % SIZE
+    streaks = raw[yy.astype(int), cols].astype(np.float32)
+    cloud = noise(rng, 170.0)
+    tone = 0.9 + 0.06 * streaks + 0.06 * cloud
+    color = np.stack([tone, tone, tone], axis=-1)
+    # Already sRGB: the tone is what the picture shows.
+    save(np.clip(color, 0, 1), out / "cathedral_glass_color.jpg")
+    # Ripples about 2 cm apart, and a broad waviness under them.
+    ripple = noise(rng, 36.0)
+    wave = noise(rng, 260.0)
+    height = 0.5 + 0.25 * ripple + 0.25 * wave
+    save(normals_of(height, 6.0), out / "cathedral_glass_normal.jpg")
+    rough = 0.07 + 0.02 * streaks
+    ao = np.ones_like(rough)
+    save(packed(rough, 0.07, ao, 0.0), out / "cathedral_glass_rough_ao.jpg")
+
+
 def tileable_draw(draw_one, background, scale: int = 2) -> Image.Image:
     """A pattern drawn at `scale` times size by `draw_one(draw, dx, dy)`
     nine times (shifted a map's width and height each way), so what
@@ -1585,6 +1620,7 @@ DRAWN = {
     "wood_shingles": lambda folder, out: shingles(out),
     "subway_tile": lambda folder, out: subway_tile(out),
     "awning_canvas": lambda folder, out: awning_canvas(out),
+    "cathedral_glass": lambda folder, out: cathedral_glass(out),
     "floral_wallpaper": lambda folder, out: floral_wallpaper(out),
     "geometric_wallpaper": lambda folder, out: geometric_wallpaper(out),
     "wainscoting": lambda folder, out: wainscoting(out),

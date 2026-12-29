@@ -80,7 +80,8 @@ impl HostIo for App {
             motion.look_dy = 0.0;
             motion.zoom = 0.0;
         }
-        self.network.set_running(motion.run);
+        self.network
+            .set_running(motion.run || self.sim.characters.active_run_sliding());
         motion
     }
 

@@ -1308,7 +1308,9 @@ impl HostIo for PlayHost<'_> {
             motion.look_dy = 0.0;
             motion.zoom = 0.0;
         }
-        session.network.set_running(motion.run);
+        session
+            .network
+            .set_running(motion.run || session.sim.characters.active_run_sliding());
         motion
     }
 

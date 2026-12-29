@@ -148,6 +148,7 @@ impl AgingScopes {
                 damp_height: aging.damp_height as f32,
                 seed: aging.seed as f32,
                 wood_under: aging.under == Underlayer::Wood,
+                grain: None,
             })
         };
         let aging = aging_of(&own, scope.ground);
@@ -180,17 +181,42 @@ impl AgingScopes {
                 layers.aging = layered.clone();
                 continue;
             }
-            item.material.aging = aging;
+            item.material.aging = aging.map(|aging| Aging {
+                grain: aging.wood_under.then(|| grain_of(instance, item)).flatten(),
+                ..aging
+            });
         }
     }
+}
+
+/// The way a wooden piece's grain runs: along its longest side (a picket
+/// up, a rail along the fence), in the world as its item is placed, as
+/// long as half that side.
+fn grain_of(instance: &Instance, item: &DrawItem) -> Option<[f32; 3]> {
+    let Some(Value::Vector3(size)) = instance.property("Size") else {
+        return None;
+    };
+    let sides = [size.x, size.y, size.z];
+    let longest = (0..3).max_by(|&a, &b| sides[a].total_cmp(&sides[b]))?;
+    let way = item.transform.col(longest).truncate().normalize_or_zero();
+    (way != Vec3::ZERO).then(|| (way * 0.5 * sides[longest]).to_array())
 }
 
 /// What a part takes of a Weathering: by its Material; for a MeshPart left
 /// at Plastic, by the built-in Material its model's pieces all name
 /// (`made_of`: a roof covering's ridge tiles age as the tiles beside them),
 /// else a little of everything (its model's own materials could be
-/// anything).
+/// anything). Its `UnderPaint` attribute, if any, says what shows where
+/// its paint peels (`weathering::UNDER_PAINT`: a painted fence's wood).
 fn takes_of(instance: &Instance, made_of: Option<Material>) -> Takes {
+    let takes = takes_by_material(instance, made_of);
+    match Underlayer::named_on(instance) {
+        Some(under) => Takes { under, ..takes },
+        None => takes,
+    }
+}
+
+fn takes_by_material(instance: &Instance, made_of: Option<Material>) -> Takes {
     let material = instance
         .property("Material")
         .and_then(Value::as_material)

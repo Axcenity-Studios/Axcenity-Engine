@@ -35,6 +35,7 @@ mod canopies;
 mod chimneys;
 mod cladding;
 mod door_details;
+mod fixture_shapes;
 mod drawn_roofs;
 mod fences;
 mod finish;
@@ -68,6 +69,7 @@ mod sweeps;
 mod trims;
 mod undersides;
 mod vents;
+mod wall_fixtures;
 mod wall_sides;
 pub use brackets::Brackets;
 pub use canopies::{AWNING_CANVAS, Canopy, CanopyStyle, Valance};
@@ -91,6 +93,7 @@ pub use openings::free_shape::{FreeShape, ShapePoint};
 #[cfg(test)]
 pub(crate) use openings::shaped::leftover as openings_shaped_leftover;
 pub use openings::door_styles::DoorStyle;
+pub use openings::grilles::{Grille, LEADED_GLASS, STAINED_GLASS, StainedPattern};
 pub use openings::surrounds::{Band, Head as OpeningHead, Sill as OpeningSill, Surround};
 pub use openings::{PRESETS, Preset, Swing, aperture, inside_side, opening_blocks, swings};
 pub use porches::{
@@ -124,6 +127,7 @@ pub use styles::{LIBRARY_FOLDER, STYLES, Style};
 pub use trims::{FORMAT as TRIM_FORMAT, TrimSheet, role_of, trim_model};
 pub use undersides::{Underside, first_above};
 pub use vents::{GableVent, RoofVents, SoffitVents, vent_blocks};
+pub use wall_fixtures::{FixtureKind, WallFixture, fixture_blocks};
 pub(crate) use wall_sides::relief_drawn_within;
 pub use wall_sides::{
     Finish as WallFinish, Relief as WallRelief, Side as WallSide, WAINSCOT_HEIGHT, inside_finish,
@@ -453,6 +457,10 @@ pub struct Opening {
     /// How a door's leaves are made when they aren't glazed
     /// (`DoorStyle`).
     pub door_style: DoorStyle,
+    /// How its glass is divided (`Grille`), and a stained grille's
+    /// pattern (`StainedPattern`).
+    pub grille: Grille,
+    pub stained: StainedPattern,
 }
 
 /// Where an opening ends up in its wall: units along it from its `Start`
@@ -524,6 +532,8 @@ pub struct Plan {
     pub skylights: Vec<Skylight>,
     /// Its PlanChimneys.
     pub chimneys: Vec<Chimney>,
+    /// Its PlanFixtures, on its walls outside.
+    pub fixtures: Vec<WallFixture>,
     pub porches: Vec<Porch>,
     /// The stairwells the level below's stairs need in this plan's
     /// floors, on this plan (anticlockwise), when it's a level above:
@@ -690,6 +700,7 @@ impl Plan {
         let mut beams = Vec::new();
         let mut skylights = Vec::new();
         let mut chimneys = Vec::new();
+        let mut fixtures = Vec::new();
         let mut porches = Vec::new();
         let mut by_hand = roof_edges::ByHand::default();
         for &child in instance.children() {
@@ -783,6 +794,8 @@ impl Plan {
                     sill_style: openings::surrounds::Sill::of(item.property("SillStyle")),
                     canopy: Canopy::of(item),
                     door_style: DoorStyle::of(item.property("DoorStyle")),
+                    grille: Grille::of(item.property("Grille")),
+                    stained: StainedPattern::of(item.property("StainedPattern")),
                 }),
                 ClassName::PlanRoom => rooms.push(Room {
                     id: child,
@@ -910,6 +923,18 @@ impl Plan {
                     pots: chimney_pots(item),
                     cap: matches!(item.property("Cap"), Some(Value::Bool(true))),
                     model: path(item, "Model"),
+                }),
+                ClassName::PlanFixture => fixtures.push(WallFixture {
+                    id: child,
+                    wall: match item.property("Wall") {
+                        Some(Value::Instance(wall)) => *wall,
+                        _ => None,
+                    },
+                    kind: FixtureKind::of(item.property("Kind")),
+                    offset: number(item, "Offset", 8.0),
+                    height: number(item, "Height", 0.0).clamp(0.0, 1000.0),
+                    color: color(item, "Color", Color3::new(0.74, 0.75, 0.74)),
+                    flip: flag(item, "Flip", false),
                 }),
                 ClassName::PlanPorch => porches.push(Porch {
                     id: child,
@@ -1057,6 +1082,7 @@ impl Plan {
             beams,
             skylights,
             chimneys,
+            fixtures,
             porches,
             wells_below: Vec::new(),
             guards_below: Vec::new(),

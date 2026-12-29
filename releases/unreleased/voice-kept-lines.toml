@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "editor"
+title = "Character Studio keeps the voice's lines to play again"
+details = "Every line the voice makes in Character Studio's Speak a line is kept while the character is open (the last eight): pick one to play it again in the expression it was said in, without the voice making it again, and to save it with Save line."
+features = ["editor.voices"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

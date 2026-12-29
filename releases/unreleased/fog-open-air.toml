@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "renderer"
+title = "Outdoor fog no longer fills sealed tunnels and stations"
+details = "An Atmosphere's fog and distance haze filled closed spaces as thickly as outdoors, so a sealed underground station glowed blue-white and its far end faded away. Fog now fades out where the sky can't reach, and thins in smoothly from a tunnel's mouth. A Fog Volume placed inside still fills it with mist."
+features = ["renderer.weather"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "unknown"

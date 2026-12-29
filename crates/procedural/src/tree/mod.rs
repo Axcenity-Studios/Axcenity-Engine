@@ -40,7 +40,7 @@ pub use skeleton::{Skeleton, Stem};
 
 /// Bump when the same recipe and variant would give a different mesh, so
 /// anything kept from an older one (a cooked model) is made again.
-pub const TREE_GENERATOR_VERSION: u32 = 42;
+pub const TREE_GENERATOR_VERSION: u32 = 47;
 
 /// The sway a generated tree's bark is given ([`ModelMaterial::sway`]): a
 /// built-in tree's (`scene/src/foliage.rs`).
@@ -146,13 +146,15 @@ pub fn generate(recipe: &TreeRecipe, variant: u32) -> Tree {
         mesher::split_upper(recipe, height, level);
     }
     for (index, level) in levels.iter_mut().enumerate() {
-        let (budget, keep, shell) = match index {
-            0 => (recipe.mesh.triangles, 1.0, 0.0),
+        let (budget, keep, shell, growth) = match index {
+            0 => (recipe.mesh.triangles, 1.0, 0.0, 0.0),
             _ => recipe
                 .mesh
                 .lods
                 .get(index - 1)
-                .map_or((0, 0.0, 0.0), |lod| (lod.triangles, lod.leaves, lod.shell)),
+                .map_or((0, 0.0, 0.0, 0.0), |lod| {
+                    (lod.triangles, lod.leaves, lod.shell, lod.growth)
+                }),
         };
         // A palm's fronds, simpler on each copy (as many leaflets as its
         // leaves' share).
@@ -166,7 +168,7 @@ pub fn generate(recipe: &TreeRecipe, variant: u32) -> Tree {
         let copy = if index == 0 {
             leaves::CopyLeaves::full(room)
         } else {
-            leaves::CopyLeaves::copy(keep, shell, false, room)
+            leaves::CopyLeaves::copy(keep, shell, false, room).growing(growth)
         };
         level.leaves = leaves::mesh(recipe, &clusters, &crown, copy);
     }
