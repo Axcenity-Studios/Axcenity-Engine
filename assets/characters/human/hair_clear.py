@@ -22,8 +22,11 @@ skin's triangles, and
     python -I hair_clear.py <file.glb>... [--no-clear]
 
 `--no-clear` (glasses) leaves the rest corners where they are, and only
-only what lies within `GLASSES_REACH` of the skin follows (the arms and
-the nose pads). Then
+the arms follow, where they lie within `GLASSES_REACH` of the skin: from
+`ARMS_FROM` behind the front, wholly from twice that. The front (rims,
+bridge, pads) keeps its own shapes, as one piece: following the cheeks
+and nose under it corner by corner broke the rims up on faces the
+sliders change. Then
 `hair_strands.py --only <key>` for hair (the strands follow the cards) and
 `shipped_versions.py`. Writes the shapes in 16 bits (`pack_shapes.py`)
 and marks each file (`extras.axcenity_hair_clear`), so a second run
@@ -54,6 +57,8 @@ CLEAR, FOLLOW, REACH = 0.0015, 0.006, 0.02
 #: Glasses: only what lies near the skin, the arms by the head and the
 #: pads on the nose (the frame's front stands off the face).
 GLASSES_FOLLOW, GLASSES_REACH = 0.003, 0.008
+#: Glasses: how far behind the frame's front the arms start following.
+ARMS_FROM = 0.02
 #: The head: the skin above this height (metres, the rest body's).
 HEAD_FROM = 1.35
 #: Skin corners whose triangles are tried for each item corner.
@@ -142,7 +147,7 @@ def barycentric_closest(p, a, b, c):
     return out
 
 
-def cleared(path, head, clear=True, follow=FOLLOW, reach=REACH):
+def cleared(path, head, clear=True, follow=FOLLOW, reach=REACH, arms_only=False):
     """The file's corners kept off the skin; a report, or None if it was
     done already."""
     body, places, normals, triangles, shapes = head
@@ -175,6 +180,9 @@ def cleared(path, head, clear=True, follow=FOLLOW, reach=REACH):
                     pushed += int((moved > 0).sum())
                     most = max(most, float(moved.max()) * 1000.0)
             share = np.clip((reach - np.maximum(signed, 0.0)) / (reach - follow), 0.0, 1.0) * near
+            if arms_only:
+                behind = points[:, 2].max() - points[:, 2]
+                share = share * np.clip((behind - ARMS_FROM) / ARMS_FROM, 0.0, 1.0)
             followed = max(followed, int((share > 0).sum()))
             for k, name in enumerate(names):
                 if name not in shapes or k >= len(primitive.get("targets", [])):
@@ -201,7 +209,7 @@ def main():
     args = parser.parse_args()
     head = body_head()
     for path in args.files:
-        done = cleared(path, head, clear=False, follow=GLASSES_FOLLOW, reach=GLASSES_REACH) if args.no_clear \
+        done = cleared(path, head, clear=False, follow=GLASSES_FOLLOW, reach=GLASSES_REACH, arms_only=True) if args.no_clear \
             else cleared(path, head)
         print(f"hair_clear: {path}:", "left alone" if done is None
               else f"{done[0]} corners out, most {done[1]} mm; {done[2]} corners follow the skin")
