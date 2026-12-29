@@ -847,11 +847,13 @@ pub fn foliage_forms(data: &TerrainData, size: Vec3, assets: &Assets) -> Vec<(Po
 pub enum FoliagePiece {
     /// The whole plant (a bush, a prop, a tree with no bare trunk).
     Whole,
-    /// A tree's trunk, up to where its leaves start.
-    Trunk,
+    /// A tree's trunk, up to where its leaves start; whether the tree keeps
+    /// its leaves all year (`Model::keeps_leaves`).
+    Trunk { keeps_leaves: bool },
     /// A tree's crown: its whole hull, for queries only (rain and snow
-    /// partly sheltered under it), never simulated.
-    Crown,
+    /// partly sheltered under it), never simulated; whether it keeps its
+    /// leaves all year.
+    Crown { keeps_leaves: bool },
 }
 
 /// [`foliage_forms`], each marked with what it is; with `crowns`, each
@@ -891,11 +893,12 @@ pub fn foliage_pieces(
                 let form_size = (native * scale).abs().max(Vec3::splat(MIN_SIZE));
                 let center = Vec3::new(0.0, form_size.y * 0.5, 0.0);
                 let trunk = model.as_deref().and_then(trunk_of);
+                let keeps_leaves = model.as_deref().is_none_or(Model::keeps_leaves);
                 if tree_only {
                     if let Some(trunk) = trunk {
                         let (pose, form, form_size) =
                             crown_only(ground, yaw, &trunk, scale, form_size);
-                        forms.push((pose, form, form_size, FoliagePiece::Crown));
+                        forms.push((pose, form, form_size, FoliagePiece::Crown { keeps_leaves }));
                     }
                     continue;
                 }
@@ -913,14 +916,14 @@ pub fn foliage_pieces(
                         Pose::from_parts(ground + yaw * middle, yaw * stand),
                         Form::Primitive(PartType::Cylinder),
                         Vec3::new(height, across, across),
-                        FoliagePiece::Trunk,
+                        FoliagePiece::Trunk { keeps_leaves },
                     ));
                     if crowns {
                         forms.push((
                             Pose::from_parts(ground + yaw * center, yaw),
                             Form::Mesh(model, Fidelity::Hull),
                             form_size,
-                            FoliagePiece::Crown,
+                            FoliagePiece::Crown { keeps_leaves },
                         ));
                     }
                     continue;

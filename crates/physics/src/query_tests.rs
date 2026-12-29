@@ -583,7 +583,7 @@ fn a_hit_on_leaves_says_so() {
         (crown.position.y - 11.0).abs() < 1e-3
             && crown
                 .plant
-                .is_some_and(|foot| (foot.y - 5.0).abs() < 1e-3 && foot.x.abs() < 1e-3),
+                .is_some_and(|plant| (plant.foot.y - 5.0).abs() < 1e-3 && plant.foot.x.abs() < 1e-3),
         "{crown:?}"
     );
     let top = hits[1].unwrap();

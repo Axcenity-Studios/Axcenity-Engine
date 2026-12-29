@@ -28,6 +28,21 @@ pub const SLEET_SNOW: f32 = 0.45;
 /// `CanopySnowShare`): lighting.wgsl's `CANOPY_KEEPS.y` keeps 0.65 off.
 pub const DEFAULT_SNOW_SHARES: [f32; 2] = [1.0, 0.35];
 
+/// A plant's crown that a ray landed on (physics' `RayHit::plant`, scene's
+/// `SurfaceHit::plant`): rain and snow fall partly through it, so it's no
+/// whole roof to what's under it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Plant {
+    /// Where it stands: the middle of the bottom of its box, the foot of its
+    /// trunk (snow drifts against it).
+    pub foot: Vector3,
+    /// Whether it keeps its leaves all year (a pine's needles, or leaves the
+    /// Season doesn't drop: only a tree with foliage data drops them), so
+    /// it catches the snow in winter as in summer. A crown that drops them
+    /// catches less as the Season leaves it bare (scene's weather field).
+    pub keeps_leaves: bool,
+}
+
 /// What a world's Weather asks for, each from 0 to 1 but the thickness
 /// (units, 0 to 2) and the transition (seconds). Without a Weather, or
 /// with it switched off, it's dry and bare.

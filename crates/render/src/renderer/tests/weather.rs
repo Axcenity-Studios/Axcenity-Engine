@@ -703,16 +703,22 @@ fn rain_puddles_stand_however_far_off_the_camera_is() {
 /// A dark floor seen straight down, 16 units across, under snow, with a
 /// weather field whose cells west of x = 0 are under a whole canopy (the
 /// field's channel 1 at `CANOPY_CODE`) and east of it open.
+/// The snow is 0.15 deep, a light snow the crowns hold up whole.
 fn floor_half_under_a_crown(renderer: &mut TextureRenderer, snow: f32) -> Vec<u8> {
-    floor_half_under_a_crown_with(renderer, snow, crate::DEFAULT_SNOW_SHARES)
+    floor_half_under_a_crown_with(renderer, snow, crate::DEFAULT_SNOW_SHARES, 0.15)
 }
 
 /// [`floor_half_under_a_crown`] with the snow's shares in the open and
-/// under a whole canopy (`Weather::snow_shares`).
+/// under a whole canopy (`Weather::snow_shares`), `snow_thickness` deep.
+/// The floor's top rises as a slab, which under a crown lies in patches as
+/// on the ground beside it (`snow_cap_cover`). From 2026-12-14 to 12-26 a
+/// slab was snow all over wherever it had risen, crown or not, and this
+/// floor was white under the crown in a 0.3 snow.
 fn floor_half_under_a_crown_with(
     renderer: &mut TextureRenderer,
     snow: f32,
     snow_shares: [f32; 2],
+    snow_thickness: f32,
 ) -> Vec<u8> {
     let mut list = list_of(vec![DrawItem {
         transform: Mat4::from_scale_rotation_translation(
@@ -737,11 +743,7 @@ fn floor_half_under_a_crown_with(
     list.weather = Weather {
         wetness: 0.0,
         snow,
-        // A thin layer, which lies on a part in patches as on the ground:
-        // a deeper one lifts the part's top as a slab, which is snow all
-        // over, thinner where the share is less (`snow_cap_cover`, since
-        // 2026-12-14), so a 0.3 layer covered all of it under the crown.
-        snow_thickness: 0.1,
+        snow_thickness,
         snow_shares,
         ..Weather::default()
     };
@@ -772,7 +774,9 @@ fn snow_under_a_crown_lies_in_patches_and_not_as_a_grey_coat() {
     };
     let mut renderer = TextureRenderer::new(&device, &queue, SIZE, SIZE);
     let bare_pixels = floor_half_under_a_crown(&mut renderer, 0.0);
-    let pixels = floor_half_under_a_crown(&mut renderer, 1.0);
+    let shares = crate::DEFAULT_SNOW_SHARES;
+    let light = floor_half_under_a_crown_with(&mut renderer, 1.0, shares, 0.15);
+    let deep = floor_half_under_a_crown_with(&mut renderer, 1.0, shares, 1.0);
     // Each half's pixels, a few columns clear of the line between them.
     let side = SIZE as usize;
     let half = |pixels: &[u8], west: bool| -> Vec<u32> {
@@ -788,8 +792,7 @@ fn snow_under_a_crown_lies_in_patches_and_not_as_a_grey_coat() {
             .map(|i| brightness(pixels[i * 4..][..4].try_into().unwrap()))
             .collect()
     };
-    let (west, east) = (half(&pixels, true), half(&pixels, false));
-    let snow = median(east.clone());
+    let snow = median(half(&light, false));
     let bare = median(half(&bare_pixels, true));
     assert!(
         snow > bare + 300,
@@ -802,16 +805,26 @@ fn snow_under_a_crown_lies_in_patches_and_not_as_a_grey_coat() {
         let (low, high) = (bare + (snow - bare) / 4, snow - (snow - bare) / 4);
         values.iter().filter(|&&b| b > low && b < high).count() as f32 / values.len() as f32
     };
-    // Under the crown some of the ground is snowy and some bare: about the
-    // share of the snow a whole canopy leaves (0.35), in patches.
-    let under = snowy(&west);
-    assert!(snowy(&east) > 0.95);
+    assert!(snowy(&half(&light, false)) > 0.95);
+    // In a light snow, which the crowns hold up, some of the floor under
+    // them is snowy and some bare: about the share of the snow a whole
+    // canopy leaves (0.35), in patches. In a deep one most of what falls
+    // comes through (`CROWNS_HOLD`), so it's nearly closed over.
+    let (under_light, under_deep) = (snowy(&half(&light, true)), snowy(&half(&deep, true)));
+    eprintln!("under the crown: {under_light} snowy in a light snow, {under_deep} in a deep one");
     assert!(
-        under > 0.1 && under < 0.65,
-        "under the crown {under} is snowy"
+        under_light > 0.1 && under_light < 0.6,
+        "under the crown {under_light} is snowy in a light snow"
+    );
+    assert!(
+        under_deep > 0.75 && under_deep > under_light + 0.3,
+        "under the crown {under_deep} is snowy in a deep snow ({under_light} in a light one)"
     );
     // Patches, whole or none: few pixels are the grey of a thin coat.
-    assert!(grey(&west) < 0.3, "{} of it is grey", grey(&west));
+    for (name, pixels) in [("light", &light), ("deep", &deep)] {
+        let grey = grey(&half(pixels, true));
+        assert!(grey < 0.3, "{grey} of it is grey in the {name} snow");
+    }
 }
 
 /// A Climate's spring: the sun has melted the open's snow while the
@@ -826,7 +839,7 @@ fn a_climates_shade_keeps_its_snow_after_the_open_has_melted() {
     };
     let mut renderer = TextureRenderer::new(&device, &queue, SIZE, SIZE);
     let bare = floor_half_under_a_crown(&mut renderer, 0.0);
-    let spring = floor_half_under_a_crown_with(&mut renderer, 1.0, [0.0, 1.0]);
+    let spring = floor_half_under_a_crown_with(&mut renderer, 1.0, [0.0, 1.0], 0.15);
     let side = SIZE as usize;
     let half = |pixels: &[u8], west: bool| -> u32 {
         median(
@@ -1111,10 +1124,11 @@ fn bare_ground_under_a_crown_in_snow_is_mud_and_dead_leaves() {
 }
 
 /// Under crowns that have dropped their leaves, the snow lies on the floor
-/// nearly as in the open (`BARE_CROWN_KEEPS`): most of it as white as the
-/// open snow, where under the same crowns in leaf most is bare mud. Paul's
-/// Overgrown Street (2026-12-07) had a forest floor two thirds brown under
-/// winter trees.
+/// nearly as in the open: most of it as white as the open snow, where under
+/// the same crowns in leaf most is bare mud. Paul's Overgrown Street
+/// (2026-12-07) had a forest floor two thirds brown under winter trees. The
+/// field gives a bare crown `BARE_CROWN_KEEPS` of its canopy (scene's
+/// `crowns_leafy`); the Season itself changes nothing here.
 #[test]
 fn bare_crowns_leave_the_floor_under_them_mostly_snow() {
     let Some((device, queue)) = test_device() else {
@@ -1124,7 +1138,9 @@ fn bare_crowns_leave_the_floor_under_them_mostly_snow() {
     let mut list = terrain_ground_with(|x| [0.0, if x < 0.0 { 0.45 } else { 0.0 }, 0.0, 0.0]);
     list.weather = Weather {
         snow: 1.0,
-        snow_thickness: 0.3,
+        // A light snow, which crowns in leaf hold up (a deeper one falls
+        // partly through them, `CROWNS_HOLD`).
+        snow_thickness: crate::renderer::lighting::CROWNS_HOLD,
         ..Weather::default()
     };
     let mut renderer = TextureRenderer::new(&device, &queue, SIZE, SIZE);
@@ -1151,6 +1167,10 @@ fn bare_crowns_leave_the_floor_under_them_mostly_snow() {
         under.iter().filter(|&&b| b * 10 >= open * 9).count() as f32 / under.len() as f32
     };
     let in_leaf = white_under_crown(&list);
+    let weather = list.weather;
+    let bare = 0.45 * crate::BARE_CROWN_KEEPS;
+    let mut list = terrain_ground_with(|x| [0.0, if x < 0.0 { bare } else { 0.0 }, 0.0, 0.0]);
+    list.weather = weather;
     list.season.bare = 1.0;
     let leafless = white_under_crown(&list);
     assert!(

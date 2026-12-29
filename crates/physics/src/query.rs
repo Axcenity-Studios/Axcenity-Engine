@@ -6,6 +6,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, LazyLock, Mutex};
 
 use axcenity_assets::Assets;
+use axcenity_core::weather::Plant;
 use axcenity_core::{CFrame, ClassName, Instance, InstanceId, TerrainData, Value, Vector3, World};
 use rapier3d::glamx::{Quat, Vec3};
 use rapier3d::math::Pose;
@@ -33,7 +34,8 @@ pub struct RayHit {
     /// `Model::has_leaves`): the middle of the bottom of its box, the foot
     /// of its trunk. Rain and snow fall partly through a crown, so it's no
     /// whole roof to what's under it, and snow drifts against its trunk.
-    pub plant: Option<Vector3>,
+    /// It says too whether it keeps its leaves all year.
+    pub plant: Option<Plant>,
 }
 
 /// Marks a Terrain's colliding plant with leaves among the query colliders
@@ -48,20 +50,35 @@ const TRUNK_MARK: u128 = (1 << 127) | 1;
 /// weather's [`surface_hits`]), so it shelters what's under it from rain and
 /// snow but stops no one walking under it and no camera.
 const CROWN_MARK: u128 = (1 << 127) | 2;
+/// Added to a Terrain's plant's mark ([`LEAVES_MARK`], [`TRUNK_MARK`],
+/// [`CROWN_MARK`]) when it keeps its leaves all year
+/// (`Model::keeps_leaves`).
+const KEEPS_LEAVES_MARK: u128 = 1 << 126;
+
+/// A Terrain's plant's mark without [`KEEPS_LEAVES_MARK`].
+fn plant_mark(collider: &Collider) -> u128 {
+    collider.user_data & !KEEPS_LEAVES_MARK
+}
 
 /// Where `collider`, found for `state`, stands if it's a plant's crown (a
 /// MeshPart's model with leaves, or a Terrain's plant marked
-/// [`LEAVES_MARK`]): the middle of the bottom of its box.
-pub(crate) fn leafy(state: &PartState, collider: &Collider) -> Option<Vector3> {
-    let plant = match &state.shape {
-        Form::Mesh(Some(model), _) => model.has_leaves(),
-        Form::Terrain(_) => [LEAVES_MARK, TRUNK_MARK, CROWN_MARK].contains(&collider.user_data),
-        _ => false,
+/// [`LEAVES_MARK`]): the middle of the bottom of its box, and whether it
+/// keeps its leaves all year.
+pub(crate) fn leafy(state: &PartState, collider: &Collider) -> Option<Plant> {
+    let keeps_leaves = match &state.shape {
+        Form::Mesh(Some(model), _) if model.has_leaves() => model.keeps_leaves(),
+        Form::Terrain(_)
+            if [LEAVES_MARK, TRUNK_MARK, CROWN_MARK].contains(&plant_mark(collider)) =>
+        {
+            collider.user_data & KEEPS_LEAVES_MARK != 0
+        }
+        _ => return None,
     };
-    plant.then(|| {
-        let aabb = collider.compute_aabb();
-        let middle = aabb.center();
-        Vector3::new(middle.x, aabb.mins.y, middle.z)
+    let aabb = collider.compute_aabb();
+    let middle = aabb.center();
+    Some(Plant {
+        foot: Vector3::new(middle.x, aabb.mins.y, middle.z),
+        keeps_leaves,
     })
 }
 
@@ -329,20 +346,21 @@ fn terrain_colliders(
         .map(|(pose, form, form_size, piece)| {
             let mut collider = shapes::collider(&form, form_size);
             collider.set_position(pose * *collider.position());
+            let keeps = |keeps_leaves: bool| if keeps_leaves { KEEPS_LEAVES_MARK } else { 0 };
             collider.user_data = match piece {
-                shapes::FoliagePiece::Trunk => TRUNK_MARK,
-                shapes::FoliagePiece::Crown => CROWN_MARK,
-                shapes::FoliagePiece::Whole
-                    if matches!(&form, Form::Mesh(Some(model), _) if model.has_leaves()) =>
-                {
-                    LEAVES_MARK
-                }
-                shapes::FoliagePiece::Whole => 0,
+                shapes::FoliagePiece::Trunk { keeps_leaves } => TRUNK_MARK | keeps(keeps_leaves),
+                shapes::FoliagePiece::Crown { keeps_leaves } => CROWN_MARK | keeps(keeps_leaves),
+                shapes::FoliagePiece::Whole => match &form {
+                    Form::Mesh(Some(model), _) if model.has_leaves() => {
+                        LEAVES_MARK | keeps(model.keeps_leaves())
+                    }
+                    _ => 0,
+                },
             };
             let aabb = collider.compute_aabb();
             (aabb.center(), aabb.half_extents().length(), collider)
         })
-        .partition(|(_, _, collider)| collider.user_data == CROWN_MARK);
+        .partition(|(_, _, collider)| plant_mark(collider) == CROWN_MARK);
     let colliders = Arc::new(TerrainColliders {
         uid,
         revision,
@@ -958,7 +976,7 @@ pub fn surface_hits(
                 distance: found.time_of_impact,
                 // A tree's crown shelters from the weather but stops
                 // nothing: particles colliding with surfaces pass it.
-                can_collide: collider.user_data != CROWN_MARK,
+                can_collide: plant_mark(collider) != CROWN_MARK,
                 plant: *plant,
             });
         }

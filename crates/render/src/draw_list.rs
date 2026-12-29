@@ -1725,6 +1725,15 @@ pub struct Season {
     pub litter_fresh: f32,
 }
 
+/// How much of what a crown in leaf catches (snow, rain, the sky's light)
+/// a bare one still does: its branches and twigs. Leafless woods hold
+/// nearly all the snow on their floor; with the leafy crowns' share under
+/// every tree in winter, Paul's Overgrown Street (2026-12-07) showed a
+/// forest floor two thirds brown mud and leaves under trees that had
+/// dropped theirs. Scene's weather field thins the crowns of trees that
+/// drop their leaves by it, as bare as the [`Season`] leaves them.
+pub const BARE_CROWN_KEEPS: f32 = 0.2;
+
 /// Deep winter, which lying snow takes a [`Season`] toward: every
 /// deciduous cluster turned, all but a few fallen, low plants dry.
 const WINTER: [f32; 4] = [1.0, 0.95, 0.75, 0.0];

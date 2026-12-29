@@ -379,7 +379,10 @@ fn colliding_particles_pass_through_a_crown_that_only_shelters() {
                 (from.y >= 5.0 && to.y < 5.0).then(|| SurfaceHit {
                     position: Vector3::new(from.x, 5.0, from.z),
                     normal: Vector3::new(0.0, 1.0, 0.0),
-                    plant: Some(Vector3::new(0.0, 0.0, 0.0)),
+                    plant: Some(axcenity_core::weather::Plant {
+                        foot: Vector3::new(0.0, 0.0, 0.0),
+                        keeps_leaves: false,
+                    }),
                     crown: true,
                     part: None,
                 })

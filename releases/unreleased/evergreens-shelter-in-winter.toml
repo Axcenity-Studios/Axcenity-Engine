@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "renderer"
+title = "Pines and spruces keep the snow off the ground under them in winter"
+details = "In winter every tree counted as bare for the snow, so the ground and decks under a pine or spruce were covered as deeply as the open. Now trees that keep their leaves all year shelter the ground in winter as in summer, while bare oaks and maples let most of the snow through. The rain and the shade under a bare tree now thin out the same way."
+features = []
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

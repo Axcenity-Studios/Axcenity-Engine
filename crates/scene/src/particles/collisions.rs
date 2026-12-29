@@ -46,8 +46,9 @@ pub struct SurfaceHit {
     /// crown (physics' `RayHit::plant`): rain and snow fall partly through
     /// it, so it's no whole roof to the ground under it (the weather's
     /// sky-visibility rays pass on through it), and snow drifts against its
-    /// trunk.
-    pub plant: Option<Vector3>,
+    /// trunk. It says too whether it keeps its leaves all year (a pine's
+    /// crown catches the snow in winter, a bare oak's lets most through).
+    pub plant: Option<axcenity_core::weather::Plant>,
     /// Whether it's a plant's crown that stops nothing but the weather
     /// (physics' query-only crowns, which it reports as not colliding):
     /// rain, snow and the sky's light are kept off what's under it, and
