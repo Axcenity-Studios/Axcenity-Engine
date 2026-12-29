@@ -288,9 +288,9 @@
    "pack": null,
    "slot": "beard",
    "made_from": "the body's skin",
-   "faces": 1316,
-   "shapes": 247,
-   "covered_texels": 253658
+   "faces": 1428,
+   "shapes": 248,
+   "covered_texels": 278753
   },
   {
    "id": "axcenity/moustache",
@@ -304,7 +304,7 @@
    "made_from": "the body's skin",
    "faces": 202,
    "shapes": 135,
-   "covered_texels": 52297
+   "covered_texels": 59528
   }
  ],
  "left_out": []
