@@ -809,3 +809,157 @@ fn hello_spawn_draws_the_leaderboard_over_the_game() {
     let (panel, sky) = (brightness(width - 24, 24), brightness(width - 6, 24));
     assert!(panel + 150 < sky, "panel {panel}, sky {sky}");
 }
+
+/// A Terrain like a new project's (512 wide, 128 tall, the middle of its
+/// bottom at `y`), its flat ground at 0.3 of its height, with a round
+/// hill `rise` (of its height) higher over the origin.
+fn hill(world: &mut World, y: f32, rise: f32) -> InstanceId {
+    let workspace = world.workspace();
+    let terrain = make(
+        world,
+        ClassName::Terrain,
+        "Terrain",
+        workspace,
+        vec![
+            ("Position", v(0.0, y, 0.0)),
+            ("Size", v(512.0, 128.0, 512.0)),
+        ],
+    );
+    // Samples are 8 units apart, the middle one on the origin: the hill
+    // is about 40 units across.
+    const SAMPLES: usize = 65;
+    let mut data = axcenity_core::TerrainData::flat(SAMPLES, SAMPLES, 0.3).unwrap();
+    let rect = data.bounds();
+    for (index, height) in data.heights_mut_in(rect).iter_mut().enumerate() {
+        let (x, z) = (
+            (index % SAMPLES) as f32 - 32.0,
+            (index / SAMPLES) as f32 - 32.0,
+        );
+        *height = 0.3 + rise * (-(x * x + z * z) / 6.0).exp();
+    }
+    assert!(world.set_terrain(terrain, std::sync::Arc::new(data)));
+    terrain
+}
+
+/// The ground's height at the origin of a [`hill`] at `y`: the middle
+/// sample's height, of the Terrain's 128.
+fn ground_at_origin(y: f32, rise: f32) -> f32 {
+    y + (0.3 + rise) * 128.0
+}
+
+/// The Health of the player's character.
+fn health(game: &Game) -> f64 {
+    let character = game.character().expect("the player has a character");
+    let health = child_of_class(&game.world, character, ClassName::Health).unwrap();
+    game.world
+        .get(health)
+        .unwrap()
+        .property("Health")
+        .and_then(Value::as_number)
+        .unwrap()
+}
+
+/// Moves the player's character down by `drop` units.
+fn drop_character(game: &mut Game, drop: f32) {
+    let character = game.character().unwrap();
+    for part in axcenity_character::body_parts(&game.world, character) {
+        let at = vector(&game.world, part, "Position");
+        game.world
+            .set_property(part, "Position", v(at.x, at.y - drop, at.z))
+            .unwrap();
+    }
+}
+
+#[test]
+fn with_only_terrain_and_no_spawn_point_the_character_stands_on_its_ground_and_stays() {
+    // A new project with its base plate taken away and Terrain in its
+    // place: the character used to stand at the origin inside the
+    // ground, fall through it and on for ever.
+    for (case, rise) in [("flat", 0.0), ("on a hill", 0.2)] {
+        let mut world = World::new();
+        hill(&mut world, -32.0, rise);
+        let ground = ground_at_origin(-32.0, rise);
+        assert!(ground > 0.0, "{case}: the ground is above the origin");
+        let mut game = Game::new(world);
+        // The first frame spawns it before physics has met the Terrain.
+        game.frame(&[]);
+        let feet = game.feet();
+        assert!(
+            (feet.y - ground).abs() < 0.3,
+            "{case}: at once on the ground {ground}, not inside it: {feet:?}"
+        );
+        game.frames(180);
+        let feet = game.feet();
+        assert!(
+            feet.x.hypot(feet.z) < 1.0,
+            "{case}: it stayed put: {feet:?}"
+        );
+        assert!(
+            (feet.y - ground).abs() < 0.3,
+            "{case}: three seconds on, still on the ground {ground}: {feet:?}"
+        );
+        assert_eq!(health(&game), 100.0, "{case}");
+    }
+}
+
+#[test]
+fn a_character_that_falls_out_of_the_world_respawns_on_the_spawn_point() {
+    let mut world = World::new();
+    floor(&mut world);
+    let pad = spawn(&mut world, "Pad", 20.0, 0.0, None);
+    let players = world.players();
+    world
+        .set_property(players, "RespawnTime", Value::Number(0.5))
+        .unwrap();
+    // The default is 500 below; nearer here so the test needn't wait for it.
+    assert_eq!(
+        world.get(players).unwrap().property("FallOutHeight"),
+        Some(&Value::Number(-500.0))
+    );
+    world
+        .set_property(players, "FallOutHeight", Value::Number(-50.0))
+        .unwrap();
+    let mut game = Game::new(world);
+    game.frame(&[]);
+    let first = game.character().unwrap();
+    assert_eq!(game.standing_on(), Some(pad));
+
+    // Off the floor's edge and down: not out yet above -50.
+    drop_character(&mut game, 40.0);
+    game.frame(&[]);
+    assert_eq!(health(&game), 100.0, "falling, but not out yet");
+    // Below it, it dies, and RespawnTime later stands on the pad again.
+    drop_character(&mut game, 20.0);
+    game.frame(&[]);
+    assert_eq!(health(&game), 0.0, "fell out of the world");
+    game.frames(40);
+    let second = game.character().expect("it respawned");
+    assert_ne!(second, first);
+    assert_eq!(game.standing_on(), Some(pad));
+    assert_eq!(health(&game), 100.0);
+}
+
+#[test]
+fn a_character_on_terrain_deeper_than_the_fall_out_height_doesnt_fall_out() {
+    // A world built far down: its Terrain's bottom is at -1,036, its
+    // ground about -998, below FallOutHeight's -500, so the height falls
+    // back to 100 under the bottom.
+    let mut world = World::new();
+    hill(&mut world, -1036.0, 0.0);
+    let ground = ground_at_origin(-1036.0, 0.0);
+    assert!(ground < -500.0);
+    let pad = spawn(&mut world, "Pad", 0.0, 0.0, None);
+    world
+        .set_property(pad, "Position", v(0.0, ground + 0.5, 0.0))
+        .unwrap();
+    let mut game = Game::new(world);
+    game.frames(60);
+    assert_eq!(game.standing_on(), Some(pad));
+    assert_eq!(health(&game), 100.0, "standing on the lowest ground");
+    drop_character(&mut game, 120.0);
+    game.frame(&[]);
+    assert_eq!(health(&game), 100.0, "under the ground, above the limit");
+    drop_character(&mut game, 30.0);
+    game.frame(&[]);
+    assert_eq!(health(&game), 0.0, "100 under the Terrain's bottom is out");
+}

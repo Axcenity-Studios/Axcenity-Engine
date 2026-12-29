@@ -8,6 +8,7 @@
 //! what keeps it from running is said beside the stop it's about.
 
 use axcenity_core::{Color3, EnumItem};
+use axcenity_procedural::rail::station::TooClose;
 use axcenity_procedural::transit::{self, LineRoute, LineSettings, Mode};
 use axcenity_render::glam::Vec3;
 use eframe::egui::{self, Color32};
@@ -320,6 +321,7 @@ impl EditorApp {
                 view.tracks
                     .push(piece.line.iter().map(|p| p.as_vec3()).collect());
                 let alongs = transit::route::alongs_of(&piece.line);
+                let last = super::transit_steps::last_station(&self.world, line);
                 // Its own platforms and each Station on it.
                 for station in
                     axcenity_procedural::rail::station::stations_on(&self.world, *railway)
@@ -327,6 +329,7 @@ impl EditorApp {
                     let p = transit::route::point_at(&piece.line, &alongs, station.middle());
                     view.stations.push(StationSpot {
                         at: p.as_vec3() + Vec3::Y * piece.rail_top as f32,
+                        last: last == Some(station.id),
                         name: station.name,
                     });
                 }
@@ -456,14 +459,38 @@ impl EditorApp {
         let mut station = None;
         let mut new_station = None;
         if settings.mode.on_rails() {
-            match transit::station_click(&self.world, at.as_dvec3(), self.line_platform()) {
+            let mut click =
+                transit::station_click(&self.world, at.as_dvec3(), self.line_platform());
+            // A track too short for the line's trains takes shorter ones
+            // (the ghost said so), then the station.
+            if let Some(transit::StationClick::Blocked {
+                why: TooClose::TooShort { cars, .. },
+                ..
+            }) = click
+                && cars > 0
+            {
+                self.use_trains(cars, None);
+                click = transit::station_click(&self.world, at.as_dvec3(), self.line_platform());
+            }
+            match click {
+                // Never the same station twice in a row (a double-click).
+                Some(transit::StationClick::At(on))
+                    if super::transit_steps::last_station(&self.world, line) == Some(on.id) =>
+                {
+                    return None;
+                }
                 Some(transit::StationClick::At(on)) => station = Some(on.id),
-                Some(transit::StationClick::New { railway, .. }) => {
-                    let id = self.new_station(railway, at)?;
+                Some(transit::StationClick::New { railway, at, .. }) => {
+                    let id = self.new_station(railway, at.as_vec3())?;
                     station = Some(id);
                     new_station = Some(id);
                 }
-                Some(transit::StationClick::Blocked { .. }) => return None,
+                // Never silently: the click says why, as the ghost does.
+                Some(transit::StationClick::Blocked { why, .. }) => {
+                    let words = super::transit_steps::refusal_words(why, self.line_platform());
+                    self.toasts.warning(words);
+                    return None;
+                }
                 None => {}
             }
         }

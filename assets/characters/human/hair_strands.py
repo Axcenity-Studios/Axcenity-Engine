@@ -96,6 +96,10 @@ STYLES = {
     "short03_side_part": {"strands": 22000, "longest": 0.07, "ragged": 0.35, "clump": 0.35, "curl": (0.0, 0.0)},
     "afro01_short_curls": {"strands": 22000, "longest": 0.04, "ragged": 0.35, "clump": 0.5,
                            "curl": (0.003, 110.0)},
+    # A buzz cut: short hair a few millimetres long, close as on the style it came from;
+    # short hair combed back, as long as its source's but lying flatter.
+    "short01_buzz": {"strands": 30000, "longest": 0.008, "ragged": 0.2, "clump": 0.15, "curl": (0.0, 0.0)},
+    "short04_swept_back": {"strands": 24000, "longest": 0.08, "ragged": 0.3, "clump": 0.4, "curl": (0.0, 0.0)},
     # Beards and moustaches (`beards.py`): coarser hair, a few to the
     # square centimetre, falling as they grow (down; back under the jaw)
     # rather than away from a crown. The moustache's count keeps its

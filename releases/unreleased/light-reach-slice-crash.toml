@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "renderer"
+title = "A lamp whose reach just touches a band of distance no longer closes the game"
+details = "Lamps are sorted into bands of distance from the camera. When a lamp's reach ended a hair past one band's edge (a streetlight reaching 48 units, seen from about 30 away), working out its share of that band panicked and closed the game or the editor, in release builds too, depending only on where the camera stood. That band now takes the end of the lamp's reach nearest it, so the light still reaches the pixels there. Dynamic resolution's lowest and highest scales are also put in order before use, however the settings were written."
+features = []
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "unknown"

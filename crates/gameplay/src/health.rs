@@ -309,6 +309,7 @@ impl Healths {
             }
         }
         self.note(&events);
+        events.extend(fall_out(world, &healths));
         for health in healths {
             let (now, max) = (
                 number(world, health, "Health"),
@@ -329,6 +330,73 @@ impl Healths {
         }
         events
     }
+}
+
+/// How far below the lowest Terrain's bottom the fall-out height goes, at
+/// least: a world built deeper than `Players.FallOutHeight` doesn't lose
+/// characters that walk on its lowest ground.
+const FALL_OUT_BELOW_TERRAIN: f32 = 100.0;
+
+/// `Players.FallOutHeight`: `None` when it's set to something that isn't
+/// a number, which turns falling out off.
+fn fall_out_setting(world: &World) -> Option<f32> {
+    world
+        .get(world.players())
+        .and_then(|service| service.property("FallOutHeight"))
+        .and_then(Value::as_number)
+        .filter(|height| height.is_finite())
+        .map(|height| height as f32)
+}
+
+/// The lowest bottom of the Workspace's Terrains (infinity without one):
+/// a Terrain's `Position` is the middle of its bottom.
+fn lowest_terrain(world: &World) -> f32 {
+    world
+        .all_below(world.workspace(), |class| class == ClassName::Terrain)
+        .into_iter()
+        .filter_map(|id| world.get(id)?.property("Position")?.as_vector3())
+        .map(|at| at.y)
+        .fold(f32::INFINITY, f32::min)
+}
+
+/// Each living Health in `healths` whose Model has every part below the
+/// fall-out height dies: `Players.FallOutHeight`, or further down if a
+/// Terrain reaches lower than that. A character that fell off the world
+/// (through a gap, off an edge, or spawned with no ground under it)
+/// respawns on a SpawnPoint after `Players.RespawnTime`, instead of falling
+/// for ever, so far that its position loses precision.
+fn fall_out(world: &mut World, healths: &[InstanceId]) -> Vec<HealthEvent> {
+    let Some(set) = fall_out_setting(world) else {
+        return Vec::new();
+    };
+    // The body's highest part: a character is out only once all of it is.
+    let top = |world: &World, health: InstanceId| {
+        let holder = world.get(health)?.parent()?;
+        axcenity_character::body_parts(world, holder)
+            .into_iter()
+            .filter_map(|part| world.get(part)?.property("Position")?.as_vector3())
+            .map(|at| at.y)
+            .reduce(f32::max)
+    };
+    let falling: Vec<(InstanceId, f32)> = healths
+        .iter()
+        .filter(|&&health| number(world, health, "Health") > 0.0)
+        .filter_map(|&health| Some((health, top(world, health)?)))
+        .filter(|&(_, y)| y.is_nan() || y < set)
+        .collect();
+    if falling.is_empty() {
+        return Vec::new();
+    }
+    // The Terrains are looked at only once something is that low.
+    let limit = set.min(lowest_terrain(world) - FALL_OUT_BELOW_TERRAIN);
+    let mut events = Vec::new();
+    for (health, y) in falling {
+        // NaN (a position gone bad) counts as out too.
+        if y.is_nan() || y < limit {
+            events.extend(set_health(world, health, 0.0));
+        }
+    }
+    events
 }
 
 /// Fall damage for the character controller `controller` landing at

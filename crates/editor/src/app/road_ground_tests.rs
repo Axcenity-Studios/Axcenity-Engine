@@ -288,3 +288,35 @@ fn dragging_a_roads_point_away_lays_the_old_ground_back_and_the_new_down() {
     assert!((off_land(&app, terrain, 0.0) - before).abs() < 1e-3);
     assert!(off_land(&app, terrain, 70.0) < 0.1);
 }
+
+#[test]
+fn a_dragged_roads_pieces_are_made_again_once_its_point_is_let_go() {
+    // Paul, 2026-12-29: "incredibly laggy". In a town each frame of a
+    // drag made the road and those it meets again, seconds a frame: now
+    // only its outline follows the mouse until it's let go.
+    let (mut app, terrain) = sloped_ground();
+    let (path, spline) = road_across(&mut app, terrain);
+    app.generate_frame();
+    let laid = axcenity_core::spline::made_children(&app.world, path);
+    let point = crate::splines::points(&app.world, spline)[1];
+    app.spline_action(SplineAction::Pick(point));
+    let y = land(&app, terrain, 20.0);
+    app.spline_action(SplineAction::Move {
+        point,
+        to: Vec3::new(20.0, y, 0.0),
+    });
+    app.generate_frame();
+    assert_eq!(
+        axcenity_core::spline::made_children(&app.world, path),
+        laid,
+        "held while it's dragged"
+    );
+    assert!(app.viewport.road_reshaping.is_some(), "its outline shows");
+    app.spline_action(SplineAction::Moved(point));
+    app.generate_frame();
+    assert_ne!(
+        axcenity_core::spline::made_children(&app.world, path),
+        laid,
+        "made again where it was let go"
+    );
+}

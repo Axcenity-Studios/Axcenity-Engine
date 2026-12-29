@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "gameplay"
+title = "Planted feet roll onto their toes, step at stops and turns, and never jump"
+details = "With foot placement on, a foot on the ground no longer jumps up to 30 cm in one frame when a character starts, stops or turns. A held foot rolls onto the ball of the foot as its heel lifts, a foot that has to move while the character stands on both takes a small step instead of sliding, and no held foot hangs in the air. Feet slide 58 to 95% less in starts, stops, turns, stairs, slopes and on the ladder."
+features = ["gameplay.humanoid"]
+fixes = []
+introduces_issues = []
+prs = [1942]
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

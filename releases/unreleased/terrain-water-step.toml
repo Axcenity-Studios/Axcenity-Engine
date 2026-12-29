@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "terrain"
+title = "The Terrain Studio's Water step puts lakes, rivers and the coast in one place"
+details = "Add water has Fill the low ground, Paint a pond or lake, Draw a river and Shape a coast, each with one line saying what it does. Water already there shows the level and how much of the terrain is under water, with Drain it and Remove all painted water. The look and physics settings are folded below. While Terrain Studio is open, the terrain's own properties fold to one line under it, and choices wrap onto a second row in a narrow panel instead of being cut off."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"
