@@ -1,0 +1,123 @@
+{
+  "de": {
+    "1 plant": "1 Pflanze",
+    "1 rock": "1 Felsen",
+    "A value typed or a slider moved here is given to all {count} plants.": "Ein hier eingegebener Wert oder ein bewegter Regler gilt für alle {count} Pflanzen.",
+    "The selected plants differ here. Type a value to give it to all of them.": "Die ausgewählten Pflanzen unterscheiden sich hier. Gib einen Wert ein, um ihn allen zu geben.",
+    "the grass here": "das Gras hier",
+    "{a} and {b}": "{a} und {b}",
+    "{a}, {b}": "{a}, {b}",
+    "{count} plants": "{count} Pflanzen",
+    "{count} rocks": "{count} Felsen"
+  },
+  "es": {
+    "1 plant": "1 planta",
+    "1 rock": "1 roca",
+    "A value typed or a slider moved here is given to all {count} plants.": "Un valor escrito o un control movido aquí se aplica a las {count} plantas.",
+    "The selected plants differ here. Type a value to give it to all of them.": "Las plantas seleccionadas difieren aquí. Escribe un valor para dárselo a todas.",
+    "the grass here": "la hierba de aquí",
+    "{a} and {b}": "{a} y {b}",
+    "{a}, {b}": "{a}, {b}",
+    "{count} plants": "{count} plantas",
+    "{count} rocks": "{count} rocas"
+  },
+  "fr": {
+    "1 plant": "1 plante",
+    "1 rock": "1 rocher",
+    "A value typed or a slider moved here is given to all {count} plants.": "Une valeur saisie ou un curseur déplacé ici s'applique aux {count} plantes.",
+    "The selected plants differ here. Type a value to give it to all of them.": "Les plantes sélectionnées diffèrent ici. Saisissez une valeur pour la donner à toutes.",
+    "the grass here": "l'herbe ici",
+    "{a} and {b}": "{a} et {b}",
+    "{a}, {b}": "{a}, {b}",
+    "{count} plants": "{count} plantes",
+    "{count} rocks": "{count} rochers"
+  },
+  "it": {
+    "1 plant": "1 pianta",
+    "1 rock": "1 roccia",
+    "A value typed or a slider moved here is given to all {count} plants.": "Un valore scritto o un cursore spostato qui va a tutte le {count} piante.",
+    "The selected plants differ here. Type a value to give it to all of them.": "Le piante selezionate qui sono diverse. Scrivi un valore per darlo a tutte.",
+    "the grass here": "l'erba qui",
+    "{a} and {b}": "{a} e {b}",
+    "{a}, {b}": "{a}, {b}",
+    "{count} plants": "{count} piante",
+    "{count} rocks": "{count} rocce"
+  },
+  "ja": {
+    "1 plant": "植物 1 本",
+    "1 rock": "岩 1 個",
+    "A value typed or a slider moved here is given to all {count} plants.": "ここで入力した値や動かしたスライダーは {count} 本すべての植物に適用されます。",
+    "The selected plants differ here. Type a value to give it to all of them.": "選択した植物はここが異なります。値を入力するとすべてに適用されます。",
+    "the grass here": "ここの草",
+    "{a} and {b}": "{a}と{b}",
+    "{a}, {b}": "{a}、{b}",
+    "{count} plants": "植物 {count} 本",
+    "{count} rocks": "岩 {count} 個"
+  },
+  "ko": {
+    "1 plant": "식물 1개",
+    "1 rock": "바위 1개",
+    "A value typed or a slider moved here is given to all {count} plants.": "여기서 입력한 값이나 움직인 슬라이더는 식물 {count}개 모두에 적용됩니다.",
+    "The selected plants differ here. Type a value to give it to all of them.": "선택한 식물의 이 값이 서로 다릅니다. 값을 입력하면 모두에 적용됩니다.",
+    "the grass here": "여기 풀",
+    "{a} and {b}": "{a}와 {b}",
+    "{a}, {b}": "{a}, {b}",
+    "{count} plants": "식물 {count}개",
+    "{count} rocks": "바위 {count}개"
+  },
+  "pl": {
+    "1 plant": "1 roślina",
+    "1 rock": "1 skała",
+    "A value typed or a slider moved here is given to all {count} plants.": "Wpisana tu wartość lub przesunięty suwak trafia do wszystkich roślin ({count}).",
+    "The selected plants differ here. Type a value to give it to all of them.": "Zaznaczone rośliny różnią się tutaj. Wpisz wartość, aby nadać ją wszystkim.",
+    "the grass here": "trawa tutaj",
+    "{a} and {b}": "{a} i {b}",
+    "{a}, {b}": "{a}, {b}",
+    "{count} plants": "Rośliny: {count}",
+    "{count} rocks": "Skały: {count}"
+  },
+  "pt-BR": {
+    "1 plant": "1 planta",
+    "1 rock": "1 pedra",
+    "A value typed or a slider moved here is given to all {count} plants.": "Um valor digitado ou um controle movido aqui vale para as {count} plantas.",
+    "The selected plants differ here. Type a value to give it to all of them.": "As plantas selecionadas diferem aqui. Digite um valor para dar a todas.",
+    "the grass here": "a grama aqui",
+    "{a} and {b}": "{a} e {b}",
+    "{a}, {b}": "{a}, {b}",
+    "{count} plants": "{count} plantas",
+    "{count} rocks": "{count} pedras"
+  },
+  "ru": {
+    "1 plant": "1 растение",
+    "1 rock": "1 камень",
+    "A value typed or a slider moved here is given to all {count} plants.": "Введённое здесь значение или сдвинутый ползунок применяется ко всем растениям ({count}).",
+    "The selected plants differ here. Type a value to give it to all of them.": "Выбранные растения здесь различаются. Введите значение, чтобы задать его всем.",
+    "the grass here": "трава здесь",
+    "{a} and {b}": "{a} и {b}",
+    "{a}, {b}": "{a}, {b}",
+    "{count} plants": "Растений: {count}",
+    "{count} rocks": "Камней: {count}"
+  },
+  "tr": {
+    "1 plant": "1 bitki",
+    "1 rock": "1 kaya",
+    "A value typed or a slider moved here is given to all {count} plants.": "Buraya yazılan değer ya da kaydırılan sürgü {count} bitkinin hepsine uygulanır.",
+    "The selected plants differ here. Type a value to give it to all of them.": "Seçili bitkiler burada farklı. Hepsine vermek için bir değer yazın.",
+    "the grass here": "buradaki çim",
+    "{a} and {b}": "{a} ve {b}",
+    "{a}, {b}": "{a}, {b}",
+    "{count} plants": "{count} bitki",
+    "{count} rocks": "{count} kaya"
+  },
+  "zh-Hans": {
+    "1 plant": "1 株植物",
+    "1 rock": "1 块岩石",
+    "A value typed or a slider moved here is given to all {count} plants.": "在这里输入的值或拖动的滑块会应用到全部 {count} 株植物。",
+    "The selected plants differ here. Type a value to give it to all of them.": "所选植物的这一项不同。输入一个值即可应用到全部。",
+    "the grass here": "这里的草",
+    "{a} and {b}": "{a}和{b}",
+    "{a}, {b}": "{a}、{b}",
+    "{count} plants": "{count} 株植物",
+    "{count} rocks": "{count} 块岩石"
+  }
+}

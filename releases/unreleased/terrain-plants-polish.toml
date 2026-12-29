@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "terrain"
+title = "Many selected plants are tinted inside one outline, and show Mixed where they differ"
+details = "With more than five plants selected, each is tinted and one outline follows the ground round them instead of a box each. The Plant panel shows Mixed for a value they don't share until you type one, which goes to all of them. Remove an area counts rocks apart from plants."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

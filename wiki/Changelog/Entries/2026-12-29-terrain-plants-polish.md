@@ -1,0 +1,4 @@
+---
+date: 2026-12-29
+---
+- **Many selected plants read as one area, and show Mixed where they differ** (`editor` `viewport/plants.rs` `FEW_PLANT_BOXES`, `ground_outline`; `app/plant_selection.rs` `mixed_plant_values`; `app/terrain.rs` `remove_area_holds`; `app/terrain_pill.rs`): from the review of the Terrain Studio's Plants step. Past five selected plants each is tinted and one outline follows the ground round them, in place of a blue box each. The Plant panel shows Mixed in a value the selected plants don't share until one is typed, and says it goes to all of them. Remove an area counts rocks apart ("38 plants, 6 rocks and the grass here."). The bar's Select plants and Remove an area sit with Grass, with no divider between. Tests `plants_that_differ_show_mixed_until_one_value_is_given_to_all`, `remove_an_area_takes_plants_and_grass_as_one_undo_step`, `the_hull_goes_round_the_outer_points_only`. `docs/terrain.md`.
