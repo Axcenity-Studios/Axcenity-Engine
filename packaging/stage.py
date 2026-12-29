@@ -220,6 +220,9 @@ def stage(args: argparse.Namespace) -> None:
     shutil.copy2(ROOT / "LICENSE", out / "LICENSE")
     check_asset_credits()
     shutil.copy2(ROOT / "NOTICE", out / "NOTICE")
+    # What the programs send and when (docs/project/code-signing.md asks
+    # for it with every download).
+    shutil.copy2(ROOT / "PRIVACY.md", out / "PRIVACY.md")
     # The licenses of the Rust libraries in the programs (cargo-about,
     # docs/project/licensing.md).
     for name in THIRD_PARTY_LICENSES:

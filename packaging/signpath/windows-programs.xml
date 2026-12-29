@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SignPath artifact configuration "windows-programs": the four Axcenity
+     programs, zipped by release.yml's package-windows job before they're
+     staged. Paste it into SignPath (Project > Artifact configurations).
+     product-name and product-version are the file metadata restrictions
+     SignPath Foundation requires; axcenity-exe-stamp writes them in the
+     build job. luau-lsp.exe is upstream's and ships unsigned. -->
+<artifact-configuration xmlns="http://signpath.io/artifact-configuration/v1">
+  <parameters>
+    <parameter name="version" />
+  </parameters>
+  <zip-file>
+    <pe-file path="axcenity-editor.exe" product-name="Axcenity Engine" product-version="${version}">
+      <authenticode-sign />
+    </pe-file>
+    <pe-file path="axcenity-player.exe" product-name="Axcenity Engine" product-version="${version}">
+      <authenticode-sign />
+    </pe-file>
+    <pe-file path="axcenity-server.exe" product-name="Axcenity Engine" product-version="${version}">
+      <authenticode-sign />
+    </pe-file>
+    <pe-file path="axcenity-updater.exe" product-name="Axcenity Engine" product-version="${version}">
+      <authenticode-sign />
+    </pe-file>
+  </zip-file>
+</artifact-configuration>
