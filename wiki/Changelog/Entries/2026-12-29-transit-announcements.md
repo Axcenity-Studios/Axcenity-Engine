@@ -1,0 +1,4 @@
+---
+date: 2026-12-29
+---
+- **Transit line announcements** (`procedural` `transit/announce.rs`, `transit/signs.rs` Boards::announce; editor `app/transit_voices.rs`): stage L3 (first part) of the transit lines plan. What a line's trains say and when (Welcome, Next, Arriving, Doors closing) from its timetable's stop times, in editable wording; made-up chimes written as WAV files (`Assets::insert_file`); a PlatformSpeaker Sound under each ArrivalBoardScreen chimes and announces half a minute before each train, with its words as a Caption. **Decision:** voice lines are made once in the editor with the optional voice add-on and saved in the project (`assets/voice/transit/`), never generated in a game and never shipped in the repo; without them, a platform plays the chime and shows the caption. `docs/editor/transit-lines.md`.
