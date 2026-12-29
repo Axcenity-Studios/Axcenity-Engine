@@ -1,0 +1,4 @@
+---
+date: 2026-12-29
+---
+- **Punches at the other's height; no running into each other** (`docs/scripting/api-combat.md`, How a blow lands): `gameplay/src/combat_system/aim.rs` raises or lowers a punch by the heads' difference, to the head within a shoulder's 0.2 m up / 0.35 m down (base size), else to the chest; the sweep moves with it and the arm follows through a `PunchAim` IKControl (wrist goal = clip wrist + rise + the pose's measured bias, updated each frame). `Run::heading_to`: a lunge stops a reach from where the other is stepping in to (both jabbing at once: 0.60 m apart before, 0.96 m now). Feet step one at a time halfway through a step in or out (`Animators::step_foot`, PR 2007); `step_combat` takes `Option<&mut Animators>`. Tests `a_jab_at_someone_shorter_is_lowered_to_their_head_and_lands`, `two_fighters_stepping_in_at_once_stay_a_body_apart`.

@@ -109,7 +109,7 @@ impl Game {
             &mut self.scripts,
             &mut self.world,
             &mut self.characters,
-            Some(&self.animators),
+            Some(&mut self.animators),
             FRAME,
         );
         axcenity_gameplay::step_health(&mut self.scripts, &mut self.world, FRAME);

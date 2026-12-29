@@ -175,6 +175,9 @@ const BOXER_GIVE: f32 = 3.0;
 /// Seconds a boxer takes to step back out after its blows (to where it
 /// stood before it stepped in).
 const STEP_OUT_TIME: f32 = 0.4;
+/// How far into a step in or out (a share of its time) the feet are asked
+/// to step: by then the body has carried them off where the clip has them.
+const FEET_STEP_AT: f32 = 0.5;
 /// Metres within which a fighter squared up to an opponent keeps facing
 /// them as it walks (circling, stepping in and out), as with its guard up.
 const SQUARED_RANGE: f32 = 2.0;
@@ -298,6 +301,9 @@ struct State {
     knockouts: crate::combat_knockout::Knockouts,
     /// On the server: the computer's fighters (`computer.rs`).
     computers: computer::Computers,
+    /// Feet to step this frame (`Animators::step_foot`): a skinned body
+    /// and which foot, the one to go first first.
+    foot_steps: Vec<(InstanceId, ragdoll::Side)>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -389,6 +395,10 @@ struct Run {
     /// from where it stood (both stepping in to where the other stood ran
     /// their bodies into each other).
     heading_to: Option<Vec3>,
+    /// Seconds until its feet are asked to step, and which goes first: a
+    /// way into a step in or out, once the body has moved them off where
+    /// the animation has them.
+    step_feet: Option<(f32, ragdoll::Side)>,
 }
 
 /// A lunge the server asked of another device's character.
@@ -453,6 +463,7 @@ impl Run {
             aim: 0.0,
             aim_bias: aim::Bias::default(),
             heading_to: None,
+            step_feet: None,
         }
     }
 }
@@ -770,7 +781,7 @@ pub fn step_combat(
     runtime: &mut ScriptRuntime,
     world: &mut World,
     controllers: &mut Controllers,
-    animators: Option<&Animators>,
+    animators: Option<&mut Animators>,
     seconds: f64,
 ) {
     let Some(shared) = runtime.system::<CombatSystem>().map(|s| s.state.clone()) else {
@@ -867,12 +878,20 @@ pub fn step_combat(
             world,
             &assets,
             controllers,
-            animators,
+            animators.as_deref(),
             &seen,
             local,
             seconds,
         )
     };
+    // The feet step as a fighter steps in or out, one at a time, rather
+    // than sliding until the body has carried them too far.
+    let steps = std::mem::take(&mut shared.0.borrow_mut().foot_steps);
+    if let Some(animators) = animators {
+        for (body, side) in steps {
+            animators.step_foot(body, side);
+        }
+    }
     let all = fighters(world);
     shared.0.borrow_mut().knockouts.step(world, &assets, &all);
     tell_devices(runtime, world, &shared);
@@ -1213,6 +1232,20 @@ impl State {
         let events = run.fighter.step(seconds, &timing);
         if let Some(lunge) = &mut run.lunge {
             lunge.elapsed += seconds;
+        }
+        if let Some((left, first)) = &mut run.step_feet {
+            *left -= seconds;
+            if *left <= 0.0 {
+                let first = *first;
+                run.step_feet = None;
+                if let Some(body) = me.body {
+                    let second = match first {
+                        ragdoll::Side::Left => ragdoll::Side::Right,
+                        ragdoll::Side::Right => ragdoll::Side::Left,
+                    };
+                    self.foot_steps.extend([(body, first), (body, second)]);
+                }
+            }
         }
         if let Some(first) = restore_first {
             run.fighter.moveset.first = first;
@@ -1632,6 +1665,10 @@ impl State {
         run.aim = aim;
         run.aim_bias = aim::Bias::default();
         run.heading_to = Some(warp.map_or(me.position, |w| to_vec3(w.to)));
+        // Stepping in, the lead (left) foot goes first, then the rear.
+        if let Some(warp) = stepped_in {
+            run.step_feet = Some((warp.seconds * FEET_STEP_AT, ragdoll::Side::Left));
+        }
         run.lunge = warp.filter(|_| elsewhere).map(|warp| Lunge {
             from: me.position,
             to: to_vec3(warp.to),
@@ -1887,6 +1924,10 @@ impl State {
                             face: Some(to_vector3(them.position)),
                         })
                     });
+                    if let Some(warp) = &back {
+                        // Stepping back out, the rear (right) foot first.
+                        run.step_feet = Some((warp.seconds * FEET_STEP_AT, ragdoll::Side::Right));
+                    }
                     if let Some(warp) = back {
                         Order::Request(MoveRequest {
                             face,
