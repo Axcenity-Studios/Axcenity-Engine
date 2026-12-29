@@ -29,6 +29,7 @@ pub mod bare_paths;
 mod bare_paths_tests;
 mod bend;
 mod breakable;
+pub mod cliff_face;
 #[cfg(test)]
 mod breakable_tests;
 pub mod building;
@@ -37,6 +38,7 @@ mod building_tests;
 pub mod debris;
 pub mod decal_scatter;
 mod doors;
+pub mod edge_weeds;
 pub mod elevation;
 #[cfg(test)]
 mod elevation_tests;

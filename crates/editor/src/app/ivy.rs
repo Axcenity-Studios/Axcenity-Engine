@@ -175,6 +175,7 @@ pub(crate) fn world_triangles(
             };
             if instance.class().is_base_part()
                 && instance.class() != ClassName::Terrain
+                && !is_grown_plant(instance)
                 && !parts.contains(&part)
             {
                 parts.push(part);
@@ -213,6 +214,15 @@ pub(crate) fn world_triangles(
         }
     }
     triangles
+}
+
+/// Whether a part is ivy or a ground plant made by these tools (the
+/// Insert left selected): plants don't grow on plants.
+fn is_grown_plant(instance: &axcenity_core::Instance) -> bool {
+    instance
+        .property("MeshId")
+        .and_then(Value::as_str)
+        .is_some_and(|mesh| mesh.starts_with("assets/ivy/") || mesh.starts_with("assets/plants/"))
 }
 
 /// One piece of a grown plant: its model and where its part goes.

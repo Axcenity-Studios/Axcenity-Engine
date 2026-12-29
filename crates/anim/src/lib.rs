@@ -62,6 +62,7 @@ mod face_play;
 mod face_react;
 mod face_world;
 mod feet;
+mod floor;
 mod hands;
 pub mod files;
 pub mod garment_cloth;

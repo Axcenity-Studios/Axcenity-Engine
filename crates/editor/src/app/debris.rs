@@ -337,7 +337,7 @@ pub(in crate::app) fn refresh_old_debris(project: &Path) {
 
 /// An inserted piece's MeshPart properties: its model and size, anchored,
 /// and blended into the terrain (stone only).
-fn piece_properties(mesh_id: String, kind: Kind, size: Vector3) -> Vec<(&'static str, Value)> {
+pub(in crate::app) fn piece_properties(mesh_id: String, kind: Kind, size: Vector3) -> Vec<(&'static str, Value)> {
     let mut properties = vec![
         ("MeshId", Value::String(mesh_id)),
         ("Size", Value::Vector3(size)),
