@@ -344,7 +344,8 @@ def divide_mesh(model, node_name, choose, report, keep_corners=False):
     pose and in every shape: the surface is rounded by Loop's rules and
     then moved back onto them, each new corner by the mean of its two old
     corners' moves (`on_surface`), so the new corners lie on a rounded surface
-    through the old ones."""
+    through the old ones. Their normals are kept too, and each new corner
+    takes the mean of its two old corners' normals."""
     nodes = model.json["nodes"]
     node = next(n for n in nodes if n.get("name") == node_name and "mesh" in n)
     mesh = model.json["meshes"][node["mesh"]]
@@ -487,8 +488,16 @@ def divide_mesh(model, node_name, choose, report, keep_corners=False):
             touched[place[corners[f]]] = True
     touched[len(places):] = True
     new_normal = np.concatenate([normal, np.zeros((added, 3))])
-    redo = touched[new_place]
-    new_normal[redo] = place_normals[new_place[redo]]
+    if keep_corners:
+        # The old corners keep their normals and each new corner takes the
+        # mean of its two: normals worked out again over the divided
+        # surface followed its small waves between the kept corners, and a
+        # light from the side drew them as blotches on the cheek.
+        mean = 0.5 * (normal[a_of] + normal[b_of])
+        new_normal[count:] = mean / np.maximum(np.linalg.norm(mean, axis=1, keepdims=True), 1e-20)
+    else:
+        redo = touched[new_place]
+        new_normal[redo] = place_normals[new_place[redo]]
 
     # The shapes: each divided by the same mixes.
     writer = Writer(model)

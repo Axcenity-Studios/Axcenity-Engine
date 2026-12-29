@@ -260,13 +260,18 @@ fn an_overcast_turns_the_skys_light_grey() {
     let (clear, clear_blue) = blueness(&mut renderer, &list);
     assert!(clear > 40, "the floor takes the sky's blue: {clear}");
 
-    // Fair-weather cloud leaves the sky's light as it is.
+    // Fair-weather cloud greys it a little: a third of the sky is white
+    // cloud (until 2026-12-29 it left the sky's light as it was).
     list.clouds = Clouds {
         cover: 0.3,
         density: 0.7,
         ..Clouds::default()
     };
-    assert_eq!(blueness(&mut renderer, &list), (clear, clear_blue));
+    let (fair, _) = blueness(&mut renderer, &list);
+    assert!(
+        fair < clear && fair > clear / 4,
+        "{clear} clear, {fair} under fair-weather cloud"
+    );
 
     // Under a thick overcast it's grey, and a little dimmer.
     list.clouds.cover = 1.0;

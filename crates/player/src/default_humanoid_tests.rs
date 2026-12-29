@@ -68,7 +68,7 @@ fn the_default_humanoid_skeleton_maps_every_role_with_no_problems() {
     let takes = assets.takes(ANIMATIONS).unwrap();
     // The library's 84 takes, the walk's and the jog's root-motion
     // versions, and the ones made from its own (`DEFAULT_HUMANOID_ANIMATIONS`).
-    assert_eq!(takes.len(), 107);
+    assert_eq!(takes.len(), 112);
     for take in takes.iter() {
         let problems = check_pair(&take.skeleton, bones, &assets.rig_definitions());
         assert!(problems.is_empty(), "{}: {problems:?}", take.name);
