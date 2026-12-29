@@ -510,6 +510,65 @@ fn the_heavy_charge_knocks_the_other_down_and_they_get_up() {
     assert_eq!(game.animators.take_errors(), Vec::<String>::new());
 }
 
+/// A boxer charged down lies, then gets up over its whole `GetUp` (more
+/// than a second, the head rising steadily) before it squares up in its
+/// stance again; it used to be stood up by its stance in about 0.2 s,
+/// the body tipping up stiff (the sample's film, 2026-12-29).
+#[test]
+fn a_knocked_down_boxer_takes_its_time_getting_up() {
+    let mut game = Game::new("get-up", 4.0, true);
+    game.frames(40);
+    game.run(&format!("{WATCH}\nattacker:HeavyAttack()"));
+    let target = game.character("Target");
+    let body = game.world.find_first_child(target, "Body").unwrap();
+    let upm = axcenity_core::units::UNITS_PER_METRE as f32;
+    // The top of the head, metres up from the root's height at the start.
+    let floor = game.root("Target").y as f32;
+    let head = |game: &Game| {
+        game.animators
+            .body_capsules(&game.world, &game.assets, body)
+            .and_then(|capsules| capsules.into_iter().find(|c| c.bone == "Head"))
+            .map(|c| (c.a.y.max(c.b.y) + c.radius - floor) / upm)
+    };
+    let mut heads = Vec::new();
+    let mut ready_at = None;
+    for frame in 0..420 {
+        game.frames(1);
+        heads.push(head(&game).expect("the head is posed"));
+        if frame > 30 && ready_at.is_none() && game.fighter_state("Target") == "Ready" {
+            ready_at = Some(frame);
+        }
+    }
+    assert_eq!(game.printed_starting("hit").len(), 1, "{:?}", game.printed);
+    let standing = heads[0];
+    let lowest = heads.iter().copied().fold(f32::MAX, f32::min);
+    let down_at = heads.iter().position(|&h| h < lowest + 0.1).unwrap();
+    let up_at = down_at
+        + heads[down_at..]
+            .iter()
+            .position(|&h| h > standing * 0.9)
+            .unwrap();
+    // From the floor to standing: more than a second.
+    let seconds = (up_at - down_at) as f32 * FRAME as f32;
+    assert!(
+        seconds > 1.0,
+        "up {seconds:.2} s after it lay down: {heads:.2?}"
+    );
+    // Up steadily: never more than 6 cm a frame (3.6 m/s).
+    for pair in heads[down_at..].windows(2) {
+        assert!(
+            (pair[1] - pair[0]).abs() < 0.06,
+            "the head jumped: {heads:.2?}"
+        );
+    }
+    // It fights again only once it stands.
+    let ready_at = ready_at.expect("it fights again");
+    assert!(
+        ready_at + 6 >= up_at,
+        "ready at frame {ready_at}, up at {up_at}"
+    );
+}
+
 /// A jab thrown while walking plays over the upper body only: the legs
 /// keep walking and the fighter keeps going. Standing, the jab's own
 /// footwork plays.

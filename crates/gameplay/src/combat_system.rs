@@ -1324,6 +1324,34 @@ impl State {
         found
     }
 
+    /// Seconds a blow of `weight` keeps `target` from fighting and moving:
+    /// its stun, and for a knockdown the time on the floor and then its
+    /// `GetUp` (before, the stance came back the moment it began getting
+    /// up and covered it: up in about 0.2 s, the body tipping up stiff).
+    fn down_for(
+        &mut self,
+        world: &World,
+        assets: &Assets,
+        target: &Character,
+        weight: Weight,
+    ) -> f32 {
+        if weight != Weight::Knockdown {
+            return weight.stun();
+        }
+        let machine = target
+            .animator
+            .and_then(|a| world.get(a))
+            .and_then(|a| a.property("StateMachine"))
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_owned();
+        let get_up = self
+            .clip_of(assets, &machine, GET_UP)
+            .and_then(|clip| self.length_of(assets, &clip))
+            .unwrap_or(0.0);
+        weight.stun() + get_up
+    }
+
     fn length_of(&mut self, assets: &Assets, clip: &str) -> Option<f32> {
         if let Some(&length) = self.lengths.get(clip) {
             return Some(length);
@@ -1780,10 +1808,14 @@ impl State {
                 }
                 // In its stance (squared up, bare hands) as the blow lands.
                 let mut boxer = false;
+                // Knocked down, it's down until it's up again: on the floor,
+                // then its `GetUp` (it fights again, and squares up in its
+                // stance, only once it stands).
+                let down = self.down_for(world, assets, &blow.target, weight);
                 if let Some(run) = defender_fighter.and_then(|f| self.runs.get_mut(&f)) {
                     boxer = run.stance_track.is_some();
                     run.fighter.freeze(weight.hit_stop());
-                    run.fighter.stun(weight.stun(), weight);
+                    run.fighter.stun(down, weight);
                 }
                 self.react(world, assets, controllers, &blow, weight, boxer);
                 self.feel.hit(
@@ -1943,7 +1975,7 @@ impl State {
                 } else {
                     MoveKind::Stagger
                 },
-                seconds: weight.stun(),
+                seconds: self.down_for(world, assets, target, weight),
                 push: to_vector3(push),
             })
             .give(controllers, controller, &mut self.orders);
@@ -2011,12 +2043,18 @@ impl State {
                 .unwrap_or_default()
                 .to_owned();
             let clip = self.clip_of(assets, &machine, GET_UP);
+            // Cut, not faded: `KnockedDown` ends where `GetUp` starts, but
+            // by other turns of the joints, and halfway between the two
+            // the body tipped up stiff for a few frames.
             if let Some(old) = reaction.track {
-                self.stop(world, old, FADE_IN);
+                self.stop(world, old, 0.0);
             }
             if let Some(clip) = clip {
                 let length = self.length_of(assets, &clip).unwrap_or(1.5);
                 let track = self.play(world, animator, &clip, length, 1.0, None);
+                if let Some(state) = track.and_then(|t| world.animation_track_mut(t)) {
+                    state.fade = 0.0;
+                }
                 self.reactions.insert(
                     holder,
                     Reaction {

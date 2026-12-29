@@ -8,9 +8,9 @@ use super::strips::{PARTNER, run, state};
 use super::*;
 
 /// Seconds at which the side view takes over from the game's camera.
-const SIDE_FROM: f32 = 5.6;
+const SIDE_FROM: f32 = 4.9;
 /// The film's length in seconds.
-const LENGTH: f32 = 10.5;
+const LENGTH: f32 = 9.6;
 /// Pictures a second (the game steps at 60, every second step is drawn).
 const RATE: usize = 30;
 
@@ -25,19 +25,19 @@ enum Cue {
 /// The film's cues: seconds from the start, and what happens then.
 const CUES: &[(f32, Cue)] = &[
     (
-        2.0,
+        1.3,
         Cue::Script(
             "me:Attack() task.delay(0.3, function() me:Attack() end) \
              task.delay(0.65, function() me:Attack() end)",
         ),
     ),
-    (3.6, Cue::Guard(true)),
+    (2.9, Cue::Guard(true)),
     (
-        3.9,
+        3.2,
         Cue::Script("them:Attack() task.delay(0.35, function() them:Attack() end)"),
     ),
-    (5.2, Cue::Guard(false)),
-    (6.0, Cue::Script("me:HeavyAttack()")),
+    (4.5, Cue::Guard(false)),
+    (5.3, Cue::Script("me:HeavyAttack()")),
 ];
 
 /// Draws the film as `NNNN.png` in `AXCENITY_CLIP` (default
