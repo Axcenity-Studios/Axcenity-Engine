@@ -119,7 +119,7 @@ pub const DEBRIS: &str = "debris:";
 
 /// The Rocks and wood piece `name` (a kind), as the forest's first variant
 /// is made, its model only in memory.
-fn debris_piece(name: &str) -> Found {
+fn debris_piece(name: &str, assets: &Assets) -> Found {
     use axcenity_procedural::debris::{self, Environment, Kind};
     let Some(kind) = Kind::ALL.into_iter().find(|kind| kind.name() == name) else {
         return Found::Failed(tr_args(
@@ -129,7 +129,13 @@ fn debris_piece(name: &str) -> Found {
     };
     let recipe = debris::DebrisRecipe::new(kind, Environment::Forest);
     match debris::generate(&recipe).to_model(&recipe) {
-        Ok(model) => Found::Ready(Subject::Model(format!("{DEBRIS}{name}"), Arc::new(model))),
+        // Kept in `assets` under a model name of its own, so the part
+        // showing it draws it.
+        Ok(model) => {
+            let path = format!(":runtime/place-debris-picture/{name}.glb");
+            let model = assets.insert(&path, model);
+            Found::Ready(Subject::Model(path, model))
+        }
         Err(err) => Found::Failed(err.to_string()),
     }
 }
@@ -242,7 +248,7 @@ pub fn subject(kind: AssetKind, path: &str, assets: &Assets, wait: bool) -> Foun
             street_piece(&path[STREET_PIECE.len()..], assets)
         }
         AssetKind::Prop if path.starts_with(VEHICLE) => vehicle(&path[VEHICLE.len()..], assets),
-        AssetKind::Prop if path.starts_with(DEBRIS) => debris_piece(&path[DEBRIS.len()..]),
+        AssetKind::Prop if path.starts_with(DEBRIS) => debris_piece(&path[DEBRIS.len()..], assets),
         AssetKind::Prop => match PROPS.iter().find(|prop| prop.name == path) {
             Some(prop) => prefab(prop.prefab, prop.name),
             None => Found::Failed(tr_args(
