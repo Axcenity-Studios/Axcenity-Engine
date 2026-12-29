@@ -204,6 +204,7 @@ fn plan_ghost(
         blocked_pieces: Vec::new(),
         around: scratch.draw_items(assets, camera, &around),
         hides,
+        tints: Vec::new(),
         verdict,
         label,
         lines,

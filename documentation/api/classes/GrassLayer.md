@@ -190,6 +190,22 @@ GrassLayer.FlowerColor: Color
 
 The color of some of its flowers; others are white or yellow.
 
+#### MowingStripes
+
+```luau
+GrassLayer.MowingStripes: boolean
+```
+
+Where the grass is mown short enough to be a lawn, whether the mower's passes show as stripes of lighter and darker green. Off by default.
+
+#### StripeAngle
+
+```luau
+GrassLayer.StripeAngle: number
+```
+
+Which way the mowing stripes run, in degrees from the world's X axis toward Z. 0 by default.
+
 #### Layer
 
 ```luau

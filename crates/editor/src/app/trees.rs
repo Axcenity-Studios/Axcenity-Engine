@@ -23,7 +23,7 @@ pub(crate) use crate::tree_studio::TREES_FOLDER;
 
 /// The bark and leaf maps the built-in looks name, by their path relative
 /// to the trees folder (`assets/trees/textures/README.md`).
-const TEXTURES: [(&str, &[u8]); 46] = [
+const TEXTURES: [(&str, &[u8]); 50] = [
     (
         textures::OAK_BARK,
         include_bytes!("../../../../assets/trees/textures/bark_oak_color.jpg"),
@@ -115,6 +115,22 @@ const TEXTURES: [(&str, &[u8]); 46] = [
     (
         textures::MAPLE_SPRAYS_PAINT,
         include_bytes!("../../../../assets/trees/textures/leaves_maple_sprays_paint.png"),
+    ),
+    (
+        textures::SHRUB_SHOOTS,
+        include_bytes!("../../../../assets/trees/textures/leaves_shrub_shoots.png"),
+    ),
+    (
+        textures::SHRUB_SHOOTS_NORMAL,
+        include_bytes!("../../../../assets/trees/textures/leaves_shrub_shoots_normal.jpg"),
+    ),
+    (
+        textures::SHRUB_SHOOTS_ORM,
+        include_bytes!("../../../../assets/trees/textures/leaves_shrub_shoots_orm.jpg"),
+    ),
+    (
+        textures::SHRUB_SHOOTS_PAINT,
+        include_bytes!("../../../../assets/trees/textures/leaves_shrub_shoots_paint.png"),
     ),
     (
         textures::SMALL_SPRAYS,
@@ -219,21 +235,48 @@ pub(super) fn tree_texture_bytes(file: &str) -> Option<&'static [u8]> {
         .map(|(_, bytes)| *bytes)
 }
 
-/// Writes the built-in maps `recipe` names that `folder` doesn't have yet
-/// (a map someone replaced is kept), and says how the model links them.
+/// Every version of the built-in maps an editor has shipped, one `name
+/// hash` a line (`scripts/tree-texture-history.py`).
+const SHIPPED: &str = include_str!("../../../../assets/trees/textures/shipped.txt");
+
+/// Whether `list` (as [`SHIPPED`]) has `bytes` as a version of `file`.
+fn listed(list: &str, file: &str, bytes: &[u8]) -> bool {
+    let name = Path::new(file).file_name().and_then(|n| n.to_str());
+    let hash = format!("{:016x}", fnv1a(bytes));
+    list.lines()
+        .filter_map(|line| line.split_once(' '))
+        .any(|(shipped, h)| Some(shipped) == name && h == hash)
+}
+
+/// Writes the built-in maps `recipe` names that `folder` doesn't have yet,
+/// or has only as an older editor wrote them (so a project made before a
+/// picture was redone gets the new one; a map someone replaced or painted
+/// over is kept), and says how the model links them.
 fn texture_maps(folder: &Path, recipe: &TreeRecipe) -> Result<Vec<(String, MaterialMaps)>, String> {
+    texture_maps_shipped(folder, recipe, SHIPPED)
+}
+
+/// [`texture_maps`], with `shipped` the list of versions an editor wrote.
+fn texture_maps_shipped(
+    folder: &Path,
+    recipe: &TreeRecipe,
+    shipped: &str,
+) -> Result<Vec<(String, MaterialMaps)>, String> {
     let write = |file: &Option<String>| -> Result<(), String> {
         let Some(file) = file else { return Ok(()) };
         let path = folder.join(file);
-        if path.exists() {
+        let Some((_, bytes)) = TEXTURES.iter().find(|(name, _)| name == file) else {
+            return Ok(());
+        };
+        if let Ok(there) = std::fs::read(&path)
+            && (there == *bytes || !listed(shipped, file, &there))
+        {
             return Ok(());
         }
-        if let Some((_, bytes)) = TEXTURES.iter().find(|(name, _)| name == file) {
-            if let Some(parent) = path.parent() {
-                std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
-            }
-            std::fs::write(&path, bytes).map_err(|e| e.to_string())?;
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
         }
+        std::fs::write(&path, bytes).map_err(|e| e.to_string())?;
         Ok(())
     };
     let mut maps = Vec::new();
@@ -1835,5 +1878,50 @@ mod tests {
         let regrown = tree_files(&project, Preset::Oak).unwrap();
         assert!(regrown.grown);
         assert!(regrown.size.y < first.size.y);
+    }
+
+    #[test]
+    fn every_built_in_tree_map_is_listed_as_shipped() {
+        // So the next editor knows it as one of ours: after re-baking a
+        // picture, run scripts/tree-texture-history.py.
+        for (name, bytes) in TEXTURES {
+            assert!(
+                listed(SHIPPED, name, bytes),
+                "{name}: run scripts/tree-texture-history.py"
+            );
+        }
+    }
+
+    #[test]
+    fn an_older_built_in_map_is_replaced_and_ones_own_is_kept() {
+        let old = b"an older editor's birch bark".as_slice();
+        let list = format!("bark_birch_color.jpg {:016x}\n", fnv1a(old));
+        assert!(listed(&list, "textures/bark_birch_color.jpg", old));
+        assert!(!listed(
+            &list,
+            "textures/bark_birch_color.jpg",
+            b"painted by hand"
+        ));
+        assert!(!listed(&list, "textures/bark_oak_color.jpg", old));
+
+        let project = crate::character_studio::test_folder("tree-maps-refresh");
+        tree_files(&project, Preset::Birch).unwrap();
+        let folder = project.join(TREES_FOLDER);
+        let file = folder.join(textures::BIRCH_BARK);
+        let (_, current) = TEXTURES
+            .iter()
+            .find(|(name, _)| *name == textures::BIRCH_BARK)
+            .unwrap();
+        assert_eq!(std::fs::read(&file).unwrap(), *current);
+        let recipe = TreeRecipe::preset(Preset::Birch);
+        // One an older editor wrote, that nobody changed, is brought up
+        // to date.
+        std::fs::write(&file, old).unwrap();
+        texture_maps_shipped(&folder, &recipe, &list).unwrap();
+        assert_eq!(std::fs::read(&file).unwrap(), *current);
+        // One someone painted is kept.
+        std::fs::write(&file, b"painted by hand").unwrap();
+        texture_maps_shipped(&folder, &recipe, &list).unwrap();
+        assert_eq!(std::fs::read(&file).unwrap(), b"painted by hand");
     }
 }

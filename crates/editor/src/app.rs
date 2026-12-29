@@ -64,6 +64,7 @@ mod dialogues;
 mod documents;
 mod door_details;
 mod door_styles;
+mod garage_doors;
 mod glass_finishes;
 mod opening_grilles;
 mod drop_to_surface;
@@ -136,6 +137,7 @@ mod project_materials;
 mod project_upgrade;
 mod point_keys;
 mod road_ground;
+mod road_ghost;
 mod road_reshape;
 mod road_segments;
 mod pull;
@@ -193,6 +195,7 @@ mod new_railings;
 mod stair_handles;
 mod plan_elevations;
 mod plan_ghost;
+mod place_browser;
 mod plan_gutters;
 mod plan_gutter_pieces;
 mod plan_materials;
@@ -235,6 +238,7 @@ mod tree_ops;
 mod trees;
 mod utility_line;
 mod transit_lines;
+mod transit_voices;
 mod vehicles;
 mod wall_finishes;
 pub(crate) use organize::{PUT_BACK_FLAG, put_back_from_command_line};
@@ -671,6 +675,12 @@ pub struct EditorApp {
     /// The Draw Road tool, while it's on, and what it draws
     /// (`app/roads.rs`).
     road_tool: Option<axcenity_procedural::PathPreset>,
+    /// The Place panel's search, group and recent pieces
+    /// (`app/place_browser.rs`).
+    place: place_browser::PlaceBrowser,
+    /// The piece armed in the Place panel, while one is: its ghost follows
+    /// the mouse over the Scene view and a click places it.
+    placing: Option<place_browser::Placing>,
     /// The Utility line tool's roads while it's on (`app/utility_line.rs`).
     utility_line: Option<Vec<crate::viewport::utility_line::RoadSide>>,
     /// The Lines panel's Add stops and the edited line's route as the
@@ -679,6 +689,8 @@ pub struct EditorApp {
     /// The road the Draw Road tool is laying as it's drawn (its
     /// TerrainPath), while more legs may come.
     laying_road: Option<InstanceId>,
+    /// When the road tool's ghost was last made (`app/road_ghost.rs`).
+    road_ghost_pace: road_ghost::RoadGhostPace,
     /// The options the next road is drawn with (the Roads panel).
     road_options: road_panel::RoadOptions,
     /// A junction clicked in the Scene view that has no Intersection yet
@@ -1030,10 +1042,11 @@ struct RibbonClicks {
     flip: Option<flip::FlipAxis>,
     /// Build ▸ Sketch ▸ Guides: a guide tool picked.
     guide: Option<crate::viewport::guide_tool::GuideToolKind>,
-    /// World ▸ Terrain ▸ Road: a kind of road to draw picked.
+    /// Transport ▸ Roads ▸ Road (or Trains ▸ Railway, Metro ▸ Metro
+    /// track): a kind of road to draw picked.
     road: Option<axcenity_procedural::PathPreset>,
-    /// Terrain ▸ Street kit: the piece to insert.
-    street_piece: Option<&'static str>,
+    /// Transport ▸ a tab's pieces: the Place panel opened on this shelf.
+    place: Option<place_browser::Shelf>,
     /// Build ▸ Sketch ▸ Guides ▸ Delete All Guides.
     delete_guides: bool,
     /// Shape ▸ Measure ▸ Measure.
@@ -1053,10 +1066,14 @@ struct RibbonClicks {
     import: bool,
     /// Shape ▸ Constraints ▸ Weld.
     weld: bool,
-    /// World ▸ Vehicle ▸ Make Selected Model Drivable.
+    /// Transport ▸ Vehicles ▸ Make Drivable.
     make_drivable: Option<InstanceId>,
-    /// World ▸ Vehicle ▸ a built-in vehicle, by name.
+    /// Transport ▸ Buses ▸ City Bus: a built-in vehicle, by name.
     vehicle_kind: Option<&'static str>,
+    /// Transport ▸ Trains or Metro ▸ a new line of that kind.
+    transit_line: Option<axcenity_procedural::transit::Mode>,
+    /// Transport ▸ Metro ▸ Metro train.
+    metro_train: bool,
     /// Shape ▸ Combine: Union, Negate, Intersect or Separate.
     solid: Option<crate::app::solid::SolidAction>,
     /// Shape ▸ Constraints ▸ Constraint: the joint picked, or `Some(None)`
@@ -1132,6 +1149,7 @@ impl DockViewer<'_> {
             Pane::Section => self.app.section_pane(ui),
             Pane::LaneLines => self.app.lane_lines_pane(ui),
             Pane::Roads => self.app.road_pane(ui),
+            Pane::Place => self.app.place_pane(ui),
             Pane::Lines => self.app.lines_pane(ui),
             Pane::Quantities => self.app.quantities_pane(ui),
             Pane::Layers => self.app.layers_pane(ui),
@@ -1658,9 +1676,12 @@ impl EditorApp {
             copy_run: None,
             guide_tool: None,
             road_tool: None,
+            place: place_browser::PlaceBrowser::default(),
+            placing: None,
             utility_line: None,
             transit: transit_lines::TransitLines::default(),
             laying_road: None,
+            road_ghost_pace: Default::default(),
             road_options: road_panel::RoadOptions::default(),
             picked_junction: None,
             copied_intersection: None,
@@ -3075,6 +3096,10 @@ impl EditorApp {
             self.place_light(drop);
             ctx.request_repaint();
         }
+        if std::mem::take(&mut output.piece_drop) {
+            self.place_armed_piece(ctx);
+            ctx.request_repaint();
+        }
         if let Some(aim) = output.light_aim.take() {
             self.aim_light(aim);
             ctx.request_repaint();
@@ -3082,6 +3107,30 @@ impl EditorApp {
         if let Some(action) = output.wind.take() {
             self.wind_dial_action(action);
             ctx.request_repaint();
+        }
+        if self.placing.is_some()
+            && (self.playing()
+                || ctx.input(|input| shortcuts::pressed(input, shortcuts::Action::PutToolDown)))
+        {
+            self.put_piece_down();
+        }
+        if self.placing.is_some() && !ctx.egui_wants_keyboard_input() {
+            let turn = ctx.input_mut(|input| {
+                let mut turn = 0.0;
+                if input.consume_key(egui::Modifiers::NONE, egui::Key::Comma) {
+                    turn -= place_browser::TURN_STEP;
+                }
+                if input.consume_key(egui::Modifiers::NONE, egui::Key::Period) {
+                    turn += place_browser::TURN_STEP;
+                }
+                turn
+            });
+            if turn != 0.0
+                && let Some(placing) = self.placing.as_mut()
+            {
+                placing.turn += turn;
+                ctx.request_repaint();
+            }
         }
         if self.constraint_tool.is_some()
             && (self.playing()
@@ -3105,6 +3154,12 @@ impl EditorApp {
             {
                 // A Toolbox card: got first, then placed there (G1).
                 self.drop_toolbox_card(ctx, &card, target);
+                ctx.request_repaint();
+            } else if let Some(piece) =
+                egui::DragAndDrop::take_payload::<place_browser::PiecePayload>(ctx)
+            {
+                // A piece from the Place panel, stood where it was let go.
+                self.drop_piece(ctx, piece.0, target.point);
                 ctx.request_repaint();
             }
         }
@@ -3326,6 +3381,8 @@ mod door_details_tests;
 #[cfg(test)]
 mod door_styles_tests;
 #[cfg(test)]
+mod garage_doors_tests;
+#[cfg(test)]
 mod opening_grilles_tests;
 #[cfg(test)]
 mod drop_to_surface_tests;
@@ -3457,6 +3514,10 @@ mod road_segments_tests;
 mod point_keys_tests;
 #[cfg(test)]
 mod road_structures_project_tests;
+#[cfg(test)]
+mod road_ghost_tests;
+#[cfg(test)]
+mod road_lift_tests;
 #[cfg(test)]
 mod road_pick_tests;
 #[cfg(test)]

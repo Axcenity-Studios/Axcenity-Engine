@@ -93,6 +93,7 @@ pub use openings::free_shape::{FreeShape, ShapePoint};
 #[cfg(test)]
 pub(crate) use openings::shaped::leftover as openings_shaped_leftover;
 pub use openings::door_styles::DoorStyle;
+pub use openings::garage::GarageStyle;
 pub use openings::grilles::{Grille, LEADED_GLASS, STAINED_GLASS, StainedPattern};
 pub use openings::surrounds::{Band, Head as OpeningHead, Sill as OpeningSill, Surround};
 pub use openings::{PRESETS, Preset, Swing, aperture, inside_side, opening_blocks, swings};
@@ -162,6 +163,9 @@ pub enum DoorOperation {
     Sliding,
     /// One curtain rolls up into a box over the head.
     RollUp,
+    /// Hinged sections ride up tracks and turn back under the ceiling,
+    /// as most garage doors do (`floor_plan/openings/garage.rs`).
+    Sectional,
 }
 
 impl DoorOperation {
@@ -171,13 +175,21 @@ impl DoorOperation {
             DoorOperation::Hinged => "Hinged",
             DoorOperation::Sliding => "Sliding",
             DoorOperation::RollUp => "RollUp",
+            DoorOperation::Sectional => "Sectional",
         }
+    }
+
+    /// Whether it rises out of the doorway (a garage door's ways), with
+    /// no leaves to hang.
+    pub fn rises(self) -> bool {
+        matches!(self, DoorOperation::RollUp | DoorOperation::Sectional)
     }
 
     fn of(value: Option<&Value>) -> DoorOperation {
         match value {
             Some(Value::EnumItem(item)) if item.item == "Sliding" => DoorOperation::Sliding,
             Some(Value::EnumItem(item)) if item.item == "RollUp" => DoorOperation::RollUp,
+            Some(Value::EnumItem(item)) if item.item == "Sectional" => DoorOperation::Sectional,
             _ => DoorOperation::Hinged,
         }
     }
@@ -461,6 +473,10 @@ pub struct Opening {
     /// pattern (`StainedPattern`).
     pub grille: Grille,
     pub stained: StainedPattern,
+    /// A sectional garage door's panels (`GarageStyle`), and whether its
+    /// top section is a row of lights (`GarageWindows`).
+    pub garage_style: GarageStyle,
+    pub garage_windows: bool,
 }
 
 /// Where an opening ends up in its wall: units along it from its `Start`
@@ -485,6 +501,10 @@ pub struct Hole {
     /// Its head and sill outside, and the bands of the wall's outside
     /// layer they take.
     pub surround: Surround,
+    /// A garage door's (one that lifts, at the floor): cars drive
+    /// through it, so the wall under it is the floor's concrete slab
+    /// running through rather than the wall's own look.
+    pub drive_through: bool,
 }
 
 /// One room, on the plan.
@@ -796,6 +816,8 @@ impl Plan {
                     door_style: DoorStyle::of(item.property("DoorStyle")),
                     grille: Grille::of(item.property("Grille")),
                     stained: StainedPattern::of(item.property("StainedPattern")),
+                    garage_style: GarageStyle::of(item.property("GarageStyle")),
+                    garage_windows: flag(item, "GarageWindows", false),
                 }),
                 ClassName::PlanRoom => rooms.push(Room {
                     id: child,
@@ -1201,6 +1223,7 @@ impl Plan {
             rise,
             free,
             surround: Default::default(),
+            drive_through: door && opening.operation.rises() && sill < 0.05,
         };
         let index = self.wall_index(opening.wall?)?;
         hole.surround = openings::surrounds::surround(self, index, opening, &hole);
@@ -2215,6 +2238,15 @@ pub(super) fn square_ends(plan: &Plan, layout: &Layout, index: usize) -> Vec<f32
 /// What the wall at `index` makes, on the plan: for each of its pieces,
 /// boxes round its holes and wedge pairs at its mitred ends, and the hubs
 /// it fills.
+/// The slab across a garage doorway's foot ([`Hole::drive_through`]):
+/// the foundation's look, or plain concrete.
+fn drive_through_look(plan: &Plan) -> Look {
+    match &plan.settings.foundation {
+        Some(foundation) => part(foundation.material, foundation.color, 0.0),
+        None => part(Material::Concrete, Color3::new(0.6, 0.6, 0.58), 0.0),
+    }
+}
+
 pub fn wall_blocks(plan: &Plan, layout: &Layout, index: usize) -> Vec<Block> {
     let wall = &plan.walls[index];
     let look = plan.wall_look();
@@ -2288,7 +2320,12 @@ pub fn wall_blocks(plan: &Plan, layout: &Layout, index: usize) -> Vec<Block> {
                 continue;
             }
             column(&mut out, (cursor, from), base);
-            out.extend(wall_box(plan, index, (from, to), (base, hole.sill), &look));
+            let under = if hole.drive_through {
+                &drive_through_look(plan)
+            } else {
+                &look
+            };
+            out.extend(wall_box(plan, index, (from, to), (base, hole.sill), under));
             column(&mut out, (from, to), hole.top);
             // Shaped tops: what the shape leaves of the hole's box.
             out.extend(openings::shaped::wall_spandrel(plan, index, hole, &look));

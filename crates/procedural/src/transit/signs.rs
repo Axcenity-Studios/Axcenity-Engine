@@ -19,6 +19,7 @@ use glam::{DMat3, DQuat, DVec3, Quat, Vec3};
 use std::collections::HashMap;
 use std::sync::Arc;
 
+use super::announce::{self, Chime, PLATFORM_BEFORE};
 use super::route::{alongs_of, point_at};
 use super::timetable::{LineTimetable, when_words};
 use super::{LineRoute, LineSettings, line_route, railways, stops_of};
@@ -54,7 +55,7 @@ pub(crate) fn inputs(world: &World, hasher: &mut impl Hasher) {
         }
         for stop in stops_of(world, line) {
             if let Some(instance) = world.get(stop) {
-                for name in ["StopName", "Position", "Station"] {
+                for name in ["StopName", "Position", "Station", "Across", "Shelter"] {
                     format!("{:?}", instance.property(name)).hash(hasher);
                 }
             }
@@ -81,14 +82,14 @@ struct Station {
 type Railway = (InstanceId, super::route::RailPiece, PathSettings);
 
 /// One line as its signs read it.
-struct Line {
-    id: InstanceId,
-    settings: LineSettings,
-    route: LineRoute,
+pub(super) struct Line {
+    pub id: InstanceId,
+    pub settings: LineSettings,
+    pub route: LineRoute,
 }
 
 impl Line {
-    fn badge(&self) -> Badge {
+    pub(super) fn badge(&self) -> Badge {
         let letters = if self.settings.badge.trim().is_empty() {
             self.settings.name.chars().take(1).collect()
         } else {
@@ -235,8 +236,9 @@ struct Row {
 }
 
 /// Every rail line, the railways, and the stations the lines call at.
-fn gather(world: &World) -> (Vec<Line>, Vec<Railway>, Vec<Station>) {
-    let all: Vec<Line> = lines(world)
+/// Every line in `world`, in tree order, with its route.
+pub(super) fn all_lines(world: &World) -> Vec<Line> {
+    lines(world)
         .into_iter()
         .filter_map(|line| {
             Some(Line {
@@ -245,8 +247,18 @@ fn gather(world: &World) -> (Vec<Line>, Vec<Railway>, Vec<Station>) {
                 route: line_route(world, line),
             })
         })
-        .filter(|l| l.settings.mode.on_rails())
-        .collect();
+        .collect()
+}
+
+/// Every rail line in `world`, in tree order, with its route.
+pub(super) fn rail_lines(world: &World) -> Vec<Line> {
+    let mut lines = all_lines(world);
+    lines.retain(|l| l.settings.mode.on_rails());
+    lines
+}
+
+fn gather(world: &World) -> (Vec<Line>, Vec<Railway>, Vec<Station>) {
+    let all = rail_lines(world);
     let rails = railways(world);
     let mut stations: Vec<Station> = Vec::new();
     for (k, line) in all.iter().enumerate() {
@@ -334,10 +346,17 @@ pub(crate) fn make_line_signs(
                     .get(part)
                     .is_some_and(|i| i.name() == "ArrivalBoardScreen")
                 {
+                    let announcer = announce::Announcer::new(
+                        world,
+                        part,
+                        ("PlatformSpeaker", "PlatformVoice"),
+                        PLATFORM_HEARD,
+                    );
                     boards.add(
                         id,
                         Board {
                             part,
+                            announcer,
                             spot,
                             rows: rows
                                 .iter()
@@ -360,19 +379,83 @@ pub(crate) fn make_line_signs(
     (results, models, None)
 }
 
+/// Every announcement the lines in `world` make, each once, sorted: what
+/// each platform's speaker says of the trains calling there, and what
+/// each line's trains say on the way round.
+pub(crate) fn all_words(world: &World) -> Vec<String> {
+    let (lines, rails, stations) = gather(world);
+    let mut words = std::collections::BTreeSet::new();
+    for station in &stations {
+        let Some((_, piece, path)) = rails.get(station.railway) else {
+            continue;
+        };
+        let alongs = alongs_of(&piece.line);
+        let rail = (
+            piece.line.as_slice(),
+            alongs.as_slice(),
+            piece.middles.as_slice(),
+        );
+        for &side in sides(path.platforms) {
+            for row in board_rows(station, &lines, rail, side) {
+                if row.timing.is_some() {
+                    let b = &row.row;
+                    words.insert(announce::platform_words(&b.badge.name, &b.destination));
+                }
+            }
+        }
+    }
+    for (k, _) in lines.iter().enumerate() {
+        if let Some((_, said)) = line_round(&lines, k) {
+            words.extend(said.into_iter().map(|said| said.text));
+        }
+    }
+    words.into_iter().collect()
+}
+
+/// Line `k`'s timetable and everything its trains say once round, where
+/// it has a route: changes at a stop are the other lines calling at a
+/// stop of the same name.
+pub(super) fn line_round(
+    lines: &[Line],
+    k: usize,
+) -> Option<(LineTimetable, Vec<announce::Announcement>)> {
+    let line = lines.get(k)?;
+    let route = line.route.route.as_ref()?;
+    let table = LineTimetable::new(route, &line.settings)?;
+    let names: Vec<String> = line.route.stops.iter().map(|s| s.name.clone()).collect();
+    let changes: Vec<Vec<String>> = names
+        .iter()
+        .map(|name| {
+            lines
+                .iter()
+                .filter(|other| other.id != line.id)
+                .filter(|other| other.route.stops.iter().any(|s| &s.name == name))
+                .map(|other| other.settings.name.trim().to_owned())
+                .collect()
+        })
+        .collect();
+    let stops = announce::Stops {
+        names: &names,
+        changes: &changes,
+    };
+    let wording = announce::Wording::default();
+    let said = announce::round(route, &table, line.settings.name.trim(), &stops, &wording);
+    Some((table, said))
+}
+
 /// A sign as made: its name, its model (its foot at its origin, facing
 /// +Z, X across), where its foot stands and which way it faces, and
 /// whether it collides.
-struct Sign {
-    name: &'static str,
-    model: Model,
-    foot: DVec3,
-    facing: DVec3,
-    collides: bool,
+pub(super) struct Sign {
+    pub name: &'static str,
+    pub model: Model,
+    pub foot: DVec3,
+    pub facing: DVec3,
+    pub collides: bool,
 }
 
 /// `sign` made a MeshPart in `generator`, its model kept in `assets`.
-fn place(
+pub(super) fn place(
     world: &mut World,
     assets: &Assets,
     generator: InstanceId,
@@ -410,7 +493,7 @@ fn place(
 }
 
 /// The painted steel of a sign's case and post.
-fn steel(color: [f32; 3]) -> ModelMaterial {
+pub(super) fn steel(color: [f32; 3]) -> ModelMaterial {
     ModelMaterial {
         name: "TransitSignSteel".to_owned(),
         base_color: [color[0], color[1], color[2], 1.0],
@@ -421,7 +504,7 @@ fn steel(color: [f32; 3]) -> ModelMaterial {
 }
 
 /// A face's material: printed (a pylon) or a lit screen (a board).
-fn face_look(face: &Face, lit: bool) -> ModelMaterial {
+pub(super) fn face_look(face: &Face, lit: bool) -> ModelMaterial {
     ModelMaterial {
         name: if lit {
             "TransitBoardScreen"
@@ -441,7 +524,7 @@ fn face_look(face: &Face, lit: bool) -> ModelMaterial {
 
 /// `face` laid on `mesh` both ways round: its middle at `middle`, facing
 /// +Z and -Z from `depth` either side, each side reading left to right.
-fn both_faces(mesh: &mut Mesh, face: &Face, middle: Vec3, depth: f32) {
+pub(super) fn both_faces(mesh: &mut Mesh, face: &Face, middle: Vec3, depth: f32) {
     for n in [Vec3::Z, -Vec3::Z] {
         let across = Vec3::Y.cross(n);
         let points: Vec<Vec3> = face
@@ -456,7 +539,7 @@ fn both_faces(mesh: &mut Mesh, face: &Face, middle: Vec3, depth: f32) {
 
 /// The eight corners of the box from `min` to `max`, a piece it collides
 /// as.
-fn hull(min: Vec3, max: Vec3) -> Vec<[f32; 3]> {
+pub(super) fn hull(min: Vec3, max: Vec3) -> Vec<[f32; 3]> {
     let mut corners = Vec::with_capacity(8);
     for x in [min.x, max.x] {
         for y in [min.y, max.y] {
@@ -668,15 +751,42 @@ fn edit_key(rows: &[BoardRow]) -> String {
 /// A row's line timetable, and the leg and stop of the leg it reads.
 type Timing = (Arc<LineTimetable>, usize, usize);
 
+/// Metres along a platform its speaker carries.
+const PLATFORM_HEARD: f64 = 45.0;
+
 /// One arrival board's screen: its part, where the screen is in its
 /// model, its rows with each one's line timetable, leg and stop, the
 /// model it shows while editing, and what it shows now.
 struct Board {
     part: InstanceId,
+    /// Its platform's speakers.
+    announcer: announce::Announcer,
     spot: Screen,
     rows: Vec<(BoardRow, Option<Timing>)>,
     editing: String,
     shown: String,
+}
+
+impl Board {
+    /// Says on the platform's speaker each train that comes within
+    /// [`PLATFORM_BEFORE`] seconds between `last` and `now`.
+    fn announce(&mut self, world: &mut World, assets: &Assets, last: f64, now: f64) {
+        self.announcer.follow(world, now);
+        for (row, timing) in &self.rows {
+            let Some((table, leg, stop)) = timing else {
+                continue;
+            };
+            let coming = |at: f64| table.next_at(*leg, *stop, at);
+            let (Some(before), Some(after)) = (coming(last), coming(now)) else {
+                continue;
+            };
+            if before > PLATFORM_BEFORE && after <= PLATFORM_BEFORE {
+                let words = announce::platform_words(&row.badge.name, &row.destination);
+                self.announcer
+                    .say(world, assets, Chime::Attention, &words, now);
+            }
+        }
+    }
 }
 
 /// Every line's arrival boards, counting down to the next train in a
@@ -687,6 +797,8 @@ pub(crate) struct Boards {
     lines: Vec<(InstanceId, Vec<Board>)>,
     screens: HashMap<String, String>,
     assets: Option<Assets>,
+    /// The clock when the boards were last run in a game.
+    last: Option<f64>,
 }
 
 /// The most screens kept before starting again.
@@ -696,12 +808,20 @@ impl Boards {
     pub(crate) fn use_assets(&mut self, assets: &Assets) {
         if !self.assets.as_ref().is_some_and(|old| old.same_as(assets)) {
             self.screens.clear();
+            announce::keep_chimes(assets);
             self.assets = Some(assets.clone());
         }
     }
 
     pub(crate) fn forget(&mut self, line: InstanceId) {
         self.lines.retain(|(id, _)| *id != line);
+    }
+
+    /// What each board's speaker last said.
+    #[cfg(test)]
+    pub(crate) fn said(&self) -> Vec<String> {
+        let boards = self.lines.iter().flat_map(|(_, boards)| boards);
+        boards.filter_map(|b| b.announcer.said.clone()).collect()
     }
 
     fn add(&mut self, line: InstanceId, board: Board) {
@@ -729,8 +849,17 @@ impl Boards {
                 }
             }
         }
+        // The step since the boards last ran, if it's a game's next
+        // frame (not a jump of the clock or a game just started).
+        let step = self
+            .last
+            .filter(|&last| playing && now > last && now - last < 10.0);
+        self.last = playing.then_some(now);
         for (_, boards) in &mut self.lines {
             for board in boards {
+                if let Some(last) = step {
+                    board.announce(world, &assets, last, now);
+                }
                 let rows: Vec<BoardRow> = board
                     .rows
                     .iter()

@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "editor"
+title = "Floor plan sectional garage doors with raised panels and a window row"
+details = "A floor plan's Garage Door is now a sectional garage door like most houses have: steel sections with short or long raised panels, or flush, and an optional row of windows in the top section. Inside, it runs on steel tracks up the sides, round a curve and back under the ceiling, with a spring over the head, and opening it rides the sections up the tracks one after another. Pick it and its panels from the Floor Plan panel's Doors & Windows step; the roll-up door is still there."
+features = ["editor.floor-plans"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

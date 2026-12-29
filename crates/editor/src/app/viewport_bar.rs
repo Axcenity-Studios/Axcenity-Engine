@@ -545,7 +545,28 @@ impl EditorApp {
             self.viewport_bar_state
                 .fps_tooltip(self.appearance.steady_hz),
         );
+        // A debug build's frame rate isn't the engine's: say so where it's read.
+        if debug_build() {
+            ui.label(
+                egui::RichText::new(tr("Debug build"))
+                    .size(theme::type_scale::SMALL)
+                    .color(palette.warning),
+            )
+            .on_hover_text(tr(
+                "This editor is a debug build (cargo run without --release): its own code \
+                 runs unoptimized, so it draws slower than the engine does. For the full \
+                 frame rate, start it with: cargo run --release -p axcenity-editor",
+            ));
+        }
     }
+}
+
+/// Whether this editor was built without optimizations (`cargo run`
+/// without `--release`), whose frame rate the Scene view bar mustn't let
+/// pass for the engine's (2026-12-29: the owner's 40 fps came from one).
+/// Tests leave the tag out, so their pictures match a release editor's.
+fn debug_build() -> bool {
+    cfg!(debug_assertions) && !cfg!(test)
 }
 
 impl EditorApp {

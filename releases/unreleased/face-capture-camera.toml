@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "animation"
+title = "Face capture from a webcam in the Mocap view"
+details = "The Animation tab's Mocap view gains a Face camera: film your face with a webcam (or a phone used as one) and the character copies its face, eyes and head live. A one-minute walk-through of faces calibrates it to you. Recordings save as a face take and a clip that keys the character's FaceControls and head. Google's free face models download once and run on the processor; the camera picture never leaves your computer."
+features = ["animation.facial"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

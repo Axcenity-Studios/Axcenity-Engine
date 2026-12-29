@@ -44,6 +44,7 @@ pub mod elevation;
 mod elevation_tests;
 mod fittings;
 mod flatten;
+pub mod ferry;
 pub mod floor_plan;
 #[cfg(test)]
 mod floor_plan_belly_band_tests;
@@ -63,6 +64,8 @@ mod floor_plan_door_tests;
 mod floor_plan_door_style_tests;
 #[cfg(test)]
 mod floor_plan_grille_tests;
+#[cfg(test)]
+mod floor_plan_garage_tests;
 #[cfg(test)]
 mod floor_plan_downspout_head_tests;
 #[cfg(test)]
@@ -275,6 +278,10 @@ pub struct Generators {
     trains: rail::train::Trains,
     /// Every transit line's arrival boards (`transit::signs`).
     boards: transit::signs::Boards,
+    /// Every transit line's trains (`transit::service`).
+    services: transit::service::Services,
+    /// Every bus line's buses (`transit::buses`).
+    buses: transit::buses::Buses,
     /// The parts laid as ground that floor plans stand on (`Grade`).
     ground_parts: Option<obstacles::Obstacles>,
     /// Sketches drawn on floor plan items, kept where they are on them.
@@ -300,6 +307,8 @@ impl Generators {
         self.signals.use_assets(assets);
         self.trains.use_assets(assets);
         self.boards.use_assets(assets);
+        self.services.use_assets(assets);
+        self.buses.use_assets(assets);
         self.assets = Some(assets.clone());
         let mut generators: Vec<InstanceId> = world.all_below(world.root(), is_generator);
         // Stable: SplineMeshes and buildings first, each kind in tree order.
@@ -322,6 +331,8 @@ impl Generators {
             self.signals.forget(id);
             self.trains.forget(id);
             self.boards.forget(id);
+            self.services.forget(id);
+            self.buses.forget(id);
         }
         // Terrain scatter rules first: what they place is foliage, which
         // scatters don't stand on, so the order only saves a frame.
@@ -330,12 +341,13 @@ impl Generators {
         // Every paved road's inputs (and whether one follows the ground),
         // worked out the first time a road needs them.
         let mut roads: Option<(u64, bool)> = None;
+        let mut stations: Option<u64> = None;
         // Which StreetFixtures string their lines to each one, worked out
         // the first time one needs it and again after a road stands its
         // poles.
         let mut strung: Option<street_kit::standing::StrungTo> = None;
         // Where the blocks a road may lie on are (`part_tops`).
-        let mut blocks: Option<u64> = None;
+        let mut blocks: Option<part_tops::Tops> = None;
         // Each FloorPlan's inputs and graph, worked out once a call for
         // all the walls, openings and rooms in it.
         let mut plans: HashMap<InstanceId, PlanEntry> = HashMap::new();
@@ -377,12 +389,17 @@ impl Generators {
                         strung.get_or_insert_with(|| street_kit::standing::strung_to(world));
                     street_kit::standing::inputs(world, id, strung, &mut hasher)
                 }
-                // A train stands on whichever railway is nearest, so it's
-                // made again when any of them changes.
-                None if class == ClassName::Train => {
+                // A train or a station stands on whichever railway is
+                // nearest, so it's made again when any of them changes,
+                // and when any station does (where a train stops, and
+                // whether a station is too near another).
+                None if matches!(class, ClassName::Train | ClassName::Station) => {
                     rail::train::inputs(world, id, &mut hasher);
                     let (roads, _) = *roads.get_or_insert_with(|| roads_signature(world, assets));
                     roads.hash(&mut hasher);
+                    stations
+                        .get_or_insert_with(|| stations_signature(world))
+                        .hash(&mut hasher);
                 }
                 // A line's signs show every line calling at its stations,
                 // along railways that may change.
@@ -392,6 +409,9 @@ impl Generators {
                     roads.hash(&mut hasher);
                 }
                 None => inputs(world, assets, id, &mut hasher),
+            }
+            if matches!(class, ClassName::Ferry | ClassName::FerrySlip) {
+                ferry::placed::inputs(world, id, &mut hasher);
             }
             if class == ClassName::SplineScatter {
                 terrains.hash(&mut hasher);
@@ -415,13 +435,17 @@ impl Generators {
                     })
                 {
                     terrains.hash(&mut hasher);
-                    blocks
-                        .get_or_insert_with(|| {
-                            let mut blocks = DefaultHasher::new();
-                            part_tops::Tops::of(world).hash_into(&mut blocks);
-                            blocks.finish()
-                        })
-                        .hash(&mut hasher);
+                    // Only the blocks under or beside it: something moving
+                    // elsewhere (a door, a lift) doesn't make it again.
+                    let tops = blocks.get_or_insert_with(|| part_tops::Tops::of(world));
+                    let (min, max) = path_reach(world, id)
+                        .unwrap_or((Vec2::splat(f32::MIN), Vec2::splat(f32::MAX)));
+                    let margin = world
+                        .get(id)
+                        .and_then(paths::PathSettings::of)
+                        .map_or(0.0, |path| path.width / 2.0)
+                        + PATH_BLOCK_REACH;
+                    tops.hash_near(min, max, margin, &mut hasher);
                 }
             }
             let base = hasher.clone();
@@ -511,8 +535,27 @@ impl Generators {
             }
             ClassName::Train => rail::train::make_train(world, assets, id, &mut self.trains),
             ClassName::TransitLine => {
-                transit::signs::make_line_signs(world, assets, id, &mut self.boards)
+                let (mut made, mut models, problem) =
+                    transit::signs::make_line_signs(world, assets, id, &mut self.boards);
+                let now = signal_clock();
+                made.extend(transit::service::make_line_trains(
+                    world,
+                    id,
+                    &mut self.services,
+                    now,
+                ));
+                let (buses, signs) =
+                    transit::buses::make_line_buses(world, assets, id, &mut self.buses, now);
+                made.extend(buses);
+                models.extend(signs);
+                let (stops, stop_models, _) = transit::stops::make_bus_stops(world, assets, id);
+                made.extend(stops);
+                models.extend(stop_models);
+                (made, models, problem)
             }
+            ClassName::Station => rail::station::make_station(world, assets, id),
+            ClassName::Ferry => ferry::placed::make_ferry(world, assets, id),
+            ClassName::FerrySlip => ferry::placed::make_slip(world, assets, id),
             ClassName::Extrude => sketch::make_extrude(world, assets, id),
             ClassName::Sweep => sketch::make_sweep(world, assets, id),
             ClassName::Revolve | ClassName::Loft => sketch::make_turned(world, assets, id),
@@ -588,6 +631,8 @@ impl Generators {
     /// one its trains run by; while editing, how often they come.
     pub fn run_transit(&mut self, world: &mut World, now: f64, playing: bool) {
         self.boards.run(world, now, playing);
+        self.services.run(world, now, playing);
+        self.buses.run(world, now, playing);
     }
 
     /// Seconds from `now` until a TrafficSignal's lamp next changes on its
@@ -666,6 +711,15 @@ fn roads_signature(world: &World, assets: &Assets) -> (u64, bool) {
         }
     }
     (hasher.finish(), follows)
+}
+
+/// A hash of every Station's settings.
+fn stations_signature(world: &World) -> u64 {
+    let mut hasher = DefaultHasher::new();
+    for id in world.all_below(world.workspace(), |class| class == ClassName::Station) {
+        rail::train::inputs(world, id, &mut hasher);
+    }
+    hasher.finish()
 }
 
 fn inputs(world: &World, assets: &Assets, generator: InstanceId, hasher: &mut DefaultHasher) {
@@ -1826,4 +1880,29 @@ pub fn orientation_from_rotation(rotation: Quat) -> Vector3 {
     let (y, x, z) = rotation.to_euler(EulerRot::YXZ);
     let tidy = |radians: f32| (radians.to_degrees() * 1000.0).round() / 1000.0 + 0.0;
     Vector3::new(tidy(x), tidy(y), tidy(z))
+}
+
+/// How far beside a road's widest point a block may stand and still count
+/// for it (`part_tops`): its walls, props and kerbs reach a little past its
+/// width.
+const PATH_BLOCK_REACH: f32 = 30.0;
+
+/// The box, seen from above (world X and Z), round the Bezier controls of
+/// the Spline the TerrainPath `id` is in: its curve stays within it.
+fn path_reach(world: &World, id: InstanceId) -> Option<(Vec2, Vec2)> {
+    let spline = world.get(world.get(id)?.parent()?)?;
+    let points: Vec<axcenity_core::spline::ControlPoint> = spline
+        .children()
+        .iter()
+        .filter_map(|&child| axcenity_core::spline::ControlPoint::of(world, child))
+        .collect();
+    let closed = spline.property("Closed") == Some(&Value::Bool(true));
+    let controls = axcenity_core::spline::bezier_controls(&points, closed);
+    let mut corners = points
+        .iter()
+        .map(|point| point.position)
+        .chain(controls.into_iter().flatten())
+        .map(|p| Vec2::new(p.x, p.z));
+    let first = corners.next()?;
+    Some(corners.fold((first, first), |(min, max), p| (min.min(p), max.max(p))))
 }

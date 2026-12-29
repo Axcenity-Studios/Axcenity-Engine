@@ -126,6 +126,22 @@ Sound.SoundGroup: Instance?
 
 The SoundGroup it plays through, so that group's Volume and effects (and its parent groups') apply to it. nil plays it straight out.
 
+#### Caption
+
+```luau
+Sound.Caption: string
+```
+
+Its words, shown at the bottom of the screen while it plays and a player can hear it (a spatial sound within its RollOffMaxDistance, any other anywhere), with that player's GuiService.Captions on: what's said, such as an announcement or a character's line, or for a sound effect a few words in brackets, such as "[door creaks]". At most two captions show at once, the nearest first, and each stays long enough to read. Empty (the default) shows nothing.
+
+#### CaptionKind
+
+```luau
+Sound.CaptionKind: EnumCaptionKind | "Speech" | "SoundEffect"
+```
+
+What its Caption is (`Enum.CaptionKind`): Speech (the default), shown whenever captions are on, or SoundEffect, shown only to players who turned GuiService.CaptionSounds on.
+
 ### Events
 
 #### Ended

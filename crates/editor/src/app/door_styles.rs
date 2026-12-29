@@ -5,7 +5,7 @@
 
 use super::*;
 use crate::widgets::Tip;
-use axcenity_procedural::floor_plan::{DoorOperation, DoorStyle, Opening, OpeningKind};
+use axcenity_procedural::floor_plan::{DoorStyle, Opening, OpeningKind};
 use egui::{Painter, Rect, Stroke, pos2, vec2};
 
 /// Points across and up a picture, and across a card.
@@ -89,7 +89,7 @@ impl EditorApp {
 fn has_leaves(opening: &Opening) -> bool {
     opening.kind == OpeningKind::Door
         && opening.leaves > 0
-        && opening.operation != DoorOperation::RollUp
+        && !opening.operation.rises()
         && opening.model.is_none()
 }
 

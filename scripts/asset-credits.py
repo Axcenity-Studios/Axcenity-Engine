@@ -119,6 +119,7 @@ TREE_MAPS = {
     "leaves_broad_sprays": ("Broad leaf sprays", ["LeafSet024"]),
     "leaves_small_sprays": ("Small leaf sprays", ["LeafSet024"]),
     "leaves_maple_sprays": ("Maple leaf sprays", ["LeafSet027"]),
+    "leaves_shrub_shoots": ("Shrub shoots of paired leaves", ["LeafSet024"]),
     "leaves_willow_sprays": ("Willow leaf sprays (narrowed)", ["LeafSet024"]),
     "leaves_autumn_sprays": ("Autumn oak leaf sprays", ["LeafSet030"]),
     "needles_pine": ("Pine needles", []),
@@ -1077,6 +1078,12 @@ def character(credited: set[str], problems: Problems) -> list[str]:
                 f"{entry['label']} ({entry['id']}, {where}): made for the engine by "
                 f"hair_variants.py from MakeHuman's {made_from} hairstyle, by "
                 f"{MAKEHUMAN_TEAM}. {licence}."
+            )
+        elif manifest.get("slot") == "beard":
+            # Our own facial hair (`beards.py`), grown over the base's skin.
+            text = (
+                f"{entry['label']} ({entry['id']}, {where}): made for the engine by "
+                f"beards.py over the skin of MakeHuman's base mesh, by {MAKEHUMAN_TEAM}. {licence}."
             )
         elif entry["id"].startswith("axcenity/"):
             text = (
