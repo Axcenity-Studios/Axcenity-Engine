@@ -236,6 +236,7 @@ mod tree_ops;
 mod trees;
 mod utility_line;
 mod transit_lines;
+mod transit_voices;
 mod vehicles;
 mod wall_finishes;
 pub(crate) use organize::{PUT_BACK_FLAG, put_back_from_command_line};

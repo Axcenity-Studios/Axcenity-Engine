@@ -1,6 +1,6 @@
 # Transit lines
 
-Metro, train and bus lines: a **TransitLine** (its name, colour, badge, what runs it and how often) and its stops, the **TransitStop**s inside it in the order it calls at them. Stage L1 of the transit lines plan: lines and stops on railways, the Lines panel and the route in the Scene view; stage L2 (first part): the stations' signs. Trains running a line, headsigns and in-car signs, announcements, bus lines and driving come in later stages.
+Metro, train and bus lines: a **TransitLine** (its name, colour, badge, what runs it and how often) and its stops, the **TransitStop**s inside it in the order it calls at them. Stage L1 of the transit lines plan: lines and stops on railways, the Lines panel and the route in the Scene view; stage L2 (first part): the stations' signs; stage L3 (first part): the platforms' announcements. Trains running a line, headsigns and in-car signs, announcements in the cars, bus lines and driving come in later stages.
 
 ## Code
 
@@ -29,6 +29,14 @@ Code: `procedural/src/transit/signs.rs` (`inputs`, `make_line_signs`, `board_row
 
 `procedural/src/transit/timetable.rs`: `LineTimetable::new(route, settings)` is when a line's trains are where, on the clock every device shares (`signal_clock`, seconds since 1970), so boards and trains never disagree and nothing is sent between devices. A train goes round the whole route for good, easing in and out of each stop at 0.9 m/s² and waiting `StopTime` at each (a turn-back's wait at the end once). Its trains are spaced evenly round it, as many as `vehicles_needed` says for Every (one on single track): train `k` is where the first was `k` headways ago (`phase`, `place`). `next_at(leg, stop, now)` is the seconds to the next train at a stop (0 while one stands there); `when_words` is what a board says. The Lines panel's round trip (`round_trip_seconds`) is the timetable's round. The trains that will run a line (the trains thread's `make_on_route`) are placed by `place(phase(k, now))`.
 
+## Announcements
+
+`procedural/src/transit/announce.rs`. Each ArrivalBoardScreen has a **PlatformSpeaker**, a Spatial Sound heard from 8 m and fading out by 45 m. Half a minute before a train comes (`PLATFORM_BEFORE`) it plays the attention chime with its words as the Sound's `Caption` ("A Copper Line train to Harbor Point is arriving."), so every player who hears it reads it too ([captions](../scripting/api-sound.md)). The chimes are made by the engine (`chime_wav`: three rising notes for attention, three short beeps for the doors; kept in `Assets` as `:runtime/transit-chime-*.wav`), our own, not a real system's.
+
+A voice line is the same words read aloud: when the project has `assets/voice/transit/<words>-<hash>.wav` (`voice_file`, the first four words and a hash of the whole), the board's **PlatformVoice** Sound plays it 1.6 s after the chime (`VOICE_AFTER`). Without one, the announcement is the chime and its caption. A train's own announcements (`round`: welcome, next stop, arriving, doors closing, from `LineTimetable::stop_times` and the `Wording` templates) are worked out now and play from the cars' speakers once trains run the line; `all_words` lists every announcement a world can make, platform and train.
+
+**Make voice lines** (the Lines panel's step 4, `editor/src/app/transit_voices.rs`) reads every announcement without a voice line aloud with the voice add-on ([voices](voices.md)): Qwen3's described voice with an announcer we describe in words (nobody real), else a preset voice, else ZONOS3, one line at a time on the add-on's own thread, each saved where the game looks for it. Without the add-on the step says how to install it and that announcements chime and show their words until then. Voice lines are the project's own files; none are in the engine's repository.
+
 ## The Lines panel
 
 Insert ▸ Transit Line (or **New metro line** / **New train line** in the panel) makes a line with a made-up name, colour and badge (Copper Line C, Teal Line T, Plum Line P, …, never a real system's), selects it, opens the Lines panel and turns **Add stops** on. Steps:
@@ -36,6 +44,7 @@ Insert ▸ Transit Line (or **New metro line** / **New train line** in the panel
 1. **Name and colour**: name, badge (up to 3 characters), colour, Metro or Train.
 2. **Stops**: Add stops, then click stations in the Scene view in order; each click is one undo step and the line stays selected. Each stop has a name box, ↑ ↓ to call earlier or later, and ✕. What keeps the line from running is said in red under the stop it's about.
 3. **How it runs**: Turn back at each end or Loop, Every (minutes), Cars, Top speed, Wait at stops, and how long a round trip takes and so how many trains run it. Lines don't run their own trains yet, so a note under these says to insert a Train on the railway (Vehicle ▸ Train) to see one in Play; the Transit Line insert tip says the same.
+4. **Announcements**: **Make voice lines (N)** reads the N announcements that have no voice line yet aloud and saves them in the project, with a count while it works; it says when every announcement has one, or how to install a voice.
 
 Bus lines wait for the city bus (the button is greyed, its tip saying they aren't ready yet).
 
@@ -43,4 +52,4 @@ Other pointers for newcomers: the ribbon's Road button tip says it draws railway
 
 ## Tests
 
-`procedural/src/transit_tests.rs` (routes on double track, joins either way round, gaps, sharp joins, loops, names from stations, problems in words) `procedural/src/transit/signs_tests.rs` (a pylon and a board per platform at each station, one set where lines share a station, each board's rows, each line's own colour on the signs, boards counting down in a game by the timetable), `procedural/src/transit/timetable_tests.rs` (a round's runs and waits, standing at a stop exactly when the board says so, trains a headway apart, loops, the words), and `editor/src/app/transit_lines_tests.rs` (`a_new_line_takes_its_stops_from_clicks_and_draws_its_route`, `stops_trade_places_and_gaps_are_drawn_where_no_railway_joins`).
+`procedural/src/transit_tests.rs` (routes on double track, joins either way round, gaps, sharp joins, loops, names from stations, problems in words) `procedural/src/transit/signs_tests.rs` (a pylon and a board per platform at each station, one set where lines share a station, each board's rows, each line's own colour on the signs, boards counting down in a game by the timetable, a platform speaker chiming and captioning each train half a minute before it comes, a made voice line read after the chime), `procedural/src/transit/announce_tests.rs` (each train's announcements and when, the wording, the chimes), `procedural/src/transit/timetable_tests.rs` (a round's runs and waits, standing at a stop exactly when the board says so, trains a headway apart, loops, the words), and `editor/src/app/transit_lines_tests.rs` (`a_new_line_takes_its_stops_from_clicks_and_draws_its_route`, `stops_trade_places_and_gaps_are_drawn_where_no_railway_joins`).
