@@ -10477,7 +10477,7 @@ declare extern type TransitStop extends Instance with
 	StopName: string
 	--- Where it was put, in units: its line stops at the station platform nearest here, within 25 m of the track.
 	Position: Vector3
-	--- The railway whose station it's at (a TerrainPath with a Track surface and platforms). Nil (the default) takes the railway nearest its Position.
+	--- The station it's at: a Station, or a railway (a TerrainPath with a Track surface), where it takes that railway's station nearest its Position. Nil (the default) takes the station nearest its Position, within 25 m of the track.
 	Station: Instance?
 	--- On a bus line, the stop across the road where buses going the other way call: its other side (each names the other, and it takes this one's name). Nil (the default): buses both ways call here. The Lines panel makes both when you click beside a road.
 	Across: Instance?

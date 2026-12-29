@@ -296,6 +296,31 @@ fn a_line_takes_its_stops_names_from_their_stations_and_finds_its_route() {
 }
 
 #[test]
+fn stops_at_station_objects_take_their_names_platforms_and_places() {
+    let mut world = World::new();
+    let workspace = world.workspace();
+    let track = railway(&mut world, &[(0.0, 0.0), (2000.0, 0.0)], None);
+    // Two Stations on the one railway, as the Transit panel's clicks make.
+    let elm = crate::rail::station::station_at(&mut world, track, 300.0, "Elm Park");
+    crate::rail::station::station_at(&mut world, track, 1500.0, "Harbor Point");
+    let line = world.create(ClassName::TransitLine).unwrap();
+    world.set_parent(line, Some(workspace)).unwrap();
+    // One stop names its Station; the other is only near the second.
+    let first = stop(&mut world, line, 0.0, 0.0, "");
+    set(&mut world, first, "Station", Value::Instance(Some(elm)));
+    stop(&mut world, line, 1520.0, 20.0, "");
+    let found = line_route(&world, line);
+    assert!(found.problems.is_empty(), "{:?}", found.problems);
+    let names: Vec<&str> = found.stops.iter().map(|s| s.name.as_str()).collect();
+    assert_eq!(names, ["Elm Park", "Harbor Point"]);
+    let out = &found.route.unwrap().legs[0];
+    // Each stop is its station's middle, doors open both sides.
+    let span = out.stops[1].along - out.stops[0].along;
+    assert!((span - 1200.0).abs() < 5.0, "{span}");
+    assert!(out.stops.iter().all(|s| s.left_doors && s.right_doors));
+}
+
+#[test]
 fn a_line_says_in_words_what_keeps_it_from_running() {
     let mut world = World::new();
     let workspace = world.workspace();

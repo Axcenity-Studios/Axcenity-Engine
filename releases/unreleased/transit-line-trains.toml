@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "terrain"
+title = "Metro and train lines run their own trains"
+details = "A metro or train line now runs its own trains, with no Train to insert: as many as its Every needs, of as many cars as it says, along its route by its timetable. They stop at each station on the way with their doors open on the platform side, turn back at each end or go round a loop, and the boards count down to them. A line's stops can be Station objects (Insert ▸ Station), so two or more stations on one railway work: a stop takes its name and platforms from the Station it names, or else from the nearest station."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"
