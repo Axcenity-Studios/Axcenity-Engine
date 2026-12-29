@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "gameplay"
+title = "Online, your own punches start the moment you click"
+details = "In a game with a server, a joined player's attack and a combo's next blow now play on their own screen the frame they click, instead of a round trip later. When the server's version of the attack arrives, it carries on from where the swing had got to, with no restart and no second swing over it; if the server never starts it (you were hit first), it fades out. Throwing a jab while walking also keeps your legs walking on your own screen."
+features = ["gameplay.framework", "networking.multiplayer"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

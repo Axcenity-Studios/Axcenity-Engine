@@ -64,6 +64,8 @@ use crate::combat_feel::Feel;
 use crate::combat_net::{FIGHTER_ORDER, Order, Told};
 use crate::health::{self, HealthEvent};
 
+mod predict;
+
 /// The request a player's device sends for its Fighter
 /// (`MessageKind::Request`, the Fighter as its target): `"Attack"`,
 /// `"Heavy"`, or `"Block"` with whether it's held.
@@ -177,6 +179,9 @@ struct State {
     told: Told,
     /// On a device: orders the server told it, by controller.
     received: Vec<(InstanceId, Order)>,
+    /// On a device: its guess at its own character's Fighter, whose
+    /// attacks it plays at once (`predict.rs`).
+    guess: Option<predict::Guess>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -601,6 +606,13 @@ pub fn step_combat(
         .0
         .borrow_mut()
         .keys_step(world, mine, &input, locked, seconds);
+    if following {
+        let assets = runtime.assets();
+        shared
+            .0
+            .borrow_mut()
+            .predict(world, &assets, controllers, mine, &asks, seconds);
+    }
     if !asks.is_empty() {
         let local = runtime.local_player();
         if following {
@@ -628,7 +640,13 @@ pub fn step_combat(
                 order.apply(controllers, controller);
             }
         }
-        ease_following(world, seconds);
+        let guessing = shared
+            .0
+            .borrow()
+            .guess
+            .as_ref()
+            .and_then(predict::Guess::busy);
+        ease_following(world, guessing, seconds);
         return;
     }
     let assets = runtime.assets();
@@ -711,14 +729,15 @@ fn tell_devices(runtime: &mut ScriptRuntime, world: &mut World, shared: &Shared)
 }
 
 /// On a device following a server: each Fighter's Animator weight from
-/// its replicated State.
-fn ease_following(world: &mut World, seconds: f32) {
+/// its replicated State, or its own guess at its own (`predict.rs`).
+fn ease_following(world: &mut World, guessing: Option<InstanceId>, seconds: f32) {
     for (fighter, holder) in fighters(world) {
-        let busy = world
-            .get(fighter)
-            .and_then(|f| f.property("State"))
-            .and_then(Value::as_str)
-            .is_some_and(|state| state != "Ready");
+        let busy = guessing == Some(fighter)
+            || world
+                .get(fighter)
+                .and_then(|f| f.property("State"))
+                .and_then(Value::as_str)
+                .is_some_and(|state| state != "Ready");
         let animator =
             skinned_body(world, holder).and_then(|body| child_of(world, body, ClassName::Animator));
         if let Some(state) = animator.and_then(|a| world.animator_mut(a)) {
@@ -934,7 +953,8 @@ impl State {
         let prepared = if asks.is_empty() && self.runs[&fighter].fighter.phase == Phase::Ready {
             HashMap::new()
         } else {
-            self.prepare(world, assets, fighter, &me)
+            let moveset = self.runs[&fighter].fighter.moveset.clone();
+            self.prepare(world, assets, &moveset, &me)
         };
         let run = self.runs.get_mut(&fighter).expect("made above");
         let mut restore_first = None;
@@ -1084,7 +1104,7 @@ impl State {
         &mut self,
         world: &World,
         assets: &Assets,
-        fighter: InstanceId,
+        moveset: &Moveset,
         me: &Character,
     ) -> HashMap<String, Prepared> {
         let mut ready = HashMap::new();
@@ -1106,8 +1126,7 @@ impl State {
         let blade = tool_in_hand(world, me.holder)
             .map(|tool| tool_length(world, tool))
             .unwrap_or(BLADE_LENGTH);
-        let attacks = self.runs[&fighter].fighter.moveset.attacks.clone();
-        for attack in attacks {
+        for attack in &moveset.attacks {
             let Some(clip) = self.clip_of(assets, &machine, &attack.state) else {
                 continue;
             };
