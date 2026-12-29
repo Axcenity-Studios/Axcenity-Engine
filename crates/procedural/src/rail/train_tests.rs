@@ -357,6 +357,28 @@ fn the_leading_cab_shows_headlights_and_the_last_its_tail_lights_turning_back() 
         middle_was = cars(&world, train)[0].x;
     }
     assert!(swapped, "never swapped");
+    // Only the leading cab's headlights throw their beam down the track,
+    // ahead of it.
+    let beams: Vec<(bool, Vector3)> = named(&world, train, |name| name.ends_with("Lamps"))
+        .iter()
+        .map(|&lamps| {
+            let beam = world.find_first_child(lamps, "Headlight").unwrap();
+            let light = world.get(beam).unwrap();
+            assert_eq!(light.class(), ClassName::SpotLight);
+            assert_eq!(light.property("SitsOnPart"), Some(&Value::Bool(false)));
+            let on = light.property("Enabled") == Some(&Value::Bool(true));
+            let toward = light
+                .property("Direction")
+                .and_then(Value::as_vector3)
+                .unwrap();
+            (on, toward)
+        })
+        .collect();
+    assert_eq!(beams.iter().filter(|(on, _)| *on).count(), 1, "{beams:?}");
+    // Car 2 leads now, back toward the line's start.
+    assert!(beams[1].0, "{beams:?}");
+    // Ahead in its own car's space, a little down.
+    assert!(beams[1].1.x > 0.95 && beams[1].1.y < 0.0, "{beams:?}");
     // Lit ones are emissive; the others aren't.
     let model = |mesh: &str| assets.model_ready(mesh).unwrap();
     let glows = |mesh: &str| {
@@ -377,4 +399,162 @@ fn sub(a: Vector3, b: Vector3) -> Vector3 {
 
 fn length(a: Vector3) -> f32 {
     (a.x * a.x + a.y * a.y + a.z * a.z).sqrt()
+}
+
+#[test]
+fn each_car_is_lit_inside_by_lights_that_ride_with_it() {
+    let mut world = World::new();
+    let assets = Assets::new(std::env::temp_dir());
+    railway(&mut world, 800.0, false);
+    let train = train(&mut world, Vector3::new(0.0, 0.0, 0.0));
+    let mut generators = Generators::default();
+    generators.update(&mut world, &assets);
+    generators.run_trains(&mut world, 1000.0, true, true);
+    let car = named(&world, train, |name| name == "Car1")[0];
+    let size = world
+        .get(car)
+        .unwrap()
+        .property("Size")
+        .and_then(Value::as_vector3)
+        .unwrap();
+    let lights: Vec<_> = world
+        .get(car)
+        .unwrap()
+        .children()
+        .iter()
+        .copied()
+        .filter(|&id| world.get(id).unwrap().class() == ClassName::PointLight)
+        .collect();
+    assert_eq!(lights.len(), 3);
+    for id in lights {
+        let light = world.get(id).unwrap();
+        assert_eq!(light.property("SitsOnPart"), Some(&Value::Bool(false)));
+        assert_eq!(light.property("Shadows"), Some(&Value::Bool(false)));
+        // Kept inside the car's box, as an offset from its middle.
+        let at = light
+            .property("Position")
+            .and_then(Value::as_vector3)
+            .unwrap();
+        assert!(
+            at.x.abs() < size.x / 2.0 && at.y.abs() < size.y / 2.0 && at.z.abs() < 0.1,
+            "{at:?} in {size:?}"
+        );
+    }
+}
+
+/// Where a lit headlight's beam is in the world: from (units), toward.
+fn beam_in_world(world: &World, lamps: InstanceId) -> Option<(glam::Vec3, glam::Vec3)> {
+    let beam = world.find_first_child(lamps, "Headlight")?;
+    let light = world.get(beam)?;
+    if light.property("Enabled") != Some(&Value::Bool(true)) {
+        return None;
+    }
+    let v = |id: InstanceId, name: &str| {
+        let p = world
+            .get(id)
+            .unwrap()
+            .property(name)
+            .unwrap()
+            .as_vector3()
+            .unwrap();
+        glam::Vec3::new(p.x, p.y, p.z)
+    };
+    let turn = crate::rotation_from_orientation(v(lamps, "Orientation"));
+    let at = v(lamps, "Position") + turn * v(beam, "Position");
+    Some((at, (turn * v(beam, "Direction")).normalize()))
+}
+
+/// Where a beam from `at` toward `toward` (units) comes down to the
+/// level `y`, if it does.
+fn lands(at: glam::Vec3, toward: glam::Vec3, y: f32) -> Option<glam::Vec3> {
+    (toward.y < 0.0).then(|| at + toward * ((at.y - y) / -toward.y))
+}
+
+#[test]
+fn the_leading_headlights_beam_lands_on_the_track_ahead_from_either_end() {
+    let mut world = World::new();
+    let assets = Assets::new(std::env::temp_dir());
+    // A railway at a slant across the world, so a beam aimed in the
+    // world's frame instead of the car's would miss it.
+    let path = railway(&mut world, 800.0, false);
+    let spline = world.get(path).unwrap().parent().unwrap();
+    let way = glam::Vec3::new(1.0, 0.0, 0.6).normalize();
+    for point in world.get(spline).unwrap().children().to_vec() {
+        if world.get(point).unwrap().class() == ClassName::SplinePoint {
+            let x = position(&world, point).x;
+            let p = way * x.abs() * x.signum();
+            set(
+                &mut world,
+                point,
+                "Position",
+                Value::Vector3(Vector3::new(p.x, 0.0, p.z)),
+            );
+        }
+    }
+    let train = train(&mut world, Vector3::new(0.0, 0.0, 0.0));
+    set(&mut world, train, "StopTime", Value::Number(10.0));
+    let mut generators = Generators::default();
+    generators.update(&mut world, &assets);
+    let settings = crate::paths::PathSettings::of(world.get(path).unwrap()).unwrap();
+    let rail_top = crate::rail::rail_top(&settings) as f32;
+    let middle = |world: &World| {
+        let c = cars(world, train);
+        c.iter()
+            .map(|v| glam::Vec3::new(v.x, v.y, v.z))
+            .sum::<glam::Vec3>()
+            / c.len() as f32
+    };
+    let mut seen = std::collections::BTreeSet::new();
+    let mut t = 1000.0;
+    while t < 1700.0 && seen.len() < 2 {
+        generators.run_trains(&mut world, t, true, true);
+        let before = middle(&world);
+        generators.run_trains(&mut world, t + 0.5, true, true);
+        let moving = middle(&world) - before;
+        t += 7.0;
+        if moving.length() < 0.5 {
+            continue;
+        }
+        let ahead = moving.normalize();
+        let lit: Vec<(usize, InstanceId)> = named(&world, train, |n| n.ends_with("Lamps"))
+            .into_iter()
+            .enumerate()
+            .filter(|&(_, lamps)| beam_in_world(&world, lamps).is_some())
+            .collect();
+        assert_eq!(lit.len(), 1, "one lit headlight at {t}");
+        let (k, lamps) = lit[0];
+        let (at, toward) = beam_in_world(&world, lamps).unwrap();
+        let hit = lands(at, toward, rail_top).expect("aimed down");
+        // On the track's line, between 15 and 60 m ahead of the lamps,
+        // the way the train is going.
+        let along = (hit - at).dot(ahead) * 0.35;
+        let off = hit - at - ahead * (hit - at).dot(ahead);
+        let off_line = {
+            let h = glam::Vec3::new(hit.x, 0.0, hit.z);
+            (h - way * h.dot(way)).length() * 0.35
+        };
+        assert!(
+            (15.0..45.0).contains(&along),
+            "lands {along} m ahead at {t}"
+        );
+        // Where it lands, it lights the track better than a road is lit
+        // midway between streetlights (brightness 2, 8 m up, 30 m apart).
+        let beam = world.find_first_child(lamps, "Headlight").unwrap();
+        let light = world.get(beam).unwrap();
+        let bright = light.property("Brightness").unwrap().as_number().unwrap() as f32;
+        let d = (hit - at).length();
+        let lit = bright / (d * d + 1.0) * -toward.y;
+        let street = (8.0f32 / 0.35).hypot(15.0 / 0.35);
+        let midway = 2.0 / (street * street + 1.0) * (8.0 / 17.0);
+        assert!(
+            lit > midway * 1.5,
+            "lights the track {lit} against a street's {midway}"
+        );
+        assert!(
+            off.y.abs() < 1e3 && off_line < 0.5,
+            "{off_line} m off the track at {t}"
+        );
+        seen.insert(k);
+    }
+    assert_eq!(seen.len(), 2, "both ends led in turn: {seen:?}");
 }
