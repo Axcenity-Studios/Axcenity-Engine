@@ -688,4 +688,22 @@ fn a_ground_floor_porch_is_covered_like_the_roof_upstairs() {
         porch_roof.iter().all(|f| f.contains("roofing")),
         "{porch_roof:?}"
     );
+    // And its standing seams stand on it as the main roof's do, across
+    // its length, each running down its slope (out from the wall).
+    let seams: Vec<axcenity_core::Vector3> = world
+        .get(id)
+        .unwrap()
+        .children()
+        .iter()
+        .filter_map(|&c| world.get(c))
+        .filter(|part| part.name() == "Covering")
+        .filter_map(|part| match part.property("Size") {
+            Some(Value::Vector3(size)) => Some(*size),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(seams.len(), 1, "the porch's roof has no seams");
+    let size = seams[0];
+    assert!(size.x > 10.0, "seams across only {} of its 12", size.x);
+    assert!(size.z > 4.0, "seams only {} down its slope", size.z);
 }
