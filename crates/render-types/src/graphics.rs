@@ -660,6 +660,12 @@ pub enum RayTracedGlobalIllumination {
     High,
 }
 
+/// The highest level ray traced GI is traced at in software, unless full
+/// quality is chosen ([`GraphicsSettings::software_gi_full_quality`]). On a
+/// forest at 1080p, traced in software on a Radeon, High's GI took 5.9 ms
+/// and Medium's 3.4, with no difference to see (1% of pixels moved).
+pub const SOFTWARE_GI_CAP: RayTracedGlobalIllumination = RayTracedGlobalIllumination::Medium;
+
 impl RayTracedGlobalIllumination {
     pub const ALL: [RayTracedGlobalIllumination; 4] = [
         RayTracedGlobalIllumination::Off,
@@ -988,6 +994,11 @@ pub struct GraphicsSettings {
     /// while real-time GI is off.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub ray_traced_global_illumination: Option<RayTracedGlobalIllumination>,
+    /// Whether ray traced GI traced in software keeps the level asked for:
+    /// off unless chosen, so in software it's traced at
+    /// [`SOFTWARE_GI_CAP`] at most.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub software_gi_full_quality: Option<bool>,
     /// Hardware ray traced reflections (RL4), on a GPU that can ray trace.
     /// Off at every preset.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1500,6 +1511,12 @@ impl GraphicsSettings {
             .unwrap_or(RayTracedGlobalIllumination::Off)
     }
 
+    /// Whether ray traced GI traced in software keeps a level above
+    /// [`SOFTWARE_GI_CAP`]: off unless chosen.
+    pub fn software_gi_full_quality(&self) -> bool {
+        self.software_gi_full_quality.unwrap_or(false)
+    }
+
     /// The values the renderer uses: these settings, lowered where the GPU
     /// can't meet them, with a note for each one lowered. Never raises one.
     pub fn effective(&self, capabilities: &Capabilities) -> EffectiveGraphics {
@@ -1696,6 +1713,24 @@ impl GraphicsSettings {
                     .to_owned(),
             );
         }
+        // In software, High looked the same as Medium on a forest and cost
+        // 40% more of the GI pass, so it's capped unless full quality is
+        // chosen. The camera's probe grids don't follow the level.
+        let ray_traced_gi_capped_in_software = ray_traced_gi_in_software
+            && !self.software_gi_full_quality()
+            && ray_traced_global_illumination > SOFTWARE_GI_CAP;
+        let ray_traced_global_illumination = if ray_traced_gi_capped_in_software {
+            notes.push(format!(
+                "Ray traced GI is traced at {} in software: {} looked the same and costs more. \
+                 Choose Full quality in software to trace it at {}.",
+                SOFTWARE_GI_CAP.label(),
+                ray_traced_global_illumination.label(),
+                ray_traced_global_illumination.label(),
+            ));
+            SOFTWARE_GI_CAP
+        } else {
+            ray_traced_global_illumination
+        };
         // Ray traced shadows at Half resolution fill their alternate pixels,
         // and lamp shadows and the per-pixel noise settle, only through
         // TAA's history (EA02-16), so say so when a ray traced effect runs
@@ -1787,6 +1822,7 @@ impl GraphicsSettings {
             ray_traced_ambient_occlusion,
             ray_traced_global_illumination,
             ray_traced_gi_in_software,
+            ray_traced_gi_capped_in_software,
             ray_traced_reflections,
             notes,
             headset: self.headset,
@@ -1986,6 +2022,9 @@ pub struct EffectiveGraphics {
     /// Whether ray traced GI's rays are traced in software (RL3): it's on
     /// and the GPU has no ray queries (or Hardware ray tracing is off).
     pub ray_traced_gi_in_software: bool,
+    /// Whether that was lowered to [`SOFTWARE_GI_CAP`] since it's traced in
+    /// software ([`GraphicsSettings::software_gi_full_quality`] is off).
+    pub ray_traced_gi_capped_in_software: bool,
     /// Ray traced reflections (Off on a GPU without ray queries).
     pub ray_traced_reflections: RayTracedReflections,
     /// Why each lowered value was lowered, for showing in the settings.
@@ -2549,6 +2588,7 @@ mod tests {
             ray_traced_shadow_resolution: Some(RayShadowResolution::Half),
             ray_traced_ambient_occlusion: Some(RayTracedAmbientOcclusion::Low),
             ray_traced_global_illumination: Some(RayTracedGlobalIllumination::High),
+            software_gi_full_quality: Some(true),
             ray_traced_reflections: Some(RayTracedReflections::High),
             ray_tracing: Some(true),
             headset: false,
@@ -3176,6 +3216,58 @@ mod tests {
     }
 
     #[test]
+    fn ray_traced_gi_traced_in_software_is_capped_at_medium_unless_full_quality_is_chosen() {
+        use RayTracedGlobalIllumination::{High, Low, Medium};
+        let asked = |gi, full: Option<bool>| GraphicsSettings {
+            ray_traced_global_illumination: Some(gi),
+            software_gi_full_quality: full,
+            ..GraphicsSettings::default()
+        };
+        let software = Capabilities::default();
+        let hardware = Capabilities {
+            ray_queries: true,
+            ..Capabilities::default()
+        };
+        // High in software is traced at Medium, and a note says why.
+        let capped = asked(High, None).effective(&software);
+        assert!(capped.ray_traced_gi_in_software);
+        assert!(capped.ray_traced_gi_capped_in_software);
+        assert_eq!(capped.ray_traced_global_illumination, SOFTWARE_GI_CAP);
+        assert_eq!(SOFTWARE_GI_CAP, Medium);
+        assert!(
+            capped
+                .notes
+                .iter()
+                .any(|note| note.contains("Full quality")),
+            "{:?}",
+            capped.notes
+        );
+        // Full quality keeps High.
+        let full = asked(High, Some(true)).effective(&software);
+        assert_eq!(full.ray_traced_global_illumination, High);
+        assert!(!full.ray_traced_gi_capped_in_software);
+        // Levels at or under the cap are as asked.
+        for gi in [Low, Medium] {
+            let effective = asked(gi, None).effective(&software);
+            assert_eq!(effective.ray_traced_global_illumination, gi);
+            assert!(!effective.ray_traced_gi_capped_in_software);
+        }
+        // Hardware rays aren't capped.
+        let traced = asked(High, None).effective(&hardware);
+        assert_eq!(traced.ray_traced_global_illumination, High);
+        assert!(!traced.ray_traced_gi_capped_in_software);
+        assert!(
+            !traced
+                .notes
+                .iter()
+                .any(|note| note.contains("Full quality"))
+        );
+        // Not saved unless chosen.
+        let saved = serde_json::to_string(&asked(High, None)).unwrap();
+        assert!(!saved.contains("software_gi_full_quality"), "{saved}");
+    }
+
+    #[test]
     fn ray_traced_global_illumination_is_off_at_every_preset_and_in_software_without_ray_queries() {
         for quality in Quality::ALL {
             let preset = GraphicsSettings::preset(quality);
@@ -3378,6 +3470,7 @@ mod tests {
                         ray_traced_shadow_resolution: None,
                         ray_traced_ambient_occlusion: Some(RayTracedAmbientOcclusion::Medium),
                         ray_traced_global_illumination: Some(RayTracedGlobalIllumination::Low),
+                        software_gi_full_quality: None,
                         ray_traced_reflections: Some(RayTracedReflections::Medium),
                         ray_tracing: post,
                         headset: false,
