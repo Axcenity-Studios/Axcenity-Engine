@@ -27,6 +27,71 @@ pub(in crate::app) fn calm(world: &World) -> bool {
         .is_none_or(|wind| wind.x.hypot(wind.z) < 0.01)
 }
 
+/// Presets whose numbers have changed since a project could have saved
+/// them: each with every number it had then and the preset it is now. A
+/// layer of that name that still has all the old numbers was never touched,
+/// so [`refresh_old_grass_presets`] gives it today's; one with any number
+/// changed is the user's own and is left alone.
+const OLD_GRASS_PRESETS: &[(&[(&str, f64)], &GrassPreset)] = &[(
+    // Until 2026-12-29: a third of the floor bare between its clumps, so
+    // a new project's Lowland Forest was tufts standing on dirt.
+    &[
+        ("BladeHeight", 1.1),
+        ("Density", 7.0),
+        ("Clumping", 0.65),
+        ("ClumpSize", 5.0),
+        ("Dryness", 0.25),
+        ("ColorVariation", 0.6),
+        ("Weeds", 0.14),
+        ("Flowers", 0.02),
+        ("SeedHeads", 0.03),
+        ("DeadBrush", 0.12),
+    ],
+    &crate::terrain_studio::grass::FOREST_GRASS,
+)];
+
+/// Gives every GrassLayer in `world` still set as an older version of a
+/// preset made it (`OLD_GRASS_PRESETS`) that preset's numbers today, when
+/// a project opens. Returns the layers' names, one for each it changed.
+pub(in crate::app) fn refresh_old_grass_presets(world: &mut World) -> Vec<String> {
+    let layers: Vec<InstanceId> = world
+        .descendants(world.root())
+        .into_iter()
+        .filter(|&id| {
+            world
+                .get(id)
+                .is_some_and(|i| i.class() == ClassName::GrassLayer)
+        })
+        .collect();
+    let mut changed = Vec::new();
+    for layer in layers {
+        let Some(instance) = world.get(layer) else {
+            continue;
+        };
+        let untouched = |old: &[(&str, f64)]| {
+            old.iter().all(|&(name, value)| {
+                instance
+                    .property(name)
+                    .and_then(Value::as_number)
+                    .is_some_and(|now| (now - value).abs() < 1e-6)
+            })
+        };
+        let Some(&(_, preset)) = OLD_GRASS_PRESETS
+            .iter()
+            .find(|(old, preset)| instance.name() == preset.name && untouched(old))
+        else {
+            continue;
+        };
+        for &(name, value) in preset.numbers {
+            world
+                .set_property(layer, name, Value::Number(value))
+                .expect("a grass preset sets only GrassLayer numbers");
+        }
+        changed.push(preset.name.to_owned());
+    }
+    changed
+}
+
 impl EditorApp {
     /// Adds a GrassLayer from `preset` to the end of `terrain`'s children,
     /// selected, as one undo step.

@@ -875,9 +875,15 @@ fn rank_counted(
     let describe = lower_query.chars().filter(|c| !c.is_whitespace()).count() >= 3;
     let mut scored: Vec<(i32, Hit)> = Vec::new();
     for (hit, entry) in rows {
-        let named = std::iter::once(&entry.title)
-            .chain(&entry.aliases)
+        // The title a little over an alias, so "road" finds Road before
+        // what only lists road among its words.
+        let titled = fuzzy_score(query, &entry.title)
+            .map(|score| score + whole_bonus(query, &entry.title) + TITLE_BONUS);
+        let named = entry
+            .aliases
+            .iter()
             .filter_map(|name| Some(fuzzy_score(query, name)? + whole_bonus(query, name)))
+            .chain(titled)
             .max();
         let score = named
             .or_else(|| {
@@ -901,6 +907,10 @@ fn rank_counted(
     scored.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
     (scored.into_iter().map(|(_, hit)| hit).collect(), counts)
 }
+
+/// How much more a match on the title counts than the same match on an
+/// alias.
+const TITLE_BONUS: i32 = 10;
 
 /// More for a name that is the query (most if the case matches too), and
 /// some for one that starts with it, so typing an object's whole name

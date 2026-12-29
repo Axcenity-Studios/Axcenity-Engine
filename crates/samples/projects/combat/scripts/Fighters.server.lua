@@ -4,6 +4,12 @@
 local Players = game:GetService("Players")
 
 local function arm(character)
+	-- A Humanoid whose RagdollOnDeath makes a knocked-out fighter fall.
+	if not character:FindFirstChildOfClass("Humanoid") then
+		local humanoid = Instance.new("Humanoid")
+		humanoid.RagdollOnDeath = true
+		humanoid.Parent = character
+	end
 	if not character:FindFirstChildOfClass("Fighter") then
 		local fighter = Instance.new("Fighter")
 		fighter.Parent = character

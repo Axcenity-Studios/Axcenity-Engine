@@ -308,6 +308,12 @@ pub(super) enum Command {
     Guide(crate::viewport::guide_tool::GuideToolKind),
     /// Every guide taken away (the Sketch group's Guides).
     DeleteGuides,
+    /// A built-in environment preset applied (Properties with nothing
+    /// selected, Environment presets), so "evening" in search finds one.
+    EnvironmentPreset(&'static str),
+    /// Nothing selected and Properties shown: the scene's time of day,
+    /// weather and environment presets (search "time of day").
+    SceneSettings,
     /// The Draw Road tool for a kind of road, on or off (the Terrain
     /// group's Road).
     Road(axcenity_procedural::PathPreset),
@@ -1893,7 +1899,15 @@ impl EditorApp {
             Command::FerryRoute,
             tr_key("Ferry route"),
             &ribbon(tr_key("Ferries")),
-            &["ferry", "boat", "route", "slip", "sail", "destination", "transit"],
+            &[
+                "ferry",
+                "boat",
+                "route",
+                "slip",
+                "sail",
+                "destination",
+                "transit",
+            ],
             None,
             when(!playing, tr_key("Press Stop to edit.")),
         );
@@ -1928,6 +1942,52 @@ impl EditorApp {
                     when(!playing, tr_key("Press Stop to edit.")),
                 );
             }
+        }
+        // The scene's time and weather, and its environment presets
+        // (fresh-eyes check 2026-12-29: "evening", "sunset" and "time of
+        // day" found nothing).
+        add(
+            Command::SceneSettings,
+            tr_key("Time of Day and Weather"),
+            tr_key("Properties"),
+            &[
+                "time of day",
+                "clock",
+                "sun",
+                "sunrise",
+                "sunset",
+                "day and night",
+                "latitude",
+                "weather",
+                "scene settings",
+            ],
+            None,
+            when(project, tr_key("Open a project first.")),
+        );
+        for name in axcenity_anim::environment::BUILT_IN {
+            let label = axcenity_editor_kit::label_text::humanize(name, "");
+            let words: &[&str] = match name {
+                "Evening" => &["sunset", "dusk", "golden hour", "evening light"],
+                "Overcast" => &["cloudy", "grey sky"],
+                "Storm" => &["thunderstorm", "rain"],
+                "SnowDay" => &["winter", "snow"],
+                "SnowNight" => &["winter night", "night", "snow"],
+                _ => &["sunny", "day", "noon"],
+            };
+            let mut aliases = vec!["environment preset", "light preset"];
+            aliases.extend_from_slice(words);
+            add(
+                Command::EnvironmentPreset(name),
+                &label,
+                tr_key("Properties › Environment presets"),
+                &aliases,
+                None,
+                if playing {
+                    Err(tr_key("Press Stop to edit."))
+                } else {
+                    when(project, tr_key("Open a project first."))
+                },
+            );
         }
         for &class in crate::constraints::JOINTS
             .iter()
@@ -2693,6 +2753,11 @@ impl EditorApp {
             Command::MetroTrain if !playing => self.insert_metro_train(),
             Command::FerryRoute if !playing => self.insert_ferry_route(),
             Command::PlaceShelf(shelf) if !playing => self.open_place(Some(shelf)),
+            Command::EnvironmentPreset(name) if !playing => self.apply_environment_preset(name),
+            Command::SceneSettings => {
+                self.select_from_viewport(None);
+                self.layout.open(Pane::Properties);
+            }
             Command::Constraint(class) => {
                 if !playing || class.is_none() {
                     self.pick_constraint_tool(class);
@@ -2759,6 +2824,7 @@ impl EditorApp {
             | Command::MetroTrain
             | Command::FerryRoute
             | Command::PlaceShelf(_)
+            | Command::EnvironmentPreset(_)
             | Command::InsertScript(_)
             | Command::InsertControls
             | Command::InsertGameMenu

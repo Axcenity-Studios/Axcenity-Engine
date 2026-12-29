@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "editor"
+title = "Pick the style of new doors, windows and stairs in the Place panel"
+details = "When you click a door, window or stairs in the Place panel's Building group, a row of its styles opens under it: glass, Shaker, Craftsman, plank and the other door styles; a window's grille; the stairs' style and what's underneath. The doors, windows and stairs you add next are made that way."
+features = ["editor.building-tools"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"
