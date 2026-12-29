@@ -77,6 +77,8 @@ pub struct Paved {
     /// differently from what their roads ask.
     pub intersections: Vec<crate::intersections::Intersection>,
     name: String,
+    /// `plan` in blocks, for [`near`](Self::near).
+    index: crate::plan_index::PlanIndex,
 }
 
 impl Paved {
@@ -113,6 +115,7 @@ impl Paved {
             .get(spline)?
             .property("Closed")
             .is_some_and(|closed| *closed == Value::Bool(true));
+        let index = crate::plan_index::PlanIndex::new(&plan);
         Some(Paved {
             id,
             settings,
@@ -123,6 +126,7 @@ impl Paved {
             control: crate::junction_control::Control::of(world, id),
             intersections: crate::intersections::Intersection::in_road(world, id),
             name: world.get(spline)?.name().to_owned(),
+            index,
         })
     }
 
@@ -138,7 +142,7 @@ impl Paved {
     /// The point of its line nearest `at` ([`nearest`]); on a ring always
     /// beside it, as a ring has no ends to be past.
     pub fn near(&self, at: DVec2) -> Option<Near> {
-        let near = nearest(&self.plan, &self.along, at)?;
+        let near = crate::plan_index::nearest(&self.plan, &self.along, &self.index, at)?;
         Some(Near {
             beside: near.beside || self.closed,
             ..near

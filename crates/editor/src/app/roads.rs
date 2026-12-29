@@ -1093,7 +1093,7 @@ impl EditorApp {
     /// off when it's on for it already.
     pub(super) fn toggle_road_tool(&mut self, preset: PathPreset) {
         self.viewport.road_tool.stop();
-        self.laying_road = None;
+        self.stop_laying();
         if self.road_tool == Some(preset) {
             self.road_tool = None;
             return;
@@ -1131,20 +1131,20 @@ impl EditorApp {
             RoadAction::RaiseTo(units) => self.road_draw.raise_to(units),
             RoadAction::Stop => {
                 self.road_tool = None;
-                self.laying_road = None;
+                self.stop_laying();
                 self.viewport.road_tool.stop();
             }
             RoadAction::Pick(at) => self.pick_road_kind(at),
             RoadAction::Lay(points) => {
                 if let Some(preset) = self.road_tool {
-                    self.lay_more(preset, &points);
+                    self.lay_more(preset, &points, false);
                 }
             }
             RoadAction::Finish(points) => {
                 if let Some(preset) = self.road_tool {
-                    self.lay_more(preset, &points);
+                    self.lay_more(preset, &points, true);
                 }
-                self.laying_road = None;
+                self.stop_laying();
             }
             RoadAction::Grid(lines) => {
                 if let Some(preset) = self.road_tool {
@@ -1234,44 +1234,115 @@ impl EditorApp {
 
     /// Laying as it's drawn: the road being laid now runs through
     /// `points` (each leg its own undo step, "Extend {kind}"), or, when
-    /// none is, a new one does ([`Self::draw_road`]).
-    pub(super) fn lay_more(&mut self, preset: PathPreset, points: &[Vec3]) -> Option<InstanceId> {
+    /// none is, a new one does ([`Self::draw_road`]). A drawing begun at
+    /// the end of a road of the same kind carries that road on, one road
+    /// with no junction between ("Road ends" snapping), and once
+    /// `finish`ed, one ending at another's end takes that one in too. A
+    /// drawing begun anywhere but where the road being laid began is a
+    /// road of its own: it never takes another road's place.
+    pub(super) fn lay_more(
+        &mut self,
+        preset: PathPreset,
+        points: &[Vec3],
+        finish: bool,
+    ) -> Option<InstanceId> {
         if self.playing() || points.len() < 2 {
             return None;
         }
-        let laying = self.laying_road.filter(|&path| {
-            self.world.get(path).is_some_and(|p| {
-                p.class() == ClassName::TerrainPath
-                    && p.parent().is_some_and(|spline| {
-                        self.world
-                            .get(spline)
-                            .is_some_and(|s| s.class() == ClassName::Spline)
-                    })
-            })
-        });
-        let Some(path) = laying else {
-            let path = self.draw_road(preset, points);
-            self.laying_road = path;
-            return path;
+        let laying = self
+            .laying_road
+            .filter(|&path| self.is_road_of_a_spline(path))
+            .zip(self.laying_run.clone())
+            .filter(|(_, run)| near_from_above(run.from, points[0]));
+        let (path, run) = match laying {
+            Some(found) => found,
+            None => match self.carried_on(preset, points[0], None) {
+                Some(found) => found,
+                None => {
+                    // Ending on a road's end: that road carried on, drawn
+                    // the other way.
+                    let ends_on = if finish {
+                        points
+                            .last()
+                            .and_then(|&last| self.carried_on(preset, last, None))
+                    } else {
+                        None
+                    };
+                    if let Some((path, mut run)) = ends_on {
+                        let back: Vec<Vec3> = points.iter().rev().copied().collect();
+                        run.from = back[0];
+                        return self.carry_on(preset, path, run, &back, false);
+                    }
+                    let path = self.draw_road(preset, points);
+                    self.laying_road = path;
+                    self.laying_run = path.map(|_| LayingRun {
+                        from: points[0],
+                        ..LayingRun::default()
+                    });
+                    return path;
+                }
+            },
         };
+        self.carry_on(preset, path, run, points, finish)
+    }
+
+    /// Lays the drawn `points` on the road `path` laying `run`, in place of
+    /// those drawn before; with `finish`, taking in a road of the same kind
+    /// whose end the last one is on. One undo step, "Extend {kind}".
+    fn carry_on(
+        &mut self,
+        preset: PathPreset,
+        path: InstanceId,
+        run: LayingRun,
+        points: &[Vec3],
+        finish: bool,
+    ) -> Option<InstanceId> {
+        self.laying_road = Some(path);
+        self.laying_run = Some(run.clone());
         let spline = self.world.get(path)?.parent()?;
-        let old = crate::splines::points(&self.world, spline);
-        let now: Vec<Vec3> = old
-            .iter()
-            .filter_map(|&point| match self.world.get(point)?.property("Position") {
-                Some(Value::Vector3(at)) => Some(Vec3::new(at.x, at.y, at.z)),
-                _ => None,
-            })
-            .collect();
+        // Carrying a road on, the first point drawn is its end, there already.
+        let drawn = if run.kept.is_empty() {
+            points
+        } else {
+            &points[1..]
+        };
+        let old = drawn_points(&self.world, spline, &run);
+        let old_at: Vec<Vec3> = old.iter().filter_map(|&id| position(&self.world, id)).collect();
+        let took = if finish {
+            points
+                .last()
+                .and_then(|&last| self.carried_on(preset, last, Some(path)))
+        } else {
+            None
+        };
         // A double-click or Escape after the last leg: nothing new.
-        if now.len() == points.len() && now.iter().zip(points).all(|(a, b)| a.distance(*b) < 1e-2) {
+        let same = old_at.len() == drawn.len()
+            && old_at.iter().zip(drawn).all(|(a, b)| a.distance(*b) < 1e-2);
+        if same && took.is_none() {
             return Some(path);
         }
         let before = self.world.clone();
+        // Only longer, as each leg makes it: no ground to give back.
+        let grows = old_at.len() <= drawn.len()
+            && old_at.iter().zip(drawn).all(|(a, b)| a.distance(*b) < 1e-2);
+        let laid = (!grows).then(|| self.laid_ground(&[path]));
         for point in old {
             let _ = self.world.destroy(point);
         }
-        self.put_road_points(preset, spline, points, false, true);
+        let made = self.road_points(preset, points, false, true);
+        let skip = usize::from(!run.kept.is_empty());
+        put_drawn_points(
+            &mut self.world,
+            spline,
+            made.into_iter().skip(skip).collect(),
+            run.at_start,
+        );
+        if let Some((other, other_run)) = took {
+            self.take_in(spline, run.at_start, other, &other_run);
+        }
+        if let Some(laid) = laid {
+            self.put_ground_back(&laid);
+        }
         if let Some(settings) = self.world.get(path).and_then(PathSettings::of) {
             let name = self
                 .world
@@ -1284,6 +1355,108 @@ impl EditorApp {
             .record_world(&mut self.world, format!("Extend {}", preset.name()), before);
         self.generate_frame();
         Some(path)
+    }
+
+    /// Moves the points of the road `other` onto `spline`, carrying it on
+    /// from its far end (its first point, `at_start`, else its last), the
+    /// end of `other` there (`other_run`) left out as `spline`'s own end is
+    /// on it; then `other`'s Spline goes. Its ground stays: this road lays
+    /// it now.
+    fn take_in(
+        &mut self,
+        spline: InstanceId,
+        at_start: bool,
+        other: InstanceId,
+        other_run: &LayingRun,
+    ) {
+        let Some(other_spline) = self.world.get(other).and_then(|o| o.parent()) else {
+            return;
+        };
+        // Outward from where they meet.
+        let mut theirs = other_run.kept.clone();
+        if !other_run.at_start {
+            theirs.reverse();
+        }
+        let Some((&joint, outward)) = theirs.split_first() else {
+            return;
+        };
+        let _ = self.world.destroy(joint);
+        for &point in outward {
+            let moved = if at_start {
+                self.world.set_parent_at(point, spline, 0)
+            } else {
+                self.world.set_parent(point, Some(spline))
+            };
+            if moved.is_ok() {
+                let name = tree::unique_name(&self.world, spline, "Point");
+                let _ = self.world.set_name(point, name);
+            }
+        }
+        let _ = self.world.destroy(other_spline);
+    }
+
+    /// Ends laying a road as it's drawn: the next drawing is a road of its
+    /// own, or carries one on.
+    pub(super) fn stop_laying(&mut self) {
+        self.laying_road = None;
+        self.laying_run = None;
+    }
+
+    /// Whether `path` is a TerrainPath in a Spline.
+    fn is_road_of_a_spline(&self, path: InstanceId) -> bool {
+        self.world.get(path).is_some_and(|p| {
+            p.class() == ClassName::TerrainPath
+                && p.parent().is_some_and(|spline| {
+                    self.world
+                        .get(spline)
+                        .is_some_and(|s| s.class() == ClassName::Spline)
+                })
+        })
+    }
+
+    /// The road a drawing begun (or ended) at `at` carries on: an open
+    /// road of `preset`, not `but`, with an end there from above, and how
+    /// it's carried on (its points kept, the new ones going before them
+    /// where it's its first point).
+    pub(super) fn carried_on(
+        &self,
+        preset: PathPreset,
+        at: Vec3,
+        but: Option<InstanceId>,
+    ) -> Option<(InstanceId, LayingRun)> {
+        let world = &self.world;
+        world
+            .all_below(world.workspace(), |class| class == ClassName::TerrainPath)
+            .into_iter()
+            .filter(|&path| Some(path) != but && self.is_road_of_a_spline(path))
+            .filter(|&path| world.get(path).and_then(PathPreset::of) == Some(preset))
+            .find_map(|path| {
+                let spline = world.get(path)?.parent()?;
+                if world.get(spline)?.property("Closed") == Some(&Value::Bool(true)) {
+                    return None;
+                }
+                let kept = crate::splines::points(world, spline);
+                if kept.len() < 2 {
+                    return None;
+                }
+                let first = position(world, kept[0])?;
+                let last = position(world, *kept.last()?)?;
+                let at_start = if near_from_above(last, at) {
+                    false
+                } else if near_from_above(first, at) {
+                    true
+                } else {
+                    return None;
+                };
+                Some((
+                    path,
+                    LayingRun {
+                        from: at,
+                        kept,
+                        at_start,
+                    },
+                ))
+            })
     }
 
     /// A grid of `preset` roads, one through each of `streets` (its ring
@@ -1693,5 +1866,63 @@ impl EditorApp {
                 &[("err", &err)],
             )),
         }
+    }
+}
+
+/// A road being laid as it's drawn: where its drawing began, and, when it
+/// carries on an existing road from one of that road's ends, that road's
+/// own points (kept as they are) and whether it carries on from its first
+/// point (the new ones then going before them, outward).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(super) struct LayingRun {
+    pub(super) from: Vec3,
+    pub(super) kept: Vec<InstanceId>,
+    pub(super) at_start: bool,
+}
+
+/// How near (units, from above) a drawn point must be to a road's end to
+/// carry that road on: the Road ends snap puts it right on it.
+const CARRY_ON_WITHIN: f32 = 0.25;
+
+fn near_from_above(a: Vec3, b: Vec3) -> bool {
+    axcenity_render::glam::Vec2::new(a.x - b.x, a.z - b.z).length() <= CARRY_ON_WITHIN
+}
+
+fn position(world: &World, point: InstanceId) -> Option<Vec3> {
+    let at = world.get(point)?.property("Position")?.as_vector3()?;
+    Some(Vec3::new(at.x, at.y, at.z))
+}
+
+/// The points of `spline` drawn while laying `run`, in the order drawn.
+pub(super) fn drawn_points(world: &World, spline: InstanceId, run: &LayingRun) -> Vec<InstanceId> {
+    let mut drawn: Vec<InstanceId> = crate::splines::points(world, spline)
+        .into_iter()
+        .filter(|id| !run.kept.contains(id))
+        .collect();
+    if run.at_start {
+        drawn.reverse();
+    }
+    drawn
+}
+
+/// Puts `points` (as [`EditorApp::road_points`] gives them, in the order
+/// drawn) on `spline`: after its other points, or before them, each new
+/// one outermost, `at_start`.
+pub(super) fn put_drawn_points(
+    world: &mut World,
+    spline: InstanceId,
+    points: Vec<(Vector3, Option<Value>)>,
+    at_start: bool,
+) {
+    for (at, elevation) in points {
+        let id = super::splines::new_point(world, spline, at);
+        if let Some(elevation) = elevation {
+            let _ = world.set_property(id, "Elevation", elevation);
+        }
+        let _ = if at_start {
+            world.set_parent_at(id, spline, 0)
+        } else {
+            world.set_parent(id, Some(spline))
+        };
     }
 }

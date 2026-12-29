@@ -1429,6 +1429,11 @@ impl EditorApp {
         self.refresh_nav_mesh(&ctx);
         self.refresh_clearances(&ctx);
         if self.road_tool.is_some() {
+            // Nothing drawn (put away with Backspace, or a mode changed):
+            // the road laid so far is done, and snaps like any other.
+            if self.viewport.road_tool.points.is_empty() {
+                self.stop_laying();
+            }
             self.road_lines.refresh(&self.world, self.laying_road);
         }
         self.refresh_utility_line();

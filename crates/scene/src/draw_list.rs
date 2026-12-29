@@ -153,7 +153,7 @@ pub fn build_draw_list_posed(
     terrain.water_ground.attach(world, &mut items);
     crate::water_lod::tile_water(camera.position, &mut items);
     terrain.draw_all(world, assets, &camera, &mut items, &mut chunks);
-    let grass = terrain.grass_all(world);
+    let grass = terrain.grass_all(world, assets);
 
     DrawList {
         sky: look.sky,
