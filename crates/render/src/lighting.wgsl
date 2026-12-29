@@ -4873,6 +4873,12 @@ fn sun_arrival(world_position: vec3<f32>, geometric: vec3<f32>, pixel: vec2<f32>
 // set by `fs_grass` for its pixel (grass.wgsl, `grass_cover_light`). 1 for
 // everything else.
 var<private> sun_through_cover: f32 = 1.0;
+// How much of a plant's own shade toward its foot and deep in its crown
+// `lit_leaf` takes (1, or 0 for a grass layer's blades, set by `fs_grass`:
+// how far down in the grass a blade's point is already darkens it, by
+// `grass_cover_light`, and counted twice a meadow's blades went a dull
+// grey-blue, lit by little but the sky).
+var<private> leaf_self_shade: f32 = 1.0;
 
 // `sun_arrival`, with its visibility in parts.
 fn sun_arrival_parts(world_position: vec3<f32>, geometric: vec3<f32>, pixel: vec2<f32>,
@@ -5712,4 +5718,103 @@ const SEASON_BRIGHTNESS: vec4<f32> = vec4<f32>(1.7, 1.1, 1.3, 1.4);
 fn season_colour(color: vec3<f32>, like: vec3<f32>, brightness: f32) -> vec3<f32> {
     let weights = vec3<f32>(0.2126, 0.7152, 0.0722);
     return color * (dot(like, weights) * brightness / max(dot(color, weights), 1e-4));
+}
+
+// A meadow's colour patches at `place` (world X and Z), the same for the
+// grass's blades (grass.wgsl's `tuft_tint`, its dead blades) and for the
+// ground under and past them (terrain.wgsl's `under_grass`), so a field
+// reads the same near, where its blades are drawn, and far, where only its
+// ground is. A real meadow is no one green: it drifts between yellow-green
+// and a deeper green in patches a few metres across, lighter and darker,
+// with smaller soft patches of straw and dry blades among them, more in
+// some stretches of a hillside than others. x: yellow-green (1) to deep
+// green (-1); y: how much of its grass is dead straw, 0 to 1; z: a lighter
+// (up to 0.5) or darker (down to -0.5) tone. A layer's `ColorVariation`
+// says how much of each it takes (`meadow_tint`, `MEADOW_DEAD`).
+fn meadow_patches(place: vec2<f32>) -> vec3<f32> {
+    let hue = meadow_noise(place / 15.0, 1u) * 0.7 + meadow_noise(place / 5.5, 2u) * 0.3;
+    let stretch = meadow_noise(place / 70.0, 3u);
+    let dry = meadow_noise(place / 7.0, 4u) * 0.65 + meadow_noise(place / 2.6, 5u) * 0.35;
+    let tone = meadow_noise(place / 9.0, 6u) * 0.7 + meadow_noise(place / 3.2, 7u) * 0.3;
+    return vec3<f32>(
+        smoothstep(0.2, 0.8, hue) * 2.0 - 1.0,
+        smoothstep(0.58, 0.85, dry) * (0.3 + 1.0 * stretch),
+        tone - 0.5,
+    );
+}
+
+// A blade's (or the grass's from afar) colour `color` in meadow patch
+// `meadow` (`meadow_patches`) by `variation` (its layer's `ColorVariation`,
+// 0 to 1): yellower or deeper and lighter or darker. Even over a field, so
+// its colour from afar (renderer/terrain_grass.rs's `far_color`) holds.
+fn meadow_tint(color: vec3<f32>, meadow: vec3<f32>, variation: f32) -> vec3<f32> {
+    let hue = MEADOW_HUE * meadow.x * variation;
+    return color * (vec3<f32>(1.0) + hue) * (1.0 + MEADOW_TONE * meadow.z * variation);
+}
+// How far yellow-green (+) or deep green (-) a patch's grass goes, and
+// lighter or darker, at `ColorVariation` 1.
+const MEADOW_HUE: vec3<f32> = vec3<f32>(0.22, 0.06, -0.45);
+const MEADOW_TONE: f32 = 0.6;
+// The share of a patch's grass that's dead straw where `meadow_patches`'s
+// y is 1, at `ColorVariation` 1.
+const MEADOW_DEAD: f32 = 0.5;
+
+// A lawn's look at `place` (its blades' and its ground's alike): x, y, z
+// what its colour is multiplied by, w how dry it is there (its blade tips
+// go toward `LAWN_STRAW`). The meadow's patches, smaller (about 9 and 3.5
+// units across, `LAWN_PATCH_SCALE`), drier and yellower or damper and
+// darker (`LAWN_DRY`, `LAWN_DAMP`); clover in patches about 5 units
+// across (`LAWN_CLOVER`); and a fine grain at 0.45 and 1.3 units, which a
+// photographed lawn has 12 to 27 grey levels of (it read as one flat sheet
+// past 10 m without it), faded from 0.3 to 1.2 times its size by
+// `footprint`, the ground a pixel spans (the geometric mean of its sides,
+// so the grain stays round rather than smearing into streaks at a grazing
+// view; 0 for the blades, which take it a tuft at a time). The road assets
+// thread's lawn round 2, 2026-12-29, the coordinator's look target.
+fn lawn_look(place: vec2<f32>, footprint: f32) -> vec4<f32> {
+    let meadow = meadow_patches(place / LAWN_PATCH_SCALE);
+    let dry = max(meadow.x, 0.0);
+    let damp = max(-meadow.x, 0.0);
+    let clover = smoothstep(0.66, 0.78, meadow_noise(place / 5.0, 11u));
+    let fine = 1.0 - smoothstep(0.3 * 0.45, 1.2 * 0.45, footprint);
+    let coarse = 1.0 - smoothstep(0.3 * 1.3, 1.2 * 1.3, footprint);
+    let grain = 1.0 + 0.35 * fine * (meadow_noise(place / 0.45, 12u) - 0.5)
+        + 0.25 * coarse * (meadow_noise(place / 1.3, 13u) - 0.5);
+    let tint = mix(vec3<f32>(1.0), LAWN_DRY, dry) * mix(vec3<f32>(1.0), LAWN_DAMP, damp)
+        * mix(vec3<f32>(1.0), LAWN_CLOVER, clover) * grain;
+    return vec4<f32>(tint, dry * (1.0 - clover));
+}
+const LAWN_PATCH_SCALE: f32 = 0.6;
+const LAWN_DRY: vec3<f32> = vec3<f32>(1.1, 1.03, 0.8);
+const LAWN_DAMP: vec3<f32> = vec3<f32>(0.84, 0.9, 0.88);
+const LAWN_CLOVER: vec3<f32> = vec3<f32>(0.8, 0.92, 0.95);
+// The straw a lawn's tips go toward where it's dry (linear) and how far
+// (x); and how far its ground goes toward `LAWN_GROUND_STRAW` times its
+// colour (y).
+const LAWN_STRAW: vec3<f32> = vec3<f32>(0.34, 0.27, 0.095);
+const LAWN_STRAW_SHARE: vec2<f32> = vec2<f32>(0.25, 0.125);
+const LAWN_GROUND_STRAW: vec3<f32> = vec3<f32>(1.12, 1.0, 0.72);
+
+// Smooth value noise from 0 to 1, one bump per unit, its own for each
+// `salt`; it keeps its detail far from the world's middle.
+fn meadow_noise(p: vec2<f32>, salt: u32) -> f32 {
+    let i = vec2<i32>(floor(p));
+    let f = fract(p);
+    let u = f * f * (3.0 - 2.0 * f);
+    let a = meadow_unit(i, salt);
+    let b = meadow_unit(i + vec2<i32>(1, 0), salt);
+    let c = meadow_unit(i + vec2<i32>(0, 1), salt);
+    let d = meadow_unit(i + vec2<i32>(1, 1), salt);
+    return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
+}
+
+fn meadow_unit(cell: vec2<i32>, salt: u32) -> f32 {
+    return f32(meadow_pcg(bitcast<u32>(cell.x) ^ meadow_pcg(bitcast<u32>(cell.y)
+        ^ meadow_pcg(salt + 6151u))) >> 8u) / 16777216.0;
+}
+
+fn meadow_pcg(v: u32) -> u32 {
+    let state = v * 747796405u + 2891336453u;
+    let word = ((state >> ((state >> 28u) + 4u)) ^ state) * 277803737u;
+    return (word >> 22u) ^ word;
 }

@@ -32,23 +32,42 @@ pub(in crate::app) fn calm(world: &World) -> bool {
 /// layer of that name that still has all the old numbers was never touched,
 /// so [`refresh_old_grass_presets`] gives it today's; one with any number
 /// changed is the user's own and is left alone.
-const OLD_GRASS_PRESETS: &[(&[(&str, f64)], &GrassPreset)] = &[(
-    // Until 2026-12-29: a third of the floor bare between its clumps, so
-    // a new project's Lowland Forest was tufts standing on dirt.
-    &[
-        ("BladeHeight", 1.1),
-        ("Density", 7.0),
-        ("Clumping", 0.65),
-        ("ClumpSize", 5.0),
-        ("Dryness", 0.25),
-        ("ColorVariation", 0.6),
-        ("Weeds", 0.14),
-        ("Flowers", 0.02),
-        ("SeedHeads", 0.03),
-        ("DeadBrush", 0.12),
-    ],
-    &crate::terrain_studio::grass::FOREST_GRASS,
-)];
+const OLD_GRASS_PRESETS: &[(&[(&str, f64)], &GrassPreset)] = &[
+    (
+        // Until 2026-12-29: a third of the floor bare between its clumps, so
+        // a new project's Lowland Forest was tufts standing on dirt.
+        &[
+            ("BladeHeight", 1.1),
+            ("Density", 7.0),
+            ("Clumping", 0.65),
+            ("ClumpSize", 5.0),
+            ("Dryness", 0.25),
+            ("ColorVariation", 0.6),
+            ("Weeds", 0.14),
+            ("Flowers", 0.02),
+            ("SeedHeads", 0.03),
+            ("DeadBrush", 0.12),
+        ],
+        &crate::terrain_studio::grass::FOREST_GRASS,
+    ),
+    (
+        // Until later on 2026-12-29: short, grey-olive and a fifth straw
+        // beside photos of a summer meadow.
+        &[
+            ("BladeHeight", 1.1),
+            ("Density", 7.0),
+            ("Clumping", 0.45),
+            ("ClumpSize", 6.0),
+            ("Dryness", 0.25),
+            ("ColorVariation", 0.6),
+            ("Weeds", 0.14),
+            ("Flowers", 0.02),
+            ("SeedHeads", 0.03),
+            ("DeadBrush", 0.12),
+        ],
+        &crate::terrain_studio::grass::FOREST_GRASS,
+    ),
+];
 
 /// Gives every GrassLayer in `world` still set as an older version of a
 /// preset made it (`OLD_GRASS_PRESETS`) that preset's numbers today, when

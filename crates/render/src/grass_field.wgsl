@@ -196,7 +196,7 @@ fn grass_lawn(mown: f32) -> f32 {
 // How much of a lawn's close detail (its extra tufts, its finest blades)
 // a tuft `distance` from the camera has: all of it near, none by the
 // distance every tuft is drawn to, past which the tufts thin out by
-// levels and a lawn is its blades' and thatch's even green.
+// levels and a lawn is its blades' even green.
 fn grass_lawn_near(distance: f32) -> f32 {
     let full = grass_field.tip_color.w;
     return 1.0 - smoothstep(0.45 * full, full, distance);

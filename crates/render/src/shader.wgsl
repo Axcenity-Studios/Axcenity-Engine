@@ -2063,7 +2063,8 @@ fn lit_leaf(
     let up_it = (in.world_position.y - foot) / max(2.0 * in.item_half_size.y, 0.001);
     let open = select(mix(CANOPY_DEPTH_SHADE, 1.0, canopy.openness)
         * mix(mix(LEAF_FOOT_SHADE, LEAF_FOOT_SHADE_LOW, low), 1.0,
-            smoothstep(0.0, LEAF_FOOT_REACH, up_it)), 1.0, in.foliage.y >= 0.0);
+            smoothstep(0.0, LEAF_FOOT_REACH, up_it)), 1.0,
+        in.foliage.y >= 0.0 || leaf_self_shade <= 0.0);
     let rough = max(roughness, select(
         mix(LEAF_ROUGHNESS_INSIDE, LEAF_ROUGHNESS_OUTSIDE, canopy.openness),
         GLOSSY_LEAF_ROUGHNESS, glossy_leaf));

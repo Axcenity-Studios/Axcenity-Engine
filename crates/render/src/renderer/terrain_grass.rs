@@ -42,8 +42,9 @@ pub(super) struct GrassFarRaw {
     /// fast it hides the ground as more of it grows ([`far_hiding`]'s x).
     pub(super) color: [f32; 4],
     /// x: the distance it starts to thin out at, y: where it's all gone,
-    /// z: the share of its colour the ground takes nearer than x, w: the
-    /// most of the ground it hides ([`far_hiding`]'s y).
+    /// z: how much its ground takes of the meadow's patches (its
+    /// `ColorVariation`), w: the most of the ground it hides
+    /// ([`far_hiding`]'s y).
     pub(super) reach: [f32; 4],
 }
 
@@ -60,14 +61,29 @@ pub(super) struct GrassUnder {
 /// the upper part, which hides the rest (the blade's own gradient is
 /// `mix(root, tip, pow(t, 0.8))`, grass.wgsl).
 const FAR_TIP: f32 = 0.65;
-/// How dark grass seen from afar is against its blades' own colour: the
+/// How much lighter and yellower a living blade's tip is than its layer's
+/// `TipColor`. Must match `GRASS_TIP_LIGHT` in grass.wgsl.
+const TIP_LIGHT: [f32; 3] = [1.12, 1.1, 0.9];
+/// How far a grass blade's foot is lifted from its root colour toward its
+/// tip's. Must match `GRASS_ROOT_LIFT` in grass.wgsl.
+const ROOT_LIFT: f32 = 0.35;
+/// How dark grass seen from afar is against its blades' own colour, and
+/// the colour a field's far tufts take on (`GRASS_FIELD_FAR_SHADE` in
+/// grass.wgsl must match it): the
 /// blades shade one another and the ground between them (`grass_cover_light`,
 /// down to half the sky at the foot), and lit as leaves from above. Measured
 /// on Overgrown Street's high street view with its exposure held (PC,
 /// 2026-12-24): of 0.72, 0.6, 0.5 and 0.4, 0.6 left the ground's brightness
 /// the flattest from the grass out past it (spread 0.16 against 0.26 on
 /// main), and below 0.5 the ground just past the grass read as a darker band.
-const FAR_SHADE: f32 = 0.6;
+const FAR_SHADE: f32 = 0.68;
+/// How much of its own hue grass seen from afar takes again, as the light
+/// deep in its blades does (`GRASS_DEEP_GREEN` in grass.wgsl), for about
+/// half of the grass's depth; must match `GRASS_FIELD_DEEP_GREEN` there.
+/// Raised with `FAR_SHADE` (from 0.6, with none of it) on 2026-12-29, when
+/// the blades stopped taking a tree crown's shade too: from 14 m up a new
+/// project's meadow was a dull, bluer olive than its blades.
+const FAR_DEEP_GREEN: f32 = 0.35;
 /// How much of the ground a layer hides for each unit of its blades' area
 /// over a square unit of ground (`Density` × 6 blades × `BladeWidth` ×
 /// `BladeHeight`, half facing up).
@@ -76,18 +92,14 @@ const FAR_COVER: f32 = 6.0;
 /// hides than an even one: from afar the clumps' blades, spread wide,
 /// hide most of the ground between them too.
 const FAR_CLUMPS: f32 = 0.2;
-/// The share of the grass's colour the ground under it takes near the
-/// camera, where the grass's own blades and thatch hide it: none, so bare
-/// spots between clumps keep the ground's own look up close.
-const NEAR_SHARE: f32 = 0.0;
-/// Where the ground starts taking on the grass's colour and where it has
-/// all of it, as shares of where the grass ends: from where the grass's
-/// thatch, the dark litter lying flat round each tuft, has narrowed away
-/// (`GRASS_THATCH_FADE` in grass.wgsl ends at 0.65) and its thicker levels
-/// of tufts with it. Nearer, the grass itself darkens its ground, and
-/// tinting the ground showing between its blades too only darkened it more
-/// (Overgrown Street's high view, PC 2026-12-24: starting at 0.35, the
-/// ground in the grass darkened as fast as past it, at every shade).
+/// Where the ground starts taking on the grass's colour from afar and where
+/// it has all of it, as shares of where the grass ends: from where the
+/// grass's thicker levels of tufts have gone. Nearer, the grass itself
+/// darkens its ground, and tinting the ground showing between its blades
+/// too only darkened it more (Overgrown Street's high view, PC 2026-12-24:
+/// starting at 0.35, the ground in the grass darkened as fast as past it,
+/// at every shade); there its ground is the litter of low blades and straw
+/// between tufts instead (`field_litter` in terrain.wgsl).
 const TINT_FROM: [f32; 2] = [0.65, 0.85];
 
 /// The share of the year's dryness (`Season::uniform`'s z) the grass's
@@ -140,11 +152,19 @@ pub(super) fn far_color(look: &GrassLook, season: [f32; 4]) -> [f32; 3] {
     let dryness = own + (1.0 - own) * year;
     let straw = linear(seasoned_straw(look.dry_color, year), kept);
     let root = linear(look.root_color, saturation);
-    let tip = mix(linear(look.tip_color, saturation), straw, 0.45 * dryness);
+    let [r, g, b] = linear(look.tip_color, saturation);
+    let tip = [r * TIP_LIGHT[0], g * TIP_LIGHT[1], b * TIP_LIGHT[2]];
+    let tip = mix(tip, straw, 0.45 * dryness);
     let year_dry = (year * SEASON_DRY_MEAN).clamp(0.0, 1.0);
     let root = seasoned(root, year_dry, fresh, 1.0, straw);
     let tip = seasoned(tip, year_dry, fresh, 0.0, straw);
-    mix(root, tip, FAR_TIP).map(|c| c * FAR_SHADE)
+    // A grass blade's foot is lifted toward its tip (`GRASS_ROOT_LIFT`).
+    let root = mix(root, tip, ROOT_LIFT);
+    let [r, g, b] = mix(root, tip, FAR_TIP);
+    // Its own hue taken again (`FAR_DEEP_GREEN`), as the light deep in the
+    // grass is (`GRASS_DEEP_GREEN` in grass.wgsl).
+    let hue = |c: f32| 1.0 + FAR_DEEP_GREEN * ((c / g.max(1e-3)).min(1.0) - 1.0);
+    [r * hue(r), g, b * hue(b)].map(|c| c * FAR_SHADE)
 }
 
 /// How `look` hides the ground from afar: x how fast its blades hide it
@@ -181,7 +201,7 @@ pub(super) fn far_raw(look: &GrassLook, season: [f32; 4], reach: GrassReach) -> 
     let full = full_distance(ends, reach.full);
     let color = far_color(look, season);
     let hiding = far_hiding(look);
-    // From where the thatch has gone; and by where, past that, only the
+    // From where the thicker levels have gone; and by where, past that, only the
     // sparse last level of tufts is left (they thin by a quarter each time
     // the distance doubles from `full`, three times), the ground must look
     // like the grass.
@@ -189,7 +209,9 @@ pub(super) fn far_raw(look: &GrassLook, season: [f32; 4], reach: GrassReach) -> 
     let all = (4.0 * full).clamp(TINT_FROM[1] * ends, ends);
     GrassFarRaw {
         color: [color[0], color[1], color[2], hiding[0]],
-        reach: [thin, all, NEAR_SHARE, hiding[1]],
+        // z: how much its ground takes of the meadow's patches
+        // (`meadow_tint` in lighting.wgsl), as its blades do.
+        reach: [thin, all, look.color_variation.clamp(0.0, 1.0), hiding[1]],
     }
 }
 
@@ -597,9 +619,9 @@ mod tests {
         };
         let high = far_raw(&look, [0.0; 4], crate::graphics::GrassDetail::High.reach());
         let low = far_raw(&look, [0.0; 4], crate::graphics::GrassDetail::Low.reach());
-        // High's thatch is gone by 130 units (0.65 of 200), and its third
-        // level of tufts by 152 (4 × its first reach, 38); the ground has
-        // all of the grass's colour by 170.
+        // High's ground starts taking the grass's colour at 130 units (0.65
+        // of 200), its third level of tufts ends by 152 (4 × its first
+        // reach, 38), and the ground has all of the colour by 170.
         assert!((high.reach[0] - 130.0).abs() < 1e-3, "{:?}", high.reach);
         assert!((high.reach[1] - 170.0).abs() < 1e-3, "{:?}", high.reach);
         // Low draws to 0.6 of it, and its levels are shorter.
@@ -688,12 +710,22 @@ mod tests {
         for (name, value) in [
             ("GRASS_LAWN_FAR_TIP", FAR_TIP),
             ("GRASS_LAWN_GROUND_SHADE", LAWN_SHADE),
+            // And a field's far tufts the colour `far_color` gives its.
+            ("GRASS_FIELD_FAR_SHADE", FAR_SHADE),
+            ("GRASS_FIELD_DEEP_GREEN", FAR_DEEP_GREEN),
         ] {
             assert!(
                 blades.contains(&format!("const {name}: f32 = {value:?};")),
                 "{name} in grass.wgsl"
             );
         }
+        // A field's colour from afar is its blades' own: feet lifted
+        // toward their tips, the tips lighter.
+        assert!(blades.contains(&format!("const GRASS_ROOT_LIFT: f32 = {ROOT_LIFT:?};")));
+        let [r, g, b] = TIP_LIGHT;
+        assert!(blades.contains(&format!(
+            "const GRASS_TIP_LIGHT: vec3<f32> = vec3<f32>({r:?}, {g:?}, {b:?});"
+        )));
         // The lawn rides in the last channel only while it's free.
         let ground = |key| GrassGround {
             key,
