@@ -131,6 +131,43 @@ fn with_four_cascades_the_farthest_is_drawn_one_frame_in_four_alone() {
     }
 }
 
+/// Far cascades that cost a lot on the GPU take turns with few casters
+/// (a big terrain), keep their last time while waiting their turn, and
+/// stop only once well under the line, so they don't flicker on and off.
+#[test]
+fn costly_far_cascades_take_turns_whatever_the_caster_count() {
+    use super::super::types::{FAR_CASCADES_CHEAP_MS, FAR_CASCADES_COSTLY_MS, FarCascadeCost};
+    use std::time::Duration;
+    let ms = |ms: f32| Some(Duration::from_secs_f32(ms / 1000.0));
+    let mut cost = FarCascadeCost::default();
+    // The owner's terrain at Ultra: 2.2, 2.9, 3.7 and 3.9 ms.
+    assert!(cost.update([ms(2.2), ms(2.9), ms(3.7), ms(3.9)], 4));
+    // Taking turns, a frame measures one of the two: the other's time is kept.
+    assert!(cost.update([ms(2.2), ms(2.9), ms(3.6), None], 4));
+    assert!(cost.update([ms(2.2), ms(2.9), None, None], 4));
+    // Between the two lines it stays on; under the lower one it stops.
+    let between = (FAR_CASCADES_CHEAP_MS + FAR_CASCADES_COSTLY_MS) / 4.0;
+    assert!(cost.update([None, None, ms(between), ms(between)], 4));
+    let under = FAR_CASCADES_CHEAP_MS / 3.0;
+    assert!(!cost.update([None, None, ms(under), ms(under)], 4));
+    // And it starts again only over the upper line.
+    assert!(!cost.update([None, None, ms(between), ms(between)], 4));
+    // A small scene's far cascades (High with a plate: 0.06 and 0.05 ms).
+    let mut small = FarCascadeCost::default();
+    assert!(!small.update([ms(0.07), ms(0.06), ms(0.05), None], 3));
+    // Two cascades never take turns.
+    assert!(!small.update([ms(9.0), ms(9.0), None, None], 2));
+    // Unmeasured (a game showing no fps), the triangles decide.
+    let mut unmeasured = FarCascadeCost::default();
+    unmeasured.drew([400_000, 600_000, 1_200_000, 1_500_000]);
+    assert!(unmeasured.update([None; 4], 4));
+    // A cascade waiting its turn draws none and keeps its count.
+    unmeasured.drew([400_000, 600_000, 1_200_000, 0]);
+    assert!(unmeasured.update([None; 4], 4));
+    unmeasured.drew([400_000, 600_000, 300_000, 300_000]);
+    assert!(!unmeasured.update([None; 4], 4));
+}
+
 #[test]
 fn the_far_cascades_of_a_heavy_scene_take_turns_and_a_small_scene_draws_them_all() {
     let Some((device, queue)) = test_device() else {
