@@ -35,7 +35,7 @@ pub(super) fn section(ui: &mut egui::Ui, workspace: &CharacterWorkspace) -> Vec<
     }
     ui.label(
         egui::RichText::new(tr(
-            "Put a word in *stars* to stress it. The expression picked below is the mood it's said in.",
+            "Put a word in *stars* to stress it. The expression picked below is the mood it's said in; with Neutral, the face follows what the line says.",
         ))
         .small()
         .color(palette.text_weak),
@@ -156,6 +156,19 @@ pub(super) fn section(ui: &mut egui::Ui, workspace: &CharacterWorkspace) -> Vec<
     };
     if let Some(note) = note {
         ui.label(egui::RichText::new(note).small().color(palette.text_weak));
+    }
+    if let Some(said) = &workspace.speech.said
+        && !said.moods.is_empty()
+        && making.is_none()
+    {
+        ui.label(
+            egui::RichText::new(tr_args(
+                "The face follows the words: {moods}.",
+                &[("moods", &said.moods.join(" → "))],
+            ))
+            .small()
+            .color(palette.text_weak),
+        );
     }
     intents
 }

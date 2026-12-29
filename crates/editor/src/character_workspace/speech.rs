@@ -10,6 +10,10 @@
 //! then times the line to what it said and plays it; Save line writes the
 //! sound and its lip sync for a game to play (`Face:PlayLipSync`).
 //!
+//! With no expression picked (Neutral), the line is said in the mood its
+//! words read in, phrase by phrase (`anim::line_mood`, [`speech::AUTO_MOOD`]):
+//! the face follows what it says, and the voice says it in the line's mood.
+//!
 //! Each line the voice makes is kept while the character is open (the
 //! last [`KEPT`]), so an earlier take can be played or saved again
 //! without the voice making it again.
@@ -100,6 +104,9 @@ pub struct Said {
     /// The words it stressed, strongest first.
     pub stressed: Vec<String>,
     pub phrases: usize,
+    /// The moods the face followed, in order, when no expression was
+    /// picked (none read: empty).
+    pub moods: Vec<String>,
 }
 
 /// A line the voice is making.
@@ -124,6 +131,9 @@ pub struct Voiced {
     pub seconds: f64,
     /// Which line the voice made this was, counted from 1.
     pub number: u32,
+    /// The expression picked when it was made (none: the face followed
+    /// the words).
+    pub expression: Option<String>,
     /// Its lip sync, once said, as Save line writes it.
     lip_sync: Option<LipSync>,
 }
@@ -177,6 +187,11 @@ impl Speech {
     }
 }
 
+/// How much the face shows the moods it reads in a line, when no
+/// expression is picked: more than a game's default (0.5), so the studio
+/// shows clearly what the line reads as.
+const FOLLOWED_MOOD: f32 = 0.75;
+
 /// The asset name of take `take`.
 fn take_path(take: u32) -> String {
     format!("character-studio-speech:{take}")
@@ -187,9 +202,22 @@ impl CharacterWorkspace {
     /// picked (which then plays). An empty line with a recording follows
     /// the recording alone.
     pub(super) fn speak(&mut self, text: &str) {
-        let options = SpeakOptions {
-            rate: self.speech.pace.rate(),
-            ..SpeakOptions::default()
+        // A picked expression is worn by the preview already: the line
+        // takes its mood for how the brows and head mark the words. With
+        // none, the face follows what the line says.
+        let options = match &self.expression {
+            Some(expression) => SpeakOptions {
+                rate: self.speech.pace.rate(),
+                mood: expression.clone(),
+                mood_weight: 0.0,
+                ..SpeakOptions::default()
+            },
+            None => SpeakOptions {
+                rate: self.speech.pace.rate(),
+                mood: speech::AUTO_MOOD.to_owned(),
+                mood_weight: FOLLOWED_MOOD,
+                ..SpeakOptions::default()
+            },
         };
         let audio = self
             .speech
@@ -208,7 +236,11 @@ impl CharacterWorkspace {
         {
             let mut saved = line.clone();
             saved.text = text.to_owned();
-            saved.mood = voiced.line.mood.clone();
+            if voiced.expression.is_some() {
+                // In a game the face wears the mood under the mouth.
+                saved.mood = voiced.line.mood.clone();
+                saved.mood_weight = SpeakOptions::default().mood_weight;
+            }
             voiced.lip_sync = Some(saved);
         }
         self.assets.insert_lip_sync(&path, line);
@@ -248,14 +280,18 @@ impl CharacterWorkspace {
         if marked.trim().is_empty() {
             return;
         }
-        let mood = self.expression.clone().unwrap_or_default();
+        let mood = self.expression.clone().unwrap_or_else(|| {
+            axcenity_anim::line_mood::line_mood(&speech::read_line(marked))
+                .map(|read| read.mood.to_owned())
+                .unwrap_or_default()
+        });
         let mut line = axcenity_voice::Line::from_marked(marked, &mood, choice);
         line.seed = self.speech.take_seed;
         if let Some(kept) = self
             .speech
             .lines
             .iter()
-            .position(|voiced| voiced.line == line)
+            .position(|voiced| voiced.line == line && voiced.expression == self.expression)
         {
             self.play_line(kept);
             return;
@@ -284,13 +320,12 @@ impl CharacterWorkspace {
             return;
         };
         let marked = voiced.marked.clone();
-        let mood = voiced.line.mood.clone();
+        let expression = voiced.expression.clone();
         let seed = voiced.line.seed;
         let recording = Recording::from_bytes(tr("Voice").to_owned() + ".wav", voiced.wav.clone());
         self.stop_speaking();
-        let showing = self.expression.clone().unwrap_or_default();
-        if !mood.eq_ignore_ascii_case(&showing) {
-            self.preview_expression((!mood.is_empty()).then_some(mood));
+        if expression != self.expression {
+            self.preview_expression(expression);
         }
         match recording {
             Ok(recording) => {
@@ -389,6 +424,7 @@ impl CharacterWorkspace {
                         wav: made.wav,
                         seconds: recording.seconds(),
                         number: self.speech.made,
+                        expression: self.expression.clone(),
                         lip_sync: None,
                     },
                 );
@@ -595,7 +631,23 @@ fn said(text: &str, rate: f64, audio: Option<(&[f32], u32)>, line: &LipSync) -> 
             Some(word.text.clone())
         })
         .collect();
+    let mut moods: Vec<String> = Vec::new();
+    for mood in line
+        .moods
+        .iter()
+        .map(|key| key.mood.as_str())
+        .chain(line.moods.is_empty().then_some(line.mood.as_str()))
+    {
+        let mood = if mood.is_empty() { "Neutral" } else { mood };
+        if moods.last().map(String::as_str) != Some(mood) {
+            moods.push(mood.to_owned());
+        }
+    }
+    if line.mood.is_empty() && line.moods.is_empty() || !line.mood_weight.is_normal() {
+        moods.clear();
+    }
     Said {
+        moods,
         seconds: line.duration,
         stressed,
         phrases: line
