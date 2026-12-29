@@ -136,11 +136,13 @@ pub(super) fn toned(color: [f32; 3], saturation: f32, brightness: f32, w: f32) -
 
 /// A lawn's own colours (sRGB), which grass mown short enough to be one
 /// takes in place of its layer's (`grass_lawn` in grass_field.wgsl): the
-/// mid yellow-green of a lawn in the sun, fresher than a meadow's, its
-/// short blades' tips over their darker feet. The layer's Saturation,
-/// Brightness, Dryness and the time of year change it as they do its own.
-pub(super) const LAWN_ROOT_COLOR: [f32; 3] = [0.26, 0.4, 0.094];
-pub(super) const LAWN_TIP_COLOR: [f32; 3] = [0.43, 0.62, 0.17];
+/// mid green of a lawn in the sun, a little olive and grey (photos of
+/// park lawns are hue 60 to 85, about half saturated: the brighter green
+/// before read as neon), its short blades' tips over their darker feet.
+/// The layer's Saturation, Brightness, Dryness and the time of year change
+/// it as they do its own.
+pub(super) const LAWN_ROOT_COLOR: [f32; 3] = [0.31, 0.35, 0.15];
+pub(super) const LAWN_TIP_COLOR: [f32; 3] = [0.51, 0.56, 0.26];
 
 /// `look` with the lawn's colours in place of its own.
 pub(super) fn as_lawn(look: &GrassLook) -> GrassLook {

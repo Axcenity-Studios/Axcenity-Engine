@@ -442,11 +442,21 @@ const GRASS_LAWN_UP: f32 = 0.65;
 // `LAWN_SHADE`).
 // LAWN PATCHES (the same in terrain.wgsl and grass.wgsl, checked by
 // renderer/terrain_grass.rs's tests): a lawn's slow changes over a few
-// metres, drier and yellower in places, darker and damper in others, as
-// the colour its ground and its blades are multiplied by. Without them the
-// lawn was one flat bright green. Its own hash, so both shaders agree.
-const LAWN_PATCH_DRY: vec3<f32> = vec3<f32>(1.16, 1.06, 0.7);
-const LAWN_PATCH_DAMP: vec3<f32> = vec3<f32>(0.78, 0.86, 0.82);
+// metres, drier and yellower in places, darker and damper in others, a
+// few patches of clover, as the colour its ground and its blades are
+// multiplied by, with straw tips where it's dry; and its grain, clumps a
+// hand and a foot or so across a little lighter or darker, which keeps a
+// lawn from reading as one flat sheet past where its fine blades fade.
+// Without them the lawn was one flat bright green. Its own hash, so both
+// shaders agree.
+const LAWN_PATCH_DRY: vec3<f32> = vec3<f32>(1.2, 1.06, 0.66);
+const LAWN_PATCH_DAMP: vec3<f32> = vec3<f32>(0.76, 0.84, 0.82);
+const LAWN_PATCH_CLOVER: vec3<f32> = vec3<f32>(0.8, 0.92, 0.95);
+// The straw a dry patch's blade tips go toward (linear), and how far.
+const LAWN_PATCH_STRAW: vec3<f32> = vec3<f32>(0.34, 0.27, 0.095);
+const LAWN_PATCH_STRAW_SHARE: f32 = 0.45;
+// The grain's two sizes (units) and how much each lightens or darkens.
+const LAWN_GRAIN: vec4<f32> = vec4<f32>(0.45, 1.3, 0.35, 0.25);
 fn lawn_patch_hash(cell: vec2<f32>) -> f32 {
     var w = bitcast<u32>(vec2<i32>(cell).x) * 747796405u + 2891336453u;
     w = (w ^ (w >> 16u)) * 2246822519u + bitcast<u32>(vec2<i32>(cell).y);
@@ -463,13 +473,27 @@ fn lawn_patch_noise(p: vec2<f32>) -> f32 {
         mix(lawn_patch_hash(i + vec2<f32>(0.0, 1.0)), lawn_patch_hash(i + vec2<f32>(1.0, 1.0)), u.x),
         u.y);
 }
+// How wet the lawn is at `place`: -1 dry to 1 damp, in patches about 9
+// and 3.5 units (3 and 1.2 m) across.
+fn lawn_patch_wet(place: vec2<f32>) -> f32 {
+    let n = 0.6 * lawn_patch_noise(place / 9.0 + vec2<f32>(3.1, 7.7))
+        + 0.4 * lawn_patch_noise(place / 3.5 + vec2<f32>(11.3, 1.9));
+    return clamp((n - 0.5) * 3.4, -1.0, 1.0);
+}
 fn lawn_patch_tint(place: vec2<f32>) -> vec3<f32> {
-    // Patches about 15 and 6 units (5 and 2 m) across; -1 dry to 1 damp.
-    let n = 0.65 * lawn_patch_noise(place / 15.0 + vec2<f32>(3.1, 7.7))
-        + 0.35 * lawn_patch_noise(place / 6.0 + vec2<f32>(11.3, 1.9));
-    let wet = clamp((n - 0.5) * 3.2, -1.0, 1.0);
+    let wet = lawn_patch_wet(place);
+    // Clover in a few soft patches a metre or two across.
+    let clover = smoothstep(0.66, 0.78, lawn_patch_noise(place / 5.0 + vec2<f32>(5.7, 13.1)));
     return mix(vec3<f32>(1.0), LAWN_PATCH_DRY, max(-wet, 0.0))
-        * mix(vec3<f32>(1.0), LAWN_PATCH_DAMP, max(wet, 0.0));
+        * mix(vec3<f32>(1.0), LAWN_PATCH_DAMP, max(wet, 0.0))
+        * mix(vec3<f32>(1.0), LAWN_PATCH_CLOVER, clover);
+}
+// The grain's shade at `place`, its two sizes each faded by `fade` (1
+// shows it, 0 its average: the ground fades it where a pixel spans it).
+fn lawn_patch_grain(place: vec2<f32>, fade: vec2<f32>) -> f32 {
+    let small = lawn_patch_noise(place / LAWN_GRAIN.x + vec2<f32>(2.3, 17.9)) - 0.5;
+    let large = lawn_patch_noise(place / LAWN_GRAIN.y + vec2<f32>(19.1, 4.3)) - 0.5;
+    return (1.0 + 2.0 * LAWN_GRAIN.z * small * fade.x) * (1.0 + 2.0 * LAWN_GRAIN.w * large * fade.y);
 }
 // END LAWN PATCHES
 const GRASS_LAWN_MATCH: vec2<f32> = vec2<f32>(6.0, 14.0);
@@ -603,9 +627,14 @@ fn vs_grass(@builtin(vertex_index) vertex: u32, @builtin(instance_index) instanc
     if lawn > 0.0 {
         // The lawn's slow patches, as its ground has them, so its blades
         // stay its ground's colour there.
-        let tint = mix(vec3<f32>(1.0), lawn_patch_tint(tuft.root.xz), lawn);
+        // Its grain too, a tuft's share of it each (a tuft is geometry, so
+        // nothing to fade), and straw tips where it's dry.
+        let place = tuft.root.xz;
+        let grain = lawn_patch_grain(place, vec2<f32>(1.0));
+        let tint = mix(vec3<f32>(1.0), lawn_patch_tint(place) * grain, lawn);
+        let dry = max(-lawn_patch_wet(place), 0.0) * LAWN_PATCH_STRAW_SHARE * lawn;
         blade.root_color *= tint;
-        blade.tip_color *= tint;
+        blade.tip_color = mix(blade.tip_color, LAWN_PATCH_STRAW, dry) * tint;
     }
     // Under lying snow (`grass_under_snow`): pressed over toward lying
     // flat, shorter for it, dead and straw-coloured, and not drawn where
