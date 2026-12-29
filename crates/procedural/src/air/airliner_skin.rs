@@ -28,6 +28,7 @@ const LIFT: f64 = 0.012;
 pub(super) const DOORS: [f64; 2] = [5.12, 29.6];
 pub(super) const DOOR_LONG: f64 = 0.93;
 pub(super) const DOOR_SILL: f64 = -0.38;
+pub(super) const DOOR_TOP: f64 = 1.6;
 
 /// Where the front door on the left (-X) opens: the middle of its sill
 /// on the skin, metres in the airliner's own space.
@@ -87,7 +88,7 @@ fn skin_normal(z: f64, angle: f64) -> DVec3 {
 
 /// The angle round the section at `z` where the skin on `side` is
 /// `y` high.
-fn angle_at(z: f64, y: f64, side: f64) -> f64 {
+pub(super) fn angle_at(z: f64, y: f64, side: f64) -> f64 {
     let (top, bottom, _) = fuselage_at(z);
     let s = ((y - (top + bottom) / 2.0) / ((top - bottom) / 2.0)).clamp(-1.0, 1.0);
     let a = s.signum() * s.abs().powf(1.0 / ROUND_POWER).asin();
@@ -258,7 +259,9 @@ pub(super) fn cockpit(side: f64) -> Vec<Body> {
 }
 
 /// The windows, doors and hatches on the fuselage.
-pub(super) fn skin(parts: &mut Vec<Part>) {
+/// The skin's sheets; with `door_open`, none round the open front door
+/// on the left (its frame lines the opening).
+pub(super) fn skin(parts: &mut Vec<Part>, door_open: bool) {
     let mut windows = Vec::new();
     let mut seams = Vec::new();
     let z = |d: f64| NOSE + d;
@@ -278,12 +281,15 @@ pub(super) fn skin(parts: &mut Vec<Part>) {
         // The passenger doors, front and back, each with a small window
         // high towards its back.
         for d in DOORS {
+            if door_open && side < 0.0 && d == DOORS[0] {
+                continue;
+            }
             seams.extend(outline(
                 side,
                 z(d),
                 z(d + DOOR_LONG),
                 BODY_Y + DOOR_SILL,
-                BODY_Y + 1.6,
+                BODY_Y + DOOR_TOP,
             ));
             windows.push(sheet_high(
                 side,

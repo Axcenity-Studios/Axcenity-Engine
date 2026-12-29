@@ -11,7 +11,7 @@
 //! behind them. The rows round the overwing exits leave a way out to
 //! each exit, and the rows just ahead of those ways don't lean back.
 
-use super::airliner::{BODY_Y, NOSE, ROUND_POWER, fuselage_at};
+use super::airliner::{BODY_Y, NOSE};
 use super::airliner_skin::{DOOR_LONG, DOOR_SILL, DOORS, exit_middles};
 
 /// The cabin floor's height: level with the doors' sills.
@@ -143,15 +143,7 @@ pub(super) struct Cabin {
 /// How far out from the middle the cabin's wall is at `z`, `y` high: the
 /// skin's section brought in by [`LINING`] (0 above or below it).
 pub(super) fn wall_at(z: f64, y: f64) -> f64 {
-    let (top, bottom, wide) = fuselage_at(z);
-    let tall = (top - bottom) / 2.0 - LINING;
-    let s = ((y - (top + bottom) / 2.0) / tall).abs();
-    if s >= 1.0 || tall <= 0.0 {
-        return 0.0;
-    }
-    // On the section (wide cos^p, tall sin^p): from its height, its
-    // reach out.
-    (wide - LINING).max(0.0) * (1.0 - s.powf(2.0 / ROUND_POWER)).powf(ROUND_POWER / 2.0)
+    super::airliner_door::reach(z, y, LINING)
 }
 
 /// The nearest the wall comes to the middle over `z0` to `z1`, `y` high.

@@ -5,6 +5,8 @@
 //! the Airliner class that parks one in the world (`placed.rs`).
 
 pub mod airliner;
+#[path = "air/airliner_door.rs"]
+mod airliner_door;
 #[path = "air/airliner_engines.rs"]
 mod airliner_engines;
 #[path = "air/airliner_gear.rs"]

@@ -244,23 +244,59 @@ pub(super) fn round_point(angle: f64, wide: f64, tall: f64) -> (f64, f64) {
     )
 }
 
-/// The fuselage, nose to tail.
-fn fuselage() -> Body {
-    let sides = 48;
-    facing_out(shapes::surface(220, sides, |u, v| {
-        // A third of the rows in the nose, closest at its tip, where it
-        // curves most.
-        let z = if u < 0.3 {
-            NOSE + (NOSE_ENDS - NOSE) * (u / 0.3).powf(1.6)
-        } else if u < 0.7 {
-            NOSE_ENDS + (TAIL_STARTS - NOSE_ENDS) * (u - 0.3) / 0.4
-        } else {
-            TAIL_STARTS + (TAIL - TAIL_STARTS) * (u - 0.7) / 0.3
-        };
-        let (top, bottom, wide) = fuselage_at(z);
-        let (x, y) = round_point(std::f64::consts::TAU * v, wide, (top - bottom) / 2.0);
-        DVec3::new(x, (top + bottom) / 2.0 + y, z)
-    }))
+/// Where the fuselage's rows lie along it, nose to tail: a third of them
+/// in the nose, closest at its tip, where it curves most.
+fn fuselage_rows() -> Vec<f64> {
+    (0..=220)
+        .map(|i| {
+            let u = i as f64 / 220.0;
+            if u < 0.3 {
+                NOSE + (NOSE_ENDS - NOSE) * (u / 0.3).powf(1.6)
+            } else if u < 0.7 {
+                NOSE_ENDS + (TAIL_STARTS - NOSE_ENDS) * (u - 0.3) / 0.4
+            } else {
+                TAIL_STARTS + (TAIL - TAIL_STARTS) * (u - 0.7) / 0.3
+            }
+        })
+        .collect()
+}
+
+/// The fuselage at `z`, `angle` round.
+fn fuselage_point(z: f64, angle: f64) -> DVec3 {
+    let (top, bottom, wide) = fuselage_at(z);
+    let (x, y) = round_point(angle, wide, (top - bottom) / 2.0);
+    DVec3::new(x, (top + bottom) / 2.0 + y, z)
+}
+
+/// The fuselage, nose to tail; with `door_open`, round the open front
+/// door's opening on the left.
+fn fuselage(door_open: bool) -> Body {
+    use super::airliner_door::{opening, rows_within, sheet_on_rows, skin_angles};
+    let tau = std::f64::consts::TAU;
+    let rows = fuselage_rows();
+    let (z0, z1) = if door_open { opening() } else { (TAIL, TAIL) };
+    let mut body = Body::default();
+    for (from, to, round_door) in [(NOSE, z0, false), (z0, z1, true), (z1, TAIL, false)] {
+        if to - from < 1e-6 {
+            continue;
+        }
+        let along = rows_within(&rows, from, to);
+        shapes::add(
+            &mut body,
+            sheet_on_rows(&along, 48, |z, v| {
+                let angle = if round_door {
+                    // From its sill down round the bottom, the right and
+                    // over the top to its top.
+                    let (top, sill) = skin_angles(z);
+                    sill + v * (tau - (sill - top))
+                } else {
+                    tau * v
+                };
+                fuselage_point(z, angle)
+            }),
+        );
+    }
+    facing_out(body)
 }
 
 /// A symmetric aerofoil's half thickness at `x` of its chord (0 at the
@@ -480,6 +516,11 @@ pub(super) const WING_GREY: Color3 = Color3::new(0.78, 0.79, 0.8);
 /// (windscreen, windows, doors, gear, engines, flap fairings, lights)
 /// and its cabin.
 pub fn airliner() -> Fixture {
+    airliner_with(false)
+}
+
+/// The airliner, its front door on the left open with `door_open`.
+pub(super) fn airliner_with(door_open: bool) -> Fixture {
     let mut parts = Vec::new();
     let mut add = |name: &'static str, body: Body, color: Color3| {
         put(
@@ -487,7 +528,7 @@ pub fn airliner() -> Fixture {
             Part::new(name, in_units(body), Material::SmoothPlastic, color),
         )
     };
-    add("Airliner", fuselage(), WHITE);
+    add("Airliner", fuselage(door_open), WHITE);
     add("AirlinerBelly", belly(), BELLY);
     add("Airliner", fin(), WHITE);
     for side in [-1.0, 1.0] {
@@ -498,10 +539,21 @@ pub fn airliner() -> Fixture {
         super::airliner_engines::engine(side, &mut parts);
     }
     super::airliner_gear::gear(&mut parts);
-    super::airliner_skin::skin(&mut parts);
+    super::airliner_skin::skin(&mut parts, door_open);
     super::airliner_skin::wings(&mut parts);
     super::airliner_skin::lights(&mut parts);
-    super::cabin_build::cabin_parts(&mut parts);
+    super::cabin_build::cabin_parts(&mut parts, door_open);
+    if door_open {
+        for (name, body, color) in [
+            ("AirlinerDoorFrame", super::airliner_door::frame(), GREY),
+            ("AirlinerDoors", super::airliner_door::leaf(), WHITE),
+        ] {
+            put(
+                &mut parts,
+                Part::new(name, in_units(body), Material::SmoothPlastic, color),
+            );
+        }
+    }
     Fixture {
         parts,
         ..Fixture::default()

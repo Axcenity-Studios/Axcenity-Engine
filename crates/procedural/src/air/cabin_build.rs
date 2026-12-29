@@ -19,9 +19,9 @@ use super::airliner_skin::{
     window_middles, wound_to_normals,
 };
 use super::cabin::{
-    ARM, ARM_HIGH, BACK_HIGH, BACK_THICK, BACK_UPRIGHT, BACK_WALL, BIN_IN, BIN_LONG, BIN_LOW,
-    BIN_TOP, CEILING, Cabin, FLOOR, FRONT_WALL, Kind, LINING, PAN_HIGH, RECLINE_DEGREES, Row,
-    SEAT_WIDE, Solid, Unit, WORKTOP, arm_middles, cabin, seat_middles, unit_section, wall_at,
+    AISLE, ARM, ARM_HIGH, BACK_HIGH, BACK_THICK, BACK_UPRIGHT, BACK_WALL, BIN_IN, BIN_LONG,
+    BIN_LOW, BIN_TOP, CEILING, Cabin, FLOOR, FRONT_WALL, Kind, LINING, PAN_HIGH, RECLINE_DEGREES,
+    Row, SEAT_WIDE, Solid, Unit, WORKTOP, arm_middles, cabin, seat_middles, unit_section, wall_at,
 };
 use crate::street_kit::{Part, put, shapes};
 
@@ -440,8 +440,80 @@ pub(super) fn unit_fronts(unit: &Unit) -> Vec<(&'static str, Solid)> {
     }
 }
 
+/// What of the cabin is solid, as convex pieces' corners (metres): each
+/// row's seats either side (from the aisle seat's armrest out, so a
+/// person passes down the aisle above the armrests as people do) and
+/// their backrests, the bins, and the galleys and lavatories with their
+/// fronts.
+pub(super) fn cabin_pieces() -> Vec<Vec<DVec3>> {
+    let cabin = cabin();
+    let corners = |(low, high): Solid| {
+        (0..8)
+            .map(|k| {
+                DVec3::new(
+                    if k & 1 == 0 { low.x } else { high.x },
+                    if k & 2 == 0 { low.y } else { high.y },
+                    if k & 4 == 0 { low.z } else { high.z },
+                )
+            })
+            .collect::<Vec<_>>()
+    };
+    let mut pieces = Vec::new();
+    let (inner, outer) = (AISLE + ARM, arm_middles()[3] + ARM / 2.0);
+    for row in &cabin.rows {
+        let lean = if row.upright {
+            0.0
+        } else {
+            RECLINE_DEGREES.to_radians()
+        };
+        let top = FLOOR + PAN_HIGH + BACK_HIGH;
+        let tilt = (BACK_HIGH - BACK_UPRIGHT) * lean.tan();
+        for side in [-1.0, 1.0] {
+            let (a, b) = (side * inner, side * outer);
+            pieces.push(corners((
+                DVec3::new(a.min(b), FLOOR, row.front()),
+                DVec3::new(a.max(b), FLOOR + ARM_HIGH, row.hip()),
+            )));
+            pieces.push(corners((
+                DVec3::new(a.min(b), FLOOR, row.hip()),
+                DVec3::new(a.max(b), top, row.back + tilt),
+            )));
+        }
+    }
+    for (side, z0, z1) in bins(&cabin) {
+        pieces.push(
+            [z0, z1]
+                .into_iter()
+                .flat_map(|z| {
+                    bin_section(side, z0, z1)
+                        .into_iter()
+                        .map(move |(x, y)| DVec3::new(x, y, z))
+                })
+                .collect(),
+        );
+    }
+    for unit in &cabin.units {
+        pieces.push(
+            [unit.z0, unit.z1]
+                .into_iter()
+                .flat_map(|z| {
+                    unit_section(unit)
+                        .into_iter()
+                        .map(move |(x, y)| DVec3::new(x, y, z))
+                })
+                .collect(),
+        );
+        for (_, solid) in unit_fronts(unit) {
+            pieces.push(corners(solid));
+        }
+    }
+    pieces
+}
+
 /// The cabin's parts, in units, added to `parts`.
-pub(super) fn cabin_parts(parts: &mut Vec<Part>) {
+/// With `door_open`, its wall leaves the open front door's opening on
+/// the left.
+pub(super) fn cabin_parts(parts: &mut Vec<Part>, door_open: bool) {
     let cabin = cabin();
     let mut add = |name: &'static str, body: Body, material: Material, color: Color3| {
         put(parts, Part::new(name, in_units(body), material, color));
@@ -472,14 +544,42 @@ pub(super) fn cabin_parts(parts: &mut Vec<Part>) {
     // The walls and ceiling inside the skin, from the floor on the left
     // round over the top to the floor on the right.
     let pi = std::f64::consts::PI;
+    let rows: Vec<f64> = (0..=floor_rows)
+        .map(|k| FRONT_WALL + (BACK_WALL - FRONT_WALL) * k as f64 / floor_rows as f64)
+        .collect();
+    let (z0, z1) = if door_open {
+        super::airliner_door::opening()
+    } else {
+        (BACK_WALL, BACK_WALL)
+    };
+    let mut walls = Body::default();
+    for (from, to, round_door) in [
+        (FRONT_WALL, z0, false),
+        (z0, z1, true),
+        (z1, BACK_WALL, false),
+    ] {
+        if to - from < 1e-6 {
+            continue;
+        }
+        let along = super::airliner_door::rows_within(&rows, from, to);
+        shapes::add(
+            &mut walls,
+            super::airliner_door::sheet_on_rows(&along, 48, |z, v| {
+                let floor = lining_angle(z, FLOOR - 0.02);
+                // On the left from the floor, or over the opening from
+                // its top, round over the top to the floor on the right.
+                let left = if round_door {
+                    pi - lining_angle(z, super::airliner_door::TOP)
+                } else {
+                    pi - floor
+                };
+                lining_at(z, left - (left - floor) * v, 0.0)
+            }),
+        );
+    }
     add(
         "AirlinerCabinWalls",
-        facing_in(shapes::surface(floor_rows, 48, |u, v| {
-            let z = FRONT_WALL + (BACK_WALL - FRONT_WALL) * u;
-            let floor = lining_angle(z, FLOOR - 0.02);
-            let angle = pi - floor - (pi - 2.0 * floor) * v;
-            lining_at(z, angle, 0.0)
-        })),
+        facing_in(walls),
         Material::SmoothPlastic,
         LINING_WHITE,
     );
