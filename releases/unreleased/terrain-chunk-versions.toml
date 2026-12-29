@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "terrain"
+title = "A new landscape no longer shows strips of sky or pieces of the one before"
+details = "After a Generate preview, or generating again after an undo, parts of the previous landscape could stay drawn among the new one, with long straight gaps where the sky showed through the ground. Every new landscape is now drawn whole."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

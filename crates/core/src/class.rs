@@ -4261,7 +4261,10 @@ impl ClassName {
                 // WovenWire, ChainLink, Ranch, SplitRail or NoiseWall) on
                 // RoadsideFenceSides, RoadsideFenceOffset units out past
                 // its outermost piece, open at side roads.
-                ("RoadsideFence", enum_item("TerrainPathRoadsideFence", "None")),
+                (
+                    "RoadsideFence",
+                    enum_item("TerrainPathRoadsideFence", "None"),
+                ),
                 ("RoadsideFenceSides", enum_item("TerrainPathSides", "Both")),
                 ("RoadsideFenceOffset", Value::Number(12.0)),
                 // On, a concrete wall holds the ground back wherever it
@@ -5460,10 +5463,31 @@ impl ClassName {
                 ("Railway", Value::Instance(None)),
                 ("CanCollide", Value::Bool(true)),
             ],
-            ClassName::Ferry | ClassName::FerrySlip => vec![
-                // Where it stands (a ferry's middle on the water, a slip's
-                // ramp hinge on the quay's top) and its turn; its front
-                // (-Z) faces along its length, out over the water.
+            ClassName::Ferry => vec![
+                // Where it stands (its middle on the water) and its turn;
+                // its front (-Z) faces along its length. Near a slip it
+                // lies in that slip's berth.
+                ("Position", Value::Vector3(Vector3::new(0.0, 0.0, 0.0))),
+                ("Orientation", Value::Vector3(Vector3::new(0.0, 0.0, 0.0))),
+                // The FerrySlip it sails to and back from, for good, in a
+                // game; None stands where it is.
+                ("Destination", Value::Instance(None)),
+                // Its top speed, km/h.
+                ("Speed", Value::Number(22.0)),
+                // Seconds it stands at each slip, its ramp down for all
+                // but the first and last 8 of them.
+                ("StopTime", Value::Number(60.0)),
+                // Seconds it stands at its first slip before it first
+                // sets off.
+                ("StartDelay", Value::Number(0.0)),
+                // When it set off, seconds of the clock every device
+                // shares (set by the game as it starts; 0 while editing).
+                ("Departed", Value::Number(0.0)),
+            ],
+            ClassName::FerrySlip => vec![
+                // Where it stands (its ramp's hinge on the quay's top) and
+                // its turn; its front (-Z) faces along its ramp, out over
+                // the water.
                 ("Position", Value::Vector3(Vector3::new(0.0, 0.0, 0.0))),
                 ("Orientation", Value::Vector3(Vector3::new(0.0, 0.0, 0.0))),
             ],
@@ -7290,6 +7314,9 @@ fn movement_properties() -> Vec<(&'static str, Value)> {
         // hands' reach hangs from it.
         ("MantleHeight", Value::Number(0.0)),
         ("LedgeGrab", Value::Bool(false)),
+        // 2026-12-29. Units a second a hang goes along its ledge; 0 goes
+        // at ClimbSpeed, as it always did.
+        ("ShimmySpeed", Value::Number(0.0)),
         // Jump in the air beside a wall jumps off it, kicked away; and on
         // ground steeper than MaxSlopeAngle the character slides down.
         ("WallJump", Value::Bool(false)),
@@ -7300,6 +7327,12 @@ fn movement_properties() -> Vec<(&'static str, Value)> {
         // crouched walk's speed.
         ("RunSlide", Value::Bool(false)),
         ("SlideFriction", Value::Number(14.0)),
+        // 2026-12-29. A fall from higher than HardLandingHeight units lands
+        // hard: slowed for about half a second, no jump for the first
+        // fifth. With LandingRoll on, a hard landing at a run rolls on at
+        // its speed instead. 0 never lands hard.
+        ("HardLandingHeight", Value::Number(0.0)),
+        ("LandingRoll", Value::Bool(false)),
         // True while it sits on a Seat. Set false to stand it up.
         ("Sit", Value::Bool(false)),
         // Phase 46. Where a controller that doesn't receive input walks:

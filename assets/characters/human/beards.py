@@ -476,6 +476,9 @@ def make(folder, key, label, words, how, skin, template, colours):
         "variants": colours,
         "tags": sorted(set(words) | {"facial-hair"}),
         "source": {"author": AUTHOR, "licence": "CC0-1.0", "url": "https://github.com/Axcenity-Studios/Axcenity-Engine"},
+        # Made here, not yet passed in the engine and in review
+        # (docs/development/character-studio/asset-quality.md): a draft, like the hairstyles.
+        "quality": "draft",
     }
     with open(os.path.join(target, name + ".item.json"), "w", encoding="utf-8", newline="\n") as f:
         json.dump(item, f, indent=2)

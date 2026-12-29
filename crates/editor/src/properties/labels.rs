@@ -1127,11 +1127,25 @@ pub const LAYOUTS: &[Layout] = &[
             ("CanCollide", tr_key("Can collide")),
         ],
     },
-    // A ferry or a slip: only where it stands and its turn.
+    // A ferry: where it sails to and how, where it stands, and the rest
+    // folded away. A slip: only where it stands and its turn.
     Layout {
         class: ClassName::Ferry,
-        sections: &[(PLACEMENT, &[POSITION, ORIENTATION])],
-        advanced: &[],
+        sections: &[
+            (
+                tr_key("Ferry"),
+                &[
+                    ("Destination", tr_key("Sails to")),
+                    ("Speed", tr_key("Speed (km/h)")),
+                    ("StopTime", tr_key("Stop time (seconds)")),
+                ],
+            ),
+            (PLACEMENT, &[POSITION, ORIENTATION]),
+        ],
+        advanced: &[
+            ("StartDelay", tr_key("Start delay (seconds)")),
+            ("Departed", tr_key("Set off at")),
+        ],
     },
     Layout {
         class: ClassName::FerrySlip,

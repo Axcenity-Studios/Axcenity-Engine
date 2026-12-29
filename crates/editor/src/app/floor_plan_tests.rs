@@ -749,7 +749,7 @@ fn the_ribbons_architecture_tools_insert_a_plan_when_none_is_edited() {
 fn the_floor_plan_panel_docks_as_a_tab_and_leaves_the_view() {
     let mut app = EditorApp::new(None);
     let plan = inserted(&mut app, Insertable::FloorPlan, None);
-    let ctx = egui::Context::default();
+    let ctx = theme::test_context();
     let viewport = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1200.0, 800.0));
     let panel = super::tool_panel::menu_id(Pane::FloorPlan);
     let shown = |app: &mut EditorApp| {
@@ -763,7 +763,7 @@ fn the_floor_plan_panel_docks_as_a_tab_and_leaves_the_view() {
     assert!(shown(&mut app), "over the view while the plan is edited");
     assert!(!app.layout.is_open(Pane::FloorPlan));
     app.layout.open(Pane::FloorPlan);
-    let ctx2 = egui::Context::default();
+    let ctx2 = theme::test_context();
     let mut out = ctx2.run_ui(egui::RawInput::default(), |ui| {
         let ctx = ui.ctx();
         app.floor_plan_panel(ctx, viewport);

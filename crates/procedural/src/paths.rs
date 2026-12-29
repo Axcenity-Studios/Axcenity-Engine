@@ -314,9 +314,16 @@ pub struct Bigger {
     /// Units from its line the smaller road's height blends back to its
     /// own ([`junctions::meet_majors`](crate::junctions::meet_majors)).
     pub reach: f32,
+    /// `line` in blocks, for [`Bigger::nearest`].
+    pub blocks: crate::plan_index::LineBlocks,
 }
 
 impl Bigger {
+    /// [`nearest_on`] its line, without measuring every segment.
+    pub fn nearest(&self, at: Vec2) -> Option<(f32, f32, usize, f32)> {
+        crate::plan_index::nearest_on(&self.line, &self.blocks, at)
+    }
+
     /// How much of the way to its height a smaller road is brought
     /// `away` units from its line, as
     /// [`junctions::meet_majors`](crate::junctions::meet_majors) brings
@@ -363,7 +370,7 @@ impl PavedBeside {
     /// way (0.37 units over one at a curbed junction on rolling ground).
     pub fn under_bigger(&self, at: Vec2, own: &[Vec<Vec2>], span: f32) -> bool {
         self.bigger.iter().any(|bigger| {
-            nearest_on(&bigger.line, at).is_some_and(|(away, ..)| {
+            bigger.nearest(at).is_some_and(|(away, ..)| {
                 away <= bigger.half
                     || (away <= bigger.span
                         && !own.iter().any(|stretch| on_band(stretch, span, at))
@@ -377,7 +384,9 @@ impl PavedBeside {
     /// within twice how far that road's height blends into this one.
     pub fn near_bigger(&self, at: Vec2) -> bool {
         self.bigger.iter().any(|bigger| {
-            nearest_on(&bigger.line, at).is_some_and(|(away, ..)| away <= 2.0 * bigger.reach)
+            bigger
+                .nearest(at)
+                .is_some_and(|(away, ..)| away <= 2.0 * bigger.reach)
         })
     }
 
@@ -386,7 +395,9 @@ impl PavedBeside {
     pub fn own_strip(&self, line: &[Vec2]) -> Vec<Vec<Vec2>> {
         strips_outside(line, |p| {
             self.bigger.iter().any(|bigger| {
-                nearest_on(&bigger.line, p).is_some_and(|(away, ..)| away <= bigger.half)
+                bigger
+                    .nearest(p)
+                    .is_some_and(|(away, ..)| away <= bigger.half)
             })
         })
     }
@@ -411,7 +422,8 @@ impl PavedBeside {
             .bigger
             .iter()
             .filter(|bigger| {
-                nearest_on(&bigger.line, on_line)
+                bigger
+                    .nearest(on_line)
                     .is_some_and(|(away, ..)| bigger.weight(away) > 0.0)
             })
             .count()
@@ -420,8 +432,8 @@ impl PavedBeside {
         self.bigger
             .iter()
             .filter_map(|bigger| {
-                let (away, there, ..) = nearest_on(&bigger.line, at)?;
-                let (line_away, line_there, ..) = nearest_on(&bigger.line, on_line)?;
+                let (away, there, ..) = bigger.nearest(at)?;
+                let (line_away, line_there, ..) = bigger.nearest(on_line)?;
                 let (weight, line_weight) = (bigger.weight(away), bigger.weight(line_away));
                 if weight == 0.0 && line_weight == 0.0 {
                     return None;

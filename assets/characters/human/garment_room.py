@@ -17,9 +17,11 @@ triangles that showed lie bare in some other view or frame.
 For each garment it lists (`ITEMS`), every point of the skin under the
 garment's cloth at rest (the cloth's nearest point lies over it, along
 the cloth's normal) is checked on the body of each build the garment is
-worn on (`BUILDS`, at full weight: the frame it is cut for, the muscular
-and heavy builds and the sliders that swell the arms, shoulders, chest
-and back). Where it lies less than `ROOM` under the cloth, the corners
+worn on (at full weight: each frame it is worn on, the muscular and heavy
+builds, and the sliders that swell what it covers: for the T-shirt the
+arms, shoulders, chest and back, `BUILDS`; for trousers the thighs and
+calves, `LEGS`). Where it lies less than `ROOM` under the cloth (a
+garment's own in `ROOMS`), the corners
 of the cloth's triangle over it move out along their normals until it
 lies `ROOM` under, at most `MOST`. Within `EDGE` of an opening the cloth
 keeps its place. The moves are spread over the cloth's neighbours
@@ -29,6 +31,15 @@ stay; the body's slider and corrective shapes are carried again from the
 new places (`wardrobe_shapes.carry`). On the T-shirt every corner but
 those at its openings moves, 2 to 5 mm: the specks fell by 83 % in the
 same views, with no view showing anything new open.
+
+The wool trousers (MakeHuman's `pants_wool`, both frames) let the skin
+through in holes at the front of the thighs and the seat on the heavy
+builds (2026-12-29), with the cloth off as well, and most in a stride,
+where the thigh swung forward swells into the cloth. With 8 mm of room
+(at most 12 mm) 1,066 corners move, at most 9 mm. Drawn from 16 views
+round the body on the 14 benchmark builds of each frame, standing and
+walking, the skin seen through them fell from 1,014 to 497 pixels
+standing and 4,952 to 276 walking (with 4 mm, to 1,524 walking).
 
     python -I garment_room.py    (no Blender needed)
     python -I garment_room.py --check
@@ -51,7 +62,9 @@ import wardrobe_shapes  # noqa: E402
 from glb import Glb  # noqa: E402
 from knuckles import File  # noqa: E402
 
-ITEMS = ("wardrobe/female-casualsuit01-tshirt/FemaleCasualsuit01Tshirt.glb",)
+#: Each garment, with the frames it is worn on (`None` the base's,
+#: masculine) and the builds kept on each.
+ITEMS = {}
 #: How far (metres) the skin under the cloth is to lie under it at
 #: least, and the most a corner moves out for it.
 ROOM, MOST = 0.004, 0.006
@@ -75,6 +88,26 @@ BUILDS = ("Feminine_Muscle_Up", "Feminine_Fat_Up", "Feminine_Muscle_Up_Fat_Up",
           "Body_Upperarm_Muscle_Incr_Left", "Body_Upperarm_Muscle_Incr_Right",
           "Body_Upperarm_Shoulder_Muscle_Incr_Left", "Body_Upperarm_Shoulder_Muscle_Incr_Right",
           "Body_Upperarm_Fat_Incr_Left", "Body_Upperarm_Fat_Incr_Right")
+#: The legs' builds: the heavy and muscular builds of each frame and the
+#: sliders that swell the hips, thighs and calves (the wool trousers let
+#: the skin through in holes at the seat and thighs on the heavy soft
+#: build, 2026-12-29, with the cloth off as well).
+LEGS = ("Body_Upperleg_Fat_Incr_Left", "Body_Upperleg_Fat_Incr_Right",
+        "Body_Lowerleg_Fat_Incr_Left", "Body_Lowerleg_Fat_Incr_Right",
+        "Body_Upperleg_Muscle_Incr_Left", "Body_Upperleg_Muscle_Incr_Right",
+        "Body_Lowerleg_Muscle_Incr_Left", "Body_Lowerleg_Muscle_Incr_Right")
+MASCULINE = ("Masculine_Muscle_Up", "Masculine_Fat_Up", "Masculine_Muscle_Up_Fat_Up",
+             "Masculine_Muscle_Down_Fat_Up", "Masculine_Muscle_Up_Fat_Down")
+FEMININE = ("Feminine_Muscle_Up", "Feminine_Fat_Up", "Feminine_Muscle_Up_Fat_Up",
+            "Feminine_Muscle_Down_Fat_Up", "Feminine_Muscle_Up_Fat_Down")
+ITEMS = {
+    "wardrobe/female-casualsuit01-tshirt/FemaleCasualsuit01Tshirt.glb": ((FRAME, BUILDS),),
+    "wardrobe/pants_wool/PantsWool.glb": ((None, MASCULINE + LEGS), (FRAME, FEMININE + LEGS)),
+}
+#: A garment's own room and most, where not `ROOM` and `MOST`: in a
+#: stride the thigh swung forward swells into the trousers' front by more
+#: than 4 mm on the heavy builds.
+ROOMS = {"wardrobe/pants_wool/PantsWool.glb": (0.008, 0.012)}
 MARK, VERSION = "axcenity_room", 1
 
 
@@ -99,10 +132,10 @@ def corner_normals(points, faces):
     return normals / np.maximum(np.linalg.norm(normals, axis=1, keepdims=True), 1e-12)
 
 
-def needs(skin_points, cloth_points, faces):
+def needs(skin_points, cloth_points, faces, room=ROOM, most=MOST):
     """Each cloth corner's move out (metres) so the skin under it lies
-    `ROOM` under the cloth: the most any skin point under one of its
-    triangles asks."""
+    `room` under the cloth (moving at most `most`): the most any skin
+    point under one of its triangles asks."""
     cloth = Cloth(cloth_points, faces)
     near = np.full(len(skin_points), np.inf)
     lo, hi = cloth_points.min(axis=0) - REACH, cloth_points.max(axis=0) + REACH
@@ -117,7 +150,7 @@ def needs(skin_points, cloth_points, faces):
     along = -(away * normal).sum(axis=1)  # how far under the cloth
     across = np.linalg.norm(away + normal * along[:, None], axis=1)
     under = (distance < REACH) & (along > -0.001) & (across <= 0.85 * np.abs(along) + 0.0005)
-    want = np.where(under, np.clip(ROOM - along, 0.0, MOST), 0.0)
+    want = np.where(under, np.clip(room - along, 0.0, most), 0.0)
     out = np.zeros(len(cloth_points))
     for i in range(3):
         np.maximum.at(out, corners[:, i], want)
@@ -167,7 +200,7 @@ def edge_share(points, faces, place_of):
     return x * x * (3 - 2 * x)
 
 
-def room_file(skin, path, check=False):
+def room_file(skin, path, frames, room=ROOM, most=MOST, check=False):
     """Does it to one garment file: (corners moved, the most, mm), or None
     if it was done."""
     model = File(path)
@@ -183,21 +216,26 @@ def room_file(skin, path, check=False):
             attributes = primitive["attributes"]
             points = model.read(attributes["POSITION"]).astype(float)
             faces = model.read(primitive["indices"]).reshape(-1, 3).astype(np.int64)
-            frame = wardrobe_shapes.read(glb, primitive["targets"][names.index(FRAME)]["POSITION"]).astype(float)
-            # The base, the frame, and each build on the frame: the
+            # The base, each frame, and each build on its frame: the
             # garment by its own shape where it has one (MakeHuman's fit
             # of the builds), else as the skin under it moves.
             bound, place = skin.bind(points)
-            bodies = [(skin.points, points), (skin.points + skin.builds[FRAME], points + frame)]
-            for name in BUILDS:
+
+            def shape(name):
                 if name in names and not name.startswith(wardrobe_shapes.CARRIED):
-                    moved = wardrobe_shapes.read(glb, primitive["targets"][names.index(name)]["POSITION"]).astype(float)
-                else:
-                    moved = (skin.builds[name][bound] * place[:, :, None]).sum(axis=1)
-                bodies.append((skin.points + skin.builds[FRAME] + skin.builds[name], points + frame + moved))
+                    return wardrobe_shapes.read(glb, primitive["targets"][names.index(name)]["POSITION"]).astype(float)
+                return (skin.builds[name][bound] * place[:, :, None]).sum(axis=1)
+
+            bodies = [(skin.points, points)]
+            for frame_name, builds in frames:
+                body = skin.points + (skin.builds[frame_name] if frame_name else 0.0)
+                cloth = points + (shape(frame_name) if frame_name else 0.0)
+                bodies.append((body, cloth))
+                for name in builds:
+                    bodies.append((body + skin.builds[name], cloth + shape(name)))
             want = np.zeros(len(points))
             for body, placed in bodies:
-                want = np.maximum(want, needs(body, placed, faces))
+                want = np.maximum(want, needs(body, placed, faces, room, most))
             moves, place_of = spread(want, points, faces)
             moves = moves * edge_share(points, faces, place_of)
             normals = model.read(attributes["NORMAL"]).astype(float)
@@ -216,12 +254,14 @@ def main():
     args = parser.parse_args()
     parts = os.path.join(args.folder, wardrobe_shapes.PARTS_FILE)
     skin = wardrobe_shapes.Skin(parts)
-    wanted = BUILDS + (FRAME,)
+    wanted = tuple({name for frames in ITEMS.values() for frame, builds in frames
+                    for name in builds + ((frame,) if frame else ())})
     skin.builds = {name: moves for name, (moves, _) in
                    wardrobe_shapes.Skin(parts, prefixes=wanted).shapes.items() if name in wanted}
     todo = False
-    for item in ITEMS:
-        done = room_file(skin, os.path.join(args.folder, item), check=args.check)
+    for item, frames in ITEMS.items():
+        room, most = ROOMS.get(item, (ROOM, MOST))
+        done = room_file(skin, os.path.join(args.folder, item), frames, room, most, check=args.check)
         if done is None:
             continue
         if done == -1:

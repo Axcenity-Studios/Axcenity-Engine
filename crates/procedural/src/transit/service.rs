@@ -8,8 +8,10 @@
 //! (the voice line, when the project has one), which say the line's
 //! announcements (`announce::round`: welcome, next stop, arriving, doors
 //! closing) as the timetable reaches them; riders and anyone close by hear
-//! and read them. The cars themselves are the trains thread's
-//! (`make_on_route`, coming), put in the same Model.
+//! and read them. Its cars (a metro line's metro cars, a train line's
+//! regional ones; a bus line has none yet) are made in the same Model by
+//! [`crate::rail::train::make_on_route`], which runs them by the same
+//! timetable.
 
 use std::sync::Arc;
 
@@ -110,11 +112,11 @@ impl Services {
 }
 
 /// Makes line `id`'s trains, as many as its timetable runs: a Model each,
-/// with its speakers where the train is now.
+/// with its speakers where the train is now and its cars (in `trains`).
 pub(crate) fn make_line_trains(
     world: &mut World,
     id: InstanceId,
-    services: &mut Services,
+    (services, trains): (&mut Services, &mut crate::rail::train::Trains),
     now: f64,
 ) -> Vec<InstanceId> {
     services.forget(id);
@@ -136,6 +138,20 @@ pub(crate) fn make_line_trains(
             continue;
         };
         made.push(holder);
+        let stock = match lines[k].settings.mode {
+            super::Mode::Metro => Some(crate::rail::stock::Stock::Metro),
+            super::Mode::Train => Some(crate::rail::stock::Stock::Regional),
+            super::Mode::Bus => None,
+        };
+        if let Some(stock) = stock {
+            let run = crate::rail::train::RouteRun {
+                table: table.clone(),
+                train,
+                stock,
+                cars: lines[k].settings.cars,
+            };
+            crate::rail::train::make_on_route(world, holder, &route, run, trains);
+        }
         let Some(point) = add_instance(
             world,
             holder,
