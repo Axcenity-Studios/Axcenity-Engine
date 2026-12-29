@@ -254,8 +254,8 @@ fn write_combat_sample_shots() {
     }
     shoot(&app, "2-hit", false);
     shoot(&app, "2-hit-side", true);
-    // The player's guard up (F held) as the opponent swings.
-    frame(&mut app, &[key(KeyCode::F, true)]);
+    // The player's guard up (F held) as the opponent swings: once its
+    // blow is over and the player is back up (a Charge knocks down).
     let theirs = |app: &App| {
         let world = &app.sim.world;
         let fighter = world
@@ -269,6 +269,16 @@ fn write_combat_sample_shots() {
             .unwrap_or_default()
             .to_owned()
     };
+    for _ in 0..900 {
+        frame(&mut app, &[]);
+        if theirs(&app) != "Attacking" {
+            break;
+        }
+    }
+    for _ in 0..150 {
+        frame(&mut app, &[]);
+    }
+    frame(&mut app, &[key(KeyCode::F, true)]);
     let mut guarded = false;
     for _ in 0..900 {
         frame(&mut app, &[]);
@@ -284,16 +294,24 @@ fn write_combat_sample_shots() {
     shoot(&app, "3-guard", false);
     shoot(&app, "3-guard-side", true);
     frame(&mut app, &[key(KeyCode::F, false)]);
-    // The knockout: brought to its last point, a jab, and the score.
+    // The knockout: brought to its last point and held still in front of
+    // the player (as the sparring test does), a jab, and the score.
+    let them = opponent(&app.sim.world).unwrap();
     {
         let world = &mut app.sim.world;
-        let them = opponent(world).unwrap();
         let their_health = world.find_first_child(them, "Health").unwrap();
         world
             .set_property(their_health, "Health", Value::Number(1.0))
             .unwrap();
-        stand_in_front(world, me, them, 3.5);
+        let fighter = world.find_first_child(them, "Fighter").unwrap();
+        world
+            .set_property(fighter, "Enabled", Value::Bool(false))
+            .unwrap();
     }
+    for _ in 0..90 {
+        frame(&mut app, &[]);
+    }
+    stand_in_front(&mut app.sim.world, me, them, 3.5);
     for frame_number in 0..900 {
         let events = match frame_number % 30 {
             0 => vec![click(true)],
