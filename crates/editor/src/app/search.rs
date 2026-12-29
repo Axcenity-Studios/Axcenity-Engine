@@ -315,6 +315,7 @@ fn command_icon(command: &Command, category: Category) -> &'static str {
         Command::AddParticles(_) | Command::ParticleBurst => {
             theme::class_icon(ClassName::ParticleEmitter)
         }
+        Command::RemovePartLights => icons::TRASH,
         Command::PaintSurfaces => icons::PAINT_ROLLER,
         Command::TogglePane(pane) => pane.icon(),
         _ if category == Category::Tool => icons::WRENCH,
@@ -495,6 +496,9 @@ fn command_description(command: &Command) -> String {
             "Put a ParticleEmitter set up as this kind in each selected part. Fine-tune it in \
              Properties.",
         ),
+        Command::RemovePartLights => {
+            tr_key("Take every Point, Spot and Rect light out of the selected parts.")
+        }
         Command::ParticleBurst => {
             tr_key("Give off 20 particles from each of the selected parts' emitters, to see them.")
         }
@@ -598,6 +602,10 @@ fn command_description(command: &Command) -> String {
         }
         Command::ShowScene => tr_key("Bring the Scene View to the front."),
         Command::ResetLayout => tr_key("Put every panel back where it starts."),
+        Command::FoldRightColumn => tr_key(
+            "Fold the panels down the right to a strip of tabs: a tab slides its panel out over the \
+             Scene, and back when you're done.",
+        ),
         Command::LayoutPreset(preset) => return preset.about().to_owned(),
         Command::SavedLayout(name) => {
             return tr_args(

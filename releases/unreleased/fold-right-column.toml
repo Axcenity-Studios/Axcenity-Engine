@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "editor"
+title = "Fold the Explorer and Properties to a strip of tabs"
+details = "The button at the right of the Explorer's tab bar, or View > Fold the Right Column, folds the panels down the right to a strip of tabs so the Scene gets the room. Click a tab and its panel slides out over the Scene; press Escape or click elsewhere and it slides back. Selecting something never opens it. It's off until you fold it, and it stays folded between runs."
+features = []
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

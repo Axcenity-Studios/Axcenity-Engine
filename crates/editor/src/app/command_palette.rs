@@ -224,6 +224,9 @@ pub(super) enum Command {
     TogglePane(Pane),
     ShowScene,
     ResetLayout,
+    /// View › Fold the Right Column: the Explorer and Properties column to
+    /// a strip of tabs, or back (`layout/fold.rs`).
+    FoldRightColumn,
     /// View ▸ Layout's presets (design system V17).
     LayoutPreset(crate::layout::Preset),
     /// A layout saved by name.
@@ -283,6 +286,9 @@ pub(super) enum Command {
     /// Effects ▸ Particles ▸ Burst: 20 particles from the selected parts'
     /// emitters.
     ParticleBurst,
+    /// World ▸ Lights ▸ Remove their lights: every light out of the
+    /// selected parts.
+    RemovePartLights,
     /// The ribbon's Paint Surfaces: the scene paint brush on or off.
     PaintSurfaces,
     Snap(SnapSwitch),
@@ -1087,6 +1093,24 @@ impl EditorApp {
             None,
             Ok(()),
         );
+        add(
+            Command::FoldRightColumn,
+            if self.layout.is_folded() {
+                tr_key("Unfold the Right Column")
+            } else {
+                tr_key("Fold the Right Column")
+            },
+            "View › Panels",
+            &[
+                "Collapse",
+                "Hide Properties",
+                "Hide Explorer",
+                "Sidebar",
+                "More room",
+            ],
+            None,
+            Ok(()),
+        );
         for preset in crate::layout::Preset::ALL {
             add(
                 Command::LayoutPreset(preset),
@@ -1464,6 +1488,21 @@ impl EditorApp {
             );
         }
         add(
+            Command::RemovePartLights,
+            tr_key("Remove lights from the selected parts"),
+            &ribbon(tr_key("Lights")),
+            &["Remove their lights", "Delete lights", "Lights off"],
+            None,
+            when(
+                !playing && !parts.is_empty(),
+                if playing {
+                    tr_key("Press Stop to edit.")
+                } else {
+                    tr_key("Select parts first.")
+                },
+            ),
+        );
+        add(
             Command::ParticleBurst,
             tr_key("Burst from the selected parts"),
             &ribbon(tr_key("Effects")),
@@ -1550,6 +1589,10 @@ impl EditorApp {
                 match what {
                     Insertable::ParticleEmitter => aliases.push("Particles"),
                     Insertable::ScreenGui => aliases.push("Screen"),
+                    // Its button beside Floor Plan, and its class.
+                    Insertable::BuildingGenerator => {
+                        aliases.extend(["Quick Building", "Building Generator"]);
+                    }
                     _ => {}
                 }
                 add(
@@ -1580,10 +1623,15 @@ impl EditorApp {
         );
         let parts = self.solid_parts();
         for action in SolidAction::ALL {
+            let group = if SolidAction::FIT.contains(&action) {
+                tr_key("Terrain")
+            } else {
+                tr_key("Combine")
+            };
             add(
                 Command::Solid(action),
                 action.label(),
-                &ribbon(tr_key("Combine")),
+                &ribbon(group),
                 &[],
                 None,
                 when(
@@ -2606,6 +2654,7 @@ impl EditorApp {
             Command::TogglePane(pane) => self.layout.toggle(pane),
             Command::ShowScene => self.layout.open(Pane::Scene),
             Command::ResetLayout => self.layout.reset(),
+            Command::FoldRightColumn => self.layout.toggle_fold(),
             Command::LayoutPreset(preset) => self.layout.use_preset(preset),
             Command::SavedLayout(name) => self.use_saved_layout(&name),
             Command::SaveLayout => self.layout_name = Some(Default::default()),
@@ -2678,6 +2727,9 @@ impl EditorApp {
                 self.apply_tool_action(build_tools::ToolAction::AddEmitter(kind))
             }
             Command::ParticleBurst => self.apply_tool_action(build_tools::ToolAction::Burst),
+            Command::RemovePartLights => {
+                self.lighting_menu_action(super::lights::LightMenu::RemoveFromParts)
+            }
             Command::PaintSurfaces => self.toggle_surface_brush(),
             Command::EditPivot if !playing => self.edit_pivot = !self.edit_pivot,
             Command::ResetPivot if !playing => self.reset_pivot(),
@@ -2765,7 +2817,7 @@ impl EditorApp {
             Command::InsertScript(class) if !playing => self.act(Action::InsertScript(class)),
             Command::InsertControls if !playing => self.insert_controls_ui(),
             Command::InsertGameMenu if !playing => self.insert_game_menu(),
-            Command::TerrainStudio => self.layout.open(Pane::Terrain),
+            Command::TerrainStudio => self.show_terrain_studio(),
             Command::ModelStudio => self.layout.open(Pane::ModelStudio),
             Command::TreeStudio => self.open_tree_studio(),
             Command::DebrisStudio => self.open_debris_studio(),

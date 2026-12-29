@@ -87,6 +87,18 @@ pub struct AnimatorState {
     /// post-pass fades hand placement and leaning by it and keeps the feet
     /// planted. Live, not saved.
     pub combat_weight: f32,
+    /// A state the host plays at a share of its length rather than by the
+    /// clock while it's the one playing: set each frame by the Humanoid for
+    /// a take that keeps step with its body's movement (a pull-up, by how
+    /// far it has risen). Live, not saved.
+    pub phase_hold: Option<PhaseHold>,
+}
+
+/// A state played at `phase` (0 to 1 of its length) while it plays.
+#[derive(Clone, Debug, PartialEq)]
+pub struct PhaseHold {
+    pub state: String,
+    pub phase: f32,
 }
 
 /// One Ragdoll's live state: the hits scripts gave it with `Hit` that the
