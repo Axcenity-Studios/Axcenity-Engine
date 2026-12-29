@@ -1063,9 +1063,32 @@ struct Ring {
     along: Vec<f32>,
 }
 
+/// How deep the hollows between buttresses sink into the trunk, as a
+/// share of what a buttress stands out: so the light catches ridges rather
+/// than a smooth bell (the coordinator's Oak review, 2026-12-29).
+const FLUTE: f32 = 0.35;
+
 /// The average of a buttress lobe's swell round the trunk,
-/// `(0.5 + 0.5 cos a)^3`: 5/16.
-const LOBE_AVERAGE: f32 = 5.0 / 16.0;
+/// `(0.5 + 0.5 cos a)^3` (5/16), less its hollows' (`FLUTE` of the rest).
+const LOBE_AVERAGE: f32 = 5.0 / 16.0 - FLUTE * 11.0 / 16.0;
+
+/// How high buttresses may run, in the trunk's radii (half of them left
+/// here, [`super::grow::foot_fade`]): higher than the round flare's
+/// [`super::grow::FOOT_RADII`], as an oak's root ridges run a metre or
+/// two up its trunk.
+const BUTTRESS_RADII: f32 = 2.4;
+
+/// How far the trunk's foot runs on under the ground, in units (a unit is
+/// 0.35 m): 25 cm all round, and more under its outer edge for a slope of
+/// [`FOOT_SLOPE`] (its tangent) down from where the tree stands, so its
+/// foot never ends in a cut edge above the soil.
+const FOOT_BURIED: f32 = 0.25 / 0.35;
+const FOOT_SLOPE: f32 = 0.27;
+
+/// How much the foot still widens all the way down under the ground: a
+/// little, as a steep wall, not out into a shelf that a leaning tree or a
+/// slope lifts out of the soil as a thin sheet.
+const UNDER_SPREAD: f32 = 0.1;
 
 /// The foot's roots: over how many of the trunk's radii above the ground
 /// the trunk spreads out into them (an exponential, so the bark meets the
@@ -1073,12 +1096,15 @@ const LOBE_AVERAGE: f32 = 5.0 / 16.0;
 /// the coordinator's Maple review, 2026-12-29), the most they reach out at
 /// the ground as a share of the radius there, and how much of that is
 /// round the whole foot rather than in the roots.
-const ROOT_BAND: f32 = 0.5;
+/// Low and uneven, each root reaching out its own way, so the foot isn't
+/// a skirt (the next review).
+const ROOT_BAND: f32 = 0.35;
 const ROOT_REACH: f32 = 0.45;
-const ROOT_ROUND: f32 = 0.3;
+const ROOT_ROUND: f32 = 0.1;
 
-/// The average of a root's swell round the trunk, `(0.5 + 0.5 cos a)^2`.
-const ROOT_AVERAGE: f32 = 3.0 / 8.0;
+/// The average of a root's swell round the trunk, `(0.5 + 0.5 cos a)^3`,
+/// times the roots' average reach (`0.4..1`).
+const ROOT_AVERAGE: f32 = 5.0 / 16.0 * 0.7;
 
 /// The trunk's base through the points `picks` (ending where the rest of
 /// the trunk, `above`, begins): `detail.base_radial` times the trunk's
@@ -1114,7 +1140,7 @@ fn base(trunk: &Tube<'_>, picks: &[usize], above: &[usize], detail: &Detail, mes
     let buttress_height = shape
         .buttress_height
         .max(0.1)
-        .min(shape.radius.max(0.05) * super::grow::FOOT_RADII);
+        .min(shape.radius.max(0.05) * BUTTRESS_RADII);
     // The grain's spiral, as the rest of the trunk has it.
     let twist = recipe.bark.twist / 360.0;
     let ridges = shape.relief_ridges.max(1);
@@ -1138,19 +1164,14 @@ fn base(trunk: &Tube<'_>, picks: &[usize], above: &[usize], detail: &Detail, mes
         rng.range(0.0, std::f32::consts::TAU),
         rng.range(0.0, std::f32::consts::TAU),
     ];
-    // How much the trunk's surface stands out at height `h` and angle `a`,
-    // as a share of its radius: none at the top.
+    let root_reach: [f32; 7] = std::array::from_fn(|_| rng.range(0.4, 1.0));
+    // How much the trunk's surface stands out at height `h` (at or above
+    // the ground) and angle `a`, as a share of its radius: none at the top.
     let swell = |a: f32, h: f32| -> f32 {
         let fade = 1.0 - smoothstep(top * 0.55, top, h);
-        // Under the ground the lobes run on as narrower, longer root
-        // tendrils into the skirt.
-        let under = if sink > 0.0 {
-            (-h / sink).clamp(0.0, 1.0)
-        } else {
-            0.0
-        };
-        let lobe = (0.5 + 0.5 * (lobes * (a - lobe_phase)).cos()).powf(3.0 + 5.0 * under);
-        let rise = super::grow::foot_fade(h, buttress_height) * (1.0 + under);
+        let ridge = (0.5 + 0.5 * (lobes * (a - lobe_phase)).cos()).powi(3);
+        let lobe = ridge - FLUTE * (1.0 - ridge);
+        let rise = super::grow::foot_fade(h, buttress_height);
         let mut ridge = 0.0;
         for (octave, weight) in [(1u32, 0.6f32), (2, 0.3), (5, 0.1)] {
             let n = (ridges * octave) as f32;
@@ -1161,15 +1182,15 @@ fn base(trunk: &Tube<'_>, picks: &[usize], above: &[usize], detail: &Detail, mes
             ridge += weight * ((0.5 * n * a + ridge_phases[i] + wander).sin().abs() - 0.637);
         }
         // Its roots: all of their reach at the ground, a third of it a
-        // root band up, and on under the ground into the skirt.
-        let near = if h >= 0.0 {
-            (-h / root_band).exp()
-        } else {
-            1.0 + under
-        };
+        // root band up.
+        let near = (-h / root_band).exp();
         let root = if times >= 2 {
             let wander = 0.6 * (2.0 * a + root_phases[1]).sin();
-            (0.5 + 0.5 * (roots * (a - root_phases[0]) + wander).cos()).powi(2)
+            let turn = roots * (a - root_phases[0]) + wander;
+            // Which root this is, for its own reach (nearly nothing of
+            // it is left where one root gives way to the next).
+            let which = (turn / std::f32::consts::TAU).round().rem_euclid(roots) as usize;
+            root_reach[which.min(6)] * (0.5 + 0.5 * turn.cos()).powi(3)
         } else {
             ROOT_AVERAGE
         };
@@ -1178,16 +1199,33 @@ fn base(trunk: &Tube<'_>, picks: &[usize], above: &[usize], detail: &Detail, mes
     };
     let first = mesh.positions.len() as u32;
     let rings = picks.len();
+    // Under the ground the foot keeps the shape it has at the ground,
+    // widening only a little (the trunk's own skirt under there is for
+    // its limbs' thickness, not to be drawn).
+    // (the lowest ring at or above the ground, as it is: a clump's foot,
+    // all under the soil, is drawn as it grew)
+    let ground = picks
+        .iter()
+        .copied()
+        .find(|&k| stem.along[k] >= sink)
+        .unwrap_or(picks[picks.len() - 1]);
+    let ground_radius = trunk.radius(ground);
+    let ground_h = stem.along[ground] - sink;
     let mut grid = Vec::with_capacity(rings * (corners + 1));
     for &k in picks {
         let (_, side, other) = trunk.frame(k);
-        let radius = trunk.radius(k);
         let h = stem.along[k] - sink;
+        let (radius, h, widen) = if h < 0.0 && sink > 0.0 && top > 0.0 {
+            let under = (-h / sink).min(1.0);
+            (ground_radius, ground_h, 1.0 + UNDER_SPREAD * under)
+        } else {
+            (trunk.radius(k), h, 1.0)
+        };
         for j in 0..=corners {
             let at = |j: usize| {
                 let a = std::f32::consts::TAU * j as f32 / corners as f32;
                 let out = side * a.cos() + other * a.sin();
-                stem.points[k] + out * radius * (1.0 + swell(a, h))
+                stem.points[k] + out * radius * widen * (1.0 + swell(a, h))
             };
             let point = if k == *picks.last().unwrap() && j % times != 0 {
                 // The top ring: between the trunk's own corners, on the
@@ -1202,6 +1240,29 @@ fn base(trunk: &Tube<'_>, picks: &[usize], above: &[usize], detail: &Detail, mes
         }
     }
     let ring = corners + 1;
+    // The lowest ring, straight down to under the foot's outer edge on a
+    // slope (only a foot that stands above the ground: a clump's is all
+    // under it).
+    let mut lowest_v = trunk.v(picks[0]);
+    let on_ground = picks.iter().position(|&k| k == ground).unwrap_or(0);
+    if top > 0.0 && on_ground > 0 {
+        let centre = stem.points[ground];
+        let reach = grid[on_ground * ring..][..ring]
+            .iter()
+            .map(|p| Vec2::new(p.x - centre.x, p.z - centre.z).length())
+            .fold(0.0, f32::max);
+        let floor = grid[..ring]
+            .iter()
+            .map(|p| p.y)
+            .fold(f32::INFINITY, f32::min);
+        let depth = (FOOT_BURIED + FOOT_SLOPE * reach).max(-floor);
+        for point in &mut grid[..ring] {
+            point.y = -depth;
+        }
+        // (how much farther down than it was, for its bark's picture)
+        let deeper = depth + (stem.along[picks[0]] - sink).min(0.0);
+        lowest_v -= deeper / trunk.squeeze() / recipe.bark.uv_tile[1].max(0.01);
+    }
     let seam_slope = trunk.slope(above, 0);
     let (top_direction, top_side, top_other) = trunk.frame(*picks.last().unwrap());
     for (r, &k) in picks.iter().enumerate() {
@@ -1247,7 +1308,7 @@ fn base(trunk: &Tube<'_>, picks: &[usize], above: &[usize], detail: &Detail, mes
                 normal,
                 [
                     repeats * (j as f32 / corners as f32 + twist * stem.along[k]),
-                    trunk.v(k),
+                    if r == 0 { lowest_v } else { trunk.v(k) },
                 ],
                 tangent,
             );

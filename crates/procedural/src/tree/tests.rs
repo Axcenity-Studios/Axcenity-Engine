@@ -1,4 +1,4 @@
-use glam::Vec3;
+use glam::{Vec2, Vec3};
 
 use super::grow;
 use super::recipe::{BranchLevel, Curve, Preset, TREE_FORMAT, TreeRecipe};
@@ -436,14 +436,11 @@ fn buttresses_swell_the_base_only_where_it_is_detailed() {
             .iter()
             .take_while(|uv| uv[1] == level.base.uvs[0][1])
             .count();
+        // (across the ground: the lowest ring lies flat, deep under it)
         let center = trunk.points[0];
         let radii: Vec<f32> = level.base.positions[..ring]
             .iter()
-            .map(|p| {
-                (Vec3::from(*p) - center)
-                    .reject_from(trunk.direction(0))
-                    .length()
-            })
+            .map(|p| Vec2::new(p[0] - center.x, p[2] - center.z).length())
             .collect();
         let max = radii.iter().copied().fold(0.0, f32::max);
         let min = radii.iter().copied().fold(f32::INFINITY, f32::min);
@@ -935,10 +932,57 @@ fn the_roots_spread_under_the_ground() {
             .iter()
             .map(|p| p[1])
             .fold(f32::INFINITY, f32::min);
+        // At least 25 cm down all round, deeper under a wide foot, for a
+        // slope (`a_trunks_foot_runs_on_under_the_ground_as_a_wall`); a
+        // clump's foot is all under the soil as it was.
+        let deep = if recipe.growth.clump > 0.0 {
+            -1.2..=-0.3
+        } else {
+            -4.0..=-0.25 / 0.35
+        };
+        assert!(deep.contains(&lowest), "{}: {lowest}", recipe.name);
+    }
+}
+
+#[test]
+fn a_trunks_foot_runs_on_under_the_ground_as_a_wall() {
+    // The coordinator's Oak review (2026-12-29): under the ground its foot
+    // spread out into a shelf, which its lean lifted out of the soil on one
+    // side as a thin sheet on the grass and left as a cut edge just above
+    // it on the other. Under the ground it now goes on about straight
+    // down, a quarter of a metre and more under its outer edge, so it is
+    // buried on a slope of 15 degrees too.
+    for recipe in every_preset() {
+        if recipe.growth.clump > 0.0 || recipe.growth.stems > 0 {
+            continue;
+        }
+        let tree = generate(&recipe, 0);
+        let base = &tree.full().base.positions;
+        let centre = tree.skeleton.stems[0]
+            .at(recipe.trunk.sink / tree.skeleton.stems[0].length())
+            .0;
+        let out = |p: &[f32; 3]| Vec2::new(p[0] - centre.x, p[2] - centre.z).length();
+        let at_ground = base
+            .iter()
+            .filter(|p| (0.0..0.3).contains(&p[1]))
+            .map(out)
+            .fold(0.0, f32::max);
+        let under = base
+            .iter()
+            .filter(|p| p[1] < -0.05)
+            .map(out)
+            .fold(0.0, f32::max);
+        assert!(at_ground > 0.0, "{}", recipe.name);
         assert!(
-            // Deeper where the leaning foot and its tendrils tip down.
-            (-1.2..=-0.3).contains(&lowest),
-            "{}: {lowest}",
+            // (and 2 cm for the drift of a leaning foot)
+            under < at_ground * 1.15 + 0.05,
+            "{}: {under} under the ground against {at_ground} at it",
+            recipe.name
+        );
+        let lowest = base.iter().map(|p| p[1]).fold(f32::INFINITY, f32::min);
+        assert!(
+            lowest <= -(0.25 / 0.35 + (15f32).to_radians().tan() * at_ground * 0.95),
+            "{}: {lowest} for a foot {at_ground} wide",
             recipe.name
         );
     }

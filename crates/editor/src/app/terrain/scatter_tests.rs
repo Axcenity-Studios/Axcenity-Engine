@@ -136,7 +136,9 @@ fn rules_save_without_what_they_place_and_bake_keeps_it_as_paint() {
         "Add Forest Trees".into(),
     ));
     let trees = placed(&app, terrain);
-    assert!(trees > 15, "{trees} placed");
+    // (spaced by their crowns, which are their real size since
+    // 2026-12-29: about a dozen fit on this terrain)
+    assert!(trees > 6, "{trees} placed");
 
     // Saved and opened again: the rule comes back and places the same,
     // but the files hold none of it.
