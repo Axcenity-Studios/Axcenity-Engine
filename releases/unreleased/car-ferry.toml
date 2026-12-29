@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "terrain"
+title = "Car ferry and ferry slip"
+details = "Insert ▸ Ferry puts a double-ended car ferry on the water: a car deck for two lanes between tall casings, a passenger lounge with seats, tables, wheelchair spaces and a lift at each end, and a wheelhouse. Insert ▸ Ferry Slip puts a slip on a quay, its ramp reaching out to meet a ferry's car deck at whatever level the water is. They can't be walked on yet."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

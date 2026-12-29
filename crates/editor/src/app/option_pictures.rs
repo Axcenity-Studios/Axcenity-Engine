@@ -328,7 +328,7 @@ pub(super) fn draw_door(painter: &Painter, area: Rect, preset: &Preset) {
         TRIM,
     );
     match preset.operation {
-        DoorOperation::RollUp => garage(painter, opening),
+        DoorOperation::RollUp | DoorOperation::Sectional => garage(painter, opening),
         DoorOperation::Sliding => sliding_door(painter, opening, t),
         _ if ajar => {
             block(painter, opening, HOLE);

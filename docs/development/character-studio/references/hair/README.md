@@ -186,7 +186,7 @@ Three rules follow. A style built as mesh plus cards declares less than one buil
 
 ## 6. Facial hair of brief §7.3
 
-Facial hair is a groom in a face slot, bound to the face (architecture §11). Neither base has that slot yet. Brows and lashes already show the route (`assets/characters/realistic/lashes.py`).
+Facial hair is a groom in a face slot, bound to the face (architecture §11). The human base has it: `beard` ("Facial hair", on the Hair page), with a short full beard and a moustache made by `assets/characters/human/beards.py` as a shell over the skin that carries the skin's shapes. Brows and lashes already show the route (`assets/characters/realistic/lashes.py`).
 
 | Type | Approach | Budget (LOD0) | Variation | Notes |
 |---|---|---|---|---|

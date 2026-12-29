@@ -50,6 +50,7 @@ fn the_designer_previews_game_ui_settings_play_starts_with_them_and_the_editor_t
         text_scale: 1.5,
         high_contrast: true,
         reduced_motion: true,
+        ..UiSettings::default()
     };
     act(&mut app, DesignerAction::UiSettings(chosen));
     assert_eq!(title(&app, &app.world).font_size, 36.0);

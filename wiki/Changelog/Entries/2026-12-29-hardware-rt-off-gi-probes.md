@@ -1,0 +1,4 @@
+---
+date: 2026-12-29
+---
+- **Hardware ray tracing off switches traced GI to probes** (`editor` `app/settings/graphics.rs` `set_hardware_ray_tracing`, `software_gi_notes`): unticking Hardware ray tracing used to leave Ray traced GI at its level, and on a device without ray queries GI's rays are traced in software (RL3) every frame, so "ray tracing off" still paid for traced light (the owner's saved settings had GI High beside it, 2026-12-29). Unticking now also sets GI to Off (probes), with a line saying so and **Keep software GI**; ticking it again puts the level back. GI traced in software for any other reason (settings saved that way, a GPU that can't ray trace) shows a **Software GI on** tag with **Use probes**. Nothing changes in `GraphicsSettings` or the renderer. `docs/rendering/settings.md`.

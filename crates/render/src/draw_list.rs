@@ -3116,6 +3116,10 @@ pub struct Material {
     /// as a drape is whether or not it hangs, never as a leaf: no crown,
     /// no leaf green in the light through it, no Season.
     pub thin_cloth: bool,
+    /// Thin cloth that's glass (a material file's `glass`): its colour is
+    /// the light through it, its face keeping almost none of the light on
+    /// it but its gloss (shader.wgsl's `lit_thin_cloth`, `THIN_GLASS_DIFFUSE`).
+    pub thin_glass: bool,
     /// A leaf (`translucency` above 0) with a sheen of its own, such as
     /// ivy: lit as a leaf even when it hangs, at its own roughness rather
     /// than a leaf's least.
@@ -3561,6 +3565,7 @@ impl Default for Material {
             shading: Shading::Standard,
             translucency: 0.0,
             thin_cloth: false,
+            thin_glass: false,
             glossy_leaf: false,
             evergreen: false,
             season_shift: 0.0,
@@ -3797,6 +3802,11 @@ pub struct GrassLook {
     pub dead_brush: f32,
     /// The color of the flowers that aren't white or yellow.
     pub flower_color: [f32; 3],
+    /// Where it's mown to a lawn, whether the mower's passes show as
+    /// stripes of lighter and darker green, and which way they run
+    /// (degrees from the world's X axis toward Z).
+    pub mowing_stripes: bool,
+    pub stripe_angle: f32,
     /// The farthest it's drawn, in units.
     pub max_distance: f32,
     /// The same seed and ground give the same layout.
@@ -3828,6 +3838,8 @@ impl Default for GrassLook {
             seed_heads: 0.04,
             dead_brush: 0.04,
             flower_color: [0.55, 0.38, 0.72],
+            mowing_stripes: false,
+            stripe_angle: 0.0,
             max_distance: 200.0,
             seed: 1,
         }

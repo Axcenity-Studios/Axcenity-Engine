@@ -30,6 +30,8 @@ pub mod ability;
 mod ability_system;
 mod character_system;
 pub mod combat;
+mod combat_feel;
+mod combat_net;
 mod combat_system;
 pub mod condition;
 mod debris;
@@ -65,6 +67,8 @@ mod ability_tests;
 #[cfg(test)]
 mod bus_door_tests;
 #[cfg(test)]
+mod bus_line_door_tests;
+#[cfg(test)]
 mod combat_tests;
 #[cfg(test)]
 mod debris_tests;
@@ -96,6 +100,7 @@ pub use character_system::{
     CharacterSystem, animate_humanoids_following, fire_landed, share_nav_mesh, step_health,
     step_humanoids,
 };
+pub use combat_net::FIGHTER_ORDER;
 pub use combat_system::{
     ASK_REQUEST as FIGHTER_ASK_REQUEST, CombatSystem, HEAVY_HOLD, step_combat,
 };

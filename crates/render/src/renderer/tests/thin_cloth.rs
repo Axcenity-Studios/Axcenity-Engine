@@ -16,6 +16,19 @@ const SIZE: u32 = 64;
 /// behind it, no sky, seen from its shady side: its middle's linear red
 /// and green.
 fn through(device: &wgpu::Device, queue: &wgpu::Queue, translucency: f32, thin: bool) -> Vec3 {
+    seen(device, queue, translucency, (thin, false), false)
+}
+
+/// The orange card, as thin cloth or (`glass`) thin glass, seen from its
+/// shady side or (`sunny`) the side the sun is on: its middle's linear
+/// colour.
+fn seen(
+    device: &wgpu::Device,
+    queue: &wgpu::Queue,
+    translucency: f32,
+    (thin, glass): (bool, bool),
+    sunny: bool,
+) -> Vec3 {
     let card = DrawItem {
         transform: glam::Mat4::from_scale(Vec3::new(8.0, 8.0, 0.05)),
         material: Material {
@@ -23,6 +36,7 @@ fn through(device: &wgpu::Device, queue: &wgpu::Queue, translucency: f32, thin: 
             roughness: 0.8,
             translucency,
             thin_cloth: thin,
+            thin_glass: glass,
             ..Material::default()
         },
         casts_shadow: false,
@@ -41,7 +55,7 @@ fn through(device: &wgpu::Device, queue: &wgpu::Queue, translucency: f32, thin: 
     list.ambient.intensity = 0.0;
     list.shadows.enabled = false;
     list.camera = Camera {
-        position: Vec3::new(0.0, -3.0, 10.0),
+        position: Vec3::new(0.0, -3.0, if sunny { -10.0 } else { 10.0 }),
         look_at: Vec3::ZERO,
         fov_y_degrees: 30.0,
     };
@@ -70,7 +84,10 @@ fn thin_cloth_lit_from_behind_glows_in_its_own_colour() {
     let cloth = through(&device, &queue, 0.4, true);
     let leaf = through(&device, &queue, 0.4, false);
     eprintln!("solid {solid}, thin cloth {cloth}, as a leaf {leaf}");
-    assert!(cloth.x > solid.x + 0.02, "light comes through: {cloth} vs {solid}");
+    assert!(
+        cloth.x > solid.x + 0.02,
+        "light comes through: {cloth} vs {solid}"
+    );
     // Orange stays orange: red well over green, as the cloth's own colour
     // has it. A leaf's light through turns it toward yellow green.
     assert!(cloth.x > cloth.y * 1.8, "its own colour: {cloth}");
@@ -78,4 +95,31 @@ fn thin_cloth_lit_from_behind_glows_in_its_own_colour() {
         cloth.x / cloth.y.max(1e-4) > leaf.x / leaf.y.max(1e-4),
         "not a leaf's: {cloth} vs {leaf}"
     );
+}
+
+#[test]
+fn thin_glass_glows_from_the_shady_side_and_is_dark_from_the_sunny_one() {
+    let Some((device, queue)) = test_device() else {
+        eprintln!("skipped: no graphics adapter on this machine");
+        return;
+    };
+    let cloth = seen(&device, &queue, 1.0, (true, false), false);
+    let glass = seen(&device, &queue, 1.0, (true, true), false);
+    let cloth_front = seen(&device, &queue, 1.0, (true, false), true);
+    let glass_front = seen(&device, &queue, 1.0, (true, true), true);
+    eprintln!(
+        "behind: cloth {cloth}, glass {glass}; sunny side: cloth {cloth_front}, glass {glass_front}"
+    );
+    // From the shady side its colour is the sun's light through it, as
+    // bright as cloth's or brighter (no reflection holds it back) and as
+    // orange.
+    assert!(glass.x >= cloth.x * 0.95, "glows: {glass} vs {cloth}");
+    assert!(glass.x > glass.y * 1.8, "its own colour: {glass}");
+    // From the sunny side its face keeps little of the sun: far darker
+    // than cloth there, and darker than it glows from behind.
+    assert!(
+        glass_front.x < cloth_front.x * 0.3,
+        "dark: {glass_front} vs {cloth_front}"
+    );
+    assert!(glass_front.x < glass.x * 0.5, "{glass_front} vs {glass}");
 }

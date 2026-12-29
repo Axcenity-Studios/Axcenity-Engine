@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "editor"
+title = "The Place panel shows every street piece as a picture, and places it where you click"
+details = "Street kit now opens the Place panel instead of a long list: a picture of every street piece (poles, utility boxes, hydrants, bus stops, parking, rail crossings, curbside pieces, farm gates and streetlights), a search box, the groups down the side and the pieces you used lately first. Hover a piece to see it turn; click it and its blue ghost follows the mouse in the Scene until a click places it there, red when it would go into something. The tool stays on for the next one; , and . turn it, Esc stops. With a pole selected, the next pole's lines are strung back to it. You can also drag a piece into the Scene."
+features = ["editor.building-tools", "editor.asset-browser"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

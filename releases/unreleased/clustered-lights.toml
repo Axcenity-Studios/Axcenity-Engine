@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "renderer"
+title = "The far end of a long lit hall keeps its lamps"
+details = "Looking down a long station, tunnel or street lit by many lamps, the lamps near the far end were left out and it drew dark. Each part of the screen now keeps the lamps that reach it near and far apart, so far lamps light the far end. Scenes with few lamps look the same."
+features = []
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "unknown"

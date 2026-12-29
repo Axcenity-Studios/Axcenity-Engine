@@ -1,0 +1,46 @@
+{
+  "de": {
+    "Garage door panels": "Felder des Garagentors",
+    "Garage door window row": "Fensterreihe des Garagentors"
+  },
+  "es": {
+    "Garage door panels": "Paneles de la puerta de garaje",
+    "Garage door window row": "Fila de ventanas de la puerta de garaje"
+  },
+  "fr": {
+    "Garage door panels": "Panneaux de la porte de garage",
+    "Garage door window row": "Rangée de hublots de la porte de garage"
+  },
+  "it": {
+    "Garage door panels": "Pannelli del portone del garage",
+    "Garage door window row": "Fila di finestrature del portone del garage"
+  },
+  "ja": {
+    "Garage door panels": "ガレージドアのパネル",
+    "Garage door window row": "ガレージドアの窓の列"
+  },
+  "ko": {
+    "Garage door panels": "차고 문 패널",
+    "Garage door window row": "차고 문 창 줄"
+  },
+  "pl": {
+    "Garage door panels": "Panele bramy garażowej",
+    "Garage door window row": "Rząd okienek bramy garażowej"
+  },
+  "pt-BR": {
+    "Garage door panels": "Painéis do portão de garagem",
+    "Garage door window row": "Fileira de janelas do portão de garagem"
+  },
+  "ru": {
+    "Garage door panels": "Панели гаражных ворот",
+    "Garage door window row": "Ряд окон гаражных ворот"
+  },
+  "tr": {
+    "Garage door panels": "Garaj kapısı panelleri",
+    "Garage door window row": "Garaj kapısı pencere sırası"
+  },
+  "zh-Hans": {
+    "Garage door panels": "车库门面板",
+    "Garage door window row": "车库门窗户排"
+  }
+}
