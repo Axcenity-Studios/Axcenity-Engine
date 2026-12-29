@@ -70,7 +70,7 @@ impl Step {
     fn has_any(self, plan: &Plan) -> bool {
         match self {
             Step::Walls => !plan.walls.is_empty(),
-            Step::Openings => !plan.openings.is_empty(),
+            Step::Openings => !plan.openings.is_empty() || !plan.fixtures.is_empty(),
             Step::Stairs => !plan.stairs.is_empty() || !plan.ramps.is_empty(),
             Step::Roof => !plan.roofs.is_empty(),
             Step::Structure => {
@@ -83,7 +83,9 @@ impl Step {
     fn tip(self) -> &'static str {
         match self {
             Step::Walls => "Draw the outside walls and the rooms inside them.",
-            Step::Openings => "Put doors, windows and plain openings in the walls.",
+            Step::Openings => {
+                "Put doors, windows and plain openings in the walls, and fixtures such as a meter or a hose tap on them."
+            }
             Step::Stairs => {
                 "Add stairs, ramps and railings, and a level above for the stairs to reach."
             }
@@ -118,6 +120,7 @@ impl Step {
                 PlanTool::Door,
                 PlanTool::Window,
                 PlanTool::Opening,
+                PlanTool::Fixture,
             ],
             Step::Stairs => &[
                 PlanTool::Select,
@@ -155,7 +158,7 @@ impl Step {
     /// The step that edits a selected `class`, if it has one of its own.
     pub(crate) fn of_class(class: ClassName) -> Option<Step> {
         match class {
-            ClassName::PlanOpening => Some(Step::Openings),
+            ClassName::PlanOpening | ClassName::PlanFixture => Some(Step::Openings),
             ClassName::PlanStair | ClassName::PlanRamp | ClassName::PlanRailing => {
                 Some(Step::Stairs)
             }
@@ -259,6 +262,8 @@ struct Asks {
     porch: Option<super::porch_options::PorchAsk>,
     // Downspout pieces:
     gutter_pieces: Option<super::plan_gutter_pieces::PieceAsk>,
+    // Wall fixtures:
+    fixture: Option<super::wall_fixtures::FixtureAsk>,
 }
 
 impl EditorApp {
@@ -449,6 +454,9 @@ impl EditorApp {
         let has_project = self.project.is_some();
 
         // The options for the tool picked or for what's selected.
+        if matches!(step, Step::Openings) {
+            asks.fixture = self.fixture_options(ui, plan);
+        }
         let input = &mut self.viewport.plan;
         match step {
             Step::Walls => {
@@ -554,6 +562,15 @@ impl EditorApp {
                             self.opening_surround_rows(ui, chosen);
                             // Awnings and canopies over them outside.
                             self.opening_canopy_rows(ui, chosen);
+                            // How the doors' leaves are made: glass, panels,
+                            // planks.
+                            self.door_style_row(ui, chosen);
+                            // Garage doors: how they open, their panels
+                            // and window row.
+                            self.garage_door_rows(ui, chosen);
+                            // How their glass is divided: grids, diamonds,
+                            // leaded and stained glass.
+                            self.opening_grille_rows(ui, chosen);
                             // Architectural materials: the doors' leaves.
                             self.door_material_row(ui, chosen);
                             // What's by a door outside: its light, bell,
@@ -976,6 +993,9 @@ impl EditorApp {
         }
         if let Some(ask) = asks.porch {
             self.do_porch_ask(plan, ask);
+        }
+        if let Some(ask) = asks.fixture {
+            self.do_fixture_ask(ask);
         }
         if let (Some(ask), Some(roof)) = (asks.gutter_pieces, roof) {
             self.do_piece_ask(roof.id, ask);

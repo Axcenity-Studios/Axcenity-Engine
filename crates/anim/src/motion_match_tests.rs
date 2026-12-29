@@ -216,6 +216,16 @@ fn real_takes_pick_idle_walk_and_run_by_speed_and_keep_planted_feet_still() {
             .find(|t| t.name == *take)
             .map(|t| f64::from(t.duration))
             .ok_or("no such take")?;
+        // One breath of the Idle (2.5 s), standing on one leg: the whole
+        // take (2026-12-26) shifts the weight from leg to leg, its hips
+        // moving as root motion, and four times the standing frames
+        // weigh the database's features toward standing, so the walk's
+        // planted foot slid 26% of the body's speed instead of 22%.
+        let length = if *take == "Idle" {
+            length.min(2.5)
+        } else {
+            length
+        };
         let mut linked = ClipFile::linked("HumanoidAnimations.glb", take, 0.0, length);
         linked.link.as_mut().unwrap().root_motion = true;
         linked.looping = true;

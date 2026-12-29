@@ -1427,7 +1427,7 @@ const LED_PITCH: f32 = 18.0 / 7.0;
 
 /// A character in five by seven LEDs, a row (its top first) to each byte,
 /// its leftmost LED the 16s bit; blank for one it doesn't know.
-fn glyph(c: char) -> [u8; 7] {
+pub(crate) fn glyph(c: char) -> [u8; 7] {
     match c.to_ascii_uppercase() {
         'A' => [14, 17, 17, 31, 17, 17, 17],
         'B' => [30, 17, 17, 30, 17, 17, 30],

@@ -1,0 +1,6 @@
+category = "feature"
+subsystem = "terrain"
+title = "Coast tool: a cliff's face built from rock blocks"
+details = "A cliff shaped with the Coast tool has its face built from rock blocks with flat faces and sharp edges, two to four a column, narrow and wide, split by slanted cracks, stepping out in groups with bays and buttresses, in one stone drifting from grey to warm tan with rust and dark stains running down from the cracks, with a dark wet band of low blocks along the waterline and rubble piled at its foot in places. The soil is laid over the top blocks out to a ragged edge, so grass runs up to the rock. Blocks are sized by the cliff's height, so a low cove gets as many as a high cliff. They stand in a Cliff Rocks model, made in the same undo step; shaping the same cliff again replaces them. Turn it off with Rocks in the Coast tool's settings. Also fixed: shaping a cliff no longer cuts a long ramp down through the top of another cliff beside its end."
+features = ["terrain.studio"]
+prs = [1805]

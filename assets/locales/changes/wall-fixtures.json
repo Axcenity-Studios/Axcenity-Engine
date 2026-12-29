@@ -1,0 +1,90 @@
+{
+  "de": {
+    "Fixture": "Bauteil",
+    "Middle above the ground": "Mitte über dem Boden",
+    "On the other side": "Auf der anderen Seite",
+    "On the wall": "An der Wand",
+    "Pick a fixture under the tools, then click a wall to put it there.": "Wähle unter den Werkzeugen ein Bauteil und klicke dann auf eine Wand, um es dort anzubringen.",
+    "Wall fixture": "Wandbauteil"
+  },
+  "es": {
+    "Fixture": "Accesorio",
+    "Middle above the ground": "Centro sobre el suelo",
+    "On the other side": "En el otro lado",
+    "On the wall": "En la pared",
+    "Pick a fixture under the tools, then click a wall to put it there.": "Elige un accesorio bajo las herramientas y haz clic en una pared para colocarlo allí.",
+    "Wall fixture": "Accesorio de pared"
+  },
+  "fr": {
+    "Fixture": "Équipement",
+    "Middle above the ground": "Milieu au-dessus du sol",
+    "On the other side": "De l'autre côté",
+    "On the wall": "Sur le mur",
+    "Pick a fixture under the tools, then click a wall to put it there.": "Choisissez un équipement sous les outils, puis cliquez sur un mur pour l'y placer.",
+    "Wall fixture": "Équipement mural"
+  },
+  "it": {
+    "Fixture": "Accessorio",
+    "Middle above the ground": "Centro sopra il terreno",
+    "On the other side": "Sull'altro lato",
+    "On the wall": "Sul muro",
+    "Pick a fixture under the tools, then click a wall to put it there.": "Scegli un accessorio sotto gli strumenti, poi fai clic su un muro per metterlo lì.",
+    "Wall fixture": "Accessorio a muro"
+  },
+  "ja": {
+    "Fixture": "設備",
+    "Middle above the ground": "地面からの中心の高さ",
+    "On the other side": "反対側に",
+    "On the wall": "取り付ける壁",
+    "Pick a fixture under the tools, then click a wall to put it there.": "ツールの下で設備を選び、壁をクリックしてそこに取り付けます。",
+    "Wall fixture": "壁の設備"
+  },
+  "ko": {
+    "Fixture": "설비",
+    "Middle above the ground": "지면 위 중심 높이",
+    "On the other side": "반대쪽에",
+    "On the wall": "붙일 벽",
+    "Pick a fixture under the tools, then click a wall to put it there.": "도구 아래에서 설비를 고른 다음 벽을 클릭해 그곳에 붙입니다.",
+    "Wall fixture": "벽 설비"
+  },
+  "pl": {
+    "Fixture": "Element",
+    "Middle above the ground": "Środek nad ziemią",
+    "On the other side": "Po drugiej stronie",
+    "On the wall": "Na ścianie",
+    "Pick a fixture under the tools, then click a wall to put it there.": "Wybierz element pod narzędziami, a potem kliknij ścianę, aby go tam umieścić.",
+    "Wall fixture": "Element na ścianie"
+  },
+  "pt-BR": {
+    "Fixture": "Acessório",
+    "Middle above the ground": "Centro acima do chão",
+    "On the other side": "Do outro lado",
+    "On the wall": "Na parede",
+    "Pick a fixture under the tools, then click a wall to put it there.": "Escolha um acessório abaixo das ferramentas e clique em uma parede para colocá-lo lá.",
+    "Wall fixture": "Acessório de parede"
+  },
+  "ru": {
+    "Fixture": "Элемент",
+    "Middle above the ground": "Середина над землёй",
+    "On the other side": "С другой стороны",
+    "On the wall": "На стене",
+    "Pick a fixture under the tools, then click a wall to put it there.": "Выберите элемент под инструментами, затем щёлкните по стене, чтобы поставить его туда.",
+    "Wall fixture": "Элемент на стене"
+  },
+  "tr": {
+    "Fixture": "Donanım",
+    "Middle above the ground": "Zeminden orta yüksekliği",
+    "On the other side": "Diğer tarafta",
+    "On the wall": "Duvarda",
+    "Pick a fixture under the tools, then click a wall to put it there.": "Araçların altından bir donanım seçin, ardından oraya koymak için bir duvara tıklayın.",
+    "Wall fixture": "Duvar donanımı"
+  },
+  "zh-Hans": {
+    "Fixture": "设施",
+    "Middle above the ground": "中心离地高度",
+    "On the other side": "在另一侧",
+    "On the wall": "所在的墙",
+    "Pick a fixture under the tools, then click a wall to put it there.": "在工具下方选一个设施，然后点击一面墙把它装在那里。",
+    "Wall fixture": "墙上设施"
+  }
+}

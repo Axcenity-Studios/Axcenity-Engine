@@ -2241,11 +2241,27 @@ pub fn insert_hint(what: Insertable) -> String {
              back at each end of the line. Set its Speed, Stop time and Direction; more \
              cars and a start delay are under More options."
         }
+        Insertable::Station => {
+            "Insert a Station on the railway selected or the nearest one, where the camera \
+             looks: its platforms beside the tracks, named by its Station name. A railway \
+             takes as many stations as fit, 30 m apart and 10 m from its ends, and a Train \
+             stops at each in turn, opening its doors on the platforms' side."
+        }
+        Insertable::Ferry => {
+            "Insert a car Ferry where the camera looks: a double-ended ferry of our own design, \
+             afloat with its waterline on the water under it, its car deck between two tall \
+             casings and a passenger lounge over it. Turn it to lie end on to a Ferry Slip."
+        }
+        Insertable::FerrySlip => {
+            "Insert a Ferry Slip where the camera looks, on a quay: a steel ramp hinged at the \
+             quay reaching away from the camera, its tip level with a ferry's car deck on the \
+             water there, between lifting towers, fenders and dolphins."
+        }
         Insertable::TransitLine => {
             "Insert a metro line and open the Lines panel: click its stations in the Scene \
              view in the order it calls at them, and its route draws along the railways \
-             between them. Name it, pick its colour and how often it runs; in Play its \
-             trains run it on their own."
+             between them. Name it, pick its colour and how often it runs. Its trains don't \
+             run yet: to see one in Play, insert a Train on the railway."
         }
         Insertable::TerrainPath => {
             "Insert a Terrain Path into the selected Spline (or a new one): a road or path on \

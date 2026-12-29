@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "terrain"
+title = "Several stations on one railway"
+details = "A new Station (Insert ▸ Station) puts a station's platforms beside a railway where you place it, named by its Station name, on both sides or one, with or without a canopy, and underground on an underground metro railway. A railway takes as many as fit, 30 m apart, and a Train stops at each in turn and opens its doors on the platforms' side."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

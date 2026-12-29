@@ -1,6 +1,0 @@
-category = "improvement"
-subsystem = "renderer"
-title = "Night scenes: tighter bloom, pinpoint stars, damp patches on wet ground and a town's glow on the horizon"
-details = "Bloom keeps the same amount of glow but holds it close to what's bright, so neon signs and strings of bulbs have a crisp core and a soft edge instead of a wide haze. Stars are pinpoints, mostly faint with a few bright, and fade out low near the horizon. Wet level ground dries to damp in patches between its glossy film and its puddles, so a rained-on street no longer mirrors like one sheet of glass. A new Atmosphere property, NightGlow, lights the air low round the horizon with a town's or a shore's light (light pollution)."
-features = ["renderer.post", "renderer.sky", "renderer.weather"]
-prs = [926]

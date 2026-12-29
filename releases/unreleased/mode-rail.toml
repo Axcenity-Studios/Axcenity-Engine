@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "editor"
+title = "Six task modes down the left replace the row of ribbon tabs"
+details = "The editor's left side has a rail of modes: Build, World, Characters, Interface, Code and Test. Each shows the ribbon buttons for that task, with every tool where it was: Build has Parts & Tools and Shape & Models, Code has Scripts and Add-ons. Hover a mode to see which tab it used to be. Your own ribbon tabs are on the rail too, under the modes."
+features = []
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

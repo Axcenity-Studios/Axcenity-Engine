@@ -568,8 +568,9 @@ pub const LEAF_TRANSLUCENCY: f32 = 0.42;
 /// and `axcenity_evergreen` that it keeps its leaves all year
 /// ([`ModelMaterial::evergreen`]); `axcenity_season_shift` (-1 to 1) how
 /// much later or earlier its species turns ([`ModelMaterial::season_shift`]).
-/// `axcenity_draw_distance` (units) keeps what's painted with it on a
-/// terrain drawn at least that far ([`ModelMaterial::draw_distance`]).
+/// `axcenity_draw_distance` (units) draws what's painted with it on a
+/// terrain that far, nearer or farther than its size gives
+/// ([`ModelMaterial::draw_distance`]).
 /// `axcenity_lowness` says its `COLOR_0` marks where water gathers on it
 /// ([`ModelMaterial::lowness_data`]: a road's gutters, wheel paths and the
 /// dip round a manhole).
@@ -999,10 +1000,12 @@ pub struct ModelMaterial {
     /// early, an oak's -0.5 late. From glTF `extras`:
     /// `axcenity_season_shift`. Kept to sixteenths in a cooked model.
     pub season_shift: f32,
-    /// How far, in units, what's painted with it on a terrain is drawn at
-    /// least, past the distance its size gives (0: by its size alone): a
-    /// small tuft that should still dot the far dunes. From glTF `extras`:
-    /// `axcenity_draw_distance`, up to [`MAX_DRAW_DISTANCE`].
+    /// How far, in units, what's painted with it on a terrain is drawn, in
+    /// place of the distance its size gives (0: by its size alone): a
+    /// small tuft that should still dot the far dunes, or a wide, flat
+    /// litter carpet that stops showing well before its width would cull
+    /// it. From glTF `extras`: `axcenity_draw_distance`, up to
+    /// [`MAX_DRAW_DISTANCE`].
     pub draw_distance: f32,
     /// For a wire's tube (power and phone lines), its radius in units, 0
     /// for anything else: far away it's drawn a pixel wide and faded, not
@@ -1696,7 +1699,10 @@ pub fn list_objects(bytes: &[u8], format: ModelFormat) -> Result<Vec<ModelObject
 /// exporter writes one for each blend shape that doesn't move a primitive
 /// (its "Try sparse shape keys" option, on by default), but `gltf` refuses
 /// the whole file over it. Its reader gives nothing for such an accessor,
-/// which reading blend shapes takes as no moves.
+/// which reading blend shapes takes as no moves. And a file may require
+/// KHR_mesh_quantization, which `gltf` doesn't know: the engine reads its
+/// blend shapes stored in 16 or 8 bits (`shape_deltas`), the only use of
+/// it the build makes (`pack_shapes.py`).
 fn read_gltf(bytes: &[u8]) -> Result<gltf::Gltf, gltf::Error> {
     use gltf::json::validation::{Error, Validate};
     let file = gltf::Gltf::from_slice_without_validation(bytes)?;
@@ -1707,7 +1713,10 @@ fn read_gltf(bytes: &[u8]) -> Result<gltf::Gltf, gltf::Error> {
         let zeros = matches!(error, Error::Missing)
             && path.as_str().starts_with("accessors[")
             && path.as_str().ends_with("].bufferView");
-        if !zeros {
+        let quantized = matches!(error, Error::Unsupported)
+            && path.as_str().starts_with("extensionsRequired[")
+            && path.as_str().ends_with("\"KHR_mesh_quantization\"");
+        if !zeros && !quantized {
             errors.push((path, error));
         }
     });
@@ -2561,16 +2570,30 @@ impl Reader<'_> {
             // corners are: read one at a time and kept sparse, since a
             // character's body has hundreds, each as long as its mesh
             // (all of them at once took 350 MB to load one body).
-            let targets = reader.read_morph_targets().map(|(moved, turned, _)| {
-                let moved = moved
+            // A shape may be stored as floats or, smaller, as normalized
+            // 16- or 8-bit numbers (KHR_mesh_quantization): `shape_deltas`.
+            let get =
+                |buffer: gltf::Buffer| buffers.get(buffer.index()).map(|data| data.0.as_slice());
+            let targets = primitive.morph_targets().map(move |target| {
+                let moved = target
+                    .positions()
+                    .and_then(|accessor| shape_deltas(accessor, get))
                     .map(|deltas| {
                         deltas
+                            .into_iter()
                             .map(|d| transform.transform_vector3(Vec3::from(d)))
                             .collect()
                     })
                     .unwrap_or_default();
-                let turned =
-                    turned.map(|deltas| deltas.map(|d| normal_matrix * Vec3::from(d)).collect());
+                let turned = target
+                    .normals()
+                    .and_then(|accessor| shape_deltas(accessor, get))
+                    .map(|deltas| {
+                        deltas
+                            .into_iter()
+                            .map(|d| normal_matrix * Vec3::from(d))
+                            .collect()
+                    });
                 (moved, turned)
             });
             let morphs = self.morphs(mesh, targets, (&positions, &normals, &indices));
@@ -3376,6 +3399,36 @@ fn fit_matrix(model: &Model) -> Mat4 {
     let size = Vec3::from(model.size);
     let scale = Vec3::select(size.cmpgt(Vec3::splat(FLAT)), size.recip(), Vec3::ONE);
     Mat4::from_scale(scale) * Mat4::from_translation(-Vec3::from(model.center))
+}
+
+/// A shape's change of each corner (a morph target's positions or
+/// normals): floats, or normalized signed 16- or 8-bit numbers as
+/// KHR_mesh_quantization allows (a 16-bit change is a step of 1/32767 m,
+/// about 0.03 mm; the build's `pack_shapes.py` stores new hair and
+/// eyewear that way, at half the size). Sparse or not. `None` for any
+/// other kind, which the file shouldn't hold.
+fn shape_deltas<'a, F>(accessor: gltf::Accessor<'a>, get: F) -> Option<Vec<[f32; 3]>>
+where
+    F: Clone + Fn(gltf::Buffer<'a>) -> Option<&'a [u8]>,
+{
+    use gltf::accessor::{DataType, Dimensions, Iter};
+    if accessor.dimensions() != Dimensions::Vec3 {
+        return None;
+    }
+    match (accessor.data_type(), accessor.normalized()) {
+        (DataType::F32, _) => Iter::<[f32; 3]>::new(accessor, get).map(|deltas| deltas.collect()),
+        (DataType::I16, true) => Iter::<[i16; 3]>::new(accessor, get).map(|deltas| {
+            deltas
+                .map(|d| d.map(|v| (f32::from(v) / 32767.0).max(-1.0)))
+                .collect()
+        }),
+        (DataType::I8, true) => Iter::<[i8; 3]>::new(accessor, get).map(|deltas| {
+            deltas
+                .map(|d| d.map(|v| (f32::from(v) / 127.0).max(-1.0)))
+                .collect()
+        }),
+        _ => None,
+    }
 }
 
 #[cfg(test)]

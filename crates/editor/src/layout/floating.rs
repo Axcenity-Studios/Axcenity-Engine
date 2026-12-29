@@ -563,7 +563,7 @@ mod tests {
 
     #[test]
     fn a_floated_panel_stays_open_in_its_own_window_and_leaves_the_dock() {
-        let mut layout = Layout::default();
+        let mut layout = Layout::busy();
         let id = layout
             .float(Pane::Explorer, Some(at(4000.0, 80.0)))
             .unwrap();
@@ -575,14 +575,14 @@ mod tests {
 
     #[test]
     fn the_scene_never_leaves_the_main_window() {
-        let mut layout = Layout::default();
+        let mut layout = Layout::busy();
         assert_eq!(layout.float(Pane::Scene, None), None);
         assert!(layout.windows.is_empty());
     }
 
     #[test]
     fn panels_are_found_shown_and_closed_wherever_they_are() {
-        let mut layout = Layout::default();
+        let mut layout = Layout::busy();
         layout.float(Pane::Console, None);
         layout.windows[0].focus = false;
         layout.open(Pane::Console);
@@ -595,7 +595,7 @@ mod tests {
 
     #[test]
     fn a_panel_that_opens_itself_while_its_window_draws_stays_in_that_window() {
-        let mut layout = Layout::default();
+        let mut layout = Layout::busy();
         layout.open(Pane::Material);
         layout.float(Pane::Material, None).unwrap();
         // As the app draws the window: its dock taken out, its panels
@@ -617,7 +617,7 @@ mod tests {
 
     #[test]
     fn closing_a_window_puts_its_panels_back_in_the_main_window() {
-        let mut layout = Layout::default();
+        let mut layout = Layout::busy();
         let id = layout.float(Pane::Properties, None).unwrap();
         layout.windows[0].dock.push_to_first_leaf(Pane::Profiler);
         layout.dock.retain_tabs(|pane| *pane != Pane::Profiler);
@@ -635,7 +635,7 @@ mod tests {
 
     #[test]
     fn dock_back_returns_a_tab_to_its_place_among_the_others() {
-        let mut layout = Layout::default();
+        let mut layout = Layout::busy();
         let before = tabs_beside(&layout, Pane::Assets);
         assert_eq!(before, [Pane::Console, Pane::Assets, Pane::Profiler]);
         let id = layout.float(Pane::Assets, None).unwrap();
@@ -646,7 +646,7 @@ mod tests {
 
     #[test]
     fn dock_back_splits_a_panel_that_had_its_own_place_on_the_same_side() {
-        let mut layout = Layout::default();
+        let mut layout = Layout::busy();
         // Explorer starts alone, above Properties.
         let id = layout.float(Pane::Explorer, None).unwrap();
         assert_eq!(
@@ -670,7 +670,7 @@ mod tests {
 
     #[test]
     fn dock_back_keeps_the_size_the_panel_had() {
-        let mut layout = Layout::default();
+        let mut layout = Layout::busy();
         let share = |layout: &Layout| {
             let (node, _) = layout.dock.find_main_surface_tab(&Pane::Explorer).unwrap();
             match &layout.dock.main_surface()[node.parent().unwrap()] {
@@ -686,7 +686,7 @@ mod tests {
 
     #[test]
     fn dock_back_falls_back_to_the_starting_place_when_its_neighbours_are_gone() {
-        let mut layout = Layout::default();
+        let mut layout = Layout::busy();
         let id = layout.float(Pane::Assets, None).unwrap();
         layout.toggle(Pane::Console);
         layout.toggle(Pane::Profiler);
@@ -696,7 +696,7 @@ mod tests {
 
     #[test]
     fn homes_are_saved_with_the_layout() {
-        let mut layout = Layout::default();
+        let mut layout = Layout::busy();
         let before = tabs_beside(&layout, Pane::Assets);
         layout.float(Pane::Assets, None);
         let mut loaded = Layout::from_text(&layout.to_text());
@@ -707,7 +707,7 @@ mod tests {
 
     #[test]
     fn close_closes_panels_but_docks_scripts_so_nothing_unsaved_is_lost() {
-        let mut layout = Layout::default();
+        let mut layout = Layout::busy();
         layout.sync_scripts(&[7], None, None);
         let id = layout.float(Pane::Explorer, None).unwrap();
         layout.move_to_window(Pane::Script(7), id);
@@ -727,7 +727,7 @@ mod tests {
 
     #[test]
     fn a_tab_let_go_over_another_window_joins_its_tabs() {
-        let mut layout = Layout::default();
+        let mut layout = Layout::busy();
         let host = layout.float(Pane::Explorer, None).unwrap();
         placed_at(&mut layout, host, (2000.0, 100.0));
         let over_host = egui::pos2(2100.0, 200.0);
@@ -746,7 +746,7 @@ mod tests {
 
     #[test]
     fn a_tab_let_go_over_a_window_on_top_of_the_main_one_joins_the_window() {
-        let mut layout = Layout::default();
+        let mut layout = Layout::busy();
         let main = egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(1000.0, 800.0));
         let host = layout.float(Pane::Explorer, None).unwrap();
         placed_at(&mut layout, host, (100.0, 100.0));
@@ -764,7 +764,7 @@ mod tests {
 
     #[test]
     fn a_tab_moved_from_the_menu_joins_the_window_and_the_empty_one_closes() {
-        let mut layout = Layout::default();
+        let mut layout = Layout::busy();
         let host = layout.float(Pane::Explorer, None).unwrap();
         let other = layout.float(Pane::Console, None).unwrap();
         assert_eq!(
@@ -781,7 +781,7 @@ mod tests {
 
     #[test]
     fn a_tab_torn_off_follows_the_mouse_until_let_go() {
-        let mut layout = Layout::default();
+        let mut layout = Layout::busy();
         let pointer = egui::pos2(3000.0, 500.0);
         layout
             .tear_off(Pane::Assets, None, pointer, DEFAULT_SIZE)
@@ -800,7 +800,7 @@ mod tests {
 
     #[test]
     fn a_panel_dragged_out_of_a_window_and_dropped_on_the_main_one_docks_again() {
-        let mut layout = Layout::default();
+        let mut layout = Layout::busy();
         let source = layout.float(Pane::Explorer, None).unwrap();
         let tree_pane = Pane::Terrain;
         layout.dock.retain_tabs(|pane| *pane != tree_pane);
@@ -818,7 +818,7 @@ mod tests {
 
     #[test]
     fn the_only_panel_of_a_window_is_not_torn_off() {
-        let mut layout = Layout::default();
+        let mut layout = Layout::busy();
         let source = layout.float(Pane::Explorer, None).unwrap();
         let pointer = egui::pos2(0.0, 0.0);
         assert_eq!(
@@ -828,7 +828,7 @@ mod tests {
     }
 
     fn detached_console() -> (Layout, DockState<Pane>) {
-        let mut layout = Layout::default();
+        let mut layout = Layout::busy();
         let found = layout.dock.find_tab(&Pane::Console).unwrap();
         layout.dock.detach_tab(
             found,
@@ -866,7 +866,7 @@ mod tests {
 
     #[test]
     fn windows_and_where_they_are_are_saved_between_runs() {
-        let mut layout = Layout::default();
+        let mut layout = Layout::busy();
         layout.float(Pane::Explorer, Some(at(-1600.0, 200.0)));
         layout.windows[0].placed = Some(at(-1500.0, 240.0));
         let loaded = Layout::from_text(&layout.to_text());
@@ -878,7 +878,7 @@ mod tests {
 
     #[test]
     fn a_layout_saved_before_windows_existed_still_loads() {
-        let layout = Layout::default();
+        let layout = Layout::busy();
         let old = serde_json::to_string(&layout.dock).unwrap();
         let loaded = Layout::from_text(&old);
         assert!(loaded.windows.is_empty());
@@ -887,7 +887,7 @@ mod tests {
 
     #[test]
     fn script_tabs_are_not_saved_and_a_window_of_only_scripts_is_left_out() {
-        let mut layout = Layout::default();
+        let mut layout = Layout::busy();
         layout.sync_scripts(&[7], None, None);
         layout.float(Pane::Script(7), None);
         assert_eq!(layout.windows.len(), 1);
@@ -896,7 +896,7 @@ mod tests {
 
     #[test]
     fn script_tabs_in_a_window_close_with_their_script() {
-        let mut layout = Layout::default();
+        let mut layout = Layout::busy();
         layout.sync_scripts(&[7], None, None);
         layout.float(Pane::Script(7), None);
         layout.sync_scripts(&[7], None, None);
@@ -907,7 +907,7 @@ mod tests {
 
     #[test]
     fn reset_layout_brings_every_panel_home() {
-        let mut layout = Layout::default();
+        let mut layout = Layout::busy();
         layout.float(Pane::Explorer, None);
         layout.reset();
         assert!(layout.windows.is_empty());

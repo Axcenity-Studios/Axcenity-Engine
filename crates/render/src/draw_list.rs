@@ -3116,6 +3116,10 @@ pub struct Material {
     /// as a drape is whether or not it hangs, never as a leaf: no crown,
     /// no leaf green in the light through it, no Season.
     pub thin_cloth: bool,
+    /// Thin cloth that's glass (a material file's `glass`): its colour is
+    /// the light through it, its face keeping almost none of the light on
+    /// it but its gloss (shader.wgsl's `lit_thin_cloth`, `THIN_GLASS_DIFFUSE`).
+    pub thin_glass: bool,
     /// A leaf (`translucency` above 0) with a sheen of its own, such as
     /// ivy: lit as a leaf even when it hangs, at its own roughness rather
     /// than a leaf's least.
@@ -3206,6 +3210,12 @@ pub struct Aging {
     pub seed: f32,
     /// Bare grey wood under the paint, not pale plaster.
     pub wood_under: bool,
+    /// The way that wood's grain runs (world, either way along it), as
+    /// long as half its piece is along it: paint on wood cracks along and
+    /// across the grain into small flakes, each board losing its own share
+    /// and more near its ends, and the bare wood shows grain lines and
+    /// cracks along it. `None`: round flakes, as on plaster.
+    pub grain: Option<[f32; 3]>,
 }
 
 impl Aging {
@@ -3555,6 +3565,7 @@ impl Default for Material {
             shading: Shading::Standard,
             translucency: 0.0,
             thin_cloth: false,
+            thin_glass: false,
             glossy_leaf: false,
             evergreen: false,
             season_shift: 0.0,

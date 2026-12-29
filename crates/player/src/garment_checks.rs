@@ -808,16 +808,36 @@ pub(super) fn check_motion(
 // the body (`garment_refit.py`): the elder men's armpit holes fell in the
 // walk 52.0 to 44.8 mm and in the idle 51.7 to 48.6 mm (the run's stayed
 // under its record).
+//
+// 2026-12-26: the walks' upper arms come in toward the body
+// (`relaxed_arms.py`): the light elder man's deepest hidden corner, at
+// his left side under the arm (frame 8), rose 44.8 to 45.9 mm. Drawn as
+// the game draws it (hidden skin left out) beside the library's arms
+// from the side, behind and below: the sleeve covers it either way and
+// nothing opens.
+//
+// 2026-12-26: the Idle stands at ease (`relaxed_stand.py`), its arms in
+// beside the thighs and kept clear of each body by the Animator
+// (`arms_clear`), which turns an arm out at the shoulder where the
+// hand would meet a wider body or its clothes. On the distinctive man
+// that turn opens his right armpit's deepest hidden corner 48.6 to
+// 48.8 mm (frame 28; 48.61 without the turn). Drawn as the game draws it
+// (hidden skin left out), from beside and below the armpit, with and
+// without the turn: nothing opens, the same cloth either way.
+//
+// 2026-12-29: with the takes' joints turned on their hinges (PRs 1837 and
+// 1853), the light elder man's deepest hidden corner fell in the idle
+// 48.8 to 47.7 mm and in the run 47.5 to 46.1 mm.
 const HUMAN_IDLE_RECORDS: [Record; 1] = [Record {
     what: "holes",
     case: "Idle",
-    most: 0.0486,
+    most: 0.0477,
 }];
 const HUMAN_WALK_RECORDS: [Record; 2] = [
     Record {
         what: "holes",
         case: "Walk",
-        most: 0.0448,
+        most: 0.0460,
     },
     Record {
         what: "HairPonytail01 pop",
@@ -829,7 +849,7 @@ const HUMAN_RUN_RECORDS: [Record; 2] = [
     Record {
         what: "holes",
         case: "Run",
-        most: 0.0475,
+        most: 0.0461,
     },
     Record {
         what: "HairPonytail01 pop",
@@ -1123,4 +1143,213 @@ fn a_record_no_longer_earned_is_stale() {
     assert!(stale(&[problem(0.0045)], &records).is_empty());
     assert_eq!(stale(&[problem(0.003)], &records).len(), 1);
     assert_eq!(stale(&[], &records).len(), 1);
+}
+
+/// How far into the skin or cloth beside it (the torso's and the thighs')
+/// a hanging hand may press, metres: a hand may rest against the thigh, as
+/// a relaxed one does, but not sink into it.
+pub(crate) const HAND_INSIDE: f32 = 0.003;
+/// How near the hips or thighs a hanging hand comes at least, metres: a
+/// relaxed arm hangs beside them, not held out.
+pub(crate) const HAND_BESIDE: f32 = 0.065;
+/// How near a surface a hand's corner is measured against it, metres:
+/// farther, the nearest corner may be round a curve and its normal say
+/// nothing about in or out.
+const HAND_NEAR: f32 = 0.03;
+
+/// The deepest a hand of `description` goes into its hips, thighs or
+/// waist (its skin, or cloth over them) through the starter Idle, metres
+/// (0 when it never touches), and the second into it where it is deepest.
+/// Hands and the trunk are told apart at rest (the A-pose): the hands hang
+/// out past the hips there. Each hand corner is measured against the
+/// nearest triangle of the trunk's skin or cloth: inside is behind it.
+pub(crate) fn hands_inside(assets: &Assets, description: &Description) -> HandsBeside {
+    let (rest_body, rest_garments) = worn(assets, description, Stance::Rest);
+    let trunk = |p: Vec3| p.x.abs() < 0.24 && (0.55..1.3).contains(&p.y);
+    let hand = |p: Vec3| p.x.abs() > 0.4 && p.y < 1.15;
+    let hands: Vec<usize> = (0..rest_body.positions.len())
+        .filter(|&k| hand(rest_body.positions[k]))
+        .collect();
+    assert!(
+        !hands.is_empty(),
+        "{}: no hands found at rest",
+        description.name
+    );
+    let (mut world, mut animators) = stage_world(
+        assets,
+        description,
+        Stance::Clip {
+            name: "Idle",
+            frames: 2,
+        },
+        &[],
+    )
+    .unwrap();
+    let (mut deepest, mut when, mut nearest) = (0.0f32, 0.0, f32::MAX);
+    for frame in 0..600 {
+        if frame % 60 == 30 {
+            let (body, garments, _) = worn_in(&world, assets, &animators);
+            let at: Vec<Vec3> = hands.iter().map(|&k| body.positions[k]).collect();
+            let (low, high) = at
+                .iter()
+                .fold((Vec3::MAX, Vec3::MIN), |(l, h), p| (l.min(*p), h.max(*p)));
+            let (low, high) = (low - Vec3::splat(HAND_NEAR), high + Vec3::splat(HAND_NEAR));
+            // The trunk's triangles near the hands: the skin's, and each
+            // garment's that were in the trunk at rest (not a sleeve).
+            let mut near: Vec<[Vec3; 3]> = Vec::new();
+            let mut gather = |mesh: &Posed, rest: &Posed| {
+                for t in &mesh.triangles {
+                    let corners = t.map(|v| mesh.positions[v as usize]);
+                    if t.iter().all(|&v| trunk(rest.positions[v as usize]))
+                        && corners
+                            .iter()
+                            .any(|p| p.cmpge(low).all() && p.cmple(high).all())
+                    {
+                        near.push(corners);
+                    }
+                }
+            };
+            gather(&body, &rest_body);
+            for garment in &garments {
+                if let Some(rest) = rest_garments.iter().find(|g| {
+                    g.name == garment.name && g.positions.len() == garment.positions.len()
+                }) {
+                    gather(garment, rest);
+                }
+            }
+            for p in &at {
+                // The nearest triangle, and which side of it the corner is.
+                let Some((distance, inside)) = near
+                    .iter()
+                    .map(|t| {
+                        let q = closest_on_triangle(*p, t);
+                        let normal = (t[1] - t[0]).cross(t[2] - t[0]).normalize_or_zero();
+                        (q.distance(*p), -(*p - q).dot(normal))
+                    })
+                    .min_by(|a, b| a.0.total_cmp(&b.0))
+                else {
+                    continue;
+                };
+                if distance < HAND_NEAR && inside > deepest {
+                    deepest = inside;
+                    when = (2 + frame) as f32 / 60.0;
+                }
+                if inside <= 0.0 {
+                    nearest = nearest.min(distance);
+                }
+            }
+        }
+        animators.update(&mut world, assets, 1.0 / 60.0);
+    }
+    HandsBeside {
+        deepest,
+        when,
+        nearest,
+    }
+}
+
+/// How a body's hands hung beside it through the starter Idle
+/// ([`hands_inside`]), metres and seconds.
+pub(crate) struct HandsBeside {
+    /// The deepest a hand went into the hips or thighs (0 when never).
+    pub deepest: f32,
+    /// When it was deepest.
+    pub when: f32,
+    /// The nearest a hand outside came to them ([`f32::MAX`] when none
+    /// came within [`HAND_NEAR`]).
+    pub nearest: f32,
+}
+
+/// The point of triangle `t` nearest `p`.
+fn closest_on_triangle(p: Vec3, t: &[Vec3; 3]) -> Vec3 {
+    let [a, b, c] = *t;
+    let (ab, ac, ap) = (b - a, c - a, p - a);
+    let (d1, d2) = (ab.dot(ap), ac.dot(ap));
+    if d1 <= 0.0 && d2 <= 0.0 {
+        return a;
+    }
+    let bp = p - b;
+    let (d3, d4) = (ab.dot(bp), ac.dot(bp));
+    if d3 >= 0.0 && d4 <= d3 {
+        return b;
+    }
+    let vc = d1 * d4 - d3 * d2;
+    if vc <= 0.0 && d1 >= 0.0 && d3 <= 0.0 {
+        return a + ab * (d1 / (d1 - d3));
+    }
+    let cp = p - c;
+    let (d5, d6) = (ab.dot(cp), ac.dot(cp));
+    if d6 >= 0.0 && d5 <= d6 {
+        return c;
+    }
+    let vb = d5 * d2 - d1 * d6;
+    if vb <= 0.0 && d2 >= 0.0 && d6 <= 0.0 {
+        return a + ac * (d2 / (d2 - d6));
+    }
+    let va = d3 * d6 - d5 * d4;
+    if va <= 0.0 && (d4 - d3) >= 0.0 && (d5 - d6) >= 0.0 {
+        return b + (c - b) * ((d4 - d3) / ((d4 - d3) + (d5 - d6)));
+    }
+    let denom = 1.0 / (va + vb + vc);
+    a + ab * (vb * denom) + ac * (vc * denom)
+}
+
+/// The starter Idle's hands hang beside the hips, not in them, on every
+/// body of the benchmarks from the narrowest to the widest hips and the
+/// heaviest, in a suit jacket and trousers (2026-12-26: the Idle's arms
+/// were brought in toward the thighs).
+#[test]
+fn the_idle_hands_clear_the_hips_on_every_body_in_a_jacket() {
+    let stage = Stage::new("idle-hands-clear", &repository_library()).expect("the stage");
+    let bodies: Vec<Description> = benchmarks("human-")
+        .into_iter()
+        .filter(|d| d.name.contains("-body-"))
+        .map(|mut d| {
+            for id in [
+                "makehuman/male-elegantsuit01-jacket",
+                "makehuman/male-elegantsuit01-trousers",
+            ] {
+                d.items.push(WornItem::new(id));
+            }
+            d
+        })
+        .collect();
+    let threads = std::thread::available_parallelism().map_or(1, |n| n.get().min(8));
+    let share = bodies.len().div_ceil(threads).max(1);
+    let found: Vec<HandsBeside> = std::thread::scope(|scope| {
+        let parts: Vec<_> = bodies
+            .chunks(share)
+            .map(|part| {
+                let assets = &stage.assets;
+                scope.spawn(move || {
+                    part.iter()
+                        .map(|d| hands_inside(assets, d))
+                        .collect::<Vec<_>>()
+                })
+            })
+            .collect();
+        parts
+            .into_iter()
+            .flat_map(|part| part.join().expect("a share of the bodies"))
+            .collect()
+    });
+    let mut problems = Vec::new();
+    for (body, hands) in bodies.iter().zip(found) {
+        let (deepest, nearest) = (hands.deepest * 1000.0, hands.nearest * 1000.0);
+        println!(
+            "{}: hands {deepest:.1} mm into the hips at most (at {:.2} s), {nearest:.1} mm off them at least",
+            body.name, hands.when
+        );
+        if hands.deepest > HAND_INSIDE {
+            problems.push(format!(
+                "{}: {deepest:.1} mm in at {:.2} s",
+                body.name, hands.when
+            ));
+        }
+        // Brought in beside the thighs, not held out from them.
+        if hands.deepest == 0.0 && hands.nearest > HAND_BESIDE {
+            problems.push(format!("{}: never nearer than {nearest:.1} mm", body.name));
+        }
+    }
+    assert!(problems.is_empty(), "{problems:#?}");
 }

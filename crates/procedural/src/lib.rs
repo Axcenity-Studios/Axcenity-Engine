@@ -29,6 +29,7 @@ pub mod bare_paths;
 mod bare_paths_tests;
 mod bend;
 mod breakable;
+pub mod cliff_face;
 #[cfg(test)]
 mod breakable_tests;
 pub mod building;
@@ -37,10 +38,13 @@ mod building_tests;
 pub mod debris;
 pub mod decal_scatter;
 mod doors;
+pub mod edge_weeds;
 pub mod elevation;
 #[cfg(test)]
 mod elevation_tests;
+mod fittings;
 mod flatten;
+pub mod ferry;
 pub mod floor_plan;
 #[cfg(test)]
 mod floor_plan_belly_band_tests;
@@ -53,7 +57,15 @@ mod floor_plan_cladding_tests;
 #[cfg(test)]
 mod floor_plan_door_detail_tests;
 #[cfg(test)]
+mod floor_plan_fixture_tests;
+#[cfg(test)]
 mod floor_plan_door_tests;
+#[cfg(test)]
+mod floor_plan_door_style_tests;
+#[cfg(test)]
+mod floor_plan_grille_tests;
+#[cfg(test)]
+mod floor_plan_garage_tests;
 #[cfg(test)]
 mod floor_plan_downspout_head_tests;
 #[cfg(test)]
@@ -127,6 +139,7 @@ pub mod crossings;
 pub mod intersections;
 #[cfg(test)]
 mod intersections_tests;
+pub mod ivy;
 mod junction_control;
 #[cfg(test)]
 mod junction_control_tests;
@@ -214,6 +227,9 @@ mod terrain_scatter_tests;
 #[cfg(test)]
 mod tests;
 pub mod tree;
+pub mod vehicles;
+#[cfg(test)]
+mod vehicles_tests;
 pub mod wear_decals;
 
 use std::collections::HashMap;
@@ -260,6 +276,8 @@ pub struct Generators {
     signals: signals::Signals,
     /// Every Train's cars (`rail::train`).
     trains: rail::train::Trains,
+    /// Every transit line's arrival boards (`transit::signs`).
+    boards: transit::signs::Boards,
     /// The parts laid as ground that floor plans stand on (`Grade`).
     ground_parts: Option<obstacles::Obstacles>,
     /// Sketches drawn on floor plan items, kept where they are on them.
@@ -284,6 +302,7 @@ impl Generators {
     pub fn update(&mut self, world: &mut World, assets: &Assets) -> Vec<String> {
         self.signals.use_assets(assets);
         self.trains.use_assets(assets);
+        self.boards.use_assets(assets);
         self.assets = Some(assets.clone());
         let mut generators: Vec<InstanceId> = world.all_below(world.root(), is_generator);
         // Stable: SplineMeshes and buildings first, each kind in tree order.
@@ -305,6 +324,7 @@ impl Generators {
             self.doors.forget(id);
             self.signals.forget(id);
             self.trains.forget(id);
+            self.boards.forget(id);
         }
         // Terrain scatter rules first: what they place is foliage, which
         // scatters don't stand on, so the order only saves a frame.
@@ -313,6 +333,7 @@ impl Generators {
         // Every paved road's inputs (and whether one follows the ground),
         // worked out the first time a road needs them.
         let mut roads: Option<(u64, bool)> = None;
+        let mut stations: Option<u64> = None;
         // Which StreetFixtures string their lines to each one, worked out
         // the first time one needs it and again after a road stands its
         // poles.
@@ -360,14 +381,29 @@ impl Generators {
                         strung.get_or_insert_with(|| street_kit::standing::strung_to(world));
                     street_kit::standing::inputs(world, id, strung, &mut hasher)
                 }
-                // A train stands on whichever railway is nearest, so it's
-                // made again when any of them changes.
-                None if class == ClassName::Train => {
+                // A train or a station stands on whichever railway is
+                // nearest, so it's made again when any of them changes,
+                // and when any station does (where a train stops, and
+                // whether a station is too near another).
+                None if matches!(class, ClassName::Train | ClassName::Station) => {
                     rail::train::inputs(world, id, &mut hasher);
+                    let (roads, _) = *roads.get_or_insert_with(|| roads_signature(world, assets));
+                    roads.hash(&mut hasher);
+                    stations
+                        .get_or_insert_with(|| stations_signature(world))
+                        .hash(&mut hasher);
+                }
+                // A line's signs show every line calling at its stations,
+                // along railways that may change.
+                None if class == ClassName::TransitLine => {
+                    transit::signs::inputs(world, &mut hasher);
                     let (roads, _) = *roads.get_or_insert_with(|| roads_signature(world, assets));
                     roads.hash(&mut hasher);
                 }
                 None => inputs(world, assets, id, &mut hasher),
+            }
+            if matches!(class, ClassName::Ferry | ClassName::FerrySlip) {
+                ferry::placed::inputs(world, id, &mut hasher);
             }
             if class == ClassName::SplineScatter {
                 terrains.hash(&mut hasher);
@@ -486,6 +522,12 @@ impl Generators {
                 street_kit::standing::make_fixture(world, assets, id, strung)
             }
             ClassName::Train => rail::train::make_train(world, assets, id, &mut self.trains),
+            ClassName::TransitLine => {
+                transit::signs::make_line_signs(world, assets, id, &mut self.boards)
+            }
+            ClassName::Station => rail::station::make_station(world, assets, id),
+            ClassName::Ferry => ferry::placed::make_ferry(world, assets, id),
+            ClassName::FerrySlip => ferry::placed::make_slip(world, assets, id),
             ClassName::Extrude => sketch::make_extrude(world, assets, id),
             ClassName::Sweep => sketch::make_sweep(world, assets, id),
             ClassName::Revolve | ClassName::Loft => sketch::make_turned(world, assets, id),
@@ -552,6 +594,15 @@ impl Generators {
     /// put.
     pub fn run_trains(&mut self, world: &mut World, now: f64, playing: bool, leads: bool) {
         self.trains.run(world, now, playing, leads);
+    }
+
+    /// Shows on each transit line's arrival boards when the next trains
+    /// come `now` (seconds of the clock every device shares, as for
+    /// [`Generators::run_signals`]), after [`Generators::update`]: with
+    /// `playing` (in a game) counting down by the line's timetable, the
+    /// one its trains run by; while editing, how often they come.
+    pub fn run_transit(&mut self, world: &mut World, now: f64, playing: bool) {
+        self.boards.run(world, now, playing);
     }
 
     /// Seconds from `now` until a TrafficSignal's lamp next changes on its
@@ -630,6 +681,15 @@ fn roads_signature(world: &World, assets: &Assets) -> (u64, bool) {
         }
     }
     (hasher.finish(), follows)
+}
+
+/// A hash of every Station's settings.
+fn stations_signature(world: &World) -> u64 {
+    let mut hasher = DefaultHasher::new();
+    for id in world.all_below(world.workspace(), |class| class == ClassName::Station) {
+        rail::train::inputs(world, id, &mut hasher);
+    }
+    hasher.finish()
 }
 
 fn inputs(world: &World, assets: &Assets, generator: InstanceId, hasher: &mut DefaultHasher) {
@@ -728,6 +788,7 @@ fn is_plan_item(class: ClassName) -> bool {
             | ClassName::PlanBeam
             | ClassName::PlanSkylight
             | ClassName::PlanChimney
+            | ClassName::PlanFixture
             | ClassName::PlanPorch
     )
 }
@@ -837,6 +898,8 @@ fn make_plan_item(
 ) -> Outcome {
     let mut door = None;
     let mut shutter_tint = None;
+    // A painted wood fence's paint peels to wood.
+    let mut painted_wood = false;
     let mut lights = Vec::new();
     let blocks = (|| {
         let mut plan = floor_plan::Plan::of(world, floor_plan::plan_of(world, item)?)?;
@@ -944,7 +1007,9 @@ fn make_plan_item(
                 floor_plan::railing_blocks(&plan, plan.railings.iter().find(|r| r.id == item)?)
             }
             ClassName::PlanFence => {
-                floor_plan::fence_blocks(&plan, plan.fences.iter().find(|f| f.id == item)?)
+                let fence = plan.fences.iter().find(|f| f.id == item)?;
+                painted_wood = fence.look().painted_wood();
+                floor_plan::fence_blocks(&plan, fence)
             }
             ClassName::PlanRamp => {
                 floor_plan::ramp_blocks(&plan, plan.ramps.iter().find(|r| r.id == item)?)
@@ -967,6 +1032,11 @@ fn make_plan_item(
                 &plan,
                 layout,
                 plan.chimneys.iter().find(|c| c.id == item)?,
+            ),
+            ClassName::PlanFixture => floor_plan::fixture_blocks(
+                &plan,
+                layout,
+                plan.fixtures.iter().find(|f| f.id == item)?,
             ),
             _ => return None,
         };
@@ -1040,6 +1110,15 @@ fn make_plan_item(
             if world.get(id).is_some_and(|part| part.name() == "Shutter") {
                 let _ = world.set_attribute(id, SHUTTER_TINT, Some(Value::Color3(tint)));
             }
+        }
+    }
+    // Its paint peels to wood (its metal hinges and latch have no paint
+    // to peel, so it changes nothing on them).
+    if painted_wood {
+        use axcenity_core::weathering::{UNDER_PAINT, Underlayer};
+        for &id in &results {
+            let wood = Value::String(Underlayer::Wood.name().into());
+            let _ = world.set_attribute(id, UNDER_PAINT, Some(wood));
         }
     }
     if ramped {
@@ -1153,6 +1232,15 @@ fn set_variants(world: &mut World, results: &[InstanceId], variants: &[SweptVari
                 "tint",
             );
             let _ = world.set_attribute(id, &tint, Some(Value::Color3(swept.color)));
+            // As see-through as the piece (glass), whether the file
+            // or the model's own material draws it (`swept_model`).
+            if swept.transparency > 0.0 {
+                let _ = world.set_property(
+                    id,
+                    "Transparency",
+                    Value::Number(swept.transparency.into()),
+                );
+            }
         }
     }
 }
@@ -1256,12 +1344,17 @@ fn swept_model(swept: &building::Swept, copies: bool) -> Result<axcenity_assets:
     let [r, g, b] = [swept.color.r, swept.color.g, swept.color.b].map(srgb_to_linear);
     let material = ModelMaterial {
         name: swept.material.model_material_name(),
-        // As a part's Transparency takes from its material's opacity.
+        // As a part's Transparency takes from its material's opacity. A
+        // piece with a material file takes it from its MeshPart's
+        // Transparency instead (`set_variants`), file or none.
         base_color: [
             r,
             g,
             b,
-            preset.opacity * (1.0 - swept.transparency.clamp(0.0, 1.0)),
+            match swept.variant {
+                Some(_) => preset.opacity,
+                None => preset.opacity * (1.0 - swept.transparency.clamp(0.0, 1.0)),
+            },
         ],
         metalness: preset.metalness as f32,
         roughness: preset.roughness as f32,

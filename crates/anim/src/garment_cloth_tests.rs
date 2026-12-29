@@ -253,6 +253,7 @@ fn trousers(assets: &Assets, bend: f32) -> crate::garment_cloth::Worn {
         }],
         skin: None,
         tie: 1.0,
+        shape: None,
     }
 }
 
@@ -412,6 +413,7 @@ fn worn_on_body(
         body: capsules,
         skin: Some(skin),
         tie: 1.0,
+        shape: None,
     }
 }
 
@@ -1042,4 +1044,73 @@ fn a_bent_back_pulls_the_shirts_folds_flat() {
             "{what}: {with}° with the shape, {without}° without"
         );
     }
+}
+
+/// `path` worn on the human base at rest, both shaped by the body sliders
+/// `shape` (as the Animator shapes a body and the clothes it wears), with
+/// the body's capsules and skin.
+fn worn_shaped(assets: &Assets, path: &str, shape: crate::BodyShape) -> crate::garment_cloth::Worn {
+    let shaped = |model: &axcenity_assets::Model| {
+        let rig = model.rig.clone().expect("a skeleton");
+        let mut pose = rig.rest_pose();
+        let scales = shape.apply(&rig, &mut pose);
+        (model.pose_shaped(&pose, &scales).expect("posed"), pose)
+    };
+    let mut worn = worn_on_body(assets, path, &|rig| rig.rest_pose());
+    let (posed, _) = shaped(&worn.model);
+    worn.posed = std::sync::Arc::new(posed);
+    let skin = worn.skin.as_mut().expect("a skin");
+    let (body_posed, body_pose) = shaped(&skin.model);
+    skin.posed = std::sync::Arc::new(body_posed);
+    let rig = skin.model.rig.clone().expect("a skeleton");
+    let places: Vec<Vec3> = rig
+        .world(&body_pose)
+        .iter()
+        .map(|m| m.w_axis.truncate())
+        .collect();
+    worn.body = crate::body_capsules::BodyCapsules::of(&skin.model)
+        .expect("capsules")
+        .place(&places, glam::Mat4::IDENTITY);
+    worn.shape = Some(shape);
+    worn
+}
+
+/// On a body its sliders make short (`BodyHeight` 0.82, `LegLength`
+/// 0.85: the thighs and shins 0.7 as long), trousers standing at rest stay
+/// where their skinning puts them. Measured at the file's own rest, the
+/// whole of each leg read as squeezed by a third, the ties smoothed it and
+/// pulled it into the hips and thighs, and the skin showed through in
+/// holes a hand wide (Paul, 2026-12-29).
+#[test]
+fn trousers_on_short_legs_stay_off_the_skin() {
+    let assets = assets();
+    const WOOL: &str = "assets/characters/human/wardrobe/pants_wool/PantsWool.glb";
+    let short = crate::BodyShape::from_values(|name| match name {
+        "BodyHeight" => Some(0.82),
+        "LegLength" => Some(0.85),
+        _ => None,
+    });
+    let moved = |worn: &crate::garment_cloth::Worn| {
+        let mut sim = crate::garment_cloth::Sim::new(worn).expect("simulated");
+        sim.tie(worn);
+        let mut moved: Vec<f32> = sim
+            .targets(worn)
+            .iter()
+            .zip(sim.skinned(worn))
+            .map(|(t, s)| t.distance(s))
+            .collect();
+        moved.sort_by(f32::total_cmp);
+        moved[moved.len() * 99 / 100]
+    };
+    let shaped = worn_shaped(&assets, WOOL, short);
+    let most = moved(&shaped);
+    assert!(
+        most < 0.001,
+        "99% of corners within {most} m of their skinning"
+    );
+    // Measured on the unshaped body, as before, they were pulled far in.
+    let mut unshaped = shaped;
+    unshaped.shape = None;
+    let was = moved(&unshaped);
+    assert!(was > 0.01, "measured at the file's rest: {was} m");
 }
