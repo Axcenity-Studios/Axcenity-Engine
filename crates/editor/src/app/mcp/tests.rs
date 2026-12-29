@@ -22,7 +22,18 @@ impl Drop for Opened {
 }
 
 pub(super) fn open(example: &str, test: &str) -> Opened {
-    let folder = copy_of_example(example, test);
+    opened(copy_of_example(example, test), example)
+}
+
+/// [`open`] on a copy with no Atmosphere, Clouds or Weather.
+fn open_without_a_sky(example: &str, test: &str) -> Opened {
+    opened(
+        super::super::tests::copy_of_example_without_a_sky(example, test),
+        example,
+    )
+}
+
+fn opened(folder: std::path::PathBuf, example: &str) -> Opened {
     let app = EditorApp::new(Some(&folder));
     assert!(app.project.is_some(), "{example} opens");
     Opened {
@@ -1179,7 +1190,7 @@ fn material_edit_makes_changes_and_assigns_material_files_undoably() {
 
 #[test]
 fn env_set_changes_the_look_in_one_step_and_makes_sky_objects_when_needed() {
-    let mut opened = open("part", "mcp-env");
+    let mut opened = open_without_a_sky("part", "mcp-env");
     let host = &mut opened.app;
     let before = objects(host);
     let text = ok(
