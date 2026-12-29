@@ -1058,7 +1058,7 @@ dependencies = [
 
 [[package]]
 name = "axcenity-facecap"
-version = "0.3.0-alpha.1"
+version = "0.4.0-alpha.1"
 dependencies = [
  "axcenity-workspace-hack",
  "glam 0.34.3",
