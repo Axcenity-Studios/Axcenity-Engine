@@ -15,13 +15,20 @@ use super::*;
 
 const SIZE: (u32, u32) = (480, 270);
 
+/// A wall from one point to another.
+type Wall = ((f32, f32), (f32, f32));
+/// An opening: the wall's index, kind, offset, width, height and sill.
+type Opening<'a> = (usize, &'a str, f32, f32, f32, f32);
+/// A box of the picture to measure: its name and its corners.
+type Measured<'a> = (&'a str, (u32, u32), (u32, u32));
+
 /// A floor plan of `walls` (each from, to), 10 high and a unit thick, with
 /// a ceiling, its rooms' walls painted white, on green ground; `openings`
 /// in them (the wall's index, kind, offset, width, height, sill).
 fn plan(
-    walls: &[((f32, f32), (f32, f32))],
+    walls: &[Wall],
     rooms: &[(f32, f32)],
-    openings: &[(usize, &str, f32, f32, f32, f32)],
+    openings: &[Opening],
     clock: f64,
     door_open: f32,
 ) -> World {
@@ -317,12 +324,7 @@ fn mean(pixels: &[u8], from: (u32, u32), to: (u32, u32)) -> [f32; 3] {
 
 /// Draws `world` from `camera` in each [`VARIANTS`], writes each as
 /// `<name>-<variant>.png`, and prints each box's mean.
-fn both(
-    name: &str,
-    world: &mut World,
-    camera: &FlyCamera,
-    boxes: &[(&str, (u32, u32), (u32, u32))],
-) {
+fn both(name: &str, world: &mut World, camera: &FlyCamera, boxes: &[Measured]) {
     let folder =
         std::env::var_os("AXCENITY_SNAPSHOTS").map_or_else(std::env::temp_dir, PathBuf::from);
     for (variant, (pixels, cost)) in VARIANTS.iter().zip(shots(world, camera, &VARIANTS)) {

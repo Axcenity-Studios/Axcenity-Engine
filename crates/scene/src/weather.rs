@@ -2096,9 +2096,7 @@ impl WeatherState {
     /// The rooms round the camera (`rooms`): each sky grid cell, how many
     /// times they've changed, and the grid's cell `(0, 0)` and side. `None`
     /// before the grid's first update.
-    pub(crate) fn room_cells(
-        &self,
-    ) -> Option<(std::sync::Arc<Vec<rooms::RoomCell>>, u64, [i32; 2], usize)> {
+    pub(crate) fn room_cells(&self) -> Option<rooms::RoomCells> {
         let grid = self.sky_grid.as_ref().filter(|_| self.occlusion_enabled)?;
         let (cells, version) = grid.rooms.cells();
         Some((cells, version, grid.origin, FIELD_SIZE))

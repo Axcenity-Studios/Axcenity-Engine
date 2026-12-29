@@ -32,7 +32,7 @@ use axcenity_render::{DrawList, RoomLight};
 use rustc_hash::FxHashMap;
 
 use crate::ground_bounce::{GroundBounce, GroundCell};
-use crate::weather::rooms::{Opening, RoomCell, WAYS};
+use crate::weather::rooms::{Opening, RoomCell, RoomCells, WAYS};
 
 /// Which [`RoomBounce`] this is: one per host.
 static NEXT_KEY: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
@@ -142,7 +142,7 @@ impl RoomBounce {
     /// side), what `list` draws and the lamps in it.
     pub(crate) fn light(
         &mut self,
-        rooms: Option<(Arc<Vec<RoomCell>>, u64, [i32; 2], usize)>,
+        rooms: Option<RoomCells>,
         list: &DrawList,
         world: &World,
     ) -> Option<RoomLight> {

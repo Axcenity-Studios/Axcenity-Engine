@@ -81,6 +81,11 @@ pub(crate) struct SunIn {
     pub on: Option<InstanceId>,
 }
 
+/// The rooms round the camera as the weather hands them on: each sky
+/// grid cell, how many times they've changed, and the grid's cell `(0, 0)`
+/// and side.
+pub(crate) type RoomCells = (std::sync::Arc<Vec<RoomCell>>, u64, [i32; 2], usize);
+
 /// What a room's cell is made of. A cell that isn't a room's (open
 /// ground, a wall, what isn't known yet) has no floor.
 #[derive(Clone, Debug, PartialEq)]
@@ -216,11 +221,11 @@ impl Rooms {
             }
         }
         // A cell on the old edge had no neighbour past it: looked at again.
-        for index in 0..side * side {
+        for (index, stale) in stale.iter_mut().enumerate() {
             let (x, z) = ((index % side) as i32 + dx, (index / side) as i32 + dz);
             let edge = x.min(z).min(side as i32 - 1 - x.max(z));
             if edge < 2 {
-                stale[index] = true;
+                *stale = true;
             }
         }
         self.cells = std::sync::Arc::new(cells);
