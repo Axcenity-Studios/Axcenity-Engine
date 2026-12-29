@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "gameplay"
+title = "Harder punches look harder, and boxers react to blows from behind"
+details = "A cross or a hook now visibly rocks a boxer's head and shoulders further than a jab, and a hook turns the head well round to the side. A boxer punched from behind is knocked forward with the guard still up, and punches thrown at someone's back now land (before, they stopped just short). In the Hand Combat sample the controls panel now fades away completely once you've thrown your first combo."
+features = ["gameplay.framework"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

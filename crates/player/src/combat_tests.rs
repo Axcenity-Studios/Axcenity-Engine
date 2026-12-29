@@ -373,6 +373,39 @@ fn a_boxer_struck_keeps_its_guard_and_gives_way_the_way_the_blow_goes() {
     );
 }
 
+/// A boxer squared up to someone ahead and struck from behind gives way
+/// forward (`BoxingHitBack`), its guard still up.
+#[test]
+fn a_boxer_struck_from_behind_gives_way_forward() {
+    // The Target faces away from the Attacker, squared up to a third
+    // fighter ahead of it, nearer than the Attacker.
+    let mut game = Game::new("boxer-back", 3.0, false);
+    game.run(
+        "local third = workspace.Attacker:Clone()\n\
+         third.Name = \"Third\"\n\
+         third:PivotTo(workspace.Attacker:GetPivot() + Vector3.new(0, 0, -5.5))\n\
+         third.Parent = workspace",
+    );
+    game.frames(40);
+    game.run(&format!("{WATCH}\nattacker:Attack()"));
+    let mut seen: Vec<String> = Vec::new();
+    for _ in 0..90 {
+        game.frames(1);
+        for (name, _) in game.playing("Target") {
+            if (name.starts_with("Boxing") || name.starts_with("Hit")) && seen.last() != Some(&name)
+            {
+                seen.push(name);
+            }
+        }
+    }
+    assert_eq!(game.printed_starting("hit").len(), 1, "{:?}", game.printed);
+    assert!(seen.iter().any(|name| name == "BoxingHitBack"), "{seen:?}");
+    assert!(
+        seen.iter().all(|name| !name.starts_with("Hit")),
+        "the library's reaction played: {seen:?}"
+    );
+}
+
 /// A guard raised well before the blow blocks it (no damage); one raised
 /// just as it comes parries it, and the attacker reels.
 #[test]

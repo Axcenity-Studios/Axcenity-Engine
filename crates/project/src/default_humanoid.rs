@@ -53,7 +53,7 @@ pub const HUMANOID_SOCKETS: [(&str, &str); 7] = [
     ("RightFootSocket", "RightFoot"),
 ];
 
-/// Its 110 starter animations (`HumanoidAnimations.glb`): the 84 takes of
+/// Its 111 starter animations (`HumanoidAnimations.glb`): the 84 takes of
 /// Quaternius's Universal Animation Library (CC0), baked onto this
 /// skeleton (`assets/characters/human/mocap.py`), its walk and jog again
 /// with root motion, a natural jump, fall and landing made from its own
@@ -140,7 +140,7 @@ const STUDS: f64 = axcenity_core::units::UNITS_PER_METRE;
 /// every other take of the file, so each can be played by name. A state
 /// whose take doesn't loop says where it goes when the take has played
 /// ([`End`]).
-const STATES: [State; 108] = {
+const STATES: [State; 109] = {
     use End::*;
     const fn s(name: &'static str, take: &'static str, speed: f64, end: End) -> State {
         State {
@@ -255,6 +255,7 @@ const STATES: [State; 108] = {
         t("BoxingHitHead", ReturnsToIdle),
         t("BoxingHitLeft", ReturnsToIdle),
         t("BoxingHitRight", ReturnsToIdle),
+        t("BoxingHitBack", ReturnsToIdle),
         t("PunchJab", ReturnsToIdle),
         t("PunchCross", ReturnsToIdle),
         t("Hook", GoesTo("HookRecover")),
@@ -766,7 +767,7 @@ mod tests {
         );
         // Every take of the file can be played by a state, but the
         // versions with root motion (clips of a creator's own).
-        assert_eq!(takes.len(), 110);
+        assert_eq!(takes.len(), 111);
         let played: std::collections::BTreeSet<&str> =
             STATES.iter().map(|state| state.take).collect();
         let unplayed: Vec<&str> = takes
@@ -1674,12 +1675,16 @@ mod tests {
         // Where the face looks: the head bone's own ahead (+Z).
         let face = |pose: &axcenity_assets::Pose| world(pose, "Head").z_axis.truncate().normalize();
         let stance = posed("FightStance", 0.0);
-        for (name, way) in [
-            ("BoxingHitHead", [0.0, 1.0, 0.0]),
+        // How far the face turns the blow's way, at least: a hook turns
+        // the head well round to the side.
+        for (name, way, least) in [
+            ("BoxingHitHead", [0.0, 1.0, 0.0], 0.35),
             // Struck on its left, it turns to its right (-X), and the
             // other way.
-            ("BoxingHitLeft", [-1.0, 0.0, 0.0]),
-            ("BoxingHitRight", [1.0, 0.0, 0.0]),
+            ("BoxingHitLeft", [-1.0, 0.0, 0.0], 0.6),
+            ("BoxingHitRight", [1.0, 0.0, 0.0], 0.6),
+            // From behind, the head is knocked forward and down.
+            ("BoxingHitBack", [0.0, -1.0, 0.0], 0.35),
         ] {
             let length = take(name).duration;
             for at in [0.0, length] {
@@ -1692,7 +1697,7 @@ mod tests {
             let hit = posed(name, 0.06);
             let gave = face(&hit) - face(&stance);
             let along = gave.x * way[0] + gave.y * way[1] + gave.z * way[2];
-            assert!(along > 0.35, "{name}: the face went {gave:?}");
+            assert!(along > least, "{name}: the face went {gave:?}");
             let head = place(&hit, "Head");
             for side in ["LeftHand", "RightHand"] {
                 let hand = place(&hit, side);
