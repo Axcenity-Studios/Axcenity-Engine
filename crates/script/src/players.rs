@@ -338,8 +338,9 @@ fn free_spot_around(world: &World, top: Vector3, reach: f32, player: InstanceId)
 /// with `CharacterFootPlacement`, each controller's FootPlacement; with
 /// `CharacterReactions`, everything that has it react to its surroundings
 /// (the feet, a lean, looking around, hands on walls and rails, and a face
-/// that answers the body). It only turns things on: what a prefab already
-/// set stays.
+/// that answers the body); with `CharacterFighting`, a Fighter that falls
+/// when knocked out, if it has none. It only turns things on: what a
+/// prefab already set stays.
 fn starter_switches(world: &mut World, character: InstanceId) {
     let switch = |world: &World, name: &str| {
         world
@@ -350,6 +351,20 @@ fn starter_switches(world: &mut World, character: InstanceId) {
     };
     let feet = switch(world, "CharacterFootPlacement");
     let reactions = switch(world, "CharacterReactions");
+    if switch(world, "CharacterFighting") {
+        let has_one = world.get(character).is_some_and(|model| {
+            model.children().iter().any(|&child| {
+                world
+                    .get(child)
+                    .is_some_and(|c| c.class() == ClassName::Fighter)
+            })
+        });
+        if !has_one && let Ok(fighter) = world.create(ClassName::Fighter) {
+            let _ = world.set_name(fighter, "Fighter");
+            let _ = world.set_property(fighter, "FallWhenKnockedOut", Value::Bool(true));
+            let _ = world.set_parent(fighter, Some(character));
+        }
+    }
     if !feet && !reactions {
         return;
     }

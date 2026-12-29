@@ -288,6 +288,8 @@ struct State {
     /// On the server: characters whose device said they met the ground,
     /// and the Player who said so.
     landings: Vec<(InstanceId, InstanceId)>,
+    /// Knocked-out fighters put down (`combat_knockout.rs`).
+    knockouts: crate::combat_knockout::Knockouts,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -819,6 +821,8 @@ pub fn step_combat(
             seconds,
         )
     };
+    let all = fighters(world);
+    shared.0.borrow_mut().knockouts.step(world, &assets, &all);
     tell_devices(runtime, world, &shared);
     if !health_events.is_empty() {
         crate::character_system::queue_health_events(runtime, health_events);

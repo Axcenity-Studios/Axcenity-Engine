@@ -446,6 +446,66 @@ fn character_reactions_turn_on_the_feet_lean_look_hands_and_a_face_that_answers(
     assert_eq!(face, None);
 }
 
+/// PlayerSetup's CharacterFighting (off by default) gives each player's
+/// character a Fighter that falls when knocked out; a Fighter the prefab
+/// has is kept as it is, and off, nothing is added.
+#[test]
+fn character_fighting_gives_each_players_character_a_fighter() {
+    let spawned = |fighting: Option<bool>, own: bool| {
+        let mut world = World::new();
+        floor(&mut world);
+        spawn(&mut world, "Pad", -12.0, 4.0, None);
+        let starter = world.starter_player();
+        if let Some(fighting) = fighting {
+            world
+                .set_property(starter, "CharacterFighting", Value::Bool(fighting))
+                .unwrap();
+        }
+        let model = make(
+            &mut world,
+            ClassName::Model,
+            STARTER_CHARACTER,
+            starter,
+            Vec::new(),
+        );
+        make(
+            &mut world,
+            ClassName::Part,
+            "HumanoidRootPart",
+            model,
+            vec![("Size", v(2.0, 5.0, 1.0)), ("Position", v(0.0, 2.5, 0.0))],
+        );
+        if own {
+            make(&mut world, ClassName::Fighter, "Boxer", model, Vec::new());
+        }
+        let mut game = Game::new(world);
+        game.frame(&[]);
+        let character = game.character().unwrap();
+        let world = &game.world;
+        let fighters: Vec<(String, Option<Value>)> = world
+            .get(character)
+            .unwrap()
+            .children()
+            .iter()
+            .filter_map(|&child| world.get(child))
+            .filter(|child| child.class() == ClassName::Fighter)
+            .map(|f| (f.name().to_owned(), f.property("FallWhenKnockedOut").cloned()))
+            .collect();
+        fighters
+    };
+    assert_eq!(
+        spawned(Some(true), false),
+        [("Fighter".to_owned(), Some(Value::Bool(true)))]
+    );
+    assert_eq!(
+        spawned(Some(true), true),
+        [("Boxer".to_owned(), Some(Value::Bool(false)))],
+        "the prefab's own Fighter is kept as it is"
+    );
+    assert_eq!(spawned(Some(false), false), []);
+    assert_eq!(spawned(None, false), [], "off by default");
+}
+
 #[test]
 fn a_script_inside_the_starter_character_runs_in_each_character_it_spawns_as() {
     let mut world = World::new();

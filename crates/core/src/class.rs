@@ -1653,6 +1653,9 @@ impl ClassName {
                 // hands on walls and rails, and a face that answers the
                 // body. New projects start with it on.
                 ("CharacterReactions", Value::Bool(false)),
+                // On, each player's character fights hand to hand: it gets
+                // a Fighter (falling when knocked out) if it has none.
+                ("CharacterFighting", Value::Bool(false)),
             ],
             ClassName::Player => vec![
                 // The character Model it plays as, or none.
@@ -6058,6 +6061,12 @@ impl ClassName {
                 ("AutoTarget", Value::Bool(true)),
                 // Units it looks for an opponent within (12 is about 4 m).
                 ("TargetRange", Value::Number(12.0)),
+                // On, its character falls as a ragdoll when its Health runs
+                // out, as an Avatar's RagdollOnDeath makes it (with or
+                // without an Avatar). Off for a Fighter a script makes, so a game
+                // that handles its own knockouts plays as before; on for
+                // one Insert > Fighter or PlayerSetup makes.
+                ("FallWhenKnockedOut", Value::Bool(false)),
                 // Read-only in scripts: "Ready", "Attacking", "Blocking" or
                 // "Stunned".
                 ("State", Value::String("Ready".to_owned())),

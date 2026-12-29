@@ -2,7 +2,7 @@
 //! frame order with physics, Animators and the combat step. The blows are
 //! judged on the real starter clips (`HumanoidAnimations.glb`, CC0).
 
-use axcenity_core::{ClassName, Value, Vector3};
+use axcenity_core::{ClassName, InstanceId, Value, Vector3, World};
 
 use super::*;
 
@@ -568,6 +568,70 @@ fn a_knocked_down_boxer_takes_its_time_getting_up() {
         "ready at frame {ready_at} with the head at {:.2} m, up at {up_at}",
         heads[ready_at]
     );
+}
+
+/// A Fighter whose FallWhenKnockedOut is on, knocked out, falls as a
+/// ragdoll: through the default character's Avatar (its RagdollOnDeath
+/// off), and put down by the Fighter in a character with no Avatar. Off
+/// (a script's Fighter), it stays standing as before; and a character with
+/// no Avatar that a script already put down (its controller dead) is left
+/// to that.
+#[test]
+fn a_knocked_out_fighter_falls_only_when_asked_and_not_over_a_scripts_own() {
+    // (name, FallWhenKnockedOut, the Avatar kept, a script puts it down)
+    for (name, on, avatar, scripted) in [
+        ("avatar", true, true, false),
+        ("bare", true, false, false),
+        ("off", false, true, false),
+        ("off-bare", false, false, false),
+        ("scripted", true, false, true),
+    ] {
+        let mut game = Game::new(&format!("knockout-{name}"), 4.0, false);
+        let target = game.character("Target");
+        let world = &mut game.world;
+        let fighter = world.find_first_child(target, "Fighter").unwrap();
+        world
+            .set_property(fighter, "FallWhenKnockedOut", Value::Bool(on))
+            .unwrap();
+        let children = |world: &World, class: fn(ClassName) -> bool| -> Vec<InstanceId> {
+            world
+                .descendants_iter(target)
+                .filter(|&id| world.get(id).is_some_and(|i| class(i.class())))
+                .collect()
+        };
+        let avatars = children(world, |c| c == ClassName::Humanoid);
+        assert_eq!(avatars.len(), 1, "the default character has an Avatar");
+        if !avatar {
+            world.destroy(avatars[0]).unwrap();
+        }
+        game.frames(20);
+        let controller = children(&game.world, ClassName::is_character_controller)[0];
+        let movement = |world: &World| world.get(controller).unwrap().property("Movement").cloned();
+        let dead = Some(Value::String(axcenity_character::DEAD.to_owned()));
+        if scripted {
+            game.world
+                .set_property(controller, "Movement", dead.clone().unwrap())
+                .unwrap();
+        }
+        let health = children(&game.world, |c| c == ClassName::Health)[0];
+        game.world
+            .set_property(health, "Health", Value::Number(0.0))
+            .unwrap();
+        game.frames(30);
+        let ragdolls = children(&game.world, |c| c == ClassName::Ragdoll);
+        let fallen = ragdolls.iter().any(|&r| {
+            game.world.get(r).unwrap().property("Enabled") == Some(&Value::Bool(true))
+        });
+        assert_eq!(fallen, on && !scripted, "{name}: ragdolls {ragdolls:?}");
+        assert_eq!(
+            movement(&game.world) == dead,
+            avatar || on || scripted,
+            "{name}: the controller stops"
+        );
+        if !on {
+            assert!(ragdolls.is_empty(), "{name}: nothing is built");
+        }
+    }
 }
 
 /// A jab thrown while walking plays over the upper body only: the legs

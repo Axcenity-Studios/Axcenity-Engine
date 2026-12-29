@@ -811,7 +811,7 @@ impl Humanoids {
             let Some(holder) = holder(world, humanoid) else {
                 continue;
             };
-            if flag(world, humanoid, "RagdollOnDeath") && self.ragdolls_made.insert(humanoid) {
+            if falls_dead(world, humanoid, holder) && self.ragdolls_made.insert(humanoid) {
                 make_ragdoll(world, assets, holder);
             }
             self.walk(world, assets, humanoid, holder, pieces, dt, &mut events);
@@ -1652,6 +1652,54 @@ fn die(world: &mut World, humanoid: InstanceId) {
     let Some(holder) = holder(world, humanoid) else {
         return;
     };
+    go_down(
+        world,
+        holder,
+        falls_dead(world, humanoid, holder),
+        flag(world, humanoid, "BreakJointsOnDeath"),
+    );
+}
+
+/// Whether `humanoid` falls as a ragdoll when it dies: its own
+/// `RagdollOnDeath`, or a Fighter in its character whose
+/// `FallWhenKnockedOut` is on (`combat_knockout.rs` puts down one with no
+/// Avatar).
+fn falls_dead(world: &World, humanoid: InstanceId, holder: InstanceId) -> bool {
+    flag(world, humanoid, "RagdollOnDeath")
+        || world.get(holder).is_some_and(|model| {
+            model.children().iter().any(|&child| {
+                world.get(child).is_some_and(|c| {
+                    c.class() == ClassName::Fighter
+                        && c.property("FallWhenKnockedOut").and_then(Value::as_bool) == Some(true)
+                })
+            })
+        })
+}
+
+/// A Fighter's character with no Avatar knocked out (its
+/// `FallWhenKnockedOut`, `combat_system.rs`): it goes down as an Avatar's
+/// `RagdollOnDeath` puts one down, a ragdoll built for it first if it has
+/// none.
+pub(crate) fn fall_knocked_out(world: &mut World, assets: &Assets, holder: InstanceId) {
+    make_ragdoll(world, assets, holder);
+    go_down(world, holder, true, false);
+}
+
+/// Whether something has already put `holder` down: a ragdoll of its on,
+/// or its controller's `Movement` dead.
+pub(crate) fn already_down(world: &World, holder: InstanceId) -> bool {
+    ragdolled(world, holder)
+        || Pieces::of(world, holder)
+            .controller
+            .and_then(|controller| world.get(controller)?.property("Movement"))
+            .and_then(Value::as_str)
+            == Some(axcenity_character::DEAD)
+}
+
+/// Stops `holder`'s controller and lets it fall: its Ragdolls on (or its
+/// welded limbs made into one) with `ragdoll`, its joints let go with
+/// `break_joints`.
+fn go_down(world: &mut World, holder: InstanceId, ragdoll: bool, break_joints: bool) {
     let pieces = Pieces::of(world, holder);
     if let Some(controller) = pieces.controller {
         set_direction(world, controller, 0.0, 0.0);
@@ -1661,14 +1709,13 @@ fn die(world: &mut World, humanoid: InstanceId) {
             Value::String(axcenity_character::DEAD.to_owned()),
         );
     }
-    let ragdoll_on_death = flag(world, humanoid, "RagdollOnDeath");
     // Welded limbs to turn into a ragdoll, found before BreakJointsOnDeath
     // lets their welds go.
-    let limbs = match ragdoll_on_death && !set_ragdolls(world, holder, true) {
+    let limbs = match ragdoll && !set_ragdolls(world, holder, true) {
         true => welded_limbs(world, holder),
         false => Vec::new(),
     };
-    if flag(world, humanoid, "BreakJointsOnDeath") {
+    if break_joints {
         let joints: Vec<InstanceId> = world
             .descendants_iter(holder)
             .filter(|&id| {
