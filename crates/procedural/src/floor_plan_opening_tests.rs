@@ -156,6 +156,24 @@ fn a_doors_casing_is_one_moulding_round_it_on_each_face_of_its_wall() {
 }
 
 #[test]
+fn a_doors_casing_lets_you_walk_through_the_doorway() {
+    // A casing is one swept model round three sides of the doorway, and a
+    // MeshPart collides as its model's hull, which fills the doorway: so
+    // the casing doesn't collide, and the frame and the wall do.
+    let (world, door) = house_with_door(&[]);
+    let made = world.get(door).unwrap().children().to_vec();
+    let collides = |name: &str| -> Vec<bool> {
+        made.iter()
+            .map(|&id| world.get(id).unwrap())
+            .filter(|part| part.name() == name)
+            .map(|part| part.property("CanCollide") == Some(&Value::Bool(true)))
+            .collect()
+    };
+    assert_eq!(collides("Casing"), [false, false]);
+    assert_eq!(collides("Frame"), [true, true, true]);
+}
+
+#[test]
 fn double_doors_hang_a_leaf_from_each_jamb() {
     let (world, door) = house_with_door(&[("Leaves", number(2.0)), ("Width", number(6.0))]);
     let made = parts(&world, &[door]);

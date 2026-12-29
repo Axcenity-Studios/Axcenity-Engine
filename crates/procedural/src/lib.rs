@@ -1178,8 +1178,15 @@ fn make_plan_item(
     // A finish's relief (siding courses, bricks, stones) is only drawn:
     // the wall and skin under it collide, and its thousands of little
     // pieces would weigh on physics for nothing.
+    // A door's or window's casing is swept trim, one model round three
+    // sides of the opening, and a MeshPart collides as its model's hull,
+    // so a door's casing filled its doorway and nobody could walk through.
+    // The frame and the wall either side do the colliding.
     for &id in &results {
-        if world.get(id).is_some_and(|part| part.name() == "Relief") {
+        if world
+            .get(id)
+            .is_some_and(|part| matches!(part.name(), "Relief" | "Casing"))
+        {
             let _ = world.set_property(id, "CanCollide", Value::Bool(false));
         }
     }
