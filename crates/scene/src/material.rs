@@ -122,6 +122,7 @@ pub(crate) fn variant_material(standard: &StandardMaterial, assets: &Assets) -> 
         wire_radius: 0.0,
         retroreflection: standard.retroreflection.clamp(0.0, 1.0),
         aging: None,
+        mouth_shade: None,
         terrain: None,
         surface_shader: standard
             .shader

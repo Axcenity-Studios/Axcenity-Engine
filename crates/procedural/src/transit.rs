@@ -265,11 +265,12 @@ fn stop_on(
                 })
                 .min_by(|a, b| gap(a).total_cmp(&gap(b))),
         };
-        let (mut left, mut right, mut name) = (false, false, String::new());
+        let (mut left, mut right, mut name, mut half) = (false, false, String::new(), 0.0);
         if let Some(station) = station {
             along = station.middle();
             (left, right) = station.sides();
             name = station.name.clone();
+            half = (station.to - station.from).abs() / 2.0;
         }
         let on = StopOn {
             railway: k,
@@ -277,6 +278,7 @@ fn stop_on(
             left,
             right,
             island: false,
+            half,
         };
         if best.as_ref().is_none_or(|(b, ..)| away < *b) {
             best = Some((away, on, name));
@@ -577,6 +579,7 @@ fn stop_on_road(roads: &[(InstanceId, RoadPiece)], p: DVec3) -> Option<StopOn> {
             left: beside && side < 0.0,
             right: beside && side > 0.0,
             island: false,
+            half: 0.0,
         };
         best = Some((away, on));
     }

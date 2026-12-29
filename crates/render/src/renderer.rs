@@ -49,7 +49,9 @@ use glyphon::{
 };
 pub use gpu::pipeline_builds;
 pub use gpu_particles::MAX_GPU_PARTICLES;
-pub use gpu_timer::{DrawnPart, FramePass, PartPass, PartTimes, RayStep, part_label};
+pub use gpu_timer::{
+    DrawnPart, FramePass, PartPass, PartTimes, RayShadowStep, RayStep, part_label,
+};
 #[cfg(feature = "debug-views")]
 pub use path_tracer::MOST_PATHS as PATH_TRACED_MOST_PATHS;
 pub use posing::PosingStats;
@@ -287,6 +289,10 @@ pub struct RenderStats {
     /// [`RayStep::ALL`]'s order, while `AXCENITY_RAY_STEP_TIMES` times
     /// them apart (`None` otherwise).
     pub ray_step_times: [Option<Duration>; RayStep::COUNT],
+    /// The GPU's time for each step of ray traced shadows, in
+    /// [`RayShadowStep::ALL`]'s order, while `AXCENITY_RAY_STEP_TIMES`
+    /// times them apart (`None` otherwise, and for a step not run).
+    pub ray_shadow_step_times: [Option<Duration>; RayShadowStep::COUNT],
     /// The frame's thread's time for each step of preparing the ray traced
     /// scene, in [`RayCpuStep::ALL`]'s order, while
     /// `AXCENITY_RAY_STEP_TIMES` is set (`None` otherwise, and while
