@@ -325,6 +325,7 @@ fn moves_and_their_answers_survive_damaged_bytes() {
         kind: 1,
         kick: [2.0, 0.0],
         slide: [0.0, -3.0],
+        run_slide: Some([1.0, -9.0]),
     };
     fuzz(0x5eed_0006, &[moved.to_bytes()], |bytes| {
         Moved::from_bytes(bytes).is_some()

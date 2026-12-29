@@ -1,0 +1,112 @@
+{
+  "de": {
+    "A main-line station on the surface, or a metro's underground or up on a viaduct.": "Ein Fernbahnhof an der Oberfläche oder ein U-Bahnhof unter der Erde oder auf einem Viadukt.",
+    "A metro station under a coffered concrete vault lit from below, with escalators at one end.": "Ein U-Bahnhof unter einem von unten beleuchteten Kassettengewölbe aus Beton, mit Rolltreppen an einem Ende.",
+    "A metro station up on a viaduct.": "Ein U-Bahnhof oben auf einem Viadukt.",
+    "Brick platforms with ramps at their ends, lamps, benches and a canopy.": "Bahnsteige aus Ziegel mit Rampen an den Enden, Lampen, Bänken und einem Dach.",
+    "Elevated": "Hochbahn",
+    "Station type": "Bahnhofsart",
+    "Train type": "Zugtyp",
+    "Underground": "Unterirdisch"
+  },
+  "es": {
+    "A main-line station on the surface, or a metro's underground or up on a viaduct.": "Una estación de superficie de línea principal, o una de metro subterránea o sobre un viaducto.",
+    "A metro station under a coffered concrete vault lit from below, with escalators at one end.": "Una estación de metro bajo una bóveda de hormigón artesonada iluminada desde abajo, con escaleras mecánicas en un extremo.",
+    "A metro station up on a viaduct.": "Una estación de metro sobre un viaducto.",
+    "Brick platforms with ramps at their ends, lamps, benches and a canopy.": "Andenes de ladrillo con rampas en sus extremos, farolas, bancos y una marquesina.",
+    "Elevated": "Elevada",
+    "Station type": "Tipo de estación",
+    "Train type": "Tipo de tren",
+    "Underground": "Subterránea"
+  },
+  "fr": {
+    "A main-line station on the surface, or a metro's underground or up on a viaduct.": "Une gare de grande ligne en surface, ou une station de métro souterraine ou sur un viaduc.",
+    "A metro station under a coffered concrete vault lit from below, with escalators at one end.": "Une station de métro sous une voûte à caissons en béton éclairée par le bas, avec des escaliers mécaniques à une extrémité.",
+    "A metro station up on a viaduct.": "Une station de métro sur un viaduc.",
+    "Brick platforms with ramps at their ends, lamps, benches and a canopy.": "Quais en brique avec des rampes à leurs extrémités, des lampadaires, des bancs et un auvent.",
+    "Elevated": "Aérienne",
+    "Station type": "Type de gare",
+    "Train type": "Type de train",
+    "Underground": "Souterraine"
+  },
+  "it": {
+    "A main-line station on the surface, or a metro's underground or up on a viaduct.": "Una stazione di superficie di linea principale, o una della metropolitana sotterranea o su un viadotto.",
+    "A metro station under a coffered concrete vault lit from below, with escalators at one end.": "Una stazione della metropolitana sotto una volta a cassettoni in cemento illuminata dal basso, con scale mobili a un'estremità.",
+    "A metro station up on a viaduct.": "Una stazione della metropolitana su un viadotto.",
+    "Brick platforms with ramps at their ends, lamps, benches and a canopy.": "Banchine in mattoni con rampe alle estremità, lampioni, panchine e una pensilina.",
+    "Elevated": "Sopraelevata",
+    "Station type": "Tipo di stazione",
+    "Train type": "Tipo di treno",
+    "Underground": "Sotterranea"
+  },
+  "ja": {
+    "A main-line station on the surface, or a metro's underground or up on a viaduct.": "地上の本線の駅、または地下や高架橋の上の地下鉄の駅。",
+    "A metro station under a coffered concrete vault lit from below, with escalators at one end.": "下から照らされた格天井のコンクリートのヴォールトの下にある地下鉄の駅。一方の端にエスカレーターがあります。",
+    "A metro station up on a viaduct.": "高架橋の上にある地下鉄の駅。",
+    "Brick platforms with ramps at their ends, lamps, benches and a canopy.": "両端にスロープのあるレンガのホーム、照明、ベンチ、上屋。",
+    "Elevated": "高架",
+    "Station type": "駅の種類",
+    "Train type": "列車の種類",
+    "Underground": "地下"
+  },
+  "ko": {
+    "A main-line station on the surface, or a metro's underground or up on a viaduct.": "지상의 간선 역, 또는 지하나 고가교 위의 지하철역.",
+    "A metro station under a coffered concrete vault lit from below, with escalators at one end.": "아래에서 비추는 격자 콘크리트 볼트 아래의 지하철역으로, 한쪽 끝에 에스컬레이터가 있습니다.",
+    "A metro station up on a viaduct.": "고가교 위의 지하철역.",
+    "Brick platforms with ramps at their ends, lamps, benches and a canopy.": "양 끝에 경사로가 있는 벽돌 승강장, 조명, 벤치, 지붕.",
+    "Elevated": "고가",
+    "Station type": "역 종류",
+    "Train type": "열차 종류",
+    "Underground": "지하"
+  },
+  "pl": {
+    "A main-line station on the surface, or a metro's underground or up on a viaduct.": "Stacja kolei głównej na powierzchni albo stacja metra pod ziemią lub na estakadzie.",
+    "A metro station under a coffered concrete vault lit from below, with escalators at one end.": "Stacja metra pod kasetonowym betonowym sklepieniem oświetlonym od dołu, z ruchomymi schodami na jednym końcu.",
+    "A metro station up on a viaduct.": "Stacja metra na estakadzie.",
+    "Brick platforms with ramps at their ends, lamps, benches and a canopy.": "Ceglane perony z rampami na końcach, latarniami, ławkami i wiatą.",
+    "Elevated": "Na estakadzie",
+    "Station type": "Rodzaj stacji",
+    "Train type": "Rodzaj pociągu",
+    "Underground": "Podziemna"
+  },
+  "pt-BR": {
+    "A main-line station on the surface, or a metro's underground or up on a viaduct.": "Uma estação de linha principal na superfície, ou uma de metrô subterrânea ou sobre um viaduto.",
+    "A metro station under a coffered concrete vault lit from below, with escalators at one end.": "Uma estação de metrô sob uma abóbada de concreto em caixotões iluminada por baixo, com escadas rolantes em uma ponta.",
+    "A metro station up on a viaduct.": "Uma estação de metrô sobre um viaduto.",
+    "Brick platforms with ramps at their ends, lamps, benches and a canopy.": "Plataformas de tijolo com rampas nas pontas, luminárias, bancos e uma cobertura.",
+    "Elevated": "Elevada",
+    "Station type": "Tipo de estação",
+    "Train type": "Tipo de trem",
+    "Underground": "Subterrânea"
+  },
+  "ru": {
+    "A main-line station on the surface, or a metro's underground or up on a viaduct.": "Станция магистральной линии на поверхности или станция метро под землёй или на эстакаде.",
+    "A metro station under a coffered concrete vault lit from below, with escalators at one end.": "Станция метро под кессонным бетонным сводом с подсветкой снизу и эскалаторами в одном конце.",
+    "A metro station up on a viaduct.": "Станция метро на эстакаде.",
+    "Brick platforms with ramps at their ends, lamps, benches and a canopy.": "Кирпичные платформы с пандусами на концах, фонарями, скамейками и навесом.",
+    "Elevated": "Эстакадная",
+    "Station type": "Тип станции",
+    "Train type": "Тип поезда",
+    "Underground": "Подземная"
+  },
+  "tr": {
+    "A main-line station on the surface, or a metro's underground or up on a viaduct.": "Yüzeyde bir ana hat istasyonu ya da yeraltında veya bir viyadük üzerinde bir metro istasyonu.",
+    "A metro station under a coffered concrete vault lit from below, with escalators at one end.": "Alttan aydınlatılan kasetli beton bir tonozun altında, bir ucunda yürüyen merdivenleri olan bir metro istasyonu.",
+    "A metro station up on a viaduct.": "Bir viyadük üzerindeki metro istasyonu.",
+    "Brick platforms with ramps at their ends, lamps, benches and a canopy.": "Uçlarında rampalar, lambalar, banklar ve bir saçak bulunan tuğla peronlar.",
+    "Elevated": "Yükseltilmiş",
+    "Station type": "İstasyon türü",
+    "Train type": "Tren türü",
+    "Underground": "Yeraltı"
+  },
+  "zh-Hans": {
+    "A main-line station on the surface, or a metro's underground or up on a viaduct.": "地面上的干线车站，或位于地下或高架桥上的地铁站。",
+    "A metro station under a coffered concrete vault lit from below, with escalators at one end.": "位于自下而上照亮的混凝土藻井拱顶下的地铁站，一端设有自动扶梯。",
+    "A metro station up on a viaduct.": "位于高架桥上的地铁站。",
+    "Brick platforms with ramps at their ends, lamps, benches and a canopy.": "两端带坡道的砖砌站台，配有路灯、长椅和雨棚。",
+    "Elevated": "高架",
+    "Station type": "车站类型",
+    "Train type": "列车类型",
+    "Underground": "地下"
+  }
+}

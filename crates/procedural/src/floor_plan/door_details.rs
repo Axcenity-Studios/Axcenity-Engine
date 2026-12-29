@@ -14,17 +14,11 @@
 //! PointLight inside its glass, a cylinder's two SpotLights up and down
 //! the wall ([`door_lights`]).
 
-use std::sync::Arc;
-
 use axcenity_mesh_edit::profile::{self, Body, Edge, Extrusion, Joins, Sweep};
 use glam::{DQuat, DVec2, DVec3};
 
+use super::fixture_shapes::*;
 use super::*;
-
-/// Units in a centimetre.
-const CM: f32 = 0.01 / 0.35;
-/// Units in a metre.
-const M: f32 = 1.0 / 0.35;
 
 /// The warm white of a porch bulb (about 2700 K).
 const WARM: Color3 = Color3::new(1.0, 0.78, 0.5);
@@ -218,30 +212,6 @@ impl DoorDetails {
             && self.bell == Doorbell::None
             && !self.number.chars().any(|c| c.is_ascii_digit())
             && !self.mailbox
-    }
-}
-
-/// The wall's outside face beside a door, seen from outside: `x` to the
-/// right along it, `out` out of it, `origin` on it level with the door's
-/// middle and floor.
-#[derive(Clone, Copy, Debug)]
-struct Face {
-    origin: Vec2,
-    x: Vec2,
-    out: Vec2,
-}
-
-impl Face {
-    /// The point `u` units right of the door's middle, `y` up and `z` out
-    /// of the face, on the plan.
-    fn at(&self, u: f32, y: f32, z: f32) -> Vec3 {
-        let p = self.origin + self.x * u + self.out * z;
-        Vec3::new(p.x, y, p.y)
-    }
-
-    /// The turn taking a box's X along the face (right), its Z out.
-    fn turn(&self) -> Quat {
-        Quat::from_rotation_y((-self.x.y).atan2(self.x.x))
     }
 }
 
@@ -491,176 +461,6 @@ pub fn door_lights(plan: &Plan, layout: &Layout, opening: &Opening) -> Vec<DoorL
     lights
 }
 
-/// One piece's anchor on the face: `u` right of the door's middle, `y`
-/// up.
-struct Piece {
-    face: Face,
-    u: f32,
-    y: f32,
-}
-
-impl Piece {
-    /// A box `size` cm (across, up, out) round the point `at` cm from the
-    /// anchor (right, up, out of the wall).
-    fn cube(&self, name: &'static str, at: [f32; 3], size: [f32; 3], look: &Look) -> Block {
-        Block {
-            name,
-            center: self
-                .face
-                .at(self.u + at[0] * CM, self.y + at[1] * CM, at[2] * CM),
-            rotation: self.face.turn(),
-            size: Vec3::from_array(size) * CM,
-            look: look.clone(),
-        }
-    }
-
-    /// `body` (modeled in cm round the anchor, turned by `turn` first:
-    /// X right, Y up, Z out of the wall) as a solid block.
-    fn solid(&self, name: &'static str, mut body: Body, turn: DQuat, look: &Look) -> Option<Block> {
-        let Look::Part {
-            material,
-            color,
-            variant,
-            ..
-        } = look
-        else {
-            return None;
-        };
-        let face = self.face.turn().as_dquat() * turn;
-        let anchor = self.face.at(self.u, self.y, 0.0);
-        let place = |p: &mut [f32; 3]| {
-            let local = face * DVec3::from(p.map(f64::from)) * CM as f64;
-            *p = (anchor + local.as_vec3()).into();
-        };
-        body.positions.iter_mut().for_each(place);
-        body.pieces.iter_mut().flatten().for_each(place);
-        for n in &mut body.normals {
-            *n = (face * DVec3::from(n.map(f64::from))).as_vec3().into();
-        }
-        // Round its box's centre, as a MeshPart's model is.
-        let (low, high) = body.positions.iter().fold(
-            (Vec3::splat(f32::MAX), Vec3::splat(f32::MIN)),
-            |(low, high), &p| (low.min(p.into()), high.max(p.into())),
-        );
-        if low.x > high.x {
-            return None;
-        }
-        let center = (low + high) / 2.0;
-        let around = |p: &mut [f32; 3]| *p = (Vec3::from(*p) - center).into();
-        body.positions.iter_mut().for_each(around);
-        body.pieces.iter_mut().flatten().for_each(around);
-        Some(Block {
-            name,
-            center,
-            rotation: Quat::IDENTITY,
-            size: (high - low).max(Vec3::splat(0.01)),
-            look: Look::Swept(Arc::new(crate::building::Swept {
-                body,
-                path: Vec::new(),
-                closed: false,
-                material: *material,
-                color: *color,
-                variant: variant.clone(),
-                transparency: 0.0,
-                wire: None,
-                dull: false,
-            })),
-        })
-    }
-}
-
-/// Lying a solid modeled rising along Y down flat on the wall: its Y out
-/// of the wall, its Z down.
-fn flat() -> DQuat {
-    DQuat::from_rotation_x(std::f64::consts::FRAC_PI_2)
-}
-
-/// A rounded rectangle `w` by `h` cm round (0, 0), its corners `r` round.
-fn rounded(w: f32, h: f32, r: f32) -> Vec<DVec2> {
-    let (w, h) = (f64::from(w) / 2.0, f64::from(h) / 2.0);
-    let r = f64::from(r).clamp(0.01, w.min(h) - 0.001);
-    let mut points = Vec::new();
-    for (cx, cy, from) in [
-        (w - r, h - r, 0.0),
-        (-w + r, h - r, 90.0),
-        (-w + r, -h + r, 180.0),
-        (w - r, -h + r, 270.0),
-    ] {
-        for step in 0..=8 {
-            let a = (from + f64::from(step) * 90.0 / 8.0_f64).to_radians();
-            points.push(DVec2::new(cx + r * a.cos(), cy + r * a.sin()));
-        }
-    }
-    points
-}
-
-/// A square `side` cm across round (0, 0), anticlockwise.
-fn square(side: f32) -> Vec<DVec2> {
-    let h = f64::from(side) / 2.0;
-    vec![
-        DVec2::new(h, h),
-        DVec2::new(-h, h),
-        DVec2::new(-h, -h),
-        DVec2::new(h, -h),
-    ]
-}
-
-/// A plate of `outline` lying on the wall, from `z0` to `z1` cm out, its
-/// front edge rounded `fillet` cm.
-fn plate(outline: Vec<DVec2>, z0: f32, z1: f32, fillet: f32) -> Option<Body> {
-    profile::extrude(
-        &[outline],
-        &Extrusion {
-            bottom: f64::from(z0),
-            top: f64::from(z1),
-            top_edge: if fillet > 0.0 {
-                Edge::Fillet(f64::from(fillet))
-            } else {
-                Edge::Sharp
-            },
-            ..Extrusion::default()
-        },
-    )
-    .ok()
-}
-
-/// A round solid of `section` (radius, height; cm, top first, see
-/// [`profile::revolve`]) turned round Y.
-fn turned(section: &[(f32, f32)]) -> Option<Body> {
-    let section: Vec<DVec2> = section
-        .iter()
-        .map(|&(r, y)| DVec2::new(f64::from(r), f64::from(y)))
-        .collect();
-    profile::revolve(&section, 8.0).ok()
-}
-
-/// `body` moved `by` cm.
-fn moved(mut body: Body, by: [f32; 3]) -> Body {
-    let by = Vec3::from_array(by);
-    for p in &mut body.positions {
-        *p = (Vec3::from(*p) + by).into();
-    }
-    for p in body.pieces.iter_mut().flatten() {
-        *p = (Vec3::from(*p) + by).into();
-    }
-    body
-}
-
-/// `bodies` as one.
-fn joined(bodies: impl IntoIterator<Item = Body>) -> Body {
-    let mut all = Body::default();
-    for body in bodies {
-        let base = all.positions.len() as u32;
-        all.positions.extend(body.positions);
-        all.normals.extend(body.normals);
-        all.uvs.extend(body.uvs);
-        all.indices
-            .extend(body.indices.into_iter().map(|i| i + base));
-        all.pieces.extend(body.pieces);
-    }
-    all
-}
-
 /// A black coach lantern hung off the wall: a tall wall plate, an arm
 /// out from its top on a diagonal strut, a rod down from the arm's end
 /// into the lantern's knob, and a bracket from the plate's foot to the
@@ -888,44 +688,6 @@ const LANTERN_SHADOW_START: f32 = 27.0;
 const BULB_MIDDLE: f32 = -0.6;
 /// A lantern bulb's glass ball's radius, cm.
 const BULB_R: f32 = 3.0;
-
-/// A ball `r` cm round, as a section for [`turned`].
-fn ball_section(r: f32) -> Vec<(f32, f32)> {
-    (0..=12)
-        .map(|i| {
-            let a = std::f32::consts::PI * (0.5 - i as f32 / 12.0);
-            (r * a.cos().max(0.0), r * a.sin())
-        })
-        .collect()
-}
-
-/// A square bar `side` cm across from point to point along `path` (cm,
-/// in the piece's own frame).
-fn bar(side: f32, path: &[DVec3]) -> Option<Body> {
-    let h = f64::from(side) / 2.0;
-    let square = [
-        DVec2::new(-h, -h),
-        DVec2::new(h, -h),
-        DVec2::new(h, h),
-        DVec2::new(-h, h),
-    ];
-    let along = (path[path.len() - 1] - path[0]).normalize_or_zero();
-    // Any way across the bar will do for its profile's up.
-    let up = if along.x.abs() < 0.9 {
-        DVec3::X
-    } else {
-        DVec3::Y
-    };
-    profile::sweep(
-        &square,
-        path,
-        &Sweep {
-            up,
-            ..Sweep::default()
-        },
-    )
-    .ok()
-}
 
 /// An up-and-down wall light: a 10 cm cylinder 28 cm tall on a short arm
 /// from a backplate, a frosted lens glowing in each end.
@@ -1265,5 +1027,5 @@ fn house_number(at: &Piece, number: &str, look: &Look) -> Option<Block> {
     if bodies.is_empty() {
         return None;
     }
-    at.solid("HouseNumber", joined(bodies), DQuat::IDENTITY, look)
+    at.solid("HouseNumber", merged(bodies), DQuat::IDENTITY, look)
 }

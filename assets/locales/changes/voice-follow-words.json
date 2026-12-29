@@ -1,0 +1,46 @@
+{
+  "de": {
+    "Put a word in *stars* to stress it. The expression picked below is the mood it's said in; with Neutral, the face follows what the line says.": "Setze ein Wort in *Sternchen*, um es zu betonen. Der unten gewählte Ausdruck ist die Stimmung, in der sie gesprochen wird; mit Neutral folgt das Gesicht dem, was die Zeile sagt.",
+    "The face follows the words: {moods}.": "Das Gesicht folgt den Worten: {moods}."
+  },
+  "es": {
+    "Put a word in *stars* to stress it. The expression picked below is the mood it's said in; with Neutral, the face follows what the line says.": "Pon una palabra entre *asteriscos* para enfatizarla. La expresión elegida abajo es el estado de ánimo con que se dice; con Neutral, la cara sigue lo que dice la frase.",
+    "The face follows the words: {moods}.": "La cara sigue las palabras: {moods}."
+  },
+  "fr": {
+    "Put a word in *stars* to stress it. The expression picked below is the mood it's said in; with Neutral, the face follows what the line says.": "Mettez un mot entre *étoiles* pour l'accentuer. L'expression choisie ci-dessous est l'humeur dans laquelle elle est dite ; avec Neutre, le visage suit ce que dit la réplique.",
+    "The face follows the words: {moods}.": "Le visage suit les mots : {moods}."
+  },
+  "it": {
+    "Put a word in *stars* to stress it. The expression picked below is the mood it's said in; with Neutral, the face follows what the line says.": "Metti una parola tra *asterischi* per accentuarla. L'espressione scelta qui sotto è lo stato d'animo con cui viene detta; con Neutro, il viso segue ciò che dice la battuta.",
+    "The face follows the words: {moods}.": "Il viso segue le parole: {moods}."
+  },
+  "ja": {
+    "Put a word in *stars* to stress it. The expression picked below is the mood it's said in; with Neutral, the face follows what the line says.": "強調する単語は *アスタリスク* で囲みます。下で選んだ表情がセリフの気分になります。ニュートラルでは、顔がセリフの内容に合わせて変わります。",
+    "The face follows the words: {moods}.": "顔は言葉に合わせて変わります: {moods}。"
+  },
+  "ko": {
+    "Put a word in *stars* to stress it. The expression picked below is the mood it's said in; with Neutral, the face follows what the line says.": "강조할 단어는 *별표*로 감싸세요. 아래에서 고른 표정이 대사를 말하는 기분이 됩니다. 중립이면 얼굴이 대사 내용을 따라갑니다.",
+    "The face follows the words: {moods}.": "얼굴이 말을 따라갑니다: {moods}."
+  },
+  "pl": {
+    "Put a word in *stars* to stress it. The expression picked below is the mood it's said in; with Neutral, the face follows what the line says.": "Ujmij słowo w *gwiazdki*, aby je zaakcentować. Mimika wybrana poniżej to nastrój, w jakim jest mówiona; przy Neutralnej twarz podąża za tym, co mówi kwestia.",
+    "The face follows the words: {moods}.": "Twarz podąża za słowami: {moods}."
+  },
+  "pt-BR": {
+    "Put a word in *stars* to stress it. The expression picked below is the mood it's said in; with Neutral, the face follows what the line says.": "Coloque uma palavra entre *asteriscos* para enfatizá-la. A expressão escolhida abaixo é o humor com que ela é dita; com Neutra, o rosto acompanha o que a fala diz.",
+    "The face follows the words: {moods}.": "O rosto acompanha as palavras: {moods}."
+  },
+  "ru": {
+    "Put a word in *stars* to stress it. The expression picked below is the mood it's said in; with Neutral, the face follows what the line says.": "Заключите слово в *звёздочки*, чтобы выделить его. Выражение, выбранное ниже, — настроение, с которым говорится реплика; с нейтральным лицо следует за тем, что говорится.",
+    "The face follows the words: {moods}.": "Лицо следует за словами: {moods}."
+  },
+  "tr": {
+    "Put a word in *stars* to stress it. The expression picked below is the mood it's said in; with Neutral, the face follows what the line says.": "Vurgulamak için bir kelimeyi *yıldız* içine al. Aşağıda seçilen ifade, repliğin söylendiği ruh halidir; Nötr ile yüz, repliğin söylediğini izler.",
+    "The face follows the words: {moods}.": "Yüz kelimeleri izliyor: {moods}."
+  },
+  "zh-Hans": {
+    "Put a word in *stars* to stress it. The expression picked below is the mood it's said in; with Neutral, the face follows what the line says.": "用 *星号* 包住一个词来强调它。下面选的表情就是说这句话的情绪；选中性时，面部会跟随台词的内容。",
+    "The face follows the words: {moods}.": "面部跟随台词：{moods}。"
+  }
+}

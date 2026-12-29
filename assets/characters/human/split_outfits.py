@@ -564,7 +564,7 @@ def write_piece(body, files, outfit, piece_id, label, slot, layer, which, replac
     item.pop("also_fills", None)
     item.pop("thumbnail", None)  # The pack's picture is of the whole outfit.
     item["about"] = f"From MakeHuman's outfit \"{outfit}\"; worn with anything."
-    item["replaces"] = sorted(replaces)
+    item["replaces"] = sorted(set(replaces) | set(manifests.STAND_INS.get(piece_id, ())))
     with open(os.path.join(folder, name + ".item.json"), "w", newline="\n") as f:
         json.dump(item, f, indent=2)
         f.write("\n")

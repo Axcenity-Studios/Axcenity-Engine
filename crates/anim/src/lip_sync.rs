@@ -164,8 +164,9 @@ impl CompiledVisemes {
     /// each key's shape by how much that key insists on it and how near it
     /// is, so the mouth flows through sounds instead of stepping, and a
     /// key's weight says how wide its shape is said. An M, B or P closes
-    /// the jaw and lips whatever its neighbours do, and an F or V brings
-    /// the jaw nearly shut, as a real mouth must to make them.
+    /// the jaw and lips whatever its neighbours do, an F or V brings the
+    /// jaw nearly shut and lifts the lower lip, and an "oo" or a "w"
+    /// rounds the lips fully, as a real mouth must to make them.
     pub fn natural(&self, lip_sync: &LipSync, time: f64, timing: LipTiming) -> (Vec<f32>, f32) {
         let keys = &lip_sync.visemes;
         let mut values = vec![0.0f32; self.controls.len()];
@@ -189,9 +190,17 @@ impl CompiledVisemes {
             .collect();
         let mbp = viseme("MBP").expect("standard");
         let fv = viseme("FV").expect("standard");
+        let (u, wq) = (
+            viseme("U").expect("standard"),
+            viseme("WQ").expect("standard"),
+        );
+        // How much an "oo" and a "w" hold the lips round now.
+        let (mut round_u, mut round_wq) = (0.0f32, 0.0f32);
         let mut sums = vec![0.0f32; self.controls.len()];
         let mut totals = [0.0f32; 5];
         let (mut closed, mut nearly_closed) = (0.0f32, 0.0f32);
+        // How much a pause holds the mouth at rest now.
+        let mut rest = 0.0f32;
         for (index, key) in keys.iter().enumerate() {
             let start = key.time - early;
             let end = keys.get(index + 1).map_or(end_of_line, |next| next.time) - early;
@@ -219,17 +228,30 @@ impl CompiledVisemes {
                     }
                 }
             }
+            // A pause of 0.2 s or more rests the mouth through it, the
+            // next sound's shape coming in only in its last 0.12 s: the
+            // lips started to round for a "w" over the whole half second
+            // of quiet before it.
+            if said == 0 && end - start >= 0.2 {
+                let (from, to) = (start + 0.08, end - 0.12);
+                let outside = (from - time).max(time - to).max(0.0);
+                rest = rest.max((-(outside / 0.04).powi(2)).exp() as f32);
+            }
             // How shut a closing sound holds the mouth: fully through the
             // middle of its stretch, easing off over 25 ms either side.
-            if said == mbp || said == fv {
+            if said == mbp || said == fv || said == u || said == wq {
                 let length = end - start;
                 let (core_from, core_to) = (start + length * 0.15, end - length * 0.15);
                 let outside = (core_from - time).max(time - core_to).max(0.0);
                 let shut = (-(outside / 0.025).powi(2)).exp() as f32 * weight.max(0.6);
                 if said == mbp {
                     closed = closed.max(shut);
-                } else {
+                } else if said == fv {
                     nearly_closed = nearly_closed.max(shut);
+                } else if said == u {
+                    round_u = round_u.max(shut);
+                } else {
+                    round_wq = round_wq.max(shut);
                 }
             }
         }
@@ -241,11 +263,46 @@ impl CompiledVisemes {
             let name = FACE_CONTROLS[self.controls[slot]].name;
             if groups[slot] == Articulator::Jaw.slot() {
                 *value *= (1.0 - 0.92 * closed) * (1.0 - 0.6 * nearly_closed);
+                // An "oo" or a "w" is said through a small round hole, the
+                // jaw nearly shut whatever the vowels around it open.
+                let round = round_u.max(round_wq);
+                *value = value.min(
+                    (1.0 - round) * *value
+                        + round * self.values[u][slot].max(self.values[wq][slot]) * 1.5,
+                );
             }
             if name.starts_with("Lower_Lip_Lower") || name.starts_with("Upper_Lip_Raise") {
                 *value *= 1.0 - closed;
             }
-            *value = value.clamp(0.0, 1.0);
+            // Pushing the lips forward parts them a little, so an M
+            // between "oo"s keeps their narrowing but not all their pout:
+            // it left a dark gap in the middle of a closed mouth.
+            if name == "Mouth_Pucker" {
+                *value *= 1.0 - 0.75 * closed;
+            }
+            // The lips' own shape for a closing sound holds whatever the
+            // sounds around it do: an M between "oo"s still presses the
+            // lips together, an F still lifts the lower lip to the teeth.
+            if groups[slot] == Articulator::Lips.slot() {
+                *value = value
+                    .max(closed * self.values[mbp][slot])
+                    .max(nearly_closed * self.values[fv][slot])
+                    // An "oo" or "w" keeps its corners pressed shut.
+                    .max(round_u * self.values[u][slot])
+                    .max(round_wq * self.values[wq][slot]);
+            }
+            // Nor do the lips spread then, whatever the vowel after it
+            // ("We" spread a "w" into a wide crescent).
+            if groups[slot] == Articulator::Spread.slot() {
+                *value *= 1.0 - 0.8 * round_u.max(round_wq);
+            }
+            // And an "oo" or a "w" rounds them as far as its own shape.
+            if groups[slot] == Articulator::Round.slot() {
+                *value = value
+                    .max(round_u * self.values[u][slot])
+                    .max(round_wq * self.values[wq][slot]);
+            }
+            *value = (*value * (1.0 - rest)).clamp(0.0, 1.0);
         }
         (values, present)
     }
@@ -359,11 +416,11 @@ const DOMINANCE: [[f32; 5]; 12] = [
     [1.0, 0.4, 0.6, 0.5, 0.2],      // AI
     [0.7, 0.4, 0.9, 0.5, 0.2],      // E
     [0.8, 0.9, 0.5, 0.5, 0.2],      // O
-    [0.5, 1.0, 0.6, 0.5, 0.2],      // U
-    [0.6, 0.3, 0.3, 1.0, 0.1],      // FV
+    [0.5, 1.0, 0.9, 0.5, 0.2],      // U
+    [0.6, 0.2, 0.3, 1.0, 0.1],      // FV
     [0.4, 0.15, 0.2, 0.2, 1.0],     // L
     [0.9, 0.3, 0.3, 1.0, 0.1],      // MBP
-    [0.5, 1.0, 0.6, 0.6, 0.2],      // WQ
+    [0.5, 1.0, 0.9, 0.6, 0.2],      // WQ
     [0.5, 0.15, 0.2, 0.4, 1.0],     // TH
     [0.3, 0.1, 0.15, 0.15, 0.8],    // TDN
     [0.3, 0.1, 0.15, 0.15, 0.6],    // KG
@@ -631,9 +688,9 @@ mod tests {
                 .position(|&c| c == control)
                 .unwrap()
         };
-        // 0.75 open, 40% of it carried by the jaw.
-        assert!((compiled.values[ai][at(mouth)] - 0.45).abs() < 1e-6);
-        assert!((compiled.values[ai][at(jaw)] - 0.3).abs() < 1e-6);
+        // 0.75 open, 60% of it carried by the jaw.
+        assert!((compiled.values[ai][at(mouth)] - 0.3).abs() < 1e-6);
+        assert!((compiled.values[ai][at(jaw)] - 0.45).abs() < 1e-6);
         assert!(
             compiled.values[0].iter().all(|&v| v == 0.0),
             "Silence rests"
@@ -792,7 +849,7 @@ mod tests {
         assert!(control(&middle, "Mouth_Press") > 0.2);
         // Open again for the vowels either side.
         let vowel = natural_at(&lip, 0.15);
-        assert!(control(&vowel, "Mouth_Open") > 0.3);
+        assert!(control(&vowel, "Jaw_Open") + control(&vowel, "Mouth_Open") > 0.6);
     }
 
     #[test]
@@ -811,6 +868,59 @@ mod tests {
         );
         assert!(control(&during_t, "Tongue_Up") > 0.15);
         assert!(control(&u, "Tongue_Up") < 0.05);
+    }
+
+    #[test]
+    fn natural_m_closes_round_lips_f_lifts_the_lower_lip_and_oo_rounds_fully() {
+        // "moved" (M, OO, V, D): the M between "oo"-rounded lips still
+        // presses them shut; the "oo" rounds as far as its own shape, its
+        // neighbours notwithstanding; the V lifts the lower lip.
+        let lip = line(
+            &[
+                (0.0, "WQ"),
+                (0.08, "E"),
+                (0.2, "MBP"),
+                (0.27, "U"),
+                (0.48, "FV"),
+                (0.54, "TDN"),
+                (0.7, "Silence"),
+            ],
+            0.8,
+        );
+        let map = crate::lip_sync::default_viseme_map();
+        let mbp_press = map.visemes["MBP"]["Mouth_Press"];
+        let m = natural_at(&lip, 0.235 - 0.04);
+        assert!(
+            control(&m, "Mouth_Press") > 0.8 * mbp_press,
+            "pressed shut: {}",
+            control(&m, "Mouth_Press")
+        );
+        assert!(control(&m, "Jaw_Open") + control(&m, "Mouth_Open") < 0.05);
+        let oo = natural_at(&lip, 0.375 - 0.04);
+        assert!(
+            control(&oo, "Mouth_Pucker") > 0.85 * map.visemes["U"]["Mouth_Pucker"],
+            "fully round: {}",
+            control(&oo, "Mouth_Pucker")
+        );
+        let v = natural_at(&lip, 0.51 - 0.04);
+        assert!(
+            control(&v, "Chin_Raise") > 0.8 * map.visemes["FV"]["Chin_Raise"],
+            "the lower lip up to the teeth: {}",
+            control(&v, "Chin_Raise")
+        );
+    }
+
+    #[test]
+    fn natural_a_long_pause_rests_the_mouth_until_just_before_the_next_sound() {
+        let lip = line(&[(0.0, "Silence"), (0.6, "WQ"), (0.8, "Silence")], 1.0);
+        let quiet = natural_at(&lip, 0.3);
+        assert!(quiet.iter().all(|&v| v < 0.01), "at rest: {quiet:?}");
+        let before = natural_at(&lip, 0.55);
+        assert!(
+            control(&before, "Mouth_Pucker") > 0.2,
+            "rounding just ahead of the w: {}",
+            control(&before, "Mouth_Pucker")
+        );
     }
 
     #[test]

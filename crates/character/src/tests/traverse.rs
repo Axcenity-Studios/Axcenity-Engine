@@ -1,5 +1,7 @@
 //! Wall jumps and sliding down steep slopes (advanced physics AP2d,
-//! part 3): `WallJump` and `SlopeSlide`, both off by default.
+//! part 3): `WallJump` and `SlopeSlide`, both off by default; and
+//! sliding along the ground from a run (`RunSlide`, 2026-12-29), off by
+//! default too.
 
 use super::*;
 
@@ -205,14 +207,14 @@ fn a_slide_off_a_slopes_edge_falls_and_lands() {
 }
 
 /// Steps `inputs` 15 frames each from `controllers`' state, then again
-/// from the same state, and checks both end the same.
-fn again_ends_the_same(
+/// from the same state: both ends' states and where the body was.
+fn twice(
     world: &mut World,
     controllers: &mut Controllers,
     controller: InstanceId,
     body: InstanceId,
     inputs: &[MoveInput],
-) {
+) -> [(CharacterState, Vector3); 2] {
     let assets = Assets::default();
     let start = controllers.state(world, controller).unwrap();
     let drives: Vec<Drive> = inputs
@@ -228,15 +230,50 @@ fn again_ends_the_same(
     for &drive in &drives {
         controllers.drive(world, &assets, controller, drive);
     }
-    let first = controllers.state(world, controller).unwrap();
-    let first_at = pos(world, body);
+    let first = (
+        controllers.state(world, controller).unwrap(),
+        pos(world, body),
+    );
     controllers.set_state(world, &assets, controller, &start);
     for &drive in &drives {
         controllers.drive_again(world, &assets, controller, drive);
     }
-    let again = controllers.state(world, controller).unwrap();
+    [
+        first,
+        (
+            controllers.state(world, controller).unwrap(),
+            pos(world, body),
+        ),
+    ]
+}
+
+/// [`twice`], checking both end the same.
+fn again_ends_the_same(
+    world: &mut World,
+    controllers: &mut Controllers,
+    controller: InstanceId,
+    body: InstanceId,
+    inputs: &[MoveInput],
+) {
+    let [(first, first_at), (again, at)] = twice(world, controllers, controller, body, inputs);
     assert!(first.matches(&again), "{first:?} {again:?}");
-    assert_eq!(first_at, pos(world, body));
+    assert_eq!(first_at, at);
+}
+
+/// [`again_ends_the_same`], but where the body may end a rounding away
+/// (putting a state back moves the body by the difference, which can
+/// land a last bit off where it started).
+fn again_ends_within_rounding(
+    world: &mut World,
+    controllers: &mut Controllers,
+    controller: InstanceId,
+    body: InstanceId,
+    inputs: &[MoveInput],
+) {
+    let [(first, first_at), (again, at)] = twice(world, controllers, controller, body, inputs);
+    assert!(first.matches(&again), "{first:?} {again:?}");
+    let gap = (at.x - first_at.x).abs() + (at.y - first_at.y).abs() + (at.z - first_at.z).abs();
+    assert!(gap < 1e-4, "{first_at:?} {at:?}");
 }
 
 #[test]
@@ -313,4 +350,173 @@ fn a_character_nobody_moves_slides_off_a_steep_slope_it_was_put_on() {
     on(&mut world, npc, "SlopeSlide");
     run(&mut world, &mut controllers, MoveInput::default(), 120);
     assert!(feet(&world, body).abs() < 1e-3, "{:?}", pos(&world, body));
+}
+
+/// [`standing`] with `RunSlide` on, walking at 8 and running at 20, having
+/// run 20 frames toward -Z.
+fn running_with_run_slide() -> (World, InstanceId, InstanceId, Controllers) {
+    let (mut world, controller, body) = standing();
+    on(&mut world, controller, "RunSlide");
+    set(&mut world, controller, "WalkSpeed", 8.0);
+    set(&mut world, controller, "RunSpeed", 20.0);
+    set(&mut world, controller, "CrouchHeight", 1.0);
+    let mut controllers = Controllers::default();
+    run(&mut world, &mut controllers, MoveInput::default(), 2);
+    run(&mut world, &mut controllers, running(), 20);
+    (world, controller, body, controllers)
+}
+
+fn running() -> MoveInput {
+    MoveInput {
+        run: true,
+        ..forward()
+    }
+}
+
+fn sliding() -> MoveInput {
+    MoveInput {
+        crouch: true,
+        ..running()
+    }
+}
+
+#[test]
+fn crouch_at_a_run_only_crouches_with_run_slide_off() {
+    let (mut world, controller, body) = standing();
+    let instance = world.get(controller).unwrap();
+    assert_eq!(
+        instance.property("RunSlide").and_then(Value::as_bool),
+        Some(false)
+    );
+    set(&mut world, controller, "WalkSpeed", 8.0);
+    set(&mut world, controller, "RunSpeed", 20.0);
+    let mut controllers = Controllers::default();
+    run(&mut world, &mut controllers, running(), 20);
+    let from = pos(&world, body).z;
+    run(&mut world, &mut controllers, sliding(), 30);
+    assert!(!controllers.run_sliding(controller));
+    // Half a second of a crouched run: 10 a second.
+    let went = from - pos(&world, body).z;
+    assert!((went - 5.0).abs() < 0.2, "{went}");
+    assert_ne!(
+        controllers.movement(controller).unwrap().kind,
+        axcenity_core::locomotion::MoveKind::Slide
+    );
+}
+
+#[test]
+fn crouch_at_a_run_slides_low_slowing_by_its_friction_and_ends_crouched() {
+    let (mut world, controller, body, mut controllers) = running_with_run_slide();
+    let from = pos(&world, body).z;
+    run(&mut world, &mut controllers, sliding(), 1);
+    assert!(controllers.run_sliding(controller));
+    assert_eq!(size(&world, body).y, 1.0, "low");
+    assert_eq!(
+        controllers.movement(controller).unwrap().kind,
+        axcenity_core::locomotion::MoveKind::Slide
+    );
+    // From 20 a second, slowing by 14 a second each second, it ends at the
+    // crouched walk's 4: (20 - 4) / 14 = 1.14 seconds, (20² - 4²) / 28 =
+    // 13.7 units along.
+    let mut frames = 1;
+    while controllers.run_sliding(controller) && frames < 200 {
+        run(&mut world, &mut controllers, sliding(), 1);
+        frames += 1;
+    }
+    let seconds = frames as f32 * FRAME;
+    assert!((seconds - 1.14).abs() < 0.05, "{seconds} s");
+    let went = from - pos(&world, body).z;
+    assert!((went - 13.7).abs() < 0.5, "{went}");
+    assert!(pos(&world, body).x.abs() < 1e-3);
+    // Crouch still held: it goes on crouched, at the crouched run's 10.
+    assert_eq!(size(&world, body).y, 1.0);
+    let at = pos(&world, body).z;
+    run(&mut world, &mut controllers, sliding(), 30);
+    assert!((at - pos(&world, body).z - 5.0).abs() < 0.2);
+}
+
+#[test]
+fn a_slide_goes_on_when_crouch_is_let_go_and_stands_after() {
+    let (mut world, controller, body, mut controllers) = running_with_run_slide();
+    run(&mut world, &mut controllers, sliding(), 1);
+    run(&mut world, &mut controllers, running(), 30);
+    assert!(controllers.run_sliding(controller), "still sliding");
+    assert_eq!(size(&world, body).y, 1.0);
+    run(&mut world, &mut controllers, running(), 60);
+    assert!(!controllers.run_sliding(controller));
+    assert_eq!(size(&world, body).y, 2.0, "stood up");
+}
+
+#[test]
+fn the_keys_steer_a_slide_only_a_little() {
+    let (mut world, controller, body, mut controllers) = running_with_run_slide();
+    let from = pos(&world, body);
+    let right = MoveInput {
+        right: true,
+        crouch: true,
+        ..MoveInput::default()
+    };
+    run(&mut world, &mut controllers, sliding(), 1);
+    run(&mut world, &mut controllers, right, 30);
+    assert!(controllers.run_sliding(controller));
+    let at = pos(&world, body);
+    // Half a second turning at most STEER a second toward +X: still mostly
+    // ahead.
+    assert!(at.x > from.x + 0.3, "{at:?}");
+    assert!(from.z - at.z > 2.0 * (at.x - from.x), "{from:?} {at:?}");
+}
+
+#[test]
+fn a_wall_or_a_jump_ends_a_slide() {
+    let (mut world, controller, body, mut controllers) = running_with_run_slide();
+    // A wall across the way, its face 3 ahead.
+    let z = pos(&world, body).z;
+    solid(
+        &mut world,
+        PartType::Block,
+        Vector3::new(20.0, 30.0, 2.0),
+        Vector3::new(0.0, 15.0, z - 5.0),
+    );
+    run(&mut world, &mut controllers, sliding(), 30);
+    assert!(!controllers.run_sliding(controller), "stopped by the wall");
+    assert!(pos(&world, body).z > z - 4.1, "{:?}", pos(&world, body));
+
+    let (mut world, controller, body, mut controllers) = running_with_run_slide();
+    run(&mut world, &mut controllers, sliding(), 10);
+    assert!(controllers.run_sliding(controller));
+    let jumping = MoveInput {
+        jump: true,
+        ..running()
+    };
+    run(&mut world, &mut controllers, jumping, 1);
+    assert!(!controllers.run_sliding(controller));
+    run(&mut world, &mut controllers, running(), 5);
+    assert!(feet(&world, body) > 0.5, "jumped: {}", feet(&world, body));
+}
+
+#[test]
+fn a_slide_from_a_run_taken_again_from_its_state_ends_the_same() {
+    let (mut world, controller, body, mut controllers) = running_with_run_slide();
+    run(&mut world, &mut controllers, sliding(), 3);
+    assert!(
+        controllers
+            .state(&world, controller)
+            .unwrap()
+            .climb
+            .run_slide
+            .is_some()
+    );
+    let left = MoveInput {
+        left: true,
+        crouch: true,
+        ..MoveInput::default()
+    };
+    again_ends_within_rounding(
+        &mut world,
+        &mut controllers,
+        controller,
+        body,
+        // Still sliding, low, at the end.
+        &[sliding(), left, running()],
+    );
 }
