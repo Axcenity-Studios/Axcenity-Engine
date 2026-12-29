@@ -110,7 +110,7 @@ pub(super) enum LitSlot {
 const LIT_SLOTS: usize = 9;
 
 impl LitSlot {
-    const ALL: [Self; LIT_SLOTS] = [
+    pub(super) const ALL: [Self; LIT_SLOTS] = [
         Self::Opaque,
         Self::Transparent,
         Self::DoubleSided,
@@ -427,9 +427,32 @@ fn build_in_background(
     }
 }
 
-/// `kind`'s shader, from `source`, the scene shader with every kind.
+/// Asks for the scene shader of before kinds were split, built up front:
+/// one shader with every kind's lighting, every lit pipeline built while
+/// loading, none in the background. A way back if a driver draws a kind
+/// wrongly or a stand-in shows (`AXCENITY_ONE_SCENE_SHADER=1`).
+pub const ONE_SHADER_ENV: &str = "AXCENITY_ONE_SCENE_SHADER";
+
+/// Whether [`ONE_SHADER_ENV`] is set (to anything but `0`), read once.
+pub(super) fn one_shader() -> bool {
+    static ONE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ONE.get_or_init(|| std::env::var(ONE_SHADER_ENV).is_ok_and(|value| value != "0"))
+}
+
+/// The kind whose pipelines light `kind`'s batches: itself, or the
+/// standard kind, holding every kind, with [`ONE_SHADER_ENV`].
+fn lit_by(kind: ShadingKind) -> ShadingKind {
+    if one_shader() {
+        ShadingKind::Standard
+    } else {
+        kind
+    }
+}
+
+/// `kind`'s shader, from `source`, the scene shader with every kind (all
+/// of it with [`ONE_SHADER_ENV`]).
 fn make_shader(device: &wgpu::Device, source: &str, kind: ShadingKind) -> wgpu::ShaderModule {
-    let source = gpu::kind_version(source, Some(kind.name()));
+    let source = gpu::kind_version(source, (!one_shader()).then(|| kind.name()));
     let label = format!("scene ({})", kind.name());
     device.create_shader_module(wgpu::ShaderModuleDescriptor {
         label: Some(&label),
@@ -456,6 +479,7 @@ impl LitPipelines {
     /// ([`LitPipelines::build_wanted`]), and the batch is drawn with
     /// [`LitPipelines::stand_in`] or skipped.
     pub(super) fn get(&self, kind: ShadingKind, slot: LitSlot) -> Option<&wgpu::RenderPipeline> {
+        let kind = lit_by(kind);
         let built = self.built[kind as usize][slot.index()].as_ref();
         if built.is_none() {
             self.wanted.fetch_or(bit(kind, slot), Ordering::Relaxed);
@@ -507,15 +531,22 @@ impl LitPipelines {
 
     /// Builds the standard kind's pipelines but the section's now, as a
     /// shown view will draw with them from its first frame: called while
-    /// a game or a project loads, so that first frame needn't wait.
+    /// a game or a project loads, so that first frame needn't wait. With
+    /// [`ONE_SHADER_ENV`], every one, as nothing is built in the background.
     pub(super) fn prepare(
         &mut self,
         device: &wgpu::Device,
         layouts: [&wgpu::BindGroupLayout; 3],
         source: impl Fn() -> std::borrow::Cow<'static, str>,
     ) {
-        let jobs: Vec<_> = PREPARED
-            .into_iter()
+        let slots: &[LitSlot] = if one_shader() {
+            &LitSlot::ALL
+        } else {
+            &PREPARED
+        };
+        let jobs: Vec<_> = slots
+            .iter()
+            .copied()
             .map(|slot| (ShadingKind::Standard, slot))
             .collect();
         self.build_now(device, layouts, &source, jobs);
@@ -571,6 +602,7 @@ impl LitPipelines {
         let standard = |pipelines: &Self, slot: LitSlot| {
             pipelines.built[ShadingKind::Standard as usize][slot.index()].is_some()
         };
+        let shown = shown && !one_shader();
         if shown && self.background.is_none() && standard(self, LitSlot::Opaque) {
             self.background = Background::start(
                 device,

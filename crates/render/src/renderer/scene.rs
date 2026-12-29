@@ -4966,7 +4966,8 @@ fn scene_pipelines(
     let frame_layout = layouts[0];
     // The standard kind's shader: these never reach `lit_pixel`, whose
     // other kinds only add to what the driver reads.
-    let source = gpu::kind_version(&scene_shader_source(), Some(ShadingKind::Standard.name()));
+    let standard = (!super::lit_pipelines::one_shader()).then(|| ShadingKind::Standard.name());
+    let source = gpu::kind_version(&scene_shader_source(), standard);
     let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
         label: Some("scene"),
         source: wgpu::ShaderSource::Wgsl(gpu::for_this_device(&source)),
