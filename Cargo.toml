@@ -460,7 +460,49 @@ opt-level = 3
 # editor tests ran out of the default 2 MB test-thread stack. Optimized,
 # slots that are never live together share space.
 [profile.dev.package.axcenity-core]
-opt-level = 1
+opt-level = 3
+
+# What the editor runs every frame besides the crates above: the World's
+# values and the game's UI (`render-types`, `ui`), every translated label
+# (`locale`), and in Play the scripts and game systems. Unoptimized they
+# slowed every debug editor (`cargo run -p axcenity-editor`); the owner's
+# editor was one, and its 40 fps read as the engine's (2026-12-29). At
+# opt-level 3 they rebuild no slower after an edit (ui 31 s -> 28 s, core
+# 36 s -> 35 s to a built editor). docs/development.md, "Debug builds".
+[profile.dev.package.axcenity-render-types]
+opt-level = 3
+
+[profile.dev.package.axcenity-ui]
+opt-level = 3
+
+[profile.dev.package.axcenity-locale]
+opt-level = 3
+
+[profile.dev.package.axcenity-script]
+opt-level = 3
+
+[profile.dev.package.axcenity-gameplay]
+opt-level = 3
+
+[profile.dev.package.axcenity-character]
+opt-level = 3
+
+[profile.dev.package.axcenity-audio]
+opt-level = 3
+
+[profile.dev.package.axcenity-sim]
+opt-level = 3
+
+[profile.dev.package.axcenity-editor-kit]
+opt-level = 3
+
+[profile.dev.package.axcenity-editor-tools]
+opt-level = 3
+
+# The editor crate itself stays unoptimized: at opt-level 1 a one-line edit
+# rebuilt in 76 s instead of 25 (4-core cloud machine, 2026-12-29), and
+# threads and tests rebuild it all day. The editor says it's a debug build
+# in the Scene view bar instead, with how to start the fast one.
 
 # Release builds (`cargo build --release`, and the editor's
 # `bench_project_play`): thin LTO lets the engine's crates inline across one
