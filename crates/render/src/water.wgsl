@@ -762,10 +762,20 @@ fn water_depth_under(point: vec3<f32>, up: vec3<f32>) -> f32 {
 // shallows get most of the steps), and a texel past WATER_GROUND_UNKNOWN
 // found no ground (`core::water::ground`).
 const WATER_GROUND_SCALE: f32 = 4.0;
-// How far (units of depth) inside the screen's waterline the smooth one is
-// drawn, so it's inside the facets wherever they bulge (a cell's chord is
-// a few hundredths off the curve through its corners).
-const SHORE_MARGIN: f32 = 0.05;
+// How far across the ground (units) the waterline's feather takes, where
+// the ground map knows the ground: the same soft edge all along a shore,
+// steep or flat. (By depth, as the screen's feather goes, a flat shore's
+// edge was a blur many units wide and a steeper one's a hard line, so a
+// lake's edge widened and narrowed along its bank, 2026-12-29 review.)
+const SHORE_EDGE: f32 = 1.2;
+// The gentlest slope the feather counts (depth per unit across), so flat
+// ground's feather stays a few units wide at most.
+const SHORE_FLATTEST: f32 = 0.02;
+// How deep (units, by the screen) the water must be to show at all, where
+// the ground map's smooth curve lies outside the terrain's own facets: the
+// facet's edge then fades in over this, not cut hard by the depth test
+// with a bright line of the surf's edge along it.
+const SHORE_CUT: f32 = 0.03;
 // How far across the ground (units) the shore's surf reaches at most: a
 // sea beach (1 in 12 or steeper under the water) keeps its whole `foam`
 // (at 2.5 its swash line thinned to nothing, the coast check, 2026-12-29),
@@ -1519,14 +1529,17 @@ fn fs_water(in: WaterOut) -> @location(0) vec4<f32> {
         let vertical_depth = mix(along * max(dot(v, up), 0.05), along, steep);
         // Smooth shoreline feather over the shallowest 0.14 units so water
         // blends seamlessly into terrain without a harsh or flickering seam.
-        // Where the ground map knows the ground, the feather also follows
-        // its smooth read a little inside the screen's (`SHORE_MARGIN`), so
-        // the waterline is a curve rather than the terrain's facets.
+        // Where the ground map knows the ground, the feather is its smooth
+        // read instead, over `SHORE_EDGE` across the ground from where it
+        // meets the water: the waterline a curve rather than the terrain's
+        // facets, and as soft on a flat shore as on a steep one. Against
+        // something steep the screen's still rules.
         let ground = water_ground_smooth(in.rest);
         var shore_fade = smoothstep(0.0, 0.14, vertical_depth);
         if ground.x >= 0.0 {
-            shore_fade = min(shore_fade,
-                mix(smoothstep(SHORE_MARGIN, SHORE_MARGIN + 0.14, ground.x), 1.0, steep));
+            let across = ground.x / max(length(ground.yz), SHORE_FLATTEST);
+            shore_fade = min(mix(smoothstep(0.0, SHORE_EDGE, across), shore_fade, steep),
+                smoothstep(0.0, SHORE_CUT, vertical_depth));
         }
         // How far the light from what's under goes through the water to
         // the eye: down the view bent at the surface (water's index 1.33),
