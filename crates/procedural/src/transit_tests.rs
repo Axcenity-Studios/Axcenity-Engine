@@ -378,6 +378,7 @@ fn a_click_calls_at_a_station_puts_a_new_one_or_says_why_not() {
             railway,
             along,
             footprint,
+            ..
         }) => {
             assert_eq!(railway, track);
             assert!((along - 2000.0).abs() < 1.0, "{along}");
@@ -401,5 +402,54 @@ fn a_click_calls_at_a_station_puts_a_new_one_or_says_why_not() {
         "{near:?}"
     );
     // Far from any railway: nothing.
-    assert_eq!(station_click(&world, DVec3::new(500.0, 0.0, 900.0), STATION_LENGTH), None);
+    assert_eq!(
+        station_click(&world, DVec3::new(500.0, 0.0, 900.0), STATION_LENGTH),
+        None
+    );
+}
+
+/// Paul's case (2026-12-29): a double track ending at buffer stops, the
+/// click 25 m from its end. It was refused, silently: a 6-car station
+/// needs 140 m of platform and 10 m past each end.
+#[test]
+fn a_click_near_a_tracks_end_puts_the_station_where_it_fits_or_says_the_track_is_too_short() {
+    use crate::rail::station::{TooClose, platform_for};
+    let mut world = World::new();
+    let long = platform_for(6);
+    // 400 m of track: the click 25 m from its end slides inward.
+    let track = railway(&mut world, &[(0.0, 0.0), (400.0 / 0.35, 0.0)], None);
+    let end = 400.0 / 0.35;
+    match station_click(&world, DVec3::new(end - 25.0 / 0.35, 0.0, 3.0), long) {
+        Some(StationClick::New {
+            railway,
+            along,
+            at,
+            footprint,
+        }) => {
+            assert_eq!(railway, track);
+            // As near the click as fits: its platforms end 10 m short.
+            assert!(
+                (footprint.to - (end - 10.0 / 0.35)).abs() < 0.5,
+                "{footprint:?}"
+            );
+            assert!((at.x - along).abs() < 0.5, "{at} {along}");
+        }
+        other => panic!("{other:?}"),
+    }
+    // 95 m of track: too short for six cars, long enough for fewer.
+    let mut world = World::new();
+    railway(&mut world, &[(0.0, 0.0), (95.0 / 0.35, 0.0)], None);
+    match station_click(&world, DVec3::new(70.0 / 0.35, 0.0, 0.0), long) {
+        Some(StationClick::Blocked {
+            why: TooClose::TooShort { metres, cars },
+            outline,
+        }) => {
+            assert!((metres - 95.0).abs() < 1.0, "{metres}");
+            assert!((1..6).contains(&cars), "{cars}");
+            assert!(platform_for(cars) + 2.0 * 10.0 / 0.35 <= 95.0 / 0.35);
+            assert!(platform_for(cars + 1) + 2.0 * 10.0 / 0.35 > 95.0 / 0.35);
+            assert!(!outline.is_empty());
+        }
+        other => panic!("{other:?}"),
+    }
 }
