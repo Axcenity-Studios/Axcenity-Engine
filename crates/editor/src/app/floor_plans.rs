@@ -119,6 +119,26 @@ impl EditorApp {
         self.viewport.plan.tool = tool;
     }
 
+    /// Search's Roof: a roof over the plan being edited, or with none a new
+    /// plan to draw the walls of first; either way the pill shows step 4,
+    /// Roof, with Select.
+    pub(super) fn search_roof(&mut self, ctx: &egui::Context) {
+        match self.floor_plan_editing() {
+            Some(plan) => self.add_plan_roof(plan),
+            None => {
+                self.insert_floor_plan();
+                self.viewport.plan.stop();
+                self.viewport.plan.tool = PlanTool::Select;
+            }
+        }
+        super::floor_plan_panel::show_step_with(
+            ctx,
+            super::floor_plan_panel::Step::Roof,
+            self.selected,
+            self.viewport.plan.tool,
+        );
+    }
+
     /// Insert > Floor Plan: an empty plan on what the view looks at, its
     /// floors lifted a step off the ground ([`GROUND_LIFT`]) so the ground
     /// doesn't flicker through them, selected, with the Wall tool picked so

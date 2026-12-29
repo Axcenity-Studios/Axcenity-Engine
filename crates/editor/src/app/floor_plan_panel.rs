@@ -228,6 +228,22 @@ pub(crate) fn shown_step(ctx: &egui::Context) -> Step {
         .step
 }
 
+/// Shows `step` and takes `selected` and `tool` as already seen, so a
+/// plan just inserted (its selection and tool new) doesn't take it back to
+/// the step they'd show: what search's Roof does.
+pub(crate) fn show_step_with(
+    ctx: &egui::Context,
+    step: Step,
+    selected: Option<InstanceId>,
+    tool: PlanTool,
+) {
+    ctx.data_mut(|d| {
+        let state = d.get_temp_mut_or_default::<StepState>(step_id());
+        state.step = step;
+        state.seen = Some((selected, tool));
+    });
+}
+
 /// Shows `step`, as clicking it does.
 pub(crate) fn show_step(ctx: &egui::Context, step: Step) {
     ctx.data_mut(|d| {
@@ -363,7 +379,7 @@ impl EditorApp {
             .unwrap_or_default();
         let mut asks = Asks::default();
         super::scene_pill::scene_pill(ctx, scene, "floor plan", |ui| {
-            step_chips(ui, step, &done);
+            step_chips(ui, step, &done, scene.width() >= NAMED_STEPS_FROM);
             super::scene_pill::divider(ui);
             self.step_tools(ui, plan, step, roof.as_ref(), &mut asks);
         });
@@ -1195,19 +1211,27 @@ fn grid_text(units: f64) -> String {
     }
 }
 
-/// The steps in the floor plan's pill: a chip each with its number and
-/// icon, and a tick once the plan has something from it (its name on
-/// hover, and over the menu's settings), the shown one lit.
-fn step_chips(ui: &mut egui::Ui, shown: Step, done: &[Step]) {
+/// The Scene View is this wide, in points, before every step in the pill
+/// says its name; narrower, only the shown one does (the rest on hover).
+pub(super) const NAMED_STEPS_FROM: f32 = 1250.0;
+
+/// The steps in the floor plan's pill: a chip each with its number, icon
+/// and name (`named`, else only the shown one's), and a tick once the plan
+/// has something from it, the shown one lit. Its tools on hover.
+fn step_chips(ui: &mut egui::Ui, shown: Step, done: &[Step], named: bool) {
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 2.0;
         for step in Step::ALL {
             let check = if done.contains(&step) {
-                icons::CHECK
+                format!(" {}", icons::CHECK)
             } else {
-                ""
+                String::new()
             };
-            let label = format!("{} {}{check}", step.number(), step.icon());
+            let label = if named || step == shown {
+                format!("{} {} {}{check}", step.number(), step.icon(), step.label())
+            } else {
+                format!("{} {}{check}", step.number(), step.icon())
+            };
             if crate::widgets::chip(ui, &label, step == shown)
                 .tip(format!(
                     "{}. {}: {}",
