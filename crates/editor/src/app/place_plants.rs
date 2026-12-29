@@ -56,7 +56,7 @@ pub(in crate::app) fn section_of(preset: Preset) -> &'static str {
         | Preset::SeaGrape
         | Preset::Banksia => tr_key("Shrubs"),
         Preset::CoconutPalm | Preset::FanPalm | Preset::TreeFern | Preset::JoshuaTree => {
-            tr_key("Palms and desert plants")
+            tr_key("Palms and desert")
         }
         _ => tr_key("Trees"),
     }

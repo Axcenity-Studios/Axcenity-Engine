@@ -132,13 +132,16 @@ fn debris_piece(name: &str, assets: &Assets) -> Found {
         // Kept in `assets` under a model name of its own, so the part
         // showing it draws it.
         Ok(model) => {
-            let path = format!(":runtime/place-debris-picture/{name}.glb");
+            let path = format!("{DEBRIS_PICTURE}{name}.glb");
             let model = assets.insert(&path, model);
             Found::Ready(Subject::Model(path, model))
         }
         Err(err) => Found::Failed(err),
     }
 }
+
+/// Where a Rocks and wood picture's model is kept in memory.
+const DEBRIS_PICTURE: &str = ":runtime/place-debris-picture/";
 
 /// An asset alone in a world of its own.
 pub enum Subject {
@@ -166,7 +169,10 @@ impl Subject {
         let street = matches!(self, Subject::Made(..));
         let (yaw, pitch) = ObjectViewer::START_TURN;
         viewer.set_start_turn(street.then_some((yaw + 180.0, pitch)));
-        viewer.set_bright(street);
+        // A rock or log under brighter light too, so its shaded sides
+        // don't go black at tile size.
+        let debris = matches!(self, Subject::Model(path, _) if path.starts_with(DEBRIS_PICTURE));
+        viewer.set_bright(street || debris);
         match self {
             Subject::Instances(world, id) | Subject::Made(world, id, _) => {
                 viewer.show_instance(world, *id)
@@ -201,6 +207,16 @@ impl Subject {
                 low: low.with_x(center.x - half),
                 high: high.with_x(center.x + half),
                 turn: Some((180.0, 6.0)),
+            });
+        }
+        if piece.as_str() == "StreetLightCobraHeadPlate" {
+            // Its foot (at the origin), so it shows the bare base plate
+            // and its bolts the plain cobra-head has a cover over.
+            let half = 1.6;
+            return Some(PictureView {
+                low: Vec3::new(-half, low.y, -half),
+                high: Vec3::new(half, low.y + half * 2.0, half),
+                turn: None,
             });
         }
         let tall = !fixture.points.is_empty()

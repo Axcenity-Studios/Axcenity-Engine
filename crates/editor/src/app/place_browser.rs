@@ -98,6 +98,17 @@ impl Category {
         }
         sections
     }
+
+    /// The sections the side list shows under it while it's open: none
+    /// for a group of one (Vehicles), whose name says it all.
+    pub(in crate::app) fn listed_sections(self) -> Vec<&'static str> {
+        let sections = self.sections();
+        if sections.len() > 1 {
+            sections
+        } else {
+            Vec::new()
+        }
+    }
 }
 
 /// What the grid shows.
@@ -267,7 +278,7 @@ pub(in crate::app) fn items() -> impl Iterator<Item = Item> {
     let plants = [
         tr_key("Trees"),
         tr_key("Shrubs"),
-        tr_key("Palms and desert plants"),
+        tr_key("Palms and desert"),
     ]
     .into_iter()
     .flat_map(|section| {
@@ -804,7 +815,12 @@ impl EditorApp {
                 if indent {
                     ui.add_space(12.0);
                 }
-                if ui.selectable_label(picked, label).clicked() {
+                // A long name (other languages run longer) wraps inside
+                // the list rather than running into the tiles.
+                if ui
+                    .add(egui::Button::selectable(picked, label).wrap())
+                    .clicked()
+                {
                     self.place.shelf = shelf;
                     self.place.search.clear();
                 }
@@ -816,7 +832,7 @@ impl EditorApp {
             ui.add_space(4.0);
             row(ui, Shelf::Category(category), category.label(), false);
             if open == Some(category) {
-                for section in category.sections() {
+                for section in category.listed_sections() {
                     row(ui, Shelf::Section(section), tr(section), true);
                 }
             }
@@ -1037,6 +1053,26 @@ impl EditorApp {
                     palette.text_weak,
                 );
             }
+        }
+        // A Rocks and wood piece's usual size on its picture: framed to
+        // fit, a pebble would look as big as a boulder.
+        if let Some(kind) = super::place_debris::kind_of(item.piece) {
+            let square = egui::Rect::from_center_size(
+                frame.center(),
+                egui::Vec2::splat(frame.width().min(frame.height())),
+            );
+            let galley = painter.layout_no_wrap(
+                super::place_debris::size_label(kind),
+                egui::FontId::proportional(theme::type_scale::SMALL),
+                egui::Color32::WHITE,
+            );
+            let pad = egui::vec2(4.0, 1.0);
+            let badge = egui::Rect::from_min_size(
+                square.right_bottom() - galley.size() - pad * 2.0 - egui::vec2(3.0, 3.0),
+                galley.size() + pad * 2.0,
+            );
+            painter.rect_filled(badge, 3.0, egui::Color32::from_black_alpha(150));
+            painter.galley(badge.min + pad, galley, egui::Color32::WHITE);
         }
         let text = egui::Rect::from_min_max(
             egui::pos2(rect.min.x + 4.0, frame.max.y + 2.0),

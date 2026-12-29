@@ -944,7 +944,7 @@ fn a_plants_tile_stands_a_tree_of_its_species_where_clicked() {
             .iter()
             .map(|(section, _)| section.as_str())
             .collect::<Vec<_>>(),
-        ["Trees", "Shrubs", "Palms and desert plants"]
+        ["Trees", "Shrubs", "Palms and desert"]
     );
     let listed: usize = shown.iter().map(|(_, items)| items.len()).sum();
     assert_eq!(listed, Preset::ALL.len(), "every species once");
@@ -986,4 +986,27 @@ fn a_plants_tile_stands_a_tree_of_its_species_where_clicked() {
         (at.y - size.y / 2.0).abs() < 1e-3,
         "standing on the floor: {at:?}"
     );
+}
+
+#[test]
+fn the_side_list_lists_sections_only_for_a_group_of_more_than_one() {
+    assert!(Category::Vehicles.listed_sections().is_empty());
+    assert_eq!(
+        Category::Plants.listed_sections(),
+        ["Trees", "Shrubs", "Palms and desert"]
+    );
+    assert_eq!(Category::Debris.listed_sections(), ["Rocks", "Wood"]);
+}
+
+#[test]
+fn a_rocks_and_wood_badge_gives_each_kinds_size() {
+    use axcenity_procedural::debris::Kind;
+    let size = |kind| {
+        axcenity_editor_kit::lengths::showing(axcenity_core::units::LengthUnit::Metres, || {
+            super::super::place_debris::size_label(kind)
+        })
+    };
+    assert_eq!(size(Kind::Boulder), "1.8 m");
+    assert_eq!(size(Kind::Rock), "0.7 m");
+    assert_eq!(size(Kind::Pebble), "0.1 m");
 }

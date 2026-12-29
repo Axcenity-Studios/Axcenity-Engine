@@ -278,8 +278,14 @@ fn cache_file(cache: &Path, (root, path): &Key) -> Option<PathBuf> {
         // A street kit piece: what it's made of, so a piece made
         // differently in a newer engine is drawn again.
         let fixture = axcenity_procedural::street_kit::make(piece)?;
+        // The cobra-head on its plate is framed at its foot.
+        let foot = if piece == "StreetLightCobraHeadPlate" {
+            ", at its foot"
+        } else {
+            ""
+        };
         format!(
-            "street piece, from the front\n{piece}\n{}",
+            "street piece, from the front{foot}\n{piece}\n{}",
             piece_summary(&fixture)
         )
     } else if let Some(name) = path.strip_prefix(look::VEHICLE) {
@@ -301,7 +307,10 @@ fn cache_file(cache: &Path, (root, path): &Key) -> Option<PathBuf> {
             kind,
             axcenity_procedural::debris::Environment::Forest,
         );
-        format!("debris, with its maps\n{name}\n{}", recipe.to_json())
+        format!(
+            "debris, with its maps, bright\n{name}\n{}",
+            recipe.to_json()
+        )
     } else if root.as_os_str().is_empty() {
         // A built-in prop: its parts are the picture.
         let prop = PROPS.iter().find(|prop| prop.name == path)?;
