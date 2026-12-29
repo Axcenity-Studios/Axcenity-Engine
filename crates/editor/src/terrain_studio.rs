@@ -734,7 +734,10 @@ impl TerrainStudio {
                         }
                         // The Plants and Water steps' own buttons are
                         // below.
-                        None if matches!(tab, StudioTab::Plants | StudioTab::Water) => {}
+                        None if matches!(
+                            tab,
+                            StudioTab::Ground | StudioTab::Plants | StudioTab::Water
+                        ) => {}
                         None => {
                             hint(ui, tab.pick_hint());
                             hint(
@@ -752,6 +755,9 @@ impl TerrainStudio {
                         StudioTab::Ground => {
                             let painting =
                                 matches!(self.tool, Some(TerrainTool::Paint | TerrainTool::Auto));
+                            if self.tool.is_none() {
+                                self.paint_ground_card(ui);
+                            }
                             self.layers_section(ui, cx, terrain, painting, &mut actions);
                             self.view_section(ui);
                         }
@@ -1318,6 +1324,46 @@ impl TerrainStudio {
         });
     }
 
+    /// The Ground step's two ways to paint, as the Plants and Water steps
+    /// have their own buttons in the panel (coordinator 17:10Z: not a hint
+    /// that sends people to the bar).
+    fn paint_ground_card(&mut self, ui: &mut egui::Ui) {
+        let palette = theme::palette(ui.ctx());
+        let mut picked = None;
+        card(ui, |ui| {
+            ui.label(
+                egui::RichText::new(tr("Paint the ground"))
+                    .family(theme::medium_family())
+                    .color(palette.text_strong),
+            );
+            for (tool, label) in [
+                (TerrainTool::Paint, tr("Paint by hand")),
+                (
+                    TerrainTool::Auto,
+                    tr("Paint automatically by slope and height"),
+                ),
+            ] {
+                to_edge(ui, |ui| {
+                    if ui
+                        .add(widgets::button(
+                            Role::Secondary,
+                            Some(tool.icon()),
+                            label,
+                            &palette,
+                        ))
+                        .on_hover_text(tool.hint())
+                        .clicked()
+                    {
+                        picked = Some(tool);
+                    }
+                });
+            }
+        });
+        if picked.is_some() {
+            self.pick(picked);
+        }
+    }
+
     /// Whether `terrain` is flat, with no shape yet (looked at again every
     /// half second, as a big terrain has millions of samples).
     fn is_flat(&mut self, cx: &StudioContext, terrain: InstanceId) -> bool {
@@ -1365,7 +1411,9 @@ const ROOMY: f32 = 600.0;
 /// label in a form's value column wraps there rather than running off it
 /// (a form's columns can be wider than the panel).
 pub(crate) fn to_edge<R>(ui: &mut egui::Ui, body: impl FnOnce(&mut egui::Ui) -> R) -> R {
-    let room = ui.clip_rect().right() - ui.cursor().left();
+    // Never wider than it already is: in a card, widening it would push
+    // the card's frame past the panel and every row under it with it.
+    let room = ui.clip_rect().right().min(ui.max_rect().right()) - ui.cursor().left();
     ui.scope(|ui| {
         if room.is_finite() && room > 40.0 {
             ui.set_max_width(room);
