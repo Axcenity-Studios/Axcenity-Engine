@@ -94,18 +94,38 @@ impl Viewport {
         plain: bool,
         empty: bool,
     ) -> (bool, Option<BoxSelected>) {
-        let (pressed, down, pointer, origin, modifiers, escape) = ui.input(|input| {
-            (
-                input.pointer.primary_pressed(),
-                input.pointer.primary_down(),
-                input.pointer.latest_pos(),
-                input.pointer.press_origin(),
-                input.modifiers,
-                input.key_pressed(egui::Key::Escape),
-            )
-        });
+        let (pressed, down, other, pointer, origin, modifiers, escape, focused) =
+            ui.input(|input| {
+                let pointer = &input.pointer;
+                (
+                    pointer.primary_pressed(),
+                    pointer.primary_down(),
+                    // The right or middle button, to look or pan.
+                    pointer.secondary_down()
+                        || pointer.middle_down()
+                        || pointer.button_pressed(egui::PointerButton::Secondary)
+                        || pointer.button_pressed(egui::PointerButton::Middle),
+                    pointer.latest_pos(),
+                    pointer.press_origin(),
+                    input.modifiers,
+                    input.key_pressed(egui::Key::Escape),
+                    input.focused,
+                )
+            });
+        // Paul (2026-12-29): the first right-drag after a project loaded drew
+        // a box. egui still thought the left button was down (its let-go was
+        // lost while another window had the focus), and to egui a drag that
+        // starts while it's down is the left button's. So a box follows only
+        // a left press the view saw, as grabbing does (`track_left_press`).
+        if pressed && !other {
+            self.box_left_press = true;
+        }
+        if !down || !focused || other {
+            self.box_left_press = false;
+        }
         if self.box_drag.is_none()
             && pressed
+            && !other
             && starts_box(modifiers)
             && response.contains_pointer()
             && let Some(from) = origin.or(pointer)
@@ -119,6 +139,7 @@ impl Viewport {
             && plain
             && !modifiers.alt
             && !self.box_press_taken
+            && self.box_left_press
             && response.drag_started_by(egui::PointerButton::Primary)
             && let Some(from) = origin
             && (self.box_mode || empty)
@@ -129,8 +150,10 @@ impl Viewport {
             self.box_preview = None;
             return (false, None);
         };
-        // Escape lets go without selecting anything.
-        if escape {
+        // Escape lets go without selecting anything, and so does the right
+        // or middle button going down or the window losing the focus (where
+        // the left button's let-go could be lost).
+        if escape || other || !focused {
             self.box_drag = None;
             self.box_preview = None;
             return (true, None);
@@ -164,6 +187,12 @@ impl Viewport {
         let drag = self.box_drag?;
         let to = ui.input(|input| input.pointer.latest_pos())?;
         Some(egui::Rect::from_two_pos(drag.from, to))
+    }
+
+    /// Whether a selection box is being drawn (or lit up).
+    #[cfg(test)]
+    pub fn boxing(&self) -> bool {
+        self.box_drag.is_some() || self.box_preview.is_some()
     }
 
     /// What a box over the Scene View's `rect` from `from` to `to` (both

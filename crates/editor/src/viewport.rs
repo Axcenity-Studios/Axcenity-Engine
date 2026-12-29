@@ -1166,6 +1166,11 @@ pub struct Viewport {
     /// tool) took the left button when it went down, so dragging on from
     /// there isn't a box.
     box_press_taken: bool,
+    /// The left button went down over the view (a press egui reported) and
+    /// nothing has ended it since, as [`Self::left_press`] for grabbing:
+    /// only such a press starts a plain box, never a left button egui
+    /// thinks is still down because its let-go was lost.
+    box_left_press: bool,
     /// The Scene View bar's Box Select: with the Select tool, any plain
     /// drag draws a box, even one that starts on a part.
     pub box_mode: bool,
@@ -1345,6 +1350,7 @@ impl Viewport {
             box_drag: None,
             box_preview: None,
             box_press_taken: false,
+            box_left_press: false,
             box_mode: false,
             box_filter: box_filter::BoxFilter::default(),
             // What's dragged into water while editing isn't a dive (AP1e).

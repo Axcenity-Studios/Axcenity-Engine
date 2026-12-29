@@ -294,10 +294,13 @@ fn placeless(what: Insertable) -> bool {
         | Insertable::Effect
         | Insertable::Inventory
         | Insertable::ItemContainer
+        | Insertable::Fighter
         // The screen's UI, drawn over the game, not in the world.
         | Insertable::HealthBar
         // How InteractPrompts look on screen: a style, not a thing.
         | Insertable::PromptStyle
+        // A line stands where its stops are, and a new one has none yet.
+        | Insertable::TransitLine
     ) || Insertable::UI.contains(&what)
 }
 
@@ -500,4 +503,122 @@ fn a_ctrl_box_takes_away_and_a_shift_box_adds() {
         mode: BoxMode::Replace,
     });
     assert_eq!(app.selection, vec![c]);
+}
+
+/// The editor's whole frame, drawn with a GPU so the Scene View shows.
+type Show<'a> = dyn FnMut(&mut egui::Ui, &eframe::egui_wgpu::RenderState) + 'a;
+
+fn editor_frame(
+    recorder: &mut crate::snapshot::Recorder,
+    show: &mut Show,
+    events: Vec<egui::Event>,
+) {
+    recorder.frame(events, &mut |ui, render_state| show(ui, render_state));
+}
+
+/// Opens `name` from the samples in the background, the way the start
+/// screen or File > Open does. The left press that opened it is let go
+/// in another window (the folder picker, say), so egui never sees it
+/// come up and still thinks the left button is down.
+fn open_losing_the_left_buttons_let_go(
+    app: &std::cell::RefCell<EditorApp>,
+    recorder: &mut crate::snapshot::Recorder,
+    show: &mut Show,
+    name: &str,
+) {
+    let at = egui::pos2(640.0, 360.0);
+    editor_frame(recorder, show, vec![egui::Event::PointerMoved(at)]);
+    let press = egui::Event::PointerButton {
+        pos: at,
+        button: egui::PointerButton::Primary,
+        pressed: true,
+        modifiers: egui::Modifiers::NONE,
+    };
+    editor_frame(recorder, show, vec![press]);
+    {
+        let ctx = recorder.ctx().clone();
+        app.borrow_mut()
+            .begin_open(&ctx, &super::tests::example(name));
+    }
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(900);
+    loop {
+        // Until it's open and the Scene View's shaders are set up.
+        let setting_up = recorder
+            .texts()
+            .iter()
+            .any(|drawn| drawn.text.starts_with("Setting up the Scene View"));
+        let waiting = setting_up || {
+            let app = app.borrow();
+            app.loading.is_some() || app.cover_until.is_some()
+        };
+        if !waiting {
+            break;
+        }
+        assert!(std::time::Instant::now() < deadline, "{name} never opened");
+        editor_frame(recorder, show, Vec::new());
+        std::thread::sleep(std::time::Duration::from_millis(2));
+    }
+    assert!(
+        recorder.ctx().input(|input| input.pointer.primary_down()),
+        "egui still thinks the left button is down"
+    );
+}
+
+/// A right-drag over empty sky in the Scene View, from near its top left:
+/// it looks around and never draws a box.
+fn right_drag_draws_no_box(
+    app: &std::cell::RefCell<EditorApp>,
+    recorder: &mut crate::snapshot::Recorder,
+    show: &mut Show,
+) {
+    let rect = app.borrow().viewport.last_rect();
+    assert!(rect.is_positive(), "the Scene View is drawn");
+    let start = rect.left_top() + egui::vec2(60.0, 60.0);
+    let button = |pos, pressed| egui::Event::PointerButton {
+        pos,
+        button: egui::PointerButton::Secondary,
+        pressed,
+        modifiers: egui::Modifiers::NONE,
+    };
+    editor_frame(recorder, show, vec![egui::Event::PointerMoved(start)]);
+    editor_frame(recorder, show, vec![button(start, true)]);
+    for step in [20.0, 60.0, 120.0] {
+        let at = start + egui::vec2(step, step * 0.5);
+        editor_frame(recorder, show, vec![egui::Event::PointerMoved(at)]);
+        assert!(!app.borrow().viewport.boxing(), "a right-drag drew a box");
+    }
+    let end = start + egui::vec2(120.0, 60.0);
+    editor_frame(recorder, show, vec![button(end, false)]);
+    let after = end + egui::vec2(30.0, 30.0);
+    editor_frame(recorder, show, vec![egui::Event::PointerMoved(after)]);
+    assert!(
+        !app.borrow().viewport.boxing(),
+        "a box stayed after the right-drag"
+    );
+}
+
+/// Paul (2026-12-29): "when I right click in the editor for the first time
+/// when a project loads it starts in box select mode where I have to left
+/// click to have it removed". After opening a project and after switching
+/// to another, with Box Select off and on. Needs a GPU (lavapipe will do)
+/// for the Scene View to draw.
+#[test]
+fn the_first_right_click_after_a_project_opens_or_another_one_does_draws_no_box() {
+    for box_mode in [false, true] {
+        let Some(mut recorder) = crate::snapshot::Recorder::new(view().size()) else {
+            eprintln!("skipped: no graphics adapter");
+            return;
+        };
+        let app = std::cell::RefCell::new(EditorApp::new(None));
+        app.borrow_mut().viewport.box_mode = box_mode;
+        let mut show = |ui: &mut egui::Ui, render_state: &eframe::egui_wgpu::RenderState| {
+            app.borrow_mut().frame(ui, Some(render_state));
+        };
+        open_losing_the_left_buttons_let_go(&app, &mut recorder, &mut show, "touched");
+        right_drag_draws_no_box(&app, &mut recorder, &mut show);
+        // Switching to another project.
+        open_losing_the_left_buttons_let_go(&app, &mut recorder, &mut show, "part");
+        assert_eq!(app.borrow().title(), "Hello Part - Axcenity Editor");
+        right_drag_draws_no_box(&app, &mut recorder, &mut show);
+    }
 }
