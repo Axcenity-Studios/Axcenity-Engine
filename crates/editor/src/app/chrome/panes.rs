@@ -223,12 +223,11 @@ impl EditorApp {
                     .filter(|_| editing)
                     .map(|action| (shown.climate, action));
                 if editing {
-                    weather_action = crate::weather_inspector::show(
+                    weather_action = crate::weather_inspector::show_scene(
                         ui,
                         world,
                         &mut self.weather_ui,
                         project_root.as_deref(),
-                        true,
                     );
                     environment_action = crate::environment_presets::show(
                         ui,
