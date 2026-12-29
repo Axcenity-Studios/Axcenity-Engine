@@ -738,13 +738,60 @@ fn pad_frame(crossing: &Crossing) -> (f64, f64, f64, f64) {
     (crossing.along + lean * out, out, sin, cos)
 }
 
-/// How far a pad at `crossing` reaches each way along its curb, as it
+/// Where the pad facing `crossing` on `round` (the curb's face, flat, the
+/// block on its right) lies seen from above: the middle of its front, the
+/// way across it and the way back from it.
+fn pad_place(round: &[DVec3], crossing: &Crossing) -> (DVec2, DVec2, DVec2) {
+    let (middle, out, sin, cos) = pad_frame(crossing);
+    let (p, way) = at_along(round, middle);
+    let (way, right) = (DVec2::new(way.x, way.z), DVec2::new(-way.z, way.x));
+    (
+        DVec2::new(p.x, p.z) + right * out,
+        way * cos - right * sin,
+        way * sin + right * cos,
+    )
+}
+
+/// The corners of the pad facing `crossing` on `round` seen from above,
+/// at its full depth, in order round it.
+fn pad_corners(round: &[DVec3], crossing: &Crossing) -> [DVec2; 4] {
+    let (front, across, back) = pad_place(round, crossing);
+    let half = PAD_WIDE / 2.0;
+    [
+        front - across * half,
+        front + across * half,
+        front + across * half + back * PAD_DEPTH,
+        front - across * half + back * PAD_DEPTH,
+    ]
+}
+
+/// How far a pad at `crossing` on `round` reaches each way along it, as it
 /// turns to face its crosswalk.
-fn pad_reach(crossing: &Crossing) -> (f64, f64) {
-    let (middle, _, sin, cos) = pad_frame(crossing);
-    let half = PAD_WIDE / 2.0 * cos;
-    let back = PAD_DEPTH * sin;
-    (middle - half + back.min(0.0), middle + half + back.max(0.0))
+fn pad_reach(round: &[DVec3], crossing: &Crossing) -> (f64, f64) {
+    pad_corners(round, crossing)
+        .iter()
+        .map(|&corner| on_curb(round, corner).0)
+        .fold((f64::MAX, f64::MIN), |(lo, hi), along| {
+            (lo.min(along), hi.max(along))
+        })
+}
+
+/// Whether two pads seen from above (`a`, `b`, each convex) stand at
+/// least `gap` apart: some side of one has the other wholly that far
+/// beyond it.
+fn apart(a: &[DVec2; 4], b: &[DVec2; 4], gap: f64) -> bool {
+    let beyond = |from: &[DVec2; 4], to: &[DVec2; 4]| {
+        (0..4).any(|i| {
+            let edge = from[(i + 1) % 4] - from[i];
+            let out = DVec2::new(edge.y, -edge.x).normalize_or_zero();
+            let inside = from.iter().map(|p| p.dot(out)).fold(f64::MIN, f64::max);
+            to.iter().map(|p| p.dot(out)).fold(f64::MAX, f64::min) >= inside + gap || {
+                let inside = from.iter().map(|p| p.dot(out)).fold(f64::MAX, f64::min);
+                to.iter().map(|p| p.dot(out)).fold(f64::MIN, f64::max) <= inside - gap
+            }
+        })
+    };
+    beyond(a, b) || beyond(b, a)
 }
 
 /// A ramp on a curb `length` long down to `crossings` (the first the one
@@ -753,7 +800,8 @@ fn pad_reach(crossing: &Crossing) -> (f64, f64) {
 /// meet, the whole moved along to leave `margin` units of curb each side
 /// and its flares shortened (to half at least) where it needs the room.
 /// `None` where the curb is too short.
-pub(crate) fn ramp_on(length: f64, crossings: &[Crossing], margin: f64) -> Option<Ramp> {
+pub(crate) fn ramp_on(round: &[DVec3], crossings: &[Crossing], margin: f64) -> Option<Ramp> {
+    let length: f64 = round.windows(2).map(|p| flat(p[0], p[1])).sum();
     let mut crossings: Vec<Crossing> = if crossings.is_empty() {
         vec![Crossing {
             along: length / 2.0,
@@ -764,16 +812,25 @@ pub(crate) fn ramp_on(length: f64, crossings: &[Crossing], margin: f64) -> Optio
     };
     let first = crossings[0];
     crossings.sort_by(|a, b| a.along.total_cmp(&b.along));
+    // Two pads that would meet, or come nearer than `PAD_GAP` anywhere,
+    // are moved apart along the curb (seen from above: round a corner's
+    // arc their backs come closer than their fronts).
     for i in 1..crossings.len() {
-        let over = pad_reach(&crossings[i - 1]).1 + PAD_GAP - pad_reach(&crossings[i]).0;
-        if over > 0.0 {
-            crossings[i - 1].along -= over / 2.0;
-            crossings[i].along += over / 2.0;
+        for _ in 0..200 {
+            let (a, b) = (
+                pad_corners(round, &crossings[i - 1]),
+                pad_corners(round, &crossings[i]),
+            );
+            if apart(&a, &b, PAD_GAP) {
+                break;
+            }
+            crossings[i - 1].along -= 0.05;
+            crossings[i].along += 0.05;
         }
     }
     let (mut lo, mut hi) = (f64::MAX, f64::MIN);
     for crossing in &crossings {
-        let (left, right) = pad_reach(crossing);
+        let (left, right) = pad_reach(round, crossing);
         lo = lo.min(left - 0.1).min(crossing.along - RAMP_WIDTH / 2.0);
         hi = hi.max(right + 0.1).max(crossing.along + RAMP_WIDTH / 2.0);
     }
@@ -783,7 +840,7 @@ pub(crate) fn ramp_on(length: f64, crossings: &[Crossing], margin: f64) -> Optio
     } else if room >= RAMP_FLARE {
         room / 2.0
     } else if crossings.len() > 1 {
-        return ramp_on(length, &[first], margin);
+        return ramp_on(round, &[first], margin);
     } else {
         return None;
     };
@@ -965,18 +1022,14 @@ pub(crate) fn corner_ramp(
 fn tactile_pad(round: &[DVec3], crossing: &Crossing, lip: f64, curb_top: f64, run: f64) -> Body {
     let cw = f64::from(CURB_WIDTH);
     let surface = |x: f64| lip + (curb_top - lip) * ((x - cw) / run).clamp(0.0, 1.0);
-    let (middle, out, sin, cos) = pad_frame(crossing);
+    let (_, out, sin, cos) = pad_frame(crossing);
     let half = PAD_WIDE / 2.0;
     let depth = PAD_DEPTH.min((cw + run - 0.1 - out - half * sin.abs()) / cos);
     if depth <= 0.1 {
         return Body::default();
     }
-    let (p, way) = at_along(round, middle);
-    let right = right_of(way);
-    let front = DVec2::new(p.x, p.z) + DVec2::new(right.x, right.z) * out;
     // Across the pad (its front's way) and back from it, square to it.
-    let across = DVec2::new(way.x, way.z) * cos - DVec2::new(right.x, right.z) * sin;
-    let back = DVec2::new(way.x, way.z) * sin + DVec2::new(right.x, right.z) * cos;
+    let (front, across, back) = pad_place(round, crossing);
     // A point of it, `a` across from its front's middle and `b` back,
     // `y` over the ramp's surface there.
     let at = |a: f64, b: f64, y: f64| {
@@ -1632,4 +1685,55 @@ pub(crate) fn less(runs: &[(f64, f64)], holes: &[(f64, f64)]) -> Vec<(f64, f64)>
         }
     }
     out
+}
+
+#[cfg(test)]
+mod pad_tests {
+    use super::*;
+
+    #[test]
+    fn two_pads_round_a_corner_are_rectangles_square_to_their_crosswalks_with_a_gap() {
+        // A corner's curb: a quarter circle of 12 units, the block inside it.
+        let round: Vec<DVec3> = (0..=48)
+            .map(|k| {
+                let t = std::f64::consts::FRAC_PI_2 * f64::from(k) / 48.0;
+                DVec3::new(12.0 * t.cos(), 0.0, 12.0 * t.sin())
+            })
+            .collect();
+        // Leaning towards each other, as two crosswalks' ends round a
+        // corner do, and square to it.
+        for lean in [0.8, 0.0] {
+            let crossings = [
+                Crossing { along: 7.0, lean },
+                Crossing {
+                    along: 11.0,
+                    lean: -lean,
+                },
+            ];
+            let ramp = ramp_on(&round, &crossings, 1.0).expect("a ramp");
+            assert_eq!(ramp.crossings.len(), 2, "{lean}");
+            let pads: Vec<_> = ramp
+                .crossings
+                .iter()
+                .map(|c| pad_corners(&round, c))
+                .collect();
+            assert!(
+                apart(&pads[0], &pads[1], PAD_GAP - 1e-6),
+                "{lean}: {pads:?}"
+            );
+            for (pad, crossing) in pads.iter().zip(&ramp.crossings) {
+                for i in 0..4 {
+                    let (a, b) = (pad[(i + 1) % 4] - pad[i], pad[(i + 3) % 4] - pad[i]);
+                    assert!(a.normalize().dot(b.normalize()).abs() < 1e-9, "{pad:?}");
+                }
+                // Its sides run the way its crosswalk does, `lean` off
+                // square to the curb at its middle.
+                let (_, way) = at_along(&round, crossing.along);
+                let (way, right) = (DVec2::new(way.x, way.z), DVec2::new(-way.z, way.x));
+                let side = (pad[3] - pad[0]).normalize();
+                let into = (right + way * crossing.lean).normalize();
+                assert!(side.dot(into) > 0.98, "{lean}: {side} {into}");
+            }
+        }
+    }
 }

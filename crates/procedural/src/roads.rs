@@ -1192,7 +1192,7 @@ fn corner_pieces(
                 && path.curb_ramps
                 && major.curb_ramps
                 && (!crosswalked || !crossings.is_empty()))
-            .then(|| streetscape::ramp_on(arc_length, &crossings, 1.0))
+            .then(|| streetscape::ramp_on(&round, &crossings, 1.0))
             .flatten();
             let arcs = match ramp {
                 Some(ref ramp) => vec![
