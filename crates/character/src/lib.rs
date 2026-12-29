@@ -426,6 +426,8 @@ struct Body {
     feet_y: f32,
     height: f32,
     radius: f32,
+    /// Half the box's width (X) and depth (Z); `radius` is the larger.
+    half: [f32; 2],
     /// True when `parts[0]` is a root part that alone is the body's box
     /// (`root_part`); a crouch then squashes only it.
     rooted: bool,
@@ -1921,6 +1923,7 @@ impl Body {
             feet_y: min.y,
             height: (max.y - min.y).max(0.5),
             radius: ((max.x - min.x).max(max.z - min.z) * 0.5).max(0.25),
+            half: [(max.x - min.x) * 0.5, (max.z - min.z) * 0.5],
             rooted: root.is_some(),
         })
     }
