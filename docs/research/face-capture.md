@@ -41,7 +41,7 @@ https://claude.ai/artifact/FwArKJiATDotGDAjAfhrmt (stages C1 to C5 below).
 | C3 | Editor: Face source in the Mocap view, camera, live preview, calibration prompts, record `.facetake`, bake to clips | Built (camera untested on hardware until C5) |
 | C3b | A playing face take holds the parts it moves (`FaceState::captured`), and the face's life and speech step aside for them | Built |
 | C4 | iPhone depth camera through Live Link Face's network stream: the Face camera's iPhone source, takes and clips as the webcam's | Built (no phone tried yet; a side-by-side compare tool waits for C5) |
-| C5 | Paul's check on the Fedora PC: webcam, Pixel as USB webcam, iPhone; webcam against depth on the same Live Link Face video | |
+| C5 | Paul's check on the Fedora PC: webcam, Pixel as USB webcam, iPhone; webcam against depth on the same Live Link Face video | Not yet run: the Face camera panel says so in a warning line until it is |
 
 ## C1 measurements (2026-12-24, cloud, one 2.1 GHz Xeon core)
 

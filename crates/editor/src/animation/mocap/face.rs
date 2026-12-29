@@ -1045,6 +1045,16 @@ impl FaceMocap {
     fn camera_section(&mut self, ui: &mut egui::Ui, output: &mut Output) {
         let palette = theme::palette(ui.ctx());
         ui.strong(format!("{} Face camera", icons::WEBCAM));
+        // Said plainly until a real webcam, a phone and an iPhone have been
+        // tried (face capture C5).
+        ui.colored_label(
+            palette.warning,
+            format!(
+                "{} {}",
+                icons::WARNING,
+                tr("Not tried with real cameras yet: face capture has only been checked on recorded videos and test data so far, so expect rough edges.")
+            ),
+        );
         ui.add_enabled_ui(!self.filming(), |ui| {
             ui.horizontal_wrapped(|ui| {
                 ui.selectable_value(&mut self.source, Source::Webcam, tr("Webcam"))

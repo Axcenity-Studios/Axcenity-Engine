@@ -13,7 +13,8 @@
     "Webcam": "Webcam",
     "iPhone": "iPhone",
     "iPhone depth camera": "iPhone-Tiefenkamera",
-    "not on a network": "nicht in einem Netzwerk"
+    "not on a network": "nicht in einem Netzwerk",
+    "Not tried with real cameras yet: face capture has only been checked on recorded videos and test data so far, so expect rough edges.": "Noch nicht mit echten Kameras ausprobiert: Die Gesichtserfassung wurde bisher nur mit aufgenommenen Videos und Testdaten geprüft, rechne also mit Ecken und Kanten."
   },
   "es": {
     "An iPhone with Face ID, through Epic's free Live Link Face app: reads the face in depth, so it's steadier and sees the tongue.": "Un iPhone con Face ID, mediante la app gratuita Live Link Face de Epic: lee la cara en profundidad, así que es más estable y ve la lengua.",
@@ -29,7 +30,8 @@
     "Webcam": "Webcam",
     "iPhone": "iPhone",
     "iPhone depth camera": "Cámara de profundidad del iPhone",
-    "not on a network": "sin red"
+    "not on a network": "sin red",
+    "Not tried with real cameras yet: face capture has only been checked on recorded videos and test data so far, so expect rough edges.": "Aún no probado con cámaras reales: la captura facial solo se ha comprobado con vídeos grabados y datos de prueba, así que puede tener fallos."
   },
   "fr": {
     "An iPhone with Face ID, through Epic's free Live Link Face app: reads the face in depth, so it's steadier and sees the tongue.": "Un iPhone avec Face ID, via l'app gratuite Live Link Face d'Epic : il lit le visage en profondeur, donc plus stable, et voit la langue.",
@@ -45,7 +47,8 @@
     "Webcam": "Webcam",
     "iPhone": "iPhone",
     "iPhone depth camera": "Caméra de profondeur de l'iPhone",
-    "not on a network": "pas sur un réseau"
+    "not on a network": "pas sur un réseau",
+    "Not tried with real cameras yet: face capture has only been checked on recorded videos and test data so far, so expect rough edges.": "Pas encore essayé avec de vraies caméras : la capture du visage n'a été vérifiée que sur des vidéos enregistrées et des données de test, attendez-vous à quelques défauts."
   },
   "it": {
     "An iPhone with Face ID, through Epic's free Live Link Face app: reads the face in depth, so it's steadier and sees the tongue.": "Un iPhone con Face ID, tramite l'app gratuita Live Link Face di Epic: legge il volto in profondità, quindi è più stabile e vede la lingua.",
@@ -61,7 +64,8 @@
     "Webcam": "Webcam",
     "iPhone": "iPhone",
     "iPhone depth camera": "Fotocamera di profondità dell'iPhone",
-    "not on a network": "non in rete"
+    "not on a network": "non in rete",
+    "Not tried with real cameras yet: face capture has only been checked on recorded videos and test data so far, so expect rough edges.": "Non ancora provato con fotocamere reali: la cattura del volto è stata verificata solo su video registrati e dati di prova, quindi aspettati qualche imperfezione."
   },
   "ja": {
     "An iPhone with Face ID, through Epic's free Live Link Face app: reads the face in depth, so it's steadier and sees the tongue.": "Face ID 付きの iPhone を、Epic の無料アプリ Live Link Face で使います。顔を立体的に読み取るので安定し、舌も認識します。",
@@ -77,7 +81,8 @@
     "Webcam": "ウェブカメラ",
     "iPhone": "iPhone",
     "iPhone depth camera": "iPhoneの深度カメラ",
-    "not on a network": "ネットワークに未接続"
+    "not on a network": "ネットワークに未接続",
+    "Not tried with real cameras yet: face capture has only been checked on recorded videos and test data so far, so expect rough edges.": "実際のカメラではまだ試していません。フェイスキャプチャは録画した動画とテストデータでしか確認していないため、粗い部分があるかもしれません。"
   },
   "ko": {
     "An iPhone with Face ID, through Epic's free Live Link Face app: reads the face in depth, so it's steadier and sees the tongue.": "Face ID가 있는 iPhone을 Epic의 무료 앱 Live Link Face로 사용합니다. 얼굴을 깊이로 읽어서 더 안정적이고 혀도 인식합니다.",
@@ -93,7 +98,8 @@
     "Webcam": "웹캠",
     "iPhone": "iPhone",
     "iPhone depth camera": "iPhone 깊이 카메라",
-    "not on a network": "네트워크에 연결되지 않음"
+    "not on a network": "네트워크에 연결되지 않음",
+    "Not tried with real cameras yet: face capture has only been checked on recorded videos and test data so far, so expect rough edges.": "아직 실제 카메라로 시험하지 않았습니다. 얼굴 캡처는 지금까지 녹화된 영상과 테스트 데이터로만 확인했으므로 다듬어지지 않은 부분이 있을 수 있습니다."
   },
   "pl": {
     "An iPhone with Face ID, through Epic's free Live Link Face app: reads the face in depth, so it's steadier and sees the tongue.": "iPhone z Face ID przez darmową aplikację Live Link Face od Epic: odczytuje twarz w głębi, więc jest stabilniejszy i widzi język.",
@@ -109,7 +115,8 @@
     "Webcam": "Kamera internetowa",
     "iPhone": "iPhone",
     "iPhone depth camera": "Kamera głębi iPhone'a",
-    "not on a network": "brak sieci"
+    "not on a network": "brak sieci",
+    "Not tried with real cameras yet: face capture has only been checked on recorded videos and test data so far, so expect rough edges.": "Jeszcze nie wypróbowano z prawdziwymi kamerami: przechwytywanie twarzy sprawdzono dotąd tylko na nagranych filmach i danych testowych, więc mogą zdarzyć się niedoróbki."
   },
   "pt-BR": {
     "An iPhone with Face ID, through Epic's free Live Link Face app: reads the face in depth, so it's steadier and sees the tongue.": "Um iPhone com Face ID, pelo app gratuito Live Link Face da Epic: lê o rosto em profundidade, então fica mais estável e vê a língua.",
@@ -125,7 +132,8 @@
     "Webcam": "Webcam",
     "iPhone": "iPhone",
     "iPhone depth camera": "Câmera de profundidade do iPhone",
-    "not on a network": "sem rede"
+    "not on a network": "sem rede",
+    "Not tried with real cameras yet: face capture has only been checked on recorded videos and test data so far, so expect rough edges.": "Ainda não testado com câmeras reais: a captura facial só foi verificada com vídeos gravados e dados de teste, então espere imperfeições."
   },
   "ru": {
     "An iPhone with Face ID, through Epic's free Live Link Face app: reads the face in depth, so it's steadier and sees the tongue.": "iPhone с Face ID через бесплатное приложение Epic Live Link Face: считывает лицо в глубину, поэтому стабильнее и видит язык.",
@@ -141,7 +149,8 @@
     "Webcam": "Веб-камера",
     "iPhone": "iPhone",
     "iPhone depth camera": "Камера глубины iPhone",
-    "not on a network": "нет сети"
+    "not on a network": "нет сети",
+    "Not tried with real cameras yet: face capture has only been checked on recorded videos and test data so far, so expect rough edges.": "Ещё не проверено на настоящих камерах: захват лица пока проверялся только на записанных видео и тестовых данных, так что возможны шероховатости."
   },
   "tr": {
     "An iPhone with Face ID, through Epic's free Live Link Face app: reads the face in depth, so it's steadier and sees the tongue.": "Face ID'li bir iPhone, Epic'in ücretsiz Live Link Face uygulamasıyla: yüzü derinlikle okur, bu yüzden daha kararlıdır ve dili de görür.",
@@ -157,7 +166,8 @@
     "Webcam": "Web kamerası",
     "iPhone": "iPhone",
     "iPhone depth camera": "iPhone derinlik kamerası",
-    "not on a network": "bir ağda değil"
+    "not on a network": "bir ağda değil",
+    "Not tried with real cameras yet: face capture has only been checked on recorded videos and test data so far, so expect rough edges.": "Henüz gerçek kameralarla denenmedi: yüz yakalama şimdiye kadar yalnızca kayıtlı videolar ve test verileriyle kontrol edildi, bu yüzden pürüzler olabilir."
   },
   "zh-Hans": {
     "An iPhone with Face ID, through Epic's free Live Link Face app: reads the face in depth, so it's steadier and sees the tongue.": "带 Face ID 的 iPhone，通过 Epic 的免费应用 Live Link Face：以深度读取面部，因此更稳定，还能看到舌头。",
@@ -173,6 +183,7 @@
     "Webcam": "网络摄像头",
     "iPhone": "iPhone",
     "iPhone depth camera": "iPhone 深度摄像头",
-    "not on a network": "未连接网络"
+    "not on a network": "未连接网络",
+    "Not tried with real cameras yet: face capture has only been checked on recorded videos and test data so far, so expect rough edges.": "尚未用真实摄像头试过：面部捕捉目前只在录制的视频和测试数据上检查过，可能还有不完善之处。"
   }
 }
