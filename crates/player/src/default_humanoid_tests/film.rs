@@ -260,7 +260,7 @@ fn film(
                     .unwrap();
             }
             game.frames(1, input);
-            if frame % step == 0 {
+            if frame.is_multiple_of(step) {
                 let at = game.vector(root, "Position");
                 let at = Vec3::new(at.x, at.y, at.z);
                 let posed = game.animators.poses().get(&body).cloned();
