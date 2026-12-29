@@ -293,6 +293,8 @@ impl EditorApp {
                 | Insertable::WorkZoneDevice
                 | Insertable::Train
                 | Insertable::Station
+                | Insertable::Ferry
+                | Insertable::FerrySlip
         ) {
             self.insert_road_sign(what);
             return;

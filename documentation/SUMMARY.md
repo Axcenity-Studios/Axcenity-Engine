@@ -288,6 +288,8 @@
     * [WorkZoneDevice](api/classes/WorkZoneDevice.md)
     * [Train](api/classes/Train.md)
     * [Station](api/classes/Station.md)
+    * [Ferry](api/classes/Ferry.md)
+    * [FerrySlip](api/classes/FerrySlip.md)
     * [TransitLine](api/classes/TransitLine.md)
     * [TransitStop](api/classes/TransitStop.md)
   * [Data types](api/types.md)
