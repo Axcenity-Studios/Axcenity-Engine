@@ -1,7 +1,7 @@
 category = "improvement"
 subsystem = "editor"
 title = "Quick Building, one Lights menu, Fit to Terrain and one place to pick a road kind"
-details = "Quick Building (a building made for you) is beside Floor Plan on Build. World has one Lights menu for placing lights, adding them to parts and light probes. To Terrain, Conform to Terrain and Blend into Terrain are in a Fit to Terrain menu beside Terrain. The Road and Railway buttons start the kind you drew last, and you pick another kind in the road's options, which show at the top of Properties while you draw."
+details = "Quick Building (a building made for you) is beside Floor Plan on Build, and the view steps back to show the whole building. World has one Lights menu for placing lights, adding them to parts and light probes. To Terrain, Conform to Terrain and Blend into Terrain are in a Fit to Terrain menu beside Terrain. The Road and Railway buttons start the kind you drew last, and you pick another kind in the road's options, which show at the top of Properties while you draw."
 features = []
 fixes = []
 introduces_issues = []
