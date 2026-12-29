@@ -5,7 +5,10 @@
 use axcenity_assets::Assets;
 use axcenity_core::{ClassName, EnumItem, InstanceId, Value, Vector3, World};
 
-use super::{STATION_GAP, TooClose, station_at, station_footprint, stations_on};
+use super::{
+    END_CLEAR, STATION_GAP, STATION_LENGTH, TooClose, platform_for, station_at, station_footprint,
+    stations_on, two_stations_need,
+};
 use crate::Generators;
 use crate::paths::PathPreset;
 
@@ -110,12 +113,12 @@ fn a_ghost_station_keeps_clear_of_the_ends_and_of_other_stations() {
     // Measured from the line's first point (x -1500).
     let at = |x: f64| x + 1500.0;
     // Near an end.
-    match station_footprint(&world, line, at(1400.0)) {
+    match station_footprint(&world, line, at(1400.0), STATION_LENGTH) {
         Err(TooClose::NearEnd { metres }) => assert!(metres < 10.0, "{metres}"),
         other => panic!("{other:?}"),
     }
     // Overlapping West Quay.
-    match station_footprint(&world, line, at(-500.0)) {
+    match station_footprint(&world, line, at(-500.0), STATION_LENGTH) {
         Err(TooClose::NearStation { name, metres }) => {
             assert_eq!(name, "West Quay");
             assert!(metres < STATION_GAP, "{metres}");
@@ -123,7 +126,7 @@ fn a_ghost_station_keeps_clear_of_the_ends_and_of_other_stations() {
         other => panic!("{other:?}"),
     }
     // In the clear: both sides' platforms, at platform height, along it.
-    let ghost = station_footprint(&world, line, at(600.0)).expect("it fits");
+    let ghost = station_footprint(&world, line, at(600.0), STATION_LENGTH).expect("it fits");
     assert!(ghost.left > 0.0 && ghost.right > 0.0);
     assert!((ghost.to - ghost.from - 400.0).abs() < 1e-6);
     assert!(!ghost.outline.is_empty());
@@ -251,4 +254,30 @@ fn a_train_stops_at_each_station_in_turn_opening_the_doors_on_its_platforms_side
     );
     // West Quay has platforms both sides, Elm Park only on the left (-Z).
     assert_eq!(doors, [(true, true), (true, false)]);
+}
+
+#[test]
+fn platforms_follow_the_train_and_two_stations_need_what_the_click_asks() {
+    // Six metro cars: today's 140 m; two: about 50 m.
+    assert!((platform_for(6) * 0.35 - 140.0).abs() < 1e-6);
+    let short = platform_for(2);
+    assert!((short * 0.35 - 49.6).abs() < 0.1, "{}", short * 0.35);
+    assert!((two_stations_need(STATION_LENGTH) - 330.0).abs() < 1e-6);
+    let need = two_stations_need(short);
+    assert!((need - 149.2).abs() < 0.1, "{need}");
+    // A railway that long takes two such stations; a little shorter, the
+    // second is refused, as the panel's note says.
+    for (metres, fits) in [(need + 0.5, true), (need - 2.0, false)] {
+        let mut world = World::new();
+        let half = metres / 2.0 / 0.35;
+        let line = railway(&mut world, half as f32);
+        let first = (END_CLEAR / 0.35) + short / 2.0;
+        let id = station(&mut world, (first - half) as f32, "Elm", "Both");
+        set(&mut world, id, "PlatformLength", Value::Number(short));
+        let second = 2.0 * half - first;
+        let there = station_footprint(&world, line, second, short);
+        assert_eq!(there.is_ok(), fits, "{metres} m: {there:?}");
+        // The short platform fits where a six-car one doesn't.
+        assert!(station_footprint(&world, line, second, STATION_LENGTH).is_err());
+    }
 }

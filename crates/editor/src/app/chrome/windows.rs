@@ -717,7 +717,7 @@ impl EditorApp {
             self.explorer.start_rename(&self.world, id);
         }
         // Plants on terrains alone (no Instance) are deleted by Delete too.
-        if keys.delete && self.selected.is_none() && !self.plants.picked.is_empty() {
+        if keys.delete && self.selected.is_none() && self.plants.any() {
             self.delete_plants();
         }
         // Undo, duplicate and delete check for Play themselves; renaming

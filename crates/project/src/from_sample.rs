@@ -6,7 +6,9 @@
 //! character, which is about 90 MB with the human base: its world's
 //! `StarterPlayer.StarterCharacter` names [`DEFAULT_CHARACTER_PREFAB_PATH`]
 //! and the prefab isn't there. [`add_missing_game_character`] writes it, as
-//! New Project does, when a copy is made or a sample is opened.
+//! New Project does, when a copy is made or a sample is opened, with any
+//! other clothes the looks in its world wear (the combat sample's two
+//! fighters' T-shirts).
 
 use axcenity_platform::fs;
 use axcenity_platform::fs::PathExt as _;
@@ -50,25 +52,53 @@ pub fn create_project_from_sample(
 /// Adds the default game character ([`crate::add_default_game_character`],
 /// from the engine's character library when it's found) to the project in
 /// `folder` when its world's `StarterPlayer.StarterCharacter` names
-/// [`DEFAULT_CHARACTER_PREFAB_PATH`] and that prefab isn't there. True when
-/// it was added.
+/// [`DEFAULT_CHARACTER_PREFAB_PATH`] and that prefab isn't there, and then
+/// what the looks in its world wear ([`world_looks`]). True when the
+/// character was added.
 pub fn add_missing_game_character(folder: &Path) -> Result<bool, SaveError> {
     let world = fs::read_to_string(folder.join(WORLD_FILE)).unwrap_or_default();
-    let starter = serde_json::from_str::<serde_json::Value>(&world)
-        .ok()
-        .and_then(|world| {
-            world["starter_player"]["properties"]["StarterCharacter"]
-                .as_str()
-                .map(str::to_owned)
-        });
-    if starter.as_deref() != Some(DEFAULT_CHARACTER_PREFAB_PATH)
-        || folder.join(DEFAULT_CHARACTER_PREFAB_PATH).fs_is_file()
-    {
+    let world = serde_json::from_str::<serde_json::Value>(&world).unwrap_or_default();
+    let starter = world["starter_player"]["properties"]["StarterCharacter"].as_str();
+    let missing = starter == Some(DEFAULT_CHARACTER_PREFAB_PATH)
+        && !folder.join(DEFAULT_CHARACTER_PREFAB_PATH).fs_is_file();
+    let looks = world_looks(&world);
+    if !missing && looks.is_empty() {
         return Ok(false);
     }
     let shipped = crate::shipped_character_library();
-    crate::add_default_game_character(folder, shipped.as_deref())?;
-    Ok(true)
+    if missing {
+        crate::add_default_game_character(folder, shipped.as_deref())?;
+    }
+    if let Some(shipped) = shipped.as_deref()
+        && !looks.is_empty()
+    {
+        let looks: Vec<_> = looks.iter().collect();
+        crate::add_character_packages_for(folder, shipped, &looks)?;
+    }
+    Ok(missing)
+}
+
+/// The looks (HumanoidDescriptions, by their `Data`) anywhere in a saved
+/// world, so a sample can keep a look for a script to put on
+/// (`Humanoid:ApplyDescription`) whose clothes the default character
+/// doesn't wear. One whose `Data` can't be read is left out.
+fn world_looks(world: &serde_json::Value) -> Vec<axcenity_avatar::Description> {
+    fn walk(node: &serde_json::Value, looks: &mut Vec<axcenity_avatar::Description>) {
+        if node["class"] == "HumanoidDescription"
+            && let Some(data) = node["properties"]["Data"].as_str()
+            && let Ok(look) = axcenity_avatar::Description::from_json(data)
+        {
+            looks.push(look);
+        }
+        match node {
+            serde_json::Value::Object(fields) => fields.values().for_each(|v| walk(v, looks)),
+            serde_json::Value::Array(items) => items.iter().for_each(|v| walk(v, looks)),
+            _ => {}
+        }
+    }
+    let mut looks = Vec::new();
+    walk(world, &mut looks);
+    looks
 }
 
 /// Gives the manifest in `folder` the project's own name and engine record.
