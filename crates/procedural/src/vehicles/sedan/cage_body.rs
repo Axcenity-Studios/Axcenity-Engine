@@ -121,13 +121,13 @@ fn glass_foot(z: f64) -> f64 {
 pub const ROWS: usize = 17;
 /// The sharpness across each row.
 const ROW_CREASES: [f64; ROWS] = [
-    0.0, 0.0, 0.0, 3.0, 0.0, 1.0, 0.0, 4.0, 0.0, 2.5, 3.0, 0.0, 0.0, 2.5, 0.0, 0.0, 0.0,
+    0.0, 0.0, 0.0, 3.0, 0.0, 3.0, 0.0, 4.0, 0.0, 2.5, 3.0, 0.0, 0.0, 2.5, 0.0, 0.0, 0.0,
 ];
 /// Where the side starts behind the nose and ends before the tail.
 const FRONT_END: f64 = -1.81;
 const REAR_END: f64 = 2.04;
 /// How square the plan's corners are (2 a quarter circle).
-const FRONT_SQUARENESS: f64 = 2.4;
+const FRONT_SQUARENESS: f64 = 2.0;
 const REAR_SQUARENESS: f64 = 3.8;
 
 #[derive(Clone, Copy, Debug)]
@@ -180,8 +180,8 @@ fn corner(a: f64, end: f64, tip: f64, squareness: f64) -> (DVec3, DVec3) {
 
 /// How far the arches' lip stands out from the panel round it, and how
 /// far up from the lip that flare runs.
-const FLARE: f64 = 0.007;
-const FLARE_RISE: f64 = 0.05;
+const FLARE: f64 = 0.01;
+const FLARE_RISE: f64 = 0.035;
 /// How far the lip's edge stands off the arch's circle.
 const LIP_GAP: f64 = 0.024;
 /// How far in the wheel's tub reaches: the floor inside it is whole.
@@ -189,18 +189,17 @@ const WELL_INSIDE: f64 = HALF_WIDTH - 0.30;
 /// How deep the lip turns in behind its edge.
 const LIP_DEPTH: f64 = 0.035;
 
-/// The shoulder's crease along the side: under the belt, and lifted
-/// clear over each arch so the panel runs flat up to the lip.
+/// The shoulder's crease along the side: one straight line rising from
+/// behind the headlamp to the tail lamp, clear over both arches' lips.
 fn shoulder(z: f64) -> f64 {
-    let plain = belt(z) - 0.118;
-    let over = ARCH_MIDDLE + ARCH + LIP_GAP + 0.055;
-    let lifted = [FRONT_AXLE, REAR_AXLE].iter().fold(plain, |y, axle| {
-        let near = 1.0 - smoothstep(ARCH, ARCH + 0.35, (z - axle).abs());
-        y.max(plain + (over - plain).max(0.0) * near)
-    });
+    let (front, back) = (SHOULDER.0, SHOULDER.1);
+    let line = front.y + (back.y - front.y) * (z - front.x) / (back.x - front.x);
     // Never up to the belt, or the wing's corners stand up over the nose.
-    lifted.min(belt(z) - 0.04).max(plain)
+    line.min(belt(z) - 0.04)
 }
+
+/// The shoulder line's ends, (Z, height).
+const SHOULDER: (DVec2, DVec2) = (DVec2::new(-1.75, 0.80), DVec2::new(1.85, 0.90));
 
 /// The side's column of control points at `z`.
 fn side_column(z: f64) -> [DVec3; ROWS] {
@@ -236,15 +235,19 @@ fn side_column(z: f64) -> [DVec3; ROWS] {
         side(-0.09, FLOOR + 0.005),
         side(-0.075, SILL),
         side(-0.036 + flare * 0.6, 0.30),
-        side(-0.006 + flare, 0.42),
-        side(-0.036 + flare * 0.5, 0.60),
+        // The lower door crease, rising a little toward the back.
+        side(
+            -0.006 + flare,
+            0.40 + 0.05 * ((z + 1.8) / 3.8).clamp(0.0, 1.0),
+        ),
+        side(-0.012 + flare * 0.5, 0.60),
         side(0.018, crease),
         {
             // Toward the tail lamp's tip this row closes up under the
             // belt's, squeezing the lamp's band to a point.
             let squeeze = tail_lamp_squeeze(z);
-            let y = crease + (b - crease) * (0.6 + 0.36 * squeeze);
-            side(-0.012 - 0.03 * squeeze, y)
+            let y = crease + (b - crease) * (0.45 + 0.51 * squeeze);
+            side(-0.02 - 0.022 * squeeze, y)
         },
         side(-0.048, b),
         rim,
@@ -304,17 +307,34 @@ fn face_column(
     column
 }
 
+/// How far back from the face's edge the bonnet or boot lid falls to it.
+const LID_FALL: f64 = 0.3;
+
+/// The bonnet's or boot lid's height at `x`, `z`, its edge row's along
+/// the side at `hub_z` (where the nose's or tail's columns meet): the
+/// side's crown (its middle's height, falling as the square of the way
+/// out to the edge), carried on forward or back with the middle's slope.
+fn lid_height(x: f64, z: f64, hub_z: f64) -> f64 {
+    let side = side_column(hub_z);
+    let (edge, middle) = (side[10], side[16]);
+    let inward = if hub_z < 0.0 { 0.1 } else { -0.1 };
+    let slope = (top(hub_z + inward) - top(hub_z)) / inward;
+    let centre = middle.y + slope * (z - hub_z);
+    let out = (x / edge.x).clamp(0.0, 1.0);
+    centre - (centre - edge.y) * out * out
+}
+
 /// Round the nose, rows 3 to 10: the lower lip tucked back, the bumper's
 /// face and its shelf, the grille's face leaning back, the bonnet's lip.
 const FRONT_FACE: [DVec2; 8] = [
-    DVec2::new(-0.13, 0.225),
-    DVec2::new(-0.02, 0.29),
-    DVec2::new(0.0, 0.47),
-    DVec2::new(-0.015, 0.53),
-    DVec2::new(-0.035, 0.585),
-    DVec2::new(-0.048, 0.65),
-    DVec2::new(-0.072, 0.72),
-    DVec2::new(-0.12, 0.772),
+    DVec2::new(-0.14, 0.23),
+    DVec2::new(-0.03, 0.31),
+    DVec2::new(0.0, 0.42),
+    DVec2::new(-0.006, 0.50),
+    DVec2::new(-0.055, 0.535),
+    DVec2::new(-0.095, 0.62),
+    DVec2::new(-0.15, 0.70),
+    DVec2::new(-0.235, 0.762),
 ];
 
 /// How far the underside rises under the tail.
@@ -412,12 +432,59 @@ pub fn surface(levels: u32) -> (Surface, Vec<bool>) {
             if p.y < lift_to {
                 let t = ((p.y - SILL) / (lift_to - SILL)).clamp(0.0, 1.0);
                 let y = lip + t * (lift_to - lip);
-                let flare = FLARE * (1.0 - (y - lip) / FLARE_RISE).max(0.0).powi(2);
+                // A slim flat lip: level out from the edge, then a quick
+                // step back to the panel.
+                let flare = FLARE * (1.0 - ((y - lip) / FLARE_RISE).powi(4)).max(0.0);
                 surface.points[i * rows + j] = DVec3::new(x_at(&column, y) + flare, y, p.z);
             }
         }
     }
+    smooth_bonnet(&mut surface, levels);
     (surface, open)
+}
+
+/// Lays the bonnet's points (above the nose's edge row, ahead of the
+/// cowl) on one smooth surface, `lid_height` falling to that edge. The
+/// nose's columns fan in over the bonnet to one point, and however their
+/// control points are set, a fan subdivided ripples in its reflections;
+/// a height for each place, not each column, doesn't.
+fn smooth_bonnet(surface: &mut Surface, levels: u32) {
+    let rows = surface.rows;
+    let edge_row = 10 << levels;
+    let first_lid_row = (13 << levels) + 1;
+    // The edge round the nose, as its Z and height across: X rising.
+    let mut edge: Vec<DVec3> = (0..surface.stations)
+        .map(|i| surface.at(i, edge_row))
+        .filter(|p| p.z < FRONT_END + 0.01 && p.x >= 0.0)
+        .collect();
+    edge.sort_by(|a, b| a.x.total_cmp(&b.x));
+    let along = |x: f64| -> (f64, f64) {
+        let k = edge.partition_point(|p| p.x < x).clamp(1, edge.len() - 1);
+        let (a, b) = (edge[k - 1], edge[k]);
+        let t = ((x - a.x) / (b.x - a.x).max(1e-9)).clamp(0.0, 1.0);
+        (a.z + (b.z - a.z) * t, a.y + (b.y - a.y) * t)
+    };
+    for i in 0..surface.stations {
+        for j in first_lid_row..rows {
+            let p = surface.points[i * rows + j];
+            if p.z > COWL {
+                continue;
+            }
+            // How far behind the edge, along the car: smooth across,
+            // where the way to the nearest edge point isn't.
+            let (edge_z, edge_y) = along(p.x.abs());
+            let d = (p.z - edge_z).max(0.0);
+            let fall = 1.0 - (1.0 - (d / LID_FALL).min(1.0)).powi(2);
+            let at = p.z.max(FRONT_END);
+            let lid = edge_y + (lid_height(p.x.abs(), p.z, at) - edge_y) * fall;
+            // Left as it is toward the cowl and out toward the wings,
+            // where the side's columns already lie on this surface.
+            let wing = side_column(at)[10].x;
+            let keep =
+                smoothstep(COWL - 0.15, COWL, p.z).max(smoothstep(0.9, 1.0, p.x.abs() / wing));
+            surface.points[i * rows + j].y = lid + (p.y - lid) * keep;
+        }
+    }
 }
 
 /// The X of a column (rising in Y) at height `y`.
@@ -603,6 +670,8 @@ const HEADLAMP_INNER: f64 = GRILLE_HALF + 0.005;
 pub(in super::super) const GRILLE_FOOT: f64 = 7.5;
 pub(in super::super) const GRILLE_TOP: f64 = 10.0;
 const TAIL_LAMP_TOP: f64 = 8.875;
+/// Where round the nose the fog lamps' pockets are.
+const FOG_LAMPS: (f64, f64) = (0.6, 0.8);
 /// The top of the corner lamp's clear lower band.
 const TAIL_LAMP_CLEAR: f64 = 8.25;
 /// Where round the tail the boot lid's sides are, and how far onto the
@@ -726,7 +795,14 @@ fn region(built: &Built, i: usize, j: usize) -> Option<Region> {
     Some(match zone {
         Zone::Front(a) => match v {
             v if v < 3.875 => lip,
-            v if v < 4.5 && a < 0.8 => intake,
+            v if v < 4.75 && a < FOG_LAMPS.0 => intake,
+            // A pocket at each end of the intake for the fog lamp.
+            v if v < 5.25 && (FOG_LAMPS.0..FOG_LAMPS.1).contains(&a) => Region::recessed(
+                Look::BlackPlastic,
+                panel::FOG_POCKET,
+                0.06,
+                Look::BlackPlastic,
+            ),
             v if (GRILLE_FOOT..GRILLE_TOP).contains(&v) && a < GRILLE_HALF => grille,
             v if (HEADLAMP_FOOT..HEADLAMP_TOP).contains(&v) && a > HEADLAMP_INNER => headlamp,
             v if v >= 10.0 => paint(HOOD),

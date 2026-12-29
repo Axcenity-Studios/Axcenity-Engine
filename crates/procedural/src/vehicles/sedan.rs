@@ -75,6 +75,7 @@ mod panel {
     pub const GLASS_QUARTER: u16 = 24;
     pub const WINDOW_CHROME: u16 = 25;
     pub const TAIL_LAMP_LID: u16 = 26;
+    pub const FOG_POCKET: u16 = 27;
 }
 
 /// Which part of the plan a station is in.
