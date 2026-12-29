@@ -39,6 +39,21 @@ LASH_CLEAR = 0.003
 ARM_CLEAR = 0.001
 #: How far along an arm a bend out of the head is spread (metres).
 ARM_SPREAD = 0.02
+#: An arm is tested at points this far apart along each of its edges, each
+#: also this far below it and toward the head (metres): a corner test alone
+#: let an edge run through the thin top of an ear.
+EDGE_STEP = 0.0005
+TOUCH = 0.0003
+#: Over an ear: how far behind the ear's top a lift eases back off, and how
+#: smooth a lift is along the arm (metres).
+FADE = 0.012
+SMOOTH = 0.002
+#: A tip that ends less than `DROP_MIN` below the arm's line over the ear is
+#: bent down behind the ear, by `DROP` at its end (metres).
+DROP_MIN = 0.005
+DROP = 0.014
+#: The ears' corners: those a shape that moves the whole ear moves fully.
+EAR_SHAPES = {1.0: "Face_Ear_Trans_Up_Left", -1.0: "Face_Ear_Trans_Up_Right"}
 #: The pair's front: its corners within this of its foremost (metres).
 FRONT_DEPTH = 0.02
 #: The grid the pair's back is drawn on, seen from the front (metres).
@@ -87,9 +102,11 @@ def ahead(points, lo, back):
 
 def face():
     """The base's skin (its corners and triangles), its lashes' corners and,
-    for each of `FRAMES`, both moved by that shape."""
+    for each of `FRAMES`, both moved by that shape; and which skin corners
+    are each ear's (by side: +1 is +x)."""
     parts = Glb(os.path.join(HERE, "HumanParts.glb"))
     found = {}
+    ears = {}
     for mesh in parts.json["meshes"]:
         if mesh.get("name") in ("Body", "Lashes"):
             primitive = mesh["primitives"][0]
@@ -98,7 +115,11 @@ def face():
             moved = {frame: points + read(parts, primitive["targets"][names.index(frame)]["POSITION"])
                      for frame in FRAMES if frame in names}
             found[mesh["name"]] = (points, read(parts, primitive["indices"]).reshape(-1, 3).astype(np.int64), moved)
-    return found["Body"], found["Lashes"]
+            if mesh["name"] == "Body":
+                for sign, shape in EAR_SHAPES.items():
+                    move = np.linalg.norm(read(parts, primitive["targets"][names.index(shape)]["POSITION"]), axis=1)
+                    ears[sign] = move > 0.9 * move.max()
+    return found["Body"], found["Lashes"], ears
 
 
 def crossings(origins, way, points, triangles):
@@ -169,7 +190,171 @@ def bend_out(points, hinge, skin, skin_triangles):
     return float(np.linalg.norm(move, axis=1).max())
 
 
-def fit(points, triangles, skin, lashes, skin_triangles):
+class Side:
+    """Which points are inside the skin on one side of the head (`sign`, +1
+    for +x): a ray from a point out along x crosses that side's skin an odd
+    number of times. Its triangles are kept by the cells of a grid on
+    (y, z) they cover, as the ray keeps its y and z."""
+
+    CELL = 0.004
+
+    def __init__(self, skin, skin_triangles, sign):
+        self.sign = sign
+        keep = skin[:, 0] * sign > 0.04
+        triangles = skin_triangles[keep[skin_triangles].all(axis=1)]
+        self.a, self.b, self.c = (skin[triangles[:, k]] for k in range(3))
+        lo = np.floor(np.minimum(np.minimum(self.a, self.b), self.c)[:, 1:] / self.CELL).astype(int)
+        hi = np.floor(np.maximum(np.maximum(self.a, self.b), self.c)[:, 1:] / self.CELL).astype(int)
+        self.grid = {}
+        for k in range(len(triangles)):
+            for i in range(lo[k, 0], hi[k, 0] + 1):
+                for j in range(lo[k, 1], hi[k, 1] + 1):
+                    self.grid.setdefault((i, j), []).append(k)
+
+    def inside(self, q):
+        out = np.zeros(len(q), bool)
+        keys = np.floor(q[:, 1:] / self.CELL).astype(np.int64)
+        order = np.lexsort((keys[:, 1], keys[:, 0]))
+        cut = np.nonzero(np.any(np.diff(keys[order], axis=0) != 0, axis=1))[0] + 1
+        for group in np.split(order, cut):
+            ks = self.grid.get((int(keys[group[0], 0]), int(keys[group[0], 1])))
+            if not ks:
+                continue
+            a, b, c = self.a[ks], self.b[ks], self.c[ks]
+            p = q[group]
+            e1, e2 = b - a, c - a
+            det = e1[:, 1] * e2[:, 2] - e1[:, 2] * e2[:, 1]
+            ok = np.abs(det) > 1e-14
+            inv = np.where(ok, 1.0 / np.where(ok, det, 1.0), 0.0)
+            s1 = p[:, None, 1] - a[None, :, 1]
+            s2 = p[:, None, 2] - a[None, :, 2]
+            u = (s1 * e2[None, :, 2] - s2 * e2[None, :, 1]) * inv
+            v = (e1[None, :, 1] * s2 - e1[None, :, 2] * s1) * inv
+            x = a[None, :, 0] + u * e1[None, :, 0] + v * e2[None, :, 0]
+            hit = ok[None, :] & (u >= 0) & (v >= 0) & (u + v <= 1) & ((x - p[:, None, 0]) * self.sign > 0)
+            out[group] = hit.sum(axis=1) % 2 == 1
+        return out
+
+    def touching(self, q):
+        """Inside, or within `TOUCH` below or toward the head of it."""
+        return self.inside(q) | self.inside(q - [0.0, TOUCH, 0.0]) | self.inside(q - [self.sign * TOUCH, 0.0, 0.0])
+
+
+def edge_samples(points, triangles, arm):
+    """Points along the edges of the triangles of `arm` (corner indices),
+    `EDGE_STEP` apart, as (from, to, share): at points[from] + share *
+    (points[to] - points[from]). The corners are among them."""
+    mine = np.zeros(len(points), bool)
+    mine[arm] = True
+    t = triangles[mine[triangles].all(axis=1)]
+    edges = np.unique(np.sort(np.concatenate([t[:, [0, 1]], t[:, [1, 2]], t[:, [2, 0]]]), axis=1), axis=0)
+    ends, starts, shares = [arm], [arm], [np.zeros(len(arm))]
+    for a, b in edges:
+        n = int(np.linalg.norm(points[b] - points[a]) / EDGE_STEP)
+        if n > 1:
+            share = np.linspace(0.0, 1.0, n + 1)[1:-1]
+            starts.append(np.full(len(share), a))
+            ends.append(np.full(len(share), b))
+            shares.append(share)
+    return np.concatenate(starts), np.concatenate(ends), np.concatenate(shares)
+
+
+def sampled(points, samples):
+    a, b, share = samples
+    return points[a] + share[:, None] * (points[b] - points[a])
+
+
+def way_out(q, side, way):
+    """How far along `way` each of `q` must go to stop touching the skin
+    (up to 2 cm)."""
+    need = np.full(len(q), 0.02)
+    left = np.ones(len(q), bool)
+    for d in np.arange(EDGE_STEP, 0.02, EDGE_STEP):
+        if not left.any():
+            break
+        free = ~side.touching(q[left] + np.asarray(way) * d)
+        index = np.nonzero(left)[0][free]
+        need[index] = d
+        left[index] = False
+    return need
+
+
+def ease(u):
+    u = np.clip(u, 0.0, 1.0)
+    return 0.5 - 0.5 * np.cos(np.pi * u)
+
+
+def along(zs, places, sizes, hinge, behind):
+    """A move along the arm (by depth z), smooth, nothing at the hinge,
+    at least each of `sizes` at its place: in front of a place it grows
+    from the hinge; behind it eases off over `FADE`. With `behind` (a tip
+    behind the ear) it eases off over `FADE` both ways."""
+    grid = np.arange(zs.min() - 0.01, hinge + EDGE_STEP, EDGE_STEP)
+    raw = np.zeros(len(grid))
+    for z, size, back in zip(places, sizes, behind):
+        if back:
+            weight = 1.0 - ease(np.abs(z - grid) / FADE)
+        else:
+            weight = np.where(grid >= z, np.clip((hinge - grid) / max(hinge - z, 1e-6), 0.0, 1.0),
+                              1.0 - ease((z - grid) / FADE))
+        raw = np.maximum(raw, size * weight)
+    reach = int(round(6 * SMOOTH / EDGE_STEP)) // 2
+    kernel = np.exp(-0.5 * (np.arange(-reach, reach + 1) * EDGE_STEP / SMOOTH) ** 2)
+    smooth = np.convolve(np.concatenate([np.full(reach, raw[0]), raw, np.full(reach, raw[-1])]),
+                         kernel / kernel.sum(), mode="valid")
+    smooth *= np.clip((hinge - grid) / 0.004, 0.0, 1.0)
+    return np.interp(zs, grid, np.maximum(smooth, 0.0))
+
+
+def over_the_ear(points, triangles, hinge, skin, skin_triangles, ear, sign):
+    """Lays one arm (the side `sign`) over its ear: where it runs into the
+    ear's top or the head beside it, it is lifted over or moved out, the
+    shorter way, smoothly from the hinge and easing back behind the ear;
+    a tip that runs on flat or up behind the ear is bent down there. Its
+    corners (in `points`) change in place; the most any moved (metres)."""
+    arm = np.nonzero((points[:, 2] < hinge) & (points[:, 0] * sign > 0.0))[0]
+    if not len(arm):
+        return 0.0
+    samples = edge_samples(points, triangles, arm)
+    side = Side(skin, skin_triangles, sign)
+    ears = skin[ear]
+    start = points[arm].copy()
+    q = sampled(points, samples)
+    middle = 0.5 * (ears[:, 2].min() + ears[:, 2].max())
+    line = np.median(q[np.abs(q[:, 2] - middle) < 0.008, 1])
+    band = ears[(ears[:, 1] > line - 0.008) & (ears[:, 1] < line + 0.004)]
+    back = band[:, 2].min() if len(band) else ears[:, 2].min()
+    for _ in range(8):
+        q = sampled(points, samples)
+        bad = side.touching(q)
+        if not bad.any():
+            break
+        q = q[bad]
+        up = way_out(q, side, (0.0, 1.0, 0.0))
+        out = way_out(q, side, (sign, 0.0, 0.0))
+        behind = q[:, 2] < back - 0.003
+        up[behind] = np.inf
+        bins = np.round(q[:, 2] / 0.001)
+        places, lifts, outs, tips = [], [], [], []
+        for k in np.unique(bins):
+            here = bins == k
+            places.append(q[here, 2].mean())
+            lifts.append(np.where(up[here] <= out[here], up[here], 0.0).max())
+            outs.append(np.where(up[here] > out[here], out[here], 0.0).max())
+            tips.append(bool(behind[here].all()))
+        zs = points[arm, 2]
+        points[arm, 1] += along(zs, places, lifts, hinge, [False] * len(places))
+        points[arm, 0] += sign * along(zs, places, outs, hinge, tips)
+    q = sampled(points, samples)
+    end = q[:, 2].min()
+    tip = q[q[:, 2] < end + 0.003, 1].mean()
+    if end < back - 0.008 and line - tip < DROP_MIN:
+        share = np.clip((back - points[arm, 2]) / (back - end), 0.0, 1.0)
+        points[arm, 1] -= DROP * share**1.4
+    return float(np.linalg.norm(points[arm] - start, axis=1).max())
+
+
+def fit(points, triangles, skin, lashes, skin_triangles, ears):
     """Brings the pair's corners (`points`, changed in place) forward and its
     arms out of the head as far as they need; how far each (metres)."""
     foremost = points[:, 2].max()
@@ -182,15 +367,18 @@ def fit(points, triangles, skin, lashes, skin_triangles):
         share = np.where(points[:, 2] > hinge, 1.0, np.clip(
             (points[:, 2] - points[:, 2].min()) / max(hinge - points[:, 2].min(), 1e-6), 0.0, 1.0))
         points[:, 2] += need * share
-    # The arms: where one runs into the head (a tip that hooks down behind
-    # the ear) or an ear, it is bent out to lie `ARM_CLEAR` off the skin.
+    # The arms: over the ears' tops and down behind them, then any corner
+    # still in the head (a tip that hooks down behind the ear) bent out to
+    # lie `ARM_CLEAR` off the skin.
     lift = 0.0
+    for sign, ear in ears.items():
+        lift = max(lift, over_the_ear(points, triangles, hinge, skin, skin_triangles, ear, sign))
     for _ in range(3):
         lift = max(lift, bend_out(points, hinge, skin, skin_triangles))
     return need, lift
 
 
-def seat(path, body, lashes):
+def seat(path, body, lashes, ears):
     """Seats the pair in `path` on the base and on each of `FRAMES` (through
     its copy of that shape); how far it moved forward and its arms out at
     most (metres)."""
@@ -202,7 +390,7 @@ def seat(path, body, lashes):
     names = mesh.get("extras", {}).get("targetNames", [])
     points = read(model, primitive["attributes"]["POSITION"]).astype(np.float64)
     triangles = read(model, primitive["indices"]).reshape(-1, 3).astype(np.int64)
-    forward, out = fit(points, triangles, skin, lash_points, skin_triangles)
+    forward, out = fit(points, triangles, skin, lash_points, skin_triangles, ears)
     writer = Writer(model)
     changed = forward > 1e-5 or out > 1e-5
     for frame in FRAMES:
@@ -210,7 +398,7 @@ def seat(path, body, lashes):
             continue
         target = primitive["targets"][names.index(frame)]
         moved = points + read(model, target["POSITION"])
-        f, o = fit(moved, triangles, skin_frames[frame], lash_frames.get(frame, lash_points), skin_triangles)
+        f, o = fit(moved, triangles, skin_frames[frame], lash_frames.get(frame, lash_points), skin_triangles, ears)
         if f > 1e-5 or o > 1e-5:
             target["POSITION"] = small_shape(writer, moved - points)
             changed = True
@@ -225,7 +413,7 @@ def seat(path, body, lashes):
 
 def main():
     folder = sys.argv[1] if len(sys.argv) > 1 else os.path.join(HERE, "wardrobe")
-    body, lashes = face()
+    body, lashes, ears = face()
     for name in sorted(os.listdir(folder)):
         item_path = next((os.path.join(folder, name, f) for f in os.listdir(os.path.join(folder, name))
                           if f.endswith(".item.json")), None) if os.path.isdir(os.path.join(folder, name)) else None
@@ -235,7 +423,7 @@ def main():
             item = json.load(f)
         if item.get("slot") != "eyewear":
             continue
-        forward, lift = seat(os.path.join(folder, name, item["model"]["file"]), body, lashes)
+        forward, lift = seat(os.path.join(folder, name, item["model"]["file"]), body, lashes, ears)
         print(f"eyewear_fit: {name}: forward {forward * 1000:.1f} mm, arms out {lift * 1000:.1f} mm")
 
 

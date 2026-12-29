@@ -331,10 +331,10 @@ pub(super) fn poke_through(
 /// aren't measured as cloth over skin (the cheek a few centimetres below a
 /// rim is beside them, not through them). Instead: seen from the front (the
 /// face looks along +z), no skin in front of the frame where the frame is
-/// over it (the brow or the nose through a lens or the bridge), and no arm
-/// corner inside the head (a ray from it crosses the skin an odd number of
-/// times both ways along x). How many skin and arm corners are more than
-/// `POKE` through, and the worst (metres).
+/// over it (the brow or the nose through a lens or the bridge), and no point
+/// along an arm's edges inside the head or an ear (a ray from it crosses the
+/// skin an odd number of times both ways along x). How many skin corners and
+/// arm points are more than `POKE` through, and the worst (metres).
 pub(super) fn eyewear_fit(label: &str, body: &Posed, glasses: &Posed) -> (usize, f32) {
     let foremost = glasses
         .positions
@@ -379,32 +379,73 @@ pub(super) fn eyewear_fit(label: &str, body: &Posed, glasses: &Posed) -> (usize,
             }
         }
     }
-    // Arms inside the head: only the skin beside the head counts.
+    // Arms inside the head or an ear: only the skin beside the head counts.
+    // An arm is tested along each of its edges, not only at its corners: a
+    // long edge can run through the thin top of an ear with both its ends
+    // clear. A ray along x keeps its y and z, so the side's triangles are
+    // kept by the cells of a grid on (y, z) they cover.
     let side: Vec<[Vec3; 3]> = body
         .triangles
         .iter()
         .map(|t| corners(t, body))
         .filter(|c| c.iter().all(|p| p.x.abs() > 0.04))
         .collect();
-    for p in glasses.positions.iter().filter(|p| p.z < hinge) {
+    let cell = |y: f32, z: f32| ((y / ARM_CELL).floor() as i32, (z / ARM_CELL).floor() as i32);
+    let mut grid: std::collections::HashMap<(i32, i32), Vec<usize>> = Default::default();
+    for (k, c) in side.iter().enumerate() {
+        let (lo, hi) = c.iter().fold(
+            (Vec3::splat(f32::INFINITY), Vec3::splat(f32::NEG_INFINITY)),
+            |(lo, hi), p| (lo.min(*p), hi.max(*p)),
+        );
+        let ((i0, j0), (i1, j1)) = (cell(lo.y, lo.z), cell(hi.y, hi.z));
+        for i in i0..=i1 {
+            for j in j0..=j1 {
+                grid.entry((i, j)).or_default().push(k);
+            }
+        }
+    }
+    let mut edges: Vec<(u32, u32)> = glasses
+        .triangles
+        .iter()
+        .filter(|t| t.iter().all(|&v| glasses.positions[v as usize].z < hinge))
+        .flat_map(|t| [(t[0], t[1]), (t[1], t[2]), (t[2], t[0])])
+        .map(|(a, b)| (a.min(b), a.max(b)))
+        .collect();
+    edges.sort_unstable();
+    edges.dedup();
+    let mut samples: Vec<Vec3> = glasses
+        .positions
+        .iter()
+        .copied()
+        .filter(|p| p.z < hinge)
+        .collect();
+    for (a, b) in edges {
+        let (a, b) = (glasses.positions[a as usize], glasses.positions[b as usize]);
+        let steps = (a.distance(b) / ARM_STEP) as usize;
+        samples.extend((1..steps).map(|k| a.lerp(b, k as f32 / steps as f32)));
+    }
+    for p in samples {
+        let Some(near) = grid.get(&cell(p.y, p.z)) else {
+            continue;
+        };
         let out = if p.x >= 0.0 { Vec3::X } else { Vec3::NEG_X };
         let crossings = |way: Vec3| {
-            side.iter()
-                .filter(|c| ray_hit(*p, way, c).is_some())
+            near.iter()
+                .filter(|&&k| ray_hit(p, way, &side[k]).is_some())
                 .count()
         };
         if crossings(out) % 2 == 1 && crossings(-out) % 2 == 1 {
             let depth = body
                 .positions
                 .iter()
-                .map(|q| q.distance(*p))
+                .map(|q| q.distance(p))
                 .fold(f32::INFINITY, f32::min);
             worst = worst.max(depth);
             if depth > POKE {
                 count += 1;
                 if debug {
                     println!(
-                        "  {label} {} arm {:.1} mm inside the head at {p}",
+                        "  {label} {} arm {:.1} mm inside the head or an ear at {p}",
                         glasses.name,
                         depth * 1000.0
                     );
@@ -418,6 +459,11 @@ pub(super) fn eyewear_fit(label: &str, body: &Posed, glasses: &Posed) -> (usize,
 /// A pair's front (frame and lenses): its corners within this of its
 /// foremost (metres); the rest is its arms.
 const EYEWEAR_FRONT: f32 = 0.02;
+
+/// An arm is tested at points this far apart along each edge, and the
+/// skin's triangles kept by cells this wide on (y, z) (metres).
+const ARM_STEP: f32 = 0.0005;
+const ARM_CELL: f32 = 0.004;
 
 /// How far along `way` (a unit vector) from `from` the ray meets the
 /// triangle `c` (Moller-Trumbore), if it does.
