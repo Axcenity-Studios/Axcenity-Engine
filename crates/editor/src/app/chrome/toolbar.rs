@@ -141,6 +141,9 @@ impl EditorApp {
         if let Some(id) = clicks.make_drivable {
             self.make_drivable(id);
         }
+        if let Some(kind) = clicks.vehicle_kind {
+            self.insert_vehicle_kind(kind, self.selected);
+        }
         if let Some(action) = clicks.solid {
             self.solid_action(action);
         }
@@ -198,6 +201,8 @@ impl EditorApp {
         let mut species = None;
         let mut studio = false;
         let mut debris = None;
+        let mut ivy = None;
+        let can_grow_ivy = !self.ivy_hosts().is_empty();
         let environment = self.debris_environment();
         egui::Popup::menu(&button).show(|ui| {
             insert_items(ui, &[&Insertable::NATURE], chosen);
@@ -205,8 +210,22 @@ impl EditorApp {
             for preset in axcenity_procedural::tree::Preset::ALL {
                 let icon = match preset {
                     axcenity_procedural::tree::Preset::Pine
-                    | axcenity_procedural::tree::Preset::Spruce => icons::TREE_EVERGREEN,
-                    axcenity_procedural::tree::Preset::Bush => icons::PLANT,
+                    | axcenity_procedural::tree::Preset::WhitePine
+                    | axcenity_procedural::tree::Preset::Spruce
+                    | axcenity_procedural::tree::Preset::BlueSpruce
+                    | axcenity_procedural::tree::Preset::Juniper
+                    | axcenity_procedural::tree::Preset::PineSapling
+                    | axcenity_procedural::tree::Preset::BaldCypress
+                    | axcenity_procedural::tree::Preset::MontereyCypress => icons::TREE_EVERGREEN,
+                    axcenity_procedural::tree::Preset::Bush
+                    | axcenity_procedural::tree::Preset::Boxwood
+                    | axcenity_procedural::tree::Preset::Bramble
+                    | axcenity_procedural::tree::Preset::BerryShrub
+                    | axcenity_procedural::tree::Preset::SeaGrape
+                    | axcenity_procedural::tree::Preset::Banksia => icons::PLANT,
+                    axcenity_procedural::tree::Preset::CoconutPalm
+                    | axcenity_procedural::tree::Preset::FanPalm
+                    | axcenity_procedural::tree::Preset::TreeFern => icons::TREE_PALM,
                     _ => icons::TREE,
                 };
                 if ui
@@ -220,6 +239,7 @@ impl EditorApp {
             }
             ui.separator();
             debris = crate::app::debris::rocks_and_wood_menu(ui, environment);
+            ivy = crate::app::ivy::ivy_menu(ui, can_grow_ivy);
             ui.separator();
             if ui
                 .button(theme::menu_item(
@@ -246,6 +266,9 @@ impl EditorApp {
         if let Some(choice) = debris {
             let near = self.selected;
             self.debris_choice(choice, near);
+        }
+        if let Some(style) = ivy {
+            self.grow_ivy(style);
         }
     }
 
@@ -1425,7 +1448,8 @@ impl EditorApp {
                                 .dropdown())
                         .on_hover_text(tr(
                             "Insert a ready-to-drive car, turn a selected car Model into a drivable \
-                             vehicle, add a Vehicle Seat and Wheels, or insert a Spline.",
+                             vehicle, add a Vehicle Seat and Wheels, or insert a Train on a \
+                             railway or a Spline.",
                         ))
                         .on_disabled_hover_text(tr("Press Stop to edit."));
                     let drivable_target = self
@@ -1450,6 +1474,17 @@ impl EditorApp {
                         {
                             clicks.make_drivable = Some(id);
                             ui.close();
+                        }
+                        ui.separator();
+                        for kind in axcenity_procedural::vehicles::KINDS {
+                            if ui
+                                .button(tr(kind.name))
+                                .on_hover_text(tr(kind.about))
+                                .clicked()
+                            {
+                                clicks.vehicle_kind = Some(kind.name);
+                                ui.close();
+                            }
                         }
                         ui.separator();
                         insert_items(
@@ -2090,7 +2125,7 @@ impl EditorApp {
                                 .dropdown(),
                         )
                         .tip(tr(
-                            "Draw a road, street, path or trail: click points on the ground, \
+                            "Draw a road, street, path, trail or railway: click points on the ground, \
                              then press Enter. The ground is shaped and painted under it.",
                         ))
                         .on_disabled_hover_text(if playing {

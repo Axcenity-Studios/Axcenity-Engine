@@ -4569,6 +4569,179 @@ mod tests {
         }
     }
 
+    /// A sealed concrete tunnel, as the trains thread's test scene: 228
+    /// long down X, 28 wide, its floor 1.7 thick, its roof 17 over it, its
+    /// walls and ends 1.7 thick, on open ground. With `open_west` its west
+    /// end is left out. Solids for [`box_hits`].
+    fn tunnel(open_west: bool) -> Vec<(Vec3, Vec3)> {
+        let mut solids = vec![
+            (
+                Vec3::new(-400.0, -2.0, -400.0),
+                Vec3::new(400.0, 0.0, 400.0),
+            ),
+            // Floor and roof.
+            (Vec3::new(-114.3, 0.0, -14.3), Vec3::new(114.3, 1.7, 14.3)),
+            (
+                Vec3::new(-114.3, 18.86, -14.3),
+                Vec3::new(114.3, 20.57, 14.3),
+            ),
+            // Side walls.
+            (
+                Vec3::new(-114.3, 1.7, -14.3),
+                Vec3::new(114.3, 18.86, -12.6),
+            ),
+            (Vec3::new(-114.3, 1.7, 12.6), Vec3::new(114.3, 18.86, 14.3)),
+            // The east end.
+            (Vec3::new(112.6, 1.7, -12.6), Vec3::new(114.3, 18.86, 12.6)),
+        ];
+        if !open_west {
+            solids.push((
+                Vec3::new(-114.3, 1.7, -12.6),
+                Vec3::new(-112.6, 18.86, 12.6),
+            ));
+        }
+        solids
+    }
+
+    /// The field round `eye` once filled, over `solids`.
+    fn filled_over(solids: &[(Vec3, Vec3)], eye: Vec3) -> std::sync::Arc<WeatherField> {
+        let world = World::new();
+        let mut surfaces =
+            |_skip: Option<InstanceId>, paths: &[(Vector3, Vector3)]| box_hits(solids, paths);
+        let mut random = Random::default();
+        let mut state = WeatherState::default();
+        state.note_camera(view(eye));
+        for _ in 0..1200 {
+            state.update(&world, 0.016, &mut random, &mut surfaces);
+        }
+        state.field().expect("weather field populated")
+    }
+
+    /// A sealed tunnel lets no sky in anywhere: not on its floor, nor
+    /// toward any side. Until 2026-12-28 a ray toward the sky that ended in
+    /// the air under the roof, 64 units on, counted as having reached it:
+    /// along a tunnel taller and longer than that, the walls took about 2%
+    /// of the noon sky from each side and the floor up to 2%, which auto
+    /// exposure lifted into a blue-black where no lamp reached (the trains
+    /// thread's Closed Tunnel).
+    #[test]
+    fn a_sealed_tunnel_lets_no_sky_in() {
+        let field = filled_over(&tunnel(false), Vec3::new(-97.0, 5.0, 0.0));
+        let mut leaks = Vec::new();
+        for z in (-12..12).step_by(3) {
+            for x in (-112..-66).step_by(3) {
+                let (up, sides) = sky_and_sides(&field, x as f32 + 0.5, z as f32 + 0.5);
+                if up > 0.0 || sides.iter().any(|&side| side > 0.0) {
+                    leaks.push(((x, z), up, sides));
+                }
+            }
+        }
+        assert!(
+            leaks.is_empty(),
+            "{} cells take the sky: {:?}",
+            leaks.len(),
+            &leaks[..leaks.len().min(6)]
+        );
+    }
+
+    /// The same tunnel open at its west end: the sky comes in there and
+    /// fades on in, the floor's and the westward side's share never rising
+    /// the further in, and some of it still reaching 40 units in. Measured
+    /// 2026-12-28 every 3 units from the mouth: the floor 0.36, 0.28, 0.28,
+    /// 0.22, 0.07, 0.04 ... 0.018 (0.36 ... 0.04 before the rays went on
+    /// over the roof), the west side 1.0 for 12 units, then 0.33, then 0.18
+    /// (the same before; its 7 levels step).
+    #[test]
+    fn a_tunnel_open_at_one_end_takes_the_sky_in_from_it_evenly() {
+        let field = filled_over(&tunnel(true), Vec3::new(-97.0, 5.0, 0.0));
+        let along: Vec<(f32, f32)> = (-112..=-70)
+            .step_by(3)
+            .map(|x| {
+                let (up, sides) = sky_and_sides(&field, x as f32 + 0.5, 0.5);
+                (up, sides[1])
+            })
+            .collect();
+        eprintln!("floor and westward side going in: {along:?}");
+        let (mouth, inside) = (along[0], along[along.len() - 1]);
+        assert!(mouth.0 > 0.3 && mouth.1 > 0.9, "at the mouth: {mouth:?}");
+        assert!(inside.0 > 0.0 && inside.1 > 0.1, "40 units in: {inside:?}");
+        for pair in along.windows(2) {
+            let ((up, side), (next_up, next_side)) = (pair[0], pair[1]);
+            assert!(
+                next_up <= up && next_side <= side,
+                "brighter going in: {pair:?}"
+            );
+        }
+    }
+
+    /// A station's box under the ground (a vault 120 long, 20 wide, 10
+    /// high, its roof 4 under the surface): no sky in it.
+    #[test]
+    fn a_station_under_the_ground_takes_no_sky() {
+        let solids = [
+            // The ground over it and the rock under it.
+            (
+                Vec3::new(-400.0, -4.0, -400.0),
+                Vec3::new(400.0, 0.0, 400.0),
+            ),
+            (
+                Vec3::new(-400.0, -30.0, -400.0),
+                Vec3::new(400.0, -14.0, 400.0),
+            ),
+            // The rock round it.
+            (
+                Vec3::new(-400.0, -14.0, -400.0),
+                Vec3::new(-60.0, -4.0, 400.0),
+            ),
+            (
+                Vec3::new(60.0, -14.0, -400.0),
+                Vec3::new(400.0, -4.0, 400.0),
+            ),
+            (
+                Vec3::new(-60.0, -14.0, -400.0),
+                Vec3::new(60.0, -4.0, -10.0),
+            ),
+            (Vec3::new(-60.0, -14.0, 10.0), Vec3::new(60.0, -4.0, 400.0)),
+        ];
+        let field = filled_over(&solids, Vec3::new(-40.0, -10.0, 0.0));
+        for x in (-59..-10).step_by(4) {
+            for z in (-9..9).step_by(3) {
+                let (up, sides) = sky_and_sides(&field, x as f32 + 0.5, z as f32 + 0.5);
+                assert!(
+                    up == 0.0 && sides.iter().all(|&side| side == 0.0),
+                    "the station at ({x}, {z}): floor {up}, sides {sides:?}"
+                );
+            }
+        }
+    }
+
+    /// A closed room whose walls and roof are thinner than a cell (0.15,
+    /// off the cells' lines, as a floor plan's): none of the sky in it.
+    #[test]
+    fn a_room_walled_thinner_than_a_cell_takes_no_sky() {
+        let solids = [
+            (
+                Vec3::new(-200.0, -1.0, -200.0),
+                Vec3::new(200.0, 0.0, 200.0),
+            ),
+            (Vec3::new(49.3, 0.0, 9.3), Vec3::new(49.45, 4.0, 20.7)),
+            (Vec3::new(60.55, 0.0, 9.3), Vec3::new(60.7, 4.0, 20.7)),
+            (Vec3::new(49.3, 0.0, 9.3), Vec3::new(60.7, 4.0, 9.45)),
+            (Vec3::new(49.3, 0.0, 20.55), Vec3::new(60.7, 4.0, 20.7)),
+            (Vec3::new(49.3, 4.0, 9.3), Vec3::new(60.7, 4.15, 20.7)),
+        ];
+        let field = filled_over(&solids, Vec3::new(55.0, 2.0, 15.0));
+        for x in 50..60 {
+            for z in 10..20 {
+                let (up, sides) = sky_and_sides(&field, x as f32 + 0.5, z as f32 + 0.5);
+                assert!(
+                    up == 0.0 && sides.iter().all(|&side| side == 0.0),
+                    "in the room at ({x}, {z}): floor {up}, sides {sides:?}"
+                );
+            }
+        }
+    }
+
     /// A cell's packed sky code: the floor's share, and each side's
     /// ([`roof_drift::SIDES`] order).
     fn sky_and_sides(field: &WeatherField, x: f32, z: f32) -> (f32, [f32; 4]) {

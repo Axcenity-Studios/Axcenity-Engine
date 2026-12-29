@@ -174,7 +174,9 @@ impl StillParts {
 ///   never stops it, so an honest character's body slips into it (the
 ///   crowd scene's Beacon, a ball at chest height, got a bot kicked).
 /// - Up or down, over where it went: its feet's path when it falls, its
-///   head's when it rises. A character sinking through a floor goes feet
+///   head's when it rises. A root that comes down no further than a
+///   crouch lowers it may only have crouched, its feet still (once:
+///   `lowered`, kept per character, is how much of that is used). A character sinking through a floor goes feet
 ///   first (the `noclip` bot); one whose root is in a lamp between its
 ///   feet and its head falls out of it (the crowd scene's Spotlight held
 ///   an honest bot there).
@@ -192,6 +194,7 @@ pub fn character_through_wall(
     group: Option<String>,
     skip: &[InstanceId],
     still: &mut StillParts,
+    lowered: &mut f32,
     now: f64,
     was: Vector3,
     to: Vector3,
@@ -238,15 +241,45 @@ pub fn character_through_wall(
     } else {
         probes.head
     };
-    let mut passed = Vec::new();
-    while passed.len() <= SKIPS
-        && let Some(part) = path(end, level, to, &passed)
-    {
-        if still.still(world, part, now) {
-            return true;
+    let mut through = |from: f32, upto: f32| {
+        let (from, upto) = (
+            Vector3::new(level.x, from, level.z),
+            Vector3::new(to.x, upto, to.z),
+        );
+        let mut passed = Vec::new();
+        while passed.len() <= SKIPS
+            && let Some(part) = path(end, from, upto, &passed)
+        {
+            if still.still(world, part, now) {
+                return true;
+            }
+            passed.push(part);
         }
-        passed.push(part);
+        false
+    };
+    if to.y > was.y {
+        // Standing up gives back what a crouch used (below).
+        *lowered = (*lowered - (to.y - was.y)).max(0.0);
+        return through(was.y, to.y);
     }
+    // A crouch (or a slide from a run) lowers the root toward the feet,
+    // which stay where they were, while the server's copy stands and would
+    // have them in the floor (2026-12-29). `lowered` is how far its moves
+    // down have lowered the root that way, so its feet are that much
+    // higher than the copy's; a crouch lowers it once, as far as
+    // `crouch`, and a client that sinks a little at a time is still caught.
+    let used = *lowered;
+    if !through(was.y + used, to.y + used) {
+        return false;
+    }
+    let crouched = (probes.crouch - used).clamp(0.0, was.y - to.y);
+    if crouched <= 0.0 {
+        return true;
+    }
+    if to.y + crouched < was.y && through(was.y + used, to.y + used + crouched) {
+        return true;
+    }
+    *lowered = used + crouched;
     false
 }
 

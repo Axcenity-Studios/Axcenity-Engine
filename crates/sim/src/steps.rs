@@ -442,6 +442,8 @@ fn animators(ctx: &mut FrameCtx) {
     let sim = ctx.io.sim();
     let (viewer, look) = sim.scripts.camera_view().unzip();
     sim.animators.set_viewer(viewer, look);
+    let own = sim.characters.stepped_character(&sim.world);
+    sim.animators.set_own_character(own);
     let events = sim
         .animators
         .update(&mut sim.world, &sim.assets, ctx.seconds);

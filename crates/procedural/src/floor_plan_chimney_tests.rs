@@ -325,6 +325,54 @@ fn a_chimney_on_a_level_above_keeps_clear_of_a_window_on_the_level_below() {
 }
 
 #[test]
+fn a_stacks_flashing_and_cricket_are_galvanized_sheet_metal_laid_on_each_face() {
+    // The coordinator's look at the step flashing: a flat grey read as
+    // plastic. They're drawn in the roadside steel's galvanized file now,
+    // its texture laid on each face from where it is.
+    let mut world = World::new();
+    let plan = house(&mut world);
+    // Wide across the slope, so it has a cricket behind it.
+    chimney(
+        &mut world,
+        plan,
+        (15.0, 5.0),
+        &[("Width", Value::Number(4.0))],
+    );
+    let (blocks, ..) = made(&world, plan);
+    for name in ["ChimneyFlashing", "ChimneyCricket"] {
+        let block = blocks.iter().find(|b| b.name == name).unwrap();
+        let Look::Swept(swept) = &block.look else {
+            panic!("{name} is one model");
+        };
+        assert_eq!(
+            swept.variant.as_deref(),
+            Some(crate::road_props::GALVANIZED_MATERIAL),
+            "{name}"
+        );
+        // Its texture is laid in units: a corner's U and V are where it
+        // is along its face, one copy every TILE_SIZE.
+        let body = &swept.body;
+        for ((p, n), uv) in body.positions.iter().zip(&body.normals).zip(&body.uvs) {
+            let (p, n) = (block.center + glam::Vec3::from(*p), glam::Vec3::from(*n));
+            let u = glam::Vec3::Y
+                .cross(n)
+                .try_normalize()
+                .unwrap_or(glam::Vec3::X);
+            assert!(
+                (uv[0] * crate::building::TILE_SIZE - p.dot(u)).abs() < 1e-3,
+                "{name}"
+            );
+        }
+        let spread = body
+            .uvs
+            .iter()
+            .map(|uv| uv[0])
+            .fold((f32::MAX, f32::MIN), |(lo, hi), u| (lo.min(u), hi.max(u)));
+        assert!(spread.1 - spread.0 > 0.1, "{name}: {spread:?}");
+    }
+}
+
+#[test]
 fn a_wide_stack_gets_a_cricket_on_its_high_side_and_a_narrow_one_doesnt() {
     let mut world = World::new();
     let plan = house(&mut world);
@@ -414,4 +462,139 @@ fn three_pots_widen_a_default_stack_to_fit_them() {
     let stack = blocks.iter().find(|b| b.name == "ChimneyStack").unwrap();
     // 2.6 asked for, but three pots need 2.89.
     assert!(stack.size.x > 2.85, "{}", stack.size.x);
+}
+
+/// The corners of `name`'s triangles, where they are in the world.
+fn points_of(blocks: &[Block], name: &str) -> Vec<glam::Vec3> {
+    blocks
+        .iter()
+        .filter(|b| b.name == name)
+        .flat_map(|b| match &b.look {
+            Look::Swept(swept) => swept
+                .body
+                .positions
+                .iter()
+                .map(|p| b.center + b.rotation * glam::Vec3::from(*p))
+                .collect(),
+            _ => Vec::new(),
+        })
+        .collect()
+}
+
+#[test]
+fn up_a_slope_a_stack_has_step_flashing_under_counter_flashing_stepped_on_the_bed_joints() {
+    let mut world = World::new();
+    let plan = house(&mut world);
+    // On the front slope: its left and right sides (X 13.7 and 16.3) run
+    // up the roof, from Z 5.9 up to 4.1.
+    chimney(&mut world, plan, (15.0, 5.0), &[]);
+    let (blocks, corners, _, _) = made(&world, plan);
+    let left = corners.iter().map(|c| c.x).fold(f32::MAX, f32::min);
+    let points = points_of(&blocks, "ChimneyFlashing");
+    let beside = |p: &glam::Vec3| p.z > 4.2 && p.z < 5.8;
+    // Up the sides, nothing lies out over the roof: the step pieces' feet
+    // are under the covering's courses.
+    assert!(
+        points
+            .iter()
+            .filter(|p| beside(p))
+            .all(|p| (p.x - left).abs() < 0.06 || (p.x - left).abs() > 2.5),
+        "a sheet lies out on the roof beside the stack"
+    );
+    // Step flashing: a piece every course (5 in on a plain roof) up the
+    // 1.8 the side climbs, each its own four corners.
+    let step_off = (0.005 / 0.35, 0.008 / 0.35);
+    let legs = points
+        .iter()
+        .filter(|p| {
+            let off = left - p.x;
+            off > step_off.0 - 1e-3 && off < step_off.1 + 1e-3
+        })
+        .count();
+    let courses = (1.8 / (0.127 / 0.35)) as usize;
+    assert!(
+        legs / 4 >= courses,
+        "{} pieces for {courses} courses",
+        legs / 4
+    );
+    // Counter flashing over them, its top on the brick's bed joints (28
+    // courses to 8 units, each joint's middle 8.9/1024 of a copy down),
+    // stepping up as the roof climbs.
+    let course = 8.0 / 28.0;
+    let joint = 8.9 / 1024.0 * 8.0;
+    let counter: Vec<f32> = points
+        .iter()
+        .filter(|p| ((left - p.x) - 0.01 / 0.35).abs() < 1e-3 && beside(p))
+        .map(|p| p.y)
+        .collect();
+    let mut tops: Vec<f32> = Vec::new();
+    for &y in &counter {
+        let on_joint = ((y + joint) / course - ((y + joint) / course).round()).abs() < 1e-3;
+        if on_joint && !tops.iter().any(|t| (t - y).abs() < 1e-3) {
+            tops.push(y);
+        }
+    }
+    assert!(tops.len() >= 3, "steps on the joints: {tops:?}");
+}
+
+#[test]
+fn a_slope_cut_round_a_stack_tips_its_shingles_bumps_the_way_its_courses_run() {
+    // Paul's close-up showed a straight break in the shingles beside a
+    // stack: the slabs mitred where slopes meet are models of their own,
+    // and their corners took no direction for the covering's normal map,
+    // so where its U runs against +X they lit their courses' edges the
+    // other way round from the wedges beside them.
+    let mut world = World::new();
+    let plan = house_of(&mut world, 16.0, 10.0);
+    let roof = world
+        .descendants(plan)
+        .into_iter()
+        .find(|&id| world.get(id).unwrap().class() == ClassName::PlanRoof)
+        .unwrap();
+    world
+        .set_property(
+            roof,
+            "Covering",
+            Value::EnumItem(EnumItem {
+                enum_name: "PlanRoofCovering".to_owned(),
+                item: "AsphaltShingles".to_owned(),
+            }),
+        )
+        .unwrap();
+    chimney(&mut world, plan, (5.0, 3.0), &[]);
+    let read = Plan::of(&world, plan).unwrap();
+    let layout = Layout::of(&read);
+    let roof = &read.roofs[0];
+    let blocks = crate::floor_plan::roof_blocks(&read, &layout.roof_outlines(&read, roof), roof);
+    let mut checked = 0;
+    for block in blocks.iter().filter(|block| block.name == "Roof") {
+        let Look::Swept(swept) = &block.look else {
+            continue;
+        };
+        assert!(swept.variant.is_some(), "a covering's slab draws its file");
+        let body = &swept.body;
+        // The way U grows along the eave (X) on this slab's top.
+        let top = body.normals.iter().map(|n| n[1]).fold(f32::MIN, f32::max);
+        let corners: Vec<usize> = (0..body.positions.len())
+            .filter(|&i| body.normals[i][1] > top - 1e-3)
+            .collect();
+        let (a, b) = corners
+            .iter()
+            .flat_map(|&i| corners.iter().map(move |&j| (i, j)))
+            .max_by(|&(i, j), &(k, l)| {
+                let span = |p: usize, q: usize| body.positions[q][0] - body.positions[p][0];
+                span(i, j).total_cmp(&span(k, l))
+            })
+            .unwrap();
+        let grows = (body.uvs[b][0] - body.uvs[a][0]).signum();
+        let model = crate::swept_model(swept, false).unwrap();
+        let primitive = &model.primitives[0];
+        assert_eq!(primitive.tangents.len(), primitive.positions.len());
+        for &i in &corners {
+            let tangent = primitive.tangents[i];
+            assert!(tangent[0] * grows > 0.99, "{tangent:?} against U {grows}");
+            checked += 1;
+        }
+    }
+    assert!(checked > 0);
 }

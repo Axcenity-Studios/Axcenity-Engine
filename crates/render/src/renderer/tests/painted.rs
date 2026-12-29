@@ -237,6 +237,7 @@ fn a_painted_wall_ages_layer_by_layer() {
         damp_height: 50.0,
         seed: 0.0,
         wood_under: false,
+        grain: None,
     };
     let aged = aged_wall(
         gpu,

@@ -35,6 +35,13 @@
 //! nearly level flat roof, a gable over its front with its ridge running
 //! out from the wall, or a hip falling to its front and both ends), and
 //! `MatchHouseRoof` off covers it in its own `RoofCovering`.
+//!
+//! A **pergola** (`RoofShape` Pergola, gap list item 9) is open: a ledger
+//! on the wall, rafters from it out over the beam with rounded tails,
+//! slats across their tops and curved knee braces under the beam
+//! ([`pergola`]).
+
+mod pergola;
 
 use super::roof_edges::Eaves;
 use super::roof_faces::{FaceKind, RoofFace};
@@ -55,14 +62,18 @@ pub enum PorchRoof {
     Gable,
     /// Slopes falling to its front and to both ends.
     Hip,
+    /// Open: rafters from a ledger on the wall out over the beam, slats
+    /// across their tops, no covering.
+    Pergola,
 }
 
 impl PorchRoof {
-    pub const ALL: [PorchRoof; 4] = [
+    pub const ALL: [PorchRoof; 5] = [
         PorchRoof::Shed,
         PorchRoof::Flat,
         PorchRoof::Gable,
         PorchRoof::Hip,
+        PorchRoof::Pergola,
     ];
 
     /// Its name, as `PlanPorchRoof` has it.
@@ -72,6 +83,7 @@ impl PorchRoof {
             PorchRoof::Flat => "Flat",
             PorchRoof::Gable => "Gable",
             PorchRoof::Hip => "Hip",
+            PorchRoof::Pergola => "Pergola",
         }
     }
 
@@ -195,6 +207,8 @@ pub struct Placed {
     shape: PorchRoof,
     /// Units from the wall's middle line out to its face (0 off any wall).
     face: f32,
+    /// The wall it runs along, if any (its index in the plan's walls).
+    wall: Option<usize>,
 }
 
 impl Placed {
@@ -227,7 +241,7 @@ impl Placed {
 
     /// How high its roof's underside is over `v` out from the wall.
     fn underside(&self, v: f32) -> f32 {
-        self.roof_top(v) - ROOF / self.pitch.cos()
+        self.roof_top(v) - thickness(self.shape) / self.pitch.cos()
     }
 
     /// Its roof's top over `p`, if its roof covers it.
@@ -256,7 +270,7 @@ impl Placed {
         let from_ends = (u + self.side).min(self.length + self.side - u).max(0.0);
         let ends = self.eave_top() + from_ends * self.pitch.tan();
         match self.shape {
-            PorchRoof::Shed | PorchRoof::Flat => self.roof_top(v),
+            PorchRoof::Shed | PorchRoof::Flat | PorchRoof::Pergola => self.roof_top(v),
             PorchRoof::Hip => self.roof_top(v).min(ends),
             PorchRoof::Gable => ends.min(self.tie),
         }
@@ -292,6 +306,15 @@ impl Placed {
             self.at(-s, far),
             self.at(l + s, far),
         ]
+    }
+}
+
+/// How thick a porch roof of `shape` is: a pergola's rafters and the
+/// slats on them, the others' slab.
+fn thickness(shape: PorchRoof) -> f32 {
+    match shape {
+        PorchRoof::Pergola => pergola::DEPTH,
+        _ => ROOF,
     }
 }
 
@@ -334,6 +357,7 @@ pub fn place(plan: &Plan, layout: &Layout, porch: &Porch) -> Option<Placed> {
         }
     }
     let (along, out, face, wall_top);
+    let on_wall = found.map(|(_, _, wall)| wall);
     match found {
         Some((outline, i, wall)) => {
             let n = outline.len();
@@ -399,39 +423,56 @@ pub fn place(plan: &Plan, layout: &Layout, porch: &Porch) -> Option<Placed> {
     let depth = porch.depth;
     // Flattened to keep the headroom under the beam: under a gable, at
     // the beam's ends, half its length from the ridge.
-    let room = tie - ROOF / porch.roof_pitch.cos() - BEAM - HEADROOM;
+    let room = tie - thickness(porch.roof_shape) / porch.roof_pitch.cos() - BEAM - HEADROOM;
     let (wanted, run) = match porch.roof_shape {
         PorchRoof::Flat => (FLAT, depth),
         PorchRoof::Gable => (porch.roof_pitch, (length / 2.0).max(0.5)),
         PorchRoof::Shed | PorchRoof::Hip => (porch.roof_pitch, depth),
+        PorchRoof::Pergola => (0.0, depth),
     };
     let flattest = (room / run).atan();
-    let pitch = wanted.min(flattest).max(FLATTEST);
+    // A pergola's rafters lie level, its slats reaching past the end
+    // rafters and the rafters' tails past the beam.
+    let pergola = porch.roof_shape == PorchRoof::Pergola;
+    let pitch = if pergola {
+        0.0
+    } else {
+        wanted.min(flattest).max(FLATTEST)
+    };
+    let (side, overhang) = if pergola {
+        let beam = if porch.posts { pergola::BEAM_PAST } else { 0.0 };
+        (beam + pergola::SLATS_PAST, pergola::TAILS)
+    } else {
+        (overhang.max(SIDE), overhang)
+    };
     Some(Placed {
         origin: a + out * face,
         along,
         out,
         length,
         depth,
-        side: overhang.max(SIDE),
+        side,
         overhang,
         tie,
         pitch,
         roof: porch.roof,
         shape: porch.roof_shape,
         face,
+        wall: on_wall,
     })
 }
 
-/// Every porch on `plan` that has a roof, placed.
+/// Every porch on `plan` that has a covered roof (not a pergola's open
+/// one, which rain falls through), placed.
 pub(super) fn roofed(plan: &Plan) -> Vec<Placed> {
-    if !plan.porches.iter().any(|p| p.roof) {
+    let covered = |p: &&Porch| p.roof && p.roof_shape != PorchRoof::Pergola;
+    if !plan.porches.iter().any(|p| covered(&p)) {
         return Vec::new();
     }
     let layout = Layout::of(plan);
     plan.porches
         .iter()
-        .filter(|p| p.roof)
+        .filter(covered)
         .filter_map(|p| place(plan, &layout, p))
         .collect()
 }
@@ -699,6 +740,8 @@ pub fn porch_blocks(plan: &Plan, layout: &Layout, porch: &Porch) -> Vec<Block> {
             };
             out.extend(structure::column_blocks(plan, &column));
         }
+        // (A pergola's beam is its own: past the end posts, its ends
+        // rounded off as its rafters' tails are.)
         let beam = Beam {
             id: porch.id,
             start: at.at(0.0, d - w / 2.0),
@@ -710,15 +753,23 @@ pub fn porch_blocks(plan: &Plan, layout: &Layout, porch: &Porch) -> Vec<Block> {
             variant: porch.post_variant.clone(),
             color: porch.post_color,
         };
-        out.extend(structure::beam_blocks(plan, &beam));
+        if !(porch.roof && porch.roof_shape == PorchRoof::Pergola) {
+            out.extend(structure::beam_blocks(plan, &beam));
+        }
     }
 
     if porch.roof {
         match porch.roof_shape {
             PorchRoof::Shed | PorchRoof::Flat => roof_blocks(&mut out, plan, &at, porch),
             PorchRoof::Gable | PorchRoof::Hip => pitched_roof(&mut out, plan, &at, porch, w),
+            PorchRoof::Pergola => {
+                let posts = if porch.posts { &post_spots[..] } else { &[] };
+                pergola::blocks(&mut out, (plan, layout), &at, porch, (w, posts));
+            }
         }
-        super::roof_edges::line_undersides(&mut out, &super::roof_edges::soffit_look(plan));
+        if porch.roof_shape != PorchRoof::Pergola {
+            super::roof_edges::line_undersides(&mut out, &super::roof_edges::soffit_look(plan));
+        }
     }
     out.truncate(MAX_BLOCKS);
     out

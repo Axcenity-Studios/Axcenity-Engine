@@ -33,7 +33,8 @@ struct Maps {
     // _HAIR or _CLOTH); for toon, y: its bands (0: read its ramp, bound in
     // the specular map's place), z: softness, w: highlight size; for skin,
     // hair and cloth, see skin.wgsl, hair.wgsl and cloth.wgsl; for
-    // standard, y: a leaf's translucency.
+    // standard, y: a leaf's translucency, w its Season (2: thin cloth,
+    // `lit_thin_cloth` whether or not it hangs).
     shading: vec4<f32>,
     // x: toon's rim light. Cloth's sheen colour (cloth.wgsl). For
     // standard: x its clear coat, y its height map's depth, w the coat's
@@ -52,7 +53,9 @@ struct Maps {
     aging_place: vec4<f32>,
     // The levels the cut-out's alpha texture left out (texture_need.rs),
     // a wire's radius in units (`wire_spread`; 0 for anything else), then
-    // how retroreflective it is (lighting.wgsl's `retroreflection`).
+    // how retroreflective it is (lighting.wgsl's `retroreflection`), and
+    // the way the wood grain under its Weathering's paint runs (aging.wgsl's
+    // `grain_of`; 0 for none).
     levels: vec4<f32>,
     // A leaf cut-out's opacity scale at each level of its alpha texture,
     // 0 to 11 (`leaf_coverage`; renderer/cut_out_levels.rs).
@@ -1654,9 +1657,10 @@ fn lit_pixel(
     } else if maps.shading.x == SHADING_CLOTH {
         color = cloth_surface(in, facing, geometric, shaded, metalness, roughness, occlusion,
             dielectric, solid);
-    } else if maps.shading.y > 0.0 && in.hangs > 0.5 && maps.shading.z < 0.5 {
+    } else if maps.shading.y > 0.0 && (in.hangs > 0.5 || maps.shading.w > 1.5)
+        && maps.shading.z < 0.5 {
         color = lit_thin_cloth(in, shaded, geometric, metalness, roughness, occlusion, dielectric,
-            solid, maps.shading.y);
+            solid, maps.shading.y, maps.shading.w > 2.5);
     } else if maps.shading.y > 0.0 {
         // A crown of leaf cards isn't a solid ball: light comes through its
         // leaves and its holes, and `lit_leaf` shades its inside and its foot
@@ -1693,7 +1697,7 @@ fn lit_pixel(
         var surface = Aged(base_color, metalness, roughness, shaded.normal);
         if maps.aging_place.x > 0.0 && !foliage {
             surface = aged(in.world_position, geometric, shaded.normal, base_color, metalness,
-                roughness, cavity, in.item_middle.y - in.item_half_size.y);
+                roughness, cavity, in.item_middle.y - in.item_half_size.y, in.item_middle);
         }
         color = light_surface_low(in.world_position, geometric, surface.normal,
             in.clip_position.xy, surface.base_color, surface.metalness,
@@ -1714,8 +1718,9 @@ fn lit_pixel(
     if see_through && !solid && standard {
         let specular = see_through_specular(in.world_position, geometric, shaded.normal,
             in.clip_position.xy, shaded.base_color, metalness, roughness, occlusion, dielectric);
-        reflected = fogged(frame.fog, eye, in.world_position, specular)
-            - fogged(frame.fog, eye, in.world_position, vec3<f32>(0.0));
+        let open = haze_open();
+        reflected = fogged_open(frame.fog, eye, in.world_position, specular, open)
+            - fogged_open(frame.fog, eye, in.world_position, vec3<f32>(0.0), open);
     }
     return vec4<f32>(seen * alpha + reflected * (1.0 - alpha), alpha);
 }
@@ -1739,6 +1744,10 @@ const LEAF_MIRROR_SHADE: f32 = 0.9;
 
 // How much of what a translucent surface passes on it no longer reflects.
 const LEAF_REFLECTION_LOSS: f32 = 0.6;
+// How much of its colour thin glass's face keeps of the light falling on
+// it (`lit_thin_cloth`): stained glass is almost all colour passed
+// through, little scattered back.
+const THIN_GLASS_DIFFUSE: f32 = 0.06;
 
 // How much of screen-space ambient occlusion's darkening a leaf takes (an
 // exponent on it). The prepass sees a crown as a heap of solid cards, so
@@ -1764,6 +1773,9 @@ const CANOPY_DEPTH_SHADE: f32 = 0.5;
 // A crown's mass sits above the middle of the plant, by this share of half
 // its height: the trunk or stems are below.
 const CANOPY_LIFT: f32 = 0.3;
+// How many times taller than wide a crown is when it starts being taken as
+// a cone, and when it's all cone (`leaf_canopy`).
+const CANOPY_CONE_SLENDER: vec2<f32> = vec2<f32>(1.3, 1.8);
 // How rough a leaf is at least, on the outside of a crown and deep inside it.
 // Rough enough, a leaf seen edge-on doesn't mirror a white sky as grey.
 const LEAF_ROUGHNESS_OUTSIDE: f32 = 0.72;
@@ -1918,7 +1930,25 @@ fn leaf_canopy(world_position: vec3<f32>, middle: vec3<f32>, half_size: vec3<f32
     if reach < 0.001 {
         return Canopy(fallback, 0.0);
     }
-    return Canopy(along / reach, smoothstep(0.2, 0.95, reach));
+    var canopy = Canopy(along / reach, smoothstep(0.2, 0.95, reach));
+    // A tall, narrow crown (a spruce's, a poplar's) is a cone, its point at
+    // the item's top and its widest at the foot: taken as a ball, its top
+    // faced the sky (a pale band down its middle) and its lower boughs the
+    // ground (near black).
+    let wide = max(safe.x, safe.z);
+    let cone = smoothstep(CANOPY_CONE_SLENDER.x, CANOPY_CONE_SLENDER.y, safe.y / wide);
+    if cone > 0.0 {
+        let from_middle = world_position - middle;
+        let level = vec2<f32>(from_middle.x, from_middle.z);
+        let r = length(level);
+        let side = select(vec2<f32>(0.0), level / max(r, 1e-4), r > 1e-4);
+        let surface = normalize(vec3<f32>(side.x * 2.0 * safe.y, wide, side.y * 2.0 * safe.y));
+        let below_top = clamp((safe.y - from_middle.y) / (2.0 * safe.y), 0.0, 1.0);
+        let open = smoothstep(0.2, 0.95, r / max(wide * below_top, 0.001));
+        canopy = Canopy(normalize(mix(canopy.normal, surface, cone)),
+            mix(canopy.openness, open, cone));
+    }
+    return canopy;
 }
 
 // A leaf's own brightness and hue: every card faces its own way, so the way
@@ -2069,7 +2099,8 @@ fn lit_leaf(
             weather.base_color, THROUGH_LEAF_TINT, occlusion, open, through, frame.leaves);
 }
 
-// Thin cloth that hangs (a drape, washing on a line) with light coming
+// Thin cloth that hangs (a drape, washing on a line), or a material file's
+// thin cloth (an awning, a blind: `Material::thin_cloth`), with light coming
 // through it: lit by the way it faces and in its own colors, with none of
 // what makes a leaf a leaf (the crown's shape, the tones from leaf to leaf,
 // the green of the light that comes through). Before 2026-11-23 a drape
@@ -2084,14 +2115,30 @@ fn lit_thin_cloth(
     dielectric: vec3<f32>,
     solid: bool,
     amount: f32,
+    glass: bool,
 ) -> vec3<f32> {
     // PHONE INSTEAD: return vec3<f32>(0.0);
     let weather = weathered(in.world_position, geometric, shaded.normal, shaded.base_color,
         metalness, roughness);
+    let through = amount * (1.0 - weather.snow);
+    if glass {
+        // Glass: its colour is what comes through. Its face keeps almost
+        // none of the light falling on it (only its gloss, the sky's
+        // reflection), so from the bright side it's dark and from the dim
+        // side it glows; what passes isn't held back by a reflection it
+        // hardly has.
+        let faced = weather.base_color * THIN_GLASS_DIFFUSE;
+        let reflected_light = shade_surface(in.world_position, geometric, weather.normal,
+            in.clip_position.xy, faced, weather.metalness, weather.roughness, occlusion,
+            dielectric, solid, false);
+        return reflected_light
+            + through_thin(in.world_position, geometric, shaded.normal, -shaded.normal,
+                in.clip_position.xy, weather.base_color, vec3<f32>(1.0), occlusion, 1.0,
+                through, vec4<f32>(0.0));
+    }
     let reflected_light = shade_surface(in.world_position, geometric, weather.normal,
         in.clip_position.xy, weather.base_color, weather.metalness, weather.roughness,
         occlusion, dielectric, solid, false);
-    let through = amount * (1.0 - weather.snow);
     return reflected_light * (1.0 - LEAF_REFLECTION_LOSS * through)
         + through_thin(in.world_position, geometric, shaded.normal, -shaded.normal,
             in.clip_position.xy, weather.base_color, vec3<f32>(1.0), occlusion, 1.0, through,
@@ -2467,7 +2514,8 @@ fn fs_sky(in: SkyOut) -> @location(0) vec4<f32> {
 // The surface at `world_position` (its own normal `geometric`, its
 // shading normal `n`) aged as the material's Weathering says (aging.wgsl). `cavity` is how low
 // its maps say it lies (0 to 1; below 0 not known), `foot` the bottom of
-// its item.
+// its item and `piece` its middle (so each board of a fence peels its own
+// share).
 fn aged(
     world_position: vec3<f32>,
     geometric: vec3<f32>,
@@ -2477,6 +2525,7 @@ fn aged(
     roughness: f32,
     cavity: f32,
     foot: f32,
+    piece: vec3<f32>,
 ) -> Aged {
     return aged_by(
         maps.aging,
@@ -2489,6 +2538,8 @@ fn aged(
         roughness,
         cavity,
         foot,
+        maps.levels.w,
+        piece,
     );
 }
 

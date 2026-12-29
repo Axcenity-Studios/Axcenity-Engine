@@ -47,7 +47,6 @@ AGENT = {"User-Agent": "axcenity-finish-bake/1.0"}
 # brought to (linear RGB, or None to keep the photo's own), its average
 # roughness).
 PHOTOS = {
-    "brick": ("Bricks059", 3, False, 0.8, None, 0.85),
     "lap_siding": ("WoodSiding009", 2, False, 0.9, (0.80, 0.80, 0.78), 0.7),
     "board_and_batten": ("WoodSiding005", 1, True, 0.8, None, 0.75),
     "fieldstone": ("Bricks102", 1, False, 0.7, None, 0.9),
@@ -65,13 +64,17 @@ PHOTOS = {
 }
 # Sets only drawn from (their colour picked over for a drawn finish's
 # faces), not baked as finishes of their own: id -> size.
-SOURCES = {"Rock030": "1K", "Wood026": "1K", "Wood048": "1K", "Wood063": "1K", "Plaster003": "1K"}
+SOURCES = {"Rock030": "1K", "Wood026": "1K", "Wood048": "1K", "Wood063": "1K", "Plaster003": "1K", "Bricks101": "2K"}
 # Sets that need their 2K maps (one copy across a map).
 TWO_K = {set_id for set_id, copies, *_ in PHOTOS.values() if copies == 1}
 # Metal finishes: their metalness.
 METAL = {"metal_cladding": 0.9}
 # Finishes whose photo's normal map is softened: how much of its tilt kept.
 SOFTER: dict = {}
+
+
+# Sets cut up for drawn finishes (fetched as SOURCES): the bricks' faces.
+CUT_FROM = {"brick": "Bricks101"}
 
 
 def fetch(folder: Path) -> None:
@@ -293,6 +296,89 @@ def subway_tile(out: Path) -> None:
     rough = np.where(edge > grout / 2, 0.12, 0.9).astype(np.float32)
     ao = np.clip(0.6 + 0.4 * height, 0, 1)
     save(packed(rough, 0.18, ao, 0.0), out / "subway_tile_rough_ao.jpg")
+
+
+def awning_canvas(out: Path) -> None:
+    """Woven acrylic awning canvas, near white so a part's Color dyes it:
+    a plain weave of 1.4 mm threads, each a little lighter or darker than
+    the next and slubbed along its length, with the faint streaks down
+    the warp that cloth from a loom has. One copy is 0.35 m (the material
+    file repeats it eight times across a part's 2.8 m `TileSize`), so the
+    threads come out their size, four pixels each; the warp runs up the
+    map."""
+    rng = np.random.default_rng(23)
+    copy = 0.35
+    pitch = SIZE / (copy / 0.0014)  # pixels from thread to thread
+    count = int(round(SIZE / pitch))
+    pitch = SIZE / count
+    yy, xx = np.mgrid[0:SIZE, 0:SIZE].astype(np.float32)
+    px, py = xx / pitch, yy / pitch
+    ix, iy = np.floor(px).astype(int), np.floor(py).astype(int)
+    fx, fy = px - ix, py - iy
+    across = np.sin(np.pi * fx)  # round over a warp thread
+    along = np.sin(np.pi * fy)  # round over a weft thread
+    warp_over = (ix + iy) % 2 == 0
+    warp = across * (0.55 + 0.45 * along)
+    weft = along * (0.55 + 0.45 * across)
+    height = np.where(warp_over, warp, weft).astype(np.float32)
+    # Each thread its own shade, slubbed (thicker, lighter) here and there
+    # along it, as spun yarn is.
+    warp_shade = rng.uniform(-1.0, 1.0, count).astype(np.float32)
+    weft_shade = rng.uniform(-1.0, 1.0, count).astype(np.float32)
+    slubs = np.clip(noise(rng, 6.0), 0, 1) ** 3
+    shade = np.where(
+        warp_over,
+        0.025 * warp_shade[ix % count] + 0.05 * slubs,
+        0.02 * weft_shade[iy % count] + 0.03 * np.roll(slubs, SIZE // 3, axis=1),
+    )
+    # Faint streaks down the warp: narrow across, long along.
+    streaks = broad(rng.standard_normal((SIZE, SIZE)).astype(np.float32), 1.0)
+    streaks = np.mean(
+        [np.roll(streaks, k * 7, axis=0) for k in range(24)], axis=0
+    )
+    streaks /= max(np.abs(streaks).max(), 1e-6)
+    tone = 0.72 + 0.14 * height + shade + 0.02 * streaks + 0.01 * noise(rng, 90.0)
+    color = np.stack([tone * 1.0, tone * 0.995, tone * 0.985], axis=-1)
+    save(to_srgb(np.clip(color, 0, 1)), out / "awning_canvas_color.jpg")
+    save(normals_of(height * 1.0, 1.6), out / "awning_canvas_normal.jpg")
+    rough = 0.86 - 0.08 * height + 0.02 * streaks
+    ao = np.clip(0.78 + 0.22 * height, 0, 1)
+    save(packed(rough, 0.82, ao, 0.0), out / "awning_canvas_rough_ao.jpg")
+
+
+def cathedral_glass(out: Path) -> None:
+    """Rolled cathedral glass for leaded and stained lights, near white so
+    a piece's colour stains it: soft streaks along the roll, waving a
+    little, and broad clouding where the colour ran thicker; its surface
+    gently rippled and a little wavy over all, as rolled glass is, and
+    glossy. One copy is 0.7 m (the material files repeat it four times
+    across a part's 2.8 m `TileSize`, `crates/editor/src/app/glass_finishes.rs`),
+    so the ripples come out about 2 cm apart; the roll runs up the map."""
+    rng = np.random.default_rng(41)
+    yy, xx = np.mgrid[0:SIZE, 0:SIZE].astype(np.float32)
+    # Streaks: noise narrow across and long along, its lines bent by a
+    # broad wave so they aren't ruled straight.
+    sigma_x, sigma_y = 16.0 / 6.0, 320.0 / 6.0
+    f = np.fft.fftfreq(SIZE)
+    kernel = np.exp(-2.0 * np.pi**2 * ((sigma_y * f[:, None]) ** 2 + (sigma_x * f[None, :]) ** 2))
+    raw = np.real(np.fft.ifft2(np.fft.fft2(rng.standard_normal((SIZE, SIZE))) * kernel))
+    raw /= max(np.abs(raw).max(), 1e-6)
+    bend = noise(rng, 300.0) * 22.0
+    cols = (xx + bend).astype(int) % SIZE
+    streaks = raw[yy.astype(int), cols].astype(np.float32)
+    cloud = noise(rng, 170.0)
+    tone = 0.9 + 0.06 * streaks + 0.06 * cloud
+    color = np.stack([tone, tone, tone], axis=-1)
+    # Already sRGB: the tone is what the picture shows.
+    save(np.clip(color, 0, 1), out / "cathedral_glass_color.jpg")
+    # Ripples about 2 cm apart, and a broad waviness under them.
+    ripple = noise(rng, 36.0)
+    wave = noise(rng, 260.0)
+    height = 0.5 + 0.25 * ripple + 0.25 * wave
+    save(normals_of(height, 6.0), out / "cathedral_glass_normal.jpg")
+    rough = 0.07 + 0.02 * streaks
+    ao = np.ones_like(rough)
+    save(packed(rough, 0.07, ao, 0.0), out / "cathedral_glass_rough_ao.jpg")
 
 
 def tileable_draw(draw_one, background, scale: int = 2) -> Image.Image:
@@ -1229,7 +1315,6 @@ def filled_pits(out: Path, name: str, width: int = 9) -> None:
 # brick or stone, the smallest one kept in m², whether each is kept as its
 # box (bricks) or its outline (stones)).
 UNITS = {
-    "brick": (0.0, 0.004, True),
     "fieldstone": (0.02, 0.01, False),
 }
 
@@ -1376,6 +1461,123 @@ def units(folder: Path, out: Path, only: set | None = None) -> None:
         (out / f"{name}_units.json").write_text(json.dumps({"tile": 8, "units": found}, separators=(",", ":")) + "\n")
 
 
+def standard_brick(folder: Path, out: Path) -> None:
+    """Red clay brick in running bond at its real size: 215 x 65 mm bricks
+    with 10 mm joints (38 courses and 12 bricks to a copy, so 2.8 m holds
+    whole ones: 64 x 223 mm and 9.7 mm joints), each brick's face cut from
+    a whole brick of ambientCG Bricks101 (a photo of mixed lengths, too
+    big at one copy to a map and its pattern wrong at two), in its own
+    shade, set in that photo's mortar, with eased edges. Writes the maps and
+    `brick_units.json` (each brick's rectangle, the shapes `relief.rs`
+    stands out of the wall)."""
+    import json
+
+    set_id = CUT_FROM["brick"]
+    rng = np.random.default_rng(23)
+    photo = {kind: np.asarray(Image.open(find(folder, set_id, kind)).convert(mode), np.float32) / 255.0
+             for kind, mode in (("Color", "RGB"), ("NormalGL", "RGB"), ("Roughness", "L"),
+                                ("AmbientOcclusion", "L"), ("Displacement", "L"))}
+    big = photo["Displacement"].shape[0]
+    # The photo's bricks: raised pieces of its displacement, cut in from
+    # their edges so no mortar comes with them.
+    level = broad_any(photo["Displacement"], big / 6)
+    mask = photo["Displacement"] - level > 0.0
+    faces = []
+    for pixels in components(mask):
+        rows, cols = pixels[:, 0], pixels[:, 1]
+        y0, y1, x0, x1 = rows.min() + 5, rows.max() - 5, cols.min() + 6, cols.max() - 6
+        if y1 - y0 < 40 or x1 - x0 < 120 or y0 < 0 or x0 < 0 or y1 >= big or x1 >= big:
+            continue
+        # Whole bricks only: mostly raised inside their box.
+        if mask[y0:y1, x0:x1].mean() < 0.97:
+            continue
+        faces.append((y0, y1, x0, x1))
+    mortar_color = np.median(photo["Color"][~mask], axis=0)
+    lums = [float((to_linear(photo["Color"][y0:y1, x0:x1]) @ np.array([0.2126, 0.7152, 0.0722], np.float32)).mean())
+            for y0, y1, x0, x1 in faces]
+    typical = float(np.median(lums))
+    courses, across = 38, 12
+    h, w = SIZE / courses, SIZE / across
+    joint = per_metre(0.0097)
+    color = np.empty((SIZE, SIZE, 3), np.float32)
+    normal = np.empty((SIZE, SIZE, 3), np.float32)
+    rough = np.empty((SIZE, SIZE), np.float32)
+    ao = np.empty((SIZE, SIZE), np.float32)
+    # The mortar: the photo's colour with a little sandy noise.
+    grain = noise(rng, 6.0)
+    color[:] = to_linear(mortar_color) * (1.0 + 0.08 * grain)[..., None]
+    normal[:] = normals_of(grain * 0.5 + 0.5, 1.2)
+    rough[:] = 0.95
+    ao[:] = 0.7
+    height = np.zeros((SIZE, SIZE), np.float32)
+    units = []
+    yy, xx = np.mgrid[0:SIZE, 0:SIZE].astype(np.float32)
+    for row in range(courses):
+        shift = (row % 2) * w / 2
+        for k in range(across):
+            x0 = k * w + shift + joint / 2
+            y0 = row * h + joint / 2
+            bw, bh = w - joint, h - joint
+            fy0, fy1, fx0, fx1 = faces[rng.integers(len(faces))]
+            # The face resized to the brick, a pixel bigger each side
+            # than its cell, then laid wrapping round the map.
+            cols = int(np.ceil(bw)) + 2
+            rows_ = int(np.ceil(bh)) + 2
+            def cut(values):
+                piece = values[fy0:fy1, fx0:fx1]
+                mode = "RGB" if piece.ndim == 3 else "L"
+                image = Image.fromarray(np.clip(piece * 255 + 0.5, 0, 255).astype(np.uint8), mode)
+                return np.asarray(image.resize((cols, rows_), Image.LANCZOS), np.float32) / 255.0
+            tone = rng.uniform(0.82, 1.12) * np.array([1.0, rng.uniform(0.95, 1.04), rng.uniform(0.92, 1.05)], np.float32)
+            face_color = to_linear(cut(photo["Color"]))
+            # The photo's darkest and palest bricks brought most of the
+            # way to the rest (laid in a repeat they'd stand out).
+            lum = float((face_color @ np.array([0.2126, 0.7152, 0.0722], np.float32)).mean())
+            face_color = face_color * (typical / max(lum, 1e-4)) ** 0.7 * tone
+            face_normal = cut(photo["NormalGL"])
+            face_rough = cut(photo["Roughness"])
+            face_ao = cut(photo["AmbientOcclusion"])
+            r0, c0 = int(np.floor(y0)), int(np.floor(x0))
+            for i in range(rows_):
+                for_rows = (r0 + i) % SIZE
+                v = r0 + i + 0.5 - y0
+                if v < 0 or v > bh:
+                    continue
+                c = (c0 + np.arange(cols)) % SIZE
+                u = c0 + np.arange(cols) + 0.5 - x0
+                inside = (u >= 0) & (u <= bw)
+                cc = c[inside]
+                color[for_rows, cc] = face_color[i, inside]
+                normal[for_rows, cc] = face_normal[i, inside]
+                rough[for_rows, cc] = face_rough[i, inside]
+                ao[for_rows, cc] = face_ao[i, inside]
+                # Eased edges: up over 1.5 px from the joint.
+                edge = np.minimum(np.minimum(u[inside], bw - u[inside]), min(v, bh - v))
+                height[for_rows, cc] = np.clip(edge / 1.5, 0, 1)
+            scale = 8.0 / SIZE
+            ax0, ax1 = x0 * scale, (x0 + bw) * scale
+            up0, up1 = 8.0 - (y0 + bh) * scale, 8.0 - y0 * scale
+            units.append([[round(ax0, 3), round(up0, 3)], [round(ax1, 3), round(up0, 3)],
+                          [round(ax1, 3), round(up1, 3)], [round(ax0, 3), round(up1, 3)]])
+    edges = normals_of(height, 2.0) * 2 - 1
+    base = normal * 2 - 1
+    combined = base + edges * np.array([1, 1, 0], np.float32)
+    combined /= np.linalg.norm(combined, axis=-1, keepdims=True)
+    ao = ao * (0.75 + 0.25 * height)
+    save(to_srgb(color), out / "brick_color.jpg")
+    save((combined + 1) / 2, out / "brick_normal.jpg")
+    save(packed(rough, 0.85, ao, 0.0), out / "brick_rough_ao.jpg")
+    (out / "brick_units.json").write_text(json.dumps({"tile": 8, "units": units}, separators=(",", ":")) + "\n")
+
+
+def broad_any(values: np.ndarray, width: float) -> np.ndarray:
+    """[`broad`] for a map of any size."""
+    sigma = width / 6.0
+    f = np.fft.fftfreq(values.shape[0])
+    kernel = np.exp(-2.0 * (np.pi * sigma) ** 2 * (f[:, None] ** 2 + f[None, :] ** 2))
+    return np.real(np.fft.ifft2(np.fft.fft2(values) * kernel))
+
+
 def concrete_marks(out: Path) -> None:
     """Board-formed concrete's form joints (panels 1.4 m square) and tie
     holes, pressed into the baked photo."""
@@ -1411,10 +1613,14 @@ def concrete_marks(out: Path) -> None:
 # The drawn finishes, by name: each made from the download folder and
 # what's already baked.
 DRAWN = {
+    # First: the limewashed brick is drawn over it.
+    "brick": standard_brick,
     "concrete_marks": lambda folder, out: concrete_marks(out),
     "lap_lines": lambda folder, out: lap_lines(out),
     "wood_shingles": lambda folder, out: shingles(out),
     "subway_tile": lambda folder, out: subway_tile(out),
+    "awning_canvas": lambda folder, out: awning_canvas(out),
+    "cathedral_glass": lambda folder, out: cathedral_glass(out),
     "floral_wallpaper": lambda folder, out: floral_wallpaper(out),
     "geometric_wallpaper": lambda folder, out: geometric_wallpaper(out),
     "wainscoting": lambda folder, out: wainscoting(out),

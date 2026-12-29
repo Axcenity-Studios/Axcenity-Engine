@@ -86,6 +86,8 @@ pub const LAYOUTS: &[Layout] = &[
                     ("FoundationColor", tr_key("Foundation color")),
                 ],
             ),
+            // Vents and service details.
+            (tr_key("Vents"), &[("SoffitVents", tr_key("Soffit vents"))]),
             (tr_key("Play"), &[("Breakable", tr_key("Breaks when hit"))]),
             (PLACEMENT, &[POSITION, ORIENTATION]),
             (
@@ -290,6 +292,7 @@ pub const LAYOUTS: &[Layout] = &[
                 tr_key("Door"),
                 &[
                     ("Leaves", tr_key("Door leaves")),
+                    ("DoorStyle", tr_key("Door style")),
                     ("Hinge", tr_key("Hinge side")),
                     ("Operation", tr_key("Opens by")),
                     ("Flip", tr_key("Flip sides")),
@@ -304,6 +307,17 @@ pub const LAYOUTS: &[Layout] = &[
                     ("KickplateModel", tr_key("Kickplate model")),
                 ],
             ),
+            // What's by a door outside.
+            (
+                tr_key("By the door"),
+                &[
+                    ("PorchLight", tr_key("Porch light")),
+                    ("Doorbell", tr_key("Doorbell")),
+                    ("HouseNumber", tr_key("House number")),
+                    ("Mailbox", tr_key("Mailbox")),
+                    ("FixtureColor", tr_key("Fixture color")),
+                ],
+            ),
             (
                 tr_key("Glass"),
                 &[
@@ -311,6 +325,8 @@ pub const LAYOUTS: &[Layout] = &[
                     ("Glass", tr_key("Glass type")),
                     ("PanesAcross", tr_key("Panes across")),
                     ("PanesUp", tr_key("Panes up")),
+                    ("Grille", tr_key("Grille")),
+                    ("StainedPattern", tr_key("Stained glass pattern")),
                 ],
             ),
             (
@@ -320,6 +336,17 @@ pub const LAYOUTS: &[Layout] = &[
                     ("Stool", tr_key("Inside sill and apron")),
                     ("Shutters", tr_key("Shutter model")),
                     ("ShutterColor", tr_key("Shutter color")),
+                ],
+            ),
+            (
+                tr_key("Awning or canopy"),
+                &[
+                    ("Canopy", tr_key("Style")),
+                    ("CanopyDepth", tr_key("Depth")),
+                    ("CanopySides", tr_key("Closed sides")),
+                    ("CanopyValance", tr_key("Valance")),
+                    ("CanopyColor", tr_key("Color")),
+                    ("CanopyStripeColor", tr_key("Stripe color")),
                 ],
             ),
             (
@@ -564,6 +591,24 @@ pub const LAYOUTS: &[Layout] = &[
         ],
     },
     Layout {
+        class: ClassName::PlanFixture,
+        sections: &[
+            (
+                tr_key("Wall fixture"),
+                &[
+                    ("Kind", tr_key("Fixture")),
+                    ("Height", tr_key("Middle above the ground")),
+                    ("Flip", tr_key("On the other side")),
+                ],
+            ),
+            (LOOK, &[COLOR]),
+        ],
+        advanced: &[
+            ("Wall", tr_key("On the wall")),
+            ("Offset", tr_key("Along the wall")),
+        ],
+    },
+    Layout {
         class: ClassName::PlanGutter,
         sections: &[(tr_key("Gutter"), &[("Point", tr_key("By the eave at"))])],
         advanced: &[],
@@ -713,6 +758,14 @@ pub const LAYOUTS: &[Layout] = &[
             (tr_key("Roof covering"), &[("Covering", tr_key("Covering"))]),
             // Belly band.
             (tr_key("Gable trim"), &[("BellyBand", tr_key("Belly band"))]),
+            // Vents and service details.
+            (
+                tr_key("Vents"),
+                &[
+                    ("GableVent", tr_key("Gable vent")),
+                    ("VentPipes", tr_key("Vent pipes")),
+                ],
+            ),
             // Downspout heads and straps.
             (
                 tr_key("Downspout pieces"),
@@ -1038,6 +1091,7 @@ pub const LAYOUTS: &[Layout] = &[
                     ("Speed", tr_key("Speed (km/h)")),
                     ("StopTime", tr_key("Stop time (seconds)")),
                     ("Direction", tr_key("Direction")),
+                    ("Stock", tr_key("Train type")),
                 ],
             ),
             (PLACEMENT, &[POSITION]),

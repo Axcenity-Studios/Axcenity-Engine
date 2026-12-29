@@ -784,7 +784,9 @@ pub(super) struct MapsUniform {
     /// The levels the cut-out's alpha texture left out
     /// (`texture_need.rs`; set by `create_material`), a wire's radius
     /// ([`crate::Material::wire_radius`]; 0 for anything else), then how
-    /// retroreflective it is (0 to 1, lighting.wgsl's `retroreflection`).
+    /// retroreflective it is (0 to 1, lighting.wgsl's `retroreflection`),
+    /// and the way its Weathering's wood grain runs under the paint
+    /// (`lighting::grain_code`; 0 for none).
     pub(super) levels: [f32; 4],
     /// What a leaf cut-out's opacity is scaled by at each of its alpha
     /// texture's levels, from its largest on the GPU, to keep the share

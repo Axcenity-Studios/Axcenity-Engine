@@ -70,13 +70,7 @@ pub(super) fn swept(
     how: &Sweep,
     look: &Look,
 ) -> Option<Block> {
-    let Look::Part {
-        material,
-        color,
-        variant,
-        ..
-    } = look
-    else {
+    let Look::Part { variant, .. } = look else {
         return None;
     };
     let points: Vec<DVec3> = path.iter().map(|p| p.as_dvec3()).collect();
@@ -91,6 +85,28 @@ pub(super) fn swept(
             *uv = [uv[1], -uv[0]];
         }
     }
+    block_of(name, body, path, how.closed, look)
+}
+
+/// A block drawing `body` (made in place, its maps laid as it wants them)
+/// as `look` says, `path` what it runs along (for its length), named
+/// `name`. None when `look` isn't a plain part or `body` is empty.
+pub(super) fn block_of(
+    name: &'static str,
+    mut body: profile::Body,
+    path: &[Vec3],
+    closed: bool,
+    look: &Look,
+) -> Option<Block> {
+    let Look::Part {
+        material,
+        color,
+        variant,
+        ..
+    } = look
+    else {
+        return None;
+    };
     // Round its box's centre, as a MeshPart's model is.
     let (low, high) = body.positions.iter().fold(
         (Vec3::splat(f32::MAX), Vec3::splat(f32::MIN)),
@@ -111,7 +127,7 @@ pub(super) fn swept(
         look: Look::Swept(Arc::new(Swept {
             body,
             path: path.iter().map(|&p| p - center).collect(),
-            closed: how.closed,
+            closed,
             material: *material,
             color: *color,
             variant: variant.clone(),

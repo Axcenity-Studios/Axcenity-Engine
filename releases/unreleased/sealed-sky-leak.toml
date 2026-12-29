@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "renderer"
+title = "A sealed tunnel lets in none of the sky"
+details = "In a long, tall tunnel or station with no way out, a little of the sky's light still reached the walls and floor, so the shade there was lifted toward blue. Now a closed space takes none of the sky, however long or tall it is. Rooms with windows and tunnels open at one end look as before."
+features = ["renderer.weather"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "unknown"

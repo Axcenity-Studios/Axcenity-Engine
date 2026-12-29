@@ -1,0 +1,4 @@
+---
+date: 2026-12-26
+---
+- **Render tests that failed or hung on main pass** (`render`): the shader build count (`gpu::pipeline_builds`, the editor's loading screen) counted every build slot as a finished build, slots a test took for itself included, so after `renderers_building_together_share_one_limit` it said none were left while one ran and `the_count_says_builds_are_left_while_one_runs` waited for ever. Only `in_parallel`'s jobs count now (a program never takes a slot otherwise, so the loading screen is unchanged), and the test lets its build finish before asserting. Tests brought up to date: the far-stripes test (`anisotropy`) varies its stripes along texture X, which runs along a block's top since part textures stand upright on every face; colour grading turns screen-space GI off and the surface shader and texture budget tests let its bounce settle (`GI_SETTLES`).
