@@ -43,6 +43,11 @@ pub(in crate::app) enum Category {
 }
 
 impl Category {
+    /// The street kit's one group before it was split, now Roads: the
+    /// Transport tabs (#1881) open it by this name until they open Roads.
+    #[allow(non_upper_case_globals, dead_code)]
+    pub(in crate::app) const Street: Category = Category::Roads;
+
     pub(in crate::app) const ALL: [Category; 5] = [
         Category::Building,
         Category::Parts,
