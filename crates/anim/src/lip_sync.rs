@@ -241,7 +241,15 @@ impl CompiledVisemes {
             // middle of its stretch, easing off over 25 ms either side.
             if said == mbp || said == fv || said == u || said == wq {
                 let length = end - start;
-                let (core_from, core_to) = (start + length * 0.15, end - length * 0.15);
+                // An M, B or P stays shut at least 70 ms, long enough to be
+                // seen at 30 frames a second (a quick one closed for one).
+                let half = if said == mbp {
+                    (length * 0.35).max(0.035)
+                } else {
+                    length * 0.35
+                };
+                let middle = (start + end) / 2.0;
+                let (core_from, core_to) = (middle - half, middle + half);
                 let outside = (core_from - time).max(time - core_to).max(0.0);
                 let shut = (-(outside / 0.025).powi(2)).exp() as f32 * weight.max(0.6);
                 if said == mbp {
@@ -908,6 +916,20 @@ mod tests {
             "the lower lip up to the teeth: {}",
             control(&v, "Chin_Raise")
         );
+    }
+
+    #[test]
+    fn natural_a_quick_m_stays_shut_for_70_ms() {
+        // "a-m-a", the M only 40 ms long.
+        let lip = line(
+            &[(0.0, "AI"), (0.3, "MBP"), (0.34, "AI"), (0.7, "Silence")],
+            0.8,
+        );
+        for ms in [-35, -20, 0, 20, 35] {
+            let at = natural_at(&lip, 0.32 - 0.04 + ms as f64 / 1000.0);
+            let open = control(&at, "Jaw_Open") + control(&at, "Mouth_Open");
+            assert!(open < 0.1, "shut {ms} ms from the middle: {open}");
+        }
     }
 
     #[test]
