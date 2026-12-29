@@ -21,6 +21,10 @@ use axcenity_render::glam::Vec3;
 /// The kind of track step 1 draws: two tracks, so trains can pass.
 pub(in crate::app) const TRACK_KIND: PathPreset = PathPreset::DoubleTrack;
 
+/// Seconds after "Play to watch it run" that a train comes into the
+/// first stop.
+pub(in crate::app) const WATCH_ARRIVES: f64 = 5.0;
+
 /// The kind of road step 1 draws for a bus line: a town street, with
 /// pavements for its stops.
 pub(in crate::app) const ROAD_KIND: PathPreset = PathPreset::Street;
@@ -377,7 +381,9 @@ impl EditorApp {
         let next = view.stops.len() + 1;
         self.transit.ghost_for = Some(key);
         let long = self.line_platform();
-        let last = self.edited_line().and_then(|line| last_station(&self.world, line));
+        let last = self
+            .edited_line()
+            .and_then(|line| last_station(&self.world, line));
         let ghost = transit::station_click(&self.world, spot.as_dvec3(), long)
             .map(|click| station_ghost(spot, next, click, long, last));
         if let Some(view) = self.transit.view.as_mut() {
@@ -394,7 +400,26 @@ impl EditorApp {
         if let Some((eye, target)) = self.watch_spot() {
             self.viewport.look_at(eye, target);
         }
+        let shift = self.watch_shift(axcenity_procedural::signal_clock());
         self.play();
+        // Nobody waits for the timetable: for this game the shared clock
+        // runs a little behind, so a train comes in about now. Stop (and
+        // any other Play) puts it back.
+        if self.playing()
+            && let Some(shift) = shift
+        {
+            axcenity_procedural::shift_signal_clock(shift);
+        }
+    }
+
+    /// Seconds to move the shared clock by so the edited line's next
+    /// train comes into its first stop [`WATCH_ARRIVES`] seconds from
+    /// `now`.
+    pub(in crate::app) fn watch_shift(&mut self, now: f64) -> Option<f64> {
+        let settings = LineSettings::of(&self.world, self.edited_line()?)?;
+        let (_, found) = self.edited_route()?;
+        let table = transit::timetable::LineTimetable::new(found.route.as_ref()?, &settings)?;
+        table.shift_to_arrive(0, 0, now, WATCH_ARRIVES)
     }
 
     /// Where step 3's Play puts the camera, and what it looks at.
@@ -405,13 +430,18 @@ impl EditorApp {
         let stop = leg.stops.first()?;
         let end = *leg.alongs.last()?;
         let at = transit::route::point_at(&leg.line, &leg.alongs, stop.along);
-        let ahead = transit::route::point_at(&leg.line, &leg.alongs, (stop.along + u(5.0)).min(end));
+        let ahead =
+            transit::route::point_at(&leg.line, &leg.alongs, (stop.along + u(5.0)).min(end));
         let way = axcenity_render::glam::DVec3::new(ahead.x - at.x, 0.0, ahead.z - at.z)
             .try_normalize()?;
         let right = axcenity_render::glam::DVec3::new(-way.z, 0.0, way.x);
         // On the platform's side (the doors that open there), a person's
         // eye height over it, a little behind the train's middle.
-        let side = if stop.left_doors && !stop.right_doors { -1.0 } else { 1.0 };
+        let side = if stop.left_doors && !stop.right_doors {
+            -1.0
+        } else {
+            1.0
+        };
         let up = axcenity_render::glam::DVec3::Y;
         let eye = at + right * side * u(4.5) + up * u(2.7) - way * u(20.0);
         let target = at + way * u(40.0) + up * u(1.5);
