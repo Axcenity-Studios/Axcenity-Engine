@@ -24,6 +24,8 @@ from PIL import Image
 
 import lid_rims
 import lips
+import mouth_inside
+from glb import Glb
 
 FOLDER = "skins"
 MATERIAL = "Skin"
@@ -93,6 +95,9 @@ def write(assets, out, size=2048, quality=90):
     os.makedirs(os.path.join(out, FOLDER), exist_ok=True)
     index = {tone: k for k, (tone, _, _) in enumerate(TONES)}
     written, maps, left_out = {}, [], []
+    # How deep in the mouth each texel lies (`mouth_inside.py`), from the
+    # base just written, for each size of skin.
+    base, inside = Glb(os.path.join(out, "HumanParts.glb")), {}
     for tone, age, frame, name in folders():
         if name not in written:
             texture, cc0 = read(assets, name)
@@ -111,6 +116,11 @@ def write(assets, out, size=2048, quality=90):
                 # The red-brown rim painted round the eyes evened to the
                 # skin round it (`lid_rims.py`).
                 image = lid_rims.evened(image, name)
+                # The inside of the mouth darker the deeper it lies
+                # (`mouth_inside.py`).
+                if image.size[0] not in inside:
+                    inside[image.size[0]] = mouth_inside.field(base, image.size[0])
+                image = mouth_inside.shaded(image, inside[image.size[0]])
                 file = f"{FOLDER}/{name}.jpg"
                 image.save(os.path.join(out, file), quality=quality, optimize=True)
                 written[name] = file
