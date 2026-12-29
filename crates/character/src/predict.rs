@@ -64,6 +64,9 @@ pub struct ClimbState {
     pub run_slide: Option<[f32; 2]>,
     /// While it vaults a wall at a run (`vault.rs`), the course it's on.
     pub vault: Option<crate::vault::Vault>,
+    /// While it takes a landing from high up (`landing.rs`): a roll or a
+    /// hard landing.
+    pub landing: Option<crate::landing::Recovery>,
     /// Seconds before it may grab again.
     pub regrab: f32,
 }
@@ -142,6 +145,14 @@ impl CharacterState {
                     .iter()
                     .zip(b.to_array())
                     .all(|(a, b)| (a - b).abs() <= 0.01),
+                (a, b) => a.is_none() && b.is_none(),
+            }
+            && match (self.climb.landing, other.climb.landing) {
+                (Some(a), Some(b)) => a
+                    .to_array()
+                    .iter()
+                    .zip(b.to_array())
+                    .all(|(a, b)| (a - b).abs() <= 0.05),
                 (a, b) => a.is_none() && b.is_none(),
             }
     }
@@ -234,6 +245,7 @@ impl Controllers {
                 slide: fall.slide,
                 run_slide: fall.run_slide,
                 vault: fall.vault,
+                landing: fall.landing,
                 regrab: fall.regrab,
             },
         })
@@ -304,6 +316,7 @@ impl Controllers {
                 slide: state.climb.slide.map(|v| v.map(finite_or_0)),
                 run_slide: state.climb.run_slide.map(|v| v.map(finite_or_0)),
                 vault: state.climb.vault.filter(crate::vault::Vault::sane),
+                landing: state.climb.landing.filter(crate::landing::Recovery::sane),
             },
         );
     }
