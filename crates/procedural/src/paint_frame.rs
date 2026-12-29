@@ -198,6 +198,28 @@ fn fills_on(plan: &Plan, painted: &[PaintedFace], index: usize) -> Vec<RoomFill>
         }
         let d = span.normalize();
         let normal = d.perp();
+        let side = frame.direction_to_local(turn * Vec3::new(normal.x, 0.0, normal.y));
+        let face = Face::facing(side.to_array());
+        // Across this wall: its end, or a side of a passage through it.
+        let across =
+            |p: Vec2| (p - read.start).perp_dot(along).abs() <= read.thickness / 2.0 + 0.05;
+        let at = (painted.a - read.start).dot(along);
+        if along.dot(d).abs() < 1e-3
+            && across(painted.a)
+            && across(painted.b)
+            && (-0.05..=length + 0.05).contains(&at)
+        {
+            let [u0, v0] = face.coords(on_plan(painted.a, 0.0).to_array());
+            let [u1, v1] = face.coords(on_plan(painted.b, painted.top).to_array());
+            out.push(RoomFill {
+                face,
+                min: [u0.min(u1), v0.min(v1)],
+                max: [u0.max(u1), v0.max(v1)],
+                color: painted.color,
+                room: painted.room,
+            });
+            continue;
+        }
         // Along this wall, half its thickness off its middle.
         if along.perp_dot(d).abs() > 1e-3
             || ((read.start - painted.a).dot(normal) + read.thickness / 2.0).abs() > 0.05
@@ -215,8 +237,6 @@ fn fills_on(plan: &Plan, painted: &[PaintedFace], index: usize) -> Vec<RoomFill>
             continue;
         }
         let (start, end) = (read.start + along * from, read.start + along * to);
-        let side = frame.direction_to_local(turn * Vec3::new(normal.x, 0.0, normal.y));
-        let face = Face::facing(side.to_array());
         let [u0, v0] = face.coords(on_plan(start, 0.0).to_array());
         let [u1, v1] = face.coords(on_plan(end, painted.top).to_array());
         out.push(RoomFill {

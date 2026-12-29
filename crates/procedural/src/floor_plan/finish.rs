@@ -35,6 +35,15 @@ pub(super) struct Face {
     pub reflex: (bool, bool),
     /// The wall behind it, if one runs along it.
     pub wall: Option<usize>,
+    /// How high that wall is along it, at its lowest (infinite with none):
+    /// a crown keeps off a wall lower than it (a half wall).
+    pub top: f32,
+    // Passages:
+    /// For each hole (in the order of `holes`), how deep its sides go into
+    /// the wall behind, from this face to the wall's middle line, where
+    /// it's an open passage (its sides the wall's own: a room's trims turn
+    /// into them); `None` for a door's or window's.
+    pub reveals: Vec<Option<f32>>,
     // Shaped tops:
     /// Each hole's shape along the face and up, when it isn't its box
     /// (an arch, a circle), in the order of `holes`.
@@ -120,23 +129,37 @@ pub(super) fn faces(plan: &Plan, inner: &[Vec2], outside: bool) -> Vec<Face> {
                         } else {
                             Vec::new()
                         };
-                        holes.push(((from, to, hole.sill, hole.top, hole.trim), (shape, bands)));
+                        // Passages: to the wall's middle, where the room
+                        // on its other side meets it.
+                        let reveal = hole.passage.then_some(wall.thickness / 2.0);
+                        holes.push((
+                            (from, to, hole.sill, hole.top, hole.trim),
+                            ((shape, bands), reveal),
+                        ));
                     }
                 }
             }
             holes.sort_by(|x, y| x.0.0.total_cmp(&y.0.0));
             let (holes, extra): (Vec<_>, Vec<_>) = holes.into_iter().unzip();
+            let (extra, reveals): (Vec<_>, Vec<_>) = extra.into_iter().unzip();
             let (shapes, bands) = extra.into_iter().unzip();
             // A face no wall runs along can be the end of one: where a
             // wall runs on straight into a thinner one, the short face
             // the outline steps across is the thicker wall's end.
             let behind = behind.or_else(|| end_behind(plan, a, b)).or(past_end);
+            let top = behind.map_or(f32::INFINITY, |index| {
+                let wall = &plan.walls[index];
+                let along = |p: Vec2| (p - wall.start).dot(wall.direction());
+                wall.top_at(along(a)).min(wall.top_at(along(b)))
+            });
             Some(Face {
                 a,
                 b,
                 holes,
                 reflex: (corner_reflex(i), corner_reflex((i + 1) % n)),
                 wall: behind,
+                top,
+                reveals,
                 shapes,
                 bands,
                 beside: (
@@ -231,6 +254,10 @@ fn strip(
     depth: f32,
     look: &Look,
 ) -> Vec<Block> {
+    // Kept off a wall lower than it.
+    if face.top < top - 0.01 {
+        return Vec::new();
+    }
     let length = face.a.distance(face.b);
     let d = (face.b - face.a) / length;
     let normal = d.perp();
@@ -252,17 +279,42 @@ fn strip(
         });
     };
     let mut at = start;
-    for &(from, to, sill, head, _) in &face.holes {
+    let mut reveals = Vec::new();
+    for (k, &(from, to, sill, head, _)) in face.holes.iter().enumerate() {
         let cuts = sill < top && head > bottom;
         if !cuts {
             continue;
         }
-        piece(at, from, bottom, top);
-        piece(from, to, bottom, sill.max(bottom));
+        // Passages: run on past each side, as round a corner, and on into
+        // the passage's sides.
+        let reveal = face.reveals.get(k).copied().flatten();
+        let past = if reveal.is_some() { depth } else { 0.0 };
+        piece(at, from + past, bottom, top);
+        piece(from + past, to - past, bottom, sill.max(bottom));
         piece(from, to, head.min(top), top);
-        at = to;
+        if let Some(reveal) = reveal {
+            for (side, inward) in [(from, 1.0), (to, -1.0)] {
+                reveals.push((side, inward, reveal, (bottom, head.min(top))));
+            }
+        }
+        at = to - past;
     }
     piece(at, end, bottom, top);
+    // Each passage's side: a piece from this face to the wall's middle,
+    // standing out of the side into the passage.
+    for (side, inward, reveal, (low, high)) in reveals {
+        if high - low < 0.01 {
+            continue;
+        }
+        let middle = face.a + d * (side + inward * depth / 2.0) - normal * (reveal / 2.0);
+        out.push(Block {
+            name,
+            center: Vec3::new(middle.x, (low + high) / 2.0, middle.y),
+            rotation: turn(normal),
+            size: Vec3::new(reveal, high - low, depth),
+            look: look.clone(),
+        });
+    }
     out
 }
 
@@ -305,16 +357,39 @@ pub fn room_paint(plan: &Plan, layout: &Layout) -> Vec<PaintedFace> {
         let top = finish_top(plan, room);
         // A finish (`wall_sides`) covers the paint: none goes under it.
         out.extend(
-            faces(plan, &inner, false)
+            rings(plan, &inner)
                 .into_iter()
+                .flatten()
                 .filter(|face| {
                     face.wall.is_none_or(|wall| {
                         super::wall_sides::inside_finish(plan, wall, Some(room)).is_none()
                     })
                 })
-                .map(|face| PaintedFace {
-                    a: face.a,
-                    b: face.b,
+                .flat_map(|face| {
+                    let top = top.min(face.top);
+                    let length = face.a.distance(face.b);
+                    let d = (face.b - face.a) / length;
+                    let into = -d.perp();
+                    // Each passage's sides, from this face to the wall's
+                    // middle (the room on their left, facing into it).
+                    let reveals = face.holes.iter().zip(&face.reveals).flat_map(
+                        move |(&(from, to, _, head, _), reveal)| {
+                            reveal.map_or_else(Vec::new, |reveal| {
+                                let (at_from, at_to) = (face.a + d * from, face.a + d * to);
+                                vec![
+                                    (at_from, at_from + into * reveal, head.min(top)),
+                                    (at_to + into * reveal, at_to, head.min(top)),
+                                ]
+                            })
+                        },
+                    );
+                    std::iter::once((face.a, face.b, top))
+                        .chain(reveals)
+                        .collect::<Vec<_>>()
+                })
+                .map(|(a, b, top)| PaintedFace {
+                    a,
+                    b,
                     top,
                     color,
                     room: room.id,
@@ -332,9 +407,11 @@ pub fn paint_area(plan: &Plan, inner: &[Vec2], room: &Room) -> f64 {
         return 0.0;
     }
     let top = finish_top(plan, room);
-    faces(plan, inner, false)
+    rings(plan, inner)
         .iter()
+        .flatten()
         .map(|face| {
+            let top = top.min(face.top);
             let length = face.a.distance(face.b);
             let holes: f32 = face
                 .holes
@@ -352,57 +429,84 @@ pub fn paint_area(plan: &Plan, inner: &[Vec2], room: &Room) -> f64 {
 
 /// The runs of a trim from `bottom` to `top` up round `faces` (a room's
 /// outline, in order), stopping where a hole reaches into that height
-/// (and `trim` past its sides, for a baseboard beside a door's casing):
-/// each its points on the plan, and whether it goes all the way round.
-fn trim_runs(faces: &[Face], (bottom, top): (f32, f32), trim: bool) -> Vec<(Vec<Vec2>, bool)> {
-    // The outline's corners with the cuts between them.
-    let mut items: Vec<Option<Vec2>> = Vec::new();
+/// (and `trim` past its sides, for a baseboard beside a door's casing),
+/// and along a wall lower than `top` (a half wall), which it keeps off:
+/// each its points on the plan, whether it goes all the way round, and
+/// whether each end (its first, its last) stops at such a wall, where it
+/// returns into the wall it's on rather than ending cut square.
+fn trim_runs(
+    faces: &[Face],
+    (bottom, top): (f32, f32),
+    trim: bool,
+) -> Vec<(Vec<Vec2>, bool, (bool, bool))> {
+    // The outline's corners with the cuts between them (`Err(low)`: low
+    // where it's a wall lower than the trim).
+    let mut items: Vec<Result<Vec2, bool>> = Vec::new();
     for face in faces {
         let length = face.a.distance(face.b);
         let d = (face.b - face.a) / length;
-        items.push(Some(face.a));
-        for &(from, to, sill, head, reach) in &face.holes {
+        items.push(Ok(face.a));
+        if face.top < top - 0.01 {
+            items.push(Err(true));
+            continue;
+        }
+        // Into the wall behind (the room is on the face's left).
+        let into = -d.perp();
+        for (k, &(from, to, sill, head, reach)) in face.holes.iter().enumerate() {
             if !(sill < top && head > bottom) {
                 continue;
             }
             let reach = if trim { reach } else { 0.0 };
             let (from, to) = ((from - reach).max(0.0), (to + reach).min(length));
-            items.push(Some(face.a + d * from));
-            items.push(None);
-            items.push(Some(face.a + d * to));
+            // A passage: turn the corner into each of its sides and run on
+            // to the wall's middle, where the room on its other side meets
+            // it.
+            let reveal = face.reveals.get(k).copied().flatten();
+            items.push(Ok(face.a + d * from));
+            if let Some(reveal) = reveal {
+                items.push(Ok(face.a + d * from + into * reveal));
+            }
+            items.push(Err(false));
+            if let Some(reveal) = reveal {
+                items.push(Ok(face.a + d * to + into * reveal));
+            }
+            items.push(Ok(face.a + d * to));
         }
     }
-    let Some(first_cut) = items.iter().position(Option::is_none) else {
-        return vec![(items.into_iter().flatten().collect(), true)];
+    let Some(first_cut) = items.iter().position(Result::is_err) else {
+        return vec![(items.into_iter().flatten().collect(), true, (false, false))];
     };
     // From just after a cut round to it, split at every cut.
+    let low_start = items[first_cut] == Err(true);
     items.rotate_left(first_cut + 1);
     let mut runs = Vec::new();
     let mut run: Vec<Vec2> = Vec::new();
-    for item in items.into_iter().chain([None]) {
+    let mut returns_at_start = low_start;
+    for item in items {
         match item {
-            Some(p) => {
+            Ok(p) => {
                 if run.last().is_none_or(|q| q.distance(p) > 0.01) {
                     run.push(p);
                 }
             }
-            None => {
+            Err(low) => {
                 if run.len() >= 2 {
-                    runs.push((std::mem::take(&mut run), false));
+                    runs.push((std::mem::take(&mut run), false, (returns_at_start, low)));
                 }
                 run.clear();
+                returns_at_start = low;
             }
         }
     }
     runs
 }
 
-/// `moulding` swept round `faces` at `height`, from cut to cut (see
-/// [`trim_runs`] for `band` and `trim`), standing out of the walls into
-/// the room. None if any run can't be swept.
+/// `moulding` (`deep` out of the wall) swept round `faces` at `height`,
+/// from cut to cut (see [`trim_runs`] for `band` and `trim`), standing
+/// out of the walls into the room. None if any run can't be swept.
 fn swept_trims(
     faces: &[Face],
-    (name, moulding): (&'static str, Moulding),
+    (name, moulding, deep): (&'static str, Moulding, f32),
     height: f32,
     (band, trim): ((f32, f32), bool),
     look: &Look,
@@ -410,7 +514,8 @@ fn swept_trims(
     let profile = sweeps::profile_of(moulding);
     trim_runs(faces, band, trim)
         .into_iter()
-        .map(|(points, closed)| {
+        .map(|(mut points, closed, (back_first, back_last))| {
+            returned(&mut points, (back_first, back_last), deep);
             let path: Vec<Vec3> = points.iter().map(|p| Vec3::new(p.x, height, p.y)).collect();
             // Round the outline as `faces` go (anticlockwise on the plan,
             // whose Y is the world's Z: clockwise seen from above), the
@@ -425,8 +530,35 @@ fn swept_trims(
         .collect()
 }
 
+/// A run's ends (its first, its last, as `ends` say) turned back into the
+/// wall it's on, the way a joiner returns a moulding that has to stop: it
+/// stops `deep` short of its end and turns into the wall (on the run's
+/// right, the room on its left), so its profile, standing off the turn,
+/// reaches the end and closes it, its shape showing there rather than a
+/// cut through it.
+fn returned(points: &mut Vec<Vec2>, (first, last): (bool, bool), deep: f32) {
+    let n = points.len();
+    if n < 2 {
+        return;
+    }
+    let way = |a: Vec2, b: Vec2| (b - a).normalize_or_zero();
+    if last && points[n - 2].distance(points[n - 1]) > deep * 2.0 {
+        let d = way(points[n - 2], points[n - 1]);
+        let turn = points[n - 1] - d * deep;
+        points[n - 1] = turn;
+        points.push(turn - d.perp() * deep);
+    }
+    if first && points[0].distance(points[1]) > deep * 2.0 {
+        let d = way(points[0], points[1]);
+        let turn = points[0] + d * deep;
+        points[0] = turn;
+        points.insert(0, turn - d.perp() * deep);
+    }
+}
+
 /// The baseboards and crown mouldings `room` (whose outline at the walls'
-/// faces is `inner`) has.
+/// faces is `inner`) has: round the outline, and round each wall standing
+/// into it with an end of its own ([`stub_rings`]).
 pub fn finish_blocks(plan: &Plan, inner: &[Vec2], room: &Room) -> Vec<Block> {
     if !room.baseboard && !room.crown {
         return Vec::new();
@@ -434,32 +566,35 @@ pub fn finish_blocks(plan: &Plan, inner: &[Vec2], room: &Room) -> Vec<Block> {
     let s = &plan.settings;
     let top = finish_top(plan, room);
     let trim = super::trim_look(s, Material::Plastic);
-    let faces = faces(plan, inner, false);
+    let rings = rings(plan, inner);
     let mut out = Vec::new();
     // Swept, unless a trim sheet draws them.
     let (mut baseboard, mut crown) = (room.baseboard, room.crown);
+    let swept_round = |moulding, height: f32, band| -> Option<Vec<Block>> {
+        let mut pieces = Vec::new();
+        for faces in &rings {
+            pieces.extend(swept_trims(faces, moulding, height, band, &trim)?);
+        }
+        Some(pieces)
+    };
     if s.trim_sheet.is_none() {
-        let (tall, _) = BASEBOARD;
+        let (tall, deep) = BASEBOARD;
         if baseboard
-            && let Some(pieces) = swept_trims(
-                &faces,
-                ("Baseboard", Moulding::Baseboard),
+            && let Some(pieces) = swept_round(
+                ("Baseboard", Moulding::Baseboard, deep),
                 0.0,
                 ((0.0, tall.min(top)), true),
-                &trim,
             )
         {
             out.extend(pieces);
             baseboard = false;
         }
-        let (tall, _) = CROWN;
+        let (tall, deep) = CROWN;
         if crown
-            && let Some(pieces) = swept_trims(
-                &faces,
-                ("Crown", Moulding::Crown),
+            && let Some(pieces) = swept_round(
+                ("Crown", Moulding::Crown, deep),
                 top,
                 (((top - tall).max(0.0), top), false),
-                &trim,
             )
         {
             out.extend(pieces);
@@ -468,7 +603,7 @@ pub fn finish_blocks(plan: &Plan, inner: &[Vec2], room: &Room) -> Vec<Block> {
     }
     // Lying along the walls: a wood's grain runs along them.
     let trim = super::openings::across_grain(&trim);
-    for face in &faces {
+    for face in rings.iter().flatten() {
         if baseboard {
             let (tall, deep) = BASEBOARD;
             out.extend(strip(face, "Baseboard", (0.0, tall.min(top)), deep, &trim));
@@ -485,4 +620,119 @@ pub fn finish_blocks(plan: &Plan, inner: &[Vec2], room: &Room) -> Vec<Block> {
         }
     }
     out
+}
+
+/// How thick the floor laid through an open passage is, on the wall's
+/// foot (whose top is the floor's): a hair, so the two don't share a face.
+const PASSAGE_FLOOR: f32 = 0.01;
+
+/// The floor through each open passage round `inner` (a room's outline at
+/// the walls' faces), in the room's floor `look`: from the room's side to
+/// the wall's middle, where the room on the other side lays its own, so
+/// the floor runs on through instead of the wall's foot showing.
+pub(super) fn passage_floors(plan: &Plan, inner: &[Vec2], look: &Look) -> Vec<Block> {
+    let mut out = Vec::new();
+    for face in faces(plan, inner, false) {
+        let length = face.a.distance(face.b);
+        let d = (face.b - face.a) / length;
+        for (&(from, to, sill, _, _), reveal) in face.holes.iter().zip(&face.reveals) {
+            let Some(reveal) = *reveal else {
+                continue;
+            };
+            if sill > 0.05 || to - from < 0.01 {
+                continue;
+            }
+            let middle = face.a + d * ((from + to) / 2.0) - d.perp() * (reveal / 2.0);
+            out.push(Block {
+                name: "Floor",
+                center: Vec3::new(middle.x, sill + PASSAGE_FLOOR / 2.0, middle.y),
+                rotation: turn(d),
+                size: Vec3::new(to - from, PASSAGE_FLOOR, reveal),
+                look: look.clone(),
+            });
+        }
+    }
+    out
+}
+
+/// A room's faces (whose outline at the walls' faces is `inner`): the
+/// outline's, then each of its [`stub_rings`]'.
+fn rings(plan: &Plan, inner: &[Vec2]) -> Vec<Vec<Face>> {
+    std::iter::once(faces(plan, inner, false))
+        .chain(stub_rings(plan, inner).iter().map(|ring| {
+            // Its end and foot have no wall along them: they're
+            // as high as its sides.
+            let mut faces = faces(plan, ring, false);
+            let low = faces
+                .iter()
+                .map(|face| face.top)
+                .fold(f32::INFINITY, f32::min);
+            for face in &mut faces {
+                face.top = face.top.min(low);
+            }
+            faces
+        }))
+        .collect()
+}
+
+/// The faces round each wall standing into the room whose outline at the
+/// walls' faces is `inner` with an end of its own: a stub off another
+/// wall, or a wall standing free. The room's outline leaves such walls
+/// out (the plan's spaces close round walls that meet at both ends), so
+/// each gets a ring of its own, the room on its left as the outline has
+/// it: along one side from the wall it stands off (that wall's face) to
+/// its end, across its end, back along its other side, and across its
+/// foot (inside that wall, out of sight).
+pub(super) fn stub_rings(plan: &Plan, inner: &[Vec2]) -> Vec<Vec<Vec2>> {
+    // The other wall `p` (one end of wall `me`) is on, if any.
+    let on = |p: Vec2, me: usize| {
+        plan.walls.iter().enumerate().find_map(|(k, wall)| {
+            let length = wall.length();
+            if k == me || length < 1e-4 {
+                return None;
+            }
+            let d = wall.direction();
+            let along = (p - wall.start).dot(d).clamp(0.0, length);
+            (wall.start + d * along)
+                .distance(p)
+                .lt(&(JOIN + 1e-3))
+                .then_some(wall)
+        })
+    };
+    plan.walls
+        .iter()
+        .enumerate()
+        .filter_map(|(i, wall)| {
+            let length = wall.length();
+            if length < 0.1 || !inside(inner, (wall.start + wall.end) / 2.0) {
+                return None;
+            }
+            let (at_start, at_end) = (on(wall.start, i), on(wall.end, i));
+            // From the end on another wall (if one is) to the free end.
+            let (foot, end, host) = match (at_start, at_end) {
+                (Some(_), Some(_)) => return None,
+                (host, None) => (wall.start, wall.end, host),
+                (None, host) => (wall.end, wall.start, host),
+            };
+            let d = (end - foot) / length;
+            let n = d.perp();
+            let half = wall.thickness / 2.0;
+            // Off the face of the wall it stands off.
+            let clear = host.map_or(0.0, |host| {
+                let sin = d.perp_dot(host.direction()).abs();
+                if sin > 0.3 {
+                    host.thickness / 2.0 / sin
+                } else {
+                    0.0
+                }
+            });
+            let foot = foot + d * clear;
+            Some(vec![
+                foot + n * half,
+                end + n * half,
+                end - n * half,
+                foot - n * half,
+            ])
+        })
+        .collect()
 }

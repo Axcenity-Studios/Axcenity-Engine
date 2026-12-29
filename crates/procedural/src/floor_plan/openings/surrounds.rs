@@ -228,6 +228,10 @@ pub(crate) struct Bricks {
     length: f32,
     height: f32,
     course: f32,
+    /// A spot in the texture that's all mortar (`[u, v]`, a copy from 0
+    /// to 1): what a head's or sill's joints read, so they're the wall's
+    /// own mortar in its colour and light, not a pale outline round them.
+    mortar: [f32; 2],
     material: Material,
     variant: Option<String>,
     color: Color3,
@@ -265,6 +269,9 @@ const BUILT_IN_BRICKS: [[u16; 4]; 24] = [
 
 /// Pixels in from a traced brick's edges, clear of the mortar's.
 const TRACED_INSET: f32 = 3.0;
+/// A spot of the built-in Brick's photo in the middle of a long bed
+/// joint, its pixels all mortar for 6 either side and 2 up and down.
+const BUILT_IN_MORTAR: [f32; 2] = [644.5, 626.5];
 
 impl Bricks {
     /// The built-in Brick's: a 0.78 by 0.23 unit face, 28 courses to a
@@ -286,6 +293,7 @@ impl Bricks {
             length: 99.5 * px * TILE_SIZE,
             height: 29.0 * px * TILE_SIZE,
             course: TILE_SIZE / 28.0,
+            mortar: BUILT_IN_MORTAR.map(|p| p * px),
             material,
             variant,
             color,
@@ -293,34 +301,77 @@ impl Bricks {
     }
 
     /// The Red brick finish's: its relief's traced bricks (`units.rs`),
-    /// 48 courses to a copy.
+    /// measured from them: the usual brick's size (the most common one;
+    /// the ends of a copy's rows are cut short) and the rows' spacing.
     fn finish(variant: Option<String>, color: Color3) -> Bricks {
-        let faces: Vec<Rect> = Units::Brick
+        let bounds: Vec<(Vec2, Vec2)> = Units::Brick
             .shapes()
             .iter()
-            .filter_map(|shape| {
-                let (lo, hi) = shape.iter().fold(
+            .map(|shape| {
+                shape.iter().fold(
                     (Vec2::splat(f32::MAX), Vec2::splat(f32::MIN)),
                     |(lo, hi), &p| (lo.min(p), hi.max(p)),
-                );
-                let size = hi - lo;
-                (size.x > 0.66 && size.x < 0.74 && size.y > 0.115 && size.y < 0.135).then(|| {
-                    let inset = 0.01;
-                    [
-                        (lo.x + inset) / TILE_SIZE,
-                        1.0 - (hi.y - inset) / TILE_SIZE,
-                        (hi.x - inset) / TILE_SIZE,
-                        1.0 - (lo.y + inset) / TILE_SIZE,
-                    ]
-                })
+                )
+            })
+            .collect();
+        // The most common size, to a hundredth of a unit.
+        let key = |(lo, hi): &(Vec2, Vec2)| {
+            let size = (*hi - *lo) * 100.0;
+            (size.x.round() as i32, size.y.round() as i32)
+        };
+        let mut sizes: Vec<(i32, i32)> = bounds.iter().map(key).collect();
+        sizes.sort_unstable();
+        let usual = sizes
+            .chunk_by(|a, b| a == b)
+            .max_by_key(|run| run.len())
+            .map_or((70, 13), |run| run[0]);
+        let whole: Vec<(Vec2, Vec2)> = bounds
+            .iter()
+            .filter(|b| {
+                let (x, y) = key(b);
+                (x - usual.0).abs() <= 1 && (y - usual.1).abs() <= 1
+            })
+            .copied()
+            .collect();
+        let (length, height) = (usual.0 as f32 / 100.0, usual.1 as f32 / 100.0);
+        // A course: the rows' foot to foot.
+        let mut feet: Vec<f32> = whole.iter().map(|(lo, _)| lo.y).collect();
+        feet.sort_by(f32::total_cmp);
+        let course = feet
+            .windows(2)
+            .map(|w| w[1] - w[0])
+            .filter(|step| *step > height)
+            .fold(f32::MAX, f32::min);
+        let course = if course < f32::MAX {
+            course
+        } else {
+            height * 1.15
+        };
+        let inset = 0.01;
+        let faces: Vec<Rect> = whole
+            .iter()
+            .map(|(lo, hi)| {
+                [
+                    (lo.x + inset) / TILE_SIZE,
+                    1.0 - (hi.y - inset) / TILE_SIZE,
+                    (hi.x - inset) / TILE_SIZE,
+                    1.0 - (lo.y + inset) / TILE_SIZE,
+                ]
             })
             .take(48)
             .collect();
+        // Under the middle of a brick, halfway down its bed joint.
+        let mortar = whole.first().map_or([0.5, 0.5], |(lo, hi)| {
+            let x = (lo.x + hi.x) / 2.0;
+            let y = lo.y - (course - height) / 2.0;
+            [x / TILE_SIZE, 1.0 - y / TILE_SIZE]
+        });
         Bricks {
             faces,
-            length: 0.703,
-            height: 0.125,
-            course: TILE_SIZE / 48.0,
+            length,
+            height,
+            course,
+            mortar,
             material: Material::Brick,
             variant,
             color,
@@ -760,6 +811,9 @@ enum Paint {
     /// (`upright` false) or up (true); every face reads the same brick,
     /// distances as the texture's own (a copy is `TILE_SIZE`).
     Brick { rect: Rect, upright: bool },
+    /// Every corner at one spot of the texture (`[u, v]`): a solid of one
+    /// colour from it, the joints' mortar.
+    Spot([f32; 2]),
     /// Planar, as the wall's skins are.
     Planar,
 }
@@ -778,6 +832,7 @@ impl Paint {
             (p.z - origin.z, origin.y - p.y)
         };
         match self {
+            Paint::Spot([u, v]) => Vec2::new(u, v),
             Paint::Planar => {
                 let (across, down) = if normal.z.abs() > 0.7 {
                     (p.x, -p.y)
@@ -1024,22 +1079,33 @@ const BED_BACK: f32 = 0.004;
 /// leave round it (`cladding::SHORT`): where it shows it's the joint
 /// round a stone, or between bricks.
 fn bed(on: &OnWall, outside: &Outside, b: Band, name: &'static str) -> Option<Block> {
+    let past = cladding::SHORT;
+    let x = (b.from - past, b.to + past);
+    let y = (b.low - past, b.high + past);
+    // A hair behind the mortar's face, so its edge past the band isn't in
+    // one plane with the skin round it.
+    let z = (outside.back, outside.mortar - BED_BACK);
+    if outside.kind == Kind::Brick {
+        // The wall's own mortar: the brick texture at a spot of its
+        // mortar, in the wall's colour.
+        let bricks = &outside.bricks;
+        let mut mortar = Mesh::default();
+        box_along(&mut mortar, on, x, y, z, Paint::Spot(bricks.mortar));
+        return mortar.block(
+            name,
+            (bricks.material, bricks.color, bricks.variant.clone()),
+        );
+    }
     let frame = Frame {
         origin: on.start,
         x: on.d,
         z: -on.out,
     };
-    let past = cladding::SHORT;
     frame.block(
         name,
-        (b.from - past, b.to + past),
-        (b.low - past, b.high + past),
-        // A hair behind the mortar's face, so its edge past the band
-        // isn't in one plane with the skin round it.
-        (
-            -(on.face + outside.mortar - BED_BACK),
-            -(on.face + outside.back),
-        ),
+        x,
+        y,
+        (-(on.face + z.1), -(on.face + z.0)),
         &part(Material::Concrete, MORTAR, 0.0),
     )
 }
@@ -1068,7 +1134,13 @@ pub(super) fn surround_blocks(
     let bricks = &outside.bricks;
     let brick_look = (bricks.material, bricks.color, bricks.variant.clone());
     let stone_look = (Material::Concrete, STONE, None);
-    let mortar_look = (Material::Concrete, MORTAR, None);
+    // The joints between bricks: the wall's own mortar on a brick wall
+    // (as `bed`'s), else cast mortar.
+    let (joint_paint, joint_look) = if outside.kind == Kind::Brick {
+        (Paint::Spot(bricks.mortar), brick_look.clone())
+    } else {
+        (Paint::Planar, (Material::Concrete, MORTAR, None))
+    };
     let mut out = Vec::new();
     let (from, to, foot) = head_foot(opening, hole);
     let middle = (hole.from + hole.to) / 2.0;
@@ -1260,10 +1332,10 @@ pub(super) fn surround_blocks(
                         (outside.front.min(0.0), wall_top - joint),
                         (outside.back, wall_top - joint),
                     ],
-                    Paint::Planar,
+                    joint_paint,
                 );
                 out.extend(units.block("BrickSill", brick_look.clone()));
-                out.extend(joints.block("SillJoints", mortar_look.clone()));
+                out.extend(joints.block("SillJoints", joint_look.clone()));
                 out.extend(bed(&on, &outside, b, "SillMortar"));
             }
         }

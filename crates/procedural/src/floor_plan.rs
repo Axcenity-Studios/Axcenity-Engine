@@ -136,6 +136,8 @@ pub use wall_sides::{
     Finish as WallFinish, Relief as WallRelief, Side as WallSide, WAINSCOT_HEIGHT, inside_finish,
     outside_finish,
 };
+#[cfg(test)]
+pub(crate) use wall_sides::Units as WallUnits;
 
 /// Wall ends (and an end on another wall) closer than this, in units,
 /// are one corner.
@@ -509,6 +511,9 @@ pub struct Hole {
     /// through it, so the wall under it is the floor's concrete slab
     /// running through rather than the wall's own look.
     pub drive_through: bool,
+    /// An open passage's (an Opening: no frame, no casing): its sides are
+    /// the wall's own, so a room's baseboard turns into them.
+    pub passage: bool,
 }
 
 /// One room, on the plan.
@@ -1262,6 +1267,7 @@ impl Plan {
             free,
             surround: Default::default(),
             drive_through: door && opening.operation.rises() && sill < 0.05,
+            passage: opening.kind == OpeningKind::Opening && opening.model.is_none(),
         };
         let index = self.wall_index(opening.wall?)?;
         hole.surround = openings::surrounds::surround(self, index, opening, &hole);
@@ -2469,6 +2475,7 @@ pub fn room_blocks(plan: &Plan, layout: &Layout, room: &Room) -> Vec<Block> {
             .iter()
             .map(lined_up),
         );
+        out.extend(finish::passage_floors(plan, &inner, &look).iter().map(lined_up));
     }
     if room.ceiling {
         let look = part(Material::Plastic, room.ceiling_color, 0.0);
