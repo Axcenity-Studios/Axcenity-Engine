@@ -339,6 +339,16 @@ impl GrassPass {
                     uniform,
                 ),
                 entry(1, wgpu::ShaderStages::VERTEX, storage(true)),
+                // How far it's mown, which makes mown grass a lawn.
+                entry(
+                    2,
+                    wgpu::ShaderStages::VERTEX,
+                    wgpu::BindingType::Texture {
+                        sample_type: wgpu::TextureSampleType::Float { filterable: false },
+                        view_dimension: wgpu::TextureViewDimension::D2,
+                        multisampled: false,
+                    },
+                ),
             ],
         });
         let module = shader_module(device, "grass placing", GRASS_PLACE_SHADER);
@@ -627,6 +637,10 @@ impl GrassPass {
                                     u64::from(CAPACITIES[bucket]) * TUFT_BYTES,
                                 ),
                             }),
+                        },
+                        wgpu::BindGroupEntry {
+                            binding: 2,
+                            resource: wgpu::BindingResource::TextureView(&mown_view),
                         },
                     ],
                 })

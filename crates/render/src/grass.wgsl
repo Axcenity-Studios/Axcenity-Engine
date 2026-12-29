@@ -15,6 +15,9 @@
 
 @group(2) @binding(0) var<uniform> grass_field: GrassField;
 @group(2) @binding(1) var<storage, read> grass_tufts: array<Tuft>;
+// How far the grass is mown (as grass_place.wgsl reads it): mown far
+// enough, it's a lawn.
+@group(2) @binding(2) var grass_mown: texture_2d<f32>;
 
 // Width along a blade (0 at its root, 1 at its tip), as a share of its width.
 const PROFILE_BLADE: u32 = 0u;
@@ -129,9 +132,10 @@ fn seasoned_grass(color: vec3<f32>, dry: f32, root: f32) -> vec3<f32> {
 }
 
 // Blade `k` of the tuft at `root` (`packed` as the compute pass wrote it).
-// `height` is the tuft's height, `widen` how much it spreads.
-fn tuft_blade(root: vec3<f32>, packed: u32, k: u32, count: u32, height: f32, widen: f32)
-    -> GrassBlade {
+// `height` is the tuft's height, `widen` how much it spreads, `lawn` how
+// much of a lawn it grows in (`grass_lawn`, 0 to 1).
+fn tuft_blade(root: vec3<f32>, packed: u32, k: u32, count: u32, height: f32, widen: f32,
+    lawn: f32) -> GrassBlade {
     let kind = tuft_kind(packed);
     let far = tuft_far(packed);
     let seed = tuft_seed(packed);
@@ -342,6 +346,10 @@ fn tuft_blade(root: vec3<f32>, packed: u32, k: u32, count: u32, height: f32, wid
         blade.profile = PROFILE_LEAF;
         let litter = mix(grass_field.root_color.rgb * tint, grass_field.dry_color.rgb * 0.6,
             0.3 + 0.6 * dryness);
+        // A lawn has none: its cuttings are raked off, and the ground under
+        // it takes the lawn's green (`under_grass` in terrain.wgsl), which
+        // a mat of flat leaves only blotched.
+        blade.width *= 1.0 - lawn;
         blade.root_color = litter * 0.8;
         blade.tip_color = litter * 0.8;
         blade.dryness = 0.5 + 0.5 * dryness;
@@ -358,8 +366,27 @@ fn tuft_blade(root: vec3<f32>, packed: u32, k: u32, count: u32, height: f32, wid
     blade.bend = 0.12 + curvature * (0.3 + 1.1 * q.y);
     blade.width = grass_field.shape.y * (0.75 + 0.5 * q.z) * mix(1.0, widen, 0.7) * far_width;
     blade.profile = PROFILE_BLADE;
-    // A few dead blades in every tuft, more as it dries: they flop over.
-    if q.w < 0.05 + 0.65 * dryness {
+    if lawn > 0.0 {
+        // A lawn's blades: fine, upright and cut to one height, spread
+        // evenly over the tuft's share of the ground rather than fanning
+        // from one foot.
+        let share = grass_field.dry_color.w / sqrt(f32(GRASS_LAWN_TUFTS));
+        blade.root = mix(blade.root,
+            root + vec3<f32>(blade.out.x, 0.0, blade.out.y) * share * 0.6 * sqrt(q.x), lawn);
+        blade.length = mix(blade.length, height * (0.88 + 0.16 * r.z), lawn);
+        blade.lean = mix(blade.lean, 0.08 + 0.3 * r.w, lawn);
+        blade.bend = mix(blade.bend, 0.1 + 0.25 * q.y, lawn);
+        // Fine only near: farther off, where there are fewer tufts, each
+        // is as wide as the field's, so it covers as much.
+        let near = grass_lawn_near(distance(root, grass_field.eye.xyz));
+        blade.width *= mix(1.0, GRASS_LAWN_WIDTH, lawn * near);
+        let light = mix(1.0, GRASS_LAWN_LIGHT, lawn);
+        blade.root_color *= light;
+        blade.tip_color *= light;
+    }
+    // A few dead blades in every tuft, more as it dries: they flop over
+    // (fewer in a lawn, whose cuttings are raked off).
+    if q.w < (0.05 + 0.65 * dryness) * (1.0 - 0.8 * lawn) {
         blade.lean += 0.45;
         blade.bend += 0.6;
         blade.length *= 0.85;
@@ -385,6 +412,8 @@ fn tuft_blade(root: vec3<f32>, packed: u32, k: u32, count: u32, height: f32, wid
 // (so a low sun lights only the tops); y: the share of the sky, which
 // comes in from all round above.
 const GRASS_BLADES: f32 = 6.0;
+// A lawn's blades' width, as a share of the layer's `BladeWidth`.
+const GRASS_LAWN_WIDTH: f32 = 0.45;
 const GRASS_OPENNESS: f32 = 0.5;
 fn grass_cover_light(depth: f32, cover: f32) -> vec2<f32> {
     let per_unit = 0.5 * GRASS_OPENNESS * grass_field.shape.z * GRASS_BLADES
@@ -483,8 +512,17 @@ fn vs_grass(@builtin(vertex_index) vertex: u32, @builtin(instance_index) instanc
 
     let fade = tuft_fade(tuft.packed);
     let widen = tuft_widen(tuft.packed);
-    let height = grass_field.shape.x * grass_tall(tuft.root.xz, tuft_seed(tuft.packed)) * fade;
-    var blade = tuft_blade(tuft.root, tuft.packed, k, shape.x, height, widen);
+    var tall = grass_tall(tuft.root.xz, tuft_seed(tuft.packed));
+    var lawn = 0.0;
+    if kind == KIND_GRASS {
+        lawn = grass_lawn(grass_mown_in(grass_mown, tuft.root.xz));
+    }
+    if lawn > 0.0 {
+        // Cut to one height: no tussocks or humps, each tuft nearly the same.
+        tall = mix(tall, 0.95 + 0.1 * grass_unit(grass_pcg(tuft_seed(tuft.packed) + 17u)), lawn);
+    }
+    let height = grass_field.shape.x * tall * fade;
+    var blade = tuft_blade(tuft.root, tuft.packed, k, shape.x, height, widen, lawn);
     // Under lying snow (`grass_under_snow`): pressed over toward lying
     // flat, shorter for it, dead and straw-coloured, and not drawn where
     // it's matted down or lies wholly under the snow's surface.

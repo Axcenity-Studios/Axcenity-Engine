@@ -88,7 +88,19 @@ struct Terrain {
 @group(1) @binding(6) var surface_layers: texture_2d_array<f32>;
 @group(1) @binding(7) var<uniform> terrain: Terrain;
 // How much of each grass layer grows at each sample, a channel a layer.
+// With fewer than four layers the last channel is how much of a lawn the
+// grass is mown to (as grass_field.wgsl's `grass_lawn`), and the fourth
+// layer's `color.w` is `GRASS_LAWN_CHANNEL` to say so.
 @group(1) @binding(8) var grass_cover: texture_2d<f32>;
+const GRASS_LAWN_CHANNEL: f32 = -1.0;
+// How much of the ground under a lawn takes its green near the camera:
+// the rest keeps the ground's own texture, so the lawn isn't one flat
+// colour.
+const GRASS_LAWN_SHARE: f32 = 0.8;
+// How much lighter a lawn's green is than its grass's own from afar: cut
+// short, its blades' sunlit tops are all that shows, not the shade down
+// in long grass. Must match grass_field.wgsl's.
+const GRASS_LAWN_LIGHT: f32 = 1.3;
 // How each sample lies against the terrain's water (renderer/terrain_shore.rs):
 // r its height above it, squeezed (`SHORE_SCALE`), g how far off it is
 // over `shore_info.y`.
@@ -618,16 +630,19 @@ fn seasoned_ground(color: vec3<f32>, place: vec2<f32>) -> vec3<f32> {
 // camera seen from up high (Overgrown Street, Paul 2026-12-24). So the
 // ground takes on the grass's colour as the grass thins out, and past
 // where it ends all of it: a field reads as grass at every distance. Near
-// the camera it takes only a little, where the blades hide it anyway.
-fn under_grass(color: vec3<f32>, cover: vec4<f32>, distance: f32) -> vec4<f32> {
+// the camera it takes only a little, where the blades hide it anyway,
+// unless the grass is mown to a lawn (`lawn`, 0 to 1): a lawn's short,
+// fine blades hide little of the ground, which reads as the lawn's green
+// at every distance.
+fn under_grass(color: vec3<f32>, cover: vec4<f32>, distance: f32, lawn: f32) -> vec4<f32> {
     var tint = vec3<f32>(0.0);
     var share = 0.0;
     for (var i = 0u; i < 4u; i++) {
         let layer = terrain.grass[i];
         let far = smoothstep(layer.reach.x, layer.reach.y, distance);
         let hides = layer.reach.w * (1.0 - exp(-layer.color.w * cover[i]));
-        let s = hides * mix(layer.reach.z, 1.0, far);
-        tint += layer.color.rgb * s;
+        let s = hides * mix(layer.reach.z, 1.0, max(far, GRASS_LAWN_SHARE * lawn));
+        tint += layer.color.rgb * mix(1.0, GRASS_LAWN_LIGHT, lawn) * s;
         share += s;
     }
     if share > 1.0 {
@@ -872,8 +887,13 @@ fn fs_terrain(in: TerrainOut) -> @location(0) vec4<f32> {
     // anything branches, as WGSL requires.
     let low = textureSample(splat_low, splat_sampler, in.uv);
     let high = textureSample(splat_high, splat_sampler, in.uv);
-    let grassy = textureSample(grass_cover, splat_sampler,
+    var grassy = textureSample(grass_cover, splat_sampler,
         in.world_position.xz * terrain.grass_place.xy + terrain.grass_place.zw);
+    var lawn = 0.0;
+    if terrain.grass[3].color.w == GRASS_LAWN_CHANNEL {
+        lawn = grassy.w;
+        grassy.w = 0.0;
+    }
     // Below 100% render scale, the layers' mips are the output's pixels'
     // (`mip_bias` in shader.wgsl): the rate across the screen shrinks by
     // the bias.
@@ -929,7 +949,7 @@ fn fs_terrain(in: TerrainOut) -> @location(0) vec4<f32> {
         base_color = seasoned_ground(base_color, in.world_position.xz);
         // Under grass, its colour from afar; flatter and rougher with it,
         // as grass seen from afar is.
-        let grassed = under_grass(base_color, grassy, distance_to_camera);
+        let grassed = under_grass(base_color, grassy, distance_to_camera, lawn);
         base_color = grassed.rgb;
         shading_normal = normalize(mix(shading_normal, n, grassed.w));
         roughness = mix(roughness, 0.9, grassed.w);

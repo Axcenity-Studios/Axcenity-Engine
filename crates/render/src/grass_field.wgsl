@@ -154,6 +154,52 @@ fn grass_dryness_at(place: vec2<f32>) -> f32 {
     return clamp(dryness + drift * (0.35 + 0.5 * dryness), 0.0, 1.0);
 }
 
+// How far the grass at world `place` is mown, 0 to 1, from `mown` (one
+// texel when none of it is), between the samples as its cover is.
+fn grass_mown_in(mown: texture_2d<f32>, place: vec2<f32>) -> f32 {
+    if textureDimensions(mown).x < 2u {
+        return textureLoad(mown, vec2<i32>(0), 0).x;
+    }
+    let grid = (place - grass_field.grid.xy) / grass_field.grid.zw;
+    let last = grass_field.samples.xy - 1.0;
+    let cell = clamp(floor(grid), vec2<f32>(0.0), last - 1.0);
+    let f = clamp(grid - cell, vec2<f32>(0.0), vec2<f32>(1.0));
+    let i = vec2<i32>(cell);
+    let a = textureLoad(mown, i, 0).x;
+    let b = textureLoad(mown, i + vec2<i32>(1, 0), 0).x;
+    let c = textureLoad(mown, i + vec2<i32>(0, 1), 0).x;
+    let d = textureLoad(mown, i + vec2<i32>(1, 1), 0).x;
+    return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+}
+
+// Grass mown at least this far starts to grow as a lawn, and this far
+// is all lawn: short, fine blades close together with an even top, and
+// no weeds, flowers or seed heads. Less mown (a farm track's middle
+// strip, 0.6) it's the field's own tufts, only shorter.
+const GRASS_LAWN_FROM: f32 = 0.7;
+const GRASS_LAWN_FULL: f32 = 0.82;
+// How much lighter a lawn's blades are than the field's: cut short, it's
+// their sunlit tops that show, not the shade down in long grass. Must
+// match terrain.wgsl's, which colours the ground under a lawn.
+const GRASS_LAWN_LIGHT: f32 = 1.3;
+// Tufts a lawn has in each of its grid's cells near the camera (the
+// field has one).
+const GRASS_LAWN_TUFTS: u32 = 4u;
+
+// How much of a lawn grass mown `mown` (0 to 1) is, 0 to 1.
+fn grass_lawn(mown: f32) -> f32 {
+    return smoothstep(GRASS_LAWN_FROM, GRASS_LAWN_FULL, mown);
+}
+
+// How much of a lawn's close detail (its extra tufts, its finest blades)
+// a tuft `distance` from the camera has: all of it near, none by the
+// distance every tuft is drawn to, past which the tufts thin out by
+// levels and a lawn is its blades' and thatch's even green.
+fn grass_lawn_near(distance: f32) -> f32 {
+    let full = grass_field.tip_color.w;
+    return 1.0 - smoothstep(0.45 * full, full, distance);
+}
+
 // How tall a tuft at `place` is, as a share of the layer's tuft height:
 // tussocks, taller in the thick of a patch and in small humps, and each
 // tuft a little different (`seed`, its own 16 bits).

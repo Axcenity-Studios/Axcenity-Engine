@@ -87,22 +87,8 @@ fn ground_at(place: vec2<f32>) -> vec2<f32> {
     return vec2<f32>(y, max(cover, 0.0));
 }
 
-// How far the grass at world `place` is mown, 0 to 1, between the
-// samples as its cover is.
 fn mown_at(place: vec2<f32>) -> f32 {
-    if textureDimensions(mown).x < 2u {
-        return textureLoad(mown, vec2<i32>(0), 0).x;
-    }
-    let grid = (place - grass_field.grid.xy) / grass_field.grid.zw;
-    let last = grass_field.samples.xy - 1.0;
-    let cell = clamp(floor(grid), vec2<f32>(0.0), last - 1.0);
-    let f = clamp(grid - cell, vec2<f32>(0.0), vec2<f32>(1.0));
-    let i = vec2<i32>(cell);
-    let a = textureLoad(mown, i, 0).x;
-    let b = textureLoad(mown, i + vec2<i32>(1, 0), 0).x;
-    let c = textureLoad(mown, i + vec2<i32>(0, 1), 0).x;
-    let d = textureLoad(mown, i + vec2<i32>(1, 1), 0).x;
-    return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+    return grass_mown_in(mown, place);
 }
 
 // Whether the sphere round `center` touches the view.
@@ -158,12 +144,32 @@ fn kind_at(place: vec2<f32>, pick: f32, dryness: f32) -> u32 {
     return KIND_GRASS;
 }
 
+// A cell's tufts: one, and near the camera where the grass is mown to a
+// lawn (`grass_lawn`), up to `GRASS_LAWN_TUFTS`, each anywhere in the
+// cell, more of them the more of a lawn it is.
 fn place_tuft(cell: vec2<i32>, step: f32) {
-    let seed = grass_seed();
-    let word = grass_cell_word(cell, seed);
-    let h = grass_hash4(word);
+    let word = grass_cell_word(cell, grass_seed());
     // Its level: how many times both of its cell's numbers halve evenly.
     let level = min(u32(min(countTrailingZeros(cell.x), countTrailingZeros(cell.y))), TOP_LEVEL);
+    place_one(cell, step, word, level, 0.0);
+    if level > 0u {
+        return;
+    }
+    let corner = vec2<f32>(cell) * step;
+    let lawn = grass_lawn(max(mown_at(corner), mown_at(corner + step)));
+    if lawn <= 0.0 {
+        return;
+    }
+    for (var extra = 1u; extra < GRASS_LAWN_TUFTS; extra += 1u) {
+        place_one(cell, step, grass_pcg(word + 7919u * extra), 0u, lawn);
+    }
+}
+
+// One of a cell's tufts, from its own `word`. An extra lawn tuft
+// (`lawn` above 0, `place_tuft`) grows only where it's as much of a lawn.
+fn place_one(cell: vec2<i32>, step: f32, word: u32, level: u32, lawn: f32) {
+    let seed = grass_seed();
+    let h = grass_hash4(word);
     // Anywhere in the block of cells its level stands for, so the tufts
     // left far off don't line up in rows.
     let place = (vec2<f32>(cell) + h.xy * f32(1u << level)) * step;
@@ -171,21 +177,33 @@ fn place_tuft(cell: vec2<i32>, step: f32) {
     if groundy.y <= 0.0 {
         return;
     }
+    let cut = mown_at(place);
+    let lawned = grass_lawn(cut);
     let root = vec3<f32>(place.x, groundy.x, place.y);
     let distance = length(root - grass_field.eye.xyz);
     let reach = level_reach(level);
     if distance >= reach {
         return;
     }
+    // Fewer of the extra ones farther off, so the lawn thins out smoothly
+    // to the field's one tuft a cell.
+    if lawn > 0.0 && grass_unit(grass_pcg(word + 13u)) >= lawned * grass_lawn_near(distance) {
+        return;
+    }
     // Where the ground is patchy: bare spots and thick ones.
     let clumping = grass_field.form.x;
     let clump = grass_noise2(place / max(grass_field.form.y, 0.5), seed);
-    let patchy = mix(1.0, smoothstep(0.28, 0.62, clump), clumping);
+    // A lawn grows evenly, with no clumps or bare spots.
+    let patchy = mix(mix(1.0, smoothstep(0.28, 0.62, clump), clumping), 1.0, lawned);
     if h.z >= groundy.y * patchy {
         return;
     }
     let dryness = grass_dryness_at(place);
-    let kind = kind_at(place, h.w, dryness);
+    var kind = kind_at(place, h.w, dryness);
+    // And only grass: mowing takes the weeds, flowers and seed heads.
+    if grass_unit(grass_pcg(word + 53u)) < lawned {
+        kind = KIND_GRASS;
+    }
     let tuft_seed = grass_pcg(word + 41u) & TUFT_SEED_MASK;
     // Lower where the ground grows less of it (thin at a layer's edge, on
     // a slope near its steepest): from GRASS_THIN_HEIGHT of its height
@@ -193,7 +211,7 @@ fn place_tuft(cell: vec2<i32>, step: f32) {
     // short as it's mown (a farm track's middle strip); none where it's
     // cut to nothing.
     let low = mix(GRASS_THIN_HEIGHT, 1.0, smoothstep(0.0, 1.0, groundy.y))
-        * (1.0 - mown_at(place));
+        * (1.0 - cut);
     if low <= 0.01 {
         return;
     }
