@@ -311,6 +311,7 @@ pub(super) const GROUPS: &[(&str, &[&str])] = &[
             "SkyTopColor",
             "SkyHorizonColor",
             "GroundColor",
+            "GroundFromWorld",
             "EnvironmentIntensity",
             "SkyOcclusion",
             "SkyImage",

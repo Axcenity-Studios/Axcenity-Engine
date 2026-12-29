@@ -132,6 +132,16 @@ const HIT_REACT: &str = "HitReact";
 const HIT_HEAD: &str = "HitHead";
 const KNOCKBACK: &str = "KnockedDown";
 const GET_UP: &str = "GetUp";
+/// A boxer's reactions (`hit_reactions.py`): a fighter in the stance
+/// struck straight on, or on its left or right, keeps its guard up and
+/// gives way with the head and shoulders, where the library's `HitReact`
+/// swung its arms down to the waist (side-view strips, 2026-12-29).
+const BOXER_HIT_HEAD: &str = "BoxingHitHead";
+const BOXER_HIT_LEFT: &str = "BoxingHitLeft";
+const BOXER_HIT_RIGHT: &str = "BoxingHitRight";
+/// How far across a blow must travel, as a share of its speed, to count as
+/// landing on the side (a hook) rather than straight on.
+const SIDE_BLOW: f32 = 0.4;
 
 /// A sword's reach past the hand, metres, when the Tool in hand doesn't
 /// say (its longest side), and its radius.
@@ -157,7 +167,27 @@ fn knockback(weight: Weight) -> f32 {
         Weight::Light => 0.0,
         Weight::Medium => 5.0,
         Weight::Heavy => 9.0,
-        Weight::Knockdown => 15.0,
+        // The fall takes the body back too (`KnockedDown` lies about 0.8 m
+        // behind where it stood): 15 slid it a metre more.
+        Weight::Knockdown => 11.0,
+    }
+}
+
+/// The boxer's reaction to `blow`: struck on its left or right when the
+/// blow travels across it ([`SIDE_BLOW`]), else straight on.
+fn boxer_reaction(blow: &Landed) -> &'static str {
+    let facing = blow.target.facing;
+    // The target's right, along the ground (it faces `facing`).
+    let right = facing.cross(Vec3::Y).normalize_or_zero();
+    let travel = Vec3::new(blow.travel.x, 0.0, blow.travel.z);
+    let across = travel.dot(right);
+    if across.abs() < SIDE_BLOW * travel.length().max(1e-6) {
+        BOXER_HIT_HEAD
+    } else if across > 0.0 {
+        // Going toward its right, it came in on its left.
+        BOXER_HIT_LEFT
+    } else {
+        BOXER_HIT_RIGHT
     }
 }
 
@@ -1730,11 +1760,14 @@ impl State {
                 if let Some(run) = self.runs.get_mut(&blow.fighter) {
                     run.fighter.freeze(weight.hit_stop());
                 }
+                // In its stance (squared up, bare hands) as the blow lands.
+                let mut boxer = false;
                 if let Some(run) = defender_fighter.and_then(|f| self.runs.get_mut(&f)) {
+                    boxer = run.stance_track.is_some();
                     run.fighter.freeze(weight.hit_stop());
                     run.fighter.stun(weight.stun(), weight);
                 }
-                self.react(world, assets, controllers, &blow, weight);
+                self.react(world, assets, controllers, &blow, weight, boxer);
                 self.feel.hit(
                     world,
                     controllers,
@@ -1769,7 +1802,7 @@ impl State {
                     }
                 }
                 if broke {
-                    self.react(world, assets, controllers, &blow, Weight::Medium);
+                    self.react(world, assets, controllers, &blow, Weight::Medium, false);
                 }
                 self.feel.blocked(
                     world,
@@ -1799,7 +1832,7 @@ impl State {
                     travel: -blow.travel,
                     bone: String::new(),
                 };
-                self.react(world, assets, controllers, &recoil, Weight::Light);
+                self.react(world, assets, controllers, &recoil, Weight::Light, false);
                 self.feel.parried(
                     world,
                     controllers,
@@ -1817,7 +1850,8 @@ impl State {
         events
     }
 
-    /// The one a blow landed on reacts by its weight.
+    /// The one a blow landed on reacts by its weight; a `boxer` (in its
+    /// stance) with the boxer's reactions by where it was struck.
     fn react(
         &mut self,
         world: &mut World,
@@ -1825,13 +1859,26 @@ impl State {
         controllers: &mut Controllers,
         blow: &Landed,
         weight: Weight,
+        boxer: bool,
     ) {
         let target = &blow.target;
-        // A ragdoll that's off flinches from the blow where it landed.
+        let machine = target
+            .animator
+            .and_then(|a| world.get(a))
+            .and_then(|a| a.property("StateMachine"))
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_owned();
+        let boxing = (boxer && weight < Weight::Knockdown)
+            .then(|| boxer_reaction(blow))
+            .filter(|state| self.clip_of(assets, &machine, state).is_some());
+        // A ragdoll that's off flinches from the blow where it landed (a
+        // boxer's own reaction does instead: the flinch threw its arms).
         let mut flinched = false;
-        if let Some(ragdoll) = target
-            .body
-            .and_then(|body| ragdoll::ragdoll_of(world, body))
+        if boxing.is_none()
+            && let Some(ragdoll) = target
+                .body
+                .and_then(|body| ragdoll::ragdoll_of(world, body))
             && !flag(world, ragdoll, "Enabled")
         {
             let bone = if blow.bone.is_empty() {
@@ -1852,6 +1899,9 @@ impl State {
         }
         let head = blow.bone.contains("Head") || blow.bone.contains("Neck");
         let (state, weight_of_clip) = match weight {
+            // A light blow gives way less.
+            Weight::Light if boxing.is_some() => (boxing, 0.7),
+            _ if boxing.is_some() => (boxing, 1.0),
             Weight::Light if flinched => (None, 0.0),
             Weight::Light => (Some(HIT_REACT), 0.5),
             Weight::Medium => (Some(HIT_REACT), 1.0),
@@ -1886,12 +1936,6 @@ impl State {
         let Some(animator) = target.animator else {
             return;
         };
-        let machine = world
-            .get(animator)
-            .and_then(|a| a.property("StateMachine"))
-            .and_then(Value::as_str)
-            .unwrap_or_default()
-            .to_owned();
         let Some(clip) = self.clip_of(assets, &machine, state) else {
             return;
         };

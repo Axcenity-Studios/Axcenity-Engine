@@ -44,6 +44,7 @@ mod gpu_limits;
 mod gpu_particles;
 mod grass;
 mod grid;
+mod ground_bounce;
 mod grouped_items;
 mod hair;
 mod hair_strands;
