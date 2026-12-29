@@ -360,3 +360,44 @@ fn a_line_says_in_words_what_keeps_it_from_running() {
             .starts_with("Nowhere isn't at a railway")
     );
 }
+
+#[test]
+fn a_click_calls_at_a_station_puts_a_new_one_or_says_why_not() {
+    use crate::rail::station::TooClose;
+    let mut world = World::new();
+    let track = railway(&mut world, &[(0.0, 0.0), (3000.0, 0.0)], None);
+    let elm = crate::rail::station::station_at(&mut world, track, 1000.0, "Elm Park");
+    // On Elm Park's platforms: call there.
+    match station_click(&world, DVec3::new(1010.0, 0.0, 5.0)) {
+        Some(StationClick::At(s)) => assert_eq!(s.id, elm),
+        other => panic!("{other:?}"),
+    }
+    // Well clear of it: a new one, its platforms round the click.
+    match station_click(&world, DVec3::new(2000.0, 0.0, -5.0)) {
+        Some(StationClick::New {
+            railway,
+            along,
+            footprint,
+        }) => {
+            assert_eq!(railway, track);
+            assert!((along - 2000.0).abs() < 1.0, "{along}");
+            assert!(footprint.from < along && along < footprint.to);
+            assert!(!footprint.outline.is_empty());
+        }
+        other => panic!("{other:?}"),
+    }
+    // Just past Elm Park's end: too near it.
+    let near = station_click(
+        &world,
+        DVec3::new(1000.0 + 140.0 / 0.35 / 2.0 + 20.0, 0.0, 0.0),
+    );
+    assert!(
+        matches!(
+            near,
+            Some(StationClick::Blocked(TooClose::NearStation { .. }))
+        ),
+        "{near:?}"
+    );
+    // Far from any railway: nothing.
+    assert_eq!(station_click(&world, DVec3::new(500.0, 0.0, 900.0)), None);
+}

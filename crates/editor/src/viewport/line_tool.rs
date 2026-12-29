@@ -58,6 +58,21 @@ pub struct LineView {
     /// Each stop clicked gets its other side across the road too (a bus
     /// line out and back).
     pub pairs: bool,
+    /// On a rail line, what a click at the track spot under the pointer
+    /// would do (the app works it out from [`LineToolInput::track_spot`]).
+    pub ghost: Option<StationGhost>,
+}
+
+/// The station a click would make or call at, under the pointer.
+#[derive(Clone, Debug, PartialEq)]
+pub struct StationGhost {
+    /// The track spot it's for.
+    pub spot: Vec3,
+    /// Its platforms' tops, as quads (blue if it fits, else orange).
+    pub outline: Vec<[Vec3; 4]>,
+    pub fits: bool,
+    /// What a click does, or why it can't.
+    pub words: String,
 }
 
 /// What the tool did this frame.
@@ -84,12 +99,21 @@ pub struct LineToolInput {
 #[derive(Clone, Debug, PartialEq)]
 enum Hover {
     Station(usize),
-    Track(Vec3),
+    /// A spot on track `.1` of [`LineView::tracks`].
+    Track(Vec3, usize),
 }
 
 impl LineToolInput {
     pub fn stop(&mut self) {
         *self = Self::default();
+    }
+
+    /// The spot on a track under the pointer, if any.
+    pub fn track_spot(&self) -> Option<Vec3> {
+        match self.hover {
+            Some(Hover::Track(spot, _)) => Some(spot),
+            _ => None,
+        }
     }
 
     pub fn input(
@@ -137,7 +161,7 @@ impl LineToolInput {
         if response.clicked_by(egui::PointerButton::Primary) {
             return match &self.hover {
                 Some(Hover::Station(k)) => Some(LineToolAction::AddStop(view.stations[*k].at)),
-                Some(Hover::Track(at)) => Some(LineToolAction::AddStop(*at)),
+                Some(Hover::Track(at, _)) => Some(LineToolAction::AddStop(*at)),
                 None => None,
             };
         }
@@ -185,7 +209,8 @@ fn hover_at(screen: &Screen, view: &LineView, at: egui::Pos2) -> Option<Hover> {
     let ray = screen.ray(at);
     view.tracks
         .iter()
-        .filter_map(|line| {
+        .enumerate()
+        .filter_map(|(k, line)| {
             let height = line.iter().map(|p| p.y).sum::<f32>() / line.len().max(1) as f32;
             if ray.direction.y.abs() < 1e-4 {
                 return None;
@@ -197,10 +222,10 @@ fn hover_at(screen: &Screen, view: &LineView, at: egui::Pos2) -> Option<Hover> {
             let ground = ray.origin + ray.direction * t;
             let (near, away) = nearest_on(line, ground)?;
             let spot = if view.bus { ground } else { near };
-            (away <= axcenity_procedural::transit::STOP_REACH as f32).then_some((spot, away))
+            (away <= axcenity_procedural::transit::STOP_REACH as f32).then_some((spot, away, k))
         })
         .min_by(|a, b| a.1.total_cmp(&b.1))
-        .map(|(near, _)| Hover::Track(near))
+        .map(|(near, _, k)| Hover::Track(near, k))
 }
 
 /// The point of `line` nearest `p` seen from above, and how far it is.
@@ -308,9 +333,28 @@ pub fn paint(painter: &egui::Painter, screen: &Screen, input: &LineToolInput, vi
                 );
             }
         }
-        Some(Hover::Track(spot)) => {
+        Some(Hover::Track(spot, _)) => {
+            // On a rail line, the station a click makes there, as a ghost.
+            let ghost = view.ghost.as_ref().filter(|g| !view.bus && g.spot == *spot);
+            if let Some(ghost) = ghost {
+                let color = if ghost.fits {
+                    super::ghost::FITS
+                } else {
+                    super::ghost::BLOCKED
+                };
+                for quad in &ghost.outline {
+                    let corners: Option<Vec<egui::Pos2>> =
+                        quad.iter().map(|&c| screen.point(c + lift)).collect();
+                    if let Some(corners) = corners {
+                        painter.add(egui::Shape::convex_polygon(
+                            corners,
+                            color.gamma_multiply(0.55),
+                            Stroke::NONE,
+                        ));
+                    }
+                }
+            }
             if let Some(at) = screen.point(*spot + lift) {
-                painter.circle_stroke(at, 8.0, Stroke::new(2.0, view.color));
                 let args: [(&str, &dyn std::fmt::Display); 1] = [("number", &next)];
                 let text = if view.pairs {
                     axcenity_locale::tr_args(
@@ -319,12 +363,23 @@ pub fn paint(painter: &egui::Painter, screen: &Screen, input: &LineToolInput, vi
                     )
                 } else if view.bus {
                     axcenity_locale::tr_args("Click to add stop {number} here, at the kerb", &args)
+                } else if let Some(ghost) = ghost {
+                    ghost.words.clone()
                 } else {
-                    axcenity_locale::tr_args(
-                        "Click to add stop {number} here (no platform, so no doors open)",
-                        &args,
-                    )
+                    axcenity_locale::tr_args("Click to add station {number} here", &args)
                 };
+                let fits = ghost.is_none_or(|g| g.fits);
+                if view.bus {
+                    painter.circle_stroke(at, 8.0, Stroke::new(2.0, view.color));
+                } else {
+                    let fill = if fits {
+                        super::ghost::FITS
+                    } else {
+                        super::ghost::BLOCKED
+                    };
+                    painter.circle_filled(at, 8.0, fill);
+                    painter.circle_stroke(at, 8.0, Stroke::new(2.0, Color32::WHITE));
+                }
                 label(painter, at, &text, Color32::from_black_alpha(190));
             }
         }

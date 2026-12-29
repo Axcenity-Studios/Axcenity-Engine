@@ -372,7 +372,7 @@ impl Pane {
             Pane::Section => tr("Section"),
             Pane::LaneLines => tr("Lane Lines"),
             Pane::Roads => tr("Roads"),
-            Pane::Lines => tr("Lines"),
+            Pane::Lines => tr("Transit"),
             Pane::Quantities => tr("Quantities"),
             Pane::Layers => tr("Layers"),
             Pane::Levels => tr("Levels"),

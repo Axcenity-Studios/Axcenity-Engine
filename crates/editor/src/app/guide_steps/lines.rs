@@ -143,7 +143,7 @@ pub(super) fn lines(flow: &FlowFn) {
         }
         f.draw(4);
         f.rest();
-        f.shot("new-line", &[Text("Add stops")]);
+        f.shot("new-line", &[Text("Done adding")]);
         line_state(&f.app, "new line", &mut report);
 
         // A click on each station's ring, in order along the railways.
@@ -179,7 +179,7 @@ pub(super) fn lines(flow: &FlowFn) {
         // Esc puts Add stops away; the line stays selected and drawn.
         // A point in the Lines panel to scroll it with, found while its
         // top shows.
-        let panel = f.rec.find("Add stops").map(|r| r.center());
+        let panel = f.rec.find("Done adding").map(|r| r.center());
         f.key(egui::Key::Escape);
         f.draw(3);
         f.rest();
@@ -188,6 +188,10 @@ pub(super) fn lines(flow: &FlowFn) {
 
         // Loop: the railways don't come round, so the panel says why, at
         // its top and beside Loop.
+        // Loop is under the Transit panel's More options.
+        if f.click("More options") {
+            f.draw(3);
+        }
         if let Some(at) = panel {
             f.scroll_until("Loop", at, 6);
         }
