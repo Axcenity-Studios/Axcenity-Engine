@@ -176,6 +176,10 @@ impl EditorApp {
         self.viewport.box_mode = true;
         if self.terrain.plants_box.is_none() {
             self.terrain.plants_box = Some(self.viewport.box_filter.clone());
+            // What the box holds is only what a box picks from here on,
+            // not a plant clicked before.
+            self.plants.picked.clear();
+            self.plants.grass.clear();
         }
         let filter = &mut self.viewport.box_filter;
         for kind in crate::viewport::box_filter::BoxKind::ALL {

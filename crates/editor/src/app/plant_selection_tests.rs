@@ -226,8 +226,14 @@ fn remove_an_area_takes_plants_and_grass_as_one_undo_step() {
         app.world.set_parent(grass, Some(terrain)).unwrap();
         bushes(&mut app, terrain);
         let before = generated(&app, terrain);
+        app.select_plants(vec![plant(terrain, true, rock(10.0, 10.0))]);
         app.terrain_action(TerrainAction::BoxPlants);
         assert!(app.viewport.box_grass, "the box finds the ground too");
+        assert_eq!(
+            app.remove_area_holds(),
+            None,
+            "a plant clicked before isn't in it"
+        );
         // Rocks unticked: the painted rock stays.
         app.terrain.remove.rocks = false;
         let mut boxed: Vec<PlantRef> = before[..3]
