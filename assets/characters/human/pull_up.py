@@ -110,6 +110,10 @@ HIPS = [
 #: most by `CURL_AT`, and the share of the hips' pitch the head turns back
 #: to look ahead.
 CURL, CURL_AT, LOOK = 10.0, 0.6, 0.55
+#: The share of that pitch the hips take; the low back takes the rest
+#: (all of it at the hips tipped the thigh's rest back, and a knee brought
+#: up in front went past the hip's limit and swung out flat to the side).
+HIPS_SHARE = 0.45
 #: The hands: round the corner until `FLAT_FROM`, flat on the top by
 #: `FLAT_BY` (`PALM_UP` over it and `IN` onto it), let go and back to the
 #: idle's arms between `LET_GO` and `SETTLE`.
@@ -135,8 +139,8 @@ HANG_DOWN, CLEAR, TOES = 0.96, 0.12, 30.0
 STEP_UP = 0.06
 RIGHT_FOOT = [
     (0.64, None),
-    (0.675, (-0.13, -0.25, -0.48)),
-    (0.71, (-0.13, 0.05, -0.45)),
+    (0.675, (-0.10, -0.25, -0.48)),
+    (0.71, (-0.10, 0.05, -0.45)),
     (0.75, (-0.12, 0.14, 0.05)),
     (0.78, (-0.12, 0.095, 0.28)),
     (0.92, (-0.12, 0.095, 0.28)),
@@ -241,7 +245,10 @@ def build(model):
             np.array([0.0, want[1], want[2]]) - np.array([0.0, have[1], have[2]]))
         pitch = np.radians(curve(pitch_way, p))
         settle = smoothstep(SETTLE, 1.0, p)
-        turn_world(model, channels, calm, key, "Hips", about(x, pitch * (1.0 - settle)))
+        # Over from the hips, and the rest from the low back, so the hips
+        # stay level enough for a knee to come up in front.
+        turn_world(model, channels, calm, key, "Hips", about(x, HIPS_SHARE * pitch * (1.0 - settle)))
+        turn_world(model, channels, calm, key, "Spine", about(x, (1.0 - HIPS_SHARE) * pitch * (1.0 - settle)))
         curl = np.radians(CURL) * np.exp(-((p - CURL_AT) / 0.12) ** 2) * (1.0 - settle)
         turn_world(model, channels, calm, key, "Chest", about(x, curl))
         turn_world(model, channels, calm, key, "Neck", about(x, -LOOK * (pitch + curl) * (1.0 - settle)))
@@ -309,7 +316,7 @@ def build(model):
             # Hanging, the knee back off the wall; coming up, ahead to the
             # chest.
             rising = 0.0 if a is None and (b is None or share < 0.2) else 1.0
-            pole = np.array([sign * 0.2, 0.0, -1.0]) if not rising else np.array([sign * 0.3, 0.5, 1.0])
+            pole = np.array([sign * 0.2, 0.0, -1.0]) if not rising else np.array([sign * 0.05, 0.6, 1.0])
             two_bone(model, channels, placed, (name + "UpperLeg", name + "LowerLeg", name + "Foot"), target,
                      pole, key, end_world=foot_turn, limb=legs[name], free=1.0)
         # Standing on the top: the idle, the hips where the box steps to.
