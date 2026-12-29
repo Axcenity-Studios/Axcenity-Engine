@@ -111,6 +111,7 @@ pub use headset::HeadsetScene;
 pub use grass_menu::GrassPick;
 pub use light_handles::{LightAim, LightEdit};
 pub use light_place::{LightDrop, placement as light_placement};
+pub(crate) use light_place::reach_on_surface;
 pub use plants::{PlantDrag, same_plant};
 pub(crate) use scatter_pieces::scatter_of;
 pub use scatter_pieces::PieceDrag;

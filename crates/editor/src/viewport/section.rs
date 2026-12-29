@@ -39,7 +39,7 @@ impl SectionCut {
 /// Each model's box in its own space, by mesh, so a frame doesn't read
 /// every corner of every model again.
 #[derive(Default)]
-pub(super) struct MeshBoxes(HashMap<u64, (Vec3, Vec3)>);
+pub(crate) struct MeshBoxes(HashMap<u64, (Vec3, Vec3)>);
 
 /// About as many models as a big place has: past this the boxes are
 /// worked out again, so models no longer drawn don't pile up.
@@ -69,7 +69,7 @@ impl MeshBoxes {
 /// Cuts `list` open by `cut`: the renderer cuts what the planes go
 /// through, and what's cut away whole is left out, so it casts no shadow
 /// into what's kept. Posed (skinned) items stay, as their corners move.
-pub(super) fn cut_open(list: &mut DrawList, cut: SectionCut, boxes: &mut MeshBoxes) {
+pub(crate) fn cut_open(list: &mut DrawList, cut: SectionCut, boxes: &mut MeshBoxes) {
     let section = cut.section();
     list.items.retain(|item| {
         if item.skin.is_some() {

@@ -61,7 +61,7 @@ pub fn placement(class: ClassName, drop: &LightDrop) -> (Vec3, Quat) {
 /// the surface, reaches on that surface at its class's defaults: a point
 /// or rect light's `Range` sphere cut by the surface, a spot light's
 /// 60° cone where it meets it (no further than its range).
-fn reach_on_surface(class: ClassName, height: f32) -> f32 {
+pub(crate) fn reach_on_surface(class: ClassName, height: f32) -> f32 {
     let (range, half_angle) = match class {
         ClassName::SpotLight => (32.0_f32, Some(30.0_f32.to_radians())),
         ClassName::RectLight => (24.0, None),

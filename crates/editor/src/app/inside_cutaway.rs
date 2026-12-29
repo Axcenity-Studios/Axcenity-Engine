@@ -219,3 +219,226 @@ mod tests {
         assert_eq!(app.section_cut(), Some(SectionCut::Below(30.0)));
     }
 }
+
+/// Pictures of a lamp being placed in a room of a Farmhouse, downstairs
+/// and upstairs, the house cut open as the Lighting tool cuts it: run
+/// with `AXCENITY_SNAPSHOTS` set to a folder (and a GPU, or lavapipe).
+#[test]
+#[ignore = "draws pictures"]
+fn inside_cutaway_pictures() {
+    use axcenity_render::glam::Vec3;
+
+    use super::quick_houses::HOUSES;
+    use super::style_pictures::{PreviewAssets, draw};
+    use super::tests::copy_of_example;
+
+    let Some(folder) = std::env::var_os("AXCENITY_SNAPSHOTS") else {
+        return;
+    };
+    let folder = std::path::PathBuf::from(folder);
+    let project = copy_of_example("floor-plans", "inside-cutaway-pictures");
+    let size = (960, 600);
+    let mut drawn = false;
+    crate::snapshot::snapshot_rendered(
+        &folder.join("inside-cutaway-sheet.png"),
+        eframe::egui::vec2(200.0, 100.0),
+        vec![Vec::new()],
+        |_ui, render_state| {
+            if drawn {
+                return;
+            }
+            drawn = true;
+            let mut renderer = axcenity_render::TextureRenderer::with_graphics(
+                &render_state.device,
+                &render_state.queue,
+                size,
+                axcenity_render::GraphicsSettings::default().without_ray_traced_effects(),
+            );
+            for (name, storey) in [("ground-floor", 0usize), ("upstairs", 1)] {
+                let mut app = EditorApp::new(Some(&project));
+                let workspace = app.world.workspace();
+                let old: Vec<InstanceId> = app
+                    .world
+                    .get(workspace)
+                    .unwrap()
+                    .children()
+                    .iter()
+                    .copied()
+                    .filter(|&c| app.world.get(c).unwrap().name() == "House")
+                    .collect();
+                for id in old {
+                    app.delete(id);
+                }
+                let index = HOUSES.iter().position(|h| h.name == "Farmhouse").unwrap();
+                app.insert_quick_house(index);
+                app.generate_frame();
+                let house = app
+                    .world
+                    .get(workspace)
+                    .unwrap()
+                    .children()
+                    .iter()
+                    .copied()
+                    .find(|&c| app.world.get(c).unwrap().name().starts_with("Farmhouse"))
+                    .expect("the Farmhouse");
+                // Its floors, lowest first, and its parts' box.
+                let mut floors: Vec<f32> = std::iter::once(house)
+                    .chain(app.world.descendants(house))
+                    .filter_map(|id| Plan::of(&app.world, id))
+                    .map(|plan| plan.settings.origin.y)
+                    .collect();
+                floors.sort_by(f32::total_cmp);
+                floors.dedup();
+                let (low, high) = app
+                    .world
+                    .descendants(house)
+                    .into_iter()
+                    .filter_map(|id| match app.world.get(id)?.property("Position") {
+                        Some(axcenity_core::Value::Vector3(p)) => Some(Vec3::new(p.x, p.y, p.z)),
+                        _ => None,
+                    })
+                    .fold(
+                        (Vec3::splat(f32::MAX), Vec3::splat(f32::MIN)),
+                        |(lo, hi), p| (lo.min(p), hi.max(p)),
+                    );
+                let camera = app.viewport.render_camera();
+                let eye = camera.position;
+                let ray_to = |target: Vec3| Ray {
+                    origin: eye,
+                    direction: (target - eye).normalize(),
+                };
+                let floor = floors[storey.min(floors.len() - 1)];
+                let middle = (low + high) / 2.0;
+                app.tool = Tool::Lighting;
+                // The pointer comes onto the house's front wall at this
+                // storey, then moves into a room through the cut.
+                let wall = Vec3::new(middle.x, floor + 5.0, middle.z);
+                let toward = (eye - wall) * Vec3::new(1.0, 0.0, 1.0);
+                let wall = wall + toward.normalize() * 12.0;
+                app.viewport.pointer_ray = Some(ray_to(wall));
+                app.update_inside_cutaway();
+                let room = Vec3::new(middle.x, floor + 0.5, middle.z);
+                let pointer = ray_to(room);
+                app.viewport.pointer_ray = Some(pointer);
+                app.update_inside_cutaway();
+                let cut = app.section_cut().expect("the house cut open");
+                let hit =
+                    crate::viewport::section::pick_kept(&app.world, pointer, Some(cut), |_| false)
+                        .expect("a room under the pointer");
+                let drop = crate::viewport::LightDrop {
+                    point: pointer.at(hit.distance),
+                    normal: Some(hit.normal),
+                };
+                println!(
+                    "{name}: floors {floors:?}, cut {cut:?}, lamp on {:?}",
+                    drop.point
+                );
+                app.build.light = axcenity_core::ClassName::PointLight;
+                app.place_light(drop);
+                let (at, _) =
+                    crate::viewport::light_placement(axcenity_core::ClassName::PointLight, &drop);
+                let mut assets = PreviewAssets::new(Some(project.clone()));
+                let (mut list, _) = assets.picture_list(&mut app.world, camera);
+                crate::viewport::section::cut_open(&mut list, cut, &mut Default::default());
+                let pixels = draw(&mut renderer, &list).unwrap();
+                let mut picture = image::RgbaImage::from_raw(size.0, size.1, pixels).unwrap();
+                // The Scene view's overlay for the light under the
+                // pointer (`viewport/light_place.rs`): a ring where it
+                // lands, its reach laid on the floor, a line up to the
+                // light's dot.
+                let normal = drop.normal.unwrap_or(Vec3::Y);
+                let radius = crate::viewport::reach_on_surface(
+                    axcenity_core::ClassName::PointLight,
+                    (at - drop.point).dot(normal).abs(),
+                );
+                let u = normal.any_orthonormal_vector();
+                let v = normal.cross(u);
+                let ring: Vec<Vec3> = (0..=96)
+                    .map(|i| {
+                        let turn = i as f32 / 96.0 * std::f32::consts::TAU;
+                        drop.point + normal * 0.02 + (u * turn.cos() + v * turn.sin()) * radius
+                    })
+                    .collect();
+                overlay(&mut picture, camera, &ring, drop.point, at);
+                picture
+                    .save(folder.join(format!("inside-cutaway-{name}.png")))
+                    .expect("couldn't write the picture");
+            }
+        },
+    );
+}
+
+/// Draws a light's placing overlay on `picture` as the Scene view does:
+/// `ring` (its reach on the surface), a circle at `spot` (under the
+/// pointer), a line up to `light` and a dot there, in the selection blue.
+#[cfg(test)]
+fn overlay(
+    picture: &mut image::RgbaImage,
+    camera: axcenity_render::Camera,
+    ring: &[axcenity_render::glam::Vec3],
+    spot: axcenity_render::glam::Vec3,
+    light: axcenity_render::glam::Vec3,
+) {
+    use axcenity_render::glam::{Vec2, Vec3};
+    let (w, h) = (picture.width() as f32, picture.height() as f32);
+    let view = crate::screen::Screen::new(
+        camera,
+        eframe::egui::Rect::from_min_size(eframe::egui::Pos2::ZERO, eframe::egui::vec2(w, h)),
+    );
+    let screen = |p: Vec3| {
+        let at = view.point(p).unwrap_or(eframe::egui::pos2(-100.0, -100.0));
+        Vec2::new(at.x, at.y)
+    };
+    fn dot(picture: &mut image::RgbaImage, at: Vec2, r: f32, color: image::Rgba<u8>) {
+        let (w, h) = (picture.width() as i32, picture.height() as i32);
+        for y in (at.y - r).floor() as i32..=(at.y + r).ceil() as i32 {
+            for x in (at.x - r).floor() as i32..=(at.x + r).ceil() as i32 {
+                let d = Vec2::new(x as f32, y as f32) - at;
+                if d.length_squared() <= r * r && x >= 0 && y >= 0 && x < w && y < h {
+                    let p = picture.get_pixel_mut(x as u32, y as u32);
+                    let a = color.0[3] as f32 / 255.0;
+                    for k in 0..3 {
+                        p.0[k] = (p.0[k] as f32 * (1.0 - a) + color.0[k] as f32 * a) as u8;
+                    }
+                }
+            }
+        }
+    }
+    fn line(picture: &mut image::RgbaImage, a: Vec2, b: Vec2, r: f32) {
+        let steps = (a.distance(b) * 2.0).ceil().max(1.0) as i32;
+        for i in 0..=steps {
+            dot(
+                picture,
+                a.lerp(b, i as f32 / steps as f32),
+                r,
+                image::Rgba([90, 170, 255, 255]),
+            );
+        }
+    }
+    for pair in ring.windows(2) {
+        line(picture, screen(pair[0]), screen(pair[1]), 1.0);
+    }
+    let (spot, light) = (screen(spot), screen(light));
+    line(picture, spot, light, 0.6);
+    for i in 0..64 {
+        let t = i as f32 / 64.0 * std::f32::consts::TAU;
+        let s = i as f32 / 64.0 * std::f32::consts::TAU + 0.1;
+        line(
+            picture,
+            spot + Vec2::new(t.cos(), t.sin()) * 6.0,
+            spot + Vec2::new(s.cos(), s.sin()) * 6.0,
+            0.9,
+        );
+    }
+    dot(picture, light, 8.0, image::Rgba([0, 0, 0, 150]));
+    for i in 0..64 {
+        let t = i as f32 / 64.0 * std::f32::consts::TAU;
+        let s = i as f32 / 64.0 * std::f32::consts::TAU + 0.1;
+        line(
+            picture,
+            light + Vec2::new(t.cos(), t.sin()) * 7.0,
+            light + Vec2::new(s.cos(), s.sin()) * 7.0,
+            1.1,
+        );
+    }
+}
