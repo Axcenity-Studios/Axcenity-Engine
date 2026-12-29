@@ -536,8 +536,11 @@ fn second_day_walk() {
             .selected
             .and_then(|id| walk.app.world.get(id))
             .map(|i| format!("{} {}", i.class().as_str(), i.name()));
-        // The finish tiles are the floor plan's last step, in the pill.
-        walk.click_text(tr("Finishes"), below_ribbon());
+        // The finish tiles lead a selected wall's Properties; before
+        // that they were only the floor plan's last step, in the pill.
+        if !walk.has_text(tr("Stucco")) {
+            walk.click_text(tr("Finishes"), below_ribbon());
+        }
         walk.idle(4);
         walk.shoot("finish tiles");
         walk.click_text(tr("Stucco"), below_ribbon());
