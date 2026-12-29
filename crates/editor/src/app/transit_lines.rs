@@ -320,6 +320,7 @@ impl EditorApp {
                 view.tracks
                     .push(piece.line.iter().map(|p| p.as_vec3()).collect());
                 let alongs = transit::route::alongs_of(&piece.line);
+                let last = super::transit_steps::last_station(&self.world, line);
                 // Its own platforms and each Station on it.
                 for station in
                     axcenity_procedural::rail::station::stations_on(&self.world, *railway)
@@ -327,6 +328,7 @@ impl EditorApp {
                     let p = transit::route::point_at(&piece.line, &alongs, station.middle());
                     view.stations.push(StationSpot {
                         at: p.as_vec3() + Vec3::Y * piece.rail_top as f32,
+                        last: last == Some(station.id),
                         name: station.name,
                     });
                 }
@@ -457,6 +459,12 @@ impl EditorApp {
         let mut new_station = None;
         if settings.mode.on_rails() {
             match transit::station_click(&self.world, at.as_dvec3(), self.line_platform()) {
+                // Never the same station twice in a row (a double-click).
+                Some(transit::StationClick::At(on))
+                    if super::transit_steps::last_station(&self.world, line) == Some(on.id) =>
+                {
+                    return None;
+                }
                 Some(transit::StationClick::At(on)) => station = Some(on.id),
                 Some(transit::StationClick::New { railway, .. }) => {
                     let id = self.new_station(railway, at)?;

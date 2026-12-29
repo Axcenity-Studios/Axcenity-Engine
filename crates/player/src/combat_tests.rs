@@ -510,6 +510,66 @@ fn the_heavy_charge_knocks_the_other_down_and_they_get_up() {
     assert_eq!(game.animators.take_errors(), Vec::<String>::new());
 }
 
+/// A boxer charged down lies, then gets up (more than a second, the head
+/// rising steadily), its stance taking over as it straightens; it used to be stood up by its stance in about 0.2 s,
+/// the body tipping up stiff (the sample's film, 2026-12-29).
+#[test]
+fn a_knocked_down_boxer_takes_its_time_getting_up() {
+    let mut game = Game::new("get-up", 4.0, true);
+    game.frames(40);
+    game.run(&format!("{WATCH}\nattacker:HeavyAttack()"));
+    let target = game.character("Target");
+    let body = game.world.find_first_child(target, "Body").unwrap();
+    let upm = axcenity_core::units::UNITS_PER_METRE as f32;
+    // The top of the head, metres up from the root's height at the start.
+    let floor = game.root("Target").y;
+    let head = |game: &Game| {
+        game.animators
+            .body_capsules(&game.world, &game.assets, body)
+            .and_then(|capsules| capsules.into_iter().find(|c| c.bone == "Head"))
+            .map(|c| (c.a.y.max(c.b.y) + c.radius - floor) / upm)
+    };
+    let mut heads = Vec::new();
+    let mut ready_at = None;
+    for frame in 0..420 {
+        game.frames(1);
+        heads.push(head(&game).expect("the head is posed"));
+        if frame > 30 && ready_at.is_none() && game.fighter_state("Target") == "Ready" {
+            ready_at = Some(frame);
+        }
+    }
+    assert_eq!(game.printed_starting("hit").len(), 1, "{:?}", game.printed);
+    let standing = heads[0];
+    let lowest = heads.iter().copied().fold(f32::MAX, f32::min);
+    let down_at = heads.iter().position(|&h| h < lowest + 0.1).unwrap();
+    let up_at = down_at
+        + heads[down_at..]
+            .iter()
+            .position(|&h| h > standing * 0.9)
+            .unwrap();
+    // From the floor to standing: more than a second.
+    let seconds = (up_at - down_at) as f32 * FRAME as f32;
+    assert!(
+        seconds > 1.0,
+        "up {seconds:.2} s after it lay down: {heads:.2?}"
+    );
+    // Up steadily: never more than 6 cm a frame (3.6 m/s).
+    for pair in heads[down_at..].windows(2) {
+        assert!(
+            (pair[1] - pair[0]).abs() < 0.06,
+            "the head jumped: {heads:.2?}"
+        );
+    }
+    // It fights again only once it's well on its way up (its stance
+    // takes over as the legs straighten, the guard coming up).
+    let ready_at = ready_at.expect("it fights again");
+    assert!(
+        ready_at > down_at + 60 && heads[ready_at] > standing * 0.5,
+        "ready at frame {ready_at} with the head at {:.2} m, up at {up_at}",
+        heads[ready_at]
+    );
+}
+
 /// A jab thrown while walking plays over the upper body only: the legs
 /// keep walking and the fighter keeps going. Standing, the jab's own
 /// footwork plays.
@@ -722,4 +782,81 @@ fn without_sounds_of_its_own_a_blow_plays_the_built_in_thud() {
         .collect();
     assert_eq!(heard.len(), 1, "{heard:?}");
     assert!(heard[0].starts_with("builtin:hits/light_"), "{heard:?}");
+}
+
+/// Measures (prints) how far each planted foot slides during a jab, a
+/// cross and a hook thrown from 4 units off: the lunge moves the body
+/// while the clip's feet stand still. With the controller's FootPlacement
+/// off, and on (the feet held, and stepping once they'd be carried too
+/// far). Run with `--ignored --nocapture`.
+#[test]
+#[ignore]
+fn measure_feet_sliding_through_the_combo() {
+    let throws = [("Jab", 4.0), ("Cross", 4.0), ("Hook", 4.0), ("Jab", 2.6)];
+    for (placing, (attack, gap)) in [false, true]
+        .into_iter()
+        .flat_map(|placing| throws.map(|throw| (placing, throw)))
+    {
+        let mut game = Game::new(&format!("slide-{attack}-{gap}-{placing}"), gap, true);
+        // The feet planted as the player plants them (`FootPlacement`).
+        game.animators = Animators::with_ground(axcenity_character::foot_ground);
+        game.frames(40);
+        let attacker = game.character("Attacker");
+        let body = game.world.find_first_child(attacker, "Body").unwrap();
+        let upm = axcenity_core::units::UNITS_PER_METRE as f32;
+        let feet = |game: &Game| {
+            let capsules = game
+                .animators
+                .body_capsules(&game.world, &game.assets, body)
+                .unwrap();
+            ["LeftFoot", "RightFoot"].map(|bone| {
+                let c = capsules.iter().find(|c| c.bone == bone).unwrap();
+                if c.a.y < c.b.y { c.a } else { c.b }
+            })
+        };
+        let floor = feet(&game)[0].y.min(feet(&game)[1].y);
+        if placing {
+            let controllers: Vec<_> = game
+                .world
+                .descendants_iter(attacker)
+                .filter(|&id| {
+                    game.world
+                        .get(id)
+                        .is_some_and(|i| i.property("FootPlacement").is_some())
+                })
+                .collect();
+            for c in controllers {
+                game.world
+                    .set_property(c, "FootPlacement", Value::Bool(true))
+                    .unwrap();
+            }
+        }
+        game.run(&format!("{WATCH}\nattacker:Attack(\"{attack}\")"));
+        let start = game.root("Attacker");
+        let mut last = feet(&game);
+        let mut slid = [0.0f32; 2];
+        let mut lifted = [0.0f32; 2];
+        for _ in 0..50 {
+            game.frames(1);
+            let now = feet(&game);
+            for i in 0..2 {
+                let up = (now[i].y - floor) / upm;
+                lifted[i] = lifted[i].max(up);
+                if up < 0.03 {
+                    slid[i] += now[i].with_y(0.0).distance(last[i].with_y(0.0)) / upm;
+                }
+            }
+            last = now;
+        }
+        let end = game.root("Attacker");
+        let (dx, dz) = (end.x - start.x, end.z - start.z);
+        println!(
+            "FootPlacement {placing}: {attack} from {gap} units: body moved {:.2} m; feet slid on the floor L {:.2} m R {:.2} m; lifted L {:.2} R {:.2} m",
+            (dx * dx + dz * dz).sqrt() / upm,
+            slid[0],
+            slid[1],
+            lifted[0],
+            lifted[1]
+        );
+    }
 }

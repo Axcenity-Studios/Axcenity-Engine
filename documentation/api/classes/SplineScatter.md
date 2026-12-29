@@ -102,3 +102,19 @@ SplineScatter.CanCollide: boolean
 
 If true (the default), the models it places collide.
 
+#### RemovedSpots
+
+```luau
+SplineScatter.RemovedSpots: string
+```
+
+Where the models taken away by hand grew, across the ground (X,Z), separated by spaces, such as "12,3 7.5,-1": in the editor, select one of its models in the Scene View and press Delete. When the layout is made again, the spot nearest each place within half the spacing stays empty, so it stays where it was taken away when the line gets longer or its spacing changes. Empty by default.
+
+#### MovedSpots
+
+```luau
+SplineScatter.MovedSpots: string
+```
+
+The models moved by hand, separated by `;`, each as where it grew and where it was put across the ground, its turn in degrees, its scale and its model file, such as "5,1>7,3 45 1 assets/models/tree.glb": in the editor, drag one of its models in the Scene View. When the layout is made again, the spot nearest where it grew within half the spacing is left out and it stands where it was put. Empty by default.
+

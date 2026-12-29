@@ -46,8 +46,9 @@ through more garments: the fisherman sweater's sides and sleeves, the
 harem trousers' and the women's casual jeans' waistbands, the women's
 sports top, and the sports set's lower band and legs; and the overalls
 and the bodice top lay on the sports set. Each now has the same 4 mm.
-(The tucked T-shirt, eased so, showed a new speck at its sleeve's edge
-in the stride with the cloth running: not yet.) The sports set is pressed to the skin
+(The tucked T-shirt, eased so all over, showed a new speck at its
+sleeve's edge in the stride with the cloth running; once lengthened
+by `hem_length.py` it is eased only below its chest, `BELOWS`.) The sports set is pressed to the skin
 under anything worn over it (`Shrink_Under`, 1 mm off it): its shape
 takes back all but `PRESSED_ROOMS` of the easing, so pressed it lies
 1 to 2 mm farther off the skin than before (pressed 1 mm off, the skin
@@ -101,6 +102,12 @@ ROUNDS = 3
 EDGE, EDGE_FADE = 0.005, 0.015
 #: A garment's own, where not `EDGE` and `EDGE_FADE`.
 EDGES = {"FemaleCasualsuit01Jeans.glb": (0.002, 0.006)}
+#: A garment eased only below a height (metres, the file at rest), eased
+#: in over `BELOW_FADE` under it: the tucked T-shirt's lengthened lower
+#: part (`hem_length.py`). Eased all over, its shoulders showed a new
+#: speck behind them in the stride with the cloth running.
+BELOWS = {"TShirtBasicTucked.glb": 1.2}
+BELOW_FADE = 0.04
 #: The builds the room is kept in, besides the base: the frame the
 #: garment is cut for, alone and with each build, and the arm, shoulder,
 #: chest and back sliders.
@@ -136,6 +143,7 @@ ITEMS = {
     "wardrobe/male-worksuit01-overalls/MaleWorksuit01Overalls.glb": ((None, MASCULINE + UPPER + LEGS),
                                                                      (FRAME, BUILDS + LEGS)),
     "wardrobe/bodice_style_top/BodiceStyleTop.glb": ((None, MASCULINE + UPPER), (FRAME, BUILDS)),
+    "wardrobe/t-shirt_basic_tucked/TShirtBasicTucked.glb": ((None, MASCULINE + UPPER + LEGS), (FRAME, BUILDS + LEGS)),
     "items/sports-bra/SportsBra.glb": ((FRAME, BUILDS),),
     "items/sports-briefs/SportsBriefs.glb": ((FRAME, FEMININE + LEGS),),
 }
@@ -279,6 +287,9 @@ def room_file(skin, path, frames, room=ROOM, most=MOST, check=False):
                 want = np.maximum(want, needs(body, placed, faces, room, most))
             moves, place_of = spread(want, points, faces)
             moves = moves * edge_share(points, faces, place_of, *EDGES.get(os.path.basename(path), (EDGE, EDGE_FADE)))
+            if os.path.basename(path) in BELOWS:
+                x = np.clip((BELOWS[os.path.basename(path)] - points[:, 1]) / BELOW_FADE, 0.0, 1.0)
+                moves = moves * x * x * (3 - 2 * x)
             normals = model.read(attributes["NORMAL"]).astype(float)
             model.put(attributes["POSITION"], (points + normals * moves[:, None]).astype(np.float32))
             kept = PRESSED_ROOMS.get(os.path.basename(path), PRESSED_ROOM)
