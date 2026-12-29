@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "animation"
+title = "Sleeves no longer show the arm through them in a stride"
+details = "As a character walked or ran, the cloth's folds could push a T-shirt's sleeve into the arm where the arm pressed it, and specks of skin showed through the sleeve. Cloth on the body is now never pushed nearer the skin than it fits."
+features = []
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"
