@@ -185,6 +185,8 @@ pub(super) fn frame_uniform(
     let [rain, snowfall, ..] = precipitation_uniform(&list.weather);
     let (weather_boxes, weather_box_count) = weather_boxes_uniform(list, camera.position);
     let (water_ripples, water_ripple_count) = water_ripples_uniform(list, camera.position);
+    let (water_wakes, water_wake_points, water_wake_count) =
+        water_wakes_uniform(list, camera.position);
     let (section, section_planes) = section_uniform(list);
     let (plant_touches, plant_touch_bounds, plant_touch_count) =
         plant_touches_uniform(list, camera.position);
@@ -275,6 +277,9 @@ pub(super) fn frame_uniform(
         wind_shelter: [0.0; 4],
         water_ripple_count: [water_ripple_count as f32, 0.0, 0.0, 0.0],
         water_ripples,
+        water_wake_count: [water_wake_count as f32, 0.0, 0.0, 0.0],
+        water_wakes,
+        water_wake_points,
         section,
         section_planes,
         plant_touch: [plant_touch_count as f32, 0.0, 0.0, 0.0],
@@ -390,6 +395,76 @@ fn water_ripples_uniform(
         out[2 * i + 1] = [ripple.height, ripple.size, 0.0, 0.0];
     }
     (out, ripples.len())
+}
+
+/// Boats' wakes as `Frame::water_wakes` and `water_wake_points` hold
+/// them, and how many: the [`crate::MAX_WATER_WAKES`] nearest `camera`,
+/// sharing [`crate::MAX_WATER_WAKE_POINTS`] of their trails' newest points
+/// (the nearest wake's first), leaving out any not finite.
+type WakesUniform = (
+    [[f32; 4]; 4 * crate::MAX_WATER_WAKES],
+    [[f32; 4]; crate::MAX_WATER_WAKE_POINTS],
+    usize,
+);
+pub(super) fn water_wakes_uniform(list: &DrawList, camera: Vec3) -> WakesUniform {
+    let mut wakes = [[0.0; 4]; 4 * crate::MAX_WATER_WAKES];
+    let mut points = [[0.0; 4]; crate::MAX_WATER_WAKE_POINTS];
+    let mut shown: Vec<&crate::WaterWake> = list
+        .water_wakes
+        .iter()
+        .filter(|w| {
+            w.bow.is_finite()
+                && w.heading.iter().all(|h| h.is_finite())
+                && [w.length, w.beam, w.speed, w.churn]
+                    .iter()
+                    .all(|n| n.is_finite())
+                && w.beam > 0.0
+                && w.length > 0.0
+        })
+        .collect();
+    shown.sort_by(|a, b| {
+        a.bow
+            .distance_squared(camera)
+            .total_cmp(&b.bow.distance_squared(camera))
+    });
+    shown.truncate(crate::MAX_WATER_WAKES);
+    let mut next = 0;
+    for (k, wake) in shown.iter().enumerate() {
+        // Each takes its share of what's left.
+        let share = (crate::MAX_WATER_WAKE_POINTS - next) / (shown.len() - k);
+        let first = next;
+        let flat = |p: Vec3| Vec2::new(p.x, p.z);
+        let (mut low, mut high) = (flat(wake.bow), flat(wake.bow));
+        for point in wake.trail.iter().filter(|p| {
+            p.at.is_finite()
+                && p.speed.is_finite()
+                && (0.0..crate::WATER_WAKE_LIFE).contains(&p.age)
+        }) {
+            let (at, age) = (point.at, point.age);
+            if next - first >= share {
+                break;
+            }
+            points[next] = [at.x, at.z, age, point.speed.max(0.0)];
+            next += 1;
+            // Its waves reach out a third of the way it went since.
+            let reach = wake.beam + wake.speed.max(0.0) * age * 0.4;
+            low = low.min(flat(at) - reach);
+            high = high.max(flat(at) + reach);
+        }
+        let round = wake.beam.max(wake.length) * 1.5;
+        low = low.min(flat(wake.bow) - round);
+        high = high.max(flat(wake.bow) + round);
+        wakes[4 * k] = [wake.bow.x, wake.bow.z, wake.heading[0], wake.heading[1]];
+        wakes[4 * k + 1] = [
+            wake.length,
+            wake.beam,
+            wake.speed,
+            wake.churn.clamp(0.0, 1.0),
+        ];
+        wakes[4 * k + 2] = [low.x, low.y, high.x, high.y];
+        wakes[4 * k + 3] = [first as f32, (next - first) as f32, 0.0, 0.0];
+    }
+    (wakes, points, shown.len())
 }
 
 /// How much of the snow a crown in leaf keeps off the ground (the

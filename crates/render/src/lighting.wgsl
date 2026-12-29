@@ -168,6 +168,16 @@ struct Frame {
     // its age in seconds; then x its first crest's height, y its size
     // (water.wgsl's `water_ripples`).
     water_ripples: array<vec4<f32>, 96>,
+    // x: how many of `water_wakes` are drawn.
+    water_wake_count: vec4<f32>,
+    // Boats' wakes, four entries each: xy its bow's x z, zw its heading;
+    // its length, beam, speed and churn; the box round its trail (min x z,
+    // max x z); x its first entry in `water_wake_points`, y how many
+    // (water.wgsl's `water_wakes`).
+    water_wakes: array<vec4<f32>, 16>,
+    // Its trail's points: xy where the bow was, z how many seconds ago,
+    // w how fast it went then.
+    water_wake_points: array<vec4<f32>, 64>,
     // The section cutting the scene open (`DrawList::section`): x how many
     // of `section_planes` there are (0: none), then unused.
     section: vec4<f32>,
@@ -190,6 +200,9 @@ const MAX_PLANT_TOUCHES: u32 = 32u;
 // The most rings on water drawn at once (`Frame::water_ripples` holds two
 // entries each). Must match `MAX_WATER_RIPPLES` in draw_list.rs.
 const MAX_WATER_RIPPLES: u32 = 48u;
+// Must match `MAX_WATER_WAKES` and `MAX_WATER_WAKE_POINTS` in draw_list.rs.
+const MAX_WATER_WAKES: u32 = 4u;
+const MAX_WATER_WAKE_POINTS: u32 = 64u;
 
 // The most weather boxes drawn at once. Must match `MAX_WEATHER_BOXES` in
 // draw_list.rs.
