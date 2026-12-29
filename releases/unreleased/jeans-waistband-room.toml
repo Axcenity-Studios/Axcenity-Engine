@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "assets"
+title = "No skin showing through the women's jeans below the waistband"
+details = "The women's casual jeans still let the skin show through in small specks just below the waistband. They now sit a little off the body right up to the waistband."
+features = []
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

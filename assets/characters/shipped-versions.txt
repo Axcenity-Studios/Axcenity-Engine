@@ -407,6 +407,7 @@
 1ee12f582ef4798cbb1f283e07db41ea91bf1b1a humanoid/qa/face_checks.py
 1efc619ea10879a6cc4e1588de84cca4b601e7ef human/hair/short02/HairShort02.groom
 1f0333c4ff87eb8dbc689af64896e24eed1692c9 human/HumanParts.glb
+1f11ca9fcceecac33e8fdf4cf8bad0246ea827ed human/wardrobe/female-casualsuit01-jeans/FemaleCasualsuit01Jeans.glb
 1f33650ecf138a20760d1fa5c20e1117c048ce15 realistic/manifests.py
 1f48318c582b641b5ea807562d5e391e35e159f1 realistic/Realistic.build.json
 1f4c97bd8026b4fa19344452c07b245a7049fe60 benchmarks/realistic-feminine-face-brow-height-left-min.character.json
@@ -1128,6 +1129,7 @@
 541917430dcd1c507b4a8e0b0864befa26ea8d7d human/Human.build.json
 542a9286fc31d7f594895178e8268806b734d238 human/wardrobe/armsleeve_white_m/ArmsleeveWhiteM.glb
 5431b42f4e3c550cf256d6c068859ce7cc701722 human/hair/beard_short/BeardShort.png
+5441ab6a9537e10165067f7d32abf165680fa8a7 human/garment_room.py
 5456e96d26b9f538a58f635578e1f7c1067ecee8 benchmarks/realistic-feminine-face-ear-height-left-min.character.json
 5473cd704edc9add79be65d0ec9cfa78d4728589 human/eyes.py
 54840c713f9d176e239f91ae8dbd4bd52166e2c5 benchmarks/human-masculine-cast-slim.character.json
