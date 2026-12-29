@@ -22,6 +22,10 @@ const SAME_POINT: f32 = 1.5;
 /// terrain's own level would cover none or all of it.
 const LOW_GROUND_SHARE: usize = 5;
 
+/// A level that floods more than this share of the ground is too high for
+/// Fill the low ground to keep.
+const MOST_GROUND: f32 = 0.35;
+
 /// What the River tool is showing, kept between frames.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(in crate::app) struct RiverView {
@@ -255,8 +259,8 @@ impl EditorApp {
 
     /// The Water step's Fill the low ground: the terrain's flood on, as one
     /// undo step, at its level if that puts some of the ground under water
-    /// and leaves some dry, else at the height a fifth of its ground is
-    /// under (a new terrain's level is 0, often under all its ground).
+    /// but not most of it, else at the height a fifth of its ground is
+    /// under (a new terrain's level is 0, often under all or none of it).
     pub(in crate::app) fn fill_low_ground(&mut self, terrain: InstanceId) {
         let Some(instance) = self.world.get(terrain) else {
             return;
@@ -281,8 +285,13 @@ impl EditorApp {
         let (Some(&lowest), Some(&highest)) = (heights.first(), heights.last()) else {
             return;
         };
+        // The level it has, if that floods some of the ground but not
+        // most of it (as a level set before and turned off would).
+        let floods = |level: f32| {
+            heights.partition_point(|&height| height < level) as f32 / heights.len() as f32
+        };
         let level = match level {
-            Some(level) if level > lowest && level < highest => level,
+            Some(level) if level > lowest && floods(level) < MOST_GROUND => level,
             // Flat ground: a little over it.
             _ if highest - lowest < 0.01 => lowest + 0.5,
             _ => heights[heights.len() / LOW_GROUND_SHARE],

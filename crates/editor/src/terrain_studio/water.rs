@@ -111,7 +111,8 @@ impl TerrainStudio {
         cover
     }
 
-    /// The four ways to add water, each a button with one line under it.
+    /// The four ways to add water, each a button with one line under it (in
+    /// a short panel, a row of buttons with the line on hover).
     fn add_water_card(
         &mut self,
         ui: &mut egui::Ui,
@@ -122,25 +123,31 @@ impl TerrainStudio {
         let palette = theme::palette(ui.ctx());
         let held = self.tool;
         let mut picked = None;
+        let roomy = roomy(ui);
         card(ui, |ui| {
             ui.label(
                 egui::RichText::new(tr("Add water"))
                     .family(theme::medium_family())
                     .color(palette.text_strong),
             );
-            let row = |ui: &mut egui::Ui,
-                       on: bool,
-                       enabled: bool,
-                       icon: &str,
-                       label: &str,
-                       about: &str| {
-                let role = if on { Role::Primary } else { Role::Secondary };
-                let response =
-                    ui.add_enabled(enabled, widgets::button(role, Some(icon), label, &palette));
-                hint(ui, about);
-                response
-            };
-            if row(
+            let mut rows = |ui: &mut egui::Ui| {
+                let row = |ui: &mut egui::Ui,
+                           on: bool,
+                           enabled: bool,
+                           icon: &str,
+                           label: &str,
+                           about: &str| {
+                    let role = if on { Role::Primary } else { Role::Secondary };
+                    let response =
+                        ui.add_enabled(enabled, widgets::button(role, Some(icon), label, &palette));
+                    if roomy {
+                        hint(ui, about);
+                        response
+                    } else {
+                        response.on_hover_text(about)
+                    }
+                };
+                if row(
                 ui,
                 flooded,
                 !flooded,
@@ -153,7 +160,7 @@ impl TerrainStudio {
             {
                 actions.push(TerrainAction::FillLowGround(terrain));
             }
-            if row(
+                if row(
                 ui,
                 held == Some(TerrainTool::Water),
                 true,
@@ -165,19 +172,19 @@ impl TerrainStudio {
             {
                 picked = Some(TerrainTool::Water);
             }
-            if row(
-                ui,
-                held == Some(TerrainTool::River),
-                true,
-                TerrainTool::River.icon(),
-                tr("Draw a river"),
-                tr("Click along its course: it's dug in, with water running downhill."),
-            )
-            .clicked()
-            {
-                picked = Some(TerrainTool::River);
-            }
-            if row(
+                if row(
+                    ui,
+                    held == Some(TerrainTool::River),
+                    true,
+                    TerrainTool::River.icon(),
+                    tr("Draw a river"),
+                    tr("Click along its course: it's dug in, with water running downhill."),
+                )
+                .clicked()
+                {
+                    picked = Some(TerrainTool::River);
+                }
+                if row(
                 ui,
                 held == Some(TerrainTool::Coast),
                 flooded,
@@ -191,6 +198,12 @@ impl TerrainStudio {
             .clicked()
             {
                 picked = Some(TerrainTool::Coast);
+            }
+            };
+            if roomy {
+                rows(ui);
+            } else {
+                ui.horizontal_wrapped(rows);
             }
         });
         if let Some(tool) = picked {
