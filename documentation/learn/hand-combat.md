@@ -10,7 +10,7 @@ A **Fighter** inside a character makes it fight hand to hand: punches and combos
 
 ## 1. Try it in the sample
 
-On the start screen, open **Learn › Hand combat** and, under **Try it in a sample**, press **Open sample** beside **Hand Combat**. Press **Play**. A sparring partner walks up to you and fights. Knock it out to win the round, and a new one steps in. You wear blue and the partner red. The score and both fighters' health are at the top of the screen, and the controls are on a panel at the bottom, which fades once you've thrown a few blows:
+On the start screen, open **Learn › Hand combat** and, under **Try it in a sample**, press **Open sample** beside **Hand Combat**. Press **Play**. A sparring partner walks up to you, circles just out of your reach and steps in to punch. Knock it out to win the round, and a new one steps in. You wear blue and the partner red. The score and both fighters' health are at the top of the screen, and the controls are on a panel at the bottom, which fades once you've thrown a few blows:
 
 | Do this | To |
 |---|---|
