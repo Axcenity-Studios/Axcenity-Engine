@@ -134,6 +134,20 @@ impl<'a> Walk<'a> {
         self.recorder.texts().iter().any(|t| t.text.trim() == label)
     }
 
+    /// Moves the mouse to `at` without a click (what it shows there).
+    fn hover(&mut self, at: egui::Pos2) {
+        let app = &mut *self.app;
+        let mut show = |ui: &mut egui::Ui, rs: &_| {
+            ui.ctx().set_pixels_per_point(1.0);
+            app.frame(ui, Some(rs));
+        };
+        for _ in 0..3 {
+            self.recorder
+                .frame(vec![egui::Event::PointerMoved(at)], &mut show);
+        }
+        self.idle(2);
+    }
+
     fn key(&mut self, key: egui::Key, what: &str) {
         self.key_with(key, egui::Modifiers::NONE, what);
     }
@@ -375,21 +389,50 @@ fn first_jobs_walk() {
         walk.finish(serde_json::json!({"BuildingGenerators": made}));
     }
     if wanted("2-street") {
-        let mut app = EditorApp::new(Some(&copy_of_example("roads", "walk-street")));
+        // As a person would (coordinator 2026-12-29): open ground in a new
+        // project, a street of about 60 m (171 units) with one bend, then a
+        // second street that meets it.
+        let mut app = EditorApp::new(Some(&copy_of_example("part", "walk-street")));
         app.graphics = low();
+        // Over open ground west of the block (not a click).
+        app.viewport.look_at(
+            axcenity_render::glam::Vec3::new(-70.0, 150.0, 190.0),
+            axcenity_render::glam::Vec3::new(-70.0, 0.0, 40.0),
+        );
         let mut walk = Walk::new(&mut app, &dir, "2-street");
         let before = count(walk.app, ClassName::Spline);
         walk.click_text(tr("Transport"), rail());
         walk.click_text(tr("Road"), top());
-        let a = walk.scene_point(0.35, 0.7);
-        let b = walk.scene_point(0.65, 0.75);
-        walk.click(a, "road start");
-        walk.click(b, "road end");
+        // The first street: 90 units east, then a bend south-east.
+        for (k, (x, z)) in [(-150.0, 80.0), (-60.0, 80.0), (0.0, 20.0)]
+            .into_iter()
+            .enumerate()
+        {
+            let at = walk.world_point(x, z);
+            walk.click(at, &format!("first street point {}", k + 1));
+        }
         walk.key(egui::Key::Enter, "Enter");
+        // The second: from the south, ending on the first's straight part.
+        let start = walk.world_point(-110.0, -20.0);
+        walk.click(start, "second street start");
+        let join = walk.world_point(-110.0, 80.0);
+        walk.hover(join);
+        walk.shoot("about to join");
+        walk.click(join, "second street end, on the first");
+        walk.key(egui::Key::Enter, "Enter");
+        walk.key(egui::Key::Escape, "Escape");
         walk.idle(10);
         walk.shoot("drawn");
+        // A closer look at where they meet (not a click).
+        walk.app.viewport.look_at(
+            axcenity_render::glam::Vec3::new(-125.0, 30.0, 115.0),
+            axcenity_render::glam::Vec3::new(-110.0, 0.0, 80.0),
+        );
+        walk.idle(10);
+        walk.shoot("the join");
         let made = count(walk.app, ClassName::Spline) - before;
-        walk.finish(serde_json::json!({"new splines": made}));
+        let paths = walk.app.world.all_of(ClassName::TerrainPath).count();
+        walk.finish(serde_json::json!({"new splines": made, "roads": paths}));
     }
     if wanted("3-train") {
         // The Terrain of the part sample: two stations need about 330 m
