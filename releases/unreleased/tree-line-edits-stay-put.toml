@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "editor"
+title = "Trees taken out of or moved in a tree line stay put when the line changes"
+details = "A tree deleted from a tree line or scatter is remembered by where it grew, and a moved one by where it grew and where you put it, not by its number in the line. Making the line longer or changing its spacing keeps the gap where you made it, such as in front of a door, and a moved tree stays exactly where you put it."
+features = ["editor.properties", "editor.building-tools"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

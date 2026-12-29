@@ -3,32 +3,39 @@
 //! terrain's plants (the layout thread's walk, 2026-12-29: a box round a
 //! few trees of a tree line took the whole line). The line makes its
 //! pieces again whenever it changes, so a piece is kept by its line and
-//! its spot's number (`ScatterPiece`), and what's done to it is written on
-//! the line: a deleted spot in `RemovedSpots`, a moved one in `MovedSpots`
-//! (`axcenity_procedural::scatter`), which the line keeps each time it's
-//! made again. Nothing is baked: the line stays a line.
+//! which spot or moved tree it is (`ScatterPiece`), and what's done to it
+//! is written on the line by place: where a deleted tree grew in
+//! `RemovedSpots`, where a moved one grew, where it was put and how it
+//! looked in `MovedSpots` (`axcenity_procedural::scatter`), which the line
+//! keeps each time it's made again, by the tree nearest where it grew.
+//! Nothing is baked: the line stays a line.
 
 use axcenity_procedural::{
-    MOVED_SPOTS, REMOVED_SPOTS, hand_edits, parse_moved, write_moved, write_removed,
+    MOVED_SPOTS, Mark, Moved, REMOVED_SPOTS, Spot, hand_edits, write_moved, write_removed,
 };
 
 use super::*;
 use crate::viewport::PieceDrag;
 
-/// One piece of a tree line or scatter: the line and its spot's number.
+/// One piece of a tree line or scatter: the line and which of its spots or
+/// moved trees it is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) struct ScatterPiece {
     pub scatter: InstanceId,
-    pub spot: usize,
+    pub spot: Spot,
 }
 
-/// A line a pieces drag moves: the line, the spots of it dragged, and its
-/// MovedSpots when the drag started.
-pub(super) type DraggedLine = (InstanceId, Vec<usize>, Vec<(usize, Vec2)>);
+/// A line a pieces drag moves: the line, its moved trees when the drag
+/// started, and each dragged tree as it was then (moved where it stood).
+pub(super) type DraggedLine = (InstanceId, Vec<Moved>, Vec<Moved>);
+
+/// A pieces drag under way: the pieces selected when it started, and each
+/// line it moves.
+pub(super) type PieceDragState = (Vec<ScatterPiece>, Vec<DraggedLine>);
 
 /// Groups `pieces` by their line, each line once, in the order first seen.
-fn by_line(pieces: &[ScatterPiece]) -> Vec<(InstanceId, Vec<usize>)> {
-    let mut lines: Vec<(InstanceId, Vec<usize>)> = Vec::new();
+fn by_line(pieces: &[ScatterPiece]) -> Vec<(InstanceId, Vec<Spot>)> {
+    let mut lines: Vec<(InstanceId, Vec<Spot>)> = Vec::new();
     for piece in pieces {
         match lines.iter_mut().find(|(line, _)| *line == piece.scatter) {
             Some((_, spots)) => spots.push(piece.spot),
@@ -36,6 +43,11 @@ fn by_line(pieces: &[ScatterPiece]) -> Vec<(InstanceId, Vec<usize>)> {
         }
     }
     lines
+}
+
+/// `moved` without the tree that grew where `grown` is.
+fn without(moved: &mut Vec<Moved>, grown: Vec2) {
+    moved.retain(|tree| Mark::of(tree.from) != Mark::of(grown));
 }
 
 impl EditorApp {
@@ -101,7 +113,12 @@ impl EditorApp {
 
     /// Drops the selected pieces whose line has gone or whose spot was
     /// taken away (undo, a delete, a line changed so the spot isn't there).
-    pub(super) fn keep_standing_pieces(&mut self) {
+    /// Called each frame after the lines are made again, while no drag is
+    /// under way.
+    pub(in crate::app) fn keep_standing_pieces(&mut self) {
+        if self.plants.piece_drag.is_some() {
+            return;
+        }
         let generators = &self.generators;
         self.plants.pieces.retain(|piece| {
             generators
@@ -110,27 +127,34 @@ impl EditorApp {
         });
     }
 
-    /// Writes the selected pieces' spots into their lines' RemovedSpots, so
-    /// the lines leave them empty from now on. Returns how many were taken.
-    /// Part of [`Self::delete_plants`]'s one undo step.
+    /// Writes where the selected pieces grew into their lines'
+    /// RemovedSpots, so the lines leave the trees there out from now on (a
+    /// moved one's move is dropped too). Returns how many were taken. Part
+    /// of [`Self::delete_plants`]'s one undo step.
     pub(super) fn delete_pieces(&mut self) -> usize {
         let mut gone = 0;
         for (scatter, spots) in by_line(&std::mem::take(&mut self.plants.pieces)) {
+            let grown: Vec<Vec2> = spots
+                .iter()
+                .filter_map(|&spot| {
+                    let piece = self.generators.scatter_piece(scatter, spot)?;
+                    Some(self.generators.scatter_placed(scatter, piece)?.grown)
+                })
+                .collect();
             let Some(line) = self.world.get(scatter) else {
                 continue;
             };
-            let (mut removed, moved) = hand_edits(line);
-            for spot in spots {
-                if let Err(at) = removed.binary_search(&spot) {
-                    removed.insert(at, spot);
-                    gone += 1;
+            let (mut removed, mut moved) = hand_edits(line);
+            for point in grown {
+                without(&mut moved, point);
+                if !removed
+                    .iter()
+                    .any(|&known| Mark::of(known) == Mark::of(point))
+                {
+                    removed.push(point);
                 }
+                gone += 1;
             }
-            // A spot taken away needs no move.
-            let moved: Vec<_> = moved
-                .into_iter()
-                .filter(|(spot, _)| removed.binary_search(spot).is_err())
-                .collect();
             let _ = self.world.set_property(
                 scatter,
                 REMOVED_SPOTS,
@@ -143,53 +167,85 @@ impl EditorApp {
         gone
     }
 
-    /// The selected pieces dragged across the ground: each line's
-    /// MovedSpots gets the drag's offset added to the moves its selected
-    /// spots had when it started. The drag is one undo step, "Move Plants"
-    /// like a plant's.
+    /// The selected pieces dragged across the ground: each becomes a moved
+    /// tree in its line's MovedSpots, put where it stood when the drag
+    /// started plus the drag's offset, and keeps its model, turn and scale.
+    /// The drag is one undo step, "Move Plants" like a plant's.
     pub(in crate::app) fn drag_pieces(&mut self, drag: PieceDrag) {
         if self.playing() || self.plants.pieces.is_empty() {
             return;
         }
         if self.plants.piece_drag.is_none() {
             self.begin_plant_step("Move Plants");
-            let lines = by_line(&self.plants.pieces)
-                .into_iter()
-                .filter_map(|(scatter, spots)| {
-                    let line = self.world.get(scatter)?;
-                    let moved = match line.property(MOVED_SPOTS) {
-                        Some(Value::String(text)) => parse_moved(text),
-                        _ => Vec::new(),
-                    };
-                    Some((scatter, spots, moved))
+            let mut lines: Vec<DraggedLine> = Vec::new();
+            for (scatter, spots) in by_line(&self.plants.pieces) {
+                let Some(line) = self.world.get(scatter) else {
+                    continue;
+                };
+                let (_, was) = hand_edits(line);
+                let dragged: Vec<Moved> = spots
+                    .iter()
+                    .filter_map(|&spot| {
+                        let piece = self.generators.scatter_piece(scatter, spot)?;
+                        let placed = self.generators.scatter_placed(scatter, piece)?;
+                        let to = match spot {
+                            Spot::Moved(_) => was
+                                .iter()
+                                .find(|tree| Mark::of(tree.from) == Mark::of(placed.grown))
+                                .map_or(placed.grown, |tree| tree.to),
+                            Spot::Grown(_) => placed.grown,
+                        };
+                        Some(Moved {
+                            from: placed.grown,
+                            to,
+                            model: placed.model.clone(),
+                            yaw: placed.yaw,
+                            scale: placed.scale,
+                        })
+                    })
+                    .collect();
+                lines.push((scatter, was, dragged));
+            }
+            // From now on they're moved trees, named by where they grew.
+            let before = std::mem::take(&mut self.plants.pieces);
+            self.plants.pieces = lines
+                .iter()
+                .flat_map(|(scatter, _, dragged)| {
+                    dragged.iter().map(|tree| ScatterPiece {
+                        scatter: *scatter,
+                        spot: Spot::Moved(Mark::of(tree.from)),
+                    })
                 })
                 .collect();
-            self.plants.piece_drag = Some(lines);
+            self.plants.piece_drag = Some((before, lines));
         }
-        let Some(lines) = self.plants.piece_drag.clone() else {
+        let Some((before, lines)) = self.plants.piece_drag.clone() else {
             return;
         };
         let by = Vec2::new(drag.to.x - drag.from.x, drag.to.z - drag.from.z);
-        for (scatter, spots, was) in lines {
+        let still = by.length() < 1e-4;
+        for (scatter, was, dragged) in lines {
             let mut moved = was.clone();
-            for spot in spots {
-                let had = was
-                    .iter()
-                    .find(|(known, _)| *known == spot)
-                    .map_or(Vec2::ZERO, |(_, offset)| *offset);
-                moved.retain(|(known, _)| *known != spot);
-                moved.push((spot, had + by));
+            if !still {
+                for tree in dragged {
+                    without(&mut moved, tree.from);
+                    moved.push(Moved {
+                        to: tree.to + by,
+                        ..tree
+                    });
+                }
             }
-            moved.sort_by_key(|(spot, _)| *spot);
             let _ =
                 self.world
                     .set_property(scatter, MOVED_SPOTS, Value::String(write_moved(&moved)));
         }
         if drag.done {
             self.plants.piece_drag = None;
-            if by.length() < 1e-4 {
-                // Let go where it started, or Escape: nothing to undo.
+            if still {
+                // Let go where it started, or Escape: nothing to undo, and
+                // they're the trees they were.
                 self.plants.before = None;
+                self.plants.pieces = before;
             } else {
                 self.end_plant_step();
             }
@@ -197,7 +253,7 @@ impl EditorApp {
     }
 
     /// Puts the selected pieces' lines back as they make themselves: every
-    /// spot taken away or moved by hand returns, as one undo step.
+    /// tree taken away or moved by hand returns, as one undo step.
     pub(in crate::app) fn put_lines_back(&mut self, lines: &[InstanceId]) {
         if self.playing() {
             return;
