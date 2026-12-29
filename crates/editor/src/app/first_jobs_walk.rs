@@ -1,8 +1,11 @@
-//! LOCAL ONLY (not committed): the six first jobs walked in the drawn
-//! editor, with the Scene View rendered (PR 1910's per-kind shaders let
-//! lavapipe draw it), counting each click and the place it was in.
+//! The first jobs (and the second day's) walked in the drawn editor, the
+//! Scene View rendered, counting each click and the place it was in, and
+//! saving a picture a step (coordinator 2026-12-29: keep it as a check to
+//! run after each big change; `docs/editor/shell.md`). Needs a GPU, or
+//! lavapipe with scene shaders it can run.
 //!
-//! `AXCENITY_WALK=<folder> cargo test -p axcenity-editor first_jobs_walk -- --ignored --test-threads 1`
+//! `AXCENITY_WALK=<folder> cargo test -p axcenity-editor --bin axcenity-editor first_jobs_walk -- --ignored --test-threads 1`
+//! (`second_day_walk` the same way; `AXCENITY_WALK_ONLY=2-street` for some).
 
 use super::tests::copy_of_example;
 use super::*;
@@ -70,7 +73,8 @@ impl<'a> Walk<'a> {
                 return pane.label().to_owned();
             }
         }
-        if at.y < 140.0 || at.x < crate::ribbon_tabs::modes::RAIL_WIDTH + 2.0 {
+        // A ribbon menu drops over the Scene's tab row.
+        if at.y < 175.0 || at.x < crate::ribbon_tabs::modes::RAIL_WIDTH + 2.0 {
             return "Ribbon and rail".into();
         }
         format!("other ({:.0}, {:.0})", at.x, at.y)
@@ -96,21 +100,27 @@ impl<'a> Walk<'a> {
     /// Clicks the text `label` (within `band`, if given). False when not
     /// drawn.
     fn click_text(&mut self, label: &str, band: Option<egui::Rect>) -> bool {
-        // The topmost match: a button's name, not its group's caption.
-        let found = self
-            .recorder
-            .texts()
-            .iter()
-            .filter(|t| {
-                let plain: String = t
-                    .text
-                    .chars()
-                    .filter(|c| !('\u{e000}'..='\u{f8ff}').contains(c))
-                    .collect();
-                plain.trim() == label && band.is_none_or(|b| b.contains(t.rect.center()))
-            })
-            .map(|t| t.rect)
-            .min_by(|a, b| a.top().total_cmp(&b.top()));
+        // The topmost match: a button's name, not its group's caption;
+        // else a text ending in it (a numbered step, "6 Finishes").
+        let texts = self.recorder.texts();
+        let plain = |text: &str| -> String {
+            text.chars()
+                .filter(|c| !('\u{e000}'..='\u{f8ff}').contains(c))
+                .collect::<String>()
+                .trim()
+                .to_owned()
+        };
+        let find = |fits: &dyn Fn(&str) -> bool| {
+            texts
+                .iter()
+                .filter(|t| {
+                    fits(&plain(&t.text)) && band.is_none_or(|b| b.contains(t.rect.center()))
+                })
+                .map(|t| t.rect)
+                .min_by(|a, b| a.top().total_cmp(&b.top()))
+        };
+        let ending = format!(" {label}");
+        let found = find(&|text| text == label).or_else(|| find(&|text| text.ends_with(&ending)));
         let Some(rect) = found else {
             self.steps.push(serde_json::json!({"missing": label}));
             return false;
@@ -119,16 +129,37 @@ impl<'a> Walk<'a> {
         true
     }
 
+    /// Whether `label` is drawn anywhere now.
+    fn has_text(&self, label: &str) -> bool {
+        self.recorder.texts().iter().any(|t| t.text.trim() == label)
+    }
+
     fn key(&mut self, key: egui::Key, what: &str) {
+        self.key_with(key, egui::Modifiers::NONE, what);
+    }
+
+    /// Holds `modifiers` down from the next frame (egui reads them from
+    /// these events).
+    fn hold(&mut self, modifiers: egui::Modifiers) {
         let app = &mut *self.app;
-        self.recorder.key(
-            key,
-            egui::Modifiers::NONE,
+        self.recorder.frame(
+            vec![egui::Event::ModifiersChanged(modifiers)],
             &mut |ui: &mut egui::Ui, rs: &_| {
                 ui.ctx().set_pixels_per_point(1.0);
                 app.frame(ui, Some(rs));
             },
         );
+    }
+
+    fn key_with(&mut self, key: egui::Key, modifiers: egui::Modifiers, what: &str) {
+        self.hold(modifiers);
+        let app = &mut *self.app;
+        self.recorder
+            .key(key, modifiers, &mut |ui: &mut egui::Ui, rs: &_| {
+                ui.ctx().set_pixels_per_point(1.0);
+                app.frame(ui, Some(rs));
+            });
+        self.hold(egui::Modifiers::NONE);
         self.idle(4);
         self.steps.push(serde_json::json!({"key": what}));
     }
@@ -176,9 +207,73 @@ impl<'a> Walk<'a> {
         )
     }
 
+    /// Presses at `from`, moves to `to` in steps and lets go there (with
+    /// `modifiers` held), as one click.
+    fn drag(&mut self, from: egui::Pos2, to: egui::Pos2, modifiers: egui::Modifiers, what: &str) {
+        let place = self.place(from);
+        let app = &mut *self.app;
+        let mut show = |ui: &mut egui::Ui, rs: &_| {
+            ui.ctx().set_pixels_per_point(1.0);
+            app.frame(ui, Some(rs));
+        };
+        let button = |pos, pressed| egui::Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers,
+        };
+        self.recorder.frame(
+            vec![
+                egui::Event::ModifiersChanged(modifiers),
+                egui::Event::PointerMoved(from),
+            ],
+            &mut show,
+        );
+        self.recorder.frame(vec![button(from, true)], &mut show);
+        for k in 1..=8 {
+            let at = from + (to - from) * (k as f32 / 8.0);
+            self.recorder
+                .frame(vec![egui::Event::PointerMoved(at)], &mut show);
+        }
+        self.recorder.frame(
+            vec![
+                button(to, false),
+                egui::Event::ModifiersChanged(egui::Modifiers::NONE),
+            ],
+            &mut show,
+        );
+        self.idle(4);
+        self.steps
+            .push(serde_json::json!({"click": what, "drag": true, "place": place}));
+        self.shoot(what);
+    }
+
+    /// Where the point `at` shows in the Scene view.
+    fn screen_of(&self, at: axcenity_render::glam::Vec3) -> egui::Pos2 {
+        // The 3D view's own rectangle (under the Scene tab's bar), as
+        // the editor projects with it.
+        let scene = self
+            .app
+            .viewport_rect
+            .or_else(|| rect_of(self.app, Pane::Scene))
+            .expect("the Scene");
+        let view = axcenity_scene::CameraView::new(
+            self.app.viewport.render_camera(),
+            scene.width() / scene.height(),
+        );
+        let s = view.project_point(at).expect("in front of the camera");
+        scene.center() + egui::vec2(s.x * scene.width() * 0.5, -s.y * scene.height() * 0.5)
+    }
+
     /// Where the ground point `x, z` shows in the Scene view.
     fn world_point(&self, x: f32, z: f32) -> egui::Pos2 {
-        let scene = rect_of(self.app, Pane::Scene).expect("the Scene");
+        // The 3D view's own rectangle (under the Scene tab's bar), as
+        // the editor projects with it.
+        let scene = self
+            .app
+            .viewport_rect
+            .or_else(|| rect_of(self.app, Pane::Scene))
+            .expect("the Scene");
         let view = axcenity_scene::CameraView::new(
             self.app.viewport.render_camera(),
             scene.width() / scene.height(),
@@ -351,7 +446,9 @@ fn first_jobs_walk() {
         walk.click_text(tr("Terrain"), top());
         walk.idle(6);
         walk.shoot("terrain");
-        let open = walk.app.layout.is_open(Pane::Terrain);
+        // Its panel, or the Terrain Studio at the top of Properties.
+        let open = walk.app.layout.is_open(Pane::Terrain)
+            || walk.recorder.find(tr("Terrain Studio")).is_some();
         let terrains = count(walk.app, ClassName::Terrain);
         walk.finish(serde_json::json!({"Terrain panel open": open, "terrains": terrains}));
     }
@@ -396,5 +493,224 @@ fn first_jobs_walk() {
         walk.shoot("evening");
         let after = clock(walk.app);
         walk.finish(serde_json::json!({"ClockTime before": before, "after": after}));
+    }
+}
+
+/// Where `id`'s Position is, or the first of its parts'.
+fn position_of(app: &EditorApp, id: InstanceId) -> Option<axcenity_render::glam::Vec3> {
+    let value = app.world.get(id)?.property("Position")?.as_vector3()?;
+    Some(axcenity_render::glam::Vec3::new(value.x, value.y, value.z))
+}
+
+/// The six jobs of a second day (coordinator 2026-12-29): change a wall's
+/// material, move a road point, delete some trees in an area, set a
+/// character's clothes, add a lamp to a room, and undo a mistake then save.
+#[test]
+#[ignore]
+fn second_day_walk() {
+    use axcenity_render::glam::Vec3;
+    let Some(dir) = std::env::var_os("AXCENITY_WALK").map(PathBuf::from) else {
+        return;
+    };
+    std::fs::create_dir_all(&dir).unwrap();
+    let only = std::env::var("AXCENITY_WALK_ONLY").ok();
+    let wanted = |job: &str| {
+        only.as_deref()
+            .is_none_or(|o| o.split(',').any(|j| j == job))
+    };
+    let low = || axcenity_render::GraphicsSettings::preset(axcenity_render::Quality::Low);
+    let ctrl = egui::Modifiers::CTRL | egui::Modifiers::COMMAND;
+
+    if wanted("7-wall-material") {
+        let mut app = EditorApp::new(Some(&copy_of_example("floor-plans", "walk-wall")));
+        app.graphics = low();
+        // Looking at the house's front from outside (not a click).
+        app.viewport
+            .look_at(Vec3::new(0.0, 14.0, -55.0), Vec3::new(0.0, 4.0, -10.0));
+        let mut walk = Walk::new(&mut app, &dir, "7-wall-material");
+        // Plain wall between the upstairs windows.
+        let wall = walk.scene_point(0.5, 0.34);
+        walk.click(wall, "a wall");
+        let selected = walk
+            .app
+            .selected
+            .and_then(|id| walk.app.world.get(id))
+            .map(|i| format!("{} {}", i.class().as_str(), i.name()));
+        // The finish tiles are the floor plan's last step, in the pill.
+        walk.click_text(tr("Finishes"), below_ribbon());
+        walk.idle(4);
+        walk.shoot("finish tiles");
+        walk.click_text(tr("Stucco"), below_ribbon());
+        walk.idle(6);
+        walk.shoot("changed");
+        let finish = walk
+            .app
+            .selected
+            .and_then(|id| walk.app.world.get(id))
+            .and_then(|i| i.property("OutsideFinish").cloned())
+            .map(|v| format!("{v:?}"));
+        walk.finish(serde_json::json!({"selected": selected, "OutsideFinish": finish}));
+    }
+    if wanted("8-road-point") {
+        // The street drawn on the first day, then picked again.
+        let mut app = EditorApp::new(Some(&copy_of_example("roads", "walk-road-point")));
+        app.graphics = low();
+        let mut walk = Walk::new(&mut app, &dir, "8-road-point");
+        walk.click_text(tr("Transport"), rail());
+        walk.click_text(tr("Road"), top());
+        let a = walk.scene_point(0.35, 0.7);
+        let b = walk.scene_point(0.65, 0.75);
+        walk.click(a, "road start");
+        walk.click(b, "road end");
+        walk.key(egui::Key::Enter, "Enter");
+        walk.key(egui::Key::Escape, "Escape");
+        walk.key(egui::Key::Escape, "Escape (nothing selected)");
+        walk.steps
+            .push(serde_json::json!({"second day": "starts here"}));
+        let street = walk
+            .app
+            .world
+            .all_of(ClassName::TerrainPath)
+            .last()
+            .and_then(|path| walk.app.world.get(path)?.parent());
+        let point = street.and_then(|s| crate::splines::points(&walk.app.world, s).last().copied());
+        let before = point.and_then(|p| position_of(walk.app, p));
+        let middle = walk.scene_point(0.5, 0.725);
+        walk.click(middle, "the street");
+        let selected = walk
+            .app
+            .selected
+            .and_then(|id| walk.app.world.get(id))
+            .map(|i| format!("{} {}", i.class().as_str(), i.name()));
+        if let Some(at) = before {
+            let from = walk.screen_of(at);
+            walk.drag(
+                from,
+                from + egui::vec2(60.0, -40.0),
+                egui::Modifiers::NONE,
+                "drag its end point",
+            );
+        }
+        let after = point.and_then(|p| position_of(walk.app, p));
+        walk.finish(serde_json::json!({
+            "selected by the click": selected,
+            "point before": before.map(|v| v.to_array()),
+            "after": after.map(|v| v.to_array()),
+        }));
+    }
+    if wanted("9-delete-trees") {
+        let mut app = EditorApp::new(Some(&copy_of_example("roads", "walk-trees")));
+        app.graphics = low();
+        // Above the tree line beside the road (not a click).
+        app.viewport
+            .look_at(Vec3::new(-40.0, 45.0, 55.0), Vec3::new(-12.0, 0.0, 25.0));
+        let mut walk = Walk::new(&mut app, &dir, "9-delete-trees");
+        let before = walk.app.world.len();
+        // Ctrl+Alt+drag selects in a box, round part of the tree line.
+        let a = walk.scene_point(0.3, 0.3);
+        let b = walk.scene_point(0.6, 0.65);
+        walk.drag(a, b, ctrl | egui::Modifiers::ALT, "box round some trees");
+        let picked = walk.app.selection.len();
+        let kinds: std::collections::BTreeSet<String> = walk
+            .app
+            .selection
+            .iter()
+            .filter_map(|id| walk.app.world.get(*id))
+            .map(|i| i.class().as_str().to_owned())
+            .collect();
+        walk.steps
+            .push(serde_json::json!({"selected kinds": kinds}));
+        walk.key(egui::Key::Delete, "Delete");
+        walk.idle(6);
+        walk.shoot("deleted");
+        let after = walk.app.world.len();
+        walk.finish(
+            serde_json::json!({"selected": picked, "instances before": before, "after": after}),
+        );
+    }
+    if wanted("10-clothes") {
+        let mut app = EditorApp::new(Some(&copy_of_example("part", "walk-clothes")));
+        app.graphics = low();
+        // Where the editor keeps Character Studio's files (main sets it).
+        app.set_characters_folder(Some(dir.join("characters")));
+        let mut walk = Walk::new(&mut app, &dir, "10-clothes");
+        walk.click_text(tr("Characters"), rail());
+        walk.click_text(tr("Character"), top());
+        walk.click_text(tr("Character"), below_ribbon());
+        walk.idle(6);
+        walk.click_text(tr("Character Studio"), top());
+        walk.idle(10);
+        walk.shoot("studio");
+        walk.click_text(tr("Clothing"), None);
+        walk.idle(6);
+        walk.shoot("clothing page");
+        // The first garment tile the page names.
+        let garment = ["Fisherman sweater", "Grey T-shirt", "Hoodie", "T-shirt"]
+            .into_iter()
+            .find(|name| walk.has_text(tr(name)));
+        if let Some(name) = garment {
+            walk.click_text(tr(name), None);
+            walk.idle(8);
+            walk.shoot("wearing it");
+        }
+        walk.click_text(tr("Done"), None);
+        walk.idle(8);
+        walk.shoot("back in the scene");
+        walk.finish(serde_json::json!({"garment": garment}));
+    }
+    if wanted("11-lamp") {
+        let mut app = EditorApp::new(Some(&copy_of_example("floor-plans", "walk-lamp")));
+        app.graphics = low();
+        // Over the house, looking down into its rooms (not a click).
+        app.viewport
+            .look_at(Vec3::new(0.0, 60.0, 5.0), Vec3::new(0.0, 0.0, 0.0));
+        let mut walk = Walk::new(&mut app, &dir, "11-lamp");
+        let lights = |app: &EditorApp| count(app, ClassName::PointLight);
+        let before = lights(walk.app);
+        walk.click_text(tr("World"), rail());
+        walk.click_text(tr("Lights"), top());
+        walk.click_text(tr("Point Light"), below_ribbon());
+        // The living room: the plan's x 0-12, y 0-14 at (-15, -10).
+        let room = walk.screen_of(Vec3::new(-9.0, 0.5, -3.0));
+        walk.click(room, "in the living room");
+        walk.idle(6);
+        walk.shoot("lit");
+        let after = lights(walk.app);
+        walk.finish(serde_json::json!({"PointLights before": before, "after": after}));
+    }
+    if wanted("12-undo-save") {
+        let folder = copy_of_example("part", "walk-undo");
+        let world_file = folder.join("world.json");
+        let mut app = EditorApp::new(Some(&folder));
+        app.graphics = low();
+        let mut walk = Walk::new(&mut app, &dir, "12-undo-save");
+        let block = walk
+            .app
+            .world
+            .find_first_child(walk.app.world.workspace(), "Block");
+        if let Some(at) = block.and_then(|b| position_of(walk.app, b)) {
+            let on = walk.screen_of(at);
+            walk.click(on, "the block");
+        }
+        walk.key(egui::Key::Delete, "Delete (the mistake)");
+        walk.shoot("deleted");
+        walk.key_with(egui::Key::Z, ctrl, "Ctrl+Z");
+        walk.shoot("undone");
+        let modified = || {
+            std::fs::metadata(&world_file)
+                .and_then(|m| m.modified())
+                .ok()
+        };
+        let saved_before = modified();
+        walk.key_with(egui::Key::S, ctrl, "Ctrl+S");
+        walk.idle(6);
+        walk.shoot("saved");
+        let back = walk
+            .app
+            .world
+            .find_first_child(walk.app.world.workspace(), "Block")
+            .is_some();
+        let saved = modified() != saved_before;
+        walk.finish(serde_json::json!({"block back": back, "saved": saved}));
     }
 }
