@@ -20,7 +20,7 @@ use axcenity_assets::Assets;
 use axcenity_character::Controllers;
 use axcenity_character::climb::HoldKind;
 use axcenity_core::locomotion::MoveKind;
-use axcenity_core::{ClassName, InstanceId, PlayRequest, Value, Vector3, World};
+use axcenity_core::{ClassName, InstanceId, PhaseHold, PlayRequest, Value, Vector3, World};
 use axcenity_nav::{NavMesh, SharedNavMesh};
 use mlua::{FromLua, Function, Lua};
 
@@ -1133,6 +1133,14 @@ impl Humanoids {
         };
         if let Some(live) = pieces.animator.and_then(|id| world.animator_mut(id)) {
             live.movement = movement;
+            // A pull-up's take keeps step with how far it has risen.
+            live.phase_hold = movement
+                .filter(|frame| frame.kind == MoveKind::ClimbUp)
+                .and_then(|frame| frame.phase)
+                .map(|phase| PhaseHold {
+                    state: PULL_UP.to_owned(),
+                    phase,
+                });
         }
         let state = self.states.0.borrow().get(&humanoid).copied();
         let path = pieces
@@ -1399,12 +1407,22 @@ impl Humanoids {
                     .filter(|&take| has(take));
                 let take = match controllers.hold(controller) {
                     Some(HoldKind::Hang) => shimmy.unwrap_or(HANG),
-                    Some(HoldKind::Mantle) => "ClimbUp",
+                    // Up from a hang, the take that keeps step with it
+                    // (2026-12-29, `pull_up.py`).
+                    Some(HoldKind::PullUp) if has(PULL_UP) => PULL_UP,
+                    Some(HoldKind::Mantle | HoldKind::PullUp) => "ClimbUp",
                     _ => "Climb",
                 };
                 Some(if has(take) { take } else { "Idle" })
             }
             _ => None,
+        };
+        // Off the end of a pull-up it stands first, at once: its take ends
+        // standing, and anything else blends from that the frame after.
+        let wanted = if playing == Some(Some(PULL_UP)) && wanted != Some(PULL_UP) && has("Idle") {
+            Some("Idle")
+        } else {
+            wanted
         };
         match settled {
             Some(time) => self.settling.insert(humanoid, time),
@@ -1459,6 +1477,11 @@ impl Humanoids {
                 } else if playing == Some(Some(LAND_ROLL)) {
                     // Up running: the take ends in the jog's stride.
                     Some(ROLL_BLEND)
+                } else if name == PULL_UP {
+                    Some(PULL_UP_BLEND)
+                } else if playing == Some(Some(PULL_UP)) {
+                    // Standing where the box has just stepped onto the top.
+                    Some(0.0)
                 } else if matches!(name, HANG | SHIMMY_LEFT | SHIMMY_RIGHT)
                     && matches!(playing, Some(Some(HANG | SHIMMY_LEFT | SHIMMY_RIGHT)))
                 {
@@ -1498,6 +1521,12 @@ const HANG: &str = "Hang";
 const SHIMMY_LEFT: &str = "ShimmyLeft";
 const SHIMMY_RIGHT: &str = "ShimmyRight";
 const SHIMMY_BLEND: f64 = 0.2;
+/// The Animator state a Humanoid plays pulling up from a hang, played by
+/// how far it has risen (`AnimatorState::phase_hold`); it ends standing on
+/// the top where the controller steps the box, so what follows starts at
+/// once, from standing.
+const PULL_UP: &str = "PullUp";
+const PULL_UP_BLEND: f64 = 0.12;
 /// How long up out of a roll blends into the run, in seconds.
 const ROLL_BLEND: f64 = 0.15;
 const VAULT_BLEND: f64 = 0.08;

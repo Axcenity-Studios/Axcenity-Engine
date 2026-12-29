@@ -158,12 +158,43 @@ impl Timing {
 pub(crate) struct Place {
     pub along: f64,
     pub ramps: [f64; 2],
+    /// How it rides the water: how far it rises (metres), and its roll and
+    /// pitch (degrees).
+    pub ride: [f64; 3],
+}
+
+/// How far it rises and falls (metres), and how far it rolls and pitches
+/// (degrees) at most, at sea: slightly, on still water, as a hull does
+/// in a light swell. Lying at a slip, its ramp on the apron, a third of
+/// that.
+const RISE: f64 = 0.06;
+const ROLL: f64 = 0.7;
+const PITCH: f64 = 0.2;
+const AT_SLIP: f64 = 0.3;
+
+/// Its ride `seconds` into its timetable: a few slow swings of unequal
+/// periods, so it never quite repeats.
+fn ride(seconds: f64, at_slip: bool) -> [f64; 3] {
+    let swing = |period: f64, phase: f64| (std::f64::consts::TAU * seconds / period + phase).sin();
+    let share = if at_slip { AT_SLIP } else { 1.0 };
+    [
+        RISE * share * (0.7 * swing(6.8, 0.0) + 0.3 * swing(3.1, 1.3)),
+        ROLL * share * (0.75 * swing(7.9, 0.7) + 0.25 * swing(4.3, 2.1)),
+        PITCH * share * swing(5.6, 1.9),
+    ]
 }
 
 /// Where a ferry on `route` with `timing` is `elapsed` seconds after it
 /// set off; `docks` says whether each end meets a slip (the -X end at its
 /// first, the +X end at its other), whose ramp comes down there.
 pub(crate) fn place(route: &Route, timing: &Timing, docks: [bool; 2], elapsed: f64) -> Place {
+    let mut place = place_on(route, timing, docks, elapsed);
+    let at_slip = place.along <= 0.0 && docks[0] || place.along >= route.length() && docks[1];
+    place.ride = ride(elapsed, at_slip);
+    place
+}
+
+fn place_on(route: &Route, timing: &Timing, docks: [bool; 2], elapsed: f64) -> Place {
     let length = route.length();
     let (stop, sail) = (timing.stop, timing.sail(length));
     let ramp = |docked: bool, into: Option<f64>| match into {
@@ -187,6 +218,7 @@ pub(crate) fn place(route: &Route, timing: &Timing, docks: [bool; 2], elapsed: f
         return Place {
             along: 0.0,
             ramps: [ramp(docks[0], Some(SWING)), RAMP_UP],
+            ride: [0.0; 3],
         };
     }
     // Set off with its ramp just down at its first slip.
@@ -196,21 +228,25 @@ pub(crate) fn place(route: &Route, timing: &Timing, docks: [bool; 2], elapsed: f
         Place {
             along: 0.0,
             ramps: [ramp(docks[0], Some(p)), RAMP_UP],
+            ride: [0.0; 3],
         }
     } else if p < stop + sail {
         Place {
             along: timing.along(length, p - stop),
             ramps: [RAMP_UP; 2],
+            ride: [0.0; 3],
         }
     } else if p < 2.0 * stop + sail {
         Place {
             along: length,
             ramps: [RAMP_UP, ramp(docks[1], Some(p - stop - sail))],
+            ride: [0.0; 3],
         }
     } else {
         Place {
             along: length - timing.along(length, p - 2.0 * stop - sail),
             ramps: [RAMP_UP; 2],
+            ride: [0.0; 3],
         }
     }
 }
@@ -218,10 +254,15 @@ pub(crate) fn place(route: &Route, timing: &Timing, docks: [bool; 2], elapsed: f
 /// Where a ferry's keel's middle is and how it's turned, at `place`.
 pub(crate) fn frame(route: &Route, place: &Place) -> (DVec3, DQuat) {
     let (point, way) = route.at(place.along);
-    let keel = point - DVec3::Y * m(FERRY_DRAUGHT);
-    // Its own +X along the way.
+    // Its own +X along the way, rolled about it and pitched about its
+    // beam at the waterline.
     let yaw = (-way.z).atan2(way.x);
-    (keel, DQuat::from_rotation_y(yaw))
+    let [rise, roll, pitch] = place.ride;
+    let turn = DQuat::from_rotation_y(yaw)
+        * DQuat::from_rotation_x(roll.to_radians())
+        * DQuat::from_rotation_z(pitch.to_radians());
+    let water = point + DVec3::Y * m(rise);
+    (water - turn * (DVec3::Y * m(FERRY_DRAUGHT)), turn)
 }
 
 /// A model as it lies in its part: its middle and size, in its own
@@ -240,6 +281,11 @@ pub(crate) struct Rig {
     pub docks: [bool; 2],
     /// Where it was last put, to carry what's on its car deck.
     pub last: Option<(DVec3, DQuat)>,
+    /// Its engines', horn's and ramps' Sounds.
+    pub speakers: Option<super::sounds::Speakers>,
+    /// When it was last put, how far along, its ramps and whether each
+    /// was swinging: to hear how fast it goes and what just began.
+    pub heard: Option<(f64, f64, [f64; 2], [bool; 2])>,
 }
 
 /// Every sailing ferry this device shows.
@@ -302,11 +348,41 @@ impl Ferries {
                 carry(world, id, last, at);
             }
             rig.show(world, &place);
+            rig.sound(world, &place, timing.speed, now);
         }
     }
 }
 
 impl Rig {
+    /// Its sounds at `place`, `now`, its top speed `top` (units a second):
+    /// the engines' hum following how fast it goes, the horn as it leaves
+    /// a slip, and a ramp's hydraulics as it starts to swing.
+    fn sound(&mut self, world: &mut World, place: &Place, top: f64, now: f64) {
+        let Some(speakers) = &self.speakers else {
+            return;
+        };
+        let mut swinging = [false; 2];
+        if let Some((then, along, ramps, swung)) = self.heard {
+            let elapsed = now - then;
+            if elapsed > 0.0 {
+                let speed = (place.along - along).abs() / elapsed;
+                speakers.hum(world, speed / top.max(1e-3));
+            }
+            let length = self.route.length();
+            let at_slip = |along: f64| along <= 0.0 || along >= length;
+            if at_slip(along) && !at_slip(place.along) {
+                super::sounds::Speakers::play(world, speakers.horn);
+            }
+            for k in 0..2 {
+                swinging[k] = (place.ramps[k] - ramps[k]).abs() > 1e-9;
+                if swinging[k] && !swung[k] {
+                    super::sounds::Speakers::play(world, speakers.ramps[k]);
+                }
+            }
+        }
+        self.heard = Some((now, place.along, place.ramps, swinging));
+    }
+
     /// Puts its hull and ramps at `place`.
     pub(crate) fn show(&self, world: &mut World, place: &Place) {
         let (keel, turn) = frame(&self.route, place);

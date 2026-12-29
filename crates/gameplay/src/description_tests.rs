@@ -527,3 +527,25 @@ print(pcall(game.Players.CreateAvatarFromLook, game.Players, "Ada"))
         );
     }
 }
+
+/// The human base's Upper lid height and Lower lid height sliders set the
+/// body's lid attributes (which `anim` adds to the eye controls), kept to
+/// their ranges, and a new character's lids rest at 0.
+#[test]
+fn the_lid_sliders_set_the_bodys_lid_attributes() {
+    let library = shipped();
+    let mut description = default_description(&library, DEFAULT_BASE);
+    let resolved = axcenity_avatar::resolve(&library, &description).unwrap();
+    for name in axcenity_anim::LID_ATTRIBUTES {
+        assert_eq!(resolved.attributes.get(name), Some(&0.0), "{name}");
+    }
+    description
+        .parameters
+        .insert("upper_lid_height".to_owned(), -0.5);
+    description
+        .parameters
+        .insert("lower_lid_height".to_owned(), 2.0);
+    let resolved = axcenity_avatar::resolve(&library, &description).unwrap();
+    assert_eq!(resolved.attributes["UpperLidHeight"], -0.5);
+    assert_eq!(resolved.attributes["LowerLidHeight"], 1.0);
+}

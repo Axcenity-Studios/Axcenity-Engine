@@ -145,7 +145,7 @@ impl EditorApp {
             }
             ScatterAction::Delete => self.delete_scatter_palette(),
             ScatterAction::NewDebris(environment) => self.new_debris_palette(environment),
-            ScatterAction::OpenTerrain => self.layout.open(Pane::Terrain),
+            ScatterAction::OpenTerrain => self.show_terrain_studio(),
             ScatterAction::ClearFromSelection => self.clear_plants_from_selection(),
         }
     }

@@ -34,6 +34,8 @@ fn app_with_terrain(name: &str) -> (EditorApp, PathBuf, InstanceId) {
 struct Driver {
     ctx: egui::Context,
     time: f64,
+    /// The panel's size in points.
+    size: egui::Vec2,
 }
 
 impl Driver {
@@ -44,10 +46,7 @@ impl Driver {
     ) -> Vec<(String, egui::Rect)> {
         self.time += 1.0 / 30.0;
         let input = egui::RawInput {
-            screen_rect: Some(egui::Rect::from_min_size(
-                egui::Pos2::ZERO,
-                egui::vec2(340.0, 3000.0),
-            )),
+            screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, self.size)),
             time: Some(self.time),
             events,
             ..Default::default()
@@ -125,6 +124,21 @@ impl Driver {
         self.frame(app, Vec::new());
     }
 
+    /// Turns the mouse wheel `down` points over `at`.
+    fn wheel(&mut self, app: &mut EditorApp, at: egui::Pos2, down: f32) {
+        self.frame(app, vec![egui::Event::PointerMoved(at)]);
+        self.frame(
+            app,
+            vec![egui::Event::MouseWheel {
+                unit: egui::MouseWheelUnit::Point,
+                delta: egui::vec2(0.0, -down),
+                phase: egui::TouchPhase::Move,
+                modifiers: egui::Modifiers::NONE,
+            }],
+        );
+        self.idle(app, 3);
+    }
+
     fn slider(&self, salt: &str) -> egui::Rect {
         self.ctx
             .data(|d| {
@@ -150,6 +164,7 @@ fn driver() -> Driver {
     Driver {
         ctx: crate::theme::test_context(),
         time: 1.0,
+        size: egui::vec2(420.0, 3000.0),
     }
 }
 
@@ -172,8 +187,7 @@ fn a_moved_setting_or_a_picked_preset_shows_a_preview_with_no_button() {
         .as_ref()
         .expect("a preview of the moved setting");
     assert_eq!(preview.label, "Generate Custom");
-    // The Landscape preset menu: Island is previewed as soon as it's picked.
-    assert!(d.click_text(&mut app, "Custom"), "the preset menu opens");
+    // A landscape's picture: Island is previewed as soon as it's picked.
     assert!(d.click_text(&mut app, "Island"));
     settle(&mut app, &mut d);
     assert_eq!(app.terrain.generator.preset, Preset::Island);
@@ -181,9 +195,9 @@ fn a_moved_setting_or_a_picked_preset_shows_a_preview_with_no_button() {
         app.terrain.preview.as_ref().unwrap().label,
         "Generate Island"
     );
-    // After Apply, a changed setting makes the next one: it can be
-    // generated again and again.
-    assert!(d.click_text(&mut app, "  Apply"));
+    // After Use this landscape, a changed setting makes the next one: it
+    // can be generated again and again.
+    assert!(d.click_text(&mut app, "  Use this landscape"));
     assert!(app.terrain.preview.is_none());
     assert_eq!(app.history.undo_label(), Some("Generate Island"));
     let rect = d.slider("settings.amplitude");
@@ -205,9 +219,9 @@ fn a_landscape_is_generated_at_the_terrains_own_size() {
     let (mut app, parent, terrain) = app_with_terrain("size");
     let mut d = driver();
     d.idle(&mut app, 3);
-    assert!(d.click_text(&mut app, "  Preview"));
+    assert!(d.click_text(&mut app, "Crater"));
     settle(&mut app, &mut d);
-    assert!(d.click_text(&mut app, "  Apply"));
+    assert!(d.click_text(&mut app, "  Use this landscape"));
     // It was 128 × 32 × 128 with 65 samples, and is still (the studio's
     // 512 × 128 × 512 for a new terrain used to replace it).
     let size = app.world.get(terrain).unwrap().property("Size").cloned();
@@ -221,10 +235,13 @@ fn a_picked_world_fills_the_landscape_settings_once_and_changes_to_them_stay() {
     let (mut app, parent, terrain) = app_with_terrain("world");
     let mut d = driver();
     d.idle(&mut app, 3);
-    assert!(
-        d.click_text(&mut app, "Pick a world…"),
-        "the world menu opens"
-    );
+    // The worlds' pictures are after the shapes', further down the grid.
+    let (_, island) = d
+        .frame(&mut app, Vec::new())
+        .into_iter()
+        .find(|(t, _)| t == "Island")
+        .expect("the pictures are drawn");
+    d.wheel(&mut app, island.center(), 400.0);
     assert!(d.click_text(&mut app, "Alpine"));
     settle(&mut app, &mut d);
     assert_eq!(app.terrain.generator.preset, Preset::AlpineValley);
@@ -244,8 +261,9 @@ fn a_picked_world_fills_the_landscape_settings_once_and_changes_to_them_stay() {
     settle(&mut app, &mut d);
     d.idle(&mut app, 20);
     assert_eq!(app.terrain.generator.amplitude, changed);
-    // Apply puts in the world's layers with the changed landscape.
-    assert!(d.click_text(&mut app, "  Apply"));
+    // Use this landscape puts in the world's layers with the changed
+    // landscape.
+    assert!(d.click_text(&mut app, "  Use this landscape"));
     assert_eq!(app.history.undo_label(), Some("Generate Alpine"));
     let layers = materials::layers(&app.world, terrain);
     assert!(
@@ -320,11 +338,13 @@ fn a_new_landscape_keeps_the_roads_paint_and_plants_or_clears_them_in_one_step()
             amplitude: 0.9,
             ..Preset::MountainRange.settings()
         };
+        // With live previews off, the Preview button makes one.
+        app.terrain.live_preview = false;
         let mut d = driver();
         d.idle(&mut app, 3);
         assert!(d.click_text(&mut app, "  Preview"));
         settle(&mut app, &mut d);
-        assert!(d.click_text(&mut app, "  Apply"));
+        assert!(d.click_text(&mut app, "  Use this landscape"));
         let data = app.world.terrain(terrain).unwrap().clone();
         assert_ne!(data.heights(), old.heights(), "a new landscape");
         if keep {
@@ -358,4 +378,173 @@ fn a_new_landscape_keeps_the_roads_paint_and_plants_or_clears_them_in_one_step()
         assert_eq!(back.kept_ground().samples.len(), kept_before);
         let _ = std::fs::remove_dir_all(parent);
     }
+}
+
+#[test]
+fn the_brushes_wait_while_a_new_landscape_is_previewed_and_its_buttons_fit_a_laptop() {
+    let (mut app, parent, _) = app_with_terrain("wait");
+    let mut d = driver();
+    // A small laptop's panel: about 700 points of screen under the menus.
+    d.size = egui::vec2(300.0, 560.0);
+    d.idle(&mut app, 3);
+    assert!(d.click_text(&mut app, "Mountain Range"));
+    settle(&mut app, &mut d);
+    assert!(app.terrain.preview.is_some());
+    // Use this landscape and Cancel are on the screen, under the pictures
+    // and sliders, however much more the panel holds.
+    let texts = d.frame(&mut app, Vec::new());
+    for button in ["Use this landscape", "Cancel"] {
+        let (_, rect) = texts
+            .iter()
+            .find(|(t, _)| t.ends_with(button))
+            .unwrap_or_else(|| panic!("{button} is drawn"));
+        assert!(rect.bottom() <= d.size.y, "{button} at {rect:?}");
+    }
+    // A brush can't be picked yet, by a key or a button, and says why.
+    let reason = app.terrain.blocked(TerrainTool::Raise).expect("a reason");
+    assert!(reason.contains("Use this landscape"));
+    app.terrain.pick(Some(TerrainTool::Raise));
+    assert_eq!(app.terrain.tool, Some(TerrainTool::Generate));
+    assert!(
+        app.terrain.blocked(TerrainTool::Paint).is_none(),
+        "other steps work"
+    );
+    // Once it's used, the brushes work again.
+    assert!(d.click_text(&mut app, "  Use this landscape"));
+    assert!(app.terrain.preview.is_none());
+    app.terrain.pick(Some(TerrainTool::Raise));
+    assert_eq!(app.terrain.tool, Some(TerrainTool::Raise));
+    let _ = std::fs::remove_dir_all(parent);
+}
+
+#[test]
+fn the_scene_views_terrain_bar_shows_the_steps_and_their_tools() {
+    use crate::ribbon_tabs::modes::Mode;
+    use crate::terrain_studio::StudioTab;
+    let (mut app, parent, _) = app_with_terrain("bar");
+    let ctx = crate::theme::test_context();
+    let scene = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1400.0, 800.0));
+    let mut time = 1.0;
+    let mut frame = |app: &mut EditorApp, events: Vec<egui::Event>| {
+        time += 1.0 / 30.0;
+        let input = egui::RawInput {
+            screen_rect: Some(scene),
+            time: Some(time),
+            events,
+            ..Default::default()
+        };
+        let output = crate::theme::run(&ctx, input, |ui| {
+            let ctx = ui.ctx().clone();
+            app.terrain_frame(&ctx);
+            app.terrain_pill(&ctx, scene);
+        });
+        fn walk(shape: &egui::Shape, found: &mut Vec<(String, egui::Rect)>) {
+            match shape {
+                egui::Shape::Text(text) => found.push((
+                    text.galley.text().to_owned(),
+                    text.galley.rect.translate(text.pos.to_vec2()),
+                )),
+                egui::Shape::Vec(shapes) => shapes.iter().for_each(|s| walk(s, found)),
+                _ => {}
+            }
+        }
+        let mut texts = Vec::new();
+        for clipped in &output.shapes {
+            walk(&clipped.shape, &mut texts);
+        }
+        texts
+    };
+    let mut click = |app: &mut EditorApp, name: &str| {
+        // A new area isn't drawn on its first frame, while it's measured.
+        frame(app, Vec::new());
+        let texts = frame(app, Vec::new());
+        let (_, rect) = texts
+            .iter()
+            .find(|(t, _)| t == name || t.ends_with(&format!(" {name}")))
+            .unwrap_or_else(|| panic!("{name} in {texts:?}"));
+        let at = rect.center();
+        let button = |pressed| egui::Event::PointerButton {
+            pos: at,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: Default::default(),
+        };
+        frame(app, vec![egui::Event::PointerMoved(at)]);
+        frame(app, vec![button(true)]);
+        frame(app, vec![button(false)]);
+        texts
+    };
+    // The rail said Build while the terrain was shaped: as the bar comes
+    // up it goes to World, and a mode picked after that stays.
+    app.ribbon_tabs.set_mode(Mode::Build);
+    // Land: the four steps, a new landscape first, then the brushes.
+    let texts = click(&mut app, "Raise / Lower");
+    assert_eq!(app.ribbon_tabs.mode(), Some(Mode::World));
+    for name in [
+        "Land", "Ground", "Plants", "Water", "Generate", "Holes", "More",
+    ] {
+        assert!(
+            texts.iter().any(|(t, _)| t.ends_with(name)),
+            "{name} in the bar"
+        );
+    }
+    assert_eq!(app.terrain.tool, Some(TerrainTool::Raise));
+    // A step's chip shows its tools.
+    click(&mut app, "Ground");
+    assert_eq!(app.terrain.tab(), StudioTab::Ground);
+    let texts = click(&mut app, "Water");
+    assert_eq!(app.terrain.tab(), StudioTab::Water);
+    assert!(!texts.iter().any(|(t, _)| t.ends_with("Holes")));
+    // Water says where roads are, and takes you there.
+    click(&mut app, "Roads are in Transport");
+    assert_eq!(app.ribbon_tabs.mode(), Some(Mode::Transport));
+    frame(&mut app, Vec::new());
+    assert_eq!(app.ribbon_tabs.mode(), Some(Mode::Transport));
+    let _ = std::fs::remove_dir_all(parent);
+}
+
+/// The 2026-12-29 review's real picture: as the editor starts, the Terrain
+/// panel is under the Explorer, too short for two rows of pictures and the
+/// four sliders. The pictures are one row that scrolls sideways, and Hold
+/// to compare shares Cancel's row, so the sliders show above the buttons.
+#[test]
+fn in_the_short_panel_the_editor_starts_with_the_sliders_show_over_the_buttons() {
+    let (mut app, parent, _) = app_with_terrain("short");
+    let mut d = driver();
+    // At the top of Properties, under the Explorer, it has about 330
+    // points (2026-12-29 render; 380 as its own tab before).
+    d.size = egui::vec2(320.0, 330.0);
+    d.idle(&mut app, 3);
+    assert!(d.click_text(&mut app, "Mountain Range"));
+    settle(&mut app, &mut d);
+    assert!(app.terrain.preview.is_some());
+    let texts = d.frame(&mut app, Vec::new());
+    let find = |name: &str| {
+        texts
+            .iter()
+            .find(|(t, _)| t == name || t.ends_with(&format!(" {name}")))
+            .map(|(_, rect)| *rect)
+            .unwrap_or_else(|| panic!("{name} in {texts:?}"))
+    };
+    let buttons = find("Use this landscape");
+    assert!(buttons.bottom() <= d.size.y, "{buttons:?}");
+    for slider in ["Hill height", "Hill size", "Roughness", "Valleys"] {
+        let rect = find(slider);
+        assert!(
+            rect.bottom() <= buttons.top(),
+            "{slider} at {rect:?}, buttons {buttons:?}"
+        );
+    }
+    let cancel = find("Cancel");
+    // Hold to compare (said shorter, or its icon) is beside Cancel.
+    assert!(
+        texts.iter().any(|(_, rect)| rect.left() > cancel.right()
+            && (rect.center().y - cancel.center().y).abs() < 2.0),
+        "Compare beside {cancel:?} in {texts:?}"
+    );
+    // The pictures are one row: the third is beside the first, not under it.
+    let first = find("Rolling Hills");
+    let third = find("Alpine Valley");
+    assert!((third.center().y - first.center().y).abs() < 2.0);
+    let _ = std::fs::remove_dir_all(parent);
 }

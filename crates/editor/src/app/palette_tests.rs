@@ -192,7 +192,7 @@ fn every_ribbon_and_menu_command_can_be_run_from_the_palette() {
 
     // Each built-in ribbon tab, and each dropdown on it.
     let dropdowns = [
-        "Light",
+        "Lights",
         "Sky",
         "Sound",
         "Decals",
@@ -206,15 +206,13 @@ fn every_ribbon_and_menu_command_can_be_run_from_the_palette() {
         "Layout",
         "Elements",
         "Constraint",
-        "Brush",
         "Overlays",
         "View Mode",
         "Flip",
         "Guides",
-        "Road",
-        "Railway",
         "Signs & signals",
         "Splines",
+        "Fit to Terrain",
         // The Game group's Play menu, at its default (Play in a window).
         "Scene View",
     ];
@@ -287,7 +285,6 @@ fn every_ribbon_and_menu_command_can_be_run_from_the_palette() {
         "Point Light",
         "HingeConstraint",
         "Bake Probes",
-        "Raise / Lower",
     ] {
         assert!(drawn.contains(label), "`{label}` was drawn: {drawn:?}");
     }
@@ -673,4 +670,73 @@ fn every_header_menu_item_is_in_the_macos_menu_bar() {
     assert!(missing.is_empty(), "not in the macOS menu bar: {missing:?}");
     assert!(drawn.contains("Version History…"), "{drawn:?}");
     assert!(drawn.len() > 60, "{} drawn", drawn.len());
+}
+
+/// Each first job's tool is in one place (coordinator 2026-12-29): Quick
+/// Building beside Floor Plan, one Lights menu on World (not also a
+/// Lighting tool in Part Tools), the terrain fitting tools in World's
+/// Fit to Terrain menu (not Combine), and one Road button with the kinds
+/// in its options.
+#[test]
+fn each_first_jobs_tool_is_in_one_place() {
+    let mut app = EditorApp::new(Some(&example("touched")));
+    let ctx = warm(theme::test_context());
+    let mut clock = 0.0;
+    let mut labels = |app: &mut EditorApp, tab: BuiltInTab| {
+        app.ribbon_tabs.set_active(ActiveTab::BuiltIn(tab));
+        let output = chrome_frame(app, &ctx, &mut clock, Vec::new());
+        clickables(&output)
+    };
+    // The button just right of `name` on its row.
+    let next = |list: &[(String, egui::Pos2)], name: &str| {
+        let (_, at) = list.iter().find(|(label, _)| label == name)?;
+        list.iter()
+            .filter(|(_, p)| (p.y - at.y).abs() < 24.0 && p.x > at.x)
+            .min_by(|a, b| a.1.x.total_cmp(&b.1.x))
+            .map(|(label, _)| label.clone())
+    };
+    let has = |list: &[(String, egui::Pos2)], name: &str| list.iter().any(|(l, _)| l == name);
+    let parts = labels(&mut app, BuiltInTab::Home);
+    assert_eq!(
+        next(&parts, "Floor Plan").as_deref(),
+        Some("Quick Building"),
+        "{parts:?}"
+    );
+    let shape = labels(&mut app, BuiltInTab::Model);
+    for gone in [
+        "Lighting",
+        "To Terrain",
+        "Conform to Terrain",
+        "Blend into Terrain",
+    ] {
+        assert!(!has(&shape, gone), "{gone} left Shape & Models: {shape:?}");
+    }
+    let world = labels(&mut app, BuiltInTab::World);
+    assert_eq!(
+        next(&world, "Terrain").as_deref(),
+        Some("Fit to Terrain"),
+        "{world:?}"
+    );
+    assert!(has(&world, "Lights") && !has(&world, "Light"), "{world:?}");
+    let roads = labels(&mut app, BuiltInTab::Roads);
+    assert!(has(&roads, "Road"), "{roads:?}");
+
+    // The Road button starts with the kind drawn last.
+    app.toggle_road_tool(axcenity_procedural::PathPreset::GravelRoad);
+    app.toggle_road_tool(axcenity_procedural::PathPreset::GravelRoad);
+    assert_eq!(app.road_tool, None);
+    assert_eq!(
+        app.last_path_kinds,
+        [
+            axcenity_procedural::PathPreset::GravelRoad,
+            axcenity_procedural::PathPreset::Railway
+        ]
+    );
+    use crate::app::solid::SolidAction;
+    let mut both: Vec<_> = SolidAction::COMBINE
+        .iter()
+        .chain(&SolidAction::FIT)
+        .collect();
+    both.dedup();
+    assert_eq!(both.len(), SolidAction::ALL.len(), "each in one place");
 }

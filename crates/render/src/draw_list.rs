@@ -41,6 +41,11 @@ pub struct DrawList {
     /// ripple and foam with them. At most [`MAX_WATER_RIPPLES`] are drawn:
     /// the nearest to the camera.
     pub water_ripples: Vec<WaterRipple>,
+    /// Boats' wakes on water: the foam and waves a hull leaves behind it
+    /// as it goes (a ferry's). At most [`MAX_WATER_WAKES`] are drawn, the
+    /// nearest to the camera, with [`MAX_WATER_WAKE_POINTS`] of their
+    /// trails' points between them.
+    pub water_wakes: Vec<WaterWake>,
     /// What stands or moves among plants (a character, a crate, a car's
     /// wheels) and the trails they leave: grass and swaying plants bend
     /// aside round them and spring back after. At most
@@ -2069,6 +2074,49 @@ pub struct WaterRipple {
 /// How long a [`WaterRipple`] lasts, in seconds.
 pub const WATER_RIPPLE_LIFE: f32 = 3.0;
 
+/// The most [`WaterWake`]s drawn at once, and the most points of their
+/// trails between them. Must match `MAX_WATER_WAKES` and
+/// `MAX_WATER_WAKE_POINTS` in lighting.wgsl.
+pub const MAX_WATER_WAKES: usize = 4;
+pub const MAX_WATER_WAKE_POINTS: usize = 128;
+
+/// How long a [`WaterWake`]'s trail shows, in seconds: its foam and waves
+/// have faded by then.
+pub const WATER_WAKE_LIFE: f32 = 200.0;
+
+/// A boat's wake (water.wgsl's `water_wakes`): its hull's white water and
+/// the waves it sends out in a V behind it, from where its leading end has
+/// been. All in units, on the water's surface.
+#[derive(Clone, Debug, PartialEq)]
+pub struct WaterWake {
+    /// Its leading end (its bow) now.
+    pub bow: Vec3,
+    /// The way it's going, along the water (or last went): X and Z, a unit
+    /// long.
+    pub heading: [f32; 2],
+    /// Its length at the waterline, and its width (its beam).
+    pub length: f32,
+    pub beam: f32,
+    /// How fast it goes, units a second.
+    pub speed: f32,
+    /// How hard its propellers stir the water behind it, 0 to 1: speeding
+    /// up or slowing down, or holding against a slip.
+    pub churn: f32,
+    /// Where its bow has been, newest first (up to [`WATER_WAKE_LIFE`]
+    /// seconds ago).
+    pub trail: Vec<WakePoint>,
+}
+
+/// A place a [`WaterWake`]'s bow went through.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct WakePoint {
+    pub at: Vec3,
+    /// How many seconds ago.
+    pub age: f32,
+    /// How fast it went then, units a second.
+    pub speed: f32,
+}
+
 /// The most [`PlantTouch`]es drawn at once. Must match `MAX_PLANT_TOUCHES`
 /// in lighting.wgsl.
 pub const MAX_PLANT_TOUCHES: usize = 32;
@@ -3757,6 +3805,17 @@ pub struct GrassGround {
     /// (its full height) to 255 (cut to nothing). Empty when none of it
     /// is, as for a terrain nothing mowed.
     pub mown: Vec<u8>,
+    /// Row by row, on a grid `edge_split` times finer than `samples`'
+    /// (`(samples_x - 1) * edge_split + 1` a row, from the same corner):
+    /// how far (units, seen from above) each spot is from the nearest
+    /// part that keeps the grass off, below 0 under one (minus how far in
+    /// from its edge). Between spots it's read as a slope, so the grass
+    /// stops at a part's very edge rather than at the last sample short
+    /// of it. Empty when no part is near.
+    pub edge: Vec<f32>,
+    /// How many spots of `edge` a side each of `samples`' cells has (0 is
+    /// read as 1).
+    pub edge_split: u32,
 }
 
 /// How a grass layer looks. Lengths in units; colors sRGB.

@@ -457,36 +457,38 @@ fn a_tool_picked_by_key_ribbon_or_search_shows_its_studio_tab() {
     use crate::terrain_studio::StudioTab;
     let (mut app, folder) = app_with_project("tabs");
     create(&mut app);
-    // A new terrain starts with Raise, on Sculpt.
+    // A new terrain starts with Raise, on Land.
     assert_eq!(app.terrain.tool, Some(TerrainTool::Raise));
-    assert_eq!(app.terrain.tab(), StudioTab::Sculpt);
-    // Keys: 7 is Paint, 9 Generate; Escape keeps the tab.
+    assert_eq!(app.terrain.tab(), StudioTab::Land);
+    // Keys: 7 is Paint, 9 Generate; Escape keeps the step.
     press_studio_key(&mut app, egui::Key::Num7);
     assert_eq!(app.terrain.tool, Some(TerrainTool::Paint));
-    assert_eq!(app.terrain.tab(), StudioTab::Materials);
+    assert_eq!(app.terrain.tab(), StudioTab::Ground);
     press_studio_key(&mut app, egui::Key::Num9);
-    assert_eq!(app.terrain.tab(), StudioTab::Terrain);
+    assert_eq!(app.terrain.tab(), StudioTab::Land);
     press_studio_key(&mut app, egui::Key::Escape);
     assert_eq!(app.terrain.tool, None);
-    assert_eq!(app.terrain.tab(), StudioTab::Terrain);
-    // The ribbon's Brush menu.
-    app.layout.toggle(Pane::Terrain);
-    assert!(!app.layout.is_open(Pane::Terrain));
+    assert_eq!(app.terrain.tab(), StudioTab::Land);
+    // Put away (the ribbon's Terrain button), then a tool picked from
+    // outside shows the studio again, in Properties rather than a tab.
+    app.hide_terrain_studio();
+    assert!(!app.terrain_in_use());
     app.pick_terrain_tool(TerrainTool::Paint);
-    assert!(app.layout.is_open(Pane::Terrain));
-    assert_eq!(app.terrain.tab(), StudioTab::Materials);
+    assert!(app.terrain_in_use());
+    assert!(!app.layout.is_open(Pane::Terrain));
+    assert_eq!(app.terrain.tab(), StudioTab::Ground);
     // Universal search's Terrain Brush commands.
     let ctx = crate::theme::test_context();
     app.run_command(
         &ctx,
         super::super::command_palette::Command::TerrainTool(TerrainTool::Raise),
     );
-    assert_eq!(app.terrain.tab(), StudioTab::Sculpt);
-    // Back on Materials, the last tool there is picked again.
-    app.terrain.switch_tab(StudioTab::Materials);
+    assert_eq!(app.terrain.tab(), StudioTab::Land);
+    // Back on Ground, the last tool there is picked again.
+    app.terrain.switch_tab(StudioTab::Ground);
     assert_eq!(app.terrain.tool, Some(TerrainTool::Paint));
-    app.terrain.switch_tab(StudioTab::Terrain);
-    assert_eq!(app.terrain.tool, Some(TerrainTool::Generate));
+    app.terrain.switch_tab(StudioTab::Water);
+    assert_eq!(app.terrain.tool, Some(TerrainTool::Water));
     std::fs::remove_dir_all(folder).unwrap();
 }
 
