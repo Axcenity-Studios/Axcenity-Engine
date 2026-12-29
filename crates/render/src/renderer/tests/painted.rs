@@ -127,6 +127,7 @@ fn aged_wall(
         grid_cell: [1.0, 1.0],
         on_mesh: true,
         aging,
+        shore: None,
     });
     // Left texel the wall's own look, right texel the stripes.
     let low = Picture(key + 3, (2, 1), vec![255, 0, 0, 0, 0, 255, 0, 0]);
@@ -236,6 +237,7 @@ fn a_painted_wall_ages_layer_by_layer() {
         damp_height: 50.0,
         seed: 0.0,
         wood_under: false,
+        grain: None,
     };
     let aged = aged_wall(
         gpu,

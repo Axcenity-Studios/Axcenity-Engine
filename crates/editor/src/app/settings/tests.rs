@@ -163,6 +163,7 @@ fn graphics_settings_survive_a_restart() {
         ray_traced_reflections: Some(axcenity_render::RayTracedReflections::Medium),
         ray_tracing: Some(true),
         headset: false,
+        pixels_per_point: None,
     };
     let mut storage = MemoryStorage::default();
     eframe::App::save(&mut app, &mut storage);
@@ -1264,4 +1265,94 @@ fn the_security_page_shows_the_policy_and_plays_evidence() {
         "{text}"
     );
     let _ = std::fs::remove_dir_all(&folder);
+}
+
+#[test]
+fn the_graphics_page_counts_the_settings_set_by_hand_that_a_preset_leaves() {
+    // Paul's MacBook: Medium picked over Reflections on Ultra and three
+    // ray traced effects on High (2026-12-25).
+    let settings = GraphicsSettings {
+        reflection_quality: Some(axcenity_render::ReflectionQuality::Ultra),
+        ray_traced_shadows: Some(RayTracedShadows::High),
+        ray_traced_ambient_occlusion: Some(axcenity_render::RayTracedAmbientOcclusion::High),
+        ray_traced_global_illumination: Some(axcenity_render::RayTracedGlobalIllumination::High),
+        ray_tracing: Some(true),
+        pixels_per_point: Some(2.0),
+        ..GraphicsSettings::preset(Quality::Medium)
+    };
+    let mut hand_set = graphics::hand_set(&settings);
+    hand_set.sort();
+    assert_eq!(
+        hand_set,
+        [
+            "ray_traced_ambient_occlusion",
+            "ray_traced_global_illumination",
+            "ray_traced_shadows",
+            "reflection_quality"
+        ]
+    );
+    // A preset on its own, chosen or automatic, has none.
+    assert!(graphics::hand_set(&GraphicsSettings::preset(Quality::Low)).is_empty());
+    let automatic = GraphicsSettings::automatic(&axcenity_render::Capabilities::default());
+    assert!(graphics::hand_set(&automatic).is_empty());
+}
+
+/// Paul 2026-12-25 ("for each setting ... a reset option"): a changed
+/// section of a Settings page has ↺ after its heading, and a click puts
+/// it back to how a new install starts.
+#[test]
+fn a_changed_settings_section_resets_to_how_it_starts() {
+    let mut app = EditorApp::new(None);
+    assert_eq!(
+        app.guides(),
+        GUIDES_START,
+        "the Guides start as a new app's"
+    );
+    let ctx = theme::test_context();
+    app.settings.open = true;
+    app.settings.page = SettingsPage::Accessibility;
+    app.appearance.increase_contrast = true;
+    let frame = |app: &mut EditorApp, events: Vec<egui::Event>| {
+        let input = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                egui::vec2(900.0, 640.0),
+            )),
+            events,
+            ..Default::default()
+        };
+        let output = crate::theme::run(&ctx, input, |ui| {
+            let ctx = &ui.ctx().clone();
+            egui::CentralPanel::default().show(ui, |_| {});
+            app.settings_window(ctx);
+        });
+        fn walk(shape: &egui::Shape, found: &mut Vec<egui::Rect>) {
+            match shape {
+                egui::Shape::Text(text) if text.galley.text() == icons::ARROW_COUNTER_CLOCKWISE => {
+                    found.push(text.galley.rect.translate(text.pos.to_vec2()));
+                }
+                egui::Shape::Vec(shapes) => shapes.iter().for_each(|s| walk(s, found)),
+                _ => {}
+            }
+        }
+        let mut found = Vec::new();
+        for clipped in &output.shapes {
+            walk(&clipped.shape, &mut found);
+        }
+        found
+    };
+    frame(&mut app, Vec::new());
+    let resets = frame(&mut app, Vec::new());
+    assert_eq!(resets.len(), 1, "only Contrast changed");
+    let at = resets[0].center();
+    let press = |pressed| egui::Event::PointerButton {
+        pos: at,
+        button: egui::PointerButton::Primary,
+        pressed,
+        modifiers: Default::default(),
+    };
+    frame(&mut app, vec![egui::Event::PointerMoved(at), press(true)]);
+    frame(&mut app, vec![press(false)]);
+    assert!(!app.appearance.increase_contrast);
+    assert!(frame(&mut app, Vec::new()).is_empty());
 }

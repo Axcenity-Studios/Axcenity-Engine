@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "editor"
+title = "The editor opens on the Scene View, the Explorer and Properties"
+details = "A new editor, or Reset Layout, now shows only the Scene View, with the Explorer and Properties down the right side; the Console is a chip at the right of the status bar that opens it under the Scene View and closes it again. Other panels open from View > Panels. The chip turns red while errors wait in the Console. Your saved layout stays as it is: the editor offers the simpler one once (Try the simpler layout or Keep mine), keeps your old one in View > Layout > My previous layout if you try it, and View > Layout > Simple switches to it any time."
+features = ["editor.developer-console"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

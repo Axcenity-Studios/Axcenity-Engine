@@ -1,0 +1,8 @@
+category = "fix"
+subsystem = "editor"
+title = "Painted fences peel to wood"
+details = "When a Weathering peels the paint on a painted picket or ranch fence, grey weathered wood now shows under it instead of plaster. Paint on wood peels in long, narrow streaks along the grain with sharp edges and small chips, each board peeling its own amount, and the dark bare wood underneath shows fine grain, cracks and knots. Any part can name what is under its paint with an UnderPaint attribute (Wood or Plaster)."
+features = ["editor.floor-plans"]
+fixes = []
+introduces_issues = []
+prs = []

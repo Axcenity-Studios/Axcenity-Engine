@@ -9,9 +9,7 @@
 //! 2.8 m) holds 2.8 / `size_m` copies, so planks and tiles come out their
 //! real size on any part or floor without changing its tiling.
 
-use std::collections::HashMap;
 use std::path::PathBuf;
-use std::sync::{Mutex, OnceLock};
 
 use axcenity_core::units::METRES_PER_UNIT;
 use eframe::egui;
@@ -20,7 +18,7 @@ use super::EditorApp;
 use super::built_in_materials::{self, BuiltInMaterial};
 
 /// Where the materials' files go in a project.
-const MATERIAL_FOLDER: &str = "assets/materials/architecture";
+const MATERIAL_FOLDER: &str = axcenity_procedural::floor_plan::LIBRARY_FOLDER;
 const TEXTURE_FOLDER: &str = "assets/textures/architecture";
 
 /// Metres a part's default `TileSize` (8 units) covers.
@@ -32,6 +30,7 @@ pub(crate) enum Shelf {
     Floors,
     Trim,
     Counters,
+    Site,
 }
 
 impl Shelf {
@@ -40,6 +39,7 @@ impl Shelf {
             Shelf::Floors => axcenity_locale::tr("Floors"),
             Shelf::Trim => axcenity_locale::tr("Trim & doors"),
             Shelf::Counters => axcenity_locale::tr("Counters & wet areas"),
+            Shelf::Site => axcenity_locale::tr("Porch & site"),
         }
     }
 }
@@ -84,7 +84,7 @@ macro_rules! library {
 
 /// Every material, in the picker's order. `size_m` is the source's own
 /// measured size (README.md in `assets/architecture/`).
-pub(crate) static LIBRARY: [Entry; 26] = library![
+pub(crate) static LIBRARY: [Entry; 38] = library![
     (
         Floors,
         "light_oak_planks",
@@ -269,11 +269,100 @@ pub(crate) static LIBRARY: [Entry; 26] = library![
         0.6,
         "Glossy white 75 by 150 mm wall tiles in running bond, for backsplashes and showers."
     ),
+    (
+        Site,
+        "deck_boards",
+        "Deck boards",
+        1.8,
+        "Weathered wood decking with gaps between the boards, for porches and decks."
+    ),
+    (
+        Site,
+        "stamped_concrete",
+        "Stamped concrete",
+        1.95,
+        "Concrete pressed with a stone pattern, in one warm grey. Tint it with the part's color."
+    ),
+    (
+        Site,
+        "bluestone_flagstone",
+        "Bluestone flagstone",
+        2.09,
+        "Blue-grey stones of every shape set in grey mortar, for patios and paths."
+    ),
+    (
+        Site,
+        "brick_pavers",
+        "Brick pavers",
+        1.87,
+        "Clay pavers in running bond, for walks, patios and drives."
+    ),
+    (
+        Site,
+        "pea_gravel",
+        "Pea gravel",
+        2.0,
+        "Small rounded stones, loose, for paths and beds."
+    ),
+    (
+        Site,
+        "poured_concrete",
+        "Poured concrete",
+        2.0,
+        "Concrete cast against forms, with tie holes, for foundations and walls."
+    ),
+    (
+        Site,
+        "formed_concrete",
+        "Formed concrete",
+        2.71,
+        "Concrete cast against plywood forms: faint panel lines, tie holes and small pits, for walls, steps and stair sides."
+    ),
+    (
+        Site,
+        "honed_granite",
+        "Honed granite",
+        1.0,
+        "Grey salt-and-pepper granite, honed smooth, for steps, sills and counters."
+    ),
+    (
+        Site,
+        "galvanized_steel",
+        "Galvanized steel",
+        0.5,
+        "Weathered hot-dip galvanized steel, dull neutral grey zinc in small spangles, for stair channels, grating, rails and posts outdoors."
+    ),
+    (
+        Site,
+        "new_deck_boards",
+        "New deck boards",
+        1.8,
+        "New pressure-treated decking, light honey brown, with gaps between the boards, for decks, porches and their stairs."
+    ),
+    (
+        Site,
+        "painted_lap_siding",
+        "Painted lap siding",
+        1.2,
+        "White painted boards lapped one over the next, 15 cm showing, as on clapboard houses. Tint it with the part's color."
+    ),
+    (
+        Site,
+        "painted_board_and_batten",
+        "Painted board and batten",
+        1.2,
+        "White painted boards up the wall with narrow battens over their joints, as farmhouse siding. Tint it with the part's color."
+    ),
 ];
 
 /// The material whose maps are `stem`.
 pub(crate) fn entry(stem: &str) -> Option<&'static Entry> {
     LIBRARY.iter().find(|entry| entry.stem == stem)
+}
+
+/// The material whose project file is `path`.
+pub(crate) fn of_file(path: &str) -> Option<&'static Entry> {
+    LIBRARY.iter().find(|entry| entry.material_file() == path)
 }
 
 /// The materials on `shelf`.
@@ -299,6 +388,8 @@ impl Entry {
                 | "brushed_brass"
                 | "brushed_stainless"
                 | "butcher_block"
+                | "deck_boards"
+                | "new_deck_boards"
         )
     }
 
@@ -307,7 +398,8 @@ impl Entry {
         TILE_METRES / self.size_m
     }
 
-    fn built_in(&self) -> BuiltInMaterial {
+    /// Its maps and material file, as built in.
+    pub(crate) fn built_in(&self) -> BuiltInMaterial {
         let map = |kind: &str, bytes| (format!("{TEXTURE_FOLDER}/{}_{kind}.jpg", self.stem), bytes);
         BuiltInMaterial {
             material_file: self.material_file(),
@@ -320,7 +412,7 @@ impl Entry {
     }
 
     /// Its material file as written into a project.
-    fn file(&self) -> axcenity_assets::MaterialFile {
+    pub(crate) fn file(&self) -> axcenity_assets::MaterialFile {
         let mut file = self.built_in().file();
         file.tiling = Some([self.tiling(); 2]);
         file.opacity = (self.opacity < 1.0).then_some(self.opacity);
@@ -379,41 +471,41 @@ pub(crate) fn is_library_file(path: &str) -> bool {
 /// A small picture of `entry`: up to 1.2 m of it, its pattern at its real
 /// size, made once.
 pub(crate) fn thumbnail(ctx: &egui::Context, entry: &'static Entry) -> Option<egui::TextureHandle> {
-    static THUMBS: OnceLock<Mutex<HashMap<&'static str, Option<egui::TextureHandle>>>> =
-        OnceLock::new();
     const SIDE: usize = 48;
-
-    let thumbs = THUMBS.get_or_init(Default::default);
-    let mut thumbs = thumbs.lock().unwrap_or_else(|p| p.into_inner());
-    thumbs
-        .entry(entry.stem)
-        .or_insert_with(|| {
-            let image = image::load_from_memory(entry.maps[0]).ok()?;
-            // Enough pixels a copy that each of the picture's is an average.
-            // Up to 1.2 m, less of a fine one so its pattern still shows.
-            let copies = (entry.size_m * 0.6).clamp(0.25, 1.2) / entry.size_m;
-            let across = ((SIDE as f32 / copies).ceil() as u32).clamp(8, image.width());
-            let small = image
-                .resize_exact(across, across, image::imageops::FilterType::Triangle)
-                .to_rgba8();
-            let mut pixels = Vec::with_capacity(SIDE * SIDE * 4);
-            for y in 0..SIDE {
-                for x in 0..SIDE {
-                    let at = |i: usize| {
-                        let copy = (i as f32 + 0.5) / SIDE as f32 * copies;
-                        ((copy.fract() * across as f32) as u32).min(across - 1)
-                    };
-                    pixels.extend_from_slice(&small.get_pixel(at(x), at(y)).0);
-                }
+    // Kept in the context that draws it, as a texture belongs to one
+    // context (a picture made for another draws blank).
+    let id = egui::Id::new(("architecture thumbnail", entry.stem));
+    if let Some(kept) = ctx.data(|d| d.get_temp::<Option<egui::TextureHandle>>(id)) {
+        return kept;
+    }
+    let made = (|| {
+        let image = image::load_from_memory(entry.maps[0]).ok()?;
+        // Enough pixels a copy that each of the picture's is an average.
+        // Up to 1.2 m, less of a fine one so its pattern still shows.
+        let copies = (entry.size_m * 0.6).clamp(0.25, 1.2) / entry.size_m;
+        let across = ((SIDE as f32 / copies).ceil() as u32).clamp(8, image.width());
+        let small = image
+            .resize_exact(across, across, image::imageops::FilterType::Triangle)
+            .to_rgba8();
+        let mut pixels = Vec::with_capacity(SIDE * SIDE * 4);
+        for y in 0..SIDE {
+            for x in 0..SIDE {
+                let at = |i: usize| {
+                    let copy = (i as f32 + 0.5) / SIDE as f32 * copies;
+                    ((copy.fract() * across as f32) as u32).min(across - 1)
+                };
+                pixels.extend_from_slice(&small.get_pixel(at(x), at(y)).0);
             }
-            let picture = egui::ColorImage::from_rgba_unmultiplied([SIDE, SIDE], &pixels);
-            Some(ctx.load_texture(
-                format!("architecture-{}", entry.stem),
-                picture,
-                egui::TextureOptions::LINEAR,
-            ))
-        })
-        .clone()
+        }
+        let picture = egui::ColorImage::from_rgba_unmultiplied([SIDE, SIDE], &pixels);
+        Some(ctx.load_texture(
+            format!("architecture-{}", entry.stem),
+            picture,
+            egui::TextureOptions::LINEAR,
+        ))
+    })();
+    ctx.data_mut(|d| d.insert_temp(id, made.clone()));
+    made
 }
 
 impl EditorApp {
@@ -480,11 +572,18 @@ mod tests {
             let packed = image::load_from_memory(entry.maps[2]).unwrap().to_rgb8();
             let blue = packed.pixels().map(|p| u32::from(p[2])).sum::<u32>() / (1024 * 1024);
             let metal = entry.stem.starts_with("brushed_");
+            // Weathered zinc is dull: partly metal, so it doesn't mirror
+            // the sky's blue.
+            if entry.stem == "galvanized_steel" {
+                assert!((60..=120).contains(&blue), "{}: {blue}", entry.stem);
+                continue;
+            }
             assert_eq!(blue > 200, metal, "{}: {blue}", entry.stem);
             assert!(metal || blue < 20, "{}: {blue}", entry.stem);
         }
         assert_eq!(on(Shelf::Trim).count(), 8);
         assert_eq!(on(Shelf::Counters).count(), 5);
+        assert_eq!(on(Shelf::Site).count(), 12);
     }
 
     #[test]

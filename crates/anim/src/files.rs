@@ -374,6 +374,8 @@ impl Serialize for PropertyName {
 impl<'de> Deserialize<'de> for PropertyName {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         let name = String::deserialize(deserializer)?;
+        // A name only older files use (`renames::SAVED_MEMBERS`).
+        let name = axcenity_core::renames::saved_property(&name).map_or(name, str::to_owned);
         PropertyName::from_name(&name).ok_or_else(|| {
             serde::de::Error::custom(format!(
                 "`{name}` isn't a property a track can key (Position, Orientation, Size, Color, Transparency, BackgroundColor, BackgroundTransparency, TextColor, TextSize, ImageTransparency, FieldOfView, Bone, a face control such as Jaw_Open, or a property of the sky, the weather, a light or a lens effect such as ClockTime)"
@@ -845,6 +847,34 @@ pub struct StateDef {
     /// Optional visual group name this state belongs to in the editor graph.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub group: Option<String>,
+    /// A walk or run that turns the hips and legs toward the way the
+    /// character goes while its chest faces ahead (strafing; see
+    /// `heading_turn`): `"ahead"` for one played forward, `"back"` for one
+    /// that walks backward. `None` plays it as it is.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub heading: Option<HeadingTurn>,
+    /// A state that ends a walk, such as standing (`steps`): switched to
+    /// from a walk (a state with a `heading`) with no blend of its own, it
+    /// blends in while the walk's feet come together, so a stop lands on
+    /// a step.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub ends_walk: bool,
+    /// A stop that brakes on one foot names here the same stop on the
+    /// other (`steps`): switched to from a walk with no blend of its own,
+    /// the one whose braking foot is the walk's swinging foot plays,
+    /// blending in until that foot comes down, so the stop brakes on the
+    /// step the walk was taking.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub other_foot: Option<String>,
+}
+
+/// Which way a walk that turns toward its heading walks
+/// ([`StateDef::heading`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum HeadingTurn {
+    Ahead,
+    Back,
 }
 
 impl StateDef {
@@ -856,6 +886,9 @@ impl StateDef {
             position,
             returns: None,
             group: None,
+            heading: None,
+            ends_walk: false,
+            other_foot: None,
         }
     }
 }
@@ -1443,6 +1476,15 @@ mod tests {
             layers: Vec::new(),
             groups: Vec::new(),
         }
+    }
+
+    /// A track saved while a Camera's rig shake was called `Shake` keys
+    /// `ShakeStyle`, and is written under that name again.
+    #[test]
+    fn a_track_of_a_cameras_old_shake_reads_as_shake_style() {
+        let old: PropertyName = serde_json::from_str("\"Shake\"").unwrap();
+        assert_eq!(old, PropertyName::scene("ShakeStyle").unwrap());
+        assert_eq!(serde_json::to_string(&old).unwrap(), "\"ShakeStyle\"");
     }
 
     #[test]

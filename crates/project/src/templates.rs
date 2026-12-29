@@ -1,4 +1,5 @@
 use super::*;
+use axcenity_core::Value;
 use axcenity_platform::fs::PathExt as _;
 
 /// What a new project starts with.
@@ -210,7 +211,8 @@ pub(super) const EMPTY_WORLD: &str = r#"{
   "workspace": {},
   "starter_player": {
     "properties": {
-      "StarterCharacter": "assets/prefabs/Character.prefab.json"
+      "StarterCharacter": "assets/prefabs/Character.prefab.json",
+      "CharacterReactions": true
     }
   },
   "lighting": {
@@ -267,7 +269,8 @@ pub(super) const GROUND_WORLD: &str = r#"{
   },
   "starter_player": {
     "properties": {
-      "StarterCharacter": "assets/prefabs/Character.prefab.json"
+      "StarterCharacter": "assets/prefabs/Character.prefab.json",
+      "CharacterReactions": true
     }
   },
   "lighting": {
@@ -295,6 +298,67 @@ pub(super) const GROUND_WORLD: &str = r#"{
   }
 }
 "#;
+
+/// What a new project's world sets on an object of `class` where that
+/// differs from the class's own default: on its services (Lighting's tone
+/// mapping, auto exposure and time of day, StarterPlayer's character) and,
+/// with `in_lighting`, on the sky's objects directly in Lighting (its
+/// Clouds' cover). This is "normal" for those settings, what ↺ in
+/// Properties sets them back to; anything else starts at its class's
+/// default. Every built-in template's Lighting is the same, so the Ground
+/// template's is read.
+pub fn new_project_values(class: ClassName, in_lighting: bool) -> &'static [(&'static str, Value)] {
+    use std::collections::HashMap;
+    use std::sync::OnceLock;
+    type Starts = HashMap<(ClassName, bool), Vec<(&'static str, Value)>>;
+    static STARTS: OnceLock<Starts> = OnceLock::new();
+    let starts = STARTS.get_or_init(|| {
+        let mut starts = Starts::new();
+        let Ok(world) = parse_world(GROUND_WORLD) else {
+            return starts;
+        };
+        let mut note = |id: InstanceId, in_lighting: bool| {
+            let Some(instance) = world.get(id) else {
+                return;
+            };
+            let defaults = instance.class().default_properties();
+            let changed: Vec<(&'static str, Value)> = instance
+                .properties()
+                .filter(|(name, value)| {
+                    !defaults
+                        .iter()
+                        .any(|(default, start)| default == name && start == *value)
+                })
+                .map(|(name, value)| (name, value.clone()))
+                .collect();
+            if !changed.is_empty() {
+                starts
+                    .entry((instance.class(), in_lighting))
+                    .or_insert(changed);
+            }
+        };
+        let root = world.root();
+        for &service in world
+            .get(root)
+            .map(|root| root.children())
+            .unwrap_or_default()
+        {
+            note(service, false);
+        }
+        let lighting = world.lighting();
+        for &child in world
+            .get(lighting)
+            .map(|lighting| lighting.children())
+            .unwrap_or_default()
+        {
+            note(child, true);
+        }
+        starts
+    });
+    starts
+        .get(&(class, in_lighting))
+        .map_or(&[], |values| values.as_slice())
+}
 
 /// Makes a new project called `name` in a new folder inside `parent`, with a
 /// ground plate in its world, and returns the folder: the Ground template
@@ -405,4 +469,63 @@ pub(crate) fn make_project_folder(parent: &Path, name: &str) -> Result<PathBuf, 
     // `create_dir` (not `_all`) fails if the folder is already there.
     fs::create_dir(&folder).map_err(SaveError::new(&folder))?;
     Ok(folder)
+}
+
+#[cfg(test)]
+mod new_project_values_tests {
+    use super::*;
+
+    /// A new project's Lighting and sky start as the templates set them,
+    /// which is what ↺ in Properties sets back to; a Part has nothing of
+    /// its own.
+    #[test]
+    fn new_project_values_are_the_templates_lighting_and_sky() {
+        let lighting = new_project_values(ClassName::Lighting, false);
+        let get = |values: &[(&str, Value)], name: &str| {
+            values
+                .iter()
+                .find(|(had, _)| *had == name)
+                .map(|(_, value)| value.clone())
+        };
+        assert_eq!(get(lighting, "AutoExposure"), Some(Value::Bool(true)));
+        assert_eq!(get(lighting, "ClockTime"), Some(Value::Number(13.4)));
+        let clouds = new_project_values(ClassName::Clouds, true);
+        assert_eq!(get(clouds, "Cover"), Some(Value::Number(0.3)));
+        // A Clouds somewhere else starts at its class's default.
+        assert!(new_project_values(ClassName::Clouds, false).is_empty());
+        assert!(new_project_values(ClassName::Part, false).is_empty());
+        // New projects' characters react to their surroundings; older
+        // projects' (the class's default) don't until it's turned on.
+        let starter = new_project_values(ClassName::StarterPlayer, false);
+        assert_eq!(get(starter, "CharacterReactions"), Some(Value::Bool(true)));
+        for world in [GROUND_WORLD, EMPTY_WORLD] {
+            let world = parse_world(world).unwrap();
+            let starter = world.get(world.starter_player()).unwrap();
+            assert_eq!(
+                starter.property("CharacterReactions"),
+                Some(&Value::Bool(true))
+            );
+        }
+        // Only what differs from the class's defaults.
+        let defaults = ClassName::Lighting.default_properties();
+        for (name, value) in lighting {
+            assert!(
+                !defaults
+                    .iter()
+                    .any(|(had, start)| had == name && start == value),
+                "{name} is the class's default"
+            );
+        }
+        // Every template starts Lighting the same.
+        let ground = parse_world(GROUND_WORLD).unwrap();
+        let empty = parse_world(EMPTY_WORLD).unwrap();
+        let props = |world: &World| {
+            let lighting = world.get(world.lighting()).unwrap();
+            lighting
+                .properties()
+                .map(|(name, value)| (name, value.clone()))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(props(&ground), props(&empty));
+    }
 }

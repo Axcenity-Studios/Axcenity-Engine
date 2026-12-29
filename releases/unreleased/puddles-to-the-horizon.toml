@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "renderer"
+title = "Rain puddles reach the horizon and reflect more softly"
+details = "Puddles faded out between 80 and 150 units from the camera, so seen from high up or zoomed out they ended in a ring round you, or there were none at all. They now reach as far as the wet ground shines, with softer edges far off. Their water is no longer a clean mirror: it ripples a little in the wind and is rougher still where it thins out at the edge, so the sky and what stands beside it reflect softly, strongly only at a low angle, and the dark ground shows through from above."
+features = ["renderer.weather"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

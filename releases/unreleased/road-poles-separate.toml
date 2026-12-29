@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "terrain"
+title = "A road's utility poles can be moved, deleted and added one by one"
+details = "Roads drawn from the Roads panel now stand their utility poles as poles of their own: select one to move, turn, copy or delete it, and its lines follow. Poles pick the same side whichever way the road was drawn (the north side of a road running east to west, the east side of one running north to south, kept through roads joined end to end), with an Other side switch to flip them. They stand only where there is ground, follow the road when it is reshaped (a pole you moved keeps its place beside it), and are deleted with the road in the same undo step. Deleting a pole joins its neighbours across the gap when the span is short enough, and inserting a pole between two splits the line. Older projects keep their poles as they were until a pole setting is changed or Make poles separate is clicked in Properties."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

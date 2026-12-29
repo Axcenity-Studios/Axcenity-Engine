@@ -1,0 +1,79 @@
+{
+  "de": {
+    "Drop to Surface": "Auf Fläche fallen lassen",
+    "Drop what's selected straight down onto the surface below it.": "Lässt die Auswahl senkrecht auf die Fläche darunter fallen.",
+    "Nothing is under {name} to drop it onto.": "Unter {name} ist nichts, worauf es fallen kann.",
+    "Select something to drop.": "Wähle etwas zum Fallenlassen aus.",
+    "Some of the selection has nothing under it to drop onto.": "Unter einem Teil der Auswahl ist nichts, worauf es fallen kann."
+  },
+  "es": {
+    "Drop to Surface": "Soltar sobre la superficie",
+    "Drop what's selected straight down onto the surface below it.": "Deja caer lo seleccionado en vertical sobre la superficie de debajo.",
+    "Nothing is under {name} to drop it onto.": "No hay nada debajo de {name} sobre lo que soltarlo.",
+    "Select something to drop.": "Selecciona algo para soltar.",
+    "Some of the selection has nothing under it to drop onto.": "Parte de la selección no tiene nada debajo sobre lo que soltarla."
+  },
+  "fr": {
+    "Drop to Surface": "Poser sur la surface",
+    "Drop what's selected straight down onto the surface below it.": "Fait tomber la sélection tout droit sur la surface en dessous.",
+    "Nothing is under {name} to drop it onto.": "Il n'y a rien sous {name} où le poser.",
+    "Select something to drop.": "Sélectionnez quelque chose à poser.",
+    "Some of the selection has nothing under it to drop onto.": "Une partie de la sélection n'a rien en dessous où se poser."
+  },
+  "it": {
+    "Drop to Surface": "Appoggia sulla superficie",
+    "Drop what's selected straight down onto the surface below it.": "Fa cadere la selezione dritta sulla superficie sottostante.",
+    "Nothing is under {name} to drop it onto.": "Sotto {name} non c'è niente su cui farlo cadere.",
+    "Select something to drop.": "Seleziona qualcosa da far cadere.",
+    "Some of the selection has nothing under it to drop onto.": "Una parte della selezione non ha niente sotto su cui cadere."
+  },
+  "ja": {
+    "Drop to Surface": "面に落とす",
+    "Drop what's selected straight down onto the surface below it.": "選択したものを真下の面まで落とします。",
+    "Nothing is under {name} to drop it onto.": "{name} の下に落とせる面がありません。",
+    "Select something to drop.": "落とすものを選択してください。",
+    "Some of the selection has nothing under it to drop onto.": "選択の一部は下に落とせる面がありません。"
+  },
+  "ko": {
+    "Drop to Surface": "표면에 떨어뜨리기",
+    "Drop what's selected straight down onto the surface below it.": "선택한 것을 바로 아래 표면으로 떨어뜨립니다.",
+    "Nothing is under {name} to drop it onto.": "{name} 아래에 떨어뜨릴 곳이 없습니다.",
+    "Select something to drop.": "떨어뜨릴 것을 선택하세요.",
+    "Some of the selection has nothing under it to drop onto.": "선택한 것 중 일부는 아래에 떨어뜨릴 곳이 없습니다."
+  },
+  "pl": {
+    "Drop to Surface": "Upuść na powierzchnię",
+    "Drop what's selected straight down onto the surface below it.": "Upuszcza zaznaczenie prosto w dół na powierzchnię pod nim.",
+    "Nothing is under {name} to drop it onto.": "Pod {name} nie ma niczego, na co można to upuścić.",
+    "Select something to drop.": "Zaznacz coś do upuszczenia.",
+    "Some of the selection has nothing under it to drop onto.": "Pod częścią zaznaczenia nie ma niczego, na co można ją upuścić."
+  },
+  "pt-BR": {
+    "Drop to Surface": "Soltar na superfície",
+    "Drop what's selected straight down onto the surface below it.": "Solta o que está selecionado direto para baixo, sobre a superfície embaixo.",
+    "Nothing is under {name} to drop it onto.": "Não há nada embaixo de {name} para soltá-lo.",
+    "Select something to drop.": "Selecione algo para soltar.",
+    "Some of the selection has nothing under it to drop onto.": "Parte da seleção não tem nada embaixo para soltar."
+  },
+  "ru": {
+    "Drop to Surface": "Опустить на поверхность",
+    "Drop what's selected straight down onto the surface below it.": "Опускает выделенное прямо вниз на поверхность под ним.",
+    "Nothing is under {name} to drop it onto.": "Под {name} нет поверхности, на которую можно опустить.",
+    "Select something to drop.": "Выберите, что опустить.",
+    "Some of the selection has nothing under it to drop onto.": "Под частью выделения нет поверхности, на которую можно опустить."
+  },
+  "tr": {
+    "Drop to Surface": "Yüzeye bırak",
+    "Drop what's selected straight down onto the surface below it.": "Seçileni dümdüz aşağıdaki yüzeyin üzerine bırakır.",
+    "Nothing is under {name} to drop it onto.": "{name} altında bırakılacak bir yüzey yok.",
+    "Select something to drop.": "Bırakılacak bir şey seç.",
+    "Some of the selection has nothing under it to drop onto.": "Seçimin bir kısmının altında bırakılacak bir yüzey yok."
+  },
+  "zh-Hans": {
+    "Drop to Surface": "落到表面",
+    "Drop what's selected straight down onto the surface below it.": "把所选对象竖直落到下方的表面上。",
+    "Nothing is under {name} to drop it onto.": "{name} 下方没有可落下的表面。",
+    "Select something to drop.": "请选择要落下的对象。",
+    "Some of the selection has nothing under it to drop onto.": "所选对象中有一部分下方没有可落下的表面。"
+  }
+}

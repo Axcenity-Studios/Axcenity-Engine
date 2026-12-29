@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "editor"
+title = "Floor plan railings built like a real porch railing"
+details = "Railings on floor plans, stairs, landings, ramps and round stairwells are now built as a porch or deck railing is: a shaped cap rail instead of a round pole, a bottom rail held off the floor with a block under long runs, balusters spaced evenly between the posts with gaps under 100 mm, and posts with a base trim and a bevelled cap. Edges are slightly rounded, the wood grain runs along every piece, and each piece's tone is a little different. Stair and ramp end posts now stand wholly on the floor, the top step or the landing instead of hanging past the edge. New railings space their balusters 0.39 units apart; saved railings keep their spacing."
+features = ["editor.floor-plans"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

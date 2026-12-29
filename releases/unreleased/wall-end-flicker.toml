@@ -1,0 +1,6 @@
+category = "fix"
+subsystem = "editor"
+title = "Wall ends and corners no longer flicker"
+details = "Brick, siding and room finishes on floor plan walls no longer flicker against the wall's own end where it shows: above a lower wall at a corner, where a wall carries on thinner, or beside a wall with no finish. A wall that carries on straight at another thickness now gets its own outside finish, window and door frames no longer flicker at their bottom corners, and a wall thicker or thinner than the plan's now gets its inside finish, with floors and ceilings meeting its face."
+features = ["editor.floor-plans"]
+prs = []

@@ -9,14 +9,19 @@ use axcenity_locale::tr;
 /// between each). The one picked is noted in `chosen`. Off during Play.
 pub(super) fn insert_menu(
     ui: &mut egui::Ui,
-    (icon, label): (&str, &str),
+    (icon, label, picture): (&str, &str, fn(&egui::Painter, egui::Rect)),
     hover: &str,
     sections: &[&[Insertable]],
     playing: bool,
     chosen: &mut Option<Insertable>,
 ) {
     let button = ui
-        .add_enabled(!playing, RibbonButton::new(icon, tr(label)).dropdown())
+        .add_enabled(
+            !playing,
+            RibbonButton::new(icon, tr(label))
+                .picture(picture)
+                .dropdown(),
+        )
         .on_hover_text(hover)
         .on_disabled_hover_text(tr("Press Stop to edit."));
     egui::Popup::menu(&button).show(|ui| {

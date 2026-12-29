@@ -165,14 +165,93 @@ BARKS = [
     # normal strength: the scans' normals are shallow for bark seen close)
     ("Bark001", "bark_oak", (92, 86, 78), (0.72, 0.95), 0.75, 2.2),
     ("Bark014", "bark_pine", (96, 70, 54), (0.7, 0.95), 0.9, 2.0),
-    ("Bark013", "bark_birch", (182, 178, 168), (0.55, 0.85), 0.25, 1.6),
+    # (the birch near white, as in soft light: grey, it read as wood
+    # grain beside the reference, 2026-12-29)
+    ("Bark013", "bark_birch", (208, 205, 196), (0.55, 0.85), 0.2, 1.6),
     ("Bark016", "bark_mossy", (78, 80, 58), (0.75, 0.98), 0.85, 2.0),
     ("Bark003", "bark_smooth", (120, 112, 98), (0.6, 0.85), 0.6, 1.0),
 ]
+# Each bark's once-a-copy features evened out in all three maps
+# (`scripts/tile_evening.py`): (width in texels, share of broad light and
+# dark kept, how far the detail's contrast is drawn to its average).
+# Tiled up a trunk, the scans' darker patches and, on the smooth bark, its
+# few broad curved ridges came back in every copy (2026-12-26). The oak's
+# deep fissures keep more of their contrast, and every bark's darkest
+# twentieth (its deepest cracks) keeps its own colour (BARK_CRACKS):
+# evened, they turned a hazy grey.
+BARK_CRACKS = 0.05
+BARK_EVEN = {
+    "bark_oak": (64.0, 0.35, 0.3),
+    "bark_pine": (64.0, 0.35, 0.5),
+    "bark_birch": (64.0, 0.35, 0.5),
+    "bark_mossy": (64.0, 0.35, 0.5),
+    "bark_smooth": (24.0, 0.25, 0.8),
+}
 
 
-def bake_bark(root: Path):
+def birch_marks(color, normal, ao):
+    """A silver birch's dark marks on its white bark: short horizontal
+    dashes (lenticels), a few cm long, and a few bigger, ragged dark
+    patches, drawn across the picture's width (round the trunk) and
+    wrapped at its edges so it still tiles."""
+    h, w = color.shape[:2]
+    rng = np.random.default_rng(13)
+    dark = np.zeros((h, w), np.float32)
+    yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
+
+    def blot(cx, cy, rx, ry, strength, rough_edge):
+        # Its box, wrapped: distances measured the short way round.
+        dx = (xx - cx + w / 2) % w - w / 2
+        dy = (yy - cy + h / 2) % h - h / 2
+        box = (np.abs(dx) < rx * 1.6) & (np.abs(dy) < ry * 1.6)
+        d = np.sqrt((dx[box] / rx) ** 2 + (dy[box] / ry) ** 2)
+        edge = 1 + rough_edge * (rng.random(d.shape) - 0.5)
+        v = np.clip((edge - d) * 8, 0, 1) * strength
+        dark[box] = np.maximum(dark[box], v)
+
+    # (the picture covers about 0.9 m round the trunk and 1.75 m along it)
+    for _ in range(55):
+        blot(rng.uniform(0, w), rng.uniform(0, h), rng.uniform(30, 140),
+             rng.uniform(5, 13), rng.uniform(0.8, 1.0), 0.5)
+    for _ in range(7):
+        cx, cy = rng.uniform(0, w), rng.uniform(0, h)
+        rx, ry = rng.uniform(90, 220), rng.uniform(25, 60)
+        for _ in range(9):
+            blot(cx + rng.normal(0, rx * 0.5), cy + rng.normal(0, ry * 0.5),
+                 rx * rng.uniform(0.25, 0.6), ry * rng.uniform(0.3, 0.8), rng.uniform(0.85, 1.0), 0.8)
+    # Where twigs were shed: black diamonds and eyes, wider than tall,
+    # their points round the trunk (2026-12-29 review).
+    for _ in range(5):
+        cx, cy = rng.uniform(0, w), rng.uniform(0, h)
+        rx, ry = rng.uniform(90, 170), rng.uniform(35, 70)
+        dx = (xx - cx + w / 2) % w - w / 2
+        dy = (yy - cy + h / 2) % h - h / 2
+        d = np.abs(dx) / rx + (dy / ry) ** 2
+        rim = np.clip((1 - d) * 6, 0, 1)
+        # (an eye: a paler middle inside its dark rim)
+        eye = np.clip((0.35 - d) * 6, 0, 1) * rng.uniform(0.0, 0.5)
+        dark = np.maximum(dark, rim - eye)
+    dark = blur(dark, 2)
+    # Near black, a little warm: sRGB about 40, 36, 32.
+    ink = srgb8((40, 36, 32))
+    color = color * (1 - dark[..., None]) + ink * dark[..., None]
+    # The marks are rough cracks, sunk a little into the paper.
+    ao = ao * (1 - 0.3 * dark)
+    gy, gx = np.gradient(dark)
+    n = normal * 2 - 1
+    n[..., 0] -= gx * 6
+    n[..., 1] += gy * 6
+    n /= np.maximum(np.linalg.norm(n, axis=-1, keepdims=True), 1e-5)
+    return color, n * 0.5 + 0.5, ao
+
+
+def bake_bark(root: Path, only=None):
+    sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "scripts"))
+    import tile_evening
+
     for name, stem, target, rough, saturation, strength in BARKS:
+        if only and stem not in only:
+            continue
         folder = find_set(root, name)
         prefix = folder / f"{name}_4K-JPG_"
         color = to_linear(load(Path(f"{prefix}Color.jpg"), "RGB"))
@@ -207,8 +286,17 @@ def bake_bark(root: Path):
         r = lo + (hi - lo) * (roughness - roughness.min()) / max(np.ptp(roughness), 1e-4)
         # Deep cracks are rougher still (and darker, above).
         r = np.clip(r + (1 - ao) * 0.1, 0, 1)
+        sigma, keep, power = BARK_EVEN[stem]
+        color = tile_evening.even_color(to_srgb(color), sigma, keep, power, BARK_CRACKS)
+        normal = tile_evening.even_normal(normal, sigma, keep, power)
+        ao = tile_evening.even_channel(ao, sigma, keep, power)
+        if stem == "bark_birch":
+            # After the evening, which would draw the marks' contrast
+            # toward the bark's average.
+            linear, normal, ao = birch_marks(to_linear(color), normal, ao)
+            color = to_srgb(linear)
         orm = np.stack([ao, r, np.zeros_like(r)], -1)
-        save_rgb(OUT / f"{stem}_color.jpg", to_srgb(color), 90)
+        save_rgb(OUT / f"{stem}_color.jpg", color, 90)
         save_rgb(OUT / f"{stem}_normal.jpg", normal, 92)
         save_rgb(OUT / f"{stem}_orm.jpg", orm, 88)
 
@@ -487,13 +575,14 @@ def flatten_scan(leaves: list[Leaf], saturation: float):
 
 
 def broad_spray(canvas: Canvas, leaves, rng, target, *, count, leaf_len, width_scale=1.0,
-                angle=(35, 65), droop=0.0, stem_color=(0.06, 0.045, 0.025), side_shoots=1):
+                angle=(35, 65), droop=0.0, stem_color=(0.06, 0.045, 0.025), side_shoots=1,
+                stalk_len=(0.08, 0.16), stem_len=0.82):
     """A twig with `count` alternate leaves (each about `leaf_len` of the
     cell's height) and a few side shoots: a broadleaf's spray."""
     w, h = canvas.w, canvas.h
     base = np.array([w * 0.5, h - 2 * SUPER], np.float32)
     lean = rng.normal(0, 0.12)
-    stem = curve(base, rotate(np.array([0, -1.0]), lean), h * 0.82, rng.normal(0, 0.35) + droop, 24, rng)
+    stem = curve(base, rotate(np.array([0, -1.0]), lean), h * stem_len, rng.normal(0, 0.35) + droop, 24, rng)
     stem_w = np.linspace(7.0, 2.0, len(stem)) * SUPER
     shoots = [(stem, stem_w, count)]
     for k in range(side_shoots):
@@ -521,7 +610,7 @@ def broad_spray(canvas: Canvas, leaves, rng, target, *, count, leaf_len, width_s
             size = leaf_len * h * (0.65 + 0.45 * math.sin(math.pi * min(t * 1.1, 1.0))) * rng.uniform(0.85, 1.12)
             if pts is not stem:
                 size *= 0.8
-            stalk = size * rng.uniform(0.08, 0.16)
+            stalk = size * rng.uniform(*stalk_len)
             pieces.append((rng.uniform(), p, ld, size, stalk, side))
     pieces.sort(key=lambda x: x[0])
     for depth, p, ld, size, stalk, side in pieces:
@@ -571,83 +660,219 @@ def needle(canvas: Canvas, start, direction, length, width, color, tip_color, rn
                    col * (1 - f * 0.5) + tip * f * 0.5, rough=0.45)
 
 
-def pine_spray(canvas: Canvas, rng, target):
-    """A pine twig's tip: a bare stalk ending in a brush of long needles in
-    pairs, angled forward."""
+def unit3(v):
+    v = np.asarray(v, np.float64)
+    return v / max(np.linalg.norm(v), 1e-9)
+
+
+def curved_needle(canvas: Canvas, start, mid, end, width, color, tip_color, taper=0.35):
+    """One needle through three points on the card, tapering by `taper` of
+    its width, its tip lighter."""
+    pts = [start, (start + mid) / 2, mid, (mid + end) / 2, end]
+    for i in range(4):
+        f = (i + 0.5) / 4
+        draw_stalk(canvas, [pts[i], pts[i + 1]],
+                   [width * (1 - taper * i / 4), width * (1 - taper * (i + 1) / 4)],
+                   color * (1 - f * 0.5) + tip_color * f * 0.5, rough=0.45)
+
+
+def pine_shoots(canvas: Canvas, rng, target, *, sides, needle_len, width, every, clumping):
+    """Scots pine shoots built in 3D and seen from the side: a shoot from the
+    card's foot with `sides` side shoots from a node part way up, each set
+    all round with short needles pointing forward, a denser tuft at its tip;
+    `clumping` is the share of needle pairs followed by a gap.
+    The needles are `needle_len` of the main shoot: on a card about 40 cm
+    high, 6 to 7 cm, as a Scots pine's are. Each shoot is a narrow bottle
+    brush, so the card stays spiky in the smaller copies drawn farther
+    away, where a wide fan of needles melted into a solid, leaf-shaped blob
+    (2026-12-25 engine checks)."""
+    w, h = canvas.w, canvas.h
+
+    def shoot(start, direction, length, steps=10):
+        pts = [np.asarray(start, np.float64)]
+        d = unit3(direction)
+        bend = unit3(np.cross(d, rng.normal(size=3))) * rng.normal(0, 0.025)
+        for _ in range(steps):
+            d = unit3(d + bend + [0, 0.02, 0])
+            pts.append(pts[-1] + d * length / steps)
+        return np.array(pts)
+
+    def around(axis, tilt, azimuth):
+        u = unit3(np.cross(axis, [0, 0, 1] + rng.normal(0, 0.1, 3)))
+        v = np.cross(axis, u)
+        return axis * math.cos(tilt) + (u * math.cos(azimuth) + v * math.sin(azimuth)) * math.sin(tilt)
+
+    main = shoot([0, 0, 0], [rng.normal(0, 0.1), 1, rng.normal(0, 0.1)], 1.0)
+    # (points, needle scale, bare share at its foot)
+    shoots = [(main, 1.0, 0.15)]
+    node = float(rng.uniform(0.35, 0.5))
+    k = int(node * (len(main) - 1))
+    axis = unit3(main[k + 1] - main[k])
+    first = rng.uniform(0, 2 * math.pi)
+    for i in range(sides):
+        azimuth = first + 2 * math.pi * i / sides + rng.normal(0, 0.4)
+        d = around(axis, math.radians(rng.uniform(32, 50)), azimuth) * [1.2, 1, 1]
+        shoots.append((shoot(main[k], d, rng.uniform(0.6, 0.9) * (1 - node)), 0.85, 0.1))
+    needles = []
+    for pts, scale, bare in shoots:
+        seg = np.linalg.norm(np.diff(pts, axis=0), axis=1)
+        total = seg.sum()
+        cum = np.concatenate([[0], np.cumsum(seg)])
+        s = bare * total
+        while s < total:
+            i = min(int(np.searchsorted(cum, s)) - 1, len(seg) - 1)
+            q = pts[i] + (pts[i + 1] - pts[i]) * (s - cum[i]) / max(seg[i], 1e-9)
+            a = unit3(pts[i + 1] - pts[i])
+            along = s / total
+            for _ in range(2):
+                d = around(a, math.radians(rng.uniform(20, 70) * (1 - 0.4 * along ** 3)),
+                           rng.uniform(0, 2 * math.pi))
+                length = needle_len * scale * rng.uniform(0.8, 1.15) * (0.75 + 0.25 * min(1, along * 3))
+                bend = unit3(np.cross(d, [0, 0, 1]) + 1e-6) * rng.normal(0, 0.05)
+                needles.append((q, q + d * length * 0.5 + bend * length, q + d * length + bend * length * 0.6))
+            s += every * rng.uniform(0.7, 1.3)
+            # In clumps with gaps between: a far copy's blurred picture
+            # keeps a ragged, toothed edge instead of a smooth blade.
+            if rng.uniform() < clumping:
+                s += every * rng.uniform(3.0, 6.0)
+        tip, a = pts[-1], unit3(pts[-1] - pts[-2])
+        for _ in range(int(rng.integers(10, 16))):
+            d = around(a, math.radians(rng.uniform(8, 38)), rng.uniform(0, 2 * math.pi))
+            length = needle_len * scale * rng.uniform(0.6, 0.9)
+            needles.append((tip - a * 0.01, tip + d * length * 0.5, tip + d * length))
+    # Filling the card: the foot at the bottom middle, y down.
+    every_point = np.array([q for n in needles for q in n] + [q for pts, *_ in shoots for q in pts])
+    fill = min((h - 6) / max(every_point[:, 1].max(), 1e-6),
+               (w * 0.5 - 4) / max(np.abs(every_point[:, 0]).max(), 1e-6))
+
+    def px(q):
+        return np.array([w * 0.5 + q[0] * fill, h - 2 - q[1] * fill], np.float32)
+
+    for pts, *_ in shoots:
+        draw_stalk(canvas, [px(q) for q in pts], np.linspace(1.6, 0.8, len(pts)) * width * h / 2600,
+                   (0.11, 0.08, 0.04))
+    green = np.asarray(target, np.float32)
+    zs = np.array([n[2][2] for n in needles])
+    lo, hi = zs.min(), zs.max()
+    # Far to near, the far ones darker; each needle dark where it leaves
+    # its shoot and light at its tip, so a tuft is dark inside with light
+    # tips, as the photographs' (smooth, even needles read as a leaf).
+    # And darker toward the card's foot, inside the crown, lighter toward
+    # its tufted tips: a shade big enough to last into the far copies'
+    # blurred pictures, where single needles are gone.
+    top = max(max(n[2][1] for n in needles), 1e-6)
+    for idx in np.argsort(zs):
+        start, mid, end = needles[idx]
+        v = rng.uniform(0.8, 1.15) * (0.35 + 0.65 * (zs[idx] - lo) / max(hi - lo, 1e-6))
+        v *= 0.45 + 1.0 * min(max(end[1] / top, 0.0), 1.0) ** 1.3
+        curved_needle(canvas, px(start), px(mid), px(end), h / 2600 * width * rng.uniform(0.85, 1.15),
+                      green * v * 0.3, green * v * np.array([2.6, 2.6, 1.7]))
+
+
+def long_pine_needles(canvas: Canvas, rng, target, *, fascicles, per, needle_len, width, splay, shoot,
+                      tilt=(25, 60), taper=0.35, tip_needles=(8, 12)):
+    """A white pine's shoot seen from the side: a straight shoot from the
+    card's foot (`shoot` of the card) set with `fascicles` bundles of `per`
+    long, straight, thin needles (`needle_len` of the card), each bundle
+    leaving at `tilt` degrees and its needles splayed `splay` degrees, and a
+    tuft of `tip_needles` at its tip; each needle narrows by `taper`.
+    Single needles with sky between them right down to the shoot: in the
+    smaller copies drawn farther away, where leaf coverage keeps the card's
+    share (shader.wgsl `leaf_cutoff`), they thin to separate one-pixel
+    lines, where the bottle brush's close-set needles melted into blunt
+    fingers that read as oak or fern leaves (2026-12-26 review)."""
+    w, h = canvas.w, canvas.h
+
+    def around(axis, tilt, azimuth):
+        u = unit3(np.cross(axis, [0, 0, 1] + rng.normal(0, 0.1, 3)))
+        v = np.cross(axis, u)
+        return axis * math.cos(tilt) + (u * math.cos(azimuth) + v * math.sin(azimuth)) * math.sin(tilt)
+
+    axis = unit3([rng.normal(0, 0.08), 1, rng.normal(0, 0.08)])
+    pts = [axis * shoot * t for t in np.linspace(0, 1, 8)]
+    needles = []
+    for f in range(fascicles):
+        along = 0.3 + 0.7 * (f + rng.uniform(0, 1)) / fascicles
+        base = axis * shoot * along
+        # Lower bundles splay wider, those near the tip point forward.
+        tilt_here = math.radians(rng.uniform(*tilt) * (1 - 0.55 * along**2))
+        d = around(axis, tilt_here, rng.uniform(0, 2 * math.pi))
+        length = needle_len * rng.uniform(0.85, 1.1)
+        for _ in range(per):
+            n = unit3(d + rng.normal(0, math.radians(splay), 3))
+            sag = np.array([0, -1, 0]) * rng.uniform(0.0, 0.06)
+            needles.append((base, base + n * length * 0.5 + sag * length * 0.3, base + n * length + sag * length))
+    tip = pts[-1]
+    for _ in range(int(rng.integers(*tip_needles))):
+        n = around(axis, math.radians(rng.uniform(3, 22)), rng.uniform(0, 2 * math.pi))
+        length = needle_len * rng.uniform(0.6, 0.9)
+        needles.append((tip, tip + n * length * 0.5, tip + n * length))
+    every_point = np.array([q for n in needles for q in n] + pts)
+    fill = min((h - 6) / max(every_point[:, 1].max(), 1e-6),
+               (w * 0.5 - 4) / max(np.abs(every_point[:, 0]).max(), 1e-6))
+
+    def px(q):
+        return np.array([w * 0.5 + q[0] * fill, h - 2 - q[1] * fill], np.float32)
+
+    draw_stalk(canvas, [px(q) for q in pts], np.linspace(1.6, 0.9, len(pts)) * width * h / 2600,
+               (0.11, 0.08, 0.04))
+    green = np.asarray(target, np.float32)
+    zs = np.array([n[2][2] for n in needles])
+    lo, hi = zs.min(), zs.max()
+    # Far to near, the far ones darker; each dark where it leaves the shoot
+    # and light at its tip.
+    for idx in np.argsort(zs):
+        start, mid, end = needles[idx]
+        v = rng.uniform(0.85, 1.15) * (0.45 + 0.55 * (zs[idx] - lo) / max(hi - lo, 1e-6))
+        curved_needle(canvas, px(start), px(mid), px(end), h / 2600 * width * rng.uniform(0.85, 1.15),
+                      green * v * 0.35, green * v * np.array([2.4, 2.4, 1.5]), taper)
+
+
+def spruce_shoots(canvas: Canvas, rng, target, *, sides, needle_len):
+    """A spruce shoot seen from above: a straight leading shoot from the
+    card's foot and `sides` straight side shoots leaving it part way up, to
+    either side in turn, each a narrow bottle brush of short stiff needles
+    pointing forward (`needle_len` of the card's height), with sky between
+    them, the last fifth this year's lighter growth. Straight fingers keep
+    reading as needles from far off, where a branching spray read as a
+    round, leafy clump (2026-12-25 review)."""
     w, h = canvas.w, canvas.h
     base = np.array([w * 0.5, h - 2 * SUPER], np.float32)
-    stem = curve(base, rotate(np.array([0, -1.0]), rng.normal(0, 0.1)), h * 0.72, rng.normal(0, 0.25), 20, rng)
-    draw_stalk(canvas, stem, np.linspace(9.0, 4.0, len(stem)) * SUPER, (0.07, 0.05, 0.03))
+    up = rotate(np.array([0, -1.0]), rng.normal(0, 0.05))
+    main_len = h * 0.92
+    shoots = [(base, up, main_len, 1.0)]
+    first = int(rng.integers(0, 2))
+    for k in range(sides):
+        t = 0.2 + 0.5 * (k + rng.uniform(0.2, 0.8)) / sides
+        side = 1 if (k + first) % 2 else -1
+        p = base + up * main_len * t
+        d = rotate(up, side * math.radians(rng.uniform(24, 34)))
+        shoots.append((p, d, main_len * (1 - t) * rng.uniform(0.75, 0.9), 0.85))
     green = np.array(target, np.float32)
-    count = 320
+    for p, d, length, scale in shoots:
+        draw_stalk(canvas, [p, p + d * length], [3.0 * SUPER * scale, 1.2 * SUPER], (0.09, 0.06, 0.035))
     items = []
-    for i in range(count):
-        t = 0.3 + 0.7 * (i / count) ** 0.8
-        p, d = along_polyline(stem, min(t, 1.0))
-        side = rng.choice([-1, 1])
-        ang = side * math.radians(rng.uniform(18, 60) * (1.1 - 0.5 * t))
-        nd = rotate(d, ang)
-        length = h * rng.uniform(0.22, 0.32) * (0.75 + 0.25 * t)
-        items.append((rng.uniform(), p, nd, length))
-    items.sort(key=lambda x: x[0])
-    for depth, p, nd, length in items:
-        v = rng.uniform(0.7, 1.15) * (0.75 + 0.25 * depth)
-        needle(canvas, p, nd, length * math.cos(rng.uniform(0, 0.8)), rng.uniform(3.2, 4.4) * SUPER,
-               green * v, green * v * np.array([1.5, 1.4, 0.9]), rng)
-    # A few at the very tip, pointing on.
-    p, d = along_polyline(stem, 1.0)
-    for _ in range(24):
-        nd = rotate(d, rng.normal(0, 0.35))
-        needle(canvas, p, nd, h * rng.uniform(0.14, 0.24), 3.6 * SUPER, green, green * 1.4, rng)
-
-
-def spruce_spray(canvas: Canvas, rng, target):
-    """A spruce or fir spray: a flat, branching twig densely set with short
-    needles to both sides, pointing a little forward."""
-    w, h = canvas.w, canvas.h
-    base = np.array([w * 0.5, h - 2 * SUPER], np.float32)
-    stem = curve(base, rotate(np.array([0, -1.0]), rng.normal(0, 0.1)), h * 0.9, rng.normal(0, 0.25), 24, rng)
-    shoots = [(stem, np.linspace(6.0, 2.5, len(stem)) * SUPER, 1.0)]
-    n_side = rng.integers(5, 8)
-    for k in range(n_side):
-        t = 0.15 + 0.75 * k / n_side
-        p, d = along_polyline(stem, t)
-        side = 1 if k % 2 else -1
-        sd = rotate(d, side * math.radians(rng.uniform(40, 60)))
-        length = w * rng.uniform(0.35, 0.48) * (1.1 - 0.5 * t)
-        pts = curve(p, sd, length, -side * rng.uniform(0.05, 0.3), 10, rng)
-        shoots.append((pts, np.linspace(3.5, 1.5, len(pts)) * SUPER, 0.75))
-        # Its own side shoots, shorter.
-        for j in range(rng.integers(1, 4)):
-            q, qd = along_polyline(pts, rng.uniform(0.3, 0.75))
-            s2 = 1 if j % 2 else -1
-            more = curve(q, rotate(qd, s2 * math.radians(rng.uniform(35, 55))), length * rng.uniform(0.3, 0.45),
-                         0.0, 6, rng)
-            shoots.append((more, np.linspace(2.2, 1.2, len(more)) * SUPER, 0.6))
-    green = np.array(target, np.float32)
-    for pts, widths, scale in shoots:
-        draw_stalk(canvas, pts, widths, (0.09, 0.06, 0.035))
-    for pts, widths, scale in shoots:
-        total = np.linalg.norm(np.diff(pts, axis=0), axis=1).sum()
-        count = int(total / (1.6 * SUPER))
-        items = []
-        for i in range(count):
-            t = i / count
-            p, d = along_polyline(pts, t)
+    for p, d, length, scale in shoots:
+        n = int(length / (1.1 * SUPER))
+        for i in range(n):
+            t = (i + rng.uniform()) / n
+            q = p + d * length * t
+            nl = h * needle_len * scale * rng.uniform(0.75, 1.15) * (1.0 - 0.35 * t)
             for side in (-1, 1):
-                ang = side * math.radians(rng.uniform(30, 80))
-                nd = rotate(d, ang)
-                length = h * 0.05 * scale * rng.uniform(0.6, 1.25) * (1.0 - 0.3 * t)
-                items.append((rng.uniform(), p, nd, length))
-            if rng.uniform() < 0.5:
-                # One seen end on, pointing up out of the spray: short.
-                nd = rotate(d, rng.normal(0, 0.6))
-                items.append((rng.uniform() + 1.0, p, nd, h * 0.015))
-        items.sort(key=lambda x: x[0])
-        for depth, p, nd, length in items:
-            v = rng.uniform(0.7, 1.15) * (0.8 + 0.2 * min(depth, 1.0))
-            needle(canvas, p, nd, length, rng.uniform(2.6, 3.4) * SUPER, green * v,
-                   green * v * np.array([1.2, 1.3, 1.15]), rng)
+                angle = side * math.radians(rng.uniform(35, 60))
+                items.append((rng.uniform(), q, rotate(d, angle), nl, t))
+            # Needles on the top of the shoot, foreshortened.
+            items.append((rng.uniform() + 1.0, q, rotate(d, rng.normal(0, 0.35)), nl * 0.45, t))
+        # A bud tuft at the tip.
+        tip = p + d * length
+        for _ in range(6):
+            items.append((rng.uniform() + 1.0, tip, rotate(d, rng.normal(0, 0.5)), h * 0.025, 1.0))
+    items.sort(key=lambda x: x[0])
+    for depth, q, nd, nl, t in items:
+        v = rng.uniform(0.75, 1.15) * (0.85 + 0.15 * min(depth, 1.0))
+        young = 1.0 + np.clip((t - 0.78) / 0.15, 0.0, 1.0) * np.array([0.6, 0.6, 0.45], np.float32)
+        needle(canvas, q, nd, nl, rng.uniform(2.4, 3.0) * SUPER, green * v * young,
+               green * v * young * np.array([1.2, 1.25, 1.2]), rng)
 
 
 def fit(canvas: Canvas, cw: int, ch: int) -> Canvas:
@@ -710,7 +935,7 @@ def finish(canvases, roughness_range):
     return color, normal * 0.5 + 0.5, orm, alpha
 
 
-def write_atlas(stem: str, canvases, roughness_range, paint=False):
+def write_atlas(stem: str, canvases, roughness_range, paint=False, paint_mean=0.88):
     color, normal, orm, alpha = finish(canvases, roughness_range)
     # Hard-ish alpha for the cut-out test, its edge kept soft for mips.
     alpha = np.clip((alpha - 0.5) * 2.5 + 0.5, 0, 1)
@@ -721,7 +946,9 @@ def write_atlas(stem: str, canvases, roughness_range, paint=False):
     print("   average sRGB", (to_srgb(mean) * 255).round().astype(int))
     if paint:
         lum = luminance(color)
-        lum = lum / max(lum[alpha > 0.5].mean(), 1e-5) * 0.88
+        # Its average `paint_mean` of the colour it is painted: lower
+        # leaves room above for light tips, which would clip at white.
+        lum = lum / max(lum[alpha > 0.5].mean(), 1e-5) * paint_mean
         grey = to_srgb(np.repeat(np.clip(lum, 0, 1)[..., None], 3, -1) * 1.0)
         # The grey is a linear share: written as sRGB of it, as the colour
         # maps are read as sRGB.
@@ -747,6 +974,8 @@ LIGHT = srgb8((92, 106, 44))
 WILLOW = srgb8((92, 104, 62))
 PINE = srgb8((72, 86, 46))
 SPRUCE = srgb8((54, 72, 50))
+# A maple's deeper, cooler green.
+MAPLE = srgb8((70, 92, 38))
 
 
 def bake_leaves(root: Path):
@@ -781,6 +1010,7 @@ def bake_leaves(root: Path):
         "leaves_willow_sprays",
         cells(broad_cell(WILLOW, pick=narrow, count=16, leaf_len=0.2, angle=(15, 35), droop=0.2, side_shoots=0), 26),
         (0.45, 0.65),
+        paint=True,
     )
 
     grid16 = [
@@ -804,9 +1034,42 @@ def bake_leaves(root: Path):
 
 
 def bake_needles():
-    write_atlas("needles_pine", cells(lambda c, rng, i: pine_spray(c, rng, PINE), 40), (0.3, 0.55))
-    write_atlas("needles_spruce", cells(lambda c, rng, i: spruce_spray(c, rng, SPRUCE), 41), (0.35, 0.6),
-                paint=True)
+    # Top row a shoot with two or three side shoots, bottom row with one.
+    def pine(c, rng, i):
+        sides = int(rng.integers(3, 5)) if i < COLUMNS else 2
+        pine_shoots(c, rng, PINE, sides=sides, needle_len=0.15, width=9, every=0.0026, clumping=0.3)
+    write_atlas("needles_pine", cells(pine, 40), (0.3, 0.55), paint=True, paint_mean=0.6)
+    # A longer shoot with fewer, wider-set bundles of three: 24 m off,
+    # where the card is about 30 pixels tall (level 5 of its picture), the
+    # old 18 close bundles converged into a solid wedge, and many wedges
+    # into a pad with lobed edges; these keep a spiky shoot with fine tips.
+    def long_pine(c, rng, i):
+        long_pine_needles(c, rng, PINE, fascicles=16, per=3, needle_len=0.4, width=12, splay=14.0, shoot=0.6,
+                          tilt=(35, 75), taper=0.15, tip_needles=(5, 7))
+    write_atlas("needles_pine_long", cells(long_pine, 42), (0.3, 0.55), paint=True, paint_mean=0.6)
+    def spruce(c, rng, i):
+        spruce_shoots(c, rng, SPRUCE, sides=int(rng.integers(3, 5)), needle_len=0.058)
+    write_atlas("needles_spruce", cells(spruce, 41), (0.35, 0.6), paint=True)
+
+
+def bake_maple(root: Path):
+    """Maple sprays: a few big five-lobed leaves on long stalks near a
+    short twig's end, so the lobes still read 10 m off (LeafSet027's
+    scans, autumn-coloured, are taken to grey and painted summer green)."""
+    grid = [
+        (c / 3, r / 3, (c + 1) / 3, (r + 1) / 3) for r in range(3) for c in range(3)
+    ]
+    maple = cut_leaves(find_set(root, "LeafSet027"), "LeafSet027", grid, stem_right=False)
+    # Red and yellow patches would stay in the paint as blotches: keep
+    # only a little of each scan's own colour.
+    flatten_scan(maple, 0.15)
+    print(len(maple), "maple leaves")
+
+    def maple_cell(c, rng, i):
+        broad_spray(c, maple, rng, MAPLE, count=int(rng.integers(7, 10)), leaf_len=0.27,
+                    angle=(15, 38), side_shoots=0, stalk_len=(0.15, 0.3), stem_len=0.72)
+
+    write_atlas("leaves_maple_sprays", cells(maple_cell, 27), (0.4, 0.62), paint=True)
 
 
 def main():
@@ -816,8 +1079,13 @@ def main():
     only = set(sys.argv[2:])
     if not only or "bark" in only:
         bake_bark(root)
+    elif any(o.startswith("bark_") for o in only):
+        # One bark alone: `bark_birch`.
+        bake_bark(root, only)
     if not only or "leaves" in only:
         bake_leaves(root)
+    if not only or "maple" in only:
+        bake_maple(root)
     if "needles" in only:
         bake_needles()
 

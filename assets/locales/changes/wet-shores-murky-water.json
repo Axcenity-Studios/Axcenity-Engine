@@ -1,0 +1,123 @@
+{
+  "de": {
+    "How far above the terrain's water this ground stays wet: darker toward the water, then shiny wet mud at the waterline, with an uneven edge. Needs water on the terrain; at 0 it's wet only at the water's edge.": "Wie weit über dem Wasser des Terrains dieser Boden nass bleibt: zum Wasser hin dunkler, an der Wasserlinie glänzender nasser Schlamm, mit unregelmäßigem Rand. Braucht Wasser auf dem Terrain; bei 0 ist er nur am Wasserrand nass.",
+    "How much silt, clay or algae the water holds: it clouds sooner and takes the silt color. 0 is clear; 0.2 a muddy river; 1 thick mud.": "Wie viel Schlick, Ton oder Algen das Wasser mitführt: Es trübt früher ein und nimmt die Schwebstofffarbe an. 0 ist klar, 0,2 ein schlammiger Fluss, 1 dicker Schlamm.",
+    "How much what's under the water takes on the water's color as it gets deeper: amber in peat water, cyan in the sea. 0 only darkens it.": "Wie sehr das, was unter Wasser liegt, mit der Tiefe die Farbe des Wassers annimmt: bernsteinfarben in Moorwasser, türkis im Meer. 0 dunkelt es nur ab.",
+    "Silt Color": "Schwebstofffarbe",
+    "Silt color": "Schwebstofffarbe",
+    "Small rings now and then on calm water: insects landing, bubbles rising, drips from plants. 0 for none.": "Ab und zu kleine Ringe auf ruhigem Wasser: landende Insekten, aufsteigende Blasen, Tropfen von Pflanzen. 0 für keine.",
+    "The color of what the water holds (silt, clay or algae), which Turbidity shows.": "Die Farbe dessen, was das Wasser mitführt (Schlick, Ton oder Algen), die Trübung zeigt.",
+    "Turbidity": "Trübung",
+    "Under water": "Unter Wasser"
+  },
+  "es": {
+    "How far above the terrain's water this ground stays wet: darker toward the water, then shiny wet mud at the waterline, with an uneven edge. Needs water on the terrain; at 0 it's wet only at the water's edge.": "Hasta qué altura sobre el agua del terreno sigue mojado este suelo: más oscuro hacia el agua y barro mojado y brillante en la orilla, con un borde irregular. Necesita agua en el terreno; con 0 solo está mojado en la orilla del agua.",
+    "How much silt, clay or algae the water holds: it clouds sooner and takes the silt color. 0 is clear; 0.2 a muddy river; 1 thick mud.": "Cuánto limo, arcilla o algas lleva el agua: se enturbia antes y toma el color del limo. 0 es clara; 0,2 un río fangoso; 1 barro espeso.",
+    "How much what's under the water takes on the water's color as it gets deeper: amber in peat water, cyan in the sea. 0 only darkens it.": "Cuánto toma lo que hay bajo el agua el color del agua al hacerse más profunda: ámbar en aguas de turbera, cian en el mar. 0 solo lo oscurece.",
+    "Silt Color": "Color del limo",
+    "Silt color": "Color del limo",
+    "Small rings now and then on calm water: insects landing, bubbles rising, drips from plants. 0 for none.": "Pequeños anillos de vez en cuando en el agua tranquila: insectos que se posan, burbujas que suben, gotas de las plantas. 0 para ninguno.",
+    "The color of what the water holds (silt, clay or algae), which Turbidity shows.": "El color de lo que lleva el agua (limo, arcilla o algas), que muestra la turbidez.",
+    "Turbidity": "Turbidez",
+    "Under water": "Bajo el agua"
+  },
+  "fr": {
+    "How far above the terrain's water this ground stays wet: darker toward the water, then shiny wet mud at the waterline, with an uneven edge. Needs water on the terrain; at 0 it's wet only at the water's edge.": "Jusqu'à quelle hauteur au-dessus de l'eau du terrain ce sol reste mouillé : plus sombre vers l'eau, puis boue mouillée et brillante au bord de l'eau, avec une limite irrégulière. Il faut de l'eau sur le terrain ; à 0, il n'est mouillé qu'au bord de l'eau.",
+    "How much silt, clay or algae the water holds: it clouds sooner and takes the silt color. 0 is clear; 0.2 a muddy river; 1 thick mud.": "La quantité de limon, d'argile ou d'algues que l'eau transporte : elle se trouble plus tôt et prend la couleur du limon. 0 est claire ; 0,2 une rivière boueuse ; 1 de la boue épaisse.",
+    "How much what's under the water takes on the water's color as it gets deeper: amber in peat water, cyan in the sea. 0 only darkens it.": "À quel point ce qui est sous l'eau prend la couleur de l'eau avec la profondeur : ambré dans l'eau de tourbière, cyan dans la mer. 0 ne fait que l'assombrir.",
+    "Silt Color": "Couleur du limon",
+    "Silt color": "Couleur du limon",
+    "Small rings now and then on calm water: insects landing, bubbles rising, drips from plants. 0 for none.": "De petits cercles de temps en temps sur l'eau calme : insectes qui se posent, bulles qui montent, gouttes des plantes. 0 pour aucun.",
+    "The color of what the water holds (silt, clay or algae), which Turbidity shows.": "La couleur de ce que l'eau transporte (limon, argile ou algues), que la turbidité fait voir.",
+    "Turbidity": "Turbidité",
+    "Under water": "Sous l'eau"
+  },
+  "it": {
+    "How far above the terrain's water this ground stays wet: darker toward the water, then shiny wet mud at the waterline, with an uneven edge. Needs water on the terrain; at 0 it's wet only at the water's edge.": "Fino a che altezza sopra l'acqua del terreno questo suolo resta bagnato: più scuro verso l'acqua, poi fango bagnato e lucido sulla riva, con un bordo irregolare. Serve acqua sul terreno; a 0 è bagnato solo sul bordo dell'acqua.",
+    "How much silt, clay or algae the water holds: it clouds sooner and takes the silt color. 0 is clear; 0.2 a muddy river; 1 thick mud.": "Quanto limo, argilla o alghe trasporta l'acqua: si intorbida prima e prende il colore del limo. 0 è limpida; 0,2 un fiume fangoso; 1 fango denso.",
+    "How much what's under the water takes on the water's color as it gets deeper: amber in peat water, cyan in the sea. 0 only darkens it.": "Quanto ciò che sta sott'acqua prende il colore dell'acqua con la profondità: ambra nell'acqua di torbiera, ciano nel mare. 0 lo scurisce soltanto.",
+    "Silt Color": "Colore del limo",
+    "Silt color": "Colore del limo",
+    "Small rings now and then on calm water: insects landing, bubbles rising, drips from plants. 0 for none.": "Piccoli cerchi ogni tanto sull'acqua calma: insetti che si posano, bolle che salgono, gocce dalle piante. 0 per nessuno.",
+    "The color of what the water holds (silt, clay or algae), which Turbidity shows.": "Il colore di ciò che l'acqua trasporta (limo, argilla o alghe), che la torbidità mostra.",
+    "Turbidity": "Torbidità",
+    "Under water": "Sott'acqua"
+  },
+  "ja": {
+    "How far above the terrain's water this ground stays wet: darker toward the water, then shiny wet mud at the waterline, with an uneven edge. Needs water on the terrain; at 0 it's wet only at the water's edge.": "地形の水面からどの高さまでこの地面が濡れたままになるか。水に近いほど暗くなり、水際ではつやのある濡れた泥になり、境目は不規則になります。地形に水が必要です。0 では水際だけが濡れます。",
+    "How much silt, clay or algae the water holds: it clouds sooner and takes the silt color. 0 is clear; 0.2 a muddy river; 1 thick mud.": "水に含まれるシルト、粘土、藻の量。早く濁り、濁りの色になります。0 は澄んだ水、0.2 は濁った川、1 は濃い泥です。",
+    "How much what's under the water takes on the water's color as it gets deeper: amber in peat water, cyan in the sea. 0 only darkens it.": "深くなるにつれて水中のものがどれだけ水の色を帯びるか。泥炭の水では琥珀色、海ではシアンになります。0 は暗くするだけです。",
+    "Silt Color": "濁りの色",
+    "Silt color": "濁りの色",
+    "Small rings now and then on calm water: insects landing, bubbles rising, drips from plants. 0 for none.": "穏やかな水面にときどき現れる小さな波紋。虫がとまる、泡が上がる、植物からしずくが落ちる。0 でなし。",
+    "The color of what the water holds (silt, clay or algae), which Turbidity shows.": "水に含まれるもの(シルト、粘土、藻)の色。濁りで見えるようになります。",
+    "Turbidity": "濁り",
+    "Under water": "水中"
+  },
+  "ko": {
+    "How far above the terrain's water this ground stays wet: darker toward the water, then shiny wet mud at the waterline, with an uneven edge. Needs water on the terrain; at 0 it's wet only at the water's edge.": "지형의 물 위로 얼마나 높이까지 이 땅이 젖어 있는지입니다. 물 쪽으로 갈수록 어두워지고 물가에서는 반짝이는 젖은 진흙이 되며, 경계는 고르지 않습니다. 지형에 물이 있어야 합니다. 0이면 물가만 젖습니다.",
+    "How much silt, clay or algae the water holds: it clouds sooner and takes the silt color. 0 is clear; 0.2 a muddy river; 1 thick mud.": "물에 섞인 실트, 점토, 조류의 양입니다. 더 빨리 흐려지고 부유물 색을 띱니다. 0은 맑은 물, 0.2는 흙탕물 강, 1은 진한 진흙입니다.",
+    "How much what's under the water takes on the water's color as it gets deeper: amber in peat water, cyan in the sea. 0 only darkens it.": "깊어질수록 물속의 것이 물의 색을 얼마나 띠는지입니다. 이탄 물에서는 호박색, 바다에서는 청록색이 됩니다. 0은 어둡게만 합니다.",
+    "Silt Color": "부유물 색",
+    "Silt color": "부유물 색",
+    "Small rings now and then on calm water: insects landing, bubbles rising, drips from plants. 0 for none.": "잔잔한 물에 가끔 생기는 작은 물결 고리입니다. 곤충이 앉거나, 거품이 올라오거나, 식물에서 물방울이 떨어질 때. 0이면 없음.",
+    "The color of what the water holds (silt, clay or algae), which Turbidity shows.": "물에 섞인 것(실트, 점토, 조류)의 색으로, 탁도가 보여 줍니다.",
+    "Turbidity": "탁도",
+    "Under water": "물속"
+  },
+  "pl": {
+    "How far above the terrain's water this ground stays wet: darker toward the water, then shiny wet mud at the waterline, with an uneven edge. Needs water on the terrain; at 0 it's wet only at the water's edge.": "Jak wysoko nad wodą terenu ten grunt pozostaje mokry: ciemniejszy w stronę wody, a przy linii wody błyszczące mokre błoto, z nierówną granicą. Wymaga wody na terenie; przy 0 jest mokry tylko na skraju wody.",
+    "How much silt, clay or algae the water holds: it clouds sooner and takes the silt color. 0 is clear; 0.2 a muddy river; 1 thick mud.": "Ile mułu, gliny lub glonów niesie woda: szybciej mętnieje i przyjmuje kolor zawiesiny. 0 to czysta woda; 0,2 błotnista rzeka; 1 gęste błoto.",
+    "How much what's under the water takes on the water's color as it gets deeper: amber in peat water, cyan in the sea. 0 only darkens it.": "Jak bardzo to, co pod wodą, przyjmuje kolor wody wraz z głębokością: bursztynowy w wodzie torfowej, błękitny w morzu. 0 tylko je przyciemnia.",
+    "Silt Color": "Kolor zawiesiny",
+    "Silt color": "Kolor zawiesiny",
+    "Small rings now and then on calm water: insects landing, bubbles rising, drips from plants. 0 for none.": "Od czasu do czasu małe kręgi na spokojnej wodzie: lądujące owady, wznoszące się bąbelki, krople z roślin. 0 — brak.",
+    "The color of what the water holds (silt, clay or algae), which Turbidity shows.": "Kolor tego, co niesie woda (muł, glina lub glony), widoczny dzięki mętności.",
+    "Turbidity": "Mętność",
+    "Under water": "Pod wodą"
+  },
+  "pt-BR": {
+    "How far above the terrain's water this ground stays wet: darker toward the water, then shiny wet mud at the waterline, with an uneven edge. Needs water on the terrain; at 0 it's wet only at the water's edge.": "Até que altura acima da água do terreno este solo fica molhado: mais escuro em direção à água e lama molhada e brilhante na beira, com uma borda irregular. Precisa de água no terreno; em 0 fica molhado só na beira da água.",
+    "How much silt, clay or algae the water holds: it clouds sooner and takes the silt color. 0 is clear; 0.2 a muddy river; 1 thick mud.": "Quanto sedimento, argila ou algas a água carrega: ela turva mais cedo e ganha a cor do sedimento. 0 é límpida; 0,2 um rio barrento; 1 lama grossa.",
+    "How much what's under the water takes on the water's color as it gets deeper: amber in peat water, cyan in the sea. 0 only darkens it.": "Quanto o que está debaixo d'água ganha a cor da água conforme fica mais fundo: âmbar em água de turfa, ciano no mar. 0 só escurece.",
+    "Silt Color": "Cor do sedimento",
+    "Silt color": "Cor do sedimento",
+    "Small rings now and then on calm water: insects landing, bubbles rising, drips from plants. 0 for none.": "Pequenos anéis de vez em quando na água calma: insetos pousando, bolhas subindo, gotas das plantas. 0 para nenhum.",
+    "The color of what the water holds (silt, clay or algae), which Turbidity shows.": "A cor do que a água carrega (sedimento, argila ou algas), que a turbidez mostra.",
+    "Turbidity": "Turbidez",
+    "Under water": "Debaixo d'água"
+  },
+  "ru": {
+    "How far above the terrain's water this ground stays wet: darker toward the water, then shiny wet mud at the waterline, with an uneven edge. Needs water on the terrain; at 0 it's wet only at the water's edge.": "Как высоко над водой ландшафта эта земля остаётся мокрой: темнее к воде, у кромки воды — блестящая мокрая грязь, с неровной границей. Нужна вода на ландшафте; при 0 она мокрая только у самой воды.",
+    "How much silt, clay or algae the water holds: it clouds sooner and takes the silt color. 0 is clear; 0.2 a muddy river; 1 thick mud.": "Сколько ила, глины или водорослей несёт вода: она раньше мутнеет и принимает цвет взвеси. 0 — прозрачная; 0,2 — мутная река; 1 — густая грязь.",
+    "How much what's under the water takes on the water's color as it gets deeper: amber in peat water, cyan in the sea. 0 only darkens it.": "Насколько то, что под водой, принимает цвет воды с глубиной: янтарный в торфяной воде, бирюзовый в море. 0 только затемняет.",
+    "Silt Color": "Цвет взвеси",
+    "Silt color": "Цвет взвеси",
+    "Small rings now and then on calm water: insects landing, bubbles rising, drips from plants. 0 for none.": "Иногда небольшие круги на спокойной воде: садятся насекомые, поднимаются пузырьки, капает с растений. 0 — нет.",
+    "The color of what the water holds (silt, clay or algae), which Turbidity shows.": "Цвет того, что несёт вода (ил, глина или водоросли); его показывает мутность.",
+    "Turbidity": "Мутность",
+    "Under water": "Под водой"
+  },
+  "tr": {
+    "How far above the terrain's water this ground stays wet: darker toward the water, then shiny wet mud at the waterline, with an uneven edge. Needs water on the terrain; at 0 it's wet only at the water's edge.": "Bu zeminin arazinin suyunun ne kadar üstüne kadar ıslak kaldığı: suya doğru daha koyu, su kenarında parlak ıslak çamur, düzensiz bir sınırla. Arazide su gerekir; 0'da yalnızca su kenarında ıslaktır.",
+    "How much silt, clay or algae the water holds: it clouds sooner and takes the silt color. 0 is clear; 0.2 a muddy river; 1 thick mud.": "Suyun ne kadar tortu, kil veya yosun taşıdığı: daha erken bulanır ve tortu rengini alır. 0 berrak; 0,2 çamurlu bir nehir; 1 koyu çamur.",
+    "How much what's under the water takes on the water's color as it gets deeper: amber in peat water, cyan in the sea. 0 only darkens it.": "Su derinleştikçe altındakinin suyun rengini ne kadar aldığı: turba suyunda kehribar, denizde camgöbeği. 0 yalnızca koyulaştırır.",
+    "Silt Color": "Tortu rengi",
+    "Silt color": "Tortu rengi",
+    "Small rings now and then on calm water: insects landing, bubbles rising, drips from plants. 0 for none.": "Durgun suda arada bir küçük halkalar: konan böcekler, yükselen kabarcıklar, bitkilerden damlayan sular. 0 hiç yok.",
+    "The color of what the water holds (silt, clay or algae), which Turbidity shows.": "Suyun taşıdığı şeyin (tortu, kil veya yosun) rengi; bulanıklık bunu gösterir.",
+    "Turbidity": "Bulanıklık",
+    "Under water": "Su altında"
+  },
+  "zh-Hans": {
+    "How far above the terrain's water this ground stays wet: darker toward the water, then shiny wet mud at the waterline, with an uneven edge. Needs water on the terrain; at 0 it's wet only at the water's edge.": "这层地面在地形水面以上多高的范围内保持湿润:越靠近水越暗,水线处是发亮的湿泥,边缘不规则。地形上需要有水;为 0 时只在水边湿润。",
+    "How much silt, clay or algae the water holds: it clouds sooner and takes the silt color. 0 is clear; 0.2 a muddy river; 1 thick mud.": "水中含有多少泥沙、黏土或藻类:越多越早变浑并呈现泥沙颜色。0 为清水;0.2 为浑浊的河;1 为浓稠的泥浆。",
+    "How much what's under the water takes on the water's color as it gets deeper: amber in peat water, cyan in the sea. 0 only darkens it.": "随着水变深,水下的东西在多大程度上染上水的颜色:泥炭水中呈琥珀色,海中呈青色。0 只使其变暗。",
+    "Silt Color": "泥沙颜色",
+    "Silt color": "泥沙颜色",
+    "Small rings now and then on calm water: insects landing, bubbles rising, drips from plants. 0 for none.": "平静水面上不时出现的小涟漪:昆虫落下、气泡上升、植物滴水。0 为无。",
+    "The color of what the water holds (silt, clay or algae), which Turbidity shows.": "水中所含物质(泥沙、黏土或藻类)的颜色,由浑浊度显示出来。",
+    "Turbidity": "浑浊度",
+    "Under water": "水下"
+  }
+}

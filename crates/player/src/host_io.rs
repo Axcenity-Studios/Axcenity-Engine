@@ -80,7 +80,8 @@ impl HostIo for App {
             motion.look_dy = 0.0;
             motion.zoom = 0.0;
         }
-        self.network.set_running(motion.run);
+        self.network
+            .set_running(motion.run || self.sim.characters.active_run_sliding());
         motion
     }
 
@@ -176,6 +177,7 @@ impl HostIo for App {
         // Footsteps (`sim::footsteps`), then buttons' sounds.
         let mut extra = self.sim.footsteps.take_actions();
         extra.append(&mut self.ui_sounds);
+        let listener = heard.position();
         apply_audio(
             &mut self.sim.scripts,
             &mut self.sim.world,
@@ -184,6 +186,13 @@ impl HostIo for App {
             heard,
             extra,
             (self.sim.occlusion.portals(), self.sim.acoustics.rooms()),
+        );
+        // The words of what's heard, shown over the game.
+        axcenity_sim::hear_captions(
+            &mut self.captions,
+            &self.sim.world,
+            &self.sim.assets,
+            listener,
         );
     }
 
@@ -269,7 +278,7 @@ impl HostIo for App {
             && let Some(settings) = self.script_graphics(change, &capabilities)
             && let Some(renderer) = &mut self.renderer
         {
-            set_graphics(renderer, &settings);
+            set_graphics(renderer, &settings, self.window.as_deref());
         }
     }
 
@@ -416,6 +425,8 @@ impl HostIo for App {
                 prompts: &prompts,
                 menu_open: self.sim.scripts.menu_open(),
                 cutscene: self.sim.scripts.input_locked(&self.sim.world),
+                captions: &self.captions.lines(),
+                touch_covered: &self.input.touch.covered(),
             },
             &self.stylesheets,
             &render_camera,
@@ -527,6 +538,9 @@ fn particle_surfaces(
                 position: hit.position,
                 normal: hit.normal,
                 plant: hit.plant,
+                // A crown is the weather's alone (physics marks it as not
+                // colliding): particles pass through it.
+                crown: !hit.can_collide,
                 part: Some(hit.instance),
             })
         })

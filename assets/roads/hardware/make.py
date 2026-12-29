@@ -40,7 +40,27 @@ kicked and dragged (commoner low down), road grime splashed up the
 image's foot to a ragged edge 100 to 230 mm up with specks higher, and
 satin, rougher where scuffed or grimy. Not metal.
 
-    python3 -I assets/roads/hardware/make.py
+noise_wall_concrete: the face of a precast noise wall panel, cast against
+a form liner and years beside a highway. Fine sand grain and specks of
+aggregate, many bug holes 2 to 8 mm across, only faint mottling (no broad
+clouds: the wall's ribs and joints give it its larger pattern), and dark
+rain streaks hanging from the image's top row, where a panel's joint lets
+water run down its face: a ragged damp band along the top and drips of
+different lengths, a few of them pale with lime. Its top row is a panel's
+top (`fences/noise_wall.rs` lays V from there down). Not metal; rough.
+
+cast_iron: sand-cast grey iron as storm drain grates and curb boxes are
+(`crates/procedural/src/storm_drains.rs`), years in the street. Dark
+brown-grey, its skin pebbled by the sand mould and pitted, rust in
+patches (orange where fresh, dark where old) with freckles round them,
+darker grime in broad blotches, rough and a little metallic where bare.
+Its maps cover 4 units (1.4 m) a copy, not 8.
+
+cast_iron_worn: the same iron where tyres and feet run over it: rubbed
+smooth and lighter, a dull metal shine, scratched along one way, with
+only stains of rust and grime left in its pits.
+
+    python3 -I assets/roads/hardware/make.py [noise_wall_concrete]
 """
 
 from pathlib import Path
@@ -52,6 +72,8 @@ SIZE = 1024
 TILE_M = 8 * 0.35
 PX = TILE_M / SIZE
 TARGET = 0.62
+# The street iron's maps cover 4 units a copy.
+IRON_TILE_M = 4 * 0.35
 HERE = Path(__file__).resolve().parent
 
 
@@ -156,6 +178,49 @@ def concrete(rng):
     return grey, rough, ao, height
 
 
+def noise_wall(rng):
+    """A noise wall panel's face: (rgb, rough, ao, height), its top row a
+    panel's top."""
+    grain = noise(rng, 0.0012)
+    sand = noise(rng, 0.004)
+    mottle = noise(rng, 0.3, 0.2)
+    specks = noise(rng, 0.0025)
+    dark_specks = np.clip(specks - 2.0, 0, None)
+    light_specks = np.clip(-specks - 2.2, 0, None)
+    # Bug holes, thicker in patches as air gathered against the form.
+    holes = np.maximum(bug_holes(rng, 2200), 0.7 * bug_holes(rng, 2000))
+    holes = holes * np.clip(0.55 + 0.5 * noise(rng, 0.12), 0, 1)
+    # Metres down from the image's top row (a panel's top).
+    down = (np.arange(SIZE) + 0.5)[:, None] * PX * np.ones((1, SIZE))
+    # The damp band under the joint: 30 to 90 mm, ragged.
+    band = 0.06 + 0.03 * noise(rng, 0.05, 0.3)[0][None, :]
+    damp = np.clip(1.0 - down / np.maximum(band, 0.01), 0, 1) ** 0.8
+    # Drips: runs down from the joint, a few millimetres to 3 cm wide,
+    # each its own length (0.15 to 1.2 m), broken and wandering as water
+    # leaves them, fading as they go.
+    wide = np.clip(noise(rng, 0.006, 0.9)[0][None, :] - 0.3, 0, None)
+    thin = np.clip(noise(rng, 0.0018, 0.9)[0][None, :] - 1.0, 0, None)
+    broken = np.clip(0.75 + 0.45 * noise(rng, 0.004, 0.05), 0, 1)
+    length = 0.15 + 1.05 * np.clip(0.45 + 0.4 * noise(rng, 0.015, 0.5)[0][None, :], 0, 1)
+    fade = np.clip(1.0 - down / length, 0, 1) ** 1.6
+    drips = np.clip((0.8 * wide + 0.9 * thin) * broken * fade, 0, 1)
+    lime = np.clip(noise(rng, 0.006, 0.4) - 2.0, 0, None) * fade
+    blotch = noise(rng, 0.05)
+    grey = 1.0 + 0.05 * grain + 0.045 * sand + 0.03 * mottle + 0.03 * blotch
+    grey = grey - 0.1 * dark_specks + 0.07 * light_specks
+    grey = grey / grey.mean() * 0.5
+    rgb = np.repeat(grey[..., None], 3, axis=-1) * np.array([1.02, 1.0, 0.96])
+    dirt = np.array([0.17, 0.165, 0.15])
+    stain = np.clip(0.4 * damp + 0.5 * drips, 0, 0.75)
+    rgb = rgb * (1 - stain[..., None]) + dirt * stain[..., None]
+    rgb = rgb + 0.12 * np.clip(lime, 0, 1)[..., None]
+    rgb = rgb * (1 - 0.65 * holes[..., None])
+    rough = np.clip(0.9 + 0.03 * grain + 0.06 * holes - 0.06 * stain, 0, 1)
+    height = 0.00012 * grain + 0.0001 * sand - 0.002 * holes
+    ao = 1.0 - 0.55 * holes
+    return rgb, rough, ao, height
+
+
 def save(name, rgb, rough, ao, metal, height):
     color = (to_srgb(rgb) * 255 + 0.5).astype(np.uint8)
     Image.fromarray(color, "RGB").save(HERE / f"{name}_color.jpg", quality=88)
@@ -169,7 +234,13 @@ def save(name, rgb, rough, ao, metal, height):
     )
 
 
-def main():
+def main(only=None):
+    if only == "noise_wall_concrete":
+        # Its own seed, so it can be made again alone without touching
+        # the others.
+        rgb, rough, ao, height = noise_wall(np.random.default_rng(1970))
+        save("noise_wall_concrete", rgb, rough, ao, np.zeros((SIZE, SIZE)), height)
+        return
     rng = np.random.default_rng(1905)
     grey, rough, metal, height = zinc(rng)
     grey = grey / grey.mean() * TARGET
@@ -214,6 +285,12 @@ def main():
 
     rgb, rough, height = plastic(rng, up)
     save("moulded_plastic", rgb, rough, np.ones((SIZE, SIZE)), np.zeros((SIZE, SIZE)), height)
+
+    # Its own seed, so the maps above stay as they were.
+    for name, maps in cast_iron(np.random.default_rng(1856)).items():
+        save(name, *maps)
+
+    main("noise_wall_concrete")
 
 
 def scuffs(rng, up):
@@ -260,5 +337,54 @@ def plastic(rng, up):
     return rgb, rough, height
 
 
+def cast_iron(rng):
+    """The street iron's two looks, as save()'s maps by name. One copy
+    covers IRON_TILE_M, so every size here is scaled to it."""
+    k = IRON_TILE_M / TILE_M
+    pebble = noise(rng, 0.0016 * 1 / k)
+    grain = noise(rng, 0.0006 * 1 / k)
+    pits = bug_holes(rng, 700)
+    # Rust over most of it, thicker in broad patches and freckled round
+    # them; bare dark iron shows only here and there.
+    broad = noise(rng, 0.12 / k, 0.09 / k)
+    patches = noise(rng, 0.025 / k)
+    patchy = np.clip(0.55 + 0.25 * broad + 0.2 * patches, 0, 1)
+    rust = np.clip(patchy * (0.85 + 0.15 * noise(rng, 0.003 / k)), 0, 1)
+    old = np.clip(noise(rng, 0.05 / k) * 0.35 + 0.5, 0, 1)
+    grime = np.clip(noise(rng, 0.1 / k, 0.07 / k) * 0.25 + 0.15, 0, 1)
+    grime = np.maximum(grime, 0.8 * pits)
+    shade = 1 + 0.1 * pebble + 0.05 * grain
+    iron = np.array([0.07, 0.062, 0.055])
+    fresh = np.array([0.2, 0.085, 0.035])
+    dark_rust = np.array([0.1, 0.052, 0.03])
+    dirt = np.array([0.03, 0.027, 0.022])
+    rust_rgb = fresh * (1 - old[..., None]) + dark_rust * old[..., None]
+    rgb = iron * (1 - rust[..., None]) + rust_rgb * rust[..., None]
+    rgb = rgb * shade[..., None]
+    rgb = rgb * (1 - grime[..., None]) + dirt * grime[..., None]
+    rough = np.clip(0.6 + 0.05 * pebble + 0.25 * rust + 0.1 * grime, 0, 1)
+    metal = np.clip(0.35 * (1 - rust) * (1 - grime), 0, 1)
+    ao = 1.0 - 0.45 * pits
+    # Heights in metres; normals() measures slope over TILE_M's pixels.
+    height = (0.00018 * pebble + 0.00005 * grain - 0.0008 * pits + 0.00012 * rust) / k
+    out = {"cast_iron": (rgb, rough, ao, metal, height)}
+
+    # Rubbed by tyres: smooth, lighter, scratched along the image's width,
+    # with the same rust patches as the unworn iron left in the hollows.
+    scratches = np.clip(noise(rng, 0.03 / k, 0.0004 / k) - 1.2, 0, None)
+    rub = 1 + 0.05 * noise(rng, 0.02 / k) + 0.12 * scratches
+    bare = np.array([0.21, 0.14, 0.09]) * rub[..., None]
+    patch = np.clip(2.5 * (patchy - 0.52), 0, 1) * (0.8 + 0.2 * rust)
+    stain = np.clip(patch + 0.9 * pits, 0, 1)
+    worn = bare * (1 - stain[..., None]) + rust_rgb * 1.15 * stain[..., None]
+    w_rough = np.clip(0.5 - 0.08 * scratches + 0.3 * stain, 0, 1)
+    w_metal = np.clip(0.45 * (1 - stain), 0, 1)
+    w_height = (0.00005 * pebble - 0.0006 * pits) / k
+    out["cast_iron_worn"] = (worn, w_rough, ao, w_metal, w_height)
+    return out
+
+
 if __name__ == "__main__":
-    main()
+    import sys
+
+    main(sys.argv[1] if len(sys.argv) > 1 else None)

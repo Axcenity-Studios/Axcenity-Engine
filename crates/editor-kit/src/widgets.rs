@@ -130,6 +130,65 @@ pub fn reset_button(ui: &mut egui::Ui, tooltip: &str) -> bool {
     icon_button(ui, icons::ARROW_COUNTER_CLOCKWISE, tooltip, false).clicked()
 }
 
+/// A setting's name in a tool's or a page's form, the way Properties
+/// draws a row's name: while `value` differs from `default` (what the
+/// setting starts with) the row gets the changed bar and a ↺ after the
+/// name, which sets `value` back (Paul 2026-12-25: "for each setting ... a
+/// reset option ... to have it go back to normal"). `default_text`, when
+/// given, says on hover what it goes back to. The response is the name's,
+/// for its hover text, marked changed when ↺ was clicked.
+pub fn name_with_reset<T: PartialEq + Clone>(
+    ui: &mut egui::Ui,
+    name: &str,
+    value: &mut T,
+    default: &T,
+    default_text: Option<&str>,
+) -> egui::Response {
+    let changed = value != default;
+    let palette = theme::palette(ui.ctx());
+    let mut reset = false;
+    let mut label = row_name(
+        ui,
+        changed,
+        |ui| ui.add(egui::Label::new(RichText::new(name).color(palette.text_secondary)).truncate()),
+        |ui| {
+            if changed {
+                let tooltip = match default_text {
+                    Some(text) => axcenity_locale::tr_args(
+                        "Changed. Click to set it back to how it starts, {default}.",
+                        &[("default", &text)],
+                    ),
+                    None => axcenity_locale::tr("Changed. Click to set it back to how it starts.")
+                        .to_owned(),
+                };
+                reset = reset_button(ui, &tooltip);
+            }
+        },
+    );
+    if reset {
+        *value = default.clone();
+        label.mark_changed();
+    }
+    label
+}
+
+/// [`name_with_reset`] for a number, saying its starting value on hover.
+pub fn number_name_with_reset<N>(
+    ui: &mut egui::Ui,
+    name: &str,
+    value: &mut N,
+    default: N,
+) -> egui::Response
+where
+    N: PartialEq + Clone + egui::emath::Numeric,
+{
+    let text = {
+        let text = format!("{:.3}", default.to_f64());
+        text.trim_end_matches('0').trim_end_matches('.').to_owned()
+    };
+    name_with_reset(ui, name, value, &default, Some(&text))
+}
+
 /// A square button with only an icon, which fades in a background when
 /// hovered and keeps one while `selected`. `tooltip` names it for the mouse
 /// and for screen readers.
@@ -1295,7 +1354,10 @@ impl ToolWindow {
             .open(open)
             .collapsible(false)
             .constrain(true)
-            .pivot(self.placed.map_or(egui::Align2::CENTER_CENTER, |(pivot, _)| pivot))
+            .pivot(
+                self.placed
+                    .map_or(egui::Align2::CENTER_CENTER, |(pivot, _)| pivot),
+            )
             .default_pos(self.placed.map_or(screen.center(), |(_, at)| at));
         window = match self.sizing {
             Sizing::Resizable(size) => {
@@ -1413,6 +1475,70 @@ mod tests {
             assert_eq!(galley.text(), "Humanoid\nParts");
             assert!(!galley.elided);
         });
+    }
+
+    /// Paul 2026-12-25: a setting outside Properties gets ↺ after its name
+    /// while it differs from how it starts, and one click sets it back.
+    #[test]
+    fn a_changed_setting_shows_reset_and_a_click_sets_it_back() {
+        let ctx = crate::theme::test_context();
+        let mut value = 5.0_f32;
+        let changed = std::cell::Cell::new(false);
+        let draw_and_find = |ctx: &egui::Context, value: &mut f32, events| {
+            let input = egui::RawInput {
+                screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, vec2(400.0, 600.0))),
+                events,
+                ..Default::default()
+            };
+            let output = crate::theme::run(ctx, input, |ui| {
+                egui::CentralPanel::default().show(ui, |ui| {
+                    egui::Grid::new("form").show(ui, |ui| {
+                        let response = number_name_with_reset(ui, "Strength", value, 3.0);
+                        changed.set(changed.get() || response.changed());
+                        ui.label("box");
+                        ui.end_row();
+                    });
+                });
+            });
+            fn walk(shape: &egui::Shape, found: &mut Option<Rect>) {
+                match shape {
+                    egui::Shape::Text(text)
+                        if text.galley.text() == icons::ARROW_COUNTER_CLOCKWISE =>
+                    {
+                        *found = Some(text.galley.rect.translate(text.pos.to_vec2()));
+                    }
+                    egui::Shape::Vec(shapes) => shapes.iter().for_each(|s| walk(s, found)),
+                    _ => {}
+                }
+            }
+            let mut found = None;
+            for clipped in &output.shapes {
+                walk(&clipped.shape, &mut found);
+            }
+            found
+        };
+        draw_and_find(&ctx, &mut value, Vec::new());
+        let reset = draw_and_find(&ctx, &mut value, Vec::new()).expect("↺ shows while changed");
+        let at = reset.center();
+        let press = |pressed| egui::Event::PointerButton {
+            pos: at,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: Default::default(),
+        };
+        draw_and_find(
+            &ctx,
+            &mut value,
+            vec![egui::Event::PointerMoved(at), press(true)],
+        );
+        draw_and_find(&ctx, &mut value, vec![press(false)]);
+        assert_eq!(value, 3.0);
+        assert!(changed.get(), "the name's response says it changed");
+        draw_and_find(&ctx, &mut value, Vec::new());
+        assert!(
+            draw_and_find(&ctx, &mut value, Vec::new()).is_none(),
+            "no ↺ once it's back to how it starts"
+        );
     }
 
     /// Runs one frame of `draw` in a 400×600 window, with `events`.

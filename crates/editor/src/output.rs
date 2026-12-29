@@ -57,8 +57,12 @@ pub struct OutputLine {
     pub location: Option<Location>,
     /// For a script error, the calls that led to it, innermost first.
     pub trace: Vec<TraceLine>,
-    /// When it came, in seconds since local midnight.
+    /// When it came, in seconds since local midnight: the last time, for
+    /// one that came again.
     pub time: u32,
+    /// How many times it came: more than 1 for a message added with
+    /// [`Output::error_repeating`] that was already there.
+    pub repeats: usize,
 }
 
 impl OutputLine {
@@ -191,6 +195,28 @@ impl Output {
         self.push(OutputKind::Warning, text.into());
     }
 
+    /// An error the engine can find again and again, such as a model that
+    /// won't load: if the same error is still kept, it's counted on that
+    /// line (with this time) instead of being added again. Before
+    /// 2026-12-25 the Style menu's pictures filled the Output with
+    /// hundreds of one model error.
+    pub fn error_repeating(&mut self, text: impl Into<String>) {
+        let text = text.into();
+        let start = self.start();
+        let kept = self.lines[start..].iter_mut().rev().find(|line| {
+            line.kind == OutputKind::Error && line.trace.is_empty() && line.text == text
+        });
+        match kept {
+            Some(line) => {
+                line.repeats += 1;
+                line.time = now_of_day();
+                log::error!("{text}");
+                self.rows = None;
+            }
+            None => self.error(text),
+        }
+    }
+
     pub fn command(&mut self, text: impl Into<String>) {
         self.push(OutputKind::Command, text.into());
     }
@@ -260,8 +286,9 @@ impl Output {
     }
 
     /// Works out the rows to show, if what they depend on changed: each an
-    /// index into `lines` and how many lines it stands for (more than 1
-    /// only with Collapse, where a message shows once, at its newest).
+    /// index into `lines` and how many messages it stands for (more than 1
+    /// with Collapse, where a message shows once, at its newest, and for a
+    /// line that came again, `repeats`).
     fn update_rows(&mut self) {
         let key = RowsKey {
             gone: self.gone,
@@ -285,7 +312,7 @@ impl Output {
             for index in shown.clone() {
                 let line = &lines[index];
                 let entry = newest.entry((line.kind, &line.text)).or_insert((index, 0));
-                *entry = (index, entry.1 + 1);
+                *entry = (index, entry.1 + line.repeats);
             }
             shown
                 .filter_map(|index| {
@@ -295,7 +322,7 @@ impl Output {
                 })
                 .collect()
         } else {
-            shown.map(|index| (index, 1)).collect()
+            shown.map(|index| (index, lines[index].repeats)).collect()
         };
         self.rows = Some((key, rows));
     }
@@ -337,6 +364,7 @@ impl Output {
             location,
             trace,
             time: now_of_day(),
+            repeats: 1,
         });
         self.heights.push(None);
         if self.lines.len() > MAX_LINES {
@@ -850,6 +878,43 @@ fn file_location(text: &str, extension: &str) -> Option<Location> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_error_that_comes_again_is_one_line_with_its_count() {
+        let mut output = Output::default();
+        let gone = "Could not load the model `:runtime/swept*.glb`: let go";
+        output.error_repeating(gone);
+        output.info("between");
+        output.error_repeating(gone);
+        output.error_repeating(gone);
+        // Only errors added this way are counted; others are their own lines.
+        output.error(gone);
+        output.error_repeating("another");
+        let texts: Vec<(&str, usize)> = output
+            .since(0)
+            .iter()
+            .map(|line| (line.text.as_str(), line.repeats))
+            .collect();
+        assert_eq!(
+            texts,
+            [(gone, 3), ("between", 1), (gone, 1), ("another", 1)]
+        );
+        output.update_rows();
+        let counts: Vec<usize> = output
+            .rows
+            .as_ref()
+            .unwrap()
+            .1
+            .iter()
+            .map(|row| row.1)
+            .collect();
+        assert_eq!(counts, [3, 1, 1, 1]);
+        // With Collapse, the message shows once at its newest, with all of them.
+        output.collapse = true;
+        output.update_rows();
+        let rows = &output.rows.as_ref().unwrap().1;
+        assert_eq!(rows.iter().map(|row| row.1).collect::<Vec<_>>(), [1, 4, 1]);
+    }
 
     #[test]
     fn script_errors_link_to_their_path_and_line() {

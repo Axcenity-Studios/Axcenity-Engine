@@ -1,7 +1,7 @@
 //! What the rain round the listener falls on (`rain_surfaces.rs`, Paul
 //! 2026-12-24: rain on metal or glass should sound different).
 
-use axcenity_assets::Assets;
+use axcenity_assets::{Assets, Model, Primitive};
 use axcenity_core::sound::rain::{RainMix, RainSurface};
 use axcenity_core::{ClassName, Material, Value, Vector3, World};
 
@@ -159,8 +159,8 @@ fn under_a_roof_the_rain_on_its_windows_is_heard() {
             slab(
                 &mut world,
                 Material::Wood,
-                Vector3::new(9.0, 4.2, 0.0),
-                Vector3::new(10.0, 0.2, 10.0),
+                Vector3::new(10.0, 4.2, 0.0),
+                Vector3::new(12.0, 0.2, 24.0),
             );
         }
         let mut surfaces = RainSurfaces::default();
@@ -176,4 +176,114 @@ fn under_a_roof_the_rain_on_its_windows_is_heard() {
     assert_eq!(wall.share(RainSurface::Glass), 0.0, "{wall:?}");
     let next_room = room(Material::Glass, true);
     assert_eq!(next_room.share(RainSurface::Glass), 0.0, "{next_room:?}");
+}
+
+/// A quad of `material` from its four corners (counter-clockwise from
+/// the side its normal faces).
+fn quad(corners: [[f32; 3]; 4], material: axcenity_assets::ModelMaterial) -> Primitive {
+    Primitive::new(
+        corners.to_vec(),
+        vec![[0.0, 1.0, 0.0]; 4],
+        Vec::new(),
+        vec![0, 1, 2, 0, 2, 3],
+        material,
+    )
+}
+
+fn named(name: &str) -> axcenity_assets::ModelMaterial {
+    axcenity_assets::ModelMaterial {
+        name: name.to_owned(),
+        ..Default::default()
+    }
+}
+
+/// An imported house as one model (Paul, 2026-12-25: "they are not
+/// actual window objects"): a room with a wooden roof, siding walls and,
+/// on its east side under the eaves, a pane whose material is `east`.
+fn house_model(east: axcenity_assets::ModelMaterial) -> Model {
+    // Walls at 0.4 of the way out, under a roof overhanging them to 0.5:
+    // eaves, 0.8 units deep at 8 wide.
+    let (h, w) = (0.5, 0.4);
+    let primitives = vec![
+        quad(
+            [[-h, h, -h], [-h, h, h], [h, h, h], [h, h, -h]],
+            named("Roof_WoodShingles"),
+        ),
+        quad(
+            [[-w, -h, -w], [w, -h, -w], [w, -h, w], [-w, -h, w]],
+            named("Floor"),
+        ),
+        quad(
+            [[-w, -h, -w], [-w, -h, w], [-w, h, w], [-w, h, -w]],
+            named("Siding"),
+        ),
+        quad(
+            [[-w, -h, -w], [-w, h, -w], [w, h, -w], [w, -h, -w]],
+            named("Siding"),
+        ),
+        quad(
+            [[-w, -h, w], [w, -h, w], [w, h, w], [-w, h, w]],
+            named("Siding"),
+        ),
+        quad([[w, -h, -w], [w, h, -w], [w, h, w], [w, -h, w]], east),
+    ];
+    Model::from_primitives(primitives).unwrap()
+}
+
+/// A world with the house (8 by 4 by 8, standing on a concrete yard) and
+/// what the rain sounds like on from the middle of its room.
+fn in_the_house(east: axcenity_assets::ModelMaterial, glass_materials: Option<&str>) -> RainMix {
+    let assets = assets();
+    assets.insert("house.glb", house_model(east));
+    let mut world = World::new();
+    slab(
+        &mut world,
+        Material::Concrete,
+        Vector3::new(0.0, -0.5, 0.0),
+        Vector3::new(200.0, 1.0, 200.0),
+    );
+    let house = world.create(ClassName::MeshPart).unwrap();
+    world.set_parent(house, Some(world.workspace())).unwrap();
+    for (name, value) in [
+        ("MeshId", Value::String("house.glb".into())),
+        ("Position", Value::Vector3(Vector3::new(0.0, 2.0, 0.0))),
+        ("Size", Value::Vector3(Vector3::new(8.0, 4.0, 8.0))),
+        ("Anchored", Value::Bool(true)),
+    ] {
+        world.set_property(house, name, value).unwrap();
+    }
+    if let Some(names) = glass_materials {
+        world
+            .set_attribute(house, "GlassMaterials", Some(Value::String(names.into())))
+            .unwrap();
+    }
+    let mut surfaces = RainSurfaces::default();
+    let mut mix = RainMix::default();
+    for _ in 0..crate::rain_surfaces::WINDOWS {
+        mix = surfaces.step(&world, &assets, Vector3::new(0.0, 2.0, 0.0));
+    }
+    mix
+}
+
+#[test]
+fn an_imported_houses_windows_are_known_by_their_materials() {
+    // Named as glass, or see-through.
+    // As Overgrown Street's houses have it: "Old_Glass", blended.
+    let named_pane = in_the_house(named("Old_Glass"), None);
+    assert!(named_pane.share(RainSurface::Glass) > 0.1, "{named_pane:?}");
+    let clear = axcenity_assets::ModelMaterial {
+        name: "M_07".into(),
+        base_color: [0.8, 0.9, 1.0, 0.3],
+        alpha_mode: axcenity_assets::AlphaMode::Blend,
+        ..Default::default()
+    };
+    let clear_pane = in_the_house(clear, None);
+    assert!(clear_pane.share(RainSurface::Glass) > 0.1, "{clear_pane:?}");
+    // The roof over the room is the model's own wooden shingles.
+    assert!(named_pane.share(RainSurface::Wood) > 0.4, "{named_pane:?}");
+    // No clue: siding, until the part's GlassMaterials names it.
+    let unknown = in_the_house(named("M_07"), None);
+    assert_eq!(unknown.share(RainSurface::Glass), 0.0, "{unknown:?}");
+    let marked = in_the_house(named("M_07"), Some("M_03, m_07"));
+    assert!(marked.share(RainSurface::Glass) > 0.1, "{marked:?}");
 }

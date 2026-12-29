@@ -22,6 +22,7 @@ mod overdraw;
 mod pacing;
 pub mod pipeline_cache;
 mod renderer;
+mod sketch_style;
 mod tone_mapping;
 pub mod video_memory;
 mod water;
@@ -44,15 +45,16 @@ pub fn built_in_mesh(shape: &Shape) -> Option<MeshData> {
 }
 pub use axcenity_render_types::{Camera, Projection, View, clusters, heat_ramp};
 pub use decal::{Decal, DecalRole, DecalSurface, decal_quad};
+pub use draw_list::ShoreField;
 pub use draw_list::terrain_ground_texel;
 pub use draw_list::{
     Aging, AmbientLight, AutoExposure, CURVE_ENTRIES, Channel, ChannelMap, ClothShading, Clouds,
     ColorGrading, ColorLookup, Cone, DEFAULT_SNOW_SHARES, DEFAULT_SNOW_THICKNESS, DepthOfField,
     DetailMap, DrawItem, DrawList, Dust, DustBoxes, Edges, FilmGrain, Flipbook, FlipbookFrame,
     FlipbookMode, Fog, GrassField, GrassGround, GrassLook, GridPlane, GridTint, HairShading,
-    ItemChunk, LensEffects, LensFlare, Light, LightProbeGrid, LightProbeVolume, MAX_DUST_BOXES,
-    MAX_PALETTE_COLORS, MAX_WATER_RIPPLES, MAX_WEATHER_BOXES, Makeup, Material, MeshSource,
-    MorphView, NormalMap, Outline, ParticleCollision, ParticleCurves, ParticleEmitter,
+    Highlights, ItemChunk, LensEffects, LensFlare, Light, LightProbeGrid, LightProbeVolume,
+    MAX_DUST_BOXES, MAX_PALETTE_COLORS, MAX_WATER_RIPPLES, MAX_WEATHER_BOXES, Makeup, Material,
+    MeshSource, MorphView, NormalMap, Outline, ParticleCollision, ParticleCurves, ParticleEmitter,
     ParticleLook, PointShadows, PostProcessing, ProbeImage, ProbeSky, RectArea, ReflectionProbe,
     Ripples, SKIN_MAKEUP_LAYERS, STAND_IN_LEVEL, SURFACE_PARAMETERS, Season, Shading, Shadows,
     Shape, ShapeInOut, Skin, SkinLayers, SkinShading, Sky, SkyImage, SpawnKind, SpawnShape,
@@ -98,10 +100,11 @@ pub use renderer::{
     FramePass, LIGHT_PROBE_BAKE_SIZE, LOD_LEVELS, LOD_SCREEN_SIZES, LightProbeBaker,
     MAX_GPU_PARTICLES, PROBE_BAKE_SIZE, PartPass, PartTimes, PosingStats, RayCpuStep, RayStep,
     RayTracingStats, RenderStats, Renderer, SHADOW_CASCADE_COUNT, ShaderError, SurfaceShader,
-    TargetBytes, TextureRenderer, WindowSurface, part_label,
+    TargetBytes, TextureRenderer, WindowSurface, part_label, pipeline_builds,
 };
 #[cfg(feature = "debug-views")]
 pub use renderer::{Capture, DebugView, Illuminance};
+pub use sketch_style::SketchStyle;
 pub use tone_mapping::ToneMapping;
 pub use water::{
     DEFAULT_WAVE_VARIATION, WATER_GRID, Water, WaterGround, water_surface, water_tile,

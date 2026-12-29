@@ -98,17 +98,28 @@ pub fn has_gable_feet(shape: RoofShape) -> bool {
     )
 }
 
-/// The gable ends `shape` has anywhere (at the foot or higher up), of
-/// `outline`'s edges.
-pub(super) fn gable_edges(shape: RoofShape, outline: &[Vec2]) -> Vec<bool> {
-    match shape {
+/// The gable ends `roof`'s shape has anywhere (at the foot or higher
+/// up), of `outline`'s edges: the ones chosen by hand (`GableEnds`,
+/// [`super::drawn_roofs::chosen_ends`]), else its short ends.
+pub(super) fn gable_edges(roof: &Roof, outline: &[Vec2]) -> Vec<bool> {
+    let ends = match roof.shape {
         RoofShape::Gable
         | RoofShape::Gambrel
         | RoofShape::Saltbox
         | RoofShape::ClippedGable
-        | RoofShape::DutchGable => gable_ends(outline),
+        | RoofShape::DutchGable => match &roof.gable_points {
+            Some(points) => super::drawn_roofs::chosen_ends(outline, points),
+            None => gable_ends(outline),
+        },
         _ => vec![false; outline.len()],
-    }
+    };
+    // An edge against a wall it rises to is an end on every shape: its
+    // slope climbs to the wall there (`roof_joins.rs`).
+    let against = super::roof_joins::against_edges(roof, outline);
+    ends.iter()
+        .zip(against)
+        .map(|(&end, wall)| end || wall)
+        .collect()
 }
 
 /// The speeds of `outline`'s edges for `shape` with gable `ends`: 0 for
@@ -127,7 +138,9 @@ fn speeds(shape: RoofShape, outline: &[Vec2], ends: &[bool]) -> Vec<f32> {
                 speeds[back] = SALTBOX_BACK;
             }
         }
-        RoofShape::Pyramid => {
+        // A pyramid needs a convex outline, which shrinks into one point:
+        // round an L or any other with an inside corner it's a hip roof.
+        RoofShape::Pyramid if convex(outline) => {
             // Each edge's line reaches the middle at the same time: the
             // outline shrinks into a point.
             let middle = centre(outline);
@@ -145,6 +158,31 @@ fn speeds(shape: RoofShape, outline: &[Vec2], ends: &[bool]) -> Vec<f32> {
         _ => {}
     }
     speeds
+}
+
+/// Whether `outline` turns the same way, or runs straight on, at every
+/// corner: no inside corner, so a pyramid roof fits it.
+pub fn convex(outline: &[Vec2]) -> bool {
+    let n = outline.len();
+    let turns: Vec<f32> = (0..n)
+        .map(|i| {
+            let (a, b, c) = (outline[i], outline[(i + 1) % n], outline[(i + 2) % n]);
+            (b - a)
+                .normalize_or_zero()
+                .perp_dot((c - b).normalize_or_zero())
+        })
+        .collect();
+    n >= 3 && (turns.iter().all(|&t| t >= -1e-4) || turns.iter().all(|&t| t <= 1e-4))
+}
+
+/// Whether `roof` in `plan`, if it were a pyramid, would be one: every
+/// outline it covers is [`convex`]. Round an inside corner it's built as
+/// a hip roof instead.
+pub fn pyramid_fits(plan: &Plan, roof: &Roof) -> bool {
+    super::Layout::of(plan)
+        .roof_outlines(plan, roof)
+        .iter()
+        .all(|outline| convex(outline))
 }
 
 /// Where `outline`'s area balances.

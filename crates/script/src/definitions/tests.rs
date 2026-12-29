@@ -73,6 +73,59 @@ fn every_type_the_definitions_use_is_declared() {
     assert_eq!(undeclared_types(broken), vec![("B".to_owned(), 2)]);
 }
 
+/// luau-lsp also drops the whole file when a type has a property and a
+/// method of the same name (`Cannot overload non-function class member
+/// 'Shake'`: Camera's rig shake was a property called `Shake` beside the
+/// `Shake` method from 2026-12-23 until it became `ShakeStyle`).
+#[test]
+fn no_type_has_a_property_and_a_method_of_one_name() {
+    let text = lua_definitions();
+    let clashes = members_named_twice(&text);
+    assert!(
+        clashes.is_empty(),
+        "{DEFINITIONS_PATH} gives a property and a method one name (luau-lsp would reject the \
+         whole file): {clashes:?}"
+    );
+    // The check itself finds one.
+    let broken = "declare extern type A with\n\tB: number\n\tfunction B(self): ()\nend\n";
+    assert_eq!(
+        members_named_twice(broken),
+        vec![("A".to_owned(), "B".to_owned())]
+    );
+}
+
+/// Each (type, member) that a `declare extern type` block declares both as
+/// a field (`\tName: …`) and as a method (`\tfunction Name(…`).
+fn members_named_twice(text: &str) -> Vec<(String, String)> {
+    let mut clashes = Vec::new();
+    let mut current: Option<(String, BTreeSet<String>, BTreeSet<String>)> = None;
+    for line in text.lines() {
+        if let Some(rest) = line.strip_prefix("declare extern type ") {
+            let name = rest.split_whitespace().next().unwrap_or_default();
+            current = Some((name.to_owned(), BTreeSet::new(), BTreeSet::new()));
+        } else if line == "end" {
+            if let Some((name, fields, methods)) = current.take() {
+                for both in fields.intersection(&methods) {
+                    clashes.push((name.clone(), both.clone()));
+                }
+            }
+        } else if let (Some((_, fields, methods)), Some(member)) =
+            (current.as_mut(), line.strip_prefix('\t'))
+        {
+            if let Some(method) = member.strip_prefix("function ") {
+                let name = method.split('(').next().unwrap_or_default();
+                methods.insert(name.to_owned());
+            } else if let Some((name, _)) = member.split_once(':')
+                && !name.starts_with('-')
+                && !name.starts_with('[')
+            {
+                fields.insert(name.to_owned());
+            }
+        }
+    }
+    clashes
+}
+
 /// Each name used as a type that the text doesn't declare, with the first
 /// line (from 1) that uses it.
 fn undeclared_types(text: &str) -> Vec<(String, usize)> {

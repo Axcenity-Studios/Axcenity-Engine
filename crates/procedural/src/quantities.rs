@@ -19,10 +19,10 @@ use axcenity_core::renovation::{Phase, phase_of};
 use axcenity_core::{ClassName, InstanceId, Material, PartType, Value, World};
 use glam::{Vec2, Vec3};
 
-use crate::building::{Block, Look, area, shrink};
+use crate::building::{Block, Look, area};
 use crate::floor_plan::{
     Layout, OpeningKind, PRESETS, Plan, Stair, StairShape, finish_blocks, inside, railing_blocks,
-    stair_blocks,
+    stair_blocks, wall_faces,
 };
 
 pub mod export;
@@ -566,7 +566,7 @@ fn room_takeoff(
         };
     };
     // In to the walls' faces, as the floor is laid.
-    let inner = shrink(&outline, plan.settings.wall_thickness / 2.0);
+    let inner = wall_faces(plan, &outline, false);
     let open = f64::from(area(&inner).abs() / 2.0);
     let less_wells = |wells: &[Vec<Vec2>]| {
         let cut: f64 = wells
@@ -723,6 +723,7 @@ fn made_by_plan(world: &World, id: InstanceId) -> bool {
                     | ClassName::PlanStair
                     | ClassName::PlanRoof
                     | ClassName::PlanRailing
+                    | ClassName::PlanFence
             )
         })
 }

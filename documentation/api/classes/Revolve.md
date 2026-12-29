@@ -78,6 +78,14 @@ Revolve.CastShadow: boolean
 
 Whether the solid casts a shadow.
 
+#### Shapes
+
+```luau
+Revolve.Shapes: string
+```
+
+The names of the sketch's shapes it turns, one a line; "" uses every shape.
+
 #### Pattern
 
 ```luau

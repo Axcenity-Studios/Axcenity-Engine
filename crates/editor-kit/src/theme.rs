@@ -2401,8 +2401,10 @@ pub fn class_icon(class: ClassName) -> &'static str {
         ClassName::Ability => icons::LIGHTNING,
         ClassName::Effect => icons::FLASK,
         ClassName::ProximityPrompt => icons::HAND_TAP,
+        ClassName::PromptStyle => icons::SLIDERS_HORIZONTAL,
         ClassName::ClickDetector => icons::CURSOR_CLICK,
         ClassName::Mechanism => icons::DOOR_OPEN,
+        ClassName::Fighter => icons::BOXING_GLOVE,
         ClassName::Tool => icons::SWORD,
         ClassName::Inventory => icons::BACKPACK,
         ClassName::ItemContainer => icons::BAG,
@@ -2484,7 +2486,12 @@ pub fn class_icon(class: ClassName) -> &'static str {
         ClassName::PedestrianSignal => icons::PERSON_SIMPLE_WALK,
         ClassName::SignalCabinet => icons::CIRCUITRY,
         ClassName::WorkZoneDevice => icons::TRAFFIC_CONE,
+        ClassName::Train => icons::TRAIN,
+        ClassName::Station => icons::SIGNPOST,
+        ClassName::TransitLine => icons::TRAIN_SIMPLE,
+        ClassName::TransitStop => icons::MAP_PIN,
         ClassName::StreetFixture => icons::LIGHTNING,
+        ClassName::Intersection => icons::ARROWS_OUT_CARDINAL,
         ClassName::FloorPlan => icons::BLUEPRINT,
         ClassName::PlanWall => icons::WALL,
         ClassName::PlanOpening => icons::DOOR,
@@ -2492,10 +2499,13 @@ pub fn class_icon(class: ClassName) -> &'static str {
         ClassName::PlanStair => icons::LADDER,
         ClassName::PlanRoof => icons::HOUSE_LINE,
         ClassName::PlanRailing => icons::COLUMNS,
+        ClassName::PlanFence => icons::BARRICADE,
         ClassName::PlanRamp => icons::TREND_UP,
         ClassName::PlanColumn => icons::CYLINDER,
         ClassName::PlanBeam => icons::ROWS,
         ClassName::PlanSkylight => icons::SUN,
+        ClassName::PlanChimney => icons::FACTORY,
+        ClassName::PlanFixture => icons::PLUG,
         ClassName::PlanGutter => icons::DROP_HALF_BOTTOM,
         ClassName::PlanDownspout => icons::DROP,
         ClassName::PlanPorch => icons::HOUSE_SIMPLE,
@@ -2652,7 +2662,12 @@ pub fn class_color(class: ClassName, visuals: &egui::Visuals) -> Color32 {
         | ClassName::PedestrianSignal
         | ClassName::SignalCabinet
         | ClassName::WorkZoneDevice
+        | ClassName::Train
+        | ClassName::Station
+        | ClassName::TransitLine
+        | ClassName::TransitStop
         | ClassName::StreetFixture
+        | ClassName::Intersection
         | ClassName::FloorPlan
         | ClassName::PlanWall
         | ClassName::PlanOpening
@@ -2660,10 +2675,13 @@ pub fn class_color(class: ClassName, visuals: &egui::Visuals) -> Color32 {
         | ClassName::PlanStair
         | ClassName::PlanRoof
         | ClassName::PlanRailing
+        | ClassName::PlanFence
         | ClassName::PlanRamp
         | ClassName::PlanColumn
         | ClassName::PlanBeam
         | ClassName::PlanSkylight
+        | ClassName::PlanChimney
+        | ClassName::PlanFixture
         | ClassName::PlanGutter
         | ClassName::PlanDownspout
         | ClassName::PlanPorch

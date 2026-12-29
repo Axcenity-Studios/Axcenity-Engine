@@ -103,11 +103,11 @@ impl Eaves<'_> {
             // Clear of the corner where this eave meets the next one's
             // soffit, or of a gable end: the roof runs on past a gable
             // wall by the overhang, and a bracket needs the wall behind it.
-            let clear = |end: bool| o + size.x / 2.0 + if end { CLEAR_OF_END } else { 0.0 };
-            let (from, to) = (
-                clear(ends[(i + n - 1) % n]),
-                length - clear(ends[(i + 1) % n]),
-            );
+            let clear = |j: usize| {
+                let end = if self.gable(j) { CLEAR_OF_END } else { 0.0 };
+                self.corner_reach(j) + size.x / 2.0 + end
+            };
+            let (from, to) = (clear((i + n - 1) % n), length - clear((i + 1) % n));
             for along in spots(from, to, brackets.spacing) {
                 let foot = a + d * along;
                 let middle = foot - inward * (depth / 2.0);

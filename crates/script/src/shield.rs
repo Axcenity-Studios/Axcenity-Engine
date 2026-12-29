@@ -171,7 +171,7 @@ pub(crate) fn set_standing(lua: &Lua, standing: Vec<(InstanceId, ShieldStanding)
     with_state(lua, |state| state.standing = standing.into_iter().collect());
 }
 
-fn push(lua: &Lua, request: ShieldRequest) {
+pub(crate) fn push(lua: &Lua, request: ShieldRequest) {
     with_state(lua, |state| state.requests.push(request));
 }
 

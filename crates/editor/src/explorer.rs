@@ -273,6 +273,10 @@ pub enum Action {
     /// Turn the sketch feature or hole `id` on or off (and the rest of the
     /// selection's, if it's in one; tool comparison stage 9).
     SetFeatureOn(InstanceId, bool),
+    /// Put the light `id` on the part it's nearest, where it is.
+    AttachLight(InstanceId),
+    /// Take the light `id` off its part, where it is.
+    DetachLight(InstanceId),
     /// `id` was dropped onto `parent`'s row, so it becomes `parent`'s last child.
     MoveInto {
         id: InstanceId,
@@ -413,8 +417,8 @@ impl Explorer {
             .map(|(_, rect)| *rect)
     }
 
-    /// The Instance being renamed, if any.
-    #[cfg(test)]
+    /// The Instance being renamed, if any (its Escape cancels the
+    /// rename, so the selection stays).
     pub fn renaming(&self) -> Option<InstanceId> {
         self.renaming.as_ref().map(|renaming| renaming.id)
     }
@@ -1329,6 +1333,9 @@ enum RowCommand {
     SetLocked(bool),
     /// Turn a sketch feature on or off.
     SetFeatureOn(bool),
+    /// Put a light on the part it's nearest, or take it off its part.
+    AttachLight,
+    DetachLight,
     /// A plugin's item: its plugin's place in the list and its number.
     Plugin(usize, u64),
 }
@@ -1361,6 +1368,8 @@ impl RowCommand {
             RowCommand::Delete => Some(Action::Delete(id)),
             RowCommand::SetLocked(on) => Some(Action::SetLocked(id, on)),
             RowCommand::SetFeatureOn(on) => Some(Action::SetFeatureOn(id, on)),
+            RowCommand::AttachLight => Some(Action::AttachLight(id)),
+            RowCommand::DetachLight => Some(Action::DetachLight(id)),
             RowCommand::Plugin(plugin, action) => Some(Action::Plugin { plugin, action }),
         }
     }
@@ -1787,6 +1796,38 @@ fn row_menu(
             chosen = Some(RowCommand::SetFeatureOn(!on));
         }
     }
+    // A light: onto the part it's nearest, or off its part, staying put.
+    if let Some(light) = world.get(id).filter(|i| i.class().is_light()) {
+        let on_part = light
+            .parent()
+            .and_then(|parent| world.get(parent))
+            .is_some_and(|parent| parent.class().is_base_part());
+        let (icon, label, hint, command) = if on_part {
+            (
+                icons::LINK_BREAK,
+                tr("Detach from Part"),
+                tr("Take the light off its part; it stays where it is, standing on its own."),
+                RowCommand::DetachLight,
+            )
+        } else {
+            (
+                icons::LINK,
+                tr("Attach to Nearest Part"),
+                tr(
+                    "Put the light on the part it's nearest: it stays where it is and moves \
+                     with the part. Or drag it onto a part's row.",
+                ),
+                RowCommand::AttachLight,
+            )
+        };
+        if ui
+            .button(theme::menu_item(ui.ctx(), icon, label))
+            .on_hover_text(hint)
+            .clicked()
+        {
+            chosen = Some(command);
+        }
+    }
     let editable = tree::check_editable(world, id);
     let reason = editable.err().unwrap_or_default();
     let duplicate = egui::Button::new(theme::menu_item(ui.ctx(), icons::COPY, tr("Duplicate")))
@@ -2014,6 +2055,12 @@ pub fn insert_hint(what: Insertable) -> String {
              Scripts call TakeDamage and Heal, and it fires Died once at 0. Turn on FallDamage \
              to hurt it when it lands hard."
         }
+        Insertable::Fighter => {
+            "Insert a Fighter into the selected character's Model to make it fight hand to \
+             hand: during Play, left click attacks (hold it for a heavy attack) and F blocks. \
+             Pick its Moveset, or turn off PlayerControlled and call Attack and Block from a \
+             Script for an enemy."
+        }
         Insertable::Ability => {
             "Insert an Ability into the selected character's Model: something it can do. Set \
              its Cooldown, its cost (CostAttribute and CostAmount, such as Mana 20), the input \
@@ -2038,6 +2085,12 @@ pub fn insert_hint(what: Insertable) -> String {
             "Insert a Prompt into the selected part or Attachment. During Play, walking up to \
              it shows ActionText with the Interact key, and holding that for HoldDuration fires \
              Triggered."
+        }
+        Insertable::PromptStyle => {
+            "Insert a Prompt Style: how every prompt in the game looks, floor plan doors' and \
+             windows' included. Change its Size, where it shows (Placement, Offset), its \
+             background, colours and whether it names the object in Properties; a prompt can \
+             name its own in its PromptStyle property."
         }
         Insertable::ClickDetector => {
             "Insert a Click Detector into the selected part. During Play, clicking the part \
@@ -2181,6 +2234,24 @@ pub fn insert_hint(what: Insertable) -> String {
              a tall channelizer, a tubular marker, a drum, a Type II, Type III (ROAD CLOSED) \
              or folding barricade, a solar hazard beacon or a rumble strip in Device, and give \
              drums and barricades flashing or steady warning lights."
+        }
+        Insertable::Train => {
+            "Insert a Train in front of the camera, on the railway selected or the nearest \
+             one. Press Play and it runs along the railway, stops at each station and turns \
+             back at each end of the line. Set its Speed, Stop time and Direction; more \
+             cars and a start delay are under More options."
+        }
+        Insertable::Station => {
+            "Insert a Station on the railway selected or the nearest one, where the camera \
+             looks: its platforms beside the tracks, named by its Station name. A railway \
+             takes as many stations as fit, 30 m apart and 10 m from its ends, and a Train \
+             stops at each in turn, opening its doors on the platforms' side."
+        }
+        Insertable::TransitLine => {
+            "Insert a metro line and open the Lines panel: click its stations in the Scene \
+             view in the order it calls at them, and its route draws along the railways \
+             between them. Name it, pick its colour and how often it runs. Its trains don't \
+             run yet: to see one in Play, insert a Train on the railway."
         }
         Insertable::TerrainPath => {
             "Insert a Terrain Path into the selected Spline (or a new one): a road or path on \

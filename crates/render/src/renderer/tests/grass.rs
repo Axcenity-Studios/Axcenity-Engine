@@ -35,6 +35,7 @@ fn flat_ground(key: u64, half: f32, grows: impl Fn(f32, f32) -> f32) -> Arc<Gras
         cell: [1.0, 1.0],
         height_range: [0.0, 0.0],
         samples: values,
+        mown: Vec::new(),
     })
 }
 
@@ -53,6 +54,8 @@ fn ground_of(key: u64, color: [f32; 3]) -> DrawItem {
             color,
             roughness: 0.95,
             macro_variation: 0.6,
+            shore_wetness: 0.0,
+            submerged_color: [1.0; 3],
             ..terrain::tests::layer()
         }],
         view: crate::TerrainView::Shaded,
@@ -61,6 +64,7 @@ fn ground_of(key: u64, color: [f32; 3]) -> DrawItem {
         grid_cell: [200.0, 200.0],
         on_mesh: false,
         aging: Vec::new(),
+        shore: None,
     });
     DrawItem {
         lod_bias: 1.0,
@@ -190,6 +194,59 @@ fn grass_grows_only_where_its_ground_says() {
     assert!(grass > 0.2, "grass on its ground: {grass}");
     assert!(bare_ground < 0.02, "none on bare ground: {bare_ground}");
     assert!(hole < 0.5 * grass, "less over the hole: {hole}");
+}
+
+#[test]
+fn mown_grass_stands_lower_than_grass_left_to_grow() {
+    let Some((device, queue)) = test_device() else {
+        eprintln!("skipped: no graphics adapter on this machine");
+        return;
+    };
+    // Low, 10 units from the field's edge, looking level across it: grass
+    // grows on both halves, mown short on the right (x > 0), left to grow
+    // on the left. Over the horizon only what stands taller than the eye
+    // (0.6 units; blades 1.4 tall, mown to about a quarter) shows.
+    let eye = Vec3::new(0.0, 0.6, 30.0);
+    let bare = daylight(eye, Vec3::new(0.0, 0.6, 0.0));
+    let mut ground = flat_ground(3, 20.0, |_, _| 1.0);
+    {
+        let ground = Arc::make_mut(&mut ground);
+        let samples = ground.samples_x as usize;
+        ground.mown = (0..ground.samples.len())
+            .map(|i| {
+                if (i % samples) as f32 - 20.0 > 0.0 {
+                    200
+                } else {
+                    0
+                }
+            })
+            .collect();
+    }
+    let mut grassy = bare.clone();
+    grassy.grass.push(GrassField {
+        id: 3,
+        terrain: 0,
+        ground,
+        look: GrassLook {
+            clumping: 0.0,
+            ..GrassLook::default()
+        },
+    });
+    let size = (96, 96);
+    let before = draw(&device, &queue, &bare, size);
+    let after = draw(&device, &queue, &grassy, size);
+    // Rows just over the horizon (row 48), left and right of the middle.
+    let grown = changed(&before, &after, size.0, (4, 38), (40, 47));
+    let mown = changed(&before, &after, size.0, (56, 38), (92, 47));
+    eprintln!("over the horizon: grown {grown}, mown {mown}");
+    assert!(
+        grown > 0.05,
+        "grass left to grow stands over the eye: {grown}"
+    );
+    assert!(
+        mown < 0.5 * grown,
+        "mown grass stands lower: {mown} vs {grown}"
+    );
 }
 
 #[test]

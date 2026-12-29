@@ -38,7 +38,60 @@ pub(super) fn gable_look(plan: &Plan, (a, b): (Vec2, Vec2)) -> Look {
     }
 }
 
+/// The outside finish of the gable end over the outline edge `a`-`b`,
+/// as the wall under it is finished: its skin's look, the finish's
+/// relief (bricks, siding courses) and how far the skin stands out of the
+/// wall's face. None where the wall has no outside layer (a bare wall).
+pub(super) fn gable_finish(
+    plan: &Plan,
+    (a, b): (Vec2, Vec2),
+) -> Option<(Look, Option<super::wall_sides::Relief>, f32)> {
+    let index = wall_under(plan, (a + b) / 2.0);
+    let layer = match index {
+        Some(index) => outside_layer(plan, index),
+        None => plan.settings.cladding.clone(),
+    }?;
+    let relief = index
+        .and_then(|index| super::wall_sides::outside_finish(plan, index))
+        .and_then(|side| side.finish.relief());
+    let proud = match index {
+        Some(index) => outside_reach(plan, index) - relief.map_or(0.0, |r| r.out()),
+        None => 0.01,
+    };
+    Some((outside_look(&layer), relief, proud))
+}
+
+/// How the inside face of the gable end over the outline edge `a`-`b`
+/// looks, `inward` (unit, on the plan) pointing into the building: as the
+/// wall under it looks from the room inside (`wall_sides::inside_finish`),
+/// else in that room's WallPaint, else the wall itself.
+pub(super) fn gable_inside_look(plan: &Plan, (a, b): (Vec2, Vec2), inward: Vec2) -> Look {
+    let middle = (a + b) / 2.0;
+    let inside = middle + inward * (plan.settings.wall_thickness / 2.0 + 0.1);
+    let spaces = Layout::of(plan).spaces(plan);
+    let room = smallest_round(&spaces, inside)
+        .and_then(|space| super::wall_sides::room_in(plan, &spaces, space));
+    let finish = wall_under(plan, middle)
+        .and_then(|index| super::wall_sides::inside_finish(plan, index, room));
+    if let Some(side) = finish {
+        let layer = side.layer();
+        return part(layer.material, layer.color, 0.0).with_variant(layer.variant.as_deref());
+    }
+    let mut look = plan.wall_look();
+    if let (Some(paint), Look::Part { color, .. }) = (room.and_then(|r| r.paint), &mut look) {
+        *color = paint;
+    }
+    look
+}
+
 /// The wall whose middle line passes through `middle`.
+/// How far the outside of the wall whose middle line passes `middle`
+/// stands out of its outer face (`cladding::outside_reach`), 0 where no
+/// wall does.
+pub(super) fn reach_under(plan: &Plan, middle: Vec2) -> f32 {
+    wall_under(plan, middle).map_or(0.0, |index| outside_reach(plan, index))
+}
+
 fn wall_under(plan: &Plan, middle: Vec2) -> Option<usize> {
     plan.walls.iter().position(|wall| {
         let d = wall.direction();

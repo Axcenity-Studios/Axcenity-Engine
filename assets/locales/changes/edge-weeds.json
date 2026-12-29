@@ -1,0 +1,123 @@
+{
+  "de": {
+    "A broken line of dandelions, plantain, clover and grass along the foot of the selected parts.": "Eine lückenhafte Reihe aus Löwenzahn, Wegerich, Klee und Gras am Fuß der ausgewählten Teile.",
+    "A few weeds": "Ein paar Unkräuter",
+    "A neglected foot: weeds all along the selected parts, two or three deep.": "Ein verwahrloster Fuß: Unkraut entlang der ganzen ausgewählten Teile, zwei oder drei Reihen tief.",
+    "A weed here and there at the foot of the selected parts.": "Hier und da ein Unkraut am Fuß der ausgewählten Teile.",
+    "Edge weeds on the selection": "Unkraut am Fuß der Auswahl",
+    "Edge weeds on the selection: {what}": "Unkraut am Fuß der Auswahl: {what}",
+    "Overgrown with weeds": "Von Unkraut überwuchert",
+    "Select the walls, fences, posts or kerbs to put weeds along first.": "Wähle zuerst die Mauern, Zäune, Pfosten oder Bordsteine aus, an denen Unkraut wachsen soll.",
+    "Weedy": "Verunkrautet"
+  },
+  "es": {
+    "A broken line of dandelions, plantain, clover and grass along the foot of the selected parts.": "Una hilera discontinua de dientes de león, llantén, trébol y hierba al pie de las piezas seleccionadas.",
+    "A few weeds": "Unas pocas malas hierbas",
+    "A neglected foot: weeds all along the selected parts, two or three deep.": "Un pie descuidado: malas hierbas a lo largo de todas las piezas seleccionadas, de dos o tres en fondo.",
+    "A weed here and there at the foot of the selected parts.": "Alguna mala hierba aquí y allá al pie de las piezas seleccionadas.",
+    "Edge weeds on the selection": "Malas hierbas al pie de la selección",
+    "Edge weeds on the selection: {what}": "Malas hierbas al pie de la selección: {what}",
+    "Overgrown with weeds": "Invadido por malas hierbas",
+    "Select the walls, fences, posts or kerbs to put weeds along first.": "Selecciona primero los muros, vallas, postes o bordillos junto a los que poner malas hierbas.",
+    "Weedy": "Con malas hierbas"
+  },
+  "fr": {
+    "A broken line of dandelions, plantain, clover and grass along the foot of the selected parts.": "Une rangée discontinue de pissenlits, de plantain, de trèfle et d'herbe au pied des pièces sélectionnées.",
+    "A few weeds": "Quelques mauvaises herbes",
+    "A neglected foot: weeds all along the selected parts, two or three deep.": "Un pied laissé à l'abandon : des mauvaises herbes tout le long des pièces sélectionnées, sur deux ou trois rangs.",
+    "A weed here and there at the foot of the selected parts.": "Une mauvaise herbe çà et là au pied des pièces sélectionnées.",
+    "Edge weeds on the selection": "Mauvaises herbes au pied de la sélection",
+    "Edge weeds on the selection: {what}": "Mauvaises herbes au pied de la sélection : {what}",
+    "Overgrown with weeds": "Envahi de mauvaises herbes",
+    "Select the walls, fences, posts or kerbs to put weeds along first.": "Sélectionnez d'abord les murs, clôtures, poteaux ou bordures le long desquels mettre des mauvaises herbes.",
+    "Weedy": "Envahi d'herbes"
+  },
+  "it": {
+    "A broken line of dandelions, plantain, clover and grass along the foot of the selected parts.": "Una fila discontinua di tarassaco, piantaggine, trifoglio ed erba ai piedi delle parti selezionate.",
+    "A few weeds": "Qualche erbaccia",
+    "A neglected foot: weeds all along the selected parts, two or three deep.": "Un piede trascurato: erbacce lungo tutte le parti selezionate, profonde due o tre file.",
+    "A weed here and there at the foot of the selected parts.": "Un'erbaccia qua e là ai piedi delle parti selezionate.",
+    "Edge weeds on the selection": "Erbacce ai piedi della selezione",
+    "Edge weeds on the selection: {what}": "Erbacce ai piedi della selezione: {what}",
+    "Overgrown with weeds": "Invaso dalle erbacce",
+    "Select the walls, fences, posts or kerbs to put weeds along first.": "Seleziona prima i muri, le recinzioni, i pali o i cordoli lungo cui mettere le erbacce.",
+    "Weedy": "Con erbacce"
+  },
+  "ja": {
+    "A broken line of dandelions, plantain, clover and grass along the foot of the selected parts.": "選択したパーツの足元に沿って、タンポポ、オオバコ、クローバー、草がとぎれとぎれに並びます。",
+    "A few weeds": "雑草を少し",
+    "A neglected foot: weeds all along the selected parts, two or three deep.": "手入れされていない足元: 選択したパーツに沿って雑草が二、三列の深さで続きます。",
+    "A weed here and there at the foot of the selected parts.": "選択したパーツの足元に、ところどころ雑草が生えます。",
+    "Edge weeds on the selection": "選択範囲の足元に雑草",
+    "Edge weeds on the selection: {what}": "選択範囲の足元に雑草: {what}",
+    "Overgrown with weeds": "雑草だらけ",
+    "Select the walls, fences, posts or kerbs to put weeds along first.": "先に、雑草を生やす壁、フェンス、柱、縁石を選択してください。",
+    "Weedy": "雑草が多い"
+  },
+  "ko": {
+    "A broken line of dandelions, plantain, clover and grass along the foot of the selected parts.": "선택한 파트의 밑동을 따라 민들레, 질경이, 클로버, 풀이 띄엄띄엄 줄지어 납니다.",
+    "A few weeds": "잡초 몇 포기",
+    "A neglected foot: weeds all along the selected parts, two or three deep.": "방치된 밑동: 선택한 파트를 따라 잡초가 두세 줄 깊이로 이어집니다.",
+    "A weed here and there at the foot of the selected parts.": "선택한 파트의 밑동 여기저기에 잡초가 납니다.",
+    "Edge weeds on the selection": "선택 항목 밑동의 잡초",
+    "Edge weeds on the selection: {what}": "선택 항목 밑동의 잡초: {what}",
+    "Overgrown with weeds": "잡초로 뒤덮임",
+    "Select the walls, fences, posts or kerbs to put weeds along first.": "먼저 잡초를 둘 벽, 울타리, 기둥 또는 연석을 선택하세요.",
+    "Weedy": "잡초가 많음"
+  },
+  "pl": {
+    "A broken line of dandelions, plantain, clover and grass along the foot of the selected parts.": "Przerywany pas mniszka, babki, koniczyny i trawy u stóp zaznaczonych części.",
+    "A few weeds": "Kilka chwastów",
+    "A neglected foot: weeds all along the selected parts, two or three deep.": "Zaniedbany cokół: chwasty wzdłuż całych zaznaczonych części, w dwóch lub trzech rzędach.",
+    "A weed here and there at the foot of the selected parts.": "Tu i ówdzie chwast u stóp zaznaczonych części.",
+    "Edge weeds on the selection": "Chwasty u stóp zaznaczenia",
+    "Edge weeds on the selection: {what}": "Chwasty u stóp zaznaczenia: {what}",
+    "Overgrown with weeds": "Zarośnięte chwastami",
+    "Select the walls, fences, posts or kerbs to put weeds along first.": "Najpierw zaznacz ściany, płoty, słupki lub krawężniki, wzdłuż których mają rosnąć chwasty.",
+    "Weedy": "Zachwaszczone"
+  },
+  "pt-BR": {
+    "A broken line of dandelions, plantain, clover and grass along the foot of the selected parts.": "Uma fileira interrompida de dentes-de-leão, tanchagem, trevo e grama ao pé das peças selecionadas.",
+    "A few weeds": "Algumas ervas daninhas",
+    "A neglected foot: weeds all along the selected parts, two or three deep.": "Um pé abandonado: ervas daninhas ao longo de todas as peças selecionadas, em duas ou três fileiras.",
+    "A weed here and there at the foot of the selected parts.": "Uma erva daninha aqui e ali ao pé das peças selecionadas.",
+    "Edge weeds on the selection": "Ervas daninhas ao pé da seleção",
+    "Edge weeds on the selection: {what}": "Ervas daninhas ao pé da seleção: {what}",
+    "Overgrown with weeds": "Tomado por ervas daninhas",
+    "Select the walls, fences, posts or kerbs to put weeds along first.": "Selecione primeiro os muros, cercas, postes ou meios-fios junto aos quais colocar ervas daninhas.",
+    "Weedy": "Com ervas daninhas"
+  },
+  "ru": {
+    "A broken line of dandelions, plantain, clover and grass along the foot of the selected parts.": "Прерывистая полоса одуванчиков, подорожника, клевера и травы у основания выделенных деталей.",
+    "A few weeds": "Немного сорняков",
+    "A neglected foot: weeds all along the selected parts, two or three deep.": "Заброшенное основание: сорняки вдоль всех выделенных деталей, в два-три ряда.",
+    "A weed here and there at the foot of the selected parts.": "То тут, то там сорняк у основания выделенных деталей.",
+    "Edge weeds on the selection": "Сорняки у основания выделенного",
+    "Edge weeds on the selection: {what}": "Сорняки у основания выделенного: {what}",
+    "Overgrown with weeds": "Сплошь в сорняках",
+    "Select the walls, fences, posts or kerbs to put weeds along first.": "Сначала выделите стены, заборы, столбы или бордюры, вдоль которых посадить сорняки.",
+    "Weedy": "Заросшее сорняками"
+  },
+  "tr": {
+    "A broken line of dandelions, plantain, clover and grass along the foot of the selected parts.": "Seçili parçaların dibi boyunca kesik kesik bir karahindiba, sinirotu, yonca ve çimen sırası.",
+    "A few weeds": "Birkaç yabani ot",
+    "A neglected foot: weeds all along the selected parts, two or three deep.": "Bakımsız bir dip: seçili parçalar boyunca iki üç sıra derinliğinde yabani otlar.",
+    "A weed here and there at the foot of the selected parts.": "Seçili parçaların dibinde orada burada bir yabani ot.",
+    "Edge weeds on the selection": "Seçimin dibinde yabani otlar",
+    "Edge weeds on the selection: {what}": "Seçimin dibinde yabani otlar: {what}",
+    "Overgrown with weeds": "Yabani otlarla kaplı",
+    "Select the walls, fences, posts or kerbs to put weeds along first.": "Önce yabani otların boyunca çıkacağı duvarları, çitleri, direkleri veya bordürleri seçin.",
+    "Weedy": "Otlu"
+  },
+  "zh-Hans": {
+    "A broken line of dandelions, plantain, clover and grass along the foot of the selected parts.": "沿所选部件脚下断断续续长着一排蒲公英、车前草、三叶草和草。",
+    "A few weeds": "几株杂草",
+    "A neglected foot: weeds all along the selected parts, two or three deep.": "无人打理的墙脚：沿所选部件全长都是杂草，有两三排深。",
+    "A weed here and there at the foot of the selected parts.": "所选部件脚下零星长着几株杂草。",
+    "Edge weeds on the selection": "在所选对象脚下长杂草",
+    "Edge weeds on the selection: {what}": "在所选对象脚下长杂草：{what}",
+    "Overgrown with weeds": "被杂草淹没",
+    "Select the walls, fences, posts or kerbs to put weeds along first.": "请先选择要在其脚下长杂草的墙、围栏、柱子或路缘石。",
+    "Weedy": "杂草丛生"
+  }
+}

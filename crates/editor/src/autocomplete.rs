@@ -38,10 +38,15 @@ pub const EXTENSIONS_FILE: &str = ".vscode/extensions.json";
 
 /// luau-lsp settings. The keys are the extension's own (its `package.json`).
 /// `luau-lsp.types.disabledGlobals` hides Luau globals that the sandbox
-/// leaves out (`crates/script/src/sandbox.rs`).
+/// leaves out (`crates/script/src/sandbox.rs`). `luau-lsp.fflags.override`
+/// keeps Luau's old type solver, the one the definitions are written for
+/// (`luau_check::OLD_SOLVER`).
 const SETTINGS: &str = r#"{
   "files.associations": {
     "*.lua": "luau"
+  },
+  "luau-lsp.fflags.override": {
+    "LuauSolverV2": "false"
   },
   "luau-lsp.platform.type": "standard",
   "luau-lsp.sourcemap.enabled": false,

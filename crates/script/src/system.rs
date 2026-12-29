@@ -178,7 +178,9 @@ pub trait GameSystem: Any {
     /// A player asked for `name` on `target` with `args`
     /// (`MessageKind::Request`, from this device or another; the network
     /// sets `player` from the connection), for the server to serve. Check
-    /// everything: a modified device can send anything.
+    /// everything: a modified device can send anything. On a device
+    /// following a server, it is instead the server's systems telling
+    /// this device's (`tell_player`); only the server can send those.
     fn requested(
         &self,
         _name: &str,
@@ -257,6 +259,9 @@ pub const DESCRIBED_SYSTEM_METHODS: &[(ClassName, &str)] = &[
     (ClassName::PlanOpening, "Toggle"),
     (ClassName::PlanOpening, "Lock"),
     (ClassName::PlanOpening, "Unlock"),
+    (ClassName::Fighter, "Attack"),
+    (ClassName::Fighter, "HeavyAttack"),
+    (ClassName::Fighter, "Block"),
 ];
 
 /// Instance properties the API definitions describe that game systems
@@ -568,6 +573,32 @@ pub fn send_request(
     if let Some(mut outbox) = lua.app_data_mut::<crate::remote::Outbox>() {
         outbox.0.push(crate::Message {
             to: Side::Server,
+            remote: target,
+            player,
+            kind: crate::MessageKind::Request {
+                name: name.to_owned(),
+            },
+            args,
+        });
+    }
+}
+
+/// From the server's side: tells the game systems on `player`'s device
+/// `name` about `target`, with `args` (`MessageKind::Request` going to the
+/// client, reliable and in order). Their systems get
+/// [`GameSystem::requested`] with `player` as the player; the host's own
+/// player's systems get it at once. Hand combat uses it to move a joined
+/// player's character, which their device moves.
+pub fn tell_player(
+    lua: &Lua,
+    name: &str,
+    target: InstanceId,
+    player: InstanceId,
+    args: Vec<crate::RemoteValue>,
+) {
+    if let Some(mut outbox) = lua.app_data_mut::<crate::remote::Outbox>() {
+        outbox.0.push(crate::Message {
+            to: Side::Client,
             remote: target,
             player,
             kind: crate::MessageKind::Request {

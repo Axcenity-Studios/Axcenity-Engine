@@ -158,10 +158,10 @@ Camera.LookAtTarget: Instance?
 
 An Instance this Camera turns to face while the game runs, keeping its roll. nil looks where Orientation says.
 
-#### Shake
+#### ShakeStyle
 
 ```luau
-Camera.Shake: EnumCameraShake | "None" | "Handheld" | "Dolly" | "Drone"
+Camera.ShakeStyle: EnumCameraShake | "None" | "Handheld" | "Dolly" | "Drone"
 ```
 
 How the picture shakes while looking through this Camera: None, Handheld, Dolly or Drone. It moves the picture, never the Camera's Position.
@@ -172,7 +172,7 @@ How the picture shakes while looking through this Camera: None, Handheld, Dolly 
 Camera.ShakeAmount: number
 ```
 
-How strong the Shake is (1 to start with, 0 for none). A Sequence can key it.
+How strong the ShakeStyle is (1 to start with, 0 for none). A Sequence can key it.
 
 #### ShakeSeed
 

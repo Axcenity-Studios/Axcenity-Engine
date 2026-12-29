@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "terrain"
+title = "Dragging a road's point shows the road and keeps it buildable"
+details = "Dragging one of a road's points now slides it over the ground rather than up onto the road's own surface, and draws the road's strip as it will be built: blue when it fits, red with the reason when it can't be built (too steep, too tight a bend, crossing itself, running inside another road or meeting one too shallowly). Let go while it's red and the point goes back where it was."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

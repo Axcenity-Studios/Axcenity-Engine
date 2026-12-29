@@ -306,7 +306,10 @@ fn the_takeoff_adds_up_each_renovation_phase() {
     assert!(near(new.part_volume, 8.0, 1e-6));
 
     let csv = export::csv(&q, LengthUnit::Metres);
-    assert!(csv.contains("\r\nBy renovation phase\r\nPhase,Walls,"), "{csv}");
+    assert!(
+        csv.contains("\r\nBy renovation phase\r\nPhase,Walls,"),
+        "{csv}"
+    );
     assert!(csv.contains("\r\nDemolish,1,"), "{csv}");
     assert!(csv.contains("Class,Material,Phase,Count"), "{csv}");
     let json = export::json_value(&q, LengthUnit::Metres);

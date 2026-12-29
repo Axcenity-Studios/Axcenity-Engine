@@ -45,6 +45,19 @@ use crate::rng::Rng;
 /// tip's one.
 const ALONG: f32 = 0.1;
 
+/// How high above the ground a shrub's [`Growth::stems`] leave its foot.
+const SHRUB_FOOT: f32 = 0.1;
+/// How deep under the soil a clump's ([`Growth::clump`]) foot is, as a
+/// share of its ring's radius: its stems climb out of the soil across
+/// the ring, and the foot they share stays hidden.
+const CLUMP_DEPTH: f32 = 0.6;
+
+/// The radius of the ring a clump's stems come up across.
+fn clump_radius(recipe: &TreeRecipe) -> f32 {
+    let growth = &recipe.growth;
+    growth.clump.max(0.0) * growth.crown_width.max(0.0) * recipe.trunk.length.max(0.5)
+}
+
 /// The least angle a side shoot leaves its limb at, in degrees, and how
 /// close to another shoot of the same point it may not grow.
 const LEAST_FORK: f32 = 40.0;
@@ -355,12 +368,27 @@ fn trunk(
     } else {
         1.0
     };
-    let top = (crown + growth.leader.clamp(0.0, 1.0) * forks_at * (envelope.top - crown))
-        .clamp(crown.max(0.3), length * 0.98);
-    let base_top = recipe.mesh.base_height.min(top * 0.8);
+    // A shrub's stems leave just above the ground, under its crown; a
+    // clump's from a foot hidden in the soil.
+    let top = if growth.stems > 0 && growth.clump > 0.0 {
+        -(clump_radius(recipe) * CLUMP_DEPTH).min(sink * 0.5)
+    } else if growth.stems > 0 {
+        SHRUB_FOOT.min(length * 0.5)
+    } else {
+        (crown + growth.leader.clamp(0.0, 1.0) * forks_at * (envelope.top - crown))
+            .clamp(crown.max(0.3), length * 0.98)
+    };
+    // (a clump's foot is all under the soil: its base is the lower part
+    // of it, hidden too)
+    let (base_top, has_base) = if top > 0.0 {
+        let base_top = recipe.mesh.base_height.min(top * 0.8);
+        (base_top, base_top > 0.0)
+    } else {
+        (top - (top + sink) * 0.3, top > -sink)
+    };
     let mut heights = Vec::new();
     let mut base_end = 0;
-    if base_top > 0.0 {
+    if has_base {
         let spacing = recipe.mesh.base_ring_spacing.max(0.05);
         let n = ((base_top + sink) / spacing).ceil().clamp(1.0, 96.0) as usize;
         heights.extend((0..n).map(|k| -sink + (base_top + sink) * k as f32 / n as f32));
@@ -573,8 +601,20 @@ fn colonize(
             now - node.born <= sprouting
         }
     };
-    if growth.scaffolds > 0 && !upright {
-        fork_top(nodes, trunk_top, step, envelope.seed, &mut grid);
+    if (growth.scaffolds > 0 || growth.stems > 0) && !upright {
+        let ring = if growth.stems > 0 {
+            clump_radius(recipe)
+        } else {
+            0.0
+        };
+        fork_top(
+            nodes,
+            trunk_top,
+            step,
+            (growth.stems, ring),
+            envelope.seed,
+            &mut grid,
+        );
     }
     for now in 0..MAX_STEPS as u32 {
         if buds.is_empty() || nodes.len() >= MAX_NODES {
@@ -661,10 +701,14 @@ fn colonize(
                 } else {
                     growth.up
                 };
+                // Out from the middle, for a shrub's fan of stems.
+                let away = Vec3::new(node.position.x - axis.x, 0.0, node.position.z - axis.z)
+                    .normalize_or_zero();
                 (pull
                     + bend
                     + Vec3::Y * up
                     + node.direction * own
+                    + away * growth.fan.max(0.0)
                     + Vec3::NEG_Y * growth.droop.max(0.0) * out.min(1.5))
                 .normalize_or(pull)
             };
@@ -734,10 +778,28 @@ fn colonize(
 
 /// A trunk with a few main limbs ends in a fork of two or three as
 /// stout as each other (which, by the seed), leaning out from its top
-/// each its own way, instead of carrying on as one leader.
-fn fork_top(nodes: &mut Vec<Node>, top: usize, step: f32, seed: u64, grid: &mut Grid) {
+/// each its own way, instead of carrying on as one leader; a shrub's
+/// ([`Growth::stems`]) in its many stems from just above the ground, or
+/// a clump's across a ring of `stems.1` radius round its buried foot.
+fn fork_top(
+    nodes: &mut Vec<Node>,
+    top: usize,
+    step: f32,
+    (stems, ring): (u32, f32),
+    seed: u64,
+    grid: &mut Grid,
+) {
     let mut rng = Rng::new(seed ^ 0xF0F4_0000_0000_0000, 0);
-    let arms = 2 + rng.below(2);
+    let more = rng.below(2);
+    // A shrub's stems, one more or fewer, fan out wider and lower.
+    let (arms, leans) = if stems > 0 {
+        (
+            (stems.min(24) as usize + more * 2).saturating_sub(1).max(2),
+            (22.0_f32, 55.0_f32),
+        )
+    } else {
+        (2 + more, (25.0, 42.0))
+    };
     let up = nodes[top].direction;
     let side = up.any_orthogonal_vector().normalize();
     let turn = rng.range(0.0, std::f32::consts::TAU);
@@ -745,9 +807,16 @@ fn fork_top(nodes: &mut Vec<Node>, top: usize, step: f32, seed: u64, grid: &mut 
         let around =
             turn + std::f32::consts::TAU * (k as f32 + rng.range(-0.15, 0.15)) / arms as f32;
         let out = Quat::from_axis_angle(up, around) * side;
-        let lean = rng.range(25.0_f32, 42.0).to_radians();
+        let lean = rng.range(leans.0, leans.1).to_radians();
         let direction = (up * lean.cos() + out * lean.sin()).normalize();
-        let position = nodes[top].position + direction * step;
+        // A clump's stem comes up out of the soil somewhere across the
+        // ring, nearer or farther out, not all on its edge.
+        let foot = if ring > 0.0 {
+            out * ring * rng.range(0.35, 1.0) + up * (ring * CLUMP_DEPTH + SHRUB_FOOT)
+        } else {
+            Vec3::ZERO
+        };
+        let position = nodes[top].position + foot + direction * step;
         let new = nodes.len();
         nodes[top].children.push(new);
         nodes.push(Node {
@@ -947,9 +1016,10 @@ fn chains(
     // limb's cross-section, to the power, is the sum of its forks' and
     // grows along its own length, so limbs are stout at the trunk and thin
     // evenly to their twigs.
+    // (a clump's foot, under the soil, where its stems fork from it)
     let ground = nodes
         .iter()
-        .position(|node| node.position.y >= 0.0)
+        .position(|node| node.position.y >= 0.0 || node.children.len() > 1)
         .unwrap_or(0);
     let trunk_radius = recipe.trunk.radius.max(0.01);
     let root = nodes[ground].wood.max(1.0);
@@ -1004,6 +1074,10 @@ fn chains(
             let (point, _, parent_radius) = stems[stem].at(t);
             points[0] = point;
             cap = parent_radius * 0.9;
+            // On a limb already as fine as wood gets: none finer grows.
+            if cap < thinnest {
+                continue;
+            }
             radii[0] = radii[1].min(cap);
             level = stems[stem].level + 1;
             parent = Some((stem, t));

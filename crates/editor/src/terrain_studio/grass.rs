@@ -390,7 +390,13 @@ impl TerrainStudio {
         self.brush_settings(
             ui,
             Some(&mut |ui: &mut egui::Ui| {
-                field(ui, tr("Shift erases")).on_hover_text(tr(
+                field_reset(
+                    ui,
+                    tr("Shift erases"),
+                    &mut erase_all,
+                    TerrainStudio::default().grass_erase_all,
+                )
+                .on_hover_text(tr(
                     "What holding Shift takes away: every grass, or only the picked type.",
                 ));
                 widgets::segmented(

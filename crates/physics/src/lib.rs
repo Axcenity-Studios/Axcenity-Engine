@@ -65,6 +65,7 @@ mod carry;
 mod cloths;
 mod debug;
 mod drag;
+mod faces;
 mod fracture;
 mod gears;
 mod held;
@@ -95,6 +96,7 @@ pub use blend::{Blend, interpolates};
 pub use debug::{
     DebugBody, DebugContact, DebugFloat, DebugView, MAX_DEBUG_CONTACTS, MAX_DEBUG_FLOATS,
 };
+pub use faces::{FaceHit, raycast_faces};
 pub use fracture::{
     BROKE_FROM_COLOR, BROKE_FROM_MATERIAL, FractureConnections, fracture_connections,
 };
@@ -207,6 +209,10 @@ pub struct Physics {
     /// The cars, read again every frame, and how far each wheel has rolled.
     vehicles: Vec<vehicles::Vehicle>,
     rolling: BTreeMap<InstanceId, vehicles::Rolling>,
+    /// Where each VehicleSeat's `SteeringWheel` sits on its car, and each
+    /// part a Mechanism moves on a car sits on its moved pivot, as first
+    /// seen there (they're moved from that place). Not saved.
+    steering_homes: BTreeMap<InstanceId, Pose>,
     /// Each VehicleSeat's gearbox, by seat.
     engines: BTreeMap<InstanceId, vehicles::Engine>,
     /// The bodies of the Ragdolls that are on, at the last sync.
@@ -654,6 +660,7 @@ impl Physics {
             floats: Default::default(),
             vehicles: Vec::new(),
             rolling: BTreeMap::new(),
+            steering_homes: BTreeMap::new(),
             engines: BTreeMap::new(),
             ragdoll_bodies: HashSet::new(),
             broken: Vec::new(),

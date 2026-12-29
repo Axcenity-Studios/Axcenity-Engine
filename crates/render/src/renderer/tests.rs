@@ -16,6 +16,7 @@ mod area_lights;
 mod auto_exposure;
 mod camera_probe;
 mod camera_view;
+mod canopy_bounce;
 mod card_set;
 mod character_models_evidence;
 mod clear_coat;
@@ -30,6 +31,7 @@ mod decals;
 mod depth_from_prepass;
 mod detail_maps;
 mod environment_maps;
+mod far_depth;
 mod fog;
 mod foliage_data;
 mod foliage_light;
@@ -51,6 +53,7 @@ mod lens;
 mod level_of_detail;
 mod light_probe_volumes;
 mod light_upscale;
+mod long_hall;
 mod night_sky;
 mod outlines;
 mod painted;
@@ -87,12 +90,15 @@ mod terrain_colour;
 mod terrain_ripples;
 mod texture_budget;
 mod texture_levels;
+mod thin_cloth;
 mod ui;
 mod upscaling;
 mod virtual_geometry;
 mod water;
 mod water_sea;
+mod water_shore;
 mod weather;
+mod wet_scenery;
 mod wind;
 mod wires;
 
@@ -183,6 +189,21 @@ fn ui_label(position: [f32; 2], size: [f32; 2]) -> UiDrawItem {
 }
 
 /// A list seen from the origin.
+/// How many frames screen-space GI's bounce takes to settle on a still
+/// scene: it lights each frame by the one before (`previous_scene` in
+/// ssao.wgsl), so the bounce builds up over the first few frames, and from
+/// the fifth on a still scene draws the same pixels every frame.
+pub(super) const GI_SETTLES: usize = 6;
+
+/// `list` drawn until screen-space GI's bounce has settled
+/// ([`GI_SETTLES`] frames), as rows of RGBA pixels.
+pub(super) fn settled_pixels(renderer: &mut TextureRenderer, list: &DrawList) -> Vec<u8> {
+    for _ in 0..GI_SETTLES {
+        renderer.render(list).unwrap();
+    }
+    renderer.read_pixels()
+}
+
 pub(super) fn list_of(items: Vec<DrawItem>) -> DrawList {
     DrawList {
         sky: Sky {
@@ -519,6 +540,7 @@ fn point_light(position: Vec3, range: f32) -> Light {
         cone: None,
         rect: None,
         point_shadows: None,
+        highlights: Default::default(),
         radius: 0.0,
     }
 }
@@ -536,11 +558,132 @@ fn lights_are_listed_only_in_the_tiles_they_can_reach() {
     list.lights.push(point_light(Vec3::ZERO, 0.0));
     let planned = plan_lights(&list, 1.0, (320, 320), ShadowQuality::Off);
     assert_eq!(planned.lights.len(), 1);
-    assert_eq!((planned.tile_size, planned.tiles_across), (32, 10));
-    let count = |x: usize, y: usize| planned.tiles[(y * 10 + x) * (LIGHTS_PER_TILE + 1)];
-    assert_eq!(count(5, 5), 1);
+    assert_eq!((planned.tile_size, planned.tiles_across), (64, 5));
+    let count = |x: usize, y: usize| {
+        (0..LIGHT_SLICES)
+            .map(|slice| cluster_lamps(&planned, (x, y), slice).len())
+            .sum::<usize>()
+    };
+    assert_eq!(count(2, 2), 1);
     assert_eq!(count(0, 0), 0);
-    assert_eq!(count(9, 9), 0);
+    assert_eq!(count(4, 4), 0);
+    // Only in the slices it reaches, about 50 units away.
+    let listed: Vec<usize> = (0..LIGHT_SLICES)
+        .filter(|&slice| !cluster_lamps(&planned, (2, 2), slice).is_empty())
+        .collect();
+    assert_eq!(listed, vec![lighting::light_slice(50.0)]);
+}
+
+/// The lights listed in cluster `slice` of `planned`'s tile `(x, y)`.
+fn cluster_lamps(
+    planned: &lighting::PlannedLights,
+    (x, y): (usize, usize),
+    slice: usize,
+) -> &[u32] {
+    let tiles = (planned.tiles_across * planned.tiles_down) as usize;
+    let cluster = slice * tiles + y * planned.tiles_across as usize + x;
+    let (start, count) = lighting::cluster_header(planned.tiles[cluster]);
+    &planned.tiles[start..start + count]
+}
+
+/// How long `plan_lights` takes at 1080p for a long lit hall (240 lamps)
+/// and for the most lamps there can be, all near (1,024). Prints it.
+#[test]
+#[ignore = "a timing, not a check"]
+fn plan_lights_cost() {
+    let mut list = list_of(vec![]);
+    for (name, lights) in [
+        (
+            "hall",
+            (1..=120)
+                .flat_map(|metre| {
+                    [-2.0, 2.0].map(|x| point_light(Vec3::new(x, 2.5, -(metre as f32)), 10.0))
+                })
+                .collect::<Vec<_>>(),
+        ),
+        (
+            "1,024 near",
+            (0..MAX_LIGHTS)
+                .map(|i| {
+                    let along = i as f32 * 0.37;
+                    point_light(
+                        Vec3::new(along.sin() * 6.0, 2.0, -3.0 - (i % 40) as f32),
+                        12.0,
+                    )
+                })
+                .collect(),
+        ),
+    ] {
+        list.lights = lights;
+        let start = std::time::Instant::now();
+        let runs = 20;
+        for _ in 0..runs {
+            std::hint::black_box(plan_lights(
+                &list,
+                16.0 / 9.0,
+                (1920, 1080),
+                ShadowQuality::Off,
+            ));
+        }
+        let planned = plan_lights(&list, 16.0 / 9.0, (1920, 1080), ShadowQuality::Off);
+        println!(
+            "{name}: {:.3} ms, {} numbers",
+            start.elapsed().as_secs_f64() * 1000.0 / runs as f64,
+            planned.tiles.len()
+        );
+    }
+}
+
+#[test]
+fn slices_of_distance_double_every_two() {
+    use lighting::light_slice;
+    assert_eq!(light_slice(0.0), 0);
+    assert_eq!(light_slice(f32::NAN), 0);
+    assert_eq!(light_slice(LIGHT_SLICE_NEAR * 0.99), 0);
+    assert_eq!(light_slice(LIGHT_SLICE_NEAR * 1.01), 1);
+    assert_eq!(light_slice(LIGHT_SLICE_NEAR * 1.42), 2);
+    assert_eq!(light_slice(LIGHT_SLICE_NEAR * 2.01), 3);
+    assert_eq!(light_slice(4095.0), LIGHT_SLICES - 2);
+    assert_eq!(light_slice(1e9), LIGHT_SLICES - 1);
+}
+
+/// A long lit hall seen from one end: a lamp each side every metre for 120
+/// metres, each reaching 10. Every tile near the far end's vanishing point
+/// is touched by far more than `LIGHTS_PER_TILE` lamps' spheres, the near
+/// ones in front; split by distance, the far end's pixels still find their
+/// own lamps (as a long underground station drew its far end dark).
+#[test]
+fn a_long_halls_far_end_keeps_its_own_lamps() {
+    let mut list = list_of(vec![]);
+    list.lights = (1..=120)
+        .flat_map(|metre| {
+            [-2.0, 2.0].map(|x| point_light(Vec3::new(x, 2.5, -(metre as f32)), 10.0))
+        })
+        .collect();
+    let planned = plan_lights(&list, 16.0 / 9.0, (640, 360), ShadowQuality::Off);
+    assert_eq!(planned.lights.len(), 240);
+    let middle = (
+        320 / planned.tile_size as usize,
+        180 / planned.tile_size as usize,
+    );
+    let lamp_z = |index: u32| -planned.lights[index as usize].position_range[2];
+    for distance in [5.0, 30.0, 60.0, 100.0] {
+        let slice = lighting::light_slice(distance);
+        let lamps = cluster_lamps(&planned, middle, slice);
+        assert!(
+            lamps
+                .iter()
+                .any(|&lamp| (lamp_z(lamp) - distance).abs() < 3.0),
+            "the middle tile {distance} units away lists none of the lamps there: {:?}",
+            lamps.iter().map(|&lamp| lamp_z(lamp)).collect::<Vec<_>>()
+        );
+        assert!(
+            lamps
+                .iter()
+                .all(|&lamp| (lamp_z(lamp) - distance).abs() < distance * 0.25 + 11.0),
+            "the middle tile {distance} units away lists lamps that can't reach it"
+        );
+    }
 }
 
 #[test]
@@ -549,12 +692,7 @@ fn a_light_around_the_camera_reaches_every_tile_and_the_nearest_are_kept() {
     list.lights
         .push(point_light(Vec3::new(0.0, 0.0, 0.1), 100.0));
     let planned = plan_lights(&list, 1.0, (64, 64), ShadowQuality::Off);
-    assert!(
-        planned
-            .tiles
-            .chunks(LIGHTS_PER_TILE + 1)
-            .all(|tile| tile[0] == 1)
-    );
+    assert_eq!(cluster_lamps(&planned, (0, 0), 0), [0]);
 
     list.lights = (0..MAX_LIGHTS + 10)
         .map(|i| point_light(Vec3::new(0.0, 0.0, -1.0 - i as f32), 5.0))
@@ -575,6 +713,7 @@ fn spot_lights_describe_their_cone() {
         cone: Some(Cone {
             direction: Vec3::new(0.0, -2.0, 0.0),
             angle_degrees: 90.0,
+            softness: 0.2,
             shadows: None,
         }),
         ..point_light(Vec3::ZERO, 10.0)
@@ -726,6 +865,7 @@ fn a_spot_light_lights_only_inside_its_cone() {
     light.cone = Some(Cone {
         direction: Vec3::NEG_Z,
         angle_degrees: 40.0,
+        softness: 0.2,
         shadows: None,
     });
     list.lights.push(light);
@@ -737,6 +877,7 @@ fn a_spot_light_lights_only_inside_its_cone() {
     list.lights[0].cone = Some(Cone {
         direction: Vec3::X,
         angle_degrees: 40.0,
+        softness: 0.2,
         shadows: None,
     });
     assert_eq!(middle_pixel(&device, &queue, &list)[..3], [0, 0, 0]);
@@ -1750,6 +1891,7 @@ fn a_terrains_chunks_share_one_working_out_of_their_layers_key() {
             grid_cell: [1.0, 1.0],
             on_mesh: false,
             aging: Vec::new(),
+            shore: None,
         })
     };
     let chunk = |layers: &Arc<crate::TerrainLayers>, key| crate::TerrainSurface {
@@ -1804,6 +1946,7 @@ fn terrain_chunks_show_the_layer_their_weights_pick() {
         grid_cell: [1.0, 1.0],
         on_mesh: false,
         aging: Vec::new(),
+        shore: None,
     });
     let ground = |weights: [u8; 4], key| {
         let mut list = list_of(vec![DrawItem {
@@ -1913,6 +2056,7 @@ fn shadowing_point_light(position: Vec3, range: f32) -> Light {
     Light {
         brightness: 4.0,
         point_shadows: Some(crate::PointShadows { near: [0.0; 6] }),
+        highlights: Default::default(),
         radius: 0.0,
         ..point_light(position, range)
     }
@@ -1926,10 +2070,20 @@ fn spot_light(position: Vec3, direction: Vec3, range: f32, shadows: bool) -> Lig
         cone: Some(Cone {
             direction,
             angle_degrees: 90.0,
+            softness: 0.2,
             shadows: shadows.then_some(crate::SpotShadows { near: 0.0 }),
         }),
         ..point_light(position, range)
     }
+}
+
+/// [`pixel_at`] once screen-space GI's bounce has settled on `list`
+/// ([`GI_SETTLES`] frames).
+fn settled_pixel_at(renderer: &mut TextureRenderer, list: &DrawList, point: Vec3) -> [u8; 4] {
+    for _ in 1..GI_SETTLES {
+        renderer.render(list).unwrap();
+    }
+    pixel_at(renderer, list, point)
 }
 
 /// The pixel of a 64 × 64 frame of `list` that `point` is drawn at.
@@ -2266,6 +2420,7 @@ fn one_of_everything() -> (DrawList, Vec<Probe>) {
         grid_cell: [1.0, 1.0],
         on_mesh: false,
         aging: Vec::new(),
+        shore: None,
     });
     let ground = DrawItem {
         lod_bias: 1.0,

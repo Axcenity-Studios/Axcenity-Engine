@@ -33,6 +33,9 @@ struct TerrainLayer {
     // Its Weathering's moss, damp, rust and peeling paint (a painted
     // part's; 0 on a terrain).
     aging: vec4<f32>,
+    // x: its wet shore's band, in units above the water (0 none), yzw:
+    // its colour under water (linear, white for none; `terrain_shore`).
+    shore: vec4<f32>,
 }
 
 // A grass layer as the ground under it reads it. Must match `GrassFarRaw`
@@ -69,6 +72,11 @@ struct Terrain {
     // and Z to `grass_cover`'s coordinates (u = x * xy.x + zw.x).
     grass: array<GrassFar, 4>,
     grass_place: vec4<f32>,
+    // The world X and Z to `shore_field`'s coordinates (u = x * xy.x +
+    // zw.x), and x: 1 with one, y: how far across the ground it looked for
+    // water, in units.
+    shore_place: vec4<f32>,
+    shore_info: vec4<f32>,
 }
 
 @group(1) @binding(0) var splat_low: texture_2d<f32>;
@@ -81,6 +89,10 @@ struct Terrain {
 @group(1) @binding(7) var<uniform> terrain: Terrain;
 // How much of each grass layer grows at each sample, a channel a layer.
 @group(1) @binding(8) var grass_cover: texture_2d<f32>;
+// How each sample lies against the terrain's water (renderer/terrain_shore.rs):
+// r its height above it, squeezed (`SHORE_SCALE`), g how far off it is
+// over `shore_info.y`.
+@group(1) @binding(9) var shore_field: texture_2d<f32>;
 
 struct TerrainIn {
     @location(0) position: vec3<f32>,
@@ -261,12 +273,14 @@ fn sample_hex_cell(
     ddy: vec2<f32>,
     cell: vec2<f32>,
     anti_tiling: f32,
+    turned: bool,
 ) -> Taps {
     let layer = terrain.layers[index];
     let slice = i32(index);
     let seed = cell + vec2<f32>(f32(index) * 19.3, f32(index) * 7.1);
     let off = vec2<f32>(hash(seed + vec2<f32>(1.3, 7.1)), hash(seed + vec2<f32>(5.9, 2.7))) * anti_tiling;
-    let q = select(0u, u32(floor(hash(seed + vec2<f32>(9.1, 3.7)) * 4.0)) & 3u, anti_tiling >= 0.25);
+    let q = select(0u, u32(floor(hash(seed + vec2<f32>(9.1, 3.7)) * 4.0)) & 3u,
+        turned && anti_tiling >= 0.25);
     let inv_q = (4u - q) & 3u;
     let p_uv = turn_q(uv, q) + off;
     let p_ddx = turn_q(ddx, q);
@@ -285,7 +299,12 @@ fn sample_hex_cell(
 
 // Samples layer `index` at `uv`. Sampled with explicit derivatives (the
 // rate `uv` changes across the screen), so it can be inside branches.
-fn taps(index: u32, uv: vec2<f32>, ddx: vec2<f32>, ddy: vec2<f32>, anti_tiling: f32) -> Taps {
+// With `anti_tiling`, each hexagon reads its own place of the maps, and
+// `turned` also gives it its own quarter turn (seen from above only: a
+// cliff's side keeps its texture upright, so strata stay level).
+fn taps(
+    index: u32, uv: vec2<f32>, ddx: vec2<f32>, ddy: vec2<f32>, anti_tiling: f32, turned: bool,
+) -> Taps {
     let layer = terrain.layers[index];
     let slice = i32(index);
     if anti_tiling <= 0.0 {
@@ -337,19 +356,19 @@ fn taps(index: u32, uv: vec2<f32>, ddx: vec2<f32>, ddy: vec2<f32>, anti_tiling: 
     var normal = vec3<f32>(0.0);
     var surface = vec4<f32>(0.0);
     if nw.x > 0.005 {
-        let t1 = sample_hex_cell(index, uv, ddx, ddy, v1, anti_tiling);
+        let t1 = sample_hex_cell(index, uv, ddx, ddy, v1, anti_tiling, turned);
         albedo += t1.albedo * nw.x;
         normal += t1.normal * nw.x;
         surface += t1.surface * nw.x;
     }
     if nw.y > 0.005 {
-        let t2 = sample_hex_cell(index, uv, ddx, ddy, v2, anti_tiling);
+        let t2 = sample_hex_cell(index, uv, ddx, ddy, v2, anti_tiling, turned);
         albedo += t2.albedo * nw.y;
         normal += t2.normal * nw.y;
         surface += t2.surface * nw.y;
     }
     if nw.z > 0.005 {
-        let t3 = sample_hex_cell(index, uv, ddx, ddy, v3, anti_tiling);
+        let t3 = sample_hex_cell(index, uv, ddx, ddy, v3, anti_tiling, turned);
         albedo += t3.albedo * nw.z;
         normal += t3.normal * nw.z;
         surface += t3.surface * nw.z;
@@ -458,7 +477,7 @@ fn sample_layer(
         // The mesh's own texture coordinates, as its material drew it: the
         // normal map tips a frame worked out from how the position and the
         // coordinates change across the screen (no tangents are kept).
-        let taken = taps(index, mesh.uv, mesh.ddx, mesh.ddy, 0.0);
+        let taken = taps(index, mesh.uv, mesh.ddx, mesh.ddy, 0.0, false);
         let dp1_perp = cross(n, dpx);
         let dp2_perp = cross(dpy, n);
         let t = dp2_perp * mesh.ddx.x + dp1_perp * mesh.ddy.x;
@@ -476,32 +495,74 @@ fn sample_layer(
     let up = vec3<f32>(sin(angle), 0.0, -cos(angle));
     let top_ddx = turn(dpx.xz, angle) / tile;
     let top_ddy = turn(dpy.xz, angle) / tile;
-    let top_uv = parallax_uv(index, turn(world.xz, angle) / tile, top_ddx, top_ddy, world, n,
-        angle, tile);
-    let top = taps(index, top_uv, top_ddx, top_ddy, anti);
-    if layer.options.y < 0.5 && !terrain_triplanar {
-        // Planar: the normal map tips the surface's own frame.
+    let planar = layer.options.y < 0.5 && !terrain_triplanar;
+    // Planar: from above only. Triplanar: from above and from each side,
+    // by how much the ground faces each; a projection facing less than 1%
+    // of the way isn't read at all, so flat ground pays for the top alone
+    // and a cliff for its sides.
+    var blend = vec3<f32>(0.0, 1.0, 0.0);
+    if !planar {
+        blend = pow(abs(n), vec3<f32>(4.0));
+        blend = blend / max(blend.x + blend.y + blend.z, 0.0001);
+        blend = select(blend, vec3<f32>(0.0), blend < vec3<f32>(0.01));
+        blend = blend / max(blend.x + blend.y + blend.z, 0.0001);
+    }
+    // Every projection hides its repeats: each hexagon reads its own place
+    // of the maps, and from above also takes its own quarter turn (the
+    // sides stay upright, so cliff strata stay level). Until 2026-12-25
+    // the sides read the maps as they are, so a steep slope's rock showed
+    // the same stones in a grid up and along it (Paul, a road cut's walls).
+    // One loop over the three, so the shader holds one copy of `taps`.
+    var albedo = vec3<f32>(0.0);
+    var surface = vec4<f32>(0.0);
+    var tipped = vec3<f32>(0.0);
+    var top_normal = vec3<f32>(0.0, 0.0, 1.0);
+    for (var p = 0u; p < 3u; p++) {
+        let w = blend[p];
+        if w <= 0.0 {
+            continue;
+        }
+        var uv: vec2<f32>;
+        var ddx: vec2<f32>;
+        var ddy: vec2<f32>;
+        var axis_u: vec3<f32>;
+        if p == 0u {
+            uv = vec2<f32>(world.z, -world.y) / tile;
+            ddx = vec2<f32>(dpx.z, -dpx.y) / tile;
+            ddy = vec2<f32>(dpy.z, -dpy.y) / tile;
+            axis_u = vec3<f32>(0.0, 0.0, 1.0);
+        } else if p == 1u {
+            uv = parallax_uv(index, turn(world.xz, angle) / tile, top_ddx, top_ddy, world, n,
+                angle, tile);
+            ddx = top_ddx;
+            ddy = top_ddy;
+            axis_u = along;
+        } else {
+            uv = vec2<f32>(world.x, -world.y) / tile;
+            ddx = vec2<f32>(dpx.x, -dpx.y) / tile;
+            ddy = vec2<f32>(dpy.x, -dpy.y) / tile;
+            axis_u = vec3<f32>(1.0, 0.0, 0.0);
+        }
+        let axis_v = select(vec3<f32>(0.0, 1.0, 0.0), up, p == 1u);
+        let t = taps(index, uv, ddx, ddy, anti, p == 1u);
+        albedo += t.albedo * w;
+        surface += t.surface * w;
+        // Each projection tips the normal within its own plane (a "UDN" blend).
+        tipped += (n + axis_u * t.normal.x + axis_v * t.normal.y) * w;
+        if p == 1u {
+            top_normal = t.normal;
+        }
+    }
+    out.albedo = albedo;
+    out.surface = surface;
+    if planar {
+        // The normal map tips the surface's own frame.
         let t = normalize(along - n * dot(n, along));
         let b = cross(n, t);
-        out.albedo = top.albedo;
-        out.normal = normalize(t * top.normal.x + b * top.normal.y + n * top.normal.z);
-        out.surface = top.surface;
-        return out;
+        out.normal = normalize(t * top_normal.x + b * top_normal.y + n * top_normal.z);
+    } else {
+        out.normal = normalize(tipped);
     }
-    // Triplanar: from above and from each side, by how much the ground faces each.
-    var blend = pow(abs(n), vec3<f32>(4.0));
-    blend = blend / max(blend.x + blend.y + blend.z, 0.0001);
-    let side_x = taps(index, vec2<f32>(world.z, -world.y) / tile,
-        vec2<f32>(dpx.z, -dpx.y) / tile, vec2<f32>(dpy.z, -dpy.y) / tile, 0.0);
-    let side_z = taps(index, vec2<f32>(world.x, -world.y) / tile,
-        vec2<f32>(dpx.x, -dpx.y) / tile, vec2<f32>(dpy.x, -dpy.y) / tile, 0.0);
-    out.albedo = side_x.albedo * blend.x + top.albedo * blend.y + side_z.albedo * blend.z;
-    out.surface = side_x.surface * blend.x + top.surface * blend.y + side_z.surface * blend.z;
-    // Each projection tips the normal within its own plane (a "UDN" blend).
-    let tipped_x = n + vec3<f32>(0.0, 0.0, 1.0) * side_x.normal.x + vec3<f32>(0.0, 1.0, 0.0) * side_x.normal.y;
-    let tipped_y = n + along * top.normal.x + up * top.normal.y;
-    let tipped_z = n + vec3<f32>(1.0, 0.0, 0.0) * side_z.normal.x + vec3<f32>(0.0, 1.0, 0.0) * side_z.normal.y;
-    out.normal = normalize(tipped_x * blend.x + tipped_y * blend.y + tipped_z * blend.z);
     return out;
 }
 
@@ -672,6 +733,139 @@ fn blended_layers(
     return look;
 }
 
+// Units of height `shore_field`'s red is squeezed by. Must match
+// `SHORE_SCALE` in renderer/terrain_shore.rs.
+const SHORE_SCALE: f32 = 4.0;
+// A wet shore (`TerrainLayer.ShoreWetness`, W units): from W above the
+// water down to `SHORE_SOAKED.x` of it the ground darkens as it soaks, as
+// rain soaks it (lighting.wgsl's WET_DARKENING); below `SHORE_SOAKED.y` of
+// it water stands between its grains and it goes glossy (wet mud, wet
+// sand). The edges are uneven: the height is moved by up to
+// `SHORE_RAGGED` of W by noise a few units across and finer, and by
+// `SHORE_HOLLOWS` of W where the layer's height map is low (its hollows
+// stay wet longer, its bumps dry first). Under water it takes its colour
+// under water over `SHORE_DEPTH` units. Past `SHORE_FAR` of the field's
+// reach across the ground it dries out to nothing at the reach.
+const SHORE_SOAKED: vec2<f32> = vec2<f32>(0.4, 0.22);
+const SHORE_RAGGED: f32 = 0.55;
+const SHORE_HOLLOWS: f32 = 0.5;
+// On ground gentler than `SHORE_EVEN_SLOPE` (rise over run) the noise's
+// share shrinks with the slope, down to `SHORE_EVEN_LEAST` on the level,
+// so a beach's wet band follows its waterline (2026-12-25, the coast sheet).
+const SHORE_EVEN_SLOPE: f32 = 0.35;
+const SHORE_EVEN_LEAST: f32 = 0.35;
+const SHORE_DEPTH: f32 = 1.2;
+const SHORE_FAR: f32 = 0.6;
+// The least band a layer with only a colour under water gets, so its edge
+// at the waterline is soft.
+const SHORE_LEAST: f32 = 0.08;
+// The band, in units, that ground with no shore of its own takes from the
+// terrain's wettest layer at most: enough to wet a bank's face down into
+// the water, not to spread a mud's wide wet band over the grass above it.
+const SHORE_FOLLOW: f32 = 0.15;
+// How far under the water the wet gloss fades out, in units. Under the
+// surface there's no film to catch the light (mud under water is as rough
+// as it was): left glossy, it shone through the water with the sun's
+// glints and the sky's reflection, edged as sharply as what it reflected.
+const SHORE_GLOSS_DEPTH: f32 = 0.15;
+
+struct ShoreLook {
+    base_color: vec3<f32>,
+    roughness: f32,
+    normal: vec3<f32>,
+}
+
+// The ground at `world` (`n` its normal, `shading` its layers') as the
+// terrain's water leaves it (`terrain.shore_*`), by its layers' `weights`
+// and their bands. `height`: how high the layers' height maps stand here.
+// Read from the samples and noise in the world, never the camera, so it
+// stays put however it's seen.
+fn terrain_shore(
+    weights: array<f32, 8>, world: vec3<f32>, n: vec3<f32>, shading: vec3<f32>,
+    base_color: vec3<f32>, roughness: f32, metalness: f32, height: f32,
+) -> ShoreLook {
+    var out = ShoreLook(base_color, roughness, shading);
+    let count = u32(terrain.info.x);
+    var w = weights;
+    // The terrain's wettest layer: the ones with no shore of their own
+    // (a band of 0 and no colour under water) take its colour under water
+    // and its band up to `SHORE_FOLLOW`, as water soaks whatever ground
+    // it's on. Left dry, a bank's steep
+    // face or a patch of moss on it stood out pale against the wet mud
+    // round it, edged as sharply as the layers meet.
+    var wettest = vec4<f32>(0.0, 1.0, 1.0, 1.0);
+    for (var i = 0u; i < count; i++) {
+        let shore = terrain.layers[i].shore;
+        let band = select(shore.x, max(shore.x, SHORE_LEAST),
+            any(shore.yzw != vec3<f32>(1.0)));
+        if band > wettest.x {
+            wettest = vec4<f32>(band, shore.yzw);
+        }
+    }
+    var width = 0.0;
+    var under = vec3<f32>(0.0);
+    var total = 0.0;
+    for (var i = 0u; i < count; i++) {
+        let share = max(w[i], 0.0);
+        let shore = terrain.layers[i].shore;
+        let tinted = any(shore.yzw != vec3<f32>(1.0));
+        let own = shore.x > 0.0 || tinted;
+        let band = select(shore.x, max(shore.x, SHORE_LEAST), tinted);
+        width += share * select(min(wettest.x, SHORE_FOLLOW), band, own);
+        under += share * select(wettest.yzw, shore.yzw, own);
+        total += share;
+    }
+    if total <= 0.0 {
+        return out;
+    }
+    width /= total;
+    under /= total;
+    if width <= 0.0 {
+        return out;
+    }
+    let uv = world.xz * terrain.shore_place.xy + terrain.shore_place.zw;
+    let field = textureSampleLevel(shore_field, splat_sampler, uv, 0.0);
+    let squeezed = clamp(2.0 * field.r - 1.0, -0.996, 0.996);
+    let above = SHORE_SCALE * 0.5 * log((1.0 + squeezed) / (1.0 - squeezed));
+    let away = field.g;
+    let p = world.xz;
+    let ragged = 0.65 * value_noise(p / 3.7 + vec2<f32>(17.0, 3.0))
+        + 0.35 * value_noise(p * 0.9 + vec2<f32>(5.0, 41.0)) - 0.5;
+    // Moving the height by the noise moves the band's edge across the
+    // ground by that over the slope: on a gentle beach far more than on a
+    // bank, where it broke the band up into blotches like cloud shadows.
+    let rise = length(n.xz) / max(n.y, 0.05);
+    let even = clamp(rise / SHORE_EVEN_SLOPE, SHORE_EVEN_LEAST, 1.0);
+    let level = above
+        + width * (2.0 * SHORE_RAGGED * even * ragged + SHORE_HOLLOWS * (height - 0.5));
+    let reached = 1.0 - smoothstep(SHORE_FAR, 1.0, away);
+    let damp = (1.0 - smoothstep(SHORE_SOAKED.x * width, width, level)) * reached;
+    let wet = (1.0 - smoothstep(0.0, SHORE_SOAKED.y * width, level)) * reached;
+    if damp <= 0.0 {
+        return out;
+    }
+    // Soaked as rain soaks it: porous ground darkens and deepens in colour.
+    let porous = (1.0 - metalness) * mix(WET_SEALED, 1.0, smoothstep(0.25, 0.7, roughness));
+    let soaked = damp * porous;
+    let darker = base_color * mix(1.0, WET_DARKENING, soaked)
+        * mix(1.0, WET_GATHERED_DARKENING, wet * porous);
+    let grey = dot(darker, vec3<f32>(0.2126, 0.7152, 0.0722));
+    out.base_color = max(mix(vec3<f32>(grey), darker, 1.0 + WET_SATURATION * soaked), vec3<f32>(0.0));
+    // Under water, its own colour there, more of it deeper.
+    let sunk = smoothstep(0.0, SHORE_DEPTH, -above) * reached;
+    out.base_color *= mix(vec3<f32>(1.0), under, sunk);
+    // A film over the damp grains, a little smoother, and no more: water
+    // standing between them, as a smooth, levelled surface, mirrored the
+    // sky in blue patches and streaks along banks, glared in the sun and
+    // speckled bumpy mud (2026-12-25, three terrain engine checks). Pools
+    // are only ever placed water. Only above the water: under it the mud
+    // keeps its own roughness.
+    let aired = 1.0 - smoothstep(0.0, SHORE_GLOSS_DEPTH, -above);
+    out.roughness = mix(roughness, ground_film(roughness, 0.0), damp * aired);
+    shore_soaked = soaked;
+    return out;
+}
+
 @fragment
 fn fs_terrain(in: TerrainOut) -> @location(0) vec4<f32> {
     // Everything that needs the neighbouring pixels comes first, before
@@ -739,6 +933,14 @@ fn fs_terrain(in: TerrainOut) -> @location(0) vec4<f32> {
         base_color = grassed.rgb;
         shading_normal = normalize(mix(shading_normal, n, grassed.w));
         roughness = mix(roughness, 0.9, grassed.w);
+        // Damp, then wet, then under water near the terrain's water.
+        if terrain.shore_info.x > 0.5 && view != 3u {
+            let shore = terrain_shore(weights, in.world_position, n, shading_normal, base_color,
+                roughness, metalness, height);
+            base_color = shore.base_color;
+            roughness = shore.roughness;
+            shading_normal = shore.normal;
+        }
         if view == 3u {
             var debug = vec3<f32>(0.0);
             for (var i = 0u; i < count; i++) {
@@ -774,7 +976,8 @@ fn fs_terrain(in: TerrainOut) -> @location(0) vec4<f32> {
     if terrain.aging_place.x > 0.0 && view == 0u {
         let place = vec4<f32>(max(grime, 1.0e-6), terrain.aging_place.yzw);
         let surface = aged_by(aging, place, in.world_position, n, shading_normal, base_color,
-            metalness, roughness, cavity, terrain.aging_place.y);
+            metalness, roughness, cavity, terrain.aging_place.y, 0.0,
+            vec3<f32>(0.0));
         base_color = surface.base_color;
         metalness = surface.metalness;
         roughness = surface.roughness;

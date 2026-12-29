@@ -988,6 +988,11 @@ fn check_example_renders(
         .map(|file| axcenity_ui::parse_stylesheet(&file.path, &file.source).0)
         .collect();
     let (mut world, mut scripts) = start_example(name);
+    // The scripts' Assets are the drawing's, as in the player: what the
+    // floor plans and other generators make for themselves
+    // (`:runtime/swept1.glb`, a handrail) is kept in them, not on disk.
+    let assets = Assets::new(&folder);
+    scripts.set_assets(assets.clone());
     let (mut physics, mut clock) = (Physics::new(), 0);
     let mut camera = FlyCamera::looking_at(START_CAMERA_POSITION, Vec3::ZERO);
     // LocalScripts see the view's size and the fly camera, as in the player.
@@ -1002,7 +1007,6 @@ fn check_example_renders(
         .step_camera(&world, 0.0)
         .view(camera_state(&camera))
         .render_camera();
-    let assets = Assets::new(&folder);
     // Models load the first time they're drawn, so draw twice.
     let mut renderer = TextureRenderer::new(device, queue, width, height);
     for _ in 0..2 {

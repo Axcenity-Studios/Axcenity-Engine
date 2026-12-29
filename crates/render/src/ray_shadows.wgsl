@@ -32,7 +32,7 @@ struct RayShadows {
     // of each 2 × 2 that is this frame (0 to 3; `traced_in_block`).
     size: vec4<u32>,
     // Lamps' ray traced shadows: x: 1 to trace them, y: the size of a light
-    // tile in pixels, z: how many tiles across.
+    // tile in pixels, z: how many tiles across, w: how many tiles in all.
     lamps: vec4<u32>,
     // x: how wide a lamp's bulb is taken to be, in units (0 for hard
     // shadows), y: rays per lamp for soft shadows, z: the volumetric fog's
@@ -78,15 +78,19 @@ struct Light {
     shadow: vec4<f32>,
     rect: vec4<f32>,
 }
-// The most lights one tile lists. Must match `LIGHTS_PER_TILE`.
+// The most lights one cluster lists, how many slices of distance each tile
+// has and how far the first reaches. Must match `LIGHTS_PER_TILE`,
+// `LIGHT_SLICES` and `LIGHT_SLICE_NEAR` in lighting.wgsl.
 const LIGHTS_PER_TILE: u32 = 64u;
+const LIGHT_SLICES: u32 = 24u;
+const LIGHT_SLICE_NEAR: f32 = 2.0;
 // The most lamps a pixel traces shadows for: 4 bits each in a u32. Must
 // match `TRACED_LAMPS` in lighting.wgsl.
 const TRACED_LAMPS: u32 = 8u;
 @group(0) @binding(10) var<storage, read> lights: array<Light>;
 @group(0) @binding(11) var<storage, read> tile_lights: array<u32>;
 // Each pixel's lamps' shadows: 4 bits a lamp (0 in shadow, 15 lit), in the
-// order its tile lists the lamps that cast shadows.
+// order its cluster (`lamps_cluster`) lists the lamps that cast shadows.
 @group(0) @binding(12) var<storage, read_write> lamp_mask: array<u32>;
 // The volumetric fog's air (LE3): how much sunlight reaches each cell of
 // its grid, 0 to 65535, or AIR_UNTRACED past the reach, where the fog
@@ -149,7 +153,7 @@ fn traced_in_block(block: vec2<i32>) -> vec2<i32> {
 // The world point the prepass drew at `pixel`, or w = 0 for the sky.
 fn world_at(pixel: vec2<i32>) -> vec4<f32> {
     let depth = textureLoad(depth_texture, pixel, 0);
-    if depth >= 1.0 {
+    if depth <= 0.0 {
         return vec4<f32>(0.0);
     }
     let size = vec2<f32>(rays.size.xy);
@@ -351,17 +355,38 @@ fn lamp_lit(light: Light, point: vec3<f32>, normal: vec3<f32>, distance: f32, tu
     return lit / f32(count);
 }
 
-// The lamps' shadows at `pixel` (on `point`, facing `normal`), packed 4
-// bits a lamp in the order its tile lists the lamps that cast shadows.
-fn traced_lamps(pixel: vec2<i32>, point: vec3<f32>, normal: vec3<f32>, distance: f32) -> u32 {
+// Which of the `LIGHT_SLICES` a surface `distance` from the camera is in, as
+// `light_slice` in lighting.wgsl: from the distance as the mask keeps it
+// (`pack_mask`), which is what the shading picks its cluster by, so the two
+// list the same lamps in the same slots.
+fn lamps_slice(distance: f32) -> u32 {
+    let kept = bitcast<f32>(bitcast<u32>(distance) & 0xFFFFFF00u);
+    if !(kept > LIGHT_SLICE_NEAR) {
+        return 0u;
+    }
+    return min(u32(floor(2.0 * log2(kept / LIGHT_SLICE_NEAR))) + 1u, LIGHT_SLICES - 1u);
+}
+
+// Where the lamps of `pixel`'s cluster at `distance` start in `tile_lights`
+// (x), and how many there are (y).
+fn lamps_cluster(pixel: vec2<i32>, distance: f32) -> vec2<u32> {
     let tile = vec2<u32>(pixel) / max(rays.lamps.y, 1u);
-    let first = (tile.y * rays.lamps.z + tile.x) * (LIGHTS_PER_TILE + 1u);
-    let count = min(tile_lights[first], LIGHTS_PER_TILE);
+    let header = tile_lights[lamps_slice(distance) * rays.lamps.w
+        + tile.y * rays.lamps.z + tile.x];
+    return vec2<u32>(header >> 8u, min(header & 255u, LIGHTS_PER_TILE));
+}
+
+// The lamps' shadows at `pixel` (on `point`, facing `normal`), packed 4
+// bits a lamp in the order its cluster lists the lamps that cast shadows.
+fn traced_lamps(pixel: vec2<i32>, point: vec3<f32>, normal: vec3<f32>, distance: f32) -> u32 {
+    let listed = lamps_cluster(pixel, distance);
+    let first = listed.x;
+    let count = listed.y;
     let turn = fract(pixel_noise(vec2<f32>(pixel)) + rays.settings.y * 0.618034);
     var packed = 0xFFFFFFFFu;
     var slot = 0u;
     for (var i = 0u; i < count && slot < TRACED_LAMPS; i++) {
-        let light = lights[tile_lights[first + 1u + i]];
+        let light = lights[tile_lights[first + i]];
         if light.shadow.z <= 0.0 {
             continue;
         }
@@ -536,6 +561,7 @@ fn cs_fill(@builtin(global_invocation_id) id: vec3<u32>) {
     let view_normal = textureLoad(normal_texture, pixel, 0).xyz;
     let normal = normalize((rays.view_to_world * vec4<f32>(view_normal, 0.0)).xyz);
     let tolerance = 0.01 * distance + 0.05;
+    let slice = lamps_slice(distance);
     let blocks = vec2<i32>((rays.size.xy + 1u) / 2u);
     var total = 0.0;
     var weights = 0.0;
@@ -576,8 +602,12 @@ fn cs_fill(@builtin(global_invocation_id) id: vec3<u32>) {
             total += traced.x * weight;
             weights += weight;
             blocker = max(blocker, traced.y);
-            if weight > best_weight {
-                best_weight = weight;
+            // The lamps' mask comes from one in the same slice where it
+            // can, so its slots are this pixel's cluster's lamps.
+            let same = lamps_slice(length(there.xyz - rays.camera.xyz)) == slice;
+            let rank = weight + select(0.0, 2.0, same);
+            if rank > best_weight {
+                best_weight = rank;
                 best = i32(other_index);
             }
         }
@@ -684,7 +714,7 @@ fn air_slice_distance(s: f32, reach: f32) -> f32 {
 // The way from the camera through the screen at `uv` (0 to 1, from the
 // top left).
 fn air_view_ray(uv: vec2<f32>) -> vec3<f32> {
-    let far = rays.inv_view_proj * vec4<f32>(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0, 1.0, 1.0);
+    let far = rays.inv_view_proj * vec4<f32>(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0, 0.0, 1.0);
     return normalize(far.xyz / far.w - rays.camera.xyz);
 }
 

@@ -2,7 +2,7 @@
 //! cracking (with a wheel rut, now and then), tar-sealed cracks and a
 //! cracked concrete slab with its joints.
 
-use std::f32::consts::{FRAC_PI_2, TAU};
+use std::f32::consts::{FRAC_PI_2, PI, TAU};
 
 use glam::{Vec2, Vec3};
 
@@ -292,6 +292,70 @@ pub(super) fn asphalt_cracks(canvas: &mut Canvas, grounds: &Grounds, depth_m: f3
     loose_aggregate(canvas, &mut rng, &strokes, 60.0, (0.003, 0.012));
 }
 
+/// A crack running along a road (the picture's width): down a wheel
+/// path, along a joint between lanes or in from an edge, where the
+/// asphalt flexes or was laid in two passes. One main crack, nearly
+/// straight but wandering a little and stepping now and then, sometimes
+/// with a second, finer one beside it overlapping in echelon, short
+/// branches off it, narrowing away near the picture's ends so a road's
+/// runs of them break and overlap rather than join in one line.
+pub(super) fn lengthwise_cracks(canvas: &mut Canvas, grounds: &Grounds, depth_m: f32) {
+    let mut rng = Rng::new(canvas.salt(), 3);
+    canvas.lay_grain(grounds.get(GroundKind::Asphalt), 0.6);
+    let (w, h) = (canvas.width_m(), canvas.height_m());
+    let mut strokes = Strokes::new(canvas);
+    let middle = h / 2.0 + rng.range(-0.05, 0.05);
+    let heading = rng.range(-0.04, 0.04) + if rng.unit() < 0.5 { 0.0 } else { PI };
+    let mut starts = vec![(Vec2::new(w * rng.range(0.4, 0.6), middle), heading)];
+    // A finer one beside it, overlapping it part of the way.
+    if rng.unit() < 0.45 {
+        let side = if rng.unit() < 0.5 { -1.0 } else { 1.0 };
+        starts.push((
+            Vec2::new(
+                w * rng.range(0.25, 0.75),
+                middle + side * rng.range(0.08, 0.22),
+            ),
+            heading + rng.range(-0.05, 0.05),
+        ));
+    }
+    let spec = Network {
+        mains: (starts.len(), starts.len()),
+        length: (2.6, 3.8),
+        wander: 0.07,
+        jag: 0.002,
+        half: (0.0025, 0.007),
+        branching: 0.3,
+        branch: (0.1, 0.3),
+    };
+    network(canvas, &mut rng, &mut strokes, &spec, &starts);
+    // Narrowing and widening along it, closed up here and there.
+    let gaps = rng.next();
+    for i in 0..canvas.w * canvas.h {
+        if strokes.id[i] == 0 {
+            continue;
+        }
+        let open = fbm(strokes.along[i] / 0.35, strokes.id[i] as f32 * 5.3, 2, gaps);
+        let width = smooth(0.3, 0.5, open);
+        if width <= 0.02 {
+            strokes.id[i] = 0;
+        } else {
+            strokes.half[i] *= 0.35 + 0.9 * width;
+        }
+    }
+    // Mostly the asphalt's own darker tone, not black.
+    let look = CrackLook {
+        ground: GroundKind::Asphalt,
+        spall: 0.015,
+        spall_depth: 0.2,
+        chunk: 0.012,
+        floor: srgb(42, 40, 37),
+        grime: 0.02,
+        fresh: 0.1,
+    };
+    draw_cracks(canvas, grounds, &strokes, &look, depth_m);
+    loose_aggregate(canvas, &mut rng, &strokes, 15.0, (0.002, 0.006));
+}
+
 /// Marks pixel `i` as a hairline crack `half` wide where no crack is, so
 /// grime and grit find it too.
 fn strokes_mark(strokes: &mut Strokes, i: usize, half: f32) {
@@ -374,7 +438,8 @@ pub(super) fn alligator_cracks(canvas: &mut Canvas, grounds: &Grounds, depth_m: 
         if m <= 0.0 {
             continue;
         }
-        let half = (0.0015 + 0.006 * width_noise[i]) * m;
+        // Thin: the cells still lie flat and tight, not loose stones.
+        let half = (0.001 + 0.0045 * width_noise[i]) * m;
         if edge[i] < half + 0.12 {
             strokes.id[i] = 1;
             strokes.dist[i] = edge[i];
@@ -384,9 +449,9 @@ pub(super) fn alligator_cracks(canvas: &mut Canvas, grounds: &Grounds, depth_m: 
     }
     let look = CrackLook {
         ground: GroundKind::Asphalt,
-        spall: 0.035,
-        spall_depth: 0.3,
-        chunk: 0.022,
+        spall: 0.012,
+        spall_depth: 0.2,
+        chunk: 0.012,
         floor: srgb(13, 12, 11),
         grime: 0.02,
         fresh: 0.2,

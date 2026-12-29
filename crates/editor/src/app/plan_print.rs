@@ -1083,7 +1083,9 @@ fn draw_level(
             Ink::Leaf => page.line(a, b, pen::SEEN, 0.0),
             Ink::Thin => page.line(a, b, pen::FINE, 0.3),
             Ink::Railing => page.line(a, b, pen::SEEN, 0.0),
-            Ink::Above => page.polyline(vec![a, b], false, pen::FINE, 0.0, Some([1.5, 1.0])),
+            Ink::Above | Ink::Roof => {
+                page.polyline(vec![a, b], false, pen::FINE, 0.0, Some([1.5, 1.0]))
+            }
         }
     }
     for swing in &sheet.swings {

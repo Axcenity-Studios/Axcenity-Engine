@@ -81,11 +81,12 @@ pub fn show_many(
     let (&(_, primary), others) = instances.split_last()?;
     let palette = theme::palette(ui.ctx());
     if playing {
-        notice(
+        play_notice(
             ui,
-            icons::INFO,
-            "Changes made during Play are undone at Stop, unless you keep them: right-click \
-             the objects in the Explorer and pick Keep changes.",
+            tr(
+                "Changes here are undone at Stop unless you keep them: right-click the objects \
+                in the Explorer and pick Keep changes.",
+            ),
         );
     }
     let count = instances.len();
@@ -206,18 +207,13 @@ pub fn show_many(
 
                 let mut row =
                     |ui: &mut egui::Ui, name: &'static str, value: Value, mixed: bool| {
-                        // ↺ when any of them differs from its class's default;
-                        // it resets each to its own.
+                        // ↺ when any of them differs from what it starts
+                        // with; it resets each to its own.
                         let differs_from_default = |(id, instance): &(InstanceId, &Instance)| {
                             if playing || (world.is_locked(*id) && name != "Locked") {
                                 return None;
                             }
-                            let default = instance
-                                .class()
-                                .default_properties()
-                                .into_iter()
-                                .find(|(property, _)| *property == name)?
-                                .1;
+                            let default = normal_value(world, instance, name)?;
                             (resettable(&default) && instance.property(name) != Some(&default))
                                 .then_some(default)
                         };

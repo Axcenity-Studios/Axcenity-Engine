@@ -1,0 +1,46 @@
+{
+  "de": {
+    "Drag along the arrow, or type a distance and press Enter. Shift: no snapping. Ctrl: copy. Escape puts it back.": "Ziehe entlang des Pfeils, oder gib einen Abstand ein und drücke Enter. Umschalt: ohne Einrasten. Strg: kopieren. Escape setzt es zurück.",
+    "Drag it onto a surface, or type a distance and press Enter. Shift: no snapping. Ctrl: copy. Escape puts it back.": "Ziehe es auf eine Fläche, oder gib einen Abstand ein und drücke Enter. Umschalt: ohne Einrasten. Strg: kopieren. Escape setzt es zurück."
+  },
+  "es": {
+    "Drag along the arrow, or type a distance and press Enter. Shift: no snapping. Ctrl: copy. Escape puts it back.": "Arrastra a lo largo de la flecha, o escribe una distancia y pulsa Intro. Mayús: sin ajuste. Ctrl: copiar. Escape lo devuelve.",
+    "Drag it onto a surface, or type a distance and press Enter. Shift: no snapping. Ctrl: copy. Escape puts it back.": "Arrástralo sobre una superficie, o escribe una distancia y pulsa Intro. Mayús: sin ajuste. Ctrl: copiar. Escape lo devuelve."
+  },
+  "fr": {
+    "Drag along the arrow, or type a distance and press Enter. Shift: no snapping. Ctrl: copy. Escape puts it back.": "Faites glisser le long de la flèche, ou tapez une distance et appuyez sur Entrée. Maj : sans aimantation. Ctrl : copier. Échap le remet.",
+    "Drag it onto a surface, or type a distance and press Enter. Shift: no snapping. Ctrl: copy. Escape puts it back.": "Faites-le glisser sur une surface, ou tapez une distance et appuyez sur Entrée. Maj : sans aimantation. Ctrl : copier. Échap le remet."
+  },
+  "it": {
+    "Drag along the arrow, or type a distance and press Enter. Shift: no snapping. Ctrl: copy. Escape puts it back.": "Trascina lungo la freccia, o digita una distanza e premi Invio. Maiusc: senza aggancio. Ctrl: copia. Esc lo rimette.",
+    "Drag it onto a surface, or type a distance and press Enter. Shift: no snapping. Ctrl: copy. Escape puts it back.": "Trascinalo su una superficie, o digita una distanza e premi Invio. Maiusc: senza aggancio. Ctrl: copia. Esc lo rimette."
+  },
+  "ja": {
+    "Drag along the arrow, or type a distance and press Enter. Shift: no snapping. Ctrl: copy. Escape puts it back.": "矢印に沿ってドラッグするか、距離を入力して Enter キーを押します。Shift: 吸着なし。Ctrl: コピー。Esc で元に戻します。",
+    "Drag it onto a surface, or type a distance and press Enter. Shift: no snapping. Ctrl: copy. Escape puts it back.": "面の上にドラッグするか、距離を入力して Enter キーを押します。Shift: 吸着なし。Ctrl: コピー。Esc で元に戻します。"
+  },
+  "ko": {
+    "Drag along the arrow, or type a distance and press Enter. Shift: no snapping. Ctrl: copy. Escape puts it back.": "화살표를 따라 드래그하거나, 거리를 입력하고 Enter를 누르세요. Shift: 스냅 없음. Ctrl: 복사. Esc는 되돌립니다.",
+    "Drag it onto a surface, or type a distance and press Enter. Shift: no snapping. Ctrl: copy. Escape puts it back.": "표면 위로 드래그하거나, 거리를 입력하고 Enter를 누르세요. Shift: 스냅 없음. Ctrl: 복사. Esc는 되돌립니다."
+  },
+  "pl": {
+    "Drag along the arrow, or type a distance and press Enter. Shift: no snapping. Ctrl: copy. Escape puts it back.": "Przeciągnij wzdłuż strzałki albo wpisz odległość i naciśnij Enter. Shift: bez przyciągania. Ctrl: kopiuj. Esc cofa.",
+    "Drag it onto a surface, or type a distance and press Enter. Shift: no snapping. Ctrl: copy. Escape puts it back.": "Przeciągnij to na powierzchnię albo wpisz odległość i naciśnij Enter. Shift: bez przyciągania. Ctrl: kopiuj. Esc cofa."
+  },
+  "pt-BR": {
+    "Drag along the arrow, or type a distance and press Enter. Shift: no snapping. Ctrl: copy. Escape puts it back.": "Arraste ao longo da seta, ou digite uma distância e pressione Enter. Shift: sem encaixe. Ctrl: copiar. Esc o devolve.",
+    "Drag it onto a surface, or type a distance and press Enter. Shift: no snapping. Ctrl: copy. Escape puts it back.": "Arraste-o sobre uma superfície, ou digite uma distância e pressione Enter. Shift: sem encaixe. Ctrl: copiar. Esc o devolve."
+  },
+  "ru": {
+    "Drag along the arrow, or type a distance and press Enter. Shift: no snapping. Ctrl: copy. Escape puts it back.": "Тяните вдоль стрелки или введите расстояние и нажмите Enter. Shift: без привязки. Ctrl: копировать. Esc возвращает назад.",
+    "Drag it onto a surface, or type a distance and press Enter. Shift: no snapping. Ctrl: copy. Escape puts it back.": "Перетащите на поверхность или введите расстояние и нажмите Enter. Shift: без привязки. Ctrl: копировать. Esc возвращает назад."
+  },
+  "tr": {
+    "Drag along the arrow, or type a distance and press Enter. Shift: no snapping. Ctrl: copy. Escape puts it back.": "Ok boyunca sürükle ya da bir mesafe yazıp Enter'a bas. Shift: yapışmasız. Ctrl: kopyala. Esc geri koyar.",
+    "Drag it onto a surface, or type a distance and press Enter. Shift: no snapping. Ctrl: copy. Escape puts it back.": "Bir yüzeyin üzerine sürükle ya da bir mesafe yazıp Enter'a bas. Shift: yapışmasız. Ctrl: kopyala. Esc geri koyar."
+  },
+  "zh-Hans": {
+    "Drag along the arrow, or type a distance and press Enter. Shift: no snapping. Ctrl: copy. Escape puts it back.": "沿箭头拖动，或输入距离并按 Enter。Shift：不吸附。Ctrl：复制。Esc 恢复原状。",
+    "Drag it onto a surface, or type a distance and press Enter. Shift: no snapping. Ctrl: copy. Escape puts it back.": "把它拖到一个表面上，或输入距离并按 Enter。Shift：不吸附。Ctrl：复制。Esc 恢复原状。"
+  }
+}

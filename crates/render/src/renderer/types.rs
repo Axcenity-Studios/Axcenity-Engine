@@ -6,6 +6,19 @@ use rustc_hash::FxHashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 pub(super) const DEPTH_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
+/// The camera's depth is reversed: 1 at the near plane, 0 at the far one
+/// (`lighting::view_matrices`). A float's steps are finest near 0, so this
+/// puts them where distance makes depth's own steps coarsest: a step is
+/// about 1.2e-7 of the distance, not 6e-7 × distance² as with 0 near
+/// (17 mm at 100 m), which made surfaces a few millimetres apart flicker
+/// far off. So the camera's depth is cleared to 0 (the far plane, the sky)
+/// and a nearer surface has the greater depth. Shadow maps keep their
+/// depth the usual way round (their own projections, `Less`, cleared to 1).
+pub(super) const DEPTH_CLEAR: f32 = 0.0;
+/// The camera's depth test for a surface nearer than what's drawn.
+pub(super) const NEARER: wgpu::CompareFunction = wgpu::CompareFunction::Greater;
+/// The camera's depth test for a surface as near or nearer.
+pub(super) const NEARER_OR_SAME: wgpu::CompareFunction = wgpu::CompareFunction::GreaterEqual;
 /// A [`TextureRenderer`]'s texture, as shown (see `create_target_texture`).
 pub(super) const TARGET_SHOW_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 /// A [`TextureRenderer`]'s texture, as drawn into.
@@ -123,8 +136,8 @@ pub(super) struct FrameUniform {
     pub(super) sky_top: [f32; 4],
     pub(super) sky_horizon: [f32; 4],
     pub(super) sky_ground: [f32; 4],
-    /// How many lights there are, the size of a light tile in pixels, and
-    /// how many tiles are across the screen.
+    /// How many lights there are, the size of a light tile in pixels, how
+    /// many tiles are across the screen and how many there are in all.
     pub(super) lights: [u32; 4],
     /// Turns world space to each shadow-casting spot light's view, one per
     /// layer of the spot shadow map (see [`LightRaw::shadow`]).
@@ -230,7 +243,9 @@ pub(super) struct FrameUniform {
     /// its side in cells (lighting.wgsl's `weather_far_sample`).
     pub(super) weather_far: [f32; 4],
     /// Screen-space GI: x how much of its bounce the scene adds (0 while
-    /// it isn't gathered), then unused.
+    /// it isn't gathered); y how strong the sun's bounce under plants'
+    /// crowns is (lighting.wgsl's `canopy_bounce`; [`canopy_bounce_strength`](super::lighting::canopy_bounce_strength)),
+    /// then unused.
     pub(super) screen_gi: [f32; 4],
     /// What a Climate sets: x the share of the snow's thickness lying in
     /// the open, y under a whole canopy (lighting.wgsl's
@@ -317,11 +332,25 @@ impl WeatherBoxRaw {
 
 /// The most point and spot lights drawn at once.
 pub(super) const MAX_LIGHTS: usize = 1024;
-/// The most lights one screen tile lists. Must match the shader.
+/// The most lights one cluster lists: a screen tile, between two distances
+/// from the camera (one of its [`LIGHT_SLICES`]). Must match the shaders.
 pub(super) const LIGHTS_PER_TILE: usize = 64;
+/// How many slices of distance from the camera each screen tile's lights are
+/// sorted into, so a tile looking down a long lit hall lists a far pixel's
+/// lamps apart from the near ones in front of them. Must match
+/// `LIGHT_SLICES` in lighting.wgsl and ray_shadows.wgsl.
+pub(super) const LIGHT_SLICES: usize = 24;
+/// How far the first slice reaches from the camera. Each slice after it
+/// reaches √2 times as far as the one before (two to a doubling), so the
+/// last starts at 4,096 units. Must match `LIGHT_SLICE_NEAR` in the shaders.
+pub(super) const LIGHT_SLICE_NEAR: f32 = 2.0;
+/// The most lamps all clusters list together, after the clusters' own
+/// counts. Lamps are listed nearest first, so if they ever run out the
+/// farthest go.
+pub(super) const MAX_CLUSTER_LIGHTS: usize = 1 << 20;
 /// Most screen tiles there can be. Tiles grow bigger on huge screens to stay under this.
 pub(super) const MAX_TILES: usize = 9216;
-pub(super) const MIN_TILE_SIZE: u32 = 32;
+pub(super) const MIN_TILE_SIZE: u32 = 64;
 /// Turns a light's brightness into the shader's units, so a brightness of 1
 /// is a modest lamp next to the sun's 3.
 pub(super) const LIGHT_SCALE: f32 = 20.0;
@@ -379,7 +408,9 @@ pub(super) struct LightRaw {
     /// A spot light's layer of the spot shadow map, or a point light's
     /// place in the point shadow map (its six layers start at six times
     /// it), or -1 for no shadows. Then the width of one of its shadow
-    /// texels per unit from the light.
+    /// texels per unit from the light, where ray traced shadows start (0
+    /// for none), and which surfaces show its highlight
+    /// ([`crate::Highlights::code`]).
     pub(super) shadow: [f32; 4],
     /// A rect light's half width along its right (the first three, that
     /// long), and its half height in the fourth.
@@ -767,8 +798,15 @@ pub(super) struct MapsUniform {
     /// The levels the cut-out's alpha texture left out
     /// (`texture_need.rs`; set by `create_material`), a wire's radius
     /// ([`crate::Material::wire_radius`]; 0 for anything else), then how
-    /// retroreflective it is (0 to 1, lighting.wgsl's `retroreflection`).
+    /// retroreflective it is (0 to 1, lighting.wgsl's `retroreflection`),
+    /// and the way its Weathering's wood grain runs under the paint
+    /// (`lighting::grain_code`; 0 for none).
     pub(super) levels: [f32; 4],
+    /// What a leaf cut-out's opacity is scaled by at each of its alpha
+    /// texture's levels, from its largest on the GPU, to keep the share
+    /// its largest covers (`cut_out_levels.rs`; set by the scene's
+    /// material loop, all 1 in keys and for everything else).
+    pub(super) coverage: [[f32; 4]; 3],
 }
 
 /// [`MapsUniform::shading`]'s models, as shader.wgsl names them.
@@ -820,7 +858,7 @@ pub(super) const MATERIAL_TEXTURES: usize = 8;
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub(super) struct MaterialKey {
     pub(super) textures: [Option<u64>; MATERIAL_TEXTURES],
-    pub(super) maps: [[u32; 4]; 15 + SURFACE_PARAMETERS],
+    pub(super) maps: [[u32; 4]; 18 + SURFACE_PARAMETERS],
     /// A terrain chunk's binding (see `terrain::TerrainKey`), all 0 for
     /// everything else.
     pub(super) terrain: terrain::TerrainKey,
@@ -1426,6 +1464,8 @@ pub(super) struct ScenePipeline {
     pub(super) sprites: sprites::SpritePass,
     pub(super) decal_pass: decals::DecalPass,
     pub(super) grid_pass: grid::GridPass,
+    /// Whether this frame's list has a grid (uploaded to `grid_pass`).
+    pub(super) grid_shown: bool,
     pub(super) post: PostPasses,
     /// The scene's targets, remade when the scene's size, the
     /// anti-aliasing or the ambient occlusion changes.
@@ -1690,6 +1730,9 @@ pub(super) struct ScenePipeline {
     /// The editor's debug view, while one is shown (renderer/debug_views.rs).
     #[cfg(feature = "debug-views")]
     pub(super) debug_views: Option<Box<super::debug_views::DebugViews>>,
+    /// The Sketch view's paper and ink, kept while it's off.
+    #[cfg(feature = "debug-views")]
+    pub(super) sketch_style: crate::SketchStyle,
     /// Bytes of textures and of meshes on the GPU.
     pub(super) texture_bytes: GpuBytes,
     pub(super) mesh_bytes: GpuBytes,
@@ -1702,6 +1745,9 @@ pub(super) struct ScenePipeline {
     /// Textures' left-out levels being read back from their files, and
     /// those read and not yet uploaded (`texture_budget.rs`).
     pub(super) level_reads: super::texture_budget::LevelReads,
+    /// What each leaf cut-out's texture levels keep of its coverage
+    /// (`cut_out_levels.rs`).
+    pub(super) cut_out_levels: super::cut_out_levels::CutOutLevels,
     /// How many meshes and textures were freed to fit their budgets since
     /// the graphics settings last changed, for
     /// [`RenderStats::freed_for_budget`](super::RenderStats).

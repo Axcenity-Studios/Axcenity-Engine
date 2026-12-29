@@ -2462,7 +2462,7 @@ pub(super) const VALUE_TYPES: &[ValueType] = &[
     },
     ValueType {
         class: "GuiService",
-        doc: "The player's game UI settings, from `game:GetService(\"GuiService\")`, for a settings menu. They change every HUD and menu (and the UI Designer's artboard) and never the 3D world, and they're separate from the editor's own appearance. Both sides share them, and save slots keep them (as the settings `UI/TextScale`, `UI/HighContrast` and `UI/ReducedMotion`).",
+        doc: "The player's game UI settings, from `game:GetService(\"GuiService\")`, for a settings menu. They change every HUD and menu (and the UI Designer's artboard) and never the 3D world, and they're separate from the editor's own appearance. Both sides share them, and save slots keep them (as the settings `UI/TextScale`, `UI/HighContrast`, `UI/ReducedMotion`, `UI/Captions` and `UI/CaptionSounds`).",
         fields: &[
             Field {
                 name: "TextScale",
@@ -2478,6 +2478,16 @@ pub(super) const VALUE_TYPES: &[ValueType] = &[
                 name: "ReducedMotion",
                 ty: "boolean",
                 doc: "If true, UI motion that's only for looks happens at once: CSS transitions, tweens of UI elements, and the Animations and AnimationTracks playing on them jump to where they end (a looping one holds its first frame). Events such as Completed and Stopped still fire.",
+            },
+            Field {
+                name: "Captions",
+                ty: "boolean",
+                doc: "True (the default) shows the words of speech and announcements this player hears at the bottom of the screen: a playing Sound's Caption (CaptionKind Speech) and the text of a line played with PlayLipSync and its Sound. At most two show at once, the nearest first, each long enough to read. False shows none.",
+            },
+            Field {
+                name: "CaptionSounds",
+                ty: "boolean",
+                doc: "If true (false by default), sound effects' captions show too: a Sound's Caption with CaptionKind SoundEffect, such as \"[door creaks]\". Nothing shows while Captions is false.",
             },
             Field {
                 name: "CutsceneIsPlaying",
@@ -2712,6 +2722,11 @@ pub(super) const VALUE_TYPES: &[ValueType] = &[
                 name: "InvertLook",
                 ty: "boolean",
                 doc: "True swaps up and down when the mouse or a stick looks round with the built-in controllers' camera. Kept as the SaveService setting `Look/InvertLook`.",
+            },
+            Field {
+                name: "CameraMotion",
+                ty: "number",
+                doc: "How much of a first-person controller's BodyCamera motion the player sees, from 0 (the camera holds still) to 1 (all of it, the usual). The game menu's Camera motion slider sets it, for players who feel sick. nil sets it back to 1. Kept as the SaveService setting `Look/CameraMotion`.",
             },
             Field {
                 name: "CloudQuality",
@@ -3792,6 +3807,33 @@ pub(super) const CLASS_METHODS: &[(ClassName, Function)] = &[
             name: "Damage",
             doc: "A Progressive Fracture (DamageMode) takes a hit at `point` with `amount` as its force before the next physics step, as an impact would: the pieces near it take damage, falling off to none about two pieces' size away, and break off past Strength or part where their damage passes ConnectionStrength times the face they share. What no longer reaches a support falls as one welded piece. Fires Shattered when the part first breaks. Does nothing to a Fracture in Shatter mode, or until Generate has made the pieces.",
             params: &[("point", "Vector3"), ("amount", "number")],
+            returns: "()",
+        },
+    ),
+    (
+        ClassName::Fighter,
+        Function {
+            name: "Attack",
+            doc: "Attacks: the next attack of the combo playing, or the moveset's first from rest; `name` starts that attack instead (such as \"Hook\"). Pressed a little early, it waits for the moment it can. In a ClientScript only the player's own character's Fighter.",
+            params: &[("name", "string?")],
+            returns: "()",
+        },
+    ),
+    (
+        ClassName::Fighter,
+        Function {
+            name: "HeavyAttack",
+            doc: "A heavy attack: the combo's heavy finisher, or the moveset's heavy attack from rest.",
+            params: &[],
+            returns: "()",
+        },
+    ),
+    (
+        ClassName::Fighter,
+        Function {
+            name: "Block",
+            doc: "Raises the guard (true, the default) or lowers it (false). A guard raised just before a blow arrives parries it.",
+            params: &[("held", "boolean?")],
             returns: "()",
         },
     ),
@@ -6391,6 +6433,14 @@ pub(super) const CLASS_FIELDS: &[(ClassName, Field)] = &[
             name: "WeightTarget",
             ty: "number",
             doc: "The weight it's fading to (read-only; use AdjustWeight).",
+        },
+    ),
+    (
+        ClassName::AnimationTrack,
+        Field {
+            name: "LowerBodyWeight",
+            ty: "number",
+            doc: "How much it moves the hips and legs, from 0 to 1, times its weight. 1 (the default) moves the whole body; 0 moves only the spine and up, so the legs keep walking under a punch or a wave.",
         },
     ),
     (

@@ -1,0 +1,6 @@
+category = "fix"
+subsystem = "editor"
+title = "Wall ends over a lower wall get their brick or siding"
+details = "Where a tall wall's end stands above a lower wall at a corner, or a wall carries on thinner, the end used to show the bare wall. It now carries the wall's outside finish, turning the corner."
+features = ["editor.floor-plans"]
+prs = []

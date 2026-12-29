@@ -1,0 +1,4 @@
+---
+date: 2026-12-25
+---
+- **Simple porches and patios, and porches in the floor plan drawing** (Paul 2026-12-25: the porch was too formal; he wanted plain paving, other floors, roof types and materials or no roof, and everything drawn with the floor plan tools in the drawing). PlanPorch gained `Raised` (off: a `Patio` on the ground), `Posts`, `Railings`, `RoofShape` (`PlanPorchRoof` Shed, Flat, Gable, Hip), `MatchHouseRoof` and `RoofCovering`; the defaults keep a saved porch as it was. Gable and hip porch roofs use the main roof's straight skeleton with the wall's edge standing still, and the roof coverings. The Floor Plan panel picks Patio, Deck, Covered Porch or Porch by picture (`editor` `app/porch_options.rs`), and the plan drawing and printed sheets now show porches and the roofs' lines dashed (`plan_sheet.rs` `add_porches`, `add_roofs`, `Ink::Roof`). `docs/editor/floor-plans.md`.

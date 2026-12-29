@@ -277,6 +277,12 @@ impl Covering {
         }
     }
 
+    /// How high (units) its raised seams stand over the roof's top: 0 for
+    /// a covering without any.
+    pub(super) fn seam_height(self) -> f32 {
+        self.seams().map_or(0.0, |(_, height)| height * UNITS)
+    }
+
     /// Whether it has ridge and hip caps of its own, in place of the
     /// roof's plain `RidgeCap`.
     pub fn caps_ridges(self) -> bool {
@@ -565,6 +571,8 @@ impl Pieces {
                 color: *color,
                 variant: variant.clone(),
                 transparency: 0.0,
+                wire: None,
+                dull: false,
             })),
         })
     }
@@ -594,17 +602,77 @@ pub fn blocks(plan: &Plan, roof: &Roof, faces: &[RoofFace], lines: &[RoofLine]) 
         Eave::None => {}
         eave => eaves(&mut pieces, &slopes, covering, eave),
     }
+    // The caps in the covering's own look, or as chosen for them
+    // (`roof_trim.rs`), then one model of their own.
+    let chosen = roof.trim.get(super::roof_trim::TrimPart::RidgeCaps);
+    let mut caps = Pieces::default();
     if roof.ridge_caps
         && let Some(cap) = covering.cap()
     {
-        for line in lines
-            .iter()
-            .filter(|l| matches!(l.kind, LineKind::Ridge | LineKind::Hip))
-        {
-            ridge_cap(&mut pieces, &slopes, lines, line, cap);
+        let into = if chosen.is_some() {
+            &mut caps
+        } else {
+            &mut pieces
+        };
+        for line in &straight_runs(lines) {
+            ridge_cap(into, &slopes, lines, line, cap);
         }
     }
-    pieces.block(&look(roof)).into_iter().collect()
+    let mut out: Vec<Block> = pieces.block(&look(roof)).into_iter().collect();
+    if let Some(chosen) = chosen {
+        out.extend(caps.block(&chosen.look()));
+    }
+    out
+}
+
+/// The ridges, hips and breaks in pitch (a gambrel's knee, a mansard's
+/// top edge, capped as a ridge is rather than with a bare metal curb) of
+/// `lines`, each joined to any that carries it on
+/// in a straight line (a hip on down over the eaves to their corner), so
+/// one cap runs the whole way without a joint.
+fn straight_runs(lines: &[RoofLine]) -> Vec<RoofLine> {
+    let mut out: Vec<RoofLine> = lines
+        .iter()
+        .filter(|l| matches!(l.kind, LineKind::Ridge | LineKind::Hip | LineKind::Break))
+        .copied()
+        .collect();
+    let straight = |a: &RoofLine, b: &RoofLine| -> Option<RoofLine> {
+        let (da, db) = (
+            (a.b - a.a).normalize_or_zero(),
+            (b.b - b.a).normalize_or_zero(),
+        );
+        if da.cross(db).length() > 1e-3 {
+            return None;
+        }
+        // The two far ends, if they share a near one.
+        for (p, q) in [(a.a, a.b), (a.b, a.a)] {
+            for (r, t) in [(b.a, b.b), (b.b, b.a)] {
+                if p.distance(r) < 0.01 {
+                    return Some(RoofLine {
+                        a: q,
+                        b: t,
+                        kind: a.kind,
+                    });
+                }
+            }
+        }
+        None
+    };
+    let mut joined = true;
+    while joined {
+        joined = false;
+        'search: for i in 0..out.len() {
+            for k in i + 1..out.len() {
+                if let Some(line) = straight(&out[i], &out[k]) {
+                    out[i] = line;
+                    out.remove(k);
+                    joined = true;
+                    break 'search;
+                }
+            }
+        }
+    }
+    out
 }
 
 /// `face`'s corners in its frame.
@@ -788,10 +856,10 @@ fn sides(slopes: &[&RoofFace], line: &RoofLine) -> Option<[(Vec3, Vec3); 2]> {
     (found.len() == 2).then(|| [found[0], found[1]])
 }
 
-/// One cap along a ridge or hip `line` (one of `lines`): its section
-/// tucked into both slopes by a skirt, run on under the next cap where it
-/// meets another ridge or hip, and its sides turned up enough for snow to
-/// lie on it as on the slopes.
+/// One cap along a ridge or hip `line` of the roof whose lines are
+/// `lines`: its section tucked into both slopes by a skirt, its sides
+/// turned up enough for snow to lie on it as on the slopes, and a hip's
+/// foot trimmed along the eaves it comes down between.
 fn ridge_cap(
     pieces: &mut Pieces,
     slopes: &[&RoofFace],
@@ -817,22 +885,36 @@ fn ridge_cap(
     let width = match cap {
         Cap::Saddle { width, .. } | Cap::Barrel { width, .. } => width * UNITS,
     };
-    // Where it meets another ridge or hip, it runs on under that one's cap
-    // (a hip's top end under the ridge's), so no slit shows at the joint.
-    let meets = |p: Vec3| {
-        lines.iter().any(|other| {
-            !std::ptr::eq(other, line)
-                && matches!(other.kind, LineKind::Ridge | LineKind::Hip)
-                && (other.a.distance(p) < 0.05 || other.b.distance(p) < 0.05)
+    // Where it meets another ridge or hip it stops there, its end closed
+    // (running on past the meeting stood it up off the slopes beyond, over
+    // a hip roof's peak or past a ridge's end over the hip below it).
+    // Where a hip comes down to the eaves' corner, each side of it is cut
+    // back along the eave beside it, as a hip shingle is trimmed to the
+    // drip edge, rather than hanging out past it (a saltbox's skewed hip
+    // has its steep side out over the long eave). Each eave there, as a
+    // point on it and the way out of the roof, on the plan.
+    let flat = |p: Vec3| Vec2::new(p.x, p.z);
+    let up_hip = flat(along).normalize_or_zero();
+    let eaves_at_foot: Vec<(Vec2, Vec2)> = lines
+        .iter()
+        .filter(|l| l.kind == LineKind::Eave)
+        .filter(|l| l.a.distance(start) < 0.02 || l.b.distance(start) < 0.02)
+        .map(|l| {
+            let n = flat(l.b - l.a).normalize_or_zero().perp();
+            (flat(start), if n.dot(up_hip) > 0.0 { -n } else { n })
         })
+        .collect();
+    let trimmed = |p: Vec3| -> Vec3 {
+        let back = eaves_at_foot
+            .iter()
+            .filter_map(|&(on, out)| {
+                let past = (flat(p) - on).dot(out);
+                let climb = -flat(along).dot(out);
+                (past > 0.0 && climb > 1e-4).then_some(past / climb)
+            })
+            .fold(0.0, f32::max);
+        p + along * back
     };
-    let run_on = width * 0.6;
-    let (before, after) = (
-        if meets(start) { run_on } else { 0.0 },
-        if meets(end) { run_on } else { 0.0 },
-    );
-    let start = start - along * before;
-    let length = length + before + after;
     // Its cross-section: points round from side A to side B, each with how
     // far off the slopes it stands at the butt of a piece.
     let section: Vec<Vec3> = match cap {
@@ -858,7 +940,7 @@ fn ridge_cap(
     // Each side's skirt: from the cap's edge down into the slope, so its
     // edge never stands off the tiles with light under it.
     let skirt = SKIRT * UNITS;
-    let tucked = |p: Vec3, n: Vec3| p - n * skirt;
+    let tucked = |p: Vec3, n: Vec3| trimmed(p - n * skirt);
     let step = match cap {
         Cap::Saddle { step, .. } | Cap::Barrel { step, .. } => step * UNITS,
     };
@@ -892,35 +974,44 @@ fn ridge_cap(
         let row = |s: f32, scale: f32| -> Vec<Vec3> {
             section
                 .iter()
-                .map(|&p| start + along * s + p * scale + up * lift)
+                .map(|&p| trimmed(start + along * s + p * scale + up * lift))
                 .collect()
         };
-        let butt = row(s0, flare);
         let tail = row(s1, 1.0);
+        // Trimmed at a hip's foot, a point of the (flared) butt can be
+        // cut back further up the hip than the tail beside it: held at
+        // the tail there, so the piece never folds over on itself.
+        let butt: Vec<Vec3> = row(s0, flare)
+            .into_iter()
+            .zip(&tail)
+            .map(|(b, &t)| if (b - t).dot(along) > 0.0 { t } else { b })
+            .collect();
         let first = pieces.body.positions.len();
         pieces.sheet(&[butt.clone(), tail.clone()], up, &uv_of);
         // No more than the slopes beside it do: snow slides off a steep
         // mansard's hips as off its slopes.
         snow_lies_on(pieces, first, up, CAP_FACES_UP.min(na.y).min(nb.y));
         let n = butt.len();
-        // The skirts, each side's edge down into its slope.
+        // The skirts, each side's edge down into its slope, lit as the
+        // slope is (thinner than a pixel, shaded as they face they showed
+        // as a dashed dark line along the cap's edges).
         for (k, normal, outward) in [(0, na, da), (n - 1, nb, db)] {
             let (a, b) = (butt[k], tail[k]);
-            pieces.strip(
-                &[tucked(a, normal), tucked(b, normal)],
-                &[a, b],
-                outward,
-                &uv_of,
-            );
+            let (low_a, low_b) = (tucked(a, normal), tucked(b, normal));
+            pieces.triangle_shaded([low_a, low_b, b], outward, normal, &uv_of);
+            pieces.triangle_shaded([low_a, b, a], outward, normal, &uv_of);
         }
         // The butt's end: filled down into the slopes (bedded, as ridge
-        // tiles are), facing back down the line.
-        let base = start + along * s0 - up * skirt;
+        // tiles are), facing back down the line. Shaded as the cap's top
+        // is: the face is thinner than a pixel from any way off, so shaded
+        // as it faces (down the hip, out of the light) it showed as rows
+        // of dark dots along every joint rather than a butt edge.
+        let base = trimmed(start + along * s0 - up * skirt);
         let mut end_row = vec![tucked(butt[0], na)];
         end_row.extend(butt.iter().copied());
         end_row.push(tucked(butt[n - 1], nb));
         for i in 0..end_row.len() - 1 {
-            pieces.triangle_facing([base, end_row[i], end_row[i + 1]], -along, &uv_of);
+            pieces.triangle_shaded([base, end_row[i], end_row[i + 1]], -along, up, &uv_of);
         }
         if s1 >= length - 1e-3 {
             let base = start + along * s1 - up * skirt;
@@ -969,6 +1060,27 @@ fn snow_lies_on(pieces: &mut Pieces, first: usize, up: Vec3, least: f32) {
 }
 
 impl Pieces {
+    /// The triangle `corners` turned to face `outward`, lit as though it
+    /// faced `normal`.
+    fn triangle_shaded(
+        &mut self,
+        [a, b, c]: [Vec3; 3],
+        outward: Vec3,
+        normal: Vec3,
+        uv: &dyn Fn(Vec3) -> Vec2,
+    ) {
+        if (b - a).cross(c - a).length_squared() < 1e-12 {
+            return;
+        }
+        let corners = if (b - a).cross(c - a).dot(outward) >= 0.0 {
+            [a, b, c]
+        } else {
+            [a, c, b]
+        };
+        let ids = corners.map(|p| self.vertex(p, normal, uv(p)));
+        self.body.indices.extend(ids);
+    }
+
     /// The triangle `corners` turned to face `outward`.
     fn triangle_facing(&mut self, [a, b, c]: [Vec3; 3], outward: Vec3, uv: &dyn Fn(Vec3) -> Vec2) {
         if (b - a).cross(c - a).dot(outward) >= 0.0 {

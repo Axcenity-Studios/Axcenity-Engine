@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "editor"
+title = "Pick a porch's floor and posts from picture tiles"
+details = "A selected porch in the Floor Plan panel shows its floor as a row of material pictures (pavers, flagstone, concrete, gravel, deck boards and what your other porches use) and, when it has posts, a Posts row (painted, wood or black metal), each with More for the whole list."
+features = ["editor.floor-plans"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

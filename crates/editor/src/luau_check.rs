@@ -25,6 +25,8 @@ use std::time::{Duration, Instant};
 
 /// The environment variable that names the luau-lsp program, first.
 pub const PROGRAM_VARIABLE: &str = "AXCENITY_LUAU_LSP";
+/// Keeps luau-lsp on Luau's old type solver (see [`run`]).
+pub const OLD_SOLVER: &str = "--flag:LuauSolverV2=false";
 /// A run that takes longer is stopped.
 const TIME_LIMIT: Duration = Duration::from_secs(10);
 
@@ -553,6 +555,12 @@ fn run(program: &Path, folder: &Path, file: &str) -> Result<Vec<Diagnostic>, Str
             "--sourcemap",
             "sourcemap.json",
             "--definitions=axcenity.d.luau",
+            // The type solver the definitions are written and tested for.
+            // From 1.71.0 `analyze` uses Luau's new solver, which gives up
+            // on the definitions ("Code is too complex to typecheck!" at
+            // `Instance.new`'s overloads) and so checks nothing. 1.70.1,
+            // the shipped one, uses this solver anyway.
+            OLD_SOLVER,
             "--settings",
             "settings.json",
             "--formatter=gnu",

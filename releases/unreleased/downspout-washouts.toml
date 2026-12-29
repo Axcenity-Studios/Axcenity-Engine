@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "editor"
+title = "A washout decal for the ground under downspouts"
+details = "A new wear decal, Washout under a downspout, shows the ground where a downspout pours out: a hollow splashed out where the water lands, a channel washed down from it to bare stones, a fan of pale silt where it slows, and damp ground round it, green with algae nearest the wall. It is in the Dirt and debris group of the wear decals, and a building generator can lay one under each downspout."
+features = ["renderer.decals"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

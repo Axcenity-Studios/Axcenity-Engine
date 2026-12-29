@@ -23,7 +23,7 @@ pub(crate) use crate::tree_studio::TREES_FOLDER;
 
 /// The bark and leaf maps the built-in looks name, by their path relative
 /// to the trees folder (`assets/trees/textures/README.md`).
-const TEXTURES: [(&str, &[u8]); 36] = [
+const TEXTURES: [(&str, &[u8]); 46] = [
     (
         textures::OAK_BARK,
         include_bytes!("../../../../assets/trees/textures/bark_oak_color.jpg"),
@@ -101,6 +101,22 @@ const TEXTURES: [(&str, &[u8]); 36] = [
         include_bytes!("../../../../assets/trees/textures/leaves_broad_sprays_paint.png"),
     ),
     (
+        textures::MAPLE_SPRAYS,
+        include_bytes!("../../../../assets/trees/textures/leaves_maple_sprays.png"),
+    ),
+    (
+        textures::MAPLE_SPRAYS_NORMAL,
+        include_bytes!("../../../../assets/trees/textures/leaves_maple_sprays_normal.jpg"),
+    ),
+    (
+        textures::MAPLE_SPRAYS_ORM,
+        include_bytes!("../../../../assets/trees/textures/leaves_maple_sprays_orm.jpg"),
+    ),
+    (
+        textures::MAPLE_SPRAYS_PAINT,
+        include_bytes!("../../../../assets/trees/textures/leaves_maple_sprays_paint.png"),
+    ),
+    (
         textures::SMALL_SPRAYS,
         include_bytes!("../../../../assets/trees/textures/leaves_small_sprays.png"),
     ),
@@ -129,6 +145,10 @@ const TEXTURES: [(&str, &[u8]); 36] = [
         include_bytes!("../../../../assets/trees/textures/leaves_willow_sprays_orm.jpg"),
     ),
     (
+        textures::WILLOW_SPRAYS_PAINT,
+        include_bytes!("../../../../assets/trees/textures/leaves_willow_sprays_paint.png"),
+    ),
+    (
         textures::AUTUMN_SPRAYS,
         include_bytes!("../../../../assets/trees/textures/leaves_autumn_sprays.png"),
     ),
@@ -151,6 +171,26 @@ const TEXTURES: [(&str, &[u8]); 36] = [
     (
         textures::PINE_NEEDLES_ORM,
         include_bytes!("../../../../assets/trees/textures/needles_pine_orm.jpg"),
+    ),
+    (
+        textures::PINE_NEEDLES_PAINT,
+        include_bytes!("../../../../assets/trees/textures/needles_pine_paint.png"),
+    ),
+    (
+        textures::LONG_PINE_NEEDLES,
+        include_bytes!("../../../../assets/trees/textures/needles_pine_long.png"),
+    ),
+    (
+        textures::LONG_PINE_NEEDLES_NORMAL,
+        include_bytes!("../../../../assets/trees/textures/needles_pine_long_normal.jpg"),
+    ),
+    (
+        textures::LONG_PINE_NEEDLES_ORM,
+        include_bytes!("../../../../assets/trees/textures/needles_pine_long_orm.jpg"),
+    ),
+    (
+        textures::LONG_PINE_NEEDLES_PAINT,
+        include_bytes!("../../../../assets/trees/textures/needles_pine_long_paint.png"),
     ),
     (
         textures::SPRUCE_NEEDLES,
@@ -179,21 +219,48 @@ pub(super) fn tree_texture_bytes(file: &str) -> Option<&'static [u8]> {
         .map(|(_, bytes)| *bytes)
 }
 
-/// Writes the built-in maps `recipe` names that `folder` doesn't have yet
-/// (a map someone replaced is kept), and says how the model links them.
+/// Every version of the built-in maps an editor has shipped, one `name
+/// hash` a line (`scripts/tree-texture-history.py`).
+const SHIPPED: &str = include_str!("../../../../assets/trees/textures/shipped.txt");
+
+/// Whether `list` (as [`SHIPPED`]) has `bytes` as a version of `file`.
+fn listed(list: &str, file: &str, bytes: &[u8]) -> bool {
+    let name = Path::new(file).file_name().and_then(|n| n.to_str());
+    let hash = format!("{:016x}", fnv1a(bytes));
+    list.lines()
+        .filter_map(|line| line.split_once(' '))
+        .any(|(shipped, h)| Some(shipped) == name && h == hash)
+}
+
+/// Writes the built-in maps `recipe` names that `folder` doesn't have yet,
+/// or has only as an older editor wrote them (so a project made before a
+/// picture was redone gets the new one; a map someone replaced or painted
+/// over is kept), and says how the model links them.
 fn texture_maps(folder: &Path, recipe: &TreeRecipe) -> Result<Vec<(String, MaterialMaps)>, String> {
+    texture_maps_shipped(folder, recipe, SHIPPED)
+}
+
+/// [`texture_maps`], with `shipped` the list of versions an editor wrote.
+fn texture_maps_shipped(
+    folder: &Path,
+    recipe: &TreeRecipe,
+    shipped: &str,
+) -> Result<Vec<(String, MaterialMaps)>, String> {
     let write = |file: &Option<String>| -> Result<(), String> {
         let Some(file) = file else { return Ok(()) };
         let path = folder.join(file);
-        if path.exists() {
+        let Some((_, bytes)) = TEXTURES.iter().find(|(name, _)| name == file) else {
+            return Ok(());
+        };
+        if let Ok(there) = std::fs::read(&path)
+            && (there == *bytes || !listed(shipped, file, &there))
+        {
             return Ok(());
         }
-        if let Some((_, bytes)) = TEXTURES.iter().find(|(name, _)| name == file) {
-            if let Some(parent) = path.parent() {
-                std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
-            }
-            std::fs::write(&path, bytes).map_err(|e| e.to_string())?;
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
         }
+        std::fs::write(&path, bytes).map_err(|e| e.to_string())?;
         Ok(())
     };
     let mut maps = Vec::new();
@@ -719,16 +786,19 @@ impl EditorApp {
                 files.mesh_id
             ));
         }
-        self.insert_named(
-            Insertable::Tree,
-            near,
-            "Tree",
-            vec![
-                ("MeshId", Value::String(files.mesh_id)),
-                ("Size", Value::Vector3(files.size)),
-                ("Anchored", Value::Bool(true)),
-            ],
-        );
+        let mut properties = vec![
+            ("MeshId", Value::String(files.mesh_id)),
+            ("Size", Value::Vector3(files.size)),
+            ("Anchored", Value::Bool(true)),
+        ];
+        // From a shortcut or the command palette with the mouse over the
+        // Scene view: on the ground under it (the tools plan's step 11).
+        if let Some(spot) = self.viewport.spawn_spot_under_mouse(&self.world) {
+            let size = axcenity_render::glam::Vec3::new(files.size.x, files.size.y, files.size.z);
+            let at = crate::spawning::center(spot, size, |v| (v * 1000.0).round() / 1000.0 + 0.0);
+            properties.push(("Position", Value::Vector3(Vector3::new(at.x, at.y, at.z))));
+        }
+        self.insert_named(Insertable::Tree, near, "Tree", properties);
     }
 
     /// Inserts a tree of `species`: Insert > Nature's species list.
@@ -1359,7 +1429,7 @@ mod tests {
         assert!(leaves.material.base_color_texture.is_some());
         assert!(
             folder
-                .join("assets/trees/textures/leaves_broad_sprays_paint.png")
+                .join("assets/trees/textures/leaves_maple_sprays_paint.png")
                 .exists()
         );
 
@@ -1526,8 +1596,17 @@ mod tests {
             Ok("High") => Quality::High,
             _ => return axcenity_render::TextureRenderer::new(device, queue, width, height),
         };
+        // MSAA unless `AXCENITY_AA` says otherwise (FXAA takes far less
+        // memory on a software renderer).
+        use axcenity_render::AntiAliasing;
+        let anti_aliasing = match std::env::var("AXCENITY_AA").as_deref() {
+            Ok("Off") => AntiAliasing::Off,
+            Ok("Fxaa") => AntiAliasing::Fxaa,
+            Ok("Msaa2") => AntiAliasing::Msaa2,
+            _ => AntiAliasing::Msaa4,
+        };
         let settings = GraphicsSettings {
-            anti_aliasing: Some(axcenity_render::AntiAliasing::Msaa4),
+            anti_aliasing: Some(anti_aliasing),
             ..GraphicsSettings::preset(quality)
         };
         axcenity_render::TextureRenderer::with_graphics(device, queue, (width, height), settings)
@@ -1598,13 +1677,11 @@ mod tests {
         // Far enough back for the whole row, and for the tallest of a
         // short row.
         let tall = tallest * 0.55 / 22.5f32.to_radians().tan();
-        let middle = Vec3::new(
-            x / 2.0,
-            if tall > x * 0.5 { tallest * 0.5 } else { 14.0 },
-            0.0,
-        );
+        // Aimed at half the tallest's height, never above 14 units (a
+        // shrub alone was below the frame).
+        let middle = Vec3::new(x / 2.0, (tallest * 0.5).min(14.0), 0.0);
         let camera = axcenity_render::Camera {
-            position: middle + Vec3::new(0.0, 4.0, (x * 0.5).max(tall)),
+            position: middle + Vec3::new(0.0, (tallest * 0.3).min(4.0), (x * 0.5).max(tall)),
             look_at: middle,
             fov_y_degrees: 45.0,
         };
@@ -1785,5 +1862,50 @@ mod tests {
         let regrown = tree_files(&project, Preset::Oak).unwrap();
         assert!(regrown.grown);
         assert!(regrown.size.y < first.size.y);
+    }
+
+    #[test]
+    fn every_built_in_tree_map_is_listed_as_shipped() {
+        // So the next editor knows it as one of ours: after re-baking a
+        // picture, run scripts/tree-texture-history.py.
+        for (name, bytes) in TEXTURES {
+            assert!(
+                listed(SHIPPED, name, bytes),
+                "{name}: run scripts/tree-texture-history.py"
+            );
+        }
+    }
+
+    #[test]
+    fn an_older_built_in_map_is_replaced_and_ones_own_is_kept() {
+        let old = b"an older editor's birch bark".as_slice();
+        let list = format!("bark_birch_color.jpg {:016x}\n", fnv1a(old));
+        assert!(listed(&list, "textures/bark_birch_color.jpg", old));
+        assert!(!listed(
+            &list,
+            "textures/bark_birch_color.jpg",
+            b"painted by hand"
+        ));
+        assert!(!listed(&list, "textures/bark_oak_color.jpg", old));
+
+        let project = crate::character_studio::test_folder("tree-maps-refresh");
+        tree_files(&project, Preset::Birch).unwrap();
+        let folder = project.join(TREES_FOLDER);
+        let file = folder.join(textures::BIRCH_BARK);
+        let (_, current) = TEXTURES
+            .iter()
+            .find(|(name, _)| *name == textures::BIRCH_BARK)
+            .unwrap();
+        assert_eq!(std::fs::read(&file).unwrap(), *current);
+        let recipe = TreeRecipe::preset(Preset::Birch);
+        // One an older editor wrote, that nobody changed, is brought up
+        // to date.
+        std::fs::write(&file, old).unwrap();
+        texture_maps_shipped(&folder, &recipe, &list).unwrap();
+        assert_eq!(std::fs::read(&file).unwrap(), *current);
+        // One someone painted is kept.
+        std::fs::write(&file, b"painted by hand").unwrap();
+        texture_maps_shipped(&folder, &recipe, &list).unwrap();
+        assert_eq!(std::fs::read(&file).unwrap(), b"painted by hand");
     }
 }

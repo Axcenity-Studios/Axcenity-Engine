@@ -53,10 +53,25 @@ pub struct Busy {
 /// Something to do, offered until it's done or turned down.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Offer {
+    /// What taking it does, so the app knows which offer was answered.
+    pub action: OfferAction,
     /// Such as "The engine was rebuilt."
     pub text: String,
     /// The button's label, such as "Relaunch".
     pub button: String,
+    /// A second button that turns it down, such as "Keep mine"; without
+    /// one, only × does.
+    pub decline: Option<String>,
+}
+
+/// Which offer it is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum OfferAction {
+    /// Start the rebuilt editor.
+    Relaunch,
+    /// Switch to the simple starting layout (offered once to an editor
+    /// with a layout of its own, 2026-12-29).
+    SimpleLayout,
 }
 
 /// What was clicked on the toasts this frame.
@@ -64,7 +79,7 @@ pub struct Offer {
 pub struct Clicks {
     /// The [`Offer`]'s button.
     pub accepted: bool,
-    /// The [`Offer`]'s ×.
+    /// The [`Offer`]'s × or its decline button.
     pub dismissed: bool,
     /// A warning or error, or the "more in the Console" note: show the
     /// Console at the newest error.
@@ -102,6 +117,17 @@ impl Toasts {
 
     pub fn success(&mut self, text: impl Into<String>) {
         self.push(Kind::Success, text);
+    }
+
+    /// A note in place of the one before it of the same `topic` (the text
+    /// before its first ": "), so a run of key presses shows only the last.
+    pub fn success_replacing(&mut self, text: impl Into<String>) {
+        let text = text.into();
+        let topic = |text: &str| text.split(": ").next().unwrap_or_default().to_owned();
+        let mine = topic(&text);
+        self.toasts
+            .retain(|toast| toast.kind != Kind::Success || topic(&toast.text) != mine);
+        self.success(text);
     }
 
     pub fn warning(&mut self, text: impl Into<String>) {
@@ -168,7 +194,10 @@ impl Toasts {
                                         .color(palette.text_strong),
                                 );
                                 click.accepted = ui.button(&offer.button).clicked();
-                                click.dismissed =
+                                if let Some(decline) = &offer.decline {
+                                    click.dismissed |= ui.button(decline).clicked();
+                                }
+                                click.dismissed |=
                                     ui.small_button(icons::X).on_hover_text("Not now").clicked();
                             });
                         });

@@ -142,6 +142,14 @@ Extrude.ShellOpen: EnumShellOpen | "Top" | "Bottom" | "Both"
 
 Top, Bottom or Both: which ends of a hollow solid are open (`ShellOpen`).
 
+#### Shapes
+
+```luau
+Extrude.Shapes: string
+```
+
+The names of the sketch's shapes it's made from, one a line (a shape inside one goes with it as a hole); "" uses every shape.
+
 #### Pattern
 
 ```luau

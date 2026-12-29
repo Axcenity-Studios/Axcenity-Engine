@@ -6,6 +6,9 @@
         "**/definitions/*.d.luau": "plaintext"
     },
     "luau-lsp.ignoreGlobs": ["**/definitions/**"],
+    "luau-lsp.fflags.override": {
+        "LuauSolverV2": "false"
+    },
     "luau-lsp.platform.type": "standard",
     "luau-lsp.sourcemap.enabled": false,
     "luau-lsp.types.definitionFiles": {

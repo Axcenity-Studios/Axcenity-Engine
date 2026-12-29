@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "editor"
+title = "A car's steering wheel turns as it steers"
+details = "A VehicleSeat has a new SteeringWheel: point it at a part and that part turns round its own axis as the car steers, SteeringRatio times the front wheels' angle (14 by default), like the City Bus's. Models written by the engine keep their clear-coated paint (glTF clear coat)."
+features = ["physics.vehicles"]
+fixes = []
+introduces_issues = []
+prs = [1787]
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

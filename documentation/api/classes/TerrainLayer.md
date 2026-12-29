@@ -174,6 +174,22 @@ TerrainLayer.MacroVariation: number
 
 0 to 1: lets the layer's color, saturation and roughness drift in patches tens of units across, so a field isn't one flat tone.
 
+#### ShoreWetness
+
+```luau
+TerrainLayer.ShoreWetness: number
+```
+
+How many units above the terrain's water (its flood and painted water) the layer stays wet, 0 by default. At 0 (with a white SubmergedColor) it is wet just at and under the water as the terrain's wettest layer is (a band of at most 0.15 units); a terrain with no layer set stays dry. Toward the water it darkens as it soaks, then turns shiny wet mud at the waterline; the edge is uneven and its hollows stay wet longest. It follows the ground and the water's level, the same from every camera.
+
+#### SubmergedColor
+
+```luau
+TerrainLayer.SubmergedColor: Color
+```
+
+A tint the layer takes under the terrain's water, more of it deeper (algae, silt). White (the default) leaves it as it is.
+
 #### HeightBlend
 
 ```luau

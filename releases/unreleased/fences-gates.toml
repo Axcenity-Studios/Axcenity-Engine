@@ -1,0 +1,8 @@
+category = "feature"
+subsystem = "editor"
+title = "Fences and gates for floor plans"
+details = "The Floor Plan panel has a Fence tool: draw a fence round a plot and pick Picket, Privacy, Ranch, Split rail or Metal. Posts go in at the ends, at every turn and evenly between, each sunk into the ground, and the fence follows a slope or steps down it bay by bay. Add a walk gate or a double drive gate anywhere along it, hung on strap hinges with a latch. Fences that meet share their post."
+features = ["editor.floor-plans"]
+fixes = []
+introduces_issues = []
+prs = []

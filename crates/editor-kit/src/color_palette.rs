@@ -48,6 +48,9 @@ pub const PRESETS: [[u8; 3]; 28] = [
 const COLUMNS: usize = 7;
 const SWATCH: f32 = 20.0;
 const GAP: f32 = 3.0;
+/// The color button's popup's width: room for the swatches and the
+/// picker's widest row of numbers.
+const POPUP_WIDTH: f32 = 290.0;
 const FIRST_PALETTE: &str = "My Colors";
 /// How many colors one palette can hold, so a slip can't grow one forever.
 const MAX_COLORS: usize = 70;
@@ -348,7 +351,11 @@ fn button(ui: &mut egui::Ui, color: &mut Color32, alpha: Alpha) -> egui::Respons
     egui::Popup::from_toggle_button_response(&response)
         .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
         .show(|ui| {
-            ui.set_max_width(COLUMNS as f32 * (SWATCH + GAP) + 80.0);
+            // One width whatever the color: its R, G and B numbers change
+            // width as they change, and a popup pushed in from the
+            // screen's edge would slide under the pointer with them,
+            // moving the color square while it's being dragged.
+            ui.set_width(POPUP_WIDTH);
             let [r, g, b, a] = color.to_srgba_unmultiplied();
             let mut rgb = [r, g, b];
             if swatches(ui, &mut rgb) {
@@ -512,5 +519,131 @@ mod tests {
             changed |= edit_srgb(ui, &mut color).changed();
         });
         assert!(!changed);
+    }
+
+    /// One frame of `ctx` with `events`, drawing `add` near the right edge
+    /// of the screen, where a popup has to be pushed in from the edge.
+    fn frame_at_right(
+        ctx: &egui::Context,
+        events: Vec<egui::Event>,
+        mut add: impl FnMut(&mut egui::Ui),
+    ) -> egui::FullOutput {
+        let input = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                egui::vec2(800.0, 600.0),
+            )),
+            events,
+            ..Default::default()
+        };
+        crate::theme::run(ctx, input, |ui| {
+            egui::CentralPanel::default().show(ui, |ui| {
+                ui.add_space(300.0);
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| add(ui));
+            });
+        })
+    }
+
+    /// The colour square's rect: the picker's mesh as tall as it's wide.
+    fn square_of(output: &egui::FullOutput) -> Option<egui::Rect> {
+        output
+            .shapes
+            .iter()
+            .find_map(|clipped| match &clipped.shape {
+                egui::Shape::Mesh(mesh) if mesh.vertices.len() >= 16 => {
+                    let rect = mesh.calc_bounds();
+                    ((rect.width() - rect.height()).abs() < 1.0 && rect.width() > 40.0)
+                        .then_some(rect)
+                }
+                _ => None,
+            })
+    }
+
+    #[test]
+    fn dragging_across_the_square_moves_the_color_with_the_pointer() {
+        let ctx = theme::test_context();
+        // A strong pink, as a finish's tint might be, kept outside the
+        // button the way an app keeps it: read back each frame.
+        let color = std::cell::Cell::new([231u8, 107, 120]);
+        // Where the button lands: right-aligned, so near the screen's edge.
+        let button_rect = std::cell::Cell::new(egui::Rect::NOTHING);
+        let press = |pos, pressed| egui::Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: Default::default(),
+        };
+        let draw = |events| {
+            let mut c = color.get();
+            let out = frame_at_right(&ctx, events, |ui| {
+                button_rect.set(edit_srgb(ui, &mut c).rect);
+            });
+            color.set(c);
+            out
+        };
+        draw(Vec::new());
+        let button = button_rect.get().center();
+        assert!(button.x > 700.0, "{button:?}");
+        draw(vec![egui::Event::PointerMoved(button)]);
+        draw(vec![press(button, true)]);
+        draw(vec![press(button, false)]);
+        draw(Vec::new());
+        draw(Vec::new());
+        let out = draw(Vec::new());
+        assert!(egui::Popup::is_any_open(&ctx), "the click opens it");
+        let square = square_of(&out).expect("the popup's colour square");
+        // Press at the square's left middle and drag to its right side.
+        let y = square.center().y;
+        let start = egui::pos2(square.left() + 2.0, y);
+        draw(vec![egui::Event::PointerMoved(start), press(start, true)]);
+        let mut last = 0.0;
+        for step in 1..=12 {
+            let x = square.left() + 2.0 + (square.width() - 4.0) * step as f32 / 12.0;
+            let out = draw(vec![egui::Event::PointerMoved(egui::pos2(x, y))]);
+            let now = square_of(&out).expect("still open");
+            assert!(
+                (now.left() - square.left()).abs() < 0.5,
+                "the popup moved under the pointer: {square:?} -> {now:?}"
+            );
+            let hsva = egui::ecolor::Hsva::from_srgb(color.get());
+            assert!(
+                hsva.s + 0.02 >= last,
+                "saturation went back from {last} to {} at step {step}",
+                hsva.s
+            );
+            last = hsva.s;
+        }
+        assert!(last > 0.9, "at the right edge it's fully saturated: {last}");
+    }
+
+    #[test]
+    fn the_popup_is_the_same_size_whatever_its_color() {
+        let mut lefts = Vec::new();
+        for start in [[0u8, 0, 0], [8, 8, 8], [255, 255, 255], [231, 107, 120]] {
+            let ctx = theme::test_context();
+            let mut color = start;
+            let rect = std::cell::Cell::new(egui::Rect::NOTHING);
+            let mut frame = |events: Vec<egui::Event>| {
+                frame_at_right(&ctx, events, |ui| rect.set(edit_srgb(ui, &mut color).rect))
+            };
+            frame(Vec::new());
+            let at = rect.get().center();
+            let press = |pressed| egui::Event::PointerButton {
+                pos: at,
+                button: egui::PointerButton::Primary,
+                pressed,
+                modifiers: Default::default(),
+            };
+            frame(vec![egui::Event::PointerMoved(at)]);
+            frame(vec![press(true)]);
+            frame(vec![press(false)]);
+            frame(Vec::new());
+            let out = frame(Vec::new());
+            lefts.push(square_of(&out).expect("open").left());
+        }
+        assert!(
+            lefts.windows(2).all(|w| (w[0] - w[1]).abs() < 0.5),
+            "{lefts:?}"
+        );
     }
 }

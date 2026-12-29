@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "terrain"
+title = "Applying a side road no longer sinks the road it joins"
+details = "A road that follows the ground read its height from the ground beside it, which a side road's Apply levels where they meet, and the side road's Apply also levelled the bigger road's own ground at its end height. Applying the side road could sink the bigger road by up to a unit, so the ground stood over its asphalt near the junction. A side road's Apply now leaves the bigger road's surface alone, and where another road shapes the ground beside a road, that road keeps the height of the ground under it. Apply the roads again to fix a junction made before this."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

@@ -235,7 +235,7 @@ impl EditorApp {
         let uploads = (pending > 0).then(|| (self.cover_uploads - pending, self.cover_uploads));
         let mark = self.brand.as_ref().map(|brand| brand.mark());
         let step = if preparing {
-            loading::Finishing::Preparing
+            loading::Finishing::Preparing(axcenity_render::pipeline_builds())
         } else {
             match uploads {
                 Some(uploads) => loading::Finishing::Uploading(uploads),
@@ -350,8 +350,9 @@ impl EditorApp {
         for file in super::terrain::refresh_old_ground_textures(&project.folder) {
             assets.reload(&file);
         }
-        // So does a road's asphalt (today's has finer stones).
-        for file in super::roads::refresh_old_asphalt(&project.folder) {
+        // So do a road's asphalt (today's has finer stones) and its worn
+        // paint (today's is matte).
+        for file in super::roads::refresh_old_road_maps(&project.folder) {
             assets.reload(&file);
         }
 

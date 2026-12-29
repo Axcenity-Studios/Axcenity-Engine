@@ -57,6 +57,32 @@ impl RainSurface {
         }
     }
 
+    /// What rain sounds like on something named `name` (a model's own
+    /// material, a material variant, a texture): glass by its name
+    /// ([`is_glass_name`]), else as a footstep on it would sound.
+    pub fn from_name(name: &str) -> Option<RainSurface> {
+        if is_glass_name(name) {
+            return Some(RainSurface::Glass);
+        }
+        // Roofs' words first: wooden shingles are wood, not gravel.
+        let lower = name.to_ascii_lowercase();
+        let has = |words: &[&str]| words.iter().any(|word| lower.contains(word));
+        if has(&[
+            "corrugated",
+            "zinc",
+            "galvan",
+            "tinroof",
+            "tin_roof",
+            "tin roof",
+        ]) {
+            return Some(RainSurface::Metal);
+        }
+        if has(&["wood", "timber", "plank", "shake"]) {
+            return Some(RainSurface::Wood);
+        }
+        Surface::from_name(name).map(RainSurface::of_footstep)
+    }
+
     /// What rain sounds like on a part of `material`: as a footstep does,
     /// but glass and ice tap rather than sound like concrete.
     pub fn of_material(material: Material) -> RainSurface {
@@ -65,6 +91,22 @@ impl RainSurface {
             material => RainSurface::of_footstep(Surface::of_material(material)),
         }
     }
+}
+
+/// Whether `name` (a material's, a part's, a texture's) is a window's
+/// glass: it says glass, glazing, a pane, a windscreen, or a window that
+/// isn't its frame, sill, trim, shutter or box. Paul (2026-12-25): the
+/// panes of an imported house are only its model's materials.
+pub fn is_glass_name(name: &str) -> bool {
+    let name = name.to_ascii_lowercase();
+    let has = |words: &[&str]| words.iter().any(|word| name.contains(word));
+    if has(&["glass", "glazing", "windscreen", "windshield"]) {
+        return true;
+    }
+    let pane = name.contains("pane") && !name.contains("panel");
+    let window = name.contains("window")
+        && !has(&["frame", "sill", "trim", "shutter", "box", "ledge", "casing"]);
+    pane || window
 }
 
 /// How much of the rain heard falls on each [`RainSurface`]: shares that
@@ -132,5 +174,48 @@ mod tests {
             RainSurface::Metal
         );
         assert_eq!(RainSurface::of_footstep(Surface::Grass), RainSurface::Soft);
+    }
+
+    #[test]
+    fn a_window_pane_is_known_by_its_name() {
+        for glass in [
+            "Glass",
+            "WindowGlass_02",
+            "M_Window",
+            "pane",
+            "Glazing",
+            "windshield",
+        ] {
+            assert_eq!(
+                RainSurface::from_name(glass),
+                Some(RainSurface::Glass),
+                "{glass}"
+            );
+        }
+        for not in [
+            "WindowFrame",
+            "window_sill",
+            "Panel_Wood",
+            "Shutters_window",
+        ] {
+            assert!(!is_glass_name(not), "{not}");
+        }
+        assert_eq!(
+            RainSurface::from_name("WoodPlanks"),
+            Some(RainSurface::Wood)
+        );
+        assert_eq!(
+            RainSurface::from_name("Roof_WoodShingles"),
+            Some(RainSurface::Wood)
+        );
+        assert_eq!(
+            RainSurface::from_name("AsphaltShingles"),
+            Some(RainSurface::Hard)
+        );
+        assert_eq!(
+            RainSurface::from_name("CorrugatedRoof"),
+            Some(RainSurface::Metal)
+        );
+        assert_eq!(RainSurface::from_name("Siding"), None);
     }
 }

@@ -1,0 +1,5 @@
+category = "feature"
+subsystem = "build"
+title = "Windows programs show their version, and every download can be traced to its build"
+details = "The editor, player, server and updater programs in a Windows release now carry Axcenity Engine's product name, the release version and a description (Properties > Details), written by the new axcenity-exe-stamp release tool. Every download of a release also gets a build provenance attestation: `gh attestation verify FILE --repo Axcenity-Studios/Axcenity-Engine` checks that GitHub built it from the release's commit with the release workflow. Neither removes the Windows or Mac unknown-publisher warning; releases stay unsigned."
+features = ["build.installers"]

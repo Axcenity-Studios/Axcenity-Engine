@@ -51,6 +51,24 @@ pub struct Water {
     pub swell_length: f32,
     /// Which way the swell rolls, in degrees: 0 toward +X, 90 toward +Z.
     pub swell_direction: f32,
+    /// 0 to 1: how much silt, clay or algae the water holds. It scatters
+    /// light, so the water clouds sooner (at 1 about a third of what's
+    /// under it shows through a quarter of a unit) and takes
+    /// `turbidity_color` lit by the sky in place of `deep_color`. 0 is
+    /// none, as before it was added.
+    pub turbidity: f32,
+    /// The sRGB colour of what's held in it.
+    pub turbidity_color: [f32; 3],
+    /// 0 to 1: how much what's seen through the water takes its colour as
+    /// it gets deeper. The water soaks up each of red, green and blue at
+    /// its own rate, the ones `deep_color` has least of fastest, so peat
+    /// water turns what's under it amber and then black, and the sea turns
+    /// it cyan. 0 soaks all three up alike, as before.
+    pub depth_tint: f32,
+    /// 0 to 1: how often small rings spread on the surface here and there
+    /// (insects landing, bubbles rising, drips from plants), most seen on
+    /// calm water. 0 is none.
+    pub disturbance: f32,
 }
 
 /// How deep the water is under a water surface, from a map of the ground
@@ -84,6 +102,10 @@ impl Default for Water {
             swell_height: 0.0,
             swell_length: 160.0,
             swell_direction: 0.0,
+            turbidity: 0.0,
+            turbidity_color: [0.42, 0.36, 0.26],
+            depth_tint: 0.0,
+            disturbance: 0.0,
         }
     }
 }
