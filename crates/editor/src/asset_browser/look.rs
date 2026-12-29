@@ -54,6 +54,62 @@ pub fn street_piece_path(name: &str) -> String {
     format!("{STREET_PIECE}{name}")
 }
 
+/// The path a built-in vehicle (`axcenity_procedural::vehicles::KINDS`)
+/// is shown by, after this: `vehicle:Sedan`, also its id in the Place
+/// panel.
+pub const VEHICLE: &str = "vehicle:";
+
+/// The path the Place panel's piece `piece` is shown by: a vehicle's id
+/// is its path ([`VEHICLE`]), a street piece's is [`street_piece_path`].
+pub fn piece_path(piece: &str) -> String {
+    if piece.starts_with(VEHICLE) {
+        piece.to_owned()
+    } else {
+        street_piece_path(piece)
+    }
+}
+
+/// Where the built-in vehicle `vehicle`'s model files are kept in memory
+/// (never written to disk): its pictures and its ghost while placing
+/// draw from them before a project has its own copy.
+pub fn vehicle_in_memory(
+    vehicle: &axcenity_procedural::vehicles::Vehicle,
+    assets: &Assets,
+) -> String {
+    use axcenity_procedural::vehicles::place;
+    let folder = format!(":runtime/place-vehicle/{}", vehicle.name);
+    if !assets.has_model_file(&format!("{folder}/{}", place::BODY_FILE)) {
+        // In memory there's no folder for the cabin's maps beside the
+        // models: plain colours (as a transit line's bus).
+        for (name, bytes) in place::plain_files(vehicle) {
+            let path = format!("{folder}/{name}");
+            if assets.insert_model_file(&path, bytes.clone()).is_err() {
+                // Its script, beside the models.
+                assets.insert_file(&path, bytes);
+            }
+        }
+    }
+    folder
+}
+
+/// The built-in vehicle `name` standing alone, its origin at the middle
+/// of the world, its models kept in `assets` ([`vehicle_in_memory`]).
+fn vehicle(name: &str, assets: &Assets) -> Found {
+    use axcenity_procedural::vehicles;
+    let Some(vehicle) = vehicles::make(name) else {
+        return Found::Failed(tr_args(
+            "There's no vehicle called {name}.",
+            &[("name", &name)],
+        ));
+    };
+    let folder = vehicle_in_memory(&vehicle, assets);
+    let mut world = World::new();
+    let id = vehicles::place::build(&mut world, &vehicle, &folder, Vector3::new(0.0, 0.0, 0.0));
+    let workspace = world.workspace();
+    let _ = world.set_parent(id, Some(workspace));
+    Found::Ready(Subject::Instances(Box::new(world), id))
+}
+
 /// An asset alone in a world of its own.
 pub enum Subject {
     /// Instances: the world, and the one holding them (in its Workspace).
@@ -125,6 +181,7 @@ pub fn subject(kind: AssetKind, path: &str, assets: &Assets, wait: bool) -> Foun
         AssetKind::Prop if path.starts_with(STREET_PIECE) => {
             street_piece(&path[STREET_PIECE.len()..], assets)
         }
+        AssetKind::Prop if path.starts_with(VEHICLE) => vehicle(&path[VEHICLE.len()..], assets),
         AssetKind::Prop => match PROPS.iter().find(|prop| prop.name == path) {
             Some(prop) => prefab(prop.prefab, prop.name),
             None => Found::Failed(tr_args(

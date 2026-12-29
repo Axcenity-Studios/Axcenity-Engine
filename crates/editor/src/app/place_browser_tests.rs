@@ -560,8 +560,47 @@ fn an_armed_part_stands_on_the_ground_square_to_the_grid_and_a_click_inserts_it(
 #[test]
 fn a_lights_tile_picks_the_lighting_tool_for_its_kind() {
     let lights: Vec<Item> = items()
-        .filter(|item| item.category == Category::Lights)
+        .filter(|item| item.category == Category::Lights && item.light.is_some())
         .collect();
+    // The real lamps first, then the plain lights.
+    let browser = PlaceBrowser {
+        shelf: Shelf::Category(Category::Lights),
+        ..PlaceBrowser::default()
+    };
+    let shown = browser.shown();
+    assert_eq!(
+        shown
+            .iter()
+            .map(|(section, _)| section.as_str())
+            .collect::<Vec<_>>(),
+        ["Lamps", "Plain lights"]
+    );
+    assert_eq!(shown[0].1[0].piece, "StreetLightLantern");
+    // The side list opens Lights for a section of it.
+    assert_eq!(Shelf::Section("Lamps").category(), Some(Category::Lights));
+    assert_eq!(Shelf::All.category(), None);
+    assert!(shown[0].1.iter().all(|item| item.is_lamp()));
+    assert_eq!(shown[1].1[2].name(), "Panel Light");
+    // All and a search list a lamp once, in Roads.
+    let all = PlaceBrowser::default().shown();
+    let lanterns = all
+        .iter()
+        .flat_map(|(_, items)| items)
+        .filter(|item| item.piece == "StreetLightLantern")
+        .count();
+    assert_eq!(lanterns, 1);
+    let search = PlaceBrowser {
+        search: "rect".to_owned(),
+        ..PlaceBrowser::default()
+    };
+    assert!(
+        search
+            .shown()
+            .iter()
+            .flat_map(|(_, items)| items)
+            .any(|item| item.piece == "light:Rect"),
+        "a search for Rect still finds the Panel Light"
+    );
     assert_eq!(Category::ALL[2], Category::Lights);
     assert_eq!(
         lights

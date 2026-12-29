@@ -279,6 +279,16 @@ fn cache_file(cache: &Path, (root, path): &Key) -> Option<PathBuf> {
         // differently in a newer engine is drawn again.
         let fixture = axcenity_procedural::street_kit::make(piece)?;
         format!("street piece, framed\n{piece}\n{}", piece_summary(&fixture))
+    } else if let Some(name) = path.strip_prefix(look::VEHICLE) {
+        // A built-in vehicle: its model files, so one made differently in
+        // a newer engine is drawn again.
+        let vehicle = axcenity_procedural::vehicles::make(name)?;
+        use std::hash::{Hash, Hasher};
+        let mut hasher = std::collections::hash_map::DefaultHasher::new();
+        for file in axcenity_procedural::vehicles::place::plain_files(&vehicle) {
+            file.hash(&mut hasher);
+        }
+        format!("vehicle\n{name}\n{:x}", hasher.finish())
     } else if root.as_os_str().is_empty() {
         // A built-in prop: its parts are the picture.
         let prop = PROPS.iter().find(|prop| prop.name == path)?;
