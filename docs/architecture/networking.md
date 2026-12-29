@@ -294,7 +294,7 @@ Readiness audit P1.3 (2026-12-22): each game system and frame step on a joined d
 | Prompts, clicks, seats | Asks (`Prompt.Event`) | Serves | `prompt_sync_tests.rs`, `dedicated_tests.rs` |
 | Dialogues | Run on the device for its own player (`dialogue::player_of`; before 2026-12-22 the first Player's character was read and given to) | None of its own | `gameplay` `dialogue_tests.rs` `on_a_joined_device_a_dialogue_is_its_own_players` |
 | Abilities | Asks (`MessageKind::Activate`), predicts the cooldown | Serves in `health` (every host) | `ability_tests.rs`, `dedicated_tests.rs` |
-| Fighters (hand combat) | Asks (`FighterAsk`); gives its own character's controller the server's `FighterOrder`s (lunges, staggers, knockdowns, jolts) | Serves in `combat`; judges a joined player's blows on the lag history (Phase 81) | `player` `template_tests/fights.rs` |
+| Fighters (hand combat) | Asks (`FighterAsk`); plays its own attacks at once and hands them to the server's tracks (`combat_system/predict.rs`); gives its own character's controller the server's `FighterOrder`s (lunges, staggers, knockdowns, jolts) | Serves in `combat`; judges a joined player's blows on the lag history (Phase 81) | `player` `template_tests/fights.rs` |
 | Items (ItemService) | Asks (item requests) | Serves (in its events, on every host) | `item_sync_tests.rs` |
 | Sounds, particle bursts | Plays its own and the server's (`Message::Effects`) | Lets go after sending | `effects_tests.rs` |
 | Leaderboard | Every player's `scoreboard` replicates | Nothing to draw | `template_tests.rs` (Arena) |

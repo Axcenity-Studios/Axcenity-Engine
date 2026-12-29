@@ -321,3 +321,232 @@ fn a_joined_players_heavy_blow_staggers_the_other_on_their_own_device() {
     );
     leave(devices, folder, saves);
 }
+
+/// A fight track on a character's Animator, as a device has it.
+#[derive(Debug)]
+struct Shown {
+    /// The device's own (its guess), not the server's.
+    own: bool,
+    clip: String,
+    playing: bool,
+    weight: f64,
+    time: f64,
+}
+
+/// The AnimationTracks on `name`'s character's Animator, as `world` has
+/// them.
+fn tracks_of(world: &World, name: &str) -> Vec<Shown> {
+    let character = character_of(world, player(world, name)).unwrap();
+    let animator = world
+        .all_below(character, |class| class == ClassName::Animator)
+        .into_iter()
+        .next()
+        .unwrap();
+    world
+        .animator(animator)
+        .unwrap()
+        .tracks
+        .iter()
+        .filter_map(|&track| {
+            let state = world.animation_track(track)?;
+            let clip = world
+                .get(state.animation)?
+                .property("Clip")?
+                .as_str()?
+                .to_owned();
+            Some(Shown {
+                own: track.is_local(),
+                clip,
+                playing: state.playing && !state.stopping,
+                weight: state.weight,
+                time: state.time,
+            })
+        })
+        .collect()
+}
+
+/// One frame on every device, taking at least a frame's real time, so
+/// the emulated latency is as long in the game as on the clock.
+fn paced(devices: &mut [App], events: &dyn Fn(usize) -> Vec<InputEvent>) {
+    let start = std::time::Instant::now();
+    frame_each(devices, events);
+    let frame = Duration::from_secs_f32(FRAME);
+    if let Some(left) = frame.checked_sub(start.elapsed()) {
+        std::thread::sleep(left);
+    }
+}
+
+/// Presses Player's mouse button on their own device, and lets go.
+fn press(devices: &mut [App]) {
+    paced(devices, &|n| {
+        if n == 1 {
+            vec![click(true)]
+        } else {
+            Vec::new()
+        }
+    });
+}
+
+fn let_go(devices: &mut [App]) {
+    paced(devices, &|n| {
+        if n == 1 {
+            vec![click(false)]
+        } else {
+            Vec::new()
+        }
+    });
+}
+
+/// Over 100 ms each way, a joined player's jab starts on their own
+/// screen the frame after the click (C5 part 2), and when the server's
+/// jab arrives it carries on from where the device's had got to: never
+/// two jabs at once, never back to the start.
+#[test]
+fn over_a_slow_connection_a_joined_players_jab_starts_on_their_screen_at_once() {
+    let (mut devices, folder, saves) = fight_night("fights-predict", Duration::from_millis(100));
+    stand_behind(&mut devices, "Player", "Player2", 2.5);
+    assert!(
+        tracks_of(&devices[1].sim.world, "Player")
+            .iter()
+            .all(|t| !t.playing),
+        "nothing playing before the click"
+    );
+    // The frame of the click: the server hasn't heard of it yet.
+    press(&mut devices);
+    let shown = tracks_of(&devices[1].sim.world, "Player");
+    let ours: Vec<&Shown> = shown.iter().filter(|t| t.playing).collect();
+    assert!(
+        ours.len() == 1 && ours[0].own && ours[0].weight > 0.0,
+        "the device's own jab plays at once: {shown:#?}"
+    );
+    let clip = ours[0].clip.clone();
+    let mut reached = ours[0].time;
+    let_go(&mut devices);
+    let mut handed_over = false;
+    let mut most: f64 = 0.0;
+    for _ in 0..240 {
+        let shown = tracks_of(&devices[1].sim.world, "Player");
+        let jabs: Vec<&Shown> = shown.iter().filter(|t| t.clip == clip).collect();
+        most = most.max(jabs.iter().map(|t| t.weight).sum());
+        if let Some(server) = jabs.iter().find(|t| !t.own && t.playing) {
+            assert!(
+                jabs.iter().all(|t| !t.own || !t.playing),
+                "the device's own jab gave way: {jabs:#?}"
+            );
+            assert!(
+                server.time + 1e-6 >= reached,
+                "the server's jab carried on from {reached:.3} s, not {:.3} s",
+                server.time
+            );
+            handed_over = true;
+            break;
+        }
+        let own = jabs.iter().find(|t| t.own && t.playing);
+        assert!(
+            own.is_some(),
+            "the device's own jab kept playing: {jabs:#?}"
+        );
+        reached = own.map_or(reached, |t| t.time);
+        paced(&mut devices, &|_| Vec::new());
+    }
+    assert!(handed_over, "the server's jab arrived and took over");
+    assert!(most <= 1.0 + 1e-6, "never two jabs at once: {most:.2}");
+    leave(devices, folder, saves);
+}
+
+/// A jab the server doesn't start (here its Fighter is off there) is
+/// taken back on the device: it fades out instead of playing to the end.
+#[test]
+fn a_guessed_jab_the_server_never_starts_fades_out_on_the_device() {
+    let (mut devices, folder, saves) = fight_night("fights-refused", Duration::from_millis(20));
+    let off = |world: &mut World, enabled: bool| {
+        let character = character_of(world, player(world, "Player")).unwrap();
+        let fighter = world.find_first_child(character, "Fighter").unwrap();
+        world
+            .set_property(fighter, "Enabled", Value::Bool(enabled))
+            .unwrap();
+    };
+    off(&mut devices[0].sim.world, false);
+    for _ in 0..30 {
+        frame_all(&mut devices, &[]);
+    }
+    // The device still has it on (as if the server's change were late).
+    off(&mut devices[1].sim.world, true);
+    press(&mut devices);
+    let_go(&mut devices);
+    assert!(
+        tracks_of(&devices[1].sim.world, "Player")
+            .iter()
+            .any(|t| t.own && t.playing),
+        "the device guessed at the jab"
+    );
+    run_until(
+        &mut devices,
+        5.0,
+        "the guess taken back",
+        &mut |_| Vec::new(),
+        &|d| {
+            tracks_of(&d[1].sim.world, "Player")
+                .iter()
+                .all(|t| !t.playing && t.weight == 0.0)
+        },
+    );
+    assert!(
+        tracks_of(&devices[1].sim.world, "Player")
+            .iter()
+            .all(|t| t.own),
+        "the server never played one"
+    );
+    leave(devices, folder, saves);
+}
+
+/// A second click during the jab chains the cross on the device at once,
+/// as the server will: the server's cross then takes over from the
+/// device's, and no clip ever plays twice over.
+#[test]
+fn a_joined_players_combo_chains_on_their_screen_as_on_the_server() {
+    let (mut devices, folder, saves) = fight_night("fights-combo", Duration::from_millis(100));
+    stand_behind(&mut devices, "Player", "Player2", 2.5);
+    press(&mut devices);
+    let_go(&mut devices);
+    for _ in 0..12 {
+        paced(&mut devices, &|_| Vec::new());
+    }
+    let cross = "PunchCross";
+    // The frame of the second click: the server hasn't heard of it yet.
+    press(&mut devices);
+    let guessed = tracks_of(&devices[1].sim.world, "Player")
+        .iter()
+        .any(|t| t.clip.contains(cross) && t.own && t.playing);
+    let_go(&mut devices);
+    let mut handed_over = false;
+    for _ in 0..240 {
+        let shown = tracks_of(&devices[1].sim.world, "Player");
+        let mut clips: Vec<&str> = shown.iter().map(|t| t.clip.as_str()).collect();
+        clips.dedup();
+        for clip in clips {
+            let weight: f64 = shown
+                .iter()
+                .filter(|t| t.clip == clip)
+                .map(|t| t.weight)
+                .sum();
+            assert!(weight <= 1.0 + 1e-6, "{clip} twice over: {shown:#?}");
+        }
+        let crosses = |own: bool| {
+            shown
+                .iter()
+                .any(|t| t.clip.contains(cross) && t.own == own && t.playing)
+        };
+        if crosses(false) {
+            handed_over = !crosses(true);
+            break;
+        }
+        paced(&mut devices, &|_| Vec::new());
+    }
+    assert!(guessed, "the device chained the cross itself");
+    assert!(
+        handed_over,
+        "the server's cross took over from the device's"
+    );
+    leave(devices, folder, saves);
+}
