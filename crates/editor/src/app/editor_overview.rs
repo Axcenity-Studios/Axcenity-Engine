@@ -59,7 +59,24 @@ fn clickables(ctx: &egui::Context) -> Vec<Clickable> {
                 }
             }
         }
-        out
+        // A click target wholly inside another on the same layer is part of
+        // that one thing (an Explorer row's class tag), so it counts once.
+        let inside = |inner: &Clickable, outer: &Clickable| {
+            let [a, b, c, d] = inner.rect;
+            let [e, f, g, h] = outer.rect;
+            inner.order == outer.order
+                && (c - a) * (d - b) < (g - e) * (h - f)
+                && a >= e - 0.5
+                && b >= f - 0.5
+                && c <= g + 0.5
+                && d <= h + 0.5
+        };
+        let kept: Vec<Clickable> = out
+            .iter()
+            .filter(|one| !out.iter().any(|other| inside(one, other)))
+            .cloned()
+            .collect();
+        kept
     })
 }
 

@@ -6,7 +6,8 @@
     "Snapping: steps, surfaces, edges, snap points, joining and collisions": "Einrasten: Schritte, Flächen, Kanten, Einrastpunkte, Verbinden und Kollisionen",
     "Straight verticals": "Senkrechte Linien",
     "The grid step: how far a move or resize goes at a time.": "Der Rasterschritt: wie weit ein Verschieben oder Skalieren auf einmal geht.",
-    "{tool} tool ({key}). Click again to go back to Select.": "Werkzeug {tool} ({key}). Noch einmal klicken, um zur Auswahl zurückzukehren."
+    "{tool} tool ({key}). Click again to go back to Select.": "Werkzeug {tool} ({key}). Noch einmal klicken, um zur Auswahl zurückzukehren.",
+    "Pivot: move or turn the point the tools act around": "Drehpunkt: den Punkt verschieben oder drehen, um den die Werkzeuge wirken"
   },
   "es": {
     "How the Scene View draws: Shaded, Wireframe or Sketch, and straight verticals. More view modes are in Viewport › View Mode.": "Cómo dibuja la vista de escena: Sombreado, Alambre o Boceto, y verticales rectas. Más modos en Ventana gráfica › Modo de vista.",
@@ -15,7 +16,8 @@
     "Snapping: steps, surfaces, edges, snap points, joining and collisions": "Ajuste: pasos, superficies, aristas, puntos de ajuste, unión y colisiones",
     "Straight verticals": "Verticales rectas",
     "The grid step: how far a move or resize goes at a time.": "El paso de la cuadrícula: cuánto avanza cada movimiento o cambio de tamaño.",
-    "{tool} tool ({key}). Click again to go back to Select.": "Herramienta {tool} ({key}). Haz clic otra vez para volver a Seleccionar."
+    "{tool} tool ({key}). Click again to go back to Select.": "Herramienta {tool} ({key}). Haz clic otra vez para volver a Seleccionar.",
+    "Pivot: move or turn the point the tools act around": "Pivote: mover o girar el punto alrededor del que actúan las herramientas"
   },
   "fr": {
     "How the Scene View draws: Shaded, Wireframe or Sketch, and straight verticals. More view modes are in Viewport › View Mode.": "Comment la vue de la scène dessine : Ombré, Filaire ou Esquisse, et verticales droites. D'autres modes dans Fenêtre › Mode d'affichage.",
@@ -24,7 +26,8 @@
     "Snapping: steps, surfaces, edges, snap points, joining and collisions": "Magnétisme : pas, surfaces, arêtes, points d'accroche, jonction et collisions",
     "Straight verticals": "Verticales droites",
     "The grid step: how far a move or resize goes at a time.": "Le pas de la grille : la distance d'un déplacement ou d'un redimensionnement à la fois.",
-    "{tool} tool ({key}). Click again to go back to Select.": "Outil {tool} ({key}). Cliquez à nouveau pour revenir à Sélection."
+    "{tool} tool ({key}). Click again to go back to Select.": "Outil {tool} ({key}). Cliquez à nouveau pour revenir à Sélection.",
+    "Pivot: move or turn the point the tools act around": "Pivot : déplacer ou tourner le point autour duquel agissent les outils"
   },
   "it": {
     "How the Scene View draws: Shaded, Wireframe or Sketch, and straight verticals. More view modes are in Viewport › View Mode.": "Come disegna la vista scena: Ombreggiato, Wireframe o Schizzo, e verticali diritte. Altre modalità in Viewport › Modalità di visualizzazione.",
@@ -33,7 +36,8 @@
     "Snapping: steps, surfaces, edges, snap points, joining and collisions": "Aggancio: passi, superfici, spigoli, punti di aggancio, unione e collisioni",
     "Straight verticals": "Verticali diritte",
     "The grid step: how far a move or resize goes at a time.": "Il passo della griglia: di quanto si sposta o ridimensiona ogni volta.",
-    "{tool} tool ({key}). Click again to go back to Select.": "Strumento {tool} ({key}). Fai di nuovo clic per tornare a Seleziona."
+    "{tool} tool ({key}). Click again to go back to Select.": "Strumento {tool} ({key}). Fai di nuovo clic per tornare a Seleziona.",
+    "Pivot: move or turn the point the tools act around": "Perno: sposta o ruota il punto attorno a cui agiscono gli strumenti"
   },
   "ja": {
     "How the Scene View draws: Shaded, Wireframe or Sketch, and straight verticals. More view modes are in Viewport › View Mode.": "シーンビューの描き方: シェーディング、ワイヤーフレーム、スケッチ、垂直線の補正。他の表示モードは ビューポート › 表示モード にあります。",
@@ -42,7 +46,8 @@
     "Snapping: steps, surfaces, edges, snap points, joining and collisions": "スナップ: 刻み、面、エッジ、スナップポイント、結合、衝突",
     "Straight verticals": "垂直線を真っすぐに",
     "The grid step: how far a move or resize goes at a time.": "グリッドの刻み: 移動やサイズ変更が一度に進む距離。",
-    "{tool} tool ({key}). Click again to go back to Select.": "{tool}ツール ({key})。もう一度クリックすると選択に戻ります。"
+    "{tool} tool ({key}). Click again to go back to Select.": "{tool}ツール ({key})。もう一度クリックすると選択に戻ります。",
+    "Pivot: move or turn the point the tools act around": "ピボット: ツールが基準にする点を移動・回転します"
   },
   "ko": {
     "How the Scene View draws: Shaded, Wireframe or Sketch, and straight verticals. More view modes are in Viewport › View Mode.": "장면 보기의 표시 방식: 셰이딩, 와이어프레임, 스케치와 수직선 보정. 다른 보기 모드는 뷰포트 › 보기 모드에 있습니다.",
@@ -51,7 +56,8 @@
     "Snapping: steps, surfaces, edges, snap points, joining and collisions": "스냅: 간격, 표면, 모서리, 스냅 포인트, 결합, 충돌",
     "Straight verticals": "수직선 바르게",
     "The grid step: how far a move or resize goes at a time.": "격자 간격: 한 번에 이동하거나 크기를 바꾸는 거리.",
-    "{tool} tool ({key}). Click again to go back to Select.": "{tool} 도구 ({key}). 다시 클릭하면 선택으로 돌아갑니다."
+    "{tool} tool ({key}). Click again to go back to Select.": "{tool} 도구 ({key}). 다시 클릭하면 선택으로 돌아갑니다.",
+    "Pivot: move or turn the point the tools act around": "피벗: 도구가 기준으로 삼는 점을 이동하거나 회전합니다"
   },
   "pl": {
     "How the Scene View draws: Shaded, Wireframe or Sketch, and straight verticals. More view modes are in Viewport › View Mode.": "Jak rysuje widok sceny: Cieniowany, Siatka lub Szkic oraz proste pionowe linie. Więcej trybów w Rzutnia › Tryb widoku.",
@@ -60,7 +66,8 @@
     "Snapping: steps, surfaces, edges, snap points, joining and collisions": "Przyciąganie: kroki, powierzchnie, krawędzie, punkty przyciągania, łączenie i kolizje",
     "Straight verticals": "Proste pionowe linie",
     "The grid step: how far a move or resize goes at a time.": "Krok siatki: o ile naraz przesuwa się lub zmienia rozmiar.",
-    "{tool} tool ({key}). Click again to go back to Select.": "Narzędzie {tool} ({key}). Kliknij ponownie, aby wrócić do Zaznacz."
+    "{tool} tool ({key}). Click again to go back to Select.": "Narzędzie {tool} ({key}). Kliknij ponownie, aby wrócić do Zaznacz.",
+    "Pivot: move or turn the point the tools act around": "Punkt obrotu: przesuń lub obróć punkt, wokół którego działają narzędzia"
   },
   "pt-BR": {
     "How the Scene View draws: Shaded, Wireframe or Sketch, and straight verticals. More view modes are in Viewport › View Mode.": "Como a visualização da cena desenha: Sombreado, Aramado ou Esboço, e verticais retas. Mais modos em Viewport › Modo de visualização.",
@@ -69,7 +76,8 @@
     "Snapping: steps, surfaces, edges, snap points, joining and collisions": "Encaixe: passos, superfícies, arestas, pontos de encaixe, união e colisões",
     "Straight verticals": "Verticais retas",
     "The grid step: how far a move or resize goes at a time.": "O passo da grade: quanto cada movimento ou redimensionamento avança.",
-    "{tool} tool ({key}). Click again to go back to Select.": "Ferramenta {tool} ({key}). Clique de novo para voltar a Selecionar."
+    "{tool} tool ({key}). Click again to go back to Select.": "Ferramenta {tool} ({key}). Clique de novo para voltar a Selecionar.",
+    "Pivot: move or turn the point the tools act around": "Pivô: mover ou girar o ponto em torno do qual as ferramentas agem"
   },
   "ru": {
     "How the Scene View draws: Shaded, Wireframe or Sketch, and straight verticals. More view modes are in Viewport › View Mode.": "Как рисует вид сцены: с затенением, каркас или эскиз, и прямые вертикали. Другие режимы — в Окно просмотра › Режим просмотра.",
@@ -78,7 +86,8 @@
     "Snapping: steps, surfaces, edges, snap points, joining and collisions": "Привязка: шаги, поверхности, рёбра, точки привязки, соединение и столкновения",
     "Straight verticals": "Прямые вертикали",
     "The grid step: how far a move or resize goes at a time.": "Шаг сетки: на сколько за раз перемещается или меняет размер объект.",
-    "{tool} tool ({key}). Click again to go back to Select.": "Инструмент «{tool}» ({key}). Нажмите ещё раз, чтобы вернуться к выбору."
+    "{tool} tool ({key}). Click again to go back to Select.": "Инструмент «{tool}» ({key}). Нажмите ещё раз, чтобы вернуться к выбору.",
+    "Pivot: move or turn the point the tools act around": "Опорная точка: переместить или повернуть точку, вокруг которой действуют инструменты"
   },
   "tr": {
     "How the Scene View draws: Shaded, Wireframe or Sketch, and straight verticals. More view modes are in Viewport › View Mode.": "Sahne Görünümü nasıl çizer: Gölgeli, Tel kafes veya Eskiz ve düz dikeyler. Diğer görünüm modları Görüntü alanı › Görünüm modu içinde.",
@@ -87,7 +96,8 @@
     "Snapping: steps, surfaces, edges, snap points, joining and collisions": "Yapıştırma: adımlar, yüzeyler, kenarlar, yapışma noktaları, birleştirme ve çarpışmalar",
     "Straight verticals": "Düz dikeyler",
     "The grid step: how far a move or resize goes at a time.": "Izgara adımı: bir taşıma veya boyutlandırmanın bir seferde gittiği mesafe.",
-    "{tool} tool ({key}). Click again to go back to Select.": "{tool} aracı ({key}). Seçim'e dönmek için yeniden tıklayın."
+    "{tool} tool ({key}). Click again to go back to Select.": "{tool} aracı ({key}). Seçim'e dönmek için yeniden tıklayın.",
+    "Pivot: move or turn the point the tools act around": "Pivot: araçların etrafında çalıştığı noktayı taşı veya döndür"
   },
   "zh-Hans": {
     "How the Scene View draws: Shaded, Wireframe or Sketch, and straight verticals. More view modes are in Viewport › View Mode.": "场景视图的绘制方式：着色、线框或草图，以及竖直线校正。更多视图模式在 视口 › 视图模式 中。",
@@ -96,6 +106,7 @@
     "Snapping: steps, surfaces, edges, snap points, joining and collisions": "吸附：步长、表面、边、吸附点、连接和碰撞",
     "Straight verticals": "竖直线保持竖直",
     "The grid step: how far a move or resize goes at a time.": "网格步长：每次移动或缩放的距离。",
-    "{tool} tool ({key}). Click again to go back to Select.": "{tool}工具（{key}）。再次点击返回选择。"
+    "{tool} tool ({key}). Click again to go back to Select.": "{tool}工具（{key}）。再次点击返回选择。",
+    "Pivot: move or turn the point the tools act around": "轴心：移动或旋转工具围绕的点"
   }
 }

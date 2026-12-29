@@ -17,7 +17,7 @@ use crate::viewport::{ViewMode, paper};
 use axcenity_render::{CpuSection, DebugView, FramePass, SHADOW_CASCADE_COUNT};
 
 /// How tall the bar is, in points; the legend and tool panels under it start below.
-pub(crate) const HEIGHT: f32 = 30.0;
+pub(crate) const HEIGHT: f32 = 32.0;
 /// Its distance from the viewport's edges.
 const MARGIN: f32 = 8.0;
 /// Narrower than this, the viewport is left clear.
@@ -449,7 +449,7 @@ impl EditorApp {
                         ui.set_height(HEIGHT - 6.0);
                         ui.horizontal_centered(|ui| {
                             ui.spacing_mut().item_spacing.x = 4.0;
-                            ui.spacing_mut().interact_size.y = HEIGHT - 8.0;
+                            ui.spacing_mut().interact_size.y = HEIGHT - 10.0;
                             self.viewport_bar_items(ui, draw_calls);
                         });
                     });
@@ -475,12 +475,13 @@ impl EditorApp {
                 ),
                 None => tool.label().to_owned(),
             };
-            if crate::widgets::icon_button(ui, theme::tool_icon(tool), &hint, self.tool == tool)
-                .clicked()
-            {
+            if tool_button(ui, tool, &hint, self.tool_lit(tool)).clicked() {
                 self.toggle_tool(tool);
             }
         }
+        // Edit Pivot and Reset Pivot, behind a caret beside the tools (the
+        // Create tab's Pivot group before 2026-12-29).
+        self.pivot_menu(ui);
         divider(ui);
 
         // Box Select and what a box picks up (`viewport/box_filter.rs`).
@@ -612,6 +613,57 @@ impl EditorApp {
         });
     }
 
+    /// Whether the Scene tool `tool` shows lit: it's the tool picked and no
+    /// other tool (Draw Road, a brush, a floor plan tool…) has the mouse,
+    /// so the bar and the ribbon never both look picked.
+    pub(super) fn tool_lit(&self, tool: crate::gizmo::Tool) -> bool {
+        self.tool == tool && !self.tool_armed()
+    }
+
+    /// The caret beside the Scene tools: Edit Pivot (lit while on) and
+    /// Reset Pivot. The caret is lit while the pivot is being edited.
+    fn pivot_menu(&mut self, ui: &mut egui::Ui) {
+        let playing = self.playing();
+        let caret = crate::widgets::icon_button(
+            ui,
+            icons::CARET_DOWN,
+            tr("Pivot: move or turn the point the tools act around"),
+            self.edit_pivot,
+        );
+        egui::Popup::menu(&caret).show(|ui| {
+            let edit = crate::widgets::menu_choice(
+                self.edit_pivot,
+                theme::with_icon(icons::CROSSHAIR_SIMPLE, tr("Edit Pivot")),
+            );
+            if ui
+                .add_enabled(!playing, edit)
+                .on_hover_text(tr(
+                    "Move or turn the selected Part's or Model's pivot point without moving \
+                     the object, so Move and Rotate act around that point and angle.",
+                ))
+                .clicked()
+            {
+                self.edit_pivot = !self.edit_pivot;
+                ui.close();
+            }
+            let has_target =
+                crate::viewport::pivot_target(&self.world, &self.selection, self.selected)
+                    .is_some();
+            let reset = egui::Button::new(theme::with_icon(
+                icons::ARROW_COUNTER_CLOCKWISE,
+                tr("Reset Pivot"),
+            ));
+            if ui
+                .add_enabled(!playing && has_target, reset)
+                .on_hover_text(tr("Put the selected object's pivot back at its center."))
+                .clicked()
+            {
+                self.reset_pivot();
+                ui.close();
+            }
+        });
+    }
+
     /// The Scene View bar's Snap switch (move and rotate steps on or off
     /// together), the move step beside it, and a caret whose popup has
     /// every snapping switch and step (`snapping_grid`).
@@ -685,6 +737,48 @@ impl EditorApp {
             });
     }
 }
+
+/// A Scene tool's button on the bar: its metal picture from the ribbon
+/// (Move's arrows and Resize's outline read apart, which their small icons
+/// didn't), a solid accent tile while `lit`, and `hint` (name and key) on
+/// hover.
+fn tool_button(
+    ui: &mut egui::Ui,
+    tool: crate::gizmo::Tool,
+    hint: &str,
+    lit: bool,
+) -> egui::Response {
+    let size = egui::vec2(TOOL_SIZE, TOOL_SIZE);
+    let (rect, response) = ui.allocate_exact_size(size, egui::Sense::click());
+    response.widget_info(|| {
+        egui::WidgetInfo::selected(egui::WidgetType::Button, ui.is_enabled(), lit, tool.label())
+    });
+    if ui.is_rect_visible(rect) {
+        let palette = theme::palette(ui.ctx());
+        let painter = ui.painter();
+        if lit {
+            painter.rect_filled(
+                rect,
+                theme::radius::CONTROL,
+                theme::mix(palette.accent_solid, palette.app_bg, 0.3),
+            );
+            painter.rect_stroke(
+                rect,
+                theme::radius::CONTROL,
+                egui::Stroke::new(1.0_f32, palette.accent),
+                egui::StrokeKind::Inside,
+            );
+        } else {
+            crate::widgets::paint_hover(ui, rect, &response, false, theme::radius::CONTROL);
+        }
+        super::ribbon_pictures::draw_tool(painter, rect.shrink(2.0), tool);
+    }
+    response.on_hover_text(hint)
+}
+
+/// The side of a Scene tool's button on the bar: a little bigger than the
+/// bar's icon buttons, as they're the buttons used most.
+const TOOL_SIZE: f32 = HEIGHT - 6.0;
 
 #[cfg(test)]
 mod tests {

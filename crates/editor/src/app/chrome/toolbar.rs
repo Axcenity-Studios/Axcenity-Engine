@@ -1003,7 +1003,7 @@ impl EditorApp {
             };
             let tool_picked = *tool;
             let mut button = RibbonButton::new(theme::tool_icon(*tool), tool.label())
-                .selected(self.tool == *tool);
+                .selected(self.tool_lit(*tool));
             if Tool::TRANSFORM.contains(tool) {
                 button = button.picture(move |painter, rect| {
                     ribbon_pictures::draw_tool(painter, rect, tool_picked)

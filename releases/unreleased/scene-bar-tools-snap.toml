@@ -1,7 +1,7 @@
 category = "improvement"
 subsystem = "editor"
 title = "Select, Move, Resize, Rotate and Snap are on the Scene View in every mode"
-details = "The move tools now sit in the bar at the top of the Scene View, so they're there whichever mode you're in. Snapping is one Snap switch with the grid size beside it; the arrow next to it has the rotate step, surfaces, edges, snap points, joining and collisions. Collision Groups moved to the Test mode's Check group. Shaded, Wireframe, Sketch and Straight verticals are behind one button."
+details = "The move tools now sit in the bar at the top of the Scene View, so they're there whichever mode you're in. Snapping is one Snap switch with the grid size beside it; the arrow next to it has the rotate step, surfaces, edges, snap points, joining and collisions. Collision Groups moved to the Test mode's Check group. Shaded, Wireframe, Sketch and Straight verticals are behind one button. Edit Pivot and Reset Pivot are in the arrow beside the tools, and the Panels buttons are in View > Panels."
 features = []
 fixes = []
 introduces_issues = []

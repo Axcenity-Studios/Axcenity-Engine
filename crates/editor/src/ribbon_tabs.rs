@@ -320,9 +320,10 @@ impl BuiltInTab {
             // (the Game group is still there for custom tabs).
             // Floor plans stay here, beside the parts: with them the Build
             // tab is wider than a 1920 px window.
-            // Select, Move, Resize and Rotate, and snapping, are on the
-            // Scene View's bar in every mode (`app/viewport_bar.rs`).
-            BuiltInTab::Home => &[Pivot, Parts, Architecture, Panels],
+            // Select, Move, Resize and Rotate, the pivot and snapping are on
+            // the Scene View's bar in every mode (`app/viewport_bar.rs`);
+            // the panels are in View ▸ Panels.
+            BuiltInTab::Home => &[Parts, Architecture],
             // Shaping parts: sketched solids, joining and finishing parts,
             // measuring, and models. What lights and fills the world, and
             // what plays in it, are on World.
@@ -687,10 +688,7 @@ mod tests {
     #[test]
     fn the_tabs_follow_the_workflows_build_world_and_animate() {
         use RibbonGroup::*;
-        assert_eq!(
-            BuiltInTab::Home.groups(),
-            &[Pivot, Parts, Architecture, Panels]
-        );
+        assert_eq!(BuiltInTab::Home.groups(), &[Parts, Architecture]);
         assert_eq!(
             BuiltInTab::Model.groups(),
             &[Sketch, Solid, Build, Measure, Constraints, Import]
@@ -757,12 +755,17 @@ mod tests {
 
     #[test]
     fn every_group_is_on_some_built_in_tab() {
-        // Game is pinned beside the tabs instead; Tools and Snapping are
-        // on the Scene View's bar (they stay for custom tabs).
+        // Game is pinned beside the tabs instead; Tools, Pivot and Snapping
+        // are on the Scene View's bar and Panels in View ▸ Panels (they stay
+        // for custom tabs).
         for group in RibbonGroup::ALL.into_iter().filter(|g| {
             !matches!(
                 g,
-                RibbonGroup::Game | RibbonGroup::Tools | RibbonGroup::Snapping
+                RibbonGroup::Game
+                    | RibbonGroup::Tools
+                    | RibbonGroup::Pivot
+                    | RibbonGroup::Snapping
+                    | RibbonGroup::Panels
             )
         }) {
             assert!(
