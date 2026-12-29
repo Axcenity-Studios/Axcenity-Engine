@@ -239,7 +239,13 @@ fn side_column(z: f64) -> [DVec3; ROWS] {
         side(-0.006 + flare, 0.42),
         side(-0.036 + flare * 0.5, 0.60),
         side(0.018, crease),
-        side(-0.012, crease + (b - crease) * 0.6),
+        {
+            // Toward the tail lamp's tip this row closes up under the
+            // belt's, squeezing the lamp's band to a point.
+            let squeeze = tail_lamp_squeeze(z);
+            let y = crease + (b - crease) * (0.6 + 0.36 * squeeze);
+            side(-0.012 - 0.03 * squeeze, y)
+        },
         side(-0.048, b),
         rim,
         glass(
@@ -287,9 +293,11 @@ fn face_column(
     for (k, d) in face.iter().enumerate() {
         column[3 + k] = p(*d);
     }
-    column[11] = crown(0.02);
-    column[12] = crown(0.05);
-    column[13] = crown(0.1);
+    // Rows 11 to 13 (the side glass's) close up on the lid's edge, so
+    // their creases make that one edge and leave the lid's top smooth.
+    column[11] = crown(0.004);
+    column[12] = crown(0.008);
+    column[13] = crown(0.012);
     column[14] = crown(0.45);
     column[15] = crown(0.78);
     column[16] = hub;
@@ -304,9 +312,9 @@ const FRONT_FACE: [DVec2; 8] = [
     DVec2::new(0.0, 0.47),
     DVec2::new(-0.015, 0.53),
     DVec2::new(-0.035, 0.585),
-    DVec2::new(-0.06, 0.65),
-    DVec2::new(-0.10, 0.715),
-    DVec2::new(-0.17, 0.765),
+    DVec2::new(-0.048, 0.65),
+    DVec2::new(-0.072, 0.72),
+    DVec2::new(-0.12, 0.772),
 ];
 
 /// How far the underside rises under the tail.
@@ -592,24 +600,23 @@ const TAIL_LAMP_FOOT: f64 = 8.0;
 /// Where the headlamp starts round the nose, and the grille's foot and
 /// top, as rows.
 const HEADLAMP_INNER: f64 = GRILLE_HALF + 0.005;
-pub(in super::super) const GRILLE_FOOT: f64 = 7.0;
+pub(in super::super) const GRILLE_FOOT: f64 = 7.5;
 pub(in super::super) const GRILLE_TOP: f64 = 10.0;
 const TAIL_LAMP_TOP: f64 = 8.875;
+/// The top of the corner lamp's clear lower band.
+const TAIL_LAMP_CLEAR: f64 = 8.25;
 /// Where round the tail the boot lid's sides are, and how far onto the
 /// lid the tail lamps carry.
 const LID_SIDE: f64 = 0.44;
 const LID_LAMP: f64 = 0.27;
 
-/// The tail lamp's foot, as a row: along the side it rises toward the
-/// lamp's top as the lamp runs forward, so the lamp ends in a point.
-fn tail_lamp_foot(zone: Zone) -> f64 {
-    match zone {
-        Zone::Side(z) => {
-            let t = ((REAR_END - z) / TAIL_LAMP_SIDE).clamp(0.0, 1.0);
-            TAIL_LAMP_FOOT + (TAIL_LAMP_TOP - 0.1 - TAIL_LAMP_FOOT) * t.powf(1.3)
-        }
-        Zone::Rear(_) | Zone::Front(_) => TAIL_LAMP_FOOT,
-    }
+/// How far the tail lamp's tip squeezes its band of rows along the side,
+/// from 0 (its full height, at the corner) to 1 (a point, at its tip):
+/// the band stays between two rows, so its edges stay smooth, and the
+/// rows themselves close up.
+fn tail_lamp_squeeze(z: f64) -> f64 {
+    let tip = REAR_END - TAIL_LAMP_SIDE;
+    smoothstep(tip - 0.16, tip, z) * (1.0 - smoothstep(tip, REAR_END + 0.02, z))
 }
 
 /// The top of the rear bumper, as a row: the shoulder's crease all round,
@@ -729,12 +736,22 @@ fn region(built: &Built, i: usize, j: usize) -> Option<Region> {
         Zone::Rear(a) => match v {
             v if v < 4.0 => lip,
             v if v < REAR_BUMPER_TOP => paint(REAR_BUMPER),
-            v if (7.125..7.875).contains(&v) && a < 0.2 => Region {
-                flange_look: Look::Paint,
-                ..Region::recessed(Look::Paint, PLATE, 0.022, Look::Paint)
-            },
-            v if (tail_lamp_foot(zone)..TAIL_LAMP_TOP).contains(&v) && a >= LID_SIDE => tail_lamp,
-            v if (tail_lamp_foot(zone)..TAIL_LAMP_TOP).contains(&v) && a >= LID_LAMP => Region {
+            // The plate's recess, a little wider than its holder, its
+            // walls in shadow.
+            v if (7.125..7.875).contains(&v) && a < 0.24 => {
+                Region::recessed(Look::Paint, PLATE, 0.022, Look::BlackPlastic)
+            }
+            // A clear lower band in the corner's lamp (the reversing lamp).
+            v if (TAIL_LAMP_FOOT..TAIL_LAMP_CLEAR).contains(&v)
+                && (LID_SIDE..0.97).contains(&a) =>
+            {
+                Region {
+                    look: Look::HeadLens,
+                    ..tail_lamp
+                }
+            }
+            v if (TAIL_LAMP_FOOT..TAIL_LAMP_TOP).contains(&v) && a >= LID_SIDE => tail_lamp,
+            v if (TAIL_LAMP_FOOT..TAIL_LAMP_TOP).contains(&v) && a >= LID_LAMP => Region {
                 panel: TAIL_LAMP_LID,
                 ..tail_lamp
             },
@@ -798,9 +815,7 @@ fn side_region(z: f64, v: f64, arched: bool) -> Region {
         v if z < FRONT_END + HEADLAMP_SIDE && (HEADLAMP_FOOT..HEADLAMP_TOP).contains(&v) => {
             headlamp
         }
-        v if z > REAR_END - TAIL_LAMP_SIDE
-            && (tail_lamp_foot(Zone::Side(z))..TAIL_LAMP_TOP).contains(&v) =>
-        {
+        v if z > REAR_END - TAIL_LAMP_SIDE && (TAIL_LAMP_FOOT..TAIL_LAMP_TOP).contains(&v) => {
             tail_lamp
         }
         v if z < FRONT_BUMPER_END && v < 9.0 => paint(FRONT_BUMPER),
@@ -823,6 +838,12 @@ fn side_region(z: f64, v: f64, arched: bool) -> Region {
             ..Region::plain(Look::Chrome, WINDOW_CHROME)
         },
         v if v < 13.0 && pillar => black(TRIM),
+        // A bright strip along the glass's top, as along its foot.
+        v if v < 13.0 && glass_z && v > 12.6 && !near_edge => Region {
+            gap: 0.002,
+            flange: 0.008,
+            ..Region::plain(Look::Chrome, WINDOW_CHROME)
+        },
         v if v < 13.0 && glass_z && (near_edge || v > 12.6) => black(TRIM),
         v if v < 13.0 && glass_z => Region::glass(
             Look::Glass,
@@ -866,6 +887,9 @@ fn lamp_back(built: &Built, i: usize, j: usize) -> Option<Region> {
     let r = region(built, i, j)?;
     let v = cell_v(j);
     match r.look {
+        Look::HeadLens if r.panel == panel::TAIL_LAMP => {
+            Some(Region::sunk(Look::LampChrome, 34, 0.035))
+        }
         Look::HeadLens => Some(Region::sunk(Look::LampHousing, 30, 0.065)),
         Look::TailLens if (8.25..8.625).contains(&v) => {
             Some(Region::sunk(Look::TailGlow, 33, 0.03))

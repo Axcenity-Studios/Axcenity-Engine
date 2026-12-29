@@ -19,7 +19,7 @@ impl TerrainStudio {
         let palette = theme::palette(ui.ctx());
         let count = tiles::connected(world, terrain).len();
         let free = tiles::free_sides(world, terrain);
-        section(ui, tr("Tiles"), |ui| {
+        section_folded(ui, tr("Tiles"), |ui| {
             hint(
                 ui,
                 &match count {

@@ -1,7 +1,7 @@
 //! Stair styles and undersides in the Floor Plan panel (Paul's 2026-12-25
 //! ask): cards to pick how stairs are built (Residential, Industrial,
 //! Concrete, Stone, Modern, Deck, or the Basic look of older stairs) and
-//! what's under them and under ramps (Solid, Supports, Open, Your Own),
+//! what's under them and under ramps (Solid, Supports, Open, Add your own),
 //! for the Stairs tool's new stairs and for the selected ones; and the
 //! selected stairs' treads, risers and sides, each with its own material
 //! from the shared material picker.

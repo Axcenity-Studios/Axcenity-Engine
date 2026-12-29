@@ -96,7 +96,14 @@ pub fn show(
                          Clouds and a Weather are added to Lighting if it has none."
                     )
                 };
-                if ui.button(name).on_hover_text(hint).clicked() {
+                // A built-in's code name in words ("SnowDay" reads "Snow
+                // Day"); a project's own as it was typed.
+                let label = if own {
+                    name.clone()
+                } else {
+                    axcenity_editor_kit::label_text::humanize(name, "")
+                };
+                if ui.button(label).on_hover_text(hint).clicked() {
                     action = Some(EnvironmentAction::Apply(name.clone()));
                 }
             }
