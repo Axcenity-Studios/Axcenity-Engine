@@ -3669,6 +3669,8 @@ mod transit_pill_tests;
 #[cfg(test)]
 mod transit_land_tests;
 #[cfg(test)]
+mod transit_extend_tests;
+#[cfg(test)]
 mod transit_ferry_tests;
 #[cfg(test)]
 mod style_picture_tests;
