@@ -224,12 +224,38 @@ fn a_cliff_builds_its_face_from_blocks_in_the_same_step_and_again_replaces_them(
     assert_eq!(app.history.undo_label(), Some("Shape Cliff"));
     let models = rock_models(&app);
     assert_eq!(models.len(), 1);
-    let rocks = app.world.get(models[0]).unwrap().children().to_vec();
-    assert!(rocks.len() >= 5, "{} rocks", rocks.len());
+    let children = app.world.get(models[0]).unwrap().children().to_vec();
+    let of = |class: ClassName| -> Vec<InstanceId> {
+        children
+            .iter()
+            .copied()
+            .filter(|&id| app.world.get(id).unwrap().class() == class)
+            .collect()
+    };
+    let rocks = of(ClassName::MeshPart);
+    // Stains down the face, as decals of pictures in the project.
+    let streaks = of(ClassName::ProjectedDecal);
+    assert!(!streaks.is_empty());
+    assert_eq!(rocks.len() + streaks.len(), children.len());
+    // A model or two a stretch of it, each holding many blocks.
+    assert!(rocks.len() >= 2, "{} models", rocks.len());
+    assert!(
+        app.output
+            .lines()
+            .iter()
+            .any(|line| line.text.contains("rock blocks")),
+        "said how many blocks"
+    );
     let project = app.project.as_ref().unwrap().folder.clone();
+    for &streak in &streaks {
+        let Some(Value::String(picture)) = app.world.get(streak).unwrap().property("Texture")
+        else {
+            panic!("a picture");
+        };
+        assert!(project.join(picture).is_file(), "{picture}");
+    }
     for &rock in &rocks {
         let part = app.world.get(rock).unwrap();
-        assert_eq!(part.class(), ClassName::MeshPart);
         let Some(Value::String(mesh)) = part.property("MeshId") else {
             panic!("a MeshId");
         };
@@ -258,9 +284,9 @@ fn a_cliff_builds_its_face_from_blocks_in_the_same_step_and_again_replaces_them(
     // the new ones' tops are found.)
     let again = app.world.get(models[0]).unwrap().children().len();
     assert!(
-        again * 4 > rocks.len() * 3 && again * 3 < rocks.len() * 4,
+        again.abs_diff(children.len()) * 5 <= children.len(),
         "{again} and {}",
-        rocks.len()
+        children.len()
     );
     // Each shaping undoes with its rocks.
     app.undo();

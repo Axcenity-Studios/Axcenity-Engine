@@ -1,75 +1,120 @@
-//! The Coast tool's rock blocks on a cliff (`terrain::coast_rocks`): the
-//! debris generator's Crags (`app/debris.rs`) building its face, its wet
-//! band and its rubble, in a Model named [`CLIFF_ROCKS`], and the soil laid
-//! over the top blocks.
+//! The Coast tool's rock blocks on a cliff (`terrain::coast_rocks`): its
+//! face, its wet band and its rubble as flat-faced solids
+//! (`procedural::cliff_face`), a model a stretch of it in a Model named
+//! [`CLIFF_ROCKS`], all one stone (the terrain's rock texture), and the
+//! soil laid over the top blocks.
 
-use std::collections::HashMap;
+use std::path::Path;
 
-use axcenity_core::material_value_attribute;
-use axcenity_procedural::debris::{DebrisRecipe, Detail, Environment, Kind, Shape};
+use axcenity_mesh_edit::MaterialMaps;
+use axcenity_procedural::cliff_face::{self, FaceModel};
 use axcenity_terrain::coast::{Coast, CoastPlan};
-use axcenity_terrain::coast_rocks::{self, CoastRock, RockPlace};
+use axcenity_terrain::coast_rocks::{self, STONES};
 
 use super::*;
-use crate::app::debris::{DebrisFiles, debris_files_named, variant_recipe};
+use crate::app::debris::DEBRIS_FOLDER;
 
 /// The Model a cliff's rocks stand in.
 pub(in crate::app) const CLIFF_ROCKS: &str = "Cliff Rocks";
 
-/// The rocks' look: the snow look's grey granite, with no snow on it
-/// ([`ROCK_COVER`]); the mountain look's lichen drew them as green lumps
-/// on a bare cliff.
-const ROCK_LOOK: Environment = Environment::Snow;
+/// The stone's maps, written beside the models: the terrain's rock
+/// photograph (`assets/terrain/textures/rock_*`), so the blocks are the
+/// same stone as the rock painted on the terrain round them.
+const STONE_MAPS: [&str; 3] = [
+    "CliffStone_color.jpg",
+    "CliffStone_normal.jpg",
+    "CliffStone_orm.jpg",
+];
 
-/// How much of the look's cover (snow) settles on the rocks: none.
-const ROCK_COVER: f32 = 0.0;
+/// How far up a block the terrain's look reaches where it meets the
+/// ground (`TerrainBlend`): just enough to bed it in.
+const STONE_BLEND: f64 = 0.3;
 
-/// A paler base than the look's, so each block's own tint
-/// (`CoastRock::tint`) can warm or grey it.
-const ROCK_BASE: [f32; 3] = [1.2, 1.17, 1.12];
-
-/// How many wide block shapes there are, and rubble shapes of each size:
-/// few, reused and turned.
-const BLOCK_SHAPES: u32 = 2;
-const RUBBLE_SHAPES: u32 = 2;
-
-/// The piece for `rock`: its kind, a key for its shape, its stem and
-/// recipe. Coarse meshes (Low detail), the fine relief in their normal
-/// maps: a cliff stands dozens of them.
-fn piece_for(rock: &CoastRock) -> (Kind, u32, String, DebrisRecipe) {
-    let (kind, variant, stem) = match rock.place {
-        _ if rock.narrow => (Kind::Crag, BLOCK_SHAPES, "CliffCragNarrow".to_owned()),
-        RockPlace::Top | RockPlace::Lower | RockPlace::Foot => {
-            let variant = rock.pick % BLOCK_SHAPES;
-            (Kind::Crag, variant, format!("CliffCrag{}", variant + 1))
-        }
-        RockPlace::Rubble => {
-            let variant = rock.pick % RUBBLE_SHAPES;
-            let (kind, name) = if rock.size.z > 3.0 {
-                (Kind::Boulder, "CliffBoulder")
-            } else {
-                (Kind::Rock, "CliffStone")
-            };
-            (kind, variant, format!("{name}{}", variant + 1))
-        }
+/// Writes the stone's maps into the project's `folder` where they aren't
+/// there: the rock photograph's colour and normal maps as they are, and
+/// its height, roughness and occlusion map packed as glTF's occlusion,
+/// roughness and metalness.
+fn write_stone_maps(folder: &Path) -> Result<(), String> {
+    let [color, normal, orm] = STONE_MAPS.map(|file| folder.join(file));
+    let built_in = |name: &str| {
+        super::layers::ground_texture_bytes(&format!("assets/terrain/textures/rock_{name}.jpg"))
+            .ok_or_else(|| format!("no built-in rock_{name}"))
     };
-    let base = variant_recipe(kind, ROCK_LOOK, variant);
-    let recipe = DebrisRecipe {
-        // A narrow block is its own shape, not a wide one squeezed.
-        shape: if rock.narrow {
-            Shape {
-                length: 0.6,
-                ..base.shape
-            }
-        } else {
-            base.shape
-        },
-        cover: ROCK_COVER,
-        detail: Detail::Low,
-        tint: ROCK_BASE,
-        ..base
-    };
-    (kind, variant, stem, recipe)
+    if !color.is_file() {
+        std::fs::write(&color, built_in("color")?).map_err(|e| e.to_string())?;
+    }
+    if !normal.is_file() {
+        std::fs::write(&normal, built_in("normal")?).map_err(|e| e.to_string())?;
+    }
+    if !orm.is_file() {
+        let packed = image::load_from_memory(built_in("height_rough_ao")?)
+            .map_err(|e| e.to_string())?
+            .to_rgb8();
+        let mut out = image::RgbImage::new(packed.width(), packed.height());
+        for (to, from) in out.pixels_mut().zip(packed.pixels()) {
+            // Height, roughness, occlusion to occlusion, roughness, metal.
+            *to = image::Rgb([from[2], from[1], 0]);
+        }
+        let mut bytes = Vec::new();
+        image::codecs::jpeg::JpegEncoder::new_with_quality(&mut bytes, 92)
+            .encode_image(&out)
+            .map_err(|e| e.to_string())?;
+        std::fs::write(&orm, bytes).map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
+/// The streak pictures' files, beside the models.
+fn streak_file(index: usize) -> String {
+    format!("CliffStreak{}.png", index + 1)
+}
+
+/// Writes the streak pictures into the project's `folder` where they
+/// aren't there.
+fn write_streak_pictures(folder: &Path) -> Result<(), String> {
+    for index in 0..cliff_face::STREAK_PICTURES {
+        let path = folder.join(streak_file(index));
+        if path.is_file() {
+            continue;
+        }
+        let (w, h, pixels) = cliff_face::streak_picture(index);
+        let raw: Vec<u8> = pixels.into_iter().flatten().collect();
+        let picture = image::RgbaImage::from_raw(w, h, raw).ok_or("a streak picture's size")?;
+        picture.save(&path).map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
+/// Writes `model` into the project's `folder`, named for what it holds (a
+/// cliff shaped the same way again writes nothing new, and undo finds the
+/// file it had). Its mesh's path in the project.
+fn write_face_model(folder: &Path, model: &FaceModel) -> Result<String, String> {
+    let maps: Vec<(String, MaterialMaps)> = (0..STONES.len())
+        .map(|stone| {
+            let [color, normal, orm] = STONE_MAPS.map(str::to_owned);
+            (
+                cliff_face::stone_material(stone),
+                MaterialMaps {
+                    base_color: Some(color),
+                    normal: Some(normal),
+                    metal_rough: Some(orm.clone()),
+                    occlusion: Some(orm),
+                    ..MaterialMaps::default()
+                },
+            )
+        })
+        .collect();
+    let glb = axcenity_mesh_edit::write_objects_glb(&model.objects, &maps);
+    // FNV-1a over the file.
+    let hash = glb.iter().fold(0xcbf2_9ce4_8422_2325u64, |h, &b| {
+        (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3)
+    });
+    let file = format!("CliffFace_{hash:016x}.glb");
+    let path = folder.join(&file);
+    if !path.is_file() {
+        std::fs::write(&path, glb).map_err(|e| e.to_string())?;
+    }
+    Ok(format!("{DEBRIS_FOLDER}/{file}"))
 }
 
 /// How far `at` is from the line through `curve`, or `None` when its
@@ -101,8 +146,8 @@ impl EditorApp {
     /// `terrain` from rock blocks, in a new [`CLIFF_ROCKS`] model, and lays
     /// the soil over the top ones, after taking away the rocks an earlier
     /// cliff stood within its band (shaping it again doesn't pile them
-    /// up). Writes the pieces' models into the project the first time. How
-    /// many it stood.
+    /// up). Writes their models into the project. How many blocks it
+    /// stood.
     pub(super) fn stand_cliff_rocks(
         &mut self,
         terrain: InstanceId,
@@ -127,75 +172,78 @@ impl EditorApp {
         if rocks.is_empty() {
             return 0;
         }
-        let mut files: HashMap<String, (Kind, DebrisFiles)> = HashMap::new();
-        for rock in &rocks {
-            let (kind, _, stem, recipe) = piece_for(rock);
-            if files.contains_key(&stem) {
-                continue;
+        let folder = project.join(DEBRIS_FOLDER);
+        let written = std::fs::create_dir_all(&folder)
+            .map_err(|e| e.to_string())
+            .and_then(|()| write_stone_maps(&folder))
+            .and_then(|()| write_streak_pictures(&folder))
+            .and_then(|()| {
+                cliff_face::face_models(&rocks)
+                    .into_iter()
+                    .map(|model| Ok((write_face_model(&folder, &model)?, model)))
+                    .collect::<Result<Vec<_>, String>>()
+            });
+        let models = match written {
+            Ok(models) => models,
+            Err(err) => {
+                self.output
+                    .error(format!("Could not write the cliff's rocks: {err}"));
+                return 0;
             }
-            match debris_files_named(&project, &stem, || recipe) {
-                Ok(made) => {
-                    files.insert(stem, (kind, made));
-                }
-                Err(err) => {
-                    self.output
-                        .error(format!("Could not write the cliff's rocks: {err}"));
-                    return 0;
-                }
-            }
-        }
+        };
         let workspace = self.world.workspace();
-        let Ok(model) = self.world.create(ClassName::Model) else {
+        let Ok(holder) = self.world.create(ClassName::Model) else {
             return 0;
         };
-        let _ = self.world.set_name(model, CLIFF_ROCKS);
-        let _ = self.world.set_parent(model, Some(workspace));
-        let tint = material_value_attribute("Stone", "tint");
-        let mut stood = 0;
-        for rock in &rocks {
-            let (.., stem, _) = piece_for(rock);
-            let Some((kind, piece)) = files.get(&stem) else {
-                continue;
-            };
+        let _ = self.world.set_name(holder, CLIFF_ROCKS);
+        let _ = self.world.set_parent(holder, Some(workspace));
+        for (mesh_id, model) in &models {
             let Ok(part) = self.world.create(ClassName::MeshPart) else {
                 continue;
             };
-            let size = Vector3::new(rock.size.x, rock.size.y, rock.size.z);
-            let turn = rock.orientation();
-            let middle = Vector3::new(rock.middle.x, rock.middle.y, rock.middle.z);
-            let _ = self.world.set_name(part, "Cliff Rock");
-            for (name, value) in
-                super::super::debris::piece_properties(piece.mesh_id.clone(), *kind, size)
-            {
+            let v = |v: Vec3| Value::Vector3(Vector3::new(v.x, v.y, v.z));
+            let _ = self.world.set_name(part, "Cliff Face");
+            for (name, value) in [
+                ("MeshId", Value::String(mesh_id.clone())),
+                ("Size", v(model.size)),
+                ("Position", v(model.middle)),
+                ("Anchored", Value::Bool(true)),
+                ("TerrainBlend", Value::Number(STONE_BLEND)),
+            ] {
                 let _ = self.world.set_property(part, name, value);
             }
-            let _ = self
-                .world
-                .set_property(part, "Position", Value::Vector3(middle));
-            let _ = self.world.set_property(
-                part,
-                "Orientation",
-                Value::Vector3(Vector3::new(turn.x, turn.y, turn.z)),
-            );
-            // Low by the water, their shadows are lost in the face's: not
-            // worth drawing them again into the shadow maps.
-            if matches!(rock.place, RockPlace::Foot | RockPlace::Rubble) {
-                let _ = self
-                    .world
-                    .set_property(part, "CastShadow", Value::Bool(false));
+            let _ = self.world.set_parent(part, Some(holder));
+        }
+        // Stains running down from the cracks.
+        for streak in cliff_face::streaks(&rocks) {
+            let Ok(decal) = self.world.create(ClassName::ProjectedDecal) else {
+                continue;
+            };
+            let v = |v: Vec3| Value::Vector3(Vector3::new(v.x, v.y, v.z));
+            let _ = self.world.set_name(decal, "Cliff Streak");
+            for (name, value) in [
+                (
+                    "Texture",
+                    Value::String(format!("{DEBRIS_FOLDER}/{}", streak_file(streak.picture))),
+                ),
+                ("Size", v(streak.size)),
+                ("Position", v(streak.middle)),
+                ("Orientation", v(streak.orientation)),
+                (
+                    "Transparency",
+                    Value::Number(f64::from(streak.transparency)),
+                ),
+                ("FadeAngle", Value::Number(60.0)),
+            ] {
+                let _ = self.world.set_property(decal, name, value);
             }
-            let [r, g, b] = rock.tint;
-            let _ =
-                self.world
-                    .set_attribute(part, &tint, Some(Value::Color3(Color3::new(r, g, b))));
-            let _ = self.world.set_parent(part, Some(model));
-            stood += 1;
+            let _ = self.world.set_parent(decal, Some(holder));
         }
         // The soil over the top blocks, out to a ragged edge.
         if let Some(data) = self.world.terrain_mut(terrain) {
             coast_rocks::lay_soil(data, &placement, &rocks);
         }
-        stood
+        rocks.len()
     }
 
     /// Takes away the pieces of every [`CLIFF_ROCKS`] model in the

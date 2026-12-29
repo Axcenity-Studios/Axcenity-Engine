@@ -97,18 +97,70 @@ fn blocks_build_a_cliffs_face_in_columns_from_its_top_down_to_the_water() {
         }
     }
     assert!(covered * 10 >= all * 9, "{covered} of {all}");
-    // A wet block along the waterline in front of each wide column.
+    // A wet block along the waterline in front of most columns.
     let feet: Vec<_> = rocks
         .iter()
         .filter(|r| r.place == RockPlace::Foot)
         .collect();
-    assert_eq!(feet.len(), tops.iter().filter(|r| !r.narrow).count());
+    assert!(
+        feet.len() * 2 >= tops.len(),
+        "{} {}",
+        feet.len(),
+        tops.len()
+    );
     for foot in feet {
-        assert_eq!(foot.tint, WET);
+        assert_eq!(foot.stone, WET_STONE);
         assert!(foot.top() > WATER && foot.top() < WATER + 3.0, "{foot:?}");
     }
     // Narrow and wide columns.
-    assert!(tops.iter().any(|r| r.narrow) && tops.iter().any(|r| !r.narrow));
+    let widths = tops.iter().map(|r| r.size.x);
+    let (narrowest, widest) = widths.fold((f32::MAX, 0.0f32), |(a, b), w| (a.min(w), b.max(w)));
+    assert!(widest > narrowest * 1.8, "{narrowest} {widest}");
+    // No block the face's whole height: two to four a column, some split
+    // in two, every one cut out of its box.
+    for rock in blocks(&rocks) {
+        assert!(rock.size.y < 20.0 * 0.6, "{rock:?}");
+        assert!(rock.cuts.len() >= 4, "{rock:?}");
+    }
+    assert!(blocks(&rocks).len() >= tops.len() * 2);
+    // The colour drifts from grey to tan along it: several stones, the
+    // next top's never far from this one's.
+    let mut stones: Vec<usize> = tops.iter().map(|r| r.stone).collect();
+    for pair in stones.windows(2) {
+        assert!(pair[0].abs_diff(pair[1]) <= 2, "{stones:?}");
+    }
+    stones.sort();
+    stones.dedup();
+    assert!(stones.len() >= 3, "{stones:?}");
+    // The soil at one level along each run of tops, over every top in
+    // it, and a run's tops within TOP_RUN of each other; bare only where
+    // the cliff comes down to the water, at its ends.
+    let bare: Vec<_> = tops.iter().filter(|r| r.soil == BARE).collect();
+    assert!(
+        !bare.is_empty() && bare.iter().all(|r| r.middle.z.abs() > 40.0),
+        "{bare:?}"
+    );
+    for rock in tops.iter().filter(|r| r.soil != BARE) {
+        assert!(rock.soil >= rock.top() + SOIL_OVER - 1e-4, "{rock:?}");
+        assert!(
+            rock.soil <= rock.top() + SOIL_OVER + TOP_RUN + 0.5,
+            "{rock:?}"
+        );
+    }
+    // (Away from its ends, which come down to the water.)
+    let middle: Vec<_> = tops.iter().filter(|r| r.middle.z.abs() < 40.0).collect();
+    let runs = middle
+        .windows(2)
+        .filter(|pair| pair[0].soil != pair[1].soil)
+        .count()
+        + 1;
+    assert!(runs * 3 <= middle.len(), "{runs} runs of {}", middle.len());
+    // A run is one stone.
+    for pair in tops.windows(2) {
+        assert!(
+            pair[0].soil != pair[1].soil || pair[0].soil == BARE || pair[0].stone == pair[1].stone
+        );
+    }
     // The same every time.
     assert_eq!(rocks, cliff_rocks(&data, &placement, &made, &planned));
 }
@@ -132,11 +184,14 @@ fn the_soil_is_laid_over_the_top_blocks_to_a_ragged_edge_and_eased_back_to_the_l
     let ground = |data: &TerrainData, p: Vec2| placement.ground_y(data, p.x, p.y).unwrap();
     let highest_soil = rocks
         .iter()
-        .filter(|r| r.place == RockPlace::Top)
+        .filter(|r| r.place == RockPlace::Top && r.soil != BARE)
         .map(|r| r.top() + SOIL_OVER + r.size.x * 0.5 * r.roll.to_radians().sin().abs())
         .fold(f32::MIN, f32::max);
     let mut showing = 0;
-    for rock in rocks.iter().filter(|r| r.place == RockPlace::Top) {
+    for rock in rocks
+        .iter()
+        .filter(|r| r.place == RockPlace::Top && r.soil != BARE)
+    {
         let middle = Vec2::new(rock.middle.x, rock.middle.z);
         // Toward its back: soil on it.
         let back = middle - rock.facing * rock.size.z * 0.3;
@@ -188,9 +243,9 @@ fn the_soil_slopes_from_a_higher_top_block_over_a_lower_neighbour_with_no_step()
         lean: 0.0,
         roll: 0.0,
         size: Vec3::new(12.0, 6.0, 10.0),
-        narrow: false,
-        pick: 0,
-        tint: [1.0; 3],
+        cuts: Vec::new(),
+        stone: 0,
+        soil: 0.0,
     };
     let rocks = [block(-6.0, 11.0), block(6.0, 9.5)];
     assert!(lay_soil(&mut data, &placement, &rocks).is_some());
@@ -198,7 +253,7 @@ fn the_soil_slopes_from_a_higher_top_block_over_a_lower_neighbour_with_no_step()
     // would stop at (one of 1.5 did, as one of 2 on a coast).
     let ground = |z: f32| placement.ground_y(&data, 3.0, z).unwrap();
     let mut last = ground(-10.0);
-    assert!((last - 11.3).abs() < 1e-2, "{last}");
+    assert!((last - 11.0 - SOIL_OVER).abs() < 1e-2, "{last}");
     for i in 1..=40 {
         let here = ground(-10.0 + i as f32 * 0.5);
         assert!(
@@ -225,9 +280,9 @@ fn a_rock_is_turned_to_face_the_water_and_leaned_and_rolled() {
         lean: 4.0,
         roll: -3.0,
         size: Vec3::ONE,
-        narrow: false,
-        pick: 0,
-        tint: [1.0; 3],
+        cuts: Vec::new(),
+        stone: 0,
+        soil: 0.0,
     };
     let turn = rock.orientation();
     // -Z toward -X is a turn of 90 about Y, and its own 5 more.
