@@ -57,6 +57,10 @@ pub(crate) enum Situation {
     Road {
         started: bool,
     },
+    /// The Transit panel's step 2: clicks add stations (a bus line: stops).
+    AddStops {
+        bus: bool,
+    },
     SurfaceBrush,
     Scatter,
     Terrain(TerrainTool),
@@ -176,6 +180,12 @@ pub(crate) fn sentence(situation: &Situation, keys: &Keys) -> String {
         S::Road { started: false } => tr("Click where the road starts."),
         S::Road { started: true } => tr(
             "Click the next point. Enter finishes the road, Backspace takes the last point back, Escape stops.",
+        ),
+        S::AddStops { bus: false } => {
+            tr("Click the track to add a station. Press Esc or Done adding to finish.")
+        }
+        S::AddStops { bus: true } => tr(
+            "Click beside a road to add a stop. Press Esc or Done adding stops to finish.",
         ),
         S::SurfaceBrush => crate::surface_brush::hint(),
         S::Scatter => {
@@ -404,6 +414,11 @@ impl EditorApp {
         if self.road_tool.is_some() {
             return Some(S::Road {
                 started: !self.viewport.road_tool.points.is_empty(),
+            });
+        }
+        if self.transit.adding && self.edited_line().is_some() {
+            return Some(S::AddStops {
+                bus: self.edited_line_is_bus(),
             });
         }
         if self.surface_brush.painting {

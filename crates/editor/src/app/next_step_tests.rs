@@ -77,6 +77,7 @@ fn every_situation() -> Vec<Situation> {
             typing: flag,
         });
         all.push(S::Road { started: flag });
+        all.push(S::AddStops { bus: flag });
         for tool in SketchTool::ALL {
             all.push(S::Sketch {
                 tool,

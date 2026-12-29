@@ -252,6 +252,7 @@ mod utility_line;
 mod transit_ferry;
 mod transit_land;
 mod transit_lines;
+mod transit_pill;
 mod transit_steps;
 mod transit_voices;
 mod vehicles;
@@ -3285,6 +3286,7 @@ impl EditorApp {
             self.tool_panel(ctx, rect);
             self.floor_plan_panel(ctx, rect);
             self.terrain_pill(ctx, rect);
+            self.transit_pill(ctx, rect);
             self.sketch_panel(ctx, rect);
             self.physics_drop_panel(ctx, rect);
             self.section_panel(ctx, rect);
@@ -3659,6 +3661,8 @@ mod street_kit_tests;
 mod utility_line_tests;
 #[cfg(test)]
 mod transit_lines_tests;
+#[cfg(test)]
+mod transit_pill_tests;
 #[cfg(test)]
 mod transit_land_tests;
 #[cfg(test)]
