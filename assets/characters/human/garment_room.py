@@ -59,12 +59,14 @@ from 77 to 21 mm in the stride (the side of a square of it all).
     python -I garment_room.py    (no Blender needed)
     python -I garment_room.py --check
 
-It rewrites each garment's file in place and marks its mesh
+It rewrites each garment's file in place (and the body shapes its
+manifest says it follows, as `wardrobe_shapes.py` does) and marks its mesh
 (`extras.axcenity_room`), so a second run changes nothing. Run it after
 `wardrobe_shapes.py`, then `../shipped_versions.py`.
 """
 
 import argparse
+import json
 import os
 import sys
 
@@ -279,8 +281,29 @@ def room_file(skin, path, frames, room=ROOM, most=MOST, check=False):
         mesh.setdefault("extras", {})[MARK] = VERSION
     model.write()
     pressed_where_it_was(path, eased)
-    wardrobe_shapes.carry(skin, path)
+    follow(path, wardrobe_shapes.carry(skin, path))
     return report
+
+
+def follow(path, follows):
+    """Its manifest names the body shapes it follows now, as
+    `wardrobe_shapes.py` writes them: moved, a corner can come out of a
+    shape's reach."""
+    folder = os.path.dirname(path)
+    for name in sorted(os.listdir(folder)):
+        if not name.endswith(".item.json"):
+            continue
+        manifest = os.path.join(folder, name)
+        with open(manifest, encoding="utf-8") as f:
+            item = json.load(f)
+        if (item.get("model") or {}).get("file") != os.path.basename(path):
+            continue
+        fit = item.get("fit") or {}
+        if fit.get("method") == "shapes":
+            fit["follows"] = sorted(set(follows) - {SHRINK_UNDER})
+        with open(manifest, "w", encoding="utf-8", newline="\n") as f:
+            json.dump(item, f, indent=2)
+            f.write("\n")
 
 
 def pressed_where_it_was(path, eased):
