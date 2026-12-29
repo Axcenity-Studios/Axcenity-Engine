@@ -62,7 +62,7 @@ pub const VEHICLE: &str = "vehicle:";
 /// The path the Place panel's piece `piece` is shown by: a vehicle's id
 /// is its path ([`VEHICLE`]), a street piece's is [`street_piece_path`].
 pub fn piece_path(piece: &str) -> String {
-    if piece.starts_with(VEHICLE) {
+    if piece.starts_with(VEHICLE) || piece.starts_with(DEBRIS) {
         piece.to_owned()
     } else {
         street_piece_path(piece)
@@ -108,6 +108,28 @@ fn vehicle(name: &str, assets: &Assets) -> Found {
     let workspace = world.workspace();
     let _ = world.set_parent(id, Some(workspace));
     Found::Ready(Subject::Instances(Box::new(world), id))
+}
+
+/// The path a Rocks and wood kind is shown by, after this:
+/// `debris:Boulder`, also its id in the Place panel. Its picture is the
+/// forest's first variant.
+pub const DEBRIS: &str = "debris:";
+
+/// The Rocks and wood piece `name` (a kind), as the forest's first variant
+/// is made, its model only in memory.
+fn debris_piece(name: &str) -> Found {
+    use axcenity_procedural::debris::{self, Environment, Kind};
+    let Some(kind) = Kind::ALL.into_iter().find(|kind| kind.name() == name) else {
+        return Found::Failed(tr_args(
+            "There's no rock or wood piece called {name}.",
+            &[("name", &name)],
+        ));
+    };
+    let recipe = debris::DebrisRecipe::new(kind, Environment::Forest);
+    match debris::generate(&recipe).to_model(&recipe) {
+        Ok(model) => Found::Ready(Subject::Model(format!("{DEBRIS}{name}"), Arc::new(model))),
+        Err(err) => Found::Failed(err.to_string()),
+    }
 }
 
 /// An asset alone in a world of its own.
@@ -182,6 +204,7 @@ pub fn subject(kind: AssetKind, path: &str, assets: &Assets, wait: bool) -> Foun
             street_piece(&path[STREET_PIECE.len()..], assets)
         }
         AssetKind::Prop if path.starts_with(VEHICLE) => vehicle(&path[VEHICLE.len()..], assets),
+        AssetKind::Prop if path.starts_with(DEBRIS) => debris_piece(&path[DEBRIS.len()..]),
         AssetKind::Prop => match PROPS.iter().find(|prop| prop.name == path) {
             Some(prop) => prefab(prop.prefab, prop.name),
             None => Found::Failed(tr_args(

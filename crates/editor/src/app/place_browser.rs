@@ -37,6 +37,11 @@ pub(in crate::app) enum Category {
     Lights,
     /// The built-in drivable vehicles (`place_vehicles.rs`).
     Vehicles,
+    /// Boulders to pebbles, sticks to stumps (`place_debris.rs`).
+    Debris,
+    /// Trees, shrubs and palms, each species Insert ▸ Nature grows
+    /// (`place_plants.rs`).
+    Plants,
     /// The street kit beside a road: utilities, hydrants, parking,
     /// curbside, rural access and streetlights.
     Roads,
@@ -47,11 +52,13 @@ pub(in crate::app) enum Category {
 }
 
 impl Category {
-    pub(in crate::app) const ALL: [Category; 7] = [
+    pub(in crate::app) const ALL: [Category; 9] = [
         Category::Building,
         Category::Parts,
         Category::Lights,
         Category::Vehicles,
+        Category::Debris,
+        Category::Plants,
         Category::Roads,
         Category::Trains,
         Category::Buses,
@@ -63,6 +70,8 @@ impl Category {
             Category::Parts => tr("Parts"),
             Category::Lights => tr("Lights"),
             Category::Vehicles => tr("Vehicles"),
+            Category::Debris => tr("Rocks and wood"),
+            Category::Plants => tr("Plants"),
             Category::Roads => tr("Roads"),
             Category::Trains => tr("Trains"),
             Category::Buses => tr("Buses"),
@@ -239,11 +248,51 @@ pub(in crate::app) fn items() -> impl Iterator<Item = Item> {
             light: None,
             vehicle: Some(kind.name),
         });
+    let debris = super::place_debris::kinds().iter().map(|&(id, kind)| Item {
+        piece: id,
+        category: Category::Debris,
+        section: if kind.is_wood() {
+            tr_key("Wood")
+        } else {
+            tr_key("Rocks")
+        },
+        label: kind.name(),
+        about: kind.description(),
+        plan: None,
+        part: None,
+        light: None,
+        vehicle: None,
+    });
+    // By section, each in the species' order.
+    let plants = [
+        tr_key("Trees"),
+        tr_key("Shrubs"),
+        tr_key("Palms and desert plants"),
+    ]
+    .into_iter()
+    .flat_map(|section| {
+        super::place_plants::species()
+            .iter()
+            .filter(move |(_, preset)| super::place_plants::section_of(*preset) == section)
+            .map(move |&(id, preset)| Item {
+                piece: id,
+                category: Category::Plants,
+                section,
+                label: preset.name(),
+                about: preset.description(),
+                plan: None,
+                part: None,
+                light: None,
+                vehicle: None,
+            })
+    });
     building
         .chain(parts)
         .chain(lamps)
         .chain(lights)
         .chain(vehicles)
+        .chain(debris)
+        .chain(plants)
         .chain(street)
 }
 
@@ -383,7 +432,7 @@ pub(in crate::app) struct Placing {
     pub at: Option<Pose>,
     /// Its look at its own origin, made once (its models stay in the
     /// assets while it's kept).
-    look: Option<Look>,
+    pub(in crate::app) look: Option<Look>,
 }
 
 /// An armed piece's look at its own origin ([`piece_look`]).
@@ -516,7 +565,10 @@ impl EditorApp {
             });
         }
         let camera = self.viewport.render_camera();
-        if super::place_vehicles::vehicle_of(piece).is_some() {
+        if super::place_vehicles::vehicle_of(piece).is_some()
+            || super::place_debris::kind_of(piece).is_some()
+            || super::place_plants::species_of(piece).is_some()
+        {
             // Its front toward the camera, as a street piece's.
             return Some(Pose {
                 foot,
@@ -587,6 +639,12 @@ impl EditorApp {
             ) {
                 (Some(shape), _) => part_look(&self.assets, shape, camera),
                 (_, Some(kind)) => vehicle_look(&self.assets, kind, camera),
+                _ if let Some(kind) = super::place_debris::kind_of(piece) => {
+                    debris_look(&self.assets, kind, self.debris_environment(), camera)
+                }
+                _ if let Some(species) = super::place_plants::species_of(piece) => {
+                    tree_look(&self.assets, species, camera)
+                }
                 _ => piece_look(&self.assets, piece, camera),
             };
             if let Some(placing) = self.placing.as_mut() {
@@ -639,6 +697,12 @@ impl EditorApp {
         ) {
             (Some(shape), _) => self.put_part(shape, pose.foot, pose.yaw),
             (_, Some(kind)) => self.put_vehicle(kind, pose.foot, pose.yaw),
+            _ if let Some(kind) = super::place_debris::kind_of(piece) => {
+                self.put_debris(kind, pose.foot, pose.yaw)
+            }
+            _ if let Some(species) = super::place_plants::species_of(piece) => {
+                self.put_tree(species, pose.foot, pose.yaw)
+            }
             _ => self.put_street_piece(piece, pose.foot, pose.yaw, pose.lines_to, None),
         };
         if put {
@@ -663,6 +727,12 @@ impl EditorApp {
         ) {
             (Some(shape), _) => self.put_part(shape, foot, 0.0),
             (_, Some(kind)) => self.put_vehicle(kind, foot, facing),
+            _ if let Some(kind) = super::place_debris::kind_of(piece) => {
+                self.put_debris(kind, foot, facing)
+            }
+            _ if let Some(species) = super::place_plants::species_of(piece) => {
+                self.put_tree(species, foot, facing)
+            }
             _ => self.put_street_piece(piece, foot, facing, None, None),
         };
         if put {
@@ -675,6 +745,15 @@ impl EditorApp {
         let ctx = ui.ctx().clone();
         self.place.read_recent(&ctx);
         self.asset_browser.poll_pictures(&ctx);
+        // The Plants tiles' pictures: the Tree Studio gallery's, drawn
+        // (each tree grown once, then cached) only once they're asked for.
+        if self.place.shelf.category() == Some(Category::Plants)
+            || !self.place.search.trim().is_empty()
+        {
+            let render_state = self.asset_browser.render_state.clone();
+            self.tree_gallery_frame(render_state.as_ref());
+        }
+        self.tree_studio.gallery.poll(&ctx);
         ui.add_space(4.0);
         let width = ui.available_width();
         crate::widgets::search_field(
@@ -823,6 +902,18 @@ impl EditorApp {
                             ui.add_space(4.0);
                             self.place_style_row(ui);
                         }
+                        let debris = row.iter().any(|item| {
+                            super::place_debris::kind_of(item.piece).is_some()
+                                && self
+                                    .placing
+                                    .as_ref()
+                                    .is_some_and(|placing| placing.piece == item.piece)
+                        });
+                        if debris && !styled {
+                            styled = true;
+                            ui.add_space(4.0);
+                            self.place_debris_row(ui);
+                        }
                     }
                     ui.add_space(6.0);
                 }
@@ -847,10 +938,20 @@ impl EditorApp {
         let visible = ui.is_rect_visible(rect);
         // A Building tile's picture is the Floor Plan panel's drawing, not
         // a rendered one.
-        let rendered = item.plan.is_none() && item.part.is_none() && item.light.is_none();
-        let picture = (visible && rendered)
-            .then(|| self.asset_browser.piece_picture(ui.ctx(), item.piece))
-            .flatten();
+        let tree = super::place_plants::species_of(item.piece);
+        let rendered =
+            item.plan.is_none() && item.part.is_none() && item.light.is_none() && tree.is_none();
+        let picture = match tree {
+            // The Tree Studio gallery's picture of it.
+            Some(species) => self
+                .tree_studio
+                .gallery
+                .picture(&crate::tree_studio::Subject::Species(species))
+                .cloned(),
+            None => (visible && rendered)
+                .then(|| self.asset_browser.piece_picture(ui.ctx(), item.piece))
+                .flatten(),
+        };
         let failed = rendered
             .then(|| self.asset_browser.piece_picture_failed(item.piece))
             .flatten()
@@ -982,6 +1083,10 @@ impl EditorApp {
                     egui::Sense::hover(),
                 );
                 super::lights::draw_light_kind(ui.painter(), rect, class);
+            } else if tree.is_some() {
+                if let Some(texture) = &picture {
+                    ui.add(egui::Image::new(texture).max_size(egui::Vec2::splat(HOVER_PICTURE)));
+                }
             } else if let Some(vehicle) = item.vehicle {
                 // Live and turning, else its picture, else its drawing.
                 if !browser.piece_hover_view(ui, item.piece, name) {
@@ -1078,6 +1183,80 @@ fn piece_look(
     scratch.make(assets, &[id]);
     let items = scratch.draw_items(assets, camera, &[id]);
     (!items.is_empty()).then_some((items, scratch, model.center[1] + model.size[1] / 2.0))
+}
+
+/// A Rocks and wood piece's ghost look lying at its own origin: the
+/// piece itself for `environment`, made quickly in memory
+/// (`place_debris::ghost_model`).
+fn debris_look(
+    assets: &axcenity_assets::Assets,
+    kind: axcenity_procedural::debris::Kind,
+    environment: axcenity_procedural::debris::Environment,
+    camera: axcenity_render::Camera,
+) -> Option<Look> {
+    let (mesh_id, size) = super::place_debris::ghost_model(assets, kind, environment)?;
+    let mut scratch = Scratch::of(&World::new(), &[]);
+    let workspace = scratch.world.workspace();
+    let id = scratch.world.create(ClassName::MeshPart).ok()?;
+    for (property, value) in [
+        ("MeshId", Value::String(mesh_id)),
+        ("Size", Value::Vector3(size)),
+        (
+            "Position",
+            Value::Vector3(Vector3::new(0.0, size.y / 2.0, 0.0)),
+        ),
+    ] {
+        let _ = scratch.world.set_property(id, property, value);
+    }
+    scratch.world.set_parent(id, Some(workspace)).ok()?;
+    let items = scratch.draw_items(assets, camera, &[id]);
+    (!items.is_empty()).then_some((items, scratch, size.y))
+}
+
+/// A tree's ghost look standing at its own origin: a blueprint stand-in
+/// (a trunk under a crown) about its size class's height, since the tree
+/// is only grown when it's placed.
+fn tree_look(
+    assets: &axcenity_assets::Assets,
+    species: axcenity_procedural::tree::Preset,
+    camera: axcenity_render::Camera,
+) -> Option<Look> {
+    let height = super::place_plants::stand_in_height(species);
+    let mut scratch = Scratch::of(&World::new(), &[]);
+    let workspace = scratch.world.workspace();
+    let trunk = height * 0.45;
+    let crown = height * 0.6;
+    let mut ids = Vec::new();
+    for (shape, size, middle) in [
+        (
+            PartType::Cylinder,
+            Vector3::new(trunk, height * 0.06, height * 0.06),
+            Vector3::new(0.0, trunk / 2.0, 0.0),
+        ),
+        (
+            PartType::Ball,
+            Vector3::new(crown, crown, crown),
+            Vector3::new(0.0, height - crown / 2.0, 0.0),
+        ),
+    ] {
+        let id = tree::create(&mut scratch.world, Insertable::Part(shape), middle);
+        let _ = scratch.world.set_property(id, "Size", Value::Vector3(size));
+        if shape == PartType::Cylinder {
+            // Upright: a cylinder lies along its length (X).
+            let _ = scratch.world.set_property(
+                id,
+                "Orientation",
+                Value::Vector3(Vector3::new(0.0, 0.0, 90.0)),
+            );
+        }
+        let _ = scratch
+            .world
+            .set_property(id, "BlueprintTexture", Value::Bool(true));
+        scratch.world.set_parent(id, Some(workspace)).ok()?;
+        ids.push(id);
+    }
+    let items = scratch.draw_items(assets, camera, &ids);
+    (!items.is_empty()).then_some((items, scratch, height))
 }
 
 /// A vehicle's ghost look standing at its own origin: the vehicle itself,

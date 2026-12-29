@@ -289,6 +289,16 @@ fn cache_file(cache: &Path, (root, path): &Key) -> Option<PathBuf> {
             file.hash(&mut hasher);
         }
         format!("vehicle\n{name}\n{:x}", hasher.finish())
+    } else if let Some(name) = path.strip_prefix(look::DEBRIS) {
+        // A Rocks and wood kind: its recipe, as the picture makes it.
+        let kind = axcenity_procedural::debris::Kind::ALL
+            .into_iter()
+            .find(|kind| kind.name() == name)?;
+        let recipe = axcenity_procedural::debris::DebrisRecipe::new(
+            kind,
+            axcenity_procedural::debris::Environment::Forest,
+        );
+        format!("debris\n{name}\n{}", recipe.to_json())
     } else if root.as_os_str().is_empty() {
         // A built-in prop: its parts are the picture.
         let prop = PROPS.iter().find(|prop| prop.name == path)?;

@@ -17,17 +17,14 @@ fn names(sections: &[(String, Vec<Item>)]) -> Vec<&'static str> {
 #[test]
 fn every_street_piece_is_listed_once_in_its_section_in_kit_order() {
     let browser = PlaceBrowser::default();
-    // The street pieces, after the Building tiles, the parts and the lights.
+    // The street pieces, after the other groups.
     let shown: Vec<(String, Vec<Item>)> = browser
         .shown()
         .into_iter()
         .filter(|(_, items)| {
-            items.iter().all(|item| {
-                item.plan.is_none()
-                    && item.part.is_none()
-                    && item.light.is_none()
-                    && item.vehicle.is_none()
-            })
+            items
+                .iter()
+                .all(|item| KIT.iter().any(|piece| piece.name == item.piece))
         })
         .collect();
     let listed = names(&shown);
@@ -862,4 +859,102 @@ fn a_vehicles_tile_places_a_drivable_car_where_clicked_facing_the_camera() {
         pose.yaw
     );
     assert!(app.placing.is_some(), "it stays armed for the next");
+}
+
+#[test]
+fn a_rocks_and_wood_tile_drops_the_next_piece_where_clicked() {
+    use axcenity_procedural::debris::{Environment, Kind};
+    let browser = PlaceBrowser {
+        shelf: Shelf::Category(Category::Debris),
+        ..PlaceBrowser::default()
+    };
+    let shown = browser.shown();
+    assert_eq!(
+        shown
+            .iter()
+            .map(|(section, items)| (section.as_str(), items.len()))
+            .collect::<Vec<_>>(),
+        [("Rocks", 7), ("Wood", 4)]
+    );
+    assert_eq!(
+        super::super::place_debris::kind_of("debris:Boulder"),
+        Some(Kind::Boulder)
+    );
+    let folder = super::super::tests::copy_of_example("touched", "place-panel-debris");
+    let foot = Vec3::new(12.0, 0.0, 6.0);
+    let mut app = with_floor_pointing_at(EditorApp::new(Some(&folder)), foot);
+    app.debris_environment = Some(Environment::Desert);
+    let ctx = egui::Context::default();
+    app.arm_piece("debris:Rock");
+    app.update_place_ghost();
+    let ghost = app.viewport.ghost.ghost().expect("a ghost under the mouse");
+    assert!(!ghost.pieces.is_empty(), "the rock itself, made in memory");
+    app.place_armed_piece(&ctx);
+    assert_eq!(app.history.undo_label(), Some("Insert Rock"));
+    let [rock] = app.selection[..] else {
+        panic!("the new rock is selected");
+    };
+    let get = |name| app.world.get(rock).unwrap().property(name).cloned();
+    let Some(Value::String(mesh_id)) = get("MeshId") else {
+        panic!("a model");
+    };
+    assert!(
+        mesh_id.starts_with("assets/debris/") && mesh_id.contains("Desert"),
+        "{mesh_id}: the desert's, written into the project"
+    );
+    assert!(folder.join(&mesh_id).exists());
+    let (Some(Value::Vector3(at)), Some(Value::Vector3(size))) = (get("Position"), get("Size"))
+    else {
+        panic!("placed");
+    };
+    assert!((at.x - foot.x).abs() < 1e-3 && (at.z - foot.z).abs() < 1e-3);
+    assert!(
+        (at.y - size.y / 2.0).abs() < 1e-3,
+        "lying on the floor: {at:?}"
+    );
+    assert!(app.placing.is_some(), "it stays armed for the next");
+}
+
+#[test]
+fn a_plants_tile_stands_a_tree_of_its_species_where_clicked() {
+    use axcenity_procedural::tree::Preset;
+    let browser = PlaceBrowser {
+        shelf: Shelf::Category(Category::Plants),
+        ..PlaceBrowser::default()
+    };
+    let shown = browser.shown();
+    assert_eq!(
+        shown.iter().map(|(section, _)| section.as_str()).collect::<Vec<_>>(),
+        ["Trees", "Shrubs", "Palms and desert plants"]
+    );
+    let listed: usize = shown.iter().map(|(_, items)| items.len()).sum();
+    assert_eq!(listed, Preset::ALL.len(), "every species once");
+    assert_eq!(
+        super::super::place_plants::species_of("tree:Oak"),
+        Some(Preset::Oak)
+    );
+    let folder = super::super::tests::copy_of_example("touched", "place-panel-tree");
+    let foot = Vec3::new(-8.0, 0.0, 14.0);
+    let mut app = with_floor_pointing_at(EditorApp::new(Some(&folder)), foot);
+    let ctx = egui::Context::default();
+    app.arm_piece("tree:Boxwood");
+    app.update_place_ghost();
+    let ghost = app.viewport.ghost.ghost().expect("a stand-in under the mouse");
+    assert!(!ghost.pieces.is_empty());
+    app.place_armed_piece(&ctx);
+    assert_eq!(app.history.undo_label(), Some("Insert Boxwood"));
+    let [tree] = app.selection[..] else {
+        panic!("the new tree is selected");
+    };
+    let get = |name| app.world.get(tree).unwrap().property(name).cloned();
+    let Some(Value::String(mesh_id)) = get("MeshId") else {
+        panic!("a model");
+    };
+    assert!(folder.join(&mesh_id).exists(), "{mesh_id} grown into the project");
+    let (Some(Value::Vector3(at)), Some(Value::Vector3(size))) = (get("Position"), get("Size"))
+    else {
+        panic!("placed");
+    };
+    assert!((at.x - foot.x).abs() < 1e-3 && (at.z - foot.z).abs() < 1e-3);
+    assert!((at.y - size.y / 2.0).abs() < 1e-3, "standing on the floor: {at:?}");
 }
