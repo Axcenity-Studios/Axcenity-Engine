@@ -30,16 +30,6 @@ const PROFILE_LEAF: u32 = 1u;
 const PROFILE_STEM: u32 = 2u;
 const PROFILE_HEAD: u32 = 3u;
 
-// The thatch narrows away between these shares of a layer's MaxDistance.
-const GRASS_THATCH_FADE: vec2<f32> = vec2<f32>(0.35, 0.65);
-// And it narrows away where the grass is thinner than these shares of full.
-const GRASS_THATCH_FILL: vec2<f32> = vec2<f32>(0.3, 0.75);
-// The wetness (times how open to the sky its ground is) over which the
-// thatch narrows away as it soaks into the wet ground.
-const GRASS_THATCH_SOAKED: vec2<f32> = vec2<f32>(0.15, 0.6);
-// Grass this clumped (`form.x`) and more grows in beds with no thatch.
-const GRASS_THATCH_BEDS: vec2<f32> = vec2<f32>(0.87, 0.91);
-
 // Blades a tuft has and quads along each, near and far, by kind. Must
 // match `SHAPES` in renderer/grass.rs.
 fn tuft_shape(kind: u32, far: bool) -> vec2<u32> {
@@ -47,7 +37,7 @@ fn tuft_shape(kind: u32, far: bool) -> vec2<u32> {
         case 1u: { return select(vec2<u32>(6u, 4u), vec2<u32>(4u, 2u), far); }
         case 2u: { return select(vec2<u32>(4u, 4u), vec2<u32>(3u, 2u), far); }
         case 3u: { return select(vec2<u32>(5u, 3u), vec2<u32>(3u, 2u), far); }
-        default: { return select(vec2<u32>(8u, 4u), vec2<u32>(5u, 2u), far); }
+        default: { return select(vec2<u32>(10u, 3u), vec2<u32>(4u, 2u), far); }
     }
 }
 
@@ -76,7 +66,7 @@ fn blade_width_at(profile: u32, t: f32) -> f32 {
         case 1u: { return max(pow(sin(3.14159265 * min(t, 1.0)), 0.65), 0.2 * (1.0 - t)); }
         case 2u: { return 1.0 - 0.5 * t; }
         case 3u: { return pow(sin(3.14159265 * min(t, 1.0)), 0.5); }
-        default: { return min(1.0, 1.7 * (1.0 - t)) * (1.0 - 0.15 * t); }
+        default: { return pow(max(1.0 - pow(t, 1.6), 0.0), 0.7); }
     }
 }
 
@@ -303,77 +293,39 @@ fn tuft_blade(root: vec3<f32>, packed: u32, k: u32, count: u32, height: f32, wid
         return blade;
     }
 
-    // Grass. Its last blade is the thatch at its foot: old blades and
-    // litter lying flat on the ground round it, as wide as the tufts are
-    // apart (and the farther ones, spread wider, apart), so where the grass
-    // is full no bare ground shows between tufts, and it lies in the
-    // grass's own shade (`grass_cover_light`).
-    if k + 1u == count {
-        let step = grass_field.dry_color.w * widen;
-        blade.out = level_dir(turn + 1.1 + r.y);
-        blade.length = step * (1.5 + 0.4 * r.z);
-        // Just off the ground, so the terrain doesn't show through it.
-        blade.root = root - vec3<f32>(blade.out.x, 0.0, blade.out.y) * 0.5 * blade.length
-            + vec3<f32>(0.0, 0.012 + 0.01 * height * widen, 0.0);
-        blade.lean = 1.53;
-        blade.bend = 0.0;
-        blade.twist = 0.0;
-        // Under lying snow the ground's own snow shows instead (as the
-        // terrain draws it), not litter halfway to white.
-        let snowed = smoothstep(0.2, 0.9, frame.weather.y) * select(0.0, 1.0, frame.weather.z > 0.0);
-        // Far off it narrows away: there the tufts are few and spread wide,
-        // so each thatch is a big flat quad, and from above a field of
-        // them reads as dark shapes over the ground (Overgrown Street's
-        // high view, 2026-12-04), while the blades left are too thin to
-        // hide the ground anyway.
-        let away = distance(root.xz, grass_field.eye.xz) / max(grass_field.shape.w, 1.0);
-        let far_off = smoothstep(GRASS_THATCH_FADE.x, GRASS_THATCH_FADE.y, away);
-        // Where the grass is thin (a painted edge, between clumps) it
-        // narrows away too: a few tufts standing on bare earth have no mat
-        // of litter round them, and lit as deep in the grass each thatch
-        // was a dark disc on the dirt (Overgrown Street, 2026-12-05).
-        let thin = smoothstep(GRASS_THATCH_FILL.x, GRASS_THATCH_FILL.y, tuft_fill(packed));
-        // Soaked, it lies flat into the wet ground and the ground's own
-        // sheen shows (as the terrain draws it). Its litter is dark and,
-        // wet, darker still, lit as deep in the grass: each thatch was a
-        // black disc on the shining wet ground (Overgrown Street,
-        // 2026-12-07).
-        var soaked = 0.0;
-        if frame.weather.x > 0.0 {
-            let open = weather_sample_as(root + vec3<f32>(0.0, 0.05, 0.0), true, true).x;
-            soaked = smoothstep(GRASS_THATCH_SOAKED.x, GRASS_THATCH_SOAKED.y,
-                frame.weather.x * min(open, 1.0));
-        }
-        // In tight beds (clumping near 1, a marsh's reeds) the tufts stand
-        // on bare mud between the beds and the mats stuck out of them as
-        // flat, hard-edged blocks (the Swamp's engine shots, 2026-12-24),
-        // so a bed has none.
-        let bed = smoothstep(GRASS_THATCH_BEDS.x, GRASS_THATCH_BEDS.y, grass_field.form.x);
-        blade.width = step * (1.0 + 0.3 * q.x) * (1.0 - snowed) * (1.0 - far_off) * thin
-            * (1.0 - soaked) * (1.0 - bed);
-        blade.profile = PROFILE_LEAF;
-        let litter = mix(grass_field.root_color.rgb * tint, grass_field.dry_color.rgb * 0.6,
-            0.3 + 0.6 * dryness);
-        // A lawn has none: its cuttings are raked off, and the ground under
-        // it takes the lawn's green (`under_grass` in terrain.wgsl), which
-        // a mat of flat leaves only blotched.
-        blade.width *= 1.0 - lawn;
-        blade.root_color = litter * 0.8;
-        blade.tip_color = litter * 0.8;
-        blade.dryness = 0.5 + 0.5 * dryness;
-        blade.roughness = 0.85;
-        return blade;
-    }
-    // Blades fanning out from the tuft's foot.
-    let angle = turn + 6.2831853 * (f32(k) / f32(count) + 0.35 * r.y);
+    // Grass: narrow blades of mixed length and lean from a foot a little
+    // wider than one stem, the inner ones nearly upright and the outer
+    // ones arching over, their tips bending down, and the last two short
+    // and splayed low over the ground round it. Each points its own way
+    // (spread round the tuft, not fanned evenly) and is a little lighter
+    // or yellower than the next. Until 2026-12-29 a tuft was seven broad
+    // blades fanned evenly round a dark root, and its last blade was a
+    // flat mat of litter as wide as the tufts were apart: on a new
+    // project's Lowland Forest (Forest Grass between its clumps) each
+    // tuft read as an aloe standing on a brown sheet (Paul's picture).
+    // (A far tuft's few blades all stand: it has none to spare.)
+    let low = !far && k + 2u >= count;
+    let angle = turn + 6.2831853 * (f32(k) + 0.9 * r.y) / f32(count);
     blade.out = level_dir(angle);
-    let spread = 0.06 * height * widen;
-    blade.root = root + vec3<f32>(blade.out.x, 0.0, blade.out.y) * spread * q.x;
-    blade.length = height * (0.55 + 0.5 * r.z) * select(1.0, 1.1, k == 0u);
-    blade.lean = (0.1 + 0.6 * lean_amount) * (0.35 + 0.9 * r.w);
-    blade.bend = 0.12 + curvature * (0.3 + 1.1 * q.y);
-    blade.width = grass_field.shape.y * (0.75 + 0.5 * q.z) * mix(1.0, widen, 0.7) * far_width;
+    let spread = (0.05 + 0.14 * q.x) * height * widen;
+    blade.root = root + vec3<f32>(blade.out.x, 0.0, blade.out.y) * spread;
+    // Lengths from a third of the tuft's height to all of it, most
+    // between; the low blades shorter still.
+    let long = 0.32 + 0.68 * pow(r.z, 0.7);
+    blade.length = height * select(long * select(1.0, 1.1, k == 0u), 0.22 + 0.2 * r.z, low);
+    // The longer a blade, the more upright it starts; the shorter ones
+    // lean out round them.
+    let lean = (0.08 + 0.55 * lean_amount) * (0.3 + 1.2 * r.w) * (1.45 - 0.6 * long);
+    blade.lean = select(lean, 1.0 + 0.35 * r.w, low);
+    blade.bend = 0.2 + curvature * (0.4 + 1.3 * q.y) * (0.5 + long);
+    blade.width = grass_field.shape.y * select(0.6 + 0.4 * q.z, 0.75 + 0.5 * q.z, far)
+        * mix(1.0, widen, 0.7) * far_width;
     blade.profile = PROFILE_BLADE;
+    // No dark heart: its foot is a little darker than its tips, not the
+    // root colour, and each blade's own shade of green.
+    let own = vec3<f32>(1.0 + 0.1 * (q.y - 0.5), 1.0, 1.0 - 0.16 * (q.y - 0.5));
+    blade.root_color = mix(blade.root_color, blade.tip_color, 0.35) * own;
+    blade.tip_color = blade.tip_color * own;
     if lawn > 0.0 {
         // A lawn's blades: fine, upright and cut to one height, spread
         // evenly over the tuft's square of the ground (each blade its own
@@ -739,15 +691,10 @@ fn vs_grass(@builtin(vertex_index) vertex: u32, @builtin(instance_index) instanc
     // For `fs_grass` (which doesn't otherwise read the base colour): x how
     // much it's lit as the ground is, w how much of a lawn it grows in.
     out.base_color = vec4<f32>(matched, 0.0, 0.0, lawn);
-    // x: 1 for a far tuft's shape or a thatch, which `fs_grass` lights
-    // more cheaply.
-    // The thatch is lit as a far tuft is too: deep in the grass's own
-    // shade, the screen-space searches find nothing more there, and it's
-    // much of the ground's pixels.
-    // A lawn's blades too: they're a hand high at most, and the searches
-    // darkened the gaps between them to specks.
-    let thatch = kind == KIND_GRASS && k + 1u == shape.x;
-    out.surface = vec3<f32>(select(0.0, 1.0, far || thatch || lawn > 0.5), blade.roughness,
+    // x: 1 for a far tuft's shape, which `fs_grass` lights more cheaply;
+    // a lawn's blades too: they're a hand high at most, and the
+    // screen-space searches darkened the gaps between them to specks.
+    out.surface = vec3<f32>(select(0.0, 1.0, far || lawn > 0.5), blade.roughness,
         blade.dryness);
     out.uv = vec2<f32>(side, t);
     out.tangent = vec4<f32>(along, 1.0);
@@ -819,8 +766,8 @@ fn fs_grass(in: VertexOut, @builtin(front_facing) front: bool) -> @location(0) v
     shaded.opacity = 1.0;
     let screen = screen_occlusion(in.clip_position.xy);
     // Light down in the grass (`grass_cover_light`), less where snow has
-    // settled among the blades: it fills the dark between them and lies
-    // over the thatch, as bright as the snow on open ground.
+    // settled among the blades: it fills the dark between them, as bright
+    // as the snow on open ground.
     var sky = clamp(in.foliage.x, 0.0, 1.0);
     var sun = grass_sun_dapple(in.world_position, clamp(in.rise, 0.0, 1.0));
     if frame.weather.y > 0.0 && frame.weather.z > 0.0 {

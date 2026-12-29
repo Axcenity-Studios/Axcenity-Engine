@@ -44,7 +44,7 @@ ThirdPersonController.Movement: string
 ThirdPersonController.MovementPreset: string
 ```
 
-A named set of movement settings. Setting a new name writes that preset's values into WalkSpeed, RunSpeed, JumpHeight, MaxSlopeAngle, MaxStepHeight, TurnSpeed, PushForce, Acceleration, Deceleration, AirControl, CoyoteTime, JumpBuffer, MaxJumps, JumpCutoff, TerminalVelocity, GroundFriction, CollisionMode, ClimbSpeed, WallClimb, MantleHeight, LedgeGrab, ShimmySpeed, WallJump, SlopeSlide, RunSlide, SlideFriction, HardLandingHeight, LandingRoll, SwimSpeed, SprintSpeed, SprintBuildTime and GravityScale: "Classic" (the default: how characters always moved), "Natural" (moves like a person: a brisk walk, a jog that builds to a sprint, eased starts and stops, a low jump that stays in the air about half a second, ledge climbing and hangs that go along hand over hand, a slide when Crouch is pressed at a run, and a hard landing from higher than 6 units, rolled out of at a run; new projects' default character starts on it), "Realistic" (weighty, low jumps, slides on ice and steep slopes, climbs ledges, pushes crates, sweeps for walls), "Arcade" (fast and snappy, high jumps, pushes crates), "Platformer" (double jump, short hops, coyote time, wall jumps, ledge grabs) or "Shooter" (quick starts, low jumps, mantles over cover). Tune any value afterwards: setting the same name again keeps it. "Custom" writes nothing.
+A named set of movement settings. Setting a new name writes that preset's values into WalkSpeed, RunSpeed, JumpHeight, MaxSlopeAngle, MaxStepHeight, TurnSpeed, PushForce, Acceleration, Deceleration, AirControl, CoyoteTime, JumpBuffer, MaxJumps, JumpCutoff, TerminalVelocity, GroundFriction, CollisionMode, ClimbSpeed, WallClimb, MantleHeight, LedgeGrab, ShimmySpeed, PullUpSpeed, WallJump, SlopeSlide, RunSlide, SlideFriction, HardLandingHeight, LandingRoll, SwimSpeed, SprintSpeed, SprintBuildTime and GravityScale: "Classic" (the default: how characters always moved), "Natural" (moves like a person: a brisk walk, a jog that builds to a sprint, eased starts and stops, a low jump that stays in the air about half a second, ledge climbing and hangs that go along hand over hand and pull up onto the top, a slide when Crouch is pressed at a run, and a hard landing from higher than 6 units, rolled out of at a run; new projects' default character starts on it), "Realistic" (weighty, low jumps, slides on ice and steep slopes, climbs ledges, pushes crates, sweeps for walls), "Arcade" (fast and snappy, high jumps, pushes crates), "Platformer" (double jump, short hops, coyote time, wall jumps, ledge grabs) or "Shooter" (quick starts, low jumps, mantles over cover). Tune any value afterwards: setting the same name again keeps it. "Custom" writes nothing.
 
 #### LookAround
 
@@ -325,6 +325,14 @@ ThirdPersonController.ShimmySpeed: number
 ```
 
 Units a second a character hanging from a ledge goes along it (LedgeGrab), its hands going over one another on the top with HandPlacement on. 0 (the default) goes at ClimbSpeed, as it always did; the Natural preset sets 2 (0.7 m/s).
+
+#### PullUpSpeed
+
+```luau
+ThirdPersonController.PullUpSpeed: number
+```
+
+Units a second a character hanging from a ledge rises as it pulls up onto it (LedgeGrab): the default character's PullUp take keeps step with it however fast, pulling up, pressing over the edge, bringing a knee up and standing, and the pull-up ends with it standing on the top. 0 (the default) rises at ClimbSpeed and steps just over the edge, as it always did; the Natural preset sets 3.5 (about 1.4 s).
 
 #### WallJump
 

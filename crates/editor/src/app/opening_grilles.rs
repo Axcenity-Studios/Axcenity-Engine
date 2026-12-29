@@ -166,7 +166,7 @@ const SKY: Color32 = Color32::from_rgb(110, 160, 224);
 const LEAD: Color32 = Color32::from_rgb(52, 54, 58);
 
 /// A window drawn with `pick`'s glass in a piece of wall filling `rect`.
-fn draw_grille(painter: &Painter, rect: Rect, pick: Pick) {
+pub(super) fn draw_grille(painter: &Painter, rect: Rect, pick: Pick) {
     use super::option_pictures::{TRIM, WALL, glass_rect};
     painter.rect_filled(rect.shrink(1.0), 3.0, WALL);
     let frame = Rect::from_min_max(

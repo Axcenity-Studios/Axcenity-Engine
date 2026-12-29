@@ -1,0 +1,79 @@
+{
+  "de": {
+    "Lies at": "Liegt an",
+    "Rename slip": "Anleger umbenennen",
+    "Sails to": "Fährt nach",
+    "Slip {number}": "Anleger {number}",
+    "The slip's name, as the Transit panel and the Explorer show it.": "Der Name des Anlegers, wie ihn der Verkehr-Bereich und der Explorer zeigen."
+  },
+  "es": {
+    "Lies at": "Atracado en",
+    "Rename slip": "Renombrar embarcadero",
+    "Sails to": "Navega a",
+    "Slip {number}": "Embarcadero {number}",
+    "The slip's name, as the Transit panel and the Explorer show it.": "El nombre del embarcadero, tal como lo muestran el panel de Transporte y el Explorer."
+  },
+  "fr": {
+    "Lies at": "À quai à",
+    "Rename slip": "Renommer le quai",
+    "Sails to": "Navigue vers",
+    "Slip {number}": "Quai {number}",
+    "The slip's name, as the Transit panel and the Explorer show it.": "Le nom du quai, tel que le panneau Transports et l'Explorer l'affichent."
+  },
+  "it": {
+    "Lies at": "Ormeggiato a",
+    "Rename slip": "Rinomina approdo",
+    "Sails to": "Naviga verso",
+    "Slip {number}": "Approdo {number}",
+    "The slip's name, as the Transit panel and the Explorer show it.": "Il nome dell'approdo, come lo mostrano il pannello Trasporti e l'Explorer."
+  },
+  "ja": {
+    "Lies at": "停泊地",
+    "Rename slip": "桟橋の名前を変更",
+    "Sails to": "行き先",
+    "Slip {number}": "桟橋 {number}",
+    "The slip's name, as the Transit panel and the Explorer show it.": "交通パネルとExplorerに表示される桟橋の名前。"
+  },
+  "ko": {
+    "Lies at": "정박지",
+    "Rename slip": "선착장 이름 바꾸기",
+    "Sails to": "목적지",
+    "Slip {number}": "선착장 {number}",
+    "The slip's name, as the Transit panel and the Explorer show it.": "교통 패널과 Explorer에 표시되는 선착장 이름입니다."
+  },
+  "pl": {
+    "Lies at": "Stoi przy",
+    "Rename slip": "Zmień nazwę przystani",
+    "Sails to": "Płynie do",
+    "Slip {number}": "Przystań {number}",
+    "The slip's name, as the Transit panel and the Explorer show it.": "Nazwa przystani, tak jak pokazują ją panel Transportu i Explorer."
+  },
+  "pt-BR": {
+    "Lies at": "Atracado em",
+    "Rename slip": "Renomear atracadouro",
+    "Sails to": "Navega para",
+    "Slip {number}": "Atracadouro {number}",
+    "The slip's name, as the Transit panel and the Explorer show it.": "O nome do atracadouro, como o painel Transporte e o Explorer o mostram."
+  },
+  "ru": {
+    "Lies at": "Стоит у",
+    "Rename slip": "Переименовать причал",
+    "Sails to": "Идёт к",
+    "Slip {number}": "Причал {number}",
+    "The slip's name, as the Transit panel and the Explorer show it.": "Название причала, как его показывают панель «Транспорт» и Explorer."
+  },
+  "tr": {
+    "Lies at": "Bulunduğu iskele",
+    "Rename slip": "İskeleyi yeniden adlandır",
+    "Sails to": "Gittiği iskele",
+    "Slip {number}": "İskele {number}",
+    "The slip's name, as the Transit panel and the Explorer show it.": "İskelenin adı, Ulaşım paneli ve Explorer'da görüldüğü gibi."
+  },
+  "zh-Hans": {
+    "Lies at": "停靠于",
+    "Rename slip": "重命名码头",
+    "Sails to": "驶往",
+    "Slip {number}": "码头 {number}",
+    "The slip's name, as the Transit panel and the Explorer show it.": "码头的名称，与交通面板和Explorer中显示的一致。"
+  }
+}

@@ -36,8 +36,8 @@ use crate::graphics::GrassReach;
 /// Blades a tuft has and quads along each, by bucket (kind × 2, near
 /// then far). Must match `tuft_shape` in grass.wgsl.
 const SHAPES: [(u32, u32); BUCKETS] = [
-    (8, 4),
-    (5, 2),
+    (10, 3),
+    (4, 2),
     (6, 4),
     (4, 2),
     (4, 4),

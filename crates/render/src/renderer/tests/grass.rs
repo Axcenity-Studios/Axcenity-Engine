@@ -459,13 +459,14 @@ fn grass_under_what_stands_in_it_is_pressed_over() {
     );
 }
 
-/// Paul's Overgrown Street feedback (2026-12-07): with the world wet,
-/// black spots lay at the foot of the grass. They were its thatch, the dark
-/// litter mat at each tuft's foot, darker still wet, on the shining wet
-/// ground. On pale ground the thatch shows as dark patches dry; wet, it
-/// soaks into the ground and the ground shows as where no grass grows.
+/// Paul's new project (2026-12-29): each tuft of the Lowland Forest's
+/// grass stood on a flat brown sheet. It was the tuft's thatch, a mat of
+/// litter as wide as the tufts were apart, lying flat at its foot (and
+/// before that, 2026-12-07, black spots on wet ground). Grass has none now:
+/// on pale ground, dry or wet, only the blades darken it, so few pixels
+/// are much darker than the bare ground.
 #[test]
-fn wet_ground_soaks_the_thatch_away() {
+fn grass_lays_no_dark_mat_on_pale_ground() {
     let Some((device, queue)) = test_device() else {
         eprintln!("skipped: no graphics adapter on this machine");
         return;
@@ -500,7 +501,7 @@ fn wet_ground_soaks_the_thatch_away() {
     let mut sums = |list: &DrawList| -> Vec<u32> {
         renderer.render(list).unwrap();
         renderer.render(list).unwrap();
-        // The near half of the frame, where each thatch is several pixels.
+        // The near half of the frame, where a mat would be several pixels.
         let pixels = renderer.read_pixels();
         pixels[(size.0 * size.1 / 2 * 4) as usize..]
             .chunks(4)
@@ -520,11 +521,10 @@ fn wet_ground_soaks_the_thatch_away() {
     let wet = sums(&meadow(true, 1.0));
     let (dry_dark, wet_dark) = (dark(&dry, &dry_bare), dark(&wet, &wet_bare));
     eprintln!("dark: dry {dry_dark}, wet {wet_dark}");
-    assert!(dry_dark > 0.2, "dry, the thatch is a dark mat: {dry_dark}");
-    assert!(
-        wet_dark < dry_dark * 0.6,
-        "wet, it soaks away: {wet_dark} vs {dry_dark} dry"
-    );
+    // With the thatch, dry, 0.54 of the near half was that dark; without
+    // it 0.25, the blades' own shade.
+    assert!(dry_dark < 0.4, "dry, no dark mat: {dry_dark}");
+    assert!(wet_dark < 0.4, "wet, no black spots: {wet_dark}");
 }
 
 /// Paul's showcase review (2026-12-14): the grass didn't change colour

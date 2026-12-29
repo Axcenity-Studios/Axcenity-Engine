@@ -784,3 +784,65 @@ fn door_or_roof_in_search_opens_its_floor_plan_step_with_no_plan_yet() {
         assert_eq!(app.viewport.plan.tool, tool, "{query}: still picked");
     }
 }
+
+/// The words a new person types for six first jobs find the tool for it
+/// first (fresh-eyes check 2026-12-29: "evening", "sunset" and "time of
+/// day" found nothing, "road" listed 43 crack decals before Road, "house"
+/// a panel, "lighting" the light themes).
+#[test]
+fn first_jobs_in_plain_words_find_their_tool_first() {
+    let mut app = EditorApp::new(Some(&example("part")));
+    let ctx = theme::test_context();
+    frame(
+        &mut app,
+        &ctx,
+        vec![key(egui::Key::K, egui::Modifiers::COMMAND)],
+    );
+    frame(&mut app, &ctx, Vec::new());
+    for (query, wanted) in [
+        ("house", "Insert Floor Plan"),
+        ("road", "Road"),
+        ("street", "Street"),
+        ("train line", "Train line"),
+        ("landscape", "Show Terrain Panel"),
+        ("hill", "Show Terrain Panel"),
+        ("npc", "Insert Character"),
+        ("evening", "Evening"),
+        ("sunset", "Time of Day and Weather"),
+        ("time of day", "Time of Day and Weather"),
+        ("lighting", "Lighting"),
+    ] {
+        let entries = app.search.entries();
+        let hits = crate::command_palette::rank(&entries, query, None, &[]);
+        let top: Vec<&str> = hits
+            .iter()
+            .take(2)
+            .map(|&(bucket, index)| entries[bucket][index].title.as_str())
+            .collect();
+        assert!(top.contains(&wanted), "{query}: {top:?}");
+    }
+}
+
+/// Searching the time of day selects nothing and shows Properties, where
+/// the scene's settings are; an environment preset applies.
+#[test]
+fn the_time_of_day_and_evening_run_from_search() {
+    let folder = copy_of_example("cutscene", "time-of-day-search");
+    let mut app = EditorApp::new(Some(&folder));
+    let ctx = theme::test_context();
+    let lighting = app.world.lighting();
+    app.select_from_viewport(Some(lighting));
+    if app.layout.is_open(Pane::Properties) {
+        app.layout.toggle(Pane::Properties);
+    }
+    app.run_command(&ctx, super::command_palette::Command::SceneSettings);
+    assert_eq!(app.selected, None);
+    assert!(app.layout.is_open(Pane::Properties));
+    let before = app.history.undo_labels().len();
+    app.run_command(
+        &ctx,
+        super::command_palette::Command::EnvironmentPreset("Evening"),
+    );
+    assert_eq!(app.history.undo_labels().len(), before + 1, "one undo step");
+    let _ = std::fs::remove_dir_all(&folder);
+}

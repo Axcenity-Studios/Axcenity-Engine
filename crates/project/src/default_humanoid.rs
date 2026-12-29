@@ -53,7 +53,7 @@ pub const HUMANOID_SOCKETS: [(&str, &str); 7] = [
     ("RightFootSocket", "RightFoot"),
 ];
 
-/// Its 99 starter animations (`HumanoidAnimations.glb`): the 84 takes of
+/// Its 100 starter animations (`HumanoidAnimations.glb`): the 84 takes of
 /// Quaternius's Universal Animation Library (CC0), baked onto this
 /// skeleton (`assets/characters/human/mocap.py`), its walk and jog again
 /// with root motion, a natural jump, fall and landing made from its own
@@ -61,7 +61,8 @@ pub const HUMANOID_SOCKETS: [(&str, &str); 7] = [
 /// jog and crouched walk played backward (`walk_back.py`, 2026-12-26),
 /// the stops from a jog (`jog_stop.py`), a vault at a run (`vault.py`,
 /// 2026-12-29), a roll out of a high landing (`land_roll.py`) and hanging
-/// from a ledge and going along it (`hang.py`). `assets/characters/human/README.md` lists every step.
+/// from a ledge, going along it (`hang.py`) and pulling up from it
+/// (`pull_up.py`). `assets/characters/human/README.md` lists every step.
 pub static DEFAULT_HUMANOID_ANIMATIONS: &[u8] =
     include_bytes!("../../../assets/characters/human/HumanoidAnimations.glb");
 
@@ -136,7 +137,7 @@ const STUDS: f64 = axcenity_core::units::UNITS_PER_METRE;
 /// every other take of the file, so each can be played by name. A state
 /// whose take doesn't loop says where it goes when the take has played
 /// ([`End`]).
-const STATES: [State; 97] = {
+const STATES: [State; 98] = {
     use End::*;
     const fn s(name: &'static str, take: &'static str, speed: f64, end: End) -> State {
         State {
@@ -178,6 +179,9 @@ const STATES: [State; 97] = {
         s("Hang", "Hang", 1.0, Loops),
         s("ShimmyLeft", "ShimmyLeft", 1.0, Loops),
         s("ShimmyRight", "ShimmyRight", 1.0, Loops),
+        // Pulling up from a hang onto the top (`PullUpSpeed`): scrubbed by
+        // how far the controller has risen (`pull_up.py`, 2026-12-29).
+        s("PullUp", "PullUp", 1.0, ReturnsToIdle),
         s("Sit", "Sit", 1.0, Loops),
         s("Crouch", "Crouch", 1.0, Loops),
         s("CrouchWalk", "CrouchWalk", 1.0, Loops),
@@ -721,7 +725,7 @@ mod tests {
         );
         // Every take of the file can be played by a state, but the
         // versions with root motion (clips of a creator's own).
-        assert_eq!(takes.len(), 99);
+        assert_eq!(takes.len(), 100);
         let played: std::collections::BTreeSet<&str> =
             STATES.iter().map(|state| state.take).collect();
         let unplayed: Vec<&str> = takes
@@ -1132,6 +1136,7 @@ mod tests {
             "Hang",
             "ShimmyLeft",
             "ShimmyRight",
+            "PullUp",
         ] {
             let take = takes.iter().find(|take| take.name == name).unwrap();
             let bound = take.bind(rig);

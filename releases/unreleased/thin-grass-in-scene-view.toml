@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "editor"
+title = "Remove or thin grass by right-clicking it in the Scene View"
+details = "Right-click grass on a terrain in the Scene View and pick Remove grass here or Thin grass here: the grass under the brush goes, and the Grass brush stays in its new Thin mode so you can drag over more. Thin leaves the share you set, and Shift brings grass back. This now reaches the grass a ground layer or biome grows everywhere, which the Grass brush couldn't erase before, and Shift with the paint brush takes it away too. Hosts and players need this version to play together (network protocol 49)."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

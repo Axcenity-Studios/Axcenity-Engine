@@ -49,6 +49,7 @@ mod presets;
 #[cfg(test)]
 mod splash_tests;
 mod splashes;
+mod wakes;
 mod touches;
 #[cfg(test)]
 mod wheel_tests;
@@ -469,6 +470,7 @@ impl Particles {
     pub fn is_active(&self, world: &World) -> bool {
         self.count() > 0
             || self.splashes.ring_count() > 0
+            || self.splashes.wake_count() > 0
             || self.touches.is_active()
             || emitters(world).any(|(_, instance)| Settings::read(instance).enabled)
             || self.weather.is_active(world)
@@ -785,6 +787,7 @@ impl Particles {
     pub fn draw(&self, list: &mut DrawList, world: &World, assets: &Assets) {
         list.sprites.extend(self.sprites(world, assets));
         list.water_ripples.extend(self.splashes.ripples());
+        list.water_wakes.extend(self.splashes.wakes());
         list.plant_touches.extend(self.touches.touches());
         for (&id, state) in &self.emitters {
             let (Some(gpu), Some(instance)) = (&state.gpu, world.get(id)) else {
