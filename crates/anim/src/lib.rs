@@ -64,6 +64,7 @@ mod face_world;
 mod feet;
 mod floor;
 mod hands;
+mod hang_legs;
 pub mod files;
 pub mod garment_cloth;
 pub mod garment_layers;
