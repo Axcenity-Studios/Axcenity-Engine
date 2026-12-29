@@ -367,10 +367,12 @@ impl ScenePipeline {
         // The depth of a point straight ahead at the end of reach: what
         // is further never hides the panel.
         let reach = view_proj * (eye + ahead.normalize_or_zero() * panel.within_reach).extend(1.0);
+        // (Reversed depth: past it is less; with no such point, the near
+        // plane's 1, so nothing hides the panel.)
         let reach = if reach.w > 1e-6 {
             reach.z / reach.w
         } else {
-            0.0
+            1.0
         };
         let scene = self.frame_targets.size;
         let half = Vec3::new(panel.size[0] * 0.5, panel.size[1] * 0.5, 0.0);

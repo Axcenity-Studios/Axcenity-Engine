@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "terrain"
+title = "Ground under a deleted or moved road goes back to the land"
+details = "Deleting a road, or dragging its points somewhere else, now smooths the ground the road had levelled back into the land on either side and takes its paint off, in the same undo step. Ground that another road still levels is left as it is."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

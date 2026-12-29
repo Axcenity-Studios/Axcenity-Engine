@@ -257,6 +257,9 @@ pub const DESCRIBED_SYSTEM_METHODS: &[(ClassName, &str)] = &[
     (ClassName::PlanOpening, "Toggle"),
     (ClassName::PlanOpening, "Lock"),
     (ClassName::PlanOpening, "Unlock"),
+    (ClassName::Fighter, "Attack"),
+    (ClassName::Fighter, "HeavyAttack"),
+    (ClassName::Fighter, "Block"),
 ];
 
 /// Instance properties the API definitions describe that game systems

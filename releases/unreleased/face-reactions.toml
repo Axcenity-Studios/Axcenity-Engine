@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "animation"
+title = "Faces react in play: effort, heavy breathing, winces on hard landings and hits (FaceControls Reactions)"
+details = "A FaceControls' new Reactions makes the face answer what the character does: it strains while sprinting or climbing, gets out of breath the longer it runs and pants for a while after it stops, with the chest breathing faster, and winces when it lands from high up or takes a hit. Expressions your scripts set still win. It's off unless you turn it on."
+features = ["animation.facial"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

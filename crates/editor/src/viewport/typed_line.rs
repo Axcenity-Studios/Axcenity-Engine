@@ -12,6 +12,8 @@
 //!   `3.5m`, `12ft 6in` and `2*4` work too. `12<90` is 12 long at 90° to
 //!   the line before (at a corner) or to the plan's X axis (for a first
 //!   line), turned towards the mouse's side.
+//! - **Tab.** Tab goes from the length on to the angle ([`take_tab`]),
+//!   Shift+Tab back.
 //! - **What it shows.** [`label`] is the ghost line's length and its angle
 //!   to the line before (or the X axis), or what's being typed.
 //!
@@ -65,6 +67,26 @@ pub fn take_typing(ui: &egui::Ui, typed: &mut String) {
             }
             _ => true,
         })
+    });
+}
+
+/// Tab and Shift+Tab while a line's length is typed (shared tool rule 8:
+/// Tab moves to the next value, length then angle): Tab goes on to its
+/// angle (`12` becomes `12<`, so what's typed next is the angle),
+/// Shift+Tab goes back to its length, forgetting the angle. Nothing is
+/// taken before a length is typed, so Tab means nothing else then.
+pub fn take_tab(ui: &egui::Ui, typed: &mut String) {
+    if typed.is_empty() {
+        return;
+    }
+    ui.input_mut(|input| {
+        if input.consume_key(egui::Modifiers::SHIFT, egui::Key::Tab) {
+            if let Some(at) = typed.find('<') {
+                typed.truncate(at);
+            }
+        } else if input.consume_key(egui::Modifiers::NONE, egui::Key::Tab) && !typed.contains('<') {
+            typed.push('<');
+        }
     });
 }
 

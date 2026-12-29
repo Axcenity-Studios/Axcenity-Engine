@@ -21,7 +21,10 @@ pub fn is_length(class: ClassName, name: &str) -> bool {
         // Floor plans.
         "WallHeight" | "WallThickness" | "FloorThickness" | "Sill" | "Rise" | "StepHeight"
         | "LandingDepth" | "Nosing" | "RailingHeight" | "Overhang" => true,
-        "Start" | "End" => matches!(class, C::PlanWall | C::PlanStair | C::PlanRailing),
+        "Start" | "End" => matches!(
+            class,
+            C::PlanWall | C::PlanStair | C::PlanRailing | C::PlanFence
+        ),
         "Point" | "LabelOffset" => class == C::PlanRoom,
         "Height" | "Width" => matches!(
             class,
@@ -30,6 +33,7 @@ pub fn is_length(class: ClassName, name: &str) -> bool {
                 | C::PlanOpening
                 | C::PlanStair
                 | C::PlanRailing
+                | C::PlanFence
                 | C::RectLight
                 | C::TerrainPath
         ),

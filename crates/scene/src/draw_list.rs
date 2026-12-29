@@ -33,7 +33,7 @@ mod lights;
 mod materials;
 
 use lights::*;
-pub use lights::{LightMarker, MarkerKind, Mount, light_markers, mount_of};
+pub use lights::{LightMarker, MarkerKind, Mount, keeps_its_place, light_markers, mount_of};
 use materials::*;
 pub(crate) use materials::{image_texture, srgb, texture};
 
@@ -488,13 +488,15 @@ fn fixture_glow(world: &World, instance: &Instance) -> Option<[f32; 3]> {
         let Some(light) = world.get(*child_id) else {
             continue;
         };
-        if !light.class().is_light() {
+        // One that keeps its own place on the part (a headlight on a
+        // car's body) doesn't light the whole part up.
+        if !light.class().is_light() || lights::keeps_its_place(light) {
             continue;
         }
         if light.property("Enabled").and_then(Value::as_bool) != Some(true) {
             continue;
         }
-        let Some(color) = light.property("Color").and_then(Value::as_color3) else {
+        let Some(color) = axcenity_core::photometry::lamp_color(light) else {
             continue;
         };
         let brightness = axcenity_core::photometry::lamp_brightness(
@@ -904,7 +906,8 @@ fn mesh_part_draw_items(
             uv_tile: 0.0,
             casts_shadow: casts_shadow(instance),
             id: draw_id(id),
-            cull_distance: 0.0,
+            // (A finish's relief: near only, `Model::drawn_within`.)
+            cull_distance: model.drawn_within,
             skin: skin.clone(),
             sway: match &variant {
                 Some(_) => sway,

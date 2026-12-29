@@ -66,6 +66,12 @@ pub(crate) fn sun_and_sky_through(
     let moon = -sun;
     // Its own strength, or SunIlluminance's in physical light units.
     let sun_intensity = axcenity_core::photometry::sun_light(lighting) as f32;
+    let sunset_tint = atmosphere.and_then(|atmosphere| {
+        atmosphere
+            .property("SunsetTint")
+            .and_then(Value::as_color3)
+            .map(|color| linear([color.r, color.g, color.b]))
+    });
     let atmosphere = atmosphere.map(|atmosphere| Atmosphere {
         sun_direction: sun,
         moon_direction: moon,
@@ -92,9 +98,17 @@ pub(crate) fn sun_and_sky_through(
             intensity,
         };
     };
-    // Through the air: redder and dimmer the lower it is. The color stays
-    // within sRGB's range and the intensity takes the rest.
-    let light = linear(color) * atmosphere.sunlight(direction);
+    // Through the air: redder and dimmer the lower it is, and tinted by the
+    // Atmosphere's SunsetTint as it sets (none from 30° up, all of it by
+    // 6°: `SUNSET_TINT_FROM`, `SUNSET_TINT_WHOLE`). The color stays within
+    // sRGB's range and the intensity takes the rest.
+    let mut light = linear(color) * atmosphere.sunlight(direction);
+    if sun.y >= 0.0
+        && let Some(tint) = sunset_tint
+    {
+        let setting = 1.0 - smoothstep(SUNSET_TINT_WHOLE, SUNSET_TINT_FROM, direction.y);
+        light *= Vec3::ONE.lerp(tint.max(Vec3::ZERO), setting);
+    }
     let strongest = light.max_element();
     if strongest <= 0.0 {
         return Sun {
@@ -109,6 +123,11 @@ pub(crate) fn sun_and_sky_through(
         intensity: intensity * strongest,
     }
 }
+
+/// How high the sun stands (the sine of its height) where an Atmosphere's
+/// SunsetTint starts to tint its light (30°), and where it's whole (6°).
+const SUNSET_TINT_FROM: f32 = 0.5;
+const SUNSET_TINT_WHOLE: f32 = 0.1;
 
 /// The Lighting's first Atmosphere.
 pub(crate) fn atmosphere_instance<'a>(
@@ -145,6 +164,7 @@ fn air_of(atmosphere: &Instance) -> Atmosphere {
         haze: number_of("Haze", 0.0, 10.0) as f32,
         aerial_perspective: number_of("AerialPerspective", 0.5, 10.0) as f32,
         night_glow: night_glow_of(atmosphere),
+        sunset_warmth: number_of("SunsetWarmth", 1.0, 2.0) as f32,
         ..Default::default()
     }
 }
@@ -297,5 +317,49 @@ mod tests {
         assert!((air.density - 2.0).abs() < 1e-6);
         assert_eq!((air.altitude, air.glare, air.haze), (0.5, 3.0, 10.0));
         assert!(air.tint[0] > 1.5, "white is brighter than the default grey");
+    }
+
+    #[test]
+    fn sunset_warmth_and_tint_change_a_setting_suns_color_and_not_noons() {
+        let mut world = World::new();
+        let atmosphere = add_atmosphere(&mut world);
+        let lighting = world.lighting();
+        world
+            .set_property(lighting, "GeographicLatitude", Value::Number(40.0))
+            .unwrap();
+        let colors = |world: &World| {
+            let mut world = world.clone();
+            set_clock(&mut world, 12.0);
+            let noon = sun_of(&world).0;
+            set_clock(&mut world, 17.6);
+            let (dusk, sky) = sun_of(&world);
+            (noon, dusk, sky)
+        };
+        let (noon, dusk, _) = colors(&world);
+        world
+            .set_property(atmosphere, "SunsetWarmth", Value::Number(2.0))
+            .unwrap();
+        let (_, deeper, sky) = colors(&world);
+        assert_eq!(sky.atmosphere.unwrap().sunset_warmth, 2.0);
+        let redness = |sun: &Sun| sun.color[0] / sun.color[2].max(1e-3);
+        assert!(redness(&deeper) > redness(&dusk), "{deeper:?} vs {dusk:?}");
+        // A pink tint at dusk, none at noon.
+        world
+            .set_property(atmosphere, "SunsetWarmth", Value::Number(1.0))
+            .unwrap();
+        world
+            .set_property(
+                atmosphere,
+                "SunsetTint",
+                Value::Color3(Color3::new(1.0, 0.6, 0.8)),
+            )
+            .unwrap();
+        let (tinted_noon, tinted_dusk, _) = colors(&world);
+        assert_eq!(tinted_noon.color, noon.color);
+        let blue_over_green = |sun: &Sun| sun.color[2] / sun.color[1].max(1e-3);
+        assert!(
+            blue_over_green(&tinted_dusk) > blue_over_green(&dusk),
+            "{tinted_dusk:?}"
+        );
     }
 }

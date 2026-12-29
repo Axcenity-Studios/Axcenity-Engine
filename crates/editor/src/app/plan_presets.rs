@@ -209,11 +209,12 @@ fn style_names(class: ClassName) -> Vec<&'static str> {
 }
 
 /// The classes a style sets.
-const STYLE_CLASSES: [ClassName; 4] = [
+const STYLE_CLASSES: [ClassName; 5] = [
     ClassName::FloorPlan,
     ClassName::PlanRoof,
     ClassName::PlanOpening,
     ClassName::PlanRoom,
+    ClassName::PlanPorch,
 ];
 
 /// Whether `id` is a window.
@@ -554,8 +555,12 @@ pub(super) fn saved_presets_row(
     if presets.is_empty() && for_new {
         ui.label(
             egui::RichText::new(format!(
-                "Select a {} and use Save as Preset to keep your own here.",
-                kind.name().to_lowercase()
+                "Select {} and use Save as Preset to keep your own here.",
+                match kind {
+                    // Stairs are many, not "a stairs".
+                    SavedKind::Stairs => "stairs".to_owned(),
+                    _ => format!("a {}", kind.name().to_lowercase()),
+                }
             ))
             .color(weak),
         );
