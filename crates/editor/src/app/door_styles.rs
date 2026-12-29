@@ -13,7 +13,7 @@ const PICTURE: egui::Vec2 = vec2(44.0, 44.0);
 const CARD_WIDTH: f32 = 64.0;
 
 /// A style card's pick: glass, or a style for a leaf without it.
-#[derive(Clone, Copy, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) enum Pick {
     Glass,
     Style(DoorStyle),
@@ -101,7 +101,7 @@ fn pick_of(opening: &Opening) -> Pick {
     }
 }
 
-fn tip(pick: Pick) -> &'static str {
+pub(super) fn tip(pick: Pick) -> &'static str {
     match pick {
         Pick::Glass => {
             "Glass in a frame, as a French door: Panes Across and Panes Up split it into panes."
@@ -110,7 +110,7 @@ fn tip(pick: Pick) -> &'static str {
     }
 }
 
-fn item(name: &str) -> Value {
+pub(super) fn item(name: &str) -> Value {
     Value::EnumItem(axcenity_core::EnumItem {
         enum_name: "PlanDoorStyle".to_owned(),
         item: name.to_owned(),
@@ -129,14 +129,16 @@ pub(super) fn style_button(ui: &mut egui::Ui, on: bool, pick: Pick) -> egui::Res
 }
 
 /// A leaf drawn `pick`'s way in a piece of wall filling `rect`.
-fn draw_style(painter: &Painter, rect: Rect, pick: Pick) {
+pub(super) fn draw_style(painter: &Painter, rect: Rect, pick: Pick) {
     use super::option_pictures::{
         BRASS, TRIM, WALL, WOOD, WOOD_DARK, WOOD_LIGHT, block, glass_rect,
     };
     painter.rect_filled(rect.shrink(1.0), 3.0, WALL);
+    // A quarter of its height each side (11 on a 44-point card).
+    let half = rect.height() * 0.25;
     let leaf = Rect::from_min_max(
-        pos2(rect.center().x - 11.0, rect.min.y + 5.0),
-        pos2(rect.center().x + 11.0, rect.max.y - 1.0),
+        pos2(rect.center().x - half, rect.min.y + 5.0),
+        pos2(rect.center().x + half, rect.max.y - 1.0),
     );
     painter.rect_filled(leaf.expand(1.5), 0.0, TRIM);
     block(painter, leaf, WOOD);

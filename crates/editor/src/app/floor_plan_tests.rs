@@ -1374,3 +1374,43 @@ fn gutters_by_hand_start_from_the_roofs_and_the_tools_hang_take_off_and_move_the
     };
     assert_eq!(back, was);
 }
+
+#[test]
+fn new_doors_and_windows_take_the_look_picked_in_the_place_panel() {
+    use axcenity_procedural::floor_plan::{DoorStyle, Grille};
+    let mut app = EditorApp::new(None);
+    let plan = inserted(&mut app, Insertable::FloorPlan, None);
+    square(&mut app, plan);
+    let walls = children_of(&app, plan, ClassName::PlanWall);
+    app.new_looks.door = Some(super::door_styles::Pick::Style(DoorStyle::Craftsman));
+    app.new_looks.grille = Some(Grille::Prairie);
+    let add = |app: &mut EditorApp, wall, kind| {
+        app.plan_action(PlanAction::AddOpening {
+            plan,
+            wall,
+            kind,
+            offset: 10.0,
+        });
+        app.history.seal();
+        let id = app.selected.unwrap();
+        Plan::of(&app.world, plan)
+            .unwrap()
+            .openings
+            .into_iter()
+            .find(|o| o.id == id)
+            .unwrap()
+    };
+    // A glazed preset made as the style picked.
+    app.viewport
+        .plan
+        .pick_preset(OpeningKind::Door, preset_index("Glazed Door"));
+    let door = add(&mut app, walls[0], OpeningKind::Door);
+    assert_eq!(door.door_style, DoorStyle::Craftsman);
+    assert!(!door.glazed);
+    let window = add(&mut app, walls[1], OpeningKind::Window);
+    assert_eq!(window.grille, Grille::Prairie);
+    // None picked: the preset's own look.
+    app.new_looks = Default::default();
+    let door = add(&mut app, walls[2], OpeningKind::Door);
+    assert!(door.glazed, "the Glazed Door preset's own glass");
+}

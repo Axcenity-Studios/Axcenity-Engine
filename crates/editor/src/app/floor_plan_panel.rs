@@ -398,6 +398,7 @@ impl EditorApp {
     ) {
         let styles = (step == Step::Finishes).then(|| self.style_menu_state(ui.ctx(), plan));
         let input = &mut self.viewport.plan;
+        let mut picked = None;
         ui.horizontal(|ui| {
             let (select, tools) = step.tools().split_at(1);
             let mut tool_card = |ui: &mut egui::Ui, tool: PlanTool| {
@@ -407,6 +408,7 @@ impl EditorApp {
                 {
                     input.stop();
                     input.tool = tool;
+                    picked = Some(tool);
                 }
             };
             // Select, then what the step adds, then its drawing tools.
@@ -451,6 +453,18 @@ impl EditorApp {
                 tool_card(ui, tool);
             }
         });
+        if let Some(tool) = picked {
+            self.show_pieces_for(tool);
+        }
+    }
+
+    /// A Floor Plan tool picked from the panel: one with pieces to pick
+    /// (Door, Window, Stairs...) shows them in the Place panel, where
+    /// their styles are; a drawing tool (Wall, Room) leaves it be.
+    pub(in crate::app) fn show_pieces_for(&mut self, tool: PlanTool) {
+        if let Some(section) = super::place_building::section_of(tool) {
+            self.open_place(Some(super::place_browser::Shelf::Section(section)));
+        }
     }
 
     /// One step's title, its options and the line on what to do next.
