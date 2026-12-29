@@ -3601,6 +3601,10 @@ declare extern type VehicleSeat extends Instance with
 	BodyRoll: number
 	--- Units a second squared the brakes slow the car when Throttle is against the way it rolls (S while going forward); once it has all but stopped, it reverses. 0: Throttle pushes back instead.
 	BrakeStrength: number
+	--- A part in the cabin that turns as the car steers, as a steering wheel does: physics turns it round its own Z axis (point Z along the column, toward the driver) from where it was when the car started moving. Leave it unwelded and Anchored, as a VehicleWheel's WheelPart is. None for none.
+	SteeringWheel: Instance?
+	--- How many times as far the SteeringWheel turns as the steering wheels do: about 14 in a car, so it turns about one and a quarter times each way at a SteerAngle of 30.
+	SteeringRatio: number
 	--- Read-only: units a second the car rolls forward (negative backward), written by physics every frame.
 	Speed: number
 	--- Read-only: the gear it's in, -1 reverse, 0 none, 1 and up forward (1 or -1 without Gears).
@@ -6404,6 +6408,8 @@ declare extern type AnimationTrack extends Instance with
 	WeightCurrent: number
 	--- The weight it's fading to (read-only; use AdjustWeight).
 	WeightTarget: number
+	--- How much it moves the hips and legs, from 0 to 1, times its weight. 1 (the default) moves the whole body; 0 moves only the spine and up, so the legs keep walking under a punch or a wave.
+	LowerBodyWeight: number
 	--- The Animation it was loaded from (read-only).
 	Animation: Animation
 	--- Fires when the track has stopped: after Stop's fade, or at the end of a clip that doesn't loop.
@@ -9071,6 +9077,8 @@ declare extern type TerrainPath extends Instance with
 	PlatformAt: number
 	--- With `Platforms` set: the name on the station's boards, white on dark blue, two to a platform. Empty by default, for no boards.
 	StationName: string
+	--- With `Platforms` set: what kind of station (Enum.TerrainPathStationStyle). `Surface` (the default) is a main-line station as `Platforms` says. `Underground` and `Elevated` are a metro's: platforms 5 m deep and 1.04 m over the rails' tops, level with a metro car's floor, with a granite edge whose lights glow, a dark tactile strip and a hexagon tiled floor, and no ramps. `Underground` puts them under a coffered concrete vault lit from below along the platforms' backs, with escalators rising from one end and tunnels at both; `Elevated` gives them a canopy instead, for a railway raised on a viaduct (its `Bridge`).
+	StationStyle: any
 	[string]: any
 	--- Applies this TerrainPath to every Terrain in the World, as its Apply to Terrain button does: flattens the ground along its Spline, paints its Layer and ShoulderLayer and clears scatter. Returns whether anything changed. Edits from server Scripts reach every player.
 	function Apply(self): boolean
@@ -9354,6 +9362,10 @@ declare extern type PlanOpening extends Instance with
 	PanesUp: number
 	--- How a door's leaves are made when they aren't Glazed: Shaker (flat panels in a plain frame, the default), Slab (one flush slab), TwoPanel, FourPanel or SixPanel (raised panels with bevelled edges), Craftsman (panes of glass over a dentil shelf and tall flat panels), Plank (boards ledged and braced inside) or Dutch (split across over its handle, glass in its top half and a shelf on its bottom half).
 	DoorStyle: any
+	--- How a window's or a door's glass is divided: Grid (PanesAcross by PanesUp panes with wooden bars, the default), Prairie (a narrow margin of panes round one large pane), Diamond (wooden bars crossing in diamonds), Leaded (small clear diamonds held in lead) or Stained (coloured glass held in lead, in its StainedPattern). Diamond and Leaded take PanesAcross and PanesUp as the diamonds across and up when either is over 1.
+	Grille: any
+	--- A Stained grille's pattern: Border (ruby and blue strips with amber corners round pale glass), Lozenge (an amber diamond ringed in ruby among pale diamonds, blue at the edges) or Sunrise (a gold half sun at its foot, its rays fanning out to a blue sky).
+	StainedPattern: any
 	--- Which side a single door leaf or casement sash hangs on, seen from outside (the side it opens away from): Left or Right.
 	Hinge: any
 	--- Degrees a hinged door's leaves stand open, swung into the room, while it's shut (ajar): from 0 to 120. IsOpen swings them to SwingAngle. A casement or awning window's sashes stand open this far, swung out (up to 90).
@@ -9782,6 +9794,23 @@ declare extern type PlanChimney extends Instance with
 	Cap: boolean
 	--- A model drawn as the part above the roof in place of its own stack (its flashing is still made). Empty for none.
 	Model: string
+	[string]: any
+end
+
+--- Inside a FloorPlan: a fixture on the outside of its Wall, Offset along it: an electric meter, a hose tap, a dryer vent or an air conditioner's outdoor unit (Kind), each built at its real size, its middle Height over the ground (0: its kind's own). Its parts are made again on every device whenever the plan changes and are never saved.
+declare extern type PlanFixture extends Instance with
+	--- The PlanWall it's on, on the outside (on the side away from the room it closes), past the wall's cladding.
+	Wall: Instance?
+	--- What it is (`PlanFixtureKind`): ElectricMeter (the default: a round glass meter on its grey socket box, with its conduit down into the ground), HoseTap (a brass frost-free tap with a red wheel), DryerVent (a louvred hood with three flaps) or AirConditioner (an outdoor unit on a concrete pad 30 cm out from the wall, its pipes running along the ground to the wall and in, with a disconnect box on the wall beside it).
+	Kind: any
+	--- Units along its wall from the wall's Start to its middle.
+	Offset: number
+	--- Units its middle stands over the ground under it; an AirConditioner's is where its pipes go into the wall. 0 (the default) for its kind's own: a meter 1.5 m up, a tap and a vent 45 cm, an air conditioner's pipes 60 cm. On a level above, over its floor.
+	Height: number
+	--- Its painted body: a meter's box, a vent's hood, an air conditioner's casing (light grey by default). A tap stays brass.
+	Color: Color
+	--- On the wall's other side (off by default).
+	Flip: boolean
 	[string]: any
 end
 
@@ -10343,6 +10372,8 @@ declare extern type Train extends Instance with
 	StopTime: number
 	--- Which way it sets off (Enum.TrainDirection): Forward toward the railway's last point, Backward toward its first. Its first car's cab always faces the last point.
 	Direction: any
+	--- What its cars are (Enum.TrainStock): Regional (the default), a diesel unit with two doors a side, or Metro, a 22.6 m metro car with three wide doors a side that slide into its walls.
+	Stock: any
 	--- The TerrainPath it runs on. Nil (the default) takes the railway nearest its Position.
 	Railway: Instance?
 	--- How many cars, 1 to 8: a cab at each end, the cars between without. 2 by default.
@@ -10356,7 +10387,7 @@ declare extern type Train extends Instance with
 	[string]: any
 end
 
---- A metro, train or bus line (transit lines): its name, colour and badge, what runs it and how often, and its stops, the TransitStops inside it in the order it calls at them. Its route runs along the railways joining one stop to the next; on a double track trains keep to their own track each way. In the editor, the Lines panel makes one: click its stations in the Scene view in order.
+--- A metro, train or bus line (transit lines): its name, colour and badge, what runs it and how often, and its stops, the TransitStops inside it in the order it calls at them. Its route runs along the railways joining one stop to the next; on a double track trains keep to their own track each way. It puts up its stations' signs: a pylon naming each station and the lines calling there, and an arrival board over each platform (lines sharing a station share one set). In the editor, the Lines panel makes one: click its stations in the Scene view in order.
 declare extern type TransitLine extends Instance with
 	--- The name its signs show and its announcements read, such as "Copper Line". Copper Line by default.
 	LineName: string
@@ -10583,6 +10614,7 @@ declare extern type InstanceLibrary with
 		& ((className: "PlanBeam") -> PlanBeam)
 		& ((className: "PlanSkylight") -> PlanSkylight)
 		& ((className: "PlanChimney") -> PlanChimney)
+		& ((className: "PlanFixture") -> PlanFixture)
 		& ((className: "PlanGutter") -> PlanGutter)
 		& ((className: "PlanDownspout") -> PlanDownspout)
 		& ((className: "PlanPorch") -> PlanPorch)

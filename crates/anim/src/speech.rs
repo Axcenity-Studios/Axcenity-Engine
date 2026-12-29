@@ -18,8 +18,10 @@
 //!   wide as the sound was said, ready to save as `*.lipsync.json`.
 //! - [`SpeechAccent`]: what the cues and the mood do to the brows and
 //!   head at a moment of the line.
+//! - [`AUTO_MOOD`]: a line said in the mood its words read in, phrase by
+//!   phrase ([`crate::line_mood`]).
 
-use axcenity_assets::{CueKind, LipSync, SpeechCue, VisemeKey};
+use axcenity_assets::{CueKind, LipSync, MoodKey, SpeechCue, VisemeKey};
 use axcenity_core::face::VISEMES;
 
 use crate::lip_sync::phoneme_viseme;
@@ -793,10 +795,24 @@ fn rises(prosody: &Prosody, end: f64) -> bool {
     12.0 * (late / early).log2() > 3.0
 }
 
+/// The mood that has a line said in the mood its words read in, phrase by
+/// phrase ([`crate::line_mood`]): the face follows what it says.
+pub const AUTO_MOOD: &str = "Auto";
+
+/// The mood of `clip` at `time`: its mood change then, or its mood.
+pub fn mood_at(clip: &LipSync, time: f64) -> &str {
+    clip.moods
+        .iter()
+        .rev()
+        .find(|key| key.time <= time)
+        .map_or(clip.mood.as_str(), |key| key.mood.as_str())
+}
+
 /// How a line is said, for [`speak`].
 #[derive(Clone, Debug, PartialEq)]
 pub struct SpeakOptions {
-    /// An expression the line is said in (`Happy`, `Angry`...), or empty.
+    /// An expression the line is said in (`Happy`, `Angry`...), empty for
+    /// none, or [`AUTO_MOOD`] for the mood its words read in.
     pub mood: String,
     /// How much the mood shows, 0 to 1.
     pub mood_weight: f32,
@@ -847,6 +863,11 @@ pub fn speak(text: &str, audio: Option<(&[f32], u32)>, options: &SpeakOptions) -
         None => typed,
     };
     let cues = speech_cues(&phrases, &timed, prosody.as_ref());
+    let (mood, moods) = if options.mood.trim().eq_ignore_ascii_case(AUTO_MOOD) {
+        read_moods(&phrases, &timed)
+    } else {
+        (options.mood.clone(), Vec::new())
+    };
     let end = timed.last().map_or(0.0, |last| last.end);
     let duration = duration_of_audio.unwrap_or(end + 0.15).max(end);
     let mut keys: Vec<VisemeKey> = Vec::new();
@@ -896,8 +917,9 @@ pub fn speak(text: &str, audio: Option<(&[f32], u32)>, options: &SpeakOptions) -
         duration,
         visemes: keys,
         text: text.trim().to_owned(),
-        mood: options.mood.clone(),
+        mood,
         mood_weight: options.mood_weight.clamp(0.0, 1.0),
+        moods,
         cues: cues
             .into_iter()
             .map(|mut cue| {
@@ -908,6 +930,42 @@ pub fn speak(text: &str, audio: Option<(&[f32], u32)>, options: &SpeakOptions) -
             .collect(),
         ..LipSync::default()
     }
+}
+
+/// The mood a line's words read in overall, and where it changes: a key
+/// at the start of each phrase whose mood differs from the one before
+/// (none when the line reads in one mood throughout).
+fn read_moods(phrases: &[Phrase], timed: &[TimedPhone]) -> (String, Vec<MoodKey>) {
+    let Some(line) = crate::line_mood::line_mood(phrases) else {
+        return (String::new(), Vec::new());
+    };
+    let mut keys: Vec<MoodKey> = Vec::new();
+    for (index, read) in crate::line_mood::phrase_moods(phrases)
+        .into_iter()
+        .enumerate()
+    {
+        let Some(start) = timed.iter().find(|phone| phone.phrase == index) else {
+            continue;
+        };
+        let (mood, weight) = read.map_or(("", 1.0), |read| (read.mood, read.strength));
+        let weight = (weight.clamp(0.0, 1.0) * 100.0).round() / 100.0;
+        if keys
+            .last()
+            .is_some_and(|last| last.mood == mood && (last.weight - weight).abs() < 0.2)
+        {
+            continue;
+        }
+        keys.push(MoodKey {
+            time: (start.start * 1000.0).round() / 1000.0,
+            mood: mood.to_owned(),
+            weight,
+        });
+    }
+    // One mood all through needs no changes.
+    if keys.iter().all(|key| key.mood == line.mood) && keys.len() <= 1 {
+        keys.clear();
+    }
+    (line.mood.to_owned(), keys)
 }
 
 /// How a script's typed line (`FaceControls:Say`) is named where a lip

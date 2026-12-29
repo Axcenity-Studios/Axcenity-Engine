@@ -1,0 +1,57 @@
+{
+  "de": {
+    "Lines the voice made, kept while this character is open: pick one to play it again.": "Zeilen, die die Stimme gesprochen hat, bleiben erhalten, solange diese Figur geöffnet ist: Wähle eine, um sie erneut abzuspielen.",
+    "Play this line again, in the expression it was said in": "Diese Zeile erneut abspielen, mit dem Ausdruck, in dem sie gesprochen wurde",
+    "described voice": "beschriebene Stimme"
+  },
+  "es": {
+    "Lines the voice made, kept while this character is open: pick one to play it again.": "Las frases que dijo la voz se guardan mientras este personaje esté abierto: elige una para volver a reproducirla.",
+    "Play this line again, in the expression it was said in": "Reproducir esta frase de nuevo, con la expresión con la que se dijo",
+    "described voice": "voz descrita"
+  },
+  "fr": {
+    "Lines the voice made, kept while this character is open: pick one to play it again.": "Les répliques dites par la voix sont gardées tant que ce personnage est ouvert : choisissez-en une pour la rejouer.",
+    "Play this line again, in the expression it was said in": "Rejouer cette réplique, avec l'expression dans laquelle elle a été dite",
+    "described voice": "voix décrite"
+  },
+  "it": {
+    "Lines the voice made, kept while this character is open: pick one to play it again.": "Le battute dette dalla voce restano finché questo personaggio è aperto: scegline una per riascoltarla.",
+    "Play this line again, in the expression it was said in": "Riproduci di nuovo questa battuta, con l'espressione in cui è stata detta",
+    "described voice": "voce descritta"
+  },
+  "ja": {
+    "Lines the voice made, kept while this character is open: pick one to play it again.": "ボイスが話したセリフは、このキャラクターを開いている間保持されます。選ぶともう一度再生します。",
+    "Play this line again, in the expression it was said in": "このセリフを、話したときの表情でもう一度再生",
+    "described voice": "説明したボイス"
+  },
+  "ko": {
+    "Lines the voice made, kept while this character is open: pick one to play it again.": "음성이 말한 대사는 이 캐릭터를 열어 두는 동안 보관됩니다. 하나를 고르면 다시 재생합니다.",
+    "Play this line again, in the expression it was said in": "이 대사를 말했을 때의 표정으로 다시 재생",
+    "described voice": "설명한 음성"
+  },
+  "pl": {
+    "Lines the voice made, kept while this character is open: pick one to play it again.": "Kwestie wypowiedziane przez głos są zachowane, dopóki ta postać jest otwarta: wybierz jedną, aby odtworzyć ją ponownie.",
+    "Play this line again, in the expression it was said in": "Odtwórz tę kwestię ponownie, z mimiką, z jaką została wypowiedziana",
+    "described voice": "opisany głos"
+  },
+  "pt-BR": {
+    "Lines the voice made, kept while this character is open: pick one to play it again.": "As falas que a voz disse ficam guardadas enquanto este personagem estiver aberto: escolha uma para tocá-la de novo.",
+    "Play this line again, in the expression it was said in": "Tocar esta fala de novo, com a expressão em que foi dita",
+    "described voice": "voz descrita"
+  },
+  "ru": {
+    "Lines the voice made, kept while this character is open: pick one to play it again.": "Реплики, сказанные голосом, хранятся, пока открыт этот персонаж: выберите одну, чтобы проиграть её снова.",
+    "Play this line again, in the expression it was said in": "Проиграть эту реплику снова, с выражением, с которым она была сказана",
+    "described voice": "описанный голос"
+  },
+  "tr": {
+    "Lines the voice made, kept while this character is open: pick one to play it again.": "Sesin söylediği replikler bu karakter açık kaldıkça saklanır: yeniden çalmak için birini seç.",
+    "Play this line again, in the expression it was said in": "Bu repliği, söylendiği ifadeyle yeniden çal",
+    "described voice": "tarif edilen ses"
+  },
+  "zh-Hans": {
+    "Lines the voice made, kept while this character is open: pick one to play it again.": "语音说过的台词会在此角色打开期间保留：选一条即可再次播放。",
+    "Play this line again, in the expression it was said in": "用说这句台词时的表情再次播放",
+    "described voice": "描述的语音"
+  }
+}

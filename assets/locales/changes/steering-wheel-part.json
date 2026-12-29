@@ -1,0 +1,46 @@
+{
+  "de": {
+    "Steering Ratio": "Lenkübersetzung",
+    "Steering Wheel": "Lenkrad"
+  },
+  "es": {
+    "Steering Ratio": "Relación de dirección",
+    "Steering Wheel": "Volante"
+  },
+  "fr": {
+    "Steering Ratio": "Démultiplication",
+    "Steering Wheel": "Volant"
+  },
+  "it": {
+    "Steering Ratio": "Rapporto di sterzo",
+    "Steering Wheel": "Volante"
+  },
+  "ja": {
+    "Steering Ratio": "ステアリングギア比",
+    "Steering Wheel": "ハンドル"
+  },
+  "ko": {
+    "Steering Ratio": "조향비",
+    "Steering Wheel": "핸들"
+  },
+  "pl": {
+    "Steering Ratio": "Przełożenie układu kierowniczego",
+    "Steering Wheel": "Kierownica"
+  },
+  "pt-BR": {
+    "Steering Ratio": "Relação de direção",
+    "Steering Wheel": "Volante"
+  },
+  "ru": {
+    "Steering Ratio": "Передаточное число рулевого управления",
+    "Steering Wheel": "Руль"
+  },
+  "tr": {
+    "Steering Ratio": "Direksiyon oranı",
+    "Steering Wheel": "Direksiyon"
+  },
+  "zh-Hans": {
+    "Steering Ratio": "转向比",
+    "Steering Wheel": "方向盘"
+  }
+}

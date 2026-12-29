@@ -253,6 +253,7 @@ impl EditorApp {
                 self.generate_frame();
             }
             action @ (PlanAction::AddOpening { .. }
+            | PlanAction::AddFixture { .. }
             | PlanAction::AddStair { .. }
             | PlanAction::AddColumn { .. }
             | PlanAction::AddSkylight { .. }
@@ -629,6 +630,30 @@ impl EditorApp {
                 kind.name(),
                 self.opening_properties(wall, kind, offset),
             ),
+            PlanAction::AddFixture { plan, wall, offset } => {
+                use axcenity_procedural::floor_plan::FixtureKind;
+                let kind = FixtureKind::ALL[self
+                    .viewport
+                    .plan
+                    .fixture_kind
+                    .min(FixtureKind::ALL.len() - 1)];
+                one(
+                    plan,
+                    ClassName::PlanFixture,
+                    super::wall_fixtures::kind_label(kind),
+                    vec![
+                        ("Wall", Value::Instance(Some(wall))),
+                        ("Offset", Value::Number(f64::from(tidy(offset)))),
+                        (
+                            "Kind",
+                            Value::EnumItem(axcenity_core::EnumItem {
+                                enum_name: "PlanFixtureKind".to_owned(),
+                                item: kind.name().to_owned(),
+                            }),
+                        ),
+                    ],
+                )
+            }
             PlanAction::AddStair { plan, start, end } => one(
                 plan,
                 ClassName::PlanStair,

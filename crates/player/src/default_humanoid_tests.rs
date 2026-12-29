@@ -1101,3 +1101,6 @@ fn turning_round_walks_round_without_stopping_or_backing_away() {
     }
     game.no_errors();
 }
+
+/// The review film of the character reactions (an ignored test).
+mod film;

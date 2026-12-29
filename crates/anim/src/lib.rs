@@ -74,6 +74,7 @@ pub mod inertialize;
 mod lean;
 mod pace;
 pub mod limb;
+pub mod line_mood;
 mod lip_sync;
 mod live_identity;
 mod look_around;

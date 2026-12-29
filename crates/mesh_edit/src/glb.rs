@@ -422,6 +422,8 @@ pub(crate) struct File {
     embedded_of: HashMap<u64, usize>,
     /// Some texture is placed with `KHR_texture_transform`.
     transforms: bool,
+    /// Some material has a clear coat (`KHR_materials_clearcoat`).
+    clear_coats: bool,
 }
 
 impl File {
@@ -640,6 +642,16 @@ impl File {
             }
             json["extras"] = Value::Object(extras);
         }
+        // A car's paint: a clear lacquer over its colour.
+        if let Some(coat) = material.clear_coat.filter(|coat| coat.strength > 0.0) {
+            json["extensions"] = json!({
+                "KHR_materials_clearcoat": {
+                    "clearcoatFactor": finite(coat.strength).clamp(0.0, 1.0),
+                    "clearcoatRoughnessFactor": finite(coat.roughness).clamp(0.0, 1.0),
+                }
+            });
+            self.clear_coats = true;
+        }
         // Sign sheeting, studs and reflectors shine back at headlights.
         if material.retroreflection > 0.0 {
             if !json["extras"].is_object() {
@@ -823,8 +835,15 @@ impl File {
             root["images"] = json!(self.images);
             root["textures"] = json!(self.textures);
         }
-        if self.transforms {
-            root["extensionsUsed"] = json!(["KHR_texture_transform"]);
+        let used: Vec<&str> = [
+            (self.transforms, "KHR_texture_transform"),
+            (self.clear_coats, "KHR_materials_clearcoat"),
+        ]
+        .into_iter()
+        .filter_map(|(used, name)| used.then_some(name))
+        .collect();
+        if !used.is_empty() {
+            root["extensionsUsed"] = json!(used);
         }
         if !skins.is_empty() {
             root["skins"] = json!(skins);

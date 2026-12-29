@@ -1905,10 +1905,23 @@ fn bark_of_another_look_starts_part_way_up_along_a_ragged_line() {
             })
             .collect()
     };
+    let area = |mesh: &mesher::TreeMesh| -> f32 {
+        mesh.indices
+            .chunks_exact(3)
+            .map(|t| {
+                let [a, b, c] = [0, 1, 2].map(|k| Vec3::from(mesh.positions[t[k] as usize]));
+                (b - a).cross(c - a).length() / 2.0
+            })
+            .sum()
+    };
     for (level, plain) in tree.levels.iter().zip(&one_bark.levels) {
-        assert_eq!(
-            level.base.triangles() + level.bark.triangles() + level.upper.triangles(),
-            plain.base.triangles() + plain.bark.triangles()
+        // The same bark, only cut where the line crosses a triangle.
+        let split = area(&level.base) + area(&level.bark) + area(&level.upper);
+        let whole = area(&plain.base) + area(&plain.bark);
+        assert!((split - whole).abs() < whole * 1e-3, "{split} {whole}");
+        assert!(
+            level.base.triangles() + level.bark.triangles() + level.upper.triangles()
+                >= plain.base.triangles() + plain.bark.triangles()
         );
         let low = middles(&level.bark);
         let high = middles(&level.upper);
@@ -1928,6 +1941,58 @@ fn bark_of_another_look_starts_part_way_up_along_a_ragged_line() {
     let textures = super::Tree::textures(&recipe);
     let upper_maps = textures.iter().find(|t| t.material == "UpperBark").unwrap();
     assert_eq!(upper_maps.color.as_deref(), Some(upper.texture.as_str()));
+}
+
+#[test]
+fn a_second_barks_edge_cuts_through_triangles_instead_of_going_round_them() {
+    // Paul's birch (2026-12-29): whole triangles went to one bark or the
+    // other, so its dark patches had stair-stepped sides. Now the two
+    // barks meet along edges they share, cut across the old triangles.
+    let recipe = TreeRecipe::preset(Preset::Birch);
+    let tree = generate(&recipe, 0);
+    let level = tree.full();
+    let key = |p: [f32; 3]| p.map(|v| (v * 1e4).round() as i64);
+    let edges = |mesh: &mesher::TreeMesh| -> std::collections::HashSet<_> {
+        mesh.indices
+            .chunks_exact(3)
+            .flat_map(|t| [(t[0], t[1]), (t[1], t[2]), (t[2], t[0])])
+            .map(|(a, b)| {
+                let (a, b) = (
+                    key(mesh.positions[a as usize]),
+                    key(mesh.positions[b as usize]),
+                );
+                if a < b { (a, b) } else { (b, a) }
+            })
+            .collect()
+    };
+    let upper = edges(&level.upper);
+    let lower: std::collections::HashSet<_> = edges(&level.bark)
+        .union(&edges(&level.base))
+        .cloned()
+        .collect();
+    let seam = upper.intersection(&lower).count();
+    assert!(seam > 50, "{seam} edges shared");
+    // The seam's corners are new points on the old edges, not the old
+    // rings' corners: most of them stand between two rings.
+    let plain = {
+        let mut plain = recipe.clone();
+        plain.bark.upper = None;
+        generate(&plain, 0)
+    };
+    let old: std::collections::HashSet<_> = plain
+        .full()
+        .bark
+        .positions
+        .iter()
+        .chain(&plain.full().base.positions)
+        .map(|&p| key(p))
+        .collect();
+    let new_corners = upper
+        .intersection(&lower)
+        .flat_map(|&(a, b)| [a, b])
+        .filter(|p| !old.contains(p))
+        .count();
+    assert!(new_corners > seam, "{new_corners} of {seam}");
 }
 
 #[test]
