@@ -72,6 +72,12 @@ pub enum OfferAction {
     /// Switch to the simple starting layout (offered once to an editor
     /// with a layout of its own, 2026-12-29).
     SimpleLayout,
+    /// Take away `light` (put on `plan`'s roof) and hang a ceiling lamp
+    /// in one of its rooms instead (`app/building_lamps.rs`).
+    CeilingLamp {
+        light: axcenity_core::InstanceId,
+        plan: axcenity_core::InstanceId,
+    },
 }
 
 /// What was clicked on the toasts this frame.
