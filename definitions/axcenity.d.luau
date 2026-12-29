@@ -9150,6 +9150,10 @@ declare extern type GrassLayer extends Instance with
 	DeadBrush: number
 	--- The color of some of its flowers; others are white or yellow.
 	FlowerColor: Color
+	--- Where the grass is mown short enough to be a lawn, whether the mower's passes show as stripes of lighter and darker green. Off by default.
+	MowingStripes: boolean
+	--- Which way the mowing stripes run, in degrees from the world's X axis toward Z. 0 by default.
+	StripeAngle: number
 	--- The name of the Terrain's TerrainLayer it grows on, thinning out where that layer is painted less than LayerThreshold. Empty (the default) grows on the whole terrain.
 	Layer: string
 	--- 0 to 1: how much of Layer the ground needs for it to grow fully; it thins out over the 0.2 below. 0.3 by default.
