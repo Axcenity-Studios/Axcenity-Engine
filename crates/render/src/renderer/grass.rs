@@ -141,8 +141,8 @@ pub(super) fn toned(color: [f32; 3], saturation: f32, brightness: f32, w: f32) -
 /// before read as neon), its short blades' tips over their darker feet.
 /// The layer's Saturation, Brightness, Dryness and the time of year change
 /// it as they do its own.
-pub(super) const LAWN_ROOT_COLOR: [f32; 3] = [0.31, 0.35, 0.15];
-pub(super) const LAWN_TIP_COLOR: [f32; 3] = [0.51, 0.56, 0.26];
+pub(super) const LAWN_ROOT_COLOR: [f32; 3] = [0.29, 0.35, 0.14];
+pub(super) const LAWN_TIP_COLOR: [f32; 3] = [0.48, 0.57, 0.25];
 
 /// `look` with the lawn's colours in place of its own.
 pub(super) fn as_lawn(look: &GrassLook) -> GrassLook {

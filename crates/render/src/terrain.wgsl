@@ -808,12 +808,12 @@ fn lawn_blades(place: vec2<f32>, footprint: f32, across: f32, view: vec2<f32>) -
 // lawn from reading as one flat sheet past where its fine blades fade.
 // Without them the lawn was one flat bright green. Its own hash, so both
 // shaders agree.
-const LAWN_PATCH_DRY: vec3<f32> = vec3<f32>(1.2, 1.06, 0.66);
-const LAWN_PATCH_DAMP: vec3<f32> = vec3<f32>(0.76, 0.84, 0.82);
+const LAWN_PATCH_DRY: vec3<f32> = vec3<f32>(1.1, 1.03, 0.8);
+const LAWN_PATCH_DAMP: vec3<f32> = vec3<f32>(0.84, 0.9, 0.88);
 const LAWN_PATCH_CLOVER: vec3<f32> = vec3<f32>(0.8, 0.92, 0.95);
 // The straw a dry patch's blade tips go toward (linear), and how far.
 const LAWN_PATCH_STRAW: vec3<f32> = vec3<f32>(0.34, 0.27, 0.095);
-const LAWN_PATCH_STRAW_SHARE: f32 = 0.45;
+const LAWN_PATCH_STRAW_SHARE: f32 = 0.25;
 // The grain's two sizes (units) and how much each lightens or darkens.
 const LAWN_GRAIN: vec4<f32> = vec4<f32>(0.45, 1.3, 0.35, 0.25);
 fn lawn_patch_hash(cell: vec2<f32>) -> f32 {
@@ -837,7 +837,7 @@ fn lawn_patch_noise(p: vec2<f32>) -> f32 {
 fn lawn_patch_wet(place: vec2<f32>) -> f32 {
     let n = 0.6 * lawn_patch_noise(place / 9.0 + vec2<f32>(3.1, 7.7))
         + 0.4 * lawn_patch_noise(place / 3.5 + vec2<f32>(11.3, 1.9));
-    return clamp((n - 0.5) * 3.4, -1.0, 1.0);
+    return clamp((n - 0.5) * 2.6, -1.0, 1.0);
 }
 fn lawn_patch_tint(place: vec2<f32>) -> vec3<f32> {
     let wet = lawn_patch_wet(place);
