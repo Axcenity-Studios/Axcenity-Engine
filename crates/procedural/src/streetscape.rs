@@ -13,10 +13,13 @@
 //!   curb's top), bark mulch or brick pavers, holding street trees and
 //!   benches ([`strip_furniture`](crate::strip_furniture)); in a paver
 //!   strip each tree stands in a cast iron grate ([`tree_grates`]).
-//! - **Curb ramps** (`CurbRamps`): where two curbed roads meet, each
-//!   corner's curb drops flush with the gutter at the middle of its arc
-//!   and the sidewalk slopes down to it at about 1:12, its sides flared,
-//!   with a yellow truncated dome pad at the bottom ([`corner_ramp`]).
+//! - **Curb ramps** (`CurbRamps`): where two curbed roads meet, the curb
+//!   drops flush with the gutter at each end of each crosswalk (round a
+//!   corner's arc, or on a road's straight curb past it) and the sidewalk
+//!   slopes down to it at about 1:12 along the crosswalk, its sides
+//!   flared, with a yellow truncated dome pad at the bottom facing the
+//!   crossing; a corner with no crosswalk by it gets one at the middle
+//!   of its arc ([`corner_ramp`]).
 //!
 //! Sizes are real ones: a unit is 0.35 m.
 
@@ -31,6 +34,10 @@ use crate::roads::{Piece, cut, flat, kept};
 pub const JOINT_SPACING: f64 = 1.5 / 0.35;
 /// Units across a joint (about 14 mm, a tooled or sawn joint).
 const JOINT: f64 = 0.04;
+/// Units deep a joint is cut into the concrete under it (about 18 mm).
+const JOINT_DEPTH: f64 = 0.05;
+/// Units short of an open run's ends the concrete under its joints stops.
+const BASE_SHORT: f64 = 0.005;
 /// The radius of the rounding a concrete edging tool leaves along each
 /// sidewalk slab's top edges (12 mm), so a joint reads as a soft groove.
 const SLAB_EDGE: f64 = 0.012 / 0.35;
@@ -330,6 +337,39 @@ pub(crate) fn slabs(
         }
         add(&mut tones[tone], body);
     }
+    // Under the slabs, the concrete their joints are cut into: a joint is
+    // a groove (`JOINT_DEPTH` deep), not a gap through to whatever lies
+    // below, which drew every joint as a dark crack, and the corners where
+    // two slabs' rounded edges meet as rows of dark dots (2026-12-29).
+    let floor = top - JOINT_DEPTH.min((top - bottom) / 2.0);
+    let base = [
+        DVec2::new(left, bottom),
+        DVec2::new(right, bottom),
+        DVec2::new(right, floor),
+        DVec2::new(left, floor),
+    ];
+    // An open run's floor stops a hair short of its ends, so its end
+    // faces don't fight the slabs' for the same place.
+    let (run, how) = if ring {
+        (
+            run.to_vec(),
+            Sweep {
+                closed: true,
+                ..how
+            },
+        )
+    } else {
+        (
+            cut(&open, BASE_SHORT, length - BASE_SHORT),
+            Sweep {
+                ends: ends.or(how.ends),
+                ..how
+            },
+        )
+    };
+    if run.len() >= 2 {
+        add(&mut tones[2], profile::sweep(&base, &run, &how)?);
+    }
     Ok(tones)
 }
 
@@ -546,24 +586,30 @@ pub(crate) fn right_of(way: DVec3) -> DVec3 {
 /// swept pieces there), and one convex piece to collide as between each
 /// two stations. Each side is shaded smoothly from station to station but
 /// at the stations `creases` names, and every corner of the outlines is
-/// a sharp edge.
-fn loft(stations: &[(DVec3, DVec3)], outlines: &[Vec<DVec2>], creases: &[bool], tile: f64) -> Body {
+/// a sharp edge. Each outline point `p` at station `i` is where
+/// `place(i, p)` says: out along the station's right, or for a pad facing
+/// its crosswalk, leaning along the curb ([`tactile_pad`]).
+fn loft(
+    stations: &[(DVec3, DVec3)],
+    outlines: &[Vec<DVec2>],
+    creases: &[bool],
+    tile: f64,
+    place: impl Fn(usize, DVec2) -> DVec3,
+) -> Body {
     let mut body = Body::default();
-    let world = |(at, right): (DVec3, DVec3), p: DVec2| at + right * p.x + DVec3::Y * p.y;
     let spans = stations.len().saturating_sub(1);
     let n = outlines.first().map_or(0, Vec::len);
     // Each side's face between each two stations.
     let faces: Vec<Vec<DVec3>> = (0..spans)
         .map(|i| {
-            let (a, b) = (stations[i], stations[i + 1]);
             (0..n)
                 .map(|j| {
                     let k = (j + 1) % n;
                     let q = [
-                        world(a, outlines[i][j]),
-                        world(a, outlines[i][k]),
-                        world(b, outlines[i + 1][k]),
-                        world(b, outlines[i + 1][j]),
+                        place(i, outlines[i][j]),
+                        place(i, outlines[i][k]),
+                        place(i + 1, outlines[i + 1][k]),
+                        place(i + 1, outlines[i + 1][j]),
                     ];
                     // Both diagonals' cross product: the quad's mean face,
                     // and never nothing while either triangle has area.
@@ -595,10 +641,10 @@ fn loft(stations: &[(DVec3, DVec3)], outlines: &[Vec<DVec2>], creases: &[bool], 
         for j in 0..n {
             let k = (j + 1) % n;
             let quad = [
-                world(a, pa[j]),
-                world(a, pa[k]),
-                world(b, pb[k]),
-                world(b, pb[j]),
+                place(i, pa[j]),
+                place(i, pa[k]),
+                place(i + 1, pb[k]),
+                place(i + 1, pb[j]),
             ];
             let normals = [
                 shade(i, i, j),
@@ -628,8 +674,8 @@ fn loft(stations: &[(DVec3, DVec3)], outlines: &[Vec<DVec2>], creases: &[bool], 
         }
         body.pieces.push(
             pa.iter()
-                .map(|&p| world(a, p))
-                .chain(pb.iter().map(|&p| world(b, p)))
+                .map(|&p| place(i, p))
+                .chain(pb.iter().map(|&p| place(i + 1, p)))
                 .map(|q| [q.x as f32, q.y as f32, q.z as f32])
                 .collect(),
         );
@@ -638,44 +684,233 @@ fn loft(stations: &[(DVec3, DVec3)], outlines: &[Vec<DVec2>], creases: &[bool], 
     body
 }
 
-/// How far a corner's curb is dropped `along` units round its arc
-/// (`length` long), 0 to 1: fully at the ramp's middle [`RAMP_WIDTH`],
-/// rising straight back up over a [`RAMP_FLARE`] each side (a flared
-/// side is a plane, creased where it meets the ramp, as poured).
-fn drop_at(along: f64, length: f64) -> f64 {
-    let middle = length / 2.0;
-    let off = (along - middle).abs() - RAMP_WIDTH / 2.0;
-    (1.0 - off / RAMP_FLARE).clamp(0.0, 1.0)
+/// One crossing a curb ramp leads down to: how far along its curb the
+/// middle of the crosswalk meets it, and how its pad leans along the curb
+/// to face it (the tangent of the crosswalk's angle off square to the
+/// curb, along the curb's way positive; 0 straight across).
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Crossing {
+    pub along: f64,
+    pub lean: f64,
 }
 
-/// Units of arc a corner needs for a curb ramp: the ramp, its flares and
-/// a little curb left each side.
-pub(crate) fn ramp_needs() -> f64 {
-    RAMP_WIDTH + 2.0 * RAMP_FLARE + 2.0
+/// The most a pad leans along its curb to face its crosswalk (45
+/// degrees), and the room kept between two pads' sides.
+pub(crate) const MOST_LEAN: f64 = 1.0;
+const PAD_GAP: f64 = 0.3;
+
+/// A curb ramp along a stretch of curb: the stretch it takes (`from`,
+/// `to`), the level foot where the curb is fully dropped (`level`: at
+/// least [`RAMP_WIDTH`] about each crossing, wide enough for its pad as it
+/// leans, and between them where two crosswalks meet at a corner), the
+/// flares each side, and its crossings in order along the curb (a pad at
+/// each, facing it).
+///
+/// Each corner had one ramp at the middle of its arc, its pad at an angle
+/// to both crossings; now each crosswalk has a ramp at each end with its
+/// pad facing it (2026-12-29).
+#[derive(Clone, Debug)]
+pub(crate) struct Ramp {
+    pub from: f64,
+    pub to: f64,
+    level: (f64, f64),
+    flare: f64,
+    crossings: Vec<Crossing>,
 }
 
-/// The stretch of a corner's arc (`length` long) a ramp takes, or `None`
-/// where the corner is too short for one.
-pub(crate) fn ramp_stretch(length: f64) -> Option<(f64, f64)> {
-    if length < ramp_needs() {
+/// Units from a ramp's middle to each end of the curb it takes.
+pub(crate) fn ramp_half() -> f64 {
+    RAMP_WIDTH / 2.0 + RAMP_FLARE
+}
+
+/// A pad's width along the curb at its front.
+const PAD_WIDE: f64 = RAMP_WIDTH - 0.2;
+
+/// Where the pad facing `crossing` lies near its curb: along the curb and
+/// out from its face, the middle of its front (on the crosswalk's middle
+/// line, its nearer front corner [`PAD_BEHIND`] behind the curb), and the
+/// sine and cosine of its turn off square to the curb, so it's a true
+/// rectangle square to its crosswalk.
+fn pad_frame(crossing: &Crossing) -> (f64, f64, f64, f64) {
+    let lean = crossing.lean.clamp(-MOST_LEAN, MOST_LEAN);
+    let (sin, cos) = lean.atan().sin_cos();
+    let out = f64::from(CURB_WIDTH) + PAD_BEHIND + PAD_WIDE / 2.0 * sin.abs();
+    (crossing.along + lean * out, out, sin, cos)
+}
+
+/// Where the pad facing `crossing` on `round` (the curb's face, flat, the
+/// block on its right) lies seen from above: the middle of its front, the
+/// way across it and the way back from it.
+fn pad_place(round: &[DVec3], crossing: &Crossing) -> (DVec2, DVec2, DVec2) {
+    let (middle, out, sin, cos) = pad_frame(crossing);
+    let (p, way) = at_along(round, middle);
+    let (way, right) = (DVec2::new(way.x, way.z), DVec2::new(-way.z, way.x));
+    (
+        DVec2::new(p.x, p.z) + right * out,
+        way * cos - right * sin,
+        way * sin + right * cos,
+    )
+}
+
+/// The corners of the pad facing `crossing` on `round` seen from above,
+/// at its full depth, in order round it.
+fn pad_corners(round: &[DVec3], crossing: &Crossing) -> [DVec2; 4] {
+    let (front, across, back) = pad_place(round, crossing);
+    let half = PAD_WIDE / 2.0;
+    [
+        front - across * half,
+        front + across * half,
+        front + across * half + back * PAD_DEPTH,
+        front - across * half + back * PAD_DEPTH,
+    ]
+}
+
+/// How far a pad at `crossing` on `round` reaches each way along it, as it
+/// turns to face its crosswalk.
+fn pad_reach(round: &[DVec3], crossing: &Crossing) -> (f64, f64) {
+    pad_corners(round, crossing)
+        .iter()
+        .map(|&corner| on_curb(round, corner).0)
+        .fold((f64::MAX, f64::MIN), |(lo, hi), along| {
+            (lo.min(along), hi.max(along))
+        })
+}
+
+/// Whether two pads seen from above (`a`, `b`, each convex) stand at
+/// least `gap` apart: some side of one has the other wholly that far
+/// beyond it.
+fn apart(a: &[DVec2; 4], b: &[DVec2; 4], gap: f64) -> bool {
+    let beyond = |from: &[DVec2; 4], to: &[DVec2; 4]| {
+        (0..4).any(|i| {
+            let edge = from[(i + 1) % 4] - from[i];
+            let out = DVec2::new(edge.y, -edge.x).normalize_or_zero();
+            let inside = from.iter().map(|p| p.dot(out)).fold(f64::MIN, f64::max);
+            to.iter().map(|p| p.dot(out)).fold(f64::MAX, f64::min) >= inside + gap || {
+                let inside = from.iter().map(|p| p.dot(out)).fold(f64::MAX, f64::min);
+                to.iter().map(|p| p.dot(out)).fold(f64::MIN, f64::max) <= inside - gap
+            }
+        })
+    };
+    beyond(a, b) || beyond(b, a)
+}
+
+/// A ramp on a curb `length` long down to `crossings` (the first the one
+/// it's for, if they don't all fit), or at the curb's middle, straight
+/// across it, with none: two crossings' pads moved apart where they'd
+/// meet, the whole moved along to leave `margin` units of curb each side
+/// and its flares shortened (to half at least) where it needs the room.
+/// `None` where the curb is too short.
+pub(crate) fn ramp_on(round: &[DVec3], crossings: &[Crossing], margin: f64) -> Option<Ramp> {
+    let length: f64 = round.windows(2).map(|p| flat(p[0], p[1])).sum();
+    let mut crossings: Vec<Crossing> = if crossings.is_empty() {
+        vec![Crossing {
+            along: length / 2.0,
+            lean: 0.0,
+        }]
+    } else {
+        crossings.to_vec()
+    };
+    let first = crossings[0];
+    crossings.sort_by(|a, b| a.along.total_cmp(&b.along));
+    // Two pads that would meet, or come nearer than `PAD_GAP` anywhere,
+    // are moved apart along the curb (seen from above: round a corner's
+    // arc their backs come closer than their fronts).
+    for i in 1..crossings.len() {
+        for _ in 0..200 {
+            let (a, b) = (
+                pad_corners(round, &crossings[i - 1]),
+                pad_corners(round, &crossings[i]),
+            );
+            if apart(&a, &b, PAD_GAP) {
+                break;
+            }
+            crossings[i - 1].along -= 0.05;
+            crossings[i].along += 0.05;
+        }
+    }
+    let (mut lo, mut hi) = (f64::MAX, f64::MIN);
+    for crossing in &crossings {
+        let (left, right) = pad_reach(round, crossing);
+        lo = lo.min(left - 0.1).min(crossing.along - RAMP_WIDTH / 2.0);
+        hi = hi.max(right + 0.1).max(crossing.along + RAMP_WIDTH / 2.0);
+    }
+    let room = length - 2.0 * margin - (hi - lo) + 1e-9;
+    let flare = if room >= 2.0 * RAMP_FLARE {
+        RAMP_FLARE
+    } else if room >= RAMP_FLARE {
+        room / 2.0
+    } else if crossings.len() > 1 {
+        return ramp_on(round, &[first], margin);
+    } else {
+        return None;
+    };
+    // Moved along as a whole to leave a little curb each side.
+    let shift = (margin + flare - lo).max(0.0) + (length - margin - flare - hi).min(0.0);
+    for crossing in &mut crossings {
+        crossing.along += shift;
+    }
+    Some(Ramp {
+        from: lo + shift - flare,
+        to: hi + shift + flare,
+        level: (lo + shift, hi + shift),
+        flare,
+        crossings,
+    })
+}
+
+/// A ramp straight across the whole of a stretch of curb `length` long,
+/// its foot at the middle and its flares to each end (a road's straight
+/// curb cut for it: the face along a bend is a little longer or shorter
+/// than the road's line there), or `None` where the flares would be under
+/// half their length.
+pub(crate) fn ramp_filling(length: f64) -> Option<Ramp> {
+    let flare = (length - RAMP_WIDTH) / 2.0;
+    if flare < RAMP_FLARE / 2.0 {
         return None;
     }
-    let half = RAMP_WIDTH / 2.0 + RAMP_FLARE;
-    Some((length / 2.0 - half, length / 2.0 + half))
+    Some(Ramp {
+        from: 0.0,
+        to: length,
+        level: (flare, length - flare),
+        flare,
+        crossings: vec![Crossing {
+            along: length / 2.0,
+            lean: 0.0,
+        }],
+    })
 }
 
-/// A curb ramp at a corner: along `round` (the arc at the gutter's face,
-/// flat, the corner's block on its right) between `from` and `to` units,
-/// the corner's curb (`curb`, its profile: X from the curb's face into the
-/// block, Y up from the road's line) dropped to a lip above the gutter at
-/// `gutter_face` (the gutter's height at the curb's face) and the
-/// sidewalk behind it, `walk` units deep with its top at `curb_top`,
-/// sloping down to the dropped curb at 1:12, its sides flared. Returns
-/// the curb, the sidewalk and the tactile pad, as pieces of `path`'s.
+impl Ramp {
+    /// How far its curb is dropped `along` its curb, 0 to 1: fully over
+    /// its level foot, rising straight back up over each flare (a flared
+    /// side is a plane, creased where it meets the foot, as poured).
+    fn drop_at(&self, along: f64) -> f64 {
+        let off = (self.level.0 - along).max(along - self.level.1).max(0.0);
+        (1.0 - off / self.flare).clamp(0.0, 1.0)
+    }
+}
+
+/// Where the point `x` into the block from the curb's face and `y` up from
+/// the road's line is, `along` units along `round` (the curb's face, the
+/// block on its right): out square to the curb.
+fn ramp_at(round: &[DVec3], along: f64, x: f64, y: f64) -> DVec3 {
+    let (at, way) = at_along(round, along);
+    at + right_of(way) * x + DVec3::Y * y
+}
+
+/// A curb ramp (`ramp`) along `round` (the curb at the gutter's face,
+/// flat, the block on its right: a corner's arc or a stretch of a road's
+/// straight curb): the curb (`curb`, its profile: X from the curb's face
+/// into the block, Y up from the road's line) dropped to a lip above the
+/// gutter at `gutter_face` (the gutter's height at the curb's face) and
+/// the sidewalk behind it, `walk` units deep with its top at `curb_top`,
+/// sloping down to the dropped curb at 1:12 square to it, its sides
+/// flared, and a tactile pad at each crossing facing its crosswalk. Adds
+/// the curb, the sidewalk and the pads to `pieces`.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn corner_ramp(
     round: &[DVec3],
-    (from, to): (f64, f64),
+    ramp: &Ramp,
     curb: &[DVec2],
     gutter_face: f64,
     curb_top: f64,
@@ -684,7 +919,6 @@ pub(crate) fn corner_ramp(
     pieces: &mut Vec<Piece>,
     looks: impl Fn(&'static str) -> Piece,
 ) {
-    let length: f64 = round.windows(2).map(|p| flat(p[0], p[1])).sum();
     let lip = gutter_face + LIP;
     let rise = curb_top - lip;
     if rise <= 0.0 || walk <= 0.0 {
@@ -692,13 +926,13 @@ pub(crate) fn corner_ramp(
     }
     let run = (rise * RAMP_SLOPE).min(walk * RAMP_MOST);
     let back = f64::from(CURB_WIDTH) + walk;
-    // Stations every RAMP_STEP or less over each flare and the ramp,
-    // with a crease where the ramp meets each flare.
-    let middle = length / 2.0;
+    let (from, to) = (ramp.from, ramp.to);
+    // Stations every RAMP_STEP or less over each flare and the foot,
+    // with a crease where the foot meets each flare.
     let marks = [
         from,
-        (middle - RAMP_WIDTH / 2.0).clamp(from, to),
-        (middle + RAMP_WIDTH / 2.0).clamp(from, to),
+        ramp.level.0.clamp(from, to),
+        ramp.level.1.clamp(from, to),
         to,
     ];
     let mut alongs = vec![from];
@@ -716,7 +950,7 @@ pub(crate) fn corner_ramp(
     for &along in &alongs {
         let (at, way) = at_along(round, along);
         stations.push((at, right_of(way)));
-        let drop = drop_at(along, length);
+        let drop = ramp.drop_at(along);
         // Every point of the curb itself (its face and behind it, not
         // the gutter pan in front) above the lip comes down towards it.
         let lower = |y: f64| {
@@ -748,8 +982,9 @@ pub(crate) fn corner_ramp(
         ]);
     }
     let tile = 8.0;
-    let curb_body = loft(&stations, &curbs, &creases, tile);
-    let mut walk_body = loft(&stations, &walks, &creases, tile);
+    let place = |i: usize, p: DVec2| ramp_at(round, alongs[i], p.x, p.y);
+    let curb_body = loft(&stations, &curbs, &creases, tile, place);
+    let mut walk_body = loft(&stations, &walks, &creases, tile, place);
     // The broom's strokes run across the way down a ramp, along the arc,
     // as they're drawn for grip (on a sidewalk, across the walk).
     for uv in &mut walk_body.uvs {
@@ -764,66 +999,103 @@ pub(crate) fn corner_ramp(
             pieces.push(piece);
         }
     }
-    let pad = tactile_pad(round, length, lip, curb_top, run);
+    let mut pads = Body::default();
+    for crossing in &ramp.crossings {
+        add(&mut pads, tactile_pad(round, crossing, lip, curb_top, run));
+    }
     put(
         pieces,
         "TactilePads",
-        pad,
+        pads,
         Material::Plastic,
         TACTILE_YELLOW,
         false,
     );
 }
 
-/// The yellow truncated dome pad at the foot of a corner's ramp, on its
-/// sloped surface (from `lip` behind the curb up to `curb_top` over
-/// `run`), across the ramp's level middle.
-fn tactile_pad(round: &[DVec3], length: f64, lip: f64, curb_top: f64, run: f64) -> Body {
+/// The yellow truncated dome pad at the foot of a ramp by `crossing`, on
+/// its sloped surface (from `lip` behind the curb up to `curb_top` over
+/// `run`): a rectangle as wide as the ramp's foot and 600 mm deep, square
+/// to its crosswalk and centred on it, so it faces the crossing. It was
+/// sheared along the curb to lean that way, which drew a diamond
+/// (2026-12-29).
+fn tactile_pad(round: &[DVec3], crossing: &Crossing, lip: f64, curb_top: f64, run: f64) -> Body {
     let cw = f64::from(CURB_WIDTH);
-    let (x0, x1) = (
-        cw + PAD_BEHIND,
-        (cw + PAD_BEHIND + PAD_DEPTH).min(cw + run - 0.1),
-    );
-    if x1 <= x0 {
+    let surface = |x: f64| lip + (curb_top - lip) * ((x - cw) / run).clamp(0.0, 1.0);
+    let (_, out, sin, cos) = pad_frame(crossing);
+    let half = PAD_WIDE / 2.0;
+    let depth = PAD_DEPTH.min((cw + run - 0.1 - out - half * sin.abs()) / cos);
+    if depth <= 0.1 {
         return Body::default();
     }
-    let surface = |x: f64| lip + (curb_top - lip) * ((x - cw) / run).clamp(0.0, 1.0);
-    let middle = length / 2.0;
-    let (a, b) = (
-        middle - RAMP_WIDTH / 2.0 + 0.1,
-        middle + RAMP_WIDTH / 2.0 - 0.1,
-    );
-    let count = ((b - a) / RAMP_STEP).ceil().max(1.0) as usize;
-    let mut stations = Vec::new();
-    let mut outlines = Vec::new();
-    for k in 0..=count {
-        let along = a + (b - a) * k as f64 / count as f64;
-        let (at, way) = at_along(round, along);
-        stations.push((at, right_of(way)));
-        outlines.push(vec![
-            DVec2::new(x0, surface(x0) - 0.02),
-            DVec2::new(x1, surface(x1) - 0.02),
-            DVec2::new(x1, surface(x1) + PAD_RISE),
-            DVec2::new(x0, surface(x0) + PAD_RISE),
-        ]);
-    }
-    let mut body = loft(&stations, &outlines, &[], 2.0);
+    // Across the pad (its front's way) and back from it, square to it.
+    let (front, across, back) = pad_place(round, crossing);
+    // A point of it, `a` across from its front's middle and `b` back,
+    // `y` over the ramp's surface there.
+    let at = |a: f64, b: f64, y: f64| {
+        let (along, x) = on_curb(round, front + across * a + back * b);
+        ramp_at(round, along, x, surface(x) + y)
+    };
+    let count = (2.0 * half / RAMP_STEP).ceil().max(1.0) as usize;
+    let alongs: Vec<f64> = (0..=count)
+        .map(|k| -half + 2.0 * half * k as f64 / count as f64)
+        .collect();
+    let stations: Vec<_> = alongs
+        .iter()
+        .map(|&a| (at(a, 0.0, 0.0), DVec3::new(back.x, 0.0, back.y)))
+        .collect();
+    let mid = depth / 2.0;
+    let outline = vec![
+        DVec2::new(0.0, -0.02),
+        DVec2::new(mid, -0.02),
+        DVec2::new(depth, -0.02),
+        DVec2::new(depth, PAD_RISE),
+        DVec2::new(mid, PAD_RISE),
+        DVec2::new(0.0, PAD_RISE),
+    ];
+    let outlines = vec![outline; alongs.len()];
+    let mut body = loft(&stations, &outlines, &[], 2.0, |i, q| {
+        at(alongs[i], q.x, q.y)
+    });
     body.pieces.clear();
-    // The domes, in rows across the ramp and up it.
-    let across = ((b - a - DOME_PITCH) / DOME_PITCH).floor().max(0.0) as usize + 1;
-    let up = ((x1 - x0 - DOME_PITCH) / DOME_PITCH).floor().max(0.0) as usize + 1;
-    let start_a = a + (b - a - (across - 1) as f64 * DOME_PITCH) / 2.0;
-    let start_x = x0 + (x1 - x0 - (up - 1) as f64 * DOME_PITCH) / 2.0;
-    for i in 0..across {
-        let (at, way) = at_along(round, start_a + i as f64 * DOME_PITCH);
-        let right = right_of(way);
-        for j in 0..up {
-            let x = start_x + j as f64 * DOME_PITCH;
-            let foot = at + right * x + DVec3::Y * (surface(x) + PAD_RISE - 0.004);
-            add(&mut body, dome(foot));
+    // The domes, in rows across the pad and back.
+    let rows_across = ((2.0 * half - DOME_PITCH) / DOME_PITCH).floor().max(0.0) as usize + 1;
+    let rows_back = ((depth - DOME_PITCH) / DOME_PITCH).floor().max(0.0) as usize + 1;
+    let start_a = -((rows_across - 1) as f64) * DOME_PITCH / 2.0;
+    let start_b = (depth - (rows_back - 1) as f64 * DOME_PITCH) / 2.0;
+    for i in 0..rows_across {
+        for j in 0..rows_back {
+            let (a, b) = (
+                start_a + i as f64 * DOME_PITCH,
+                start_b + j as f64 * DOME_PITCH,
+            );
+            add(&mut body, dome(at(a, b, PAD_RISE - 0.004)));
         }
     }
     body
+}
+
+/// Where world `at` (X, Z) is from `round` (flat, the block on its
+/// right): units along it and out from it to its right, by its nearest
+/// stretch.
+fn on_curb(round: &[DVec3], at: DVec2) -> (f64, f64) {
+    let (mut best, mut found, mut walked) = (f64::MAX, (0.0, 0.0), 0.0);
+    for w in round.windows(2) {
+        let (a, b) = (DVec2::new(w[0].x, w[0].z), DVec2::new(w[1].x, w[1].z));
+        let length = a.distance(b);
+        if length <= 0.0 {
+            continue;
+        }
+        let way = (b - a) / length;
+        let t = (at - a).dot(way).clamp(0.0, length);
+        let away = at.distance(a + way * t);
+        if away < best {
+            best = away;
+            found = (walked + t, (at - a).dot(DVec2::new(-way.y, way.x)));
+        }
+        walked += length;
+    }
+    found
 }
 
 /// One truncated dome standing on `foot`: a six-sided frustum.
@@ -1413,4 +1685,55 @@ pub(crate) fn less(runs: &[(f64, f64)], holes: &[(f64, f64)]) -> Vec<(f64, f64)>
         }
     }
     out
+}
+
+#[cfg(test)]
+mod pad_tests {
+    use super::*;
+
+    #[test]
+    fn two_pads_round_a_corner_are_rectangles_square_to_their_crosswalks_with_a_gap() {
+        // A corner's curb: a quarter circle of 12 units, the block inside it.
+        let round: Vec<DVec3> = (0..=48)
+            .map(|k| {
+                let t = std::f64::consts::FRAC_PI_2 * f64::from(k) / 48.0;
+                DVec3::new(12.0 * t.cos(), 0.0, 12.0 * t.sin())
+            })
+            .collect();
+        // Leaning towards each other, as two crosswalks' ends round a
+        // corner do, and square to it.
+        for lean in [0.8, 0.0] {
+            let crossings = [
+                Crossing { along: 7.0, lean },
+                Crossing {
+                    along: 11.0,
+                    lean: -lean,
+                },
+            ];
+            let ramp = ramp_on(&round, &crossings, 1.0).expect("a ramp");
+            assert_eq!(ramp.crossings.len(), 2, "{lean}");
+            let pads: Vec<_> = ramp
+                .crossings
+                .iter()
+                .map(|c| pad_corners(&round, c))
+                .collect();
+            assert!(
+                apart(&pads[0], &pads[1], PAD_GAP - 1e-6),
+                "{lean}: {pads:?}"
+            );
+            for (pad, crossing) in pads.iter().zip(&ramp.crossings) {
+                for i in 0..4 {
+                    let (a, b) = (pad[(i + 1) % 4] - pad[i], pad[(i + 3) % 4] - pad[i]);
+                    assert!(a.normalize().dot(b.normalize()).abs() < 1e-9, "{pad:?}");
+                }
+                // Its sides run the way its crosswalk does, `lean` off
+                // square to the curb at its middle.
+                let (_, way) = at_along(&round, crossing.along);
+                let (way, right) = (DVec2::new(way.x, way.z), DVec2::new(-way.z, way.x));
+                let side = (pad[3] - pad[0]).normalize();
+                let into = (right + way * crossing.lean).normalize();
+                assert!(side.dot(into) > 0.98, "{lean}: {side} {into}");
+            }
+        }
+    }
 }
