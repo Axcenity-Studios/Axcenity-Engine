@@ -268,7 +268,7 @@ pub const MOVEMENT_PRESETS: [MovementPreset; 6] = [
     },
     MovementPreset {
         name: "Natural",
-        summary: "Moves like a person: a brisk walk, a jog that builds to a sprint while Run is held, eased starts and stops, a low jump, and it climbs ledges, hangs from them, slides down steep slopes and slides along the ground when Crouch is pressed while running.",
+        summary: "Moves like a person: a brisk walk, a jog that builds to a sprint while Run is held, eased starts and stops, a low jump, and it climbs ledges, hangs from them and slides down steep slopes.",
         values: [
             // A brisk walk (1.75 m/s) and a jog (4.2 m/s); the sprint
             // (6 m/s) is SprintSpeed, at the end.
@@ -298,8 +298,10 @@ pub const MOVEMENT_PRESETS: [MovementPreset; 6] = [
             B(true),
             B(false),
             B(true),
-            // Crouch while running slides: from a sprint about 3.5 m in a second.
-            B(true),
+            // The slide from a run stays off until it has been seen
+            // moving (2026-12-29): its hands and feet still go into the
+            // floor and ending it crouched jumps.
+            B(false),
             N(14.0),
             N(4.0),
             N(17.0),

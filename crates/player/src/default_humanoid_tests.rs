@@ -929,8 +929,9 @@ fn a_jog_let_go_of_brakes_on_its_next_step_and_moving_again_cuts_it_short() {
     assert_eq!(braked_on.len(), 2, "it braked only on {braked_on:?}");
 }
 
-/// Sliding from a run (2026-12-29): a new project's player (Natural,
-/// so `RunSlide` is on) pressing Crouch at a jog goes down into the slide
+/// Sliding from a run (2026-12-29): a new project's player with `RunSlide`
+/// turned on (the Natural preset leaves it off until the slide has been
+/// seen moving) pressing Crouch at a jog goes down into the slide
 /// (`SlideStart`, then the `Slide` loop) and, standing still once it
 /// ends, gets up (`SlideEnd`) and stands.
 #[test]
@@ -954,6 +955,9 @@ fn crouch_at_a_jog_slides_and_standing_still_after_gets_up() {
     let controller = game
         .world
         .find_first_child(character, "ThirdPersonController")
+        .unwrap();
+    game.world
+        .set_property(controller, "RunSlide", Value::Bool(true))
         .unwrap();
     let state = |game: &Game| game.world.animator(animator).unwrap().current_state.clone();
     let jog = MoveInput {
