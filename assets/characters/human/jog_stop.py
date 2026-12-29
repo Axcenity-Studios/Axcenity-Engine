@@ -33,9 +33,9 @@ runs on into the Idle. In between, at each key:
 
 It adds the takes to `HumanoidAnimations.glb` in place and marks it
 (`extras.axcenity_jog_stop` on the armature) so a second run changes
-nothing. Run it after `relaxed_arms.py`, then copy the file into the
-sample projects as `animations.py` says (test
-`the_jog_stops_brake_on_a_planted_foot_and_end_standing`,
+nothing. Run it after `relaxed_stand.py`, whose Idle it ends on, then
+copy the file into the sample projects as `animations.py` says (test
+`the_jog_stops_brake_on_planted_feet_and_end_standing`,
 `crates/project/src/default_humanoid.rs`).
 """
 
@@ -55,7 +55,7 @@ from jump_natural import (  # noqa: E402
 )
 
 ANIMATIONS = "HumanoidAnimations.glb"
-MARK, VERSION = "axcenity_jog_stop", 1
+MARK, VERSION = "axcenity_jog_stop", 2
 SOURCE = "Run"
 CALM = ("Idle", 0.0)
 RATE = 30.0
@@ -87,7 +87,7 @@ SHUFFLE = 0.08
 SETTLED = 0.6
 #: The chest's pitch away from that, degrees (forward positive) at a time
 #: in seconds: back as it brakes, forward as the weight comes back.
-LEAN = ((-18.0, 0.04, 0.2, 0.45), (2.0, 0.35, 0.5, 0.8))
+LEAN = ((-23.0, 0.04, 0.2, 0.45), (2.0, 0.35, 0.5, 0.8))
 #: How much of the chest's pitch the head takes back, to keep the eyes on
 #: where they look.
 STEADY = 0.6

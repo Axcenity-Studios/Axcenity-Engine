@@ -554,6 +554,9 @@ impl EditorApp {
                             self.opening_surround_rows(ui, chosen);
                             // Awnings and canopies over them outside.
                             self.opening_canopy_rows(ui, chosen);
+                            // How the doors' leaves are made: glass, panels,
+                            // planks.
+                            self.door_style_row(ui, chosen);
                             // Architectural materials: the doors' leaves.
                             self.door_material_row(ui, chosen);
                             // What's by a door outside: its light, bell,

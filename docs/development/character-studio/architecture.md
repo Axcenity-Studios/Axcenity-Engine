@@ -60,7 +60,7 @@ Networking replicates the description (small data), never meshes; each machine r
 | Base model manifest `*.base.json` | `BASE_VERSION` | 1 |
 | Item manifest `*.item.json` | `ITEM_VERSION` | 1 |
 | Catalogue `catalogue.json` | `CATALOGUE_VERSION` | 1 |
-| Groom file `*.groom` (binary) | `GROOM_VERSION` *(CO11)* | 1 |
+| Groom file `*.groom` (binary) | `GROOM_VERSION` *(CO11)* | 2 (1 still read) |
 
 **IDs** name base models and items: lower-case segments of `a`–`z`, `0`–`9`, `-`, `_`, `.` joined by `/`, at least two (namespace, then name): `axcenity/tee`, `studio-x/coats/parka`. First-party content uses `axcenity/`; an import picks its own namespace (the project's or the author's). `avatar::is_valid_id`.
 
@@ -323,10 +323,10 @@ One groom item, three tiers: **cards** (a glTF mesh of alpha-clipped cards, ever
 
 | Part | Layout |
 |---|---|
-| Header | magic `AXGROOM\0` (8 bytes); `u32` version (1); `u32` flags (bit 0: has guides); `u32` strand count S; `u32` point count P; `u32` guide count G; `f32[6]` bounds (min, max; metres, glTF axes, the base's rest pose) |
+| Header | magic `AXGROOM\0` (8 bytes); `u32` version (2, or 1); `u32` flags (bit 0: has guides); `u32` strand count S; `u32` point count P; `u32` guide count G; `f32[6]` bounds (min, max; metres, glTF axes, the base's rest pose); version 2: `f32` the widest point's width W |
 | Strands | `u32[S + 1]` first point of each strand (the last is P) |
-| Points | `f32[3 × P]` positions; `f32[P]` widths (metres) |
-| Roots | per strand: `u32` body triangle, `f32[2]` barycentric coordinates (bound to the scalp of the item's first base) |
+| Points | Version 2: `u16[3 × P]` positions, each a step of 65535 between the bounds; `u8[P]` widths, each a share of 255 of W. Version 1: `f32[3 × P]` positions; `f32[P]` widths (metres) |
+| Roots | Version 1 only: per strand, `u32` body triangle, `f32[2]` barycentric coordinates (nothing read them: strands are bound to their hairstyle's own model) |
 | Attributes | per strand: `u16` clump, `u16` reserved, `f32` melanin variation (added to the material's `melanin`) |
 | Guides | `u32[G]` strand indices simulated as guides |
 
