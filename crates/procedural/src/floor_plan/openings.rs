@@ -552,7 +552,9 @@ pub fn opening_blocks(plan: &Plan, layout: &Layout, opening: &Opening) -> Vec<Bl
     // faces and theirs lay in the same planes and flickered.
     let foot = match opening.kind {
         OpeningKind::Window => (hole.sill + frame).min(head),
-        OpeningKind::Door if opening.leaves > 0 || opening.operation.rises() => {
+        // A garage door that lifts has no threshold: cars drive over its
+        // foot, so the floor runs straight through.
+        OpeningKind::Door if opening.leaves > 0 && !opening.operation.rises() => {
             (hole.sill + THRESHOLD).min(head)
         }
         _ => hole.sill,
@@ -679,9 +681,16 @@ pub fn opening_blocks(plan: &Plan, layout: &Layout, opening: &Opening) -> Vec<Bl
                 }
                 None => part(Material::Wood, opening.leaf_color, 0.0),
             };
-            let bottom = hole.sill + (THRESHOLD + CLEAR).min((head - hole.sill) / 4.0);
+            let rises = opening.operation.rises();
+            // A door that lifts closes onto the floor itself (only its
+            // seal touches it), a leaf onto its threshold.
+            let bottom = if rises {
+                hole.sill
+            } else {
+                hole.sill + (THRESHOLD + CLEAR).min((head - hole.sill) / 4.0)
+            };
             let leaves = opening.leaves.min(2);
-            if leaves > 0 || opening.operation.rises() {
+            if leaves > 0 && !rises {
                 // A sill plate across the doorway at the floor, under the
                 // leaves, its grain along it; in an outside wall it
                 // reaches out over the wall's face (and its plinth) a
@@ -727,7 +736,7 @@ pub fn opening_blocks(plan: &Plan, layout: &Layout, opening: &Opening) -> Vec<Bl
                     garage::Sectional {
                         on_wall: &on_wall,
                         inner,
-                        bottom: hole.sill + THRESHOLD,
+                        bottom,
                         head,
                         face: thickness / 2.0 + CASING_PROUD,
                         ceiling: wall.height,

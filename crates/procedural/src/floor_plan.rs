@@ -501,6 +501,10 @@ pub struct Hole {
     /// Its head and sill outside, and the bands of the wall's outside
     /// layer they take.
     pub surround: Surround,
+    /// A garage door's (one that lifts, at the floor): cars drive
+    /// through it, so the wall under it is the floor's concrete slab
+    /// running through rather than the wall's own look.
+    pub drive_through: bool,
 }
 
 /// One room, on the plan.
@@ -1219,6 +1223,7 @@ impl Plan {
             rise,
             free,
             surround: Default::default(),
+            drive_through: door && opening.operation.rises() && sill < 0.05,
         };
         let index = self.wall_index(opening.wall?)?;
         hole.surround = openings::surrounds::surround(self, index, opening, &hole);
@@ -2233,6 +2238,15 @@ pub(super) fn square_ends(plan: &Plan, layout: &Layout, index: usize) -> Vec<f32
 /// What the wall at `index` makes, on the plan: for each of its pieces,
 /// boxes round its holes and wedge pairs at its mitred ends, and the hubs
 /// it fills.
+/// The slab across a garage doorway's foot ([`Hole::drive_through`]):
+/// the foundation's look, or plain concrete.
+fn drive_through_look(plan: &Plan) -> Look {
+    match &plan.settings.foundation {
+        Some(foundation) => part(foundation.material, foundation.color, 0.0),
+        None => part(Material::Concrete, Color3::new(0.6, 0.6, 0.58), 0.0),
+    }
+}
+
 pub fn wall_blocks(plan: &Plan, layout: &Layout, index: usize) -> Vec<Block> {
     let wall = &plan.walls[index];
     let look = plan.wall_look();
@@ -2306,7 +2320,12 @@ pub fn wall_blocks(plan: &Plan, layout: &Layout, index: usize) -> Vec<Block> {
                 continue;
             }
             column(&mut out, (cursor, from), base);
-            out.extend(wall_box(plan, index, (from, to), (base, hole.sill), &look));
+            let under = if hole.drive_through {
+                &drive_through_look(plan)
+            } else {
+                &look
+            };
+            out.extend(wall_box(plan, index, (from, to), (base, hole.sill), under));
             column(&mut out, (from, to), hole.top);
             // Shaped tops: what the shape leaves of the hole's box.
             out.extend(openings::shaped::wall_spandrel(plan, index, hole, &look));

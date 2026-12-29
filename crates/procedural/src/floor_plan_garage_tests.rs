@@ -7,7 +7,7 @@ use axcenity_core::{EnumItem, Value, World};
 use glam::Vec3;
 
 use crate::building::{Block, Look};
-use crate::floor_plan::{Layout, Opening, PRESETS, Plan, opening_blocks};
+use crate::floor_plan::{Layout, Opening, PRESETS, Plan, opening_blocks, wall_blocks};
 use crate::floor_plan_tests::{assets, floor_plan, opening, square, v3_of};
 use crate::{DOOR_SECONDS, Generators};
 
@@ -120,6 +120,43 @@ fn a_garage_door_is_hinged_sections_standing_inside_the_wall_and_covering_its_ho
         "outside: {:?}",
         handle[0].center
     );
+}
+
+#[test]
+fn the_floor_runs_through_a_garage_doorway_with_only_its_seal_on_it() {
+    // Cars drive over a garage door's foot: no threshold across it, the
+    // jambs down to the floor, and the shut door's rubber seal on it.
+    for operation in ["Sectional", "RollUp"] {
+        let (plan, door) = garage(&[("Operation", item("PlanDoorOperation", operation))]);
+        let blocks = blocks_at(&plan, &door, 0.0);
+        assert!(named(&blocks, "Threshold").is_empty(), "{operation}");
+        let jambs: Vec<_> = named(&blocks, "Frame")
+            .into_iter()
+            .filter(|b| b.size.y > 3.0)
+            .collect();
+        assert_eq!(jambs.len(), 2, "{operation}");
+        for jamb in jambs {
+            let foot = jamb.center.y - jamb.size.y / 2.0;
+            assert!(foot.abs() < 0.01, "{operation} jamb from {foot}");
+        }
+    }
+    // The wall under it is the floor's concrete running through, not
+    // the wall's brick or plaster.
+    let (plan, door) = garage(&[]);
+    let walls = wall_blocks(&plan, &Layout::of(&plan), 0);
+    let under: Vec<_> = walls
+        .iter()
+        .filter(|b| b.name == "Wall" && (b.center.x - 10.0).abs() < 0.5 && b.center.y < 0.0)
+        .collect();
+    assert_eq!(under.len(), 1, "{under:?}");
+    let Look::Part { material, .. } = &under[0].look else {
+        panic!("{:?}", under[0].look);
+    };
+    assert_eq!(*material, axcenity_core::Material::Concrete);
+    let blocks = blocks_at(&plan, &door, 0.0);
+    let seal = named(&blocks, "Seal")[0];
+    let foot = seal.center.y - seal.size.y / 2.0;
+    assert!(foot.abs() < 0.01, "the seal stands on the floor: {foot}");
 }
 
 #[test]
