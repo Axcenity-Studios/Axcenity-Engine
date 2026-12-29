@@ -791,6 +791,16 @@ pub enum ClassName {
     /// as fit along it, and a Train stops at each. Its parts are made
     /// again whenever it or its railway changes and never saved.
     Station,
+    /// A double-ended car ferry of our own design, afloat: its waterline
+    /// on the water under its `Position`, its length along its front
+    /// (-Z). Its parts are made again whenever it or the water under it
+    /// changes and never saved.
+    Ferry,
+    /// A ferry slip on a quay: a ramp hinged at its `Position` reaching
+    /// out along its front (-Z), its tip level with a ferry's car deck on
+    /// the water there, between towers, fenders and dolphins. Its parts
+    /// are made again whenever it or the water changes and never saved.
+    FerrySlip,
     /// A metro, train or bus line: its name, colour and badge, how often
     /// it runs, and its TransitStops (its children) in the order it calls
     /// at them. Its route is found along the railways or roads joining
@@ -1020,6 +1030,8 @@ impl ClassName {
         ClassName::WorkZoneDevice,
         ClassName::Train,
         ClassName::Station,
+        ClassName::Ferry,
+        ClassName::FerrySlip,
         ClassName::TransitLine,
         ClassName::TransitStop,
     ];
@@ -1227,6 +1239,8 @@ impl ClassName {
             ClassName::SignalCabinet => "SignalCabinet",
             ClassName::Train => "Train",
             ClassName::Station => "Station",
+            ClassName::Ferry => "Ferry",
+            ClassName::FerrySlip => "FerrySlip",
             ClassName::TransitLine => "TransitLine",
             ClassName::TransitStop => "TransitStop",
             ClassName::WorkZoneDevice => "WorkZoneDevice",
@@ -5435,6 +5449,13 @@ impl ClassName {
                 ("Railway", Value::Instance(None)),
                 ("CanCollide", Value::Bool(true)),
             ],
+            ClassName::Ferry | ClassName::FerrySlip => vec![
+                // Where it stands (a ferry's middle on the water, a slip's
+                // ramp hinge on the quay's top) and its turn; its front
+                // (-Z) faces along its length, out over the water.
+                ("Position", Value::Vector3(Vector3::new(0.0, 0.0, 0.0))),
+                ("Orientation", Value::Vector3(Vector3::new(0.0, 0.0, 0.0))),
+            ],
             ClassName::TransitLine => vec![
                 // What it's called on its signs and in its announcements.
                 ("LineName", Value::String("Copper Line".to_owned())),
@@ -6564,6 +6585,8 @@ impl ClassName {
             | ClassName::WorkZoneDevice
             | ClassName::Train
             | ClassName::Station
+            | ClassName::Ferry
+            | ClassName::FerrySlip
             | ClassName::TransitLine
             | ClassName::TransitStop
             | ClassName::Checkpoint

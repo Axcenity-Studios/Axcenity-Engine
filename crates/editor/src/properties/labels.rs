@@ -1125,6 +1125,17 @@ pub const LAYOUTS: &[Layout] = &[
             ("CanCollide", tr_key("Can collide")),
         ],
     },
+    // A ferry or a slip: only where it stands and its turn.
+    Layout {
+        class: ClassName::Ferry,
+        sections: &[(PLACEMENT, &[POSITION, ORIENTATION])],
+        advanced: &[],
+    },
+    Layout {
+        class: ClassName::FerrySlip,
+        sections: &[(PLACEMENT, &[POSITION, ORIENTATION])],
+        advanced: &[],
+    },
     // A work zone device: which one, its lights, its stripes.
     Layout {
         class: ClassName::WorkZoneDevice,

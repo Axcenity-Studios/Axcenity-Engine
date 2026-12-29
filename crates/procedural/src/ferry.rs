@@ -13,6 +13,7 @@ pub mod hull;
 mod lift;
 mod looks;
 mod lounge;
+pub mod placed;
 pub mod slip;
 mod upper;
 

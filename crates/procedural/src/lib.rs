@@ -45,7 +45,6 @@ mod elevation_tests;
 mod fittings;
 mod flatten;
 pub mod ferry;
-mod fittings;
 pub mod floor_plan;
 #[cfg(test)]
 mod floor_plan_belly_band_tests;
@@ -401,6 +400,9 @@ impl Generators {
                 }
                 None => inputs(world, assets, id, &mut hasher),
             }
+            if matches!(class, ClassName::Ferry | ClassName::FerrySlip) {
+                ferry::placed::inputs(world, id, &mut hasher);
+            }
             if class == ClassName::SplineScatter {
                 terrains.hash(&mut hasher);
                 self.meshes_made.hash(&mut hasher);
@@ -522,6 +524,8 @@ impl Generators {
                 transit::signs::make_line_signs(world, assets, id, &mut self.boards)
             }
             ClassName::Station => rail::station::make_station(world, assets, id),
+            ClassName::Ferry => ferry::placed::make_ferry(world, assets, id),
+            ClassName::FerrySlip => ferry::placed::make_slip(world, assets, id),
             ClassName::Extrude => sketch::make_extrude(world, assets, id),
             ClassName::Sweep => sketch::make_sweep(world, assets, id),
             ClassName::Revolve | ClassName::Loft => sketch::make_turned(world, assets, id),
