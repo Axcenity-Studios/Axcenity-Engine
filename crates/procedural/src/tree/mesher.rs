@@ -5,7 +5,7 @@
 //! copy is meshed from the same limbs with fewer rings and corners, so
 //! nothing moves at the switch.
 
-use glam::{Quat, Vec3};
+use glam::{Quat, Vec2, Vec3, Vec4};
 
 use super::recipe::{LodDetail, MeshDetail, TreeRecipe};
 use super::skeleton::{Skeleton, Stem};
@@ -81,49 +81,37 @@ impl TreeMesh {
             .extend(other.indices.iter().map(|&i| first + i));
     }
 
-    /// The triangles `keep` says (one flag a triangle), with only the
-    /// corners they use.
-    fn subset(&self, keep: &[bool]) -> TreeMesh {
-        // The corners kept stay in their order, so a limb's rings still
-        // come one after another.
-        let mut used = vec![false; self.positions.len()];
-        for (triangle, corners) in self.indices.chunks_exact(3).enumerate() {
-            if keep[triangle] {
-                for &corner in corners {
-                    used[corner as usize] = true;
-                }
+    /// The mesh split where `sides` (one per corner) crosses 0: what is at
+    /// or below it, then what is above. A triangle with corners on both
+    /// sides is cut along the line between them, each corner there
+    /// blended from the edge's two ends, so the cut follows `sides`
+    /// smoothly instead of going round whole triangles.
+    pub(super) fn cut(&self, sides: &[f32]) -> (TreeMesh, TreeMesh) {
+        let mut halves = [Half::default(), Half::default()];
+        for corners in self.indices.chunks_exact(3) {
+            let corners = [corners[0], corners[1], corners[2]];
+            let up = corners.map(|c| sides[c as usize] > 0.0);
+            if up[0] == up[1] && up[1] == up[2] {
+                halves[up[0] as usize].triangle(self, corners.map(Corner::Old));
+                continue;
             }
+            // Turned so the corner alone on its side comes first; the
+            // order (and so the winding) is kept.
+            let alone = (0..3).find(|&i| up[i] != up[(i + 1) % 3] && up[i] != up[(i + 2) % 3]);
+            let alone = alone.unwrap_or(0);
+            let [a, b, c] = [0, 1, 2].map(|k| corners[(alone + k) % 3]);
+            let crossing = |from: u32, to: u32| {
+                let (s0, s1) = (sides[from as usize], sides[to as usize]);
+                Corner::Edge(from, to, (s0 / (s0 - s1)).clamp(0.0, 1.0))
+            };
+            let (ab, ac) = (crossing(a, b), crossing(a, c));
+            let lone = up[alone] as usize;
+            halves[lone].triangle(self, [Corner::Old(a), ab, ac]);
+            halves[1 - lone].triangle(self, [ab, Corner::Old(b), Corner::Old(c)]);
+            halves[1 - lone].triangle(self, [ab, Corner::Old(c), ac]);
         }
-        let mut out = TreeMesh::default();
-        let mut map = vec![u32::MAX; self.positions.len()];
-        let each = |len: usize| len == self.positions.len();
-        for c in (0..self.positions.len()).filter(|&c| used[c]) {
-            map[c] = out.positions.len() as u32;
-            out.positions.push(self.positions[c]);
-            out.normals.push(self.normals[c]);
-            out.uvs.push(self.uvs[c]);
-            if each(self.tangents.len()) {
-                out.tangents.push(self.tangents[c]);
-            }
-            if each(self.crown.len()) {
-                out.crown.push(self.crown[c]);
-            }
-            if each(self.weathering.len()) {
-                out.weathering.push(self.weathering[c]);
-            }
-            if each(self.colors.len()) {
-                out.colors.push(self.colors[c]);
-            }
-            if each(self.limbs.len()) {
-                out.limbs.push(self.limbs[c]);
-            }
-        }
-        for (triangle, corners) in self.indices.chunks_exact(3).enumerate() {
-            if keep[triangle] {
-                out.indices.extend(corners.iter().map(|&c| map[c as usize]));
-            }
-        }
-        out
+        let [below, above] = halves;
+        (below.mesh, above.mesh)
     }
 
     /// Joins `rings` rings of `ring` corners each (the last repeating the
@@ -1231,10 +1219,12 @@ fn smoothstep(low: f32, high: f32, x: f32) -> f32 {
     t * t * (3.0 - 2.0 * t)
 }
 
-/// Moves the triangles of `level`'s bark and base above where its
-/// recipe's upper bark starts ([`super::Bark::upper`]) into `level.upper`:
-/// by each triangle's middle against a line `from` of `height` up, raised
-/// and lowered round the tree by a smooth noise as far as `ragged` says.
+/// Moves the bark and base of `level` above where its recipe's upper bark
+/// starts ([`super::Bark::upper`]) into `level.upper`: above a line `from`
+/// of `height` up, raised and lowered round the tree by a smooth noise as
+/// far as `ragged` says. Triangles the line crosses are cut along it, so
+/// the two barks meet in a smooth, wandering edge rather than in steps a
+/// triangle wide (the stair-stepped patches of Paul's 2026-12-29 birch).
 pub(super) fn split_upper(recipe: &TreeRecipe, height: f32, level: &mut TreeLevel) {
     let Some(upper) = &recipe.bark.upper else {
         return;
@@ -1245,37 +1235,122 @@ pub(super) fn split_upper(recipe: &TreeRecipe, height: f32, level: &mut TreeLeve
     // The noise changes over about a trunk's width, so the line wanders
     // in tongues and flakes rather than a zigzag a triangle wide.
     let scale = (recipe.trunk.radius * 1.5).max(0.1);
-    let above = |mesh: &TreeMesh| -> Vec<bool> {
-        mesh.indices
-            .chunks_exact(3)
-            .map(|corners| {
-                let middle = corners
-                    .iter()
-                    .map(|&c| Vec3::from(mesh.positions[c as usize]))
-                    .sum::<Vec3>()
-                    / 3.0;
-                let noise = super::leaves::value_noise(middle / scale, recipe.seed ^ 0xBA4C);
-                // Tongues about a triangle wide, each reaching down its own
-                // way either side of the line (slow up the trunk, quick
-                // round it), so the share of upper bark grows gradually
-                // going up instead of in blocks a few triangles across.
-                let flake = super::leaves::value_noise(
-                    middle / (Vec3::new(0.12, 4.0, 0.12) * scale),
-                    recipe.seed ^ 0xF1A4,
-                );
-                middle.y > line + wander * (noise * 2.0 - 1.0) + blend * (flake * 2.0 - 1.0)
-            })
-            .collect()
+    // How far above the line a point is (below 0: under it).
+    let side = |point: Vec3| -> f32 {
+        let noise = super::leaves::value_noise(point / scale, recipe.seed ^ 0xBA4C);
+        // Tongues each reaching down its own way either side of the line
+        // (slow up the trunk, quick round it), so the share of upper bark
+        // grows gradually going up instead of in blocks.
+        let flake = super::leaves::value_noise(
+            point / (Vec3::new(0.12, 4.0, 0.12) * scale),
+            recipe.seed ^ 0xF1A4,
+        );
+        point.y - (line + wander * (noise * 2.0 - 1.0) + blend * (flake * 2.0 - 1.0))
     };
     let mut upper = TreeMesh::default();
     for mesh in [&mut level.base, &mut level.bark] {
-        let high = above(mesh);
-        if !high.iter().any(|&h| h) {
+        let sides: Vec<f32> = mesh
+            .positions
+            .iter()
+            .map(|&p| side(Vec3::from(p)))
+            .collect();
+        if sides.iter().all(|&s| s <= 0.0) {
             continue;
         }
-        let low: Vec<bool> = high.iter().map(|&h| !h).collect();
-        upper.append(&mesh.subset(&high));
-        *mesh = mesh.subset(&low);
+        let (below, above) = mesh.cut(&sides);
+        upper.append(&above);
+        *mesh = below;
     }
     level.upper = upper;
+}
+
+/// A corner of a cut mesh: one of the old mesh's, or a point on its edge
+/// from one corner to another, that far along it.
+#[derive(Clone, Copy)]
+enum Corner {
+    Old(u32),
+    Edge(u32, u32, f32),
+}
+
+/// One side of a cut ([`TreeMesh::cut`]): its mesh, and where each old
+/// corner and edge point already went in it, so its triangles share them.
+#[derive(Default)]
+struct Half {
+    mesh: TreeMesh,
+    old: std::collections::HashMap<u32, u32>,
+    edges: std::collections::HashMap<(u32, u32), u32>,
+}
+
+impl Half {
+    fn triangle(&mut self, from: &TreeMesh, corners: [Corner; 3]) {
+        for corner in corners {
+            let index = self.corner(from, corner);
+            self.mesh.indices.push(index);
+        }
+    }
+
+    fn corner(&mut self, from: &TreeMesh, corner: Corner) -> u32 {
+        let (a, b, t) = match corner {
+            Corner::Old(a) => (a, a, 0.0),
+            // The same point whichever way round the edge is named.
+            Corner::Edge(a, b, t) if a > b => (b, a, 1.0 - t),
+            Corner::Edge(a, b, t) => (a, b, t),
+        };
+        let known = if a == b {
+            self.old.get(&a)
+        } else {
+            self.edges.get(&(a, b))
+        };
+        if let Some(&index) = known {
+            return index;
+        }
+        let index = self.mesh.positions.len() as u32;
+        let mesh = &mut self.mesh;
+        let (i, j) = (a as usize, b as usize);
+        let mix3 = |v: &[[f32; 3]]| Vec3::from(v[i]).lerp(Vec3::from(v[j]), t);
+        let mix4 = |v: &[[f32; 4]]| Vec4::from(v[i]).lerp(Vec4::from(v[j]), t);
+        let each = |len: usize| len == from.positions.len();
+        mesh.positions.push(mix3(&from.positions).to_array());
+        mesh.normals.push(
+            mix3(&from.normals)
+                .normalize_or(Vec3::from(from.normals[i]))
+                .to_array(),
+        );
+        mesh.uvs.push(
+            Vec2::from(from.uvs[i])
+                .lerp(Vec2::from(from.uvs[j]), t)
+                .to_array(),
+        );
+        if each(from.tangents.len()) {
+            let tangent = mix4(&from.tangents);
+            let along = tangent
+                .truncate()
+                .normalize_or(Vec3::from_slice(&from.tangents[i][..3]));
+            mesh.tangents
+                .push(along.extend(from.tangents[i][3]).to_array());
+        }
+        if each(from.crown.len()) {
+            mesh.crown.push(mix4(&from.crown).to_array());
+        }
+        if each(from.weathering.len()) {
+            let (w0, w1) = (from.weathering[i], from.weathering[j]);
+            mesh.weathering.push(w0 + (w1 - w0) * t);
+        }
+        if each(from.colors.len()) {
+            mesh.colors.push(mix4(&from.colors).to_array());
+        }
+        if each(from.limbs.len()) {
+            mesh.limbs.push(if t < 0.5 {
+                from.limbs[i]
+            } else {
+                from.limbs[j]
+            });
+        }
+        if a == b {
+            self.old.insert(a, index);
+        } else {
+            self.edges.insert((a, b), index);
+        }
+        index
+    }
 }
