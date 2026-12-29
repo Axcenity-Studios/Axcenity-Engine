@@ -208,3 +208,26 @@ fn fill_the_low_ground_and_remove_painted_water_are_one_step_each() {
     assert_eq!(water_cells(&app, terrain), cells);
     std::fs::remove_dir_all(folder).unwrap();
 }
+
+/// A new terrain's flat plain with a hill raised on it: Fill the low ground
+/// puts the plain under shallow water, the hill an island, rather than
+/// turning the flood on at the plain's own height, where it covered nothing
+/// (2026-12-29 beginner's pass).
+#[test]
+fn filling_a_plain_with_a_hill_on_it_puts_the_plain_under_water() {
+    let (mut app, terrain, folder) = app_with_slope("fill-plain");
+    let data = app.world.terrain_mut(terrain).unwrap();
+    let (size_x, size_z) = data.size();
+    let heights = data.heights_mut_in(axcenity_core::SampleRect::new(0, 0, size_x, size_z));
+    for z in 0..size_z {
+        for x in 0..size_x {
+            let (dx, dz) = (x as f32 - 64.0, z as f32 - 64.0);
+            heights[z * size_x + x] = (0.3 - (dx * dx + dz * dz).sqrt() / 60.0).max(0.0);
+        }
+    }
+    app.terrain_action(TerrainAction::FillLowGround(terrain));
+    let level = flood_of(&app.world, terrain).expect("the flood is on");
+    let cover = crate::terrain_studio::water_cover(&app.world, terrain, Some(level));
+    assert!(cover.flooded > 0.3 && cover.flooded < 1.0, "{cover:?}");
+    std::fs::remove_dir_all(folder).unwrap();
+}

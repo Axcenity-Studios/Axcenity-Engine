@@ -862,12 +862,32 @@ fn the_water_step_adds_each_kind_of_water_from_one_card() {
     click_in(&ctx, &world, &mut studio, "Paint a pond or lake");
     assert_eq!(studio.tool, Some(TerrainTool::Water));
     studio.pick(None);
-    // No sea or lake yet: Shape a coast can't be picked.
+    // No sea or lake yet: Shape a coast can't be picked. Nor with the
+    // flood on under all of the ground: that's no water either.
     click_in(&ctx, &world, &mut studio, "Shape a coast");
     assert_eq!(studio.tool, None);
     world
         .set_property(terrain, "Water", Value::Bool(true))
         .unwrap();
+    world
+        .set_property(terrain, "WaterLevel", Value::Number(-1000.0))
+        .unwrap();
+    // Past the half second the panel keeps what's under water for.
+    studio.water_cover = None;
+    let (_, texts) = click_in(&ctx, &world, &mut studio, "Shape a coast");
+    assert_eq!(studio.tool, None);
+    assert!(texts.iter().any(|(text, _)| text.ends_with("None yet.")), "{texts:?}");
+    // Over its ground: some under water.
+    let placement = axcenity_terrain::Placement::of(world.get(terrain).unwrap()).unwrap();
+    let data = world.terrain(terrain).unwrap();
+    let (low, high) = data.heights().iter().fold((f32::MAX, f32::MIN), |(a, b), &h| {
+        (a.min(h), b.max(h))
+    });
+    let middle = placement.world_y((low + high) / 2.0) + 0.5;
+    world
+        .set_property(terrain, "WaterLevel", Value::Number(f64::from(middle)))
+        .unwrap();
+    studio.water_cover = None;
     let (_, texts) = click_in(&ctx, &world, &mut studio, "Shape a coast");
     assert_eq!(studio.tool, Some(TerrainTool::Coast));
     assert!(

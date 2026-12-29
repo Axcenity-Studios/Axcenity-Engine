@@ -80,6 +80,10 @@ impl TerrainStudio {
                     .unwrap_or(0.0) as f32
             });
         let cover = self.cover(cx, terrain, flood);
+        // A new terrain has its flood on at a level under all of its ground:
+        // that's no water yet, so Fill the low ground isn't greyed and the
+        // card doesn't say 0% is under water (2026-12-29 beginner's pass).
+        let flood = flood.filter(|_| cover.flooded > 0.0);
         // While a water tool is held its options are the panel, as in the
         // other steps: the ways to add water come back when it's put down
         // (coordinator 17:10Z).

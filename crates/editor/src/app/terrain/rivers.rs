@@ -294,8 +294,16 @@ impl EditorApp {
             Some(level) if level > lowest && floods(level) < MOST_GROUND => level,
             // Flat ground: a little over it.
             _ if highest - lowest < 0.01 => lowest + 0.5,
-            _ => heights[heights.len() / LOW_GROUND_SHARE],
+            // Mostly a flat plain (a new terrain with a hill raised on it):
+            // the fifth lowest is the plain itself, which floods nothing,
+            // so a little over the plain, the hill an island (2026-12-29
+            // beginner's pass: the button seemed to do nothing).
+            _ => match heights[heights.len() / LOW_GROUND_SHARE] {
+                level if floods(level) <= 0.0 => lowest + 0.5,
+                level => level,
+            },
         };
+        let share = (floods(level) * 100.0).round();
         let name = instance.name().to_owned();
         self.change(
             terrain,
@@ -306,8 +314,13 @@ impl EditorApp {
                 Edit::Property("WaterLevel", Value::Number(f64::from(level))),
             ],
         );
+        let more = if share > MOST_GROUND * 100.0 {
+            " For a lake in one place, use Paint a pond or lake instead."
+        } else {
+            ""
+        };
         self.output.info(format!(
-            "The low ground of {name} is under water up to Y {level:.1}. Change the level under Water already there."
+            "The low ground of {name} is under water up to Y {level:.1}, {share}% of the terrain. Change the level under Water already there.{more}"
         ));
     }
 
