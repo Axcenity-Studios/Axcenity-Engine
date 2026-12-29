@@ -263,6 +263,30 @@ impl EditorApp {
                     "Paint Terrain Water".to_owned(),
                 )
             }
+            TerrainTool::Grass if studio.grass_mode == GrassMode::Thin => {
+                let leave = if shift {
+                    1.0
+                } else {
+                    (studio.grass_leave / 100.0).clamp(0.0, 1.0)
+                };
+                let label = if shift {
+                    "Bring Back Grass"
+                } else if leave <= 0.0 {
+                    "Remove Grass"
+                } else {
+                    "Thin Grass"
+                };
+                (Operation::Thin { leave }, label.to_owned())
+            }
+            // Erasing every type needs no type picked (and adds none).
+            TerrainTool::Grass if shift && studio.grass_erase_all => (
+                Operation::Grass {
+                    slot: 0,
+                    erase: true,
+                    all: true,
+                },
+                "Erase Grass".to_owned(),
+            ),
             TerrainTool::Grass => {
                 let layer = self.grass_type_to_paint(terrain)?;
                 let name = self

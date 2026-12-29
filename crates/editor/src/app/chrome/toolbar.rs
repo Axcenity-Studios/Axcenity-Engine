@@ -149,6 +149,9 @@ impl EditorApp {
         if clicks.metro_train {
             self.insert_metro_train();
         }
+        if clicks.ferry_route {
+            self.insert_ferry_route();
+        }
         if let Some(action) = clicks.solid {
             self.solid_action(action);
         }
@@ -506,8 +509,8 @@ impl EditorApp {
                     tr("Press Stop to edit.")
                 } else {
                     tr(
-                        "Select a character in the Explorer or the viewport first. The start \
-                        screen's Characters page makes new ones.",
+                        "Select a character in the Explorer or the viewport first, or add one \
+                         with Character on the left.",
                     )
                 })
                 .clicked()
@@ -984,7 +987,7 @@ impl EditorApp {
         for tool in tools {
             // Lighting is a menu of lights to place, not a panel.
             if *tool == Tool::Lighting {
-                self.lighting_menu(ui);
+                self.lighting_menu(ui, |_| {});
                 continue;
             }
             let key = tool.key();
@@ -1193,7 +1196,8 @@ impl EditorApp {
                 ribbon::group_tinted(ui, group.label(), Some(group.hue()), |ui| {
                     self.tool_buttons(ui, &[Tool::Paint, Tool::Material]);
                     self.anchor_button(ui, playing);
-                    self.tool_buttons(ui, &[Tool::Lighting, Tool::Angular]);
+                    // Lights are World ▸ Lights & Sky's Lights menu.
+                    self.tool_buttons(ui, &[Tool::Angular]);
                     let editor = RibbonButton::new(Pane::Material.icon(), tr("Material Editor"))
                         .picture(|p, r| {
                             ribbon_pictures::draw_build(p, r, BuildPicture::MaterialEditor)
@@ -1328,22 +1332,14 @@ impl EditorApp {
             }
             RibbonGroup::Lights => {
                 ribbon::group_tinted(ui, tr("Lights & Sky"), Some(group.hue()), |ui| {
-                    let button = ui
-                        .add_enabled(
-                            !playing,
-                            RibbonButton::new(icons::LIGHTBULB, tr("Light"))
-                                .picture(ribbon_pictures::draw_light)
-                                .dropdown(),
-                        )
-                        .tip(tr("Insert a light or a probe, or bake the probes."))
-                        .on_disabled_hover_text(tr("Press Stop to edit."));
-                    egui::Popup::menu(&button).show(|ui| {
-                        insert_items(
-                            ui,
-                            &[&Insertable::LIGHTS, &Insertable::PROBES],
-                            &mut clicks.insert,
-                        );
+                    // Placing lights and inserting probes, one menu.
+                    let insert = &mut clicks.insert;
+                    let bake = &mut clicks.bake_probes;
+                    let fill = &mut clicks.fill_probes;
+                    self.lighting_menu(ui, |ui| {
                         ui.separator();
+                        ui.weak(tr("Light probes:"));
+                        insert_items(ui, &[&Insertable::PROBES], insert);
                         if ui
                             .button(theme::menu_item(
                                 ui.ctx(),
@@ -1357,7 +1353,7 @@ impl EditorApp {
                             ))
                             .clicked()
                         {
-                            clicks.bake_probes = true;
+                            *bake = true;
                         }
                         if ui
                             .button(theme::menu_item(
@@ -1372,7 +1368,7 @@ impl EditorApp {
                             ))
                             .clicked()
                         {
-                            clicks.fill_probes = true;
+                            *fill = true;
                         }
                     });
                     insert_menu(
@@ -1438,7 +1434,7 @@ impl EditorApp {
                 ribbon::group_tinted(ui, tr("Combine"), Some(group.hue()), |ui| {
                     use crate::app::solid::SolidAction;
                     let parts = self.solid_parts();
-                    for action in SolidAction::ALL {
+                    for action in SolidAction::COMBINE {
                         let usable = action.usable(&self.world, &parts);
                         let button = RibbonButton::new(action.icon(), action.label()).picture(
                             move |p, r| ribbon_pictures::draw_build(p, r, solid_picture(action)),
@@ -2008,6 +2004,51 @@ impl EditorApp {
                     {
                         self.layout.open(Pane::Terrain);
                     }
+                    // Fitting the selected parts to the ground, beside it.
+                    {
+                        use crate::app::solid::SolidAction;
+                        let parts = self.solid_parts();
+                        let fit = RibbonButton::new(icons::ARROW_LINE_DOWN, tr("Fit to Terrain"))
+                            .picture(|p, r| {
+                                ribbon_pictures::draw_build(
+                                    p,
+                                    r,
+                                    solid_picture(SolidAction::ConformToTerrain),
+                                )
+                            })
+                            .dropdown();
+                        let fit = ui
+                            .add_enabled(!playing && can_play, fit)
+                            .tip(tr(
+                                "Fit the selected parts or models to the Terrain: turn them into \
+                                 ground, set them on it, or level the ground under them.",
+                            ))
+                            .on_disabled_hover_text(if playing {
+                                "Press Stop to edit."
+                            } else {
+                                "Open a project first."
+                            });
+                        egui::Popup::menu(&fit).show(|ui| {
+                            for action in SolidAction::FIT {
+                                let usable = action.usable(&self.world, &parts);
+                                if ui
+                                    .add_enabled(
+                                        usable,
+                                        egui::Button::new(theme::menu_item(
+                                            ui.ctx(),
+                                            action.icon(),
+                                            action.label(),
+                                        )),
+                                    )
+                                    .tip(action.hover())
+                                    .on_disabled_hover_text(action.needs())
+                                    .clicked()
+                                {
+                                    clicks.solid = Some(action);
+                                }
+                            }
+                        });
+                    }
                     let active = self.terrain.tool;
                     let icon = active.map_or(icons::PAINT_BRUSH_BROAD, TerrainTool::icon);
                     let button = RibbonButton::new(icon, tr("Brush"))
@@ -2062,8 +2103,9 @@ impl EditorApp {
                         (icons::PATH, tr_key("Splines"), ribbon_pictures::draw_road),
                         tr(
                             "Insert a Spline, something that follows one, bends models along \
-                             one or scatters them, a Terrain Path or a Building Generator. \
-                             Roads, railways and their pieces are in Transport.",
+                             one or scatters them, or a Terrain Path. Roads, railways and their \
+                             pieces are in Transport; Quick Building is beside Floor Plan in \
+                             Build.",
                         ),
                         &[&SPLINE_TOOLS],
                         playing,
@@ -2619,14 +2661,14 @@ struct PlayButton {
 }
 
 /// World ▸ Terrain ▸ Splines: the splines that aren't transport (those
-/// are on the Transport mode's tabs).
-const SPLINE_TOOLS: [Insertable; 6] = [
+/// are on the Transport mode's tabs). Its Building Generator is Build's
+/// Quick Building, beside Floor Plan, since 2026-12-29.
+const SPLINE_TOOLS: [Insertable; 5] = [
     Insertable::Spline,
     Insertable::SplineFollower,
     Insertable::SplineMesh,
     Insertable::SplineScatter,
     Insertable::TerrainPath,
-    Insertable::BuildingGenerator,
 ];
 
 /// How a group is drawn for the room the ribbon has.

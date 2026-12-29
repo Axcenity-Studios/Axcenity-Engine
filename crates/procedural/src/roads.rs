@@ -1987,6 +1987,10 @@ pub(crate) fn make_road(world: &mut World, assets: &Assets, id: InstanceId) -> O
         let ground = road_props::ground_reader(world);
         let blocks = road_props::fence_blocks(&path, props, &line, closed, &cuts, &ground);
         let (parts, made, why) = crate::add_built_blocks(world, assets, id, blocks, true);
+        // A Board fence's paint peels to wood, as a floor plan's does.
+        if road_props::fence_painted_wood(props) {
+            crate::under_paint_wood(world, &parts);
+        }
         results.extend(parts);
         models.extend(made);
         fence_problem = why.map(|why| format!("The fence of `{name}` can't be made: {why}"));
@@ -2118,6 +2122,8 @@ fn seen_from_above(p: DVec3) -> DVec2 {
 struct Bend {
     beside: crate::paths::PavedBeside,
     line: Vec<Vec3>,
+    /// `line` in blocks, for its nearest point.
+    blocks: crate::plan_index::LineBlocks,
     /// Each mouth's middle and how far from it the bending reaches.
     mouths: Vec<(Vec2, f32)>,
 }
@@ -2139,6 +2145,7 @@ impl Bend {
             .collect();
         Bend {
             beside,
+            blocks: crate::plan_index::LineBlocks::new(&line),
             line,
             mouths,
         }
@@ -2153,7 +2160,8 @@ impl Bend {
         {
             return 0.0;
         }
-        let Some((_, y, segment, t)) = crate::elevation::nearest_on(&self.line, at) else {
+        let Some((_, y, segment, t)) = crate::plan_index::nearest_on(&self.line, &self.blocks, at)
+        else {
             return 0.0;
         };
         let (a, b) = (

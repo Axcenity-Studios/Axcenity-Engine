@@ -7,6 +7,7 @@ use axcenity_core::{ClassName, InstanceId, Value, Vector3, World};
 
 use super::*;
 use crate::Generators;
+use crate::ferry::placed;
 
 fn set(world: &mut World, id: InstanceId, name: &str, value: Value) {
     world.set_property(id, name, value).unwrap();
@@ -258,4 +259,129 @@ fn its_speed_rises_and_falls_gently_and_it_covers_the_whole_way() {
     // A short hop never reaches its top speed, and still gets there.
     let short = m(20.0);
     assert!((timing.along(short, timing.sail(short)) - short).abs() < 1e-6);
+}
+
+/// The crossing's sea taken away and these boxes of water (middle,
+/// size, units) put in its place, made again.
+fn with_seas(boxes: &[(Vector3, Vector3)]) -> (World, InstanceId, InstanceId) {
+    let (mut world, assets, mut generators, ferry, slips) = crossing();
+    for sea in world.all_below(world.workspace(), |c| c == ClassName::WaterVolume) {
+        world.destroy(sea).unwrap();
+    }
+    for &(at, size) in boxes {
+        let sea = world.create(ClassName::WaterVolume).unwrap();
+        world.set_parent(sea, Some(world.workspace())).unwrap();
+        set(&mut world, sea, "Position", Value::Vector3(at));
+        set(&mut world, sea, "Size", Value::Vector3(size));
+    }
+    generators.update(&mut world, &assets);
+    (world, ferry, slips[1])
+}
+
+#[test]
+fn a_route_over_open_water_deep_enough_is_clear_and_runs_slip_to_slip() {
+    let (world, _assets, _generators, ferry, slips) = crossing();
+    let check = placed::route_check(&world, ferry).unwrap();
+    assert_eq!(check.problem, None);
+    let half = m(200.0);
+    let out = m(22.0 + 2.2 - 0.6 + 31.0);
+    let (first, last) = (check.line[0], *check.line.last().unwrap());
+    assert!((first.z - (half - out)).abs() < 1.0 && (last.z + half - out).abs() < 1.0);
+    // On the water all the way.
+    assert!(
+        check.line.iter().all(|p| p.y.abs() < 0.01),
+        "{:?}",
+        check.line
+    );
+    // To the slip it lies at, it can't.
+    let back = placed::route_to(&world, ferry, slips[0]).unwrap();
+    assert_eq!(back.problem, Some(placed::RouteProblem::SameSlip));
+}
+
+#[test]
+fn land_between_the_slips_or_shallow_water_keeps_a_ferry_in_its_slip_and_says_why() {
+    // Water only near each slip (out to 250 units from each), dry land
+    // between.
+    let near = |z: f32| {
+        (
+            Vector3::new(0.0, -20.0, z),
+            Vector3::new(800.0, 40.0, 500.0),
+        )
+    };
+    let (world, ferry, _) = with_seas(&[near(m(200.0) as f32), near(-m(200.0) as f32)]);
+    let check = placed::route_check(&world, ferry).unwrap();
+    assert!(
+        matches!(check.problem, Some(placed::RouteProblem::Land { at }) if at.z.abs() < m(200.0) - 245.0),
+        "{:?}",
+        check.problem
+    );
+    // It stands in its slip as one part, and says so.
+    assert_eq!(world.get(ferry).unwrap().children().len(), 1);
+
+    // Water everywhere, but only 2 m deep.
+    let (world, ferry, _) = with_seas(&[(
+        Vector3::new(0.0, -m(1.0) as f32, 0.0),
+        Vector3::new(800.0, m(2.0) as f32, 2400.0),
+    )]);
+    let check = placed::route_check(&world, ferry).unwrap();
+    match check.problem {
+        Some(placed::RouteProblem::Shallow { metres, .. }) => {
+            assert!((metres - 2.0).abs() < 0.11, "{metres}")
+        }
+        other => panic!("{other:?}"),
+    }
+    assert!(check.problem.unwrap().words().contains("Too shallow"));
+}
+
+#[test]
+fn a_far_slip_whose_ramp_faces_land_says_to_turn_it() {
+    // The sea stops short of where a ferry would lie at the far slip.
+    let (world, ferry, far) = with_seas(&[(
+        Vector3::new(0.0, -20.0, m(100.0) as f32),
+        Vector3::new(800.0, 40.0, m(400.0) as f32),
+    )]);
+    let check = placed::route_to(&world, ferry, far).unwrap();
+    assert_eq!(check.problem, Some(placed::RouteProblem::BerthDry));
+}
+
+#[test]
+fn it_rises_rolls_and_pitches_slightly_at_sea_and_less_at_a_slip() {
+    let route = Route::new(
+        glam::DVec3::ZERO,
+        glam::DVec3::Z,
+        glam::DVec3::Z * m(300.0),
+        glam::DVec3::Z,
+        [0.0, 0.0],
+    );
+    let timing = Timing::of(40.0, 22.0, 0.0);
+    let mut most = [[0.0f64; 3]; 2];
+    let sail = timing.sail(route.length());
+    for k in 0..4000 {
+        let t = f64::from(k) * 0.05;
+        let place = place(&route, &timing, [true, true], t);
+        let at_slip = place.along <= 0.0 || place.along >= route.length();
+        let into = (t + SWING).rem_euclid(2.0 * (40.0 + sail));
+        let at_sea = into > 40.0 + 1.0 && into < 40.0 + sail - 1.0;
+        for (i, v) in place.ride.iter().enumerate() {
+            if at_slip {
+                most[0][i] = most[0][i].max(v.abs());
+            } else if at_sea {
+                most[1][i] = most[1][i].max(v.abs());
+            }
+        }
+        // The keel stays under the water at its draught, give or take the
+        // rise.
+        let (keel, _) = frame(&route, &place);
+        assert!((keel.y + m(FERRY_DRAUGHT)).abs() < m(0.1), "{keel}");
+    }
+    let [slip, sea] = most;
+    assert!(sea[0] > 0.03 && sea[0] <= 0.06, "rise {sea:?}");
+    assert!(sea[1] > 0.4 && sea[1] <= 0.7, "roll {sea:?}");
+    assert!(sea[2] > 0.1 && sea[2] <= 0.2, "pitch {sea:?}");
+    for i in 0..3 {
+        assert!(
+            slip[i] <= sea[i] * 0.31 && slip[i] > 0.0,
+            "{slip:?} {sea:?}"
+        );
+    }
 }

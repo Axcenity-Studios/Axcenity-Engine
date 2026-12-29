@@ -6899,7 +6899,7 @@ declare extern type ThirdPersonController extends Instance with
 	BodyLean: number
 	--- "Walk", "Run" or "Crouch", or any other name for a custom mode: the controller stops moving the character, and scripts and blocks move it. Set "" to clear a custom mode; the controller puts back the built-in mode it had. Set and read from a script or the set-property and property blocks.
 	Movement: string
-	--- A named set of movement settings. Setting a new name writes that preset's values into WalkSpeed, RunSpeed, JumpHeight, MaxSlopeAngle, MaxStepHeight, TurnSpeed, PushForce, Acceleration, Deceleration, AirControl, CoyoteTime, JumpBuffer, MaxJumps, JumpCutoff, TerminalVelocity, GroundFriction, CollisionMode, ClimbSpeed, WallClimb, MantleHeight, LedgeGrab, WallJump, SlopeSlide, RunSlide, SlideFriction, HardLandingHeight, LandingRoll, SwimSpeed, SprintSpeed, SprintBuildTime and GravityScale: "Classic" (the default: how characters always moved), "Natural" (moves like a person: a brisk walk, a jog that builds to a sprint, eased starts and stops, a low jump that stays in the air about half a second, ledge climbing and hangs, a slide when Crouch is pressed at a run, and a hard landing from higher than 6 units, rolled out of at a run; new projects' default character starts on it), "Realistic" (weighty, low jumps, slides on ice and steep slopes, climbs ledges, pushes crates, sweeps for walls), "Arcade" (fast and snappy, high jumps, pushes crates), "Platformer" (double jump, short hops, coyote time, wall jumps, ledge grabs) or "Shooter" (quick starts, low jumps, mantles over cover). Tune any value afterwards: setting the same name again keeps it. "Custom" writes nothing.
+	--- A named set of movement settings. Setting a new name writes that preset's values into WalkSpeed, RunSpeed, JumpHeight, MaxSlopeAngle, MaxStepHeight, TurnSpeed, PushForce, Acceleration, Deceleration, AirControl, CoyoteTime, JumpBuffer, MaxJumps, JumpCutoff, TerminalVelocity, GroundFriction, CollisionMode, ClimbSpeed, WallClimb, MantleHeight, LedgeGrab, ShimmySpeed, PullUpSpeed, WallJump, SlopeSlide, RunSlide, SlideFriction, HardLandingHeight, LandingRoll, SwimSpeed, SprintSpeed, SprintBuildTime and GravityScale: "Classic" (the default: how characters always moved), "Natural" (moves like a person: a brisk walk, a jog that builds to a sprint, eased starts and stops, a low jump that stays in the air about half a second, ledge climbing and hangs that go along hand over hand and pull up onto the top, a slide when Crouch is pressed at a run, and a hard landing from higher than 6 units, rolled out of at a run; new projects' default character starts on it), "Realistic" (weighty, low jumps, slides on ice and steep slopes, climbs ledges, pushes crates, sweeps for walls), "Arcade" (fast and snappy, high jumps, pushes crates), "Platformer" (double jump, short hops, coyote time, wall jumps, ledge grabs) or "Shooter" (quick starts, low jumps, mantles over cover). Tune any value afterwards: setting the same name again keeps it. "Custom" writes nothing.
 	MovementPreset: string
 	--- If true, a skinned character looks around while it plays, on each device: into a turn before its body gets there, at people near it and in front of it (picking someone every few seconds, sometimes no one), and, for the player's own character, where the camera looks while that's ahead of it. Its spine, neck and head share the turn, within 75 degrees to the side and 35 up or down, and a FaceControls with GazeMode Animation looks there with its eyes. It needs an Animator and a humanoid skeleton with a head.
 	LookAround: boolean
@@ -6969,6 +6969,10 @@ declare extern type ThirdPersonController extends Instance with
 	MantleHeight: number
 	--- On, a falling character pushed toward a ledge whose top is within its hands' reach hangs from it, its head at the top: pushing toward the wall or Jump pulls up onto it, sideways goes along the ledge to its end, and pushing away or Crouch drops. Off (the default), it falls past.
 	LedgeGrab: boolean
+	--- Units a second a character hanging from a ledge goes along it (LedgeGrab), its hands going over one another on the top with HandPlacement on. 0 (the default) goes at ClimbSpeed, as it always did; the Natural preset sets 2 (0.7 m/s).
+	ShimmySpeed: number
+	--- Units a second a character hanging from a ledge rises as it pulls up onto it (LedgeGrab): the default character's PullUp take keeps step with it however fast, pulling up, pressing over the edge, bringing a knee up and standing, and the pull-up ends with it standing on the top. 0 (the default) rises at ClimbSpeed and steps just over the edge, as it always did; the Natural preset sets 3.5 (about 1.4 s).
+	PullUpSpeed: number
 	--- On, Jump pressed in the air beside a wall (upright, too steep to walk on) jumps as from the ground and kicks the character away from the wall at its walking speed; the kick fades over about half a second. A wall jump counts as the first jump, so with MaxJumps 2 a double jump can follow. Off (the default), Jump in the air does what MaxJumps says.
 	WallJump: boolean
 	--- On, a character standing on ground steeper than MaxSlopeAngle (but not a wall) slides down it: gravity speeds it up along the slope, no faster than it walks (or runs), it steers across the slope but not up it, and it stops sliding where the ground is walkable. Off (the default), it stands still there, as always.
@@ -7016,7 +7020,7 @@ declare extern type FirstPersonController extends Instance with
 	BodyLean: number
 	--- "Walk", "Run" or "Crouch", or any other name for a custom mode: the controller stops moving the character, and scripts and blocks move it. Set "" to clear a custom mode; the controller puts back the built-in mode it had. Set and read from a script or the set-property and property blocks.
 	Movement: string
-	--- A named set of movement settings. Setting a new name writes that preset's values into WalkSpeed, RunSpeed, JumpHeight, MaxSlopeAngle, MaxStepHeight, TurnSpeed, PushForce, Acceleration, Deceleration, AirControl, CoyoteTime, JumpBuffer, MaxJumps, JumpCutoff, TerminalVelocity, GroundFriction, CollisionMode, ClimbSpeed, WallClimb, MantleHeight, LedgeGrab, WallJump, SlopeSlide, RunSlide, SlideFriction, HardLandingHeight, LandingRoll, SwimSpeed, SprintSpeed, SprintBuildTime and GravityScale: "Classic" (the default: how characters always moved), "Natural" (moves like a person: a brisk walk, a jog that builds to a sprint, eased starts and stops, a low jump that stays in the air about half a second, ledge climbing and hangs, a slide when Crouch is pressed at a run, and a hard landing from higher than 6 units, rolled out of at a run; new projects' default character starts on it), "Realistic" (weighty, low jumps, slides on ice and steep slopes, climbs ledges, pushes crates, sweeps for walls), "Arcade" (fast and snappy, high jumps, pushes crates), "Platformer" (double jump, short hops, coyote time, wall jumps, ledge grabs) or "Shooter" (quick starts, low jumps, mantles over cover). Tune any value afterwards: setting the same name again keeps it. "Custom" writes nothing.
+	--- A named set of movement settings. Setting a new name writes that preset's values into WalkSpeed, RunSpeed, JumpHeight, MaxSlopeAngle, MaxStepHeight, TurnSpeed, PushForce, Acceleration, Deceleration, AirControl, CoyoteTime, JumpBuffer, MaxJumps, JumpCutoff, TerminalVelocity, GroundFriction, CollisionMode, ClimbSpeed, WallClimb, MantleHeight, LedgeGrab, ShimmySpeed, PullUpSpeed, WallJump, SlopeSlide, RunSlide, SlideFriction, HardLandingHeight, LandingRoll, SwimSpeed, SprintSpeed, SprintBuildTime and GravityScale: "Classic" (the default: how characters always moved), "Natural" (moves like a person: a brisk walk, a jog that builds to a sprint, eased starts and stops, a low jump that stays in the air about half a second, ledge climbing and hangs that go along hand over hand and pull up onto the top, a slide when Crouch is pressed at a run, and a hard landing from higher than 6 units, rolled out of at a run; new projects' default character starts on it), "Realistic" (weighty, low jumps, slides on ice and steep slopes, climbs ledges, pushes crates, sweeps for walls), "Arcade" (fast and snappy, high jumps, pushes crates), "Platformer" (double jump, short hops, coyote time, wall jumps, ledge grabs) or "Shooter" (quick starts, low jumps, mantles over cover). Tune any value afterwards: setting the same name again keeps it. "Custom" writes nothing.
 	MovementPreset: string
 	--- If true, a skinned character looks around while it plays, on each device: into a turn before its body gets there, at people near it and in front of it (picking someone every few seconds, sometimes no one), and, for the player's own character, where the camera looks while that's ahead of it. Its spine, neck and head share the turn, within 75 degrees to the side and 35 up or down, and a FaceControls with GazeMode Animation looks there with its eyes. It needs an Animator and a humanoid skeleton with a head.
 	LookAround: boolean
@@ -7086,6 +7090,10 @@ declare extern type FirstPersonController extends Instance with
 	MantleHeight: number
 	--- On, a falling character pushed toward a ledge whose top is within its hands' reach hangs from it, its head at the top: pushing toward the wall or Jump pulls up onto it, sideways goes along the ledge to its end, and pushing away or Crouch drops. Off (the default), it falls past.
 	LedgeGrab: boolean
+	--- Units a second a character hanging from a ledge goes along it (LedgeGrab), its hands going over one another on the top with HandPlacement on. 0 (the default) goes at ClimbSpeed, as it always did; the Natural preset sets 2 (0.7 m/s).
+	ShimmySpeed: number
+	--- Units a second a character hanging from a ledge rises as it pulls up onto it (LedgeGrab): the default character's PullUp take keeps step with it however fast, pulling up, pressing over the edge, bringing a knee up and standing, and the pull-up ends with it standing on the top. 0 (the default) rises at ClimbSpeed and steps just over the edge, as it always did; the Natural preset sets 3.5 (about 1.4 s).
+	PullUpSpeed: number
 	--- On, Jump pressed in the air beside a wall (upright, too steep to walk on) jumps as from the ground and kicks the character away from the wall at its walking speed; the kick fades over about half a second. A wall jump counts as the first jump, so with MaxJumps 2 a double jump can follow. Off (the default), Jump in the air does what MaxJumps says.
 	WallJump: boolean
 	--- On, a character standing on ground steeper than MaxSlopeAngle (but not a wall) slides down it: gravity speeds it up along the slope, no faster than it walks (or runs), it steers across the slope but not up it, and it stops sliding where the ground is walkable. Off (the default), it stands still there, as always.
@@ -7512,6 +7520,48 @@ declare extern type FaceControls extends Instance with
 	Chin_Raise: number
 	--- Draws the neck's cords tight, 0 to 1, as in terror or strain.
 	Neck_Tense: number
+	--- Rolls the lower lip in and up under the upper teeth, 0 to 1, as in F and V.
+	Lip_Roll_Lower: number
+	--- Rolls the upper lip in over the upper teeth, 0 to 1, as the lips meet for M, B and P.
+	Lip_Roll_Upper: number
+	--- Pushes the lips forward and a little open in a round funnel, 0 to 1, as in SH, CH, J and R.
+	Mouth_Funnel: number
+	--- Rounds the left cheek's fold from the nose's wing past the mouth's corner in a broad smile, 0 to 1; smiles drive it with the smile.
+	Smile_Fold_Left: number
+	--- Rounds the right cheek's fold from the nose's wing past the mouth's corner in a broad smile, 0 to 1; smiles drive it with the smile.
+	Smile_Fold_Right: number
+	--- Raises the outer end of the left eyebrow alone, 0 to 1, as in doubt or a questioning look.
+	Brow_Outer_Raise_Left: number
+	--- Raises the outer end of the right eyebrow alone, 0 to 1, as in doubt or a questioning look.
+	Brow_Outer_Raise_Right: number
+	--- Tightens the left corner of the mouth back and in, with a dimple beside it, 0 to 1, as in contempt or a held-back smile.
+	Dimple_Left: number
+	--- Tightens the right corner of the mouth back and in, with a dimple beside it, 0 to 1, as in contempt or a held-back smile.
+	Dimple_Right: number
+	--- Widens the left nostril, 0 to 1, as in anger, effort or hard breathing.
+	Nostril_Flare_Left: number
+	--- Widens the right nostril, 0 to 1, as in anger, effort or hard breathing.
+	Nostril_Flare_Right: number
+	--- Raises the left lower eyelid alone, 0 to 1, as in a warm smile or a squint against light.
+	Lower_Lid_Raise_Left: number
+	--- Raises the right lower eyelid alone, 0 to 1, as in a warm smile or a squint against light.
+	Lower_Lid_Raise_Right: number
+	--- Thins the upper lip, 0 to 1, its edge drawn up and in toward its top while the middle keeps its bow.
+	Upper_Lip_Thin: number
+	--- Fills the upper lip out, 0 to 1, its edge rolled down and forward.
+	Upper_Lip_Full: number
+	--- Thins the lower lip, 0 to 1, its foot drawn up toward its edge, which stays on the teeth.
+	Lower_Lip_Thin: number
+	--- Fills the lower lip out, 0 to 1, its edge rolled up and forward.
+	Lower_Lip_Full: number
+	--- Curves the upper lip's edge up toward the corners over the teeth, 0 to 1, as in a broad smile.
+	Upper_Lip_Arc: number
+	--- Drops the lower lip in a wide, level arc under the front teeth, rising steeply to the corners, 0 to 1, as in a smile that shows the teeth.
+	Lower_Lip_Arc: number
+	--- Brings the upper lip's edge down to meet the lower lip at the left corner of an open smile, 0 to 1, so the opening ends in a point; Laughing drives it fully.
+	Smile_Corner_Left: number
+	--- Brings the upper lip's edge down to meet the lower lip at the right corner of an open smile, 0 to 1, so the opening ends in a point; Laughing drives it fully.
+	Smile_Corner_Right: number
 	[string]: any
 	--- Shows the expression `name` (a built-in one such as `"Happy"`, `"Sad"` or `"Sleepy"`, or a `*.expression.json` file's name or path) at `intensity` (0 to 1, 1 if left out), blending in over `duration` seconds (the expression's own time if left out). `options` may set `Weight` (0 to 1, how much it counts over the expressions under it), `Priority` (higher goes over lower; equal ones go in the order they were set) and `Asymmetry` (-1 shows only the left side, 1 only the right). Setting a shown expression again changes it.
 	function SetExpression(self, name: string, intensity: number?, duration: number?, options: { Weight: number?, Priority: number?, Asymmetry: number? }?): ()

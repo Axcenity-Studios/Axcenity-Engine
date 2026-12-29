@@ -426,6 +426,8 @@ struct Body {
     feet_y: f32,
     height: f32,
     radius: f32,
+    /// Half the box's width (X) and depth (Z); `radius` is the larger.
+    half: [f32; 2],
     /// True when `parts[0]` is a root part that alone is the body's box
     /// (`root_part`); a crouch then squashes only it.
     rooted: bool,
@@ -1116,9 +1118,12 @@ impl Controllers {
             pressed = false;
         }
         // Ladders and climbable walls (AP2d): grabbed by walking into
-        // them; Jump leaps off.
+        // them; Jump leaps off. They read the keys as asked, not the eased
+        // walk: on a hold the walk's momentum is cleared every step, so
+        // with `Acceleration` it never built up and a hang crept along at
+        // a fiftieth of `ClimbSpeed` (2026-12-29).
         let ask = climb::Ask {
-            wish: (dx, dz),
+            wish: asked,
             full: speed * dt,
             leap: pressed,
             let_go: crouch,
@@ -1918,6 +1923,7 @@ impl Body {
             feet_y: min.y,
             height: (max.y - min.y).max(0.5),
             radius: ((max.x - min.x).max(max.z - min.z) * 0.5).max(0.25),
+            half: [(max.x - min.x) * 0.5, (max.z - min.z) * 0.5],
             rooted: root.is_some(),
         })
     }

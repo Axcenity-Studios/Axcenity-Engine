@@ -106,6 +106,28 @@ fn every_fence_style_builds_its_own_parts_with_posts_a_bay_apart() {
                 // Courses of panels, the same in every bay.
                 let panels = count("NoisePanel");
                 assert!(panels >= bays * 2 && panels % bays == 0, "{panels}");
+                // The courses stacked in a bay each show their own part
+                // of the concrete's picture, so its marks don't repeat
+                // one over another up the wall.
+                let stacked = named(&blocks, "NoisePanel");
+                for bay in stacked.chunks(panels / bays) {
+                    let faces: Vec<_> = bay
+                        .iter()
+                        .map(|panel| match &panel.look {
+                            Look::Swept(swept) => swept.body.uvs.clone(),
+                            _ => panic!("a panel is a model"),
+                        })
+                        .collect();
+                    for (i, one) in faces.iter().enumerate() {
+                        for other in &faces[i + 1..] {
+                            assert_ne!(one, other, "two courses share a face");
+                        }
+                    }
+                    assert!(
+                        bay.windows(2)
+                            .all(|w| flat(w[0]).distance(flat(w[1])) < 1e-3)
+                    );
+                }
             }
             FenceStyle::ChainLink => {
                 // A top rail and a tension wire a bay, woven wire between
@@ -436,6 +458,46 @@ fn chain_link_is_real_wire_kept_a_pixel_wide_and_dull_grey_far_away() {
             material.metalness <= 0.6 && material.roughness >= 0.55,
             "{name}"
         );
+    }
+}
+
+#[test]
+fn a_road_chain_links_posts_and_top_rail_stay_a_pixel_wide_far_away() {
+    // Along a road (light), its round pipes are drawn as wire: kept a
+    // pixel wide far off and faded, as thick as each pipe; a yard's
+    // aren't.
+    for light in [false, true] {
+        let look = FenceLook {
+            light,
+            ..FenceLook::new(FenceStyle::ChainLink)
+        };
+        let blocks = fence_along(&[Vec2::ZERO, Vec2::new(30.0, 0.0)], &|_| 0.0, &look, &[]);
+        for name in ["FencePost", "FenceRail"] {
+            let pipes = named(&blocks, name);
+            assert!(!pipes.is_empty(), "{name}");
+            for pipe in pipes {
+                let Look::Swept(swept) = &pipe.look else {
+                    panic!("{name} is a model");
+                };
+                let thick = pipe.size.min_element();
+                match &swept.wire {
+                    Some(wire) => {
+                        assert!(light, "a yard's {name}");
+                        assert!(wire.simpler.is_empty() && wire.haze.is_none());
+                        // Its radius, within its caps' overhang.
+                        assert!(
+                            wire.radius <= thick / 2.0 + 1e-4
+                                && wire.radius > thick / 2.0 - 8.0 * MM,
+                            "{name} {} {thick}",
+                            wire.radius
+                        );
+                        let model = crate::swept_model(swept, false).unwrap();
+                        assert_eq!(model.primitives[0].material.wire_radius, wire.radius);
+                    }
+                    None => assert!(!light, "a road's {name}"),
+                }
+            }
+        }
     }
 }
 

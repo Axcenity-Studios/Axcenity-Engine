@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "editor"
+title = "Characters can add a character, and search finds first jobs in plain words"
+details = "The Characters mode now starts with Character, Interact and Spawn, which were on World, so you can add a character where you edit them. Build's first page is called Parts. In search, \"evening\", \"sunset\" and \"time of day\" find the scene's time and weather and the environment presets, \"road\" finds the Road tool first, \"house\" finds Floor Plan, \"landscape\" and \"hill\" find the Terrain panel, and \"npc\" finds Insert Character."
+features = []
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

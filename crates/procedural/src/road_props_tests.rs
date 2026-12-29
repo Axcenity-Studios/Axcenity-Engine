@@ -2000,6 +2000,40 @@ fn a_roadside_fence_runs_out_past_each_side_and_leaves_side_roads_open() {
     for name in ["WovenWire", "FencePost", "FencePostTop", "BraceWire"] {
         assert!(made.iter().any(|n| n == name), "{name} in {made:?}");
     }
+    // Wire isn't painted; a Board (Ranch) fence's painted wood peels to
+    // wood, as a floor plan's does.
+    let under = |world: &World| -> Vec<(String, Option<Value>)> {
+        world
+            .get(path)
+            .unwrap()
+            .children()
+            .iter()
+            .map(|&id| world.get(id).unwrap())
+            .filter(|part| part.name().starts_with("Fence"))
+            .map(|part| {
+                let paint = part
+                    .attribute(axcenity_core::weathering::UNDER_PAINT)
+                    .cloned();
+                (part.name().to_owned(), paint)
+            })
+            .collect()
+    };
+    assert!(under(&world).iter().all(|(_, paint)| paint.is_none()));
+    set(
+        &mut world,
+        path,
+        "RoadsideFence",
+        item("TerrainPathRoadsideFence", "Ranch"),
+    );
+    let problems = generators.update(&mut world, &assets);
+    assert!(problems.is_empty(), "{problems:?}");
+    let boards = under(&world);
+    assert!(boards.iter().any(|(name, _)| name == "FenceBoard"), "{boards:?}");
+    let wood = Value::String("Wood".into());
+    assert!(
+        boards.iter().all(|(_, paint)| paint.as_ref() == Some(&wood)),
+        "{boards:?}"
+    );
 }
 
 #[test]

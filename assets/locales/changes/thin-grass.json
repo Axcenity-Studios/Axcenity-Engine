@@ -1,0 +1,101 @@
+{
+  "de": {
+    "How much of the grass a stroke leaves: 0% takes it all away. Hold Shift to bring grass back.": "Wie viel Gras ein Strich übrig lässt: Bei 0 % wird alles entfernt. Halte Umschalt gedrückt, um Gras zurückzubringen.",
+    "Leave": "Übrig lassen",
+    "Leave only some of the grass under the brush, and keep the Grass brush so you can drag over more.": "Nur einen Teil des Grases unter dem Pinsel übrig lassen und den Gras-Pinsel behalten, um über weitere Stellen zu ziehen.",
+    "Paint the picked grass, or thin whatever grass grows there, also the grass a ground layer grows everywhere. Right-click grass in the Scene View to remove or thin it there.": "Das gewählte Gras malen oder das dort wachsende Gras ausdünnen, auch das Gras, das eine Bodenschicht überall wachsen lässt. Klicke in der Szenenansicht mit rechts auf Gras, um es dort zu entfernen oder auszudünnen.",
+    "Remove grass here": "Gras hier entfernen",
+    "Take all the grass away under the brush, and keep the Grass brush so you can drag over more.": "Alles Gras unter dem Pinsel entfernen und den Gras-Pinsel behalten, um über weitere Stellen zu ziehen.",
+    "Thin grass here": "Gras hier ausdünnen"
+  },
+  "es": {
+    "How much of the grass a stroke leaves: 0% takes it all away. Hold Shift to bring grass back.": "Cuánta hierba deja cada trazo: con 0 % se quita toda. Mantén Mayús para devolver la hierba.",
+    "Leave": "Dejar",
+    "Leave only some of the grass under the brush, and keep the Grass brush so you can drag over more.": "Deja solo parte de la hierba bajo el pincel y mantiene el pincel de hierba activo para que puedas arrastrar sobre más.",
+    "Paint the picked grass, or thin whatever grass grows there, also the grass a ground layer grows everywhere. Right-click grass in the Scene View to remove or thin it there.": "Pinta la hierba elegida o aclara la hierba que crece ahí, también la que una capa del suelo hace crecer en todas partes. Haz clic derecho en la hierba en la Vista de escena para quitarla o aclararla ahí.",
+    "Remove grass here": "Quitar hierba aquí",
+    "Take all the grass away under the brush, and keep the Grass brush so you can drag over more.": "Quita toda la hierba bajo el pincel y deja el pincel de hierba activo para que puedas arrastrar sobre más.",
+    "Thin grass here": "Aclarar hierba aquí"
+  },
+  "fr": {
+    "How much of the grass a stroke leaves: 0% takes it all away. Hold Shift to bring grass back.": "La part d'herbe que laisse un trait : 0 % enlève tout. Maintenez Maj pour faire revenir l'herbe.",
+    "Leave": "Laisser",
+    "Leave only some of the grass under the brush, and keep the Grass brush so you can drag over more.": "Ne laisser qu'une partie de l'herbe sous le pinceau et garder le pinceau Herbe pour en faire glisser sur d'autres endroits.",
+    "Paint the picked grass, or thin whatever grass grows there, also the grass a ground layer grows everywhere. Right-click grass in the Scene View to remove or thin it there.": "Peindre l'herbe choisie, ou éclaircir l'herbe qui pousse là, y compris celle qu'une couche de sol fait pousser partout. Faites un clic droit sur l'herbe dans la vue de scène pour l'enlever ou l'éclaircir à cet endroit.",
+    "Remove grass here": "Enlever l'herbe ici",
+    "Take all the grass away under the brush, and keep the Grass brush so you can drag over more.": "Enlever toute l'herbe sous le pinceau et garder le pinceau Herbe pour en faire glisser sur d'autres endroits.",
+    "Thin grass here": "Éclaircir l'herbe ici"
+  },
+  "it": {
+    "How much of the grass a stroke leaves: 0% takes it all away. Hold Shift to bring grass back.": "Quanta erba lascia una pennellata: 0% la toglie tutta. Tieni premuto Maiusc per far tornare l'erba.",
+    "Leave": "Lascia",
+    "Leave only some of the grass under the brush, and keep the Grass brush so you can drag over more.": "Lascia solo parte dell'erba sotto il pennello e tieni il pennello Erba per trascinare su altre zone.",
+    "Paint the picked grass, or thin whatever grass grows there, also the grass a ground layer grows everywhere. Right-click grass in the Scene View to remove or thin it there.": "Dipingi l'erba scelta o dirada l'erba che cresce lì, anche quella che uno strato del terreno fa crescere ovunque. Fai clic destro sull'erba nella vista scena per rimuoverla o diradarla lì.",
+    "Remove grass here": "Rimuovi l'erba qui",
+    "Take all the grass away under the brush, and keep the Grass brush so you can drag over more.": "Togli tutta l'erba sotto il pennello e tieni il pennello Erba per trascinare su altre zone.",
+    "Thin grass here": "Dirada l'erba qui"
+  },
+  "ja": {
+    "How much of the grass a stroke leaves: 0% takes it all away. Hold Shift to bring grass back.": "1回のストロークで残す草の割合：0%ですべて取り除きます。Shiftを押しながらで草を戻します。",
+    "Leave": "残す量",
+    "Leave only some of the grass under the brush, and keep the Grass brush so you can drag over more.": "ブラシの下の草を一部だけ残し、草ブラシのままにして続けてドラッグできるようにします。",
+    "Paint the picked grass, or thin whatever grass grows there, also the grass a ground layer grows everywhere. Right-click grass in the Scene View to remove or thin it there.": "選んだ草を塗るか、そこに生えている草を間引きます。地面レイヤーが全体に生やす草も対象です。シーンビューで草を右クリックすると、その場所で取り除いたり間引いたりできます。",
+    "Remove grass here": "ここの草を取り除く",
+    "Take all the grass away under the brush, and keep the Grass brush so you can drag over more.": "ブラシの下の草をすべて取り除き、草ブラシのままにして続けてドラッグできるようにします。",
+    "Thin grass here": "ここの草を間引く"
+  },
+  "ko": {
+    "How much of the grass a stroke leaves: 0% takes it all away. Hold Shift to bring grass back.": "한 번 칠할 때 남기는 풀의 비율: 0%면 모두 없앱니다. Shift를 누르고 있으면 풀이 돌아옵니다.",
+    "Leave": "남길 양",
+    "Leave only some of the grass under the brush, and keep the Grass brush so you can drag over more.": "브러시 아래의 풀을 일부만 남기고, 풀 브러시를 그대로 두어 다른 곳도 끌어서 칠할 수 있게 합니다.",
+    "Paint the picked grass, or thin whatever grass grows there, also the grass a ground layer grows everywhere. Right-click grass in the Scene View to remove or thin it there.": "고른 풀을 칠하거나 그곳에 자라는 풀을 솎아 냅니다. 지면 레이어가 곳곳에 자라게 하는 풀도 포함됩니다. 씬 뷰에서 풀을 오른쪽 클릭하면 그 자리에서 없애거나 솎을 수 있습니다.",
+    "Remove grass here": "여기 풀 없애기",
+    "Take all the grass away under the brush, and keep the Grass brush so you can drag over more.": "브러시 아래의 풀을 모두 없애고, 풀 브러시를 그대로 두어 다른 곳도 끌어서 칠할 수 있게 합니다.",
+    "Thin grass here": "여기 풀 솎기"
+  },
+  "pl": {
+    "How much of the grass a stroke leaves: 0% takes it all away. Hold Shift to bring grass back.": "Ile trawy zostawia pociągnięcie: 0% usuwa całą. Przytrzymaj Shift, aby przywrócić trawę.",
+    "Leave": "Zostaw",
+    "Leave only some of the grass under the brush, and keep the Grass brush so you can drag over more.": "Zostaw tylko część trawy pod pędzlem i zostaw pędzel Trawa, aby przeciągać dalej.",
+    "Paint the picked grass, or thin whatever grass grows there, also the grass a ground layer grows everywhere. Right-click grass in the Scene View to remove or thin it there.": "Maluj wybraną trawę albo przerzedzaj trawę, która tam rośnie, także tę, którą warstwa podłoża sieje wszędzie. Kliknij trawę prawym przyciskiem w widoku sceny, aby ją tam usunąć lub przerzedzić.",
+    "Remove grass here": "Usuń tu trawę",
+    "Take all the grass away under the brush, and keep the Grass brush so you can drag over more.": "Usuń całą trawę pod pędzlem i zostaw pędzel Trawa, aby przeciągać dalej.",
+    "Thin grass here": "Przerzedź tu trawę"
+  },
+  "pt-BR": {
+    "How much of the grass a stroke leaves: 0% takes it all away. Hold Shift to bring grass back.": "Quanto da grama cada traço deixa: 0% remove tudo. Segure Shift para trazer a grama de volta.",
+    "Leave": "Deixar",
+    "Leave only some of the grass under the brush, and keep the Grass brush so you can drag over more.": "Deixa só parte da grama sob o pincel e mantém o pincel de grama para você arrastar sobre mais áreas.",
+    "Paint the picked grass, or thin whatever grass grows there, also the grass a ground layer grows everywhere. Right-click grass in the Scene View to remove or thin it there.": "Pinta a grama escolhida ou rareia a grama que cresce ali, inclusive a que uma camada do solo faz crescer em toda parte. Clique com o botão direito na grama na Vista da Cena para removê-la ou rareá-la ali.",
+    "Remove grass here": "Remover grama aqui",
+    "Take all the grass away under the brush, and keep the Grass brush so you can drag over more.": "Remove toda a grama sob o pincel e mantém o pincel de grama para você arrastar sobre mais áreas.",
+    "Thin grass here": "Rarear grama aqui"
+  },
+  "ru": {
+    "How much of the grass a stroke leaves: 0% takes it all away. Hold Shift to bring grass back.": "Сколько травы оставляет мазок: при 0% убирается вся. Удерживайте Shift, чтобы вернуть траву.",
+    "Leave": "Оставить",
+    "Leave only some of the grass under the brush, and keep the Grass brush so you can drag over more.": "Оставить только часть травы под кистью и оставить кисть травы, чтобы продолжить перетаскиванием.",
+    "Paint the picked grass, or thin whatever grass grows there, also the grass a ground layer grows everywhere. Right-click grass in the Scene View to remove or thin it there.": "Рисовать выбранную траву или прореживать траву, которая там растёт, включая траву, которую слой земли выращивает повсюду. Щёлкните траву правой кнопкой в окне сцены, чтобы убрать или проредить её там.",
+    "Remove grass here": "Убрать траву здесь",
+    "Take all the grass away under the brush, and keep the Grass brush so you can drag over more.": "Убрать всю траву под кистью и оставить кисть травы, чтобы продолжить перетаскиванием.",
+    "Thin grass here": "Проредить траву здесь"
+  },
+  "tr": {
+    "How much of the grass a stroke leaves: 0% takes it all away. Hold Shift to bring grass back.": "Bir fırça darbesinin ne kadar çim bıraktığı: %0 hepsini kaldırır. Çimi geri getirmek için Shift'e basılı tut.",
+    "Leave": "Bırak",
+    "Leave only some of the grass under the brush, and keep the Grass brush so you can drag over more.": "Fırçanın altındaki çimin yalnızca bir kısmını bırak ve daha fazla yere sürükleyebilmen için Çim fırçasını açık tut.",
+    "Paint the picked grass, or thin whatever grass grows there, also the grass a ground layer grows everywhere. Right-click grass in the Scene View to remove or thin it there.": "Seçilen çimi boya ya da orada büyüyen çimi seyrelt; bir zemin katmanının her yerde büyüttüğü çim de buna dahil. Sahne Görünümünde çime sağ tıklayarak orada kaldırabilir veya seyreltebilirsin.",
+    "Remove grass here": "Buradaki çimi kaldır",
+    "Take all the grass away under the brush, and keep the Grass brush so you can drag over more.": "Fırçanın altındaki tüm çimi kaldır ve daha fazla yere sürükleyebilmen için Çim fırçasını açık tut.",
+    "Thin grass here": "Buradaki çimi seyrelt"
+  },
+  "zh-Hans": {
+    "How much of the grass a stroke leaves: 0% takes it all away. Hold Shift to bring grass back.": "每一笔保留多少草：0% 会全部移除。按住 Shift 可让草长回来。",
+    "Leave": "保留",
+    "Leave only some of the grass under the brush, and keep the Grass brush so you can drag over more.": "只保留笔刷下的一部分草，并保持草笔刷，方便你继续拖动涂抹更多区域。",
+    "Paint the picked grass, or thin whatever grass grows there, also the grass a ground layer grows everywhere. Right-click grass in the Scene View to remove or thin it there.": "绘制所选的草，或将那里长的草变稀，包括地面图层到处长出的草。在场景视图中右键点击草，即可在那里移除或稀疏它。",
+    "Remove grass here": "移除此处的草",
+    "Take all the grass away under the brush, and keep the Grass brush so you can drag over more.": "移除笔刷下的所有草，并保持草笔刷，方便你继续拖动涂抹更多区域。",
+    "Thin grass here": "稀疏此处的草"
+  }
+}

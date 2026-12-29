@@ -175,6 +175,7 @@ fn kind_of(seen: &Seen, last: &Tracked, velocity: Vector3, dt: f32) -> MoveKind 
             HoldKind::Climb => MoveKind::Climb,
             HoldKind::Hang if across > STILL => MoveKind::Shimmy,
             HoldKind::Hang => MoveKind::Hang,
+            HoldKind::PullUp => MoveKind::ClimbUp,
             HoldKind::Mantle
                 if matches!(last.frame.kind, MoveKind::Hang | MoveKind::Shimmy)
                     || (last.frame.kind == MoveKind::ClimbUp && last.from_hang) =>
@@ -268,14 +269,30 @@ pub(crate) fn next(
             wall: vault.wall,
             kind: HoldKind::Mantle,
             top: vault.top,
+            on: 0.0,
         }));
     // The ledge is kept for the whole of a hold; a new hold finds it again.
+    // Its edge point stays in front of the body's middle as a hang goes
+    // along it (kept where it was grabbed, the hands stretched back there
+    // and a pull-up after a shimmy reached for it).
     let ledge = match hold {
         Some(hold) if kind.holds_on() && kind != MoveKind::Climb => {
             let kept = last
                 .frame
                 .ledge
-                .filter(|kept| last.frame.kind.holds_on() && (kept.top - hold.top).abs() < 0.01);
+                .filter(|kept| last.frame.kind.holds_on() && (kept.top - hold.top).abs() < 0.01)
+                .map(|kept| {
+                    let along = (body.pivot_x - kept.edge.x) * kept.along.x
+                        + (body.pivot_z - kept.edge.z) * kept.along.z;
+                    Ledge {
+                        edge: Vector3::new(
+                            kept.edge.x + kept.along.x * along,
+                            kept.edge.y,
+                            kept.edge.z + kept.along.z * along,
+                        ),
+                        ..kept
+                    }
+                });
             kept.or_else(|| {
                 ledge(&hold).map(|found| Ledge {
                     height: found.top - start_feet,
@@ -292,6 +309,18 @@ pub(crate) fn next(
     };
     let phase = match kind {
         MoveKind::Vault if vault.is_some() => vault.map(|vault| vault.phase()),
+        // A pull-up's goes on as it steps on along the top.
+        MoveKind::ClimbUp if hold.is_some_and(|hold| hold.kind == HoldKind::PullUp) => {
+            hold.map(|hold| {
+                let way =
+                    (hold.top - start_feet).max(0.0) + crate::climb::pull_onto(body, hold.wall);
+                if way > 1e-3 {
+                    ((body.feet_y - start_feet + hold.on) / way).clamp(0.0, 1.0)
+                } else {
+                    1.0
+                }
+            })
+        }
         MoveKind::Vault | MoveKind::Mantle | MoveKind::ClimbUp => hold
             .filter(|hold| hold.kind == HoldKind::Mantle)
             .map(|hold| {

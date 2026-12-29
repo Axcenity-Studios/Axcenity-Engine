@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "editor"
+title = "Lights are in the Place panel"
+details = "The Place panel has a Lights group: a Point, a Spot and a Rect light. Click one, then click in the Scene to put a light there; the tool stays on for the next one, and Esc stops."
+features = ["editor.building-tools"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

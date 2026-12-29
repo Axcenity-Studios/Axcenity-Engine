@@ -57,6 +57,12 @@ pub(in crate::app) struct TransitLines {
     pub played: bool,
     /// The panel's More options are open.
     pub more_options: bool,
+    /// The ferry route the panel is on instead of a line
+    /// (`transit_ferry.rs`).
+    pub ferry: super::transit_ferry::FerryRoute,
+    /// The panel showed at the top of Properties last frame
+    /// (`app/tool_panel.rs`), which counts as open for `current`.
+    pub(in crate::app) in_properties: bool,
 }
 
 fn enum_item(enum_name: &str, item: &str) -> Value {
@@ -140,7 +146,7 @@ impl EditorApp {
     /// The line the panel edits: the one selected, or the line of the
     /// stop selected.
     /// With neither selected, the line the Transit panel is making, while
-    /// the panel is open.
+    /// the panel is open (as a tab, or at the top of Properties).
     pub(in crate::app) fn edited_line(&self) -> Option<InstanceId> {
         let is_line = |id: InstanceId| {
             self.world
@@ -156,10 +162,38 @@ impl EditorApp {
             }
         });
         picked.or_else(|| {
-            self.transit
-                .current
-                .filter(|&l| is_line(l) && self.layout.is_open(crate::layout::Pane::Lines))
+            self.transit.current.filter(|&l| {
+                is_line(l)
+                    && (self.layout.is_open(crate::layout::Pane::Lines)
+                        || self.transit.in_properties)
+            })
         })
+    }
+
+    /// Whether the Transit panel is in use: a line or one of its stops
+    /// selected, or one of its steps going (drawing track, adding stops,
+    /// a ferry route). Then its rows are at the top of Properties.
+    pub(in crate::app) fn transit_in_use(&self) -> bool {
+        let selected = self
+            .selected
+            .and_then(|id| self.world.get(id))
+            .is_some_and(|i| {
+                i.class() == ClassName::TransitLine
+                    || (i.class() == ClassName::TransitStop
+                        && i.parent()
+                            .and_then(|p| self.world.get(p))
+                            .is_some_and(|p| p.class() == ClassName::TransitLine))
+            });
+        selected || self.transit.adding || self.transit.drawing_track || self.transit.ferry.on
+    }
+
+    /// Shows the Transit panel: at the top of Properties while it's in
+    /// use, or as its own tab with Properties closed.
+    pub(in crate::app) fn open_transit_panel(&mut self) {
+        use crate::layout::Pane;
+        if !self.layout.is_open(Pane::Lines) && !self.layout.is_open(Pane::Properties) {
+            self.layout.open(Pane::Lines);
+        }
     }
 
     /// The edited line's route, found again when the world changes.
@@ -305,6 +339,7 @@ impl EditorApp {
     /// used), in the Workspace, selected, with the Lines panel open and
     /// Add stops on.
     pub(in crate::app) fn insert_transit_line(&mut self, mode: Mode) {
+        self.transit.ferry.on = false;
         if self.playing() {
             return;
         }
@@ -346,7 +381,7 @@ impl EditorApp {
             properties,
         );
         self.transit.current = self.selected;
-        self.layout.open(crate::layout::Pane::Lines);
+        self.open_transit_panel();
         // Add stations (stops) is on only when there's track (a road) to
         // click: else the panel starts at step 1.
         self.transit.adding = if mode.on_rails() {
@@ -669,7 +704,7 @@ impl EditorApp {
             crate::widgets::section_label(ui, tr("Transit"));
             let all = lines(&self.world);
             let edited = self.edited_line();
-            if all.is_empty() {
+            if all.is_empty() && !self.transit.ferry.on {
                 ui.label(tr("A train line in three steps. You can change everything later."));
             }
             for &line in &all {
@@ -693,10 +728,12 @@ impl EditorApp {
                     })
                     .inner;
                 if picked {
+                    self.transit.ferry.on = false;
                     self.transit.current = Some(line);
                     self.select_from_viewport(Some(line));
                 }
             }
+            self.ferry_list(ui);
             ui.add_space(4.0);
             ui.add_enabled_ui(!playing, |ui| {
                 crate::responsive::toolbar(ui, |ui| {
@@ -718,16 +755,31 @@ impl EditorApp {
                     {
                         self.insert_transit_line(Mode::Bus);
                     }
+                    if ui
+                        .button(theme::with_icon(icons::BOAT, tr("New ferry route")))
+                        .tip(tr(
+                            "A ferry route: a ferry at one slip, click the slip it sails to, press Play.",
+                        ))
+                        .clicked()
+                    {
+                        self.insert_ferry_route();
+                    }
                 });
             });
             ui.add_space(8.0);
-            self.transit_steps(ui, edited);
+            let ferry = self.transit.ferry.on;
+            if ferry {
+                self.ferry_steps(ui);
+            } else {
+                self.transit_steps(ui, edited);
+            }
             ui.add_space(4.0);
             let open = self.transit.more_options;
             let fold = egui::CollapsingHeader::new(tr("More options"))
                 .id_salt("transit more options")
                 .open(Some(open))
                 .show(ui, |ui| match edited {
+                    _ if ferry => self.ferry_options(ui),
                     Some(line) => {
                         self.line_look_section(ui, line, playing);
                         ui.add_space(10.0);
@@ -745,7 +797,12 @@ impl EditorApp {
                 self.transit.more_options = !open;
             }
             if !open {
-                ui.label(egui::RichText::new(tr("Name and color, Metro or Train, stop order, how often it runs, announcements.")).weak());
+                let hint = if ferry {
+                    tr("Speed and stop time.")
+                } else {
+                    tr("Name and color, Metro or Train, stop order, how often it runs, announcements.")
+                };
+                ui.label(egui::RichText::new(hint).weak());
             }
         });
     }

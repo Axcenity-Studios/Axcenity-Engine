@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "terrain"
+title = "The Terrain Studio fits the editor's starting layout, and the left rail shows World"
+details = "Where the Terrain panel is short, as it is under the Explorer when the editor starts, the landscape pictures are one row that scrolls sideways and the buttons share one row, so the four sliders show without scrolling. While you shape terrain, the left rail and the ribbon show World instead of Build."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

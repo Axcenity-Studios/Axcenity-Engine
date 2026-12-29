@@ -1022,6 +1022,8 @@ pub(super) const GROUPS: &[(&str, &[&str])] = &[
             "WallClimb",
             "MantleHeight",
             "LedgeGrab",
+            "ShimmySpeed",
+            "PullUpSpeed",
             "SlopeSlide",
             "MaxSlopeAngle",
             "MaxStepHeight",
@@ -1742,6 +1744,10 @@ pub fn hidden_by(world: &World, instance: &Instance, name: &str) -> bool {
         (class, "SlideFriction") if class.is_character_controller() => off("RunSlide"),
         // A roll out of a hard landing, only while it lands hard at all.
         (class, "LandingRoll") if class.is_character_controller() => zero("HardLandingHeight"),
+        // How fast a hang goes along its ledge, only while it hangs at all.
+        (class, "ShimmySpeed") if class.is_character_controller() => off("LedgeGrab"),
+        // How fast a pull-up from a hang rises, likewise.
+        (class, "PullUpSpeed") if class.is_character_controller() => off("LedgeGrab"),
         (ClassName::Mechanism, "KeyItem") => off("IsLocked"),
         (ClassName::Mechanism, "IsPowered") => off("NeedsPower"),
         (ClassName::AlignPosition, "Position") | (ClassName::AlignOrientation, "Transform") => {

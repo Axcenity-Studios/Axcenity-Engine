@@ -196,6 +196,10 @@ mod new_railings;
 mod stair_handles;
 mod plan_elevations;
 mod plan_ghost;
+mod place_building;
+mod place_lights;
+mod place_vehicles;
+mod place_parts;
 mod place_browser;
 mod plan_gutters;
 mod plan_gutter_pieces;
@@ -231,6 +235,7 @@ mod team_panel;
 mod terrain;
 mod terrain_objects;
 mod terrain_paths;
+mod terrain_pill;
 mod texture_set;
 mod to_terrain;
 mod tool_panel;
@@ -238,6 +243,7 @@ mod toolbox;
 mod tree_ops;
 mod trees;
 mod utility_line;
+mod transit_ferry;
 mod transit_lines;
 mod transit_steps;
 mod transit_voices;
@@ -621,6 +627,8 @@ pub struct EditorApp {
     /// Your own floor plan presets and the tools' picks of them
     /// (`app/plan_presets.rs`).
     plan_presets: plan_presets::PlanPresets,
+    /// The look new doors and windows take, picked in the Place panel.
+    new_looks: place_building::NewLooks,
     /// Play starts in the start level, whichever level is open (the Levels
     /// panel's Play from Start Level).
     play_from_start: bool,
@@ -669,6 +677,10 @@ pub struct EditorApp {
     /// the Scene view comes back when its tool starts again
     /// (`app/tool_panel.rs`).
     tool_menus_wanted: HashMap<Pane, u64>,
+    /// The frame Properties was last drawn on: while it shows, a tool's
+    /// options are at its top instead of over the Scene view
+    /// (`app/tool_panel.rs`, [`EditorApp::tool_options_section`]).
+    properties_drawn: u64,
     /// The Offset tool or Sweep Around, while one is on
     /// (`app/face_tools.rs`).
     face_tool: Option<face_tools::FaceTool>,
@@ -680,6 +692,10 @@ pub struct EditorApp {
     /// The Draw Road tool, while it's on, and what it draws
     /// (`app/roads.rs`).
     road_tool: Option<axcenity_procedural::PathPreset>,
+    /// The last road kind and the last railway kind drawn, which the
+    /// Transport tabs' Road and Railway buttons start with (the kinds are
+    /// picked in the tool's options since 2026-12-29).
+    last_path_kinds: [axcenity_procedural::PathPreset; 2],
     /// The Place panel's search, group and recent pieces
     /// (`app/place_browser.rs`).
     place: place_browser::PlaceBrowser,
@@ -694,6 +710,8 @@ pub struct EditorApp {
     /// The road the Draw Road tool is laying as it's drawn (its
     /// TerrainPath), while more legs may come.
     laying_road: Option<InstanceId>,
+    /// Where the drawing laying it began, and the road it carries on.
+    laying_run: Option<roads::LayingRun>,
     /// When the road tool's ghost was last made (`app/road_ghost.rs`).
     road_ghost_pace: road_ghost::RoadGhostPace,
     /// The options the next road is drawn with (the Roads panel).
@@ -785,6 +803,9 @@ pub struct EditorApp {
     start: StartScreen,
     /// The project's picture being drawn on its thread, if one was asked for.
     thumbnail: Option<crate::thumbnail::PictureJob>,
+    /// The project's built-in trees being brought up to date on their
+    /// thread, if they are (`trees::refresh_old_trees`).
+    tree_refresh: Option<std::sync::mpsc::Receiver<trees::TreeRefresh>>,
     /// Set when a thumbnail should be taken at the end of this frame. True
     /// inside means the project closes once it's saved.
     thumbnail_wanted: Option<bool>,
@@ -1079,6 +1100,8 @@ struct RibbonClicks {
     transit_line: Option<axcenity_procedural::transit::Mode>,
     /// Transport ▸ Metro ▸ Metro train.
     metro_train: bool,
+    /// Transport ▸ Ferries ▸ Ferry route.
+    ferry_route: bool,
     /// Shape ▸ Combine: Union, Negate, Intersect or Separate.
     solid: Option<crate::app::solid::SolidAction>,
     /// Shape ▸ Constraints ▸ Constraint: the joint picked, or `Some(None)`
@@ -1660,6 +1683,7 @@ impl EditorApp {
             confirm_sky: None,
             levels_panel: Default::default(),
             plan_presets: Default::default(),
+            new_looks: Default::default(),
             play_from_start: false,
             stale_light_probes: None,
             bake_probes_asked: false,
@@ -1678,15 +1702,21 @@ impl EditorApp {
             pull_tool: None,
             shaping: None,
             tool_menus_wanted: HashMap::new(),
+            properties_drawn: 0,
             face_tool: None,
             copy_run: None,
             guide_tool: None,
             road_tool: None,
+            last_path_kinds: [
+                axcenity_procedural::PathPreset::Street,
+                axcenity_procedural::PathPreset::Railway,
+            ],
             place: place_browser::PlaceBrowser::default(),
             placing: None,
             utility_line: None,
             transit: transit_lines::TransitLines::default(),
             laying_road: None,
+            laying_run: None,
             road_ghost_pace: Default::default(),
             road_options: road_panel::RoadOptions::default(),
             picked_junction: None,
@@ -1728,6 +1758,7 @@ impl EditorApp {
             openers: openers::Openers::default(),
             start: StartScreen::default(),
             thumbnail: None,
+            tree_refresh: None,
             thumbnail_wanted: None,
             panorama: Default::default(),
             photo_match: Default::default(),
@@ -2668,6 +2699,7 @@ impl EditorApp {
             );
         }
         self.finish_thumbnail(ctx);
+        self.follow_tree_refresh();
         self.finish_panorama(ctx);
         // Taken from the input before the viewport sees it, so the S doesn't
         // also fly the camera backward.
@@ -3122,6 +3154,10 @@ impl EditorApp {
             self.aim_light(aim);
             ctx.request_repaint();
         }
+        if let Some(pick) = output.grass.take() {
+            self.grass_picked(pick);
+            ctx.request_repaint();
+        }
         if let Some(action) = output.wind.take() {
             self.wind_dial_action(action);
             ctx.request_repaint();
@@ -3206,6 +3242,7 @@ impl EditorApp {
         if let Some(rect) = self.viewport_rect {
             self.tool_panel(ctx, rect);
             self.floor_plan_panel(ctx, rect);
+            self.terrain_pill(ctx, rect);
             self.sketch_panel(ctx, rect);
             self.physics_drop_panel(ctx, rect);
             self.section_panel(ctx, rect);
@@ -3537,6 +3574,10 @@ mod road_structures_project_tests;
 #[cfg(test)]
 mod road_ghost_tests;
 #[cfg(test)]
+mod road_join_tests;
+#[cfg(test)]
+mod road_kinds_ground_tests;
+#[cfg(test)]
 mod road_lift_tests;
 #[cfg(test)]
 mod road_pick_tests;
@@ -3568,6 +3609,8 @@ mod street_kit_tests;
 mod utility_line_tests;
 #[cfg(test)]
 mod transit_lines_tests;
+#[cfg(test)]
+mod transit_ferry_tests;
 #[cfg(test)]
 mod style_picture_tests;
 #[cfg(test)]

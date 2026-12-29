@@ -245,6 +245,44 @@ pub fn show(
     project_root: Option<&Path>,
     show_select_button: bool,
 ) -> Option<WeatherInspectorAction> {
+    draw(ui, world, state, project_root, show_select_button, false)
+}
+
+/// The weather with nothing selected, among the scene's quick settings
+/// (coordinator 2026-12-29): "Weather", its presets (each turns the
+/// weather on, Clear off; the one in use lit) and how hard it falls; the
+/// rest (particles, surfaces, the mask brush, own profiles) is the full
+/// panel's, from Lighting or the Weather.
+pub fn show_scene(
+    ui: &mut egui::Ui,
+    world: &World,
+    state: &mut WeatherInspectorState,
+    project_root: Option<&Path>,
+) -> Option<WeatherInspectorAction> {
+    draw(ui, world, state, project_root, true, true)
+}
+
+/// Whether `preset` is the weather now: on with its particles and
+/// strength, or off for a preset that turns it off (Clear).
+pub fn in_use(world: &World, preset: &WeatherProfile) -> bool {
+    let weather = find_weather(world).and_then(|id| world.get(id));
+    let now = current_profile(world, String::new());
+    if !preset.enabled || weather.is_none() {
+        return !preset.enabled && !now.enabled;
+    }
+    now.enabled
+        && now.precipitation == preset.precipitation
+        && (now.intensity - preset.intensity).abs() < 0.01
+}
+
+fn draw(
+    ui: &mut egui::Ui,
+    world: &World,
+    state: &mut WeatherInspectorState,
+    project_root: Option<&Path>,
+    show_select_button: bool,
+    scene: bool,
+) -> Option<WeatherInspectorAction> {
     // Shown from Lighting or with nothing selected; the Weather selected
     // shows its own rows.
     let quick = show_select_button;
@@ -284,7 +322,14 @@ pub fn show(
 
     ui.add_space(theme::space::M);
     egui::CollapsingHeader::new(
-        egui::RichText::new(theme::with_icon(icons::CLOUD_RAIN, tr("Weather & Surface Detection")))
+        egui::RichText::new(theme::with_icon(
+            icons::CLOUD_RAIN,
+            if scene {
+                tr("Weather")
+            } else {
+                tr("Weather & Surface Detection")
+            },
+        ))
             .family(theme::heading_family())
             .color(palette.text_strong),
     )
@@ -295,8 +340,9 @@ pub fn show(
         // with it selected, its own rows in Properties (and the preset in
         // its section's header) do all of this (inspector overhaul).
         if quick {
-            // Enable toggle + quick jump to Weather instance.
-            ui.horizontal(|ui| {
+            // Enable toggle + quick jump to Weather instance; in the scene's
+            // settings a preset turns it on or off instead.
+            if !scene { ui.horizontal(|ui| {
                 let mut on = enabled;
                 if ui
                     .checkbox(&mut on, tr("Weather Enabled"))
@@ -316,10 +362,11 @@ pub fn show(
                         }
                     });
                 }
-            });
+            }); }
 
-            // Quick precipitation type swap.
-            ui.add_space(theme::space::XS);
+            // Quick precipitation type swap (not in the scene's settings,
+            // where the presets do it).
+            if !scene { ui.add_space(theme::space::XS);
             ui.horizontal_wrapped(|ui| {
                 ui.label(egui::RichText::new(tr("Particles:")).color(palette.text_weak));
                 for (label, value) in [
@@ -333,28 +380,44 @@ pub fn show(
                         action = Some(WeatherInspectorAction::SetPrecipitation(value));
                     }
                 }
-            });
+            }); }
 
-            // Quick Intensity and Snow Thickness sliders.
-            if weather.is_some() {
+            // Quick Intensity and Snow Thickness sliders: under the presets
+            // in the scene's settings, only while it's on, and Snow Depth
+            // only while snow falls there.
+            let sliders = |ui: &mut egui::Ui| {
+                let mut picked = None;
                 let mut int_val = intensity;
                 ui.horizontal(|ui| {
                     ui.label(egui::RichText::new(tr("Intensity")).color(palette.text_weak));
-                    if numeric::slider(ui, "int_val", &mut int_val, 0.0..=1.0, "")
-                        .changed()
-                    {
-                        action = Some(WeatherInspectorAction::SetNumber(tr("Intensity"), int_val));
+                    if numeric::slider(ui, "int_val", &mut int_val, 0.0..=1.0, "").changed() {
+                        picked = Some(WeatherInspectorAction::SetNumber("Intensity", int_val));
                     }
                 });
-                let mut thick_val = snow_thickness;
+                if scene && !matches!(precip, "Snow" | "Sleet") {
+                    return picked;
+                }
+                // In the project's length unit, not "st" (coordinator
+                // 2026-12-29: it means nothing to someone new).
+                let (per, word) = axcenity_editor_kit::lengths::unit();
+                let mut thick_val = snow_thickness / per;
                 ui.horizontal(|ui| {
                     ui.label(egui::RichText::new(tr("Snow Depth")).color(palette.text_weak));
-                    if numeric::slider(ui, "thick_val", &mut thick_val, 0.0..=2.0, "st")
+                    if numeric::slider(ui, "thick_val", &mut thick_val, 0.0..=2.0 / per, word)
                         .changed()
                     {
-                        action = Some(WeatherInspectorAction::SetNumber("SnowThickness", thick_val));
+                        picked = Some(WeatherInspectorAction::SetNumber(
+                            "SnowThickness",
+                            thick_val * per,
+                        ));
                     }
                 });
+                picked
+            };
+            if weather.is_some() && !scene
+                && let Some(picked) = sliders(ui)
+            {
+                action = Some(picked);
             }
 
             // Quick presets grid.
@@ -366,8 +429,14 @@ pub fn show(
             );
             ui.horizontal_wrapped(|ui| {
                 for preset in built_in_profiles() {
-                    if ui
-                        .small_button(&preset.name)
+                    // The one in use lit, in the scene's settings.
+                    let lit = scene && in_use(world, &preset);
+                    let button = if scene {
+                        ui.selectable_label(lit, &preset.name)
+                    } else {
+                        ui.small_button(&preset.name)
+                    };
+                    if button
                         .on_hover_text(format!(
                             "Apply {} ({} {:.0}%)",
                             preset.name,
@@ -380,6 +449,14 @@ pub fn show(
                     }
                 }
             });
+            if scene {
+                if weather.is_some() && enabled
+                    && let Some(picked) = sliders(ui)
+                {
+                    action = Some(picked);
+                }
+                return;
+            }
 
             // Surface occlusion & footprints toggles + manual paint brush.
             ui.add_space(theme::space::S);

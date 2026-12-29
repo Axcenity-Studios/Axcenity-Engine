@@ -677,7 +677,7 @@ impl EditorApp {
         }
         if self.road_tool == Some(base) {
             self.viewport.road_tool.stop();
-            self.laying_road = None;
+            self.stop_laying();
         } else {
             self.toggle_road_tool(base);
         }

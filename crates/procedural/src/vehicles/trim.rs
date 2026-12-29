@@ -13,6 +13,8 @@ use super::wheel::{beam, revolve};
 use super::{Look, Mesh};
 use crate::street_kit::KitLight;
 
+pub mod mirrors;
+
 /// A rounded box (a superellipsoid): its middle, its three unit axes,
 /// half its size along each, and how square it is (2 is an ellipsoid,
 /// higher squarer), `segments` round.
@@ -89,40 +91,8 @@ fn panel(center: DVec3, right: DVec3, up: DVec3, half: DVec2) -> Body {
 /// in the middle.
 pub fn sedan_trim() -> Mesh {
     let mut side = Mesh::default();
-    // The door mirror on its sail, below the A-pillar's foot.
-    let (sail, out) = sedan::surface(Zone::Side(-0.91), 10.4);
-    let arm_from = sail + out * 0.005 + DVec3::Y * 0.02;
-    let housing = arm_from + DVec3::new(0.11, 0.07, 0.03);
-    side.add(
-        Look::BlackPlastic,
-        beam(
-            &[arm_from, housing - DVec3::X * 0.06],
-            &|_| 0.05,
-            0.03,
-            DVec3::Y,
-        ),
-    );
-    side.add(
-        Look::Paint,
-        blob(
-            housing,
-            [DVec3::X, DVec3::Y, DVec3::Z],
-            [0.105, 0.062, 0.055],
-            2.8,
-            28,
-        ),
-    );
-    // Its glass, facing back.
-    side.add(
-        Look::Chrome,
-        blob(
-            housing + DVec3::Z * 0.05,
-            [DVec3::X, DVec3::Y, DVec3::Z],
-            [0.092, 0.05, 0.008],
-            3.2,
-            20,
-        ),
-    );
+    // The door mirrors' housings (their glass is aimed per side, below).
+    side.extend(mirrors::housing());
     // Door handles under the shoulder line: a grip standing off the door
     // between its two ends, over a dark cup pressed in for the fingers.
     for z in [-0.30, 0.62] {
@@ -243,8 +213,8 @@ pub fn sedan_trim() -> Mesh {
     }
     // The grille's slats, set back in its opening, with a bright strip
     // along its top.
-    // Each slat runs on into the opening's side wall.
-    let edge = sedan::GRILLE_HALF + 0.006;
+    // Each slat stops just inside the opening.
+    let edge = sedan::GRILLE_HALF - 0.002;
     let slats = 7;
     for k in 0..slats {
         let row = sedan::GRILLE_FOOT
@@ -282,6 +252,7 @@ pub fn sedan_trim() -> Mesh {
         .collect();
     side.add(Look::Chrome, beam(&end, &|_| 0.004, 0.006, DVec3::X));
     let mut mesh = side.mirrored_too();
+    mesh.extend(mirrors::glass());
     // Number plates in their holders: the front one on the bumper bar
     // under the grille, the back one in its recess in the boot lid.
     let (front, front_out) = sedan::surface(Zone::Front(0.0), 5.0);

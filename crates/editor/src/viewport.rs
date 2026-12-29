@@ -83,6 +83,7 @@ pub mod lane_lines;
 mod legend;
 mod light_handles;
 mod light_place;
+mod grass_menu;
 pub mod measure;
 mod move_overlay;
 mod overlays;
@@ -106,6 +107,7 @@ pub mod utility_line;
 pub mod line_tool;
 pub use box_select::{BoxMode, BoxSelected};
 pub use headset::HeadsetScene;
+pub use grass_menu::GrassPick;
 pub use light_handles::{LightAim, LightEdit};
 pub use light_place::{LightDrop, placement as light_placement};
 pub use plants::{PlantDrag, same_plant};
@@ -329,6 +331,8 @@ pub struct ViewportOutput {
     /// The selected light was asked to point at a spot (its right-click
     /// menu's Point at Here).
     pub light_aim: Option<LightAim>,
+    /// Remove or Thin grass here was picked from a right click on grass.
+    pub grass: Option<GrassPick>,
     /// What drawing the scene took, for the Profiler.
     pub render: Option<RenderCost>,
     /// Materials whose surface shaders didn't compile, each once, for the
@@ -1153,6 +1157,8 @@ pub struct Viewport {
     /// Where a right click on the Scene view asked the selected spot or
     /// rect light to point, while its menu is open.
     light_aim_at: Option<LightAim>,
+    /// The terrain and spot a right click on grass opened its menu at.
+    grass_menu_at: Option<(InstanceId, Vec3)>,
     /// The Floor Plan tools: the tool picked, its grid, what's being drawn.
     pub plan: floor_plan::PlanInput,
     /// What a click with the tool in use would make, see-through, as the
@@ -1378,6 +1384,7 @@ impl Viewport {
             light_handle_label: None,
             light_handle_typing: None,
             light_aim_at: None,
+            grass_menu_at: None,
             plan: floor_plan::PlanInput::default(),
             ghost: ghost::GhostCache::default(),
             road_ghost: ghost::GhostCache::default(),
@@ -3218,6 +3225,12 @@ impl Viewport {
             self.light_aim_at = None;
             None
         };
+        let grass = if editing {
+            self.grass_menu(&response, &screen, world)
+        } else {
+            self.grass_menu_at = None;
+            None
+        };
         ViewportOutput {
             clicked,
             activated,
@@ -3254,6 +3267,7 @@ impl Viewport {
             light_drop,
             piece_drop,
             light_aim,
+            grass,
             render: Some(render),
             shader_errors,
             wind,
