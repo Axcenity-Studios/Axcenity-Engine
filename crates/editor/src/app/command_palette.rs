@@ -2817,7 +2817,7 @@ impl EditorApp {
             Command::InsertScript(class) if !playing => self.act(Action::InsertScript(class)),
             Command::InsertControls if !playing => self.insert_controls_ui(),
             Command::InsertGameMenu if !playing => self.insert_game_menu(),
-            Command::TerrainStudio => self.layout.open(Pane::Terrain),
+            Command::TerrainStudio => self.show_terrain_studio(),
             Command::ModelStudio => self.layout.open(Pane::ModelStudio),
             Command::TreeStudio => self.open_tree_studio(),
             Command::DebrisStudio => self.open_debris_studio(),

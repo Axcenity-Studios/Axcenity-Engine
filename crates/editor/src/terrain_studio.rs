@@ -367,6 +367,12 @@ pub struct TerrainStudio {
     pub preview: Option<Preview>,
     /// True while "Compare" is held: the terrain is shown as it is.
     pub comparing: bool,
+    /// The studio is in use without a tab of its own: its rows are at the
+    /// top of Properties and its bar is over the Scene View (2026-12-29:
+    /// a tool's options in Properties, `app/tool_panel.rs`). The ribbon's
+    /// Terrain button, picking a tool and making a terrain turn it on; the
+    /// button again, or × with no tool held, turns it off.
+    pub shown: bool,
     /// When a generator setting last changed (egui seconds), to make a
     /// new preview once they stop changing.
     pub changed_at: Option<f64>,
@@ -451,6 +457,7 @@ impl Default for TerrainStudio {
             queued: None,
             preview: None,
             comparing: false,
+            shown: false,
             changed_at: None,
             stroke: None,
             world_preset: 0,
@@ -588,8 +595,9 @@ impl TerrainStudio {
         if self.tool == Some(TerrainTool::Generate)
             && let Some(terrain) = target
         {
+            let margin = if roomy(ui) { 6 } else { 2 };
             egui::Panel::bottom("terrain land footer")
-                .frame(egui::Frame::new().inner_margin(egui::Margin::symmetric(0, 6)))
+                .frame(egui::Frame::new().inner_margin(egui::Margin::symmetric(0, margin)))
                 .show_separator_line(false)
                 .resizable(false)
                 .show(ui, |ui| {
@@ -607,7 +615,9 @@ impl TerrainStudio {
                         self.empty_state(ui, &mut actions);
                         return;
                     };
-                    ui.add_space(6.0);
+                    if roomy(ui) {
+                        ui.add_space(6.0);
+                    }
                     let tab = self.tab();
                     // The steps and tools are in the Scene View's bar
                     // (`app/terrain_pill.rs`), not here as well: the panel
@@ -700,6 +710,11 @@ impl TerrainStudio {
         actions: &mut Vec<TerrainAction>,
     ) {
         let palette = theme::palette(ui.ctx());
+        let all = terrains(cx.world);
+        // With one terrain there's nothing to pick: New goes on the title
+        // row, which saves a row for the settings at the top of Properties.
+        let one = all.len() == 1;
+        let mut new_terrain = false;
         ui.horizontal(|ui| {
             ui.label(
                 egui::RichText::new(theme::with_icon(icons::MOUNTAINS, tr("Terrain Studio")))
@@ -707,54 +722,53 @@ impl TerrainStudio {
                     .color(palette.text_strong),
             );
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if self.tool.is_some()
-                    && widgets::icon_button(ui, icons::X, tr("Put the tool down (Esc)"), false)
+                if self.tool.is_some() {
+                    if widgets::icon_button(ui, icons::X, tr("Put the tool down (Esc)"), false)
+                        .clicked()
+                    {
+                        self.pick(None);
+                    }
+                } else if self.shown
+                    && widgets::icon_button(ui, icons::X, tr("Close the Terrain Studio"), false)
                         .clicked()
                 {
-                    self.pick(None);
+                    self.shown = false;
+                }
+                if one {
+                    new_terrain |= new_button(ui, &palette);
                 }
             });
         });
-        let all = terrains(cx.world);
-        if all.is_empty() {
-            return;
+        if !all.is_empty() && !one {
+            ui.horizontal(|ui| {
+                let name = |id: InstanceId| cx.world.get(id).map_or("?", |i| i.name()).to_owned();
+                let mut chosen = target;
+                egui::ComboBox::from_id_salt("terrain target")
+                    .selected_text(target.map(name).unwrap_or_default())
+                    .width(ui.available_width() - 70.0)
+                    .show_ui(ui, |ui| {
+                        for &id in &all {
+                            ui.selectable_value(&mut chosen, Some(id), name(id));
+                        }
+                    });
+                if chosen != target
+                    && let Some(id) = chosen
+                {
+                    self.target = Some(id);
+                    actions.push(TerrainAction::Target(id));
+                }
+                new_terrain |= new_button(ui, &palette);
+            });
         }
-        ui.horizontal(|ui| {
-            let name = |id: InstanceId| cx.world.get(id).map_or("?", |i| i.name()).to_owned();
-            let mut chosen = target;
-            egui::ComboBox::from_id_salt("terrain target")
-                .selected_text(target.map(name).unwrap_or_default())
-                .width(ui.available_width() - 70.0)
-                .show_ui(ui, |ui| {
-                    for &id in &all {
-                        ui.selectable_value(&mut chosen, Some(id), name(id));
-                    }
-                });
-            if chosen != target
-                && let Some(id) = chosen
-            {
-                self.target = Some(id);
-                actions.push(TerrainAction::Target(id));
-            }
-            if ui
-                .add(widgets::button(
-                    Role::Ghost,
-                    Some(icons::PLUS),
-                    tr("New"),
-                    &palette,
-                ))
-                .on_hover_text(tr("Make another terrain"))
-                .clicked()
-            {
-                let size = self.new_terrain;
-                actions.push(TerrainAction::Create {
-                    width: size.width,
-                    length: size.length,
-                    height: size.height,
-                    samples: size.samples,
-                });
-            }
-        });
+        if new_terrain {
+            let size = self.new_terrain;
+            actions.push(TerrainAction::Create {
+                width: size.width,
+                length: size.length,
+                height: size.height,
+                samples: size.samples,
+            });
+        }
     }
 
     /// The terrain's size, height and samples, in one small line (in the
@@ -1020,6 +1034,18 @@ fn section_open(ui: &mut egui::Ui, title: &str, open: bool, body: impl FnOnce(&m
     .default_open(open)
     .icon(widgets::chevron)
     .show_unindented(ui, body);
+}
+
+/// The header's + New: true when clicked.
+fn new_button(ui: &mut egui::Ui, palette: &theme::Palette) -> bool {
+    ui.add(widgets::button(
+        Role::Ghost,
+        Some(icons::PLUS),
+        tr("New"),
+        palette,
+    ))
+    .on_hover_text(tr("Make another terrain"))
+    .clicked()
 }
 
 /// Whether `ui` shows enough of the panel for the Land step's two rows of
