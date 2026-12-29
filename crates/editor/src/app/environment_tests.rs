@@ -221,8 +221,10 @@ fn the_properties_panel_offers_the_presets_with_nothing_or_lighting_selected() {
     app.selection.clear();
     let shown = panel(&mut app);
     assert!(has(&shown, "Environment presets"), "{shown:?}");
+    // Each by its name in words ("SnowDay" reads "Snow Day").
     for name in BUILT_IN {
-        assert!(shown.iter().any(|text| text == name), "{name}: {shown:?}");
+        let label = axcenity_editor_kit::label_text::humanize(name, "");
+        assert!(shown.contains(&label), "{label}: {shown:?}");
     }
     assert!(has(&shown, "Save current as"), "{shown:?}");
     assert_eq!(steps_of(&app), 0, "drawing it changes nothing");
@@ -588,6 +590,11 @@ fn nothing_selected_shows_the_scenes_time_weather_and_sun_first() {
     ] {
         assert!(!has(&shown, gone), "{gone} in {shown:?}");
     }
+    // Built-in environment presets in words, not code names.
+    assert!(
+        has(&shown, "Snow Day") && !has(&shown, "SnowDay"),
+        "{shown:?}"
+    );
     // One line about Play, as the switch is (off here).
     assert!(
         has(&shown, "while you play"),

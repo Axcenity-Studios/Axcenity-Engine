@@ -397,12 +397,19 @@ fn draw(
                 if scene && !matches!(precip, "Snow" | "Sleet") {
                     return picked;
                 }
-                let mut thick_val = snow_thickness;
+                // In the project's length unit, not "st" (coordinator
+                // 2026-12-29: it means nothing to someone new).
+                let (per, word) = axcenity_editor_kit::lengths::unit();
+                let mut thick_val = snow_thickness / per;
                 ui.horizontal(|ui| {
                     ui.label(egui::RichText::new(tr("Snow Depth")).color(palette.text_weak));
-                    if numeric::slider(ui, "thick_val", &mut thick_val, 0.0..=2.0, "st").changed()
+                    if numeric::slider(ui, "thick_val", &mut thick_val, 0.0..=2.0 / per, word)
+                        .changed()
                     {
-                        picked = Some(WeatherInspectorAction::SetNumber("SnowThickness", thick_val));
+                        picked = Some(WeatherInspectorAction::SetNumber(
+                            "SnowThickness",
+                            thick_val * per,
+                        ));
                     }
                 });
                 picked
