@@ -337,13 +337,6 @@ pub fn built_in_world_presets() -> Vec<WorldPreset> {
 /// and Use this landscape still fit on a small laptop's screen.
 const PICTURES_HEIGHT: f32 = 2.0 * (land_pictures::PICTURE.y + CAPTION) + 12.0;
 
-/// Points up the pictures in `ui`: two rows, or on a short screen less,
-/// down to one, so the sliders show under them too.
-fn pictures_height(ui: &egui::Ui) -> f32 {
-    let row = land_pictures::PICTURE.y + CAPTION + 6.0;
-    (ui.clip_rect().height() * 0.33).clamp(row, PICTURES_HEIGHT)
-}
-
 /// Points under a picture for its name.
 const CAPTION: f32 = 20.0;
 
@@ -370,44 +363,71 @@ impl TerrainStudio {
         self.world_preset = self.world_preset.min(presets.len().saturating_sub(1));
         let mut picked_shape = None;
         let mut picked_world = None;
-        egui::ScrollArea::vertical()
-            .id_salt("land pictures")
-            .max_height(pictures_height(ui))
-            .auto_shrink([false, true])
-            .show(ui, |ui| {
-                ui.horizontal_wrapped(|ui| {
-                    for shape in Preset::ALL.into_iter().filter(|p| *p != Preset::Custom) {
-                        let picture = self.land_pictures.of(ui.ctx(), &shape.settings());
-                        let lit = pending.is_none() && shape == shape_lit;
-                        if picture_card(ui, &picture, tr(shape.label()), lit, None)
-                            .on_hover_text(tr(shape.description()))
-                            .clicked()
-                        {
-                            picked_shape = Some(shape);
-                        }
-                    }
-                    for (index, preset) in presets.iter().enumerate() {
-                        let picture = self.land_pictures.of(ui.ctx(), &preset.generator);
-                        let lit = pending.as_deref() == Some(preset.name.as_str())
-                            && index == self.world_preset;
-                        let about = if preset.description.is_empty() {
-                            tr("With its own ground, plants and water.").to_owned()
-                        } else {
-                            format!(
-                                "{}\n{}",
-                                tr(&preset.description),
-                                tr("With its own ground, plants and water.")
-                            )
-                        };
-                        if picture_card(ui, &picture, tr(&preset.name), lit, Some(icons::TREE))
-                            .on_hover_text(about)
-                            .clicked()
-                        {
-                            picked_world = Some(index);
-                        }
-                    }
+        let roomy = super::roomy(ui);
+        let picture_size = if roomy {
+            land_pictures::PICTURE
+        } else {
+            land_pictures::PICTURE * 0.8
+        };
+        let mut cards = |ui: &mut egui::Ui| {
+            for shape in Preset::ALL.into_iter().filter(|p| *p != Preset::Custom) {
+                let picture = self.land_pictures.of(ui.ctx(), &shape.settings());
+                let lit = pending.is_none() && shape == shape_lit;
+                if picture_card(ui, &picture, picture_size, tr(shape.label()), lit, None)
+                    .on_hover_text(tr(shape.description()))
+                    .clicked()
+                {
+                    picked_shape = Some(shape);
+                }
+            }
+            for (index, preset) in presets.iter().enumerate() {
+                let picture = self.land_pictures.of(ui.ctx(), &preset.generator);
+                let lit =
+                    pending.as_deref() == Some(preset.name.as_str()) && index == self.world_preset;
+                let about = if preset.description.is_empty() {
+                    tr("With its own ground, plants and water.").to_owned()
+                } else {
+                    format!(
+                        "{}\n{}",
+                        tr(&preset.description),
+                        tr("With its own ground, plants and water.")
+                    )
+                };
+                if picture_card(
+                    ui,
+                    &picture,
+                    picture_size,
+                    tr(&preset.name),
+                    lit,
+                    Some(icons::TREE),
+                )
+                .on_hover_text(about)
+                .clicked()
+                {
+                    picked_world = Some(index);
+                }
+            }
+        };
+        // Where the panel is short they're one smaller row that scrolls
+        // sideways, so the sliders show under them.
+        if roomy {
+            egui::ScrollArea::vertical()
+                .id_salt("land pictures")
+                .max_height(PICTURES_HEIGHT)
+                .auto_shrink([false, true])
+                .show(ui, |ui| ui.horizontal_wrapped(|ui| cards(ui)));
+        } else {
+            egui::ScrollArea::horizontal()
+                .id_salt("land pictures in a row")
+                .auto_shrink([false, true])
+                .show(ui, |ui| {
+                    ui.horizontal(|ui| cards(ui));
+                    // Room for the scroll bar under the names, so a click
+                    // on a name picks it rather than grabbing the bar.
+                    let bar = ui.spacing().scroll;
+                    ui.add_space(bar.bar_width + bar.bar_inner_margin + bar.bar_outer_margin);
                 });
-            });
+        }
         if let Some(shape) = picked_shape {
             self.generator = GeneratorSettings {
                 seed: self.generator.seed,
@@ -487,17 +507,18 @@ impl TerrainStudio {
 fn picture_card(
     ui: &mut egui::Ui,
     picture: &egui::TextureHandle,
+    picture_size: egui::Vec2,
     name: &str,
     lit: bool,
     badge: Option<&str>,
 ) -> egui::Response {
     let palette = theme::palette(ui.ctx());
-    let size = land_pictures::PICTURE + egui::vec2(0.0, CAPTION);
+    let size = picture_size + egui::vec2(0.0, CAPTION);
     let (rect, response) = ui.allocate_exact_size(size, egui::Sense::click());
     response.widget_info(|| {
         egui::WidgetInfo::selected(egui::WidgetType::RadioButton, ui.is_enabled(), lit, name)
     });
-    let image = egui::Rect::from_min_size(rect.min, land_pictures::PICTURE);
+    let image = egui::Rect::from_min_size(rect.min, picture_size);
     let painter = ui.painter_at(rect.expand(2.0));
     painter.image(
         picture.id(),

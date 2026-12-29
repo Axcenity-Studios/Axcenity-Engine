@@ -474,8 +474,12 @@ fn the_scene_views_terrain_bar_shows_the_steps_and_their_tools() {
         frame(app, vec![button(false)]);
         texts
     };
+    // The rail said Build while the terrain was shaped: as the bar comes
+    // up it goes to World, and a mode picked after that stays.
+    app.ribbon_tabs.set_mode(Mode::Build);
     // Land: the four steps, a new landscape first, then the brushes.
     let texts = click(&mut app, "Raise / Lower");
+    assert_eq!(app.ribbon_tabs.mode(), Some(Mode::World));
     for name in [
         "Land", "Ground", "Plants", "Water", "Generate", "Holes", "More",
     ] {
@@ -494,5 +498,51 @@ fn the_scene_views_terrain_bar_shows_the_steps_and_their_tools() {
     // Water says where roads are, and takes you there.
     click(&mut app, "Roads are in Transport");
     assert_eq!(app.ribbon_tabs.mode(), Some(Mode::Transport));
+    frame(&mut app, Vec::new());
+    assert_eq!(app.ribbon_tabs.mode(), Some(Mode::Transport));
+    let _ = std::fs::remove_dir_all(parent);
+}
+
+/// The 2026-12-29 review's real picture: as the editor starts, the Terrain
+/// panel is under the Explorer, too short for two rows of pictures and the
+/// four sliders. The pictures are one row that scrolls sideways, and Hold
+/// to compare shares Cancel's row, so the sliders show above the buttons.
+#[test]
+fn in_the_short_panel_the_editor_starts_with_the_sliders_show_over_the_buttons() {
+    let (mut app, parent, _) = app_with_terrain("short");
+    let mut d = driver();
+    d.size = egui::vec2(320.0, 380.0);
+    d.idle(&mut app, 3);
+    assert!(d.click_text(&mut app, "Mountain Range"));
+    settle(&mut app, &mut d);
+    assert!(app.terrain.preview.is_some());
+    let texts = d.frame(&mut app, Vec::new());
+    let find = |name: &str| {
+        texts
+            .iter()
+            .find(|(t, _)| t == name || t.ends_with(&format!(" {name}")))
+            .map(|(_, rect)| *rect)
+            .unwrap_or_else(|| panic!("{name} in {texts:?}"))
+    };
+    let buttons = find("Use this landscape");
+    assert!(buttons.bottom() <= d.size.y, "{buttons:?}");
+    for slider in ["Hill height", "Hill size", "Roughness", "Valleys"] {
+        let rect = find(slider);
+        assert!(
+            rect.bottom() <= buttons.top(),
+            "{slider} at {rect:?}, buttons {buttons:?}"
+        );
+    }
+    let cancel = find("Cancel");
+    // Hold to compare (said shorter, or its icon) is beside Cancel.
+    assert!(
+        texts.iter().any(|(_, rect)| rect.left() > cancel.right()
+            && (rect.center().y - cancel.center().y).abs() < 2.0),
+        "Compare beside {cancel:?} in {texts:?}"
+    );
+    // The pictures are one row: the third is beside the first, not under it.
+    let first = find("Rolling Hills");
+    let third = find("Alpine Valley");
+    assert!((third.center().y - first.center().y).abs() < 2.0);
     let _ = std::fs::remove_dir_all(parent);
 }

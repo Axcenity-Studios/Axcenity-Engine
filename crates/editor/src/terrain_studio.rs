@@ -595,7 +595,12 @@ impl TerrainStudio {
                     self.status(ui, &mut actions);
                     match self.tool {
                         Some(tool) => {
-                            hint(ui, tool.hint());
+                            // A short panel (as the editor starts, under
+                            // the Explorer) leaves it to the name's hover
+                            // and the status bar, which says it too.
+                            if roomy(ui) {
+                                hint(ui, tool.hint());
+                            }
                             self.tool_settings(ui, cx, terrain, tool, &mut actions);
                         }
                         None => {
@@ -870,18 +875,26 @@ impl TerrainStudio {
     /// Which step is shown, then the held tool's name, over its options.
     fn heading(&mut self, ui: &mut egui::Ui, tab: StudioTab) {
         let palette = theme::palette(ui.ctx());
-        ui.label(
-            egui::RichText::new(format!("{} {} {}", tab.number(), tab.icon(), tab.label()))
-                .size(theme::type_scale::SMALL)
-                .color(palette.text_weak),
-        );
-        if let Some(tool) = self.tool {
+        let step = egui::RichText::new(format!("{} {} {}", tab.number(), tab.icon(), tab.label()))
+            .size(theme::type_scale::SMALL)
+            .color(palette.text_weak);
+        let Some(tool) = self.tool else {
+            ui.label(step);
+            return;
+        };
+        // One row, the tool's name and then its step, so a short panel
+        // keeps its room for the settings.
+        ui.horizontal(|ui| {
             ui.label(
                 egui::RichText::new(theme::with_icon(tool.icon(), tool.label()))
                     .family(theme::medium_family())
                     .color(palette.text_strong),
-            );
-        }
+            )
+            .on_hover_text(tool.hint());
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                ui.label(step);
+            });
+        });
     }
 
     /// A running job's progress, and a waiting preview's Apply and Cancel.
@@ -987,6 +1000,17 @@ fn section_open(ui: &mut egui::Ui, title: &str, open: bool, body: impl FnOnce(&m
     .icon(widgets::chevron)
     .show_unindented(ui, body);
 }
+
+/// Whether `ui` shows enough of the panel for the Land step's two rows of
+/// pictures and its tool's hint: in the panel's short place as the editor
+/// starts (under the Explorer, about 380 points) the sliders wouldn't
+/// show under them (2026-12-29 review).
+pub(super) fn roomy(ui: &egui::Ui) -> bool {
+    ui.clip_rect().height() >= ROOMY
+}
+
+/// Points of panel that are [`roomy`].
+const ROOMY: f32 = 600.0;
 
 /// A quiet box around related controls.
 pub(crate) fn card(ui: &mut egui::Ui, body: impl FnOnce(&mut egui::Ui)) {

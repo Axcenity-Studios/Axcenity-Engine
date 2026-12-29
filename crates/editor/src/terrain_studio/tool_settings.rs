@@ -444,7 +444,9 @@ impl TerrainStudio {
         };
         let tall = self.new_terrain.height.max(1.0);
         let settings = &mut self.generator;
-        section(ui, tr("Adjust"), |ui| {
+        // Where the panel is short its sliders go without a heading, so
+        // all four show over the buttons.
+        let mut adjust = |ui: &mut egui::Ui| {
             responsive::form(ui, "generate main", |ui| {
                 // In the terrain's own units, not as a share of its height.
                 let mut rise = settings.amplitude * tall;
@@ -541,7 +543,13 @@ impl TerrainStudio {
                     };
                 }
             });
-        });
+        };
+        if super::roomy(ui) {
+            section(ui, tr("Adjust"), adjust);
+        } else {
+            ui.add_space(4.0);
+            adjust(ui);
+        }
         egui::CollapsingHeader::new(tr("More settings"))
             .id_salt("generate more")
             .default_open(false)
@@ -854,22 +862,51 @@ impl TerrainStudio {
                 actions.push(TerrainAction::StartGenerate);
             }
             if ready {
-                let compare = ui
-                    .add(widgets::button(
+                // On Cancel's row, said shorter where the panel is narrow,
+                // down to its icon (the hover says to hold it).
+                let full = tr("Hold to compare");
+                let room = ui.available_size_before_wrap().x;
+                let width = |ui: &egui::Ui, text: String| {
+                    egui::WidgetText::from(text)
+                        .into_galley(
+                            ui,
+                            Some(egui::TextWrapMode::Extend),
+                            f32::INFINITY,
+                            egui::TextStyle::Button,
+                        )
+                        .size()
+                        .x
+                        + 2.0 * ui.spacing().button_padding.x
+                };
+                let label = if room >= width(ui, theme::with_icon(icons::SCALES, full)) {
+                    Some(full)
+                } else if room >= width(ui, theme::with_icon(icons::SCALES, tr("Compare"))) {
+                    Some(tr("Compare"))
+                } else {
+                    None
+                };
+                let hover = format!(
+                    "{full}\n{}",
+                    tr("Shows the terrain as it is now while held.")
+                );
+                let compare = match label {
+                    Some(label) => ui.add(widgets::button(
                         Role::Ghost,
                         Some(icons::SCALES),
-                        tr("Hold to compare"),
+                        label,
                         &palette,
-                    ))
-                    .on_hover_text(tr("Shows the terrain as it is now while held."));
+                    )),
+                    None => ui.add(
+                        widgets::button(Role::Ghost, None, icons::SCALES, &palette).min_size(
+                            egui::vec2(theme::size::BUTTON_HEIGHT, theme::size::BUTTON_HEIGHT),
+                        ),
+                    ),
+                }
+                .on_hover_text(hover);
                 comparing = compare.is_pointer_button_down_on();
             }
         });
         self.comparing = comparing;
-        hint(
-            ui,
-            tr("Then shape it by hand with the brushes. Each change is one undo step."),
-        );
     }
 
     /// Sets the size a landscape is generated at to `terrain`'s own. False

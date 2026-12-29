@@ -8,6 +8,7 @@
 
 use super::scene_pill;
 use super::*;
+use crate::ribbon_tabs::modes::Mode;
 use crate::ribbon_tabs::{ActiveTab, BuiltInTab};
 use crate::terrain_studio::{LAND_IN_BAR, StudioTab};
 use axcenity_editor_tools::terrain_tool::TerrainTool;
@@ -27,12 +28,25 @@ impl EditorApp {
     /// on a terrain in edit mode (not while a floor plan is edited: that
     /// has its own bar there).
     pub(super) fn terrain_pill(&mut self, ctx: &egui::Context, scene: egui::Rect) {
-        if self.playing()
+        let showing = !(self.playing()
             || self.project.is_none()
             || !self.layout.is_open(Pane::Terrain)
             || self.terrain.target.is_none()
-            || self.floor_plan_editing().is_some()
-        {
+            || self.floor_plan_editing().is_some());
+        // As the bar comes up, or a terrain tool is picked, the rail and
+        // ribbon go to World, the terrain's mode, so they don't say Build
+        // while the terrain is shaped (2026-12-29 review). Only then: a
+        // mode picked while the bar shows stays.
+        let id = egui::Id::new("terrain bar was showing");
+        let (was, was_held) = ctx
+            .data(|data| data.get_temp::<(bool, Option<TerrainTool>)>(id))
+            .unwrap_or_default();
+        let held = showing.then_some(self.terrain.tool).flatten();
+        ctx.data_mut(|data| data.insert_temp(id, (showing, held)));
+        if showing && (!was || (held.is_some() && held != was_held)) {
+            self.ribbon_tabs.set_mode(Mode::World);
+        }
+        if !showing {
             return;
         }
         let shown = self.terrain.tab();
