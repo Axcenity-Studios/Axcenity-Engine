@@ -692,6 +692,10 @@ pub struct EditorApp {
     /// The Draw Road tool, while it's on, and what it draws
     /// (`app/roads.rs`).
     road_tool: Option<axcenity_procedural::PathPreset>,
+    /// The last road kind and the last railway kind drawn, which the
+    /// Transport tabs' Road and Railway buttons start with (the kinds are
+    /// picked in the tool's options since 2026-12-29).
+    last_path_kinds: [axcenity_procedural::PathPreset; 2],
     /// The Place panel's search, group and recent pieces
     /// (`app/place_browser.rs`).
     place: place_browser::PlaceBrowser,
@@ -1703,6 +1707,10 @@ impl EditorApp {
             copy_run: None,
             guide_tool: None,
             road_tool: None,
+            last_path_kinds: [
+                axcenity_procedural::PathPreset::Street,
+                axcenity_procedural::PathPreset::Railway,
+            ],
             place: place_browser::PlaceBrowser::default(),
             placing: None,
             utility_line: None,

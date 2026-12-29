@@ -84,7 +84,10 @@ fn ferry_route_picks_the_far_slip_from_a_click_and_draws_the_route_blue() {
     assert!(app.road_tool.is_some());
     app.insert_ferry_route();
     assert!(app.road_tool.is_none() && !app.transit.drawing_track);
-    assert!(app.layout.is_open(crate::layout::Pane::Lines));
+    // Its panel is at the top of Properties (`app/tool_panel.rs`), not a
+    // tab of its own.
+    assert!(app.transit_in_use());
+    assert!(!app.layout.is_open(crate::layout::Pane::Lines));
     assert!(app.transit.ferry.on);
     assert_eq!(app.route_ferry(), Some(ferry), "the only ferry is picked");
     assert_eq!(app.selected, Some(ferry));

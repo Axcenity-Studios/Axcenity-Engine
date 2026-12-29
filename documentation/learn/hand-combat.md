@@ -23,7 +23,7 @@ A light blow makes the other flinch, a medium or heavy one staggers them back, a
 
 ## 2. How the sample is made
 
-- **Your character** gets a Fighter from `Fighters.server.lua`, which puts one in every player's character as it spawns. That's all a player needs to fight.
+- **Your character** gets a Fighter from `Fighters.server.lua`, which puts one in every player's character as it spawns. That's all a player needs to fight. It also adds a Humanoid with **RagdollOnDeath** on, so a knocked-out fighter falls to the floor instead of standing.
 - **The opponent** is a copy of the players' own character with a Fighter whose **PlayerControlled** is off, so only a script fights with it. `Opponent.server.lua` walks it up to you and calls `fighter:Attack()`, `fighter:HeavyAttack()` and `fighter:Block(true)`. The numbers at the top of that script set how close it gets, how often it attacks, combos, throws a heavy blow and guards. Change them and press Play again to make it harder or easier.
 - **The HUD** is the `Hud` Screen in the World, and `Hud.client.lua` fills in the health and the score that the opponent's script keeps.
 

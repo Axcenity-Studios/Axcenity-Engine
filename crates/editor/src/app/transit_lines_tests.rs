@@ -56,7 +56,10 @@ fn a_new_line_takes_its_stops_from_clicks_and_draws_its_route() {
     railway(&mut app, 1000.0, 2000.0, "Harbor Point");
     app.insert_transit_line(Mode::Metro);
     let line = app.edited_line().expect("the new line is selected");
-    assert!(app.layout.is_open(crate::layout::Pane::Lines));
+    // Its panel is at the top of Properties (`app/tool_panel.rs`), not a
+    // tab of its own.
+    assert!(app.transit_in_use());
+    assert!(!app.layout.is_open(crate::layout::Pane::Lines));
     assert!(app.transit.adding, "Add stops is on");
     let settings = transit::LineSettings::of(&app.world, line).unwrap();
     assert_eq!(settings.name, "Copper Line");

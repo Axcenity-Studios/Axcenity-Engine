@@ -315,6 +315,7 @@ fn command_icon(command: &Command, category: Category) -> &'static str {
         Command::AddParticles(_) | Command::ParticleBurst => {
             theme::class_icon(ClassName::ParticleEmitter)
         }
+        Command::RemovePartLights => icons::TRASH,
         Command::PaintSurfaces => icons::PAINT_ROLLER,
         Command::TogglePane(pane) => pane.icon(),
         _ if category == Category::Tool => icons::WRENCH,
@@ -495,6 +496,9 @@ fn command_description(command: &Command) -> String {
             "Put a ParticleEmitter set up as this kind in each selected part. Fine-tune it in \
              Properties.",
         ),
+        Command::RemovePartLights => {
+            tr_key("Take every Point, Spot and Rect light out of the selected parts.")
+        }
         Command::ParticleBurst => {
             tr_key("Give off 20 particles from each of the selected parts' emitters, to see them.")
         }

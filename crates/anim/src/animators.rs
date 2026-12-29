@@ -411,6 +411,9 @@ struct Running {
     /// The skeleton's arms for `HandPlacement`, and where the hands are.
     hand_bones: Option<crate::hands::HandBones>,
     hands: crate::hands::Run,
+    /// The skeleton's legs for hanging loose from a ledge, and their swing.
+    hang_legs_bones: Option<crate::hang_legs::LegBones>,
+    hang_legs: crate::hang_legs::Run,
     /// The skeleton's spine for `BodyLean` (found again for a new model).
     lean_bones: Option<crate::lean::LeanBones>,
     lean: crate::lean::Run,
@@ -1199,6 +1202,8 @@ impl Animators {
             running.look_bones = rig.as_deref().and_then(crate::look_around::LookBones::find);
             running.hand_bones = rig.as_deref().and_then(crate::hands::HandBones::find);
             running.hands = crate::hands::Run::default();
+            running.hang_legs_bones = rig.as_deref().and_then(crate::hang_legs::LegBones::find);
+            running.hang_legs = crate::hang_legs::Run::default();
             running.lean_bones = rig.as_deref().and_then(crate::lean::LeanBones::find);
             running.lean = crate::lean::Run::default();
             running.arms = rig.as_deref().and_then(|rig| {
@@ -1667,6 +1672,7 @@ impl Animators {
                         running.feet = feet::Run::default();
                         running.look = crate::look_around::Run::default();
                         running.hands = crate::hands::Run::default();
+                        running.hang_legs = crate::hang_legs::Run::default();
                         running.lean = crate::lean::Run::default();
                         running.ik.clear();
                         running.late_ik.clear();
@@ -1734,6 +1740,28 @@ impl Animators {
                                 }
                                 None => {}
                             }
+                        }
+                        // Hanging from a ledge, the legs swing loose and
+                        // the toes rest on a wall under it (after the feet,
+                        // which leave a hang alone).
+                        if let (Some(probe), Some((true, holder)), Some(bones)) =
+                            (self.ground, controller, &running.hang_legs_bones)
+                            && (moving.frame.is_some_and(|frame| frame.kind.holds_on())
+                                || running.hang_legs.busy())
+                        {
+                            crate::hang_legs::hang(
+                                world,
+                                assets,
+                                probe,
+                                owner,
+                                holder,
+                                rig,
+                                bones,
+                                &mut pose,
+                                &mut running.hang_legs,
+                                moving.frame,
+                                game_dt,
+                            );
                         }
                         // Hands out of a wider body than the clip's
                         // (after the feet, which may move the hips; before
@@ -1961,6 +1989,16 @@ impl Animators {
             let advanced = running
                 .machine
                 .advance(&compiled, rig, &parameters, dt * quicker);
+            // A take keeping step with the body's movement plays where the
+            // movement has got to (`AnimatorState::phase_hold`).
+            if let Some(hold) = world
+                .animator(animator)
+                .and_then(|live| live.phase_hold.as_ref())
+                .filter(|hold| compiled.state_name(running.machine.current.state) == hold.state)
+                .filter(|hold| hold.phase.is_finite())
+            {
+                running.machine.current.phase = f64::from(hold.phase.clamp(0.0, 0.999));
+            }
             // A stop's feet glide as far as the body still goes.
             if let (Some(rig), Some(body)) = (rig, body)
                 && running.machine.current.state == before.state

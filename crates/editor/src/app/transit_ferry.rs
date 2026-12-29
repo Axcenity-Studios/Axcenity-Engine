@@ -113,7 +113,7 @@ impl EditorApp {
     /// Opens the Transit panel on a ferry route: for the ferry selected,
     /// else the first there is, at its first step not done.
     pub(in crate::app) fn insert_ferry_route(&mut self) {
-        self.layout.open(crate::layout::Pane::Lines);
+        self.open_transit_panel();
         // A line's tools are put away: its track drawing and Add stops.
         if self.transit.drawing_track {
             self.transit.drawing_track = false;
