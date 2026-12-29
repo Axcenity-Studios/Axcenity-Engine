@@ -44,6 +44,8 @@ pub struct WireTerrainChunk {
     pub water: Vec<f32>,
     /// Empty when there's no painted grass in it.
     pub grass: Vec<[u8; MAX_GRASS_TYPES]>,
+    /// How far its grass is mown; empty when none of it is.
+    pub mown: Vec<u8>,
     pub foliage: Vec<WireFoliage>,
 }
 
@@ -85,6 +87,7 @@ pub fn chunk(world: &World, (terrain, cx, cz): TerrainChunk) -> Option<WireTerra
         holes: region.holes,
         water: region.water,
         grass: region.grass,
+        mown: region.mown,
         foliage: region
             .foliage
             .into_iter()
@@ -125,6 +128,7 @@ pub fn apply(world: &mut World, chunk: &WireTerrainChunk) -> bool {
         holes: chunk.holes.clone(),
         water: chunk.water.clone(),
         grass: chunk.grass.clone(),
+        mown: chunk.mown.clone(),
         foliage: chunk
             .foliage
             .iter()

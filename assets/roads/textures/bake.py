@@ -30,6 +30,9 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "scripts"))
+import tile_evening  # noqa: E402
+
 # Each surface's file prefix, where its set comes from, the set, how much
 # of its photo's broad patches (wider than about a sixth of a map) is
 # taken out, 0 to 1 (less for the stones, whose own light and dark is the
@@ -61,6 +64,12 @@ FINISHES = {
     "bridge_concrete": (0.35, 0.28),
     "weathering_steel": (0.6, 0.0),
 }
+# Sets whose once-a-copy features are evened out in all three maps
+# (`scripts/tile_evening.py`): (width in texels, share of broad light and
+# dark kept, how far the detail's contrast is drawn to its average).
+# Tiled, the cobblestones' rows of darker stones came back as horizontal
+# bands (2026-12-26).
+EVEN = {"cobblestone": (32.0, 0.35, 0.5)}
 POLY_HAVEN_KINDS = {"Diffuse": "diff", "nor_gl": "nor_gl", "arm": "arm"}
 AMBIENT_CG_MAPS = ["Color", "NormalGL", "Displacement"]
 SIZE = 1024
@@ -105,21 +114,29 @@ def broad(values: np.ndarray) -> np.ndarray:
 
 
 def stains(size: int, seed: int) -> np.ndarray:
-    """Rain stains, 0 to 1: streaks running down the map (its V), each a
-    different length and darkness, thin ones over a few broad faint
-    ones, wrapping round both ways."""
+    """Rain stains, 0 to 1: three dozen narrow drips running down the map
+    (its V), each its own width, length and darkness, darkest where it
+    starts and fading as it runs, wandering a little sideways, wrapping
+    round both ways. Many faint drips rather than a few broad ones: two
+    broad dark streaks came back in the same place in every copy, beside
+    the same form joint (2026-12-26)."""
     rng = np.random.default_rng(seed)
-    f = np.fft.fftfreq(size)
-
-    def streaks(across: float, down: float, start: float) -> np.ndarray:
-        # Noise blurred far more down than across: long upright streaks.
-        kernel = np.exp(-2.0 * np.pi**2 * ((down * f[:, None]) ** 2 + (across * f[None, :]) ** 2))
-        values = np.real(np.fft.ifft2(np.fft.fft2(rng.random((size, size))) * kernel))
-        values = (values - values.mean()) / values.std()
-        # Only the darkest few, soft at their edges.
-        return np.clip((values - start) / 1.6, 0.0, 1.0) ** 1.5
-
-    return np.clip(0.7 * streaks(size / 70.0, size / 4.0, 1.0) + 0.5 * streaks(size / 25.0, size / 3.0, 0.3), 0.0, 1.0)
+    out = np.zeros((size, size))
+    along = np.arange(size, dtype=np.float64)
+    for _ in range(36):
+        x = rng.uniform(0.0, size)
+        width = rng.uniform(3.0, 9.0)
+        length = rng.uniform(0.12, 0.45) * size
+        top = rng.uniform(0.0, size)
+        dark = rng.uniform(0.15, 0.5)
+        sway, turn = rng.uniform(30.0, 80.0), rng.uniform(0.0, 6.0)
+        down = (along - top) % size
+        fade = np.clip(1.0 - down / length, 0.0, 1.0) ** 1.5 * np.clip(down / 8.0, 0.0, 1.0)
+        aside = (along - x + size / 2.0) % size - size / 2.0
+        wander = 3.0 * np.sin(down / sway + turn)
+        drip = np.exp(-0.5 * ((aside[None, :] - wander[:, None]) / width) ** 2)
+        out = np.maximum(out, dark * fade[:, None] * drip)
+    return out
 
 
 def save(values: np.ndarray, path: Path) -> None:
@@ -151,6 +168,11 @@ def maps(folder: Path, source: str, set_name: str, stones: float) -> tuple[np.nd
 
 def bake(folder: Path, out: Path, prefix: str, source: str, set_name: str, flatten: float, bright, stones: float, tint) -> None:
     color, normal, rough, occlusion = maps(folder, source, set_name, stones)
+    if prefix in EVEN:
+        sigma, keep, power = EVEN[prefix]
+        color = tile_evening.even_color(color, sigma, keep, power)
+        normal = tile_evening.even_normal(normal, sigma, keep, power)
+        occlusion = tile_evening.even_channel(occlusion, sigma, keep, power)
     lum = color.mean(axis=-1)
     patches = np.maximum(broad(lum), 1e-4)
     flat = color * ((lum.mean() / patches) ** flatten)[..., None]
