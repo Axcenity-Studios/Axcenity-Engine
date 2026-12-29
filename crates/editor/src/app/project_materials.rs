@@ -20,7 +20,9 @@ use axcenity_procedural::floor_plan::{RoofCovering, WallFinish};
 
 use super::EditorApp;
 use super::built_in_materials::{self, BuiltInMaterial};
-use super::{awning_canvas, roads, roadside_materials, roof_coverings, wall_finishes};
+use super::{
+    awning_canvas, glass_finishes, roads, roadside_materials, roof_coverings, wall_finishes,
+};
 use axcenity_locale::tr;
 
 /// What brings a material, for the Console's line.
@@ -30,6 +32,7 @@ enum Tool {
     Roofs,
     Walls,
     Awnings,
+    Glass,
 }
 
 impl Tool {
@@ -43,6 +46,7 @@ impl Tool {
             (Tool::Walls, true) => tr("Added a wall finish to this project."),
             (Tool::Walls, false) => tr("Added {count} wall finishes to this project."),
             (Tool::Awnings, _) => tr("Added the awning canvas to this project."),
+            (Tool::Glass, _) => tr("Added leaded and stained glass to this project."),
         };
         axcenity_locale::fill(template, &[("count", &count.to_string())])
     }
@@ -63,6 +67,9 @@ fn source(file: &str) -> Option<(Source, Tool)> {
     }
     if let Some((material, own)) = awning_canvas::built_in(file) {
         return Some((Source::BuiltInAs(material, Box::new(own)), Tool::Awnings));
+    }
+    if let Some((material, own)) = glass_finishes::built_in(file) {
+        return Some((Source::BuiltInAs(material, Box::new(own)), Tool::Glass));
     }
     if let Some(photographed) = roads::built_in(file) {
         return Some((Source::Photographed(Box::new(photographed)), Tool::Roads));

@@ -60,6 +60,8 @@ mod floor_plan_door_tests;
 #[cfg(test)]
 mod floor_plan_door_style_tests;
 #[cfg(test)]
+mod floor_plan_grille_tests;
+#[cfg(test)]
 mod floor_plan_downspout_head_tests;
 #[cfg(test)]
 mod floor_plan_fence_tests;
@@ -1204,6 +1206,15 @@ fn set_variants(world: &mut World, results: &[InstanceId], variants: &[SweptVari
                 "tint",
             );
             let _ = world.set_attribute(id, &tint, Some(Value::Color3(swept.color)));
+            // As see-through as the piece (glass), whether the file
+            // or the model's own material draws it (`swept_model`).
+            if swept.transparency > 0.0 {
+                let _ = world.set_property(
+                    id,
+                    "Transparency",
+                    Value::Number(swept.transparency.into()),
+                );
+            }
         }
     }
 }
@@ -1307,12 +1318,17 @@ fn swept_model(swept: &building::Swept, copies: bool) -> Result<axcenity_assets:
     let [r, g, b] = [swept.color.r, swept.color.g, swept.color.b].map(srgb_to_linear);
     let material = ModelMaterial {
         name: swept.material.model_material_name(),
-        // As a part's Transparency takes from its material's opacity.
+        // As a part's Transparency takes from its material's opacity. A
+        // piece with a material file takes it from its MeshPart's
+        // Transparency instead (`set_variants`), file or none.
         base_color: [
             r,
             g,
             b,
-            preset.opacity * (1.0 - swept.transparency.clamp(0.0, 1.0)),
+            match swept.variant {
+                Some(_) => preset.opacity,
+                None => preset.opacity * (1.0 - swept.transparency.clamp(0.0, 1.0)),
+            },
         ],
         metalness: preset.metalness as f32,
         roughness: preset.roughness as f32,

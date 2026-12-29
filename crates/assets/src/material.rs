@@ -77,6 +77,12 @@ pub struct MaterialFile {
     /// cloth, not as a leaf (`docs/rendering/materials.md`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub translucency: Option<f32>,
+    /// With `translucency`: it's glass, not cloth (stained and leaded
+    /// glass). Its colour is the light coming through it, so its face
+    /// keeps almost none of the light falling on it: dark and glossy seen
+    /// from the bright side, glowing from the dim one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub glass: Option<bool>,
     #[serde(skip_serializing_if = "MaterialMaps::is_empty")]
     pub maps: MaterialMaps,
     /// How many times as often the maps repeat, across and down.
@@ -516,6 +522,7 @@ impl MaterialFile {
             clear_coat_roughness: self.clear_coat_roughness.or(base.clear_coat_roughness),
             retroreflection: self.retroreflection.or(base.retroreflection),
             translucency: self.translucency.or(base.translucency),
+            glass: self.glass.or(base.glass),
             maps: MaterialMaps {
                 color: map(&own.color, &below.color),
                 normal: map(&own.normal, &below.normal),
@@ -596,6 +603,7 @@ impl MaterialFile {
                 .translucency
                 .filter(|share| share.is_finite())
                 .map_or(default.translucency, |share| share.clamp(0.0, 1.0)),
+            glass: self.glass.unwrap_or(default.glass),
             maps: StandardMaps {
                 color: map(&maps.color, Channel::Red),
                 normal: map(&maps.normal, Channel::Red),
@@ -666,6 +674,8 @@ pub struct StandardMaterial {
     pub retroreflection: f32,
     /// 0 to 1: how much light from behind comes through it, as thin cloth.
     pub translucency: f32,
+    /// What lets light through is glass, not cloth.
+    pub glass: bool,
     pub maps: StandardMaps,
     pub tiling: [f32; 2],
     pub offset: [f32; 2],
@@ -725,6 +735,7 @@ impl Default for StandardMaterial {
             clear_coat_roughness: 0.05,
             retroreflection: 0.0,
             translucency: 0.0,
+            glass: false,
             maps: StandardMaps::default(),
             tiling: [1.0, 1.0],
             offset: [0.0, 0.0],
@@ -1002,6 +1013,7 @@ mod tests {
             clear_coat_roughness: Some(0.1),
             retroreflection: Some(0.6),
             translucency: Some(0.4),
+            glass: Some(true),
             maps: MaterialMaps {
                 color: Some(MapFile::of("assets/textures/brick.png")),
                 normal: Some(MapFile {

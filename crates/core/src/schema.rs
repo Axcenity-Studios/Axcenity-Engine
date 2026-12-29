@@ -353,6 +353,16 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
             "Dutch",
         ],
     },
+    // How a PlanOpening's glass is divided (world building).
+    PropertyEnum {
+        name: "PlanGrille",
+        items: &["Grid", "Prairie", "Diamond", "Leaded", "Stained"],
+    },
+    // A PlanOpening's stained glass pattern (world building).
+    PropertyEnum {
+        name: "PlanStainedPattern",
+        items: &["Border", "Lozenge", "Sunrise"],
+    },
     // The glass in a PlanOpening (world building).
     PropertyEnum {
         name: "PlanGlass",
