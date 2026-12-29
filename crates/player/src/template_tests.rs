@@ -266,6 +266,17 @@ impl App {
             self.sim
                 .scripts
                 .fire_breaks(&mut self.sim.world, &mut self.sim.physics);
+        }
+        // Fighters, on every host (`sim::steps`): the player's keys, and
+        // on the server the blows.
+        axcenity_gameplay::step_combat(
+            &mut self.sim.scripts,
+            &mut self.sim.world,
+            &mut self.sim.characters,
+            Some(&self.sim.animators),
+            f64::from(seconds),
+        );
+        if simulates {
             axcenity_gameplay::step_health(
                 &mut self.sim.scripts,
                 &mut self.sim.world,
@@ -304,6 +315,8 @@ impl App {
         problems
     }
 }
+
+mod fights;
 
 fn key(key: KeyCode, pressed: bool) -> InputEvent {
     InputEvent::new(InputKind::Key { key, pressed })
