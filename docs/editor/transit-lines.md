@@ -12,7 +12,7 @@ Metro, train and bus lines: a **TransitLine** (its name, colour, badge, what run
 
 ## How a stop finds its place
 
-A stop is at the railway nearest its `Position` within 25 m (`STOP_REACH`), or at its `Station` railway when that's set. Within 25 m of the railway's platforms it snaps to their middle and opens the doors on the platforms' sides; elsewhere trains stop but no doors open. Its name is its `StopName`, else the railway's `StationName`, else "Stop N".
+A stop is at the railway nearest its `Position` within 25 m (`STOP_REACH`), or at its `Station` when that's set: a Station object (that station on its railway) or a railway (the station on it nearest the stop). The stations on a railway are its own platforms and each Station on it (`rail::station::stations_on`). Within 25 m of one it snaps to the nearest one's middle and opens the doors on its platforms' sides; elsewhere trains stop but no doors open. Its name is its `StopName`, else the station's name, else "Stop N".
 
 ## Station signs
 
@@ -27,7 +27,7 @@ Code: `procedural/src/transit/signs.rs` (`inputs`, `make_line_signs`, `board_row
 
 ## Timetable
 
-`procedural/src/transit/timetable.rs`: `LineTimetable::new(route, settings)` is when a line's trains are where, on the clock every device shares (`signal_clock`, seconds since 1970), so boards and trains never disagree and nothing is sent between devices. A train goes round the whole route for good, easing in and out of each stop at 0.9 m/s² and waiting `StopTime` at each (a turn-back's wait at the end once). Its trains are spaced evenly round it, as many as `vehicles_needed` says for Every (one on single track): train `k` is where the first was `k` headways ago (`phase`, `place`). `next_at(leg, stop, now)` is the seconds to the next train at a stop (0 while one stands there); `when_words` is what a board says. The Lines panel's round trip (`round_trip_seconds`) is the timetable's round. The trains that will run a line (the trains thread's `make_on_route`) are placed by `place(phase(k, now))`.
+`procedural/src/transit/timetable.rs`: `LineTimetable::new(route, settings)` is when a line's trains are where, on the clock every device shares (`signal_clock`, seconds since 1970), so boards and trains never disagree and nothing is sent between devices. A train goes round the whole route for good, easing in and out of each stop at 0.9 m/s² and waiting `StopTime` at each (a turn-back's wait at the end once). Its trains are spaced evenly round it, as many as `vehicles_needed` says for Every (one on single track): train `k` is where the first was `k` headways ago (`phase`, `place`). `next_at(leg, stop, now)` is the seconds to the next train at a stop (0 while one stands there); `when_words` is what a board says. The Lines panel's round trip (`round_trip_seconds`) is the timetable's round. A line's trains (`transit/service.rs` `make_line_trains`, through `rail::train::make_on_route`) are placed by `place(phase(k, now))`.
 
 ## Announcements
 
@@ -59,7 +59,7 @@ Insert ▸ Transit Line (or **New metro line** / **New train line** in the panel
 
 1. **Name and colour**: name, badge (up to 3 characters), colour, Metro or Train.
 2. **Stops**: Add stops, then click stations in the Scene view in order; each click is one undo step and the line stays selected. Each stop has a name box, ↑ ↓ to call earlier or later, and ✕. What keeps the line from running is said in red under the stop it's about.
-3. **How it runs**: Turn back at each end or Loop, Every (minutes), Cars, Top speed, Wait at stops, and how long a round trip takes and so how many trains run it. Lines don't run their own trains yet, so a note under these says to insert a Train on the railway (Vehicle ▸ Train) to see one in Play; the Transit Line insert tip says the same.
+3. **How it runs**: Turn back at each end or Loop, Every (minutes), Cars, Top speed, Wait at stops, and how long a round trip takes and so how many trains run it. In Play (and in the Scene view) a metro or train line runs that many trains of that many cars itself, by its timetable: each is a Model `Train N` under the line, made by the trains thread's `make_on_route`, so nothing needs inserting.
 4. **Announcements**: **Make voice lines (N)** reads the N announcements that have no voice line yet aloud and saves them in the project, with a count while it works; it says when every announcement has one, or how to install a voice.
 
 **New bus line** makes a bus line ("Route 40", badge 40, every 10 min, 50 km/h, 15 s at stops) and writes the City Bus's files into the project as Insert ▸ Vehicle does; Add stops then takes clicks beside any paved road, each a stop at the kerb. Its step 1 has no Metro or Train choice and its step 3 no Cars.

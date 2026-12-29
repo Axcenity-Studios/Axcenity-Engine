@@ -1013,12 +1013,5 @@ impl EditorApp {
                 );
             }
         }
-        // Lines don't make their own trains yet, so say how to see one.
-        ui.label(
-            egui::RichText::new(tr(
-                "Lines don't run their own trains yet. To see a train in Play, insert a Train on the railway (Vehicle ▸ Train).",
-            ))
-            .weak(),
-        );
     }
 }

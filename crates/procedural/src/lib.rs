@@ -538,11 +538,9 @@ impl Generators {
                 let (mut made, mut models, problem) =
                     transit::signs::make_line_signs(world, assets, id, &mut self.boards);
                 let now = signal_clock();
+                let services = (&mut self.services, &mut self.trains);
                 made.extend(transit::service::make_line_trains(
-                    world,
-                    id,
-                    &mut self.services,
-                    now,
+                    world, id, services, now,
                 ));
                 let (buses, signs) =
                     transit::buses::make_line_buses(world, assets, id, &mut self.buses, now);
