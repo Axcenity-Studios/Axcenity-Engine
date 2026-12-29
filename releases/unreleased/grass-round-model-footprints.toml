@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "renderer"
+title = "Grass grows up to an inserted tree's trunk instead of leaving a bare square under it"
+details = "Grass under a model, such as an inserted tree, a table or a lamp post, now stops only where the model stands on the ground: under a tree's crown it grows right up to the trunk, between a table's legs and round a post's foot. Until now every inserted tree left a bare square as wide as its crown. Roads and plain parts keep the grass off as before."
+features = ["renderer.foliage"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"
