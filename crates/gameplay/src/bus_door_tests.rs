@@ -69,6 +69,12 @@ fn the_buses_doors_swing_out_and_back_and_it_kneels_from_its_attributes() {
     steps(&mut runtime, &mut world, 1.0);
     let half = position(&world, named(&world, model, "FrontDoorFore"));
     assert!(half.x > shut[0].x + 0.3, "not opening at 1 s: {half:?}");
+    // The opening doorway's stop is off, so people can walk through; the
+    // shut one's is on.
+    let collides = |world: &World, name: &str| {
+        property(world, named(world, model, name), "CanCollide") == Value::Bool(true)
+    };
+    assert!(!collides(&world, "FrontDoorway") && collides(&world, "RearDoorway"));
     steps(&mut runtime, &mut world, 1.2);
     for (k, name) in leaves.iter().enumerate() {
         let leaf = named(&world, model, name);
@@ -90,6 +96,10 @@ fn the_buses_doors_swing_out_and_back_and_it_kneels_from_its_attributes() {
     steps(&mut runtime, &mut world, 2.0);
     let back = position(&world, named(&world, model, "FrontDoorFore"));
     assert!((back.x - shut[0].x).abs() < 1e-3 && (back.z - shut[0].z).abs() < 1e-3);
+    assert!(
+        collides(&world, "FrontDoorway"),
+        "the shut doorway stays open"
+    );
     // Kneeling raises the front kerb-side wheel on the body over two
     // seconds, so on its spring the body comes down there.
     let wheel = world

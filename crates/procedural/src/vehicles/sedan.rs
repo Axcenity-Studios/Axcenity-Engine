@@ -133,33 +133,43 @@ pub fn sedan() -> Vehicle {
     .to_vec();
     let seats = vec![
         SeatSpot {
-            name: "DriverSeat",
+            name: "DriverSeat".into(),
             at: cabin::DRIVER_HIP,
             driver: true,
+            facing: 0.0,
+            stand_at: None,
         },
         SeatSpot {
-            name: "PassengerSeat",
+            name: "PassengerSeat".into(),
             at: DVec3::new(
                 -cabin::DRIVER_HIP.x,
                 cabin::DRIVER_HIP.y,
                 cabin::DRIVER_HIP.z,
             ),
             driver: false,
+            facing: 0.0,
+            stand_at: None,
         },
         SeatSpot {
-            name: "RearLeftSeat",
+            name: "RearLeftSeat".into(),
             at: cabin::REAR_HIP,
             driver: false,
+            facing: 0.0,
+            stand_at: None,
         },
         SeatSpot {
-            name: "RearMiddleSeat",
+            name: "RearMiddleSeat".into(),
             at: DVec3::new(0.0, cabin::REAR_HIP.y + 0.02, cabin::REAR_HIP.z),
             driver: false,
+            facing: 0.0,
+            stand_at: None,
         },
         SeatSpot {
-            name: "RearRightSeat",
+            name: "RearRightSeat".into(),
             at: DVec3::new(-cabin::REAR_HIP.x, cabin::REAR_HIP.y, cabin::REAR_HIP.z),
             driver: false,
+            facing: 0.0,
+            stand_at: None,
         },
     ];
     let (steering_wheel, steering_at, steering_axis) = cabin::steering_wheel();
@@ -180,6 +190,7 @@ pub fn sedan() -> Vehicle {
         mass: 1550.0,
         signs: Vec::new(),
         doors: Vec::new(),
+        doorways: Vec::new(),
         scripts: Vec::new(),
         attributes: Vec::new(),
     }

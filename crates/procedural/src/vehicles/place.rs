@@ -34,8 +34,9 @@ pub const TEXTURES_FOLDER: &str = "textures";
 
 /// The cabin's maps (`assets/vehicles/textures/README.md`): each look
 /// drawn with one, the set's name and the metres one copy covers.
-pub const TEXTURED: [(Look, &str, f64); 5] = [
+pub const TEXTURED: [(Look, &str, f64); 6] = [
     (Look::Upholstery, "seat_fabric", 0.25),
+    (Look::SeatInsert, "seat_fabric", 0.25),
     (Look::Headliner, "seat_fabric", 0.4),
     (Look::Carpet, "car_carpet", 0.6),
     (Look::DashSoft, "soft_grain", 0.35),
@@ -375,6 +376,32 @@ pub fn build(world: &mut World, vehicle: &Vehicle, folder: &str, at: Vector3) ->
         );
         weld(world, body, part, &format!("{}Weld", sign.name));
     }
+    // The doorways' stops: invisible, welded on, colliding while their
+    // doors are shut (the vehicle's script turns them off as they open).
+    for doorway in &vehicle.doorways {
+        let part = make(
+            world,
+            ClassName::Part,
+            doorway.name,
+            model,
+            vec![
+                (
+                    "Size",
+                    Value::Vector3(v3(units_of(doorway.high - doorway.low))),
+                ),
+                (
+                    "Position",
+                    Value::Vector3(place((doorway.low + doorway.high) / 2.0)),
+                ),
+                ("Anchored", Value::Bool(false)),
+                ("CanCollide", Value::Bool(true)),
+                ("Massless", Value::Bool(true)),
+                ("Transparency", Value::Number(1.0)),
+                ("CastShadow", Value::Bool(false)),
+            ],
+        );
+        weld(world, body, part, &format!("{}Weld", doorway.name));
+    }
     // The door leaves: anchored and unwelded, as the wheels are, each
     // swung by its Mechanism round a Pivot on the body (the Pivot's X axis
     // is the upright hinge line), so it follows the body as it moves.
@@ -530,6 +557,10 @@ pub fn build(world: &mut World, vehicle: &Vehicle, folder: &str, at: Vector3) ->
         let mut properties = vec![
             ("Size", Value::Vector3(v3(units_of(seat_size)))),
             ("Position", Value::Vector3(place(middle))),
+            (
+                "Orientation",
+                Value::Vector3(Vector3::new(0.0, spot.facing as f32, 0.0)),
+            ),
             ("Anchored", Value::Bool(false)),
             ("CanCollide", Value::Bool(false)),
             ("Transparency", Value::Number(1.0)),
@@ -539,7 +570,7 @@ pub fn build(world: &mut World, vehicle: &Vehicle, folder: &str, at: Vector3) ->
             properties.push(("VehiclePreset", Value::String(vehicle.preset.to_owned())));
             properties.push(("SteeringWheel", Value::Instance(Some(steering))));
         }
-        let seat = make(world, class, spot.name, model, properties);
+        let seat = make(world, class, &spot.name, model, properties);
         weld(world, body, seat, "SeatWeld");
         make(
             world,
@@ -557,7 +588,11 @@ pub fn build(world: &mut World, vehicle: &Vehicle, folder: &str, at: Vector3) ->
                 ),
                 ("ObjectText", Value::String(vehicle.name.to_owned())),
                 ("RequiresLineOfSight", Value::Bool(false)),
-                ("MaxActivationDistance", Value::Number(reach)),
+                (
+                    "MaxActivationDistance",
+                    // A seat inside (a bus's) is sat on from beside it.
+                    Value::Number(if spot.stand_at.is_some() { 5.0 } else { reach }),
+                ),
             ],
         );
         // Out beside its door, on the ground: the driver where the
@@ -570,11 +605,13 @@ pub fn build(world: &mut World, vehicle: &Vehicle, folder: &str, at: Vector3) ->
             -1.0
         };
         let out = DVec3::new(side * vehicle.exit.x.abs(), vehicle.exit.y, spot.at.z) - middle;
-        let out = if spot.driver {
-            vehicle.exit - middle
-        } else {
-            out
+        let out = match spot.stand_at {
+            Some(stand) => stand - middle,
+            None if spot.driver => vehicle.exit - middle,
+            None => out,
         };
+        // In the seat's own frame, which turns with its facing.
+        let out = DQuat::from_rotation_y(-spot.facing.to_radians()) * out;
         make(
             world,
             ClassName::Attachment,

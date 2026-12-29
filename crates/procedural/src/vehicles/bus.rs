@@ -17,8 +17,8 @@ use glam::{DVec2, DVec3};
 
 use super::shell::{self, Grid, Region, curve, skin};
 use super::{
-    DoorLeaf, Look, Mesh, SeatSpot, SignSpot, Vehicle, VehicleScript, WheelSpot, cabin, mirror,
-    wheel,
+    DoorLeaf, Doorway, Look, Mesh, SeatSpot, SignSpot, Vehicle, VehicleScript, WheelSpot, cabin,
+    mirror, wheel,
 };
 
 /// Front and back of the body, metres (front is -Z).
@@ -1009,7 +1009,7 @@ fn lining(zones: &[Zone], grid: &Grid, hand: Hand) -> Mesh {
         }
         Some(match j {
             j if j < UNDER_ROWS => Look::Carpet,
-            j if j < UNDER_ROWS + 20 => Look::InteriorPlastic,
+            j if j < UNDER_ROWS + 20 => Look::Lining,
             _ => Look::Headliner,
         })
     })
@@ -1055,21 +1055,24 @@ pub fn body() -> Mesh {
     }
     mesh.extend(fairing().mirrored_too());
     mesh.extend(inside::inside().mesh);
-    // What it collides as: one box-like hull.
-    let hull: Vec<[f32; 3]> = [-1.29f64, 1.29]
+    // What it collides as: a shell people can walk in.
+    let pieces: Vec<Vec<[f32; 3]>> = inside::walkable()
         .iter()
-        .flat_map(|&x| {
-            [
-                (BOTTOM, FRONT),
-                (BOTTOM, BACK),
-                (ROOF, FRONT + 0.15),
-                (ROOF, BACK - 0.1),
-            ]
-            .map(move |(y, z)| [x as f32, y as f32, z as f32])
+        .map(|&(low, high)| {
+            (0..8)
+                .map(|k| {
+                    let pick = |bit: usize, a: f64, b: f64| if k & bit == 0 { a } else { b };
+                    [
+                        pick(1, low.x, high.x) as f32,
+                        pick(2, low.y, high.y) as f32,
+                        pick(4, low.z, high.z) as f32,
+                    ]
+                })
+                .collect()
         })
         .collect();
     if let Some((_, paint)) = mesh.bodies.iter_mut().find(|(l, _)| *l == Look::Paint) {
-        paint.pieces = vec![hull];
+        paint.pieces = pieces;
     }
     mesh
 }
@@ -1121,11 +1124,23 @@ pub fn city_bus() -> Vehicle {
     })
     .to_vec();
     let driver_hip = DVec3::new(-0.72, 1.12, -4.95);
-    let seats = vec![SeatSpot {
-        name: "DriverSeat",
+    let mut seats = vec![SeatSpot {
+        name: "DriverSeat".into(),
         at: driver_hip,
         driver: true,
+        facing: 0.0,
+        stand_at: None,
     }];
+    let room = inside::inside();
+    for (k, (at, facing, stand)) in inside::passenger_seats(&room).into_iter().enumerate() {
+        seats.push(SeatSpot {
+            name: format!("Seat{}", k + 1),
+            at,
+            driver: false,
+            facing,
+            stand_at: Some(stand),
+        });
+    }
     // The sedan's wheel for now, moved to the driver.
     let (mut steering_wheel, at, axis) = cabin::steering_wheel();
     let to = DVec3::new(-0.72, 1.55, -5.45);
@@ -1147,6 +1162,9 @@ pub fn city_bus() -> Vehicle {
         mass: 13000.0,
         signs: signs(),
         doors: doors(),
+        doorways: inside::doorways()
+            .map(|(name, (low, high))| Doorway { name, low, high })
+            .to_vec(),
         scripts: vec![VehicleScript {
             name: "BusControls",
             source: include_str!("bus/controls.server.lua"),

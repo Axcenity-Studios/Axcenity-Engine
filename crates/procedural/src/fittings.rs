@@ -345,6 +345,48 @@ pub(crate) fn seats(row: &SeatRow) -> Seats {
     seats
 }
 
+/// How far over the back's top the handle runs, and how far in from the
+/// row's wall end its socket stands, metres.
+pub(crate) const HANDLE_LIFT: f64 = 0.09;
+pub(crate) const HANDLE_IN: f64 = 0.05;
+
+/// The handle along a row's backs (`seats`, as [`seats`] made them),
+/// across the whole row: from a socket in the back's top near the wall end (`wall`, 0 or
+/// 1: which of `seats.tops` is by the wall), up, along over every back,
+/// and bent down into the back's top at the aisle end. Added to `steel`
+/// as a handle with a socket at each end; its points are returned.
+pub(crate) fn pair_handle(seats: &Seats, wall: usize, steel: &mut Steel) -> [DVec3; 4] {
+    let (w, a) = (seats.tops[wall], seats.tops[1 - wall]);
+    let inward = (a - w).normalize();
+    let start = w + inward * HANDLE_IN;
+    let up = DVec3::Y * HANDLE_LIFT;
+    let points = [start, start + up, a + up - inward * 0.02, a];
+    steel.handle(&points, 0.06);
+    steel.socket(start, DVec3::Y, TUBE);
+    steel.socket(a, DVec3::Y, TUBE);
+    points
+}
+
+#[cfg(test)]
+#[test]
+fn a_pair_handle_runs_over_the_whole_rows_backs_and_into_them_at_both_ends() {
+    let row = SeatRow {
+        back: DVec3::ZERO,
+        facing: DVec3::X,
+        places: 2,
+        width: PLACE,
+        folded: false,
+    };
+    let seats = seats(&row);
+    let mut steel = Steel::default();
+    let p = pair_handle(&seats, 0, &mut steel);
+    // Across nearly the whole row, over its backs' top, ends in them.
+    let reach = (p[2] - p[1]).length();
+    assert!(reach > row.width * 2.0 - 0.2, "{reach}");
+    assert!(p[1].y > seats.tops[0].y + 0.05 && (p[3] - seats.tops[1]).length() < 1e-9);
+    assert_eq!(steel.handles.len(), 1);
+}
+
 /// Whether a sitter's `knee` is [`KNEE_CLEAR`] clear of every box in
 /// `solids` (low, high: metres).
 #[cfg_attr(not(test), allow(dead_code))]

@@ -1,7 +1,7 @@
 category = "feature"
 subsystem = "editor"
 title = "A city bus with opening doors in Insert ▸ Vehicle"
-details = "Insert ▸ Vehicle now has a City Bus: a 12 m low-floor bus of our own design with a seated inside laid out from real sizes (foot room in front of every seat, two wheelchair spaces with fold-up seats, poles, overhead rails and handles), three headsigns for a route, and doors that swing open. Set the bus's DoorsOpen attribute to Front, Rear, Both or None to work its doors, and Kneel to lower its front kerb-side corner, from any script. A door or lid hinged on a moving car now rides with it exactly."
+details = "Insert ▸ Vehicle now has a City Bus: a 12 m low-floor bus of our own design with a seated inside laid out from real sizes (foot room in front of every seat, two wheelchair spaces with fold-up seats, poles, overhead rails and handles), three headsigns for a route, a next-stop sign over the windscreen, and doors that swing open. You can walk in through an open door, along the aisle and up the steps, and sit in any seat. Set the bus's DoorsOpen attribute to Front, Rear, Both or None to work its doors, and Kneel to lower its front kerb-side corner, from any script. A door or lid hinged on a moving car now rides with it exactly."
 features = ["physics.vehicles"]
 fixes = []
 introduces_issues = []

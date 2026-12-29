@@ -76,6 +76,22 @@ pub enum Look {
     WheelchairMat,
     /// The yellow edge on each step's nose.
     StepEdge,
+    /// Inside a bus: the light grey lining of its walls and ceiling.
+    Lining,
+    /// A moulded seat's plastic shell.
+    SeatShell,
+    /// A moulded seat's fabric insert.
+    SeatInsert,
+    /// Brushed stainless steel: poles, rails, trim strips.
+    BrushedSteel,
+    /// A hanging strap's grey loop.
+    Strap,
+    /// A message sign's amber lights.
+    SignAmber,
+    /// A lit red sign's face (a "stop requested" sign).
+    SignRed,
+    /// A mirror's glass.
+    Mirror,
     /// Bright metal trim.
     Chrome,
     /// Tyre rubber.
@@ -113,7 +129,7 @@ pub enum Look {
 }
 
 impl Look {
-    pub const ALL: [Look; 35] = [
+    pub const ALL: [Look; 43] = [
         Look::Paint,
         Look::GlossBlack,
         Look::BlackPlastic,
@@ -132,6 +148,14 @@ impl Look {
         Look::Livery,
         Look::WheelchairMat,
         Look::StepEdge,
+        Look::Lining,
+        Look::SeatShell,
+        Look::SeatInsert,
+        Look::BrushedSteel,
+        Look::Strap,
+        Look::SignAmber,
+        Look::SignRed,
+        Look::Mirror,
         Look::Chrome,
         Look::Tyre,
         Look::Alloy,
@@ -172,6 +196,14 @@ impl Look {
             Look::Livery => "Livery",
             Look::WheelchairMat => "WheelchairMat",
             Look::StepEdge => "StepEdge",
+            Look::Lining => "Lining",
+            Look::SeatShell => "SeatShell",
+            Look::SeatInsert => "SeatInsert",
+            Look::BrushedSteel => "BrushedSteel",
+            Look::Strap => "Strap",
+            Look::SignAmber => "SignAmber",
+            Look::SignRed => "SignRed",
+            Look::Mirror => "Mirror",
             Look::Chrome => "Chrome",
             Look::Tyre => "Tyre",
             Look::Alloy => "Alloy",
@@ -244,6 +276,14 @@ impl Look {
             Look::WheelSteel => solid(rgb(0.7, 0.71, 0.72), 0.55, 0.34),
             Look::WheelchairMat => solid(rgb(0.05, 0.17, 0.5), 0.0, 0.85),
             Look::StepEdge => solid(rgb(0.85, 0.62, 0.04), 0.0, 0.6),
+            Look::Lining => solid(rgb(0.6, 0.61, 0.62), 0.0, 0.55),
+            Look::SeatShell => solid(rgb(0.5, 0.52, 0.55), 0.0, 0.4),
+            Look::SeatInsert => solid(rgb(0.1, 0.19, 0.34), 0.0, 0.85),
+            Look::BrushedSteel => solid(rgb(0.56, 0.57, 0.58), 1.0, 0.27),
+            Look::Strap => solid(rgb(0.27, 0.28, 0.29), 0.0, 0.55),
+            Look::SignAmber => glowing(rgb(1.0, 0.5, 0.06), 3.0, 0.4),
+            Look::SignRed => glowing(rgb(0.8, 0.28, 0.3), 1.1, 0.4),
+            Look::Mirror => solid(rgb(0.92, 0.93, 0.94), 1.0, 0.03),
             Look::Livery => ModelMaterial {
                 clear_coat: Some(ClearCoat {
                     strength: 1.0,
@@ -384,12 +424,28 @@ pub struct WheelSpot {
 }
 
 /// A seat, in metres: where a sitter's hips go (the seat cushion's top
-/// in the middle), and whether it's the driver's.
-#[derive(Clone, Copy, Debug, PartialEq)]
+/// in the middle), whether it's the driver's, which way its sitter faces
+/// (degrees about Y; 0 faces -Z, the front), and where they stand up to:
+/// a place inside (a bus's aisle), or, with none, out beside their own
+/// door on the ground.
+#[derive(Clone, Debug, PartialEq)]
 pub struct SeatSpot {
-    pub name: &'static str,
+    pub name: String,
     pub at: DVec3,
     pub driver: bool,
+    pub facing: f64,
+    pub stand_at: Option<DVec3>,
+}
+
+/// An invisible stop across a doorway (metres, low and high corners),
+/// welded to the body and colliding while the door named `door` (its
+/// leaves' common start, "FrontDoor") is shut: a script turns it off as
+/// the door opens.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Doorway {
+    pub name: &'static str,
+    pub low: DVec3,
+    pub high: DVec3,
 }
 
 /// A flat sign on the body for a script to show a route on (a bus's
@@ -438,6 +494,8 @@ pub struct Vehicle {
     pub attributes: Vec<(&'static str, axcenity_core::Value)>,
     /// Its door leaves, each its own part swung by a Mechanism.
     pub doors: Vec<DoorLeaf>,
+    /// Its doorways' stops, each its own invisible part welded on.
+    pub doorways: Vec<Doorway>,
     /// Scripts that come with it (the bus's, which works its doors and
     /// kneel from its attributes).
     pub scripts: Vec<VehicleScript>,
