@@ -110,22 +110,16 @@ fn write_combat_clip() {
             }
             cue += 1;
         }
-        // Circling the partner at a walk, to the right and back again,
-        // keeping 4 units off (the stick is the camera's way round).
-        let way = if seconds < 0.9 {
-            1.0
-        } else if seconds < 1.8 {
-            -1.0
-        } else {
-            0.0
-        };
+        // Circling the partner at a walk, to the right (the game's camera
+        // then sees the blows from three quarters behind), keeping 4 units off (the stick is the camera's way round).
+        let way = if seconds < 1.1 { 1.0 } else { 0.0 };
         let stick = {
             let world = &app.sim.world;
             let (a, b) = (character_at(world, me), character_at(world, them));
             let out = Vec3::new(a.x - b.x, 0.0, a.z - b.z);
             let round = Vec3::Y.cross(out).normalize_or_zero() * way;
             let back = out.normalize_or_zero() * (4.0 - out.length()) * 0.5 * way.abs();
-            let walk = (round + back) * 0.5;
+            let walk = (round + back) * 0.7;
             let shown = app.shown_camera();
             let ahead = (shown.look_at - shown.position)
                 .with_y(0.0)

@@ -213,14 +213,21 @@ fn the_fighters_wear_their_corners_colours_and_the_controls_fade() {
     };
     assert_eq!(shown(world, "TextTransparency"), 0.0);
     assert_eq!(shown(world, "BackgroundTransparency"), 0.0);
-    // Four jabs, then the fade (1.5 s).
-    for frame in 0..(4 * 40 + 120) {
-        let events = match frame % 40 {
-            0 if frame < 4 * 40 => vec![click(true)],
-            1 if frame < 4 * 40 => vec![click(false)],
-            _ => Vec::new(),
+    // A jab, cross and hook (each blow of the combo counts), then the
+    // fade (1.5 s). Two blows in, it's still shown.
+    let presses = [0, 18, 39];
+    for frame in 0..(39 + 120) {
+        let events = if presses.contains(&frame) {
+            vec![click(true)]
+        } else if presses.contains(&(frame - 1)) {
+            vec![click(false)]
+        } else {
+            Vec::new()
         };
         problems.extend(app.game_frame(&events, MoveInput::default()));
+        if frame == 30 {
+            assert_eq!(shown(&app.sim.world, "TextTransparency"), 0.0);
+        }
     }
     let world = &app.sim.world;
     assert_eq!(shown(world, "TextTransparency"), 1.0);
