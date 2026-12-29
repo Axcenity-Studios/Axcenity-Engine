@@ -235,6 +235,7 @@ mod team_panel;
 mod terrain;
 mod terrain_objects;
 mod terrain_paths;
+mod terrain_pill;
 mod texture_set;
 mod to_terrain;
 mod tool_panel;
@@ -3228,6 +3229,7 @@ impl EditorApp {
         if let Some(rect) = self.viewport_rect {
             self.tool_panel(ctx, rect);
             self.floor_plan_panel(ctx, rect);
+            self.terrain_pill(ctx, rect);
             self.sketch_panel(ctx, rect);
             self.physics_drop_panel(ctx, rect);
             self.section_panel(ctx, rect);

@@ -28,6 +28,12 @@ fn doc_tabs() -> Rect {
     Rect::from_min_max(pos2(0.0, 142.0), pos2(1248.0, 166.0))
 }
 
+/// The bar along the bottom of the Scene View (the Terrain Studio's steps
+/// and their tools, the floor plan's).
+fn scene_bar() -> Rect {
+    Rect::from_min_max(pos2(0.0, 700.0), pos2(1248.0, 900.0))
+}
+
 /// The left half of the window, where a tab's own toolbar and palette are.
 fn left() -> Rect {
     Rect::from_min_max(pos2(0.0, 140.0), pos2(640.0, 900.0))
@@ -867,36 +873,34 @@ fn terrain(flow: &FlowFn, nothing: &dyn Fn() -> Box<dyn Fn(&mut EditorApp)>) {
             f.shot(
                 "tabs",
                 &[
-                    In("Sculpt", side()),
-                    In("Materials", side()),
-                    In("Terrain", side()),
+                    In("Land", scene_bar()),
+                    In("Ground", scene_bar()),
+                    In("Plants", scene_bar()),
+                    In("Water", scene_bar()),
                 ],
             );
-            let tabs = Rect::from_min_max(pos2(1248.0, 250.0), pos2(1600.0, 290.0));
-            f.click_in("Terrain", tabs);
-            f.rest();
             f.app.terrain.pick(Some(TerrainTool::Generate));
             f.draw(2);
             f.rest();
             f.shot(
                 "generate-tool",
                 &[
-                    In("Terrain", tabs),
+                    In("Land", side()),
                     Glyph(crate::theme::icons::PLANET, side()),
                 ],
             );
             f.shot(
                 "presets",
                 &[
-                    In("Temperate Forest", side()),
-                    In("Generate with it", side()),
+                    In("Rolling Hills", side()),
+                    In("Use this landscape", side()),
                 ],
             );
-            f.shot("seed", &[Row("Seed", side(), 300.0)]);
-            f.click_in("Generate with it", side());
-            f.wait_for("Apply", 120);
+            f.shot("seed", &[Row("Hill height", side(), 300.0)]);
+            f.click_in("Island", side());
+            f.wait_for("Hold to compare", 120);
             f.rest();
-            f.shot("apply", &[In("Apply", side())]);
+            f.shot("apply", &[In("Use this landscape", side())]);
         },
     );
     flow(
