@@ -75,7 +75,7 @@ impl Route {
 
     /// The point `along` units from its start, at the water's height
     /// there, and the way along it there (flat, unit).
-    fn at(&self, along: f64) -> (DVec3, DVec3) {
+    pub(crate) fn at(&self, along: f64) -> (DVec3, DVec3) {
         let along = along.clamp(0.0, self.length());
         let k = self
             .lengths

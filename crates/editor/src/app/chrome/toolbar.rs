@@ -149,6 +149,9 @@ impl EditorApp {
         if clicks.metro_train {
             self.insert_metro_train();
         }
+        if clicks.ferry_route {
+            self.insert_ferry_route();
+        }
         if let Some(action) = clicks.solid {
             self.solid_action(action);
         }
@@ -506,8 +509,8 @@ impl EditorApp {
                     tr("Press Stop to edit.")
                 } else {
                     tr(
-                        "Select a character in the Explorer or the viewport first. The start \
-                        screen's Characters page makes new ones.",
+                        "Select a character in the Explorer or the viewport first, or add one \
+                         with Character on the left.",
                     )
                 })
                 .clicked()

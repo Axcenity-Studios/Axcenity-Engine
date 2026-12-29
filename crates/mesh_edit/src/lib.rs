@@ -152,6 +152,7 @@ pub use generate::{
 };
 pub use glb::{
     EmbeddedImage, EmbeddedMaps, GlbMaterial, MaterialMaps, write_glb, write_objects_glb,
+    write_objects_glb_by,
 };
 pub use group::{
     GroupLook, GroupMode, GroupSource, GroupStats, Grouped, group, group_source, group_source_with,
