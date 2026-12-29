@@ -16,6 +16,7 @@ pub mod road_route;
 pub mod route;
 pub(crate) mod service;
 pub(crate) mod signs;
+pub(crate) mod stops;
 pub mod timetable;
 
 use axcenity_core::{ClassName, Color3, EnumItem, InstanceId, Value, World};

@@ -55,7 +55,7 @@ pub(crate) fn inputs(world: &World, hasher: &mut impl Hasher) {
         }
         for stop in stops_of(world, line) {
             if let Some(instance) = world.get(stop) {
-                for name in ["StopName", "Position", "Station"] {
+                for name in ["StopName", "Position", "Station", "Across", "Shelter"] {
                     format!("{:?}", instance.property(name)).hash(hasher);
                 }
             }
@@ -446,16 +446,16 @@ pub(super) fn line_round(
 /// A sign as made: its name, its model (its foot at its origin, facing
 /// +Z, X across), where its foot stands and which way it faces, and
 /// whether it collides.
-struct Sign {
-    name: &'static str,
-    model: Model,
-    foot: DVec3,
-    facing: DVec3,
-    collides: bool,
+pub(super) struct Sign {
+    pub name: &'static str,
+    pub model: Model,
+    pub foot: DVec3,
+    pub facing: DVec3,
+    pub collides: bool,
 }
 
 /// `sign` made a MeshPart in `generator`, its model kept in `assets`.
-fn place(
+pub(super) fn place(
     world: &mut World,
     assets: &Assets,
     generator: InstanceId,
@@ -493,7 +493,7 @@ fn place(
 }
 
 /// The painted steel of a sign's case and post.
-fn steel(color: [f32; 3]) -> ModelMaterial {
+pub(super) fn steel(color: [f32; 3]) -> ModelMaterial {
     ModelMaterial {
         name: "TransitSignSteel".to_owned(),
         base_color: [color[0], color[1], color[2], 1.0],
@@ -504,7 +504,7 @@ fn steel(color: [f32; 3]) -> ModelMaterial {
 }
 
 /// A face's material: printed (a pylon) or a lit screen (a board).
-fn face_look(face: &Face, lit: bool) -> ModelMaterial {
+pub(super) fn face_look(face: &Face, lit: bool) -> ModelMaterial {
     ModelMaterial {
         name: if lit {
             "TransitBoardScreen"
@@ -524,7 +524,7 @@ fn face_look(face: &Face, lit: bool) -> ModelMaterial {
 
 /// `face` laid on `mesh` both ways round: its middle at `middle`, facing
 /// +Z and -Z from `depth` either side, each side reading left to right.
-fn both_faces(mesh: &mut Mesh, face: &Face, middle: Vec3, depth: f32) {
+pub(super) fn both_faces(mesh: &mut Mesh, face: &Face, middle: Vec3, depth: f32) {
     for n in [Vec3::Z, -Vec3::Z] {
         let across = Vec3::Y.cross(n);
         let points: Vec<Vec3> = face
@@ -539,7 +539,7 @@ fn both_faces(mesh: &mut Mesh, face: &Face, middle: Vec3, depth: f32) {
 
 /// The eight corners of the box from `min` to `max`, a piece it collides
 /// as.
-fn hull(min: Vec3, max: Vec3) -> Vec<[f32; 3]> {
+pub(super) fn hull(min: Vec3, max: Vec3) -> Vec<[f32; 3]> {
     let mut corners = Vec::with_capacity(8);
     for x in [min.x, max.x] {
         for y in [min.y, max.y] {

@@ -6,7 +6,9 @@
 //! street of the same signs shares one picture.
 
 mod transit;
-pub(crate) use transit::{Badge, BoardRow, arrival_board, headsign, station_pylon};
+pub(crate) use transit::{
+    Badge, BoardRow, arrival_board, bus_stop_flag, headsign, station_pylon,
+};
 
 use super::canvas::{
     Canvas, Rgb, UvMap, circle, curve, cut_at, inset, mirrored, moved, rect, regular, rounded,

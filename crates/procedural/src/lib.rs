@@ -532,6 +532,9 @@ impl Generators {
                     transit::buses::make_line_buses(world, assets, id, &mut self.buses, now);
                 made.extend(buses);
                 models.extend(signs);
+                let (stops, stop_models, _) = transit::stops::make_bus_stops(world, assets, id);
+                made.extend(stops);
+                models.extend(stop_models);
                 (made, models, problem)
             }
             ClassName::Extrude => sketch::make_extrude(world, assets, id),

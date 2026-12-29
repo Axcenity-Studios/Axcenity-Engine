@@ -5437,6 +5437,9 @@ impl ClassName {
                 // where buses going the other way call. None: buses both
                 // ways call here.
                 ("Across", Value::Instance(None)),
+                // On a bus line, a glass shelter with a bench behind the
+                // pavement; the stop's sign stands either way.
+                ("Shelter", Value::Bool(true)),
             ],
             ClassName::Guide => vec![
                 // A point it goes through, in the world, in units.

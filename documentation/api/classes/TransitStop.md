@@ -46,3 +46,11 @@ TransitStop.Across: Instance?
 
 On a bus line, the stop across the road where buses going the other way call: its other side (each names the other, and it takes this one's name). Nil (the default): buses both ways call here. The Lines panel makes both when you click beside a road.
 
+#### Shelter
+
+```luau
+TransitStop.Shelter: boolean
+```
+
+On a bus line, whether the stop has a glass shelter with a bench, behind the pavement facing the road. The stop's sign (its pole and flag with its name and the lines calling there) stands either way, where a bus's front door stops. True by default.
+
