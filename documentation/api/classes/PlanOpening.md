@@ -94,6 +94,30 @@ PlanOpening.PanesUp: number
 
 How many panes of glass a window (or a glazed door leaf) is split into up, with bars between them.
 
+#### DoorStyle
+
+```luau
+PlanOpening.DoorStyle: any
+```
+
+How a door's leaves are made when they aren't Glazed: Shaker (flat panels in a plain frame, the default), Slab (one flush slab), TwoPanel, FourPanel or SixPanel (raised panels with bevelled edges), Craftsman (panes of glass over a dentil shelf and tall flat panels), Plank (boards ledged and braced inside) or Dutch (split across over its handle, glass in its top half and a shelf on its bottom half).
+
+#### Grille
+
+```luau
+PlanOpening.Grille: any
+```
+
+How a window's or a door's glass is divided: Grid (PanesAcross by PanesUp panes with wooden bars, the default), Prairie (a narrow margin of panes round one large pane), Diamond (wooden bars crossing in diamonds), Leaded (small clear diamonds held in lead) or Stained (coloured glass held in lead, in its StainedPattern). Diamond and Leaded take PanesAcross and PanesUp as the diamonds across and up when either is over 1.
+
+#### StainedPattern
+
+```luau
+PlanOpening.StainedPattern: any
+```
+
+A Stained grille's pattern: Border (ruby and blue strips with amber corners round pale glass), Lozenge (an amber diamond ringed in ruby among pale diamonds, blue at the edges) or Sunrise (a gold half sun at its foot, its rays fanning out to a blue sky).
+
 #### Hinge
 
 ```luau
@@ -198,6 +222,46 @@ PlanOpening.KickplateModel: string
 
 A model file in the project stretched across the foot of each leaf's outside face, 0.12 units in from its edges and 0.03 above its foot, as tall as the model (at most a quarter of the leaf). Its `Kickplate` object is used if it has one. Empty (the default) for none.
 
+#### PorchLight
+
+```luau
+PlanOpening.PorchLight: any
+```
+
+A light beside a door in an outside wall (`PlanPorchLight`), its top just under the door's top, that really shines (free PointLights or SpotLights named PorchLight, made with the door): None (the default), Lantern (a coach lantern hung off the wall on a plate and arm, 42 cm tall, on the side the door opens from, a clear bulb with a glowing filament inside its glass), Lanterns (one either side), Cylinder (a 28 cm up-and-down cylinder washing the wall with two soft beams) or Cylinders. The lights are warm white and cast shadows, so they don't shine into the house, and are on from dusk to dawn (while Lighting's sun stands under about 5°) and off by day. A light that would run off the wall or into another opening is left out.
+
+#### Doorbell
+
+```luau
+PlanOpening.Doorbell: any
+```
+
+A doorbell beside a door's casing on the side it opens from, 1.22 m (48 in) up (`PlanDoorbell`): None (the default), Button (a narrow plate with a lit push button) or Video (a video doorbell, its camera over its button).
+
+#### HouseNumber
+
+```luau
+PlanOpening.HouseNumber: string
+```
+
+The house number put up beside a door, on the side away from its doorbell, in figures 12.7 cm (5 in) tall cut from flat metal and standing off the wall, painted FixtureColor. Its figures are drawn and anything else leaves a gap; up to 8 characters. Empty (the default) for none.
+
+#### Mailbox
+
+```luau
+PlanOpening.Mailbox: boolean
+```
+
+A wall mailbox beside a door, under its house number: a box 38 cm wide with a steeply sloping lid on a hinge along the wall and two newspaper hooks, painted FixtureColor. False by default.
+
+#### FixtureColor
+
+```luau
+PlanOpening.FixtureColor: Color
+```
+
+The paint of a door's porch lights, house number and mailbox. Near black by default.
+
 #### WindowType
 
 ```luau
@@ -293,6 +357,54 @@ PlanOpening.LeafMaterialVariant: string
 ```
 
 A material file (as a part's MaterialVariant) a door's leaves are drawn with, as pictured, its grain running up the leaf, instead of LeafColor's paint. The Floor Plan panel's Door row sets it from the material picker. Empty (the default) for none.
+
+#### Canopy
+
+```luau
+PlanOpening.Canopy: any
+```
+
+What hangs over it outside (`PlanCanopy`): None (the default), Fabric (sloping canvas on a thin steel frame, sagging a little between its rafters, with a hemmed valance hanging from its front bar and arms from the wall up to that bar), Striped (the same in stripes of CanopyColor and CanopyStripeColor), Metal (a standing-seam sheet held up by two tie rods from the wall), Hood (a painted wooden door hood on two curved brackets, its metal cap in CanopyColor) or Chains (a flat metal canopy hung from the wall on two chains). It is as wide as the opening with a little more each side, its top just over the frame or casing (under the wall's top), its back against the wall's outside face over any cladding.
+
+#### CanopyDepth
+
+```luau
+PlanOpening.CanopyDepth: number
+```
+
+How far its Canopy reaches out from the wall, in units. 0 (the default) takes the style's own: a fabric awning 2.2 over a window and 2.8 over a door, Metal 2.6, Hood 2.0, Chains 3.0.
+
+#### CanopySides
+
+```luau
+PlanOpening.CanopySides: boolean
+```
+
+If true, a Fabric or Striped awning's ends are closed with cloth from under its slope down to a line from its valance's foot back to its arms' feet on the wall; false (the default) leaves them open, showing the frame's arms.
+
+#### CanopyValance
+
+```luau
+PlanOpening.CanopyValance: any
+```
+
+How a Fabric or Striped awning's valance (the cloth hanging from its front bar) ends (`PlanValance`): Scalloped (the default; round scallops, one to each stripe of a striped awning) or Straight, each with a hem along its foot.
+
+#### CanopyColor
+
+```luau
+PlanOpening.CanopyColor: Color
+```
+
+The Canopy's cloth, sheet or slab colour (a hood's metal cap).
+
+#### CanopyStripeColor
+
+```luau
+PlanOpening.CanopyStripeColor: Color
+```
+
+A Striped awning's other stripes.
 
 ### Events
 

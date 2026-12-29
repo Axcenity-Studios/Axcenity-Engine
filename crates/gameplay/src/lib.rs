@@ -30,6 +30,7 @@ pub mod ability;
 mod ability_system;
 mod character_system;
 pub mod combat;
+mod combat_feel;
 mod combat_system;
 pub mod condition;
 mod debris;
@@ -62,6 +63,8 @@ pub mod world_items;
 
 #[cfg(test)]
 mod ability_tests;
+#[cfg(test)]
+mod bus_door_tests;
 #[cfg(test)]
 mod combat_tests;
 #[cfg(test)]

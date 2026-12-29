@@ -17,6 +17,7 @@ Source and tests win when a doc is wrong. Update the topic file you used.
 | The navigation mesh, agents, or behavior trees | [architecture/navigation.md](architecture/navigation.md) |
 | Splines, SplinePoints, SplineFollowers, riding moving parts, patrols, the Spline camera cut, SplineMesh and SplineScatter (the `procedural` crate), Bake, Flatten Terrain Along | [architecture/splines.md](architecture/splines.md) |
 | Play and Stop | [architecture/play-mode.md](architecture/play-mode.md) |
+| Transit lines: TransitLine and TransitStop, routes along joined railways, the Lines panel and its Scene view tool | [editor/transit-lines.md](editor/transit-lines.md) |
 | The F9 Game Console, `ConsoleService`, the player's log files and crash message | [developer-console.md](developer-console.md) |
 | Save slots, checkpoints, `SaveService` | [architecture/saves.md](architecture/saves.md) |
 | DatabaseService: a game's lasting data shared by its servers (Roblox parity RP-02): stores with versions, `Update` without lost updates, leases, rankings, the `store` crate and its SQLite file, `--store` | [architecture/database.md](architecture/database.md) |
@@ -99,6 +100,7 @@ Source and tests win when a doc is wrong. Update the topic file you used.
 | Physics Drop: dropping selected parts under physics in edit mode (without Play), Scatter, Apply or Discard | [editor/physics-drop.md](editor/physics-drop.md) |
 | The Assets panel | [editor/assets.md](editor/assets.md) |
 | Rocks and wood: the generator for boulders, rocks, stones, pebbles, slabs, outcrops, sticks, branches and logs (`.axdebris`), its six environments, Insert ▸ Nature ▸ Rocks and wood, Rocks and Wood scatter palettes, switching a scene to another environment | [editor/debris.md](editor/debris.md) |
+| Ivy grown over parts: the ivy generator (`.axivy`), Insert ▸ Nature ▸ Ivy on the selection (young, grown, overgrown and dead ivy), the ivy leaf pictures | [editor/ivy.md](editor/ivy.md) |
 | The Scatter pane (painting a palette of props and models onto terrain), `.axscatter` palettes, the Scatter brush op, an item's masks (noise, slope, height, moisture), the Ground Clutter palette, the decal brush (Paint decals) | [editor/scatter.md](editor/scatter.md) |
 | Learn, the Documentation page, the API Reference page, `documentation/` (user docs and GitBook) or generating `documentation/api/` | [editor/learn-and-docs.md](editor/learn-and-docs.md) |
 | The illustrated HTML guides to the bigger tools (`guides/`), their screenshots or porting them to Axcenity Hub | [../guides/README.md](../guides/README.md) |

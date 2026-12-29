@@ -40,6 +40,7 @@ mod moves;
 mod predict;
 mod push;
 pub mod rig;
+mod run_slide;
 mod seat;
 mod slide;
 mod snow;
@@ -291,6 +292,9 @@ struct Fall {
     /// While it slides down a steep slope (AP2d, `slide.rs`), how fast
     /// across the ground (x, z).
     slide: Option<[f32; 2]>,
+    /// While it slides along the ground from a run (`RunSlide`,
+    /// `run_slide.rs`), how fast across the ground (x, z).
+    run_slide: Option<[f32; 2]>,
     /// Seconds before it may grab again after leaping off or letting go;
     /// while it hangs from a ledge it just grabbed, before pushing toward
     /// the wall pulls it up.
@@ -452,6 +456,10 @@ impl Footing {
 pub struct Intent {
     /// Units a second across the ground: its walk, or nothing.
     pub velocity: Vector3,
+    /// The walk asked for (units a second), before it speeds up or slows
+    /// down toward it (`Acceleration`, `Deceleration`): turning round, the
+    /// walk passes nothing while this still goes.
+    pub asked: Vector3,
     /// How far it still turns to face the way it's going (radians around
     /// up, positive to the left), with `AutoRotate` on; `None` keeps the
     /// way it faces. A turn, not a facing, so a part that faces another way
@@ -792,6 +800,8 @@ impl Controllers {
         let scripted = !settling && take_jump(world, id) && interrupted.is_none();
         let jump = scripted || input.jump;
         let crouch = wants_crouch(world, id) || input.crouch;
+        let jump_pressed =
+            scripted || (input.jump && !self.falls.get(&id).is_some_and(|fall| fall.held));
         // What it was driven with, scripts' jump and crouch included.
         if let Some((driven, drive)) = &mut self.driven
             && *driven == id
@@ -806,12 +816,38 @@ impl Controllers {
         } else {
             self.water_at_chest(world, id)
         };
+        // Crouch pressed at a run slides it along the ground, with
+        // RunSlide on (`run_slide.rs`); Jump, a hit, water or RunSlide
+        // turned off ends the slide.
+        let slides = run_slide::on(world, id);
+        if let Some(fall) = self.falls.get_mut(&id) {
+            let began = crouch && !self.crouches.contains_key(&id);
+            if slides
+                && water.is_none()
+                && interrupted.is_none()
+                && let Some(start) = run_slide::starts(
+                    fall,
+                    began,
+                    number(world, id, "WalkSpeed").unwrap_or(0.0),
+                    number(world, id, "RunSpeed").unwrap_or(0.0),
+                )
+            {
+                fall.run_slide = Some(start);
+            }
+            if !slides || water.is_some() || interrupted.is_some() || jump_pressed {
+                fall.run_slide = None;
+            }
+        }
+        let run_sliding = self
+            .falls
+            .get(&id)
+            .is_some_and(|fall| fall.run_slide.is_some());
         set_crouch(
             world,
             assets,
             id,
             &mut self.crouches,
-            crouch && water.is_none(),
+            (crouch || run_sliding) && water.is_none(),
         );
         let Some(mut body) = Body::read(world, id) else {
             return;
@@ -860,6 +896,7 @@ impl Controllers {
         }
         // Speeding up, slowing down and steering in the air (AP2b); by
         // default it goes at the speed asked at once, as it always did.
+        let asked = (dx, dz);
         let feel = feel::Feel::read(world, id);
         if feel.has_momentum() && dt > 0.0 && water.is_none() {
             let was = self.falls.get(&id).copied().unwrap_or_default();
@@ -869,6 +906,27 @@ impl Controllers {
                 .and_then(|footing| feel::friction(world, footing.part));
             let [vx, vz] = feel.walk(was.run, [dx / dt, dz / dt], was.grounded, grip, dt);
             (dx, dz) = (vx * dt, vz * dt);
+        }
+        // Sliding from a run, it goes on the way it slides, slowing, and
+        // the keys only steer it.
+        if dt > 0.0
+            && let Some(fall) = self.falls.get_mut(&id)
+            && let Some(velocity) = fall.run_slide
+        {
+            let end = number(world, id, "WalkSpeed").unwrap_or(0.0).max(0.0)
+                * crouch_speed_scale(world, id);
+            let (next, on) =
+                run_slide::step(velocity, asked, run_slide::friction(world, id), end, dt);
+            (dx, dz) = (next[0] * dt, next[1] * dt);
+            fall.run_slide = on.then_some(next);
+            // Over, with Crouch let go: it stands now (once nothing
+            // overhead is in the way), not a step later.
+            if !on && !crouch {
+                set_crouch(world, assets, id, &mut self.crouches, false);
+                if let Some(stood) = Body::read(world, id) {
+                    body = stood;
+                }
+            }
         }
         // A lunge (a request's `Warp`) goes where it points instead, and
         // turns toward its `face`.
@@ -886,9 +944,10 @@ impl Controllers {
             }
         }
         // Knocked back by the hit that interrupted it: the push fades.
+        let mut knocked = (0.0, 0.0);
         if let Some(running) = &interrupted {
-            let (px, pz) = running.pushed(dt);
-            (dx, dz) = (dx + px, dz + pz);
+            knocked = running.pushed(dt);
+            (dx, dz) = (dx + knocked.0, dz + knocked.1);
         }
         let rotates = flag(world, id, "AutoRotate");
         // On a ladder or a wall it faces that (`climb`), not where it goes.
@@ -940,6 +999,7 @@ impl Controllers {
                 id,
                 Intent {
                     velocity: Vector3::new(dx / dt, 0.0, dz / dt),
+                    asked: Vector3::new(asked.0 / dt, 0.0, asked.1 / dt),
                     turn,
                 },
             );
@@ -965,6 +1025,7 @@ impl Controllers {
             // lands, and an upward push lifts it off the ground.
             fall.climb = None;
             fall.slide = None;
+            fall.run_slide = None;
             fall.kick = [0.0, 0.0];
             if running.elapsed == 0.0 && running.interrupt.push.y > 0.0 {
                 fall.velocity = running.interrupt.push.y;
@@ -1014,6 +1075,7 @@ impl Controllers {
             && let Some(face) =
                 climb::climb(world, assets, &mut body, &limits, &grip, fall, &ask, dt)
         {
+            fall.run_slide = None;
             self.footings.remove(&id);
             if rotates && !matches!(view, Some((_, Eye::Eyes))) {
                 self.headings.insert(id, face);
@@ -1069,6 +1131,9 @@ impl Controllers {
             fall.slide = None;
             false
         };
+        if slid {
+            fall.run_slide = None;
+        }
         let slices = if slid {
             0.0
         } else {
@@ -1092,7 +1157,20 @@ impl Controllers {
             self.pushes.extend(pushed);
         }
         if dt > 0.0 {
-            fall.run = [(body.pivot_x - start_x) / dt, (body.pivot_z - start_z) / dt];
+            // The knockback is the push's own (it fades by itself): kept in
+            // the walk's momentum, it would be pushed again every step and
+            // gather speed.
+            fall.run = [
+                (body.pivot_x - start_x - knocked.0) / dt,
+                (body.pivot_z - start_z - knocked.1) / dt,
+            ];
+            // A wall stops a slide, or turns it along itself; off an edge
+            // it falls, keeping its speed in `run`.
+            if let Some(velocity) = fall.run_slide {
+                fall.run_slide = fall
+                    .grounded
+                    .then(|| run_slide::after_walls(velocity, fall.run));
+            }
         }
         if fall.grounded {
             fall.kick = [0.0, 0.0];
@@ -1170,6 +1248,7 @@ impl Controllers {
             walk: number(world, id, "WalkSpeed").unwrap_or(0.0),
             run: number(world, id, "RunSpeed").unwrap_or(0.0),
             facing,
+            turning: self.intents.get(&id).and_then(|intent| intent.turn),
         };
         let last = self.asks.tracked.get(&id).copied().unwrap_or_default();
         let tracked = moves::next(&seen, &last, &body, velocity, dt, |hold| {
@@ -1215,6 +1294,16 @@ impl Controllers {
         self.asks
             .interrupts
             .insert(id, moves::Running::new(interrupt));
+    }
+
+    /// A blow that character controller `id`'s body felt (hand combat): the
+    /// first-person body camera snaps with it (`bodycam.rs`), by its
+    /// `BodyCamera` and the player's camera motion like the rest of its
+    /// motion. `push` is which way it pushed across the ground, `strength`
+    /// how hard (0 to 1). Only the camera of the character that takes
+    /// input moves; nothing else changes.
+    pub fn jolt(&mut self, id: InstanceId, push: Vector3, strength: f32) {
+        self.bodycam.blow(id, push, strength);
     }
 
     /// The loose parts the last [`step`](Self::step) pushed (AP2a,
@@ -1346,6 +1435,22 @@ impl Controllers {
     /// (AP2d, `SlopeSlide`).
     pub fn sliding(&self, id: InstanceId) -> bool {
         self.falls.get(&id).is_some_and(|fall| fall.slide.is_some())
+    }
+
+    /// Whether the character that takes input is sliding from a run: its
+    /// device tells the server it runs while it does, so a slide that goes
+    /// on after Run is let go is checked as a run, which it's no faster
+    /// than.
+    pub fn active_run_sliding(&self) -> bool {
+        self.active.is_some_and(|id| self.run_sliding(id))
+    }
+
+    /// Whether the character `id` drives is sliding along the ground from
+    /// a run (`RunSlide`).
+    pub fn run_sliding(&self, id: InstanceId) -> bool {
+        self.falls
+            .get(&id)
+            .is_some_and(|fall| fall.run_slide.is_some())
     }
 
     /// What the character `id` drives holds on to, if anything (AP2d).

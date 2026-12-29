@@ -944,6 +944,8 @@ pub(super) const GROUPS: &[(&str, &[&str])] = &[
             "Ackermann",
             "AntiRoll",
             "BodyRoll",
+            "SteeringWheel",
+            "SteeringRatio",
         ],
     ),
     (
@@ -970,6 +972,9 @@ pub(super) const GROUPS: &[(&str, &[&str])] = &[
             "GroundFriction",
             "PushForce",
             "CollisionMode",
+            "LookAround",
+            "LookTarget",
+            "HandPlacement",
             "FootPlacement",
             "BodyLean",
             "MoveDirection",
@@ -997,6 +1002,8 @@ pub(super) const GROUPS: &[(&str, &[&str])] = &[
         &[
             "CrouchHeight",
             "CrouchSpeedScale",
+            "RunSlide",
+            "SlideFriction",
             "SwimSpeed",
             "Crouch",
             "SwimVerticalSpeed",
@@ -1414,6 +1421,9 @@ pub fn is_advanced(class: ClassName, name: &str) -> bool {
             "GroundFriction",
             "PushForce",
             "CollisionMode",
+            "LookAround",
+            "LookTarget",
+            "HandPlacement",
             "FootPlacement",
             "BodyLean",
             "MoveDirection",
@@ -1711,12 +1721,15 @@ pub fn hidden_by(world: &World, instance: &Instance, name: &str) -> bool {
         (ClassName::Health, "RegenDelay") => zero("RegenRate"),
         (ClassName::Health, "FallDamageThreshold" | "FallDamageScale") => off("FallDamage"),
         // A controller turns to face its way only while it auto-rotates,
-        // climbs walls only while it climbs at all; a gearbox's engine
+        // climbs walls only while it climbs at all, and slows a slide only
+        // while it slides from a run; a gearbox's engine
         // speeds need gears; a Mechanism's key needs a lock and its power
         // state a need for power; a one-attachment mover's target is in the
         // world, a two-attachment one follows Attachment B.
         (class, "TurnSpeed") if class.is_character_controller() => off("AutoRotate"),
         (class, "WallClimb") if class.is_character_controller() => zero("ClimbSpeed"),
+        // How fast a slide from a run slows, only while it slides at all.
+        (class, "SlideFriction") if class.is_character_controller() => off("RunSlide"),
         (ClassName::Mechanism, "KeyItem") => off("IsLocked"),
         (ClassName::Mechanism, "IsPowered") => off("NeedsPower"),
         (ClassName::AlignPosition, "Position") | (ClassName::AlignOrientation, "Transform") => {
@@ -1972,6 +1985,8 @@ pub fn plain_label(class: ClassName, name: &str) -> Option<&'static str> {
         (ClassName::VehicleSeat, "IdleRpm") => tr_key("Engine Speed"),
         (ClassName::VehicleSeat, "BrakeStrength") => tr_key("Brakes"),
         (ClassName::VehicleSeat, "SteerAtSpeed") => tr_key("High-Speed Steer"),
+        (ClassName::VehicleSeat, "SteeringWheel") => tr_key("Steering Wheel"),
+        (ClassName::VehicleSeat, "SteeringRatio") => tr_key("Steering Ratio"),
         (ClassName::VehicleWheel, "WheelPart") => tr_key("Part"),
         (ClassName::VehicleWheel, "WheelPartOrientation") => tr_key("Part Turn"),
         (ClassName::VehicleWheel, "SuspensionRestLength") => tr_key("Rest Length"),

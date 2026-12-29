@@ -20,8 +20,129 @@ use glam::{DVec2, DVec3};
 use crate::street_kit::{Fixture, Part, m, shapes};
 
 mod interior;
+mod looks;
+pub mod metro;
 mod running_gear;
+mod seats;
 mod trim;
+mod walls;
+
+/// Which kind of car a train is made of.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum Stock {
+    /// The regional diesel unit ([`regional_car`]).
+    #[default]
+    Regional,
+    /// The metro car ([`metro::metro_car`]).
+    Metro,
+}
+
+/// What a running train needs to know of its cars' sizes, metres: each
+/// body's length, the spacing of coupled cars, its bogies' middles either
+/// side of its own, half a body's width, its
+/// doorways' middles along it, half a doorway's width, half a leaf's,
+/// the doorways' heads, how far out a doorway's step (or its sill)
+/// reaches, and how far out a leaf first moves before it slides (into
+/// the wall when less than none).
+pub struct Sizes {
+    pub length: f64,
+    pub spacing: f64,
+    pub bogie_centres: f64,
+    pub half_width: f64,
+    pub doorways: &'static [f64],
+    pub door_half: f64,
+    pub leaf_half: f64,
+    pub door_top: f64,
+    pub step_out: f64,
+    pub leaf_out: f64,
+}
+
+impl Stock {
+    /// The stock a Train's `Stock` setting names; anything else is the
+    /// regional unit.
+    pub fn named(item: &str) -> Stock {
+        match item {
+            "Metro" => Stock::Metro,
+            _ => Stock::Regional,
+        }
+    }
+
+    pub fn sizes(self) -> Sizes {
+        match self {
+            Stock::Regional => Sizes {
+                length: BODY_LENGTH,
+                spacing: CAR_SPACING,
+                bogie_centres: BOGIE_CENTRES,
+                half_width: HALF_WIDTH,
+                doorways: &DOORWAYS,
+                door_half: DOOR_HALF,
+                leaf_half: LEAF_HALF,
+                door_top: DOOR_TOP,
+                step_out: STEP_OUT,
+                leaf_out: 0.06,
+            },
+            Stock::Metro => Sizes {
+                length: metro::LENGTH,
+                spacing: metro::SPACING,
+                bogie_centres: metro::BOGIE_CENTRES,
+                half_width: metro::HALF_WIDTH,
+                doorways: &metro::DOORWAYS,
+                door_half: metro::DOOR_HALF,
+                leaf_half: metro::DOOR_HALF / 2.0,
+                door_top: metro::DOOR_TOP,
+                step_out: metro::HALF_WIDTH,
+                leaf_out: -0.035,
+            },
+        }
+    }
+
+    /// A car, with its cab at its front when `cab`.
+    pub fn car(self, cab: bool) -> Fixture {
+        match self {
+            Stock::Regional => regional_car(cab),
+            Stock::Metro => metro::metro_car(cab, false),
+        }
+    }
+
+    /// One door leaf, shut, on its car's +Z side with its middle at X = 0.
+    pub fn door_leaf(self) -> Fixture {
+        match self {
+            Stock::Regional => door_leaf(),
+            Stock::Metro => metro::door_leaf(),
+        }
+    }
+
+    /// A cab's lamps, lit for leading or for the tail.
+    pub fn cab_lamps(self, leads: bool) -> Fixture {
+        match self {
+            Stock::Regional => cab_lamps(leads),
+            Stock::Metro => metro::cab_lamps(leads),
+        }
+    }
+
+    /// Where the lights that light a car's saloon hang.
+    pub fn saloon_lights(self, cab: bool) -> Vec<DVec3> {
+        match self {
+            Stock::Regional => saloon_lights(),
+            Stock::Metro => metro::saloon_lights(cab),
+        }
+    }
+
+    /// Whether its saloon lights shine only down and out (spot lights),
+    /// leaving the ceiling to its own light strips: a metro car's low
+    /// ceiling burned white over each all-round light.
+    pub fn saloon_lights_down(self) -> bool {
+        matches!(self, Stock::Metro)
+    }
+
+    /// Where a cab's headlights shine from, and which way.
+    pub fn headlight(self) -> (DVec3, DVec3) {
+        match self {
+            Stock::Regional => headlight(),
+            Stock::Metro => metro::headlight(),
+        }
+    }
+}
 
 /// A car's body: its length, half its width at the waist, its height.
 pub const BODY_LENGTH: f64 = 22.2;
@@ -103,7 +224,7 @@ fn section() -> Vec<DVec2> {
 
 /// The point of `section` `inset` metres in along its inward normal at
 /// corner `i`.
-fn inset(section: &[DVec2], i: usize, by: f64) -> DVec2 {
+pub(super) fn inset(section: &[DVec2], i: usize, by: f64) -> DVec2 {
     let n = section.len();
     let (prev, here, next) = (section[(i + n - 1) % n], section[i], section[(i + 1) % n]);
     let normal = |a: DVec2, b: DVec2| {
@@ -148,40 +269,9 @@ pub fn regional_car(cab: bool) -> Fixture {
     let n = section.len();
     let half = BODY_LENGTH / 2.0;
     let at = |x: f64, p: DVec2| DVec3::new(m(x), m(p.y), m(p.x));
-    // An end's rings: each point rounded over from the body's sides onto
-    // the end's face, then the face itself closed in rings shrinking to
-    // its middle, so it shades as one flat (at the cab, bent) face.
-    let end = |front: f64, cab: bool| -> Vec<Vec<DVec3>> {
-        let face = |y: f64| if cab { face_at(y) } else { half };
-        let mut rings = Vec::new();
-        for k in 0..=6 {
-            let theta = k as f64 / 6.0 * std::f64::consts::FRAC_PI_2;
-            let ring = (0..n)
-                .map(|i| {
-                    let round = rounding(cab, section[i]);
-                    let p = inset(&section, i, round * (1.0 - theta.cos()));
-                    let x = face(p.y) - half + (half - round + round * theta.sin());
-                    at(front * x, p)
-                })
-                .collect();
-            rings.push(ring);
-        }
-        let rim: Vec<DVec2> = (0..n)
-            .map(|i| inset(&section, i, rounding(cab, section[i])))
-            .collect();
-        let centre = rim.iter().copied().sum::<DVec2>() / n as f64;
-        for k in 1..=CAP_RINGS {
-            let s = k as f64 / CAP_RINGS as f64;
-            let ring = rim
-                .iter()
-                .map(|&q| {
-                    let p = centre + (q - centre) * (1.0 - s);
-                    at(front * face(p.y), p)
-                })
-                .collect();
-            rings.push(ring);
-        }
-        rings
+    let end = |front: f64, cab: bool| {
+        let face = |p: DVec2| if cab { face_at(p.y) } else { half };
+        end_rings(&section, half, front, face, |p| rounding(cab, p))
     };
     // The body from the gangway end's face to just behind the cab, and
     // the cab's own skin from there over its face: one shell, the cab
@@ -223,6 +313,7 @@ pub fn regional_car(cab: bool) -> Fixture {
     skin(
         &mut shell,
         &rings,
+        (SOLE + HEIGHT) / 2.0,
         |r, _| (r < CAP_RINGS).then_some(-DVec3::X),
         opening,
     );
@@ -233,6 +324,7 @@ pub fn regional_car(cab: bool) -> Fixture {
     skin(
         &mut front,
         &cab_rings,
+        (SOLE + HEIGHT) / 2.0,
         |r, p| {
             (r >= last).then(|| {
                 if cab {
@@ -260,6 +352,52 @@ pub fn regional_car(cab: bool) -> Fixture {
         points: Vec::new(),
         lights: Vec::new(),
     }
+}
+
+/// An end's rings, in units, for a body of `section` whose sides run to
+/// `half` metres either side of its middle: each point rounded over
+/// `rounding(point)` from the sides onto the end's face (at `face(p)`
+/// metres along at section point `p`, toward `front`, +1 or -1), then the face itself closed
+/// in rings shrinking to its middle, so it shades as one flat (or bent)
+/// face.
+pub(super) fn end_rings(
+    section: &[DVec2],
+    half: f64,
+    front: f64,
+    face: impl Fn(DVec2) -> f64,
+    rounding: impl Fn(DVec2) -> f64,
+) -> Vec<Vec<DVec3>> {
+    let n = section.len();
+    let at = |x: f64, p: DVec2| DVec3::new(m(x), m(p.y), m(p.x));
+    let mut rings = Vec::new();
+    for k in 0..=6 {
+        let theta = k as f64 / 6.0 * std::f64::consts::FRAC_PI_2;
+        let ring = (0..n)
+            .map(|i| {
+                let round = rounding(section[i]);
+                let p = inset(section, i, round * (1.0 - theta.cos()));
+                let x = face(p) - half + (half - round + round * theta.sin());
+                at(front * x, p)
+            })
+            .collect();
+        rings.push(ring);
+    }
+    let rim: Vec<DVec2> = (0..n)
+        .map(|i| inset(section, i, rounding(section[i])))
+        .collect();
+    let centre = rim.iter().copied().sum::<DVec2>() / n as f64;
+    for k in 1..=CAP_RINGS {
+        let s = k as f64 / CAP_RINGS as f64;
+        let ring = rim
+            .iter()
+            .map(|&q| {
+                let p = centre + (q - centre) * (1.0 - s);
+                at(front * face(p), p)
+            })
+            .collect();
+        rings.push(ring);
+    }
+    rings
 }
 
 /// One leaf of a car's sliding plug doors, shut, on its +Z side with its
@@ -290,6 +428,22 @@ pub fn cab_lamps(leads: bool) -> Fixture {
         points: Vec::new(),
         lights: Vec::new(),
     }
+}
+
+/// Where the lights that light a car's saloon hang, metres in its space.
+pub fn saloon_lights() -> Vec<DVec3> {
+    interior::lights()
+}
+
+/// Where a cab's headlights shine from (metres in its car's space) and
+/// which way: ahead from between its lamps, a little down, its beam's
+/// middle on the track some 20 m ahead (its spread lights it from a few
+/// metres out to past 40).
+pub fn headlight() -> (DVec3, DVec3) {
+    (
+        DVec3::new(face_at(1.5) + 0.1, 1.5, 0.0),
+        DVec3::new(1.0, -0.06, 0.0).normalize(),
+    )
 }
 
 /// What a car collides as, inside and out: a floor to stand on, side
@@ -339,7 +493,28 @@ fn collision(cab: bool) -> Part {
             );
         }
     }
-    solid([x0, interior::CEILING, -1.3], [x1, HEIGHT - 0.1, 1.3]);
+    // The ceiling: its flat middle, and its coves down to the walls.
+    solid(
+        [x0, interior::CEILING_MIDDLE, -0.72],
+        [x1, HEIGHT - 0.1, 0.72],
+    );
+    for s in [-1.0, 1.0] {
+        let (z0, z1): (f64, f64) = (s * 0.72, s * 1.3);
+        solid(
+            [x0, interior::CEILING, z0.min(z1)],
+            [x1, HEIGHT - 0.1, z0.max(z1)],
+        );
+    }
+    // The glass screens between the vestibules and the seats.
+    for (x, from, to) in interior::screens() {
+        for s in [-1.0, 1.0] {
+            let (z0, z1) = (s * from, s * to);
+            solid(
+                [x - 0.01, interior::FLOOR_AT, z0.min(z1)],
+                [x + 0.01, 2.45, z0.max(z1)],
+            );
+        }
+    }
     solid([x0, interior::FLOOR_AT, -1.3], [x0 + 0.25, CANT_RAIL, 1.3]);
     let cab_wall = if cab { half - 1.5 } else { x1 - 0.25 };
     solid([cab_wall, interior::FLOOR_AT, -1.3], [x1, CANT_RAIL, 1.3]);
@@ -391,13 +566,14 @@ fn roof(section: &[DVec2], cab: bool) -> [Part; 2] {
 }
 
 /// A smooth skin through `rings` (each round the car, the same number of
-/// points), wound to face out: each point's normal the average of the
+/// points), wound to face out from a long line `middle` metres up: each point's normal the average of the
 /// faces round it, or `fixed(ring, point)` where that gives one (a flat
 /// face's own); the face from ring `r` and point `i` left out where
 /// `open(r, i)`.
-fn skin(
+pub(super) fn skin(
     body: &mut Body,
     rings: &[Vec<DVec3>],
+    middle: f64,
     fixed: impl Fn(usize, DVec3) -> Option<DVec3>,
     open: impl Fn(usize, usize) -> bool,
 ) {
@@ -420,7 +596,7 @@ fn skin(
     };
     // One winding for the whole skin: the one whose faces, taken
     // together, point away from the car's long middle line.
-    let axis_height = m((SOLE + HEIGHT) / 2.0);
+    let axis_height = m(middle);
     let mut outwards = 0.0;
     let mut faces = Vec::new();
     for r in 0..rings.len() - 1 {
@@ -544,5 +720,65 @@ mod tests {
             v > 0.8 * BODY_LENGTH * 2.0 * HALF_WIDTH * (HEIGHT - SOLE) * 0.85,
             "{v}"
         );
+    }
+
+    #[test]
+    fn its_saloon_is_fitted_out_for_riders_and_leaves_the_doorways_clear() {
+        let car = regional_car(true);
+        let part = |name: &str| {
+            &car.parts
+                .iter()
+                .find(|p| p.name == name)
+                .unwrap_or_else(|| panic!("no {name}"))
+                .body
+        };
+        let metres = |body: &Body| -> Vec<DVec3> {
+            body.positions
+                .iter()
+                .map(|p| DVec3::from(p.map(f64::from)) * 0.35)
+                .collect()
+        };
+        // Room to stand: 2.2 m and more over the floor down the aisle.
+        let ceiling = metres(part("CarCeilings"));
+        let low = ceiling
+            .iter()
+            .filter(|p| p.z.abs() < 0.3)
+            .fold(f64::MAX, |a, p| a.min(p.y));
+        assert!(low - interior::FLOOR_AT > 2.2, "{low}");
+        // Its light strips glow, just under the ceiling.
+        let lights = car
+            .parts
+            .iter()
+            .find(|p| p.name == "CarCeilingLights")
+            .unwrap();
+        assert_eq!(lights.material, Material::Neon);
+        assert!(metres(&lights.body).iter().all(|p| p.y > 3.3));
+        // The racks over the windows, out of the way of heads.
+        let racks = metres(part("CarLuggageRacks"));
+        assert!(racks.iter().all(|p| p.y > WINDOW_TOP && p.z.abs() > 0.89));
+        // The seats and floor are patterned.
+        for name in ["CarSeats", "CarFloors"] {
+            let finish = car.parts.iter().find(|p| p.name == name).unwrap();
+            assert!(
+                finish
+                    .finish
+                    .as_ref()
+                    .is_some_and(|f| f.base_color_texture.is_some()),
+                "{name}"
+            );
+        }
+        // Nothing stands in a doorway's way in to the aisle: the poles
+        // and screens are either side of it.
+        for name in ["CarGrabPoles", "CarScreens"] {
+            for p in metres(part(name)) {
+                for c in DOORWAYS {
+                    assert!(
+                        (p.x - c).abs() > DOOR_HALF || p.y > 2.3 || p.y < interior::FLOOR_AT + 0.01,
+                        "{name} at {p:?} in the doorway at {c}"
+                    );
+                }
+            }
+        }
+        assert_eq!(saloon_lights().len(), 3);
     }
 }

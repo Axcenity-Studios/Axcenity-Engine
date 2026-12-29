@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "terrain"
+title = "Glare screens on median barriers"
+details = "A road with a middle barrier can now have a glare screen along its top: a row of dark green plastic paddles, each turned a little to the road, which hide the other way's headlights from drivers looking ahead while leaving the view to the side open. Turn on Glare screen under Middle barrier in the Roads panel, or set TerrainPath.MedianGlareScreen in a script."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

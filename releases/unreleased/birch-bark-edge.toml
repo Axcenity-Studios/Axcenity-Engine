@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "editor"
+title = "Trees: smooth, irregular edge between a birch's dark foot and its white bark"
+details = "The dark bark at a birch's foot no longer ends in stair-stepped blocks and sawtooth edges: the line between a tree's two barks now cuts straight across the trunk's triangles, so it wanders smoothly, and the birch's dark bark stays round its foot, ending in short teeth and flakes. A birch from the species card grows with it; for birches already planted, open one in Tree Studio, press Reset, then Save, and every birch of that kind changes."
+features = ["renderer.foliage"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

@@ -29,6 +29,9 @@ use std::sync::Arc;
 use axcenity_mesh_edit::profile::Body;
 
 mod chain_link;
+mod garden_walls;
+mod noise_wall;
+mod woven_wire;
 
 use super::openings::across_grain;
 use super::railings::beam;
@@ -84,16 +87,41 @@ pub enum Style {
     /// posts at most 10 ft apart, under a pipe top rail, a tension wire
     /// along the foot, 4 ft tall.
     ChainLink,
+    /// A garden wall of brick: one brick thick, piers a brick and a half
+    /// square at most 10 ft apart, a tile creasing and brick on edge
+    /// coping, stone caps, a ball on each gate pier, 4 ft tall.
+    BrickWall,
+    /// A garden wall of mortared fieldstone 18 inches thick, cope stones
+    /// on edge along its top, stone piers at its ends, turns and gates,
+    /// 3 1/2 ft tall.
+    StoneWall,
+    /// A garden wall of rendered block, pilasters at most 10 ft apart, a
+    /// precast cap, 5 ft tall.
+    StuccoWall,
+    /// Woven wire field fence, as a highway's right of way is fenced: 47
+    /// inches of galvanized fabric (ten crimped line wires, stays 6
+    /// inches apart) under two strands of barbed wire, on green studded
+    /// T-posts at most 12 ft apart, braced wooden posts at its ends.
+    WovenWire,
+    /// A highway's noise wall: precast concrete panels 7 inches thick
+    /// stacked between steel H-posts at most 16 ft apart, 14 ft tall, its
+    /// bays level, stepping down a slope.
+    NoiseWall,
 }
 
 impl Style {
-    pub const ALL: [Style; 6] = [
+    pub const ALL: [Style; 11] = [
         Style::Picket,
         Style::Privacy,
         Style::Ranch,
         Style::SplitRail,
         Style::Metal,
         Style::ChainLink,
+        Style::BrickWall,
+        Style::StoneWall,
+        Style::StuccoWall,
+        Style::WovenWire,
+        Style::NoiseWall,
     ];
 
     /// The style a property names (`PlanFenceStyle`), Picket if none.
@@ -116,15 +144,24 @@ impl Style {
             Style::SplitRail => "SplitRail",
             Style::Metal => "Metal",
             Style::ChainLink => "ChainLink",
+            Style::BrickWall => "BrickWall",
+            Style::StoneWall => "StoneWall",
+            Style::StuccoWall => "StuccoWall",
+            Style::WovenWire => "WovenWire",
+            Style::NoiseWall => "NoiseWall",
         }
     }
 
     /// Its usual height, in units.
     pub fn height(self) -> f32 {
         MM * match self {
-            Style::Picket | Style::SplitRail => 1067.0,
+            Style::Picket | Style::SplitRail | Style::StoneWall => 1067.0,
             Style::Privacy => 1829.0,
-            Style::Ranch | Style::Metal | Style::ChainLink => 1219.0,
+            Style::Ranch | Style::Metal | Style::ChainLink | Style::BrickWall => 1219.0,
+            Style::StuccoWall => 1524.0,
+            // The fabric's top: 47 inches over a 2 inch gap.
+            Style::WovenWire => 1244.0,
+            Style::NoiseWall => 4267.0,
         }
     }
 
@@ -134,6 +171,9 @@ impl Style {
             Style::Picket | Style::Privacy | Style::Ranch => 2438.0,
             Style::SplitRail | Style::ChainLink => 3048.0,
             Style::Metal => 1829.0,
+            Style::BrickWall | Style::StoneWall | Style::StuccoWall => 3048.0,
+            Style::WovenWire => 3658.0,
+            Style::NoiseWall => 4877.0,
         }
     }
 
@@ -146,6 +186,15 @@ impl Style {
             Style::SplitRail => (Material::Wood, Color3::new(0.6, 0.56, 0.5)),
             Style::Metal => (Material::Metal, Color3::new(0.06, 0.06, 0.065)),
             Style::ChainLink => (Material::Metal, Color3::new(0.66, 0.67, 0.66)),
+            // Field fence wire is fresher and brighter than chain link
+            // reads (thin wire in a few pixels darkens).
+            Style::WovenWire => (Material::Metal, Color3::new(0.9, 0.91, 0.9)),
+            // Precast concrete, a warm grey.
+            Style::NoiseWall => (Material::Concrete, Color3::new(1.0, 0.98, 0.94)),
+            // Walls: their finish as photographed.
+            Style::BrickWall => (Material::Brick, Color3::new(1.0, 1.0, 1.0)),
+            Style::StoneWall => (Material::Slate, Color3::new(1.0, 1.0, 1.0)),
+            Style::StuccoWall => (Material::Plastic, Color3::new(1.0, 1.0, 1.0)),
         }
     }
 
@@ -157,6 +206,14 @@ impl Style {
             Style::Metal => 25.5,
             // 1 7/8 inch pipe.
             Style::ChainLink => 24.0,
+            // A brick and a half; a stone pier; a 16 inch pilaster.
+            Style::BrickWall => 169.0,
+            Style::StoneWall => 300.0,
+            Style::StuccoWall => 203.0,
+            // A T-post's flange.
+            Style::WovenWire => 19.0,
+            // An HP 10 x 42's flange.
+            Style::NoiseWall => 127.0,
         }
     }
 
@@ -168,6 +225,13 @@ impl Style {
             Style::Metal => 38.0,
             // 2 3/8 inch pipe.
             Style::ChainLink => 30.0,
+            // Two bricks; a stone pier; a 20 inch pilaster.
+            Style::BrickWall => 225.0,
+            Style::StoneWall => 300.0,
+            Style::StuccoWall => 254.0,
+            // A 7 inch wooden post.
+            Style::WovenWire => 89.0,
+            Style::NoiseWall => 127.0,
         }
     }
 }
@@ -242,6 +306,10 @@ pub struct FenceLook {
     /// right (`Vec2::perp` of the way it goes: +Z going along +X). The
     /// rails, braces and hinges are on the other side.
     pub flip: bool,
+    /// Built for a road's length rather than a yard's: chain link's wire
+    /// lighter close up and its haze sooner, its bays rounded to share
+    /// their models (`road_props::RoadsideFence`).
+    pub light: bool,
 }
 
 impl FenceLook {
@@ -256,25 +324,53 @@ impl FenceLook {
             color,
             variant: None,
             flip: false,
+            light: false,
         }
     }
 
+    /// Whether its pieces are wood painted over (a Picket or Ranch fence
+    /// of plain Wood, drawn as smooth paint): where its paint peels, wood
+    /// shows (`weathering::UNDER_PAINT`), not plaster.
+    pub fn painted_wood(&self) -> bool {
+        matches!(self.style, Style::Picket | Style::Ranch)
+            && self.material == Material::Wood
+            && self.variant.is_none()
+    }
+
     /// The material and colour its pieces are drawn in: its own, except
-    /// that a Metal or ChainLink fence is metal (in its own colour if its
-    /// material is Metal, else black or galvanized), and Picket and Ranch fences of plain Wood are
-    /// painted: smooth paint in their colour, as the plan's trim is, with
-    /// no grain showing through (a material file keeps its grain).
+    /// that a Metal, ChainLink or WovenWire fence is metal (in its own
+    /// colour if its material is Metal, else black or galvanized), a
+    /// NoiseWall of plain Concrete is the roadside's precast concrete,
+    /// and Picket and Ranch fences of plain Wood are painted: smooth paint
+    /// in their colour, as the plan's trim is, with no grain showing
+    /// through (a material file keeps its grain).
     fn finish(&self) -> (Material, Color3, Option<String>) {
+        if let Some(finish) = self.style.wall_finish() {
+            // A garden wall's own finish (its file, tinted by its colour),
+            // unless it names a file or a material of its own (Wood, the
+            // PlanFence's own default, isn't one for a wall).
+            let own = self.variant.is_none()
+                && matches!(self.material, Material::Wood) | (self.material == finish.material());
+            return if own {
+                (finish.material(), self.color, finish.material_file())
+            } else {
+                (self.material, self.color, self.variant.clone())
+            };
+        }
         match self.style {
-            Style::Metal | Style::ChainLink if self.material != Material::Metal => {
+            Style::Metal | Style::ChainLink | Style::WovenWire
+                if self.material != Material::Metal =>
+            {
                 let (material, color) = self.style.finish();
                 (material, color, None)
             }
-            Style::Picket | Style::Ranch
-                if self.material == Material::Wood && self.variant.is_none() =>
-            {
-                (Material::Plastic, self.color, None)
-            }
+            // Plain concrete: a noise wall panel's own weathered face.
+            Style::NoiseWall if self.material == Material::Concrete && self.variant.is_none() => (
+                Material::Concrete,
+                self.color,
+                Some(crate::road_props::NOISE_WALL_MATERIAL.to_owned()),
+            ),
+            _ if self.painted_wood() => (Material::Plastic, self.color, None),
             _ => (self.material, self.color, self.variant.clone()),
         }
     }
@@ -329,6 +425,7 @@ impl Fence {
             color: self.color,
             variant: self.variant.clone(),
             flip: false,
+            light: false,
         }
     }
 
@@ -527,6 +624,8 @@ struct Builder<'a> {
     /// Which way its good side faces from the path: 1 its right
     /// (`perp`), -1 its left.
     side: f32,
+    /// Lighter for a road's length ([`FenceLook::light`]).
+    light: bool,
     /// Shared solids, by what they are and their size in millimetres.
     shared: HashMap<(&'static str, i32, u32), Arc<Swept>>,
     /// Shared chain link fabric, by its sizes' hash: with its middle
@@ -547,6 +646,7 @@ impl<'a> Builder<'a> {
             color,
             variant,
             side: if look.flip { -1.0 } else { 1.0 },
+            light: look.light,
             shared: HashMap::new(),
             fabrics: HashMap::new(),
         }
@@ -609,7 +709,7 @@ impl<'a> Builder<'a> {
             transparency: 0.0,
             wire: None,
             // Chain link's pipes and fittings: weathered galvanizing.
-            dull: self.style == Style::ChainLink,
+            dull: matches!(self.style, Style::ChainLink | Style::WovenWire),
         });
         self.shared.insert(key, swept.clone());
         swept
@@ -627,6 +727,10 @@ impl<'a> Builder<'a> {
                 Style::Metal => 25.0,
                 // A cap over the top rail.
                 Style::ChainLink => 20.0,
+                // Walls' piers are their own (`garden_walls`).
+                Style::BrickWall | Style::StoneWall | Style::StuccoWall => 0.0,
+                // Their own (`woven_wire`, `noise_wall`).
+                Style::WovenWire | Style::NoiseWall => 0.0,
             };
         h + above + if gate { 50.0 * MM } else { 0.0 }
     }
@@ -648,6 +752,15 @@ impl<'a> Builder<'a> {
     /// start and end (heavier posts there), its last post left out unless
     /// `last`.
     fn run(&mut self, posts: &[Vec2], gated: (bool, bool), last: bool) {
+        if self.style.is_wall() {
+            return self.wall_run(posts, gated, last);
+        }
+        if self.style == Style::WovenWire {
+            return self.woven_run(posts, gated, last);
+        }
+        if self.style == Style::NoiseWall {
+            return self.noise_run(posts, gated, last);
+        }
         if posts.len() < 2 {
             return;
         }
@@ -703,6 +816,15 @@ impl<'a> Builder<'a> {
         along: Vec2,
         fitting: Option<(Vec2, Vec2)>,
     ) {
+        if self.style.is_wall() {
+            return self.pier(at, ground, level, gate, along);
+        }
+        if self.style == Style::WovenWire {
+            return self.woven_post(at, ground, level, gate, along);
+        }
+        if self.style == Style::NoiseWall {
+            return self.noise_post(at, ground, level, along);
+        }
         let d = along.try_normalize().unwrap_or(Vec2::X);
         // A chain link end post is as heavy as a gate post.
         let heavy = gate || fitting.is_some();
@@ -931,13 +1053,24 @@ impl<'a> Builder<'a> {
                 // 5/8 inch pickets 4 1/2 inches apart, through the rails.
                 self.metal_pickets(a, d, length, post, bases, 70.0 * MM, h);
             }
+            // Garden walls build their own (`garden_walls`).
+            Style::BrickWall | Style::StoneWall | Style::StuccoWall => {}
+            // Their own (`woven_wire`, `noise_wall`).
+            Style::WovenWire | Style::NoiseWall => {}
             Style::ChainLink => {
                 // A 1 3/8 inch top rail through the posts' caps, the fabric
                 // on the posts' outside faces from it down to a tension
                 // wire near the ground.
                 let rail = h - RAIL_DROP;
                 let rise = bases.1 - bases.0;
-                let slope = rise / length;
+                // Along a road, its fabric's slope rounded to 0.5% and
+                // its length to 1 cm, so bays share their models (a few
+                // millimetres off at the bay's far end).
+                let slope = if self.light {
+                    (rise / length / 0.005).round() * 0.005
+                } else {
+                    rise / length
+                };
                 let face = post + FACE;
                 let rotation =
                     turn(d) * Quat::from_rotation_z(pitch) * Quat::from_rotation_y(FRAC_PI_2);
@@ -960,8 +1093,13 @@ impl<'a> Builder<'a> {
                     });
                 }
                 // From the tension bars at end posts, or right through.
+                let woven = if self.light {
+                    (length / (10.0 * MM)).round() * 10.0 * MM
+                } else {
+                    length
+                };
                 let from = ends.0.map_or(0.0, |half| half + TAB);
-                let to = length - ends.1.map_or(0.0, |half| half + TAB);
+                let to = woven - ends.1.map_or(0.0, |half| half + TAB);
                 // In the fabric's place: X along, Z out from its middle.
                 let up = |x: f32, y: f32, z: f32| Vec3::new(x, y + slope * x, z);
                 let axis = Vec3::new(1.0, slope, 0.0).normalize();
@@ -1026,7 +1164,15 @@ impl<'a> Builder<'a> {
         let key = {
             let mut hasher = DefaultHasher::new();
             let mm = |v: f32| (v / MM * 10.0).round() as i64;
-            for v in [from, to, bottom, top, slope * 350.0, self.side] {
+            for v in [
+                from,
+                to,
+                bottom,
+                top,
+                slope * 350.0,
+                self.side,
+                f32::from(u8::from(self.light)),
+            ] {
                 mm(v).hash(&mut hasher);
             }
             for tie in ties {
@@ -1041,7 +1187,12 @@ impl<'a> Builder<'a> {
             Some(found) => found.clone(),
             None => {
                 let (near, far, (sheet, opacity)) =
-                    chain_link::fabric(from, to, bottom, top, slope, ties);
+                    chain_link::fabric(from, to, bottom, top, slope, ties, self.light);
+                let sheet = if self.light {
+                    chain_link::diamond_coordinates(sheet, from, to, bottom, top, slope)
+                } else {
+                    sheet
+                };
                 let (near, far, sheet) = if self.side < 0.0 {
                     (
                         chain_link::mirrored(near),
@@ -1064,9 +1215,18 @@ impl<'a> Builder<'a> {
                         radius: chain_link::WIRE_RADIUS,
                         // The straight copy at the renderer's middle two
                         // levels (past ~10 m for a bay), the haze past
-                        // ~57 m.
-                        simpler: vec![chain_link::moved_back(far, middle); 2],
+                        // ~57 m; along a road, the haze with its picture
+                        // of the diamonds straight past the wire (~5 m).
+                        simpler: if self.light {
+                            Vec::new()
+                        } else {
+                            vec![chain_link::moved_back(far, middle); 2]
+                        },
                         haze: Some(Haze {
+                            // Along a road, the sheet shows the diamonds.
+                            pattern: self
+                                .light
+                                .then(|| crate::building::Pattern(chain_link::diamonds())),
                             sheet: chain_link::moved_back(sheet, middle),
                             opacity,
                         }),
@@ -1226,6 +1386,9 @@ impl<'a> Builder<'a> {
     /// meeting in the middle if `double`, hanging level above the ground
     /// under it.
     fn gate(&mut self, hinge: Vec2, latch: Vec2, double: bool) {
+        if self.style.is_wall() {
+            return self.wall_gate(hinge, latch, double);
+        }
         let Some(d) = (latch - hinge).try_normalize() else {
             return;
         };
@@ -1388,6 +1551,11 @@ impl<'a> Builder<'a> {
                 }
                 self.hardware(at, hinge_s, latch_s, (low + 0.1, high - 0.1), -frame.0);
             }
+            // Garden walls build their own (`garden_walls`).
+            Style::BrickWall | Style::StoneWall | Style::StuccoWall => {}
+            Style::WovenWire => self.tube_gate(start, d, width, ground, mirrored),
+            // An opening in a noise wall is left open.
+            Style::NoiseWall => {}
             Style::ChainLink => {
                 // A welded frame of 1 5/8 inch pipe, the fabric tied in
                 // inside it.
@@ -1508,9 +1676,17 @@ impl<'a> Builder<'a> {
         let pin_s = hinge_s - toward * SWING_GAP / 2.0;
         let band = 25.0 * MM;
         for y in [low + 0.1, high - 0.1] {
-            for (s, radius, tall) in [(post_s, post + 3.0 * MM, band), (upright_s, r + 3.0 * MM, band * 2.0)] {
+            for (s, radius, tall) in [
+                (post_s, post + 3.0 * MM, band),
+                (upright_s, r + 3.0 * MM, band * 2.0),
+            ] {
                 let swept = ring(self, "GateFitting", radius, tall);
-                self.out.push(solid_block("GateFitting", &swept, at(s, y - tall / 2.0, 0.0), facing));
+                self.out.push(solid_block(
+                    "GateFitting",
+                    &swept,
+                    at(s, y - tall / 2.0, 0.0),
+                    facing,
+                ));
             }
             // The pin, and the straps from it round each pipe's side.
             let pin = ring(self, "Hinge", 8.0 * MM, band * 2.6);
@@ -1540,17 +1716,36 @@ impl<'a> Builder<'a> {
             (latch_s + toward * (SWING_GAP / 2.0 + post), post)
         };
         let clamp = ring(self, "Latch", r + 3.0 * MM, 40.0 * MM);
-        self.out.push(solid_block("Latch", &clamp, at(clamp_s, y - 20.0 * MM, 0.0), facing));
+        self.out.push(solid_block(
+            "Latch",
+            &clamp,
+            at(clamp_s, y - 20.0 * MM, 0.0),
+            facing,
+        ));
         // The fork's base, just short of what it catches.
         let base_s = target_s - toward * (target + 8.0 * MM);
         let reach = (base_s - clamp_s).abs();
         let bar = flat(self, "GateFitting", (reach, 20.0 * MM, 6.0 * MM));
         let bar_s = clamp_s + toward * reach / 2.0;
-        self.out.push(solid_block("GateFitting", &bar, at(bar_s, y - 10.0 * MM, 0.0), facing));
+        self.out.push(solid_block(
+            "GateFitting",
+            &bar,
+            at(bar_s, y - 10.0 * MM, 0.0),
+            facing,
+        ));
         let long = target * 1.6 + 8.0 * MM;
         let prong = flat(self, "GateFitting", (long, 20.0 * MM, 6.0 * MM));
-        let back = flat(self, "GateFitting", (6.0 * MM, 20.0 * MM, (target + 9.0 * MM) * 2.0));
-        self.out.push(solid_block("GateFitting", &back, at(base_s, y - 10.0 * MM, 0.0), facing));
+        let back = flat(
+            self,
+            "GateFitting",
+            (6.0 * MM, 20.0 * MM, (target + 9.0 * MM) * 2.0),
+        );
+        self.out.push(solid_block(
+            "GateFitting",
+            &back,
+            at(base_s, y - 10.0 * MM, 0.0),
+            facing,
+        ));
         for side in [-1.0, 1.0] {
             let z = side * (target + 6.0 * MM);
             self.out.push(solid_block(
@@ -1813,7 +2008,7 @@ fn tone_index(at: Vec2, k: u32) -> u32 {
 /// `color` in tone `k`: a little lighter or darker, warmer or cooler;
 /// bare or stained wood (`grain`) more so, each board cut from another
 /// tree, as a cedar fence is.
-fn shade(color: Color3, k: u32, grain: bool) -> Color3 {
+pub(super) fn shade(color: Color3, k: u32, grain: bool) -> Color3 {
     const PAINT: [(f32, f32); TONES as usize] = [
         (1.0, 0.0),
         (0.96, 0.012),

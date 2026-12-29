@@ -30,6 +30,8 @@ use crate::strip_furniture::StreetTree;
 use crate::terrain_scatter::fnv;
 use crate::v3;
 
+pub mod wheel_tracks;
+
 /// Units between the points a keep-off strip is followed by.
 const KEEP_OFF_SPACING: f32 = 2.0;
 /// With a shoulder layer, the road's own layer blends into it over this
@@ -129,8 +131,13 @@ pub struct PathSettings {
     /// 0 to 1: how much of its wear on asphalt is tyres' (worn wheel
     /// paths, skid marks), so they get `wear` × this.
     pub tire_wear: f32,
-    /// Units the middle sinks below the edges when Apply flattens it.
+    /// Units the middle sinks below the edges when Apply flattens it
+    /// (with wheel tracks, the ruts below the strip between them).
     pub dip: f32,
+    /// Two ruts worn where the wheels run, with the ground's own turf
+    /// left between them (`WheelTracks`, [`wheel_tracks`]): only
+    /// on a road that lays nothing, only its paint.
+    pub wheel_tracks: bool,
     /// Percent its surface falls from the crown down to each edge, so rain
     /// runs off ([`roads`](crate::roads) `Crown`). 2 by default.
     pub camber: f32,
@@ -162,6 +169,9 @@ pub struct PathSettings {
     pub station_name: String,
     /// The canopy over its platforms' middle.
     pub platform_canopy: crate::rail::Canopy,
+    /// Whether its station is on the surface, underground or elevated
+    /// (a metro's).
+    pub station_style: crate::rail::StationStyle,
     /// With retaining walls ([`road_props::wall_sides`](crate::road_props::wall_sides)),
     /// each side's (right, then left) wall's back, units from the line:
     /// past it Apply holds the ground up where it's higher than the road,
@@ -621,6 +631,7 @@ impl PathSettings {
             roundabout: on("Roundabout"),
             manholes: on("Manholes"),
             storm_drains: on("StormDrains"),
+            wheel_tracks: on("WheelTracks"),
             verge: number("Verge", 0.0).clamp(0.0, 100.0),
             verge_surface: VergeSurface::from_name(item("VergeSurface")),
             tree_grates: number("TreeGrateSpacing", 0.0).clamp(0.0, 1000.0),
@@ -656,6 +667,7 @@ impl PathSettings {
             platform_at: number("PlatformAt", 0.5).clamp(0.0, 1.0),
             station_name: text("StationName"),
             platform_canopy: crate::rail::Canopy::from_name(item("PlatformCanopy")),
+            station_style: crate::rail::StationStyle::from_name(item("StationStyle")),
             median: on("MedianBarrier"),
             walls: [None; 2],
             shelf: [0.0; 2],
@@ -755,6 +767,12 @@ impl PathSettings {
         self.surface != Surface::None || self.curbs || self.sidewalk > 0.0
     }
 
+    /// Whether Apply wears it into two ruts ([`wheel_tracks`]): asked for,
+    /// on a road that lays nothing.
+    pub fn has_wheel_tracks(&self) -> bool {
+        self.wheel_tracks && !self.builds()
+    }
+
     /// Units above its line the ground goes `away` units from it when
     /// Apply flattens: level under its surface, sunk by `Dip` towards the
     /// middle, a little below the gutter pan in front of each curb and on
@@ -783,6 +801,9 @@ impl PathSettings {
         if self.curbs && away > half - GUTTER.min(half) {
             // Under the gutter pan, a little below its foot at the curb.
             return SURFACE_RISE - GUTTER_FALL - 0.02;
+        }
+        if self.has_wheel_tracks() {
+            return -(self.dip + wheel_tracks::RUT_SINK) * wheel_tracks::rut(away);
         }
         if self.dip > 0.0 && half > 0.0 {
             return -self.dip * (1.0 - smoothstep(0.0, half, away));
@@ -818,8 +839,13 @@ impl PathSettings {
     /// [`edge_reach`](Self::edge_reach), so its outer edge is ragged). The
     /// road's own layer does the same without a shoulder; with one
     /// (`shoulder`), it blends into it over the first quarter of that, so
-    /// the shoulder shows beside it.
+    /// the shoulder shows beside it. With wheel tracks, the road's layer
+    /// is worn in as [`wheel_tracks::worn`] says and the shoulder isn't
+    /// painted.
     pub fn paint_amounts(&self, away: f32, at: Vec2, shoulder: bool) -> (f32, f32) {
+        if self.has_wheel_tracks() {
+            return (wheel_tracks::worn(away, at), 0.0);
+        }
         let half = self.span();
         if away <= half {
             return (1.0, 1.0);
@@ -1712,6 +1738,10 @@ pub fn apply_line_held(
     let (road, verge) = (layer.map(paint), shoulder.map(paint));
     // Worked out first, so the heights aren't borrowed while reading.
     let mut set = Vec::new();
+    // Wheel tracks' grass mown short between and beside the ruts: only
+    // where it's to be shorter than it is, so applying again changes
+    // nothing and a terrain no road mows keeps none.
+    let mut mow = Vec::new();
     for z in rect.z0..rect.z1 {
         for x in rect.x0..rect.x1 {
             let at = placement.to_world_xz(data, Vec2::new(x as f32, z as f32));
@@ -1820,6 +1850,12 @@ pub fn apply_line_held(
             {
                 height = placement.height_of(cap);
             }
+            if paints && path.has_wheel_tracks() {
+                let cut = (wheel_tracks::mown(away) * 255.0).round() as u8;
+                if cut > data.mown().get(index).copied().unwrap_or(0) {
+                    mow.push((index, cut));
+                }
+            }
             let mut weights = was.1;
             if paints {
                 let (road_amount, verge_amount) = path.paint_amounts(away, at, verge.is_some());
@@ -1831,7 +1867,11 @@ pub fn apply_line_held(
                 if let Some(operation) = &road
                     && road_amount > 0.0
                 {
-                    weights = paint_sample(weights, operation, road_amount);
+                    weights = if path.has_wheel_tracks() {
+                        paint_up_to(weights, operation, road_amount)
+                    } else {
+                        paint_sample(weights, operation, road_amount)
+                    };
                 }
             }
             // Round a culvert's walls (over the road's paint), the layer its
@@ -1858,13 +1898,39 @@ pub fn apply_line_held(
         }
         data.clamp_heights_in(rect);
     }
-    applied.samples = set.len();
+    if !mow.is_empty() {
+        let mown = data.mown_mut_in(rect);
+        for &(index, cut) in &mow {
+            mown[index] = cut;
+        }
+    }
+    applied.samples = set.len().max(mow.len());
     if path.flatten {
         // A tunnel's mouth is holed, so the hill doesn't close it.
         applied.samples += crate::structures::hole_portals(data, placement, path, &line, held);
         applied.samples += crate::structures::hole_culverts(data, placement, &culverts);
     }
     applied
+}
+
+/// `weights` with `operation`'s layer brought up to `share` (0 to 1) of
+/// the sample, the rest taken from the others as painting does, and left
+/// as they are where it has that much already: so applying wheel tracks
+/// again doesn't wear the grass between them away.
+fn paint_up_to(
+    weights: axcenity_core::PaintWeights,
+    operation: &Operation,
+    share: f32,
+) -> axcenity_core::PaintWeights {
+    let Operation::Paint { layer, .. } = operation else {
+        return paint_sample(weights, operation, share);
+    };
+    let have = f32::from(weights[(*layer).min(weights.len() - 1)]) / 255.0;
+    // Within a step of the bytes the weights are kept in.
+    if have >= share - 1.5 / 255.0 {
+        return weights;
+    }
+    paint_sample(weights, operation, (share - have) / (1.0 - have))
 }
 
 /// The back of the retaining wall on the side of `line` that world `at`

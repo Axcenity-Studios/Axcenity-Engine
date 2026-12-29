@@ -3111,6 +3111,15 @@ pub struct Material {
     /// How much light from behind passes through it, from 0 (none) to 1,
     /// for thin things like leaves. Only the standard shading has it.
     pub translucency: f32,
+    /// What lets light through (`translucency` above 0) is thin cloth (an
+    /// awning, a blind, a lampshade: a material file's `translucency`), lit
+    /// as a drape is whether or not it hangs, never as a leaf: no crown,
+    /// no leaf green in the light through it, no Season.
+    pub thin_cloth: bool,
+    /// Thin cloth that's glass (a material file's `glass`): its colour is
+    /// the light through it, its face keeping almost none of the light on
+    /// it but its gloss (shader.wgsl's `lit_thin_cloth`, `THIN_GLASS_DIFFUSE`).
+    pub thin_glass: bool,
     /// A leaf (`translucency` above 0) with a sheen of its own, such as
     /// ivy: lit as a leaf even when it hangs, at its own roughness rather
     /// than a leaf's least.
@@ -3201,6 +3210,12 @@ pub struct Aging {
     pub seed: f32,
     /// Bare grey wood under the paint, not pale plaster.
     pub wood_under: bool,
+    /// The way that wood's grain runs (world, either way along it), as
+    /// long as half its piece is along it: paint on wood cracks along and
+    /// across the grain into small flakes, each board losing its own share
+    /// and more near its ends, and the bare wood shows grain lines and
+    /// cracks along it. `None`: round flakes, as on plaster.
+    pub grain: Option<[f32; 3]>,
 }
 
 impl Aging {
@@ -3549,6 +3564,8 @@ impl Default for Material {
             terrain_blend: 0.0,
             shading: Shading::Standard,
             translucency: 0.0,
+            thin_cloth: false,
+            thin_glass: false,
             glossy_leaf: false,
             evergreen: false,
             season_shift: 0.0,
@@ -3736,6 +3753,10 @@ pub struct GrassGround {
     /// there from 0 to 1. Written as -1 minus that when the cell from the
     /// sample to +X and +Z is a hole, so nothing grows in it.
     pub samples: Vec<[f32; 2]>,
+    /// Row by row beside `samples`: how far the grass there is mown, 0
+    /// (its full height) to 255 (cut to nothing). Empty when none of it
+    /// is, as for a terrain nothing mowed.
+    pub mown: Vec<u8>,
 }
 
 /// How a grass layer looks. Lengths in units; colors sRGB.

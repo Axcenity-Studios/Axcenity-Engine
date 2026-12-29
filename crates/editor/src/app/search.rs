@@ -368,6 +368,7 @@ const TOOL_PANES: &[Pane] = &[
     Pane::Section,
     Pane::LaneLines,
     Pane::Roads,
+    Pane::Lines,
     Pane::Quantities,
     Pane::Layers,
     Pane::Levels,
@@ -738,6 +739,7 @@ fn command_description(command: &Command) -> String {
         }
         Command::InsertTree(species) => return species.description().to_owned(),
         Command::InsertDebris(kind) => return tr(kind.description()).to_owned(),
+        Command::GrowIvy(style) => return tr(style.description()).to_owned(),
         Command::InsertStreetPiece(piece) => {
             return axcenity_procedural::street_kit::KIT
                 .iter()
