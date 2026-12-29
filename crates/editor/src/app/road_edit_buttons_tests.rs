@@ -9,13 +9,13 @@
 
 use std::cell::RefCell;
 
-use axcenity_core::{ClassName, Value};
+use axcenity_core::{ClassName, TerrainData, Value, Vector3};
 use axcenity_procedural::PathPreset;
 use axcenity_render::glam::Vec3;
 
 use super::roads_tests::ground_at;
 use super::*;
-use crate::gizmo::{Axis, Handle, Side};
+use crate::gizmo::{Axis, Handle, Side, Tool};
 use crate::snapshot::Recorder;
 
 const SIZE: egui::Vec2 = egui::vec2(1440.0, 900.0);
@@ -118,35 +118,79 @@ impl Drive {
         self.idle(3);
     }
 
+    /// A press and let go at `at` on the next frame (each frame is half
+    /// a second on, and a press held longer isn't a click).
     pub(super) fn click(&mut self, at: egui::Pos2) {
-        self.drag(at, at);
+        let button = |pressed| egui::Event::PointerButton {
+            pos: at,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        };
+        self.frame(vec![egui::Event::PointerMoved(at)]);
+        self.frame(vec![button(true)]);
+        self.frame(vec![button(false)]);
+        self.idle(3);
     }
 }
 
-/// A Street through `plan` (X, Z) on the ground, seen from above, its
-/// TerrainPath, Spline and points.
-fn street(drive: &mut Drive, plan: &[(f32, f32)]) -> (InstanceId, InstanceId, Vec<InstanceId>) {
+/// Flat ground 256 across round the origin, its terrain.
+fn ground(app: &mut EditorApp) -> InstanceId {
+    let workspace = app.world.workspace();
+    let terrain = app.world.create(ClassName::Terrain).unwrap();
+    app.world.set_parent(terrain, Some(workspace)).unwrap();
+    for (name, value) in [
+        ("Position", Value::Vector3(Vector3::default())),
+        ("Size", Value::Vector3(Vector3::new(256.0, 100.0, 256.0))),
+    ] {
+        app.world.set_property(terrain, name, value).unwrap();
+    }
+    let data = TerrainData::flat(129, 129, 0.05).unwrap();
+    app.world.set_terrain(terrain, std::sync::Arc::new(data));
+    let layer = app.world.create(ClassName::TerrainLayer).unwrap();
+    app.world.set_name(layer, "Grass".to_owned()).unwrap();
+    app.world.set_parent(layer, Some(terrain)).unwrap();
+    terrain
+}
+
+/// A T as in Paul's picture: a Street along X and a side Street coming
+/// into it from +Z, ending on it. The side street's TerrainPath, Spline
+/// and points, seen from above and to the side.
+fn tee(drive: &mut Drive) -> (InstanceId, InstanceId, Vec<InstanceId>) {
     let mut app = drive.app.borrow_mut();
-    let terrain = app
-        .world
-        .descendants(app.world.workspace())
-        .into_iter()
-        .find(|&id| app.world.get(id).map(|i| i.class()) == Some(ClassName::Terrain))
-        .expect("the example has ground");
-    let line: Vec<Vec3> = plan
+    let terrain = ground(&mut app);
+    let on = |app: &EditorApp, &(x, z): &(f32, f32)| Vec3::new(x, ground_at(app, terrain, x, z), z);
+    let main: Vec<Vec3> = [(-60.0, 0.0), (0.0, 2.0), (60.0, 0.0)]
         .iter()
-        .map(|&(x, z)| Vec3::new(x, ground_at(&app, terrain, x, z), z))
+        .map(|p| on(&app, p))
         .collect();
-    let path = app.draw_road(PathPreset::Street, &line).expect("a road");
+    app.draw_road(PathPreset::Street, &main).expect("a road");
+    app.history.seal();
+    let side: Vec<Vec3> = [(4.0, 66.0), (8.0, 34.0), (0.0, 2.0)]
+        .iter()
+        .map(|p| on(&app, p))
+        .collect();
+    let path = app.draw_road(PathPreset::Street, &side).expect("a road");
     app.history.seal();
     let spline = app.world.get(path).unwrap().parent().unwrap();
-    let middle = line.iter().copied().sum::<Vec3>() / line.len() as f32;
+    let target = Vec3::new(2.0, main[1].y, 30.0);
     app.viewport
-        .look_at(middle + Vec3::new(0.0, 70.0, 45.0), middle);
+        .look_at(target + Vec3::new(32.0, 56.0, 66.0), target);
+    app.select_from_viewport(Some(path));
     let points = crate::splines::points(&app.world, spline);
     drop(app);
     drive.idle(4);
     (path, spline, points)
+}
+
+/// Saves the Scene View as `name` in the folder `ROAD_BUTTON_PICTURES`
+/// names, when it's set: the pictures for a review.
+fn picture(drive: &Drive, name: &str) {
+    if let Some(folder) = std::env::var_os("ROAD_BUTTON_PICTURES") {
+        drive
+            .recorder
+            .save(&std::path::Path::new(&folder).join(name), &[]);
+    }
 }
 
 fn at(drive: &Drive, point: InstanceId) -> Vec3 {
@@ -164,65 +208,117 @@ fn places(drive: &Drive, points: &[InstanceId]) -> Vec<Vec3> {
     points.iter().map(|&p| at(drive, p)).collect()
 }
 
-#[test]
-fn each_stretch_has_a_button_beside_it_whose_menu_adds_a_point_and_the_points_win_their_clicks() {
-    let Some(mut drive) = Drive::open("road_buttons") else {
-        eprintln!("skipped: no graphics adapter");
-        return;
-    };
-    let (path, spline, points) = street(&mut drive, &[(-40.0, 0.0), (0.0, 0.0), (40.0, 0.0)]);
-    drive.app.borrow_mut().select_from_viewport(Some(path));
-    drive.idle(3);
+/// The buttons along the side street of a T: one beside each stretch,
+/// clear of the points; a press on a point drags the point; a click on
+/// the curve picks nothing; a button picks its stretch and its menu adds a
+/// point.
+fn buttons_along_the_road(drive: &mut Drive, path: InstanceId, spline: InstanceId) {
+    let points = crate::splines::points(&drive.app.borrow().world, spline);
     let buttons = drive.app.borrow().viewport.stretch_buttons.clone();
     assert_eq!(
         buttons.iter().map(|(start, _)| *start).collect::<Vec<_>>(),
         points[..2].to_vec(),
         "one button for each stretch"
     );
-    // Beside the curve, clear of every point.
     for &(_, button) in &buttons {
         for &point in &points {
-            let away = button.distance(drive.on_screen(at(&drive, point)));
+            let away = button.distance(drive.on_screen(at(drive, point)));
             assert!(away > crate::splines::GRAB_POINTS + 11.0, "{away}");
         }
     }
 
-    // A press on a point drags the point, never a button.
-    let before = places(&drive, &points);
+    // A press on a point drags the point, never a button, and the road
+    // stays selected.
+    let before = places(drive, &points);
     let from = drive.on_screen(before[1]);
-    drive.drag(from, from + egui::vec2(0.0, 40.0));
-    let after = places(&drive, &points);
+    drive.drag(from, from + egui::vec2(-30.0, -10.0));
+    let after = places(drive, &points);
     assert!(after[1].distance(before[1]) > 2.0, "the point moved");
     assert_eq!(after[0], before[0]);
-    assert_eq!(drive.app.borrow().selected, Some(path), "the road stays selected");
+    assert_eq!(
+        drive.app.borrow().selected,
+        Some(path),
+        "the road stays selected"
+    );
     drive.app.borrow_mut().undo();
     drive.idle(3);
-    assert_eq!(places(&drive, &points), before);
+    assert_eq!(places(drive, &points), before);
 
     // A click on the curve itself picks nothing now.
     let on_curve = drive.on_screen((before[0] + before[1]) / 2.0);
     drive.click(on_curve);
     assert!(drive.app.borrow().spline_segments.is_empty());
+    drive.app.borrow_mut().select_from_viewport(Some(path));
+    drive.idle(3);
 
-    // The first stretch's button: it picks the stretch and opens its menu.
-    let buttons = drive.app.borrow().viewport.stretch_buttons.clone();
-    drive.click(buttons[0].1);
-    assert_eq!(drive.app.borrow().spline_segments, vec![points[0]]);
-    let add = drive
-        .recorder
-        .find_in("Add a point here", None)
-        .expect("the stretch's menu is open")
-        .center();
-    drive.click(add);
+    // The first stretch's bar: each button works in one click. Its plus
+    // adds a point in the middle of the stretch.
+    let plus = bar_button(drive, 0, crate::theme::icons::PLUS_CIRCLE);
+    drive.click(plus);
     let now = crate::splines::points(&drive.app.borrow().world, spline);
     assert_eq!(now.len(), 4, "a point was added in the middle");
-    let added = at(&drive, now[1]);
-    assert!((added.x - (before[0].x + before[1].x) / 2.0).abs() < 1.0);
+    let added = at(drive, now[1]);
+    assert!(
+        (added.z - (before[0].z + before[1].z) / 2.0).abs() < 4.0,
+        "{added}"
+    );
     drive.app.borrow_mut().undo();
+    drive.idle(2);
     assert_eq!(
         crate::splines::points(&drive.app.borrow().world, spline).len(),
         3
     );
+    // The point added was selected; it's gone with the undo.
+    drive.app.borrow_mut().select_from_viewport(Some(path));
+    drive.idle(3);
+
+    // Its curve toggle shows the stretch is curved; a click makes it
+    // straight, and the toggle then shows that; another click curves it.
+    let straight = |drive: &Drive| {
+        drive
+            .app
+            .borrow()
+            .world
+            .get(points[1])
+            .unwrap()
+            .property("Straight")
+            == Some(&Value::Bool(true))
+    };
+    assert!(!straight(drive));
+    let curve = bar_button(drive, 1, crate::theme::icons::BEZIER_CURVE);
+    drive.click(curve);
+    assert!(
+        straight(drive),
+        "one click made it straight: {:?} {:?}",
+        drive.app.borrow().spline_segments,
+        drive.app.borrow().toasts.texts()
+    );
+    picture(drive, "4-a-stretch-made-straight.png");
+    let line = bar_button(drive, 1, crate::theme::icons::LINE_SEGMENT);
+    drive.click(line);
+    assert!(
+        !straight(drive),
+        "one click curved it again: {:?}",
+        drive.app.borrow().toasts.texts()
+    );
+    picture(drive, "5-a-curve-made-by-the-button.png");
+    drive.app.borrow_mut().undo();
+    drive.app.borrow_mut().undo();
+    drive.app.borrow_mut().select_from_viewport(Some(path));
+    drive.idle(2);
+}
+
+/// Where the `glyph` button of the bar along stretch `index` is drawn.
+fn bar_button(drive: &Drive, index: usize, glyph: &str) -> egui::Pos2 {
+    let app = drive.app.borrow();
+    let (start, _) = app.viewport.stretch_buttons[index];
+    app.viewport
+        .stretch_button_rects
+        .iter()
+        .find(|(of, icon, _)| *of == start && *icon == glyph)
+        .unwrap_or_else(|| panic!("no {glyph:?} on stretch {index}'s bar"))
+        .2
+        .center()
 }
 
 /// The handle `handle` of those shown, and where a press takes it, clear
@@ -245,12 +341,16 @@ fn grab(drive: &Drive, handle: Handle) -> egui::Pos2 {
     at
 }
 
-/// Selects `ids` (the last the one shown), picks the tool by its key and
-/// lets the Scene View show its handles.
-fn with_tool(drive: &mut Drive, ids: &[InstanceId], key: egui::Key) {
+/// Selects `ids` (the last the one shown), picks `tool` by its key (a
+/// tool's key again would put it down) and lets the Scene View show its
+/// handles.
+fn with_tool(drive: &mut Drive, ids: &[InstanceId], tool: Tool, key: egui::Key) {
     drive.app.borrow_mut().select_many(ids.to_vec());
     drive.idle(2);
-    drive.key(key);
+    if drive.app.borrow().tool != tool {
+        drive.key(key);
+    }
+    assert_eq!(drive.app.borrow().tool, tool);
     drive.idle(2);
 }
 
@@ -263,13 +363,13 @@ fn undo_puts_back(drive: &mut Drive, points: &[InstanceId], before: &[Vec3]) {
     }
 }
 
-#[test]
-fn move_resize_and_turn_work_on_a_point_on_several_and_on_the_whole_road() {
-    let Some(mut drive) = Drive::open("road_handles") else {
-        eprintln!("skipped: no graphics adapter");
-        return;
-    };
-    let (path, spline, points) = street(&mut drive, &[(-40.0, 0.0), (0.0, 0.0), (40.0, 0.0)]);
+/// Move, Resize and Turn on a point, on several and on the whole road.
+fn handles_on_the_road(
+    drive: &mut Drive,
+    path: InstanceId,
+    spline: InstanceId,
+    points: &[InstanceId],
+) {
     let shove = |drive: &Drive, from: egui::Pos2, world_by: Vec3| {
         let a = drive.on_screen(Vec3::ZERO);
         let b = drive.on_screen(world_by);
@@ -284,21 +384,24 @@ fn move_resize_and_turn_work_on_a_point_on_several_and_on_the_whole_road() {
         ("the road", vec![path], vec![0, 1, 2]),
         ("its Spline", vec![spline], vec![0, 1, 2]),
     ] {
-        let before = places(&drive, &points);
-        with_tool(&mut drive, &ids, egui::Key::Num2);
-        let from = grab(&drive, Handle::Move(Axis::X));
-        let to = shove(&drive, from, Vec3::new(12.0, 0.0, 0.0));
+        let before = places(drive, points);
+        with_tool(drive, &ids, Tool::Move, egui::Key::Num2);
+        let from = grab(drive, Handle::Move(Axis::X));
+        let to = shove(drive, from, Vec3::new(12.0, 0.0, 0.0));
         drive.drag(from, to);
-        let after = places(&drive, &points);
+        let after = places(drive, points);
         for (i, (a, b)) in after.iter().zip(&before).enumerate() {
             if moved.contains(&i) {
-                assert!(a.x - b.x > 4.0, "{what}: point {i} moved along X ({b} -> {a})");
+                assert!(
+                    a.x - b.x > 4.0,
+                    "{what}: point {i} moved along X ({b} -> {a})"
+                );
                 assert!((a.z - b.z).abs() < 0.5, "{what}: only along X");
             } else {
                 assert!(a.distance(*b) < 1e-3, "{what}: point {i} stayed");
             }
         }
-        undo_puts_back(&mut drive, &points, &before);
+        undo_puts_back(drive, points, &before);
     }
 
     // Resize spreads several points from their middle; one point has no
@@ -308,26 +411,26 @@ fn move_resize_and_turn_work_on_a_point_on_several_and_on_the_whole_road() {
         ("the road", vec![path], true),
         ("its Spline", vec![spline], true),
     ] {
-        let before = places(&drive, &points);
-        with_tool(&mut drive, &ids, egui::Key::Num3);
+        let before = places(drive, points);
+        with_tool(drive, &ids, Tool::Scale, egui::Key::Num3);
         let shown = drive
             .app
             .borrow()
             .viewport
             .handle_shapes
             .iter()
-            .any(|shape| shape.handle == Handle::Scale(Axis::X, Side::Plus));
+            .any(|shape| shape.handle == Handle::Scale(Axis::Z, Side::Plus));
         if !spreads && !shown {
             continue;
         }
-        let from = grab(&drive, Handle::Scale(Axis::X, Side::Plus));
-        let to = shove(&drive, from, Vec3::new(20.0, 0.0, 0.0));
+        let from = grab(drive, Handle::Scale(Axis::Z, Side::Plus));
+        let to = shove(drive, from, Vec3::new(0.0, 0.0, 20.0));
         drive.drag(from, to);
-        let after = places(&drive, &points);
-        let span = |p: &[Vec3]| p[2].x - p[0].x;
+        let after = places(drive, points);
+        let span = |p: &[Vec3]| (p[0].z - p[2].z).abs();
         if spreads {
             assert!(span(&after) > span(&before) + 4.0, "{what}: spread");
-            undo_puts_back(&mut drive, &points, &before);
+            undo_puts_back(drive, points, &before);
         } else {
             assert_eq!(after, before, "{what}: a point has no size");
         }
@@ -336,22 +439,73 @@ fn move_resize_and_turn_work_on_a_point_on_several_and_on_the_whole_road() {
     // Turn: the road round its middle, by the green ring. The points keep
     // their distances apart.
     for (what, ids) in [("the road", vec![path]), ("its Spline", vec![spline])] {
-        let before = places(&drive, &points);
-        with_tool(&mut drive, &ids, egui::Key::Num4);
-        let from = grab(&drive, Handle::Rotate(Axis::Y));
+        let before = places(drive, points);
+        with_tool(drive, &ids, Tool::Rotate, egui::Key::Num4);
+        let from = grab(drive, Handle::Rotate(Axis::Y));
         let middle = drive.on_screen(before[1]);
         let out = (from - middle).normalized();
         let to = from + egui::vec2(-out.y, out.x) * 60.0;
         drive.drag(from, to);
-        let after = places(&drive, &points);
+        let after = places(drive, points);
         assert!(
-            (after[0].z - before[0].z).abs() > 2.0,
+            (after[0].x - before[0].x).abs() > 2.0,
             "{what}: turned ({:?} -> {:?})",
             before[0],
             after[0]
         );
         let length = |p: &[Vec3]| p[0].distance(p[2]);
-        assert!((length(&after) - length(&before)).abs() < 0.5, "{what}: same length");
-        undo_puts_back(&mut drive, &points, &before);
+        assert!(
+            (length(&after) - length(&before)).abs() < 0.5,
+            "{what}: same length"
+        );
+        undo_puts_back(drive, points, &before);
     }
+}
+
+#[test]
+fn a_road_is_edited_by_its_points_the_buttons_along_it_and_move_resize_and_turn() {
+    let Some(mut drive) = Drive::open("road_edit_buttons") else {
+        eprintln!("skipped: no graphics adapter");
+        return;
+    };
+    let (path, spline, points) = tee(&mut drive);
+    // Let the two roads be made.
+    for _ in 0..20 {
+        drive.idle(1);
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    picture(&drive, "1-the-street-selected.png");
+    // One click on a point: its flat Move arrows show at once.
+    let middle = drive.on_screen(at(&drive, points[1]));
+    drive.click(middle);
+    assert_eq!(drive.app.borrow().selected, Some(points[1]));
+    let arrows: Vec<Handle> = drive
+        .app
+        .borrow()
+        .viewport
+        .handle_shapes
+        .iter()
+        .map(|shape| shape.handle)
+        .collect();
+    assert!(arrows.contains(&Handle::Move(Axis::X)) && arrows.contains(&Handle::Move(Axis::Z)));
+    assert!(
+        !arrows.contains(&Handle::Move(Axis::Y)),
+        "the knob lifts it"
+    );
+    picture(&drive, "2-a-point-picked-with-its-arrows.png");
+    let from = grab(&drive, Handle::Move(Axis::X));
+    let was = at(&drive, points[1]);
+    let to = from + (drive.on_screen(Vec3::new(8.0, 0.0, 0.0)) - drive.on_screen(Vec3::ZERO));
+    drive.drag(from, to);
+    assert!(
+        at(&drive, points[1]).x - was.x > 3.0,
+        "the arrow moved the point"
+    );
+    drive.app.borrow_mut().undo();
+    drive.app.borrow_mut().select_from_viewport(Some(path));
+    drive.idle(3);
+    buttons_along_the_road(&mut drive, path, spline);
+    with_tool(&mut drive, &[path], Tool::Move, egui::Key::Num2);
+    picture(&drive, "3-move-tool-on-the-street.png");
+    handles_on_the_road(&mut drive, path, spline, &points);
 }

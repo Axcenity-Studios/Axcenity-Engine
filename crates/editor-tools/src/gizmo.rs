@@ -1010,6 +1010,9 @@ pub struct Drag {
     way: f32,
     /// The drag's amount so far, as [`Drag::exact`] takes it.
     amount: f32,
+    /// Resize spreads the parts apart rather than growing each one (see
+    /// [`Drag::spreading`]).
+    spread: bool,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -1168,7 +1171,16 @@ impl Drag {
             report: None,
             way: 1.0,
             amount: 0.0,
+            spread: false,
         })
+    }
+
+    /// Resize moves the parts apart (or together) along the handle's axis,
+    /// from the far side of them all, rather than growing each: for
+    /// things that have only a place, such as a Spline's points.
+    pub fn spreading(mut self) -> Self {
+        self.spread = true;
+        self
     }
 
     /// Sets each part's world-space pivot `(position, rotation)`, aligned
@@ -1663,6 +1675,9 @@ impl Drag {
     }
 
     fn resize_values(&self, axis: Axis, side: Side, pulled: f32) -> PartValues {
+        if self.spread {
+            return self.spread_values(axis, side, pulled);
+        }
         self.resized(axis, side, pulled)
             .into_iter()
             .map(|(id, pose)| {
@@ -1671,6 +1686,40 @@ impl Drag {
                     ("Position", to_value(pose.position)),
                 ];
                 (id, values)
+            })
+            .collect()
+    }
+
+    /// The parts' places spread along `axis` (the handles' own) so their
+    /// span grows by `pulled`, the side away from the handle held still.
+    fn spread_values(&self, axis: Axis, side: Side, pulled: f32) -> PartValues {
+        let way = self.frame.rotation * axis.vector();
+        let along: Vec<f32> = self
+            .parts
+            .iter()
+            .map(|(_, p)| p.position.dot(way))
+            .collect();
+        let (low, high) = along
+            .iter()
+            .fold((f32::INFINITY, f32::NEG_INFINITY), |(lo, hi), &d| {
+                (lo.min(d), hi.max(d))
+            });
+        let span = high - low;
+        let factor = if span > 1e-3 {
+            ((span + pulled) / span).max(0.0)
+        } else {
+            1.0
+        };
+        let held = match side {
+            Side::Plus => low,
+            Side::Minus => high,
+        };
+        self.parts
+            .iter()
+            .zip(along)
+            .map(|(&(id, start), d)| {
+                let position = start.position + way * ((d - held) * (factor - 1.0));
+                (id, vec![("Position", to_value(position))])
             })
             .collect()
     }

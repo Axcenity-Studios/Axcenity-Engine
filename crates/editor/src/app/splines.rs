@@ -89,6 +89,18 @@ impl EditorApp {
             SplineAction::Segment { start, add } => self.pick_segment(start, add),
             SplineAction::Straighten(straight) => self.straighten_segments(straight),
             SplineAction::Break => self.break_segments(),
+            SplineAction::OnStretch { start, act } => {
+                let editing = crate::splines::spline_of(&self.world, start);
+                if !self.live_segments(editing).contains(&start) {
+                    self.pick_segment(start, false);
+                }
+                match act {
+                    crate::viewport::StretchAct::Straight(straight) => {
+                        self.straighten_segments(straight)
+                    }
+                    crate::viewport::StretchAct::Break => self.break_segments(),
+                }
+            }
             SplineAction::Lift { point, y } => {
                 self.lift_road_point(point, y);
             }

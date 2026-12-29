@@ -407,8 +407,30 @@ impl EditorApp {
         }
         for (id, values) in parts {
             for (name, value) in values {
-                if *name == "Position" {
-                    let _ = self.world.set_property(*id, name, value.clone());
+                if *name != "Position" {
+                    continue;
+                }
+                let _ = self.world.set_property(*id, name, value.clone());
+                // Raised or lowered by the up arrow, a road's point on the
+                // ground takes its height from where it is now, as the
+                // height knob does.
+                let was_y = self
+                    .point_nudge
+                    .as_ref()
+                    .and_then(|run| run.before.get(*id)?.property("Position")?.as_vector3());
+                let moved_up = match (was_y, value.as_vector3()) {
+                    (Some(was), Some(now)) => (now.y - was.y).abs() > 1e-3,
+                    _ => false,
+                };
+                if moved_up
+                    && Elevation::of(&self.world, *id) == Elevation::Ground
+                    && !self.roads_changed_by(*id).is_empty()
+                {
+                    let _ = self.world.set_property(
+                        *id,
+                        "Elevation",
+                        elevation_value(Elevation::Automatic),
+                    );
                 }
             }
         }

@@ -16,9 +16,13 @@ use eframe::egui;
 use crate::screen::Screen;
 
 const CURVE_COLOR: egui::Color32 = egui::Color32::from_rgb(255, 170, 60);
-const EDITING_COLOR: egui::Color32 = egui::Color32::from_rgb(255, 210, 90);
+/// The Spline being edited or selected: the editor's selection blue, so
+/// it doesn't read as a road's own yellow lines (2026-12-29).
+const EDITING_COLOR: egui::Color32 = crate::theme::overlay::SELECTED;
 const POINT_COLOR: egui::Color32 = egui::Color32::from_rgb(255, 255, 255);
 const SELECTED_POINT_COLOR: egui::Color32 = crate::theme::overlay::SELECTED;
+/// A stretch picked by its button, over the blue line.
+const PICKED_STRETCH_COLOR: egui::Color32 = crate::theme::overlay::MEASURE;
 const HANDLE_COLOR: egui::Color32 = crate::theme::overlay::HANDLE;
 /// How near the mouse must be to a point's handle, in points: the points
 /// win every click this near them (Paul, 2026-12-29: bigger than the
@@ -107,7 +111,6 @@ pub fn spline_of(world: &World, point: InstanceId) -> Option<InstanceId> {
 }
 
 /// Whether `spline` lays a road: a TerrainPath is in it.
-#[cfg(test)]
 pub fn is_road(world: &World, spline: InstanceId) -> bool {
     world.get(spline).is_some_and(|s| {
         s.children().iter().any(|&child| {
@@ -122,8 +125,7 @@ pub fn is_road(world: &World, spline: InstanceId) -> bool {
 pub fn spline_of_road(world: &World, id: InstanceId) -> Option<InstanceId> {
     let road = world.get(id)?;
     let spline = road.parent()?;
-    (road.class() == ClassName::TerrainPath
-        && world.get(spline)?.class() == ClassName::Spline)
+    (road.class() == ClassName::TerrainPath && world.get(spline)?.class() == ClassName::Spline)
         .then_some(spline)
 }
 
@@ -199,7 +201,7 @@ pub fn paint(
     for spline in splines(world) {
         let edited = editing == Some(spline) || selection.contains(&spline);
         let color = if edited { EDITING_COLOR } else { CURVE_COLOR };
-        let width: f32 = if edited { 2.5 } else { 1.5 };
+        let width: f32 = if edited { 3.5 } else { 1.5 };
         if let Some(curve) = SplineCurve::of(world, spline) {
             let line = curve.polyline(SPACING);
             for pair in line.windows(2) {
@@ -216,15 +218,17 @@ pub fn paint(
                 continue;
             };
             if editing == Some(spline) {
-                let fill = if selection.contains(&id) {
-                    SELECTED_POINT_COLOR
+                // White on the blue line; a selected one blue, ringed
+                // white. Under the mouse, bigger.
+                let (fill, edge) = if selection.contains(&id) {
+                    (SELECTED_POINT_COLOR, POINT_COLOR)
                 } else {
-                    POINT_COLOR
+                    (POINT_COLOR, color)
                 };
-                let (radius, edge) = if hovered == Some(id) {
-                    (HOVERED_RADIUS, SELECTED_POINT_COLOR)
+                let radius = if hovered == Some(id) {
+                    HOVERED_RADIUS
                 } else {
-                    (POINT_RADIUS, color)
+                    POINT_RADIUS
                 };
                 // A dark ring first, so a point reads on pale paint too.
                 painter.circle_filled(at, radius + 1.5, egui::Color32::from_black_alpha(140));
@@ -289,7 +293,7 @@ pub fn paint_segments(
     for &start in starts {
         for pair in stretch_line(world, start).windows(2) {
             if let Some(segment) = screen.line(pair[0], pair[1]) {
-                painter.line_segment(segment, egui::Stroke::new(5.0, SELECTED_POINT_COLOR));
+                painter.line_segment(segment, egui::Stroke::new(5.0, PICKED_STRETCH_COLOR));
             }
         }
     }

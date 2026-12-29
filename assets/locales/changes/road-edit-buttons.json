@@ -5,7 +5,13 @@
     "Break here": "Hier trennen",
     "Remove this stretch": "Diesen Abschnitt entfernen",
     "Take this stretch off the end: the road gets shorter there.": "Diesen Abschnitt am Ende wegnehmen: Die Straße wird dort kürzer.",
-    "This stretch: add a point, curve it, straighten it or break it. Shift or Ctrl picks more than one.": "Dieser Abschnitt: einen Punkt hinzufügen, ihn biegen, begradigen oder trennen. Umschalt oder Strg wählt mehrere."
+    "This stretch: add a point, curve it, straighten it or break it. Shift or Ctrl picks more than one.": "Dieser Abschnitt: einen Punkt hinzufügen, ihn biegen, begradigen oder trennen. Umschalt oder Strg wählt mehrere.",
+    "Straight. Click to curve it through the points at its ends.": "Gerade. Klicken, um ihn durch die Punkte an seinen Enden zu biegen.",
+    "Curved. Click to make it run straight between its points.": "Gebogen. Klicken, damit er gerade zwischen seinen Punkten verläuft.",
+    "Remove this stretch: the road gets shorter here.": "Diesen Abschnitt entfernen: Die Straße wird hier kürzer.",
+    "Break here: the road splits into two, each keeping its settings.": "Hier trennen: Die Straße teilt sich in zwei, jede behält ihre Einstellungen.",
+    "Drag a point to reshape the road. Use the buttons beside it to add a point, curve it or cut it.": "Ziehe einen Punkt, um die Straße umzuformen. Mit den Knöpfen daneben fügst du einen Punkt hinzu, biegst sie oder trennst sie.",
+    "Drag the point or its arrows to move it, or its knob to raise it. Use the buttons beside the road to add a point, curve it or cut it.": "Ziehe den Punkt oder seine Pfeile, um ihn zu bewegen, oder seinen Knauf, um ihn anzuheben. Mit den Knöpfen neben der Straße fügst du einen Punkt hinzu, biegst sie oder trennst sie."
   },
   "es": {
     "A new point in the middle of this stretch, to drag.": "Un punto nuevo en medio de este tramo, para arrastrar.",
@@ -13,7 +19,13 @@
     "Break here": "Partir aquí",
     "Remove this stretch": "Quitar este tramo",
     "Take this stretch off the end: the road gets shorter there.": "Quita este tramo del extremo: la carretera se acorta ahí.",
-    "This stretch: add a point, curve it, straighten it or break it. Shift or Ctrl picks more than one.": "Este tramo: añade un punto, cúrvalo, enderézalo o pártelo. Mayús o Ctrl elige más de uno."
+    "This stretch: add a point, curve it, straighten it or break it. Shift or Ctrl picks more than one.": "Este tramo: añade un punto, cúrvalo, enderézalo o pártelo. Mayús o Ctrl elige más de uno.",
+    "Straight. Click to curve it through the points at its ends.": "Recto. Haz clic para curvarlo por los puntos de sus extremos.",
+    "Curved. Click to make it run straight between its points.": "Curvo. Haz clic para que vaya recto entre sus puntos.",
+    "Remove this stretch: the road gets shorter here.": "Quitar este tramo: la carretera se acorta aquí.",
+    "Break here: the road splits into two, each keeping its settings.": "Partir aquí: la carretera se divide en dos, cada una con sus ajustes.",
+    "Drag a point to reshape the road. Use the buttons beside it to add a point, curve it or cut it.": "Arrastra un punto para cambiar la forma de la carretera. Usa los botones de al lado para añadir un punto, curvarla o cortarla.",
+    "Drag the point or its arrows to move it, or its knob to raise it. Use the buttons beside the road to add a point, curve it or cut it.": "Arrastra el punto o sus flechas para moverlo, o su pomo para elevarlo. Usa los botones junto a la carretera para añadir un punto, curvarla o cortarla."
   },
   "fr": {
     "A new point in the middle of this stretch, to drag.": "Un nouveau point au milieu de ce tronçon, à faire glisser.",
@@ -21,7 +33,13 @@
     "Break here": "Couper ici",
     "Remove this stretch": "Retirer ce tronçon",
     "Take this stretch off the end: the road gets shorter there.": "Retire ce tronçon au bout : la route raccourcit de ce côté.",
-    "This stretch: add a point, curve it, straighten it or break it. Shift or Ctrl picks more than one.": "Ce tronçon : ajouter un point, le courber, le redresser ou le couper. Maj ou Ctrl en choisit plusieurs."
+    "This stretch: add a point, curve it, straighten it or break it. Shift or Ctrl picks more than one.": "Ce tronçon : ajouter un point, le courber, le redresser ou le couper. Maj ou Ctrl en choisit plusieurs.",
+    "Straight. Click to curve it through the points at its ends.": "Droit. Cliquez pour le courber par les points de ses extrémités.",
+    "Curved. Click to make it run straight between its points.": "Courbé. Cliquez pour qu'il aille droit entre ses points.",
+    "Remove this stretch: the road gets shorter here.": "Retirer ce tronçon : la route raccourcit ici.",
+    "Break here: the road splits into two, each keeping its settings.": "Couper ici : la route se partage en deux, chacune gardant ses réglages.",
+    "Drag a point to reshape the road. Use the buttons beside it to add a point, curve it or cut it.": "Faites glisser un point pour remodeler la route. Les boutons à côté ajoutent un point, la courbent ou la coupent.",
+    "Drag the point or its arrows to move it, or its knob to raise it. Use the buttons beside the road to add a point, curve it or cut it.": "Faites glisser le point ou ses flèches pour le déplacer, ou sa poignée pour le lever. Les boutons à côté de la route ajoutent un point, la courbent ou la coupent."
   },
   "it": {
     "A new point in the middle of this stretch, to drag.": "Un nuovo punto a metà di questo tratto, da trascinare.",
@@ -29,7 +47,13 @@
     "Break here": "Spezza qui",
     "Remove this stretch": "Rimuovi questo tratto",
     "Take this stretch off the end: the road gets shorter there.": "Toglie questo tratto dall'estremità: lì la strada si accorcia.",
-    "This stretch: add a point, curve it, straighten it or break it. Shift or Ctrl picks more than one.": "Questo tratto: aggiungi un punto, curvalo, raddrizzalo o spezzalo. Maiusc o Ctrl ne sceglie più di uno."
+    "This stretch: add a point, curve it, straighten it or break it. Shift or Ctrl picks more than one.": "Questo tratto: aggiungi un punto, curvalo, raddrizzalo o spezzalo. Maiusc o Ctrl ne sceglie più di uno.",
+    "Straight. Click to curve it through the points at its ends.": "Dritto. Clicca per curvarlo attraverso i punti alle sue estremità.",
+    "Curved. Click to make it run straight between its points.": "Curvo. Clicca per farlo andare dritto tra i suoi punti.",
+    "Remove this stretch: the road gets shorter here.": "Rimuovi questo tratto: qui la strada si accorcia.",
+    "Break here: the road splits into two, each keeping its settings.": "Spezza qui: la strada si divide in due, ognuna con le sue impostazioni.",
+    "Drag a point to reshape the road. Use the buttons beside it to add a point, curve it or cut it.": "Trascina un punto per cambiare la forma della strada. Usa i pulsanti accanto per aggiungere un punto, curvarla o tagliarla.",
+    "Drag the point or its arrows to move it, or its knob to raise it. Use the buttons beside the road to add a point, curve it or cut it.": "Trascina il punto o le sue frecce per spostarlo, o la sua manopola per alzarlo. Usa i pulsanti accanto alla strada per aggiungere un punto, curvarla o tagliarla."
   },
   "ja": {
     "A new point in the middle of this stretch, to drag.": "この区間の中ほどに新しい点を置きます。ドラッグで動かせます。",
@@ -37,7 +61,13 @@
     "Break here": "ここで切り離す",
     "Remove this stretch": "この区間を取り除く",
     "Take this stretch off the end: the road gets shorter there.": "端のこの区間を取り除きます。道はそこで短くなります。",
-    "This stretch: add a point, curve it, straighten it or break it. Shift or Ctrl picks more than one.": "この区間：点を追加、曲げる、まっすぐにする、切り離す。Shift か Ctrl で複数選べます。"
+    "This stretch: add a point, curve it, straighten it or break it. Shift or Ctrl picks more than one.": "この区間：点を追加、曲げる、まっすぐにする、切り離す。Shift か Ctrl で複数選べます。",
+    "Straight. Click to curve it through the points at its ends.": "直線。クリックすると両端の点を通って曲がります。",
+    "Curved. Click to make it run straight between its points.": "曲線。クリックすると点の間をまっすぐ通ります。",
+    "Remove this stretch: the road gets shorter here.": "この区間を取り除く：道はここで短くなります。",
+    "Break here: the road splits into two, each keeping its settings.": "ここで切り離す：道は二つに分かれ、それぞれ設定を保ちます。",
+    "Drag a point to reshape the road. Use the buttons beside it to add a point, curve it or cut it.": "点をドラッグして道の形を変えます。横のボタンで点の追加、曲げ、切断ができます。",
+    "Drag the point or its arrows to move it, or its knob to raise it. Use the buttons beside the road to add a point, curve it or cut it.": "点か矢印をドラッグして動かし、つまみで持ち上げます。道の横のボタンで点の追加、曲げ、切断ができます。"
   },
   "ko": {
     "A new point in the middle of this stretch, to drag.": "이 구간 가운데에 새 점을 놓습니다. 끌어서 옮길 수 있습니다.",
@@ -45,7 +75,13 @@
     "Break here": "여기서 끊기",
     "Remove this stretch": "이 구간 없애기",
     "Take this stretch off the end: the road gets shorter there.": "끝의 이 구간을 없앱니다. 도로가 그쪽에서 짧아집니다.",
-    "This stretch: add a point, curve it, straighten it or break it. Shift or Ctrl picks more than one.": "이 구간: 점을 추가하거나, 굽히거나, 곧게 하거나, 끊습니다. Shift나 Ctrl로 여러 개를 고릅니다."
+    "This stretch: add a point, curve it, straighten it or break it. Shift or Ctrl picks more than one.": "이 구간: 점을 추가하거나, 굽히거나, 곧게 하거나, 끊습니다. Shift나 Ctrl로 여러 개를 고릅니다.",
+    "Straight. Click to curve it through the points at its ends.": "직선. 클릭하면 양 끝의 점을 지나도록 굽힙니다.",
+    "Curved. Click to make it run straight between its points.": "곡선. 클릭하면 점 사이를 곧게 지납니다.",
+    "Remove this stretch: the road gets shorter here.": "이 구간 없애기: 도로가 여기서 짧아집니다.",
+    "Break here: the road splits into two, each keeping its settings.": "여기서 끊기: 도로가 둘로 나뉘고 각각 설정을 유지합니다.",
+    "Drag a point to reshape the road. Use the buttons beside it to add a point, curve it or cut it.": "점을 끌어 도로 모양을 바꿉니다. 옆의 버튼으로 점을 추가하거나, 굽히거나, 끊습니다.",
+    "Drag the point or its arrows to move it, or its knob to raise it. Use the buttons beside the road to add a point, curve it or cut it.": "점이나 화살표를 끌어 옮기고, 손잡이로 높입니다. 도로 옆의 버튼으로 점을 추가하거나, 굽히거나, 끊습니다."
   },
   "pl": {
     "A new point in the middle of this stretch, to drag.": "Nowy punkt w połowie tego odcinka, do przeciągnięcia.",
@@ -53,7 +89,13 @@
     "Break here": "Przerwij tutaj",
     "Remove this stretch": "Usuń ten odcinek",
     "Take this stretch off the end: the road gets shorter there.": "Zabiera ten odcinek z końca: droga staje się tam krótsza.",
-    "This stretch: add a point, curve it, straighten it or break it. Shift or Ctrl picks more than one.": "Ten odcinek: dodaj punkt, zakrzyw go, wyprostuj albo przerwij. Shift lub Ctrl wybiera więcej niż jeden."
+    "This stretch: add a point, curve it, straighten it or break it. Shift or Ctrl picks more than one.": "Ten odcinek: dodaj punkt, zakrzyw go, wyprostuj albo przerwij. Shift lub Ctrl wybiera więcej niż jeden.",
+    "Straight. Click to curve it through the points at its ends.": "Prosty. Kliknij, by wygiąć go przez punkty na końcach.",
+    "Curved. Click to make it run straight between its points.": "Wygięty. Kliknij, by biegł prosto między punktami.",
+    "Remove this stretch: the road gets shorter here.": "Usuń ten odcinek: droga staje się tu krótsza.",
+    "Break here: the road splits into two, each keeping its settings.": "Przerwij tutaj: droga dzieli się na dwie, każda z własnymi ustawieniami.",
+    "Drag a point to reshape the road. Use the buttons beside it to add a point, curve it or cut it.": "Przeciągnij punkt, by zmienić kształt drogi. Przyciski obok dodają punkt, wyginają ją lub przecinają.",
+    "Drag the point or its arrows to move it, or its knob to raise it. Use the buttons beside the road to add a point, curve it or cut it.": "Przeciągnij punkt lub jego strzałki, by go przesunąć, albo uchwyt, by go podnieść. Przyciski obok drogi dodają punkt, wyginają ją lub przecinają."
   },
   "pt-BR": {
     "A new point in the middle of this stretch, to drag.": "Um novo ponto no meio deste trecho, para arrastar.",
@@ -61,7 +103,13 @@
     "Break here": "Quebrar aqui",
     "Remove this stretch": "Remover este trecho",
     "Take this stretch off the end: the road gets shorter there.": "Tira este trecho da ponta: a estrada fica mais curta ali.",
-    "This stretch: add a point, curve it, straighten it or break it. Shift or Ctrl picks more than one.": "Este trecho: adicione um ponto, curve-o, endireite-o ou quebre-o. Shift ou Ctrl escolhe mais de um."
+    "This stretch: add a point, curve it, straighten it or break it. Shift or Ctrl picks more than one.": "Este trecho: adicione um ponto, curve-o, endireite-o ou quebre-o. Shift ou Ctrl escolhe mais de um.",
+    "Straight. Click to curve it through the points at its ends.": "Reto. Clique para curvá-lo pelos pontos das pontas.",
+    "Curved. Click to make it run straight between its points.": "Curvo. Clique para que corra reto entre seus pontos.",
+    "Remove this stretch: the road gets shorter here.": "Remover este trecho: a estrada fica mais curta aqui.",
+    "Break here: the road splits into two, each keeping its settings.": "Quebrar aqui: a estrada se divide em duas, cada uma com suas configurações.",
+    "Drag a point to reshape the road. Use the buttons beside it to add a point, curve it or cut it.": "Arraste um ponto para mudar a forma da estrada. Use os botões ao lado para adicionar um ponto, curvá-la ou cortá-la.",
+    "Drag the point or its arrows to move it, or its knob to raise it. Use the buttons beside the road to add a point, curve it or cut it.": "Arraste o ponto ou suas setas para movê-lo, ou o botão para erguê-lo. Use os botões ao lado da estrada para adicionar um ponto, curvá-la ou cortá-la."
   },
   "ru": {
     "A new point in the middle of this stretch, to drag.": "Новая точка посередине участка, чтобы перетаскивать.",
@@ -69,7 +117,13 @@
     "Break here": "Разорвать здесь",
     "Remove this stretch": "Убрать этот участок",
     "Take this stretch off the end: the road gets shorter there.": "Убирает этот участок с конца: дорога там становится короче.",
-    "This stretch: add a point, curve it, straighten it or break it. Shift or Ctrl picks more than one.": "Этот участок: добавить точку, изогнуть, выпрямить или разорвать. Shift или Ctrl выбирает несколько."
+    "This stretch: add a point, curve it, straighten it or break it. Shift or Ctrl picks more than one.": "Этот участок: добавить точку, изогнуть, выпрямить или разорвать. Shift или Ctrl выбирает несколько.",
+    "Straight. Click to curve it through the points at its ends.": "Прямой. Нажмите, чтобы изогнуть его через точки на концах.",
+    "Curved. Click to make it run straight between its points.": "Изогнутый. Нажмите, чтобы он шёл прямо между точками.",
+    "Remove this stretch: the road gets shorter here.": "Убрать этот участок: дорога здесь станет короче.",
+    "Break here: the road splits into two, each keeping its settings.": "Разорвать здесь: дорога разделится на две, каждая со своими настройками.",
+    "Drag a point to reshape the road. Use the buttons beside it to add a point, curve it or cut it.": "Перетащите точку, чтобы изменить форму дороги. Кнопки рядом добавляют точку, изгибают или разрезают её.",
+    "Drag the point or its arrows to move it, or its knob to raise it. Use the buttons beside the road to add a point, curve it or cut it.": "Перетащите точку или её стрелки, чтобы передвинуть, или ручку, чтобы поднять. Кнопки рядом с дорогой добавляют точку, изгибают или разрезают её."
   },
   "tr": {
     "A new point in the middle of this stretch, to drag.": "Bu bölümün ortasına sürüklenecek yeni bir nokta.",
@@ -77,7 +131,13 @@
     "Break here": "Burada ayır",
     "Remove this stretch": "Bu bölümü kaldır",
     "Take this stretch off the end: the road gets shorter there.": "Bu bölümü uçtan kaldırır: yol orada kısalır.",
-    "This stretch: add a point, curve it, straighten it or break it. Shift or Ctrl picks more than one.": "Bu bölüm: nokta ekle, kıvır, düzleştir ya da ayır. Shift veya Ctrl birden fazlasını seçer."
+    "This stretch: add a point, curve it, straighten it or break it. Shift or Ctrl picks more than one.": "Bu bölüm: nokta ekle, kıvır, düzleştir ya da ayır. Shift veya Ctrl birden fazlasını seçer.",
+    "Straight. Click to curve it through the points at its ends.": "Düz. Uçlarındaki noktalardan geçecek şekilde kıvırmak için tıklayın.",
+    "Curved. Click to make it run straight between its points.": "Kıvrık. Noktaları arasında düz gitmesi için tıklayın.",
+    "Remove this stretch: the road gets shorter here.": "Bu bölümü kaldır: yol burada kısalır.",
+    "Break here: the road splits into two, each keeping its settings.": "Burada ayır: yol ikiye bölünür, her biri ayarlarını korur.",
+    "Drag a point to reshape the road. Use the buttons beside it to add a point, curve it or cut it.": "Yolun şeklini değiştirmek için bir noktayı sürükleyin. Yanındaki düğmelerle nokta ekleyin, kıvırın ya da kesin.",
+    "Drag the point or its arrows to move it, or its knob to raise it. Use the buttons beside the road to add a point, curve it or cut it.": "Taşımak için noktayı ya da oklarını, yükseltmek için topuzunu sürükleyin. Yolun yanındaki düğmelerle nokta ekleyin, kıvırın ya da kesin."
   },
   "zh-Hans": {
     "A new point in the middle of this stretch, to drag.": "在这一段中间添加一个新点，可拖动。",
@@ -85,6 +145,12 @@
     "Break here": "在此断开",
     "Remove this stretch": "移除这一段",
     "Take this stretch off the end: the road gets shorter there.": "从末端移除这一段：道路在那里变短。",
-    "This stretch: add a point, curve it, straighten it or break it. Shift or Ctrl picks more than one.": "这一段：添加点、弯曲、拉直或断开。按住 Shift 或 Ctrl 可选多段。"
+    "This stretch: add a point, curve it, straighten it or break it. Shift or Ctrl picks more than one.": "这一段：添加点、弯曲、拉直或断开。按住 Shift 或 Ctrl 可选多段。",
+    "Straight. Click to curve it through the points at its ends.": "直线。点击后穿过两端的点弯曲。",
+    "Curved. Click to make it run straight between its points.": "曲线。点击后在两点之间走直线。",
+    "Remove this stretch: the road gets shorter here.": "移除这一段：道路在这里变短。",
+    "Break here: the road splits into two, each keeping its settings.": "在此断开：道路分成两条，各自保留设置。",
+    "Drag a point to reshape the road. Use the buttons beside it to add a point, curve it or cut it.": "拖动点来改变道路形状。用旁边的按钮添加点、弯曲或切断。",
+    "Drag the point or its arrows to move it, or its knob to raise it. Use the buttons beside the road to add a point, curve it or cut it.": "拖动点或它的箭头来移动，拖动手柄来抬高。用道路旁的按钮添加点、弯曲或切断。"
   }
 }

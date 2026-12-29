@@ -431,6 +431,18 @@ pub enum SplineAction {
     /// The segment bar's Break segment: the selected stretches are taken
     /// out, a road splitting into two there.
     Break,
+    /// A stretch's own button along the road: `act` on the stretches
+    /// picked, when `start`'s is one of them, else on `start`'s alone.
+    OnStretch { start: InstanceId, act: StretchAct },
+}
+
+/// What a button along the road does to its stretch.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum StretchAct {
+    /// Straight (true) or curved (false).
+    Straight(bool),
+    /// Taken out: Break here, or Remove at an open Spline's end.
+    Break,
 }
 
 /// A Spline point held with the left button.
@@ -1207,6 +1219,8 @@ pub struct Viewport {
     /// each stretch starts at, and the Move, Resize or Turn handles
     /// shown: what a test presses.
     pub(crate) stretch_buttons: Vec<(InstanceId, egui::Pos2)>,
+    /// Each of those buttons as drawn: its stretch, its icon and where.
+    pub(crate) stretch_button_rects: Vec<(InstanceId, &'static str, egui::Rect)>,
     pub(crate) handle_shapes: Vec<gizmo::Shape>,
     /// The Sketch tools: the tool picked, its grid, what's being drawn.
     pub sketch: sketch::SketchInput,
@@ -1431,6 +1445,7 @@ impl Viewport {
             pointer_ray: None,
             underlays: underlay::Shown::default(),
             stretch_buttons: Vec::new(),
+            stretch_button_rects: Vec::new(),
             handle_shapes: Vec::new(),
             sketch: sketch::SketchInput::default(),
             pull: pull::PullInput::default(),
@@ -2451,10 +2466,12 @@ impl Viewport {
                     && !handle_taken
                     && !box_taken =>
             {
+                // The road's points, and the selection's Move, Resize or
+                // Turn handles (as drawn last frame), come before its lines.
                 let road_handle = |pointer| {
                     view.spline.is_some_and(|spline| {
                         crate::splines::hit_point(&screen, world, spline, pointer).is_some()
-                    })
+                    }) || gizmo::hovered(&self.handle_shapes, pointer).is_some()
                 };
                 self.lane_lines
                     .input(ui, &response, &screen, view, road_handle, SELECTION_COLOR)
@@ -2899,7 +2916,8 @@ impl Viewport {
                 spline_editing,
                 selection,
                 adding,
-                ui.input(|input| input.pointer.hover_pos()).filter(|at| rect.contains(*at)),
+                ui.input(|input| input.pointer.hover_pos())
+                    .filter(|at| rect.contains(*at)),
             );
             crate::splines::paint_segments(
                 &ui.painter_at(rect),
@@ -3188,31 +3206,31 @@ impl Viewport {
         // (add a point, Curve, Straight, Break), clear of its points, the
         // height knob and the transform handles.
         self.stretch_buttons.clear();
+        self.stretch_button_rects.clear();
         self.handle_shapes.clone_from(&drag.shapes);
-        let segment_bar = spline_editing
-            .filter(|_| editing)
-            .and_then(|spline| {
-                let knob: Vec<egui::Pos2> = self
-                    .lift_handle
-                    .iter()
-                    .filter_map(|handle| road::lift_knob_at(&screen, handle.at))
+        let segment_bar = spline_editing.filter(|_| editing).and_then(|spline| {
+            let knob: Vec<egui::Pos2> = self
+                .lift_handle
+                .iter()
+                .filter_map(|handle| road::lift_knob_at(&screen, handle.at))
+                .collect();
+            self.stretch_buttons =
+                segment_bar::buttons(rect, &screen, world, spline, &knob, &drag.shapes)
+                    .into_iter()
+                    .map(|button| (button.start, button.at))
                     .collect();
-                self.stretch_buttons =
-                    segment_bar::buttons(rect, &screen, world, spline, &knob, &drag.shapes)
-                        .into_iter()
-                        .map(|button| (button.start, button.at))
-                        .collect();
-                segment_bar::show(
-                    ui,
-                    rect,
-                    &screen,
-                    world,
-                    spline,
-                    &self.spline_segments,
-                    &knob,
-                    &drag.shapes,
-                )
-            });
+            segment_bar::show(
+                ui,
+                rect,
+                &screen,
+                world,
+                spline,
+                &self.spline_segments,
+                &knob,
+                &drag.shapes,
+                &mut self.stretch_button_rects,
+            )
+        });
         if let Some(area) = self.box_being_dragged(ui) {
             if let Some(preview) = &self.box_preview {
                 box_select::paint_preview(ui, rect, &screen, &occluders, eye, preview, selection);

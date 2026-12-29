@@ -320,8 +320,9 @@ impl Viewport {
             });
             return (Some(SplineAction::Pick(point)), true, false);
         }
-        // Alt+left-drag anywhere else orbits the camera.
-        if alt {
+        // Alt+left-drag anywhere else orbits the camera, and the selection's
+        // Move, Resize or Turn handles come before any curve under them.
+        if alt || gizmo::hovered(&self.handle_shapes, pointer).is_some() {
             return (None, false, false);
         }
         match crate::splines::hit_curve(screen, world, pointer) {
@@ -423,11 +424,29 @@ impl Viewport {
                 ),
                 None => (Vec::new(), None),
             }
-        } else if tool.has_handles() {
+        } else if tool.has_handles() && !(tool == Tool::Scale && lone_point(world, &parts)) {
+            // A Spline's point has only a place: one alone has nothing to
+            // resize (several spread from their middle).
             (
                 gizmo::shapes_for_pivot(tool, modes, &poses, custom_pivot, screen),
                 custom_pivot.map(|pivot| (pivot, false)),
             )
+        } else if tool == Tool::Select
+            && lone_point(world, &parts)
+            && let [(point, _)] = parts.as_slice()
+        {
+            // A Spline's point picked with the Select tool shows the Move
+            // arrows at once (2026-12-29: one click, no tool to choose);
+            // a press on the point itself still drags it. A road's point
+            // keeps its height knob for up and down, so only its flat
+            // arrows show.
+            let road = crate::splines::spline_of(world, *point)
+                .is_some_and(|spline| crate::splines::is_road(world, spline));
+            let mut shapes = gizmo::shapes_for_pivot(Tool::Move, modes, &poses, None, screen);
+            if road {
+                shapes.retain(|shape| shape.handle != Handle::Move(gizmo::Axis::Y));
+            }
+            (shapes, None)
         } else {
             (Vec::new(), None)
         };
@@ -500,7 +519,14 @@ impl Viewport {
             // The other parts, for Surfaces and Collisions.
             let moving: Vec<InstanceId> = parts.iter().map(|(id, _)| *id).collect();
             let reach = screen.studs_per_point(frame.position) * snapping::SNAP_POINTS;
-            let obstacles = snapping::obstacles(world, &moving);
+            // A Spline's points aren't solid: nothing stops them growing
+            // apart or turning (a road's own pieces would, at once).
+            let points = parts_are_points(world, &parts);
+            let obstacles = if points {
+                Default::default()
+            } else {
+                snapping::obstacles(world, &moving)
+            };
             let sites = snapping::points::sites(world, &moving);
             let part_pivots: Vec<(Vec3, Quat)> = parts
                 .iter()
@@ -521,6 +547,10 @@ impl Viewport {
                         && custom_pivot.is_some()
                     {
                         drag = drag.with_model_pivot(model_id, world_pivot);
+                    }
+                    // Resize spreads a Spline's points from their far side.
+                    if points {
+                        drag = drag.spreading();
                     }
                     Dragging::Handle(drag)
                 },
@@ -1065,4 +1095,17 @@ fn moving_boxes(world: &World, moving: &[InstanceId]) -> Vec<snapping::Obb> {
         .filter(|pose| pose.size.length_squared() > 0.0)
         .map(snapping::Obb::of)
         .collect()
+}
+
+/// Whether the handles act on one Spline point alone.
+fn lone_point(world: &World, parts: &[(InstanceId, Pose)]) -> bool {
+    parts.len() == 1 && parts_are_points(world, parts)
+}
+
+/// Whether the handles act only on Spline points.
+fn parts_are_points(world: &World, parts: &[(InstanceId, Pose)]) -> bool {
+    !parts.is_empty()
+        && parts
+            .iter()
+            .all(|(id, _)| world.get(*id).map(|i| i.class()) == Some(ClassName::SplinePoint))
 }
