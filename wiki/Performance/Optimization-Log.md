@@ -22,6 +22,7 @@ Every significant optimization: the problem, its root cause, the fix, and what i
 
 | Item | PR | Area | Headline (Measured) | Machine |
 |---|---|---|---|---|
+| Plants cast their shadows from their first simpler copy in every sun cascade, their leaves cast fuller | 2026-12-29 (PR 1935) | Render | Expected, counted from the sun's side: a 21 m maple's shadow 55,000 → 16,800 u² of card texels, 100k → 12k triangles, its outline shaded 88% → 89%; twelve along a street spent 21 ms on shadows (PC, before); PC re-time to come | Container (count) |
 | A dedicated server loads a player's character's models as it starts, not in the first join's frame | 2026-12-23 (readiness P5) | Server | Arena server, the frame a bot joined in: 1,106 → 37 ms | Container (debug build) |
 | A dedicated server loads models without their images, and a body's blend shapes one at a time | 2026-12-23 (readiness P5) | Server, assets | Arena server after one bot joined: 577 → 211 MB (60 MB before the join) | Container (debug build) |
 | Editor open never waits for the Scene View's renderer; anti-aliasing set on its thread | 2026-12-18 | Editor startup | Hello Part opened on a software GPU (debug, lavapipe): before, a blank window with only the header, the frame's thread blocked in the renderer's `recv` for over 6 minutes; after, the loading screen says "Setting up the Scene View's shaders" and frames keep coming (the frame's thread sampled every 40 s, always in egui's paint), and the first frame's 56–68 s pipeline rebuild for 1 sample per pixel runs on the renderer's thread | Container |

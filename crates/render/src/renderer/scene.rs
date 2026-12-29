@@ -1837,11 +1837,24 @@ impl ScenePipeline {
         // size in its map calls for (`GraphicsSettings::shadow_lod`).
         let (meshes, custom_meshes) = (&self.meshes, &self.custom_meshes);
         let uploaded = |mesh: MeshKey| gpu_mesh_in(meshes, custom_meshes, mesh).is_some();
+        let extents: Vec<f32> = map_size
+            .map(|size| {
+                (0..cascades)
+                    .map(|index| frame_uniform.cascade_texels[index] * size.size as f32)
+                    .collect()
+            })
+            .unwrap_or_default();
         let by_map_size = map_size
-            .filter(|size| self.graphics.shadow_lod && size.cascades > 1)
+            .filter(|_| self.graphics.shadow_lod && cascades > 0)
             .map(|size| FarCascadeLods {
-                view: cascades - 1,
+                // (one cascade alone is the nearest: no stand-ins there)
+                view: if size.cascades > 1 {
+                    cascades - 1
+                } else {
+                    usize::MAX
+                },
                 extent: frame_uniform.cascade_texels[cascades - 1] * size.size as f32,
+                cascades: &extents,
                 uploaded: &uploaded,
             });
         // Casters with clusters cast a cut of them (VG4) where the
