@@ -319,6 +319,19 @@
       "ExposureBrightenSpeed": 0.5,
       "ShadowSoftness": 0.35,
       "ClockTime": 15
-    }
+    },
+    "children": [
+      {
+        "class": "Atmosphere",
+        "name": "Atmosphere"
+      },
+      {
+        "class": "Clouds",
+        "name": "Clouds",
+        "properties": {
+          "Cover": 0.3
+        }
+      }
+    ]
   }
 }
