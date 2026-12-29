@@ -190,3 +190,101 @@ fn painting_with_no_type_starts_a_wild_meadow_and_each_type_gets_its_own_slot() 
     );
     std::fs::remove_dir_all(parent).unwrap();
 }
+
+/// Paul's new project (2026-12-29): its Lowland Forest's grass was saved
+/// as Forest Grass made it then. Opening it gives an untouched layer
+/// today's preset, and leaves one the user changed as they set it.
+#[test]
+fn an_untouched_old_forest_grass_takes_todays_preset_when_opened() {
+    let (mut app, terrain, parent) = grass_app("old-forest-grass");
+    let forest = crate::terrain_studio::grass::FOREST_GRASS;
+    app.terrain_action(TerrainAction::AddGrass(forest));
+    app.terrain_action(TerrainAction::AddGrass(forest));
+    let layers = grass_layers(&app.world, terrain);
+    assert_eq!(layers.len(), 2);
+    for &layer in &layers {
+        for (name, value) in [("Clumping", 0.65), ("ClumpSize", 5.0)] {
+            app.world
+                .set_property(layer, name, Value::Number(value))
+                .unwrap();
+        }
+    }
+    // The user's own: thicker.
+    app.world
+        .set_property(layers[1], "Density", Value::Number(20.0))
+        .unwrap();
+    let changed = super::refresh_old_grass_presets(&mut app.world);
+    assert_eq!(changed, vec!["Forest Grass".to_owned()]);
+    let number = |layer, name| app.world.get(layer).unwrap().property(name).cloned();
+    assert_eq!(number(layers[0], "Clumping"), Some(Value::Number(0.45)));
+    assert_eq!(number(layers[0], "ClumpSize"), Some(Value::Number(6.0)));
+    assert_eq!(number(layers[1], "Clumping"), Some(Value::Number(0.65)));
+    assert_eq!(number(layers[1], "Density"), Some(Value::Number(20.0)));
+    // Today's is left as it is.
+    assert!(super::refresh_old_grass_presets(&mut app.world).is_empty());
+    std::fs::remove_dir_all(parent).unwrap();
+}
+
+/// Paul (2026-12-29): grass a layer grows over the whole terrain (no brush
+/// painted it) couldn't be taken away. Right-click Remove grass here takes
+/// it away under the brush as one step and leaves the Grass brush in its
+/// Thin mode; Thin leaves some, Shift brings it back, and Shift with the
+/// paint brush takes it away too, without adding a grass type to do it.
+#[test]
+fn grass_a_layer_grows_everywhere_is_removed_thinned_and_brought_back_in_the_scene() {
+    let (mut app, terrain, parent) = grass_app("thin");
+    let lawn = GRASS_PRESETS
+        .into_iter()
+        .find(|p| p.name == "Lawn")
+        .unwrap();
+    app.terrain_action(TerrainAction::AddGrass(lawn));
+    assert!(painted_grass(&app.world, terrain).is_empty());
+    app.terrain.brush.radius = 4.0;
+    app.terrain.brush.strength = 1.0;
+    app.terrain.brush.falloff = 0.0;
+    let at = |app: &EditorApp| {
+        let data = app.world.terrain(terrain).unwrap();
+        data.thinned_at(16, 16)
+    };
+    let middle = Vec3::new(0.0, 0.0, 0.0);
+    app.grass_picked(crate::viewport::GrassPick {
+        terrain,
+        point: middle,
+        remove: true,
+    });
+    assert_eq!(app.terrain.tool, Some(TerrainTool::Grass));
+    assert_eq!(app.terrain.grass_mode, GrassMode::Thin);
+    assert_eq!(at(&app), 1.0, "all the grass is gone there");
+    assert_eq!(
+        app.world.terrain(terrain).unwrap().thinned_at(2, 2),
+        0.0,
+        "away from the brush it grows"
+    );
+    assert_eq!(app.history.undo_label(), Some("Remove Grass"));
+    app.undo();
+    assert_eq!(at(&app), 0.0);
+    app.redo();
+    assert_eq!(at(&app), 1.0);
+    // Thin grass here leaves half; Shift brings all of it back.
+    app.grass_picked(crate::viewport::GrassPick {
+        terrain,
+        point: middle,
+        remove: false,
+    });
+    assert_eq!(
+        app.terrain.grass_leave,
+        crate::terrain_studio::GRASS_THIN_LEAVE
+    );
+    assert!((at(&app) - 0.5).abs() < 0.01, "{}", at(&app));
+    assert_eq!(app.history.undo_label(), Some("Thin Grass"));
+    stroke(&mut app, middle, true);
+    assert_eq!(at(&app), 0.0);
+    assert_eq!(app.history.undo_label(), Some("Bring Back Grass"));
+    // The paint brush's Shift erases every grass there, adding no type.
+    app.terrain.grass_mode = GrassMode::Paint;
+    stroke(&mut app, middle, true);
+    assert_eq!(at(&app), 1.0);
+    assert_eq!(app.history.undo_label(), Some("Erase Grass"));
+    assert!(painted_grass(&app.world, terrain).is_empty());
+    std::fs::remove_dir_all(parent).unwrap();
+}

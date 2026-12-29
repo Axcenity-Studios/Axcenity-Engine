@@ -166,6 +166,11 @@ pub struct Attack {
     pub unblockable: bool,
     /// If true, a block or a dodge can cut its recovery short.
     pub cancel_into_defence: bool,
+    /// Metres past its striking parts it lands, for a blow thrown with
+    /// the body's weight behind it (a shoulder charge): two characters
+    /// can't stand closer than their controllers let them, a gap a fist
+    /// reaches across but a forearm held to the chest doesn't.
+    pub contact: f32,
 }
 
 impl Attack {
@@ -185,6 +190,7 @@ impl Attack {
             lunge: 1.0,
             unblockable: false,
             cancel_into_defence: true,
+            contact: 0.0,
         }
     }
 }
@@ -209,30 +215,29 @@ impl Moveset {
     /// hook (each chains into the next; the hook knocks back), and a heavy
     /// shoulder charge that knocks down.
     pub fn unarmed() -> Moveset {
-        let mut jab = Attack::new("Jab", "PunchJab", Striker::LeftFist);
+        let mut jab = Attack::new("Jab", "BoxingJab", Striker::LeftFist);
         jab.damage = 6.0;
         jab.impulse = 18.0;
         jab.next = Some("Cross".into());
         jab.heavy_next = Some("Hook".into());
-        let mut cross = Attack::new("Cross", "PunchCross", Striker::RightFist);
+        let mut cross = Attack::new("Cross", "BoxingCross", Striker::RightFist);
         cross.damage = 9.0;
         cross.weight = Weight::Medium;
         cross.impulse = 30.0;
         cross.next = Some("Hook".into());
-        let mut hook = Attack::new("Hook", "Hook", Striker::RightFist);
+        let mut hook = Attack::new("Hook", "BoxingHook", Striker::RightFist);
         hook.damage = 14.0;
         hook.weight = Weight::Heavy;
         hook.impulse = 45.0;
         hook.lunge = 1.5;
-        // ShieldBash leads with the left forearm, early in its clip:
-        // played a little slower, the lunge has time to close in.
-        let mut bash = Attack::new("Charge", "ShieldBash", Striker::LeftFist);
-        bash.speed = 0.8;
+        // The lead shoulder drives in with the forearm folded under it.
+        let mut bash = Attack::new("Charge", "ShoulderCharge", Striker::LeftFist);
         bash.damage = 12.0;
         bash.weight = Weight::Knockdown;
         bash.impulse = 70.0;
         bash.lunge = 2.5;
         bash.cancel_into_defence = false;
+        bash.contact = 0.15;
         Moveset {
             attacks: vec![jab, cross, hook, bash],
             first: Some("Jab".into()),

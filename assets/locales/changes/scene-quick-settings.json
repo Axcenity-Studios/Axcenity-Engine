@@ -1,0 +1,46 @@
+{
+  "de": {
+    "Nothing selected: these change the whole scene. Select something to see its properties.": "Nichts ausgewählt: Diese ändern die ganze Szene. Wähle etwas aus, um seine Eigenschaften zu sehen.",
+    "Services and recent": "Dienste und zuletzt"
+  },
+  "es": {
+    "Nothing selected: these change the whole scene. Select something to see its properties.": "Nada seleccionado: esto cambia toda la escena. Selecciona algo para ver sus propiedades.",
+    "Services and recent": "Servicios y recientes"
+  },
+  "fr": {
+    "Nothing selected: these change the whole scene. Select something to see its properties.": "Rien de sélectionné : ces réglages changent toute la scène. Sélectionnez quelque chose pour voir ses propriétés.",
+    "Services and recent": "Services et récents"
+  },
+  "it": {
+    "Nothing selected: these change the whole scene. Select something to see its properties.": "Niente selezionato: queste cambiano l'intera scena. Seleziona qualcosa per vederne le proprietà.",
+    "Services and recent": "Servizi e recenti"
+  },
+  "ja": {
+    "Nothing selected: these change the whole scene. Select something to see its properties.": "何も選択されていません：これらはシーン全体を変更します。プロパティを見るには何かを選択してください。",
+    "Services and recent": "サービスと最近の項目"
+  },
+  "ko": {
+    "Nothing selected: these change the whole scene. Select something to see its properties.": "선택한 항목 없음: 이 설정은 장면 전체를 바꿉니다. 속성을 보려면 무언가를 선택하세요.",
+    "Services and recent": "서비스 및 최근 항목"
+  },
+  "pl": {
+    "Nothing selected: these change the whole scene. Select something to see its properties.": "Nic nie zaznaczono: te ustawienia zmieniają całą scenę. Zaznacz coś, aby zobaczyć jego właściwości.",
+    "Services and recent": "Usługi i ostatnie"
+  },
+  "pt-BR": {
+    "Nothing selected: these change the whole scene. Select something to see its properties.": "Nada selecionado: isto muda a cena inteira. Selecione algo para ver suas propriedades.",
+    "Services and recent": "Serviços e recentes"
+  },
+  "ru": {
+    "Nothing selected: these change the whole scene. Select something to see its properties.": "Ничего не выбрано: эти настройки меняют всю сцену. Выберите что-нибудь, чтобы увидеть его свойства.",
+    "Services and recent": "Службы и недавнее"
+  },
+  "tr": {
+    "Nothing selected: these change the whole scene. Select something to see its properties.": "Hiçbir şey seçili değil: bunlar tüm sahneyi değiştirir. Özelliklerini görmek için bir şey seçin.",
+    "Services and recent": "Hizmetler ve son seçilenler"
+  },
+  "zh-Hans": {
+    "Nothing selected: these change the whole scene. Select something to see its properties.": "未选择任何内容：这些设置会更改整个场景。选择某个对象以查看其属性。",
+    "Services and recent": "服务和最近选择"
+  }
+}

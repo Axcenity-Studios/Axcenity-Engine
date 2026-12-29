@@ -153,7 +153,7 @@ pub fn build_draw_list_posed(
     terrain.water_ground.attach(world, &mut items);
     crate::water_lod::tile_water(camera.position, &mut items);
     terrain.draw_all(world, assets, &camera, &mut items, &mut chunks);
-    let grass = terrain.grass_all(world);
+    let grass = terrain.grass_all(world, assets);
 
     DrawList {
         sky: look.sky,
@@ -164,6 +164,7 @@ pub fn build_draw_list_posed(
         weather_boxes: crate::weather::weather_boxes(world),
         // A host's particles add the rings on water (`Particles::draw`).
         water_ripples: Vec::new(),
+        water_wakes: Vec::new(),
         // And what pushes plants aside (`Particles::draw`).
         plant_touches: Vec::new(),
         season: crate::season::season_of(world),

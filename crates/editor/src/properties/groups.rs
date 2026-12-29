@@ -261,6 +261,8 @@ pub(super) const GROUPS: &[(&str, &[&str])] = &[
             "TimePosition",
             "TimeLength",
             "SoundGroup",
+            "Caption",
+            "CaptionKind",
         ],
     ),
     (
@@ -309,6 +311,7 @@ pub(super) const GROUPS: &[(&str, &[&str])] = &[
             "SkyTopColor",
             "SkyHorizonColor",
             "GroundColor",
+            "GroundFromWorld",
             "EnvironmentIntensity",
             "SkyOcclusion",
             "SkyImage",
@@ -995,6 +998,8 @@ pub(super) const GROUPS: &[(&str, &[&str])] = &[
             "CoyoteTime",
             "JumpBuffer",
             "TerminalVelocity",
+            "HardLandingHeight",
+            "LandingRoll",
         ],
     ),
     (
@@ -1018,6 +1023,8 @@ pub(super) const GROUPS: &[(&str, &[&str])] = &[
             "WallClimb",
             "MantleHeight",
             "LedgeGrab",
+            "ShimmySpeed",
+            "PullUpSpeed",
             "SlopeSlide",
             "MaxSlopeAngle",
             "MaxStepHeight",
@@ -1478,7 +1485,13 @@ pub fn is_advanced(class: ClassName, name: &str) -> bool {
             ClassName::VehicleWheel => &["WheelPartOrientation", "DustIntensity"],
             ClassName::Mechanism => &["Prompt"],
             // How it fades, where it's at and what it plays through.
-            ClassName::Sound => &["RollOffMode", "TimePosition", "TimeLength", "SoundGroup"],
+            ClassName::Sound => &[
+                "RollOffMode",
+                "TimePosition",
+                "TimeLength",
+                "SoundGroup",
+                "CaptionKind",
+            ],
             ClassName::Model => &[],
             // The sky's tints and the viewer's height, and how the height
             // fog thins and where it starts.
@@ -1730,6 +1743,12 @@ pub fn hidden_by(world: &World, instance: &Instance, name: &str) -> bool {
         (class, "WallClimb") if class.is_character_controller() => zero("ClimbSpeed"),
         // How fast a slide from a run slows, only while it slides at all.
         (class, "SlideFriction") if class.is_character_controller() => off("RunSlide"),
+        // A roll out of a hard landing, only while it lands hard at all.
+        (class, "LandingRoll") if class.is_character_controller() => zero("HardLandingHeight"),
+        // How fast a hang goes along its ledge, only while it hangs at all.
+        (class, "ShimmySpeed") if class.is_character_controller() => off("LedgeGrab"),
+        // How fast a pull-up from a hang rises, likewise.
+        (class, "PullUpSpeed") if class.is_character_controller() => off("LedgeGrab"),
         (ClassName::Mechanism, "KeyItem") => off("IsLocked"),
         (ClassName::Mechanism, "IsPowered") => off("NeedsPower"),
         (ClassName::AlignPosition, "Position") | (ClassName::AlignOrientation, "Transform") => {

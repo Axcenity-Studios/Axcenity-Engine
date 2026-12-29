@@ -315,6 +315,7 @@ fn command_icon(command: &Command, category: Category) -> &'static str {
         Command::AddParticles(_) | Command::ParticleBurst => {
             theme::class_icon(ClassName::ParticleEmitter)
         }
+        Command::RemovePartLights => icons::TRASH,
         Command::PaintSurfaces => icons::PAINT_ROLLER,
         Command::TogglePane(pane) => pane.icon(),
         _ if category == Category::Tool => icons::WRENCH,
@@ -338,7 +339,8 @@ pub(super) fn command_category(command: &Command) -> Category {
         | Command::PlanTool(_)
         | Command::AddPlanRoof
         | Command::Constraint(_)
-        | Command::RibbonTab(_) => Category::Tool,
+        | Command::RibbonTab(_)
+        | Command::Mode(_) => Category::Tool,
         Command::TogglePane(pane) if TOOL_PANES.contains(pane) => Category::Tool,
         _ => Category::Command,
     }
@@ -367,6 +369,7 @@ const TOOL_PANES: &[Pane] = &[
     Pane::PhysicsDrop,
     Pane::Section,
     Pane::LaneLines,
+    Pane::Place,
     Pane::Roads,
     Pane::Lines,
     Pane::Quantities,
@@ -432,18 +435,27 @@ fn synonyms(title: &str, detail: &str) -> &'static [&'static str] {
         &["Physics", "Joint", "Attach"]
     } else if has("Overlay: Colliders") {
         &["Physics", "Collision"]
+    } else if has("Terrain Studio") || title == "Show Terrain Panel" {
+        // Where a landscape starts, before the tools that act on parts.
+        &["Landscape", "Ground", "Heightmap", "Hill", "Mountain"]
     } else if has("Terrain") {
-        &["Landscape", "Ground", "Heightmap"]
+        &["Ground"]
+    } else if has("Floor Plan") && !has("Print") {
+        // What a first build is called (fresh-eyes check 2026-12-29).
+        &["House", "Building", "Home", "Walls", "Rooms"]
+    } else if title == "Insert Character" {
+        &["NPC", "Person", "Player character", "Humanoid"]
     } else if has("Material") {
         &["Surface", "Texture", "Shader"]
     } else if has("Animation") {
         &["Animate", "Keyframes", "Clips"]
     } else if has("UI Designer") || detail.contains("Ribbon › UI") {
         &["Interface", "GUI", "HUD"]
+    } else if has("Theme") || has("Appearance") {
+        // Before Light, so "Theme: Light" isn't found as lighting.
+        &["Dark mode", "Light mode", "Colors"]
     } else if detail.contains("Lights & Sky") || has("Light") {
         &["Lighting", "Lamp", "Illumination"]
-    } else if has("Theme") || has("Appearance") {
-        &["Dark mode", "Light mode", "Colors"]
     } else if has("Profiler") {
         &["Performance", "FPS", "Frame time"]
     } else if has("Version History") || has("Checkpoint") {
@@ -484,6 +496,9 @@ fn command_description(command: &Command) -> String {
             "Put a ParticleEmitter set up as this kind in each selected part. Fine-tune it in \
              Properties.",
         ),
+        Command::RemovePartLights => {
+            tr_key("Take every Point, Spot and Rect light out of the selected parts.")
+        }
         Command::ParticleBurst => {
             tr_key("Give off 20 particles from each of the selected parts' emitters, to see them.")
         }
@@ -587,6 +602,10 @@ fn command_description(command: &Command) -> String {
         }
         Command::ShowScene => tr_key("Bring the Scene View to the front."),
         Command::ResetLayout => tr_key("Put every panel back where it starts."),
+        Command::FoldRightColumn => tr_key(
+            "Fold the panels down the right to a strip of tabs: a tab slides its panel out over the \
+             Scene, and back when you're done.",
+        ),
         Command::LayoutPreset(preset) => return preset.about().to_owned(),
         Command::SavedLayout(name) => {
             return tr_args(
@@ -625,6 +644,7 @@ fn command_description(command: &Command) -> String {
         Command::NewRibbonTab => {
             tr_key("Make your own ribbon tab from any of the ribbon's groups.")
         }
+        Command::Mode(mode) => return mode.about().to_owned(),
         Command::RibbonTab(tab) => {
             return tr_args(
                 "Show the ribbon's {tab} tab.",
@@ -723,6 +743,25 @@ fn command_description(command: &Command) -> String {
         ),
         Command::MakeDrivable => tr_key(
             "Turn the selected car or truck Model (with separate Wheel parts) into a ready-to-drive vehicle.",
+        ),
+        Command::VehicleKind(_) => tr_key("Insert a city bus, ready to drive."),
+        Command::TransitLine(_) => tr_key(
+            "Make a line, then click stations in the Scene View in the order it calls at them.",
+        ),
+        Command::MetroTrain => tr_key("Insert a metro train, on the railway selected if one is."),
+        Command::FerryRoute => tr_key(
+            "Make a ferry route: click the ferry, click the slip across the water, press Play.",
+        ),
+        Command::EnvironmentPreset(_) => tr_key(
+            "Set the time of day, the air, the clouds, the weather and the wind together (one \
+             undo step).",
+        ),
+        Command::SceneSettings => tr_key(
+            "Select nothing and show Properties: the time of day, the sun, the weather and the \
+             environment presets.",
+        ),
+        Command::PlaceShelf(_) => tr_key(
+            "Show pictures of these pieces in the Place panel: click one, then click in the Scene to place it.",
         ),
         Command::Constraint(Some(_)) => tr_key("Pick two surfaces to join with this constraint."),
         Command::Constraint(None) => tr_key("Stop picking surfaces for a constraint."),

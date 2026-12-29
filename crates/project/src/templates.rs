@@ -221,6 +221,7 @@ pub(super) const EMPTY_WORLD: &str = r#"{
       "AutoExposure": true,
       "ExposureDarkKeep": 0.5,
       "ExposureBrightenSpeed": 0.5,
+      "GroundFromWorld": true,
       "ClockTime": 13.4,
       "GeographicLatitude": 40
     },
@@ -279,6 +280,7 @@ pub(super) const GROUND_WORLD: &str = r#"{
       "AutoExposure": true,
       "ExposureDarkKeep": 0.5,
       "ExposureBrightenSpeed": 0.5,
+      "GroundFromWorld": true,
       "ClockTime": 13.4,
       "GeographicLatitude": 40
     },
@@ -489,6 +491,9 @@ mod new_project_values_tests {
         };
         assert_eq!(get(lighting, "AutoExposure"), Some(Value::Bool(true)));
         assert_eq!(get(lighting, "ClockTime"), Some(Value::Number(13.4)));
+        // New projects' ground bounces the light of what's drawn round the
+        // camera; older ones (the class's default) keep GroundColor's.
+        assert_eq!(get(lighting, "GroundFromWorld"), Some(Value::Bool(true)));
         let clouds = new_project_values(ClassName::Clouds, true);
         assert_eq!(get(clouds, "Cover"), Some(Value::Number(0.3)));
         // A Clouds somewhere else starts at its class's default.

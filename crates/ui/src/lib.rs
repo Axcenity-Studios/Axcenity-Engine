@@ -9,6 +9,7 @@ mod style;
 
 mod ability_bar;
 mod accessibility;
+mod captions;
 mod chat;
 mod console;
 mod css;
@@ -32,6 +33,7 @@ mod turn;
 mod widget;
 
 pub use ability_bar::ability_bar_items;
+pub use captions::caption_items;
 pub use chat::{CHAT_SHOWN, chat_enabled, chat_items};
 pub use console::{
     BUILT_INS, BuiltIn, CONSOLE_LOG_LINES, ConsoleKey, ConsoleStats, ConsoleTab, DevConsole,

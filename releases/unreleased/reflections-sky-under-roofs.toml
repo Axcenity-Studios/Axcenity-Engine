@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "renderer"
+title = "Rough floors under a roof no longer reflect bright sky"
+details = "With ray traced lighting, a rough floor under a porch roof or an overhang reflected about twice as much of the bright sky as it can really see, so it looked lit from above. Its reflection now takes only the sky its own reflection reaches. Floors out in the open are unchanged."
+features = []
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "unknown"

@@ -28,6 +28,9 @@ pub const TEXTURE_MAP_PROPERTIES: [&str; 9] = [
 
 pub const DEFAULT_CLOCK_TIME: f64 = 10.2748873292782;
 pub const DEFAULT_LATITUDE: f64 = 14.0362434679265;
+/// A floor plan lamp's light's usual color temperature, in kelvin: a warm
+/// white household bulb.
+pub const LAMP_KELVIN: f64 = 2700.0;
 
 pub const INSTANCE_EVENTS: [&str; 10] = [
     "Changed",
@@ -684,10 +687,15 @@ pub enum ClassName {
     /// whenever the plan changes and never saved.
     PlanChimney,
     /// Inside a FloorPlan: a fixture on the outside of its `Wall`
-    /// (an electric meter, a hose tap, a dryer vent or an air
-    /// conditioner's outdoor unit), `Offset` along it. Made again whenever
-    /// the plan changes and never saved.
+    /// (an electric meter, a hose tap, a dryer vent, an air conditioner's
+    /// outdoor unit, or a wall lantern or sconce with its light),
+    /// `Offset` along it. Made again whenever the plan changes and never
+    /// saved.
     PlanFixture,
+    /// Inside a FloorPlan: a light on the ceiling over `Point` on the
+    /// plan (a flush light, or a pendant hung on its cord), shining a
+    /// real light. Made again whenever the plan changes and never saved.
+    PlanCeilingLight,
     /// Inside a FloorPlan: a gutter placed by hand on the eave nearest
     /// `Point` on the plan, for a roof whose GutterLayout is ByHand. It
     /// makes nothing itself; the roof hangs the gutter.
@@ -702,6 +710,11 @@ pub enum ClassName {
     /// under the main roof's eaves with its own gutter. Made again
     /// whenever the plan changes and never saved.
     PlanPorch,
+    /// Inside a FloorPlan: a bay or bow window pushing out of its `Wall`
+    /// `Offset` along it: short walls with a window in each, a floor or
+    /// a seat inside, and a hip or flat roof of its own. Made again
+    /// whenever the plan changes and never saved.
+    PlanBay,
     /// Inside a FloorPlan: a 2D drawing (a DXF floor plan) laid faintly on
     /// the plan's ground to trace walls over, `File` in the project, placed
     /// by `Offset`, `Rotation` and `Scale` (units per drawing unit). Only
@@ -784,14 +797,31 @@ pub enum ClassName {
     /// back at each end of the line; every device shows it in the same
     /// place. Its cars are made again whenever it changes and never saved.
     Train,
+    /// A station on a railway (a TerrainPath with a Track surface): its
+    /// platforms, `PlatformLength` long on the `Platforms` sides of the
+    /// tracks of the railway nearest its `Position` (or its `Railway`),
+    /// their middle level with where it was put. A railway takes as many
+    /// as fit along it, and a Train stops at each. Its parts are made
+    /// again whenever it or its railway changes and never saved.
+    Station,
+    /// A double-ended car ferry of our own design, afloat: its waterline
+    /// on the water under its `Position`, its length along its front
+    /// (-Z). Its parts are made again whenever it or the water under it
+    /// changes and never saved.
+    Ferry,
+    /// A ferry slip on a quay: a ramp hinged at its `Position` reaching
+    /// out along its front (-Z), its tip level with a ferry's car deck on
+    /// the water there, between towers, fenders and dolphins. Its parts
+    /// are made again whenever it or the water changes and never saved.
+    FerrySlip,
     /// A metro, train or bus line: its name, colour and badge, how often
     /// it runs, and its TransitStops (its children) in the order it calls
     /// at them. Its route is found along the railways or roads joining
     /// one stop to the next; in a game its trains or buses run it.
     TransitLine,
     /// One stop of a TransitLine (its parent): a station on a railway,
-    /// or a curb beside a road, with the name its signs show and its
-    /// announcements read.
+    /// or a curb beside a road (with its other side `Across` the road),
+    /// with the name its signs show and its announcements read.
     TransitStop,
 }
 
@@ -993,9 +1023,11 @@ impl ClassName {
         ClassName::PlanSkylight,
         ClassName::PlanChimney,
         ClassName::PlanFixture,
+        ClassName::PlanCeilingLight,
         ClassName::PlanGutter,
         ClassName::PlanDownspout,
         ClassName::PlanPorch,
+        ClassName::PlanBay,
         ClassName::PlanUnderlay,
         ClassName::Sketch,
         ClassName::SketchProfile,
@@ -1012,6 +1044,9 @@ impl ClassName {
         ClassName::SignalCabinet,
         ClassName::WorkZoneDevice,
         ClassName::Train,
+        ClassName::Station,
+        ClassName::Ferry,
+        ClassName::FerrySlip,
         ClassName::TransitLine,
         ClassName::TransitStop,
     ];
@@ -1200,9 +1235,11 @@ impl ClassName {
             ClassName::PlanSkylight => "PlanSkylight",
             ClassName::PlanChimney => "PlanChimney",
             ClassName::PlanFixture => "PlanFixture",
+            ClassName::PlanCeilingLight => "PlanCeilingLight",
             ClassName::PlanGutter => "PlanGutter",
             ClassName::PlanDownspout => "PlanDownspout",
             ClassName::PlanPorch => "PlanPorch",
+            ClassName::PlanBay => "PlanBay",
             ClassName::PlanUnderlay => "PlanUnderlay",
             ClassName::Sketch => "Sketch",
             ClassName::SketchProfile => "SketchProfile",
@@ -1218,6 +1255,9 @@ impl ClassName {
             ClassName::PedestrianSignal => "PedestrianSignal",
             ClassName::SignalCabinet => "SignalCabinet",
             ClassName::Train => "Train",
+            ClassName::Station => "Station",
+            ClassName::Ferry => "Ferry",
+            ClassName::FerrySlip => "FerrySlip",
             ClassName::TransitLine => "TransitLine",
             ClassName::TransitStop => "TransitStop",
             ClassName::WorkZoneDevice => "WorkZoneDevice",
@@ -1782,6 +1822,10 @@ impl ClassName {
                     Value::Color3(Color3::new(0.63, 0.8, 0.95)),
                 ),
                 ("GroundColor", Value::Color3(Color3::new(0.35, 0.33, 0.3))),
+                // The light bounced up off the ground comes from the ground
+                // round the camera (what's drawn there), not GroundColor.
+                // Off for worlds made before it; new projects turn it on.
+                ("GroundFromWorld", Value::Bool(false)),
                 ("EnvironmentIntensity", Value::Number(0.6)),
                 // Under a roof, the sky's light (and the flat ambient light)
                 // is dimmed, so rooms aren't lit as if they stood in the open.
@@ -3248,6 +3292,17 @@ impl ClassName {
                 // The SoundGroup it plays through, or none for straight
                 // out.
                 ("SoundGroup", Value::Instance(None)),
+                // Its words, shown at the bottom of the screen while a
+                // player hears it (with captions on), and whether they're
+                // speech or a sound effect (`Enum.CaptionKind`).
+                ("Caption", Value::String(String::new())),
+                (
+                    "CaptionKind",
+                    Value::EnumItem(EnumItem {
+                        enum_name: "CaptionKind".to_owned(),
+                        item: "Speech".to_owned(),
+                    }),
+                ),
             ],
             ClassName::SoundGroup => vec![
                 // A multiplier, as Sound.Volume: 1 leaves what goes
@@ -3970,6 +4025,10 @@ impl ClassName {
                 ("DeadBrush", Value::Number(0.04)),
                 // The flowers that aren't white or yellow.
                 ("FlowerColor", Value::Color3(Color3::new(0.55, 0.38, 0.72))),
+                // Where it's mown to a lawn: whether the mower's passes
+                // show as stripes, and which way they run (degrees from X).
+                ("MowingStripes", Value::Bool(false)),
+                ("StripeAngle", Value::Number(0.0)),
                 // Only on ground this TerrainLayer (by name) covers at least
                 // LayerThreshold of, thinning out below it. Empty for any ground.
                 ("Layer", Value::String(String::new())),
@@ -4223,7 +4282,10 @@ impl ClassName {
                 // WovenWire, ChainLink, Ranch, SplitRail or NoiseWall) on
                 // RoadsideFenceSides, RoadsideFenceOffset units out past
                 // its outermost piece, open at side roads.
-                ("RoadsideFence", enum_item("TerrainPathRoadsideFence", "None")),
+                (
+                    "RoadsideFence",
+                    enum_item("TerrainPathRoadsideFence", "None"),
+                ),
                 ("RoadsideFenceSides", enum_item("TerrainPathSides", "Both")),
                 ("RoadsideFenceOffset", Value::Number(12.0)),
                 // On, a concrete wall holds the ground back wherever it
@@ -4523,8 +4585,15 @@ impl ClassName {
                 // it's shut (ajar).
                 ("Open", Value::Number(0.0)),
                 // How a door opens: swinging on hinges, sliding along its
-                // wall or rolling up into its head.
+                // wall, rolling up into its head, or Sectional (a garage
+                // door's hinged sections riding up tracks and back under
+                // the ceiling).
                 ("Operation", enum_item("PlanDoorOperation", "Hinged")),
+                // A Sectional door's panels: ShortPanel or LongPanel
+                // (raised), or Flush; and whether its top section is a
+                // row of windows.
+                ("GarageStyle", enum_item("PlanGarageStyle", "ShortPanel")),
+                ("GarageWindows", Value::Bool(false)),
                 // Whether a door (or a window that opens) is open: in Play
                 // it swings, slides or rolls there, on every device.
                 ("IsOpen", Value::Bool(false)),
@@ -4865,8 +4934,9 @@ impl ClassName {
                 // The PlanWall it's on, on the outside (Flip: the other
                 // side).
                 ("Wall", Value::Instance(None)),
-                // An ElectricMeter, a HoseTap, a DryerVent or an
-                // AirConditioner's outdoor unit.
+                // An ElectricMeter, a HoseTap, a DryerVent, an
+                // AirConditioner's outdoor unit, a WallLantern or a
+                // WallSconce.
                 ("Kind", enum_item("PlanFixtureKind", "ElectricMeter")),
                 // Units along its wall from the wall's Start to its middle.
                 ("Offset", Value::Number(8.0)),
@@ -4877,6 +4947,78 @@ impl ClassName {
                 // Its painted body: a meter's box, a vent's hood, an air
                 // conditioner's casing.
                 ("Color", Value::Color3(Color3::new(0.74, 0.75, 0.74))),
+                ("Flip", Value::Bool(false)),
+                // A lamp's (a WallLantern's or WallSconce's): when its
+                // light is on.
+                ("Switch", enum_item("PlanLightSwitch", "DuskToDawn")),
+                // A lamp's light, times its kind's usual bulb.
+                ("Brightness", Value::Number(1.0)),
+                // A lamp's light's color temperature in kelvin: 2700 is a
+                // warm white household bulb.
+                ("Temperature", Value::Number(LAMP_KELVIN)),
+            ],
+            ClassName::PlanCeilingLight => vec![
+                // Where it is on the plan; it hangs from the ceiling of
+                // the room there.
+                ("Point", Value::Vector2(Vector2::new(0.0, 0.0))),
+                // A Flush light against the ceiling or a Pendant on a
+                // rod.
+                ("Kind", enum_item("PlanCeilingLightKind", "Flush")),
+                // Units a Pendant's rod hangs from the ceiling to the
+                // top of its shade.
+                ("Drop", Value::Number(2.5)),
+                // Units the ceiling stands over the floor; 0 for the
+                // plan's own (its room's ceiling, or its walls' top).
+                ("Height", Value::Number(0.0)),
+                // Its metal: a flush light's bands, a pendant's shade.
+                ("Color", Value::Color3(Color3::new(0.07, 0.07, 0.075))),
+                ("Switch", enum_item("PlanLightSwitch", "DuskToDawn")),
+                ("Brightness", Value::Number(1.0)),
+                ("Temperature", Value::Number(LAMP_KELVIN)),
+            ],
+            ClassName::PlanBay => vec![
+                // The PlanWall it pushes out of, on the outside (Flip: the
+                // other side).
+                ("Wall", Value::Instance(None)),
+                // Angled (a front and two sides turned SideAngle from the
+                // wall), Box (square sides) or Bow (Lights faces round a
+                // curve).
+                ("Shape", enum_item("PlanBayShape", "Angled")),
+                // Units along its wall from the wall's Start to its middle.
+                ("Offset", Value::Number(8.0)),
+                // Units across where it leaves the wall, outside its faces.
+                ("Width", Value::Number(8.0)),
+                // Units out from the wall's face to its front.
+                ("Depth", Value::Number(2.0)),
+                // An angled bay's sides' turn from the wall, degrees.
+                ("SideAngle", Value::Number(45.0)),
+                // A bow's windows round its curve (3 to 9).
+                ("Lights", Value::Number(5.0)),
+                // Ground (its walls down to the ground, the room's floor
+                // carried into it), Brackets (hung off the wall at its
+                // sill, a seat inside) or None (hung, nothing under it).
+                ("Base", enum_item("PlanBayBase", "Ground")),
+                // Its face under the sill: Auto (plain on brick or stone,
+                // a moulding frame on each face elsewhere), None (plain),
+                // Moulding, or Painted (painted wood panels in frames).
+                ("Panels", enum_item("PlanBayPanels", "Auto")),
+                // Hip (sloping up to the wall), Bell (a hip flaring out at
+                // its foot), Flat, or None (its walls up to the eaves).
+                ("Roof", enum_item("PlanBayRoof", "Hip")),
+                ("RoofPitch", Value::Number(30.0)),
+                // Roofed like the house's first PlanRoof; off, in its own
+                // RoofCovering.
+                ("MatchHouseRoof", Value::Bool(true)),
+                ("RoofCovering", enum_item("PlanRoofCovering", "Plain")),
+                // A bracketed bay's face under its windows' sill, units.
+                ("Knee", Value::Number(1.2)),
+                // Its windows' sill over the floor and their height, units.
+                ("Sill", Value::Number(2.5)),
+                ("WindowHeight", Value::Number(5.0)),
+                // Its windows made as the house's nearest window is (its
+                // kind, panes, glass and sash colour); off, WindowType.
+                ("MatchHouseWindows", Value::Bool(true)),
+                ("WindowType", enum_item("PlanWindowType", "DoubleHung")),
                 ("Flip", Value::Bool(false)),
             ],
             ClassName::PlanPorch => vec![
@@ -5393,6 +5535,56 @@ impl ClassName {
                 // shares (set by the game as it starts; 0 while editing).
                 ("Departed", Value::Number(0.0)),
             ],
+            ClassName::Station => vec![
+                // Where it was put: its platforms' middle is level with
+                // here, beside the railway's track nearest it.
+                ("Position", Value::Vector3(Vector3::new(0.0, 0.0, 0.0))),
+                // The name its name boards show, and a line's stops and
+                // announcements read.
+                ("StationName", Value::String(String::new())),
+                // Which sides of the tracks its platforms stand on, and how
+                // long they are (units; 140 m fits six metro cars).
+                ("Platforms", enum_item("StationPlatforms", "Both")),
+                ("PlatformLength", Value::Number(140.0 / 0.35)),
+                // A canopy over its platforms' middle: none, steel
+                // (Modern), or cast iron and slate (Traditional).
+                (
+                    "PlatformCanopy",
+                    enum_item("TerrainPathPlatformCanopy", "None"),
+                ),
+                // The TerrainPath it stands beside; None takes the railway
+                // nearest its Position.
+                ("Railway", Value::Instance(None)),
+                ("CanCollide", Value::Bool(true)),
+            ],
+            ClassName::Ferry => vec![
+                // Where it stands (its middle on the water) and its turn;
+                // its front (-Z) faces along its length. Near a slip it
+                // lies in that slip's berth.
+                ("Position", Value::Vector3(Vector3::new(0.0, 0.0, 0.0))),
+                ("Orientation", Value::Vector3(Vector3::new(0.0, 0.0, 0.0))),
+                // The FerrySlip it sails to and back from, for good, in a
+                // game; None stands where it is.
+                ("Destination", Value::Instance(None)),
+                // Its top speed, km/h.
+                ("Speed", Value::Number(22.0)),
+                // Seconds it stands at each slip, its ramp down for all
+                // but the first and last 8 of them.
+                ("StopTime", Value::Number(60.0)),
+                // Seconds it stands at its first slip before it first
+                // sets off.
+                ("StartDelay", Value::Number(0.0)),
+                // When it set off, seconds of the clock every device
+                // shares (set by the game as it starts; 0 while editing).
+                ("Departed", Value::Number(0.0)),
+            ],
+            ClassName::FerrySlip => vec![
+                // Where it stands (its ramp's hinge on the quay's top) and
+                // its turn; its front (-Z) faces along its ramp, out over
+                // the water.
+                ("Position", Value::Vector3(Vector3::new(0.0, 0.0, 0.0))),
+                ("Orientation", Value::Vector3(Vector3::new(0.0, 0.0, 0.0))),
+            ],
             ClassName::TransitLine => vec![
                 // What it's called on its signs and in its announcements.
                 ("LineName", Value::String("Copper Line".to_owned())),
@@ -5422,6 +5614,13 @@ impl ClassName {
                 // The station (a railway, or a Station on one) it's at;
                 // None takes the one nearest Position.
                 ("Station", Value::Instance(None)),
+                // On a bus line, its other side: the stop across the road
+                // where buses going the other way call. None: buses both
+                // ways call here.
+                ("Across", Value::Instance(None)),
+                // On a bus line, a glass shelter with a bench behind the
+                // pavement; the stop's sign stands either way.
+                ("Shelter", Value::Bool(true)),
             ],
             ClassName::Guide => vec![
                 // A point it goes through, in the world, in units.
@@ -6502,9 +6701,11 @@ impl ClassName {
             | ClassName::PlanSkylight
             | ClassName::PlanChimney
             | ClassName::PlanFixture
+            | ClassName::PlanCeilingLight
             | ClassName::PlanGutter
             | ClassName::PlanDownspout
             | ClassName::PlanPorch
+            | ClassName::PlanBay
             | ClassName::PlanUnderlay
             | ClassName::Sketch
             | ClassName::SketchProfile
@@ -6521,6 +6722,9 @@ impl ClassName {
             | ClassName::SignalCabinet
             | ClassName::WorkZoneDevice
             | ClassName::Train
+            | ClassName::Station
+            | ClassName::Ferry
+            | ClassName::FerrySlip
             | ClassName::TransitLine
             | ClassName::TransitStop
             | ClassName::Checkpoint
@@ -7206,6 +7410,12 @@ fn movement_properties() -> Vec<(&'static str, Value)> {
         // hands' reach hangs from it.
         ("MantleHeight", Value::Number(0.0)),
         ("LedgeGrab", Value::Bool(false)),
+        // 2026-12-29. Units a second a hang goes along its ledge; 0 goes
+        // at ClimbSpeed, as it always did.
+        ("ShimmySpeed", Value::Number(0.0)),
+        // 2026-12-29. Units a second a pull-up from a hang rises; 0 rises
+        // at ClimbSpeed and ends as a mantle does, as it always did.
+        ("PullUpSpeed", Value::Number(0.0)),
         // Jump in the air beside a wall jumps off it, kicked away; and on
         // ground steeper than MaxSlopeAngle the character slides down.
         ("WallJump", Value::Bool(false)),
@@ -7216,6 +7426,12 @@ fn movement_properties() -> Vec<(&'static str, Value)> {
         // crouched walk's speed.
         ("RunSlide", Value::Bool(false)),
         ("SlideFriction", Value::Number(14.0)),
+        // 2026-12-29. A fall from higher than HardLandingHeight units lands
+        // hard: slowed for about half a second, no jump for the first
+        // fifth. With LandingRoll on, a hard landing at a run rolls on at
+        // its speed instead. 0 never lands hard.
+        ("HardLandingHeight", Value::Number(0.0)),
+        ("LandingRoll", Value::Bool(false)),
         // True while it sits on a Seat. Set false to stand it up.
         ("Sit", Value::Bool(false)),
         // Phase 46. Where a controller that doesn't receive input walks:

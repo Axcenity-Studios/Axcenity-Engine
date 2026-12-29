@@ -25,6 +25,7 @@ Map only. Open the one file that matches the change.
 - Code tabs and file watching: [editor/scripts.md](editor/scripts.md)
 - Import and the Animation panel: [editor/import.md](editor/import.md)
 - Build tools: [editor/building.md](editor/building.md)
+- The Place panel (pictures of every piece to place, click to place with a ghost): [editor/place.md](editor/place.md)
 - Floor plans (walls, openings, rooms): [editor/floor-plans.md](editor/floor-plans.md)
 - Sketches and Extrude (2D shapes pushed into solids): [editor/sketches.md](editor/sketches.md)
 - Physics Drop (parts fall and settle in edit mode): [editor/physics-drop.md](editor/physics-drop.md)

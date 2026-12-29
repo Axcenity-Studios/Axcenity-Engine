@@ -30,6 +30,7 @@ use crate::building::{
 use crate::rotation_from_orientation;
 use crate::v3;
 
+mod bays;
 mod brackets;
 mod canopies;
 mod chimneys;
@@ -44,6 +45,7 @@ mod gable_accents;
 mod gables;
 mod grade;
 mod hoppers;
+mod lamps;
 mod openings;
 mod porches;
 mod railings;
@@ -71,6 +73,7 @@ mod undersides;
 mod vents;
 mod wall_fixtures;
 mod wall_sides;
+pub use bays::{Bay, BayBase, BayMisfit, BayPanels, BayRoof, BayShape, bay_blocks, bay_misfit};
 pub use brackets::Brackets;
 pub use canopies::{AWNING_CANVAS, Canopy, CanopyStyle, Valance};
 pub use chimneys::{Chimney, chimney_blocks, chimney_footprint};
@@ -93,6 +96,7 @@ pub use openings::free_shape::{FreeShape, ShapePoint};
 #[cfg(test)]
 pub(crate) use openings::shaped::leftover as openings_shaped_leftover;
 pub use openings::door_styles::DoorStyle;
+pub use openings::garage::GarageStyle;
 pub use openings::grilles::{Grille, LEADED_GLASS, STAINED_GLASS, StainedPattern};
 pub use openings::surrounds::{Band, Head as OpeningHead, Sill as OpeningSill, Surround};
 pub use openings::{PRESETS, Preset, Swing, aperture, inside_side, opening_blocks, swings};
@@ -127,7 +131,8 @@ pub use styles::{LIBRARY_FOLDER, STYLES, Style};
 pub use trims::{FORMAT as TRIM_FORMAT, TrimSheet, role_of, trim_model};
 pub use undersides::{Underside, first_above};
 pub use vents::{GableVent, RoofVents, SoffitVents, vent_blocks};
-pub use wall_fixtures::{FixtureKind, WallFixture, fixture_blocks};
+pub use lamps::{CeilingKind, CeilingLight, Lamp, LightSwitch, ceiling_light_blocks, ceiling_lights};
+pub use wall_fixtures::{FixtureKind, WallFixture, fixture_blocks, fixture_lights};
 pub(crate) use wall_sides::relief_drawn_within;
 pub use wall_sides::{
     Finish as WallFinish, Relief as WallRelief, Side as WallSide, WAINSCOT_HEIGHT, inside_finish,
@@ -145,6 +150,8 @@ const SHORTEST: f32 = 0.05;
 const MITRE_LIMIT: f32 = 4.0;
 /// Units wide and deep: door and window frames.
 const FRAME: f32 = 0.3;
+/// Units wide: a bay's windows' frames, mulled at its corners.
+const BAY_FRAME: f32 = 0.12;
 /// Units a frame stands out from each face of its wall.
 const FRAME_PROUD: f32 = 0.05;
 /// Units thick: a window's glass.
@@ -162,6 +169,9 @@ pub enum DoorOperation {
     Sliding,
     /// One curtain rolls up into a box over the head.
     RollUp,
+    /// Hinged sections ride up tracks and turn back under the ceiling,
+    /// as most garage doors do (`floor_plan/openings/garage.rs`).
+    Sectional,
 }
 
 impl DoorOperation {
@@ -171,13 +181,21 @@ impl DoorOperation {
             DoorOperation::Hinged => "Hinged",
             DoorOperation::Sliding => "Sliding",
             DoorOperation::RollUp => "RollUp",
+            DoorOperation::Sectional => "Sectional",
         }
+    }
+
+    /// Whether it rises out of the doorway (a garage door's ways), with
+    /// no leaves to hang.
+    pub fn rises(self) -> bool {
+        matches!(self, DoorOperation::RollUp | DoorOperation::Sectional)
     }
 
     fn of(value: Option<&Value>) -> DoorOperation {
         match value {
             Some(Value::EnumItem(item)) if item.item == "Sliding" => DoorOperation::Sliding,
             Some(Value::EnumItem(item)) if item.item == "RollUp" => DoorOperation::RollUp,
+            Some(Value::EnumItem(item)) if item.item == "Sectional" => DoorOperation::Sectional,
             _ => DoorOperation::Hinged,
         }
     }
@@ -461,6 +479,10 @@ pub struct Opening {
     /// pattern (`StainedPattern`).
     pub grille: Grille,
     pub stained: StainedPattern,
+    /// A sectional garage door's panels (`GarageStyle`), and whether its
+    /// top section is a row of lights (`GarageWindows`).
+    pub garage_style: GarageStyle,
+    pub garage_windows: bool,
 }
 
 /// Where an opening ends up in its wall: units along it from its `Start`
@@ -485,6 +507,10 @@ pub struct Hole {
     /// Its head and sill outside, and the bands of the wall's outside
     /// layer they take.
     pub surround: Surround,
+    /// A garage door's (one that lifts, at the floor): cars drive
+    /// through it, so the wall under it is the floor's concrete slab
+    /// running through rather than the wall's own look.
+    pub drive_through: bool,
 }
 
 /// One room, on the plan.
@@ -534,7 +560,15 @@ pub struct Plan {
     pub chimneys: Vec<Chimney>,
     /// Its PlanFixtures, on its walls outside.
     pub fixtures: Vec<WallFixture>,
+    /// Its PlanCeilingLights.
+    pub ceiling_lights: Vec<CeilingLight>,
     pub porches: Vec<Porch>,
+    /// Its PlanBays: bay and bow windows out of its walls.
+    pub bays: Vec<Bay>,
+    /// A bay's own plan, whose lights it lays out itself: openings keep
+    /// the width and place they're given however near a corner, and
+    /// windows have slim frames, mulled into the bay's corner posts.
+    pub bay_lights: bool,
     /// The stairwells the level below's stairs need in this plan's
     /// floors, on this plan (anticlockwise), when it's a level above:
     /// inside another FloorPlan.
@@ -701,7 +735,11 @@ impl Plan {
         let mut skylights = Vec::new();
         let mut chimneys = Vec::new();
         let mut fixtures = Vec::new();
+        let mut ceiling_lights = Vec::new();
+        // Whether lamps switched on from dusk to dawn are on.
+        let dusk = crate::after_dusk(world);
         let mut porches = Vec::new();
+        let mut bays = Vec::new();
         let mut by_hand = roof_edges::ByHand::default();
         for &child in instance.children() {
             let Some(item) = world.get(child) else {
@@ -796,6 +834,8 @@ impl Plan {
                     door_style: DoorStyle::of(item.property("DoorStyle")),
                     grille: Grille::of(item.property("Grille")),
                     stained: StainedPattern::of(item.property("StainedPattern")),
+                    garage_style: GarageStyle::of(item.property("GarageStyle")),
+                    garage_windows: flag(item, "GarageWindows", false),
                 }),
                 ClassName::PlanRoom => rooms.push(Room {
                     id: child,
@@ -934,6 +974,41 @@ impl Plan {
                     offset: number(item, "Offset", 8.0),
                     height: number(item, "Height", 0.0).clamp(0.0, 1000.0),
                     color: color(item, "Color", Color3::new(0.74, 0.75, 0.74)),
+                    flip: flag(item, "Flip", false),
+                    lamp: Lamp::of(item, dusk),
+                }),
+                ClassName::PlanCeilingLight => ceiling_lights.push(CeilingLight {
+                    id: child,
+                    at: vector2(item, "Point").unwrap_or(Vec2::ZERO),
+                    kind: CeilingKind::of(item.property("Kind")),
+                    drop: number(item, "Drop", 2.5).clamp(0.0, 100.0),
+                    height: number(item, "Height", 0.0).clamp(0.0, 1000.0),
+                    color: color(item, "Color", Color3::new(0.07, 0.07, 0.075)),
+                    lamp: Lamp::of(item, dusk),
+                }),
+                ClassName::PlanBay => bays.push(Bay {
+                    id: child,
+                    wall: match item.property("Wall") {
+                        Some(Value::Instance(wall)) => *wall,
+                        _ => None,
+                    },
+                    shape: BayShape::of(item.property("Shape")),
+                    offset: number(item, "Offset", 8.0),
+                    width: number(item, "Width", 8.0).clamp(1.0, 100.0),
+                    depth: number(item, "Depth", 2.0).clamp(0.2, 50.0),
+                    side_angle: number(item, "SideAngle", 45.0).clamp(15.0, 90.0).to_radians(),
+                    lights: number(item, "Lights", 5.0).clamp(3.0, 9.0).round() as usize,
+                    base: BayBase::of(item.property("Base")),
+                    panels: bays::BayPanels::of(item.property("Panels")),
+                    roof: BayRoof::of(item.property("Roof")),
+                    pitch: number(item, "RoofPitch", 30.0).clamp(5.0, 60.0).to_radians(),
+                    covering: (!flag(item, "MatchHouseRoof", true))
+                        .then(|| roofing::Covering::of(item.property("RoofCovering"))),
+                    knee: number(item, "Knee", 1.2).clamp(0.1, 100.0),
+                    sill: number(item, "Sill", 2.5).clamp(0.0, 100.0),
+                    window_height: number(item, "WindowHeight", 5.0).clamp(0.5, 100.0),
+                    window: WindowType::of(item.property("WindowType")),
+                    match_windows: flag(item, "MatchHouseWindows", true),
                     flip: flag(item, "Flip", false),
                 }),
                 ClassName::PlanPorch => porches.push(Porch {
@@ -1083,7 +1158,10 @@ impl Plan {
             skylights,
             chimneys,
             fixtures,
+            ceiling_lights,
             porches,
+            bays,
+            bay_lights: false,
             wells_below: Vec::new(),
             guards_below: Vec::new(),
             openings_below: Vec::new(),
@@ -1166,7 +1244,7 @@ impl Plan {
         let sill = opening.sill.min(lowest - 0.1).max(0.0);
         let top = (sill + opening.height).min(lowest);
         let trim = if opening.kind == OpeningKind::Door && opening.model.is_none() {
-            openings::CASING_REACH
+            openings::casing_reach(opening)
         } else {
             0.0
         };
@@ -1201,6 +1279,7 @@ impl Plan {
             rise,
             free,
             surround: Default::default(),
+            drive_through: door && opening.operation.rises() && sill < 0.05,
         };
         let index = self.wall_index(opening.wall?)?;
         hole.surround = openings::surrounds::surround(self, index, opening, &hole);
@@ -1243,7 +1322,9 @@ impl Plan {
                 (sin > 0.3).then(|| other.thickness / 2.0 / sin)
             })
             .fold(0.0, f32::max);
-        if face > 0.0 {
+        if self.bay_lights {
+            0.0
+        } else if face > 0.0 {
             face + openings::CASING_REACH
         } else {
             0.0
@@ -1259,6 +1340,8 @@ impl Plan {
             .iter()
             .filter(|opening| opening.wall == Some(id))
             .filter_map(|opening| self.hole(opening))
+            // A bay opens the wall between its faces.
+            .chain(self.bays.iter().filter_map(|bay| bay.host_hole(self, index)))
             .collect();
         holes.sort_by(|a, b| a.from.total_cmp(&b.from));
         let mut kept: Vec<Hole> = Vec::new();
@@ -2215,6 +2298,15 @@ pub(super) fn square_ends(plan: &Plan, layout: &Layout, index: usize) -> Vec<f32
 /// What the wall at `index` makes, on the plan: for each of its pieces,
 /// boxes round its holes and wedge pairs at its mitred ends, and the hubs
 /// it fills.
+/// The slab across a garage doorway's foot ([`Hole::drive_through`]):
+/// the foundation's look, or plain concrete.
+fn drive_through_look(plan: &Plan) -> Look {
+    match &plan.settings.foundation {
+        Some(foundation) => part(foundation.material, foundation.color, 0.0),
+        None => part(Material::Concrete, Color3::new(0.6, 0.6, 0.58), 0.0),
+    }
+}
+
 pub fn wall_blocks(plan: &Plan, layout: &Layout, index: usize) -> Vec<Block> {
     let wall = &plan.walls[index];
     let look = plan.wall_look();
@@ -2288,7 +2380,12 @@ pub fn wall_blocks(plan: &Plan, layout: &Layout, index: usize) -> Vec<Block> {
                 continue;
             }
             column(&mut out, (cursor, from), base);
-            out.extend(wall_box(plan, index, (from, to), (base, hole.sill), &look));
+            let under = if hole.drive_through {
+                &drive_through_look(plan)
+            } else {
+                &look
+            };
+            out.extend(wall_box(plan, index, (from, to), (base, hole.sill), under));
             column(&mut out, (from, to), hole.top);
             // Shaped tops: what the shape leaves of the hole's box.
             out.extend(openings::shaped::wall_spandrel(plan, index, hole, &look));

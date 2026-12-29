@@ -7,6 +7,7 @@
 //! stays right. Each is one undo step with the change that caused it.
 
 use axcenity_core::TerrainData;
+use axcenity_locale::tr_args;
 use axcenity_procedural::ground_back;
 use axcenity_procedural::paths::PathSettings;
 use axcenity_render::glam::{Vec2, Vec3};
@@ -31,10 +32,14 @@ impl LaidGround {
 /// road laid and what its new shape must keep to, recorded as one step
 /// once it's let go (or undone, when it can't be built).
 pub(super) struct RoadDrag {
-    point: InstanceId,
+    pub(super) point: InstanceId,
     before: World,
     laid: LaidGround,
     check: Option<super::road_reshape::ReshapeCheck>,
+    /// How high the point stood over the ground under it when pressed,
+    /// when it was raised (or lowered) off it: dragged, it stays that high
+    /// over the ground it's dragged over rather than dropping onto it.
+    raise: Option<f32>,
 }
 
 impl EditorApp {
@@ -83,10 +88,12 @@ impl EditorApp {
     }
 
     /// Puts back the ground `was` laid where no road lays it now, then lays
-    /// again every road that comes near it. No undo step of its own.
-    pub(super) fn put_ground_back(&mut self, was: &LaidGround) {
+    /// again every road that comes near it. No undo step of its own. True
+    /// when some of it had nothing kept from before its road (one laid
+    /// before the ground was kept) and was smoothed between its banks.
+    pub(super) fn put_ground_back(&mut self, was: &LaidGround) -> bool {
         if was.is_empty() {
-            return;
+            return false;
         }
         let roads: Vec<InstanceId> = self
             .world
@@ -99,6 +106,7 @@ impl EditorApp {
             })
             .collect();
         let now = self.laid_ground(&roads);
+        let mut unkept = false;
         for (terrain, placement) in self.terrains() {
             let Some(data) = self.world.terrain(terrain) else {
                 continue;
@@ -125,6 +133,15 @@ impl EditorApp {
                 if *on != terrain {
                     continue;
                 }
+                // The ground as it was before the road, where it was kept;
+                // else (a road laid before it was) smoothed between its
+                // banks.
+                let back = ground_back::lay_back(&mut data, &placement, line, path, &kept);
+                changed += back.restored + back.foliage;
+                if !back.handled.is_empty() || back.foliage > 0 {
+                    continue;
+                }
+                unkept = true;
                 let paint = [index_of(&path.layer), index_of(&path.shoulder_layer)];
                 changed +=
                     ground_back::smooth_back(&mut data, &placement, line, path, paint, &kept);
@@ -166,6 +183,7 @@ impl EditorApp {
                 .unwrap_or_default();
             self.apply_path_to_terrains(road, &settings, &name);
         }
+        unkept
     }
 
     /// Deletes `id` when it changes roads that shape terrain (a road, its
@@ -188,7 +206,13 @@ impl EditorApp {
             self.output.error(format!("Could not do that: {err}"));
             return true;
         }
-        self.put_ground_back(&was);
+        if self.put_ground_back(&was) {
+            self.output.info(tr_args(
+                "The ground {name} was laid on wasn't kept (it was drawn before the editor kept \
+                 it), so its banks were smoothed into the land round it. Undo puts them back.",
+                &[("name", &name)],
+            ));
+        }
         self.history
             .record_world(&mut self.world, format!("Delete {name}"), before);
         self.forget_selection_outside_tree();
@@ -211,12 +235,109 @@ impl EditorApp {
         }
         let laid = self.laid_ground(&paths);
         let check = super::road_reshape::ReshapeCheck::of(&self.world, paths[0]);
+        let raise = self
+            .point_over_ground(paths[0], point)
+            .filter(|raise| raise.abs() > axcenity_procedural::elevation::ON_GROUND_WITHIN);
         self.road_drag = Some(RoadDrag {
             point,
             before: self.world.clone(),
             laid,
             check,
+            raise,
         });
+    }
+
+    /// How high the road `path`'s `point` stands over the ground under it,
+    /// as its `Automatic` height reads it (`paths::ground_under_points`),
+    /// when its height isn't held on the ground.
+    pub(super) fn point_over_ground(&self, path: InstanceId, point: InstanceId) -> Option<f32> {
+        use axcenity_core::spline::Elevation;
+        use axcenity_procedural::paths;
+        if Elevation::of(&self.world, point) == Elevation::Ground {
+            return None;
+        }
+        let settings = self.world.get(path).and_then(PathSettings::of)?;
+        let spline = paths::spline_of(&self.world, path)?;
+        let y = self.world.get(point)?.property("Position")?.as_vector3()?.y;
+        let ground = paths::ground_under_points(&self.world, &settings, spline)
+            .into_iter()
+            .find(|(id, _)| *id == point)?
+            .1?;
+        Some(y - ground)
+    }
+
+    /// Lifts `point` to about height `y` within a held road drag (its
+    /// height handle dragged), on a whole road Step over the ground under
+    /// it as Page Up's are; a point held on the ground becomes Automatic.
+    /// False when there's no drag for it.
+    pub(super) fn lift_road_point(&mut self, point: InstanceId, y: f32) -> bool {
+        use axcenity_core::spline::Elevation;
+        let Some(drag) = self.road_drag.as_mut().filter(|drag| drag.point == point) else {
+            return false;
+        };
+        // From here on it stays at the height it's lifted to.
+        drag.raise = None;
+        let Some(path) = self.roads_changed_by(point).first().copied() else {
+            return false;
+        };
+        let Some(at) = self
+            .world
+            .get(point)
+            .and_then(|p| p.property("Position"))
+            .and_then(Value::as_vector3)
+        else {
+            return false;
+        };
+        if Elevation::of(&self.world, point) == Elevation::Ground {
+            let _ = self.world.set_property(
+                point,
+                "Elevation",
+                super::point_keys::elevation_value(Elevation::Automatic),
+            );
+        }
+        let Some(over) = self.point_over_ground(path, point) else {
+            return false;
+        };
+        let ground = f64::from(at.y - over);
+        let step = self.road_draw.raise_step.max(0.01);
+        let most = super::road_panel::RAISE_MOST;
+        let raise = ((f64::from(y) - ground) / step).round() * step;
+        let to_y = ground + raise.clamp(-most, most);
+        let to = Vector3::new(at.x, ((to_y * 1000.0).round() / 1000.0) as f32 + 0.0, at.z);
+        let _ = self
+            .world
+            .set_property(point, "Position", Value::Vector3(to));
+        self.viewport.road_reshaping = self
+            .road_drag
+            .as_ref()
+            .and_then(|drag| drag.check.as_ref()?.reshaping(&self.world, point));
+        true
+    }
+
+    /// The up and down handle on the selected road point, or the one being
+    /// dragged, and how high it is over the ground, for the Scene view.
+    pub(super) fn road_lift_handle(&self) -> Option<crate::viewport::road::LiftHandle> {
+        use axcenity_core::ClassName;
+        if self.playing() {
+            return None;
+        }
+        let point = match &self.road_drag {
+            Some(drag) => drag.point,
+            None => self.selected.filter(|&id| {
+                self.world.get(id).map(|i| i.class()) == Some(ClassName::SplinePoint)
+            })?,
+        };
+        let path = self.roads_changed_by(point).first().copied()?;
+        let at = self.world.get(point)?.property("Position")?.as_vector3()?;
+        let over = self
+            .point_over_ground(path, point)
+            .map(|over| (f64::from(over) * 100.0).round() / 100.0)
+            .unwrap_or(0.0);
+        Some(crate::viewport::road::LiftHandle {
+            point,
+            at: Vec3::new(at.x, at.y, at.z),
+            label: crate::viewport::road::raise_text(over),
+        })
     }
 
     /// Moves `point` to `to` within a held road drag. False when there's
@@ -232,6 +353,18 @@ impl EditorApp {
         let _ = self
             .world
             .set_property(point, "Position", Value::Vector3(to));
+        // Raised, it keeps its height over the ground it's dragged over.
+        let raised = self.road_drag.as_ref().and_then(|drag| drag.raise);
+        if let Some(raise) = raised
+            && let Some(path) = self.roads_changed_by(point).first().copied()
+            && let Some(over) = self.point_over_ground(path, point)
+        {
+            let y = to.y - over + raise;
+            let to = Vector3::new(to.x, (y * 1000.0).round() / 1000.0 + 0.0, to.z);
+            let _ = self
+                .world
+                .set_property(point, "Position", Value::Vector3(to));
+        }
         self.viewport.road_reshaping = self
             .road_drag
             .as_ref()

@@ -1,6 +1,0 @@
-category = "feature"
-subsystem = "editor"
-title = "Physics Drop: let selected objects fall and settle in the editor, then keep or discard where they land"
-details = "Select parts or a Model and press Physics Drop in the ribbon's Build group: they fall, tumble and come to rest on the ground and on each other without pressing Play, while everything else stays put. A panel at the bottom of the viewport shows when they've settled; Apply (Enter) keeps where they landed as one undo step, Discard (Escape) puts them back, and Scatter tosses and spins them so a pile spreads out. Nobody's Anchored setting changes."
-features = ["editor.physics-drop"]
-prs = [997]

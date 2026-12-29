@@ -10,19 +10,37 @@
 //! Every name, colour and badge is the developer's own; the defaults are
 //! made up.
 
+pub mod announce;
+pub(crate) mod buses;
+pub mod road_route;
 pub mod route;
+pub(crate) mod service;
 pub(crate) mod signs;
+pub(crate) mod stops;
 pub mod timetable;
 
 use axcenity_core::{ClassName, Color3, EnumItem, InstanceId, Value, World};
 use glam::{DVec3, Vec3};
 
 use crate::paths::{PathSettings, Surface, road_line};
+use road_route::RoadPiece;
 use route::{Gap, RailPiece, Route, StopOn};
 
 /// How far from a railway's track a stop may be put and still be at its
 /// station, units (about 25 m).
 pub const STOP_REACH: f64 = 25.0 / 0.35;
+
+/// Units in `metres`.
+const fn u(metres: f64) -> f64 {
+    metres / 0.35
+}
+
+/// How far past the road's edge a bus stop stands, on the pavement.
+const KERB_OUT: f64 = u(1.0);
+
+/// How much further along the road a stop's other side is put, so the
+/// two buses don't stand side by side.
+const ACROSS_ALONG: f64 = u(20.0);
 
 /// What runs a line.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -157,7 +175,7 @@ pub struct StopInfo {
     pub id: InstanceId,
     /// The name its signs show and its announcements read.
     pub name: String,
-    /// Where it is on the railways, when it's at a station.
+    /// Where it is on the railways (at a station) or, on a bus line, the roads.
     pub on: Option<StopOn>,
 }
 
@@ -209,54 +227,111 @@ fn nearest_along(line: &[DVec3], alongs: &[f64], p: DVec3) -> (f64, f64) {
 /// the station nearest, its middle when the stop is within its platforms,
 /// else the nearest place on the line.
 fn stop_on(
+    world: &World,
     rails: &[(InstanceId, RailPiece, PathSettings)],
     chosen: Option<InstanceId>,
     p: DVec3,
 ) -> Option<(StopOn, String)> {
+    use crate::rail::station::{station_on, stations_on};
+    // A stop's Station may be a Station (its railway, and that station)
+    // or a railway (the station on it nearest the stop).
+    let (chosen_rail, chosen_station) =
+        match chosen.and_then(|c| world.get(c).map(|i| (c, i.class()))) {
+            Some((c, ClassName::Station)) => (station_on(world, c).map(|s| s.railway), Some(c)),
+            Some((c, _)) => (Some(c), None),
+            None => (None, None),
+        };
     let mut best: Option<(f64, StopOn, String)> = None;
-    for (k, (id, piece, path)) in rails.iter().enumerate() {
-        if chosen.is_some_and(|c| c != *id) {
+    for (k, (id, piece, _)) in rails.iter().enumerate() {
+        if chosen_rail.is_some_and(|c| c != *id) {
             continue;
         }
         let alongs = route::alongs_of(&piece.line);
-        let length = alongs.last().copied().unwrap_or(0.0);
         let (mut along, away) = nearest_along(&piece.line, &alongs, p);
         let half_width = piece.middles.iter().fold(0.0f64, |m, x| m.max(x.abs()));
         let away = (away - half_width).max(0.0);
-        if chosen.is_none() && away > STOP_REACH {
+        if chosen_rail.is_none() && away > STOP_REACH {
             continue;
         }
-        let station = crate::rail::platforms::stretch(path, length);
-        let (left, right) = match path.platforms {
-            crate::rail::Platforms::None => (false, false),
-            crate::rail::Platforms::Left => (true, false),
-            crate::rail::Platforms::Right => (false, true),
-            crate::rail::Platforms::Both => (true, true),
+        let stations = stations_on(world, *id);
+        let gap = |s: &crate::rail::station::StationOn| (s.middle() - along).abs();
+        let station = match chosen_station {
+            Some(c) => stations.iter().find(|s| s.id == c),
+            None => stations
+                .iter()
+                .filter(|s| {
+                    chosen_rail.is_some()
+                        || (along >= s.from - STOP_REACH && along <= s.to + STOP_REACH)
+                })
+                .min_by(|a, b| gap(a).total_cmp(&gap(b))),
         };
-        let mut at_station = false;
-        if let Some((from, to)) = station
-            && (chosen.is_some() || (along >= from - STOP_REACH && along <= to + STOP_REACH))
-        {
-            along = (from + to) / 2.0;
-            at_station = true;
+        let (mut left, mut right, mut name) = (false, false, String::new());
+        if let Some(station) = station {
+            along = station.middle();
+            (left, right) = station.sides();
+            name = station.name.clone();
         }
         let on = StopOn {
             railway: k,
             along,
-            left: at_station && left,
-            right: at_station && right,
+            left,
+            right,
             island: false,
-        };
-        let name = if at_station {
-            path.station_name.clone()
-        } else {
-            String::new()
         };
         if best.as_ref().is_none_or(|(b, ..)| away < *b) {
             best = Some((away, on, name));
         }
     }
     best.map(|(_, on, name)| (on, name))
+}
+
+/// What a click at a spot on the railways does for a line's stations
+/// (the Transit panel's step 2).
+#[derive(Clone, Debug, PartialEq)]
+pub enum StationClick {
+    /// It's on a station's platforms: the line calls there.
+    At(crate::rail::station::StationOn),
+    /// A new Station fits there, `along` the railway `railway` (units).
+    New {
+        railway: InstanceId,
+        along: f64,
+        footprint: crate::rail::station::Footprint,
+    },
+    /// No station fits there, why, and where its platforms would have
+    /// gone (for a ghost of it).
+    Blocked {
+        why: crate::rail::station::TooClose,
+        outline: Vec<[DVec3; 4]>,
+    },
+}
+
+/// What a click at `p` (units) does: the station there, else a new one
+/// with platforms `long` units long ([`rail::station::platform_for`] the
+/// line's cars) on the railway nearest within [`STOP_REACH`], or why none
+/// fits. None when no railway is that near.
+pub fn station_click(world: &World, p: DVec3, long: f64) -> Option<StationClick> {
+    use crate::rail::station::{railway_near, station_footprint, stations_on};
+    let (railway, line, along) = railway_near(world, None, p)?;
+    if line.nearest(p).1 > STOP_REACH {
+        return None;
+    }
+    if let Some(station) = stations_on(world, railway)
+        .into_iter()
+        .find(|s| along >= s.from && along <= s.to)
+    {
+        return Some(StationClick::At(station));
+    }
+    Some(match station_footprint(world, railway, along, long) {
+        Ok(footprint) => StationClick::New {
+            railway,
+            along,
+            footprint,
+        },
+        Err(why) => StationClick::Blocked {
+            why,
+            outline: crate::rail::station::refused_outline(world, railway, along, long),
+        },
+    })
 }
 
 /// The route of the TransitLine `line`, its stops' names and places, and
@@ -268,15 +343,7 @@ pub fn line_route(world: &World, line: InstanceId) -> LineRoute {
     };
     let ids = stops_of(world, line);
     if !settings.mode.on_rails() {
-        // Bus lines come with stage L4.
-        for (k, &id) in ids.iter().enumerate() {
-            out.stops.push(StopInfo {
-                id,
-                name: stop_name(world, id, "", k),
-                on: None,
-            });
-        }
-        return out;
+        return bus_route(world, &ids, &settings);
     }
     let rails = railways(world);
     for (k, &id) in ids.iter().enumerate() {
@@ -284,7 +351,7 @@ pub fn line_route(world: &World, line: InstanceId) -> LineRoute {
             Some(Value::Instance(Some(s))) => Some(*s),
             _ => None,
         };
-        let found = stop_on(&rails, chosen, position(world, id));
+        let found = stop_on(world, &rails, chosen, position(world, id));
         let station = found.as_ref().map_or("", |(_, n)| n.as_str());
         let name = stop_name(world, id, station, k);
         if found.is_none() {
@@ -327,6 +394,213 @@ pub fn line_route(world: &World, line: InstanceId) -> LineRoute {
         }),
     }
     out
+}
+
+/// Each of a bus line's stops `ids` that has its other side on the line:
+/// the index of that other side (the stop its `Across` names, or that
+/// names it).
+fn across_of(world: &World, ids: &[InstanceId]) -> Vec<Option<usize>> {
+    let named = |k: usize| match world.get(ids[k]).and_then(|i| i.property("Across")) {
+        Some(Value::Instance(Some(other))) => ids.iter().position(|id| id == other),
+        _ => None,
+    };
+    (0..ids.len())
+        .map(|k| {
+            named(k)
+                .filter(|&j| j != k)
+                .or_else(|| (0..ids.len()).find(|&j| j != k && named(j) == Some(k)))
+        })
+        .collect()
+}
+
+/// A bus line's calls: each stop, or a stop with its other side across
+/// the road (in the order the first of the two comes).
+pub fn bus_calls(world: &World, ids: &[InstanceId]) -> Vec<Vec<usize>> {
+    let across = across_of(world, ids);
+    let mut taken = vec![false; ids.len()];
+    let mut calls = Vec::new();
+    for k in 0..ids.len() {
+        if taken[k] {
+            continue;
+        }
+        taken[k] = true;
+        let mut call = vec![k];
+        if let Some(j) = across[k].filter(|&j| !taken[j]) {
+            taken[j] = true;
+            call.push(j);
+        }
+        calls.push(call);
+    }
+    calls
+}
+
+/// A bus line's route over the paved roads, with its stops at the kerb.
+fn bus_route(world: &World, ids: &[InstanceId], settings: &LineSettings) -> LineRoute {
+    let mut out = LineRoute::default();
+    let roads = roads(world);
+    let calls = bus_calls(world, ids);
+    // Each stop's name: its own, else (the other side of a stop) its
+    // pair's, else "Stop N" by its call.
+    let mut names = vec![String::new(); ids.len()];
+    for (c, call) in calls.iter().enumerate() {
+        let first = stop_name(world, ids[call[0]], "", c);
+        for &k in call {
+            names[k] = if k == call[0] {
+                first.clone()
+            } else {
+                stop_name(world, ids[k], &first, c)
+            };
+        }
+    }
+    for (k, &id) in ids.iter().enumerate() {
+        let name = names[k].clone();
+        let found = stop_on_road(&roads, position(world, id));
+        if found.is_none() {
+            out.problems.push(Problem {
+                stop: Some(id),
+                text: format!(
+                    "{name} isn't by a road: put it at the kerb of a paved road, within {:.0} m of it.",
+                    STOP_REACH * 0.35
+                ),
+            });
+        }
+        out.stops.push(StopInfo {
+            id,
+            name,
+            on: found,
+        });
+    }
+    if calls.len() < 2 {
+        out.problems.push(Problem {
+            stop: None,
+            text: "A line needs at least two stops: click by roads in the order it calls at them."
+                .to_owned(),
+        });
+        return out;
+    }
+    if out.stops.iter().any(|s| s.on.is_none()) {
+        return out;
+    }
+    let pieces: Vec<RoadPiece> = roads.iter().map(|(_, piece)| piece.clone()).collect();
+    let on: Vec<StopOn> = out.stops.iter().filter_map(|s| s.on).collect();
+    match road_route::build(&pieces, &on, &calls, settings.looped) {
+        Ok(route) => out.route = Some(route),
+        Err(Gap::TooFewStops) => {}
+        Err(Gap::NotJoined { from, to }) => out.problems.push(Problem {
+            stop: Some(out.stops[to].id),
+            text: format!(
+                "No road joins {} to {}: draw one between them, its end meeting the other road.",
+                out.stops[from].name, out.stops[to].name
+            ),
+        }),
+    }
+    out
+}
+
+/// The paved roads in `world` a bus can run on (TerrainPaths of asphalt,
+/// concrete or setts), as a route reads them.
+pub fn roads(world: &World) -> Vec<(InstanceId, RoadPiece)> {
+    world
+        .all_below(world.workspace(), |class| class == ClassName::TerrainPath)
+        .into_iter()
+        .filter_map(|id| {
+            let path = world.get(id).and_then(PathSettings::of)?;
+            if !matches!(
+                path.surface,
+                Surface::Asphalt | Surface::Concrete | Surface::Cobblestone
+            ) {
+                return None;
+            }
+            let line: Vec<DVec3> = road_line(world, id, crate::roads::SPACING)?
+                .into_iter()
+                .map(Vec3::as_dvec3)
+                .collect();
+            if line.len() < 2 {
+                return None;
+            }
+            let half_width = f64::from(path.width) / 2.0;
+            let lanes = f64::from(path.lanes_each_way.max(1));
+            // The kerb lane's middle: the outermost lane the way it goes.
+            let lane = half_width - half_width / lanes / 2.0;
+            Some((
+                id,
+                RoadPiece {
+                    line,
+                    half_width,
+                    lane,
+                },
+            ))
+        })
+        .collect()
+}
+
+/// Where a bus stop at `p` is on the roads: the nearest within
+/// [`STOP_REACH`] of a road's edge, and which side of it (`right` or
+/// `left`, seen going forward along the road; neither on its middle).
+fn stop_on_road(roads: &[(InstanceId, RoadPiece)], p: DVec3) -> Option<StopOn> {
+    let mut best: Option<(f64, StopOn)> = None;
+    for (k, (_, piece)) in roads.iter().enumerate() {
+        let alongs = route::alongs_of(&piece.line);
+        let Some((along, from_middle, on_road)) = road_route::nearest(&piece.line, &alongs, p)
+        else {
+            continue;
+        };
+        let away = (from_middle - piece.half_width).max(0.0);
+        if away > STOP_REACH || best.as_ref().is_some_and(|(b, _)| away >= *b) {
+            continue;
+        }
+        // Which side of the road it's on, seen going forward along it: a
+        // bus keeping right calls at the right side going forward.
+        let end = alongs.last().copied().unwrap_or(0.0);
+        let ahead = route::point_at(&piece.line, &alongs, (along + 1.0).min(end));
+        let behind = route::point_at(&piece.line, &alongs, (along - 1.0).max(0.0));
+        let way = DVec3::new(ahead.x - behind.x, 0.0, ahead.z - behind.z);
+        let right = DVec3::new(-way.z, 0.0, way.x);
+        let side = DVec3::new(p.x - on_road.x, 0.0, p.z - on_road.z).dot(right);
+        let beside = from_middle > u(0.5);
+        let on = StopOn {
+            railway: k,
+            along,
+            left: beside && side < 0.0,
+            right: beside && side > 0.0,
+            island: false,
+        };
+        best = Some((away, on));
+    }
+    best.map(|(_, on)| on)
+}
+
+/// Where a bus stop clicked at `p` goes, beside the road nearest it
+/// (within [`STOP_REACH`] of its edge): on the pavement on the side
+/// clicked, and its other side's spot across the road, a little further
+/// along the way buses calling at the first go (the roads' own ends
+/// permitting).
+pub fn kerb_spots(world: &World, p: DVec3) -> Option<(DVec3, DVec3)> {
+    let roads = roads(world);
+    let on = stop_on_road(&roads, p)?;
+    let piece = &roads[on.railway].1;
+    let alongs = route::alongs_of(&piece.line);
+    let end = alongs.last().copied().unwrap_or(0.0);
+    let spot = |along: f64, right: bool| {
+        let at = route::point_at(&piece.line, &alongs, along);
+        let ahead = route::point_at(&piece.line, &alongs, (along + 1.0).min(end));
+        let behind = route::point_at(&piece.line, &alongs, (along - 1.0).max(0.0));
+        let way = DVec3::new(ahead.x - behind.x, 0.0, ahead.z - behind.z).normalize_or_zero();
+        let side = DVec3::new(-way.z, 0.0, way.x) * if right { 1.0 } else { -1.0 };
+        at + side * (piece.half_width + KERB_OUT)
+    };
+    // Clicked on the road's middle: the right side going forward.
+    let right = on.right || !on.left;
+    let here = spot(on.along, right);
+    // A bus at the right side goes forward; its other side is further
+    // forward, on the left.
+    let ahead = if right { ACROSS_ALONG } else { -ACROSS_ALONG };
+    let mut along = on.along + ahead;
+    if !(0.0..=end).contains(&along) {
+        along = on.along - ahead;
+    }
+    let there = spot(along.clamp(0.0, end), !right);
+    Some((here, there))
 }
 
 /// A stop's name: its own StopName, else its station's, else "Stop N".

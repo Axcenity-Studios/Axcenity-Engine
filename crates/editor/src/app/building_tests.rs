@@ -42,6 +42,33 @@ fn an_inserted_building_stands_in_front_of_the_camera_and_bakes_into_a_model() {
 }
 
 #[test]
+fn quick_building_steps_the_camera_back_to_see_the_whole_building() {
+    use axcenity_render::glam::Vec3;
+    let mut app = EditorApp::new(None);
+    // Close over the ground, where the building lands round the camera.
+    app.viewport
+        .look_at(Vec3::new(0.0, 4.0, 6.0), Vec3::new(0.0, 0.0, 0.0));
+    let building = inserted(&mut app, Insertable::BuildingGenerator, None);
+    let at = app
+        .world
+        .get(building)
+        .unwrap()
+        .property("Position")
+        .cloned();
+    let Some(Value::Vector3(at)) = at else {
+        panic!("{at:?}");
+    };
+    let at = Vec3::new(at.x, at.y, at.z);
+    // Two 10-unit floors and a 6-unit roof on a 24 by 16 foundation.
+    let radius = 0.5 * Vec3::new(24.0, 26.0, 16.0).length();
+    let camera = app.viewport.fly_camera().position;
+    assert!(camera.distance(at) > radius * 1.5, "{camera} {at}");
+    // And it looks at it.
+    let toward = (at - camera).normalize();
+    assert!(app.viewport.fly_camera().forward().dot(toward) > 0.9);
+}
+
+#[test]
 fn a_building_inserted_in_a_selected_spline_uses_its_points_as_corners() {
     let mut app = EditorApp::new(None);
     let spline = inserted(&mut app, Insertable::Spline, None);

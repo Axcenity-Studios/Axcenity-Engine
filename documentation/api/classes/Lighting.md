@@ -70,6 +70,14 @@ Lighting.GroundColor: Color
 
 The color of the ground below the horizon, as the sky and reflections see it.
 
+#### GroundFromWorld
+
+```luau
+Lighting.GroundFromWorld: boolean
+```
+
+If true, the light bounced up off the ground comes from the ground round the camera, what's really drawn there (grass, a road, sand), instead of GroundColor, so a wall in the shade over a lawn is lit as brightly and warmly as the lawn makes it. It changes over a couple of seconds as the camera moves from one ground to another. It needs SkyOcclusion's grid round the camera; without it, or until enough of the ground is known, GroundColor is used. Off for worlds made before it; new projects turn it on.
+
 #### EnvironmentIntensity
 
 ```luau

@@ -138,8 +138,15 @@ impl Obstacle {
     /// it. Measured along the box's own sides as they lie seen from above
     /// (exact for an upright or turned box, near enough for a tilted one).
     pub fn distance_from_above(&self, at: Vec2) -> f32 {
+        self.edge_from_above(at).max(0.0)
+    }
+
+    /// How far world `at` (X, Z) is from the edge of the box seen from
+    /// above, as [`distance_from_above`](Self::distance_from_above) but
+    /// below 0 under it: minus how far in from its nearest side.
+    pub fn edge_from_above(&self, at: Vec2) -> f32 {
         let offset = at - Vec2::new(self.center.x, self.center.z);
-        let mut outside = Vec2::ZERO;
+        let mut gaps = Vec2::splat(f32::NEG_INFINITY);
         // The box's two sides that lie most flat, as seen from above.
         let mut axes = [
             (self.rotation * Vec3::X, self.half.x),
@@ -158,9 +165,10 @@ impl Obstacle {
             let (third, third_half) = (axes[2].0, axes[2].1);
             let reach =
                 half * length + third_half * Vec2::new(third.x, third.z).dot(flat / length).abs();
-            outside[index] = (offset.dot(flat / length).abs() - reach).max(0.0);
+            gaps[index] = offset.dot(flat / length).abs() - reach;
         }
-        outside.length()
+        // Out past its sides, or in from the nearest.
+        gaps.max(Vec2::ZERO).length() + gaps.max_element().min(0.0)
     }
 
     /// Its bottom (world Y): the lowest of its corners.
@@ -186,7 +194,7 @@ impl Obstacle {
 /// moves (kinematic), so they read as anchored and colliding, but a
 /// character walks about: kept off like a wall, the ground cover round it
 /// was made again every frame it moved.
-fn in_a_character(world: &World, part: InstanceId) -> bool {
+pub(crate) fn in_a_character(world: &World, part: InstanceId) -> bool {
     let mut at = world.get(part).and_then(|instance| instance.parent());
     while let Some(id) = at {
         let Some(instance) = world.get(id) else {

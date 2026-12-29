@@ -87,3 +87,15 @@ fn pytorch_is_picked_for_the_graphics_card() {
     assert!(none[0].as_deref().unwrap().ends_with("/cpu"));
     assert_eq!(install::torch_indexes(install::Gpu::Apple), [None]);
 }
+
+#[test]
+fn where_qwen3_runs_is_kept_and_shares_the_card_by_default() {
+    let root = std::env::temp_dir().join(format!("axcenity-voice-runs-{}", std::process::id()));
+    let layout = Layout::new(&root);
+    assert_eq!(layout.runs_on(), RunsOn::CardShared);
+    assert!(RunsOn::CardShared.card_share() < 1.0);
+    layout.set_runs_on(RunsOn::Processor).unwrap();
+    assert_eq!(layout.runs_on(), RunsOn::Processor);
+    assert_eq!(RunsOn::CardFull.card_share(), 1.0);
+    let _ = std::fs::remove_dir_all(&root);
+}

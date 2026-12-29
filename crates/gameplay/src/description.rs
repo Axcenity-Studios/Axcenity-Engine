@@ -307,16 +307,27 @@ pub fn apply_description(
     axcenity_anim::set_identity_key(world, body, body_key);
     set_marker(world, body, &resolved.body);
 
-    // Body sliders. One at 1 changes nothing, so it isn't written unless
-    // it has to undo an earlier value; one this base doesn't drive (left
-    // by another base model) goes back to 1.
+    // Body sliders, and the lids' placement. One at its rest (1 for a
+    // body slider, 0 for a lid) changes nothing, so it isn't written
+    // unless it has to undo an earlier value; one this base doesn't drive
+    // (left by another base model) goes back to its rest.
+    let rest = |name: &str| {
+        if axcenity_anim::LID_ATTRIBUTES.contains(&name) {
+            0.0
+        } else {
+            1.0
+        }
+    };
     let mut sliders = resolved.attributes.clone();
-    for name in axcenity_anim::BODY_SLIDERS {
+    for name in axcenity_anim::BODY_SLIDERS
+        .into_iter()
+        .chain(axcenity_anim::LID_ATTRIBUTES)
+    {
         let set = world
             .get(body)
             .is_some_and(|instance| instance.attribute(name).is_some());
         if set {
-            sliders.entry(name.to_owned()).or_insert(1.0);
+            sliders.entry(name.to_owned()).or_insert(rest(name) as f32);
         }
     }
     for (name, value) in &sliders {
@@ -325,7 +336,7 @@ pub fn apply_description(
             .and_then(|instance| instance.attribute(name))
             .and_then(Value::as_number);
         let value = f64::from(*value);
-        let neutral = (value - 1.0).abs() < 1e-6;
+        let neutral = (value - rest(name)).abs() < 1e-6;
         match now {
             Some(now) if (now - value).abs() < 1e-6 => {}
             None if neutral => {}
@@ -435,6 +446,7 @@ pub fn apply_description(
         if wears_cloth(part) {
             give_cloth(world, instance);
         }
+        set_wearing_order(world, instance, part);
         parts.push(instance);
     }
     for (leftover, _) in worn {
@@ -671,6 +683,25 @@ fn give_cloth(world: &mut World, garment: InstanceId) {
     if !has && let Ok(cloth) = world.create(ClassName::ClothSimulation) {
         let _ = world.set_name(cloth, "Cloth");
         let _ = world.set_parent(cloth, Some(garment));
+    }
+}
+
+/// Writes how far out `part` is worn on its MeshPart `instance` (its
+/// layer, then its slot: `anim`'s [`WEARING_ORDER`]), so its cloth is kept
+/// outside the garments worn under it; takes it off what isn't a garment.
+///
+/// [`WEARING_ORDER`]: axcenity_anim::garment_layers::WEARING_ORDER
+fn set_wearing_order(world: &mut World, instance: InstanceId, part: &ResolvedPart) {
+    use axcenity_anim::garment_layers::WEARING_ORDER;
+    let wanted = part
+        .wearing
+        .map(|(layer, slot)| Value::Number(f64::from(layer) * 10.0 + f64::from(slot)));
+    let held = world
+        .get(instance)
+        .and_then(|held| held.attribute(WEARING_ORDER))
+        .cloned();
+    if held != wanted {
+        let _ = world.set_attribute(instance, WEARING_ORDER, wanted);
     }
 }
 

@@ -2487,6 +2487,9 @@ pub fn class_icon(class: ClassName) -> &'static str {
         ClassName::SignalCabinet => icons::CIRCUITRY,
         ClassName::WorkZoneDevice => icons::TRAFFIC_CONE,
         ClassName::Train => icons::TRAIN,
+        ClassName::Station => icons::SIGNPOST,
+        ClassName::Ferry => icons::BOAT,
+        ClassName::FerrySlip => icons::ANCHOR,
         ClassName::TransitLine => icons::TRAIN_SIMPLE,
         ClassName::TransitStop => icons::MAP_PIN,
         ClassName::StreetFixture => icons::LIGHTNING,
@@ -2505,6 +2508,8 @@ pub fn class_icon(class: ClassName) -> &'static str {
         ClassName::PlanSkylight => icons::SUN,
         ClassName::PlanChimney => icons::FACTORY,
         ClassName::PlanFixture => icons::PLUG,
+        ClassName::PlanCeilingLight => icons::LIGHTBULB,
+        ClassName::PlanBay => icons::FRAME_CORNERS,
         ClassName::PlanGutter => icons::DROP_HALF_BOTTOM,
         ClassName::PlanDownspout => icons::DROP,
         ClassName::PlanPorch => icons::HOUSE_SIMPLE,
@@ -2662,6 +2667,9 @@ pub fn class_color(class: ClassName, visuals: &egui::Visuals) -> Color32 {
         | ClassName::SignalCabinet
         | ClassName::WorkZoneDevice
         | ClassName::Train
+        | ClassName::Station
+        | ClassName::Ferry
+        | ClassName::FerrySlip
         | ClassName::TransitLine
         | ClassName::TransitStop
         | ClassName::StreetFixture
@@ -2680,6 +2688,8 @@ pub fn class_color(class: ClassName, visuals: &egui::Visuals) -> Color32 {
         | ClassName::PlanSkylight
         | ClassName::PlanChimney
         | ClassName::PlanFixture
+        | ClassName::PlanCeilingLight
+        | ClassName::PlanBay
         | ClassName::PlanGutter
         | ClassName::PlanDownspout
         | ClassName::PlanPorch

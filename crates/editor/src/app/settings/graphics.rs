@@ -1445,11 +1445,21 @@ fn ray_tracing_section(
                     ))
                     .changed()
                 {
-                    settings.ray_tracing = on.then_some(true);
+                    let kept = ui.data(|data| data.get_temp(gi_before_off_id()));
+                    let before = set_hardware_ray_tracing(settings, on, kept);
+                    ui.data_mut(|data| match before {
+                        Some(gi) => {
+                            data.insert_temp(gi_before_off_id(), gi);
+                        }
+                        None => {
+                            data.remove::<RayTracedGlobalIllumination>(gi_before_off_id());
+                        }
+                    });
                 }
             },
         );
     });
+    software_gi_notes(ui, settings, capabilities);
 
     if restart_needed {
         ui.add_space(space::XS);
@@ -1591,6 +1601,129 @@ fn ray_tracing_section(
         *settings = settings.without_ray_traced_effects();
     }
     restart
+}
+
+/// Where the Ray tracing section keeps the GI level that turning Hardware
+/// ray tracing off switched to baked probes, for Keep software GI.
+fn gi_before_off_id() -> egui::Id {
+    egui::Id::new("graphics gi before hardware ray tracing off")
+}
+
+/// Ticks or unticks Hardware ray tracing. Unticking it also switches ray
+/// traced GI to probes: without hardware ray tracing GI's rays are traced
+/// in software, every frame, and someone turning ray tracing off expects
+/// it all off (Paul, 2026-12-29: about 40 fps "without ray tracing", with
+/// GI left at High). Returns the GI level it switched from, to offer it
+/// back. Ticking it again puts back `kept`, a level an earlier untick
+/// switched from, if GI is still off.
+pub(super) fn set_hardware_ray_tracing(
+    settings: &mut GraphicsSettings,
+    on: bool,
+    kept: Option<RayTracedGlobalIllumination>,
+) -> Option<RayTracedGlobalIllumination> {
+    settings.ray_tracing = on.then_some(true);
+    let gi = settings.ray_traced_global_illumination();
+    if on {
+        if gi == RayTracedGlobalIllumination::Off
+            && let Some(kept) = kept
+        {
+            settings.ray_traced_global_illumination = Some(kept);
+        }
+        return None;
+    }
+    if gi == RayTracedGlobalIllumination::Off {
+        return kept;
+    }
+    settings.ray_traced_global_illumination = Some(RayTracedGlobalIllumination::Off);
+    Some(gi)
+}
+
+/// Whether ray traced GI is set to be traced in software: on, with Hardware
+/// ray tracing off (or a GPU that can't), on a GPU that runs compute
+/// shaders. It may still be traced with the hardware until a restart.
+pub(super) fn gi_traced_in_software(
+    settings: &GraphicsSettings,
+    capabilities: &Capabilities,
+) -> bool {
+    settings.ray_traced_global_illumination() != RayTracedGlobalIllumination::Off
+        && (!settings.ray_tracing() || !axcenity_render::adapters::adapter_can_ray_trace())
+        && capabilities.compute_shaders
+}
+
+/// Under Hardware ray tracing: that unticking it switched GI to probes, with
+/// Keep software GI, or that GI is still traced in software, with Use probes.
+fn software_gi_notes(
+    ui: &mut egui::Ui,
+    settings: &mut GraphicsSettings,
+    capabilities: &Capabilities,
+) {
+    let palette = theme::palette(ui.ctx());
+    let switched: Option<RayTracedGlobalIllumination> =
+        ui.data(|data| data.get_temp(gi_before_off_id()));
+    let note = |ui: &mut egui::Ui, text: String, color| {
+        ui.add(
+            egui::Label::new(
+                egui::RichText::new(text)
+                    .size(type_scale::SMALL)
+                    .color(color),
+            )
+            .wrap(),
+        );
+    };
+    if let Some(gi) = switched.filter(|_| {
+        !settings.ray_tracing()
+            && settings.ray_traced_global_illumination() == RayTracedGlobalIllumination::Off
+    }) {
+        ui.add_space(space::XS);
+        responsive::toolbar(ui, |ui| {
+            note(
+                ui,
+                tr(
+                    "Ray traced GI was switched to probes too: without hardware ray tracing it \
+                    is traced in software, which costs GPU time every frame.",
+                )
+                .to_owned(),
+                palette.text_secondary,
+            );
+            if ui
+                .button(tr("Keep software GI"))
+                .tip(tr_args(
+                    "Puts ray traced GI back to {quality}, traced in software.",
+                    &[("quality", &tr(gi.label()))],
+                ))
+                .clicked()
+            {
+                settings.ray_traced_global_illumination = Some(gi);
+                ui.data_mut(|data| data.remove::<RayTracedGlobalIllumination>(gi_before_off_id()));
+            }
+        });
+    } else if gi_traced_in_software(settings, capabilities) {
+        ui.add_space(space::XS);
+        responsive::toolbar(ui, |ui| {
+            pill(ui, tr("Software GI on"), palette.warning);
+            note(
+                ui,
+                tr_args(
+                    "Ray traced GI {quality} is still on: without hardware ray tracing it is \
+                     traced in software, which costs GPU time every frame.",
+                    &[(
+                        "quality",
+                        &tr(settings.ray_traced_global_illumination().label()),
+                    )],
+                ),
+                palette.warning,
+            );
+            if ui
+                .button(tr("Use probes"))
+                .tip(tr(
+                    "Turns ray traced GI off: light probes keep their bakes.",
+                ))
+                .clicked()
+            {
+                settings.ray_traced_global_illumination = Some(RayTracedGlobalIllumination::Off);
+            }
+        });
+    }
 }
 
 /// Whether the GPU must be opened again for Hardware ray tracing to be as

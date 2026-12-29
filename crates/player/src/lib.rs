@@ -1093,6 +1093,8 @@ struct App {
     stylesheets: Vec<axcenity_ui::Stylesheet>,
     /// Audio output and handles, created only when a script first plays a sound.
     audio: GameAudio,
+    /// The words of what's heard, shown at the bottom of the screen.
+    captions: axcenity_core::sound::captions::Captions,
     /// Mouse look, in pixels, for the character camera. Right and down are positive.
     look_dx: f32,
     look_dy: f32,
@@ -1350,6 +1352,7 @@ impl App {
             },
             stylesheets,
             audio: GameAudio::default(),
+            captions: Default::default(),
             particles: axcenity_scene::Particles::new(),
             terrain: game_terrain_cache(),
             region_waits: Vec::new(),
@@ -2632,6 +2635,8 @@ mod fit_gate_tests;
 #[cfg(test)]
 mod garment_checks;
 #[cfg(test)]
+mod see_through;
+#[cfg(test)]
 mod handle_tests;
 #[cfg(test)]
 mod live_identity_bench_tests;
@@ -2695,9 +2700,13 @@ mod road_tests;
 #[cfg(test)]
 mod seat_tests;
 #[cfg(test)]
+mod ferry_tests;
+#[cfg(test)]
 mod spawn_tests;
 #[cfg(test)]
 mod spline_tests;
+#[cfg(test)]
+mod bus_tests;
 #[cfg(test)]
 mod train_tests;
 #[cfg(test)]

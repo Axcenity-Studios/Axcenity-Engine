@@ -362,6 +362,11 @@ const ON_BARE_WALL: f32 = 0.04;
 /// The built-in brick colour, for brick heads on a wall that isn't brick.
 const BRICK_RED: Color3 = Color3::new(0.56, 0.3, 0.24);
 
+/// Whether the wall at `index` is brick or stone outside.
+pub(crate) fn masonry(plan: &Plan, index: usize) -> bool {
+    outside(plan, index).kind != Kind::Other
+}
+
 fn outside(plan: &Plan, index: usize) -> Outside {
     let wall = &plan.walls[index];
     let finish = wall_sides::outside_finish(plan, index).map(|side| side.finish);
@@ -493,7 +498,7 @@ fn crown_tall(from: f32, to: f32, pediment: bool) -> f32 {
 /// Where an opening's head starts: over its frame, or a door's casing.
 fn head_foot(opening: &Opening, hole: &Hole) -> (f32, f32, f32) {
     let past = if opening.kind == OpeningKind::Door {
-        CASING_REACH
+        super::casing_reach(opening)
     } else {
         0.0
     };

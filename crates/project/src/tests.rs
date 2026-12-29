@@ -414,6 +414,21 @@ fn a_project_from_the_arena_sample_gets_its_files_and_the_default_character() {
     fs::remove_dir_all(parent).unwrap();
 }
 
+/// A sample whose world keeps looks (the combat sample's two fighters'
+/// T-shirts) gets their clothes from the engine's library too, though the
+/// default character doesn't wear them.
+#[test]
+fn a_project_from_a_sample_gets_what_the_looks_in_its_world_wear() {
+    let parent = temp_folder("from-sample-looks");
+    let sample = axcenity_samples::project("combat");
+    let combat = crate::create_project_from_sample(&parent, "My Fight", &sample).unwrap();
+    let shirt = combat.join("assets/characters/human/wardrobe/male-casualsuit06-tshirt");
+    assert!(shirt.join("MaleCasualsuit06Tshirt.item.json").is_file());
+    let project = load(&combat).unwrap();
+    assert!(project.problems.is_empty(), "{:?}", project.problems);
+    fs::remove_dir_all(parent).unwrap();
+}
+
 /// Every template starts with the game menu kit's files and no others.
 #[test]
 fn every_template_starts_with_only_the_game_menu_kit() {

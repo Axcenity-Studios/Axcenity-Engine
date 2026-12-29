@@ -253,6 +253,9 @@ fn trousers(assets: &Assets, bend: f32) -> crate::garment_cloth::Worn {
         }],
         skin: None,
         tie: 1.0,
+        shape: None,
+        on: InstanceId::from_bits(2),
+        order: None,
     }
 }
 
@@ -412,6 +415,9 @@ fn worn_on_body(
         body: capsules,
         skin: Some(skin),
         tie: 1.0,
+        shape: None,
+        on: InstanceId::from_bits(2),
+        order: None,
     }
 }
 
@@ -1042,4 +1048,163 @@ fn a_bent_back_pulls_the_shirts_folds_flat() {
             "{what}: {with}° with the shape, {without}° without"
         );
     }
+}
+
+/// `path` worn on the human base at rest, both shaped by the body sliders
+/// `shape` (as the Animator shapes a body and the clothes it wears), with
+/// the body's capsules and skin.
+fn worn_shaped(assets: &Assets, path: &str, shape: crate::BodyShape) -> crate::garment_cloth::Worn {
+    let shaped = |model: &axcenity_assets::Model| {
+        let rig = model.rig.clone().expect("a skeleton");
+        let mut pose = rig.rest_pose();
+        let scales = shape.apply(&rig, &mut pose);
+        (model.pose_shaped(&pose, &scales).expect("posed"), pose)
+    };
+    let mut worn = worn_on_body(assets, path, &|rig| rig.rest_pose());
+    let (posed, _) = shaped(&worn.model);
+    worn.posed = std::sync::Arc::new(posed);
+    let skin = worn.skin.as_mut().expect("a skin");
+    let (body_posed, body_pose) = shaped(&skin.model);
+    skin.posed = std::sync::Arc::new(body_posed);
+    let rig = skin.model.rig.clone().expect("a skeleton");
+    let places: Vec<Vec3> = rig
+        .world(&body_pose)
+        .iter()
+        .map(|m| m.w_axis.truncate())
+        .collect();
+    worn.body = crate::body_capsules::BodyCapsules::of(&skin.model)
+        .expect("capsules")
+        .place(&places, glam::Mat4::IDENTITY);
+    worn.shape = Some(shape);
+    worn
+}
+
+/// On a body its sliders make short (`BodyHeight` 0.82, `LegLength`
+/// 0.85: the thighs and shins 0.7 as long), trousers standing at rest stay
+/// where their skinning puts them. Measured at the file's own rest, the
+/// whole of each leg read as squeezed by a third, the ties smoothed it and
+/// pulled it into the hips and thighs, and the skin showed through in
+/// holes a hand wide (Paul, 2026-12-29).
+#[test]
+fn trousers_on_short_legs_stay_off_the_skin() {
+    let assets = assets();
+    const WOOL: &str = "assets/characters/human/wardrobe/pants_wool/PantsWool.glb";
+    let short = crate::BodyShape::from_values(|name| match name {
+        "BodyHeight" => Some(0.82),
+        "LegLength" => Some(0.85),
+        _ => None,
+    });
+    let moved = |worn: &crate::garment_cloth::Worn| {
+        let mut sim = crate::garment_cloth::Sim::new(worn).expect("simulated");
+        sim.tie(worn);
+        let mut moved: Vec<f32> = sim
+            .targets(worn)
+            .iter()
+            .zip(sim.skinned(worn))
+            .map(|(t, s)| t.distance(s))
+            .collect();
+        moved.sort_by(f32::total_cmp);
+        moved[moved.len() * 99 / 100]
+    };
+    let shaped = worn_shaped(&assets, WOOL, short);
+    let most = moved(&shaped);
+    assert!(
+        most < 0.001,
+        "99% of corners within {most} m of their skinning"
+    );
+    // Measured on the unshaped body, as before, they were pulled far in.
+    let mut unshaped = shaped;
+    unshaped.shape = None;
+    let was = moved(&unshaped);
+    assert!(was > 0.01, "measured at the file's rest: {was} m");
+}
+
+const TSHIRT: &str =
+    "assets/characters/human/wardrobe/male-casualsuit06-tshirt/MaleCasualsuit06Tshirt.glb";
+
+/// A T-shirt over jeans on the human base, walking for two seconds at 60
+/// updates a second, stepped as the Animator steps a character's
+/// garments, with or without their wearing order. Returns, over the last
+/// second and a half: the most T-shirt corners inside the jeans' cloth
+/// (by more than a millimetre) in an update, how deep the deepest lies
+/// (metres), how many corners are kept out, and the mean time of a step
+/// (milliseconds).
+fn walk_layered(assets: &Assets, ordered: bool) -> (usize, f32, usize, f64) {
+    let bytes = std::fs::read(
+        Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../assets/characters/human/HumanoidAnimations.glb"),
+    )
+    .unwrap();
+    let takes = axcenity_assets::load_takes(&bytes, axcenity_assets::ModelFormat::Gltf).unwrap();
+    let walk = takes.iter().find(|t| t.name == "Walk").expect("the walk");
+    let mut world = World::new();
+    let body = world.create(ClassName::MeshPart).unwrap();
+    let shirt = world.create(ClassName::MeshPart).unwrap();
+    let jeans = world.create(ClassName::MeshPart).unwrap();
+    let mut garments = crate::garment_cloth::Garments::default();
+    let (mut most, mut deepest, mut kept, mut spent) = (0, 0.0f32, 0, 0.0);
+    const FRAMES: usize = 120;
+    for frame in 0..FRAMES {
+        let time = frame as f32 / 60.0;
+        let pose = |rig: &axcenity_assets::Rig| {
+            let mut pose = rig.rest_pose();
+            walk.sample(time % walk.duration, &walk.bind(rig), rig, &mut pose);
+            pose
+        };
+        let mut worn = Vec::new();
+        for (path, garment, order) in [(TSHIRT, shirt, 13.0), (JEANS, jeans, 12.0)] {
+            let mut on = worn_on_body(assets, path, &pose);
+            on.garment = garment;
+            on.on = body;
+            on.order = ordered.then_some(order);
+            worn.push(on);
+        }
+        let start = std::time::Instant::now();
+        garments.step(&mut world, worn, 1.0 / 60.0);
+        if frame < 30 {
+            continue;
+        }
+        spent += start.elapsed().as_secs_f64() * 1000.0;
+        let under = garments.sim(jeans).expect("the jeans").layer();
+        let over = garments.sim(shirt).expect("the T-shirt");
+        let inside = crate::garment_layers::inside(&over.x, &[&under], 0.03);
+        most = most.max(inside.iter().filter(|&&d| d > 0.001).count());
+        deepest = inside.iter().copied().fold(deepest, f32::max);
+        kept = over.kept_out();
+    }
+    (most, deepest, kept, spent / (FRAMES - 30) as f64)
+}
+
+/// A T-shirt worn over jeans stays outside the jeans' cloth as the body
+/// walks. Each garment's cloth moved on its own, and the jeans' waist
+/// came through the T-shirt's back hem in every stride (Paul, 2026-12-29).
+#[test]
+fn a_top_stays_outside_the_trousers_under_it() {
+    let assets = assets();
+    let (most, deepest, kept, _) = walk_layered(&assets, true);
+    let (was, was_deepest, _, _) = walk_layered(&assets, false);
+    eprintln!(
+        "T-shirt corners inside the jeans: {most} (deepest {deepest} m, {kept} kept out), unordered {was} ({was_deepest} m)"
+    );
+    // Measured 88 corners inside, as deep as 3 cm, without the order; 16,
+    // at most 9 mm deep, with it (where the T-shirt's file sits inside
+    // the jeans at the hips).
+    assert!(
+        was >= 60,
+        "without a wearing order the jeans come through: {was}"
+    );
+    assert!(kept > 300, "corners near the jeans are kept out: {kept}");
+    assert!(most <= 25, "{most} corners inside the jeans");
+    assert!(deepest < 0.015, "{deepest} m inside the jeans");
+}
+
+/// The time a step of a T-shirt over jeans takes, with and without
+/// keeping one outside the other.
+#[test]
+#[ignore]
+fn layered_cloth_cost() {
+    let assets = assets();
+    let (_, _, _, before) = walk_layered(&assets, false);
+    let (_, _, _, after) = walk_layered(&assets, true);
+    eprintln!("a step of both garments: {before:.3} ms on their own, {after:.3} ms kept apart");
 }

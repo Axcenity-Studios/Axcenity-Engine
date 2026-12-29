@@ -11,6 +11,16 @@
 //! View > Panels > Tool Menus. Docked, its tab shows the same rows; closing
 //! the tab puts it back over the Scene view.
 //!
+//! While Properties shows, the menu isn't over the Scene view at all: its
+//! rows are at the top of Properties, with the selection's own properties
+//! under them, and go when the tool is put down (coordinator 2026-12-29:
+//! one rule for every mode, tools in the bar at the bottom, their options
+//! in Properties; [`EditorApp::tool_options_section`]). A menu docked as
+//! its own tab stays there, and with Properties hidden it floats as
+//! before. A tool with a panel of its own (Roads, Transit, Terrain) moves
+//! to the same place by being added to [`TOOL_OPTIONS`] and noting in
+//! `tool_menus_wanted` each frame it's in use, with its tab left closed.
+//!
 //! A new menu over the Scene view goes through [`EditorApp::tool_menu`];
 //! `tool_panel_tests.rs` fails on an `egui::Area` or `egui::Window` that
 //! doesn't.
@@ -21,6 +31,21 @@ use axcenity_locale::tr;
 
 use super::*;
 use crate::widgets::Tip;
+
+/// The tools whose options can show at the top of Properties: every tool
+/// menu, the Draw Road tool's Roads panel, the Transit panel while a
+/// line is edited, and the Terrain Studio.
+pub(super) const TOOL_OPTIONS: &[Pane] = &[
+    Pane::ToolOptions,
+    Pane::Sketch,
+    Pane::FloorPlan,
+    Pane::PhysicsDrop,
+    Pane::Section,
+    Pane::LaneLines,
+    Pane::Roads,
+    Pane::Lines,
+    Pane::Terrain,
+];
 
 /// The narrowest a menu can be made, in points.
 pub(super) const MIN_WIDTH: f32 = 220.0;
@@ -75,7 +100,10 @@ impl EditorApp {
         if last.is_none_or(|last| last + 1 < pass) {
             self.layout.menu_place_mut(pane).closed = false;
         }
-        if self.layout.is_open(pane) || self.layout.menu_place(pane).closed {
+        if self.layout.is_open(pane)
+            || self.layout.menu_place(pane).closed
+            || self.options_in_properties(ctx, pane)
+        {
             return None;
         }
         let area = super::viewport_bar::below_bar(scene, self.viewport_bar);
@@ -250,6 +278,105 @@ impl EditorApp {
             .data_mut(|d| d.insert_temp(id.with("header height"), used.height().max(18.0)));
         ui.allocate_rect(used, egui::Sense::hover());
         handle
+    }
+
+    /// Whether `pane`'s rows go at the top of Properties: Properties was
+    /// drawn this frame or the one before, and `pane` isn't a tab of its
+    /// own (where someone docked it, it stays).
+    pub(super) fn options_in_properties(&self, ctx: &egui::Context, pane: Pane) -> bool {
+        self.properties_drawn + 1 >= ctx.cumulative_pass_nr()
+            && self.properties_drawn > 0
+            && !self.layout.is_open(pane)
+            && TOOL_OPTIONS.contains(&pane)
+    }
+
+    /// The tool whose options Properties shows now: the one wanted last,
+    /// this frame or the one before.
+    pub(super) fn tool_options_now(&self, ctx: &egui::Context) -> Option<Pane> {
+        let pass = ctx.cumulative_pass_nr();
+        TOOL_OPTIONS
+            .iter()
+            .copied()
+            .filter_map(|pane| Some((pane, *self.tool_menus_wanted.get(&pane)?)))
+            .filter(|&(pane, at)| at + 1 >= pass && !self.layout.is_open(pane))
+            .max_by_key(|&(_, at)| at)
+            .map(|(pane, _)| pane)
+    }
+
+    /// The top of Properties while a tool is in use: its options in a
+    /// framed section (at most most of the panel's height, scrolling), the
+    /// selection's properties under it. Returns whether it drew one. Called
+    /// by Properties, which notes it was drawn.
+    pub(super) fn tool_options_section(&mut self, ui: &mut egui::Ui) -> bool {
+        let ctx = ui.ctx().clone();
+        self.properties_drawn = ctx.cumulative_pass_nr();
+        // The tools with a panel of their own, while they're on.
+        self.want_tool_panels(&ctx);
+        let shown = self.tool_options_now(&ctx);
+        self.transit.in_properties = shown == Some(Pane::Lines);
+        let Some(pane) = shown else {
+            return false;
+        };
+        let palette = theme::palette(&ctx);
+        // The Terrain Studio is a whole step's options (pictures, sliders,
+        // its buttons): most of the column, the selection's rows under it.
+        // Selected plants keep room for their own rows under it.
+        let share = match pane {
+            Pane::Terrain if !self.plants.picked.is_empty() => 0.45,
+            Pane::Terrain
+                if self.terrain.tool == Some(crate::terrain_studio::TerrainTool::Generate) =>
+            {
+                0.92
+            }
+            _ => 0.6,
+        };
+        let most = (ui.available_height() * share).max(160.0);
+        egui::Frame::new()
+            .fill(palette.elevated)
+            .stroke(egui::Stroke::new(1.0, palette.accent.gamma_multiply(0.5)))
+            .inner_margin(egui::Margin::same(6))
+            .show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.vertical(|ui| {
+                    ui.set_max_height(most);
+                    ui.push_id(("tool options in properties", pane), |ui| {
+                        self.tool_options_body(ui, pane);
+                    });
+                });
+            });
+        ui.add_space(theme::space::S);
+        true
+    }
+
+    /// Notes the tools with a panel of their own (not a tool menu) that
+    /// are on, so Properties shows their options; also from the folded
+    /// column's strip (`app/fold.rs`), which marks Properties then.
+    pub(super) fn want_tool_panels(&mut self, ctx: &egui::Context) {
+        let pass = ctx.cumulative_pass_nr();
+        // A line's track is drawn with the road tool: the Transit panel
+        // stays, as its step 1 says when the track is done.
+        if self.road_tool.is_some() && !self.transit.drawing_track {
+            self.tool_menus_wanted.insert(Pane::Roads, pass);
+        }
+        if self.transit_in_use() {
+            self.tool_menus_wanted.insert(Pane::Lines, pass);
+        }
+    }
+
+    /// `pane`'s rows, as its own tab draws them.
+    fn tool_options_body(&mut self, ui: &mut egui::Ui, pane: Pane) {
+        match pane {
+            Pane::ToolOptions => self.tool_options_pane(ui),
+            Pane::Sketch => self.sketch_pane(ui),
+            Pane::FloorPlan => self.floor_plan_pane(ui),
+            Pane::PhysicsDrop => self.physics_drop_pane(ui),
+            Pane::Section => self.section_pane(ui),
+            Pane::LaneLines => self.lane_lines_pane(ui),
+            Pane::Roads => self.road_pane(ui),
+            Pane::Lines => self.lines_pane(ui),
+            Pane::Terrain => self.terrain_pane(ui),
+            _ => {}
+        }
     }
 
     /// The tab of a docked tool menu with nothing to show: what opens it.

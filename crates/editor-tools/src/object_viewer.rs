@@ -88,8 +88,8 @@ impl Lighting {
 /// The camera, kept to tell when the view needs drawing again.
 type View = Orbit;
 
-fn start_view() -> View {
-    Orbit::new(START_YAW, START_PITCH).with_fov(FOV)
+fn start_view((yaw, pitch): (f32, f32)) -> View {
+    Orbit::new(yaw, pitch).with_fov(FOV)
 }
 
 /// How much room [`ObjectViewer::frame`] leaves round the object: a
@@ -152,6 +152,11 @@ pub struct ObjectViewer {
     pub hide_floor: bool,
     /// Off: a plain backdrop instead of the sky.
     pub hide_sky: bool,
+    /// Where the first view stands, yaw and pitch in degrees, when not
+    /// the usual (`START_YAW`, `START_PITCH`): see [`Self::set_start_turn`].
+    start: Option<(f32, f32)>,
+    /// A lighter plain backdrop and brighter light ([`Self::set_bright`]).
+    bright: bool,
     /// Counts changes to what's shown (object, lighting, floor, sky).
     version: u64,
     drawn: Option<Drawn>,
@@ -277,10 +282,49 @@ impl ObjectViewer {
         self.view.fit_box(self.low, self.high, FRAME_MARGIN);
     }
 
+    /// Puts the box from `low` to `high` (part of the object) in view,
+    /// keeping the way the camera looks: a tile picture of what tells
+    /// one thing from another, such as a utility pole's top.
+    pub fn frame_box(&mut self, low: Vec3, high: Vec3) {
+        self.view.fit_box(low, high, FRAME_MARGIN);
+    }
+
+    /// Puts the box from `low` to `high` in view seen from `yaw` and
+    /// `pitch` (degrees, as [`Self::set_start_turn`]'s): curb paint seen
+    /// straight on, so its words can be read.
+    pub fn frame_box_from(&mut self, low: Vec3, high: Vec3, yaw: f32, pitch: f32) {
+        self.view = start_view((yaw, pitch));
+        self.view.fit_box(low, high, FRAME_MARGIN);
+    }
+
+    /// Where the first view stands: `yaw` degrees round from +Z (toward
+    /// +X) and `pitch` degrees up, or `None` for the usual one, which
+    /// looks at an object from its +Z side (a street piece's front faces
+    /// -Z, so it's seen from the other side). Shows the first view again.
+    pub fn set_start_turn(&mut self, turn: Option<(f32, f32)>) {
+        if self.start != turn {
+            self.start = turn;
+            self.reset();
+        }
+    }
+
+    /// The usual first view's turn, yaw and pitch in degrees.
+    pub const START_TURN: (f32, f32) = (START_YAW, START_PITCH);
+
+    /// A lighter plain backdrop (with the sky off) and brighter light, so
+    /// a thin dark piece, such as a streetlight's pole, stands out in a
+    /// small picture.
+    pub fn set_bright(&mut self, on: bool) {
+        if self.bright != on {
+            self.bright = on;
+            self.rebuild();
+        }
+    }
+
     /// Back to the first view: turned a little, looking down, framed
     /// (and moved in on what it showed, after [`Self::set_drawn_fit`]).
     pub fn reset(&mut self) {
-        self.view = start_view();
+        self.view = start_view(self.start.unwrap_or((START_YAW, START_PITCH)));
         self.frame();
         for &(low, high) in self.drawn_fit.iter().flatten() {
             self.view.fit_drawn(low, high, DRAWN_FILL);
@@ -349,9 +393,16 @@ impl ObjectViewer {
         let lighting = shown.lighting();
         let mut properties = self.lighting.properties().to_vec();
         if self.hide_sky {
-            let backdrop = Value::Color3(Color3::new(0.16, 0.17, 0.19));
+            let backdrop = Value::Color3(if self.bright {
+                Color3::new(0.6, 0.62, 0.66)
+            } else {
+                Color3::new(0.16, 0.17, 0.19)
+            });
             properties.push(("SkyTopColor", backdrop.clone()));
             properties.push(("SkyHorizonColor", backdrop));
+        }
+        if self.bright {
+            properties.push(("EnvironmentIntensity", Value::Number(1.4)));
         }
         for (name, value) in properties {
             let _ = shown.set_property(lighting, name, value);

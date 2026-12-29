@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "editor"
+title = "Bay windows and bow windows on floor plan walls"
+details = "A new Bay Window tool in the Floor Plan panel's Doors & Windows step stands an angled bay, a box bay or a bow window out from a house's outside wall with one click, its ghost blue where it fits and orange with the reason where it doesn't. The wall opens behind it so the room runs in, its floor and ceiling carried in. It stands on the ground or hangs on brackets or a panelled base, under a hipped, bell-cast or flat roof or up to the house's soffit, and by default its windows, trim and roofing match the house's. Wide faces are split into separate sashes, and metal roofs get standing seams."
+features = ["editor.floor-plans"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

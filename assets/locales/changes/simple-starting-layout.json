@@ -1,0 +1,123 @@
+{
+  "de": {
+    "Hide the Console: script output, errors and commands.": "Konsole ausblenden: Skriptausgaben, Fehler und Befehle.",
+    "Keep mine": "Meins behalten",
+    "Kept your layout. The simpler one is in View › Layout › Simple.": "Dein Layout wurde behalten. Das einfachere findest du unter Ansicht › Layout › Einfach.",
+    "My previous layout": "Mein vorheriges Layout",
+    "Show the Console: script output, errors and commands.": "Konsole anzeigen: Skriptausgaben, Fehler und Befehle.",
+    "Simple": "Einfach",
+    "Switched to the simpler layout. Your old one is in View › Layout › My previous layout.": "Zum einfacheren Layout gewechselt. Dein altes findest du unter Ansicht › Layout › Mein vorheriges Layout.",
+    "The editor has a simpler layout: the Scene View, the Explorer and Properties.": "Der Editor hat ein einfacheres Layout: die Szenenansicht, den Explorer und die Eigenschaften.",
+    "Try the simpler layout": "Einfacheres Layout ausprobieren"
+  },
+  "es": {
+    "Hide the Console: script output, errors and commands.": "Ocultar la consola: salida de scripts, errores y comandos.",
+    "Keep mine": "Mantener el mío",
+    "Kept your layout. The simpler one is in View › Layout › Simple.": "Se mantuvo tu diseño. El más sencillo está en Ver › Diseño › Sencillo.",
+    "My previous layout": "Mi diseño anterior",
+    "Show the Console: script output, errors and commands.": "Mostrar la consola: salida de scripts, errores y comandos.",
+    "Simple": "Sencillo",
+    "Switched to the simpler layout. Your old one is in View › Layout › My previous layout.": "Cambiado al diseño más sencillo. El anterior está en Ver › Diseño › Mi diseño anterior.",
+    "The editor has a simpler layout: the Scene View, the Explorer and Properties.": "El editor tiene un diseño más sencillo: la vista de escena, el Explorador y las Propiedades.",
+    "Try the simpler layout": "Probar el diseño más sencillo"
+  },
+  "fr": {
+    "Hide the Console: script output, errors and commands.": "Masquer la console : sorties des scripts, erreurs et commandes.",
+    "Keep mine": "Garder la mienne",
+    "Kept your layout. The simpler one is in View › Layout › Simple.": "Votre disposition est conservée. La plus simple est dans Affichage › Disposition › Simple.",
+    "My previous layout": "Ma disposition précédente",
+    "Show the Console: script output, errors and commands.": "Afficher la console : sorties des scripts, erreurs et commandes.",
+    "Simple": "Simple",
+    "Switched to the simpler layout. Your old one is in View › Layout › My previous layout.": "Disposition plus simple activée. L'ancienne est dans Affichage › Disposition › Ma disposition précédente.",
+    "The editor has a simpler layout: the Scene View, the Explorer and Properties.": "L'éditeur a une disposition plus simple : la vue de scène, l'Explorateur et les Propriétés.",
+    "Try the simpler layout": "Essayer la disposition plus simple"
+  },
+  "it": {
+    "Hide the Console: script output, errors and commands.": "Nascondi la console: output degli script, errori e comandi.",
+    "Keep mine": "Tieni il mio",
+    "Kept your layout. The simpler one is in View › Layout › Simple.": "Layout mantenuto. Quello più semplice è in Visualizza › Layout › Semplice.",
+    "My previous layout": "Il mio layout precedente",
+    "Show the Console: script output, errors and commands.": "Mostra la console: output degli script, errori e comandi.",
+    "Simple": "Semplice",
+    "Switched to the simpler layout. Your old one is in View › Layout › My previous layout.": "Passato al layout più semplice. Quello vecchio è in Visualizza › Layout › Il mio layout precedente.",
+    "The editor has a simpler layout: the Scene View, the Explorer and Properties.": "L'editor ha un layout più semplice: la vista Scena, l'Esplora e le Proprietà.",
+    "Try the simpler layout": "Prova il layout più semplice"
+  },
+  "ja": {
+    "Hide the Console: script output, errors and commands.": "コンソールを隠す: スクリプトの出力、エラー、コマンド。",
+    "Keep mine": "今のままにする",
+    "Kept your layout. The simpler one is in View › Layout › Simple.": "レイアウトはそのままです。シンプルなものは 表示 › レイアウト › シンプル にあります。",
+    "My previous layout": "以前のレイアウト",
+    "Show the Console: script output, errors and commands.": "コンソールを表示: スクリプトの出力、エラー、コマンド。",
+    "Simple": "シンプル",
+    "Switched to the simpler layout. Your old one is in View › Layout › My previous layout.": "シンプルなレイアウトに切り替えました。以前のものは 表示 › レイアウト › 以前のレイアウト にあります。",
+    "The editor has a simpler layout: the Scene View, the Explorer and Properties.": "エディターにシンプルなレイアウトができました: シーンビュー、エクスプローラー、プロパティ。",
+    "Try the simpler layout": "シンプルなレイアウトを試す"
+  },
+  "ko": {
+    "Hide the Console: script output, errors and commands.": "콘솔 숨기기: 스크립트 출력, 오류, 명령.",
+    "Keep mine": "내 레이아웃 유지",
+    "Kept your layout. The simpler one is in View › Layout › Simple.": "레이아웃을 그대로 두었습니다. 더 간단한 레이아웃은 보기 › 레이아웃 › 간단히에 있습니다.",
+    "My previous layout": "이전 레이아웃",
+    "Show the Console: script output, errors and commands.": "콘솔 표시: 스크립트 출력, 오류, 명령.",
+    "Simple": "간단히",
+    "Switched to the simpler layout. Your old one is in View › Layout › My previous layout.": "더 간단한 레이아웃으로 바꿨습니다. 이전 레이아웃은 보기 › 레이아웃 › 이전 레이아웃에 있습니다.",
+    "The editor has a simpler layout: the Scene View, the Explorer and Properties.": "에디터에 더 간단한 레이아웃이 있습니다: 씬 뷰, 탐색기, 속성.",
+    "Try the simpler layout": "더 간단한 레이아웃 사용해 보기"
+  },
+  "pl": {
+    "Hide the Console: script output, errors and commands.": "Ukryj konsolę: wyniki skryptów, błędy i polecenia.",
+    "Keep mine": "Zostaw mój",
+    "Kept your layout. The simpler one is in View › Layout › Simple.": "Zostawiono twój układ. Prostszy jest w Widok › Układ › Prosty.",
+    "My previous layout": "Mój poprzedni układ",
+    "Show the Console: script output, errors and commands.": "Pokaż konsolę: wyniki skryptów, błędy i polecenia.",
+    "Simple": "Prosty",
+    "Switched to the simpler layout. Your old one is in View › Layout › My previous layout.": "Przełączono na prostszy układ. Poprzedni jest w Widok › Układ › Mój poprzedni układ.",
+    "The editor has a simpler layout: the Scene View, the Explorer and Properties.": "Edytor ma prostszy układ: widok sceny, Eksplorator i Właściwości.",
+    "Try the simpler layout": "Wypróbuj prostszy układ"
+  },
+  "pt-BR": {
+    "Hide the Console: script output, errors and commands.": "Ocultar o console: saída dos scripts, erros e comandos.",
+    "Keep mine": "Manter o meu",
+    "Kept your layout. The simpler one is in View › Layout › Simple.": "Seu layout foi mantido. O mais simples está em Exibir › Layout › Simples.",
+    "My previous layout": "Meu layout anterior",
+    "Show the Console: script output, errors and commands.": "Mostrar o console: saída dos scripts, erros e comandos.",
+    "Simple": "Simples",
+    "Switched to the simpler layout. Your old one is in View › Layout › My previous layout.": "Mudou para o layout mais simples. O antigo está em Exibir › Layout › Meu layout anterior.",
+    "The editor has a simpler layout: the Scene View, the Explorer and Properties.": "O editor tem um layout mais simples: a visualização da cena, o Explorador e as Propriedades.",
+    "Try the simpler layout": "Experimentar o layout mais simples"
+  },
+  "ru": {
+    "Hide the Console: script output, errors and commands.": "Скрыть консоль: вывод скриптов, ошибки и команды.",
+    "Keep mine": "Оставить мою",
+    "Kept your layout. The simpler one is in View › Layout › Simple.": "Ваша раскладка сохранена. Простая — в Вид › Раскладка › Простая.",
+    "My previous layout": "Моя прежняя раскладка",
+    "Show the Console: script output, errors and commands.": "Показать консоль: вывод скриптов, ошибки и команды.",
+    "Simple": "Простая",
+    "Switched to the simpler layout. Your old one is in View › Layout › My previous layout.": "Включена простая раскладка. Прежняя — в Вид › Раскладка › Моя прежняя раскладка.",
+    "The editor has a simpler layout: the Scene View, the Explorer and Properties.": "У редактора есть более простая раскладка: вид сцены, Проводник и Свойства.",
+    "Try the simpler layout": "Попробовать простую раскладку"
+  },
+  "tr": {
+    "Hide the Console: script output, errors and commands.": "Konsolu gizle: betik çıktıları, hatalar ve komutlar.",
+    "Keep mine": "Benimkini koru",
+    "Kept your layout. The simpler one is in View › Layout › Simple.": "Düzenin korundu. Sade olanı Görünüm › Düzen › Sade içinde.",
+    "My previous layout": "Önceki düzenim",
+    "Show the Console: script output, errors and commands.": "Konsolu göster: betik çıktıları, hatalar ve komutlar.",
+    "Simple": "Sade",
+    "Switched to the simpler layout. Your old one is in View › Layout › My previous layout.": "Sade düzene geçildi. Eskisi Görünüm › Düzen › Önceki düzenim içinde.",
+    "The editor has a simpler layout: the Scene View, the Explorer and Properties.": "Düzenleyicinin daha sade bir düzeni var: Sahne Görünümü, Gezgin ve Özellikler.",
+    "Try the simpler layout": "Sade düzeni dene"
+  },
+  "zh-Hans": {
+    "Hide the Console: script output, errors and commands.": "隐藏控制台：脚本输出、错误和命令。",
+    "Keep mine": "保留我的布局",
+    "Kept your layout. The simpler one is in View › Layout › Simple.": "已保留你的布局。简洁布局在 视图 › 布局 › 简洁 中。",
+    "My previous layout": "我之前的布局",
+    "Show the Console: script output, errors and commands.": "显示控制台：脚本输出、错误和命令。",
+    "Simple": "简洁",
+    "Switched to the simpler layout. Your old one is in View › Layout › My previous layout.": "已切换到简洁布局。旧布局在 视图 › 布局 › 我之前的布局 中。",
+    "The editor has a simpler layout: the Scene View, the Explorer and Properties.": "编辑器有了更简洁的布局：场景视图、资源管理器和属性。",
+    "Try the simpler layout": "试用简洁布局"
+  }
+}

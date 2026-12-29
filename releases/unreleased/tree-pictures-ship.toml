@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "editor"
+title = "Tree Studio: the species gallery is full the first time you open it"
+details = "The pictures of the 25 species now come with the editor, so Tree Studio's gallery shows every card at once even on a new computer, instead of drawing each species first."
+features = ["renderer.foliage"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

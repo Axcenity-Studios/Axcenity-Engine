@@ -26,6 +26,13 @@ pub struct Layout {
 /// titles other classes use too.
 const PLACEMENT: &str = tr_key("Placement");
 const LOOK: &str = tr_key("Appearance");
+/// A floor plan lamp's light: when it's on, how bright, how warm.
+const LIGHT: &str = tr_key("Light");
+const LAMP: &[(&str, &str)] = &[
+    ("Switch", tr_key("When it's on")),
+    ("Brightness", tr_key("Brightness")),
+    ("Temperature", tr_key("Warmth (kelvin)")),
+];
 
 const MATERIAL: (&str, &str) = ("Material", tr_key("Material"));
 const COLOR: (&str, &str) = ("Color", tr_key("Color"));
@@ -241,26 +248,21 @@ pub const LAYOUTS: &[Layout] = &[
     },
     Layout {
         class: ClassName::PlanWall,
-        sections: &[
-            (
-                tr_key("Wall"),
-                &[
-                    ("Height", tr_key("Height")),
-                    ("Thickness", tr_key("Thickness")),
-                    ("Rise", tr_key("Top rises by")),
-                ],
-            ),
-            (
-                tr_key("Wall finishes"),
-                &[
-                    ("OutsideFinish", tr_key("Outside finish")),
-                    ("OutsideFinishColor", tr_key("Outside tint")),
-                    ("InsideFinish", tr_key("Inside finish")),
-                    ("InsideFinishColor", tr_key("Inside tint")),
-                ],
-            ),
-        ],
+        sections: &[(
+            tr_key("Wall"),
+            &[
+                ("Height", tr_key("Height")),
+                ("Thickness", tr_key("Thickness")),
+                ("Rise", tr_key("Top rises by")),
+            ],
+        )],
+        // The finish tiles lead Properties for selected walls
+        // (`app/wall_finishes.rs`); these are the same values as rows.
         advanced: &[
+            ("OutsideFinish", tr_key("Outside finish")),
+            ("OutsideFinishColor", tr_key("Outside tint")),
+            ("InsideFinish", tr_key("Inside finish")),
+            ("InsideFinishColor", tr_key("Inside tint")),
             ("Start", tr_key("Start point")),
             ("End", tr_key("End point")),
         ],
@@ -295,6 +297,8 @@ pub const LAYOUTS: &[Layout] = &[
                     ("DoorStyle", tr_key("Door style")),
                     ("Hinge", tr_key("Hinge side")),
                     ("Operation", tr_key("Opens by")),
+                    ("GarageStyle", tr_key("Garage door panels")),
+                    ("GarageWindows", tr_key("Garage door window row")),
                     ("Flip", tr_key("Flip sides")),
                     ("LeafColor", tr_key("Door color")),
                 ],
@@ -601,11 +605,69 @@ pub const LAYOUTS: &[Layout] = &[
                     ("Flip", tr_key("On the other side")),
                 ],
             ),
+            (LIGHT, LAMP),
             (LOOK, &[COLOR]),
         ],
         advanced: &[
             ("Wall", tr_key("On the wall")),
             ("Offset", tr_key("Along the wall")),
+        ],
+    },
+    Layout {
+        class: ClassName::PlanCeilingLight,
+        sections: &[
+            (
+                tr_key("Ceiling light"),
+                &[
+                    ("Kind", tr_key("Light")),
+                    ("Drop", tr_key("Pendant hangs down")),
+                    ("Height", tr_key("Ceiling above the floor")),
+                ],
+            ),
+            (LIGHT, LAMP),
+            (LOOK, &[COLOR]),
+        ],
+        advanced: &[("Point", tr_key("Hangs over"))],
+    },
+    Layout {
+        class: ClassName::PlanBay,
+        sections: &[
+            (
+                tr_key("Bay window"),
+                &[
+                    ("Shape", tr_key("Shape")),
+                    ("Width", tr_key("Width along the wall")),
+                    ("Depth", tr_key("Out from the wall")),
+                    ("SideAngle", tr_key("Side angle")),
+                    ("Lights", tr_key("Windows round a bow")),
+                ],
+            ),
+            (
+                tr_key("Base and windows"),
+                &[
+                    ("Base", tr_key("Base")),
+                    ("Knee", tr_key("Base under the sill")),
+                    ("Panels", tr_key("Under the sill")),
+                    ("Sill", tr_key("Sill above the floor")),
+                    ("WindowHeight", tr_key("Window height")),
+                    ("MatchHouseWindows", tr_key("Windows like the house's")),
+                    ("WindowType", tr_key("Window type")),
+                ],
+            ),
+            (
+                tr_key("Roof"),
+                &[
+                    ("Roof", tr_key("Roof")),
+                    ("RoofPitch", tr_key("Roof pitch")),
+                    ("MatchHouseRoof", tr_key("Roofing like the house's")),
+                    ("RoofCovering", tr_key("Roofing")),
+                ],
+            ),
+        ],
+        advanced: &[
+            ("Wall", tr_key("On the wall")),
+            ("Offset", tr_key("Along the wall")),
+            ("Flip", tr_key("On the other side")),
         ],
     },
     Layout {
@@ -1082,6 +1144,45 @@ pub const LAYOUTS: &[Layout] = &[
     },
     // A train: the few settings for how it runs, where it was put, and
     // the rest folded away.
+    // A Quick Building (coordinator 2026-12-29: its settings were all in
+    // Other, model files first): how big and how tall, its walls' look and
+    // windows, where it stands; the seed, thickness and model files folded.
+    Layout {
+        class: ClassName::BuildingGenerator,
+        sections: &[
+            (
+                tr_key("Building"),
+                &[
+                    ("Floors", tr_key("Floors")),
+                    ("FloorHeight", tr_key("Floor height")),
+                    ("Size", tr_key("Footprint")),
+                    ("RoofStyle", tr_key("Roof")),
+                    ("RoofHeight", tr_key("Roof height")),
+                ],
+            ),
+            (
+                tr_key("Walls and windows"),
+                &[
+                    ("WallMaterial", tr_key("Wall material")),
+                    ("WallColor", tr_key("Wall color")),
+                    ("TrimColor", tr_key("Trim color")),
+                    ("RoofColor", tr_key("Roof color")),
+                    ("WindowChance", tr_key("Windows")),
+                    ("BayWidth", tr_key("Window spacing")),
+                ],
+            ),
+            (PLACEMENT, &[POSITION, ORIENTATION]),
+        ],
+        advanced: &[
+            ("Seed", tr_key("Variation")),
+            ("WallThickness", tr_key("Wall thickness")),
+            ("WallModel", tr_key("Wall model")),
+            ("WindowModel", tr_key("Window model")),
+            ("DoorModel", tr_key("Door model")),
+            ("CornerModel", tr_key("Corner model")),
+            ("CanCollide", tr_key("Can collide")),
+        ],
+    },
     Layout {
         class: ClassName::Train,
         sections: &[
@@ -1103,6 +1204,52 @@ pub const LAYOUTS: &[Layout] = &[
             ("CanCollide", tr_key("Can collide")),
             ("Departed", tr_key("Set off at")),
         ],
+    },
+    // A station: its name and platforms, where it was put, and the rest
+    // folded away.
+    Layout {
+        class: ClassName::Station,
+        sections: &[
+            (
+                tr_key("Station"),
+                &[
+                    ("StationName", tr_key("Station name")),
+                    ("Platforms", tr_key("Platforms")),
+                    ("PlatformLength", tr_key("Platform length")),
+                    ("PlatformCanopy", tr_key("Canopy")),
+                ],
+            ),
+            (PLACEMENT, &[POSITION]),
+        ],
+        advanced: &[
+            ("Railway", tr_key("Railway")),
+            ("CanCollide", tr_key("Can collide")),
+        ],
+    },
+    // A ferry: where it sails to and how, where it stands, and the rest
+    // folded away. A slip: only where it stands and its turn.
+    Layout {
+        class: ClassName::Ferry,
+        sections: &[
+            (
+                tr_key("Ferry"),
+                &[
+                    ("Destination", tr_key("Sails to")),
+                    ("Speed", tr_key("Speed (km/h)")),
+                    ("StopTime", tr_key("Stop time (seconds)")),
+                ],
+            ),
+            (PLACEMENT, &[POSITION, ORIENTATION]),
+        ],
+        advanced: &[
+            ("StartDelay", tr_key("Start delay (seconds)")),
+            ("Departed", tr_key("Set off at")),
+        ],
+    },
+    Layout {
+        class: ClassName::FerrySlip,
+        sections: &[(PLACEMENT, &[POSITION, ORIENTATION])],
+        advanced: &[],
     },
     // A work zone device: which one, its lights, its stripes.
     Layout {

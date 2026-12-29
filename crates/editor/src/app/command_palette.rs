@@ -224,6 +224,9 @@ pub(super) enum Command {
     TogglePane(Pane),
     ShowScene,
     ResetLayout,
+    /// View › Fold the Right Column: the Explorer and Properties column to
+    /// a strip of tabs, or back (`layout/fold.rs`).
+    FoldRightColumn,
     /// View ▸ Layout's presets (design system V17).
     LayoutPreset(crate::layout::Preset),
     /// A layout saved by name.
@@ -248,6 +251,8 @@ pub(super) enum Command {
     Overlay(Overlay),
     NewRibbonTab,
     RibbonTab(BuiltInTab),
+    /// A mode on the rail (`ribbon_tabs/modes.rs`).
+    Mode(crate::ribbon_tabs::modes::Mode),
     Learn,
     About,
     /// Help > Check for Updates…: Settings > Updates, checking.
@@ -281,6 +286,9 @@ pub(super) enum Command {
     /// Effects ▸ Particles ▸ Burst: 20 particles from the selected parts'
     /// emitters.
     ParticleBurst,
+    /// World ▸ Lights ▸ Remove their lights: every light out of the
+    /// selected parts.
+    RemovePartLights,
     /// The ribbon's Paint Surfaces: the scene paint brush on or off.
     PaintSurfaces,
     Snap(SnapSwitch),
@@ -306,6 +314,12 @@ pub(super) enum Command {
     Guide(crate::viewport::guide_tool::GuideToolKind),
     /// Every guide taken away (the Sketch group's Guides).
     DeleteGuides,
+    /// A built-in environment preset applied (Properties with nothing
+    /// selected, Environment presets), so "evening" in search finds one.
+    EnvironmentPreset(&'static str),
+    /// Nothing selected and Properties shown: the scene's time of day,
+    /// weather and environment presets (search "time of day").
+    SceneSettings,
     /// The Draw Road tool for a kind of road, on or off (the Terrain
     /// group's Road).
     Road(axcenity_procedural::PathPreset),
@@ -324,6 +338,18 @@ pub(super) enum Command {
     /// The review kit's panel (the Measure group's Review Panel).
     InsertReviewKit,
     MakeDrivable,
+    /// Transport ▸ Buses ▸ City Bus: a built-in vehicle, by name
+    /// (`procedural::vehicles::KINDS`).
+    VehicleKind(&'static str),
+    /// Transport ▸ Trains ▸ Train line or Metro ▸ Metro line.
+    TransitLine(axcenity_procedural::transit::Mode),
+    /// Transport ▸ Metro ▸ Metro train.
+    MetroTrain,
+    /// Transport ▸ Ferries ▸ Ferry route.
+    FerryRoute,
+    /// Transport ▸ Roads ▸ Street pieces, Trains ▸ Level crossing or
+    /// Buses ▸ Bus stop: the Place panel opened on that shelf.
+    PlaceShelf(super::place_browser::Shelf),
     /// `None` stops the Constraint tool.
     Constraint(Option<ClassName>),
     InsertScript(ClassName),
@@ -1067,6 +1093,24 @@ impl EditorApp {
             None,
             Ok(()),
         );
+        add(
+            Command::FoldRightColumn,
+            if self.layout.is_folded() {
+                tr_key("Unfold the Right Column")
+            } else {
+                tr_key("Fold the Right Column")
+            },
+            "View › Panels",
+            &[
+                "Collapse",
+                "Hide Properties",
+                "Hide Explorer",
+                "Sidebar",
+                "More room",
+            ],
+            None,
+            Ok(()),
+        );
         for preset in crate::layout::Preset::ALL {
             add(
                 Command::LayoutPreset(preset),
@@ -1211,12 +1255,24 @@ impl EditorApp {
             None,
             Ok(()),
         );
+        // The rail's modes, and each tab they show by its old name and its
+        // name in its mode's row of pages.
+        for mode in crate::ribbon_tabs::modes::Mode::ALL {
+            add(
+                Command::Mode(mode),
+                &tr_args("Mode: {mode}", &[("mode", &mode.label())]),
+                tr_key("View"),
+                &[mode.label()],
+                None,
+                Ok(()),
+            );
+        }
         for tab in BuiltInTab::ALL {
             add(
                 Command::RibbonTab(tab),
                 &tr_args("Ribbon Tab: {tab}", &[("tab", &tr(tab.label()))]),
                 tr_key("View"),
-                &[tab.label()],
+                &[tab.label(), crate::ribbon_tabs::modes::page_label(tab)],
                 None,
                 Ok(()),
             );
@@ -1432,6 +1488,21 @@ impl EditorApp {
             );
         }
         add(
+            Command::RemovePartLights,
+            tr_key("Remove lights from the selected parts"),
+            &ribbon(tr_key("Lights")),
+            &["Remove their lights", "Delete lights", "Lights off"],
+            None,
+            when(
+                !playing && !parts.is_empty(),
+                if playing {
+                    tr_key("Press Stop to edit.")
+                } else {
+                    tr_key("Select parts first.")
+                },
+            ),
+        );
+        add(
             Command::ParticleBurst,
             tr_key("Burst from the selected parts"),
             &ribbon(tr_key("Effects")),
@@ -1518,6 +1589,10 @@ impl EditorApp {
                 match what {
                     Insertable::ParticleEmitter => aliases.push("Particles"),
                     Insertable::ScreenGui => aliases.push("Screen"),
+                    // Its button beside Floor Plan, and its class.
+                    Insertable::BuildingGenerator => {
+                        aliases.extend(["Quick Building", "Building Generator"]);
+                    }
                     _ => {}
                 }
                 add(
@@ -1548,10 +1623,15 @@ impl EditorApp {
         );
         let parts = self.solid_parts();
         for action in SolidAction::ALL {
+            let group = if SolidAction::FIT.contains(&action) {
+                tr_key("Terrain")
+            } else {
+                tr_key("Combine")
+            };
             add(
                 Command::Solid(action),
                 action.label(),
-                &ribbon(tr_key("Combine")),
+                &ribbon(group),
                 &[],
                 None,
                 when(
@@ -1804,14 +1884,159 @@ impl EditorApp {
         add(
             Command::MakeDrivable,
             tr_key("Make Selected Model Drivable"),
-            &ribbon(tr_key("Vehicle")),
-            &["vehicle", "car", "truck", "drivable", "wheels"],
+            &ribbon(tr_key("Vehicles")),
+            &[
+                "Make Drivable",
+                "vehicle",
+                "car",
+                "truck",
+                "drivable",
+                "wheels",
+            ],
             None,
             when(
                 !playing && can_drive,
                 tr_key("Select a car or truck Model (without a VehicleSeat) to make it drivable."),
             ),
         );
+        for kind in axcenity_procedural::vehicles::KINDS {
+            add(
+                Command::VehicleKind(kind.name),
+                kind.name,
+                &ribbon(tr_key("Buses")),
+                &["bus", "vehicle", "drive"],
+                None,
+                when(!playing, tr_key("Press Stop to edit.")),
+            );
+        }
+        for (mode, label, group) in [
+            (
+                axcenity_procedural::transit::Mode::Train,
+                tr_key("Train line"),
+                tr_key("Trains"),
+            ),
+            (
+                axcenity_procedural::transit::Mode::Metro,
+                tr_key("Metro line"),
+                tr_key("Metro"),
+            ),
+            (
+                axcenity_procedural::transit::Mode::Bus,
+                tr_key("Bus line"),
+                tr_key("Buses"),
+            ),
+        ] {
+            add(
+                Command::TransitLine(mode),
+                label,
+                &ribbon(group),
+                &["transit", "line", "route", "stops", "timetable"],
+                None,
+                when(!playing, tr_key("Press Stop to edit.")),
+            );
+        }
+        add(
+            Command::MetroTrain,
+            tr_key("Metro train"),
+            &ribbon(tr_key("Metro")),
+            &["subway", "underground", "train", "metro cars"],
+            None,
+            when(!playing, tr_key("Press Stop to edit.")),
+        );
+        add(
+            Command::FerryRoute,
+            tr_key("Ferry route"),
+            &ribbon(tr_key("Ferries")),
+            &[
+                "ferry",
+                "boat",
+                "route",
+                "slip",
+                "sail",
+                "destination",
+                "transit",
+            ],
+            None,
+            when(!playing, tr_key("Press Stop to edit.")),
+        );
+        {
+            use super::place_browser::{Category, Shelf};
+            for (shelf, label, group, words) in [
+                (
+                    Shelf::Category(Category::Roads),
+                    tr_key("Street pieces"),
+                    tr_key("Roads"),
+                    &["street kit", "streetlights", "poles", "hydrants", "parking"][..],
+                ),
+                (
+                    Shelf::Category(Category::Trains),
+                    tr_key("Level crossing"),
+                    tr_key("Trains"),
+                    &["railroad crossing", "crossbuck", "gates"][..],
+                ),
+                (
+                    Shelf::Category(Category::Buses),
+                    tr_key("Bus stop"),
+                    tr_key("Buses"),
+                    &["shelter", "stop sign", "transit stop"][..],
+                ),
+            ] {
+                add(
+                    Command::PlaceShelf(shelf),
+                    label,
+                    &ribbon(group),
+                    words,
+                    None,
+                    when(!playing, tr_key("Press Stop to edit.")),
+                );
+            }
+        }
+        // The scene's time and weather, and its environment presets
+        // (fresh-eyes check 2026-12-29: "evening", "sunset" and "time of
+        // day" found nothing).
+        add(
+            Command::SceneSettings,
+            tr_key("Time of Day and Weather"),
+            tr_key("Properties"),
+            &[
+                "time of day",
+                "clock",
+                "sun",
+                "sunrise",
+                "sunset",
+                "day and night",
+                "latitude",
+                "weather",
+                "scene settings",
+            ],
+            None,
+            when(project, tr_key("Open a project first.")),
+        );
+        for name in axcenity_anim::environment::BUILT_IN {
+            let label = axcenity_editor_kit::label_text::humanize(name, "");
+            let words: &[&str] = match name {
+                "Evening" => &["sunset", "dusk", "golden hour", "evening light"],
+                "Overcast" => &["cloudy", "grey sky"],
+                "Storm" => &["thunderstorm", "rain"],
+                "SnowDay" => &["winter", "snow"],
+                "SnowNight" => &["winter night", "night", "snow"],
+                _ => &["sunny", "day", "noon"],
+            };
+            let mut aliases = vec!["environment preset", "light preset"];
+            aliases.extend_from_slice(words);
+            add(
+                Command::EnvironmentPreset(name),
+                &label,
+                tr_key("Properties › Environment presets"),
+                &aliases,
+                None,
+                if playing {
+                    Err(tr_key("Press Stop to edit."))
+                } else {
+                    when(project, tr_key("Open a project first."))
+                },
+            );
+        }
         for &class in crate::constraints::JOINTS
             .iter()
             .chain(crate::constraints::MOVERS.iter())
@@ -1950,7 +2175,7 @@ impl EditorApp {
             add(
                 Command::InsertStreetPiece(piece.name),
                 &tr_args("Insert {what}", &[("what", &tr(label))]),
-                &ribbon(tr_key("Street kit")),
+                &ribbon(tr_key("Roads")),
                 &[
                     label,
                     piece.name,
@@ -2144,13 +2369,23 @@ impl EditorApp {
                 (
                     PathPreset::DoubleTrack,
                     tr_key("Double Track"),
-                    &["Draw double track", "railroad", "two tracks", "train line"][..],
+                    &[
+                        "Draw double track",
+                        "railroad",
+                        "two tracks",
+                        "train line",
+                        "Metro track",
+                    ][..],
                 ),
             ] {
                 add(
                     Command::Road(preset),
                     label,
-                    &ribbon(tr_key("Terrain")),
+                    &ribbon(if preset.rail() {
+                        tr_key("Trains")
+                    } else {
+                        tr_key("Roads")
+                    }),
                     words,
                     None,
                     if playing {
@@ -2167,6 +2402,8 @@ impl EditorApp {
             crate::viewport::floor_plan::PlanTool::Door,
             crate::viewport::floor_plan::PlanTool::Window,
             crate::viewport::floor_plan::PlanTool::Fixture,
+            crate::viewport::floor_plan::PlanTool::CeilingLight,
+            crate::viewport::floor_plan::PlanTool::Bay,
             crate::viewport::floor_plan::PlanTool::Stairs,
             crate::viewport::floor_plan::PlanTool::Ramp,
             crate::viewport::floor_plan::PlanTool::Railing,
@@ -2181,11 +2418,17 @@ impl EditorApp {
             crate::viewport::floor_plan::PlanTool::Roof,
         ] {
             let label = tool.label();
+            // Its step's name too ("Doors & Windows"), so a search finds
+            // the tool by what it's for; not "Roof", which is the Roof
+            // command's own name (Skylight came first for "roof").
+            let step = super::floor_plan_panel::Step::of_tool(tool)
+                .filter(|&step| step != super::floor_plan_panel::Step::Roof)
+                .map_or("", |step| step.label());
             add(
                 Command::PlanTool(tool),
                 label,
                 &ribbon("Architecture"),
-                &[label, "Floor plan", "Architecture", "Building"],
+                &[label, step, "Floor plan", "Architecture", "Building"],
                 None,
                 when(editing, tr_key("Open a project, and press Stop to edit.")),
             );
@@ -2194,12 +2437,9 @@ impl EditorApp {
             Command::AddPlanRoof,
             "Roof",
             &ribbon("Architecture"),
-            &["Add Roof", "Floor plan roof", "Architecture"],
+            &["Add Roof", "Floor plan roof", "Architecture", "Building"],
             None,
-            when(
-                self.floor_plan_editing().is_some(),
-                "Select a floor plan, or anything in one, first.",
-            ),
+            when(editing, tr_key("Open a project, and press Stop to edit.")),
         );
         add(
             Command::InsertControls,
@@ -2397,6 +2637,8 @@ impl EditorApp {
             Command::Delete => {
                 if self.selected.is_some() {
                     self.delete_selected();
+                } else {
+                    self.delete_plants();
                 }
             }
             Command::Theme(theme) => {
@@ -2414,6 +2656,7 @@ impl EditorApp {
             Command::TogglePane(pane) => self.layout.toggle(pane),
             Command::ShowScene => self.layout.open(Pane::Scene),
             Command::ResetLayout => self.layout.reset(),
+            Command::FoldRightColumn => self.layout.toggle_fold(),
             Command::LayoutPreset(preset) => self.layout.use_preset(preset),
             Command::SavedLayout(name) => self.use_saved_layout(&name),
             Command::SaveLayout => self.layout_name = Some(Default::default()),
@@ -2439,6 +2682,7 @@ impl EditorApp {
             }
             Command::NewRibbonTab => self.ribbon_tabs.edit(None),
             Command::RibbonTab(tab) => self.ribbon_tabs.set_active(ActiveTab::BuiltIn(tab)),
+            Command::Mode(mode) => self.ribbon_tabs.set_mode(mode),
             Command::Learn => {
                 if self.project.is_some() {
                     self.learn_open = !self.learn_open;
@@ -2485,6 +2729,9 @@ impl EditorApp {
                 self.apply_tool_action(build_tools::ToolAction::AddEmitter(kind))
             }
             Command::ParticleBurst => self.apply_tool_action(build_tools::ToolAction::Burst),
+            Command::RemovePartLights => {
+                self.lighting_menu_action(super::lights::LightMenu::RemoveFromParts)
+            }
             Command::PaintSurfaces => self.toggle_surface_brush(),
             Command::EditPivot if !playing => self.edit_pivot = !self.edit_pivot,
             Command::ResetPivot if !playing => self.reset_pivot(),
@@ -2554,6 +2801,16 @@ impl EditorApp {
                     self.make_drivable(id);
                 }
             }
+            Command::VehicleKind(name) if !playing => self.insert_vehicle_kind(name, self.selected),
+            Command::TransitLine(mode) if !playing => self.insert_transit_line(mode),
+            Command::MetroTrain if !playing => self.insert_metro_train(),
+            Command::FerryRoute if !playing => self.insert_ferry_route(),
+            Command::PlaceShelf(shelf) if !playing => self.open_place(Some(shelf)),
+            Command::EnvironmentPreset(name) if !playing => self.apply_environment_preset(name),
+            Command::SceneSettings => {
+                self.select_from_viewport(None);
+                self.layout.open(Pane::Properties);
+            }
             Command::Constraint(class) => {
                 if !playing || class.is_none() {
                     self.pick_constraint_tool(class);
@@ -2562,7 +2819,7 @@ impl EditorApp {
             Command::InsertScript(class) if !playing => self.act(Action::InsertScript(class)),
             Command::InsertControls if !playing => self.insert_controls_ui(),
             Command::InsertGameMenu if !playing => self.insert_game_menu(),
-            Command::TerrainStudio => self.layout.open(Pane::Terrain),
+            Command::TerrainStudio => self.show_terrain_studio(),
             Command::ModelStudio => self.layout.open(Pane::ModelStudio),
             Command::TreeStudio => self.open_tree_studio(),
             Command::DebrisStudio => self.open_debris_studio(),
@@ -2574,11 +2831,7 @@ impl EditorApp {
             }
             Command::Scatter => self.open_scatter(),
             Command::PlanTool(tool) if !playing => self.pick_plan_tool(tool),
-            Command::AddPlanRoof if !playing => {
-                if let Some(plan) = self.floor_plan_editing() {
-                    self.add_plan_roof(plan);
-                }
-            }
+            Command::AddPlanRoof if !playing => self.search_roof(ctx),
             Command::TerrainTool(tool) if !playing => self.pick_terrain_tool(tool),
             Command::PluginButton { plugin, button } if !playing => {
                 self.click_plugin_button(plugin, button);
@@ -2619,6 +2872,12 @@ impl EditorApp {
             | Command::Phases
             | Command::InsertReviewKit
             | Command::MakeDrivable
+            | Command::VehicleKind(_)
+            | Command::TransitLine(_)
+            | Command::MetroTrain
+            | Command::FerryRoute
+            | Command::PlaceShelf(_)
+            | Command::EnvironmentPreset(_)
             | Command::InsertScript(_)
             | Command::InsertControls
             | Command::InsertGameMenu

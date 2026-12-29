@@ -1,59 +1,24 @@
 //! Terrain ▸ Street kit: a street kit piece (`procedural::street_kit::KIT`)
-//! standing on its own, as a StreetFixture. Inserted with a pole selected,
+//! standing on its own, as a StreetFixture, picked in the Place panel
+//! (`app/place_browser.rs`). Inserted with a pole selected,
 //! a new pole stands a span further along the line and its lines are
 //! strung back to the selected one, so a row of poles is built by
 //! inserting again and again; moving either pole afterwards takes its
 //! lines with it (`docs/architecture/splines.md`, Street kit).
 
-use axcenity_procedural::street_kit::{self, KIT, standing::Standing};
+use axcenity_procedural::street_kit::{self, standing::Standing};
 use axcenity_render::glam::{DVec3, Vec3};
-
-use axcenity_locale::tr;
 
 use super::*;
 use crate::gizmo::Pose;
 use crate::history::PropertyEdit;
 use crate::snapping::{self, Obb};
-use crate::widgets::Tip;
 
 /// How far along a new pole stands from the selected one: a road's
 /// `UtilityPoleSpacing` (115 units, 40 m).
 pub(in crate::app) const POLE_SPAN: f64 = 115.0;
 
-/// The Street kit menu's pieces, by their group, each a button with its
-/// line on what it is. Returns the piece picked.
-pub(in crate::app) fn street_kit_items(ui: &mut egui::Ui) -> Option<&'static str> {
-    let mut picked = None;
-    let mut group = "";
-    for piece in KIT {
-        if piece.group != group {
-            if !group.is_empty() {
-                ui.separator();
-            }
-            group = piece.group;
-            ui.label(
-                egui::RichText::new(tr(group))
-                    .size(theme::type_scale::SMALL)
-                    .weak(),
-            );
-        }
-        if ui
-            .button(theme::menu_item(
-                ui.ctx(),
-                icons::LIGHTNING,
-                tr(label(piece.name)),
-            ))
-            .tip(tr(piece.about))
-            .clicked()
-        {
-            picked = Some(piece.name);
-            ui.close();
-        }
-    }
-    picked
-}
-
-/// A piece's name as the menu shows it.
+/// A piece's name as the Place panel's tile shows it.
 pub(in crate::app) fn label(piece: &str) -> &'static str {
     match piece {
         "WoodUtilityPole" => "Wooden pole",
@@ -99,7 +64,7 @@ pub(in crate::app) fn label(piece: &str) -> &'static str {
         "WideFarmGate" => "Farm gate, wide",
         "CattleGuard" => "Cattle guard",
         "StreetLightCobraHead" => "Cobra-head streetlight",
-        "StreetLightCobraHeadPlate" => "Cobra-head streetlight on a base plate",
+        "StreetLightCobraHeadPlate" => "Cobra-head on a base plate",
         "StreetLightHighMast" => "High mast",
         "StreetLightLantern" => "Lantern streetlight",
         _ => "Street piece",
@@ -107,7 +72,7 @@ pub(in crate::app) fn label(piece: &str) -> &'static str {
 }
 
 /// The StreetFixture `id` is, or made (one of its pieces or lines).
-fn fixture_of(world: &World, id: InstanceId) -> Option<InstanceId> {
+pub(in crate::app) fn fixture_of(world: &World, id: InstanceId) -> Option<InstanceId> {
     let instance = world.get(id)?;
     if instance.class() == ClassName::StreetFixture {
         return Some(id);
@@ -117,7 +82,7 @@ fn fixture_of(world: &World, id: InstanceId) -> Option<InstanceId> {
 }
 
 /// Where a piece's foot is, in the world: the origin of its own space.
-fn foot(standing: &Standing) -> Option<DVec3> {
+pub(in crate::app) fn foot(standing: &Standing) -> Option<DVec3> {
     let model = street_kit::make(&standing.piece)?.model()?;
     let v = |v: [f32; 3]| DVec3::new(v[0].into(), v[1].into(), v[2].into());
     Some(
@@ -128,7 +93,7 @@ fn foot(standing: &Standing) -> Option<DVec3> {
 }
 
 /// Whether a piece has points lines are strung from (a pole).
-fn has_lines(piece: &str) -> bool {
+pub(in crate::app) fn has_lines(piece: &str) -> bool {
     street_kit::make(piece).is_some_and(|fixture| !fixture.points.is_empty())
 }
 
@@ -233,6 +198,55 @@ fn free_ground(
         .unwrap_or(foot)
 }
 
+/// What a `piece` standing with its foot at `foot`, turned `yaw` degrees,
+/// would go into, by name: a StreetFixture already standing there, or a
+/// solid part someone placed (not a road's or a building's own pieces,
+/// which it may stand on or beside). Only what's above its foot counts,
+/// so the ground under it doesn't.
+pub(in crate::app) fn blocked_by(
+    world: &World,
+    piece: &str,
+    foot: DVec3,
+    yaw: f64,
+) -> Option<String> {
+    let model = street_kit::make(piece)?.model()?;
+    let v = |v: [f32; 3]| DVec3::new(v[0].into(), v[1].into(), v[2].into());
+    let (center, size) = (v(model.center), v(model.size));
+    let bottom = (center.y - size.y / 2.0).max(ABOVE_GROUND);
+    let top = center.y + size.y / 2.0;
+    if top <= bottom {
+        return None;
+    }
+    let turn = axcenity_procedural::rotation_from_orientation(Vec3::new(0.0, yaw as f32, 0.0));
+    let middle = foot + turn.as_dquat() * center.with_y((bottom + top) / 2.0);
+    let mine = Obb {
+        center: middle.as_vec3(),
+        axes: [Vec3::X, Vec3::Y, Vec3::Z].map(|axis| turn * axis),
+        half: size.with_y(top - bottom).as_vec3() / 2.0,
+    };
+    let made = |id: InstanceId| {
+        world
+            .get(id)
+            .and_then(|instance| instance.parent())
+            .and_then(|parent| world.get(parent))
+            .is_some_and(|parent| axcenity_core::spline::is_generator(parent.class()))
+    };
+    let parts = snapping::obstacles(world, &[])
+        .into_iter()
+        .filter(|obstacle| obstacle.solid && !made(obstacle.id))
+        .map(|obstacle| (obstacle.id, obstacle.obb));
+    let fixtures = world
+        .descendants(world.workspace())
+        .into_iter()
+        .filter_map(|id| Some((id, world.get(id)?)))
+        .filter(|(_, instance)| instance.class() == ClassName::StreetFixture)
+        .filter_map(|(id, instance)| Some((id, Obb::of(Pose::of(instance)?))));
+    parts
+        .chain(fixtures)
+        .find(|(_, other)| snapping::overlap(&mine, other, -snapping::PENETRATION))
+        .and_then(|(id, _)| world.get(id).map(|instance| instance.name().to_owned()))
+}
+
 impl EditorApp {
     /// Inserts the street kit piece `piece` as a StreetFixture at its real
     /// size: a span further along from the pole `near` is (or made), its
@@ -304,6 +318,34 @@ impl EditorApp {
                 (foot, 0.0, None)
             }
         };
+        self.put_street_piece(piece, foot_at, yaw, lines_to, split);
+    }
+
+    /// Puts the street kit piece `piece` as a StreetFixture at its real
+    /// size with its foot at `foot_at`, turned `yaw` degrees, its lines
+    /// strung back to `lines_to`, and the pole `split` (strung on from
+    /// `lines_to`) strung to it instead, as one undo step; selects it.
+    /// False if it couldn't be.
+    pub(in crate::app) fn put_street_piece(
+        &mut self,
+        piece: &str,
+        foot_at: DVec3,
+        yaw: f64,
+        lines_to: Option<InstanceId>,
+        split: Option<InstanceId>,
+    ) -> bool {
+        if self.playing() {
+            return false;
+        }
+        let Some(model) = street_kit::make(piece).and_then(|fixture| fixture.model()) else {
+            return false;
+        };
+        let center = DVec3::new(
+            model.center[0].into(),
+            model.center[1].into(),
+            model.center[2].into(),
+        );
+        let size = Vector3::new(model.size[0], model.size[1], model.size[2]);
         let tidy = |v: f64| ((v * 1000.0).round() / 1000.0 + 0.0) as f32;
         let orientation = Vector3::new(0.0, tidy(yaw.rem_euclid(360.0)), 0.0);
         let turn = axcenity_procedural::rotation_from_orientation(Vec3::new(
@@ -314,7 +356,7 @@ impl EditorApp {
         .as_dquat();
         let middle = foot_at + turn * center;
         let Ok(id) = self.world.create(ClassName::StreetFixture) else {
-            return;
+            return false;
         };
         for (property, value) in [
             ("Piece", Value::String(piece.to_owned())),
@@ -340,7 +382,7 @@ impl EditorApp {
         if let Err(err) = history::put(&mut self.world, id, place) {
             self.output.error(format!("Could not do that: {err}"));
             let _ = self.world.destroy(id);
-            return;
+            return false;
         }
         let moves = vec![Move {
             id,
@@ -359,6 +401,7 @@ impl EditorApp {
         );
         self.select_from_viewport(Some(id));
         self.generate_frame();
+        true
     }
 
     /// Deletes the pole `id` standing on its own (not one of a road's,

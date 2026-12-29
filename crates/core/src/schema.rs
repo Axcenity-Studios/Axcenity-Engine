@@ -99,6 +99,12 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
         name: "RollOffMode",
         items: &crate::sound::ROLL_OFF_MODES,
     },
+    // What a Sound's Caption is: words said (shown unless captions are
+    // off) or a sound effect (shown only with CaptionSounds on).
+    PropertyEnum {
+        name: "CaptionKind",
+        items: &["Speech", "SoundEffect"],
+    },
     // What a Weather lets fall (graphics Phase 27).
     PropertyEnum {
         name: "Precipitation",
@@ -169,6 +175,11 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
     PropertyEnum {
         name: "TransitLineEnds",
         items: &["TurnBack", "Loop"],
+    },
+    // Which sides of its railway's tracks a Station's platforms stand on.
+    PropertyEnum {
+        name: "StationPlatforms",
+        items: &["Both", "Right", "Left"],
     },
     // Which way a Train sets off along its railway.
     PropertyEnum {
@@ -294,7 +305,14 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
     // What a TerrainPath's bridges, tunnels and embankments' sides are.
     PropertyEnum {
         name: "TerrainPathBridge",
-        items: &["Girder", "Arch", "Truss", "Suspension", "Viaduct", "SteelGirder"],
+        items: &[
+            "Girder",
+            "Arch",
+            "Truss",
+            "Suspension",
+            "Viaduct",
+            "SteelGirder",
+        ],
     },
     PropertyEnum {
         name: "TerrainPathTunnel",
@@ -327,7 +345,12 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
     // How a PlanOpening's door opens (world building).
     PropertyEnum {
         name: "PlanDoorOperation",
-        items: &["Hinged", "Sliding", "RollUp"],
+        items: &["Hinged", "Sliding", "RollUp", "Sectional"],
+    },
+    // A sectional garage door's panels (world building).
+    PropertyEnum {
+        name: "PlanGarageStyle",
+        items: &["ShortPanel", "LongPanel", "Flush"],
     },
     // The light beside a PlanOpening's door outside (world building).
     PropertyEnum {
@@ -337,7 +360,25 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
     // What a FloorPlan's PlanFixture is (world building).
     PropertyEnum {
         name: "PlanFixtureKind",
-        items: &["ElectricMeter", "HoseTap", "DryerVent", "AirConditioner"],
+        items: &[
+            "ElectricMeter",
+            "HoseTap",
+            "DryerVent",
+            "AirConditioner",
+            "WallLantern",
+            "WallSconce",
+        ],
+    },
+    // When a floor plan lamp's light is on (world building): from dusk to
+    // dawn as the sun says, always, or never.
+    PropertyEnum {
+        name: "PlanLightSwitch",
+        items: &["DuskToDawn", "On", "Off"],
+    },
+    // What a FloorPlan's PlanCeilingLight is (world building).
+    PropertyEnum {
+        name: "PlanCeilingLightKind",
+        items: &["Flush", "Pendant"],
     },
     // A PlanOpening's doorbell (world building).
     PropertyEnum {
@@ -490,6 +531,24 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
             "Gravel",
         ],
     },
+    // How a PlanBay's faces stand, what it stands on and its roof (bay
+    // windows).
+    PropertyEnum {
+        name: "PlanBayShape",
+        items: &["Angled", "Box", "Bow"],
+    },
+    PropertyEnum {
+        name: "PlanBayBase",
+        items: &["Ground", "Brackets", "None"],
+    },
+    PropertyEnum {
+        name: "PlanBayPanels",
+        items: &["Auto", "None", "Moulding", "Painted"],
+    },
+    PropertyEnum {
+        name: "PlanBayRoof",
+        items: &["Hip", "Bell", "Flat", "None"],
+    },
     // A PlanPorch's roof shape (simple porches).
     PropertyEnum {
         name: "PlanPorchRoof",
@@ -554,7 +613,9 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
     // How a floor plan railing is built (world building).
     PropertyEnum {
         name: "PlanRailingStyle",
-        items: &["Porch", "Turned", "Modern", "Metal", "Cable", "Glass", "Pipe"],
+        items: &[
+            "Porch", "Turned", "Modern", "Metal", "Cable", "Glass", "Pipe",
+        ],
     },
     // How a floor plan fence is built (building gap list item 9).
     PropertyEnum {

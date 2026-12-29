@@ -81,6 +81,19 @@ pub fn drag(drag: egui::DragValue<'_>) -> egui::DragValue<'_> {
         )
 }
 
+/// How many world units one of the chosen unit is, and the word a box
+/// shows after a number in it ("units", "m", "ft"), for a slider or scrub
+/// box over a length.
+pub fn unit() -> (f64, &'static str) {
+    let unit = shown();
+    let word = match unit {
+        LengthUnit::Units => "units",
+        LengthUnit::FeetAndInches => "ft",
+        unit => unit.key(),
+    };
+    (unit.in_units(), word)
+}
+
 /// The suffix a length box adds after its number: " units" with Units
 /// chosen (its number has none), nothing with any other unit (the number
 /// says it).

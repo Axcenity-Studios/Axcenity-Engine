@@ -35,6 +35,7 @@ pub mod climb;
 mod collide;
 mod feel;
 mod find;
+pub mod landing;
 mod look;
 mod moves;
 mod predict;
@@ -45,6 +46,7 @@ mod seat;
 mod slide;
 mod snow;
 mod swim;
+pub mod vault;
 mod wall_jump;
 mod wearer;
 
@@ -295,6 +297,12 @@ struct Fall {
     /// While it slides along the ground from a run (`RunSlide`,
     /// `run_slide.rs`), how fast across the ground (x, z).
     run_slide: Option<[f32; 2]>,
+    /// While it vaults a wall at a run (`MantleHeight`, `vault.rs`): the
+    /// course it's on. It's then neither grounded nor airborne.
+    vault: Option<vault::Vault>,
+    /// While it takes a landing from high up (`HardLandingHeight`,
+    /// `landing.rs`): a roll or a hard landing, and how far through.
+    landing: Option<landing::Recovery>,
     /// Seconds before it may grab again after leaping off or letting go;
     /// while it hangs from a ledge it just grabbed, before pushing toward
     /// the wall pulls it up.
@@ -418,6 +426,8 @@ struct Body {
     feet_y: f32,
     height: f32,
     radius: f32,
+    /// Half the box's width (X) and depth (Z); `radius` is the larger.
+    half: [f32; 2],
     /// True when `parts[0]` is a root part that alone is the body's box
     /// (`root_part`); a crouch then squashes only it.
     rooted: bool,
@@ -496,8 +506,8 @@ pub struct Controllers {
     landings: Vec<(InstanceId, f32)>,
     /// The controller that last received input, if it is still in the world.
     active: Option<InstanceId>,
-    /// The turn of each controller's first part when it was first seen,
-    /// facing -Z (radians), for `AutoRotate`.
+    /// The turn its first part has when the character faces -Z (radians),
+    /// for `AutoRotate` ([`facing_base`]).
     facing: BTreeMap<InstanceId, f32>,
     /// The Player on this device (multiplayer, Phase 66): only their
     /// character takes input. `None`: the first Player's, as before.
@@ -837,17 +847,24 @@ impl Controllers {
             if !slides || water.is_some() || interrupted.is_some() || jump_pressed {
                 fall.run_slide = None;
             }
+            // Water or a hit ends a landing being taken.
+            if water.is_some() || interrupted.is_some() {
+                fall.landing = None;
+            }
         }
         let run_sliding = self
             .falls
             .get(&id)
             .is_some_and(|fall| fall.run_slide.is_some());
+        // A roll out of a high landing goes on low (`landing.rs`).
+        let recovery = self.falls.get(&id).and_then(|fall| fall.landing);
+        let rolling = recovery.is_some_and(|recovery| recovery.roll);
         set_crouch(
             world,
             assets,
             id,
             &mut self.crouches,
-            (crouch || run_sliding) && water.is_none(),
+            (crouch || run_sliding || rolling) && water.is_none(),
         );
         let Some(mut body) = Body::read(world, id) else {
             return;
@@ -879,6 +896,10 @@ impl Controllers {
         let request = self.asks.requests.get(&id).copied();
         if let Some(request) = &request {
             speed *= moves::speed_scale(request);
+        }
+        // Landed hard, its legs take the fall: slow, then back to speed.
+        if let Some(recovery) = recovery {
+            speed *= recovery.speed_scale();
         }
         // Wading through deep snow, it goes slower (`SnowSlowdown`).
         if water.is_none() && self.falls.get(&id).is_some_and(|fall| fall.grounded) {
@@ -928,11 +949,39 @@ impl Controllers {
                 }
             }
         }
+        // Rolling out of a high landing, it goes on at the speed it landed,
+        // the keys only steering it; a hard landing's time runs out too.
+        if dt > 0.0
+            && let Some(fall) = self.falls.get_mut(&id)
+            && let Some(mut recovery) = fall.landing
+        {
+            if recovery.roll {
+                let next = landing::roll_step(recovery.velocity, asked, dt);
+                (dx, dz) = (next[0] * dt, next[1] * dt);
+                recovery.velocity = next;
+            }
+            recovery.time += dt;
+            if recovery.time < recovery.seconds() {
+                fall.landing = Some(recovery);
+            } else {
+                fall.landing = None;
+                // Up from the roll, running on (crouched while Crouch is
+                // held or something overhead is in the way).
+                if recovery.roll && !crouch && !run_sliding {
+                    set_crouch(world, assets, id, &mut self.crouches, false);
+                    if let Some(stood) = Body::read(world, id) {
+                        body = stood;
+                    }
+                }
+            }
+        }
         // A lunge (a request's `Warp`) goes where it points instead, and
         // turns toward its `face`.
+        let mut lunged = (0.0, 0.0);
         if let Some(warp) = request.and_then(|request| request.warp) {
             let (step, left) = moves::warp_step(warp, &body, dt);
             (dx, dz) = step;
+            lunged = step;
             if let Some(request) = self.asks.requests.get_mut(&id) {
                 request.warp = left;
             }
@@ -963,7 +1012,21 @@ impl Controllers {
                     Some(yaw)
                 }
                 _ => {
-                    if let Some((ux, uz)) = heading(dx, dz) {
+                    // Squared up to someone (combat's stance): toward them
+                    // while it stands, or always for `while_moving`.
+                    let squared = request
+                        .and_then(|request| request.face)
+                        .filter(|face| face.while_moving || heading(asked.0, asked.1).is_none())
+                        .and_then(|face| place_of(world, face.target))
+                        .and_then(|point| moves::facing_toward(&body, point));
+                    if let Some(face) = squared {
+                        self.headings.insert(id, face);
+                    } else if interrupted.is_some() {
+                        // Knocked back, it's pushed, not walking: it keeps
+                        // facing the way it did (it spun round to face the
+                        // push, and a fighter ended up with its back to the
+                        // one who hit it).
+                    } else if let Some((ux, uz)) = heading(dx, dz) {
                         self.headings.insert(id, (-ux).atan2(-uz));
                     }
                     self.headings
@@ -1026,6 +1089,10 @@ impl Controllers {
             fall.climb = None;
             fall.slide = None;
             fall.run_slide = None;
+            fall.landing = None;
+            if fall.vault.take().is_some() {
+                fall.airborne = true;
+            }
             fall.kick = [0.0, 0.0];
             if running.elapsed == 0.0 && running.interrupt.push.y > 0.0 {
                 fall.velocity = running.interrupt.push.y;
@@ -1061,21 +1128,61 @@ impl Controllers {
         // A press is Jump newly held, or a script's jump.
         let mut pressed = scripted || (input.jump && !fall.held);
         fall.held = input.jump;
+        // No jump while a roll goes on or the legs take a hard landing.
+        let grounded_hard = fall.landing.is_some_and(|recovery| !recovery.may_jump());
+        if grounded_hard {
+            pressed = false;
+        }
         // Ladders and climbable walls (AP2d): grabbed by walking into
-        // them; Jump leaps off.
+        // them; Jump leaps off. They read the keys as asked, not the eased
+        // walk: on a hold the walk's momentum is cleared every step, so
+        // with `Acceleration` it never built up and a hang crept along at
+        // a fiftieth of `ClimbSpeed` (2026-12-29).
         let ask = climb::Ask {
-            wish: (dx, dz),
+            wish: asked,
             full: speed * dt,
             leap: pressed,
             let_go: crouch,
         };
         let was_climbing = fall.climb.is_some();
         let grip = climb::Grip::read(world, id);
+        // Running at a wall it may vault (`vault.rs`), it takes off at the
+        // right distance and goes over in one movement.
+        if interrupted.is_none() {
+            if !(crouch || pressed)
+                && fall.landing.is_none()
+                && let Some(started) = vault::starts(
+                    world,
+                    assets,
+                    &body,
+                    &limits,
+                    &grip,
+                    fall,
+                    (dx, dz),
+                    (number(world, id, "WalkSpeed").unwrap_or(0.0)
+                        + number(world, id, "RunSpeed").unwrap_or(0.0).max(0.0))
+                        * 0.5,
+                )
+            {
+                fall.vault = Some(started);
+                fall.run_slide = None;
+            }
+            if let Some(face) = vault::step(world, &mut body, fall, dt) {
+                self.footings.remove(&id);
+                if rotates && !matches!(view, Some((_, Eye::Eyes))) {
+                    self.headings.insert(id, face);
+                    let face = self.ease_turn(world, &body, id, face, dt);
+                    self.turn(world, &body, id, face);
+                }
+                return;
+            }
+        }
         if interrupted.is_none()
             && let Some(face) =
                 climb::climb(world, assets, &mut body, &limits, &grip, fall, &ask, dt)
         {
             fall.run_slide = None;
+            fall.landing = None;
             self.footings.remove(&id);
             if rotates && !matches!(view, Some((_, Eye::Eyes))) {
                 self.headings.insert(id, face);
@@ -1105,7 +1212,7 @@ impl Controllers {
             walled = true;
             pressed = false;
         }
-        if feel::jumps(fall, &feel, jump && !walled, pressed, dt) {
+        if feel::jumps(fall, &feel, jump && !walled && !grounded_hard, pressed, dt) {
             // The same launch speed whatever the Workspace's Gravity:
             // JumpHeight is how high it reaches at the default, so in
             // lower gravity characters jump higher, as parts fly.
@@ -1159,11 +1266,14 @@ impl Controllers {
         if dt > 0.0 {
             // The knockback is the push's own (it fades by itself): kept in
             // the walk's momentum, it would be pushed again every step and
-            // gather speed.
-            fall.run = [
-                (body.pivot_x - start_x - knocked.0) / dt,
-                (body.pivot_z - start_z - knocked.1) / dt,
-            ];
+            // gather speed. A lunge's too: kept, a fighter with momentum
+            // ran on past where its lunge stopped, into the other.
+            fall.run = moves::walk_left(
+                (body.pivot_x - start_x, body.pivot_z - start_z),
+                knocked,
+                lunged != (0.0, 0.0),
+                dt,
+            );
             // A wall stops a slide, or turns it along itself; off an edge
             // it falls, keeping its speed in `run`.
             if let Some(velocity) = fall.run_slide {
@@ -1171,11 +1281,36 @@ impl Controllers {
                     .grounded
                     .then(|| run_slide::after_walls(velocity, fall.run));
             }
+            // A wall stops a roll as it stops a slide.
+            if let Some(recovery) = &mut fall.landing
+                && recovery.roll
+            {
+                recovery.velocity = run_slide::after_walls(recovery.velocity, fall.run);
+            }
         }
         if fall.grounded {
             fall.kick = [0.0, 0.0];
         }
+        // Off an edge, a landing being taken is over: it falls.
+        if !fall.grounded {
+            fall.landing = None;
+        }
         if let Some(speed) = fall.landed.take() {
+            // From high up it lands hard, or rolls at a run (`landing.rs`).
+            let walk = number(world, id, "WalkSpeed").unwrap_or(0.0).max(0.0);
+            let run = number(world, id, "RunSpeed").unwrap_or(0.0).max(walk);
+            fall.landing = landing::starts(
+                speed,
+                gravity(world) * limits.gravity_scale,
+                landing::hard_height(world, id),
+                landing::rolls(world, id),
+                fall.run,
+                asked,
+                (walk + run) * 0.5,
+            );
+            if fall.landing.is_some_and(|recovery| recovery.roll) {
+                fall.run_slide = None;
+            }
             self.landings.push((id, speed));
         }
         let mut footing = if fall.grounded {
@@ -1251,8 +1386,13 @@ impl Controllers {
             turning: self.intents.get(&id).and_then(|intent| intent.turn),
         };
         let last = self.asks.tracked.get(&id).copied().unwrap_or_default();
+        let ahead = self
+            .falls
+            .get(&id)
+            .and_then(|fall| fall.vault)
+            .map_or(0.0, |vault| vault.speed * vault::UP);
         let tracked = moves::next(&seen, &last, &body, velocity, dt, |hold| {
-            moves::find_ledge(world, assets, &body, hold)
+            moves::find_ledge(world, assets, &body, hold, ahead)
         });
         self.asks.tracked.insert(id, tracked);
         if let Some(running) = self.asks.interrupts.get_mut(&id) {
@@ -1361,7 +1501,11 @@ impl Controllers {
             .and_then(Value::as_vector3)
             .filter(|o| o.y.is_finite())
             .map(|o| o.y.to_radians())?;
-        let base = *self.facing.entry(id).or_insert(now);
+        let first = *body.parts.first()?;
+        let base = *self
+            .facing
+            .entry(id)
+            .or_insert_with(|| facing_base(world, first, now));
         Some(now - base)
     }
 
@@ -1382,7 +1526,10 @@ impl Controllers {
         else {
             return false;
         };
-        let base = *self.facing.entry(id).or_insert(now);
+        let base = *self
+            .facing
+            .entry(id)
+            .or_insert_with(|| facing_base(world, first, now));
         let delta = wrap_angle(yaw - (now - base));
         if delta.abs() < 1e-4 {
             return false;
@@ -1431,18 +1578,38 @@ impl Controllers {
         self.falls.get(&id).is_some_and(|fall| fall.climb.is_some())
     }
 
+    /// Whether the character `id` drives is vaulting a wall at a run
+    /// (`vault.rs`).
+    pub fn vaulting(&self, id: InstanceId) -> bool {
+        self.falls.get(&id).is_some_and(|fall| fall.vault.is_some())
+    }
+
     /// Whether the character `id` drives is sliding down a steep slope
     /// (AP2d, `SlopeSlide`).
     pub fn sliding(&self, id: InstanceId) -> bool {
         self.falls.get(&id).is_some_and(|fall| fall.slide.is_some())
     }
 
-    /// Whether the character that takes input is sliding from a run: its
-    /// device tells the server it runs while it does, so a slide that goes
-    /// on after Run is let go is checked as a run, which it's no faster
-    /// than.
+    /// Whether the character that takes input is sliding from a run or
+    /// rolling out of a high landing: its device tells the server it runs
+    /// while it does, so a slide or roll that goes on after Run is let go
+    /// (or crouched) is checked as a run, which it's no faster than.
     pub fn active_run_sliding(&self) -> bool {
-        self.active.is_some_and(|id| self.run_sliding(id))
+        self.active
+            .is_some_and(|id| self.run_sliding(id) || self.rolling(id))
+    }
+
+    /// Whether the character `id` drives is rolling out of a high landing
+    /// (`LandingRoll`).
+    pub fn rolling(&self, id: InstanceId) -> bool {
+        self.landing(id).is_some_and(|recovery| recovery.roll)
+    }
+
+    /// The landing from high up the character `id` drives is taking, if
+    /// any (`HardLandingHeight`, `landing.rs`): a roll or a hard landing,
+    /// and how far through it is.
+    pub fn landing(&self, id: InstanceId) -> Option<landing::Recovery> {
+        self.falls.get(&id)?.landing
     }
 
     /// Whether the character `id` drives is sliding along the ground from
@@ -1782,6 +1949,7 @@ impl Body {
             feet_y: min.y,
             height: (max.y - min.y).max(0.5),
             radius: ((max.x - min.x).max(max.z - min.z) * 0.5).max(0.25),
+            half: [(max.x - min.x) * 0.5, (max.z - min.z) * 0.5],
             rooted: root.is_some(),
         })
     }
@@ -2044,6 +2212,33 @@ fn wish(yaw: f32, input: MoveInput, distance: f32) -> (f32, f32) {
 }
 
 /// The unit direction of a move, or `None` for no move.
+/// The turn (radians) `first`, a character's first part, has when the
+/// character faces -Z: none for a `HumanoidRootPart`, whose turn is the
+/// character's; else the turn it has `now`, as the controller first sees it
+/// (taken to face -Z). Taking the root's `now` too made a character turned
+/// before its controller first stepped keep that turn as "facing -Z": the
+/// Hand Combat sample's opponent walked backwards, and one squaring up to
+/// someone turned its back on them (2026-12-29).
+fn facing_base(world: &World, first: InstanceId, now: f32) -> f32 {
+    if world
+        .get(first)
+        .is_some_and(|part| part.name() == "HumanoidRootPart")
+    {
+        0.0
+    } else {
+        now
+    }
+}
+
+/// Where a Model (or Part) `target` stands: its `HumanoidRootPart`, else
+/// itself if it's a Part.
+fn place_of(world: &World, target: InstanceId) -> Option<Vector3> {
+    let part = world
+        .find_first_child(target, "HumanoidRootPart")
+        .unwrap_or(target);
+    world.get(part)?.property("Position")?.as_vector3()
+}
+
 fn heading(dx: f32, dz: f32) -> Option<(f32, f32)> {
     let len = dx.hypot(dz);
     (len >= 1e-5).then(|| (dx / len, dz / len))

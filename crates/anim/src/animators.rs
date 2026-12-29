@@ -61,6 +61,7 @@ use crate::retarget::{HumanBone, HumanoidMap, RetargetProfile};
 use crate::sockets;
 use crate::threads::{ThreadTimes, Threads};
 
+mod captured;
 mod files;
 mod held_ik;
 mod hold;
@@ -410,6 +411,9 @@ struct Running {
     /// The skeleton's arms for `HandPlacement`, and where the hands are.
     hand_bones: Option<crate::hands::HandBones>,
     hands: crate::hands::Run,
+    /// The skeleton's legs for hanging loose from a ledge, and their swing.
+    hang_legs_bones: Option<crate::hang_legs::LegBones>,
+    hang_legs: crate::hang_legs::Run,
     /// The skeleton's spine for `BodyLean` (found again for a new model).
     lean_bones: Option<crate::lean::LeanBones>,
     lean: crate::lean::Run,
@@ -939,6 +943,13 @@ impl Animators {
             // Cheap to hand over: its corners are read only when the
             // garment starts simulating.
             let skin = self.body_skin(world, assets, body);
+            let shape = BodyShape::read(world, body);
+            let on = body;
+            let order = world
+                .get(garment)
+                .and_then(|g| g.attribute(crate::garment_layers::WEARING_ORDER))
+                .and_then(Value::as_number)
+                .map(|n| n as f32);
             let body = self.body_capsules(world, assets, body).unwrap_or_default();
             worn.push(Worn {
                 garment,
@@ -949,6 +960,9 @@ impl Animators {
                 body,
                 skin,
                 tie: crate::garment_cloth::tie_for(distance),
+                shape,
+                on,
+                order,
             });
         }
         self.garments.step(world, worn, dt);
@@ -1188,6 +1202,8 @@ impl Animators {
             running.look_bones = rig.as_deref().and_then(crate::look_around::LookBones::find);
             running.hand_bones = rig.as_deref().and_then(crate::hands::HandBones::find);
             running.hands = crate::hands::Run::default();
+            running.hang_legs_bones = rig.as_deref().and_then(crate::hang_legs::LegBones::find);
+            running.hang_legs = crate::hang_legs::Run::default();
             running.lean_bones = rig.as_deref().and_then(crate::lean::LeanBones::find);
             running.lean = crate::lean::Run::default();
             running.arms = rig.as_deref().and_then(|rig| {
@@ -1656,6 +1672,7 @@ impl Animators {
                         running.feet = feet::Run::default();
                         running.look = crate::look_around::Run::default();
                         running.hands = crate::hands::Run::default();
+                        running.hang_legs = crate::hang_legs::Run::default();
                         running.lean = crate::lean::Run::default();
                         running.ik.clear();
                         running.late_ik.clear();
@@ -1674,12 +1691,17 @@ impl Animators {
                                 game_dt,
                             );
                         }
-                        // Hands and feet a slide's take puts in the floor
-                        // go on top of it, before the feet are placed on
-                        // the ground under them.
+                        // Hands and feet a slide's, a landing's or a
+                        // roll's take puts in the floor go on top of it,
+                        // before the feet are placed on the ground under
+                        // them.
                         let sliding = moving.frame.is_some_and(|frame| {
+                            use axcenity_core::locomotion::MoveKind;
                             frame.grounded
-                                && frame.kind == axcenity_core::locomotion::MoveKind::Slide
+                                && matches!(
+                                    frame.kind,
+                                    MoveKind::Slide | MoveKind::Land | MoveKind::Roll
+                                )
                         });
                         if let (Some(_), Some(bones)) = (controller, &running.floor_bones)
                             && (sliding || running.floor.busy())
@@ -1696,6 +1718,13 @@ impl Animators {
                             );
                         }
                         if let (Some(probe), Some((on, holder))) = (self.ground, controller) {
+                            // Climbing up onto a top, the take places the
+                            // feet (planted on the top as they come over
+                            // it, a knee swung out to the side), so they
+                            // let go for it and come back once it's done.
+                            let climbing = moving.frame.is_some_and(|frame| {
+                                frame.kind == axcenity_core::locomotion::MoveKind::ClimbUp
+                            });
                             match &running.legs {
                                 Some(legs) => feet::plant(
                                     world,
@@ -1707,7 +1736,7 @@ impl Animators {
                                     legs,
                                     &mut pose,
                                     &mut running.feet,
-                                    on,
+                                    on && !climbing,
                                     game_dt,
                                 ),
                                 None if on => {
@@ -1718,6 +1747,28 @@ impl Animators {
                                 }
                                 None => {}
                             }
+                        }
+                        // Hanging from a ledge, the legs swing loose and
+                        // the toes rest on a wall under it (after the feet,
+                        // which leave a hang alone).
+                        if let (Some(probe), Some((true, holder)), Some(bones)) =
+                            (self.ground, controller, &running.hang_legs_bones)
+                            && (moving.frame.is_some_and(|frame| frame.kind.holds_on())
+                                || running.hang_legs.busy())
+                        {
+                            crate::hang_legs::hang(
+                                world,
+                                assets,
+                                probe,
+                                owner,
+                                holder,
+                                rig,
+                                bones,
+                                &mut pose,
+                                &mut running.hang_legs,
+                                moving.frame,
+                                game_dt,
+                            );
                         }
                         // Hands out of a wider body than the clip's
                         // (after the feet, which may move the hips; before
@@ -1945,6 +1996,16 @@ impl Animators {
             let advanced = running
                 .machine
                 .advance(&compiled, rig, &parameters, dt * quicker);
+            // A take keeping step with the body's movement plays where the
+            // movement has got to (`AnimatorState::phase_hold`).
+            if let Some(hold) = world
+                .animator(animator)
+                .and_then(|live| live.phase_hold.as_ref())
+                .filter(|hold| compiled.state_name(running.machine.current.state) == hold.state)
+                .filter(|hold| hold.phase.is_finite())
+            {
+                running.machine.current.phase = f64::from(hold.phase.clamp(0.0, 0.999));
+            }
             // A stop's feet glide as far as the body still goes.
             if let (Some(rig), Some(body)) = (rig, body)
                 && running.machine.current.state == before.state
@@ -2420,6 +2481,10 @@ impl Animators {
             });
         }
         let rig = running.face.as_ref()?.rig.clone()?;
+        let held = captured::captured(world, owner, face, &rig, running);
+        if let Some(state) = world.face_mut(face) {
+            state.captured = held;
+        }
         let started = web_time::Instant::now();
         let lod = self.face_lod(world, face, owner);
         let lod_run = &mut running.face_lod;

@@ -10,33 +10,20 @@ use egui::{Color32, Painter, Pos2, Rect, Shape, Stroke, pos2, vec2};
 
 use super::option_pictures::{
     GLASS_TOP, HOLE, HOUSE, INK, RAIL, ROOF, Scene, TRIM, TRIM_SHADE, WALL, WOOD, WOOD_DARK,
-    WOOD_LIGHT, block, card, draw_door, draw_stairs, draw_window,
+    WOOD_LIGHT, block, draw_door, draw_stairs, draw_window,
 };
 use super::*;
 use crate::viewport::floor_plan::PlanTool;
 
-/// Points across and up a tool's picture: smaller than an option's, as
-/// there are thirteen tools in the row.
-const PICTURE: egui::Vec2 = egui::vec2(34.0, 26.0);
-
-/// Points across every tool card, so the row lines up.
-const CARD_WIDTH: f32 = 54.0;
-
 const CONCRETE: Color32 = Color32::from_rgb(196, 200, 206);
 const GRASS: Color32 = Color32::from_rgb(120, 156, 92);
 
-/// A tool's card, lit when `on`.
+/// A tool's button in the floor plan's pill (its picture, then its name),
+/// lit when `on`.
 pub(crate) fn tool_button(ui: &mut egui::Ui, on: bool, tool: PlanTool) -> egui::Response {
-    card(
-        ui,
-        on,
-        tool.label(),
-        PICTURE,
-        CARD_WIDTH,
-        |painter, rect, accent| {
-            draw_tool(painter, rect, accent, tool);
-        },
-    )
+    row_card(ui, on, tool.label(), |painter, rect, accent| {
+        draw_tool(painter, rect, accent, tool);
+    })
 }
 
 /// `tool`'s picture, fitted into `rect`.
@@ -65,10 +52,20 @@ pub(crate) fn draw_tool(painter: &Painter, rect: Rect, accent: Color32, tool: Pl
         PlanTool::Opening => draw_openings(painter, rect),
         PlanTool::Stairs => draw_stairs(painter, rect, accent, StairShape::Straight, false),
         PlanTool::Roof => draw_drawn_roof(painter, rect, accent),
+        PlanTool::Bay => super::bay_windows::draw_kind(
+            painter,
+            rect,
+            axcenity_procedural::floor_plan::BayShape::Angled,
+        ),
         PlanTool::Fixture => super::wall_fixtures::draw_kind(
             painter,
             rect,
             axcenity_procedural::floor_plan::FixtureKind::ElectricMeter,
+        ),
+        PlanTool::CeilingLight => super::ceiling_lights::draw_kind(
+            painter,
+            rect,
+            axcenity_procedural::floor_plan::CeilingKind::Pendant,
         ),
         tool => {
             let mut scene = house_view();
@@ -83,6 +80,8 @@ pub(crate) fn draw_tool(painter: &Painter, rect: Rect, accent: Color32, tool: Pl
                 PlanTool::Porch => porch(&mut scene),
                 PlanTool::Skylight => skylight(&mut scene),
                 PlanTool::Chimney => chimney(&mut scene),
+                PlanTool::Gutter => eaves(&mut scene, accent, false),
+                PlanTool::Downspout => eaves(&mut scene, accent, true),
                 _ => scene.cuboid(Vec3::ZERO, Vec3::ONE, HOUSE),
             }
             scene.paint(painter, rect);
@@ -517,6 +516,38 @@ fn chimney(scene: &mut Scene) {
     }
 }
 
+/// A wall under a roof's eave, a gutter hung on the eave and a downspout
+/// from its end to the ground, with an arrow in the accent along the
+/// gutter, or down the downspout when `spout`.
+fn eaves(scene: &mut Scene, accent: Color32, spout: bool) {
+    let (w, h, d) = (1.6, 0.75, 1.3);
+    let p = Vec3::new;
+    scene.cuboid(p(0.1, -1.0, 0.0), p(1.5, 0.0, 1.1), HOUSE);
+    scene.face(
+        vec![p(0.0, 0.0, d), p(w, 0.0, d), p(w, h, 0.0), p(0.0, h, 0.0)],
+        p(w / 2.0, -0.5, d / 2.0),
+        ROOF,
+    );
+    scene.layer = 1.0;
+    scene.cuboid(p(0.0, -0.13, 1.28), p(w, 0.0, 1.42), METAL);
+    scene.layer = 2.0;
+    let (x0, x1) = (1.3, 1.42);
+    scene.cuboid(p(x0, -0.24, 1.14), p(x1, -0.13, 1.36), METAL);
+    scene.cuboid(p(x0, -0.92, 1.12), p(x1, -0.24, 1.24), METAL);
+    scene.cuboid(p(x0, -1.0, 1.12), p(x1, -0.92, 1.42), METAL);
+    scene.layer = 3.0;
+    let stroke = Stroke::new(1.4, accent);
+    if spout {
+        let x = (x0 + x1) / 2.0;
+        scene.arrow(vec![p(x, -0.3, 1.34), p(x, -0.85, 1.34)], stroke);
+    } else {
+        scene.arrow(vec![p(0.2, 0.03, 1.35), p(1.15, 0.03, 1.35)], stroke);
+    }
+}
+
+/// A gutter's and a downspout's painted metal.
+const METAL: Color32 = Color32::from_rgb(222, 226, 232);
+
 /// A chimney's brick and its clay pots.
 const BRICK: Color32 = Color32::from_rgb(160, 84, 62);
 const POT: Color32 = Color32::from_rgb(196, 120, 82);
@@ -526,84 +557,63 @@ const POT: Color32 = Color32::from_rgb(196, 120, 82);
 /// A new floor plan on top of this one ("Add Level": the card has room
 /// for two lines).
 pub(crate) fn level_button(ui: &mut egui::Ui) -> egui::Response {
-    card(
-        ui,
-        false,
-        "Add Level",
-        PICTURE,
-        CARD_WIDTH,
-        |painter, rect, accent| {
-            let mut scene = house_view();
-            scene.cuboid(Vec3::ZERO, Vec3::new(1.6, 0.6, 1.1), HOUSE);
-            scene.layer = 1.0;
-            let tint = mix(accent, Color32::WHITE, 0.55);
-            scene.cuboid(Vec3::new(0.0, 0.66, 0.0), Vec3::new(1.6, 1.26, 1.1), tint);
-            scene.paint(painter, rect.shrink2(vec2(5.0, 0.0)));
-            plus(painter, rect, accent);
-        },
-    )
+    row_card(ui, false, "Add Level", |painter, rect, accent| {
+        let mut scene = house_view();
+        scene.cuboid(Vec3::ZERO, Vec3::new(1.6, 0.6, 1.1), HOUSE);
+        scene.layer = 1.0;
+        let tint = mix(accent, Color32::WHITE, 0.55);
+        scene.cuboid(Vec3::new(0.0, 0.66, 0.0), Vec3::new(1.6, 1.26, 1.1), tint);
+        scene.paint(painter, rect.shrink2(vec2(2.0, 0.0)));
+        plus(painter, rect, accent);
+    })
 }
 
 /// The plan's roof: select it, or add one when there's none.
 pub(crate) fn roof_button(ui: &mut egui::Ui, has_roof: bool) -> egui::Response {
     let name = if has_roof { "Roof" } else { "Add Roof" };
-    card(
-        ui,
-        false,
-        name,
-        PICTURE,
-        CARD_WIDTH,
-        |painter, rect, accent| {
-            super::option_pictures::draw_roof(painter, rect, RoofShape::Gable);
-            if !has_roof {
-                plus(painter, rect, accent);
-            }
-        },
-    )
+    row_card(ui, false, name, |painter, rect, accent| {
+        super::option_pictures::draw_roof(painter, rect, RoofShape::Gable);
+        if !has_roof {
+            plus(painter, rect, accent);
+        }
+    })
 }
 
 /// The Style menu's card: paint chips fanned out.
 pub(crate) fn style_button(ui: &mut egui::Ui) -> egui::Response {
-    card(
-        ui,
-        false,
-        "Style",
-        PICTURE,
-        CARD_WIDTH,
-        |painter, rect, _| {
-            let pivot = pos2(rect.center().x, rect.max.y - 1.0);
-            let chips = [
-                (-0.45, Color32::from_rgb(166, 76, 60)),
-                (0.0, Color32::from_rgb(214, 205, 186)),
-                (0.45, Color32::from_rgb(104, 128, 158)),
+    row_card(ui, false, "Style", |painter, rect, _| {
+        let pivot = pos2(rect.center().x, rect.max.y - 1.0);
+        let chips = [
+            (-0.45, Color32::from_rgb(166, 76, 60)),
+            (0.0, Color32::from_rgb(214, 205, 186)),
+            (0.45, Color32::from_rgb(104, 128, 158)),
+        ];
+        for (turn, color) in chips {
+            let (sin, cos) = (turn as f32).sin_cos();
+            let at = |x: f32, y: f32| pivot + vec2(x * cos - y * sin, x * sin + y * cos);
+            let (half, high) = (rect.height() * 0.2, rect.height() * 0.92);
+            let chip = vec![
+                at(-half, 0.0),
+                at(half, 0.0),
+                at(half, -high),
+                at(-half, -high),
             ];
-            for (turn, color) in chips {
-                let (sin, cos) = (turn as f32).sin_cos();
-                let at = |x: f32, y: f32| pivot + vec2(x * cos - y * sin, x * sin + y * cos);
-                let (half, high) = (rect.height() * 0.2, rect.height() * 0.92);
-                let chip = vec![
-                    at(-half, 0.0),
-                    at(half, 0.0),
-                    at(half, -high),
-                    at(-half, -high),
-                ];
-                painter.add(Shape::convex_polygon(chip, color, Stroke::new(0.8, INK)));
-                // A light band across the chip's top, as on a paint card.
-                let band = vec![
-                    at(-half, -high * 0.8),
-                    at(half, -high * 0.8),
-                    at(half, -high),
-                    at(-half, -high),
-                ];
-                painter.add(Shape::convex_polygon(
-                    band,
-                    Color32::from_white_alpha(70),
-                    Stroke::NONE,
-                ));
-            }
-            painter.circle_filled(pivot - vec2(0.0, 3.0), 1.6, INK);
-        },
-    )
+            painter.add(Shape::convex_polygon(chip, color, Stroke::new(0.8, INK)));
+            // A light band across the chip's top, as on a paint card.
+            let band = vec![
+                at(-half, -high * 0.8),
+                at(half, -high * 0.8),
+                at(half, -high),
+                at(-half, -high),
+            ];
+            painter.add(Shape::convex_polygon(
+                band,
+                Color32::from_white_alpha(70),
+                Stroke::NONE,
+            ));
+        }
+        painter.circle_filled(pivot - vec2(0.0, 3.0), 1.6, INK);
+    })
 }
 
 /// A plus in an accent circle at the picture's top right: it adds one.
@@ -619,4 +629,14 @@ fn plus(painter: &Painter, rect: Rect, accent: Color32) {
 fn mix(a: Color32, b: Color32, t: f32) -> Color32 {
     let lerp = |x: u8, y: u8| (x as f32 + (y as f32 - x as f32) * t) as u8;
     Color32::from_rgb(lerp(a.r(), b.r()), lerp(a.g(), b.g()), lerp(a.b(), b.b()))
+}
+
+/// A picture card in the floor plan's pill: the shared pill button.
+fn row_card(
+    ui: &mut egui::Ui,
+    on: bool,
+    name: &str,
+    draw: impl FnOnce(&Painter, Rect, Color32),
+) -> egui::Response {
+    super::scene_pill::tool_button(ui, on, name, draw)
 }
