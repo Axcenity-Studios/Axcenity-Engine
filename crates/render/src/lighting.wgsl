@@ -177,7 +177,7 @@ struct Frame {
     water_wakes: array<vec4<f32>, 16>,
     // Its trail's points: xy where the bow was, z how many seconds ago,
     // w how fast it went then.
-    water_wake_points: array<vec4<f32>, 64>,
+    water_wake_points: array<vec4<f32>, 128>,
     // The section cutting the scene open (`DrawList::section`): x how many
     // of `section_planes` there are (0: none), then unused.
     section: vec4<f32>,
@@ -202,7 +202,7 @@ const MAX_PLANT_TOUCHES: u32 = 32u;
 const MAX_WATER_RIPPLES: u32 = 48u;
 // Must match `MAX_WATER_WAKES` and `MAX_WATER_WAKE_POINTS` in draw_list.rs.
 const MAX_WATER_WAKES: u32 = 4u;
-const MAX_WATER_WAKE_POINTS: u32 = 64u;
+const MAX_WATER_WAKE_POINTS: u32 = 128u;
 
 // The most weather boxes drawn at once. Must match `MAX_WEATHER_BOXES` in
 // draw_list.rs.
