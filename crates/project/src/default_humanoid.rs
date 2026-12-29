@@ -369,14 +369,16 @@ fn body_box(min: [f32; 3], max: [f32; 3]) -> (Vector3, Vector3) {
     )
 }
 
-/// When the boxing punches (`punches.py`) can hit, seconds into each
-/// take: the clips name them with `HitStart` and `HitEnd` events, since a
-/// hook's fist swings across the front rather than out, and the window
-/// found from the motion alone would close before it got there.
-const HIT_WINDOWS: [(&str, f64, f64); 3] = [
+/// When the boxing punches (`punches.py`) and the shoulder charge
+/// (`body_blows.py`) can hit, seconds into each take: the clips name them
+/// with `HitStart` and `HitEnd` events, since a hook's fist swings across
+/// the front rather than out and the charge's arm folds in before the
+/// body drives, so the window found from the motion alone missed the blow.
+const HIT_WINDOWS: [(&str, f64, f64); 4] = [
     ("BoxingJab", 0.05, 0.16),
     ("BoxingCross", 0.07, 0.21),
     ("BoxingHook", 0.12, 0.30),
+    ("ShoulderCharge", 0.16, 0.42),
 ];
 
 /// The default humanoid's clip files and state machine, as `(path, text)`:

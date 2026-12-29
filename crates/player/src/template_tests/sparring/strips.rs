@@ -5,13 +5,15 @@
 use super::*;
 
 /// One move to draw: the script that throws it (`f` is the sparring
-/// partner's Fighter), how many frames to draw it over, and whether the
-/// player holds up their guard against it.
+/// partner's Fighter), how many frames to draw it over, whether the
+/// player holds up their guard against it, and whether the camera is on
+/// the player's face (to see it wince) instead of beside the two.
 struct Move {
     name: &'static str,
     script: &'static str,
     frames: usize,
     guard: bool,
+    face: bool,
 }
 
 const MOVES: &[Move] = &[
@@ -20,6 +22,7 @@ const MOVES: &[Move] = &[
         script: "f:Attack()",
         frames: 45,
         guard: false,
+        face: false,
     },
     Move {
         name: "jab-cross-hook",
@@ -27,18 +30,28 @@ const MOVES: &[Move] = &[
                  task.delay(0.65, function() f:Attack() end)",
         frames: 105,
         guard: false,
+        face: false,
     },
     Move {
         name: "charge",
         script: "f:HeavyAttack()",
         frames: 90,
         guard: false,
+        face: false,
     },
     Move {
         name: "guard",
         script: "f:Attack() task.delay(0.3, function() f:Attack() end)",
         frames: 60,
         guard: true,
+        face: false,
+    },
+    Move {
+        name: "wince",
+        script: "f:Attack() task.delay(0.3, function() f:Attack() end)",
+        frames: 60,
+        guard: false,
+        face: true,
     },
 ];
 
@@ -197,10 +210,20 @@ fn write_combat_strips() {
             let middle = (a + b) / 2.0;
             let line = Vec3::new(b.x - a.x, 0.0, b.z - a.z).normalize_or_zero();
             let side = Vec3::new(line.z, 0.0, -line.x);
-            let camera = Camera {
-                position: middle + side * 12.0 + Vec3::Y * 0.5,
-                look_at: middle - Vec3::Y * 0.3,
-                fov_y_degrees: 30.0,
+            let camera = if one.face {
+                // In front of the player's face, a little to the side.
+                let head = a + Vec3::Y * 2.0;
+                Camera {
+                    position: head + line * 3.0 + side * 1.5 + Vec3::Y * 0.2,
+                    look_at: head,
+                    fov_y_degrees: 14.0,
+                }
+            } else {
+                Camera {
+                    position: middle + side * 12.0 + Vec3::Y * 0.5,
+                    look_at: middle - Vec3::Y * 0.3,
+                    fov_y_degrees: 30.0,
+                }
             };
             let list = axcenity_scene::build_draw_list_posed(
                 world,
