@@ -39,6 +39,7 @@ const SOIL_CUT: f32 = 0.6;
 const SOIL_EASE: f32 = 6.0;
 /// The slope (rise over run) of the soil eased out from a top block.
 const SOIL_SLOPE: f32 = 0.35;
+
 /// The tint over a wet block's colour: the band along the waterline.
 pub const WET: [f32; 3] = [0.42, 0.4, 0.39];
 
@@ -74,7 +75,7 @@ const SCREE_RUN: f32 = 1.4;
 const SCREE_COVER: f32 = 0.75;
 /// The most stones on one fin's slope (each about 20 triangles: 90 cost
 /// 27,000 over a 52 m cliff, more than its whole face).
-const SCREE_STONES: usize = 36;
+const SCREE_STONES: usize = 44;
 /// How far over the water a scree slope runs out to, and its beach lies.
 const SCREE_FOOT: f32 = 0.6;
 /// The rise over the water a fin needs for scree at its foot.
@@ -996,9 +997,11 @@ pub fn cliff_rocks(
                 row += 1.0;
                 let t = out / slope;
                 let size_here = lerp([0.8, 1.3], t) * (1.0 + 1.8 * t * t) * scale.max(0.6);
-                let mut across = -(wide * 0.5 + 1.5);
+                // (Over its sides too, where it fades down: bare, they
+                // showed as smooth ground beside the stones.)
+                let mut across = -(wide * 0.5 + 4.0);
                 let mut j = 0.0;
-                while across < wide * 0.5 + 1.5 && rocks.len() - stones_from < SCREE_STONES {
+                while across < wide * 0.5 + 4.0 && rocks.len() - stones_from < SCREE_STONES {
                     j += 1.0;
                     let rj = |salt: f32| rs(salt + row * 7.1 + j * 2.3);
                     let big = size_here * lerp([0.7, 1.3], rj(0.4));
@@ -1194,15 +1197,92 @@ pub fn lay_soil(
 ) -> Option<SampleRect> {
     let soil = lay_soil_over(data, placement, rocks);
     let cleared = clear_faces(data, placement, rocks, water);
-    match (soil, cleared) {
-        (Some(a), Some(b)) => Some(SampleRect::new(
+    let holed = hole_walls(data, placement, rocks);
+    [soil, cleared, holed].into_iter().flatten().reduce(|a, b| {
+        SampleRect::new(
             a.x0.min(b.x0),
             a.z0.min(b.z0),
             a.x1.max(b.x1),
             a.z1.max(b.z1),
-        )),
-        (a, b) => a.or(b),
+        )
+    })
+}
+
+/// How much a cell's corners may differ in height, over a rock, before it's
+/// cut out of the terrain ([`hole_walls`]).
+const HOLE_SPAN: f32 = 3.0;
+
+/// Cuts out of the terrain each cell that would hang as a wall beside a
+/// rock: one whose corners differ by over [`HOLE_SPAN`] with its highest on
+/// the rock (the soil over a top beside the drop at its front or its side,
+/// where a fin stands out past its neighbour). A heightfield can't follow
+/// a rock's side between two samples, so its triangles ran from the soil
+/// down to the cleared ground just outside it, a smooth wall of soil
+/// draped over the rock (the first engine pictures, 2026-12-29); the rock
+/// is the surface there. Holes are only added, never filled. The rect it
+/// changed, if any.
+fn hole_walls(
+    data: &mut TerrainData,
+    placement: &Placement,
+    rocks: &[CoastRock],
+) -> Option<SampleRect> {
+    let solid: Vec<&CoastRock> = rocks
+        .iter()
+        .filter(|r| {
+            matches!(
+                r.place,
+                RockPlace::Top | RockPlace::Lower | RockPlace::Foot | RockPlace::Slab
+            )
+        })
+        .collect();
+    if solid.is_empty() {
+        return None;
     }
+    let (size_x, size_z) = data.size();
+    let (mut low, mut high) = (Vec2::splat(f32::MAX), Vec2::splat(f32::MIN));
+    for rock in &solid {
+        let reach = rock.size.x.max(rock.size.z);
+        low = low.min(placement.to_grid(data, rock.middle.x - reach, rock.middle.z - reach));
+        high = high.max(placement.to_grid(data, rock.middle.x + reach, rock.middle.z + reach));
+    }
+    let clamp_x = |v: f32| (v.max(0.0) as usize).min(size_x - 2);
+    let clamp_z = |v: f32| (v.max(0.0) as usize).min(size_z - 2);
+    let (x0, z0) = (clamp_x(low.x.floor()), clamp_z(low.y.floor()));
+    let (x1, z1) = (clamp_x(high.x.ceil()), clamp_z(high.y.ceil()));
+    let mut cut = Vec::new();
+    for z in z0..=z1 {
+        for x in x0..=x1 {
+            if data.is_hole(x, z) {
+                continue;
+            }
+            let corners = [(x, z), (x + 1, z), (x, z + 1), (x + 1, z + 1)]
+                .map(|(cx, cz)| placement.sample_point(data, cx, cz));
+            let lowest = corners.iter().map(|p| p.y).fold(f32::MAX, f32::min);
+            let top = corners
+                .iter()
+                .copied()
+                .fold(corners[0], |a, b| if b.y > a.y { b } else { a });
+            if top.y - lowest < HOLE_SPAN {
+                continue;
+            }
+            // Its highest corner on the rock: rock just under it.
+            let on_rock = [0.6, 1.2, 2.0, 3.0]
+                .iter()
+                .any(|&d| rocks.iter().any(|rock| rock.holds(top - Vec3::Y * d)));
+            if on_rock {
+                cut.push((x, z));
+            }
+        }
+    }
+    if cut.is_empty() {
+        return None;
+    }
+    let rect = SampleRect::new(x0, z0, x1 + 1, z1 + 1);
+    let holes = data.holes_mut_in(rect);
+    for (x, z) in &cut {
+        holes[z * size_x + x] = true;
+    }
+    Some(rect)
 }
 
 /// How far landward of a sample the face is looked for when clearing the

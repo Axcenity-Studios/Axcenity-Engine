@@ -368,6 +368,12 @@ pub fn face_models(rocks: &[CoastRock]) -> Vec<FaceModel> {
 /// The turf material's name, and the soil's under it.
 pub const TURF_MATERIAL: &str = "CliffTurf";
 pub const SOIL_MATERIAL: &str = "CliffSoil";
+/// The turf's and its soil's colours over the ground's own grass and dirt
+/// textures (the editor gives the materials those maps): the grass the
+/// Grass layer's tint, so the lip is the ground beside it. Plain colours,
+/// it read as lime-green slabs in the engine (2026-12-29).
+pub const TURF_TINT: [f32; 3] = [0.7, 0.8, 0.6];
+pub const SOIL_TINT: [f32; 3] = [0.8, 0.72, 0.62];
 
 /// A plain material of colour `rgb`: rough, not metal, both sides drawn
 /// (a root is a thin card).
@@ -414,8 +420,8 @@ pub fn turf_models(rocks: &[CoastRock]) -> Vec<FaceModel> {
             let middle = (low + high) * 0.5;
             let mut primitives = Vec::new();
             for (faces, material) in [
-                (turf, plain(TURF_MATERIAL, [0.2, 0.3, 0.11])),
-                (soil, plain(SOIL_MATERIAL, [0.22, 0.16, 0.1])),
+                (turf, plain(TURF_MATERIAL, TURF_TINT)),
+                (soil, plain(SOIL_MATERIAL, SOIL_TINT)),
             ] {
                 if faces.is_empty() {
                     continue;

@@ -239,9 +239,33 @@ fn the_soil_is_laid_over_the_top_blocks_to_a_ragged_edge_and_eased_back_to_the_l
         );
         // At its very front, here and there under its top: rock showing.
         let front = middle + rock.facing * (rock.size.z * 0.5 - 0.5);
-        showing += usize::from(ground(&data, front) < rock.top());
+        // (Or cut out of the terrain: the rock's the surface there.)
+        showing += usize::from(
+            placement
+                .ground_y(&data, front.x, front.y)
+                .is_none_or(|g| g < rock.top()),
+        );
     }
     assert!(showing > 0);
+    // Cells that would hang as a wall of soil down a rock's front or side
+    // cut out, and only beside the rocks.
+    let (size_x, _) = data.size();
+    let holes: Vec<usize> = (0..data.holes().len())
+        .filter(|&i| data.holes()[i])
+        .collect();
+    assert!(!holes.is_empty());
+    for i in holes {
+        let p = placement.to_world_xz(
+            &data,
+            Vec2::new((i % size_x) as f32 + 0.5, (i / size_x) as f32 + 0.5),
+        );
+        assert!(
+            rocks
+                .iter()
+                .any(|r| (p - Vec2::new(r.middle.x, r.middle.z)).length() < r.size.x.max(r.size.z)),
+            "{p}"
+        );
+    }
     // Away from the blocks, the land is untouched; next to them it's only
     // lowered.
     for z in (-56..56).step_by(4) {

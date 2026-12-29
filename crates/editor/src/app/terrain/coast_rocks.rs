@@ -125,6 +125,45 @@ fn encoded_stone_maps() -> Result<[Vec<u8>; 3], String> {
     ])
 }
 
+/// The turf lip's and its soil's maps beside the models: the ground's own
+/// grass and dirt (colour and normal), as (material, files, built-in
+/// source files).
+const TURF_MAPS: [(&str, [&str; 2], [&str; 2]); 2] = [
+    (
+        cliff_face::TURF_MATERIAL,
+        ["CliffTurf_color.jpg", "CliffTurf_normal.jpg"],
+        [
+            "assets/terrain/textures/grass_color.jpg",
+            "assets/terrain/textures/grass_normal.jpg",
+        ],
+    ),
+    (
+        cliff_face::SOIL_MATERIAL,
+        ["CliffSoil_color.jpg", "CliffSoil_normal.jpg"],
+        [
+            "assets/terrain/textures/dirt_color.jpg",
+            "assets/terrain/textures/dirt_normal.jpg",
+        ],
+    ),
+];
+
+/// Writes the turf's maps into the project's `folder` where they aren't
+/// there.
+fn write_turf_maps(folder: &Path) -> Result<(), String> {
+    for (_, files, sources) in TURF_MAPS {
+        for (file, source) in files.iter().zip(sources) {
+            let path = folder.join(file);
+            if path.is_file() {
+                continue;
+            }
+            let bytes = super::layers::ground_texture_bytes(source)
+                .ok_or_else(|| format!("no built-in {source}"))?;
+            std::fs::write(&path, bytes).map_err(|e| e.to_string())?;
+        }
+    }
+    Ok(())
+}
+
 /// The streak pictures' files, beside the models.
 fn streak_file(index: usize) -> String {
     format!("CliffStreak{}.png", index + 1)
@@ -164,6 +203,16 @@ fn write_face_model(folder: &Path, model: &FaceModel) -> Result<String, String> 
                 },
             )
         })
+        .chain(TURF_MAPS.iter().map(|(material, [color, normal], _)| {
+            (
+                (*material).to_owned(),
+                MaterialMaps {
+                    base_color: Some((*color).to_owned()),
+                    normal: Some((*normal).to_owned()),
+                    ..MaterialMaps::default()
+                },
+            )
+        }))
         .collect();
     let glb = axcenity_mesh_edit::write_objects_glb(&model.objects, &maps);
     // FNV-1a over the file.
@@ -212,6 +261,7 @@ impl EditorApp {
         let written = std::fs::create_dir_all(&folder)
             .map_err(|e| e.to_string())
             .and_then(|()| write_stone_maps(&folder))
+            .and_then(|()| write_turf_maps(&folder))
             .and_then(|()| write_streak_pictures(&folder))
             .and_then(|()| {
                 cliff_face::face_models(&rocks)
