@@ -175,6 +175,19 @@ fn nose_relief(a: f64, k: usize) -> f64 {
     }
 }
 
+/// How far a nose station's row `k` is lifted: the bonnet's front edge
+/// (and the grille's and lamps' top with it) arcs up from the middle
+/// toward the corners, and the lamps' foot rises more, so the lamps
+/// narrow up and back toward the wing.
+fn nose_lift(a: f64, k: usize) -> f64 {
+    let arc = 0.022 * a * a;
+    match k {
+        10..=13 => arc,
+        9 => arc + 0.045 * smoothstep(0.4, 1.0, a),
+        _ => 0.0,
+    }
+}
+
 /// A nose station's corner fraction at control row `k`.
 fn nose_lean(a: f64, k: usize) -> f64 {
     NOSE_STATIONS
@@ -436,7 +449,10 @@ fn column(st: Station) -> [DVec3; ROWS] {
                 } else {
                     0.0
                 };
-                (at + out * (ridge + nose_relief(a, k)), out)
+                (
+                    at + out * (ridge + nose_relief(a, k)) + DVec3::Y * nose_lift(a, k),
+                    out,
+                )
             };
             let face = face_column(
                 &place,
@@ -699,14 +715,17 @@ fn wells() -> Mesh {
     for axle in [FRONT_AXLE, REAR_AXLE] {
         // Along the arch's opening, round corners and all, just above
         // its lip, then down to the floor at each end.
+        // Never past the side's ends: the arch's round corner reaches
+        // beyond them, and the liner hung under the bumper's corner there.
         let n = 48;
-        let mut path = vec![DVec2::new(axle - reach, FLOOR)];
+        let on_side = |z: f64| z.clamp(FRONT_END + 0.01, REAR_END - 0.01);
+        let mut path = vec![DVec2::new(on_side(axle - reach), FLOOR)];
         path.extend((0..=n).map(|k| {
             let dz = -reach + 2.0 * reach * k as f64 / n as f64;
-            let z = axle + dz * 0.999;
+            let z = on_side(axle + dz * 0.999);
             DVec2::new(z, arch_top(z).unwrap_or(SILL) + LIP_GAP + 0.004)
         }));
-        path.push(DVec2::new(axle + reach, FLOOR));
+        path.push(DVec2::new(on_side(axle + reach), FLOOR));
         let toward = |p: DVec2| {
             let d = DVec2::new(axle, ARCH_MIDDLE) - p;
             DVec3::new(0.0, d.y, d.x).normalize_or(DVec3::Y)
@@ -760,7 +779,6 @@ const MIRROR_SAIL: f64 = -0.84;
 const ROOF_FRONT: f64 = -0.27;
 const DECK: f64 = 2.0;
 const FRONT_BUMPER_END: f64 = -1.79;
-const REAR_BUMPER_END: f64 = REAR_AXLE + 0.12;
 
 /// The subdivided body, made once: its surface, which cells are open
 /// under the arches, each station's place on the plan, and the grid that
@@ -1033,8 +1051,9 @@ fn side_region(z: f64, v: f64, arched: bool) -> Region {
     match v {
         // The rocker turns under the sill, so its gap is out of sight.
         _ if v < 2.5 => Region::plain(Look::Underbody, UNDER),
-        // Behind the top of the rear arch the bumper runs up to the crease.
-        v if z > REAR_BUMPER_END && v < REAR_BUMPER_TOP => paint(REAR_BUMPER),
+        // Round the tail's corner the bumper runs up to the crease (no
+        // level joint along the wing back from the arch).
+        v if z > REAR_END - 0.06 && v < REAR_BUMPER_TOP => paint(REAR_BUMPER),
         v if v < 7.0 && arched => paint(if z < 0.0 { FENDER } else { QUARTER }),
         v if z < HEADLAMP_TIP && (HEADLAMP_FOOT..HEADLAMP_TOP).contains(&v) => headlamp,
         v if z > REAR_END - TAIL_LAMP_SIDE && (TAIL_LAMP_FOOT..TAIL_LAMP_TOP).contains(&v) => {

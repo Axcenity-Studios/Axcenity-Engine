@@ -11,7 +11,6 @@ use super::sedan::{self, Zone};
 use super::shell::push;
 use super::wheel::{beam, revolve};
 use super::{Look, Mesh};
-use crate::signals::work_zone::glyph;
 use crate::street_kit::KitLight;
 
 pub mod mirrors;
@@ -589,39 +588,96 @@ fn plate(zone: &dyn Fn(f64) -> Zone, row: f64, sink: f64, half_h: f64, number: &
             DVec2::new(0.26, 0.055),
         ),
     );
-    // The number, each character five by seven squares, each row's run of
-    // lit squares one bar.
+    // The number in a plain smooth face of our own: each character's
+    // strokes, a unit wide and 1.6 high, laid flat on the plate.
     let chars: Vec<char> = number.chars().collect();
-    let (cell_w, cell_h) = (0.0095, 0.0098);
-    let pitch = cell_w * 6.5;
-    let start = -pitch * chars.len() as f64 / 2.0 + cell_w * 0.75;
+    let unit = 0.045;
+    let pitch = unit * 1.38;
+    let start = -pitch * (chars.len() as f64 - 1.0) / 2.0 - unit / 2.0;
     let mut letters = Body::default();
     for (i, c) in chars.iter().enumerate() {
-        for (r, bits) in glyph(*c).into_iter().enumerate() {
-            let mut col = 0;
-            while col < 5 {
-                if bits & (16 >> col) == 0 {
-                    col += 1;
-                    continue;
-                }
-                let first = col;
-                while col < 5 && bits & (16 >> col) != 0 {
-                    col += 1;
-                }
-                let x = start + i as f64 * pitch + (first + col) as f64 / 2.0 * cell_w;
-                let y = (3.0 - r as f64) * cell_h;
-                let bar = panel(
-                    on + n * (front + 0.0016) + right * x + up * y,
-                    right,
-                    up,
-                    DVec2::new((col - first) as f64 * cell_w / 2.0, cell_h / 2.0),
-                );
-                crate::street_kit::shapes::add(&mut letters, bar);
-            }
+        for stroke in strokes(*c) {
+            let points: Vec<DVec3> = stroke
+                .iter()
+                .map(|q| {
+                    on + n * (front + 0.0016)
+                        + right * (start + i as f64 * pitch + q.x * unit)
+                        + up * ((q.y - 0.8) * unit)
+                })
+                .collect();
+            crate::street_kit::shapes::add(&mut letters, beam(&points, &|_| 0.0085, 0.0006, n));
         }
     }
     mesh.add(Look::BlackPlastic, letters);
     mesh
+}
+
+/// A character's strokes in our plate face, each a line of points, a unit
+/// wide and 1.6 high from its foot; none for a space or one it hasn't.
+fn strokes(c: char) -> Vec<Vec<DVec2>> {
+    let line = |points: &[(f64, f64)]| points.iter().map(|&(x, y)| DVec2::new(x, y)).collect();
+    // An elliptical arc from `from` to `to` degrees (anticlockwise if
+    // `to` is greater).
+    let arc = |centre: (f64, f64), radius: (f64, f64), from: f64, to: f64| -> Vec<DVec2> {
+        let steps = (((to - from).abs() / 12.0).ceil() as usize).max(2);
+        (0..=steps)
+            .map(|k| {
+                let t = (from + (to - from) * k as f64 / steps as f64).to_radians();
+                DVec2::new(centre.0 + radius.0 * t.cos(), centre.1 + radius.1 * t.sin())
+            })
+            .collect()
+    };
+    let joined = |mut a: Vec<DVec2>, b: Vec<DVec2>| {
+        a.extend(b);
+        a
+    };
+    match c {
+        '0' => vec![arc((0.5, 0.8), (0.48, 0.78), 0.0, 360.0)],
+        '1' => vec![line(&[(0.2, 1.25), (0.56, 1.6), (0.56, 0.0)])],
+        '2' => vec![joined(
+            arc((0.5, 1.15), (0.44, 0.43), 165.0, -35.0),
+            line(&[(0.02, 0.0), (1.0, 0.0)]),
+        )],
+        '3' => vec![
+            arc((0.5, 1.22), (0.4, 0.37), 155.0, -90.0),
+            arc((0.5, 0.43), (0.46, 0.42), 90.0, -155.0),
+        ],
+        '4' => vec![line(&[(0.74, 0.0), (0.74, 1.6), (0.0, 0.46), (1.0, 0.46)])],
+        '5' => vec![joined(
+            line(&[(0.9, 1.6), (0.12, 1.6), (0.07, 0.9)]),
+            arc((0.48, 0.5), (0.47, 0.5), 125.0, -150.0),
+        )],
+        '6' => vec![
+            arc((0.5, 0.48), (0.46, 0.47), 0.0, 360.0),
+            line(&[(0.78, 1.6), (0.08, 0.62)]),
+        ],
+        '7' => vec![line(&[(0.0, 1.6), (1.0, 1.6), (0.34, 0.0)])],
+        '8' => vec![
+            arc((0.5, 1.22), (0.38, 0.37), 0.0, 360.0),
+            arc((0.5, 0.44), (0.46, 0.43), 0.0, 360.0),
+        ],
+        '9' => vec![
+            arc((0.5, 1.12), (0.46, 0.47), 0.0, 360.0),
+            line(&[(0.92, 1.0), (0.22, 0.0)]),
+        ],
+        'K' => vec![
+            line(&[(0.04, 0.0), (0.04, 1.6)]),
+            line(&[(0.95, 1.6), (0.04, 0.58)]),
+            line(&[(0.36, 0.94), (1.0, 0.0)]),
+        ],
+        'V' => vec![line(&[(0.0, 1.6), (0.5, 0.0), (1.0, 1.6)])],
+        'R' => vec![
+            joined(
+                line(&[(0.04, 0.0), (0.04, 1.6), (0.55, 1.6)]),
+                joined(
+                    arc((0.55, 1.2), (0.4, 0.4), 90.0, -90.0),
+                    line(&[(0.04, 0.8)]),
+                ),
+            ),
+            line(&[(0.5, 0.8), (0.97, 0.0)]),
+        ],
+        _ => Vec::new(),
+    }
 }
 
 /// `body`, built along +X from the origin, carried to `at` and turned so
