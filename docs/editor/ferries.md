@@ -16,9 +16,14 @@ A Ferry floats with its keel `FERRY_DRAUGHT` under the water under its `Position
 
 `ferry/slip.rs` `ferry_slip(water_below)`: a 22 m steel ramp (`RAMP_LENGTH`) hinged at the quay (its `Position` is the middle of the hinge, on the quay's top). Its tip is hung between two lifting towers level with a ferry's car deck on the water there, but never steeper than 1 in 8 (`tip_drop`). It has a hinged apron at its tip, a walkway along one side, timber wingwalls with rubber-faced fenders flaring out either side of the berth, dolphins further out, bollards and a paved approach. The water is the water under the ramp's tip. With none there, the quay stands `QUAY_OVER_WATER` (1.4 m, the Coast tool's Quay) over the water, so the ramp lies level. Its piles reach the bed `BERTH_DEPTH` (5 m) under the water.
 
+## Going aboard
+
+A Ferry put within 30 m (`DOCK_REACH`) of a FerrySlip's berth docks there (`placed.rs` `nearest_berth`): it lies end on to the ramp, turned as the slip is, its -X end under the slip's apron (0.6 m of the apron lies on its car deck), and that end's own ramp hangs down out of the way (`hull.rs` `docked_ferry`). The water still sets its height. Put anywhere else, it stays where it is put, both ramps raised as at sea.
+
+Both collide as their own solid pieces, never as one hull round the whole thing (`ferry/solid.rs` for the ferry, `slip.rs` `solids` for the slip): the car deck in 2 m stretches, the casings following their slopes, every stair step (each 0.2 m, under a character's step height), the passenger deck over the cars, the lounge's walls (open at each doorway) and roof, the lift houses, the railings round the open decks, and each raised ramp; the slip's approach, ramp, curbs, walkway, apron and towers. The seats, tables and wheelhouse don't collide, and the lifts don't run yet. A person walks from the quay down the ramp onto the car deck, up a stair to the passenger deck and into the lounge, and a car rests on the car deck.
+
 ## Not yet
 
-- Neither collides yet: characters walk through them. Riding a ferry comes with its decks' own collision.
-- A ferry stands where it is put: a ferry line on a timetable, and cars driving on and off, come later (plan: transit stages F1 and F2).
+- A ferry stands where it is put or where it docked: a ferry line on a timetable carrying riders and cars comes later (plan: transit stage F2). Cars can stand on it but nothing holds a parked car while it moves.
 
-Tests: `ferry/placed_tests.rs` (`a_ferry_floats_on_the_water_under_it_its_length_along_its_front`, `a_slips_piles_reach_down_through_the_water_under_its_ramp`), and each part's own tests in `ferry/*.rs` (the lounge's seats stand on legs, every sitter has knee room, no handle runs through a seat, a wheelchair fits the lift, the ramp is never steeper than 1 in 8).
+Tests: `ferry/placed_tests.rs` (`a_ferry_floats_on_the_water_under_it_its_length_along_its_front`, `a_slips_piles_reach_down_through_the_water_under_its_ramp`, `a_ferry_put_near_a_slip_lies_in_its_berth_end_on_to_the_ramp`), `ferry/solid_tests.rs` (no piece reaches along half the ship, the stairs rise a step at a time, a raised ramp is solid and a let-down one isn't, the slip's ramp drops to its apron), `player` `ferry_tests.rs` (walking aboard into the lounge, the lounge's walls, a car on the deck), and each part's own tests in `ferry/*.rs` (the lounge's seats stand on legs, every sitter has knee room, no handle runs through a seat, a wheelchair fits the lift, the ramp is never steeper than 1 in 8).

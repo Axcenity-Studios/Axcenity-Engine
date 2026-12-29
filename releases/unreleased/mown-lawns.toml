@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "terrain"
+title = "Grass mown short grows as a lawn"
+details = "Grass mown to under a third of its height now grows as a lawn rather than as short tufts: near the camera it has four times the tufts, spread evenly, with blades about half as wide, all cut to one height, upright, and with no weeds, flowers or seed heads. A lawn has its own sunlit yellow-green, which still dries and turns with the seasons. The ground under it is the lawn, with fine blades drawn into it near the camera and soft patches farther off, so it reads as a lawn at every distance and from above. Farther than about 2 m its blades take on the ground's colour and light, so the tufts no longer stand out as dark dots. At a path its blades lean over the edge, beside a thin uneven strip of soil. A grass layer can show mowing stripes (MowingStripes, StripeAngle; off by default). A farm track's middle strip and unmown grass look the same as before."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

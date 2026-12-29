@@ -9,7 +9,7 @@
 //! in front of it lies end on to the ramp.
 
 use axcenity_assets::Assets;
-use axcenity_core::{InstanceId, Value, Vector3, World};
+use axcenity_core::{ClassName, InstanceId, Value, Vector3, World};
 use glam::{DQuat, DVec3, Vec3};
 
 use crate::street_kit::{Fixture, m};
@@ -56,24 +56,55 @@ fn water_under(world: &World, point: DVec3) -> Option<f64> {
 /// How far under a Ferry or a slip's ramp tip water is looked for, units.
 const LOOK_DOWN: f64 = 40.0;
 
+/// How near a slip's berth a Ferry must be put to lie in it, units
+/// (30 m): it then lies end on to the ramp, its car deck under the apron.
+pub const DOCK_REACH: f64 = 30.0 / 0.35;
+
+/// Where a ferry lies docked at the FerrySlip `slip`: its middle (level
+/// with the slip's hinge; the water decides its height) and its turn,
+/// the same as the slip's, so its -X end is under the apron.
+fn berth(world: &World, slip: InstanceId) -> Option<(DVec3, Vec3)> {
+    let (hinge, orientation) = placement(world, slip)?;
+    let out =
+        super::slip::RAMP_LENGTH + super::slip::APRON - APRON_ON_DECK + super::FERRY_LENGTH / 2.0;
+    Some((hinge + turn(orientation) * DVec3::X * m(out), orientation))
+}
+
+/// How much of the slip's apron lies on a docked ferry's car deck,
+/// metres.
+const APRON_ON_DECK: f64 = 0.6;
+
+/// The berth of the FerrySlip nearest `position`, if one is within
+/// [`DOCK_REACH`] (across the ground).
+fn nearest_berth(world: &World, position: DVec3) -> Option<(DVec3, Vec3)> {
+    let flat = |p: DVec3| p.with_y(0.0);
+    world
+        .all_below(world.workspace(), |class| class == ClassName::FerrySlip)
+        .into_iter()
+        .filter_map(|slip| berth(world, slip))
+        .map(|(at, turn)| (flat(at).distance(flat(position)), at, turn))
+        .filter(|(away, ..)| *away <= DOCK_REACH)
+        .min_by(|a, b| a.0.total_cmp(&b.0))
+        .map(|(_, at, turn)| (at, turn))
+}
+
 /// The Ferry `id`: the car ferry, its keel `FERRY_DRAUGHT` under the
 /// water at its Position (or under its Position, with no water there).
+/// Put within [`DOCK_REACH`] of a FerrySlip's berth, it lies there end on
+/// to the ramp, that end's ramp let down, so people and vehicles can go
+/// aboard over the apron.
 pub(crate) fn make_ferry(world: &mut World, assets: &Assets, id: InstanceId) -> Outcome {
     let Some((position, orientation)) = placement(world, id) else {
         return (Vec::new(), Vec::new(), None);
     };
+    let (at, orientation, ferry) = match nearest_berth(world, position) {
+        Some((at, turn)) => (at, turn, super::docked_ferry([true, false])),
+        None => (position, orientation, super::car_ferry()),
+    };
     // Its own origin is its keel's middle.
-    let water = water_under(world, position).unwrap_or(position.y);
-    let keel = DVec3::new(position.x, water - m(super::FERRY_DRAUGHT), position.z);
-    put(
-        world,
-        assets,
-        id,
-        "Ferry",
-        super::car_ferry(),
-        keel,
-        orientation,
-    )
+    let water = water_under(world, at).unwrap_or(at.y);
+    let keel = DVec3::new(at.x, water - m(super::FERRY_DRAUGHT), at.z);
+    put(world, assets, id, "Ferry", ferry, keel, orientation)
 }
 
 /// The FerrySlip `id`: a slip whose ramp is hinged at its Position (the
@@ -92,8 +123,8 @@ pub(crate) fn make_slip(world: &mut World, assets: &Assets, id: InstanceId) -> O
 }
 
 /// `fixture` as one MeshPart named `name` in `id`, its own origin at
-/// `origin` turned by `orientation`. Its parts don't collide yet (riding
-/// one comes with its decks' own collision).
+/// `origin` turned by `orientation`. It collides as its solid pieces
+/// only (its decks, walls and railings), never as one hull round it.
 fn put(
     world: &mut World,
     assets: &Assets,
@@ -127,7 +158,7 @@ fn put(
                 Value::Vector3(crate::orientation_from_rotation(rotation.as_quat())),
             ),
             ("Size", Value::Vector3(vector3(size))),
-            ("CanCollide", Value::Bool(false)),
+            ("CanCollide", Value::Bool(true)),
         ],
     );
     (results.into_iter().collect(), vec![model_id], None)
@@ -142,7 +173,18 @@ pub(crate) fn inputs(world: &World, id: InstanceId, hasher: &mut impl std::hash:
         return;
     };
     let tip = position + turn(orientation) * DVec3::X * m(super::slip::RAMP_LENGTH);
-    for point in [position, tip] {
+    let mut points = vec![position, tip];
+    // A ferry docks at the slip nearest it, so every slip counts.
+    if world.get(id).is_some_and(|i| i.class() == ClassName::Ferry) {
+        for slip in world.all_below(world.workspace(), |class| class == ClassName::FerrySlip) {
+            if let Some((at, turn)) = berth(world, slip) {
+                at.to_array().map(f64::to_bits).hash(hasher);
+                turn.to_array().map(f32::to_bits).hash(hasher);
+                points.push(at);
+            }
+        }
+    }
+    for point in points {
         water_under(world, point).map(f64::to_bits).hash(hasher);
     }
 }

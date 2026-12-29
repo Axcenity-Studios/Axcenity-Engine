@@ -110,9 +110,8 @@ impl EditorApp {
         if let Some(preset) = clicks.road {
             self.toggle_road_tool(preset);
         }
-        if let Some(piece) = clicks.street_piece {
-            let near = self.selected;
-            self.insert_street_piece(piece, near);
+        if let Some(shelf) = clicks.place {
+            self.open_place(Some(shelf));
         }
         if clicks.delete_guides {
             self.delete_all_guides();

@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "editor"
+title = "Paths without curbs meet the ground with a bank of soil"
+details = "A concrete path, a country road or any paved road without curbs or sidewalks now has a low bank of soil along each edge, sloping about 14 cm out and 8 cm down into the ground, as soil banks up against a real slab. Grass grows up through it to the edge. The sides used to go straight down and showed as a dark blue band wherever the ground beside them was a little lower."
+features = ["editor.building-tools"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

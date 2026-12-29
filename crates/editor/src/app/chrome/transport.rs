@@ -4,13 +4,12 @@
 //! that kind's tools. Drawing a road or railway goes through
 //! `toggle_road_tool` (the Roads panel's thread ends a road being laid
 //! there), lines through `insert_transit_line` (the Lines panel), and the
-//! street pieces through the street kit's groups until the Place panel has
-//! a shelf for each.
+//! street pieces open the Place panel on that kind's shelf.
 
 use super::ribbon_menus::{insert_hint, insert_menu};
 use super::*;
+use crate::app::place_browser::{Category, Shelf};
 use crate::app::ribbon_pictures;
-use crate::app::street_kit::{self, CROSSING_PIECES, ROAD_PIECES, STOP_PIECES};
 use crate::ribbon::{self, RibbonButton};
 use crate::widgets::Tip;
 use axcenity_locale::{tr, tr_key};
@@ -29,6 +28,11 @@ const SIGNS: [Insertable; 5] = [
 ];
 
 impl EditorApp {
+    /// Whether the Place panel is open on `shelf`.
+    fn place_shows(&self, shelf: Shelf) -> bool {
+        self.layout.is_open(Pane::Place) && self.place.shelf == shelf
+    }
+
     /// One of the Transport mode's groups.
     pub(super) fn transport_group(
         &mut self,
@@ -63,8 +67,8 @@ impl EditorApp {
                         "Place streetlights, poles, hydrants, curbside and parking pieces at \
                         their real size.",
                     ),
-                    ROAD_PIECES,
-                    playing,
+                    Shelf::Category(Category::Street),
+                    (playing, self.place_shows(Shelf::Category(Category::Street))),
                     clicks,
                 );
                 insert_menu(
@@ -118,8 +122,11 @@ impl EditorApp {
                     ui,
                     (tr("Level crossing"), ribbon_pictures::draw_crossing),
                     tr("Place a level crossing's crossbuck, lights and gates."),
-                    CROSSING_PIECES,
-                    playing,
+                    Shelf::Section("Railroad crossing"),
+                    (
+                        playing,
+                        self.place_shows(Shelf::Section("Railroad crossing")),
+                    ),
                     clicks,
                 );
             }
@@ -178,10 +185,11 @@ impl EditorApp {
                     ui,
                     (tr("Bus stop"), ribbon_pictures::draw_bus_stop),
                     tr("Place a bus shelter, stop sign, arrival sign or stop pad."),
-                    STOP_PIECES,
-                    playing,
+                    Shelf::Section("Transit stop"),
+                    (playing, self.place_shows(Shelf::Section("Transit stop"))),
                     clicks,
                 );
+                line_button(ui, Mode::Bus, (can, not), clicks);
             }
             RibbonGroup::Ferries => {
                 insert_button(
@@ -316,21 +324,29 @@ fn insert_button(
     }
 }
 
-/// A new line of `mode`, in the Lines panel with Add stops on.
+/// A new line of `mode`, opened in the Transit panel at its first step
+/// not done (the track or roads, or adding stations).
 fn line_button(ui: &mut egui::Ui, mode: Mode, (can, not): (bool, &str), clicks: &mut RibbonClicks) {
     let (label, tip) = match mode {
         Mode::Metro => (
             tr("Metro line"),
             tr(
-                "Make a metro line: then click stations in the Scene View, in the order it \
-                calls at them. Its name, colour and timetable are in the Lines panel.",
+                "Make a metro line: draw its track, click it to add stations, press Play. \
+                It opens in the Transit panel.",
             ),
         ),
-        _ => (
+        Mode::Train => (
             tr("Train line"),
             tr(
-                "Make a train line: then click stations in the Scene View, in the order it \
-                calls at them. Its name, colour and timetable are in the Lines panel.",
+                "Make a train line: draw its track, click it to add stations, press Play. \
+                It opens in the Transit panel.",
+            ),
+        ),
+        Mode::Bus => (
+            tr("Bus line"),
+            tr(
+                "Make a bus line: draw its roads, click them to add stops, press Play. It \
+                opens in the Transit panel.",
             ),
         ),
     };
@@ -345,27 +361,27 @@ fn line_button(ui: &mut egui::Ui, mode: Mode, (can, not): (bool, &str), clicks: 
     }
 }
 
-/// A picture button whose menu has the street kit's `groups`.
+/// A picture button that opens the Place panel on `shelf`, the street
+/// kit's pictures of this kind's pieces; lit while it shows them.
 fn pieces(
     ui: &mut egui::Ui,
     (label, picture): (&str, Picture),
     tip: &str,
-    groups: &[&str],
-    playing: bool,
+    shelf: Shelf,
+    (playing, showing): (bool, bool),
     clicks: &mut RibbonClicks,
 ) {
-    let button = ui
+    if ui
         .add_enabled(
             !playing,
             RibbonButton::new(icons::LIGHTNING, label)
                 .picture(picture)
-                .dropdown(),
+                .selected(showing),
         )
         .tip(tip)
-        .on_disabled_hover_text(tr("Press Stop to edit."));
-    egui::Popup::menu(&button).show(|ui| {
-        if let Some(piece) = street_kit::street_kit_items_in(ui, groups) {
-            clicks.street_piece = Some(piece);
-        }
-    });
+        .on_disabled_hover_text(tr("Press Stop to edit."))
+        .clicked()
+    {
+        clicks.place = Some(shelf);
+    }
 }

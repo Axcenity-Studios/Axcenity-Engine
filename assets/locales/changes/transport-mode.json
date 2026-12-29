@@ -11,8 +11,6 @@
     "Insert a road sign, a traffic or pedestrian signal, a signal cabinet or a work zone device.": "Ein Verkehrsschild, eine Ampel oder Fußgängerampel, einen Signalschrank oder eine Baustellenabsicherung einfügen.",
     "Level crossing": "Bahnübergang",
     "Make a line, then click stations in the Scene View in the order it calls at them.": "Eine Linie anlegen, dann in der Szenenansicht die Stationen in der Reihenfolge anklicken, in der sie hält.",
-    "Make a metro line: then click stations in the Scene View, in the order it calls at them. Its name, colour and timetable are in the Lines panel.": "Eine Metrolinie anlegen: dann in der Szenenansicht die Stationen in der Reihenfolge anklicken, in der sie hält. Name, Farbe und Fahrplan stehen im Linien-Panel.",
-    "Make a train line: then click stations in the Scene View, in the order it calls at them. Its name, colour and timetable are in the Lines panel.": "Eine Zuglinie anlegen: dann in der Szenenansicht die Stationen in der Reihenfolge anklicken, in der sie hält. Name, Farbe und Fahrplan stehen im Linien-Panel.",
     "Metro line": "Metrolinie",
     "Metro track": "Metrogleis",
     "Metro train": "Metrozug",
@@ -27,7 +25,12 @@
     "Train line": "Zuglinie",
     "Trains": "Züge",
     "Transport": "Verkehr",
-    "Vehicles": "Fahrzeuge"
+    "Vehicles": "Fahrzeuge",
+    "Show pictures of these pieces in the Place panel: click one, then click in the Scene to place it.": "Bilder dieser Teile im Platzieren-Panel zeigen: eines anklicken, dann in die Szene klicken, um es zu platzieren.",
+    "Make a metro line: draw its track, click it to add stations, press Play. It opens in the Transit panel.": "Eine Metrolinie anlegen: Gleis zeichnen, es anklicken, um Stationen hinzuzufügen, Play drücken. Sie öffnet sich im Panel Nahverkehr.",
+    "Make a train line: draw its track, click it to add stations, press Play. It opens in the Transit panel.": "Eine Zuglinie anlegen: Gleis zeichnen, es anklicken, um Stationen hinzuzufügen, Play drücken. Sie öffnet sich im Panel Nahverkehr.",
+    "Make a bus line: draw its roads, click them to add stops, press Play. It opens in the Transit panel.": "Eine Buslinie anlegen: Straßen zeichnen, sie anklicken, um Haltestellen hinzuzufügen, Play drücken. Sie öffnet sich im Panel Nahverkehr.",
+    "Bus line": "Buslinie"
   },
   "es": {
     "Bus stop": "Parada de autobús",
@@ -41,8 +44,6 @@
     "Insert a road sign, a traffic or pedestrian signal, a signal cabinet or a work zone device.": "Inserta una señal de tráfico, un semáforo o semáforo peatonal, un armario de señales o un elemento de obra.",
     "Level crossing": "Paso a nivel",
     "Make a line, then click stations in the Scene View in the order it calls at them.": "Crea una línea y luego haz clic en las estaciones en la vista de escena en el orden en que para.",
-    "Make a metro line: then click stations in the Scene View, in the order it calls at them. Its name, colour and timetable are in the Lines panel.": "Crea una línea de metro: luego haz clic en las estaciones en la vista de escena, en el orden en que para. Su nombre, color y horario están en el panel Líneas.",
-    "Make a train line: then click stations in the Scene View, in the order it calls at them. Its name, colour and timetable are in the Lines panel.": "Crea una línea de tren: luego haz clic en las estaciones en la vista de escena, en el orden en que para. Su nombre, color y horario están en el panel Líneas.",
     "Metro line": "Línea de metro",
     "Metro track": "Vía de metro",
     "Metro train": "Tren de metro",
@@ -57,7 +58,12 @@
     "Train line": "Línea de tren",
     "Trains": "Trenes",
     "Transport": "Transporte",
-    "Vehicles": "Vehículos"
+    "Vehicles": "Vehículos",
+    "Show pictures of these pieces in the Place panel: click one, then click in the Scene to place it.": "Muestra imágenes de estas piezas en el panel Colocar: haz clic en una y luego en la escena para colocarla.",
+    "Make a metro line: draw its track, click it to add stations, press Play. It opens in the Transit panel.": "Crea una línea de metro: dibuja su vía, haz clic en ella para añadir estaciones y pulsa Jugar. Se abre en el panel Transporte público.",
+    "Make a train line: draw its track, click it to add stations, press Play. It opens in the Transit panel.": "Crea una línea de tren: dibuja su vía, haz clic en ella para añadir estaciones y pulsa Jugar. Se abre en el panel Transporte público.",
+    "Make a bus line: draw its roads, click them to add stops, press Play. It opens in the Transit panel.": "Crea una línea de autobús: dibuja sus calles, haz clic en ellas para añadir paradas y pulsa Jugar. Se abre en el panel Transporte público.",
+    "Bus line": "Línea de autobús"
   },
   "fr": {
     "Bus stop": "Arrêt de bus",
@@ -71,8 +77,6 @@
     "Insert a road sign, a traffic or pedestrian signal, a signal cabinet or a work zone device.": "Insérer un panneau, un feu tricolore ou piéton, une armoire de signalisation ou un équipement de chantier.",
     "Level crossing": "Passage à niveau",
     "Make a line, then click stations in the Scene View in the order it calls at them.": "Créer une ligne, puis cliquer les stations dans la vue de scène dans l'ordre où elle les dessert.",
-    "Make a metro line: then click stations in the Scene View, in the order it calls at them. Its name, colour and timetable are in the Lines panel.": "Créer une ligne de métro : puis cliquez les stations dans la vue de scène, dans l'ordre où elle les dessert. Son nom, sa couleur et ses horaires sont dans le panneau Lignes.",
-    "Make a train line: then click stations in the Scene View, in the order it calls at them. Its name, colour and timetable are in the Lines panel.": "Créer une ligne de train : puis cliquez les stations dans la vue de scène, dans l'ordre où elle les dessert. Son nom, sa couleur et ses horaires sont dans le panneau Lignes.",
     "Metro line": "Ligne de métro",
     "Metro track": "Voie de métro",
     "Metro train": "Rame de métro",
@@ -87,7 +91,12 @@
     "Train line": "Ligne de train",
     "Trains": "Trains",
     "Transport": "Transport",
-    "Vehicles": "Véhicules"
+    "Vehicles": "Véhicules",
+    "Show pictures of these pieces in the Place panel: click one, then click in the Scene to place it.": "Afficher les images de ces éléments dans le panneau Placer : cliquez-en un, puis cliquez dans la scène pour le placer.",
+    "Make a metro line: draw its track, click it to add stations, press Play. It opens in the Transit panel.": "Créer une ligne de métro : tracez sa voie, cliquez dessus pour ajouter des stations, appuyez sur Jouer. Elle s'ouvre dans le panneau Transports.",
+    "Make a train line: draw its track, click it to add stations, press Play. It opens in the Transit panel.": "Créer une ligne de train : tracez sa voie, cliquez dessus pour ajouter des gares, appuyez sur Jouer. Elle s'ouvre dans le panneau Transports.",
+    "Make a bus line: draw its roads, click them to add stops, press Play. It opens in the Transit panel.": "Créer une ligne de bus : tracez ses routes, cliquez dessus pour ajouter des arrêts, appuyez sur Jouer. Elle s'ouvre dans le panneau Transports.",
+    "Bus line": "Ligne de bus"
   },
   "it": {
     "Bus stop": "Fermata dell'autobus",
@@ -101,8 +110,6 @@
     "Insert a road sign, a traffic or pedestrian signal, a signal cabinet or a work zone device.": "Inserisci un cartello stradale, un semaforo veicolare o pedonale, un armadio di segnalazione o un dispositivo da cantiere.",
     "Level crossing": "Passaggio a livello",
     "Make a line, then click stations in the Scene View in the order it calls at them.": "Crea una linea, poi clicca le stazioni nella vista scena nell'ordine in cui ferma.",
-    "Make a metro line: then click stations in the Scene View, in the order it calls at them. Its name, colour and timetable are in the Lines panel.": "Crea una linea della metro: poi clicca le stazioni nella vista scena, nell'ordine in cui ferma. Nome, colore e orario sono nel pannello Linee.",
-    "Make a train line: then click stations in the Scene View, in the order it calls at them. Its name, colour and timetable are in the Lines panel.": "Crea una linea ferroviaria: poi clicca le stazioni nella vista scena, nell'ordine in cui ferma. Nome, colore e orario sono nel pannello Linee.",
     "Metro line": "Linea della metro",
     "Metro track": "Binario della metro",
     "Metro train": "Treno della metro",
@@ -117,7 +124,12 @@
     "Train line": "Linea ferroviaria",
     "Trains": "Treni",
     "Transport": "Trasporti",
-    "Vehicles": "Veicoli"
+    "Vehicles": "Veicoli",
+    "Show pictures of these pieces in the Place panel: click one, then click in the Scene to place it.": "Mostra le immagini di questi pezzi nel pannello Posiziona: clicca su uno, poi clicca nella scena per posizionarlo.",
+    "Make a metro line: draw its track, click it to add stations, press Play. It opens in the Transit panel.": "Crea una linea della metro: disegna il binario, cliccalo per aggiungere stazioni, premi Gioca. Si apre nel pannello Trasporto pubblico.",
+    "Make a train line: draw its track, click it to add stations, press Play. It opens in the Transit panel.": "Crea una linea ferroviaria: disegna il binario, cliccalo per aggiungere stazioni, premi Gioca. Si apre nel pannello Trasporto pubblico.",
+    "Make a bus line: draw its roads, click them to add stops, press Play. It opens in the Transit panel.": "Crea una linea di autobus: disegna le strade, cliccale per aggiungere fermate, premi Gioca. Si apre nel pannello Trasporto pubblico.",
+    "Bus line": "Linea di autobus"
   },
   "ja": {
     "Bus stop": "バス停",
@@ -131,8 +143,6 @@
     "Insert a road sign, a traffic or pedestrian signal, a signal cabinet or a work zone device.": "道路標識、信号機、歩行者信号、信号制御盤、工事用機材を挿入します。",
     "Level crossing": "踏切",
     "Make a line, then click stations in the Scene View in the order it calls at them.": "路線を作り、シーンビューで停車する順に駅をクリックします。",
-    "Make a metro line: then click stations in the Scene View, in the order it calls at them. Its name, colour and timetable are in the Lines panel.": "地下鉄路線を作ります：シーンビューで停車する順に駅をクリックします。名前、色、時刻表は路線パネルにあります。",
-    "Make a train line: then click stations in the Scene View, in the order it calls at them. Its name, colour and timetable are in the Lines panel.": "鉄道路線を作ります：シーンビューで停車する順に駅をクリックします。名前、色、時刻表は路線パネルにあります。",
     "Metro line": "地下鉄路線",
     "Metro track": "地下鉄の線路",
     "Metro train": "地下鉄車両",
@@ -147,7 +157,12 @@
     "Train line": "鉄道路線",
     "Trains": "列車",
     "Transport": "交通",
-    "Vehicles": "車両"
+    "Vehicles": "車両",
+    "Show pictures of these pieces in the Place panel: click one, then click in the Scene to place it.": "これらの部品の画像を配置パネルに表示します：1つをクリックし、シーンをクリックして配置します。",
+    "Make a metro line: draw its track, click it to add stations, press Play. It opens in the Transit panel.": "地下鉄路線を作ります：線路を描き、クリックして駅を追加し、Playを押します。公共交通パネルで開きます。",
+    "Make a train line: draw its track, click it to add stations, press Play. It opens in the Transit panel.": "鉄道路線を作ります：線路を描き、クリックして駅を追加し、Playを押します。公共交通パネルで開きます。",
+    "Make a bus line: draw its roads, click them to add stops, press Play. It opens in the Transit panel.": "バス路線を作ります：道路を描き、クリックして停留所を追加し、Playを押します。公共交通パネルで開きます。",
+    "Bus line": "バス路線"
   },
   "ko": {
     "Bus stop": "버스 정류장",
@@ -161,8 +176,6 @@
     "Insert a road sign, a traffic or pedestrian signal, a signal cabinet or a work zone device.": "도로 표지판, 신호등이나 보행자 신호등, 신호 제어함, 공사 장비를 삽입합니다.",
     "Level crossing": "철도 건널목",
     "Make a line, then click stations in the Scene View in the order it calls at them.": "노선을 만든 다음 장면 뷰에서 정차 순서대로 역을 클릭합니다.",
-    "Make a metro line: then click stations in the Scene View, in the order it calls at them. Its name, colour and timetable are in the Lines panel.": "지하철 노선을 만듭니다: 그런 다음 장면 뷰에서 정차 순서대로 역을 클릭합니다. 이름, 색상, 시간표는 노선 패널에 있습니다.",
-    "Make a train line: then click stations in the Scene View, in the order it calls at them. Its name, colour and timetable are in the Lines panel.": "열차 노선을 만듭니다: 그런 다음 장면 뷰에서 정차 순서대로 역을 클릭합니다. 이름, 색상, 시간표는 노선 패널에 있습니다.",
     "Metro line": "지하철 노선",
     "Metro track": "지하철 선로",
     "Metro train": "지하철 열차",
@@ -177,7 +190,12 @@
     "Train line": "열차 노선",
     "Trains": "열차",
     "Transport": "교통",
-    "Vehicles": "차량"
+    "Vehicles": "차량",
+    "Show pictures of these pieces in the Place panel: click one, then click in the Scene to place it.": "이 부품들의 그림을 배치 패널에 표시합니다: 하나를 클릭한 다음 장면을 클릭해 배치합니다.",
+    "Make a metro line: draw its track, click it to add stations, press Play. It opens in the Transit panel.": "지하철 노선을 만듭니다: 선로를 그리고, 클릭해 역을 추가한 뒤 Play를 누릅니다. 대중교통 패널에서 열립니다.",
+    "Make a train line: draw its track, click it to add stations, press Play. It opens in the Transit panel.": "열차 노선을 만듭니다: 선로를 그리고, 클릭해 역을 추가한 뒤 Play를 누릅니다. 대중교통 패널에서 열립니다.",
+    "Make a bus line: draw its roads, click them to add stops, press Play. It opens in the Transit panel.": "버스 노선을 만듭니다: 도로를 그리고, 클릭해 정류장을 추가한 뒤 Play를 누릅니다. 대중교통 패널에서 열립니다.",
+    "Bus line": "버스 노선"
   },
   "pl": {
     "Bus stop": "Przystanek autobusowy",
@@ -191,8 +209,6 @@
     "Insert a road sign, a traffic or pedestrian signal, a signal cabinet or a work zone device.": "Wstaw znak drogowy, sygnalizator dla pojazdów lub pieszych, szafę sterowniczą lub urządzenie strefy robót.",
     "Level crossing": "Przejazd kolejowy",
     "Make a line, then click stations in the Scene View in the order it calls at them.": "Utwórz linię, potem klikaj stacje w widoku sceny w kolejności, w jakiej się zatrzymuje.",
-    "Make a metro line: then click stations in the Scene View, in the order it calls at them. Its name, colour and timetable are in the Lines panel.": "Utwórz linię metra: potem klikaj stacje w widoku sceny w kolejności, w jakiej się zatrzymuje. Nazwa, kolor i rozkład są w panelu Linie.",
-    "Make a train line: then click stations in the Scene View, in the order it calls at them. Its name, colour and timetable are in the Lines panel.": "Utwórz linię kolejową: potem klikaj stacje w widoku sceny w kolejności, w jakiej się zatrzymuje. Nazwa, kolor i rozkład są w panelu Linie.",
     "Metro line": "Linia metra",
     "Metro track": "Tor metra",
     "Metro train": "Pociąg metra",
@@ -207,7 +223,12 @@
     "Train line": "Linia kolejowa",
     "Trains": "Pociągi",
     "Transport": "Transport",
-    "Vehicles": "Pojazdy"
+    "Vehicles": "Pojazdy",
+    "Show pictures of these pieces in the Place panel: click one, then click in the Scene to place it.": "Pokaż obrazki tych elementów w panelu Umieść: kliknij jeden, a potem kliknij w scenie, aby go umieścić.",
+    "Make a metro line: draw its track, click it to add stations, press Play. It opens in the Transit panel.": "Utwórz linię metra: narysuj tor, kliknij go, aby dodać stacje, naciśnij Graj. Otworzy się w panelu Komunikacja.",
+    "Make a train line: draw its track, click it to add stations, press Play. It opens in the Transit panel.": "Utwórz linię kolejową: narysuj tor, kliknij go, aby dodać stacje, naciśnij Graj. Otworzy się w panelu Komunikacja.",
+    "Make a bus line: draw its roads, click them to add stops, press Play. It opens in the Transit panel.": "Utwórz linię autobusową: narysuj drogi, kliknij je, aby dodać przystanki, naciśnij Graj. Otworzy się w panelu Komunikacja.",
+    "Bus line": "Linia autobusowa"
   },
   "pt-BR": {
     "Bus stop": "Ponto de ônibus",
@@ -221,8 +242,6 @@
     "Insert a road sign, a traffic or pedestrian signal, a signal cabinet or a work zone device.": "Insira uma placa de trânsito, um semáforo ou semáforo de pedestres, um armário de sinalização ou um dispositivo de obra.",
     "Level crossing": "Passagem de nível",
     "Make a line, then click stations in the Scene View in the order it calls at them.": "Crie uma linha e depois clique nas estações na vista de cena na ordem em que ela para.",
-    "Make a metro line: then click stations in the Scene View, in the order it calls at them. Its name, colour and timetable are in the Lines panel.": "Crie uma linha de metrô: depois clique nas estações na vista de cena, na ordem em que ela para. Nome, cor e horário ficam no painel Linhas.",
-    "Make a train line: then click stations in the Scene View, in the order it calls at them. Its name, colour and timetable are in the Lines panel.": "Crie uma linha de trem: depois clique nas estações na vista de cena, na ordem em que ela para. Nome, cor e horário ficam no painel Linhas.",
     "Metro line": "Linha de metrô",
     "Metro track": "Trilho de metrô",
     "Metro train": "Trem de metrô",
@@ -237,7 +256,12 @@
     "Train line": "Linha de trem",
     "Trains": "Trens",
     "Transport": "Transporte",
-    "Vehicles": "Veículos"
+    "Vehicles": "Veículos",
+    "Show pictures of these pieces in the Place panel: click one, then click in the Scene to place it.": "Mostra imagens destas peças no painel Posicionar: clique em uma e depois na cena para posicioná-la.",
+    "Make a metro line: draw its track, click it to add stations, press Play. It opens in the Transit panel.": "Crie uma linha de metrô: desenhe o trilho, clique nele para adicionar estações e pressione Jogar. Ela abre no painel Transporte público.",
+    "Make a train line: draw its track, click it to add stations, press Play. It opens in the Transit panel.": "Crie uma linha de trem: desenhe o trilho, clique nele para adicionar estações e pressione Jogar. Ela abre no painel Transporte público.",
+    "Make a bus line: draw its roads, click them to add stops, press Play. It opens in the Transit panel.": "Crie uma linha de ônibus: desenhe as ruas, clique nelas para adicionar pontos e pressione Jogar. Ela abre no painel Transporte público.",
+    "Bus line": "Linha de ônibus"
   },
   "ru": {
     "Bus stop": "Автобусная остановка",
@@ -251,8 +275,6 @@
     "Insert a road sign, a traffic or pedestrian signal, a signal cabinet or a work zone device.": "Вставить дорожный знак, светофор или пешеходный светофор, шкаф управления или ограждение дорожных работ.",
     "Level crossing": "Железнодорожный переезд",
     "Make a line, then click stations in the Scene View in the order it calls at them.": "Создайте линию, затем щёлкайте станции в окне сцены в порядке остановок.",
-    "Make a metro line: then click stations in the Scene View, in the order it calls at them. Its name, colour and timetable are in the Lines panel.": "Создать линию метро: затем щёлкайте станции в окне сцены в порядке остановок. Имя, цвет и расписание — на панели «Линии».",
-    "Make a train line: then click stations in the Scene View, in the order it calls at them. Its name, colour and timetable are in the Lines panel.": "Создать линию поезда: затем щёлкайте станции в окне сцены в порядке остановок. Имя, цвет и расписание — на панели «Линии».",
     "Metro line": "Линия метро",
     "Metro track": "Путь метро",
     "Metro train": "Поезд метро",
@@ -267,7 +289,12 @@
     "Train line": "Линия поезда",
     "Trains": "Поезда",
     "Transport": "Транспорт",
-    "Vehicles": "Транспортные средства"
+    "Vehicles": "Транспортные средства",
+    "Show pictures of these pieces in the Place panel: click one, then click in the Scene to place it.": "Показать картинки этих деталей на панели «Разместить»: щёлкните одну, затем щёлкните в сцене, чтобы поставить её.",
+    "Make a metro line: draw its track, click it to add stations, press Play. It opens in the Transit panel.": "Создать линию метро: нарисуйте путь, щёлкните по нему, чтобы добавить станции, нажмите «Играть». Она откроется на панели «Транспорт».",
+    "Make a train line: draw its track, click it to add stations, press Play. It opens in the Transit panel.": "Создать линию поезда: нарисуйте путь, щёлкните по нему, чтобы добавить станции, нажмите «Играть». Она откроется на панели «Транспорт».",
+    "Make a bus line: draw its roads, click them to add stops, press Play. It opens in the Transit panel.": "Создать автобусную линию: нарисуйте дороги, щёлкните по ним, чтобы добавить остановки, нажмите «Играть». Она откроется на панели «Транспорт».",
+    "Bus line": "Автобусная линия"
   },
   "tr": {
     "Bus stop": "Otobüs durağı",
@@ -281,8 +308,6 @@
     "Insert a road sign, a traffic or pedestrian signal, a signal cabinet or a work zone device.": "Bir trafik levhası, trafik ya da yaya ışığı, sinyal dolabı veya yol çalışması aracı ekleyin.",
     "Level crossing": "Hemzemin geçit",
     "Make a line, then click stations in the Scene View in the order it calls at them.": "Bir hat oluşturun, sonra Sahne Görünümü'nde istasyonlara durduğu sırayla tıklayın.",
-    "Make a metro line: then click stations in the Scene View, in the order it calls at them. Its name, colour and timetable are in the Lines panel.": "Bir metro hattı oluşturun: sonra Sahne Görünümü'nde istasyonlara durduğu sırayla tıklayın. Adı, rengi ve tarifesi Hatlar panelinde.",
-    "Make a train line: then click stations in the Scene View, in the order it calls at them. Its name, colour and timetable are in the Lines panel.": "Bir tren hattı oluşturun: sonra Sahne Görünümü'nde istasyonlara durduğu sırayla tıklayın. Adı, rengi ve tarifesi Hatlar panelinde.",
     "Metro line": "Metro hattı",
     "Metro track": "Metro hattı rayı",
     "Metro train": "Metro treni",
@@ -297,7 +322,12 @@
     "Train line": "Tren hattı",
     "Trains": "Trenler",
     "Transport": "Ulaşım",
-    "Vehicles": "Araçlar"
+    "Vehicles": "Araçlar",
+    "Show pictures of these pieces in the Place panel: click one, then click in the Scene to place it.": "Bu parçaların resimlerini Yerleştir panelinde gösterin: birine tıklayın, sonra yerleştirmek için Sahne'ye tıklayın.",
+    "Make a metro line: draw its track, click it to add stations, press Play. It opens in the Transit panel.": "Bir metro hattı oluşturun: rayını çizin, istasyon eklemek için tıklayın, Oynat'a basın. Toplu Taşıma panelinde açılır.",
+    "Make a train line: draw its track, click it to add stations, press Play. It opens in the Transit panel.": "Bir tren hattı oluşturun: rayını çizin, istasyon eklemek için tıklayın, Oynat'a basın. Toplu Taşıma panelinde açılır.",
+    "Make a bus line: draw its roads, click them to add stops, press Play. It opens in the Transit panel.": "Bir otobüs hattı oluşturun: yollarını çizin, durak eklemek için tıklayın, Oynat'a basın. Toplu Taşıma panelinde açılır.",
+    "Bus line": "Otobüs hattı"
   },
   "zh-Hans": {
     "Bus stop": "公交车站",
@@ -311,8 +341,6 @@
     "Insert a road sign, a traffic or pedestrian signal, a signal cabinet or a work zone device.": "插入道路标志、交通信号灯或行人信号灯、信号控制柜或施工区设备。",
     "Level crossing": "铁路道口",
     "Make a line, then click stations in the Scene View in the order it calls at them.": "创建一条线路，然后在场景视图中按停靠顺序点击车站。",
-    "Make a metro line: then click stations in the Scene View, in the order it calls at them. Its name, colour and timetable are in the Lines panel.": "创建地铁线路：然后在场景视图中按停靠顺序点击车站。名称、颜色和时刻表在线路面板中。",
-    "Make a train line: then click stations in the Scene View, in the order it calls at them. Its name, colour and timetable are in the Lines panel.": "创建火车线路：然后在场景视图中按停靠顺序点击车站。名称、颜色和时刻表在线路面板中。",
     "Metro line": "地铁线路",
     "Metro track": "地铁轨道",
     "Metro train": "地铁列车",
@@ -327,6 +355,11 @@
     "Train line": "火车线路",
     "Trains": "火车",
     "Transport": "交通",
-    "Vehicles": "车辆"
+    "Vehicles": "车辆",
+    "Show pictures of these pieces in the Place panel: click one, then click in the Scene to place it.": "在放置面板中显示这些部件的图片：点击一个，然后在场景中点击以放置。",
+    "Make a metro line: draw its track, click it to add stations, press Play. It opens in the Transit panel.": "创建地铁线路：绘制轨道，点击它添加车站，然后按“运行”。线路在公共交通面板中打开。",
+    "Make a train line: draw its track, click it to add stations, press Play. It opens in the Transit panel.": "创建火车线路：绘制轨道，点击它添加车站，然后按“运行”。线路在公共交通面板中打开。",
+    "Make a bus line: draw its roads, click them to add stops, press Play. It opens in the Transit panel.": "创建公交线路：绘制道路，点击它们添加站点，然后按“运行”。线路在公共交通面板中打开。",
+    "Bus line": "公交线路"
   }
 }

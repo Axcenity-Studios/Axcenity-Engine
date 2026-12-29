@@ -333,6 +333,9 @@ pub(super) enum Command {
     TransitLine(axcenity_procedural::transit::Mode),
     /// Transport ▸ Metro ▸ Metro train.
     MetroTrain,
+    /// Transport ▸ Roads ▸ Street pieces, Trains ▸ Level crossing or
+    /// Buses ▸ Bus stop: the Place panel opened on that shelf.
+    PlaceShelf(super::place_browser::Shelf),
     /// `None` stops the Constraint tool.
     Constraint(Option<ClassName>),
     InsertScript(ClassName),
@@ -1861,6 +1864,11 @@ impl EditorApp {
                 tr_key("Metro line"),
                 tr_key("Metro"),
             ),
+            (
+                axcenity_procedural::transit::Mode::Bus,
+                tr_key("Bus line"),
+                tr_key("Buses"),
+            ),
         ] {
             add(
                 Command::TransitLine(mode),
@@ -1879,6 +1887,38 @@ impl EditorApp {
             None,
             when(!playing, tr_key("Press Stop to edit.")),
         );
+        {
+            use super::place_browser::{Category, Shelf};
+            for (shelf, label, group, words) in [
+                (
+                    Shelf::Category(Category::Street),
+                    tr_key("Street pieces"),
+                    tr_key("Roads"),
+                    &["street kit", "streetlights", "poles", "hydrants", "parking"][..],
+                ),
+                (
+                    Shelf::Section("Railroad crossing"),
+                    tr_key("Level crossing"),
+                    tr_key("Trains"),
+                    &["railroad crossing", "crossbuck", "gates"][..],
+                ),
+                (
+                    Shelf::Section("Transit stop"),
+                    tr_key("Bus stop"),
+                    tr_key("Buses"),
+                    &["shelter", "stop sign", "transit stop"][..],
+                ),
+            ] {
+                add(
+                    Command::PlaceShelf(shelf),
+                    label,
+                    &ribbon(group),
+                    words,
+                    None,
+                    when(!playing, tr_key("Press Stop to edit.")),
+                );
+            }
+        }
         for &class in crate::constraints::JOINTS
             .iter()
             .chain(crate::constraints::MOVERS.iter())
@@ -2635,6 +2675,7 @@ impl EditorApp {
             Command::VehicleKind(name) if !playing => self.insert_vehicle_kind(name, self.selected),
             Command::TransitLine(mode) if !playing => self.insert_transit_line(mode),
             Command::MetroTrain if !playing => self.insert_metro_train(),
+            Command::PlaceShelf(shelf) if !playing => self.open_place(Some(shelf)),
             Command::Constraint(class) => {
                 if !playing || class.is_none() {
                     self.pick_constraint_tool(class);
@@ -2703,6 +2744,7 @@ impl EditorApp {
             | Command::VehicleKind(_)
             | Command::TransitLine(_)
             | Command::MetroTrain
+            | Command::PlaceShelf(_)
             | Command::InsertScript(_)
             | Command::InsertControls
             | Command::InsertGameMenu

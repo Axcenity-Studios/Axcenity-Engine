@@ -28,7 +28,8 @@
 //! shoulder apart either side of its edge point, palms down and fingers
 //! over the edge, whatever the speed. They take hold in under a tenth of a
 //! second and let go as the body passes over: from 0.6 of a vault and 0.85
-//! of a mantle or a climb up. A fight move owning the pose
+//! of a mantle or a climb up. A vault goes over on one hand (2026-12-29):
+//! the one its take brings lower toward the top, kept once it holds. A fight move owning the pose
 //! (`AnimatorState::combat_weight`) fades the hands off walls and rails by
 //! as much.
 
@@ -562,6 +563,22 @@ pub(crate) fn place(
         .each_ref()
         .map(|arm| in_world(joints[arm.shoulder].w_axis.truncate()));
     let apart = shoulders[0].distance(shoulders[1]);
+    // A vault at a run goes over on one hand: the one already on the top,
+    // or else the one the take brings lower (the other is out for balance).
+    let vault_hand = moving
+        .frame
+        .filter(|frame| frame.kind == MoveKind::Vault)
+        .map(|_| {
+            (0..2)
+                .find(|&side| run.contacts[side].is_some_and(|contact| contact.hold))
+                .unwrap_or_else(|| {
+                    let low = bones
+                        .arms
+                        .each_ref()
+                        .map(|arm| in_world(joints[arm.hand].w_axis.truncate()).y);
+                    usize::from(low[1] < low[0])
+                })
+        });
     let mut reaches = [0.0f32; 2];
     for (side, arm) in bones.arms.iter().enumerate() {
         let out = if side == 0 { -right_of } else { right_of };
@@ -575,7 +592,7 @@ pub(crate) fn place(
         reaches[side] = reach;
         let held = run.contacts[side].is_some_and(|contact| contact.hold);
         let on_ledge = ledge
-            .filter(|_| reach > 0.0)
+            .filter(|_| reach > 0.0 && vault_hand.is_none_or(|hand| hand == side))
             .and_then(|ledge| on_ledge(&ledge, out, apart, reach))
             .filter(|contact| within_hold(shoulder, contact.at, reach, held));
         let contact = if on_ledge.is_some() {
