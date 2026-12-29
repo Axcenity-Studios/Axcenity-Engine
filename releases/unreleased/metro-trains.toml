@@ -1,7 +1,7 @@
 category = "feature"
 subsystem = "terrain"
 title = "Metro trains"
-details = "A Train's new Train type setting makes it a metro: aluminium cars 22.6 m long with three wide doors a side that slide into the walls, a black cab face with a centre door, domed headlights that glow at the leading end and red tail lights at the other, and a saloon built for standing as well as sitting: seats facing forward and back between the doors, benches along the walls at the ends, open floor by every door, poles and overhead rails, glass screens and line displays over the doors."
+details = "A Train's new Train type setting makes it a metro: aluminium cars 22.6 m long with three wide doors a side that slide into the walls, a black cab face with a centre door, domed headlights that glow at the leading end and red tail lights at the other, and a saloon built for standing as well as sitting: seats facing forward and back between the doors, benches along the walls at the ends, open floor by every door, poles and overhead rails, glass screens and line displays over the doors, two wheelchair spaces and sideways priority seats by the middle doors. A railway station's new Station type setting makes an Underground metro station (platforms level with the car floor under a coffered concrete vault lit from below, mezzanines and escalators at both ends, edge lights that flash as a train pulls in) or an Elevated one under a canopy."
 features = ["terrain.studio"]
 fixes = []
 introduces_issues = []
