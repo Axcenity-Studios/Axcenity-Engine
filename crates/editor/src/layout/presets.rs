@@ -35,7 +35,7 @@ impl Preset {
 
     pub fn label(self) -> &'static str {
         match self {
-            Preset::Default => tr("Default"),
+            Preset::Default => tr("Simple"),
             Preset::Scripting => tr("Scripting"),
             Preset::Animation => tr("Animation"),
             Preset::UiDesign => tr("UI Design"),
@@ -59,8 +59,8 @@ impl Preset {
     pub fn about(self) -> &'static str {
         match self {
             Preset::Default => {
-                "The Scene in the middle, the Explorer and Properties down the right, the \
-                 Console along the bottom."
+                "The starting layout: the Scene View, with the Explorer and Properties down \
+                 the right. The Console opens from the status bar."
             }
             Preset::Scripting => {
                 "Scripts wide beside the Scene, the Console tall next to them, the Explorer \
@@ -359,8 +359,8 @@ mod tests {
         layout.use_preset(Preset::Animation);
         assert_eq!(saved.save("  ", &layout), Err("Give it a name."));
         assert!(
-            saved.save("default", &layout).is_err(),
-            "Default can't be replaced"
+            saved.save("simple", &layout).is_err(),
+            "Simple can't be replaced"
         );
         assert!(saved.save("UI Design", &layout).is_err());
         saved.save("Mine", &layout).unwrap();

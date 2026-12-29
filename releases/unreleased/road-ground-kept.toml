@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "terrain"
+title = "A deleted road puts back the ground and trees it was laid on"
+details = "The terrain now keeps the ground each road was laid on as it was before the road: its height, paint, mown grass and holes, and the painted plants and trees the road cleared. Deleting a road, or moving it off some of its ground, puts all of it back exactly, raised earth and ramps of an elevated road included, in the same undo step. Ground sculpted or painted after the road was laid keeps those edits, and ground another road still needs stays. A road drawn before this smooths its banks into the land round it, as before, and says so."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

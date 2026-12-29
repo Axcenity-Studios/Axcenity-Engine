@@ -1169,6 +1169,8 @@ fn write_game_menu_shots() {
                     prompts: &[],
                     menu_open: false,
                     cutscene: false,
+                    captions: &[],
+                    touch_covered: &[],
                 },
                 &app.stylesheets,
                 &camera,

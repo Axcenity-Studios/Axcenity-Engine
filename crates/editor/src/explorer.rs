@@ -2241,6 +2241,12 @@ pub fn insert_hint(what: Insertable) -> String {
              back at each end of the line. Set its Speed, Stop time and Direction; more \
              cars and a start delay are under More options."
         }
+        Insertable::Station => {
+            "Insert a Station on the railway selected or the nearest one, where the camera \
+             looks: its platforms beside the tracks, named by its Station name. A railway \
+             takes as many stations as fit, 30 m apart and 10 m from its ends, and a Train \
+             stops at each in turn, opening its doors on the platforms' side."
+        }
         Insertable::TransitLine => {
             "Insert a metro line and open the Lines panel: click its stations in the Scene \
              view in the order it calls at them, and its route draws along the railways \

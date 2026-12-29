@@ -7,6 +7,7 @@
 //! stays right. Each is one undo step with the change that caused it.
 
 use axcenity_core::TerrainData;
+use axcenity_locale::tr_args;
 use axcenity_procedural::ground_back;
 use axcenity_procedural::paths::PathSettings;
 use axcenity_render::glam::{Vec2, Vec3};
@@ -31,7 +32,7 @@ impl LaidGround {
 /// road laid and what its new shape must keep to, recorded as one step
 /// once it's let go (or undone, when it can't be built).
 pub(super) struct RoadDrag {
-    point: InstanceId,
+    pub(super) point: InstanceId,
     before: World,
     laid: LaidGround,
     check: Option<super::road_reshape::ReshapeCheck>,
@@ -83,10 +84,12 @@ impl EditorApp {
     }
 
     /// Puts back the ground `was` laid where no road lays it now, then lays
-    /// again every road that comes near it. No undo step of its own.
-    pub(super) fn put_ground_back(&mut self, was: &LaidGround) {
+    /// again every road that comes near it. No undo step of its own. True
+    /// when some of it had nothing kept from before its road (one laid
+    /// before the ground was kept) and was smoothed between its banks.
+    pub(super) fn put_ground_back(&mut self, was: &LaidGround) -> bool {
         if was.is_empty() {
-            return;
+            return false;
         }
         let roads: Vec<InstanceId> = self
             .world
@@ -99,6 +102,7 @@ impl EditorApp {
             })
             .collect();
         let now = self.laid_ground(&roads);
+        let mut unkept = false;
         for (terrain, placement) in self.terrains() {
             let Some(data) = self.world.terrain(terrain) else {
                 continue;
@@ -125,6 +129,15 @@ impl EditorApp {
                 if *on != terrain {
                     continue;
                 }
+                // The ground as it was before the road, where it was kept;
+                // else (a road laid before it was) smoothed between its
+                // banks.
+                let back = ground_back::lay_back(&mut data, &placement, line, path, &kept);
+                changed += back.restored + back.foliage;
+                if !back.handled.is_empty() || back.foliage > 0 {
+                    continue;
+                }
+                unkept = true;
                 let paint = [index_of(&path.layer), index_of(&path.shoulder_layer)];
                 changed +=
                     ground_back::smooth_back(&mut data, &placement, line, path, paint, &kept);
@@ -166,6 +179,7 @@ impl EditorApp {
                 .unwrap_or_default();
             self.apply_path_to_terrains(road, &settings, &name);
         }
+        unkept
     }
 
     /// Deletes `id` when it changes roads that shape terrain (a road, its
@@ -188,7 +202,13 @@ impl EditorApp {
             self.output.error(format!("Could not do that: {err}"));
             return true;
         }
-        self.put_ground_back(&was);
+        if self.put_ground_back(&was) {
+            self.output.info(tr_args(
+                "The ground {name} was laid on wasn't kept (it was drawn before the editor kept \
+                 it), so its banks were smoothed into the land round it. Undo puts them back.",
+                &[("name", &name)],
+            ));
+        }
         self.history
             .record_world(&mut self.world, format!("Delete {name}"), before);
         self.forget_selection_outside_tree();

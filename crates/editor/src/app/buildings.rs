@@ -84,9 +84,10 @@ impl EditorApp {
             0.0
         };
         let mut properties = vec![("Position", Value::Vector3(Vector3::new(at.x, at.y, at.z)))];
-        // A train runs along its railway, so only where it stands counts:
-        // on the railway selected, if one is.
-        if what == Insertable::Train {
+        // A train runs along its railway, and a station stands beside one,
+        // so only where it stands counts: on the railway selected, if one
+        // is.
+        if matches!(what, Insertable::Train | Insertable::Station) {
             if let Some(railway) = self.selected.filter(|&id| {
                 self.world
                     .get(id)

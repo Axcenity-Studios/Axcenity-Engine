@@ -172,6 +172,8 @@ fn prompts_go_beneath_the_game_ui_and_the_dialogue_box_over_it() {
         prompts: &prompts,
         menu_open,
         cutscene,
+        captions: &[],
+        touch_covered: &[],
     };
     add_overlays(
         &mut ui,
