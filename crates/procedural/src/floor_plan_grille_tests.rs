@@ -366,3 +366,32 @@ fn a_leaded_lights_cames_bind_its_edges_straight() {
         }
     }
 }
+
+#[test]
+fn every_piece_of_a_leaded_light_has_its_glass() {
+    for properties in [
+        vec![grille("Leaded")],
+        vec![grille("Stained"), pattern("Lozenge")],
+        vec![grille("Stained"), pattern("Border")],
+    ] {
+        let made = blocks("Window", &properties);
+        let (mut glass, mut light) = (0.0, 0.0);
+        for sash in named(&made, "Bar") {
+            let (low, high) = bounds(&points(sash));
+            light += (high.x - low.x) * (high.y - low.y);
+        }
+        // The glass's face towards the outside (-z), seen square on.
+        for piece in named(&made, "Glass") {
+            let at = points(piece);
+            for triangle in swept(piece).unwrap().body.indices.chunks_exact(3) {
+                let [a, b, c] = [0, 1, 2].map(|i| at[triangle[i] as usize]);
+                let facing = (b - a).cross(c - a);
+                if facing.z < 0.0 && facing.z.abs() > facing.length() * 0.9 {
+                    glass += facing.length() / 2.0;
+                }
+            }
+        }
+        // Each piece stops only a quarter of a came short of the next.
+        assert!(glass > light * 0.85, "{properties:?}: {glass} of {light}");
+    }
+}

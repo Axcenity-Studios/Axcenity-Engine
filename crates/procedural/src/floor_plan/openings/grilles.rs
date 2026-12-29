@@ -276,10 +276,34 @@ fn cut_out(x: (f64, f64), y: (f64, f64), sides: &[Side], by: f64, edge: f64) -> 
         }
         polygon = clip(&polygon, side.inset(by));
     }
+    let polygon = tidied(polygon);
     if polygon.len() < 3 || area(&polygon) < 1e-4 {
         Vec::new()
     } else {
         polygon
+    }
+}
+
+/// `polygon` without corners that repeat the one before or lie on the
+/// line between their neighbours, as clipping leaves where a corner sits
+/// on the cutting line (the extrusion refuses an outline with them, and
+/// its piece of glass went missing).
+fn tidied(mut polygon: Vec<DVec2>) -> Vec<DVec2> {
+    loop {
+        let n = polygon.len();
+        if n < 3 {
+            return polygon;
+        }
+        let at = (0..n).find(|&i| {
+            let (before, p, after) = (polygon[(i + n - 1) % n], polygon[i], polygon[(i + 1) % n]);
+            p.distance(before) < 1e-6 || (p - before).perp_dot(after - p).abs() < 1e-9
+        });
+        match at {
+            Some(i) => {
+                polygon.remove(i);
+            }
+            None => return polygon,
+        }
     }
 }
 
