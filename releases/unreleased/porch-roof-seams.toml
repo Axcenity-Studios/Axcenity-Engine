@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "editor"
+title = "Metal porch roofs have raised seams like the house's roof"
+details = "A porch roof covered in standing seam or copper metal now has the same raised seams running down its slope as the house's roof, instead of looking smooth."
+features = ["editor.floor-plans"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

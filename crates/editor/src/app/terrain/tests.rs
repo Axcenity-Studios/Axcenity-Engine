@@ -484,11 +484,10 @@ fn a_tool_picked_by_key_ribbon_or_search_shows_its_studio_tab() {
         super::super::command_palette::Command::TerrainTool(TerrainTool::Raise),
     );
     assert_eq!(app.terrain.tab(), StudioTab::Land);
-    // Back on Ground, the last tool there is picked again.
+    // Another step shows with no tool held, so its cards can be read.
     app.terrain.switch_tab(StudioTab::Ground);
-    assert_eq!(app.terrain.tool, Some(TerrainTool::Paint));
-    app.terrain.switch_tab(StudioTab::Water);
-    assert_eq!(app.terrain.tool, Some(TerrainTool::Water));
+    assert_eq!(app.terrain.tool, None);
+    assert_eq!(app.terrain.tab(), StudioTab::Ground);
     std::fs::remove_dir_all(folder).unwrap();
 }
 

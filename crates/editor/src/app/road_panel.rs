@@ -809,12 +809,33 @@ impl RoadDrawSettings {
 pub(crate) struct RoadLines {
     revision: Option<(u64, Option<InstanceId>)>,
     pub roads: Vec<NearbyRoad>,
+    /// The open ends a road of the tool's kind carries on when a leg
+    /// starts or ends there ([`EditorApp::carried_on`]), for the words at
+    /// the mouse: made again when the world or the kind changes.
+    carry_on: Option<(u64, Option<InstanceId>, PathPreset)>,
+    pub carry_on_ends: Vec<Vec3>,
 }
 
 /// Units between the points of a road the tool snaps to.
 const SNAP_SPACING: f32 = 4.0;
 
 impl RoadLines {
+    /// The ends in `world` that a road of `preset` drawn now carries on
+    /// (not `laying`'s), unless they're up to date.
+    pub fn refresh_carry_on(
+        &mut self,
+        world: &axcenity_core::World,
+        preset: PathPreset,
+        laying: Option<InstanceId>,
+    ) {
+        let key = (world.revision_version(), laying, preset);
+        if self.carry_on == Some(key) {
+            return;
+        }
+        self.carry_on = Some(key);
+        self.carry_on_ends = super::roads::carry_on_ends(world, preset, laying);
+    }
+
     /// Every TerrainPath's road in `world` but `laying` (the road being
     /// laid as it's drawn), unless they're up to date. The road being laid
     /// isn't snapped to: its own end is under the mouse as the next leg
@@ -906,6 +927,12 @@ impl RoadDrawSettings {
             roads: &lines.roads,
             lay_as_you_go: self.lay_as_you_go,
             raise: (self.elevation == Elevation::Automatic).then_some(self.raise as f32),
+            carry_on_ends: &lines.carry_on_ends,
+            carry_on_words: if options.kind.surface() == Surface::Track {
+                tr("Click to extend this track")
+            } else {
+                tr("Click to carry this road on")
+            },
         }
     }
 }
