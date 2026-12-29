@@ -546,7 +546,7 @@ fn picture_card(
             corner,
             egui::Align2::CENTER_CENTER,
             badge,
-            egui::FontId::proportional(12.0),
+            egui::FontId::proportional(theme::size::ICON_SMALL),
             palette.accent,
         );
     }

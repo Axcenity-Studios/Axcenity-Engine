@@ -157,7 +157,7 @@ pub(crate) fn icon_tool(ui: &mut egui::Ui, on: bool, icon: &str, name: &str) -> 
             rect.center(),
             egui::Align2::CENTER_CENTER,
             icon,
-            egui::FontId::proportional(18.0),
+            egui::FontId::proportional(crate::theme::size::ICON_LARGE),
             accent,
         );
     })
