@@ -783,3 +783,56 @@ fn without_sounds_of_its_own_a_blow_plays_the_built_in_thud() {
     assert_eq!(heard.len(), 1, "{heard:?}");
     assert!(heard[0].starts_with("builtin:hits/light_"), "{heard:?}");
 }
+
+/// Measures (prints) how far each planted foot slides during a jab, a
+/// cross and a hook thrown from 4 units off: the lunge moves the body
+/// while the clip's feet stand still. Run with `--ignored --nocapture`.
+#[test]
+#[ignore]
+fn measure_feet_sliding_through_the_combo() {
+    for (attack, gap) in [("Jab", 4.0), ("Cross", 4.0), ("Hook", 4.0), ("Jab", 2.6)] {
+        let mut game = Game::new(&format!("slide-{attack}-{gap}"), gap, true);
+        game.frames(40);
+        let attacker = game.character("Attacker");
+        let body = game.world.find_first_child(attacker, "Body").unwrap();
+        let upm = axcenity_core::units::UNITS_PER_METRE as f32;
+        let feet = |game: &Game| {
+            let capsules = game
+                .animators
+                .body_capsules(&game.world, &game.assets, body)
+                .unwrap();
+            ["LeftFoot", "RightFoot"].map(|bone| {
+                let c = capsules.iter().find(|c| c.bone == bone).unwrap();
+                if c.a.y < c.b.y { c.a } else { c.b }
+            })
+        };
+        let floor = feet(&game)[0].y.min(feet(&game)[1].y);
+        game.run(&format!("{WATCH}\nattacker:Attack(\"{attack}\")"));
+        let start = game.root("Attacker");
+        let mut last = feet(&game);
+        let mut slid = [0.0f32; 2];
+        let mut lifted = [0.0f32; 2];
+        for _ in 0..50 {
+            game.frames(1);
+            let now = feet(&game);
+            for i in 0..2 {
+                let up = (now[i].y - floor) / upm;
+                lifted[i] = lifted[i].max(up);
+                if up < 0.03 {
+                    slid[i] += now[i].with_y(0.0).distance(last[i].with_y(0.0)) / upm;
+                }
+            }
+            last = now;
+        }
+        let end = game.root("Attacker");
+        let (dx, dz) = (end.x - start.x, end.z - start.z);
+        println!(
+            "{attack} from {gap} units: body moved {:.2} m; feet slid on the floor L {:.2} m R {:.2} m; lifted L {:.2} R {:.2} m",
+            (dx * dx + dz * dz).sqrt() / upm,
+            slid[0],
+            slid[1],
+            lifted[0],
+            lifted[1]
+        );
+    }
+}
