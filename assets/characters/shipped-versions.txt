@@ -145,6 +145,7 @@
 0c2eb717c19d38c5818bd75c61908eb23bb2239b human/README.md
 0c3de9c97be2120658459650350a3e0026c96776 human/Humanoid.glb
 0c4fe9258394c54339d069d8248b0d1fee022e7d benchmarks/stylized-feminine-body-widest-hips.character.json
+0c5cd1947624c214ab04a5083f739ef143ae44ea human/README.md
 0c5dee67830a00945552c8b7262f39cc8313b9b8 human/manifests.py
 0c7812ecc70ee0f56860013157e562a0425ba598 realistic/skin.py
 0c9a42069f6a6280ef4d8a42d9096f8c667ace5c human/hair/beard_short/BeardShort.png
@@ -2022,6 +2023,7 @@
 9a5dd091c73a57b3ae193cc730f1f2be78abba20 benchmarks/realistic-feminine-face-brow-arch-left-min.character.json
 9a950f74b9bf48b5a17bc2452cf3380389bd6354 human/wardrobe/armsleeve_white_m/ArmsleeveWhiteM.glb
 9a97ff49a606d9164f5222ad58df8c588a3b7318 realistic/hair/build_hair.py
+9aaef004e32531c3a920c75c327f59ff35776f99 shipped-versions.txt
 9ab2444ee2eb01fed967412f1c224e51a0d1cf4c human/hair/short01/HairShort01.glb
 9ab6c59dcfe50ad31a0c58d142393a67dfafc6ce realistic/presets.py
 9b1a2c7bcac38a88d0bba689255e6487b2336b42 human/README.md
