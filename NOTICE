@@ -203,6 +203,10 @@ Universal (https://creativecommons.org/publicdomain/zero/1.0/).
   leaves_small_sprays_normal.jpg, leaves_small_sprays_orm.jpg,
   leaves_small_sprays_paint.png, from LeafSet024
   (https://ambientcg.com/a/LeafSet024).
+- Maple leaf sprays: leaves_maple_sprays.png,
+  leaves_maple_sprays_normal.jpg, leaves_maple_sprays_orm.jpg,
+  leaves_maple_sprays_paint.png, from LeafSet027
+  (https://ambientcg.com/a/LeafSet027).
 - Willow leaf sprays (narrowed): leaves_willow_sprays.png,
   leaves_willow_sprays_normal.jpg, leaves_willow_sprays_orm.jpg,
   leaves_willow_sprays_paint.png, from LeafSet024
@@ -317,20 +321,21 @@ leaves and moss laid out into new plants, recoloured to measured albedo.
 Licence of every source: CC0 1.0 Universal
 (https://creativecommons.org/publicdomain/zero/1.0/).
 - BarkChips.glb: from Bark014 (https://ambientcg.com/a/Bark014).
-- Bilberry.glb: from LeafSet024 (https://ambientcg.com/a/LeafSet024).
+- Bilberry.glb: drawn by bake.py, no third-party source.
 - Cattails.glb: from Grass Medium 02 by Rico Cilliers
   (https://polyhaven.com/a/grass_medium_02).
+- CloverPatch.glb: drawn by bake.py, no third-party source.
+- Dandelion.glb: drawn by bake.py, no third-party source.
 - Duckweed.glb: drawn by bake.py, no third-party source.
 - DuneGrass.glb: from Grass Medium 02 by Rico Cilliers
   (https://polyhaven.com/a/grass_medium_02).
 - DuneScrub.glb: from Grass Medium 02 by Rico Cilliers
   (https://polyhaven.com/a/grass_medium_02).
-- Fern.glb: from Fern 02 by Rob Tuytel, Rico Cilliers
-  (https://polyhaven.com/a/fern_02).
-- FernSmall.glb: from Fern 02 by Rob Tuytel, Rico Cilliers
-  (https://polyhaven.com/a/fern_02).
+- Fern.glb: drawn by bake.py, no third-party source.
+- FernSmall.glb: drawn by bake.py, no third-party source.
 - LeafLitter.glb: from LeafSet012 (https://ambientcg.com/a/LeafSet012).
 - LeafLitterWide.glb: from LeafSet012 (https://ambientcg.com/a/LeafSet012).
+- MeadowGrass.glb: drawn by bake.py, no third-party source.
 - MossCushion.glb: from Moss002 (https://ambientcg.com/a/Moss002).
 - MossDrift.glb: from Moss002 (https://ambientcg.com/a/Moss002).
 - MossPatch.glb: from Moss002 (https://ambientcg.com/a/Moss002).
@@ -338,12 +343,25 @@ Licence of every source: CC0 1.0 Universal
 - NeedleCarpet.glb: drawn by bake.py, no third-party source.
 - OakSeedling.glb: from LeafSet016 (https://ambientcg.com/a/LeafSet016).
 - PineCones.glb: from Bark014 (https://ambientcg.com/a/Bark014).
+- Plantain.glb: drawn by bake.py, no third-party source.
 - SedgeTuft.glb: from Grass Medium 02 by Rico Cilliers
   (https://polyhaven.com/a/grass_medium_02).
+- SowThistle.glb: drawn by bake.py, no third-party source.
 - SpruceSeedling.glb: from Bark016 (https://ambientcg.com/a/Bark016).
 - Twigs.glb: from Bark016 (https://ambientcg.com/a/Bark016).
-- WoodSorrel.glb: from Shrub Sorrel 01 by Rico Cilliers
-  (https://polyhaven.com/a/shrub_sorrel_01).
+- WoodSorrel.glb: drawn by bake.py, no third-party source.
+
+Ivy leaves
+----------
+assets/ivy/textures/ (built into the editor and written into projects with
+the ivy it grows on parts) are laid out by bake.py into one leaf atlas from
+ambientCG's 2K leaf scans by Lennart Demes (https://ambientcg.com): mature
+ivy from LeafSet017 (https://ambientcg.com/a/LeafSet017) and young ivy from
+LeafSet029 (https://ambientcg.com/a/LeafSet029); the dead ivy's leaves are
+the same scans dried brown. Licence of every source: CC0 1.0 Universal
+(https://creativecommons.org/publicdomain/zero/1.0/).
+- ivy_dead_leaves.png, ivy_leaves.png, ivy_leaves_normal.jpg,
+  ivy_leaves_orm.jpg.
 
 Wall finishes
 -------------
@@ -351,12 +369,12 @@ assets/finishes/ (built into the editor and written into a project when a
 floor plan uses one) are baked by bake.py: fourteen from ambientCG's 1K and
 2K JPEG photo sets by Lennart Demes (https://ambientcg.com), the colour,
 OpenGL normal, roughness and ambient occlusion maps; the wood shingles,
-subway tile, awning canvas, both wallpapers and the wainscoting drawn by the
-script itself; the concrete's form joints and tie holes, the limewash over
-the brick, the ledgestone and concrete block faces, and the wood boards,
-shingles, timbers and logs drawn over ambientCG photos (Rock030,
-Concrete017, Bricks101, Wood026, Wood048, Wood063, Plaster003). Licence of
-every set: CC0 1.0 Universal
+subway tile, awning canvas, cathedral glass, both wallpapers and the
+wainscoting drawn by the script itself; the concrete's form joints and tie
+holes, the limewash over the brick, the ledgestone and concrete block faces,
+and the wood boards, shingles, timbers and logs drawn over ambientCG photos
+(Rock030, Concrete017, Bricks101, Wood026, Wood048, Wood063, Plaster003).
+Licence of every set: CC0 1.0 Universal
 (https://creativecommons.org/publicdomain/zero/1.0/).
 - Bricks101 by Lennart Demes (https://ambientcg.com/a/Bricks101):
   brick_color.jpg, brick_normal.jpg, brick_rough_ao.jpg.
@@ -421,6 +439,9 @@ every set: CC0 1.0 Universal
 - Drawn by assets/finishes/bake.py (Axcenity Engine's own):
   awning_canvas_color.jpg, awning_canvas_normal.jpg,
   awning_canvas_rough_ao.jpg.
+- Drawn by assets/finishes/bake.py (Axcenity Engine's own):
+  cathedral_glass_color.jpg, cathedral_glass_normal.jpg,
+  cathedral_glass_rough_ao.jpg.
 - Drawn by assets/finishes/bake.py (Axcenity Engine's own):
   floral_wallpaper_color.jpg, floral_wallpaper_normal.jpg,
   floral_wallpaper_rough_ao.jpg.
@@ -595,6 +616,23 @@ ambient occlusion packed into one. Licence: CC0 1.0 Universal
   (https://ambientcg.com/view?id=Rocks006): ballast_color.jpg,
   ballast_normal.jpg, ballast_rough_ao.jpg.
 
+Vehicle cabin photographs
+-------------------------
+assets/vehicles/textures/ (built into the editor and written into a project
+with a built-in vehicle's model files) are baked by bake.py from ambientCG's
+1K maps: the colour brought to a light grey to be tinted, the OpenGL normal
+map, and occlusion, roughness and metalness packed into one. Licence:
+CC0 1.0 Universal (https://creativecommons.org/publicdomain/zero/1.0/).
+- Fabric 082 A from ambientCG by Lennart Demes
+  (https://ambientcg.com/view?id=Fabric082A): seat_fabric_color.jpg,
+  seat_fabric_normal.jpg, seat_fabric_orm.jpg.
+- Leather 026 from ambientCG by Lennart Demes
+  (https://ambientcg.com/view?id=Leather026): soft_grain_color.jpg,
+  soft_grain_normal.jpg, soft_grain_orm.jpg.
+- Carpet 016 from ambientCG by Lennart Demes
+  (https://ambientcg.com/view?id=Carpet016): car_carpet_color.jpg,
+  car_carpet_normal.jpg, car_carpet_orm.jpg.
+
 Footstep sounds
 ---------------
 assets/sounds/footsteps/ (built into the editor and the player, played as
@@ -692,6 +730,38 @@ mirror commit.
   (sfx100v2_footstep_wood_02.ogg), wood_08.ogg
   (sfx100v2_footstep_wood_03.ogg), wood_09.ogg
   (sfx100v2_footstep_wood_04.ogg).
+
+Hit sounds
+----------
+assets/sounds/hits/ (built into the editor and the player, played as
+builtin:hits/... by a Fighter's blows). Every file was trimmed of silence,
+mixed to mono 44.1 kHz, low-passed, matched in loudness, faded out over its
+last 15 ms and encoded as Ogg Vorbis (build.sh);
+assets/sounds/hits/sources.json has each one's mirror commit.
+
+- Kenney (kenney.nl), Impact Sounds 1.0
+  (https://kenney.nl/assets/impact-sounds). Licence: CC0 1.0
+  (https://creativecommons.org/publicdomain/zero/1.0/). Files: body_01.ogg
+  (Audio/impactPunch_medium_000.ogg), body_02.ogg
+  (Audio/impactPunch_medium_001.ogg), body_03.ogg
+  (Audio/impactPunch_medium_002.ogg), body_04.ogg
+  (Audio/impactPunch_medium_003.ogg), body_05.ogg
+  (Audio/impactPunch_medium_004.ogg), fall_01.ogg
+  (Audio/impactSoft_heavy_000.ogg), fall_02.ogg
+  (Audio/impactSoft_heavy_001.ogg), fall_03.ogg
+  (Audio/impactSoft_heavy_002.ogg), fall_04.ogg
+  (Audio/impactSoft_heavy_003.ogg), fall_05.ogg
+  (Audio/impactSoft_heavy_004.ogg), heavy_01.ogg
+  (Audio/impactPunch_heavy_000.ogg), heavy_02.ogg
+  (Audio/impactPunch_heavy_001.ogg), heavy_03.ogg
+  (Audio/impactPunch_heavy_002.ogg), heavy_04.ogg
+  (Audio/impactPunch_heavy_003.ogg), heavy_05.ogg
+  (Audio/impactPunch_heavy_004.ogg), light_01.ogg
+  (Audio/impactSoft_medium_000.ogg), light_02.ogg
+  (Audio/impactSoft_medium_001.ogg), light_03.ogg
+  (Audio/impactSoft_medium_002.ogg), light_04.ogg
+  (Audio/impactSoft_medium_003.ogg), light_05.ogg
+  (Audio/impactSoft_medium_004.ogg).
 
 Rain recordings
 ---------------
@@ -807,32 +877,12 @@ https://static.makehumancommunity.org/assets/assetpacks.html.
 - Moustache (axcenity/moustache, hair/moustache/): made for the engine by
   beards.py over the skin of MakeHuman's base mesh, by The MakeHuman team
   (Data Collection AB, Joel Palmius, Jonas Hauquier). CC0 1.0.
-- Fishnet sleeves, large (makehuman/armsleeve-fishnet-large,
-  wardrobe/armsleeve_fishnet_large/): by V0rT3X. CC0 1.0. Pack underwear01.
-  http://www.makehumancommunity.org/node/305.
-- Fishnet sleeves, medium (makehuman/armsleeve-fishnet-medium,
-  wardrobe/armsleeve_fishnet_medium/): by V0rT3X. CC0 1.0. Pack underwear01.
-  http://www.makehumancommunity.org/node/304.
-- Fishnet sleeves, small (makehuman/armsleeve-fishnet-small,
-  wardrobe/armsleeve_fishnet_small/): by V0rT3X. CC0 1.0. Pack underwear01.
-  http://www.makehumancommunity.org/node/303.
-- White net sleeves, large (makehuman/armsleeve-white-l,
-  wardrobe/armsleeve_white_l/): by V0rT3X. CC0 1.0. Pack underwear01.
-  http://www.makehumancommunity.org/node/302.
-- White net sleeves, medium (makehuman/armsleeve-white-m,
-  wardrobe/armsleeve_white_m/): by V0rT3X. CC0 1.0. Pack underwear01.
-  http://www.makehumancommunity.org/node/301.
-- White net sleeves, small (makehuman/armsleeve-white-s,
-  wardrobe/armsleeve_white_s/): by V0rT3X. CC0 1.0. Pack underwear01.
-  http://www.makehumancommunity.org/node/300.
 - Bodice top (makehuman/bodice-style-top, wardrobe/bodice_style_top/): by
   MargaretToigo. CC0 1.0. Pack shirts01.
   http://www.makehumancommunity.org/node/1667.
 - Camisole top (makehuman/camisole-top, wardrobe/camisole_top/): by
   MargaretToigo. CC0 1.0. Pack shirts01.
   http://www.makehumancommunity.org/node/1726.
-- Cargo pants (makehuman/cargo-pants, wardrobe/cargo_pants/): by Cortu.
-  CC0 1.0. Pack pants01. http://www.makehumancommunity.org/node/2798.
 - White T-shirt (makehuman/crude-male-shirt, wardrobe/crude_male_shirt/): by
   Elvaerwyn. CC0 1.0. Pack shirts01.
   http://www.makehumancommunity.org/node/1416.
@@ -932,8 +982,6 @@ https://static.makehumancommunity.org/assets/assetpacks.html.
 - Short, brushed forward (makehuman/hair-short04, hair/short04/): by The
   MakeHuman team (Data Collection AB, Joel Palmius, Jonas Hauquier).
   CC0 1.0. Pack makehuman_system_assets. http://www.makehumancommunity.org.
-- Jean shorts (makehuman/jean-shorts, wardrobe/jean_shorts/): by Cortu.
-  CC0 1.0. Pack pants01. http://www.makehumancommunity.org/node/2800.
 - Leg warmers (makehuman/leg-warmer-socks, wardrobe/leg_warmer_socks/): by
   MargaretToigo. CC0 1.0. Pack underwear04.
   http://www.makehumancommunity.org/node/1092.
@@ -1035,24 +1083,6 @@ https://static.makehumancommunity.org/assets/assetpacks.html.
   underwear02. http://www.makehumancommunity.org/node/749. Changed:
   converted as above by community_underwear.py, and the maker's printed name
   and logo painted out of its colour map.
-- Fishnet stockings, large (makehuman/stockings-fishnet-large,
-  wardrobe/stockings_fishnet_large/): by V0rT3X. CC0 1.0. Pack underwear01.
-  http://www.makehumancommunity.org/node/296.
-- Fishnet stockings, medium (makehuman/stockings-fishnet-medium,
-  wardrobe/stockings_fishnet_medium/): by V0rT3X. CC0 1.0. Pack underwear01.
-  http://www.makehumancommunity.org/node/295.
-- Fishnet stockings, small (makehuman/stockings-fishnet-small,
-  wardrobe/stockings_fishnet_small/): by V0rT3X. CC0 1.0. Pack underwear01.
-  http://www.makehumancommunity.org/node/294.
-- White net stockings, large (makehuman/stockings-white-l,
-  wardrobe/stockings_white_l/): by V0rT3X. CC0 1.0. Pack underwear01.
-  http://www.makehumancommunity.org/node/299.
-- White net stockings, medium (makehuman/stockings-white-m,
-  wardrobe/stockings_white_m/): by V0rT3X. CC0 1.0. Pack underwear01.
-  http://www.makehumancommunity.org/node/298.
-- White net stockings, small (makehuman/stockings-white-s,
-  wardrobe/stockings_white_s/): by V0rT3X. CC0 1.0. Pack underwear01.
-  http://www.makehumancommunity.org/node/297.
 - Fisherman sweater (makehuman/sweater-fisherman,
   wardrobe/sweater_fisherman/): by MargaretToigo. CC0 1.0. Pack shirts01.
   http://www.makehumancommunity.org/node/1187.
@@ -1069,7 +1099,7 @@ https://static.makehumancommunity.org/assets/assetpacks.html.
   wardrobe/turtleneck_halter/): by MargaretToigo. CC0 1.0. Pack shirts01.
   http://www.makehumancommunity.org/node/1642.
 
-(2 CC BY 3.0; 90 CC0 1.0. A CC BY item may be shipped in a game as long as
+(2 CC BY 3.0; 76 CC0 1.0. A CC BY item may be shipped in a game as long as
 its credit goes with it: a game that wears one should credit its author as
 above.)
 

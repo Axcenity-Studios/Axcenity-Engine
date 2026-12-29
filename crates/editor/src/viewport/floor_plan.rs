@@ -99,6 +99,7 @@ pub enum PlanTool {
     Door,
     Window,
     Opening,
+    Fixture,
     Stairs,
     Ramp,
     Railing,
@@ -117,13 +118,14 @@ impl PlanTool {
     /// Every tool, for the tests that check each has a step in the panel
     /// and a picture card.
     #[cfg_attr(not(test), allow(dead_code))]
-    pub const ALL: [PlanTool; 18] = [
+    pub const ALL: [PlanTool; 19] = [
         PlanTool::Select,
         PlanTool::Wall,
         PlanTool::Room,
         PlanTool::Door,
         PlanTool::Window,
         PlanTool::Opening,
+        PlanTool::Fixture,
         PlanTool::Stairs,
         PlanTool::Ramp,
         PlanTool::Railing,
@@ -146,6 +148,7 @@ impl PlanTool {
             PlanTool::Door => "Door",
             PlanTool::Window => "Window",
             PlanTool::Opening => "Opening",
+            PlanTool::Fixture => "Wall Fixture",
             PlanTool::Stairs => "Stairs",
             PlanTool::Ramp => "Ramp",
             PlanTool::Railing => "Railing",
@@ -178,6 +181,9 @@ impl PlanTool {
                 "Click a wall to put a window in it. It snaps to the wall's middle and in line with other windows; Shift: free."
             }
             PlanTool::Opening => "Click a wall to cut a plain opening in it.",
+            PlanTool::Fixture => {
+                "Pick an electric meter, a hose tap, a dryer vent or an air conditioner under the tools, then click a wall to put it on the wall's outside there. Its height, color and side are in Properties."
+            }
             PlanTool::Stairs => {
                 "Drag from the foot of the stairs up their first flight (for a spiral, from its middle out). They climb to the floor above. To go on with a landing between, drag another flight from the last one's top."
             }
@@ -227,6 +233,7 @@ impl PlanTool {
             PlanTool::Door => icons::DOOR,
             PlanTool::Window => icons::FRAME_CORNERS,
             PlanTool::Opening => icons::DOOR_OPEN,
+            PlanTool::Fixture => icons::PLUG,
             PlanTool::Stairs => icons::LADDER,
             PlanTool::Ramp => icons::TREND_UP,
             PlanTool::Railing => icons::COLUMNS,
@@ -287,6 +294,13 @@ pub enum PlanAction {
         plan: InstanceId,
         wall: InstanceId,
         kind: OpeningKind,
+        offset: f32,
+    },
+    /// Put a new fixture (the kind picked, `PlanInput::fixture_kind`) on
+    /// `wall`, `offset` units along it.
+    AddFixture {
+        plan: InstanceId,
+        wall: InstanceId,
         offset: f32,
     },
     /// Slide an opening along its wall (a drag: one step).
@@ -637,6 +651,10 @@ pub struct PlanInput {
     /// The kind of porch the Porch tool makes (its place in
     /// `app::porch_options::PorchKind::ALL`): a patio first.
     pub porch_kind: usize,
+    // Wall fixtures:
+    /// The kind of fixture the Wall Fixture tool puts on a wall (its
+    /// place in `floor_plan::FixtureKind::ALL`): an electric meter first.
+    pub fixture_kind: usize,
     // Stair styles and undersides:
     /// How the stairs the Stairs tool makes are built, and what's under
     /// them.
@@ -710,6 +728,7 @@ impl Default for PlanInput {
             gutter_hover: gutters::Hover::Nothing,
             ghost_blocked: false,
             porch_kind: 0,
+            fixture_kind: 0,
             stair_style: axcenity_procedural::floor_plan::StairStyle::Residential,
             stair_underside: axcenity_procedural::floor_plan::Underside::Solid,
             // Residential stairs, the Stairs tool's first style, come
@@ -1255,6 +1274,34 @@ impl PlanInput {
         )
     }
 
+    /// The wall a new fixture would go on under `pointer`, and how far
+    /// along it: the wall the mouse points at, or whose line it's near.
+    fn fixture_spot(
+        &self,
+        screen: &Screen,
+        world: &World,
+        plan: &Plan,
+        pointer: egui::Pos2,
+    ) -> Option<(InstanceId, f32)> {
+        let ray = screen.ray(pointer);
+        let pointed = axcenity_scene::pick_hit(world, ray, None).and_then(|hit| {
+            let maker = axcenity_core::spline::generator_of(world, hit.part)?;
+            let wall = plan.walls.iter().find(|w| w.id == maker)?;
+            Some((wall, plan.to_plan(ray.at(hit.distance))))
+        });
+        let (wall, at) = match pointed {
+            Some(found) => found,
+            None => {
+                let (id, at) = self.wall_under(screen, plan, pointer, &[])?;
+                (plan.walls.iter().find(|w| w.id == id)?, at)
+            }
+        };
+        let along = (at - wall.start).dot(wall.direction());
+        // On the grid's half steps.
+        let along = round_to(along, self.grid / 2.0);
+        Some((wall.id, along.clamp(0.0, wall.length())))
+    }
+
     /// The wall a new opening would go in under `pointer`, and how far
     /// along it: the wall the mouse points at, or whose line it's near.
     fn opening_spot(
@@ -1306,6 +1353,10 @@ impl PlanInput {
                     kind: self.tool.opening()?,
                     offset,
                 })
+            }
+            PlanTool::Fixture => {
+                let (wall, offset) = self.hover_opening?;
+                Some(PlanAction::AddFixture { plan, wall, offset })
             }
             PlanTool::Wall => {
                 let ((_, from), to) = (self.chain?, hover?);
@@ -1827,6 +1878,24 @@ impl PlanInput {
                         (Some(action), true)
                     }
                     _ => (None, true),
+                }
+            }
+            PlanTool::Fixture => {
+                let spot = over.and_then(|p| self.fixture_spot(screen, world, &plan, p));
+                self.hover_opening = spot;
+                if !clicked {
+                    return (None, over.is_some() || was_pressed);
+                }
+                match spot {
+                    Some((wall, offset)) => (
+                        Some(PlanAction::AddFixture {
+                            plan: plan_id,
+                            wall,
+                            offset,
+                        }),
+                        true,
+                    ),
+                    None => (None, true),
                 }
             }
             PlanTool::Door | PlanTool::Window | PlanTool::Opening => {

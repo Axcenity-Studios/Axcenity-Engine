@@ -387,6 +387,9 @@ struct Running {
     late_ik: HashMap<InstanceId, ik_control::Run>,
     /// The hold of the Tool its character holds (E1).
     hold: hold::HoldRun,
+    /// The hips and legs (below the lowest spine bone), for the model they
+    /// were found on: what a track's `LowerBodyWeight` weighs.
+    lower_body: Option<(u64, Arc<[bool]>)>,
     /// Its Animator at the last update, for the inspector.
     animator: Option<InstanceId>,
     /// What it played over the state machine at the last update.
@@ -396,6 +399,10 @@ struct Running {
     /// The skeleton's legs (found again for a new model), if it has them.
     legs: Option<Legs>,
     feet: feet::Run,
+    /// The skeleton's hands and feet, kept on top of the floor while it
+    /// slides (`floor.rs`).
+    floor_bones: Option<crate::floor::FloorBones>,
+    floor: crate::floor::Run,
     /// The skeleton's spine, neck and head for looking around (found
     /// again for a new model), and what it looks at.
     look_bones: Option<crate::look_around::LookBones>,
@@ -480,7 +487,8 @@ struct Layer {
     /// bone its clip moves.
     mask: Option<Arc<[bool]>>,
     /// Bones that take their own weight in place of `weight` (a Tool's
-    /// hold: the fingers, which blend faster than the arms).
+    /// hold: the fingers, which blend faster than the arms; a track's
+    /// `LowerBodyWeight`: the hips and legs).
     fingers: Option<(Arc<[bool]>, f32)>,
 }
 
@@ -1175,6 +1183,8 @@ impl Animators {
             running.clips.clear();
             running.legs = rig.as_deref().and_then(Legs::find);
             running.feet = feet::Run::default();
+            running.floor_bones = rig.as_deref().and_then(crate::floor::FloorBones::find);
+            running.floor = crate::floor::Run::default();
             running.look_bones = rig.as_deref().and_then(crate::look_around::LookBones::find);
             running.hand_bones = rig.as_deref().and_then(crate::hands::HandBones::find);
             running.hands = crate::hands::Run::default();
@@ -1661,6 +1671,27 @@ impl Animators {
                                 &mut running.lean,
                                 lean_amount,
                                 wants_feet && running.legs.is_some(),
+                                game_dt,
+                            );
+                        }
+                        // Hands and feet a slide's take puts in the floor
+                        // go on top of it, before the feet are placed on
+                        // the ground under them.
+                        let sliding = moving.frame.is_some_and(|frame| {
+                            frame.grounded
+                                && frame.kind == axcenity_core::locomotion::MoveKind::Slide
+                        });
+                        if let (Some(_), Some(bones)) = (controller, &running.floor_bones)
+                            && (sliding || running.floor.busy())
+                        {
+                            crate::floor::keep_on_top(
+                                world,
+                                owner,
+                                rig,
+                                bones,
+                                &mut pose,
+                                &mut running.floor,
+                                sliding,
                                 game_dt,
                             );
                         }
@@ -2174,6 +2205,11 @@ impl Animators {
         }
         let time = state.time;
         let weight = state.weight.clamp(0.0, 1.0) as f32;
+        let lower_body = if state.lower_body.is_finite() {
+            state.lower_body.clamp(0.0, 1.0) as f32
+        } else {
+            1.0
+        };
         let order = state.order;
         if ended {
             // A clip that doesn't loop stops at its end: its last frame is
@@ -2194,6 +2230,23 @@ impl Animators {
         if ended {
             events.push(AnimatorEvent::TrackStopped { track });
         }
+        // Below the spine it moves the body by `lower_body` of its weight.
+        let fingers = match rig {
+            Some(rig) if lower_body < 1.0 => {
+                let key = running.model_key.unwrap_or_default();
+                let legs = match &running.lower_body {
+                    Some((of, legs)) if *of == key && legs.len() == rig.bones.len() => legs.clone(),
+                    _ => {
+                        let upper = hold::mask(rig, "UpperBody");
+                        let legs: Arc<[bool]> = upper.iter().map(|&up| !up).collect();
+                        running.lower_body = Some((key, legs.clone()));
+                        legs
+                    }
+                };
+                Some((legs, weight * lower_body))
+            }
+            _ => None,
+        };
         (weight > 0.0).then(|| Layer {
             source: track,
             path,
@@ -2202,7 +2255,7 @@ impl Animators {
             weight,
             order,
             mask: None,
-            fingers: None,
+            fingers,
         })
     }
 

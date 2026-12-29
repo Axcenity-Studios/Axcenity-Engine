@@ -1147,11 +1147,11 @@ fn the_human_bases_underwear_goes_under_its_clothes() {
         // A top's piece takes the top's place, a bottom's the bottom's.
         ("makehuman/female-casualsuit01-tshirt", true, false),
         ("makehuman/female-casualsuit01-jeans", false, true),
-        ("makehuman/jean-shorts", false, true),
+        ("makehuman/female-casualsuit02-shorts", false, true),
         ("makehuman/female-panties-01", false, true),
         ("makehuman/camisole-top", true, false),
         ("makehuman/crudefemaletshirt", true, false),
-        ("makehuman/stockings-white-l", true, true),
+        ("makehuman/crudehighsocks", true, true),
         ("makehuman/fedora", true, true),
     ] {
         assert_eq!(drawn(garment), (briefs, bandeau), "{garment}");
@@ -1386,4 +1386,60 @@ fn the_human_bases_body_has_parts_to_pick_and_clothes_follow_them() {
             assert!(body.is_empty(), "{} follows {body:?}", item.id);
         }
     }
+}
+
+/// The 14 garments taken out on 2026-12-26 (their meshes say AGPL3): a
+/// saved character that wore one opens in the nearest garment the library
+/// still has, the cargo pants as the wool trousers, the jean shorts as the
+/// faded ones and any stockings as the high socks. The arm sleeves have
+/// nothing near enough and stay as they were, an item the library lacks,
+/// which its check lists, so the character opens without them.
+#[test]
+fn a_character_in_a_removed_garment_opens_in_its_stand_in() {
+    let library = read();
+    let worn = |ids: &[&str]| {
+        let mut character = Description::new("Ada", "axcenity/human");
+        character.items = ids.iter().map(|id| WornItem::new(*id)).collect();
+        assert!(library.replace_items(&mut character), "{ids:?}");
+        character
+            .items
+            .iter()
+            .map(|w| w.id.clone())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(worn(&["makehuman/cargo-pants"]), ["makehuman/pants-wool"]);
+    assert_eq!(
+        worn(&["makehuman/jean-shorts"]),
+        ["makehuman/female-casualsuit02-shorts"]
+    );
+    for size in [
+        "fishnet-large",
+        "fishnet-medium",
+        "fishnet-small",
+        "white-l",
+        "white-m",
+        "white-s",
+    ] {
+        assert_eq!(
+            worn(&[
+                &format!("makehuman/stockings-{size}"),
+                "makehuman/armsleeve-white-m"
+            ]),
+            ["makehuman/crudehighsocks", "makehuman/armsleeve-white-m"],
+            "{size}"
+        );
+    }
+    let mut sleeves = Description::new("Ada", "axcenity/human");
+    sleeves
+        .items
+        .push(WornItem::new("makehuman/armsleeve-white-m"));
+    assert!(!library.replace_items(&mut sleeves));
+    assert!(
+        sleeves
+            .validate(&library)
+            .iter()
+            .any(|p| p.message.contains("makehuman/armsleeve-white-m")),
+        "{}",
+        lines(&sleeves.validate(&library))
+    );
 }

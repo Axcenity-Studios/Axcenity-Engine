@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "animation"
+title = "Speaking mouths close, round and open more like a real mouth"
+details = "With natural lip sync, an M, B or P now shuts the lips with no gap left, an F or V brings the lower lip up with no teeth showing, an \"oo\" or a \"w\" rounds the lips with the corners closed and the middle open, and an open vowel such as \"ai\" opens by the jaw and shows the upper teeth more than the lower. The mouth rests in a pause instead of starting to shape the next word half a second early."
+features = ["animation.facial"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"
