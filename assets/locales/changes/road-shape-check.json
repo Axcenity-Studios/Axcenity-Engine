@@ -1,0 +1,68 @@
+{
+  "de": {
+    "Crosses itself": "Kreuzt sich selbst",
+    "Meets a road too shallowly: {angle}, the least is {least}": "Trifft eine Straße zu flach: {angle}, mindestens {least}",
+    "Runs along inside another road": "Verläuft in einer anderen Straße",
+    "Too tight: a bend {radius} round, the least is {least}": "Zu eng: eine Kurve mit {radius} Radius, mindestens {least}"
+  },
+  "es": {
+    "Crosses itself": "Se cruza consigo misma",
+    "Meets a road too shallowly: {angle}, the least is {least}": "Se une a una carretera con un ángulo demasiado pequeño: {angle}, lo mínimo es {least}",
+    "Runs along inside another road": "Va por dentro de otra carretera",
+    "Too tight: a bend {radius} round, the least is {least}": "Demasiado cerrada: una curva de {radius} de radio, lo mínimo es {least}"
+  },
+  "fr": {
+    "Crosses itself": "Se croise elle-même",
+    "Meets a road too shallowly: {angle}, the least is {least}": "Rejoint une route trop en biais : {angle}, le minimum est {least}",
+    "Runs along inside another road": "Longe l'intérieur d'une autre route",
+    "Too tight: a bend {radius} round, the least is {least}": "Trop serré : un virage de {radius} de rayon, le minimum est {least}"
+  },
+  "it": {
+    "Crosses itself": "Si incrocia da sola",
+    "Meets a road too shallowly: {angle}, the least is {least}": "Incontra una strada troppo di sbieco: {angle}, il minimo è {least}",
+    "Runs along inside another road": "Corre dentro un'altra strada",
+    "Too tight: a bend {radius} round, the least is {least}": "Troppo stretta: una curva di raggio {radius}, il minimo è {least}"
+  },
+  "ja": {
+    "Crosses itself": "自分自身と交差しています",
+    "Meets a road too shallowly: {angle}, the least is {least}": "道路との交わる角度が浅すぎます: {angle}、最小は {least}",
+    "Runs along inside another road": "別の道路の中を通っています",
+    "Too tight: a bend {radius} round, the least is {least}": "急すぎるカーブ: 半径 {radius}、最小は {least}"
+  },
+  "ko": {
+    "Crosses itself": "스스로 교차합니다",
+    "Meets a road too shallowly: {angle}, the least is {least}": "도로와 만나는 각도가 너무 얕습니다: {angle}, 최소 {least}",
+    "Runs along inside another road": "다른 도로 안을 따라갑니다",
+    "Too tight: a bend {radius} round, the least is {least}": "너무 급한 굽이: 반지름 {radius}, 최소 {least}"
+  },
+  "pl": {
+    "Crosses itself": "Przecina samą siebie",
+    "Meets a road too shallowly: {angle}, the least is {least}": "Spotyka drogę pod zbyt małym kątem: {angle}, najmniej {least}",
+    "Runs along inside another road": "Biegnie wewnątrz innej drogi",
+    "Too tight: a bend {radius} round, the least is {least}": "Za ciasno: zakręt o promieniu {radius}, najmniej {least}"
+  },
+  "pt-BR": {
+    "Crosses itself": "Cruza a si mesma",
+    "Meets a road too shallowly: {angle}, the least is {least}": "Encontra uma estrada em ângulo raso demais: {angle}, o mínimo é {least}",
+    "Runs along inside another road": "Corre por dentro de outra estrada",
+    "Too tight: a bend {radius} round, the least is {least}": "Fechada demais: uma curva de raio {radius}, o mínimo é {least}"
+  },
+  "ru": {
+    "Crosses itself": "Пересекает сама себя",
+    "Meets a road too shallowly: {angle}, the least is {least}": "Слишком острый угол с дорогой: {angle}, минимум {least}",
+    "Runs along inside another road": "Идёт внутри другой дороги",
+    "Too tight: a bend {radius} round, the least is {least}": "Слишком круто: поворот радиусом {radius}, минимум {least}"
+  },
+  "tr": {
+    "Crosses itself": "Kendisiyle kesişiyor",
+    "Meets a road too shallowly: {angle}, the least is {least}": "Bir yolla çok dar açıyla buluşuyor: {angle}, en az {least}",
+    "Runs along inside another road": "Başka bir yolun içinden geçiyor",
+    "Too tight: a bend {radius} round, the least is {least}": "Çok dar: {radius} yarıçaplı viraj, en az {least}"
+  },
+  "zh-Hans": {
+    "Crosses itself": "与自身相交",
+    "Meets a road too shallowly: {angle}, the least is {least}": "与道路相交角度太小：{angle}，最小为 {least}",
+    "Runs along inside another road": "沿另一条道路内部延伸",
+    "Too tight: a bend {radius} round, the least is {least}": "弯道太急：半径 {radius}，最小为 {least}"
+  }
+}

@@ -147,6 +147,15 @@ pub enum Insertable {
     /// A WorkZoneDevice in front of the camera, its front toward it: a
     /// traffic cone to start with.
     WorkZoneDevice,
+    /// A Train in front of the camera, on the railway selected if one is
+    /// (otherwise on the nearest): it runs along it in Play.
+    Train,
+    /// A Station on the railway selected (otherwise the nearest), its
+    /// platforms where the camera looks: a train stops at each station.
+    Station,
+    /// A metro line, its stops clicked in the Scene view in order (the
+    /// Lines panel opens with Add stops on); its trains run it in Play.
+    TransitLine,
     /// An empty FloorPlan where the view looks, to draw walls on (world
     /// building).
     FloorPlan,
@@ -183,11 +192,15 @@ pub enum Insertable {
     Seat,
     /// A prompt on the selected part or Attachment, held to do something.
     ProximityPrompt,
+    /// How the game's prompts look: one template for every one.
+    PromptStyle,
     /// Makes the selected part clickable.
     ClickDetector,
     /// Makes the selected part or Model open and close: a door, drawer,
     /// lid or hatch.
     Mechanism,
+    /// Hand combat for a character (`ClassName::Fighter`).
+    Fighter,
     /// Something a character carries: a Tool with a Handle part and its
     /// Grip (see [`tool`]).
     Tool,
@@ -361,18 +374,20 @@ impl Insertable {
     /// Checkpoints, which a game returns the player character to.
     pub const CHECKPOINTS: [Insertable; 1] = [Insertable::Checkpoint];
     /// Health, and the zones that take it away.
-    pub const HEALTH: [Insertable; 4] = [
+    pub const HEALTH: [Insertable; 5] = [
         Insertable::Health,
         Insertable::DamageZone,
         Insertable::Ability,
         Insertable::Effect,
+        Insertable::Fighter,
     ];
     /// Seats, which a character that touches them sits on.
     pub const SEATS: [Insertable; 1] = [Insertable::Seat];
-    /// What the player uses things with: a prompt to hold a key at, a
-    /// part to click, and a door or drawer that opens.
-    pub const INTERACTION: [Insertable; 3] = [
+    /// What the player uses things with: a prompt to hold a key at, how
+    /// prompts look, a part to click, and a door or drawer that opens.
+    pub const INTERACTION: [Insertable; 4] = [
         Insertable::ProximityPrompt,
+        Insertable::PromptStyle,
         Insertable::ClickDetector,
         Insertable::Mechanism,
     ];
@@ -397,7 +412,7 @@ impl Insertable {
     /// Splines, the mover that carries a part along one (Phase 73), what
     /// bends models along one or scatters them (Phase 74), roads (PW4) and
     /// buildings (PW6, and floor plans).
-    pub const SPLINES: [Insertable; 13] = [
+    pub const SPLINES: [Insertable; 16] = [
         Insertable::Spline,
         Insertable::SplineFollower,
         Insertable::SplineMesh,
@@ -409,6 +424,9 @@ impl Insertable {
         Insertable::PedestrianSignal,
         Insertable::SignalCabinet,
         Insertable::WorkZoneDevice,
+        Insertable::Train,
+        Insertable::Station,
+        Insertable::TransitLine,
         Insertable::FloorPlan,
         Insertable::Sketch,
     ];
@@ -534,6 +552,9 @@ impl Insertable {
             Insertable::PedestrianSignal => "Pedestrian Signal",
             Insertable::SignalCabinet => "Signal Cabinet",
             Insertable::WorkZoneDevice => "Work Zone Device",
+            Insertable::Train => "Train",
+            Insertable::Station => "Station",
+            Insertable::TransitLine => "Transit Line",
             Insertable::FloorPlan => "Floor Plan",
             Insertable::Sketch => "Sketch",
             Insertable::ThirdPersonController => "Third Person",
@@ -546,8 +567,10 @@ impl Insertable {
             Insertable::Effect => "Effect",
             Insertable::Seat => "Seat",
             Insertable::ProximityPrompt => "Prompt",
+            Insertable::PromptStyle => "Prompt Style",
             Insertable::ClickDetector => "Click Detector",
             Insertable::Mechanism => "Mechanism",
+            Insertable::Fighter => "Fighter",
             Insertable::Tool => "Tool",
             Insertable::Inventory => "Inventory",
             Insertable::ItemContainer => "Item Container",
@@ -647,6 +670,9 @@ impl Insertable {
             Insertable::PedestrianSignal => ClassName::PedestrianSignal,
             Insertable::SignalCabinet => ClassName::SignalCabinet,
             Insertable::WorkZoneDevice => ClassName::WorkZoneDevice,
+            Insertable::Train => ClassName::Train,
+            Insertable::Station => ClassName::Station,
+            Insertable::TransitLine => ClassName::TransitLine,
             Insertable::FloorPlan => ClassName::FloorPlan,
             Insertable::Sketch => ClassName::Sketch,
             Insertable::ThirdPersonController => ClassName::ThirdPersonController,
@@ -659,8 +685,10 @@ impl Insertable {
             Insertable::Effect => ClassName::Effect,
             Insertable::Seat => ClassName::Seat,
             Insertable::ProximityPrompt => ClassName::ProximityPrompt,
+            Insertable::PromptStyle => ClassName::PromptStyle,
             Insertable::ClickDetector => ClassName::ClickDetector,
             Insertable::Mechanism => ClassName::Mechanism,
+            Insertable::Fighter => ClassName::Fighter,
             Insertable::Tool => ClassName::Tool,
             Insertable::Inventory => ClassName::Inventory,
             Insertable::ItemContainer => ClassName::ItemContainer,

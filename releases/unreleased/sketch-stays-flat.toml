@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "editor"
+title = "Sketches stay flat until you pick what to make, and every operation previews until you keep it"
+details = "Drawing on a sketch makes only the shapes (outlined, and lightly filled where closed); nothing is extruded while you draw or when you press Finish, so you can come back to a flat sketch later. When the sketch is ready, the Sketch menu's Make row has Extrude, Cut, Sweep, Revolve, Loft and Around a Face, and with several shapes you pick which ones it's made from. Extrude, Cut and the others stay open while you adjust them: the arrow stays on the solid with its depth beside it (red for a cut, pointing into the part), you can drag it or type a depth as often as you like, Enter or Done keeps it as one undo step and Escape puts everything back. A new Cut starts at a sensible depth, and Through all cuts right through a baseplate, a block or a floor plan wall. Shapes drawn with the ribbon's draw tools now go into the sketch being drawn in (its name shows on the Sketch menu) instead of each making a sketch of its own; New Sketch starts another, and a sketch left with nothing drawn in it isn't kept. Extrude, Sweep and Revolve gain a Shapes property for scripts."
+features = ["editor.sketches", "editor.floor-plans"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

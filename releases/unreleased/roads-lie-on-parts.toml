@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "terrain"
+title = "Roads drawn on a baseplate or block lie on its top"
+details = "A road that follows the ground read only the terrain, so one drawn across a baseplate or block sank to the terrain under it, or kept the bumps of its clicked points. It now lies on the top of the Part under it, flat on a flat block and up a tilted one, and Apply leaves the terrain under the block alone. Off the block it eases down to the terrain. TerrainPath:Apply in scripts now also leaves the ground under bridges and blocks alone, as the editor does."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

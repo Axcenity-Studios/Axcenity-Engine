@@ -139,6 +139,9 @@ fn changes_has_a_row_for_every_setting() {
         // Not a setting anyone changes: a headset's renderer sets it, and
         // it's never saved.
         headset: _,
+        // The screen's density, which the host sets each frame (the
+        // viewport, the player's window); never saved.
+        pixels_per_point: _,
     } = &high;
     let edits: [fn(&mut GraphicsSettings); 39] = [
         |s| s.quality = Quality::Low,

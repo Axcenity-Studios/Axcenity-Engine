@@ -1,0 +1,68 @@
+{
+  "de": {
+    "1 setting below is set by hand, so the preset doesn't change it.": "1 Einstellung unten ist von Hand gesetzt, daher ändert die Voreinstellung sie nicht.",
+    "Sets every setting below back to this preset's value. Hardware ray tracing stays as it is.": "Setzt jede Einstellung unten auf den Wert dieser Voreinstellung zurück. Hardware-Raytracing bleibt, wie es ist.",
+    "Use the preset for all": "Voreinstellung für alle verwenden",
+    "{count} settings below are set by hand, so the preset doesn't change them.": "{count} Einstellungen unten sind von Hand gesetzt, daher ändert die Voreinstellung sie nicht."
+  },
+  "es": {
+    "1 setting below is set by hand, so the preset doesn't change it.": "1 ajuste de abajo está puesto a mano, así que el preajuste no lo cambia.",
+    "Sets every setting below back to this preset's value. Hardware ray tracing stays as it is.": "Devuelve cada ajuste de abajo al valor de este preajuste. El trazado de rayos por hardware se queda como está.",
+    "Use the preset for all": "Usar el preajuste para todos",
+    "{count} settings below are set by hand, so the preset doesn't change them.": "{count} ajustes de abajo están puestos a mano, así que el preajuste no los cambia."
+  },
+  "fr": {
+    "1 setting below is set by hand, so the preset doesn't change it.": "1 réglage ci-dessous est défini à la main, le préréglage ne le change donc pas.",
+    "Sets every setting below back to this preset's value. Hardware ray tracing stays as it is.": "Remet chaque réglage ci-dessous à la valeur de ce préréglage. Le ray tracing matériel reste tel quel.",
+    "Use the preset for all": "Utiliser le préréglage pour tous",
+    "{count} settings below are set by hand, so the preset doesn't change them.": "{count} réglages ci-dessous sont définis à la main, le préréglage ne les change donc pas."
+  },
+  "it": {
+    "1 setting below is set by hand, so the preset doesn't change it.": "1 impostazione qui sotto è scelta a mano, quindi la preimpostazione non la cambia.",
+    "Sets every setting below back to this preset's value. Hardware ray tracing stays as it is.": "Riporta ogni impostazione qui sotto al valore di questa preimpostazione. Il ray tracing hardware resta com'è.",
+    "Use the preset for all": "Usa la preimpostazione per tutte",
+    "{count} settings below are set by hand, so the preset doesn't change them.": "{count} impostazioni qui sotto sono scelte a mano, quindi la preimpostazione non le cambia."
+  },
+  "ja": {
+    "1 setting below is set by hand, so the preset doesn't change it.": "下の 1 つの設定は手動で設定されているため、プリセットでは変わりません。",
+    "Sets every setting below back to this preset's value. Hardware ray tracing stays as it is.": "下のすべての設定をこのプリセットの値に戻します。ハードウェアレイトレーシングはそのままです。",
+    "Use the preset for all": "すべてプリセットを使う",
+    "{count} settings below are set by hand, so the preset doesn't change them.": "下の {count} 個の設定は手動で設定されているため、プリセットでは変わりません。"
+  },
+  "ko": {
+    "1 setting below is set by hand, so the preset doesn't change it.": "아래 설정 1개는 직접 정한 것이라 프리셋이 바꾸지 않습니다.",
+    "Sets every setting below back to this preset's value. Hardware ray tracing stays as it is.": "아래 모든 설정을 이 프리셋의 값으로 되돌립니다. 하드웨어 레이 트레이싱은 그대로입니다.",
+    "Use the preset for all": "모두 프리셋 값 사용",
+    "{count} settings below are set by hand, so the preset doesn't change them.": "아래 설정 {count}개는 직접 정한 것이라 프리셋이 바꾸지 않습니다."
+  },
+  "pl": {
+    "1 setting below is set by hand, so the preset doesn't change it.": "Jedno ustawienie poniżej jest ustawione ręcznie, więc ustawienie wstępne go nie zmienia.",
+    "Sets every setting below back to this preset's value. Hardware ray tracing stays as it is.": "Przywraca każde ustawienie poniżej do wartości tego ustawienia wstępnego. Sprzętowy ray tracing zostaje bez zmian.",
+    "Use the preset for all": "Użyj ustawienia wstępnego dla wszystkich",
+    "{count} settings below are set by hand, so the preset doesn't change them.": "Ustawione ręcznie poniżej (ustawienie wstępne ich nie zmienia): {count}"
+  },
+  "pt-BR": {
+    "1 setting below is set by hand, so the preset doesn't change it.": "1 configuração abaixo foi definida à mão, então a predefinição não a muda.",
+    "Sets every setting below back to this preset's value. Hardware ray tracing stays as it is.": "Volta cada configuração abaixo para o valor desta predefinição. O ray tracing por hardware fica como está.",
+    "Use the preset for all": "Usar a predefinição para todas",
+    "{count} settings below are set by hand, so the preset doesn't change them.": "{count} configurações abaixo foram definidas à mão, então a predefinição não as muda."
+  },
+  "ru": {
+    "1 setting below is set by hand, so the preset doesn't change it.": "Одна настройка ниже задана вручную, поэтому пресет её не меняет.",
+    "Sets every setting below back to this preset's value. Hardware ray tracing stays as it is.": "Возвращает каждую настройку ниже к значению этого пресета. Аппаратная трассировка лучей остаётся как есть.",
+    "Use the preset for all": "Взять пресет для всех",
+    "{count} settings below are set by hand, so the preset doesn't change them.": "Заданы вручную ниже (пресет их не меняет): {count}"
+  },
+  "tr": {
+    "1 setting below is set by hand, so the preset doesn't change it.": "Aşağıdaki 1 ayar elle seçildi, bu yüzden hazır ayar onu değiştirmez.",
+    "Sets every setting below back to this preset's value. Hardware ray tracing stays as it is.": "Aşağıdaki her ayarı bu hazır ayarın değerine döndürür. Donanımsal ışın izleme olduğu gibi kalır.",
+    "Use the preset for all": "Tümü için hazır ayarı kullan",
+    "{count} settings below are set by hand, so the preset doesn't change them.": "Aşağıdaki {count} ayar elle seçildi, bu yüzden hazır ayar onları değiştirmez."
+  },
+  "zh-Hans": {
+    "1 setting below is set by hand, so the preset doesn't change it.": "下面有 1 项设置是手动设定的，所以预设不会改变它。",
+    "Sets every setting below back to this preset's value. Hardware ray tracing stays as it is.": "把下面每项设置都恢复为此预设的值。硬件光线追踪保持不变。",
+    "Use the preset for all": "全部使用预设",
+    "{count} settings below are set by hand, so the preset doesn't change them.": "下面有 {count} 项设置是手动设定的，所以预设不会改变它们。"
+  }
+}

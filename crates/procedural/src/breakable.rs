@@ -41,7 +41,11 @@ impl Kind {
             "Leaf" | "Panel" | "Handle" | "Hinge" | "Astragal" | "Deadbolt" | "Kickplate" => {
                 Some(Kind::Leaf)
             }
-            "Handrail" | "Baluster" | "Post" => Some(Kind::Railing),
+            "Handrail" | "BottomRail" | "MidRail" | "Cable" | "RailSupport" | "Baluster"
+            | "Post" => Some(Kind::Railing),
+            // A fence's pieces break as a railing's do.
+            "FencePost" | "GatePost" | "FenceRail" | "FenceBoard" | "Picket" | "MetalPicket"
+            | "Gate" => Some(Kind::Railing),
             _ => None,
         }
     }

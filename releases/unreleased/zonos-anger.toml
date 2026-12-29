@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "editor"
+title = "ZONOS3 voices have two levels of anger, and presets say their accent"
+details = "With the ZONOS3 voices, an Angry, Frustrated or Menacing character now speaks angrily but held in, while Furious, Enraged and Screaming get the raging voice that grows louder over the line. In the Qwen3 preset speakers list, the speakers whose first language isn't English now say they speak English with that language's accent."
+features = ["editor.voices"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

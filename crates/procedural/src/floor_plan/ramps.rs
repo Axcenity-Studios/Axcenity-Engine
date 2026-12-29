@@ -13,6 +13,8 @@
 //! following the slope with a post at each end of a stretch.
 
 use super::railings::{self, Sides};
+use super::ramp_chains;
+use super::undersides::{self, Kit, Span, SupportKind, Underside};
 use super::*;
 
 /// One PlanRamp, on the plan.
@@ -32,10 +34,14 @@ pub struct Ramp {
     pub landing: f32,
     pub railing: Sides,
     pub railing_height: f32,
+    pub railing_style: railings::Style,
     pub material: Material,
     /// A material file it's drawn with instead, if any.
     pub variant: Option<String>,
     pub color: Color3,
+    // Stair styles and undersides:
+    /// What's under it: filled in (the default), on posts, or nothing.
+    pub underside: Underside,
 }
 
 /// One stretch of a ramp: from `from` to `to` units along its line, from
@@ -49,6 +55,31 @@ pub struct Stretch {
 }
 
 impl Ramp {
+    /// A ramp as a new PlanRamp is (its class's defaults), `id`.
+    pub fn standard(id: InstanceId) -> Ramp {
+        Ramp {
+            id,
+            start: Vec2::ZERO,
+            end: Vec2::new(0.0, 30.0),
+            width: 4.0,
+            base: 0.0,
+            rise: 2.0,
+            slope: 12.0,
+            most_rise: 2.2,
+            landing: 4.4,
+            railing: Sides {
+                left: true,
+                right: true,
+            },
+            railing_height: 2.6,
+            railing_style: railings::Style::Porch,
+            material: Material::Concrete,
+            variant: None,
+            color: Color3::new(0.62, 0.62, 0.6),
+            underside: Underside::Solid,
+        }
+    }
+
     /// How long its line is.
     pub fn length(&self) -> f32 {
         self.start.distance(self.end)
@@ -59,10 +90,9 @@ impl Ramp {
         ((climb / self.most_rise) - 1e-4).ceil().max(1.0) as usize
     }
 
-    /// How high it climbs: its `rise`, or as much as its line has room
-    /// for at its slope with the landings it'd need.
-    pub fn climb(&self) -> f32 {
-        let length = self.length();
+    /// The most it can climb along `length` of its line at its slope,
+    /// with the rest landings that would need.
+    pub fn fits(&self, length: f32) -> f32 {
         let mut best = 0.0_f32;
         for n in 1..=100 {
             let sloped = length - (n - 1) as f32 * self.landing;
@@ -71,13 +101,28 @@ impl Ramp {
             }
             best = best.max((n as f32 * self.most_rise).min(sloped / self.slope));
         }
-        self.rise.min(best).max(0.0)
+        best
+    }
+
+    /// How high it climbs: its `rise`, or as much as its line has room
+    /// for at its slope with the landings it'd need.
+    pub fn climb(&self) -> f32 {
+        self.rise.min(self.fits(self.length())).max(0.0)
     }
 
     /// Its stretches up, landings between, from its foot to its top.
     pub fn stretches(&self) -> Vec<Stretch> {
-        let climb = self.climb();
-        let length = self.length();
+        if self.length() < 0.1 {
+            return Vec::new();
+        }
+        self.stretches_along((0.0, self.length()), self.climb())
+    }
+
+    /// The stretches climbing `climb` between `from` and `to` units along
+    /// its line: as few as `MostRise` allows, equal, landings between.
+    /// Nothing for no climb.
+    pub(super) fn stretches_along(&self, (from, to): (f32, f32), climb: f32) -> Vec<Stretch> {
+        let length = to - from;
         if climb < 0.01 || length < 0.1 {
             return Vec::new();
         }
@@ -85,7 +130,7 @@ impl Ramp {
         let run = (length - (n - 1) as f32 * self.landing) / n as f32;
         let up = climb / n as f32;
         let mut out = Vec::new();
-        let mut at = 0.0;
+        let mut at = from;
         for k in 0..n {
             let low = up * k as f32;
             if k > 0 {
@@ -109,7 +154,7 @@ impl Ramp {
     }
 
     /// The way up it, on the plan.
-    fn direction(&self) -> Vec2 {
+    pub fn direction(&self) -> Vec2 {
         (self.end - self.start).normalize_or_zero()
     }
 
@@ -129,14 +174,29 @@ impl Ramp {
     }
 }
 
+/// Units thick, square to its slope: a ramp's or landing's slab when
+/// it isn't filled in underneath (a 6-inch concrete slab).
+const RAMP_SLAB: f32 = 0.44;
+
+/// Units a ramp's landings sit lower than the one before's, where the
+/// two overlap round a turn: one top face seen, not two fighting.
+const UNDER: f32 = 0.003;
+
 /// What `ramp` makes, on the plan: each stretch solid down to the floor
-/// (a wedge over a box; a landing a box), and its railings.
-pub fn ramp_blocks(ramp: &Ramp) -> Vec<Block> {
+/// (a wedge over its underside; a landing over its underside), its share
+/// of the landings it shares with the ramps it joins, and, at the foot of
+/// a run of them, the run's railings (see [`super::ramp_chains`]).
+pub fn ramp_blocks(plan: &Plan, ramp: &Ramp) -> Vec<Block> {
     let d = ramp.direction();
     let mut out = Vec::new();
+    let Some(index) = plan.ramps.iter().position(|r| r.id == ramp.id) else {
+        return out;
+    };
     if d == Vec2::ZERO {
         return out;
     }
+    let pieces = ramp_chains::ramp_pieces(&plan.ramps);
+    let piece = &pieces[index];
     let look = part(ramp.material, ramp.color, 0.0).with_variant(ramp.variant.as_deref());
     let frame = Frame {
         origin: ramp.start,
@@ -144,21 +204,55 @@ pub fn ramp_blocks(ramp: &Ramp) -> Vec<Block> {
         z: d.perp(),
     };
     let w = ramp.width;
-    let stretches = ramp.stretches();
-    for s in &stretches {
-        let (low, high) = (ramp.base + s.low, ramp.base + s.high);
-        let name = if s.high > s.low { "Ramp" } else { "Landing" };
-        // Solid down to the floor, or to the ground its foot stands on
-        // below it.
-        let bottom = ramp.base.min(0.0);
-        out.extend(frame.block(
+    // Solid down to the floor, or to the ground its run's foot stands on
+    // below it.
+    let run = ramp_chains::ramp_run(&pieces, index);
+    let bottom = pieces[run[0]].foot.min(piece.foot).min(0.0);
+    let lower = if piece.depth % 2 == 1 { UNDER } else { 0.0 };
+    for s in &piece.stretches {
+        let (low, high) = (piece.foot + s.low, piece.foot + s.high);
+        let landing = high - low < 0.01;
+        let name = if landing { "Landing" } else { "Ramp" };
+        let top = if landing { low - lower } else { low };
+        // Stair styles and undersides: a slab on posts, or on nothing.
+        if ramp.underside != Underside::Solid {
+            let at = |x: f32, up: f32| {
+                let p = ramp.start + d * x;
+                Vec3::new(p.x, up, p.y)
+            };
+            let (top_low, top_high) = if landing { (top, top) } else { (low, high) };
+            out.extend(undersides::slab(
+                name,
+                at(s.from, top_low),
+                at(s.to, top_high),
+                w,
+                RAMP_SLAB,
+                &look,
+            ));
+            let span = Span {
+                from: ramp.start + d * s.from,
+                to: ramp.start + d * s.to,
+                width: w,
+                under: (top_low - RAMP_SLAB, top_high - RAMP_SLAB),
+                ground: bottom,
+            };
+            let kit = Kit {
+                kind: SupportKind::Concrete,
+                look: look.clone(),
+                middle: false,
+            };
+            undersides::under(&mut out, &span, ramp.underside, &kit);
+            continue;
+        }
+        out.extend(ramp_underside(
+            &frame,
             name,
             (s.from, s.to),
-            (bottom, low),
-            (-w / 2.0, w / 2.0),
+            (bottom, top),
+            w,
             &look,
         ));
-        if high - low < 0.01 {
+        if landing {
             continue;
         }
         // A wedge is tall at its +Z end: up the ramp, X across so the
@@ -173,25 +267,37 @@ pub fn ramp_blocks(ramp: &Ramp) -> Vec<Block> {
             look: as_wedge(&look),
         });
     }
-    let mut railing = Vec::new();
-    let mut rails = railings::Rails::new(&mut railing, &look, ramp.railing_height);
-    let inset = w / 2.0 - railings::POST / 2.0;
-    for left in [true, false] {
-        if !ramp.railing.has(left) {
-            continue;
+    if let Some(run) = ramp_chains::railed_run(&pieces, index) {
+        let paths = ramp_chains::side_paths(&plan.ramps, &pieces, &run);
+        let mut railing = Vec::new();
+        let mut rails = railings::Rails::new(&mut railing, &look, ramp.railing_height);
+        rails.style = ramp.railing_style;
+        for path in ramp_chains::share_rails(&paths) {
+            ramp_chains::edge_railing(&mut rails, &path);
         }
-        let toward = if left { -d.perp() } else { d.perp() };
-        for s in &stretches {
-            let a = ramp.start + d * s.from + toward * inset;
-            let b = ramp.start + d * s.to + toward * inset;
-            let floors = (ramp.base + s.low, ramp.base + s.high);
-            rails.post(a, floors.0);
-            rails.post(b, floors.1);
-            rails.sloped(a, b, floors);
-        }
+        drop(rails);
+        out.append(&mut railing);
     }
-    drop(rails);
-    out.append(&mut railing);
     out.truncate(MAX_BLOCKS);
     out
+}
+
+/// What holds up a stretch of ramp or landing from `along.0` to
+/// `along.1` (units along its line in `frame`), `width` wide, from
+/// `bottom` up to `top`: solid, a box down to the ground.
+fn ramp_underside(
+    frame: &Frame,
+    name: &'static str,
+    along: (f32, f32),
+    (bottom, top): (f32, f32),
+    width: f32,
+    look: &Look,
+) -> Option<Block> {
+    frame.block(
+        name,
+        along,
+        (bottom, top),
+        (-width / 2.0, width / 2.0),
+        look,
+    )
 }

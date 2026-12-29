@@ -94,6 +94,14 @@ Sweep.CastShadow: boolean
 
 Whether the solid casts a shadow.
 
+#### Shapes
+
+```luau
+Sweep.Shapes: string
+```
+
+The names of the sketch's shapes it carries along its Path, one a line; "" uses every shape.
+
 #### Pattern
 
 ```luau

@@ -1,0 +1,35 @@
+{
+  "de": {
+    "Could not write the riprap's stone pictures: {err}": "Die Bilder der Steinschüttung konnten nicht geschrieben werden: {err}"
+  },
+  "es": {
+    "Could not write the riprap's stone pictures: {err}": "No se pudieron escribir las imágenes de la escollera: {err}"
+  },
+  "fr": {
+    "Could not write the riprap's stone pictures: {err}": "Impossible d'écrire les images de l'enrochement : {err}"
+  },
+  "it": {
+    "Could not write the riprap's stone pictures: {err}": "Impossibile scrivere le immagini della scogliera: {err}"
+  },
+  "ja": {
+    "Could not write the riprap's stone pictures: {err}": "捨て石の画像を書き込めませんでした: {err}"
+  },
+  "ko": {
+    "Could not write the riprap's stone pictures: {err}": "사석 이미지를 쓸 수 없습니다: {err}"
+  },
+  "pl": {
+    "Could not write the riprap's stone pictures: {err}": "Nie udało się zapisać obrazów narzutu kamiennego: {err}"
+  },
+  "pt-BR": {
+    "Could not write the riprap's stone pictures: {err}": "Não foi possível gravar as imagens do enrocamento: {err}"
+  },
+  "ru": {
+    "Could not write the riprap's stone pictures: {err}": "Не удалось записать изображения каменной наброски: {err}"
+  },
+  "tr": {
+    "Could not write the riprap's stone pictures: {err}": "Taş dolgunun resimleri yazılamadı: {err}"
+  },
+  "zh-Hans": {
+    "Could not write the riprap's stone pictures: {err}": "无法写入抛石的图片：{err}"
+  }
+}

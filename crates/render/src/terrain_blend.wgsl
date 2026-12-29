@@ -53,7 +53,8 @@ fn vs_terrain_blend(vertex: TerrainIn, item: BlendItemIn) -> BlendOut {
     let world_position = model * vec4<f32>(vertex.position, 1.0);
     var out: BlendOut;
     out.clip_position = frame.view_proj * world_position;
-    out.clip_position.z -= TERRAIN_BLEND_BIAS * out.clip_position.w;
+    // Toward the camera: the greater depth, reversed.
+    out.clip_position.z += TERRAIN_BLEND_BIAS * out.clip_position.w;
     out.world_position = world_position.xyz;
     out.normal = normal_matrix * vertex.normal;
     return out;
@@ -162,6 +163,14 @@ fn fs_terrain_blend(in: BlendOut) -> @location(0) vec4<f32> {
         height = look.height;
         if dot(look.normal, look.normal) > 1e-8 {
             shading_normal = normalize(look.normal);
+        }
+        // Wet by the water as the ground under it is.
+        if terrain.shore_info.x > 0.5 {
+            let shore = terrain_shore(weights, p, n, shading_normal, base_color, roughness,
+                metalness, height);
+            base_color = shore.base_color;
+            roughness = shore.roughness;
+            shading_normal = shore.normal;
         }
     }
     let cavity = saturate(max((TERRAIN_CAVITY.x - height) * TERRAIN_CAVITY.y,

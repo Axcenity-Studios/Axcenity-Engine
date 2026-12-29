@@ -28,7 +28,12 @@ impl TerrainStudio {
                 },
             );
             responsive::form(ui, "terrain tile fill", |ui| {
-                field(ui, tr("New ground"));
+                field_reset(
+                    ui,
+                    tr("New ground"),
+                    &mut self.tile_fill,
+                    TerrainStudio::default().tile_fill,
+                );
                 widgets::segmented(
                     ui,
                     &mut self.tile_fill,

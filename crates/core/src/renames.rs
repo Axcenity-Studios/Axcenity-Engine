@@ -92,6 +92,13 @@ pub const MEMBERS: &[(Option<ClassName>, &str, &str)] = &[
     ),
 ];
 
+/// Old names of properties that only saved files (worlds, sequences) still
+/// read, and their names now. Unlike [`MEMBERS`], scripts and the luau-lsp
+/// definitions don't take them, because the old name is something else
+/// now: Camera's `Shake` is the method that shakes the view, and its rig's
+/// shake was saved as `Shake` from 2026-12-23 until it became `ShakeStyle`.
+pub const SAVED_MEMBERS: &[(ClassName, &str, &str)] = &[(ClassName::Camera, "Shake", "ShakeStyle")];
+
 /// Old names of `RunService`'s events and methods, and their names now.
 pub const RUN_SERVICE: &[(&str, &str)] = &[
     ("Heartbeat", "Update"),
@@ -127,6 +134,25 @@ pub fn global(old: &str) -> Option<&'static str> {
 /// The name now of `RunService` member `old`.
 pub fn run_service(old: &str) -> Option<&'static str> {
     lookup(RUN_SERVICE, old)
+}
+
+/// The name now of `class`'s property `old` as a saved file has it
+/// ([`SAVED_MEMBERS`]).
+pub fn saved_member(class: ClassName, old: &str) -> Option<&'static str> {
+    SAVED_MEMBERS
+        .iter()
+        .find(|&&(on, name, _)| on == class && name == old)
+        .map(|&(_, _, new)| new)
+}
+
+/// The name now of a saved property `old` of any class
+/// ([`SAVED_MEMBERS`]), for files that don't say the class, such as a
+/// sequence's tracks.
+pub fn saved_property(old: &str) -> Option<&'static str> {
+    SAVED_MEMBERS
+        .iter()
+        .find(|&&(_, name, _)| name == old)
+        .map(|&(_, _, new)| new)
 }
 
 /// The name now of `class`'s member `old`.

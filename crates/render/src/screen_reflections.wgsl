@@ -71,13 +71,14 @@ fn ssr_noise(pixel: vec2<f32>, frame_number: u32) -> f32 {
 }
 
 // How far in front of the camera, in units along its forward, the surface
-// at depth `d` is (the sky, at 1, is infinitely far).
+// at depth `d` is (the sky, at 0, is infinitely far: depth is reversed,
+// renderer/types.rs `DEPTH_CLEAR`).
 fn ssr_distance(d: f32) -> f32 {
-    if d >= 1.0 {
+    if d <= 0.0 {
         return 1e9;
     }
-    // Both terms are negative (the far plane's depth term is about -1).
-    return reflections.settings.w / min(d + reflections.settings.z, -1e-9);
+    // Both terms are positive.
+    return reflections.settings.w / max(d + reflections.settings.z, 1e-12);
 }
 
 fn ssr_depth_at(pixel: vec2<f32>, full: vec2<i32>) -> f32 {
@@ -131,7 +132,7 @@ fn cs_screen_reflections(@builtin(global_invocation_id) id: vec3<u32>) {
     let pixel = min(vec2<i32>(id.xy * size.z), full - 1);
     let depth = textureLoad(reflection_depth, pixel, 0);
     // The sky.
-    if depth >= 1.0 {
+    if depth <= 0.0 {
         return;
     }
     // Only plain solid pixels keep their roughness (1 plus it); a

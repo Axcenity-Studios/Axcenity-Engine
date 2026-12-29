@@ -1,0 +1,101 @@
+{
+  "de": {
+    "Clear plants from selection": "Pflanzen aus der Auswahl entfernen",
+    "Keep off parts": "Teile freihalten",
+    "Leaves out spots where an item would stand in or grow into an anchored, colliding part, such as a house's walls, floor and roof, a fence or a rock, by the item's own size, so trees and plants stay out of buildings. Turn it off to paint overgrowth into a ruin on purpose.": "Lässt Stellen aus, an denen ein Element nach seiner eigenen Größe in einem verankerten, kollidierenden Teil stehen oder hineinwachsen würde, etwa in Wänden, Boden und Dach eines Hauses, einem Zaun oder einem Felsen, damit Bäume und Pflanzen nicht in Gebäuden wachsen. Schalte es aus, um absichtlich Bewuchs in eine Ruine zu malen.",
+    "No painted plants stand in or grow into the selection.": "Keine gemalten Pflanzen stehen in der Auswahl oder wachsen hinein.",
+    "Select the buildings (or other parts) to clear painted plants from first.": "Wähle zuerst die Gebäude (oder anderen Teile) aus, aus denen gemalte Pflanzen entfernt werden sollen.",
+    "Takes away the painted plants standing in or growing into the selected parts or models, such as a tree painted inside a house or through its walls. One undo step.": "Entfernt die gemalten Pflanzen, die in den ausgewählten Teilen oder Modellen stehen oder hineinwachsen, etwa einen Baum, der in ein Haus oder durch seine Wände gemalt wurde. Ein Rückgängig-Schritt.",
+    "Took away {count} painted plants that stood in or grew into the selection.": "{count} gemalte Pflanzen entfernt, die in der Auswahl standen oder hineinwuchsen."
+  },
+  "es": {
+    "Clear plants from selection": "Quitar plantas de la selección",
+    "Keep off parts": "Evitar piezas",
+    "Leaves out spots where an item would stand in or grow into an anchored, colliding part, such as a house's walls, floor and roof, a fence or a rock, by the item's own size, so trees and plants stay out of buildings. Turn it off to paint overgrowth into a ruin on purpose.": "Omite los puntos donde un elemento, según su propio tamaño, quedaría dentro de una pieza anclada y con colisión o crecería hacia ella, como las paredes, el suelo y el tejado de una casa, una valla o una roca, para que árboles y plantas no entren en los edificios. Desactívalo para pintar vegetación dentro de una ruina a propósito.",
+    "No painted plants stand in or grow into the selection.": "Ninguna planta pintada está dentro de la selección ni crece hacia ella.",
+    "Select the buildings (or other parts) to clear painted plants from first.": "Primero selecciona los edificios (u otras piezas) de los que quitar las plantas pintadas.",
+    "Takes away the painted plants standing in or growing into the selected parts or models, such as a tree painted inside a house or through its walls. One undo step.": "Quita las plantas pintadas que están dentro de las piezas o modelos seleccionados o crecen hacia ellos, como un árbol pintado dentro de una casa o a través de sus paredes. Un paso de deshacer.",
+    "Took away {count} painted plants that stood in or grew into the selection.": "Se quitaron {count} plantas pintadas que estaban dentro de la selección o crecían hacia ella."
+  },
+  "fr": {
+    "Clear plants from selection": "Retirer les plantes de la sélection",
+    "Keep off parts": "Éviter les pièces",
+    "Leaves out spots where an item would stand in or grow into an anchored, colliding part, such as a house's walls, floor and roof, a fence or a rock, by the item's own size, so trees and plants stay out of buildings. Turn it off to paint overgrowth into a ruin on purpose.": "Écarte les endroits où un élément, selon sa propre taille, se trouverait dans une pièce ancrée et en collision ou y pousserait, comme les murs, le sol et le toit d'une maison, une clôture ou un rocher, pour que les arbres et les plantes restent hors des bâtiments. Désactive-le pour peindre exprès de la végétation dans une ruine.",
+    "No painted plants stand in or grow into the selection.": "Aucune plante peinte ne se trouve dans la sélection ni n'y pousse.",
+    "Select the buildings (or other parts) to clear painted plants from first.": "Sélectionne d'abord les bâtiments (ou autres pièces) dont retirer les plantes peintes.",
+    "Takes away the painted plants standing in or growing into the selected parts or models, such as a tree painted inside a house or through its walls. One undo step.": "Retire les plantes peintes qui se trouvent dans les pièces ou modèles sélectionnés ou y poussent, comme un arbre peint dans une maison ou à travers ses murs. Une seule étape d'annulation.",
+    "Took away {count} painted plants that stood in or grew into the selection.": "{count} plantes peintes retirées, qui se trouvaient dans la sélection ou y poussaient."
+  },
+  "it": {
+    "Clear plants from selection": "Togli le piante dalla selezione",
+    "Keep off parts": "Evita le parti",
+    "Leaves out spots where an item would stand in or grow into an anchored, colliding part, such as a house's walls, floor and roof, a fence or a rock, by the item's own size, so trees and plants stay out of buildings. Turn it off to paint overgrowth into a ruin on purpose.": "Salta i punti in cui un elemento, secondo la sua dimensione, starebbe dentro una parte ancorata e con collisione o vi crescerebbe dentro, come muri, pavimento e tetto di una casa, una recinzione o una roccia, così alberi e piante restano fuori dagli edifici. Disattivalo per dipingere di proposito la vegetazione dentro una rovina.",
+    "No painted plants stand in or grow into the selection.": "Nessuna pianta dipinta si trova nella selezione o vi cresce dentro.",
+    "Select the buildings (or other parts) to clear painted plants from first.": "Seleziona prima gli edifici (o altre parti) da cui togliere le piante dipinte.",
+    "Takes away the painted plants standing in or growing into the selected parts or models, such as a tree painted inside a house or through its walls. One undo step.": "Toglie le piante dipinte che si trovano nelle parti o nei modelli selezionati o vi crescono dentro, come un albero dipinto dentro una casa o attraverso i suoi muri. Un solo passo di annullamento.",
+    "Took away {count} painted plants that stood in or grew into the selection.": "Tolte {count} piante dipinte che si trovavano nella selezione o vi crescevano dentro."
+  },
+  "ja": {
+    "Clear plants from selection": "選択範囲から植物を除去",
+    "Keep off parts": "パーツを避ける",
+    "Leaves out spots where an item would stand in or grow into an anchored, colliding part, such as a house's walls, floor and roof, a fence or a rock, by the item's own size, so trees and plants stay out of buildings. Turn it off to paint overgrowth into a ruin on purpose.": "家の壁・床・屋根、フェンス、岩など、固定され衝突するパーツの中に、アイテム自身の大きさで立ったり入り込んだりする場所を避けます。木や植物が建物の中に入りません。廃墟の中にわざと草木を描くときはオフにします。",
+    "No painted plants stand in or grow into the selection.": "選択範囲の中に立っている、または入り込んでいるペイントした植物はありません。",
+    "Select the buildings (or other parts) to clear painted plants from first.": "先に、ペイントした植物を取り除く建物（または他のパーツ）を選択してください。",
+    "Takes away the painted plants standing in or growing into the selected parts or models, such as a tree painted inside a house or through its walls. One undo step.": "家の中や壁を突き抜けてペイントした木など、選択したパーツやモデルの中に立っている、または入り込んでいるペイントした植物を取り除きます。元に戻すは1回です。",
+    "Took away {count} painted plants that stood in or grew into the selection.": "選択範囲の中に立っていた、または入り込んでいたペイントした植物を {count} 個取り除きました。"
+  },
+  "ko": {
+    "Clear plants from selection": "선택에서 식물 걷어내기",
+    "Keep off parts": "파트 피하기",
+    "Leaves out spots where an item would stand in or grow into an anchored, colliding part, such as a house's walls, floor and roof, a fence or a rock, by the item's own size, so trees and plants stay out of buildings. Turn it off to paint overgrowth into a ruin on purpose.": "집의 벽·바닥·지붕, 울타리, 바위처럼 고정되고 충돌하는 파트 안에 항목이 자기 크기만큼 서거나 파고들 자리는 건너뛰어, 나무와 식물이 건물 안에 들어가지 않게 합니다. 폐허 안에 일부러 덩굴과 풀을 칠하려면 끄세요.",
+    "No painted plants stand in or grow into the selection.": "선택 안에 서 있거나 파고드는 칠한 식물이 없습니다.",
+    "Select the buildings (or other parts) to clear painted plants from first.": "먼저 칠한 식물을 걷어낼 건물(또는 다른 파트)을 선택하세요.",
+    "Takes away the painted plants standing in or growing into the selected parts or models, such as a tree painted inside a house or through its walls. One undo step.": "집 안이나 벽을 뚫고 칠한 나무처럼, 선택한 파트나 모델 안에 서 있거나 파고드는 칠한 식물을 걷어냅니다. 실행 취소 한 번으로 되돌립니다.",
+    "Took away {count} painted plants that stood in or grew into the selection.": "선택 안에 서 있거나 파고든 칠한 식물 {count}개를 걷어냈습니다."
+  },
+  "pl": {
+    "Clear plants from selection": "Usuń rośliny z zaznaczenia",
+    "Keep off parts": "Omijaj części",
+    "Leaves out spots where an item would stand in or grow into an anchored, colliding part, such as a house's walls, floor and roof, a fence or a rock, by the item's own size, so trees and plants stay out of buildings. Turn it off to paint overgrowth into a ruin on purpose.": "Pomija miejsca, w których element, według własnego rozmiaru, stałby w zakotwiczonej, kolidującej części albo w nią wrastał, na przykład w ścianach, podłodze i dachu domu, płocie czy skale, żeby drzewa i rośliny nie rosły w budynkach. Wyłącz, aby celowo namalować zarośla w ruinie.",
+    "No painted plants stand in or grow into the selection.": "Żadne namalowane rośliny nie stoją w zaznaczeniu ani w nie nie wrastają.",
+    "Select the buildings (or other parts) to clear painted plants from first.": "Najpierw zaznacz budynki (lub inne części), z których usunąć namalowane rośliny.",
+    "Takes away the painted plants standing in or growing into the selected parts or models, such as a tree painted inside a house or through its walls. One undo step.": "Usuwa namalowane rośliny, które stoją w zaznaczonych częściach lub modelach albo w nie wrastają, na przykład drzewo namalowane w domu lub przez jego ściany. Jeden krok cofania.",
+    "Took away {count} painted plants that stood in or grew into the selection.": "Usunięto namalowane rośliny, które stały w zaznaczeniu lub w nie wrastały: {count}."
+  },
+  "pt-BR": {
+    "Clear plants from selection": "Tirar plantas da seleção",
+    "Keep off parts": "Evitar peças",
+    "Leaves out spots where an item would stand in or grow into an anchored, colliding part, such as a house's walls, floor and roof, a fence or a rock, by the item's own size, so trees and plants stay out of buildings. Turn it off to paint overgrowth into a ruin on purpose.": "Pula os pontos onde um item, pelo próprio tamanho, ficaria dentro de uma peça ancorada e com colisão ou cresceria para dentro dela, como as paredes, o piso e o telhado de uma casa, uma cerca ou uma pedra, para que árvores e plantas fiquem fora dos prédios. Desligue para pintar vegetação dentro de uma ruína de propósito.",
+    "No painted plants stand in or grow into the selection.": "Nenhuma planta pintada está dentro da seleção nem cresce para dentro dela.",
+    "Select the buildings (or other parts) to clear painted plants from first.": "Primeiro selecione os prédios (ou outras peças) de onde tirar as plantas pintadas.",
+    "Takes away the painted plants standing in or growing into the selected parts or models, such as a tree painted inside a house or through its walls. One undo step.": "Tira as plantas pintadas que estão dentro das peças ou modelos selecionados ou crescem para dentro deles, como uma árvore pintada dentro de uma casa ou através das paredes. Uma única etapa de desfazer.",
+    "Took away {count} painted plants that stood in or grew into the selection.": "Foram tiradas {count} plantas pintadas que estavam dentro da seleção ou cresciam para dentro dela."
+  },
+  "ru": {
+    "Clear plants from selection": "Убрать растения из выделения",
+    "Keep off parts": "Обходить детали",
+    "Leaves out spots where an item would stand in or grow into an anchored, colliding part, such as a house's walls, floor and roof, a fence or a rock, by the item's own size, so trees and plants stay out of buildings. Turn it off to paint overgrowth into a ruin on purpose.": "Пропускает места, где предмет по своему размеру стоял бы в закреплённой детали с коллизией или врастал бы в неё, например в стены, пол и крышу дома, забор или камень, чтобы деревья и растения не росли внутри зданий. Выключите, чтобы нарочно нарисовать заросли в руинах.",
+    "No painted plants stand in or grow into the selection.": "Ни одно нарисованное растение не стоит в выделении и не врастает в него.",
+    "Select the buildings (or other parts) to clear painted plants from first.": "Сначала выберите здания (или другие детали), из которых убрать нарисованные растения.",
+    "Takes away the painted plants standing in or growing into the selected parts or models, such as a tree painted inside a house or through its walls. One undo step.": "Убирает нарисованные растения, которые стоят в выбранных деталях или моделях или врастают в них, например дерево, нарисованное внутри дома или сквозь его стены. Один шаг отмены.",
+    "Took away {count} painted plants that stood in or grew into the selection.": "Убрано нарисованных растений, стоявших в выделении или врастающих в него: {count}."
+  },
+  "tr": {
+    "Clear plants from selection": "Seçimdeki bitkileri temizle",
+    "Keep off parts": "Parçalardan uzak tut",
+    "Leaves out spots where an item would stand in or grow into an anchored, colliding part, such as a house's walls, floor and roof, a fence or a rock, by the item's own size, so trees and plants stay out of buildings. Turn it off to paint overgrowth into a ruin on purpose.": "Bir öğenin kendi boyutuna göre sabitlenmiş, çarpışan bir parçanın içinde duracağı ya da içine uzanacağı yerleri atlar; örneğin bir evin duvarları, zemini ve çatısı, bir çit ya da bir kaya. Böylece ağaçlar ve bitkiler binaların dışında kalır. Bir harabenin içine bilerek bitki örtüsü boyamak için kapatın.",
+    "No painted plants stand in or grow into the selection.": "Seçimin içinde duran ya da içine uzanan boyanmış bitki yok.",
+    "Select the buildings (or other parts) to clear painted plants from first.": "Önce boyanmış bitkilerin temizleneceği binaları (veya diğer parçaları) seçin.",
+    "Takes away the painted plants standing in or growing into the selected parts or models, such as a tree painted inside a house or through its walls. One undo step.": "Seçili parçaların veya modellerin içinde duran ya da içine uzanan boyanmış bitkileri kaldırır; örneğin bir evin içine ya da duvarlarının içinden boyanmış bir ağaç. Tek bir geri alma adımı.",
+    "Took away {count} painted plants that stood in or grew into the selection.": "Seçimin içinde duran ya da içine uzanan {count} boyanmış bitki kaldırıldı."
+  },
+  "zh-Hans": {
+    "Clear plants from selection": "清除所选内容中的植物",
+    "Keep off parts": "避开部件",
+    "Leaves out spots where an item would stand in or grow into an anchored, colliding part, such as a house's walls, floor and roof, a fence or a rock, by the item's own size, so trees and plants stay out of buildings. Turn it off to paint overgrowth into a ruin on purpose.": "按物品自身的大小，跳过它会立在或长入已锚定、可碰撞部件中的位置，例如房屋的墙、地板和屋顶、围栏或岩石，让树木和植物不进入建筑。关闭它可以有意在废墟里绘制植被。",
+    "No painted plants stand in or grow into the selection.": "没有绘制的植物位于所选内容中或长入其中。",
+    "Select the buildings (or other parts) to clear painted plants from first.": "请先选择要清除绘制植物的建筑（或其他部件）。",
+    "Takes away the painted plants standing in or growing into the selected parts or models, such as a tree painted inside a house or through its walls. One undo step.": "移除位于所选部件或模型中或长入其中的绘制植物，例如画在房屋内或穿过墙壁的树。一次撤销即可恢复。",
+    "Took away {count} painted plants that stood in or grew into the selection.": "已移除 {count} 株位于所选内容中或长入其中的绘制植物。"
+  }
+}

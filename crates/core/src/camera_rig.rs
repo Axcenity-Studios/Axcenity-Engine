@@ -8,7 +8,7 @@
 //! Workspace by writing its `Position` and `Orientation`, so everything
 //! that reads a Camera (scripts, Sequence cuts, Look through) sees the rig.
 //!
-//! `Shake` (`CameraShake`) with `ShakeAmount` and `ShakeSeed` is never
+//! `ShakeStyle` (`CameraShake`) with `ShakeAmount` and `ShakeSeed` is never
 //! written to the Camera: [`shake`] is a pure function of time, applied to
 //! the picture when it's drawn through the Camera, so it can't build up,
 //! replicates as three numbers and looks the same in every frame of a film
@@ -137,7 +137,7 @@ impl Rig {
                 .unwrap_or(Vector3::new(0.0, 0.0, 0.0)),
             damping: number("FollowDamping", 0.3).clamp(0.0, 10.0),
             look_at: target("LookAtTarget"),
-            shake: match camera.property("Shake") {
+            shake: match camera.property("ShakeStyle") {
                 Some(Value::EnumItem(item)) => {
                     ShakeProfile::from_name(&item.item).unwrap_or_default()
                 }

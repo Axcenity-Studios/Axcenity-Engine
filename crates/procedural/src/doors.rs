@@ -1,18 +1,23 @@
-//! Floor plan doors that open in Play. A PlanOpening's `IsOpen` isn't part
+//! Floor plan doors and windows that open in Play. A window opens when
+//! it's a kind that opens in real life (a casement, awning, double-hung
+//! or sliding `WindowType`, with a square top); fixed glass, circles and
+//! free shapes stay shut. A PlanOpening's `IsOpen` isn't part
 //! of its plan's signature, so opening a door doesn't make the plan again:
 //! each device keeps a [`Rig`] of the door's parts, and [`Doors::swing`]
 //! makes the door's blocks partway open each frame it moves and moves the
 //! parts there. Every device runs the same steps from the same replicated
 //! `IsOpen`, so every player sees the door move. The prompt players open
-//! it with is a made part too (`DoorPrompt`, in the left jamb); the
-//! `gameplay` crate's door system serves it.
+//! it with is a made part too (`DoorPrompt`, in its left jamb, saying
+//! "Door" or "Window"); the `gameplay` crate's door system serves it.
 
 use std::collections::HashMap;
 use std::rc::Rc;
 
 use axcenity_core::{ClassName, InstanceId, Value, Vector3, World};
 
-use crate::floor_plan::{DoorOperation, Layout, OpeningKind, Plan, opening_blocks};
+use crate::floor_plan::{
+    DoorOperation, Layout, OpeningKind, OpeningTop, Plan, WindowType, opening_blocks,
+};
 use crate::{orientation_from_rotation, vector3};
 
 /// Seconds a door takes to open or close.
@@ -157,15 +162,26 @@ impl Doors {
     }
 }
 
-/// Whether `opening` is a door with something to move.
+/// Whether `opening` is a door or window with something to move.
 pub(crate) fn moves(opening: &crate::floor_plan::Opening) -> bool {
-    opening.kind == OpeningKind::Door
-        && opening.model.is_none()
-        && (opening.leaves > 0 || opening.operation == DoorOperation::RollUp)
+    if opening.model.is_some() {
+        return false;
+    }
+    match opening.kind {
+        OpeningKind::Door => opening.leaves > 0 || opening.operation == DoorOperation::RollUp,
+        // Only a square-topped window has sashes: an arch's head, a circle
+        // and a free shape are fixed lights.
+        OpeningKind::Window => {
+            opening.window != WindowType::Fixed
+                && !matches!(opening.top, OpeningTop::Circle | OpeningTop::Free)
+        }
+        OpeningKind::Opening => false,
+    }
 }
 
-/// Adds the prompt players open the door with to its left jamb (the first
-/// of `parts` named Frame), when it's an interactive door that moves.
+/// Adds the prompt players open the door or window with to its first part
+/// named Frame (its left jamb), when it's an
+/// interactive one that moves.
 pub(crate) fn add_prompt(
     world: &mut World,
     opening: &crate::floor_plan::Opening,
@@ -182,7 +198,17 @@ pub(crate) fn add_prompt(
     let _ = world.set_name(prompt, DOOR_PROMPT);
     for (key, value) in [
         ("ActionText", Value::String("Open".to_owned())),
-        ("ObjectText", Value::String("Door".to_owned())),
+        (
+            "ObjectText",
+            Value::String(
+                if opening.kind == OpeningKind::Window {
+                    "Window"
+                } else {
+                    "Door"
+                }
+                .to_owned(),
+            ),
+        ),
         ("MaxActivationDistance", Value::Number(8.0)),
         // Its jamb is in the wall: from either room it's in reach.
         ("RequiresLineOfSight", Value::Bool(false)),

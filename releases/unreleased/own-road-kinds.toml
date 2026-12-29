@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "terrain"
+title = "Your own road kinds"
+details = "The Roads panel saves the next road's options as a kind of your own, with a name and a picture of your choosing: drawn from the road, one of the editor's icons on a color, or a picture file. Start from any kind or from a road in the scene; your kinds sit beside the built-in ones in every project and draw the same way. Rename, duplicate, export, import or delete them; after a change the panel offers to update the roads drawn with the kind in one undo step. The options also choose the road's surface, center line, line color and edge lines."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

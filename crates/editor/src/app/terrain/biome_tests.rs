@@ -323,6 +323,24 @@ fn taiga_swamp_and_dunes_files() {
     }
 }
 
+#[test]
+fn the_swamp_mud_is_wet_round_its_pools_and_other_ground_stays_dry() {
+    use crate::terrain_studio::biomes::{DESERT_DUNES, SWAMP};
+    let property = |preset: &crate::terrain_studio::biomes::BiomePreset, name: &str| {
+        let ground = preset.ground.unwrap().properties(16.0);
+        ground
+            .into_iter()
+            .find(|(key, _)| *key == name)
+            .map(|(_, value)| value)
+    };
+    assert_eq!(property(&SWAMP, "ShoreWetness"), Some(Value::Number(1.5)));
+    assert!(matches!(
+        property(&SWAMP, "SubmergedColor"),
+        Some(Value::Color3(_))
+    ));
+    assert_eq!(property(&DESERT_DUNES, "ShoreWetness"), None);
+}
+
 /// Writes a project with one biome over its whole terrain (the Deciduous
 /// Forest, or the one `AXCENITY_BIOME` names), its rules baked into
 /// painted foliage so the player's `shoot_project` draws them, for looking

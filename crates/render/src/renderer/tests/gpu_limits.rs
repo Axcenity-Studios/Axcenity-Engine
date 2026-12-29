@@ -315,12 +315,13 @@ fn every_shader_fits_a_small_gpus_limits() {
 }
 
 /// The shaders only the editor builds (the `debug-views` feature).
-const EDITOR_ONLY: [&str; 5] = [
+const EDITOR_ONLY: [&str; 6] = [
     "debug_views.wgsl",
     "path_tracer.wgsl",
     "path_traced_view.wgsl",
     "path_tracer_normals.wgsl",
     "ray_hits.wgsl",
+    "sketch.wgsl",
 ];
 
 /// Every WGSL file is in a shader [`shaders`] checks, so a new shader isn't

@@ -486,7 +486,8 @@ fn edit_methods(lua: &Lua) -> mlua::Result<Vec<(ClassName, &'static str, Functio
             }
             // The road's line over each terrain, every half sample: its
             // curve, or the ground beside it with FollowGround.
-            type Target = (InstanceId, Vec<Vec3>, Option<usize>, Option<usize>);
+            type Line = (Vec<Vec3>, Vec<axcenity_procedural::elevation::Held>);
+            type Target = (InstanceId, Line, Option<usize>, Option<usize>);
             let terrains: Vec<Target> = world
                 .descendants(world.workspace())
                 .into_iter()
@@ -494,8 +495,13 @@ fn edit_methods(lua: &Lua) -> mlua::Result<Vec<(ClassName, &'static str, Functio
                     let data = world.terrain(id)?;
                     let placement = Placement::of(world.get(id)?)?;
                     let cell = placement.cell_size(data).min_element().max(1e-3);
-                    let line =
-                        axcenity_procedural::road_line(&world, this.0, (cell / 2.0).max(0.25))?;
+                    // With what holds each point up: Apply leaves the ground
+                    // under a bridge, or a block the road lies on, alone.
+                    let line = axcenity_procedural::road_line_held(
+                        &world,
+                        this.0,
+                        (cell / 2.0).max(0.25),
+                    )?;
                     let layers = layers(&world, id);
                     let find = |wanted: &str| {
                         (!wanted.is_empty())
@@ -513,9 +519,12 @@ fn edit_methods(lua: &Lua) -> mlua::Result<Vec<(ClassName, &'static str, Functio
         };
         let mut any = false;
         for (terrain, line, layer, shoulder) in terrains {
+            let (line, held) = line;
             any |= edit_terrain(lua, terrain, "Apply", |data, placement| {
-                axcenity_procedural::apply_line(data, placement, &line, &settings, layer, shoulder)
-                    .any()
+                axcenity_procedural::apply_line_held(
+                    data, placement, &line, &held, &settings, layer, shoulder,
+                )
+                .any()
             })?;
         }
         Ok(any)

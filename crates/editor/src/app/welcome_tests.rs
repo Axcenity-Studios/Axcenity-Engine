@@ -125,7 +125,9 @@ fn ribbon_captions_share_one_baseline() {
             .fold(f32::MIN, f32::max)
     };
     let tools = caption("Tools");
-    for name in ["Snapping", "Parts", "Panels"] {
+    // At 1440 points Architecture and Panels fold into dropdown buttons,
+    // which have no caption.
+    for name in ["Snapping", "Parts"] {
         assert!(
             (caption(name) - tools).abs() < 0.5,
             "{name} at {} but Tools at {tools}",

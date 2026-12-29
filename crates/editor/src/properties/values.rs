@@ -294,7 +294,16 @@ pub(super) fn scrub_rule(class: ClassName, name: &str) -> Option<ScrubRule> {
             length: true,
             ..rule([0.0, 1_000.0], "", Log)
         },
+        (class, "Temperature") if class.is_light() => rule(
+            [
+                axcenity_core::photometry::KELVIN_RANGE[0],
+                axcenity_core::photometry::KELVIN_RANGE[1],
+            ],
+            "K",
+            Log,
+        ),
         (ClassName::SpotLight, "Angle") => rule([0.0, 180.0], "°", Linear),
+        (ClassName::SpotLight, "ConeSoftness") => rule([0.0, 1.0], "", Linear),
         (ClassName::RectLight, "Width" | "Height") => ScrubRule {
             length: true,
             ..rule([0.0, 100.0], "", Log)
@@ -353,6 +362,14 @@ pub(super) fn scrub_rule(class: ClassName, name: &str) -> Option<ScrubRule> {
         (ClassName::Terrain | ClassName::WaterVolume, "WaveVariation") => {
             rule([0.0, 1.0], "", Linear)
         }
+        (
+            ClassName::Terrain | ClassName::WaterVolume,
+            "WaterTurbidity" | "DepthTint" | "Disturbance",
+        ) => rule([0.0, 1.0], "", Linear),
+        (ClassName::TerrainLayer, "ShoreWetness") => ScrubRule {
+            length: true,
+            ..rule([0.0, 16.0], "", Linear)
+        },
         (ClassName::Terrain | ClassName::WaterVolume, "FluidDensity") => rule([0.0, 10.0], "", Log),
         (ClassName::Terrain | ClassName::WaterVolume, "FluidDrag" | "FluidAngularDrag") => {
             rule([0.0, 20.0], "", Log)
@@ -456,8 +473,8 @@ pub(super) fn scrub_rule(class: ClassName, name: &str) -> Option<ScrubRule> {
         // A character controller: speeds, heights, times and shares.
         (
             class,
-            "WalkSpeed" | "RunSpeed" | "SwimSpeed" | "SwimVerticalSpeed" | "ClimbSpeed"
-            | "TerminalVelocity",
+            "WalkSpeed" | "RunSpeed" | "SprintSpeed" | "SwimSpeed" | "SwimVerticalSpeed"
+            | "ClimbSpeed" | "TerminalVelocity",
         ) if class.is_character_controller() => rule([0.0, 200.0], "units/s", Log),
         (class, "Acceleration" | "Deceleration") if class.is_character_controller() => {
             rule([0.0, 1_000.0], "units/s²", Log)
@@ -474,6 +491,11 @@ pub(super) fn scrub_rule(class: ClassName, name: &str) -> Option<ScrubRule> {
             class,
             "AirControl" | "CrouchSpeedScale" | "SnowSpeedScale" | "SwimDepth" | "JumpCutoff",
         ) if class.is_character_controller() => rule([0.0, 1.0], "", Linear),
+        (class, "GravityScale") if class.is_character_controller() => rule([0.0, 2.0], "×", Linear),
+        (class, "BodyCamera") if class.is_character_controller() => rule([0.0, 1.0], "", Linear),
+        (class, "SprintBuildTime") if class.is_character_controller() => {
+            rule([0.0, 5.0], "s", Linear)
+        }
         (class, "CoyoteTime" | "JumpBuffer") if class.is_character_controller() => {
             rule([0.0, 1.0], "s", Linear)
         }
@@ -1026,6 +1048,11 @@ fn edit(ui: &mut egui::Ui, name: &str, value: Value, length: bool) -> Option<Val
         }
         Value::Number(mut number) if name == "SnowThickness" => {
             numeric::slider(ui, name, &mut number, 0.0..=2.0, " units")
+                .changed()
+                .then_some(Value::Number(number))
+        }
+        Value::Number(mut number) if name == "SunsetWarmth" => {
+            numeric::slider(ui, name, &mut number, 0.0..=2.0, "")
                 .changed()
                 .then_some(Value::Number(number))
         }

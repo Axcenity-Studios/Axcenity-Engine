@@ -22,5 +22,9 @@ serde.workspace = true
 serde_json.workspace = true
 axcenity-workspace-hack.workspace = true
 
+[dev-dependencies]
+# To read a finish's colour map in a test (already in the tree, by assets).
+image.workspace = true
+
 [lints]
 workspace = true

@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "terrain"
+title = "The road being drawn shows as a see-through ghost at its real height"
+details = "While a road is drawn, the whole road a click would lay, the points placed and the leg to the mouse, is drawn see-through in blue at its real height with its bridge deck, piers, raised earth and tunnel mouths, as it will be built, or red while the next leg can't go. The road being dragged by one of its points is drawn the same way. The tool's own lines are now the same blue and red."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

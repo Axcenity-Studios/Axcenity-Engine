@@ -30,8 +30,20 @@ const EXCITED: Family = Family {
         ("delivery.tempo", 0.5),
     ],
 };
+/// Angry but held in: firm and hard on the stressed words, without the
+/// climb to a shout that the full anger dial brings over a line.
 const ANGRY: Family = Family {
     words: "angrily, with a tight, rising voice and hard stress",
+    dials: &[
+        ("emotions.angry", 1.0),
+        ("mood.valence", -1.5),
+        ("mood.dominance", 1.0),
+        ("mood.arousal", -0.5),
+    ],
+};
+/// Raging: louder and louder over the line, for a screaming face.
+const FURIOUS: Family = Family {
+    words: "furiously, shouting, voice rising and cracking with rage",
     dials: &[("emotions.angry", 2.0), ("mood.valence", -1.5)],
 };
 const SAD: Family = Family {
@@ -86,7 +98,8 @@ fn family(mood: &str) -> Option<&'static Family> {
         "" | "neutral" | "thoughtful" | "concentrating" | "bored" => &CALM,
         "happy" | "proud" | "relieved" | "smirk" | "winking" => &HAPPY,
         "excited" | "laughing" | "awestruck" => &EXCITED,
-        "angry" | "frustrated" | "menacing" | "screaming" => &ANGRY,
+        "angry" | "frustrated" | "menacing" => &ANGRY,
+        "furious" | "enraged" | "screaming" => &FURIOUS,
         "sad" | "grief" | "crying" | "disappointed" | "guilty" | "pleading" | "pouting" => &SAD,
         "fearful" | "scared" | "terrified" | "worried" | "paranoid" | "shivering" | "wincing"
         | "pain" => &SCARED,
@@ -157,6 +170,20 @@ mod tests {
         );
         assert_eq!(words("Wistful", &[]), "in a wistful way.");
         assert!(dials("neutral").is_empty());
-        assert_eq!(dials("ANGRY")[0], ("emotions.angry", 2.0));
+        assert_eq!(dials("ANGRY")[0], ("emotions.angry", 1.0));
+    }
+
+    #[test]
+    fn furious_is_angry_without_holding_it_in() {
+        let anger = |mood: &str| {
+            dials(mood)
+                .iter()
+                .find(|(dial, _)| *dial == "emotions.angry")
+                .map_or(0.0, |(_, dose)| *dose)
+        };
+        assert!(anger("Furious") > anger("Angry"));
+        assert_eq!(anger("Screaming"), anger("Furious"));
+        assert_eq!(anger("Frustrated"), anger("Angry"));
+        assert!(words("Furious", &[]).starts_with("furiously"));
     }
 }

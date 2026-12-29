@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "terrain"
+title = "A first road, roof or wall finish finds its materials at once"
+details = "The built-in materials a road, its barriers, lights and structures, a roof covering or a wall finish uses are written into the project before the first piece that uses them is drawn, in one shared step, with one line in Output saying what was added. The material errors a new project showed while its first road was drawn are gone. Nothing is downloaded: the materials ship with the editor."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

@@ -25,7 +25,7 @@ use crate::style::{
 };
 use crate::transition::Transitions;
 use crate::widget::{self, DropdownList};
-use crate::{ScreenGuis, UiElement, UiLayout, layout_ui_with_pseudo, scroll_bars};
+use crate::{SafeInsets, ScreenGuis, UiElement, UiLayout, layout_ui_with_pseudo, scroll_bars};
 
 /// How long the pointer rests on an element before its tooltip shows, in seconds.
 pub const TOOLTIP_DELAY: f64 = 0.5;
@@ -157,6 +157,8 @@ pub struct UiInteraction {
     list_cursor: Option<usize>,
     /// Lay out only this ScreenGui (see [`UiInteraction::only`]).
     only: Option<InstanceId>,
+    /// The screen's unsafe edges (see [`UiInteraction::set_safe_insets`]).
+    safe_insets: SafeInsets,
     /// This frame's [`UiInteraction::hit_layout`], for [`UiInteraction::layout`].
     hit: Option<HitLayout>,
     /// Seconds of frames laid out so far, for animated widgets.
@@ -201,6 +203,8 @@ struct HitLayoutKey {
     on_top: Option<InstanceId>,
     selected: Option<InstanceId>,
     only: Option<InstanceId>,
+    /// The safe insets' bits, so the key stays `Eq`.
+    insets: [u32; 4],
     camera: Option<([f32; 3], [f32; 3], f32)>,
 }
 
@@ -222,6 +226,7 @@ impl HitLayoutKey {
             on_top: input.on_top,
             selected: ui.selected,
             only: ui.only,
+            insets: ui.safe_insets.map(f32::to_bits),
             camera: camera.map(|camera| {
                 (
                     camera.position.to_array(),
@@ -315,6 +320,14 @@ impl UiInteraction {
         }
     }
 
+    /// The screen's unsafe edges from now on, in pixels, as [`SafeInsets`]
+    /// (top, right, bottom, left): a phone's notch or camera cut-out, its
+    /// rounded corners and home bar. A ScreenGui whose `ScreenInsets` is
+    /// `DeviceSafeInsets` keeps inside them. A desktop's are all 0.
+    pub fn set_safe_insets(&mut self, insets: SafeInsets) {
+        self.safe_insets = insets;
+    }
+
     /// Lays the UI out for this frame, `seconds` after the last one: as
     /// [`crate::layout_ui_interactive`] does, but with styles eased by their
     /// transitions, the hovered element's tooltip drawn, and the cursor to
@@ -395,6 +408,7 @@ impl UiInteraction {
             ScreenGuis {
                 on_top: input.on_top,
                 only: self.only,
+                insets: self.safe_insets,
             },
         );
         layout.hovered = hovered;
@@ -531,6 +545,7 @@ impl UiInteraction {
             ScreenGuis {
                 on_top: input.on_top,
                 only: self.only,
+                insets: self.safe_insets,
             },
         )
     }

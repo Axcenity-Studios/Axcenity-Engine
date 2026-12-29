@@ -22,7 +22,7 @@ const SHUTTER_OFF_WALL: f32 = 0.02;
 /// The deepest a shutter is drawn, in units.
 const DEEPEST_SHUTTER: f32 = 0.6;
 /// Units a deadbolt is above the handle.
-const DEADBOLT_ABOVE: f32 = 0.45;
+pub(super) const DEADBOLT_ABOVE: f32 = 0.45;
 /// Units a kickplate stops short of each edge of its leaf, and above the
 /// leaf's foot.
 const KICKPLATE_MARGIN: f32 = 0.12;
@@ -112,6 +112,11 @@ impl DoorFit {
     /// The built-in handle gives way to a model.
     pub fn has_handle(&self) -> bool {
         self.handle.iter().any(Option::is_some)
+    }
+
+    /// The built-in deadbolt gives way to a model.
+    pub fn has_deadbolt(&self) -> bool {
+        self.deadbolt.iter().any(Option::is_some)
     }
 }
 

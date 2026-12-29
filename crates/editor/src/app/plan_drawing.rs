@@ -410,6 +410,14 @@ pub(crate) fn draw(
                     4.0,
                 ));
             }
+            Ink::Roof => {
+                painter.extend(egui::Shape::dashed_line(
+                    &[a, b],
+                    egui::Stroke::new(1.0, weak),
+                    8.0,
+                    4.0,
+                ));
+            }
         }
     }
     for swing in &sheet.swings {

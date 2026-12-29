@@ -264,6 +264,12 @@ The choices of `Enum.ProximityPromptExclusivity`.
 
 Items: `OnePerButton`, `OneGlobally`, `AlwaysShow`
 
+## Enum.PromptPlacement
+
+The choices of `Enum.PromptPlacement`.
+
+Items: `OnObject`, `BelowCenter`, `Bottom`
+
 ## Enum.HumanoidStateType
 
 The choices of `Enum.HumanoidStateType`.
@@ -281,6 +287,12 @@ Items: `Room`, `StoneRoom`, `Hallway`, `Cave`, `ConcertHall`, `Arena`, `SewerPip
 The choices of `Enum.RollOffMode`.
 
 Items: `Inverse`, `Linear`, `LinearSquare`, `InverseTapered`
+
+## Enum.CaptionKind
+
+The choices of `Enum.CaptionKind`.
+
+Items: `Speech`, `SoundEffect`
 
 ## Enum.Precipitation
 
@@ -353,6 +365,12 @@ Items: `Mitre`, `Round`
 The choices of `Enum.MechanismMotion`.
 
 Items: `Hinge`, `Slide`
+
+## Enum.FighterMoveset
+
+The choices of `Enum.FighterMoveset`.
+
+Items: `Unarmed`, `Sword`
 
 ## Enum.GearDirection
 

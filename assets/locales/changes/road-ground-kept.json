@@ -1,0 +1,35 @@
+{
+  "de": {
+    "The ground {name} was laid on wasn't kept (it was drawn before the editor kept it), so its banks were smoothed into the land round it. Undo puts them back.": "Der Boden, auf dem {name} angelegt wurde, war nicht gespeichert (die Straße wurde gezeichnet, bevor der Editor ihn speicherte), daher wurden ihre Böschungen an das umliegende Gelände angeglichen. Rückgängig stellt sie wieder her."
+  },
+  "es": {
+    "The ground {name} was laid on wasn't kept (it was drawn before the editor kept it), so its banks were smoothed into the land round it. Undo puts them back.": "El terreno sobre el que se trazó {name} no se guardó (se dibujó antes de que el editor lo guardara), así que sus taludes se suavizaron con el terreno de alrededor. Deshacer los recupera."
+  },
+  "fr": {
+    "The ground {name} was laid on wasn't kept (it was drawn before the editor kept it), so its banks were smoothed into the land round it. Undo puts them back.": "Le terrain sur lequel {name} a été posée n'avait pas été conservé (elle a été tracée avant que l'éditeur ne le conserve) : ses talus ont donc été adoucis dans le terrain alentour. Annuler les rétablit."
+  },
+  "it": {
+    "The ground {name} was laid on wasn't kept (it was drawn before the editor kept it), so its banks were smoothed into the land round it. Undo puts them back.": "Il terreno su cui era stata posata {name} non era stato conservato (è stata disegnata prima che l'editor lo conservasse), quindi le sue scarpate sono state raccordate al terreno intorno. Annulla le ripristina."
+  },
+  "ja": {
+    "The ground {name} was laid on wasn't kept (it was drawn before the editor kept it), so its banks were smoothed into the land round it. Undo puts them back.": "{name} を敷いた地面は保存されていませんでした（エディターが保存する前に描かれた道です）。そのため、土手を周りの地面になじませました。元に戻すと土手も戻ります。"
+  },
+  "ko": {
+    "The ground {name} was laid on wasn't kept (it was drawn before the editor kept it), so its banks were smoothed into the land round it. Undo puts them back.": "{name}이(가) 놓였던 지면은 저장되지 않았습니다(편집기가 저장하기 전에 그린 도로입니다). 그래서 둑을 주변 땅에 맞춰 고르게 했습니다. 실행 취소하면 되돌아옵니다."
+  },
+  "pl": {
+    "The ground {name} was laid on wasn't kept (it was drawn before the editor kept it), so its banks were smoothed into the land round it. Undo puts them back.": "Teren, na którym położono {name}, nie został zachowany (droga powstała, zanim edytor zaczął go zachowywać), więc jej skarpy wygładzono do otaczającego terenu. Cofnij przywraca je."
+  },
+  "pt-BR": {
+    "The ground {name} was laid on wasn't kept (it was drawn before the editor kept it), so its banks were smoothed into the land round it. Undo puts them back.": "O terreno em que {name} foi assentada não foi guardado (ela foi desenhada antes de o editor guardá-lo), então seus taludes foram suavizados com o terreno ao redor. Desfazer os traz de volta."
+  },
+  "ru": {
+    "The ground {name} was laid on wasn't kept (it was drawn before the editor kept it), so its banks were smoothed into the land round it. Undo puts them back.": "Земля, на которой была проложена {name}, не была сохранена (дорогу нарисовали до того, как редактор начал её сохранять), поэтому её откосы сглажены с окружающей местностью. «Отменить» вернёт их."
+  },
+  "tr": {
+    "The ground {name} was laid on wasn't kept (it was drawn before the editor kept it), so its banks were smoothed into the land round it. Undo puts them back.": "{name} yolunun döşendiği zemin saklanmamıştı (yol, düzenleyici zemini saklamadan önce çizilmiş), bu yüzden şevleri çevredeki araziye yumuşatıldı. Geri al onları geri getirir."
+  },
+  "zh-Hans": {
+    "The ground {name} was laid on wasn't kept (it was drawn before the editor kept it), so its banks were smoothed into the land round it. Undo puts them back.": "{name} 铺设处的地面没有保存（这条路是在编辑器开始保存地面之前画的），所以已把它的路堤与周围地面抹平。撤销可以恢复。"
+  }
+}

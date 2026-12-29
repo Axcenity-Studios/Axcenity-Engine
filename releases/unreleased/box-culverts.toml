@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "terrain"
+title = "Box culverts through road embankments"
+details = "Set a road's Culverts to Box and, wherever its embankment crosses a dip in the ground such as a stream bed, it lays a concrete box culvert through the fill, sized to how deep the fill is, with a headwall, flared wing walls and a concrete apron at each end. Apply clears the ground at both mouths so water and players can pass through."
+features = ["terrain.studio", "editor.building-tools"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

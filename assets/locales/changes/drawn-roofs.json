@@ -1,0 +1,46 @@
+{
+  "de": {
+    "Drawn outline": "Gezeichneter Umriss",
+    "Pick a roof type, then drag a rectangle over the building, or click corner after corner and click the first one to finish.": "Wähle eine Dachform und ziehe dann ein Rechteck über das Gebäude, oder klicke Ecke für Ecke und zum Abschluss wieder auf die erste."
+  },
+  "es": {
+    "Drawn outline": "Contorno dibujado",
+    "Pick a roof type, then drag a rectangle over the building, or click corner after corner and click the first one to finish.": "Elige un tipo de tejado y arrastra un rectángulo sobre el edificio, o haz clic esquina tras esquina y vuelve a la primera para terminar."
+  },
+  "fr": {
+    "Drawn outline": "Contour dessiné",
+    "Pick a roof type, then drag a rectangle over the building, or click corner after corner and click the first one to finish.": "Choisissez un type de toit, puis tracez un rectangle sur le bâtiment, ou cliquez coin après coin et revenez au premier pour terminer."
+  },
+  "it": {
+    "Drawn outline": "Contorno disegnato",
+    "Pick a roof type, then drag a rectangle over the building, or click corner after corner and click the first one to finish.": "Scegli un tipo di tetto, poi trascina un rettangolo sull'edificio, oppure fai clic angolo dopo angolo e torna sul primo per finire."
+  },
+  "ja": {
+    "Drawn outline": "描いた輪郭",
+    "Pick a roof type, then drag a rectangle over the building, or click corner after corner and click the first one to finish.": "屋根の種類を選び、建物の上で長方形をドラッグします。または角を順にクリックし、最初の角をもう一度クリックして完成します。"
+  },
+  "ko": {
+    "Drawn outline": "그린 윤곽",
+    "Pick a roof type, then drag a rectangle over the building, or click corner after corner and click the first one to finish.": "지붕 종류를 고른 뒤 건물 위로 사각형을 드래그하거나, 모서리를 하나씩 클릭하고 첫 모서리를 다시 클릭해 마칩니다."
+  },
+  "pl": {
+    "Drawn outline": "Narysowany obrys",
+    "Pick a roof type, then drag a rectangle over the building, or click corner after corner and click the first one to finish.": "Wybierz rodzaj dachu, a potem przeciągnij prostokąt nad budynkiem albo klikaj narożnik po narożniku i zakończ, klikając pierwszy."
+  },
+  "pt-BR": {
+    "Drawn outline": "Contorno desenhado",
+    "Pick a roof type, then drag a rectangle over the building, or click corner after corner and click the first one to finish.": "Escolha um tipo de telhado e arraste um retângulo sobre o edifício, ou clique canto a canto e clique no primeiro para terminar."
+  },
+  "ru": {
+    "Drawn outline": "Нарисованный контур",
+    "Pick a roof type, then drag a rectangle over the building, or click corner after corner and click the first one to finish.": "Выберите тип крыши и протяните прямоугольник над зданием или щёлкайте угол за углом и закончите щелчком по первому."
+  },
+  "tr": {
+    "Drawn outline": "Çizilen dış hat",
+    "Pick a roof type, then drag a rectangle over the building, or click corner after corner and click the first one to finish.": "Bir çatı türü seçin, sonra binanın üzerine bir dikdörtgen sürükleyin ya da köşe köşe tıklayıp bitirmek için ilk köşeye tıklayın."
+  },
+  "zh-Hans": {
+    "Drawn outline": "绘制的轮廓",
+    "Pick a roof type, then drag a rectangle over the building, or click corner after corner and click the first one to finish.": "选择屋顶类型，然后在建筑上拖出一个矩形，或逐个点击各角，最后点击第一个角完成。"
+  }
+}

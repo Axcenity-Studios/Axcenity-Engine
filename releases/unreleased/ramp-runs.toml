@@ -1,0 +1,6 @@
+category = "feature"
+subsystem = "editor"
+title = "Ramps continue round turns with landings"
+details = "The Ramp tool draws a ramp point by point, like roads and walls: each turn gets a level landing, the height carries on from piece to piece, one railing follows the whole run's sides, and a ramp coming up from the ground stops level with the floor. Backspace takes back the last piece."
+features = ["editor.floor-plans"]
+prs = []

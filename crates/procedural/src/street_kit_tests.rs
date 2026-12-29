@@ -77,6 +77,131 @@ fn every_kit_piece_is_made_sound_at_its_real_size_within_a_triangle_budget() {
 }
 
 #[test]
+fn curbside_pieces_stand_on_the_ground_at_their_real_heights() {
+    // Each piece's top, in metres, as the real one stands.
+    for (name, low, high) in [
+        ("BikeRack", 0.9, 0.95),
+        ("ParkingMeter", 1.48, 1.54),
+        ("DoubleParkingMeter", 1.48, 1.54),
+        ("RemovableBollard", 0.9, 0.97),
+        ("RuralMailbox", 1.28, 1.33),
+        ("GalvanizedRuralMailbox", 1.28, 1.33),
+        ("NewspaperBox", 1.18, 1.22),
+        ("NewspaperBoxes", 1.18, 1.22),
+    ] {
+        let piece = KIT.iter().find(|p| p.name == name).unwrap();
+        assert_eq!(piece.group, "Curbside");
+        let fixture = (piece.build)();
+        let all: Vec<DVec3> = fixture
+            .parts
+            .iter()
+            .flat_map(|p| corners(&p.body))
+            .collect();
+        let top = all.iter().map(|p| p.y).fold(f64::MIN, f64::max);
+        let bottom = all.iter().map(|p| p.y).fold(f64::MAX, f64::min);
+        assert!(bottom > -1e-6, "{name} goes {bottom} under the ground");
+        assert!(top > m(low) && top < m(high), "{name} top {}", top * 0.35);
+        // Something solid to bump into, and nothing loose: every part
+        // that collides has its pieces.
+        assert!(fixture.parts.iter().any(|p| p.collides), "{name}");
+        for part in fixture.parts.iter().filter(|p| p.collides) {
+            assert!(!part.body.pieces.is_empty(), "{name} {}", part.name);
+        }
+    }
+}
+
+#[test]
+fn a_farm_gate_hangs_level_between_its_posts_and_a_cattle_guard_lies_flat_across_the_road() {
+    let span = |fixture: &street_kit::Fixture, name: &str| {
+        let points: Vec<DVec3> = fixture
+            .parts
+            .iter()
+            .filter(|p| p.name == name)
+            .flat_map(|p| corners(&p.body))
+            .collect();
+        assert!(!points.is_empty(), "no {name}");
+        let lo = points.iter().fold(DVec3::MAX, |a, &b| a.min(b));
+        let hi = points.iter().fold(DVec3::MIN, |a, &b| a.max(b));
+        (lo * 0.35, hi * 0.35)
+    };
+    for (name, wide) in [("FarmGate", 3.658), ("WideFarmGate", 4.877)] {
+        let piece = KIT.iter().find(|p| p.name == name).unwrap();
+        assert_eq!(piece.group, "Rural access");
+        let gate = (piece.build)();
+        // The leaf: 50 in tall, its bottom 0.2 m off the ground, filling
+        // the opening but for its hinges' and latch's gaps.
+        let (lo, hi) = span(&gate, "FarmGate");
+        assert!(
+            (hi.y - lo.y - 1.27 - 0.044).abs() < 0.01,
+            "{name} {lo} {hi}"
+        );
+        assert!((lo.y - (0.2 - 0.022)).abs() < 0.005, "{name} {lo}");
+        let leaf = hi.x - lo.x;
+        assert!(
+            leaf > wide - 0.08 && leaf < wide - 0.02,
+            "{name} leaf {leaf}"
+        );
+        assert!(lo.z.abs() < 0.03 && hi.z.abs() < 0.03, "{name} leans");
+        // Its posts stand in the ground past each end, taller than it,
+        // and are what a car hits.
+        let (post_lo, post_hi) = span(&gate, "FarmGatePosts");
+        assert!(
+            post_lo.y < -0.2 && post_hi.y > hi.y,
+            "{name} posts {post_lo} {post_hi}"
+        );
+        assert!(post_lo.x < lo.x && post_hi.x > hi.x, "{name}");
+        let posts = gate
+            .parts
+            .iter()
+            .find(|p| p.name == "FarmGatePosts")
+            .unwrap();
+        assert!(posts.collides && posts.body.volume() > 0.0, "{name} posts");
+        // The chain wraps round the latch post (the leaf's +X end).
+        let (chain_lo, chain_hi) = span(&gate, "FarmGateChain");
+        assert!(
+            chain_lo.x < hi.x && chain_hi.x > post_hi.x - 0.02,
+            "{name} chain"
+        );
+    }
+    let guard = (KIT.iter().find(|p| p.name == "CattleGuard").unwrap().build)();
+    // The worn rail tops lie level 60 mm up, across a 16 ft road.
+    let (lo, hi) = span(&guard, "CattleGuardRailTops");
+    assert!(
+        (hi.y - 0.06).abs() < 1e-3 && (lo.y - 0.06).abs() < 1e-3,
+        "{lo} {hi}"
+    );
+    assert!((hi.x - lo.x - 4.877).abs() < 0.01);
+    // A hoof can't stand across the gaps: more than 4 in between rails,
+    // less than a wheel's width.
+    let rails = guard
+        .parts
+        .iter()
+        .find(|p| p.name == "CattleGuardRails")
+        .unwrap();
+    assert!(rails.collides && rails.body.volume() > 0.0);
+    let mut tops: Vec<f64> = rails
+        .body
+        .positions
+        .iter()
+        .filter(|p| (f64::from(p[1]) * 0.35 - 0.058).abs() < 1e-3)
+        .map(|p| f64::from(p[2]) * 0.35)
+        .collect();
+    tops.sort_by(f64::total_cmp);
+    tops.dedup_by(|a, b| (*a - *b).abs() < 0.002);
+    let widest = tops.windows(2).map(|w| w[1] - w[0]).fold(0.0, f64::max);
+    assert!(widest > 0.1 && widest < 0.15, "gap {widest} in {tops:?}");
+    // Gravel lips ramp up to both ends, from the ground to the rails'
+    // tops, so it doesn't stand up like a mat.
+    let (lip_lo, lip_hi) = span(&guard, "CattleGuardLips");
+    assert!(lip_hi.y > 0.05 && lip_hi.y < 0.06, "lip {lip_hi}");
+    assert!(lip_lo.z < -1.6 && lip_hi.z > 1.6, "lips {lip_lo} {lip_hi}");
+    // Its wings stand past the road's edges, 1.3 m tall, painted.
+    let (wing_lo, wing_hi) = span(&guard, "CattleGuardWings");
+    assert!(wing_lo.x < -4.877 / 2.0 - 1.0 && wing_hi.x > 4.877 / 2.0 + 1.0);
+    assert!((wing_hi.y - 1.32).abs() < 0.02, "wings {wing_hi}");
+}
+
+#[test]
 fn a_pole_faces_out_and_collides_as_its_shaft() {
     for kind in [PoleKind::Wood, PoleKind::Concrete] {
         let pole = poles::pole(kind, true);
@@ -535,6 +660,65 @@ fn a_street_fixture_fills_its_box_and_strings_lines_that_follow_either_pole() {
     world.destroy(second).unwrap();
     generators.update(&mut world, &assets);
     assert!(made_named(&world, first, "Lines").is_none());
+}
+
+#[test]
+fn standing_poles_are_guyed_at_the_ends_of_their_line_and_where_it_turns() {
+    let assets = kit_assets();
+    let mut world = World::new();
+    let pole = |world: &mut World, x: f32, z: f32| {
+        standing(world, "WoodUtilityPole", Vector3::new(x, 14.0, z))
+    };
+    let (a, b, c) = (
+        pole(&mut world, 0.0, 0.0),
+        pole(&mut world, 0.0, 100.0),
+        pole(&mut world, 0.0, 200.0),
+    );
+    set(&mut world, b, "LinesTo", Value::Instance(Some(a)));
+    set(&mut world, c, "LinesTo", Value::Instance(Some(b)));
+    let mut generators = crate::Generators::default();
+    generators.update(&mut world, &assets);
+    let guy = |world: &World, id| made_named(world, id, "Guy");
+    // A straight line: guyed at its two ends, pulling back against it.
+    let (ga, gc) = (guy(&world, a).expect("a"), guy(&world, c).expect("c"));
+    assert!(guy(&world, b).is_none(), "the middle of a straight line");
+    let low = |world: &World, id| {
+        let (at, size) = (vector(world, id, "Position"), vector(world, id, "Size"));
+        (
+            at.z - size.z / 2.0,
+            at.z + size.z / 2.0,
+            at.y - size.y / 2.0,
+        )
+    };
+    let (from, _, bottom) = low(&world, ga);
+    assert!(from < -5.0, "the first pole's guy reaches back to {from}");
+    // Its anchor rod in the ground at the foot's level.
+    assert!(
+        bottom > -3.0 && bottom < 0.0,
+        "its anchor in the ground, {bottom}"
+    );
+    let (_, to, _) = low(&world, gc);
+    assert!(to > 205.0, "the last pole's guy reaches on to {to}");
+    assert_eq!(
+        world.get(ga).and_then(|g| g.property("CanCollide")),
+        Some(&Value::Bool(false))
+    );
+    // The line turns a corner at the middle pole: moving the last one
+    // guys it there.
+    set(
+        &mut world,
+        c,
+        "Position",
+        Value::Vector3(Vector3::new(100.0, 14.0, 100.0)),
+    );
+    generators.update(&mut world, &assets);
+    assert!(guy(&world, b).is_some(), "a corner is guyed");
+    // The last pole taken out of the line: the middle one is its end now,
+    // and a pole strung to nothing isn't guyed.
+    set(&mut world, c, "LinesTo", Value::Instance(None));
+    generators.update(&mut world, &assets);
+    assert!(guy(&world, b).is_some());
+    assert!(guy(&world, c).is_none(), "a pole on its own");
 }
 
 fn lines_of(world: &World, fixture: InstanceId) -> InstanceId {

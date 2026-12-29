@@ -150,6 +150,38 @@ Terrain.SwellDirection: number
 
 Which way the swell rolls, in degrees: 0 toward +X, 90 toward +Z. It needn't be the wind's way (WaveDirection): swell comes from where the storm was.
 
+#### WaterTurbidity
+
+```luau
+Terrain.WaterTurbidity: number
+```
+
+0 to 1 (0 by default, none): how much silt, clay or algae the water holds. It scatters light, so the water clouds sooner (at 1 about a third of what's under it shows through a quarter of a unit) and takes TurbidityColor in place of WaterColor. About 0.2 for a muddy river.
+
+#### TurbidityColor
+
+```luau
+Terrain.TurbidityColor: Color
+```
+
+The color of what the water holds (silt, clay or algae), which WaterTurbidity shows.
+
+#### DepthTint
+
+```luau
+Terrain.DepthTint: number
+```
+
+0 to 1 (0 by default): how much what's seen through the water takes the water's color as it gets deeper. The water soaks up the colors WaterColor has least of fastest, so peat water turns what's under it amber and then black, and the sea turns it cyan. 0 darkens all colors alike.
+
+#### Disturbance
+
+```luau
+Terrain.Disturbance: number
+```
+
+0 to 1 (0 by default, none): how often small rings spread here and there on the surface, as insects land, bubbles rise and drops fall from plants. Most seen on calm water.
+
 #### FluidDensity
 
 ```luau

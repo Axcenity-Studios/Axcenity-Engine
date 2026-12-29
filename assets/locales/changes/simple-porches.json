@@ -1,0 +1,57 @@
+{
+  "de": {
+    "Railings": "Geländer",
+    "Raised (off: patio on the ground)": "Erhöht (aus: Terrasse am Boden)",
+    "Same as house": "Wie das Haus"
+  },
+  "es": {
+    "Railings": "Barandillas",
+    "Raised (off: patio on the ground)": "Elevado (no: patio en el suelo)",
+    "Same as house": "Igual que la casa"
+  },
+  "fr": {
+    "Railings": "Garde-corps",
+    "Raised (off: patio on the ground)": "Surélevé (non : terrasse au sol)",
+    "Same as house": "Comme la maison"
+  },
+  "it": {
+    "Railings": "Ringhiere",
+    "Raised (off: patio on the ground)": "Rialzato (no: patio a terra)",
+    "Same as house": "Come la casa"
+  },
+  "ja": {
+    "Railings": "手すり",
+    "Raised (off: patio on the ground)": "高床（オフ：地面のパティオ）",
+    "Same as house": "家と同じ"
+  },
+  "ko": {
+    "Railings": "난간",
+    "Raised (off: patio on the ground)": "높임 (끄면: 바닥의 파티오)",
+    "Same as house": "집과 같게"
+  },
+  "pl": {
+    "Railings": "Balustrady",
+    "Raised (off: patio on the ground)": "Podniesiony (wył.: patio na ziemi)",
+    "Same as house": "Jak dom"
+  },
+  "pt-BR": {
+    "Railings": "Guarda-corpos",
+    "Raised (off: patio on the ground)": "Elevado (desligado: pátio no chão)",
+    "Same as house": "Igual à casa"
+  },
+  "ru": {
+    "Railings": "Перила",
+    "Raised (off: patio on the ground)": "Приподнятый (выкл.: патио на земле)",
+    "Same as house": "Как у дома"
+  },
+  "tr": {
+    "Railings": "Korkuluklar",
+    "Raised (off: patio on the ground)": "Yükseltilmiş (kapalı: zeminde veranda)",
+    "Same as house": "Evle aynı"
+  },
+  "zh-Hans": {
+    "Railings": "栏杆",
+    "Raised (off: patio on the ground)": "抬高（关：地面露台）",
+    "Same as house": "与房屋相同"
+  }
+}

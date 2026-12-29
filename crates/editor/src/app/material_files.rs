@@ -66,9 +66,11 @@ pub(super) fn plan_material(
         ClassName::PlanStair
         | ClassName::PlanRoof
         | ClassName::PlanRailing
+        | ClassName::PlanFence
         | ClassName::PlanRamp
         | ClassName::PlanColumn
-        | ClassName::PlanBeam => Some((item, "MaterialVariant", "Color")),
+        | ClassName::PlanBeam
+        | ClassName::PlanChimney => Some((item, "MaterialVariant", "Color")),
         _ => None,
     }
 }

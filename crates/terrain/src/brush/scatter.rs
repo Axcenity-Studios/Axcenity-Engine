@@ -13,6 +13,10 @@
 //! is kept with the chance its masks give, rolled against a number of the
 //! spot's own, so the stroke's random numbers (and so every unmasked
 //! item) are the same with or without masks.
+//!
+//! With [`Scatter::keep_out`], a spot whose item would stand in or grow
+//! into a part's box (a house's walls and floor: `keep_out.rs`) is left
+//! empty, the same way, after its random numbers are drawn.
 
 use std::collections::HashMap;
 
@@ -24,6 +28,7 @@ use glam::Vec2;
 use super::scatter_mask::{ScatterMask, roll as mask_roll};
 use super::{Brush, MAX_FOLIAGE_PER_STAMP};
 use crate::Placement;
+use crate::keep_out::KeepOut;
 use crate::noise::{Rng, mix};
 
 /// The largest size an item can be scaled to.
@@ -139,6 +144,9 @@ pub struct Scatter {
     pub erase: Option<ScatterErase>,
     /// Where the stroke's random numbers start.
     pub seed: u64,
+    /// The parts it keeps its items out of (the Scatter pane's Keep off
+    /// parts), or `None` to paint anywhere, overgrowth inside a ruin too.
+    pub keep_out: Option<KeepOut>,
 }
 
 impl Scatter {
@@ -269,6 +277,22 @@ pub(super) fn apply_scatter(
         neighbours
     });
 
+    // The parts near this stamp, for its items to keep out of.
+    let keep_out = scatter.keep_out.as_ref().map(|keep_out| {
+        let corner =
+            |x: usize, z: usize| placement.to_world_xz(data, Vec2::new(x as f32, z as f32));
+        let (a, b) = (corner(rect.x0, rect.z0), corner(rect.x1, rect.z1));
+        let reach = keep_out.reach(
+            MAX_ITEM_SCALE.min(
+                picks
+                    .iter()
+                    .map(|(item, _)| item.scale_range().1)
+                    .fold(1.0, f32::max),
+            ),
+        );
+        (keep_out, keep_out.near(a.min(b), a.max(b), reach))
+    });
+
     let mut rng = Rng::new(mix(scatter.seed
         ^ u64::from(center.x.to_bits())
         ^ u64::from(center.y.to_bits()).rotate_left(32)));
@@ -313,37 +337,21 @@ pub(super) fn apply_scatter(
                 {
                     continue;
                 }
+                let (low, high) = item.scale_range();
+                let scale = low + size * (high - low);
+                if let Some((keep_out, boxes)) = &keep_out
+                    && let Some(ground) = placement.ground_y(data, at.x, at.y)
+                    && keep_out.blocks(boxes, (&item.source, scale), at, ground)
+                {
+                    continue;
+                }
                 if let Some(neighbours) = &mut neighbours {
                     if neighbours.near(at, spacing) {
                         continue;
                     }
                     neighbours.add(at);
                 }
-                let (low, high) = item.scale_range();
-                let rotation = if item.rotation.is_finite() {
-                    item.rotation.clamp(0.0, 360.0)
-                } else {
-                    360.0
-                };
-                added.push(FoliageInstance {
-                    source: item.source.clone(),
-                    x: gx,
-                    z: gz,
-                    yaw: turn * rotation.to_radians(),
-                    scale: low + size * (high - low),
-                    collide: item.collide,
-                    shadow: item.shadow,
-                    lean: if item.align_to_slope.is_finite() {
-                        item.align_to_slope.clamp(0.0, 1.0)
-                    } else {
-                        0.0
-                    },
-                    sink: if item.sink.is_finite() {
-                        item.sink
-                    } else {
-                        0.0
-                    },
-                });
+                added.push(instance(item, Vec2::new(gx, gz), turn, scale));
             }
         }
     }
@@ -353,4 +361,33 @@ pub(super) fn apply_scatter(
     let foliage = data.foliage_mut();
     let room = MAX_FOLIAGE_INSTANCES.saturating_sub(foliage.len());
     foliage.extend(added.into_iter().take(room));
+}
+
+/// `item` standing at the grid point `grid`, turned by `turn` (0 to 1) of
+/// its random turn, at `scale`.
+pub(super) fn instance(item: &ScatterItem, grid: Vec2, turn: f32, scale: f32) -> FoliageInstance {
+    let rotation = if item.rotation.is_finite() {
+        item.rotation.clamp(0.0, 360.0)
+    } else {
+        360.0
+    };
+    FoliageInstance {
+        source: item.source.clone(),
+        x: grid.x,
+        z: grid.y,
+        yaw: turn * rotation.to_radians(),
+        scale,
+        collide: item.collide,
+        shadow: item.shadow,
+        lean: if item.align_to_slope.is_finite() {
+            item.align_to_slope.clamp(0.0, 1.0)
+        } else {
+            0.0
+        },
+        sink: if item.sink.is_finite() {
+            item.sink
+        } else {
+            0.0
+        },
+    }
 }

@@ -36,15 +36,15 @@ fn shipped() -> Library {
 const BRIEFS: &str = "axcenity/human-boxer-briefs";
 const HAIR: &str = "makehuman/hair-short02";
 const SHIRT: &str = "makehuman/crude-male-shirt";
-const TROUSERS: &str = "makehuman/cargo-pants";
+const TROUSERS: &str = "makehuman/pants-wool";
 const SHOES: &str = "makehuman/shoes01";
 const HAT: &str = "makehuman/fedora";
 const BOB: &str = "makehuman/hair-bob02";
 const LONG: &str = "makehuman/hair-long01";
-const SLEEVES: &str = "makehuman/armsleeve-white-m";
+const SOCKS: &str = "makehuman/crudehighsocks";
 
 /// A dressed character on the human base: what its body type wears (the
-/// boxer briefs), then short hair, a shirt, cargo trousers, shoes and a
+/// boxer briefs), then short hair, a shirt, wool trousers, shoes and a
 /// hat.
 fn default_character(library: &Library) -> Description {
     let mut description = default_description(library, DEFAULT_BASE);
@@ -164,8 +164,8 @@ fn an_item_goes_in_its_slot_in_place_of_what_the_slot_held() {
     set_item(&library, &mut character, "hair", BOB, None).unwrap();
     assert_eq!(worn(&character), [BRIEFS, BOB, SHIRT, TROUSERS, SHOES, HAT]);
     // An empty slot's item goes last.
-    set_item(&library, &mut character, "gloves", SLEEVES, None).unwrap();
-    assert_eq!(worn(&character).last().unwrap(), SLEEVES);
+    set_item(&library, &mut character, "legwear", SOCKS, None).unwrap();
+    assert_eq!(worn(&character).last().unwrap(), SOCKS);
     assert_eq!(character.items.len(), 7);
 
     // What can't be worn is an error, and changes nothing.
@@ -375,7 +375,7 @@ print(description.Base, description.Data ~= "")
 description:SetItem("hair", "makehuman/hair-bob02")
 description:SetItem("headwear", "makehuman/fedora")
 description:RemoveItem("headwear")
-description:SetItem("gloves", "makehuman/armsleeve-white-m")
+description:SetItem("legwear", "makehuman/crudehighsocks")
 print(worn())
 description:SetMaterialValue("Skin", "melanin", 0.4)
 description:SetMaterialValue("Brows", "tint", Color.fromRGB(90, 122, 154))
@@ -398,7 +398,7 @@ print(string.find(description.Data, '"tint": "#5a7a9a"', 1, true) ~= nil)
             "1.1 1",
             "axcenity/human true",
             "underwear_bottom=axcenity/human-boxer-briefs hair=makehuman/hair-bob02 \
-             gloves=makehuman/armsleeve-white-m",
+             legwear=makehuman/crudehighsocks",
             "3 1.1",
             "true",
             "true",

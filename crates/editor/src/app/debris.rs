@@ -72,7 +72,7 @@ const DEBRIS_TEXTURE_BYTES: [(&str, &[u8]); 18] = debris_textures!(
 /// The embedded bytes of a photograph's map at `file` (a path in the
 /// repository, as [`MapSet::files`] names it): the debris set's own, the
 /// terrain's sand and snow, or the trees' bark.
-fn photo_bytes(file: &str) -> Option<&'static [u8]> {
+pub(super) fn photo_bytes(file: &str) -> Option<&'static [u8]> {
     if let Some((_, bytes)) = DEBRIS_TEXTURE_BYTES
         .iter()
         .find(|(known, _)| *known == file)
@@ -337,7 +337,7 @@ pub(in crate::app) fn refresh_old_debris(project: &Path) {
 
 /// An inserted piece's MeshPart properties: its model and size, anchored,
 /// and blended into the terrain (stone only).
-fn piece_properties(mesh_id: String, kind: Kind, size: Vector3) -> Vec<(&'static str, Value)> {
+pub(in crate::app) fn piece_properties(mesh_id: String, kind: Kind, size: Vector3) -> Vec<(&'static str, Value)> {
     let mut properties = vec![
         ("MeshId", Value::String(mesh_id)),
         ("Size", Value::Vector3(size)),

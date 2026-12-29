@@ -62,6 +62,7 @@ tracing-core = { version = "0.1", default-features = false, features = ["std"] }
 ttf-parser = { version = "0.25", default-features = false, features = ["apple-layout", "glyph-names", "gvar-alloc", "no-std-float", "opentype-layout", "variable-fonts"] }
 typenum = { version = "1", default-features = false, features = ["const-generics"] }
 uuid = { version = "1", features = ["serde", "v4"] }
+zerocopy = { version = "0.8", default-features = false, features = ["derive", "simd"] }
 zlib-rs = { version = "0.6", default-features = false, features = ["std"] }
 
 [build-dependencies]
@@ -87,6 +88,7 @@ simd-adler32 = { version = "0.3" }
 syn-7b89eefb6aaa9bf3 = { package = "syn", version = "3", features = ["full", "visit-mut"] }
 syn-f595c2ba2a3f28df = { package = "syn", version = "2", features = ["extra-traits", "full", "visit", "visit-mut"] }
 thiserror = { version = "2" }
+zerocopy = { version = "0.8", default-features = false, features = ["derive", "simd"] }
 zlib-rs = { version = "0.6", default-features = false, features = ["std"] }
 
 [target.x86_64-unknown-linux-gnu.dependencies]
@@ -225,6 +227,7 @@ num-rational = { version = "0.4", default-features = false, features = ["num-big
 objc2 = { version = "0.6" }
 objc2-core-foundation = { version = "0.3", features = ["CFBase"] }
 objc2-foundation = { version = "0.3" }
+objc2-ui-kit = { version = "0.3", default-features = false, features = ["UIApplication", "UIGeometry", "UIOrientation", "UIResponder", "UIScene", "UISceneDefinitions", "UISceneSession", "UIView", "UIViewController", "UIWindow", "UIWindowScene", "objc2-core-foundation", "std"] }
 
 [target.aarch64-apple-ios.build-dependencies]
 bitflags = { version = "2", default-features = false, features = ["std"] }
@@ -240,6 +243,7 @@ num-rational = { version = "0.4", default-features = false, features = ["num-big
 objc2 = { version = "0.6" }
 objc2-core-foundation = { version = "0.3", features = ["CFBase"] }
 objc2-foundation = { version = "0.3" }
+objc2-ui-kit = { version = "0.3", default-features = false, features = ["UIApplication", "UIGeometry", "UIOrientation", "UIResponder", "UIScene", "UISceneDefinitions", "UISceneSession", "UIView", "UIViewController", "UIWindow", "UIWindowScene", "objc2-core-foundation", "std"] }
 
 [target.aarch64-apple-ios-sim.build-dependencies]
 bitflags = { version = "2", default-features = false, features = ["std"] }

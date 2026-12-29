@@ -120,9 +120,12 @@ struct View {
 
 impl View {
     /// Draws the Sketch view in place of the lit picture, or not.
-    fn sketch(&mut self, on: bool) {
+    fn sketch(&mut self, sketch: Option<axcenity_render::SketchStyle>) {
         self.renderer
-            .set_debug_view(on.then_some(axcenity_render::DebugView::Sketch));
+            .set_debug_view(sketch.map(|_| axcenity_render::DebugView::Sketch));
+        if let Some(style) = sketch {
+            self.renderer.set_sketch_style(style);
+        }
     }
 
     fn new(
@@ -156,8 +159,8 @@ pub struct MovieJob {
     total: u32,
     warm_up: u32,
     motion_blur: Option<f32>,
-    /// Drawn as the Sketch view (`MovieSettings::sketch`).
-    sketch: bool,
+    /// Drawn as the Sketch view on this paper (`MovieSettings::sketch`).
+    sketch: Option<axcenity_render::SketchStyle>,
     output: PathBuf,
     /// The ground-truth passes written beside each frame, where to, and
     /// the renderer that draws them (kept on a debug view, so the movie's
@@ -248,7 +251,8 @@ impl MovieJob {
         let size = settings.size(capabilities.max_texture_size);
         let graphics = settings.graphics(&capabilities);
         let mut main = View::new(device, queue, size, &graphics, settings.warm_up);
-        main.sketch(settings.sketch);
+        let sketch = settings.sketch.then(|| settings.paper.style());
+        main.sketch(sketch);
         // Object IDs need every part's items labelled, not only meshes'.
         main.terrain.label_parts = settings.passes.any();
 
@@ -296,7 +300,7 @@ impl MovieJob {
             total,
             warm_up: settings.warm_up,
             motion_blur: settings.motion_blur,
-            sketch: settings.sketch,
+            sketch,
             output: settings.output.clone(),
             passes,
             passes_folder,

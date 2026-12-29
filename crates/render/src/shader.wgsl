@@ -33,7 +33,8 @@ struct Maps {
     // _HAIR or _CLOTH); for toon, y: its bands (0: read its ramp, bound in
     // the specular map's place), z: softness, w: highlight size; for skin,
     // hair and cloth, see skin.wgsl, hair.wgsl and cloth.wgsl; for
-    // standard, y: a leaf's translucency.
+    // standard, y: a leaf's translucency, w its Season (2: thin cloth,
+    // `lit_thin_cloth` whether or not it hangs).
     shading: vec4<f32>,
     // x: toon's rim light. Cloth's sheen colour (cloth.wgsl). For
     // standard: x its clear coat, y its height map's depth, w the coat's
@@ -52,8 +53,13 @@ struct Maps {
     aging_place: vec4<f32>,
     // The levels the cut-out's alpha texture left out (texture_need.rs),
     // a wire's radius in units (`wire_spread`; 0 for anything else), then
-    // how retroreflective it is (lighting.wgsl's `retroreflection`).
+    // how retroreflective it is (lighting.wgsl's `retroreflection`), and
+    // the way the wood grain under its Weathering's paint runs (aging.wgsl's
+    // `grain_of`; 0 for none).
     levels: vec4<f32>,
+    // A leaf cut-out's opacity scale at each level of its alpha texture,
+    // 0 to 11 (`leaf_coverage`; renderer/cut_out_levels.rs).
+    coverage: array<vec4<f32>, 3>,
 }
 
 // The item's material textures. Color ones (base color, emission) are read
@@ -396,7 +402,8 @@ struct VertexOut {
 fn vs_main(vertex: VertexIn, instance: InstanceIn) -> VertexOut {
     var out = item_vertex(vertex, instance);
     if item_role(out.role) == ROLE_DECAL {
-        out.clip_position.z -= DECAL_DEPTH_BIAS * out.clip_position.w;
+        // Toward the camera: the greater depth, reversed.
+        out.clip_position.z += DECAL_DEPTH_BIAS * out.clip_position.w;
     }
     return out;
 }
@@ -789,7 +796,10 @@ fn fs_shadow_cut_out(in: ShadowCutOut) {
     let opacity_texel = isotropic_sample(opacity_texture, in.uv);
     let opacity = in.cut.x * mix(texel.a, map_value(opacity_texel, maps.opacity, maps.invert.w),
         maps.settings.w);
-    var threshold = in.cut.y;
+    // A leaf casts the share it covers at the level its shadow map reads
+    // (`leaf_cutoff`), as it's drawn.
+    _ = cut_out_blur(in.uv);
+    var threshold = select(in.cut.y, leaf_cutoff(in.cut.y), is_leaf_cut_out());
     if maps.shading.x == SHADING_HAIR {
         threshold = clamp(in.cut.y + HAIR_HASH_BAND * (pixel_noise(in.clip_position.xy) - 0.5),
             0.002, 0.998);
@@ -1465,7 +1475,43 @@ fn cut_out_blur(uv: vec2<f32>) -> f32 {
     let across = dpdx(uv) * size;
     let down = dpdy(uv) * size;
     let level = 0.5 * log2(max(min(dot(across, across), dot(down, down)), 1e-8));
+    cut_level = level;
     return clamp((level - 2.5) / 1.5, 0.0, 1.0);
+}
+
+// The level `cut_out_blur` found this pixel reads its cut-out's alpha at,
+// for `leaf_cutoff`.
+var<private> cut_level: f32 = 0.0;
+
+// Whether this is a leaf cut-out: Standard with translucency
+// (`maps.shading.y`), cut at a fixed threshold that `leaf_cutoff` moves.
+fn is_leaf_cut_out() -> bool {
+    return maps.shading.x == SHADING_STANDARD && maps.shading.y > 0.0;
+}
+
+// What a leaf's opacity is scaled by at `level` of its alpha texture to
+// keep the share of it its largest level covers (`maps.coverage`, by level
+// from the GPU's largest: renderer/cut_out_levels.rs), between the two
+// levels the pixel reads.
+fn leaf_coverage(level: f32) -> f32 {
+    let at = clamp(level, 0.0, 11.0);
+    let below = u32(floor(at));
+    let above = min(below + 1u, 11u);
+    let low = maps.coverage[below / 4u][below % 4u];
+    let high = maps.coverage[above / 4u][above % 4u];
+    return max(mix(low, high, at - f32(below)), 0.01);
+}
+
+// A leaf cut-out's threshold at the level `cut_out_blur` found: the
+// cutoff over its level's scale, so a needle atlas read far down its mips,
+// where averaging has greyed its needles under the cutoff, still keeps as
+// much of its card as near (Castaño's coverage-preserving alpha). Fixed
+// from frame to frame, so a swaying crown holds still.
+fn leaf_cutoff(cutoff: f32) -> f32 {
+    if cutoff <= 0.0 {
+        return cutoff;
+    }
+    return clamp(cutoff / leaf_coverage(cut_level), 0.002, 0.998);
 }
 
 // The opacity under which a cut-out's pixel at `pixel` is cut: a hair
@@ -1486,15 +1532,18 @@ fn cut_threshold(in: VertexOut, cutoff: f32, strand: f32, blur: f32) -> f32 {
 }
 
 // `cut_threshold` for a Standard cut-out. A leaf (`maps.shading.y`, its
-// translucency, above 0) keeps the plain cutoff: its crown sways, so the
-// hashed threshold's pattern slid over the moving leaves and TAA, which
-// can't take history from where they were, left it as grain over every far
-// tree (Overgrown Street, 2.9 times the change frame to frame). A leaf
-// atlas's mip levels hold a crown's shape about as well (checked to 32
-// pixels across), and quiet.
+// translucency, above 0) isn't hashed: its crown sways, so the hashed
+// threshold's pattern slid over the moving leaves and TAA, which can't take
+// history from where they were, left it as grain over every far tree
+// (Overgrown Street, 2.9 times the change frame to frame). It keeps its
+// coverage with a fixed threshold for each level instead (`leaf_cutoff`),
+// with or without TAA: a pine's thin needles, averaged away by its mips,
+// had turned into sprays 10 m off.
 fn far_cut_threshold(cutoff: f32, blur: f32, pixel: vec2<f32>) -> f32 {
-    if cutoff <= 0.0 || blur <= 0.0 || frame.noise.y == 0.0
-        || (maps.shading.x == SHADING_STANDARD && maps.shading.y > 0.0) {
+    if is_leaf_cut_out() {
+        return leaf_cutoff(cutoff);
+    }
+    if cutoff <= 0.0 || blur <= 0.0 || frame.noise.y == 0.0 {
         return cutoff;
     }
     let noise = fract(pixel_noise(pixel) + 0.618034 * frame.noise.x);
@@ -1537,7 +1586,10 @@ fn fs_depth_only(in: VertexOut) -> @location(0) vec4<f32> {
 @fragment
 fn fs_depth_coverage(in: VertexOut) -> @location(0) vec4<f32> {
     let opacity = cut_out_opacity(in);
-    var coverage = (opacity - in.surface.z) / max(fwidth(opacity), 0.0001) + 0.5;
+    // A leaf's cutoff keeps its coverage level by level (`leaf_cutoff`).
+    _ = cut_out_blur(in.uv);
+    let cutoff = select(in.surface.z, leaf_cutoff(in.surface.z), is_leaf_cut_out());
+    var coverage = (opacity - cutoff) / max(fwidth(opacity), 0.0001) + 0.5;
     if maps.shading.x == SHADING_HAIR {
         coverage = select(opacity, 0.0, opacity < 0.002);
     }
@@ -1605,9 +1657,10 @@ fn lit_pixel(
     } else if maps.shading.x == SHADING_CLOTH {
         color = cloth_surface(in, facing, geometric, shaded, metalness, roughness, occlusion,
             dielectric, solid);
-    } else if maps.shading.y > 0.0 && in.hangs > 0.5 && maps.shading.z < 0.5 {
+    } else if maps.shading.y > 0.0 && (in.hangs > 0.5 || maps.shading.w > 1.5)
+        && maps.shading.z < 0.5 {
         color = lit_thin_cloth(in, shaded, geometric, metalness, roughness, occlusion, dielectric,
-            solid, maps.shading.y);
+            solid, maps.shading.y, maps.shading.w > 2.5);
     } else if maps.shading.y > 0.0 {
         // A crown of leaf cards isn't a solid ball: light comes through its
         // leaves and its holes, and `lit_leaf` shades its inside and its foot
@@ -1644,7 +1697,7 @@ fn lit_pixel(
         var surface = Aged(base_color, metalness, roughness, shaded.normal);
         if maps.aging_place.x > 0.0 && !foliage {
             surface = aged(in.world_position, geometric, shaded.normal, base_color, metalness,
-                roughness, cavity, in.item_middle.y - in.item_half_size.y);
+                roughness, cavity, in.item_middle.y - in.item_half_size.y, in.item_middle);
         }
         color = light_surface_low(in.world_position, geometric, surface.normal,
             in.clip_position.xy, surface.base_color, surface.metalness,
@@ -1665,8 +1718,9 @@ fn lit_pixel(
     if see_through && !solid && standard {
         let specular = see_through_specular(in.world_position, geometric, shaded.normal,
             in.clip_position.xy, shaded.base_color, metalness, roughness, occlusion, dielectric);
-        reflected = fogged(frame.fog, eye, in.world_position, specular)
-            - fogged(frame.fog, eye, in.world_position, vec3<f32>(0.0));
+        let open = haze_open();
+        reflected = fogged_open(frame.fog, eye, in.world_position, specular, open)
+            - fogged_open(frame.fog, eye, in.world_position, vec3<f32>(0.0), open);
     }
     return vec4<f32>(seen * alpha + reflected * (1.0 - alpha), alpha);
 }
@@ -1674,11 +1728,26 @@ fn lit_pixel(
 // How dark an ambient occlusion map must be (times this) for water to
 // gather there as in the deepest crack (`light_surface_low`).
 const WET_CAVITY_FROM_OCCLUSION: f32 = 1.6;
-// The smoothest a film of water leaves a leaf (`lit_leaf`).
-const WET_LEAF_ROUGHNESS: f32 = 0.3;
+// The smoothest a film of water leaves a leaf (`lit_leaf`). A wet leaf has
+// a sheen, not a shine: at 0.3 (until 2026-12-25) the soaked leaves and
+// grass of Paul's rainy forest mirrored the overcast sky as a chalky grey.
+const WET_LEAF_ROUGHNESS: f32 = 0.45;
+// How far over its plant's foot (units) a leaf starts to be part of the
+// canopy, and from where it wholly is: there a crown's outer leaves see the
+// sky over them (`crown_sky_share`), while an undergrowth plant's leaves,
+// and a crown's inner ones, are under the canopy's shade.
+const CROWN_SKY_HEIGHTS: vec2<f32> = vec2<f32>(8.0, 20.0);
+// How much of the sky over a leaf the crowns hide from its mirror
+// (`canopy_mirror_shade`): more than from the ground's, since a wet leaf
+// mirroring the canopy's gaps was a pale, chalky leaf.
+const LEAF_MIRROR_SHADE: f32 = 0.9;
 
 // How much of what a translucent surface passes on it no longer reflects.
 const LEAF_REFLECTION_LOSS: f32 = 0.6;
+// How much of its colour thin glass's face keeps of the light falling on
+// it (`lit_thin_cloth`): stained glass is almost all colour passed
+// through, little scattered back.
+const THIN_GLASS_DIFFUSE: f32 = 0.06;
 
 // How much of screen-space ambient occlusion's darkening a leaf takes (an
 // exponent on it). The prepass sees a crown as a heap of solid cards, so
@@ -1704,6 +1773,9 @@ const CANOPY_DEPTH_SHADE: f32 = 0.5;
 // A crown's mass sits above the middle of the plant, by this share of half
 // its height: the trunk or stems are below.
 const CANOPY_LIFT: f32 = 0.3;
+// How many times taller than wide a crown is when it starts being taken as
+// a cone, and when it's all cone (`leaf_canopy`).
+const CANOPY_CONE_SLENDER: vec2<f32> = vec2<f32>(1.3, 1.8);
 // How rough a leaf is at least, on the outside of a crown and deep inside it.
 // Rough enough, a leaf seen edge-on doesn't mirror a white sky as grey.
 const LEAF_ROUGHNESS_OUTSIDE: f32 = 0.72;
@@ -1822,8 +1894,7 @@ fn seasoned_leaf(color: vec3<f32>, mask: f32, middle: vec3<f32>, tall: f32, deci
     // A species that feels the cold sooner turns sooner: twice as far
     // along at a shift of 1, half at -1 (`season_shift`).
     season.x = saturate(season.x * exp2(shift));
-    let plant = fract(sin(vec2<f32>(dot(middle.xz, vec2<f32>(7.131, 3.717)),
-        dot(middle.xz, vec2<f32>(5.393, 9.271)))) * 43758.5453);
+    let plant = plant_random(middle.xz, 1u);
     let cluster = select(plant.y, mask, mask >= 0.0);
     // Its turn, and where its tree's colours lie between yellow and red.
     let wait = cluster * SEASON_TURN_WAIT;
@@ -1858,7 +1929,25 @@ fn leaf_canopy(world_position: vec3<f32>, middle: vec3<f32>, half_size: vec3<f32
     if reach < 0.001 {
         return Canopy(fallback, 0.0);
     }
-    return Canopy(along / reach, smoothstep(0.2, 0.95, reach));
+    var canopy = Canopy(along / reach, smoothstep(0.2, 0.95, reach));
+    // A tall, narrow crown (a spruce's, a poplar's) is a cone, its point at
+    // the item's top and its widest at the foot: taken as a ball, its top
+    // faced the sky (a pale band down its middle) and its lower boughs the
+    // ground (near black).
+    let wide = max(safe.x, safe.z);
+    let cone = smoothstep(CANOPY_CONE_SLENDER.x, CANOPY_CONE_SLENDER.y, safe.y / wide);
+    if cone > 0.0 {
+        let from_middle = world_position - middle;
+        let level = vec2<f32>(from_middle.x, from_middle.z);
+        let r = length(level);
+        let side = select(vec2<f32>(0.0), level / max(r, 1e-4), r > 1e-4);
+        let surface = normalize(vec3<f32>(side.x * 2.0 * safe.y, wide, side.y * 2.0 * safe.y));
+        let below_top = clamp((safe.y - from_middle.y) / (2.0 * safe.y), 0.0, 1.0);
+        let open = smoothstep(0.2, 0.95, r / max(wide * below_top, 0.001));
+        canopy = Canopy(normalize(mix(canopy.normal, surface, cone)),
+            mix(canopy.openness, open, cone));
+    }
+    return canopy;
 }
 
 // A leaf's own brightness and hue: every card faces its own way, so the way
@@ -1870,8 +1959,7 @@ fn leaf_tone(unflipped_normal: vec3<f32>, world_position: vec3<f32>, base_color:
     mask: f32, middle: vec3<f32>, tall: f32) -> vec3<f32> {
     let n = unflipped_normal;
     // The whole plant's own tone and hue, -1 to 1 each, from where it stands.
-    let plant = fract(sin(vec2<f32>(dot(middle.xz, vec2<f32>(12.9898, 78.233)),
-        dot(middle.xz, vec2<f32>(39.3468, 11.135)))) * 43758.5453) * 2.0 - 1.0;
+    let plant = plant_random(middle.xz, 0u) * 2.0 - 1.0;
     let plant_tone = plant.x * LEAF_PLANT_TONE * tall;
     let plant_hue = (0.6 * plant.x + 0.4 * plant.y) * LEAF_PLANT_HUE * tall;
     let spray = select(sin(dot(world_position, vec3<f32>(1.13, 0.71, 1.37))), 2.0 * mask - 1.0,
@@ -1881,7 +1969,30 @@ fn leaf_tone(unflipped_normal: vec3<f32>, world_position: vec3<f32>, base_color:
     // Olive one way, blue-green the other.
     let tint = vec3<f32>(1.0 + LEAF_HUE_VARIATION * hue + plant_hue, 1.0,
         1.0 - LEAF_HUE_VARIATION * hue - plant_hue);
-    return base_color * tint * (1.0 + LEAF_TONE_VARIATION * tone) * (1.0 + plant_tone);
+    // Never more than all the light that reaches it: toned up, a white or
+    // very pale leaf's color came out over 1.
+    let toned = base_color * tint * (1.0 + LEAF_TONE_VARIATION * tone) * (1.0 + plant_tone);
+    return min(toned, max(base_color, vec3<f32>(1.0)));
+}
+
+// Two numbers from 0 to 1 for the plant whose item's middle stands at
+// `place` (`salt` for another pair), the same on every GPU: an integer
+// hash of where it stands, to a centimetre (pcg2d, Jarzynski and Olano
+// 2020, "Hash Functions for GPU Rendering"). Until 2026-12-28 they were
+// `fract(sin(x) * 43758.5453)`, which hangs on the last bits of a sine
+// some hundreds of radians round, and GPUs work those out differently: the
+// same tree took another tone on Paul's PC than on the test machine (a
+// white leaf about a fifth brighter there).
+fn plant_random(place: vec2<f32>, salt: u32) -> vec2<f32> {
+    var v = bitcast<vec2<u32>>(vec2<i32>(floor(place * 100.0)));
+    v = v * 1664525u + vec2<u32>(1013904223u) + vec2<u32>(salt, salt * 2654435761u);
+    v.x += v.y * 1664525u;
+    v.y += v.x * 1664525u;
+    v = v ^ (v >> vec2<u32>(16u));
+    v.x += v.y * 1664525u;
+    v.y += v.x * 1664525u;
+    v = v ^ (v >> vec2<u32>(16u));
+    return vec2<f32>(v >> vec2<u32>(8u)) / 16777216.0;
 }
 
 // The way snow lies on a clinging or hanging leaf facing `normal` at
@@ -1990,10 +2101,18 @@ fn lit_leaf(
     }
     // A wet leaf has a sheen, never a mirror's shine.
     weather.roughness = max(weather.roughness, min(rough, WET_LEAF_ROUGHNESS));
+    // Under the canopy its leaves mirror the crowns' shade, not the sky,
+    // but for a crown's own outer leaves up in it (`sky_open_under_crowns`).
+    let over_foot = in.world_position.y - foot;
+    crown_sky_share = 1.0 - canopy.openness
+        * smoothstep(CROWN_SKY_HEIGHTS.x, CROWN_SKY_HEIGHTS.y, over_foot);
+    canopy_mirror_shade = LEAF_MIRROR_SHADE;
     // `bent` leans by the crown, not by bumps: no bump shadowing.
     let reflected_light = shade_surface(in.world_position, geometric, weather.normal,
         in.clip_position.xy, weather.base_color, weather.metalness, weather.roughness,
         occlusion * mix(open, 1.0, weather.snow), dielectric, solid, false);
+    crown_sky_share = 1.0;
+    canopy_mirror_shade = CANOPY_MIRROR_SHADE;
     // What passes through isn't also reflected, and nothing passes snow.
     let through = amount * (1.0 - weather.snow);
     return reflected_light * (1.0 - LEAF_REFLECTION_LOSS * through)
@@ -2001,7 +2120,8 @@ fn lit_leaf(
             weather.base_color, THROUGH_LEAF_TINT, occlusion, open, through, frame.leaves);
 }
 
-// Thin cloth that hangs (a drape, washing on a line) with light coming
+// Thin cloth that hangs (a drape, washing on a line), or a material file's
+// thin cloth (an awning, a blind: `Material::thin_cloth`), with light coming
 // through it: lit by the way it faces and in its own colors, with none of
 // what makes a leaf a leaf (the crown's shape, the tones from leaf to leaf,
 // the green of the light that comes through). Before 2026-11-23 a drape
@@ -2016,14 +2136,30 @@ fn lit_thin_cloth(
     dielectric: vec3<f32>,
     solid: bool,
     amount: f32,
+    glass: bool,
 ) -> vec3<f32> {
     // PHONE INSTEAD: return vec3<f32>(0.0);
     let weather = weathered(in.world_position, geometric, shaded.normal, shaded.base_color,
         metalness, roughness);
+    let through = amount * (1.0 - weather.snow);
+    if glass {
+        // Glass: its colour is what comes through. Its face keeps almost
+        // none of the light falling on it (only its gloss, the sky's
+        // reflection), so from the bright side it's dark and from the dim
+        // side it glows; what passes isn't held back by a reflection it
+        // hardly has.
+        let faced = weather.base_color * THIN_GLASS_DIFFUSE;
+        let reflected_light = shade_surface(in.world_position, geometric, weather.normal,
+            in.clip_position.xy, faced, weather.metalness, weather.roughness, occlusion,
+            dielectric, solid, false);
+        return reflected_light
+            + through_thin(in.world_position, geometric, shaded.normal, -shaded.normal,
+                in.clip_position.xy, weather.base_color, vec3<f32>(1.0), occlusion, 1.0,
+                through, vec4<f32>(0.0));
+    }
     let reflected_light = shade_surface(in.world_position, geometric, weather.normal,
         in.clip_position.xy, weather.base_color, weather.metalness, weather.roughness,
         occlusion, dielectric, solid, false);
-    let through = amount * (1.0 - weather.snow);
     return reflected_light * (1.0 - LEAF_REFLECTION_LOSS * through)
         + through_thin(in.world_position, geometric, shaded.normal, -shaded.normal,
             in.clip_position.xy, weather.base_color, vec3<f32>(1.0), occlusion, 1.0, through,
@@ -2069,7 +2205,8 @@ fn through_thin(
         / (4.0 * PI * pow(max(1.0 + g * g - 2.0 * g * toward_sun, 1e-4), 1.5));
     let from_sun = frame.sun_radiance.rgb * sun_visible * reach
         * mix(1.0 / PI, forward, light.x);
-    let from_sky = surrounding_diffuse_unseen(world_position, far, frame.sky_top.w) * open;
+    let from_sky = surrounding_diffuse_unseen_roofed(world_position, far, frame.sky_top.w,
+        surface_roofs) * open;
     let reflects = base_color * (1.0 - LEAF_REFLECTION_LOSS * amount);
     let passes = min(amount * base_color * tint, max(vec3<f32>(1.0) - reflects, vec3<f32>(0.0)));
     return passes * mix(1.0, occlusion, 0.5) * (from_sun + from_sky);
@@ -2149,7 +2286,7 @@ fn toon_surface(
     if flash.radiance.b > 0.0 {
         lit += toon_light(n, v, flash, color) + lightning_fill(world_position, n, color, flash);
     }
-    let lamps = tile_lamps(pixel);
+    let lamps = tile_lamps(pixel, world_position);
     var slot = 0u;
     for (var i = 0u; i < lamps.count; i++) {
         let lamp = lamp_arrival(lamps, i, slot, world_position, geometric, pixel, solid);
@@ -2351,7 +2488,8 @@ fn fs_motion(in: MotionOut) -> @location(0) vec4<f32> {
 // the sky pass (renderer/cloud_trace.rs).
 @group(2) @binding(0) var traced_clouds: texture_2d<f32>;
 
-// A full-screen triangle at the far plane, for drawing the sky.
+// A full-screen triangle at the far plane (depth 0: reversed,
+// renderer/types.rs `DEPTH_CLEAR`), for drawing the sky.
 struct SkyOut {
     @builtin(position) clip_position: vec4<f32>,
     @location(0) clip_xy: vec2<f32>,
@@ -2361,14 +2499,14 @@ struct SkyOut {
 fn vs_sky(@builtin(vertex_index) index: u32) -> SkyOut {
     let xy = vec2<f32>(f32((index << 1u) & 2u), f32(index & 2u)) * 2.0 - 1.0;
     var out: SkyOut;
-    out.clip_position = vec4<f32>(xy, 1.0, 1.0);
+    out.clip_position = vec4<f32>(xy, 0.0, 1.0);
     out.clip_xy = xy;
     return out;
 }
 
 @fragment
 fn fs_sky(in: SkyOut) -> @location(0) vec4<f32> {
-    let far = frame.inv_view_proj * vec4<f32>(in.clip_xy, 1.0, 1.0);
+    let far = frame.inv_view_proj * vec4<f32>(in.clip_xy, 0.0, 1.0);
     let dir = normalize(far.xyz / far.w - frame.camera_position.xyz);
     // How far the direction turns from one pixel to the next: about the
     // angle each pixel covers (taken here, where every pixel runs together).
@@ -2397,7 +2535,8 @@ fn fs_sky(in: SkyOut) -> @location(0) vec4<f32> {
 // The surface at `world_position` (its own normal `geometric`, its
 // shading normal `n`) aged as the material's Weathering says (aging.wgsl). `cavity` is how low
 // its maps say it lies (0 to 1; below 0 not known), `foot` the bottom of
-// its item.
+// its item and `piece` its middle (so each board of a fence peels its own
+// share).
 fn aged(
     world_position: vec3<f32>,
     geometric: vec3<f32>,
@@ -2407,6 +2546,7 @@ fn aged(
     roughness: f32,
     cavity: f32,
     foot: f32,
+    piece: vec3<f32>,
 ) -> Aged {
     return aged_by(
         maps.aging,
@@ -2419,6 +2559,8 @@ fn aged(
         roughness,
         cavity,
         foot,
+        maps.levels.w,
+        piece,
     );
 }
 

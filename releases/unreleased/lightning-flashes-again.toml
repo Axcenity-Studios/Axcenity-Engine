@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "renderer"
+title = "Lightning flashes again"
+details = "Since the upscaling setting arrived, a world's Weather.Lightning made no flashes: the value its rate was read from had been taken over for the textures' mip bias. It has its own again, so storms flash, light the open ground and throw the sun's shadows as before."
+features = []
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

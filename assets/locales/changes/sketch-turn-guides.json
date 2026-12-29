@@ -1,0 +1,57 @@
+{
+  "de": {
+    "In line": "In einer Linie",
+    "Parallel to edge": "Parallel zur Kante",
+    "Square to edge": "Rechtwinklig zur Kante"
+  },
+  "es": {
+    "In line": "Alineado",
+    "Parallel to edge": "Paralelo al borde",
+    "Square to edge": "Perpendicular al borde"
+  },
+  "fr": {
+    "In line": "Aligné",
+    "Parallel to edge": "Parallèle à l'arête",
+    "Square to edge": "D'équerre avec l'arête"
+  },
+  "it": {
+    "In line": "Allineato",
+    "Parallel to edge": "Parallelo allo spigolo",
+    "Square to edge": "Perpendicolare allo spigolo"
+  },
+  "ja": {
+    "In line": "一直線上",
+    "Parallel to edge": "辺に平行",
+    "Square to edge": "辺に直角"
+  },
+  "ko": {
+    "In line": "일직선",
+    "Parallel to edge": "모서리에 평행",
+    "Square to edge": "모서리에 직각"
+  },
+  "pl": {
+    "In line": "W linii",
+    "Parallel to edge": "Równolegle do krawędzi",
+    "Square to edge": "Prostopadle do krawędzi"
+  },
+  "pt-BR": {
+    "In line": "Alinhado",
+    "Parallel to edge": "Paralelo à aresta",
+    "Square to edge": "Perpendicular à aresta"
+  },
+  "ru": {
+    "In line": "На одной линии",
+    "Parallel to edge": "Параллельно ребру",
+    "Square to edge": "Перпендикулярно ребру"
+  },
+  "tr": {
+    "In line": "Aynı hizada",
+    "Parallel to edge": "Kenara paralel",
+    "Square to edge": "Kenara dik"
+  },
+  "zh-Hans": {
+    "In line": "对齐",
+    "Parallel to edge": "平行于边",
+    "Square to edge": "垂直于边"
+  }
+}

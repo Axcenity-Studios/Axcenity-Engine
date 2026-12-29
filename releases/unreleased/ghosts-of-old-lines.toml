@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "editor"
+title = "Ghosts of old lane lines on re-striped roads"
+details = "A new wear decal, Ghost of an old line, shows a line taken off when a road was re-striped: ground off as a pale, rough scar with flecks of the old paint, or painted out in black with the old line still showing through. Some worn asphalt roads now have one or two beside their lines for a stretch, more often the more worn they are."
+features = ["renderer.decals"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

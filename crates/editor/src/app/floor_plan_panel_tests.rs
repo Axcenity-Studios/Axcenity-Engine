@@ -206,7 +206,9 @@ fn the_docked_panel_fits_a_narrow_tab() {
         });
         for clipped in &output.shapes {
             if let egui::Shape::Text(text) = &clipped.shape {
-                widest = widest.max(text.pos.x + text.galley.size().x);
+                // Where it really ends: a tile's name is centred on its
+                // position.
+                widest = widest.max(text.visual_bounding_rect().max.x);
             }
         }
     }
@@ -215,6 +217,7 @@ fn the_docked_panel_fits_a_narrow_tab() {
         for (step, name) in [
             (Step::Walls, "panel-narrow-walls.png"),
             (Step::Openings, "panel-narrow-openings.png"),
+            (Step::Finishes, "panel-narrow-finishes.png"),
         ] {
             let path = std::path::PathBuf::from(&folder).join(name);
             let mut first = true;
@@ -273,7 +276,7 @@ fn the_floor_picker_opens_in_finishes_for_a_selected_room() {
     let room = children_of(&app, plan, ClassName::PlanRoom)[0];
     app.rename_plan_item(room, "Living Room".to_owned());
     app.select_from_viewport(Some(room));
-    let ctx = egui::Context::default();
+    let ctx = crate::theme::test_context();
     draw_once(&mut app, &ctx);
     super::floor_plan_panel::show_step(&ctx, super::floor_plan_panel::Step::Finishes);
     super::floor_plan_panel::open_floor_picker(&ctx);

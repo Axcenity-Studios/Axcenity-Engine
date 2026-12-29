@@ -1,0 +1,46 @@
+{
+  "de": {
+    "Changed. Click to set it back to how it starts, {default}.": "Geändert. Klicken, um es auf den Anfangswert zurückzusetzen, {default}.",
+    "Changed. Click to set it back to how it starts.": "Geändert. Klicken, um es auf den Anfangswert zurückzusetzen."
+  },
+  "es": {
+    "Changed. Click to set it back to how it starts, {default}.": "Cambiado. Haz clic para devolverlo a como empieza, {default}.",
+    "Changed. Click to set it back to how it starts.": "Cambiado. Haz clic para devolverlo a como empieza."
+  },
+  "fr": {
+    "Changed. Click to set it back to how it starts, {default}.": "Modifié. Cliquez pour le remettre comme au départ, {default}.",
+    "Changed. Click to set it back to how it starts.": "Modifié. Cliquez pour le remettre comme au départ."
+  },
+  "it": {
+    "Changed. Click to set it back to how it starts, {default}.": "Modificato. Fai clic per riportarlo a com'è all'inizio, {default}.",
+    "Changed. Click to set it back to how it starts.": "Modificato. Fai clic per riportarlo a com'è all'inizio."
+  },
+  "ja": {
+    "Changed. Click to set it back to how it starts, {default}.": "変更済み。クリックすると初期値（{default}）に戻ります。",
+    "Changed. Click to set it back to how it starts.": "変更済み。クリックすると初期値に戻ります。"
+  },
+  "ko": {
+    "Changed. Click to set it back to how it starts, {default}.": "변경됨. 클릭하면 처음 값({default})으로 되돌립니다.",
+    "Changed. Click to set it back to how it starts.": "변경됨. 클릭하면 처음 값으로 되돌립니다."
+  },
+  "pl": {
+    "Changed. Click to set it back to how it starts, {default}.": "Zmienione. Kliknij, aby przywrócić wartość początkową, {default}.",
+    "Changed. Click to set it back to how it starts.": "Zmienione. Kliknij, aby przywrócić wartość początkową."
+  },
+  "pt-BR": {
+    "Changed. Click to set it back to how it starts, {default}.": "Alterado. Clique para voltar ao valor inicial, {default}.",
+    "Changed. Click to set it back to how it starts.": "Alterado. Clique para voltar ao valor inicial."
+  },
+  "ru": {
+    "Changed. Click to set it back to how it starts, {default}.": "Изменено. Нажмите, чтобы вернуть начальное значение, {default}.",
+    "Changed. Click to set it back to how it starts.": "Изменено. Нажмите, чтобы вернуть начальное значение."
+  },
+  "tr": {
+    "Changed. Click to set it back to how it starts, {default}.": "Değiştirildi. Başlangıçtaki haline döndürmek için tıklayın, {default}.",
+    "Changed. Click to set it back to how it starts.": "Değiştirildi. Başlangıçtaki haline döndürmek için tıklayın."
+  },
+  "zh-Hans": {
+    "Changed. Click to set it back to how it starts, {default}.": "已更改。点击恢复为初始值：{default}。",
+    "Changed. Click to set it back to how it starts.": "已更改。点击恢复为初始值。"
+  }
+}

@@ -9,9 +9,10 @@ slow-timeout = { period = "30s", terminate-after = 4 }
 # Run everything and list every failure at the end.
 fail-fast = false
 
-# The garment checks pose every body cast through a whole clip and take
-# about 2 minutes each even alone (QA-027): give them 4 minutes, and start
-# them first.
+# The garment checks pose every body cast through a whole clip, about 2
+# minutes each alone on 4 cores (QA-027; they had grown to 11 to 13 minutes
+# before they ran on several threads, 2026-12-25): give them 4 minutes, and
+# start them first.
 [[profile.default.overrides]]
 filter = 'package(axcenity-player) & test(/^garment_checks::/)'
 slow-timeout = { period = "60s", terminate-after = 4 }

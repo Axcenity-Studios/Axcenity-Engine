@@ -1,0 +1,6 @@
+category = "fix"
+subsystem = "editor"
+title = "Wall corners and T-junctions keep their finish at any height"
+details = "Where walls of different thicknesses or heights meet at a corner or a T-junction, the taller wall's end and sides above the lower one no longer show bare wall or flicker: brick, siding and room finishes carry on over them. Plans turned at an angle get the same."
+features = ["editor.floor-plans"]
+prs = []

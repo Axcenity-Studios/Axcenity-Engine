@@ -170,7 +170,7 @@ fn sketch_with_plate(app: &mut EditorApp) -> (InstanceId, InstanceId, InstanceId
     });
     app.history.seal();
     let profile = children_of(app, sketch, ClassName::SketchProfile)[0];
-    let extrude = children_of(app, sketch, ClassName::Extrude)[0];
+    let extrude = super::sketch_tests::extruded(app, sketch);
     (sketch, profile, extrude)
 }
 
@@ -252,7 +252,7 @@ fn a_flat_shape_pulls_into_a_solid_and_pushed_into_its_part_cuts_a_hole() {
     let mut app = EditorApp::new(Some(&folder));
     let workspace = app.world.workspace();
     let wall = block(&mut app, Vec3::new(4.0, 0.5, 2.0), Vec3::new(6.0, 1.0, 6.0));
-    let (sketch, _, extrude) = {
+    let sketch = {
         app.sketch_action(SketchAction::Place {
             origin: Vec3::new(4.0, 1.0, 2.0),
             turn: Quat::IDENTITY,
@@ -267,11 +267,10 @@ fn a_flat_shape_pulls_into_a_solid_and_pushed_into_its_part_cuts_a_hole() {
                 radius: 1.0,
             },
         });
-        let extrude = children_of(&app, sketch, ClassName::Extrude)[0];
-        (sketch, (), extrude)
+        sketch
     };
     // Only its shape: no solid yet.
-    app.world.destroy(extrude).unwrap();
+    assert!(children_of(&app, sketch, ClassName::Extrude).is_empty());
     app.generate_frame();
     app.history.seal();
     pulling(&mut app);
@@ -433,7 +432,8 @@ fn dragging_the_arrow_down_through_its_sketch_into_a_part_makes_it_a_cut() {
             radius: 1.0,
         },
     });
-    let extrude = children_of(&app, sketch, ClassName::Extrude)[0];
+    app.history.seal();
+    let extrude = super::sketch_tests::extruded(&mut app, sketch);
     app.generate_frame();
     app.history.seal();
     // Up (4 tall) and a little more stays a solid.
@@ -453,15 +453,16 @@ fn dragging_the_arrow_down_through_its_sketch_into_a_part_makes_it_a_cut() {
     assert!(axcenity_procedural::sketch::is_cut(
         app.world.get(extrude).unwrap()
     ));
+    // The block is cut when it's kept (Enter), not while it's adjusted.
+    assert_eq!(app.world.get(wall).unwrap().parent(), Some(workspace));
+    assert!(crate::viewport::pull::far_cap(&app.world, extrude).is_some());
+    assert!(app.confirm_shaping());
     let union = app.world.get(wall).unwrap().parent().unwrap();
     assert_eq!(
         app.world.get(union).unwrap().class(),
         ClassName::UnionOperation
     );
-    assert_eq!(
-        app.history.undo_label(),
-        Some("Cut Extrude into what's under it")
-    );
+    assert_eq!(app.history.undo_label(), Some("Cut Sketch"));
     // One step back: a solid again, and the block whole.
     app.undo();
     assert_eq!(number(&app, extrude, "Distance"), 4.0);

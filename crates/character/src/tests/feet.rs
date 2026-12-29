@@ -413,3 +413,55 @@ fn a_held_foot_rides_the_part_it_stands_on() {
         "rode the platform: put at {put}, now {at}, carried to {carried}"
     );
 }
+
+/// Step smoothing: the controller puts its box onto a step in one frame,
+/// but the hips don't jump with it. They rise (or, stepping down, sink)
+/// over a short moment and end where the box puts them.
+#[test]
+fn the_hips_ease_up_and_down_a_step_the_box_jumps_onto() {
+    let assets = assets();
+    let rig = rig_of(&assets);
+    let hips = bone(&rig, "Hips");
+    let mut world = World::new();
+    solid(
+        &mut world,
+        PartType::Block,
+        Vector3::new(40.0, 2.0, 40.0),
+        Vector3::new(0.0, -1.0, 0.0),
+    );
+    // A step 0.8 high, from z = 1.5 on.
+    solid(
+        &mut world,
+        PartType::Block,
+        Vector3::new(40.0, 0.8, 20.0),
+        Vector3::new(0.0, 0.4, 11.5),
+    );
+    let part = character(&mut world, Vector3::new(0.0, 0.0, 0.0), true);
+    let mut animators = Animators::with_ground(foot_ground);
+    settle(&mut world, &assets, &mut animators);
+    let low = joint(&world, &animators, &rig, part, hips).y;
+
+    for (by, from, to) in [(0.8, low, low + 0.8), (-0.8, low + 0.8, low)] {
+        shift(
+            &mut world,
+            &assets,
+            &mut animators,
+            part,
+            Vector3::new(0.0, by, 3.0 * by.signum()),
+            1,
+        );
+        let first = joint(&world, &animators, &rig, part, hips).y;
+        assert!(
+            (first - from).abs() < 0.3,
+            "the hips didn't jump the step ({by}): {from} then {first}"
+        );
+        for _ in 0..60 {
+            animators.update(&mut world, &assets, f64::from(FRAME));
+        }
+        let settled = joint(&world, &animators, &rig, part, hips).y;
+        assert!(
+            (settled - to).abs() < 0.03,
+            "the hips settled where the box puts them ({by}): {settled}, wanted {to}"
+        );
+    }
+}

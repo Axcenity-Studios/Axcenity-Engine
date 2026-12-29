@@ -1,0 +1,90 @@
+{
+  "de": {
+    "1 line": "1 Linie",
+    "Changed lines": "Geänderte Linien",
+    "Lines changed one by one with the lane line tool, on the road these options came from. Roads drawn with these options get the same lines.": "Einzeln mit dem Fahrbahnlinien-Werkzeug geänderte Linien der Straße, von der diese Optionen stammen. Mit diesen Optionen gezeichnete Straßen bekommen dieselben Linien.",
+    "Paint every line as the kind does.": "Jede Linie so malen, wie es die Art tut.",
+    "The paint down the middle. With two or more lanes each way a dashed line is painted double and solid, as a road that wide is marked.": "Die Farbe in der Mitte. Bei zwei oder mehr Spuren je Richtung wird eine gestrichelte Linie doppelt und durchgezogen gemalt, wie man eine so breite Straße markiert.",
+    "{count} lines": "{count} Linien"
+  },
+  "es": {
+    "1 line": "1 línea",
+    "Changed lines": "Líneas cambiadas",
+    "Lines changed one by one with the lane line tool, on the road these options came from. Roads drawn with these options get the same lines.": "Líneas cambiadas una a una con la herramienta de líneas de carril, en la carretera de la que vienen estas opciones. Las carreteras dibujadas con estas opciones reciben las mismas líneas.",
+    "Paint every line as the kind does.": "Pintar cada línea como lo hace el tipo.",
+    "The paint down the middle. With two or more lanes each way a dashed line is painted double and solid, as a road that wide is marked.": "La pintura del centro. Con dos o más carriles por sentido, una línea discontinua se pinta doble y continua, como se marca una carretera así de ancha.",
+    "{count} lines": "{count} líneas"
+  },
+  "fr": {
+    "1 line": "1 ligne",
+    "Changed lines": "Lignes modifiées",
+    "Lines changed one by one with the lane line tool, on the road these options came from. Roads drawn with these options get the same lines.": "Lignes modifiées une par une avec l'outil de lignes de voie, sur la route d'où viennent ces options. Les routes tracées avec ces options reçoivent les mêmes lignes.",
+    "Paint every line as the kind does.": "Peindre chaque ligne comme le fait le type.",
+    "The paint down the middle. With two or more lanes each way a dashed line is painted double and solid, as a road that wide is marked.": "La peinture au milieu. Avec deux voies ou plus dans chaque sens, une ligne discontinue est peinte double et continue, comme on marque une route aussi large.",
+    "{count} lines": "{count} lignes"
+  },
+  "it": {
+    "1 line": "1 linea",
+    "Changed lines": "Linee modificate",
+    "Lines changed one by one with the lane line tool, on the road these options came from. Roads drawn with these options get the same lines.": "Linee modificate una per una con lo strumento delle linee di corsia, sulla strada da cui vengono queste opzioni. Le strade disegnate con queste opzioni ricevono le stesse linee.",
+    "Paint every line as the kind does.": "Dipingi ogni linea come fa il tipo.",
+    "The paint down the middle. With two or more lanes each way a dashed line is painted double and solid, as a road that wide is marked.": "La vernice al centro. Con due o più corsie per senso, una linea tratteggiata viene dipinta doppia e continua, come si segna una strada così larga.",
+    "{count} lines": "{count} linee"
+  },
+  "ja": {
+    "1 line": "1本の線",
+    "Changed lines": "変更した線",
+    "Lines changed one by one with the lane line tool, on the road these options came from. Roads drawn with these options get the same lines.": "この設定の元になった道路で、車線ラインツールで1本ずつ変更した線です。この設定で描いた道路にも同じ線が引かれます。",
+    "Paint every line as the kind does.": "すべての線を種類どおりに引きます。",
+    "The paint down the middle. With two or more lanes each way a dashed line is painted double and solid, as a road that wide is marked.": "中央の線です。片側2車線以上では、破線はその幅の道路の標示どおり二重の実線で引かれます。",
+    "{count} lines": "{count}本の線"
+  },
+  "ko": {
+    "1 line": "선 1개",
+    "Changed lines": "바꾼 선",
+    "Lines changed one by one with the lane line tool, on the road these options came from. Roads drawn with these options get the same lines.": "이 옵션을 가져온 도로에서 차선 도구로 하나씩 바꾼 선입니다. 이 옵션으로 그린 도로도 같은 선을 받습니다.",
+    "Paint every line as the kind does.": "모든 선을 종류대로 칠합니다.",
+    "The paint down the middle. With two or more lanes each way a dashed line is painted double and solid, as a road that wide is marked.": "가운데 칠하는 선입니다. 한 방향에 차로가 두 개 이상이면, 그만큼 넓은 도로에 맞게 점선을 이중 실선으로 칠합니다.",
+    "{count} lines": "선 {count}개"
+  },
+  "pl": {
+    "1 line": "1 linia",
+    "Changed lines": "Zmienione linie",
+    "Lines changed one by one with the lane line tool, on the road these options came from. Roads drawn with these options get the same lines.": "Linie zmienione pojedynczo narzędziem linii pasów na drodze, z której pochodzą te opcje. Drogi narysowane z tymi opcjami dostają te same linie.",
+    "Paint every line as the kind does.": "Maluj każdą linię tak, jak robi to rodzaj.",
+    "The paint down the middle. With two or more lanes each way a dashed line is painted double and solid, as a road that wide is marked.": "Farba pośrodku. Przy dwóch lub więcej pasach w każdą stronę linia przerywana jest malowana podwójnie i ciągła, tak jak oznacza się tak szeroką drogę.",
+    "{count} lines": "Linie: {count}"
+  },
+  "pt-BR": {
+    "1 line": "1 linha",
+    "Changed lines": "Linhas alteradas",
+    "Lines changed one by one with the lane line tool, on the road these options came from. Roads drawn with these options get the same lines.": "Linhas alteradas uma a uma com a ferramenta de linhas de faixa, na estrada de onde vêm estas opções. As estradas desenhadas com estas opções recebem as mesmas linhas.",
+    "Paint every line as the kind does.": "Pintar cada linha como o tipo faz.",
+    "The paint down the middle. With two or more lanes each way a dashed line is painted double and solid, as a road that wide is marked.": "A pintura do meio. Com duas ou mais faixas em cada sentido, uma linha tracejada é pintada dupla e contínua, como se marca uma estrada tão larga.",
+    "{count} lines": "{count} linhas"
+  },
+  "ru": {
+    "1 line": "1 линия",
+    "Changed lines": "Изменённые линии",
+    "Lines changed one by one with the lane line tool, on the road these options came from. Roads drawn with these options get the same lines.": "Линии, изменённые по одной инструментом разметки полос на дороге, с которой взяты эти параметры. Дороги, нарисованные с этими параметрами, получат те же линии.",
+    "Paint every line as the kind does.": "Рисовать каждую линию так, как задаёт тип.",
+    "The paint down the middle. With two or more lanes each way a dashed line is painted double and solid, as a road that wide is marked.": "Разметка посередине. При двух и более полосах в каждую сторону прерывистая линия рисуется двойной сплошной, как размечают такую широкую дорогу.",
+    "{count} lines": "Линий: {count}"
+  },
+  "tr": {
+    "1 line": "1 çizgi",
+    "Changed lines": "Değiştirilen çizgiler",
+    "Lines changed one by one with the lane line tool, on the road these options came from. Roads drawn with these options get the same lines.": "Bu seçeneklerin alındığı yolda şerit çizgisi aracıyla tek tek değiştirilen çizgiler. Bu seçeneklerle çizilen yollar aynı çizgileri alır.",
+    "Paint every line as the kind does.": "Her çizgiyi türün yaptığı gibi boya.",
+    "The paint down the middle. With two or more lanes each way a dashed line is painted double and solid, as a road that wide is marked.": "Ortadaki boya. Her yönde iki veya daha fazla şerit varsa kesik çizgi, bu genişlikteki bir yolun işaretlendiği gibi çift ve düz boyanır.",
+    "{count} lines": "{count} çizgi"
+  },
+  "zh-Hans": {
+    "1 line": "1 条线",
+    "Changed lines": "已更改的线",
+    "Lines changed one by one with the lane line tool, on the road these options came from. Roads drawn with these options get the same lines.": "在这些选项所来自的道路上,用车道线工具逐条更改的线。用这些选项绘制的道路会得到相同的线。",
+    "Paint every line as the kind does.": "按类型的样子绘制每条线。",
+    "The paint down the middle. With two or more lanes each way a dashed line is painted double and solid, as a road that wide is marked.": "中间的标线。每个方向有两条或更多车道时,虚线会画成双实线,就像这么宽的道路的标线一样。",
+    "{count} lines": "{count} 条线"
+  }
+}

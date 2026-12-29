@@ -18,7 +18,7 @@ use axcenity_render::{
 /// field effect blurs by its f-stop and focus distance; with ExposureMode
 /// Manual, its shutter, ISO and f-stop set the exposure; and a motion blur
 /// effect's streaks follow its ShutterAngle (180° keeps them as they are).
-/// With `shake_at` (seconds of the game or the film), its rig's `Shake`
+/// With `shake_at` (seconds of the game or the film), its rig's `ShakeStyle`
 /// moves and turns the picture (`core::camera_rig::shake`); `None` (a
 /// Camera being placed while editing) keeps it still. Nothing changes for
 /// anything but a Camera.

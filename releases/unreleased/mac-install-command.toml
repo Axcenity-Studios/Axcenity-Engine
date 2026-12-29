@@ -1,0 +1,5 @@
+category = "feature"
+subsystem = "build"
+title = "Install Axcenity on a Mac from the Terminal, without the Gatekeeper warning"
+details = "One command (curl -fsSL https://raw.githubusercontent.com/Axcenity-Studios/Axcenity-Engine/main/packaging/macos/install.sh | bash) downloads the newest macOS disk image, checks it against SHA256SUMS.txt, copies Axcenity Editor into Applications and opens it; run it again to update. The Mac app isn't signed by Apple, and a copy downloaded with curl has no quarantine mark, so macOS opens it without asking. The install guide, the README and Build Game now say that games published for Apple devices need the developer's own Apple Developer membership to sign them."
+features = ["build.installers"]

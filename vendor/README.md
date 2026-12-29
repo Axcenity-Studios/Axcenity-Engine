@@ -4,14 +4,16 @@ Copies of crates.io releases with small Axcenity fixes, used through
 `[patch.crates-io]` in the workspace `Cargo.toml`. They are left out of the
 workspace (`exclude = ["vendor"]`), so they aren't linted or formatted as ours.
 Each keeps its own license, in its folder (rapier: Apache-2.0, `LICENSE`,
-https://github.com/dimforge/rapier; egui-wgpu: MIT OR Apache-2.0,
+https://github.com/dimforge/rapier; egui and egui-wgpu: MIT OR Apache-2.0,
 `LICENSE-MIT` and `LICENSE-APACHE`, https://github.com/emilk/egui;
 wgpu-hal: MIT OR Apache-2.0, `LICENSE.MIT` and `LICENSE.APACHE`,
-https://github.com/gfx-rs/wgpu). rapier's and egui-wgpu's crates.io
-releases ship no license file, so theirs are their repositories' at the
+https://github.com/gfx-rs/wgpu; accesskit_macos: MIT OR Apache-2.0,
+`LICENSE-MIT`, `LICENSE-APACHE` and `LICENSE.chromium`,
+https://github.com/AccessKit/accesskit). rapier's, egui's, egui-wgpu's and accesskit_macos's
+crates.io releases ship no license file, so theirs are their repositories' at the
 commit `.cargo_vcs_info.json` names. Every change is marked
 `AXCENITY PATCH` in the code (Apache-2.0 asks that changed files say so),
-and `NOTICE` names the three copies.
+and `NOTICE` names the copies.
 
 ## rapier3d 0.36.1
 
@@ -97,9 +99,28 @@ upstream commit), with one change:
   (`EditorApp::pace_display`, `axcenity_render::FramePacer`, ADR-0052).
   On Windows, macOS and X11 the call does nothing either way.
 
+## egui 0.36.2
+
+The release as published on crates.io (`.cargo_vcs_info.json` names its
+upstream commit), with one change:
+
+- `src/widgets/button.rs`: a button drawn without its frame while idle (an
+  unselected `Button::selectable`, or `frame_when_inactive(false)`) kept
+  the inner margin `button_style` gives, which is the button padding less
+  the outline's width, but dropped the outline, so it was 2 points narrower
+  and shorter than the same button hovered, pressed or selected. A row of
+  them that just fit its window wrapped when the pointer came onto one,
+  the window changed height, the pointer left the button and the row
+  unwrapped again, over and over (Paul's Phases window, 2026-12-25). The
+  idle frame now has an invisible outline of the same width. Test:
+  `editor-kit` `widgets::button_tests`.
+
 ### Upgrading egui
 
-Copy the new release from `~/.cargo/registry/src/*/egui-wgpu-<version>`
+Copy the new release from `~/.cargo/registry/src/*/egui-<version>` and
+carry the change over (search for `AXCENITY PATCH`), unless upstream has
+fixed it (`button_tests` passes without it). Then the same for egui-wgpu:
+copy the new release from `~/.cargo/registry/src/*/egui-wgpu-<version>`
 (the same version as `eframe`'s), carry the change over (search for
 `pre_present_notify`), and run the editor with `AXCENITY_FRAME_LOG=1` on a
 heavy project, with and without `AXCENITY_FRAME_CALLBACKS=on`
@@ -153,3 +174,29 @@ its benches, examples, tests and docs, with one change:
   (the web player links wasi-libc's), so the release doesn't build there.
   `heap_dump.rs` and `src/luau/json.rs`, which only heap dumps use, allow
   their unused imports and code on that target.
+
+## accesskit_macos 0.26.3 (macOS)
+
+The release as published on crates.io (`.cargo_vcs_info.json` names its
+upstream commit), with one change:
+
+- `src/subclass.rs` is upstream's from accesskit_macos 0.27.2 (0.26.3's was
+  0.27.1's, unchanged), which fixes AccessKit issue #823 (PR #835). The
+  adapter gives each window's view a subclass of its own for screen
+  readers, and set the view's class back when it was dropped, as eframe
+  does when a window closes. AppKit's Touch Bar code watches the first
+  responder with key-value observing, which subclasses the view again;
+  setting the class back threw those watchers away, and AppKit's next
+  `removeObserver` raised an `NSRangeException` that aborted the editor
+  (`Cannot remove an observer <_NSTouchBarFinderObservation> for the key
+  path "nextResponder" from <WinitView>`, Paul's MacBook, 2026-12-25). It now
+  leaves the class alone while key-value observing sits on top of it.
+  eframe 0.36 builds on accesskit 0.24, so the fixed 0.27.2 (accesskit 0.25)
+  can't be used as it is.
+
+### Upgrading egui
+
+Drop this copy once `eframe` builds on accesskit_macos 0.27.2 or later
+(egui 0.37 builds on accesskit_winit 0.34, which takes 0.27). Until then,
+compare `src/subclass.rs` with the newest 0.27 release's, and check that it
+still builds: `cargo check -p accesskit_macos --target aarch64-apple-darwin`.

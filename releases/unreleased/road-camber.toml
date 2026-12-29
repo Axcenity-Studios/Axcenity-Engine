@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "terrain"
+title = "Roads rise to a crown in the middle so rain runs off"
+details = "A road's surface now falls from its middle (or each side of a median) down to its edges, 2% by default, set by the TerrainPath's Camber (0 to 8). Its edges, curbs, sidewalks and the ground beside it stay where they were; the paint, manhole covers and median barrier sit on the slope. Where a side road meets a bigger one it flattens out to meet that road's edge flush."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

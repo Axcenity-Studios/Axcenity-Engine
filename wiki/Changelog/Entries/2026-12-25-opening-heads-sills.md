@@ -1,0 +1,4 @@
+---
+date: 2026-12-25
+---
+- **Heads and sills outside doors and windows** (`procedural` `floor_plan/openings/surrounds.rs`, `cladding.rs` `skin`; editor `app/opening_surrounds.rs`): PlanOpening `HeadStyle` (Auto, None, Soldier, FlatArch, Lintel, Keystone, Crown, Pediment) and `SillStyle` (Auto, Ledge, Stone, Brick, None). Auto goes by the wall (brick, stone or anything else); older files keep None and Ledge. `Plan::hole` works out a `Surround` with the bands of the wall's outside each piece takes, and the outside skin is left out over them column by column, with a mortar bed box behind; a skin piece beside a corner where its end stops short now stops short too. Bricks are textured one by one from the wall's own photo. **Decision:** heads too tall for the wall are left off and the panel says why, not shortened. `docs/editor/floor-plans.md`.

@@ -1,7 +1,7 @@
 category = "feature"
 subsystem = "player"
 title = "Games can be built as iPhone and iPad apps"
-details = "On a Mac with Xcode, scripts/ios/build-app.sh turns a project into an iOS app for the Simulator or, signed with your Apple developer profile, for an iPhone or iPad, and can install it, start it and show its output. Games fill the whole screen, the touch controls stay clear of the notch and home bar, and a game waits in the background like on Android. Not yet tried on a Mac or a phone."
+details = "On a Mac with Xcode, scripts/ios/build-app.sh turns a project into an iOS app for the Simulator or, signed with your Apple developer profile, for an iPhone or iPad, and can install it, start it and show its output. Games fill the whole screen, the touch controls stay clear of the notch and home bar, and a game waits in the background like on Android. Tried on an iPhone 15 Pro Max (iOS 26.6) and the iOS 27 Simulator: apps use UIKit's scene life cycle, which the iOS 27 SDK requires, game screens with DeviceSafeInsets (the game menu among them) keep clear of the Dynamic Island, and a game comes back from the background at full speed. The Simulator's GPU can't draw the engine's scenes."
 features = ["player.ios"]
 fixes = []
 introduces_issues = []

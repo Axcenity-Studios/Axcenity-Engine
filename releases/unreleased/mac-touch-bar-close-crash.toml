@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "editor"
+title = "The editor no longer crashes on macOS when a window closes"
+details = "On macOS, closing the editor, a floating panel or a Play window could abort the editor with an NSRangeException about a Touch Bar observer. The screen reader support eframe uses now leaves the window alone when macOS is still watching it."
+features = []
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

@@ -244,8 +244,8 @@ fn clear_weather_draws_the_same_frame_and_weather_adds_no_cost() {
     let mut renderer = TextureRenderer::new(&device, &queue, SIZE, SIZE);
     without_screen_reflections(&mut renderer);
     let mut list = block_on_floor();
-    renderer.render(&list).unwrap();
-    let clear = renderer.read_pixels();
+    // Each picture once screen-space GI's bounce has settled on it.
+    let clear = settled_pixels(&mut renderer, &list);
     let clear_stats = renderer.stats();
 
     list.weather = Weather {
@@ -260,8 +260,10 @@ fn clear_weather_draws_the_same_frame_and_weather_adds_no_cost() {
     assert_eq!(stats.target_bytes, clear_stats.target_bytes);
 
     list.weather = Weather::default();
-    renderer.render(&list).unwrap();
-    assert!(renderer.read_pixels() == clear, "dry again, as before");
+    assert!(
+        settled_pixels(&mut renderer, &list) == clear,
+        "dry again, as before"
+    );
 }
 
 #[test]
@@ -558,8 +560,23 @@ fn the_far_field_shelters_what_the_near_field_doesnt_reach() {
 /// averaged over the middle rows.
 const WETNESS: f32 = 0.6;
 fn rain_over_far_hollows(renderer: &mut TextureRenderer, near_hollows: f32) -> Vec<f32> {
+    rain_over_far_hollows_from(renderer, near_hollows, 30.0)
+}
+
+/// [`rain_over_far_hollows`] from `height` units up, the same 16 units
+/// across.
+fn rain_over_far_hollows_from(
+    renderer: &mut TextureRenderer,
+    near_hollows: f32,
+    height: f32,
+) -> Vec<f32> {
     // Hollows are the ground's: terrain's.
     let mut list = terrain_ground_with(|_| [-1.0e9, 0.0, 0.0, 0.0]);
+    list.camera = Camera {
+        position: Vec3::new(0.0, height, 0.01),
+        look_at: Vec3::ZERO,
+        fov_y_degrees: (2.0 * (8.0 / height).atan()).to_degrees(),
+    };
     list.weather = Weather {
         wetness: WETNESS,
         ..Weather::default()
@@ -567,10 +584,12 @@ fn rain_over_far_hollows(renderer: &mut TextureRenderer, near_hollows: f32) -> V
     // The hollow's steps (0 to 63 of the deepest) in a cell's w, over 256.
     let deep = 63.0 * 256.0;
     let size = 16u32;
-    let far_size = 64u32;
+    // Wide enough that the middle is past where the hollows hand over to
+    // noise patches toward its edge.
+    let far_size = 128u32;
     let far_cells = (0..far_size * far_size)
         .map(|i| {
-            let x = -64.0 + ((i % far_size) as f32 + 0.5) * 2.0;
+            let x = -128.0 + ((i % far_size) as f32 + 0.5) * 2.0;
             [-1.0e9, 0.0, 0.0, if x < 0.0 { deep } else { 0.0 }]
         })
         .collect();
@@ -581,7 +600,7 @@ fn rain_over_far_hollows(renderer: &mut TextureRenderer, near_hollows: f32) -> V
         cells: vec![[-1.0e9, 0.0, 0.0, near_hollows * 256.0]; (size * size) as usize],
         prints: None,
         far: Some(crate::WeatherFar {
-            origin: [-64.0, -64.0],
+            origin: [-128.0, -128.0],
             cell_size: 2.0,
             size: far_size,
             cells: std::sync::Arc::new(far_cells),
@@ -648,6 +667,39 @@ fn rain_water_stands_in_the_same_hollows_wherever_the_camera_is() {
     );
 }
 
+/// Paul, 2026-12-25: "the edge is further back its barely noticeable now
+/// but at certain angles it can be noticed if the camera is zoomed out".
+/// Puddles and gathered water faded out between 80 and 150 units from the
+/// camera, so from high up they ended in a ring round it, and a zoomed-out
+/// camera saw none. Now they stand as far as the wet film shines, only
+/// their edges softer far off: from 260 units up the hollows still hold
+/// water and the ground beside them doesn't.
+#[test]
+fn rain_puddles_stand_however_far_off_the_camera_is() {
+    let Some((device, queue)) = test_device() else {
+        eprintln!("skipped: no graphics adapter on this machine");
+        return;
+    };
+    let mut renderer = TextureRenderer::new(&device, &queue, SIZE, SIZE);
+    without_screen_reflections(&mut renderer);
+    let side = |columns: &[f32], range: std::ops::Range<usize>| {
+        range.clone().map(|x| columns[x]).sum::<f32>() / range.len() as f32
+    };
+    let near = rain_over_far_hollows_from(&mut renderer, 0.0, 30.0);
+    let far = rain_over_far_hollows_from(&mut renderer, 0.0, 260.0);
+    let (near_west, near_east) = (side(&near, 2..20), side(&near, 44..62));
+    let (far_west, far_east) = (side(&far, 2..20), side(&far, 44..62));
+    assert!(
+        (near_west - near_east).abs() > 8.0,
+        "close up, the hollows hold water: west {near_west}, east {near_east}"
+    );
+    assert!(
+        (far_west - far_east).abs() > 0.5 * (near_west - near_east).abs(),
+        "from high up they still do: west {far_west}, east {far_east} \
+         (close up {near_west}, {near_east})"
+    );
+}
+
 /// A dark floor seen straight down, 16 units across, under snow, with a
 /// weather field whose cells west of x = 0 are under a whole canopy (the
 /// field's channel 1 at `CANOPY_CODE`) and east of it open.
@@ -685,7 +737,11 @@ fn floor_half_under_a_crown_with(
     list.weather = Weather {
         wetness: 0.0,
         snow,
-        snow_thickness: 0.3,
+        // A thin layer, which lies on a part in patches as on the ground:
+        // a deeper one lifts the part's top as a slab, which is snow all
+        // over, thinner where the share is less (`snow_cap_cover`, since
+        // 2026-12-14), so a 0.3 layer covered all of it under the crown.
+        snow_thickness: 0.1,
         snow_shares,
         ..Weather::default()
     };
@@ -705,8 +761,7 @@ fn floor_half_under_a_crown_with(
         far: None,
         shelter: None,
     }));
-    renderer.render(&list).unwrap();
-    renderer.read_pixels()
+    settled_pixels(renderer, &list)
 }
 
 #[test]
@@ -819,6 +874,7 @@ fn terrain_ground_with(cell: impl Fn(f32) -> [f32; 4]) -> DrawList {
         grid_cell: [100.0, 100.0],
         on_mesh: false,
         aging: Vec::new(),
+        shore: None,
     });
     let mut list = list_of(vec![DrawItem {
         shape: Shape::Mesh(std::sync::Arc::new(super::Ground)),
@@ -851,9 +907,12 @@ fn terrain_ground_with(cell: impl Fn(f32) -> [f32; 4]) -> DrawList {
         .map(|i| cell((i % size) as f32 - 32.0 + 0.5))
         .collect();
     // The far field holds the same, as the scene's does: the ground's
-    // water stands in its hollows alone (`weather_hollows`).
-    let far_cells = (0..size * size)
-        .map(|i| cell(((i % size) as f32 + 0.5) * 2.0 - 64.0))
+    // water stands in its hollows alone (`weather_hollows`). It reaches
+    // far enough that the middle is past where they hand over to noise
+    // patches toward its edge (`HOLLOW_HANDOVER`).
+    let far_size = 128u32;
+    let far_cells = (0..far_size * far_size)
+        .map(|i| cell(((i % far_size) as f32 + 0.5) * 2.0 - 128.0))
         .collect();
     list.weather_field = Some(std::sync::Arc::new(crate::WeatherField {
         origin: [-32.0, -32.0],
@@ -862,9 +921,9 @@ fn terrain_ground_with(cell: impl Fn(f32) -> [f32; 4]) -> DrawList {
         cells,
         prints: None,
         far: Some(crate::WeatherFar {
-            origin: [-64.0, -64.0],
+            origin: [-128.0, -128.0],
             cell_size: 2.0,
-            size,
+            size: far_size,
             cells: std::sync::Arc::new(far_cells),
             key: 2,
             version: 1,
@@ -1216,7 +1275,7 @@ fn rain_runs_down_a_trunk_under_its_crown() {
         }))
     };
     let mut list = block_on_floor();
-    let mut wall = |list: &DrawList| brightness(pixel_at(&mut renderer, list, WALL));
+    let mut wall = |list: &DrawList| brightness(settled_pixel_at(&mut renderer, list, WALL));
     list.weather_field = field(0.0);
     let dry = wall(&list);
     list.weather = Weather {
@@ -1290,10 +1349,10 @@ fn falling_rain_rings_the_water_and_wet_surfaces_are_still_without_it() {
     let mut renderer = TextureRenderer::new(&device, &queue, SIZE, SIZE);
     without_screen_reflections(&mut renderer);
     let mut list = block_on_floor();
+    // Each frame once screen-space GI's bounce has settled on it.
     let mut frame_at = |list: &mut DrawList, time: f32| {
         list.time = time;
-        renderer.render(list).unwrap();
-        renderer.read_pixels()
+        settled_pixels(&mut renderer, list)
     };
     // Wet after the rain: nothing on it moves.
     list.weather = Weather {
@@ -1944,10 +2003,14 @@ fn snow_lifts_nothing_under_shelter_and_draws_no_skirt_in_clear_weather() {
     renderer.render(&list).unwrap();
     assert_eq!(renderer.stats().triangles, clear_triangles);
 
-    // A roof over everything at y 30: the block's top is under it.
-    let size = 8;
+    // A roof over everything at y 30: the block's top is under it. The
+    // field is 16 cells across so the block is more than 6 cells in from
+    // its edge, where the near field fades into the far one (open here, as
+    // there is none). Until 2026-12-25 it was 8 across, all of it that
+    // edge: the block stood 45% in the open and took a slab.
+    let size = 16;
     list.weather_field = Some(std::sync::Arc::new(crate::WeatherField {
-        origin: [-40.0, -40.0],
+        origin: [-80.0, -80.0],
         cell_size: 10.0,
         size,
         cells: vec![[30.0, 0.0, 0.0, 0.0]; (size * size) as usize],
@@ -2220,10 +2283,17 @@ fn where_weather_boxes_overlap_the_later_one_wins() {
 
     let (bare, snowy) = (box_over_the_block(0.0, 0.0), box_over_the_block(1.0, 1.0));
     list.weather_boxes = vec![bare, snowy];
-    assert_eq!(
-        pixel_at(&mut renderer, &list, TOP),
-        snowy_top,
-        "the later box's snow lies, as in the open"
+    // Within a rounding step: the box sets a whole share of snow, while the
+    // open's share is worked out from the sky (`weather_open_shares`), so
+    // it can land a hair off 1 (as in
+    // `the_frame_takes_the_nearest_weather_boxes_in_order_and_none_in_clear_weather`).
+    let boxed_top = pixel_at(&mut renderer, &list, TOP);
+    assert!(
+        boxed_top
+            .iter()
+            .zip(snowy_top)
+            .all(|(&got, want)| got.abs_diff(want) <= 1),
+        "the later box's snow lies, as in the open: {boxed_top:?} against {snowy_top:?}"
     );
     list.weather_boxes = vec![snowy, bare];
     assert_eq!(
@@ -3208,11 +3278,15 @@ fn water_gathers_in_a_surfaces_cracks_first_and_they_shine_where_the_rest_has_a_
     };
     let (left, right) = (Vec3::new(-6.0, 0.0, 2.0), Vec3::new(6.0, 0.0, 2.0));
     let mut seen = Vec::new();
-    for wetness in [0.0, 0.5] {
+    // Soaked: the floor is rough (0.85), and a rough, porous surface
+    // soaks the water up and gathers it only in its deepest cracks, and
+    // only once soaked (`WET_GATHER_SPREAD`, since 2026-12-25). At half
+    // wetness its crack held none.
+    for wetness in [0.0, 1.0] {
         let list = floor_with_a_crack(wetness);
         seen.push([
-            linear(pixel_at(&mut renderer, &list, left)),
-            linear(pixel_at(&mut renderer, &list, right)),
+            linear(settled_pixel_at(&mut renderer, &list, left)),
+            linear(settled_pixel_at(&mut renderer, &list, right)),
         ]);
     }
     let [dry, wet] = [seen[0], seen[1]];
@@ -3400,6 +3474,7 @@ fn split_terrain_is_pressed_into_the_prints_shape() {
             grid_cell: [8.0, 8.0],
             on_mesh: false,
             aging: Vec::new(),
+            shore: None,
         });
         DrawItem {
             shape: Shape::Mesh(Arc::new(FineGround::new(

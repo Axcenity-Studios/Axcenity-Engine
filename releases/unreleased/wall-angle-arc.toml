@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "editor"
+title = "Drawing a wall shows its angle at the corner"
+details = "While you draw walls or railings on a floor plan, the angle to the wall before is drawn at the corner as an arc on the floor with its degrees beside it, and a small square mark when the corner is exactly 90°. A first wall shows its angle from the plan's X axis. The label on the line now shows only its length."
+features = ["editor.floor-plans"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

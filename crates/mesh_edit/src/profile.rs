@@ -231,6 +231,7 @@ fn path(points: &[PathPoint]) -> Vec<DVec2> {
             mode: p.mode,
             in_tangent: on_plane(p.in_tangent),
             out_tangent: on_plane(p.out_tangent),
+            straight: false,
         })
         .collect();
     let mut out = Vec::new();
@@ -492,6 +493,25 @@ fn crosses(points: &[DVec2]) -> bool {
         }
     }
     false
+}
+
+/// Triangles covering the solid regions `outlines` make (an outline
+/// inside an odd number of others is a hole, as [`arrange`] says): the
+/// points, and each triangle's corners as indices into them. For drawing
+/// a flat shape filled.
+pub fn filled(outlines: Vec<Vec<DVec2>>) -> (Vec<DVec2>, Vec<[u32; 3]>) {
+    let mut points = Vec::new();
+    let mut loops = Vec::new();
+    for outline in arrange(outlines) {
+        let first = points.len() as u32;
+        loops.push((first..first + outline.len() as u32).collect());
+        points.extend(outline);
+    }
+    if points.is_empty() {
+        return (points, Vec::new());
+    }
+    let triangles = crate::fill::fill(&points, loops);
+    (points, triangles)
 }
 
 /// True when `point` is inside the closed outline `points`.

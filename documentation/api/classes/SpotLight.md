@@ -46,6 +46,22 @@ SpotLight.Lumens: number
 
 How much light it gives off in lumens (counted as the point light its cone is cut from, so a narrower cone is no brighter), used in place of Brightness when Lighting's LightUnits is Physical. A 60 watt bulb is about 800.
 
+#### Temperature
+
+```luau
+SpotLight.Temperature: number
+```
+
+Its color temperature in kelvin, tinting Color: 6500 (the default) is white, lower is warmer (a household bulb is about 2700, a candle 1900), higher is cooler (a clear sky is over 10000). Kept from 1000 to 20000.
+
+#### SitsOnPart
+
+```luau
+SpotLight.SitsOnPart: boolean
+```
+
+Inside a part: true (the default), it shines from just above the part; false, from its own Position and Orientation, an offset on the part as an Attachment's, so it keeps its place there and moves with the part. Unused when it isn't in a part.
+
 #### Range
 
 ```luau
@@ -61,6 +77,14 @@ SpotLight.Angle: number
 ```
 
 The full width of the cone, in degrees.
+
+#### ConeSoftness
+
+```luau
+SpotLight.ConeSoftness: number
+```
+
+How much of the cone, from its edge in, fades out: 0 is a hard edge, 1 fades all the way from the middle. 0.2 (the default) fades the outer fifth. The editor's inner cone handle shows where the fade starts.
 
 #### Direction
 

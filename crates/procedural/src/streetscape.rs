@@ -104,6 +104,10 @@ pub(crate) const PIT_DEPTH: f64 = 0.215;
 /// ramps are drawn with (the editor writes it into a project when a road
 /// first uses it; without it they're the built-in Concrete).
 pub const SIDEWALK_MATERIAL: &str = "assets/materials/SidewalkConcrete.material.json";
+/// The curb's formed, floated concrete (`assets/roads/textures/curb.py`):
+/// smoother and denser than the sidewalk's broomed slabs, its float's
+/// strokes along the curb. Written into a project as the sidewalk's is.
+pub const CURB_MATERIAL: &str = "assets/materials/CurbConcrete.material.json";
 /// The brick pavers' material file, for a planting strip of Pavers (the
 /// same way; without it they're the built-in Brick).
 pub const PAVER_MATERIAL: &str = "assets/materials/BrickPavers.material.json";

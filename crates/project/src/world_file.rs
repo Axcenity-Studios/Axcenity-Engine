@@ -619,12 +619,28 @@ fn attribute_json(value: &Value) -> String {
 /// it had. A PlanRoof saved before `GutterLayout` keeps a gutter on every
 /// eave with downspouts at both ends (`AtEveryEnd`), where a new roof gets
 /// the sparser Automatic.
-const OLDER_FILES_KEEP: &[(ClassName, &str, &str, &str)] = &[(
-    ClassName::PlanRoof,
-    "GutterLayout",
-    "PlanRoofGutterLayout",
-    "AtEveryEnd",
-)];
+/// A PlanOpening saved before heads and sills keeps no head and its
+/// wooden ledge, where a new one goes by its wall (Auto).
+const OLDER_FILES_KEEP: &[(ClassName, &str, &str, &str)] = &[
+    (
+        ClassName::PlanRoof,
+        "GutterLayout",
+        "PlanRoofGutterLayout",
+        "AtEveryEnd",
+    ),
+    (
+        ClassName::PlanOpening,
+        "HeadStyle",
+        "PlanOpeningHead",
+        "None",
+    ),
+    (
+        ClassName::PlanOpening,
+        "SillStyle",
+        "PlanOpeningSill",
+        "Ledge",
+    ),
+];
 
 /// Sets [`OLDER_FILES_KEEP`]'s values on `id` where `properties` (as its
 /// file has them) leave them out.
@@ -659,6 +675,9 @@ fn apply_properties(
     for (property, json) in material.into_iter().chain(others) {
         let instance = world.get(id).expect("caller passes a live Instance");
         let path = world.full_name(id).expect("caller passes a live Instance");
+        // A name only older files use (`renames::SAVED_MEMBERS`).
+        let property = &axcenity_core::renames::saved_member(instance.class(), property)
+            .map_or_else(|| property.clone(), str::to_owned);
         let Some(current) = instance.property(property) else {
             return Err(WorldError::UnknownProperty {
                 path,

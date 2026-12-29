@@ -116,7 +116,7 @@ pub fn sweep_model(world: &World, sweep: InstanceId) -> Result<Model, String> {
     let instance = world.get(sweep).ok_or("it's gone")?;
     let sketch = sketch_of(world, sweep).ok_or("it isn't in a Sketch")?;
     let (path, closed) = sweep_path(world, sweep).ok_or("it has no Spline to follow")?;
-    let outlines: Vec<Vec<DVec2>> = super::outlines(world, sketch)
+    let outlines: Vec<Vec<DVec2>> = super::feature_outlines(world, sketch, sweep)
         .into_iter()
         .map(|(_, o)| o)
         .filter(|o| o.len() >= 3)

@@ -29,6 +29,7 @@ fn patchiness(device: &wgpu::Device, queue: &wgpu::Queue, macro_variation: f32) 
         grid_cell: [400.0, 400.0],
         on_mesh: false,
         aging: Vec::new(),
+        shore: None,
     });
     let key = 4100 + (macro_variation * 10.0) as u64 * 2;
     let mut list = list_of(vec![DrawItem {
@@ -150,6 +151,8 @@ fn stochastic_anti_tiling_breaks_periodic_grid_repeats() {
                 roughness: 1.0,
                 anti_tiling,
                 macro_variation: 0.0,
+                shore_wetness: 0.0,
+                submerged_color: [1.0; 3],
                 ..terrain::tests::layer()
             }],
             view: crate::TerrainView::Shaded,
@@ -158,6 +161,7 @@ fn stochastic_anti_tiling_breaks_periodic_grid_repeats() {
             grid_cell: [400.0, 400.0],
             on_mesh: false,
             aging: Vec::new(),
+            shore: None,
         });
         let mut list = list_of(vec![DrawItem {
             lod_bias: 1.0,
@@ -228,6 +232,7 @@ fn field_colour(
         grid_cell: [400.0, 400.0],
         on_mesh: false,
         aging: Vec::new(),
+        shore: None,
     });
     let mut list = list_of(vec![DrawItem {
         lod_bias: 1.0,

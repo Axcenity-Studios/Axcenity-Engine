@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "animation"
+title = "Lips that stand out from the skin"
+details = "The light photographed skins painted the lips a pale pink close to the skin round them, so in a smile the upper lip faded into the face. The lips of the ten light skins are now a deeper rose, closer to real faces; the darker skins, whose lips aren't redder than their skin, are unchanged."
+features = ["gameplay.humanoid"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

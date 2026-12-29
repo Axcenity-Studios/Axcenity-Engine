@@ -320,7 +320,7 @@ fn a_spline_point_drags_onto_the_surface_under_the_mouse_and_alt_drag_adds_one()
         other => panic!("not moved: {other:?}"),
     }
     assert!(taken);
-    let (_, _, released) = spline_frame(
+    let (action, _, released) = spline_frame(
         &ctx,
         &mut viewport,
         &world,
@@ -329,6 +329,11 @@ fn a_spline_point_drags_onto_the_surface_under_the_mouse_and_alt_drag_adds_one()
         none,
     );
     assert!(released, "letting go ends the drag's undo step");
+    assert_eq!(
+        action,
+        Some(SplineAction::Moved(points[1])),
+        "and says it moved"
+    );
 
     // Alt-dragging the first point adds one after it where it's let go.
     let alt = egui::Modifiers::ALT;
@@ -711,13 +716,39 @@ fn box_frame(
     events: Vec<egui::Event>,
     modifiers: egui::Modifiers,
 ) -> (bool, Option<BoxSelected>) {
+    box_frame_with(ctx, viewport, world, events, modifiers, None)
+}
+
+/// [`box_frame`] with the Select tool's plain drag allowed: `empty` says
+/// whether a drag starting this frame began on empty space.
+fn box_frame_with(
+    ctx: &egui::Context,
+    viewport: &mut Viewport,
+    world: &World,
+    events: Vec<egui::Event>,
+    modifiers: egui::Modifiers,
+    plain: Option<bool>,
+) -> (bool, Option<BoxSelected>) {
+    box_frame_focused(ctx, viewport, world, events, modifiers, plain, true)
+}
+
+/// [`box_frame_with`], with the editor's window focused or not.
+fn box_frame_focused(
+    ctx: &egui::Context,
+    viewport: &mut Viewport,
+    world: &World,
+    events: Vec<egui::Event>,
+    modifiers: egui::Modifiers,
+    plain: Option<bool>,
+    focused: bool,
+) -> (bool, Option<BoxSelected>) {
     let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1280.0, 720.0));
     let mut events = events;
     events.insert(0, egui::Event::ModifiersChanged(modifiers));
     let input = egui::RawInput {
         screen_rect: Some(rect),
         events,
-        focused: true,
+        focused,
         ..Default::default()
     };
     let mut result = None;
@@ -728,7 +759,15 @@ fn box_frame(
                 let response = ui.allocate_rect(rect, egui::Sense::click_and_drag());
                 viewport.handle_input(ui, &response, rect.height(), false, false);
                 let screen = viewport.editing_screen(rect);
-                result = Some(viewport.box_select_input(ui, &response, &screen, world, &[]));
+                result = Some(viewport.box_select_input(
+                    ui,
+                    &response,
+                    &screen,
+                    world,
+                    OverlayToggles::default(),
+                    plain.is_some(),
+                    plain == Some(true) && response.drag_started(),
+                ));
             });
     });
     result.expect("drawn")
@@ -817,7 +856,7 @@ fn a_ctrl_alt_drag_box_selects_the_parts_it_reaches_instead_of_orbiting() {
         boxed,
         Some(BoxSelected {
             ids: vec![part],
-            add: false
+            mode: BoxMode::Replace,
         })
     );
     assert!(viewport.box_drag.is_none());
@@ -830,7 +869,7 @@ fn a_ctrl_alt_drag_box_selects_the_parts_it_reaches_instead_of_orbiting() {
 
     // With Shift too, it adds.
     let (_, boxed) = drag(&ctx, &mut viewport, &world, ctrl_alt_shift, end);
-    assert!(boxed.is_some_and(|boxed| boxed.add && boxed.ids == vec![part]));
+    assert!(boxed.is_some_and(|boxed| boxed.mode == BoxMode::Add && boxed.ids == vec![part]));
 
     // A click without a drag selects nothing.
     let (_, boxed) = drag(
@@ -894,4 +933,167 @@ fn a_ctrl_alt_drag_box_selects_the_parts_it_reaches_instead_of_orbiting() {
         egui::Modifiers::ALT,
     );
     assert!(!taken && viewport.box_drag.is_none());
+}
+
+/// Paul (2026-12-25): a box should be easy to find. With the Select tool a
+/// plain drag that starts on empty space draws one, Shift adds and Ctrl
+/// takes away (as Shift and Ctrl clicks do); one that starts on something
+/// is left to drag it, unless Box Select is on. What it would pick lights
+/// up while it's dragged.
+#[test]
+fn a_plain_drag_from_empty_space_with_the_select_tool_draws_a_box() {
+    use egui::PointerButton::Primary;
+    let (world, part, middle) = part_in_the_middle();
+    let start = middle - egui::vec2(60.0, 60.0);
+    let end = middle + egui::vec2(60.0, 60.0);
+    // `on_empty`: the drag starts on empty space.
+    let drag = |ctx: &egui::Context, viewport: &mut Viewport, mods, on_empty: bool| {
+        let frame = |viewport: &mut Viewport, events| {
+            box_frame_with(ctx, viewport, &world, events, mods, Some(on_empty))
+        };
+        frame(viewport, vec![egui::Event::PointerMoved(start)]);
+        frame(viewport, vec![with(Primary, start, true, mods)]);
+        let mut lit = Vec::new();
+        for step in [0.3, 0.7, 1.0] {
+            let at = start + (end - start) * step;
+            frame(viewport, vec![egui::Event::PointerMoved(at)]);
+            if let Some(preview) = &viewport.box_preview {
+                lit = preview.picked.iter().map(|(id, _)| *id).collect();
+            }
+        }
+        let (_, boxed) = frame(viewport, vec![with(Primary, end, false, mods)]);
+        (boxed, lit)
+    };
+    let ctx = egui::Context::default();
+    let mut viewport = Viewport::new();
+    let none = egui::Modifiers::NONE;
+
+    let (boxed, lit) = drag(&ctx, &mut viewport, none, true);
+    assert_eq!(lit, vec![part], "lit up before it's let go");
+    assert_eq!(
+        boxed,
+        Some(BoxSelected {
+            ids: vec![part],
+            mode: BoxMode::Replace,
+        })
+    );
+    let (boxed, _) = drag(&ctx, &mut viewport, egui::Modifiers::SHIFT, true);
+    assert_eq!(boxed.map(|boxed| boxed.mode), Some(BoxMode::Add));
+    let (boxed, _) = drag(&ctx, &mut viewport, egui::Modifiers::COMMAND, true);
+    assert_eq!(boxed.map(|boxed| boxed.mode), Some(BoxMode::Remove));
+
+    // Starting on something drags it instead...
+    let (boxed, _) = drag(&ctx, &mut viewport, none, false);
+    assert_eq!(boxed, None);
+    // ...unless Box Select is on.
+    viewport.box_mode = true;
+    let (boxed, _) = drag(&ctx, &mut viewport, none, false);
+    assert!(boxed.is_some_and(|boxed| boxed.ids == vec![part]));
+    assert!(viewport.box_preview.is_none(), "nothing lit once let go");
+}
+
+/// Paul (2026-12-29): the first right-click after a project loaded started
+/// a box, which stayed until a left click. egui still thought the left
+/// button was down: its let-go was lost while another window (the folder
+/// picker, or the loading) had the focus, and a right-drag that starts
+/// while the left button "is down" is a drag by the left button to egui.
+/// Only a left press the view saw starts a box, a right or middle press
+/// ends one, and so do losing the focus and Escape.
+#[test]
+fn a_right_drag_never_draws_a_box_even_when_the_left_button_seems_stuck_down() {
+    use egui::PointerButton::{Primary, Secondary};
+    let (world, _, middle) = part_in_the_middle();
+    let start = middle - egui::vec2(200.0, 200.0);
+    let moved = |dx: f32| egui::Event::PointerMoved(start + egui::vec2(dx, dx));
+    let none = egui::Modifiers::NONE;
+    for box_mode in [false, true] {
+        let ctx = egui::Context::default();
+        let mut viewport = Viewport::new();
+        viewport.box_mode = box_mode;
+        let frames = [
+            (vec![moved(0.0)], true),
+            // The left press that opened the project; its let-go is lost.
+            (vec![button(Primary, start, true)], true),
+            (vec![egui::Event::WindowFocused(false)], false),
+            (vec![egui::Event::WindowFocused(true)], true),
+            // The first right-drag after it.
+            (vec![button(Secondary, start, true)], true),
+            (vec![moved(20.0)], true),
+            (vec![moved(60.0)], true),
+            (vec![moved(120.0)], true),
+            (
+                vec![button(Secondary, start + egui::vec2(120.0, 120.0), false)],
+                true,
+            ),
+            (vec![moved(140.0)], true),
+        ];
+        for (events, focused) in frames {
+            let (taken, boxed) = box_frame_focused(
+                &ctx,
+                &mut viewport,
+                &world,
+                events,
+                none,
+                Some(true),
+                focused,
+            );
+            assert!(!taken && boxed.is_none(), "a right-drag drew a box");
+            assert!(viewport.box_drag.is_none() && viewport.box_preview.is_none());
+        }
+        assert!(
+            ctx.input(|input| input.pointer.primary_down()),
+            "egui still thinks the left button is down"
+        );
+    }
+}
+
+/// A box under way ends, selecting nothing, when the right or middle
+/// button goes down, the window loses the focus, or Escape is pressed.
+#[test]
+fn a_box_ends_on_escape_another_button_or_losing_the_focus() {
+    use egui::PointerButton::{Middle, Primary, Secondary};
+    let (world, _, middle) = part_in_the_middle();
+    let start = middle - egui::vec2(60.0, 60.0);
+    let none = egui::Modifiers::NONE;
+    let ends: [(Vec<egui::Event>, bool); 4] = [
+        (vec![key(egui::Key::Escape)], true),
+        (vec![button(Secondary, middle, true)], true),
+        (vec![button(Middle, middle, true)], true),
+        (vec![egui::Event::WindowFocused(false)], false),
+    ];
+    for (end, focused) in ends {
+        let ctx = egui::Context::default();
+        let mut viewport = Viewport::new();
+        let frame = |viewport: &mut Viewport, events, focused| {
+            box_frame_focused(&ctx, viewport, &world, events, none, Some(true), focused)
+        };
+        frame(&mut viewport, vec![egui::Event::PointerMoved(start)], true);
+        frame(&mut viewport, vec![button(Primary, start, true)], true);
+        for step in [20.0, 60.0, 120.0] {
+            let at = start + egui::vec2(step, step);
+            frame(&mut viewport, vec![egui::Event::PointerMoved(at)], true);
+        }
+        assert!(
+            viewport.box_drag.is_some(),
+            "a plain drag from empty space boxes"
+        );
+        let (_, boxed) = frame(&mut viewport, end.clone(), focused);
+        assert!(boxed.is_none(), "{end:?} selected something");
+        assert!(viewport.box_drag.is_none(), "{end:?} left the box");
+        assert!(viewport.box_preview.is_none());
+        // Letting go afterwards selects nothing either.
+        let let_go = start + egui::vec2(120.0, 120.0);
+        let (_, boxed) = frame(&mut viewport, vec![button(Primary, let_go, false)], true);
+        assert!(boxed.is_none());
+    }
+}
+
+fn key(key: egui::Key) -> egui::Event {
+    egui::Event::Key {
+        key,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers: egui::Modifiers::NONE,
+    }
 }

@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "renderer"
+title = "The afro hairstyle has no grid of dark seams"
+details = "The afro hairstyle showed a grid of dark seams over the forehead, one for each of its curl tiles. Its tiles now take the head's smooth shading, so the grid is gone from most of it."
+features = []
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

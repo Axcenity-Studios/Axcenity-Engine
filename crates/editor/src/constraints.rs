@@ -317,6 +317,39 @@ pub fn new_mover(
     ids
 }
 
+/// Where a drag box picks the constraint `id` by, as it has no body of its
+/// own: a joint by the middle of its two Attachments, a mover by its
+/// Attachment0, and a GearConstraint by the middle of the joints it
+/// couples. `None` for anything else, or one with nowhere to stand yet.
+pub fn marker_point(world: &World, id: InstanceId) -> Option<Vec3> {
+    let instance = world.get(id)?;
+    let linked = |name| match instance.property(name) {
+        Some(Value::Instance(Some(linked))) => Some(*linked),
+        _ => None,
+    };
+    let attachment = |name| world_pose(world, linked(name)?).map(|(at, _)| at);
+    let middle = |a: Option<Vec3>, b: Option<Vec3>| match (a, b) {
+        (Some(a), Some(b)) => Some((a + b) / 2.0),
+        (a, b) => a.or(b),
+    };
+    match instance.class() {
+        class if class.is_joint() => middle(attachment("Attachment0"), attachment("Attachment1")),
+        class if class.is_mover() => attachment("Attachment0"),
+        ClassName::GearConstraint => {
+            // Only joints, so a gear never stands on another gear.
+            let joint = |name| {
+                let joint = linked(name)?;
+                world
+                    .get(joint)
+                    .is_some_and(|joint| joint.class().is_joint())
+                    .then(|| marker_point(world, joint))?
+            };
+            middle(joint("Joint0"), joint("Joint1"))
+        }
+        _ => None,
+    }
+}
+
 /// Draws the selected Attachments, and with `overlay` on (View >
 /// Overlays > Constraints) every Attachment and a line for each weld
 /// between the middles of its parts, dimmed when it's disabled.
@@ -382,6 +415,9 @@ pub fn paint(
             }
             class if class.is_mover() && (overlay || selection.contains(&id)) => {
                 paint_mover(painter, screen, world, instance);
+            }
+            ClassName::GearConstraint if overlay || selection.contains(&id) => {
+                paint_gear(painter, screen, world, id);
             }
             _ => {}
         }
@@ -473,6 +509,33 @@ fn paint_attachment(
     };
     painter.circle_filled(center, RING_POINTS, egui::Color32::from_black_alpha(140));
     painter.circle_stroke(center, RING_POINTS, egui::Stroke::new(2.0_f32, color));
+}
+
+/// A GearConstraint: a line between the joints it couples, and a ring at
+/// its middle where a box picks it ([`marker_point`]).
+fn paint_gear(painter: &egui::Painter, screen: &Screen, world: &World, id: InstanceId) {
+    let Some(gear) = world.get(id) else {
+        return;
+    };
+    let joint = |name| match gear.property(name) {
+        Some(Value::Instance(Some(joint))) => marker_point(world, *joint),
+        _ => None,
+    };
+    let color = if gear.property("Enabled") == Some(&Value::Bool(false)) {
+        DISABLED_WELD_COLOR
+    } else {
+        JOINT_COLOR
+    };
+    let stroke = egui::Stroke::new(2.0_f32, color);
+    if let (Some(a), Some(b)) = (joint("Joint0"), joint("Joint1"))
+        && let Some(line) = screen.line(a, b)
+    {
+        painter.line_segment(line, stroke);
+    }
+    if let Some(at) = marker_point(world, id).and_then(|at| screen.point(at)) {
+        painter.circle_filled(at, RING_POINTS, egui::Color32::from_black_alpha(140));
+        painter.circle_stroke(at, RING_POINTS, stroke);
+    }
 }
 
 /// A joint: a line between its attachments (a zigzag for a spring), its

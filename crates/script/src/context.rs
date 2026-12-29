@@ -887,6 +887,12 @@ impl Context {
         crate::shield::take_requests(&self.lua)
     }
 
+    /// Queues `request` for the host's Shield as a `ShieldService` call
+    /// would (for game systems).
+    pub fn ask_shield(&self, request: crate::shield::ShieldRequest) {
+        crate::shield::push(&self.lua, request);
+    }
+
     /// Whether a Script on this side asked for `ShieldService`.
     pub fn uses_shield(&self) -> bool {
         crate::shield::used(&self.lua)

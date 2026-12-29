@@ -353,3 +353,59 @@ fn the_fingers_close_round_the_tool_before_the_arm_comes_up_and_the_blend_eases(
         "the body's own hand again: {gone:?}"
     );
 }
+
+/// Plays the example's walk as a track over the idle of the character
+/// whose Body is `body`, with `lower_body` (`LowerBodyWeight`).
+fn walk_over(world: &mut World, body: InstanceId, lower_body: f64) {
+    let animator = world.find_first_child(body, "Animator").unwrap();
+    let animation = child(world, ClassName::Animation, "Walk", animator);
+    world
+        .set_property(
+            animation,
+            "Clip",
+            Value::String("assets/animations/Walking/Walking.anim.json".into()),
+        )
+        .unwrap();
+    let track = world.load_animation(animator, animation).unwrap();
+    let order = world.animator_mut(animator).unwrap().start_order();
+    let state = world.animation_track_mut(track).unwrap();
+    state.playing = true;
+    state.time = 0.3;
+    state.weight = 1.0;
+    state.target_weight = 1.0;
+    state.order = order;
+    state.lower_body = lower_body;
+}
+
+#[test]
+fn a_tracks_lower_body_weight_leaves_the_legs_to_what_plays_under_it() {
+    let assets = assets();
+    let rig = rig_of(&assets);
+    let mut world = World::new();
+    // Three idle characters 10 units apart: one alone, one with the walk
+    // over the whole body, one with it over the upper body only.
+    let (plain, _) = character(&mut world, 0.0);
+    let (whole, _) = character(&mut world, 10.0);
+    let (upper, _) = character(&mut world, 20.0);
+    walk_over(&mut world, whole, 1.0);
+    walk_over(&mut world, upper, 0.0);
+    let mut animators = Animators::new();
+    step(&mut animators, &mut world, &assets, 2);
+    assert!(animators.take_errors().is_empty());
+    let apart = |body: InstanceId, x: f32, name: &str| {
+        let a = bone_at(&world, &animators, &rig, plain, name);
+        let b = bone_at(&world, &animators, &rig, body, name);
+        (b - Vec3::new(x, 0.0, 0.0)).distance(a)
+    };
+    for leg in ["LeftFoot", "RightLowerLeg"] {
+        assert!(apart(whole, 10.0, leg) > 0.05, "the walk moves the {leg}");
+        assert!(
+            apart(upper, 20.0, leg) < 1e-4,
+            "the idle keeps the {leg}: {}",
+            apart(upper, 20.0, leg)
+        );
+    }
+    for arm in ["RightHand", "LeftHand"] {
+        assert!(apart(upper, 20.0, arm) > 0.02, "the walk swings the {arm}");
+    }
+}

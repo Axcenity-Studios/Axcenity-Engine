@@ -545,9 +545,11 @@ pub enum EnumType {
     FractureDamageMode,
     CollisionFidelity,
     ProximityPromptExclusivity,
+    PromptPlacement,
     HumanoidStateType,
     ReverbType,
     RollOffMode,
+    CaptionKind,
     Precipitation,
     Season,
     ClimateBiome,
@@ -560,6 +562,7 @@ pub enum EnumType {
     SketchHoleType,
     SweepJoins,
     MechanismMotion,
+    FighterMoveset,
     GearDirection,
     RevolveAxis,
     SunMode,
@@ -653,9 +656,11 @@ impl EnumType {
         EnumType::FractureDamageMode,
         EnumType::CollisionFidelity,
         EnumType::ProximityPromptExclusivity,
+        EnumType::PromptPlacement,
         EnumType::HumanoidStateType,
         EnumType::ReverbType,
         EnumType::RollOffMode,
+        EnumType::CaptionKind,
         EnumType::Precipitation,
         EnumType::Season,
         EnumType::ClimateBiome,
@@ -668,6 +673,7 @@ impl EnumType {
         EnumType::SketchHoleType,
         EnumType::SweepJoins,
         EnumType::MechanismMotion,
+        EnumType::FighterMoveset,
         EnumType::GearDirection,
         EnumType::RevolveAxis,
         EnumType::SunMode,
@@ -758,9 +764,11 @@ impl EnumType {
             EnumType::FractureDamageMode => "FractureDamageMode",
             EnumType::CollisionFidelity => "CollisionFidelity",
             EnumType::ProximityPromptExclusivity => "ProximityPromptExclusivity",
+            EnumType::PromptPlacement => "PromptPlacement",
             EnumType::HumanoidStateType => "HumanoidStateType",
             EnumType::ReverbType => "ReverbType",
             EnumType::RollOffMode => "RollOffMode",
+            EnumType::CaptionKind => "CaptionKind",
             EnumType::Precipitation => "Precipitation",
             EnumType::Season => "Season",
             EnumType::ClimateBiome => "ClimateBiome",
@@ -773,6 +781,7 @@ impl EnumType {
             EnumType::SketchHoleType => "SketchHoleType",
             EnumType::SweepJoins => "SweepJoins",
             EnumType::MechanismMotion => "MechanismMotion",
+            EnumType::FighterMoveset => "FighterMoveset",
             EnumType::GearDirection => "GearDirection",
             EnumType::RevolveAxis => "RevolveAxis",
             EnumType::SunMode => "SunMode",
@@ -860,6 +869,7 @@ impl EnumType {
             | EnumType::CollisionFidelity
             | EnumType::ReverbType
             | EnumType::RollOffMode
+            | EnumType::CaptionKind
             | EnumType::Precipitation
             | EnumType::Season
             | EnumType::ClimateBiome
@@ -872,6 +882,7 @@ impl EnumType {
             | EnumType::SketchHoleType
             | EnumType::SweepJoins
             | EnumType::MechanismMotion
+            | EnumType::FighterMoveset
             | EnumType::GearDirection
             | EnumType::RevolveAxis
             | EnumType::SunMode
@@ -898,11 +909,10 @@ impl EnumType {
             | EnumType::ParticleEmitterEmitOn
             | EnumType::ParticleFlipbookLayout
             | EnumType::ParticleFlipbookMode
-            | EnumType::ProximityPromptExclusivity => {
-                axcenity_core::schema::enum_items(self.name())
-                    .expect("a property enum is in core::schema")
-                    .to_vec()
-            }
+            | EnumType::ProximityPromptExclusivity
+            | EnumType::PromptPlacement => axcenity_core::schema::enum_items(self.name())
+                .expect("a property enum is in core::schema")
+                .to_vec(),
             // What a Humanoid's character is doing (Phase 46).
             EnumType::HumanoidStateType => crate::system::HUMANOID_STATES.to_vec(),
         }
@@ -1046,9 +1056,11 @@ impl LuaEnumItem {
             | EnumType::FractureDamageMode
             | EnumType::CollisionFidelity
             | EnumType::ProximityPromptExclusivity
+            | EnumType::PromptPlacement
             | EnumType::HumanoidStateType
             | EnumType::ReverbType
             | EnumType::RollOffMode
+            | EnumType::CaptionKind
             | EnumType::Precipitation
             | EnumType::Season
             | EnumType::ClimateBiome
@@ -1061,6 +1073,7 @@ impl LuaEnumItem {
             | EnumType::SketchHoleType
             | EnumType::SweepJoins
             | EnumType::MechanismMotion
+            | EnumType::FighterMoveset
             | EnumType::GearDirection
             | EnumType::RevolveAxis
             | EnumType::SunMode
