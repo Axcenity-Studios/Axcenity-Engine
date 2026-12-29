@@ -1213,13 +1213,25 @@ fn awkward_and_new_jobs() {
         });
         if let Some((_, at)) = new_point {
             let from = walk.screen_of(at);
+            // Far enough for a real bend: about a road's width and more.
             walk.drag(
                 from,
-                from + egui::vec2(0.0, -40.0),
+                from + egui::vec2(0.0, -120.0),
                 egui::Modifiers::NONE,
                 "drag the new point",
             );
         }
+        let status: Vec<String> = walk
+            .app
+            .output
+            .lines()
+            .iter()
+            .rev()
+            .take(2)
+            .map(|line| line.text.clone())
+            .collect();
+        walk.steps
+            .push(serde_json::json!({"said after the drag": status}));
         walk.idle(6);
         walk.shoot("moved");
         let moved = new_point.and_then(|(p, _)| position_of(walk.app, p));
@@ -1235,6 +1247,9 @@ fn awkward_and_new_jobs() {
             "toggle found": toggled,
             "new point before": new_point.map(|(_, at)| at.to_array()),
             "after the drag": moved.map(|v| v.to_array()),
+            "moved metres": new_point
+                .zip(moved)
+                .map(|((_, a), b)| a.distance(b) * 0.35),
             "selected at the end": selected,
         }));
     }
