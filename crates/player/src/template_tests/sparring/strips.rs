@@ -109,6 +109,7 @@ fn state(world: &World, character: InstanceId) -> String {
 /// `target/combat-strips`): `cargo test -p axcenity-player --lib
 /// write_combat_strips -- --ignored`. With `AXCENITY_STRIPS_DRY` set it
 /// draws nothing and prints what each picture would show (no GPU needed).
+/// `AXCENITY_STRIPS_ONLY` (names, by commas) draws only those moves.
 #[test]
 #[ignore = "draws the sample's blows frame by frame; run by hand to look at them"]
 fn write_combat_strips() {
@@ -145,7 +146,15 @@ fn write_combat_strips() {
     }
     let me = character_of(&app.sim.world, player(&app.sim.world, "Player")).unwrap();
     let them = opponent(&app.sim.world).expect("the sparring partner");
+    // `AXCENITY_STRIPS_ONLY=wince` draws only the moves of those names.
+    let only = std::env::var("AXCENITY_STRIPS_ONLY").ok();
     for one in MOVES {
+        if only
+            .as_deref()
+            .is_some_and(|only| !only.split(',').any(|name| name == one.name))
+        {
+            continue;
+        }
         // Both back to full health, facing each other a step apart.
         for character in [me, them] {
             let world = &mut app.sim.world;
@@ -213,12 +222,15 @@ fn write_combat_strips() {
             let line = Vec3::new(b.x - a.x, 0.0, b.z - a.z).normalize_or_zero();
             let side = Vec3::new(line.z, 0.0, -line.x);
             let camera = if one.face {
-                // In front of the player's face, a little to the side.
-                let head = a + Vec3::Y * 2.0;
+                // In front of the player's face, three quarters on, from
+                // between the two and out to the side (the partner is
+                // behind the camera), following the player as it's
+                // knocked back.
+                let head = a + Vec3::Y * 1.9;
                 Camera {
-                    position: head + line * 0.9 + side * 2.2 + Vec3::Y * 0.1,
+                    position: head + line * 2.0 + side * 2.4 + Vec3::Y * 0.1,
                     look_at: head,
-                    fov_y_degrees: 14.0,
+                    fov_y_degrees: 22.0,
                 }
             } else {
                 Camera {
