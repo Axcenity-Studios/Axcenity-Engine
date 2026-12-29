@@ -50,10 +50,10 @@ fn belt(z: f64) -> f64 {
 fn top(z: f64) -> f64 {
     curve(
         &[
-            (-1.84, 0.875),
-            (-1.60, 0.93),
-            (-1.40, 0.968),
-            (-1.26, 0.99),
+            (-1.84, 0.89),
+            (-1.60, 0.945),
+            (-1.40, 0.978),
+            (-1.26, 0.995),
             (COWL, 1.005),
             (-1.0, 1.05),
             (-0.80, 1.13),
@@ -140,12 +140,41 @@ enum Station {
 /// Stations round each corner of the plan, closer toward the side.
 const CORNER: [f64; 6] = [0.0, 0.3, 0.55, 0.75, 0.9, 0.97];
 
+/// The stations round the nose, each as its corner's fraction at row 9
+/// and how it leans: its fraction changes by `lean` a row, between rows
+/// `from` and `to` (it's upright outside them). One leans along the
+/// grille's slanted side and on up the headlamp's inner end, one along
+/// the bumper's crease from the headlamp's outer end down to the fog
+/// lamp (and the one inside it leans to keep the fog lamp's pocket wide),
+/// so those edges lie on the grid instead of across it.
+const NOSE_STATIONS: [(f64, f64, f64, f64); 7] = [
+    (0.0, 0.0, 9.0, 9.0),
+    (0.2, 0.0, 9.0, 9.0),
+    (GRILLE_HALF, 0.035, 6.0, 10.0),
+    (0.5, 0.02, 4.0, 9.0),
+    (BUMPER_CREASE, 0.0675, 5.0, 9.0),
+    (0.9, 0.0, 9.0, 9.0),
+    (0.97, 0.0, 9.0, 9.0),
+];
+/// The station of the bumper's crease (its fraction at the headlamp).
+const BUMPER_CREASE: f64 = 0.82;
+
+/// A nose station's corner fraction at control row `k`.
+fn nose_lean(a: f64, k: usize) -> f64 {
+    NOSE_STATIONS
+        .iter()
+        .find(|s| s.0 == a)
+        .map_or(a, |&(a, lean, from, to)| {
+            a + lean * ((k as f64).clamp(from, to) - 9.0)
+        })
+}
+
 fn stations() -> Vec<Station> {
-    let mut out: Vec<Station> = CORNER.map(Station::Front).to_vec();
+    let mut out: Vec<Station> = NOSE_STATIONS.map(|s| Station::Front(s.0)).to_vec();
     out.extend(
         [
-            FRONT_END, -1.60, -1.41, -1.20, -0.98, -0.75, -0.50, -0.24, 0.0, 0.30, 0.60, 0.95,
-            1.15, 1.41, 1.60, 1.78, 1.92, REAR_END,
+            FRONT_END, -1.70, -1.58, -1.41, -1.20, -0.98, -0.75, -0.50, -0.24, 0.0, 0.30, 0.60,
+            0.95, 1.15, 1.41, 1.60, 1.78, 1.92, REAR_END,
         ]
         .map(Station::Side),
     );
@@ -249,7 +278,11 @@ fn side_column(z: f64) -> [DVec3; ROWS] {
             let y = crease + (b - crease) * (0.45 + 0.51 * squeeze);
             side(-0.03 - 0.018 * squeeze, y)
         },
-        side(-0.075, b),
+        {
+            // Toward the headlamp's tip this row closes up on the glass
+            // foot's, so the lamp sweeps back along the wing to a point.
+            side(-0.075, b).lerp(rim, 0.92 * headlamp_squeeze(z))
+        },
         rim,
         glass(
             foot + (rail - foot) * 0.5,
@@ -269,17 +302,20 @@ fn side_column(z: f64) -> [DVec3; ROWS] {
 /// the face's top edge as `1 - (1 - t)^round` (2 rounds it over at once;
 /// nearer 1 keeps falling to the edge in one slope).
 fn face_column(
-    at: DVec3,
-    out: DVec3,
+    place: &dyn Fn(usize) -> (DVec3, DVec3),
     face: &[DVec2; 8],
     hub_z: f64,
     kick: f64,
     round: f64,
 ) -> [DVec3; ROWS] {
-    let p = |d: DVec2| at + out * d.x + DVec3::Y * d.y;
+    // Row `k`'s plan point and the way out there.
+    let p = |k: usize, d: DVec2| {
+        let (at, out) = place(k);
+        at + out * d.x + DVec3::Y * d.y
+    };
     let below = DVec3::new(0.0, FLOOR + kick * 0.4, hub_z);
-    let edge = p(DVec2::new(-0.16, FLOOR + kick));
-    let rim = p(face[7]);
+    let edge = p(3, DVec2::new(-0.16, FLOOR + kick));
+    let rim = p(10, face[7]);
     let hub = DVec3::new(0.0, top(hub_z), hub_z);
     let crown = |t: f64| {
         let flat = rim + (hub - rim) * t;
@@ -294,7 +330,7 @@ fn face_column(
     column[1] = below + (edge - below) * 0.5;
     column[2] = edge;
     for (k, d) in face.iter().enumerate() {
-        column[3 + k] = p(*d);
+        column[3 + k] = p(3 + k, *d);
     }
     // Rows 11 to 13 (the side glass's) close up on the lid's edge, so
     // their creases make that one edge and leave the lid's top smooth.
@@ -324,17 +360,20 @@ fn lid_height(x: f64, z: f64, hub_z: f64) -> f64 {
     centre - (centre - edge.y) * out * out
 }
 
-/// Round the nose, rows 3 to 10: the lower lip tucked back, the bumper's
-/// face and its shelf, the grille's face leaning back, the bonnet's lip.
+/// Round the nose, rows 3 to 10, fitted to the side photograph (scaled
+/// by its wheel centres): the lip's lower edge tucked back, the lower
+/// opening's foot and top (the most forward line), the plate's middle,
+/// the shelf under the grille, the grille's face nearly upright, the
+/// lamps' foot, the bonnet's edge (the grille's and lamps' top).
 const FRONT_FACE: [DVec2; 8] = [
-    DVec2::new(-0.14, 0.23),
-    DVec2::new(-0.03, 0.31),
-    DVec2::new(0.0, 0.42),
-    DVec2::new(-0.006, 0.50),
-    DVec2::new(-0.055, 0.535),
-    DVec2::new(-0.095, 0.62),
-    DVec2::new(-0.15, 0.70),
-    DVec2::new(-0.235, 0.762),
+    DVec2::new(-0.15, 0.22),
+    DVec2::new(-0.035, 0.29),
+    DVec2::new(0.0, 0.38),
+    DVec2::new(0.0, 0.46),
+    DVec2::new(-0.018, 0.575),
+    DVec2::new(-0.04, 0.655),
+    DVec2::new(-0.065, 0.715),
+    DVec2::new(-0.13, 0.785),
 ];
 
 /// How far the underside rises under the tail.
@@ -365,17 +404,34 @@ fn column(st: Station) -> [DVec3; ROWS] {
     match st {
         Station::Side(z) => side_column(z),
         Station::Front(a) => {
-            let (at, out) = corner(a, FRONT_END, NOSE, FRONT_SQUARENESS);
-            let face = face_column(at, out, &FRONT_FACE, FRONT_END, 0.0, 1.35);
+            let place = |k: usize| {
+                let (at, out) = corner(nose_lean(a, k), FRONT_END, NOSE, FRONT_SQUARENESS);
+                // The bumper's crease stands a little proud, so the
+                // faces either side meet at an angle along it.
+                let ridge = if a == BUMPER_CREASE {
+                    match k {
+                        5..=8 => 0.025,
+                        4 | 9 => 0.01,
+                        _ => 0.0,
+                    }
+                } else {
+                    0.0
+                };
+                (at + out * ridge, out)
+            };
+            let face = face_column(&place, &FRONT_FACE, FRONT_END, 0.0, 1.35);
             blend(face, side_column(FRONT_END), a)
         }
         Station::Rear(a) => {
-            let (at, out) = corner(a, REAR_END, TAIL, REAR_SQUARENESS);
-            let face = face_column(at, out, &REAR_FACE, REAR_END, REAR_KICK, 2.0);
+            let place = |_: usize| corner(a, REAR_END, TAIL, REAR_SQUARENESS);
+            let face = face_column(&place, &REAR_FACE, REAR_END, REAR_KICK, 2.0);
             blend(face, side_column(REAR_END), a)
         }
     }
 }
+
+/// The bumper crease's station's index.
+const BUMPER_CREASE_STATION: usize = 4;
 
 /// The sedan's cage.
 pub fn cage() -> Cage {
@@ -389,7 +445,10 @@ pub fn cage() -> Cage {
         rows: ROWS,
         points,
         row_creases: ROW_CREASES.to_vec(),
-        station_creases: vec![0.0; stations.len()],
+        station_creases: (0..stations.len())
+            .map(|i| if i == BUMPER_CREASE_STATION { 3.0 } else { 0.0 })
+            .collect(),
+        station_crease_rows: vec![(BUMPER_CREASE_STATION, 4.5, 9.0)],
     }
 }
 
@@ -675,24 +734,24 @@ fn built() -> &'static Built {
     })
 }
 
-/// How far the lamps sweep back onto the side, metres: the tail lamp
-/// narrows to a point there, its foot rising toward its top.
-const HEADLAMP_SIDE: f64 = 0.22;
+/// How far the tail lamp sweeps back onto the side, metres: it narrows
+/// to a point there, its foot rising toward its top.
 const TAIL_LAMP_SIDE: f64 = 0.26;
 /// The lamps' feet and tops, as rows: each runs along one row, so its
 /// edge is clean, and rises round the corner with the row itself, so
 /// the lamp sweeps up into the wing or quarter and narrows there.
-pub(in super::super) const HEADLAMP_FOOT: f64 = 8.25;
+pub(in super::super) const HEADLAMP_FOOT: f64 = 9.0;
 pub(in super::super) const HEADLAMP_TOP: f64 = 10.0;
 const TAIL_LAMP_FOOT: f64 = 8.0;
 /// Where the headlamp starts round the nose, and the grille's foot and
 /// top, as rows.
 const HEADLAMP_INNER: f64 = GRILLE_HALF + 0.005;
-pub(in super::super) const GRILLE_FOOT: f64 = 7.5;
+pub(in super::super) const GRILLE_FOOT: f64 = 7.0;
 pub(in super::super) const GRILLE_TOP: f64 = 10.0;
 const TAIL_LAMP_TOP: f64 = 8.875;
-/// Where round the nose the fog lamps' pockets are.
-const FOG_LAMPS: (f64, f64) = (0.6, 0.8);
+/// Where round the nose the fog lamps' pockets are: from the lower
+/// opening's end out to the bumper's crease.
+const FOG_LAMPS: (f64, f64) = (0.5, BUMPER_CREASE);
 /// The top of the corner lamp's clear lower band.
 const TAIL_LAMP_CLEAR: f64 = 8.25;
 /// Where round the tail the boot lid's sides are, and how far onto the
@@ -708,6 +767,17 @@ fn tail_lamp_squeeze(z: f64) -> f64 {
     let tip = REAR_END - TAIL_LAMP_SIDE;
     smoothstep(tip - 0.16, tip, z) * (1.0 - smoothstep(tip, REAR_END + 0.02, z))
 }
+
+/// How far the headlamp's foot closes up on its top along the side:
+/// none round the nose, all of it at the lamp's tip, and back to none
+/// behind it.
+fn headlamp_squeeze(z: f64) -> f64 {
+    smoothstep(FRONT_END, HEADLAMP_TIP, z)
+        * (1.0 - smoothstep(HEADLAMP_TIP, HEADLAMP_TIP + 0.17, z))
+}
+
+/// Where along the wing the headlamp ends in its point.
+const HEADLAMP_TIP: f64 = -1.58;
 
 /// The top of the rear bumper, as a row: the shoulder's crease all round,
 /// which runs across the back under the boot lid's plate and, from over
@@ -815,10 +885,11 @@ fn region(built: &Built, i: usize, j: usize) -> Option<Region> {
     }
     Some(match zone {
         Zone::Front(a) => match v {
-            v if v < 3.875 => lip,
-            v if v < 4.75 && a < FOG_LAMPS.0 => intake,
-            // A pocket at each end of the intake for the fog lamp.
-            v if v < 5.25 && (FOG_LAMPS.0..FOG_LAMPS.1).contains(&a) => Region::recessed(
+            // A body-coloured lip under the lower opening.
+            v if v < 4.0 => paint(FRONT_BUMPER),
+            v if v < 5.0 && a < FOG_LAMPS.0 => intake,
+            // A pocket at each end of the opening for the fog lamp.
+            v if v < 5.375 && (FOG_LAMPS.0..FOG_LAMPS.1).contains(&a) => Region::recessed(
                 Look::BlackPlastic,
                 panel::FOG_POCKET,
                 0.045,
@@ -827,7 +898,6 @@ fn region(built: &Built, i: usize, j: usize) -> Option<Region> {
             v if (GRILLE_FOOT..GRILLE_TOP).contains(&v) && a < GRILLE_HALF => grille,
             v if (HEADLAMP_FOOT..HEADLAMP_TOP).contains(&v) && a > HEADLAMP_INNER => headlamp,
             v if v >= 10.0 => paint(HOOD),
-            v if v >= 9.0 && a > 0.9 => paint(FENDER),
             _ => paint(FRONT_BUMPER),
         },
         Zone::Rear(a) => match v {
@@ -909,9 +979,7 @@ fn side_region(z: f64, v: f64, arched: bool) -> Region {
         // Behind the top of the rear arch the bumper runs up to the crease.
         v if z > REAR_BUMPER_END && v < REAR_BUMPER_TOP => paint(REAR_BUMPER),
         v if v < 7.0 && arched => paint(if z < 0.0 { FENDER } else { QUARTER }),
-        v if z < FRONT_END + HEADLAMP_SIDE && (HEADLAMP_FOOT..HEADLAMP_TOP).contains(&v) => {
-            headlamp
-        }
+        v if z < HEADLAMP_TIP && (HEADLAMP_FOOT..HEADLAMP_TOP).contains(&v) => headlamp,
         v if z > REAR_END - TAIL_LAMP_SIDE && (TAIL_LAMP_FOOT..TAIL_LAMP_TOP).contains(&v) => {
             tail_lamp
         }

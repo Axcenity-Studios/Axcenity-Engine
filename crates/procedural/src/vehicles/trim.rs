@@ -115,16 +115,16 @@ pub fn sedan_trim() -> Mesh {
     }
     // The headlamps' two projectors each, deep in the housing, each in a
     // bright reflector bowl as wide as the lamp is tall.
-    for (a, v) in [(0.47, 9.0), (0.6, 9.05)] {
-        let (p, n) = sedan::surface(Zone::Front(a), v);
-        side.extend(projector(p - n * 0.05, n, 1.0, 0.045));
+    for a in [0.5, 0.64] {
+        let (p, n) = sedan::surface(Zone::Front(a), 9.5);
+        side.extend(projector(p - n * 0.045, n, 0.75, 0.034));
     }
     // A bright reflector strip just behind the lens along its top, tipped
     // up to the sky, so the lamp is bright right up to the bonnet's shut
     // line (the deep housing's top is in its own shade there).
     let top: Vec<(DVec3, DVec3)> = (0..=16)
         .map(|k| {
-            let a = 0.36 + 0.6 * k as f64 / 16.0;
+            let a = 0.4 + 0.56 * k as f64 / 16.0;
             sedan::surface(Zone::Front(a), sedan::HEADLAMP_TOP - 0.3)
         })
         .collect();
@@ -133,15 +133,15 @@ pub fn sedan_trim() -> Mesh {
     side.add(Look::LampChrome, beam(&points, &|_| 0.03, 0.003, tilt));
     // The running lamp: a thin light guide along the headlamp's foot,
     // round the corner with it and on into the wing.
-    let row = sedan::HEADLAMP_FOOT + 0.25;
+    let row = sedan::HEADLAMP_FOOT + 0.15;
     let mut guide: Vec<DVec3> = (0..=16)
         .map(|k| {
-            let a = 0.36 + 0.63 * k as f64 / 16.0;
+            let a = 0.38 + 0.61 * k as f64 / 16.0;
             let (p, n) = sedan::surface(Zone::Front(a), row);
             p - n * 0.03
         })
         .collect();
-    for k in 1..=7 {
+    for k in 1..=6 {
         let z = -1.80 + 0.024 * k as f64;
         let (p, n) = sedan::surface(Zone::Side(z), row);
         guide.push(p - n * 0.03);
@@ -210,12 +210,13 @@ pub fn sedan_trim() -> Mesh {
                 .collect();
             mesh.add(look, beam(&points, &|_| width, thick, DVec3::Z));
         };
-    for row in [4.15, 4.35] {
-        bars(row, 0.026, 0.55, Look::BlackPlastic, 0.008, 0.03, &mut side);
+    for row in [4.35, 4.65] {
+        bars(row, 0.026, 0.48, Look::BlackPlastic, 0.008, 0.03, &mut side);
     }
     // The grille: slats and upright bars well back in its opening, a
-    // lattice, and round its edge a wide rounded bright surround with
-    // round corners, laid on the nose so it follows its curve.
+    // lattice, and round its edge a slim rounded bright surround with
+    // round corners, laid on the nose so it follows its curve; its top
+    // runs on into the headlamps' foot.
     let edge = sedan::GRILLE_HALF - 0.002;
     let slats = 7;
     for k in 0..slats {
@@ -249,18 +250,18 @@ pub fn sedan_trim() -> Mesh {
     }
     let outline = round_outline(
         (0.0, sedan::GRILLE_HALF + 0.001),
-        (sedan::GRILLE_FOOT, sedan::GRILLE_TOP - 0.12),
-        (0.025, 0.35),
+        (sedan::GRILLE_FOOT, sedan::GRILLE_TOP - 0.04),
+        (0.02, 0.3),
         true,
     );
     side.add(
         Look::Chrome,
-        ridge(&on_nose(&outline, 0.0005), &dome(0.026, 0.011)),
+        ridge(&on_nose(&outline, 0.0005), &dome(0.009, 0.004)),
     );
     // The fog lamps, each in a pocket at an end of the intake: a black
     // bezel with round corners whose inner face slopes down into the
     // pocket, and a round lamp in its middle.
-    let outline = round_outline(FOG_POCKET.0, FOG_POCKET.1, (0.045, 0.32), false);
+    let outline = round_outline(FOG_POCKET.0, FOG_POCKET.1, (0.06, 0.3), false);
     let bezel = [
         DVec2::new(-0.017, 0.0008),
         DVec2::new(-0.008, 0.004),
@@ -273,15 +274,15 @@ pub fn sedan_trim() -> Mesh {
         Zone::Front((FOG_POCKET.0.0 + FOG_POCKET.0.1) / 2.0),
         (FOG_POCKET.1.0 + FOG_POCKET.1.1) / 2.0,
     );
-    side.extend(projector(p - n * 0.045, n, 1.15, 0.036));
+    side.extend(projector(p - n * 0.04, n, 1.0, 0.03));
     let mut mesh = side.mirrored_too();
     mesh.extend(mirrors::glass());
     // Number plates in their holders, each holder's back following the
     // body: the front one on the bumper bar under the grille, the back
     // one centred in its recess in the boot lid. Their numbers are made
     // up, plain black on white.
-    mesh.extend(plate(&Zone::Front, 5.0, 0.0, PLATE_FRONT));
-    mesh.extend(plate(&Zone::Rear, 7.5, 0.022, PLATE_REAR));
+    mesh.extend(plate(&Zone::Front, 6.0, 0.0, 0.062, PLATE_FRONT));
+    mesh.extend(plate(&Zone::Rear, 7.5, 0.022, 0.068, PLATE_REAR));
     // Wipers lying on the foot of the windshield: each point just over the
     // glass, found up the station's rows from the roof rail to the middle.
     let on_glass = |x: f64, z: f64| {
@@ -324,9 +325,9 @@ pub fn sedan_trim() -> Mesh {
 }
 
 /// The fog lamps' pockets round the nose: the corner's fraction and the
-/// rows, on the grid's cell edges (`cage_body`'s `FOG_LAMPS`, from row
-/// 3.875 to 5.25).
-const FOG_POCKET: ((f64, f64), (f64, f64)) = ((0.6, 0.80625), (3.875, 5.25));
+/// rows, on the grid's cell edges (`cage_body`'s `FOG_LAMPS`: from the
+/// lower opening's end to the bumper's crease, rows 4 to 5.375).
+const FOG_POCKET: ((f64, f64), (f64, f64)) = ((0.5, 0.82), (4.0, 5.375));
 /// The plates' made-up numbers.
 const PLATE_FRONT: &str = "KVR 4126";
 const PLATE_REAR: &str = "KVR 4126";
@@ -534,10 +535,11 @@ fn body_at(zone: &dyn Fn(f64) -> Zone, x: f64, y: f64, mut a: f64, mut v: f64) -
     (p * mirror, n * mirror)
 }
 
-/// A number plate with `number` on it in a black holder, square to the
-/// car on its middle line at `row` round the end `zone` gives, the
-/// holder's back following the body `sink` in from its surface.
-fn plate(zone: &dyn Fn(f64) -> Zone, row: f64, sink: f64, number: &str) -> Mesh {
+/// A number plate with `number` on it in a black holder `half_h` high,
+/// square to the car on its middle line at `row` round the end `zone`
+/// gives, the holder's back following the body `sink` in from its
+/// surface.
+fn plate(zone: &dyn Fn(f64) -> Zone, row: f64, sink: f64, half_h: f64, number: &str) -> Mesh {
     let mut mesh = Mesh::default();
     let (on, n) = sedan::surface(zone(0.0), row);
     let n = (n * DVec3::new(0.0, 1.0, 1.0)).normalize();
@@ -545,7 +547,7 @@ fn plate(zone: &dyn Fn(f64) -> Zone, row: f64, sink: f64, number: &str) -> Mesh 
     let right = DVec3::Y.cross(n).normalize();
     let up = n.cross(right);
     // The holder: its back on the body, its front flat.
-    let (half_w, half_h, front) = (0.28, 0.068, 0.012);
+    let (half_w, front) = (0.28, 0.012);
     let mut holder = Body::default();
     let columns = 24;
     let corner = |k: usize, top: bool| {
