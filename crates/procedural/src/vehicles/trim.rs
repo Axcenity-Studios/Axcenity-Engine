@@ -184,7 +184,8 @@ pub fn sedan_trim() -> Mesh {
             p - n * 0.03
         })
         .collect();
-    for z in [-1.79, -1.76, -1.73] {
+    for k in 1..=7 {
+        let z = -1.80 + 0.024 * k as f64;
         let (p, n) = sedan::surface(Zone::Side(z), row);
         guide.push(p - n * 0.03);
     }
@@ -237,7 +238,7 @@ pub fn sedan_trim() -> Mesh {
                 .collect();
             mesh.add(look, beam(&points, &|_| width, thick, DVec3::Z));
         };
-    for row in [4.12, 4.32] {
+    for row in [4.15, 4.35] {
         bars(row, 0.026, 0.55, Look::BlackPlastic, 0.008, 0.03, &mut side);
     }
     // The grille's slats, set back in its opening, with a bright strip
@@ -258,19 +259,32 @@ pub fn sedan_trim() -> Mesh {
             &mut side,
         );
     }
-    bars(
-        sedan::GRILLE_TOP + 0.08,
-        -0.002,
-        sedan::GRILLE_HALF,
-        Look::Chrome,
-        0.01,
-        0.008,
-        &mut side,
-    );
+    // A thin bright surround round the opening, set on its edge.
+    for row in [sedan::GRILLE_FOOT + 0.04, sedan::GRILLE_TOP - 0.05] {
+        bars(
+            row,
+            0.001,
+            sedan::GRILLE_HALF - 0.004,
+            Look::Chrome,
+            0.004,
+            0.006,
+            &mut side,
+        );
+    }
+    let end: Vec<DVec3> = (0..=8)
+        .map(|k| {
+            let row = sedan::GRILLE_FOOT
+                + 0.04
+                + (sedan::GRILLE_TOP - sedan::GRILLE_FOOT - 0.09) * k as f64 / 8.0;
+            let (p, n) = sedan::surface(Zone::Front(sedan::GRILLE_HALF - 0.004), row);
+            p - n * 0.001
+        })
+        .collect();
+    side.add(Look::Chrome, beam(&end, &|_| 0.004, 0.006, DVec3::X));
     let mut mesh = side.mirrored_too();
     // Number plates in their holders: the front one on the bumper bar
     // under the grille, the back one in its recess in the boot lid.
-    let (front, front_out) = sedan::surface(Zone::Front(0.0), 4.75);
+    let (front, front_out) = sedan::surface(Zone::Front(0.0), 5.0);
     let (back, back_out) = sedan::surface(Zone::Rear(0.0), 7.44);
     for (on, n) in [(front, front_out), (back - back_out * 0.022, back_out)] {
         // Square to the car, on its middle line.

@@ -166,6 +166,11 @@ pub struct Attack {
     pub unblockable: bool,
     /// If true, a block or a dodge can cut its recovery short.
     pub cancel_into_defence: bool,
+    /// Metres past its striking parts it lands, for a blow thrown with
+    /// the body's weight behind it (a shoulder charge): two characters
+    /// can't stand closer than their controllers let them, a gap a fist
+    /// reaches across but a forearm held to the chest doesn't.
+    pub contact: f32,
 }
 
 impl Attack {
@@ -185,6 +190,7 @@ impl Attack {
             lunge: 1.0,
             unblockable: false,
             cancel_into_defence: true,
+            contact: 0.0,
         }
     }
 }
@@ -233,6 +239,7 @@ impl Moveset {
         bash.impulse = 70.0;
         bash.lunge = 2.5;
         bash.cancel_into_defence = false;
+        bash.contact = 0.15;
         Moveset {
             attacks: vec![jab, cross, hook, bash],
             first: Some("Jab".into()),

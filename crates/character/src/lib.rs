@@ -45,6 +45,7 @@ mod seat;
 mod slide;
 mod snow;
 mod swim;
+pub mod vault;
 mod wall_jump;
 mod wearer;
 
@@ -295,6 +296,9 @@ struct Fall {
     /// While it slides along the ground from a run (`RunSlide`,
     /// `run_slide.rs`), how fast across the ground (x, z).
     run_slide: Option<[f32; 2]>,
+    /// While it vaults a wall at a run (`MantleHeight`, `vault.rs`): the
+    /// course it's on. It's then neither grounded nor airborne.
+    vault: Option<vault::Vault>,
     /// Seconds before it may grab again after leaping off or letting go;
     /// while it hangs from a ledge it just grabbed, before pushing toward
     /// the wall pulls it up.
@@ -1026,6 +1030,9 @@ impl Controllers {
             fall.climb = None;
             fall.slide = None;
             fall.run_slide = None;
+            if fall.vault.take().is_some() {
+                fall.airborne = true;
+            }
             fall.kick = [0.0, 0.0];
             if running.elapsed == 0.0 && running.interrupt.push.y > 0.0 {
                 fall.velocity = running.interrupt.push.y;
@@ -1071,6 +1078,36 @@ impl Controllers {
         };
         let was_climbing = fall.climb.is_some();
         let grip = climb::Grip::read(world, id);
+        // Running at a wall it may vault (`vault.rs`), it takes off at the
+        // right distance and goes over in one movement.
+        if interrupted.is_none() {
+            if !(crouch || pressed)
+                && let Some(started) = vault::starts(
+                    world,
+                    assets,
+                    &body,
+                    &limits,
+                    &grip,
+                    fall,
+                    (dx, dz),
+                    (number(world, id, "WalkSpeed").unwrap_or(0.0)
+                        + number(world, id, "RunSpeed").unwrap_or(0.0).max(0.0))
+                        * 0.5,
+                )
+            {
+                fall.vault = Some(started);
+                fall.run_slide = None;
+            }
+            if let Some(face) = vault::step(world, &mut body, fall, dt) {
+                self.footings.remove(&id);
+                if rotates && !matches!(view, Some((_, Eye::Eyes))) {
+                    self.headings.insert(id, face);
+                    let face = self.ease_turn(world, &body, id, face, dt);
+                    self.turn(world, &body, id, face);
+                }
+                return;
+            }
+        }
         if interrupted.is_none()
             && let Some(face) =
                 climb::climb(world, assets, &mut body, &limits, &grip, fall, &ask, dt)
@@ -1251,8 +1288,13 @@ impl Controllers {
             turning: self.intents.get(&id).and_then(|intent| intent.turn),
         };
         let last = self.asks.tracked.get(&id).copied().unwrap_or_default();
+        let ahead = self
+            .falls
+            .get(&id)
+            .and_then(|fall| fall.vault)
+            .map_or(0.0, |vault| vault.speed * vault::UP);
         let tracked = moves::next(&seen, &last, &body, velocity, dt, |hold| {
-            moves::find_ledge(world, assets, &body, hold)
+            moves::find_ledge(world, assets, &body, hold, ahead)
         });
         self.asks.tracked.insert(id, tracked);
         if let Some(running) = self.asks.interrupts.get_mut(&id) {
@@ -1429,6 +1471,12 @@ impl Controllers {
     /// from a ledge or mantles (AP2d).
     pub fn climbing(&self, id: InstanceId) -> bool {
         self.falls.get(&id).is_some_and(|fall| fall.climb.is_some())
+    }
+
+    /// Whether the character `id` drives is vaulting a wall at a run
+    /// (`vault.rs`).
+    pub fn vaulting(&self, id: InstanceId) -> bool {
+        self.falls.get(&id).is_some_and(|fall| fall.vault.is_some())
     }
 
     /// Whether the character `id` drives is sliding down a steep slope

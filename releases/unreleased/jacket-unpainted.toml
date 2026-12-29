@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "assets"
+title = "The jacket's lapels no longer look torn"
+details = "The jacket worn over the striped shirt showed black patches like holes down the edges of its lapels, at the back of the neck and under the arms, where its colour was never painted. Those places now carry on the jacket's own cloth."
+features = []
+fixes = []
+introduces_issues = []
+prs = [1880]
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

@@ -980,6 +980,8 @@ fn the_human_bases_skin_is_a_colour_map_on_the_body_that_follows_its_sliders() {
 /// a ClothSimulation (`Cloth`), so it folds and swings; shoes, hats and
 /// hair don't. One the game has turned off stays off when the character
 /// is dressed again.
+/// Each garment says how far out it is worn (`WearingOrder`), so a top's
+/// cloth is kept outside the trousers' (2026-12-29).
 #[test]
 fn a_characters_tops_and_bottoms_move_as_cloth() {
     let mut game = game("description-cloth");
@@ -1016,6 +1018,19 @@ fn a_characters_tops_and_bottoms_move_as_cloth() {
     for other in ["Shoes01", "Fedora"] {
         assert!(cloth_in(&game, other).is_empty(), "{other}");
     }
+    // How far out each is worn, so the shirt's cloth is kept outside the
+    // trousers' (`anim`'s `garment_layers`); the hat isn't a garment.
+    let order = |name: &str| {
+        let part = game.world.find_first_child(body, name).unwrap();
+        game.world
+            .get(part)
+            .unwrap()
+            .attribute(axcenity_anim::garment_layers::WEARING_ORDER)
+            .and_then(Value::as_number)
+    };
+    assert_eq!(order("CrudeMaleShirt"), Some(13.0), "a top on layer 1");
+    assert_eq!(order("PantsWool"), Some(12.0), "a bottom on layer 1");
+    assert_eq!(order("Fedora"), None);
     let shirt = cloth_in(&game, "CrudeMaleShirt")[0];
     game.world
         .set_property(shirt, "Enabled", Value::Bool(false))

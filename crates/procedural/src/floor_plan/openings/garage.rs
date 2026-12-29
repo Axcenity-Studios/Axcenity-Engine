@@ -118,14 +118,47 @@ const GROOVE: (f32, f32) = (0.012, 0.03);
 /// and how proud it stands.
 const LIGHT_FRAME: f32 = 0.08;
 const LIGHT_PROUD: f32 = 0.025;
-/// Units square a track's steel angle is, and thick.
-const TRACK: f32 = 0.16;
+/// A track is a steel channel the rollers run in: units between its two
+/// flanges, how wide each flange is towards the door, and the steel's
+/// thickness.
+const TRACK: f32 = 0.18;
+const FLANGE: f32 = 0.1;
 const TRACK_STEEL: f32 = 0.025;
+/// Units the tracks' middle line lies in from the sections' outside
+/// face: just behind their inside face, where the rollers' stems are.
+const TRACK_BEHIND: f32 = SECTION + 0.02;
+/// Units between a door's edge and its track's flanges.
+const TRACK_GAP: f32 = 0.02;
+/// A roller: its wheel's radius and width, and its stem's radius.
+const ROLLER: f32 = 0.055;
+const ROLLER_WIDE: f32 = 0.035;
+const STEM: f32 = 0.012;
+/// A hinge between two sections, on their inside: units along the
+/// joint, across it (up the door) and thick; an end hinge (which holds a
+/// roller's stem) is `END_HINGE` along, and a door has a middle hinge for
+/// about every `HINGE_EVERY` units of its width.
+const HINGE: (f32, f32, f32) = (0.2, 0.32, 0.02);
+const END_HINGE: f32 = 0.12;
+const HINGE_EVERY: f32 = 2.6;
+/// The strips the level tracks hang from the ceiling by: units along the
+/// wall and across.
+const HANGER: (f32, f32) = (0.025, 0.1);
+/// The cable drums at the spring shaft's ends: their radius and width;
+/// the lift cables' thickness.
+const DRUM: f32 = 0.15;
+const DRUM_WIDE: f32 = 0.1;
+const CABLE: f32 = 0.012;
+/// Units out from the wall's inside face the lift cables run.
+const CABLE_FROM_WALL: f32 = 0.04;
+/// The torsion spring's wire: its radius, and units along the shaft
+/// each turn of its coil takes.
+const COIL_WIRE: f32 = 0.022;
+const COIL_PITCH: f32 = 0.05;
 /// Pieces the tracks' curve is made of.
 const CURVE_STEPS: usize = 8;
 /// Units the horizontal tracks run back past the door's own height.
 const TRACK_PAST: f32 = 0.8;
-/// The torsion tube over the door: its radius, and its spring's.
+/// The torsion shaft over the door: its radius, and its spring's coil's.
 const TUBE: f32 = 0.045;
 const SPRING: f32 = 0.09;
 /// Units from the tube's middle to its bearing plates' top and foot.
@@ -324,64 +357,281 @@ impl Sectional<'_> {
                 });
             }
         }
+        self.riding(travel, (count, tall), out);
         self.hardware((left, right), (foot, top), out);
     }
 
-    /// The tracks up each side, round the curve and back level, and the
-    /// torsion spring's tube over the head.
-    fn hardware(&self, (left, right): (f32, f32), (foot, top): (f32, f32), out: &mut Vec<Block>) {
+    /// The way into the door from `on`, square to its track, as a world
+    /// direction (towards the curve's middle).
+    fn inward(&self, on: &OnTrack) -> Vec3 {
+        self.direction(-on.along.y, on.along.x)
+    }
+
+    /// The world point `along` the wall on the tracks' middle line at
+    /// `s` along them, and the track's direction there.
+    fn on_line(&self, along: f32, s: f32) -> (Vec3, Vec3) {
+        let on = self.track(s);
+        (
+            self.point(along, on.up, on.across) + self.inward(&on) * TRACK_BEHIND,
+            self.direction(on.along.x, on.along.y),
+        )
+    }
+
+    /// Each side's track channel along the wall, from the door's edge out:
+    /// its flanges' span and its web's middle, left then right.
+    fn channels(&self) -> [((f32, f32), f32); 2] {
+        let ((left, right), _) = self.span();
+        let web = FLANGE - TRACK_STEEL / 2.0;
+        [
+            (
+                (left - TRACK_GAP - FLANGE, left - TRACK_GAP),
+                left - TRACK_GAP - web,
+            ),
+            (
+                (right + TRACK_GAP, right + TRACK_GAP + FLANGE),
+                right + TRACK_GAP + web,
+            ),
+        ]
+    }
+
+    /// What rides with the sections: a hinge on their inside across each
+    /// joint (at each end one that holds a roller's stem, and middle ones
+    /// between), a bracket at each end of the bottom and top edges, a
+    /// roller on a stem in each side's track at every joint and edge, and
+    /// the lift cables from the drums down to the bottom brackets.
+    fn riding(&self, travel: f32, (count, tall): (usize, f32), out: &mut Vec<Block>) {
+        let ((left, right), _) = self.span();
+        let width = right - left;
         let steel = part(Material::Metal, Color3::new(0.62, 0.63, 0.64), 0.0);
-        let (front, curve) = (self.front(), self.curve());
-        // A track's depth across, from just in front of the sections'
-        // outside face to past their inside.
-        let deep = (-0.02, SECTION + TRACK);
-        for side in [left - TRACK_STEEL, right] {
-            let along = (side, side + TRACK_STEEL);
-            out.extend(self.on_wall.block(
-                "Track",
-                along,
-                (self.bottom, top),
-                (front + deep.0, front + deep.1),
-                &steel,
-            ));
-            // Round the curve, in short straight pieces.
-            for k in 0..CURVE_STEPS {
-                let angle = |k: usize| FRAC_PI_2 * k as f32 / CURVE_STEPS as f32;
-                let on = |a: f32| (top + curve * a.sin(), front + curve * (1.0 - a.cos()));
-                let ((u0, w0), (u1, w1)) = (on(angle(k)), on(angle(k + 1)));
-                let mid = (angle(k) + angle(k + 1)) / 2.0;
-                let length = Vec2::new(u1 - u0, w1 - w0).length() + 0.005;
-                let towards = self.direction(-mid.sin(), mid.cos());
-                let at = self.point((along.0 + along.1) / 2.0, (u0 + u1) / 2.0, (w0 + w1) / 2.0)
-                    + towards * ((deep.0 + deep.1) / 2.0);
+        let nylon = part(Material::SmoothPlastic, Color3::new(0.9, 0.9, 0.86), 0.0);
+        let cable = part(Material::Metal, Color3::new(0.42, 0.42, 0.43), 0.0);
+        let (hinge_wide, hinge_tall, hinge_thick) = HINGE;
+        let middles = (width / HINGE_EVERY).floor().max(1.0) as usize;
+        let wheel = round_solid(ROLLER_WIDE, ROLLER, &nylon);
+        let channels = self.channels();
+        // A stem from the wheel, between the flanges, to the end hinge.
+        let stem_length = FLANGE - TRACK_STEEL + TRACK_GAP + END_HINGE * 0.6;
+        let stem = round_solid(stem_length, STEM, &steel);
+        let along_turn = turn(self.on_wall.x);
+        for j in 0..=count {
+            let s = travel + tall * j as f32;
+            let on = self.track(s);
+            let rotation = self.turned(self.direction(on.along.x, on.along.y));
+            let inward = self.inward(&on);
+            let on_face = |along: f32, thick: f32| {
+                self.point(along, on.up, on.across) + inward * (SECTION + thick / 2.0)
+            };
+            // Over a joint, or (at the bottom and top edges) up or down
+            // from it onto the one section there.
+            let (edge, tall_here) = match j {
+                0 => (hinge_tall / 2.0, hinge_tall),
+                j if j == count => (-hinge_tall / 2.0, hinge_tall),
+                _ => (0.0, hinge_tall),
+            };
+            let up = rotation * Vec3::Y * edge;
+            for at in [left + END_HINGE / 2.0, right - END_HINGE / 2.0] {
                 out.push(Block {
-                    name: "Track",
-                    center: at,
-                    rotation: self.turned(self.direction(mid.cos(), mid.sin()).normalize()),
-                    size: Vec3::new(TRACK_STEEL, length, deep.1 - deep.0),
+                    name: if j == 0 || j == count {
+                        "Bracket"
+                    } else {
+                        "Hinge"
+                    },
+                    center: on_face(at, hinge_thick * 2.0) + up,
+                    rotation,
+                    size: Vec3::new(END_HINGE, tall_here, hinge_thick * 2.0),
                     look: steel.clone(),
                 });
             }
-            // Back level under the ceiling.
-            let level = top + curve;
-            out.extend(self.on_wall.block(
-                "Track",
-                along,
-                (level - deep.1, level - deep.0),
-                (front + curve, front + curve + (top - foot) + TRACK_PAST),
-                &steel,
-            ));
+            if j > 0 && j < count {
+                for k in 1..=middles {
+                    let at = left + width * k as f32 / (middles + 1) as f32;
+                    out.push(Block {
+                        name: "Hinge",
+                        center: on_face(at, hinge_thick),
+                        rotation,
+                        size: Vec3::new(hinge_wide, hinge_tall, hinge_thick),
+                        look: steel.clone(),
+                    });
+                }
+            }
+            for (side, ((outer, inner), _)) in channels.iter().enumerate() {
+                // The wheel inside the channel against its web, the stem
+                // from it to the door.
+                let (wheel_at, stem_at) = if side == 0 {
+                    let wheel = outer + TRACK_STEEL + 0.004 + ROLLER_WIDE / 2.0;
+                    (
+                        wheel,
+                        inner + TRACK_GAP + END_HINGE * 0.6 - stem_length / 2.0,
+                    )
+                } else {
+                    let wheel = inner - TRACK_STEEL - 0.004 - ROLLER_WIDE / 2.0;
+                    (
+                        wheel,
+                        outer - TRACK_GAP - END_HINGE * 0.6 + stem_length / 2.0,
+                    )
+                };
+                let (line, _) = self.on_line(wheel_at, s);
+                out.push(solid_block("Roller", &wheel, line, along_turn));
+                let (line, _) = self.on_line(stem_at, s);
+                out.push(solid_block("Roller", &stem, line, along_turn));
+            }
         }
-        // The torsion spring over the head, against the wall: its tube
-        // the door's width, the spring on it near the middle, clear of
-        // the sections as they turn up round the curve.
-        let (up, across) = (top + curve - SPRING, self.face + SPRING + 0.04);
+        // The lift cables: off each drum's wall side, down in the gap
+        // between the door's edge and its track to a pin on the bottom
+        // bracket.
+        let (shaft_up, _) = self.shaft();
+        let foot = self.track(travel + 0.08);
+        for along in [left - TRACK_GAP / 2.0, right + TRACK_GAP / 2.0] {
+            let top = self.point(along, shaft_up, self.face + CABLE_FROM_WALL);
+            let pin = self.point(along, foot.up, foot.across) + self.inward(&foot) * 0.03;
+            let run = top - pin;
+            out.push(Block {
+                name: "Cable",
+                center: (top + pin) / 2.0,
+                rotation: self.turned(run.normalize_or(Vec3::Y)),
+                size: Vec3::new(CABLE, run.length().max(0.01), CABLE),
+                look: cable.clone(),
+            });
+        }
+    }
+
+    /// The spring shaft's height and its distance out from the wall.
+    fn shaft(&self) -> (f32, f32) {
+        let (_, (_, top)) = self.span();
+        (
+            top + self.curve() - SPRING,
+            self.face + CABLE_FROM_WALL + DRUM,
+        )
+    }
+
+    /// One straight piece of a track's channel, `length` long with its
+    /// middle `at` (on the tracks' middle line) running `towards`: its
+    /// web on the side away from the door, and a flange each side of the
+    /// rollers.
+    fn channel(
+        &self,
+        ((outer, inner), web): ((f32, f32), f32),
+        (at, towards): (Vec3, Vec3),
+        length: f32,
+        look: &Look,
+        out: &mut Vec<Block>,
+    ) {
+        let rotation = self.turned(towards);
+        let middle = (outer + inner) / 2.0;
+        let x = self.along();
+        out.push(Block {
+            name: "Track",
+            center: at + x * (web - middle),
+            rotation,
+            size: Vec3::new(TRACK_STEEL, length, TRACK),
+            look: look.clone(),
+        });
+        for side in [-1.0, 1.0] {
+            out.push(Block {
+                name: "Track",
+                center: at + rotation * Vec3::Z * (side * (TRACK - TRACK_STEEL) / 2.0),
+                rotation,
+                size: Vec3::new(FLANGE, length, TRACK_STEEL),
+                look: look.clone(),
+            });
+        }
+    }
+
+    /// The tracks up each side, round the curve and back level (each a
+    /// channel the rollers run in), hung from the ceiling at the back by
+    /// strips and a crossbar; the torsion spring's shaft over the head on
+    /// three bearing plates, its spring's coil and a cable drum at each
+    /// end.
+    fn hardware(&self, (left, right): (f32, f32), (foot, top): (f32, f32), out: &mut Vec<Block>) {
+        let steel = part(Material::Metal, Color3::new(0.62, 0.63, 0.64), 0.0);
+        let curve = self.curve();
+        let behind = curve - TRACK_BEHIND;
+        let level = top + behind;
+        let reach = (top - foot) + TRACK_PAST;
+        for channel in self.channels() {
+            let middle = (channel.0.0 + channel.0.1) / 2.0;
+            let front = self.front() + TRACK_BEHIND;
+            // Up the jamb from the floor.
+            let up = (self.bottom, top);
+            self.channel(
+                channel,
+                (self.point(middle, (up.0 + up.1) / 2.0, front), Vec3::Y),
+                up.1 - up.0,
+                &steel,
+                out,
+            );
+            // Round the curve, in short straight pieces.
+            for k in 0..CURVE_STEPS {
+                let angle = |k: usize| FRAC_PI_2 * k as f32 / CURVE_STEPS as f32;
+                let on = |a: f32| {
+                    (
+                        top + behind * a.sin(),
+                        self.front() + curve - behind * a.cos(),
+                    )
+                };
+                let ((u0, w0), (u1, w1)) = (on(angle(k)), on(angle(k + 1)));
+                let mid = (angle(k) + angle(k + 1)) / 2.0;
+                let length = Vec2::new(u1 - u0, w1 - w0).length() + 0.005;
+                let at = self.point(middle, (u0 + u1) / 2.0, (w0 + w1) / 2.0);
+                let towards = self.direction(mid.cos(), mid.sin()).normalize();
+                self.channel(channel, (at, towards), length, &steel, out);
+            }
+            // Back level under the ceiling.
+            let back = self.front() + curve;
+            self.channel(
+                channel,
+                (
+                    self.point(middle, level, back + reach / 2.0),
+                    self.direction(0.0, 1.0),
+                ),
+                reach,
+                &steel,
+                out,
+            );
+            // Hung from the ceiling at its far end and halfway along.
+            let (web, (hanger_wide, hanger_deep)) = (channel.1, HANGER);
+            let from = level + TRACK / 2.0;
+            let to = self.ceiling.max(from + 0.01);
+            for at in [back + reach - 0.15, back + reach / 2.0] {
+                out.extend(self.on_wall.block(
+                    "Hanger",
+                    (web - hanger_wide / 2.0, web + hanger_wide / 2.0),
+                    (from, to),
+                    (at - hanger_deep / 2.0, at + hanger_deep / 2.0),
+                    &steel,
+                ));
+            }
+        }
+        // A crossbar under the ceiling joining the far hangers.
+        let [(left_channel, _), (right_channel, _)] = self.channels();
+        let far = self.front() + curve + reach - 0.15;
+        let bar = self.ceiling.max(level + TRACK / 2.0 + 0.06);
+        out.extend(self.on_wall.block(
+            "Hanger",
+            (left_channel.0, right_channel.1),
+            (bar - 0.05, bar),
+            (far - HANGER.1 / 2.0, far + HANGER.1 / 2.0),
+            &steel,
+        ));
+        // The torsion spring over the head, against the wall: its shaft
+        // the door's width and past it to the drums, the spring's coil on
+        // it near the middle, clear of the sections as they turn up round
+        // the curve.
+        let (up, across) = self.shaft();
         let middle = (left + right) / 2.0;
-        let dark = part(Material::Metal, Color3::new(0.18, 0.18, 0.19), 0.0);
-        out.push(round_block(self, (left, right), (up, across), TUBE, &steel));
+        let dark = part(Material::Metal, Color3::new(0.16, 0.16, 0.17), 0.0);
+        let ends = (left_channel.0 - DRUM_WIDE, right_channel.1 + DRUM_WIDE);
+        let shaft = round_solid(ends.1 - ends.0, TUBE, &steel);
+        let along_turn = turn(self.on_wall.x);
+        out.push(solid_block(
+            "Spring",
+            &shaft,
+            self.point((ends.0 + ends.1) / 2.0, up, across),
+            along_turn,
+        ));
         // Its bearing plates, at its ends and by the spring, on the wall.
-        let middle_plate = (left + right) / 2.0 - 0.06;
-        for at in [left + 0.02, middle_plate, right - 0.02] {
+        let middle_plate = middle - 0.06;
+        for at in [left_channel.0 - 0.02, middle_plate, right_channel.1 + 0.02] {
             out.extend(self.on_wall.block(
                 "Spring",
                 (at - 0.04, at + 0.04),
@@ -390,13 +640,29 @@ impl Sectional<'_> {
                 &steel,
             ));
         }
-        out.push(round_block(
-            self,
-            (middle - 0.9, middle - 0.1),
-            (up, across),
-            SPRING,
-            &dark,
-        ));
+        // The coil, wound round the shaft from the middle plate out.
+        let coil = (middle - 0.92, middle - 0.12);
+        out.push(coil_block(self, coil, (up, across), &dark));
+        // Its winding cones at each end of it.
+        let cone = round_solid(0.05, SPRING + 0.012, &dark);
+        for at in [coil.0 - 0.025, coil.1 + 0.025] {
+            out.push(solid_block(
+                "Spring",
+                &cone,
+                self.point(at, up, across),
+                along_turn,
+            ));
+        }
+        // The cable drums, over the tracks at the shaft's ends.
+        let drum = round_solid(DRUM_WIDE, DRUM, &steel);
+        for (outer, inner) in [left_channel, right_channel] {
+            out.push(solid_block(
+                "Drum",
+                &drum,
+                self.point((outer + inner) / 2.0, up, across),
+                along_turn,
+            ));
+        }
     }
 }
 
@@ -574,7 +840,10 @@ fn solid_look(body: Body, look: &Look) -> (Look, Vec3, Vec3) {
         variant,
         transparency: 0.0,
         wire: None,
-        dull: false,
+        // Painted or galvanized steel shows its own colour, not a mirror
+        // of the room (bare Metal's look made a white door's inside read
+        // brick-brown).
+        dull: material == Material::Metal,
     }));
     (look, c, (high - low).max(Vec3::splat(0.01)))
 }
@@ -596,21 +865,16 @@ fn solid_block(
     }
 }
 
-/// A round bar `radius` across, `along` the wall at `(up, across)`.
-fn round_block(
-    door: &Sectional,
-    along: (f32, f32),
-    (up, across): (f32, f32),
-    radius: f32,
-    look: &Look,
-) -> Block {
+/// A round bar `length` long and `radius` across, running along X and
+/// centred on its own origin, as a shared solid drawn as `look`.
+fn round_solid(length: f32, radius: f32, look: &Look) -> (Look, Vec3, Vec3) {
     let circle: Vec<DVec2> = (0..20)
         .map(|i| {
             let t = std::f64::consts::TAU * f64::from(i) / 20.0;
             DVec2::new(f64::from(radius) * t.cos(), f64::from(radius) * t.sin())
         })
         .collect();
-    let length = f64::from(along.1 - along.0);
+    let length = f64::from(length);
     // Pushed out along Z, then turned so it runs along X.
     let body = extruded(&circle, 0.0, 1.0, 1.0, 0.0, Edge::Sharp).unwrap_or_default();
     let body = mapped(
@@ -619,6 +883,25 @@ fn round_block(
         |n| DVec3::new(n.z, n.y, -n.x),
         false,
     );
+    solid_look(body, look)
+}
+
+/// The torsion spring's coil: wire wound round the shaft at `(up,
+/// across)` over `along`, `COIL_PITCH` a turn.
+fn coil_block(door: &Sectional, along: (f32, f32), (up, across): (f32, f32), look: &Look) -> Block {
+    let length = f64::from(along.1 - along.0);
+    let turns = (length / f64::from(COIL_PITCH)).round().max(1.0);
+    let steps = (turns * 12.0) as usize;
+    let radius = f64::from(SPRING - COIL_WIRE);
+    let path: Vec<DVec3> = (0..=steps)
+        .map(|i| {
+            let t = i as f64 / steps as f64;
+            let a = std::f64::consts::TAU * turns * t;
+            DVec3::new((t - 0.5) * length, radius * a.cos(), radius * a.sin())
+        })
+        .collect();
+    let body =
+        crate::floor_plan::fixture_shapes::tube(COIL_WIRE, &path, 0.0, false).unwrap_or_default();
     let solid = solid_look(body, look);
     let at = door.point((along.0 + along.1) / 2.0, up, across);
     solid_block("Spring", &solid, at, turn(door.on_wall.x))
