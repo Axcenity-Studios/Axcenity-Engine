@@ -755,6 +755,54 @@ fn retroreflection_of(extras: &gltf::json::Extras) -> f32 {
         .map_or(0.0, |v| v.clamp(0.0, 1.0))
 }
 
+/// How a mouth's inside darkens, from a material's `extras`
+/// (`axcenity_mouth_shade`), its front still to be measured
+/// ([`mouth_fronts`]); none when they don't say, or say something that
+/// isn't three finite numbers with `from` before `to`. See
+/// [`ModelMaterial::mouth_shade`].
+fn mouth_shade_of(extras: &gltf::json::Extras) -> Option<MouthShade> {
+    #[derive(serde::Deserialize)]
+    struct Mouth {
+        axcenity_mouth_shade: Option<Shade>,
+    }
+    #[derive(serde::Deserialize)]
+    struct Shade {
+        darkest: f32,
+        from: f32,
+        to: f32,
+    }
+    let Shade { darkest, from, to } = serde_json::from_str::<Mouth>(extras.as_ref()?.get())
+        .ok()?
+        .axcenity_mouth_shade?;
+    let finite = darkest.is_finite() && from.is_finite() && to.is_finite();
+    (finite && from >= 0.0 && to > from).then(|| MouthShade {
+        darkest: darkest.clamp(0.0, 1.0),
+        front: 0.0,
+        from,
+        to,
+    })
+}
+
+/// Fits the mouth shades of a model's primitives ([`MouthShade`]): their
+/// distances along +Z scaled by `scale`, and their front the frontmost
+/// fitted corner of any of them, so they all darken from the same front.
+fn mouth_fronts(primitives: &mut [Primitive], scale: f32) {
+    let shaded = |primitive: &&mut Primitive| primitive.material.mouth_shade.is_some();
+    let front = primitives
+        .iter_mut()
+        .filter(shaded)
+        .flat_map(|primitive| primitive.positions.iter().map(|p| p[2]))
+        .filter(|z| z.is_finite())
+        .fold(f32::MIN, f32::max);
+    for primitive in primitives.iter_mut() {
+        if let Some(shade) = primitive.material.mouth_shade.as_mut() {
+            shade.front = front;
+            shade.from *= scale;
+            shade.to *= scale;
+        }
+    }
+}
+
 /// A material's built-in look and how its coordinates are scaled, from its
 /// `extras` (`axcenity_surface`, `axcenity_uv_scale`; a scale missing or
 /// not above 0 is 1). See [`ModelMaterial::surface`].
@@ -1079,6 +1127,29 @@ pub struct ModelMaterial {
     /// and look ordinary by day (`docs/rendering/retroreflection.md`).
     /// From glTF `extras`: `axcenity_retroreflection`.
     pub retroreflection: f32,
+    /// The inside of a mouth (teeth, gums, tongue): darker the deeper it
+    /// lies behind the lips, where the lips and cheeks keep the light out
+    /// (the renderer's `Material::mouth_shade`). From glTF `extras`:
+    /// `axcenity_mouth_shade: {"darkest": d, "from": a, "to": b}`, the
+    /// share of light kept from `b` behind the front on (0 to 1), darkening
+    /// from `a` behind it, in the file's units along +Z. The front is the
+    /// frontmost corner of every mouth-shaded primitive of the model, so
+    /// a tongue in one model with its teeth darkens from the teeth's front
+    /// ([`MouthShade`]).
+    pub mouth_shade: Option<MouthShade>,
+}
+
+/// How a mouth's inside darkens with depth ([`ModelMaterial::mouth_shade`]):
+/// behind `front` along the model's forward axis (+Z), as bright as it is
+/// to `from` behind it, then darker to `darkest` of the light from `to`
+/// behind it on. Read from the file in its units; once fitted, in the
+/// fitted model's (the 1×1×1 cube's), `front` measured on its corners.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct MouthShade {
+    pub darkest: f32,
+    pub front: f32,
+    pub from: f32,
+    pub to: f32,
 }
 
 /// glTF `KHR_materials_sheen`: the sheen's colour (linear) and roughness,
@@ -1170,6 +1241,7 @@ impl Default for ModelMaterial {
             hair_shell: false,
             surface: String::new(),
             retroreflection: 0.0,
+            mouth_shade: None,
         }
     }
 }
@@ -2843,6 +2915,7 @@ impl Reader<'_> {
             clear_coat: extensions.clear_coat,
             hair_shell: hair_shell_of(material.extras()),
             retroreflection: retroreflection_of(material.extras()),
+            mouth_shade: mouth_shade_of(material.extras()),
             ..wind_of(material.extras())
         };
         let material = match look {
@@ -3364,6 +3437,8 @@ fn fit_in_order(
             );
         }
     }
+    // How deep a mouth's corners lie, on the fitted corners too.
+    mouth_fronts(&mut primitives, scale.z);
     // The stand-in, placed as the rest, kept apart.
     let (mut proxy, primitives): (Vec<Primitive>, Vec<Primitive>) = primitives
         .into_iter()
