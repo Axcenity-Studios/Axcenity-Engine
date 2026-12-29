@@ -262,7 +262,7 @@ impl Look {
                 // bumper's corner) blooms into a glowing ball.
                 clear_coat: Some(ClearCoat {
                     strength: 1.0,
-                    roughness: 0.075,
+                    roughness: PAINT_COAT_ROUGHNESS as f32,
                 }),
                 ..solid(lin(paint), 0.45, 0.38)
             },
@@ -476,6 +476,12 @@ pub struct SignSpot {
 
 /// A built-in vehicle, made: its body (with its cabin), one wheel (the
 /// right front, its axle along X, its outer face toward +X), the steering
+/// How rough the paint's clear coat is, in the model and on the Body's
+/// paint appearances alike: at 0.04 the sun's glint on a tight curve
+/// (a bumper's corner beside the headlamp, the rear shoulder) bloomed
+/// into a glowing ball that lit the paint round it.
+pub const PAINT_COAT_ROUGHNESS: f64 = 0.075;
+
 /// wheel to turn with the steering, and where everything goes.
 #[derive(Clone, Debug)]
 pub struct Vehicle {

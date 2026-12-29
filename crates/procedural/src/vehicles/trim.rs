@@ -118,18 +118,20 @@ pub fn sedan_trim() -> Mesh {
         let (p, n) = sedan::surface(Zone::Front(a), 9.5);
         side.extend(projector(p - n * 0.045, n, 0.75, 0.034));
     }
-    // A bright reflector strip just behind the lens along its top, tipped
-    // up to the sky, so the lamp is bright right up to the bonnet's shut
-    // line (the deep housing's top is in its own shade there).
+    // A pale satin strip just behind the lens along its top, tipped up to
+    // the sky, so the lamp is bright right up to the bonnet's shut line
+    // (the deep housing's top is in its own shade there). Satin, and
+    // stopping short of the lamp's corner: a mirror there caught the sun
+    // as a glare spot at the wing's end.
     let top: Vec<(DVec3, DVec3)> = (0..=16)
         .map(|k| {
-            let a = 0.4 + 0.56 * k as f64 / 16.0;
+            let a = 0.4 + 0.46 * k as f64 / 16.0;
             sedan::surface(Zone::Front(a), sedan::HEADLAMP_TOP - 0.3)
         })
         .collect();
     let points: Vec<DVec3> = top.iter().map(|(p, n)| *p - *n * 0.018).collect();
     let tilt = (top[8].1 + DVec3::Y * 0.9).normalize();
-    side.add(Look::LampChrome, beam(&points, &|_| 0.03, 0.003, tilt));
+    side.add(Look::LampHousing, beam(&points, &|_| 0.03, 0.003, tilt));
     // The running lamp: a thin light guide along the headlamp's foot,
     // stopping short of the corner: where the lamp narrows to its tip on
     // the wing the lens is too thin to hold it, and its glow lit the

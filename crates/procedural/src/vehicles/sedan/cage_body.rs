@@ -581,10 +581,15 @@ fn column(shape: &Shape, st: Station) -> [DVec3; ROWS] {
                 let (at, out) = corner(nose_lean(a, k), FRONT_END, NOSE, FRONT_SQUARENESS);
                 // The bumper's crease stands a little proud, so the
                 // faces either side meet at an angle along it.
+                // It tapers out under the headlamp's corner: ending at
+                // full height there, the crease's end was a point that
+                // caught the sun from every side, a glare spot by the lamp.
                 let ridge = if a == BUMPER_CREASE {
                     match k {
-                        5..=8 => 0.025,
-                        4 | 9 => 0.01,
+                        5..=7 => 0.025,
+                        8 => 0.014,
+                        4 => 0.01,
+                        9 => 0.004,
                         _ => 0.0,
                     }
                 } else {
@@ -640,7 +645,7 @@ pub fn cage(shape: &Shape) -> Cage {
         station_creases: (0..stations.len())
             .map(|i| if i == BUMPER_CREASE_STATION { 3.0 } else { 0.0 })
             .collect(),
-        station_crease_rows: vec![(BUMPER_CREASE_STATION, 4.5, 9.0)],
+        station_crease_rows: vec![(BUMPER_CREASE_STATION, 4.5, 8.4)],
     }
 }
 
