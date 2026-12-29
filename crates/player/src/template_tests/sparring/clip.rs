@@ -10,7 +10,7 @@ use super::*;
 /// Seconds at which the side view takes over from the game's camera.
 const SIDE_FROM: f32 = 4.9;
 /// The film's length in seconds.
-const LENGTH: f32 = 9.6;
+const LENGTH: f32 = 9.2;
 /// Pictures a second (the game steps at 60, every second step is drawn).
 const RATE: usize = 30;
 
