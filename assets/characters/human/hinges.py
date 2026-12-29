@@ -58,7 +58,7 @@ from knuckles import File, turn  # noqa: E402
 from posture import matrix_quat  # noqa: E402
 
 ANIMATIONS = "HumanoidAnimations.glb"
-MARK, VERSION = "axcenity_hinges", 1
+MARK, VERSION = "axcenity_hinges", 2
 SIDES = ("Left", "Right")
 #: (limb, the bone above the hinge, the hinge's bone, the bone it carries).
 LIMBS = (("arm", "UpperArm", "LowerArm", "Hand"), ("leg", "UpperLeg", "LowerLeg", "Foot"))
@@ -80,6 +80,11 @@ KNEE_TURN = 20.0
 #: gives that joint. Past them a take's own turn is kept (a sword swung over
 #: the head still turns as far as it did), so what's left stays at the joint.
 MOST = {"arm": (88.0, 83.0), "leg": (38.0, 23.0)}
+#: A thigh may turn further about its length as the knee folds deep (a
+#: slide's tucked leg, a kneel): from the leg's `MOST` at `DEEP[0]` degrees
+#: of knee bend to `DEEP[2]` at `DEEP[1]`. A hip bent up turns further
+#: than a straight one, and without it the knee is left bent off its hinge.
+DEEP = (60.0, 100.0, 55.0)
 
 
 def about(axis, angle):
@@ -198,7 +203,10 @@ class Limb:
         # The roll moved to the top end minimising a*(top)^2 + b*(low)^2.
         split = (b * (low0 + roll0) - a * top0) / (a + b)
         phi = w * plane + (1 - w) * split
-        top_most, low_most = (np.radians(v) for v in MOST[self.kind])
+        top_most, low_most = MOST[self.kind]
+        if self.kind == "leg":
+            top_most += (DEEP[2] - top_most) * smoothstep(DEEP[0], DEEP[1], bent)
+        top_most, low_most = np.radians(top_most), np.radians(low_most)
         phi = held(top0 + phi, top0, top_most) - top0
         spin = about(u, phi)
         upper = upper @ spin

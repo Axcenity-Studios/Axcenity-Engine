@@ -277,6 +277,34 @@
    "faces": 998,
    "faces_dropped": 52,
    "bare_texels": 193837
+  },
+  {
+   "id": "axcenity/beard-short",
+   "label": "Short full beard",
+   "name": "beard_short",
+   "licence": "CC0",
+   "author": "Axcenity Engine contributors (CC0)",
+   "url": "https://github.com/Axcenity-Studios/Axcenity-Engine",
+   "pack": null,
+   "slot": "beard",
+   "made_from": "the body's skin",
+   "faces": 1428,
+   "shapes": 248,
+   "covered_texels": 278753
+  },
+  {
+   "id": "axcenity/moustache",
+   "label": "Moustache",
+   "name": "moustache",
+   "licence": "CC0",
+   "author": "Axcenity Engine contributors (CC0)",
+   "url": "https://github.com/Axcenity-Studios/Axcenity-Engine",
+   "pack": null,
+   "slot": "beard",
+   "made_from": "the body's skin",
+   "faces": 202,
+   "shapes": 135,
+   "covered_texels": 59528
   }
  ],
  "left_out": []

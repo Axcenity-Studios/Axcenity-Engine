@@ -28,6 +28,8 @@ pub use shaped::OpeningTop;
 // Door leaf styles: raised panels, Craftsman, plank, Dutch.
 pub mod door_styles;
 pub mod grilles;
+// Sectional garage doors.
+pub mod garage;
 mod solids;
 pub mod free_shape;
 
@@ -201,7 +203,7 @@ pub const PRESETS: &[Preset] = &[
         )
     },
     Preset {
-        operation: DoorOperation::RollUp,
+        operation: DoorOperation::Sectional,
         ..preset(
             "Garage Door",
             OpeningKind::Door,
@@ -395,7 +397,7 @@ pub fn aperture(opening: &Opening) -> f32 {
                     let angle = opening.open + (opening.swing - opening.open) * opened;
                     angle.min(std::f32::consts::FRAC_PI_2).sin().clamp(0.0, 1.0)
                 }
-                DoorOperation::Sliding | DoorOperation::RollUp => opened,
+                DoorOperation::Sliding | DoorOperation::RollUp | DoorOperation::Sectional => opened,
             }
         }
     }
@@ -550,7 +552,9 @@ pub fn opening_blocks(plan: &Plan, layout: &Layout, opening: &Opening) -> Vec<Bl
     // faces and theirs lay in the same planes and flickered.
     let foot = match opening.kind {
         OpeningKind::Window => (hole.sill + frame).min(head),
-        OpeningKind::Door if opening.leaves > 0 || opening.operation == DoorOperation::RollUp => {
+        // A garage door that lifts has no threshold: cars drive over its
+        // foot, so the floor runs straight through.
+        OpeningKind::Door if opening.leaves > 0 && !opening.operation.rises() => {
             (hole.sill + THRESHOLD).min(head)
         }
         _ => hole.sill,
@@ -677,9 +681,16 @@ pub fn opening_blocks(plan: &Plan, layout: &Layout, opening: &Opening) -> Vec<Bl
                 }
                 None => part(Material::Wood, opening.leaf_color, 0.0),
             };
-            let bottom = hole.sill + (THRESHOLD + CLEAR).min((head - hole.sill) / 4.0);
+            let rises = opening.operation.rises();
+            // A door that lifts closes onto the floor itself (only its
+            // seal touches it), a leaf onto its threshold.
+            let bottom = if rises {
+                hole.sill
+            } else {
+                hole.sill + (THRESHOLD + CLEAR).min((head - hole.sill) / 4.0)
+            };
             let leaves = opening.leaves.min(2);
-            if leaves > 0 || opening.operation == DoorOperation::RollUp {
+            if leaves > 0 && !rises {
                 // A sill plate across the doorway at the floor, under the
                 // leaves, its grain along it; in an outside wall it
                 // reaches out over the wall's face (and its plinth) a
@@ -719,6 +730,26 @@ pub fn opening_blocks(plan: &Plan, layout: &Layout, opening: &Opening) -> Vec<Bl
                         (face, face + DRUM),
                         &metal,
                     ));
+                }
+                DoorOperation::Sectional => {
+                    let metal = part(Material::Metal, opening.leaf_color, 0.0);
+                    garage::Sectional {
+                        on_wall: &on_wall,
+                        inner,
+                        bottom,
+                        head,
+                        face: thickness / 2.0 + CASING_PROUD,
+                        ceiling: wall.height,
+                        style: opening.garage_style,
+                        windows: opening.garage_windows,
+                        look: match &opening.leaf_variant {
+                            Some(_) => &look,
+                            None => &metal,
+                        },
+                        glass: &glass,
+                        opened: t,
+                    }
+                    .blocks(&mut out);
                 }
                 _ if leaves == 0 => {}
                 operation => {

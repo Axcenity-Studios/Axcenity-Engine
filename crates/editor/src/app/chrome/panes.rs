@@ -1449,6 +1449,11 @@ impl EditorApp {
         self.update_plan_ghost();
         // What a Scatter Single click would place, or Fill's outline.
         self.update_scatter_ghost();
+        // The road the Draw Road tool would lay, or one being reshaped.
+        self.viewport.lift_handle = self.road_lift_handle();
+        if let Some(wait) = self.update_road_ghost() {
+            ctx.request_repaint_after(wait);
+        }
         // Looking through a Camera, outside the Sequencer's preview (which
         // shows its own camera cut).
         let previewing = !self.playing()
