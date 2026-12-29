@@ -1,0 +1,4 @@
+---
+date: 2026-12-29
+---
+- **Transit: drawing on from a track's end makes the same track longer** (`editor/src/app/roads.rs` `same_kind`, `carry_on_ends`, `meeting_tracks`, `join_ends`; `viewport/road.rs` `RoadDrawing::snap_words`; `transit_steps.rs`): found by Paul, who drew on from his track's end and got a second track. The road tool's carry on wanted every property of the kind to match, and the Transit panel lays track at the line's own speed, so its railways never matched Double track. Now any railway with the same number of tracks carries on, keeping its settings; the mouse says "Click to extend this track" at an end; **Draw more track** starts from the track's end; and tracks drawn apart that meet end to end get **Join into one track** (Join the tracks makes one too), so no buffer stops stand between and one train runs through.

@@ -16,7 +16,7 @@ use axcenity_locale::{tr, tr_args};
 use super::*;
 use crate::viewport::line_tool::StationGhost;
 use crate::widgets::Tip;
-use axcenity_render::glam::Vec3;
+use axcenity_render::glam::{Vec2, Vec3};
 
 /// The kind of track step 1 draws: two tracks, so trains can pass.
 pub(in crate::app) const TRACK_KIND: PathPreset = PathPreset::DoubleTrack;
@@ -343,14 +343,24 @@ impl EditorApp {
         join_for(&self.world, on[before]?, on[k]?).map(Fix::Join)
     }
 
-    /// Moves a railway's end onto another's, as one undo step.
-    fn join_tracks(&mut self, join: Join) {
-        self.change(
-            join.point,
-            Field::Property("Position"),
-            tr("Join the tracks").to_owned(),
-            vec![Edit::Property("Position", Value::Vector3(join.to))],
-        );
+    /// Moves a railway's end onto another's and makes the two one track
+    /// (so no buffer stops stand between and one train runs through), as
+    /// one undo step.
+    pub(in crate::app) fn join_tracks(&mut self, join: Join) {
+        let before = self.world.clone();
+        let _ = self
+            .world
+            .set_property(join.point, "Position", Value::Vector3(join.to));
+        let to = Vec3::new(join.to.x, join.to.y, join.to.z);
+        let meets = self.meeting_tracks().into_iter().find(|&(.., a, b)| {
+            Vec2::new(a.x - to.x, a.z - to.z).length() < 0.1
+                || Vec2::new(b.x - to.x, b.z - to.z).length() < 0.1
+        });
+        if let Some((path, other, a, b)) = meets {
+            self.join_into(path, other, (a, b));
+        }
+        self.history
+            .record_world(&mut self.world, tr("Join the tracks").to_owned(), before);
         self.history.seal();
         self.generate_frame();
     }
@@ -391,6 +401,32 @@ impl EditorApp {
             self.road_options.line_speed = speed;
         }
         self.transit.drawing_track = true;
+        // More track carries the track there is on from its end, rather
+        // than starting a second one (Paul: "I want to extend the train
+        // track not make a new track"). Backspace lets go of the end.
+        if !bus
+            && self.viewport.road_tool.points.is_empty()
+            && let Some(end) = self.track_to_carry_on()
+        {
+            self.viewport.road_tool.points = vec![end];
+            self.viewport.road_tool.mode = self.road_draw.mode;
+        }
+    }
+
+    /// The end "Draw more track" starts from: where the railway selected
+    /// (or its Spline), else the only one, was drawn to.
+    fn track_to_carry_on(&self) -> Option<Vec3> {
+        let rails = transit::railways(&self.world);
+        let picked = self.selected.and_then(|id| {
+            rails.iter().find(|(path, ..)| {
+                *path == id || self.world.get(*path).and_then(|p| p.parent()) == Some(id)
+            })
+        });
+        let (path, ..) = picked.or(match rails.as_slice() {
+            [only] => Some(only),
+            _ => None,
+        })?;
+        super::roads::drawn_to(&self.world, *path)
     }
 
     /// Whether the line the panel is making is a bus line.
@@ -526,6 +562,13 @@ impl EditorApp {
             tr("Draw the track")
         };
         let land_note = !bus && (railways == 0 || drawing) && self.land_too_small();
+        // Railways drawn apart whose ends meet: one click joins them.
+        let meeting = if bus || railways < 2 {
+            Vec::new()
+        } else {
+            self.meeting_tracks()
+        };
+        let mut join = None;
         card(ui, 1, title, state, &summary, |ui| {
             if bus && railways > 0 && !drawing {
                 ui.label(tr(
@@ -583,7 +626,30 @@ impl EditorApp {
             if !bus && drawing {
                 self.curve_note(ui, playing);
             }
+            if !bus
+                && !drawing
+                && let Some(&meet) = meeting.first()
+            {
+                ui.label(
+                    egui::RichText::new(tr(
+                        "Two tracks meet end to end but are separate, so trains stop at buffer stops there.",
+                    ))
+                    .weak(),
+                );
+                ui.add_enabled_ui(!playing, |ui| {
+                    if ui
+                        .button(tr("Join into one track"))
+                        .tip(tr("Makes them one track with the first one's settings, so trains run through."))
+                        .clicked()
+                    {
+                        join = Some(meet);
+                    }
+                });
+            }
         });
+        if let Some((path, other, at, theirs)) = join {
+            self.join_ends(path, other, (at, theirs));
+        }
         if draw {
             if drawing {
                 self.road_tool = None;
