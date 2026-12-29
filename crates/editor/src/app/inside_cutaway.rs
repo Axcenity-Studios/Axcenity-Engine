@@ -64,13 +64,26 @@ pub(crate) fn floor_name(storey: usize, floors: usize) -> String {
 
 impl EditorApp {
     /// Whether the tool in hand places something that goes inside a
-    /// building: the Lighting tool, or a Floor Plan tool for lights and
-    /// fixtures inside.
+    /// building: the Lighting tool, or the Floor Plan tools for ceiling
+    /// lights and wall fixtures. The one switch for every such tool: a new
+    /// one (furniture) is a line here.
     pub(crate) fn places_inside(&self) -> bool {
         if self.playing() {
             return false;
         }
-        self.tool == Tool::Lighting
+        self.tool == Tool::Lighting || self.plan_tool_places_inside()
+    }
+
+    /// Whether a Floor Plan tool that places inside is picked: these put
+    /// what they place in the level the house is opened to
+    /// ([`inside_level`](Self::inside_level)).
+    pub(crate) fn plan_tool_places_inside(&self) -> bool {
+        use crate::viewport::floor_plan::PlanTool;
+        self.tool == Tool::Select
+            && matches!(
+                self.viewport.plan.tool,
+                PlanTool::CeilingLight | PlanTool::Fixture
+            )
     }
 
     /// Opens the building under the pointer while [`places_inside`], or
@@ -501,6 +514,34 @@ mod tests {
         app.tool = Tool::Select;
         app.update_inside_cutaway();
         assert!(!app.viewport.light_placed);
+    }
+
+    #[test]
+    fn the_ceiling_light_and_wall_fixture_tools_open_the_house_into_the_level_they_place_in() {
+        use crate::viewport::floor_plan::PlanTool;
+        for tool in [PlanTool::CeilingLight, PlanTool::Fixture] {
+            let mut app = farmhouse();
+            app.viewport.plan.tool = tool;
+            app.viewport.pointer_ray = Some(at_the_front(18.0));
+            app.update_inside_cutaway();
+            assert_eq!(
+                app.section_cut(),
+                Some(SectionCut::Below(over(13.0))),
+                "{tool:?}"
+            );
+            let level = app.inside_level().expect("the open level");
+            assert_eq!(Plan::of(&app.world, level).unwrap().settings.origin.y, 13.0);
+            // Put down: closed.
+            app.viewport.plan.tool = PlanTool::Select;
+            app.update_inside_cutaway();
+            assert_eq!(app.section_cut(), None, "{tool:?}");
+        }
+        // The other Floor Plan tools draw from above: the house stays whole.
+        let mut app = farmhouse();
+        app.viewport.plan.tool = PlanTool::Wall;
+        app.viewport.pointer_ray = Some(at_the_front(18.0));
+        app.update_inside_cutaway();
+        assert_eq!(app.section_cut(), None);
     }
 
     #[test]

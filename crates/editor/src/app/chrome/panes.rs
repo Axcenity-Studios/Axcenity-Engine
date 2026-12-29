@@ -1607,7 +1607,12 @@ impl EditorApp {
         };
         let spline_editing = self.spline_editing();
         self.viewport.spline_segments = self.live_segments(spline_editing);
-        let floor_plan = self.floor_plan_editing();
+        // A ceiling light or wall fixture goes in the storey a house is
+        // opened to (`app/inside_cutaway.rs`), else the plan selected.
+        let floor_plan = self
+            .inside_level()
+            .filter(|_| self.plan_tool_places_inside() && !self.playing())
+            .or(self.floor_plan_editing());
         let sketch = self.sketch_editing();
         let others = self.team_selections();
         let has_sequence = sequence.is_some();
