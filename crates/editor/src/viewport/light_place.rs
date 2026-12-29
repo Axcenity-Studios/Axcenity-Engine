@@ -10,6 +10,7 @@ use axcenity_scene::Ray;
 use eframe::egui;
 
 use super::Viewport;
+use super::section::SectionCut;
 use crate::screen::Screen;
 
 /// Units above a floor a light clicked onto it goes, shining down on the
@@ -70,10 +71,12 @@ fn reach_on_surface(class: ClassName, height: f32) -> f32 {
     half_angle.map_or(cut, |half| (height * half.tan()).min(cut))
 }
 
-/// Where `ray` meets something to place on: a part (or Terrain), else the
-/// ground plane at Y = 0, else the air in front of the camera.
-fn drop_for(world: &axcenity_core::World, ray: Ray) -> LightDrop {
-    if let Some(hit) = axcenity_scene::pick_hit(world, ray, None) {
+/// Where `ray` meets something to place on: a part (or Terrain) the view
+/// isn't cut away from (`cut`, so a light goes into a building cut open
+/// rather than on its roof), else the ground plane at Y = 0, else the air
+/// in front of the camera.
+fn drop_for(world: &axcenity_core::World, ray: Ray, cut: Option<SectionCut>) -> LightDrop {
+    if let Some(hit) = super::section::pick_kept(world, ray, cut, |_| false) {
         return LightDrop {
             point: ray.at(hit.distance),
             normal: Some(hit.normal),
@@ -109,7 +112,7 @@ impl Viewport {
     ) -> Option<LightDrop> {
         let (pointer, alt) = ui.input(|input| (input.pointer.latest_pos(), input.modifiers.alt));
         let pointer = pointer.filter(|_| response.contains_pointer())?;
-        let drop = drop_for(world, screen.ray(pointer));
+        let drop = drop_for(world, screen.ray(pointer), self.section);
         let (at, turn) = placement(class, &drop);
         let painter = ui.painter_at(rect);
         let color = super::SELECTION_COLOR;
@@ -211,7 +214,7 @@ mod tests {
             origin: Vec3::new(0.0, 10.0, 0.0),
             direction: Vec3::new(0.0, -1.0, 1.0).normalize(),
         };
-        let landed = drop_for(&world, down);
+        let landed = drop_for(&world, down, None);
         assert!(
             landed.point.abs_diff_eq(Vec3::new(0.0, 0.0, 10.0), 1e-4),
             "{}",
@@ -222,7 +225,7 @@ mod tests {
             origin: Vec3::ZERO,
             direction: Vec3::Y,
         };
-        let air = drop_for(&world, up);
+        let air = drop_for(&world, up, None);
         assert_eq!((air.point, air.normal), (Vec3::new(0.0, IN_AIR, 0.0), None));
     }
 }

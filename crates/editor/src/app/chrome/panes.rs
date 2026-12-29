@@ -1494,6 +1494,9 @@ impl EditorApp {
         } else {
             self.junction_corner_handles()
         };
+        // Placing something inside: the building under the pointer cut
+        // open to its storey (`app/inside_cutaway.rs`).
+        self.update_inside_cutaway();
         // What a Floor Plan tool's click would add, see-through.
         self.update_plan_ghost();
         // What a Scatter Single click would place, or Fill's outline.

@@ -85,7 +85,7 @@ pub(super) fn cut_open(list: &mut DrawList, cut: SectionCut, boxes: &mut MeshBox
 /// The nearest part along `ray` that's kept by `cut` (with no cut, the
 /// nearest), leaving out what `skip` names: a click goes through what's
 /// cut away to what's inside.
-pub(super) fn pick_kept(
+pub(crate) fn pick_kept(
     world: &World,
     ray: axcenity_scene::Ray,
     cut: Option<SectionCut>,
