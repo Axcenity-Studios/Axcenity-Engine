@@ -131,7 +131,14 @@ impl<'a> Walk<'a> {
 
     /// Whether `label` is drawn anywhere now.
     fn has_text(&self, label: &str) -> bool {
-        self.recorder.texts().iter().any(|t| t.text.trim() == label)
+        self.recorder.texts().iter().any(|t| {
+            let plain: String = t
+                .text
+                .chars()
+                .filter(|c| !('\u{e000}'..='\u{f8ff}').contains(c))
+                .collect();
+            plain.trim() == label
+        })
     }
 
     /// Moves the mouse to `at` without a click (what it shows there).
