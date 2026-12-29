@@ -530,17 +530,17 @@ mod tests {
     }
 
     #[test]
-    fn a_lawn_is_its_own_fresher_green_and_still_dries_with_the_year() {
+    fn a_lawn_is_its_own_brighter_greyer_green_and_still_dries_with_the_year() {
         let look = GrassLook::default();
         let field = far_color(&look, [0.0; 4]);
         let lawn = far_color(&as_lawn(&look), [0.0; 4]);
         let autumn = far_color(&as_lawn(&look), [0.0, 0.0, 1.0, 0.0]);
-        // Brighter and greener than the meadow's olive.
+        // Brighter than the meadow, still green, and less saturated (a
+        // park lawn's mid green, a little olive and grey, not neon).
+        let saturation = |c: [f32; 3]| (c[1] - c[2].min(c[0])) / c[1];
         assert!(lawn[1] > field[1] * 1.15, "{lawn:?} {field:?}");
-        assert!(
-            lawn[1] / lawn[0] > field[1] / field[0],
-            "{lawn:?} {field:?}"
-        );
+        assert!(lawn[1] > lawn[0] && lawn[1] > lawn[2], "{lawn:?}");
+        assert!(saturation(lawn) < saturation(field), "{lawn:?} {field:?}");
         assert!(
             autumn[0] / autumn[1] > lawn[0] / lawn[1] + 0.2,
             "{lawn:?} {autumn:?}"
