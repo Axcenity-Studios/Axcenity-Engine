@@ -1347,3 +1347,357 @@ fn a_combo_thrown_while_walking_sideways_stays_on_the_target() {
         "its front stayed on the target: {widest:.0} degrees off at the most"
     );
 }
+
+/// How the one struck moved, at the most over the 1.5 s after a blow
+/// landed (`landing`), against where it stood as the blow arrived: the
+/// head back along the blow and aside, from the hips (metres), the
+/// hips-to-chest line leaning forward and the shoulders turned (degrees),
+/// the fists back (metres), each foot's lift (a step, not a slide), the
+/// body moved back and each foot moved by the end, and the reactions it
+/// played.
+#[derive(Debug)]
+struct Landing {
+    head_back: f32,
+    head_aside: f32,
+    lean: f32,
+    shoulders: f32,
+    fists_back: f32,
+    lifted: [f32; 2],
+    body_back: f32,
+    feet_moved: [f32; 2],
+    landed: Vec<String>,
+    reacted: Vec<String>,
+}
+
+/// Throws `throw` (a script line, "" for none) at the Target, its feet
+/// planted, standing `raised` metres up (its head past the shoulder's
+/// reach, the punch goes to its body), with its guard up if `guard`.
+fn landing(name: &str, throw: &str, raised: f32, guard: bool) -> Landing {
+    use axcenity_render::glam::Vec3;
+    let upm = axcenity_core::units::UNITS_PER_METRE as f32;
+    let mut game = Game::new(&format!("lands-{}", name.replace(' ', "-")), 4.0, true);
+    game.animators = Animators::with_ground(axcenity_character::foot_ground);
+    if raised > 0.0 {
+        game.raise_on_block("Target", raised);
+    }
+    // Its feet planted, as the sample's and an inserted Enemy Fighter's.
+    let target = game.character("Target");
+    let placing: Vec<_> = game
+        .world
+        .descendants_iter(target)
+        .filter(|&id| {
+            game.world
+                .get(id)
+                .is_some_and(|i| i.property("FootPlacement").is_some())
+        })
+        .collect();
+    for c in placing {
+        game.world
+            .set_property(c, "FootPlacement", Value::Bool(true))
+            .unwrap();
+    }
+    game.frames(40);
+    if guard {
+        game.run("workspace.Target.Fighter:Block(true)");
+        game.frames(30);
+    }
+    let at = |game: &Game| {
+        let c = game.capsules("Target");
+        let mid = |bone: &str| {
+            c.iter()
+                .find(|c| c.bone == bone)
+                .map(|c| (c.a + c.b) / 2.0)
+                .unwrap()
+        };
+        let r = game.root("Target");
+        let root = Vec3::new(r.x, r.y, r.z);
+        (
+            mid("Head") - mid("Hips"),
+            mid("UpperChest") - mid("Hips"),
+            mid("LeftUpperArm") - mid("RightUpperArm"),
+            (mid("LeftHand") + mid("RightHand")) / 2.0 - root,
+            root,
+            [mid("LeftFoot"), mid("RightFoot")],
+        )
+    };
+    game.run(&format!("{WATCH}\n{throw}"));
+    let mut before = None;
+    let mut waited = 0;
+    let mut most = [0.0f32; 5];
+    let mut lifted = [0.0f32; 2];
+    let mut last = None;
+    let mut reacted: Vec<String> = Vec::new();
+    for _ in 0..90 {
+        let was = at(&game);
+        game.frames(1);
+        waited += 1;
+        let landed = game
+            .printed
+            .iter()
+            .any(|l| l.starts_with("hit") || l.starts_with("blocked"));
+        // With no blow, from about when a jab lands.
+        if before.is_none() && !(landed || throw.is_empty() && waited > 12) {
+            continue;
+        }
+        let b = *before.get_or_insert(was);
+        for (n, _) in game.playing("Target") {
+            if n != "FightStance" && n != "Guard" && !reacted.contains(&n) {
+                reacted.push(n);
+            }
+        }
+        let now = at(&game);
+        // Along the blow: from the attacker to the target.
+        let (a, t) = (game.root("Attacker"), game.root("Target"));
+        let along = Vec3::new(t.x - a.x, 0.0, t.z - a.z).normalize_or(Vec3::NEG_Z);
+        let aside = Vec3::Y.cross(along);
+        let pitch = |v: Vec3| v.dot(-along).atan2(v.y).to_degrees();
+        let yaw = |v: Vec3| v.z.atan2(v.x).to_degrees();
+        let values = [
+            (now.0 - b.0).dot(along) / upm,
+            (now.0 - b.0).dot(aside).abs() / upm,
+            pitch(now.1) - pitch(b.1),
+            (yaw(now.2) - yaw(b.2) + 540.0).rem_euclid(360.0) - 180.0,
+            (now.3 - b.3).dot(along) / upm,
+        ];
+        for (m, v) in most.iter_mut().zip(values) {
+            if v.abs() > m.abs() {
+                *m = v;
+            }
+        }
+        for (up, (now, was)) in lifted.iter_mut().zip(now.5.iter().zip(b.5)) {
+            *up = up.max((now.y - was.y) / upm);
+        }
+        last = Some((now, along));
+    }
+    let b = before.expect("it landed");
+    let (end, along) = last.unwrap();
+    Landing {
+        head_back: most[0],
+        head_aside: most[1],
+        lean: most[2],
+        shoulders: most[3],
+        fists_back: most[4],
+        lifted,
+        body_back: (end.4 - b.4).dot(along) / upm,
+        feet_moved: [0, 1].map(|i| end.5[i].with_y(0.0).distance(b.5[i].with_y(0.0)) / upm),
+        landed: game
+            .printed_starting("hit")
+            .into_iter()
+            .chain(game.printed_starting("blocked"))
+            .collect(),
+        reacted,
+    }
+}
+
+/// The blows `landing` measures, with no blow first (the stance's own
+/// sway, to measure against).
+const BLOWS: [(&str, &str, f32, bool); 8] = [
+    ("no blow", "", 0.0, false),
+    ("jab", "attacker:Attack(\"Jab\")", 0.0, false),
+    ("cross", "attacker:Attack(\"Cross\")", 0.0, false),
+    ("hook", "attacker:Attack(\"Hook\")", 0.0, false),
+    ("body jab", "attacker:Attack(\"Jab\")", 0.45, false),
+    ("body cross", "attacker:Attack(\"Cross\")", 0.45, false),
+    ("blocked jab", "attacker:Attack(\"Jab\")", 0.0, true),
+    ("blocked hook", "attacker:Attack(\"Hook\")", 0.0, true),
+];
+
+/// Prints how the one struck moves for each of [`BLOWS`]: run with
+/// `--ignored --nocapture`.
+#[test]
+#[ignore]
+fn measure_how_each_blow_lands() {
+    for (name, throw, raised, guard) in BLOWS {
+        println!("{name:>12}: {:?}", landing(name, throw, raised, guard));
+    }
+}
+
+/// Each kind of blow lands its own way on a boxer (2026-12-29: in the
+/// films the one struck kept the same upright guard whatever hit it):
+/// a jab snaps the head back past the stance's own sway, a hook turns the
+/// head aside and the shoulders, a blow to the body folds it forward, one
+/// on the guard drives the fists back toward the face without moving the
+/// feet, and a cross costs a longer step back than a jab, the feet
+/// stepping (lifted) rather than sliding.
+#[test]
+fn each_kind_of_blow_lands_its_own_way() {
+    let [still, jab, cross, hook, body, _, blocked, _] =
+        BLOWS.map(|(name, throw, raised, guard)| landing(name, throw, raised, guard));
+    let says = |l: &Landing| format!("{l:?}");
+    assert!(
+        jab.reacted.contains(&"BoxingHitHead".to_owned()),
+        "{}",
+        says(&jab)
+    );
+    assert!(
+        jab.head_back > still.head_back + 0.03,
+        "a jab snaps the head back past the sway: {} vs {}",
+        says(&jab),
+        says(&still)
+    );
+    assert!(
+        hook.reacted.contains(&"BoxingHitLeft".to_owned()),
+        "{}",
+        says(&hook)
+    );
+    assert!(
+        hook.head_aside > still.head_aside + 0.05
+            && hook.shoulders.abs() > still.shoulders.abs() + 8.0,
+        "a hook turns the head and shoulders: {}",
+        says(&hook)
+    );
+    assert!(
+        body.reacted.contains(&"BoxingHitBody".to_owned()),
+        "{}",
+        says(&body)
+    );
+    assert!(
+        body.lean > 8.0,
+        "a body shot folds it forward: {}",
+        says(&body)
+    );
+    assert_eq!(
+        blocked.landed,
+        ["blocked Target false"],
+        "{}",
+        says(&blocked)
+    );
+    assert!(
+        blocked.reacted.contains(&"BoxingBlocked".to_owned()),
+        "{}",
+        says(&blocked)
+    );
+    assert!(
+        blocked.fists_back > 0.09,
+        "the guard is driven back: {}",
+        says(&blocked)
+    );
+    assert!(
+        blocked.feet_moved.iter().all(|&m| m < 0.02),
+        "a blow on the guard doesn't move the feet: {}",
+        says(&blocked)
+    );
+    assert!(
+        cross.body_back > jab.body_back + 0.1,
+        "a cross drives it further back than a jab: {} vs {}",
+        says(&cross),
+        says(&jab)
+    );
+    for landing in [&jab, &cross] {
+        assert!(
+            landing.lifted.iter().any(|&up| up > 0.015),
+            "it stepped back, not slid: {}",
+            says(landing)
+        );
+    }
+}
+
+/// How a punch is thrown from the hips: at the most over the punch, how
+/// far the hips (the line across the upper legs) and the shoulders (across
+/// the upper arms) turn from where they were, in degrees, and how far the
+/// rear (right) heel lifts, in metres; standing, or stepping sideways
+/// round the target (`walking`), its feet planted.
+fn turn_into(punch: &str, walking: bool) -> [f32; 3] {
+    use axcenity_render::glam::Vec3;
+    let upm = axcenity_core::units::UNITS_PER_METRE as f32;
+    let mut game = Game::new(&format!("turn-{punch}-{walking}"), 3.2, true);
+    game.animators = Animators::with_ground(axcenity_character::foot_ground);
+    // Its feet planted, as the sample's are.
+    let attacker = game.character("Attacker");
+    let controller = game
+        .world
+        .descendants_iter(attacker)
+        .find(|&id| {
+            game.world
+                .get(id)
+                .is_some_and(|i| i.property("MoveDirection").is_some())
+        })
+        .unwrap();
+    game.world
+        .set_property(controller, "FootPlacement", Value::Bool(true))
+        .unwrap();
+    game.frames(40);
+    if walking {
+        // Stepping sideways round the target as it throws.
+        game.world
+            .set_property(
+                controller,
+                "MoveDirection",
+                Value::Vector3(Vector3::new(0.5, 0.0, 0.0)),
+            )
+            .unwrap();
+        game.frames(20);
+    }
+    let at = |game: &Game| {
+        let c = game.capsules("Attacker");
+        let mid = |bone: &str| {
+            c.iter()
+                .find(|c| c.bone == bone)
+                .map(|c| (c.a + c.b) / 2.0)
+                .unwrap()
+        };
+        let heel = c
+            .iter()
+            .find(|c| c.bone == "RightFoot")
+            .map(|c| if c.a.y < c.b.y { c.b } else { c.a })
+            .unwrap();
+        (
+            mid("LeftUpperLeg") - mid("RightUpperLeg"),
+            mid("LeftUpperArm") - mid("RightUpperArm"),
+            heel,
+        )
+    };
+    let before = at(&game);
+    let yaw = |v: Vec3| v.z.atan2(v.x).to_degrees();
+    let turn = |a: Vec3, b: Vec3| (yaw(a) - yaw(b) + 540.0).rem_euclid(360.0) - 180.0;
+    game.run(&format!("{WATCH}\nattacker:Attack(\"{punch}\")"));
+    let mut most = [0.0f32; 3];
+    for _ in 0..40 {
+        game.frames(1);
+        let now = at(&game);
+        let values = [
+            turn(now.0, before.0),
+            turn(now.1, before.1),
+            (now.2.y - before.2.y) / upm,
+        ];
+        for (m, v) in most.iter_mut().zip(values) {
+            if v.abs() > m.abs() {
+                *m = v;
+            }
+        }
+    }
+    most
+}
+
+/// Prints [`turn_into`] for the jab, cross and hook, standing and
+/// walking. Run with `--ignored --nocapture`.
+#[test]
+#[ignore]
+fn measure_the_turn_into_each_punch() {
+    for punch in ["Jab", "Cross", "Hook"] {
+        for walking in [false, true] {
+            let [hips, shoulders, heel] = turn_into(punch, walking);
+            println!(
+                "{punch:>6}{}: hips turn {hips:+.1} deg, shoulders {shoulders:+.1} deg, rear heel up {heel:+.3} m",
+                if walking { " walking" } else { "" },
+            );
+        }
+    }
+}
+
+/// A cross thrown on the move turns the hips and shoulders into it and
+/// lifts the rear heel as one thrown standing does: the walk's legs used
+/// to take the hips under it, turning them the other way (2026-12-29).
+#[test]
+fn a_cross_on_the_move_turns_from_the_hips_as_one_standing() {
+    let standing = turn_into("Cross", false);
+    let walking = turn_into("Cross", true);
+    assert!(
+        standing[0].abs() > 20.0 && standing[1].abs() > 45.0 && standing[2] > 0.05,
+        "standing it turns into it: {standing:?}"
+    );
+    assert!(
+        (walking[0] - standing[0]).abs() < 10.0 && walking[2] > 0.05,
+        "on the move as standing: {walking:?} vs {standing:?}"
+    );
+}
