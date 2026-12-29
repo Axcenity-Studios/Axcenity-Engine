@@ -288,6 +288,12 @@ The choices of `Enum.RollOffMode`.
 
 Items: `Inverse`, `Linear`, `LinearSquare`, `InverseTapered`
 
+## Enum.CaptionKind
+
+The choices of `Enum.CaptionKind`.
+
+Items: `Speech`, `SoundEffect`
+
 ## Enum.Precipitation
 
 The choices of `Enum.Precipitation`.

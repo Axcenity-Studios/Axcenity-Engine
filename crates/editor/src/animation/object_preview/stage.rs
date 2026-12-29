@@ -7,11 +7,21 @@
 //! an Animator of its own (a held prop) keeps that Animator, still, so it
 //! isn't fitted to the body like clothing: Play doesn't fit it either. The
 //! copy keeps the preview's `InstanceId`s, so its poses draw on the
-//! preview's Instances.
+//! preview's Instances. A face can be shown too ([`Stage::pose`]'s
+//! `face`): a FaceControls of the stage's own then holds those values, with
+//! no blinking or idle motion of its own, so the face is drawn as Play
+//! draws it (its profile, eye bones, jaw and lids).
 
 use axcenity_anim::Animators;
 use axcenity_assets::{Assets, BoneTransform, Slot};
+use axcenity_core::face::FACE_CONTROLS;
 use axcenity_core::{ClassName, InstanceId, Value, World};
+
+/// The name of the FaceControls a shown face is held by.
+const SHOWN_FACE: &str = "ShownFace";
+
+/// A pose and the root's place, and the face shown, a stage was posed for.
+type MadeFor = (Vec<BoneTransform>, Vec<Option<Value>>, Option<Vec<f32>>);
 
 /// What sets where a MeshPart is.
 const PLACE: [&str; 3] = ["Size", "Position", "Orientation"];
@@ -21,8 +31,10 @@ pub(super) struct Stage {
     pub root: InstanceId,
     world: World,
     animators: Animators,
-    /// The pose and the root's place it was last posed for.
-    made_for: Option<(Vec<BoneTransform>, Vec<Option<Value>>)>,
+    /// The pose, the root's place and the face it was last posed for.
+    made_for: Option<MadeFor>,
+    /// The FaceControls holding a shown face, once one was shown.
+    face: Option<InstanceId>,
     /// Every model it needs was loaded when it was last posed.
     complete: bool,
     /// Where each other part was when the copy was taken: one the
@@ -91,30 +103,34 @@ impl Stage {
             world,
             animators: Animators::new(),
             made_for: None,
+            face: None,
             complete: false,
             taken,
         }
     }
 
-    /// Poses the root with `pose` where `posed` has it, places the parts
-    /// that follow it in `posed`, and returns the poses, by Instance. Empty
-    /// when the root's model isn't posed (still loading).
+    /// Poses the root with `pose` where `posed` has it, with `face` (a
+    /// value for each of [`FACE_CONTROLS`]) on its face if one is given,
+    /// places the parts that follow it in `posed`, and returns the poses,
+    /// by Instance. Empty when the root's model isn't posed (still
+    /// loading).
     pub fn pose(
         &mut self,
         posed: &mut World,
         assets: &Assets,
         pose: &[BoneTransform],
+        face: Option<&[f32]>,
     ) -> axcenity_scene::Poses {
         let root = self.root;
         let place: Vec<Option<Value>> = PLACE
             .iter()
             .map(|name| posed.get(root).and_then(|i| i.property(name)).cloned())
             .collect();
-        let fresh = self
-            .made_for
-            .as_ref()
-            .is_some_and(|(made, at)| made == pose && *at == place);
+        let fresh = self.made_for.as_ref().is_some_and(|(made, at, shown)| {
+            made == pose && *at == place && shown.as_deref() == face
+        });
         if !fresh || !self.complete {
+            self.show_face(face);
             for (name, value) in PLACE.iter().zip(&place) {
                 if let Some(value) = value {
                     let _ = self.world.set_property(root, name, value.clone());
@@ -124,7 +140,7 @@ impl Stage {
             self.animators.update(&mut self.world, assets, 0.0);
             // Its problems are Play's to say: the preview shows what it can.
             let _ = self.animators.take_errors();
-            self.made_for = Some((pose.to_vec(), place));
+            self.made_for = Some((pose.to_vec(), place, face.map(<[f32]>::to_vec)));
             self.complete = self.animators.poses().contains_key(&root)
                 && self.meshes().iter().all(|mesh| {
                     mesh.is_empty() || !matches!(assets.model_slot(mesh), Slot::Loading)
@@ -167,6 +183,38 @@ impl Stage {
             .filter(|(id, _)| **id == root || self.world.is_descendant_of(**id, root))
             .map(|(id, posed)| (*id, posed.clone()))
             .collect()
+    }
+
+    /// Sets the stage's FaceControls to `face`, making it the first time,
+    /// or sets it back to all zero for none.
+    fn show_face(&mut self, face: Option<&[f32]>) {
+        if face.is_none() && self.face.is_none() {
+            return;
+        }
+        let id = match self.face {
+            Some(id) if self.world.get(id).is_some() => id,
+            _ => {
+                let Ok(id) = self.world.create(ClassName::FaceControls) else {
+                    return;
+                };
+                let _ = self.world.set_parent(id, Some(self.root));
+                let _ = self.world.set_name(id, SHOWN_FACE);
+                for (name, value) in [
+                    ("BlinkEnabled", Value::Bool(false)),
+                    ("IdleMotion", Value::Number(0.0)),
+                ] {
+                    let _ = self.world.set_property(id, name, value);
+                }
+                self.face = Some(id);
+                id
+            }
+        };
+        for (i, control) in FACE_CONTROLS.iter().enumerate() {
+            let value = face.and_then(|f| f.get(i)).copied().unwrap_or(0.0);
+            let _ = self
+                .world
+                .set_property(id, control.name, Value::Number(f64::from(value)));
+        }
     }
 
     /// The `MeshId` of the root and every MeshPart inside it.

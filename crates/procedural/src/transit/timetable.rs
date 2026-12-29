@@ -215,6 +215,16 @@ impl LineTimetable {
         }
     }
 
+    /// When a train comes to and leaves each stop, seconds into its
+    /// round: (leg, stop of the leg, arrives, leaves), leg by leg in
+    /// order. A turn-back leg's last stop leaves as it arrives: it waits
+    /// as the next leg's first.
+    pub fn stop_times(&self) -> impl Iterator<Item = (usize, usize, f64, f64)> + '_ {
+        self.legs.iter().enumerate().flat_map(|(leg, times)| {
+            (0..times.arrive.len()).map(move |k| (leg, k, times.arrive[k], times.leave[k]))
+        })
+    }
+
     /// Seconds from `now` until the next of the line's trains comes to
     /// stop `stop` of leg `leg`, and whether one is standing there now
     /// (then 0).

@@ -228,6 +228,7 @@ mod tests {
             rise,
             free: None,
             surround: Default::default(),
+            drive_through: false,
         }
     }
 

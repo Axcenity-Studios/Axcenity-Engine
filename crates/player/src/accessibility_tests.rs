@@ -132,6 +132,7 @@ fn hello_accessibility_changes_the_menu_and_not_the_world_and_keeps_the_settings
         text_scale: 1.25,
         high_contrast: true,
         reduced_motion: true,
+        ..UiSettings::default()
     };
     assert_eq!(world.ui_settings(), chosen);
     // With reduced motion the title's fade is over on the next frame.

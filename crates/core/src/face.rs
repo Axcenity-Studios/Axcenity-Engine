@@ -283,6 +283,102 @@ pub fn face_control(name: &str) -> Option<usize> {
         .position(|control| control.name == name)
 }
 
+/// The parts of a face a performance (a face take, `facecap`) moves, as
+/// the face's own life and speech step aside for it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum CapturePart {
+    /// The lids: blinks, closing, squinting, opening wide.
+    Eyes,
+    /// Where the eyes look (the Eye_Look controls).
+    Gaze,
+    Brows,
+    /// The mouth, lips, jaw, tongue, cheeks, nose and neck.
+    Mouth,
+    /// The head and neck turning.
+    Head,
+}
+
+impl CapturePart {
+    pub const ALL: [CapturePart; 5] = [
+        CapturePart::Eyes,
+        CapturePart::Gaze,
+        CapturePart::Brows,
+        CapturePart::Mouth,
+        CapturePart::Head,
+    ];
+
+    /// The part face control `control` (an index into [`FACE_CONTROLS`])
+    /// belongs to: never [`CapturePart::Head`], which is bones.
+    pub fn of_control(control: usize) -> Option<CapturePart> {
+        let control = FACE_CONTROLS.get(control)?;
+        Some(match control.group {
+            Eyes if control.name.starts_with("Eye_Look_") => CapturePart::Gaze,
+            Eyes => CapturePart::Eyes,
+            Eyebrows => CapturePart::Brows,
+            Mouth | CheeksAndNose | JawAndTongue | Neck => CapturePart::Mouth,
+        })
+    }
+}
+
+/// How much of each part of a face a performance holds, 0 to 1: the
+/// face's own blinks, glances, brow and head motion and the lip sync's
+/// mouth give way by that much (face capture C3b).
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct CaptureMask {
+    pub eyes: f32,
+    pub gaze: f32,
+    pub brows: f32,
+    pub mouth: f32,
+    pub head: f32,
+}
+
+impl CaptureMask {
+    /// Every part held all the way.
+    pub const ALL: CaptureMask = CaptureMask {
+        eyes: 1.0,
+        gaze: 1.0,
+        brows: 1.0,
+        mouth: 1.0,
+        head: 1.0,
+    };
+
+    pub fn get(&self, part: CapturePart) -> f32 {
+        match part {
+            CapturePart::Eyes => self.eyes,
+            CapturePart::Gaze => self.gaze,
+            CapturePart::Brows => self.brows,
+            CapturePart::Mouth => self.mouth,
+            CapturePart::Head => self.head,
+        }
+    }
+
+    pub fn get_mut(&mut self, part: CapturePart) -> &mut f32 {
+        match part {
+            CapturePart::Eyes => &mut self.eyes,
+            CapturePart::Gaze => &mut self.gaze,
+            CapturePart::Brows => &mut self.brows,
+            CapturePart::Mouth => &mut self.mouth,
+            CapturePart::Head => &mut self.head,
+        }
+    }
+
+    /// Holds `part` by at least `amount`.
+    pub fn hold(&mut self, part: CapturePart, amount: f32) {
+        let held = self.get_mut(part);
+        *held = held.max(amount.clamp(0.0, 1.0));
+    }
+
+    /// How much face control `control` is held.
+    pub fn of_control(&self, control: usize) -> f32 {
+        CapturePart::of_control(control).map_or(0.0, |part| self.get(part))
+    }
+
+    /// Nothing is held.
+    pub fn is_empty(&self) -> bool {
+        CapturePart::ALL.iter().all(|&part| self.get(part) <= 0.0)
+    }
+}
+
 /// The layers a face's controls are blended through, lowest first by
 /// default: the FaceControls' own properties, expressions, dialogue (lip
 /// sync), procedural motion (blinks, gaze, idle), and gameplay overrides.
@@ -417,6 +513,10 @@ pub struct FaceState {
     pub next_order: u64,
     /// The lip sync `PlayLipSync` started, while it plays or fades out.
     pub lip_sync: Option<LipSyncPlay>,
+    /// What a performance playing on the face (a clip that keys its
+    /// controls, such as a face take's) holds of it this frame. The host's
+    /// animation sets it each frame; `None` when nothing plays.
+    pub captured: Option<CaptureMask>,
 }
 
 /// A lip sync a script played on a face (facial animation F5).
@@ -564,5 +664,22 @@ mod tests {
             face_control("Jaw_Open").map(|i| vec![i])
         );
         assert_eq!(face_mask_controls("Nose"), None);
+    }
+
+    #[test]
+    fn each_control_belongs_to_one_captured_part() {
+        let part = |name| CapturePart::of_control(face_control(name).unwrap());
+        assert_eq!(part("Blink_Left"), Some(CapturePart::Eyes));
+        assert_eq!(part("Eye_Look_Up"), Some(CapturePart::Gaze));
+        assert_eq!(part("Brow_Raise_Left"), Some(CapturePart::Brows));
+        assert_eq!(part("Jaw_Open"), Some(CapturePart::Mouth));
+        assert_eq!(CapturePart::of_control(FACE_CONTROLS.len()), None);
+        let mut mask = CaptureMask::default();
+        assert!(mask.is_empty());
+        mask.hold(CapturePart::Mouth, 0.4);
+        mask.hold(CapturePart::Mouth, 0.2);
+        assert_eq!(mask.of_control(face_control("Jaw_Open").unwrap()), 0.4);
+        assert_eq!(mask.of_control(face_control("Blink_Left").unwrap()), 0.0);
+        assert!(!mask.is_empty());
     }
 }

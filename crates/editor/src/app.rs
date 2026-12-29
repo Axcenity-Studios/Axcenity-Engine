@@ -64,6 +64,7 @@ mod dialogues;
 mod documents;
 mod door_details;
 mod door_styles;
+mod garage_doors;
 mod glass_finishes;
 mod opening_grilles;
 mod drop_to_surface;
@@ -136,6 +137,7 @@ mod project_materials;
 mod project_upgrade;
 mod point_keys;
 mod road_ground;
+mod road_ghost;
 mod road_reshape;
 mod road_segments;
 mod pull;
@@ -181,6 +183,7 @@ mod floor_plan_underlay_tests;
 mod floor_plans;
 mod group_mesh;
 mod inventory;
+pub(crate) mod edge_weeds;
 pub(crate) mod ivy;
 mod physics_drop;
 mod plan_drawing;
@@ -234,6 +237,7 @@ mod tree_ops;
 mod trees;
 mod utility_line;
 mod transit_lines;
+mod transit_voices;
 mod vehicles;
 mod wall_finishes;
 pub(crate) use organize::{PUT_BACK_FLAG, put_back_from_command_line};
@@ -677,6 +681,8 @@ pub struct EditorApp {
     /// The road the Draw Road tool is laying as it's drawn (its
     /// TerrainPath), while more legs may come.
     laying_road: Option<InstanceId>,
+    /// When the road tool's ghost was last made (`app/road_ghost.rs`).
+    road_ghost_pace: road_ghost::RoadGhostPace,
     /// The options the next road is drawn with (the Roads panel).
     road_options: road_panel::RoadOptions,
     /// A junction clicked in the Scene view that has no Intersection yet
@@ -906,6 +912,9 @@ pub struct EditorApp {
     layout_name: Option<layouts::LayoutName>,
     /// A saved layout picked in the menu, switched to after the menu is drawn.
     pending_layout: Option<String>,
+    /// The simple starting layout was offered and answered (saved, so it's
+    /// offered once; `app/layouts.rs`).
+    simple_layout_answered: bool,
     /// The ribbon's tabs, including the ones people made. Saved between runs.
     ribbon_tabs: RibbonTabs,
     /// View > Light Cones: show every light's reach in the viewport, not
@@ -1656,6 +1665,7 @@ impl EditorApp {
             utility_line: None,
             transit: transit_lines::TransitLines::default(),
             laying_road: None,
+            road_ghost_pace: Default::default(),
             road_options: road_panel::RoadOptions::default(),
             picked_junction: None,
             copied_intersection: None,
@@ -1754,6 +1764,7 @@ impl EditorApp {
             saved_layouts: Default::default(),
             layout_name: None,
             pending_layout: None,
+            simple_layout_answered: false,
             ribbon_tabs: RibbonTabs::default(),
             autorecover: Default::default(),
             blender_path: String::new(),
@@ -1861,8 +1872,11 @@ impl EditorApp {
             if let Some(folder) = self.recent.first().and_then(|link| link.folder.parent()) {
                 self.start.suggest_parent(folder.to_owned());
             }
+            self.simple_layout_answered =
+                storage.get_string(layouts::SIMPLE_LAYOUT_KEY).as_deref() == Some("answered");
             if let Some(text) = storage.get_string(LAYOUT_KEY) {
                 self.layout = Layout::from_text(&text);
+                self.offer_simple_layout();
             }
             self.saved_layouts = layouts::load_saved_layouts(storage);
             if let Some(text) = storage.get_string(RIBBON_TABS_KEY) {
@@ -2096,6 +2110,9 @@ impl eframe::App for EditorApp {
             .collect();
         storage.set_string(LAYOUT_KEY, self.layout.to_text());
         storage.set_string(layouts::SAVED_LAYOUTS_KEY, self.saved_layouts.to_text());
+        if self.simple_layout_answered {
+            storage.set_string(layouts::SIMPLE_LAYOUT_KEY, "answered".to_owned());
+        }
         storage.set_string(RIBBON_TABS_KEY, self.ribbon_tabs.to_text());
         storage.set_string(start::StartNav::KEY, self.start.nav().to_text());
         let cones = if self.light_cones { "on" } else { "off" };
@@ -2884,6 +2901,15 @@ impl EditorApp {
                 )
                 .show(ui, |ui| self.status_bar(ui));
         }
+        // The mode rail down the left, under the toolbar (layout A,
+        // `ribbon_tabs/modes.rs`).
+        if has_project {
+            egui::Panel::left("mode rail")
+                .exact_size(crate::ribbon_tabs::modes::RAIL_WIDTH)
+                .resizable(false)
+                .frame(egui::Frame::new().fill(palette.app_bg))
+                .show(ui, |ui| self.ribbon_tabs.rail(ui));
+        }
         // Every panel is a tab in the docking area, which fills the rest of
         // the window (see `layout.rs`). Each panel acts on what was done in
         // it as soon as it's drawn; the viewport's output is handled below.
@@ -3305,6 +3331,8 @@ mod door_details_tests;
 #[cfg(test)]
 mod door_styles_tests;
 #[cfg(test)]
+mod garage_doors_tests;
+#[cfg(test)]
 mod opening_grilles_tests;
 #[cfg(test)]
 mod drop_to_surface_tests;
@@ -3383,6 +3411,8 @@ mod organize_tests;
 #[cfg(test)]
 mod palette_tests;
 #[cfg(test)]
+mod editor_overview;
+#[cfg(test)]
 mod panel_gallery;
 #[cfg(test)]
 mod phases_tests;
@@ -3434,6 +3464,10 @@ mod road_segments_tests;
 mod point_keys_tests;
 #[cfg(test)]
 mod road_structures_project_tests;
+#[cfg(test)]
+mod road_ghost_tests;
+#[cfg(test)]
+mod road_lift_tests;
 #[cfg(test)]
 mod road_pick_tests;
 #[cfg(test)]

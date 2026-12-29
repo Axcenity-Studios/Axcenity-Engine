@@ -709,7 +709,9 @@ fn the_human_bases_hairstyles_follow_the_head_and_not_its_expressions() {
     let hair: Vec<_> = library
         .items
         .values()
-        .filter(|item| item.kind == ItemKind::Groom && item.bases.contains(&human.id))
+        .filter(|item| {
+            item.kind == ItemKind::Groom && item.bases.contains(&human.id) && item.slot == "hair"
+        })
         .collect();
     assert!(hair.len() >= 5, "{} hairstyles", hair.len());
     // The standard facial controls the base has shapes for.
@@ -790,6 +792,78 @@ fn the_human_bases_hairstyles_follow_the_head_and_not_its_expressions() {
                     "{id} {}",
                     variant.id
                 );
+            }
+        }
+    }
+}
+
+/// The human base's facial hair (`beards.py`): grooms in the Facial hair
+/// slot, our own and credited, with a picture, on the Hair shading model,
+/// and unlike a hairstyle bound to the face: it follows the mouth's and
+/// jaw's expressions as well as the head's shape, and every colour variant
+/// resolves on both body types.
+#[test]
+fn the_human_bases_facial_hair_follows_the_face_and_its_expressions() {
+    use axcenity_avatar::{ItemKind, ShadingModel, resolve};
+    let library = read();
+    let human = library.base("axcenity/human").expect("shipped");
+    let slot = human.slot("beard").expect("a Facial hair slot");
+    assert_eq!(slot.category, axcenity_avatar::Category::Hair);
+    let beards: Vec<_> = library
+        .items
+        .values()
+        .filter(|item| item.bases.contains(&human.id) && item.slot == "beard")
+        .collect();
+    let ids: Vec<&str> = beards.iter().map(|item| item.id.as_str()).collect();
+    assert_eq!(ids, ["axcenity/beard-short", "axcenity/moustache"]);
+    for item in beards {
+        let id = &item.id;
+        assert_eq!(item.kind, ItemKind::Groom, "{id}");
+        let groom = item.groom.as_ref().expect("a groom");
+        assert!(groom.mesh.is_some() && groom.strands.is_some(), "{id}");
+        let source = item.source.as_ref().expect("a credit");
+        assert_eq!(source.licence, "CC0-1.0", "{id}");
+        let picture = library
+            .path_of(id, item.thumbnail.as_deref().expect("a picture"))
+            .unwrap();
+        assert!(root().join(&picture).is_file(), "{picture}");
+        assert_eq!(item.materials[0].shading, ShadingModel::Hair, "{id}");
+        let axcenity_avatar::Fit::Shapes { follows } = &item.fit else {
+            panic!("{id}: fitted by its shapes");
+        };
+        for shape in ["Frame_Feminine", "Mouth_Smile_Left", "Mouth_Open"] {
+            assert!(
+                follows.contains(&shape.to_owned()),
+                "{id} doesn't follow {shape}"
+            );
+        }
+        assert!(item.variants.len() >= 2, "{id}: colours to pick");
+        for variant in &item.variants {
+            for frame in [0.0, 1.0] {
+                let mut character = Description::new("Beard", &human.id);
+                character.parameters.insert("frame".to_owned(), frame);
+                let mut worn = WornItem::new(id.clone());
+                worn.variant = Some(variant.id.clone());
+                character.items = vec![worn];
+                let problems = character.validate(&library);
+                assert!(
+                    problems.is_empty(),
+                    "{id} {}: {}",
+                    variant.id,
+                    lines(&problems)
+                );
+                let resolved = resolve(&library, &character).unwrap();
+                assert!(
+                    resolved.problems.is_empty(),
+                    "{id}: {:?}",
+                    resolved.problems
+                );
+                let part = resolved
+                    .parts
+                    .iter()
+                    .find(|part| part.item.as_deref() == Some(id.as_str()))
+                    .unwrap_or_else(|| panic!("{id} is worn"));
+                assert_eq!(part.slot.as_deref(), Some("beard"));
             }
         }
     }

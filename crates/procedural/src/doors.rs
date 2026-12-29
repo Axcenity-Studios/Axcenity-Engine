@@ -15,9 +15,7 @@ use std::rc::Rc;
 
 use axcenity_core::{ClassName, InstanceId, Value, Vector3, World};
 
-use crate::floor_plan::{
-    DoorOperation, Layout, OpeningKind, OpeningTop, Plan, WindowType, opening_blocks,
-};
+use crate::floor_plan::{Layout, OpeningKind, OpeningTop, Plan, WindowType, opening_blocks};
 use crate::{orientation_from_rotation, vector3};
 
 /// Seconds a door takes to open or close.
@@ -168,7 +166,7 @@ pub(crate) fn moves(opening: &crate::floor_plan::Opening) -> bool {
         return false;
     }
     match opening.kind {
-        OpeningKind::Door => opening.leaves > 0 || opening.operation == DoorOperation::RollUp,
+        OpeningKind::Door => opening.leaves > 0 || opening.operation.rises(),
         // Only a square-topped window has sashes: an arch's head, a circle
         // and a free shape are fixed lights.
         OpeningKind::Window => {

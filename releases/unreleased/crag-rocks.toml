@@ -1,0 +1,6 @@
+category = "feature"
+subsystem = "editor"
+title = "Rock generator: Crag, a tall block of cliff"
+details = "The rock generator has a new kind, Crag: a tall block with flat faces, sharp broken corners, shallow vertical joints and a slanted top. Stand several side by side, stepping in and out, to build a rock cliff face."
+features = ["editor.building-tools"]
+prs = [1805]

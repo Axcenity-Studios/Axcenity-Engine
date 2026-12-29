@@ -11,6 +11,7 @@
 //! made up.
 
 pub mod route;
+pub mod announce;
 pub(crate) mod signs;
 pub mod timetable;
 

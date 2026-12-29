@@ -15,6 +15,12 @@
 
 @group(2) @binding(0) var<uniform> grass_field: GrassField;
 @group(2) @binding(1) var<storage, read> grass_tufts: array<Tuft>;
+// How far the grass is mown (as grass_place.wgsl reads it): mown far
+// enough, it's a lawn.
+@group(2) @binding(2) var grass_mown: texture_2d<f32>;
+// Where it grows (the placing pass's `ground`): a lawn's blades at its
+// edge lean out over it.
+@group(2) @binding(3) var grass_ground: texture_2d<f32>;
 
 // Width along a blade (0 at its root, 1 at its tip), as a share of its width.
 const PROFILE_BLADE: u32 = 0u;
@@ -119,9 +125,11 @@ fn seasoned_grass(color: vec3<f32>, dry: f32, root: f32) -> vec3<f32> {
 }
 
 // Blade `k` of the tuft at `root` (`packed` as the compute pass wrote it).
-// `height` is the tuft's height, `widen` how much it spreads.
-fn tuft_blade(root: vec3<f32>, packed: u32, k: u32, count: u32, height: f32, widen: f32)
-    -> GrassBlade {
+// `height` is the tuft's height, `widen` how much it spreads, `lawn` how
+// much of a lawn it grows in (`grass_lawn`, 0 to 1) and `edge` the way
+// out over a lawn's edge, as long as how far its blades lean out over it.
+fn tuft_blade(root: vec3<f32>, packed: u32, k: u32, count: u32, height: f32, widen: f32,
+    lawn: f32, edge: vec2<f32>) -> GrassBlade {
     let kind = tuft_kind(packed);
     let far = tuft_far(packed);
     let seed = tuft_seed(packed);
@@ -140,10 +148,12 @@ fn tuft_blade(root: vec3<f32>, packed: u32, k: u32, count: u32, height: f32, wid
     blade.root = root;
     blade.twist = (q.w - 0.5) * 1.2;
     blade.roughness = 0.6;
-    blade.root_color = grass_field.root_color.rgb * tint;
+    // A lawn has its own fresher green, dried and seasoned as the field's.
+    let own_root = mix(grass_field.root_color.rgb, grass_field.lawn_root.rgb, lawn);
+    let own_tip = mix(grass_field.tip_color.rgb, grass_field.lawn_tip.rgb, lawn);
+    blade.root_color = own_root * tint;
     // Tips brown first as the grass dries.
-    blade.tip_color = mix(grass_field.tip_color.rgb * tint, grass_field.dry_color.rgb,
-        0.45 * dryness);
+    blade.tip_color = mix(own_tip * tint, grass_field.dry_color.rgb, 0.45 * dryness);
     blade.dryness = 0.35 * dryness;
     // And the time of year takes whole blades, in drifts.
     let year_dry = grass_season_dry(place, r.z);
@@ -314,8 +324,38 @@ fn tuft_blade(root: vec3<f32>, packed: u32, k: u32, count: u32, height: f32, wid
     let own = vec3<f32>(1.0 + 0.1 * (q.y - 0.5), 1.0, 1.0 - 0.16 * (q.y - 0.5));
     blade.root_color = mix(blade.root_color, blade.tip_color, 0.35) * own;
     blade.tip_color = blade.tip_color * own;
-    // A few dead blades in every tuft, more as it dries: they flop over.
-    if q.w < 0.05 + 0.65 * dryness {
+    if lawn > 0.0 {
+        // A lawn's blades: fine, upright and cut to one height, spread
+        // evenly over the tuft's square of the ground (each blade its own
+        // spot in it) rather than fanning from one foot, so no clumps and
+        // no bare ground show between tufts.
+        let share = grass_field.dry_color.w / sqrt(f32(GRASS_LAWN_TUFTS));
+        let spot = vec2<f32>(q.x, r.y) - 0.5;
+        blade.root = mix(blade.root, root + vec3<f32>(spot.x, 0.0, spot.y) * share, lawn);
+        blade.out = normalize(mix(blade.out, level_dir(6.2831853 * q.z), lawn));
+        blade.length = mix(blade.length, height * (0.88 + 0.16 * r.z), lawn);
+        blade.lean = mix(blade.lean, 0.08 + 0.3 * r.w, lawn);
+        blade.bend = mix(blade.bend, 0.1 + 0.25 * q.y, lawn);
+        // Mowing stripes: each pass's blades lean the way it went.
+        let stripe = grass_stripe(blade.root.xz);
+        if stripe.z != 0.0 {
+            blade.out = normalize(blade.out * 0.4 + stripe.xy);
+            blade.lean += 0.3 * lawn;
+        }
+        // At its edge (a path), blades lean out over it.
+        let over = length(edge);
+        if over > 0.0 {
+            blade.out = normalize(mix(blade.out, edge / over, 0.8 * lawn));
+            blade.lean += over * lawn * (0.7 + 0.6 * r.w);
+        }
+        // Fine only near: farther off, where there are fewer tufts, each
+        // is as wide as the field's, so it covers as much.
+        let near = grass_lawn_near(distance(root, grass_field.eye.xyz));
+        blade.width *= mix(1.0, GRASS_LAWN_WIDTH, lawn * near);
+    }
+    // A few dead blades in every tuft, more as it dries: they flop over
+    // (fewer in a lawn, whose cuttings are raked off).
+    if q.w < (0.05 + 0.65 * dryness) * (1.0 - 0.8 * lawn) {
         blade.lean += 0.45;
         blade.bend += 0.6;
         blade.length *= 0.85;
@@ -341,6 +381,21 @@ fn tuft_blade(root: vec3<f32>, packed: u32, k: u32, count: u32, height: f32, wid
 // (so a low sun lights only the tops); y: the share of the sky, which
 // comes in from all round above.
 const GRASS_BLADES: f32 = 6.0;
+// A lawn's blades' width, as a share of the layer's `BladeWidth`; how far
+// (radians) its blades lean out over its edge where it ends sharply; and
+// how far its blades' light turns toward the ground's (`fs_grass`).
+const GRASS_LAWN_WIDTH: f32 = 0.45;
+const GRASS_LAWN_EDGE_LEAN: f32 = 1.0;
+const GRASS_LAWN_UP: f32 = 0.65;
+// From how far (units) to how far a lawn's blades take on the ground's own
+// colour and light, so past about 5 m they melt into it instead of
+// standing as dark dots on it; the ground's colour is their far colour, as
+// `lawn_far` in renderer/terrain_grass.rs makes it (its `FAR_TIP` and
+// `LAWN_SHADE`).
+const GRASS_LAWN_MATCH: vec2<f32> = vec2<f32>(6.0, 14.0);
+const GRASS_LAWN_FAR_TIP: f32 = 0.65;
+const GRASS_LAWN_GROUND_SHADE: f32 = 0.88;
+const GRASS_LAWN_GROUND_ROUGHNESS: f32 = 0.9;
 const GRASS_OPENNESS: f32 = 0.5;
 fn grass_cover_light(depth: f32, cover: f32) -> vec2<f32> {
     let per_unit = 0.5 * GRASS_OPENNESS * grass_field.shape.z * GRASS_BLADES
@@ -439,8 +494,32 @@ fn vs_grass(@builtin(vertex_index) vertex: u32, @builtin(instance_index) instanc
 
     let fade = tuft_fade(tuft.packed);
     let widen = tuft_widen(tuft.packed);
-    let height = grass_field.shape.x * grass_tall(tuft.root.xz, tuft_seed(tuft.packed)) * fade;
-    var blade = tuft_blade(tuft.root, tuft.packed, k, shape.x, height, widen);
+    var tall = grass_tall(tuft.root.xz, tuft_seed(tuft.packed));
+    var lawn = 0.0;
+    if kind == KIND_GRASS {
+        lawn = grass_lawn(grass_mown_in(grass_mown, tuft.root.xz));
+    }
+    if lawn > 0.0 {
+        // Cut to one height: no tussocks or humps, each tuft nearly the same.
+        tall = mix(tall, 0.95 + 0.1 * grass_unit(grass_pcg(tuft_seed(tuft.packed) + 17u)), lawn);
+    }
+    // At a lawn's edge, which way is out over it: down the slope of how
+    // much grows, the steeper the farther its blades lean.
+    var edge = vec2<f32>(0.0);
+    if lawn > 0.0 && tuft_fill(tuft.packed) < 0.99 {
+        let d = 0.5 * grass_field.grid.z;
+        let slope = vec2<f32>(
+            grass_cover_in(grass_ground, tuft.root.xz + vec2<f32>(d, 0.0))
+                - grass_cover_in(grass_ground, tuft.root.xz - vec2<f32>(d, 0.0)),
+            grass_cover_in(grass_ground, tuft.root.xz + vec2<f32>(0.0, d))
+                - grass_cover_in(grass_ground, tuft.root.xz - vec2<f32>(0.0, d)));
+        let steep = length(slope);
+        if steep > 0.02 {
+            edge = -slope / steep * GRASS_LAWN_EDGE_LEAN * min(steep * 2.0, 1.0);
+        }
+    }
+    let height = grass_field.shape.x * tall * fade;
+    var blade = tuft_blade(tuft.root, tuft.packed, k, shape.x, height, widen, lawn, edge);
     // Under lying snow (`grass_under_snow`): pressed over toward lying
     // flat, shorter for it, dead and straw-coloured, and not drawn where
     // it's matted down or lies wholly under the snow's surface.
@@ -538,11 +617,21 @@ fn vs_grass(@builtin(vertex_index) vertex: u32, @builtin(instance_index) instanc
     out.clip_position = frame.view_proj * vec4<f32>(world, 1.0);
     out.world_position = world;
     out.normal = normal;
-    out.base_color = vec4<f32>(blade.root_color, 1.0);
-    // The blade's colour here, from its root's to its tip's.
-    out.emissive = mix(blade.root_color, blade.tip_color, pow(t, 0.8));
-    // x: 1 for a far tuft's shape, which `fs_grass` lights more cheaply.
-    out.surface = vec3<f32>(select(0.0, 1.0, far), blade.roughness, blade.dryness);
+    // The blade's colour here, from its root's to its tip's; a lawn's,
+    // farther off, the ground's (`GRASS_LAWN_MATCH`).
+    let matched = lawn * smoothstep(GRASS_LAWN_MATCH.x, GRASS_LAWN_MATCH.y,
+        distance(tuft.root, grass_field.eye.xyz));
+    let ground = mix(blade.root_color, blade.tip_color, GRASS_LAWN_FAR_TIP)
+        * GRASS_LAWN_GROUND_SHADE;
+    out.emissive = mix(mix(blade.root_color, blade.tip_color, pow(t, 0.8)), ground, matched);
+    // For `fs_grass` (which doesn't otherwise read the base colour): x how
+    // much it's lit as the ground is, w how much of a lawn it grows in.
+    out.base_color = vec4<f32>(matched, 0.0, 0.0, lawn);
+    // x: 1 for a far tuft's shape, which `fs_grass` lights more cheaply;
+    // a lawn's blades too: they're a hand high at most, and the
+    // screen-space searches darkened the gaps between them to specks.
+    out.surface = vec3<f32>(select(0.0, 1.0, far || lawn > 0.5), blade.roughness,
+        blade.dryness);
     out.uv = vec2<f32>(side, t);
     out.tangent = vec4<f32>(along, 1.0);
     out.fade = 1.0;
@@ -595,7 +684,15 @@ fn grass_sun_dapple(world: vec3<f32>, share: f32) -> f32 {
 @fragment
 fn fs_grass(in: VertexOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
     let facing = select(-1.0, 1.0, front);
-    let geometric = normalize(in.normal) * facing;
+    // A lawn's blades are lit nearly as the ground under them is, whichever
+    // side is seen: short and close, their tops make one surface, and lit
+    // by their own upright faces each tuft showed as a dark speck on the
+    // lawn's ground.
+    // Farther off they're lit wholly as the ground is: upright, with all of
+    // the sky and sun the ground gets and none through them.
+    let matched = in.base_color.x;
+    let geometric = normalize(mix(normalize(in.normal) * facing, vec3<f32>(0.0, 1.0, 0.0),
+        max(GRASS_LAWN_UP * in.base_color.w, matched)));
     var shaded: Surface;
     shaded.base_color = in.emissive;
     shaded.metalness = 0.0;
@@ -617,9 +714,13 @@ fn fs_grass(in: VertexOut, @builtin(front_facing) front: bool) -> @location(0) v
         sky = mix(sky, 1.0, settled);
         sun = mix(sun, 1.0, settled);
     }
-    let occlusion = pow(screen, LEAF_SCREEN_OCCLUSION) * sky;
+    sky = mix(sky, 1.0, matched);
+    sun = mix(sun, 1.0, matched);
+    // A lawn's blades are too small for the screen's ambient occlusion,
+    // which darkened each to a speck on the lawn seen from above.
+    let occlusion = mix(pow(screen, LEAF_SCREEN_OCCLUSION), 1.0, in.base_color.w) * sky;
     // Dry blades let less light through.
-    let through = grass_field.look.w * (1.0 - 0.6 * in.surface.z);
+    let through = grass_field.look.w * (1.0 - 0.6 * in.surface.z) * (1.0 - matched);
     // Near tufts are `solid`: the screen-space searches a solid surface
     // makes (contact shadows, the bent sky normal, reflections' sky) darken
     // the deep gaps between blades, which roots near grass in the ground.
@@ -628,8 +729,25 @@ fn fs_grass(in: VertexOut, @builtin(front_facing) front: bool) -> @location(0) v
     // were a third of the grass's scene-pass time.
     let solid = in.surface.x < 0.5;
     sun_through_cover = sun;
-    let color = lit_leaf(in, shaded, geometric, 0.0, clamp(in.surface.y, 0.04, 1.0), occlusion,
-        vec3<f32>(0.04), solid, through, false, false, 0.0);
+    var color = vec3<f32>(0.0);
+    if matched < 1.0 {
+        color = lit_leaf(in, shaded, geometric, 0.0, clamp(in.surface.y, 0.04, 1.0), occlusion,
+            vec3<f32>(0.04), solid, through, false, false, 0.0);
+    }
+    if matched > 0.0 {
+        // Lit as a leaf, its tuft's own shape still shaded it (darker round
+        // its foot and on the tuft's far side) and the tufts stood out as
+        // dots; lit as the ground is, plainly facing up, they're the ground.
+        let up = vec3<f32>(0.0, 1.0, 0.0);
+        // As rough as the ground: smoother, the blades caught the sun as
+        // pale glints.
+        let weather = weathered(in.world_position, up, up, in.emissive, 0.0,
+            max(in.surface.y, GRASS_LAWN_GROUND_ROUGHNESS));
+        let plain = shade_surface(in.world_position, up, weather.normal, in.clip_position.xy,
+            weather.base_color, weather.metalness, weather.roughness, occlusion,
+            vec3<f32>(0.04), false, false);
+        color = mix(color, plain, matched);
+    }
     let seen = fogged(frame.fog, frame.camera_position.xyz, in.world_position, color);
     return vec4<f32>(seen, 1.0);
 }
@@ -647,7 +765,8 @@ fn fs_grass_depth() -> @location(0) vec4<f32> {
 @fragment
 fn fs_grass_prepass(in: VertexOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
     let facing = select(-1.0, 1.0, front);
-    var normal = prepass_normal(normalize(in.normal) * facing);
+    var normal = prepass_normal(normalize(mix(normalize(in.normal) * facing,
+        vec3<f32>(0.0, 1.0, 0.0), max(GRASS_LAWN_UP * in.base_color.w, in.base_color.x))));
     normal.w = PREPASS_LEAF;
     return normal;
 }
