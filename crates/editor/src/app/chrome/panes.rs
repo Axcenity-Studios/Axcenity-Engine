@@ -77,6 +77,8 @@ impl EditorApp {
     /// The Properties panel (with the Style section for UI elements), then
     /// the edit made in it.
     pub(in crate::app) fn properties_pane(&mut self, ui: &mut egui::Ui) {
+        // A tool in use: its options first (`app/tool_panel.rs`).
+        self.tool_options_section(ui);
         let editing = !self.playing();
         // In Collaborate, who else has this selected: their changes may
         // land while you edit (the later one wins).
