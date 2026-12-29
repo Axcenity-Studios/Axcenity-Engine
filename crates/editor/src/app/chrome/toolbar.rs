@@ -753,13 +753,6 @@ impl EditorApp {
                             ui.data_mut(|d| d.insert_temp(id, width));
                             continue;
                         }
-                        ribbon::set_room(
-                            ui,
-                            match fit {
-                                Fit::Squeezed(room) => Some(room),
-                                _ => None,
-                            },
-                        );
                         if !offered && group.needs_scene() {
                             offered = true;
                             let show = ui
@@ -782,8 +775,6 @@ impl EditorApp {
                             .response
                             .on_disabled_hover_text(SCENE_HIDDEN);
                         }
-                        ribbon::set_room(ui, None);
-                        // A squeezed group's width isn't its full one.
                         if fit == Fit::Full {
                             let group_width = ui.min_rect().right() - group_start;
                             let id = group_width_id(salt, group, scene, fit);
@@ -2703,17 +2694,8 @@ struct PlayButton {
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Fit {
     Full,
-    /// As many of its buttons as fit in this many points, the rest behind
-    /// a More button ([`ribbon::room`]).
-    Squeezed(f32),
     /// One button with the group's name, opening its buttons in a menu.
     Folded,
-}
-
-/// Whether `group` can show some of its buttons and put the rest behind
-/// a More button.
-fn squeezes(group: RibbonGroup) -> bool {
-    group == RibbonGroup::Architecture
 }
 
 /// Where the ribbon remembers how wide `group` was drawn in full, or
@@ -2733,13 +2715,9 @@ fn group_width_id(salt: &str, group: RibbonGroup, scene: bool, fit: Fit) -> egui
 /// in points, until one has been drawn.
 const FOLDED_WIDTH: f32 = 80.0;
 
-/// The least room worth squeezing a group into rather than folding it.
-const SQUEEZED_LEAST: f32 = 240.0;
-
 /// How each of `groups` is drawn so they fit in `room`. From the right,
-/// a group that can shows what fits and puts the rest behind a More
-/// button; one that can't, or would show too little, folds into one
-/// button, and the next group to its left gives way next. All of them
+/// a group folds into one button, and the next group to its left gives
+/// way next. All of them
 /// show in full until each has been drawn once.
 fn fitted(ui: &egui::Ui, groups: &[RibbonGroup], salt: &str, scene: bool, room: f32) -> Vec<Fit> {
     let width =
@@ -2754,7 +2732,6 @@ fn fitted(ui: &egui::Ui, groups: &[RibbonGroup], salt: &str, scene: bool, room: 
     };
     let width_of = |index: usize, fit: Fit| match fit {
         Fit::Full => full[index],
-        Fit::Squeezed(room) => room,
         Fit::Folded => width(groups[index], fit).unwrap_or(FOLDED_WIDTH),
     };
     // A little to spare for rounding.
@@ -2771,15 +2748,6 @@ fn fitted(ui: &egui::Ui, groups: &[RibbonGroup], salt: &str, scene: bool, room: 
             break;
         }
         fits[index] = Fit::Folded;
-        if squeezes(groups[index]) {
-            let others = total(&fits) - width_of(index, Fit::Folded);
-            let left = room - others;
-            if left >= SQUEEZED_LEAST {
-                // The separator before the group takes some of it.
-                fits[index] = Fit::Squeezed(left - 14.0);
-                break;
-            }
-        }
     }
     fits
 }

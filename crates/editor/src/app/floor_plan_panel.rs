@@ -276,8 +276,30 @@ impl EditorApp {
         docked: bool,
     ) {
         if !docked {
-            ui.set_max_width(560.0);
+            ui.set_max_width(420.0);
         }
+        let (chosen, rooms, roof) = self.plan_picks(plan);
+        let step = self.shown_plan_step(ui.ctx());
+        let mut asks = Asks::default();
+
+        self.panel_header(ui, plan, &mut asks);
+        ui.add_space(2.0);
+        crate::widgets::divider(ui);
+        ui.add_space(4.0);
+        // The steps and their tools are in the pill along the Scene View's
+        // bottom (`floor_plan_pill`); this menu has the step's settings.
+        self.step_contents(ui, plan, step, &chosen, &rooms, roof.as_ref(), &mut asks);
+
+        // The drawing, under it all.
+        self.plan_drawing(ui, plan, docked);
+        self.do_panel_asks(plan, asks, &chosen, &rooms, roof.as_ref());
+    }
+
+    /// What the panel and the pill act on: the selected openings (which
+    /// the presets and Flip change), the selected rooms (whose finishes and
+    /// roof they switch) and the roof the Roof step changes (the selected
+    /// one, else the plan's first).
+    fn plan_picks(&self, plan: InstanceId) -> (Vec<Opening>, Vec<Room>, Option<Roof>) {
         let read = Plan::of(&self.world, plan);
         let selected = |id: &InstanceId| self.selection.contains(id);
         // The selected openings, which the presets and Flip change.
@@ -310,72 +332,57 @@ impl EditorApp {
             .find(|r| selected(&r.id))
             .or(roofs.first())
             .cloned();
-        let step = self.follow_step(ui.ctx());
-        // A step shown with another step's tool still picked (from the
-        // list, or by selecting) goes back to Select, so the tool lit and
-        // the hint are always this step's.
+        (chosen, rooms, roof)
+    }
+
+    /// The step shown; a step shown with another step's tool still picked
+    /// (from the pill, or by selecting) goes back to Select, so the tool lit
+    /// and the hint are always this step's.
+    fn shown_plan_step(&mut self, ctx: &egui::Context) -> Step {
+        let step = self.follow_step(ctx);
         if !step.tools().contains(&self.viewport.plan.tool) {
             self.viewport.plan.tool = PlanTool::Select;
         }
-        let mut asks = Asks::default();
+        step
+    }
 
-        self.panel_header(ui, plan, &mut asks);
-        ui.add_space(2.0);
-        crate::widgets::divider(ui);
-        ui.add_space(4.0);
-        // Wide: the steps listed down the left, the step beside them.
-        // Narrow (a docked tab): the steps as chips over it.
-        let done: Vec<Step> = read
-            .as_ref()
-            .map(|r| Step::ALL.into_iter().filter(|s| s.has_any(r)).collect())
+    /// The pill along the Scene View's bottom while `plan` is edited
+    /// (Paul 2026-12-29: B's pill for in-view sub-tools): the six steps,
+    /// then the shown step's tools and the cards that add what it's about.
+    /// Their settings are in the Floor Plan menu.
+    pub(super) fn floor_plan_pill(
+        &mut self,
+        ctx: &egui::Context,
+        scene: egui::Rect,
+        plan: InstanceId,
+    ) {
+        let (chosen, rooms, roof) = self.plan_picks(plan);
+        let step = self.shown_plan_step(ctx);
+        let done: Vec<Step> = Plan::of(&self.world, plan)
+            .map(|r| Step::ALL.into_iter().filter(|s| s.has_any(&r)).collect())
             .unwrap_or_default();
-        if ui.available_width() >= STEP_LIST_WIDTH + 300.0 {
-            ui.horizontal_top(|ui| {
-                ui.vertical(|ui| {
-                    ui.set_width(STEP_LIST_WIDTH);
-                    step_list(ui, step, &done);
-                });
-                ui.add_space(4.0);
-                ui.vertical(|ui| {
-                    self.step_contents(ui, plan, step, &chosen, &rooms, roof.as_ref(), &mut asks);
-                });
-            });
-        } else {
-            ui.add_space(4.0);
-            step_chips(ui, step);
-            ui.add_space(8.0);
-            self.step_contents(ui, plan, step, &chosen, &rooms, roof.as_ref(), &mut asks);
-        }
-
-        // The drawing, under it all.
-        self.plan_drawing(ui, plan, docked);
+        let mut asks = Asks::default();
+        super::scene_pill::scene_pill(ctx, scene, "floor plan", |ui| {
+            step_chips(ui, step, &done);
+            super::scene_pill::divider(ui);
+            self.step_tools(ui, plan, step, roof.as_ref(), &mut asks);
+        });
         self.do_panel_asks(plan, asks, &chosen, &rooms, roof.as_ref());
     }
 
-    /// One step's tools, its options and the line on what to do next.
-    #[allow(clippy::too_many_arguments)]
-    fn step_contents(
+    /// The shown step's tools, Select first, with the card that adds what
+    /// the step is about (Add Level, the roof, Style) after it.
+    fn step_tools(
         &mut self,
         ui: &mut egui::Ui,
         plan: InstanceId,
         step: Step,
-        chosen: &[Opening],
-        rooms: &[Room],
         roof: Option<&Roof>,
         asks: &mut Asks,
     ) {
         let styles = (step == Step::Finishes).then(|| self.style_menu_state(ui.ctx(), plan));
-        let older_gutters = step == Step::Roof && !self.roofs_with_every_gutter(plan).is_empty();
-        ui.label(
-            egui::RichText::new(format!("{}. {}", step.number(), step.label()))
-                .strong()
-                .color(theme::palette(ui.ctx()).text_strong),
-        )
-        .tip(step.tip());
-
-        // The step's tools, and the cards that add what it's about.
         let input = &mut self.viewport.plan;
-        ui.horizontal_wrapped(|ui| {
+        ui.horizontal(|ui| {
             let (select, tools) = step.tools().split_at(1);
             let mut tool_card = |ui: &mut egui::Ui, tool: PlanTool| {
                 if super::plan_tool_icons::tool_button(ui, input.tool == tool, tool)
@@ -428,6 +435,27 @@ impl EditorApp {
                 tool_card(ui, tool);
             }
         });
+    }
+
+    /// One step's title, its options and the line on what to do next.
+    #[allow(clippy::too_many_arguments)]
+    fn step_contents(
+        &mut self,
+        ui: &mut egui::Ui,
+        plan: InstanceId,
+        step: Step,
+        chosen: &[Opening],
+        rooms: &[Room],
+        roof: Option<&Roof>,
+        asks: &mut Asks,
+    ) {
+        let older_gutters = step == Step::Roof && !self.roofs_with_every_gutter(plan).is_empty();
+        ui.label(
+            egui::RichText::new(format!("{}. {}", step.number(), step.label()))
+                .strong()
+                .color(theme::palette(ui.ctx()).text_strong),
+        )
+        .tip(step.tip());
 
         // What to do next: the picked tool's how-to, or the step's.
         let anything_selected = self.selection.iter().any(|&id| {
@@ -1164,79 +1192,19 @@ fn grid_text(units: f64) -> String {
     }
 }
 
-/// How wide the list of steps is, beside the step.
-const STEP_LIST_WIDTH: f32 = 172.0;
-
-/// The steps down the side: a number in a circle and the step's name,
-/// the shown one lit, a tick on each the plan has something from.
-fn step_list(ui: &mut egui::Ui, shown: Step, done: &[Step]) {
-    let colors = theme::palette(ui.ctx());
-    for step in Step::ALL {
-        let (rect, response) =
-            ui.allocate_exact_size(egui::vec2(STEP_LIST_WIDTH, 28.0), egui::Sense::click());
-        let on = step == shown;
-        let painter = ui.painter();
-        if on {
-            painter.rect_filled(rect, 6.0, colors.accent_soft);
-            painter.rect_stroke(
-                rect,
-                6.0,
-                egui::Stroke::new(1.0, colors.accent),
-                egui::StrokeKind::Inside,
-            );
-        } else if response.hovered() {
-            painter.rect_filled(rect, 6.0, colors.control_hover);
-        }
-        let circle = egui::pos2(rect.min.x + 14.0, rect.center().y);
-        let (fill, ink) = if on {
-            (colors.accent_solid, colors.on_accent)
-        } else {
-            (colors.control, colors.text)
-        };
-        painter.circle_filled(circle, 9.0, fill);
-        painter.circle_stroke(circle, 9.0, egui::Stroke::new(1.0, colors.border));
-        painter.text(
-            circle,
-            egui::Align2::CENTER_CENTER,
-            step.number().to_string(),
-            egui::FontId::proportional(theme::type_scale::SMALL),
-            ink,
-        );
-        painter.text(
-            egui::pos2(rect.min.x + 30.0, rect.center().y),
-            egui::Align2::LEFT_CENTER,
-            step.label(),
-            egui::FontId::proportional(theme::type_scale::BODY),
-            if on { colors.text_strong } else { colors.text },
-        );
-        if done.contains(&step) {
-            painter.text(
-                egui::pos2(rect.max.x - 8.0, rect.center().y),
-                egui::Align2::RIGHT_CENTER,
-                icons::CHECK,
-                egui::FontId::proportional(theme::type_scale::SMALL),
-                if on {
-                    colors.text_strong
-                } else {
-                    colors.accent_text
-                },
-            );
-        }
-        let response = response.on_hover_cursor(egui::CursorIcon::PointingHand);
-        if response.tip(step.list_tip()).clicked() {
-            show_step(ui.ctx(), step);
-        }
-    }
-}
-
-/// The steps across the top for a narrow panel: a chip each with its
-/// number and icon (its name on hover, and over the step below), the shown
-/// one lit.
-fn step_chips(ui: &mut egui::Ui, shown: Step) {
-    ui.horizontal_wrapped(|ui| {
+/// The steps in the floor plan's pill: a chip each with its number and
+/// icon, and a tick once the plan has something from it (its name on
+/// hover, and over the menu's settings), the shown one lit.
+fn step_chips(ui: &mut egui::Ui, shown: Step, done: &[Step]) {
+    ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 2.0;
         for step in Step::ALL {
-            let label = format!("{} {}", step.number(), step.icon());
+            let check = if done.contains(&step) {
+                icons::CHECK
+            } else {
+                ""
+            };
+            let label = format!("{} {}{check}", step.number(), step.icon());
             if crate::widgets::chip(ui, &label, step == shown)
                 .tip(format!(
                     "{}. {}: {}",
