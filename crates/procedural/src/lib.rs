@@ -843,6 +843,8 @@ fn make_plan_item(
 ) -> Outcome {
     let mut door = None;
     let mut shutter_tint = None;
+    // A painted wood fence's paint peels to wood.
+    let mut painted_wood = false;
     let mut lights = Vec::new();
     let blocks = (|| {
         let mut plan = floor_plan::Plan::of(world, floor_plan::plan_of(world, item)?)?;
@@ -950,7 +952,9 @@ fn make_plan_item(
                 floor_plan::railing_blocks(&plan, plan.railings.iter().find(|r| r.id == item)?)
             }
             ClassName::PlanFence => {
-                floor_plan::fence_blocks(&plan, plan.fences.iter().find(|f| f.id == item)?)
+                let fence = plan.fences.iter().find(|f| f.id == item)?;
+                painted_wood = fence.look().painted_wood();
+                floor_plan::fence_blocks(&plan, fence)
             }
             ClassName::PlanRamp => {
                 floor_plan::ramp_blocks(&plan, plan.ramps.iter().find(|r| r.id == item)?)
@@ -1051,6 +1055,15 @@ fn make_plan_item(
             if world.get(id).is_some_and(|part| part.name() == "Shutter") {
                 let _ = world.set_attribute(id, SHUTTER_TINT, Some(Value::Color3(tint)));
             }
+        }
+    }
+    // Its paint peels to wood (its metal hinges and latch have no paint
+    // to peel, so it changes nothing on them).
+    if painted_wood {
+        use axcenity_core::weathering::{UNDER_PAINT, Underlayer};
+        for &id in &results {
+            let wood = Value::String(Underlayer::Wood.name().into());
+            let _ = world.set_attribute(id, UNDER_PAINT, Some(wood));
         }
     }
     if ramped {
