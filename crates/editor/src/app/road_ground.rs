@@ -287,6 +287,43 @@ impl EditorApp {
         });
     }
 
+    /// The farthest place from where `point` was pressed toward where it
+    /// is now at which its road can still be built, found by halving; `None`
+    /// when that's less than half a unit from where it started.
+    fn farthest_fit(&mut self, drag: &RoadDrag, point: InstanceId) -> Option<Vector3> {
+        let check = drag.check.as_ref()?;
+        let at = |world: &World| world.get(point)?.property("Position")?.as_vector3();
+        let (from, to) = (at(&drag.before)?, at(&self.world)?);
+        let place = |t: f32| {
+            Vector3::new(
+                from.x + (to.x - from.x) * t,
+                from.y + (to.y - from.y) * t,
+                from.z + (to.z - from.z) * t,
+            )
+        };
+        let (mut fits, mut blocked) = (0.0_f32, 1.0_f32);
+        for _ in 0..10 {
+            let middle = (fits + blocked) / 2.0;
+            let _ = self
+                .world
+                .set_property(point, "Position", Value::Vector3(place(middle)));
+            let ok = check
+                .reshaping(&self.world, point)
+                .is_none_or(|reshaping| reshaping.blocked.is_none());
+            if ok {
+                fits = middle;
+            } else {
+                blocked = middle;
+            }
+        }
+        let _ = self
+            .world
+            .set_property(point, "Position", Value::Vector3(to));
+        let length =
+            ((to.x - from.x).powi(2) + (to.y - from.y).powi(2) + (to.z - from.z).powi(2)).sqrt();
+        (fits * length >= 0.5).then(|| place(fits))
+    }
+
     /// How high the road `path`'s `point` stands over the ground under it,
     /// as its `Automatic` height reads it (`paths::ground_under_points`),
     /// when its height isn't held on the ground.
@@ -425,22 +462,42 @@ impl EditorApp {
 
     /// The held drag of `point` was let go: its road's old ground goes back
     /// and the road lays its new ground, all one step with the move.
-    pub(super) fn end_road_drag(&mut self, point: InstanceId) {
+    /// Returns whether the move was kept.
+    pub(super) fn end_road_drag(&mut self, point: InstanceId) -> bool {
         let Some(drag) = self.road_drag.take() else {
-            return;
+            return true;
         };
         if drag.point != point {
-            return;
+            return true;
         }
-        // A shape that can't be built: the point goes back, no step.
-        if self
+        // A shape that can't be built: the point stops at the farthest
+        // place on its way where the road still fits, or goes back (no
+        // step) when there's none, and the status line says why.
+        if let Some(why) = self
             .viewport
             .road_reshaping
             .take()
-            .is_some_and(|reshaping| reshaping.blocked.is_some())
+            .and_then(|reshaping| reshaping.blocked)
         {
-            self.world = drag.before;
-            return;
+            match self.farthest_fit(&drag, point) {
+                Some(fit) => {
+                    let _ = self
+                        .world
+                        .set_property(point, "Position", Value::Vector3(fit));
+                    self.toasts.warning(axcenity_locale::tr_args(
+                        "The point stopped where the road still fits: {why}",
+                        &[("why", &why.text())],
+                    ));
+                }
+                None => {
+                    self.world = drag.before;
+                    self.toasts.warning(axcenity_locale::tr_args(
+                        "The point went back: {why}",
+                        &[("why", &why.text())],
+                    ));
+                    return false;
+                }
+            }
         }
         self.put_ground_back(&drag.laid);
         let name = self
@@ -450,6 +507,7 @@ impl EditorApp {
             .unwrap_or_default();
         self.history
             .record_world(&mut self.world, format!("Move {name}"), drag.before);
+        true
     }
 }
 

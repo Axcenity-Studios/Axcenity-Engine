@@ -11,7 +11,9 @@
     "Remove this stretch: the road gets shorter here.": "Diesen Abschnitt entfernen: Die Straße wird hier kürzer.",
     "Break here: the road splits into two, each keeping its settings.": "Hier trennen: Die Straße teilt sich in zwei, jede behält ihre Einstellungen.",
     "Drag a point to reshape the road. Use the buttons beside it to add a point, curve it or cut it.": "Ziehe einen Punkt, um die Straße umzuformen. Mit den Knöpfen daneben fügst du einen Punkt hinzu, biegst sie oder trennst sie.",
-    "Drag the point or its arrows to move it, or its knob to raise it. Use the buttons beside the road to add a point, curve it or cut it.": "Ziehe den Punkt oder seine Pfeile, um ihn zu bewegen, oder seinen Knauf, um ihn anzuheben. Mit den Knöpfen neben der Straße fügst du einen Punkt hinzu, biegst sie oder trennst sie."
+    "Drag the point or its arrows to move it, or its knob to raise it. Use the buttons beside the road to add a point, curve it or cut it.": "Ziehe den Punkt oder seine Pfeile, um ihn zu bewegen, oder seinen Knauf, um ihn anzuheben. Mit den Knöpfen neben der Straße fügst du einen Punkt hinzu, biegst sie oder trennst sie.",
+    "The point went back: {why}": "Der Punkt ist zurückgegangen: {why}",
+    "The point stopped where the road still fits: {why}": "Der Punkt hielt dort an, wo die Straße noch passt: {why}"
   },
   "es": {
     "A new point in the middle of this stretch, to drag.": "Un punto nuevo en medio de este tramo, para arrastrar.",
@@ -25,7 +27,9 @@
     "Remove this stretch: the road gets shorter here.": "Quitar este tramo: la carretera se acorta aquí.",
     "Break here: the road splits into two, each keeping its settings.": "Partir aquí: la carretera se divide en dos, cada una con sus ajustes.",
     "Drag a point to reshape the road. Use the buttons beside it to add a point, curve it or cut it.": "Arrastra un punto para cambiar la forma de la carretera. Usa los botones de al lado para añadir un punto, curvarla o cortarla.",
-    "Drag the point or its arrows to move it, or its knob to raise it. Use the buttons beside the road to add a point, curve it or cut it.": "Arrastra el punto o sus flechas para moverlo, o su pomo para elevarlo. Usa los botones junto a la carretera para añadir un punto, curvarla o cortarla."
+    "Drag the point or its arrows to move it, or its knob to raise it. Use the buttons beside the road to add a point, curve it or cut it.": "Arrastra el punto o sus flechas para moverlo, o su pomo para elevarlo. Usa los botones junto a la carretera para añadir un punto, curvarla o cortarla.",
+    "The point went back: {why}": "El punto volvió a su sitio: {why}",
+    "The point stopped where the road still fits: {why}": "El punto se detuvo donde la carretera aún cabe: {why}"
   },
   "fr": {
     "A new point in the middle of this stretch, to drag.": "Un nouveau point au milieu de ce tronçon, à faire glisser.",
@@ -39,7 +43,9 @@
     "Remove this stretch: the road gets shorter here.": "Retirer ce tronçon : la route raccourcit ici.",
     "Break here: the road splits into two, each keeping its settings.": "Couper ici : la route se partage en deux, chacune gardant ses réglages.",
     "Drag a point to reshape the road. Use the buttons beside it to add a point, curve it or cut it.": "Faites glisser un point pour remodeler la route. Les boutons à côté ajoutent un point, la courbent ou la coupent.",
-    "Drag the point or its arrows to move it, or its knob to raise it. Use the buttons beside the road to add a point, curve it or cut it.": "Faites glisser le point ou ses flèches pour le déplacer, ou sa poignée pour le lever. Les boutons à côté de la route ajoutent un point, la courbent ou la coupent."
+    "Drag the point or its arrows to move it, or its knob to raise it. Use the buttons beside the road to add a point, curve it or cut it.": "Faites glisser le point ou ses flèches pour le déplacer, ou sa poignée pour le lever. Les boutons à côté de la route ajoutent un point, la courbent ou la coupent.",
+    "The point went back: {why}": "Le point est revenu à sa place : {why}",
+    "The point stopped where the road still fits: {why}": "Le point s'est arrêté là où la route tient encore : {why}"
   },
   "it": {
     "A new point in the middle of this stretch, to drag.": "Un nuovo punto a metà di questo tratto, da trascinare.",
@@ -53,7 +59,9 @@
     "Remove this stretch: the road gets shorter here.": "Rimuovi questo tratto: qui la strada si accorcia.",
     "Break here: the road splits into two, each keeping its settings.": "Spezza qui: la strada si divide in due, ognuna con le sue impostazioni.",
     "Drag a point to reshape the road. Use the buttons beside it to add a point, curve it or cut it.": "Trascina un punto per cambiare la forma della strada. Usa i pulsanti accanto per aggiungere un punto, curvarla o tagliarla.",
-    "Drag the point or its arrows to move it, or its knob to raise it. Use the buttons beside the road to add a point, curve it or cut it.": "Trascina il punto o le sue frecce per spostarlo, o la sua manopola per alzarlo. Usa i pulsanti accanto alla strada per aggiungere un punto, curvarla o tagliarla."
+    "Drag the point or its arrows to move it, or its knob to raise it. Use the buttons beside the road to add a point, curve it or cut it.": "Trascina il punto o le sue frecce per spostarlo, o la sua manopola per alzarlo. Usa i pulsanti accanto alla strada per aggiungere un punto, curvarla o tagliarla.",
+    "The point went back: {why}": "Il punto è tornato al suo posto: {why}",
+    "The point stopped where the road still fits: {why}": "Il punto si è fermato dove la strada ci sta ancora: {why}"
   },
   "ja": {
     "A new point in the middle of this stretch, to drag.": "この区間の中ほどに新しい点を置きます。ドラッグで動かせます。",
@@ -67,7 +75,9 @@
     "Remove this stretch: the road gets shorter here.": "この区間を取り除く：道はここで短くなります。",
     "Break here: the road splits into two, each keeping its settings.": "ここで切り離す：道は二つに分かれ、それぞれ設定を保ちます。",
     "Drag a point to reshape the road. Use the buttons beside it to add a point, curve it or cut it.": "点をドラッグして道の形を変えます。横のボタンで点の追加、曲げ、切断ができます。",
-    "Drag the point or its arrows to move it, or its knob to raise it. Use the buttons beside the road to add a point, curve it or cut it.": "点か矢印をドラッグして動かし、つまみで持ち上げます。道の横のボタンで点の追加、曲げ、切断ができます。"
+    "Drag the point or its arrows to move it, or its knob to raise it. Use the buttons beside the road to add a point, curve it or cut it.": "点か矢印をドラッグして動かし、つまみで持ち上げます。道の横のボタンで点の追加、曲げ、切断ができます。",
+    "The point went back: {why}": "点は元の位置に戻りました: {why}",
+    "The point stopped where the road still fits: {why}": "点は道路がまだ収まる位置で止まりました: {why}"
   },
   "ko": {
     "A new point in the middle of this stretch, to drag.": "이 구간 가운데에 새 점을 놓습니다. 끌어서 옮길 수 있습니다.",
@@ -81,7 +91,9 @@
     "Remove this stretch: the road gets shorter here.": "이 구간 없애기: 도로가 여기서 짧아집니다.",
     "Break here: the road splits into two, each keeping its settings.": "여기서 끊기: 도로가 둘로 나뉘고 각각 설정을 유지합니다.",
     "Drag a point to reshape the road. Use the buttons beside it to add a point, curve it or cut it.": "점을 끌어 도로 모양을 바꿉니다. 옆의 버튼으로 점을 추가하거나, 굽히거나, 끊습니다.",
-    "Drag the point or its arrows to move it, or its knob to raise it. Use the buttons beside the road to add a point, curve it or cut it.": "점이나 화살표를 끌어 옮기고, 손잡이로 높입니다. 도로 옆의 버튼으로 점을 추가하거나, 굽히거나, 끊습니다."
+    "Drag the point or its arrows to move it, or its knob to raise it. Use the buttons beside the road to add a point, curve it or cut it.": "점이나 화살표를 끌어 옮기고, 손잡이로 높입니다. 도로 옆의 버튼으로 점을 추가하거나, 굽히거나, 끊습니다.",
+    "The point went back: {why}": "점이 원래 자리로 돌아갔습니다: {why}",
+    "The point stopped where the road still fits: {why}": "점이 도로가 아직 맞는 곳에서 멈췄습니다: {why}"
   },
   "pl": {
     "A new point in the middle of this stretch, to drag.": "Nowy punkt w połowie tego odcinka, do przeciągnięcia.",
@@ -95,7 +107,9 @@
     "Remove this stretch: the road gets shorter here.": "Usuń ten odcinek: droga staje się tu krótsza.",
     "Break here: the road splits into two, each keeping its settings.": "Przerwij tutaj: droga dzieli się na dwie, każda z własnymi ustawieniami.",
     "Drag a point to reshape the road. Use the buttons beside it to add a point, curve it or cut it.": "Przeciągnij punkt, by zmienić kształt drogi. Przyciski obok dodają punkt, wyginają ją lub przecinają.",
-    "Drag the point or its arrows to move it, or its knob to raise it. Use the buttons beside the road to add a point, curve it or cut it.": "Przeciągnij punkt lub jego strzałki, by go przesunąć, albo uchwyt, by go podnieść. Przyciski obok drogi dodają punkt, wyginają ją lub przecinają."
+    "Drag the point or its arrows to move it, or its knob to raise it. Use the buttons beside the road to add a point, curve it or cut it.": "Przeciągnij punkt lub jego strzałki, by go przesunąć, albo uchwyt, by go podnieść. Przyciski obok drogi dodają punkt, wyginają ją lub przecinają.",
+    "The point went back: {why}": "Punkt wrócił na miejsce: {why}",
+    "The point stopped where the road still fits: {why}": "Punkt zatrzymał się tam, gdzie droga jeszcze się mieści: {why}"
   },
   "pt-BR": {
     "A new point in the middle of this stretch, to drag.": "Um novo ponto no meio deste trecho, para arrastar.",
@@ -109,7 +123,9 @@
     "Remove this stretch: the road gets shorter here.": "Remover este trecho: a estrada fica mais curta aqui.",
     "Break here: the road splits into two, each keeping its settings.": "Quebrar aqui: a estrada se divide em duas, cada uma com suas configurações.",
     "Drag a point to reshape the road. Use the buttons beside it to add a point, curve it or cut it.": "Arraste um ponto para mudar a forma da estrada. Use os botões ao lado para adicionar um ponto, curvá-la ou cortá-la.",
-    "Drag the point or its arrows to move it, or its knob to raise it. Use the buttons beside the road to add a point, curve it or cut it.": "Arraste o ponto ou suas setas para movê-lo, ou o botão para erguê-lo. Use os botões ao lado da estrada para adicionar um ponto, curvá-la ou cortá-la."
+    "Drag the point or its arrows to move it, or its knob to raise it. Use the buttons beside the road to add a point, curve it or cut it.": "Arraste o ponto ou suas setas para movê-lo, ou o botão para erguê-lo. Use os botões ao lado da estrada para adicionar um ponto, curvá-la ou cortá-la.",
+    "The point went back: {why}": "O ponto voltou para o lugar: {why}",
+    "The point stopped where the road still fits: {why}": "O ponto parou onde a estrada ainda cabe: {why}"
   },
   "ru": {
     "A new point in the middle of this stretch, to drag.": "Новая точка посередине участка, чтобы перетаскивать.",
@@ -123,7 +139,9 @@
     "Remove this stretch: the road gets shorter here.": "Убрать этот участок: дорога здесь станет короче.",
     "Break here: the road splits into two, each keeping its settings.": "Разорвать здесь: дорога разделится на две, каждая со своими настройками.",
     "Drag a point to reshape the road. Use the buttons beside it to add a point, curve it or cut it.": "Перетащите точку, чтобы изменить форму дороги. Кнопки рядом добавляют точку, изгибают или разрезают её.",
-    "Drag the point or its arrows to move it, or its knob to raise it. Use the buttons beside the road to add a point, curve it or cut it.": "Перетащите точку или её стрелки, чтобы передвинуть, или ручку, чтобы поднять. Кнопки рядом с дорогой добавляют точку, изгибают или разрезают её."
+    "Drag the point or its arrows to move it, or its knob to raise it. Use the buttons beside the road to add a point, curve it or cut it.": "Перетащите точку или её стрелки, чтобы передвинуть, или ручку, чтобы поднять. Кнопки рядом с дорогой добавляют точку, изгибают или разрезают её.",
+    "The point went back: {why}": "Точка вернулась на место: {why}",
+    "The point stopped where the road still fits: {why}": "Точка остановилась там, где дорога ещё помещается: {why}"
   },
   "tr": {
     "A new point in the middle of this stretch, to drag.": "Bu bölümün ortasına sürüklenecek yeni bir nokta.",
@@ -137,7 +155,9 @@
     "Remove this stretch: the road gets shorter here.": "Bu bölümü kaldır: yol burada kısalır.",
     "Break here: the road splits into two, each keeping its settings.": "Burada ayır: yol ikiye bölünür, her biri ayarlarını korur.",
     "Drag a point to reshape the road. Use the buttons beside it to add a point, curve it or cut it.": "Yolun şeklini değiştirmek için bir noktayı sürükleyin. Yanındaki düğmelerle nokta ekleyin, kıvırın ya da kesin.",
-    "Drag the point or its arrows to move it, or its knob to raise it. Use the buttons beside the road to add a point, curve it or cut it.": "Taşımak için noktayı ya da oklarını, yükseltmek için topuzunu sürükleyin. Yolun yanındaki düğmelerle nokta ekleyin, kıvırın ya da kesin."
+    "Drag the point or its arrows to move it, or its knob to raise it. Use the buttons beside the road to add a point, curve it or cut it.": "Taşımak için noktayı ya da oklarını, yükseltmek için topuzunu sürükleyin. Yolun yanındaki düğmelerle nokta ekleyin, kıvırın ya da kesin.",
+    "The point went back: {why}": "Nokta yerine geri döndü: {why}",
+    "The point stopped where the road still fits: {why}": "Nokta, yolun hâlâ sığdığı yerde durdu: {why}"
   },
   "zh-Hans": {
     "A new point in the middle of this stretch, to drag.": "在这一段中间添加一个新点，可拖动。",
@@ -151,6 +171,8 @@
     "Remove this stretch: the road gets shorter here.": "移除这一段：道路在这里变短。",
     "Break here: the road splits into two, each keeping its settings.": "在此断开：道路分成两条，各自保留设置。",
     "Drag a point to reshape the road. Use the buttons beside it to add a point, curve it or cut it.": "拖动点来改变道路形状。用旁边的按钮添加点、弯曲或切断。",
-    "Drag the point or its arrows to move it, or its knob to raise it. Use the buttons beside the road to add a point, curve it or cut it.": "拖动点或它的箭头来移动，拖动手柄来抬高。用道路旁的按钮添加点、弯曲或切断。"
+    "Drag the point or its arrows to move it, or its knob to raise it. Use the buttons beside the road to add a point, curve it or cut it.": "拖动点或它的箭头来移动，拖动手柄来抬高。用道路旁的按钮添加点、弯曲或切断。",
+    "The point went back: {why}": "点已回到原处：{why}",
+    "The point stopped where the road still fits: {why}": "点停在了道路仍然放得下的地方：{why}"
   }
 }

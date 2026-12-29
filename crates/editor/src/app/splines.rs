@@ -105,13 +105,13 @@ impl EditorApp {
                 self.lift_road_point(point, y);
             }
             SplineAction::Moved(point) => {
-                self.end_road_drag(point);
+                let kept = self.end_road_drag(point);
                 // A road's point that was dragged gives the road itself
                 // (its TerrainPath) back the selection, so its kinds and
                 // settings stay in Properties and Delete takes the whole
-                // road, line and points. A point only clicked stays
-                // selected.
-                if let Some(&road) = self.roads_changed_by(point).first() {
+                // road, line and points. A point only clicked, or one that
+                // went back, stays selected.
+                if kept && let Some(&road) = self.roads_changed_by(point).first() {
                     self.select_from_viewport(Some(road));
                 }
             }

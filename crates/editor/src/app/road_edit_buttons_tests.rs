@@ -262,6 +262,21 @@ fn buttons_along_the_road(drive: &mut Drive, path: InstanceId, spline: InstanceI
         (added.z - (before[0].z + before[1].z) / 2.0).abs() < 4.0,
         "{added}"
     );
+    // It's selected with its arrows on it, and dragged straight away by
+    // its dot it moves (the arrows don't take the press from it). Dragged
+    // past where the road can bend (its neighbours are close), it stops
+    // at the farthest place that fits, and says so.
+    assert_eq!(drive.app.borrow().selection, vec![now[1]]);
+    let dot = drive.on_screen(added);
+    drive.drag(dot, dot + egui::vec2(0.0, -40.0));
+    let dragged = at(drive, now[1]);
+    assert!(
+        dragged.distance(added) > 1.0,
+        "the added point moved by its dot ({added} -> {dragged}); said: {:?}",
+        drive.app.borrow().toasts.texts()
+    );
+    drive.app.borrow_mut().undo();
+    drive.idle(2);
     drive.app.borrow_mut().undo();
     drive.idle(2);
     assert_eq!(

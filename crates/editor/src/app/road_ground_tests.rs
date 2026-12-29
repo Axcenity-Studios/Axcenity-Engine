@@ -142,7 +142,7 @@ fn deleting_a_raised_road_puts_back_the_ground_and_trees_it_was_laid_on() {
 }
 
 #[test]
-fn a_dragged_point_shows_its_road_blue_or_red_and_goes_back_from_a_shape_that_cant_be_built() {
+fn a_dragged_point_shows_its_road_blue_or_red_and_stops_where_the_road_still_fits() {
     let (mut app, terrain) = sloped_ground();
     let (_, spline) = road_across(&mut app, terrain);
     let points = crate::splines::points(&app.world, spline);
@@ -170,14 +170,42 @@ fn a_dragged_point_shows_its_road_blue_or_red_and_goes_back_from_a_shape_that_ca
     });
     let red = app.viewport.road_reshaping.clone().unwrap();
     assert!(red.blocked.is_some(), "{red:?}");
-    // Let go there: the point goes back, and no step is kept.
+    // Let go there: the point stops on its way, at the farthest place the
+    // road still fits, as one step, and the status line says so.
     app.spline_action(SplineAction::Moved(middle));
     assert!(app.viewport.road_reshaping.is_none());
+    let now = app
+        .world
+        .get(middle)
+        .unwrap()
+        .property("Position")
+        .and_then(|p| p.as_vector3())
+        .unwrap();
+    let start = was.as_ref().and_then(|p| p.as_vector3()).unwrap();
+    assert!(now.z < start.z - 5.0 && now.z > -57.0 + 5.0, "{now:?}");
+    let check =
+        super::road_reshape::ReshapeCheck::of(&app.world, app.roads_changed_by(middle)[0]).unwrap();
+    assert!(
+        check
+            .reshaping(&app.world, middle)
+            .is_none_or(|r| r.blocked.is_none()),
+        "it fits where it stopped"
+    );
+    assert_ne!(app.history.undo_label().map(str::to_owned), label);
+    assert!(
+        app.toasts
+            .texts()
+            .iter()
+            .any(|t| t.starts_with("The point stopped where the road still fits")),
+        "{:?}",
+        app.toasts.texts()
+    );
+    // Undone, it's back where it was pressed.
+    app.undo();
     assert_eq!(
         app.world.get(middle).unwrap().property("Position").cloned(),
         was
     );
-    assert_eq!(app.history.undo_label().map(str::to_owned), label);
 }
 
 #[test]

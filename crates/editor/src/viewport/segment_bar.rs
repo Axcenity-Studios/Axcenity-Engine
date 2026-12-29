@@ -423,7 +423,7 @@ fn bar(
     }
     let (glyph, tip) = if button.end {
         (
-            icons::TRASH,
+            icons::SCISSORS,
             tr("Remove this stretch: the road gets shorter here."),
         )
     } else {
@@ -539,7 +539,7 @@ fn menu(
     ui.separator();
     let (icon, label, tip) = if button.end {
         (
-            icons::TRASH,
+            icons::SCISSORS,
             tr("Remove this stretch"),
             tr("Take this stretch off the end: the road gets shorter there."),
         )
