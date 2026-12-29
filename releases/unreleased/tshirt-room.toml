@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "animation"
+title = "The blue T-shirt hides the skin under it"
+details = "The women's blue T-shirt sat so tight that bits of skin showed through it on the upper arms and at the back of the collar while walking or running. It now sits a few millimetres off the body, so the skin stays under it."
+features = []
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"
