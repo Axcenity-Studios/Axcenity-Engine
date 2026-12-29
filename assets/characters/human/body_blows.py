@@ -14,12 +14,15 @@ feet a metre up as it goes over backwards, so the body looked thrown.
   the chest under the shoulder (`TUCK`, from the head), the rear hand
   stays at the chin, and the head tips to the rear side, out of the way
   (`HEAD_TILT`), the eyes kept on the other (`EYES`). Then it comes back to the stance.
-- `KnockedDown`: the head and chest snap back (`RECOIL`) and the body
-  crosses into the library's own collapse (`Death`, from `FALL[0]` to
-  `FALL[1]` seconds: the knees buckle, it sits back and goes down on its
-  back, the feet on the floor until the back lands), then settles into
+- `KnockedDown`: the head and chest snap back (`RECOIL`) and at once the
+  body crosses into the library's own collapse (`Death`, from `FALL[0]` to
+  `FALL[1]` seconds: knees and hips already folded, it sits back over its
+  feet and goes down on its back, the hands reaching back for the floor,
+  the feet on the floor until the back lands), then settles into
   `GetUp`'s first pose. Nothing in it leaves the floor by more than the
-  legs' fall.
+  legs' fall. Version 1 played `Death` from 0.35 s, its knees buckling
+  forward first, so the body stood a moment before it fell (side-view
+  strips, 2026-12-29).
 
     python body_blows.py            (no Blender needed)
     python body_blows.py --check
@@ -46,7 +49,7 @@ from posture import about  # noqa: E402
 from vault import curve, place_of, turn_world, two_bone  # noqa: E402
 
 ANIMATIONS = "HumanoidAnimations.glb"
-MARK, VERSION = "axcenity_body_blows", 1
+MARK, VERSION = "axcenity_body_blows", 2
 STANCE = "FightStance"
 FIST = ("PunchJab", 0.0)
 RATE = 60.0
@@ -83,14 +86,14 @@ CHIN = np.array([-0.075, -0.04, 0.17])
 DOWN = 0.95
 #: The library's collapse, seconds of `Death` played from `FALL_FROM`
 #: while this one goes from `INTO[0]` to `INTO[1]`.
-FALL = (0.35, 1.0)
-INTO = (0.08, 0.72)
+FALL = (0.6, 1.0)
+INTO = (0.02, 0.45)
 #: How far into the collapse, from the recoil (seconds), and then into
 #: `GetUp`'s first pose.
-CROSS = (0.08, 0.3)
-SETTLE = (0.72, 0.88)
+CROSS = (0.0, 0.16)
+SETTLE = (0.5, 0.68)
 #: Degrees the chest and neck snap back, over the first moments.
-RECOIL = ((0.0, 0.0), (0.06, 1.0), (0.12, 1.0), (0.35, 0.0), (DOWN, 0.0))
+RECOIL = ((0.0, 0.0), (0.05, 1.0), (0.1, 1.0), (0.3, 0.0), (DOWN, 0.0))
 RECOIL_CHEST, RECOIL_NECK = 14.0, 24.0
 #: Each joint's skin under it (metres): nothing goes under the floor.
 SKIN = {"LeftFoot": 0.04, "RightFoot": 0.04, "LeftToes": 0.01, "RightToes": 0.01, "Hips": 0.08,
