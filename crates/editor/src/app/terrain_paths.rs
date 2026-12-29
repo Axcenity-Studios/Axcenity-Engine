@@ -104,6 +104,40 @@ impl EditorApp {
         ));
     }
 
+    /// Lays every road (each switched-on TerrainPath with something to
+    /// apply) over the terrains again, as Apply does, with no undo step of
+    /// its own: after a new landscape replaces the ground they were laid
+    /// on. Returns how many were laid.
+    pub(super) fn lay_roads_again(&mut self) -> usize {
+        let paths = self.world.all_below(self.world.workspace(), |class| {
+            class == ClassName::TerrainPath
+        });
+        let mut laid = 0;
+        for id in paths {
+            let Some(instance) = self.world.get(id) else {
+                continue;
+            };
+            let name = instance.name().to_owned();
+            let Some(settings) = PathSettings::of(instance) else {
+                continue;
+            };
+            let paints = !settings.layer.is_empty() || !settings.shoulder_layer.is_empty();
+            if !(settings.flatten || paints || settings.clear_scatter) {
+                continue;
+            }
+            let Some(spline) = spline_of(&self.world, id) else {
+                continue;
+            };
+            if SplineCurve::of(&self.world, spline).is_none() {
+                continue;
+            }
+            if self.apply_path_to_terrains(id, &settings, &name).any() {
+                laid += 1;
+            }
+        }
+        laid
+    }
+
     /// Route: the TerrainPath `id`'s Spline laid over the terrain from its
     /// first point to its last, no stretch steeper than `MaxGrade`; the
     /// points between are replaced, the ends put on the ground. One undo

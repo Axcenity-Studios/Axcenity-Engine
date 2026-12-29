@@ -112,6 +112,7 @@ fn moves_and_answers_survive_the_wire() {
         slide: [0.5, 2.0],
         run_slide: Some([-6.0, 1.5]),
         vault: Some([0.6, -0.8, -0.6, 0.8, 12.0, 0.0, 3.0, 1.7, 0.0, 0.3]),
+        landing: Some([1.0, 0.25, 0.0, -12.0]),
     };
     assert_eq!(Moved::from_bytes(&moved.to_bytes()), Some(moved));
     let state = moved.state();
@@ -131,6 +132,11 @@ fn moves_and_answers_survive_the_wire() {
     assert_eq!(
         state.climb.vault.map(|vault| vault.to_array()),
         Some([0.6, -0.8, -0.6, 0.8, 12.0, 0.0, 3.0, 1.7, 0.0, 0.3])
+    );
+    // And a roll out of a high landing.
+    assert_eq!(
+        state.climb.landing.map(|landing| landing.to_array()),
+        Some([1.0, 0.25, 0.0, -12.0])
     );
     assert_eq!(state.climb.kick, [4.0, -1.0]);
     assert_eq!(state.climb.slide, None, "flag 128 is off");

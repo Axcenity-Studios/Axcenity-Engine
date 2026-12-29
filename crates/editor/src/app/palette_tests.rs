@@ -200,7 +200,6 @@ fn every_ribbon_and_menu_command_can_be_run_from_the_palette() {
         "Character",
         "Interact",
         "Spawn",
-        "Vehicle",
         "Nature",
         "Studios",
         "Scene",
@@ -213,10 +212,17 @@ fn every_ribbon_and_menu_command_can_be_run_from_the_palette() {
         "Flip",
         "Guides",
         "Road",
-        "Street kit",
+        "Railway",
+        "Signs & signals",
+        "Splines",
         // The Game group's Play menu, at its default (Play in a window).
         "Scene View",
     ];
+    // Submenus inside a dropdown, hovered so their items are checked too.
+    let dropdown_submenus: [(&str, &[&str]); 1] = [(
+        "Nature",
+        &["Ivy on the selection", "Edge weeds on the selection"],
+    )];
     for tab in BuiltInTab::ALL {
         app.ribbon_tabs.set_active(ActiveTab::BuiltIn(tab));
         let output = chrome_frame(&mut app, &ctx, &mut clock, Vec::new());
@@ -225,6 +231,13 @@ fn every_ribbon_and_menu_command_can_be_run_from_the_palette() {
         for dropdown in dropdowns {
             if here.iter().any(|label| label == dropdown) {
                 note(&open(&mut app, &ctx, &mut clock, dropdown));
+                for (menu, submenus) in dropdown_submenus {
+                    if menu == dropdown {
+                        for submenu in submenus {
+                            note(&hover(&mut app, &ctx, &mut clock, submenu));
+                        }
+                    }
+                }
                 close(&mut app, &ctx, &mut clock);
             }
         }
@@ -236,6 +249,11 @@ fn every_ribbon_and_menu_command_can_be_run_from_the_palette() {
         .iter()
         .flat_map(|(menu, submenus)| std::iter::once(*menu).chain(submenus.iter().copied()))
         .chain(dropdowns)
+        .chain(
+            dropdown_submenus
+                .iter()
+                .flat_map(|(_, submenus)| submenus.iter().copied()),
+        )
         .chain(["Network", "Play In"])
         .collect();
     let commands = app.palette_commands(&ctx);

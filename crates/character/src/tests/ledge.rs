@@ -255,3 +255,30 @@ fn a_hangers_steps_taken_again_from_its_state_end_the_same() {
     assert!(first.matches(&again), "{first:?} {again:?}");
     assert_eq!(first_at, pos(&world, body));
 }
+
+#[test]
+fn a_hang_goes_along_at_climb_speed_with_acceleration_on() {
+    // On a hold the walk's momentum is cleared every step: the hang reads
+    // the keys as asked, or with `Acceleration` it crept along.
+    let (mut world, controller, body, mut controllers) = hanging();
+    set(&mut world, controller, "ClimbSpeed", 2.0);
+    set(&mut world, controller, "Acceleration", 24.0);
+    set(&mut world, controller, "Deceleration", 36.0);
+    let start = pos(&world, body).x;
+    run(&mut world, &mut controllers, left(), 30);
+    let moved = start - pos(&world, body).x;
+    assert!((moved - 1.0).abs() < 0.05, "{moved}");
+    assert_eq!(controllers.hold(controller), Some(HoldKind::Hang));
+}
+
+#[test]
+fn shimmy_speed_sets_how_fast_a_hang_goes_along_its_ledge() {
+    let (mut world, controller, body, mut controllers) = hanging();
+    set(&mut world, controller, "ShimmySpeed", 2.0);
+    let start = pos(&world, body).x;
+    run(&mut world, &mut controllers, left(), 30);
+    let moved = start - pos(&world, body).x;
+    assert!((moved - 1.0).abs() < 0.05, "{moved}");
+    // Climbing up and over still goes at ClimbSpeed.
+    assert_eq!(controllers.hold(controller), Some(HoldKind::Hang));
+}

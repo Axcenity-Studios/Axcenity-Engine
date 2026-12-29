@@ -304,3 +304,65 @@ fn the_floor_picker_opens_in_finishes_for_a_selected_room() {
         app.floor_plan_panel(ui.ctx(), viewport);
     });
 }
+
+/// The pill's texts drawn over a view `width` wide, and how tall the pill
+/// is.
+fn pill_texts(width: f32) -> (Vec<String>, f32) {
+    let mut app = EditorApp::new(None);
+    let _plan = two_rooms(&mut app);
+    let ctx = crate::theme::test_context();
+    let view = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(width, 800.0));
+    let mut texts = Vec::new();
+    for _ in 0..3 {
+        let input = egui::RawInput {
+            screen_rect: Some(view),
+            ..Default::default()
+        };
+        let output = crate::theme::run(&ctx, input, |ui| app.floor_plan_panel(ui.ctx(), view));
+        texts = output
+            .shapes
+            .iter()
+            .filter_map(|clipped| match &clipped.shape {
+                egui::Shape::Text(text) => Some(text.galley.text().to_owned()),
+                _ => None,
+            })
+            .collect();
+    }
+    let pill = egui::Id::new(("scene pill", "floor plan"));
+    let height = ctx
+        .memory(|memory| memory.area_rect(pill))
+        .expect("the pill is drawn")
+        .height();
+    (texts, height)
+}
+
+/// Coordinator 2026-12-29: with the tools off the ribbon, each step says
+/// its name, so a newcomer sees where Door and Roof went; on a narrow view
+/// only the shown step does. The pill is one row high.
+#[test]
+fn the_pills_steps_say_their_names_in_one_row() {
+    let (wide, height) = pill_texts(1440.0);
+    for name in [
+        "Walls & Rooms",
+        "Doors & Windows",
+        "Stairs & Levels",
+        "Roof",
+        "Porch & Beams",
+        "Finishes",
+    ] {
+        assert!(
+            wide.iter().any(|text| text.contains(name)),
+            "{name} in {wide:?}"
+        );
+    }
+    assert!(height < 50.0, "one row high: {height}");
+    let (narrow, _) = pill_texts(900.0);
+    assert!(
+        narrow.iter().any(|text| text.contains("Walls & Rooms")),
+        "the shown step"
+    );
+    assert!(
+        !narrow.iter().any(|text| text.contains("Doors & Windows")),
+        "the others only on hover: {narrow:?}"
+    );
+}

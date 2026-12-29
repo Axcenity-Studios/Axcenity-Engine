@@ -187,9 +187,7 @@ impl PlanTool {
             PlanTool::Stairs => {
                 "Drag from the foot of the stairs up their first flight (for a spiral, from its middle out). They climb to the floor above. To go on with a landing between, drag another flight from the last one's top."
             }
-            PlanTool::Ramp => {
-                "Click the foot, then each turn. Press Enter to finish."
-            }
+            PlanTool::Ramp => "Click the foot, then each turn. Press Enter to finish.",
             PlanTool::Railing => {
                 "Click to place a railing's posts, for a balcony, a porch or round a stairwell. Enter, Escape or double-click stops. Type a length and press Enter to place the next post that far towards the mouse. Shift: free angles."
             }
@@ -220,32 +218,6 @@ impl PlanTool {
             PlanTool::Roof => {
                 "Pick a roof type, then drag a rectangle over the building, or click corner after corner for any shape (click the first corner, double-click or press Enter to finish; Escape forgets it). Corners snap to walls, corners and other drawn roofs; Shift or Ctrl: free. It needn't sit on walls: it stands at the walls' height, or set its Base."
             }
-        }
-    }
-
-    /// Its icon, in the Floor Plan panel and on the ribbon.
-    pub fn icon(self) -> &'static str {
-        use crate::theme::icons;
-        match self {
-            PlanTool::Select => icons::CURSOR,
-            PlanTool::Wall => icons::LINE_SEGMENTS,
-            PlanTool::Room => icons::SQUARE,
-            PlanTool::Door => icons::DOOR,
-            PlanTool::Window => icons::FRAME_CORNERS,
-            PlanTool::Opening => icons::DOOR_OPEN,
-            PlanTool::Fixture => icons::PLUG,
-            PlanTool::Stairs => icons::LADDER,
-            PlanTool::Ramp => icons::TREND_UP,
-            PlanTool::Railing => icons::COLUMNS,
-            PlanTool::Fence => icons::BARRICADE,
-            PlanTool::Column => icons::CYLINDER,
-            PlanTool::Beam => icons::ROWS,
-            PlanTool::Porch => icons::HOUSE_SIMPLE,
-            PlanTool::Skylight => icons::SUN,
-            PlanTool::Chimney => icons::FACTORY,
-            PlanTool::Gutter => icons::DROP_HALF_BOTTOM,
-            PlanTool::Downspout => icons::DROP,
-            PlanTool::Roof => icons::HOUSE_LINE,
         }
     }
 

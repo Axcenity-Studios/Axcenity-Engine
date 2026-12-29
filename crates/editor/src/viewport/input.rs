@@ -861,12 +861,14 @@ impl Viewport {
 
     /// If this frame has a plain left click (not the end of a drag, and not
     /// Alt for orbiting), the UI element or part under the mouse.
+    #[allow(clippy::too_many_arguments)]
     pub(super) fn clicked_part(
         &self,
         ui: &egui::Ui,
         response: &egui::Response,
         screen: &Screen,
         world: &World,
+        assets: &Assets,
         ui_scene: &UiScene,
         lights: &[(LightMarker, egui::Pos2)],
     ) -> Option<Clicked> {
@@ -876,6 +878,7 @@ impl Viewport {
         let pointer = response.interact_pointer_pos()?;
         let modifiers = ui.input(|input| input.modifiers);
         let mut at = None;
+        let mut plant = None;
         // With the box filter's "Clicks skip the kinds that are off", a
         // click goes through those to what's behind (`box_filter.rs`).
         let skipped = |id: InstanceId| {
@@ -903,6 +906,15 @@ impl Viewport {
                     if sketch.is_none() {
                         at = hit.map(|hit| ray.origin + ray.direction * hit.distance);
                     }
+                    // A tree, bush, rock or prop on a terrain in front of
+                    // what's hit selects that plant.
+                    if sketch.is_none()
+                        && let Some(found) = self.plant_at(world, assets, screen, pointer)
+                    {
+                        plant = Some(found.plant);
+                        at = Some(ray.at(found.distance));
+                        return None;
+                    }
                     sketch.or(hit.map(|hit| hit.part))
                 })
                 // A road's piece or a scattered tree selects what made it.
@@ -916,6 +928,7 @@ impl Viewport {
                         character_model_of(world, id).unwrap_or(id)
                     }
                 }),
+            plant,
             modifiers,
             keep_group: false,
             at,

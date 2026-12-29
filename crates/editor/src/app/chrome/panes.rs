@@ -122,7 +122,17 @@ impl EditorApp {
                 .show(ui, |ui| self.intersection_section(ui, junction, true));
             return;
         }
-        let intersection_card = junction.as_ref().map(|junction| self.intersection_card_for(junction));
+        // Plants on terrains alone selected: the Plant panel
+        // (`app/plant_selection.rs`), in place of "Nothing selected".
+        if editing && self.selection.is_empty() && !self.plants.picked.is_empty() {
+            egui::ScrollArea::vertical()
+                .auto_shrink(false)
+                .show(ui, |ui| self.plant_panel(ui));
+            return;
+        }
+        let intersection_card = junction
+            .as_ref()
+            .map(|junction| self.intersection_card_for(junction));
         let mut intersection_action = None;
         // Over the Sequencer's preview, what it shows; a change there is
         // tried on it (`sequence_edit`).
@@ -215,14 +225,14 @@ impl EditorApp {
         properties::offer_material_files(ui.ctx(), material_files);
         let edit = properties::show(ui, world, &self.assets, selected, !editing, &kept, |ui| {
             if nothing {
-                picked = properties::nothing_selected(ui, &place, &recent);
+                // The scene's quick settings on top: the time of day and the
+                // sun (Day and Night), the weather, then the looks; the
+                // services and what was selected lately folded below.
+                let shown = crate::climate_inspector::shown_for_scene(world);
+                climate_action = crate::climate_inspector::show(ui, world, shown, editing)
+                    .filter(|_| editing)
+                    .map(|action| (shown.climate, action));
                 if editing {
-                    environment_action = crate::environment_presets::show(
-                        ui,
-                        &mut self.environment_presets,
-                        &preset_names,
-                        project_root.is_some(),
-                    );
                     weather_action = crate::weather_inspector::show(
                         ui,
                         world,
@@ -230,7 +240,14 @@ impl EditorApp {
                         project_root.as_deref(),
                         true,
                     );
+                    environment_action = crate::environment_presets::show(
+                        ui,
+                        &mut self.environment_presets,
+                        &preset_names,
+                        project_root.is_some(),
+                    );
                 }
+                picked = properties::nothing_selected(ui, &place, &recent);
                 return;
             }
             if editing
@@ -1429,10 +1446,17 @@ impl EditorApp {
         self.refresh_nav_mesh(&ctx);
         self.refresh_clearances(&ctx);
         if self.road_tool.is_some() {
+            // Nothing drawn (put away with Backspace, or a mode changed):
+            // the road laid so far is done, and snaps like any other.
+            if self.viewport.road_tool.points.is_empty() {
+                self.stop_laying();
+            }
             self.road_lines.refresh(&self.world, self.laying_road);
         }
         self.refresh_utility_line();
+        self.follow_transit_steps();
         self.refresh_transit_view();
+        self.follow_station_ghost();
         self.update_sequence_preview();
         // The junction picked, outlined (`app/intersections.rs`).
         self.viewport.junction_outline = if self.playing() {
@@ -1554,6 +1578,7 @@ impl EditorApp {
         let sketch = self.sketch_editing();
         let others = self.team_selections();
         let has_sequence = sequence.is_some();
+        let plants_shown = !self.playing();
         let mut output = egui::CentralPanel::default()
             .frame(egui::Frame::NONE)
             .show(ui, |ui| match render_state {
@@ -1575,6 +1600,11 @@ impl EditorApp {
                             assets: &self.assets,
                             selected: self.selected,
                             selection: &self.selection,
+                            plants: if plants_shown {
+                                &self.plants.picked
+                            } else {
+                                &[]
+                            },
                             tool,
                             snap: self.snap,
                             modes: self.modes,
