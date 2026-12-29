@@ -62,6 +62,18 @@ fn write_footwork_clip() {
         let at = character_at(world, character);
         move_character(world, character, Vector3::new(-at.x, 3.5 - at.y, z - at.z));
     }
+    // Enough health that neither is knocked out while the film runs, and
+    // the controls panel out of the way of the legs.
+    run(
+        &mut app,
+        "film",
+        "for _, name in { \"Player\", \"Opponent\" } do\n\
+         local health = (game:GetService(\"Players\"):GetPlayers()[1].Character.Name == name \
+         and game:GetService(\"Players\"):GetPlayers()[1].Character or world:FindFirstChild(name))\
+         :FindFirstChildWhichIsA(\"Health\")\n\
+         health.MaxHealth = 10000 health.Health = 10000 end\n\
+         world.Hud.Controls.Visible = false",
+    );
     for _ in 0..60 {
         frame(&mut app, &[], MoveInput::default());
     }
@@ -136,12 +148,12 @@ fn write_footwork_clip() {
             let side = if side.dot(was) < 0.0 { -side } else { side };
             was.lerp(side, 0.02).normalize_or(side)
         });
-        let chest = Vec3::new(middle.x, middle.y + 0.9, middle.z);
+        let chest = Vec3::new(middle.x, middle.y + 0.3, middle.z);
         let look = camera.map_or(chest, |c| c.look_at.lerp(chest, 0.05));
         camera = Some(Camera {
-            position: look + side * 10.0,
+            position: look + side * 12.5 + Vec3::Y * 0.6,
             look_at: look,
-            fov_y_degrees: 32.0,
+            fov_y_degrees: 30.0,
         });
         if step % (60 / RATE) != 0 {
             continue;
@@ -150,12 +162,16 @@ fn write_footwork_clip() {
         let name = format!("{:04}", step / (60 / RATE));
         if dry {
             eprintln!(
-                "{name} {seconds:.2}: player {} at {:.2?}; partner {} at {:.2?}; apart {:.2}",
+                "{name} {seconds:.2}: player {} at {:.2?}; partner {} at {:.2?}; apart {:.2}; controls {:?}",
                 health(world, me),
                 character_at(world, me),
                 health(world, them),
                 character_at(world, them),
                 Vec3::new(a.x - b.x, 0.0, a.z - b.z).length(),
+                world
+                    .find_first_child(world.workspace(), "Hud")
+                    .and_then(|hud| world.find_first_child(hud, "Controls"))
+                    .and_then(|c| world.get(c)?.property("TextTransparency").cloned()),
             );
             continue;
         }
