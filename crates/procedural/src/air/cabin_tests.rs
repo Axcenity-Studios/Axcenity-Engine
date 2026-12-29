@@ -83,7 +83,7 @@ fn the_aisle_is_clear_and_tall_from_the_cockpit_to_the_back_galley() {
     assert_eq!(galley.kind, Kind::Galley);
     let aisle = (
         DVec3::new(-AISLE + 0.005, FLOOR + 0.01, FRONT_WALL + 0.01),
-        DVec3::new(AISLE - 0.005, FLOOR + 2.0, galley.z0 - 0.01),
+        DVec3::new(AISLE - 0.005, FLOOR + 2.0, galley.z0 - 0.06),
     );
     let found = in_the_way(aisle, None);
     assert!(found.is_empty(), "{found:?}");
@@ -175,7 +175,7 @@ fn galleys_have_room_to_work_and_lavatory_doors_open_onto_clear_floor() {
         };
         let across = DVec3::Y.cross(faces) * (wide / 2.0);
         let (a, b) = (
-            middle + across + DVec3::Y * 0.01 + faces * 0.01,
+            middle + across + DVec3::Y * 0.01 + faces * 0.05,
             middle - across + DVec3::Y * 1.8 + faces * deep,
         );
         let found = in_the_way((a.min(b), a.max(b)), None);
@@ -224,4 +224,28 @@ fn the_cabin_stands_inside_the_skin_and_its_furniture_inside_the_walls() {
         }
     }
     assert!(checked > 10_000, "{checked}");
+}
+
+#[test]
+fn the_way_from_the_front_doors_to_the_cockpit_is_clear() {
+    let cabin = cabin();
+    // Between the front lavatory and galley, their doors and carts and
+    // worktops too, up to the cockpit's door.
+    let way = (
+        DVec3::new(-COCKPIT_WAY + 0.005, FLOOR + 0.01, FRONT_WALL + 0.04),
+        DVec3::new(COCKPIT_WAY - 0.005, FLOOR + 1.95, cabin.doors[0].0),
+    );
+    let found = in_the_way(way, None);
+    assert!(found.is_empty(), "{found:?}");
+    // And every unit's front stands within its own width.
+    for unit in &cabin.units {
+        for (name, (low, high)) in super::cabin_build::unit_fronts(unit) {
+            let within = if unit.faces[0] == 0.0 {
+                low.x >= unit.x0 - 1e-9 && high.x <= unit.x1 + 1e-9
+            } else {
+                low.z >= unit.z0 - 1e-9 && high.z <= unit.z1 + 1e-9
+            };
+            assert!(within, "{name} {unit:?}");
+        }
+    }
 }

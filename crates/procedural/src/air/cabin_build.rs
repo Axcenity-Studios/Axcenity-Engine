@@ -352,6 +352,7 @@ pub(super) fn solids(cabin: &Cabin) -> Vec<(&'static str, Solid)> {
             "AirlinerUnits",
             section_box(&unit_section(unit), unit.z0, unit.z1),
         ));
+        solids.extend(unit_fronts(unit));
     }
     solids
 }
@@ -393,9 +394,50 @@ pub(super) fn unit_door(unit: &Unit) -> (DVec3, DVec3, f64) {
     let wide = if unit.faces[0] != 0.0 {
         (unit.z1 - unit.z0 - 0.2).min(0.62)
     } else {
-        0.62
+        // Within its face where the wall is nearest, at its top.
+        let wall = super::cabin::wall_within(unit.z0, unit.z1, FLOOR + 1.9) - 0.03;
+        (unit.x1.min(wall) - unit.x0.max(-wall) - 0.04).min(0.62)
     };
     (DVec3::new(middle_x, FLOOR, middle_z), faces, wide)
+}
+
+/// What's on a unit's front: a lavatory's door, or a galley's carts
+/// and its worktop's edge over them, each its part and box (metres),
+/// standing out from the unit's face, within its width.
+pub(super) fn unit_fronts(unit: &Unit) -> Vec<(&'static str, Solid)> {
+    let (middle, faces, door_wide) = unit_door(unit);
+    let across = DVec3::Y.cross(faces);
+    let boxed = |from: f64, to: f64, low: f64, high: f64, out: f64| {
+        let a = middle + across * from + DVec3::Y * low;
+        let b = middle + across * to + DVec3::Y * high + faces * out;
+        (a.min(b), a.max(b))
+    };
+    match unit.kind {
+        Kind::Lavatory => vec![(
+            "AirlinerUnitDoors",
+            boxed(-door_wide / 2.0, door_wide / 2.0, 0.0, 1.9, 0.015),
+        )],
+        Kind::Galley => {
+            // Its carts across its face, kept 10 cm in from both its
+            // sides (where it meets the way to the cockpit, or the wall
+            // at the worktop's height), at most 2.4 m.
+            let wall = super::cabin::wall_within(unit.z0, unit.z1, FLOOR + WORKTOP + 0.03);
+            let (lo, hi) = (unit.x0.max(-wall) + 0.1, unit.x1.min(wall) - 0.1);
+            let (middle_x, half) = ((lo + hi) / 2.0, ((hi - lo) / 2.0).min(1.2));
+            // Along `across` (±X) from the door's middle to the carts'.
+            let shift = (middle_x - middle.x) * across.x;
+            vec![
+                (
+                    "AirlinerGalleyCarts",
+                    boxed(shift - half, shift + half, 0.04, WORKTOP - 0.04, 0.015),
+                ),
+                (
+                    "AirlinerGalleyTops",
+                    boxed(shift - half, shift + half, WORKTOP, WORKTOP + 0.03, 0.04),
+                ),
+            ]
+        }
+    }
 }
 
 /// The cabin's parts, in units, added to `parts`.
@@ -584,37 +626,13 @@ pub(super) fn cabin_parts(parts: &mut Vec<Part>) {
             material,
             color,
         );
-        let (middle, faces, wide) = unit_door(unit);
-        let across = DVec3::Y.cross(faces);
-        let (low, high) = match unit.kind {
-            Kind::Lavatory => (0.0, 1.9),
-            Kind::Galley => (0.04, WORKTOP - 0.04),
-        };
-        let wide = match unit.kind {
-            Kind::Lavatory => wide,
-            Kind::Galley => {
-                let wall = super::cabin::wall_within(unit.z0, unit.z1, FLOOR + WORKTOP);
-                (unit.x1.min(wall) - unit.x0.max(-wall) - 0.2).min(2.4)
-            }
-        };
-        let a = middle + across * (wide / 2.0) + DVec3::Y * low;
-        let b = middle - across * (wide / 2.0) + DVec3::Y * high + faces * 0.015;
-        let (name, color) = match unit.kind {
-            Kind::Lavatory => ("AirlinerUnitDoors", UNIT_DOOR),
-            Kind::Galley => ("AirlinerGalleyCarts", CARTS),
-        };
-        add(name, block(a, b, 0.005), Material::SmoothPlastic, color);
-        if unit.kind == Kind::Galley {
-            // The worktop's edge.
-            let a = middle + across * (wide / 2.0 + 0.05) + DVec3::Y * WORKTOP;
-            let b =
-                middle - across * (wide / 2.0 + 0.05) + DVec3::Y * (WORKTOP + 0.03) + faces * 0.04;
-            add(
-                "AirlinerGalleyTops",
-                block(a, b, 0.005),
-                Material::Metal,
-                STEEL,
-            );
+        for (name, (low, high)) in unit_fronts(unit) {
+            let (material, color) = match name {
+                "AirlinerUnitDoors" => (Material::SmoothPlastic, UNIT_DOOR),
+                "AirlinerGalleyCarts" => (Material::SmoothPlastic, CARTS),
+                _ => (Material::Metal, STEEL),
+            };
+            add(name, block(low, high, 0.005), material, color);
         }
     }
 }

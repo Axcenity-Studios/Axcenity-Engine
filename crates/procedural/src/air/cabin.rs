@@ -54,7 +54,7 @@ pub(super) const DOOR_CLEAR: f64 = 0.1;
 /// how far the front two leave between them for the way to the cockpit.
 pub(super) const LAVATORY_DEEP: f64 = 0.9;
 pub(super) const UNIT_HIGH: f64 = 2.05;
-pub(super) const COCKPIT_WAY: f64 = 0.42;
+pub(super) const COCKPIT_WAY: f64 = 0.38;
 /// How far the back lavatories reach in from the walls.
 pub(super) const BACK_LAVATORY_IN: f64 = 0.45;
 /// A galley's worktop over the floor.
@@ -204,7 +204,9 @@ pub(super) fn cabin() -> Cabin {
             upright: false,
         });
     }
-    let front = doors[0].0;
+    // The front units' faces stop short of the doors' space, so what's
+    // on them (doors, carts) stands clear of it.
+    let front = doors[0].0 - 0.05;
     let wide = 3.0;
     let units = vec![
         // A lavatory on the left and a galley on the right between the
