@@ -429,12 +429,13 @@ pub fn saloon_lights() -> Vec<DVec3> {
 }
 
 /// Where a cab's headlights shine from (metres in its car's space) and
-/// which way: ahead from between its lamps, a little down, so they light
-/// the track some 50 m ahead.
+/// which way: ahead from between its lamps, a little down, its beam's
+/// middle on the track some 20 m ahead (its spread lights it from a few
+/// metres out to past 40).
 pub fn headlight() -> (DVec3, DVec3) {
     (
         DVec3::new(face_at(1.5) + 0.1, 1.5, 0.0),
-        DVec3::new(1.0, -0.03, 0.0).normalize(),
+        DVec3::new(1.0, -0.06, 0.0).normalize(),
     )
 }
 
