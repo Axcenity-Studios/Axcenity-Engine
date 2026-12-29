@@ -46,7 +46,7 @@ const EFFORT_INTENSITY: f64 = 0.45;
 const PRIORITY: i32 = 5;
 
 /// Seconds a knocked-down body is watched for meeting the ground.
-const FALL_WATCH: f32 = 2.5;
+pub(crate) const FALL_WATCH: f32 = 2.5;
 
 /// What the blows of one step asked for, played once the step is done.
 #[derive(Default)]
@@ -60,6 +60,9 @@ pub(crate) struct Feel {
     /// Knocked-down characters not yet back on the ground: their
     /// controller, whether it has left the ground, and seconds left.
     falling: BTreeMap<InstanceId, (InstanceId, bool, f32)>,
+    /// Knocked-down characters whose own device (which moves them) said
+    /// they met the ground (`combat_system::LANDED_REQUEST`).
+    landed_elsewhere: Vec<InstanceId>,
     /// For the takes' pick, pitch and loudness.
     seed: u32,
     /// The jolts given, for the devices that move those characters.
@@ -188,8 +191,14 @@ impl Feel {
             clear_expression(world, face, WINCE, WINCE_OUT);
         }
         let mut landed = Vec::new();
+        let told = std::mem::take(&mut self.landed_elsewhere);
         for (&holder, (controller, airborne, left)) in &mut self.falling {
             *left -= seconds;
+            if told.contains(&holder) {
+                *airborne = true;
+                landed.push(holder);
+                continue;
+            }
             let grounded = controllers
                 .movement(*controller)
                 .is_none_or(|frame| frame.grounded);
@@ -212,6 +221,14 @@ impl Feel {
             }
         }
         self.efforts.retain(|&face, _| world.contains(face));
+    }
+
+    /// The device that moves `holder` says it met the ground: if it was
+    /// knocked down and is still watched, it thuds at the next step.
+    pub(crate) fn landed_elsewhere(&mut self, holder: InstanceId) {
+        if self.falling.contains_key(&holder) {
+            self.landed_elsewhere.push(holder);
+        }
     }
 
     /// The sounds the blows since the last call asked for.

@@ -60,7 +60,7 @@ use crate::combat::{
     self, Attack, Defender, Fighter, FighterEvent, Moveset, Outcome, Phase, Press, Striker, Timing,
     Weight,
 };
-use crate::combat_feel::Feel;
+use crate::combat_feel::{FALL_WATCH, Feel};
 use crate::combat_net::{FIGHTER_ORDER, Order, Told};
 use crate::health::{self, HealthEvent};
 
@@ -70,6 +70,11 @@ mod predict;
 /// (`MessageKind::Request`, the Fighter as its target): `"Attack"`,
 /// `"Heavy"`, or `"Block"` with whether it's held.
 pub const ASK_REQUEST: &str = "FighterAsk";
+
+/// The request a joined player's device sends when its own character,
+/// knocked down, meets the ground (the character as its target): the
+/// server, which doesn't move it, plays the thud for everyone.
+pub const LANDED_REQUEST: &str = "FighterLanded";
 
 /// Seconds Primary is held for a heavy attack.
 pub const HEAVY_HOLD: f32 = 0.35;
@@ -126,6 +131,8 @@ const GET_UP: &str = "GetUp";
 /// say (its longest side), and its radius.
 const BLADE_LENGTH: f32 = 0.85;
 const BLADE_RADIUS: f32 = 0.04;
+/// Metres a lunging blow's far end gets into the one it's at, at least.
+const STRIKE_DEPTH: f32 = 0.15;
 
 /// Units a second a blow of each weight knocks the one it lands on back
 /// by (a knockdown also lifts them).
@@ -182,6 +189,13 @@ struct State {
     /// On a device: its guess at its own character's Fighter, whose
     /// attacks it plays at once (`predict.rs`).
     guess: Option<predict::Guess>,
+    /// On a device: its own character, knocked down, until it meets the
+    /// ground: its controller, whether it has left the ground, seconds
+    /// left to watch.
+    falling: Option<(InstanceId, bool, f32)>,
+    /// On the server: characters whose device said they met the ground,
+    /// and the Player who said so.
+    landings: Vec<(InstanceId, InstanceId)>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -637,8 +651,22 @@ pub fn step_combat(
         for (controller, order) in received {
             let own = world.get(controller).and_then(|c| c.parent());
             if own.is_some() && own == mine {
+                if let Order::Interrupt(Interrupt {
+                    kind: MoveKind::Down,
+                    ..
+                }) = order
+                {
+                    shared.0.borrow_mut().falling = Some((controller, false, FALL_WATCH));
+                }
                 order.apply(controllers, controller);
             }
+        }
+        if let (Some(holder), Some(player)) = (mine, runtime.local_player())
+            && own_fall_ended(&mut shared.0.borrow_mut().falling, controllers, seconds)
+        {
+            runtime.run_on(Side::Client, world, |lua| {
+                system::send_request(lua, LANDED_REQUEST, holder, player, Vec::new());
+            });
         }
         let guessing = shared
             .0
@@ -648,6 +676,14 @@ pub fn step_combat(
             .and_then(predict::Guess::busy);
         ease_following(world, guessing, seconds);
         return;
+    }
+    {
+        let mut state = shared.0.borrow_mut();
+        for (holder, player) in std::mem::take(&mut state.landings) {
+            if system::player_of(world, holder) == Some(player) {
+                state.feel.landed_elsewhere(holder);
+            }
+        }
     }
     let assets = runtime.assets();
     let health_events = {
@@ -679,6 +715,28 @@ pub fn step_combat(
         });
     }
     runtime.fire_changes(world);
+}
+
+/// Whether this device's own knocked-down character just met the ground
+/// (it left it first); a watch that runs out ends with no word.
+fn own_fall_ended(
+    falling: &mut Option<(InstanceId, bool, f32)>,
+    controllers: &Controllers,
+    seconds: f32,
+) -> bool {
+    let Some((controller, airborne, left)) = falling.as_mut() else {
+        return false;
+    };
+    *left -= seconds;
+    let grounded = controllers
+        .movement(*controller)
+        .is_none_or(|frame| frame.grounded);
+    let landed = grounded && *airborne;
+    *airborne |= !grounded;
+    if landed || *left <= 0.0 {
+        *falling = None;
+    }
+    landed
 }
 
 /// Each order this step gave a controller whose character a joined
@@ -1004,6 +1062,7 @@ impl State {
         if let Some(name) = started {
             self.start_attack(
                 world,
+                assets,
                 controllers,
                 fighter,
                 &me,
@@ -1045,7 +1104,7 @@ impl State {
             place = lunge.place(place, me.position, me.facing);
         }
         let striking =
-            |time: f32| striking_capsules(&ready.path, attack.striker, time, place, ready.blade);
+            |time: f32| striking_capsules(&ready.path, &attack, time, place, ready.blade);
         let (from, to) = (striking(last), striking(now));
         let struck = run.struck.clone();
         let guarding: Vec<InstanceId> = self
@@ -1200,6 +1259,7 @@ impl State {
     fn start_attack(
         &mut self,
         world: &mut World,
+        assets: &Assets,
         controllers: &mut Controllers,
         fighter: InstanceId,
         me: &Character,
@@ -1259,7 +1319,13 @@ impl State {
         let warp = target_at.map(|t| {
             // Close enough that the blow lands inside the other body, not
             // at its skin: three quarters of the reach, plus a torso.
+            // ... or nearer, for a blow whose far end gets less far ahead of
+            // the body than from the chest (the Charge's forearm): it
+            // lands from where the lunge stops, not from running on past
+            // it, which a server can't see of a joined player in time.
             let reach = (ready.path.reach * 0.75 + 0.1) * upm;
+            let reach = forward_reach(world, assets, me, ready, &attack)
+                .map_or(reach, |ahead| reach.min(ahead - STRIKE_DEPTH * upm));
             let to = combat::lunge_to(me.position, t.position, reach, attack.lunge * upm)
                 .unwrap_or(me.position);
             Warp {
@@ -1957,21 +2023,47 @@ fn parts_of(striker: Striker) -> Vec<BodyPart> {
     }
 }
 
+/// How far ahead of `me` (its root, along its facing) the far end of
+/// `ready`'s blow gets in its window, in units, posed as `me` is now.
+fn forward_reach(
+    world: &World,
+    assets: &Assets,
+    me: &Character,
+    ready: &Prepared,
+    attack: &Attack,
+) -> Option<f32> {
+    let model = model_of(world, assets, me.body?)?;
+    let place = ragdoll::placement(world, me.body?, model.rig.as_deref()?)?;
+    let window = ready.path.window;
+    let steps = ((window.end - window.start) * 60.0).ceil().max(1.0) as usize;
+    (0..=steps)
+        .map(|step| window.start + (window.end - window.start) * step as f32 / steps as f32)
+        .flat_map(|time| striking_capsules(&ready.path, attack, time, place, ready.blade))
+        .flat_map(|capsule| {
+            [capsule.a, capsule.b].map(|end| (end - me.position).dot(me.facing) + capsule.radius)
+        })
+        .reduce(f32::max)
+}
+
 /// The capsules that strike at `time`, in the world; a weapon adds its
-/// blade past the hand, along the forearm.
+/// blade past the hand, along the forearm, and an attack's `contact`
+/// widens them.
 fn striking_capsules(
     path: &StrikePath,
-    striker: Striker,
+    attack: &Attack,
     time: f32,
     place: glam::Mat4,
     blade: f32,
 ) -> Vec<Capsule> {
     let mut capsules = path.capsules_at(time, place);
-    if striker == Striker::RightWeapon
+    let (scale, _, _) = place.to_scale_rotation_translation();
+    let scale = (scale.x.abs() * scale.y.abs() * scale.z.abs()).cbrt();
+    for capsule in &mut capsules {
+        capsule.radius += attack.contact * scale;
+    }
+    if attack.striker == Striker::RightWeapon
         && let (Some(hand), Some(forearm)) = (capsules.first(), capsules.get(1))
     {
-        let (scale, _, _) = place.to_scale_rotation_translation();
-        let scale = (scale.x.abs() * scale.y.abs() * scale.z.abs()).cbrt();
         let along = (hand.b - forearm.a).normalize_or_zero();
         let blade = Capsule {
             bone: hand.bone.clone(),
@@ -2040,6 +2132,8 @@ impl GameSystem for CombatSystem {
                 .borrow_mut()
                 .asks
                 .push((target, ask, Some(player)));
+        } else if name == LANDED_REQUEST {
+            self.state.0.borrow_mut().landings.push((target, player));
         } else if name == FIGHTER_ORDER
             && let Some(order) = Order::from_remote(args)
         {
