@@ -403,19 +403,22 @@ impl EditorApp {
         self.transit.drawing_track = true;
         // More track carries the track there is on from its end, rather
         // than starting a second one (Paul: "I want to extend the train
-        // track not make a new track"). Backspace lets go of the end.
+        // track not make a new track"). Backspace lets go of the end, and
+        // so does a first click behind it (a track beside this one).
         if !bus
             && self.viewport.road_tool.points.is_empty()
-            && let Some(end) = self.track_to_carry_on()
+            && let Some((end, way)) = self.track_to_carry_on()
         {
             self.viewport.road_tool.points = vec![end];
+            self.viewport.road_tool.carry_on = Some((end, way));
             self.viewport.road_tool.mode = self.road_draw.mode;
         }
     }
 
     /// The end "Draw more track" starts from: where the railway selected
-    /// (or its Spline), else the only one, was drawn to.
-    fn track_to_carry_on(&self) -> Option<Vec3> {
+    /// (or its Spline), else the only one, was drawn to, and the way it
+    /// was going there.
+    fn track_to_carry_on(&self) -> Option<(Vec3, Vec3)> {
         let rails = transit::railways(&self.world);
         let picked = self.selected.and_then(|id| {
             rails.iter().find(|(path, ..)| {
@@ -426,7 +429,7 @@ impl EditorApp {
             [only] => Some(only),
             _ => None,
         })?;
-        super::roads::drawn_to(&self.world, *path)
+        super::roads::drawn_on_from(&self.world, *path)
     }
 
     /// Whether the line the panel is making is a bus line.
