@@ -1,0 +1,4 @@
+---
+date: 2026-12-29
+---
+- **The voice add-on leaves the graphics card room while it makes a line** (`crates/voice/helper/axcenity_voice.py` `Pace`, `RunsOn` in `crates/voice/src/lib.rs`, Settings ▸ Voices). On Paul's RX 9070 XT, Qwen3 held the card 97 to 100 % busy for each whole line (15 to 20 s), using 5 of 16 GB of its memory and with no driver fault, while he saw glitches across the screen. By default the helper now waits for the card after each step of the talker and of its code predictor, then pauses for a quarter of the time, so the desktop drawn on the same card gets its frames: measured on his PC, the card stayed about 75 % busy instead of 99 % and lines took about as long (2.9 and 4.2 s against 7.4 s for the warm full-speed line). Settings ▸ Voices can switch Qwen3 to full speed or to the processor. Character Studio's preview draws 10 frames a second while a line is made. `docs/editor/voices.md`.
