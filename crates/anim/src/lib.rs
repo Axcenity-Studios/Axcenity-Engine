@@ -66,6 +66,7 @@ mod floor;
 mod hands;
 pub mod files;
 pub mod garment_cloth;
+pub mod garment_layers;
 pub mod heading_turn;
 mod head_turn;
 pub mod hit_reaction;
