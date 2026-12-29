@@ -339,8 +339,9 @@ fn free_spot_around(world: &World, top: Vector3, reach: f32, player: InstanceId)
 /// `CharacterReactions`, everything that has it react to its surroundings
 /// (the feet, a lean, looking around, hands on walls and rails, and a face
 /// that answers the body); with `CharacterFighting`, a Fighter that falls
-/// when knocked out, if it has none. It only turns things on: what a
-/// prefab already set stays.
+/// when knocked out, if it has none, and the feet planted too (so they step
+/// rather than slide as it steps in and out to punch). It only turns things
+/// on: what a prefab already set stays.
 fn starter_switches(world: &mut World, character: InstanceId) {
     let switch = |world: &World, name: &str| {
         world
@@ -349,9 +350,10 @@ fn starter_switches(world: &mut World, character: InstanceId) {
             .and_then(Value::as_bool)
             == Some(true)
     };
-    let feet = switch(world, "CharacterFootPlacement");
+    let fighting = switch(world, "CharacterFighting");
+    let feet = switch(world, "CharacterFootPlacement") || fighting;
     let reactions = switch(world, "CharacterReactions");
-    if switch(world, "CharacterFighting") {
+    if fighting {
         let has_one = world.get(character).is_some_and(|model| {
             model.children().iter().any(|&child| {
                 world

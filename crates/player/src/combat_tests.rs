@@ -619,9 +619,9 @@ fn a_knocked_out_fighter_falls_only_when_asked_and_not_over_a_scripts_own() {
             .unwrap();
         game.frames(30);
         let ragdolls = children(&game.world, |c| c == ClassName::Ragdoll);
-        let fallen = ragdolls.iter().any(|&r| {
-            game.world.get(r).unwrap().property("Enabled") == Some(&Value::Bool(true))
-        });
+        let fallen = ragdolls
+            .iter()
+            .any(|&r| game.world.get(r).unwrap().property("Enabled") == Some(&Value::Bool(true)));
         assert_eq!(fallen, on && !scripted, "{name}: ragdolls {ragdolls:?}");
         assert_eq!(
             movement(&game.world) == dead,

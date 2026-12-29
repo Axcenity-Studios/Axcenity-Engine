@@ -478,6 +478,13 @@ fn character_fighting_gives_each_players_character_a_fighter() {
         if own {
             make(&mut world, ClassName::Fighter, "Boxer", model, Vec::new());
         }
+        make(
+            &mut world,
+            ClassName::ThirdPersonController,
+            "ThirdPersonController",
+            model,
+            Vec::new(),
+        );
         let mut game = Game::new(world);
         game.frame(&[]);
         let character = game.character().unwrap();
@@ -496,19 +503,24 @@ fn character_fighting_gives_each_players_character_a_fighter() {
                 )
             })
             .collect();
-        fighters
+        let feet = world
+            .find_first_child(character, "ThirdPersonController")
+            .and_then(|c| world.get(c)?.property("FootPlacement").cloned());
+        (fighters, feet)
     };
+    let (on, off) = (Some(Value::Bool(true)), Some(Value::Bool(false)));
     assert_eq!(
         spawned(Some(true), false),
-        [("Fighter".to_owned(), Some(Value::Bool(true)))]
+        (vec![("Fighter".to_owned(), on.clone())], on.clone()),
+        "a Fighter that falls, and the feet planted"
     );
     assert_eq!(
         spawned(Some(true), true),
-        [("Boxer".to_owned(), Some(Value::Bool(false)))],
+        (vec![("Boxer".to_owned(), off.clone())], on.clone()),
         "the prefab's own Fighter is kept as it is"
     );
-    assert_eq!(spawned(Some(false), false), []);
-    assert_eq!(spawned(None, false), [], "off by default");
+    assert_eq!(spawned(Some(false), false), (vec![], off.clone()));
+    assert_eq!(spawned(None, false), (vec![], off), "off by default");
 }
 
 #[test]

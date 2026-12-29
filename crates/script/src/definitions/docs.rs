@@ -8816,7 +8816,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::StarterPlayer,
         "CharacterFighting",
-        "If true, each player's character spawns able to fight hand to hand: it gets a Fighter (with FallWhenKnockedOut on) if it has none, so left click punches and F holds up a guard. A Fighter a StarterCharacter prefab already has is left as it is. Off by default.",
+        "If true, each player's character spawns able to fight hand to hand: it gets a Fighter (with FallWhenKnockedOut on) if it has none, so left click punches and F holds up a guard, and its controller's FootPlacement is turned on so its feet step as it moves in and out to punch. A Fighter a StarterCharacter prefab already has is left as it is. Off by default.",
     ),
     (ClassName::WeldConstraint, "BreakForce", BREAK_FORCE_DOC),
     (ClassName::WeldConstraint, "BreakTorque", BREAK_TORQUE_DOC),

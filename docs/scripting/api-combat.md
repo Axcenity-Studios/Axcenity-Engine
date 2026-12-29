@@ -4,7 +4,9 @@ A `Fighter` inside a character's Model makes it fight hand to hand: punches, a s
 
 ## Setting one up
 
-Select a character's Model (the default character, or any Model with a skinned Body that has an Animator, a Health and a character controller) and choose Insert ▸ Fighter. That's all for the player's character: press Play.
+Select a character's Model (the default character, or any Model with a skinned Body that has an Animator, a Health and a character controller) and choose Insert ▸ Fighter. That's all for the player's character: press Play. For the characters players spawn as, select PlayerSetup and turn on `CharacterFighting` ("Players fight hand to hand", off by default): each player's character gets a Fighter as it spawns, if its prefab has none, and its feet are planted (its controller's `FootPlacement`), so they step as it moves in and out to punch.
+
+A Fighter made by Insert ▸ Fighter or by `CharacterFighting` has `FallWhenKnockedOut` on: when its character's Health runs out it falls as a ragdoll, with or without an Avatar, so no script is needed to knock someone down for good. A Fighter made by a script (`Instance.new("Fighter")`) has it off, so a game that already handles its own knockouts plays exactly as before; a character a script has already put down (a ragdoll on, or its controller's `Movement` "Dead") is left to that script either way.
 
 - **Left click** (Primary, or the right trigger) attacks. Pressing again during an attack chains the combo: Jab, Cross, Hook.
 - **Hold left click** for a heavy attack: during the Jab it finishes with the Hook; from rest it's a shoulder Charge that knocks down.
@@ -26,6 +28,7 @@ With bare hands (Moveset Unarmed) the character doesn't punch while it holds a T
 | `DamageScale` | Times every blow's damage. |
 | `AutoTarget` | On, the character squares up to the nearest opponent within `TargetRange` (it turns to face them, and within 2 m keeps facing them as it walks, so it circles and backs off facing them; and stands in the fighting stance), and an attack steps in to reach them. Bare-handed, once its blows are done it steps back out to where it stood before it stepped in (over 0.4 s). |
 | `TargetRange` | Units it looks for an opponent within (12, about 4 m). |
+| `FallWhenKnockedOut` | On, its character falls as a ragdoll when its Health runs out, with or without an Avatar (an Avatar's `RagdollOnDeath` does the same). Off for a Fighter a script makes; on for one Insert ▸ Fighter or PlayerSetup's `CharacterFighting` makes. |
 | `State` | Read-only: `Ready`, `Attacking`, `Blocking` or `Stunned`. |
 | `CurrentAttack` | Read-only: the attack playing, or empty. |
 | `Target` | Read-only: the character it last turned to. |

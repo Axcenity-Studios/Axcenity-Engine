@@ -100,3 +100,27 @@ fn inserted_health_bars_follow_the_nearest_health_with_no_script() {
     );
     assert!(!folder.join("health-bar.css").exists());
 }
+
+/// Insert > Fighter makes one whose character falls when knocked out
+/// (`FallWhenKnockedOut`), where a script's `Instance.new("Fighter")` has
+/// it off so a game handling its own knockouts plays as before.
+#[test]
+fn an_inserted_fighter_falls_when_knocked_out() {
+    let folder = copy_of_example("seat", "insert-fighter");
+    let mut app = EditorApp::new(Some(&folder));
+    let character = part(&app, "Character");
+    let fighter = inserted(&mut app, Insertable::Fighter, Some(character));
+    let fighter = app.world.get(fighter).unwrap();
+    assert_eq!(fighter.class(), ClassName::Fighter);
+    assert_eq!(fighter.parent(), Some(character));
+    assert_eq!(fighter.property("FallWhenKnockedOut"), Some(&Value::Bool(true)));
+    assert_eq!(
+        ClassName::Fighter
+            .default_properties()
+            .iter()
+            .find(|(name, _)| *name == "FallWhenKnockedOut")
+            .map(|(_, value)| value.clone()),
+        Some(Value::Bool(false)),
+        "off for a Fighter made any other way"
+    );
+}
