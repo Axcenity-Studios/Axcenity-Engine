@@ -13,7 +13,7 @@ use super::{Mesh, SeatSpot, Vehicle, WheelSpot, cabin, trim, wheel};
 /// Where the axles are (Z) and the wheels' middles across (X), metres.
 pub const FRONT_AXLE: f64 = -1.41;
 pub const REAR_AXLE: f64 = 1.41;
-pub const TRACK: f64 = 0.80;
+pub const TRACK: f64 = 0.765;
 /// The tyre's radius and width.
 pub const TYRE_RADIUS: f64 = 0.35;
 pub const TYRE_WIDTH: f64 = 0.245;
@@ -37,7 +37,7 @@ const ROOF_BACK: f64 = 0.95;
 /// edge, and where the side glass stops at the C-pillar.
 const B_PILLAR: (f64, f64) = (-0.03, 0.05);
 const DOOR_BACK: f64 = 1.0;
-const GLASS_BACK: f64 = 1.72;
+const GLASS_BACK: f64 = 1.33;
 /// The rear door's window frame, between its glass and the quarter glass.
 const DOOR_FRAME: (f64, f64) = (DOOR_BACK - 0.02, DOOR_BACK + 0.008);
 
@@ -56,7 +56,6 @@ mod panel {
     pub const FRONT_DOOR: u16 = 4;
     pub const REAR_DOOR: u16 = 5;
     pub const QUARTER: u16 = 6;
-    pub const ROOF: u16 = 7;
     pub const TRUNK: u16 = 8;
     pub const ROCKER: u16 = 10;
     pub const UNDER: u16 = 11;
