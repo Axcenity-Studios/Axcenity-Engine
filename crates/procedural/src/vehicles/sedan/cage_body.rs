@@ -127,7 +127,7 @@ const ROW_CREASES: [f64; ROWS] = [
 const FRONT_END: f64 = -1.81;
 const REAR_END: f64 = 2.04;
 /// How square the plan's corners are (2 a quarter circle).
-const FRONT_SQUARENESS: f64 = 2.0;
+const FRONT_SQUARENESS: f64 = 1.7;
 const REAR_SQUARENESS: f64 = 2.2;
 
 #[derive(Clone, Copy, Debug)]
@@ -158,6 +158,22 @@ const NOSE_STATIONS: [(f64, f64, f64, f64); 7] = [
 ];
 /// The station of the bumper's crease (its fraction at the headlamp).
 const BUMPER_CREASE: f64 = 0.82;
+
+/// How far a nose station's row `k` stands out from the face's profile:
+/// the grille sunk in a shallow hollow, the bumper standing proud under
+/// it, and the lower corners outside the crease carved in round the fog
+/// lamps.
+fn nose_relief(a: f64, k: usize) -> f64 {
+    let grille = a <= GRILLE_HALF;
+    let middle = a < BUMPER_CREASE;
+    match k {
+        8 if grille => -0.02,
+        9 if grille && a < GRILLE_HALF => -0.012,
+        5 | 6 if middle => 0.014,
+        4..=6 if a > BUMPER_CREASE && a < 0.95 => -0.022,
+        _ => 0.0,
+    }
+}
 
 /// A nose station's corner fraction at control row `k`.
 fn nose_lean(a: f64, k: usize) -> f64 {
@@ -307,6 +323,7 @@ fn face_column(
     hub_z: f64,
     kick: f64,
     round: f64,
+    lip: [f64; 3],
 ) -> [DVec3; ROWS] {
     // Row `k`'s plan point and the way out there.
     let p = |k: usize, d: DVec2| {
@@ -332,11 +349,13 @@ fn face_column(
     for (k, d) in face.iter().enumerate() {
         column[3 + k] = p(3 + k, *d);
     }
-    // Rows 11 to 13 (the side glass's) close up on the lid's edge, so
-    // their creases make that one edge and leave the lid's top smooth.
-    column[11] = crown(0.004);
-    column[12] = crown(0.008);
-    column[13] = crown(0.012);
+    // Rows 11 to 13 (the side glass's) close up on the lid's edge (`lip`,
+    // as fractions of the way to the middle), so their creases make that
+    // one edge, rounded over as far as they spread, and leave the lid's
+    // top smooth.
+    column[11] = crown(lip[0]);
+    column[12] = crown(lip[1]);
+    column[13] = crown(lip[2]);
     column[14] = crown(0.45);
     column[15] = crown(0.78);
     column[16] = hub;
@@ -371,8 +390,8 @@ const FRONT_FACE: [DVec2; 8] = [
     DVec2::new(0.0, 0.38),
     DVec2::new(0.0, 0.46),
     DVec2::new(-0.018, 0.575),
-    DVec2::new(-0.04, 0.655),
-    DVec2::new(-0.065, 0.715),
+    DVec2::new(-0.035, 0.63),
+    DVec2::new(-0.06, 0.68),
     DVec2::new(-0.13, 0.785),
 ];
 
@@ -417,14 +436,28 @@ fn column(st: Station) -> [DVec3; ROWS] {
                 } else {
                     0.0
                 };
-                (at + out * ridge, out)
+                (at + out * (ridge + nose_relief(a, k)), out)
             };
-            let face = face_column(&place, &FRONT_FACE, FRONT_END, 0.0, 1.35);
+            let face = face_column(
+                &place,
+                &FRONT_FACE,
+                FRONT_END,
+                0.0,
+                1.35,
+                [0.02, 0.05, 0.09],
+            );
             blend(face, side_column(FRONT_END), a)
         }
         Station::Rear(a) => {
             let place = |_: usize| corner(a, REAR_END, TAIL, REAR_SQUARENESS);
-            let face = face_column(&place, &REAR_FACE, REAR_END, REAR_KICK, 2.0);
+            let face = face_column(
+                &place,
+                &REAR_FACE,
+                REAR_END,
+                REAR_KICK,
+                2.0,
+                [0.004, 0.008, 0.012],
+            );
             blend(face, side_column(REAR_END), a)
         }
     }
@@ -481,7 +514,17 @@ pub fn surface(levels: u32) -> (Surface, Vec<bool>) {
     let sill = 3 << levels;
     let rows = surface.rows;
     let mut open = vec![false; surface.stations * rows];
-    for i in 0..surface.stations {
+    // Only the side's columns are cut: round the nose and tail the
+    // columns turn across the car, and the arch's round corner reaching
+    // onto them tore the bumper's lower corner.
+    let control = stations();
+    let side = |i: usize| matches!(control[i], Station::Side(_));
+    let first = (control.iter().position(|_| true).unwrap_or(0)..control.len())
+        .find(|&i| side(i))
+        .unwrap_or(0)
+        << levels;
+    let last = (0..control.len()).rev().find(|&i| side(i)).unwrap_or(0) << levels;
+    for i in first..=last {
         let z = surface.at(i, shoulder).z;
         let Some(top) = arch_top(z) else { continue };
         let column: Vec<DVec3> = (sill..=shoulder).map(|j| surface.at(i, j)).collect();
@@ -549,10 +592,24 @@ fn smooth_bonnet(surface: &mut Surface, levels: u32) {
             let wing = side_column(at)[10].x;
             let keep =
                 smoothstep(COWL - 0.15, COWL, p.z).max(smoothstep(0.9, 1.0, p.x.abs() / wing));
-            surface.points[i * rows + j].y = lid + (p.y - lid) * keep;
+            // The bonnet's raised middle between two soft creases, from
+            // the windscreen's pillars to the grille's corners.
+            let crease = BONNET_CREASE.0
+                + (BONNET_CREASE.1 - BONNET_CREASE.0)
+                    * ((p.z - COWL) / (edge_z - COWL)).clamp(0.0, 1.0);
+            let dome = BONNET_DOME
+                * (1.0 - smoothstep(crease - 0.035, crease + 0.035, p.x.abs()))
+                * (1.0 - smoothstep(COWL - 0.3, COWL, p.z))
+                * smoothstep(0.0, 0.7, fall);
+            surface.points[i * rows + j].y = lid + (p.y - lid) * keep + dome;
         }
     }
 }
+
+/// How far the bonnet's middle stands up, and where its creases are
+/// across at the windscreen and at the bonnet's front edge.
+const BONNET_DOME: f64 = 0.014;
+const BONNET_CREASE: (f64, f64) = (0.52, 0.36);
 
 /// The X of a column (rising in Y) at height `y`.
 fn x_at(column: &[DVec3], y: f64) -> f64 {
