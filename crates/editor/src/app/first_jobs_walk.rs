@@ -121,6 +121,13 @@ impl<'a> Walk<'a> {
         self.glide(at);
         let before = self.app.output.lines().len();
         let offer_before = self.app.toasts.offer.as_ref().map(|o| o.text.clone());
+        let toasts_before: Vec<String> = self
+            .app
+            .toasts
+            .texts()
+            .into_iter()
+            .map(str::to_owned)
+            .collect();
         let app = &mut *self.app;
         self.recorder.click_at(
             at,
@@ -142,6 +149,12 @@ impl<'a> Walk<'a> {
             && Some(&offer) != offer_before.as_ref()
         {
             said.push(offer);
+        }
+        // And a toast (a refused station click warns in one).
+        for text in self.app.toasts.texts() {
+            if !toasts_before.iter().any(|t| t == text) && !said.iter().any(|s| s == text) {
+                said.push(text.to_owned());
+            }
         }
         self.steps
             .push(serde_json::json!({"click": what, "place": place, "said": said}));
@@ -497,52 +510,117 @@ fn first_jobs_walk() {
         let paths = walk.app.world.all_of(ClassName::TerrainPath).count();
         walk.finish(serde_json::json!({"new splines": made, "roads": paths}));
     }
-    if wanted("3-train") {
-        // The Terrain of the part sample: two stations need about 330 m
-        // (940 units) of track, more than the roads sample's field.
+    // A train line as a beginner makes it (draw a track, add two
+    // stations, press Play), then the clicks that failed for Paul: near a
+    // track's end, on a short track, and on the second of two tracks side
+    // by side (coordinator 2026-12-29, after PR 1989). Each must work or
+    // say why not: every station click keeps what the editor said.
+    let diagonal: &[(f32, f32)] = &[(-230.0, -230.0), (230.0, 230.0)];
+    // Name, track, a second track, stations, then Play or not.
+    type Points<'a> = &'a [(f32, f32)];
+    let jobs: [(&str, Points, Points, Points, bool); 4] = [
+        (
+            "3-train",
+            diagonal,
+            &[],
+            &[(-115.0, -115.0), (115.0, 115.0)],
+            true,
+        ),
+        (
+            "3b-station-near-the-end",
+            diagonal,
+            &[],
+            &[(-212.0, -212.0)],
+            false,
+        ),
+        (
+            "3c-station-on-a-short-track",
+            &[(-60.0, 0.0), (60.0, 0.0)],
+            &[],
+            &[(0.0, 0.0)],
+            false,
+        ),
+        (
+            "3d-station-on-the-second-of-two-tracks",
+            &[(-230.0, -40.0), (230.0, -40.0)],
+            &[(-230.0, 40.0), (230.0, 40.0)],
+            &[(0.0, 40.0)],
+            false,
+        ),
+    ];
+    for (job, track, second, stations, play) in jobs {
+        if !wanted(job) {
+            continue;
+        }
+        // The Terrain of the part sample: 512 units (179 m) a side.
         let mut app = EditorApp::new(Some(&copy_of_example("part", "walk-train")));
         app.graphics = low();
-        let mut walk = Walk::new(&mut app, &dir, "3-train");
+        let mut walk = Walk::new(&mut app, &dir, job);
         walk.click_text(tr("Transport"), rail());
         walk.click_text(tr("Trains"), top());
         walk.click_text(tr("Train line"), top());
-        walk.click_text(tr("Draw track"), below_ribbon());
-        // Zoomed out over the whole Terrain first (not a click).
+        if !(walk.app.transit.drawing_track && walk.app.road_tool.is_some()) {
+            walk.click_text(tr("Draw track"), below_ribbon());
+        }
+        // Over the whole Terrain, from above (not a click).
         walk.app.viewport.look_at(
             axcenity_render::glam::Vec3::new(0.0, 700.0, 1.0),
             axcenity_render::glam::Vec3::ZERO,
         );
         walk.idle(4);
-        for (k, (x, z)) in [
-            (-240.0, 200.0),
-            (240.0, 200.0),
-            (240.0, -200.0),
-            (-240.0, -200.0),
-        ]
-        .into_iter()
-        .enumerate()
-        {
-            let at = walk.world_point(x, z);
-            walk.click(at, &format!("track point {}", k + 1));
-        }
-        walk.key(egui::Key::Enter, "Enter");
-        walk.key(egui::Key::Escape, "Escape (Drawing… Esc to stop)");
-        walk.idle(6);
+        let draw = |walk: &mut Walk, points: &[(f32, f32)], what: &str| {
+            for (k, &(x, z)) in points.iter().enumerate() {
+                let at = walk.world_point(x, z);
+                walk.click(at, &format!("{what} point {}", k + 1));
+            }
+            walk.key(egui::Key::Enter, "Enter");
+            if walk.app.road_tool.is_some() {
+                walk.key(egui::Key::Escape, "Escape");
+            }
+            walk.idle(6);
+        };
+        draw(&mut walk, track, "track");
         walk.shoot("track drawn");
+        if !second.is_empty() {
+            walk.click_text(tr("Draw more track"), None);
+            draw(&mut walk, second, "second track");
+            walk.shoot("second track drawn");
+        }
         // Step 2 starts by itself once the track tool is put down.
-        let adding = walk.app.transit.adding || walk.click_text(tr("Add stations"), below_ribbon());
-        if adding {
-            let s1 = walk.world_point(0.0, 200.0);
-            walk.click(s1, "station 1");
-            let s2 = walk.world_point(0.0, -200.0);
-            walk.click(s2, "station 2");
-            walk.click_text(tr("Done adding"), below_ribbon());
+        if !walk.app.transit.adding {
+            walk.click_text(tr("Add stations"), below_ribbon());
+        }
+        for (k, &(x, z)) in stations.iter().enumerate() {
+            let at = walk.world_point(x, z);
+            // What the marker says before the click, then the click.
+            walk.hover(at);
+            walk.shoot(&format!("over station {}", k + 1));
+            walk.click(at, &format!("station {}", k + 1));
+        }
+        let stops = count(walk.app, ClassName::TransitStop);
+        if walk.app.transit.adding {
+            walk.click_text(tr("Done adding"), bottom());
         }
         walk.idle(6);
         walk.shoot("line");
+        let mut played = false;
+        if play {
+            played = walk.click_text(tr("Play to watch it run"), None);
+            walk.idle(10);
+            walk.shoot("running");
+            walk.idle(10);
+            walk.shoot("running on");
+            played &= walk.app.playing();
+            walk.click_text(tr("Stop"), top());
+        }
         let lines = count(walk.app, ClassName::TransitLine);
-        let stops = count(walk.app, ClassName::TransitStop);
-        walk.finish(serde_json::json!({"lines": lines, "stops": stops}));
+        let tracks = count(walk.app, ClassName::Spline);
+        walk.finish(serde_json::json!({
+            "lines": lines,
+            "track splines": tracks,
+            "stops": stops,
+            "played": played,
+        }));
     }
     if wanted("4-landscape") {
         let mut app = EditorApp::new(Some(&copy_of_example("part", "walk-land")));
