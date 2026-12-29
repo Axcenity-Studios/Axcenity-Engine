@@ -593,6 +593,18 @@ fn a_new_projects_terrain_studio_shows_create_terrain_over_the_scenes_settings()
     assert!(shown("Create terrain"), "{texts:?}");
     assert!(shown("The scene's settings"), "{texts:?}");
     assert!(!shown("Day and night cycle"), "the scene's rows are folded");
+    // They come back by themselves once the studio is put away.
+    app.hide_terrain_studio();
+    for _ in 0..3 {
+        drawn = frame(&mut app, &ctx, Vec::new());
+    }
+    let texts = super::tests::drawn_texts(&drawn);
+    assert!(
+        texts
+            .iter()
+            .any(|(text, at)| text.ends_with("Day and night cycle") && properties.contains(*at)),
+        "{texts:?}"
+    );
     let _ = std::fs::remove_dir_all(parent);
 }
 

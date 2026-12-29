@@ -175,8 +175,19 @@ fn a_river_off_the_terrain_shows_red_and_digs_nothing() {
 #[test]
 fn fill_the_low_ground_and_remove_painted_water_are_one_step_each() {
     let (mut app, terrain, folder) = app_with_slope("fill");
+    let before = app.history.undo_label().map(str::to_owned);
+    // First a preview: the flood shows, but no undo step yet, and Cancel
+    // puts it back (coordinator 2026-12-29).
     app.terrain_action(TerrainAction::FillLowGround(terrain));
+    let previewed = flood_of(&app.world, terrain).expect("the preview shows the flood");
+    assert_eq!(app.history.undo_label().map(str::to_owned), before);
+    app.terrain_action(TerrainAction::CancelFill);
+    assert_eq!(flood_of(&app.world, terrain), None);
+    // Fill it keeps it, as one step.
+    app.terrain_action(TerrainAction::FillLowGround(terrain));
+    app.terrain_action(TerrainAction::KeepFill);
     let level = flood_of(&app.world, terrain).expect("the flood is on");
+    assert_eq!(level, previewed);
     let cover = crate::terrain_studio::water_cover(&app.world, terrain, Some(level));
     assert!((0.15..0.3).contains(&cover.flooded), "{cover:?}");
     assert!(
@@ -226,8 +237,40 @@ fn filling_a_plain_with_a_hill_on_it_puts_the_plain_under_water() {
         }
     }
     app.terrain_action(TerrainAction::FillLowGround(terrain));
+    app.terrain_action(TerrainAction::KeepFill);
     let level = flood_of(&app.world, terrain).expect("the flood is on");
     let cover = crate::terrain_studio::water_cover(&app.world, terrain, Some(level));
     assert!(cover.flooded > 0.3 && cover.flooded < 1.0, "{cover:?}");
+    std::fs::remove_dir_all(folder).unwrap();
+}
+
+/// Fill the low ground's preview goes back once the Water step isn't
+/// shown: another step, a tool picked or the studio put away, and isn't
+/// saved.
+#[test]
+fn fill_the_low_grounds_preview_goes_back_when_the_water_step_is_left() {
+    let (mut app, terrain, folder) = app_with_slope("fill-leave");
+    app.terrain.pick(None);
+    app.show_terrain_studio();
+    app.terrain.target = Some(terrain);
+    app.terrain
+        .switch_tab(crate::terrain_studio::StudioTab::Water);
+    app.terrain_action(TerrainAction::FillLowGround(terrain));
+    app.settle_fill_preview();
+    assert!(
+        flood_of(&app.world, terrain).is_some(),
+        "shown on the Water step"
+    );
+    app.terrain
+        .switch_tab(crate::terrain_studio::StudioTab::Land);
+    app.settle_fill_preview();
+    assert_eq!(flood_of(&app.world, terrain), None);
+    assert_eq!(app.terrain.fill_preview, None);
+    // Saving while it waits saves the terrain as it was.
+    app.terrain
+        .switch_tab(crate::terrain_studio::StudioTab::Water);
+    app.terrain_action(TerrainAction::FillLowGround(terrain));
+    assert!(app.save());
+    assert_eq!(flood_of(&app.world, terrain), None);
     std::fs::remove_dir_all(folder).unwrap();
 }

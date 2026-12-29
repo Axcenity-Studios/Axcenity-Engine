@@ -51,6 +51,62 @@ pub(crate) fn water_cover(world: &World, terrain: InstanceId, level: Option<f32>
 
 /// A share as a percentage for the panel: "under 1%" for a little, never
 /// "0%" for some.
+/// Fill the low ground's preview: how much goes under water, with Fill it
+/// and Cancel.
+fn fill_preview_card(ui: &mut egui::Ui, preview: FillPreview, actions: &mut Vec<TerrainAction>) {
+    let palette = theme::palette(ui.ctx());
+    card(ui, |ui| {
+        ui.label(
+            egui::RichText::new(tr("Fill the low ground"))
+                .family(theme::medium_family())
+                .color(palette.text_strong),
+        );
+        ui.label(tr_args(
+            "This puts {share} of the terrain under water, up to Y {level}. The Scene View shows it now.",
+            &[
+                ("share", &share_label(preview.share)),
+                ("level", &format!("{:.1}", preview.level)),
+            ],
+        ));
+        ui.horizontal_wrapped(|ui| {
+            if ui
+                .add(widgets::button(
+                    Role::Primary,
+                    Some(icons::CHECK),
+                    tr("Fill it"),
+                    &palette,
+                ))
+                .clicked()
+            {
+                actions.push(TerrainAction::KeepFill);
+            }
+            if ui
+                .add(widgets::button(
+                    Role::Secondary,
+                    None,
+                    tr("Cancel"),
+                    &palette,
+                ))
+                .clicked()
+            {
+                actions.push(TerrainAction::CancelFill);
+            }
+        });
+        if preview.share > MOST_GROUND_SHOWN {
+            hint(
+                ui,
+                tr(
+                    "That's most of the terrain. For a lake in one place, use Paint a pond or lake instead.",
+                ),
+            );
+        }
+    });
+}
+
+/// Past this share of the terrain under water, Fill the low ground's preview
+/// suggests painting a lake instead (`app/terrain/rivers.rs` `MOST_GROUND`).
+const MOST_GROUND_SHOWN: f32 = 0.35;
+
 fn share_label(share: f32) -> String {
     if share > 0.0 && share < 0.01 {
         tr("under 1%").to_owned()
@@ -87,10 +143,19 @@ impl TerrainStudio {
         // While a water tool is held its options are the panel, as in the
         // other steps: the ways to add water come back when it's put down
         // (coordinator 17:10Z).
-        if self.tool.is_none() {
-            self.add_water_card(ui, flood.is_some(), terrain, actions);
+        let previewed = self
+            .fill_preview
+            .filter(|preview| preview.terrain == terrain);
+        if let Some(preview) = previewed {
+            // Fill the low ground waits to be kept: the flood shows, but
+            // isn't the terrain's yet.
+            fill_preview_card(ui, preview, actions);
+        } else {
+            if self.tool.is_none() {
+                self.add_water_card(ui, flood.is_some(), terrain, actions);
+            }
+            self.water_there_card(ui, world, terrain, flood, cover, actions);
         }
-        self.water_there_card(ui, world, terrain, flood, cover, actions);
         let used = flood.is_some() || cover.painted > 0.0;
         section_open(ui, tr("How the water looks"), false, |ui| {
             if !used {

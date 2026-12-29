@@ -11,7 +11,7 @@ use axcenity_terrain::river::{self, BANK, River, RiverPlan};
 use super::grading::{length_label, volume_label};
 use super::*;
 use crate::terrain_studio::side_text;
-use crate::terrain_studio::{RiverTool, TerrainStudio};
+use crate::terrain_studio::{FillPreview, RiverTool, TerrainStudio};
 use crate::viewport::TerrainGhost;
 
 /// A click this near the last point (units, seen from above) finishes the
@@ -256,21 +256,14 @@ impl EditorApp {
             volume_label(planned.ground.fill),
         ));
     }
-
-    /// The Water step's Fill the low ground: the terrain's flood on, as one
-    /// undo step, at its level if that puts some of the ground under water
-    /// but not most of it, else at the height a fifth of its ground is
-    /// under (a new terrain's level is 0, often under all or none of it).
-    pub(in crate::app) fn fill_low_ground(&mut self, terrain: InstanceId) {
-        let Some(instance) = self.world.get(terrain) else {
-            return;
-        };
-        let Some(placement) = Placement::of(instance) else {
-            return;
-        };
-        let Some(data) = self.world.terrain(terrain) else {
-            return;
-        };
+    /// The level Fill the low ground floods `terrain` to (world Y), and the
+    /// share of its ground under it: the level it has if that puts some
+    /// ground under water but not most, else where a fifth of it is under
+    /// (half a unit over a flat plain).
+    pub(in crate::app) fn low_ground_level(&self, terrain: InstanceId) -> Option<(f32, f32)> {
+        let instance = self.world.get(terrain)?;
+        let placement = Placement::of(instance)?;
+        let data = self.world.terrain(terrain)?;
         let level = instance
             .property("WaterLevel")
             .and_then(Value::as_number)
@@ -282,9 +275,7 @@ impl EditorApp {
             .map(|&height| placement.world_y(height))
             .collect();
         heights.sort_by(f32::total_cmp);
-        let (Some(&lowest), Some(&highest)) = (heights.first(), heights.last()) else {
-            return;
-        };
+        let (&lowest, &highest) = (heights.first()?, heights.last()?);
         // The level it has, if that floods some of the ground but not
         // most of it (as a level set before and turned off would).
         let floods = |level: f32| {
@@ -303,7 +294,69 @@ impl EditorApp {
                 level => level,
             },
         };
-        let share = (floods(level) * 100.0).round();
+        Some((level, floods(level)))
+    }
+
+    /// Fill the low ground: `terrain`'s flood shown at
+    /// [`low_ground_level`](Self::low_ground_level) as a preview, which
+    /// Fill it keeps as one undo step and Cancel puts back.
+    pub(in crate::app) fn fill_low_ground(&mut self, terrain: InstanceId) {
+        self.cancel_fill_preview();
+        let Some((level, share)) = self.low_ground_level(terrain) else {
+            return;
+        };
+        let Some(instance) = self.world.get(terrain) else {
+            return;
+        };
+        let before = (
+            instance.property("Water").and_then(Value::as_bool) == Some(true),
+            instance
+                .property("WaterLevel")
+                .and_then(Value::as_number)
+                .unwrap_or(0.0),
+        );
+        self.terrain.fill_preview = Some(FillPreview {
+            terrain,
+            level,
+            share,
+            before,
+        });
+        self.show_fill(terrain, true, f64::from(level));
+    }
+
+    /// Sets `terrain`'s flood without an undo step (the preview's).
+    fn show_fill(&mut self, terrain: InstanceId, water: bool, level: f64) {
+        let _ = self
+            .world
+            .set_property(terrain, "Water", Value::Bool(water));
+        let _ = self
+            .world
+            .set_property(terrain, "WaterLevel", Value::Number(level));
+    }
+
+    /// Puts the flood back as it was before Fill the low ground's preview.
+    pub(in crate::app) fn cancel_fill_preview(&mut self) {
+        if let Some(preview) = self.terrain.fill_preview.take() {
+            let (water, level) = preview.before;
+            self.show_fill(preview.terrain, water, level);
+        }
+    }
+
+    /// Keeps Fill the low ground's preview as one undo step.
+    pub(in crate::app) fn keep_fill(&mut self) {
+        let Some(preview) = self.terrain.fill_preview else {
+            return;
+        };
+        self.cancel_fill_preview();
+        let FillPreview {
+            terrain,
+            level,
+            share,
+            ..
+        } = preview;
+        let Some(instance) = self.world.get(terrain) else {
+            return;
+        };
         let name = instance.name().to_owned();
         self.change(
             terrain,
@@ -314,6 +367,7 @@ impl EditorApp {
                 Edit::Property("WaterLevel", Value::Number(f64::from(level))),
             ],
         );
+        let share = (share * 100.0).round();
         let more = if share > MOST_GROUND * 100.0 {
             " For a lake in one place, use Paint a pond or lake instead."
         } else {
@@ -322,6 +376,32 @@ impl EditorApp {
         self.output.info(format!(
             "The low ground of {name} is under water up to Y {level:.1}, {share}% of the terrain. Change the level under Water already there.{more}"
         ));
+    }
+
+    /// Drops the preview when it's no longer shown: the studio put away or
+    /// on another step, a tool picked, a game started, or the flood
+    /// changed some other way (undo), when it's left as it is.
+    pub(in crate::app) fn settle_fill_preview(&mut self) {
+        let Some(preview) = self.terrain.fill_preview else {
+            return;
+        };
+        let still = self.world.get(preview.terrain).is_some_and(|instance| {
+            instance.property("Water").and_then(Value::as_bool) == Some(true)
+                && instance.property("WaterLevel").and_then(Value::as_number)
+                    == Some(f64::from(preview.level))
+        });
+        if !still {
+            self.terrain.fill_preview = None;
+            return;
+        }
+        let shown = self.terrain.shown
+            && self.terrain.tool.is_none()
+            && self.terrain.tab() == crate::terrain_studio::StudioTab::Water
+            && self.terrain.target == Some(preview.terrain)
+            && !self.playing();
+        if !shown {
+            self.cancel_fill_preview();
+        }
     }
 
     /// Takes away all of `terrain`'s painted water (ponds, lakes and

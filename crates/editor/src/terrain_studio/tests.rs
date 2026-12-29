@@ -420,7 +420,7 @@ fn each_tool_is_on_exactly_one_tab() {
 }
 
 #[test]
-fn a_picked_tool_shows_its_tab_and_a_tab_picks_its_last_tool_again() {
+fn a_picked_tool_shows_its_tab_and_a_tab_puts_the_tool_down() {
     let mut studio = TerrainStudio::default();
     assert_eq!(studio.tab(), StudioTab::Land);
     // No tool held: switching steps picks nothing.
@@ -431,25 +431,24 @@ fn a_picked_tool_shows_its_tab_and_a_tab_picks_its_last_tool_again() {
     assert_eq!(studio.tab(), StudioTab::Ground);
     studio.pick(Some(TerrainTool::Flatten));
     assert_eq!(studio.tab(), StudioTab::Land);
-    // With a tool held, a step picks its last tool, or its first.
+    // With a tool held, a step is shown with the tool put down, so its own
+    // buttons show (2026-12-29 beginner's pass).
     studio.switch_tab(StudioTab::Ground);
-    assert_eq!(studio.tool, Some(TerrainTool::Paint));
-    studio.switch_tab(StudioTab::Water);
-    assert_eq!(studio.tool, Some(TerrainTool::Water));
+    assert_eq!((studio.tab(), studio.tool), (StudioTab::Ground, None));
+    // Its own step again keeps the tool.
+    studio.pick(Some(TerrainTool::Flatten));
     studio.switch_tab(StudioTab::Land);
     assert_eq!(studio.tool, Some(TerrainTool::Flatten));
     // Putting the tool down keeps its step.
     studio.pick(None);
     assert_eq!((studio.tab(), studio.tool), (StudioTab::Land, None));
-    // A tool set directly shows its step at once, and is remembered for it
-    // once the panel is drawn.
+    // A tool set directly shows its step at once.
     let (world, _) = layered_terrain();
     studio.tool = Some(TerrainTool::River);
     assert_eq!(studio.tab(), StudioTab::Water);
     texts_drawn(&world, None, &mut studio);
-    studio.pick(Some(TerrainTool::Raise));
-    studio.switch_tab(StudioTab::Water);
-    assert_eq!(studio.tool, Some(TerrainTool::River));
+    studio.switch_tab(StudioTab::Plants);
+    assert_eq!((studio.tab(), studio.tool), (StudioTab::Plants, None));
 }
 
 #[test]

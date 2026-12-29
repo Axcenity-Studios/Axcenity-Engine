@@ -138,6 +138,21 @@ impl Quality {
     }
 }
 
+/// The flood Fill the low ground shows before it's kept: the terrain's
+/// Water and WaterLevel are set to it in the world (not as an undo step),
+/// so the Scene View shows it, and put back on Cancel or when the Water
+/// step is left (coordinator 2026-12-29: one click flooding a whole flat
+/// map would be a shock).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct FillPreview {
+    pub terrain: InstanceId,
+    /// The previewed level, world Y, and the share of the ground under it.
+    pub level: f32,
+    pub share: f32,
+    /// The terrain's Water and WaterLevel before.
+    pub before: (bool, f64),
+}
+
 /// What the app should do, from the panel.
 #[derive(Clone, Debug, PartialEq)]
 pub enum TerrainAction {
@@ -153,9 +168,14 @@ pub enum TerrainAction {
     PlantOne,
     /// The Scatter pane, to paint many plants at once.
     PaintPlants,
-    /// Turn the terrain's flood on, with a level that puts some of its
-    /// ground under water if the one it has would cover none or all.
+    /// Show the terrain's flood at a level that puts some of its ground
+    /// under water (if the one it has would cover none or most), as a
+    /// preview: Fill it keeps it, Cancel puts it back.
     FillLowGround(InstanceId),
+    /// Keep the previewed flood, as one undo step.
+    KeepFill,
+    /// Put the flood back as it was before the preview.
+    CancelFill,
     /// Take away all the terrain's painted water, as one undo step.
     ClearPaintedWater(InstanceId),
     /// A new flat terrain this many units across, tall and long, with
@@ -340,8 +360,6 @@ pub struct TerrainStudio {
     pub tool: Option<TerrainTool>,
     /// The tab shown while no tool is held (see [`TerrainStudio::tab`]).
     tab: StudioTab,
-    /// Each tab's last-used tool, picked again on switching back to it.
-    last_tools: [Option<TerrainTool>; 4],
     /// True once the tab shown last run has been read from egui's memory.
     tab_restored: bool,
     /// The selection the panel last saw, to notice a new one.
@@ -437,6 +455,8 @@ pub struct TerrainStudio {
     /// looked at, the flood's level then, what it covers). Looked at again
     /// every half second, or when the level moves.
     water_cover: Option<(InstanceId, f64, Option<f32>, water::WaterCover)>,
+    /// Fill the low ground's preview, while it waits for Fill it or Cancel.
+    pub(crate) fill_preview: Option<FillPreview>,
     /// What Remove an area's box held when the panel was last drawn, to
     /// scroll to its line when a new box is drawn.
     held_box: Option<String>,
@@ -478,7 +498,6 @@ impl Default for TerrainStudio {
         Self {
             tool: None,
             tab: StudioTab::Land,
-            last_tools: [None; 4],
             tab_restored: false,
             last_selected: None,
             target: None,
@@ -530,6 +549,7 @@ impl Default for TerrainStudio {
             plants_box: None,
             flat: None,
             water_cover: None,
+            fill_preview: None,
             held_box: None,
             remove: RemoveKinds::default(),
             changed_at: None,
