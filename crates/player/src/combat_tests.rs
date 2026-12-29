@@ -412,7 +412,7 @@ fn the_heavy_charge_knocks_the_other_down_and_they_get_up() {
         .filter(|&&track| game.world.animation_track(track).is_some_and(|t| t.playing))
         .map(|&track| game.world.get(track).unwrap().name().to_owned())
         .collect();
-    assert_eq!(playing, ["Knockback"]);
+    assert_eq!(playing, ["KnockedDown"]);
     let weight = game.world.animator(animator).unwrap().combat_weight;
     assert!(weight > 0.9, "{weight}");
     // Up again, and the fight lets go of the pose.

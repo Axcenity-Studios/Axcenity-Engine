@@ -506,8 +506,8 @@ pub struct Controllers {
     landings: Vec<(InstanceId, f32)>,
     /// The controller that last received input, if it is still in the world.
     active: Option<InstanceId>,
-    /// The turn of each controller's first part when it was first seen,
-    /// facing -Z (radians), for `AutoRotate`.
+    /// The turn its first part has when the character faces -Z (radians),
+    /// for `AutoRotate` ([`facing_base`]).
     facing: BTreeMap<InstanceId, f32>,
     /// The Player on this device (multiplayer, Phase 66): only their
     /// character takes input. `None`: the first Player's, as before.
@@ -1010,7 +1010,21 @@ impl Controllers {
                     Some(yaw)
                 }
                 _ => {
-                    if let Some((ux, uz)) = heading(dx, dz) {
+                    // Squared up to someone (combat's stance): toward them
+                    // while it stands, or always for `while_moving`.
+                    let squared = request
+                        .and_then(|request| request.face)
+                        .filter(|face| face.while_moving || heading(asked.0, asked.1).is_none())
+                        .and_then(|face| place_of(world, face.target))
+                        .and_then(|point| moves::facing_toward(&body, point));
+                    if let Some(face) = squared {
+                        self.headings.insert(id, face);
+                    } else if interrupted.is_some() {
+                        // Knocked back, it's pushed, not walking: it keeps
+                        // facing the way it did (it spun round to face the
+                        // push, and a fighter ended up with its back to the
+                        // one who hit it).
+                    } else if let Some((ux, uz)) = heading(dx, dz) {
                         self.headings.insert(id, (-ux).atan2(-uz));
                     }
                     self.headings
@@ -1482,7 +1496,11 @@ impl Controllers {
             .and_then(Value::as_vector3)
             .filter(|o| o.y.is_finite())
             .map(|o| o.y.to_radians())?;
-        let base = *self.facing.entry(id).or_insert(now);
+        let first = *body.parts.first()?;
+        let base = *self
+            .facing
+            .entry(id)
+            .or_insert_with(|| facing_base(world, first, now));
         Some(now - base)
     }
 
@@ -1503,7 +1521,10 @@ impl Controllers {
         else {
             return false;
         };
-        let base = *self.facing.entry(id).or_insert(now);
+        let base = *self
+            .facing
+            .entry(id)
+            .or_insert_with(|| facing_base(world, first, now));
         let delta = wrap_angle(yaw - (now - base));
         if delta.abs() < 1e-4 {
             return false;
@@ -2186,6 +2207,30 @@ fn wish(yaw: f32, input: MoveInput, distance: f32) -> (f32, f32) {
 }
 
 /// The unit direction of a move, or `None` for no move.
+/// The turn (radians) `first`, a character's first part, has when the
+/// character faces -Z: none for a `HumanoidRootPart`, whose turn is the
+/// character's; else the turn it has `now`, as the controller first sees it
+/// (taken to face -Z). Taking the root's `now` too made a character turned
+/// before its controller first stepped keep that turn as "facing -Z": the
+/// Hand Combat sample's opponent walked backwards, and one squaring up to
+/// someone turned its back on them (2026-12-29).
+fn facing_base(world: &World, first: InstanceId, now: f32) -> f32 {
+    if world.get(first).is_some_and(|part| part.name() == "HumanoidRootPart") {
+        0.0
+    } else {
+        now
+    }
+}
+
+/// Where a Model (or Part) `target` stands: its `HumanoidRootPart`, else
+/// itself if it's a Part.
+fn place_of(world: &World, target: InstanceId) -> Option<Vector3> {
+    let part = world
+        .find_first_child(target, "HumanoidRootPart")
+        .unwrap_or(target);
+    world.get(part)?.property("Position")?.as_vector3()
+}
+
 fn heading(dx: f32, dz: f32) -> Option<(f32, f32)> {
     let len = dx.hypot(dz);
     (len >= 1e-5).then(|| (dx / len, dz / len))

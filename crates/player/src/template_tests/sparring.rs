@@ -360,3 +360,5 @@ fn write_combat_sample_shots() {
     let _ = fs::remove_dir_all(&folder);
     let _ = fs::remove_dir_all(&saves);
 }
+
+mod strips;
