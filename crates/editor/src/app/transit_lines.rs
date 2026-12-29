@@ -456,7 +456,7 @@ impl EditorApp {
         let mut station = None;
         let mut new_station = None;
         if settings.mode.on_rails() {
-            match transit::station_click(&self.world, at.as_dvec3()) {
+            match transit::station_click(&self.world, at.as_dvec3(), self.line_platform()) {
                 Some(transit::StationClick::At(on)) => station = Some(on.id),
                 Some(transit::StationClick::New { railway, .. }) => {
                     let id = self.new_station(railway, at)?;
@@ -540,6 +540,12 @@ impl EditorApp {
             .ok()?;
         world
             .set_property(id, "Railway", Value::Instance(Some(railway)))
+            .ok()?;
+        // Its platforms as long as the line's trains.
+        let long = self.line_platform();
+        let world = &mut self.world;
+        world
+            .set_property(id, "PlatformLength", Value::Number(long))
             .ok()?;
         world
             .set_property(

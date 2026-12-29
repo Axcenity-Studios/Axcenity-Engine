@@ -654,7 +654,7 @@ fn the_driver_sees_back_along_both_sides_in_the_door_mirrors() {
     car.extend(vehicles::sedan::lining());
     car.extend(vehicles::cabin::sedan_cabin());
     car.extend(vehicles::cabin::steering_wheel().0);
-    let see_through = [Look::Glass, Look::SeamShade, Look::Mirror];
+    let see_through = [Look::Glass, Look::SideGlass, Look::SeamShade, Look::Mirror];
     let solid: Vec<(Look, [DVec3; 3])> = car
         .bodies
         .iter()

@@ -248,6 +248,7 @@ mod tree_ops;
 mod trees;
 mod utility_line;
 mod transit_ferry;
+mod transit_land;
 mod transit_lines;
 mod transit_steps;
 mod transit_voices;
@@ -3487,6 +3488,8 @@ mod game_tests_tests;
 #[cfg(test)]
 mod game_ui_tests;
 #[cfg(test)]
+mod grass_edge_tests;
+#[cfg(test)]
 mod graph_zoom_tests;
 #[cfg(test)]
 mod graphics_benchmark_tests;
@@ -3630,6 +3633,8 @@ mod street_kit_tests;
 mod utility_line_tests;
 #[cfg(test)]
 mod transit_lines_tests;
+#[cfg(test)]
+mod transit_land_tests;
 #[cfg(test)]
 mod transit_ferry_tests;
 #[cfg(test)]

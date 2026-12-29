@@ -190,7 +190,8 @@ fn changed_beyond(
 }
 
 /// How much grass grows at each of the grass layer's samples, as the
-/// renderer is given it, by the samples' world X and Z.
+/// renderer is given it (none under a part), by the samples' world X and
+/// Z.
 fn grass_grows(app: &EditorApp) -> Vec<(Vec2, f32, f32)> {
     let camera = axcenity_render::Camera {
         position: Vec3::new(0.0, 80.0, 0.0),
@@ -209,7 +210,11 @@ fn grass_grows(app: &EditorApp) -> Vec<(Vec2, f32, f32)> {
                 ground.origin[1] + z as f32 * ground.cell[1],
             );
             let [y, grows] = ground.samples[z * nx + x];
-            (at, y, grows)
+            // Under a part (its edge below 0) none grows, whatever's painted.
+            let split = ground.edge_split as usize;
+            let spot = z * split * ((nx - 1) * split + 1) + x * split;
+            let under = ground.edge.get(spot).is_some_and(|&edge| edge <= 0.0);
+            (at, y, if under { 0.0 } else { grows })
         })
         .collect()
 }
