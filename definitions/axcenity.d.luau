@@ -2901,7 +2901,7 @@ declare extern type PlayerSetup extends Instance with
 	CharacterFootPlacement: boolean
 	--- If true, each player's character spawns reacting to its surroundings: its controller's FootPlacement, LookAround and HandPlacement on and BodyLean at 1, and its face's Reactions at 1 (with a FaceControls added to the MeshPart its Animator is in, at Liveliness 0.7, if it has none). What a StarterCharacter prefab already turned on stays on. New projects start with it on; an older project keeps its characters as they were until it's turned on.
 	CharacterReactions: boolean
-	--- If true, each player's character spawns able to fight hand to hand: it gets a Fighter (with FallWhenKnockedOut on) if it has none, so left click punches and F holds up a guard, and its controller's FootPlacement is turned on so its feet step as it moves in and out to punch. A Fighter a StarterCharacter prefab already has is left as it is. Off by default.
+	--- If true, every player can punch with left click (held for a heavy blow) and guard with F, and a knocked-out character falls. Off by default. Each player's character gets a Fighter (with FallWhenKnockedOut on) if it has none, and its controller's FootPlacement is turned on so its feet step as it moves in and out to punch; a Fighter a StarterCharacter prefab already has is left as it is.
 	CharacterFighting: boolean
 	[string]: any
 end

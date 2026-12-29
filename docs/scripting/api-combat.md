@@ -4,7 +4,7 @@ A `Fighter` inside a character's Model makes it fight hand to hand: punches, a s
 
 ## Setting one up
 
-Select a character's Model (the default character, or any Model with a skinned Body that has an Animator, a Health and a character controller) and choose Insert ▸ Fighter. That's all for the player's character: press Play. For the characters players spawn as, select PlayerSetup and turn on `CharacterFighting` ("Players fight hand to hand", off by default): each player's character gets a Fighter as it spawns, if its prefab has none, and its feet are planted (its controller's `FootPlacement`), so they step as it moves in and out to punch.
+Select a character's Model (the default character, or any Model with a skinned Body that has an Animator, a Health and a character controller) and choose Insert ▸ Fighter. That's all for the player's character: press Play. For the characters players spawn as, select PlayerSetup and turn on **Players fight hand to hand** under Characters in Properties (`CharacterFighting` in scripts, off by default): each player's character gets a Fighter as it spawns, if its prefab has none, and its feet are planted (its controller's `FootPlacement`), so they step as it moves in and out to punch.
 
 A Fighter made by Insert ▸ Fighter or by `CharacterFighting` has `FallWhenKnockedOut` on: when its character's Health runs out it falls as a ragdoll, with or without an Avatar, so no script is needed to knock someone down for good. A Fighter made by a script (`Instance.new("Fighter")`) has it off, so a game that already handles its own knockouts plays exactly as before; a character a script has already put down (a ragdoll on, or its controller's `Movement` "Dead") is left to that script either way.
 

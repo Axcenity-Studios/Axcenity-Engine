@@ -44,5 +44,5 @@ If true, each player's character spawns reacting to its surroundings: its contro
 PlayerSetup.CharacterFighting: boolean
 ```
 
-If true, each player's character spawns able to fight hand to hand: it gets a Fighter (with FallWhenKnockedOut on) if it has none, so left click punches and F holds up a guard, and its controller's FootPlacement is turned on so its feet step as it moves in and out to punch. A Fighter a StarterCharacter prefab already has is left as it is. Off by default.
+If true, every player can punch with left click (held for a heavy blow) and guard with F, and a knocked-out character falls. Off by default. Each player's character gets a Fighter (with FallWhenKnockedOut on) if it has none, and its controller's FootPlacement is turned on so its feet step as it moves in and out to punch; a Fighter a StarterCharacter prefab already has is left as it is.
 

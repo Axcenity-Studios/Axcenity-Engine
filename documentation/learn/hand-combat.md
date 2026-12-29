@@ -32,7 +32,7 @@ A light blow makes the other flinch, a medium or heavy one staggers them back, a
 
 1. Select a character's Model in the Explorer: the default character, or any character with a skinned Body, an Animator, a Health and a controller.
 2. Choose **Insert › Fighter**, then press Play. A character placed in the World fights at once, and falls to the floor when it's knocked out.
-3. For the characters players spawn as, select **PlayerSetup** in the Explorer and turn on **CharacterFighting** ("Players fight hand to hand"). Each player then spawns with a Fighter, no script needed. (The sample predates this and adds them from `Fighters.server.lua`.)
+3. For the characters players spawn as, select **PlayerSetup** in the Explorer and turn on **Players fight hand to hand** under Characters in Properties. Each player then spawns with a Fighter, no script needed. (The sample predates this and adds them from `Fighters.server.lua`.)
 4. For an enemy, turn the Fighter's **PlayerControlled** off and fight with it from a Script, as `Opponent.server.lua` does.
 
 The Fighter's properties (**Moveset** Unarmed or Sword, **DamageScale**, **AutoTarget** and **TargetRange**), its `Hit`, `Blocked` and `Parried` events and how a blow lands are on the [Fighter](../api/classes/Fighter.md) page. In a multiplayer game everyone's blows are judged on the server where the attacker saw the other player, and your own punches start on your screen the moment you click.
