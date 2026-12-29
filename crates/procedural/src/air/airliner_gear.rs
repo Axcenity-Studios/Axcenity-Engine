@@ -1,5 +1,5 @@
 //! The airliner's gear: the nose gear's leg with its drag brace, taxi
-//! light and the two doors either side of its bay; each main gear's leg,
+//! light and the two small doors beside it; each main gear's leg,
 //! its bright sliding piston and torque links, the side brace up to the
 //! wing's root and the drag strut forward, the door on its outer side,
 //! and grey hubs in every wheel.
@@ -138,13 +138,15 @@ pub(super) fn gear(parts: &mut Vec<Part>) {
             Color3::new(1.0, 0.97, 0.9),
         ),
     );
-    for x in [-0.42, 0.42] {
+    // The doors: small, beside the leg and just behind it, as in the
+    // photos.
+    for x in [-0.36, 0.36] {
         door(
             parts,
             shapes::bar(
-                DVec3::new(x, belly + 0.05, z - 0.5),
-                DVec3::new(x, 1.1, z - 0.5),
-                1.2,
+                DVec3::new(x, belly + 0.05, z + 0.3),
+                DVec3::new(x, belly - 0.42, z + 0.3),
+                0.5,
                 0.03,
                 DVec3::X,
                 0.0,

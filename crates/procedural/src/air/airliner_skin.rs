@@ -14,9 +14,9 @@ use axcenity_mesh_edit::profile::Body;
 use glam::DVec3;
 
 use super::airliner::{
-    BODY_Y, DARK, HALF_SPAN, NOSE, ROUND_POWER, TAIL, TAILPLANE_THICK, WING_GREY, aerofoil,
-    facing_out, fin_at, fuselage_at, in_units, round_point, tailplane_at, wing_lead_z, wing_point,
-    wing_surface, wing_trail_z,
+    BELLY, BODY_Y, DARK, HALF_SPAN, NOSE, NOSE_ENDS, ROUND_POWER, TAIL, TAILPLANE_THICK, WING_GREY,
+    aerofoil, facing_out, fin_at, fuselage_at, in_units, round_point, tailplane_at, wing_lead_z,
+    wing_point, wing_surface, wing_trail_z,
 };
 use crate::street_kit::{Part, put, shapes};
 
@@ -25,12 +25,12 @@ const SEAM: Color3 = Color3::new(0.45, 0.47, 0.5);
 const LIFT: f64 = 0.012;
 /// The cabin windows: the first's and last's distance back from the nose,
 /// their spacing, size and how high their middles are over BODY_Y.
-const WINDOWS_FROM: f64 = 7.2;
+const WINDOWS_FROM: f64 = 6.9;
 const WINDOWS_TO: f64 = 28.8;
 const WINDOW_PITCH: f64 = 0.533;
 const WINDOW_WIDE: f64 = 0.23;
 const WINDOW_TALL: f64 = 0.33;
-const WINDOW_Y: f64 = 0.4;
+const WINDOW_Y: f64 = 0.68;
 
 /// The skin at `z`, `angle` round its section (0 along +X, a quarter
 /// turn at the top).
@@ -70,8 +70,12 @@ fn sheet(z0: f64, z1: f64, k: f64, place: impl Fn(f64, f64) -> f64) -> Body {
         let angle = place(z, b);
         skin_at(z, angle) + skin_normal(z, angle) * LIFT
     };
-    let mut body = shapes::surface(8, 8, point);
-    // Faces the skin's way out, each triangle wound to match.
+    facing_skin(shapes::surface(8, 8, point))
+}
+
+/// `body` (a sheet on the skin) facing the skin's way out, each triangle
+/// wound to match.
+fn facing_skin(mut body: Body) -> Body {
     for (p, n) in body.positions.iter().zip(body.normals.iter_mut()) {
         let z = f64::from(p[2]);
         let (top, bottom, _) = fuselage_at(z);
@@ -111,13 +115,15 @@ fn sheet_high(side: f64, z0: f64, z1: f64, y0: f64, y1: f64, k: f64) -> Body {
     })
 }
 
-/// A sheet on `side` from `z0` to `z1` along and `a0` to `a1` degrees
-/// round from the side (90 at the top).
-fn sheet_round(side: f64, z0: f64, z1: f64, a0: f64, a1: f64, k: f64) -> Body {
-    sheet(z0, z1, k, |_, b| {
-        let a = ((a0 + a1) / 2.0 + b * (a1 - a0) / 2.0).to_radians();
-        if side > 0.0 { a } else { PI - a }
-    })
+/// The belly's light grey sheet: under the body from behind the nose to
+/// the tail cone, 42° either side of the bottom.
+fn belly_sheet() -> Body {
+    let (from, to) = (NOSE + 1.4, TAIL - 1.5);
+    facing_skin(shapes::surface(160, 12, |u, v| {
+        let z = from + (to - from) * u;
+        let angle = (-90.0 + 42.0 * (2.0 * v - 1.0)).to_radians();
+        skin_at(z, angle) + skin_normal(z, angle) * LIFT * 0.5
+    }))
 }
 
 /// A seam round a door or hatch on `side`: four thin strips round its
@@ -132,13 +138,65 @@ fn outline(side: f64, z0: f64, z1: f64, y0: f64, y1: f64) -> Vec<Body> {
     ]
 }
 
-/// The cockpit's windows on `side`: the windscreen's front pane by the
-/// middle, then two side windows stepping back and down the slope.
-const COCKPIT: &[(f64, f64, f64, f64)] = &[
-    (2.35, 3.3, 63.5, 89.0),
-    (2.5, 3.5, 45.5, 62.0),
-    (2.75, 3.75, 31.5, 44.0),
-];
+/// How far back from the nose's tip its top comes to `h` over BODY_Y.
+fn where_top_is(h: f64) -> f64 {
+    let (mut near, mut far) = (0.0, NOSE_ENDS - NOSE);
+    for _ in 0..40 {
+        let d = (near + far) / 2.0;
+        if fuselage_at(NOSE + d).0 - BODY_Y < h {
+            near = d;
+        } else {
+            far = d;
+        }
+    }
+    (near + far) / 2.0
+}
+
+/// A sheet on `side` of the skin, `at(u, v)` giving its distance back from
+/// the nose's tip and its height over BODY_Y for `u` (up it) and `v`
+/// (back along it) from 0 to 1.
+fn pane(side: f64, at: impl Fn(f64, f64) -> (f64, f64)) -> Body {
+    facing_skin(shapes::surface(6, 6, |u, v| {
+        let (d, h) = at(u, v);
+        let z = NOSE + d;
+        let angle = angle_at(z, BODY_Y + h, side);
+        skin_at(z, angle) + skin_normal(z, angle) * LIFT
+    }))
+}
+
+/// A four-cornered pane: its corners' (distance back, height) at the
+/// bottom front, bottom back, top back and top front.
+fn corners(side: f64, c: [(f64, f64); 4]) -> Body {
+    pane(side, |u, v| {
+        let lerp =
+            |a: (f64, f64), b: (f64, f64), t: f64| (a.0 + (b.0 - a.0) * t, a.1 + (b.1 - a.1) * t);
+        let bottom = lerp(c[0], c[1], v);
+        let top = lerp(c[3], c[2], v);
+        lerp(bottom, top, u)
+    })
+}
+
+/// The cockpit's windows on `side`, traced from a side photo: one low
+/// band, its bottom edge nearly level 0.5 m over BODY_Y and its top 1 m,
+/// with thin posts between. The windscreen's pane runs from a post by the
+/// middle back to a slanted post; the sliding window and the window
+/// behind it step a little lower towards the back.
+pub(super) fn cockpit(side: f64) -> Vec<Body> {
+    let windscreen = pane(side, |u, v| {
+        let h = 0.53 + 0.47 * u;
+        let front = where_top_is(h) + 0.04;
+        let back = 2.11 + (h - 0.54) / 0.46 * 0.36;
+        (front + (back - front) * v, h)
+    });
+    vec![
+        windscreen,
+        corners(side, [(2.18, 0.55), (3.03, 0.51), (2.95, 1.0), (2.53, 1.0)]),
+        corners(
+            side,
+            [(3.12, 0.5), (3.68, 0.47), (3.61, 0.98), (3.12, 0.99)],
+        ),
+    ]
+}
 
 /// The windows, doors and hatches on the fuselage.
 pub(super) fn skin(parts: &mut Vec<Part>) {
@@ -146,9 +204,7 @@ pub(super) fn skin(parts: &mut Vec<Part>) {
     let mut seams = Vec::new();
     let z = |d: f64| NOSE + d;
     for side in [-1.0, 1.0] {
-        for &(d0, d1, a0, a1) in COCKPIT {
-            windows.push(sheet_round(side, z(d0), z(d1), a0, a1, 8.0));
-        }
+        windows.extend(cockpit(side));
         // The cabin windows.
         let count = ((WINDOWS_TO - WINDOWS_FROM) / WINDOW_PITCH).round() as usize;
         let mut along = Vec::new();
@@ -164,21 +220,22 @@ pub(super) fn skin(parts: &mut Vec<Part>) {
                 4.0,
             ));
         }
-        // The passenger doors, front and back, each with a small window.
-        for d in [5.0, 29.6] {
+        // The passenger doors, front and back, each with a small window
+        // high towards its back.
+        for d in [5.12, 29.6] {
             seams.extend(outline(
                 side,
                 z(d),
-                z(d + 0.81),
-                BODY_Y - 1.1,
-                BODY_Y + 0.75,
+                z(d + 0.93),
+                BODY_Y - 0.38,
+                BODY_Y + 1.6,
             ));
             windows.push(sheet_high(
                 side,
-                z(d + 0.31),
-                z(d + 0.5),
-                BODY_Y + 0.28,
-                BODY_Y + 0.52,
+                z(d + 0.7),
+                z(d + 0.86),
+                BODY_Y + 0.69,
+                BODY_Y + 0.86,
                 2.0,
             ));
         }
@@ -189,11 +246,20 @@ pub(super) fn skin(parts: &mut Vec<Part>) {
                 side,
                 z(d - 0.26),
                 z(d + 0.26),
-                BODY_Y - 0.5,
-                BODY_Y + 0.62,
+                BODY_Y + 0.2,
+                BODY_Y + 1.12,
             ));
         }
     }
+    put(
+        parts,
+        Part::new(
+            "AirlinerBelly",
+            in_units(belly_sheet()),
+            Material::SmoothPlastic,
+            BELLY,
+        ),
+    );
     // The cargo doors, low on the right.
     for d in [8.4, 23.8] {
         seams.extend(outline(1.0, z(d), z(d + 1.8), BODY_Y - 1.75, BODY_Y - 0.5));

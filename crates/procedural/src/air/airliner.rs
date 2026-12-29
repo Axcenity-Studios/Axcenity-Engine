@@ -1,8 +1,8 @@
 //! The airliner's shape: a twin jet with one aisle, the kind most
 //! short and medium flights use, at its real size (38 m long, 35.8 m
 //! across its wings, 11.8 m to its fin's tip). A round fuselage a little
-//! taller than wide, its nose sloping down at the windscreen to a small,
-//! low tip, its tail swept up to
+//! taller than wide, its nose a full dome under a steep windscreen, its
+//! tail swept up to
 //! a small cone; low wings swept 27° with a straight trailing edge by the
 //! body and a little dihedral, a belly fairing under them; two engines
 //! hung ahead of the wings on pylons; a swept fin and tailplane; a nose
@@ -23,7 +23,9 @@ pub const AIRLINER_LENGTH: f64 = 38.0;
 pub const AIRLINER_SPAN: f64 = 35.8;
 pub const AIRLINER_HEIGHT: f64 = 11.8;
 
-pub(super) const WHITE: Color3 = Color3::new(0.9, 0.9, 0.9);
+pub(super) const WHITE: Color3 = Color3::new(0.96, 0.96, 0.97);
+/// The belly's light grey, under the white.
+pub(super) const BELLY: Color3 = Color3::new(0.76, 0.77, 0.79);
 pub(super) const GREY: Color3 = Color3::new(0.62, 0.63, 0.65);
 pub(super) const TYRE: Color3 = Color3::new(0.05, 0.05, 0.05);
 pub(super) const DARK: Color3 = Color3::new(0.07, 0.08, 0.09);
@@ -41,40 +43,53 @@ pub(super) const HALF_TALL: f64 = 2.05;
 pub(super) const NOSE_ENDS: f64 = NOSE + 5.8;
 pub(super) const TAIL_STARTS: f64 = 4.5;
 /// The nose's top, chin and half width (over and under BODY_Y) by the
-/// distance back from its tip, metres. The top's straight stretch from
-/// 2.3 m to 3.9 m back is the windscreen's slope.
+/// distance back from its tip, metres, traced from a side photo of the
+/// type: a full, short dome from the tip (0.54 m under the middle) up to
+/// the windscreen, the windscreen a steep stretch (about 45°) from 1.45 m
+/// to 2.1 m back, then the top rounding into the roof.
 pub(super) const NOSE_TOP: &[(f64, f64)] = &[
-    (0.0, -0.95),
-    (0.2, -0.68),
-    (0.5, -0.38),
-    (1.0, 0.05),
-    (1.6, 0.52),
-    (2.3, 1.03),
-    (2.7, 1.2425),
-    (3.1, 1.455),
-    (3.5, 1.6675),
-    (3.9, 1.88),
-    (4.6, 2.03),
+    (0.0, -0.54),
+    (0.04, -0.44),
+    (0.13, -0.29),
+    (0.22, -0.18),
+    (0.41, -0.01),
+    (0.6, 0.12),
+    (0.97, 0.32),
+    (1.16, 0.4),
+    (1.44, 0.57),
+    (1.72, 0.85),
+    (2.09, 1.2),
+    (2.56, 1.47),
+    (3.03, 1.66),
+    (3.5, 1.79),
+    (3.96, 1.88),
+    (4.52, 1.96),
     (5.8, HALF_TALL),
 ];
 pub(super) const NOSE_CHIN: &[(f64, f64)] = &[
-    (0.0, -0.95),
-    (0.2, -1.2),
-    (0.5, -1.45),
-    (1.0, -1.7),
-    (1.8, -1.9),
-    (3.0, -2.04),
-    (4.0, -HALF_TALL),
+    (0.0, -0.54),
+    (0.04, -0.66),
+    (0.22, -1.05),
+    (0.69, -1.32),
+    (1.16, -1.5),
+    (1.63, -1.64),
+    (2.09, -1.73),
+    (2.56, -1.79),
+    (3.03, -1.86),
+    (3.5, -1.9),
+    (4.43, -1.96),
+    (5.36, -2.0),
     (5.8, -HALF_TALL),
 ];
 pub(super) const NOSE_WIDE: &[(f64, f64)] = &[
     (0.0, 0.0),
-    (0.2, 0.38),
-    (0.5, 0.66),
-    (1.0, 1.0),
-    (1.8, 1.42),
-    (3.0, 1.85),
-    (4.2, 1.96),
+    (0.04, 0.3),
+    (0.22, 0.52),
+    (0.6, 0.8),
+    (1.16, 1.1),
+    (2.09, 1.55),
+    (3.03, 1.82),
+    (4.0, 1.93),
     (5.0, HALF_WIDE),
     (5.8, HALF_WIDE),
 ];
@@ -178,11 +193,7 @@ fn smooth(t: f64) -> f64 {
 pub(crate) fn fuselage_at(z: f64) -> (f64, f64, f64) {
     let (top, bottom) = (BODY_Y + HALF_TALL, BODY_Y - HALF_TALL);
     if z <= NOSE_ENDS {
-        // Read off the photos' side views, by the distance back from the
-        // tip: the top runs flat to the cockpit, comes down a straight
-        // slope (about 28°) where the windscreen sits, then curves down
-        // more steeply to a small tip about a quarter of the way up; the
-        // chin stays nearly flat.
+        // Traced from a side photo, by the distance back from the tip.
         let d = z - NOSE;
         let (top, bottom, wide) = (
             through(NOSE_TOP, d),
@@ -455,7 +466,7 @@ pub fn airliner() -> Fixture {
         )
     };
     add("Airliner", fuselage(), WHITE);
-    add("Airliner", belly(), WHITE);
+    add("AirlinerBelly", belly(), BELLY);
     add("Airliner", fin(), WHITE);
     for side in [-1.0, 1.0] {
         add("AirlinerWings", wing(side), WING_GREY);

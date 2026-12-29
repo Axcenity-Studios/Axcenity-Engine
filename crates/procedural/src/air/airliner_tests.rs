@@ -53,6 +53,7 @@ const OPEN: &[&str] = &[
     "AirlinerSeams",
     "AirlinerEngineLips",
     "AirlinerNacelles",
+    "AirlinerBelly",
 ];
 
 #[test]
@@ -82,24 +83,38 @@ fn every_part_faces_out() {
 }
 
 #[test]
-fn the_nose_slopes_down_at_the_windscreen_to_a_small_low_tip() {
+fn the_nose_is_a_full_dome_under_a_steep_windscreen() {
+    // Traced from a side photo: the windscreen is the steep stretch, about
+    // 45°, the dome below it and the roof above it gentler.
     let top = |d: f64| fuselage_at(NOSE + d).0;
     let slope = |a: f64, b: f64| (top(b) - top(a)) / (b - a);
-    // A straight slope where the windscreen sits, 20° to 35°...
-    let (front, back) = (slope(2.5, 3.0), slope(3.2, 3.7));
-    for s in [front, back] {
-        assert!(
-            s > 20f64.to_radians().tan() && s < 35f64.to_radians().tan(),
-            "{s}"
-        );
-    }
-    assert!((front - back).abs() < 0.15 * front, "{front} {back}");
-    // ...steeper below it, curving down to the tip...
-    assert!(slope(0.5, 1.5) > 1.15 * front);
-    // ...which is low: under a third of the way up the body.
+    let windscreen = slope(1.5, 2.0);
+    assert!(
+        windscreen > 38f64.to_radians().tan() && windscreen < 52f64.to_radians().tan(),
+        "{windscreen}"
+    );
+    assert!(slope(0.6, 1.2) < 0.7 * windscreen, "{}", slope(0.6, 1.2));
+    assert!(slope(2.6, 3.5) < 0.6 * windscreen, "{}", slope(2.6, 3.5));
+    // Its tip a little under the body's middle.
     let (tip, _, _) = fuselage_at(NOSE);
-    let (roof, belly, _) = fuselage_at(0.0);
-    assert!((tip - belly) / (roof - belly) < 1.0 / 3.0, "{tip}");
+    assert!(tip < BODY_Y - 0.3 && tip > BODY_Y - 0.8, "{tip}");
+}
+
+#[test]
+fn the_cockpit_windows_are_one_low_level_band() {
+    // Every pane's lowest corner is within 10 cm of 0.5 m over the middle,
+    // its highest within 10 cm of 1 m, on both sides.
+    for side in [-1.0, 1.0] {
+        for pane in super::airliner_skin::cockpit(side) {
+            let ys: Vec<f64> = pane.positions.iter().map(|p| f64::from(p[1])).collect();
+            let low = ys.iter().copied().fold(f64::MAX, f64::min) - BODY_Y;
+            let high = ys.iter().copied().fold(f64::MIN, f64::max) - BODY_Y;
+            assert!(
+                (low - 0.5).abs() < 0.1 && (high - 1.0).abs() < 0.1,
+                "{low} {high}"
+            );
+        }
+    }
 }
 
 #[test]
