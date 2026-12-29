@@ -46,7 +46,7 @@ pub use lod::simplify_triangles;
 pub use lod_report::{LevelReport, LodReport, LodWarning, PrimitiveReport};
 pub use look_report::{LookReport, MaterialLook, srgb_to_linear};
 pub use maps::{MapSlot, TextureRole, texture_pack_name, texture_roles};
-pub use morph::{MorphTarget, PrimitiveMorph, apply as apply_morphs};
+pub use morph::{MorphTarget, PrimitiveMorph, apply as apply_morphs, drawn_normals as drawn_morph_normals};
 pub use objects::{ModelObject, Pick};
 pub use rig::{
     Blend, Bone, BoneTransform, Joint, Keys, Pose, Posed, PosedBone, PosedPrimitive, Rig, Take,
@@ -182,6 +182,14 @@ pub struct Model {
 pub const RUNTIME_COPIES_MOST: usize = 32_768;
 
 impl Model {
+    /// What fitting into the 1×1×1 cube multiplied its normals by before
+    /// making them unit length again: its size, 1 on a flat axis (drawing
+    /// turns them back by its inverse; [`drawn_morph_normals`]).
+    pub fn normal_scale(&self) -> Vec3 {
+        let size = Vec3::from(self.size);
+        Vec3::select(size.cmpgt(Vec3::splat(FLAT)), size, Vec3::ONE)
+    }
+
     /// Whether it's a plant with leaves ([`ModelMaterial::is_leaf`]): a
     /// tree's or a bush's crown, which rain and snow fall partly through.
     pub fn has_leaves(&self) -> bool {
