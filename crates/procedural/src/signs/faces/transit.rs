@@ -1,6 +1,6 @@
 //! The faces of a transit line's signs (`transit::signs`): its badge, the
-//! pylon that names a station and the lines calling there, and the
-//! platform's arrival board.
+//! pylon that names a station and the lines calling there, the
+//! platform's arrival board, a bus's headsigns and a bus stop's flag.
 //!
 //! The look is Axcenity's own: a coloured disc with the line's letter, a
 //! charcoal pylon topped by a train-front pictogram on a white tile, and
@@ -284,6 +284,228 @@ pub(crate) fn arrival_board(rows: &[BoardRow]) -> Arc<Face> {
     })
 }
 
+/// A bus's front, the pictogram on a bus stop's flag, `size` inches tall
+/// round `middle`: its body with a deep windscreen, the destination sign
+/// over it, lamps and wheels.
+fn bus_front(c: &mut super::Canvas, middle: Vec2, size: f32, ink: Rgb, ground: Rgb) {
+    let w = size * 0.72;
+    let body = rounded(
+        &rect(
+            middle + Vec2::new(-w / 2.0, -size * 0.34),
+            middle + Vec2::new(w / 2.0, size * 0.5),
+        ),
+        size * 0.1,
+    );
+    c.fill(&[body], &[], ink);
+    // Its destination sign, then the windscreen under it.
+    let sign = rect(
+        middle + Vec2::new(-w * 0.38, size * 0.36),
+        middle + Vec2::new(w * 0.38, size * 0.44),
+    );
+    c.fill(&[sign], &[], ground);
+    let screen = rounded(
+        &rect(
+            middle + Vec2::new(-w * 0.42, -size * 0.02),
+            middle + Vec2::new(w * 0.42, size * 0.31),
+        ),
+        size * 0.04,
+    );
+    c.fill(&[screen], &[], ground);
+    for x in [-w * 0.32, w * 0.32] {
+        c.fill(
+            &[circle(middle + Vec2::new(x, -size * 0.18), size * 0.055)],
+            &[],
+            ground,
+        );
+        // A wheel under each corner.
+        let wheel = rounded(
+            &rect(
+                middle + Vec2::new(x - size * 0.07, -size * 0.5),
+                middle + Vec2::new(x + size * 0.07, -size * 0.3),
+            ),
+            size * 0.03,
+        );
+        c.fill(&[wheel], &[], ink);
+    }
+}
+
+/// Inches across a bus stop's flag.
+pub(crate) const BUS_FLAG: Vec2 = Vec2::new(18.0, 30.0);
+/// The most lines a bus stop's flag lists.
+pub(crate) const BUS_FLAG_LINES: usize = 4;
+
+/// A bus stop's flag, 18 by 30 in, two-faced: a charcoal head with the
+/// bus pictogram on a white tile and BUS STOP, then on white the stop's
+/// `name` and each line calling there, its badge on a tile of its colour
+/// and its name.
+pub(crate) fn bus_stop_flag(name: &str, badges: &[Badge]) -> Arc<Face> {
+    let name = name.trim().to_owned();
+    let badges = badges.to_vec();
+    let key = badges.iter().map(Badge::key).collect::<Vec<_>>().join(",");
+    kept(format!("bus stop flag|{name}|{key}"), move || {
+        let size = BUS_FLAG;
+        let (top, left) = (size.y / 2.0, -size.x / 2.0);
+        let mut c = canvas(size, WHITE);
+        // The head: a third of the flag.
+        let head = 10.5;
+        c.fill(
+            &[rect(Vec2::new(left, top - head), Vec2::new(-left, top))],
+            &[],
+            CHARCOAL,
+        );
+        let tile = 6.4;
+        let tile_middle = Vec2::new(0.0, top - 1.0 - tile / 2.0);
+        c.fill(
+            &[rounded(
+                &rect(
+                    tile_middle - Vec2::splat(tile / 2.0),
+                    tile_middle + Vec2::splat(tile / 2.0),
+                ),
+                1.0,
+            )],
+            &[],
+            WHITE,
+        );
+        bus_front(&mut c, tile_middle, tile * 0.74, CHARCOAL, WHITE);
+        let cap = 2.0;
+        c.text(
+            "BUS STOP",
+            Vec2::new(0.0, top - head + 0.9),
+            cap,
+            size.x - 2.0,
+            WHITE,
+        );
+        // The stop's name, up to two lines.
+        let cap = 1.9;
+        let widest = size.x - 2.4;
+        let mut foot = top - head - 1.4 - cap;
+        for line in wrap(&name, cap, widest, 2) {
+            c.text(&line, Vec2::new(0.0, foot), cap, widest, CHARCOAL);
+            foot -= cap * 1.45;
+        }
+        c.fill(
+            &[rect(
+                Vec2::new(left + 1.2, foot + cap * 0.55 - 0.12),
+                Vec2::new(-left - 1.2, foot + cap * 0.55 + 0.12),
+            )],
+            &[],
+            [0.62, 0.62, 0.64],
+        );
+        // Each line: its badge on a tile, its name beside it.
+        let tall = 2.6;
+        let pitch = tall + 0.9;
+        let name_cap = 1.4;
+        for (row, badge) in badges.iter().take(BUS_FLAG_LINES).enumerate() {
+            let y = foot - 0.2 - tall / 2.0 - row as f32 * pitch;
+            let letters: String = badge.letters.trim().chars().take(3).collect();
+            let wide = tall
+                * if letters.chars().count() > 1 {
+                    1.5
+                } else {
+                    1.0
+                };
+            let x0 = left + 1.2;
+            c.fill(
+                &[rounded(
+                    &rect(
+                        Vec2::new(x0, y - tall / 2.0),
+                        Vec2::new(x0 + wide, y + tall / 2.0),
+                    ),
+                    0.4,
+                )],
+                &[],
+                badge.color,
+            );
+            let cap = tall * 0.62;
+            c.text(
+                &letters,
+                Vec2::new(x0 + wide / 2.0, y - cap / 2.0),
+                cap,
+                wide * 0.9,
+                ink_on(badge.color),
+            );
+            let from = x0 + wide + 0.8;
+            let widest = -left - 1.0 - from;
+            let shown = text_width(&badge.name, name_cap).min(widest);
+            c.text(
+                &badge.name,
+                Vec2::new(from + shown / 2.0, y - name_cap / 2.0),
+                name_cap,
+                widest,
+                CHARCOAL,
+            );
+        }
+        let mut drawn = Drawn::new(rect_of(size), size, c, Vec::new());
+        drawn.two_faced = true;
+        drawn
+    })
+}
+
+/// A bus's headsign, `size` inches: amber words on black, lit, with the
+/// line's badge on a tile of its colour at the left; with no `words`
+/// (the back sign) only the badge, larger, in amber.
+pub(crate) fn headsign(badge: &Badge, words: &str, size: Vec2) -> Arc<Face> {
+    let key = format!(
+        "headsign|{}|{words}|{:.1}x{:.1}",
+        badge.key(),
+        size.x,
+        size.y
+    );
+    let (badge, words) = (badge.clone(), words.to_owned());
+    kept(key, move || {
+        let mut c = canvas(size, SCREEN);
+        let pad = size.y * 0.12;
+        let tall = size.y - 2.0 * pad;
+        let letters: String = badge.letters.trim().chars().take(3).collect();
+        if words.trim().is_empty() {
+            let cap = tall * 0.8;
+            c.text(
+                &letters,
+                Vec2::new(0.0, -cap / 2.0),
+                cap,
+                size.x - 2.0 * pad,
+                AMBER,
+            );
+        } else {
+            let left = -size.x / 2.0 + pad;
+            let wide = tall
+                * if letters.chars().count() > 1 {
+                    1.6
+                } else {
+                    1.0
+                };
+            let tile = rounded(
+                &rect(
+                    Vec2::new(left, -tall / 2.0),
+                    Vec2::new(left + wide, tall / 2.0),
+                ),
+                tall * 0.12,
+            );
+            c.fill(&[tile], &[], badge.color);
+            let cap = tall * 0.7;
+            c.text(
+                &letters,
+                Vec2::new(left + wide / 2.0, -cap / 2.0),
+                cap,
+                wide * 0.9,
+                ink_on(badge.color),
+            );
+            let from = left + wide + pad * 1.5;
+            let widest = size.x / 2.0 - pad - from;
+            let cap = tall * 0.62;
+            let shown = text_width(&words, cap).min(widest);
+            c.text(
+                &words,
+                Vec2::new(from + shown / 2.0, -cap / 2.0),
+                cap,
+                widest,
+                AMBER,
+            );
+        }
+        Drawn::new(rect_of(size), size, c, Vec::new())
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -332,6 +554,15 @@ mod tests {
         let long = wrap("Harbor Point and Old Mill Street", 3.4, 25.0, 3);
         assert!(long.len() > 1 && long.len() <= 3, "{long:?}");
         assert_eq!(long.join(" "), "Harbor Point and Old Mill Street");
+    }
+
+    #[test]
+    fn a_bus_stop_flag_is_kept_by_its_stop_and_lines() {
+        let a = bus_stop_flag("Mill Lane", &[copper()]);
+        assert!(Arc::ptr_eq(&a, &bus_stop_flag("Mill Lane", &[copper()])));
+        assert!(!Arc::ptr_eq(&a, &bus_stop_flag("Quarry Road", &[copper()])));
+        assert_eq!(a.size, BUS_FLAG);
+        assert!(a.two_faced);
     }
 
     #[test]
