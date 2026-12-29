@@ -173,6 +173,10 @@ impl EditorApp {
         let tidy = |value: f32| (self.snap.units(value) * 1000.0).round() / 1000.0 + 0.0;
         Vector3::new(tidy(focus.x), tidy(focus.y), tidy(focus.z))
     }
+    /// About how tall a new character stands, in units (1.8 m), so the
+    /// camera can check its head shows too.
+    const CHARACTER_HEIGHT: f32 = 5.2;
+
     /// Where a new character stands: the camera's focus, moved onto the
     /// nearest open ground beside it when the view is centred on a part
     /// (`spawning::open_ground_near`), so it doesn't land on a block.
@@ -393,6 +397,9 @@ impl EditorApp {
                 format!("Insert {name}"),
             ) {
                 self.select_from_viewport(Some(character));
+                // Moved to open ground out of sight: bring it into view.
+                let feet = axcenity_render::glam::Vec3::new(position.x, position.y, position.z);
+                self.viewport.keep_in_view(feet, Self::CHARACTER_HEIGHT);
             }
             return;
         }
