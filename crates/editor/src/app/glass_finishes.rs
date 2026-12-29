@@ -19,8 +19,9 @@ const COPIES: f32 = 4.0;
 /// Clear glass's opacity (the built-in Glass material's), before a
 /// part's Transparency.
 const CLEAR_OPACITY: f32 = 0.3;
-/// How much of the light behind it coloured glass lets through.
-const STAINED_TRANSLUCENCY: f32 = 0.85;
+/// How much of the light behind it coloured glass lets through: as glass
+/// (`MaterialFile::glass`), all its colour is that light.
+const STAINED_TRANSLUCENCY: f32 = 1.0;
 
 /// The glass as a built-in material, and its material file, when `file`
 /// is the project path of either.
@@ -49,6 +50,7 @@ pub(crate) fn built_in(file: &str) -> Option<(BuiltInMaterial, MaterialFile)> {
             tiling: Some([COPIES, COPIES]),
             opacity: Some(if stained { 1.0 } else { CLEAR_OPACITY }),
             translucency: stained.then_some(STAINED_TRANSLUCENCY),
+            glass: stained.then_some(true),
             ..material.file()
         };
         (material, file)
@@ -69,6 +71,10 @@ mod tests {
         assert_eq!(clear_file.opacity, Some(CLEAR_OPACITY));
         assert_eq!(clear_file.translucency, None);
         assert_eq!(stained_file.translucency, Some(STAINED_TRANSLUCENCY));
+        // Lit as glass, not cloth: dark and glossy from outside by day,
+        // glowing from inside.
+        assert_eq!(stained_file.glass, Some(true));
+        assert_eq!(clear_file.glass, None);
         // One set of maps for both, repeated to the ripples' size.
         assert_eq!(clear.paths()[..3], stained.paths()[..3]);
         assert_eq!(stained_file.tiling, Some([COPIES; 2]));

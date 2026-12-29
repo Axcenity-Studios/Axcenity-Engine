@@ -1658,7 +1658,7 @@ fn lit_pixel(
     } else if maps.shading.y > 0.0 && (in.hangs > 0.5 || maps.shading.w > 1.5)
         && maps.shading.z < 0.5 {
         color = lit_thin_cloth(in, shaded, geometric, metalness, roughness, occlusion, dielectric,
-            solid, maps.shading.y);
+            solid, maps.shading.y, maps.shading.w > 2.5);
     } else if maps.shading.y > 0.0 {
         // A crown of leaf cards isn't a solid ball: light comes through its
         // leaves and its holes, and `lit_leaf` shades its inside and its foot
@@ -1741,6 +1741,10 @@ const LEAF_MIRROR_SHADE: f32 = 0.9;
 
 // How much of what a translucent surface passes on it no longer reflects.
 const LEAF_REFLECTION_LOSS: f32 = 0.6;
+// How much of its colour thin glass's face keeps of the light falling on
+// it (`lit_thin_cloth`): stained glass is almost all colour passed
+// through, little scattered back.
+const THIN_GLASS_DIFFUSE: f32 = 0.06;
 
 // How much of screen-space ambient occlusion's darkening a leaf takes (an
 // exponent on it). The prepass sees a crown as a heap of solid cards, so
@@ -2108,14 +2112,30 @@ fn lit_thin_cloth(
     dielectric: vec3<f32>,
     solid: bool,
     amount: f32,
+    glass: bool,
 ) -> vec3<f32> {
     // PHONE INSTEAD: return vec3<f32>(0.0);
     let weather = weathered(in.world_position, geometric, shaded.normal, shaded.base_color,
         metalness, roughness);
+    let through = amount * (1.0 - weather.snow);
+    if glass {
+        // Glass: its colour is what comes through. Its face keeps almost
+        // none of the light falling on it (only its gloss, the sky's
+        // reflection), so from the bright side it's dark and from the dim
+        // side it glows; what passes isn't held back by a reflection it
+        // hardly has.
+        let faced = weather.base_color * THIN_GLASS_DIFFUSE;
+        let reflected_light = shade_surface(in.world_position, geometric, weather.normal,
+            in.clip_position.xy, faced, weather.metalness, weather.roughness, occlusion,
+            dielectric, solid, false);
+        return reflected_light
+            + through_thin(in.world_position, geometric, shaded.normal, -shaded.normal,
+                in.clip_position.xy, weather.base_color, vec3<f32>(1.0), occlusion, 1.0,
+                through, vec4<f32>(0.0));
+    }
     let reflected_light = shade_surface(in.world_position, geometric, weather.normal,
         in.clip_position.xy, weather.base_color, weather.metalness, weather.roughness,
         occlusion, dielectric, solid, false);
-    let through = amount * (1.0 - weather.snow);
     return reflected_light * (1.0 - LEAF_REFLECTION_LOSS * through)
         + through_thin(in.world_position, geometric, shaded.normal, -shaded.normal,
             in.clip_position.xy, weather.base_color, vec3<f32>(1.0), occlusion, 1.0, through,

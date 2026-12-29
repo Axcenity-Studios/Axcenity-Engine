@@ -190,11 +190,11 @@ impl Tint {
             Tint::Pale => Color3::new(0.86, 0.9, 0.84),
             Tint::Amber => Color3::new(0.93, 0.58, 0.16),
             Tint::Ruby => Color3::new(0.62, 0.07, 0.12),
-            Tint::Blue => Color3::new(0.1, 0.24, 0.62),
+            Tint::Blue => Color3::new(0.14, 0.34, 0.86),
             Tint::Gold => Color3::new(0.98, 0.76, 0.22),
-            Tint::Straw => Color3::new(0.95, 0.88, 0.58),
-            Tint::Rose => Color3::new(0.86, 0.45, 0.5),
-            Tint::Sky => Color3::new(0.42, 0.62, 0.88),
+            Tint::Straw => Color3::new(0.97, 0.84, 0.42),
+            Tint::Rose => Color3::new(0.82, 0.24, 0.34),
+            Tint::Sky => Color3::new(0.3, 0.56, 0.92),
         }
     }
 }
@@ -788,8 +788,9 @@ fn pane_look(grille: Grille, tint: Tint, shade: usize, glass: &Look) -> Look {
     }
 }
 
-/// How see-through coloured cathedral glass is.
-const STAINED_TRANSPARENCY: f32 = 0.3;
+/// How see-through coloured cathedral glass is: a little, so the view
+/// through it (untinted) doesn't wash out the colour the light brings.
+const STAINED_TRANSPARENCY: f32 = 0.12;
 
 /// The material file a leaded light's clear glass is drawn in: rolled
 /// glass, gently rippled and a touch uneven (`assets/finishes/cathedral_glass_*`
