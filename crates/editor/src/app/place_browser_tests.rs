@@ -405,6 +405,14 @@ fn the_building_tiles_come_first_by_section_each_once() {
     assert_eq!(section_of(PlanTool::Fence), Some("Railings and fences"));
     assert_eq!(section_of(PlanTool::Fixture), Some("Wall fixtures"));
     assert_eq!(section_of(PlanTool::Wall), None);
+    // Door on the Floor Plan panel's pill opens the panel on Doors; Wall
+    // leaves it as it was.
+    let mut app = EditorApp::new(None);
+    app.show_pieces_for(PlanTool::Wall);
+    assert!(!app.layout.is_open(Pane::Place));
+    app.show_pieces_for(PlanTool::Door);
+    assert!(app.layout.is_open(Pane::Place));
+    assert_eq!(app.place.shelf, Shelf::Section("Doors"));
     let mut ids: Vec<&str> = tiles().iter().map(|t| t.id).collect();
     ids.sort();
     ids.dedup();

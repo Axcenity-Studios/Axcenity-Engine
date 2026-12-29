@@ -173,7 +173,6 @@ pub(in crate::app) fn tiles() -> &'static [Tile] {
 /// elsewhere (the floor plan's tool row) to open the Place panel on:
 /// `open_place(section_of(tool).map(Shelf::Section))`. `None` for a drawing
 /// tool (Select, Wall, Room, Draw Roof).
-#[cfg_attr(not(test), allow(dead_code))]
 pub(in crate::app) fn section_of(tool: PlanTool) -> Option<&'static str> {
     tiles()
         .iter()
