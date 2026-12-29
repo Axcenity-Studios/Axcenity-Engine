@@ -1,24 +1,25 @@
 {
   "format_version": 1,
   "name": "default",
-  "jaw_share": 0.4,
+  "jaw_share": 0.6,
   "visemes": {
     "AI": {
-      "Lower_Lip_Lower": 0.2,
+      "Chin_Raise": 0.7,
       "Mouth_Open": 0.75,
-      "Mouth_Wide": 0.25
+      "Mouth_Wide": 0.1,
+      "Upper_Lip_Raise": 0.6
     },
     "E": {
-      "Lip_Corner_Pull_Left": 0.2,
-      "Lip_Corner_Pull_Right": 0.2,
+      "Lip_Corner_Pull_Left": 0.1,
+      "Lip_Corner_Pull_Right": 0.1,
       "Mouth_Open": 0.45,
-      "Mouth_Wide": 0.6
+      "Mouth_Wide": 0.4
     },
     "FV": {
-      "Chin_Raise": 0.3,
-      "Mouth_Open": 0.06,
-      "Mouth_Press": 0.2,
-      "Upper_Lip_Raise": 0.25
+      "Chin_Raise": 0.75,
+      "Mouth_Open": 0.03,
+      "Mouth_Press": 0.3,
+      "Upper_Lip_Raise": 0.12
     },
     "KG": {
       "Mouth_Open": 0.4,
@@ -29,8 +30,7 @@
       "Tongue_Up": 0.7
     },
     "MBP": {
-      "Mouth_Press": 0.45,
-      "Mouth_Pucker": 0.1
+      "Mouth_Press": 1.0
     },
     "O": {
       "Mouth_Narrow": 0.5,
@@ -48,14 +48,19 @@
       "Tongue_Out": 0.7
     },
     "U": {
-      "Mouth_Narrow": 0.9,
-      "Mouth_Open": 0.08,
-      "Mouth_Pucker": 0.9
+      "Lower_Lip_Lower": 0.12,
+      "Mouth_Narrow": 1.0,
+      "Mouth_Open": 0.22,
+      "Mouth_Press": 0.28,
+      "Mouth_Pucker": 0.65,
+      "Upper_Lip_Raise": 0.08
     },
     "WQ": {
-      "Mouth_Narrow": 0.95,
-      "Mouth_Open": 0.05,
-      "Mouth_Pucker": 0.95
+      "Lower_Lip_Lower": 0.08,
+      "Mouth_Narrow": 1.0,
+      "Mouth_Open": 0.12,
+      "Mouth_Press": 0.35,
+      "Mouth_Pucker": 0.75
     }
   }
 }

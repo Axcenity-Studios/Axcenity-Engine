@@ -822,7 +822,7 @@ fn a_lip_sync_keeps_time_with_its_sound_and_fades_out_when_it_stops() {
     let (open, jaw) = step(&mut world, 0.5);
     assert_eq!(time(&world), Some(0.0));
     assert!(
-        (open - 0.45).abs() < 1e-5 && (jaw - 0.3).abs() < 1e-5,
+        (open - 0.3).abs() < 1e-5 && (jaw - 0.45).abs() < 1e-5,
         "{open} {jaw}"
     );
     world
