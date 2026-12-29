@@ -682,6 +682,18 @@ mod tests {
         };
         assert!(stripes(terrain).is_some());
         assert_eq!(stripes(terrain), stripes(shader));
+        // Far off, a lawn's blades take the colour `lawn_far` gives its
+        // ground.
+        let blades = include_str!("../grass.wgsl");
+        for (name, value) in [
+            ("GRASS_LAWN_FAR_TIP", FAR_TIP),
+            ("GRASS_LAWN_GROUND_SHADE", LAWN_SHADE),
+        ] {
+            assert!(
+                blades.contains(&format!("const {name}: f32 = {value:?};")),
+                "{name} in grass.wgsl"
+            );
+        }
         // The lawn rides in the last channel only while it's free.
         let ground = |key| GrassGround {
             key,

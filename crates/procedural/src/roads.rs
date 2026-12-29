@@ -53,6 +53,17 @@ use crate::{NEXT_MODEL, Outcome, add_instance, add_result, vector3};
 
 /// Units every piece reaches below the road's line.
 pub(crate) const BURY: f64 = 0.8;
+/// A surface with neither curbs nor sidewalks (a concrete path, a country
+/// road) has a `Bank` of soil each side sloping down and out from its
+/// edge, this many units across and down (about 14 by 8 cm), into the
+/// ground beside it, as soil banks up against a real slab's edge. Its
+/// straight-down side showed as a dark navy band wherever the ground stood
+/// a little lower: facing away from the sun it's lit by the sky alone, as
+/// a bank as steep as 45° nearly was too. The banks are only seen, not
+/// walked on, so grass grows up through them to the edge (it doesn't grow
+/// under a colliding piece's box: sloping the surface itself left a bare
+/// strip beside a lawn).
+pub(crate) const EDGE_BANK: (f64, f64) = (0.4, 0.24);
 /// Units between the points the road's line is swept through.
 pub(crate) const SPACING: f32 = 1.0;
 /// Units across a painted line (about 12 cm), and how far it stands
@@ -175,6 +186,18 @@ pub(crate) fn outlines(path: &PathSettings) -> Vec<(&'static str, Vec<DVec2>, bo
             surface.splice(3..3, across);
         }
         out.push(("Surface", surface, false));
+        if banked(path) {
+            let (wide, down) = EDGE_BANK;
+            let bank = vec![
+                DVec2::new(edge, -BURY),
+                DVec2::new(edge + wide, -BURY),
+                DVec2::new(edge + wide, under - down),
+                DVec2::new(edge, under),
+            ];
+            for flip in [false, true] {
+                out.push(("Bank", bank.clone(), flip));
+            }
+        }
     }
     let curb_top = top + f64::from(path.curb_height);
     if path.curbs {
@@ -306,6 +329,17 @@ pub(crate) fn lane_middles(path: &PathSettings) -> (Vec<f32>, f32) {
         })
         .collect();
     (middles, wide as f32)
+}
+
+/// Whether `path`'s surface slopes into the ground at its edges
+/// ([`EDGE_BANK`]): paved, with no curbs or sidewalks beside it.
+fn banked(path: &PathSettings) -> bool {
+    !path.curbs
+        && path.sidewalk <= 0.0
+        && matches!(
+            path.surface,
+            Surface::Asphalt | Surface::Concrete | Surface::Cobblestone
+        )
 }
 
 fn rectangle(left: f64, right: f64, bottom: f64, top: f64) -> Vec<DVec2> {
@@ -485,7 +519,7 @@ fn solid_piece(path: &PathSettings, name: &'static str) -> Piece {
             };
             (material, color, variant)
         }
-        ("VergeSoil", _) => (Material::Sand, streetscape::SOIL, String::new()),
+        ("VergeSoil" | "Bank", _) => (Material::Sand, streetscape::SOIL, String::new()),
         ("Sidewalks", _) => (
             Material::Concrete,
             SIDEWALK,
@@ -499,9 +533,13 @@ fn solid_piece(path: &PathSettings, name: &'static str) -> Piece {
         material,
         color,
         variant,
-        // Soil is only seen: the ground under it is walked on.
-        collides: name != "VergeSoil",
-        shadow: !matches!(name, "Surface" | "Corners" | "CrossingFill" | "VergeSoil"),
+        // Soil and banks are only seen: the ground under them is walked
+        // on (and grass grows up through a bank).
+        collides: !matches!(name, "VergeSoil" | "Bank"),
+        shadow: !matches!(
+            name,
+            "Surface" | "Bank" | "Corners" | "CrossingFill" | "VergeSoil"
+        ),
         retroreflection: 0.0,
     }
 }
@@ -723,7 +761,7 @@ fn pieces(
     };
     let mut pieces: Vec<Piece> = Vec::new();
     for (name, outline, flip) in outlines(path) {
-        if name == "Surface" {
+        if name == "Surface" || name == "Bank" {
             let surface_runs = if closed {
                 vec![line.to_vec()]
             } else {

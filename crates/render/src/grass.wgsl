@@ -435,6 +435,15 @@ const GRASS_BLADES: f32 = 6.0;
 const GRASS_LAWN_WIDTH: f32 = 0.45;
 const GRASS_LAWN_EDGE_LEAN: f32 = 1.0;
 const GRASS_LAWN_UP: f32 = 0.65;
+// From how far (units) to how far a lawn's blades take on the ground's own
+// colour and light, so past about 5 m they melt into it instead of
+// standing as dark dots on it; the ground's colour is their far colour, as
+// `lawn_far` in renderer/terrain_grass.rs makes it (its `FAR_TIP` and
+// `LAWN_SHADE`).
+const GRASS_LAWN_MATCH: vec2<f32> = vec2<f32>(6.0, 14.0);
+const GRASS_LAWN_FAR_TIP: f32 = 0.65;
+const GRASS_LAWN_GROUND_SHADE: f32 = 0.88;
+const GRASS_LAWN_GROUND_ROUGHNESS: f32 = 0.9;
 const GRASS_OPENNESS: f32 = 0.5;
 fn grass_cover_light(depth: f32, cover: f32) -> vec2<f32> {
     let per_unit = 0.5 * GRASS_OPENNESS * grass_field.shape.z * GRASS_BLADES
@@ -656,11 +665,16 @@ fn vs_grass(@builtin(vertex_index) vertex: u32, @builtin(instance_index) instanc
     out.clip_position = frame.view_proj * vec4<f32>(world, 1.0);
     out.world_position = world;
     out.normal = normal;
-    // w: how much of a lawn it grows in, for `fs_grass` (which doesn't
-    // otherwise read the base colour).
-    out.base_color = vec4<f32>(blade.root_color, lawn);
-    // The blade's colour here, from its root's to its tip's.
-    out.emissive = mix(blade.root_color, blade.tip_color, pow(t, 0.8));
+    // The blade's colour here, from its root's to its tip's; a lawn's,
+    // farther off, the ground's (`GRASS_LAWN_MATCH`).
+    let matched = lawn * smoothstep(GRASS_LAWN_MATCH.x, GRASS_LAWN_MATCH.y,
+        distance(tuft.root, grass_field.eye.xyz));
+    let ground = mix(blade.root_color, blade.tip_color, GRASS_LAWN_FAR_TIP)
+        * GRASS_LAWN_GROUND_SHADE;
+    out.emissive = mix(mix(blade.root_color, blade.tip_color, pow(t, 0.8)), ground, matched);
+    // For `fs_grass` (which doesn't otherwise read the base colour): x how
+    // much it's lit as the ground is, w how much of a lawn it grows in.
+    out.base_color = vec4<f32>(matched, 0.0, 0.0, lawn);
     // x: 1 for a far tuft's shape or a thatch, which `fs_grass` lights
     // more cheaply.
     // The thatch is lit as a far tuft is too: deep in the grass's own
@@ -727,8 +741,11 @@ fn fs_grass(in: VertexOut, @builtin(front_facing) front: bool) -> @location(0) v
     // side is seen: short and close, their tops make one surface, and lit
     // by their own upright faces each tuft showed as a dark speck on the
     // lawn's ground.
+    // Farther off they're lit wholly as the ground is: upright, with all of
+    // the sky and sun the ground gets and none through them.
+    let matched = in.base_color.x;
     let geometric = normalize(mix(normalize(in.normal) * facing, vec3<f32>(0.0, 1.0, 0.0),
-        GRASS_LAWN_UP * in.base_color.w));
+        max(GRASS_LAWN_UP * in.base_color.w, matched)));
     var shaded: Surface;
     shaded.base_color = in.emissive;
     shaded.metalness = 0.0;
@@ -750,11 +767,13 @@ fn fs_grass(in: VertexOut, @builtin(front_facing) front: bool) -> @location(0) v
         sky = mix(sky, 1.0, settled);
         sun = mix(sun, 1.0, settled);
     }
+    sky = mix(sky, 1.0, matched);
+    sun = mix(sun, 1.0, matched);
     // A lawn's blades are too small for the screen's ambient occlusion,
     // which darkened each to a speck on the lawn seen from above.
     let occlusion = mix(pow(screen, LEAF_SCREEN_OCCLUSION), 1.0, in.base_color.w) * sky;
     // Dry blades let less light through.
-    let through = grass_field.look.w * (1.0 - 0.6 * in.surface.z);
+    let through = grass_field.look.w * (1.0 - 0.6 * in.surface.z) * (1.0 - matched);
     // Near tufts are `solid`: the screen-space searches a solid surface
     // makes (contact shadows, the bent sky normal, reflections' sky) darken
     // the deep gaps between blades, which roots near grass in the ground.
@@ -763,8 +782,25 @@ fn fs_grass(in: VertexOut, @builtin(front_facing) front: bool) -> @location(0) v
     // were a third of the grass's scene-pass time.
     let solid = in.surface.x < 0.5;
     sun_through_cover = sun;
-    let color = lit_leaf(in, shaded, geometric, 0.0, clamp(in.surface.y, 0.04, 1.0), occlusion,
-        vec3<f32>(0.04), solid, through, false, false, 0.0);
+    var color = vec3<f32>(0.0);
+    if matched < 1.0 {
+        color = lit_leaf(in, shaded, geometric, 0.0, clamp(in.surface.y, 0.04, 1.0), occlusion,
+            vec3<f32>(0.04), solid, through, false, false, 0.0);
+    }
+    if matched > 0.0 {
+        // Lit as a leaf, its tuft's own shape still shaded it (darker round
+        // its foot and on the tuft's far side) and the tufts stood out as
+        // dots; lit as the ground is, plainly facing up, they're the ground.
+        let up = vec3<f32>(0.0, 1.0, 0.0);
+        // As rough as the ground: smoother, the blades caught the sun as
+        // pale glints.
+        let weather = weathered(in.world_position, up, up, in.emissive, 0.0,
+            max(in.surface.y, GRASS_LAWN_GROUND_ROUGHNESS));
+        let plain = shade_surface(in.world_position, up, weather.normal, in.clip_position.xy,
+            weather.base_color, weather.metalness, weather.roughness, occlusion,
+            vec3<f32>(0.04), false, false);
+        color = mix(color, plain, matched);
+    }
     let seen = fogged(frame.fog, frame.camera_position.xyz, in.world_position, color);
     return vec4<f32>(seen, 1.0);
 }
@@ -783,7 +819,7 @@ fn fs_grass_depth() -> @location(0) vec4<f32> {
 fn fs_grass_prepass(in: VertexOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
     let facing = select(-1.0, 1.0, front);
     var normal = prepass_normal(normalize(mix(normalize(in.normal) * facing,
-        vec3<f32>(0.0, 1.0, 0.0), GRASS_LAWN_UP * in.base_color.w)));
+        vec3<f32>(0.0, 1.0, 0.0), max(GRASS_LAWN_UP * in.base_color.w, in.base_color.x))));
     normal.w = PREPASS_LEAF;
     return normal;
 }
