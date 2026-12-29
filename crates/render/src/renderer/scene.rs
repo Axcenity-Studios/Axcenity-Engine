@@ -857,6 +857,9 @@ impl ScenePipeline {
     /// stars, and a creator's sky picture dimmed at night as the colors
     /// are. Keeps the sky's first light band for the probes' bakes.
     fn light_sky(&mut self, frame_uniform: &mut FrameUniform, list: &DrawList, sky: &SkyLook) {
+        let sun_on_ground = glam::Vec3::from_slice(&frame_uniform.sun_radiance[..3])
+            * frame_uniform.sun_direction[1].max(0.0);
+        self.environment.light(&list.clouds, sun_on_ground);
         (frame_uniform.environment, frame_uniform.sky_light) = self.environment.uniform();
         let sky_colors = [
             &mut frame_uniform.sky_top,

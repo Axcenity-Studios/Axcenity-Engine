@@ -1176,8 +1176,9 @@ fn sky_irradiance(n: vec3<f32>) -> vec3<f32> {
     return max(light, vec3<f32>(0.0));
 }
 
-// The sky's light as it arrives under the clouds. The environment maps and
-// the harmonics hold the clear sky (clouds aren't in them), so under an
+// The sky's light as it arrives under the clouds. The environment maps
+// hold the clear sky (clouds aren't in them; the harmonics' diffuse light
+// has them laid over it on the CPU, `Environment::light`), so under an
 // overcast everything was still lit, and every puddle mirrored, a clear
 // blue sky the clouds hid. From broken cloud on (`OVERCAST_FROM`: none at
 // the first cover, all of it from the second) the sky's light turns the
@@ -1209,12 +1210,13 @@ fn under_clouds_tinted(light: vec3<f32>, tint: f32) -> vec3<f32> {
     return mix(light, overcast, share);
 }
 
-// The sky's diffuse light on a surface facing `n`: from the environment
-// maps' harmonics while they're on, otherwise from the gradient, as it
-// arrives under the clouds.
+// The sky's diffuse light on a surface facing `n`, as it arrives under the
+// clouds: from the environment maps' harmonics while they're on (the
+// renderer lays the clouds over those, `Environment::light`), otherwise
+// from the gradient through `under_clouds`.
 fn sky_diffuse(n: vec3<f32>) -> vec3<f32> {
     if frame.environment.x > 0.5 {
-        return under_clouds(sky_irradiance(n)) * falling_fill();
+        return sky_irradiance(n) * falling_fill();
     }
     return under_clouds(environment_diffuse(n)) * falling_fill();
 }
