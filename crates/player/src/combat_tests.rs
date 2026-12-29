@@ -786,12 +786,20 @@ fn without_sounds_of_its_own_a_blow_plays_the_built_in_thud() {
 
 /// Measures (prints) how far each planted foot slides during a jab, a
 /// cross and a hook thrown from 4 units off: the lunge moves the body
-/// while the clip's feet stand still. Run with `--ignored --nocapture`.
+/// while the clip's feet stand still. With the controller's FootPlacement
+/// off, and on (the feet held, and stepping once they'd be carried too
+/// far). Run with `--ignored --nocapture`.
 #[test]
 #[ignore]
 fn measure_feet_sliding_through_the_combo() {
-    for (attack, gap) in [("Jab", 4.0), ("Cross", 4.0), ("Hook", 4.0), ("Jab", 2.6)] {
-        let mut game = Game::new(&format!("slide-{attack}-{gap}"), gap, true);
+    let throws = [("Jab", 4.0), ("Cross", 4.0), ("Hook", 4.0), ("Jab", 2.6)];
+    for (placing, (attack, gap)) in [false, true]
+        .into_iter()
+        .flat_map(|placing| throws.map(|throw| (placing, throw)))
+    {
+        let mut game = Game::new(&format!("slide-{attack}-{gap}-{placing}"), gap, true);
+        // The feet planted as the player plants them (`FootPlacement`).
+        game.animators = Animators::with_ground(axcenity_character::foot_ground);
         game.frames(40);
         let attacker = game.character("Attacker");
         let body = game.world.find_first_child(attacker, "Body").unwrap();
@@ -807,6 +815,22 @@ fn measure_feet_sliding_through_the_combo() {
             })
         };
         let floor = feet(&game)[0].y.min(feet(&game)[1].y);
+        if placing {
+            let controllers: Vec<_> = game
+                .world
+                .descendants_iter(attacker)
+                .filter(|&id| {
+                    game.world
+                        .get(id)
+                        .is_some_and(|i| i.property("FootPlacement").is_some())
+                })
+                .collect();
+            for c in controllers {
+                game.world
+                    .set_property(c, "FootPlacement", Value::Bool(true))
+                    .unwrap();
+            }
+        }
         game.run(&format!("{WATCH}\nattacker:Attack(\"{attack}\")"));
         let start = game.root("Attacker");
         let mut last = feet(&game);
@@ -827,7 +851,7 @@ fn measure_feet_sliding_through_the_combo() {
         let end = game.root("Attacker");
         let (dx, dz) = (end.x - start.x, end.z - start.z);
         println!(
-            "{attack} from {gap} units: body moved {:.2} m; feet slid on the floor L {:.2} m R {:.2} m; lifted L {:.2} R {:.2} m",
+            "FootPlacement {placing}: {attack} from {gap} units: body moved {:.2} m; feet slid on the floor L {:.2} m R {:.2} m; lifted L {:.2} R {:.2} m",
             (dx * dx + dz * dz).sqrt() / upm,
             slid[0],
             slid[1],

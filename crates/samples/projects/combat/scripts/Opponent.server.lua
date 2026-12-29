@@ -59,6 +59,10 @@ local function spawnOpponent()
 	model.Parent = world
 	humanoid:ApplyDescription(RED)
 	controller = model:FindFirstChild("ThirdPersonController")
+	-- Its feet stay planted and step as it moves in to punch, like the
+	-- players' (PlayerSetup's CharacterFootPlacement), instead of
+	-- gliding along the floor.
+	controller.FootPlacement = true
 	opponent = model
 	cooldown = 1.5
 	model:FindFirstChildWhichIsA("Health").Died:Connect(function()
