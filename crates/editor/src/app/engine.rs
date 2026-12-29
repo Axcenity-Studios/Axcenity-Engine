@@ -163,8 +163,10 @@ impl EditorApp {
                  project, its unsaved edits and Play carry over.",
             );
             self.toasts.offer = Some(toast::Offer {
+                action: toast::OfferAction::Relaunch,
                 text: "The engine was rebuilt.".to_owned(),
                 button: "Relaunch".to_owned(),
+                decline: None,
             });
         }
     }
@@ -186,16 +188,23 @@ impl EditorApp {
         })
     }
 
-    /// Acts on the Relaunch offer's buttons.
+    /// Acts on the offer's buttons: Relaunch, or the simple layout.
     pub(super) fn follow_offer(&mut self, click: toast::Clicks) {
         if click.show_console {
             self.layout.open(crate::layout::Pane::Console);
             self.output.reveal_last_error();
         }
-        if click.accepted {
-            self.relaunch();
-        } else if click.dismissed {
-            self.toasts.offer = None;
+        let action = self.toasts.offer.as_ref().map(|offer| offer.action);
+        match action {
+            Some(toast::OfferAction::Relaunch) if click.accepted => self.relaunch(),
+            Some(toast::OfferAction::SimpleLayout) if click.accepted || click.dismissed => {
+                self.answer_simple_layout(click.accepted);
+            }
+            Some(toast::OfferAction::CeilingLamp { light, plan }) if click.accepted => {
+                self.take_ceiling_lamp_offer(light, plan);
+            }
+            _ if click.dismissed => self.toasts.offer = None,
+            _ => {}
         }
     }
 

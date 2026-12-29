@@ -153,7 +153,7 @@ pub fn build_draw_list_posed(
     terrain.water_ground.attach(world, &mut items);
     crate::water_lod::tile_water(camera.position, &mut items);
     terrain.draw_all(world, assets, &camera, &mut items, &mut chunks);
-    let grass = terrain.grass_all(world);
+    let grass = terrain.grass_all(world, assets);
 
     DrawList {
         sky: look.sky,
@@ -164,6 +164,7 @@ pub fn build_draw_list_posed(
         weather_boxes: crate::weather::weather_boxes(world),
         // A host's particles add the rings on water (`Particles::draw`).
         water_ripples: Vec::new(),
+        water_wakes: Vec::new(),
         // And what pushes plants aside (`Particles::draw`).
         plant_touches: Vec::new(),
         season: crate::season::season_of(world),
@@ -1182,6 +1183,10 @@ struct ModelMesh {
     copies: Vec<OnceLock<Arc<dyn MeshSource>>>,
     /// What stands in for it, made the first time it's asked for and kept.
     stand_in: (StandInOf, OnceLock<Arc<dyn MeshSource>>),
+    /// Its shapes' normal changes as drawing adds them
+    /// (`axcenity_assets::drawn_morph_normals`), worked out the first time
+    /// they're asked for and kept.
+    drawn_normals: OnceLock<Vec<Vec<[f32; 3]>>>,
 }
 
 impl ModelMesh {
@@ -1195,6 +1200,7 @@ impl ModelMesh {
                 .map(|_| OnceLock::new())
                 .collect(),
             stand_in: (stand_in, OnceLock::new()),
+            drawn_normals: OnceLock::new(),
         }
     }
 
@@ -1271,12 +1277,21 @@ impl MeshSource for ModelMesh {
         self.primitive().morphs.len()
     }
     fn morph(&self, index: usize) -> Option<axcenity_render::MorphView<'_>> {
-        let morph = self.primitive().morphs.get(index)?;
+        let primitive = self.primitive();
+        let morph = primitive.morphs.get(index)?;
+        let drawn = self.drawn_normals.get_or_init(|| {
+            let scale = self.model.normal_scale();
+            primitive
+                .morphs
+                .iter()
+                .map(|morph| axcenity_assets::drawn_morph_normals(morph, &primitive.normals, scale))
+                .collect()
+        });
         Some(axcenity_render::MorphView {
             target: morph.target,
             corners: &morph.corners,
             positions: &morph.positions,
-            normals: &morph.normals,
+            normals: &drawn[index],
         })
     }
     fn lod_count(&self) -> usize {
@@ -1292,6 +1307,7 @@ impl MeshSource for ModelMesh {
                 level,
                 copies: Vec::new(),
                 stand_in: (StandInOf::Own, OnceLock::new()),
+                drawn_normals: OnceLock::new(),
             })
         }))
     }
@@ -1305,6 +1321,7 @@ impl MeshSource for ModelMesh {
                     level: 0,
                     copies: Vec::new(),
                     stand_in: (StandInOf::Own, OnceLock::new()),
+                    drawn_normals: OnceLock::new(),
                 })
             })
         };

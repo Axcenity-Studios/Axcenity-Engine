@@ -691,6 +691,7 @@ impl EditorApp {
         }
         if keys.clear {
             self.select_many(Vec::new());
+            self.plants_part_clicked(egui::Modifiers::NONE);
         }
         if keys.anchor {
             self.toggle_anchored();
@@ -714,6 +715,10 @@ impl EditorApp {
         {
             // Enter in the Explorer renames, like F2.
             self.explorer.start_rename(&self.world, id);
+        }
+        // Plants on terrains alone (no Instance) are deleted by Delete too.
+        if keys.delete && self.selected.is_none() && self.plants.any() {
+            self.delete_plants();
         }
         // Undo, duplicate and delete check for Play themselves; renaming
         // only opens a text box, so it's checked here.

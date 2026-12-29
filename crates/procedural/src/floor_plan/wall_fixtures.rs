@@ -29,14 +29,20 @@ pub enum FixtureKind {
     HoseTap,
     DryerVent,
     AirConditioner,
+    /// A coach lantern (a door's porch lantern) shining a real light.
+    WallLantern,
+    /// An up-and-down cylinder sconce shining real beams up and down.
+    WallSconce,
 }
 
 impl FixtureKind {
-    pub const ALL: [FixtureKind; 4] = [
+    pub const ALL: [FixtureKind; 6] = [
         FixtureKind::ElectricMeter,
         FixtureKind::HoseTap,
         FixtureKind::DryerVent,
         FixtureKind::AirConditioner,
+        FixtureKind::WallLantern,
+        FixtureKind::WallSconce,
     ];
 
     pub fn name(self) -> &'static str {
@@ -45,6 +51,8 @@ impl FixtureKind {
             FixtureKind::HoseTap => "HoseTap",
             FixtureKind::DryerVent => "DryerVent",
             FixtureKind::AirConditioner => "AirConditioner",
+            FixtureKind::WallLantern => "WallLantern",
+            FixtureKind::WallSconce => "WallSconce",
         }
     }
 
@@ -66,7 +74,14 @@ impl FixtureKind {
             FixtureKind::ElectricMeter => 1.5,
             FixtureKind::HoseTap | FixtureKind::DryerVent => 0.45,
             FixtureKind::AirConditioner => 0.6,
+            // A lamp's middle about 5 ft 9 in up, over a person's eyes.
+            FixtureKind::WallLantern | FixtureKind::WallSconce => 1.75,
         }
+    }
+
+    /// Whether it's a lamp, shining a light.
+    pub fn is_lamp(self) -> bool {
+        matches!(self, FixtureKind::WallLantern | FixtureKind::WallSconce)
     }
 }
 
@@ -83,6 +98,8 @@ pub struct WallFixture {
     pub color: Color3,
     /// On the wall's other side.
     pub flip: bool,
+    /// A lamp's light (a WallLantern's or WallSconce's).
+    pub lamp: Lamp,
 }
 
 /// The brass of a hose tap: a satin yellow brass.
@@ -187,8 +204,22 @@ pub fn fixture_blocks(plan: &Plan, layout: &Layout, fixture: &WallFixture) -> Ve
             up,
             &mut out,
         ),
+        FixtureKind::WallLantern | FixtureKind::WallSconce => {
+            super::lamps::wall_lamp_blocks(&Piece { face, u: 0.0, y }, fixture, &mut out)
+        }
     }
     out
+}
+
+/// The lights `fixture` shines, on the plan, if it's a lamp that's on.
+pub fn fixture_lights(plan: &Plan, layout: &Layout, fixture: &WallFixture) -> Vec<DoorLight> {
+    if !fixture.kind.is_lamp() {
+        return Vec::new();
+    }
+    let Some((face, y, _)) = place(plan, layout, fixture) else {
+        return Vec::new();
+    };
+    super::lamps::wall_lamp_lights(&Piece { face, u: 0.0, y }, fixture)
 }
 
 /// `section` turned round the axis out of the wall (its heights cm out),

@@ -1,0 +1,366 @@
+{
+  "format_version": 1,
+  "workspace": {
+    "children": [
+      {
+        "class": "Part",
+        "name": "Floor",
+        "properties": {
+          "Anchored": true,
+          "Position": [
+            0,
+            -0.5,
+            0
+          ],
+          "Size": [
+            60,
+            1,
+            60
+          ],
+          "Color": [
+            0.3,
+            0.32,
+            0.36
+          ]
+        }
+      },
+      {
+        "class": "Part",
+        "name": "Ring",
+        "properties": {
+          "Anchored": true,
+          "Position": [
+            0,
+            0.05,
+            0
+          ],
+          "Size": [
+            28,
+            0.1,
+            28
+          ],
+          "Color": [
+            0.62,
+            0.56,
+            0.46
+          ]
+        }
+      },
+      {
+        "class": "Folder",
+        "name": "Posts",
+        "children": [
+          {
+            "class": "Part",
+            "name": "Post1",
+            "properties": {
+              "Anchored": true,
+              "Position": [
+                -14,
+                2,
+                -14
+              ],
+              "Size": [
+                0.8,
+                4,
+                0.8
+              ],
+              "Color": [
+                0.55,
+                0.15,
+                0.12
+              ]
+            }
+          },
+          {
+            "class": "Part",
+            "name": "Post2",
+            "properties": {
+              "Anchored": true,
+              "Position": [
+                14,
+                2,
+                -14
+              ],
+              "Size": [
+                0.8,
+                4,
+                0.8
+              ],
+              "Color": [
+                0.55,
+                0.15,
+                0.12
+              ]
+            }
+          },
+          {
+            "class": "Part",
+            "name": "Post3",
+            "properties": {
+              "Anchored": true,
+              "Position": [
+                -14,
+                2,
+                14
+              ],
+              "Size": [
+                0.8,
+                4,
+                0.8
+              ],
+              "Color": [
+                0.55,
+                0.15,
+                0.12
+              ]
+            }
+          },
+          {
+            "class": "Part",
+            "name": "Post4",
+            "properties": {
+              "Anchored": true,
+              "Position": [
+                14,
+                2,
+                14
+              ],
+              "Size": [
+                0.8,
+                4,
+                0.8
+              ],
+              "Color": [
+                0.55,
+                0.15,
+                0.12
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "class": "SpawnPoint",
+        "name": "Spawn",
+        "properties": {
+          "Position": [
+            0,
+            0.15,
+            9
+          ],
+          "Size": [
+            4,
+            0.1,
+            4
+          ],
+          "Color": [
+            0.2,
+            0.45,
+            0.85
+          ],
+          "Duration": 1
+        }
+      },
+      {
+        "class": "Part",
+        "name": "OpponentStart",
+        "properties": {
+          "Anchored": true,
+          "CanCollide": false,
+          "CanQuery": false,
+          "CanTouch": false,
+          "Transparency": 1,
+          "Position": [
+            0,
+            0.1,
+            -7
+          ],
+          "Size": [
+            1,
+            0.2,
+            1
+          ]
+        }
+      },
+      {
+        "class": "Screen",
+        "name": "Hud",
+        "properties": {
+          "ScaleMode": "Scale",
+          "DesignWidth": 1280,
+          "DesignHeight": 720
+        },
+        "children": [
+          {
+            "class": "Label",
+            "name": "Health",
+            "properties": {
+              "Position": [
+                0,
+                30,
+                0,
+                30
+              ],
+              "Size": [
+                0,
+                300,
+                0,
+                36
+              ],
+              "Text": "You 100",
+              "BackgroundTransparency": 1,
+              "Class": "hud-health"
+            }
+          },
+          {
+            "class": "Label",
+            "name": "Opponent",
+            "properties": {
+              "Position": [
+                1,
+                -330,
+                0,
+                30
+              ],
+              "Size": [
+                0,
+                300,
+                0,
+                36
+              ],
+              "Text": "Opponent 100",
+              "BackgroundTransparency": 1,
+              "Class": "hud-opponent"
+            }
+          },
+          {
+            "class": "Label",
+            "name": "Score",
+            "properties": {
+              "Position": [
+                0.5,
+                -200,
+                0,
+                30
+              ],
+              "Size": [
+                0,
+                400,
+                0,
+                36
+              ],
+              "Text": "Rounds won 0, lost 0",
+              "BackgroundTransparency": 1,
+              "Class": "hud-score"
+            }
+          },
+          {
+            "class": "Label",
+            "name": "Status",
+            "properties": {
+              "Position": [
+                0.5,
+                -300,
+                0,
+                80
+              ],
+              "Size": [
+                0,
+                600,
+                0,
+                30
+              ],
+              "Text": "",
+              "BackgroundTransparency": 1,
+              "Class": "hud-status"
+            }
+          },
+          {
+            "class": "Label",
+            "name": "Controls",
+            "properties": {
+              "Position": [
+                0,
+                24,
+                1,
+                -196
+              ],
+              "Size": [
+                0,
+                1040,
+                0,
+                172
+              ],
+              "Text": "Left click: punch. Click again during it for a combo (jab, cross, hook).\nHold left click: a heavy blow. From standing, a shoulder charge that knocks down.\nF (or the left trigger): hold up your guard. Raise it just as a blow comes to parry.\nW A S D: move. Shift: run. Space: jump.",
+              "BackgroundColor": [
+                0.047,
+                0.055,
+                0.078
+              ],
+              "BackgroundTransparency": 0.22,
+              "Class": "hud-controls"
+            }
+          }
+        ]
+      },
+      {
+        "class": "Folder",
+        "name": "Looks",
+        "properties": {},
+        "children": [
+          {
+            "class": "HumanoidDescription",
+            "name": "BlueCorner",
+            "properties": {
+              "Base": "axcenity/human",
+              "Data": "{\n  \"format_version\": 2,\n  \"name\": \"BlueCorner\",\n  \"base\": \"axcenity/human\",\n  \"parameters\": {\n    \"hand_size\": 0.94\n  },\n  \"items\": [\n    {\n      \"id\": \"axcenity/human-boxer-briefs\"\n    },\n    {\n      \"id\": \"makehuman/male-casualsuit06-tshirt\",\n      \"materials\": {\n        \"MaleCasualsuit06\": {\n          \"tint\": \"#4f86ff\"\n        }\n      }\n    },\n    {\n      \"id\": \"makehuman/male-casualsuit01-jeans\"\n    },\n    {\n      \"id\": \"makehuman/shoes01\"\n    },\n    {\n      \"id\": \"makehuman/hair-short02\"\n    }\n  ]\n}"
+            }
+          },
+          {
+            "class": "HumanoidDescription",
+            "name": "RedCorner",
+            "properties": {
+              "Base": "axcenity/human",
+              "Data": "{\n  \"format_version\": 2,\n  \"name\": \"RedCorner\",\n  \"base\": \"axcenity/human\",\n  \"parameters\": {\n    \"hand_size\": 0.94\n  },\n  \"items\": [\n    {\n      \"id\": \"axcenity/human-boxer-briefs\"\n    },\n    {\n      \"id\": \"makehuman/male-casualsuit06-tshirt\",\n      \"materials\": {\n        \"MaleCasualsuit06\": {\n          \"tint\": \"#ff3b30\"\n        }\n      }\n    },\n    {\n      \"id\": \"makehuman/male-casualsuit01-jeans\"\n    },\n    {\n      \"id\": \"makehuman/shoes01\"\n    },\n    {\n      \"id\": \"makehuman/hair-short02\"\n    }\n  ]\n}"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "starter_player": {
+    "properties": {
+      "StarterCharacter": "assets/prefabs/Character.prefab.json",
+      "CharacterFootPlacement": true
+    }
+  },
+  "players": {
+    "properties": {
+      "RespawnTime": 3
+    }
+  },
+  "lighting": {
+    "properties": {
+      "ToneMapping": "Neutral",
+      "AutoExposure": true,
+      "ExposureDarkKeep": 0.5,
+      "ExposureBrightenSpeed": 0.5,
+      "ShadowSoftness": 0.35,
+      "ClockTime": 15
+    },
+    "children": [
+      {
+        "class": "Atmosphere",
+        "name": "Atmosphere"
+      },
+      {
+        "class": "Clouds",
+        "name": "Clouds",
+        "properties": {
+          "Cover": 0.3
+        }
+      }
+    ]
+  }
+}

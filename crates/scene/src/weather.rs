@@ -2075,6 +2075,30 @@ impl WeatherState {
         })
     }
 
+    /// What tops each cell of the sky grid round the camera that a ray
+    /// down has found: its world cell (X and Z), the top's height and the
+    /// part or terrain it is, when the host says. Empty before the grid's
+    /// first update. The ground round the camera that bounces the sun's
+    /// light up (`ground_bounce`).
+    pub(crate) fn ground_cells(&self) -> Vec<crate::ground_bounce::GroundCell> {
+        let Some(grid) = self.sky_grid.as_ref() else {
+            return Vec::new();
+        };
+        (0..grid.roof_y.len())
+            .filter(|&index| grid.sampled[index] && grid.roof_y[index] > OPEN_SKY_Y)
+            .filter_map(|index| {
+                Some(crate::ground_bounce::GroundCell {
+                    cell: [
+                        grid.origin[0] + (index % FIELD_SIZE) as i32,
+                        grid.origin[1] + (index / FIELD_SIZE) as i32,
+                    ],
+                    top: grid.roof_y[index],
+                    part: grid.roof_part[index]?,
+                })
+            })
+            .collect()
+    }
+
     /// The latest GPU weather field, if occlusion, manual masks, or prints
     /// are active.
     pub(crate) fn field(&self) -> Option<Arc<WeatherField>> {

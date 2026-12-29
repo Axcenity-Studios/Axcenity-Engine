@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "terrain"
+title = "Bus lines with stops, signs and shelters"
+details = "New bus line in the Lines panel makes a bus route: click beside any paved road to add a stop, and the stop across the road comes with it. In Play the line's City Buses drive the route along the roads by its timetable, drive round a block, a roundabout or a dead end to turn back, pull up at the kerb, kneel and open their doors at each stop, and a player standing in one rides it. Each stop gets a pole sign with the line's badge and name just ahead of the front door, and a glass shelter with a bench at the back of the pavement (or behind it where the pavement is narrow); lines sharing a stop share one set. A line's trains and buses also announce each stop to the people riding them, with captions."
+features = ["terrain.studio", "audio.sound"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

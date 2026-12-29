@@ -1,0 +1,4 @@
+---
+date: 2026-12-29
+---
+- **Boats leave a wake, and the ferry rides a little** (`crates/scene/src/particles/wakes.rs`, `water_wakes` in `crates/render/src/water.wgsl`, `ride` in `crates/procedural/src/ferry/run.rs`). A part at least 12 units long lying upright through the water is followed as a boat instead of sending rings: it leaves up to 64 trail points (bow, age, speed), and the frame uniform carries the 4 nearest boats' wakes (`MAX_WATER_WAKES`, 64 points shared). The shader draws the V of diverging waves, white at the bow, transverse waves, an aerated band behind the stern with foam in threads, and churn round both ends while a boat speeds up or slows down near a standstill. Compared with a photo of a real ferry's wake from above the stern; the white just behind the stern is weaker than real. The ferry rises up to 6 cm and rolls 0.7° at sea, a third of that at a slip. `docs/architecture/water.md`, `docs/rendering/water.md`, `docs/editor/ferries.md`.

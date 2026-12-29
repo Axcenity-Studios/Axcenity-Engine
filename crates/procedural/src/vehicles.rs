@@ -53,6 +53,10 @@ pub enum Look {
     SeamShade,
     /// See-through glass, slightly green.
     Glass,
+    /// A car's side glass: tinted a little darker than the windscreen and
+    /// more opaque, so from outside it reads as glass with the sky in it,
+    /// not an open hole.
+    SideGlass,
     /// Privacy-dark rear glass.
     TintedGlass,
     /// A headlamp's clear lens.
@@ -131,7 +135,7 @@ pub enum Look {
 }
 
 impl Look {
-    pub const ALL: [Look; 44] = [
+    pub const ALL: [Look; 45] = [
         Look::Paint,
         Look::GlossBlack,
         Look::BlackPlastic,
@@ -139,6 +143,7 @@ impl Look {
         Look::Seam,
         Look::SeamShade,
         Look::Glass,
+        Look::SideGlass,
         Look::TintedGlass,
         Look::HeadLens,
         Look::TailLens,
@@ -188,6 +193,7 @@ impl Look {
             Look::Seam => "Seam",
             Look::SeamShade => "SeamShade",
             Look::Glass => "Glass",
+            Look::SideGlass => "SideGlass",
             Look::TintedGlass => "TintedGlass",
             Look::HeadLens => "HeadLens",
             Look::TailLens => "TailLens",
@@ -252,9 +258,11 @@ impl Look {
         };
         match self {
             Look::Paint => ModelMaterial {
+                // At 0.04 the sun's glint on a tight curve (the rear
+                // bumper's corner) blooms into a glowing ball.
                 clear_coat: Some(ClearCoat {
                     strength: 1.0,
-                    roughness: 0.04,
+                    roughness: 0.075,
                 }),
                 ..solid(lin(paint), 0.45, 0.38)
             },
@@ -268,11 +276,12 @@ impl Look {
             Look::BlackPlastic => solid(rgb(0.045, 0.045, 0.048), 0.0, 0.72),
             Look::Underbody => solid(rgb(0.05, 0.05, 0.05), 0.0, 0.9),
             Look::Seam => solid(rgb(0.04, 0.04, 0.043), 0.0, 0.9),
-            Look::SeamShade => see_through(rgb(0.01, 0.01, 0.012), 0.5, 0.9),
+            Look::SeamShade => see_through(rgb(0.01, 0.01, 0.012), 0.6, 0.9),
             Look::Glass => see_through(rgb(0.09, 0.115, 0.115), 0.45, 0.02),
+            Look::SideGlass => see_through(rgb(0.035, 0.05, 0.055), 0.7, 0.02),
             Look::TintedGlass => see_through(rgb(0.012, 0.014, 0.016), 0.95, 0.02),
             Look::HeadLens => see_through(rgb(0.85, 0.88, 0.9), 0.06, 0.01),
-            Look::TailLens => see_through(rgb(0.55, 0.02, 0.03), 0.78, 0.04),
+            Look::TailLens => see_through(rgb(0.5, 0.015, 0.025), 0.62, 0.04),
             Look::LampChrome => solid(rgb(0.86, 0.87, 0.88), 1.0, 0.12),
             Look::RunningLamp => glowing(rgb(0.96, 0.97, 1.0), 3.0, 0.3),
             Look::TailGlow => glowing(rgb(0.6, 0.02, 0.02), 0.6, 0.4),
@@ -541,14 +550,18 @@ pub struct VehicleKind {
 }
 
 /// Every built-in vehicle, in the order Insert ▸ Vehicle lists them.
-///
-/// The sedan (`sedan::sedan`) is made and tested but not listed yet: it
-/// joins once its body is reshaped to its photographs.
-pub const KINDS: &[VehicleKind] = &[VehicleKind {
-    name: "City Bus",
-    about: "A 12 m low-floor city bus: doors on the kerb side, rear-wheel drive",
-    build: bus::city_bus,
-}];
+pub const KINDS: &[VehicleKind] = &[
+    VehicleKind {
+        name: "Sedan",
+        about: "A four-door family sedan: 4.6 m long, five seats, front-wheel drive",
+        build: sedan::sedan,
+    },
+    VehicleKind {
+        name: "City Bus",
+        about: "A 12 m low-floor city bus: doors on the kerb side, rear-wheel drive",
+        build: bus::city_bus,
+    },
+];
 
 /// The built-in vehicle called `name`, made.
 pub fn make(name: &str) -> Option<Vehicle> {

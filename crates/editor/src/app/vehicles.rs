@@ -109,11 +109,29 @@ impl EditorApp {
     /// Model on the ground in front of the camera, as one undo step, and
     /// selects it.
     pub(super) fn insert_vehicle_kind(&mut self, kind: &str, near: Option<InstanceId>) {
+        let spot = self.viewport.spawn_spot(&self.world).point;
+        let at = Vector3::new(spot.x, spot.y, spot.z);
+        self.insert_vehicle_at(kind, near, at, 0.0);
+    }
+
+    /// The built-in vehicle `kind` put standing on `at` (its origin, on
+    /// the ground under the middle of its wheelbase), turned `yaw` degrees
+    /// about the vertical (0: its front toward -Z): its model files
+    /// written into the project first, one undo step, selected. False
+    /// when it isn't (in Play, no project, files not written: the Console
+    /// says why).
+    pub(super) fn insert_vehicle_at(
+        &mut self,
+        kind: &str,
+        near: Option<InstanceId>,
+        at: Vector3,
+        yaw: f64,
+    ) -> bool {
         if self.playing() {
-            return;
+            return false;
         }
         let Some(vehicle) = axcenity_procedural::vehicles::make(kind) else {
-            return;
+            return false;
         };
         let Some(project) = self.project.as_ref().map(|project| project.folder.clone()) else {
             self.output.warning(format!(
@@ -121,7 +139,7 @@ impl EditorApp {
                  it again.",
                 vehicle.name
             ));
-            return;
+            return false;
         };
         let folder = match write_vehicle_files(&project, &vehicle) {
             Ok(folder) => folder,
@@ -130,18 +148,20 @@ impl EditorApp {
                     "Could not write the {}'s files: {err}",
                     vehicle.name
                 ));
-                return;
+                return false;
             }
         };
-        let spot = self.viewport.spawn_spot(&self.world).point;
-        let at = Vector3::new(spot.x, spot.y, spot.z);
         let car =
             axcenity_procedural::vehicles::place::build(&mut self.world, &vehicle, &folder, at);
+        if yaw.rem_euclid(360.0) != 0.0 {
+            super::place_vehicles::turn_about(&mut self.world, car, at, yaw);
+        }
         let parent = tree::insert_parent(&self.world, near, Insertable::Vehicle);
         let name = tree::unique_name(&self.world, parent, vehicle.name);
         self.world.set_name(car, &name).expect("just made");
         let index = self.world.get(parent).map_or(0, |p| p.children().len());
-        if self.place(car, Some(Place { parent, index }), format!("Insert {name}")) {
+        let placed = self.place(car, Some(Place { parent, index }), format!("Insert {name}"));
+        if placed {
             self.select_from_viewport(Some(car));
             self.output.info(format!(
                 "{name} is ready to drive: Play, walk up to its driver's door and press Interact \
@@ -149,5 +169,6 @@ impl EditorApp {
                  DriverSeat."
             ));
         }
+        placed
     }
 }

@@ -325,11 +325,32 @@ def normals_of(points, triangles, count):
 
 
 def refine(model, report):
+    """Divides the hands' and the toes' skin (`PARTS_OF`)."""
+
+    def choose(names, top, corners):
+        wanted = np.array([any(name and name.startswith(side) and name[len(side):].startswith(PARTS_OF)
+                               for side in SIDES) for name in names])
+        return wanted[top][corners].all(axis=1)
+
+    divide_mesh(model, BODY, choose, report)
+
+
+def divide_mesh(model, node_name, choose, report, keep_corners=False):
+    """Divides the triangles of the node `node_name`'s mesh that
+    `choose(bone names, each corner's main bone, triangles)` picks, with
+    its bones, texture coordinates and shapes (see the module's text).
+
+    With `keep_corners` the old corners stay where they are, in the rest
+    pose and in every shape: the surface is rounded by Loop's rules and
+    then moved back onto them, each new corner by the mean of its two old
+    corners' moves (`on_surface`), so the new corners lie on a rounded surface
+    through the old ones. Their normals are kept too, and each new corner
+    takes the mean of its two old corners' normals."""
     nodes = model.json["nodes"]
-    node = next(n for n in nodes if n.get("name") == BODY and "mesh" in n)
+    node = next(n for n in nodes if n.get("name") == node_name and "mesh" in n)
     mesh = model.json["meshes"][node["mesh"]]
     if len(mesh["primitives"]) != 1:
-        raise ValueError("the body has more than one primitive")
+        raise ValueError(f"{node_name} has more than one primitive")
     primitive = mesh["primitives"][0]
     attributes = primitive["attributes"]
     names = [nodes[j].get("name") for j in model.json["skins"][node.get("skin", 0)]["joints"]]
@@ -344,14 +365,12 @@ def refine(model, report):
     if raw_weights.dtype != np.float32:
         weights /= np.iinfo(raw_weights.dtype).max
     if "JOINTS_1" in attributes:
-        raise ValueError("the body has more than four bones a corner")
+        raise ValueError(f"{node_name} has more than four bones a corner")
     corners = read(model, primitive["indices"]).reshape(-1, 3).astype(np.int64)
     count = len(position)
 
     top = joints[np.arange(count), weights.argmax(axis=1)]
-    wanted = np.array([any(name and name.startswith(side) and name[len(side):].startswith(PARTS_OF)
-                           for side in SIDES) for name in names])
-    chosen = wanted[top][corners].all(axis=1)
+    chosen = choose(names, top, corners)
 
     place, places = weld(position)
     tris = place[corners]
@@ -383,9 +402,21 @@ def refine(model, report):
     # Each corner's place on the divided surface.
     new_place = np.concatenate([place, np.array([edge_place[m[2]] for m in mixes_of], dtype=np.int64)])
 
+    edge_ends = np.array(stencil.edges, dtype=np.int64).reshape(-1, 2)
+
+    def on_surface(values_by_place):
+        """Values per new place: Loop's, or with `keep_corners` moved back
+        onto the old places' own values."""
+        out = stencil.apply(values_by_place)
+        if keep_corners:
+            back = values_by_place - out[: len(places)]
+            out[: len(places)] = values_by_place
+            out[len(places):] += 0.5 * (back[edge_ends[:, 0]] + back[edge_ends[:, 1]])
+        return out
+
     def moved(values_by_place):
         """Every corner's value from values given per old place."""
-        return stencil.apply(values_by_place)[new_place]
+        return on_surface(values_by_place)[new_place]
 
     new_position = moved(places)
 
@@ -449,7 +480,7 @@ def refine(model, report):
     # Normals: kept where nothing changed round a corner, worked out again
     # (over the welded surface, so seams don't show) where it did.
     welded_faces = new_place[faces]
-    place_points = stencil.apply(places)
+    place_points = on_surface(places)
     place_normals = normals_of(place_points, welded_faces, len(place_points))
     touched = np.zeros(len(place_points), dtype=bool)
     for f, out in enumerate(plan):
@@ -457,8 +488,16 @@ def refine(model, report):
             touched[place[corners[f]]] = True
     touched[len(places):] = True
     new_normal = np.concatenate([normal, np.zeros((added, 3))])
-    redo = touched[new_place]
-    new_normal[redo] = place_normals[new_place[redo]]
+    if keep_corners:
+        # The old corners keep their normals and each new corner takes the
+        # mean of its two: normals worked out again over the divided
+        # surface followed its small waves between the kept corners, and a
+        # light from the side drew them as blotches on the cheek.
+        mean = 0.5 * (normal[a_of] + normal[b_of])
+        new_normal[count:] = mean / np.maximum(np.linalg.norm(mean, axis=1, keepdims=True), 1e-20)
+    else:
+        redo = touched[new_place]
+        new_normal[redo] = place_normals[new_place[redo]]
 
     # The shapes: each divided by the same mixes.
     writer = Writer(model)
@@ -501,6 +540,9 @@ def refine(model, report):
     report.update({"corners": [count, total], "triangles": [len(corners), len(faces)],
                    "divided": int(chosen.sum()), "moved_mm": round(float(
                        np.linalg.norm(new_position[:count] - position, axis=1).max() * 1000), 2)})
+    if added:
+        off = np.linalg.norm(new_position[count:] - 0.5 * (position[a_of] + position[b_of]), axis=1) * 1000
+        report["rounded_mm"] = [round(float(np.percentile(off, 95)), 2), round(float(off.max()), 2)]
 
 
 def change(path, check=False):

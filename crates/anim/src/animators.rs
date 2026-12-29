@@ -61,6 +61,7 @@ use crate::retarget::{HumanBone, HumanoidMap, RetargetProfile};
 use crate::sockets;
 use crate::threads::{ThreadTimes, Threads};
 
+mod captured;
 mod files;
 mod held_ik;
 mod hold;
@@ -366,6 +367,43 @@ struct FaceRun {
     rig: Option<Arc<FaceRig>>,
 }
 
+/// The weight a track blends in by: its `weight` moves to its target at
+/// a steady rate over its fade, and the blend follows that eased in and
+/// out (smoothstep from the weight the fade left to the one it's going
+/// to), so a clip comes in and gives way without a sudden start or stop
+/// (2026-12-29: a fighter's moves switched at a constant speed, and Paul
+/// found them stiff). A fade begins wherever the weight was (`before`
+/// this frame's step) when the target changed, also part way through
+/// another.
+fn eased_weight(
+    fades: &mut HashMap<InstanceId, (f64, f64)>,
+    track: InstanceId,
+    (before, weight): (f64, f64),
+    target: f64,
+) -> f32 {
+    let weight = weight.clamp(0.0, 1.0);
+    let target = target.clamp(0.0, 1.0);
+    if (weight - target).abs() < 1e-9 {
+        fades.remove(&track);
+        return weight as f32;
+    }
+    let before = before.clamp(0.0, 1.0);
+    let &mut (to, from) = fades
+        .entry(track)
+        .and_modify(|fade| {
+            if (fade.0 - target).abs() > 1e-9 {
+                *fade = (target, before);
+            }
+        })
+        .or_insert((target, before));
+    let span = to - from;
+    if span.abs() < 1e-9 {
+        return weight as f32;
+    }
+    let u = ((weight - from) / span).clamp(0.0, 1.0);
+    (from + span * u * u * (3.0 - 2.0 * u)) as f32
+}
+
 /// One animated thing being played.
 #[derive(Default)]
 struct Running {
@@ -380,6 +418,9 @@ struct Running {
     /// Where each track and Animation was after the last frame, in seconds,
     /// so a script's seek doesn't fire the events it jumps over.
     seen: HashMap<InstanceId, f64>,
+    /// Each fading track's fade: the weight it's going to and the one it
+    /// left, so the blend eases in and out of it (`eased_weight`).
+    fades: HashMap<InstanceId, (f64, f64)>,
     ragdoll: RagdollRun,
     /// Each IKControl's progress.
     ik: HashMap<InstanceId, ik_control::Run>,
@@ -410,6 +451,9 @@ struct Running {
     /// The skeleton's arms for `HandPlacement`, and where the hands are.
     hand_bones: Option<crate::hands::HandBones>,
     hands: crate::hands::Run,
+    /// The skeleton's legs for hanging loose from a ledge, and their swing.
+    hang_legs_bones: Option<crate::hang_legs::LegBones>,
+    hang_legs: crate::hang_legs::Run,
     /// The skeleton's spine for `BodyLean` (found again for a new model).
     lean_bones: Option<crate::lean::LeanBones>,
     lean: crate::lean::Run,
@@ -939,6 +983,13 @@ impl Animators {
             // Cheap to hand over: its corners are read only when the
             // garment starts simulating.
             let skin = self.body_skin(world, assets, body);
+            let shape = BodyShape::read(world, body);
+            let on = body;
+            let order = world
+                .get(garment)
+                .and_then(|g| g.attribute(crate::garment_layers::WEARING_ORDER))
+                .and_then(Value::as_number)
+                .map(|n| n as f32);
             let body = self.body_capsules(world, assets, body).unwrap_or_default();
             worn.push(Worn {
                 garment,
@@ -949,6 +1000,9 @@ impl Animators {
                 body,
                 skin,
                 tie: crate::garment_cloth::tie_for(distance),
+                shape,
+                on,
+                order,
             });
         }
         self.garments.step(world, worn, dt);
@@ -1188,6 +1242,8 @@ impl Animators {
             running.look_bones = rig.as_deref().and_then(crate::look_around::LookBones::find);
             running.hand_bones = rig.as_deref().and_then(crate::hands::HandBones::find);
             running.hands = crate::hands::Run::default();
+            running.hang_legs_bones = rig.as_deref().and_then(crate::hang_legs::LegBones::find);
+            running.hang_legs = crate::hang_legs::Run::default();
             running.lean_bones = rig.as_deref().and_then(crate::lean::LeanBones::find);
             running.lean = crate::lean::Run::default();
             running.arms = rig.as_deref().and_then(|rig| {
@@ -1656,6 +1712,7 @@ impl Animators {
                         running.feet = feet::Run::default();
                         running.look = crate::look_around::Run::default();
                         running.hands = crate::hands::Run::default();
+                        running.hang_legs = crate::hang_legs::Run::default();
                         running.lean = crate::lean::Run::default();
                         running.ik.clear();
                         running.late_ik.clear();
@@ -1674,12 +1731,17 @@ impl Animators {
                                 game_dt,
                             );
                         }
-                        // Hands and feet a slide's take puts in the floor
-                        // go on top of it, before the feet are placed on
-                        // the ground under them.
+                        // Hands and feet a slide's, a landing's or a
+                        // roll's take puts in the floor go on top of it,
+                        // before the feet are placed on the ground under
+                        // them.
                         let sliding = moving.frame.is_some_and(|frame| {
+                            use axcenity_core::locomotion::MoveKind;
                             frame.grounded
-                                && frame.kind == axcenity_core::locomotion::MoveKind::Slide
+                                && matches!(
+                                    frame.kind,
+                                    MoveKind::Slide | MoveKind::Land | MoveKind::Roll
+                                )
                         });
                         if let (Some(_), Some(bones)) = (controller, &running.floor_bones)
                             && (sliding || running.floor.busy())
@@ -1696,6 +1758,13 @@ impl Animators {
                             );
                         }
                         if let (Some(probe), Some((on, holder))) = (self.ground, controller) {
+                            // Climbing up onto a top, the take places the
+                            // feet (planted on the top as they come over
+                            // it, a knee swung out to the side), so they
+                            // let go for it and come back once it's done.
+                            let climbing = moving.frame.is_some_and(|frame| {
+                                frame.kind == axcenity_core::locomotion::MoveKind::ClimbUp
+                            });
                             match &running.legs {
                                 Some(legs) => feet::plant(
                                     world,
@@ -1707,7 +1776,7 @@ impl Animators {
                                     legs,
                                     &mut pose,
                                     &mut running.feet,
-                                    on,
+                                    on && !climbing,
                                     game_dt,
                                 ),
                                 None if on => {
@@ -1718,6 +1787,28 @@ impl Animators {
                                 }
                                 None => {}
                             }
+                        }
+                        // Hanging from a ledge, the legs swing loose and
+                        // the toes rest on a wall under it (after the feet,
+                        // which leave a hang alone).
+                        if let (Some(probe), Some((true, holder)), Some(bones)) =
+                            (self.ground, controller, &running.hang_legs_bones)
+                            && (moving.frame.is_some_and(|frame| frame.kind.holds_on())
+                                || running.hang_legs.busy())
+                        {
+                            crate::hang_legs::hang(
+                                world,
+                                assets,
+                                probe,
+                                owner,
+                                holder,
+                                rig,
+                                bones,
+                                &mut pose,
+                                &mut running.hang_legs,
+                                moving.frame,
+                                game_dt,
+                            );
                         }
                         // Hands out of a wider body than the clip's
                         // (after the feet, which may move the hips; before
@@ -1945,6 +2036,16 @@ impl Animators {
             let advanced = running
                 .machine
                 .advance(&compiled, rig, &parameters, dt * quicker);
+            // A take keeping step with the body's movement plays where the
+            // movement has got to (`AnimatorState::phase_hold`).
+            if let Some(hold) = world
+                .animator(animator)
+                .and_then(|live| live.phase_hold.as_ref())
+                .filter(|hold| compiled.state_name(running.machine.current.state) == hold.state)
+                .filter(|hold| hold.phase.is_finite())
+            {
+                running.machine.current.phase = f64::from(hold.phase.clamp(0.0, 0.999));
+            }
             // A stop's feet glide as far as the body still goes.
             if let (Some(rig), Some(body)) = (rig, body)
                 && running.machine.current.state == before.state
@@ -2174,6 +2275,7 @@ impl Animators {
             return None;
         }
         let from = running.seen.get(&track).copied().unwrap_or(state.time);
+        let before = state.weight;
         let mut ended = false;
         if motion == Motion::Reduced {
             // It ends at once at the end it's going toward, or (looping)
@@ -2204,7 +2306,12 @@ impl Animators {
             state.weight = state.target_weight;
         }
         let time = state.time;
-        let weight = state.weight.clamp(0.0, 1.0) as f32;
+        let weight = eased_weight(
+            &mut running.fades,
+            track,
+            (before, state.weight),
+            state.target_weight,
+        );
         let lower_body = if state.lower_body.is_finite() {
             state.lower_body.clamp(0.0, 1.0) as f32
         } else {
@@ -2420,6 +2527,10 @@ impl Animators {
             });
         }
         let rig = running.face.as_ref()?.rig.clone()?;
+        let held = captured::captured(world, owner, face, &rig, running);
+        if let Some(state) = world.face_mut(face) {
+            state.captured = held;
+        }
         let started = web_time::Instant::now();
         let lod = self.face_lod(world, face, owner);
         let lod_run = &mut running.face_lod;
@@ -2939,4 +3050,46 @@ fn in_step(
         );
     }
     Some(stepped)
+}
+
+#[cfg(test)]
+mod eased_fade_tests {
+    use super::*;
+
+    /// A track's blend eases out of the weight it had and into its target
+    /// (smoothstep), ending exactly there, and a fade that changes target
+    /// part way starts again from where it was.
+    #[test]
+    fn a_fade_eases_out_of_one_weight_and_into_the_next() {
+        let track = World::new().workspace();
+        let mut fades = HashMap::new();
+        let mut weight = 0.0;
+        let mut seen = Vec::new();
+        for _ in 0..10 {
+            let before = weight;
+            weight = f64::min(weight + 0.1, 1.0);
+            seen.push(eased_weight(&mut fades, track, (before, weight), 1.0));
+        }
+        assert!(seen[0] < 0.05, "it starts slowly: {seen:?}");
+        assert!((seen[4] - 0.5).abs() < 1e-6, "halfway at half: {seen:?}");
+        assert!(seen.windows(2).all(|w| w[1] >= w[0]));
+        assert_eq!(seen[9], 1.0);
+        assert!(fades.is_empty(), "a fade that's done is let go");
+        // Down to a light weight: from 1 to 0.45, ending on it.
+        let mut weight = 1.0;
+        let mut last = 1.0;
+        while weight > 0.45 {
+            let before = weight;
+            weight = f64::max(weight - 0.05, 0.45);
+            last = eased_weight(&mut fades, track, (before, weight), 0.45);
+        }
+        assert!((last - 0.45).abs() < 1e-6);
+        // Turned back part way: the new fade starts from the weight then.
+        let (before, weight) = (0.45, 0.55);
+        let a = eased_weight(&mut fades, track, (before, weight), 1.0);
+        assert!(
+            a > 0.45 && a < 0.55,
+            "eases out of 0.45, slower than the weight: {a}"
+        );
+    }
 }

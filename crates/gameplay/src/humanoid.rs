@@ -19,7 +19,8 @@ use axcenity_anim::read_state_machine;
 use axcenity_assets::Assets;
 use axcenity_character::Controllers;
 use axcenity_character::climb::HoldKind;
-use axcenity_core::{ClassName, InstanceId, PlayRequest, Value, Vector3, World};
+use axcenity_core::locomotion::MoveKind;
+use axcenity_core::{ClassName, InstanceId, PhaseHold, PlayRequest, Value, Vector3, World};
 use axcenity_nav::{NavMesh, SharedNavMesh};
 use mlua::{FromLua, Function, Lua};
 
@@ -1132,6 +1133,14 @@ impl Humanoids {
         };
         if let Some(live) = pieces.animator.and_then(|id| world.animator_mut(id)) {
             live.movement = movement;
+            // A pull-up's take keeps step with how far it has risen.
+            live.phase_hold = movement
+                .filter(|frame| frame.kind == MoveKind::ClimbUp)
+                .and_then(|frame| frame.phase)
+                .map(|phase| PhaseHold {
+                    state: PULL_UP.to_owned(),
+                    phase,
+                });
         }
         let state = self.states.0.borrow().get(&humanoid).copied();
         let path = pieces
@@ -1184,8 +1193,48 @@ impl Humanoids {
                 });
         let playing = self.playing.get(&humanoid).copied();
         let settle = self.settling.get(&humanoid).copied();
+        // Down from high up (`HardLandingHeight`): a roll at a run, else a
+        // hard landing, while the controller takes it.
+        let recovery = pieces
+            .controller
+            .and_then(|controller| controllers.landing(controller));
+        // A hard landing still playing out, standing still after it.
+        let landed_hard = playing == Some(Some(LAND_HARD))
+            && pieces
+                .animator
+                .and_then(|animator| world.animator(animator))
+                .is_some_and(|live| {
+                    live.current_state == LAND_HARD
+                        || live
+                            .play
+                            .as_ref()
+                            .is_some_and(|play| play.state == LAND_HARD)
+                });
         let mut settled = None;
         let wanted = match state {
+            Some(State::Running | State::Landed)
+                if pieces
+                    .controller
+                    .is_some_and(|controller| controllers.vaulting(controller))
+                    && (has(VAULT) || has("Jump")) =>
+            {
+                // Over a wall at a run (`vault.rs`): one hand on the top,
+                // the legs swung over, down running. A state machine
+                // without it hops.
+                Some(if has(VAULT) { VAULT } else { "Jump" })
+            }
+            Some(State::Running | State::Landed)
+                if recovery.is_some_and(|recovery| recovery.roll)
+                    && (has(LAND_ROLL) || has("Roll")) =>
+            {
+                // Rolling on out of a high landing at a run, up into the
+                // jog; a state machine without it plays its own roll.
+                Some(if has(LAND_ROLL) { LAND_ROLL } else { "Roll" })
+            }
+            Some(State::Running | State::Landed) if recovery.is_some() && has(LAND_HARD) => {
+                // The legs take a high fall, low, then up.
+                Some(LAND_HARD)
+            }
             Some(State::Running | State::Landed)
                 if pieces
                     .controller
@@ -1312,6 +1361,8 @@ impl Humanoids {
                 } else if locomotion_speed < idle_cutoff {
                     Some(if crouched && has("Crouch") {
                         "Crouch"
+                    } else if landed_hard {
+                        LAND_HARD
                     } else if landing || (state == Some(State::Landed) && !crouched && lands()) {
                         LAND
                     } else {
@@ -1340,14 +1391,38 @@ impl Humanoids {
             // over one; a state machine without it stands still.
             Some(State::Climbing) => {
                 let controller = pieces.controller.unwrap_or(humanoid);
+                // Going along a ledge it shimmies the way it goes, where
+                // the state machine has it (2026-12-29, `hang.py`).
+                let shimmy = controllers
+                    .movement(controller)
+                    .filter(|frame| frame.kind == MoveKind::Shimmy)
+                    .and_then(|frame| frame.heading)
+                    .map(|heading| {
+                        if heading > 0.0 {
+                            SHIMMY_LEFT
+                        } else {
+                            SHIMMY_RIGHT
+                        }
+                    })
+                    .filter(|&take| has(take));
                 let take = match controllers.hold(controller) {
-                    Some(HoldKind::Hang) => "Hang",
-                    Some(HoldKind::Mantle) => "ClimbUp",
+                    Some(HoldKind::Hang) => shimmy.unwrap_or(HANG),
+                    // Up from a hang, the take that keeps step with it
+                    // (2026-12-29, `pull_up.py`).
+                    Some(HoldKind::PullUp) if has(PULL_UP) => PULL_UP,
+                    Some(HoldKind::Mantle | HoldKind::PullUp) => "ClimbUp",
                     _ => "Climb",
                 };
                 Some(if has(take) { take } else { "Idle" })
             }
             _ => None,
+        };
+        // Off the end of a pull-up it stands first, at once: its take ends
+        // standing, and anything else blends from that the frame after.
+        let wanted = if playing == Some(Some(PULL_UP)) && wanted != Some(PULL_UP) && has("Idle") {
+            Some("Idle")
+        } else {
+            wanted
         };
         match settled {
             Some(time) => self.settling.insert(humanoid, time),
@@ -1362,7 +1437,10 @@ impl Humanoids {
         };
         // Land or a stop went back to Idle by itself: nothing to ask for.
         if name == "Idle"
-            && matches!(playing, Some(Some(LAND | JOG_STOP | SLIDE_END)))
+            && matches!(
+                playing,
+                Some(Some(LAND | LAND_HARD | LAND_ROLL | JOG_STOP | SLIDE_END))
+            )
             && world
                 .animator(animator)
                 .is_some_and(|live| live.current_state == "Idle")
@@ -1387,6 +1465,29 @@ impl Humanoids {
                     Some(SETTLE_BLEND)
                 } else if playing == Some(Some(SLIDE_START)) && name == "Crouch" {
                     Some(SLIDE_SETTLE)
+                } else if name == VAULT {
+                    // It leaves the ground at once.
+                    Some(VAULT_BLEND)
+                } else if playing == Some(Some(VAULT)) {
+                    // Down running: the take ends in the run's stride.
+                    Some(VAULT_BLEND)
+                } else if matches!(name, LAND_HARD | LAND_ROLL) {
+                    // The ground is met at once.
+                    Some(VAULT_BLEND)
+                } else if playing == Some(Some(LAND_ROLL)) {
+                    // Up running: the take ends in the jog's stride.
+                    Some(ROLL_BLEND)
+                } else if name == PULL_UP {
+                    Some(PULL_UP_BLEND)
+                } else if playing == Some(Some(PULL_UP)) {
+                    // Standing where the box has just stepped onto the top.
+                    Some(0.0)
+                } else if matches!(name, HANG | SHIMMY_LEFT | SHIMMY_RIGHT)
+                    && matches!(playing, Some(Some(HANG | SHIMMY_LEFT | SHIMMY_RIGHT)))
+                {
+                    // Setting off along the ledge and stopping: the hips
+                    // swing over into the trail and back.
+                    Some(SHIMMY_BLEND)
                 } else {
                     (name == LAND || matches!(playing, Some(Some(JOG_STOP | SLIDE_END))))
                         .then_some(LAND_BLEND)
@@ -1407,6 +1508,28 @@ pub const JOG_STOP: &str = "JogStop";
 /// loop), and getting up out of it when it stands still after.
 const SLIDE_START: &str = "SlideStart";
 const SLIDE_END: &str = "SlideEnd";
+/// The Animator state a Humanoid plays vaulting a wall at a run
+/// (`axcenity_character::vault`), and how long it blends in and out.
+const VAULT: &str = "Vault";
+/// The Animator states a Humanoid plays landing from high up
+/// (`HardLandingHeight`): hard, and rolled out of at a run.
+const LAND_HARD: &str = "LandHard";
+const LAND_ROLL: &str = "LandRoll";
+/// The Animator states a Humanoid plays hanging from a ledge, and going
+/// along it to its left and its right, and how long it blends between them.
+const HANG: &str = "Hang";
+const SHIMMY_LEFT: &str = "ShimmyLeft";
+const SHIMMY_RIGHT: &str = "ShimmyRight";
+const SHIMMY_BLEND: f64 = 0.2;
+/// The Animator state a Humanoid plays pulling up from a hang, played by
+/// how far it has risen (`AnimatorState::phase_hold`); it ends standing on
+/// the top where the controller steps the box, so what follows starts at
+/// once, from standing.
+const PULL_UP: &str = "PullUp";
+const PULL_UP_BLEND: f64 = 0.12;
+/// How long up out of a roll blends into the run, in seconds.
+const ROLL_BLEND: f64 = 0.15;
+const VAULT_BLEND: f64 = 0.08;
 /// How far from straight ahead (radians, 35°) a character may be going
 /// for a stop to brake: strafing or turning, it just stands.
 const STOP_AHEAD: f32 = 35.0 * std::f32::consts::PI / 180.0;

@@ -25,10 +25,11 @@ mod places;
 mod sketch;
 mod snapping;
 mod tools;
+mod transport;
 mod world;
 
 pub(crate) use build::{BuildPicture, draw_build, draw_part_tool};
-pub(crate) use building::{draw_floor_plan, draw_plan_tool, draw_roof};
+pub(crate) use building::{draw_floor_plan, draw_quick_building};
 pub(crate) use code::{CodePicture, draw_code};
 pub(crate) use interface::{
     draw_assets, draw_console, draw_explorer, draw_properties, draw_scene_panels,
@@ -42,6 +43,10 @@ pub(crate) use places::{
 pub(crate) use sketch::{SketchPicture, draw_sketch};
 pub(crate) use snapping::{SnapPicture, draw_snap};
 pub(crate) use tools::{draw_edit_pivot, draw_reset_pivot, draw_tool};
+pub(crate) use transport::{
+    draw_bus, draw_bus_stop, draw_crossing, draw_ferry, draw_line, draw_metro, draw_metro_station,
+    draw_signal, draw_slip, draw_station, draw_train, draw_wheel,
+};
 
 /// The other tabs' pictures, drawn in their own colours and turned to the
 /// polished look by [`silver`].
@@ -73,7 +78,6 @@ silvered! {
     draw_screen => interface::draw_screen,
     draw_sequencer => interface::draw_sequencer,
     draw_ui_designer => interface::draw_ui_designer,
-    draw_brush => world::draw_brush,
     draw_nature => world::draw_nature,
     draw_scatter => world::draw_scatter,
     draw_terrain => world::draw_terrain,

@@ -1,5 +1,5 @@
 use super::*;
-use axcenity_locale::tr;
+use axcenity_locale::{tr, tr_args};
 
 impl TerrainStudio {
     /// Size, strength and falloff, then the rest folded away. `extra` adds
@@ -413,6 +413,13 @@ impl TerrainStudio {
         });
     }
 
+    /// The Land step's new landscape (the Generate tool): pictures to pick
+    /// one by, four plain sliders, and the rest under More settings. Its
+    /// Use this landscape and Cancel are below the scrolling part
+    /// ([`Self::generate_footer`]), so they show on a small screen too.
+    /// Before 2026-12-29 a World Presets list and a Landscape preset list
+    /// sat one above the other with a dozen sliders under them (Paul: "why
+    /// is there a preset and landscape tab").
     pub(super) fn generate_settings(
         &mut self,
         ui: &mut egui::Ui,
@@ -420,79 +427,50 @@ impl TerrainStudio {
         terrain: InstanceId,
         actions: &mut Vec<TerrainAction>,
     ) {
-        self.world_presets_section(ui, cx, actions);
+        // A terrain is generated at its own size until that's changed.
+        if self.size_of != Some(terrain) {
+            self.match_terrain_size(cx.world, terrain);
+        }
         let palette = theme::palette(ui.ctx());
         if self.generator.preset != Preset::Custom {
             self.generator_base = self.generator.preset;
         }
         let before = self.generator.clone();
         let studio = TerrainStudio::default();
+        self.landscape_pictures(ui, cx, actions);
         let start = GeneratorSettings {
             seed: self.generator.seed,
             ..self.generator_base.settings()
         };
+        let tall = self.new_terrain.height.max(1.0);
         let settings = &mut self.generator;
-        section(ui, tr("Landscape"), |ui| {
+        // Where the panel is short its sliders go without a heading, so
+        // all four show over the buttons.
+        let mut adjust = |ui: &mut egui::Ui| {
             responsive::form(ui, "generate main", |ui| {
-                field(ui, tr("Preset"));
-                let mut preset = settings.preset;
-                egui::ComboBox::from_id_salt("generator preset")
-                    .selected_text(preset.label())
-                    .show_ui(ui, |ui| {
-                        for option in Preset::ALL {
-                            ui.selectable_value(&mut preset, option, option.label())
-                                .on_hover_text(option.description());
-                        }
-                    });
-                if preset != settings.preset {
-                    let seed = settings.seed;
-                    *settings = GeneratorSettings {
-                        seed,
-                        ..preset.settings()
-                    };
-                }
-                ui.end_row();
-                field(ui, tr("Seed"));
-                ui.horizontal(|ui| {
-                    ui.add(egui::DragValue::new(&mut settings.seed));
-                    if ui
-                        .small_button(icons::DICE_FIVE)
-                        .on_hover_text(tr("Randomize the seed: another landscape like it"))
-                        .clicked()
-                    {
-                        settings.seed = random_seed();
-                    }
-                });
-                ui.end_row();
-                field_number(ui, tr("Height"), &mut settings.amplitude, start.amplitude);
-                numeric::slider(
+                // In the terrain's own units, not as a share of its height.
+                let mut rise = settings.amplitude * tall;
+                let rise_was = rise;
+                field_number(ui, tr("Hill height"), &mut rise, start.amplitude * tall);
+                numeric::scrub_with(
                     ui,
                     "settings.amplitude",
-                    &mut settings.amplitude,
-                    0.0..=1.0,
-                    "",
+                    &mut rise,
+                    &numeric::Scrub {
+                        range: [0.0, tall],
+                        unit: "units",
+                        default: None,
+                        scale: numeric::Scale::Linear,
+                    },
                 )
-                .on_hover_text(tr(
-                    "How much the land rises and falls, as part of the height range.",
-                ));
+                .on_hover_text(tr("How high the hills rise above the valleys."));
+                if rise != rise_was {
+                    settings.amplitude = (rise / tall).clamp(0.0, 1.0);
+                }
                 ui.end_row();
                 field_number(
                     ui,
-                    tr("Base elevation"),
-                    &mut settings.base_height,
-                    start.base_height,
-                );
-                numeric::slider(
-                    ui,
-                    "settings.base_height",
-                    &mut settings.base_height,
-                    0.0..=1.0,
-                    "",
-                );
-                ui.end_row();
-                field_number(
-                    ui,
-                    tr("Feature size"),
+                    tr("Hill size"),
                     &mut settings.feature_size,
                     start.feature_size,
                 );
@@ -506,160 +484,217 @@ impl TerrainStudio {
                         default: None,
                         scale: numeric::Scale::Log,
                     },
-                );
+                )
+                .on_hover_text(tr(
+                    "How far across a hill is: bigger makes fewer, broader hills.",
+                ));
                 ui.end_row();
-                field_number(
-                    ui,
-                    tr("Mountains"),
-                    &mut settings.mountains,
-                    start.mountains,
-                );
-                numeric::slider(
-                    ui,
-                    "settings.mountains",
-                    &mut settings.mountains,
-                    0.0..=1.0,
-                    "",
-                );
-                ui.end_row();
-                field_number(ui, tr("Valleys"), &mut settings.valleys, start.valleys);
-                numeric::slider(ui, "settings.valleys", &mut settings.valleys, 0.0..=1.0, "");
-                ui.end_row();
-                field_number(
+                percent(
                     ui,
                     tr("Roughness"),
-                    &mut settings.roughness,
-                    start.roughness,
-                );
-                numeric::slider(
-                    ui,
                     "settings.roughness",
                     &mut settings.roughness,
-                    0.0..=1.0,
-                    "",
-                );
+                    start.roughness,
+                )
+                .on_hover_text(tr("Smooth slopes at 0%, broken rocky ground at 100%."));
                 ui.end_row();
-                field_number(ui, tr("Island"), &mut settings.island, start.island);
-                numeric::slider(ui, "settings.island", &mut settings.island, 0.0..=1.0, "");
-                ui.end_row();
-                field_number(ui, tr("Plains"), &mut settings.plains, start.plains);
-                numeric::slider(ui, "settings.plains", &mut settings.plains, 0.0..=1.0, "")
-                    .on_hover_text(tr("Flattens the lowlands."));
+                percent(
+                    ui,
+                    tr("Valleys"),
+                    "settings.valleys",
+                    &mut settings.valleys,
+                    start.valleys,
+                )
+                .on_hover_text(tr("Cuts winding valleys between the hills."));
                 ui.end_row();
             });
-            egui::CollapsingHeader::new(tr("Advanced"))
-                .id_salt("generate advanced")
-                .default_open(false)
-                .show(ui, |ui| {
-                    responsive::form(ui, "generate advanced grid", |ui| {
-                        field_number(ui, tr("Octaves"), &mut settings.octaves, start.octaves);
-                        numeric::slider(ui, "settings.octaves", &mut settings.octaves, 1..=10, "");
-                        ui.end_row();
-                        field_number(
-                            ui,
-                            tr("Persistence"),
-                            &mut settings.persistence,
-                            start.persistence,
-                        );
-                        numeric::slider(
-                            ui,
-                            "settings.persistence",
-                            &mut settings.persistence,
-                            0.1..=0.9,
-                            "",
-                        );
-                        ui.end_row();
-                        field_number(
-                            ui,
-                            tr("Lacunarity"),
-                            &mut settings.lacunarity,
-                            start.lacunarity,
-                        );
-                        numeric::slider(
-                            ui,
-                            "settings.lacunarity",
-                            &mut settings.lacunarity,
-                            1.5..=3.5,
-                            "",
-                        );
-                        ui.end_row();
-                        field_number(ui, tr("Warp"), &mut settings.warp, start.warp);
-                        numeric::slider(ui, "settings.warp", &mut settings.warp, 0.0..=1.0, "")
-                            .on_hover_text(tr("Bends shapes so they swirl and branch."));
-                        ui.end_row();
-                        field_number(ui, tr("Height curve"), &mut settings.curve, start.curve);
-                        numeric::slider(ui, "settings.curve", &mut settings.curve, 0.3..=3.0, "")
-                            .on_hover_text(tr("Above 1: broad valleys and steep peaks."));
-                        ui.end_row();
-                        field_number(ui, tr("Terraces"), &mut settings.terraces, start.terraces);
-                        numeric::slider(
-                            ui,
-                            "settings.terraces",
-                            &mut settings.terraces,
-                            0..=24,
-                            "",
-                        );
-                        ui.end_row();
-                        field_number(
-                            ui,
-                            tr("Terrace sharpness"),
-                            &mut settings.terrace_strength,
-                            start.terrace_strength,
-                        );
-                        numeric::slider(
-                            ui,
-                            "settings.terrace_strength",
-                            &mut settings.terrace_strength,
-                            0.0..=1.0,
-                            "",
-                        );
-                        ui.end_row();
-                        field_number(ui, tr("Dunes"), &mut settings.dunes, start.dunes);
-                        numeric::slider(ui, "settings.dunes", &mut settings.dunes, 0.0..=1.0, "");
-                        ui.end_row();
-                        field_number(
-                            ui,
-                            tr("Dune direction"),
-                            &mut settings.dune_direction,
-                            start.dune_direction,
-                        );
-                        numeric::slider(
-                            ui,
-                            "settings.dune_direction",
-                            &mut settings.dune_direction,
-                            0.0..=180.0,
-                            "°",
-                        );
-                        ui.end_row();
-                        field_number(ui, tr("Crater"), &mut settings.crater, start.crater);
-                        numeric::slider(ui, "settings.crater", &mut settings.crater, 0.0..=1.0, "");
-                        ui.end_row();
-                        field_number(ui, tr("Lowest"), &mut settings.min_height, start.min_height);
-                        numeric::slider(
-                            ui,
-                            "settings.min_height",
-                            &mut settings.min_height,
-                            0.0..=1.0,
-                            "",
-                        );
-                        ui.end_row();
-                        field_number(
-                            ui,
-                            tr("Highest"),
-                            &mut settings.max_height,
-                            start.max_height,
-                        );
-                        numeric::slider(
-                            ui,
-                            "settings.max_height",
-                            &mut settings.max_height,
-                            0.0..=1.0,
-                            "",
-                        );
-                        ui.end_row();
-                    });
+            responsive::toolbar(ui, |ui| {
+                if ui
+                    .add(widgets::button(
+                        Role::Ghost,
+                        Some(icons::DICE_FIVE),
+                        tr("New variation"),
+                        &palette,
+                    ))
+                    .on_hover_text(tr(
+                        "Another landscape like this one, with the same settings",
+                    ))
+                    .clicked()
+                {
+                    settings.seed = random_seed();
+                }
+                if ui
+                    .add(widgets::button(
+                        Role::Ghost,
+                        Some(icons::ARROW_COUNTER_CLOCKWISE),
+                        tr("Reset"),
+                        &palette,
+                    ))
+                    .on_hover_text(tr("Back to the landscape's own settings"))
+                    .clicked()
+                {
+                    let preset = match settings.preset {
+                        Preset::Custom => start.preset,
+                        preset => preset,
+                    };
+                    *settings = GeneratorSettings {
+                        seed: settings.seed,
+                        ..preset.settings()
+                    };
+                }
+            });
+        };
+        if super::roomy(ui) {
+            section(ui, tr("Adjust"), adjust);
+        } else {
+            adjust(ui);
+        }
+        egui::CollapsingHeader::new(tr("More settings"))
+            .id_salt("generate more")
+            .default_open(false)
+            .show(ui, |ui| {
+                responsive::form(ui, "generate more grid", |ui| {
+                    field(ui, tr("Seed"));
+                    ui.add(egui::DragValue::new(&mut settings.seed));
+                    ui.end_row();
+                    field_number(
+                        ui,
+                        tr("Base elevation"),
+                        &mut settings.base_height,
+                        start.base_height,
+                    );
+                    numeric::slider(
+                        ui,
+                        "settings.base_height",
+                        &mut settings.base_height,
+                        0.0..=1.0,
+                        "",
+                    );
+                    ui.end_row();
+                    field_number(
+                        ui,
+                        tr("Mountains"),
+                        &mut settings.mountains,
+                        start.mountains,
+                    );
+                    numeric::slider(
+                        ui,
+                        "settings.mountains",
+                        &mut settings.mountains,
+                        0.0..=1.0,
+                        "",
+                    );
+                    ui.end_row();
+                    field_number(ui, tr("Island"), &mut settings.island, start.island);
+                    numeric::slider(ui, "settings.island", &mut settings.island, 0.0..=1.0, "");
+                    ui.end_row();
+                    field_number(ui, tr("Plains"), &mut settings.plains, start.plains);
+                    numeric::slider(ui, "settings.plains", &mut settings.plains, 0.0..=1.0, "")
+                        .on_hover_text(tr("Flattens the lowlands."));
+                    ui.end_row();
                 });
-        });
+                responsive::form(ui, "generate advanced grid", |ui| {
+                    field_number(ui, tr("Octaves"), &mut settings.octaves, start.octaves);
+                    numeric::slider(ui, "settings.octaves", &mut settings.octaves, 1..=10, "");
+                    ui.end_row();
+                    field_number(
+                        ui,
+                        tr("Persistence"),
+                        &mut settings.persistence,
+                        start.persistence,
+                    );
+                    numeric::slider(
+                        ui,
+                        "settings.persistence",
+                        &mut settings.persistence,
+                        0.1..=0.9,
+                        "",
+                    );
+                    ui.end_row();
+                    field_number(
+                        ui,
+                        tr("Lacunarity"),
+                        &mut settings.lacunarity,
+                        start.lacunarity,
+                    );
+                    numeric::slider(
+                        ui,
+                        "settings.lacunarity",
+                        &mut settings.lacunarity,
+                        1.5..=3.5,
+                        "",
+                    );
+                    ui.end_row();
+                    field_number(ui, tr("Warp"), &mut settings.warp, start.warp);
+                    numeric::slider(ui, "settings.warp", &mut settings.warp, 0.0..=1.0, "")
+                        .on_hover_text(tr("Bends shapes so they swirl and branch."));
+                    ui.end_row();
+                    field_number(ui, tr("Height curve"), &mut settings.curve, start.curve);
+                    numeric::slider(ui, "settings.curve", &mut settings.curve, 0.3..=3.0, "")
+                        .on_hover_text(tr("Above 1: broad valleys and steep peaks."));
+                    ui.end_row();
+                    field_number(ui, tr("Terraces"), &mut settings.terraces, start.terraces);
+                    numeric::slider(ui, "settings.terraces", &mut settings.terraces, 0..=24, "");
+                    ui.end_row();
+                    field_number(
+                        ui,
+                        tr("Terrace sharpness"),
+                        &mut settings.terrace_strength,
+                        start.terrace_strength,
+                    );
+                    numeric::slider(
+                        ui,
+                        "settings.terrace_strength",
+                        &mut settings.terrace_strength,
+                        0.0..=1.0,
+                        "",
+                    );
+                    ui.end_row();
+                    field_number(ui, tr("Dunes"), &mut settings.dunes, start.dunes);
+                    numeric::slider(ui, "settings.dunes", &mut settings.dunes, 0.0..=1.0, "");
+                    ui.end_row();
+                    field_number(
+                        ui,
+                        tr("Dune direction"),
+                        &mut settings.dune_direction,
+                        start.dune_direction,
+                    );
+                    numeric::slider(
+                        ui,
+                        "settings.dune_direction",
+                        &mut settings.dune_direction,
+                        0.0..=180.0,
+                        "°",
+                    );
+                    ui.end_row();
+                    field_number(ui, tr("Crater"), &mut settings.crater, start.crater);
+                    numeric::slider(ui, "settings.crater", &mut settings.crater, 0.0..=1.0, "");
+                    ui.end_row();
+                    field_number(ui, tr("Lowest"), &mut settings.min_height, start.min_height);
+                    numeric::slider(
+                        ui,
+                        "settings.min_height",
+                        &mut settings.min_height,
+                        0.0..=1.0,
+                        "",
+                    );
+                    ui.end_row();
+                    field_number(
+                        ui,
+                        tr("Highest"),
+                        &mut settings.max_height,
+                        start.max_height,
+                    );
+                    numeric::slider(
+                        ui,
+                        "settings.max_height",
+                        &mut settings.max_height,
+                        0.0..=1.0,
+                        "",
+                    );
+                    ui.end_row();
+                });
+            });
         // Changing anything but the seed makes the settings your own.
         let only_seed = GeneratorSettings {
             seed: self.generator.seed,
@@ -671,130 +706,271 @@ impl TerrainStudio {
         if self.generator != before {
             self.changed_at = Some(cx.time);
         }
-        section(ui, tr("Size"), |ui| {
-            ui.label(
-                egui::RichText::new(tr(
-                    "The terrain gets this size when the landscape is applied.",
-                ))
-                .size(theme::type_scale::SMALL)
-                .color(palette.text_weak),
-            );
-            let size_before = self.new_terrain;
-            self.size_controls(ui);
-            if self.new_terrain != size_before {
-                self.changed_at = Some(cx.time);
-            }
-            ui.horizontal(|ui| {
-                if ui
-                    .small_button(tr("Use the terrain's size"))
-                    .on_hover_text(tr("Keep the terrain's current size and resolution."))
-                    .clicked()
-                    && let (Some(instance), Some(data)) =
-                        (cx.world.get(terrain), cx.world.terrain(terrain))
-                    && let Some(size) = instance.property("Size").and_then(Value::as_vector3)
-                {
-                    self.new_terrain = NewTerrain {
-                        width: size.x,
-                        length: size.z,
-                        height: size.y,
-                        samples: data.size().0,
-                    };
-                    self.changed_at = Some(cx.time);
-                }
-            });
-        });
-        section(ui, tr("Apply"), |ui| {
-            // The choices go under "Result" when narrow.
-            responsive::form(ui, "apply result", |ui| {
-                field_reset(ui, tr("Result"), &mut self.combine, studio.combine);
-                if widgets::segmented(
-                    ui,
-                    &mut self.combine,
-                    &[
-                        (Combine::Replace, None, tr("Replaces the ground")),
-                        (Combine::Add, None, tr("Adds to it")),
-                    ],
-                ) {
-                    self.changed_at = Some(cx.time);
-                }
-                ui.end_row();
-            });
-            ui.checkbox(
-                &mut self.setup_materials,
-                tr("Add matching layers if the terrain has none"),
-            )
-            .on_hover_text(tr(
-                "Grass, rock, snow and so on, with rules that lay them down by themselves.",
-            ));
-            ui.checkbox(
-                &mut self.live_preview,
-                tr("Update the preview as settings change"),
-            );
-            responsive::toolbar(ui, |ui| {
-                let label = if self.preview.is_some() {
-                    tr("Regenerate")
-                } else {
-                    tr("Preview")
-                };
-                if ui
-                    .add(widgets::button(
-                        Role::Primary,
-                        Some(icons::SPARKLE),
-                        label,
-                        &palette,
-                    ))
-                    .clicked()
-                {
-                    actions.push(TerrainAction::StartGenerate);
-                }
-                if ui
-                    .add(widgets::button(
-                        Role::Ghost,
-                        Some(icons::ARROW_COUNTER_CLOCKWISE),
-                        tr("Reset"),
-                        &palette,
-                    ))
-                    .on_hover_text(tr("Back to the preset's own settings"))
-                    .clicked()
-                {
-                    let preset = match self.generator.preset {
-                        Preset::Custom => self.generator_base,
-                        preset => preset,
-                    };
-                    self.generator = GeneratorSettings {
-                        seed: self.generator.seed,
-                        ..preset.settings()
-                    };
-                    self.changed_at = Some(cx.time);
-                }
-            });
-            // The settings this terrain was last made with, to make it again.
-            let saved = cx
-                .world
-                .terrain(terrain)
-                .and_then(|data| data.generation.clone())
-                .and_then(|text| GeneratorSettings::from_json(&text).ok());
-            if let Some(saved) = saved {
-                ui.horizontal_wrapped(|ui| {
+        egui::CollapsingHeader::new(tr("Size, result and presets"))
+            .id_salt("generate size")
+            .default_open(false)
+            .show(ui, |ui| {
+                section(ui, tr("Size"), |ui| {
+                    TerrainStudio::size_line(ui, cx.world, terrain);
                     ui.label(
-                        egui::RichText::new(format!(
-                            "Made with {} v{}, seed {}.",
-                            saved.algorithm, saved.version, saved.seed
+                        egui::RichText::new(tr(
+                            "The terrain's own size. Change it here to make the new landscape \
+                         bigger, smaller or more detailed.",
                         ))
                         .size(theme::type_scale::SMALL)
                         .color(palette.text_weak),
                     );
-                    if ui
-                        .small_button(tr("Load its settings"))
-                        .on_hover_text(tr("Make the same landscape again, or change it a little."))
-                        .clicked()
-                    {
-                        self.generator = saved;
+                    let size_before = self.new_terrain;
+                    self.size_controls(ui);
+                    if self.new_terrain != size_before {
                         self.changed_at = Some(cx.time);
                     }
+                    ui.horizontal(|ui| {
+                        if ui
+                            .small_button(tr("Use the terrain's size"))
+                            .on_hover_text(tr("Keep the terrain's current size and resolution."))
+                            .clicked()
+                            && self.match_terrain_size(cx.world, terrain)
+                        {
+                            self.changed_at = Some(cx.time);
+                        }
+                    });
                 });
+                section(ui, tr("Apply"), |ui| {
+                    // The choices go under "Result" when narrow.
+                    responsive::form(ui, "apply result", |ui| {
+                        field_reset(ui, tr("Result"), &mut self.combine, studio.combine);
+                        if widgets::segmented(
+                            ui,
+                            &mut self.combine,
+                            &[
+                                (Combine::Replace, None, tr("Replaces the ground")),
+                                (Combine::Add, None, tr("Adds to it")),
+                            ],
+                        ) {
+                            self.changed_at = Some(cx.time);
+                        }
+                        ui.end_row();
+                    });
+                    ui.checkbox(
+                        &mut self.setup_materials,
+                        tr("Add matching layers if the terrain has none"),
+                    )
+                    .on_hover_text(tr(
+                        "Grass, rock, snow and so on, with rules that lay them down by themselves.",
+                    ));
+                    ui.checkbox(
+                        &mut self.live_preview,
+                        tr("Update the preview as settings change"),
+                    );
+                    self.world_preset_tools(ui, actions);
+                    // The settings this terrain was last made with, to make it again.
+                    let saved = cx
+                        .world
+                        .terrain(terrain)
+                        .and_then(|data| data.generation.clone())
+                        .and_then(|text| GeneratorSettings::from_json(&text).ok());
+                    if let Some(saved) = saved {
+                        ui.horizontal_wrapped(|ui| {
+                            ui.label(
+                                egui::RichText::new(format!(
+                                    "Made with {} v{}, seed {}.",
+                                    saved.algorithm, saved.version, saved.seed
+                                ))
+                                .size(theme::type_scale::SMALL)
+                                .color(palette.text_weak),
+                            );
+                            if ui
+                                .small_button(tr("Load its settings"))
+                                .on_hover_text(tr(
+                                    "Make the same landscape again, or change it a little.",
+                                ))
+                                .clicked()
+                            {
+                                self.generator = saved;
+                                self.changed_at = Some(cx.time);
+                            }
+                        });
+                    }
+                });
+            });
+    }
+
+    /// The Land step's foot, under its scrolling part: what happens to
+    /// what's on the old ground (only when there's something), then Use
+    /// this landscape, Cancel and Hold to compare. Use this landscape is
+    /// one undo step.
+    pub(super) fn generate_footer(
+        &mut self,
+        ui: &mut egui::Ui,
+        cx: &StudioContext,
+        terrain: InstanceId,
+        actions: &mut Vec<TerrainAction>,
+    ) {
+        let palette = theme::palette(ui.ctx());
+        widgets::divider(ui);
+        self.old_ground_choice(ui, cx.world, terrain);
+        let ready = self.preview.as_ref().is_some_and(|p| !p.erosion);
+        let making = self.job.as_ref().is_some_and(|j| !j.erosion);
+        let mut comparing = false;
+        responsive::toolbar(ui, |ui| {
+            let why = if making {
+                tr("The landscape is still being made.")
+            } else {
+                tr("Pick a landscape first.")
+            };
+            if ui
+                .add_enabled(
+                    ready,
+                    widgets::button(
+                        Role::Primary,
+                        Some(icons::CHECK),
+                        tr("Use this landscape"),
+                        &palette,
+                    ),
+                )
+                .on_disabled_hover_text(why)
+                .clicked()
+            {
+                actions.push(TerrainAction::ApplyPreview);
+            }
+            if ui
+                .add_enabled(
+                    ready || making,
+                    widgets::button(Role::Secondary, None, tr("Cancel"), &palette),
+                )
+                .on_hover_text(tr("Leaves the terrain as it was"))
+                .clicked()
+            {
+                if making {
+                    actions.push(TerrainAction::CancelJob);
+                }
+                actions.push(TerrainAction::CancelPreview);
+            }
+            if !self.live_preview
+                && ui
+                    .add(widgets::button(
+                        Role::Secondary,
+                        Some(icons::SPARKLE),
+                        tr("Preview"),
+                        &palette,
+                    ))
+                    .on_hover_text(tr("Makes the landscape with these settings, to look at"))
+                    .clicked()
+            {
+                actions.push(TerrainAction::StartGenerate);
+            }
+            if ready {
+                // On Cancel's row, said shorter where the panel is narrow,
+                // down to its icon (the hover says to hold it).
+                let full = tr("Hold to compare");
+                let room = ui.available_size_before_wrap().x;
+                let width = |ui: &egui::Ui, text: String| {
+                    egui::WidgetText::from(text)
+                        .into_galley(
+                            ui,
+                            Some(egui::TextWrapMode::Extend),
+                            f32::INFINITY,
+                            egui::TextStyle::Button,
+                        )
+                        .size()
+                        .x
+                        + 2.0 * ui.spacing().button_padding.x
+                };
+                let label = if room >= width(ui, theme::with_icon(icons::SCALES, full)) {
+                    Some(full)
+                } else if room >= width(ui, theme::with_icon(icons::SCALES, tr("Compare"))) {
+                    Some(tr("Compare"))
+                } else {
+                    None
+                };
+                let hover = format!(
+                    "{full}\n{}",
+                    tr("Shows the terrain as it is now while held.")
+                );
+                let compare = match label {
+                    Some(label) => ui.add(widgets::button(
+                        Role::Ghost,
+                        Some(icons::SCALES),
+                        label,
+                        &palette,
+                    )),
+                    None => ui.add(
+                        widgets::button(Role::Ghost, None, icons::SCALES, &palette).min_size(
+                            egui::vec2(theme::size::BUTTON_HEIGHT, theme::size::BUTTON_HEIGHT),
+                        ),
+                    ),
+                }
+                .on_hover_text(hover);
+                comparing = compare.is_pointer_button_down_on();
             }
         });
+        self.comparing = comparing;
+    }
+
+    /// Sets the size a landscape is generated at to `terrain`'s own. False
+    /// if it isn't a terrain with a size.
+    pub(super) fn match_terrain_size(&mut self, world: &World, terrain: InstanceId) -> bool {
+        let (Some(instance), Some(data)) = (world.get(terrain), world.terrain(terrain)) else {
+            return false;
+        };
+        let Some(size) = instance.property("Size").and_then(Value::as_vector3) else {
+            return false;
+        };
+        self.new_terrain = NewTerrain {
+            width: size.x,
+            length: size.z,
+            height: size.y,
+            samples: data.size().0,
+        };
+        self.size_of = Some(terrain);
+        true
+    }
+
+    /// What happens to what's on the old ground when a new landscape is
+    /// applied: kept (roads laid again, paint, holes and painted plants
+    /// stay) or cleared. Shown only when there's something on it.
+    fn old_ground_choice(&mut self, ui: &mut egui::Ui, world: &World, terrain: InstanceId) {
+        let on_it = OnGround::of(world, terrain);
+        if on_it.is_empty() {
+            return;
+        }
+        let studio = TerrainStudio::default();
+        responsive::form(ui, "old ground", |ui| {
+            field_reset(
+                ui,
+                tr("On the old ground"),
+                &mut self.keep_on_ground,
+                studio.keep_on_ground,
+            );
+            widgets::segmented(
+                ui,
+                &mut self.keep_on_ground,
+                &[(true, None, tr("Keep")), (false, None, tr("Clear"))],
+            );
+            ui.end_row();
+        });
+        if self.keep_on_ground {
+            let what = on_it.describe(true);
+            hint(
+                ui,
+                &tr_args(
+                    "Keeps {what}: roads are laid again on the new ground, and plants stand \
+                     on it. Hand sculpting is replaced (Adds to it keeps it).",
+                    &[("what", &what)],
+                ),
+            );
+        } else {
+            let what = on_it.describe(false);
+            hint(
+                ui,
+                &tr_args(
+                    "Starts bare, without {what}. Roads stay but aren't laid on the new \
+                     ground again.",
+                    &[("what", &what)],
+                ),
+            );
+        }
     }
 
     pub(super) fn erosion_settings(&mut self, ui: &mut egui::Ui, actions: &mut Vec<TerrainAction>) {
@@ -970,4 +1146,93 @@ impl TerrainStudio {
             }
         });
     }
+}
+
+/// What's on a terrain's ground that a new landscape could keep or clear
+/// (the Generate tool's "On the old ground").
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+struct OnGround {
+    roads: usize,
+    plants: usize,
+    holes: bool,
+    grass: bool,
+}
+
+impl OnGround {
+    fn of(world: &World, terrain: InstanceId) -> OnGround {
+        let roads = world
+            .all_below(world.workspace(), |class| class == ClassName::TerrainPath)
+            .into_iter()
+            .filter(|&id| {
+                world
+                    .get(id)
+                    .and_then(|path| path.property("Enabled"))
+                    .and_then(Value::as_bool)
+                    != Some(false)
+            })
+            .count();
+        let Some(data) = world.terrain(terrain) else {
+            return OnGround {
+                roads,
+                ..OnGround::default()
+            };
+        };
+        OnGround {
+            roads,
+            plants: data.foliage().len(),
+            holes: !data.holes().is_empty(),
+            grass: !data.grass().is_empty(),
+        }
+    }
+
+    fn is_empty(self) -> bool {
+        self == OnGround::default()
+    }
+
+    /// "its paint, 2 roads and 340 painted plants" (with `roads`).
+    fn describe(self, roads: bool) -> String {
+        let mut parts = vec![tr("its paint").to_owned()];
+        match if roads { self.roads } else { 0 } {
+            0 => {}
+            1 => parts.push(tr("1 road").to_owned()),
+            n => parts.push(tr_args("{n} roads", &[("n", &n.to_string())])),
+        }
+        match self.plants {
+            0 => {}
+            1 => parts.push(tr("1 painted plant").to_owned()),
+            n => parts.push(tr_args("{n} painted plants", &[("n", &n.to_string())])),
+        }
+        if self.grass {
+            parts.push(tr("painted grass").to_owned());
+        }
+        if self.holes {
+            parts.push(tr("holes").to_owned());
+        }
+        match parts.split_last() {
+            Some((last, rest)) if !rest.is_empty() => {
+                format!("{} {} {last}", rest.join(", "), tr("and"))
+            }
+            _ => parts.join(""),
+        }
+    }
+}
+
+/// A row for a 0 to 1 setting shown as a percent, 0 to 100: its name (with
+/// ↺ back to `start`) and its slider. `value` changes only when the slider
+/// is moved, so drawing never rounds a value that isn't a whole percent.
+fn percent(
+    ui: &mut egui::Ui,
+    name: &str,
+    id_salt: &str,
+    value: &mut f32,
+    start: f32,
+) -> egui::Response {
+    let mut shown = *value * 100.0;
+    let was = shown;
+    field_number(ui, name, &mut shown, start * 100.0);
+    let response = numeric::slider(ui, id_salt, &mut shown, 0.0..=100.0, "%");
+    if shown != was {
+        *value = (shown / 100.0).clamp(0.0, 1.0);
+    }
+    response
 }

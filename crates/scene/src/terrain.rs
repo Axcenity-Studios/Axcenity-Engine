@@ -424,7 +424,11 @@ impl TerrainCache {
 
     /// The GPU grass of every terrain's GrassLayers (foliage plan G1),
     /// on the landscape drawn (an editor preview's too).
-    pub(crate) fn grass_all(&mut self, world: &World) -> Vec<axcenity_render::GrassField> {
+    pub(crate) fn grass_all(
+        &mut self,
+        world: &World,
+        assets: &axcenity_assets::Assets,
+    ) -> Vec<axcenity_render::GrassField> {
         let mut fields = Vec::new();
         let mut seen = HashSet::new();
         for id in world.all_below(world.workspace(), |class| {
@@ -446,7 +450,7 @@ impl TerrainCache {
                 world,
                 (id, instance),
                 &data,
-                placement,
+                (placement, Some(assets)),
                 &mut seen,
                 &mut fields,
             );
@@ -1579,6 +1583,46 @@ mod tests {
             .map(|at| at.z.to_bits())
             .collect();
         assert!(far.len() < 257, "{}", far.len());
+    }
+
+    /// Paul's "weird splicing" (2026-12-29): a straight strip where the sky
+    /// showed through the forest floor. The renderer keeps a chunk's mesh by
+    /// its key and uploads it again only for a new version, and each
+    /// Generate preview (or Generate again after an undo) made its ground
+    /// the same way, with the same versions, so chunks of the landscape
+    /// before stayed drawn beside the new one's, with gaps where they met.
+    #[test]
+    fn a_new_landscape_made_the_same_way_never_draws_under_the_last_ones_versions() {
+        let (mut world, terrain) = world_with_terrain();
+        let landscape = |height: f32| {
+            let mut data = TerrainData::flat(129, 129, 0.0).unwrap();
+            let all = data.bounds();
+            data.heights_mut_in(all).fill(height);
+            Arc::new(data)
+        };
+        let mut cache = TerrainCache::new();
+        let mut drawn = |world: &World| {
+            let mut items = Vec::new();
+            cache.draw_all(
+                world,
+                &Assets::default(),
+                &camera_at(Vec3::new(0.0, 50.0, 0.0)),
+                &mut items,
+                &mut Vec::new(),
+            );
+            chunk_versions(&items)
+        };
+        world.set_terrain(terrain, landscape(0.2));
+        let first = drawn(&world);
+        world.set_terrain(terrain, landscape(0.7));
+        let second = drawn(&world);
+        assert!(!first.is_empty());
+        for chunk in &second {
+            assert!(
+                !first.contains(chunk),
+                "a chunk of the new ground is drawn as the old"
+            );
+        }
     }
 
     #[test]

@@ -53,6 +53,8 @@ fn two_tees() -> (EditorApp, InstanceId, InstanceId, InstanceId) {
 fn click(app: &mut EditorApp, part: InstanceId, x: f32, z: f32) -> bool {
     let clicked = crate::viewport::Clicked {
         part: Some(part),
+        plant: None,
+        scattered: None,
         modifiers: egui::Modifiers::default(),
         keep_group: false,
         at: Some(Vec3::new(x, 0.0, z)),

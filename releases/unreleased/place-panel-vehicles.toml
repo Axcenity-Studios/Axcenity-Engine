@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "editor"
+title = "Vehicles are in the Place panel"
+details = "The Place panel has a Vehicles group with the built-in Sedan and City Bus. Click one, and a box the size of the vehicle follows the mouse, facing you; , and . turn it. Click in the Scene to put a drivable vehicle there. The tool stays on for the next one, and Esc stops."
+features = ["editor.building-tools"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

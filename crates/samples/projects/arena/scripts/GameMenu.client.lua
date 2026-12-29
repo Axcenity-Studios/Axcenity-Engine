@@ -53,6 +53,8 @@ local OWNERS = {
 	TextScale = GuiService,
 	HighContrast = GuiService,
 	ReducedMotion = GuiService,
+	Captions = GuiService,
+	CaptionSounds = GuiService,
 	ChatEnabled = ChatService,
 	LeaderboardEnabled = Players,
 }

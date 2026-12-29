@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "editor"
+title = "A Transport mode with a tab for each kind of transport"
+details = "Roads, trains, metro, buses, ferries and vehicles each have their own tab in the new Transport mode on the left bar, so you go to a tab and find only that kind's tools, with pictures: drawing the road or track, stations and stops, the trains, buses and ferries, lines, street pieces and signs. These tools left the World mode, which keeps terrain, nature, lights, sky, effects and gameplay objects. Search and the Explorer's Insert menu still find everything."
+features = []
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

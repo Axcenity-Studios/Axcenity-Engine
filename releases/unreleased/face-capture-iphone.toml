@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "animation"
+title = "Face capture from an iPhone's depth camera"
+details = "The Mocap view's Face camera can take your face from an iPhone with Face ID instead of a webcam, through Epic's free Live Link Face app on the same network. The depth camera reads the face steadier than a webcam and sees the tongue; hold still once for your resting face, then record. Takes and clips save the same way as a webcam's. Only the face's numbers come over the network, never video."
+features = ["animation.facial"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

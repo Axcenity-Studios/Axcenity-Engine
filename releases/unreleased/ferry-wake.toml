@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "terrain"
+title = "Boats leave a wake, and the ferry rides a little"
+details = "In Play, a long part lying upright through the water, such as a ferry, leaves a wake: a V spreading from its bow, a white and turquoise band behind its stern that widens and fades over a minute or so, and churned water round its ends as it sets off from a slip and comes in to one. It's only drawn. The ferry also rises, rolls and pitches slightly as it sails, less at a slip."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

@@ -274,7 +274,44 @@ fn draw_pictures(
 
 /// Where the picture of `key` is cached: `None` for a file that's gone.
 fn cache_file(cache: &Path, (root, path): &Key) -> Option<PathBuf> {
-    let what = if root.as_os_str().is_empty() {
+    let what = if let Some(piece) = path.strip_prefix(look::STREET_PIECE) {
+        // A street kit piece: what it's made of, so a piece made
+        // differently in a newer engine is drawn again.
+        let fixture = axcenity_procedural::street_kit::make(piece)?;
+        // The cobra-head on its plate is framed at its foot.
+        let foot = if piece == "StreetLightCobraHeadPlate" {
+            ", at its foot"
+        } else {
+            ""
+        };
+        format!(
+            "street piece, from the front{foot}\n{piece}\n{}",
+            piece_summary(&fixture)
+        )
+    } else if let Some(name) = path.strip_prefix(look::VEHICLE) {
+        // A built-in vehicle: its model files, so one made differently in
+        // a newer engine is drawn again.
+        let vehicle = axcenity_procedural::vehicles::make(name)?;
+        use std::hash::{Hash, Hasher};
+        let mut hasher = std::collections::hash_map::DefaultHasher::new();
+        for file in axcenity_procedural::vehicles::place::plain_files(&vehicle) {
+            file.hash(&mut hasher);
+        }
+        format!("vehicle, from the front\n{name}\n{:x}", hasher.finish())
+    } else if let Some(name) = path.strip_prefix(look::DEBRIS) {
+        // A Rocks and wood kind: its recipe, as the picture makes it.
+        let kind = axcenity_procedural::debris::Kind::ALL
+            .into_iter()
+            .find(|kind| kind.name() == name)?;
+        let recipe = axcenity_procedural::debris::DebrisRecipe::new(
+            kind,
+            axcenity_procedural::debris::Environment::Forest,
+        );
+        format!(
+            "debris, with its maps, bright\n{name}\n{}",
+            recipe.to_json()
+        )
+    } else if root.as_os_str().is_empty() {
         // A built-in prop: its parts are the picture.
         let prop = PROPS.iter().find(|prop| prop.name == path)?;
         format!("prop\n{}\n{}", prop.name, prop.prefab)
@@ -290,6 +327,30 @@ fn cache_file(cache: &Path, (root, path): &Key) -> Option<PathBuf> {
     };
     let keyed = format!("{PICTURE_VERSION}\n{}\n{what}", env!("CARGO_PKG_VERSION"));
     Some(cache.join(format!("{:016x}.png", fnv1a(keyed.as_bytes()))))
+}
+
+/// What a street kit piece is made of, in short: each part's name, look
+/// and triangles (how many, and where their corners are on the whole), so
+/// a piece built differently has another picture.
+fn piece_summary(fixture: &axcenity_procedural::street_kit::Fixture) -> String {
+    let mut summary = String::new();
+    for part in &fixture.parts {
+        let corners = part.body.positions.iter().fold([0.0_f64; 3], |sum, p| {
+            [0, 1, 2].map(|axis| sum[axis] + f64::from(p[axis]))
+        });
+        summary.push_str(&format!(
+            "{} {:?} {:?} {} {} {:?} {:?}\n",
+            part.name,
+            part.material,
+            part.color,
+            part.body.positions.len(),
+            part.body.indices.len(),
+            corners.map(|sum| (sum * 1000.0).round()),
+            part.finish.as_ref().map(|finish| format!("{finish:?}")),
+        ));
+    }
+    summary.push_str(&format!("{:?}", fixture.lights));
+    summary
 }
 
 /// A 64-bit FNV-1a hash: stable across builds, unlike the standard
@@ -477,6 +538,15 @@ impl Painter {
         }
         viewer.set_floor(false);
         viewer.set_sky(false);
+        if let Some(view) = subject.picture_view() {
+            // Framed on the part that tells it apart, so not moved in on
+            // what's drawn (that starts again from the whole box).
+            match view.turn {
+                Some((yaw, pitch)) => viewer.frame_box_from(view.low, view.high, yaw, pitch),
+                None => viewer.frame_box(view.low, view.high),
+            }
+            return Ok((self.draw(&viewer.draw_list(assets))?, None));
+        }
         // A prefab's models: read now, so the picture has them (a frame
         // draws nothing for a model on its way).
         for id in viewer.subject().descendants(viewer.subject().workspace()) {

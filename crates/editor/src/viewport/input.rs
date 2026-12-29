@@ -233,6 +233,16 @@ impl Viewport {
             )
         });
         if let Some(drag) = self.spline_drag.as_mut() {
+            if down && let Some((from, grab)) = drag.lift {
+                let point = drag.point;
+                let y = pointer
+                    .and_then(|pointer| super::road::height_on_upright(screen, from, pointer));
+                if let Some(y) = y {
+                    drag.at = Some(from);
+                    return (Some(SplineAction::Lift { point, y: y + grab }), true, false);
+                }
+                return (None, true, false);
+            }
             if down {
                 let moved = match (pointer, origin) {
                     (Some(pointer), Some(origin)) => pointer.distance(origin) > 3.0,
@@ -286,6 +296,20 @@ impl Viewport {
         let Some(pointer) = pointer else {
             return (None, false, false);
         };
+        // The selected road point's height handle, over its point.
+        if let Some(handle) = &self.lift_handle
+            && super::road::on_lift_knob(screen, handle.at, pointer)
+            && let Some(y) = super::road::height_on_upright(screen, handle.at, pointer)
+        {
+            let point = handle.point;
+            self.spline_drag = Some(SplineDrag {
+                point,
+                add: false,
+                at: None,
+                lift: Some((handle.at, handle.at.y - y)),
+            });
+            return (Some(SplineAction::Pick(point)), true, false);
+        }
         if let Some(editing) = editing
             && let Some(point) = crate::splines::hit_point(screen, world, editing, pointer)
         {
@@ -293,6 +317,7 @@ impl Viewport {
                 point,
                 add: alt,
                 at: None,
+                lift: None,
             });
             return (Some(SplineAction::Pick(point)), true, false);
         }
@@ -574,6 +599,9 @@ impl Viewport {
             && let Some(hit) = self.pick_unlocked(world, screen.ray(origin))
             // Terrain is ground, not something to carry around.
             && world.get(hit.part).map(|i| i.class()) != Some(axcenity_core::ClassName::Terrain)
+            // A tree line's tree is made again as the line changes: it's
+            // moved by its spot instead (`scatter_pieces.rs`).
+            && super::scatter_of(world, hit.part).is_none()
             && let Some(mut place) =
                 PlaceDrag::start(world, hit.part, screen.ray(origin).at(hit.distance))
         {
@@ -836,12 +864,14 @@ impl Viewport {
 
     /// If this frame has a plain left click (not the end of a drag, and not
     /// Alt for orbiting), the UI element or part under the mouse.
+    #[allow(clippy::too_many_arguments)]
     pub(super) fn clicked_part(
         &self,
         ui: &egui::Ui,
         response: &egui::Response,
         screen: &Screen,
         world: &World,
+        assets: &Assets,
         ui_scene: &UiScene,
         lights: &[(LightMarker, egui::Pos2)],
     ) -> Option<Clicked> {
@@ -851,6 +881,8 @@ impl Viewport {
         let pointer = response.interact_pointer_pos()?;
         let modifiers = ui.input(|input| input.modifiers);
         let mut at = None;
+        let mut plant = None;
+        let mut scattered = None;
         // With the box filter's "Clicks skip the kinds that are off", a
         // click goes through those to what's behind (`box_filter.rs`).
         let skipped = |id: InstanceId| {
@@ -878,6 +910,23 @@ impl Viewport {
                     if sketch.is_none() {
                         at = hit.map(|hit| ray.origin + ray.direction * hit.distance);
                     }
+                    // A tree, bush, rock or prop on a terrain in front of
+                    // what's hit selects that plant.
+                    if sketch.is_none()
+                        && let Some(found) = self.plant_at(world, assets, screen, pointer)
+                    {
+                        plant = Some(found.plant);
+                        at = Some(ray.at(found.distance));
+                        return None;
+                    }
+                    // One tree of a tree line or scatter selects that tree.
+                    if sketch.is_none()
+                        && let Some(hit) = hit
+                        && super::scatter_of(world, hit.part).is_some()
+                    {
+                        scattered = Some(hit.part);
+                        return None;
+                    }
                     sketch.or(hit.map(|hit| hit.part))
                 })
                 // A road's piece or a scattered tree selects what made it.
@@ -891,6 +940,8 @@ impl Viewport {
                         character_model_of(world, id).unwrap_or(id)
                     }
                 }),
+            plant,
+            scattered,
             modifiers,
             keep_group: false,
             at,

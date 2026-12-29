@@ -25,7 +25,7 @@ use std::collections::HashMap;
 
 use axcenity_core::{
     ClassName, FoliageInstance, FoliageSource, Instance, InstanceId, MAX_TERRAIN_LAYERS,
-    TerrainData, Value, World,
+    RemovedPlant, TerrainData, Value, World,
 };
 use axcenity_terrain::Placement;
 use axcenity_terrain::biomes::MAX_BIOMES;
@@ -381,6 +381,17 @@ pub fn chunk(rules: &[Rule], ground: &Ground, cx: usize, cz: usize) -> Vec<Folia
         ground.parts_in(own_min - all, own_max + all, reach)
     });
     let grows = grows(rules);
+    // The spots in this chunk whose plants were deleted or moved by hand.
+    let removed: Vec<&RemovedPlant> = data
+        .removed_plants()
+        .iter()
+        .filter(|spot| {
+            spot.x >= rect.x0 as f32 - 1.0
+                && spot.x <= rect.x1 as f32
+                && spot.z >= rect.z0 as f32 - 1.0
+                && spot.z <= rect.z1 as f32
+        })
+        .collect();
     for (index, rule) in rules.iter().enumerate() {
         let grow = Vec2::splat(grows[index]);
         // The earlier rules it keeps clear of and gathers round: all of
@@ -407,7 +418,7 @@ pub fn chunk(rules: &[Rule], ground: &Ground, cx: usize, cz: usize) -> Vec<Folia
                 if out.len() >= MAX_PER_CHUNK {
                     return out;
                 }
-                out.push(FoliageInstance {
+                let instance = FoliageInstance {
                     source: rule.sources[spot.source].clone(),
                     x: at.x / cell.x,
                     z: at.y / cell.y,
@@ -423,7 +434,13 @@ pub fn chunk(rules: &[Rule], ground: &Ground, cx: usize, cz: usize) -> Vec<Folia
                     } else {
                         rule.sink * spot.scale
                     },
-                });
+                };
+                // Left out, but still kept clear of and gathered round by
+                // later rules, so taking a tree away leaves its
+                // undergrowth as it was.
+                if !removed.iter().any(|spot| instance.is_at(spot)) {
+                    out.push(instance);
+                }
             }
         }
         placed.push(spots);
@@ -811,6 +828,7 @@ impl TerrainScatter {
             .chain(obstacles.iter().map(|part| part.hash))
             .fold(signature, mix_in);
         let mut fingerprint = mix_in(strips_key, data.generated_version());
+        fingerprint = mix_in(fingerprint, data.removed_version());
         for cz in 0..chunks_z {
             for cx in 0..chunks_x {
                 fingerprint = mix_in(fingerprint, data.chunk_height_version(cx, cz));
@@ -863,6 +881,15 @@ impl TerrainScatter {
                 }
             }
         }
+        // A chunk's spots taken away by hand are in its key too.
+        for spot in data.removed_plants() {
+            let (x, z) = removed_chunk(data, spot);
+            let slot = &mut keys[z * chunks_x + x];
+            *slot = mix_in(
+                mix_in(*slot, u64::from(spot.x.to_bits())),
+                u64::from(spot.z.to_bits()),
+            );
+        }
         let mut dirty = Vec::new();
         for cz in 0..chunks_z {
             for cx in 0..chunks_x {
@@ -900,6 +927,7 @@ impl TerrainScatter {
         // Setting chunks moved the generated version on: remember the new one.
         if let Some(data) = world.terrain(terrain) {
             let mut fingerprint = mix_in(strips_key, data.generated_version());
+            fingerprint = mix_in(fingerprint, data.removed_version());
             for cz in 0..chunks_z {
                 for cx in 0..chunks_x {
                     fingerprint = mix_in(fingerprint, data.chunk_height_version(cx, cz));
@@ -911,6 +939,15 @@ impl TerrainScatter {
         }
         count
     }
+}
+
+/// The chunk (X, Z) a removed spot's sample is one of the own samples of.
+fn removed_chunk(data: &TerrainData, spot: &RemovedPlant) -> (usize, usize) {
+    let (chunks_x, chunks_z) = data.chunk_counts();
+    let chunk = |at: f32, chunks: usize| {
+        ((at.max(0.0) / axcenity_core::CHUNK_CELLS as f32).floor() as usize).min(chunks - 1)
+    };
+    (chunk(spot.x, chunks_x), chunk(spot.z, chunks_z))
 }
 
 /// `hash` with `value` mixed in (FNV-1a over its bytes).

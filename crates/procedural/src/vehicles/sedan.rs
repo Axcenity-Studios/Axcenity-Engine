@@ -1,5 +1,5 @@
 //! The four-door family sedan: our own design, sized as a mid-size sedan
-//! is (4.81 m long, 1.85 m wide, 1.445 m tall on a 2.82 m wheelbase,
+//! is (4.63 m long, 1.85 m wide, 1.445 m tall on a 2.82 m wheelbase,
 //! 245/45 R19 tyres), shaped after photographs of the kind (a long low
 //! hood, a fast windshield, a long roof whose rear glass runs well back
 //! over a short deck, a shoulder crease, full-size rear door windows)
@@ -22,11 +22,11 @@ pub const TYRE_WIDTH: f64 = 0.245;
 /// tail.
 const HALF_WIDTH: f64 = 0.925;
 const NOSE: f64 = -2.31;
-const TAIL: f64 = 2.44;
+const TAIL: f64 = 2.32;
 /// The underside's height and how far in the wheel wells reach.
-const FLOOR: f64 = 0.16;
+const FLOOR: f64 = 0.215;
 /// The sills' bottom edge.
-const SILL: f64 = 0.21;
+const SILL: f64 = 0.235;
 /// The wheel arches: their radius and the height of their middle.
 const ARCH: f64 = 0.382;
 const ARCH_MIDDLE: f64 = 0.358;
@@ -43,10 +43,10 @@ const DOOR_FRAME: (f64, f64) = (DOOR_BACK - 0.02, DOOR_BACK + 0.008);
 
 /// How far round the nose (0 the middle, 1 the side) the grille reaches
 /// and the headlamps start: on a station, so its edge is straight.
-pub const GRILLE_HALF: f64 = 0.33;
+pub const GRILLE_HALF: f64 = 0.36;
 
 pub mod cage_body;
-pub(super) use cage_body::{GRILLE_FOOT, GRILLE_TOP, HEADLAMP_FOOT};
+pub(super) use cage_body::{GRILLE_FOOT, GRILLE_TOP, HEADLAMP_FOOT, HEADLAMP_TOP};
 
 /// The panels, for gaps between them.
 mod panel {
@@ -75,6 +75,7 @@ mod panel {
     pub const GLASS_QUARTER: u16 = 24;
     pub const WINDOW_CHROME: u16 = 25;
     pub const TAIL_LAMP_LID: u16 = 26;
+    pub const FOG_POCKET: u16 = 27;
 }
 
 /// Which part of the plan a station is in.
@@ -89,9 +90,12 @@ pub(super) enum Zone {
 }
 
 fn side_half_width(z: f64) -> f64 {
-    // Narrowing a little more toward the tail, so the rear tapers in plan.
+    // Widest at the doors, the plan narrowing past the wheels by about 9
+    // cm a side at the nose and 10 at the tail.
+    let d = z - 0.05;
+    let past = (d.abs() - 1.3).max(0.0) / 0.6;
     let tail = ((z - 1.6) / 0.8).max(0.0);
-    HALF_WIDTH - 0.012 * ((z - 0.05) / 2.0).powi(2) - 0.035 * tail * tail
+    HALF_WIDTH - 0.025 * (d / 1.8).powi(2) - 0.065 * past * past - 0.01 * tail * tail
 }
 
 /// A point on the body's outside at `zone`, `v` rows up its cage (a

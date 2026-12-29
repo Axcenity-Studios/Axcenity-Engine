@@ -28,6 +28,8 @@ pub use shaped::OpeningTop;
 // Door leaf styles: raised panels, Craftsman, plank, Dutch.
 pub mod door_styles;
 pub mod grilles;
+// Sectional garage doors.
+pub mod garage;
 mod solids;
 pub mod free_shape;
 
@@ -76,6 +78,25 @@ const REVEAL: f32 = 0.03;
 /// Units a door's casing reaches past its hole onto the wall: what an
 /// opening keeps clear of a corner past the walls' faces.
 pub(super) const CASING_REACH: f32 = CASING - DOOR_JAMB + REVEAL;
+/// A garage door's casing (one that lifts): a slim brick mould in the
+/// door's own colour, units wide and proud, as the photos have it, not a
+/// house door's deep moulding.
+const GARAGE_CASING: f32 = 0.16;
+const GARAGE_CASING_PROUD: f32 = 0.035;
+
+/// How wide and proud `opening`'s casing is.
+fn casing_size(opening: &Opening) -> (f32, f32) {
+    if opening.operation.rises() {
+        (GARAGE_CASING, GARAGE_CASING_PROUD)
+    } else {
+        (CASING, CASING_PROUD)
+    }
+}
+
+/// How far a door's casing reaches past each side of its hole.
+pub(super) fn casing_reach(opening: &Opening) -> f32 {
+    casing_size(opening).0 - DOOR_JAMB + REVEAL
+}
 /// Units between a hinged leaf and its jambs and head (and a pair's two
 /// leaves), and between a leaf and the threshold.
 const CLEAR: f32 = 0.03;
@@ -201,7 +222,7 @@ pub const PRESETS: &[Preset] = &[
         )
     },
     Preset {
-        operation: DoorOperation::RollUp,
+        operation: DoorOperation::Sectional,
         ..preset(
             "Garage Door",
             OpeningKind::Door,
@@ -395,7 +416,7 @@ pub fn aperture(opening: &Opening) -> f32 {
                     let angle = opening.open + (opening.swing - opening.open) * opened;
                     angle.min(std::f32::consts::FRAC_PI_2).sin().clamp(0.0, 1.0)
                 }
-                DoorOperation::Sliding | DoorOperation::RollUp => opened,
+                DoorOperation::Sliding | DoorOperation::RollUp | DoorOperation::Sectional => opened,
             }
         }
     }
@@ -509,7 +530,13 @@ pub fn opening_blocks(plan: &Plan, layout: &Layout, opening: &Opening) -> Vec<Bl
         x: d,
         z: n,
     };
-    let trim = super::trim_look(&plan.settings, Material::Wood);
+    // A garage door's frame and casing are painted in its own colour.
+    let trim = if opening.kind == OpeningKind::Door && opening.operation.rises() {
+        part(Material::Plastic, opening.leaf_color, 0.0)
+    } else {
+        super::trim_look(&plan.settings, Material::Wood)
+    };
+    let casing_wide = casing_size(opening);
     let (glass_material, tint, see_through) = opening.glass.look();
     let glass = part(glass_material, tint, see_through);
     let door = opening.kind == OpeningKind::Door;
@@ -517,6 +544,8 @@ pub fn opening_blocks(plan: &Plan, layout: &Layout, opening: &Opening) -> Vec<Bl
     // spring line, the arch's head added at the end; a circle is one fixed
     // light in a round frame.
     let whole = hole;
+    // A bay's lights are mulled at its corners: slim frames.
+    let window_frame = if plan.bay_lights { BAY_FRAME } else { FRAME };
     let lights = |frame: f32, across: (f32, f32)| shaped::Lights {
         sheet: shaped::Sheet {
             origin: wall.start,
@@ -532,13 +561,13 @@ pub fn opening_blocks(plan: &Plan, layout: &Layout, opening: &Opening) -> Vec<Bl
     };
     let Some(hole) = whole.below_arch() else {
         let mut out = Vec::new();
-        lights(FRAME.min((whole.to - whole.from) / 4.0), (-depth, depth)).whole(&mut out);
+        lights(window_frame.min((whole.to - whole.from) / 4.0), (-depth, depth)).whole(&mut out);
         return out;
     };
     let (from, to) = (hole.from, hole.to);
     // A door's jambs are flush with the wall, its casing over them; a
     // window's frame stands proud of both faces.
-    let frame = if door { DOOR_JAMB } else { FRAME }.min((to - from) / 4.0);
+    let frame = if door { DOOR_JAMB } else { window_frame }.min((to - from) / 4.0);
     let head = (hole.top - frame).max(hole.sill);
     let across = if door {
         (-thickness / 2.0, thickness / 2.0)
@@ -550,7 +579,9 @@ pub fn opening_blocks(plan: &Plan, layout: &Layout, opening: &Opening) -> Vec<Bl
     // faces and theirs lay in the same planes and flickered.
     let foot = match opening.kind {
         OpeningKind::Window => (hole.sill + frame).min(head),
-        OpeningKind::Door if opening.leaves > 0 || opening.operation == DoorOperation::RollUp => {
+        // A garage door that lifts has no threshold: cars drive over its
+        // foot, so the floor runs straight through.
+        OpeningKind::Door if opening.leaves > 0 && !opening.operation.rises() => {
             (hole.sill + THRESHOLD).min(head)
         }
         _ => hole.sill,
@@ -573,7 +604,7 @@ pub fn opening_blocks(plan: &Plan, layout: &Layout, opening: &Opening) -> Vec<Bl
         let mut swept = Vec::new();
         // Over a shaped door, the casing runs round its arch.
         let casing_top = whole.top.max(head + frame) - frame;
-        if casing_top + REVEAL + CASING <= wall.height {
+        if casing_top + REVEAL + casing_wide.0 <= wall.height {
             for (face, out_of) in [(thickness / 2.0, n), (-thickness / 2.0, -n)] {
                 let at = |along: f32, up: f32| {
                     let p = wall.start + d * along + n * face;
@@ -589,7 +620,7 @@ pub fn opening_blocks(plan: &Plan, layout: &Layout, opening: &Opening) -> Vec<Bl
                         at(right, hole.sill),
                     ],
                 };
-                swept.extend(casing(&path, d, out_of, &trim));
+                swept.extend(casing(&path, d, out_of, &trim, casing_wide));
             }
         }
         if swept.len() == 2 {
@@ -601,7 +632,7 @@ pub fn opening_blocks(plan: &Plan, layout: &Layout, opening: &Opening) -> Vec<Bl
                 (from, to, frame),
                 (hole.sill, head),
                 (thickness, wall.height),
-                &trim,
+                (&trim, casing_wide),
             );
         }
     }
@@ -677,9 +708,16 @@ pub fn opening_blocks(plan: &Plan, layout: &Layout, opening: &Opening) -> Vec<Bl
                 }
                 None => part(Material::Wood, opening.leaf_color, 0.0),
             };
-            let bottom = hole.sill + (THRESHOLD + CLEAR).min((head - hole.sill) / 4.0);
+            let rises = opening.operation.rises();
+            // A door that lifts closes onto the floor itself (only its
+            // seal touches it), a leaf onto its threshold.
+            let bottom = if rises {
+                hole.sill
+            } else {
+                hole.sill + (THRESHOLD + CLEAR).min((head - hole.sill) / 4.0)
+            };
             let leaves = opening.leaves.min(2);
-            if leaves > 0 || opening.operation == DoorOperation::RollUp {
+            if leaves > 0 && !rises {
                 // A sill plate across the doorway at the floor, under the
                 // leaves, its grain along it; in an outside wall it
                 // reaches out over the wall's face (and its plinth) a
@@ -711,7 +749,7 @@ pub fn opening_blocks(plan: &Plan, layout: &Layout, opening: &Opening) -> Vec<Bl
                         (thickness / 2.0 - LEAF, thickness / 2.0),
                         &metal,
                     ));
-                    let face = thickness / 2.0 + CASING_PROUD;
+                    let face = thickness / 2.0 + casing_wide.1;
                     out.extend(on_wall.block(
                         "Drum",
                         (from, to),
@@ -719,6 +757,26 @@ pub fn opening_blocks(plan: &Plan, layout: &Layout, opening: &Opening) -> Vec<Bl
                         (face, face + DRUM),
                         &metal,
                     ));
+                }
+                DoorOperation::Sectional => {
+                    let metal = part(Material::Metal, opening.leaf_color, 0.0);
+                    garage::Sectional {
+                        on_wall: &on_wall,
+                        inner,
+                        bottom,
+                        head,
+                        face: thickness / 2.0 + casing_wide.1,
+                        ceiling: wall.height,
+                        style: opening.garage_style,
+                        windows: opening.garage_windows,
+                        look: match &opening.leaf_variant {
+                            Some(_) => &look,
+                            None => &metal,
+                        },
+                        glass: &glass,
+                        opened: t,
+                    }
+                    .blocks(&mut out);
                 }
                 _ if leaves == 0 => {}
                 operation => {
@@ -1317,26 +1375,27 @@ impl Leaf {
 /// A door casing's profile, across it: X from its inner edge (at the
 /// jamb) out onto the wall, Y out of the wall's face. Thinner at the
 /// jamb, with a rounded back band at its outer edge.
-fn casing_profile() -> Vec<DVec2> {
+fn casing_profile((wide, proud): (f32, f32)) -> Vec<DVec2> {
     [
         (0.0, 0.0),
-        (CASING, 0.0),
-        (CASING, CASING_PROUD),
-        (CASING - 0.03, CASING_PROUD + 0.015),
-        (CASING - 0.07, CASING_PROUD),
-        (0.04, CASING_PROUD * 0.6),
-        (0.0, CASING_PROUD * 0.45),
+        (wide, 0.0),
+        (wide, proud),
+        (wide - 0.03, proud + 0.015),
+        (wide - 0.07, proud),
+        (0.04, proud * 0.6),
+        (0.0, proud * 0.45),
     ]
     .into_iter()
     .map(|(x, y): (f32, f32)| DVec2::new(x as f64, y as f64))
     .collect()
 }
 
-/// A door's casing on one face of its wall: [`casing_profile`] swept
+/// A door's casing `size` wide and proud on one face of its wall:
+/// [`casing_profile`] swept
 /// along `path` (its inner edge, up one jamb, over the head and down the
 /// other), its X away from the door (the wall going `d`) and its Y
 /// `out_of` the face.
-fn casing(path: &[Vec3], d: Vec2, out_of: Vec2, look: &Look) -> Option<Block> {
+fn casing(path: &[Vec3], d: Vec2, out_of: Vec2, look: &Look, size: (f32, f32)) -> Option<Block> {
     let up = DVec3::new(out_of.x as f64, 0.0, out_of.y as f64);
     // Walking up the first jamb, the profile's X is to the right: away
     // from the door if that's back along the wall, else mirrored.
@@ -1347,7 +1406,7 @@ fn casing(path: &[Vec3], d: Vec2, out_of: Vec2, look: &Look) -> Option<Block> {
         flip: right.dot(away) < 0.0,
         ..sweeps::open()
     };
-    sweeps::swept("Casing", &casing_profile(), path, &how, look)
+    sweeps::swept("Casing", &casing_profile(size), path, &how, look)
 }
 
 /// A door's casing as boxes, where it can't be swept (its head would
@@ -1359,32 +1418,33 @@ fn boxed_casing(
     (from, to, frame): (f32, f32, f32),
     (sill, head): (f32, f32),
     (thickness, height): (f32, f32),
-    trim: &Look,
+    (trim, (wide, proud)): (&Look, (f32, f32)),
 ) {
-    let casing_top = (head + REVEAL + CASING).min(height);
+    let casing_top = (head + REVEAL + wide).min(height);
+    let reach = wide - DOOR_JAMB + REVEAL;
     let across_grain = across_grain(trim);
     for face in [
-        (thickness / 2.0, thickness / 2.0 + CASING_PROUD),
-        (-thickness / 2.0 - CASING_PROUD, -thickness / 2.0),
+        (thickness / 2.0, thickness / 2.0 + proud),
+        (-thickness / 2.0 - proud, -thickness / 2.0),
     ] {
         let legs = (sill, head + REVEAL);
         out.extend(on_wall.block(
             "Casing",
-            (from - CASING_REACH, from + frame - REVEAL),
+            (from - reach, from + frame - REVEAL),
             legs,
             face,
             trim,
         ));
         out.extend(on_wall.block(
             "Casing",
-            (to - frame + REVEAL, to + CASING_REACH),
+            (to - frame + REVEAL, to + reach),
             legs,
             face,
             trim,
         ));
         out.extend(on_wall.block(
             "Casing",
-            (from - CASING_REACH, to + CASING_REACH),
+            (from - reach, to + reach),
             (head + REVEAL, casing_top),
             face,
             &across_grain,

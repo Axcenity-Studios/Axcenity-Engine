@@ -49,6 +49,7 @@ mod presets;
 #[cfg(test)]
 mod splash_tests;
 mod splashes;
+mod wakes;
 mod touches;
 #[cfg(test)]
 mod wheel_tests;
@@ -387,6 +388,8 @@ pub struct Particles {
     /// What stands or moves among plants, pushing them aside, and the
     /// trails it leaves (vegetation touch). On while editing too.
     touches: touches::PlantTouches,
+    /// The ground round the camera's colours (`Lighting.GroundFromWorld`).
+    ground: std::sync::Mutex<crate::ground_bounce::GroundBounce>,
 }
 
 impl Default for Particles {
@@ -407,6 +410,7 @@ impl Particles {
             wheels: wheels::WheelSpray::default(),
             breaks: breaks::BreakDust::default(),
             touches: touches::PlantTouches::default(),
+            ground: Default::default(),
         }
     }
 
@@ -469,6 +473,7 @@ impl Particles {
     pub fn is_active(&self, world: &World) -> bool {
         self.count() > 0
             || self.splashes.ring_count() > 0
+            || self.splashes.wake_count() > 0
             || self.touches.is_active()
             || emitters(world).any(|(_, instance)| Settings::read(instance).enabled)
             || self.weather.is_active(world)
@@ -779,12 +784,36 @@ impl Particles {
         collisions::fire(self, world, events);
     }
 
+    /// With `Lighting.GroundFromWorld` on, says in `list` what the ground
+    /// round its camera is (`Sky::world_ground`), from what tops the
+    /// weather's sky grid there (`ground_bounce`); `GroundColor` stands in
+    /// until enough of it is known, and wherever the grid isn't kept.
+    fn light_from_ground(&self, list: &mut DrawList, world: &World) {
+        let on = world
+            .get(world.lighting())
+            .and_then(|lighting| lighting.property("GroundFromWorld"))
+            .and_then(Value::as_bool)
+            == Some(true);
+        if !on {
+            return;
+        }
+        let Ok(mut ground) = self.ground.lock() else {
+            return;
+        };
+        let weather = &self.weather;
+        list.sky.world_ground = ground
+            .albedo(|| weather.ground_cells(), list, world)
+            .map(|albedo| albedo.to_array());
+    }
+
     /// Puts every particle into `list` (built from the same world): those
     /// on the CPU as [`sprites`](Self::sprites), and those on the GPU as
     /// [`DrawList::particle_emitters`].
     pub fn draw(&self, list: &mut DrawList, world: &World, assets: &Assets) {
+        self.light_from_ground(list, world);
         list.sprites.extend(self.sprites(world, assets));
         list.water_ripples.extend(self.splashes.ripples());
+        list.water_wakes.extend(self.splashes.wakes());
         list.plant_touches.extend(self.touches.touches());
         for (&id, state) in &self.emitters {
             let (Some(gpu), Some(instance)) = (&state.gpu, world.get(id)) else {

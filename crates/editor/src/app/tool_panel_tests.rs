@@ -18,6 +18,11 @@ const SCREEN: egui::Vec2 = egui::vec2(1440.0, 900.0);
 const NOT_TOOL_MENUS: &[(&str, usize, &str)] = &[
     ("app/tool_panel.rs", 1, "the shared tool menu itself"),
     (
+        "app/fold.rs",
+        1,
+        "a folded right column's panel slid out over the Scene (a panel, not a menu)",
+    ),
+    (
         "app/lights.rs",
         1,
         "the Lighting tool's light bar at the bottom of the Scene view (no menu)",
@@ -26,6 +31,11 @@ const NOT_TOOL_MENUS: &[(&str, usize, &str)] = &[
         "app/viewport_bar.rs",
         1,
         "the bar along the Scene view's top",
+    ),
+    (
+        "app/scene_pill.rs",
+        1,
+        "the pill of a tool's own tools along the Scene view's bottom (no settings)",
     ),
     (
         "app/cameras.rs",
@@ -221,8 +231,13 @@ fn click(app: &mut EditorApp, ctx: &egui::Context, at: egui::Pos2) {
     frame(app, ctx, Vec::new());
 }
 
+/// The Section on, over the Scene view: with Properties hidden, since
+/// while it shows a tool's options are at its top instead.
 fn sectioned() -> (EditorApp, egui::Context) {
     let mut app = EditorApp::new(Some(&example("touched")));
+    if app.layout.is_open(Pane::Properties) {
+        app.layout.toggle(Pane::Properties);
+    }
     app.section = Some(SectionCut::Below(3.0));
     let ctx = crate::theme::test_context();
     for _ in 0..3 {
@@ -251,15 +266,15 @@ fn a_tool_menu_moves_by_its_name_and_docks_where_it_is_dropped() {
     );
     assert!(app.layout.menu_place(Pane::Section).offset.is_some());
 
-    // Let go over Properties: it's a tab there, no longer over the view.
+    // Let go over the Explorer: it's a tab there, no longer over the view.
     assert!(!app.layout.is_open(Pane::Section));
-    let properties = panel_rect(&app, Pane::Properties);
+    let explorer = panel_rect(&app, Pane::Explorer);
     let name = moved.min + egui::vec2(40.0, 14.0);
-    drag(&mut app, &ctx, name, properties.center());
+    drag(&mut app, &ctx, name, explorer.center());
     assert!(app.layout.is_open(Pane::Section), "docked as a tab");
     assert_eq!(
         panel_rect(&app, Pane::Section),
-        properties,
+        explorer,
         "in the panel it was dropped on"
     );
     assert!(menu_rect(&ctx).is_none(), "docked, it isn't over the view");
@@ -430,4 +445,224 @@ fn every_tool_menus_tab_fits_a_narrow_column_and_a_short_strip() {
             }
         }
     }
+}
+
+/// While Properties shows, a tool's options are at its top, not over the
+/// Scene view, and the selection's properties are under them; put the
+/// tool down and they go (coordinator 2026-12-29: tools in the bar at the
+/// bottom, their options in Properties).
+#[test]
+fn a_tools_options_are_at_the_top_of_properties_while_it_is_in_use() {
+    let mut app = EditorApp::new(Some(&example("touched")));
+    assert!(app.layout.is_open(Pane::Properties));
+    let part = app
+        .world
+        .get(app.world.workspace())
+        .and_then(|workspace| workspace.children().first().copied())
+        .expect("a part in the Workspace");
+    app.select_from_viewport(Some(part));
+    app.section = Some(SectionCut::Below(3.0));
+    let ctx = crate::theme::test_context();
+    let mut drawn = frame(&mut app, &ctx, Vec::new());
+    for _ in 0..3 {
+        drawn = frame(&mut app, &ctx, Vec::new());
+    }
+    assert!(menu_rect(&ctx).is_none(), "not over the Scene view");
+    let properties = panel_rect(&app, Pane::Properties);
+    let texts = super::tests::drawn_texts(&drawn);
+    let at = |part: &str| {
+        texts
+            .iter()
+            .find(|(text, at)| text.contains(part) && properties.contains(*at))
+            .map(|(_, at)| at.y)
+    };
+    let section = at("Height").expect("the Section's rows in Properties");
+    let name = app.world.get(part).unwrap().name().to_owned();
+    let selection = at(&name).expect("the selection's properties too");
+    assert!(section < selection, "the tool's options first");
+
+    // Put down: Properties is the selection's alone again.
+    app.section = None;
+    for _ in 0..3 {
+        drawn = frame(&mut app, &ctx, Vec::new());
+    }
+    let texts = super::tests::drawn_texts(&drawn);
+    assert!(
+        !texts
+            .iter()
+            .any(|(text, at)| text == "Height" && properties.contains(*at)),
+        "gone with the tool"
+    );
+}
+
+/// The Terrain Studio has no tab of its own (2026-12-29): the ribbon's
+/// Terrain button shows its rows at the top of Properties, over the
+/// selected terrain's own, and pressing it again puts them away.
+#[test]
+fn the_terrain_studio_is_at_the_top_of_properties_with_no_tab_of_its_own() {
+    let mut app = EditorApp::new(Some(&example("caves")));
+    assert!(app.layout.is_open(Pane::Properties));
+    assert!(!app.layout.is_open(Pane::Terrain));
+    let terrain = app
+        .world
+        .all_of(ClassName::Terrain)
+        .next()
+        .expect("a terrain");
+    app.select_from_viewport(Some(terrain));
+    app.show_terrain_studio();
+    let ctx = crate::theme::test_context();
+    let mut drawn = frame(&mut app, &ctx, Vec::new());
+    for _ in 0..3 {
+        drawn = frame(&mut app, &ctx, Vec::new());
+    }
+    assert!(!app.layout.is_open(Pane::Terrain), "no tab opened");
+    let properties = panel_rect(&app, Pane::Properties);
+    let texts = super::tests::drawn_texts(&drawn);
+    let at = |part: &str| {
+        texts
+            .iter()
+            .find(|(text, at)| text.ends_with(part) && properties.contains(*at))
+            .map(|(_, at)| at.y)
+    };
+    let studio = at("Terrain Studio").expect("the studio in Properties");
+    // At the top: the selected terrain's own rows are under it (scrolled
+    // to, as the studio takes most of the column).
+    assert!(
+        studio < properties.top() + 80.0,
+        "the studio at the top of Properties: {studio} in {properties:?}"
+    );
+    // The terrain's own rows are folded to one line under it, so the
+    // studio has the room (2026-12-29 review), until that line is clicked.
+    let own = |texts: &[(String, egui::Pos2)]| {
+        texts
+            .iter()
+            .find(|(text, at)| text.ends_with("own properties") && properties.contains(*at))
+            .map(|(_, at)| *at)
+    };
+    let rows = |texts: &[(String, egui::Pos2)]| {
+        texts
+            .iter()
+            .any(|(text, at)| text == "Filter properties" && properties.contains(*at))
+    };
+    let line = own(&texts).expect("the terrain's rows folded to a line");
+    assert!(!rows(&texts), "its rows are folded");
+    click(&mut app, &ctx, line + egui::vec2(30.0, 6.0));
+    for _ in 0..3 {
+        drawn = frame(&mut app, &ctx, Vec::new());
+    }
+    let texts = super::tests::drawn_texts(&drawn);
+    assert!(rows(&texts), "a click shows them");
+    app.hide_terrain_studio();
+    for _ in 0..3 {
+        drawn = frame(&mut app, &ctx, Vec::new());
+    }
+    let texts = super::tests::drawn_texts(&drawn);
+    assert!(
+        !texts
+            .iter()
+            .any(|(text, at)| text.ends_with("Terrain Studio") && properties.contains(*at)),
+        "put away"
+    );
+}
+
+/// The Transit panel is at the top of Properties while a line is edited,
+/// and keeps the line it's making while the railway just drawn is
+/// selected; with Properties closed it's a tab.
+#[test]
+fn the_transit_panel_is_at_the_top_of_properties_while_a_line_is_edited() {
+    let mut app = EditorApp::new(Some(&example("part")));
+    let ctx = crate::theme::test_context();
+    let draw = |app: &mut EditorApp| {
+        let _ = frame(app, &ctx, Vec::new());
+    };
+    app.insert_transit_line(axcenity_procedural::transit::Mode::Metro);
+    let line = app.selected.expect("the new line");
+    assert!(!app.layout.is_open(Pane::Lines), "no tab beside Properties");
+    draw(&mut app);
+    draw(&mut app);
+    assert!(app.transit.in_properties);
+    assert_eq!(app.tool_options_now(&ctx), Some(Pane::Lines));
+    // Something else selected while a step is going: still that line.
+    app.transit.adding = true;
+    app.select_from_viewport(Some(app.world.workspace()));
+    draw(&mut app);
+    assert_eq!(app.edited_line(), Some(line));
+    // Done, nothing of it selected: Properties is the selection's again.
+    app.transit.adding = false;
+    draw(&mut app);
+    draw(&mut app);
+    assert!(!app.transit.in_properties);
+    assert_eq!(app.tool_options_now(&ctx), None);
+    // Properties closed: the tab.
+    app.layout.toggle(Pane::Properties);
+    app.insert_transit_line(axcenity_procedural::transit::Mode::Metro);
+    assert!(app.layout.is_open(Pane::Lines));
+}
+
+/// The right column folds to a strip from the button on its tab bar; the
+/// Scene takes the room; selecting slides nothing out; a strip tab slides
+/// its panel out over the Scene, and a click in the Scene puts it back.
+#[test]
+fn the_right_column_folds_to_a_strip_and_a_tab_slides_its_panel_out() {
+    let mut app = EditorApp::new(Some(&example("touched")));
+    let ctx = crate::theme::test_context();
+    for _ in 0..2 {
+        frame(&mut app, &ctx, Vec::new());
+    }
+    let wide = scene_rect(&app).width();
+    let bar = panel_rect(&app, Pane::Explorer);
+    let size = crate::layout::TAB_BAR_HEIGHT - 8.0;
+    let fold = egui::pos2(
+        bar.right() - 4.0 - size / 2.0,
+        bar.top() + crate::layout::TAB_BAR_HEIGHT / 2.0,
+    );
+    click(&mut app, &ctx, fold);
+    assert!(app.layout.is_folded(), "the tab bar's fold button");
+    assert_eq!(
+        app.layout.folded_panes(),
+        [Pane::Explorer, Pane::Properties]
+    );
+    let mut drawn = frame(&mut app, &ctx, Vec::new());
+    assert!(app.fold_strip.is_positive());
+    assert!(
+        scene_rect(&app).width() > wide + 200.0,
+        "the Scene takes the room"
+    );
+
+    // Selecting slides nothing out.
+    let part = app
+        .world
+        .get(app.world.workspace())
+        .and_then(|workspace| workspace.children().first().copied())
+        .expect("a part");
+    app.select_from_viewport(Some(part));
+    for _ in 0..3 {
+        drawn = frame(&mut app, &ctx, Vec::new());
+    }
+    assert_eq!(app.layout.slid(), None);
+
+    // Its tab slides Properties out over the Scene, with the selection.
+    let tab = glyph(&drawn, app.fold_strip, Pane::Properties.icon());
+    click(&mut app, &ctx, tab);
+    assert_eq!(app.layout.slid(), Some(Pane::Properties));
+    for _ in 0..12 {
+        drawn = frame(&mut app, &ctx, Vec::new());
+    }
+    let name = app.world.get(part).unwrap().name().to_owned();
+    let scene = scene_rect(&app);
+    let shown = super::tests::drawn_texts(&drawn)
+        .into_iter()
+        .find(|(text, at)| *text == name && scene.contains(*at) && at.x > scene.center().x);
+    assert!(shown.is_some(), "Properties over the Scene's right side");
+
+    // A click in the Scene: it slides back.
+    click(&mut app, &ctx, scene.left_center() + egui::vec2(80.0, 0.0));
+    assert_eq!(app.layout.slid(), None);
+    assert!(app.layout.is_folded(), "still folded");
+
+    // The strip's last button unfolds it.
+    app.layout.unfold();
+    frame(&mut app, &ctx, Vec::new());
+    assert!(app.layout.dock.find_tab(&Pane::Properties).is_some());
+    assert_eq!(app.fold_strip, egui::Rect::NOTHING);
 }

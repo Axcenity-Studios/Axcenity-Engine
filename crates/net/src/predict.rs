@@ -182,10 +182,10 @@ pub struct Moved {
     pub run: [f32; 2],
     pub timers: [f32; 4],
     pub jumps: u8,
-    /// While it holds on (AP2d), the way the face it holds points (x, z)
-    /// and a ledge's top, and what it holds (0 climbs, 1 hangs, 2
-    /// mantles).
-    pub hold: [f32; 3],
+    /// While it holds on (AP2d), the way the face it holds points (x, z),
+    /// a ledge's top and how far a pull-up has gone on along it, and what
+    /// it holds (0 climbs, 1 hangs, 2 mantles, 3 pulls up).
+    pub hold: [f32; 4],
     pub kind: u8,
     /// A wall jump's fading kick and, while it slides down a steep slope
     /// (flag 128), how fast, across the ground (AP2d).
@@ -194,6 +194,12 @@ pub struct Moved {
     /// While it slides along the ground from a run (`RunSlide`), how
     /// fast, across the ground.
     pub run_slide: Option<[f32; 2]>,
+    /// While it vaults a wall at a run, the course it's on
+    /// (`axcenity_character::vault::Vault::to_array`).
+    pub vault: Option<[f32; 10]>,
+    /// While it takes a landing from high up, a roll or a hard landing
+    /// (`axcenity_character::landing::Recovery::to_array`).
+    pub landing: Option<[f32; 4]>,
 }
 
 impl Moved {
@@ -219,14 +225,15 @@ impl Moved {
                 state.feel.sprint,
             ],
             jumps: state.feel.jumps,
-            hold: state
-                .climb
-                .hold
-                .map_or([0.0; 3], |hold| [hold.wall[0], hold.wall[1], hold.top]),
+            hold: state.climb.hold.map_or([0.0; 4], |hold| {
+                [hold.wall[0], hold.wall[1], hold.top, hold.on]
+            }),
             kind: state.climb.hold.map_or(0, |hold| hold.kind.index()),
             kick: state.climb.kick,
             slide: state.climb.slide.unwrap_or_default(),
             run_slide: state.climb.run_slide,
+            vault: state.climb.vault.map(|vault| vault.to_array()),
+            landing: state.climb.landing.map(|landing| landing.to_array()),
         }
     }
 
@@ -254,11 +261,16 @@ impl Moved {
                     wall: [self.hold[0], self.hold[1]],
                     kind: HoldKind::from_index(self.kind),
                     top: self.hold[2],
+                    on: self.hold[3],
                 }),
                 regrab: self.timers[2],
                 kick: self.kick,
                 slide: (self.flags & 128 != 0).then_some(self.slide),
                 run_slide: self.run_slide,
+                vault: self.vault.map(axcenity_character::vault::Vault::from_array),
+                landing: self
+                    .landing
+                    .map(axcenity_character::landing::Recovery::from_array),
             },
         }
     }

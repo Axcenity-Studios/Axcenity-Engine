@@ -1,0 +1,46 @@
+{
+  "de": {
+    "The time stays at {time} while you play": "Die Zeit bleibt beim Spielen auf {time}",
+    "Time passes while you play": "Die Zeit vergeht beim Spielen"
+  },
+  "es": {
+    "The time stays at {time} while you play": "La hora se queda en {time} mientras juegas",
+    "Time passes while you play": "El tiempo pasa mientras juegas"
+  },
+  "fr": {
+    "The time stays at {time} while you play": "L'heure reste à {time} pendant que vous jouez",
+    "Time passes while you play": "Le temps passe pendant que vous jouez"
+  },
+  "it": {
+    "The time stays at {time} while you play": "L'ora resta alle {time} mentre giochi",
+    "Time passes while you play": "Il tempo passa mentre giochi"
+  },
+  "ja": {
+    "The time stays at {time} while you play": "プレイ中、時刻は {time} のままです",
+    "Time passes while you play": "プレイ中は時間が進みます"
+  },
+  "ko": {
+    "The time stays at {time} while you play": "플레이하는 동안 시간은 {time}에 머뭅니다",
+    "Time passes while you play": "플레이하는 동안 시간이 흐릅니다"
+  },
+  "pl": {
+    "The time stays at {time} while you play": "Podczas gry czas zostaje na {time}",
+    "Time passes while you play": "Podczas gry czas płynie"
+  },
+  "pt-BR": {
+    "The time stays at {time} while you play": "O horário fica em {time} enquanto você joga",
+    "Time passes while you play": "O tempo passa enquanto você joga"
+  },
+  "ru": {
+    "The time stays at {time} while you play": "Во время игры время остаётся {time}",
+    "Time passes while you play": "Во время игры время идёт"
+  },
+  "tr": {
+    "The time stays at {time} while you play": "Oynarken saat {time} olarak kalır",
+    "Time passes while you play": "Oynarken zaman akar"
+  },
+  "zh-Hans": {
+    "The time stays at {time} while you play": "游戏时时间保持在 {time}",
+    "Time passes while you play": "游戏时时间会流逝"
+  }
+}

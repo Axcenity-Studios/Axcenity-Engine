@@ -695,6 +695,33 @@ impl<'a> Builder<'a> {
         k: u32,
         make: impl FnOnce() -> Body,
     ) -> Arc<Swept> {
+        self.solid_drawn(kind, size, k, None, make)
+    }
+
+    /// The same for a chain link fence's round pipe of `radius`: along a
+    /// road ([`FenceLook::light`]), a [`Wire`]'s, so far off the renderer
+    /// keeps it a pixel wide and fades it rather than letting its posts
+    /// and top rail thin to broken dots (no simpler copies, nor a haze).
+    fn pipe_solid(
+        &mut self,
+        kind: &'static str,
+        size: f32,
+        k: u32,
+        radius: f32,
+        make: impl FnOnce() -> Body,
+    ) -> Arc<Swept> {
+        let wire = self.light.then_some(radius);
+        self.solid_drawn(kind, size, k, wire, make)
+    }
+
+    fn solid_drawn(
+        &mut self,
+        kind: &'static str,
+        size: f32,
+        k: u32,
+        wire: Option<f32>,
+        make: impl FnOnce() -> Body,
+    ) -> Arc<Swept> {
         let key = (kind, (size / MM).round() as i32, k);
         if let Some(found) = self.shared.get(&key) {
             return found.clone();
@@ -707,7 +734,11 @@ impl<'a> Builder<'a> {
             color: shade(self.color, k, self.grain()),
             variant: self.variant.clone(),
             transparency: 0.0,
-            wire: None,
+            wire: wire.map(|radius| Wire {
+                radius,
+                simpler: Vec::new(),
+                haze: None,
+            }),
             // Chain link's pipes and fittings: weathered galvanizing.
             dull: matches!(self.style, Style::ChainLink | Style::WovenWire),
         });
@@ -850,7 +881,7 @@ impl<'a> Builder<'a> {
                 (cap, length - 12.0 * MM),
                 (cap * if heavy { 0.55 } else { 0.85 }, length),
             ];
-            let swept = self.solid(name, length * 1000.0 + half, k, || {
+            let swept = self.pipe_solid(name, length * 1000.0 + half, k, half, || {
                 chain_link::round_stack(&section)
             });
             self.out.push(solid_block(
@@ -1081,7 +1112,7 @@ impl<'a> Builder<'a> {
                     (foot_radius, foot_wire, post + foot_radius, 1),
                 ] {
                     let long = length.hypot(rise);
-                    let swept = self.solid("FencePipe", long + radius, k, || {
+                    let swept = self.pipe_solid("FencePipe", long + radius, k, radius, || {
                         chain_link::pipe(radius, long)
                     });
                     self.out.push(Block {

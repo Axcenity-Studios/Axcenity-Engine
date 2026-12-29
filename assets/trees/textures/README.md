@@ -33,6 +33,7 @@ A card is a twig with its leaves at their real size, not one leaf: a crown made 
 | `leaves_broad_sprays*` | LeafSet024 (https://ambientcg.com/a/LeafSet024) | Broad green leaves (beech-like) on twigs; `_paint.png` is it in greys, for any colour |
 | `leaves_small_sprays*` | LeafSet024 | Smaller, lighter leaves on finer twigs (birch, poplar, shrubs); `_paint.png` in greys |
 | `leaves_maple_sprays*` | LeafSet027 (https://ambientcg.com/a/LeafSet027) | Five-lobed maple leaves, five to seven on long stalks along a short twig, big enough on the card (about a quarter of its height) that the lobes still read 10 m off; the autumn scans taken to grey and painted summer green; `_paint.png` in greys |
+| `leaves_shrub_shoots*` | LeafSet024 (https://ambientcg.com/a/LeafSet024) | A shrub's 20 to 30 cm shoot on each card: 8 to 14 pairs of small oval leaves opposite each other along a thin stem, smaller and a lighter, yellower green toward its tip (`bake.py` `paired_shoot`); `_paint.png` in greys |
 | `leaves_willow_sprays*` | LeafSet024, narrowed | Long narrow grey-green leaves; `_paint.png` in greys |
 | `leaves_autumn_sprays*` | LeafSet030 (https://ambientcg.com/a/LeafSet030) | Dry oak leaves, rust to gold |
 | `needles_pine*` | Drawn in 3D | Scots pine shoots: a shoot with three or four side shoots (top row) or two (bottom row), each a bottle brush of close-set short needles (6 to 7 cm on a card about 40 cm high), fanned round a twig on the tree; `_paint.png` in greys |

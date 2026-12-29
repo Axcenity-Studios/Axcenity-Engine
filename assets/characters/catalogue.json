@@ -10,6 +10,42 @@
   ],
   "items": [
     {
+      "id": "axcenity/beard-short",
+      "manifest": "human/hair/beard_short/BeardShort.item.json",
+      "label": "Short full beard",
+      "kind": "groom",
+      "slot": "beard",
+      "tier": "built_in",
+      "bases": [
+        "axcenity/human"
+      ],
+      "tags": [
+        "beard",
+        "facial-hair",
+        "full",
+        "short"
+      ],
+      "thumbnail": "human/hair/beard_short/BeardShort.png"
+    },
+    {
+      "id": "axcenity/glasses-wire-round",
+      "manifest": "human/wardrobe/wire_round/WireRound.item.json",
+      "label": "Thin round metal glasses",
+      "kind": "accessory",
+      "slot": "eyewear",
+      "tier": "built_in",
+      "bases": [
+        "axcenity/human"
+      ],
+      "tags": [
+        "glasses",
+        "metal",
+        "round",
+        "unisex"
+      ],
+      "thumbnail": "human/wardrobe/wire_round/WireRound.png"
+    },
+    {
       "id": "axcenity/hair-afro01-short-curls",
       "manifest": "human/hair/afro01_short_curls/HairAfro01ShortCurls.item.json",
       "label": "Short curls",
@@ -43,6 +79,23 @@
         "short"
       ],
       "thumbnail": "human/hair/short01_bald_top/HairShort01BaldTop.png"
+    },
+    {
+      "id": "axcenity/hair-short01-buzz",
+      "manifest": "human/hair/short01_buzz/HairShort01Buzz.item.json",
+      "label": "Buzz cut",
+      "kind": "groom",
+      "slot": "hair",
+      "tier": "built_in",
+      "bases": [
+        "axcenity/human"
+      ],
+      "tags": [
+        "buzz",
+        "masculine",
+        "short"
+      ],
+      "thumbnail": "human/hair/short01_buzz/HairShort01Buzz.png"
     },
     {
       "id": "axcenity/hair-short02-thin-top",
@@ -94,6 +147,23 @@
         "short"
       ],
       "thumbnail": "human/hair/short04_receding/HairShort04Receding.png"
+    },
+    {
+      "id": "axcenity/hair-short04-swept-back",
+      "manifest": "human/hair/short04_swept_back/HairShort04SweptBack.item.json",
+      "label": "Short, combed back",
+      "kind": "groom",
+      "slot": "hair",
+      "tier": "built_in",
+      "bases": [
+        "axcenity/human"
+      ],
+      "tags": [
+        "masculine",
+        "short",
+        "swept"
+      ],
+      "thumbnail": "human/hair/short04_swept_back/HairShort04SweptBack.png"
     },
     {
       "id": "axcenity/human-bandeau",
@@ -150,6 +220,22 @@
       "tags": [
         "underwear"
       ]
+    },
+    {
+      "id": "axcenity/moustache",
+      "manifest": "human/hair/moustache/Moustache.item.json",
+      "label": "Moustache",
+      "kind": "groom",
+      "slot": "beard",
+      "tier": "built_in",
+      "bases": [
+        "axcenity/human"
+      ],
+      "tags": [
+        "facial-hair",
+        "moustache"
+      ],
+      "thumbnail": "human/hair/moustache/Moustache.png"
     },
     {
       "id": "makehuman/bodice-style-top",

@@ -571,7 +571,9 @@ impl EditorApp {
                 .shortcut_text(crate::shortcuts::Action::DropToSurface.menu_text(ui.ctx()));
             if ui
                 .add_enabled(editable, drop)
-                .tip(tr("Drop what's selected straight down onto the surface below it."))
+                .tip(tr(
+                    "Drop what's selected straight down onto the surface below it.",
+                ))
                 .clicked()
             {
                 self.drop_selection_to_surface();
@@ -580,8 +582,13 @@ impl EditorApp {
                 selected.is_some_and(|id| tree::check_delete(&self.world, id).is_ok()) && !busy;
             let delete = egui::Button::new(item(ui, icons::TRASH, tr("Delete")))
                 .shortcut_text(crate::shortcuts::Action::Delete.menu_text(ui.ctx()));
-            if ui.add_enabled(deletable, delete).clicked() && selected.is_some() {
-                self.delete_selected();
+            let plants = self.plants.any() && !busy;
+            if ui.add_enabled(deletable || plants, delete).clicked() {
+                if selected.is_some() {
+                    self.delete_selected();
+                } else {
+                    self.delete_plants();
+                }
             }
             ui.separator();
             // One search for everything: commands, objects, files and
@@ -650,6 +657,17 @@ impl EditorApp {
                 .clicked()
             {
                 self.layout.reset();
+            }
+            let mut folded = self.layout.is_folded();
+            if ui
+                .checkbox(&mut folded, tr("Fold the Right Column"))
+                .tip(tr(
+                    "Fold the panels down the right to a strip of tabs: a tab slides its panel out \
+                     over the Scene, and back when you're done.",
+                ))
+                .clicked()
+            {
+                self.layout.toggle_fold();
             }
             crate::widgets::menu_button(ui, Some(icons::LAYOUT), tr("Layout"), |ui| {
                 self.layout_menu(ui);

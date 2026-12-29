@@ -1,7 +1,7 @@
 category = "fix"
 subsystem = "animation"
 title = "Elbows and knees no longer twist or bend sideways in the default animations and poses"
-details = "In the default character's starter animations the forearm turned about itself at the elbow and elbows and knees bent off their hinge, so the skin pinched and wound up there: the thumbs up in Character Studio folded the left elbow over, and the standing animations twisted the right knee. The animations now bend elbows and knees the way a body does, with the turn taken at the shoulder or hip and spread along the forearm or shin; hands and feet land exactly where they did. The posing tools' built-in poses fold their elbows the same way, so Hands up no longer bends the forearms sideways."
+details = "In the default character's starter animations the forearm turned about itself at the elbow and elbows and knees bent off their hinge, so the skin pinched and wound up there: the thumbs up in Character Studio folded the left elbow over, and the standing animations twisted the right knee. The animations now bend elbows and knees the way a body does, with the turn taken at the shoulder or hip and spread along the forearm or shin; hands and feet land exactly where they did. The posing tools' built-in poses fold their elbows the same way, so Hands up no longer bends the forearms sideways. The slide's tucked knee folds on its hinge too."
 features = ["gameplay.humanoid"]
 fixes = []
 introduces_issues = []

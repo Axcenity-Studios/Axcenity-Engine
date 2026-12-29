@@ -37,6 +37,12 @@ struct GrassField {
     // `GrassDetail::reach`); y and z: the time of year's dry and fresh
     // (`Season::uniform`, `seasoned_grass` in grass.wgsl); w: nothing yet.
     reach: vec4<f32>,
+    // A lawn's own colours (linear; `LAWN_ROOT_COLOR` and `LAWN_TIP_COLOR`
+    // in renderer/grass.rs), which grass mown to one takes; root's w: 1
+    // with mowing stripes, 0 without; tip's w: the stripes' direction
+    // (radians from the world's X axis toward Z).
+    lawn_root: vec4<f32>,
+    lawn_tip: vec4<f32>,
     // The view's planes (unit normal and offset; inside is >= 0).
     planes: array<vec4<f32>, 6>,
     // Each bucket's first tuft and how many it holds (see `BUCKETS`).
@@ -154,6 +160,48 @@ fn grass_dryness_at(place: vec2<f32>) -> f32 {
     return clamp(dryness + drift * (0.35 + 0.5 * dryness), 0.0, 1.0);
 }
 
+// How far the grass at world `place` is mown, 0 to 1, from `mown` (one
+// texel when none of it is), between the samples as its cover is.
+fn grass_mown_in(mown: texture_2d<f32>, place: vec2<f32>) -> f32 {
+    if textureDimensions(mown).x < 2u {
+        return textureLoad(mown, vec2<i32>(0), 0).x;
+    }
+    let grid = (place - grass_field.grid.xy) / grass_field.grid.zw;
+    let last = grass_field.samples.xy - 1.0;
+    let cell = clamp(floor(grid), vec2<f32>(0.0), last - 1.0);
+    let f = clamp(grid - cell, vec2<f32>(0.0), vec2<f32>(1.0));
+    let i = vec2<i32>(cell);
+    let a = textureLoad(mown, i, 0).x;
+    let b = textureLoad(mown, i + vec2<i32>(1, 0), 0).x;
+    let c = textureLoad(mown, i + vec2<i32>(0, 1), 0).x;
+    let d = textureLoad(mown, i + vec2<i32>(1, 1), 0).x;
+    return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+}
+
+// Grass mown at least this far starts to grow as a lawn, and this far
+// is all lawn: short, fine blades close together with an even top, and
+// no weeds, flowers or seed heads. Less mown (a farm track's middle
+// strip, 0.6) it's the field's own tufts, only shorter.
+const GRASS_LAWN_FROM: f32 = 0.7;
+const GRASS_LAWN_FULL: f32 = 0.82;
+// Tufts a lawn has in each of its grid's cells near the camera (the
+// field has one).
+const GRASS_LAWN_TUFTS: u32 = 4u;
+
+// How much of a lawn grass mown `mown` (0 to 1) is, 0 to 1.
+fn grass_lawn(mown: f32) -> f32 {
+    return smoothstep(GRASS_LAWN_FROM, GRASS_LAWN_FULL, mown);
+}
+
+// How much of a lawn's close detail (its extra tufts, its finest blades)
+// a tuft `distance` from the camera has: all of it near, none by the
+// distance every tuft is drawn to, past which the tufts thin out by
+// levels and a lawn is its blades' and thatch's even green.
+fn grass_lawn_near(distance: f32) -> f32 {
+    let full = grass_field.tip_color.w;
+    return 1.0 - smoothstep(0.45 * full, full, distance);
+}
+
 // How tall a tuft at `place` is, as a share of the layer's tuft height:
 // tussocks, taller in the thick of a patch and in small humps, and each
 // tuft a little different (`seed`, its own 16 bits).
@@ -163,4 +211,63 @@ fn grass_tall(place: vec2<f32>, seed: u32) -> f32 {
     let hump = grass_noise(place / 2.5, layer + 2u);
     return (0.7 + 0.6 * hump) * mix(1.0, 0.65 + 0.7 * clump, grass_field.form.x * 0.6)
         * (0.8 + 0.4 * grass_unit(grass_pcg(seed + 17u)));
+}
+
+// How much grows at world `place`, 0 to 1, from the placing pass's
+// `ground` (its y; holes grow none), between the samples.
+fn grass_cover_in(ground: texture_2d<f32>, place: vec2<f32>) -> f32 {
+    let grid = (place - grass_field.grid.xy) / grass_field.grid.zw;
+    let last = grass_field.samples.xy - 1.0;
+    let cell = clamp(floor(grid), vec2<f32>(0.0), last - 1.0);
+    let f = clamp(grid - cell, vec2<f32>(0.0), vec2<f32>(1.0));
+    let i = vec2<i32>(cell);
+    let grows = vec4<f32>(textureLoad(ground, i, 0).y, textureLoad(ground, i + vec2<i32>(1, 0), 0).y,
+        textureLoad(ground, i + vec2<i32>(0, 1), 0).y, textureLoad(ground, i + vec2<i32>(1, 1), 0).y);
+    let open = max(select(grows, -grows - 1.0, grows < vec4<f32>(-0.5)), vec4<f32>(0.0));
+    return mix(mix(open.x, open.y, f.x), mix(open.z, open.w, f.x), f.y);
+}
+
+// A ground's edge (z) where no part is near. Must match `NO_EDGE` in
+// renderer/grass.rs.
+const GRASS_NO_EDGE: f32 = 1.0e6;
+
+// How far world `place` is from the nearest part that keeps the grass off
+// (a path's slab, a floor), seen from above, in units and below 0 under
+// one, from `edge` (one texel when no part is near), between its spots.
+// Its grid splits each of the ground's cells into as many a side, and its
+// spots near a part hold how far each is from its edge, so read between
+// them the edge falls where the part's does, not at a sample.
+fn grass_edge_in(edge: texture_2d<f32>, place: vec2<f32>) -> f32 {
+    let size = textureDimensions(edge);
+    if size.x < 2u || size.y < 2u {
+        return textureLoad(edge, vec2<i32>(0), 0).x;
+    }
+    let split = f32(size.x - 1u) / max(grass_field.samples.x - 1.0, 1.0);
+    let grid = (place - grass_field.grid.xy) / grass_field.grid.zw * split;
+    let last = vec2<f32>(size) - 1.0;
+    let cell = clamp(floor(grid), vec2<f32>(0.0), last - 1.0);
+    let f = clamp(grid - cell, vec2<f32>(0.0), vec2<f32>(1.0));
+    let i = vec2<i32>(cell);
+    let a = textureLoad(edge, i, 0).x;
+    let b = textureLoad(edge, i + vec2<i32>(1, 0), 0).x;
+    let c = textureLoad(edge, i + vec2<i32>(0, 1), 0).x;
+    let d = textureLoad(edge, i + vec2<i32>(1, 1), 0).x;
+    return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+}
+
+// Mowing stripes (`MowingStripes`): a mower's passes, each
+// `GRASS_STRIPE_WIDTH` wide, going one way and then back, so the blades of
+// each lean the way it went. At `place`, xy: the way this pass's blades
+// lean; z: 1 or -1, which pass (eased across its edges); all 0 without
+// stripes.
+const GRASS_STRIPE_WIDTH: f32 = 2.4;
+fn grass_stripe(place: vec2<f32>) -> vec3<f32> {
+    if grass_field.lawn_root.w < 0.5 {
+        return vec3<f32>(0.0);
+    }
+    let angle = grass_field.lawn_tip.w;
+    let along = vec2<f32>(cos(angle), sin(angle));
+    let across = dot(place, vec2<f32>(-along.y, along.x)) / GRASS_STRIPE_WIDTH;
+    let way_back = clamp(sin(3.1415927 * across) * 6.0, -1.0, 1.0);
+    return vec3<f32>(along * way_back, way_back);
 }

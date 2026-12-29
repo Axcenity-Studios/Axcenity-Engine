@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "animation"
+title = "Face controls for speech's lip shapes and a smoother smile"
+details = "Three new face controls for lip sync roll the lower lip in (F and V), roll the upper lip in (M, B and P) and push the lips into a round funnel (SH, CH, J and R); ARKit models play them with their own roll and funnel shapes. Happy's broad smile no longer dents the skin beside the mouth's corner: a new Smile Fold control rounds it, and the human base's raised cheek no longer makes a small step under the eye."
+features = ["animation.facial"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

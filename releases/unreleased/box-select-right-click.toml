@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "editor"
+title = "The first right-click after opening a project no longer starts a selection box"
+details = "After a project opened, the first right-drag in the Scene View could draw a selection box that stayed until a left click. A box now starts only from a left press in the view, and a right or middle click, Esc or switching to another window ends one without selecting anything."
+features = ["editor.building-tools"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

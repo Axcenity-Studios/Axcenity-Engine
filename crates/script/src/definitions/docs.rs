@@ -1616,6 +1616,16 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::Sound,
+        "Caption",
+        "Its words, shown at the bottom of the screen while it plays and a player can hear it (a spatial sound within its RollOffMaxDistance, any other anywhere), with that player's GuiService.Captions on: what's said, such as an announcement or a character's line, or for a sound effect a few words in brackets, such as \"[door creaks]\". At most two captions show at once, the nearest first, and each stays long enough to read. Empty (the default) shows nothing.",
+    ),
+    (
+        ClassName::Sound,
+        "CaptionKind",
+        "What its Caption is (`Enum.CaptionKind`): Speech (the default), shown whenever captions are on, or SoundEffect, shown only to players who turned GuiService.CaptionSounds on.",
+    ),
+    (
+        ClassName::Sound,
         "RollOffMode",
         "How a spatial sound gets quieter between RollOffMinDistance and RollOffMaxDistance (`Enum.RollOffMode`): Inverse (the default, as sound behaves in the open: half as loud at twice the min distance), Linear, LinearSquare (quieter sooner) or InverseTapered (Inverse, fading out smoothly before the max distance).",
     ),
@@ -2288,6 +2298,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::Lighting,
         "AmbientOcclusionIntensity",
         "How strongly ambient occlusion darkens the ambient and sky light in corners and creases between parts, from 0 (not at all) to 2. 1 is normal. It's drawn only where the player's graphics settings turn ambient occlusion on, and never darkens sunlight, lamps or glowing parts.",
+    ),
+    (
+        ClassName::Lighting,
+        "GroundFromWorld",
+        "If true, the light bounced up off the ground comes from the ground round the camera, what's really drawn there (grass, a road, sand), instead of GroundColor, so a wall in the shade over a lawn is lit as brightly and warmly as the lawn makes it. It changes over a couple of seconds as the camera moves from one ground to another. It needs SkyOcclusion's grid round the camera; without it, or until enough of the ground is known, GroundColor is used. Off for worlds made before it; new projects turn it on.",
     ),
     (
         ClassName::Lighting,
@@ -5135,6 +5150,16 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::GrassLayer,
+        "MowingStripes",
+        "Where the grass is mown short enough to be a lawn, whether the mower's passes show as stripes of lighter and darker green. Off by default.",
+    ),
+    (
+        ClassName::GrassLayer,
+        "StripeAngle",
+        "Which way the mowing stripes run, in degrees from the world's X axis toward Z. 0 by default.",
+    ),
+    (
+        ClassName::GrassLayer,
         "Layer",
         "The name of the Terrain's TerrainLayer it grows on, thinning out where that layer is painted less than LayerThreshold. Empty (the default) grows on the whole terrain.",
     ),
@@ -5596,7 +5621,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::Train,
         "StopTime",
-        "Seconds it waits at the station, and at each end of the line before it turns back. 30 by default.",
+        "Seconds it waits at each station, and at each end of the line before it turns back. 30 by default.",
     ),
     (
         ClassName::Train,
@@ -5632,6 +5657,86 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::Train,
         "Departed",
         "When it set off, in seconds of the clock every device shares (the seconds since 1970): set by the game as it starts, so every device puts it in the same place. 0 while editing. Set it to 0 in a game to send it off again from where it was put.",
+    ),
+    (
+        ClassName::Station,
+        "Position",
+        "Where it was put, in units: its platforms' middle is level with the point on the railway's line nearest here, beside its tracks.",
+    ),
+    (
+        ClassName::Station,
+        "StationName",
+        "The name its name boards show, and a line's stops and announcements read. Empty by default: no boards.",
+    ),
+    (
+        ClassName::Station,
+        "Platforms",
+        "Which sides of the tracks its platforms stand on (Enum.StationPlatforms), seen from where the railway starts: Both (the default), Right or Left.",
+    ),
+    (
+        ClassName::Station,
+        "PlatformLength",
+        "How long its platforms are, in units (a unit is 0.35 m): 400 (140 m, six metro cars) by default. Shorter where the railway's ends or another station leave less room.",
+    ),
+    (
+        ClassName::Station,
+        "PlatformCanopy",
+        "A canopy over its platforms' middle (Enum.TerrainPathPlatformCanopy): None (the default), Modern steel, or Traditional cast iron and slate.",
+    ),
+    (
+        ClassName::Station,
+        "Railway",
+        "The TerrainPath with a Track surface it stands beside. Nil (the default) takes the railway nearest its Position.",
+    ),
+    (
+        ClassName::Station,
+        "CanCollide",
+        "If true (the default), its platforms and walls are solid.",
+    ),
+    (
+        ClassName::Ferry,
+        "Position",
+        "Where it floats, in units: its middle, its waterline on the water under here (within 40 units below), or level with here when there's no water.",
+    ),
+    (
+        ClassName::Ferry,
+        "Orientation",
+        "Its turn in degrees: its length runs along its front (-Z), so turned as a FerrySlip is, it lies end on to the slip's ramp.",
+    ),
+    (
+        ClassName::Ferry,
+        "Destination",
+        "The FerrySlip it sails to in a game, and back from, for good: from the slip it lies at (or from where it was put), out along that slip's ramp and in along this one's, its other end first, never turning round. Nil (the default) stands where it is. People and loose parts on it, such as a parked car, go with it.",
+    ),
+    (
+        ClassName::Ferry,
+        "Speed",
+        "Its top speed in km/h; it speeds up and slows down gently. 22 by default (about 12 knots).",
+    ),
+    (
+        ClassName::Ferry,
+        "StopTime",
+        "Seconds it stands at each slip, at least 17: its ramp there comes down over the first 8 and goes up over the last 8. 60 by default.",
+    ),
+    (
+        ClassName::Ferry,
+        "StartDelay",
+        "Seconds it stands at its first slip, its ramp down, before it first sets off. 0 by default.",
+    ),
+    (
+        ClassName::Ferry,
+        "Departed",
+        "When it set off, in seconds of the clock every device shares (the seconds since 1970): set by the game as it starts, so every device puts it in the same place. 0 while editing. Set it to 0 in a game to send it off again from its first slip.",
+    ),
+    (
+        ClassName::FerrySlip,
+        "Position",
+        "The middle of its ramp's hinge on the quay's top, in units.",
+    ),
+    (
+        ClassName::FerrySlip,
+        "Orientation",
+        "Its turn in degrees: its ramp reaches out along its front (-Z), over the water; its approach runs back behind it.",
     ),
     (
         ClassName::TransitLine,
@@ -5691,7 +5796,17 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::TransitStop,
         "Station",
-        "The railway whose station it's at (a TerrainPath with a Track surface and platforms). Nil (the default) takes the railway nearest its Position.",
+        "The station it's at: a Station, or a railway (a TerrainPath with a Track surface), where it takes that railway's station nearest its Position. Nil (the default) takes the station nearest its Position, within 25 m of the track.",
+    ),
+    (
+        ClassName::TransitStop,
+        "Across",
+        "On a bus line, the stop across the road where buses going the other way call: its other side (each names the other, and it takes this one's name). Nil (the default): buses both ways call here. The Lines panel makes both when you click beside a road.",
+    ),
+    (
+        ClassName::TransitStop,
+        "Shelter",
+        "On a bus line, whether the stop has a glass shelter with a bench, behind the pavement facing the road. The stop's sign (its pole and flag with its name and the lines calling there) stands either way, where a bus's front door stops. True by default.",
     ),
     (
         ClassName::SignalCabinet,
@@ -6073,7 +6188,17 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::PlanOpening,
         "Operation",
-        "How a door opens (`PlanDoorOperation`): Hinged (the default) swings its leaves into the room; Sliding slides them along the wall's inside face, a pair's right leaf over its left like a patio door; RollUp rolls one curtain up into a box over the head, like a garage door.",
+        "How a door opens (`PlanDoorOperation`): Hinged (the default) swings its leaves into the room; Sliding slides them along the wall's inside face, a pair's right leaf over its left like a patio door; RollUp rolls one curtain up into a box over the head; Sectional (the Garage Door preset's) lifts hinged steel sections up tracks beside the doorway, round a curve over its head and back level under the ceiling, as most garage doors do (GarageStyle, GarageWindows).",
+    ),
+    (
+        ClassName::PlanOpening,
+        "GarageStyle",
+        "A Sectional door's panels (`PlanGarageStyle`): ShortPanel (a row of short raised panels across each section, the default), LongPanel (long raised panels, about twice as wide) or Flush (flat sections with a fine groove along each).",
+    ),
+    (
+        ClassName::PlanOpening,
+        "GarageWindows",
+        "Whether a Sectional door's top section is a row of windows, one to each of its panels (a short panel's place on a Flush door). Off by default.",
     ),
     (
         ClassName::PlanOpening,
@@ -6567,7 +6692,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::PlanFixture,
         "Kind",
-        "What it is (`PlanFixtureKind`): ElectricMeter (the default: a round glass meter on its grey socket box, with its conduit down into the ground), HoseTap (a brass frost-free tap with a red wheel), DryerVent (a louvred hood with three flaps) or AirConditioner (an outdoor unit on a concrete pad 30 cm out from the wall, its pipes running along the ground to the wall and in, with a disconnect box on the wall beside it).",
+        "What it is (`PlanFixtureKind`): ElectricMeter (the default: a round glass meter on its grey socket box, with its conduit down into the ground), HoseTap (a brass frost-free tap with a red wheel), DryerVent (a louvred hood with three flaps), AirConditioner (an outdoor unit on a concrete pad 30 cm out from the wall, its pipes running along the ground to the wall and in, with a disconnect box on the wall beside it), WallLantern (a black coach lantern, a bulb shining inside its glass) or WallSconce (an up-and-down cylinder, washing the wall above and below it with two beams).",
     ),
     (
         ClassName::PlanFixture,
@@ -6577,7 +6702,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::PlanFixture,
         "Height",
-        "Units its middle stands over the ground under it; an AirConditioner's is where its pipes go into the wall. 0 (the default) for its kind's own: a meter 1.5 m up, a tap and a vent 45 cm, an air conditioner's pipes 60 cm. On a level above, over its floor.",
+        "Units its middle stands over the ground under it; an AirConditioner's is where its pipes go into the wall. 0 (the default) for its kind's own: a meter 1.5 m up, a tap and a vent 45 cm, an air conditioner's pipes 60 cm, a lantern or sconce 1.75 m. On a level above, over its floor.",
     ),
     (
         ClassName::PlanFixture,
@@ -6588,6 +6713,156 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::PlanFixture,
         "Flip",
         "On the wall's other side (off by default).",
+    ),
+    (
+        ClassName::PlanFixture,
+        "Switch",
+        "When its light is on (`PlanLightSwitch`): DuskToDawn (the default: from when the sun is about 5° over the horizon in the evening until it is again in the morning, as Lighting's sun says), On or Off. Off, it shines nothing and its glass stops glowing. A lamp's only (WallLantern, WallSconce).",
+    ),
+    (
+        ClassName::PlanFixture,
+        "Brightness",
+        "Its light, times its kind's usual bulb (1, the default): in Lighting's Artistic units its Brightness, in Physical its lumens, 450 lm for a lantern, two 400 lm beams for a sconce. 0 shines nothing.",
+    ),
+    (
+        ClassName::PlanFixture,
+        "Temperature",
+        "Its light's colour temperature in kelvin, and its glass's glow: 2700 (the default) is a warm white household bulb, 4000 a neutral white.",
+    ),
+    (
+        ClassName::PlanCeilingLight,
+        "Point",
+        "Where it is on the plan, inside a room.",
+    ),
+    (
+        ClassName::PlanCeilingLight,
+        "Kind",
+        "What it is (`PlanCeilingLightKind`): Flush (the default: a drum 33 cm across against the ceiling, a frosted diffuser in two metal bands) or Pendant (a wide metal bowl shade 38 cm across, white inside, a brass band under its rounded collar, an Edison bulb inside, on a brass rod).",
+    ),
+    (
+        ClassName::PlanCeilingLight,
+        "Drop",
+        "Units a Pendant's rod hangs from the ceiling to its shade's top (2.5, about 90 cm, by default). It stops 30 cm over the floor.",
+    ),
+    (
+        ClassName::PlanCeilingLight,
+        "Height",
+        "Units its ceiling stands over the floor. 0 (the default) for the plan's own: its room's ceiling's underside, or with none its walls' top.",
+    ),
+    (
+        ClassName::PlanCeilingLight,
+        "Color",
+        "Its metal: a flush light's bands and base, a pendant's collar, bowl and canopy (near black by default). A pendant's band and rod stay brass.",
+    ),
+    (
+        ClassName::PlanCeilingLight,
+        "Switch",
+        "When its light is on (`PlanLightSwitch`): DuskToDawn (the default: from when the sun is about 5° over the horizon in the evening until it is again in the morning, as Lighting's sun says), On or Off. Off, it shines nothing and its glass stops glowing.",
+    ),
+    (
+        ClassName::PlanCeilingLight,
+        "Brightness",
+        "Its light, times its kind's usual bulb (1, the default): in Lighting's Artistic units its Brightness, in Physical its lumens, 1,600 lm for a flush light, 1,000 lm for a pendant. 0 shines nothing.",
+    ),
+    (
+        ClassName::PlanCeilingLight,
+        "Temperature",
+        "Its light's colour temperature in kelvin, and its glass's glow: 2700 (the default) is a warm white household bulb, 4000 a neutral white.",
+    ),
+    (
+        ClassName::PlanBay,
+        "Wall",
+        "The PlanWall it stands out from, on the outside (on the side away from the room it closes; Flip: the other side). The wall is opened between its faces' insides, so the room runs into it.",
+    ),
+    (
+        ClassName::PlanBay,
+        "Shape",
+        "How its faces stand (`PlanBayShape`): Angled (the default: a front and two sides turned SideAngle from the wall), Box (square sides) or Bow (Lights faces round a shallow curve, with short returns square to the wall so its end windows start at the wall).",
+    ),
+    (
+        ClassName::PlanBay,
+        "Offset",
+        "Units along its wall from the wall's Start to its middle (kept on the wall).",
+    ),
+    (
+        ClassName::PlanBay,
+        "Width",
+        "Units across where it leaves the wall, outside its faces (8 by default), at most the wall's length.",
+    ),
+    (
+        ClassName::PlanBay,
+        "Depth",
+        "Units out from the wall's face to its front (2 by default).",
+    ),
+    (
+        ClassName::PlanBay,
+        "SideAngle",
+        "An angled bay's sides' turn from the wall, in degrees (45 by default).",
+    ),
+    (
+        ClassName::PlanBay,
+        "Lights",
+        "A bow's windows round its curve, 3 to 9 (5 by default).",
+    ),
+    (
+        ClassName::PlanBay,
+        "Base",
+        "What it stands on (`PlanBayBase`): Ground (the default: its walls down to the ground and the room's floor carried into it), Brackets (hung off the wall at its sill, with a seat inside and brackets under it) or None (hung, a panelled base with nothing under it).",
+    ),
+    (
+        ClassName::PlanBay,
+        "Panels",
+        "What its face under the sill shows (`PlanBayPanels`): Auto (the default: plain on a brick or stone wall, a moulding frame on each face elsewhere), None (plain), Moulding (a frame on each face with the wall's finish inside), or Painted (painted wood panels: a board in the trim's colour inside each frame).",
+    ),
+    (
+        ClassName::PlanBay,
+        "Roof",
+        "Its roof (`PlanBayRoof`): Hip (the default: sloping up to the wall, flattened to fit under the house's eaves), Bell (a hip whose foot flares out flatter, as copper bells are), Flat, or None (its walls up to the house's soffit, closed with a flat head board).",
+    ),
+    (
+        ClassName::PlanBay,
+        "RoofPitch",
+        "Degrees its roof rises (30 by default); it comes down where that wouldn't fit under the eaves.",
+    ),
+    (
+        ClassName::PlanBay,
+        "MatchHouseRoof",
+        "Roofed as the house's first PlanRoof is (on by default); off, in its own RoofCovering.",
+    ),
+    (
+        ClassName::PlanBay,
+        "RoofCovering",
+        "Its own roofing (`PlanRoofCovering`) when MatchHouseRoof is off. Metal ones get their standing seams; a bell's hips are rolled seams.",
+    ),
+    (
+        ClassName::PlanBay,
+        "Knee",
+        "A hung bay's face under its windows' sill, in units (1.2 by default).",
+    ),
+    (
+        ClassName::PlanBay,
+        "Sill",
+        "Units its windows' sill stands over the floor (2.5 by default).",
+    ),
+    (
+        ClassName::PlanBay,
+        "WindowHeight",
+        "Units tall its windows are (5 by default), kept under the eaves.",
+    ),
+    (
+        ClassName::PlanBay,
+        "MatchHouseWindows",
+        "Its windows made as the house's nearest window is (on by default): its kind, panes, glass, grille and sash colour. Off, WindowType.",
+    ),
+    (
+        ClassName::PlanBay,
+        "WindowType",
+        "Its windows' kind (`PlanWindowType`) when MatchHouseWindows is off (DoubleHung by default). A face wider than a sash is made is split into two or three units, except for Fixed.",
+    ),
+    (
+        ClassName::PlanBay,
+        "Flip",
+        "Out from the wall's other side (off by default).",
     ),
     (
         ClassName::PlanGutter,
@@ -7631,7 +7906,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::ThirdPersonController,
         "MovementPreset",
-        "A named set of movement settings. Setting a new name writes that preset's values into WalkSpeed, RunSpeed, JumpHeight, MaxSlopeAngle, MaxStepHeight, TurnSpeed, PushForce, Acceleration, Deceleration, AirControl, CoyoteTime, JumpBuffer, MaxJumps, JumpCutoff, TerminalVelocity, GroundFriction, CollisionMode, ClimbSpeed, WallClimb, MantleHeight, LedgeGrab, WallJump, SlopeSlide, RunSlide, SlideFriction, SwimSpeed, SprintSpeed, SprintBuildTime and GravityScale: \"Classic\" (the default: how characters always moved), \"Natural\" (moves like a person: a brisk walk, a jog that builds to a sprint, eased starts and stops, a low jump that stays in the air about half a second, ledge climbing and hangs, and a slide when Crouch is pressed at a run; new projects' default character starts on it), \"Realistic\" (weighty, low jumps, slides on ice and steep slopes, climbs ledges, pushes crates, sweeps for walls), \"Arcade\" (fast and snappy, high jumps, pushes crates), \"Platformer\" (double jump, short hops, coyote time, wall jumps, ledge grabs) or \"Shooter\" (quick starts, low jumps, mantles over cover). Tune any value afterwards: setting the same name again keeps it. \"Custom\" writes nothing.",
+        "A named set of movement settings. Setting a new name writes that preset's values into WalkSpeed, RunSpeed, JumpHeight, MaxSlopeAngle, MaxStepHeight, TurnSpeed, PushForce, Acceleration, Deceleration, AirControl, CoyoteTime, JumpBuffer, MaxJumps, JumpCutoff, TerminalVelocity, GroundFriction, CollisionMode, ClimbSpeed, WallClimb, MantleHeight, LedgeGrab, ShimmySpeed, PullUpSpeed, WallJump, SlopeSlide, RunSlide, SlideFriction, HardLandingHeight, LandingRoll, SwimSpeed, SprintSpeed, SprintBuildTime and GravityScale: \"Classic\" (the default: how characters always moved), \"Natural\" (moves like a person: a brisk walk, a jog that builds to a sprint, eased starts and stops, a low jump that stays in the air about half a second, ledge climbing and hangs that go along hand over hand and pull up onto the top, a slide when Crouch is pressed at a run, and a hard landing from higher than 6 units, rolled out of at a run; new projects' default character starts on it), \"Realistic\" (weighty, low jumps, slides on ice and steep slopes, climbs ledges, pushes crates, sweeps for walls), \"Arcade\" (fast and snappy, high jumps, pushes crates), \"Platformer\" (double jump, short hops, coyote time, wall jumps, ledge grabs) or \"Shooter\" (quick starts, low jumps, mantles over cover). Tune any value afterwards: setting the same name again keeps it. \"Custom\" writes nothing.",
     ),
     (
         ClassName::ThirdPersonController,
@@ -7815,6 +8090,16 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::ThirdPersonController,
+        "ShimmySpeed",
+        "Units a second a character hanging from a ledge goes along it (LedgeGrab), its hands going over one another on the top with HandPlacement on. 0 (the default) goes at ClimbSpeed, as it always did; the Natural preset sets 2 (0.7 m/s).",
+    ),
+    (
+        ClassName::ThirdPersonController,
+        "PullUpSpeed",
+        "Units a second a character hanging from a ledge rises as it pulls up onto it (LedgeGrab): the default character's PullUp take keeps step with it however fast, pulling up, pressing over the edge, bringing a knee up and standing, and the pull-up ends with it standing on the top. 0 (the default) rises at ClimbSpeed and steps just over the edge, as it always did; the Natural preset sets 3.5 (about 1.4 s).",
+    ),
+    (
+        ClassName::ThirdPersonController,
         "WallJump",
         "On, Jump pressed in the air beside a wall (upright, too steep to walk on) jumps as from the ground and kicks the character away from the wall at its walking speed; the kick fades over about half a second. A wall jump counts as the first jump, so with MaxJumps 2 a double jump can follow. Off (the default), Jump in the air does what MaxJumps says.",
     ),
@@ -7832,6 +8117,16 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::ThirdPersonController,
         "SlideFriction",
         "How fast a slide from a run (RunSlide) slows, in units a second each second (14: from a sprint of 17, about a second and 10 units).",
+    ),
+    (
+        ClassName::ThirdPersonController,
+        "HardLandingHeight",
+        "Above 0, a fall from higher than this, in units, lands hard: for about half a second the legs take it, slowing the character to a fifth of its speed and back, and it can't jump for the first 0.2 seconds. An Animator with a LandHard state plays it. 0 (the default) lands from any height as always.",
+    ),
+    (
+        ClassName::ThirdPersonController,
+        "LandingRoll",
+        "On, a hard landing (HardLandingHeight) while the character runs on toward where it was going rolls instead: for 0.7 seconds it goes on low (crouched) at the speed it ran and comes up running. A hit stops it. An Animator with a LandRoll state plays it (else Roll). Off (the default), it lands hard.",
     ),
     (
         ClassName::ThirdPersonController,
@@ -7861,7 +8156,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::FirstPersonController,
         "MovementPreset",
-        "A named set of movement settings. Setting a new name writes that preset's values into WalkSpeed, RunSpeed, JumpHeight, MaxSlopeAngle, MaxStepHeight, TurnSpeed, PushForce, Acceleration, Deceleration, AirControl, CoyoteTime, JumpBuffer, MaxJumps, JumpCutoff, TerminalVelocity, GroundFriction, CollisionMode, ClimbSpeed, WallClimb, MantleHeight, LedgeGrab, WallJump, SlopeSlide, RunSlide, SlideFriction, SwimSpeed, SprintSpeed, SprintBuildTime and GravityScale: \"Classic\" (the default: how characters always moved), \"Natural\" (moves like a person: a brisk walk, a jog that builds to a sprint, eased starts and stops, a low jump that stays in the air about half a second, ledge climbing and hangs, and a slide when Crouch is pressed at a run; new projects' default character starts on it), \"Realistic\" (weighty, low jumps, slides on ice and steep slopes, climbs ledges, pushes crates, sweeps for walls), \"Arcade\" (fast and snappy, high jumps, pushes crates), \"Platformer\" (double jump, short hops, coyote time, wall jumps, ledge grabs) or \"Shooter\" (quick starts, low jumps, mantles over cover). Tune any value afterwards: setting the same name again keeps it. \"Custom\" writes nothing.",
+        "A named set of movement settings. Setting a new name writes that preset's values into WalkSpeed, RunSpeed, JumpHeight, MaxSlopeAngle, MaxStepHeight, TurnSpeed, PushForce, Acceleration, Deceleration, AirControl, CoyoteTime, JumpBuffer, MaxJumps, JumpCutoff, TerminalVelocity, GroundFriction, CollisionMode, ClimbSpeed, WallClimb, MantleHeight, LedgeGrab, ShimmySpeed, PullUpSpeed, WallJump, SlopeSlide, RunSlide, SlideFriction, HardLandingHeight, LandingRoll, SwimSpeed, SprintSpeed, SprintBuildTime and GravityScale: \"Classic\" (the default: how characters always moved), \"Natural\" (moves like a person: a brisk walk, a jog that builds to a sprint, eased starts and stops, a low jump that stays in the air about half a second, ledge climbing and hangs that go along hand over hand and pull up onto the top, a slide when Crouch is pressed at a run, and a hard landing from higher than 6 units, rolled out of at a run; new projects' default character starts on it), \"Realistic\" (weighty, low jumps, slides on ice and steep slopes, climbs ledges, pushes crates, sweeps for walls), \"Arcade\" (fast and snappy, high jumps, pushes crates), \"Platformer\" (double jump, short hops, coyote time, wall jumps, ledge grabs) or \"Shooter\" (quick starts, low jumps, mantles over cover). Tune any value afterwards: setting the same name again keeps it. \"Custom\" writes nothing.",
     ),
     (
         ClassName::FirstPersonController,
@@ -8045,6 +8340,16 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::FirstPersonController,
+        "ShimmySpeed",
+        "Units a second a character hanging from a ledge goes along it (LedgeGrab), its hands going over one another on the top with HandPlacement on. 0 (the default) goes at ClimbSpeed, as it always did; the Natural preset sets 2 (0.7 m/s).",
+    ),
+    (
+        ClassName::FirstPersonController,
+        "PullUpSpeed",
+        "Units a second a character hanging from a ledge rises as it pulls up onto it (LedgeGrab): the default character's PullUp take keeps step with it however fast, pulling up, pressing over the edge, bringing a knee up and standing, and the pull-up ends with it standing on the top. 0 (the default) rises at ClimbSpeed and steps just over the edge, as it always did; the Natural preset sets 3.5 (about 1.4 s).",
+    ),
+    (
+        ClassName::FirstPersonController,
         "WallJump",
         "On, Jump pressed in the air beside a wall (upright, too steep to walk on) jumps as from the ground and kicks the character away from the wall at its walking speed; the kick fades over about half a second. A wall jump counts as the first jump, so with MaxJumps 2 a double jump can follow. Off (the default), Jump in the air does what MaxJumps says.",
     ),
@@ -8062,6 +8367,16 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::FirstPersonController,
         "SlideFriction",
         "How fast a slide from a run (RunSlide) slows, in units a second each second (14: from a sprint of 17, about a second and 10 units).",
+    ),
+    (
+        ClassName::FirstPersonController,
+        "HardLandingHeight",
+        "Above 0, a fall from higher than this, in units, lands hard: for about half a second the legs take it, slowing the character to a fifth of its speed and back, and it can't jump for the first 0.2 seconds. An Animator with a LandHard state plays it. 0 (the default) lands from any height as always.",
+    ),
+    (
+        ClassName::FirstPersonController,
+        "LandingRoll",
+        "On, a hard landing (HardLandingHeight) while the character runs on toward where it was going rolls instead: for 0.7 seconds it goes on low (crouched) at the speed it ran and comes up running. A hit stops it. An Animator with a LandRoll state plays it (else Roll). Off (the default), it lands hard.",
     ),
     (
         ClassName::ThirdPersonController,
@@ -8841,7 +9156,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::Fighter,
         "Moveset",
-        "The attacks it plays. Unarmed: a jab, a cross and a hook that chain into each other (holding Primary through the jab finishes with the hook), and a shoulder charge from rest that knocks down. Sword (with a Tool in the right hand): three slashes and a heavy combo. Each plays the Animator state of the same name, such as PunchJab, from the character's state machine.",
+        "The attacks it plays. Unarmed: a jab, a cross and a hook that chain into each other (holding Primary through the jab finishes with the hook), and a shoulder charge from rest that knocks down. Sword (with a Tool in the right hand): three slashes and a heavy combo. Each plays its Animator state from the character's state machine, such as BoxingJab. With bare hands and AutoTarget on, the character stands in a fighting stance (FightStance) between blows, and holds Guard while the guard is up.",
     ),
     (
         ClassName::Fighter,
@@ -9092,6 +9407,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::Players,
         "RespawnTime",
         "Seconds between a character's Avatar dying and its player getting a new character, while CharacterAutoLoads is on.",
+    ),
+    (
+        ClassName::Players,
+        "FallOutHeight",
+        "The world height a character falls out of the world below: once every part of a Model with a Health is lower than this (or lower than 100 under the bottom of the lowest Terrain, if that's further down), its Health goes to 0, so a player's character respawns on a SpawnPoint after RespawnTime. -500 by default.",
     ),
     (
         ClassName::Players,
@@ -9585,6 +9905,16 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::SplineMesh,
         "CastShadow",
         "If true (the default), its pieces cast shadows.",
+    ),
+    (
+        ClassName::SplineScatter,
+        "RemovedSpots",
+        "Where the models taken away by hand grew, across the ground (X,Z), separated by spaces, such as \"12,3 7.5,-1\": in the editor, select one of its models in the Scene View and press Delete. When the layout is made again, the spot nearest each place within half the spacing stays empty, so it stays where it was taken away when the line gets longer or its spacing changes. Empty by default.",
+    ),
+    (
+        ClassName::SplineScatter,
+        "MovedSpots",
+        "The models moved by hand, separated by `;`, each as where it grew and where it was put across the ground, its turn in degrees, its scale and its model file, such as \"5,1>7,3 45 1 assets/models/tree.glb\": in the editor, drag one of its models in the Scene View. When the layout is made again, the spot nearest where it grew within half the spacing is left out and it stands where it was put. Empty by default.",
     ),
     (
         ClassName::SplineScatter,
@@ -11770,13 +12100,22 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
             "A road works device standing where it is (traffic control, MUTCD Part 6): a traffic cone, a tall channelizer cone, a tubular marker, a drum, a Type II, Type III or folding barricade, a solar hazard beacon, a temporary rumble strip, a trailer arrow board, a message board, a radar speed trailer or a roll-up sign on its spring stand, at its real size, its white bands and rails retroreflective. Drums and barricades can carry warning lights, flashing or steady, an arrow board shows a flashing or sequential arrow, chevrons, a double arrow or caution, a message board shows the words you type and a speed trailer the speed a script sets; their lamps change on every device without making it again, flashing together on the clock the traffic signals share. Position is the ground under its middle; its front faces its -Z. Its parts are made again on every device whenever its settings change and are never saved."
         }
         ClassName::Train => {
-            "A train on a railway (a TerrainPath with a Track surface): a regional diesel unit of Cars cars (a cab at each end) at its real size, standing on the track nearest its Position, or on its Railway when that's set. In a game it sets off in its Direction, speeds up and slows down at a regional train's rate to no more than its Speed (km/h, and the railway's LineSpeed), stops with its middle at the station's platforms for StopTime seconds, and at each end of the line waits as long and turns back, for good. Where it is comes from the seconds since it set off (Departed, on the clock every device shares, set as the game starts), so every device shows it in the same place. While editing it stands where it was put. Its cars (MeshParts named Car1, Car2, …, with their doors' leaves, Car1Door, and each cab's lamps, Car1Lamps) are made again whenever its settings or a railway change and are never saved. A player standing in a car rides along; at the station the doors on the platform's side open, and the leading cab shows white headlights, the last red tail lights."
+            "A train on a railway (a TerrainPath with a Track surface): a regional diesel unit of Cars cars (a cab at each end) at its real size, standing on the track nearest its Position, or on its Railway when that's set. In a game it sets off in its Direction, speeds up and slows down at a regional train's rate to no more than its Speed (km/h, and the railway's LineSpeed), stops with its middle at each station's platforms (the railway's own and each Station beside it) for StopTime seconds, and at each end of the line waits as long and turns back, for good. Where it is comes from the seconds since it set off (Departed, on the clock every device shares, set as the game starts), so every device shows it in the same place. While editing it stands where it was put. Its cars (MeshParts named Car1, Car2, …, with their doors' leaves, Car1Door, and each cab's lamps, Car1Lamps) are made again whenever its settings or a railway change and are never saved. A player standing in a car rides along; at a station the doors on its platforms' side open, and the leading cab shows white headlights, the last red tail lights."
+        }
+        ClassName::Station => {
+            "A station on a railway (a TerrainPath with a Track surface): its platforms, the railway's own kind (surface, underground under a vault, or raised under a canopy, as its StationStyle says), beside the tracks nearest its Position, or of its Railway, their middle level with where it was put. A railway takes as many stations as fit along it, each at least 10 m from its ends and 30 m from the next; one put too near another says so. A Train stops at each in turn, the railway's own station too, opening its doors on the side its platforms stand on, and a TransitLine's stop can be any of them. Its parts are made again whenever its settings or its railway change and are never saved."
+        }
+        ClassName::Ferry => {
+            "A double-ended car ferry of our own design (transit ferries), 62 m long and 15 m across: a car deck for two lanes of cars and trucks between two tall casings, a passenger lounge over it with seats, tables, wheelchair spaces and a lift at each end, and a wheelhouse on top. It floats with its waterline on the water under its Position, its keel 2.6 m under, its length along its front (-Z). Put within 30 m of a FerrySlip's berth, it docks there instead, end on to the ramp, that end's ramp let down onto the quay's apron. With a Destination, in a game it sails between the two slips on a timetable (Speed, StopTime), carrying what stands on it; its ramps are then parts of their own (FerryRamp1, FerryRamp2) that come down at each slip. People and vehicles stand on its car deck, stairs, passenger deck and lounge floor; its walls and railings keep them in (its seats and wheelhouse don't block them). They are made again whenever it or the water under it changes and are never saved."
+        }
+        ClassName::FerrySlip => {
+            "A ferry slip on a quay (transit ferries): a 22 m steel ramp hinged at its Position on the quay's top, reaching out along its front (-Z), its tip hung between two lifting towers level with a ferry's car deck on the water there (never steeper than 1 in 8), with a hinged apron, a walkway, timber wingwalls with fenders, dolphins, bollards and a paved approach. With no water under its ramp, the quay stands 1.4 m over the water. People and vehicles go down its approach, ramp and apron onto a Ferry docked at it. They are made again whenever it or the water changes and are never saved."
         }
         ClassName::TransitLine => {
             "A metro, train or bus line (transit lines): its name, colour and badge, what runs it and how often, and its stops, the TransitStops inside it in the order it calls at them. Its route runs along the railways joining one stop to the next; on a double track trains keep to their own track each way. It puts up its stations' signs: a pylon naming each station and the lines calling there, and an arrival board over each platform (lines sharing a station share one set). In the editor, the Lines panel makes one: click its stations in the Scene view in order."
         }
         ClassName::TransitStop => {
-            "One stop of the TransitLine it's in, in order among its stops: a station's platform its trains call at. Its name is its StopName, else its station's."
+            "One stop of the TransitLine it's in, in order among its stops: a station's platform its trains call at, or a kerb its buses stop at (with its other side Across the road). Its name is its StopName, else its station's."
         }
         ClassName::StreetFixture => {
             "A street kit piece standing on its own at its real size: a wooden or concrete utility pole, with or without a transformer, or a utility box (a pad-mounted transformer, telecom pedestal, splice box or fiber handhole), a fire hydrant, its blue road marker, a valve lid or a stretch of painted curb, or a bus stop's shelter, sign, arrival sign, pad or litter bin, or a parking lot's wheel stop, cart corral, pay station, EV charger, lot light, speed hump or table, clearance bar or pipe guard, or a railroad crossing's track and panels, flashing-light signal (gate up or down) or relay bungalow (a unit is 0.35 m). Its model fills its own box (Position, Orientation, Size), which the editor's Move, Rotate and Scale handles change. With LinesTo another StreetFixture, its lines hang from its crossarm and racks to the same points on that pole, and follow either pole when it moves. A piece with lamps, such as the lot light, also makes a SpotLight named Light under each. Its parts are made again on every device whenever it or its LinesTo pole changes and are never saved; Bake in the editor keeps them as a Model."
@@ -11821,7 +12160,13 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
             "Inside a FloorPlan: a chimney at Point, up through the roof inside the walls or against the nearest wall outside them; outside the building it stands against the nearest wall from below the ground, wide at its base for a fireplace, with sloped shoulders narrowing to its stack. Its top stands 3 ft over where it comes through the roof and 2 ft over any roof within 10 ft (plus ExtraHeight), with step flashing round it, a cricket on the high side of a wide one, a crown, Corbel courses and Pots or a Cap. Its parts are made again on every device whenever the plan changes and are never saved."
         }
         ClassName::PlanFixture => {
-            "Inside a FloorPlan: a fixture on the outside of its Wall, Offset along it: an electric meter, a hose tap, a dryer vent or an air conditioner's outdoor unit (Kind), each built at its real size, its middle Height over the ground (0: its kind's own). Its parts are made again on every device whenever the plan changes and are never saved."
+            "Inside a FloorPlan: a fixture on the outside of its Wall, Offset along it: an electric meter, a hose tap, a dryer vent, an air conditioner's outdoor unit, or a wall lantern or sconce shining a real light (Kind), each built at its real size, its middle Height over the ground (0: its kind's own). Its parts are made again on every device whenever the plan changes and are never saved."
+        }
+        ClassName::PlanCeilingLight => {
+            "Inside a FloorPlan: a light on the ceiling over Point (a Flush drum with a frosted diffuser, or a Pendant's bowl shade on its rod, Kind), shining a real, warm light when its Switch says it's on. It hangs under its room's ceiling, or with none under the floor of the level above or the roof (at its walls' top), or under its own Height. Its parts and light are made again on every device whenever the plan changes, and at dusk and dawn, and are never saved."
+        }
+        ClassName::PlanBay => {
+            "Inside a FloorPlan: a bay window standing out from the outside of its Wall, Offset along it: Width across and Depth out, angled, square or bowed (Shape), with a window in each face. It stands on the ground or hangs off the wall on brackets (Base), under a hipped, bell-cast or flat roof of its own or up to the house's soffit (Roof). The wall is opened behind it, so the room runs into it, its floor and ceiling carried in; its walls take the house's cladding, finish and trim, and by default its windows and roofing match the house's. Its parts are made again on every device whenever the plan changes and are never saved."
         }
         ClassName::PlanGutter => {
             "Inside a FloorPlan: a gutter placed by hand on the stretch of eaves nearest Point, for a PlanRoof whose GutterLayout is ByHand (the floor plan panel's Gutter tool places them). It makes nothing itself: the roof hangs the gutter, with its downspouts from PlanDownspouts."

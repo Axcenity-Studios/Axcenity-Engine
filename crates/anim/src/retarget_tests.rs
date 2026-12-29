@@ -1017,7 +1017,7 @@ fn the_starter_animations_play_on_the_human_bases_own_skeleton() {
     let human = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/characters/human");
     let takes = std::fs::read(human.join("HumanoidAnimations.glb")).unwrap();
     let takes = Arc::new(load_takes(&takes, ModelFormat::Gltf).unwrap());
-    assert_eq!(takes.len(), 94);
+    assert_eq!(takes.len(), 112);
     for file in ["HumanParts.glb", "Humanoid.glb"] {
         let bytes = std::fs::read(human.join(file)).unwrap();
         let picks = [Pick::Objects(vec!["AxcenityHuman/Body".to_owned()])];
@@ -1216,9 +1216,9 @@ fn the_human_bases_hands_and_feet_are_finer_and_its_skin_has_a_normal_map() {
 /// `hair_detail.py` gives each of the human base's hairstyles a normal map
 /// (without one the engine works out no tangents, and the Hair model lit
 /// every strand along one fixed direction) and a data map (root to tip,
-/// a value per strand, streaks, occlusion). 21 hairstyles: MakeHuman's
-/// ten, Margaret Toigo's six bobs and five cut from MakeHuman's
-/// (`hair_variants.py`).
+/// a value per strand, streaks, occlusion). 25 pieces: MakeHuman's ten
+/// hairstyles, Margaret Toigo's six bobs, seven cut from MakeHuman's
+/// (`hair_variants.py`) and our beard and moustache (`beards.py`).
 #[test]
 fn every_hairstyle_has_a_normal_map_and_a_data_map() {
     use axcenity_assets::{ModelFormat, Pick, load_models};
@@ -1257,7 +1257,7 @@ fn every_hairstyle_has_a_normal_map_and_a_data_map() {
             seen += 1;
         }
     }
-    assert_eq!(seen, 21);
+    assert_eq!(seen, 25);
 }
 
 /// `hair_cards.py` (2026-12-19) laid hair cards over the six hairstyles

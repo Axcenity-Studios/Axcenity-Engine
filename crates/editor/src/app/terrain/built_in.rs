@@ -53,6 +53,17 @@ pub(in crate::app) const TREE_VARIANTS: [TreeVariant; 2] = [
     },
 ];
 
+impl TreeVariant {
+    /// Its recipe: the species' with its bark tinted.
+    pub(in crate::app) fn recipe(&self) -> TreeRecipe {
+        let mut recipe = TreeRecipe::preset(self.species);
+        for (channel, by) in recipe.bark.color.iter_mut().zip(self.bark_color) {
+            *channel *= by;
+        }
+        recipe
+    }
+}
+
 /// The tree variant whose grown model is `entry`, if it's one.
 pub(in crate::app) fn built_in_tree_variant(entry: &str) -> Option<&'static TreeVariant> {
     let stem = entry
@@ -143,13 +154,7 @@ impl EditorApp {
             if model.exists() {
                 continue;
             }
-            let made = trees::tree_files_named(&folder, variant.stem, || {
-                let mut recipe = TreeRecipe::preset(variant.species);
-                for (channel, by) in recipe.bark.color.iter_mut().zip(variant.bark_color) {
-                    *channel *= by;
-                }
-                recipe
-            });
+            let made = trees::tree_files_named(&folder, variant.stem, || variant.recipe());
             match made {
                 Ok(_) => grown.push(variant.stem.to_owned()),
                 Err(problem) => self.output.warning(format!(

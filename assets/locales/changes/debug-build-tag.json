@@ -1,0 +1,46 @@
+{
+  "de": {
+    "Debug build": "Debug-Build",
+    "This editor is a debug build (cargo run without --release): its own code runs unoptimized, so it draws slower than the engine does. For the full frame rate, start it with: cargo run --release -p axcenity-editor": "Dieser Editor ist ein Debug-Build (cargo run ohne --release): Sein eigener Code läuft unoptimiert, daher zeichnet er langsamer als die Engine. Für die volle Bildrate starte ihn mit: cargo run --release -p axcenity-editor"
+  },
+  "es": {
+    "Debug build": "Compilación de depuración",
+    "This editor is a debug build (cargo run without --release): its own code runs unoptimized, so it draws slower than the engine does. For the full frame rate, start it with: cargo run --release -p axcenity-editor": "Este editor es una compilación de depuración (cargo run sin --release): su propio código se ejecuta sin optimizar, así que dibuja más lento que el motor. Para la tasa de fotogramas completa, inícialo con: cargo run --release -p axcenity-editor"
+  },
+  "fr": {
+    "Debug build": "Build de débogage",
+    "This editor is a debug build (cargo run without --release): its own code runs unoptimized, so it draws slower than the engine does. For the full frame rate, start it with: cargo run --release -p axcenity-editor": "Cet éditeur est un build de débogage (cargo run sans --release) : son propre code tourne sans optimisation, il dessine donc plus lentement que le moteur. Pour la fréquence d'images complète, lancez-le avec : cargo run --release -p axcenity-editor"
+  },
+  "it": {
+    "Debug build": "Build di debug",
+    "This editor is a debug build (cargo run without --release): its own code runs unoptimized, so it draws slower than the engine does. For the full frame rate, start it with: cargo run --release -p axcenity-editor": "Questo editor è una build di debug (cargo run senza --release): il suo codice gira senza ottimizzazioni, quindi disegna più lentamente del motore. Per la frequenza piena, avvialo con: cargo run --release -p axcenity-editor"
+  },
+  "ja": {
+    "Debug build": "デバッグビルド",
+    "This editor is a debug build (cargo run without --release): its own code runs unoptimized, so it draws slower than the engine does. For the full frame rate, start it with: cargo run --release -p axcenity-editor": "このエディターはデバッグビルドです（--release なしの cargo run）。エディター自身のコードが最適化されずに動くため、エンジン本来より描画が遅くなります。本来のフレームレートで使うには次のコマンドで起動してください: cargo run --release -p axcenity-editor"
+  },
+  "ko": {
+    "Debug build": "디버그 빌드",
+    "This editor is a debug build (cargo run without --release): its own code runs unoptimized, so it draws slower than the engine does. For the full frame rate, start it with: cargo run --release -p axcenity-editor": "이 에디터는 디버그 빌드입니다(--release 없는 cargo run). 에디터 자체 코드가 최적화 없이 실행되어 엔진보다 느리게 그립니다. 제대로 된 프레임 속도로 쓰려면 다음으로 시작하세요: cargo run --release -p axcenity-editor"
+  },
+  "pl": {
+    "Debug build": "Kompilacja debug",
+    "This editor is a debug build (cargo run without --release): its own code runs unoptimized, so it draws slower than the engine does. For the full frame rate, start it with: cargo run --release -p axcenity-editor": "Ten edytor to kompilacja debug (cargo run bez --release): jego własny kod działa bez optymalizacji, więc rysuje wolniej niż silnik. Aby mieć pełną liczbę klatek, uruchom go poleceniem: cargo run --release -p axcenity-editor"
+  },
+  "pt-BR": {
+    "Debug build": "Build de depuração",
+    "This editor is a debug build (cargo run without --release): its own code runs unoptimized, so it draws slower than the engine does. For the full frame rate, start it with: cargo run --release -p axcenity-editor": "Este editor é um build de depuração (cargo run sem --release): o próprio código dele roda sem otimização, então ele desenha mais devagar que o motor. Para a taxa de quadros completa, abra-o com: cargo run --release -p axcenity-editor"
+  },
+  "ru": {
+    "Debug build": "Отладочная сборка",
+    "This editor is a debug build (cargo run without --release): its own code runs unoptimized, so it draws slower than the engine does. For the full frame rate, start it with: cargo run --release -p axcenity-editor": "Этот редактор — отладочная сборка (cargo run без --release): его собственный код работает без оптимизаций, поэтому он рисует медленнее, чем движок. Для полной частоты кадров запустите его так: cargo run --release -p axcenity-editor"
+  },
+  "tr": {
+    "Debug build": "Hata ayıklama derlemesi",
+    "This editor is a debug build (cargo run without --release): its own code runs unoptimized, so it draws slower than the engine does. For the full frame rate, start it with: cargo run --release -p axcenity-editor": "Bu düzenleyici bir hata ayıklama derlemesidir (--release olmadan cargo run): kendi kodu iyileştirilmeden çalışır, bu yüzden motordan daha yavaş çizer. Tam kare hızı için şununla başlatın: cargo run --release -p axcenity-editor"
+  },
+  "zh-Hans": {
+    "Debug build": "调试版本",
+    "This editor is a debug build (cargo run without --release): its own code runs unoptimized, so it draws slower than the engine does. For the full frame rate, start it with: cargo run --release -p axcenity-editor": "此编辑器是调试版本（不带 --release 的 cargo run）：它自身的代码未经优化运行，因此绘制比引擎本身慢。要获得完整帧率，请用以下命令启动：cargo run --release -p axcenity-editor"
+  }
+}

@@ -34,6 +34,7 @@ mod index;
 pub mod input;
 pub mod items;
 mod journal;
+pub mod kept_ground;
 pub mod locomotion;
 mod material_values;
 pub mod memory;
@@ -67,13 +68,13 @@ pub mod weathering;
 mod world;
 
 pub use animation::{
-    AnimationTrackState, AnimatorState, LayerWeight, Parameter, PlayRequest,
+    AnimationTrackState, AnimatorState, LayerWeight, Parameter, PhaseHold, PlayRequest,
     PropertyAnimationState, RagdollHit, RagdollState, Trajectory, TrajectoryIntent,
     TrajectoryPoint,
 };
 pub use arena::{Arena, Id};
 pub use class::{
-    ClassName, DEFAULT_ANGULAR_DRAG, DEFAULT_CLOCK_TIME, DEFAULT_LATITUDE, INSTANCE_EVENTS,
+    ClassName, DEFAULT_ANGULAR_DRAG, DEFAULT_CLOCK_TIME, DEFAULT_LATITUDE, INSTANCE_EVENTS, LAMP_KELVIN,
     TEXTURE_MAP_PROPERTIES,
 };
 pub use collision_groups::{CollisionGroups, DEFAULT_GROUP, MAX_COLLISION_GROUPS};
@@ -96,7 +97,8 @@ pub use terrain::{
     CHUNK_CELLS, DEFAULT_TERRAIN_HEIGHT, DEFAULT_TERRAIN_SAMPLES, FoliageInstance, FoliagePlant,
     FoliageProp, FoliageSource, GrassWeights, MAX_FOLIAGE_INSTANCES, MAX_GRASS_TYPES,
     MAX_TERRAIN_LAYERS, MAX_TERRAIN_SAMPLES, MIN_TERRAIN_SAMPLES, NO_WATER, PaintWeights,
-    SampleRect, TerrainData, TerrainError, TerrainRegion, keep_grass_in_range, valid_terrain_size,
+    RemovedPlant, SampleRect, TerrainData, TerrainError, TerrainRegion, keep_grass_in_range,
+    valid_terrain_size,
 };
 pub use ui_settings::{TEXT_SCALE_RANGE, UI_SETTING_NAMES, UI_SETTING_PREFIX, UiSettings};
 pub use value::{

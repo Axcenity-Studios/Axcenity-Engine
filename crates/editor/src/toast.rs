@@ -53,10 +53,31 @@ pub struct Busy {
 /// Something to do, offered until it's done or turned down.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Offer {
+    /// What taking it does, so the app knows which offer was answered.
+    pub action: OfferAction,
     /// Such as "The engine was rebuilt."
     pub text: String,
     /// The button's label, such as "Relaunch".
     pub button: String,
+    /// A second button that turns it down, such as "Keep mine"; without
+    /// one, only × does.
+    pub decline: Option<String>,
+}
+
+/// Which offer it is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum OfferAction {
+    /// Start the rebuilt editor.
+    Relaunch,
+    /// Switch to the simple starting layout (offered once to an editor
+    /// with a layout of its own, 2026-12-29).
+    SimpleLayout,
+    /// Take away `light` (put on `plan`'s roof) and hang a ceiling lamp
+    /// in one of its rooms instead (`app/building_lamps.rs`).
+    CeilingLamp {
+        light: axcenity_core::InstanceId,
+        plan: axcenity_core::InstanceId,
+    },
 }
 
 /// What was clicked on the toasts this frame.
@@ -64,7 +85,7 @@ pub struct Offer {
 pub struct Clicks {
     /// The [`Offer`]'s button.
     pub accepted: bool,
-    /// The [`Offer`]'s ×.
+    /// The [`Offer`]'s × or its decline button.
     pub dismissed: bool,
     /// A warning or error, or the "more in the Console" note: show the
     /// Console at the newest error.
@@ -179,7 +200,10 @@ impl Toasts {
                                         .color(palette.text_strong),
                                 );
                                 click.accepted = ui.button(&offer.button).clicked();
-                                click.dismissed =
+                                if let Some(decline) = &offer.decline {
+                                    click.dismissed |= ui.button(decline).clicked();
+                                }
+                                click.dismissed |=
                                     ui.small_button(icons::X).on_hover_text("Not now").clicked();
                             });
                         });

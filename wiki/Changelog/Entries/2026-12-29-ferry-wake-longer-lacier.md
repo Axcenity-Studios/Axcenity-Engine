@@ -1,0 +1,4 @@
+---
+date: 2026-12-29
+---
+- **A ferry's wake keeps its lace from far off and runs ten lengths** (`water_wakes` in `crates/render/src/water.wgsl`, `crates/scene/src/particles/wakes.rs`). The coordinator's review of the first wake: from a distance its foam turned into a soft white patch, it was too faint just behind the stern, too short, and lacked the bow's foam lines. Its foam is now drawn at three sizes, the finer giving way to a coarse 40-unit breaking-up as they grow too small for a pixel; it's nearly all white for a length or two behind the stern; trail points fall every quarter length (64 reach 16 lengths), last 200 s and fade over one to two minutes; and two thin broken lines of foam run from the bow down the arms. `MAX_WATER_WAKE_POINTS` is now 128. `docs/rendering/water.md`, `docs/architecture/water.md`.

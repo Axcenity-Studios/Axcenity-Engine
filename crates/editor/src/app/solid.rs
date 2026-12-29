@@ -49,6 +49,25 @@ impl SolidAction {
         SolidAction::BlendIntoTerrain,
     ];
 
+    /// The Combine group's (Build ▸ Shape & Models).
+    pub const COMBINE: [SolidAction; 6] = [
+        SolidAction::Union,
+        SolidAction::Negate,
+        SolidAction::Intersect,
+        SolidAction::Separate,
+        SolidAction::GroupAsMesh,
+        SolidAction::UngroupMesh,
+    ];
+
+    /// Fitting parts to the ground, in World ▸ Terrain's Fit to Terrain
+    /// menu beside the Terrain Studio (coordinator 2026-12-29: they were
+    /// in Combine, away from the terrain).
+    pub const FIT: [SolidAction; 3] = [
+        SolidAction::ToTerrain,
+        SolidAction::ConformToTerrain,
+        SolidAction::BlendIntoTerrain,
+    ];
+
     pub fn label(self) -> &'static str {
         match self {
             SolidAction::Union => "Union",

@@ -5,9 +5,7 @@
 
 use super::*;
 use crate::widgets::Tip;
-use axcenity_procedural::floor_plan::{
-    DoorOperation, DoorStyle, Grille, Opening, OpeningKind, StainedPattern,
-};
+use axcenity_procedural::floor_plan::{DoorStyle, Grille, Opening, OpeningKind, StainedPattern};
 use egui::{Color32, Painter, Rect, Stroke, pos2, vec2};
 
 /// Points across and up a picture, and across a card.
@@ -131,7 +129,7 @@ fn has_glass(opening: &Opening) -> bool {
         OpeningKind::Window => true,
         OpeningKind::Door => {
             opening.leaves > 0
-                && opening.operation != DoorOperation::RollUp
+                && !opening.operation.rises()
                 && (opening.glazed
                     || matches!(opening.door_style, DoorStyle::Craftsman | DoorStyle::Dutch))
         }
@@ -168,7 +166,7 @@ const SKY: Color32 = Color32::from_rgb(110, 160, 224);
 const LEAD: Color32 = Color32::from_rgb(52, 54, 58);
 
 /// A window drawn with `pick`'s glass in a piece of wall filling `rect`.
-fn draw_grille(painter: &Painter, rect: Rect, pick: Pick) {
+pub(super) fn draw_grille(painter: &Painter, rect: Rect, pick: Pick) {
     use super::option_pictures::{TRIM, WALL, glass_rect};
     painter.rect_filled(rect.shrink(1.0), 3.0, WALL);
     let frame = Rect::from_min_max(

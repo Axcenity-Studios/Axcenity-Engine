@@ -96,6 +96,20 @@ STYLES = {
     "short03_side_part": {"strands": 22000, "longest": 0.07, "ragged": 0.35, "clump": 0.35, "curl": (0.0, 0.0)},
     "afro01_short_curls": {"strands": 22000, "longest": 0.04, "ragged": 0.35, "clump": 0.5,
                            "curl": (0.003, 110.0)},
+    # A buzz cut: short hair a few millimetres long, close as on the style it came from;
+    # short hair combed back, as long as its source's but lying flatter.
+    "short01_buzz": {"strands": 30000, "longest": 0.008, "ragged": 0.2, "clump": 0.15, "curl": (0.0, 0.0)},
+    "short04_swept_back": {"strands": 24000, "longest": 0.08, "ragged": 0.3, "clump": 0.4, "curl": (0.0, 0.0)},
+    # Beards and moustaches (`beards.py`): coarser hair, a few to the
+    # square centimetre, falling as they grow (down; back under the jaw)
+    # rather than away from a crown. The moustache's count keeps its
+    # strands as close as before it was narrowed to the top lip (about
+    # 175 to the square centimetre over 10 cm2).
+    "beard_short": {"strands": 34000, "longest": 0.012, "ragged": 0.25, "clump": 0.3, "curl": (0.0011, 110.0),
+                    "width": 1.7, "falls": (0.0, -1.0, -0.45), "segment": 0.002, "past": 0.001, "trim": 0.35,
+                    "neckline": True},
+    "moustache": {"strands": 1800, "longest": 0.013, "ragged": 0.35, "clump": 0.2, "curl": (0.0, 0.0),
+                  "width": 1.3, "falls": (0.0, -1.0, 0.0), "segment": 0.002, "past": 0.002, "trim": 0.3},
 }
 #: Shell over the scalp: within this of the body's skin (metres).
 OVER_SCALP = 0.03
@@ -114,6 +128,8 @@ MOST_POINTS = 24
 CLUMP = 24
 #: The frizz's size at the tip (metres).
 FRIZZ = 0.0009
+#: How unevenly a trimmed beard's strands stop at its neckline (metres).
+NECKLINE_JITTER = 0.0006
 #: How far past the shell's edge a strand may run on (metres).
 PAST_THE_EDGE = 0.008
 #: A strand's width at the root and at the tip (metres).
@@ -232,7 +248,7 @@ class Shell:
     evenly: as `hair_cards.Shell`, with a sample spacing for the strands
     wanted and only the shell's triangles."""
 
-    def __init__(self, model, rng, spacing, gather=None):
+    def __init__(self, model, rng, spacing, gather=None, falls=None):
         primitive = model.json["meshes"][0]["primitives"][0]
         material = model.json["materials"][primitive.get("material", 0)]
         points = read(model, primitive["attributes"]["POSITION"]).astype(np.float64)
@@ -287,6 +303,9 @@ class Shell:
         way = f[:, 0:1] * along_u[self.tri] + f[:, 1:2] * along_v[self.tri]
         way -= self.normal * np.einsum("ij,ij->i", way, self.normal)[:, None]
         length = np.linalg.norm(way, axis=1)
+        # The way strands leave the root: away from the crown, or for a
+        # beard (`falls`) the way it grows.
+        away = away if falls is None else np.broadcast_to(np.asarray(falls, dtype=np.float64), away.shape)
         down = away[self.tri] - self.normal * np.einsum("ij,ij->i", away[self.tri], self.normal)[:, None]
         down /= np.maximum(np.linalg.norm(down, axis=1, keepdims=True), 1e-9)
         way = np.where(length[:, None] > 1e-9, way / np.maximum(length[:, None], 1e-12), down)
@@ -301,11 +320,11 @@ class Shell:
         self.near = Near(self.place)
 
 
-def spacing_for(model, wanted, scalp):
+def spacing_for(model, wanted, scalp, falls=None):
     """The sample spacing that gives about `wanted` roots: the shell's area
     over the scalp, measured on a coarse sampling first."""
     rng = np.random.default_rng(1)
-    probe = Shell(model, rng, 0.004)
+    probe = Shell(model, rng, 0.004, falls=falls)
     _, _, distance = scalp.under(probe.place)
     over = max(float((distance < OVER_SCALP).sum()), 1.0) * 0.004 ** 2
     return float(np.sqrt(over / wanted))
@@ -333,8 +352,8 @@ def perpendiculars(heading):
 def grow(model, style, scalp, rng):
     """The strands of one hairstyle: a list of (points, widths) root first,
     each strand's clump, and its melanin variation."""
-    spacing = spacing_for(model, style["strands"], scalp)
-    shell = Shell(model, rng, spacing, style.get("gather"))
+    spacing = spacing_for(model, style["strands"], scalp, style.get("falls"))
+    shell = Shell(model, rng, spacing, style.get("gather"), style.get("falls"))
     skin, skin_normal, room = scalp.under(shell.place)
     roots = np.nonzero(room < OVER_SCALP)[0]
     rng.shuffle(roots)
@@ -343,6 +362,11 @@ def grow(model, style, scalp, rng):
     ahead, ahead_under, lasted, off_edge = walk(shell, roots, shell.way[roots], steps, 1.0)
     depth_share = rng.random(len(roots)) ** 0.7
     lengths = style["longest"] * (1.0 - style["ragged"] * rng.random(len(roots)))
+    if style.get("trim"):
+        # A beard's shell lies lower toward its edges (`beards.py`): the
+        # hair there is shorter, so the edge is neat rather than ragged.
+        lift = room[roots] / max(float(np.percentile(room[roots], 90)), 1e-6)
+        lengths *= np.clip((lift - 0.35) / 0.65, style["trim"], 1.0)
 
     paths = []
     for k, sample in enumerate(roots):
@@ -352,7 +376,7 @@ def grow(model, style, scalp, rng):
         if off_edge[k] or n < 2:
             last = path[-1] - path[-2] if n >= 2 else shell.way[sample] * STEP
             last /= max(np.linalg.norm(last), 1e-9)
-            more = int(rng.uniform(0.3, 1.0) * PAST_THE_EDGE / STEP) + 1
+            more = int(rng.uniform(0.3, 1.0) * style.get("past", PAST_THE_EDGE) / STEP) + 1
             path = np.concatenate([path, path[-1] + last * STEP * np.arange(1, more + 1)[:, None]])
             under = np.concatenate([under, np.full(more, under[-1])])
         run = np.concatenate([[0.0], np.cumsum(np.linalg.norm(np.diff(path, axis=0), axis=1))])
@@ -375,7 +399,7 @@ def grow(model, style, scalp, rng):
         rise = np.clip(run / RISE, 0.0, 1.0)[:, None]
         rise = rise * rise * (3.0 - 2.0 * rise)
         body = root + (body - root) * rise + (body - body[0]) * (1.0 - rise)
-        strands.append(resample(body, SEGMENT, MOST_POINTS))
+        strands.append(resample(body, style.get("segment", SEGMENT), MOST_POINTS))
 
     # Clumps: each strand gathers toward the lead strand rooted nearest it.
     leads = np.arange(0, len(strands), CLUMP)
@@ -383,7 +407,10 @@ def grow(model, style, scalp, rng):
     lead_near = Near(lead_roots)
     clump_of = np.zeros(len(strands), dtype=np.int64)
     curl_radius, curl_turns = style["curl"]
-    out = []
+    out, dropped = [], []
+    neckline = None
+    if style.get("neckline"):
+        from beards import neckline
     nearest_lead, _ = lead_near(np.array([points[0] for points in strands]))
     for k, points in enumerate(strands):
         clump = int(nearest_lead[k])
@@ -410,8 +437,19 @@ def grow(model, style, scalp, rng):
         frizz = np.cumsum(frizz, axis=0) / np.sqrt(np.arange(1, count + 1))[:, None]
         points = points + frizz[:, 0:1] * a + frizz[:, 1:2] * b
         widths = ROOT_WIDTH + (TIP_WIDTH - ROOT_WIDTH) * share ** 1.5
-        widths *= rng.uniform(0.85, 1.15)
+        widths *= rng.uniform(0.85, 1.15) * style.get("width", 1.0)
+        if neckline is not None:
+            # Trimmed: the strand stops where it crosses the neckline, so
+            # the beard ends in a line rather than strands hanging on.
+            below = points[:, 1] < neckline(points) + rng.uniform(0.0, NECKLINE_JITTER)
+            if below[0]:
+                dropped.append(k)
+                continue
+            if below.any():
+                cut = max(int(np.argmax(below)), 2)
+                points, widths = points[:cut], widths[:cut]
         out.append((points, widths))
+    clump_of = np.delete(clump_of, dropped)
     melanin = rng.normal(0.0, MELANIN_SPREAD / 2.0, len(out)).clip(-MELANIN_SPREAD, MELANIN_SPREAD)
     return out, clump_of, melanin
 

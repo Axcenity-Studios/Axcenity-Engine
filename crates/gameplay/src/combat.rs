@@ -166,6 +166,11 @@ pub struct Attack {
     pub unblockable: bool,
     /// If true, a block or a dodge can cut its recovery short.
     pub cancel_into_defence: bool,
+    /// Metres past its striking parts it lands, for a blow thrown with
+    /// the body's weight behind it (a shoulder charge): two characters
+    /// can't stand closer than their controllers let them, a gap a fist
+    /// reaches across but a forearm held to the chest doesn't.
+    pub contact: f32,
 }
 
 impl Attack {
@@ -185,6 +190,7 @@ impl Attack {
             lunge: 1.0,
             unblockable: false,
             cancel_into_defence: true,
+            contact: 0.0,
         }
     }
 }
@@ -209,30 +215,29 @@ impl Moveset {
     /// hook (each chains into the next; the hook knocks back), and a heavy
     /// shoulder charge that knocks down.
     pub fn unarmed() -> Moveset {
-        let mut jab = Attack::new("Jab", "PunchJab", Striker::LeftFist);
+        let mut jab = Attack::new("Jab", "BoxingJab", Striker::LeftFist);
         jab.damage = 6.0;
         jab.impulse = 18.0;
         jab.next = Some("Cross".into());
         jab.heavy_next = Some("Hook".into());
-        let mut cross = Attack::new("Cross", "PunchCross", Striker::RightFist);
+        let mut cross = Attack::new("Cross", "BoxingCross", Striker::RightFist);
         cross.damage = 9.0;
         cross.weight = Weight::Medium;
         cross.impulse = 30.0;
         cross.next = Some("Hook".into());
-        let mut hook = Attack::new("Hook", "Hook", Striker::RightFist);
+        let mut hook = Attack::new("Hook", "BoxingHook", Striker::RightFist);
         hook.damage = 14.0;
         hook.weight = Weight::Heavy;
         hook.impulse = 45.0;
         hook.lunge = 1.5;
-        // ShieldBash leads with the left forearm, early in its clip:
-        // played a little slower, the lunge has time to close in.
-        let mut bash = Attack::new("Charge", "ShieldBash", Striker::LeftFist);
-        bash.speed = 0.8;
+        // The lead shoulder drives in with the forearm folded under it.
+        let mut bash = Attack::new("Charge", "ShoulderCharge", Striker::LeftFist);
         bash.damage = 12.0;
         bash.weight = Weight::Knockdown;
         bash.impulse = 70.0;
         bash.lunge = 2.5;
         bash.cancel_into_defence = false;
+        bash.contact = 0.15;
         Moveset {
             attacks: vec![jab, cross, hook, bash],
             first: Some("Jab".into()),
@@ -347,6 +352,15 @@ pub struct Fighter {
     block_held: bool,
     /// Whether the window of the attack playing is open now.
     window_open: bool,
+    /// How much each blow's pace may differ from the attack's own speed,
+    /// either way (0.06: up to 6 % quicker or slower), so no two jabs are
+    /// alike; 0 (the default) keeps every one the same.
+    pub variation: f32,
+    /// The pace of the attack playing: its timing and its clip go at the
+    /// attack's speed times this.
+    pub pace: f32,
+    /// Where the paces come from: a small generator of the fighter's own.
+    seed: u32,
 }
 
 impl Fighter {
@@ -359,7 +373,17 @@ impl Fighter {
             buffered: None,
             block_held: false,
             window_open: false,
+            variation: 0.0,
+            pace: 1.0,
+            seed: 0x9E37_79B9,
         }
+    }
+
+    /// Varies each blow's pace by up to `variation` either way, from
+    /// `seed` (a fighter's own, so two fighters don't vary alike).
+    pub fn vary(&mut self, variation: f32, seed: u32) {
+        self.variation = variation.max(0.0);
+        self.seed = seed | 1;
     }
 
     /// The attack playing, if any.
@@ -555,7 +579,16 @@ impl Fighter {
             self.buffered = None;
             return;
         };
-        let t = t.scaled(attack.speed);
+        self.pace = 1.0;
+        if self.variation > 0.0 {
+            self.seed = self
+                .seed
+                .wrapping_mul(1_664_525)
+                .wrapping_add(1_013_904_223);
+            let r = (self.seed >> 8) as f32 / (1u32 << 24) as f32;
+            self.pace = 1.0 + self.variation * (2.0 * r - 1.0);
+        }
+        let t = t.scaled(attack.speed * self.pace);
         if let Phase::Attacking { attack: old, .. } = &self.phase {
             events.push(FighterEvent::Ended {
                 attack: old.clone(),

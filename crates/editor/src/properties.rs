@@ -53,46 +53,83 @@ pub enum NothingSelectedPick {
     ProjectSettings,
 }
 
-/// What the Properties panel offers when nothing is selected, so its room
-/// isn't dead space: the place's settings (Workspace, Lighting and the
-/// other services, a click away), what was selected recently, and the
-/// project's settings.
+/// Under the scene's quick settings when nothing is selected, folded:
+/// the place's settings (Workspace, Lighting and the other services, a
+/// click away), what was selected recently, and the project's settings.
 pub fn nothing_selected(
     ui: &mut egui::Ui,
     place: &[Shortcut],
     recent: &[Shortcut],
 ) -> Option<NothingSelectedPick> {
     let mut pick = None;
-    let mut list = |ui: &mut egui::Ui, title: &str, items: &[Shortcut]| {
-        if items.is_empty() {
-            return;
-        }
-        ui.add_space(theme::space::M);
-        crate::widgets::section_label(ui, title);
-        ui.add_space(theme::space::XXS);
-        for (id, name, class) in items {
-            if shortcut_row(ui, name, *class).clicked() {
-                pick = Some(NothingSelectedPick::Select(*id));
-            }
-        }
-    };
-    list(ui, "Place settings", place);
-    list(ui, "Recently selected", recent);
+    // Folded: the scene's quick settings come first (layout A, 2026-12-29).
     ui.add_space(theme::space::M);
-    let palette = theme::palette(ui.ctx());
-    if ui
-        .add(crate::widgets::button(
-            crate::widgets::Role::Secondary,
-            Some(icons::FOLDER_SIMPLE),
-            "Project Settings…",
-            &palette,
-        ))
-        .tip(tr("The project's name, branding and the rest, in Settings"))
-        .clicked()
-    {
-        pick = Some(NothingSelectedPick::ProjectSettings);
-    }
+    egui::CollapsingHeader::new(tr("Services and recent"))
+        .id_salt("nothing selected services")
+        .default_open(false)
+        .show(ui, |ui| {
+            let mut picked = None;
+            let mut list = |ui: &mut egui::Ui, title: &str, items: &[Shortcut]| {
+                if items.is_empty() {
+                    return;
+                }
+                ui.add_space(theme::space::M);
+                crate::widgets::section_label(ui, title);
+                ui.add_space(theme::space::XXS);
+                for (id, name, class) in items {
+                    if shortcut_row(ui, name, *class).clicked() {
+                        picked = Some(NothingSelectedPick::Select(*id));
+                    }
+                }
+            };
+            list(ui, "Place settings", place);
+            list(ui, "Recently selected", recent);
+            if picked.is_some() {
+                pick = picked;
+            }
+            ui.add_space(theme::space::M);
+            let palette = theme::palette(ui.ctx());
+            if ui
+                .add(crate::widgets::button(
+                    crate::widgets::Role::Secondary,
+                    Some(icons::FOLDER_SIMPLE),
+                    "Project Settings…",
+                    &palette,
+                ))
+                .tip(tr("The project's name, branding and the rest, in Settings"))
+                .clicked()
+            {
+                pick = Some(NothingSelectedPick::ProjectSettings);
+            }
+        });
     pick
+}
+
+/// The heading of Properties with nothing selected: "Scene", and one line
+/// saying the settings under it are the whole scene's (layout A, Paul
+/// 2026-12-29: the scene's quick settings, not a big "Nothing selected").
+fn scene_heading(ui: &mut egui::Ui) {
+    let palette = theme::palette(ui.ctx());
+    ui.horizontal(|ui| {
+        ui.label(
+            egui::RichText::new(icons::GLOBE_HEMISPHERE_WEST)
+                .size(theme::size::ICON_MEDIUM)
+                .color(palette.text_secondary),
+        );
+        ui.label(
+            egui::RichText::new(tr("Scene"))
+                .family(theme::heading_family())
+                .color(palette.text_strong),
+        );
+    });
+    ui.label(
+        egui::RichText::new(tr(
+            "Nothing selected: these change the whole scene. Select something to see its \
+             properties.",
+        ))
+        .size(theme::type_scale::SMALL)
+        .color(palette.text_weak),
+    );
 }
 
 /// One row under the empty Properties panel: the class's icon, the name and
@@ -193,13 +230,7 @@ pub fn show(
         .auto_shrink(false)
         .show(ui, |ui| {
             let Some((id, instance)) = selected.and_then(|id| Some((id, world.get(id)?))) else {
-                crate::widgets::empty_state(
-                    ui,
-                    icons::CURSOR_CLICK,
-                    tr("Nothing selected"),
-                    tr("Select something in the Explorer or the viewport to see its properties."),
-                    None,
-                );
+                scene_heading(ui);
                 more(ui);
                 return;
             };
@@ -314,6 +345,8 @@ pub fn show(
                     | ClassName::PlanSkylight
                     | ClassName::PlanChimney
                     | ClassName::PlanFixture
+                    | ClassName::PlanCeilingLight
+                    | ClassName::PlanBay
                     | ClassName::PlanGutter
                     | ClassName::PlanDownspout
                     | ClassName::PlanPorch
@@ -378,22 +411,29 @@ pub fn show(
             if !playing && instance.class() == ClassName::TerrainPath {
                 // One click sets every road setting (in one undo step);
                 // the kind it's set up as now is lit.
+                // As picture tiles, the Roads options' own; left out while
+                // those show this frame (the road tool's options on top,
+                // where they set this road too).
                 let current = axcenity_procedural::PathPreset::of(instance);
-                ui.horizontal_wrapped(|ui| {
-                    ui.label(tr("Kind"));
-                    for (index, preset) in axcenity_procedural::PathPreset::ALL.into_iter().enumerate() {
-                        if ui
-                            .selectable_label(
-                                current == Some(preset),
-                                crate::app::road_preset_label(preset),
-                            )
-                            .tip(tr(crate::app::road_preset_hint(preset)))
-                            .clicked()
-                        {
-                            edit = Some(Edit::TerrainPathPreset(index));
-                        }
-                    }
+                let pass = ui.ctx().cumulative_pass_nr();
+                let shown = ui.data(|data| {
+                    data.get_temp::<u64>(egui::Id::new(crate::app::KIND_TILES_SHOWN))
                 });
+                if shown != Some(pass) {
+                    crate::widgets::section_label(ui, tr("Kind"));
+                    ui.horizontal_wrapped(|ui| {
+                        ui.spacing_mut().item_spacing = egui::vec2(6.0, 6.0);
+                        for (index, preset) in
+                            axcenity_procedural::PathPreset::ALL.into_iter().enumerate()
+                        {
+                            if crate::app::kind_tile(ui, preset, current == Some(preset), true)
+                                .clicked()
+                            {
+                                edit = Some(Edit::TerrainPathPreset(index));
+                            }
+                        }
+                    });
+                }
                 ui.horizontal_wrapped(|ui| {
                     if ui
                         .button(theme::with_icon(icons::MOUNTAINS, tr("Apply to Terrain")))

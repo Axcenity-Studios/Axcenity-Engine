@@ -7,9 +7,12 @@
 //! stays right. Each is one undo step with the change that caused it.
 
 use axcenity_core::TerrainData;
+use axcenity_locale::tr_args;
 use axcenity_procedural::ground_back;
 use axcenity_procedural::paths::PathSettings;
 use axcenity_render::glam::{Vec2, Vec3};
+use axcenity_terrain::Placement;
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use super::*;
@@ -19,6 +22,8 @@ use super::*;
 #[derive(Default)]
 pub(super) struct LaidGround {
     roads: Vec<(InstanceId, Vec<Vec3>, PathSettings)>,
+    /// The roads it's the ground of.
+    paths: Vec<InstanceId>,
 }
 
 impl LaidGround {
@@ -31,10 +36,14 @@ impl LaidGround {
 /// road laid and what its new shape must keep to, recorded as one step
 /// once it's let go (or undone, when it can't be built).
 pub(super) struct RoadDrag {
-    point: InstanceId,
+    pub(super) point: InstanceId,
     before: World,
     laid: LaidGround,
     check: Option<super::road_reshape::ReshapeCheck>,
+    /// How high the point stood over the ground under it when pressed,
+    /// when it was raised (or lowered) off it: dragged, it stays that high
+    /// over the ground it's dragged over rather than dropping onto it.
+    raise: Option<f32>,
 }
 
 impl EditorApp {
@@ -62,7 +71,10 @@ impl EditorApp {
 
     /// The ground `paths` lay now, on every terrain.
     pub(super) fn laid_ground(&self, paths: &[InstanceId]) -> LaidGround {
-        let mut laid = LaidGround::default();
+        let mut laid = LaidGround {
+            paths: paths.to_vec(),
+            ..LaidGround::default()
+        };
         for (terrain, placement) in self.terrains() {
             let Some(data) = self.world.terrain(terrain) else {
                 continue;
@@ -83,10 +95,12 @@ impl EditorApp {
     }
 
     /// Puts back the ground `was` laid where no road lays it now, then lays
-    /// again every road that comes near it. No undo step of its own.
-    pub(super) fn put_ground_back(&mut self, was: &LaidGround) {
+    /// again every road that comes near it. No undo step of its own. True
+    /// when some of it had nothing kept from before its road (one laid
+    /// before the ground was kept) and was smoothed between its banks.
+    pub(super) fn put_ground_back(&mut self, was: &LaidGround) -> bool {
         if was.is_empty() {
-            return;
+            return false;
         }
         let roads: Vec<InstanceId> = self
             .world
@@ -98,7 +112,23 @@ impl EditorApp {
                     .is_some_and(|i| i.class() == ClassName::TerrainPath)
             })
             .collect();
-        let now = self.laid_ground(&roads);
+        // Each road's line, worked out once for both below.
+        let each: Vec<(InstanceId, LaidGround)> = roads
+            .iter()
+            .map(|&road| (road, self.laid_ground(&[road])))
+            .collect();
+        let now = LaidGround {
+            roads: each
+                .iter()
+                .flat_map(|(_, laid)| laid.roads.iter().cloned())
+                .collect(),
+            paths: roads.clone(),
+        };
+        // Where the ground changed, on each terrain, and whether plants
+        // were put back.
+        let mut changed_at: Vec<(InstanceId, ChangedGround)> = Vec::new();
+        let mut regrown = false;
+        let mut unkept = false;
         for (terrain, placement) in self.terrains() {
             let Some(data) = self.world.terrain(terrain) else {
                 continue;
@@ -125,15 +155,38 @@ impl EditorApp {
                 if *on != terrain {
                     continue;
                 }
+                // The ground as it was before the road, where it was kept;
+                // else (a road laid before it was) smoothed between its
+                // banks.
+                let back = ground_back::lay_back(&mut data, &placement, line, path, &kept);
+                changed += back.restored + back.foliage;
+                regrown |= back.foliage > 0;
+                if !back.handled.is_empty() || back.foliage > 0 {
+                    continue;
+                }
+                unkept = true;
                 let paint = [index_of(&path.layer), index_of(&path.shoulder_layer)];
                 changed +=
                     ground_back::smooth_back(&mut data, &placement, line, path, paint, &kept);
             }
             if changed > 0 {
+                if let Some(before) = self.world.terrain(terrain) {
+                    changed_at.push((terrain, ChangedGround::between(before, &data, &placement)));
+                }
                 self.world.set_terrain(terrain, Arc::new(data));
             }
         }
-        // The roads beside what was put back lay their own ground again.
+        // The roads changed, and those that lay ground where it changed
+        // (or read it beside themselves), lay their own ground again: only
+        // those, as laying a road takes a while (each road crossing a
+        // dragged one was laid again, a second of every let go in a town).
+        let lays_where_changed = |terrain: InstanceId, line: &[Vec3], path: &PathSettings| {
+            changed_at.iter().any(|(on, changed)| {
+                *on == terrain && changed.near(line, ground_back::reach(path) + READ_MARGIN)
+            })
+        };
+        // Plants put back aren't compared: with any, every road near the
+        // old one lays its ground again, as each did before.
         let near = |line: &[Vec3], path: &PathSettings| {
             was.roads.iter().any(|(_, old, old_path)| {
                 let reach = ground_back::reach(path) + ground_back::reach(old_path);
@@ -143,16 +196,20 @@ impl EditorApp {
                 })
             })
         };
-        let mut again: Vec<InstanceId> = Vec::new();
-        for &road in &roads {
-            if again.contains(&road) {
-                continue;
-            }
-            let laid = self.laid_ground(&[road]);
-            if laid.roads.iter().any(|(_, line, path)| near(line, path)) {
-                again.push(road);
-            }
-        }
+        let again: Vec<InstanceId> = each
+            .iter()
+            .filter(|(road, laid)| {
+                was.paths.contains(road)
+                    || laid.roads.iter().any(|(terrain, line, path)| {
+                        if regrown {
+                            near(line, path)
+                        } else {
+                            lays_where_changed(*terrain, line, path)
+                        }
+                    })
+            })
+            .map(|&(road, _)| road)
+            .collect();
         for road in again {
             let Some(settings) = self.world.get(road).and_then(PathSettings::of) else {
                 continue;
@@ -166,6 +223,7 @@ impl EditorApp {
                 .unwrap_or_default();
             self.apply_path_to_terrains(road, &settings, &name);
         }
+        unkept
     }
 
     /// Deletes `id` when it changes roads that shape terrain (a road, its
@@ -188,7 +246,13 @@ impl EditorApp {
             self.output.error(format!("Could not do that: {err}"));
             return true;
         }
-        self.put_ground_back(&was);
+        if self.put_ground_back(&was) {
+            self.output.info(tr_args(
+                "The ground {name} was laid on wasn't kept (it was drawn before the editor kept \
+                 it), so its banks were smoothed into the land round it. Undo puts them back.",
+                &[("name", &name)],
+            ));
+        }
         self.history
             .record_world(&mut self.world, format!("Delete {name}"), before);
         self.forget_selection_outside_tree();
@@ -211,12 +275,109 @@ impl EditorApp {
         }
         let laid = self.laid_ground(&paths);
         let check = super::road_reshape::ReshapeCheck::of(&self.world, paths[0]);
+        let raise = self
+            .point_over_ground(paths[0], point)
+            .filter(|raise| raise.abs() > axcenity_procedural::elevation::ON_GROUND_WITHIN);
         self.road_drag = Some(RoadDrag {
             point,
             before: self.world.clone(),
             laid,
             check,
+            raise,
         });
+    }
+
+    /// How high the road `path`'s `point` stands over the ground under it,
+    /// as its `Automatic` height reads it (`paths::ground_under_points`),
+    /// when its height isn't held on the ground.
+    pub(super) fn point_over_ground(&self, path: InstanceId, point: InstanceId) -> Option<f32> {
+        use axcenity_core::spline::Elevation;
+        use axcenity_procedural::paths;
+        if Elevation::of(&self.world, point) == Elevation::Ground {
+            return None;
+        }
+        let settings = self.world.get(path).and_then(PathSettings::of)?;
+        let spline = paths::spline_of(&self.world, path)?;
+        let y = self.world.get(point)?.property("Position")?.as_vector3()?.y;
+        let ground = paths::ground_under_points(&self.world, &settings, spline)
+            .into_iter()
+            .find(|(id, _)| *id == point)?
+            .1?;
+        Some(y - ground)
+    }
+
+    /// Lifts `point` to about height `y` within a held road drag (its
+    /// height handle dragged), on a whole road Step over the ground under
+    /// it as Page Up's are; a point held on the ground becomes Automatic.
+    /// False when there's no drag for it.
+    pub(super) fn lift_road_point(&mut self, point: InstanceId, y: f32) -> bool {
+        use axcenity_core::spline::Elevation;
+        let Some(drag) = self.road_drag.as_mut().filter(|drag| drag.point == point) else {
+            return false;
+        };
+        // From here on it stays at the height it's lifted to.
+        drag.raise = None;
+        let Some(path) = self.roads_changed_by(point).first().copied() else {
+            return false;
+        };
+        let Some(at) = self
+            .world
+            .get(point)
+            .and_then(|p| p.property("Position"))
+            .and_then(Value::as_vector3)
+        else {
+            return false;
+        };
+        if Elevation::of(&self.world, point) == Elevation::Ground {
+            let _ = self.world.set_property(
+                point,
+                "Elevation",
+                super::point_keys::elevation_value(Elevation::Automatic),
+            );
+        }
+        let Some(over) = self.point_over_ground(path, point) else {
+            return false;
+        };
+        let ground = f64::from(at.y - over);
+        let step = self.road_draw.raise_step.max(0.01);
+        let most = super::road_panel::RAISE_MOST;
+        let raise = ((f64::from(y) - ground) / step).round() * step;
+        let to_y = ground + raise.clamp(-most, most);
+        let to = Vector3::new(at.x, ((to_y * 1000.0).round() / 1000.0) as f32 + 0.0, at.z);
+        let _ = self
+            .world
+            .set_property(point, "Position", Value::Vector3(to));
+        self.viewport.road_reshaping = self
+            .road_drag
+            .as_ref()
+            .and_then(|drag| drag.check.as_ref()?.reshaping(&self.world, point));
+        true
+    }
+
+    /// The up and down handle on the selected road point, or the one being
+    /// dragged, and how high it is over the ground, for the Scene view.
+    pub(super) fn road_lift_handle(&self) -> Option<crate::viewport::road::LiftHandle> {
+        use axcenity_core::ClassName;
+        if self.playing() {
+            return None;
+        }
+        let point = match &self.road_drag {
+            Some(drag) => drag.point,
+            None => self.selected.filter(|&id| {
+                self.world.get(id).map(|i| i.class()) == Some(ClassName::SplinePoint)
+            })?,
+        };
+        let path = self.roads_changed_by(point).first().copied()?;
+        let at = self.world.get(point)?.property("Position")?.as_vector3()?;
+        let over = self
+            .point_over_ground(path, point)
+            .map(|over| (f64::from(over) * 100.0).round() / 100.0)
+            .unwrap_or(0.0);
+        Some(crate::viewport::road::LiftHandle {
+            point,
+            at: Vec3::new(at.x, at.y, at.z),
+            label: crate::viewport::road::raise_text(over),
+        })
     }
 
     /// Moves `point` to `to` within a held road drag. False when there's
@@ -232,6 +393,18 @@ impl EditorApp {
         let _ = self
             .world
             .set_property(point, "Position", Value::Vector3(to));
+        // Raised, it keeps its height over the ground it's dragged over.
+        let raised = self.road_drag.as_ref().and_then(|drag| drag.raise);
+        if let Some(raise) = raised
+            && let Some(path) = self.roads_changed_by(point).first().copied()
+            && let Some(over) = self.point_over_ground(path, point)
+        {
+            let y = to.y - over + raise;
+            let to = Vector3::new(to.x, (y * 1000.0).round() / 1000.0 + 0.0, to.z);
+            let _ = self
+                .world
+                .set_property(point, "Position", Value::Vector3(to));
+        }
         self.viewport.road_reshaping = self
             .road_drag
             .as_ref()
@@ -267,4 +440,74 @@ impl EditorApp {
         self.history
             .record_world(&mut self.world, format!("Move {name}"), drag.before);
     }
+}
+
+/// How far past its reach a road reads the ground beside it, for its
+/// height (`paths` `GROUND_READ`), and a little more.
+const READ_MARGIN: f32 = 4.0;
+
+/// Where a terrain's ground changed (height, paint, grass, mowing or
+/// holes), as places seen from above, bucketed for finding those near a
+/// road's line.
+struct ChangedGround {
+    cells: HashMap<(i32, i32), Vec<Vec2>>,
+}
+
+/// The size of a bucket of [`ChangedGround`].
+const CHANGED_CELL: f32 = 8.0;
+
+impl ChangedGround {
+    fn between(before: &TerrainData, after: &TerrainData, placement: &Placement) -> Self {
+        let mut cells: HashMap<(i32, i32), Vec<Vec2>> = HashMap::new();
+        let (width, _) = after.size();
+        for i in 0..after.heights().len() {
+            let changed = before.heights().get(i) != after.heights().get(i)
+                || differs(before.paint(), after.paint(), i)
+                || differs(before.grass(), after.grass(), i)
+                || differs(before.mown(), after.mown(), i)
+                || differs(before.holes(), after.holes(), i)
+                || before.paint().len() != after.paint().len()
+                || before.holes().len() != after.holes().len();
+            if changed {
+                let grid = Vec2::new((i % width) as f32, (i / width) as f32);
+                let at = placement.to_world_xz(after, grid);
+                cells.entry(Self::cell(at)).or_default().push(at);
+            }
+        }
+        Self { cells }
+    }
+
+    fn cell(at: Vec2) -> (i32, i32) {
+        // (`at` is a place seen from above: its Y is the world's Z.)
+        (
+            (at.x / CHANGED_CELL).floor() as i32,
+            (at.y / CHANGED_CELL).floor() as i32,
+        )
+    }
+
+    /// Whether any of it lies within `reach` of `line`.
+    fn near(&self, line: &[Vec3], reach: f32) -> bool {
+        if self.cells.is_empty() {
+            return false;
+        }
+        let around = (reach / CHANGED_CELL).ceil() as i32;
+        line.iter().any(|p| {
+            let at = Vec2::new(p.x, p.z);
+            let (cx, cz) = Self::cell(at);
+            (cx - around..=cx + around).any(|x| {
+                (cz - around..=cz + around).any(|z| {
+                    self.cells
+                        .get(&(x, z))
+                        .is_some_and(|points| points.iter().any(|q| q.distance(at) <= reach))
+                })
+            })
+        })
+    }
+}
+
+/// Whether sample `i` of one terrain layer differs from another's (a
+/// layer only one of them has counts as the same: the lengths are
+/// compared on their own).
+fn differs<T: PartialEq>(a: &[T], b: &[T], i: usize) -> bool {
+    a.len() == b.len() && a.get(i) != b.get(i)
 }
