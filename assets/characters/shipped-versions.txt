@@ -69,6 +69,7 @@
 07eb09a0984a59b521d616848699fc6f2270ee98 realistic/presets/athletic-female.preset.json
 07fa15046b8840129dcf5a08023ff73312cd9976 benchmarks/stylized-masculine-face-lips-full-min.character.json
 0818533dfe1a88f40561f89e00f90f69f8d63fd7 realistic/README.md
+082a53007949e3f3934c1cc37297e07f0da895ea human/wardrobe/female-casualsuit01-tshirt/FemaleCasualsuit01Tshirt.glb
 0834fc157a5f7f7da96785ca04114500c9c4b976 human/correctives.py
 084aab61f93cab7aaa19b9536d4f94cb8512fe63 realistic/manifests.py
 0851372e5c0d3de77be440bd9cb29e54e2efcc17 human/HumanParts.glb
@@ -142,9 +143,11 @@
 0e99231310722dd336bad793648c20651d73862d benchmarks/stylized-feminine-face-mouth-width-max.character.json
 0eaa12caf37367b57ec3bad78291e46581480a86 realistic/RealisticParts.glb
 0eadb855d7793be11b826fd8b8e72ebacea673ee human/wardrobe/armsleeve_fishnet_medium/ArmsleeveFishnetMedium.item.json
+0ecfe1f3d65157361fb4a1fc9c751ee66759acac human/README.md
 0eed9522e3661152659a7f8270a0fca4ce3b6688 human/wardrobe/stockings_white_l/StockingsWhiteL.glb
 0f050e49af0a169e3fe31cb9be6609dae704fd1a transfer/skeleton.py
 0f09aaf2b8f1ddcf0afb1d5b7cb46f320aeba14d benchmarks/stylized-feminine-outfit-default.character.json
+0f14e29bbf0628b3732479a4af3b660b60132652 human/HumanoidAnimations.glb
 0f4d38bbe66bec31ed2dc7c0e747b0bf0bbdca88 human/garment_edges.py
 0f54499375c8938ec836a7a7363daedb9fb61983 human/wardrobe/wardrobe.report.json
 0f5bc08cb805391ead079b739972201c3df5f6ea human/wardrobe/fedora_cocked/FedoraCocked.item.json
@@ -189,6 +192,7 @@
 12f033f31d7444222f63c6624323d4c5ecdece17 benchmarks/realistic-feminine-face-mouth-height-max.character.json
 12f715025e48c0cdd963c5418f704c28344493cd realistic/source/head_animation.obj
 132c5536412d131f65fcfc54484b57d5434852b5 catalogue.json
+1341b4ccedbe908e83ec2e84d67a152732342a77 human/walk_back.py
 1343f943ea570653e042946c64c2ef2201b31e7b benchmarks/human-feminine-cast-broad-face.character.json
 134817c109239f0c1f604df513672d88025ca9b3 human/wardrobe/sockslacefrill/Sockslacefrill.item.json
 134bff337dc41e7a53d49d8c5748b8e852edcf24 benchmarks/realistic-masculine-face-nose-bridge-max.character.json
@@ -232,6 +236,7 @@
 16940836065f8d3adf7d1cf0537b0777a4bdec60 realistic/Realistic.build.json
 16af8ee836ecfaed05a68019f087390871596688 realistic/Realistic.build.json
 16b676f7dcf91caa5f857e8a23a13ff79a1e4d48 benchmarks/stylized-masculine-face-head-width-min.character.json
+16b9f57c6597246e6473c2ff8b82f1fc69ebfcec human/README.md
 16c4c17c1983f395507914b7dfb364762d8a354e human/wardrobe/male_casualsuit06/MaleCasualsuit06.item.json
 16cdffecac949f59e736f3a0e20ee15fafb328fc realistic/handles.py
 16da16965f3535fd7136e3bb3d7c04a25018a2e5 benchmarks/realistic-feminine-body-lean-muscular.character.json
@@ -256,6 +261,7 @@
 196ebe27061757cf3dfd1a4abce64c616384b456 realistic/presets/face-soft.preset.json
 19aaefb78e7d4a7670ef75ad7dee3bcd619ec64f realistic/README.md
 19ac0d3aee59a5ed0974e97e90c4102d243a4475 transfer/sheets.py
+19b4bc7d001951c163737c77a2292ed6b31bc3c3 human/HumanoidAnimations.glb
 19fc963975ff7cb7b94b48f7253f1e7e2ea661da human/wardrobe/female_casualsuit01/FemaleCasualsuit01.glb
 1a30d1f11870ada0c347c2f7c0f8525ce7b8d4f7 human/wardrobe/male_casualsuit02/MaleCasualsuit02.glb
 1a3336f2d759f720a8371d455f73d22c1574df45 realistic/Realistic.build.json
@@ -400,6 +406,7 @@
 27df0dbe9d293f7a77eb4939c9b4eefeccc8e082 realistic/build.py
 2819bf55b60d11813763cf7a7018a42cae04db6b benchmarks/realistic-feminine-face-mouth-height-min.character.json
 282bb6603e462318e7b9fa75ed5f2619215056da human/mocap.py
+28940d14d08a50b48cdd301618628cd5bef55b51 human/HumanoidAnimations.glb
 28c70d129a0243511d8abb317de730feb1dc8edf benchmarks/realistic-masculine-face-upper-lid-fold-right-min.character.json
 28e9d9c8af2e8419c35053365132404712d816c9 human/hair/ponytail01/HairPonytail01.groom
 28f6adf2ae91d2c5317486b252b5be74a63d0779 benchmarks/realistic-masculine-face-eye-spacing-left-max.character.json
@@ -594,6 +601,7 @@
 392959230d6b9f055150d6675b9a62728b0b65a4 human/Human.base.json
 399fab2261743d3693ead3ac5412ce09a88d72f7 realistic/items/realistic-boxer-briefs.item.json
 39a0eb1a1fabd124d27e779bb0accaa4ee5a1548 benchmarks/realistic-masculine-face-brow-ridge-max.character.json
+39bee3c41985638dca08fa7ff15ef532aed03f78 human/garment_room.py
 39d569b5f9cb4136dfea70a4b8c5315259a72994 humanoid/HumanoidParts.glb
 39f140c36c1feab71569f39b5663d41fd15d4849 human/wardrobe/crudefemaletshirt/Crudefemaletshirt.cover.png
 3a1c804727c494ebacf7098e157019ad5250d549 benchmarks/realistic-masculine-face-jaw-width-right-min.character.json
@@ -661,6 +669,7 @@
 401d42eebf3c247339e70770aac5cec8f9674120 benchmarks/realistic-masculine-face-chin-forward-min.character.json
 40233819488910cfd59aaee3a9ee2fb85f3888a6 human/hair/bob02/HairBob02.glb
 404647071655634e8c6b3c29804af902eaee3cb2 human/wardrobe/turtleneck_halter/TurtleneckHalter.item.json
+4057da4588215a15d0d24c89664228e9186b346b human/README.md
 40928c9fc2f74f1626adbcc51e687bb04afeab51 benchmarks/realistic-masculine-face-nostril-width-right-min.character.json
 40995c5cc69de30680c94e4728c690b6cdf2a65c realistic/face.py
 40b521b21567fa6f6bcb15656ba8eb1b6bd41084 human/README.md
@@ -706,6 +715,7 @@
 43f99f4d5754e9727e49c97f1fcfd14502d16c17 human/items/bralette/Bralette.glb
 440208bf3a8b08437b83b085acefc9b5adb73682 human/wardrobe/male_elegantsuit01/MaleElegantsuit01.glb
 4418e08cf1c93a0aea7f24318adb95801d008c97 realistic/RealisticParts.glb
+443786922519dc4ad6082a3bd5286b9cabc0fa60 human/HumanoidAnimations.glb
 44575d978086e8db6b30d8ed9ffa83d022c831d5 shipped-versions.txt
 4465a5a338c96564eff0dab29e40ec3e47955828 benchmarks/human-feminine-cast-athletic.character.json
 44caf3f5102752631bf228d48e088a2dba6404e8 humanoid/Humanoid.glb
@@ -879,6 +889,7 @@
 54840c713f9d176e239f91ae8dbd4bd52166e2c5 benchmarks/human-masculine-cast-slim.character.json
 5484da87e27f652da062198d62ba6b4a01fce2ae human/wardrobe/stockings_fishnet_medium/StockingsFishnetMedium.png
 54e33c72597b0895d5c6f8846d36c9fc530c95c4 benchmarks/realistic-masculine-face-forehead-height-min.character.json
+54eb95838d40d187546fc8c0347235b11e48dbb8 human/jump_natural.py
 55108889d70a007f832b41d6c5cad1402d3efe25 human/wardrobe/cargo_pants/CargoPants.glb
 5516ace330e769bf8a65d8f4cd460ed199c8a238 humanoid/qa/qa_scene.py
 55342d8eef4b3b97555e0b18d184f76dc83f972e benchmarks/realistic-feminine-face-ear-size-left-min.character.json
@@ -1044,6 +1055,7 @@
 643b87f2690ee485436de63e7b2b4c6aa3bfb0df benchmarks/realistic-feminine-face-eye-height-left-min.character.json
 64b0183a5b704a6df83ba03b22f6ea233cb46c65 realistic/presets/nose-long-thin.preset.json
 64de503f67c5ecdf82b12edf0b4076954cda764b human/wardrobe/female_panties_01/FemalePanties01.item.json
+650ed9b201515b4ef15f950c01fe0538cf689a9a human/HumanoidAnimations.glb
 650f67a7240cc7dcf1668c15739efbe2b67d533a human/wardrobe/female_casualsuit01/FemaleCasualsuit01.cover.png
 651a5a45d632492aaa1a1aeac705f755aa5d4795 benchmarks/realistic-feminine-body-shortest.character.json
 653f878a028835e05f98e103df9525bd6c23e619 human/wardrobe/crudelowsocks/Crudelowsocks.glb
@@ -1067,6 +1079,7 @@
 670c68b287289ae65a12d84b0c27a69af0a58664 human/wardrobe/armsleeve_white_m/ArmsleeveWhiteM.png
 6740187e96f6ee61f64f741b73a9e95fd8ee0f5e benchmarks/realistic-masculine-face-brow-length-left-max.character.json
 676eb41dc140fe1a78146f1e8459fe810ae75f35 benchmarks/human-feminine-body-widest-hips.character.json
+677a87c8967d88be9f4b596d95a181b9fc695cca human/relaxed_stand.py
 6783f80e1f8bfa87bdc4ad1265d55ec31eb1d32d benchmarks/realistic-blend-body-slim.character.json
 678a84ec29f0603523909141f7899c538f337218 human/hair/short02/HairShort02.glb
 679147eca68bed3db362471d9dc0316948d9c233 benchmarks/realistic-feminine-face-upper-lid-fold-left-max.character.json
@@ -1174,6 +1187,7 @@
 71bbf2753b8706b833ce80e7fc957289275cd484 benchmarks/realistic-masculine-body-slight.character.json
 721477e1dc34e807ba7bbf34bb819b12e367a2ad benchmarks/human-feminine-hair-bob02.character.json
 721805d9af1d557e893cbb9629eddff3dfcfd307 benchmarks/realistic-masculine-face-nose-width-min.character.json
+7248c2521631c5498105567143a99795c0741bc8 human/HumanoidAnimations.glb
 72697028a8bbe2f8b32a5b949dc4e90d84a4d1b2 human/HumanParts.glb
 729e3943d72cef14f39525d8dc3ce0bc89013e5b human/items/sports-bra/SportsBra.glb
 72a3fe465b0105345b8b073bfdfd7004e85fd336 human/wardrobe/shoes01/Shoes01.cover.png
@@ -1221,6 +1235,7 @@
 7633970d9f85872ffb751375beabe7e86167360f human/wardrobe/female_elegantsuit01/FemaleElegantsuit01.glb
 764c1146389f0ad86daf91911111d6f1875170fa human/wardrobe/male_casualsuit03/MaleCasualsuit03.glb
 764f14e71fb0e512a535c67dc154debc9d4cddd8 benchmarks/stylized-masculine-hair-ponytail.character.json
+765e07181633237dad2ac09a50b905a0908ed0ab human/relaxed_arms.py
 765e59eccc67f9fb9054821dc9bdac3e69b433e9 realistic/rig.py
 767c21e536a59fa7617c80e494769f11ae67b7b8 human/wardrobe/stockings_fishnet_large/StockingsFishnetLarge.png
 7680e17cb19cbcc281da71a4ea5f3d4d0965173f human/wardrobe/crudehighsocks/Crudehighsocks.glb
@@ -1256,9 +1271,11 @@
 78a615dc9c6d39d16f707fe52fe0f6f9b17303a1 realistic/RealisticRegions.png
 78b61d14df01d5c63157f38bf67b1da5b653b222 benchmarks/stylized-feminine-body-muscular.character.json
 78bf41861e465d0254a4a0cd069dcbb9f2088aa6 benchmarks/realistic-feminine-cast-heavyset.character.json
+78c1250eb53f07d50cb8a34b882a62a9a5a3473d human/README.md
 78e07d31336d5d3e000a4c206193900964f89939 human/hair/short02/HairShort02.item.json
 78f1d2bb96d99cddd32c10ce17f9763040c2e12a human/wardrobe/polo-t-shirt/PoloTShirt.item.json
 78f27f257e60d8bc35ee3c4ba11cc24e14209955 human/README.md
+790178d9fc7b3a75acbe305d3a769657f9c5bc2c human/relaxed_stand.py
 793e2d81aa2bee88f944c8eec17218339f2d4449 benchmarks/realistic-masculine-body-heavy.character.json
 79540306e1c12a41edfa92fd723cd58922e3bbbd human/wardrobe/stockings_white_l/StockingsWhiteL.png
 798445284b7699274810aab5aeabef8d0fafaa26 realistic/Realistic.build.json
@@ -1428,6 +1445,7 @@
 89fb27b394d1619cacc79220fd39ce456b0876f4 human/correctives.py
 8a0332c8f2aeb87c8019940646070795f3503154 human/wardrobe/male_casualsuit03/MaleCasualsuit03.item.json
 8a1b1d186f3212d7a11b9e29bf95b1ce01c327b7 benchmarks/realistic-feminine-face-eye-height-right-max.character.json
+8a27ebf99b29437591dd9efcedae987100a105f4 human/README.md
 8a3888ead754b71d93425cc60910473c74c9ae7e human/wardrobe/male-casualsuit03-shirt/MaleCasualsuit03Shirt.item.json
 8a4a65509d7967c267670f12f3163f1c6ae488e8 realistic/presets.py
 8a5b42c0146365d266055af2088924b43f38e997 benchmarks/realistic-feminine-face-brow-length-left-min.character.json
@@ -1526,6 +1544,7 @@
 93d5e1d5374d7acfdd62b1c5efc9a0d7dc78b914 human/HumanParts.glb
 93dcfd24eabbebbacb2c03d4d7ad15f619c4306e human/wardrobe/fedora_cocked/FedoraCocked.cover.png
 93e8b6ce9a77b56d28e822625e3f884bd6c142e7 human/wardrobe/shoes04/Shoes04.item.json
+93ec82716506eb8d789fb8cba772901ade433fc8 human/jog_stop.py
 940754dd0c7e7af6cd5ddb59bfb098a2b8797d6c human/wardrobe/jean_shorts/JeanShorts.cover.png
 9412cdbed497c87ea0e3169425eea6399fe9154a realistic/README.md
 9419268746bf0bd80dcde326cadd49bd8281b3e9 realistic/shapes.py
@@ -1547,6 +1566,7 @@
 95c2f5f8ab6306f251c8a3128ccb96b3e4eafa2f realistic/mouth.py
 95cff0b18d43c1a89a894b0fe3b8c43b6f66a59e benchmarks/realistic-feminine-face-earlobe-right-min.character.json
 95d1c17af0c32dca07443dca8645f5c11e3c18a4 human/back_bent.py
+95d8e14e78154665a01141e95a0999ed2570bfbc human/jump_natural.py
 95f889c8b68e909439f781a35eb3cdcd27b9896e realistic/Realistic.build.json
 96816d5f44b09440a3a05e74ba121c7a9859bd66 human/wardrobe/female_casualsuit01/FemaleCasualsuit01.item.json
 96846829dd4b2c9cd55c3f539358b3d8ce3b2264 benchmarks/human-feminine-body-heavy.character.json
@@ -1744,6 +1764,7 @@ a89f896fd46f767a16782957e10d766159295208 human/presets/face-long.preset.json
 a8abec9e4983d54cd85b9987ad0e4a10fa5112ce human/wardrobe/shoes04/Shoes04.glb
 a8b1f37abafefd2c6a6e38e0d933f2ec74fe6f1b realistic/skin.py
 a8b404172d520023d6b05a4b73c08aabb11635d9 human/wardrobe/fedora/Fedora.png
+a8da7d8bdfe4ab3980190f43fa090d959b64dd07 human/HumanoidAnimations.glb
 a8e31e3c8b92e57fb1b6f07bfbebe1c2a0712a81 realistic/presets/heavyset-female.preset.json
 a8e6482b44afe239f05f601b95fdfc1683c29544 human/hair/afro01/HairAfro01.glb
 a8f63afd45bd5f5e5c7971c39d8def1850fe4ecc human/wardrobe/t-shirt_basic_tucked/TShirtBasicTucked.cover.png
@@ -1756,6 +1777,7 @@ a98fcb0787d31568917516ba041a419c9d745531 human/underwear.py
 a992305479da5e6acbb37ac02d3fe183e63f3d99 human/presets/outfit-male-casualsuit05.preset.json
 a9a1177f95696d04a3316b8834a6438f5f568a95 human/hair/long01/HairLong01.item.json
 a9ade0be8225bdd3995c5f4f9c394d72818285b4 benchmarks/stylized-blend-body-widest-hips.character.json
+a9b4c343d7dfabe5f9bb42bd5e30adfb473735d0 human/README.md
 a9ba8bfb8b7b622572bbf0bf65be0ba647556d6e realistic/clothing/generated/import_generated.py
 a9cf82c5094cdf0d879301e36f9fecd77d07c8cb realistic/items/realistic-sports-bra.item.json
 aa05c3039adec344e6d9cdc9b00a39a66c9d1848 human/wardrobe/stockings_fishnet_medium/StockingsFishnetMedium.item.json
@@ -1812,6 +1834,7 @@ ae9617e4a2fdb0a733836ca9d09405ab690532eb human/sample_walker.py
 aec1982733f733b3606121b00f01b0fffa9a932f human/skin_detail.py
 aec511425ff6d87d3dab80f91aec5c6981c96a89 human/wardrobe/crudehighsocks/Crudehighsocks.item.json
 aed1b21ce2d6112861d9dca3fd732fdc22a81516 human/wardrobe/crudehighsocks/Crudehighsocks.item.json
+aefe45ca87ec94dfd9ec9aafc770ccc0df2b26e2 human/README.md
 af025f555ac0bf244a1f8bef61da25a97c9b3530 benchmarks/realistic-blend-body-lean-muscular.character.json
 af2154576869874ca002fceb987ea8ebe36f93c7 benchmarks/human-blend-body-heavy-muscular.character.json
 af2e1dff910d049bb3e938404ad8de58f31d1459 realistic/Realistic.build.json
@@ -2020,6 +2043,7 @@ c326df3abef3bb6e51066d93a61d63e0e229855b human/posture.py
 c32dd453df01bfe43934d53a672034c0b7f731da human/hair/short02/HairShort02.png
 c35303ee31f7a25ebb5aa6e32f227fc9e7c5377d humanoid/qa/measure.py
 c36006ec0eb3c4f1bbdfacd9ff61f331ed273e7c realistic/mouth.py
+c3802c15fa3a8fcbed555d4bdd2e42ea8f080f78 human/jog_stop.py
 c38e9b57c66fc71cce500a0267f5001612ccf645 realistic/presets/face-angular.preset.json
 c3ab704df8146fe27d4445a27f6ab81c752fbd42 realistic/Realistic.build.json
 c3afe0a886f0a2515f9233a915cde0e59f1faabd benchmarks/realistic-masculine-cast-asymmetry.character.json
@@ -2071,6 +2095,7 @@ c812e8573d3aac03c7a5d09b83e6a58d30732b25 humanoid/qa/face_checks.py
 c814f05ce44cf673d341d242bdeaf352802623a7 human/HumanParts.glb
 c8503441cb87f67c3920e9a0cd04ba179e0d9592 human/skins/young_caucasian_male2.jpg
 c851fc0e31d9aead1bb125309864d0cdf1bc93b7 realistic/makeup.py
+c8554e44d5225e23982d84f83f9d05ac742d1021 shipped-versions.txt
 c881c55700151e001706b5a4e034e5735cdfa986 human/wardrobe/crude_male_shirt/CrudeMaleShirt.glb
 c881def4f84ff9610230852d849e1b563e71d179 human/wardrobe/pants_wool/PantsWool.glb
 c88c2b0aa6aa46222e8129712e7b93c3ef02e7a7 benchmarks/human-masculine-hair-short04.character.json
@@ -2171,7 +2196,9 @@ d0574cf5045b568d3e054cd547cf1a01a20e4fa2 catalogue.json
 d0629149bdaf1056b3ded1ddd82afe2db9ec1af5 benchmarks/realistic-feminine-face-brow-ridge-max.character.json
 d06eb1d25a0dee98d1832fa60d7a382499defbc6 benchmarks/realistic-masculine-face-nose-bridge-min.character.json
 d074cdd63fab6c3e8d34d8f9cf2c4c3b50f8c737 benchmarks/realistic-feminine-face-lower-lip-fullness-max.character.json
+d0be2fffa47600d8a629c862575722ce4d863299 human/jump_natural.py
 d0c91611f398f1844da541a64ef0c88b3db04303 benchmarks/realistic-feminine-face-eye-corner-right-min.character.json
+d0cb8322c480a546cf1b2a1a7ac2257920ad13aa human/HumanoidAnimations.glb
 d0e15d4eb6ba5f14ea4760866eb26a4550a392ac human/wardrobe/female-elegantsuit01-skirt/FemaleElegantsuit01Skirt.cover.png
 d0fe852f91c469fe2ec7dafc9805ea1ff6d6c21f benchmarks/stylized-feminine-face-brows-height-max.character.json
 d0fea021b716f97fcc54ddbce0c5f20c504c7e10 human/items/sports-bra/SportsBra.glb
@@ -2210,6 +2237,7 @@ d4ec5d3e2b72575c55dcc8fca1a47a17d443b87b realistic/presets/nose-wide.preset.json
 d4f043e70df56db0a585386ae417d110a1de424e realistic/README.md
 d50a58a461e6b9b06c7152237a666714448b8620 human/wardrobe/stockings_white_l/StockingsWhiteL.glb
 d540eb35b88a64babfdf635293366f9fd1b20620 human/rig.py
+d551a65b4efbbc8824a98203e7d5bfc3d3da6fba shipped-versions.txt
 d58c27c8b87ca93785b50ba93406db38c173f6f7 realistic/clothing/joggers/Pants_Joggers.glb
 d5a3ecf8ae6edf8b9d54a1c34f2ed1e9d36149e4 benchmarks/human-feminine-cast-broad-face.character.json
 d5db3cb0ad7d5a65d23bbb552a9bf2be8542055b human/hair/short01/HairShort01.item.json
@@ -2515,6 +2543,7 @@ f4842d02c4a5d665574d27100360a80d0b38e902 human/wardrobe/shoes01/Shoes01.item.jso
 f48d9b261f5c62e24477ce01003c227e33c1b6aa realistic/Realistic.build.json
 f4a515a2cf6d8ac46aa225de47a98d8669c92ef0 benchmarks/stylized-masculine-cast-heavyset.character.json
 f4cce0598842354386c42092ee241d9a87a9637c human/presets/face-shape-heart.preset.json
+f4d5f15cbaa65eca8d083546fbb4edf1c5f47b7b human/README.md
 f4dc65497560797b6467bd6ea8462df515ba242f benchmarks/realistic-feminine-face-eye-depth-right-min.character.json
 f4decfa65ef7c725e8a6bf75105b3eb1efe19e1a benchmarks/realistic-feminine-face-nose-length-max.character.json
 f4e8a378ab26f78e49c277691ccee838c06ad177 human/skins/young_african_male.jpg
