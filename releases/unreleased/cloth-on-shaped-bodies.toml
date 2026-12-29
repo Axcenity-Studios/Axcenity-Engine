@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "animation"
+title = "Clothes no longer open holes on short characters"
+details = "On a character made shorter with the Height or Leg length sliders, the clothing's cloth movement pulled trousers into the hips and thighs, and the skin showed through in large holes. The cloth now fits itself to the body as the sliders shape it, and moving a slider fits it again."
+features = []
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

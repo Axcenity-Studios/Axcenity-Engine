@@ -931,6 +931,7 @@ impl Animators {
             // Cheap to hand over: its corners are read only when the
             // garment starts simulating.
             let skin = self.body_skin(world, assets, body);
+            let shape = BodyShape::read(world, body);
             let body = self.body_capsules(world, assets, body).unwrap_or_default();
             worn.push(Worn {
                 garment,
@@ -941,6 +942,7 @@ impl Animators {
                 body,
                 skin,
                 tie: crate::garment_cloth::tie_for(distance),
+                shape,
             });
         }
         self.garments.step(world, worn, dt);
