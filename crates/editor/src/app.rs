@@ -134,6 +134,7 @@ mod project_materials;
 mod project_upgrade;
 mod point_keys;
 mod road_ground;
+mod road_ghost;
 mod road_reshape;
 mod road_segments;
 mod pull;
@@ -673,6 +674,8 @@ pub struct EditorApp {
     /// The road the Draw Road tool is laying as it's drawn (its
     /// TerrainPath), while more legs may come.
     laying_road: Option<InstanceId>,
+    /// When the road tool's ghost was last made (`app/road_ghost.rs`).
+    road_ghost_pace: road_ghost::RoadGhostPace,
     /// The options the next road is drawn with (the Roads panel).
     road_options: road_panel::RoadOptions,
     /// A junction clicked in the Scene view that has no Intersection yet
@@ -1650,6 +1653,7 @@ impl EditorApp {
             utility_line: None,
             transit: transit_lines::TransitLines::default(),
             laying_road: None,
+            road_ghost_pace: Default::default(),
             road_options: road_panel::RoadOptions::default(),
             picked_junction: None,
             copied_intersection: None,
@@ -3426,6 +3430,8 @@ mod road_segments_tests;
 mod point_keys_tests;
 #[cfg(test)]
 mod road_structures_project_tests;
+#[cfg(test)]
+mod road_ghost_tests;
 #[cfg(test)]
 mod road_pick_tests;
 #[cfg(test)]

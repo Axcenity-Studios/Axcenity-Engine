@@ -1129,6 +1129,10 @@ pub struct Viewport {
     /// What a click with the tool in use would make, see-through, as the
     /// app last worked it out (`ghost`, `app/plan_ghost.rs`).
     pub ghost: ghost::GhostCache,
+    /// The road the Draw Road tool would lay, or the road whose point is
+    /// dragged, as a ghost at its real height (`app/road_ghost.rs`): kept
+    /// apart from [`Self::ghost`], which the other tools clear each frame.
+    pub road_ghost: ghost::GhostCache,
     /// The ray under the mouse while it's over the Scene view (last
     /// frame), for inserting where the mouse is (`spawn_spot_under_mouse`).
     pub pointer_ray: Option<axcenity_scene::Ray>,
@@ -1331,6 +1335,7 @@ impl Viewport {
             light_aim_at: None,
             plan: floor_plan::PlanInput::default(),
             ghost: ghost::GhostCache::default(),
+            road_ghost: ghost::GhostCache::default(),
             pointer_ray: None,
             underlays: underlay::Shown::default(),
             sketch: sketch::SketchInput::default(),
@@ -2519,6 +2524,9 @@ impl Viewport {
         move_overlay::ghost_moving(&mut draw_list, &moving_parts(self.drag.as_ref(), world));
         // What a click would make, see-through, blue or red.
         if !game_playing && let Some(ghost) = self.ghost.ghost() {
+            ghost.add_to(&mut draw_list, world);
+        }
+        if !game_playing && let Some(ghost) = self.road_ghost.ghost() {
             ghost.add_to(&mut draw_list, world);
         }
         // The game's Screens: hidden while editing unless asked for, so
