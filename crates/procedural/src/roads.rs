@@ -2182,17 +2182,25 @@ impl Bend {
     /// upward faces tip with the slope.
     fn lay(&self, body: &mut Body) {
         const STEP: f32 = 0.25;
+        // A corner shared by several faces, and the spots beside each read
+        // for its slope, are worked out once.
+        let mut seen: std::collections::HashMap<[u32; 2], f32> = Default::default();
+        let mut rise = |at: Vec2| {
+            *seen
+                .entry([at.x.to_bits(), at.y.to_bits()])
+                .or_insert_with(|| self.rise(at))
+        };
         for (position, normal) in body.positions.iter_mut().zip(&mut body.normals) {
             let at = Vec2::new(position[0], position[2]);
-            let rise = self.rise(at);
-            if rise == 0.0 && self.rise(at + Vec2::X * STEP) == 0.0 {
+            let here = rise(at);
+            if here == 0.0 && rise(at + Vec2::X * STEP) == 0.0 {
                 continue;
             }
-            position[1] += rise;
+            position[1] += here;
             if normal[1] > 0.5 {
                 let slope = Vec2::new(
-                    self.rise(at + Vec2::X * STEP) - self.rise(at - Vec2::X * STEP),
-                    self.rise(at + Vec2::Y * STEP) - self.rise(at - Vec2::Y * STEP),
+                    rise(at + Vec2::X * STEP) - rise(at - Vec2::X * STEP),
+                    rise(at + Vec2::Y * STEP) - rise(at - Vec2::Y * STEP),
                 ) / (2.0 * STEP);
                 let n = Vec3::from(*normal) - Vec3::new(slope.x, 0.0, slope.y) * normal[1];
                 *normal = n.normalize_or(Vec3::Y).to_array();
@@ -2200,7 +2208,7 @@ impl Bend {
         }
         for piece in &mut body.pieces {
             for corner in piece.iter_mut() {
-                corner[1] += self.rise(Vec2::new(corner[0], corner[2]));
+                corner[1] += rise(Vec2::new(corner[0], corner[2]));
             }
         }
     }
@@ -2406,9 +2414,15 @@ impl<'a> Crown<'a> {
         } else if !Self::ON_SURFACE.contains(&name) {
             return;
         }
-        let flat = |p: &[f32; 3]| DVec2::new(f64::from(p[0]), f64::from(p[2]));
+        // A corner shared by several faces is worked out once.
+        let mut seen: std::collections::HashMap<[u32; 2], (f64, DVec2)> = Default::default();
+        let mut flat_rise = |p: &[f32; 3]| {
+            *seen
+                .entry([p[0].to_bits(), p[2].to_bits()])
+                .or_insert_with(|| self.rise(DVec2::new(f64::from(p[0]), f64::from(p[2]))))
+        };
         for (p, n) in body.positions.iter_mut().zip(body.normals.iter_mut()) {
-            let (rise, fall) = self.rise(flat(p));
+            let (rise, fall) = flat_rise(p);
             p[1] += rise as f32;
             if n[1] > 0.5 && fall != DVec2::ZERO {
                 // Up, less the way the slope falls: square to the slope.
@@ -2422,7 +2436,7 @@ impl<'a> Crown<'a> {
             }
         }
         for corner in body.pieces.iter_mut().flatten() {
-            corner[1] += self.rise(flat(corner)).0 as f32;
+            corner[1] += flat_rise(corner).0 as f32;
         }
     }
 
@@ -2679,6 +2693,16 @@ fn cut_away_inside(body: &mut Body, major: &Paved) {
         0.0
     };
     let flat = |p: [f32; 3]| DVec2::new(f64::from(p[0]), f64::from(p[2]));
+    // The bigger road's nearest point to each corner, worked out once (a
+    // corner is read for each triangle it's in, and again as they're cut).
+    let seen: std::cell::RefCell<std::collections::HashMap<[u32; 2], Option<junctions::Near>>> =
+        Default::default();
+    let near = |p: [f32; 3]| {
+        *seen
+            .borrow_mut()
+            .entry([p[0].to_bits(), p[2].to_bits()])
+            .or_insert_with(|| major.near(flat(p)))
+    };
     // How far past either of its ends (square across its line) a point
     // is, below 0 between them; a ring has none.
     let past_end = |at: DVec2| -> f64 {
@@ -2698,43 +2722,22 @@ fn cut_away_inside(body: &mut Body, major: &Paved) {
     // at the bigger road's middle, and a cut placed between two corners on
     // either side of it would land short of the edge.)
     let inside = |p: [f32; 3], towards: f64| -> f64 {
-        let at = flat(p);
-        let Some(near) = major.near(at) else {
+        let Some(near) = near(p) else {
             return f64::MIN;
         };
-        (half - gutter - near.offset * towards).min(-past_end(at))
+        (half - gutter - near.offset * towards).min(-past_end(flat(p)))
     };
     // Which side of the bigger road a point is on.
     let side = |p: [f32; 3]| -> f64 {
-        major
-            .near(flat(p))
-            .map_or(1.0, |near| if near.offset < 0.0 { -1.0 } else { 1.0 })
+        near(p).map_or(1.0, |near| if near.offset < 0.0 { -1.0 } else { 1.0 })
     };
     // A long triangle of a straight stretch can run right across the
     // bigger road, in at one side and out at the other, or round its end,
     // where how far inside it a point is doesn't change straight across
     // it: first cut each across its middle, then near it into pieces at
     // most `CUT_PIECE` long, so each is measured nearly straight across.
-    let indices = std::mem::take(&mut body.indices);
-    let mut split = Vec::with_capacity(indices.len());
-    for triangle in indices.chunks(3) {
-        let triangle = [triangle[0], triangle[1], triangle[2]];
-        let d = triangle.map(|i| {
-            major
-                .near(flat(body.positions[i as usize]))
-                .filter(|near| near.beside)
-                .map(|near| near.offset)
-        });
-        let [Some(a), Some(b), Some(c)] = d else {
-            split.extend(triangle);
-            continue;
-        };
-        match split_triangle(body, triangle, [a, b, c]) {
-            Some([one, other]) => split.extend(one.into_iter().chain(other).flatten()),
-            None => split.extend(triangle),
-        }
-    }
-    body.indices = split;
+    // Only triangles that come near it can be cut (a road's surface may
+    // run on for hundreds of units past it).
     let (lo, hi) = major.plan.iter().fold(
         (DVec2::splat(f64::MAX), DVec2::splat(f64::MIN)),
         |(lo, hi), &q| (lo.min(q), hi.max(q)),
@@ -2748,6 +2751,29 @@ fn cut_away_inside(body: &mut Body, major: &Paved) {
         );
         a.x <= hi.x && lo.x <= b.x && a.y <= hi.y && lo.y <= b.y
     };
+    let indices = std::mem::take(&mut body.indices);
+    let mut split = Vec::with_capacity(indices.len());
+    for triangle in indices.chunks(3) {
+        let triangle = [triangle[0], triangle[1], triangle[2]];
+        if !near_it(body, triangle) {
+            split.extend(triangle);
+            continue;
+        }
+        let d = triangle.map(|i| {
+            near(body.positions[i as usize])
+                .filter(|near| near.beside)
+                .map(|near| near.offset)
+        });
+        let [Some(a), Some(b), Some(c)] = d else {
+            split.extend(triangle);
+            continue;
+        };
+        match split_triangle(body, triangle, [a, b, c]) {
+            Some([one, other]) => split.extend(one.into_iter().chain(other).flatten()),
+            None => split.extend(triangle),
+        }
+    }
+    body.indices = split;
     let mut work: Vec<[u32; 3]> = std::mem::take(&mut body.indices)
         .chunks(3)
         .map(|t| [t[0], t[1], t[2]])
@@ -2780,6 +2806,10 @@ fn cut_away_inside(body: &mut Body, major: &Paved) {
     let mut kept = Vec::with_capacity(indices.len());
     for triangle in indices.chunks(3) {
         let triangle = [triangle[0], triangle[1], triangle[2]];
+        if !near_it(body, triangle) {
+            kept.extend(triangle);
+            continue;
+        }
         // Its corner farthest out says which side it comes in on.
         let unsigned = triangle.map(|i| {
             let p = body.positions[i as usize];
@@ -2965,11 +2995,17 @@ pub(crate) fn chunks(piece: Piece, line: &[DVec3]) -> Vec<Piece> {
     let step = length / count as f64;
     let flat_of = |p: [f32; 3]| DVec2::new(f64::from(p[0]), f64::from(p[2]));
     let mut body = piece.body.clone();
-    // How far along the line each vertex is, worked out once.
+    // How far along the line each vertex is, worked out once (and once
+    // for corners several faces share).
+    let mut seen: std::collections::HashMap<[u32; 2], f64> = Default::default();
     let mut along: Vec<f64> = body
         .positions
         .iter()
-        .map(|&p| index.along(flat_of(p)))
+        .map(|&p| {
+            *seen
+                .entry([p[0].to_bits(), p[2].to_bits()])
+                .or_insert_with(|| index.along(flat_of(p)))
+        })
         .collect();
     // The first stretch end strictly between `low` and `high`, if any.
     let end_between = |low: f64, high: f64| {

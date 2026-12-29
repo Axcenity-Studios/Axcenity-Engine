@@ -322,6 +322,38 @@ fn phone_version(source: &str) -> String {
     out
 }
 
+/// The line that starts one kind of lighting in shader.wgsl's
+/// `lit_pixel`, followed by the kind's name ([`ShadingKind::name`]): what
+/// follows, to the next such line or [`PHONE_END`], lights that kind.
+///
+/// [`ShadingKind::name`]: super::lit_pipelines::ShadingKind::name
+const KIND_START: &str = "// KIND ";
+
+/// `source` with only `kind`'s lighting left in `lit_pixel` (from its
+/// [`KIND_START`] line to the next): every other kind's part is taken out,
+/// so the standard lighting `lit_pixel` falls back on (and the unlit) is
+/// all that's beside it. `None` keeps every kind.
+pub(super) fn kind_version(source: &str, kind: Option<&str>) -> String {
+    let Some(kind) = kind else {
+        return source.to_owned();
+    };
+    let mut out = String::with_capacity(source.len());
+    let mut keeping = true;
+    for line in source.lines() {
+        let trimmed = line.trim_start();
+        if let Some(name) = trimmed.strip_prefix(KIND_START) {
+            keeping = name.trim() == kind;
+        } else if trimmed == PHONE_END {
+            keeping = true;
+        }
+        if keeping {
+            out.push_str(line);
+            out.push('\n');
+        }
+    }
+    out
+}
+
 /// Whether [`in_parallel`] runs its jobs one at a time: on Android and iOS,
 /// and in a web page, which has no threads to start (`std::thread::scope`
 /// panics there: a web game's start crashed when this was lost in a merge,
@@ -465,6 +497,14 @@ fn with_build_slot<T>(most: usize, job: impl FnOnce() -> T) -> T {
     job()
 }
 
+/// Runs `job` (a pipeline build) once no other pipeline build is running
+/// anywhere in the program, counted among them while it runs: for building
+/// in the background without adding to a foreground build's memory or
+/// taking its threads. Not counted in [`pipeline_builds`].
+pub(super) fn build_quietly<T>(job: impl FnOnce() -> T) -> T {
+    with_build_slot(1, job)
+}
+
 /// Runs each of `jobs` and gives back their results in the same order, on
 /// [`builds_at_once`] threads of their own taking the next job as each
 /// finishes, each job waiting for a slot ([`with_build_slot`]) so that
@@ -479,7 +519,17 @@ pub(super) fn in_parallel<T: Send, const N: usize>(
     software: bool,
     jobs: [&(dyn Fn() -> T + Sync); N],
 ) -> [T; N] {
-    BUILDS_ASKED.fetch_add(N, std::sync::atomic::Ordering::Relaxed);
+    let mut done = each_in_parallel(software, &jobs).into_iter();
+    std::array::from_fn(|_| done.next().expect("one result a job"))
+}
+
+/// [`in_parallel`] for as many jobs as there are, known only as it runs.
+pub(super) fn each_in_parallel<T: Send>(
+    software: bool,
+    jobs: &[&(dyn Fn() -> T + Sync)],
+) -> Vec<T> {
+    let n = jobs.len();
+    BUILDS_ASKED.fetch_add(n, std::sync::atomic::Ordering::Relaxed);
     // Each job counts as finished however it ends, a panic included. Only
     // these: a slot taken for anything else isn't one of the builds asked
     // for. Until 2026-12-26 every slot counted, so after a test took eight
@@ -495,13 +545,16 @@ pub(super) fn in_parallel<T: Send, const N: usize>(
         let _finished = Finished;
         job()
     };
-    let threads = builds_at_once(N, software);
+    let threads = builds_at_once(n, software);
     if threads <= 1 {
-        return jobs.map(|job| with_build_slot(1, || counted(job)));
+        return jobs
+            .iter()
+            .map(|job| with_build_slot(1, || counted(*job)))
+            .collect();
     }
     let next = std::sync::atomic::AtomicUsize::new(0);
     let done: Vec<std::sync::Mutex<Option<T>>> =
-        (0..N).map(|_| std::sync::Mutex::new(None)).collect();
+        (0..n).map(|_| std::sync::Mutex::new(None)).collect();
     std::thread::scope(|scope| {
         let workers: Vec<_> = (0..threads)
             .map(|_| {
@@ -511,7 +564,7 @@ pub(super) fn in_parallel<T: Send, const N: usize>(
                         let Some(job) = jobs.get(index) else {
                             break;
                         };
-                        let result = with_build_slot(threads, || counted(job));
+                        let result = with_build_slot(threads, || counted(*job));
                         *done[index]
                             .lock()
                             .unwrap_or_else(|poison| poison.into_inner()) = Some(result);
@@ -525,12 +578,13 @@ pub(super) fn in_parallel<T: Send, const N: usize>(
             }
         }
     });
-    let mut done = done.into_iter().map(|slot| {
-        slot.into_inner()
-            .unwrap_or_else(|poison| poison.into_inner())
-            .expect("every job ran")
-    });
-    std::array::from_fn(|_| done.next().expect("one result a job"))
+    done.into_iter()
+        .map(|slot| {
+            slot.into_inner()
+                .unwrap_or_else(|poison| poison.into_inner())
+                .expect("every job ran")
+        })
+        .collect()
 }
 
 #[cfg(test)]
@@ -1716,6 +1770,7 @@ pub(super) fn create_material(
         textures[0]
     };
     maps.levels[0] = alpha.dropped as f32;
+    let kind = super::lit_pipelines::ShadingKind::of(maps.shading);
     let ramp = maps.shading[0] == SHADING_TOON && maps.shading[1] == 0.0;
     // A skin's makeup and marking masks fill the emissive map's place:
     // values, not colours.
@@ -1794,6 +1849,7 @@ pub(super) fn create_material(
         bind_group,
         _maps: maps,
         serial: MADE.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
+        kind,
     }
 }
 

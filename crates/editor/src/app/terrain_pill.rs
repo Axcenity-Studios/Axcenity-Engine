@@ -132,8 +132,10 @@ impl EditorApp {
                 .response
                 .on_hover_text(tr("More tools that shape the land"));
             }
+            // Select plants and Remove an area sit with Grass as the
+            // step's tools, the same gap and look (2026-12-29 review: a
+            // divider between them set Grass off nearer the steps).
             if shown == StudioTab::Plants {
-                scene_pill::divider(ui);
                 for (on, icon, name, about, action) in [
                     (
                         selecting_plants,

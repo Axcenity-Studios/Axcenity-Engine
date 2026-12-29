@@ -1005,8 +1005,11 @@ pub fn paint(
             ));
         }
     }
+    // With an Automatic height the plate at the cursor names what it
+    // snapped to (one label there, not two over each other).
+    let plate = drawing.raise.is_some();
     if let (Some(kind), Some(at)) = (input.snapped, input.hover.and_then(|h| screen.point(h))) {
-        paint_snap_mark(painter, at, kind);
+        paint_snap_mark(painter, at, kind, !plate);
     }
     // The legs past the points placed are the ones the mouse would add.
     let placed = input.points.len().saturating_sub(1);
@@ -1049,8 +1052,14 @@ pub fn paint(
     if drawing.raise.is_some()
         && let Some(at) = input.hover.and_then(|h| screen.point(h))
     {
-        let mut text = raise_text(f64::from(raise));
-        if input.points.is_empty() {
+        // Joining a road: its height, so only what it joins. Beside one:
+        // that, then the height.
+        let mut text = match input.snapped {
+            Some(kind) if kind.joins() => kind.label().to_owned(),
+            Some(kind) => format!("{}\n{}", kind.label(), raise_text(f64::from(raise))),
+            None => raise_text(f64::from(raise)),
+        };
+        if input.points.is_empty() && !input.snapped.is_some_and(Snapped::joins) {
             text.push('\n');
             text.push_str(axcenity_locale::tr(
                 "Page Up and Page Down, or press and drag up or down",
@@ -1248,6 +1257,15 @@ pub struct Reshaping {
     pub blocked: Option<Blocked>,
 }
 
+/// A road being made on a thread of its own: its outline, drawn as a
+/// dragged road's is, till its pieces are made, and its Spline's points
+/// when that was worked out.
+pub struct BeingMade {
+    pub path: axcenity_core::InstanceId,
+    pub points: Vec<Vec3>,
+    pub outline: Reshaping,
+}
+
 /// Draws `reshaping`: the strip its road will have, and why not, in the
 /// colours every ghost of what a tool would make shares (`ghost::FITS`
 /// and `ghost::BLOCKED`), its edges fainter.
@@ -1381,14 +1399,17 @@ fn paint_grid(
 
 /// The small mark at the mouse saying what it snapped to, and its name
 /// beside it ("End", "Point", "Middle", "Junction", "On road").
-fn paint_snap_mark(painter: &egui::Painter, at: egui::Pos2, kind: Snapped) {
+/// Without `named`, only the mark: the plate at the cursor names it.
+fn paint_snap_mark(painter: &egui::Painter, at: egui::Pos2, kind: Snapped, named: bool) {
     let stroke = Stroke::new(2.0, Color32::WHITE);
-    let font = egui::FontId::proportional(crate::theme::type_scale::SMALL);
-    let galley = painter.layout_no_wrap(kind.label().to_owned(), font, Color32::WHITE);
-    let place = egui::Rect::from_min_size(at + egui::vec2(12.0, 6.0), galley.size())
-        .expand2(egui::vec2(4.0, 2.0));
-    painter.rect_filled(place, 3.0, Color32::from_black_alpha(170));
-    painter.galley(place.min + egui::vec2(4.0, 2.0), galley, Color32::WHITE);
+    if named {
+        let font = egui::FontId::proportional(crate::theme::type_scale::SMALL);
+        let galley = painter.layout_no_wrap(kind.label().to_owned(), font, Color32::WHITE);
+        let place = egui::Rect::from_min_size(at + egui::vec2(12.0, 6.0), galley.size())
+            .expand2(egui::vec2(4.0, 2.0));
+        painter.rect_filled(place, 3.0, Color32::from_black_alpha(170));
+        painter.galley(place.min + egui::vec2(4.0, 2.0), galley, Color32::WHITE);
+    }
     match kind {
         // A ring on one of a road's points, a small triangle on the middle
         // between two, a cross where roads cross.

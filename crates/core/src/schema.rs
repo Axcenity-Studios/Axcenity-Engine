@@ -360,7 +360,25 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
     // What a FloorPlan's PlanFixture is (world building).
     PropertyEnum {
         name: "PlanFixtureKind",
-        items: &["ElectricMeter", "HoseTap", "DryerVent", "AirConditioner"],
+        items: &[
+            "ElectricMeter",
+            "HoseTap",
+            "DryerVent",
+            "AirConditioner",
+            "WallLantern",
+            "WallSconce",
+        ],
+    },
+    // When a floor plan lamp's light is on (world building): from dusk to
+    // dawn as the sun says, always, or never.
+    PropertyEnum {
+        name: "PlanLightSwitch",
+        items: &["DuskToDawn", "On", "Off"],
+    },
+    // What a FloorPlan's PlanCeilingLight is (world building).
+    PropertyEnum {
+        name: "PlanCeilingLightKind",
+        items: &["Flush", "Pendant"],
     },
     // A PlanOpening's doorbell (world building).
     PropertyEnum {

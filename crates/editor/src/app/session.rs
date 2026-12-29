@@ -708,6 +708,8 @@ impl EditorApp {
     /// Instances have the edit world's IDs where they match. A resumed game
     /// doesn't show the loading screen again.
     pub(super) fn start_session(&mut self, resumed: Option<World>) {
+        // The game starts with every road made as its settings say.
+        self.finish_roads();
         let (levels, from_start) = self.play_levels(resumed.is_none());
         let Some(project) = &self.project else {
             return;

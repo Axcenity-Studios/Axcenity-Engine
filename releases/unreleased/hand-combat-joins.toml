@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "gameplay"
+title = "Fighters flow from the floor back into their guard"
+details = "A knocked-down fighter now starts getting up from the way it was lying, and rises straight into its guard: the hands come up and the body turns to face the opponent while the legs are still straightening, instead of standing to attention first. A fighter waiting in the boxing stance now shifts its weight, breathes and keeps its eyes on its opponent, even one on the floor."
+features = ["gameplay.framework"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"
