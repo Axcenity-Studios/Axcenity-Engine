@@ -598,6 +598,7 @@ pub fn is_generator(class: ClassName) -> bool {
             | ClassName::SignalCabinet
             | ClassName::WorkZoneDevice
             | ClassName::Train
+            | ClassName::TransitLine
     )
 }
 
@@ -606,7 +607,9 @@ pub fn is_generator(class: ClassName) -> bool {
 /// on a floor plan's wall or floor (`procedural::plan_sketches`), whose
 /// cuts cut it. And a StreetFixture a road stood as one of its utility
 /// poles (`procedural::road_poles`), which the user can move or delete,
-/// and an Intersection, the user's changes to a junction it's in.
+/// and an Intersection, the user's changes to a junction it's in, and a
+/// TransitStop, one of the stops of the TransitLine it's in (which makes
+/// the line's signs).
 /// They're kept when the generator makes its pieces again, and saved and
 /// sent like anything else (each and everything in it).
 pub fn kept_in_generator(class: ClassName) -> bool {
@@ -616,6 +619,7 @@ pub fn kept_in_generator(class: ClassName) -> bool {
             | ClassName::Sketch
             | ClassName::StreetFixture
             | ClassName::Intersection
+            | ClassName::TransitStop
     )
 }
 

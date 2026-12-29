@@ -1,0 +1,79 @@
+{
+  "de": {
+    "Draw a road, street, path, trail or railway: click points on the ground, then press Enter. The ground is shaped and painted under it.": "Zeichne eine Straße, Gasse, einen Weg, Pfad oder eine Bahnstrecke: Klicke Punkte auf den Boden und drücke dann Enter. Der Boden darunter wird geformt und bemalt.",
+    "Insert a ready-to-drive car, turn a selected car Model into a drivable vehicle, add a Vehicle Seat and Wheels, or insert a Train on a railway or a Spline.": "Füge ein fahrbereites Auto ein, mach aus einem ausgewählten Auto-Model ein fahrbares Fahrzeug, füge einen Fahrzeugsitz und Räder hinzu oder füge einen Zug auf einer Bahnstrecke oder einen Spline ein.",
+    "Lines don't run their own trains yet. To see a train in Play, insert a Train on the railway (Vehicle ▸ Train).": "Linien fahren noch keine eigenen Züge. Um im Spiel einen Zug zu sehen, füge einen Zug auf der Bahnstrecke ein (Fahrzeug ▸ Zug).",
+    "Not ready yet: bus lines, with stops at the curb and buses along the roads, are on their way.": "Noch nicht fertig: Buslinien mit Haltestellen am Bordstein und Bussen auf den Straßen kommen bald.",
+    "Set Station below before you draw to give this railway a platform where trains stop.": "Stelle unten vor dem Zeichnen Bahnhof ein, damit diese Bahnstrecke einen Bahnsteig bekommt, an dem Züge halten."
+  },
+  "es": {
+    "Draw a road, street, path, trail or railway: click points on the ground, then press Enter. The ground is shaped and painted under it.": "Dibuja una carretera, calle, camino, sendero o vía férrea: haz clic en puntos del suelo y pulsa Intro. El suelo de debajo se moldea y se pinta.",
+    "Insert a ready-to-drive car, turn a selected car Model into a drivable vehicle, add a Vehicle Seat and Wheels, or insert a Train on a railway or a Spline.": "Inserta un coche listo para conducir, convierte el Model de coche seleccionado en un vehículo conducible, añade un asiento de vehículo y ruedas, o inserta un tren en una vía férrea o un Spline.",
+    "Lines don't run their own trains yet. To see a train in Play, insert a Train on the railway (Vehicle ▸ Train).": "Las líneas aún no llevan sus propios trenes. Para ver un tren al jugar, inserta un tren en la vía (Vehículo ▸ Tren).",
+    "Not ready yet: bus lines, with stops at the curb and buses along the roads, are on their way.": "Aún no está listo: las líneas de autobús, con paradas junto a la acera y autobuses por las calles, llegarán pronto.",
+    "Set Station below before you draw to give this railway a platform where trains stop.": "Elige Estación abajo antes de dibujar para que esta vía tenga un andén donde paren los trenes."
+  },
+  "fr": {
+    "Draw a road, street, path, trail or railway: click points on the ground, then press Enter. The ground is shaped and painted under it.": "Tracez une route, une rue, un chemin, un sentier ou une voie ferrée : cliquez des points sur le sol, puis appuyez sur Entrée. Le sol en dessous est façonné et peint.",
+    "Insert a ready-to-drive car, turn a selected car Model into a drivable vehicle, add a Vehicle Seat and Wheels, or insert a Train on a railway or a Spline.": "Insérez une voiture prête à rouler, faites du Model de voiture sélectionné un véhicule conduisible, ajoutez un siège de véhicule et des roues, ou insérez un train sur une voie ferrée ou un Spline.",
+    "Lines don't run their own trains yet. To see a train in Play, insert a Train on the railway (Vehicle ▸ Train).": "Les lignes ne font pas encore rouler leurs propres trains. Pour voir un train en jeu, insérez un train sur la voie (Véhicule ▸ Train).",
+    "Not ready yet: bus lines, with stops at the curb and buses along the roads, are on their way.": "Pas encore prêt : les lignes de bus, avec des arrêts au bord du trottoir et des bus sur les routes, arrivent bientôt.",
+    "Set Station below before you draw to give this railway a platform where trains stop.": "Réglez Gare ci-dessous avant de tracer pour donner à cette voie un quai où les trains s'arrêtent."
+  },
+  "it": {
+    "Draw a road, street, path, trail or railway: click points on the ground, then press Enter. The ground is shaped and painted under it.": "Disegna una strada, una via, un vialetto, un sentiero o una ferrovia: fai clic su punti del terreno, poi premi Invio. Il terreno sotto viene modellato e dipinto.",
+    "Insert a ready-to-drive car, turn a selected car Model into a drivable vehicle, add a Vehicle Seat and Wheels, or insert a Train on a railway or a Spline.": "Inserisci un'auto pronta da guidare, trasforma il Model d'auto selezionato in un veicolo guidabile, aggiungi un sedile del veicolo e ruote, o inserisci un treno su una ferrovia o uno Spline.",
+    "Lines don't run their own trains yet. To see a train in Play, insert a Train on the railway (Vehicle ▸ Train).": "Le linee non fanno ancora circolare i propri treni. Per vedere un treno in gioco, inserisci un treno sulla ferrovia (Veicolo ▸ Treno).",
+    "Not ready yet: bus lines, with stops at the curb and buses along the roads, are on their way.": "Non ancora pronto: le linee di autobus, con fermate sul marciapiede e autobus lungo le strade, arriveranno presto.",
+    "Set Station below before you draw to give this railway a platform where trains stop.": "Imposta Stazione qui sotto prima di disegnare, così questa ferrovia avrà un marciapiede dove i treni si fermano."
+  },
+  "ja": {
+    "Draw a road, street, path, trail or railway: click points on the ground, then press Enter. The ground is shaped and painted under it.": "道路・街路・小道・山道・線路を描きます。地面の点をクリックしてから Enter を押してください。下の地面が整形され、塗られます。",
+    "Insert a ready-to-drive car, turn a selected car Model into a drivable vehicle, add a Vehicle Seat and Wheels, or insert a Train on a railway or a Spline.": "すぐ運転できる車を挿入する、選択した車の Model を運転できる乗り物にする、乗り物シートと車輪を追加する、または線路上に列車か Spline を挿入します。",
+    "Lines don't run their own trains yet. To see a train in Play, insert a Train on the railway (Vehicle ▸ Train).": "路線はまだ自分の列車を走らせません。プレイで列車を見るには、線路に列車を挿入してください（乗り物 ▸ 列車）。",
+    "Not ready yet: bus lines, with stops at the curb and buses along the roads, are on their way.": "まだ使えません：歩道沿いの停留所と道路を走るバスを備えたバス路線は準備中です。",
+    "Set Station below before you draw to give this railway a platform where trains stop.": "描く前に下の「駅」を設定すると、この線路に列車が停まるホームができます。"
+  },
+  "ko": {
+    "Draw a road, street, path, trail or railway: click points on the ground, then press Enter. The ground is shaped and painted under it.": "도로, 거리, 길, 오솔길 또는 철도를 그립니다. 땅 위의 점을 클릭한 뒤 Enter를 누르세요. 아래 땅이 다듬어지고 칠해집니다.",
+    "Insert a ready-to-drive car, turn a selected car Model into a drivable vehicle, add a Vehicle Seat and Wheels, or insert a Train on a railway or a Spline.": "바로 운전할 수 있는 차를 삽입하거나, 선택한 차 Model을 운전 가능한 차량으로 만들거나, 차량 좌석과 바퀴를 추가하거나, 철도 위에 열차 또는 Spline을 삽입합니다.",
+    "Lines don't run their own trains yet. To see a train in Play, insert a Train on the railway (Vehicle ▸ Train).": "노선은 아직 자체 열차를 운행하지 않습니다. 플레이에서 열차를 보려면 철도에 열차를 삽입하세요 (차량 ▸ 열차).",
+    "Not ready yet: bus lines, with stops at the curb and buses along the roads, are on their way.": "아직 준비되지 않았습니다: 연석 옆 정류장과 도로를 달리는 버스가 있는 버스 노선이 곧 나옵니다.",
+    "Set Station below before you draw to give this railway a platform where trains stop.": "그리기 전에 아래에서 역을 설정하면 이 철도에 열차가 서는 승강장이 생깁니다."
+  },
+  "pl": {
+    "Draw a road, street, path, trail or railway: click points on the ground, then press Enter. The ground is shaped and painted under it.": "Narysuj drogę, ulicę, ścieżkę, szlak lub tory: klikaj punkty na ziemi, a potem naciśnij Enter. Teren pod spodem zostanie ukształtowany i pomalowany.",
+    "Insert a ready-to-drive car, turn a selected car Model into a drivable vehicle, add a Vehicle Seat and Wheels, or insert a Train on a railway or a Spline.": "Wstaw gotowy do jazdy samochód, zrób z zaznaczonego Modelu samochodu pojazd do prowadzenia, dodaj fotel pojazdu i koła albo wstaw pociąg na torach lub Spline.",
+    "Lines don't run their own trains yet. To see a train in Play, insert a Train on the railway (Vehicle ▸ Train).": "Linie nie prowadzą jeszcze własnych pociągów. Aby zobaczyć pociąg w grze, wstaw pociąg na tory (Pojazd ▸ Pociąg).",
+    "Not ready yet: bus lines, with stops at the curb and buses along the roads, are on their way.": "Jeszcze niegotowe: linie autobusowe z przystankami przy krawężniku i autobusami na drogach są w drodze.",
+    "Set Station below before you draw to give this railway a platform where trains stop.": "Przed rysowaniem ustaw poniżej Stację, aby te tory miały peron, przy którym zatrzymują się pociągi."
+  },
+  "pt-BR": {
+    "Draw a road, street, path, trail or railway: click points on the ground, then press Enter. The ground is shaped and painted under it.": "Desenhe uma estrada, rua, caminho, trilha ou ferrovia: clique em pontos no chão e pressione Enter. O chão embaixo é moldado e pintado.",
+    "Insert a ready-to-drive car, turn a selected car Model into a drivable vehicle, add a Vehicle Seat and Wheels, or insert a Train on a railway or a Spline.": "Insira um carro pronto para dirigir, transforme o Model de carro selecionado em um veículo dirigível, adicione um assento de veículo e rodas, ou insira um trem em uma ferrovia ou um Spline.",
+    "Lines don't run their own trains yet. To see a train in Play, insert a Train on the railway (Vehicle ▸ Train).": "As linhas ainda não rodam seus próprios trens. Para ver um trem ao jogar, insira um trem na ferrovia (Veículo ▸ Trem).",
+    "Not ready yet: bus lines, with stops at the curb and buses along the roads, are on their way.": "Ainda não está pronto: linhas de ônibus, com pontos no meio-fio e ônibus pelas ruas, estão a caminho.",
+    "Set Station below before you draw to give this railway a platform where trains stop.": "Defina Estação abaixo antes de desenhar para que esta ferrovia tenha uma plataforma onde os trens param."
+  },
+  "ru": {
+    "Draw a road, street, path, trail or railway: click points on the ground, then press Enter. The ground is shaped and painted under it.": "Нарисуйте дорогу, улицу, дорожку, тропу или железную дорогу: щёлкайте точки на земле, затем нажмите Enter. Земля под ней выравнивается и окрашивается.",
+    "Insert a ready-to-drive car, turn a selected car Model into a drivable vehicle, add a Vehicle Seat and Wheels, or insert a Train on a railway or a Spline.": "Вставьте готовую к поездке машину, сделайте выбранную Model машины управляемым транспортом, добавьте сиденье транспорта и колёса или вставьте поезд на железную дорогу или Spline.",
+    "Lines don't run their own trains yet. To see a train in Play, insert a Train on the railway (Vehicle ▸ Train).": "Линии пока не запускают свои поезда. Чтобы увидеть поезд в игре, вставьте поезд на железную дорогу (Транспорт ▸ Поезд).",
+    "Not ready yet: bus lines, with stops at the curb and buses along the roads, are on their way.": "Пока не готово: автобусные маршруты с остановками у бордюра и автобусами на дорогах скоро появятся.",
+    "Set Station below before you draw to give this railway a platform where trains stop.": "Перед рисованием задайте ниже «Станция», чтобы у этой железной дороги была платформа, где останавливаются поезда."
+  },
+  "tr": {
+    "Draw a road, street, path, trail or railway: click points on the ground, then press Enter. The ground is shaped and painted under it.": "Bir yol, cadde, patika, iz ya da demiryolu çizin: zemindeki noktalara tıklayın, sonra Enter'a basın. Altındaki zemin şekillendirilir ve boyanır.",
+    "Insert a ready-to-drive car, turn a selected car Model into a drivable vehicle, add a Vehicle Seat and Wheels, or insert a Train on a railway or a Spline.": "Sürülmeye hazır bir araba ekleyin, seçili araba Model'ini sürülebilir bir araca çevirin, araç koltuğu ve tekerlekler ekleyin ya da bir demiryoluna tren veya bir Spline ekleyin.",
+    "Lines don't run their own trains yet. To see a train in Play, insert a Train on the railway (Vehicle ▸ Train).": "Hatlar henüz kendi trenlerini çalıştırmıyor. Oyunda bir tren görmek için demiryoluna bir tren ekleyin (Araç ▸ Tren).",
+    "Not ready yet: bus lines, with stops at the curb and buses along the roads, are on their way.": "Henüz hazır değil: kaldırım kenarında durakları ve yollarda otobüsleri olan otobüs hatları yolda.",
+    "Set Station below before you draw to give this railway a platform where trains stop.": "Çizmeden önce aşağıdan İstasyon'u ayarlayın; bu demiryolunda trenlerin durduğu bir peron olur."
+  },
+  "zh-Hans": {
+    "Draw a road, street, path, trail or railway: click points on the ground, then press Enter. The ground is shaped and painted under it.": "绘制公路、街道、小路、步道或铁路：在地面上点击各点，然后按 Enter。其下方的地面会被整形并上色。",
+    "Insert a ready-to-drive car, turn a selected car Model into a drivable vehicle, add a Vehicle Seat and Wheels, or insert a Train on a railway or a Spline.": "插入一辆可直接驾驶的汽车，把所选汽车 Model 变成可驾驶的载具，添加载具座椅和车轮，或在铁路上插入列车或插入 Spline。",
+    "Lines don't run their own trains yet. To see a train in Play, insert a Train on the railway (Vehicle ▸ Train).": "线路还不会自己开行列车。要在游戏中看到列车，请在铁路上插入列车（载具 ▸ 列车）。",
+    "Not ready yet: bus lines, with stops at the curb and buses along the roads, are on their way.": "尚未就绪：在路边设站、公交车沿道路行驶的公交线路即将推出。",
+    "Set Station below before you draw to give this railway a platform where trains stop.": "绘制前在下方设置“车站”，这条铁路就会有列车停靠的站台。"
+  }
+}
