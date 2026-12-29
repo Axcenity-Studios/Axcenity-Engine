@@ -55,9 +55,9 @@ pub(crate) struct PlantSelection {
     /// The single pieces of tree lines and scatters selected
     /// (`plant_selection/pieces.rs`).
     pub pieces: Vec<ScatterPiece>,
-    /// Each line a pieces drag moves, the spots of it dragged and its
-    /// MovedSpots when the drag started.
-    piece_drag: Option<Vec<pieces::DraggedLine>>,
+    /// The pieces drag under way: the pieces selected when it started, and
+    /// each line it moves (`pieces::DraggedLine`).
+    piece_drag: Option<pieces::PieceDragState>,
 }
 
 impl PlantSelection {
@@ -133,9 +133,6 @@ impl EditorApp {
             self.plants.drag = None;
             self.plants.piece_drag = None;
             return;
-        }
-        if self.plants.piece_drag.is_none() {
-            self.keep_standing_pieces();
         }
         // Only a small selection is checked every frame; a box over a
         // forest is checked as it's used.
@@ -220,7 +217,7 @@ impl EditorApp {
     /// Takes the selected plants away, as one undo step: painted ones from
     /// the terrain's list, ones the scatter rules placed from their spots,
     /// which the rules leave empty from then on, single trees of tree lines
-    /// from their lines' spots (`RemovedSpots`), and the grass on the
+    /// by where they grew on their lines (`RemovedSpots`), and the grass on the
     /// ground a Remove an area box reached (thinned to nothing, which
     /// regrowing never undoes). Returns false when nothing is selected.
     pub(super) fn delete_plants(&mut self) -> bool {

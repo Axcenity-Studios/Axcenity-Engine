@@ -256,8 +256,8 @@ pub use paths::{
 };
 pub use route::route;
 pub use scatter::{
-    MAX_MODELS, MOVED_SPOTS, Placed, REMOVED_SPOTS, Settings, hand_edits, layout, parse_moved,
-    parse_removed, write_moved, write_removed,
+    MAX_MODELS, MOVED_SPOTS, Mark, Moved, Placed, REMOVED_SPOTS, Settings, Spot, hand_edits,
+    layout, parse_moved, parse_removed, write_moved, write_removed,
 };
 pub use surface::Surfaces;
 
@@ -293,9 +293,9 @@ pub struct Generators {
     ground_parts: Option<obstacles::Obstacles>,
     /// Sketches drawn on floor plan items, kept where they are on them.
     plan_sketches: plan_sketches::Follow,
-    /// Each SplineScatter's pieces with their spots' numbers
-    /// (`scatter::Placed::spot`), as last made.
-    scatter_spots: HashMap<InstanceId, Vec<(InstanceId, usize)>>,
+    /// Each SplineScatter's pieces with how they were placed
+    /// (`scatter::Placed`), as last made.
+    scatter_spots: HashMap<InstanceId, Vec<(InstanceId, scatter::Placed)>>,
 }
 
 struct Made {
@@ -578,22 +578,29 @@ impl Generators {
         }
     }
 
-    /// The number of the spot (see [`scatter`]) the SplineScatter
-    /// `scatter`'s piece `piece` stands at, as last made.
-    pub fn scatter_spot(&self, scatter: InstanceId, piece: InstanceId) -> Option<usize> {
+    /// How the SplineScatter `scatter`'s piece `piece` was placed (which
+    /// spot or moved tree it is, where it grew, its model, turn and
+    /// scale), as last made.
+    pub fn scatter_placed(&self, scatter: InstanceId, piece: InstanceId) -> Option<&Placed> {
         self.scatter_spots
             .get(&scatter)?
             .iter()
             .find(|(id, _)| *id == piece)
-            .map(|&(_, spot)| spot)
+            .map(|(_, placed)| placed)
     }
 
-    /// The piece the SplineScatter `scatter` last made at spot `spot`.
-    pub fn scatter_piece(&self, scatter: InstanceId, spot: usize) -> Option<InstanceId> {
+    /// Which spot or moved tree (see [`scatter`]) the SplineScatter
+    /// `scatter`'s piece `piece` is, as last made.
+    pub fn scatter_spot(&self, scatter: InstanceId, piece: InstanceId) -> Option<Spot> {
+        self.scatter_placed(scatter, piece).map(|placed| placed.spot)
+    }
+
+    /// The piece the SplineScatter `scatter` last made for `spot`.
+    pub fn scatter_piece(&self, scatter: InstanceId, spot: Spot) -> Option<InstanceId> {
         self.scatter_spots
             .get(&scatter)?
             .iter()
-            .find(|&&(_, other)| other == spot)
+            .find(|(_, placed)| placed.spot == spot)
             .map(|&(id, _)| id)
     }
 
@@ -1703,7 +1710,7 @@ fn make_scatter(
     world: &mut World,
     assets: &Assets,
     generator: InstanceId,
-    spots: &mut Vec<(InstanceId, usize)>,
+    spots: &mut Vec<(InstanceId, Placed)>,
 ) -> Outcome {
     let Some(instance) = world.get(generator) else {
         return (Vec::new(), Vec::new(), None);
@@ -1776,7 +1783,7 @@ fn make_scatter(
             .to_owned();
         let properties = vec![
             ("Anchored", Value::Bool(true)),
-            ("MeshId", Value::String(spot.model)),
+            ("MeshId", Value::String(spot.model.clone())),
             ("Position", Value::Vector3(vector3(spot.position))),
             (
                 "Orientation",
@@ -1787,7 +1794,7 @@ fn make_scatter(
         ];
         if let Some(id) = add_result(world, generator, &stem, properties) {
             results.push(id);
-            spots.push((id, spot.spot));
+            spots.push((id, spot));
         }
     }
     (results, Vec::new(), problem)

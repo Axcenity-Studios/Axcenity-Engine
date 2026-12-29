@@ -2737,6 +2737,8 @@ impl EditorApp {
             ctx.request_repaint_after(every);
         }
         self.generate_frame();
+        // Single trees of lines selected are looked for in what was made.
+        self.keep_standing_pieces();
         // Draw again when a traffic signal's lamp changes.
         if self.play.is_none()
             && let Some(wait) = self
