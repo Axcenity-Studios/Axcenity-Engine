@@ -2244,8 +2244,8 @@ pub fn insert_hint(what: Insertable) -> String {
         Insertable::TransitLine => {
             "Insert a metro line and open the Lines panel: click its stations in the Scene \
              view in the order it calls at them, and its route draws along the railways \
-             between them. Name it, pick its colour and how often it runs; in Play its \
-             trains run it on their own."
+             between them. Name it, pick its colour and how often it runs. Its trains don't \
+             run yet: to see one in Play, insert a Train on the railway."
         }
         Insertable::TerrainPath => {
             "Insert a Terrain Path into the selected Spline (or a new one): a road or path on \

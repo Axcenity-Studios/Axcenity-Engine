@@ -11,6 +11,8 @@
 //! made up.
 
 pub mod route;
+pub(crate) mod signs;
+pub mod timetable;
 
 use axcenity_core::{ClassName, Color3, EnumItem, InstanceId, Value, World};
 use glam::{DVec3, Vec3};
@@ -347,25 +349,23 @@ pub fn vehicles_needed(round_trip: f64, every_minutes: f64) -> usize {
 /// The most trains or buses one line runs.
 pub const MOST_VEHICLES: usize = 24;
 
-/// Metres per second a train gains or loses each second, starting and
-/// stopping.
-const EASE: f64 = 0.9;
-
 /// Seconds a train takes once round `route` at `speed_kmh` at most,
-/// waiting `stop_secs` at each stop: the running time at full speed, plus
-/// what slowing for and leaving each stop costs, plus the waits.
+/// waiting `stop_secs` at each stop, as its [`timetable`] runs it: the
+/// running time, speeding up and slowing down for each stop, plus the
+/// waits.
 pub fn round_trip_seconds(route: &Route, speed_kmh: f64, stop_secs: f64) -> f64 {
-    let speed = (speed_kmh / 3.6).max(0.5);
-    let metres = route.length() * 0.35;
-    // A turn-back leg's last stop is the next leg's first.
-    let ends = usize::from(!route.looped);
-    let stops: usize = route
-        .legs
-        .iter()
-        .map(|leg| leg.stops.len().saturating_sub(ends))
-        .sum();
-    let stops = stops.max(1) as f64;
-    metres / speed + stops * (speed / EASE + stop_secs)
+    let settings = LineSettings {
+        name: String::new(),
+        color: Color3::new(1.0, 1.0, 1.0),
+        mode: Mode::Metro,
+        badge: String::new(),
+        every: 6.0,
+        looped: route.looped,
+        cars: 1,
+        speed_kmh,
+        stop_secs,
+    };
+    timetable::LineTimetable::new(route, &settings).map_or(0.0, |t| t.period)
 }
 
 #[cfg(test)]

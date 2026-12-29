@@ -13,6 +13,7 @@ a credit can't be left out or go stale:
   * the prototype textures and the tree textures: the
     `LICENSE.txt` and README beside them, and `TREE_MAPS` below;
   * footstep sounds: `assets/sounds/footsteps/sources.json`, file by file;
+  * hit sounds: `assets/sounds/hits/sources.json`, file by file;
   * rain recordings: `assets/sounds/rain/sources.json`, file by file;
   * the human character: the character library's catalogue, every item's
     manifest `source` (author, licence, page) and the `CREDITS.md` tables
@@ -52,16 +53,19 @@ FONTS = ASSETS / "fonts"
 CHARACTERS = ASSETS / "characters"
 HUMAN = CHARACTERS / "human"
 FOOTSTEPS = ASSETS / "sounds" / "footsteps"
+HITS = ASSETS / "sounds" / "hits"
 RAIN = ASSETS / "sounds" / "rain"
 TREES = ASSETS / "trees" / "textures"
 GROUND = ASSETS / "terrain" / "textures"
 SURFACES = ASSETS / "surfaces"
 DEBRIS = ASSETS / "debris" / "textures"
 PLANTS = ASSETS / "plants"
+IVY = ASSETS / "ivy" / "textures"
 FINISHES = ASSETS / "finishes"
 ARCHITECTURE = ASSETS / "architecture"
 ROADS = ASSETS / "roads" / "textures"
 RAIL = ASSETS / "rail" / "textures"
+VEHICLES = ASSETS / "vehicles" / "textures"
 PROTOTYPE = ASSETS / "textures" / "prototype"
 SAMPLES = ROOT / "crates" / "samples" / "projects"
 
@@ -114,6 +118,7 @@ TREE_MAPS = {
     "bark_smooth": ("Smooth bark", ["Bark003"]),
     "leaves_broad_sprays": ("Broad leaf sprays", ["LeafSet024"]),
     "leaves_small_sprays": ("Small leaf sprays", ["LeafSet024"]),
+    "leaves_maple_sprays": ("Maple leaf sprays", ["LeafSet027"]),
     "leaves_willow_sprays": ("Willow leaf sprays (narrowed)", ["LeafSet024"]),
     "leaves_autumn_sprays": ("Autumn oak leaf sprays", ["LeafSet030"]),
     "needles_pine": ("Pine needles", []),
@@ -168,9 +173,6 @@ SURFACE_MAPS = {
 # model and what it is made from, Poly Haven models as (title, id,
 # authors) and ambientCG sets by id.
 PLANT_MODELS = {
-    "Fern": ([("Fern 02", "fern_02", "Rob Tuytel, Rico Cilliers")], []),
-    "FernSmall": ([("Fern 02", "fern_02", "Rob Tuytel, Rico Cilliers")], []),
-    "WoodSorrel": ([("Shrub Sorrel 01", "shrub_sorrel_01", "Rico Cilliers")], []),
     "OakSeedling": ([], ["LeafSet016"]),
     "LeafLitter": ([], ["LeafSet012"]),
     "LeafLitterWide": ([], ["LeafSet012"]),
@@ -181,7 +183,6 @@ PLANT_MODELS = {
     "DuneGrass": ([("Grass Medium 02", "grass_medium_02", "Rico Cilliers")], []),
     "DuneScrub": ([("Grass Medium 02", "grass_medium_02", "Rico Cilliers")], []),
     "Cattails": ([("Grass Medium 02", "grass_medium_02", "Rico Cilliers")], []),
-    "Bilberry": ([], ["LeafSet024"]),
     "PineCones": ([], ["Bark014"]),
     # The needle sprays are drawn by the tree textures' script; the stem
     # is the twigs' bark.
@@ -192,6 +193,15 @@ PLANT_MODELS = {
     # Drawn by bake.py itself.
     "Duckweed": ([], []),
     "NeedleCarpet": ([], []),
+    "WoodSorrel": ([], []),
+    "Fern": ([], []),
+    "FernSmall": ([], []),
+    "Bilberry": ([], []),
+    "Dandelion": ([], []),
+    "Plantain": ([], []),
+    "CloverPatch": ([], []),
+    "MeadowGrass": ([], []),
+    "SowThistle": ([], []),
 }
 
 # The road surface photographs (`assets/roads/textures/`, baked by
@@ -219,6 +229,14 @@ ROAD_MAPS = {
 # `bake.py`): each file's prefix, the set, its page and its authors.
 RAIL_MAPS = {
     "ballast": ("Rocks 006 from ambientCG", "https://ambientcg.com/view?id=Rocks006", "Lennart Demes"),
+}
+
+# The built-in vehicles' cabin maps (`assets/vehicles/textures/`, baked
+# by its `bake.py`): each file's prefix, the set, its page and its authors.
+VEHICLE_MAPS = {
+    "seat_fabric": ("Fabric 082 A from ambientCG", "https://ambientcg.com/view?id=Fabric082A", "Lennart Demes"),
+    "soft_grain": ("Leather 026 from ambientCG", "https://ambientcg.com/view?id=Leather026", "Lennart Demes"),
+    "car_carpet": ("Carpet 016 from ambientCG", "https://ambientcg.com/view?id=Carpet016", "Lennart Demes"),
 }
 
 # Where a sample texture set's `.texture.json` `source` comes from.
@@ -652,6 +670,27 @@ def plants(credited: set[str], problems: Problems) -> list[str]:
     return out
 
 
+def ivy(credited: set[str], problems: Problems) -> list[str]:
+    out = heading("Ivy leaves")
+    out.append(
+        fill(
+            "assets/ivy/textures/ (built into the editor and written into projects "
+            "with the ivy it grows on parts) are laid out by bake.py into one leaf "
+            f"atlas from ambientCG's 2K leaf scans by Lennart Demes "
+            f"(https://ambientcg.com): mature ivy from {ambientcg('LeafSet017')} and "
+            f"young ivy from {ambientcg('LeafSet029')}; the dead ivy's leaves are the "
+            f"same scans dried brown. Licence of every source: {CC0}."
+        )
+    )
+    files = [path for path in tracked(IVY) if not path.endswith((".py", ".md", ".txt"))]
+    problems.need(not files or len(files) >= 4, "assets/ivy/textures/ is missing some of its maps")
+    for path in files:
+        credited.add(path)
+    if files:
+        out.append(item(", ".join(Path(path).name for path in files) + "."))
+    return out
+
+
 # The floor plan's wall finishes (assets/finishes/bake.py): each one's
 # ambientCG set, or None for the ones the script draws itself.
 FINISH_MAPS = {
@@ -682,6 +721,7 @@ FINISH_MAPS = {
     "wood_shingles": None,
     "subway_tile": None,
     "awning_canvas": None,
+    "cathedral_glass": None,
     "floral_wallpaper": None,
     "geometric_wallpaper": None,
     "wainscoting": None,
@@ -697,6 +737,7 @@ def finishes(credited: set[str], problems: Problems) -> list[str]:
             "ambientCG's 1K and 2K JPEG photo sets by Lennart Demes "
             "(https://ambientcg.com), the colour, OpenGL normal, roughness and "
             "ambient occlusion maps; the wood shingles, subway tile, awning canvas, "
+            "cathedral glass, "
             "both wallpapers and the wainscoting drawn by the script itself; the "
             "concrete's form joints and tie holes, the limewash over the brick, "
             "the ledgestone and concrete block faces, and the wood boards, "
@@ -817,6 +858,33 @@ def architecture(credited: set[str], problems: Problems) -> list[str]:
     return out
 
 
+def vehicles(credited: set[str], problems: Problems) -> list[str]:
+    out = heading("Vehicle cabin photographs")
+    out.append(
+        fill(
+            "assets/vehicles/textures/ (built into the editor and written into a "
+            "project with a built-in vehicle's model files) are baked by bake.py "
+            "from ambientCG's 1K maps: the colour brought to a light grey to be "
+            "tinted, the OpenGL normal map, and occlusion, roughness and "
+            f"metalness packed into one. Licence: {CC0}."
+        )
+    )
+    used: dict[str, list[str]] = defaultdict(list)
+    for path in tracked(VEHICLES):
+        name = Path(path).name
+        if not name.endswith(".jpg"):
+            continue
+        prefix = next((p for p in VEHICLE_MAPS if name.startswith(p + "_")), None)
+        problems.need(prefix is not None, f"`{path}` has no credit: add its prefix to VEHICLE_MAPS")
+        if prefix:
+            used[prefix].append(name)
+            credited.add(path)
+    for prefix, (title, page, authors) in VEHICLE_MAPS.items():
+        if prefix in used:
+            out.append(item(f"{title} by {authors} ({page}): {', '.join(sorted(used[prefix]))}."))
+    return out
+
+
 def wear_decals(credited: set[str], problems: Problems) -> list[str]:
     out = heading("Wear decals")
     out.append(
@@ -849,6 +917,33 @@ def footsteps(credited: set[str], problems: Problems) -> list[str]:
         key = (source["author"], source["pack"], source["page"], source["licence"])
         groups[key].append(f"{name} ({source['original']})")
     for path in tracked(FOOTSTEPS):
+        if path.endswith(".ogg"):
+            problems.need(Path(path).name in sources, f"`{path}` isn't in sources.json")
+            credited.add(path)
+    for (author, pack, page, licence), files in groups.items():
+        url = LICENCE_URLS.get(licence, "")
+        out.append("")
+        out.append(item(f"{author}, {pack} ({page}). Licence: {licence} ({url}). Files: {', '.join(files)}."))
+    return out
+
+
+def hits(credited: set[str], problems: Problems) -> list[str]:
+    sources = json.loads((HITS / "sources.json").read_text(encoding="utf-8"))
+    out = heading("Hit sounds")
+    out.append(
+        fill(
+            "assets/sounds/hits/ (built into the editor and the player, played "
+            "as builtin:hits/... by a Fighter's blows). Every file was trimmed of "
+            "silence, mixed to mono 44.1 kHz, low-passed, matched in loudness, "
+            "faded out over its last 15 ms and encoded as Ogg Vorbis (build.sh); "
+            "assets/sounds/hits/sources.json has each one's mirror commit."
+        )
+    )
+    groups: dict[tuple, list[str]] = defaultdict(list)
+    for name, source in sorted(sources.items()):
+        key = (source["author"], source["pack"], source["page"], source["licence"])
+        groups[key].append(f"{name} ({source['original']})")
+    for path in tracked(HITS):
         if path.endswith(".ogg"):
             problems.need(Path(path).name in sources, f"`{path}` isn't in sources.json")
             credited.add(path)
@@ -1117,12 +1212,15 @@ def generate() -> tuple[str, Problems]:
         surfaces(credited, problems),
         debris(credited, problems),
         plants(credited, problems),
+        ivy(credited, problems),
         finishes(credited, problems),
         architecture(credited, problems),
         wear_decals(credited, problems),
         roads(credited, problems),
         rail(credited, problems),
+        vehicles(credited, problems),
         footsteps(credited, problems),
+        hits(credited, problems),
         rain(credited, problems),
         character(credited, problems),
         samples(problems),

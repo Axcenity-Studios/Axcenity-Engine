@@ -149,7 +149,7 @@ pub(super) fn voices(flow: &FlowFn) {
                     .app
                     .character_workspace
                     .as_ref()
-                    .and_then(|w| w.speech.voiced.as_ref())
+                    .and_then(|w| w.speech.voiced())
                     .map(|voiced| voiced.wav.clone());
                 let seconds = wav.as_deref().map_or(0.0, wav_seconds);
                 let step = if action == "New take" {
