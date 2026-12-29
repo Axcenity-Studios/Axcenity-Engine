@@ -131,6 +131,16 @@ const BOXER_GUARD_STATE: &str = "Guard";
 const STANCE_STATE: &str = "FightStance";
 /// Seconds the stance fades over as it gives way to a guard or a blow.
 const STANCE_FADE: f32 = 0.15;
+/// The stance eased between exchanges (`stance_breath.py`): a little
+/// taller, the hands a little lower, breathing and rocking its weight. It
+/// fades in over `EASE_IN` seconds once a fighter has been free for
+/// `EASE_AFTER` (each fighter its own, up to `EASE_VARY` either way), and
+/// out over `EASE_OUT` the moment it attacks, guards or is struck.
+const EASE_STATE: &str = "FightStanceEasy";
+const EASE_AFTER: f32 = 1.0;
+const EASE_VARY: f32 = 0.35;
+const EASE_IN: f32 = 0.8;
+const EASE_OUT: f32 = 0.15;
 /// How much one fighter's stance bounces quicker or slower than another's,
 /// either way.
 const STANCE_PACE: f32 = 0.08;
@@ -399,8 +409,12 @@ struct Run {
     attack_track: Option<InstanceId>,
     recover: Option<(String, f32, bool)>,
     guard_track: Option<InstanceId>,
-    /// Its fighting stance, while it squares up to someone unarmed.
+    /// Its fighting stance, while it squares up to someone unarmed, and
+    /// the stance eased over it between exchanges; seconds it has been
+    /// free in the stance.
     stance_track: Option<InstanceId>,
+    ease_track: Option<InstanceId>,
+    quiet: f32,
     /// The opponent it turned to.
     target: Option<InstanceId>,
     /// True while it has a move request in place.
@@ -491,6 +505,8 @@ impl Run {
             recover: None,
             guard_track: None,
             stance_track: None,
+            ease_track: None,
+            quiet: 0.0,
             target: None,
             legs: 1.0,
             lunging: 0.0,
@@ -897,7 +913,23 @@ pub fn step_combat(
         let mut state = shared.0.borrow_mut();
         // The computer's fighters fight through the asks a script makes.
         let all = fighters(world);
-        let thought = state.computers.step(world, &all, seconds);
+        // Fighters on the floor (and getting up): the computer waits for
+        // them rather than punching the air above them.
+        let down: Vec<InstanceId> = state
+            .runs
+            .iter()
+            .filter(|(_, run)| {
+                matches!(
+                    run.fighter.phase,
+                    Phase::Stunned {
+                        weight: Weight::Knockdown,
+                        ..
+                    }
+                )
+            })
+            .map(|(&fighter, _)| fighter)
+            .collect();
+        let thought = state.computers.step(world, &all, &down, seconds);
         state.asks.extend(
             thought
                 .into_iter()
@@ -1341,6 +1373,7 @@ impl State {
             .map_or(Vec3::ZERO, |intent| {
                 Vec3::new(intent.velocity.x, 0.0, intent.velocity.z)
             });
+        self.sync_ease(world, assets, fighter, &me, seconds);
         self.sync_legs(world, fighter, going, me.facing, me.body, seconds);
         self.aim_arm(world, assets, animators, fighter, &me, &prepared);
         let attacking = matches!(self.runs[&fighter].fighter.phase, Phase::Attacking { .. });
@@ -1547,6 +1580,63 @@ impl State {
             .and_then(|clip| self.length_of(assets, &clip))
             .unwrap_or(0.0);
         weight.stun() + get_up * RISE_AT
+    }
+
+    /// Between exchanges the stance eases (`EASE_STATE`): once a fighter
+    /// has been free in its stance a moment, the eased stance fades in
+    /// over it, in step with it, and goes the moment it attacks, guards
+    /// or is struck, so two fighters aren't held in one bent stance from
+    /// blow to blow (the Enemy Fighter film, 2026-12-29).
+    fn sync_ease(
+        &mut self,
+        world: &mut World,
+        assets: &Assets,
+        fighter: InstanceId,
+        me: &Character,
+        seconds: f32,
+    ) {
+        let run = self.runs.get_mut(&fighter).expect("made above");
+        let free = matches!(run.fighter.phase, Phase::Ready) && run.stance_track.is_some();
+        run.quiet = if free { run.quiet + seconds } else { 0.0 };
+        let bits = fighter.to_bits();
+        let own = ((bits ^ (bits >> 31)).wrapping_mul(0xD6E8_FEB8_6659_FD93) >> 40) as f32
+            / (1u64 << 24) as f32;
+        let wanted = run.quiet > EASE_AFTER + EASE_VARY * (2.0 * own - 1.0);
+        let (stance, ease) = (run.stance_track, run.ease_track);
+        if !wanted {
+            if let Some(track) = ease {
+                run.ease_track = None;
+                self.stop(world, track, EASE_OUT);
+            }
+            return;
+        }
+        let (Some(stance), None, Some(animator)) = (stance, ease, me.animator) else {
+            return;
+        };
+        let Some(machine) = world
+            .get(animator)
+            .and_then(|a| a.property("StateMachine"))
+            .and_then(Value::as_str)
+            .map(str::to_owned)
+        else {
+            return;
+        };
+        let Some(clip) = self.clip_of(assets, &machine, EASE_STATE) else {
+            return;
+        };
+        let length = self.length_of(assets, &clip).unwrap_or(4.4);
+        let Some(track) = self.play_loop(world, animator, &clip, length) else {
+            return;
+        };
+        let (time, speed) = world
+            .animation_track(stance)
+            .map_or((0.0, 1.0), |state| (state.time, state.speed));
+        if let Some(state) = world.animation_track_mut(track) {
+            state.time = time;
+            state.speed = speed;
+            state.fade = f64::from(EASE_IN);
+        }
+        self.runs.get_mut(&fighter).expect("made above").ease_track = Some(track);
     }
 
     fn length_of(&mut self, assets: &Assets, clip: &str) -> Option<f32> {
@@ -2086,9 +2176,14 @@ impl State {
         let step = LEGS_RATE * seconds;
         let target = if walking { 0.0 } else { 1.0 };
         run.legs += (target - run.legs).clamp(-step, step);
-        for track in [run.attack_track, run.guard_track, run.stance_track]
-            .into_iter()
-            .flatten()
+        for track in [
+            run.attack_track,
+            run.guard_track,
+            run.stance_track,
+            run.ease_track,
+        ]
+        .into_iter()
+        .flatten()
         {
             if let Some(state) = world.animation_track_mut(track) {
                 state.lower_body = f64::from(run.legs);
@@ -2195,9 +2290,14 @@ impl State {
             return;
         };
         aim::remove(world, me.body, me.root);
-        for track in [run.attack_track, run.guard_track, run.stance_track]
-            .into_iter()
-            .flatten()
+        for track in [
+            run.attack_track,
+            run.guard_track,
+            run.stance_track,
+            run.ease_track,
+        ]
+        .into_iter()
+        .flatten()
         {
             self.stop(world, track, FADE_OUT);
         }

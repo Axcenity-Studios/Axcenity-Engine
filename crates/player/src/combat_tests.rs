@@ -962,6 +962,26 @@ fn a_boxer_steps_in_to_jab_and_back_out_and_the_one_struck_gives_ground() {
 }
 
 impl Game {
+    /// Takes the eased stance out of the project's state machines, so a
+    /// fighter keeps its stance between blows: a measure of how a blow
+    /// lands isn't muddled by the stance easing in and out about it.
+    fn without_the_easy_stance(&mut self) {
+        let mut folders = vec![self.parent.clone()];
+        while let Some(folder) = folders.pop() {
+            for entry in std::fs::read_dir(&folder).unwrap().flatten() {
+                let path = entry.path();
+                if path.is_dir() {
+                    folders.push(path);
+                } else if let Ok(text) = std::fs::read_to_string(&path)
+                    && text.contains("\"FightStanceEasy\"")
+                {
+                    let text = text.replace("\"FightStanceEasy\"", "\"FightStanceEasyOff\"");
+                    std::fs::write(&path, text).unwrap();
+                }
+            }
+        }
+    }
+
     /// Sets who fights with `name`'s Fighter, and how well.
     fn controlled_by(&mut self, name: &str, control: &str, skill: f64) {
         let fighter = self
@@ -1021,6 +1041,113 @@ fn a_computer_fighter_walks_up_circles_and_attacks_with_no_script() {
     assert!((2.0..6.0).contains(&gap), "it keeps its distance: {gap}");
 }
 
+/// A computer fighter that knocks its opponent down steps back with its
+/// guard up and waits for them to stand, and a moment more, before it
+/// fights on: it used to keep punching the air above them as they lay
+/// (the Enemy Fighter film, 2026-12-29).
+#[test]
+fn a_computer_fighter_waits_guard_up_for_a_downed_opponent_to_stand() {
+    let mut game = Game::new("wait-for-up", 4.0, true);
+    game.controlled_by("Attacker", "Computer", 1.0);
+    game.controlled_by("Target", "Nothing", 0.5);
+    let health = game
+        .world
+        .find_first_child(game.character("Target"), "Health")
+        .unwrap();
+    game.world
+        .set_property(health, "Health", Value::Number(100000.0))
+        .unwrap();
+    game.frames(20);
+    game.run(&format!("{WATCH}\nattacker:HeavyAttack()"));
+    let mut down = None;
+    let mut up = None;
+    let mut farthest = 0.0f32;
+    let mut guarded = false;
+    let mut next_attack = None;
+    for frame in 0..(60 * 9) {
+        game.frames(1);
+        let theirs = game.fighter_state("Target");
+        let mine = game.fighter_state("Attacker");
+        if down.is_none() && theirs == "Stunned" && frame > 30 {
+            down = Some(frame);
+        }
+        if let Some(fell) = down
+            && up.is_none()
+        {
+            if theirs == "Ready" {
+                up = Some(frame);
+            } else if frame > fell + 40 {
+                assert_ne!(
+                    mine, "Attacking",
+                    "it swung at them on the floor, frame {frame}"
+                );
+                guarded |= mine == "Blocking";
+                farthest = farthest.max(game.gap());
+            }
+        }
+        if let Some(up) = up
+            && next_attack.is_none()
+            && mine == "Attacking"
+        {
+            next_attack = Some(frame - up);
+        }
+    }
+    assert_eq!(game.printed_starting("hit")[0], "hit Target 12 Knockdown");
+    let up = up.expect("they got up");
+    assert!(guarded, "its guard came up while they lay");
+    assert!(
+        farthest > 4.8,
+        "it stood back: {farthest:.2} units at most (up at {up})"
+    );
+    let next = next_attack.expect("it fights on once they're up");
+    assert!(
+        next > 60,
+        "it gave them a moment: it swung {next} frames after they were up"
+    );
+}
+
+/// Between exchanges a computer fighter moves its feet: it circles, steps
+/// in and steps back out, rather than standing to trade blows (it hardly
+/// moved after the first exchange in the Enemy Fighter film, 2026-12-29).
+#[test]
+fn a_computer_fighter_moves_its_feet_between_exchanges() {
+    let mut game = Game::new("ring-craft", 4.0, true);
+    game.controlled_by("Target", "Computer", 1.0);
+    game.controlled_by("Attacker", "Nothing", 0.5);
+    let health = game
+        .world
+        .find_first_child(game.character("Attacker"), "Health")
+        .unwrap();
+    game.world
+        .set_property(health, "Health", Value::Number(100000.0))
+        .unwrap();
+    game.frames(60 * 3);
+    let mut last = game.root("Target");
+    let (mut walked, mut nearest, mut farthest) = (0.0f32, f32::MAX, 0.0f32);
+    let mut attacks = 0;
+    let mut was = false;
+    for _ in 0..(60 * 10) {
+        game.frames(1);
+        let now = game.root("Target");
+        walked += (now.x - last.x).hypot(now.z - last.z);
+        last = now;
+        let attacking = game.fighter_state("Target") == "Attacking";
+        attacks += usize::from(attacking && !was);
+        was = attacking;
+        if !attacking {
+            nearest = nearest.min(game.gap());
+            farthest = farthest.max(game.gap());
+        }
+    }
+    let metres = walked / axcenity_core::units::UNITS_PER_METRE as f32;
+    assert!(attacks >= 3, "it still fights: {attacks} attacks");
+    assert!(metres > 4.0, "its feet moved {metres:.2} m in 10 s");
+    assert!(
+        farthest - nearest > 0.8,
+        "in and out: {nearest:.2} to {farthest:.2} units"
+    );
+}
+
 /// Two computer fighters on their own fight each other; neither is taken
 /// as the player's character.
 #[test]
@@ -1035,7 +1162,8 @@ fn two_computer_fighters_fight_each_other_and_neither_is_the_players() {
 }
 
 /// A hard computer fighter throws more blows than an easy one in the
-/// same time.
+/// same time on their feet (a hard one knocks the other down more often,
+/// and waits for them to get up).
 #[test]
 fn a_hard_computer_fighter_attacks_more_often_than_an_easy_one() {
     let attacks = |skill: f64| {
@@ -1052,18 +1180,22 @@ fn a_hard_computer_fighter_attacks_more_often_than_an_easy_one() {
         game.world
             .set_property(health, "Health", Value::Number(10000.0))
             .unwrap();
-        let mut count = 0;
+        let (mut count, mut standing) = (0, 0);
         let mut was = false;
         for _ in 0..(60 * 12) {
             game.frames(1);
             let now = game.fighter_state("Target") == "Attacking";
             count += usize::from(now && !was);
             was = now;
+            standing += usize::from(game.fighter_state("Attacker") != "Stunned");
         }
-        count
+        count as f32 / (standing as f32 / 60.0)
     };
     let (easy, hard) = (attacks(0.0), attacks(1.0));
-    assert!(hard > easy, "easy {easy}, hard {hard}");
+    assert!(
+        hard > easy,
+        "a second standing: easy {easy:.2}, hard {hard:.2}"
+    );
 }
 
 impl Game {
@@ -1380,6 +1512,7 @@ fn landing(name: &str, throw: &str, raised: f32, guard: bool) -> Landing {
     if raised > 0.0 {
         game.raise_on_block("Target", raised);
     }
+    game.without_the_easy_stance();
     // Its feet planted, as the sample's and an inserted Enemy Fighter's.
     let target = game.character("Target");
     let placing: Vec<_> = game
