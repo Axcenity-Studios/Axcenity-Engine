@@ -111,9 +111,8 @@ impl EditorApp {
             self.toggle_road_tool(preset);
         }
         if clicks.street_kit {
-            self.open_place(Some(super::super::place_browser::Shelf::Category(
-                super::super::place_browser::Category::Street,
-            )));
+            // Every street piece: Roads', Trains' and Buses'.
+            self.open_place(Some(super::super::place_browser::Shelf::All));
         }
         if clicks.delete_guides {
             self.delete_all_guides();

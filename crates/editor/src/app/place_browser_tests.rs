@@ -19,14 +19,33 @@ fn every_street_piece_is_listed_once_in_its_section_in_kit_order() {
     let browser = PlaceBrowser::default();
     let shown = browser.shown();
     let listed = names(&shown);
-    let kit: Vec<&str> = KIT.iter().map(|piece| piece.name).collect();
+    // Roads' pieces first, then Trains', then Buses', each in the kit's
+    // order.
+    let of = |groups: &[&str]| -> Vec<&str> {
+        KIT.iter()
+            .filter(|piece| groups.contains(&piece.group))
+            .map(|piece| piece.name)
+            .collect()
+    };
+    let (trains, buses) = (["Railroad crossing"], ["Transit stop"]);
+    let roads: Vec<&str> = KIT
+        .iter()
+        .map(|piece| piece.group)
+        .filter(|group| !trains.contains(group) && !buses.contains(group))
+        .collect();
+    let kit: Vec<&str> = [of(&roads), of(&trains), of(&buses)].concat();
     assert_eq!(listed, kit);
+    assert_eq!(listed.len(), KIT.len());
     // Each section is one run, in the kit's order of groups.
     let sections: Vec<&str> = shown.iter().map(|(name, _)| name.as_str()).collect();
-    let mut groups: Vec<&str> = KIT.iter().map(|piece| piece.group).collect();
+    let mut groups = roads.clone();
     groups.dedup();
+    assert_eq!(Category::Roads.sections(), groups);
+    assert_eq!(Category::Trains.sections(), trains);
+    assert_eq!(Category::Buses.sections(), buses);
+    groups.extend(trains);
+    groups.extend(buses);
     assert_eq!(sections, groups);
-    assert_eq!(Category::Street.sections(), groups);
     // Every piece has a name of its own, not the fallback.
     for item in items() {
         assert_ne!(item.name(), "Street piece", "{} has no name", item.piece);
@@ -307,9 +326,9 @@ fn street_kit_opens_the_place_panel_on_the_street_pieces() {
     let mut app = EditorApp::new(None);
     assert!(!app.layout.is_open(Pane::Place), "it starts closed");
     app.place.search = "bus".to_owned();
-    app.open_place(Some(Shelf::Category(Category::Street)));
+    app.open_place(Some(Shelf::Category(Category::Roads)));
     assert!(app.layout.is_open(Pane::Place));
-    assert_eq!(app.place.shelf, Shelf::Category(Category::Street));
+    assert_eq!(app.place.shelf, Shelf::Category(Category::Roads));
     assert!(app.place.search.is_empty());
 }
 
@@ -325,7 +344,14 @@ fn place_panel_pictures() {
         return;
     };
     std::fs::create_dir_all(&dir).unwrap();
-    let project = crate::app::tests::copy_of_example("touched", "place-panel");
+    // Kept between runs, so a run stopped part way (the cloud's software
+    // GPU runs short of memory) picks up from the pictures already cached.
+    let project = std::env::temp_dir().join("axcenity-place-panel-pictures");
+    if !project.join("world.json").exists() {
+        let copy = crate::app::tests::copy_of_example("touched", "place-panel");
+        let _ = std::fs::remove_dir_all(&project);
+        std::fs::rename(&copy, &project).expect("the copy moves");
+    }
     for (name, width, height) in [("wide", 560.0, 3300.0), ("narrow", 270.0, 4000.0)] {
         // An app of its own for each: its pictures are textures of the
         // recorder's own context (the second reads them from the cache).

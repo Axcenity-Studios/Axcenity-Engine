@@ -24,17 +24,34 @@ use crate::viewport::ghost::{Ghost, Scratch, Verdict};
 /// The groups of pieces, each with the sections it's listed in.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(in crate::app) enum Category {
-    /// The street kit: utilities, transit stops, parking, curbside,
-    /// crossings and streetlights.
-    Street,
+    /// The street kit beside a road: utilities, hydrants, parking,
+    /// curbside, rural access and streetlights.
+    Roads,
+    /// Railroad crossings.
+    Trains,
+    /// Transit stops.
+    Buses,
 }
 
 impl Category {
-    pub(in crate::app) const ALL: [Category; 1] = [Category::Street];
+    pub(in crate::app) const ALL: [Category; 3] =
+        [Category::Roads, Category::Trains, Category::Buses];
 
     pub(in crate::app) fn label(self) -> &'static str {
         match self {
-            Category::Street => tr("Street and roads"),
+            Category::Roads => tr("Roads"),
+            Category::Trains => tr("Trains"),
+            Category::Buses => tr("Buses"),
+        }
+    }
+
+    /// The category a street kit group is listed in: the editor's
+    /// Transport tabs open one each.
+    fn of_street_group(group: &str) -> Category {
+        match group {
+            "Railroad crossing" => Category::Trains,
+            "Transit stop" => Category::Buses,
+            _ => Category::Roads,
         }
     }
 
@@ -85,13 +102,18 @@ fn street_kit_label(piece: &str) -> &'static str {
     super::street_kit::label(piece)
 }
 
-/// Every piece the panel lists, in its order.
+/// Every piece the panel lists, in its order: by category, each in the
+/// kit's order.
 pub(in crate::app) fn items() -> impl Iterator<Item = Item> {
-    KIT.iter().map(|piece| Item {
-        piece: piece.name,
-        category: Category::Street,
-        section: piece.group,
-        about: piece.about,
+    Category::ALL.into_iter().flat_map(|category| {
+        KIT.iter()
+            .map(|piece| Item {
+                piece: piece.name,
+                category: Category::of_street_group(piece.group),
+                section: piece.group,
+                about: piece.about,
+            })
+            .filter(move |item| item.category == category)
     })
 }
 
@@ -535,7 +557,8 @@ impl EditorApp {
                 && (self.place.shelf == shelf
                     || matches!(
                         (self.place.shelf, shelf),
-                        (Shelf::Section(_), Shelf::Category(Category::Street))
+                        (Shelf::Section(section), Shelf::Category(category))
+                            if category.sections().contains(&section)
                     ));
             if crate::widgets::chip(ui, label, picked).clicked() {
                 self.place.shelf = shelf;
