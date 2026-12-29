@@ -29,8 +29,8 @@ use axcenity_terrain::materials::{self, MaterialRules};
 use super::*;
 use crate::history::TerrainChange;
 use crate::terrain_studio::{
-    ActiveStroke, Combine, ErosionKind, JobResult, LayerPreset, Preview, RunningJob, StudioContext,
-    TerrainAction, TerrainTool, layers_for,
+    ActiveStroke, Combine, ErosionKind, GrassMode, JobResult, LayerPreset, Preview, RunningJob,
+    StudioContext, TerrainAction, TerrainTool, layers_for,
 };
 use crate::viewport::{TerrainBrush, TerrainPointer};
 
