@@ -699,6 +699,72 @@ pub fn write(data: &mut TerrainData, planned: &CoastPlan) {
     }
 }
 
+/// Land an earlier cliff stands on, to be left as it is by a coast
+/// shaped beside it: within `reach` of the line through `curve` (world X,
+/// Z), but not past its ends.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Kept {
+    pub curve: Vec<Vec2>,
+    pub reach: f32,
+}
+
+/// How far past a [`Kept`] stretch's reach a coast shaped beside it
+/// eases from the ground as it was to its own, in units.
+pub const KEPT_EASE: f32 = 6.0;
+
+/// How far `at` is from the line through `curve`, or `None` when its
+/// nearest point is one of the line's ends with `at` past it (beside
+/// another line that only meets this one's end).
+pub fn distance_beside(curve: &[Vec2], at: Vec2) -> Option<f32> {
+    let n = curve.len();
+    let mut best: Option<(f32, usize, f32)> = None;
+    for (i, pair) in curve.windows(2).enumerate() {
+        let (a, b) = (pair[0], pair[1]);
+        let span = b - a;
+        let t = if span.length_squared() > 1e-12 {
+            (at - a).dot(span) / span.length_squared()
+        } else {
+            0.0
+        };
+        let distance = (a + span * t.clamp(0.0, 1.0)).distance(at);
+        if best.is_none_or(|(d, _, _)| distance < d) {
+            best = Some((distance, i, t));
+        }
+    }
+    let (distance, segment, t) = best?;
+    let past = (segment == 0 && t < 0.0) || (segment + 2 == n && t > 1.0);
+    (!past).then_some(distance)
+}
+
+/// Leaves the land of each of `kept` as it is in `planned`, easing back
+/// to the plan over [`KEPT_EASE`] past its reach: a coast shaped beside
+/// the end of an earlier cliff dug the land from under that cliff's
+/// blocks, which stood over it like a wall.
+pub fn keep(planned: &mut CoastPlan, data: &TerrainData, placement: &Placement, kept: &[Kept]) {
+    if kept.is_empty() {
+        return;
+    }
+    let (size_x, _) = data.size();
+    let heights = data.heights();
+    // How much of the old ground stays at a sample: 1 within a kept
+    // stretch, easing to 0 past it.
+    let share = |index: usize| {
+        let grid = Vec2::new((index % size_x) as f32, (index / size_x) as f32);
+        let at = placement.to_world_xz(data, grid);
+        kept.iter()
+            .filter_map(|k| distance_beside(&k.curve, at).map(|d| (d - k.reach) / KEPT_EASE))
+            .map(|past| 1.0 - smoothstep(past.clamp(0.0, 1.0)))
+            .fold(0.0f32, f32::max)
+    };
+    planned.ground.changes.retain_mut(|(index, height)| {
+        let old = heights[*index];
+        let share = share(*index);
+        *height += (old - *height) * share;
+        share < 1.0
+    });
+    planned.paint.retain(|&(index, _)| share(index) < 0.5);
+}
+
 /// Shapes `coast` into `data` and returns what it did.
 pub fn apply(data: &mut TerrainData, placement: &Placement, coast: &Coast) -> CoastPlan {
     let planned = plan(data, placement, coast);

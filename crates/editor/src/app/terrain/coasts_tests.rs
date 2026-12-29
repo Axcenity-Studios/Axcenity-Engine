@@ -305,3 +305,62 @@ fn a_cliff_builds_its_face_from_blocks_in_the_same_step_and_again_replaces_them(
     assert!(rock_models(&app).is_empty());
     std::fs::remove_dir_all(folder).unwrap();
 }
+
+/// Clicks along the water's edge (x = 0) at each of `zs`, then a second
+/// click on the last.
+fn click_at(app: &mut EditorApp, terrain: InstanceId, zs: &[f32]) {
+    for &z in zs {
+        let point = ground_point(app, terrain, 0.0, z);
+        app.terrain_pointer(pointer(point, true));
+        app.terrain_pointer(pointer(point, false));
+    }
+    let end = ground_point(app, terrain, 0.0, *zs.last().unwrap());
+    app.terrain_pointer(pointer(end, false));
+}
+
+#[test]
+fn a_coast_shaped_beside_an_earlier_cliff_leaves_the_land_its_blocks_stand_on() {
+    let (mut app, terrain, folder) = app_with_shore("cliff-beside", true);
+    app.terrain.coast.shore = axcenity_terrain::coast::Shore::Cliff;
+    app.terrain.coast.height = 16.0;
+    click_at(&mut app, terrain, &[-90.0, -50.0, -10.0]);
+    app.finish_coast(terrain);
+    assert_eq!(app.history.undo_label(), Some("Shape Cliff"));
+    // Its line and reach kept on its blocks' model.
+    let kept = app.kept_cliffs(&[Vec2::new(1e4, 0.0), Vec2::new(1e4, 1.0)], 1.0);
+    assert_eq!(kept.len(), 1);
+    assert!(kept[0].curve.len() >= 2 && kept[0].reach > 10.0, "{kept:?}");
+    let placement = Placement::of(app.world.get(terrain).unwrap()).unwrap();
+    let first = app.world.terrain(terrain).unwrap().clone();
+    // Another cliff on from its end, turning out round a headland.
+    click_at(&mut app, terrain, &[-14.0, 20.0, 60.0]);
+    app.finish_coast(terrain);
+    assert_eq!(app.history.undo_label(), Some("Shape Cliff"));
+    let data = app.world.terrain(terrain).unwrap();
+    let (size_x, size_z) = data.size();
+    let mut inside = 0;
+    for z in 0..size_z {
+        for x in 0..size_x {
+            let at = placement.to_world_xz(data, Vec2::new(x as f32, z as f32));
+            let near = axcenity_terrain::coast::distance_beside(&kept[0].curve, at)
+                .is_some_and(|d| d <= kept[0].reach);
+            if near {
+                inside += 1;
+                let i = z * size_x + x;
+                assert_eq!(data.heights()[i], first.heights()[i], "{at}");
+            }
+        }
+    }
+    assert!(inside > 100);
+    // Both cliffs' blocks stand.
+    let models = app
+        .world
+        .get(app.world.workspace())
+        .unwrap()
+        .children()
+        .iter()
+        .filter(|&&id| app.world.get(id).unwrap().name() == super::coast_rocks::CLIFF_ROCKS)
+        .count();
+    assert_eq!(models, 2);
+    std::fs::remove_dir_all(folder).unwrap();
+}

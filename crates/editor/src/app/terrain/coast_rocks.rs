@@ -8,7 +8,7 @@ use std::path::Path;
 
 use axcenity_mesh_edit::MaterialMaps;
 use axcenity_procedural::cliff_face::{self, FaceModel};
-use axcenity_terrain::coast::{Coast, CoastPlan};
+use axcenity_terrain::coast::{Coast, CoastPlan, Kept, distance_beside};
 use axcenity_terrain::coast_rocks::{self, STONES};
 
 use super::*;
@@ -16,6 +16,11 @@ use crate::app::debris::DEBRIS_FOLDER;
 
 /// The Model a cliff's rocks stand in.
 pub(in crate::app) const CLIFF_ROCKS: &str = "Cliff Rocks";
+/// A [`CLIFF_ROCKS`] model's attributes: the line of the cliff it stands
+/// on (world X and Z, `x z` pairs between `;`) and how far either side of
+/// it its land reaches, so a coast shaped beside it leaves that land be.
+const LINE_ATTRIBUTE: &str = "CliffLine";
+const REACH_ATTRIBUTE: &str = "CliffReach";
 
 /// The stone's maps, written beside the models: the terrain's rock
 /// photograph (`assets/terrain/textures/rock_*`), so the blocks are the
@@ -117,30 +122,6 @@ fn write_face_model(folder: &Path, model: &FaceModel) -> Result<String, String> 
     Ok(format!("{DEBRIS_FOLDER}/{file}"))
 }
 
-/// How far `at` is from the line through `curve`, or `None` when its
-/// nearest point is one of the line's ends with `at` past it (beside
-/// another cliff that only meets this one's end).
-fn distance_to(curve: &[Vec2], at: Vec2) -> Option<f32> {
-    let n = curve.len();
-    let mut best: Option<(f32, usize, f32)> = None;
-    for (i, pair) in curve.windows(2).enumerate() {
-        let (a, b) = (pair[0], pair[1]);
-        let span = b - a;
-        let t = if span.length_squared() > 1e-12 {
-            (at - a).dot(span) / span.length_squared()
-        } else {
-            0.0
-        };
-        let distance = (a + span * t.clamp(0.0, 1.0)).distance(at);
-        if best.is_none_or(|(d, _, _)| distance < d) {
-            best = Some((distance, i, t));
-        }
-    }
-    let (distance, segment, t) = best?;
-    let past = (segment == 0 && t < 0.0) || (segment + 2 == n && t > 1.0);
-    (!past).then_some(distance)
-}
-
 impl EditorApp {
     /// Builds the face of the cliff `made` just shaped as `planned` into
     /// `terrain` from rock blocks, in a new [`CLIFF_ROCKS`] model, and lays
@@ -167,8 +148,7 @@ impl EditorApp {
             return 0;
         };
         let rocks = coast_rocks::cliff_rocks(data, &placement, made, planned);
-        let (inland, out) = made.band();
-        self.take_cliff_rocks_along(&planned.curve, inland.max(out) + 2.0);
+        self.take_cliff_rocks_along(&planned.curve, land_reach(made));
         if rocks.is_empty() {
             return 0;
         }
@@ -197,6 +177,20 @@ impl EditorApp {
         };
         let _ = self.world.set_name(holder, CLIFF_ROCKS);
         let _ = self.world.set_parent(holder, Some(workspace));
+        let line = planned
+            .curve
+            .iter()
+            .map(|p| format!("{} {}", p.x, p.y))
+            .collect::<Vec<_>>()
+            .join(";");
+        let _ = self
+            .world
+            .set_attribute(holder, LINE_ATTRIBUTE, Some(Value::String(line)));
+        let _ = self.world.set_attribute(
+            holder,
+            REACH_ATTRIBUTE,
+            Some(Value::Number(f64::from(land_reach(made)))),
+        );
         for (mesh_id, model) in &models {
             let Ok(part) = self.world.create(ClassName::MeshPart) else {
                 continue;
@@ -246,6 +240,49 @@ impl EditorApp {
         rocks.len()
     }
 
+    /// The land of each earlier cliff with blocks that a coast along
+    /// `curve` reaching `reach` either side of it would leave standing:
+    /// a coast shaped beside one leaves it be ([`coast::keep`]).
+    pub(super) fn kept_cliffs(&self, curve: &[Vec2], reach: f32) -> Vec<Kept> {
+        let workspace = self.world.workspace();
+        let Some(children) = self.world.get(workspace).map(|w| w.children().to_vec()) else {
+            return Vec::new();
+        };
+        children
+            .into_iter()
+            .filter_map(|id| {
+                let model = self.world.get(id).filter(|m| m.name() == CLIFF_ROCKS)?;
+                let Some(Value::String(line)) = model.attribute(LINE_ATTRIBUTE) else {
+                    return None;
+                };
+                let reach_kept = model
+                    .attribute(REACH_ATTRIBUTE)
+                    .and_then(Value::as_number)?;
+                // Its own cliff shaped again (or another along it) takes
+                // its blocks' place.
+                let replaced = model.children().iter().any(|&piece| {
+                    self.world
+                        .get(piece)
+                        .and_then(|p| p.property("Position"))
+                        .and_then(Value::as_vector3)
+                        .and_then(|at| distance_beside(curve, Vec2::new(at.x, at.z)))
+                        .is_some_and(|d| d <= reach)
+                });
+                let curve: Vec<Vec2> = line
+                    .split(';')
+                    .filter_map(|pair| {
+                        let mut xz = pair.split(' ').map(|v| v.parse::<f32>().ok());
+                        Some(Vec2::new(xz.next()??, xz.next()??))
+                    })
+                    .collect();
+                (!replaced && curve.len() >= 2).then_some(Kept {
+                    curve,
+                    reach: reach_kept as f32,
+                })
+            })
+            .collect()
+    }
+
     /// Takes away the pieces of every [`CLIFF_ROCKS`] model in the
     /// Workspace standing within `reach` of the line through `curve`, and
     /// any such model left empty.
@@ -271,7 +308,7 @@ impl EditorApp {
                     .get(*piece)
                     .and_then(|p| p.property("Position"))
                     .and_then(Value::as_vector3)
-                    .and_then(|at| distance_to(curve, Vec2::new(at.x, at.z)))
+                    .and_then(|at| distance_beside(curve, Vec2::new(at.x, at.z)))
                     .is_some_and(|distance| distance <= reach);
                 if near {
                     let _ = self.world.destroy(*piece);
@@ -286,4 +323,11 @@ impl EditorApp {
             }
         }
     }
+}
+
+/// How far either side of a cliff's line its blocks and the land they
+/// stand on reach.
+pub(super) fn land_reach(made: &Coast) -> f32 {
+    let (inland, out) = made.band();
+    inland.max(out) + 2.0
 }

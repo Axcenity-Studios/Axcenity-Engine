@@ -226,6 +226,51 @@ fn a_cliff_dug_into_the_sea_leaves_high_land_past_its_ends() {
 }
 
 #[test]
+fn a_coast_shaped_beside_an_earlier_cliff_leaves_its_land_and_eases_to_it() {
+    let (mut data, placement) = shore_ground();
+    // An earlier cliff along z = 40 to 120 (its blocks' land 20 either
+    // side of it); this one runs to z = 60, so they overlap.
+    let kept = Kept {
+        curve: vec![Vec2::new(-4.0, 40.0), Vec2::new(-4.0, 120.0)],
+        reach: 20.0,
+    };
+    let mut coast = Coast::new(line(), Shore::Cliff, WATER);
+    coast.height = 10.0;
+    let mut planned = plan(&data, &placement, &coast);
+    let original = data.clone();
+    let changes = |planned: &CoastPlan, z: f32| {
+        planned
+            .ground
+            .changes
+            .iter()
+            .filter(|&&(i, _)| ((i / 257) as f32 - 128.0 - z).abs() < 0.5)
+            // (Within the earlier cliff's reach, if along it.)
+            .filter(|&&(i, _)| z < 40.0 || ((i % 257) as f32 - 128.0 + 4.0).abs() <= 20.0)
+            .count()
+    };
+    // (It would change the earlier cliff's land.)
+    assert!(changes(&planned, 50.0) > 0);
+    let near_far = |planned: &CoastPlan| changes(planned, -20.0);
+    let before = near_far(&planned);
+    keep(&mut planned, &data, &placement, &[kept]);
+    write(&mut data, &planned);
+    assert_eq!(changes(&planned, 50.0), 0);
+    for z in [45.0, 50.0, 55.0] {
+        for x in [-20.0, -10.0, 0.0, 10.0] {
+            assert_eq!(
+                ground(&data, &placement, x, z),
+                ground(&original, &placement, x, z),
+                "{x}, {z}"
+            );
+        }
+    }
+    // Away from it, shaped as planned: past the earlier cliff's end
+    // (z < 40) it eases in over KEPT_EASE.
+    assert_eq!(near_far(&planned), before);
+    assert!(ground(&data, &placement, -10.0, 0.0) != ground(&original, &placement, -10.0, 0.0));
+}
+
+#[test]
 fn a_quay_is_level_over_the_water_and_deep_at_its_face() {
     let (mut data, placement) = shore_ground();
     let coast = Coast::new(line(), Shore::Quay, WATER);
