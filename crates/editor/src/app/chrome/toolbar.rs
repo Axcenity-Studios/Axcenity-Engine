@@ -509,8 +509,8 @@ impl EditorApp {
                     tr("Press Stop to edit.")
                 } else {
                     tr(
-                        "Select a character in the Explorer or the viewport first. The start \
-                        screen's Characters page makes new ones.",
+                        "Select a character in the Explorer or the viewport first, or add one \
+                         with Character on the left.",
                     )
                 })
                 .clicked()
