@@ -764,8 +764,11 @@ const WATER_GROUND_SCALE: f32 = 4.0;
 // drawn, so it's inside the facets wherever they bulge (a cell's chord is
 // a few hundredths off the curve through its corners).
 const SHORE_MARGIN: f32 = 0.05;
-// How far across the ground (units) the shore's surf reaches at most.
-const SURF_ACROSS: f32 = 2.5;
+// How far across the ground (units) the shore's surf reaches at most: a
+// sea beach (1 in 12 or steeper under the water) keeps its whole `foam`
+// (at 2.5 its swash line thinned to nothing, the coast check, 2026-12-29),
+// while over a nearly flat plain it's a band this wide, not tens of units.
+const SURF_ACROSS: f32 = 12.0;
 const WATER_GROUND_UNKNOWN: f32 = 254.5 / 255.0;
 
 // How deep the water is over world `xz` by the item's ground map
