@@ -44,17 +44,25 @@ pub(in crate::app) fn kind_of(piece: &str) -> Option<Kind> {
 
 /// `kind`'s usual longest side, as a tile's badge shows it: to a tenth of
 /// the length unit shown (a pebble's `0.1 m`, a boulder's `1.8 m`), since
-/// each picture is framed to fit and so shows no size.
+/// each picture is framed to fit and so shows no size. With lengths shown
+/// in the world's own units, in metres: a bare `5` says nothing of size.
 pub(in crate::app) fn size_label(kind: Kind) -> String {
-    use axcenity_editor_kit::lengths;
-    let per = lengths::shown().in_units();
-    let tenths = if lengths::shown() == axcenity_core::units::LengthUnit::Millimetres {
+    use axcenity_core::units::{LengthUnit, format_length};
+    let unit = match axcenity_editor_kit::lengths::shown() {
+        LengthUnit::Units => LengthUnit::Metres,
+        unit => unit,
+    };
+    let per = unit.in_units();
+    let tenths = if unit == LengthUnit::Millimetres {
         1.0
     } else {
         10.0
     };
     let units = f64::from(kind.default_size());
-    lengths::text(((units / per * tenths).round() / tenths).max(1.0 / tenths) * per)
+    format_length(
+        ((units / per * tenths).round() / tenths).max(1.0 / tenths) * per,
+        unit,
+    )
 }
 
 /// `kind`'s ghost model for `environment`: its first variant, made at low

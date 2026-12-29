@@ -1009,4 +1009,10 @@ fn a_rocks_and_wood_badge_gives_each_kinds_size() {
     assert_eq!(size(Kind::Boulder), "1.8 m");
     assert_eq!(size(Kind::Rock), "0.7 m");
     assert_eq!(size(Kind::Pebble), "0.1 m");
+    // Shown in the world's units, a badge still says how big, in metres.
+    let in_units =
+        axcenity_editor_kit::lengths::showing(axcenity_core::units::LengthUnit::Units, || {
+            super::super::place_debris::size_label(Kind::Boulder)
+        });
+    assert_eq!(in_units, "1.8 m");
 }
