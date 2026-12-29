@@ -136,6 +136,16 @@ impl EditorApp {
     /// In step 1, under its instructions: when two of the line's stations
     /// won't fit the biggest land, how big it is, what they need, and
     /// buttons to take shorter trains or make the land bigger.
+    /// Whether two of the panel's line's stations won't fit the biggest
+    /// land: what [`Self::land_note`] speaks of.
+    pub(in crate::app) fn land_too_small(&self) -> bool {
+        let (Some(settings), Some(land)) = (self.edited_line_settings(), biggest_land(&self.world))
+        else {
+            return false;
+        };
+        land.room() < two_stations_need(platform_for(settings.cars))
+    }
+
     pub(in crate::app) fn land_note(&mut self, ui: &mut egui::Ui, playing: bool) {
         let Some(settings) = self.edited_line_settings() else {
             return;
@@ -149,10 +159,9 @@ impl EditorApp {
         }
         let short = two_stations_need(platform_for(SHORT_TRAIN));
         let mut words = tr_args(
-            "This land is {x} m by {z} m. Two stations for {cars}-car trains need about {need} m of straight track.",
+            "This land is {long} m long. Two stations for {cars}-car trains need about {need} m of straight track.",
             &[
-                ("x", &land.size[0].round()),
-                ("z", &land.size[1].round()),
+                ("long", &land.size[0].max(land.size[1]).round()),
                 ("cars", &settings.cars),
                 ("need", &need.round()),
             ],

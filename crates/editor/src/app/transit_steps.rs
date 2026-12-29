@@ -424,6 +424,7 @@ impl EditorApp {
         } else {
             tr("Draw the track")
         };
+        let land_note = !bus && (railways == 0 || drawing) && self.land_too_small();
         card(ui, 1, title, state, &summary, |ui| {
             if bus && railways > 0 && !drawing {
                 ui.label(tr(
@@ -434,20 +435,16 @@ impl EditorApp {
                 ui.label(tr(
                     "Click on the ground where it starts, then at each bend. Double-click or press Enter to finish.",
                 ));
+            }
+            // The land note takes the height keys' place, so its buttons
+            // stay in view in the Properties frame.
+            if state == Card::Now && !land_note {
                 ui.label(
                     egui::RichText::new(tr(
                         "Page Up and Page Down raise or lower the next point (with Shift, five steps). A click on another track's end joins it.",
                     ))
                     .weak(),
                 );
-            }
-            // Whether two stations fit the land, and a curve too tight
-            // for the line's speed (`transit_land.rs`).
-            if !bus && (railways == 0 || drawing) {
-                self.land_note(ui, playing);
-                if drawing {
-                    self.curve_note(ui, playing);
-                }
             }
             ui.add_enabled_ui(!playing, |ui| {
                 let text = if drawing {
@@ -476,6 +473,15 @@ impl EditorApp {
                     draw = true;
                 }
             });
+            // Under the button, so it stays in view: whether two stations
+            // fit the land, and a curve too tight for the line's speed
+            // (`transit_land.rs`).
+            if land_note {
+                self.land_note(ui, playing);
+            }
+            if !bus && drawing {
+                self.curve_note(ui, playing);
+            }
         });
         if draw {
             if drawing {
