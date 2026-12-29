@@ -855,7 +855,7 @@ impl AssetBrowser {
             device: state.device.clone(),
             queue: state.queue.clone(),
         });
-        let path = look::street_piece_path(piece);
+        let path = look::piece_path(piece);
         self.pictures
             .get(ctx, gpu.as_ref(), Path::new(""), &path, AssetKind::Prop)
     }
@@ -864,7 +864,7 @@ impl AssetBrowser {
     /// be drawn.
     pub fn piece_picture_failed(&self, piece: &str) -> Option<&str> {
         self.pictures
-            .failed(Path::new(""), &look::street_piece_path(piece))
+            .failed(Path::new(""), &look::piece_path(piece))
     }
 
     /// Takes in the pictures drawn since the last frame (for a panel other
@@ -882,7 +882,7 @@ impl AssetBrowser {
         };
         let shown = look::Shown {
             root: PathBuf::new(),
-            path: look::street_piece_path(piece),
+            path: look::piece_path(piece),
             kind: AssetKind::Prop,
             name: name.to_owned(),
         };

@@ -362,6 +362,11 @@ const ON_BARE_WALL: f32 = 0.04;
 /// The built-in brick colour, for brick heads on a wall that isn't brick.
 const BRICK_RED: Color3 = Color3::new(0.56, 0.3, 0.24);
 
+/// Whether the wall at `index` is brick or stone outside.
+pub(crate) fn masonry(plan: &Plan, index: usize) -> bool {
+    outside(plan, index).kind != Kind::Other
+}
+
 fn outside(plan: &Plan, index: usize) -> Outside {
     let wall = &plan.walls[index];
     let finish = wall_sides::outside_finish(plan, index).map(|side| side.finish);

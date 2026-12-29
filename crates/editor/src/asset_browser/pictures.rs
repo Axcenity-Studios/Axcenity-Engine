@@ -278,7 +278,39 @@ fn cache_file(cache: &Path, (root, path): &Key) -> Option<PathBuf> {
         // A street kit piece: what it's made of, so a piece made
         // differently in a newer engine is drawn again.
         let fixture = axcenity_procedural::street_kit::make(piece)?;
-        format!("street piece, framed\n{piece}\n{}", piece_summary(&fixture))
+        // The cobra-head on its plate is framed at its foot.
+        let foot = if piece == "StreetLightCobraHeadPlate" {
+            ", at its foot"
+        } else {
+            ""
+        };
+        format!(
+            "street piece, from the front{foot}\n{piece}\n{}",
+            piece_summary(&fixture)
+        )
+    } else if let Some(name) = path.strip_prefix(look::VEHICLE) {
+        // A built-in vehicle: its model files, so one made differently in
+        // a newer engine is drawn again.
+        let vehicle = axcenity_procedural::vehicles::make(name)?;
+        use std::hash::{Hash, Hasher};
+        let mut hasher = std::collections::hash_map::DefaultHasher::new();
+        for file in axcenity_procedural::vehicles::place::plain_files(&vehicle) {
+            file.hash(&mut hasher);
+        }
+        format!("vehicle, from the front\n{name}\n{:x}", hasher.finish())
+    } else if let Some(name) = path.strip_prefix(look::DEBRIS) {
+        // A Rocks and wood kind: its recipe, as the picture makes it.
+        let kind = axcenity_procedural::debris::Kind::ALL
+            .into_iter()
+            .find(|kind| kind.name() == name)?;
+        let recipe = axcenity_procedural::debris::DebrisRecipe::new(
+            kind,
+            axcenity_procedural::debris::Environment::Forest,
+        );
+        format!(
+            "debris, with its maps, bright\n{name}\n{}",
+            recipe.to_json()
+        )
     } else if root.as_os_str().is_empty() {
         // A built-in prop: its parts are the picture.
         let prop = PROPS.iter().find(|prop| prop.name == path)?;
@@ -506,10 +538,13 @@ impl Painter {
         }
         viewer.set_floor(false);
         viewer.set_sky(false);
-        if let Some((low, high)) = subject.picture_box() {
+        if let Some(view) = subject.picture_view() {
             // Framed on the part that tells it apart, so not moved in on
             // what's drawn (that starts again from the whole box).
-            viewer.frame_box(low, high);
+            match view.turn {
+                Some((yaw, pitch)) => viewer.frame_box_from(view.low, view.high, yaw, pitch),
+                None => viewer.frame_box(view.low, view.high),
+            }
             return Ok((self.draw(&viewer.draw_list(assets))?, None));
         }
         // A prefab's models: read now, so the picture has them (a frame
