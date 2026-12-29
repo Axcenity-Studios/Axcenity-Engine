@@ -391,6 +391,8 @@ pub enum SplineAction {
     Move { point: InstanceId, to: Vec3 },
     /// An Alt-drag from `after` was let go at `at`: add a point there.
     Add { after: InstanceId, at: Vec3 },
+    /// A road's point is lifted by its height handle to about `y`.
+    Lift { point: InstanceId, y: f32 },
     /// A drag of `point` was let go after it moved.
     Moved(InstanceId),
     /// The stretch of the Spline being edited from `start` to the next
@@ -413,6 +415,10 @@ struct SplineDrag {
     add: bool,
     /// Where the surface under the mouse is, once it has moved.
     at: Option<Vec3>,
+    /// Held by its height handle: where the point stood as it went down,
+    /// and how far it is under the height the mouse points at on the
+    /// upright line through it.
+    lift: Option<(Vec3, f32)>,
 }
 
 /// A point clicked on a part's surface, for the Constraint tool.
@@ -1154,6 +1160,9 @@ pub struct Viewport {
     pub guide_tool: guide_tool::GuideToolInput,
     /// The Draw Road tool: the road being drawn.
     pub road_tool: road::RoadToolInput,
+    /// The up and down handle on the selected road point, set by the app
+    /// each frame (`app/road_ground.rs`).
+    pub lift_handle: Option<road::LiftHandle>,
     /// The outline of the junction picked (`app/intersections.rs`), drawn
     /// in the selection's blue.
     pub junction_outline: Vec<Vec3>,
@@ -1172,6 +1181,11 @@ pub struct Viewport {
     /// tool) took the left button when it went down, so dragging on from
     /// there isn't a box.
     box_press_taken: bool,
+    /// The left button went down over the view (a press egui reported) and
+    /// nothing has ended it since, as [`Self::left_press`] for grabbing:
+    /// only such a press starts a plain box, never a left button egui
+    /// thinks is still down because its let-go was lost.
+    box_left_press: bool,
     /// The Scene View bar's Box Select: with the Select tool, any plain
     /// drag draws a box, even one that starts on a part.
     pub box_mode: bool,
@@ -1345,6 +1359,7 @@ impl Viewport {
             face_tool: face_tool::FaceToolInput::default(),
             guide_tool: guide_tool::GuideToolInput::default(),
             road_tool: road::RoadToolInput::default(),
+            lift_handle: None,
             junction_outline: Vec::new(),
             lane_lines: lane_lines::LaneState::default(),
             utility_line: utility_line::UtilityLineInput::default(),
@@ -1352,6 +1367,7 @@ impl Viewport {
             box_drag: None,
             box_preview: None,
             box_press_taken: false,
+            box_left_press: false,
             box_mode: false,
             box_filter: box_filter::BoxFilter::default(),
             // What's dragged into water while editing isn't a dive (AP1e).
@@ -2721,6 +2737,9 @@ impl Viewport {
             );
             if let Some(reshaping) = &self.road_reshaping {
                 road::paint_reshaping(&ui.painter_at(rect), &screen, reshaping);
+            }
+            if let Some(handle) = &self.lift_handle {
+                road::paint_lift_handle(&ui.painter_at(rect), &screen, handle);
             }
             if lane_lines.is_some() {
                 self.lane_lines.paint(&ui.painter_at(rect));

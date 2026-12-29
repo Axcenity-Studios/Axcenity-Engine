@@ -92,6 +92,9 @@ impl EditorApp {
             SplineAction::Segment { start, add } => self.pick_segment(start, add),
             SplineAction::Straighten(straight) => self.straighten_segments(straight),
             SplineAction::Break => self.break_segments(),
+            SplineAction::Lift { point, y } => {
+                self.lift_road_point(point, y);
+            }
             SplineAction::Moved(point) => {
                 self.end_road_drag(point);
                 if let Some(spline) = crate::splines::spline_of(&self.world, point)

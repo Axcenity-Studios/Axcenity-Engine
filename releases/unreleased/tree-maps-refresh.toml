@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "editor"
+title = "Trees: older projects get the new bark and leaf pictures"
+details = "A project made with an older editor kept the bark and leaf pictures it was given, so its birches stayed grey after the birch bark was redone. Now, whenever a tree is grown or regrown in a project (opened in Tree Studio, Reset, Save), a built-in picture there that nobody has changed is replaced by the current one. A picture you replaced or painted is kept."
+features = ["renderer.foliage"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

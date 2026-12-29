@@ -1128,6 +1128,7 @@ impl EditorApp {
     pub(super) fn road_action(&mut self, action: RoadAction) {
         match action {
             RoadAction::Raise(steps) => self.road_draw.raise_by(steps),
+            RoadAction::RaiseTo(units) => self.road_draw.raise_to(units),
             RoadAction::Stop => {
                 self.road_tool = None;
                 self.laying_road = None;

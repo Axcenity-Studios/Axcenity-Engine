@@ -1,9 +1,0 @@
-category = "feature"
-subsystem = "physics"
-title = "Things break on their own: under weight, at weak spots, from blasts and bullets"
-details = "A Fracture's new LoadStrength makes its part break under what it carries: its own weight, crates resting on it, the wheels of a car and characters standing on it. A plank snaps under a heavy crate, a bridge under a truck, and what is left over a hole in a wall falls. Put Attachments in a Fracture to mark weak spots where it gives first, and raise Variation so no two break the same way. world:Blast(position, radius, force) breaks and throws what is around a point and pushes loose things away, and on the server a FirearmService:Cast bullet chips or shatters the breakable part it hits. The destruction sample shows a plank snapping and a bomb blowing a hole in a wall. Games on this version can't play with older ones (network protocol 44)."
-features = ["physics.destruction"]
-prs = [920]
-stability = "experimental"
-public = true
-evidence = "verified"
