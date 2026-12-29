@@ -66,6 +66,8 @@ pub fn smooth_back(
     let erase = Operation::Erase { locked };
     let (size_x, _) = data.size();
     let mut set = Vec::new();
+    // Grass its wheel tracks mowed grows back to its full height.
+    let mut unmow = Vec::new();
     for z in rect.z0..rect.z1 {
         for x in rect.x0..rect.x1 {
             let at = placement.to_world_xz(data, Vec2::new(x as f32, z as f32));
@@ -76,6 +78,9 @@ pub fn smooth_back(
                 continue;
             }
             let index = z * size_x + x;
+            if path.has_wheel_tracks() && data.mown().get(index).is_some_and(|&mown| mown > 0) {
+                unmow.push(index);
+            }
             let was = (data.heights()[index], data.paint()[index]);
             let mut height = was.0;
             if path.flatten
@@ -108,7 +113,13 @@ pub fn smooth_back(
         }
         data.clamp_heights_in(rect);
     }
-    set.len()
+    if !unmow.is_empty() {
+        let mown = data.mown_mut_in(rect);
+        for &index in &unmow {
+            mown[index] = 0;
+        }
+    }
+    set.len().max(unmow.len())
 }
 
 /// Whether `path`'s Apply along `line` sets the ground at world `at`

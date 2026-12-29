@@ -542,9 +542,9 @@ fn baking_saves_the_models_trim_sheet_trims_are_drawn_with() {
             _ => None,
         })
         .collect();
-    // The door's frame, drawn with the sheet, and its casing swept on
-    // each face.
-    assert_eq!(meshes.len(), 5, "{meshes:?}");
+    // The door's frame, drawn with the sheet, its casing swept on each
+    // face, and (an outside door) its deadbolt's rose on each face.
+    assert_eq!(meshes.len(), 7, "{meshes:?}");
     for (i, mesh) in meshes.iter().enumerate() {
         assert!(mesh.ends_with(&format!("#Piece{}", i + 1)), "{mesh}");
         let file = mesh.split('#').next().unwrap();

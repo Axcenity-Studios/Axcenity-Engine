@@ -325,6 +325,54 @@ fn a_chimney_on_a_level_above_keeps_clear_of_a_window_on_the_level_below() {
 }
 
 #[test]
+fn a_stacks_flashing_and_cricket_are_galvanized_sheet_metal_laid_on_each_face() {
+    // The coordinator's look at the step flashing: a flat grey read as
+    // plastic. They're drawn in the roadside steel's galvanized file now,
+    // its texture laid on each face from where it is.
+    let mut world = World::new();
+    let plan = house(&mut world);
+    // Wide across the slope, so it has a cricket behind it.
+    chimney(
+        &mut world,
+        plan,
+        (15.0, 5.0),
+        &[("Width", Value::Number(4.0))],
+    );
+    let (blocks, ..) = made(&world, plan);
+    for name in ["ChimneyFlashing", "ChimneyCricket"] {
+        let block = blocks.iter().find(|b| b.name == name).unwrap();
+        let Look::Swept(swept) = &block.look else {
+            panic!("{name} is one model");
+        };
+        assert_eq!(
+            swept.variant.as_deref(),
+            Some(crate::road_props::GALVANIZED_MATERIAL),
+            "{name}"
+        );
+        // Its texture is laid in units: a corner's U and V are where it
+        // is along its face, one copy every TILE_SIZE.
+        let body = &swept.body;
+        for ((p, n), uv) in body.positions.iter().zip(&body.normals).zip(&body.uvs) {
+            let (p, n) = (block.center + glam::Vec3::from(*p), glam::Vec3::from(*n));
+            let u = glam::Vec3::Y
+                .cross(n)
+                .try_normalize()
+                .unwrap_or(glam::Vec3::X);
+            assert!(
+                (uv[0] * crate::building::TILE_SIZE - p.dot(u)).abs() < 1e-3,
+                "{name}"
+            );
+        }
+        let spread = body
+            .uvs
+            .iter()
+            .map(|uv| uv[0])
+            .fold((f32::MAX, f32::MIN), |(lo, hi), u| (lo.min(u), hi.max(u)));
+        assert!(spread.1 - spread.0 > 0.1, "{name}: {spread:?}");
+    }
+}
+
+#[test]
 fn a_wide_stack_gets_a_cricket_on_its_high_side_and_a_narrow_one_doesnt() {
     let mut world = World::new();
     let plan = house(&mut world);
@@ -487,4 +535,66 @@ fn up_a_slope_a_stack_has_step_flashing_under_counter_flashing_stepped_on_the_be
         }
     }
     assert!(tops.len() >= 3, "steps on the joints: {tops:?}");
+}
+
+#[test]
+fn a_slope_cut_round_a_stack_tips_its_shingles_bumps_the_way_its_courses_run() {
+    // Paul's close-up showed a straight break in the shingles beside a
+    // stack: the slabs mitred where slopes meet are models of their own,
+    // and their corners took no direction for the covering's normal map,
+    // so where its U runs against +X they lit their courses' edges the
+    // other way round from the wedges beside them.
+    let mut world = World::new();
+    let plan = house_of(&mut world, 16.0, 10.0);
+    let roof = world
+        .descendants(plan)
+        .into_iter()
+        .find(|&id| world.get(id).unwrap().class() == ClassName::PlanRoof)
+        .unwrap();
+    world
+        .set_property(
+            roof,
+            "Covering",
+            Value::EnumItem(EnumItem {
+                enum_name: "PlanRoofCovering".to_owned(),
+                item: "AsphaltShingles".to_owned(),
+            }),
+        )
+        .unwrap();
+    chimney(&mut world, plan, (5.0, 3.0), &[]);
+    let read = Plan::of(&world, plan).unwrap();
+    let layout = Layout::of(&read);
+    let roof = &read.roofs[0];
+    let blocks = crate::floor_plan::roof_blocks(&read, &layout.roof_outlines(&read, roof), roof);
+    let mut checked = 0;
+    for block in blocks.iter().filter(|block| block.name == "Roof") {
+        let Look::Swept(swept) = &block.look else {
+            continue;
+        };
+        assert!(swept.variant.is_some(), "a covering's slab draws its file");
+        let body = &swept.body;
+        // The way U grows along the eave (X) on this slab's top.
+        let top = body.normals.iter().map(|n| n[1]).fold(f32::MIN, f32::max);
+        let corners: Vec<usize> = (0..body.positions.len())
+            .filter(|&i| body.normals[i][1] > top - 1e-3)
+            .collect();
+        let (a, b) = corners
+            .iter()
+            .flat_map(|&i| corners.iter().map(move |&j| (i, j)))
+            .max_by(|&(i, j), &(k, l)| {
+                let span = |p: usize, q: usize| body.positions[q][0] - body.positions[p][0];
+                span(i, j).total_cmp(&span(k, l))
+            })
+            .unwrap();
+        let grows = (body.uvs[b][0] - body.uvs[a][0]).signum();
+        let model = crate::swept_model(swept, false).unwrap();
+        let primitive = &model.primitives[0];
+        assert_eq!(primitive.tangents.len(), primitive.positions.len());
+        for &i in &corners {
+            let tangent = primitive.tangents[i];
+            assert!(tangent[0] * grows > 0.99, "{tangent:?} against U {grows}");
+            checked += 1;
+        }
+    }
+    assert!(checked > 0);
 }
