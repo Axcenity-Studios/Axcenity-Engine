@@ -13,7 +13,7 @@ use std::time::Duration;
 
 use axcenity_locale::{tr, tr_args, tr_key};
 use axcenity_voice::install::Stage;
-use axcenity_voice::{Layout, Model, Status};
+use axcenity_voice::{Layout, Model, RunsOn, Status};
 
 use super::settings::{found, page_title, section};
 use super::*;
@@ -303,6 +303,15 @@ impl EditorApp {
                 &tr_args("Qwen3 runs on: {device}", &[("device", device)]),
             );
         }
+        let qwen = status.has(Model::Described) || status.has(Model::Preset);
+        if qwen
+            && status
+                .python_device
+                .as_deref()
+                .is_some_and(|device| device != "cpu")
+        {
+            runs_on_choice(ui, &layout, &mut self.voices.note);
+        }
         if let Some(build) = &status.zonos_build {
             let on = if build == "cpu" {
                 tr("the processor")
@@ -331,6 +340,53 @@ impl EditorApp {
             }
         }
     }
+}
+
+/// Where Qwen3 makes lines: sharing the graphics card with the screen (the
+/// default), the card at full speed, or the processor.
+fn runs_on_choice(ui: &mut egui::Ui, layout: &Layout, note: &mut Option<(String, bool)>) {
+    let palette = theme::palette(ui.ctx());
+    ui.add_space(space::S);
+    ui.label(tr("Qwen3 makes lines on"));
+    let current = layout.runs_on();
+    for runs in RunsOn::ALL {
+        let (label, about) = match runs {
+            RunsOn::CardShared => (
+                tr("The graphics card, shared with the screen"),
+                tr(
+                    "Pauses between steps so the screen keeps drawing smoothly. A line takes \
+                    about a third longer.",
+                ),
+            ),
+            RunsOn::CardFull => (
+                tr("The graphics card, full speed"),
+                tr(
+                    "The quickest. The screen can stutter or flicker while a line is made, \
+                    since the voice keeps the card busy.",
+                ),
+            ),
+            RunsOn::Processor => (
+                tr("The processor"),
+                tr(
+                    "Leaves the graphics card alone. A line takes about half a minute to a \
+                    minute.",
+                ),
+            ),
+        };
+        if ui.radio(current == runs, label).clicked()
+            && current != runs
+            && let Err(err) = layout.set_runs_on(runs)
+        {
+            *note = Some((err.to_string(), true));
+        }
+        ui.indent(("voices runs on", runs as u8), |ui| {
+            ui.add(
+                egui::Label::new(egui::RichText::new(about).small().color(palette.text_weak))
+                    .wrap(),
+            );
+        });
+    }
+    ui.add_space(space::S);
 }
 
 /// What an install stage is doing, for the page.
