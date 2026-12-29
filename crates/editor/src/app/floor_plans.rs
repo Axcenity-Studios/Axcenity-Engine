@@ -204,6 +204,7 @@ impl EditorApp {
             }
             action @ (PlanAction::AddOpening { .. }
             | PlanAction::AddFixture { .. }
+            | PlanAction::AddBay { .. }
             | PlanAction::AddStair { .. }
             | PlanAction::AddColumn { .. }
             | PlanAction::AddSkylight { .. }
@@ -602,6 +603,21 @@ impl EditorApp {
                             }),
                         ),
                     ],
+                )
+            }
+            PlanAction::AddBay { plan, wall, offset } => {
+                use axcenity_procedural::floor_plan::BayShape;
+                let kind = BayShape::ALL[self.viewport.plan.bay_kind.min(BayShape::ALL.len() - 1)];
+                let mut properties = vec![
+                    ("Wall", Value::Instance(Some(wall))),
+                    ("Offset", Value::Number(f64::from(tidy(offset)))),
+                ];
+                properties.extend(super::bay_windows::kind_properties(kind));
+                one(
+                    plan,
+                    ClassName::PlanBay,
+                    super::bay_windows::kind_label(kind),
+                    properties,
                 )
             }
             PlanAction::AddStair { plan, start, end } => one(

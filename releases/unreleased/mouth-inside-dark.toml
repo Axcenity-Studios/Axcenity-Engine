@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "animation"
+title = "No pink patch in the corner of a laughing mouth"
+details = "The photographed skins painted the whole inside of the mouth the pink of the lips, so in a wide smile the inner wall of the cheek showed in the mouth's corner as a flat orange-pink patch. The inside of the mouth now darkens the deeper it lies, and the corner shows a dark gap as in a photograph."
+features = ["gameplay.humanoid"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"
