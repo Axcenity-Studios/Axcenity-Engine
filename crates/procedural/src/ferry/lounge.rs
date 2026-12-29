@@ -11,6 +11,7 @@
 use axcenity_mesh_edit::profile::Body;
 use glam::DVec3;
 
+use super::looks::{self, Sign};
 use crate::fittings::{self, PLACE, SeatRow, Seats, Steel};
 use crate::street_kit::shapes;
 
@@ -56,6 +57,17 @@ pub(super) struct Lounge {
     pub steel: Body,
     pub handles: Body,
     pub chair_mats: Body,
+    /// Overhead: the ceiling panels' joints, the air vents (their grilles
+    /// and their slats), and the signs (each a cell of [`looks::signs`]
+    /// on a dark backing).
+    pub joints: Body,
+    pub vents: Body,
+    pub slats: Body,
+    pub signs: Body,
+    pub sign_backs: Body,
+    /// The kiosk corner: its machines' cases and their lit fronts.
+    pub kiosk: Body,
+    pub kiosk_fronts: Body,
     /// For the checks: every seat row made, the tables' boxes, the
     /// wheelchair spaces (low, high corners, metres) and the room's inside
     /// (x, z half sizes).
@@ -155,11 +167,11 @@ pub(super) fn lounge(floor: f64, lx: f64, lz: f64) -> Lounge {
             k += 1;
         }
     }
-    // A luggage rack against each end wall, on the half without the
-    // wheelchair space.
-    for end in [-1.0, 1.0] {
-        rack(&mut made, floor, end, ix);
-    }
+    // Against each end wall, on the half without the wheelchair space,
+    // a luggage rack at one end and the kiosk corner at the other.
+    rack(&mut made, floor, 1.0, ix);
+    kiosk(&mut made, floor, -1.0, ix);
+    overhead(&mut made, floor, ix, iz);
     // Rows across the middle, two blocks a side of the aisle, back to back
     // at the middle, facing each end.
     let row_wide = PLACE * ROW_PLACES as f64;
@@ -206,6 +218,7 @@ pub(super) fn lounge(floor: f64, lx: f64, lz: f64) -> Lounge {
 /// it stands by the window (`by_window`, held by the table or the wall).
 fn row(made: &mut Lounge, row: SeatRow, by_window: bool) {
     let seats = fittings::seats(&row);
+    frame(made, &row);
     shapes::add(&mut made.cushions, seats.cushions.clone());
     shapes::add(&mut made.shells, seats.shells.clone());
     if !by_window {
@@ -220,6 +233,174 @@ fn row(made: &mut Lounge, row: SeatRow, by_window: bool) {
         tops: seats.tops,
         ..Seats::default()
     });
+}
+
+/// A row's frame: how far in from each end of the row its legs stand,
+/// how far from its back each leg's foot runs on the floor (from, to),
+/// and how far from its back the leg rises into the seat's pan.
+const LEG_IN: f64 = 0.1;
+const FOOT: (f64, f64) = (0.04, 0.44);
+const LEG: f64 = 0.24;
+
+/// The steel frame a row of seats stands on, as a ferry's do where no
+/// wall holds them: at each end of the row a foot along the floor,
+/// flanged to it at both ends, a leg rising from it into the seat's pan,
+/// and a beam under the pan from leg to leg. The floor is left clear in
+/// front of the feet for the sitters' own.
+fn frame(made: &mut Lounge, row: &SeatRow) {
+    let (f, a) = (row.facing.normalize(), row.across());
+    let length = row.width * row.places as f64;
+    let r = fittings::POLE;
+    let pan = fittings::SEAT_HEIGHT - 0.1 - 0.015;
+    let mut beam = Vec::new();
+    for end in [-1.0, 1.0] {
+        let at = row.back + a * end * (length / 2.0 - LEG_IN);
+        let on_floor = |t: f64| at + f * t + DVec3::Y * r;
+        made.fitted.bar(&[on_floor(FOOT.0), on_floor(FOOT.1)], r);
+        for t in [FOOT.0, FOOT.1] {
+            made.fitted.flange(at + f * t, DVec3::Y, r);
+        }
+        let (foot, top) = (on_floor(LEG), at + f * LEG + DVec3::Y * pan);
+        made.fitted.bar(&[foot, top], r);
+        made.fitted.tee(foot, f, r);
+        made.fitted.socket(top, DVec3::Y, r);
+        beam.push(at + f * LEG + DVec3::Y * (pan - r - 0.004));
+    }
+    made.fitted.bar(&beam, r);
+    for &p in &beam {
+        made.fitted.tee(p, DVec3::Y, r);
+    }
+}
+
+/// The kiosk corner: how far its machines stand out from the end wall,
+/// how wide and tall each is, and where the first starts from the middle
+/// aisle.
+const MACHINE: (f64, f64, f64) = (0.75, 0.9, 1.85);
+const MACHINES_FROM: f64 = 1.0;
+
+/// The kiosk corner against the end wall at `end`, on the half away from
+/// that end's wheelchair space: a drinks machine and a snacks machine,
+/// each a dark case with a lit glass front, and its sign over them.
+fn kiosk(made: &mut Lounge, floor: f64, end: f64, ix: f64) {
+    let (deep, wide, tall) = MACHINE;
+    let (wall, face) = (end * ix, end * (ix - deep));
+    for k in 0..2 {
+        let z0 = -end * (MACHINES_FROM + k as f64 * (wide + 0.05));
+        let z1 = z0 - end * wide;
+        let low = DVec3::new(wall.min(face), floor, z0.min(z1));
+        let high = DVec3::new(wall.max(face), floor + tall, z0.max(z1));
+        block(&mut made.kiosk, low.to_array(), high.to_array());
+        made.table_boxes.push((low, high));
+        // Its front: a lit window of goods over a dark slot, the coin and
+        // card panel beside it.
+        let out = face - end * 0.004;
+        let (za, zb) = (low.z + 0.07, high.z - 0.25);
+        block(
+            &mut made.kiosk_fronts,
+            [face, floor + 0.55, za],
+            [out, floor + tall - 0.12, zb],
+        );
+        block(
+            &mut made.slats,
+            [face, floor + 0.62, high.z - 0.2],
+            [out, floor + 1.25, high.z - 0.07],
+        );
+        block(
+            &mut made.slats,
+            [face, floor + 0.2, za],
+            [out, floor + 0.4, zb],
+        );
+    }
+    let middle = -end * (MACHINES_FROM + wide + 0.025);
+    wall_sign(
+        made,
+        Sign::Kiosk,
+        DVec3::new(wall, floor + 2.35, middle),
+        DVec3::X * -end,
+    );
+}
+
+/// A sign 0.5 by 0.25 m on a dark backing on the wall whose face is at
+/// `at`, facing `normal` into the room.
+fn wall_sign(made: &mut Lounge, sign: Sign, at: DVec3, normal: DVec3) {
+    let (w, h) = (0.5, 0.25);
+    let right = (-normal).cross(DVec3::Y);
+    let half = right * (w / 2.0 + 0.02) + DVec3::Y * (h / 2.0 + 0.02);
+    let (a, b) = (at - half, at + half + normal * 0.012);
+    block(&mut made.sign_backs, a.to_array(), b.to_array());
+    looks::sign(&mut made.signs, sign, at + normal * 0.014, normal, w, h);
+}
+
+/// Over the room: the ceiling's panel joints, air vents along each
+/// window side, an exit sign over each doorway and a lift sign beside it
+/// (on the side the lift is), and life jacket signs along the walls over
+/// the windows.
+fn overhead(made: &mut Lounge, floor: f64, ix: f64, iz: f64) {
+    let under = floor + TWEEN - 0.05;
+    // Joints every panel, each way.
+    const PANEL: f64 = 0.6;
+    let n = (2.0 * ix / PANEL).round() as usize;
+    for k in 1..n {
+        let x = -ix + 2.0 * ix * k as f64 / n as f64;
+        block(
+            &mut made.joints,
+            [x - 0.008, under - 0.004, -iz],
+            [x + 0.008, under, iz],
+        );
+    }
+    let n = (2.0 * iz / PANEL).round() as usize;
+    for k in 1..n {
+        let z = -iz + 2.0 * iz * k as f64 / n as f64;
+        block(
+            &mut made.joints,
+            [-ix, under - 0.004, z - 0.008],
+            [ix, under, z + 0.008],
+        );
+    }
+    // Vents between the light panels by the windows, each a grille with
+    // its slats.
+    for s in [-1.0, 1.0] {
+        let z = s * (iz - 0.35);
+        let mut x = -ix + 1.9;
+        while x < ix - 1.0 {
+            block(
+                &mut made.vents,
+                [x - 0.3, under - 0.012, z - 0.09],
+                [x + 0.3, under, z + 0.09],
+            );
+            for k in 0..4 {
+                let zz = z - 0.06 + 0.04 * k as f64;
+                block(
+                    &mut made.slats,
+                    [x - 0.28, under - 0.016, zz - 0.006],
+                    [x + 0.28, under - 0.012, zz + 0.006],
+                );
+            }
+            x += 2.0;
+        }
+    }
+    for s in [-1.0, 1.0] {
+        let (wall, into) = (s * ix, DVec3::X * -s);
+        wall_sign(made, Sign::Exit, DVec3::new(wall, floor + 2.35, 0.0), into);
+        // The lift at the -X end is on the +Z side, the other turned half
+        // round (`lift::lifts`).
+        wall_sign(
+            made,
+            Sign::Lift,
+            DVec3::new(wall, floor + 2.35, -s * 1.2),
+            into,
+        );
+        let mut x = -ix + 2.6;
+        while x < ix - 2.0 {
+            wall_sign(
+                made,
+                Sign::LifeJackets,
+                DVec3::new(x, floor + 2.35, s * iz),
+                DVec3::Z * -s,
+            );
+            x += 4.0;
+        }
+    }
 }
 
 /// How deep a luggage rack is from the wall, how long along it, where
@@ -351,7 +532,7 @@ fn shell(made: &mut Lounge, floor: f64, lx: f64, lz: f64) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::fittings::{Problem, boxed, check, knee_clear};
+    use crate::fittings::{Joint, Problem, boxed, check, knee_clear};
 
     fn made() -> Lounge {
         lounge(9.6, 6.5, 6.65)
@@ -394,6 +575,48 @@ mod tests {
         let inside = |p: DVec3, r: f64| p.x.abs() + r <= ix + 1e-6 && p.z.abs() + r <= iz + 1e-6;
         let problems: Vec<Problem> = check(&made.fitted, &solid_refs, &inside);
         assert!(problems.is_empty(), "{problems:?}");
+    }
+
+    #[test]
+    fn every_row_of_seats_stands_on_legs_to_the_floor_at_both_ends() {
+        let made = made();
+        let floor = 9.6;
+        for row in &made.rows {
+            // The bars from the floor up into this row's seats.
+            let into = |p: DVec3| row.solids.iter().any(|&(lo, hi)| boxed(lo, hi)(p) < 0.005);
+            let legs: Vec<DVec3> = made
+                .fitted
+                .bars
+                .iter()
+                .filter(|bar| {
+                    let (a, b) = (bar.points[0], *bar.points.last().unwrap());
+                    (a.y - floor) < 0.05 && into(b)
+                })
+                .map(|bar| bar.points[0])
+                .collect();
+            assert!(legs.len() >= 2, "a row at {:?} hangs", row.solids[0].0);
+            // Far enough apart to hold the whole row.
+            let widest = |points: &[DVec3]| {
+                points
+                    .iter()
+                    .flat_map(|a| points.iter().map(move |b| a.distance(*b)))
+                    .fold(0.0, f64::max)
+            };
+            let spread = widest(&legs);
+            let middles: Vec<DVec3> = row.solids.iter().map(|&(lo, hi)| (lo + hi) / 2.0).collect();
+            let long = widest(&middles);
+            assert!(
+                spread > long * 0.5,
+                "legs {spread} apart under a row {long} long"
+            );
+            // Each leg's foot is flanged to the floor.
+            for foot in &legs {
+                let held = made.fitted.joints.iter().any(|(j, kind)| {
+                    *kind == Joint::Flange && (j.y - floor).abs() < 1e-6 && j.distance(*foot) < 0.25
+                });
+                assert!(held, "a leg at {foot} isn't fixed to the floor");
+            }
+        }
     }
 
     #[test]

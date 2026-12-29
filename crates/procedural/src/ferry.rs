@@ -11,6 +11,7 @@ mod casings;
 mod deck;
 pub mod hull;
 mod lift;
+mod looks;
 mod lounge;
 pub mod slip;
 mod upper;

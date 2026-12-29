@@ -9,6 +9,7 @@ use axcenity_mesh_edit::profile::Body;
 use glam::DVec3;
 
 use super::casings::{CASING_TOP, inner};
+use super::looks::{self, Sign};
 use crate::street_kit::shapes;
 
 /// How far along from the middle the lift stands (past the bridge's end,
@@ -30,6 +31,8 @@ pub(super) struct Lifts {
     pub doors: Body,
     pub frames: Body,
     pub signs: Body,
+    /// The signs' faces: a lift and a wheelchair ([`looks::Sign::Lift`]).
+    pub pictograms: Body,
     /// Each lift's top door: its middle on the passenger deck (metres)
     /// and the way it faces.
     pub top_doors: Vec<(DVec3, DVec3)>,
@@ -130,8 +133,17 @@ fn door(
     );
     block(
         &mut made.signs,
-        p(0.0, -0.2, tall + 0.15),
-        p(0.02, 0.2, tall + 0.55),
+        p(0.0, -0.32, tall + 0.14),
+        p(0.02, 0.32, tall + 0.46),
+    );
+    let normal = (p(1.0, 0.0, 0.0) - p(0.0, 0.0, 0.0)).normalize();
+    looks::sign(
+        &mut made.pictograms,
+        Sign::Lift,
+        p(0.022, 0.0, tall + 0.3),
+        normal,
+        0.6,
+        0.3,
     );
 }
 

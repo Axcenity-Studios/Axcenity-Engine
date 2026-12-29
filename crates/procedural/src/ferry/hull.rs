@@ -12,7 +12,8 @@ use axcenity_mesh_edit::profile::Body;
 use glam::{DVec2, DVec3};
 
 use super::{
-    FERRY_BEAM, FERRY_DEPTH, FERRY_DRAUGHT, FERRY_LENGTH, casings, deck as car_deck, lift, upper,
+    FERRY_BEAM, FERRY_DEPTH, FERRY_DRAUGHT, FERRY_LENGTH, casings, deck as car_deck, lift, looks,
+    upper,
 };
 use crate::street_kit::{Fixture, Part, m, put, shapes};
 
@@ -30,11 +31,30 @@ const RAIL: Color3 = Color3::new(0.82, 0.83, 0.82);
 const PAINT: Color3 = Color3::new(0.92, 0.92, 0.88);
 const WALKWAY: Color3 = Color3::new(0.62, 0.56, 0.3);
 const LAMP: Color3 = Color3::new(1.0, 0.96, 0.86);
-const CARPET: Color3 = Color3::new(0.16, 0.19, 0.24);
+const JOINT: Color3 = Color3::new(0.6, 0.61, 0.62);
+const VENT: Color3 = Color3::new(0.22, 0.23, 0.25);
+const SLAT: Color3 = Color3::new(0.7, 0.71, 0.72);
+const KIOSK: Color3 = Color3::new(0.16, 0.2, 0.3);
+const KIOSK_GLOW: Color3 = Color3::new(0.86, 0.9, 0.95);
 const SEAT: Color3 = Color3::new(0.18, 0.32, 0.36);
 const SHELL: Color3 = Color3::new(0.62, 0.64, 0.65);
 const TABLE_TOP: Color3 = Color3::new(0.78, 0.74, 0.66);
 const CHAIR_BLUE: Color3 = Color3::new(0.12, 0.3, 0.62);
+
+/// A finish drawn from `image` (a lounge's carpet or signs), matte at
+/// `roughness`.
+fn textured(
+    image: std::sync::Arc<axcenity_assets::Image>,
+    roughness: f32,
+) -> axcenity_assets::ModelMaterial {
+    axcenity_assets::ModelMaterial {
+        base_color: [1.0, 1.0, 1.0, 1.0],
+        base_color_texture: Some(image),
+        metalness: 0.0,
+        roughness,
+        ..axcenity_assets::ModelMaterial::default()
+    }
+}
 
 /// How far the hull's middle runs with straight sides either side of
 /// its middle, metres, and how much narrower its deck is at its ends.
@@ -276,6 +296,8 @@ fn ring_to(x: f64, lower: bool, top: f64) -> Vec<DVec3> {
 /// The double-ended car ferry, its origin on its keel's middle.
 pub fn car_ferry() -> Fixture {
     let mut parts = Vec::new();
+    // Parts drawn in a finish of their own, put in after the rest.
+    let mut finished = Vec::new();
     let mut add =
         |name, body, material, color| put(&mut parts, Part::new(name, body, material, color));
     let xs = stations();
@@ -367,7 +389,11 @@ pub fn car_ferry() -> Fixture {
         Material::SmoothPlastic,
         LOUNGE_WALL,
     );
-    add("FerryLoungeFloor", l.floor, Material::Fabric, CARPET);
+    finished.push(Part::finished(
+        "FerryLoungeFloor",
+        l.floor,
+        textured(looks::carpet(), 1.0),
+    ));
     add(
         "FerryLoungeCeiling",
         l.ceiling,
@@ -375,6 +401,32 @@ pub fn car_ferry() -> Fixture {
         WHITE,
     );
     add("FerryLoungeLights", l.lights, Material::Neon, LAMP);
+    add(
+        "FerryLoungeCeilingJoints",
+        l.joints,
+        Material::SmoothPlastic,
+        JOINT,
+    );
+    add("FerryLoungeVents", l.vents, Material::SmoothPlastic, VENT);
+    add("FerryLoungeVentSlats", l.slats, Material::Metal, SLAT);
+    add(
+        "FerryLoungeSignBacks",
+        l.sign_backs,
+        Material::SmoothPlastic,
+        VENT,
+    );
+    finished.push(Part::finished(
+        "FerryLoungeSigns",
+        l.signs,
+        textured(looks::signs(), 0.6),
+    ));
+    add("FerryKiosk", l.kiosk, Material::SmoothPlastic, KIOSK);
+    add(
+        "FerryKioskFronts",
+        l.kiosk_fronts,
+        Material::Neon,
+        KIOSK_GLOW,
+    );
     add("FerryLoungeSeats", l.cushions, Material::Fabric, SEAT);
     add(
         "FerryLoungeSeatShells",
@@ -410,6 +462,11 @@ pub fn car_ferry() -> Fixture {
         Material::SmoothPlastic,
         CHAIR_BLUE,
     );
+    finished.push(Part::finished(
+        "FerryLiftPictograms",
+        lifts.pictograms,
+        textured(looks::signs(), 0.6),
+    ));
     add("FerryUpperWorks", up.dark, Material::SmoothPlastic, UPPER);
     add("FerryWindows", glass, Material::SmoothPlastic, GLASS);
     add("FerryWindowFrames", frames, Material::SmoothPlastic, WHITE);
@@ -453,6 +510,9 @@ pub fn car_ferry() -> Fixture {
     add("FerryRamps", ramps, Material::SmoothPlastic, RAMP);
     let mast = up.mast;
     add("FerryMast", mast, Material::SmoothPlastic, MAST);
+    for part in finished {
+        put(&mut parts, part);
+    }
     Fixture {
         parts,
         ..Fixture::default()
