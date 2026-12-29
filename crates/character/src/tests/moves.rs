@@ -292,6 +292,33 @@ fn a_warp_lunges_to_its_point_and_stops_at_a_wall() {
 }
 
 #[test]
+fn a_lunge_stops_where_it_points_with_momentum_on() {
+    // Seen on the Hand Combat sample's strips (2026-12-29): a fighter whose
+    // walk keeps its speed (Deceleration) ran on a unit past where its
+    // jab's lunge stopped, into the other.
+    let (mut world, controller, body) = standing();
+    set(&mut world, controller, "Acceleration", 60.0);
+    set(&mut world, controller, "Deceleration", 40.0);
+    let mut controllers = Controllers::default();
+    run(&mut world, &mut controllers, MoveInput::default(), 5);
+    controllers.set_request(
+        controller,
+        MoveRequest {
+            warp: Some(Warp {
+                to: Vector3::new(0.0, 0.0, -1.3),
+                seconds: 0.08,
+                max_distance: 3.0,
+                face: None,
+            }),
+            ..MoveRequest::default()
+        },
+    );
+    run(&mut world, &mut controllers, MoveInput::default(), 30);
+    let at = pos(&world, body);
+    assert!((at.z + 1.3).abs() < 0.15, "it ran on past the lunge: {at:?}");
+}
+
+#[test]
 fn an_interrupt_drops_a_hang_ignores_input_pushes_back_and_ends() {
     let (mut world, controller, body) = standing();
     solid(

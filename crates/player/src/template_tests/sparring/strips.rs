@@ -59,6 +59,7 @@ const MOVES: &[Move] = &[
 /// player until a script makes it fight.
 const PARTNER: &str = r#"
 local PlayerSetup = game:GetService("PlayerSetup")
+local HttpService = game:GetService("HttpService")
 local model = PlayerSetup:WaitForChild("StarterCharacter"):Clone()
 model.Name = "Opponent"
 local humanoid = Instance.new("Humanoid")
@@ -71,6 +72,22 @@ local root = model:FindFirstChild("HumanoidRootPart")
 local lift = model:GetPivot().Position.Y - (root.Position.Y - root.Size.Y / 2)
 model:PivotTo(Transform.new(Vector3.new(0, lift, 3)))
 model.Parent = world
+-- In red, as the sample's own sparring partner is.
+for _, avatar in model:GetChildren() do
+    local look = avatar:IsA("Humanoid") and avatar:GetAppliedDescription()
+    if look then
+        look:SetItem("top", "makehuman/t-shirt-basic-tucked")
+        local data = HttpService:JSONDecode(look.Data)
+        for _, item in data.items or {} do
+            if item.id == "makehuman/t-shirt-basic-tucked" then
+                item.materials = { TShirtBasicTucked = { tint = "#ff4a3d" } }
+            end
+        end
+        look.Data = HttpService:JSONEncode(data)
+        avatar:ApplyDescription(look)
+        break
+    end
+end
 -- A few steps toward the player turn it to face them.
 local controller = model:FindFirstChild("ThirdPersonController")
 controller.MoveDirection = Vector3.new(0, 0, 1)
@@ -214,7 +231,7 @@ fn write_combat_strips() {
                 // In front of the player's face, a little to the side.
                 let head = a + Vec3::Y * 2.0;
                 Camera {
-                    position: head + line * 3.0 + side * 1.5 + Vec3::Y * 0.2,
+                    position: head + line * 0.9 + side * 2.2 + Vec3::Y * 0.1,
                     look_at: head,
                     fov_y_degrees: 14.0,
                 }

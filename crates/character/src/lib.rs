@@ -977,9 +977,11 @@ impl Controllers {
         }
         // A lunge (a request's `Warp`) goes where it points instead, and
         // turns toward its `face`.
+        let mut lunged = (0.0, 0.0);
         if let Some(warp) = request.and_then(|request| request.warp) {
             let (step, left) = moves::warp_step(warp, &body, dt);
             (dx, dz) = step;
+            lunged = step;
             if let Some(request) = self.asks.requests.get_mut(&id) {
                 request.warp = left;
             }
@@ -1264,10 +1266,11 @@ impl Controllers {
         if dt > 0.0 {
             // The knockback is the push's own (it fades by itself): kept in
             // the walk's momentum, it would be pushed again every step and
-            // gather speed.
+            // gather speed. A lunge's too: kept, a fighter with momentum
+            // ran on past where its lunge stopped, into the other.
             fall.run = [
-                (body.pivot_x - start_x - knocked.0) / dt,
-                (body.pivot_z - start_z - knocked.1) / dt,
+                (body.pivot_x - start_x - knocked.0 - lunged.0) / dt,
+                (body.pivot_z - start_z - knocked.1 - lunged.1) / dt,
             ];
             // A wall stops a slide, or turns it along itself; off an edge
             // it falls, keeping its speed in `run`.

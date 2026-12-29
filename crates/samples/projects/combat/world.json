@@ -282,19 +282,19 @@
             "properties": {
               "Position": [
                 0,
-                30,
+                24,
                 1,
-                -130
+                -196
               ],
               "Size": [
                 0,
-                900,
+                1040,
                 0,
-                110
+                172
               ],
               "Text": "Left click: punch. Click again during it for a combo (jab, cross, hook).\nHold left click: a heavy blow. From standing, a shoulder charge that knocks down.\nF (or the left trigger): hold up your guard. Raise it just as a blow comes to parry.\nW A S D: move. Shift: run. Space: jump.",
-              "BackgroundTransparency": 1,
-              "Class": "hud-small"
+              "BackgroundTransparency": 0,
+              "Class": "hud-controls"
             }
           }
         ]
