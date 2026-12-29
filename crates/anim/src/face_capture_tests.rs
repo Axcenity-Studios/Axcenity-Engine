@@ -83,6 +83,7 @@ fn a_held_face_doesnt_blink_or_lip_sync_and_gives_both_back_when_let_go() {
             Lookers {
                 viewer: None,
                 heads: &mut heads,
+                around: None,
             },
             FaceDetail::at(FaceLod::Full, true),
             FRAME,
