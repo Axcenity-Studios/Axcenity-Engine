@@ -135,6 +135,7 @@ fn the_transit_bar_ends_each_step_where_the_pointer_is() {
         over.unwrap(),
         app.line_platform(),
         Some(last),
+        None,
     );
     assert!(!ghost.fits, "not offered again: {}", ghost.words);
     let texts = click(&mut app, &ctx, &mut time, "Done adding");
@@ -235,4 +236,107 @@ fn a_track_too_short_for_the_trains_offers_shorter_ones_in_one_click() {
     let settings = transit::LineSettings::of(&app.world, line).unwrap();
     assert!(settings.cars < 6, "{}", settings.cars);
     assert_eq!(transit::stops_of(&app.world, line).len(), 1);
+}
+
+fn cars_of(app: &EditorApp, line: InstanceId) -> usize {
+    transit::LineSettings::of(&app.world, line).unwrap().cars
+}
+
+fn platform_of(app: &EditorApp, station: InstanceId) -> f64 {
+    app.world
+        .get(station)
+        .unwrap()
+        .property("PlatformLength")
+        .and_then(Value::as_number)
+        .unwrap()
+}
+
+/// The layout thread's beginner job (2026-12-29): one straight 228 m
+/// track, a station at a quarter and one at three quarters. The second
+/// was refused "Too near Station 1" and Play couldn't be reached. Now the
+/// first station fits the line's trains to the track (its length wasn't
+/// picked by hand), says so, and the second goes in.
+#[test]
+fn a_lines_first_station_on_a_short_track_fits_its_trains_so_a_second_fits() {
+    let end = 228.0 / 0.35;
+    let mut app = adding_on_a_track(end, "fit-trains");
+    let line = app.edited_line().unwrap();
+    assert_eq!(cars_of(&app, line), 6);
+    let first = Vec3::new(end * 0.25, 0.0, 0.0);
+    app.viewport.line_tool.point_at_track(first);
+    app.follow_station_ghost();
+    let ghost = app.transit.view.as_ref().unwrap().ghost.clone().unwrap();
+    assert!(ghost.fits, "{}", ghost.words);
+    assert!(
+        ghost.words.contains("3-car trains so two stations fit"),
+        "{}",
+        ghost.words
+    );
+    app.add_transit_stop(first).expect("the first station");
+    assert_eq!(cars_of(&app, line), 3);
+    assert!(
+        app.toasts
+            .texts()
+            .iter()
+            .any(|t| t.contains("Trains on this line are now 3 cars")),
+        "{:?}",
+        app.toasts.texts()
+    );
+    let second = Vec3::new(end * 0.75, 0.0, 0.0);
+    app.refresh_transit_view();
+    app.viewport.line_tool.point_at_track(second);
+    app.follow_station_ghost();
+    let ghost = app.transit.view.as_ref().unwrap().ghost.clone().unwrap();
+    assert!(ghost.fits, "{}", ghost.words);
+    app.add_transit_stop(second).expect("the second station");
+    assert_eq!(transit::stops_of(&app.world, line).len(), 2);
+    assert_eq!(app.line_stations(line).len(), 2);
+    // The fit and the first station were one undo step.
+    app.undo();
+    app.undo();
+    assert_eq!(transit::stops_of(&app.world, line).len(), 0);
+    assert_eq!(cars_of(&app, line), 6, "the fit undone with its station");
+}
+
+/// A train length picked by hand stays as it is on the first station;
+/// a later station too near another offers shorter trains in the same
+/// click (the line's own stations shortened with them), one undo step.
+#[test]
+fn a_hand_picked_length_stays_and_a_station_too_near_another_offers_shorter_trains() {
+    let end = 228.0 / 0.35;
+    let mut app = adding_on_a_track(end, "fit-trains-by-hand");
+    let line = app.edited_line().unwrap();
+    app.world
+        .set_property(line, "Cars", Value::Number(5.0))
+        .unwrap();
+    assert!(app.cars_by_hand(line));
+    app.add_transit_stop(Vec3::new(end * 0.25, 0.0, 0.0))
+        .expect("the first station");
+    assert_eq!(cars_of(&app, line), 5, "a length picked by hand is kept");
+    let first = app.line_stations(line)[0];
+    let second = Vec3::new(end * 0.75, 0.0, 0.0);
+    app.refresh_transit_view();
+    app.viewport.line_tool.point_at_track(second);
+    app.follow_station_ghost();
+    let ghost = app.transit.view.as_ref().unwrap().ghost.clone().unwrap();
+    assert!(ghost.fits, "{}", ghost.words);
+    assert!(
+        ghost.words.contains("Too near") && ghost.words.contains("-car trains"),
+        "{}",
+        ghost.words
+    );
+    app.history.seal();
+    app.add_transit_stop(second)
+        .expect("shorter trains, then the station");
+    let cars = cars_of(&app, line);
+    assert!(cars < 5, "{cars}");
+    assert_eq!(app.line_stations(line).len(), 2);
+    let long = axcenity_procedural::rail::station::platform_for(cars);
+    assert!(
+        (platform_of(&app, first) - long).abs() < 1e-6,
+        "Station 1 shortened too"
+    );
+    app.undo();
+    assert_eq!(cars_of(&app, line), 5, "one undo step");
+    assert_eq!(app.line_stations(line).len(), 1);
 }

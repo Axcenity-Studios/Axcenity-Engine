@@ -347,6 +347,51 @@ pub fn station_click(world: &World, p: DVec3, long: f64) -> Option<StationClick>
     })
 }
 
+/// The railway nearest `p` (within [`STOP_REACH`]) and how long it is,
+/// metres seen from above: what a line's first station there fits.
+pub fn railway_metres_at(world: &World, p: DVec3) -> Option<(InstanceId, f64)> {
+    let (railway, line, _) = crate::rail::station::railway_near(world, None, p)?;
+    if line.nearest(p).1 > STOP_REACH {
+        return None;
+    }
+    let length = crate::rail::station::RailLine::of(world, railway)?.length();
+    Some((railway, length * 0.35))
+}
+
+/// The most cars, fewer than `cars`, whose new station fits at `p` when
+/// the stations `shortened` (the line's own) are shortened to the same
+/// platforms round their middles: what a click refused for being too near
+/// another station offers. None when no shorter train makes it fit.
+pub fn fewer_cars_fit(
+    world: &World,
+    p: DVec3,
+    cars: usize,
+    shortened: &[InstanceId],
+) -> Option<usize> {
+    use crate::rail::station::{STATION_GAP, clear_of_the_ends, platform_for, railway_near};
+    let (railway, line, along) = railway_near(world, None, p)?;
+    if line.nearest(p).1 > STOP_REACH {
+        return None;
+    }
+    let others = crate::rail::station::stations_on(world, railway);
+    (1..cars).rev().find(|&c| {
+        let long = platform_for(c);
+        let Ok(along) = clear_of_the_ends(world, railway, along, long) else {
+            return false;
+        };
+        let (from, to) = (along - long / 2.0, along + long / 2.0);
+        others.iter().all(|other| {
+            let (a, b) = if shortened.contains(&other.id) {
+                let middle = other.middle();
+                (middle - long / 2.0, middle + long / 2.0)
+            } else {
+                (other.from, other.to)
+            };
+            (a - to).max(from - b) >= STATION_GAP / 0.35
+        })
+    })
+}
+
 /// The route of the TransitLine `line`, its stops' names and places, and
 /// what's wrong with it, in words its maker reads.
 pub fn line_route(world: &World, line: InstanceId) -> LineRoute {
