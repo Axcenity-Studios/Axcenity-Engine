@@ -18,8 +18,8 @@ pub(super) const CLEAR: f64 = 4.9;
 pub(super) const BRIDGE: f64 = 9.0;
 /// How far either side of the middle the lounge runs, how far in from
 /// the casings' out faces its sides are, and its height.
-const LOUNGE: f64 = 6.5;
-const LOUNGE_IN: f64 = 0.8;
+pub(super) const LOUNGE: f64 = 6.5;
+pub(super) const LOUNGE_IN: f64 = 0.8;
 use super::lounge::TWEEN;
 /// The wheelhouse: its base's half length and half width and height,
 /// its own half length and width over it, the height of its wall under
@@ -32,7 +32,7 @@ const LEAN: f64 = 0.35;
 /// The mast's height over the wheelhouse roof.
 const MAST_TALL: f64 = 7.0;
 /// A railing's height, and how far apart its posts are at most.
-const RAIL_HIGH: f64 = 1.1;
+pub(super) const RAIL_HIGH: f64 = 1.1;
 const POST_GAP: f64 = 1.5;
 /// The stairs down to the car deck: their width, how steep (degrees) and
 /// each step's rise.
@@ -53,6 +53,11 @@ pub(super) struct Upper {
     pub stairs: Body,
     pub mast: Body,
     pub lounge: lounge::Lounge,
+    /// Where its railings run (metres, at the deck they stand on), and
+    /// each stair step's tread (its low and high corners), for what's
+    /// solid of it.
+    pub rails: Vec<(DVec3, DVec3)>,
+    pub steps: Vec<(DVec3, DVec3)>,
 }
 
 fn tube(body: &mut Body, points: &[DVec3], radius: f64) {
@@ -75,6 +80,12 @@ pub(super) fn railing(body: &mut Body, a: DVec3, b: DVec3) {
     }
     tube(body, &[a + up, b + up], 0.03);
     tube(body, &[a + up * 0.5, b + up * 0.5], 0.018);
+}
+
+/// A railing from `a` to `b` on the passenger deck, kept in `rails`.
+fn rail(made: &mut Upper, a: DVec3, b: DVec3) {
+    railing(&mut made.railings, a, b);
+    made.rails.push((a, b));
 }
 
 /// The passenger deck over a car deck `deck` over the keel.
@@ -157,21 +168,21 @@ pub(super) fn upper(deck: f64) -> Upper {
         let side = out;
         let gap = (side * (zi - STAIR_WIDE - 0.1), side * zi);
         let (g0, g1) = (gap.0.min(gap.1), gap.0.max(gap.1));
-        railing(&mut made.railings, at(x, -zi), at(x, g0));
-        railing(&mut made.railings, at(x, g1), at(x, zi));
+        rail(&mut made, at(x, -zi), at(x, g0));
+        rail(&mut made, at(x, g1), at(x, zi));
         for s in [-1.0, 1.0] {
-            railing(
-                &mut made.railings,
+            rail(
+                &mut made,
                 at(0.0, s * (zo - 0.1)),
                 at(out * CASING_LEVEL, s * (zo - 0.1)),
             );
-            railing(
-                &mut made.railings,
+            rail(
+                &mut made,
                 at(x, s * (zi + 0.1)),
                 at(out * CASING_LEVEL, s * (zi + 0.1)),
             );
-            railing(
-                &mut made.railings,
+            rail(
+                &mut made,
                 at(out * CASING_LEVEL, s * (zi + 0.1)),
                 at(out * CASING_LEVEL, s * (zo - 0.1)),
             );
@@ -224,11 +235,12 @@ fn stair(made: &mut Upper, deck: f64, out: f64) {
     for k in 0..steps {
         let y = deck + rise - STEP_RISE * (k + 1) as f64;
         let (xa, xb) = (along(k as f64), along(k as f64 + 1.0));
-        block(
-            &mut made.stairs,
+        let (low, high) = (
             [xa.min(xb), y - 0.04, z_mid - STAIR_WIDE / 2.0],
             [xa.max(xb), y, z_mid + STAIR_WIDE / 2.0],
         );
+        block(&mut made.stairs, low, high);
+        made.steps.push((DVec3::from(low), DVec3::from(high)));
     }
     let top = DVec3::new(x_top, deck + rise, 0.0);
     let bottom = DVec3::new(along(steps as f64), deck, 0.0);

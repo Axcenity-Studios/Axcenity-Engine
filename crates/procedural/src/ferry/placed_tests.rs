@@ -98,10 +98,10 @@ fn a_ferry_floats_on_the_water_under_it_its_length_along_its_front() {
         (at.x - 10.0).abs() < 6.0 && (at.z + 20.0).abs() < 6.0,
         "{at:?}"
     );
-    // It isn't solid yet: riding one comes with its decks' collision.
+    // Solid (as its decks and walls, the model's own pieces).
     assert_eq!(
         world.get(part).unwrap().property("CanCollide"),
-        Some(&Value::Bool(false))
+        Some(&Value::Bool(true))
     );
 
     // It rises with the water.
@@ -147,4 +147,56 @@ fn a_slips_piles_reach_down_through_the_water_under_its_ramp() {
     // Water 3 m down: the piles reach deeper.
     let low = height(Some(10.0 - (3.0 / 0.35) as f32));
     assert!(low > level + 1.0, "{low} vs {level}");
+}
+
+#[test]
+fn a_ferry_put_near_a_slip_lies_in_its_berth_end_on_to_the_ramp() {
+    let mut world = World::new();
+    let assets = Assets::new(std::env::temp_dir());
+    sea(&mut world, 4.0);
+    let slip = place(
+        &mut world,
+        ClassName::FerrySlip,
+        Vector3::new(0.0, 10.0, 0.0),
+        30.0,
+    );
+    // Put a little off its berth and turned another way.
+    let out = super::super::slip::RAMP_LENGTH + super::super::slip::APRON - 0.6
+        + super::super::FERRY_LENGTH / 2.0;
+    let way = |yaw: f32| {
+        let yaw = f64::from(yaw).to_radians();
+        // The slip's front (its ramp) is its -Z, turned by its yaw.
+        (-yaw.sin(), -yaw.cos())
+    };
+    let (dx, dz) = way(30.0);
+    let berth = (dx * m(out), dz * m(out));
+    let ferry = place(
+        &mut world,
+        ClassName::Ferry,
+        Vector3::new(berth.0 as f32 + 12.0, 6.0, berth.1 as f32 - 9.0),
+        75.0,
+    );
+    // And one well away from it, which stays where it was put.
+    let alone = place(
+        &mut world,
+        ClassName::Ferry,
+        Vector3::new(400.0, 6.0, 400.0),
+        75.0,
+    );
+    let problems = Generators::default().update(&mut world, &assets);
+    assert!(problems.is_empty(), "{problems:?}");
+    let docked = made(&world, ferry);
+    let at = vector(&world, docked, "Position");
+    assert!(
+        (f64::from(at.x) - berth.0).abs() < 1.0 && (f64::from(at.z) - berth.1).abs() < 1.0,
+        "{at:?} vs {berth:?}"
+    );
+    let ramp = vector(&world, made(&world, slip), "Orientation");
+    let turn = vector(&world, docked, "Orientation");
+    assert!((turn.y - ramp.y).abs() < 0.01, "{turn:?} vs {ramp:?}");
+    let away = vector(&world, made(&world, alone), "Position");
+    assert!(
+        (away.x - 400.0).abs() < 6.0 && (away.z - 400.0).abs() < 6.0,
+        "{away:?}"
+    );
 }

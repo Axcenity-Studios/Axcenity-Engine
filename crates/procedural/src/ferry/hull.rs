@@ -76,6 +76,9 @@ const SHEER_FROM: f64 = 12.0;
 const RAMP_LONG: f64 = 4.2;
 const RAMP_WIDE: f64 = 8.6;
 const RAMP_UP: f64 = 68.0;
+/// How far below level a docked end's ramp hangs, degrees: out of the way
+/// of the slip's apron.
+const RAMP_DOWN: f64 = 80.0;
 
 /// Half the deck's width `x` metres along from the middle.
 pub(super) fn half_beam(x: f64) -> f64 {
@@ -231,6 +234,25 @@ pub(super) fn fan(body: &mut Body, corners: &[DVec3], normal: DVec3) {
 /// A flat plate from a hinge line at `hinge` (along, up; metres) running
 /// `way` (a unit direction in the side view) for `length`, `thick` deep
 /// and `half_width` either side of the middle across, as a closed box.
+/// The corners of the plate [`plate`] makes (metres).
+fn plate_corners(
+    hinge: DVec2,
+    way: DVec2,
+    (length, thick): (f64, f64),
+    half_width: f64,
+) -> Vec<DVec3> {
+    let across = DVec2::new(-way.y, way.x) * thick;
+    let side = [
+        hinge,
+        hinge + way * length,
+        hinge + way * length + across,
+        hinge + across,
+    ];
+    side.into_iter()
+        .flat_map(|p| [-half_width, half_width].map(|z| DVec3::new(p.x, p.y, z)))
+        .collect()
+}
+
 fn plate(body: &mut Body, hinge: DVec2, way: DVec2, (length, thick): (f64, f64), half_width: f64) {
     let across = DVec2::new(-way.y, way.x) * thick;
     let side = [
@@ -295,6 +317,13 @@ fn ring_to(x: f64, lower: bool, top: f64) -> Vec<DVec3> {
 
 /// The double-ended car ferry, its origin on its keel's middle.
 pub fn car_ferry() -> Fixture {
+    docked_ferry([false, false])
+}
+
+/// The car ferry with the ramp at each end (-X, +X) let down where it's
+/// `docked` at a slip, out of the way under the slip's apron, which lies
+/// on its car deck; raised as at sea where it isn't.
+pub fn docked_ferry(docked: [bool; 2]) -> Fixture {
     let mut parts = Vec::new();
     // Parts drawn in a finish of their own, put in after the rest.
     let mut finished = Vec::new();
@@ -334,6 +363,7 @@ pub fn car_ferry() -> Fixture {
     let deck = FERRY_DEPTH;
     let made = casings::casings(deck);
     let up = upper::upper(deck);
+    let walks = (up.rails.clone(), up.steps.clone());
     let fit = car_deck::deck_fittings(deck);
     let lifts = lift::lifts(deck);
     // A rubbing band round the hull just under its top.
@@ -486,10 +516,15 @@ pub fn car_ferry() -> Fixture {
     // A hinged ramp at each end of the car deck, raised as at sea: a
     // ribbed steel plate on hinges at the deck's end.
     let mut ramps = Body::default();
-    for out in [-1.0, 1.0] {
+    let mut raised = Vec::new();
+    for (out, docked) in [(-1.0, docked[0]), (1.0, docked[1])] {
         let hinge = DVec2::new(out * (half - 0.2), deck);
-        let way = DVec2::new(out * RAMP_UP.to_radians().cos(), RAMP_UP.to_radians().sin());
+        let angle = if docked { -RAMP_DOWN } else { RAMP_UP }.to_radians();
+        let way = DVec2::new(out * angle.cos(), angle.sin());
         plate(&mut ramps, hinge, way, (RAMP_LONG, 0.3), RAMP_WIDE / 2.0);
+        if !docked {
+            raised.push(plate_corners(hinge, way, (RAMP_LONG, 0.3), RAMP_WIDE / 2.0));
+        }
         // Its hinge knuckles.
         let mut z = -RAMP_WIDE / 2.0 + 0.4;
         while z < RAMP_WIDE / 2.0 {
@@ -513,6 +548,21 @@ pub fn car_ferry() -> Fixture {
     for part in finished {
         put(&mut parts, part);
     }
+    // What's solid of it: pieces only, no faces (so pushed, not put,
+    // which leaves out a part with none).
+    let solids = super::solid::ferry(deck, &walks, &raised);
+    parts.push(Part {
+        collides: true,
+        ..Part::new(
+            "FerrySolid",
+            Body {
+                pieces: solids,
+                ..Body::default()
+            },
+            Material::SmoothPlastic,
+            HULL,
+        )
+    });
     Fixture {
         parts,
         ..Fixture::default()

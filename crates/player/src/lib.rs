@@ -2698,6 +2698,8 @@ mod road_tests;
 #[cfg(test)]
 mod seat_tests;
 #[cfg(test)]
+mod ferry_tests;
+#[cfg(test)]
 mod spawn_tests;
 #[cfg(test)]
 mod spline_tests;
