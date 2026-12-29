@@ -281,6 +281,11 @@ pub(crate) struct Rig {
     pub docks: [bool; 2],
     /// Where it was last put, to carry what's on its car deck.
     pub last: Option<(DVec3, DQuat)>,
+    /// Its engines', horn's and ramps' Sounds.
+    pub speakers: Option<super::sounds::Speakers>,
+    /// When it was last put, how far along, its ramps and whether each
+    /// was swinging: to hear how fast it goes and what just began.
+    pub heard: Option<(f64, f64, [f64; 2], [bool; 2])>,
 }
 
 /// Every sailing ferry this device shows.
@@ -343,11 +348,41 @@ impl Ferries {
                 carry(world, id, last, at);
             }
             rig.show(world, &place);
+            rig.sound(world, &place, timing.speed, now);
         }
     }
 }
 
 impl Rig {
+    /// Its sounds at `place`, `now`, its top speed `top` (units a second):
+    /// the engines' hum following how fast it goes, the horn as it leaves
+    /// a slip, and a ramp's hydraulics as it starts to swing.
+    fn sound(&mut self, world: &mut World, place: &Place, top: f64, now: f64) {
+        let Some(speakers) = &self.speakers else {
+            return;
+        };
+        let mut swinging = [false; 2];
+        if let Some((then, along, ramps, swung)) = self.heard {
+            let elapsed = now - then;
+            if elapsed > 0.0 {
+                let speed = (place.along - along).abs() / elapsed;
+                speakers.hum(world, speed / top.max(1e-3));
+            }
+            let length = self.route.length();
+            let at_slip = |along: f64| along <= 0.0 || along >= length;
+            if at_slip(along) && !at_slip(place.along) {
+                super::sounds::Speakers::play(world, speakers.horn);
+            }
+            for k in 0..2 {
+                swinging[k] = (place.ramps[k] - ramps[k]).abs() > 1e-9;
+                if swinging[k] && !swung[k] {
+                    super::sounds::Speakers::play(world, speakers.ramps[k]);
+                }
+            }
+        }
+        self.heard = Some((now, place.along, place.ramps, swinging));
+    }
+
     /// Puts its hull and ramps at `place`.
     pub(crate) fn show(&self, world: &mut World, place: &Place) {
         let (keel, turn) = frame(&self.route, place);
