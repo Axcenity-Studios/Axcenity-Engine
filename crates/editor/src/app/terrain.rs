@@ -100,6 +100,7 @@ impl EditorApp {
                 textures: &textures,
                 pictures: &pictures,
                 world_presets: &self.world_presets.list,
+                area_holds: self.remove_area_holds(),
             },
         );
         for action in actions {
@@ -134,11 +135,161 @@ impl EditorApp {
             .collect()
     }
 
-    /// Picks a terrain tool from outside the panel (the ribbon's Brush menu,
-    /// universal search) and opens the panel on its tab.
+    /// Picks a terrain tool from outside the studio (universal search, the
+    /// command palette) and shows the studio on its step.
     pub(super) fn pick_terrain_tool(&mut self, tool: TerrainTool) {
         self.terrain.pick(Some(tool));
-        self.layout.open(Pane::Terrain);
+        self.show_terrain_studio();
+    }
+
+    /// Shows the Terrain Studio: on its tab where someone docked one, else
+    /// at the top of Properties, with its bar over the Scene View.
+    pub(super) fn show_terrain_studio(&mut self) {
+        if self.layout.is_open(Pane::Terrain) {
+            self.layout.open(Pane::Terrain);
+        } else {
+            self.terrain.shown = true;
+        }
+    }
+
+    /// Puts the Terrain Studio away: its tool down, its rows out of
+    /// Properties and its bar off the Scene View (a docked tab stays).
+    pub(super) fn hide_terrain_studio(&mut self) {
+        self.terrain.pick(None);
+        self.terrain.shown = false;
+    }
+
+    /// The Plants step's Select plants: the terrain tool down and the
+    /// Select tool up, so a click in the Scene View picks a plant.
+    pub(super) fn select_plants_mode(&mut self) {
+        self.terrain.pick(None);
+        self.tool = crate::gizmo::Tool::Select;
+        self.viewport.box_mode = false;
+        self.put_back_box_filter();
+    }
+
+    /// The Plants step's Remove an area: Box Select on, picking up only
+    /// plants (the filter put back once that's done), so a box then
+    /// Delete takes away the plants in it.
+    pub(super) fn box_plants_mode(&mut self) {
+        self.terrain.pick(None);
+        self.tool = crate::gizmo::Tool::Select;
+        self.viewport.box_mode = true;
+        if self.terrain.plants_box.is_none() {
+            self.terrain.plants_box = Some(self.viewport.box_filter.clone());
+            // What the box holds is only what a box picks from here on,
+            // not a plant clicked before.
+            self.plants.picked.clear();
+            self.plants.grass.clear();
+            self.plants.pieces.clear();
+        }
+        let filter = &mut self.viewport.box_filter;
+        for kind in crate::viewport::box_filter::BoxKind::ALL {
+            filter.set(kind, kind == crate::viewport::box_filter::BoxKind::Plants);
+        }
+        self.viewport.box_grass = true;
+    }
+
+    /// What a Remove an area box took, by the kinds ticked under it: the
+    /// plants it picked are narrowed to trees and bushes and to rocks as
+    /// ticked, and the ground it reached on terrains that grow grass is
+    /// kept for Delete to take the grass from, as the box's mode says.
+    pub(super) fn remove_area_boxed(
+        &mut self,
+        grass: Vec<(InstanceId, Vec<u32>)>,
+        mode: crate::viewport::BoxMode,
+    ) {
+        use crate::viewport::BoxMode;
+        if self.terrain.plants_box.is_none() {
+            return;
+        }
+        let kinds = self.terrain.remove;
+        self.plants.picked.retain(|plant| {
+            if crate::terrain_studio::is_rock(&plant.instance.source) {
+                kinds.rocks
+            } else {
+                kinds.trees
+            }
+        });
+        // Single trees of tree lines count as trees.
+        if !kinds.trees {
+            self.plants.pieces.clear();
+        }
+        if !kinds.grass {
+            self.plants.grass.clear();
+            return;
+        }
+        let world = &self.world;
+        let grows = |terrain: InstanceId| {
+            !world
+                .all_below(terrain, |class| class == ClassName::GrassLayer)
+                .is_empty()
+        };
+        let boxed: Vec<(InstanceId, Vec<u32>)> = grass
+            .into_iter()
+            .filter(|(terrain, _)| grows(*terrain))
+            .collect();
+        let have = &mut self.plants.grass;
+        match mode {
+            BoxMode::Replace => *have = boxed,
+            BoxMode::Add => {
+                for (terrain, samples) in boxed {
+                    match have.iter_mut().find(|(known, _)| *known == terrain) {
+                        Some((_, known)) => {
+                            known.extend(samples);
+                            known.sort_unstable();
+                            known.dedup();
+                        }
+                        None => have.push((terrain, samples)),
+                    }
+                }
+            }
+            BoxMode::Remove => {
+                for (terrain, samples) in boxed {
+                    if let Some((_, known)) = have.iter_mut().find(|(known, _)| *known == terrain) {
+                        let gone: std::collections::HashSet<u32> = samples.into_iter().collect();
+                        known.retain(|at| !gone.contains(at));
+                    }
+                }
+                have.retain(|(_, samples)| !samples.is_empty());
+            }
+        }
+    }
+
+    /// What Remove an area's box holds now, for its line under the
+    /// buttons: "42 plants and the grass here", or `None` with nothing.
+    pub(crate) fn remove_area_holds(&self) -> Option<String> {
+        if self.terrain.plants_box.is_none() || !self.plants.any() {
+            return None;
+        }
+        let count = self.plants.picked.len() + self.plants.pieces.len();
+        let grass = !self.plants.grass.is_empty();
+        Some(match (count, grass) {
+            (0, _) => axcenity_locale::tr("The grass here.").to_owned(),
+            (1, false) => axcenity_locale::tr("1 plant.").to_owned(),
+            (n, false) => axcenity_locale::tr_args("{count} plants.", &[("count", &n)]),
+            (1, true) => axcenity_locale::tr("1 plant and the grass here.").to_owned(),
+            (n, true) => {
+                axcenity_locale::tr_args("{count} plants and the grass here.", &[("count", &n)])
+            }
+        })
+    }
+
+    /// Puts back the box filter Remove an area narrowed, if it did.
+    fn put_back_box_filter(&mut self) {
+        if let Some(filter) = self.terrain.plants_box.take() {
+            self.viewport.box_filter = filter;
+        }
+        self.viewport.box_grass = false;
+        self.plants.grass.clear();
+    }
+
+    /// Whether the Terrain Studio is in use: shown in Properties or on a
+    /// tab of its own, in edit mode with a project open.
+    pub(super) fn terrain_in_use(&self) -> bool {
+        !self.playing()
+            && self.project.is_some()
+            && (self.terrain.shown || self.layout.is_open(Pane::Terrain))
     }
 
     /// Runs every frame, before the panels are drawn: finished jobs become
@@ -148,9 +299,33 @@ impl EditorApp {
             self.viewport.terrain.clear_overrides();
             return;
         }
-        // Closing the panel puts the tool down.
-        if !self.layout.is_open(Pane::Terrain) && self.terrain.tool.is_some() {
-            self.terrain.pick(None);
+        // A tool picked by its key shows the studio; closing its tab, where
+        // someone docked one, puts the tool down.
+        let tab = self.layout.is_open(Pane::Terrain);
+        let tab_id = egui::Id::new("terrain tab was open");
+        let tab_was = ctx.data(|d| d.get_temp::<bool>(tab_id)).unwrap_or(false);
+        ctx.data_mut(|d| d.insert_temp(tab_id, tab));
+        if tab_was && !tab {
+            self.hide_terrain_studio();
+        } else if self.terrain.tool.is_some() && !tab {
+            self.terrain.shown = true;
+        }
+        // Remove an area is done once Box Select is off, a tool is picked
+        // or the studio is put away: the box filter goes back.
+        if self.terrain.plants_box.is_some()
+            && (!self.viewport.box_mode || self.terrain.tool.is_some() || !self.terrain_in_use())
+        {
+            self.put_back_box_filter();
+        }
+        // In use without a tab, its rows go at the top of Properties
+        // (`tool_panel.rs`); with Properties closed too, its tab opens.
+        if self.terrain.shown && !tab {
+            let pass = ctx.cumulative_pass_nr();
+            self.tool_menus_wanted.insert(Pane::Terrain, pass);
+            if pass > 5 && self.properties_drawn + 3 < pass {
+                self.layout.open(Pane::Terrain);
+                self.terrain.shown = false;
+            }
         }
         self.terrain.resolve_target(&self.world, self.selected);
         // A preview or stroke for a terrain that's gone (deleted, or an insert undone).
@@ -284,6 +459,15 @@ impl EditorApp {
             TerrainAction::ImportTextureSet(layer) => self.import_texture_set(layer),
             TerrainAction::CopySurfaceAppearance(layer) => self.copy_surface_appearance(layer),
             TerrainAction::Select(id) => self.select_from_viewport(Some(id)),
+            TerrainAction::SelectPlants => self.select_plants_mode(),
+            TerrainAction::BoxPlants => self.box_plants_mode(),
+            TerrainAction::DeletePlants => {
+                self.delete_plants();
+            }
+            TerrainAction::PlantOne => self.open_place(Some(
+                super::place_browser::Shelf::Category(super::place_browser::Category::Plants),
+            )),
+            TerrainAction::PaintPlants => self.open_scatter(),
             TerrainAction::StartGenerate => self.start_generate(),
             TerrainAction::StartErode => self.start_erode(),
             TerrainAction::ApplyPreview => self.apply_preview(),
@@ -392,7 +576,7 @@ impl EditorApp {
             if self.terrain.tool.is_none() {
                 self.terrain.pick(Some(TerrainTool::Raise));
             }
-            self.layout.open(Pane::Terrain);
+            self.show_terrain_studio();
         }
     }
 

@@ -41,7 +41,7 @@ use axcenity_render::glam::Vec3;
 
 use super::character_capture::{Stage, Stance, repository_library, stage_world};
 use super::fit_gate_tests::{
-    Posed, benchmarks, hem_corners, hidden_triangles, holes, undressed, worn, worn_in,
+    Posed, benchmarks, eyewear_fit, hem_corners, hidden_triangles, holes, undressed, worn, worn_in,
 };
 
 /// How much more a garment corner may jolt in a frame (its second
@@ -874,6 +874,79 @@ fn human_garments_and_hair_stay_steady_in_the_walk() {
 fn human_garments_and_hair_stay_steady_in_the_run() {
     let stage = Stage::new("motion-human-run", &repository_library()).expect("the stage");
     check_motion(&stage, &human_cast(), "Run", &HUMAN_RUN_RECORDS);
+}
+
+/// Bodies the round glasses' arms are known to go into, and how far at
+/// most (metres): see the test below.
+const ROUND_GLASSES_KNOWN: [(&str, f32); 2] = [
+    ("human-feminine-cast-asymmetry", 0.0025),
+    ("human-masculine-cast-asymmetry", 0.0025),
+];
+
+/// The pieces made for the site's avatar maker (the buzz cut, the short
+/// cut combed back and the thin round metal glasses) fit every benchmark
+/// body at rest, not only the gate's three of each body type: no hair
+/// corner inside the head, and the glasses on the nose and over the ears.
+#[test]
+fn the_buzz_the_combed_back_cut_and_the_round_glasses_fit_every_body() {
+    let stage = Stage::new("fit-new-pieces", &repository_library()).expect("the stage");
+    let bodies = benchmarks("human-");
+    assert!(bodies.len() >= 20, "{} bodies", bodies.len());
+    let mut failing = Vec::new();
+    for description in &bodies {
+        for hair in [
+            "axcenity/hair-short01-buzz",
+            "axcenity/hair-short04-swept-back",
+        ] {
+            let mut worn_by = description.clone();
+            worn_by.items.retain(|item| !item.id.contains("/hair-"));
+            worn_by.items.push(WornItem::new(hair));
+            // The library's hairstyles are posed as garments are (named
+            // for their object, `HairShort01Buzz`).
+            let (body, worn_now) = worn(&stage.assets, &worn_by, Stance::Rest);
+            let strands: Vec<Posed> = worn_now
+                .into_iter()
+                .filter(|g| g.name.starts_with("Hair"))
+                .collect();
+            assert!(
+                !strands.is_empty(),
+                "{} in {hair}: no hair worn",
+                description.name
+            );
+            let (inside, deepest) = hair_in_head(&body, &strands);
+            if inside > 0 {
+                failing.push(format!(
+                    "{} in {hair}: {inside} corners inside the head, {:.2} mm",
+                    description.name,
+                    deepest * 1000.0
+                ));
+            }
+        }
+        let mut worn_by = description.clone();
+        worn_by
+            .items
+            .push(WornItem::new("axcenity/glasses-wire-round"));
+        let (body, garments) = worn(&stage.assets, &worn_by, Stance::Rest);
+        let glasses = garments
+            .iter()
+            .find(|g| g.name == "WireRound")
+            .unwrap_or_else(|| panic!("{}: the glasses aren't worn", description.name));
+        let label = format!("{} in the round glasses", description.name);
+        let (count, worst) = eyewear_fit(&label, &body, glasses);
+        // The two lopsided test faces (one ear 35% bigger and raised, the
+        // other smaller and lowered) still take the arm by the bigger ear
+        // up to 2.4 mm in (MakeHuman's round pair: 15 bodies, up to 4.9 mm).
+        let known = ROUND_GLASSES_KNOWN
+            .iter()
+            .any(|(body, most)| *body == description.name && worst <= *most);
+        if count > 0 && !known {
+            failing.push(format!(
+                "{label}: {count} corners, {:.2} mm",
+                worst * 1000.0
+            ));
+        }
+    }
+    assert!(failing.is_empty(), "{failing:#?}");
 }
 
 /// The checks catch what they are for: a garment corner moved 1 cm for

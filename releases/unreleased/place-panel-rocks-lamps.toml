@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "editor"
+title = "Rocks and wood, plants, lamps and real vehicle pictures in the Place panel"
+details = "The Place panel has a Rocks and wood group: boulders, rocks, stones, pebbles, slabs, outcrops, crags, sticks, branches, logs and stumps. Pick one and the piece itself follows the mouse; a row under it picks the environment it's made for. A Plants group lists every tree species, with the Tree Studio's pictures; a click grows and stands one there. Lights now lists the streetlights and the parking lot light above the plain lights, and the Rect Light is called Panel Light. The Sedan and City Bus show pictures of their real models, and their ghost is the vehicle itself. The list down the side shows only the open group's sections."
+features = ["editor.building-tools"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

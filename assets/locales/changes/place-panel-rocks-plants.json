@@ -1,0 +1,68 @@
+{
+  "de": {
+    "There's no rock or wood piece called {name}.": "Es gibt kein Stein- oder Holzteil namens {name}.",
+    "There's no vehicle called {name}.": "Es gibt kein Fahrzeug namens {name}.",
+    "Shrubs": "Sträucher",
+    "Palms and desert": "Palmen und Wüste"
+  },
+  "es": {
+    "There's no rock or wood piece called {name}.": "No hay ninguna pieza de roca o madera llamada {name}.",
+    "There's no vehicle called {name}.": "No hay ningún vehículo llamado {name}.",
+    "Shrubs": "Arbustos",
+    "Palms and desert": "Palmeras y desierto"
+  },
+  "fr": {
+    "There's no rock or wood piece called {name}.": "Aucune pièce de roche ou de bois ne s'appelle {name}.",
+    "There's no vehicle called {name}.": "Aucun véhicule ne s'appelle {name}.",
+    "Shrubs": "Arbustes",
+    "Palms and desert": "Palmiers et désert"
+  },
+  "it": {
+    "There's no rock or wood piece called {name}.": "Non c'è nessun pezzo di roccia o legno chiamato {name}.",
+    "There's no vehicle called {name}.": "Non c'è nessun veicolo chiamato {name}.",
+    "Shrubs": "Arbusti",
+    "Palms and desert": "Palme e deserto"
+  },
+  "ja": {
+    "There's no rock or wood piece called {name}.": "{name} という岩や木のピースはありません。",
+    "There's no vehicle called {name}.": "{name} という乗り物はありません。",
+    "Shrubs": "低木",
+    "Palms and desert": "ヤシと砂漠"
+  },
+  "ko": {
+    "There's no rock or wood piece called {name}.": "{name}(이)라는 바위나 나무 조각이 없습니다.",
+    "There's no vehicle called {name}.": "{name}(이)라는 차량이 없습니다.",
+    "Shrubs": "관목",
+    "Palms and desert": "야자나무와 사막"
+  },
+  "pl": {
+    "There's no rock or wood piece called {name}.": "Nie ma elementu skały ani drewna o nazwie {name}.",
+    "There's no vehicle called {name}.": "Nie ma pojazdu o nazwie {name}.",
+    "Shrubs": "Krzewy",
+    "Palms and desert": "Palmy i pustynia"
+  },
+  "pt-BR": {
+    "There's no rock or wood piece called {name}.": "Não há peça de rocha ou madeira chamada {name}.",
+    "There's no vehicle called {name}.": "Não há veículo chamado {name}.",
+    "Shrubs": "Arbustos",
+    "Palms and desert": "Palmeiras e deserto"
+  },
+  "ru": {
+    "There's no rock or wood piece called {name}.": "Нет камня или куска дерева с именем {name}.",
+    "There's no vehicle called {name}.": "Нет транспорта с именем {name}.",
+    "Shrubs": "Кустарники",
+    "Palms and desert": "Пальмы и пустыня"
+  },
+  "tr": {
+    "There's no rock or wood piece called {name}.": "{name} adında bir kaya ya da tahta parçası yok.",
+    "There's no vehicle called {name}.": "{name} adında bir araç yok.",
+    "Shrubs": "Çalılar",
+    "Palms and desert": "Palmiyeler ve çöl"
+  },
+  "zh-Hans": {
+    "There's no rock or wood piece called {name}.": "没有名为 {name} 的岩石或木头。",
+    "There's no vehicle called {name}.": "没有名为 {name} 的车辆。",
+    "Shrubs": "灌木",
+    "Palms and desert": "棕榈与沙漠"
+  }
+}

@@ -204,10 +204,12 @@ impl EditorApp {
             }
             action @ (PlanAction::AddOpening { .. }
             | PlanAction::AddFixture { .. }
+            | PlanAction::AddBay { .. }
             | PlanAction::AddStair { .. }
             | PlanAction::AddColumn { .. }
             | PlanAction::AddSkylight { .. }
             | PlanAction::AddChimney { .. }
+            | PlanAction::AddCeilingLight { .. }
             | PlanAction::AddBeam { .. }
             | PlanAction::AddPorch { .. }
             | PlanAction::AddRailing { .. }) => self.add_plan_pieces(&action),
@@ -604,6 +606,21 @@ impl EditorApp {
                     ],
                 )
             }
+            PlanAction::AddBay { plan, wall, offset } => {
+                use axcenity_procedural::floor_plan::BayShape;
+                let kind = BayShape::ALL[self.viewport.plan.bay_kind.min(BayShape::ALL.len() - 1)];
+                let mut properties = vec![
+                    ("Wall", Value::Instance(Some(wall))),
+                    ("Offset", Value::Number(f64::from(tidy(offset)))),
+                ];
+                properties.extend(super::bay_windows::kind_properties(kind));
+                one(
+                    plan,
+                    ClassName::PlanBay,
+                    super::bay_windows::kind_label(kind),
+                    properties,
+                )
+            }
             PlanAction::AddStair { plan, start, end } => one(
                 plan,
                 ClassName::PlanStair,
@@ -627,6 +644,29 @@ impl EditorApp {
                 "Chimney",
                 vec![("Point", point(at))],
             ),
+            PlanAction::AddCeilingLight { plan, at } => {
+                use axcenity_procedural::floor_plan::CeilingKind;
+                let kind = CeilingKind::ALL[self
+                    .viewport
+                    .plan
+                    .ceiling_kind
+                    .min(CeilingKind::ALL.len() - 1)];
+                one(
+                    plan,
+                    ClassName::PlanCeilingLight,
+                    super::ceiling_lights::kind_label(kind),
+                    vec![
+                        ("Point", point(at)),
+                        (
+                            "Kind",
+                            Value::EnumItem(axcenity_core::EnumItem {
+                                enum_name: "PlanCeilingLightKind".to_owned(),
+                                item: kind.name().to_owned(),
+                            }),
+                        ),
+                    ],
+                )
+            }
             PlanAction::AddBeam { plan, start, end } => one(
                 plan,
                 ClassName::PlanBeam,

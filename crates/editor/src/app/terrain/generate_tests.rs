@@ -492,6 +492,18 @@ fn the_scene_views_terrain_bar_shows_the_steps_and_their_tools() {
     // A step's chip shows its tools.
     click(&mut app, "Ground");
     assert_eq!(app.terrain.tab(), StudioTab::Ground);
+    // Plants has the ways to the plants already there.
+    click(&mut app, "Plants");
+    assert_eq!(app.terrain.tab(), StudioTab::Plants);
+    let texts = click(&mut app, "Select plants");
+    assert_eq!(app.terrain.tool, None, "Select plants puts the tool down");
+    assert_eq!(app.terrain.tab(), StudioTab::Plants);
+    for name in ["Grass", "Select plants", "Remove an area"] {
+        assert!(
+            texts.iter().any(|(t, _)| t.ends_with(name)),
+            "{name} in the Plants bar"
+        );
+    }
     let texts = click(&mut app, "Water");
     assert_eq!(app.terrain.tab(), StudioTab::Water);
     assert!(!texts.iter().any(|(t, _)| t.ends_with("Holes")));
@@ -511,7 +523,9 @@ fn the_scene_views_terrain_bar_shows_the_steps_and_their_tools() {
 fn in_the_short_panel_the_editor_starts_with_the_sliders_show_over_the_buttons() {
     let (mut app, parent, _) = app_with_terrain("short");
     let mut d = driver();
-    d.size = egui::vec2(320.0, 380.0);
+    // At the top of Properties, under the Explorer, it has about 330
+    // points (2026-12-29 render; 380 as its own tab before).
+    d.size = egui::vec2(320.0, 330.0);
     d.idle(&mut app, 3);
     assert!(d.click_text(&mut app, "Mountain Range"));
     settle(&mut app, &mut d);

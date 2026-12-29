@@ -858,6 +858,9 @@ https://static.makehumancommunity.org/assets/assetpacks.html.
   engine by beards.py over the skin of MakeHuman's base mesh, by The
   MakeHuman team (Data Collection AB, Joel Palmius, Jonas Hauquier).
   CC0 1.0.
+- Thin round metal glasses (axcenity/glasses-wire-round,
+  wardrobe/wire_round/): cut from MakeHuman's base mesh for the engine by
+  underwear.py. CC0 1.0.
 - Short curls (axcenity/hair-afro01-short-curls, hair/afro01_short_curls/):
   made for the engine by hair_variants.py from MakeHuman's afro01 hairstyle,
   by The MakeHuman team (Data Collection AB, Joel Palmius, Jonas Hauquier).
@@ -866,6 +869,10 @@ https://static.makehumancommunity.org/assets/assetpacks.html.
   hair/short01_bald_top/): made for the engine by hair_variants.py from
   MakeHuman's short01 hairstyle, by The MakeHuman team (Data Collection AB,
   Joel Palmius, Jonas Hauquier). CC0 1.0.
+- Buzz cut (axcenity/hair-short01-buzz, hair/short01_buzz/): made for the
+  engine by hair_variants.py from MakeHuman's short01 hairstyle, by The
+  MakeHuman team (Data Collection AB, Joel Palmius, Jonas Hauquier).
+  CC0 1.0.
 - Short, thin on top (axcenity/hair-short02-thin-top,
   hair/short02_thin_top/): made for the engine by hair_variants.py from
   MakeHuman's short02 hairstyle, by The MakeHuman team (Data Collection AB,
@@ -876,6 +883,10 @@ https://static.makehumancommunity.org/assets/assetpacks.html.
   Joel Palmius, Jonas Hauquier). CC0 1.0.
 - Short, receding at the temples (axcenity/hair-short04-receding,
   hair/short04_receding/): made for the engine by hair_variants.py from
+  MakeHuman's short04 hairstyle, by The MakeHuman team (Data Collection AB,
+  Joel Palmius, Jonas Hauquier). CC0 1.0.
+- Short, combed back (axcenity/hair-short04-swept-back,
+  hair/short04_swept_back/): made for the engine by hair_variants.py from
   MakeHuman's short04 hairstyle, by The MakeHuman team (Data Collection AB,
   Joel Palmius, Jonas Hauquier). CC0 1.0.
 - Bandeau top (axcenity/human-bandeau, items/bandeau/): cut from MakeHuman's
@@ -1111,7 +1122,7 @@ https://static.makehumancommunity.org/assets/assetpacks.html.
   wardrobe/turtleneck_halter/): by MargaretToigo. CC0 1.0. Pack shirts01.
   http://www.makehumancommunity.org/node/1642.
 
-(2 CC BY 3.0; 76 CC0 1.0. A CC BY item may be shipped in a game as long as
+(2 CC BY 3.0; 79 CC0 1.0. A CC BY item may be shipped in a game as long as
 its credit goes with it: a game that wears one should credit its author as
 above.)
 

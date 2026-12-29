@@ -224,6 +224,9 @@ pub(super) enum Command {
     TogglePane(Pane),
     ShowScene,
     ResetLayout,
+    /// View › Fold the Right Column: the Explorer and Properties column to
+    /// a strip of tabs, or back (`layout/fold.rs`).
+    FoldRightColumn,
     /// View ▸ Layout's presets (design system V17).
     LayoutPreset(crate::layout::Preset),
     /// A layout saved by name.
@@ -1087,6 +1090,24 @@ impl EditorApp {
             tr_key("Reset Layout"),
             "View › Panels",
             &[],
+            None,
+            Ok(()),
+        );
+        add(
+            Command::FoldRightColumn,
+            if self.layout.is_folded() {
+                tr_key("Unfold the Right Column")
+            } else {
+                tr_key("Fold the Right Column")
+            },
+            "View › Panels",
+            &[
+                "Collapse",
+                "Hide Properties",
+                "Hide Explorer",
+                "Sidebar",
+                "More room",
+            ],
             None,
             Ok(()),
         );
@@ -2381,6 +2402,8 @@ impl EditorApp {
             crate::viewport::floor_plan::PlanTool::Door,
             crate::viewport::floor_plan::PlanTool::Window,
             crate::viewport::floor_plan::PlanTool::Fixture,
+            crate::viewport::floor_plan::PlanTool::CeilingLight,
+            crate::viewport::floor_plan::PlanTool::Bay,
             crate::viewport::floor_plan::PlanTool::Stairs,
             crate::viewport::floor_plan::PlanTool::Ramp,
             crate::viewport::floor_plan::PlanTool::Railing,
@@ -2633,6 +2656,7 @@ impl EditorApp {
             Command::TogglePane(pane) => self.layout.toggle(pane),
             Command::ShowScene => self.layout.open(Pane::Scene),
             Command::ResetLayout => self.layout.reset(),
+            Command::FoldRightColumn => self.layout.toggle_fold(),
             Command::LayoutPreset(preset) => self.layout.use_preset(preset),
             Command::SavedLayout(name) => self.use_saved_layout(&name),
             Command::SaveLayout => self.layout_name = Some(Default::default()),
@@ -2795,7 +2819,7 @@ impl EditorApp {
             Command::InsertScript(class) if !playing => self.act(Action::InsertScript(class)),
             Command::InsertControls if !playing => self.insert_controls_ui(),
             Command::InsertGameMenu if !playing => self.insert_game_menu(),
-            Command::TerrainStudio => self.layout.open(Pane::Terrain),
+            Command::TerrainStudio => self.show_terrain_studio(),
             Command::ModelStudio => self.layout.open(Pane::ModelStudio),
             Command::TreeStudio => self.open_tree_studio(),
             Command::DebrisStudio => self.open_debris_studio(),

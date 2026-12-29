@@ -1646,21 +1646,32 @@ fn lit_pixel(
     // ones (their drivers can't compile them all with the rest; see
     // `lighting.wgsl`).
     // PHONE INSTEAD:
+    // Each kind of lighting below is built into a pipeline of its own,
+    // with only the standard and unlit lighting beside it: the scene's
+    // pipelines for a material keep only its kind's part, from its
+    // `// KIND` line to the next (renderer/types.rs `ShadingKind`, which
+    // picks the kind by the same tests in the same order).
+    // KIND toon
     } else if maps.shading.x == SHADING_TOON {
         color = toon_surface(in.world_position, geometric, shaded.normal, in.clip_position.xy,
             shaded.base_color, occlusion, solid);
+    // KIND skin
     } else if maps.shading.x == SHADING_SKIN {
         color = skin_surface(in, facing, geometric, shaded, roughness, occlusion, solid, footprint);
+    // KIND hair
     } else if maps.shading.x == SHADING_HAIR {
         color = hair_surface(in, facing, shaded, roughness, occlusion, solid, data_texel,
             specular_texel);
+    // KIND cloth
     } else if maps.shading.x == SHADING_CLOTH {
         color = cloth_surface(in, facing, geometric, shaded, metalness, roughness, occlusion,
             dielectric, solid);
+    // KIND foliage
     } else if maps.shading.y > 0.0 && (in.hangs > 0.5 || maps.shading.w > 1.5)
         && maps.shading.z < 0.5 {
         color = lit_thin_cloth(in, shaded, geometric, metalness, roughness, occlusion, dielectric,
             solid, maps.shading.y, maps.shading.w > 2.5);
+    // KIND foliage
     } else if maps.shading.y > 0.0 {
         // A crown of leaf cards isn't a solid ball: light comes through its
         // leaves and its holes, and `lit_leaf` shades its inside and its foot

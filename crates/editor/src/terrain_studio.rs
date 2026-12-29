@@ -60,7 +60,7 @@ use crate::theme::{self, icons};
 use crate::widgets::{self, Role};
 
 pub use axcenity_editor_tools::terrain_tool::TerrainTool;
-pub use biomes::{BiomePreset, biome_of};
+pub use biomes::{BiomePreset, biome_of, biomes};
 #[cfg(test)]
 pub use coast::BeachGround;
 pub use coast::{CoastTool, shore_label};
@@ -139,6 +139,18 @@ impl Quality {
 /// What the app should do, from the panel.
 #[derive(Clone, Debug, PartialEq)]
 pub enum TerrainAction {
+    /// Put the terrain tool down so a click in the Scene View selects a
+    /// plant (to move, change or delete it: `app/plant_selection.rs`).
+    SelectPlants,
+    /// Box Select picking up only plants, to take away those in an area:
+    /// drag a box, then Delete.
+    BoxPlants,
+    /// Delete what Remove an area's box holds.
+    DeletePlants,
+    /// The Place panel at its Plants, to stand one tree or bush.
+    PlantOne,
+    /// The Scatter pane, to paint many plants at once.
+    PaintPlants,
     /// A new flat terrain this many units across, tall and long, with
     /// `samples` samples along X.
     Create {
@@ -279,6 +291,40 @@ impl Default for NewTerrain {
     }
 }
 
+/// What Remove an area's box takes away (all on to start).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct RemoveKinds {
+    pub trees: bool,
+    pub rocks: bool,
+    pub grass: bool,
+}
+
+impl Default for RemoveKinds {
+    fn default() -> Self {
+        RemoveKinds {
+            trees: true,
+            rocks: true,
+            grass: true,
+        }
+    }
+}
+
+/// Whether a plant counts as a rock for Remove an area: the built-in
+/// boulders and rock faces, and models named for rocks or stones.
+pub fn is_rock(source: &axcenity_core::FoliageSource) -> bool {
+    use axcenity_core::{FoliageProp, FoliageSource};
+    match source {
+        FoliageSource::Prop(FoliageProp::Rock | FoliageProp::Cliff) => true,
+        FoliageSource::Model(path) => {
+            let name = path.rsplit(['/', '\\']).next().unwrap_or(path).to_lowercase();
+            ["rock", "boulder", "stone", "pebble", "cliff", "scree"]
+                .iter()
+                .any(|word| name.contains(word))
+        }
+        _ => false,
+    }
+}
+
 /// The Terrain Studio's settings and what's under way. The settings are
 /// preferences: they stay when another project is opened.
 pub struct TerrainStudio {
@@ -367,6 +413,24 @@ pub struct TerrainStudio {
     pub preview: Option<Preview>,
     /// True while "Compare" is held: the terrain is shown as it is.
     pub comparing: bool,
+    /// The studio is in use without a tab of its own: its rows are at the
+    /// top of Properties and its bar is over the Scene View (2026-12-29:
+    /// a tool's options in Properties, `app/tool_panel.rs`). The ribbon's
+    /// Terrain button, picking a tool and making a terrain turn it on; the
+    /// button again, or × with no tool held, turns it off.
+    pub shown: bool,
+    /// The Scene View's box filter as it was before Remove an area made it
+    /// pick up only plants, put back when that's done.
+    pub plants_box: Option<crate::viewport::box_filter::BoxFilter>,
+    /// Whether the terrain the panel showed last was flat (no shape yet),
+    /// for the Land step's Generate button: (terrain, when looked at in
+    /// egui seconds, flat). Looked at again every half second.
+    flat: Option<(InstanceId, f64, bool)>,
+    /// What Remove an area's box held when the panel was last drawn, to
+    /// scroll to its line when a new box is drawn.
+    held_box: Option<String>,
+    /// What Remove an area's box takes: trees and bushes, rocks, grass.
+    pub remove: RemoveKinds,
     /// When a generator setting last changed (egui seconds), to make a
     /// new preview once they stop changing.
     pub changed_at: Option<f64>,
@@ -451,6 +515,11 @@ impl Default for TerrainStudio {
             queued: None,
             preview: None,
             comparing: false,
+            shown: false,
+            plants_box: None,
+            flat: None,
+            held_box: None,
+            remove: RemoveKinds::default(),
             changed_at: None,
             stroke: None,
             world_preset: 0,
@@ -479,6 +548,9 @@ pub struct StudioContext<'a> {
     /// The world presets the Generate tool offers: the built-in ones, then
     /// the project's own.
     pub world_presets: &'a [axcenity_project::WorldPreset],
+    /// What Remove an area's box holds, for the line over its Delete
+    /// ("42 plants and the grass here."), or `None` with nothing boxed.
+    pub area_holds: Option<String>,
 }
 
 /// Every Terrain in the Workspace, in tree order.
@@ -588,8 +660,9 @@ impl TerrainStudio {
         if self.tool == Some(TerrainTool::Generate)
             && let Some(terrain) = target
         {
+            let margin = if roomy(ui) { 6 } else { 2 };
             egui::Panel::bottom("terrain land footer")
-                .frame(egui::Frame::new().inner_margin(egui::Margin::symmetric(0, 6)))
+                .frame(egui::Frame::new().inner_margin(egui::Margin::symmetric(0, margin)))
                 .show_separator_line(false)
                 .resizable(false)
                 .show(ui, |ui| {
@@ -607,13 +680,18 @@ impl TerrainStudio {
                         self.empty_state(ui, &mut actions);
                         return;
                     };
-                    ui.add_space(6.0);
+                    if roomy(ui) {
+                        ui.add_space(6.0);
+                    }
                     let tab = self.tab();
                     // The steps and tools are in the Scene View's bar
                     // (`app/terrain_pill.rs`), not here as well: the panel
                     // is the held tool's options.
                     self.heading(ui, tab);
                     self.status(ui, &mut actions);
+                    let flat = self.tool.is_none()
+                        && tab == StudioTab::Land
+                        && self.is_flat(cx, terrain);
                     match self.tool {
                         Some(tool) => {
                             // A short panel (as the editor starts, under
@@ -624,6 +702,26 @@ impl TerrainStudio {
                             }
                             self.tool_settings(ui, cx, terrain, tool, &mut actions);
                         }
+                        // Flat land: the panel's own button to make a
+                        // landscape, not only the bar's Generate.
+                        None if flat => {
+                            hint(ui, tr("This terrain is flat. Make a landscape to start from, or shape it by hand with a brush in the bar."));
+                            let palette = theme::palette(ui.ctx());
+                            if ui
+                                .add(widgets::button(
+                                    Role::Primary,
+                                    Some(TerrainTool::Generate.icon()),
+                                    tr("Generate a landscape"),
+                                    &palette,
+                                ))
+                                .on_hover_text(TerrainTool::Generate.hint())
+                                .clicked()
+                            {
+                                self.pick(Some(TerrainTool::Generate));
+                            }
+                        }
+                        // The Plants step's own buttons are below.
+                        None if tab == StudioTab::Plants => {}
                         None => {
                             hint(ui, tab.pick_hint());
                             hint(
@@ -644,10 +742,31 @@ impl TerrainStudio {
                             self.layers_section(ui, cx, terrain, painting, &mut actions);
                             self.view_section(ui);
                         }
+                        // In the order people work: add grass and
+                        // plants, change or take away what's there, then
+                        // the automatic planting (coordinator 12:08Z).
                         StudioTab::Plants => {
-                            self.biomes_section(ui, cx, terrain, &mut actions);
-                            self.scatter_section(ui, cx, terrain, &mut actions);
+                            self.add_plants_card(ui, &mut actions);
                             self.grass_section(ui, cx, terrain, &mut actions);
+                            self.fix_plants_card(ui, cx, &mut actions);
+                            // Folded until the terrain has biomes or rules,
+                            // and open while one of them is selected.
+                            let world = cx.world;
+                            let used = !biomes(world, terrain).is_empty()
+                                || !scatter_rules(world, terrain).is_empty();
+                            let picked = cx.selected.is_some_and(|id| {
+                                biome_of(world, id).is_some()
+                                    || world.get(id).map(|i| i.class())
+                                        == Some(ClassName::ScatterRule)
+                            });
+                            section_forced(ui, tr("Plant automatically"), used, picked, |ui| {
+                                hint(
+                                    ui,
+                                    tr("Let the terrain plant itself by height, slope and area."),
+                                );
+                                self.biomes_section(ui, cx, terrain, &mut actions);
+                                self.scatter_section(ui, cx, terrain, &mut actions);
+                            });
                             self.view_section(ui);
                         }
                         StudioTab::Water => {
@@ -700,6 +819,11 @@ impl TerrainStudio {
         actions: &mut Vec<TerrainAction>,
     ) {
         let palette = theme::palette(ui.ctx());
+        let all = terrains(cx.world);
+        // With one terrain there's nothing to pick: New goes on the title
+        // row, which saves a row for the settings at the top of Properties.
+        let one = all.len() == 1;
+        let mut new_terrain = false;
         ui.horizontal(|ui| {
             ui.label(
                 egui::RichText::new(theme::with_icon(icons::MOUNTAINS, tr("Terrain Studio")))
@@ -707,54 +831,53 @@ impl TerrainStudio {
                     .color(palette.text_strong),
             );
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if self.tool.is_some()
-                    && widgets::icon_button(ui, icons::X, tr("Put the tool down (Esc)"), false)
+                if self.tool.is_some() {
+                    if widgets::icon_button(ui, icons::X, tr("Put the tool down (Esc)"), false)
+                        .clicked()
+                    {
+                        self.pick(None);
+                    }
+                } else if self.shown
+                    && widgets::icon_button(ui, icons::X, tr("Close the Terrain Studio"), false)
                         .clicked()
                 {
-                    self.pick(None);
+                    self.shown = false;
+                }
+                if one {
+                    new_terrain |= new_button(ui, &palette);
                 }
             });
         });
-        let all = terrains(cx.world);
-        if all.is_empty() {
-            return;
+        if !all.is_empty() && !one {
+            ui.horizontal(|ui| {
+                let name = |id: InstanceId| cx.world.get(id).map_or("?", |i| i.name()).to_owned();
+                let mut chosen = target;
+                egui::ComboBox::from_id_salt("terrain target")
+                    .selected_text(target.map(name).unwrap_or_default())
+                    .width(ui.available_width() - 70.0)
+                    .show_ui(ui, |ui| {
+                        for &id in &all {
+                            ui.selectable_value(&mut chosen, Some(id), name(id));
+                        }
+                    });
+                if chosen != target
+                    && let Some(id) = chosen
+                {
+                    self.target = Some(id);
+                    actions.push(TerrainAction::Target(id));
+                }
+                new_terrain |= new_button(ui, &palette);
+            });
         }
-        ui.horizontal(|ui| {
-            let name = |id: InstanceId| cx.world.get(id).map_or("?", |i| i.name()).to_owned();
-            let mut chosen = target;
-            egui::ComboBox::from_id_salt("terrain target")
-                .selected_text(target.map(name).unwrap_or_default())
-                .width(ui.available_width() - 70.0)
-                .show_ui(ui, |ui| {
-                    for &id in &all {
-                        ui.selectable_value(&mut chosen, Some(id), name(id));
-                    }
-                });
-            if chosen != target
-                && let Some(id) = chosen
-            {
-                self.target = Some(id);
-                actions.push(TerrainAction::Target(id));
-            }
-            if ui
-                .add(widgets::button(
-                    Role::Ghost,
-                    Some(icons::PLUS),
-                    tr("New"),
-                    &palette,
-                ))
-                .on_hover_text(tr("Make another terrain"))
-                .clicked()
-            {
-                let size = self.new_terrain;
-                actions.push(TerrainAction::Create {
-                    width: size.width,
-                    length: size.length,
-                    height: size.height,
-                    samples: size.samples,
-                });
-            }
-        });
+        if new_terrain {
+            let size = self.new_terrain;
+            actions.push(TerrainAction::Create {
+                width: size.width,
+                length: size.length,
+                height: size.height,
+                samples: size.samples,
+            });
+        }
     }
 
     /// The terrain's size, height and samples, in one small line (in the
@@ -1002,12 +1125,42 @@ pub(crate) fn section(ui: &mut egui::Ui, title: &str, body: impl FnOnce(&mut egu
     section_open(ui, title, true, body);
 }
 
+/// A titled part inside a section: its name and one line on what it's for.
+pub(crate) fn sub_section(
+    ui: &mut egui::Ui,
+    title: &str,
+    about: &str,
+    body: impl FnOnce(&mut egui::Ui),
+) {
+    let palette = theme::palette(ui.ctx());
+    ui.add_space(6.0);
+    ui.label(
+        egui::RichText::new(title)
+            .family(theme::medium_family())
+            .color(palette.text_strong),
+    );
+    hint(ui, about);
+    body(ui);
+}
+
 /// A [`section`] folded until it's first opened.
 pub(crate) fn section_folded(ui: &mut egui::Ui, title: &str, body: impl FnOnce(&mut egui::Ui)) {
     section_open(ui, title, false, body);
 }
 
 fn section_open(ui: &mut egui::Ui, title: &str, open: bool, body: impl FnOnce(&mut egui::Ui)) {
+    section_forced(ui, title, open, false, body);
+}
+
+/// A [`section`] open to start as `open` says, and held open while
+/// `force` is true (something in it is selected).
+fn section_forced(
+    ui: &mut egui::Ui,
+    title: &str,
+    open: bool,
+    force: bool,
+    body: impl FnOnce(&mut egui::Ui),
+) {
     let palette = theme::palette(ui.ctx());
     ui.add_space(4.0);
     widgets::divider(ui);
@@ -1018,8 +1171,166 @@ fn section_open(ui: &mut egui::Ui, title: &str, open: bool, body: impl FnOnce(&m
     )
     .id_salt(("terrain section", title))
     .default_open(open)
+    .open(force.then_some(true))
     .icon(widgets::chevron)
     .show_unindented(ui, body);
+}
+
+impl TerrainStudio {
+    /// The Plants step's way to the plants already there, one at a time or
+    /// an area's worth (Paul 2026-12-29: click a plant to edit it, and take
+    /// plants away from an area). The same two are in the step's bar.
+    fn fix_plants_card(
+        &mut self,
+        ui: &mut egui::Ui,
+        cx: &StudioContext,
+        actions: &mut Vec<TerrainAction>,
+    ) {
+        let palette = theme::palette(ui.ctx());
+        card(ui, |ui| {
+            ui.label(
+                egui::RichText::new(tr("Plants already there"))
+                    .family(theme::medium_family())
+                    .color(palette.text_strong),
+            );
+            let row = |ui: &mut egui::Ui, icon: &str, label: &str, about: &str| {
+                let clicked = ui
+                    .add(widgets::button(
+                        Role::Secondary,
+                        Some(icon),
+                        label,
+                        &palette,
+                    ))
+                    .clicked();
+                hint(ui, about);
+                clicked
+            };
+            if row(
+                ui,
+                icons::CURSOR_CLICK,
+                tr("Select plants"),
+                tr(
+                    "Click a tree, bush or rock in the Scene View: drag it to move it, change it in Properties, or press Delete.",
+                ),
+            ) {
+                actions.push(TerrainAction::SelectPlants);
+            }
+            if row(
+                ui,
+                icons::SELECTION,
+                tr("Remove an area"),
+                tr("Drag a box over the plants to take away, then press Delete."),
+            ) {
+                actions.push(TerrainAction::BoxPlants);
+            }
+            if self.plants_box.is_some() {
+                // What the box takes, all of it to start.
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(egui::RichText::new(tr("Take:")).color(palette.text_secondary));
+                    ui.checkbox(&mut self.remove.trees, tr("Trees and bushes"));
+                    ui.checkbox(&mut self.remove.rocks, tr("Rocks"));
+                    ui.checkbox(&mut self.remove.grass, tr("Grass"));
+                });
+                if let Some(holds) = &cx.area_holds {
+                    let row = ui.horizontal_wrapped(|ui| {
+                        ui.label(egui::RichText::new(holds).color(palette.text));
+                        if ui
+                            .add(widgets::button(
+                                Role::Secondary,
+                                Some(icons::TRASH),
+                                tr("Delete"),
+                                &palette,
+                            ))
+                            .on_hover_text(tr("Take them away (Delete). Undo puts them back."))
+                            .clicked()
+                        {
+                            actions.push(TerrainAction::DeletePlants);
+                        }
+                    });
+                    // A box just drawn: its line is scrolled to, as the
+                    // panel is short beside the selected plants' own.
+                    if self.held_box.as_deref() != Some(holds.as_str()) {
+                        row.response.scroll_to_me(None);
+                        self.held_box = Some(holds.clone());
+                    }
+                } else {
+                    self.held_box = None;
+                }
+            }
+            hint(
+                ui,
+                tr("Right-click grass in the Scene View to remove or thin it there."),
+            );
+        });
+    }
+
+    /// The Plants step's ways to put plants down: one tree or bush from
+    /// the Place panel, or many at once with the Scatter pane's brush.
+    /// Grass is the section below.
+    fn add_plants_card(&mut self, ui: &mut egui::Ui, actions: &mut Vec<TerrainAction>) {
+        let palette = theme::palette(ui.ctx());
+        card(ui, |ui| {
+            ui.label(
+                egui::RichText::new(tr("Add plants"))
+                    .family(theme::medium_family())
+                    .color(palette.text_strong),
+            );
+            if ui
+                .add(widgets::button(
+                    Role::Secondary,
+                    Some(icons::TREE),
+                    tr("Plant a tree or bush"),
+                    &palette,
+                ))
+                .on_hover_text(tr("Pick one in the Place panel's Plants, then click the ground."))
+                .clicked()
+            {
+                actions.push(TerrainAction::PlantOne);
+            }
+            if ui
+                .add(widgets::button(
+                    Role::Secondary,
+                    Some(icons::PAINT_BRUSH_BROAD),
+                    tr("Paint many plants"),
+                    &palette,
+                ))
+                .on_hover_text(tr("Pick plants in the Scatter pane, then paint them over the ground."))
+                .clicked()
+            {
+                actions.push(TerrainAction::PaintPlants);
+            }
+        });
+    }
+
+    /// Whether `terrain` is flat, with no shape yet (looked at again every
+    /// half second, as a big terrain has millions of samples).
+    fn is_flat(&mut self, cx: &StudioContext, terrain: InstanceId) -> bool {
+        if let Some((id, at, flat)) = self.flat
+            && id == terrain
+            && (cx.time - at).abs() < 0.5
+        {
+            return flat;
+        }
+        let flat = cx.world.terrain(terrain).is_some_and(|data| {
+            let heights = data.heights();
+            let first = heights.first().copied().unwrap_or(0.0);
+            heights.iter().all(|&height| (height - first).abs() < 1e-5)
+        });
+        self.flat = Some((terrain, cx.time, flat));
+        flat
+    }
+}
+
+/// The header's + New: true when clicked.
+fn new_button(ui: &mut egui::Ui, palette: &theme::Palette) -> bool {
+    ui.add(widgets::button(
+        Role::Ghost,
+        Some(icons::PLUS),
+        tr("New"),
+        palette,
+    ))
+    .on_hover_text(tr("Make another terrain"))
+    .clicked()
 }
 
 /// Whether `ui` shows enough of the panel for the Land step's two rows of

@@ -394,6 +394,35 @@ impl EditorApp {
         }
     }
 
+    /// The top of Properties with only walls selected (coordinator
+    /// 2026-12-29): their finish tiles, so a wall's look is changed where
+    /// it's picked, not found under the floor plan's Finishes step. Left
+    /// out while that step's options already show them above.
+    pub(super) fn selected_walls_finish(&mut self, ui: &mut egui::Ui) {
+        let Some(&first) = self.selection.first() else {
+            return;
+        };
+        let walls_only = self.selection.iter().all(|id| {
+            self.world
+                .get(*id)
+                .is_some_and(|i| i.class() == ClassName::PlanWall)
+        });
+        if !walls_only {
+            return;
+        }
+        let ctx = ui.ctx().clone();
+        if self.tool_options_now(&ctx) == Some(Pane::FloorPlan)
+            && super::floor_plan_panel::shown_step(&ctx) == super::floor_plan_panel::Step::Finishes
+        {
+            return;
+        }
+        let Some(plan) = axcenity_procedural::floor_plan::plan_of(&self.world, first) else {
+            return;
+        };
+        self.wall_finish_row(ui, plan);
+        ui.separator();
+    }
+
     /// Sets what the Walls row picked, as one step, writing the finish's
     /// files into the project first.
     fn apply_wall_finish(

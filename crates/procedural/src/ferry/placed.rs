@@ -174,12 +174,16 @@ pub(crate) fn make_ferry(
         part(world, "FerryRamp2", super::ferry_ramp()),
     ];
     if let (Some(hull), [Some(r1), Some(r2)]) = (hull, ramps) {
+        super::sounds::keep(assets);
+        let speakers = super::sounds::Speakers::on(world, hull.0, [r1.0, r2.0]);
         let rig = Rig {
             hull,
             ramps: [r1, r2],
             route,
             docks: [docked.is_some(), true],
             last: None,
+            speakers,
+            heard: None,
         };
         // Where it stands until it sets off: at its first slip, the ramp
         // there down.

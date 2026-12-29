@@ -50,6 +50,21 @@ impl EditorApp {
             vec![("Position", Value::Vector3(Vector3::new(at.x, at.y, at.z)))],
         );
         self.generate_frame();
+        // A camera close to where it lands would end up inside it: step
+        // back until the whole building is in view.
+        let height = ["Floors", "FloorHeight", "RoofHeight"].map(|name| {
+            defaults
+                .iter()
+                .find(|(n, _)| *n == name)
+                .and_then(|(_, value)| value.as_number())
+                .unwrap_or(0.0) as f32
+        });
+        let height = height[0] * height[1] + height[2];
+        let center = at + axcenity_render::glam::Vec3::Y * (height * 0.5);
+        let radius = 0.5 * size.with_y(height).length();
+        if self.viewport.fly_camera().position.distance(center) < radius * 2.0 {
+            self.viewport.frame(center, radius, 0.0, 0.0);
+        }
     }
 
     /// Insert > Road Sign or Traffic Signal: standing on what the view

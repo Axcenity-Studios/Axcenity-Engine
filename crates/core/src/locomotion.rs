@@ -215,6 +215,19 @@ pub struct MoveRequest {
     pub turn_limit: Option<f32>,
     /// A lunge toward a point, used up as it goes.
     pub warp: Option<Warp>,
+    /// Someone to square up to (with `AutoRotate`): it turns toward them
+    /// under its `TurnSpeed` while it stands, or always (`while_moving`),
+    /// walking backward or to the side rather than turning away.
+    pub face: Option<Face>,
+}
+
+/// Who a [`MoveRequest`] keeps a character turned toward.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Face {
+    /// The character (its Model) to face.
+    pub target: InstanceId,
+    /// If true it keeps facing them while it walks too (a guard held up).
+    pub while_moving: bool,
 }
 
 impl Default for MoveRequest {
@@ -223,6 +236,7 @@ impl Default for MoveRequest {
             speed_scale: 1.0,
             turn_limit: None,
             warp: None,
+            face: None,
         }
     }
 }
