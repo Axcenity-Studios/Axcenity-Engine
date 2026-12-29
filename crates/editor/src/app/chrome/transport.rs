@@ -67,8 +67,8 @@ impl EditorApp {
                         "Place streetlights, poles, hydrants, curbside and parking pieces at \
                         their real size.",
                     ),
-                    Shelf::Category(Category::Street),
-                    (playing, self.place_shows(Shelf::Category(Category::Street))),
+                    Shelf::Category(Category::Roads),
+                    (playing, self.place_shows(Shelf::Category(Category::Roads))),
                     clicks,
                 );
                 insert_menu(
@@ -122,10 +122,10 @@ impl EditorApp {
                     ui,
                     (tr("Level crossing"), ribbon_pictures::draw_crossing),
                     tr("Place a level crossing's crossbuck, lights and gates."),
-                    Shelf::Section("Railroad crossing"),
+                    Shelf::Category(Category::Trains),
                     (
                         playing,
-                        self.place_shows(Shelf::Section("Railroad crossing")),
+                        self.place_shows(Shelf::Category(Category::Trains)),
                     ),
                     clicks,
                 );
@@ -185,8 +185,8 @@ impl EditorApp {
                     ui,
                     (tr("Bus stop"), ribbon_pictures::draw_bus_stop),
                     tr("Place a bus shelter, stop sign, arrival sign or stop pad."),
-                    Shelf::Section("Transit stop"),
-                    (playing, self.place_shows(Shelf::Section("Transit stop"))),
+                    Shelf::Category(Category::Buses),
+                    (playing, self.place_shows(Shelf::Category(Category::Buses))),
                     clicks,
                 );
                 line_button(ui, Mode::Bus, (can, not), clicks);

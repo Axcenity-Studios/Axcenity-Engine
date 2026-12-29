@@ -77,6 +77,8 @@ pub(crate) fn draw_tool(painter: &Painter, rect: Rect, accent: Color32, tool: Pl
                 PlanTool::Porch => porch(&mut scene),
                 PlanTool::Skylight => skylight(&mut scene),
                 PlanTool::Chimney => chimney(&mut scene),
+                PlanTool::Gutter => eaves(&mut scene, accent, false),
+                PlanTool::Downspout => eaves(&mut scene, accent, true),
                 _ => scene.cuboid(Vec3::ZERO, Vec3::ONE, HOUSE),
             }
             scene.paint(painter, rect);
@@ -510,6 +512,38 @@ fn chimney(scene: &mut Scene) {
         );
     }
 }
+
+/// A wall under a roof's eave, a gutter hung on the eave and a downspout
+/// from its end to the ground, with an arrow in the accent along the
+/// gutter, or down the downspout when `spout`.
+fn eaves(scene: &mut Scene, accent: Color32, spout: bool) {
+    let (w, h, d) = (1.6, 0.75, 1.3);
+    let p = Vec3::new;
+    scene.cuboid(p(0.1, -1.0, 0.0), p(1.5, 0.0, 1.1), HOUSE);
+    scene.face(
+        vec![p(0.0, 0.0, d), p(w, 0.0, d), p(w, h, 0.0), p(0.0, h, 0.0)],
+        p(w / 2.0, -0.5, d / 2.0),
+        ROOF,
+    );
+    scene.layer = 1.0;
+    scene.cuboid(p(0.0, -0.13, 1.28), p(w, 0.0, 1.42), METAL);
+    scene.layer = 2.0;
+    let (x0, x1) = (1.3, 1.42);
+    scene.cuboid(p(x0, -0.24, 1.14), p(x1, -0.13, 1.36), METAL);
+    scene.cuboid(p(x0, -0.92, 1.12), p(x1, -0.24, 1.24), METAL);
+    scene.cuboid(p(x0, -1.0, 1.12), p(x1, -0.92, 1.42), METAL);
+    scene.layer = 3.0;
+    let stroke = Stroke::new(1.4, accent);
+    if spout {
+        let x = (x0 + x1) / 2.0;
+        scene.arrow(vec![p(x, -0.3, 1.34), p(x, -0.85, 1.34)], stroke);
+    } else {
+        scene.arrow(vec![p(0.2, 0.03, 1.35), p(1.15, 0.03, 1.35)], stroke);
+    }
+}
+
+/// A gutter's and a downspout's painted metal.
+const METAL: Color32 = Color32::from_rgb(222, 226, 232);
 
 /// A chimney's brick and its clay pots.
 const BRICK: Color32 = Color32::from_rgb(160, 84, 62);

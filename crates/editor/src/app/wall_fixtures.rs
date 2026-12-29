@@ -30,7 +30,7 @@ pub(crate) fn kind_label(kind: FixtureKind) -> &'static str {
     }
 }
 
-fn kind_tip(kind: FixtureKind) -> &'static str {
+pub(crate) fn kind_tip(kind: FixtureKind) -> &'static str {
     match kind {
         FixtureKind::ElectricMeter => {
             "A round glass meter on its grey socket box, 1.5 m up, with its conduit down into the ground."

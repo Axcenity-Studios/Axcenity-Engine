@@ -1891,19 +1891,19 @@ impl EditorApp {
             use super::place_browser::{Category, Shelf};
             for (shelf, label, group, words) in [
                 (
-                    Shelf::Category(Category::Street),
+                    Shelf::Category(Category::Roads),
                     tr_key("Street pieces"),
                     tr_key("Roads"),
                     &["street kit", "streetlights", "poles", "hydrants", "parking"][..],
                 ),
                 (
-                    Shelf::Section("Railroad crossing"),
+                    Shelf::Category(Category::Trains),
                     tr_key("Level crossing"),
                     tr_key("Trains"),
                     &["railroad crossing", "crossbuck", "gates"][..],
                 ),
                 (
-                    Shelf::Section("Transit stop"),
+                    Shelf::Category(Category::Buses),
                     tr_key("Bus stop"),
                     tr_key("Buses"),
                     &["shelter", "stop sign", "transit stop"][..],
