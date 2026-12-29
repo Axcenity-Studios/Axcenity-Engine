@@ -181,6 +181,10 @@ struct Frame {
     // the ground starts and zw where it ends (world X and Z), then its
     // bottom, top, radius and strength (below 0 along a trail).
     plant_touches: array<vec4<f32>, 64>,
+    // rgb: the light the ground round the camera bounces up beyond what
+    // `sky_light`'s harmonics hold of the sky's fixed ground
+    // (`Sky::world_ground`, `sky_diffuse`).
+    ground_bounce: vec4<f32>,
 }
 
 // The most things pushing plants aside drawn at once (`Frame::plant_touches`
@@ -1201,7 +1205,10 @@ fn under_clouds_tinted(light: vec3<f32>, tint: f32) -> vec3<f32> {
 // arrives under the clouds.
 fn sky_diffuse(n: vec3<f32>) -> vec3<f32> {
     if frame.environment.x > 0.5 {
-        return under_clouds(sky_irradiance(n)) * falling_fill();
+        // The ground under the horizon lights the share of the half a
+        // surface faces that's below it: (1 - n.y) / 2 of it.
+        let ground = frame.ground_bounce.rgb * (0.5 - 0.5 * n.y);
+        return under_clouds(max(sky_irradiance(n) + ground, vec3<f32>(0.0))) * falling_fill();
     }
     return under_clouds(environment_diffuse(n)) * falling_fill();
 }

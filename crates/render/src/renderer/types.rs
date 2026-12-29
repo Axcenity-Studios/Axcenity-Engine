@@ -280,6 +280,11 @@ pub(super) struct FrameUniform {
     /// ends (world X and Z), then its bottom, top, radius and strength,
     /// below 0 along a trail (lighting.wgsl's `plant_touch_at`).
     pub(super) plant_touches: [[f32; 4]; 2 * crate::MAX_PLANT_TOUCHES],
+    /// The light the ground round the camera bounces up beyond what the
+    /// environment maps' harmonics hold from `Sky::ground_color` (rgb, 0
+    /// without `Sky::world_ground` or the maps; lighting.wgsl's
+    /// `sky_diffuse`), then unused.
+    pub(super) ground_bounce: [f32; 4],
 }
 
 /// One weather box. Must match `WeatherBox` in lighting.wgsl.
@@ -1508,6 +1513,10 @@ pub(super) struct ScenePipeline {
     /// The sky's average light in the last frame drawn
     /// (`Environment::sky_band0`, roadmap R18.3).
     pub(super) sky_band0: Vec3,
+    /// The world's ground's albedo over `Sky::ground_color`'s, eased
+    /// toward the draw list's `Sky::world_ground` (channel by channel),
+    /// and the list's time when it last was.
+    pub(super) ground_ratio: Option<(Vec3, f32)>,
     /// A 1×1 white texture, bound in place of the ambient occlusion while
     /// it's off, and the sampler the scene pass reads occlusion with.
     pub(super) no_occlusion_view: wgpu::TextureView,

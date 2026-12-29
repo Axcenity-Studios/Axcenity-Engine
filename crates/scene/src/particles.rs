@@ -387,6 +387,8 @@ pub struct Particles {
     /// What stands or moves among plants, pushing them aside, and the
     /// trails it leaves (vegetation touch). On while editing too.
     touches: touches::PlantTouches,
+    /// The ground round the camera's colours (`Lighting.GroundFromWorld`).
+    ground: std::sync::Mutex<crate::ground_bounce::GroundBounce>,
 }
 
 impl Default for Particles {
@@ -407,6 +409,7 @@ impl Particles {
             wheels: wheels::WheelSpray::default(),
             breaks: breaks::BreakDust::default(),
             touches: touches::PlantTouches::default(),
+            ground: Default::default(),
         }
     }
 
@@ -779,10 +782,33 @@ impl Particles {
         collisions::fire(self, world, events);
     }
 
+    /// With `Lighting.GroundFromWorld` on, says in `list` what the ground
+    /// round its camera is (`Sky::world_ground`), from what tops the
+    /// weather's sky grid there (`ground_bounce`); `GroundColor` stands in
+    /// until enough of it is known, and wherever the grid isn't kept.
+    fn light_from_ground(&self, list: &mut DrawList, world: &World) {
+        let on = world
+            .get(world.lighting())
+            .and_then(|lighting| lighting.property("GroundFromWorld"))
+            .and_then(Value::as_bool)
+            == Some(true);
+        if !on {
+            return;
+        }
+        let cells = self.weather.ground_cells();
+        let Ok(mut ground) = self.ground.lock() else {
+            return;
+        };
+        list.sky.world_ground = ground
+            .albedo(&cells, list, world)
+            .map(|albedo| albedo.to_array());
+    }
+
     /// Puts every particle into `list` (built from the same world): those
     /// on the CPU as [`sprites`](Self::sprites), and those on the GPU as
     /// [`DrawList::particle_emitters`].
     pub fn draw(&self, list: &mut DrawList, world: &World, assets: &Assets) {
+        self.light_from_ground(list, world);
         list.sprites.extend(self.sprites(world, assets));
         list.water_ripples.extend(self.splashes.ripples());
         list.plant_touches.extend(self.touches.touches());

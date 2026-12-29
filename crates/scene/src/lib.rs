@@ -33,6 +33,7 @@ mod fog;
 mod foliage;
 mod garment_cloth;
 mod graphics_volumes;
+mod ground_bounce;
 mod grass;
 mod lens;
 pub use lens::look_through as look_through_camera;

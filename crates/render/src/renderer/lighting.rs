@@ -280,6 +280,8 @@ pub(super) fn frame_uniform(
         plant_touch: [plant_touch_count as f32, 0.0, 0.0, 0.0],
         plant_touch_bounds,
         plant_touches,
+        // The sky's look fills this in too.
+        ground_bounce: [0.0; 4],
     }
 }
 

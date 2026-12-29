@@ -2201,6 +2201,12 @@ pub struct Sky {
     /// How bright the stars are, from 0 (by day) to 1. Drawn over the
     /// colors or an atmosphere, never over an image.
     pub stars: f32,
+    /// The ground round the camera's average albedo (linear), when the
+    /// host works it out (`Lighting.GroundFromWorld`): the light it
+    /// bounces up then stands in for `ground_color`'s, eased over a few
+    /// seconds as the camera moves from one ground to another. `None`
+    /// keeps `ground_color`'s.
+    pub world_ground: Option<[f32; 3]>,
 }
 
 impl Default for Sky {
@@ -2214,6 +2220,7 @@ impl Default for Sky {
             atmosphere: None,
             daylight: 1.0,
             stars: 0.0,
+            world_ground: None,
         }
     }
 }

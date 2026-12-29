@@ -1805,6 +1805,10 @@ impl ClassName {
                     Value::Color3(Color3::new(0.63, 0.8, 0.95)),
                 ),
                 ("GroundColor", Value::Color3(Color3::new(0.35, 0.33, 0.3))),
+                // The light bounced up off the ground comes from the ground
+                // round the camera (what's drawn there), not GroundColor.
+                // Off for worlds made before it; new projects turn it on.
+                ("GroundFromWorld", Value::Bool(false)),
                 ("EnvironmentIntensity", Value::Number(0.6)),
                 // Under a roof, the sky's light (and the flat ambient light)
                 // is dimmed, so rooms aren't lit as if they stood in the open.
