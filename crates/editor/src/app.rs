@@ -208,6 +208,7 @@ mod plan_print;
 mod plan_sheet;
 mod porch_options;
 mod wall_fixtures;
+mod bay_windows;
 mod intersections;
 mod road_kinds;
 mod road_panel;
@@ -3700,3 +3701,5 @@ mod vehicle_tests;
 mod version_history_tests;
 #[cfg(test)]
 mod wall_fixtures_tests;
+#[cfg(test)]
+mod bay_windows_tests;

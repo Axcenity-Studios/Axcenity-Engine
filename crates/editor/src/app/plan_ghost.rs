@@ -160,6 +160,33 @@ fn plan_ghost(
             ]);
         }
     }
+    // A bay opens its wall: shown with the hole cut, over the real one,
+    // and its size by it.
+    for bay in data.bays.iter().filter(|b| ids.contains(&b.id)) {
+        let Some(wall) = bay.wall else {
+            continue;
+        };
+        if let Some(real) = pieces.iter().find_map(|piece| {
+            piece.properties.iter().find_map(|(name, value)| match value {
+                Value::Instance(Some(real)) if *name == "Wall" => Some(*real),
+                _ => None,
+            })
+        }) {
+            hides.push(real);
+            around.push(wall);
+        }
+        if let Some(on) = data.walls.iter().find(|w| w.id == wall) {
+            let middle = on.start + on.direction() * bay.offset.clamp(0.0, on.length());
+            label = Some((
+                data.to_world(middle, bay.sill + bay.window_height + 1.2),
+                format!(
+                    "{} × {}",
+                    length_text(bay.width.min(on.length())),
+                    length_text(bay.depth)
+                ),
+            ));
+        }
+    }
     for stair in data.stairs.iter().filter(|s| ids.contains(&s.id)) {
         let f = &stair.flight;
         let middle = (stair.start + stair.end) / 2.0;
@@ -264,6 +291,26 @@ fn verdict(world: &World, plan: &Plan, ids: &[InstanceId]) -> Verdict {
         }
     }
     let layout = || Layout::of(plan);
+    for bay in plan.bays.iter().filter(|b| ids.contains(&b.id)) {
+        use axcenity_procedural::floor_plan::{BayMisfit, bay_misfit};
+        match bay_misfit(plan, &layout(), bay) {
+            None => {}
+            Some(BayMisfit::NoWall | BayMisfit::NotOutside) => {
+                return blocked("Put a bay on an outside wall".to_owned());
+            }
+            Some(BayMisfit::TooWide { width, room }) => {
+                return blocked(format!(
+                    "Wall too short: the bay is {}, there's room for {}",
+                    length_text(width),
+                    length_text(room)
+                ));
+            }
+            Some(BayMisfit::Overlaps(other)) => return blocked(format!("Overlaps {}", name(other))),
+            Some(BayMisfit::TooLow) => {
+                return blocked("No room for its windows under the eaves".to_owned());
+            }
+        }
+    }
     for porch in plan.porches.iter().filter(|p| ids.contains(&p.id)) {
         if place_porch(plan, &layout(), porch).is_none() {
             return blocked("Draw a porch along an outside wall".to_owned());

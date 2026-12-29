@@ -11,7 +11,9 @@
 use std::sync::OnceLock;
 
 use axcenity_locale::{tr_args, tr_ctx, tr_key};
-use axcenity_procedural::floor_plan::{FixtureKind, OpeningKind, PRESETS, Preset, StairShape};
+use axcenity_procedural::floor_plan::{
+    BayShape, FixtureKind, OpeningKind, PRESETS, Preset, StairShape,
+};
 use egui::{Painter, Rect};
 
 use super::plan_presets::SavedKind;
@@ -30,6 +32,8 @@ pub(in crate::app) enum PlanPick {
     Porch(usize),
     /// `FixtureKind::ALL[index]`.
     Fixture(usize),
+    /// `BayShape::ALL[index]`: a bay window.
+    Bay(usize),
     /// A tool that makes one thing.
     Tool(PlanTool),
 }
@@ -99,7 +103,8 @@ pub(in crate::app) struct Tile {
     pub about: &'static str,
 }
 
-/// Every Building tile, in the panel's order: doors, windows, openings,
+/// Every Building tile, in the panel's order: doors, windows, bay windows,
+/// openings,
 /// stairs and ramps, porches, railings and fences, structure, roof pieces,
 /// wall fixtures.
 pub(in crate::app) fn tiles() -> &'static [Tile] {
@@ -121,6 +126,19 @@ pub(in crate::app) fn tiles() -> &'static [Tile] {
                     name: preset.name,
                     about: tool.hint(),
                 });
+            }
+            // Bay windows: their own section, after the windows.
+            if kind == OpeningKind::Window {
+                for (index, shape) in BayShape::ALL.into_iter().enumerate() {
+                    let name = super::bay_windows::kind_label(shape);
+                    tiles.push(Tile {
+                        pick: PlanPick::Bay(index),
+                        id: id(name),
+                        section: tr_key("Bay windows"),
+                        name,
+                        about: super::bay_windows::kind_tip(shape),
+                    });
+                }
             }
         }
         for (shape, left, name, about) in STAIRS {
@@ -227,6 +245,10 @@ pub(in crate::app) fn building_name(name: &'static str) -> &'static str {
         "Window" => tr_ctx("building", "Window"),
         "Stairs" => tr_ctx("building", "Stairs"),
         "Wall Fixture" => tr_ctx("building", "Wall Fixture"),
+        "Angled Bay" => tr_ctx("building", "Angled Bay"),
+        "Box Bay" => tr_ctx("building", "Box Bay"),
+        "Bow Window" => tr_ctx("building", "Bow Window"),
+        "Bay Window" => tr_ctx("building", "Bay Window"),
         other => other,
     }
 }
@@ -243,6 +265,7 @@ impl PlanPick {
             PlanPick::Stairs(..) => PlanTool::Stairs,
             PlanPick::Porch(_) => PlanTool::Porch,
             PlanPick::Fixture(_) => PlanTool::Fixture,
+            PlanPick::Bay(_) => PlanTool::Bay,
             PlanPick::Tool(tool) => tool,
         }
     }
@@ -270,6 +293,9 @@ impl PlanPick {
             }
             PlanPick::Fixture(index) => {
                 super::wall_fixtures::draw_kind(painter, rect, FixtureKind::ALL[index])
+            }
+            PlanPick::Bay(index) => {
+                super::bay_windows::draw_kind(painter, rect, BayShape::ALL[index])
             }
             PlanPick::Tool(tool) => super::plan_tool_icons::draw_tool(painter, rect, accent, tool),
         }
@@ -301,6 +327,7 @@ impl EditorApp {
             }
             PlanPick::Porch(index) => input.porch_kind = index,
             PlanPick::Fixture(index) => input.fixture_kind = index,
+            PlanPick::Bay(index) => input.bay_kind = index,
             PlanPick::Tool(_) => {}
         }
         // The tile's own choice, not a saved preset picked for new ones.
@@ -336,6 +363,7 @@ impl EditorApp {
             }
             PlanPick::Porch(index) => input.porch_kind == index,
             PlanPick::Fixture(index) => input.fixture_kind == index,
+            PlanPick::Bay(index) => input.bay_kind == index,
             PlanPick::Tool(_) => true,
         }
     }

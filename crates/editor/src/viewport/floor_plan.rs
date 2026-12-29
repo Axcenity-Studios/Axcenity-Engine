@@ -100,6 +100,7 @@ pub enum PlanTool {
     Window,
     Opening,
     Fixture,
+    Bay,
     Stairs,
     Ramp,
     Railing,
@@ -118,7 +119,7 @@ impl PlanTool {
     /// Every tool, for the tests that check each has a step in the panel
     /// and a picture card.
     #[cfg_attr(not(test), allow(dead_code))]
-    pub const ALL: [PlanTool; 19] = [
+    pub const ALL: [PlanTool; 20] = [
         PlanTool::Select,
         PlanTool::Wall,
         PlanTool::Room,
@@ -126,6 +127,7 @@ impl PlanTool {
         PlanTool::Window,
         PlanTool::Opening,
         PlanTool::Fixture,
+        PlanTool::Bay,
         PlanTool::Stairs,
         PlanTool::Ramp,
         PlanTool::Railing,
@@ -149,6 +151,7 @@ impl PlanTool {
             PlanTool::Window => "Window",
             PlanTool::Opening => "Opening",
             PlanTool::Fixture => "Wall Fixture",
+            PlanTool::Bay => "Bay Window",
             PlanTool::Stairs => "Stairs",
             PlanTool::Ramp => "Ramp",
             PlanTool::Railing => "Railing",
@@ -183,6 +186,9 @@ impl PlanTool {
             PlanTool::Opening => "Click a wall to cut a plain opening in it.",
             PlanTool::Fixture => {
                 "Pick an electric meter, a hose tap, a dryer vent or an air conditioner under the tools, then click a wall to put it on the wall's outside there. Its height, color and side are in Properties."
+            }
+            PlanTool::Bay => {
+                "Pick an angled bay, a box bay or a bow window under the tools, then click an outside wall: it stands out from the wall there, with the house's windows, trim and roof. Blue where it fits; orange, with the reason, where it doesn't. Its size, base and roof are in Properties."
             }
             PlanTool::Stairs => {
                 "Drag from the foot of the stairs up their first flight (for a spiral, from its middle out). They climb to the floor above. To go on with a landing between, drag another flight from the last one's top."
@@ -271,6 +277,13 @@ pub enum PlanAction {
     /// Put a new fixture (the kind picked, `PlanInput::fixture_kind`) on
     /// `wall`, `offset` units along it.
     AddFixture {
+        plan: InstanceId,
+        wall: InstanceId,
+        offset: f32,
+    },
+    /// Put a new bay (the kind picked, `PlanInput::bay_kind`) on `wall`,
+    /// its middle `offset` units along it.
+    AddBay {
         plan: InstanceId,
         wall: InstanceId,
         offset: f32,
@@ -627,6 +640,10 @@ pub struct PlanInput {
     /// The kind of fixture the Wall Fixture tool puts on a wall (its
     /// place in `floor_plan::FixtureKind::ALL`): an electric meter first.
     pub fixture_kind: usize,
+    // Bay windows:
+    /// The kind of bay the Bay Window tool puts on a wall (its place in
+    /// `floor_plan::BayShape::ALL`): an angled bay first.
+    pub bay_kind: usize,
     // Stair styles and undersides:
     /// How the stairs the Stairs tool makes are built, and what's under
     /// them.
@@ -701,6 +718,7 @@ impl Default for PlanInput {
             ghost_blocked: false,
             porch_kind: 0,
             fixture_kind: 0,
+            bay_kind: 0,
             stair_style: axcenity_procedural::floor_plan::StairStyle::Residential,
             stair_underside: axcenity_procedural::floor_plan::Underside::Solid,
             // Residential stairs, the Stairs tool's first style, come
@@ -1330,6 +1348,10 @@ impl PlanInput {
                 let (wall, offset) = self.hover_opening?;
                 Some(PlanAction::AddFixture { plan, wall, offset })
             }
+            PlanTool::Bay => {
+                let (wall, offset) = self.hover_opening?;
+                Some(PlanAction::AddBay { plan, wall, offset })
+            }
             PlanTool::Wall => {
                 let ((_, from), to) = (self.chain?, hover?);
                 (from.distance(to) >= 0.1).then(|| PlanAction::AddWalls {
@@ -1861,6 +1883,27 @@ impl PlanInput {
                 match spot {
                     Some((wall, offset)) => (
                         Some(PlanAction::AddFixture {
+                            plan: plan_id,
+                            wall,
+                            offset,
+                        }),
+                        true,
+                    ),
+                    None => (None, true),
+                }
+            }
+            PlanTool::Bay => {
+                // Snapped to the wall's middle and in line with other
+                // openings, as a window is.
+                let spot = over.and_then(|p| self.opening_spot(screen, world, &plan, p));
+                self.hover_opening = spot.map(|(wall, offset, _)| (wall, offset));
+                self.opening_note = spot.and_then(|(.., note)| note);
+                if !clicked {
+                    return (None, over.is_some() || was_pressed);
+                }
+                match spot {
+                    Some((wall, offset, _)) => (
+                        Some(PlanAction::AddBay {
                             plan: plan_id,
                             wall,
                             offset,
