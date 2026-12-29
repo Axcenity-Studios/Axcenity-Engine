@@ -1,0 +1,35 @@
+{
+  "de": {
+    "Platforms": "Bahnsteige"
+  },
+  "es": {
+    "Platforms": "Andenes"
+  },
+  "fr": {
+    "Platforms": "Quais"
+  },
+  "it": {
+    "Platforms": "Banchine"
+  },
+  "ja": {
+    "Platforms": "ホーム"
+  },
+  "ko": {
+    "Platforms": "승강장"
+  },
+  "pl": {
+    "Platforms": "Perony"
+  },
+  "pt-BR": {
+    "Platforms": "Plataformas"
+  },
+  "ru": {
+    "Platforms": "Платформы"
+  },
+  "tr": {
+    "Platforms": "Peronlar"
+  },
+  "zh-Hans": {
+    "Platforms": "站台"
+  }
+}

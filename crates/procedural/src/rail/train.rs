@@ -21,7 +21,6 @@ use axcenity_core::{ClassName, Color3, EnumItem, InstanceId, Value, World};
 use glam::{DMat3, DQuat, DVec3, Quat, Vec3};
 
 use super::stock::{self, Stock};
-use crate::paths::{PathSettings, Surface, road_line};
 use crate::{NEXT_MODEL, Outcome, add_instance, add_result, orientation_from_rotation, vector3};
 
 /// The properties that only say how it runs, so they're left out of
@@ -331,9 +330,9 @@ struct Rig {
     /// What its cars are.
     stock: Stock,
     cars: Vec<Car>,
-    /// The sides of the line its station's platforms stand on (seen from
-    /// its start): left, right.
-    platforms: (bool, bool),
+    /// The sides of the line each stop's platforms stand on (seen from
+    /// its start): left, right. None at the ends of the line.
+    sides: Vec<(bool, bool)>,
     track: Track,
     /// Units between car middles, and where its middle was put.
     spacing: f64,
@@ -505,8 +504,16 @@ impl Trains {
             };
             rig.shown = Some(shown);
             let n = rig.cars.len();
-            let (left, right) = rig.platforms;
             let sizes = rig.stock.sizes();
+            let (left, right) = match state.wait {
+                Some((stop, ..)) => rig
+                    .stops
+                    .iter()
+                    .position(|&s| (s - stop).abs() < 1e-6)
+                    .and_then(|k| rig.sides.get(k).copied())
+                    .unwrap_or((false, false)),
+                None => (false, false),
+            };
             for (k, car) in rig.cars.iter().enumerate() {
                 let along = state.middle + ((n as f64 - 1.0) / 2.0 - k as f64) * rig.spacing;
                 let (place, turn) = car_at(&rig.track, along, car.turned, u(sizes.bogie_centres));
@@ -833,32 +840,6 @@ pub(crate) fn inputs(world: &World, train: InstanceId, hasher: &mut impl Hasher)
     }
 }
 
-/// The railways in `world`: each TerrainPath with a Track surface.
-fn railways(world: &World) -> Vec<InstanceId> {
-    world
-        .all_below(world.workspace(), |class| class == ClassName::TerrainPath)
-        .into_iter()
-        .filter(|&id| {
-            world
-                .get(id)
-                .and_then(PathSettings::of)
-                .is_some_and(|path| path.surface == Surface::Track)
-        })
-        .collect()
-}
-
-/// The railway line nearest where a train was put: how far off it is,
-/// the line and the distances along it, and where along and to the side
-/// the train is.
-struct Nearest {
-    away: f64,
-    railway: InstanceId,
-    line: Vec<DVec3>,
-    alongs: Vec<f64>,
-    along: f64,
-    right: f64,
-}
-
 /// A Train's cars, as MeshParts named Car1, Car2, … in it.
 pub(crate) fn make_train(
     world: &mut World,
@@ -900,50 +881,16 @@ pub(crate) fn make_train(
         _ => None,
     };
     // Its railway's line, and the track on it nearest where it was put.
-    let candidates = chosen.map_or_else(|| railways(world), |railway| vec![railway]);
-    let mut best: Option<Nearest> = None;
-    for railway in candidates {
-        let Some(line) = road_line(world, railway, crate::roads::SPACING) else {
-            continue;
-        };
-        let line: Vec<DVec3> = line.into_iter().map(Vec3::as_dvec3).collect();
-        if line.len() < 2 {
-            continue;
-        }
-        let mut alongs = vec![0.0];
-        for pair in line.windows(2) {
-            let last = *alongs.last().unwrap_or(&0.0);
-            alongs.push(last + crate::roads::flat(pair[0], pair[1]));
-        }
-        let (along, right) = Track::nearest(&line, &alongs, position);
-        let away = right.abs();
-        if best.as_ref().is_none_or(|b| away < b.away) {
-            best = Some(Nearest {
-                away,
-                railway,
-                line,
-                alongs,
-                along,
-                right,
-            });
-        }
-    }
-    let Some(Nearest {
-        railway,
-        line,
-        alongs,
-        along,
-        right,
-        ..
-    }) = best
+    let Some((railway, rail_line, along)) = super::station::railway_near(world, chosen, position)
     else {
         return nothing(Some(format!(
             "The Train `{name}` has no railway to run on: draw a Terrain Path with a Track surface (Insert ▸ Terrain Path, preset Railway) and put the train on it."
         )));
     };
-    let Some(path) = world.get(railway).and_then(PathSettings::of) else {
-        return nothing(None);
-    };
+    let super::station::RailLine {
+        line, alongs, path, ..
+    } = rail_line;
+    let (_, right) = Track::nearest(&line, &alongs, position);
     let middles = super::track_middles(&path);
     let right = middles
         .iter()
@@ -967,15 +914,19 @@ pub(crate) fn make_train(
         )));
     }
     let start = along.clamp(low, high);
-    // Where it stops: each end of the line, and the station's middle.
+    // Where it stops: each end of the line, and each station's middle on
+    // the way, with the sides its platforms stand on.
     let mut stops = vec![low];
-    if let Some((from, to)) = super::platforms::stretch(&path, length) {
-        let middle = ((from + to) / 2.0).clamp(low, high);
-        if middle - low > 1.0 && high - middle > 1.0 {
+    let mut sides = vec![(false, false)];
+    for station in super::station::stations_on(world, railway) {
+        let middle = station.middle().clamp(low, high);
+        if middle - stops.last().copied().unwrap_or(low) > 1.0 && high - middle > 1.0 {
             stops.push(middle);
+            sides.push(station.sides());
         }
     }
     stops.push(high);
+    sides.push((false, false));
     // The cars: a cab at each end, the first facing the line's end; each
     // with its doors' leaves, and each cab its lamps.
     let (Some(leaf), Some(_), Some(_)) = (
@@ -1071,12 +1022,7 @@ pub(crate) fn make_train(
         Rig {
             stock,
             cars: made,
-            platforms: match path.platforms {
-                super::Platforms::None => (false, false),
-                super::Platforms::Left => (true, false),
-                super::Platforms::Right => (false, true),
-                super::Platforms::Both => (true, true),
-            },
+            sides,
             track,
             spacing,
             start,

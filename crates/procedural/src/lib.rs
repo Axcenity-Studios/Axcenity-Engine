@@ -328,6 +328,7 @@ impl Generators {
         // Every paved road's inputs (and whether one follows the ground),
         // worked out the first time a road needs them.
         let mut roads: Option<(u64, bool)> = None;
+        let mut stations: Option<u64> = None;
         // Which StreetFixtures string their lines to each one, worked out
         // the first time one needs it and again after a road stands its
         // poles.
@@ -375,12 +376,17 @@ impl Generators {
                         strung.get_or_insert_with(|| street_kit::standing::strung_to(world));
                     street_kit::standing::inputs(world, id, strung, &mut hasher)
                 }
-                // A train stands on whichever railway is nearest, so it's
-                // made again when any of them changes.
-                None if class == ClassName::Train => {
+                // A train or a station stands on whichever railway is
+                // nearest, so it's made again when any of them changes,
+                // and when any station does (where a train stops, and
+                // whether a station is too near another).
+                None if matches!(class, ClassName::Train | ClassName::Station) => {
                     rail::train::inputs(world, id, &mut hasher);
                     let (roads, _) = *roads.get_or_insert_with(|| roads_signature(world, assets));
                     roads.hash(&mut hasher);
+                    stations
+                        .get_or_insert_with(|| stations_signature(world))
+                        .hash(&mut hasher);
                 }
                 // A line's signs show every line calling at its stations,
                 // along railways that may change.
@@ -511,6 +517,7 @@ impl Generators {
             ClassName::TransitLine => {
                 transit::signs::make_line_signs(world, assets, id, &mut self.boards)
             }
+            ClassName::Station => rail::station::make_station(world, assets, id),
             ClassName::Extrude => sketch::make_extrude(world, assets, id),
             ClassName::Sweep => sketch::make_sweep(world, assets, id),
             ClassName::Revolve | ClassName::Loft => sketch::make_turned(world, assets, id),
@@ -664,6 +671,15 @@ fn roads_signature(world: &World, assets: &Assets) -> (u64, bool) {
         }
     }
     (hasher.finish(), follows)
+}
+
+/// A hash of every Station's settings.
+fn stations_signature(world: &World) -> u64 {
+    let mut hasher = DefaultHasher::new();
+    for id in world.all_below(world.workspace(), |class| class == ClassName::Station) {
+        rail::train::inputs(world, id, &mut hasher);
+    }
+    hasher.finish()
 }
 
 fn inputs(world: &World, assets: &Assets, generator: InstanceId, hasher: &mut DefaultHasher) {
