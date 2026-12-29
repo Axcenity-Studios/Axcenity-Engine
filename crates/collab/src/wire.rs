@@ -38,7 +38,7 @@ use crate::project::{HostCard, MembersList};
 use crate::role::Role;
 
 /// The first byte of every message. Raise it when a message changes.
-pub const FORMAT: u8 = 13;
+pub const FORMAT: u8 = 14;
 
 /// Set in the first byte of a message whose postcard is zstd-packed (C11).
 const PACKED: u8 = 0x80;
@@ -445,6 +445,8 @@ struct WireTerrain {
     grass: Vec<GrassWeights>,
     /// How far its grass is mown; empty when none of it is.
     mown: Vec<u8>,
+    /// How much of its grass is thinned by hand; empty when none is.
+    thinned: Vec<u8>,
     generation: Option<String>,
 }
 
@@ -491,6 +493,7 @@ impl WireTerrain {
             water: data.water().to_vec(),
             grass: data.grass().to_vec(),
             mown: data.mown().to_vec(),
+            thinned: data.thinned().to_vec(),
             generation: data.generation.clone(),
         }
     }
@@ -532,6 +535,9 @@ impl WireTerrain {
         }
         if !self.mown.is_empty() && !data.load_mown(self.mown) {
             return Err(WireError::Unknown("a Terrain's mown grass".to_owned()));
+        }
+        if !self.thinned.is_empty() && !data.load_thinned(self.thinned) {
+            return Err(WireError::Unknown("a Terrain's thinned grass".to_owned()));
         }
         data.generation = self.generation;
         Ok(data)

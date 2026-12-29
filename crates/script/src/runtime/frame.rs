@@ -215,6 +215,13 @@ impl ScriptRuntime {
             true,
             !self.client_only,
         );
+        // Ferries sail on the same clock, carrying what's on them.
+        self.generators.run_ferries(
+            world,
+            axcenity_procedural::signal_clock(),
+            true,
+            !self.client_only,
+        );
         // Arrival boards count down to each line's next train by the
         // timetable its trains run by, on the same clock.
         self.generators

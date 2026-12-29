@@ -1,6 +1,6 @@
 # Ferries
 
-A **Ferry** and a **FerrySlip** (Insert ▸ Ferry, Insert ▸ Ferry Slip; `procedural/src/ferry.rs`, placed by `ferry/placed.rs`) are generators: their parts are made again whenever their settings or the water under them change, and are never saved. Both have only `Position` and `Orientation`. Their length runs along their front (-Z), so a ferry and a slip turned the same way line up: the slip's ramp reaches out along its front, and a ferry in front of it lies end on to the ramp. Insert puts a ferry where the camera looks, its front toward the camera, and a slip with its ramp reaching away from the camera.
+A **Ferry** and a **FerrySlip** (Insert ▸ Ferry, Insert ▸ Ferry Slip; `procedural/src/ferry.rs`, placed by `ferry/placed.rs`) are generators: their parts are made again whenever their settings or the water under them change, and are never saved. A slip has only `Position` and `Orientation`; a ferry also has a `Destination` and its timetable (see [Sailing](#sailing)). Their length runs along their front (-Z), so a ferry and a slip turned the same way line up: the slip's ramp reaches out along its front, and a ferry in front of it lies end on to the ramp. Insert puts a ferry where the camera looks, its front toward the camera, and a slip with its ramp reaching away from the camera.
 
 ## The car ferry
 
@@ -22,8 +22,29 @@ A Ferry put within 30 m (`DOCK_REACH`) of a FerrySlip's berth docks there (`plac
 
 Both collide as their own solid pieces, never as one hull round the whole thing (`ferry/solid.rs` for the ferry, `slip.rs` `solids` for the slip): the car deck in 2 m stretches, the casings following their slopes, every stair step (each 0.2 m, under a character's step height), the passenger deck over the cars, the lounge's walls (open at each doorway) and roof, the lift houses, the railings round the open decks, and each raised ramp; the slip's approach, ramp, curbs, walkway, apron and towers. The seats, tables and wheelhouse don't collide, and the lifts don't run yet. A person walks from the quay down the ramp onto the car deck, up a stair to the passenger deck and into the lounge, and a car rests on the car deck.
 
+## Sailing
+
+A Ferry whose `Destination` is another FerrySlip sails between the slip it lies at (or where it was put) and that one, for good, in a game (`ferry/run.rs`, `Generators::run_ferries`, called from the script runtime's frame after the trains). Its place comes from the seconds since it set off (`Departed`, on the clock every device shares, set as the game starts), so every device shows it in the same place; while editing it stands at its first slip.
+
+- Its route is a curve leaving the first slip straight out along its ramp's line and coming in to the other along that one's (`Route`). Being double ended it never turns round: it goes there +X end first and back -X end first.
+- It stands `StopTime` seconds (60, at least 17) at each slip. Its ramp there comes down over the first 8 s (`SWING`) and goes up over the last 8; at sea both are raised. It sets off with its first slip's ramp already down, then waits `StartDelay` more.
+- It speeds up and slows down at 0.12 m/s² to its `Speed` (22 km/h, about 12 knots). Its height follows the water at each end.
+- Made to sail, its ramps are parts of their own (`FerryRamp1` at its -X end, `FerryRamp2` at its +X end, `hull.rs` `ferry_ramp`), swung about their hinges each frame; the hull is `ferry_with([End::Apart; 2])`.
+- What stands on it goes with it. A character standing on it is carried by its controller, as on a train. Any loose (unanchored) part on its car deck, such as a parked car, is moved each frame by as much as the ferry moved (`carry`). Anchored parts and the ferry's own aren't.
+
+## Making a route
+
+Transport ▸ Ferries ▸ Ferry route (or New ferry route in the Transit panel, or Ferry route in the command palette) opens the Transit panel on the selected ferry, else the first there is, in three steps like a line's (`app/transit_ferry.rs`, reusing `transit_steps.rs`'s cards):
+
+1. A ferry at a slip: insert buttons for a slip and a ferry while there are none, and how near it must be put (30 m, `DOCK_REACH`) to dock.
+2. The slip it sails to: Pick the slip, then click the slip across the water in the Scene view. That sets the ferry's `Destination` (one undo step) and selects the ferry again.
+3. Play to watch it sail.
+
+While the panel is on a ferry, the Scene view draws its route on the water (`placed::route_check`, sampled every 5 m): blue when it can sail it, orange when it can't, with a mark where. Step 2 says why: the far slip is the one it lies at, there's no water in front of that slip's ramp (turn it to face the water), land is in the way, or the water is too shallow (a ferry needs its draught plus 0.5 m, `DEEP_ENOUGH`). A ferry whose route is blocked stays in its slip in a game and its generator reports the same words. Its speed and stop time are under More options. The ferries are listed under the lines, each with where it sails; picking a line, or New train or bus line, takes the panel back to lines.
+
 ## Not yet
 
-- A ferry stands where it is put or where it docked: a ferry line on a timetable carrying riders and cars comes later (plan: transit stage F2). Cars can stand on it but nothing holds a parked car while it moves.
+- No waves: it sails on still water. Nobody drives it, and it has no horn or announcements.
+- `carry` looks through every loose part in the Workspace each frame a ferry moves. That's fine for a scene, but slow in a world with many loose parts.
 
-Tests: `ferry/placed_tests.rs` (`a_ferry_floats_on_the_water_under_it_its_length_along_its_front`, `a_slips_piles_reach_down_through_the_water_under_its_ramp`, `a_ferry_put_near_a_slip_lies_in_its_berth_end_on_to_the_ramp`), `ferry/solid_tests.rs` (no piece reaches along half the ship, the stairs rise a step at a time, a raised ramp is solid and a let-down one isn't, the slip's ramp drops to its apron), `player` `ferry_tests.rs` (walking aboard into the lounge, the lounge's walls, a car on the deck), and each part's own tests in `ferry/*.rs` (the lounge's seats stand on legs, every sitter has knee room, no handle runs through a seat, a wheelchair fits the lift, the ramp is never steeper than 1 in 8).
+Tests: `ferry/placed_tests.rs` (`a_ferry_floats_on_the_water_under_it_its_length_along_its_front`, `a_slips_piles_reach_down_through_the_water_under_its_ramp`, `a_ferry_put_near_a_slip_lies_in_its_berth_end_on_to_the_ramp`), `ferry/solid_tests.rs` (no piece reaches along half the ship, the stairs rise a step at a time, a raised ramp is solid and a let-down one isn't, the slip's ramp drops to its apron), `ferry/run_tests.rs` (it sails there and back with its ramps down at each slip, the trip takes as long each way, it stands still while editing, a loose part on its deck goes with it, its speed rises and falls gently, a clear route runs slip to slip on the water, land or shallow water keeps it in its slip and says why, a far slip facing land says to turn it), editor `app/transit_ferry_tests.rs` (picking the far slip sets the Destination in one undo step and draws the route blue, land in the way draws it orange with a mark, the steps fit a 260-point panel), `player` `ferry_tests.rs` (walking aboard into the lounge, the lounge's walls, a car on the deck, and a person and a parked car riding across, the person walking off up the far slip onto its approach), and each part's own tests in `ferry/*.rs` (the lounge's seats stand on legs, every sitter has knee room, no handle runs through a seat, a wheelchair fits the lift, the ramp is never steeper than 1 in 8).

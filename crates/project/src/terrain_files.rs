@@ -131,8 +131,10 @@ pub fn save_terrain(folder: &Path, data_folder: &str, data: &TerrainData) -> Res
         files::HOLES_FILE,
         files::WATER_FILE,
         files::MOWN_FILE,
+        files::THINNED_FILE,
         files::KEPT_GROUND_FILE,
         files::KEPT_FOLIAGE_FILE,
+        files::REMOVED_PLANTS_FILE,
     ]
     .into_iter()
     .chain(files::GRASS_FILES);

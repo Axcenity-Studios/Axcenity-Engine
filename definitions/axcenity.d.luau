@@ -6899,7 +6899,7 @@ declare extern type ThirdPersonController extends Instance with
 	BodyLean: number
 	--- "Walk", "Run" or "Crouch", or any other name for a custom mode: the controller stops moving the character, and scripts and blocks move it. Set "" to clear a custom mode; the controller puts back the built-in mode it had. Set and read from a script or the set-property and property blocks.
 	Movement: string
-	--- A named set of movement settings. Setting a new name writes that preset's values into WalkSpeed, RunSpeed, JumpHeight, MaxSlopeAngle, MaxStepHeight, TurnSpeed, PushForce, Acceleration, Deceleration, AirControl, CoyoteTime, JumpBuffer, MaxJumps, JumpCutoff, TerminalVelocity, GroundFriction, CollisionMode, ClimbSpeed, WallClimb, MantleHeight, LedgeGrab, WallJump, SlopeSlide, RunSlide, SlideFriction, SwimSpeed, SprintSpeed, SprintBuildTime and GravityScale: "Classic" (the default: how characters always moved), "Natural" (moves like a person: a brisk walk, a jog that builds to a sprint, eased starts and stops, a low jump that stays in the air about half a second, ledge climbing and hangs, and a slide when Crouch is pressed at a run; new projects' default character starts on it), "Realistic" (weighty, low jumps, slides on ice and steep slopes, climbs ledges, pushes crates, sweeps for walls), "Arcade" (fast and snappy, high jumps, pushes crates), "Platformer" (double jump, short hops, coyote time, wall jumps, ledge grabs) or "Shooter" (quick starts, low jumps, mantles over cover). Tune any value afterwards: setting the same name again keeps it. "Custom" writes nothing.
+	--- A named set of movement settings. Setting a new name writes that preset's values into WalkSpeed, RunSpeed, JumpHeight, MaxSlopeAngle, MaxStepHeight, TurnSpeed, PushForce, Acceleration, Deceleration, AirControl, CoyoteTime, JumpBuffer, MaxJumps, JumpCutoff, TerminalVelocity, GroundFriction, CollisionMode, ClimbSpeed, WallClimb, MantleHeight, LedgeGrab, ShimmySpeed, WallJump, SlopeSlide, RunSlide, SlideFriction, HardLandingHeight, LandingRoll, SwimSpeed, SprintSpeed, SprintBuildTime and GravityScale: "Classic" (the default: how characters always moved), "Natural" (moves like a person: a brisk walk, a jog that builds to a sprint, eased starts and stops, a low jump that stays in the air about half a second, ledge climbing and hangs that go along hand over hand, a slide when Crouch is pressed at a run, and a hard landing from higher than 6 units, rolled out of at a run; new projects' default character starts on it), "Realistic" (weighty, low jumps, slides on ice and steep slopes, climbs ledges, pushes crates, sweeps for walls), "Arcade" (fast and snappy, high jumps, pushes crates), "Platformer" (double jump, short hops, coyote time, wall jumps, ledge grabs) or "Shooter" (quick starts, low jumps, mantles over cover). Tune any value afterwards: setting the same name again keeps it. "Custom" writes nothing.
 	MovementPreset: string
 	--- If true, a skinned character looks around while it plays, on each device: into a turn before its body gets there, at people near it and in front of it (picking someone every few seconds, sometimes no one), and, for the player's own character, where the camera looks while that's ahead of it. Its spine, neck and head share the turn, within 75 degrees to the side and 35 up or down, and a FaceControls with GazeMode Animation looks there with its eyes. It needs an Animator and a humanoid skeleton with a head.
 	LookAround: boolean
@@ -6969,6 +6969,8 @@ declare extern type ThirdPersonController extends Instance with
 	MantleHeight: number
 	--- On, a falling character pushed toward a ledge whose top is within its hands' reach hangs from it, its head at the top: pushing toward the wall or Jump pulls up onto it, sideways goes along the ledge to its end, and pushing away or Crouch drops. Off (the default), it falls past.
 	LedgeGrab: boolean
+	--- Units a second a character hanging from a ledge goes along it (LedgeGrab), its hands going over one another on the top with HandPlacement on. 0 (the default) goes at ClimbSpeed, as it always did; the Natural preset sets 2 (0.7 m/s).
+	ShimmySpeed: number
 	--- On, Jump pressed in the air beside a wall (upright, too steep to walk on) jumps as from the ground and kicks the character away from the wall at its walking speed; the kick fades over about half a second. A wall jump counts as the first jump, so with MaxJumps 2 a double jump can follow. Off (the default), Jump in the air does what MaxJumps says.
 	WallJump: boolean
 	--- On, a character standing on ground steeper than MaxSlopeAngle (but not a wall) slides down it: gravity speeds it up along the slope, no faster than it walks (or runs), it steers across the slope but not up it, and it stops sliding where the ground is walkable. Off (the default), it stands still there, as always.
@@ -6977,6 +6979,10 @@ declare extern type ThirdPersonController extends Instance with
 	RunSlide: boolean
 	--- How fast a slide from a run (RunSlide) slows, in units a second each second (14: from a sprint of 17, about a second and 10 units).
 	SlideFriction: number
+	--- Above 0, a fall from higher than this, in units, lands hard: for about half a second the legs take it, slowing the character to a fifth of its speed and back, and it can't jump for the first 0.2 seconds. An Animator with a LandHard state plays it. 0 (the default) lands from any height as always.
+	HardLandingHeight: number
+	--- On, a hard landing (HardLandingHeight) while the character runs on toward where it was going rolls instead: for 0.7 seconds it goes on low (crouched) at the speed it ran and comes up running. A hit stops it. An Animator with a LandRoll state plays it (else Roll). Off (the default), it lands hard.
+	LandingRoll: boolean
 	--- True while the character sits on a Seat (its Movement reads "Seated"). Set it false to stand the character up a little in front of the seat, as Jump does. Setting it true does nothing; use `seat:Sit(controller)`.
 	Sit: boolean
 	--- Where the character walks while no move key is held for it, across the ground (Y is ignored); a length under 1 walks that much slower. A controller that doesn't receive input (an NPC's) walks it too. Avatar:Move and MoveTo set it.
@@ -7012,7 +7018,7 @@ declare extern type FirstPersonController extends Instance with
 	BodyLean: number
 	--- "Walk", "Run" or "Crouch", or any other name for a custom mode: the controller stops moving the character, and scripts and blocks move it. Set "" to clear a custom mode; the controller puts back the built-in mode it had. Set and read from a script or the set-property and property blocks.
 	Movement: string
-	--- A named set of movement settings. Setting a new name writes that preset's values into WalkSpeed, RunSpeed, JumpHeight, MaxSlopeAngle, MaxStepHeight, TurnSpeed, PushForce, Acceleration, Deceleration, AirControl, CoyoteTime, JumpBuffer, MaxJumps, JumpCutoff, TerminalVelocity, GroundFriction, CollisionMode, ClimbSpeed, WallClimb, MantleHeight, LedgeGrab, WallJump, SlopeSlide, RunSlide, SlideFriction, SwimSpeed, SprintSpeed, SprintBuildTime and GravityScale: "Classic" (the default: how characters always moved), "Natural" (moves like a person: a brisk walk, a jog that builds to a sprint, eased starts and stops, a low jump that stays in the air about half a second, ledge climbing and hangs, and a slide when Crouch is pressed at a run; new projects' default character starts on it), "Realistic" (weighty, low jumps, slides on ice and steep slopes, climbs ledges, pushes crates, sweeps for walls), "Arcade" (fast and snappy, high jumps, pushes crates), "Platformer" (double jump, short hops, coyote time, wall jumps, ledge grabs) or "Shooter" (quick starts, low jumps, mantles over cover). Tune any value afterwards: setting the same name again keeps it. "Custom" writes nothing.
+	--- A named set of movement settings. Setting a new name writes that preset's values into WalkSpeed, RunSpeed, JumpHeight, MaxSlopeAngle, MaxStepHeight, TurnSpeed, PushForce, Acceleration, Deceleration, AirControl, CoyoteTime, JumpBuffer, MaxJumps, JumpCutoff, TerminalVelocity, GroundFriction, CollisionMode, ClimbSpeed, WallClimb, MantleHeight, LedgeGrab, ShimmySpeed, WallJump, SlopeSlide, RunSlide, SlideFriction, HardLandingHeight, LandingRoll, SwimSpeed, SprintSpeed, SprintBuildTime and GravityScale: "Classic" (the default: how characters always moved), "Natural" (moves like a person: a brisk walk, a jog that builds to a sprint, eased starts and stops, a low jump that stays in the air about half a second, ledge climbing and hangs that go along hand over hand, a slide when Crouch is pressed at a run, and a hard landing from higher than 6 units, rolled out of at a run; new projects' default character starts on it), "Realistic" (weighty, low jumps, slides on ice and steep slopes, climbs ledges, pushes crates, sweeps for walls), "Arcade" (fast and snappy, high jumps, pushes crates), "Platformer" (double jump, short hops, coyote time, wall jumps, ledge grabs) or "Shooter" (quick starts, low jumps, mantles over cover). Tune any value afterwards: setting the same name again keeps it. "Custom" writes nothing.
 	MovementPreset: string
 	--- If true, a skinned character looks around while it plays, on each device: into a turn before its body gets there, at people near it and in front of it (picking someone every few seconds, sometimes no one), and, for the player's own character, where the camera looks while that's ahead of it. Its spine, neck and head share the turn, within 75 degrees to the side and 35 up or down, and a FaceControls with GazeMode Animation looks there with its eyes. It needs an Animator and a humanoid skeleton with a head.
 	LookAround: boolean
@@ -7082,6 +7088,8 @@ declare extern type FirstPersonController extends Instance with
 	MantleHeight: number
 	--- On, a falling character pushed toward a ledge whose top is within its hands' reach hangs from it, its head at the top: pushing toward the wall or Jump pulls up onto it, sideways goes along the ledge to its end, and pushing away or Crouch drops. Off (the default), it falls past.
 	LedgeGrab: boolean
+	--- Units a second a character hanging from a ledge goes along it (LedgeGrab), its hands going over one another on the top with HandPlacement on. 0 (the default) goes at ClimbSpeed, as it always did; the Natural preset sets 2 (0.7 m/s).
+	ShimmySpeed: number
 	--- On, Jump pressed in the air beside a wall (upright, too steep to walk on) jumps as from the ground and kicks the character away from the wall at its walking speed; the kick fades over about half a second. A wall jump counts as the first jump, so with MaxJumps 2 a double jump can follow. Off (the default), Jump in the air does what MaxJumps says.
 	WallJump: boolean
 	--- On, a character standing on ground steeper than MaxSlopeAngle (but not a wall) slides down it: gravity speeds it up along the slope, no faster than it walks (or runs), it steers across the slope but not up it, and it stops sliding where the ground is walkable. Off (the default), it stands still there, as always.
@@ -7090,6 +7098,10 @@ declare extern type FirstPersonController extends Instance with
 	RunSlide: boolean
 	--- How fast a slide from a run (RunSlide) slows, in units a second each second (14: from a sprint of 17, about a second and 10 units).
 	SlideFriction: number
+	--- Above 0, a fall from higher than this, in units, lands hard: for about half a second the legs take it, slowing the character to a fifth of its speed and back, and it can't jump for the first 0.2 seconds. An Animator with a LandHard state plays it. 0 (the default) lands from any height as always.
+	HardLandingHeight: number
+	--- On, a hard landing (HardLandingHeight) while the character runs on toward where it was going rolls instead: for 0.7 seconds it goes on low (crouched) at the speed it ran and comes up running. A hit stops it. An Animator with a LandRoll state plays it (else Roll). Off (the default), it lands hard.
+	LandingRoll: boolean
 	--- True while the character sits on a Seat (its Movement reads "Seated"). Set it false to stand the character up a little in front of the seat, as Jump does. Setting it true does nothing; use `seat:Sit(controller)`.
 	Sit: boolean
 	--- Where the character walks while no move key is held for it, across the ground (Y is ignored); a length under 1 walks that much slower. A controller that doesn't receive input (an NPC's) walks it too. Avatar:Move and MoveTo set it.
@@ -10434,12 +10446,22 @@ declare extern type Station extends Instance with
 	[string]: any
 end
 
---- A double-ended car ferry of our own design (transit ferries), 62 m long and 15 m across: a car deck for two lanes of cars and trucks between two tall casings, a passenger lounge over it with seats, tables, wheelchair spaces and a lift at each end, and a wheelhouse on top. It floats with its waterline on the water under its Position, its keel 2.6 m under, its length along its front (-Z). Put within 30 m of a FerrySlip's berth, it docks there instead, end on to the ramp, that end's ramp let down onto the quay's apron. People and vehicles stand on its car deck, stairs, passenger deck and lounge floor; its walls and railings keep them in (its seats and wheelhouse don't block them). They are made again whenever it or the water under it changes and are never saved.
+--- A double-ended car ferry of our own design (transit ferries), 62 m long and 15 m across: a car deck for two lanes of cars and trucks between two tall casings, a passenger lounge over it with seats, tables, wheelchair spaces and a lift at each end, and a wheelhouse on top. It floats with its waterline on the water under its Position, its keel 2.6 m under, its length along its front (-Z). Put within 30 m of a FerrySlip's berth, it docks there instead, end on to the ramp, that end's ramp let down onto the quay's apron. With a Destination, in a game it sails between the two slips on a timetable (Speed, StopTime), carrying what stands on it; its ramps are then parts of their own (FerryRamp1, FerryRamp2) that come down at each slip. People and vehicles stand on its car deck, stairs, passenger deck and lounge floor; its walls and railings keep them in (its seats and wheelhouse don't block them). They are made again whenever it or the water under it changes and are never saved.
 declare extern type Ferry extends Instance with
 	--- Where it floats, in units: its middle, its waterline on the water under here (within 40 units below), or level with here when there's no water.
 	Position: Vector3
 	--- Its turn in degrees: its length runs along its front (-Z), so turned as a FerrySlip is, it lies end on to the slip's ramp.
 	Orientation: Vector3
+	--- The FerrySlip it sails to in a game, and back from, for good: from the slip it lies at (or from where it was put), out along that slip's ramp and in along this one's, its other end first, never turning round. Nil (the default) stands where it is. People and loose parts on it, such as a parked car, go with it.
+	Destination: Instance?
+	--- Its top speed in km/h; it speeds up and slows down gently. 22 by default (about 12 knots).
+	Speed: number
+	--- Seconds it stands at each slip, at least 17: its ramp there comes down over the first 8 and goes up over the last 8. 60 by default.
+	StopTime: number
+	--- Seconds it stands at its first slip, its ramp down, before it first sets off. 0 by default.
+	StartDelay: number
+	--- When it set off, in seconds of the clock every device shares (the seconds since 1970): set by the game as it starts, so every device puts it in the same place. 0 while editing. Set it to 0 in a game to send it off again from its first slip.
+	Departed: number
 	[string]: any
 end
 
@@ -10481,7 +10503,7 @@ declare extern type TransitStop extends Instance with
 	StopName: string
 	--- Where it was put, in units: its line stops at the station platform nearest here, within 25 m of the track.
 	Position: Vector3
-	--- The railway whose station it's at (a TerrainPath with a Track surface and platforms). Nil (the default) takes the railway nearest its Position.
+	--- The station it's at: a Station, or a railway (a TerrainPath with a Track surface), where it takes that railway's station nearest its Position. Nil (the default) takes the station nearest its Position, within 25 m of the track.
 	Station: Instance?
 	--- On a bus line, the stop across the road where buses going the other way call: its other side (each names the other, and it takes this one's name). Nil (the default): buses both ways call here. The Lines panel makes both when you click beside a road.
 	Across: Instance?

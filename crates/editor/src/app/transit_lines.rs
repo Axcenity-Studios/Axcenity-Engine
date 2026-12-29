@@ -43,8 +43,23 @@ pub(in crate::app) struct TransitLines {
     pub view: Option<LineView>,
     /// The world revision, line and Add stops `view` was made for.
     view_for: Option<(u64, InstanceId, bool)>,
+    /// The world revision and track spot the Scene view's station ghost
+    /// was worked out for.
+    pub(in crate::app) ghost_for: Option<(u64, [i32; 3])>,
     /// Make voice lines (`transit_voices.rs`).
     pub voices: super::transit_voices::VoiceLines,
+    /// The line the Transit panel is making, kept while something else
+    /// (the railway just drawn) is selected.
+    pub current: Option<InstanceId>,
+    /// Step 1's road tool is out: when it's put away, step 2 starts.
+    pub drawing_track: bool,
+    /// Play has been seen with a line, so step 3 offers riding next.
+    pub played: bool,
+    /// The panel's More options are open.
+    pub more_options: bool,
+    /// The ferry route the panel is on instead of a line
+    /// (`transit_ferry.rs`).
+    pub ferry: super::transit_ferry::FerryRoute,
 }
 
 fn enum_item(enum_name: &str, item: &str) -> Value {
@@ -127,22 +142,31 @@ pub(in crate::app) fn lines(world: &World) -> Vec<InstanceId> {
 impl EditorApp {
     /// The line the panel edits: the one selected, or the line of the
     /// stop selected.
+    /// With neither selected, the line the Transit panel is making, while
+    /// the panel is open.
     pub(in crate::app) fn edited_line(&self) -> Option<InstanceId> {
-        let id = self.selected?;
-        let instance = self.world.get(id)?;
-        match instance.class() {
-            ClassName::TransitLine => Some(id),
-            ClassName::TransitStop => instance.parent().filter(|&p| {
-                self.world
-                    .get(p)
-                    .is_some_and(|i| i.class() == ClassName::TransitLine)
-            }),
-            _ => None,
-        }
+        let is_line = |id: InstanceId| {
+            self.world
+                .get(id)
+                .is_some_and(|i| i.class() == ClassName::TransitLine)
+        };
+        let picked = self.selected.and_then(|id| {
+            let instance = self.world.get(id)?;
+            match instance.class() {
+                ClassName::TransitLine => Some(id),
+                ClassName::TransitStop => instance.parent().filter(|&p| is_line(p)),
+                _ => None,
+            }
+        });
+        picked.or_else(|| {
+            self.transit
+                .current
+                .filter(|&l| is_line(l) && self.layout.is_open(crate::layout::Pane::Lines))
+        })
     }
 
     /// The edited line's route, found again when the world changes.
-    fn edited_route(&mut self) -> Option<(InstanceId, &LineRoute)> {
+    pub(in crate::app) fn edited_route(&mut self) -> Option<(InstanceId, &LineRoute)> {
         let line = self.edited_line()?;
         let revision = self.world.revision_version();
         let fresh = self
@@ -261,18 +285,18 @@ impl EditorApp {
                 view.tracks
                     .push(road.line.iter().map(|p| p.as_vec3()).collect());
             }
-            for (_, piece, path) in &rails {
+            for (railway, piece, _) in &rails {
                 view.tracks
                     .push(piece.line.iter().map(|p| p.as_vec3()).collect());
                 let alongs = transit::route::alongs_of(&piece.line);
-                let length = alongs.last().copied().unwrap_or(0.0);
-                if let Some((from, to)) =
-                    axcenity_procedural::rail::platforms::stretch(path, length)
+                // Its own platforms and each Station on it.
+                for station in
+                    axcenity_procedural::rail::station::stations_on(&self.world, *railway)
                 {
-                    let p = transit::route::point_at(&piece.line, &alongs, (from + to) / 2.0);
+                    let p = transit::route::point_at(&piece.line, &alongs, station.middle());
                     view.stations.push(StationSpot {
                         at: p.as_vec3() + Vec3::Y * piece.rail_top as f32,
-                        name: path.station_name.clone(),
+                        name: station.name,
                     });
                 }
             }
@@ -284,6 +308,7 @@ impl EditorApp {
     /// used), in the Workspace, selected, with the Lines panel open and
     /// Add stops on.
     pub(in crate::app) fn insert_transit_line(&mut self, mode: Mode) {
+        self.transit.ferry.on = false;
         if self.playing() {
             return;
         }
@@ -299,7 +324,7 @@ impl EditorApp {
             .unwrap_or(NEW_LINES[count % NEW_LINES.len()]);
         let route_number = (40 + 2 * count).to_string();
         let (badge, every, cars, speed, stop_time) = match mode {
-            Mode::Metro => (letter.to_owned(), 6.0, 6.0, 90.0, 20.0),
+            Mode::Metro => (letter.to_owned(), 4.0, 6.0, 90.0, 20.0),
             Mode::Train => (letter.to_owned(), 20.0, 4.0, 120.0, 40.0),
             Mode::Bus => (route_number.clone(), 10.0, 1.0, 50.0, 15.0),
         };
@@ -324,8 +349,15 @@ impl EditorApp {
             &line_name.replace(' ', ""),
             properties,
         );
+        self.transit.current = self.selected;
         self.layout.open(crate::layout::Pane::Lines);
-        self.transit.adding = true;
+        // Add stations (stops) is on only when there's track (a road) to
+        // click: else the panel starts at step 1.
+        self.transit.adding = if mode.on_rails() {
+            !transit::railways(&self.world).is_empty()
+        } else {
+            !transit::roads(&self.world).is_empty()
+        };
         if mode == Mode::Bus {
             self.keep_bus_files();
         }
@@ -387,7 +419,29 @@ impl EditorApp {
             world.set_name(id, &name).ok()?;
             Some(id)
         };
+        // On a rail line a click calls at the station there, or puts a
+        // new Station there (unless one doesn't fit, which the Scene
+        // view's ghost already says).
+        let mut station = None;
+        let mut new_station = None;
+        if settings.mode.on_rails() {
+            match transit::station_click(&self.world, at.as_dvec3()) {
+                Some(transit::StationClick::At(on)) => station = Some(on.id),
+                Some(transit::StationClick::New { railway, .. }) => {
+                    let id = self.new_station(railway, at)?;
+                    station = Some(id);
+                    new_station = Some(id);
+                }
+                Some(transit::StationClick::Blocked { .. }) => return None,
+                None => {}
+            }
+        }
         let id = make(&mut self.world, here, &format!("Stop{number}"))?;
+        if let Some(station) = station {
+            let _ = self
+                .world
+                .set_property(id, "Station", Value::Instance(Some(station)));
+        }
         let mut puts = vec![id];
         if let Some(there) = across
             && let Some(other) = make(&mut self.world, there, &format!("Stop{number}Across"))
@@ -412,10 +466,59 @@ impl EditorApp {
                 (stop, Some(place))
             })
             .collect();
-        if !self.put_all(places, tr("Add stop").to_owned()) {
+        let mut places: Vec<(InstanceId, Option<Place>)> = places;
+        if let Some(station) = new_station {
+            let workspace = self.world.workspace();
+            let index = self.world.get(workspace).map_or(0, |w| w.children().len());
+            places.insert(
+                0,
+                (
+                    station,
+                    Some(Place {
+                        parent: workspace,
+                        index,
+                    }),
+                ),
+            );
+        }
+        let label = if new_station.is_some() {
+            tr("Add station")
+        } else {
+            tr("Add stop")
+        };
+        if !self.put_all(places, label.to_owned()) {
             return None;
         }
         self.selected = Some(line);
+        Some(id)
+    }
+
+    /// A Station on `railway` at `at`, named "Station N" (N one more than
+    /// the stations there are), not yet in the tree.
+    fn new_station(&mut self, railway: InstanceId, at: Vec3) -> Option<InstanceId> {
+        let workspace = self.world.workspace();
+        let count = self
+            .world
+            .all_below(workspace, |class| class == ClassName::Station)
+            .len();
+        let name = tr_args("Station {number}", &[("number", &(count + 1))]);
+        let id = self.world.create(ClassName::Station).ok()?;
+        let world = &mut self.world;
+        world
+            .set_property(id, "StationName", Value::String(name.clone()))
+            .ok()?;
+        world
+            .set_property(id, "Railway", Value::Instance(Some(railway)))
+            .ok()?;
+        world
+            .set_property(
+                id,
+                "Position",
+                Value::Vector3(Vector3::new(at.x, at.y, at.z)),
+            )
+            .ok()?;
+        let unique = crate::tree::unique_name(world, workspace, &name.replace(' ', ""));
+        world.set_name(id, &unique).ok()?;
         Some(id)
     }
 
@@ -543,7 +646,13 @@ impl EditorApp {
 
     /// Sets the edited line's or stop's `name` to `value`, merged with
     /// the edits of the same row just before it (a drag).
-    fn set_line_property(&mut self, id: InstanceId, name: &'static str, value: Value, label: &str) {
+    pub(in crate::app) fn set_line_property(
+        &mut self,
+        id: InstanceId,
+        name: &'static str,
+        value: Value,
+        label: &str,
+    ) {
         if self.world.get(id).and_then(|i| i.property(name)) == Some(&value) {
             return;
         }
@@ -555,17 +664,17 @@ impl EditorApp {
         );
     }
 
-    /// The Lines panel.
+    /// The Transit panel: the lines, then the guided steps for the one
+    /// being made or edited (`app/transit_steps.rs`), then everything else
+    /// under More options.
     pub(in crate::app) fn lines_pane(&mut self, ui: &mut egui::Ui) {
         egui::ScrollArea::vertical().show(ui, |ui| {
             let playing = self.playing();
-            crate::widgets::section_label(ui, tr("Lines"));
+            crate::widgets::section_label(ui, tr("Transit"));
             let all = lines(&self.world);
             let edited = self.edited_line();
-            if all.is_empty() {
-                ui.label(tr(
-                    "No lines yet. A line is a metro, train or bus route: pick one below, then click its stations in the order it calls at them.",
-                ));
+            if all.is_empty() && !self.transit.ferry.on {
+                ui.label(tr("A train line in three steps. You can change everything later."));
             }
             for &line in &all {
                 let Some(settings) = LineSettings::of(&self.world, line) else {
@@ -588,61 +697,82 @@ impl EditorApp {
                     })
                     .inner;
                 if picked {
+                    self.transit.ferry.on = false;
+                    self.transit.current = Some(line);
                     self.select_from_viewport(Some(line));
                 }
             }
+            self.ferry_list(ui);
             ui.add_space(4.0);
             ui.add_enabled_ui(!playing, |ui| {
                 crate::responsive::toolbar(ui, |ui| {
                     if ui
-                        .button(theme::with_icon(icons::TRAIN_SIMPLE, tr("New metro line")))
+                        .button(theme::with_icon(icons::TRAIN_SIMPLE, tr("New train line")))
                         .tip(tr(
-                            "A metro line: trains every few minutes calling at every station, turning back at each end.",
+                            "A train line: draw its track or use the track there is, add its stations, press Play. Metro or Train is under More options.",
                         ))
                         .clicked()
                     {
                         self.insert_transit_line(Mode::Metro);
                     }
                     if ui
-                        .button(theme::with_icon(icons::TRAIN_REGIONAL, tr("New train line")))
-                        .tip(tr(
-                            "A train line: fewer, longer runs between towns, waiting longer at each station.",
-                        ))
-                        .clicked()
-                    {
-                        self.insert_transit_line(Mode::Train);
-                    }
-                    if ui
                         .button(theme::with_icon(icons::BUS, tr("New bus line")))
                         .tip(tr(
-                            "A bus line: city buses along the roads, stopping at the kerb at each stop you click beside a road.",
+                            "A bus line: pick the roads, click beside them to add its stops, press Play.",
                         ))
                         .clicked()
                     {
                         self.insert_transit_line(Mode::Bus);
                     }
+                    if ui
+                        .button(theme::with_icon(icons::BOAT, tr("New ferry route")))
+                        .tip(tr(
+                            "A ferry route: a ferry at one slip, click the slip it sails to, press Play.",
+                        ))
+                        .clicked()
+                    {
+                        self.insert_ferry_route();
+                    }
                 });
             });
-            let Some(line) = edited else {
-                return;
-            };
-            // What keeps it from running, first, so a short panel shows it.
-            let problems = self
-                .edited_route()
-                .map(|(_, found)| found.problems.clone())
-                .unwrap_or_default();
-            if !problems.is_empty() {
-                ui.add_space(6.0);
-                problem_lines(ui, &problems);
+            ui.add_space(8.0);
+            let ferry = self.transit.ferry.on;
+            if ferry {
+                self.ferry_steps(ui);
+            } else {
+                self.transit_steps(ui, edited);
             }
-            ui.add_space(10.0);
-            self.line_look_section(ui, line, playing);
-            ui.add_space(10.0);
-            self.line_stops_section(ui, line, playing);
-            ui.add_space(10.0);
-            self.line_service_section(ui, line, playing);
-            ui.add_space(10.0);
-            self.line_voices_section(ui, playing);
+            ui.add_space(4.0);
+            let open = self.transit.more_options;
+            let fold = egui::CollapsingHeader::new(tr("More options"))
+                .id_salt("transit more options")
+                .open(Some(open))
+                .show(ui, |ui| match edited {
+                    _ if ferry => self.ferry_options(ui),
+                    Some(line) => {
+                        self.line_look_section(ui, line, playing);
+                        ui.add_space(10.0);
+                        self.line_stops_section(ui, line, playing);
+                        ui.add_space(10.0);
+                        self.line_service_section(ui, line, playing);
+                        ui.add_space(10.0);
+                        self.line_voices_section(ui, playing);
+                    }
+                    None => {
+                        ui.label(tr("Start the line in step 1 to set its name, color and how often it runs."));
+                    }
+                });
+            if fold.header_response.clicked() {
+                self.transit.more_options = !open;
+            }
+            if !open {
+                let hint = if ferry {
+                    tr("Speed and stop time.")
+                } else {
+                    tr("Name and color, Metro or Train, stop order, how often it runs, announcements.")
+                };
+                ui.label(egui::RichText::new(hint).weak());
+            }
         });
     }
 
@@ -650,7 +780,7 @@ impl EditorApp {
         let Some(settings) = LineSettings::of(&self.world, line) else {
             return;
         };
-        crate::widgets::section_label(ui, tr("1  Name and colour"));
+        crate::widgets::section_label(ui, tr("1  Name and color"));
         ui.add_enabled_ui(!playing, |ui| {
             ui.horizontal(|ui| {
                 badge(ui, settings.color, &settings.badge, 40.0);
@@ -679,14 +809,14 @@ impl EditorApp {
                         }
                         let mut rgb = bytes(settings.color);
                         if crate::color_palette::edit_srgb(ui, &mut rgb)
-                            .tip(tr("Its colour on badges, signs, maps and its route."))
+                            .tip(tr("Its color on badges, signs, maps and its route."))
                             .changed()
                         {
                             self.set_line_property(
                                 line,
                                 "LineColor",
                                 Value::Color3(color3(rgb)),
-                                tr("Change line colour"),
+                                tr("Change line color"),
                             );
                         }
                     });
@@ -1013,12 +1143,5 @@ impl EditorApp {
                 );
             }
         }
-        // Lines don't make their own trains yet, so say how to see one.
-        ui.label(
-            egui::RichText::new(tr(
-                "Lines don't run their own trains yet. To see a train in Play, insert a Train on the railway (Vehicle ▸ Train).",
-            ))
-            .weak(),
-        );
     }
 }

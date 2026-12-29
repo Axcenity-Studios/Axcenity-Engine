@@ -386,31 +386,55 @@ impl TerrainStudio {
                 );
             }
         });
-        let mut erase_all = self.grass_erase_all;
+        let (mut erase_all, mut mode, mut leave) =
+            (self.grass_erase_all, self.grass_mode, self.grass_leave);
         self.brush_settings(
             ui,
             Some(&mut |ui: &mut egui::Ui| {
-                field_reset(
-                    ui,
-                    tr("Shift erases"),
-                    &mut erase_all,
-                    TerrainStudio::default().grass_erase_all,
-                )
-                .on_hover_text(tr(
-                    "What holding Shift takes away: every grass, or only the picked type.",
+                field_reset(ui, tr("Brush"), &mut mode, GrassMode::Paint).on_hover_text(tr(
+                    "Paint the picked grass, or thin whatever grass grows there, also the \
+                     grass a ground layer grows everywhere. Right-click grass in the Scene \
+                     View to remove or thin it there.",
                 ));
                 widgets::segmented(
                     ui,
-                    &mut erase_all,
+                    &mut mode,
                     &[
-                        (true, None, tr("All grass")),
-                        (false, None, tr("This type")),
+                        (GrassMode::Paint, None, tr("Paint")),
+                        (GrassMode::Thin, None, tr("Thin")),
                     ],
                 );
                 ui.end_row();
+                if mode == GrassMode::Thin {
+                    field_number(ui, tr("Leave"), &mut leave, GRASS_THIN_LEAVE).on_hover_text(tr(
+                        "How much of the grass a stroke leaves: 0% takes it all away. \
+                            Hold Shift to bring grass back.",
+                    ));
+                    numeric::slider(ui, "grass.leave", &mut leave, 0.0..=90.0, "%");
+                    ui.end_row();
+                } else {
+                    field_reset(
+                        ui,
+                        tr("Shift erases"),
+                        &mut erase_all,
+                        TerrainStudio::default().grass_erase_all,
+                    )
+                    .on_hover_text(tr(
+                        "What holding Shift takes away: every grass, or only the picked type.",
+                    ));
+                    widgets::segmented(
+                        ui,
+                        &mut erase_all,
+                        &[
+                            (true, None, tr("All grass")),
+                            (false, None, tr("This type")),
+                        ],
+                    );
+                    ui.end_row();
+                }
             }),
         );
-        self.grass_erase_all = erase_all;
+        (self.grass_erase_all, self.grass_mode, self.grass_leave) = (erase_all, mode, leave);
         self.grass_wind(ui, world, actions);
     }
 

@@ -125,27 +125,6 @@ fn width_for(density: Density, label_width: f32, picture: bool) -> f32 {
     (label_width + 6.0).max(MIN_BUTTON_WIDTH).max(picture)
 }
 
-/// How wide a [`RibbonButton`] named `label` is, with or without a
-/// picture and a dropdown caret, before it's drawn: for a group fitting
-/// its buttons into the room it has ([`room`]).
-pub fn button_width(ui: &egui::Ui, label: &str, picture: bool, dropdown: bool) -> f32 {
-    let caption = if dropdown {
-        format!("{label} {}", theme::icons::CARET_DOWN)
-    } else {
-        label.to_string()
-    };
-    let width = ui
-        .painter()
-        .layout_no_wrap(
-            caption,
-            FontId::proportional(type_scale::CAPTION),
-            Color32::PLACEHOLDER,
-        )
-        .size()
-        .x;
-    width_for(theme::density(ui.ctx()), width, picture)
-}
-
 // `Widget` is egui's trait for things `ui.add` can draw. Implementing it is
 // what lets `ui.add_enabled(false, RibbonButton::new(..))` work.
 impl egui::Widget for RibbonButton<'_> {
@@ -647,38 +626,6 @@ pub fn group_tinted(
                 hue.ink(&palette).gamma_multiply(0.8),
             );
         }
-    });
-}
-
-fn room_id() -> egui::Id {
-    egui::Id::new("ribbon group room")
-}
-
-/// Tells the group about to be drawn how much room it has, in points,
-/// when the ribbon is short of room, so it puts the buttons that don't fit
-/// behind a More button ([`room`], [`more_button`]); `None` when it has
-/// all it needs.
-pub fn set_room(ui: &egui::Ui, room: Option<f32>) {
-    ui.data_mut(|data| data.insert_temp(room_id(), room));
-}
-
-/// How much room the group being drawn has, when the ribbon is short of
-/// it ([`set_room`]).
-pub fn room(ui: &egui::Ui) -> Option<f32> {
-    ui.data(|data| data.get_temp::<Option<f32>>(room_id()).flatten())
-}
-
-/// A group's More button: a chevron that opens `add_contents`, the
-/// group's lesser buttons, in a menu under it.
-pub fn more_button(ui: &mut egui::Ui, hidden: &str, add_contents: impl FnOnce(&mut egui::Ui)) {
-    let response = ui
-        .add(RibbonButton::new(theme::icons::DOTS_THREE, axcenity_locale::tr("More")).dropdown())
-        .tip(format!("More tools: {hidden}."));
-    egui::Popup::menu(&response).show(|ui| {
-        ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 2.0;
-            add_contents(ui);
-        });
     });
 }
 

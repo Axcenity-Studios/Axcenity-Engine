@@ -1,0 +1,4 @@
+---
+date: 2026-12-29
+---
+- **Hanging from ledges and going along them hand over hand** (`assets/characters/human/hang.py`, `anim` `hands.rs` `hang_grips`, `character/src/climb.rs`): the default character has `Hang`, `ShimmyLeft` and `ShimmyRight` takes (nearly straight arms, the body against the wall, legs loose, a little sway; the hips trail the way it goes), and the Humanoid plays them. With HandPlacement on, each hand holds still on the top while the body goes past it and reaches on in turn, at any speed. New `ShimmySpeed` (0: `ClimbSpeed`, as before; Natural 2, 0.7 m/s). Fixed: with `Acceleration` (Natural) a hang crept along and a ladder climbed at a fiftieth of `ClimbSpeed`; the movement record's ledge point stayed where it was grabbed, so hands stretched back there after a shimmy. `docs/scripting/api-character.md`, `docs/rendering/animation.md`.

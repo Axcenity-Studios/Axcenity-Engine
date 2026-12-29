@@ -5,8 +5,9 @@
 //! into a slide put both feet 18 cm into the floor, the hand it slides on
 //! 6 cm, and the blend from a slide into a crouch a shoe 30 cm. While the
 //! movement record says the character slides along the ground
-//! (`MoveKind::Slide`), and for a moment after so the blends out are
-//! covered, each hand and foot that goes under the floor is lifted back
+//! (`MoveKind::Slide`), or lands or rolls on it (`Land`, `Roll`: the blend
+//! from a fall into a landing put a shoe 4 cm in, 2026-12-29), and for a
+//! moment after so the blends out are covered, each hand and foot that goes under the floor is lifted back
 //! onto it: the knee or the elbow bends (`ik::reach_toward`, toward where
 //! it bends already), the hand or the foot keeps its turn in the world.
 //! Nothing else moves, and a limb above the floor is left alone, so the

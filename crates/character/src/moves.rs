@@ -190,6 +190,15 @@ fn kind_of(seen: &Seen, last: &Tracked, velocity: Vector3, dt: f32) -> MoveKind 
     if fall.slide.is_some() || fall.run_slide.is_some() {
         return MoveKind::Slide;
     }
+    // Out of a high landing: a roll, or a hard landing for as long as its
+    // legs take it (`landing.rs`).
+    if let Some(recovery) = fall.landing {
+        return if recovery.roll {
+            MoveKind::Roll
+        } else {
+            MoveKind::Land
+        };
+    }
     if !fall.grounded {
         if !fall.airborne {
             return MoveKind::Fall;
@@ -251,6 +260,7 @@ pub(crate) fn next(
     };
     // A vault at a run holds its wall's top as a mantle does.
     let vault = seen.fall.and_then(|fall| fall.vault);
+    let recovery = seen.fall.and_then(|fall| fall.landing);
     let hold = seen
         .fall
         .and_then(|fall| fall.climb)
@@ -260,12 +270,27 @@ pub(crate) fn next(
             top: vault.top,
         }));
     // The ledge is kept for the whole of a hold; a new hold finds it again.
+    // Its edge point stays in front of the body's middle as a hang goes
+    // along it (kept where it was grabbed, the hands stretched back there
+    // and a pull-up after a shimmy reached for it).
     let ledge = match hold {
         Some(hold) if kind.holds_on() && kind != MoveKind::Climb => {
             let kept = last
                 .frame
                 .ledge
-                .filter(|kept| last.frame.kind.holds_on() && (kept.top - hold.top).abs() < 0.01);
+                .filter(|kept| last.frame.kind.holds_on() && (kept.top - hold.top).abs() < 0.01)
+                .map(|kept| {
+                    let along = (body.pivot_x - kept.edge.x) * kept.along.x
+                        + (body.pivot_z - kept.edge.z) * kept.along.z;
+                    Ledge {
+                        edge: Vector3::new(
+                            kept.edge.x + kept.along.x * along,
+                            kept.edge.y,
+                            kept.edge.z + kept.along.z * along,
+                        ),
+                        ..kept
+                    }
+                });
             kept.or_else(|| {
                 ledge(&hold).map(|found| Ledge {
                     height: found.top - start_feet,
@@ -292,6 +317,9 @@ pub(crate) fn next(
                     1.0
                 }
             }),
+        MoveKind::Roll | MoveKind::Land if recovery.is_some() => {
+            recovery.map(|recovery| recovery.phase())
+        }
         MoveKind::Land => Some((time / LAND_TIME).clamp(0.0, 1.0)),
         MoveKind::Stagger | MoveKind::Down => seen.interrupt.map(Running::phase),
         _ => None,
