@@ -112,6 +112,12 @@ impl LineToolInput {
         *self = Self::default();
     }
 
+    /// Points at `spot` on the first track, as the mouse would.
+    #[cfg(test)]
+    pub fn point_at_track(&mut self, spot: Vec3) {
+        self.hover = Some(Hover::Track(spot, 0));
+    }
+
     /// The spot on a track under the pointer, if any.
     pub fn track_spot(&self) -> Option<Vec3> {
         match self.hover {

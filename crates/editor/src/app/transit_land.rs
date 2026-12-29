@@ -209,17 +209,21 @@ impl EditorApp {
     /// stations' platforms shortened to fit them and its new track laid
     /// for that speed: one undo step.
     pub(in crate::app) fn use_short_trains(&mut self) {
+        self.use_trains(SHORT_TRAIN, Some(SHORT_SPEED));
+    }
+
+    /// The panel's line takes `cars`-car trains (at `speed` km/h, if
+    /// given), its own stations' platforms fitted to them: one undo step.
+    pub(in crate::app) fn use_trains(&mut self, cars: usize, speed: Option<f64>) {
         let Some(line) = self.edited_line() else {
             return;
         };
-        let long = platform_for(SHORT_TRAIN);
-        let mut edits = vec![(
-            line,
-            vec![
-                Edit::Property("Cars", Value::Number(SHORT_TRAIN as f64)),
-                Edit::Property("Speed", Value::Number(SHORT_SPEED)),
-            ],
-        )];
+        let long = platform_for(cars);
+        let mut line_edits = vec![Edit::Property("Cars", Value::Number(cars as f64))];
+        if let Some(speed) = speed {
+            line_edits.push(Edit::Property("Speed", Value::Number(speed)));
+        }
+        let mut edits = vec![(line, line_edits)];
         let stations: Vec<InstanceId> = self
             .world
             .get(line)
@@ -247,7 +251,7 @@ impl EditorApp {
                 .into_iter()
                 .filter(|&other| other != line)
                 .filter(|&other| {
-                    LineSettings::of(&self.world, other).is_some_and(|s| s.cars > SHORT_TRAIN)
+                    LineSettings::of(&self.world, other).is_some_and(|s| s.cars > cars)
                 })
                 .any(|other| {
                     axcenity_procedural::transit::stops_of(&self.world, other)
@@ -271,11 +275,13 @@ impl EditorApp {
         self.history.seal();
         self.change_many(
             Field::Property("Cars"),
-            tr("Use 2-car trains").to_owned(),
+            tr_args("Use {cars}-car trains", &[("cars", &cars)]),
             edits,
         );
         self.history.seal();
-        self.road_options.line_speed = SHORT_SPEED;
+        if let Some(speed) = speed {
+            self.road_options.line_speed = speed;
+        }
         self.generate_frame();
     }
 
