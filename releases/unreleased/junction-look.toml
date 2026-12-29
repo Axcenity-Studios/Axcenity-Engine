@@ -1,7 +1,7 @@
 category = "fix"
 subsystem = "terrain"
 title = "Road junctions have straight crosswalks and a curb ramp at each crosswalk end"
-details = "Crosswalk bars at a junction are now whole, equal bars laid straight across their own street, where a side street's bars used to step like a staircase with pointed ends, and stop lines sit square to their lanes. Each end of each crosswalk that meets a curb gets its own ramp with a yellow tactile pad facing along the crosswalk. Sidewalk joints no longer show as dark cracks or rows of dots, grass no longer shows through storm drain grates, and the ground no longer shows as a thin line at the foot of a ramp. Apply roads again to lay the ground deeper under their gutters."
+details = "Crosswalk bars at a junction are now whole, equal bars laid straight across their own street, where a side street's bars used to step like a staircase with pointed ends, and stop lines sit square to their lanes. Each end of each crosswalk that meets a curb gets its own ramp with a yellow tactile pad facing along the crosswalk. Sidewalk joints no longer show as dark cracks or rows of dots, grass no longer shows through storm drain grates, and the ground no longer shows as a thin line at the foot of a ramp. A green patch of ground no longer shows through the asphalt in the middle of a T junction. Apply roads again to lay the ground deeper under their gutters."
 features = ["terrain.studio"]
 fixes = []
 introduces_issues = []
