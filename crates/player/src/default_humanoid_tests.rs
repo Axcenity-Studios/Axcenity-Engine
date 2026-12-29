@@ -1015,11 +1015,12 @@ fn crouch_at_a_jog_slides_and_standing_still_after_gets_up() {
     game.no_errors();
 }
 
-/// Sliding from a run with Crouch held (2026-12-29): it ends crouched and
-/// settles straight into `Crouch` over one blend, never passing through a
-/// crouched walk while the slide still creeps (that blend started over and
-/// jumped, a shoe 30 cm into the floor), its hands and feet on top of the
-/// floor the whole way.
+/// Sliding from a run with Crouch held (2026-12-29): it ends crouched,
+/// gets up with `SlideEnd` as far as the take's crouch and crouches from
+/// there (a blend from lying straight into `Crouch` sat it in the air
+/// halfway), never passing through a crouched walk while the slide still
+/// creeps (that blend started over and jumped, a shoe 30 cm into the
+/// floor), its hands and feet on top of the floor the whole way.
 #[test]
 fn a_slide_ended_crouched_settles_straight_into_the_crouch() {
     let mut game = Game::new("run-slide-crouched");
@@ -1072,7 +1073,7 @@ fn a_slide_ended_crouched_settles_straight_into_the_crouch() {
         }
     }
     let seen: Vec<&str> = seen.iter().map(String::as_str).collect();
-    assert_eq!(seen, ["SlideStart", "Slide", "Crouch"]);
+    assert_eq!(seen, ["SlideStart", "Slide", "SlideEnd", "Crouch"]);
     assert!(low >= 0.1, "lowest {low}");
     assert!(game.characters.crouched(controller));
     game.no_errors();
