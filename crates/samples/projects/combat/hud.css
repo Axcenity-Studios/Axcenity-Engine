@@ -40,10 +40,12 @@
     text-shadow: 0 2px 0 rgba(0, 0, 0, 0.8), 0 0 3px #000, 0 0 8px rgba(0, 0, 0, 0.6);
 }
 
+/* Its dark panel is the Label's BackgroundColor and BackgroundTransparency,
+   not a background-color here: a style's background-color would keep it
+   dark when the HUD fades the panel out. */
 .hud-controls {
     color: #f3f4f6;
     font-size: 21px;
-    background-color: rgba(12, 14, 20, 0.78);
     border-radius: 10px;
     padding: 14px 18px;
 }

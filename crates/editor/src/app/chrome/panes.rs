@@ -113,6 +113,10 @@ impl EditorApp {
                 ui.add_space(theme::space::XS);
             }
         }
+        // Walls selected: their finish first (`app/wall_finishes.rs`).
+        if editing {
+            self.selected_walls_finish(ui);
+        }
         // A junction clicked in the Scene view: its intersection card
         // (`app/intersections.rs`), in place of "Nothing selected".
         let junction = editing.then(|| self.shown_junction()).flatten();

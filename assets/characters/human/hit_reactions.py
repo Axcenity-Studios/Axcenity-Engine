@@ -1,6 +1,7 @@
 """Adds a boxer's reactions to a blow, from `FightStance` (`fight_stance.py`):
 `BoxingHitHead` for a straight blow to the face, and `BoxingHitLeft` and
-`BoxingHitRight` for one that lands on that side of the head (a hook). The
+`BoxingHitRight` for one that lands on that side of the head (a hook), and
+`BoxingHitBack` for one from behind. The
 Fighter plays them on a fighter in the stance instead of the library's
 `HitReact` and `HitHead` (`crates/gameplay/src/combat_system.rs`).
 
@@ -15,6 +16,14 @@ the way the blow goes:
 - `BoxingHitLeft`, struck on its left: the head turns and tips away to the
   right (`TURN`, `TIP`), the shoulders turn with it (`SHOULDERS`), and back.
   `BoxingHitRight` is the same the other way.
+- `BoxingHitBack`, struck from behind: the head is knocked forward and down
+  (`FORWARD`), the upper chest goes with it (`CHEST_FORWARD`), and back.
+
+Each is the full give of a hard blow. The Fighter plays a light one (a jab)
+at under half weight over the stance, so a cross or hook moves the head
+and shoulders about twice as far as a jab (version 2, 2026-12-29: version 1
+gave way 26 degrees at the neck for a cross and 0.7 of that for a jab, and
+on the sample's strips the blows looked alike).
 
 The arms keep the stance's guard: they ride on the chest, so the fists stay
 at the face. The legs and feet don't move (the Fighter's push moves the body
@@ -45,7 +54,7 @@ from posture import about  # noqa: E402
 from vault import curve, turn_world  # noqa: E402
 
 ANIMATIONS = "HumanoidAnimations.glb"
-MARK, VERSION = "axcenity_hit_reactions", 1
+MARK, VERSION = "axcenity_hit_reactions", 2
 STANCE = "FightStance"
 RATE = 60.0
 #: The file's axes: up, the body's left (+X) and ahead (+Z).
@@ -56,10 +65,12 @@ UP, LEFT, AHEAD = np.array([0.0, 1.0, 0.0]), np.array([1.0, 0.0, 0.0]), np.array
 SECONDS = 0.5
 GIVE = ((0.0, 0.0), (0.05, 1.0), (0.13, 0.85), (0.3, 0.3), (0.45, 0.0), (SECONDS, 0.0))
 #: Degrees, for a straight blow: the neck back, the upper chest back.
-NECK, CHEST = 26.0, 9.0
+NECK, CHEST = 34.0, 15.0
 #: Degrees, for a blow on one side: the head turned away and tipped away,
 #: the shoulders turned with it, the neck back a little.
-TURN, TIP, SHOULDERS, SIDE_BACK = 30.0, 14.0, 12.0, 8.0
+TURN, TIP, SHOULDERS, SIDE_BACK = 55.0, 20.0, 22.0, 8.0
+#: Degrees, for a blow from behind: the neck forward and the upper chest.
+FORWARD, CHEST_FORWARD = 30.0, 12.0
 
 
 def at(points, t):
@@ -71,13 +82,13 @@ def keyed(take):
 
 
 def reaction(model, way):
-    """`way` is "head", or the side struck: "left" or "right"."""
+    """`way` is "head", "back", or the side struck: "left" or "right"."""
     stance = Take(model, STANCE)
     times = np.linspace(0.0, SECONDS, int(round(SECONDS * RATE)) + 1)
     channels = {k: np.array([stance.at(*k, 0.0)] * len(times)) for k in keyed(stance)}
     # Struck on the left, the head goes right: a turn about up by a
     # negative angle turns ahead toward the body's right.
-    away = {"head": 0.0, "left": -1.0, "right": 1.0}[way]
+    away = {"head": 0.0, "back": 0.0, "left": -1.0, "right": 1.0}[way]
     for key, t in enumerate(times):
         g = at(GIVE, t)
         if g < 1e-4:
@@ -85,6 +96,11 @@ def reaction(model, way):
         if way == "head":
             turn_world(model, channels, stance, key, "UpperChest", about(LEFT, np.radians(-CHEST * g)))
             turn_world(model, channels, stance, key, "Neck", about(LEFT, np.radians(-NECK * g)))
+        elif way == "back":
+            # Forward and down is a turn about the body's left by a
+            # positive angle (ahead goes toward -Y).
+            turn_world(model, channels, stance, key, "UpperChest", about(LEFT, np.radians(CHEST_FORWARD * g)))
+            turn_world(model, channels, stance, key, "Neck", about(LEFT, np.radians(FORWARD * g)))
         else:
             turn_world(model, channels, stance, key, "UpperChest", about(UP, np.radians(away * SHOULDERS * g)))
             # Tipping toward the right shoulder is a turn about ahead by a
@@ -107,7 +123,12 @@ def mark(model):
     model.json["nodes"][top].setdefault("extras", {})[MARK] = VERSION
 
 
-TAKES = (("BoxingHitHead", "head"), ("BoxingHitLeft", "left"), ("BoxingHitRight", "right"))
+TAKES = (
+    ("BoxingHitHead", "head"),
+    ("BoxingHitLeft", "left"),
+    ("BoxingHitRight", "right"),
+    ("BoxingHitBack", "back"),
+)
 
 
 def main():

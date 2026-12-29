@@ -43,7 +43,7 @@ const DOOR_FRAME: (f64, f64) = (DOOR_BACK - 0.02, DOOR_BACK + 0.008);
 
 /// How far round the nose (0 the middle, 1 the side) the grille reaches
 /// and the headlamps start: on a station, so its edge is straight.
-pub const GRILLE_HALF: f64 = 0.33;
+pub const GRILLE_HALF: f64 = 0.36;
 
 pub mod cage_body;
 pub(super) use cage_body::{GRILLE_FOOT, GRILLE_TOP, HEADLAMP_FOOT, HEADLAMP_TOP};

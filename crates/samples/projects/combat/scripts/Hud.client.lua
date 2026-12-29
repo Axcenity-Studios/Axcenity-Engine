@@ -6,7 +6,7 @@ local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 
 -- How many blows you throw before the controls fade, and how slowly.
-local BLOWS_BEFORE_FADING = 4
+local BLOWS_BEFORE_FADING = 3
 local FADE_SECONDS = 1.5
 
 local hud = world:WaitForChild("Hud")
@@ -18,17 +18,18 @@ local function healthOf(character)
 end
 
 local thrown = 0
-local wasAttacking = false
+local lastAttack = ""
 local faded = false
 
--- Counts your blows: each time your Fighter starts attacking.
+-- Counts your blows: each attack your Fighter starts, each blow of a combo
+-- too (the jab, cross and hook are three).
 local function countBlows()
 	local fighter = player.Character and player.Character:FindFirstChildOfClass("Fighter")
-	local attacking = fighter ~= nil and fighter.State == "Attacking"
-	if attacking and not wasAttacking then
+	local attack = if fighter then fighter.CurrentAttack else ""
+	if attack ~= "" and attack ~= lastAttack then
 		thrown += 1
 	end
-	wasAttacking = attacking
+	lastAttack = attack
 	if thrown >= BLOWS_BEFORE_FADING and not faded then
 		faded = true
 		local fade = TweenInfo.new(FADE_SECONDS)

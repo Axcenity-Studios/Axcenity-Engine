@@ -1195,7 +1195,10 @@ fn default_dock() -> DockState<Pane> {
     let mut dock = DockState::new(vec![Pane::Scene]);
     let tree = dock.main_surface_mut();
     let [_, explorer] = tree.split_right(NodeIndex::root(), 0.78, vec![Pane::Explorer]);
-    tree.split_below(explorer, 0.45, vec![Pane::Properties]);
+    // Properties the taller (coordinator 2026-12-29: its filter box and
+    // position rows were cut off in the lower half once something was
+    // selected).
+    tree.split_below(explorer, 0.35, vec![Pane::Properties]);
     dock
 }
 

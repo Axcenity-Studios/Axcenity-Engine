@@ -55,6 +55,10 @@ came through its lower band in specks) and no farther, where the
 clothes over it lie. In the gate the skin seen through them fell to
 none at rest but for specks below the waistbands, and the sweater's
 from 77 to 21 mm in the stride (the side of a square of it all).
+The women's jeans still let it through in specks 1 to 2 cm below the
+waistband, where the easing faded out toward the opening; with their
+own `EDGES` (all of it from 8 mm off the waistband) none shows in the
+gate.
 
     python -I garment_room.py    (no Blender needed)
     python -I garment_room.py --check
@@ -95,6 +99,8 @@ ROUNDS = 3
 #: moved, a sleeve's hem showed hidden skin under the arm (the fit gate,
 #: the muscular woman at rest, 14.7 mm).
 EDGE, EDGE_FADE = 0.005, 0.015
+#: A garment's own, where not `EDGE` and `EDGE_FADE`.
+EDGES = {"FemaleCasualsuit01Jeans.glb": (0.002, 0.006)}
 #: The builds the room is kept in, besides the base: the frame the
 #: garment is cut for, alone and with each build, and the arm, shoulder,
 #: chest and back sliders.
@@ -212,7 +218,7 @@ def spread(moves, points, faces):
     return one[place_of], place_of
 
 
-def edge_share(points, faces, place_of):
+def edge_share(points, faces, place_of, edge=EDGE, fade=EDGE_FADE):
     """How much of its move each corner takes by how far it is from the
     cloth's openings: the corners on sides only one triangle has (corners
     at one place are one)."""
@@ -230,7 +236,7 @@ def edge_share(points, faces, place_of):
     for start in range(0, len(points), 512):
         chunk = points[start:start + 512]
         away[start:start + 512] = np.sqrt(((chunk[:, None, :] - rims[None]) ** 2).sum(-1)).min(axis=1)
-    x = np.clip((away - EDGE) / EDGE_FADE, 0.0, 1.0)
+    x = np.clip((away - edge) / fade, 0.0, 1.0)
     return x * x * (3 - 2 * x)
 
 
@@ -272,7 +278,7 @@ def room_file(skin, path, frames, room=ROOM, most=MOST, check=False):
             for body, placed in bodies:
                 want = np.maximum(want, needs(body, placed, faces, room, most))
             moves, place_of = spread(want, points, faces)
-            moves = moves * edge_share(points, faces, place_of)
+            moves = moves * edge_share(points, faces, place_of, *EDGES.get(os.path.basename(path), (EDGE, EDGE_FADE)))
             normals = model.read(attributes["NORMAL"]).astype(float)
             model.put(attributes["POSITION"], (points + normals * moves[:, None]).astype(np.float32))
             kept = PRESSED_ROOMS.get(os.path.basename(path), PRESSED_ROOM)

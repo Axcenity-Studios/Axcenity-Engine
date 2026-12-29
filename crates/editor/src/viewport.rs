@@ -1309,8 +1309,12 @@ impl Viewport {
             .spawn(move || {
                 // Made with its settings from the start, so its pipelines
                 // are built once, not again by a `set_graphics`.
-                let renderer =
+                let mut renderer =
                     TextureRenderer::with_graphics(&device, &queue, (640, 360), graphics);
+                // The pipelines that light standard materials too, so the
+                // first frame doesn't build them; other kinds are built in
+                // the background as they first appear.
+                renderer.prepare_pipelines();
                 let _ = sender.send(renderer);
             });
         if spawned.is_ok() {

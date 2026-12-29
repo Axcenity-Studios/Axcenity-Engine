@@ -213,6 +213,7 @@ mod plan_print;
 mod plan_sheet;
 mod porch_options;
 mod wall_fixtures;
+mod ceiling_lights;
 mod bay_windows;
 mod intersections;
 mod road_kinds;
@@ -268,6 +269,7 @@ mod voice_settings;
 pub(crate) use breakable::{already_breakable, can_make_breakable};
 pub(crate) use fit_to_face::prefab_fits;
 pub(crate) use debris::debris_model_in_memory;
+pub(crate) use road_panel::{KIND_TILES_SHOWN, kind_tile};
 pub(crate) use roads::{preset_hint as road_preset_hint, preset_label as road_preset_label};
 pub(crate) use version_history::local_when;
 mod scene_pill;
@@ -3558,6 +3560,8 @@ mod palette_tests;
 #[cfg(test)]
 mod editor_overview;
 #[cfg(test)]
+mod first_jobs_walk;
+#[cfg(test)]
 mod panel_gallery;
 #[cfg(test)]
 mod phases_tests;
@@ -3762,5 +3766,7 @@ mod vehicle_tests;
 mod version_history_tests;
 #[cfg(test)]
 mod wall_fixtures_tests;
+#[cfg(test)]
+mod ceiling_lights_tests;
 #[cfg(test)]
 mod bay_windows_tests;

@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "gameplay"
+title = "Fighters bring their hands in as they get up"
+details = "A knocked-down fighter now brings its hands in to its chest as it gets up, so its guard rises from there. Before, both forearms pointed straight ahead for a moment on the way into the guard."
+features = ["gameplay.framework"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"
