@@ -248,6 +248,7 @@ mod tree_ops;
 mod trees;
 mod utility_line;
 mod transit_ferry;
+mod transit_land;
 mod transit_lines;
 mod transit_steps;
 mod transit_voices;
@@ -3629,6 +3630,8 @@ mod street_kit_tests;
 mod utility_line_tests;
 #[cfg(test)]
 mod transit_lines_tests;
+#[cfg(test)]
+mod transit_land_tests;
 #[cfg(test)]
 mod transit_ferry_tests;
 #[cfg(test)]
