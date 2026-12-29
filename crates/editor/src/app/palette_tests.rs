@@ -200,7 +200,6 @@ fn every_ribbon_and_menu_command_can_be_run_from_the_palette() {
         "Character",
         "Interact",
         "Spawn",
-        "Vehicle",
         "Nature",
         "Studios",
         "Scene",
@@ -213,7 +212,12 @@ fn every_ribbon_and_menu_command_can_be_run_from_the_palette() {
         "Flip",
         "Guides",
         "Road",
-        "Street kit",
+        "Railway",
+        "Street pieces",
+        "Signs & signals",
+        "Level crossing",
+        "Bus stop",
+        "Splines",
         // The Game group's Play menu, at its default (Play in a window).
         "Scene View",
     ];

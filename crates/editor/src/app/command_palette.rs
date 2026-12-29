@@ -326,6 +326,13 @@ pub(super) enum Command {
     /// The review kit's panel (the Measure group's Review Panel).
     InsertReviewKit,
     MakeDrivable,
+    /// Transport ▸ Buses ▸ City Bus: a built-in vehicle, by name
+    /// (`procedural::vehicles::KINDS`).
+    VehicleKind(&'static str),
+    /// Transport ▸ Trains ▸ Train line or Metro ▸ Metro line.
+    TransitLine(axcenity_procedural::transit::Mode),
+    /// Transport ▸ Metro ▸ Metro train.
+    MetroTrain,
     /// `None` stops the Constraint tool.
     Constraint(Option<ClassName>),
     InsertScript(ClassName),
@@ -1818,13 +1825,59 @@ impl EditorApp {
         add(
             Command::MakeDrivable,
             tr_key("Make Selected Model Drivable"),
-            &ribbon(tr_key("Vehicle")),
-            &["vehicle", "car", "truck", "drivable", "wheels"],
+            &ribbon(tr_key("Vehicles")),
+            &[
+                "Make Drivable",
+                "vehicle",
+                "car",
+                "truck",
+                "drivable",
+                "wheels",
+            ],
             None,
             when(
                 !playing && can_drive,
                 tr_key("Select a car or truck Model (without a VehicleSeat) to make it drivable."),
             ),
+        );
+        for kind in axcenity_procedural::vehicles::KINDS {
+            add(
+                Command::VehicleKind(kind.name),
+                kind.name,
+                &ribbon(tr_key("Buses")),
+                &["bus", "vehicle", "drive"],
+                None,
+                when(!playing, tr_key("Press Stop to edit.")),
+            );
+        }
+        for (mode, label, group) in [
+            (
+                axcenity_procedural::transit::Mode::Train,
+                tr_key("Train line"),
+                tr_key("Trains"),
+            ),
+            (
+                axcenity_procedural::transit::Mode::Metro,
+                tr_key("Metro line"),
+                tr_key("Metro"),
+            ),
+        ] {
+            add(
+                Command::TransitLine(mode),
+                label,
+                &ribbon(group),
+                &["transit", "line", "route", "stops", "timetable"],
+                None,
+                when(!playing, tr_key("Press Stop to edit.")),
+            );
+        }
+        add(
+            Command::MetroTrain,
+            tr_key("Metro train"),
+            &ribbon(tr_key("Metro")),
+            &["subway", "underground", "train", "metro cars"],
+            None,
+            when(!playing, tr_key("Press Stop to edit.")),
         );
         for &class in crate::constraints::JOINTS
             .iter()
@@ -1964,7 +2017,7 @@ impl EditorApp {
             add(
                 Command::InsertStreetPiece(piece.name),
                 &tr_args("Insert {what}", &[("what", &tr(label))]),
-                &ribbon(tr_key("Street kit")),
+                &ribbon(tr_key("Roads")),
                 &[
                     label,
                     piece.name,
@@ -2158,13 +2211,23 @@ impl EditorApp {
                 (
                     PathPreset::DoubleTrack,
                     tr_key("Double Track"),
-                    &["Draw double track", "railroad", "two tracks", "train line"][..],
+                    &[
+                        "Draw double track",
+                        "railroad",
+                        "two tracks",
+                        "train line",
+                        "Metro track",
+                    ][..],
                 ),
             ] {
                 add(
                     Command::Road(preset),
                     label,
-                    &ribbon(tr_key("Terrain")),
+                    &ribbon(if preset.rail() {
+                        tr_key("Trains")
+                    } else {
+                        tr_key("Roads")
+                    }),
                     words,
                     None,
                     if playing {
@@ -2569,6 +2632,9 @@ impl EditorApp {
                     self.make_drivable(id);
                 }
             }
+            Command::VehicleKind(name) if !playing => self.insert_vehicle_kind(name, self.selected),
+            Command::TransitLine(mode) if !playing => self.insert_transit_line(mode),
+            Command::MetroTrain if !playing => self.insert_metro_train(),
             Command::Constraint(class) => {
                 if !playing || class.is_none() {
                     self.pick_constraint_tool(class);
@@ -2634,6 +2700,9 @@ impl EditorApp {
             | Command::Phases
             | Command::InsertReviewKit
             | Command::MakeDrivable
+            | Command::VehicleKind(_)
+            | Command::TransitLine(_)
+            | Command::MetroTrain
             | Command::InsertScript(_)
             | Command::InsertControls
             | Command::InsertGameMenu

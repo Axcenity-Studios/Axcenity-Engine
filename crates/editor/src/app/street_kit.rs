@@ -20,12 +20,34 @@ use crate::widgets::Tip;
 /// `UtilityPoleSpacing` (115 units, 40 m).
 pub(in crate::app) const POLE_SPAN: f64 = 115.0;
 
-/// The Street kit menu's pieces, by their group, each a button with its
-/// line on what it is. Returns the piece picked.
-pub(in crate::app) fn street_kit_items(ui: &mut egui::Ui) -> Option<&'static str> {
+/// The street kit groups each Transport tab places (`procedural`'s
+/// `street_kit::KIT` groups): Roads the street's own, Trains the level
+/// crossing's, Buses the transit stop's.
+pub(in crate::app) const ROAD_PIECES: &[&str] = &[
+    "Curbside",
+    "Hydrants and lids",
+    "Parking",
+    "Rural access",
+    "Streetlights",
+    "Utilities",
+    "Utility boxes",
+];
+pub(in crate::app) const CROSSING_PIECES: &[&str] = &["Railroad crossing"];
+pub(in crate::app) const STOP_PIECES: &[&str] = &["Transit stop"];
+
+/// The street kit's pieces in `groups` (all of them when empty), by their
+/// group, each a button with its line on what it is. Returns the piece
+/// picked.
+pub(in crate::app) fn street_kit_items_in(
+    ui: &mut egui::Ui,
+    groups: &[&str],
+) -> Option<&'static str> {
     let mut picked = None;
     let mut group = "";
-    for piece in KIT {
+    for piece in KIT
+        .iter()
+        .filter(|piece| groups.is_empty() || groups.contains(&piece.group))
+    {
         if piece.group != group {
             if !group.is_empty() {
                 ui.separator();

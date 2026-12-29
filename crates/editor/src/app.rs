@@ -1034,9 +1034,10 @@ struct RibbonClicks {
     flip: Option<flip::FlipAxis>,
     /// Build ▸ Sketch ▸ Guides: a guide tool picked.
     guide: Option<crate::viewport::guide_tool::GuideToolKind>,
-    /// World ▸ Terrain ▸ Road: a kind of road to draw picked.
+    /// Transport ▸ Roads ▸ Road (or Trains ▸ Railway, Metro ▸ Metro
+    /// track): a kind of road to draw picked.
     road: Option<axcenity_procedural::PathPreset>,
-    /// Terrain ▸ Street kit: the piece to insert.
+    /// Transport ▸ a tab's street pieces: the piece to insert.
     street_piece: Option<&'static str>,
     /// Build ▸ Sketch ▸ Guides ▸ Delete All Guides.
     delete_guides: bool,
@@ -1057,10 +1058,14 @@ struct RibbonClicks {
     import: bool,
     /// Shape ▸ Constraints ▸ Weld.
     weld: bool,
-    /// World ▸ Vehicle ▸ Make Selected Model Drivable.
+    /// Transport ▸ Vehicles ▸ Make Drivable.
     make_drivable: Option<InstanceId>,
-    /// World ▸ Vehicle ▸ a built-in vehicle, by name.
+    /// Transport ▸ Buses ▸ City Bus: a built-in vehicle, by name.
     vehicle_kind: Option<&'static str>,
+    /// Transport ▸ Trains or Metro ▸ a new line of that kind.
+    transit_line: Option<axcenity_procedural::transit::Mode>,
+    /// Transport ▸ Metro ▸ Metro train.
+    metro_train: bool,
     /// Shape ▸ Combine: Union, Negate, Intersect or Separate.
     solid: Option<crate::app::solid::SolidAction>,
     /// Shape ▸ Constraints ▸ Constraint: the joint picked, or `Some(None)`

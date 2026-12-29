@@ -726,6 +726,11 @@ fn command_description(command: &Command) -> String {
         Command::MakeDrivable => tr_key(
             "Turn the selected car or truck Model (with separate Wheel parts) into a ready-to-drive vehicle.",
         ),
+        Command::VehicleKind(_) => tr_key("Insert a city bus, ready to drive."),
+        Command::TransitLine(_) => tr_key(
+            "Make a line, then click stations in the Scene View in the order it calls at them.",
+        ),
+        Command::MetroTrain => tr_key("Insert a metro train, on the railway selected if one is."),
         Command::Constraint(Some(_)) => tr_key("Pick two surfaces to join with this constraint."),
         Command::Constraint(None) => tr_key("Stop picking surfaces for a constraint."),
         Command::InsertControls => tr_key("Add an on-screen controls menu for touch and gamepad."),

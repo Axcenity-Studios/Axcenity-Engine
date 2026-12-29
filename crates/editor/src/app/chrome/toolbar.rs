@@ -144,6 +144,12 @@ impl EditorApp {
         if let Some(kind) = clicks.vehicle_kind {
             self.insert_vehicle_kind(kind, self.selected);
         }
+        if let Some(mode) = clicks.transit_line {
+            self.insert_transit_line(mode);
+        }
+        if clicks.metro_train {
+            self.insert_metro_train();
+        }
         if let Some(action) = clicks.solid {
             self.solid_action(action);
         }
@@ -1436,57 +1442,6 @@ impl EditorApp {
                         playing,
                         &mut clicks.insert,
                     );
-                    let vehicle_btn = ui
-                        .add_enabled(!playing, RibbonButton::new(icons::CAR, tr("Vehicle"))
-                                .picture(ribbon_pictures::draw_vehicle)
-                                .dropdown())
-                        .on_hover_text(tr(
-                            "Insert a ready-to-drive car, turn a selected car Model into a drivable \
-                             vehicle, add a Vehicle Seat and Wheels, or insert a Train on a \
-                             railway or a Spline.",
-                        ))
-                        .on_disabled_hover_text(tr("Press Stop to edit."));
-                    let drivable_target = self
-                        .selected
-                        .filter(|&id| crate::explorer::can_make_drivable(&self.world, id));
-                    egui::Popup::menu(&vehicle_btn).show(|ui| {
-                        let make_btn = ui
-                            .add_enabled(
-                                drivable_target.is_some(),
-                                egui::Button::new(tr("Make Selected Model Drivable")),
-                            )
-                            .on_hover_text(tr(
-                                "Turns the selected car or truck Model (with separate Wheel parts \
-                                 such as Wheel_FL, Wheel_FR, Wheel_RL, Wheel_RR) into a ready-to-drive \
-                                 vehicle in one undo step.",
-                            ))
-                            .on_disabled_hover_text(tr(
-                                "Select a Model (without a VehicleSeat yet) in the Explorer first.",
-                            ));
-                        if make_btn.clicked()
-                            && let Some(id) = drivable_target
-                        {
-                            clicks.make_drivable = Some(id);
-                            ui.close();
-                        }
-                        ui.separator();
-                        for kind in axcenity_procedural::vehicles::KINDS {
-                            if ui
-                                .button(tr(kind.name))
-                                .on_hover_text(tr(kind.about))
-                                .clicked()
-                            {
-                                clicks.vehicle_kind = Some(kind.name);
-                                ui.close();
-                            }
-                        }
-                        ui.separator();
-                        insert_items(
-                            ui,
-                            &[&Insertable::VEHICLES, &Insertable::SPLINES],
-                            &mut clicks.insert,
-                        );
-                    });
                 })
             }
             RibbonGroup::Solid => {
@@ -2110,52 +2065,20 @@ impl EditorApp {
                 {
                     self.open_scatter();
                 }
-                    let road = ui
-                        .add_enabled(
-                            !playing && can_play,
-                            RibbonButton::new(icons::PATH, tr("Road"))
-                                .picture(ribbon_pictures::draw_road)
-                                .selected(self.road_tool.is_some())
-                                .dropdown(),
-                        )
-                        .tip(tr(
-                            "Draw a road, street, path, trail or railway: click points on the ground, \
-                             then press Enter. The ground is shaped and painted under it.",
-                        ))
-                        .on_disabled_hover_text(if playing {
-                            "Press Stop to edit."
-                        } else {
-                            "Open a project first."
-                        });
-                    egui::Popup::menu(&road).show(|ui| {
-                        for preset in axcenity_procedural::PathPreset::ALL {
-                            let item = ui
-                                .selectable_label(
-                                    self.road_tool == Some(preset),
-                                    super::super::roads::preset_label(preset),
-                                )
-                                .tip(tr(super::super::roads::preset_hint(preset)));
-                            if item.clicked() {
-                                clicks.road = Some(preset);
-                            }
-                        }
-                    });
-                    let kit = ui
-                        .add_enabled(
-                            !playing,
-                            RibbonButton::new(icons::LIGHTNING, tr("Street kit"))
-                                .picture(ribbon_pictures::draw_street_kit)
-                                .dropdown(),
-                        )
-                        .tip(tr(
-                            "Insert a utility pole at its real size. With a pole selected, the \
-                             new one stands a span along the line with its lines strung back, \
-                             and the lines follow either pole when you move it.",
-                        ))
-                        .on_disabled_hover_text(tr("Press Stop to edit."));
-                    egui::Popup::menu(&kit).show(|ui| {
-                        clicks.street_piece = super::super::street_kit::street_kit_items(ui);
-                    });
+                    // Roads and railways are on Transport now; the splines
+                    // that aren't transport stay here.
+                    insert_menu(
+                        ui,
+                        (icons::PATH, tr_key("Splines"), ribbon_pictures::draw_road),
+                        tr(
+                            "Insert a Spline, something that follows one, bends models along \
+                             one or scatters them, a Terrain Path or a Building Generator. \
+                             Roads, railways and their pieces are in Transport.",
+                        ),
+                        &[&SPLINE_TOOLS],
+                        playing,
+                        &mut clicks.insert,
+                    );
                 })
             }
             RibbonGroup::Panels => {
@@ -2210,6 +2133,12 @@ impl EditorApp {
                         });
                 })
             }
+            RibbonGroup::Roads
+            | RibbonGroup::Trains
+            | RibbonGroup::Metro
+            | RibbonGroup::Buses
+            | RibbonGroup::Ferries
+            | RibbonGroup::Vehicles => self.transport_group(ui, group, clicks),
             RibbonGroup::Nature => {
                 ribbon::group_tinted(ui, group.label(), Some(group.hue()), |ui| {
                     self.nature_menu(ui, playing, &mut clicks.insert);
@@ -2698,6 +2627,17 @@ struct PlayButton {
     enabled: bool,
     disabled_hover: &'static str,
 }
+
+/// World ▸ Terrain ▸ Splines: the splines that aren't transport (those
+/// are on the Transport mode's tabs).
+const SPLINE_TOOLS: [Insertable; 6] = [
+    Insertable::Spline,
+    Insertable::SplineFollower,
+    Insertable::SplineMesh,
+    Insertable::SplineScatter,
+    Insertable::TerrainPath,
+    Insertable::BuildingGenerator,
+];
 
 /// How a group is drawn for the room the ribbon has.
 #[derive(Clone, Copy, Debug, PartialEq)]
