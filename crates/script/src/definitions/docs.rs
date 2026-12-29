@@ -1616,6 +1616,16 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::Sound,
+        "Caption",
+        "Its words, shown at the bottom of the screen while it plays and a player can hear it (a spatial sound within its RollOffMaxDistance, any other anywhere), with that player's GuiService.Captions on: what's said, such as an announcement or a character's line, or for a sound effect a few words in brackets, such as \"[door creaks]\". At most two captions show at once, the nearest first, and each stays long enough to read. Empty (the default) shows nothing.",
+    ),
+    (
+        ClassName::Sound,
+        "CaptionKind",
+        "What its Caption is (`Enum.CaptionKind`): Speech (the default), shown whenever captions are on, or SoundEffect, shown only to players who turned GuiService.CaptionSounds on.",
+    ),
+    (
+        ClassName::Sound,
         "RollOffMode",
         "How a spatial sound gets quieter between RollOffMinDistance and RollOffMaxDistance (`Enum.RollOffMode`): Inverse (the default, as sound behaves in the open: half as loud at twice the min distance), Linear, LinearSquare (quieter sooner) or InverseTapered (Inverse, fading out smoothly before the max distance).",
     ),

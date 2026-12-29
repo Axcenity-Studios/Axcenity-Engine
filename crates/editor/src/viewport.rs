@@ -507,6 +507,8 @@ pub struct ViewportScene<'a> {
     /// A Sequence with `LockPlayerInput` plays during Play: only the
     /// dialogue box is drawn of the overlays.
     pub cutscene: bool,
+    /// The captions during Play, nearest first (`Session::captions`).
+    pub captions: Vec<String>,
     /// The cursor over a ClickDetector during Play (a CSS cursor name).
     pub click_cursor: Option<String>,
     /// The Game Console and its `fps` readout during Play (Phase 71),
@@ -1812,6 +1814,7 @@ impl Viewport {
             prompts,
             menu_open,
             cutscene,
+            captions,
             click_cursor,
             console,
             light_cones,
@@ -2552,6 +2555,8 @@ impl Viewport {
                 prompts: &prompts,
                 menu_open,
                 cutscene,
+                captions: &captions,
+                touch_covered: &[],
             },
             stylesheets,
             &camera,

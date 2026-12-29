@@ -549,6 +549,7 @@ pub enum EnumType {
     HumanoidStateType,
     ReverbType,
     RollOffMode,
+    CaptionKind,
     Precipitation,
     Season,
     ClimateBiome,
@@ -659,6 +660,7 @@ impl EnumType {
         EnumType::HumanoidStateType,
         EnumType::ReverbType,
         EnumType::RollOffMode,
+        EnumType::CaptionKind,
         EnumType::Precipitation,
         EnumType::Season,
         EnumType::ClimateBiome,
@@ -766,6 +768,7 @@ impl EnumType {
             EnumType::HumanoidStateType => "HumanoidStateType",
             EnumType::ReverbType => "ReverbType",
             EnumType::RollOffMode => "RollOffMode",
+            EnumType::CaptionKind => "CaptionKind",
             EnumType::Precipitation => "Precipitation",
             EnumType::Season => "Season",
             EnumType::ClimateBiome => "ClimateBiome",
@@ -866,6 +869,7 @@ impl EnumType {
             | EnumType::CollisionFidelity
             | EnumType::ReverbType
             | EnumType::RollOffMode
+            | EnumType::CaptionKind
             | EnumType::Precipitation
             | EnumType::Season
             | EnumType::ClimateBiome
@@ -1056,6 +1060,7 @@ impl LuaEnumItem {
             | EnumType::HumanoidStateType
             | EnumType::ReverbType
             | EnumType::RollOffMode
+            | EnumType::CaptionKind
             | EnumType::Precipitation
             | EnumType::Season
             | EnumType::ClimateBiome

@@ -3257,6 +3257,17 @@ impl ClassName {
                 // The SoundGroup it plays through, or none for straight
                 // out.
                 ("SoundGroup", Value::Instance(None)),
+                // Its words, shown at the bottom of the screen while a
+                // player hears it (with captions on), and whether they're
+                // speech or a sound effect (`Enum.CaptionKind`).
+                ("Caption", Value::String(String::new())),
+                (
+                    "CaptionKind",
+                    Value::EnumItem(EnumItem {
+                        enum_name: "CaptionKind".to_owned(),
+                        item: "Speech".to_owned(),
+                    }),
+                ),
             ],
             ClassName::SoundGroup => vec![
                 // A multiplier, as Sound.Volume: 1 leaves what goes
