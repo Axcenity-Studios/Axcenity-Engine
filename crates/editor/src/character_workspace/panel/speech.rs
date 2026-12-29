@@ -68,7 +68,7 @@ pub(super) fn section(ui: &mut egui::Ui, workspace: &CharacterWorkspace) -> Vec<
             intents.push(Intent::Speak(text.clone()));
         }
         if voiced {
-            if workspace.speech.voiced.is_some() && making.is_none() {
+            if workspace.speech.voiced().is_some() && making.is_none() {
                 if ui
                     .add(widgets::button(
                         Role::Secondary,
@@ -123,6 +123,7 @@ pub(super) fn section(ui: &mut egui::Ui, workspace: &CharacterWorkspace) -> Vec<
         ui.ctx()
             .request_repaint_after(std::time::Duration::from_millis(250));
     }
+    kept_lines(ui, workspace, &mut intents);
     if !voiced {
         recording_row(ui, workspace, &mut intents);
     }
@@ -157,6 +158,51 @@ pub(super) fn section(ui: &mut egui::Ui, workspace: &CharacterWorkspace) -> Vec<
         ui.label(egui::RichText::new(note).small().color(palette.text_weak));
     }
     intents
+}
+
+/// The lines the voice made while the character is open, newest first:
+/// one picked plays again (and is the one Save line writes).
+fn kept_lines(ui: &mut egui::Ui, workspace: &CharacterWorkspace, intents: &mut Vec<Intent>) {
+    let lines = &workspace.speech.lines;
+    if lines.is_empty() {
+        return;
+    }
+    let palette = theme::palette(ui.ctx());
+    ui.label(
+        egui::RichText::new(tr(
+            "Lines the voice made, kept while this character is open: pick one to play it again.",
+        ))
+        .small()
+        .color(palette.text_weak),
+    );
+    for (index, voiced) in lines.iter().enumerate() {
+        let words: Vec<&str> = voiced.line.text.split_whitespace().collect();
+        let mut said = words.iter().take(6).copied().collect::<Vec<_>>().join(" ");
+        if words.len() > 6 {
+            said.push('…');
+        }
+        let mood = if voiced.line.mood.is_empty() {
+            "Neutral".to_owned()
+        } else {
+            voiced.line.mood.clone()
+        };
+        let voice = match voiced.line.voice.model {
+            Model::Described => tr("described voice").to_owned(),
+            _ => voiced.line.voice.voice.replace('_', " "),
+        };
+        let text = format!(
+            "{}. “{said}” · {mood} · {voice} · {:.1} s",
+            voiced.number, voiced.seconds
+        );
+        let current = index == workspace.speech.current;
+        if ui
+            .selectable_label(current, theme::with_icon(icons::PLAY, &text))
+            .on_hover_text(tr("Play this line again, in the expression it was said in"))
+            .clicked()
+        {
+            intents.push(Intent::PlayLine(index));
+        }
+    }
 }
 
 /// The character's voice: none, or one of the installed models' voices.
