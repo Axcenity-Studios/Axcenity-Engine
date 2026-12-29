@@ -133,12 +133,20 @@ const HIT_HEAD: &str = "HitHead";
 const KNOCKBACK: &str = "KnockedDown";
 const GET_UP: &str = "GetUp";
 /// A boxer's reactions (`hit_reactions.py`): a fighter in the stance
-/// struck straight on, or on its left or right, keeps its guard up and
+/// struck straight on, on its left or right, or from behind, keeps its guard up and
 /// gives way with the head and shoulders, where the library's `HitReact`
 /// swung its arms down to the waist (side-view strips, 2026-12-29).
 const BOXER_HIT_HEAD: &str = "BoxingHitHead";
 const BOXER_HIT_LEFT: &str = "BoxingHitLeft";
 const BOXER_HIT_RIGHT: &str = "BoxingHitRight";
+const BOXER_HIT_BACK: &str = "BoxingHitBack";
+/// How much of a boxer's reaction a light blow (a jab) gives: under half
+/// of a cross's or hook's, so the harder blows read as harder (at 0.7 the
+/// strips' jab and cross looked alike).
+const BOXER_LIGHT: f32 = 0.45;
+/// How far along the way it faces a blow must travel, as a share of its
+/// speed, to count as coming from behind.
+const BACK_BLOW: f32 = 0.5;
 /// How far across a blow must travel, as a share of its speed, to count as
 /// landing on the side (a hook) rather than straight on.
 const SIDE_BLOW: f32 = 0.4;
@@ -152,7 +160,7 @@ const STRIKE_DEPTH: f32 = 0.15;
 /// Metres short of the other's middle a lunging punch's fist stops: in
 /// the face of a fighter in the stance, whose head is forward, but not
 /// out past the back of it (at `STRIKE_DEPTH` a jab went past the ear,
-/// side-view strips 2026-12-29).
+/// side-view strips 2026-12-29). From behind, as far past the middle.
 const PUNCH_SHORT: f32 = 0.08;
 
 /// How fast a knockdown lifts the body as it drives it back (units a
@@ -173,15 +181,20 @@ fn knockback(weight: Weight) -> f32 {
     }
 }
 
-/// The boxer's reaction to `blow`: struck on its left or right when the
-/// blow travels across it ([`SIDE_BLOW`]), else straight on.
+/// The boxer's reaction to `blow`: from behind when the blow travels the
+/// way it faces ([`BACK_BLOW`]), on its left or right when it travels
+/// across it ([`SIDE_BLOW`]), else straight on.
 fn boxer_reaction(blow: &Landed) -> &'static str {
     let facing = blow.target.facing;
     // The target's right, along the ground (it faces `facing`).
     let right = facing.cross(Vec3::Y).normalize_or_zero();
     let travel = Vec3::new(blow.travel.x, 0.0, blow.travel.z);
     let across = travel.dot(right);
-    if across.abs() < SIDE_BLOW * travel.length().max(1e-6) {
+    let length = travel.length().max(1e-6);
+    if travel.dot(facing) > BACK_BLOW * length {
+        // Going the way it faces: it came from behind.
+        BOXER_HIT_BACK
+    } else if across.abs() < SIDE_BLOW * length {
         BOXER_HIT_HEAD
     } else if across > 0.0 {
         // Going toward its right, it came in on its left.
@@ -1392,9 +1405,14 @@ impl State {
             let reach = (ready.path.reach * 0.75 + 0.1) * upm;
             let punch = matches!(attack.striker, Striker::LeftFist | Striker::RightFist)
                 && attack.contact == 0.0;
+            // From behind, the back of the head is about at the middle, so
+            // the fist goes as far past it instead (short of it, a punch
+            // from behind never reached).
+            let behind = t.facing.dot(t.position - me.position) > 0.0;
+            let short = if behind { -PUNCH_SHORT } else { PUNCH_SHORT };
             let reach = forward_reach(world, assets, me, ready, &attack).map_or(reach, |ahead| {
                 if punch {
-                    ahead + PUNCH_SHORT * upm
+                    ahead + short * upm
                 } else {
                     reach.min(ahead - STRIKE_DEPTH * upm)
                 }
@@ -1900,7 +1918,7 @@ impl State {
         let head = blow.bone.contains("Head") || blow.bone.contains("Neck");
         let (state, weight_of_clip) = match weight {
             // A light blow gives way less.
-            Weight::Light if boxing.is_some() => (boxing, 0.7),
+            Weight::Light if boxing.is_some() => (boxing, BOXER_LIGHT),
             _ if boxing.is_some() => (boxing, 1.0),
             Weight::Light if flinched => (None, 0.0),
             Weight::Light => (Some(HIT_REACT), 0.5),

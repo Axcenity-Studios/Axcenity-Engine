@@ -211,8 +211,19 @@ fn the_fighters_wear_their_corners_colours_and_the_controls_fade() {
             .and_then(Value::as_number)
             .unwrap()
     };
+    // The panel as it's drawn: its widest dark rectangle's alpha (a
+    // style's background-color once kept it dark through the fade).
+    let panel = |app: &App| {
+        axcenity_ui::build_ui_draw_data(&app.sim.world, VIEW.0, VIEW.1, &app.stylesheets)
+            .iter()
+            .filter_map(|item| match item {
+                axcenity_render::UiDrawItem::Rectangle(r) if r.size[0] > 900.0 => Some(r.color[3]),
+                _ => None,
+            })
+            .fold(0.0_f32, f32::max)
+    };
     assert_eq!(shown(world, "TextTransparency"), 0.0);
-    assert_eq!(shown(world, "BackgroundTransparency"), 0.0);
+    assert!(panel(&app) > 0.7, "the panel is drawn dark");
     // A jab, cross and hook (each blow of the combo counts), then the
     // fade (1.5 s). Two blows in, it's still shown.
     let presses = [0, 18, 39];
@@ -232,6 +243,7 @@ fn the_fighters_wear_their_corners_colours_and_the_controls_fade() {
     let world = &app.sim.world;
     assert_eq!(shown(world, "TextTransparency"), 1.0);
     assert_eq!(shown(world, "BackgroundTransparency"), 1.0);
+    assert!(panel(&app) < 0.01, "the panel faded with its text");
     assert!(problems.is_empty(), "{problems:#?}");
     let _ = fs::remove_dir_all(&folder);
     let _ = fs::remove_dir_all(&saves);
