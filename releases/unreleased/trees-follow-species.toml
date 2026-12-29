@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "editor"
+title = "Trees: forests and planted trees use the current species, and Tree Studio opens at once"
+details = "A project kept the first tree it grew of each species for good, so a forest generated before the birch was redone kept the old thin birch. Now, when a project opens, its trees of a built-in species that nobody changed become today's species, grown again in the background, each planted tree keeping its scale. A tree you changed in Tree Studio is kept. Tree Studio's gallery shows its pictures at once instead of drawing every species again after each update; only a tree that changed is drawn again, its old picture showing meanwhile."
+features = ["renderer.foliage"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

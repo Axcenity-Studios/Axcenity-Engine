@@ -790,6 +790,9 @@ pub struct EditorApp {
     start: StartScreen,
     /// The project's picture being drawn on its thread, if one was asked for.
     thumbnail: Option<crate::thumbnail::PictureJob>,
+    /// The project's built-in trees being brought up to date on their
+    /// thread, if they are (`trees::refresh_old_trees`).
+    tree_refresh: Option<std::sync::mpsc::Receiver<trees::TreeRefresh>>,
     /// Set when a thumbnail should be taken at the end of this frame. True
     /// inside means the project closes once it's saved.
     thumbnail_wanted: Option<bool>,
@@ -1736,6 +1739,7 @@ impl EditorApp {
             openers: openers::Openers::default(),
             start: StartScreen::default(),
             thumbnail: None,
+            tree_refresh: None,
             thumbnail_wanted: None,
             panorama: Default::default(),
             photo_match: Default::default(),
@@ -2676,6 +2680,7 @@ impl EditorApp {
             );
         }
         self.finish_thumbnail(ctx);
+        self.follow_tree_refresh();
         self.finish_panorama(ctx);
         // Taken from the input before the viewport sees it, so the S doesn't
         // also fly the camera backward.
