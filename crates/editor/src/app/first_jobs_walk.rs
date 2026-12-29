@@ -194,6 +194,24 @@ impl<'a> Walk<'a> {
     }
 
     /// Whether `label` is drawn anywhere now.
+    /// Clicks the icon `glyph` drawn nearest `near` (a button with no
+    /// name under it, as on a road's stretch bar), or notes it missing.
+    fn click_glyph(&mut self, glyph: &str, near: egui::Pos2, what: &str) -> bool {
+        let found = self
+            .recorder
+            .texts()
+            .iter()
+            .filter(|t| t.text.trim() == glyph)
+            .map(|t| t.rect.center())
+            .min_by(|a, b| a.distance(near).total_cmp(&b.distance(near)));
+        let Some(at) = found else {
+            self.steps.push(serde_json::json!({"missing": what}));
+            return false;
+        };
+        self.click(at, what);
+        true
+    }
+
     fn has_text(&self, label: &str) -> bool {
         self.recorder.texts().iter().any(|t| {
             let plain: String = t
@@ -1136,6 +1154,88 @@ fn awkward_and_new_jobs() {
             "joint before": joint.map(|(_, at)| at.to_array()),
             "joint after": moved.map(|v| v.to_array()),
             "roads at the end": roads_at_end,
+        }));
+    }
+    if wanted("15-road-point-buttons") {
+        // A street with a bend, then changed with the bar beside each
+        // stretch (elevated roads thread, PR 2005): a point added in the
+        // first stretch, the second made straight, the new point moved.
+        let mut app = EditorApp::new(Some(&copy_of_example("part", "walk-road-buttons")));
+        app.graphics = low();
+        app.viewport
+            .look_at(Vec3::new(-70.0, 150.0, 190.0), Vec3::new(-70.0, 0.0, 40.0));
+        let mut walk = Walk::new(&mut app, &dir, "15-road-point-buttons");
+        walk.click_text(tr("Transport"), rail());
+        walk.click_text(tr("Road"), top());
+        let corners = [(-150.0, 80.0), (-60.0, 80.0), (0.0, 20.0)];
+        for (k, &(x, z)) in corners.iter().enumerate() {
+            let at = walk.world_point(x, z);
+            walk.click(at, &format!("street point {}", k + 1));
+        }
+        walk.key(egui::Key::Enter, "Enter");
+        walk.key(egui::Key::Escape, "Escape");
+        walk.idle(6);
+        walk.steps
+            .push(serde_json::json!({"changing it": "starts here"}));
+        let spline = walk
+            .app
+            .world
+            .all_of(ClassName::TerrainPath)
+            .last()
+            .and_then(|path| walk.app.world.get(path)?.parent());
+        let points =
+            |app: &EditorApp| spline.map_or(0, |s| crate::splines::points(&app.world, s).len());
+        let before = points(walk.app);
+        // The street, by its asphalt beside the first stretch's middle.
+        let first = walk.world_point(-105.0, 82.0);
+        walk.click(first, "the street");
+        walk.shoot("selected");
+        let plus = walk.click_glyph(crate::theme::icons::PLUS_CIRCLE, first, "add a point");
+        let added = points(walk.app);
+        // The second stretch's toggle: straight.
+        let second = walk.world_point(-30.0, 50.0);
+        let toggled = walk.click_glyph(
+            crate::theme::icons::BEZIER_CURVE,
+            second,
+            "make it straight",
+        ) || walk.click_glyph(
+            crate::theme::icons::LINE_SEGMENT,
+            second,
+            "make it straight",
+        );
+        walk.idle(4);
+        walk.shoot("straight");
+        // Drag the added point (the middle of the first stretch) away.
+        let new_point = spline.and_then(|s| {
+            let ids = crate::splines::points(&walk.app.world, s);
+            ids.get(1)
+                .and_then(|&p| position_of(walk.app, p).map(|at| (p, at)))
+        });
+        if let Some((_, at)) = new_point {
+            let from = walk.screen_of(at);
+            walk.drag(
+                from,
+                from + egui::vec2(0.0, -40.0),
+                egui::Modifiers::NONE,
+                "drag the new point",
+            );
+        }
+        walk.idle(6);
+        walk.shoot("moved");
+        let moved = new_point.and_then(|(p, _)| position_of(walk.app, p));
+        let selected = walk
+            .app
+            .selected
+            .and_then(|id| walk.app.world.get(id))
+            .map(|i| format!("{} {}", i.class().as_str(), i.name()));
+        walk.finish(serde_json::json!({
+            "points before": before,
+            "after the plus": added,
+            "plus found": plus,
+            "toggle found": toggled,
+            "new point before": new_point.map(|(_, at)| at.to_array()),
+            "after the drag": moved.map(|v| v.to_array()),
+            "selected at the end": selected,
         }));
     }
     if wanted("14-river-into-lake") {
