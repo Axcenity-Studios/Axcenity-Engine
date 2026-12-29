@@ -258,6 +258,33 @@ fn an_untouched_old_forest_grass_takes_todays_preset_when_opened() {
     std::fs::remove_dir_all(parent).unwrap();
 }
 
+/// The coordinator (2026-12-29): Wildflowers had a few flowers sunk in the
+/// grass beside photos of a flowering meadow. An untouched old layer takes
+/// today's many more as the project opens; one with its own share keeps it.
+#[test]
+fn an_untouched_old_wildflowers_takes_todays_flowers_when_opened() {
+    let (mut app, terrain, parent) = grass_app("old-wildflowers");
+    let meadow = crate::terrain_studio::grass::WILDFLOWERS;
+    for _ in 0..2 {
+        app.terrain_action(TerrainAction::AddGrass(meadow));
+    }
+    let layers = grass_layers(&app.world, terrain);
+    assert_eq!(layers.len(), 2);
+    for (i, &layer) in layers.iter().enumerate() {
+        app.world.set_name(layer, meadow.name.to_owned()).unwrap();
+        let flowers = if i == 0 { 0.3 } else { 0.4 };
+        app.world
+            .set_property(layer, "Flowers", Value::Number(flowers))
+            .unwrap();
+    }
+    let changed = super::refresh_old_grass_presets(&mut app.world);
+    assert_eq!(changed, vec!["Wildflowers".to_owned()]);
+    let flowers = |layer| app.world.get(layer).unwrap().property("Flowers").cloned();
+    assert_eq!(flowers(layers[0]), Some(Value::Number(0.9)));
+    assert_eq!(flowers(layers[1]), Some(Value::Number(0.4)));
+    std::fs::remove_dir_all(parent).unwrap();
+}
+
 /// Paul (2026-12-29): grass a layer grows over the whole terrain (no brush
 /// painted it) couldn't be taken away. Right-click Remove grass here takes
 /// it away under the brush as one step and leaves the Grass brush in its

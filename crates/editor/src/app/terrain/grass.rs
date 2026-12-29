@@ -67,6 +67,20 @@ const OLD_GRASS_PRESETS: &[(&[(&str, f64)], &GrassPreset)] = &[
         ],
         &crate::terrain_studio::grass::FOREST_GRASS,
     ),
+    (
+        // Until later on 2026-12-29: a few flowers sunk in the grass, where
+        // photos of a flowering meadow show drifts of them standing over it.
+        &[
+            ("BladeHeight", 1.0),
+            ("Density", 14.0),
+            ("Flowers", 0.3),
+            ("Weeds", 0.08),
+            ("SeedHeads", 0.06),
+            ("Dryness", 0.08),
+            ("DeadBrush", 0.02),
+        ],
+        &crate::terrain_studio::grass::WILDFLOWERS,
+    ),
 ];
 
 /// Gives every GrassLayer in `world` still set as an older version of a

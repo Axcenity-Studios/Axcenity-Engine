@@ -105,7 +105,7 @@ pub const GRASS_PRESETS: [GrassPreset; 7] = [
         numbers: &[
             ("BladeHeight", 1.0),
             ("Density", 14.0),
-            ("Flowers", 0.3),
+            ("Flowers", 0.9),
             ("Weeds", 0.08),
             ("SeedHeads", 0.06),
             ("Dryness", 0.08),

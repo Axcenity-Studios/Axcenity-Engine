@@ -63,6 +63,9 @@ const GRASS_BETWEEN_SHRINK: f32 = 0.06;
 // (2026-12-29). Paid for by fewer between the clumps farther off
 // (`GRASS_BETWEEN`), where the ground under the grass takes its look.
 const GRASS_NEAR: vec2<f32> = vec2<f32>(6.0, 15.0);
+// The most of a layer's tufts that are flowers anywhere, so grass always
+// stands among them.
+const GRASS_MOST_FLOWERS: f32 = 0.65;
 
 fn bucket_base(bucket: u32) -> u32 {
     return grass_field.bases[bucket / 4u][bucket % 4u];
@@ -149,7 +152,17 @@ fn kind_at(place: vec2<f32>, pick: f32, dryness: f32) -> u32 {
     // Weeds come up in loose patches, flowers in drifts, dead brush where
     // it's dry and in its own patches, seed heads anywhere.
     let weeds = shares.x * (0.25 + 1.5 * smoothstep(0.35, 0.75, grass_noise2(place / 7.0, seed + 3u)));
-    let flowers = shares.y * (0.1 + 2.4 * smoothstep(0.55, 0.85, grass_noise2(place / 5.0, seed + 5u)));
+    // A layer with many flowers (a flowering meadow) has them all over,
+    // thicker in its drifts, which cover more of it, and never more than
+    // `GRASS_MOST_FLOWERS` of the tufts; one with a few, only in its
+    // drifts (by the share's square, so a few are as they were until later
+    // on 2026-12-29, when every layer's were mostly in drifts and a meadow
+    // showed few).
+    let many = shares.y * shares.y;
+    let drift = smoothstep(0.55 - 0.3 * many, 0.85 - 0.2 * many,
+        grass_noise2(place / 5.0, seed + 5u));
+    let flowers = min(shares.y * (0.1 + 0.5 * many + (2.4 - 1.6 * many) * drift),
+        GRASS_MOST_FLOWERS);
     let heads = shares.z * (0.5 + grass_noise(place / 9.0, seed + 6u));
     let dead = shares.w * (0.2 + 1.8 * smoothstep(0.45, 0.8, grass_noise2(place / 11.0, seed + 7u)))
         * (0.5 + dryness);
@@ -300,7 +313,8 @@ fn place_one(cell: vec2<i32>, step: f32, word: u32, level: u32, lawn: f32, quart
     let thinned = clamp(log2(max(distance, grass_field.tip_color.w) / grass_field.tip_color.w),
         0.0, f32(TOP_LEVEL));
     let widen = exp2(grass_field.reach.x * thinned);
-    let up = select(1.6, 1.0, kind == KIND_GRASS || kind == KIND_DEAD);
+    // A flower's stem stands up to 2.1 times the tuft's height.
+    let up = select(2.2, 1.0, kind == KIND_GRASS || kind == KIND_DEAD);
     let center = root + vec3<f32>(0.0, 0.5 * height * up, 0.0);
     let radius = height * (0.75 + grass_field.form.z) * widen + 0.3 * height;
     if !in_view(center, radius) {
