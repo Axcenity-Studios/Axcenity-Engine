@@ -40,7 +40,7 @@ struct Frame {
     sky_horizon: vec4<f32>,
     sky_ground: vec4<f32>,
     // x: how many lights there are, y: the size of a light tile in pixels,
-    // z: how many tiles across.
+    // z: how many tiles across, w: how many tiles in all.
     lights: vec4<u32>,
     // Turns world space to each shadow-casting spot light's view, by its
     // layer of `spot_shadow_map`.
@@ -274,9 +274,15 @@ struct Light {
     rect: vec4<f32>,
 }
 
-// The most lights one tile of the screen lists. Must match `LIGHTS_PER_TILE`
-// in renderer.rs.
+// The most lights one cluster lists. Must match `LIGHTS_PER_TILE` in
+// renderer/types.rs.
 const LIGHTS_PER_TILE: u32 = 64u;
+// How many slices of distance from the camera each screen tile's lights are
+// sorted into, and how far the first reaches; each after it reaches √2
+// times as far. Must match `LIGHT_SLICES` and `LIGHT_SLICE_NEAR` in
+// renderer/types.rs and ray_shadows.wgsl.
+const LIGHT_SLICES: u32 = 24u;
+const LIGHT_SLICE_NEAR: f32 = 2.0;
 
 @group(0) @binding(0) var<uniform> frame: Frame;
 
@@ -306,8 +312,9 @@ fn fog_air(i: u32) -> vec3<f32> {
 @group(0) @binding(1) var shadow_map: texture_depth_2d_array;
 @group(0) @binding(2) var shadow_sampler: sampler_comparison;
 @group(0) @binding(3) var<storage, read> lights: array<Light>;
-// For each screen tile, `LIGHTS_PER_TILE + 1` numbers: how many lights
-// reach it, then their indexes in `lights`.
+// The lights' clusters: for each of the `LIGHT_SLICES` (nearest first) and
+// each screen tile (`frame.lights.w` of them), where its list starts here (above 8 bits) and how many
+// lights it lists (the low 8 bits); then the lists, indexes in `lights`.
 @group(0) @binding(4) var<storage, read> tile_lights: array<u32>;
 // One layer per shadow-casting spot light: its depth as the light sees it.
 // (Binding 5 is the shadow pass's own, in shader.wgsl.)
@@ -561,21 +568,35 @@ const GOLDEN_SIN: f32 = 0.67549029;
 // where it has nothing for it (see-through surfaces, the edge of something
 // in front, past the reach, or while ray traced shadows are off).
 fn ray_traced_sun(world_position: vec3<f32>, pixel: vec2<f32>) -> f32 {
+    if !(ray_traced_distance(world_position, pixel) > 0.0) {
+        return -1.0;
+    }
+    return f32(ray_shadow_mask[ray_traced_at(pixel)] & 255u) / 255.0;
+}
+
+// Where `pixel` is in the ray traced shadows' mask.
+fn ray_traced_at(pixel: vec2<f32>) -> u32 {
+    let at = vec2<u32>(pixel);
+    return at.y * u32(frame.ray_shadows.y) + at.x;
+}
+
+// How far from the camera the ray traced shadows have `pixel`'s surface,
+// or -1 where they have nothing for `world_position` there: they're off,
+// or their surface isn't this one (it's in front, behind, or the sky).
+fn ray_traced_distance(world_position: vec3<f32>, pixel: vec2<f32>) -> f32 {
     if frame.ray_shadows.x == 0.0 {
         return -1.0;
     }
-    let at = vec2<u32>(pixel);
-    let index = at.y * u32(frame.ray_shadows.y) + at.x;
+    let index = ray_traced_at(pixel);
     if index >= arrayLength(&ray_shadow_mask) {
         return -1.0;
     }
-    let packed = ray_shadow_mask[index];
-    let traced = bitcast<f32>(packed & 0xFFFFFF00u);
+    let traced = bitcast<f32>(ray_shadow_mask[index] & 0xFFFFFF00u);
     let here = distance(frame.camera_position.xyz, world_position);
     if !(traced > 0.0) || abs(traced - here) > 0.02 * here + 0.05 {
         return -1.0;
     }
-    return f32(packed & 255u) / 255.0;
+    return traced;
 }
 
 // How much of the lamp in `slot` (of the pixel's lamps that cast shadows,
@@ -2224,7 +2245,7 @@ fn see_through_specular(
     let sun_light = sun_arrival_parts(world_position, geometric, pixel, false).arrival;
     var reflected = shade_specular(n, v, sun_light.l, roughness, f0) * sun_light.radiance
         * sun_light.visible;
-    let lamps = tile_lamps(pixel);
+    let lamps = tile_lamps(pixel, world_position);
     var slot = 0u;
     for (var i = 0u; i < lamps.count; i++) {
         let lamp = lamp_arrival(lamps, i, slot, world_position, geometric, pixel, false);
@@ -4991,26 +5012,52 @@ fn lightning_sky(eye: vec3<f32>, dir: vec3<f32>) -> vec3<f32> {
         * smoothstep(0.01, 0.12, dir.y));
 }
 
-// The point and spot lights listed for `pixel`'s screen tile: where they
-// start in `tile_lights`, how many there are, and a turn for their shadow
-// filters, by the pixel's noise.
+// The point and spot lights listed for `pixel`'s cluster at
+// `world_position`: where they start in `tile_lights`, how many there are,
+// and a turn for their shadow filters, by the pixel's noise.
 struct TileLamps {
     first: u32,
     count: u32,
     rotation: mat2x2<f32>,
 }
 
-fn tile_lamps(pixel: vec2<f32>) -> TileLamps {
+fn tile_lamps(pixel: vec2<f32>, world_position: vec3<f32>) -> TileLamps {
     let angle = shading_noise(pixel) * 6.2831853;
     let rotation = mat2x2<f32>(cos(angle), sin(angle), -sin(angle), cos(angle));
-    let tile_size = max(frame.lights.y, 1u);
-    let tile = vec2<u32>(pixel) / tile_size;
-    let first = (tile.y * frame.lights.z + tile.x) * (LIGHTS_PER_TILE + 1u);
-    var count = 0u;
+    var lamps = TileLamps(0u, 0u, rotation);
     if frame.lights.x > 0u {
-        count = min(tile_lights[first], LIGHTS_PER_TILE);
+        let listed = cluster_lamps(pixel, lamps_distance(world_position, pixel));
+        lamps.first = listed.x;
+        lamps.count = listed.y;
     }
-    return TileLamps(first, count, rotation);
+    return lamps;
+}
+
+// Where the lights of `pixel`'s cluster `distance` from the camera start in
+// `tile_lights` (x), and how many there are (y). Volumetric fog shares it.
+fn cluster_lamps(pixel: vec2<f32>, distance: f32) -> vec2<u32> {
+    let tile = vec2<u32>(pixel) / max(frame.lights.y, 1u);
+    let header = tile_lights[light_slice(distance) * frame.lights.w
+        + tile.y * frame.lights.z + tile.x];
+    return vec2<u32>(header >> 8u, min(header & 255u, LIGHTS_PER_TILE));
+}
+
+// Which of the `LIGHT_SLICES` `distance` from the camera is in. As
+// `light_slice` in renderer/lighting.rs and ray_shadows.wgsl.
+fn light_slice(distance: f32) -> u32 {
+    if !(distance > LIGHT_SLICE_NEAR) {
+        return 0u;
+    }
+    return min(u32(floor(2.0 * log2(distance / LIGHT_SLICE_NEAR))) + 1u, LIGHT_SLICES - 1u);
+}
+
+// How far `world_position` is from the camera, for picking its cluster:
+// where the ray traced shadows have the pixel, their own distance, so the
+// two pick the same cluster and agree which lamp is in which slot of the
+// lamps' mask.
+fn lamps_distance(world_position: vec3<f32>, pixel: vec2<f32>) -> f32 {
+    let traced = ray_traced_distance(world_position, pixel);
+    return select(distance(frame.camera_position.xyz, world_position), traced, traced > 0.0);
 }
 
 // How `light` reaches `world_position`: xyz the way to where its light
@@ -5303,13 +5350,13 @@ fn shade_lobes_apart(
 
 // The `i`th of `lamps`.
 fn tile_light(lamps: TileLamps, i: u32) -> Light {
-    return lights[tile_lights[lamps.first + 1u + i]];
+    return lights[tile_lights[lamps.first + i]];
 }
 
 // Whether the `i`th of `lamps` casts shadows, and so takes a slot of the
 // pixel's ray traced lamps: 1 if it does.
 fn lamp_slots(lamps: TileLamps, i: u32) -> u32 {
-    return select(0u, 1u, lights[tile_lights[lamps.first + 1u + i]].shadow.z > 0.0);
+    return select(0u, 1u, lights[tile_lights[lamps.first + i]].shadow.z > 0.0);
 }
 
 // The `i`th of `lamps` at `world_position`, `slot` of those casting
@@ -5325,7 +5372,7 @@ fn lamp_arrival(lamps: TileLamps, i: u32, slot: u32, world_position: vec3<f32>,
 fn lamp_arrival_parts(lamps: TileLamps, i: u32, slot: u32, world_position: vec3<f32>,
     geometric: vec3<f32>, pixel: vec2<f32>, solid: bool) -> ArrivalParts {
     var arrival = Arrival(vec3<f32>(0.0, 1.0, 0.0), vec3<f32>(0.0), 0.0);
-    let light = lights[tile_lights[lamps.first + 1u + i]];
+    let light = lights[tile_lights[lamps.first + i]];
     let reach = lamp_reach(light, world_position);
     let strength = reach.w;
     if strength <= 0.0 {
@@ -5541,7 +5588,7 @@ fn shade_surface(
 
     // Point and spot lights: only the ones listed for this pixel's tile.
     var lit = vec3<f32>(0.0);
-    let lamps = tile_lamps(pixel);
+    let lamps = tile_lamps(pixel, world_position);
     var slot = 0u;
     for (var i = 0u; i < lamps.count; i++) {
         let lamp = lamp_arrival(lamps, i, slot, world_position, geometric, pixel, solid);
@@ -5620,7 +5667,7 @@ fn surface_irradiance(world_position: vec3<f32>, geometric: vec3<f32>, n: vec3<f
     pixel: vec2<f32>, solid: bool) -> vec3<f32> {
     let sun = sun_arrival_parts(world_position, geometric, pixel, solid).arrival;
     var direct = sun.radiance * sun.visible * max(dot(n, sun.l), 0.0);
-    let lamps = tile_lamps(pixel);
+    let lamps = tile_lamps(pixel, world_position);
     var slot = 0u;
     for (var i = 0u; i < lamps.count; i++) {
         let lamp = lamp_arrival(lamps, i, slot, world_position, geometric, pixel, solid);
