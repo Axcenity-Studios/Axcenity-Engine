@@ -29,13 +29,23 @@ const PROFILE_BLADE: u32 = 0u;
 const PROFILE_LEAF: u32 = 1u;
 const PROFILE_STEM: u32 = 2u;
 const PROFILE_HEAD: u32 = 3u;
+// Two petals, either side of a flower's middle (it narrows to nothing
+// there, under the middle's disc).
+const PROFILE_PETALS: u32 = 4u;
+
+// How far from the camera (units) a flower's petals and middle start
+// narrowing away to its plain disc, and by where they're gone (about 3.5
+// to 5 m).
+const GRASS_FLOWER_DETAIL: vec2<f32> = vec2<f32>(10.0, 14.3);
+// How wide a seed head is, as a share of its length.
+const GRASS_SEED_HEAD_WIDTH: f32 = 0.08;
 
 // Blades a tuft has and quads along each, near and far, by kind. Must
 // match `SHAPES` in renderer/grass.rs.
 fn tuft_shape(kind: u32, far: bool) -> vec2<u32> {
     switch kind {
         case 1u: { return select(vec2<u32>(6u, 4u), vec2<u32>(4u, 2u), far); }
-        case 2u: { return select(vec2<u32>(4u, 4u), vec2<u32>(3u, 2u), far); }
+        case 2u: { return select(vec2<u32>(6u, 4u), vec2<u32>(3u, 2u), far); }
         case 3u: { return select(vec2<u32>(5u, 3u), vec2<u32>(3u, 2u), far); }
         default: { return select(vec2<u32>(10u, 3u), vec2<u32>(4u, 2u), far); }
     }
@@ -66,6 +76,7 @@ fn blade_width_at(profile: u32, t: f32) -> f32 {
         case 1u: { return max(pow(sin(3.14159265 * min(t, 1.0)), 0.65), 0.2 * (1.0 - t)); }
         case 2u: { return 1.0 - 0.5 * t; }
         case 3u: { return pow(sin(3.14159265 * min(t, 1.0)), 0.5); }
+        case 4u: { return pow(abs(sin(6.2831853 * min(t, 1.0))), 0.7); }
         default: { return pow(max(1.0 - pow(t, 1.6), 0.0), 0.7); }
     }
 }
@@ -231,7 +242,7 @@ fn tuft_blade(root: vec3<f32>, packed: u32, k: u32, count: u32, height: f32, wid
         let stem_length = height * (1.15 + 0.5 * grass_unit(grass_pcg(seed + 8u)));
         let stem_green = mix(grass_field.root_color.rgb, grass_field.tip_color.rgb, 0.6) * tint;
         let straw = mix(grass_field.dry_color.rgb, grass_field.tip_color.rgb * tint, 0.25);
-        let stem_color = select(mix(stem_green, straw, 0.6), stem_green, flower);
+        let stem_color = select(mix(stem_green, straw, 0.45), stem_green, flower);
         if k == 0u {
             blade.out = stem_out;
             blade.length = stem_length;
@@ -245,7 +256,7 @@ fn tuft_blade(root: vec3<f32>, packed: u32, k: u32, count: u32, height: f32, wid
             blade.dryness = select(0.6, blade.dryness, flower);
             return blade;
         }
-        if k == 3u {
+        if !far && k == 1u {
             // A leaf at its foot.
             blade.out = level_dir(stem_angle + 2.2 + r.y);
             blade.length = height * (0.4 + 0.2 * r.z);
@@ -258,41 +269,107 @@ fn tuft_blade(root: vec3<f32>, packed: u32, k: u32, count: u32, height: f32, wid
         // Its head, at the top of the stem.
         let tip = blade_arc(stem_lean, stem_bend, 1.0) * stem_length;
         let top = root + vec3<f32>(stem_out.x * tip.x, tip.y, stem_out.y * tip.x);
-        let across = stem_angle + select(0.0, 1.5707963, k == 2u);
-        blade.out = level_dir(across);
         blade.twist = 0.0;
+        let grow = 0.8 + 0.4 * grass_unit(grass_pcg(seed + 9u));
         if flower {
-            // A small flat flower: two crossed petal cards lying open.
-            let size = height * 0.11 * (0.8 + 0.4 * grass_unit(grass_pcg(seed + 9u)))
-                * mix(1.0, widen, 0.6);
-            blade.root = top - vec3<f32>(blade.out.x, 0.0, blade.out.y) * 0.5 * size;
-            blade.length = size;
-            blade.lean = 1.45;
-            blade.bend = 0.0;
-            blade.width = size * 0.95;
-            blade.profile = PROFILE_HEAD;
+            // Three kinds: a daisy (narrow white petals round a yellow
+            // middle), a buttercup (yellow, cupped, glossy) and a campion
+            // or cranesbill (broad petals of the layer's flower colour lying
+            // open round a pale middle). Near by (`GRASS_FLOWER_DETAIL`) its petals and middle
+            // are drawn; farther off one plain disc of its colour, which
+            // the petals narrow away to. Until 2026-12-29 every flower was
+            // a flat disc of one colour.
+            let size = height * 0.11 * grow * mix(1.0, widen, 0.6);
             let pick = grass_unit(grass_pcg(seed + 10u));
+            let daisy = pick < 0.4;
+            let buttercup = !daisy && pick < 0.75;
             let white = vec3<f32>(0.78, 0.78, 0.72);
             let yellow = vec3<f32>(0.72, 0.52, 0.04);
-            let petal = select(select(grass_field.flower_color.rgb, yellow, pick < 0.75), white,
-                pick < 0.4);
-            blade.root_color = petal * 0.85;
+            let petal = select(select(grass_field.flower_color.rgb, yellow, buttercup), white,
+                daisy);
+            let middle = select(select(mix(petal, white, 0.6), vec3<f32>(0.5, 0.46, 0.08),
+                buttercup), vec3<f32>(0.76, 0.5, 0.04), daisy);
+            blade.roughness = select(0.55, 0.35, buttercup);
+            if far {
+                // Two crossed discs lying open.
+                blade.out = level_dir(stem_angle + select(0.0, 1.5707963, k == 2u));
+                blade.root = top - vec3<f32>(blade.out.x, 0.0, blade.out.y) * 0.5 * size;
+                blade.length = size;
+                blade.lean = 1.45;
+                blade.bend = 0.0;
+                blade.width = size * 0.95;
+                blade.profile = PROFILE_HEAD;
+                blade.root_color = petal * 0.85;
+                blade.tip_color = petal;
+                return blade;
+            }
+            let detail = 1.0 - smoothstep(GRASS_FLOWER_DETAIL.x, GRASS_FLOWER_DETAIL.y,
+                distance(top, grass_field.eye.xyz));
+            if k == 2u {
+                // Its middle, a little over the petals; the whole flower's
+                // disc farther off.
+                let share = select(select(0.2, 0.22, buttercup), 0.34, daisy);
+                let across = size * mix(0.95, share, detail);
+                blade.out = stem_out;
+                blade.root = top + vec3<f32>(0.0, 0.06 * size * detail, 0.0)
+                    - vec3<f32>(stem_out.x, 0.0, stem_out.y) * 0.5 * across;
+                blade.length = across;
+                blade.lean = 1.5;
+                blade.bend = 0.0;
+                blade.width = across * 0.95;
+                blade.profile = PROFILE_HEAD;
+                blade.root_color = mix(petal * 0.9, middle, detail);
+                blade.tip_color = blade.root_color;
+                return blade;
+            }
+            // Its petals: three strips through its middle, two petals each,
+            // lying open or cupped (a buttercup).
+            let n = f32(k - 3u);
+            blade.out = level_dir(stem_angle + 0.5 + 1.0471976 * n + 0.25 * (r.y - 0.5));
+            let cup = select(select(0.25, 0.6, buttercup), 0.15, daisy);
+            blade.length = size * select(select(0.9, 0.85, buttercup), 1.1, daisy);
+            blade.lean = 1.5707963 + cup;
+            blade.bend = -2.0 * cup;
+            let half = blade_arc(blade.lean, blade.bend, 0.5) * blade.length;
+            blade.root = top - vec3<f32>(blade.out.x * half.x, half.y, blade.out.y * half.x);
+            blade.width = blade.length * select(select(0.42, 0.5, buttercup), 0.17, daisy)
+                * detail;
+            blade.profile = PROFILE_PETALS;
+            blade.root_color = petal;
             blade.tip_color = petal;
-            blade.roughness = 0.55;
-        } else {
-            // A seed head: a narrow spike carrying on the stem's line.
-            // A loose, nodding panicle rather than an ear of wheat.
-            let size = height * 0.2 * (0.8 + 0.4 * grass_unit(grass_pcg(seed + 9u)));
+            return blade;
+        }
+        // A seed head: a loose, nodding panicle on the stem's line, thin
+        // and a dull straw (near by with two side sprays). Until
+        // 2026-12-29 it was half again as wide and paler.
+        let size = height * 0.2 * grow;
+        let thin = size * GRASS_SEED_HEAD_WIDTH * mix(1.0, widen, 0.6);
+        blade.root_color = straw * 0.82;
+        blade.tip_color = straw * 0.95;
+        blade.dryness = 0.7;
+        blade.profile = PROFILE_HEAD;
+        if far || k == 2u {
+            blade.out = level_dir(stem_angle + select(0.0, 1.5707963, far && k == 2u));
             blade.root = top;
             blade.length = size;
             blade.lean = stem_lean + stem_bend;
             blade.bend = 0.45;
-            blade.width = size * 0.13 * mix(1.0, widen, 0.6);
-            blade.profile = PROFILE_HEAD;
-            blade.root_color = straw * 0.95;
-            blade.tip_color = straw * 1.1;
-            blade.dryness = 0.7;
+            blade.width = thin;
+            return blade;
         }
+        if k == 5u {
+            blade.width = 0.0;
+            return blade;
+        }
+        // A side spray from a little down the head, leaning out more.
+        let side = select(-1.2, 1.2, k == 4u) + 0.4 * (r.y - 0.5);
+        blade.out = level_dir(stem_angle + side);
+        let down = blade_arc(stem_lean + stem_bend, 0.45, 0.25 + 0.2 * r.z) * size;
+        blade.root = top + vec3<f32>(stem_out.x * down.x, down.y, stem_out.y * down.x);
+        blade.length = size * (0.5 + 0.2 * r.w);
+        blade.lean = stem_lean + stem_bend + 0.55;
+        blade.bend = 0.6;
+        blade.width = thin * 0.75;
         return blade;
     }
 
@@ -554,7 +631,7 @@ const GRASS_LAWN_OVER: f32 = 0.1;
 fn by_a_part(blade_in: GrassBlade, lawn: f32) -> GrassBlade {
     var blade = blade_in;
     // A flower's or a seed head's foot is up on its stem.
-    if blade.profile == PROFILE_HEAD {
+    if blade.profile == PROFILE_HEAD || blade.profile == PROFILE_PETALS {
         return blade;
     }
     let foot = blade.root.xz;
