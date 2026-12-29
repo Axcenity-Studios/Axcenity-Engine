@@ -31,7 +31,7 @@ impl LaidGround {
 /// road laid and what its new shape must keep to, recorded as one step
 /// once it's let go (or undone, when it can't be built).
 pub(super) struct RoadDrag {
-    point: InstanceId,
+    pub(super) point: InstanceId,
     before: World,
     laid: LaidGround,
     check: Option<super::road_reshape::ReshapeCheck>,

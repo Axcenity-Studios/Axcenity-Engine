@@ -85,6 +85,10 @@ pub struct Ghost {
     /// Instances in the real world whose pieces [`around`](Self::around)
     /// stands in for this frame.
     pub hides: Vec<InstanceId>,
+    /// Instances in the real world drawn as a ghost where they are, in the
+    /// verdict's colour: a road whose point is being dragged, which the
+    /// generators lay again as it moves.
+    pub tints: Vec<InstanceId>,
     pub verdict: Verdict,
     /// Its size or what it does ("3′ × 6′8″", "up 9′ · 14 steps"), and
     /// where in the world to show it.
@@ -114,6 +118,12 @@ impl Ghost {
         let linear =
             |color: egui::Color32| [color.r(), color.g(), color.b()].map(|c| f32::from(c) / 255.0);
         let (color, red) = (linear(self.verdict.color()), linear(BLOCKED));
+        if !self.tints.is_empty() {
+            let tinted = Matcher::of(world, &self.tints);
+            for item in list.items.iter_mut().filter(|item| tinted.matches(item)) {
+                tint(item, color);
+            }
+        }
         let tinted = |pieces: &[DrawItem], color: [f32; 3]| {
             pieces
                 .iter()
@@ -283,6 +293,20 @@ impl Scratch {
         properties: Vec<(&'static str, Value)>,
     ) -> Option<InstanceId> {
         let parent = self.copy_of(parent)?;
+        self.add_new(Some(parent), class, name, properties)
+    }
+
+    /// A new `class` named `name` with `properties` inside `parent`, an
+    /// instance of this world (its Workspace when `None`): what a tool
+    /// would add that has no real parent to copy, such as a new road.
+    pub fn add_new(
+        &mut self,
+        parent: Option<InstanceId>,
+        class: ClassName,
+        name: &str,
+        properties: Vec<(&'static str, Value)>,
+    ) -> Option<InstanceId> {
+        let parent = parent.unwrap_or(self.world.workspace());
         let id = self.world.create(class).ok()?;
         let _ = self.world.set_name(id, name);
         for (property, value) in properties {
@@ -363,6 +387,11 @@ impl GhostCache {
 
     pub fn ghost(&self) -> Option<&Ghost> {
         self.ghost.as_ref()
+    }
+
+    /// The key of the ghost kept, if one was asked for.
+    pub fn key(&self) -> Option<u64> {
+        self.key
     }
 }
 
