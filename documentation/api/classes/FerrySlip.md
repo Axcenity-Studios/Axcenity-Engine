@@ -8,7 +8,7 @@ description: "A ferry slip on a quay (transit ferries): a 22 m steel ramp hinged
 Instance.new("FerrySlip")
 ```
 
-A ferry slip on a quay (transit ferries): a 22 m steel ramp hinged at its Position on the quay's top, reaching out along its front (-Z), its tip hung between two lifting towers level with a ferry's car deck on the water there (never steeper than 1 in 8), with a hinged apron, a walkway, timber wingwalls with fenders, dolphins, bollards and a paved approach. With no water under its ramp, the quay stands 1.4 m over the water. Its parts don't block characters yet. They are made again whenever it or the water changes and are never saved.
+A ferry slip on a quay (transit ferries): a 22 m steel ramp hinged at its Position on the quay's top, reaching out along its front (-Z), its tip hung between two lifting towers level with a ferry's car deck on the water there (never steeper than 1 in 8), with a hinged apron, a walkway, timber wingwalls with fenders, dolphins, bollards and a paved approach. With no water under its ramp, the quay stands 1.4 m over the water. People and vehicles go down its approach, ramp and apron onto a Ferry docked at it. They are made again whenever it or the water changes and are never saved.
 
 It also has every member of [Instance](Instance.md).
 

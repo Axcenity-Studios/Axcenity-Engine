@@ -17,7 +17,7 @@ use crate::viewport::{ViewMode, paper};
 use axcenity_render::{CpuSection, DebugView, FramePass, SHADOW_CASCADE_COUNT};
 
 /// How tall the bar is, in points; the legend and tool panels under it start below.
-pub(crate) const HEIGHT: f32 = 30.0;
+pub(crate) const HEIGHT: f32 = 32.0;
 /// Its distance from the viewport's edges.
 const MARGIN: f32 = 8.0;
 /// Narrower than this, the viewport is left clear.
@@ -449,7 +449,7 @@ impl EditorApp {
                         ui.set_height(HEIGHT - 6.0);
                         ui.horizontal_centered(|ui| {
                             ui.spacing_mut().item_spacing.x = 4.0;
-                            ui.spacing_mut().interact_size.y = HEIGHT - 8.0;
+                            ui.spacing_mut().interact_size.y = HEIGHT - 10.0;
                             self.viewport_bar_items(ui, draw_calls);
                         });
                     });
@@ -461,6 +461,38 @@ impl EditorApp {
         let divider = |ui: &mut egui::Ui| {
             ui.add(egui::Separator::default().vertical().spacing(8.0));
         };
+
+        // Select, Move, Resize, Rotate and Transform, in every mode (layout
+        // A, 2026-12-29: they were only on the Create tab's ribbon).
+        for tool in crate::gizmo::Tool::TRANSFORM {
+            let hint = match tool.key() {
+                Some(key) if tool == crate::gizmo::Tool::Select => {
+                    tr_args("Select tool ({key})", &[("key", &key.name())])
+                }
+                Some(key) => tr_args(
+                    "{tool} tool ({key}). Click again to go back to Select.",
+                    &[("tool", &tool.label()), ("key", &key.name())],
+                ),
+                None => tool.label().to_owned(),
+            };
+            if tool_button(ui, tool, &hint, self.tool_lit(tool)).clicked() {
+                self.toggle_tool(tool);
+            }
+        }
+        // Edit Pivot and Reset Pivot, behind a caret beside the tools (the
+        // Create tab's Pivot group before 2026-12-29).
+        self.pivot_menu(ui);
+        divider(ui);
+
+        // Box Select and what a box picks up (`viewport/box_filter.rs`).
+        self.box_select_buttons(ui);
+        divider(ui);
+
+        // Snap: on or off, the grid step beside it, and every other
+        // snapping switch in its popup (the ribbon's Snapping group before
+        // 2026-12-29).
+        self.snap_buttons(ui);
+        divider(ui);
 
         // The flying speed, which Shift+wheel also changes.
         ui.label(egui::RichText::new(icons::VIDEO_CAMERA).color(palette.text_secondary))
@@ -485,78 +517,13 @@ impl EditorApp {
         self.bookmarks_button(ui);
         divider(ui);
 
-        // Box Select and what a box picks up (`viewport/box_filter.rs`).
-        self.box_select_buttons(ui);
-        divider(ui);
-
-        // Move snapping, the Snapping group's Move.
-        let step = self.snap.move_step;
-        let tip = tr_args(
-            "Grid snap: move and scale in steps of {step} units (the Create tab's Snapping \
-             sets the step).",
-            &[("step", &step)],
-        );
-        if crate::widgets::icon_button(ui, icons::GRID_FOUR, &tip, self.snap.move_on).clicked() {
-            self.snap.move_on = !self.snap.move_on;
-        }
-        divider(ui);
-
-        // Shaded, Wireframe or Sketch; the other modes are in Viewport > View Mode.
-        let wireframe = ViewMode::Debug(DebugView::Wireframe);
-        let shaded = crate::widgets::icon_button(
-            ui,
-            icons::CUBE,
-            tr("Shaded: the scene as the game draws it"),
-            self.view_mode == ViewMode::Lit,
-        );
-        if shaded.clicked() {
-            self.view_mode = ViewMode::Lit;
-        }
-        let lines = crate::widgets::icon_button(
-            ui,
-            icons::CUBE_TRANSPARENT,
-            tr("Wireframe: every triangle's edges"),
-            self.view_mode == wireframe,
-        );
-        if lines.clicked() {
-            self.view_mode = if self.view_mode == wireframe {
-                ViewMode::Lit
-            } else {
-                wireframe
-            };
-        }
-        // Sketch: the scene as an architect's hand drawing.
-        let sketch = ViewMode::Debug(DebugView::Sketch);
-        let drawn = crate::widgets::icon_button(
-            ui,
-            icons::PENCIL_LINE,
-            tr("Sketch: clay and pen lines on paper, like an architect's drawing"),
-            self.view_mode == sketch,
-        );
-        if drawn.clicked() {
-            self.view_mode = if self.view_mode == sketch {
-                ViewMode::Lit
-            } else {
-                sketch
-            };
-        }
-        // Its paper, beside it while it's on.
-        if self.view_mode == sketch {
+        // Shaded, Wireframe or Sketch, and straight verticals, behind one
+        // button showing the look picked (2026-12-29: four buttons were
+        // one setting); the other modes are in Viewport > View Mode.
+        self.look_button(ui);
+        // The sketch's paper, beside it while Sketch is on.
+        if self.view_mode == ViewMode::Debug(DebugView::Sketch) {
             paper::menu(ui, &mut self.viewport.sketch_paper);
-        }
-        // Straight verticals: two-point perspective, as an architect's
-        // camera shifts its lens rather than tilting.
-        let upright = crate::widgets::icon_button(
-            ui,
-            icons::PERSPECTIVE,
-            tr(
-                "Straight verticals: upright lines stay upright as you look up or down \
-                (two-point perspective). Looking steeply down, the view tilts as usual.",
-            ),
-            self.viewport.straight_verticals,
-        );
-        if upright.clicked() {
-            self.viewport.straight_verticals = !self.viewport.straight_verticals;
         }
         divider(ui);
 
@@ -578,10 +545,187 @@ impl EditorApp {
             self.viewport_bar_state
                 .fps_tooltip(self.appearance.steady_hz),
         );
+        // A debug build's frame rate isn't the engine's: say so where it's read.
+        if debug_build() {
+            ui.label(
+                egui::RichText::new(tr("Debug build"))
+                    .size(theme::type_scale::SMALL)
+                    .color(palette.warning),
+            )
+            .on_hover_text(tr(
+                "This editor is a debug build (cargo run without --release): its own code \
+                 runs unoptimized, so it draws slower than the engine does. For the full \
+                 frame rate, start it with: cargo run --release -p axcenity-editor",
+            ));
+        }
     }
 }
 
+/// Whether this editor was built without optimizations (`cargo run`
+/// without `--release`), whose frame rate the Scene view bar mustn't let
+/// pass for the engine's (2026-12-29: the owner's 40 fps came from one).
+/// Tests leave the tag out, so their pictures match a release editor's.
+fn debug_build() -> bool {
+    cfg!(debug_assertions) && !cfg!(test)
+}
+
 impl EditorApp {
+    /// The Scene View bar's look button: its icon is the look picked
+    /// (Shaded, Wireframe or Sketch), and its menu picks another and turns
+    /// straight verticals on or off.
+    fn look_button(&mut self, ui: &mut egui::Ui) {
+        let wireframe = ViewMode::Debug(DebugView::Wireframe);
+        let sketch = ViewMode::Debug(DebugView::Sketch);
+        let looks = [
+            (
+                ViewMode::Lit,
+                icons::CUBE,
+                tr("Shaded: the scene as the game draws it"),
+            ),
+            (
+                wireframe,
+                icons::CUBE_TRANSPARENT,
+                tr("Wireframe: every triangle's edges"),
+            ),
+            (
+                sketch,
+                icons::PENCIL_LINE,
+                tr("Sketch: clay and pen lines on paper, like an architect's drawing"),
+            ),
+        ];
+        let icon = looks
+            .iter()
+            .find(|(mode, _, _)| *mode == self.view_mode)
+            .map_or(icons::EYE, |(_, icon, _)| *icon);
+        let tip = tr(
+            "How the Scene View draws: Shaded, Wireframe or Sketch, and straight verticals. \
+             More view modes are in Viewport › View Mode.",
+        );
+        let picked = self.view_mode != ViewMode::Lit || self.viewport.straight_verticals;
+        let button = crate::widgets::icon_button(ui, icon, tip, picked);
+        egui::Popup::menu(&button).show(|ui| {
+            for (mode, icon, text) in looks {
+                let choice = crate::widgets::menu_choice(
+                    self.view_mode == mode,
+                    theme::with_icon(icon, text),
+                );
+                if ui.add(choice).clicked() {
+                    self.view_mode = mode;
+                    ui.close();
+                }
+            }
+            ui.separator();
+            // Two-point perspective, as an architect's camera shifts its
+            // lens rather than tilting.
+            let upright = crate::widgets::menu_choice(
+                self.viewport.straight_verticals,
+                theme::with_icon(icons::PERSPECTIVE, tr("Straight verticals")),
+            );
+            if ui
+                .add(upright)
+                .on_hover_text(tr(
+                    "Straight verticals: upright lines stay upright as you look up or down \
+                    (two-point perspective). Looking steeply down, the view tilts as usual.",
+                ))
+                .clicked()
+            {
+                self.viewport.straight_verticals = !self.viewport.straight_verticals;
+            }
+        });
+    }
+
+    /// Whether the Scene tool `tool` shows lit: it's the tool picked and no
+    /// other tool (Draw Road, a brush, a floor plan tool…) has the mouse,
+    /// so the bar and the ribbon never both look picked.
+    pub(super) fn tool_lit(&self, tool: crate::gizmo::Tool) -> bool {
+        self.tool == tool && !self.tool_armed()
+    }
+
+    /// The caret beside the Scene tools: Edit Pivot (lit while on) and
+    /// Reset Pivot. The caret is lit while the pivot is being edited.
+    fn pivot_menu(&mut self, ui: &mut egui::Ui) {
+        let playing = self.playing();
+        let caret = crate::widgets::icon_button(
+            ui,
+            icons::CARET_DOWN,
+            tr("Pivot: move or turn the point the tools act around"),
+            self.edit_pivot,
+        );
+        egui::Popup::menu(&caret).show(|ui| {
+            let edit = crate::widgets::menu_choice(
+                self.edit_pivot,
+                theme::with_icon(icons::CROSSHAIR_SIMPLE, tr("Edit Pivot")),
+            );
+            if ui
+                .add_enabled(!playing, edit)
+                .on_hover_text(tr(
+                    "Move or turn the selected Part's or Model's pivot point without moving \
+                     the object, so Move and Rotate act around that point and angle.",
+                ))
+                .clicked()
+            {
+                self.edit_pivot = !self.edit_pivot;
+                ui.close();
+            }
+            let has_target =
+                crate::viewport::pivot_target(&self.world, &self.selection, self.selected)
+                    .is_some();
+            let reset = egui::Button::new(theme::with_icon(
+                icons::ARROW_COUNTER_CLOCKWISE,
+                tr("Reset Pivot"),
+            ));
+            if ui
+                .add_enabled(!playing && has_target, reset)
+                .on_hover_text(tr("Put the selected object's pivot back at its center."))
+                .clicked()
+            {
+                self.reset_pivot();
+                ui.close();
+            }
+        });
+    }
+
+    /// The Scene View bar's Snap switch (move and rotate steps on or off
+    /// together), the move step beside it, and a caret whose popup has
+    /// every snapping switch and step (`snapping_grid`).
+    fn snap_buttons(&mut self, ui: &mut egui::Ui) {
+        let on = self.snap.move_on || self.snap.rotate_on;
+        let tip = tr_args(
+            "Snap: move and scale in steps of {step} and turn in steps of {angle}°. The \
+             arrow beside it has the other snapping switches.",
+            &[
+                ("step", &self.snap.move_step),
+                ("angle", &self.snap.rotate_step),
+            ],
+        );
+        if crate::widgets::icon_button(ui, icons::GRID_FOUR, &tip, on).clicked() {
+            self.snap.move_on = !on;
+            self.snap.rotate_on = !on;
+        }
+        let current = f64::from(self.snap.move_step);
+        let drag = egui::DragValue::new(&mut self.snap.move_step)
+            .range(crate::gizmo::Snap::MIN_MOVE_STEP..=1000.0)
+            .speed(0.05)
+            .max_decimals(3)
+            .suffix(axcenity_editor_kit::lengths::box_suffix());
+        axcenity_editor_kit::number_math::add_length_enabled(ui, self.snap.move_on, drag, current)
+            .0
+            .on_hover_text(tr(
+                "The grid step: how far a move or resize goes at a time.",
+            ));
+        let more = crate::widgets::icon_button(
+            ui,
+            icons::CARET_DOWN,
+            tr("Snapping: steps, surfaces, edges, snap points, joining and collisions"),
+            false,
+        );
+        egui::Popup::menu(&more)
+            .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
+            .show(|ui| {
+                self.snapping_grid(ui, false);
+            });
+    }
+
     /// The Scene View bar's Box Select switch and its filter menu, marked
     /// while the filter leaves something out.
     fn box_select_buttons(&mut self, ui: &mut egui::Ui) {
@@ -614,6 +758,48 @@ impl EditorApp {
             });
     }
 }
+
+/// A Scene tool's button on the bar: its metal picture from the ribbon
+/// (Move's arrows and Resize's outline read apart, which their small icons
+/// didn't), a solid accent tile while `lit`, and `hint` (name and key) on
+/// hover.
+fn tool_button(
+    ui: &mut egui::Ui,
+    tool: crate::gizmo::Tool,
+    hint: &str,
+    lit: bool,
+) -> egui::Response {
+    let size = egui::vec2(TOOL_SIZE, TOOL_SIZE);
+    let (rect, response) = ui.allocate_exact_size(size, egui::Sense::click());
+    response.widget_info(|| {
+        egui::WidgetInfo::selected(egui::WidgetType::Button, ui.is_enabled(), lit, tool.label())
+    });
+    if ui.is_rect_visible(rect) {
+        let palette = theme::palette(ui.ctx());
+        let painter = ui.painter();
+        if lit {
+            painter.rect_filled(
+                rect,
+                theme::radius::CONTROL,
+                theme::mix(palette.accent_solid, palette.app_bg, 0.3),
+            );
+            painter.rect_stroke(
+                rect,
+                theme::radius::CONTROL,
+                egui::Stroke::new(1.0_f32, palette.accent),
+                egui::StrokeKind::Inside,
+            );
+        } else {
+            crate::widgets::paint_hover(ui, rect, &response, false, theme::radius::CONTROL);
+        }
+        super::ribbon_pictures::draw_tool(painter, rect.shrink(2.0), tool);
+    }
+    response.on_hover_text(hint)
+}
+
+/// The side of a Scene tool's button on the bar: a little bigger than the
+/// bar's icon buttons, as they're the buttons used most.
+const TOOL_SIZE: f32 = HEIGHT - 6.0;
 
 #[cfg(test)]
 mod tests {

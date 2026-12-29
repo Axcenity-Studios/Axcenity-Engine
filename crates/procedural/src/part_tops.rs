@@ -7,8 +7,9 @@
 //! alone ([`Held::on_part`](crate::elevation::Held::on_part)).
 //!
 //! Only anchored, colliding Parts count (a Block, or any Part's box), not
-//! models (a MeshPart's box is far bigger than what's drawn) nor anything
-//! a generator makes (a road's own pieces). Each is an
+//! models (a MeshPart's box is far bigger than what's drawn), anything
+//! a generator makes (a road's own pieces) nor a character's parts (a
+//! controller anchors what it moves, but a character walks about). Each is an
 //! [`Obstacle`](crate::obstacles::Obstacle), the box scatter rules keep
 //! off and floor plans stand on.
 
@@ -32,7 +33,7 @@ pub(crate) struct Tops {
 
 impl Tops {
     /// Every anchored, colliding Part in `world`'s Workspace, but those a
-    /// generator made.
+    /// generator made and those in a character.
     pub(crate) fn of(world: &World) -> Tops {
         let solids = world
             .all_below(world.workspace(), |class| {
@@ -40,6 +41,7 @@ impl Tops {
             })
             .into_iter()
             .filter(|&id| axcenity_core::spline::generator_of(world, id).is_none())
+            .filter(|&id| !crate::obstacles::in_a_character(world, id))
             .filter_map(|id| Obstacle::of(world.get(id)?))
             .collect();
         Tops { solids }
@@ -61,11 +63,15 @@ impl Tops {
             .reduce(f32::max)
     }
 
-    /// Feeds where every block is into `hasher`, so a road that may lie on
-    /// them is made again when one moves.
-    pub(crate) fn hash_into(&self, hasher: &mut impl Hasher) {
+    /// Feeds where every block whose box, seen from above, reaches within
+    /// `margin` of `min`..`max` (world X and Z) is into `hasher`, so a road
+    /// that may lie on them is made again when one under it moves, and not
+    /// when something moves elsewhere (a door swinging across the map).
+    pub(crate) fn hash_near(&self, min: Vec2, max: Vec2, margin: f32, hasher: &mut impl Hasher) {
         for solid in &self.solids {
-            solid.hash.hash(hasher);
+            if solid.overlaps(min, max, margin) {
+                solid.hash.hash(hasher);
+            }
         }
     }
 }

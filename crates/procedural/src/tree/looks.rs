@@ -158,7 +158,7 @@ pub struct LeafLook {
 /// The leaf looks, in the editor's order. Each picture is eight twigs of
 /// leaves (or needles) at their real size, so a card is a spray, as in a
 /// real crown, never one giant leaf.
-pub const LEAF_LOOKS: [LeafLook; 16] = [
+pub const LEAF_LOOKS: [LeafLook; 18] = [
     LeafLook {
         name: "Broad (green)",
         texture: textures::BROAD_SPRAYS,
@@ -239,6 +239,38 @@ pub const LEAF_LOOKS: [LeafLook; 16] = [
         texture: textures::SMALL_SPRAYS_PAINT,
         normal_map: textures::SMALL_SPRAYS_NORMAL,
         orm_map: textures::SMALL_SPRAYS_ORM,
+        cells: textures::spray_cells,
+        stem_right: false,
+        width: 0.5,
+        color: [0.1, 0.135, 0.025],
+        roughness: 1.0,
+        translucency: 0.45,
+        paintable: true,
+        evergreen: false,
+        season_shift: 0.0,
+    },
+    // A shrub's whole shoot on a card: 8 to 14 pairs of small leaves on a
+    // thin stem, lighter toward its tip, so a bush is a few hundred shoots.
+    LeafLook {
+        name: "Shrub shoots",
+        texture: textures::SHRUB_SHOOTS,
+        normal_map: textures::SHRUB_SHOOTS_NORMAL,
+        orm_map: textures::SHRUB_SHOOTS_ORM,
+        cells: textures::spray_cells,
+        stem_right: false,
+        width: 0.5,
+        color: [1.0, 1.0, 1.0],
+        roughness: 1.0,
+        translucency: 0.45,
+        paintable: false,
+        evergreen: false,
+        season_shift: 0.0,
+    },
+    LeafLook {
+        name: "Shrub shoots (any color)",
+        texture: textures::SHRUB_SHOOTS_PAINT,
+        normal_map: textures::SHRUB_SHOOTS_NORMAL,
+        orm_map: textures::SHRUB_SHOOTS_ORM,
         cells: textures::spray_cells,
         stem_right: false,
         width: 0.5,

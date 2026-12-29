@@ -9150,6 +9150,10 @@ declare extern type GrassLayer extends Instance with
 	DeadBrush: number
 	--- The color of some of its flowers; others are white or yellow.
 	FlowerColor: Color
+	--- Where the grass is mown short enough to be a lawn, whether the mower's passes show as stripes of lighter and darker green. Off by default.
+	MowingStripes: boolean
+	--- Which way the mowing stripes run, in degrees from the world's X axis toward Z. 0 by default.
+	StripeAngle: number
 	--- The name of the Terrain's TerrainLayer it grows on, thinning out where that layer is painted less than LayerThreshold. Empty (the default) grows on the whole terrain.
 	Layer: string
 	--- 0 to 1: how much of Layer the ground needs for it to grow fully; it thins out over the 0.2 below. 0.3 by default.
@@ -10430,7 +10434,7 @@ declare extern type Station extends Instance with
 	[string]: any
 end
 
---- A double-ended car ferry of our own design (transit ferries), 62 m long and 15 m across: a car deck for two lanes of cars and trucks between two tall casings, a passenger lounge over it with seats, tables, wheelchair spaces and a lift at each end, and a wheelhouse on top. It floats with its waterline on the water under its Position, its keel 2.6 m under, its length along its front (-Z). Its parts don't block characters yet. They are made again whenever it or the water under it changes and are never saved.
+--- A double-ended car ferry of our own design (transit ferries), 62 m long and 15 m across: a car deck for two lanes of cars and trucks between two tall casings, a passenger lounge over it with seats, tables, wheelchair spaces and a lift at each end, and a wheelhouse on top. It floats with its waterline on the water under its Position, its keel 2.6 m under, its length along its front (-Z). Put within 30 m of a FerrySlip's berth, it docks there instead, end on to the ramp, that end's ramp let down onto the quay's apron. People and vehicles stand on its car deck, stairs, passenger deck and lounge floor; its walls and railings keep them in (its seats and wheelhouse don't block them). They are made again whenever it or the water under it changes and are never saved.
 declare extern type Ferry extends Instance with
 	--- Where it floats, in units: its middle, its waterline on the water under here (within 40 units below), or level with here when there's no water.
 	Position: Vector3
@@ -10439,7 +10443,7 @@ declare extern type Ferry extends Instance with
 	[string]: any
 end
 
---- A ferry slip on a quay (transit ferries): a 22 m steel ramp hinged at its Position on the quay's top, reaching out along its front (-Z), its tip hung between two lifting towers level with a ferry's car deck on the water there (never steeper than 1 in 8), with a hinged apron, a walkway, timber wingwalls with fenders, dolphins, bollards and a paved approach. With no water under its ramp, the quay stands 1.4 m over the water. Its parts don't block characters yet. They are made again whenever it or the water changes and are never saved.
+--- A ferry slip on a quay (transit ferries): a 22 m steel ramp hinged at its Position on the quay's top, reaching out along its front (-Z), its tip hung between two lifting towers level with a ferry's car deck on the water there (never steeper than 1 in 8), with a hinged apron, a walkway, timber wingwalls with fenders, dolphins, bollards and a paved approach. With no water under its ramp, the quay stands 1.4 m over the water. People and vehicles go down its approach, ramp and apron onto a Ferry docked at it. They are made again whenever it or the water changes and are never saved.
 declare extern type FerrySlip extends Instance with
 	--- The middle of its ramp's hinge on the quay's top, in units.
 	Position: Vector3
@@ -10471,7 +10475,7 @@ declare extern type TransitLine extends Instance with
 	[string]: any
 end
 
---- One stop of the TransitLine it's in, in order among its stops: a station's platform its trains call at. Its name is its StopName, else its station's.
+--- One stop of the TransitLine it's in, in order among its stops: a station's platform its trains call at, or a kerb its buses stop at (with its other side Across the road). Its name is its StopName, else its station's.
 declare extern type TransitStop extends Instance with
 	--- The name its line's signs show and its announcements read. Empty (the default) takes the name of the station it's at, else Stop and its number.
 	StopName: string
@@ -10479,6 +10483,10 @@ declare extern type TransitStop extends Instance with
 	Position: Vector3
 	--- The railway whose station it's at (a TerrainPath with a Track surface and platforms). Nil (the default) takes the railway nearest its Position.
 	Station: Instance?
+	--- On a bus line, the stop across the road where buses going the other way call: its other side (each names the other, and it takes this one's name). Nil (the default): buses both ways call here. The Lines panel makes both when you click beside a road.
+	Across: Instance?
+	--- On a bus line, whether the stop has a glass shelter with a bench, behind the pavement facing the road. The stop's sign (its pole and flag with its name and the lines calling there) stands either way, where a bus's front door stops. True by default.
+	Shelter: boolean
 	[string]: any
 end
 

@@ -110,9 +110,10 @@ impl EditorApp {
         if let Some(preset) = clicks.road {
             self.toggle_road_tool(preset);
         }
-        if let Some(piece) = clicks.street_piece {
-            let near = self.selected;
-            self.insert_street_piece(piece, near);
+        if clicks.street_kit {
+            self.open_place(Some(super::super::place_browser::Shelf::Category(
+                super::super::place_browser::Category::Street,
+            )));
         }
         if clicks.delete_guides {
             self.delete_all_guides();
@@ -850,6 +851,140 @@ impl EditorApp {
     }
 
     /// The ribbon buttons for `tools`. Clicking one picks it.
+    /// Build ▸ Pivot (and the Tools group of custom tabs): Edit Pivot and
+    /// Reset Pivot.
+    fn pivot_buttons(&mut self, ui: &mut egui::Ui, playing: bool) {
+        let has_target =
+            crate::viewport::pivot_target(&self.world, &self.selection, self.selected).is_some();
+        let edit = RibbonButton::new(icons::CROSSHAIR_SIMPLE, tr("Edit Pivot"))
+            .picture(ribbon_pictures::draw_edit_pivot)
+            .selected(self.edit_pivot);
+        if ui
+            .add_enabled(!playing, edit)
+            .tip(tr(
+                "Move or turn the selected Part's or Model's pivot point without moving \
+                 the object, so Move and Rotate act around that point and angle.",
+            ))
+            .on_disabled_hover_text(tr("Press Stop to edit."))
+            .clicked()
+        {
+            self.edit_pivot = !self.edit_pivot;
+        }
+        let reset = RibbonButton::new(icons::ARROW_COUNTER_CLOCKWISE, tr("Reset Pivot"))
+            .picture(ribbon_pictures::draw_reset_pivot);
+        if ui
+            .add_enabled(!playing && has_target, reset)
+            .tip(tr("Put the selected object's pivot back at its center."))
+            .on_disabled_hover_text(if playing {
+                "Press Stop to edit."
+            } else {
+                "Select a Part or Model first."
+            })
+            .clicked()
+        {
+            self.reset_pivot();
+        }
+    }
+
+    /// The snapping switches and steps: the Snapping group of custom tabs,
+    /// and the popup of the Snap button on the Scene View's bar. With
+    /// `with_groups`, Collision Groups… too (otherwise it's on Test ▸
+    /// Check); true when that was clicked.
+    pub(in crate::app) fn snapping_grid(&mut self, ui: &mut egui::Ui, with_groups: bool) -> bool {
+        let snap = &mut self.snap;
+        let mut open_groups = false;
+        egui::Grid::new("snapping")
+            .num_columns(4)
+            // Columns well apart, so each box goes with its name.
+            .spacing([10.0, 4.0])
+            .show(ui, |ui| {
+                ribbon::picture_switch(ui, &mut snap.move_on, tr("Move"), |painter, rect| {
+                    ribbon_pictures::draw_snap(painter, rect, SnapPicture::Move)
+                })
+                .tip(tr("Move and scale in steps of this length."));
+                // Typed math such as 0.25*2 (`number_math`).
+                let current = f64::from(snap.move_step);
+                let drag = egui::DragValue::new(&mut snap.move_step)
+                    .range(Snap::MIN_MOVE_STEP..=1000.0)
+                    .speed(0.05)
+                    .max_decimals(3)
+                    .suffix(axcenity_editor_kit::lengths::box_suffix());
+                axcenity_editor_kit::number_math::add_length_enabled(
+                    ui,
+                    snap.move_on,
+                    drag,
+                    current,
+                );
+                ribbon::picture_switch(ui, &mut snap.surfaces, tr("Surfaces"), |painter, rect| {
+                    ribbon_pictures::draw_snap(painter, rect, SnapPicture::Surfaces)
+                })
+                .tip(tr(
+                    "Moved and resized parts snap flush against, or in line with, the \
+                 faces of parts near them.",
+                ));
+                ribbon::picture_switch(ui, &mut snap.points, tr("Snap Points"), |painter, rect| {
+                    ribbon_pictures::draw_snap(painter, rect, SnapPicture::Points)
+                })
+                .tip(tr(
+                    "Show markers on the parts around a move, and click its corners, \
+                 edge and face middles and Attachments to theirs.",
+                ));
+                ribbon::picture_switch(ui, &mut snap.join, tr("Join Surfaces"), |painter, rect| {
+                    ribbon_pictures::draw_snap(painter, rect, SnapPicture::Join)
+                })
+                .tip(tr(
+                    "When you let go of a part you moved, weld it to the parts it's \
+                 touching, so they move as one in the game.",
+                ));
+                ui.end_row();
+                ribbon::picture_switch(ui, &mut snap.rotate_on, tr("Rotate"), |painter, rect| {
+                    ribbon_pictures::draw_snap(painter, rect, SnapPicture::Rotate)
+                })
+                .tip(tr("Rotate in steps of this many degrees."));
+                // Typed math such as 90/4 (`number_math`).
+                let current = f64::from(snap.rotate_step);
+                let drag = egui::DragValue::new(&mut snap.rotate_step)
+                    .range(Snap::MIN_ROTATE_STEP..=180.0)
+                    .speed(0.5)
+                    .max_decimals(2)
+                    .suffix("°");
+                axcenity_editor_kit::number_math::add_enabled(ui, snap.rotate_on, drag, current);
+                ribbon::picture_switch(ui, &mut snap.edges, tr("Edges"), |painter, rect| {
+                    ribbon_pictures::draw_snap(painter, rect, SnapPicture::Edges)
+                })
+                .tip(tr(
+                    "Moved parts line their edges and middles up with the parts \
+                 beside them, shown with pink lines. Hold Ctrl while moving to \
+                 place freely.",
+                ));
+                ribbon::picture_switch(
+                    ui,
+                    &mut snap.collisions,
+                    tr("Collisions"),
+                    |painter, rect| {
+                        ribbon_pictures::draw_snap(painter, rect, SnapPicture::Collisions)
+                    },
+                )
+                .tip(tr(
+                    "Moved, resized and turned parts stop at solid parts (CanCollide) \
+                 instead of going into them.",
+                ));
+                if with_groups {
+                    open_groups =
+                        ribbon::picture_button(ui, tr("Collision Groups…"), |painter, rect| {
+                            ribbon_pictures::draw_snap(painter, rect, SnapPicture::Groups)
+                        })
+                        .tip(tr(
+                            "Name collision groups and choose which of them collide: parts \
+                     in groups that don't pass through each other.",
+                        ))
+                        .clicked();
+                }
+                ui.end_row();
+            });
+        open_groups
+    }
+
     pub(super) fn tool_buttons(&mut self, ui: &mut egui::Ui, tools: &[Tool]) {
         for tool in tools {
             // Lighting is a menu of lights to place, not a panel.
@@ -869,7 +1004,7 @@ impl EditorApp {
             };
             let tool_picked = *tool;
             let mut button = RibbonButton::new(theme::tool_icon(*tool), tool.label())
-                .selected(self.tool == *tool);
+                .selected(self.tool_lit(*tool));
             if Tool::TRANSFORM.contains(tool) {
                 button = button.picture(move |painter, rect| {
                     ribbon_pictures::draw_tool(painter, rect, tool_picked)
@@ -1006,6 +1141,19 @@ impl EditorApp {
                     ))
                     .on_disabled_hover_text(tr("Open a project first."))
                     .clicked();
+                // Moved here from Snapping (2026-12-29): which parts collide
+                // is checked by playing, not a way to place them.
+                let groups =
+                    ribbon::picture_button(ui, tr("Collision Groups…"), |painter, rect| {
+                        ribbon_pictures::draw_snap(painter, rect, SnapPicture::Groups)
+                    })
+                    .tip(tr(
+                        "Name collision groups and choose which of them collide: parts \
+                     in groups that don't pass through each other.",
+                    ));
+                if groups.clicked() {
+                    self.collision_groups.open = true;
+                }
                 for (pane, hint) in [
                     (
                         Pane::Profiler,
@@ -1041,37 +1189,10 @@ impl EditorApp {
             RibbonGroup::Plugins => self.plugin_ribbon_groups(ui),
             RibbonGroup::Tools => ribbon::group_tinted(ui, tr("Tools"), Some(group.hue()), |ui| {
                 self.tool_buttons(ui, &Tool::TRANSFORM);
-                let has_target =
-                    crate::viewport::pivot_target(&self.world, &self.selection, self.selected)
-                        .is_some();
-                let edit = RibbonButton::new(icons::CROSSHAIR_SIMPLE, tr("Edit Pivot"))
-                    .picture(ribbon_pictures::draw_edit_pivot)
-                    .selected(self.edit_pivot);
-                if ui
-                    .add_enabled(!playing, edit)
-                    .tip(tr(
-                        "Move or turn the selected Part's or Model's pivot point without moving \
-                         the object, so Move and Rotate act around that point and angle.",
-                    ))
-                    .on_disabled_hover_text(tr("Press Stop to edit."))
-                    .clicked()
-                {
-                    self.edit_pivot = !self.edit_pivot;
-                }
-                let reset = RibbonButton::new(icons::ARROW_COUNTER_CLOCKWISE, tr("Reset Pivot"))
-                    .picture(ribbon_pictures::draw_reset_pivot);
-                if ui
-                    .add_enabled(!playing && has_target, reset)
-                    .tip(tr("Put the selected object's pivot back at its center."))
-                    .on_disabled_hover_text(if playing {
-                        "Press Stop to edit."
-                    } else {
-                        "Select a Part or Model first."
-                    })
-                    .clicked()
-                {
-                    self.reset_pivot();
-                }
+                self.pivot_buttons(ui, playing);
+            }),
+            RibbonGroup::Pivot => ribbon::group_tinted(ui, tr("Pivot"), Some(group.hue()), |ui| {
+                self.pivot_buttons(ui, playing);
             }),
             RibbonGroup::Build => {
                 ribbon::group_tinted(ui, group.label(), Some(group.hue()), |ui| {
@@ -1140,138 +1261,7 @@ impl EditorApp {
             }
             RibbonGroup::Snapping => {
                 ribbon::group_tinted(ui, tr("Snapping"), Some(group.hue()), |ui| {
-                    let snap = &mut self.snap;
-                    let mut open_groups = false;
-                    egui::Grid::new("snapping")
-                        .num_columns(4)
-                        // Columns well apart, so each box goes with its name.
-                        .spacing([10.0, 4.0])
-                        .show(ui, |ui| {
-                            ribbon::picture_switch(
-                                ui,
-                                &mut snap.move_on,
-                                tr("Move"),
-                                |painter, rect| {
-                                    ribbon_pictures::draw_snap(painter, rect, SnapPicture::Move)
-                                },
-                            )
-                            .tip(tr("Move and scale in steps of this length."));
-                            // Typed math such as 0.25*2 (`number_math`).
-                            let current = f64::from(snap.move_step);
-                            let drag = egui::DragValue::new(&mut snap.move_step)
-                                .range(Snap::MIN_MOVE_STEP..=1000.0)
-                                .speed(0.05)
-                                .max_decimals(3)
-                                .suffix(axcenity_editor_kit::lengths::box_suffix());
-                            axcenity_editor_kit::number_math::add_length_enabled(
-                                ui,
-                                snap.move_on,
-                                drag,
-                                current,
-                            );
-                            ribbon::picture_switch(
-                                ui,
-                                &mut snap.surfaces,
-                                tr("Surfaces"),
-                                |painter, rect| {
-                                    ribbon_pictures::draw_snap(painter, rect, SnapPicture::Surfaces)
-                                },
-                            )
-                            .tip(tr(
-                                "Moved and resized parts snap flush against, or in line with, the \
-                             faces of parts near them.",
-                            ));
-                            ribbon::picture_switch(
-                                ui,
-                                &mut snap.points,
-                                tr("Snap Points"),
-                                |painter, rect| {
-                                    ribbon_pictures::draw_snap(painter, rect, SnapPicture::Points)
-                                },
-                            )
-                            .tip(tr(
-                                "Show markers on the parts around a move, and click its corners, \
-                             edge and face middles and Attachments to theirs.",
-                            ));
-                            ribbon::picture_switch(
-                                ui,
-                                &mut snap.join,
-                                tr("Join Surfaces"),
-                                |painter, rect| {
-                                    ribbon_pictures::draw_snap(painter, rect, SnapPicture::Join)
-                                },
-                            )
-                            .tip(tr(
-                                "When you let go of a part you moved, weld it to the parts it's \
-                             touching, so they move as one in the game.",
-                            ));
-                            ui.end_row();
-                            ribbon::picture_switch(
-                                ui,
-                                &mut snap.rotate_on,
-                                tr("Rotate"),
-                                |painter, rect| {
-                                    ribbon_pictures::draw_snap(painter, rect, SnapPicture::Rotate)
-                                },
-                            )
-                            .tip(tr("Rotate in steps of this many degrees."));
-                            // Typed math such as 90/4 (`number_math`).
-                            let current = f64::from(snap.rotate_step);
-                            let drag = egui::DragValue::new(&mut snap.rotate_step)
-                                .range(Snap::MIN_ROTATE_STEP..=180.0)
-                                .speed(0.5)
-                                .max_decimals(2)
-                                .suffix("°");
-                            axcenity_editor_kit::number_math::add_enabled(
-                                ui,
-                                snap.rotate_on,
-                                drag,
-                                current,
-                            );
-                            ribbon::picture_switch(
-                                ui,
-                                &mut snap.edges,
-                                tr("Edges"),
-                                |painter, rect| {
-                                    ribbon_pictures::draw_snap(painter, rect, SnapPicture::Edges)
-                                },
-                            )
-                            .tip(tr(
-                                "Moved parts line their edges and middles up with the parts \
-                             beside them, shown with pink lines. Hold Ctrl while moving to \
-                             place freely.",
-                            ));
-                            ribbon::picture_switch(
-                                ui,
-                                &mut snap.collisions,
-                                tr("Collisions"),
-                                |painter, rect| {
-                                    ribbon_pictures::draw_snap(
-                                        painter,
-                                        rect,
-                                        SnapPicture::Collisions,
-                                    )
-                                },
-                            )
-                            .tip(tr(
-                                "Moved, resized and turned parts stop at solid parts (CanCollide) \
-                             instead of going into them.",
-                            ));
-                            open_groups = ribbon::picture_button(
-                                ui,
-                                tr("Collision Groups…"),
-                                |painter, rect| {
-                                    ribbon_pictures::draw_snap(painter, rect, SnapPicture::Groups)
-                                },
-                            )
-                            .tip(tr(
-                                "Name collision groups and choose which of them collide: parts \
-                                 in groups that don't pass through each other.",
-                            ))
-                            .clicked();
-                            ui.end_row();
-                        });
-                    if open_groups {
+                    if self.snapping_grid(ui, true) {
                         self.collision_groups.open = true;
                     }
                 })
@@ -2156,17 +2146,18 @@ impl EditorApp {
                             !playing,
                             RibbonButton::new(icons::LIGHTNING, tr("Street kit"))
                                 .picture(ribbon_pictures::draw_street_kit)
-                                .dropdown(),
+                                .selected(self.layout.is_open(Pane::Place)),
                         )
                         .tip(tr(
-                            "Insert a utility pole at its real size. With a pole selected, the \
-                             new one stands a span along the line with its lines strung back, \
-                             and the lines follow either pole when you move it.",
+                            "Pictures of every street piece (poles, hydrants, bus stops, \
+                             parking, crossings, streetlights) in the Place panel: click one, \
+                             then click in the Scene to place it at its real size. With a pole \
+                             selected, the next pole's lines are strung back to it.",
                         ))
                         .on_disabled_hover_text(tr("Press Stop to edit."));
-                    egui::Popup::menu(&kit).show(|ui| {
-                        clicks.street_piece = super::super::street_kit::street_kit_items(ui);
-                    });
+                    if kit.clicked() {
+                        clicks.street_kit = true;
+                    }
                 })
             }
             RibbonGroup::Panels => {

@@ -86,6 +86,7 @@ mod light_place;
 pub mod measure;
 mod move_overlay;
 mod overlays;
+mod piece_place;
 mod plants;
 mod plugin_drawings;
 mod plugin_handles;
@@ -322,6 +323,9 @@ pub struct ViewportOutput {
     pub light_edit: Option<LightEdit>,
     /// With the Lighting tool on, where a click asked for a light.
     pub light_drop: Option<LightDrop>,
+    /// With a piece from the Place panel armed, a click asked for it
+    /// where the mouse is (`piece_place.rs`).
+    pub piece_drop: bool,
     /// The selected light was asked to point at a spot (its right-click
     /// menu's Point at Here).
     pub light_aim: Option<LightAim>,
@@ -603,6 +607,10 @@ pub struct ViewportScene<'a> {
     /// The Lighting tool, when it's placing a light of this class: the
     /// left button puts one where it's clicked (`light_place.rs`).
     pub light_place: Option<axcenity_core::ClassName>,
+    /// A piece from the Place panel armed, by the name it's shown by:
+    /// the left button puts one where it's clicked, its ghost following
+    /// the mouse (`piece_place.rs`).
+    pub piece_place: Option<&'a str>,
     /// Whether the Pull tool is on: the left button pulls faces.
     pub pull: bool,
     /// The face tool on, if one is: the left button offsets or picks faces.
@@ -1878,6 +1886,7 @@ impl Viewport {
             constraint_pick,
             measure: measuring,
             light_place,
+            piece_place,
             pull: pulling,
             face_tool: face_tool_kind,
             guide_tool: guide_tool_kind,
@@ -1935,6 +1944,10 @@ impl Viewport {
         let light_place =
             light_place.filter(|_| tool.is_some() && !game_playing && picking.is_none());
         let picking = picking.or(light_place.map(|_| None));
+        // And a piece armed in the Place panel, which places it.
+        let piece_place =
+            piece_place.filter(|_| tool.is_some() && !game_playing && picking.is_none());
+        let picking = picking.or(piece_place.map(|_| None));
         let plugin_button = plugin_mouse == Some(true) && play_camera.is_none();
         let drag_tool = if brush.is_some() || picking.is_some() || plugin_button {
             None
@@ -3080,6 +3093,7 @@ impl Viewport {
             Some(_) => None,
             None if pulling
                 || light_place.is_some()
+                || piece_place.is_some()
                 || face_tool_kind.is_some()
                 || guide_tool_kind.is_some()
                 || road_width.is_some()
@@ -3095,6 +3109,8 @@ impl Viewport {
         let light_drop = light_place
             .filter(|_| !light_busy)
             .and_then(|class| self.light_place_input(ui, &response, rect, &screen, world, class));
+        let piece_drop =
+            piece_place.is_some_and(|name| self.piece_place_input(ui, &response, rect, name));
         let measure = measuring.and_then(|view| {
             self.measure_input(ui, &response, rect, &screen, world, (view, snap.points))
         });
@@ -3232,6 +3248,7 @@ impl Viewport {
             plugin_handle,
             light_edit,
             light_drop,
+            piece_drop,
             light_aim,
             render: Some(render),
             shader_errors,

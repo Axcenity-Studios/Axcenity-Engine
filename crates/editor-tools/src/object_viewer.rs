@@ -277,6 +277,13 @@ impl ObjectViewer {
         self.view.fit_box(self.low, self.high, FRAME_MARGIN);
     }
 
+    /// Puts the box from `low` to `high` (part of the object) in view,
+    /// keeping the way the camera looks: a tile picture of what tells
+    /// one thing from another, such as a utility pole's top.
+    pub fn frame_box(&mut self, low: Vec3, high: Vec3) {
+        self.view.fit_box(low, high, FRAME_MARGIN);
+    }
+
     /// Back to the first view: turned a little, looking down, framed
     /// (and moved in on what it showed, after [`Self::set_drawn_fit`]).
     pub fn reset(&mut self) {

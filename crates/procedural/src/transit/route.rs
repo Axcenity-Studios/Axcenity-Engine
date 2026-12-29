@@ -92,7 +92,7 @@ pub struct RouteStop {
 
 /// One run of a line in one direction: a train goes along its `line` from
 /// its first point to its last, stopping at each of its `stops`.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Default)]
 pub struct Leg {
     /// The rails' top over the middle of the track it runs on, units,
     /// every few units, in the way it runs.
@@ -100,8 +100,13 @@ pub struct Leg {
     /// Flat units of each point of `line` from its first.
     pub alongs: Vec<f64>,
     /// Its stops in order: on a turn-back line the first is at its start
-    /// and the last at its end.
+    /// and the last at its end (a bus line's last is before its end,
+    /// which is where the next leg's first is, across the road).
     pub stops: Vec<RouteStop>,
+    /// Flat units along `line` where it turns round on the spot (a bus at
+    /// a dead end, or where the roads give no way round): it's out of
+    /// sight there.
+    pub turns: Vec<f64>,
 }
 
 /// The way a train runs a whole line: its legs one after another, then
@@ -470,6 +475,7 @@ fn leg(
             line,
             alongs,
             stops,
+            turns: Vec::new(),
         },
         forward,
         track,

@@ -101,6 +101,11 @@ pub fn grass_look(instance: &Instance) -> GrassLook {
         seed_heads: number(instance, "SeedHeads", d.seed_heads),
         dead_brush: number(instance, "DeadBrush", d.dead_brush),
         flower_color: color(instance, "FlowerColor", d.flower_color),
+        mowing_stripes: instance
+            .property("MowingStripes")
+            .and_then(Value::as_bool)
+            .unwrap_or(d.mowing_stripes),
+        stripe_angle: number(instance, "StripeAngle", d.stripe_angle),
         max_distance: number(instance, "MaxDistance", d.max_distance).clamp(1.0, 2000.0),
         seed: number(instance, "Seed", 1.0).max(0.0) as u32,
     }
