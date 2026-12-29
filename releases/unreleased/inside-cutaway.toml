@@ -1,7 +1,7 @@
 category = "feature"
 subsystem = "editor"
 title = "Placing a light inside a building opens it"
-details = "With the Lighting tool in hand, the house under the pointer is cut away over the storey you point at, so its rooms show and the light goes onto their floor, walls or ceiling instead of the roof. Put the tool down, or move off the house, and the view is as it was. A section you set yourself is left alone."
+details = "With the Lighting tool in hand, the house under the pointer is cut away over the storey you point at, so its rooms show and the light goes onto their floor, walls or ceiling instead of the roof. Page Up and Page Down, or the Floor menu, open another floor, and the floor's name shows by the pointer. A light clicked onto a floor stands just under the cut. Section views now show a staircase's steps up to the cut instead of a solid block. Put the tool down, or move off the house, and the view is as it was; Play and saving always see the whole house. A section you set yourself is left alone."
 features = ["editor.floor-plans"]
 fixes = []
 introduces_issues = []

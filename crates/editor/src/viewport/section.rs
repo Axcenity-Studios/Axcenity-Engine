@@ -9,7 +9,7 @@ use std::collections::{HashMap, HashSet};
 
 use axcenity_core::{InstanceId, World};
 use axcenity_render::glam::{Mat4, Vec3};
-use axcenity_render::{DrawList, Section, Shape};
+use axcenity_render::{DrawItem, DrawList, Section, Shape};
 use eframe::egui::{self, Color32, Stroke};
 
 use super::Screen;
@@ -70,18 +70,10 @@ impl MeshBoxes {
 /// through, and what's cut away whole is left out, so it casts no shadow
 /// into what's kept. Posed (skinned) items stay, as their corners move.
 ///
-/// What `whole` names (by [`DrawItem::id`], [`whole_items`]) isn't cut
-/// through: what the cut would go through is left out whole too, so a
-/// staircase shows its steps up to the cut, not their insides filling the
-/// stairwell like a box.
-///
-/// [`DrawItem::id`]: axcenity_render::DrawItem::id
-pub(crate) fn cut_open(
-    list: &mut DrawList,
-    cut: SectionCut,
-    boxes: &mut MeshBoxes,
-    whole: &HashSet<u64>,
-) {
+/// What `whole` names ([`whole_items`]) isn't cut through: what the cut
+/// would go through is left out whole too, so a staircase shows its steps
+/// up to the cut, not their insides filling the stairwell like a box.
+pub(crate) fn cut_open(list: &mut DrawList, cut: SectionCut, boxes: &mut MeshBoxes, whole: &Whole) {
     let section = cut.section();
     list.items.retain(|item| {
         if item.skin.is_some() {
@@ -92,7 +84,7 @@ pub(crate) fn cut_open(
         if !min.cmple(max).all() {
             return true;
         }
-        if whole.contains(&item.id) {
+        if whole.names(item) {
             return keeps_box(&section, item.transform, min, max);
         }
         !section.hides_box(item.transform, min, max)
@@ -115,23 +107,67 @@ fn keeps_box(section: &Section, transform: Mat4, min: Vec3, max: Vec3) -> bool {
     })
 }
 
-/// The [`DrawItem::id`]s of what a cut leaves out whole rather than
-/// slicing ([`cut_open`]): every floor plan stair's parts (its steps,
-/// railings and landings), which a slice would show as a solid block.
-///
-/// [`DrawItem::id`]: axcenity_render::DrawItem::id
-pub(crate) fn whole_items(world: &World) -> HashSet<u64> {
+/// What a cut leaves out whole rather than slicing ([`cut_open`]): every
+/// floor plan stair's parts (its steps, railings and landings), which a
+/// slice would show as a solid block. Models are known by their
+/// [`DrawItem::id`]; plain parts, drawn with none, by where they're placed.
+#[derive(Default)]
+pub(crate) struct Whole {
+    ids: HashSet<u64>,
+    /// Plain parts' placements, by their middle to a hundredth of a unit.
+    placed: HashMap<[i32; 3], Vec<Mat4>>,
+}
+
+impl Whole {
+    fn key(transform: &Mat4) -> [i32; 3] {
+        let at = transform.w_axis.truncate() * 100.0;
+        [
+            at.x.round() as i32,
+            at.y.round() as i32,
+            at.z.round() as i32,
+        ]
+    }
+
+    fn names(&self, item: &DrawItem) -> bool {
+        if item.id != 0 {
+            return self.ids.contains(&item.id);
+        }
+        self.placed
+            .get(&Self::key(&item.transform))
+            .is_some_and(|placed| {
+                placed
+                    .iter()
+                    .any(|transform| transform.abs_diff_eq(item.transform, 1e-4))
+            })
+    }
+}
+
+/// [`Whole`] for `world`: its floor plan stairs' parts.
+pub(crate) fn whole_items(world: &World) -> Whole {
+    let mut whole = Whole::default();
     let workspace = world.workspace();
-    world
-        .descendants_iter(workspace)
-        .filter(|&id| {
-            world
-                .get(id)
-                .is_some_and(|i| i.class() == axcenity_core::ClassName::PlanStair)
-        })
-        .flat_map(|stair| world.descendants(stair))
-        .map(axcenity_scene::item_id)
-        .collect()
+    let stairs = world.descendants_iter(workspace).filter(|&id| {
+        world
+            .get(id)
+            .is_some_and(|i| i.class() == axcenity_core::ClassName::PlanStair)
+    });
+    for part in stairs.flat_map(|stair| world.descendants(stair)) {
+        let Some(instance) = world.get(part) else {
+            continue;
+        };
+        if instance.class() == axcenity_core::ClassName::Part
+            && let Some(transform) = axcenity_scene::instance_box(world, part)
+        {
+            whole
+                .placed
+                .entry(Whole::key(&transform))
+                .or_default()
+                .push(transform);
+        } else {
+            whole.ids.insert(axcenity_scene::item_id(part));
+        }
+    }
+    whole
 }
 
 /// The nearest part along `ray` that's kept by `cut` (with no cut, the
@@ -231,7 +267,7 @@ mod tests {
             &mut list,
             SectionCut::Below(4.0),
             &mut MeshBoxes::default(),
-            &HashSet::new(),
+            &Whole::default(),
         );
         let heights: Vec<f32> = list
             .items
@@ -258,7 +294,10 @@ mod tests {
         // it), and a wall through it.
         let step = |y: f32, id: u64| DrawItem { id, ..block_at(y) };
         list.items = vec![step(1.0, 1), step(2.5, 2), step(3.5, 3), step(3.5, 9)];
-        let whole: HashSet<u64> = [1, 2, 3].into_iter().collect();
+        let whole = Whole {
+            ids: [1, 2, 3].into_iter().collect(),
+            ..Default::default()
+        };
         cut_open(
             &mut list,
             SectionCut::Below(4.0),
