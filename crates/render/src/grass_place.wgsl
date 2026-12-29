@@ -145,34 +145,40 @@ fn kind_at(place: vec2<f32>, pick: f32, dryness: f32) -> u32 {
 }
 
 // A cell's tufts: one, and near the camera where the grass is mown to a
-// lawn (`grass_lawn`), up to `GRASS_LAWN_TUFTS`, each anywhere in the
-// cell, more of them the more of a lawn it is.
+// lawn (`grass_lawn`), up to `GRASS_LAWN_TUFTS`, more of them the more of
+// a lawn it is, each in its own quarter of the cell so they spread evenly.
 fn place_tuft(cell: vec2<i32>, step: f32) {
     let word = grass_cell_word(cell, grass_seed());
     // Its level: how many times both of its cell's numbers halve evenly.
     let level = min(u32(min(countTrailingZeros(cell.x), countTrailingZeros(cell.y))), TOP_LEVEL);
-    place_one(cell, step, word, level, 0.0);
-    if level > 0u {
-        return;
-    }
     let corner = vec2<f32>(cell) * step;
-    let lawn = grass_lawn(max(mown_at(corner), mown_at(corner + step)));
+    var lawn = 0.0;
+    if level == 0u {
+        lawn = grass_lawn(max(mown_at(corner), mown_at(corner + step)));
+    }
+    place_one(cell, step, word, level, 0.0, select(-1, 0, lawn > 0.0));
     if lawn <= 0.0 {
         return;
     }
     for (var extra = 1u; extra < GRASS_LAWN_TUFTS; extra += 1u) {
-        place_one(cell, step, grass_pcg(word + 7919u * extra), 0u, lawn);
+        place_one(cell, step, grass_pcg(word + 7919u * extra), 0u, lawn, i32(extra));
     }
 }
 
-// One of a cell's tufts, from its own `word`. An extra lawn tuft
-// (`lawn` above 0, `place_tuft`) grows only where it's as much of a lawn.
-fn place_one(cell: vec2<i32>, step: f32, word: u32, level: u32, lawn: f32) {
+// One of a cell's tufts, from its own `word`, in its `quarter` of the cell
+// (0 to 3), or anywhere at -1. An extra lawn tuft (`lawn` above 0,
+// `place_tuft`) grows only where it's as much of a lawn.
+fn place_one(cell: vec2<i32>, step: f32, word: u32, level: u32, lawn: f32, quarter: i32) {
     let seed = grass_seed();
     let h = grass_hash4(word);
     // Anywhere in the block of cells its level stands for, so the tufts
     // left far off don't line up in rows.
-    let place = (vec2<f32>(cell) + h.xy * f32(1u << level)) * step;
+    var spot = h.xy * f32(1u << level);
+    if quarter >= 0 {
+        let q = vec2<f32>(f32(quarter % 2), f32(quarter / 2));
+        spot = (q + 0.15 + 0.7 * h.xy) * 0.5;
+    }
+    let place = (vec2<f32>(cell) + spot) * step;
     let groundy = ground_at(place);
     if groundy.y <= 0.0 {
         return;

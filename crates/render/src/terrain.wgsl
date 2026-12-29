@@ -90,17 +90,11 @@ struct Terrain {
 // How much of each grass layer grows at each sample, a channel a layer.
 // With fewer than four layers the last channel is how much of a lawn the
 // grass is mown to (as grass_field.wgsl's `grass_lawn`), and the fourth
-// layer's `color.w` is `GRASS_LAWN_CHANNEL` to say so.
+// layer's `color.w` is `GRASS_LAWN_CHANNEL` to say so; then its `color.rgb`
+// is the lawn's colour from afar and its `reach` its mowing stripes (x: 1
+// with them; y: which way they run, radians from X toward Z).
 @group(1) @binding(8) var grass_cover: texture_2d<f32>;
 const GRASS_LAWN_CHANNEL: f32 = -1.0;
-// How much of the ground under a lawn takes its green near the camera:
-// the rest keeps the ground's own texture, so the lawn isn't one flat
-// colour.
-const GRASS_LAWN_SHARE: f32 = 0.8;
-// How much lighter a lawn's green is than its grass's own from afar: cut
-// short, its blades' sunlit tops are all that shows, not the shade down
-// in long grass. Must match grass_field.wgsl's.
-const GRASS_LAWN_LIGHT: f32 = 1.3;
 // How each sample lies against the terrain's water (renderer/terrain_shore.rs):
 // r its height above it, squeezed (`SHORE_SCALE`), g how far off it is
 // over `shore_info.y`.
@@ -631,26 +625,170 @@ fn seasoned_ground(color: vec3<f32>, place: vec2<f32>) -> vec3<f32> {
 // ground takes on the grass's colour as the grass thins out, and past
 // where it ends all of it: a field reads as grass at every distance. Near
 // the camera it takes only a little, where the blades hide it anyway,
-// unless the grass is mown to a lawn (`lawn`, 0 to 1): a lawn's short,
-// fine blades hide little of the ground, which reads as the lawn's green
-// at every distance.
-fn under_grass(color: vec3<f32>, cover: vec4<f32>, distance: f32, lawn: f32) -> vec4<f32> {
+// unless the grass is mown to a lawn (`lawn`, 0 to 1): there the ground
+// is the lawn, its green at every distance (`lawn_blades` draws its blades
+// into it), right up to where the lawn ends, past which an uneven strip of
+// bare soil and old cuttings shows (`place` is the world X and Z).
+fn under_grass(color: vec3<f32>, cover: vec4<f32>, distance: f32, lawn: f32,
+    place: vec2<f32>) -> vec4<f32> {
     var tint = vec3<f32>(0.0);
     var share = 0.0;
+    // Where the lawn's edge is, between what grows fully and none.
+    let ragged = 0.6 * value_noise(place / 0.9) + 0.4 * value_noise(place / 0.23 + 3.7);
+    let edge_from = GRASS_LAWN_EDGE.x + GRASS_LAWN_EDGE.y * ragged;
+    var kept = 0.0;
     for (var i = 0u; i < 4u; i++) {
         let layer = terrain.grass[i];
+        // A slot no layer fills (or the lawn's own) hides nothing.
+        if layer.reach.w <= 0.0 {
+            continue;
+        }
         let far = smoothstep(layer.reach.x, layer.reach.y, distance);
         let hides = layer.reach.w * (1.0 - exp(-layer.color.w * cover[i]));
-        let s = hides * mix(layer.reach.z, 1.0, max(far, GRASS_LAWN_SHARE * lawn));
-        tint += layer.color.rgb * mix(1.0, GRASS_LAWN_LIGHT, lawn) * s;
+        let field = hides * mix(layer.reach.z, 1.0, far);
+        let lawned = smoothstep(edge_from, edge_from + GRASS_LAWN_EDGE.z, cover[i]);
+        kept = max(kept, lawned);
+        let s = mix(field, lawned, lawn);
+        tint += mix(layer.color.rgb, terrain.grass[3].color.rgb, lawn) * s;
         share += s;
     }
     if share > 1.0 {
         tint /= share;
         share = 1.0;
     }
-    return vec4<f32>(color * (1.0 - share) + tint, share);
+    // Past a lawn's edge its own ground shows as bare soil and old
+    // cuttings, whatever its layer is (and not where the grass only stops
+    // being a lawn).
+    let grey = dot(color, vec3<f32>(0.2126, 0.7152, 0.0722));
+    let soil = grey * GRASS_LAWN_SOIL * (0.8 + 0.4 * value_noise(place / 0.15));
+    let own = mix(color, soil, lawn * (1.0 - kept) * 0.75);
+    return vec4<f32>(own * (1.0 - share) + tint, share);
 }
+// A lawn's edge: where it starts (the share that grows, x, and up to y
+// more, raggedly) and how far it takes to be full (z). Below 0 it reaches
+// right up to where none grows: in places there's no strip of soil at all.
+const GRASS_LAWN_EDGE: vec3<f32> = vec3<f32>(-0.2, 0.5, 0.12);
+// The colour bare soil with old cuttings past a lawn's edge takes, as a
+// share of its ground's brightness.
+const GRASS_LAWN_SOIL: vec3<f32> = vec3<f32>(1.05, 0.86, 0.62);
+
+// A lawn's blades in its ground, near the camera: what shows from above
+// and farther than its drawn blades reach is the ground. Short blades in
+// every direction, each lighter toward its tip, over the dark between
+// them; rounded across (their tilt, for the normal); faded to their
+// average where they're finer than a pixel, so they never shimmer. A
+// coarser speckle carries on a little farther, and soft patches a metre
+// or two across a little lighter or darker, and mowing stripes, at every
+// distance. `footprint` is how much ground a pixel spans, `view` the way
+// from the camera to here.
+struct LawnGround {
+    shade: f32,
+    tilt: vec2<f32>,
+}
+const LAWN_CELL: f32 = 0.05;
+const LAWN_BLADES: u32 = 3u;
+const LAWN_WIDTH: f32 = 0.012;
+// The dark between blades, a blade's foot and its tip, and the average
+// of them all over a lawn (worked out by sampling).
+const LAWN_SHADES: vec4<f32> = vec4<f32>(0.45, 0.75, 1.3, 0.75);
+const LAWN_PATCHES: f32 = 0.1;
+const LAWN_STRIPES: f32 = 0.12;
+
+fn lawn_pcg(v: u32) -> u32 {
+    let state = v * 747796405u + 2891336453u;
+    let word = ((state >> ((state >> 28u) + 4u)) ^ state) * 277803737u;
+    return (word >> 22u) ^ word;
+}
+
+fn lawn_hash(cell: vec2<i32>, k: u32) -> vec4<f32> {
+    var w = lawn_pcg(bitcast<u32>(cell.x) ^ lawn_pcg(bitcast<u32>(cell.y) ^ lawn_pcg(k + 911u)));
+    var out = vec4<f32>(0.0);
+    for (var i = 0; i < 4; i++) {
+        w = lawn_pcg(w);
+        out[i] = f32(w >> 8u) / 16777216.0;
+    }
+    return out;
+}
+
+// Smooth value noise from 0 to 1, one bump per unit, that keeps its
+// detail far from the world's middle (`value_noise`'s sine hash doesn't).
+fn lawn_noise(p: vec2<f32>) -> f32 {
+    let i = vec2<i32>(floor(p));
+    let f = fract(p);
+    let u = f * f * (3.0 - 2.0 * f);
+    let a = lawn_hash(i, 40u).x;
+    let b = lawn_hash(i + vec2<i32>(1, 0), 40u).x;
+    let c = lawn_hash(i + vec2<i32>(0, 1), 40u).x;
+    let d = lawn_hash(i + vec2<i32>(1, 1), 40u).x;
+    return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
+}
+
+fn lawn_blades(place: vec2<f32>, footprint: f32, view: vec2<f32>) -> LawnGround {
+    var out: LawnGround;
+    out.shade = 1.0;
+    out.tilt = vec2<f32>(0.0);
+    let fine = 1.0 - smoothstep(0.35 * LAWN_WIDTH, 1.1 * LAWN_WIDTH, footprint);
+    if fine > 0.0 {
+        let base = vec2<i32>(floor(place / LAWN_CELL));
+        let aa = max(footprint, 1e-5);
+        var value = LAWN_SHADES.x;
+        var tilt = vec2<f32>(0.0);
+        for (var dy = -1; dy <= 1; dy++) {
+            for (var dx = -1; dx <= 1; dx++) {
+                let cell = base + vec2<i32>(dx, dy);
+                for (var k = 0u; k < LAWN_BLADES; k++) {
+                    let h = lawn_hash(cell, k);
+                    let g = lawn_hash(cell, k + 16u);
+                    let root = (vec2<f32>(cell) + h.xy) * LAWN_CELL;
+                    let angle = h.z * 6.2831853;
+                    let along = vec2<f32>(cos(angle), sin(angle));
+                    let long = LAWN_CELL * (1.4 + 1.2 * h.w);
+                    let rel = place - root;
+                    let t = clamp(dot(rel, along) / long, 0.0, 1.0);
+                    let across = rel - along * t * long;
+                    let half = LAWN_WIDTH * (0.75 + 0.5 * g.x) * 0.5 * (1.0 - 0.6 * t);
+                    let d = length(across);
+                    let on = 1.0 - smoothstep(half - 0.5 * aa, half + 0.5 * aa, d);
+                    if on > 0.0 {
+                        let shade = mix(LAWN_SHADES.y, LAWN_SHADES.z, t) * (0.85 + 0.3 * g.y);
+                        value = mix(value, shade, on);
+                        let side = dot(rel, vec2<f32>(-along.y, along.x)) / max(half, 1e-5);
+                        tilt = mix(tilt, vec2<f32>(-along.y, along.x) * clamp(side, -1.0, 1.0),
+                            on);
+                    }
+                }
+            }
+        }
+        out.shade = mix(1.0, value / LAWN_SHADES.w, fine);
+        out.tilt = tilt * 0.45 * fine;
+    }
+    // Coarser speckles, the blades' tufting and the shade between, which
+    // carry on farther.
+    let speck = 1.0 - smoothstep(0.04, 0.12, footprint);
+    if speck > 0.0 {
+        out.shade *= 1.0 + 0.3 * speck * (lawn_noise(place / 0.06) - 0.5);
+    }
+    let tufting = 1.0 - smoothstep(0.12, 0.4, footprint);
+    if tufting > 0.0 {
+        out.shade *= 1.0 + 0.24 * tufting * (lawn_noise(place / 0.17 + 7.3) - 0.5);
+    }
+    // Soft patches a metre or two across.
+    let drift = 0.6 * value_noise(place / 4.5 + 11.3) + 0.4 * value_noise(place / 1.8 + 5.1);
+    out.shade *= 1.0 + LAWN_PATCHES * 2.0 * (drift - 0.5);
+    // Mowing stripes: a pass whose blades lean away from the camera shows
+    // their lit sides and is lighter, one leaning toward it darker.
+    if terrain.grass[3].reach.x > 0.5 {
+        let way = terrain.grass[3].reach.y;
+        let runs = vec2<f32>(cos(way), sin(way));
+        let across = dot(place, vec2<f32>(-runs.y, runs.x)) / GRASS_STRIPE_WIDTH;
+        let way_back = clamp(sin(3.1415927 * across) * 6.0, -1.0, 1.0);
+        let seen = dot(runs, view / max(length(view), 1e-4));
+        out.shade *= 1.0 + LAWN_STRIPES * way_back * seen;
+    }
+    return out;
+}
+// A mower's pass's width. Must match grass_field.wgsl's.
+const GRASS_STRIPE_WIDTH: f32 = 2.4;
 
 fn height_ramp(t: f32) -> vec3<f32> {
     let low = mix(vec3<f32>(0.05, 0.15, 0.6), vec3<f32>(0.15, 0.6, 0.25), smoothstep(0.0, 0.35, t));
@@ -909,6 +1047,8 @@ fn fs_terrain(in: TerrainOut) -> @location(0) vec4<f32> {
     mesh.ddy = dpdy(in.mesh_uv) * texel_scale;
     let grid = (in.world_position.xz - terrain.grid.xy) / max(terrain.grid.zw, vec2<f32>(0.001));
     let grid_width = fwidth(grid);
+    // How much ground a pixel spans, for a lawn's blades (`lawn_blades`).
+    let footprint = length(fwidth(in.world_position.xz)) * texel_scale;
 
     let n = normalize(in.normal);
     // The normal in the layers' space, and back: the same for a terrain,
@@ -949,10 +1089,19 @@ fn fs_terrain(in: TerrainOut) -> @location(0) vec4<f32> {
         base_color = seasoned_ground(base_color, in.world_position.xz);
         // Under grass, its colour from afar; flatter and rougher with it,
         // as grass seen from afar is.
-        let grassed = under_grass(base_color, grassy, distance_to_camera, lawn);
+        let grassed = under_grass(base_color, grassy, distance_to_camera, lawn,
+            in.world_position.xz);
         base_color = grassed.rgb;
         shading_normal = normalize(mix(shading_normal, n, grassed.w));
         roughness = mix(roughness, 0.9, grassed.w);
+        if lawn > 0.0 {
+            let blades = lawn_blades(in.world_position.xz, footprint,
+                in.world_position.xz - frame.camera_position.xz);
+            let on = lawn * grassed.w;
+            base_color *= mix(1.0, blades.shade, on);
+            shading_normal = normalize(shading_normal
+                + (in.axis_x * blades.tilt.x + in.axis_z * blades.tilt.y) * on);
+        }
         // Damp, then wet, then under water near the terrain's water.
         if terrain.shore_info.x > 0.5 && view != 3u {
             let shore = terrain_shore(weights, in.world_position, n, shading_normal, base_color,

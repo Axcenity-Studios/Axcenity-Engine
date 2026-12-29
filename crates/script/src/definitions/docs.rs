@@ -5130,6 +5130,16 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::GrassLayer,
+        "MowingStripes",
+        "Where the grass is mown short enough to be a lawn, whether the mower's passes show as stripes of lighter and darker green. Off by default.",
+    ),
+    (
+        ClassName::GrassLayer,
+        "StripeAngle",
+        "Which way the mowing stripes run, in degrees from the world's X axis toward Z. 0 by default.",
+    ),
+    (
+        ClassName::GrassLayer,
         "Layer",
         "The name of the Terrain's TerrainLayer it grows on, thinning out where that layer is painted less than LayerThreshold. Empty (the default) grows on the whole terrain.",
     ),

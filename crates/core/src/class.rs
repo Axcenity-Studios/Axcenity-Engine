@@ -3956,6 +3956,10 @@ impl ClassName {
                 ("DeadBrush", Value::Number(0.04)),
                 // The flowers that aren't white or yellow.
                 ("FlowerColor", Value::Color3(Color3::new(0.55, 0.38, 0.72))),
+                // Where it's mown to a lawn: whether the mower's passes
+                // show as stripes, and which way they run (degrees from X).
+                ("MowingStripes", Value::Bool(false)),
+                ("StripeAngle", Value::Number(0.0)),
                 // Only on ground this TerrainLayer (by name) covers at least
                 // LayerThreshold of, thinning out below it. Empty for any ground.
                 ("Layer", Value::String(String::new())),

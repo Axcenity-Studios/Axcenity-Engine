@@ -26,7 +26,7 @@ use crate::draw_list::{GrassField, GrassGround, GrassLook};
 use crate::graphics::GrassReach;
 
 use super::gpu::mip_levels;
-use super::grass::{full_distance, seasoned_straw, toned};
+use super::grass::{as_lawn, full_distance, seasoned_straw, toned};
 use super::{Cached, Counted, GpuBytes};
 
 /// The most grass layers of one terrain its ground takes the colour of.
@@ -296,7 +296,7 @@ impl GrassCovers {
                 *slot = far_raw(&fields[index].look, season, reach);
             }
             if cover.fields.len() < GRASS_LAYERS {
-                under.layers[GRASS_LAYERS - 1].color[3] = LAWN_CHANNEL;
+                under.layers[GRASS_LAYERS - 1] = lawn_far(fields, &cover.fields, season);
             }
             self.under.insert(terrain, under);
         }
@@ -354,6 +354,45 @@ pub(super) fn cover_texels(grounds: &[&GrassGround]) -> Vec<u8> {
 /// The fourth layer's `color[3]` when the cover's last channel is the lawn
 /// ([`cover_texels`]). Must match `GRASS_LAWN_CHANNEL` in terrain.wgsl.
 const LAWN_CHANNEL: f32 = -1.0;
+
+/// The fourth layer's slot when the cover's last channel is the lawn: the
+/// lawn's colour from afar (that of `layers`' first that's mown, a
+/// terrain's layers sharing its mowing) and [`LAWN_CHANNEL`], then its
+/// mowing stripes (x: 1 with them, y: which way, radians).
+fn lawn_far(fields: &[GrassField], layers: &[usize], season: [f32; 4]) -> GrassFarRaw {
+    let count = layers.first().map_or(0, |&first| {
+        let ground = &fields[first].ground;
+        (ground.samples_x * ground.samples_z) as usize
+    });
+    let Some(&index) = layers
+        .iter()
+        .find(|&&index| fields[index].ground.mown.len() == count)
+        .or(layers.first())
+    else {
+        return GrassFarRaw {
+            color: [0.0, 0.0, 0.0, LAWN_CHANNEL],
+            ..GrassFarRaw::default()
+        };
+    };
+    let look = &fields[index].look;
+    let [r, g, b] = far_color(&as_lawn(look), season).map(|c| c * LAWN_SHADE / FAR_SHADE);
+    GrassFarRaw {
+        color: [r, g, b, LAWN_CHANNEL],
+        reach: [
+            f32::from(u8::from(look.mowing_stripes)),
+            look.stripe_angle.to_radians(),
+            0.0,
+            0.0,
+        ],
+    }
+}
+
+/// How dark a lawn's ground is against its blades' colour (as
+/// [`FAR_SHADE`] is for a field's): its blades are short and lit nearly as
+/// the ground is (`GRASS_LAWN_UP` in grass.wgsl), so there's little shade
+/// down between them; at the field's 0.6 every tuft stood out lighter
+/// than the ground under it.
+const LAWN_SHADE: f32 = 0.88;
 
 /// Grass mown at least this far starts to grow as a lawn, and this far is
 /// all lawn. Must match `GRASS_LAWN_FROM` and `GRASS_LAWN_FULL` in
@@ -491,6 +530,33 @@ mod tests {
     }
 
     #[test]
+    fn a_lawn_is_its_own_fresher_green_and_still_dries_with_the_year() {
+        let look = GrassLook::default();
+        let field = far_color(&look, [0.0; 4]);
+        let lawn = far_color(&as_lawn(&look), [0.0; 4]);
+        let autumn = far_color(&as_lawn(&look), [0.0, 0.0, 1.0, 0.0]);
+        // Brighter and greener than the meadow's olive.
+        assert!(lawn[1] > field[1] * 1.15, "{lawn:?} {field:?}");
+        assert!(
+            lawn[1] / lawn[0] > field[1] / field[0],
+            "{lawn:?} {field:?}"
+        );
+        assert!(
+            autumn[0] / autumn[1] > lawn[0] / lawn[1] + 0.2,
+            "{lawn:?} {autumn:?}"
+        );
+        // The layer's own Brightness still changes it.
+        let dim = far_color(
+            &as_lawn(&GrassLook {
+                brightness: 0.5,
+                ..look
+            }),
+            [0.0; 4],
+        );
+        assert!((dim[1] - 0.5 * lawn[1]).abs() < 1e-4, "{dim:?} {lawn:?}");
+    }
+
+    #[test]
     fn thin_or_clumped_grass_hides_less_of_the_ground() {
         let full = far_strength(&GrassLook::default(), 1.0);
         let thin = far_strength(
@@ -608,14 +674,14 @@ mod tests {
         assert!(terrain.contains(&format!(
             "const GRASS_LAWN_CHANNEL: f32 = {LAWN_CHANNEL:?};"
         )));
-        let light = |shader: &str| {
+        let stripes = |shader: &str| {
             shader
                 .lines()
-                .find(|line| line.starts_with("const GRASS_LAWN_LIGHT: f32 = "))
+                .find(|line| line.starts_with("const GRASS_STRIPE_WIDTH: f32 = "))
                 .map(str::to_owned)
         };
-        assert!(light(terrain).is_some());
-        assert_eq!(light(terrain), light(shader));
+        assert!(stripes(terrain).is_some());
+        assert_eq!(stripes(terrain), stripes(shader));
         // The lawn rides in the last channel only while it's free.
         let ground = |key| GrassGround {
             key,

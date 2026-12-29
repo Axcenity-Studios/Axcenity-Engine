@@ -37,6 +37,12 @@ struct GrassField {
     // `GrassDetail::reach`); y and z: the time of year's dry and fresh
     // (`Season::uniform`, `seasoned_grass` in grass.wgsl); w: nothing yet.
     reach: vec4<f32>,
+    // A lawn's own colours (linear; `LAWN_ROOT_COLOR` and `LAWN_TIP_COLOR`
+    // in renderer/grass.rs), which grass mown to one takes; root's w: 1
+    // with mowing stripes, 0 without; tip's w: the stripes' direction
+    // (radians from the world's X axis toward Z).
+    lawn_root: vec4<f32>,
+    lawn_tip: vec4<f32>,
     // The view's planes (unit normal and offset; inside is >= 0).
     planes: array<vec4<f32>, 6>,
     // Each bucket's first tuft and how many it holds (see `BUCKETS`).
@@ -178,10 +184,6 @@ fn grass_mown_in(mown: texture_2d<f32>, place: vec2<f32>) -> f32 {
 // strip, 0.6) it's the field's own tufts, only shorter.
 const GRASS_LAWN_FROM: f32 = 0.7;
 const GRASS_LAWN_FULL: f32 = 0.82;
-// How much lighter a lawn's blades are than the field's: cut short, it's
-// their sunlit tops that show, not the shade down in long grass. Must
-// match terrain.wgsl's, which colours the ground under a lawn.
-const GRASS_LAWN_LIGHT: f32 = 1.3;
 // Tufts a lawn has in each of its grid's cells near the camera (the
 // field has one).
 const GRASS_LAWN_TUFTS: u32 = 4u;
@@ -209,4 +211,35 @@ fn grass_tall(place: vec2<f32>, seed: u32) -> f32 {
     let hump = grass_noise(place / 2.5, layer + 2u);
     return (0.7 + 0.6 * hump) * mix(1.0, 0.65 + 0.7 * clump, grass_field.form.x * 0.6)
         * (0.8 + 0.4 * grass_unit(grass_pcg(seed + 17u)));
+}
+
+// How much grows at world `place`, 0 to 1, from the placing pass's
+// `ground` (its y; holes grow none), between the samples.
+fn grass_cover_in(ground: texture_2d<f32>, place: vec2<f32>) -> f32 {
+    let grid = (place - grass_field.grid.xy) / grass_field.grid.zw;
+    let last = grass_field.samples.xy - 1.0;
+    let cell = clamp(floor(grid), vec2<f32>(0.0), last - 1.0);
+    let f = clamp(grid - cell, vec2<f32>(0.0), vec2<f32>(1.0));
+    let i = vec2<i32>(cell);
+    let grows = vec4<f32>(textureLoad(ground, i, 0).y, textureLoad(ground, i + vec2<i32>(1, 0), 0).y,
+        textureLoad(ground, i + vec2<i32>(0, 1), 0).y, textureLoad(ground, i + vec2<i32>(1, 1), 0).y);
+    let open = max(select(grows, -grows - 1.0, grows < vec4<f32>(-0.5)), vec4<f32>(0.0));
+    return mix(mix(open.x, open.y, f.x), mix(open.z, open.w, f.x), f.y);
+}
+
+// Mowing stripes (`MowingStripes`): a mower's passes, each
+// `GRASS_STRIPE_WIDTH` wide, going one way and then back, so the blades of
+// each lean the way it went. At `place`, xy: the way this pass's blades
+// lean; z: 1 or -1, which pass (eased across its edges); all 0 without
+// stripes.
+const GRASS_STRIPE_WIDTH: f32 = 2.4;
+fn grass_stripe(place: vec2<f32>) -> vec3<f32> {
+    if grass_field.lawn_root.w < 0.5 {
+        return vec3<f32>(0.0);
+    }
+    let angle = grass_field.lawn_tip.w;
+    let along = vec2<f32>(cos(angle), sin(angle));
+    let across = dot(place, vec2<f32>(-along.y, along.x)) / GRASS_STRIPE_WIDTH;
+    let way_back = clamp(sin(3.1415927 * across) * 6.0, -1.0, 1.0);
+    return vec3<f32>(along * way_back, way_back);
 }
