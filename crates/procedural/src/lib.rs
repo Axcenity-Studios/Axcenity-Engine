@@ -276,6 +276,7 @@ pub struct Generators {
     signals: signals::Signals,
     /// Every Train's cars (`rail::train`).
     trains: rail::train::Trains,
+    ferries: ferry::run::Ferries,
     /// Every transit line's arrival boards (`transit::signs`).
     boards: transit::signs::Boards,
     /// Every transit line's trains (`transit::service`).
@@ -330,6 +331,7 @@ impl Generators {
             self.doors.forget(id);
             self.signals.forget(id);
             self.trains.forget(id);
+            self.ferries.forget(id);
             self.boards.forget(id);
             self.services.forget(id);
             self.buses.forget(id);
@@ -552,7 +554,7 @@ impl Generators {
                 (made, models, problem)
             }
             ClassName::Station => rail::station::make_station(world, assets, id),
-            ClassName::Ferry => ferry::placed::make_ferry(world, assets, id),
+            ClassName::Ferry => ferry::placed::make_ferry(world, assets, id, &mut self.ferries),
             ClassName::FerrySlip => ferry::placed::make_slip(world, assets, id),
             ClassName::Extrude => sketch::make_extrude(world, assets, id),
             ClassName::Sweep => sketch::make_sweep(world, assets, id),
@@ -620,6 +622,15 @@ impl Generators {
     /// put.
     pub fn run_trains(&mut self, world: &mut World, now: f64, playing: bool, leads: bool) {
         self.trains.run(world, now, playing, leads);
+    }
+
+    /// Puts each Ferry with a Destination where it is on its way `now`
+    /// (seconds of the shared clock), as [`Generators::run_trains`] does
+    /// trains, after [`Generators::update`]; loose parts on its car deck
+    /// go with it. While editing (without `playing`) it stands at its
+    /// first slip.
+    pub fn run_ferries(&mut self, world: &mut World, now: f64, playing: bool, leads: bool) {
+        self.ferries.run(world, now, playing, leads);
     }
 
     /// Shows on each transit line's arrival boards when the next trains
@@ -737,6 +748,10 @@ fn inputs(world: &World, assets: &Assets, generator: InstanceId, hasher: &mut De
         // Where a road has stood its poles and streetlights is its own
         // note (`road_poles`, `road_lights`).
         if road && (name == "PlacedPoles" || name == "PlacedLights") {
+            continue;
+        }
+        // A ferry sets off without being made again.
+        if instance.class() == ClassName::Ferry && name == "Departed" {
             continue;
         }
         name.hash(hasher);

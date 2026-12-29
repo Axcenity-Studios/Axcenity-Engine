@@ -75,10 +75,22 @@ const SHEER_FROM: f64 = 12.0;
 /// The ramps: their length, width, and how far raised at sea (degrees).
 const RAMP_LONG: f64 = 4.2;
 const RAMP_WIDE: f64 = 8.6;
-const RAMP_UP: f64 = 68.0;
+pub(super) const RAMP_UP: f64 = 68.0;
 /// How far below level a docked end's ramp hangs, degrees: out of the way
 /// of the slip's apron.
-const RAMP_DOWN: f64 = 80.0;
+pub(super) const RAMP_DOWN: f64 = 80.0;
+/// How far from the middle each ramp's hinge is, along, metres.
+pub(super) const RAMP_HINGE: f64 = FERRY_LENGTH / 2.0 - 0.2;
+
+/// What an end's ramp is in the ferry's model: raised as at sea, let
+/// down where it's docked, or left out, a part of its own a ferry on its
+/// way swings ([`ferry_ramp`]).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum End {
+    Raised,
+    Down,
+    Apart,
+}
 
 /// Half the deck's width `x` metres along from the middle.
 pub(super) fn half_beam(x: f64) -> f64 {
@@ -324,6 +336,31 @@ pub fn car_ferry() -> Fixture {
 /// `docked` at a slip, out of the way under the slip's apron, which lies
 /// on its car deck; raised as at sea where it isn't.
 pub fn docked_ferry(docked: [bool; 2]) -> Fixture {
+    ferry_with(docked.map(|down| if down { End::Down } else { End::Raised }))
+}
+
+/// One ferry ramp on its own, its hinge on its origin's Z axis, lying
+/// level along +X with its top at the origin: turned about Z (up is
+/// positive), it swings as on the ship.
+pub fn ferry_ramp() -> Fixture {
+    let mut ramp = Body::default();
+    let (hinge, way) = (DVec2::new(0.0, -0.3), DVec2::X);
+    plate(&mut ramp, hinge, way, (RAMP_LONG, 0.3), RAMP_WIDE / 2.0);
+    let corners = plate_corners(hinge, way, (RAMP_LONG, 0.3), RAMP_WIDE / 2.0);
+    let mut solid = super::solid::Pieces::new();
+    super::solid::hull(&mut solid, corners);
+    ramp.pieces = solid;
+    Fixture {
+        parts: vec![Part {
+            collides: true,
+            ..Part::new("FerryRamp", ramp, Material::SmoothPlastic, RAMP)
+        }],
+        ..Fixture::default()
+    }
+}
+
+/// The car ferry with each end's ramp (-X, +X) as `ends` has it.
+pub fn ferry_with(ends: [End; 2]) -> Fixture {
     let mut parts = Vec::new();
     // Parts drawn in a finish of their own, put in after the rest.
     let mut finished = Vec::new();
@@ -517,12 +554,19 @@ pub fn docked_ferry(docked: [bool; 2]) -> Fixture {
     // ribbed steel plate on hinges at the deck's end.
     let mut ramps = Body::default();
     let mut raised = Vec::new();
-    for (out, docked) in [(-1.0, docked[0]), (1.0, docked[1])] {
-        let hinge = DVec2::new(out * (half - 0.2), deck);
-        let angle = if docked { -RAMP_DOWN } else { RAMP_UP }.to_radians();
+    for (out, end) in [(-1.0, ends[0]), (1.0, ends[1])] {
+        let hinge = DVec2::new(out * RAMP_HINGE, deck);
+        let angle = if end == End::Down {
+            -RAMP_DOWN
+        } else {
+            RAMP_UP
+        }
+        .to_radians();
         let way = DVec2::new(out * angle.cos(), angle.sin());
-        plate(&mut ramps, hinge, way, (RAMP_LONG, 0.3), RAMP_WIDE / 2.0);
-        if !docked {
+        if end != End::Apart {
+            plate(&mut ramps, hinge, way, (RAMP_LONG, 0.3), RAMP_WIDE / 2.0);
+        }
+        if end == End::Raised {
             raised.push(plate_corners(hinge, way, (RAMP_LONG, 0.3), RAMP_WIDE / 2.0));
         }
         // Its hinge knuckles.

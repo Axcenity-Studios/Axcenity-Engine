@@ -301,3 +301,187 @@ fn a_car_driven_off_the_slip_rests_on_the_car_deck() {
         bottom(on_ramp)
     );
 }
+
+/// Two slips 400 m apart across the sea, facing each other, and a ferry
+/// docked at the first with the other as its Destination; and what made
+/// them.
+fn crossing() -> (World, Assets, Generators, InstanceId) {
+    let mut world = World::new();
+    let assets = Assets::new(std::env::temp_dir());
+    let sea = world.create(ClassName::WaterVolume).unwrap();
+    world.set_parent(sea, Some(world.workspace())).unwrap();
+    set(
+        &mut world,
+        sea,
+        "Position",
+        Value::Vector3(Vector3::new(0.0, -20.0, 0.0)),
+    );
+    set(
+        &mut world,
+        sea,
+        "Size",
+        Value::Vector3(Vector3::new(800.0, 40.0, 2400.0)),
+    );
+    let half = m(200.0);
+    let mut slip = |z: f32, yaw: f32| {
+        let id = world.create(ClassName::FerrySlip).unwrap();
+        world.set_parent(id, Some(world.workspace())).unwrap();
+        set(
+            &mut world,
+            id,
+            "Position",
+            Value::Vector3(Vector3::new(0.0, 4.0, z)),
+        );
+        set(
+            &mut world,
+            id,
+            "Orientation",
+            Value::Vector3(Vector3::new(0.0, yaw, 0.0)),
+        );
+        id
+    };
+    let (_, other) = (slip(half, 0.0), slip(-half, 180.0));
+    let ferry = world.create(ClassName::Ferry).unwrap();
+    world.set_parent(ferry, Some(world.workspace())).unwrap();
+    set(
+        &mut world,
+        ferry,
+        "Position",
+        Value::Vector3(Vector3::new(0.0, 0.0, half - 150.0)),
+    );
+    set(
+        &mut world,
+        ferry,
+        "Destination",
+        Value::Instance(Some(other)),
+    );
+    set(&mut world, ferry, "StopTime", Value::Number(120.0));
+    let mut generators = Generators::default();
+    let problems = generators.update(&mut world, &assets);
+    assert!(problems.is_empty(), "{problems:?}");
+    (world, assets, generators, ferry)
+}
+
+#[test]
+fn a_person_and_a_parked_car_ride_across_on_the_car_deck_and_the_person_walks_off_at_the_other_slip()
+ {
+    let (mut world, assets, mut generators, ferry) = crossing();
+    let hull = world.find_first_child(ferry, "Ferry").unwrap();
+    let at = position(&world, hull);
+    let size = world
+        .get(hull)
+        .unwrap()
+        .property("Size")
+        .and_then(Value::as_vector3)
+        .unwrap();
+    let deck = at.y - size.y / 2.0 + m(4.0);
+    // A person standing on the car deck, and a car (4.5 by 1.8 m, 1.4 m
+    // high) parked further along it.
+    let body = person(&mut world, at.z + m(8.0));
+    set(
+        &mut world,
+        body,
+        "Position",
+        Value::Vector3(Vector3::new(at.x - m(1.5), deck + 2.6, at.z + m(8.0))),
+    );
+    let car = world.create(ClassName::Part).unwrap();
+    world.set_parent(car, Some(world.workspace())).unwrap();
+    set(
+        &mut world,
+        car,
+        "Size",
+        Value::Vector3(Vector3::new(m(1.8), m(1.4), m(4.5))),
+    );
+    set(
+        &mut world,
+        car,
+        "Position",
+        Value::Vector3(Vector3::new(
+            at.x + m(1.9),
+            deck + m(0.7) + 0.5,
+            at.z - m(10.0),
+        )),
+    );
+    let mut characters = Controllers::default();
+    let mut physics = Physics::with_assets(assets.clone());
+    let start = 10_000.0;
+    let mut t = 0.0f64;
+    // In the player's frame order: characters, scripts (the ferries), the
+    // kinematic hold, physics.
+    let mut frame = |world: &mut World, t: &mut f64, stick: [f32; 2]| {
+        let input = MoveInput {
+            stick,
+            ..MoveInput::default()
+        };
+        characters.step(world, &assets, input, FRAME);
+        generators.run_ferries(world, start + *t, true, true);
+        characters.keep_kinematic(world);
+        physics.add_riders(characters.riders(world));
+        physics.step(world, f64::from(FRAME));
+        *t += f64::from(FRAME);
+    };
+    // Settled while it stands at the slip.
+    while t < 4.0 {
+        frame(&mut world, &mut t, [0.0, 0.0]);
+    }
+    let relative = |world: &World, id: InstanceId| {
+        let (p, h) = (position(world, id), position(world, hull));
+        Vector3::new(p.x - h.x, p.y - h.y, p.z - h.z)
+    };
+    let (person_was, car_was) = (relative(&world, body), relative(&world, car));
+    assert!(
+        (position(&world, body).y - 2.5 - deck).abs() < 0.3,
+        "the person stands on the deck: {:?}",
+        position(&world, body)
+    );
+    // Out across the water: it sets off 112 s in (its 120 s stop, the
+    // first 8 of them gone as it set off) and is well on its way a minute
+    // later.
+    while t < 172.0 {
+        frame(&mut world, &mut t, [0.0, 0.0]);
+    }
+    assert!(
+        position(&world, hull).z < at.z - m(100.0),
+        "{:?}",
+        position(&world, hull)
+    );
+    let near = |a: Vector3, b: Vector3, by: f32| {
+        (a.x - b.x).abs() < by && (a.y - b.y).abs() < by && (a.z - b.z).abs() < by
+    };
+    let (person_is, car_is) = (relative(&world, body), relative(&world, car));
+    assert!(
+        near(person_is, person_was, 0.5),
+        "{person_was:?} -> {person_is:?}"
+    );
+    assert!(near(car_is, car_was, 0.5), "{car_was:?} -> {car_is:?}");
+
+    // In at the other slip, and its ramp there down: off the ferry, up
+    // the slip's ramp and onto the quay behind it.
+    let berth = -m(200.0) + m(22.0 + 2.2 - 0.6 + 31.0);
+    while (position(&world, hull).z - berth).abs() > 0.3 {
+        frame(&mut world, &mut t, [0.0, 0.0]);
+        assert!(t < 400.0, "it never got in: {:?}", position(&world, hull));
+    }
+    let arrived = t;
+    while t < arrived + 10.0 {
+        frame(&mut world, &mut t, [0.0, 0.0]);
+    }
+    let quay = -m(200.0) - m(10.0);
+    let x = position(&world, body).x;
+    for _ in 0..(60.0 / FRAME) as usize {
+        let p = position(&world, body);
+        let (dx, dz) = (x - p.x, quay - p.z);
+        let away = (dx * dx + dz * dz).sqrt();
+        if away < 0.2 {
+            break;
+        }
+        let push = (away / 3.0).clamp(0.15, 1.0) / away;
+        frame(&mut world, &mut t, [dx * push, -dz * push]);
+    }
+    let off = position(&world, body);
+    assert!((off.z - quay).abs() < 0.5, "didn't get ashore: {off:?}");
+    assert!(
+        (off.y - 2.5 - 4.0).abs() < 0.3,
+        "on the slip's approach: {off:?}"
+    );
+}
