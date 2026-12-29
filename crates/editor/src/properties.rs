@@ -313,6 +313,7 @@ pub fn show(
                     | ClassName::PlanBeam
                     | ClassName::PlanSkylight
                     | ClassName::PlanChimney
+                    | ClassName::PlanFixture
                     | ClassName::PlanGutter
                     | ClassName::PlanDownspout
                     | ClassName::PlanPorch
@@ -331,6 +332,7 @@ pub fn show(
                 && instance.class() != ClassName::SignalCabinet
                 && instance.class() != ClassName::WorkZoneDevice
                 && instance.class() != ClassName::Train
+                && instance.class() != ClassName::TransitLine
                 && ui
                     .button(theme::with_icon(icons::PACKAGE, tr("Bake")))
                     .tip(

@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "editor"
+title = "Faces follow what a line says"
+details = "A spoken line can take its mood from its words, phrase by phrase: \"Thank you. But I can't stay.\" goes from Happy to Sad, and the face eases from one expression to the next. In Character Studio's Speak a line this happens when no expression is picked, and the voice says the line in that mood too; scripts get it with face:Say(text, { Mood = \"Auto\" }). With an expression picked, the brows and head now mark the stressed words in that expression's mood."
+features = ["editor.voices"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

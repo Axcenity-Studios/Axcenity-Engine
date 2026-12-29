@@ -132,5 +132,13 @@
     "licence": "CC0-1.0",
     "url": "http://www.makehumancommunity.org/node/25"
   },
+  "replaces": [
+    "makehuman/stockings-fishnet-large",
+    "makehuman/stockings-fishnet-medium",
+    "makehuman/stockings-fishnet-small",
+    "makehuman/stockings-white-l",
+    "makehuman/stockings-white-m",
+    "makehuman/stockings-white-s"
+  ],
   "quality": "draft"
 }

@@ -54,8 +54,25 @@ const TELEPORT_SPEED: f32 = 400.0;
 /// when the feet are planted after.
 const HEAD_LEVEL: f32 = 0.5;
 const HIPS_SHARE: f32 = 0.25;
-/// Gravity when the Workspace doesn't say.
-const GRAVITY: f32 = 196.2;
+
+/// How much of BodyLean is left by what the character does
+/// ([`crate::hands::Moving`]): none while its hands hold on (a vault, a
+/// climb, a hang) or a hit has taken control (a stagger, knocked down),
+/// and less by as much as a fight move owns the pose.
+pub(crate) fn share_left(moving: &crate::hands::Moving) -> f32 {
+    if moving
+        .frame
+        .is_some_and(|frame| frame.kind.holds_on() || frame.kind.interrupted())
+    {
+        return 0.0;
+    }
+    let combat = if moving.combat.is_finite() {
+        moving.combat.clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+    1.0 - combat
+}
 
 /// How far a body leans, in radians: forward (positive) or back, and to
 /// its right (positive) or left, for one moving at `velocity` and speeding
@@ -203,11 +220,8 @@ pub(crate) fn lean(
             }
         }
         run.last = Some(at);
-        let gravity = world
-            .get(world.workspace())
-            .and_then(|workspace| workspace.property("Gravity"))
-            .and_then(Value::as_number)
-            .map_or(GRAVITY, |gravity| gravity as f32);
+        // The character's own gravity (its controller's GravityScale).
+        let gravity = crate::pace::Pace::of(world, owner).gravity;
         let forward = turned * bones.forward;
         let wanted = lean_for(run.velocity, run.acceleration, forward, gravity) * amount;
         let follow = 1.0 - (-seconds / LEAN_TIME).exp();
@@ -263,7 +277,7 @@ pub(crate) fn lean(
 mod tests {
     use super::*;
 
-    const G: f32 = GRAVITY;
+    const G: f32 = 196.2;
 
     #[test]
     fn standing_still_leans_nowhere() {
@@ -315,5 +329,29 @@ mod tests {
             G,
         );
         assert!(rising.x.abs() < 1e-6, "{rising}");
+    }
+
+    #[test]
+    fn holding_on_a_hit_and_a_fight_move_take_the_lean_away() {
+        use crate::hands::Moving;
+        use axcenity_core::locomotion::{MoveFrame, MoveKind};
+        let doing = |kind, combat| Moving {
+            frame: Some(MoveFrame {
+                kind,
+                ..Default::default()
+            }),
+            combat,
+        };
+        assert_eq!(share_left(&Moving::default()), 1.0);
+        assert_eq!(share_left(&doing(MoveKind::Run, 0.0)), 1.0);
+        assert_eq!(share_left(&doing(MoveKind::Run, 0.25)), 0.75);
+        for kind in [
+            MoveKind::Vault,
+            MoveKind::Hang,
+            MoveKind::Stagger,
+            MoveKind::Down,
+        ] {
+            assert_eq!(share_left(&doing(kind, 0.0)), 0.0, "{kind:?}");
+        }
     }
 }

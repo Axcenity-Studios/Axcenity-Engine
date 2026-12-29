@@ -384,3 +384,51 @@ fn closing_doors_put_anyone_standing_in_the_doorway_clear_never_shut_in() {
         }
     }
 }
+
+#[test]
+fn the_saloon_lights_and_the_leading_headlights_shine_from_inside_the_moving_train() {
+    let mut line = Line::new();
+    // Under way, toward the line's end (+X).
+    line.generators
+        .run_trains(&mut line.world, START + 40.0, true, true);
+    let car = position(&line.world, line.car);
+    let size = line
+        .world
+        .get(line.car)
+        .unwrap()
+        .property("Size")
+        .and_then(Value::as_vector3)
+        .unwrap();
+    let camera = axcenity_render::Camera {
+        position: axcenity_render::glam::Vec3::new(car.x, car.y + 30.0, car.z + 60.0),
+        look_at: axcenity_render::glam::Vec3::new(car.x, car.y, car.z),
+        fov_y_degrees: 60.0,
+    };
+    let list = axcenity_scene::build_draw_list(&line.world, &line.assets, camera);
+    let inside = |p: axcenity_render::glam::Vec3| {
+        (p.x - car.x).abs() < size.x / 2.0
+            && (p.y - car.y).abs() < size.y / 2.0
+            && (p.z - car.z).abs() < size.z / 2.0
+    };
+    // Three lights in the first car's saloon, under its ceiling.
+    let saloon: Vec<_> = list
+        .lights
+        .iter()
+        .filter(|l| l.cone.is_none() && inside(l.position))
+        .collect();
+    assert_eq!(saloon.len(), 3, "{:?}", list.lights.len());
+    for light in &saloon {
+        let over_floor = (light.position.y - line.floor()) * 0.35;
+        assert!((1.8..2.3).contains(&over_floor), "{over_floor} m up");
+    }
+    // One headlight beam, at the leading cab's front, down the track.
+    let beams: Vec<_> = list.lights.iter().filter(|l| l.cone.is_some()).collect();
+    assert_eq!(beams.len(), 1, "{beams:?}");
+    let beam = beams[0];
+    assert!(
+        beam.position.x > car.x + size.x / 2.0 - 3.0,
+        "{beam:?} {car:?}"
+    );
+    let way = beam.cone.as_ref().unwrap().direction.normalize();
+    assert!(way.x > 0.95 && way.y < 0.0, "{way:?}");
+}

@@ -94,6 +94,30 @@ PlanOpening.PanesUp: number
 
 How many panes of glass a window (or a glazed door leaf) is split into up, with bars between them.
 
+#### DoorStyle
+
+```luau
+PlanOpening.DoorStyle: any
+```
+
+How a door's leaves are made when they aren't Glazed: Shaker (flat panels in a plain frame, the default), Slab (one flush slab), TwoPanel, FourPanel or SixPanel (raised panels with bevelled edges), Craftsman (panes of glass over a dentil shelf and tall flat panels), Plank (boards ledged and braced inside) or Dutch (split across over its handle, glass in its top half and a shelf on its bottom half).
+
+#### Grille
+
+```luau
+PlanOpening.Grille: any
+```
+
+How a window's or a door's glass is divided: Grid (PanesAcross by PanesUp panes with wooden bars, the default), Prairie (a narrow margin of panes round one large pane), Diamond (wooden bars crossing in diamonds), Leaded (small clear diamonds held in lead) or Stained (coloured glass held in lead, in its StainedPattern). Diamond and Leaded take PanesAcross and PanesUp as the diamonds across and up when either is over 1.
+
+#### StainedPattern
+
+```luau
+PlanOpening.StainedPattern: any
+```
+
+A Stained grille's pattern: Border (ruby and blue strips with amber corners round pale glass), Lozenge (an amber diamond ringed in ruby among pale diamonds, blue at the edges) or Sunrise (a gold half sun at its foot, its rays fanning out to a blue sky).
+
 #### Hinge
 
 ```luau

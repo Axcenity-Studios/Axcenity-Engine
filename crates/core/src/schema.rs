@@ -175,6 +175,16 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
         name: "TrainDirection",
         items: &["Forward", "Backward"],
     },
+    // What a Train's cars are.
+    PropertyEnum {
+        name: "TrainStock",
+        items: &["Regional", "Metro"],
+    },
+    // What kind of station a railway's platforms make.
+    PropertyEnum {
+        name: "TerrainPathStationStyle",
+        items: &["Surface", "Underground", "Elevated"],
+    },
     // The canopy over a railway station's platforms.
     PropertyEnum {
         name: "TerrainPathPlatformCanopy",
@@ -271,6 +281,11 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
         name: "TerrainPathDelineators",
         items: &["None", "WhitePosts", "YellowPosts", "SnowPoles"],
     },
+    // The fence or wall along a TerrainPath's right of way.
+    PropertyEnum {
+        name: "TerrainPathRoadsideFence",
+        items: &["None", "WovenWire", "ChainLink", "Ranch", "SplitRail", "NoiseWall"],
+    },
     // What holds a road up from a SplinePoint to the next.
     PropertyEnum {
         name: "RoadElevation",
@@ -319,6 +334,11 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
         name: "PlanPorchLight",
         items: &["None", "Lantern", "Lanterns", "Cylinder", "Cylinders"],
     },
+    // What a FloorPlan's PlanFixture is (world building).
+    PropertyEnum {
+        name: "PlanFixtureKind",
+        items: &["ElectricMeter", "HoseTap", "DryerVent", "AirConditioner"],
+    },
     // A PlanOpening's doorbell (world building).
     PropertyEnum {
         name: "PlanDoorbell",
@@ -328,6 +348,30 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
     PropertyEnum {
         name: "PlanWindowType",
         items: &["Fixed", "Casement", "Awning", "DoubleHung", "Sliding"],
+    },
+    // How a PlanOpening's door leaves are made (world building).
+    PropertyEnum {
+        name: "PlanDoorStyle",
+        items: &[
+            "Shaker",
+            "Slab",
+            "TwoPanel",
+            "FourPanel",
+            "SixPanel",
+            "Craftsman",
+            "Plank",
+            "Dutch",
+        ],
+    },
+    // How a PlanOpening's glass is divided (world building).
+    PropertyEnum {
+        name: "PlanGrille",
+        items: &["Grid", "Prairie", "Diamond", "Leaded", "Stained"],
+    },
+    // A PlanOpening's stained glass pattern (world building).
+    PropertyEnum {
+        name: "PlanStainedPattern",
+        items: &["Border", "Lozenge", "Sunrise"],
     },
     // The glass in a PlanOpening (world building).
     PropertyEnum {
@@ -525,6 +569,8 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
             "BrickWall",
             "StoneWall",
             "StuccoWall",
+            "WovenWire",
+            "NoiseWall",
         ],
     },
     // How a floor plan fence meets a slope.

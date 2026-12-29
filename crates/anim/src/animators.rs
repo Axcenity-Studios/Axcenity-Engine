@@ -39,6 +39,10 @@ use axcenity_core::{
 };
 use glam::{EulerRot, Quat, Vec3};
 
+use crate::body_capsules::BodyCapsules;
+
+/// [`Animators`]' body capsules, by model key and a second key.
+type BodyShapes = HashMap<(u64, u64), Option<Arc<BodyCapsules>>>;
 use crate::body_shape::BodyShape;
 use crate::clip::{Clip, RootMotion};
 use crate::controller::{Compiled, Machine, Playing};
@@ -53,7 +57,7 @@ use crate::ik_control;
 use crate::live_identity::LiveIdentities;
 use crate::property_clip::{Applied, apply_evaluated, blend_evaluated};
 use crate::ragdoll;
-use crate::retarget::RetargetProfile;
+use crate::retarget::{HumanBone, HumanoidMap, RetargetProfile};
 use crate::sockets;
 use crate::threads::{ThreadTimes, Threads};
 
@@ -195,9 +199,11 @@ pub struct Animators {
     defer_held_ik: bool,
     /// This update's IKControls waiting for [`Self::solve_held_ik`].
     late: Vec<held_ik::LateIk>,
-    /// Each model's body capsules, by model key, once asked for
-    /// ([`Self::body_capsules`]).
-    body_shapes: std::sync::Mutex<HashMap<u64, Option<Arc<crate::body_capsules::BodyCapsules>>>>,
+    /// Each model's body capsules, by model key and a second key, once
+    /// asked for: the base body's under 0 ([`Self::body_capsules`]); for
+    /// `arms_clear`, the body as it wears its identity and its clothes,
+    /// under a key made of theirs ([`Self::dressed_capsules`]).
+    body_shapes: std::sync::Mutex<BodyShapes>,
     /// Worn garments simulated as cloth (`ClothSimulation`, AP6).
     pub(crate) garments: crate::garment_cloth::Garments,
 }
@@ -224,6 +230,11 @@ struct PoseJob {
     held: Option<axcenity_assets::Pose>,
     /// Its walk's turn toward where it goes (`heading_turn`).
     turn: Option<crate::heading_turn::Turn>,
+    /// Its upper arms and body capsules, to keep its hands out of its body,
+    /// and how far each arm turned the frame before and may grow by now
+    /// (`arms_clear`).
+    arms: Option<([usize; 2], Arc<crate::body_capsules::BodyCapsules>)>,
+    arms_eased: Option<([f32; 2], f32)>,
 }
 
 /// A face's layers this frame (shared with the frames that reuse them
@@ -376,6 +387,9 @@ struct Running {
     late_ik: HashMap<InstanceId, ik_control::Run>,
     /// The hold of the Tool its character holds (E1).
     hold: hold::HoldRun,
+    /// The hips and legs (below the lowest spine bone), for the model they
+    /// were found on: what a track's `LowerBodyWeight` weighs.
+    lower_body: Option<(u64, Arc<[bool]>)>,
     /// Its Animator at the last update, for the inspector.
     animator: Option<InstanceId>,
     /// What it played over the state machine at the last update.
@@ -395,6 +409,12 @@ struct Running {
     /// The skeleton's spine for `BodyLean` (found again for a new model).
     lean_bones: Option<crate::lean::LeanBones>,
     lean: crate::lean::Run,
+    /// The skeleton's upper arms (left, right), for hands that hang clear
+    /// of the body (`arms_clear`; found again for a new model), and how
+    /// far the pass turned each the frame it last posed them (`None`
+    /// before it first has: the first pose isn't eased).
+    arms: Option<[usize; 2]>,
+    arms_turned: Option<[f32; 2]>,
     face: Option<FaceRun>,
     /// Its face's blinks, darts and gaze, carried from frame to frame.
     face_motion: Option<FaceMotion>,
@@ -463,7 +483,8 @@ struct Layer {
     /// bone its clip moves.
     mask: Option<Arc<[bool]>>,
     /// Bones that take their own weight in place of `weight` (a Tool's
-    /// hold: the fingers, which blend faster than the arms).
+    /// hold: the fingers, which blend faster than the arms; a track's
+    /// `LowerBodyWeight`: the hips and legs).
     fingers: Option<(Arc<[bool]>, f32)>,
 }
 
@@ -563,7 +584,7 @@ impl Animators {
         let shape = {
             let mut shapes = self.body_shapes.lock().unwrap_or_else(|e| e.into_inner());
             shapes
-                .entry(model.key())
+                .entry((model.key(), 0))
                 .or_insert_with(|| crate::body_capsules::BodyCapsules::of(&model).map(Arc::new))
                 .clone()?
         };
@@ -832,6 +853,9 @@ impl Animators {
             if let Some(turn) = &job.turn {
                 crate::heading_turn::apply(&job.rig, &mut pose, turn);
             }
+            let turned = job.arms.as_ref().map(|(arms, capsules)| {
+                crate::arms_clear::keep_clear(&job.rig, capsules, &mut pose, *arms, job.arms_eased)
+            });
             let posed = skinned(
                 &job.model,
                 &job.rig,
@@ -840,10 +864,13 @@ impl Animators {
                 &mut shape,
                 job.live.as_deref(),
             );
-            (pose, shape, posed)
+            (pose, shape, posed, turned)
         });
         self.thread_times = times;
-        for (job, (local, shape, pose)) in jobs.iter().zip(made) {
+        for (job, (local, shape, pose, turned)) in jobs.iter().zip(made) {
+            if let Some(running) = self.running.get_mut(&job.owner) {
+                running.arms_turned = turned;
+            }
             match pose {
                 Some(pose) => {
                     self.poses.insert(job.owner, Arc::new(pose));
@@ -921,6 +948,74 @@ impl Animators {
             });
         }
         self.garments.step(world, worn, dt);
+    }
+
+    /// The capsules of `owner`'s body as it is now: its model wearing its
+    /// identity `worn`, with the clothes it wears over it (its skinned
+    /// MeshParts made on its skeleton, each as it wears its own identity),
+    /// for `arms_clear`. Worked out once for each such outfit, then looked
+    /// up.
+    fn dressed_capsules(
+        &mut self,
+        world: &World,
+        assets: &Assets,
+        owner: InstanceId,
+        model: &Arc<Model>,
+        worn: Option<&axcenity_assets::LiveIdentity>,
+    ) -> Option<Arc<crate::body_capsules::BodyCapsules>> {
+        let rig = model.rig.as_deref()?;
+        let children = world
+            .get(owner)
+            .map(|instance| instance.children().to_vec())
+            .unwrap_or_default();
+        let mut clothes: Vec<(Arc<Model>, Option<Arc<axcenity_assets::LiveIdentity>>)> = Vec::new();
+        // FNV-1a over the body's identity and each garment's model and
+        // identity: the same outfit, the same key.
+        let mut key: u64 = 0xcbf2_9ce4_8422_2325;
+        let mut mix = |value: u64| {
+            for byte in value.to_le_bytes() {
+                key = (key ^ u64::from(byte)).wrapping_mul(0x0000_0100_0000_01b3);
+            }
+        };
+        mix(worn
+            .and(crate::live_identity::identity_key(world, owner))
+            .unwrap_or(0));
+        for child in children {
+            let Some(garment) = mesh_model(world, assets, child) else {
+                continue;
+            };
+            let Some(own) = garment.rig.as_deref() else {
+                continue;
+            };
+            if !own.bones.iter().any(|bone| rig.bone(&bone.name).is_some()) {
+                continue;
+            }
+            let live = self.identities.of(world, assets, child, &garment);
+            mix(garment.key());
+            mix(live
+                .as_ref()
+                .and(crate::live_identity::identity_key(world, child))
+                .unwrap_or(0));
+            clothes.push((garment, live));
+        }
+        // 0 is the base body's ([`Self::body_capsules`]).
+        let key = key.max(1);
+        let mut shapes = self.body_shapes.lock().unwrap_or_else(|e| e.into_inner());
+        // Outfits come and go (a slider dragged in Character Studio makes
+        // one per step): don't keep them for ever.
+        if shapes.len() > 256 {
+            shapes.retain(|(_, outfit), _| *outfit == 0);
+        }
+        shapes
+            .entry((model.key(), key))
+            .or_insert_with(|| {
+                let clothes: Vec<(&Model, Option<&axcenity_assets::LiveIdentity>)> = clothes
+                    .iter()
+                    .map(|(garment, live)| (garment.as_ref(), live.as_deref()))
+                    .collect();
+                crate::body_capsules::BodyCapsules::of_dressed(model, worn, &clothes).map(Arc::new)
+            })
+            .clone()
     }
 
     /// Poses each skinned MeshPart directly inside a posed one, that
@@ -1089,6 +1184,13 @@ impl Animators {
             running.hands = crate::hands::Run::default();
             running.lean_bones = rig.as_deref().and_then(crate::lean::LeanBones::find);
             running.lean = crate::lean::Run::default();
+            running.arms = rig.as_deref().and_then(|rig| {
+                let map = HumanoidMap::detect(&rig.bones);
+                Some([
+                    map.get(HumanBone::LeftUpperArm)?,
+                    map.get(HumanBone::RightUpperArm)?,
+                ])
+            });
             was_in = running.machine.take().map(RunningMachine::where_it_is);
         }
         if !changed.is_empty() {
@@ -1385,11 +1487,24 @@ impl Animators {
                 .and_then(|_| crate::hands::wanted(world, owner))
                 .filter(|_| self.ground.is_some() && running.hand_bones.is_some());
             let wants_hands = hands_wanted.is_some_and(|(on, _)| on) || running.hands.busy();
-            // A controller's BodyLean leans the body as it moves.
+            // What the movement record and a fight say of the hands and
+            // the lean (`AnimatorState::movement`, `combat_weight`).
+            let moving = parts
+                .animator
+                .and_then(|animator| world.animator(animator))
+                .map(|live| crate::hands::Moving {
+                    frame: live.movement,
+                    combat: live.combat_weight,
+                })
+                .unwrap_or_default();
+            // A controller's BodyLean leans the body as it moves: not while
+            // the hands hold on or a hit has the body, and less as a fight
+            // move owns the pose.
             let lean_amount = parts
                 .animator
                 .and_then(|_| crate::lean::wanted(world, owner))
-                .unwrap_or(0.0);
+                .unwrap_or(0.0)
+                * crate::lean::share_left(&moving);
             let wants_lean =
                 running.lean_bones.is_some() && (lean_amount > 0.0 || running.lean.busy());
             // An Animator with nothing to play still leads the parts
@@ -1405,6 +1520,25 @@ impl Animators {
                     })
                 }) || sockets::holds_on_a_socket(world, owner));
             let held = self.held.get(&owner).map(|held| fitted(held, rig));
+            // Its upper arms and its own body's capsules (as it wears its
+            // identity and its clothes), to keep its hands out of its body:
+            // only when clips move it, not at rest or in a pose held still
+            // (fitting clothes, posing in Character Studio).
+            let arms = match running.arms {
+                Some(arms)
+                    if held.is_none() && (running.machine.is_some() || !bone_layers.is_empty()) =>
+                {
+                    self.dressed_capsules(world, assets, owner, model, worn.as_deref())
+                        .map(|capsules| (arms, capsules))
+                }
+                _ => None,
+            };
+            if arms.is_none() {
+                running.arms_turned = None;
+            }
+            let arms_eased = running
+                .arms_turned
+                .map(|turned| (turned, crate::arms_clear::EASE * game_dt as f32));
             if running.machine.is_some()
                 || leads
                 || held.is_some()
@@ -1471,6 +1605,8 @@ impl Animators {
                         live: worn.clone(),
                         held,
                         turn,
+                        arms: arms.clone(),
+                        arms_eased,
                     });
                     posed = true;
                 } else {
@@ -1556,6 +1692,14 @@ impl Animators {
                                 None => {}
                             }
                         }
+                        // Hands out of a wider body than the clip's
+                        // (after the feet, which may move the hips; before
+                        // IKControls, so a hand that reaches still does).
+                        running.arms_turned = arms.as_ref().map(|(arms, capsules)| {
+                            crate::arms_clear::keep_clear(
+                                rig, capsules, &mut pose, *arms, arms_eased,
+                            )
+                        });
                         // The head turns to what it looks at, before
                         // IKControls (a script's LookAt wins).
                         if let (true, Some(bones)) = (wants_look, &running.look_bones) {
@@ -1584,6 +1728,7 @@ impl Animators {
                                 &mut pose,
                                 &mut running.hands,
                                 on,
+                                moving,
                                 game_dt,
                             );
                         }
@@ -2033,6 +2178,11 @@ impl Animators {
         }
         let time = state.time;
         let weight = state.weight.clamp(0.0, 1.0) as f32;
+        let lower_body = if state.lower_body.is_finite() {
+            state.lower_body.clamp(0.0, 1.0) as f32
+        } else {
+            1.0
+        };
         let order = state.order;
         if ended {
             // A clip that doesn't loop stops at its end: its last frame is
@@ -2053,6 +2203,23 @@ impl Animators {
         if ended {
             events.push(AnimatorEvent::TrackStopped { track });
         }
+        // Below the spine it moves the body by `lower_body` of its weight.
+        let fingers = match rig {
+            Some(rig) if lower_body < 1.0 => {
+                let key = running.model_key.unwrap_or_default();
+                let legs = match &running.lower_body {
+                    Some((of, legs)) if *of == key && legs.len() == rig.bones.len() => legs.clone(),
+                    _ => {
+                        let upper = hold::mask(rig, "UpperBody");
+                        let legs: Arc<[bool]> = upper.iter().map(|&up| !up).collect();
+                        running.lower_body = Some((key, legs.clone()));
+                        legs
+                    }
+                };
+                Some((legs, weight * lower_body))
+            }
+            _ => None,
+        };
         (weight > 0.0).then(|| Layer {
             source: track,
             path,
@@ -2061,7 +2228,7 @@ impl Animators {
             weight,
             order,
             mask: None,
-            fingers: None,
+            fingers,
         })
     }
 
@@ -2526,15 +2693,22 @@ fn react_body(world: &World, owner: InstanceId, running: &Running) -> crate::fac
                     .flatten()
             })
         });
-    let gravity = world
-        .get(world.workspace())
-        .and_then(|workspace| workspace.property("Gravity"))
-        .and_then(Value::as_number)
-        .unwrap_or(0.0) as f32;
+    let moving = world
+        .get(owner)
+        .and_then(|part| {
+            part.children().iter().copied().find(|&child| {
+                world
+                    .get(child)
+                    .is_some_and(|child| child.class() == ClassName::Animator)
+            })
+        })
+        .and_then(|animator| world.animator(animator)?.movement)
+        .map(|frame| frame.kind);
     crate::face_react::Body {
         at: ik_control::frame_of(world, owner).map(|frame| frame.position),
         health,
-        gravity,
+        pace: crate::pace::Pace::of(world, owner),
+        moving,
         ragdoll: running.ragdoll.on,
     }
 }

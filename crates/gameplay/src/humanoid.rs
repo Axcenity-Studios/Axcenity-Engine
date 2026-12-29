@@ -1182,6 +1182,20 @@ impl Humanoids {
             Some(State::Running | State::Landed)
                 if pieces
                     .controller
+                    .is_some_and(|controller| controllers.run_sliding(controller))
+                    && (has(SLIDE_START) || has("Slide")) =>
+            {
+                // Along the ground from a run (RunSlide): down into the
+                // slide, which goes on into its loop.
+                Some(if has(SLIDE_START) {
+                    SLIDE_START
+                } else {
+                    "Slide"
+                })
+            }
+            Some(State::Running | State::Landed)
+                if pieces
+                    .controller
                     .is_some_and(|controller| controllers.sliding(controller))
                     && has("Slide") =>
             {
@@ -1232,7 +1246,28 @@ impl Humanoids {
                                     .as_ref()
                                     .is_some_and(|play| play.state == JOG_STOP)
                         });
+                // Out of a slide from a run, standing with no key held, it
+                // gets up (`SlideEnd`), until that has played or it moves.
+                let slid = playing == Some(Some(SLIDE_START));
+                let rising = playing == Some(Some(SLIDE_END))
+                    && pieces
+                        .animator
+                        .and_then(|animator| world.animator(animator))
+                        .is_some_and(|live| {
+                            live.current_state == SLIDE_END
+                                || live
+                                    .play
+                                    .as_ref()
+                                    .is_some_and(|play| play.state == SLIDE_END)
+                        });
                 if local_intent.is_some()
+                    && !wants
+                    && !crouched
+                    && (slid || rising)
+                    && has(SLIDE_END)
+                {
+                    Some(SLIDE_END)
+                } else if local_intent.is_some()
                     && !wants
                     && !crouched
                     && (stopping || (jogging && ahead && !backing && has(JOG_STOP)))
@@ -1287,7 +1322,7 @@ impl Humanoids {
         };
         // Land or a stop went back to Idle by itself: nothing to ask for.
         if name == "Idle"
-            && matches!(playing, Some(Some(LAND | JOG_STOP)))
+            && matches!(playing, Some(Some(LAND | JOG_STOP | SLIDE_END)))
             && world
                 .animator(animator)
                 .is_some_and(|live| live.current_state == "Idle")
@@ -1304,7 +1339,8 @@ impl Humanoids {
                 // The ground is met at once: a landing blends in faster
                 // than the Animator's own quarter second. Moving again
                 // cuts a stop short as quickly.
-                blend: (name == LAND || playing == Some(Some(JOG_STOP))).then_some(LAND_BLEND),
+                blend: (name == LAND || matches!(playing, Some(Some(JOG_STOP | SLIDE_END))))
+                    .then_some(LAND_BLEND),
             });
         }
     }
@@ -1316,6 +1352,11 @@ const LAND: &str = "Land";
 /// the next step and standing (the machine plays it on the foot that
 /// comes down next, `StateDef::other_foot`).
 pub const JOG_STOP: &str = "JogStop";
+/// The Animator states a Humanoid plays sliding along the ground from a
+/// run (`RunSlide`): down into the slide (which goes on to its `Slide`
+/// loop), and getting up out of it when it stands still after.
+const SLIDE_START: &str = "SlideStart";
+const SLIDE_END: &str = "SlideEnd";
 /// How far from straight ahead (radians, 35°) a character may be going
 /// for a stop to brake: strafing or turning, it just stands.
 const STOP_AHEAD: f32 = 35.0 * std::f32::consts::PI / 180.0;

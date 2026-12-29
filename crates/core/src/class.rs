@@ -683,6 +683,11 @@ pub enum ClassName {
     /// the building, or up through the roof when it's inside. Made again
     /// whenever the plan changes and never saved.
     PlanChimney,
+    /// Inside a FloorPlan: a fixture on the outside of its `Wall`
+    /// (an electric meter, a hose tap, a dryer vent or an air
+    /// conditioner's outdoor unit), `Offset` along it. Made again whenever
+    /// the plan changes and never saved.
+    PlanFixture,
     /// Inside a FloorPlan: a gutter placed by hand on the eave nearest
     /// `Point` on the plan, for a roof whose GutterLayout is ByHand. It
     /// makes nothing itself; the roof hangs the gutter.
@@ -987,6 +992,7 @@ impl ClassName {
         ClassName::PlanBeam,
         ClassName::PlanSkylight,
         ClassName::PlanChimney,
+        ClassName::PlanFixture,
         ClassName::PlanGutter,
         ClassName::PlanDownspout,
         ClassName::PlanPorch,
@@ -1193,6 +1199,7 @@ impl ClassName {
             ClassName::PlanBeam => "PlanBeam",
             ClassName::PlanSkylight => "PlanSkylight",
             ClassName::PlanChimney => "PlanChimney",
+            ClassName::PlanFixture => "PlanFixture",
             ClassName::PlanGutter => "PlanGutter",
             ClassName::PlanDownspout => "PlanDownspout",
             ClassName::PlanPorch => "PlanPorch",
@@ -3608,6 +3615,13 @@ impl ClassName {
                         // when Throttle is against the way it rolls; 0 and
                         // Throttle pushes back instead.
                         ("BrakeStrength", Value::Number(0.0)),
+                        // A part alone in its body (unwelded, as a
+                        // WheelPart is) that physics turns round its own Z
+                        // as the car steers, SteeringRatio times as far
+                        // as the steering wheels turn: the steering wheel
+                        // in the cabin. None for none.
+                        ("SteeringWheel", Value::Instance(None)),
+                        ("SteeringRatio", Value::Number(14.0)),
                         // Written by physics every frame (read-only to
                         // scripts): units a second forward (negative
                         // backward), the gear (-1 reverse, 0 none) and the
@@ -4107,6 +4121,10 @@ impl ClassName {
                 // Units the middle of the strip sinks below its edges when
                 // Apply flattens it: a worn trail.
                 ("Dip", Value::Number(0.0)),
+                // On, a dirt or gravel road is worn into two ruts where the
+                // wheels run, sunk by Dip and a little more, with the
+                // ground's own grass left between them.
+                ("WheelTracks", Value::Bool(false)),
                 // Percent its surface falls from the crown to each edge.
                 ("Camber", Value::Number(2.0)),
                 // On, its height follows the ground beside it, smoothed,
@@ -4201,6 +4219,13 @@ impl ClassName {
                 // counting from MilepostStart miles at its line's start.
                 ("Mileposts", enum_item("TerrainPathMileposts", "None")),
                 ("MilepostStart", Value::Number(0.0)),
+                // A fence or wall out at its right of way (None,
+                // WovenWire, ChainLink, Ranch, SplitRail or NoiseWall) on
+                // RoadsideFenceSides, RoadsideFenceOffset units out past
+                // its outermost piece, open at side roads.
+                ("RoadsideFence", enum_item("TerrainPathRoadsideFence", "None")),
+                ("RoadsideFenceSides", enum_item("TerrainPathSides", "Both")),
+                ("RoadsideFenceOffset", Value::Number(12.0)),
                 // On, a concrete wall holds the ground back wherever it
                 // stands higher than the road beside it.
                 ("RetainingWalls", Value::Bool(false)),
@@ -4259,6 +4284,13 @@ impl ClassName {
                 ("PlatformLength", Value::Number(100.0 / 0.35)),
                 ("PlatformAt", Value::Number(0.5)),
                 ("StationName", Value::String(String::new())),
+                // Surface, or a metro's Underground (under a vault) or
+                // Elevated station, its platforms level with a metro
+                // car's floor.
+                (
+                    "StationStyle",
+                    enum_item("TerrainPathStationStyle", "Surface"),
+                ),
             ],
             ClassName::BuildingGenerator => vec![
                 // The same seed gives the same building.
@@ -4468,6 +4500,22 @@ impl ClassName {
                 // The glass is split into panes this many across and up.
                 ("PanesAcross", Value::Number(1.0)),
                 ("PanesUp", Value::Number(1.0)),
+                // How a door's leaves are made when they aren't glazed:
+                // Shaker (flat panels in a plain frame), a flush Slab,
+                // TwoPanel, FourPanel or SixPanel (raised panels with
+                // bevelled edges), Craftsman (glass over a dentil shelf
+                // and tall flat panels), Plank (boards, ledged and braced
+                // inside) or Dutch (split across, glass in its top half,
+                // a shelf on its bottom half).
+                ("DoorStyle", enum_item("PlanDoorStyle", "Shaker")),
+                // How its glass is divided: a Grid of PanesAcross by
+                // PanesUp (as before grilles), Prairie (a narrow margin
+                // round a large pane), Diamond (wooden diamonds), Leaded
+                // (small clear diamonds in lead) or Stained (coloured
+                // glass in lead, in its StainedPattern).
+                ("Grille", enum_item("PlanGrille", "Grid")),
+                // A Stained grille's pattern: Border, Lozenge or Sunrise.
+                ("StainedPattern", enum_item("PlanStainedPattern", "Border")),
                 // Which side a single leaf hangs on, seen from the side it
                 // opens away from.
                 ("Hinge", enum_item("PlanOpeningHinge", "Left")),
@@ -4691,8 +4739,8 @@ impl ClassName {
                 ("Start", Value::Vector2(Vector2::new(0.0, 0.0))),
                 ("End", Value::Vector2(Vector2::new(20.0, 0.0))),
                 // How it's built: Picket, Privacy, Ranch, SplitRail,
-                // Metal or ChainLink, or a garden wall: BrickWall,
-                // StoneWall or StuccoWall.
+                // Metal, ChainLink or WovenWire, a garden wall
+                // (BrickWall, StoneWall or StuccoWall) or a NoiseWall.
                 ("Style", enum_item("PlanFenceStyle", "Picket")),
                 // From the ground to the top of its pickets or boards:
                 // 3.05 is 3 1/2 ft.
@@ -4812,6 +4860,24 @@ impl ClassName {
                 // A model drawn as the part above the roof instead (its
                 // flashing still made). "" for none.
                 ("Model", Value::String(String::new())),
+            ],
+            ClassName::PlanFixture => vec![
+                // The PlanWall it's on, on the outside (Flip: the other
+                // side).
+                ("Wall", Value::Instance(None)),
+                // An ElectricMeter, a HoseTap, a DryerVent or an
+                // AirConditioner's outdoor unit.
+                ("Kind", enum_item("PlanFixtureKind", "ElectricMeter")),
+                // Units along its wall from the wall's Start to its middle.
+                ("Offset", Value::Number(8.0)),
+                // Units its middle stands over the ground (an air
+                // conditioner's: where its pipes go into the wall); 0 for
+                // its kind's own.
+                ("Height", Value::Number(0.0)),
+                // Its painted body: a meter's box, a vent's hood, an air
+                // conditioner's casing.
+                ("Color", Value::Color3(Color3::new(0.74, 0.75, 0.74))),
+                ("Flip", Value::Bool(false)),
             ],
             ClassName::PlanPorch => vec![
                 // Its ends along the outside of a wall, on the plan: it
@@ -5312,6 +5378,9 @@ impl ClassName {
                 // Forward sets off toward the railway's last point,
                 // Backward toward its first.
                 ("Direction", enum_item("TrainDirection", "Forward")),
+                // What its cars are: Regional (a diesel unit, two doors
+                // a side) or Metro (three wide doors a side).
+                ("Stock", enum_item("TrainStock", "Regional")),
                 // The TerrainPath it runs on; None takes the railway
                 // nearest its Position.
                 ("Railway", Value::Instance(None)),
@@ -6432,6 +6501,7 @@ impl ClassName {
             | ClassName::PlanBeam
             | ClassName::PlanSkylight
             | ClassName::PlanChimney
+            | ClassName::PlanFixture
             | ClassName::PlanGutter
             | ClassName::PlanDownspout
             | ClassName::PlanPorch
@@ -7140,6 +7210,12 @@ fn movement_properties() -> Vec<(&'static str, Value)> {
         // ground steeper than MaxSlopeAngle the character slides down.
         ("WallJump", Value::Bool(false)),
         ("SlopeSlide", Value::Bool(false)),
+        // 2026-12-29. Crouch pressed while it runs on the ground slides it
+        // along the ground, low, at the speed it ran; the slide slows by
+        // SlideFriction units a second, each second, and ends at a
+        // crouched walk's speed.
+        ("RunSlide", Value::Bool(false)),
+        ("SlideFriction", Value::Number(14.0)),
         // True while it sits on a Seat. Set false to stand it up.
         ("Sit", Value::Bool(false)),
         // Phase 46. Where a controller that doesn't receive input walks:

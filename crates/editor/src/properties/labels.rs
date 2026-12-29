@@ -292,6 +292,7 @@ pub const LAYOUTS: &[Layout] = &[
                 tr_key("Door"),
                 &[
                     ("Leaves", tr_key("Door leaves")),
+                    ("DoorStyle", tr_key("Door style")),
                     ("Hinge", tr_key("Hinge side")),
                     ("Operation", tr_key("Opens by")),
                     ("Flip", tr_key("Flip sides")),
@@ -324,6 +325,8 @@ pub const LAYOUTS: &[Layout] = &[
                     ("Glass", tr_key("Glass type")),
                     ("PanesAcross", tr_key("Panes across")),
                     ("PanesUp", tr_key("Panes up")),
+                    ("Grille", tr_key("Grille")),
+                    ("StainedPattern", tr_key("Stained glass pattern")),
                 ],
             ),
             (
@@ -585,6 +588,24 @@ pub const LAYOUTS: &[Layout] = &[
             ("Point", tr_key("Stands at")),
             MATERIAL_FILE,
             ("Model", tr_key("Model above the roof")),
+        ],
+    },
+    Layout {
+        class: ClassName::PlanFixture,
+        sections: &[
+            (
+                tr_key("Wall fixture"),
+                &[
+                    ("Kind", tr_key("Fixture")),
+                    ("Height", tr_key("Middle above the ground")),
+                    ("Flip", tr_key("On the other side")),
+                ],
+            ),
+            (LOOK, &[COLOR]),
+        ],
+        advanced: &[
+            ("Wall", tr_key("On the wall")),
+            ("Offset", tr_key("Along the wall")),
         ],
     },
     Layout {
@@ -1070,6 +1091,7 @@ pub const LAYOUTS: &[Layout] = &[
                     ("Speed", tr_key("Speed (km/h)")),
                     ("StopTime", tr_key("Stop time (seconds)")),
                     ("Direction", tr_key("Direction")),
+                    ("Stock", tr_key("Train type")),
                 ],
             ),
             (PLACEMENT, &[POSITION]),
