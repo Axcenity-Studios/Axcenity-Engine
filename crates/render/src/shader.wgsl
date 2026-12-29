@@ -1641,9 +1641,11 @@ fn mouth_depth(rise: f32) -> f32 {
 // colour: what reaches the side teeth and the tongue has come in off the
 // red walls of the cheeks and the gums, so it is warm. Without it the
 // darkened side teeth read grey-green under a sky's cool light, where
-// photographs show them going warm brown toward the back. Its brightness
-// (about 0.93) is kept near 1, so the darkening stays `mouth_light`'s.
-const MOUTH_WARM: vec3<f32> = vec3<f32>(1.3, 0.85, 0.62);
+// photographs show them going warm toward the back. Only a hint of it:
+// at (1.3, 0.85, 0.62) the back teeth read stained brown; a third of that
+// keeps them white teeth in shadow. Its brightness (about 0.98) is kept
+// near 1, so the darkening stays `mouth_light`'s.
+const MOUTH_WARM: vec3<f32> = vec3<f32>(1.1, 0.95, 0.87);
 
 // The lit colour's factor at a point inside a mouth (1 at the front and
 // for everything that isn't a mouth), warmer with depth.

@@ -1,7 +1,7 @@
 category = "improvement"
 subsystem = "renderer"
-title = "Warm shadow inside the mouth"
-details = "The shadow inside a character's mouth now turns warm with depth, as light that comes off the cheeks and gums does, so the side teeth go warm brown toward the back instead of grey-green."
+title = "A warmer shadow inside the mouth"
+details = "The shadow inside a character's mouth now turns warm with depth, as light that comes off the cheeks and gums does, so the side teeth read as white teeth in shadow instead of grey-green."
 features = ["renderer.pbr", "gameplay.humanoid"]
 fixes = []
 introduces_issues = []
