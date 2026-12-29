@@ -509,6 +509,48 @@ pub(super) fn rock_with_pieces(folder: &Path) -> &'static str {
     }"#
 }
 
+/// The rock with two collision pieces from the model tests, as one
+/// `.glb` file holding its own buffer.
+fn rock_glb() -> Vec<u8> {
+    let folder = std::env::temp_dir().join("axcenity-made-rock");
+    let json = rock_with_pieces(&folder).replace(r#""uri": "rock.bin", "#, "");
+    let mut json = json.into_bytes();
+    let mut bin = std::fs::read(folder.join("rock.bin")).unwrap();
+    while !json.len().is_multiple_of(4) {
+        json.push(b' ');
+    }
+    while !bin.len().is_multiple_of(4) {
+        bin.push(0);
+    }
+    let mut glb = Vec::new();
+    let total = 12 + 8 + json.len() + 8 + bin.len();
+    for word in [0x4654_6C67u32, 2, total as u32] {
+        glb.extend(word.to_le_bytes());
+    }
+    glb.extend((json.len() as u32).to_le_bytes());
+    glb.extend(0x4E4F_534Au32.to_le_bytes());
+    glb.extend(json);
+    glb.extend((bin.len() as u32).to_le_bytes());
+    glb.extend(0x004E_4942u32.to_le_bytes());
+    glb.extend(bin);
+    glb
+}
+
+#[test]
+fn a_made_model_file_with_collision_pieces_loads_as_its_objects() {
+    let assets = crate::Assets::new(std::env::temp_dir());
+    assets
+        .insert_model_file(":runtime/test-rock.glb", rock_glb())
+        .unwrap();
+    for id in [":runtime/test-rock.glb", ":runtime/test-rock.glb#Rock"] {
+        assert_eq!(
+            assets.request_model(id).wait(),
+            crate::LoadStatus::Ready,
+            "{id}"
+        );
+    }
+}
+
 /// A rock (two triangles) with a `_PROXY` stand-in of one triangle,
 /// moved off to the side, written into `folder` (glTF text returned).
 pub(super) fn rock_with_proxy(folder: &Path) -> String {

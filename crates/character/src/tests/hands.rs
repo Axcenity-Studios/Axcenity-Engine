@@ -252,10 +252,11 @@ fn hold(
 }
 
 /// While the movement record says the character hangs from a ledge, both
-/// hands go on its top, a shoulder apart, palms down; past the point of a
-/// vault where it lets go, they don't.
+/// hands go on its top, a shoulder apart, palms down; a vault goes over on
+/// one, the other left as the take has it (2026-12-29); past the point of
+/// a vault where it lets go, neither is on it.
 #[test]
-fn hanging_from_a_ledge_puts_both_hands_on_its_top_and_a_vault_lets_go() {
+fn hanging_from_a_ledge_puts_both_hands_on_its_top_and_a_vault_one_till_it_lets_go() {
     use axcenity_core::locomotion::MoveKind;
     let assets = assets();
     let rig = rig_of(&assets);
@@ -280,6 +281,26 @@ fn hanging_from_a_ledge_puts_both_hands_on_its_top_and_a_vault_lets_go() {
             for (hand, rest) in hands.iter().zip(&rest) {
                 assert!(hand.distance(*rest) < 1e-3, "{kind:?} {phase:?}: let go");
             }
+            continue;
+        }
+        if kind == MoveKind::Vault {
+            let on: Vec<bool> = hands
+                .iter()
+                .zip(&rest)
+                .map(|(hand, rest)| hand.distance(*rest) > 1e-3)
+                .collect();
+            assert_eq!(
+                on.iter().filter(|on| **on).count(),
+                1,
+                "{kind:?}: one hand {on:?}"
+            );
+            let hand = if on[0] { hands[0] } else { hands[1] };
+            assert!(
+                (hand.y - edge.y).abs() < body.reach * 0.12,
+                "{kind:?}: the hand on the top ({} vs {})",
+                hand.y,
+                edge.y
+            );
             continue;
         }
         for hand in hands {

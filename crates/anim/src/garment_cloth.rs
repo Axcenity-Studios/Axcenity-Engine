@@ -253,6 +253,12 @@ pub(crate) struct Worn {
     /// `LegLength`, …), if any is set: the ties and the folds measure the
     /// cloth at rest on the body as these shape it ([`shaped_rest`]).
     pub(crate) shape: Option<BodyShape>,
+    /// The body MeshPart it's worn on.
+    pub(crate) on: InstanceId,
+    /// How far out it is worn ([`crate::garment_layers::WEARING_ORDER`]):
+    /// its cloth is kept outside the cloth of garments on the same body
+    /// worn under it. `None` keeps it off nothing but the body.
+    pub(crate) order: Option<f32>,
 }
 
 /// A posed body's corners, read once when a garment starts simulating.
@@ -969,7 +975,7 @@ fn frame(a: Vec3, b: Vec3, c: Vec3) -> Option<glam::Mat3> {
 
 /// The shares of `a`, `b` and `c` of the point of their triangle nearest
 /// `p` (Ericson, Real-Time Collision Detection, 5.1.5).
-fn closest_on_triangle(p: Vec3, a: Vec3, b: Vec3, c: Vec3) -> Vec3 {
+pub(crate) fn closest_on_triangle(p: Vec3, a: Vec3, b: Vec3, c: Vec3) -> Vec3 {
     let (ab, ac, ap) = (b - a, c - a, p - a);
     let (d1, d2) = (ab.dot(ap), ac.dot(ap));
     if d1 <= 0.0 && d2 <= 0.0 {
@@ -1052,6 +1058,16 @@ impl Garments {
         // The update as long as it was: the cloth's step takes at most
         // `LONGEST_STEP` of it and carries the rest with the body.
         let dt = (dt as f32).max(0.0);
+        // Under-layers first, so a garment is kept outside their cloth as
+        // it is this update.
+        let mut worn = worn;
+        worn.sort_by(|a, b| {
+            (a.on.to_bits(), a.order.unwrap_or(f32::MIN))
+                .partial_cmp(&(b.on.to_bits(), b.order.unwrap_or(f32::MIN)))
+                .unwrap_or(std::cmp::Ordering::Equal)
+        });
+        let mut layers: HashMap<InstanceId, Vec<(f32, crate::garment_layers::Under)>> =
+            HashMap::new();
         for worn in worn {
             let sim = match self.sims.get_mut(&worn.garment) {
                 Some(sim)
@@ -1093,6 +1109,33 @@ impl Garments {
             if !folding && !sim.radius.iter().any(|&r| r > 0.0) {
                 world.set_soft_shape(worn.garment, None);
                 continue;
+            }
+            if let Some(order) = worn.order {
+                let worn_on = layers.entry(worn.on).or_default();
+                let unders: Vec<&crate::garment_layers::Under> = worn_on
+                    .iter()
+                    .filter(|(under, _)| *under < order)
+                    .map(|(_, under)| under)
+                    .collect();
+                if unders.is_empty() {
+                    sim.over = None;
+                } else {
+                    if !sim.over.as_ref().is_some_and(|over| over.matches(&unders)) {
+                        sim.over =
+                            Some(crate::garment_layers::Over::new(&sim.x, &unders, sim.scale));
+                    }
+                    if let Some(over) = &sim.over {
+                        over.keep_out(&mut sim.x, &mut sim.previous, &unders, sim.scale);
+                    }
+                }
+                worn_on.push((
+                    order,
+                    crate::garment_layers::Under {
+                        key: worn.garment.to_bits(),
+                        points: sim.x.clone(),
+                        triangles: Arc::clone(&sim.triangles),
+                    },
+                ));
             }
             let points: Vec<Vector3> = sim
                 .particle_of
@@ -1136,7 +1179,10 @@ pub(crate) struct Sim {
     sides: Vec<[u32; 2]>,
     /// The garment's triangles that face with their normals at rest, by
     /// particle.
-    triangles: Vec<[u32; 3]>,
+    triangles: Arc<[[u32; 3]]>,
+    /// Its corners bound to the cloth of the garments worn under it
+    /// ([`crate::garment_layers`]), once it has any.
+    over: Option<crate::garment_layers::Over>,
     /// Each particle's neighbours along [`sides`](Self::sides).
     around: Vec<Vec<u32>>,
     /// How it folds, once worked out (`None` without a skeleton).
@@ -1223,7 +1269,8 @@ impl Sim {
             particle_of,
             corner_of,
             sides: edges.clone(),
-            triangles,
+            triangles: triangles.into(),
+            over: None,
             around,
             folds: None,
             measured: 0.0,
@@ -1285,6 +1332,24 @@ impl Sim {
     #[cfg(test)]
     pub(crate) fn particle_of(&self) -> &[u32] {
         &self.particle_of
+    }
+
+    /// Its cloth as the garments worn over it see it.
+    #[cfg(test)]
+    pub(crate) fn layer(&self) -> crate::garment_layers::Under {
+        crate::garment_layers::Under {
+            key: 0,
+            points: self.x.clone(),
+            triangles: Arc::clone(&self.triangles),
+        }
+    }
+
+    /// How many of its corners are kept outside the garments under it.
+    #[cfg(test)]
+    pub(crate) fn kept_out(&self) -> usize {
+        self.over
+            .as_ref()
+            .map_or(0, crate::garment_layers::Over::bound)
     }
 
     /// Leaves the garment untied from the skin (to time it without).
@@ -1369,7 +1434,7 @@ impl Sim {
         let mut moved = Vec::new();
         for _ in 0..UNTANGLE_ROUNDS {
             crossed.fill(false);
-            for triangle in &self.triangles {
+            for triangle in self.triangles.iter() {
                 let [a, b, c] = triangle.map(|end| end as usize);
                 if a >= count || b >= count || c >= count {
                     continue;

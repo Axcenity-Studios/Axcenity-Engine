@@ -1,0 +1,101 @@
+{
+  "de": {
+    "Qwen3 makes lines on": "Qwen3 erzeugt Zeilen auf",
+    "The graphics card, full speed": "Der Grafikkarte, volle Geschwindigkeit",
+    "The graphics card, shared with the screen": "Der Grafikkarte, geteilt mit dem Bildschirm",
+    "The processor": "Dem Prozessor",
+    "Pauses between steps so the screen keeps drawing smoothly. Lines take about as long.": "Pausiert zwischen den Schritten, damit der Bildschirm flüssig weiterzeichnet. Zeilen dauern etwa gleich lang.",
+    "No pauses. The screen can stutter or flicker while a line is made, since the voice keeps the card busy.": "Keine Pausen. Der Bildschirm kann ruckeln oder flackern, während eine Zeile erzeugt wird, da die Stimme die Karte auslastet.",
+    "Leaves the graphics card alone. A line takes about four times as long.": "Lässt die Grafikkarte in Ruhe. Eine Zeile dauert etwa viermal so lange."
+  },
+  "es": {
+    "Qwen3 makes lines on": "Qwen3 crea las frases en",
+    "The graphics card, full speed": "La tarjeta gráfica, a toda velocidad",
+    "The graphics card, shared with the screen": "La tarjeta gráfica, compartida con la pantalla",
+    "The processor": "El procesador",
+    "Pauses between steps so the screen keeps drawing smoothly. Lines take about as long.": "Hace pausas entre pasos para que la pantalla siga dibujándose con fluidez. Las frases tardan más o menos lo mismo.",
+    "No pauses. The screen can stutter or flicker while a line is made, since the voice keeps the card busy.": "Sin pausas. La pantalla puede dar tirones o parpadear mientras se crea una frase, porque la voz mantiene ocupada la tarjeta.",
+    "Leaves the graphics card alone. A line takes about four times as long.": "Deja libre la tarjeta gráfica. Una frase tarda unas cuatro veces más."
+  },
+  "fr": {
+    "Qwen3 makes lines on": "Qwen3 crée les répliques sur",
+    "The graphics card, full speed": "La carte graphique, à pleine vitesse",
+    "The graphics card, shared with the screen": "La carte graphique, partagée avec l'écran",
+    "The processor": "Le processeur",
+    "Pauses between steps so the screen keeps drawing smoothly. Lines take about as long.": "Fait des pauses entre les étapes pour que l'écran continue de s'afficher sans à-coups. Les répliques prennent à peu près autant de temps.",
+    "No pauses. The screen can stutter or flicker while a line is made, since the voice keeps the card busy.": "Sans pauses. L'écran peut saccader ou scintiller pendant la création d'une réplique, car la voix occupe la carte.",
+    "Leaves the graphics card alone. A line takes about four times as long.": "Laisse la carte graphique tranquille. Une réplique prend environ quatre fois plus de temps."
+  },
+  "it": {
+    "Qwen3 makes lines on": "Qwen3 crea le battute su",
+    "The graphics card, full speed": "La scheda grafica, alla massima velocità",
+    "The graphics card, shared with the screen": "La scheda grafica, condivisa con lo schermo",
+    "The processor": "Il processore",
+    "Pauses between steps so the screen keeps drawing smoothly. Lines take about as long.": "Fa delle pause tra i passaggi perché lo schermo continui a disegnare in modo fluido. Le battute richiedono più o meno lo stesso tempo.",
+    "No pauses. The screen can stutter or flicker while a line is made, since the voice keeps the card busy.": "Senza pause. Lo schermo può scattare o sfarfallare mentre si crea una battuta, perché la voce tiene occupata la scheda.",
+    "Leaves the graphics card alone. A line takes about four times as long.": "Lascia libera la scheda grafica. Una battuta richiede circa quattro volte tanto."
+  },
+  "ja": {
+    "Qwen3 makes lines on": "Qwen3 がセリフを作る場所",
+    "The graphics card, full speed": "グラフィックカード(全速力)",
+    "The graphics card, shared with the screen": "グラフィックカード(画面と共有)",
+    "The processor": "プロセッサー",
+    "Pauses between steps so the screen keeps drawing smoothly. Lines take about as long.": "画面が滑らかに描画され続けるよう、ステップの間に休みを入れます。かかる時間はほぼ同じです。",
+    "No pauses. The screen can stutter or flicker while a line is made, since the voice keeps the card busy.": "休みを入れません。ボイスがカードを使い続けるため、セリフを作っている間、画面がカクついたりちらついたりすることがあります。",
+    "Leaves the graphics card alone. A line takes about four times as long.": "グラフィックカードを使いません。1 行あたり約 4 倍の時間がかかります。"
+  },
+  "ko": {
+    "Qwen3 makes lines on": "Qwen3가 대사를 만드는 곳",
+    "The graphics card, full speed": "그래픽 카드 (최고 속도)",
+    "The graphics card, shared with the screen": "그래픽 카드 (화면과 공유)",
+    "The processor": "프로세서",
+    "Pauses between steps so the screen keeps drawing smoothly. Lines take about as long.": "화면이 부드럽게 계속 그려지도록 단계 사이에 쉽니다. 걸리는 시간은 거의 같습니다.",
+    "No pauses. The screen can stutter or flicker while a line is made, since the voice keeps the card busy.": "쉬지 않습니다. 음성이 카드를 계속 사용하므로 대사를 만드는 동안 화면이 끊기거나 깜박일 수 있습니다.",
+    "Leaves the graphics card alone. A line takes about four times as long.": "그래픽 카드를 쓰지 않습니다. 대사 하나에 약 4배의 시간이 걸립니다."
+  },
+  "pl": {
+    "Qwen3 makes lines on": "Qwen3 tworzy kwestie na",
+    "The graphics card, full speed": "Karcie graficznej, z pełną prędkością",
+    "The graphics card, shared with the screen": "Karcie graficznej, dzielonej z ekranem",
+    "The processor": "Procesorze",
+    "Pauses between steps so the screen keeps drawing smoothly. Lines take about as long.": "Robi przerwy między krokami, aby ekran dalej płynnie się rysował. Kwestie trwają mniej więcej tyle samo.",
+    "No pauses. The screen can stutter or flicker while a line is made, since the voice keeps the card busy.": "Bez przerw. Ekran może się zacinać lub migotać podczas tworzenia kwestii, bo głos zajmuje kartę.",
+    "Leaves the graphics card alone. A line takes about four times as long.": "Nie obciąża karty graficznej. Kwestia trwa około cztery razy dłużej."
+  },
+  "pt-BR": {
+    "Qwen3 makes lines on": "O Qwen3 cria as falas na",
+    "The graphics card, full speed": "Placa de vídeo, em velocidade máxima",
+    "The graphics card, shared with the screen": "Placa de vídeo, compartilhada com a tela",
+    "The processor": "No processador",
+    "Pauses between steps so the screen keeps drawing smoothly. Lines take about as long.": "Faz pausas entre as etapas para a tela continuar desenhando com fluidez. As falas levam mais ou menos o mesmo tempo.",
+    "No pauses. The screen can stutter or flicker while a line is made, since the voice keeps the card busy.": "Sem pausas. A tela pode travar ou piscar enquanto uma fala é criada, porque a voz mantém a placa ocupada.",
+    "Leaves the graphics card alone. A line takes about four times as long.": "Deixa a placa de vídeo livre. Uma fala leva cerca de quatro vezes mais."
+  },
+  "ru": {
+    "Qwen3 makes lines on": "Qwen3 создаёт реплики на",
+    "The graphics card, full speed": "Видеокарте, на полной скорости",
+    "The graphics card, shared with the screen": "Видеокарте, вместе с экраном",
+    "The processor": "Процессоре",
+    "Pauses between steps so the screen keeps drawing smoothly. Lines take about as long.": "Делает паузы между шагами, чтобы экран продолжал плавно отрисовываться. Реплики занимают примерно столько же времени.",
+    "No pauses. The screen can stutter or flicker while a line is made, since the voice keeps the card busy.": "Без пауз. Пока создаётся реплика, экран может подтормаживать или мерцать, потому что голос занимает видеокарту.",
+    "Leaves the graphics card alone. A line takes about four times as long.": "Не нагружает видеокарту. Реплика занимает примерно в четыре раза больше времени."
+  },
+  "tr": {
+    "Qwen3 makes lines on": "Qwen3 replikleri şurada üretir",
+    "The graphics card, full speed": "Ekran kartı, tam hız",
+    "The graphics card, shared with the screen": "Ekran kartı, ekranla paylaşılarak",
+    "The processor": "İşlemci",
+    "Pauses between steps so the screen keeps drawing smoothly. Lines take about as long.": "Ekran akıcı çizmeye devam etsin diye adımlar arasında duraklar. Replikler aşağı yukarı aynı sürede çıkar.",
+    "No pauses. The screen can stutter or flicker while a line is made, since the voice keeps the card busy.": "Duraklama yok. Ses kartı meşgul tuttuğu için replik üretilirken ekran takılabilir ya da titreyebilir.",
+    "Leaves the graphics card alone. A line takes about four times as long.": "Ekran kartını rahat bırakır. Bir replik yaklaşık dört kat uzun sürer."
+  },
+  "zh-Hans": {
+    "Qwen3 makes lines on": "Qwen3 生成台词的位置",
+    "The graphics card, full speed": "显卡(全速)",
+    "The graphics card, shared with the screen": "显卡(与屏幕共享)",
+    "The processor": "处理器",
+    "Pauses between steps so the screen keeps drawing smoothly. Lines take about as long.": "在步骤之间暂停,让屏幕继续流畅绘制。台词所需时间基本不变。",
+    "No pauses. The screen can stutter or flicker while a line is made, since the voice keeps the card busy.": "不暂停。生成台词时声音会一直占用显卡,屏幕可能卡顿或闪烁。",
+    "Leaves the graphics card alone. A line takes about four times as long.": "不占用显卡。每句台词大约需要四倍的时间。"
+  }
+}
