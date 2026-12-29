@@ -25,103 +25,155 @@ use super::{
 /// Where the windscreen meets the bonnet.
 const COWL: f64 = -1.18;
 
-/// The beltline along the car (over the front wheels, the wing's top).
+/// The sedan's beltline along the car (over the front wheels, the wing's
+/// top), which the sedan's panels and windows follow.
 fn belt(z: f64) -> f64 {
-    curve(
-        &[
-            (-1.84, 0.775),
-            (-1.60, 0.845),
-            (-1.41, 0.885),
-            (-1.0, 0.915),
-            (-0.84, 0.92),
-            (0.0, 0.935),
-            (0.5, 0.962),
-            (1.0, 1.012),
-            (1.4, 1.048),
-            (1.8, 1.075),
-            (2.2, 1.085),
-        ],
-        z,
-    )
+    SEDAN.belt(z)
 }
 
-/// The height of the middle of the top (bonnet, windscreen, roof, rear
-/// glass, boot lid) along the car.
-fn top(z: f64) -> f64 {
-    curve(
-        &[
-            (-1.84, 0.89),
-            (-1.60, 0.945),
-            (-1.40, 0.978),
-            (-1.26, 0.995),
-            (COWL, 1.005),
-            (-1.0, 1.05),
-            (-0.80, 1.13),
-            (-0.62, 1.215),
-            (-0.44, 1.31),
-            (-0.26, 1.39),
-            (-0.05, 1.435),
-            (0.20, 1.446),
-            (0.50, 1.44),
-            (0.80, 1.42),
-            (1.05, 1.385),
-            (1.30, 1.335),
-            (1.55, 1.27),
-            (1.80, 1.19),
-            (2.0, 1.12),
-            (2.1, 1.105),
-        ],
-        z,
-    )
+/// What sets one body on this platform apart from another: its top's
+/// line (bonnet, windscreen, roof, rear glass and boot lid or hatch), the
+/// greenhouse's, and the tail. The nose, sides, wheels and doors are
+/// shared.
+pub struct Shape {
+    /// The beltline along the car, (Z, height).
+    belt: &'static [(f64, f64)],
+    /// The height of the middle of the top along the car, (Z, height).
+    top: &'static [(f64, f64)],
+    /// The top of the side glass at the side (the A-pillar, the roof
+    /// rail, the last pillar), from the windscreen's foot back to where
+    /// it meets the belt.
+    glass_top: &'static [(f64, f64)],
+    /// How far out the greenhouse's foot is along the car.
+    glass_foot: &'static [(f64, f64)],
+    /// Where the side ends before the tail, the tail's middle, and the
+    /// side's stations from the rear door's back edge to its end.
+    rear_end: f64,
+    tail: f64,
+    rear_stations: &'static [f64],
+    /// Round the tail, rows 3 to 10 (see `REAR_FACE`), how far the
+    /// underside rises under it, how square its plan's corners are, and
+    /// how its lid's columns round over (see `face_column`).
+    rear_face: [DVec2; 8],
+    rear_kick: f64,
+    rear_squareness: f64,
+    rear_round: f64,
+    rear_lip: [f64; 3],
+    /// Where along the side, behind the glass, the belt's edge starts to
+    /// rise to the deck's, and how far it has risen by the tail's corner.
+    deck_rise: (f64, f64),
+    /// A side station (one of `rear_stations`) where the roof ends in a
+    /// crisp edge over the back glass, as a hatchback's spoiler does.
+    roof_edge: Option<f64>,
 }
 
-/// The top of the side glass at the side (the A-pillar, the roof rail,
-/// the C-pillar), never below the beltline.
-fn glass_top(z: f64) -> f64 {
-    if !(-1.01..=1.95).contains(&z) {
-        return belt(z);
+/// The four-door sedan.
+pub const SEDAN: Shape = Shape {
+    belt: &[
+        (-1.84, 0.775),
+        (-1.60, 0.845),
+        (-1.41, 0.885),
+        (-1.0, 0.915),
+        (-0.84, 0.92),
+        (0.0, 0.928),
+        (0.5, 0.945),
+        (1.0, 0.975),
+        (1.4, 1.0),
+        (1.8, 1.03),
+        (2.2, 1.045),
+    ],
+    top: &[
+        (-1.84, 0.89),
+        (-1.60, 0.945),
+        (-1.40, 0.978),
+        (-1.26, 0.995),
+        (COWL, 1.005),
+        (-1.0, 1.05),
+        (-0.80, 1.13),
+        (-0.62, 1.215),
+        (-0.44, 1.31),
+        (-0.26, 1.39),
+        (-0.05, 1.435),
+        (0.20, 1.446),
+        (0.50, 1.44),
+        (0.80, 1.42),
+        (1.05, 1.385),
+        (1.30, 1.335),
+        (1.55, 1.27),
+        (1.80, 1.19),
+        (2.0, 1.12),
+        (2.1, 1.105),
+    ],
+    glass_top: &[
+        (-1.01, 0.93),
+        (-0.76, 1.085),
+        (-0.52, 1.215),
+        (-0.30, 1.318),
+        (-0.08, 1.372),
+        (0.20, 1.398),
+        (0.60, 1.396),
+        (0.95, 1.362),
+        (1.15, 1.327),
+        (1.35, 1.282),
+        (1.55, 1.225),
+        (1.75, 1.16),
+        (1.95, 1.09),
+    ],
+    glass_foot: &[
+        (COWL, 0.73),
+        (-0.95, 0.79),
+        (-0.30, 0.802),
+        (0.60, 0.80),
+        (1.30, 0.785),
+        (1.68, 0.75),
+        (1.95, 0.70),
+    ],
+    rear_end: REAR_END,
+    tail: TAIL,
+    rear_stations: &[0.95, 1.15, 1.41, 1.60, 1.78, 1.92],
+    rear_face: REAR_FACE,
+    rear_kick: REAR_KICK,
+    rear_squareness: REAR_SQUARENESS,
+    rear_round: 2.0,
+    rear_lip: [0.004, 0.008, 0.012],
+    deck_rise: (1.75, 0.05),
+    roof_edge: None,
+};
+
+impl Shape {
+    /// The beltline's height at `z`.
+    fn belt(&self, z: f64) -> f64 {
+        curve(self.belt, z)
     }
-    let y = curve(
-        &[
-            (-1.01, 0.93),
-            (-0.76, 1.085),
-            (-0.52, 1.215),
-            (-0.30, 1.315),
-            (-0.08, 1.365),
-            (0.20, 1.385),
-            (0.60, 1.382),
-            (0.95, 1.355),
-            (1.15, 1.32),
-            (1.35, 1.265),
-            (1.55, 1.2),
-            (1.75, 1.13),
-            (1.95, 1.06),
-        ],
-        z,
-    );
-    y.max(belt(z))
-}
 
-/// How far out the greenhouse's foot is.
-fn glass_foot(z: f64) -> f64 {
-    curve(
-        &[
-            (COWL, 0.73),
-            (-0.95, 0.79),
-            (-0.30, 0.802),
-            (0.60, 0.80),
-            (1.30, 0.785),
-            (1.68, 0.75),
-            (1.95, 0.70),
-        ],
-        z,
-    )
+    /// The height of the middle of the top at `z`.
+    fn top(&self, z: f64) -> f64 {
+        curve(self.top, z)
+    }
+
+    /// The top of the side glass at `z`, never below the beltline (and the
+    /// belt itself outside the greenhouse).
+    fn glass_top(&self, z: f64) -> f64 {
+        let (first, last) = (
+            self.glass_top[0].0,
+            self.glass_top[self.glass_top.len() - 1].0,
+        );
+        if !(first..=last).contains(&z) {
+            return self.belt(z);
+        }
+        curve(self.glass_top, z).max(self.belt(z))
+    }
+
+    /// How far out the greenhouse's foot is at `z`.
+    fn glass_foot(&self, z: f64) -> f64 {
+        curve(self.glass_foot, z)
+    }
 }
 
 pub const ROWS: usize = 17;
 /// The sharpness across each row.
 const ROW_CREASES: [f64; ROWS] = [
-    0.0, 0.0, 0.0, 3.0, 0.0, 3.0, 0.0, 2.5, 0.0, 2.5, 3.0, 0.0, 0.0, 2.5, 0.0, 0.0, 0.0,
+    0.0, 0.0, 0.0, 3.0, 0.0, 3.5, 0.0, 5.0, 0.0, 2.5, 3.0, 0.0, 0.0, 2.5, 0.0, 0.0, 0.0,
 ];
 /// Where the side starts behind the nose and ends before the tail.
 const FRONT_END: f64 = -1.81;
@@ -198,14 +250,16 @@ fn nose_lean(a: f64, k: usize) -> f64 {
         })
 }
 
-fn stations() -> Vec<Station> {
+fn stations(shape: &Shape) -> Vec<Station> {
     let mut out: Vec<Station> = NOSE_STATIONS.map(|s| Station::Front(s.0)).to_vec();
     out.extend(
         [
             FRONT_END, -1.70, -1.58, -1.41, -1.20, -0.98, -0.75, -0.50, -0.24, 0.0, 0.30, 0.60,
-            0.95, 1.15, 1.41, 1.60, 1.78, 1.92, REAR_END,
         ]
-        .map(Station::Side),
+        .iter()
+        .chain(shape.rear_stations)
+        .chain([shape.rear_end].iter())
+        .map(|&z| Station::Side(z)),
     );
     out.extend(CORNER.iter().rev().map(|&a| Station::Rear(a)));
     out
@@ -249,35 +303,52 @@ const LIP_DEPTH: f64 = 0.035;
 
 /// The shoulder's crease along the side: one straight line rising from
 /// behind the headlamp to the tail lamp, clear over both arches' lips.
-fn shoulder(z: f64) -> f64 {
+fn shoulder(shape: &Shape, z: f64) -> f64 {
     let (front, back) = (SHOULDER.0, SHOULDER.1);
     let line = front.y + (back.y - front.y) * (z - front.x) / (back.x - front.x);
     // Never up to the belt, or the wing's corners stand up over the nose.
-    line.min(belt(z) - 0.04)
+    line.min(shape.belt(z) - 0.04)
+}
+
+/// The lower fold's height along the side: low behind the front wheel,
+/// rising to the rear arch.
+fn lower_fold(z: f64) -> f64 {
+    0.42 + 0.17 * smoothstep(-0.9, 1.1, z)
 }
 
 /// The shoulder line's ends, (Z, height).
 const SHOULDER: (DVec2, DVec2) = (DVec2::new(-1.75, 0.80), DVec2::new(1.85, 0.90));
 
 /// The side's column of control points at `z`.
-fn side_column(z: f64) -> [DVec3; ROWS] {
+fn side_column(shape: &Shape, z: f64) -> [DVec3; ROWS] {
     let w = side_half_width(z);
-    let b = belt(z);
-    // The lower side swells out a little round each wheel.
-    let flare = [FRONT_AXLE, REAR_AXLE].iter().fold(0.0f64, |f, axle| {
-        f.max(0.016 * (1.0 - smoothstep(ARCH * 0.6, ARCH + 0.4, (z - axle).abs())))
-    });
-    let crease = shoulder(z);
-    let foot = glass_foot(z);
-    let gtop = glass_top(z);
+    let b = shape.belt(z);
+    // The lower side swells out a little round each wheel
+    // (half as much at the back, or the rear quarter looks swollen).
+    let flare = [(FRONT_AXLE, 0.016), (REAR_AXLE, 0.008)]
+        .iter()
+        .fold(0.0f64, |f, (axle, out)| {
+            f.max(out * (1.0 - smoothstep(ARCH * 0.6, ARCH + 0.4, (z - axle).abs())))
+        });
+    let crease = shoulder(shape, z);
+    let fold = lower_fold(z);
+    let foot = shape.glass_foot(z);
+    let gtop = shape.glass_top(z);
     let rise = gtop - b;
     let open = (rise / 0.06).clamp(0.0, 1.0);
     let rail = foot - 0.16 * (rise / 0.42).clamp(0.0, 1.2);
     let side = |d: f64, y: f64| DVec3::new(w + d, y, z);
     let abs = |x: f64, y: f64| DVec3::new(x, y, z);
-    let rim = abs(foot, b + 0.015);
+    // Behind the side glass the belt's edge rises to the deck's, so the
+    // pillar's foot runs on back into the boot lid's edge at the corner
+    // with no dip between them.
+    let (lift_from, lift) = shape.deck_rise;
+    let rim = abs(
+        foot,
+        b + 0.015 + lift * smoothstep(lift_from, shape.rear_end, z),
+    );
     let glass = |x: f64, y: f64| rim + (abs(x, y) - rim) * open;
-    let hub = abs(0.0, top(z));
+    let hub = abs(0.0, shape.top(z));
     let roof_edge = glass(rail - 0.045, gtop + 0.002);
     let crown = |t: f64| {
         let flat = roof_edge + (hub - roof_edge) * t;
@@ -291,20 +362,26 @@ fn side_column(z: f64) -> [DVec3; ROWS] {
         abs(0.0, FLOOR),
         abs(w * 0.5, FLOOR),
         side(-0.12, FLOOR + 0.005),
-        side(-0.11, SILL),
-        side(-0.055 + flare * 0.6, 0.30),
-        // The lower door crease, rising a little toward the back.
-        side(
-            -0.03 + flare,
-            0.40 + 0.05 * ((z + 1.8) / 3.8).clamp(0.0, 1.0),
-        ),
-        side(-0.012 + flare * 0.5, 0.60),
-        side(0.018, crease),
+        side(-0.12, SILL),
+        // Under the lower fold the door tucks in to the sill.
+        side(-0.078 + flare * 0.6, SILL + 0.45 * (fold - SILL)),
+        // The lower fold, rising from behind the front wheel to the rear
+        // arch.
+        side(-0.022 + flare, fold),
+        // A shallow hollow between the fold and the shoulder's crease
+        // through the door handles, so each catches its own light.
+        side(-0.008 + flare * 0.5, fold + 0.42 * (crease - fold)),
+        side(0.03, crease),
         {
             // Toward the tail lamp's tip this row closes up under the
-            // belt's, squeezing the lamp's band to a point.
-            let squeeze = tail_lamp_squeeze(z);
-            let y = crease + (b - crease) * (0.45 + 0.51 * squeeze);
+            // belt's, squeezing the lamp's band to a point; toward the
+            // tail it drops near the crease, so the lamp is as tall
+            // round the corner as across the back, one lamp from the
+            // lid to its tip.
+            let squeeze = tail_lamp_squeeze(z, shape.rear_end);
+            let tip = shape.rear_end - TAIL_LAMP_SIDE;
+            let base = 0.45 - 0.33 * smoothstep(tip - 0.1, shape.rear_end, z);
+            let y = crease + (b - crease) * (base + (0.96 - base) * squeeze);
             side(-0.03 - 0.018 * squeeze, y)
         },
         {
@@ -331,6 +408,7 @@ fn side_column(z: f64) -> [DVec3; ROWS] {
 /// the face's top edge as `1 - (1 - t)^round` (2 rounds it over at once;
 /// nearer 1 keeps falling to the edge in one slope).
 fn face_column(
+    shape: &Shape,
     place: &dyn Fn(usize) -> (DVec3, DVec3),
     face: &[DVec2; 8],
     hub_z: f64,
@@ -346,7 +424,7 @@ fn face_column(
     let below = DVec3::new(0.0, FLOOR + kick * 0.4, hub_z);
     let edge = p(3, DVec2::new(-0.16, FLOOR + kick));
     let rim = p(10, face[7]);
-    let hub = DVec3::new(0.0, top(hub_z), hub_z);
+    let hub = DVec3::new(0.0, shape.top(hub_z), hub_z);
     let crown = |t: f64| {
         let flat = rim + (hub - rim) * t;
         DVec3::new(
@@ -382,11 +460,11 @@ const LID_FALL: f64 = 0.3;
 /// the side at `hub_z` (where the nose's or tail's columns meet): the
 /// side's crown (its middle's height, falling as the square of the way
 /// out to the edge), carried on forward or back with the middle's slope.
-fn lid_height(x: f64, z: f64, hub_z: f64) -> f64 {
-    let side = side_column(hub_z);
+fn lid_height(shape: &Shape, x: f64, z: f64, hub_z: f64) -> f64 {
+    let side = side_column(shape, hub_z);
     let (edge, middle) = (side[10], side[16]);
     let inward = if hub_z < 0.0 { 0.1 } else { -0.1 };
-    let slope = (top(hub_z + inward) - top(hub_z)) / inward;
+    let slope = (shape.top(hub_z + inward) - shape.top(hub_z)) / inward;
     let centre = middle.y + slope * (z - hub_z);
     let out = (x / edge.x).clamp(0.0, 1.0);
     centre - (centre - edge.y) * out * out
@@ -419,12 +497,12 @@ const REAR_FACE: [DVec2; 8] = [
     DVec2::new(0.0, 0.55),
     DVec2::new(-0.012, 0.60),
     DVec2::new(-0.055, 0.65),
-    DVec2::new(-0.085, 0.85),
+    DVec2::new(-0.085, 0.87),
     DVec2::new(-0.13, 1.03),
     DVec2::new(-0.17, 1.108),
 ];
 
-fn column(st: Station) -> [DVec3; ROWS] {
+fn column(shape: &Shape, st: Station) -> [DVec3; ROWS] {
     let blend = |face: [DVec3; ROWS], side: [DVec3; ROWS], a: f64| {
         let w = smoothstep(0.7, 1.0, a);
         let mut out = face;
@@ -434,16 +512,21 @@ fn column(st: Station) -> [DVec3; ROWS] {
         out
     };
     match st {
-        Station::Side(z) => side_column(z),
+        Station::Side(z) => side_column(shape, z),
         Station::Front(a) => {
             let place = |k: usize| {
                 let (at, out) = corner(nose_lean(a, k), FRONT_END, NOSE, FRONT_SQUARENESS);
                 // The bumper's crease stands a little proud, so the
                 // faces either side meet at an angle along it.
+                // It tapers out under the headlamp's corner: ending at
+                // full height there, the crease's end was a point that
+                // caught the sun from every side, a glare spot by the lamp.
                 let ridge = if a == BUMPER_CREASE {
                     match k {
-                        5..=8 => 0.025,
-                        4 | 9 => 0.01,
+                        5..=7 => 0.025,
+                        8 => 0.014,
+                        4 => 0.01,
+                        9 => 0.004,
                         _ => 0.0,
                     }
                 } else {
@@ -455,6 +538,7 @@ fn column(st: Station) -> [DVec3; ROWS] {
                 )
             };
             let face = face_column(
+                shape,
                 &place,
                 &FRONT_FACE,
                 FRONT_END,
@@ -462,19 +546,20 @@ fn column(st: Station) -> [DVec3; ROWS] {
                 1.35,
                 [0.02, 0.05, 0.09],
             );
-            blend(face, side_column(FRONT_END), a)
+            blend(face, side_column(shape, FRONT_END), a)
         }
         Station::Rear(a) => {
-            let place = |_: usize| corner(a, REAR_END, TAIL, REAR_SQUARENESS);
+            let place = |_: usize| corner(a, shape.rear_end, shape.tail, shape.rear_squareness);
             let face = face_column(
+                shape,
                 &place,
-                &REAR_FACE,
-                REAR_END,
-                REAR_KICK,
-                2.0,
-                [0.004, 0.008, 0.012],
+                &shape.rear_face,
+                shape.rear_end,
+                shape.rear_kick,
+                shape.rear_round,
+                shape.rear_lip,
             );
-            blend(face, side_column(REAR_END), a)
+            blend(face, side_column(shape, shape.rear_end), a)
         }
     }
 }
@@ -482,12 +567,19 @@ fn column(st: Station) -> [DVec3; ROWS] {
 /// The bumper crease's station's index.
 const BUMPER_CREASE_STATION: usize = 4;
 
-/// The sedan's cage.
-pub fn cage() -> Cage {
-    let stations = stations();
+/// The body's cage.
+pub fn cage(shape: &Shape) -> Cage {
+    let stations = stations(shape);
+    // The roof's edge over the back glass, creased from the side glass's
+    // top over to the middle.
+    let roof_edge = shape.roof_edge.and_then(|edge| {
+        stations
+            .iter()
+            .position(|st| matches!(st, Station::Side(z) if (z - edge).abs() < 1e-9))
+    });
     let mut points = Vec::with_capacity(stations.len() * ROWS);
     for st in &stations {
-        points.extend(column(*st));
+        points.extend(column(shape, *st));
     }
     Cage {
         stations: stations.len(),
@@ -495,9 +587,16 @@ pub fn cage() -> Cage {
         points,
         row_creases: ROW_CREASES.to_vec(),
         station_creases: (0..stations.len())
-            .map(|i| if i == BUMPER_CREASE_STATION { 3.0 } else { 0.0 })
+            .map(|i| match i {
+                BUMPER_CREASE_STATION => 3.0,
+                i if Some(i) == roof_edge => 2.5,
+                _ => 0.0,
+            })
             .collect(),
-        station_crease_rows: vec![(BUMPER_CREASE_STATION, 4.5, 9.0)],
+        station_crease_rows: [(BUMPER_CREASE_STATION, 4.5, 8.4)]
+            .into_iter()
+            .chain(roof_edge.map(|i| (i, 12.75, 16.0)))
+            .collect(),
     }
 }
 
@@ -524,8 +623,8 @@ fn arch_top(z: f64) -> Option<f64> {
 /// each arch the panel's points below the shoulder close up to the lip,
 /// keeping the side's own profile at their new height, with a slight
 /// flare just above the lip. Cells under the lip are open.
-pub fn surface(levels: u32) -> (Surface, Vec<bool>) {
-    let mut surface = cage().subdivide(levels);
+pub fn surface(shape: &Shape, levels: u32) -> (Surface, Vec<bool>) {
+    let mut surface = cage(shape).subdivide(levels);
     let shoulder = 7 << levels;
     let sill = 3 << levels;
     let rows = surface.rows;
@@ -533,7 +632,7 @@ pub fn surface(levels: u32) -> (Surface, Vec<bool>) {
     // Only the side's columns are cut: round the nose and tail the
     // columns turn across the car, and the arch's round corner reaching
     // onto them tore the bumper's lower corner.
-    let control = stations();
+    let control = stations(shape);
     let side = |i: usize| matches!(control[i], Station::Side(_));
     let first = (control.iter().position(|_| true).unwrap_or(0)..control.len())
         .find(|&i| side(i))
@@ -565,7 +664,7 @@ pub fn surface(levels: u32) -> (Surface, Vec<bool>) {
             }
         }
     }
-    smooth_bonnet(&mut surface, levels);
+    smooth_bonnet(shape, &mut surface, levels);
     (surface, open)
 }
 
@@ -574,7 +673,7 @@ pub fn surface(levels: u32) -> (Surface, Vec<bool>) {
 /// nose's columns fan in over the bonnet to one point, and however their
 /// control points are set, a fan subdivided ripples in its reflections;
 /// a height for each place, not each column, doesn't.
-fn smooth_bonnet(surface: &mut Surface, levels: u32) {
+fn smooth_bonnet(shape: &Shape, surface: &mut Surface, levels: u32) {
     let rows = surface.rows;
     let edge_row = 10 << levels;
     let first_lid_row = (13 << levels) + 1;
@@ -602,10 +701,10 @@ fn smooth_bonnet(surface: &mut Surface, levels: u32) {
             let d = (p.z - edge_z).max(0.0);
             let fall = 1.0 - (1.0 - (d / LID_FALL).min(1.0)).powi(2);
             let at = p.z.max(FRONT_END);
-            let lid = edge_y + (lid_height(p.x.abs(), p.z, at) - edge_y) * fall;
+            let lid = edge_y + (lid_height(shape, p.x.abs(), p.z, at) - edge_y) * fall;
             // Left as it is toward the cowl and out toward the wings,
             // where the side's columns already lie on this surface.
-            let wing = side_column(at)[10].x;
+            let wing = side_column(shape, at)[10].x;
             let keep =
                 smoothstep(COWL - 0.15, COWL, p.z).max(smoothstep(0.9, 1.0, p.x.abs() / wing));
             // The bonnet's raised middle between two soft creases, from
@@ -678,8 +777,8 @@ fn lips(surface: &Surface, open: &[bool]) -> Mesh {
 
 /// The bare body in plain paint, both halves, with liners in the arches:
 /// the shape alone.
-pub fn bare_body() -> Mesh {
-    let (surface, open) = surface(4);
+pub fn bare_body(shape: &Shape) -> Mesh {
+    let (surface, open) = surface(shape, 4);
     let grid = Grid {
         stations: surface.stations,
         rows: surface.rows,
@@ -691,14 +790,14 @@ pub fn bare_body() -> Mesh {
         (!shut).then_some(Region::plain(Look::Paint, 1))
     });
     mesh.extend(lips(&surface, &open));
-    mesh.extend(wells());
+    mesh.extend(wells(shape));
     mesh.mirrored_too()
 }
 
 /// Dark liners up inside the arches: a tub round each wheel just above
 /// the lip's edge, coming down to the floor at its ends, walled in on the
 /// inside.
-fn wells() -> Mesh {
+fn wells(shape: &Shape) -> Mesh {
     let mut body = axcenity_mesh_edit::profile::Body::default();
     let inner = WELL_INSIDE;
     // The liner's outer edge stays inside the side, which leans in and
@@ -718,7 +817,7 @@ fn wells() -> Mesh {
         // Never past the side's ends: the arch's round corner reaches
         // beyond them, and the liner hung under the bumper's corner there.
         let n = 48;
-        let on_side = |z: f64| z.clamp(FRONT_END + 0.01, REAR_END - 0.01);
+        let on_side = |z: f64| z.clamp(FRONT_END + 0.01, shape.rear_end - 0.01);
         let mut path = vec![DVec2::new(on_side(axle - reach), FLOOR)];
         path.extend((0..=n).map(|k| {
             let dz = -reach + 2.0 * reach * k as f64 / n as f64;
@@ -793,7 +892,7 @@ struct Built {
 fn built() -> &'static Built {
     static BUILT: OnceLock<Built> = OnceLock::new();
     BUILT.get_or_init(|| {
-        let (surface, open) = surface(LEVELS);
+        let (surface, open) = surface(&SEDAN, LEVELS);
         let zones = zones(&surface);
         let grid = Grid {
             stations: surface.stations,
@@ -821,7 +920,7 @@ const TAIL_LAMP_FOOT: f64 = 8.0;
 /// Where the headlamp starts round the nose, and the grille's foot and
 /// top, as rows.
 const HEADLAMP_INNER: f64 = GRILLE_HALF + 0.005;
-pub(in super::super) const GRILLE_FOOT: f64 = 7.0;
+pub(in super::super) const GRILLE_FOOT: f64 = 7.5;
 pub(in super::super) const GRILLE_TOP: f64 = 10.0;
 const TAIL_LAMP_TOP: f64 = 8.875;
 /// Where round the nose the fog lamps' pockets are: from the lower
@@ -838,9 +937,9 @@ const LID_LAMP: f64 = 0.27;
 /// from 0 (its full height, at the corner) to 1 (a point, at its tip):
 /// the band stays between two rows, so its edges stay smooth, and the
 /// rows themselves close up.
-fn tail_lamp_squeeze(z: f64) -> f64 {
-    let tip = REAR_END - TAIL_LAMP_SIDE;
-    smoothstep(tip - 0.16, tip, z) * (1.0 - smoothstep(tip, REAR_END + 0.02, z))
+fn tail_lamp_squeeze(z: f64, rear_end: f64) -> f64 {
+    let tip = rear_end - TAIL_LAMP_SIDE;
+    smoothstep(tip - 0.16, tip, z) * (1.0 - smoothstep(tip, rear_end + 0.02, z))
 }
 
 /// How far the headlamp's foot closes up on its top along the side:
@@ -854,11 +953,19 @@ fn headlamp_squeeze(z: f64) -> f64 {
 /// Where along the wing the headlamp ends in its point.
 const HEADLAMP_TIP: f64 = -1.58;
 
-/// The top of the rear bumper, as a row: the shoulder's crease all round,
-/// which runs across the back under the boot lid's plate and, from over
-/// the back of the rear arch, nearly level along the side to under the
-/// tail lamp.
-const REAR_BUMPER_TOP: f64 = 7.0;
+/// The boot lid's foot across the back, as a row, under its plate. The
+/// lid's sides rise from it to the tail lamps and on to the deck's edge
+/// (`LID_EDGE`), which they follow forward to the back glass. There is
+/// no joint along the side: the bumper is one with the quarter there,
+/// as in the photographs, where its joint is out of sight.
+const LID_FOOT: f64 = 6.0;
+/// The row along the deck's top just in from its edge (where the rows
+/// under it close up), where the lid's sides meet the quarters: the C-pillar runs on down into the quarter's top above the
+/// tail lamp, one surface, with the lid's edge behind it.
+const LID_EDGE: f64 = 13.5;
+/// The plate's recess, as rows up the lid and how far round the tail.
+const PLATE_RECESS: (f64, f64) = (7.0, 7.9375);
+const PLATE_RECESS_HALF: f64 = 0.15;
 
 /// The row in the middle of a cell.
 fn cell_v(j: usize) -> f64 {
@@ -868,7 +975,7 @@ fn cell_v(j: usize) -> f64 {
 /// Each subdivided station's place on the plan: round the nose or tail by
 /// the corner's fraction, along the side by its Z.
 fn zones(surface: &Surface) -> Vec<Zone> {
-    let control = stations();
+    let control = stations(&SEDAN);
     let scale = f64::from(1u32 << LEVELS);
     let shoulder = 7 << LEVELS;
     (0..surface.stations)
@@ -977,15 +1084,17 @@ fn region(built: &Built, i: usize, j: usize) -> Option<Region> {
         },
         Zone::Rear(a) => match v {
             v if v < 4.0 => lip,
-            v if v < REAR_BUMPER_TOP => paint(REAR_BUMPER),
+            v if v < LID_FOOT => paint(QUARTER),
             // The plate's recess, a little wider than its holder, its
             // walls in shadow.
-            v if (7.125..7.875).contains(&v) && a < 0.24 => {
+            v if (PLATE_RECESS.0..PLATE_RECESS.1).contains(&v) && a < PLATE_RECESS_HALF => {
                 Region::recessed(Look::Paint, PLATE, 0.022, Look::BlackPlastic)
             }
-            // A clear lower band in the corner's lamp (the reversing lamp).
+            // A clear lower band in the corner's lamp (the reversing
+            // lamp), short of the corner, so the red runs on unbroken
+            // round it.
             v if (TAIL_LAMP_FOOT..TAIL_LAMP_CLEAR).contains(&v)
-                && (LID_SIDE..0.97).contains(&a) =>
+                && (LID_SIDE..0.75).contains(&a) =>
             {
                 Region {
                     look: Look::HeadLens,
@@ -997,7 +1106,7 @@ fn region(built: &Built, i: usize, j: usize) -> Option<Region> {
                 panel: TAIL_LAMP_LID,
                 ..tail_lamp
             },
-            v if v >= TAIL_LAMP_TOP || a < LID_SIDE => paint(TRUNK),
+            v if v >= LID_EDGE || a < LID_SIDE => paint(TRUNK),
             _ => paint(QUARTER),
         },
         Zone::Side(z) => side_region(z, v, arch_top(z).is_some()),
@@ -1035,7 +1144,7 @@ fn side_region(z: f64, v: f64, arched: bool) -> Region {
         QUARTER
     };
     // The side glass, its frames and the pillars between.
-    let rise = glass_top(z) - belt(z);
+    let rise = SEDAN.glass_top(z) - belt(z);
     let glass_z = z > MIRROR_SAIL && z < GLASS_BACK && rise > 0.05;
     let pillar = (z > B_PILLAR.0 && z < B_PILLAR.1) || (z > DOOR_FRAME.0 && z < DOOR_FRAME.1);
     let near_edge = [
@@ -1047,20 +1156,24 @@ fn side_region(z: f64, v: f64, arched: bool) -> Region {
     ]
     .iter()
     .any(|e| (z - e).abs() < 0.014)
-        || glass_top(z) - belt(z) < 0.09;
+        || SEDAN.glass_top(z) - belt(z) < 0.09;
     match v {
         // The rocker turns under the sill, so its gap is out of sight.
         _ if v < 2.5 => Region::plain(Look::Underbody, UNDER),
-        // Round the tail's corner the bumper runs up to the crease (no
-        // level joint along the wing back from the arch).
-        v if z > REAR_END - 0.06 && v < REAR_BUMPER_TOP => paint(REAR_BUMPER),
-        v if v < 7.0 && arched => paint(if z < 0.0 { FENDER } else { QUARTER }),
+        // Round the arches the wing's panel reaches up to the crease, but
+        // not into a door: there the door's edge goes straight down to
+        // the sill, with no step along the crease.
+        v if v < 7.0 && arched && !(DOOR_FRONT..DOOR_BACK).contains(&z) => {
+            paint(if z < 0.0 { FENDER } else { QUARTER })
+        }
         v if z < HEADLAMP_TIP && (HEADLAMP_FOOT..HEADLAMP_TOP).contains(&v) => headlamp,
         v if z > REAR_END - TAIL_LAMP_SIDE && (TAIL_LAMP_FOOT..TAIL_LAMP_TOP).contains(&v) => {
             tail_lamp
         }
         v if z < FRONT_BUMPER_END && v < 9.0 => paint(FRONT_BUMPER),
-        v if v < 3.6 => paint(ROCKER),
+        // The sill's panel runs between the arches; behind the rear one
+        // the quarter reaches down to the sill, one with the bumper.
+        v if v < 3.6 && z < REAR_AXLE => paint(ROCKER),
         v if v < 10.0 => paint(body),
         // Over the front: the bonnet, the cowl, the windscreen.
         _ if z < COWL => paint(HOOD),
@@ -1073,7 +1186,9 @@ fn side_region(z: f64, v: f64, arched: bool) -> Region {
             }
         }
         // The side's window band.
-        v if v < 10.22 && glass_z && !pillar => Region {
+        // The bright strip along the glass's foot runs on unbroken under
+        // the pillars.
+        v if v < 10.22 && glass_z => Region {
             gap: 0.002,
             flange: 0.008,
             ..Region::plain(Look::Chrome, WINDOW_CHROME)
@@ -1086,19 +1201,23 @@ fn side_region(z: f64, v: f64, arched: bool) -> Region {
             ..Region::plain(Look::Chrome, WINDOW_CHROME)
         },
         v if v < 13.0 && glass_z && (near_edge || v > 12.6) => black(TRIM),
+        // The quarter glass behind the rear door is dark, as one with the
+        // black pillar: seen through, the sun on the back seat lit it up.
+        v if v < 13.0 && glass_z && z > DOOR_FRAME.1 => {
+            Region::glass(Look::GlossBlack, GLASS_QUARTER, 0.006)
+        }
         v if v < 13.0 && glass_z => Region::glass(
             Look::SideGlass,
             if z < B_PILLAR.0 {
                 GLASS_SIDE_FRONT
-            } else if z < DOOR_FRAME.0 {
-                GLASS_SIDE_REAR
             } else {
-                GLASS_QUARTER
+                GLASS_SIDE_REAR
             },
             0.006,
         ),
-        v if v < 13.0 && z > DECK => paint(TRUNK),
-        v if v < 13.0 => paint(QUARTER),
+        // Behind the back glass the quarter reaches up to the deck's
+        // edge, the lid's edge along it.
+        v if v < 13.0 || (z > DECK && v < LID_EDGE) => paint(QUARTER),
         // The roof, with the windscreen ahead and the back glass behind,
         // each with a black band printed round its edge.
         _ if z < ROOF_FRONT => {
@@ -1109,6 +1228,9 @@ fn side_region(z: f64, v: f64, arched: bool) -> Region {
             }
         }
         _ if z < ROOF_BACK => paint(ROOF),
+        // The back glass's foot and the strip under it stay on the deck's
+        // top: over its edge the quarter runs on.
+        v if z > DECK - 0.12 && z < DECK && v < LID_EDGE => paint(QUARTER),
         _ if z < DECK - 0.04 => {
             if v < 13.3 || !(ROOF_BACK + 0.035..=DECK - 0.08).contains(&z) {
                 Region::glass(Look::GlossBlack, GLASS_REAR, 0.004)
@@ -1155,7 +1277,7 @@ pub fn body() -> Mesh {
     let mut mesh = skin(grid, |i, j| region(built, i, j));
     mesh.extend(skin(grid, |i, j| lamp_back(built, i, j)));
     mesh.extend(lips(&built.surface, &built.open));
-    mesh.extend(wells());
+    mesh.extend(wells(&SEDAN));
     mesh = mesh.mirrored_too();
     // What it collides as: the lower body and the greenhouse.
     let lower: Vec<[f32; 3]> = [-HALF_WIDTH, HALF_WIDTH]
@@ -1212,6 +1334,12 @@ pub fn lining() -> Mesh {
             .iter()
             .any(|axle| (z - axle).abs() < ARCH + (ARCH_MIDDLE - SILL) + 0.08);
         if near_arch && v < 8.0 {
+            return None;
+        }
+        // Under the belt's edge not quite to the deck: there the edge
+        // rises steeply to it, and a lining set in from that slope stood
+        // out of the body.
+        if (8.6..10.5).contains(&v) && z > DECK - 0.07 {
             return None;
         }
         Some(match v {
