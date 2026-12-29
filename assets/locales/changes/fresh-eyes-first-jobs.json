@@ -10,7 +10,8 @@
     "Snow Day": "Schneetag",
     "Snow Night": "Schneenacht",
     "Terrain, nature, lights, sky and effects. Was the World tab.": "Gelände, Natur, Lichter, Himmel und Effekte. War der Tab Welt.",
-    "Time of Day and Weather": "Tageszeit und Wetter"
+    "Time of Day and Weather": "Tageszeit und Wetter",
+    "Properties › Environment presets": "Eigenschaften › Umgebungsvorlagen"
   },
   "es": {
     "Characters to place, what they use and where they spawn, then Animation, the Sequencer, Character Studio and Face Studio. Was the Animate tab.": "Personajes para colocar, lo que usan y dónde aparecen, y luego Animación, el Secuenciador, Character Studio y Face Studio. Era la pestaña Animar.",
@@ -23,7 +24,8 @@
     "Snow Day": "Día de nieve",
     "Snow Night": "Noche de nieve",
     "Terrain, nature, lights, sky and effects. Was the World tab.": "Terreno, naturaleza, luces, cielo y efectos. Era la pestaña Mundo.",
-    "Time of Day and Weather": "Hora del día y clima"
+    "Time of Day and Weather": "Hora del día y clima",
+    "Properties › Environment presets": "Propiedades › Ajustes de entorno"
   },
   "fr": {
     "Characters to place, what they use and where they spawn, then Animation, the Sequencer, Character Studio and Face Studio. Was the Animate tab.": "Personnages à placer, ce qu'ils utilisent et où ils apparaissent, puis Animation, le Séquenceur, Character Studio et Face Studio. C'était l'onglet Animer.",
@@ -36,7 +38,8 @@
     "Snow Day": "Jour de neige",
     "Snow Night": "Nuit de neige",
     "Terrain, nature, lights, sky and effects. Was the World tab.": "Terrain, nature, lumières, ciel et effets. C'était l'onglet Monde.",
-    "Time of Day and Weather": "Heure et météo"
+    "Time of Day and Weather": "Heure et météo",
+    "Properties › Environment presets": "Propriétés › Préréglages d'environnement"
   },
   "it": {
     "Characters to place, what they use and where they spawn, then Animation, the Sequencer, Character Studio and Face Studio. Was the Animate tab.": "Personaggi da posizionare, cosa usano e dove compaiono, poi Animazione, Sequencer, Character Studio e Face Studio. Era la scheda Anima.",
@@ -49,7 +52,8 @@
     "Snow Day": "Giorno di neve",
     "Snow Night": "Notte di neve",
     "Terrain, nature, lights, sky and effects. Was the World tab.": "Terreno, natura, luci, cielo ed effetti. Era la scheda Mondo.",
-    "Time of Day and Weather": "Ora del giorno e meteo"
+    "Time of Day and Weather": "Ora del giorno e meteo",
+    "Properties › Environment presets": "Proprietà › Preimpostazioni ambiente"
   },
   "ja": {
     "Characters to place, what they use and where they spawn, then Animation, the Sequencer, Character Studio and Face Studio. Was the Animate tab.": "配置するキャラクター、その持ち物と出現場所、そしてアニメーション、シーケンサー、Character Studio、Face Studio。以前のアニメートタブです。",
@@ -62,7 +66,8 @@
     "Snow Day": "雪の日",
     "Snow Night": "雪の夜",
     "Terrain, nature, lights, sky and effects. Was the World tab.": "地形、自然、ライト、空、エフェクト。以前のワールドタブです。",
-    "Time of Day and Weather": "時刻と天気"
+    "Time of Day and Weather": "時刻と天気",
+    "Properties › Environment presets": "プロパティ › 環境プリセット"
   },
   "ko": {
     "Characters to place, what they use and where they spawn, then Animation, the Sequencer, Character Studio and Face Studio. Was the Animate tab.": "배치할 캐릭터, 그들이 쓰는 것과 나타나는 곳, 그리고 애니메이션, 시퀀서, Character Studio, Face Studio. 예전 애니메이트 탭입니다.",
@@ -75,7 +80,8 @@
     "Snow Day": "눈 오는 날",
     "Snow Night": "눈 오는 밤",
     "Terrain, nature, lights, sky and effects. Was the World tab.": "지형, 자연, 조명, 하늘, 효과. 예전 월드 탭입니다.",
-    "Time of Day and Weather": "시간과 날씨"
+    "Time of Day and Weather": "시간과 날씨",
+    "Properties › Environment presets": "속성 › 환경 프리셋"
   },
   "pl": {
     "Characters to place, what they use and where they spawn, then Animation, the Sequencer, Character Studio and Face Studio. Was the Animate tab.": "Postacie do umieszczenia, czego używają i gdzie się pojawiają, a potem Animacja, Sekwencer, Character Studio i Face Studio. Dawniej karta Animacja.",
@@ -88,7 +94,8 @@
     "Snow Day": "Śnieżny dzień",
     "Snow Night": "Śnieżna noc",
     "Terrain, nature, lights, sky and effects. Was the World tab.": "Teren, natura, światła, niebo i efekty. Dawniej karta Świat.",
-    "Time of Day and Weather": "Pora dnia i pogoda"
+    "Time of Day and Weather": "Pora dnia i pogoda",
+    "Properties › Environment presets": "Właściwości › Ustawienia otoczenia"
   },
   "pt-BR": {
     "Characters to place, what they use and where they spawn, then Animation, the Sequencer, Character Studio and Face Studio. Was the Animate tab.": "Personagens para colocar, o que usam e onde aparecem, depois Animação, o Sequenciador, Character Studio e Face Studio. Era a aba Animar.",
@@ -101,7 +108,8 @@
     "Snow Day": "Dia de neve",
     "Snow Night": "Noite de neve",
     "Terrain, nature, lights, sky and effects. Was the World tab.": "Terreno, natureza, luzes, céu e efeitos. Era a aba Mundo.",
-    "Time of Day and Weather": "Hora do dia e clima"
+    "Time of Day and Weather": "Hora do dia e clima",
+    "Properties › Environment presets": "Propriedades › Predefinições de ambiente"
   },
   "ru": {
     "Characters to place, what they use and where they spawn, then Animation, the Sequencer, Character Studio and Face Studio. Was the Animate tab.": "Персонажи для размещения, что они используют и где появляются, затем Анимация, Секвенсор, Character Studio и Face Studio. Раньше вкладка «Анимация».",
@@ -114,7 +122,8 @@
     "Snow Day": "Снежный день",
     "Snow Night": "Снежная ночь",
     "Terrain, nature, lights, sky and effects. Was the World tab.": "Ландшафт, природа, свет, небо и эффекты. Раньше вкладка «Мир».",
-    "Time of Day and Weather": "Время суток и погода"
+    "Time of Day and Weather": "Время суток и погода",
+    "Properties › Environment presets": "Свойства › Пресеты окружения"
   },
   "tr": {
     "Characters to place, what they use and where they spawn, then Animation, the Sequencer, Character Studio and Face Studio. Was the Animate tab.": "Yerleştirilecek karakterler, kullandıkları ve doğdukları yer, sonra Animasyon, Sıralayıcı, Character Studio ve Face Studio. Eskiden Canlandır sekmesiydi.",
@@ -127,7 +136,8 @@
     "Snow Day": "Karlı gün",
     "Snow Night": "Karlı gece",
     "Terrain, nature, lights, sky and effects. Was the World tab.": "Arazi, doğa, ışıklar, gökyüzü ve efektler. Eskiden Dünya sekmesiydi.",
-    "Time of Day and Weather": "Günün saati ve hava"
+    "Time of Day and Weather": "Günün saati ve hava",
+    "Properties › Environment presets": "Özellikler › Ortam ön ayarları"
   },
   "zh-Hans": {
     "Characters to place, what they use and where they spawn, then Animation, the Sequencer, Character Studio and Face Studio. Was the Animate tab.": "要放置的角色、他们使用的东西和出生点，然后是动画、序列器、Character Studio 和 Face Studio。原来的“动画”选项卡。",
@@ -140,6 +150,7 @@
     "Snow Day": "雪天",
     "Snow Night": "雪夜",
     "Terrain, nature, lights, sky and effects. Was the World tab.": "地形、自然、灯光、天空和特效。原来的“世界”选项卡。",
-    "Time of Day and Weather": "时间与天气"
+    "Time of Day and Weather": "时间与天气",
+    "Properties › Environment presets": "属性 › 环境预设"
   }
 }
