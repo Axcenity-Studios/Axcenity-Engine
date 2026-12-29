@@ -1145,11 +1145,7 @@ fn make_plan_item(
     // Its paint peels to wood (its metal hinges and latch have no paint
     // to peel, so it changes nothing on them).
     if painted_wood {
-        use axcenity_core::weathering::{UNDER_PAINT, Underlayer};
-        for &id in &results {
-            let wood = Value::String(Underlayer::Wood.name().into());
-            let _ = world.set_attribute(id, UNDER_PAINT, Some(wood));
-        }
+        under_paint_wood(world, &results);
     }
     if ramped {
         for &id in &results {
@@ -1279,6 +1275,16 @@ fn set_variants(world: &mut World, results: &[InstanceId], variants: &[SweptVari
 /// `parent`, colliding if `can_collide`, their swept pieces made into
 /// models of their own: the parts, the models, and what went wrong with
 /// one, if anything.
+/// Marks `parts` as wood painted over (`weathering::UNDER_PAINT`), so
+/// where a Weathering peels their paint, wood shows, not plaster.
+pub(crate) fn under_paint_wood(world: &mut World, parts: &[InstanceId]) {
+    use axcenity_core::weathering::{UNDER_PAINT, Underlayer};
+    for &id in parts {
+        let wood = Value::String(Underlayer::Wood.name().into());
+        let _ = world.set_attribute(id, UNDER_PAINT, Some(wood));
+    }
+}
+
 pub(crate) fn add_built_blocks(
     world: &mut World,
     assets: &Assets,

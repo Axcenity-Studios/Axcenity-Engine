@@ -102,6 +102,26 @@ fn fence_out(path: &PathSettings, props: &PropSettings, side: usize) -> f64 {
     road + props.fence_offset
 }
 
+/// A road's fence in `style`: following the ground, built lighter
+/// than a yard's for its length ([`FenceLook::light`]).
+fn look(style: FenceStyle) -> FenceLook {
+    FenceLook {
+        slope: FenceSlope::Follow,
+        light: true,
+        ..FenceLook::new(style)
+    }
+}
+
+/// Whether the fence `props` stand along a road is wood painted over (a
+/// Ranch fence, the Roads panel's Board: [`FenceLook::painted_wood`]),
+/// so its paint peels to wood.
+pub(crate) fn painted_wood(props: &PropSettings) -> bool {
+    props
+        .fence
+        .style()
+        .is_some_and(|style| look(style).painted_wood())
+}
+
 /// The blocks of the fences `props` stand along `path`'s road (its
 /// `line`, a ring if `ring`), less what `cuts` leaves out, on `ground`
 /// (world X, Z to its height, `None` off the terrain: there, the road's
@@ -122,11 +142,7 @@ pub(crate) fn blocks(
     }
     let closed = ring && cuts.is_empty();
     let (open, length) = opened(line, ring);
-    let look = FenceLook {
-        slope: FenceSlope::Follow,
-        light: true,
-        ..FenceLook::new(style)
-    };
+    let look = look(style);
     let mut out = Vec::new();
     let mut bays = 0;
     for side in 0..2 {
