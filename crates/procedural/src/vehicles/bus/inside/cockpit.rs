@@ -18,6 +18,11 @@ pub(super) const PANEL_LOW: f64 = 2.0;
 pub(super) const PANEL_BACK: f64 = -5.7;
 const PANEL_HALF: f64 = 0.98;
 
+/// The windscreen's black band's top and how far across its flat part
+/// (and so the blinds) reaches.
+const WINDSCREEN_BAND: f64 = 1.4;
+const WINDSCREEN_HALF: f64 = 1.04;
+
 /// The message sign's words.
 const NEXT_STOP: &str = "NEXT STOP: ELM AVE";
 
@@ -114,6 +119,120 @@ fn slab(mesh: &mut Mesh, look: Look, a: DVec3, b: DVec3, half_x: f64, thick: f64
             false,
         )),
     );
+}
+
+/// A rounded box of `look` round `middle` along `axes`, `half` its half
+/// sizes and `round` its edges' radius, in metres.
+fn cushion(mesh: &mut Mesh, look: Look, middle: DVec3, axes: [DVec3; 3], half: DVec3, round: f64) {
+    mesh.add(
+        look,
+        metres(shapes::bevel_box(
+            middle / 0.35,
+            axes,
+            [half.x / 0.35, half.y / 0.35, half.z / 0.35],
+            round / 0.35,
+            false,
+        )),
+    );
+}
+
+/// The driver's seat, `hip` where the driver's hips go (it faces -Z): a
+/// padded cushion and a back leaning 12° with bolsters each side, a
+/// headrest on two posts, on a frame over its pedestal.
+pub(super) fn driver_seat(mesh: &mut Mesh, solids: &mut Vec<Solid>, hip: DVec3) {
+    let flat = [DVec3::X, DVec3::Y, DVec3::Z];
+    let lean = 12f64.to_radians();
+    let (up, back) = (
+        DVec3::new(0.0, lean.cos(), lean.sin()),
+        DVec3::new(0.0, -lean.sin(), lean.cos()),
+    );
+    let tilted = [DVec3::X, up, back];
+    // The frame under the cushion.
+    cushion(
+        mesh,
+        Look::BlackPlastic,
+        hip + DVec3::new(0.0, -0.17, -0.05),
+        flat,
+        DVec3::new(0.21, 0.02, 0.22),
+        0.01,
+    );
+    // The cushion, its front edge rolled, and its side bolsters.
+    cushion(
+        mesh,
+        Look::SeatInsert,
+        hip + DVec3::new(0.0, -0.105, -0.06),
+        flat,
+        DVec3::new(0.2, 0.05, 0.24),
+        0.035,
+    );
+    for side in [-1.0, 1.0] {
+        cushion(
+            mesh,
+            Look::SeatInsert,
+            hip + DVec3::new(side * 0.215, -0.085, -0.04),
+            flat,
+            DVec3::new(0.04, 0.06, 0.22),
+            0.03,
+        );
+    }
+    // The back, from just behind the cushion up past the shoulders.
+    let back_foot = hip + DVec3::new(0.0, -0.06, 0.2);
+    cushion(
+        mesh,
+        Look::SeatInsert,
+        back_foot + up * 0.33,
+        tilted,
+        DVec3::new(0.2, 0.33, 0.055),
+        0.04,
+    );
+    for side in [-1.0, 1.0] {
+        cushion(
+            mesh,
+            Look::SeatInsert,
+            back_foot + up * 0.27 + back * -0.03 + DVec3::X * side * 0.215,
+            tilted,
+            DVec3::new(0.045, 0.25, 0.07),
+            0.035,
+        );
+    }
+    // The back's shell behind it.
+    cushion(
+        mesh,
+        Look::BlackPlastic,
+        back_foot + up * 0.32 + back * 0.065,
+        tilted,
+        DVec3::new(0.24, 0.32, 0.012),
+        0.01,
+    );
+    // The headrest on its two posts.
+    let head = back_foot + up * 0.76 + back * 0.01;
+    cushion(
+        mesh,
+        Look::SeatInsert,
+        head,
+        tilted,
+        DVec3::new(0.13, 0.08, 0.05),
+        0.04,
+    );
+    for side in [-1.0, 1.0] {
+        cushion(
+            mesh,
+            Look::BrushedSteel,
+            back_foot + up * 0.67 + back * 0.01 + DVec3::X * side * 0.07,
+            tilted,
+            DVec3::new(0.007, 0.03, 0.007),
+            0.003,
+        );
+    }
+    solids.push((
+        hip + DVec3::new(-0.26, -0.19, -0.3),
+        hip + DVec3::new(0.26, -0.03, 0.19),
+    ));
+    let top = head + up * 0.08 + back * 0.05;
+    solids.push((
+        hip + DVec3::new(-0.26, -0.06, 0.13),
+        DVec3::new(hip.x + 0.26, top.y, top.z),
+    ));
 }
 
 /// The front end, added to `mesh` with its boxes in `solids`.
@@ -253,6 +372,49 @@ pub(super) fn cockpit(mesh: &mut Mesh, solids: &mut Vec<Solid>) {
             false,
         )),
     );
+    // The windscreen's black band along its foot, inside the glass, and
+    // a roller blind each side under the panel, the driver's half down.
+    let on_glass = |y: f64, off: f64| p(0.0, y, super::front_z(y) + off);
+    slab(
+        mesh,
+        Look::BlackPlastic,
+        on_glass(super::super::BELT, 0.012),
+        on_glass(WINDSCREEN_BAND, 0.012),
+        WINDSCREEN_HALF,
+        0.004,
+        back,
+    );
+    for (x0, x1, foot) in [
+        (-WINDSCREEN_HALF, -0.03, 1.76),
+        (0.03, WINDSCREEN_HALF, 1.86),
+    ] {
+        let middle = (x0 + x1) / 2.0;
+        let shift = DVec3::X * middle;
+        slab(
+            mesh,
+            Look::Blind,
+            on_glass(foot, 0.075) + shift,
+            on_glass(PANEL_LOW, 0.075) + shift,
+            (x1 - x0) / 2.0 - 0.01,
+            0.004,
+            back,
+        );
+        // The cassette it rolls into and the bar along its foot.
+        block(
+            mesh,
+            solids,
+            Look::BlackPlastic,
+            on_glass(PANEL_LOW - 0.05, 0.055) + DVec3::X * x0,
+            on_glass(PANEL_LOW, 0.11) + DVec3::X * x1,
+        );
+        block(
+            mesh,
+            solids,
+            Look::BlackPlastic,
+            on_glass(foot, 0.065) + DVec3::new(x0 + 0.01, -0.015, 0.0),
+            on_glass(foot, 0.09) + DVec3::new(x1 - 0.01, 0.0, 0.0),
+        );
+    }
     // The dash: a body up to the knees, a sloping top under the
     // windscreen with the instruments facing the driver.
     let dash_front = super::front_z(1.0) + LINING;

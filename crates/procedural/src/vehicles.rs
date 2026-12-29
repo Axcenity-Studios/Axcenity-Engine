@@ -92,6 +92,8 @@ pub enum Look {
     SignRed,
     /// A mirror's glass.
     Mirror,
+    /// A roller sun blind's dark mesh, seen through.
+    Blind,
     /// Bright metal trim.
     Chrome,
     /// Tyre rubber.
@@ -129,7 +131,7 @@ pub enum Look {
 }
 
 impl Look {
-    pub const ALL: [Look; 43] = [
+    pub const ALL: [Look; 44] = [
         Look::Paint,
         Look::GlossBlack,
         Look::BlackPlastic,
@@ -156,6 +158,7 @@ impl Look {
         Look::SignAmber,
         Look::SignRed,
         Look::Mirror,
+        Look::Blind,
         Look::Chrome,
         Look::Tyre,
         Look::Alloy,
@@ -204,6 +207,7 @@ impl Look {
             Look::SignAmber => "SignAmber",
             Look::SignRed => "SignRed",
             Look::Mirror => "Mirror",
+            Look::Blind => "Blind",
             Look::Chrome => "Chrome",
             Look::Tyre => "Tyre",
             Look::Alloy => "Alloy",
@@ -284,6 +288,7 @@ impl Look {
             Look::SignAmber => glowing(rgb(1.0, 0.5, 0.06), 3.0, 0.4),
             Look::SignRed => glowing(rgb(0.8, 0.28, 0.3), 1.1, 0.4),
             Look::Mirror => solid(rgb(0.92, 0.93, 0.94), 1.0, 0.03),
+            Look::Blind => see_through(rgb(0.05, 0.055, 0.06), 0.8, 0.8),
             Look::Livery => ModelMaterial {
                 clear_coat: Some(ClearCoat {
                     strength: 1.0,

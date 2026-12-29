@@ -394,20 +394,7 @@ pub(super) fn inside() -> Inside {
         DVec3::new(driver.x - 0.13, FLOOR, driver.z - 0.1),
         DVec3::new(driver.x + 0.13, driver.y - 0.16, driver.z + 0.12),
     );
-    block(
-        &mut mesh,
-        &mut solids,
-        Look::SeatInsert,
-        DVec3::new(driver.x - 0.25, driver.y - 0.16, driver.z - 0.3),
-        DVec3::new(driver.x + 0.25, driver.y - 0.06, driver.z + 0.18),
-    );
-    block(
-        &mut mesh,
-        &mut solids,
-        Look::SeatInsert,
-        DVec3::new(driver.x - 0.25, driver.y - 0.06, driver.z + 0.18),
-        DVec3::new(driver.x + 0.25, driver.y + 0.62, driver.z + 0.27),
-    );
+    cockpit::driver_seat(&mut mesh, &mut solids, driver);
     cockpit::cockpit(&mut mesh, &mut solids);
     let screen_z = -4.5;
     block(
