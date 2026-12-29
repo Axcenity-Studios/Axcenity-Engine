@@ -20,6 +20,21 @@
 // `Fog::SKY_DISTANCE` in draw_list.rs.
 const FOG_SKY_DISTANCE: f32 = 5000.0;
 
+// How open to the sky the air must be (its share of the sky, by the weather
+// field) for the world's fog in it to be whole (`open_air`).
+const OPEN_AIR_FULL: f32 = 0.25;
+
+// How much of the world's fog fills air `open` to the sky (0 to 1): whole
+// where a quarter of the sky or more reaches it, under a porch, a bridge or
+// a tunnel's mouth (the street's own air, which mixes in under them), thinning
+// in step below that, none where none of the sky reaches (a sealed tunnel or
+// station). The light it scatters there is held to `open` as well: the sky
+// and the sun reach it only that far. So a tunnel's fog thins over its first
+// tens of units, and stepping through a doorway there's no edge.
+fn open_air(open: f32) -> f32 {
+    return clamp(open / OPEN_AIR_FULL, 0.0, 1.0);
+}
+
 struct Fog {
     // rgb: the fog's own light, w: 1 while any fog is drawn.
     color: vec4<f32>,
@@ -232,9 +247,9 @@ fn fogged(fog: Fog, eye: vec3<f32>, position: vec3<f32>, color: vec3<f32>) -> ve
     return fogged_open(fog, eye, position, color, 1.0);
 }
 
-// `fogged`, with the world's fog and distance haze only `open` (0 to 1) as
-// thick: the share of the way that's out in the open air, where the sky
-// lights it (`haze_open`). Both are the open air's: inside a sealed tunnel
+// `fogged`, with the world's fog and distance haze only `open_air(open)` as
+// thick and `open` (0 to 1) as lit: `open` is how open to the sky the way
+// is (`haze_open`). Both are the open air's: inside a sealed tunnel
 // or station there's none of either, neither the light they scatter nor
 // what they take away. The boxes of dust (a mist placed inside) take light
 // away all the same; only their flat light, the open sky's and the sun's
@@ -282,8 +297,8 @@ fn air_hazed_open(fog: Fog, dir: vec3<f32>, distance: f32, color: vec3<f32>, ope
     if fog.air_extinction.w < 0.5 {
         return color;
     }
-    let through = mix(vec3<f32>(1.0), exp(-fog.air_extinction.rgb * distance), open);
-    return color * through + air_light(dir) * (1.0 - through);
+    let through = mix(vec3<f32>(1.0), exp(-fog.air_extinction.rgb * distance), open_air(open));
+    return color * through + air_light(dir) * (1.0 - through) * open;
 }
 
 // `fogged` for what's `distance` units along `dir` (normalized) from `eye`.
@@ -297,15 +312,18 @@ fn fogged_along_open(fog: Fog, eye: vec3<f32>, dir: vec3<f32>, distance: f32, co
     if fog.color.w == 0.0 {
         return color;
     }
-    // Taking away `open` of what the fog would is its transmittance's
-    // `mix` toward 1; what it scatters in shrinks with it.
-    let through = mix(1.0, fog_transmittance(fog, eye, dir, distance), open);
+    // The fog `fill` as thick takes away what its transmittance's `mix`
+    // toward 1 says, and scatters in less with it; and what it scatters is
+    // lit only `open` as much (`open_air`).
+    let fill = open_air(open);
+    let through = mix(1.0, fog_transmittance(fog, eye, dir, distance), fill);
     let reach = min(fog.height.w, distance);
-    let near = select(1.0, mix(1.0, fog_transmittance(fog, eye, dir, reach), open), reach > 0.0);
+    let near = select(1.0, mix(1.0, fog_transmittance(fog, eye, dir, reach), fill), reach > 0.0);
     var light = fog.color.rgb * max(select(1.0, near, fog.distance.w > 0.5) - through, 0.0);
     if any(fog.sun.rgb > vec3<f32>(0.0)) {
         light += fog.sun.rgb * fog_phase(dir, fog.sun_direction.xyz, fog.sun.w) * max(near - through, 0.0);
     }
+    light *= open;
     // Interiors clear the world's fog along the way inside them: what was
     // lost there is given back, taking the fog as even along the way.
     let count = min(fog.dust_count.x, MAX_DUST);

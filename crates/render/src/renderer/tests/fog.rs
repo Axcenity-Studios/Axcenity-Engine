@@ -821,12 +821,19 @@ fn far_parts_turn_bluer_and_paler_in_the_atmospheres_air_with_no_fog() {
 /// whose every cell is under a roof 200 units up that lets none of the sky
 /// in: a sealed tunnel or station round the camera.
 fn sealed_field() -> std::sync::Arc<crate::WeatherField> {
+    roofed_field(0.0)
+}
+
+/// [`sealed_field`] with `code` packed as every cell's sky code: 15ths of
+/// the square root of its share up in the low 4 bits, each side's in 3
+/// bits over them, times the field's step of 2.
+fn roofed_field(code: f32) -> std::sync::Arc<crate::WeatherField> {
     let size = 64u32;
     std::sync::Arc::new(crate::WeatherField {
         origin: [-128.0, -128.0],
         cell_size: 4.0,
         size,
-        cells: vec![[200.0, 0.0, 0.0, 0.0]; (size * size) as usize],
+        cells: vec![[200.0, 0.0, code, 0.0]; (size * size) as usize],
         prints: None,
         far: None,
         shelter: None,
@@ -867,6 +874,9 @@ fn the_worlds_fog_stays_out_of_a_sealed_space_and_a_mist_placed_there_doesnt() {
         list.weather_field = sealed.then(sealed_field);
         list
     };
+    // Under a porch or a bridge: 0.36 of the sky up (9 of 15, squared)
+    // and half of it to each side (level 5 of 7).
+    let porch_code = 2.0 * (9 + 16 * (5 | 5 << 3 | 5 << 6 | 5 << 9)) as f32;
     let grey_fog = Fog {
         color: Some([0.8; 3]),
         density: 0.04,
@@ -886,6 +896,10 @@ fn the_worlds_fog_stays_out_of_a_sealed_space_and_a_mist_placed_there_doesnt() {
         let clear = seen(&list_with(Fog::default(), true));
         let foggy = seen(&list_with(grey_fog, false));
         let sealed = seen(&list_with(grey_fog, true));
+        let porch = seen(&DrawList {
+            weather_field: Some(roofed_field(porch_code)),
+            ..list_with(grey_fog, true)
+        });
         let misty = seen(&list_with(
             Fog {
                 dust: crate::DustBoxes::one(dust_box(-60.0, 60.0)),
@@ -895,7 +909,7 @@ fn the_worlds_fog_stays_out_of_a_sealed_space_and_a_mist_placed_there_doesnt() {
         ));
         eprintln!(
             "volumetric {volumetric}: the wall clear {clear:?}, in the open fog {foggy:?}, \
-             sealed in it {sealed:?}, sealed with a mist {misty:?}"
+             sealed in it {sealed:?}, sealed with a mist {misty:?}, under a porch {porch:?}"
         );
         assert!(
             foggy[1] > clear[1] + 30 && foggy[0] + 20 < clear[0],
@@ -907,6 +921,14 @@ fn the_worlds_fog_stays_out_of_a_sealed_space_and_a_mist_placed_there_doesnt() {
                 "the world's fog in a sealed space (volumetric {volumetric}): {sealed:?} against {clear:?}"
             );
         }
+        // Under a porch the air is the street's: the fog as thick (as little
+        // of the wall's red comes through it), only less lit.
+        assert!(
+            (porch[0] - porch[1]).abs_diff(foggy[0] - foggy[1]) <= 4
+                && porch[1] + 20 < foggy[1]
+                && porch[1] > sealed[1] + 20,
+            "the fog under a porch (volumetric {volumetric}): {porch:?}, open {foggy:?}, sealed {sealed:?}"
+        );
         assert!(
             misty[0] + 30 < sealed[0],
             "the mist placed in the sealed space (volumetric {volumetric}): {misty:?} against {sealed:?}"

@@ -318,10 +318,12 @@ fn cell_scatter(id: vec3<u32>) -> vec4<f32> {
     // the slice the start falls in is partly fogged, as the surfaces'
     // `fog_transmittance` has it.
     let started = clamp((far - fog.sun_direction.w) / max(far - near, 1e-4), 0.0, 1.0);
-    // The world's fog only where the air is open to the sky; the boxes'
+    // The world's fog only where the air is open to the sky (`open_air`),
+    // lit by the sky's share there through `surrounding_light`; the boxes'
     // (a mist placed in a tunnel) wherever they are.
     let open = air_sky_open(position);
-    let fog_density = fog.height.x * fog_thickness(fog, position.y) * air.keep * started * open;
+    let fog_density = fog.height.x * fog_thickness(fog, position.y) * air.keep * started
+        * open_air(open);
     let dust = air.density;
     let density = fog_density + dust;
     if density <= 0.0 {
