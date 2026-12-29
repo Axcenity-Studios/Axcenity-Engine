@@ -372,6 +372,12 @@ The choices of `Enum.FighterMoveset`.
 
 Items: `Unarmed`, `Sword`
 
+## Enum.FighterControl
+
+The choices of `Enum.FighterControl`.
+
+Items: `Player`, `Computer`, `Nothing`
+
 ## Enum.GearDirection
 
 The choices of `Enum.GearDirection`.
