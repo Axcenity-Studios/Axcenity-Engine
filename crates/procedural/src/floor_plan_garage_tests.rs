@@ -493,3 +493,43 @@ fn corners(block: &Block) -> Vec<Vec3> {
         })
         .collect()
 }
+
+#[test]
+fn a_garage_doors_trim_is_a_slim_mould_in_its_own_colour() {
+    let white = Value::Color3(axcenity_core::Color3::new(0.92, 0.92, 0.9));
+    let (plan, door) = garage(&[("LeafColor", white)]);
+    let blocks = blocks_at(&plan, &door, 0.0);
+    let hole = plan.hole(&door).unwrap();
+    let casings = named(&blocks, "Casing");
+    assert_eq!(casings.len(), 2, "one each face");
+    for casing in &casings {
+        let (low, high) = bounds(points(casing));
+        // Reaching only a little past the hole, and standing a little
+        // proud of the wall.
+        assert!(
+            low.x > hole.from - 0.12 && high.x < hole.to + 0.12,
+            "{low} {high}"
+        );
+        let proud = (high.z - low.z).min(10.0);
+        assert!(proud < 0.06, "{proud}");
+        let Look::Swept(swept) = &casing.look else {
+            panic!()
+        };
+        assert_eq!(swept.color, axcenity_core::Color3::new(0.92, 0.92, 0.9));
+    }
+    for jamb in named(&blocks, "Frame") {
+        let Look::Part { color, .. } = &jamb.look else {
+            panic!()
+        };
+        assert_eq!(*color, axcenity_core::Color3::new(0.92, 0.92, 0.9));
+    }
+    // A house door keeps its deep moulding.
+    let (plan, door) = garage(&[
+        ("Operation", item("PlanDoorOperation", "Hinged")),
+        ("Width", Value::Number(2.95)),
+    ]);
+    let blocks = blocks_at(&plan, &door, 0.0);
+    let hole = plan.hole(&door).unwrap();
+    let (low, _) = bounds(points(named(&blocks, "Casing")[0]));
+    assert!(low.x < hole.from - 0.2, "{low}");
+}
