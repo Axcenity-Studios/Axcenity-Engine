@@ -58,7 +58,6 @@ mod panel {
     pub const QUARTER: u16 = 6;
     pub const ROOF: u16 = 7;
     pub const TRUNK: u16 = 8;
-    pub const REAR_BUMPER: u16 = 9;
     pub const ROCKER: u16 = 10;
     pub const UNDER: u16 = 11;
     pub const TRIM: u16 = 13;
