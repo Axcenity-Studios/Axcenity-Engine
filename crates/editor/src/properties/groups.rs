@@ -1599,6 +1599,13 @@ pub fn hidden_by(world: &World, instance: &Instance, name: &str) -> bool {
     match (instance.class(), name) {
         // A range row's high end is drawn on its low end's row.
         (class, name) if super::values::is_range_high(class, name) => true,
+        // A Fighter's Skill is the computer's; the older PlayerControlled
+        // shows only while a game made before ControlledBy has it off.
+        (ClassName::Fighter, "Skill") => !matches!(
+            instance.property("ControlledBy"),
+            Some(Value::EnumItem(item)) if item.item == "Computer"
+        ),
+        (ClassName::Fighter, "PlayerControlled") => !off("PlayerControlled"),
         // Simple sun mode is an equinox day at the latitude: the date, the
         // place's longitude, its time zone and north do nothing.
         (ClassName::Lighting, "Date" | "TimeZone" | "GeographicLongitude" | "NorthOffset") => {
@@ -1827,6 +1834,7 @@ pub fn plain_label(class: ClassName, name: &str) -> Option<&'static str> {
     Some(match (class, name) {
         // One row for both ends of what automatic exposure may do.
         (ClassName::WaterVolume, "Color") => tr_key("Tint"),
+        (ClassName::Fighter, "ControlledBy") => tr_key("Controlled by"),
         (class, "Disabled") if class.is_seat() => tr_key("Enabled"),
         (ClassName::Lighting, "MinExposure") => tr_key("EV Range"),
         (ClassName::Lighting, "Exposure") => tr_key("Fixed Exposure"),

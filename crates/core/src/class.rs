@@ -6051,8 +6051,17 @@ impl ClassName {
                 // charge) or "Sword" (three slashes and a heavy combo, with
                 // a Tool in the right hand).
                 ("Moveset", enum_item("FighterMoveset", "Unarmed")),
-                // On, the player whose character it's in fights with
-                // Primary (held for a heavy attack) and Block.
+                // Who fights with it: "Player", the player whose
+                // character it's in (Primary, held for a heavy attack, and
+                // Block); "Computer", the game itself, as an enemy that
+                // circles, steps in to punch and guards (on the server
+                // only); or "Nothing", only scripts.
+                ("ControlledBy", enum_item("FighterControl", "Player")),
+                // How well the computer fights, from 0 (easy: slow, rarely
+                // guards or combos) to 1 (hard). Only with "Computer".
+                ("Skill", Value::Number(0.5)),
+                // The older switch: off, a "Player" Fighter is left to
+                // scripts as "Nothing" is (games made before ControlledBy).
                 ("PlayerControlled", Value::Bool(true)),
                 // Times every blow's damage.
                 ("DamageScale", Value::Number(1.0)),
