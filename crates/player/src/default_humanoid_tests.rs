@@ -68,7 +68,7 @@ fn the_default_humanoid_skeleton_maps_every_role_with_no_problems() {
     let takes = assets.takes(ANIMATIONS).unwrap();
     // The library's 84 takes, the walk's and the jog's root-motion
     // versions, and the natural jump, fall and landing made from its own.
-    assert_eq!(takes.len(), 92);
+    assert_eq!(takes.len(), 94);
     for take in takes.iter() {
         let problems = check_pair(&take.skeleton, bones, &assets.rig_definitions());
         assert!(problems.is_empty(), "{}: {problems:?}", take.name);
@@ -857,6 +857,76 @@ fn a_walk_starts_from_the_feet_together_and_a_stop_lands_on_a_step() {
     // feet 2.8 once the body had stopped before the walk kept in step.
     assert!(starts < 5.0, "the planted foot slid {starts} setting off");
     assert!(stops < 2.2, "the feet slid {stops} after the body stopped");
+}
+
+/// Stopping from a jog (2026-12-26, `jog_stop.py`): let go of, the
+/// character brakes on the foot that comes down next (either, by where
+/// its stride was), takes a moment to stand, and moving again cuts the
+/// stop short at once.
+#[test]
+fn a_jog_let_go_of_brakes_on_its_next_step_and_moving_again_cuts_it_short() {
+    let mut braked_on = std::collections::BTreeSet::new();
+    for extra in 0..6 {
+        let mut game = Game::new("jog-stop");
+        // The template's ground is 40 units across: two jogs run off it.
+        let ground = game
+            .world
+            .find_first_child(game.world.workspace(), "Ground")
+            .unwrap();
+        game.world
+            .set_property(
+                ground,
+                "Size",
+                Value::Vector3(axcenity_core::Vector3::new(600.0, 1.0, 600.0)),
+            )
+            .unwrap();
+        game.frames(30, MoveInput::default());
+        let character = game.character();
+        let body = game.world.find_first_child(character, "Body").unwrap();
+        let animator = game.world.find_first_child(body, "Animator").unwrap();
+        let state = |game: &Game| game.world.animator(animator).unwrap().current_state.clone();
+        let jog = MoveInput {
+            run: true,
+            ..walk()
+        };
+        game.frames(50 + extra * 5, jog);
+        game.frames(2, MoveInput::default());
+        let stop = state(&game);
+        assert!(
+            stop == "JogStop" || stop == "JogStopRight",
+            "let go of, it plays {stop}"
+        );
+        // The foot it brakes on is the lower once the blend is done.
+        game.frames(12, MoveInput::default());
+        let left = bone_world(&game, body, MODEL, "LeftFoot").y;
+        let right = bone_world(&game, body, MODEL, "RightFoot").y;
+        braked_on.insert(if left < right { "left" } else { "right" });
+        let mut stood = None;
+        for frame in 14..90 {
+            game.frames(1, MoveInput::default());
+            let now = state(&game);
+            assert!(
+                now == stop || now == "Idle",
+                "stopping, it plays {now} at {frame}"
+            );
+            if now == "Idle" && stood.is_none() {
+                stood = Some(frame);
+            }
+        }
+        // It brakes and settles for most of a second: no snap to standing.
+        assert!(
+            stood.is_some_and(|frame| frame > 40),
+            "it stood at {stood:?}"
+        );
+        // Moving again a moment into a stop goes straight to the walk.
+        game.frames(40, jog);
+        game.frames(8, MoveInput::default());
+        assert_ne!(state(&game), "Idle");
+        game.frames(1, walk());
+        assert_eq!(state(&game), "Walk");
+        game.no_errors();
+    }
+    assert_eq!(braked_on.len(), 2, "it braked only on {braked_on:?}");
 }
 
 /// Stage 4b (2026-12-26): turning round in third person, the character

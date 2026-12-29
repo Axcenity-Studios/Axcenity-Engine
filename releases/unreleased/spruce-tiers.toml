@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "editor"
+title = "Trees: a spruce in tiers"
+details = "The spruce is a straight cone over a solid, narrow spire, its boughs drooping from the trunk with their tips turned up and twigs hanging like a curtain, its shoot tips a fresher green, and its boughs shorten steadily right up to a pointed tip. Tree Studio's new Crowding setting brings a level's whorls closer together toward the tip."
+features = ["renderer.foliage"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

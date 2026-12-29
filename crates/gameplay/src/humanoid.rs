@@ -1177,6 +1177,7 @@ impl Humanoids {
                     live.current_state == LAND
                         || live.play.as_ref().is_some_and(|play| play.state == LAND)
                 });
+        let playing = self.playing.get(&humanoid).copied();
         let wanted = match state {
             Some(State::Running | State::Landed)
                 if pieces
@@ -1206,7 +1207,38 @@ impl Humanoids {
                 } else {
                     (eased, REMOTE_IDLE_SPEED)
                 };
-                if locomotion_speed < idle_cutoff {
+                // Let go of at a jog going ahead, it brakes on its next
+                // step and stands (2026-12-26): from the moment it's let go
+                // of until the stop has played, unless it moves again.
+                let ahead = movement
+                    .and_then(|frame| frame.heading)
+                    .is_none_or(|heading| heading.abs() < STOP_AHEAD);
+                let jogging = matches!(playing, Some(Some("Walk" | "Run")))
+                    && run > walk
+                    && speed > (walk + run) * 0.5;
+                let stopping = playing == Some(Some(JOG_STOP))
+                    && pieces
+                        .animator
+                        .and_then(|animator| world.animator(animator))
+                        .is_some_and(|live| {
+                            live.current_state == JOG_STOP
+                                || machine()
+                                    .as_ref()
+                                    .and_then(|file| file.state(JOG_STOP))
+                                    .and_then(|stop| stop.other_foot.as_deref())
+                                    == Some(live.current_state.as_str())
+                                || live
+                                    .play
+                                    .as_ref()
+                                    .is_some_and(|play| play.state == JOG_STOP)
+                        });
+                if local_intent.is_some()
+                    && !wants
+                    && !crouched
+                    && (stopping || (jogging && ahead && !backing && has(JOG_STOP)))
+                {
+                    Some(JOG_STOP)
+                } else if locomotion_speed < idle_cutoff {
                     Some(if crouched && has("Crouch") {
                         "Crouch"
                     } else if landing || (state == Some(State::Landed) && !crouched && lands()) {
@@ -1246,7 +1278,6 @@ impl Humanoids {
             }
             _ => None,
         };
-        let playing = self.playing.get(&humanoid).copied();
         if playing == Some(wanted) {
             return;
         }
@@ -1254,9 +1285,9 @@ impl Humanoids {
         let (Some(name), Some(animator)) = (wanted, pieces.animator) else {
             return;
         };
-        // Land went back to Idle by itself: nothing to ask for.
+        // Land or a stop went back to Idle by itself: nothing to ask for.
         if name == "Idle"
-            && playing == Some(Some(LAND))
+            && matches!(playing, Some(Some(LAND | JOG_STOP)))
             && world
                 .animator(animator)
                 .is_some_and(|live| live.current_state == "Idle")
@@ -1271,8 +1302,9 @@ impl Humanoids {
             live.play = Some(PlayRequest {
                 state: name.to_owned(),
                 // The ground is met at once: a landing blends in faster
-                // than the Animator's own quarter second.
-                blend: (name == LAND).then_some(LAND_BLEND),
+                // than the Animator's own quarter second. Moving again
+                // cuts a stop short as quickly.
+                blend: (name == LAND || playing == Some(Some(JOG_STOP))).then_some(LAND_BLEND),
             });
         }
     }
@@ -1280,6 +1312,13 @@ impl Humanoids {
 
 /// The Animator state a Humanoid plays as it comes down standing still.
 const LAND: &str = "Land";
+/// The Animator state a Humanoid plays as it stops from a jog: braking on
+/// the next step and standing (the machine plays it on the foot that
+/// comes down next, `StateDef::other_foot`).
+pub const JOG_STOP: &str = "JogStop";
+/// How far from straight ahead (radians, 35°) a character may be going
+/// for a stop to brake: strafing or turning, it just stands.
+const STOP_AHEAD: f32 = 35.0 * std::f32::consts::PI / 180.0;
 /// The Animator Number parameter a Humanoid keeps at how fast it walks.
 pub const SPEED_PARAMETER: &str = "Speed";
 /// How long `Speed` takes to come most of the way (63%) to a new speed, in

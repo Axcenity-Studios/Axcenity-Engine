@@ -62,6 +62,8 @@ mod data_tables;
 mod dev_console;
 mod dialogues;
 mod documents;
+mod door_details;
+mod door_styles;
 mod drop_to_surface;
 mod edit_characters;
 mod edits;
@@ -3292,6 +3294,10 @@ mod dev_console_tests;
 mod dialogue_tests;
 #[cfg(test)]
 mod documents_tests;
+#[cfg(test)]
+mod door_details_tests;
+#[cfg(test)]
+mod door_styles_tests;
 #[cfg(test)]
 mod drop_to_surface_tests;
 #[cfg(test)]

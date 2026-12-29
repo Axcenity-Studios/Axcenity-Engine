@@ -1606,5 +1606,6 @@ fn same_landscape(a: &axcenity_core::TerrainData, b: &axcenity_core::TerrainData
         && a.holes() == b.holes()
         && a.water() == b.water()
         && a.grass() == b.grass()
+        && a.mown() == b.mown()
         && a.generation == b.generation
 }

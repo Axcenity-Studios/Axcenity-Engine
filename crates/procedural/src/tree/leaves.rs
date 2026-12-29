@@ -60,9 +60,17 @@ const DIMMING: f32 = 0.3;
 /// The most a kept cluster grows when a simpler copy keeps a share of them.
 const MAX_GROWTH: f32 = 1.8;
 
+/// The most the most detailed copy's leaves grow when its budget leaves
+/// out clusters (a tree made big has many more than it has room for).
+const FULL_GROWTH: f32 = 2.6;
+
 /// The most the stand-in's cards grow: it is only seen in far shadows and
 /// reflections, where a few big cards read as the crown.
-const PROXY_GROWTH: f32 = 2.0;
+const PROXY_GROWTH: f32 = 4.5;
+
+/// The share of the leaves' area the stand-in's cards grow to: enough for
+/// the crown's outline, in fewer layers.
+const PROXY_AREA: f32 = 0.6;
 
 /// How much bigger a card is than the leaf it shows: a leaf fills about
 /// 70% of its cell in a picture of leaves.
@@ -178,7 +186,7 @@ pub(super) fn value_noise(p: Vec3, seed: u64) -> f32 {
     lerp(lerp(x00, x10, f.y), lerp(x01, x11, f.y), f.z)
 }
 
-fn smoothstep(from: f32, to: f32, x: f32) -> f32 {
+pub(super) fn smoothstep(from: f32, to: f32, x: f32) -> f32 {
     let t = ((x - from) / (to - from)).clamp(0.0, 1.0);
     t * t * (3.0 - 2.0 * t)
 }
@@ -289,6 +297,14 @@ pub fn leaf_triangles(detailed: bool) -> usize {
     if detailed { 4 } else { 2 }
 }
 
+/// Whether `leaves`' cards bend (hang or fold) and so need the detailed
+/// copy's row of corners across their middle; stiff ones (a pine's
+/// narrow needle cards, neither hanging nor folded) are flat, two
+/// triangles each, so twice as many fit the same budget.
+pub fn bends(leaves: &super::Leaves) -> bool {
+    leaves.droop > 0.0 || leaves.fold > 0.0
+}
+
 /// What one copy of the tree keeps of its leaves.
 #[derive(Clone, Copy, Debug)]
 pub struct CopyLeaves {
@@ -306,6 +322,9 @@ pub struct CopyLeaves {
     pub cards: Option<u32>,
     /// The most a kept leaf grows to cover for those left out.
     pub max_growth: f32,
+    /// The share of all the leaves' area the kept ones grow to: all of it
+    /// for a copy, less for the stand-in, whose big cards overlap less.
+    pub area: f32,
 }
 
 impl CopyLeaves {
@@ -319,6 +338,15 @@ impl CopyLeaves {
             budget,
             cards: None,
             max_growth: MAX_GROWTH,
+            area: 1.0,
+        }
+    }
+
+    /// The most detailed copy: every cluster its `budget` has room for.
+    pub fn full(budget: usize) -> Self {
+        Self {
+            max_growth: FULL_GROWTH,
+            ..Self::copy(1.0, 0.0, true, budget)
         }
     }
 
@@ -328,6 +356,7 @@ impl CopyLeaves {
         Self {
             cards: Some(2),
             max_growth: PROXY_GROWTH,
+            area: PROXY_AREA,
             ..Self::copy(keep, shell, false, budget)
         }
     }
@@ -433,7 +462,8 @@ pub fn mesh(
     let leaves = &recipe.leaves;
     let mut mesh = TreeMesh::default();
     let count = copy.cards.unwrap_or(leaves.per_cluster).max(1);
-    let per_cluster = count as usize * leaf_triangles(copy.detailed);
+    let detailed = copy.detailed && bends(leaves);
+    let per_cluster = count as usize * leaf_triangles(detailed);
     // Still in their spread order, so any first few cover the shell.
     let shell = Shell::of(clusters, crown);
     let outer: Vec<&Cluster> = clusters
@@ -448,11 +478,10 @@ pub fn mesh(
     }
     // Grown to cover about as much as all the leaves would.
     let all = clusters.len() * leaves.per_cluster.max(1) as usize;
-    let growth = (all as f32 / (kept * count as usize) as f32)
+    let growth = (copy.area * all as f32 / (kept * count as usize) as f32)
         .sqrt()
         .min(copy.max_growth.max(1.0));
     let crossed = leaves.crossed.clamp(0.0, 1.0);
-    let detailed = copy.detailed;
     let trimmed = trimmed_cards(leaves);
     for &cluster in &outer[..kept] {
         let mut rng = Rng::new(cluster.seed, 2);
@@ -487,6 +516,19 @@ pub fn mesh(
             let mut facing =
                 (away.normalize_or(out) + out * 0.4 + Vec3::Y * 0.3).normalize_or(Vec3::Y);
             facing = glam::Quat::from_axis_angle(along, roll) * facing;
+            // Or lying flat along its limb, face up: one of a bough's
+            // shelves of needles (its crossed partner stands across it).
+            let flat = leaves.flat.clamp(0.0, 1.0);
+            if flat > 0.0 {
+                let across = cluster.axis.cross(Vec3::Y).normalize_or(side);
+                let mut level = across.cross(cluster.axis).normalize_or(Vec3::Y);
+                if level.y < 0.0 {
+                    level = -level;
+                }
+                let lying = along.reject_from(level).normalize_or(cluster.axis);
+                along = along.lerp(lying, flat).normalize_or(along);
+                facing = facing.lerp(level, flat).normalize_or(level);
+            }
             // Or crosswise to the leaf before, on the same stalk.
             if rng.unit() < crossed
                 && let Some((at, way, across)) = before.take()
@@ -735,5 +777,156 @@ fn leaf(mesh: &mut TreeMesh, leaf: Leaf, detailed: bool, crown: [f32; 4], paint:
             (0.2 + 0.6 * t + 0.4 * s.abs()).min(1.0),
             tint,
         ]);
+    }
+}
+
+/// The flowers or berries ([`Leaves::blossoms`](super::Leaves)) of the
+/// first `keep` share of `clusters` (sunnier ones carry more), at most
+/// `budget` triangles; empty when the recipe has none.
+pub(super) fn blossoms(
+    recipe: &TreeRecipe,
+    clusters: &[Cluster],
+    crown: &Crown,
+    keep: f32,
+    budget: usize,
+) -> TreeMesh {
+    use super::recipe::BlossomKind;
+    let mut mesh = TreeMesh::default();
+    let Some(blossoms) = &recipe.leaves.blossoms else {
+        return mesh;
+    };
+    let count = blossoms.count.clamp(1, 64) as usize;
+    let per = match blossoms.kind {
+        BlossomKind::Flowers => FLOWER_TRIANGLES,
+        BlossomKind::Berries => BERRY_TRIANGLES,
+    };
+    let share = blossoms.share.clamp(0.0, 1.0);
+    let kept = (clusters.len() as f32 * keep.clamp(0.0, 1.0)).ceil() as usize;
+    let size = blossoms.size.max(0.005);
+    let leaf = recipe.leaves.size.max(0.01);
+    for cluster in clusters.iter().take(kept) {
+        let mut rng = Rng::new(cluster.seed, 7);
+        // More in the sun, as a bramble flowers on its outside.
+        if rng.unit() >= share * (0.5 + cluster.light) {
+            continue;
+        }
+        if mesh.triangles() + count * per > budget {
+            break;
+        }
+        let paint = |rng: &mut Rng, flutter: f32| {
+            [
+                (0.6 + 0.4 * cluster.light).clamp(0.0, 1.0),
+                cluster.sway.clamp(0.0, 1.0),
+                flutter,
+                rng.unit(),
+            ]
+        };
+        let out = crown.normal(cluster.position);
+        let side = cluster.axis.any_orthonormal_vector();
+        let across = cluster.axis.cross(side);
+        match blossoms.kind {
+            BlossomKind::Flowers => {
+                for _ in 0..count {
+                    let spot = cluster.position
+                        + cluster.axis * leaf * rng.range(0.3, 0.9) * cluster.scale
+                        + (side * rng.range(-0.4, 0.4) + across * rng.range(-0.4, 0.4)) * leaf
+                        // On the leaves, not under them.
+                        + out * leaf * 0.45;
+                    let facing =
+                        (out * 0.7 + cluster.axis * 0.3 + Vec3::Y * 0.3).normalize_or(Vec3::Y);
+                    let color = paint(&mut rng, 0.15);
+                    let width = size * rng.range(0.85, 1.15);
+                    flower(&mut mesh, spot, facing, width, rng.range(0.0, 1.3), color);
+                }
+            }
+            BlossomKind::Berries => {
+                // A bunch hanging from the cluster's stalk, widest at its top.
+                let top = cluster.position
+                    + cluster.axis * leaf * 0.3 * cluster.scale
+                    + out * leaf * 0.35;
+                let turn = rng.range(0.0, std::f32::consts::TAU);
+                for i in 0..count {
+                    let t = (i as f32 + 0.5) / count as f32;
+                    let angle = turn + i as f32 * 2.4;
+                    let reach = size * 1.6 * (1.0 - t).sqrt();
+                    let spot = top
+                        + Vec3::new(angle.cos(), 0.0, angle.sin()) * reach
+                        + Vec3::NEG_Y * size * (0.4 + 2.2 * t);
+                    let color = paint(&mut rng, 0.05);
+                    berry(&mut mesh, spot, size * 0.5 * rng.range(0.85, 1.15), color);
+                }
+            }
+        }
+    }
+    mesh
+}
+
+/// One flower's triangles: five petals round a centre.
+const FLOWER_TRIANGLES: usize = 10;
+/// One berry's triangles: an octahedron, smooth shaded so it reads round.
+const BERRY_TRIANGLES: usize = 8;
+
+/// A five-petalled flower `width` across at `middle`, facing `facing`,
+/// turned `turn` radians, its petal tips cupped up a little.
+fn flower(mesh: &mut TreeMesh, middle: Vec3, facing: Vec3, width: f32, turn: f32, color: [f32; 4]) {
+    let u = facing.any_orthonormal_vector();
+    let v = facing.cross(u);
+    let start = mesh.positions.len() as u32;
+    let mut corner = |position: Vec3| {
+        mesh.positions.push(position.to_array());
+        mesh.normals.push(facing.to_array());
+        mesh.uvs.push([0.5, 0.5]);
+        mesh.tangents.push([u.x, u.y, u.z, 1.0]);
+        mesh.colors.push(color);
+    };
+    corner(middle);
+    let r = width * 0.5;
+    for k in 0..10 {
+        let angle = turn + k as f32 * std::f32::consts::TAU / 10.0;
+        let (radius, cup) = if k % 2 == 0 {
+            (r, 0.15 * r)
+        } else {
+            (0.35 * r, 0.05 * r)
+        };
+        corner(middle + (u * angle.cos() + v * angle.sin()) * radius + facing * cup);
+    }
+    for k in 0..10u32 {
+        mesh.indices
+            .extend([start, start + 1 + k, start + 1 + (k + 1) % 10]);
+    }
+}
+
+/// A round berry `radius` across at `middle`.
+fn berry(mesh: &mut TreeMesh, middle: Vec3, radius: f32, color: [f32; 4]) {
+    let start = mesh.positions.len() as u32;
+    let ways = [
+        Vec3::X,
+        Vec3::NEG_X,
+        Vec3::Y,
+        Vec3::NEG_Y,
+        Vec3::Z,
+        Vec3::NEG_Z,
+    ];
+    for way in ways {
+        let tangent = way.any_orthonormal_vector();
+        mesh.positions.push((middle + way * radius).to_array());
+        mesh.normals.push(way.to_array());
+        mesh.uvs.push([0.5, 0.5]);
+        mesh.tangents.push([tangent.x, tangent.y, tangent.z, 1.0]);
+        mesh.colors.push(color);
+    }
+    // +X, -X, +Y, -Y, +Z, -Z: each face of the octahedron, outward.
+    let faces = [
+        [0, 2, 4],
+        [4, 2, 1],
+        [1, 2, 5],
+        [5, 2, 0],
+        [4, 3, 0],
+        [1, 3, 4],
+        [5, 3, 1],
+        [0, 3, 5],
+    ];
+    for face in faces {
+        mesh.indices.extend(face.map(|i| start + i));
     }
 }

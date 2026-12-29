@@ -1,0 +1,7 @@
+---
+date: 2026-12-29
+history: Characters: the women's blue T-shirt eases off the skin, so the skin no longer shows through it in specks as the body moves
+pages: Engine-Systems/Characters
+by: Claude
+---
+- **The women's blue T-shirt no longer lets the skin through in specks** (`assets/characters/human/garment_room.py`). The T-shirt lay skin-tight, much of it a millimetre or less off the skin at rest, and in the stride the skin came through it, mostly over the top of the upper arm and at the back collar, on every body of the feminine cast. Hiding that skin by the cover map opened holes, since it lies bare in other frames, so the cloth moves instead: `garment_room.py` (plain Python, run after `wardrobe_shapes.py`) moves each corner out along its normal until the skin under it lies 4 mm under on every build it is worn on (at most 6 mm, none at the openings), then carries the body's shapes again. Drawn as the game draws it from 57 views round the arms and collar in 700 frames of the cast, the specks' area fell 83 % (99 % in the views from outside the arm) and no view shows anything new open. The fit gate's T-shirt readings at rest and with the arms out are gone and those in the stride lower; one hidden-skin reading under the muscular woman's arm at rest is new (14.7 mm, from 12.6 mm just inside the test), where the cloth still covers it. [Characters](../../Engine-Systems/Characters.md)

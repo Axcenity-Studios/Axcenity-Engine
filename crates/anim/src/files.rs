@@ -859,6 +859,13 @@ pub struct StateDef {
     /// a step.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub ends_walk: bool,
+    /// A stop that brakes on one foot names here the same stop on the
+    /// other (`steps`): switched to from a walk with no blend of its own,
+    /// the one whose braking foot is the walk's swinging foot plays,
+    /// blending in until that foot comes down, so the stop brakes on the
+    /// step the walk was taking.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub other_foot: Option<String>,
 }
 
 /// Which way a walk that turns toward its heading walks
@@ -881,6 +888,7 @@ impl StateDef {
             group: None,
             heading: None,
             ends_walk: false,
+            other_foot: None,
         }
     }
 }

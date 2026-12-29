@@ -4107,6 +4107,10 @@ impl ClassName {
                 // Units the middle of the strip sinks below its edges when
                 // Apply flattens it: a worn trail.
                 ("Dip", Value::Number(0.0)),
+                // On, a dirt or gravel road is worn into two ruts where the
+                // wheels run, sunk by Dip and a little more, with the
+                // ground's own grass left between them.
+                ("WheelTracks", Value::Bool(false)),
                 // Percent its surface falls from the crown to each edge.
                 ("Camber", Value::Number(2.0)),
                 // On, its height follows the ground beside it, smoothed,
@@ -4201,6 +4205,13 @@ impl ClassName {
                 // counting from MilepostStart miles at its line's start.
                 ("Mileposts", enum_item("TerrainPathMileposts", "None")),
                 ("MilepostStart", Value::Number(0.0)),
+                // A fence or wall out at its right of way (None,
+                // WovenWire, ChainLink, Ranch, SplitRail or NoiseWall) on
+                // RoadsideFenceSides, RoadsideFenceOffset units out past
+                // its outermost piece, open at side roads.
+                ("RoadsideFence", enum_item("TerrainPathRoadsideFence", "None")),
+                ("RoadsideFenceSides", enum_item("TerrainPathSides", "Both")),
+                ("RoadsideFenceOffset", Value::Number(12.0)),
                 // On, a concrete wall holds the ground back wherever it
                 // stands higher than the road beside it.
                 ("RetainingWalls", Value::Bool(false)),
@@ -4468,6 +4479,14 @@ impl ClassName {
                 // The glass is split into panes this many across and up.
                 ("PanesAcross", Value::Number(1.0)),
                 ("PanesUp", Value::Number(1.0)),
+                // How a door's leaves are made when they aren't glazed:
+                // Shaker (flat panels in a plain frame), a flush Slab,
+                // TwoPanel, FourPanel or SixPanel (raised panels with
+                // bevelled edges), Craftsman (glass over a dentil shelf
+                // and tall flat panels), Plank (boards, ledged and braced
+                // inside) or Dutch (split across, glass in its top half,
+                // a shelf on its bottom half).
+                ("DoorStyle", enum_item("PlanDoorStyle", "Shaker")),
                 // Which side a single leaf hangs on, seen from the side it
                 // opens away from.
                 ("Hinge", enum_item("PlanOpeningHinge", "Left")),
@@ -4502,6 +4521,17 @@ impl ClassName {
                 ("HandleModel", Value::String(String::new())),
                 ("DeadboltModel", Value::String(String::new())),
                 ("KickplateModel", Value::String(String::new())),
+                // What's by a door outside, on its wall: a PorchLight that
+                // shines (None, a Lantern on the lock side or Lanterns either
+                // side, a Cylinder or Cylinders lighting up and down the
+                // wall), a Doorbell (None, Button or Video), the
+                // HouseNumber's figures ("" for none) over a wall Mailbox,
+                // the lights, number and mailbox painted FixtureColor.
+                ("PorchLight", enum_item("PlanPorchLight", "None")),
+                ("Doorbell", enum_item("PlanDoorbell", "None")),
+                ("HouseNumber", Value::String(String::new())),
+                ("Mailbox", Value::Bool(false)),
+                ("FixtureColor", Value::Color3(Color3::new(0.05, 0.05, 0.05))),
                 // How a window opens: Fixed glass, Casement (side-hinged
                 // sashes, Leaves of them), Awning (top-hinged), DoubleHung or
                 // Sliding. Open stands a casement or awning open.
@@ -4679,8 +4709,9 @@ impl ClassName {
                 // Its ends, on the plan.
                 ("Start", Value::Vector2(Vector2::new(0.0, 0.0))),
                 ("End", Value::Vector2(Vector2::new(20.0, 0.0))),
-                // How it's built: Picket, Privacy, Ranch, SplitRail or
-                // Metal.
+                // How it's built: Picket, Privacy, Ranch, SplitRail,
+                // Metal, ChainLink or WovenWire, a garden wall
+                // (BrickWall, StoneWall or StuccoWall) or a NoiseWall.
                 ("Style", enum_item("PlanFenceStyle", "Picket")),
                 // From the ground to the top of its pickets or boards:
                 // 3.05 is 3 1/2 ft.

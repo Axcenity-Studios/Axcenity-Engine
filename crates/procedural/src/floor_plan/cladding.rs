@@ -1381,7 +1381,10 @@ pub(super) fn cladding_blocks(plan: &Plan, layout: &Layout, index: usize) -> Vec
                 // The finish's courses, battens or ribs over its skin.
                 let relief = finished.and_then(|side| side.finish.relief());
                 out.extend(
-                    relief.and_then(|r| wall_sides::relief_block(r, &pieces, &outside_look(layer))),
+                    relief
+                        .map(|r| wall_sides::relief_block(r, &pieces, &outside_look(layer)))
+                        .into_iter()
+                        .flatten(),
                 );
                 out.extend(pieces);
                 // Up to a sloping top (a wall with a Rise), too.
@@ -1488,8 +1491,9 @@ fn end_caps(
                     })
                     .collect();
             relief
-                .and_then(|r| wall_sides::relief_block(r, &pieces, &look))
+                .map(|r| wall_sides::relief_block(r, &pieces, &look))
                 .into_iter()
+                .flatten()
                 .chain(pieces)
                 .collect::<Vec<_>>()
         })

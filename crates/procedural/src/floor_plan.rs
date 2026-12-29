@@ -34,6 +34,7 @@ mod brackets;
 mod canopies;
 mod chimneys;
 mod cladding;
+mod door_details;
 mod drawn_roofs;
 mod fences;
 mod finish;
@@ -72,6 +73,7 @@ pub use brackets::Brackets;
 pub use canopies::{AWNING_CANVAS, Canopy, CanopyStyle, Valance};
 pub use chimneys::{Chimney, chimney_blocks, chimney_footprint};
 pub(crate) use cladding::wall_faces;
+pub use door_details::{DoorDetails, DoorLight, Doorbell, PorchLight, door_lights};
 pub use drawn_roofs::{
     DRAWN_FEWEST, DRAWN_MOST, MANSARD_PITCH, Reach as RoofReach, can_be_end, drawn_outline,
     drawn_preview, gable_points, gable_points_text, outline_text, roof_ends, roof_reach,
@@ -88,6 +90,7 @@ pub use openings::OpeningTop;
 pub use openings::free_shape::{FreeShape, ShapePoint};
 #[cfg(test)]
 pub(crate) use openings::shaped::leftover as openings_shaped_leftover;
+pub use openings::door_styles::DoorStyle;
 pub use openings::surrounds::{Band, Head as OpeningHead, Sill as OpeningSill, Surround};
 pub use openings::{PRESETS, Preset, Swing, aperture, inside_side, opening_blocks, swings};
 pub use porches::{
@@ -121,6 +124,7 @@ pub use styles::{LIBRARY_FOLDER, STYLES, Style};
 pub use trims::{FORMAT as TRIM_FORMAT, TrimSheet, role_of, trim_model};
 pub use undersides::{Underside, first_above};
 pub use vents::{GableVent, RoofVents, SoffitVents, vent_blocks};
+pub(crate) use wall_sides::relief_drawn_within;
 pub use wall_sides::{
     Finish as WallFinish, Relief as WallRelief, Side as WallSide, WAINSCOT_HEIGHT, inside_finish,
     outside_finish,
@@ -428,6 +432,9 @@ pub struct Opening {
     /// Model pieces it wears: a window's shutters, a door's handles,
     /// deadbolt and kickplate.
     pub fittings: Fittings,
+    /// What's by a door outside: its porch light, doorbell, house number
+    /// and mailbox.
+    pub details: DoorDetails,
     // Shaped tops:
     /// The shape of its top (`Top`): flat, an arch, or a circle.
     pub top: OpeningTop,
@@ -443,6 +450,9 @@ pub struct Opening {
     pub sill_style: openings::surrounds::Sill,
     /// What hangs over it outside: an awning or a canopy (`Canopy`).
     pub canopy: Canopy,
+    /// How a door's leaves are made when they aren't glazed
+    /// (`DoorStyle`).
+    pub door_style: DoorStyle,
 }
 
 /// Where an opening ends up in its wall: units along it from its `Start`
@@ -755,6 +765,7 @@ impl Plan {
                     glass: GlassKind::of(item.property("Glass")),
                     stool: flag(item, "Stool", true),
                     fittings: Fittings::of(item),
+                    details: DoorDetails::of(item),
                     model: match item.property("Model") {
                         Some(Value::String(model)) if !model.trim().is_empty() => {
                             Some(model.trim().to_owned())
@@ -771,6 +782,7 @@ impl Plan {
                     head_style: openings::surrounds::Head::of(item.property("HeadStyle")),
                     sill_style: openings::surrounds::Sill::of(item.property("SillStyle")),
                     canopy: Canopy::of(item),
+                    door_style: DoorStyle::of(item.property("DoorStyle")),
                 }),
                 ClassName::PlanRoom => rooms.push(Room {
                     id: child,
