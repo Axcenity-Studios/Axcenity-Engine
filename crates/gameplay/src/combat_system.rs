@@ -6,12 +6,16 @@
 //! The rules (combos, buffered presses, hit stop, blocks, parries) are
 //! [`crate::combat`]'s. [`step_combat`] runs once a frame after physics:
 //!
-//! - On the device of the player whose character holds a `PlayerControlled`
-//!   Fighter, pressing Primary attacks, holding it [`HEAVY_HOLD`] seconds
+//! - On the device of the player whose character holds a Fighter
+//!   `ControlledBy` "Player", pressing Primary attacks, holding it [`HEAVY_HOLD`] seconds
 //!   asks for a heavy attack (a combo's heavy finisher, or the moveset's
 //!   heavy attack from rest), and holding Block keeps the guard up. A
 //!   device following a server sends these as [`ASK_REQUEST`]s; scripts
 //!   call `Attack`, `HeavyAttack` and `Block`.
+//! - On the server (or a game on one device), a Fighter `ControlledBy`
+//!   "Computer" fights the nearest opponent with no script
+//!   (`computer.rs`): it circles, steps in to attack and guards, by its
+//!   `Skill`.
 //! - The server (or a game on one device) moves each Fighter on. An attack
 //!   plays its Animator state's clip as an AnimationTrack over the state
 //!   machine, turns to the nearest opponent ahead and steps in
@@ -64,6 +68,7 @@ use crate::combat_feel::{FALL_WATCH, Feel};
 use crate::combat_net::{FIGHTER_ORDER, Order, Told};
 use crate::health::{self, HealthEvent};
 
+mod computer;
 mod predict;
 
 /// The request a player's device sends for its Fighter
@@ -290,6 +295,8 @@ struct State {
     landings: Vec<(InstanceId, InstanceId)>,
     /// Knocked-out fighters put down (`combat_knockout.rs`).
     knockouts: crate::combat_knockout::Knockouts,
+    /// On the server: the computer's fighters (`computer.rs`).
+    computers: computer::Computers,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -670,6 +677,29 @@ fn moveset_property(world: &World, fighter: InstanceId) -> String {
     }
 }
 
+/// Who fights with a Fighter (its `ControlledBy`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Control {
+    Player,
+    Computer,
+    Nothing,
+}
+
+/// Who fights with `fighter`: its `ControlledBy`, where "Player" with the
+/// older `PlayerControlled` off (a game made before `ControlledBy`) is
+/// "Nothing", left to scripts.
+fn control(world: &World, fighter: InstanceId) -> Control {
+    let Some(instance) = world.get(fighter) else {
+        return Control::Nothing;
+    };
+    match instance.property("ControlledBy") {
+        Some(Value::EnumItem(item)) if item.item == "Computer" => Control::Computer,
+        Some(Value::EnumItem(item)) if item.item == "Nothing" => Control::Nothing,
+        _ if instance.property("PlayerControlled") == Some(&Value::Bool(false)) => Control::Nothing,
+        _ => Control::Player,
+    }
+}
+
 /// Every Fighter in the Workspace, with the character it's in.
 fn fighters(world: &World) -> Vec<(InstanceId, InstanceId)> {
     world
@@ -800,6 +830,14 @@ pub fn step_combat(
     }
     {
         let mut state = shared.0.borrow_mut();
+        // The computer's fighters fight through the asks a script makes.
+        let all = fighters(world);
+        let thought = state.computers.step(world, &all, seconds);
+        state.asks.extend(
+            thought
+                .into_iter()
+                .map(|(fighter, ask)| (fighter, ask, None)),
+        );
         for (holder, player) in std::mem::take(&mut state.landings) {
             if system::player_of(world, holder) == Some(player) {
                 state.feel.landed_elsewhere(holder);
@@ -959,7 +997,7 @@ impl State {
         let fighter = mine
             .and_then(|holder| Some((fighter_in(world, holder)?, holder)))
             .filter(|&(fighter, _)| {
-                flag(world, fighter, "Enabled") && flag(world, fighter, "PlayerControlled")
+                flag(world, fighter, "Enabled") && control(world, fighter) == Control::Player
             });
         let Some((fighter, holder)) = fighter.filter(|_| !locked) else {
             let mut asks = Vec::new();

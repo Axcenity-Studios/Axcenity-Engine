@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "terrain"
+title = "Drawing on from a track's end makes that track longer"
+details = "Drawing more track from a railway's end made a second track beside it when the track was laid for a line's speed. Now it grows the same track and keeps its settings, the pointer says \"Click to extend this track\", Draw more track starts from the end, and two tracks that already meet end to end can be joined into one in one click."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

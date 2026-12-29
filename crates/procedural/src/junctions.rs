@@ -797,6 +797,10 @@ pub struct LaidCorner {
     pub side: f64,
     /// The road on the corner's other side.
     pub other: PathSettings,
+    /// Where the middle of the crosswalk across the other road's arm by
+    /// the corner crosses that road's line, and the way out there (its
+    /// end may land on this corner's arc, beside the road's own mouth).
+    pub other_crosswalk: Option<(DVec2, DVec2)>,
 }
 
 /// What a road paints where one of its arms comes into a crossing.
@@ -986,7 +990,7 @@ pub fn layout(
         crate::elevation::meeting(heights(minor, a.along), heights(major, b.along)) > 0.5
     });
     for crossing in &found {
-        lay_crossing(road, &all, crossing, &mut cuts, &mut meetings);
+        lay_crossing(road, &all, crossing, &mut cuts, &mut meetings, true);
     }
     // A road's arms either side of a crossing cut their stretches from its
     // middle out: one stretch each.
@@ -1023,6 +1027,7 @@ fn lay_crossing(
     crossing: &crate::crossings::Crossing,
     cuts: &mut Cuts,
     meetings: &mut [Meeting],
+    others: bool,
 ) {
     use crate::crossings::SIDES;
     let by_id = |id: InstanceId| all.iter().find(|r| r.id == id);
@@ -1244,12 +1249,32 @@ fn lay_crossing(
             continue;
         }
         let corner = &cc.corner;
+        // The other arm's crosswalk, from where that road stops there
+        // (laid as it would lay it, but for what it stops at).
+        let other_crosswalk = |arm: &crate::crossings::Arm, other: &Paved| {
+            if !others {
+                return None;
+            }
+            let mut theirs = Cuts::default();
+            lay_crossing(other, all, crossing, &mut theirs, &mut [], false);
+            let stop = theirs
+                .laid
+                .stops
+                .iter()
+                .find(|stop| stop.forward == arm.forward)?;
+            let settings = stop.settings(&other.settings);
+            let (near, far) = crosswalk_reach(&settings, stop.paint == StopKind::GiveWay)?;
+            let sign = if stop.forward { 1.0 } else { -1.0 };
+            crate::crossings::point_along(other, stop.along + sign * (near + far) / 2.0)
+                .map(|(point, way)| (point, way * sign))
+        };
         let laid = if a.id == road.id && (layer == ra.id) {
             LaidCorner {
                 corner: *corner,
                 out: a.out,
                 side: 1.0,
                 other: rb.settings.clone(),
+                other_crosswalk: other_crosswalk(b, rb),
             }
         } else {
             LaidCorner {
@@ -1263,6 +1288,7 @@ fn lay_crossing(
                 out: b.out,
                 side: -1.0,
                 other: ra.settings.clone(),
+                other_crosswalk: other_crosswalk(a, ra),
             }
         };
         cuts.laid.corners.push(laid);

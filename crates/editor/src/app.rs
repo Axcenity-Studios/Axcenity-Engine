@@ -2629,6 +2629,8 @@ impl EditorApp {
         color_palette::install(ctx, &self.colors);
         style_pictures::keep_gpu(ctx, render_state);
         self.plants_frame();
+        // Fill the low ground's preview goes once the Water step isn't shown.
+        self.settle_fill_preview();
         // The Assets panel draws its 3D tiles' pictures and live views on it.
         if self.asset_browser.render_state.is_none() {
             self.asset_browser.render_state = render_state.cloned();
@@ -3670,6 +3672,8 @@ mod transit_lines_tests;
 mod transit_pill_tests;
 #[cfg(test)]
 mod transit_land_tests;
+#[cfg(test)]
+mod transit_extend_tests;
 #[cfg(test)]
 mod transit_ferry_tests;
 #[cfg(test)]
