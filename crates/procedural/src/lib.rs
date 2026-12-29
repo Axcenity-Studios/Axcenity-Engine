@@ -45,6 +45,7 @@ mod elevation_tests;
 mod fittings;
 mod flatten;
 pub mod ferry;
+mod fittings;
 pub mod floor_plan;
 #[cfg(test)]
 mod floor_plan_belly_band_tests;

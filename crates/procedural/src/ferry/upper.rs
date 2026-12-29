@@ -9,7 +9,7 @@ use axcenity_mesh_edit::profile::Body;
 use glam::DVec3;
 
 use super::casings::{CASING_LEVEL, CASING_TOP, inner, outer};
-use super::prism;
+use super::{lounge, prism};
 use crate::street_kit::{m, shapes};
 
 /// The room clear over the car deck under the passenger deck (a truck's
@@ -20,9 +20,7 @@ pub(super) const BRIDGE: f64 = 9.0;
 /// the casings' out faces its sides are, and its height.
 const LOUNGE: f64 = 6.5;
 const LOUNGE_IN: f64 = 0.8;
-const TWEEN: f64 = 2.6;
-/// Its window band: from how high to how high over its floor.
-const BAND: (f64, f64) = (0.9, 2.1);
+use super::lounge::TWEEN;
 /// The wheelhouse: its base's half length and half width and height,
 /// its own half length and width over it, the height of its wall under
 /// the windows, the windows' height and how far they lean out.
@@ -39,7 +37,7 @@ const POST_GAP: f64 = 1.5;
 /// The stairs down to the car deck: their width, how steep (degrees) and
 /// each step's rise.
 const STAIR_WIDE: f64 = 0.9;
-const STAIR_STEEP: f64 = 40.0;
+pub(super) const STAIR_STEEP: f64 = 40.0;
 const STEP_RISE: f64 = 0.2;
 
 /// What the passenger deck is made of.
@@ -47,8 +45,6 @@ const STEP_RISE: f64 = 0.2;
 pub(super) struct Upper {
     /// The bridge deck, the wheelhouse roof (white).
     pub white: Body,
-    /// The lounge's walls (light grey).
-    pub walls: Body,
     /// The lounge roof, the wheelhouse and its base (dark).
     pub dark: Body,
     pub glass: Body,
@@ -56,6 +52,7 @@ pub(super) struct Upper {
     pub railings: Body,
     pub stairs: Body,
     pub mast: Body,
+    pub lounge: lounge::Lounge,
 }
 
 fn tube(body: &mut Body, points: &[DVec3], radius: f64) {
@@ -100,39 +97,7 @@ pub(super) fn upper(deck: f64) -> Upper {
     // The lounge: light walls, a band of windows all round with posts
     // between the panes, a dark roof overhanging it.
     let (lx, lz) = (LOUNGE, zo - LOUNGE_IN);
-    block(&mut made.walls, [-lx, floor, -lz], [lx, floor + TWEEN, lz]);
-    let (y0, y1) = (floor + BAND.0, floor + BAND.1);
-    for s in [-1.0, 1.0] {
-        // Down each side and across each end, a little proud of the wall.
-        block(
-            &mut made.glass,
-            [-lx + 0.3, y0, s * lz - 0.02],
-            [lx - 0.3, y1, s * lz + 0.02],
-        );
-        block(
-            &mut made.glass,
-            [s * lx - 0.02, y0, -lz + 0.3],
-            [s * lx + 0.02, y1, lz - 0.3],
-        );
-        let mut x = -lx + 0.3;
-        while x <= lx - 0.3 + 1e-6 {
-            block(
-                &mut made.frames,
-                [x - 0.05, y0, s * lz - 0.05],
-                [x + 0.05, y1, s * lz + 0.05],
-            );
-            x += (2.0 * lx - 0.6) / 9.0;
-        }
-        let mut z = -lz + 0.3;
-        while z <= lz - 0.3 + 1e-6 {
-            block(
-                &mut made.frames,
-                [s * lx - 0.05, y0, z - 0.05],
-                [s * lx + 0.05, y1, z + 0.05],
-            );
-            z += (2.0 * lz - 0.6) / 8.0;
-        }
-    }
+    made.lounge = lounge::lounge(floor, lx, lz);
     let roof = floor + TWEEN;
     block(
         &mut made.dark,

@@ -6,7 +6,9 @@
 use axcenity_mesh_edit::profile::Body;
 use glam::DVec3;
 
-use super::casings::{FOOT_END, inner};
+use super::casings::{CASING_TOP, FOOT_END, inner};
+use super::lift::LIFT_X;
+use super::upper::{BRIDGE, STAIR_STEEP};
 use crate::street_kit::{m, shapes};
 
 /// How wide each lane is (two, either side of the middle line).
@@ -79,6 +81,12 @@ pub(super) fn deck_fittings(deck: f64) -> DeckFittings {
         let z = s * inner(0.0);
         let mut x = -reach;
         while x <= reach + 1e-6 {
+            // None over the stair, where it would meet a head.
+            let over_stair = (s * x) > BRIDGE - 0.5 && (s * x) < BRIDGE + 7.0;
+            if over_stair {
+                x += LAMP_PITCH;
+                continue;
+            }
             let (z0, z1) = (z, z - s * 0.12);
             block(
                 &mut made.lamps,
@@ -87,18 +95,39 @@ pub(super) fn deck_fittings(deck: f64) -> DeckFittings {
             );
             x += LAMP_PITCH;
         }
+        // Along the wall, but for where the lift's doors and the stair's
+        // foot stand (on this side, the lift toward -X·s, the stair toward
+        // +X·s).
+        let lift = (-s * LIFT_X - 0.75, -s * LIFT_X + 0.75);
+        let run = BRIDGE + CASING_TOP / STAIR_STEEP.to_radians().tan();
+        let (s0, s1) = (s * (BRIDGE - 0.1), s * (run + 0.1));
+        let gaps = [
+            (lift.0.min(lift.1), lift.0.max(lift.1)),
+            (s0.min(s1), s0.max(s1)),
+        ];
         let rail_z = z - s * 0.08;
-        let (a, b) = (
-            DVec3::new(-reach, deck + HANDRAIL_UP, rail_z) / 0.35,
-            DVec3::new(reach, deck + HANDRAIL_UP, rail_z) / 0.35,
-        );
-        shapes::add(&mut made.handrails, shapes::tube(&[a, b], m(0.025), 8));
-        let mut x = -reach;
-        while x <= reach + 1e-6 {
-            let p = DVec3::new(x, deck + HANDRAIL_UP, rail_z) / 0.35;
-            let q = DVec3::new(x, deck + HANDRAIL_UP, z) / 0.35;
-            shapes::add(&mut made.handrails, shapes::tube(&[p, q], m(0.02), 6));
-            x += 2.0;
+        let mut pieces = vec![(-reach, reach)];
+        for (g0, g1) in gaps {
+            pieces = pieces
+                .into_iter()
+                .flat_map(|(a, b): (f64, f64)| [(a, b.min(g0)), (a.max(g1), b)])
+                .filter(|(a, b)| b - a > 0.3)
+                .collect();
+        }
+        for (a, b) in pieces {
+            let at = |x: f64, z: f64| DVec3::new(x, deck + HANDRAIL_UP, z) / 0.35;
+            shapes::add(
+                &mut made.handrails,
+                shapes::tube(&[at(a, rail_z), at(b, rail_z)], m(0.025), 8),
+            );
+            let brackets = ((b - a) / 2.0).ceil().max(1.0) as usize;
+            for k in 0..=brackets {
+                let x = a + (b - a) * k as f64 / brackets as f64;
+                shapes::add(
+                    &mut made.handrails,
+                    shapes::tube(&[at(x, rail_z), at(x, z)], m(0.02), 6),
+                );
+            }
         }
     }
     made

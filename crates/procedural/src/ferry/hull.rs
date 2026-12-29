@@ -12,7 +12,7 @@ use axcenity_mesh_edit::profile::Body;
 use glam::{DVec2, DVec3};
 
 use super::{
-    FERRY_BEAM, FERRY_DEPTH, FERRY_DRAUGHT, FERRY_LENGTH, casings, deck as car_deck, upper,
+    FERRY_BEAM, FERRY_DEPTH, FERRY_DRAUGHT, FERRY_LENGTH, casings, deck as car_deck, lift, upper,
 };
 use crate::street_kit::{Fixture, Part, m, put, shapes};
 
@@ -30,6 +30,11 @@ const RAIL: Color3 = Color3::new(0.82, 0.83, 0.82);
 const PAINT: Color3 = Color3::new(0.92, 0.92, 0.88);
 const WALKWAY: Color3 = Color3::new(0.62, 0.56, 0.3);
 const LAMP: Color3 = Color3::new(1.0, 0.96, 0.86);
+const CARPET: Color3 = Color3::new(0.16, 0.19, 0.24);
+const SEAT: Color3 = Color3::new(0.18, 0.32, 0.36);
+const SHELL: Color3 = Color3::new(0.62, 0.64, 0.65);
+const TABLE_TOP: Color3 = Color3::new(0.78, 0.74, 0.66);
+const CHAIR_BLUE: Color3 = Color3::new(0.12, 0.3, 0.62);
 
 /// How far the hull's middle runs with straight sides either side of
 /// its middle, metres, and how much narrower its deck is at its ends.
@@ -308,6 +313,7 @@ pub fn car_ferry() -> Fixture {
     let made = casings::casings(deck);
     let up = upper::upper(deck);
     let fit = car_deck::deck_fittings(deck);
+    let lifts = lift::lifts(deck);
     // A rubbing band round the hull just under its top.
     let mut belt = Body::default();
     for side in [-1.0, 1.0] {
@@ -352,11 +358,57 @@ pub fn car_ferry() -> Fixture {
     shapes::add(&mut white, up.white);
     add("FerryCasings", white, Material::SmoothPlastic, WHITE);
     add("FerryHullSides", made.hull, Material::SmoothPlastic, HULL);
+    let l = up.lounge;
+    add("FerryLounge", l.walls, Material::SmoothPlastic, LOUNGE_WALL);
+    add("FerryLoungeGlass", l.glass, Material::Glass, GLASS);
     add(
-        "FerryLounge",
-        up.walls,
+        "FerryLoungeFrames",
+        l.frames,
         Material::SmoothPlastic,
         LOUNGE_WALL,
+    );
+    add("FerryLoungeFloor", l.floor, Material::Fabric, CARPET);
+    add(
+        "FerryLoungeCeiling",
+        l.ceiling,
+        Material::SmoothPlastic,
+        WHITE,
+    );
+    add("FerryLoungeLights", l.lights, Material::Neon, LAMP);
+    add("FerryLoungeSeats", l.cushions, Material::Fabric, SEAT);
+    add(
+        "FerryLoungeSeatShells",
+        l.shells,
+        Material::SmoothPlastic,
+        SHELL,
+    );
+    add(
+        "FerryLoungeTables",
+        l.tables,
+        Material::SmoothPlastic,
+        TABLE_TOP,
+    );
+    add("FerryLoungeSteel", l.steel, Material::Metal, RAIL);
+    add("FerryLoungeHandles", l.handles, Material::Metal, RAIL);
+    add(
+        "FerryWheelchairSpaces",
+        l.chair_mats,
+        Material::SmoothPlastic,
+        CHAIR_BLUE,
+    );
+    add("FerryLifts", lifts.houses, Material::SmoothPlastic, WHITE);
+    add("FerryLiftDoors", lifts.doors, Material::Metal, RAIL);
+    add(
+        "FerryLiftFrames",
+        lifts.frames,
+        Material::SmoothPlastic,
+        UPPER,
+    );
+    add(
+        "FerryLiftSigns",
+        lifts.signs,
+        Material::SmoothPlastic,
+        CHAIR_BLUE,
     );
     add("FerryUpperWorks", up.dark, Material::SmoothPlastic, UPPER);
     add("FerryWindows", glass, Material::SmoothPlastic, GLASS);
