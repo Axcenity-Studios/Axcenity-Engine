@@ -152,6 +152,26 @@ fn where_top_is(h: f64) -> f64 {
     (near + far) / 2.0
 }
 
+/// How far back from the nose's tip the skin on `side` at `h` over
+/// BODY_Y is `x` out from the middle: where the windscreen meets its
+/// middle post.
+fn beside_middle(side: f64, h: f64, x: f64) -> f64 {
+    let at = |d: f64| {
+        let z = NOSE + d;
+        skin_at(z, angle_at(z, BODY_Y + h, side)).x.abs()
+    };
+    let (mut near, mut far) = (where_top_is(h), where_top_is(h) + 1.5);
+    for _ in 0..40 {
+        let d = (near + far) / 2.0;
+        if at(d) < x {
+            near = d;
+        } else {
+            far = d;
+        }
+    }
+    (near + far) / 2.0
+}
+
 /// A sheet on `side` of the skin, `at(u, v)` giving its distance back from
 /// the nose's tip and its height over BODY_Y for `u` (up it) and `v`
 /// (back along it) from 0 to 1.
@@ -184,7 +204,7 @@ fn corners(side: f64, c: [(f64, f64); 4]) -> Body {
 pub(super) fn cockpit(side: f64) -> Vec<Body> {
     let windscreen = pane(side, |u, v| {
         let h = 0.53 + 0.47 * u;
-        let front = where_top_is(h) + 0.04;
+        let front = beside_middle(side, h, 0.035);
         let back = 2.11 + (h - 0.54) / 0.46 * 0.36;
         (front + (back - front) * v, h)
     });

@@ -114,6 +114,14 @@ fn the_cockpit_windows_are_one_low_level_band() {
                 "{low} {high}"
             );
         }
+        // The windscreen's inner edge comes to a thin post at the middle.
+        let windscreen = &super::airliner_skin::cockpit(side)[0];
+        let inner = windscreen
+            .positions
+            .iter()
+            .map(|p| f64::from(p[0]).abs())
+            .fold(f64::MAX, f64::min);
+        assert!(inner < 0.06, "{inner}");
     }
 }
 
