@@ -1410,21 +1410,25 @@ fn make_plan_item(
         breakable::mark(world, assets, plan, &results, &keys);
     }
     let results = breakable::left_out(world, item, results, &keys);
-    // A breakable plan's railings give way to a running push, so no unseen
-    // guards stand in front of them (`floor_plan::railings`' `RailGuard`).
-    let results = match floor_plan::plan_of(world, item) {
-        Some(plan) if breakable::on(world, plan) => results
-            .into_iter()
-            .filter(|&id| {
-                let guard = world.get(id).is_some_and(|part| part.name() == "RailGuard");
-                if guard {
-                    let _ = world.destroy(id);
-                }
-                !guard
-            })
-            .collect(),
-        _ => results,
-    };
+    // The unseen walls under railings' handrails (`floor_plan::railings`'
+    // `RailGuard`) stop characters only: bullets, raycasts, the camera,
+    // thrown things and sound pass between the balusters. A breakable
+    // plan's railings give way to a running push, so none stand there.
+    let breaks = floor_plan::plan_of(world, item).is_some_and(|plan| breakable::on(world, plan));
+    let results = results
+        .into_iter()
+        .filter(|&id| {
+            if world.get(id).is_none_or(|part| part.name() != "RailGuard") {
+                return true;
+            }
+            if breaks {
+                let _ = world.destroy(id);
+                return false;
+            }
+            stops_characters_only(world, id);
+            true
+        })
+        .collect::<Vec<_>>();
     match door {
         Some((plan, layout)) => {
             let prompt = plan
@@ -1533,6 +1537,16 @@ fn set_variants(world: &mut World, results: &[InstanceId], variants: &[SweptVari
 /// `parent`, colliding if `can_collide`, their swept pieces made into
 /// models of their own: the parts, the models, and what went wrong with
 /// one, if anything.
+/// Makes the part `id` a wall only characters bump into
+/// ([`axcenity_core::STOPS_CHARACTERS`]): nothing else collides with,
+/// finds, touches or is shaded by it.
+fn stops_characters_only(world: &mut World, id: InstanceId) {
+    for name in ["CanCollide", "CanQuery", "CanTouch", "CastShadow"] {
+        let _ = world.set_property(id, name, Value::Bool(false));
+    }
+    let _ = world.set_attribute(id, axcenity_core::STOPS_CHARACTERS, Some(Value::Bool(true)));
+}
+
 /// Marks `parts` as wood painted over (`weathering::UNDER_PAINT`), so
 /// where a Weathering peels their paint, wood shows, not plaster.
 pub(crate) fn under_paint_wood(world: &mut World, parts: &[InstanceId]) {

@@ -218,7 +218,13 @@ pub fn pick_hit_where(world: &World, ray: Ray, skip: impl Fn(InstanceId) -> bool
         if skip(id) || axcenity_core::csg::out_of_world(world, id) {
             continue;
         }
-        let Some((shape, transform)) = world.get(id).and_then(part_placement) else {
+        let Some(instance) = world.get(id) else {
+            continue;
+        };
+        if clicked_through(instance) {
+            continue;
+        }
+        let Some((shape, transform)) = part_placement(instance) else {
             continue;
         };
         if let Some((distance, normal)) = hit_surface(shape, transform, ray)
@@ -232,6 +238,22 @@ pub fn pick_hit_where(world: &World, ray: Ray, skip: impl Fn(InstanceId) -> bool
         }
     }
     nearest
+}
+
+/// True for an unseen wall that only stops characters
+/// ([`axcenity_core::STOPS_CHARACTERS`], fully transparent), such as the
+/// guard under a railing's handrail: a click goes through it to what's
+/// seen there, as it goes through the gaps between the balusters.
+fn clicked_through(instance: &axcenity_core::Instance) -> bool {
+    use axcenity_core::Value;
+    instance
+        .attribute(axcenity_core::STOPS_CHARACTERS)
+        .and_then(Value::as_bool)
+        == Some(true)
+        && instance
+            .property("Transparency")
+            .and_then(Value::as_number)
+            .is_some_and(|unseen| unseen >= 1.0)
 }
 
 /// Where `ray` first meets the part `id` alone, as it's drawn and picked
@@ -902,6 +924,29 @@ mod tests {
             direction: Vec3::NEG_Z,
         };
         assert_eq!(pick(&world, backward), Some(far));
+    }
+
+    #[test]
+    fn a_click_goes_through_an_unseen_wall_that_only_stops_characters() {
+        // A railing's guard in front of a part: the click picks the part.
+        let mut world = World::new();
+        let behind = part(&mut world, PartType::Block, Vec3::ZERO, Vec3::ONE);
+        let guard = part(
+            &mut world,
+            PartType::Block,
+            Vec3::new(0.0, 0.0, -5.0),
+            Vec3::ONE,
+        );
+        let stops = Some(Value::Bool(true));
+        world
+            .set_attribute(guard, axcenity_core::STOPS_CHARACTERS, stops)
+            .unwrap();
+        // Seen, it's picked as any part is.
+        assert_eq!(pick(&world, ray_along_z(0.0, 0.0)), Some(guard));
+        world
+            .set_property(guard, "Transparency", Value::Number(1.0))
+            .unwrap();
+        assert_eq!(pick(&world, ray_along_z(0.0, 0.0)), Some(behind));
     }
 
     #[test]

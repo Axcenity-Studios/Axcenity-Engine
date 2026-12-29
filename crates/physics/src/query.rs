@@ -82,6 +82,10 @@ pub struct QueryParams {
     /// Passes by parts with `CanQuery` off. Scripts' queries do; the
     /// characters' probes don't, so a solid part always stops them.
     pub respect_can_query: bool,
+    /// A character's own movement probe (and the server's check of one):
+    /// parts marked [`axcenity_core::STOPS_CHARACTERS`] are solid to it
+    /// although their `CanCollide` is off.
+    pub characters: bool,
     /// The most parts an overlap query lists; 0 lists them all.
     pub max_parts: usize,
     /// Also finds a Terrain's trees' crowns, which only shelter (weather,
@@ -128,6 +132,12 @@ impl<'a> Filter<'a> {
             at = self.world.get(current).and_then(Instance::parent);
         }
         false
+    }
+
+    /// True if `state` is solid to this query: `CanCollide` on, or a wall
+    /// that stops characters when the query is a character's.
+    pub(crate) fn solid(&self, state: &PartState) -> bool {
+        state.can_collide || (self.params.characters && state.stops_characters)
     }
 
     /// True if the query finds `id`. `solid` is false for a sensor.
@@ -468,15 +478,16 @@ pub(crate) fn candidates_at(
                 }
                 continue;
             };
-            if filter.admits(entry.id, &state, state.can_collide) {
+            let solid = filter.solid(&state);
+            if filter.admits(entry.id, &state, solid) {
                 if let Some((position, orientation)) = then {
                     state.position = position;
                     state.orientation = orientation;
                     let mut collider = shapes::collider(&state.shape, to_vec3(state.size));
                     collider.set_position(state.pose() * *collider.position());
-                    visit(entry.id, &state, &collider, state.can_collide);
+                    visit(entry.id, &state, &collider, solid);
                 } else {
-                    visit(entry.id, &state, posed, state.can_collide);
+                    visit(entry.id, &state, posed, solid);
                 }
             }
             if !kept {

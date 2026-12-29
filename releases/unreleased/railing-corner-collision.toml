@@ -1,7 +1,7 @@
 category = "fix"
 subsystem = "editor"
 title = "Railings stop people at the railing"
-details = "Characters no longer walk through floor plan railings or stand on top of their bottom rail. A porch's or turning stair's railing used to collide as one big box over its corners; its rails are now made in straight pieces that meet at mitred corners, and an invisible wall under each handrail stops people (except in breakable floor plans, whose railings can give way)."
+details = "Characters no longer walk through floor plan railings or stand on top of their bottom rail. A porch's or turning stair's railing used to collide as one big box over its corners; its rails are now made in straight pieces that meet at mitred corners, and an invisible wall under each handrail stops people (except in breakable floor plans, whose railings can give way). Bullets, raycasts, the camera, thrown objects and clicks in the Scene View still pass between the balusters."
 features = ["editor.floor-plans"]
 fixes = []
 introduces_issues = []
