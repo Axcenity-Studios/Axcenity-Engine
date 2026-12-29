@@ -350,10 +350,9 @@ fn a_boxer_struck_keeps_its_guard_and_gives_way_the_way_the_blow_goes() {
     for _ in 0..200 {
         game.frames(1);
         for (name, _) in game.playing("Target") {
-            if name.starts_with("Boxing") || name.starts_with("Hit") {
-                if seen.last() != Some(&name) {
-                    seen.push(name);
-                }
+            if (name.starts_with("Boxing") || name.starts_with("Hit")) && seen.last() != Some(&name)
+            {
+                seen.push(name);
             }
         }
     }
@@ -362,8 +361,16 @@ fn a_boxer_struck_keeps_its_guard_and_gives_way_the_way_the_blow_goes() {
         seen.iter().all(|name| !name.starts_with("Hit")),
         "the library's reaction played: {seen:?}"
     );
-    assert_eq!(seen.first().map(String::as_str), Some("BoxingHitHead"), "{seen:?}");
-    assert_eq!(seen.last().map(String::as_str), Some("BoxingHitLeft"), "{seen:?}");
+    assert_eq!(
+        seen.first().map(String::as_str),
+        Some("BoxingHitHead"),
+        "{seen:?}"
+    );
+    assert_eq!(
+        seen.last().map(String::as_str),
+        Some("BoxingHitLeft"),
+        "{seen:?}"
+    );
 }
 
 /// A guard raised well before the blow blocks it (no damage); one raised

@@ -1668,7 +1668,8 @@ mod tests {
             take.sample(at, &take.bind(rig), rig, &mut pose);
             pose
         };
-        let world = |pose: &axcenity_assets::Pose, name: &str| rig.world(pose)[rig.bone(name).unwrap()];
+        let world =
+            |pose: &axcenity_assets::Pose, name: &str| rig.world(pose)[rig.bone(name).unwrap()];
         let place = |pose: &axcenity_assets::Pose, name: &str| world(pose, name).w_axis.truncate();
         // Where the face looks: the head bone's own ahead (+Z).
         let face = |pose: &axcenity_assets::Pose| world(pose, "Head").z_axis.truncate().normalize();
@@ -1683,7 +1684,10 @@ mod tests {
             let length = take(name).duration;
             for at in [0.0, length] {
                 let off = place(&posed(name, at), "Head").distance(place(&stance, "Head"));
-                assert!(off < 0.01, "{name} at {at}: the head {off:.3} m from the stance");
+                assert!(
+                    off < 0.01,
+                    "{name} at {at}: the head {off:.3} m from the stance"
+                );
             }
             let hit = posed(name, 0.06);
             let gave = face(&hit) - face(&stance);
