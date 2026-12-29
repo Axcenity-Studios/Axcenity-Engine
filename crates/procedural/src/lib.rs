@@ -347,7 +347,7 @@ impl Generators {
         // poles.
         let mut strung: Option<street_kit::standing::StrungTo> = None;
         // Where the blocks a road may lie on are (`part_tops`).
-        let mut blocks: Option<u64> = None;
+        let mut blocks: Option<part_tops::Tops> = None;
         // Each FloorPlan's inputs and graph, worked out once a call for
         // all the walls, openings and rooms in it.
         let mut plans: HashMap<InstanceId, PlanEntry> = HashMap::new();
@@ -435,13 +435,17 @@ impl Generators {
                     })
                 {
                     terrains.hash(&mut hasher);
-                    blocks
-                        .get_or_insert_with(|| {
-                            let mut blocks = DefaultHasher::new();
-                            part_tops::Tops::of(world).hash_into(&mut blocks);
-                            blocks.finish()
-                        })
-                        .hash(&mut hasher);
+                    // Only the blocks under or beside it: something moving
+                    // elsewhere (a door, a lift) doesn't make it again.
+                    let tops = blocks.get_or_insert_with(|| part_tops::Tops::of(world));
+                    let (min, max) = path_reach(world, id)
+                        .unwrap_or((Vec2::splat(f32::MIN), Vec2::splat(f32::MAX)));
+                    let margin = world
+                        .get(id)
+                        .and_then(paths::PathSettings::of)
+                        .map_or(0.0, |path| path.width / 2.0)
+                        + PATH_BLOCK_REACH;
+                    tops.hash_near(min, max, margin, &mut hasher);
                 }
             }
             let base = hasher.clone();
@@ -1876,4 +1880,29 @@ pub fn orientation_from_rotation(rotation: Quat) -> Vector3 {
     let (y, x, z) = rotation.to_euler(EulerRot::YXZ);
     let tidy = |radians: f32| (radians.to_degrees() * 1000.0).round() / 1000.0 + 0.0;
     Vector3::new(tidy(x), tidy(y), tidy(z))
+}
+
+/// How far beside a road's widest point a block may stand and still count
+/// for it (`part_tops`): its walls, props and kerbs reach a little past its
+/// width.
+const PATH_BLOCK_REACH: f32 = 30.0;
+
+/// The box, seen from above (world X and Z), round the Bezier controls of
+/// the Spline the TerrainPath `id` is in: its curve stays within it.
+fn path_reach(world: &World, id: InstanceId) -> Option<(Vec2, Vec2)> {
+    let spline = world.get(world.get(id)?.parent()?)?;
+    let points: Vec<axcenity_core::spline::ControlPoint> = spline
+        .children()
+        .iter()
+        .filter_map(|&child| axcenity_core::spline::ControlPoint::of(world, child))
+        .collect();
+    let closed = spline.property("Closed") == Some(&Value::Bool(true));
+    let controls = axcenity_core::spline::bezier_controls(&points, closed);
+    let mut corners = points
+        .iter()
+        .map(|point| point.position)
+        .chain(controls.into_iter().flatten())
+        .map(|p| Vec2::new(p.x, p.z));
+    let first = corners.next()?;
+    Some(corners.fold((first, first), |(min, max), p| (min.min(p), max.max(p))))
 }
