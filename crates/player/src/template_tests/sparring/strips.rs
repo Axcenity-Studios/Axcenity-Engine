@@ -57,9 +57,8 @@ const MOVES: &[Move] = &[
 
 /// The sparring partner, as the sample makes it, standing still facing the
 /// player until a script makes it fight.
-const PARTNER: &str = r##"
+const PARTNER: &str = r#"
 local PlayerSetup = game:GetService("PlayerSetup")
-local HttpService = game:GetService("HttpService")
 local model = PlayerSetup:WaitForChild("StarterCharacter"):Clone()
 model.Name = "Opponent"
 local humanoid = Instance.new("Humanoid")
@@ -73,28 +72,14 @@ local lift = model:GetPivot().Position.Y - (root.Position.Y - root.Size.Y / 2)
 model:PivotTo(Transform.new(Vector3.new(0, lift, 3)))
 model.Parent = world
 -- In red, as the sample's own sparring partner is.
-for _, avatar in model:GetChildren() do
-    local look = avatar:IsA("Humanoid") and avatar:GetAppliedDescription()
-    if look then
-        look:SetItem("top", "makehuman/t-shirt-basic-tucked")
-        local data = HttpService:JSONDecode(look.Data)
-        for _, item in data.items or {} do
-            if item.id == "makehuman/t-shirt-basic-tucked" then
-                item.materials = { TShirtBasicTucked = { tint = "#ff4a3d" } }
-            end
-        end
-        look.Data = HttpService:JSONEncode(data)
-        avatar:ApplyDescription(look)
-        break
-    end
-end
+humanoid:ApplyDescription(world.Looks.RedCorner)
 -- A few steps toward the player turn it to face them.
 local controller = model:FindFirstChild("ThirdPersonController")
 controller.MoveDirection = Vector3.new(0, 0, 1)
 task.delay(0.3, function()
     controller.MoveDirection = Vector3.new(0, 0, 0)
 end)
-"##;
+"#;
 
 fn run(app: &mut App, name: &str, source: &str) {
     let world = &mut app.sim.world;

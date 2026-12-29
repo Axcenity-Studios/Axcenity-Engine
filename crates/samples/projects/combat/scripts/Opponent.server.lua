@@ -7,7 +7,6 @@
 local Players = game:GetService("Players")
 local PlayerSetup = game:GetService("PlayerSetup")
 local RunService = game:GetService("RunService")
-local HttpService = game:GetService("HttpService")
 
 local REACH = 5 -- units: close enough to punch (the default character is 5 tall)
 local WALK_SCALE = 0.6 -- how fast it closes in, times its walk speed
@@ -28,31 +27,8 @@ world:SetAttribute("Won", 0)
 world:SetAttribute("Lost", 0)
 world:SetAttribute("Status", "")
 
--- The library's plain T-shirt, tinted: the two fighters wear different
--- colours, so you can tell them apart at a glance. A character without the
--- human base's library keeps what it wears.
-local TOP, TOP_MATERIAL = "makehuman/t-shirt-basic-tucked", "TShirtBasicTucked"
-
-local function dress(character, colour)
-	for _, avatar in character:GetChildren() do
-		local look = avatar:IsA("Humanoid") and avatar:GetAppliedDescription()
-		if look then
-			if pcall(function()
-				look:SetItem("top", TOP)
-			end) then
-				local data = HttpService:JSONDecode(look.Data)
-				for _, item in data.items or {} do
-					if item.id == TOP then
-						item.materials = { [TOP_MATERIAL] = { tint = colour } }
-					end
-				end
-				look.Data = HttpService:JSONEncode(data)
-				avatar:ApplyDescription(look)
-			end
-			return
-		end
-	end
-end
+-- Its look: a red T-shirt (yours is blue), in the World's Looks folder.
+local RED = world:WaitForChild("Looks"):WaitForChild("RedCorner")
 
 local function rootOf(character)
 	return character and character:FindFirstChild("HumanoidRootPart")
@@ -81,8 +57,7 @@ local function spawnOpponent()
 	fighter.PlayerControlled = false
 	fighter.Parent = model
 	model.Parent = world
-	-- In red, as its health is on the HUD (you're in blue).
-	dress(model, "#ff4a3d")
+	humanoid:ApplyDescription(RED)
 	controller = model:FindFirstChild("ThirdPersonController")
 	opponent = model
 	cooldown = 1.5
