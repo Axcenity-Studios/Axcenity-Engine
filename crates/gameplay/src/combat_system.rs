@@ -125,6 +125,9 @@ const BOXER_GUARD_STATE: &str = "Guard";
 const STANCE_STATE: &str = "FightStance";
 /// Seconds the stance fades over as it gives way to a guard or a blow.
 const STANCE_FADE: f32 = 0.15;
+/// How much one fighter's stance bounces quicker or slower than another's,
+/// either way.
+const STANCE_PACE: f32 = 0.08;
 /// Seconds getting up turns into the stance over, and lying into getting
 /// up (`LIE_BLEND`): long enough to read as one movement (cut, the knee raised on
 /// the floor went flat first, and the body stood to attention before its
@@ -142,6 +145,11 @@ const HIT_REACT: &str = "HitReact";
 const HIT_HEAD: &str = "HitHead";
 const KNOCKBACK: &str = "KnockedDown";
 const GET_UP: &str = "GetUp";
+/// Getting up with the hands brought in to the chest (`body_blows.py`),
+/// for the stance's guard to take over from: over `GetUp`, the guard came
+/// in with both forearms pointing ahead a moment. A state machine without
+/// it gets `GetUp`.
+const BOXER_GET_UP: &str = "BoxingGetUp";
 /// A boxer's reactions (`hit_reactions.py`): a fighter in the stance
 /// struck straight on, on its left or right, or from behind, keeps its guard up and
 /// gives way with the head and shoulders, where the library's `HitReact`
@@ -391,9 +399,9 @@ impl Lunge {
 }
 
 impl Run {
-    fn new(moveset: &str) -> Run {
+    fn new(moveset: &str, fighter: InstanceId) -> Run {
         Run {
-            fighter: Fighter::new(moveset_named(moveset)),
+            fighter: varied(Fighter::new(moveset_named(moveset)), fighter),
             moveset: moveset.to_owned(),
             struck: Vec::new(),
             last_time: None,
@@ -653,6 +661,18 @@ fn fighters(world: &World) -> Vec<(InstanceId, InstanceId)> {
         .into_iter()
         .filter_map(|id| Some((id, world.get(id)?.parent()?)))
         .collect()
+}
+
+/// How much each blow's pace differs from the next, either way: no two
+/// jabs alike (2026-12-29, Paul found the fighting stiff).
+const PACE_VARIATION: f32 = 0.06;
+
+/// `rules` varying each blow's pace, from the Fighter's own seed (the same
+/// on the server and on the device that guesses at it, `predict.rs`).
+fn varied(mut rules: Fighter, fighter: InstanceId) -> Fighter {
+    let bits = fighter.to_bits();
+    rules.vary(PACE_VARIATION, (bits ^ (bits >> 32)) as u32);
+    rules
 }
 
 /// The Fighter in a character, if it has one.
@@ -1015,9 +1035,9 @@ impl State {
             let run = self
                 .runs
                 .entry(fighter)
-                .or_insert_with(|| Run::new(&wanted));
+                .or_insert_with(|| Run::new(&wanted, fighter));
             if run.moveset != wanted && run.fighter.phase == Phase::Ready {
-                *run = Run::new(&wanted);
+                *run = Run::new(&wanted, fighter);
             }
             let mine: Vec<Ask> = asks
                 .iter()
@@ -1341,6 +1361,12 @@ impl State {
         found
     }
 
+    /// The clip a knocked-down fighter gets up with.
+    fn get_up_clip(&mut self, assets: &Assets, machine: &str) -> Option<String> {
+        self.clip_of(assets, machine, BOXER_GET_UP)
+            .or_else(|| self.clip_of(assets, machine, GET_UP))
+    }
+
     /// Seconds a blow of `weight` keeps `target` from fighting and moving:
     /// its stun, and for a knockdown the time on the floor and then its
     /// `GetUp` (before, the stance came back the moment it began getting
@@ -1363,7 +1389,7 @@ impl State {
             .unwrap_or_default()
             .to_owned();
         let get_up = self
-            .clip_of(assets, &machine, GET_UP)
+            .get_up_clip(assets, &machine)
             .and_then(|clip| self.length_of(assets, &clip))
             .unwrap_or(0.0);
         weight.stun() + get_up * RISE_AT
@@ -1395,13 +1421,14 @@ impl State {
         let Some(ready) = prepared.get(name) else {
             return;
         };
-        let (attack, old) = {
+        let (attack, old, pace) = {
             let run = self.runs.get_mut(&fighter).expect("made above");
             run.struck.clear();
             run.last_time = Some(0.0);
             (
                 run.fighter.attack().cloned(),
                 [run.attack_track.take(), run.guard_track.take()],
+                run.fighter.pace,
             )
         };
         let Some(attack) = attack else {
@@ -1416,7 +1443,7 @@ impl State {
                 animator,
                 &ready.clip,
                 ready.path.duration,
-                attack.speed,
+                attack.speed * pace,
                 None,
             )
         });
@@ -1640,6 +1667,15 @@ impl State {
             ) {
                 let length = self.length_of(assets, &clip).unwrap_or(1.1);
                 let track = self.play_loop(world, animator, &clip, length);
+                // Each fighter bounces at its own pace and from its own
+                // place in the loop, so two fighters are never in step.
+                let bits = fighter.to_bits();
+                let own = ((bits ^ (bits >> 29)).wrapping_mul(0x9E37_79B9_7F4A_7C15) >> 40) as f32
+                    / (1u64 << 24) as f32;
+                if let Some(state) = track.and_then(|t| world.animation_track_mut(t)) {
+                    state.speed = f64::from(1.0 + STANCE_PACE * (2.0 * own - 1.0));
+                    state.time = f64::from(length * own);
+                }
                 // Getting up, it comes up into the stance: the guard rising
                 // and the body turning to its opponent as the legs
                 // straighten, `GetUp` held under it until it's in.
@@ -2099,7 +2135,7 @@ impl State {
                 .and_then(Value::as_str)
                 .unwrap_or_default()
                 .to_owned();
-            let clip = self.clip_of(assets, &machine, GET_UP);
+            let clip = self.get_up_clip(assets, &machine);
             let old = reaction.track;
             if let Some(clip) = clip {
                 let length = self.length_of(assets, &clip).unwrap_or(1.5);

@@ -1,0 +1,4 @@
+---
+date: 2026-12-29
+---
+- **Floor plan lamps** (`crates/procedural/src/floor_plan/lamps.rs`, `PlanFixtureKind` WallLantern and WallSconce, new class `PlanCeilingLight` Flush or Pendant). Every lamp shines a real light with shadows, warm (2700 K) by default, with `Switch` DuskToDawn, On or Off, `Brightness` and `Temperature`. A lamp that's off has no light and no glow, so it's made again at dusk and dawn: `Generators::update` hashes `after_dusk` into lamp items' signatures (only theirs, so a house isn't rebuilt at sunset). A ceiling light hangs under its room's ceiling, or under the walls' top where the level above or the roof starts. The door's lantern and cylinder shapes and lights are shared (`door_details::lit_lantern`, `lantern_light`, `cylinder_lights`). `docs/editor/floor-plans.md`.

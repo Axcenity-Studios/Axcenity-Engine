@@ -471,7 +471,14 @@ fn each_section_is_drawn_under_its_tab_only() {
         ),
         (
             StudioTab::Water,
-            &["Fill the hollows", "Roads are in Transport"],
+            &[
+                "Add water",
+                "Fill the low ground",
+                "Draw a river",
+                "Water already there",
+                "How the water looks",
+                "Roads are in Transport",
+            ],
         ),
     ];
     for (tab, own) in sections {
@@ -525,10 +532,21 @@ fn frame_actions(
     studio: &mut TerrainStudio,
     events: Vec<egui::Event>,
 ) -> (Vec<TerrainAction>, Vec<(String, egui::Rect)>) {
+    frame_actions_at(260.0, ctx, world, studio, events)
+}
+
+/// [`frame_actions`] in a panel `width` points wide.
+fn frame_actions_at(
+    width: f32,
+    ctx: &egui::Context,
+    world: &World,
+    studio: &mut TerrainStudio,
+    events: Vec<egui::Event>,
+) -> (Vec<TerrainAction>, Vec<(String, egui::Rect)>) {
     let input = egui::RawInput {
         screen_rect: Some(egui::Rect::from_min_size(
             egui::Pos2::ZERO,
-            egui::vec2(260.0, 2400.0),
+            egui::vec2(width, 2400.0),
         )),
         events,
         ..Default::default()
@@ -814,4 +832,115 @@ fn flat_land_has_a_generate_button_in_the_panel() {
             .any(|(text, _)| text.ends_with("Generate a landscape"))
     );
     assert!(texts.iter().any(|(text, _)| text.contains("Pick Generate")));
+}
+
+/// Rivers, lakes and the coast in one place (2026-12-29 review): the
+/// Water step's Add water card fills the low ground or picks the tool for
+/// a pond, a river or a coast, and a coast waits for water to shape.
+#[test]
+fn the_water_step_adds_each_kind_of_water_from_one_card() {
+    let (mut world, terrain) = layered_terrain();
+    let ctx = crate::theme::test_context();
+    let mut studio = TerrainStudio::default();
+    studio.switch_tab(StudioTab::Water);
+    let (actions, texts) = click_in(&ctx, &world, &mut studio, "Fill the low ground");
+    assert!(
+        actions.contains(&TerrainAction::FillLowGround(terrain)),
+        "{actions:?}"
+    );
+    assert!(texts.iter().any(|(text, _)| text.ends_with("None yet.")));
+    click_in(&ctx, &world, &mut studio, "Draw a river");
+    assert_eq!(studio.tool, Some(TerrainTool::River));
+    // While it's held its options are the panel: the ways to add water
+    // come back once it's put down (coordinator 17:10Z).
+    let texts = frame_actions(&ctx, &world, &mut studio, Vec::new()).1;
+    assert!(
+        !texts.iter().any(|(text, _)| text.ends_with("Paint a pond or lake")),
+        "{texts:?}"
+    );
+    studio.pick(None);
+    click_in(&ctx, &world, &mut studio, "Paint a pond or lake");
+    assert_eq!(studio.tool, Some(TerrainTool::Water));
+    studio.pick(None);
+    // No sea or lake yet: Shape a coast can't be picked.
+    click_in(&ctx, &world, &mut studio, "Shape a coast");
+    assert_eq!(studio.tool, None);
+    world
+        .set_property(terrain, "Water", Value::Bool(true))
+        .unwrap();
+    let (_, texts) = click_in(&ctx, &world, &mut studio, "Shape a coast");
+    assert_eq!(studio.tool, Some(TerrainTool::Coast));
+    assert!(
+        texts
+            .iter()
+            .any(|(text, _)| text.contains("The low ground is under water up to Y")),
+        "{texts:?}"
+    );
+    assert!(texts.iter().any(|(text, _)| text.ends_with("Drain it")));
+}
+
+/// The Ground step's panel has its own buttons for its two ways to paint,
+/// as Plants and Water do, rather than a hint pointing at the bar.
+#[test]
+fn the_ground_step_paints_by_hand_or_automatically_from_the_panel() {
+    let (world, _) = layered_terrain();
+    let ctx = crate::theme::test_context();
+    let mut studio = TerrainStudio::default();
+    studio.switch_tab(StudioTab::Ground);
+    let (_, texts) = click_in(&ctx, &world, &mut studio, "Paint by hand");
+    assert_eq!(studio.tool, Some(TerrainTool::Paint));
+    assert!(
+        !texts.iter().any(|(text, _)| text.contains("bar along the bottom")),
+        "{texts:?}"
+    );
+    studio.pick(None);
+    click_in(&ctx, &world, &mut studio, "Paint automatically by slope and height");
+    assert_eq!(studio.tool, Some(TerrainTool::Auto));
+}
+
+/// At the narrowest panel (the tests' 260 points), every tool of every
+/// step keeps its words inside the panel: choices wrap onto a second row
+/// rather than running off the right (2026-12-29 review: Quay, "units"
+/// and "Beach Sand (adds the layer)" were cut away).
+#[test]
+fn every_tools_panel_fits_the_narrowest_column() {
+    let (mut world, terrain) = layered_terrain();
+    world
+        .set_property(terrain, "Water", Value::Bool(true))
+        .unwrap();
+    let ctx = crate::theme::test_context();
+    let mut wide = Vec::new();
+    // The narrowest column, and widths where a form keeps its labels
+    // beside the values.
+    for width in [240.0, 280.0, 320.0, 360.0] {
+        for tab in StudioTab::ALL {
+            for tool in std::iter::once(None).chain(tab.tools().iter().copied().map(Some)) {
+                let mut studio = TerrainStudio::default();
+                // Its first frame brings back the step it was last on.
+                frame_actions_at(width, &ctx, &world, &mut studio, Vec::new());
+                studio.switch_tab(tab);
+                studio.pick(tool);
+                for _ in 0..3 {
+                    frame_actions_at(width, &ctx, &world, &mut studio, Vec::new());
+                }
+                assert_eq!(studio.tab(), tab);
+                // Every widget as laid out, before the panel clips it.
+                ctx.viewport(|viewport| {
+                    for (_, rects) in viewport.prev_pass.widgets.layers() {
+                        for widget in rects {
+                            if widget.rect.right() > width + 0.5
+                                && widget.rect.width() < width - 5.0
+                            {
+                                wide.push(format!(
+                                    "{width} {tab:?} {tool:?}: {:?} at {:?}",
+                                    widget.id, widget.rect
+                                ));
+                            }
+                        }
+                    }
+                });
+            }
+        }
+    }
+    assert!(wide.is_empty(), "{}", wide.join("\n"));
 }

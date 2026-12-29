@@ -200,6 +200,9 @@ impl EditorApp {
             Some(toast::OfferAction::SimpleLayout) if click.accepted || click.dismissed => {
                 self.answer_simple_layout(click.accepted);
             }
+            Some(toast::OfferAction::CeilingLamp { light, plan }) if click.accepted => {
+                self.take_ceiling_lamp_offer(light, plan);
+            }
             _ if click.dismissed => self.toasts.offer = None,
             _ => {}
         }

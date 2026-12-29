@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use axcenity_core::{FoliageInstance, FoliagePlant, FoliageProp, FoliageSource, TerrainData};
 use axcenity_render::glam::Vec3;
-use axcenity_scene::PlantRef;
+use axcenity_scene::{PlantRef, find_plant};
 
 use super::plant_selection::PlantEdit;
 use super::tests::with_big_stack;
@@ -249,6 +249,19 @@ fn remove_an_area_takes_plants_and_grass_as_one_undo_step() {
             app.remove_area_holds().as_deref(),
             Some("3 plants and the grass here.")
         );
+        // With rocks ticked, the rock is counted apart.
+        app.terrain.remove.rocks = true;
+        app.select_boxed_plants(vec![plant(terrain, true, rock(10.0, 10.0))], BoxMode::Add);
+        app.remove_area_boxed(Vec::new(), BoxMode::Add);
+        assert_eq!(
+            app.remove_area_holds().as_deref(),
+            Some("3 plants, 1 rock and the grass here.")
+        );
+        app.select_boxed_plants(
+            vec![plant(terrain, true, rock(10.0, 10.0))],
+            BoxMode::Remove,
+        );
+        app.terrain.remove.rocks = false;
         // Shift's box takes some of the ground out again.
         app.remove_area_boxed(vec![(terrain, (0..65).collect())], BoxMode::Remove);
         assert_eq!(app.plants.grass[0].1.len(), 65 * 3);
@@ -286,5 +299,38 @@ fn remove_an_area_takes_plants_and_grass_as_one_undo_step() {
         // Remove an area put away: the box doesn't look for ground.
         app.terrain_action(TerrainAction::SelectPlants);
         assert!(!app.viewport.box_grass);
+    });
+}
+
+/// Many plants selected: a value they don't share shows Mixed, and a
+/// value given to them all makes it theirs (2026-12-29 review).
+#[test]
+fn plants_that_differ_show_mixed_until_one_value_is_given_to_all() {
+    with_big_stack(|| {
+        let (mut app, terrain) = app_with_terrain();
+        let mut big = rock(20.0, 20.0);
+        big.scale = 2.5;
+        app.world
+            .terrain_mut(terrain)
+            .unwrap()
+            .foliage_mut()
+            .push(big.clone());
+        app.select_plants(vec![
+            plant(terrain, true, rock(10.0, 10.0)),
+            plant(terrain, true, big),
+        ]);
+        let shown = rock(10.0, 10.0);
+        let mixed = app.mixed_plant_values(&shown);
+        assert!(mixed.scale);
+        assert!(!mixed.yaw && !mixed.collide && !mixed.shadow);
+        app.edit_plants(PlantEdit::Scale(1.5));
+        app.end_plant_step();
+        let now = find_plant(&app.world, &app.plants.picked[0]).unwrap();
+        assert_eq!(app.mixed_plant_values(&now), Default::default());
+        assert!(
+            painted(&app, terrain)
+                .iter()
+                .all(|plant| plant.scale == 1.5)
+        );
     });
 }

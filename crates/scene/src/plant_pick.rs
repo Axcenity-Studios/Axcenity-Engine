@@ -325,6 +325,81 @@ pub fn find_plant(world: &World, plant: &PlantRef) -> Option<FoliageInstance> {
     }
 }
 
+/// Which of `points` a plant hides from `eye`: true where the line from
+/// the eye to the point goes through a plant's stems or crown first, so a
+/// line drawn on the ground can be drawn faintly there and not look as if
+/// it floats in front of the trees. Only plants near the line of sight are
+/// placed, so a big terrain costs one pass over its plants.
+pub fn hidden_by_plants(world: &World, assets: &Assets, eye: Vec3, points: &[Vec3]) -> Vec<bool> {
+    if points.is_empty() {
+        return Vec::new();
+    }
+    // Where every line of sight runs, seen from above.
+    let (low, high) = points.iter().fold(
+        (Vec2::new(eye.x, eye.z), Vec2::new(eye.x, eye.z)),
+        |(low, high), point| {
+            let at = Vec2::new(point.x, point.z);
+            (low.min(at), high.max(at))
+        },
+    );
+    let mut sizes = PlantSizes::new(assets);
+    // Each stems or crown box with a ball round it, for a quick miss.
+    let mut covers: Vec<(Mat4, Vec3, f32)> = Vec::new();
+    for (_, placement, data) in terrains(world, &|_| false) {
+        for (_, instance) in plants(data) {
+            let Some((box_low, box_high)) = sizes.local_box(&instance.source) else {
+                continue;
+            };
+            let reach = (box_high - box_low).length() * instance.scale.max(0.01);
+            let xz = placement.to_world_xz(data, Vec2::new(instance.x, instance.z));
+            if xz.x < low.x - reach
+                || xz.y < low.y - reach
+                || xz.x > high.x + reach
+                || xz.y > high.y + reach
+            {
+                continue;
+            }
+            let Some(boxes) = sizes.boxes(&placement, data, instance) else {
+                continue;
+            };
+            for part in boxes.parts.into_iter().flatten() {
+                let middle = part.w_axis.truncate();
+                let radius = (part.x_axis.truncate().length_squared()
+                    + part.y_axis.truncate().length_squared()
+                    + part.z_axis.truncate().length_squared())
+                .sqrt()
+                    * 0.5;
+                covers.push((part, middle, radius));
+            }
+        }
+    }
+    points
+        .iter()
+        .map(|&point| {
+            let along = point - eye;
+            let length_squared = along.length_squared();
+            if length_squared < 1e-6 {
+                return false;
+            }
+            // Along the line, 1 is the point: a box entered a little before
+            // it hides it (one the point is in, such as a crown low over
+            // the ground, too).
+            let ray = Ray {
+                origin: eye,
+                direction: along,
+            };
+            let short = 1.0 - 0.05 / length_squared.sqrt();
+            covers.iter().any(|&(part, middle, radius)| {
+                let t = ((middle - eye).dot(along) / length_squared).clamp(0.0, 1.0);
+                if (eye + along * t).distance_squared(middle) > radius * radius {
+                    return false;
+                }
+                box_reach(part, ray).is_some_and(|enter| enter < short)
+            })
+        })
+        .collect()
+}
+
 /// `plant`'s whole box in the world (the unit cube's transform), for its
 /// selection box, if it's still there and its model has loaded.
 pub fn plant_box(world: &World, assets: &Assets, plant: &PlantRef) -> Option<Mat4> {
@@ -405,6 +480,26 @@ mod tests {
         assert!(samples.contains(&(32 * 65 + 32)));
         assert!(!samples.contains(&(32 * 65 + 40)));
         assert!(ground_in_screen_box(&world, corners, |id| id == terrain).is_empty());
+    }
+
+    /// The tree stands at world X 20 (10 wide or so, about 15 high): a
+    /// point on the ground behind it, seen low from in front, is hidden;
+    /// one off to the side, and one in front of it, are not.
+    #[test]
+    fn a_tree_hides_the_ground_behind_it_only() {
+        let (world, terrain) = world();
+        let assets = Assets::default();
+        let ground = Placement::of(world.get(terrain).unwrap())
+            .unwrap()
+            .world_y(0.0);
+        let eye = Vec3::new(-20.0, ground + 4.0, 0.0);
+        let behind = Vec3::new(40.0, ground + 0.15, 0.0);
+        let beside = Vec3::new(40.0, ground + 0.15, 40.0);
+        let in_front = Vec3::new(-10.0, ground + 0.15, 0.0);
+        assert_eq!(
+            hidden_by_plants(&world, &assets, eye, &[behind, beside, in_front]),
+            [true, false, false]
+        );
     }
 
     fn down_at(x: f32, z: f32) -> Ray {

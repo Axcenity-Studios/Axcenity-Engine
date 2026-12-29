@@ -29,6 +29,14 @@ feet a metre up as it goes over backwards, so the body looked thrown.
   floor (`ARM_OUT`) and the chest breathing (`BREATH`), the head lifting
   as it ends. Version 4: the knee and the arm stay as they lie, and the
   Fighter fades `GetUp` in over the settled pose.
+- `BoxingGetUp`: the library's `GetUp` with the hands brought in to the
+  chest as the body comes up (`GATHER`): the left off the floor, the right
+  off its knee, the elbows down, the fingers half closed as in the
+  stance. The Fighter's stance takes over two thirds of the way up, and
+  from there the guard is a short way up to the chin. Over `GetUp` the
+  hands went from the floor and the knee straight to the chin and both
+  forearms pointed ahead a moment, as a sleepwalker's (version 5,
+  2026-12-29).
 
     python body_blows.py            (no Blender needed)
     python body_blows.py --check
@@ -51,11 +59,11 @@ sys.path.insert(0, HERE)
 
 from knuckles import File  # noqa: E402
 from jump_natural import Take, add, pose_at, slerp  # noqa: E402
-from posture import about  # noqa: E402
+from posture import about, matrix_quat  # noqa: E402
 from vault import curve, place_of, turn_world, two_bone  # noqa: E402
 
 ANIMATIONS = "HumanoidAnimations.glb"
-MARK, VERSION = "axcenity_body_blows", 4
+MARK, VERSION = "axcenity_body_blows", 5
 STANCE = "FightStance"
 FIST = ("PunchJab", 0.0)
 RATE = 60.0
@@ -117,6 +125,14 @@ ARM_OUT = ((0.0, 0.0), (0.7, 0.0), (0.95, 30.0), (LIE, 30.0))
 #: from when, and how it comes and goes.
 BREATH, BREATH_SECONDS, BREATH_FROM = 3.0, 0.8, 0.8
 BREATHING = ((0.0, 0.0), (0.8, 0.0), (1.0, 1.0), (1.55, 1.0), (LIE, 0.0))
+#: Getting up (`BoxingGetUp`): how far each hand is taken from `GetUp`'s
+#: to its spot at the chest (the stance's guard, carried on the upper
+#: chest, drawn in to `GATHER_IN` of the way and lowered by `GATHER_DROP` metres), from the moment it leaves the
+#: floor or the knee, and back to `GetUp`'s at its end (for a body that
+#: gets up into no stance).
+GATHER = {"Left": ((0.0, 0.0), (1.0, 0.0), (1.16, 1.0), (1.36, 1.0), (1.53, 0.0)),
+        "Right": ((0.0, 0.0), (0.88, 0.0), (1.06, 1.0), (1.36, 1.0), (1.53, 0.0))}
+GATHER_IN, GATHER_DROP = 0.8, 0.08
 #: Each joint's skin under it (metres): nothing goes under the floor.
 SKIN = {"LeftFoot": 0.04, "RightFoot": 0.04, "LeftToes": 0.01, "RightToes": 0.01, "Hips": 0.08,
         "Head": 0.12, "UpperChest": 0.08, "LeftHand": 0.02, "RightHand": 0.02}
@@ -131,8 +147,8 @@ def smooth(u):
     return u * u * (3.0 - 2.0 * u)
 
 
-def finger_bones(model):
-    return [model.names[s + f + j] for s in ("Left", "Right") for f in ("Thumb", "Index", "Middle", "Ring", "Little")
+def finger_bones(model, sides=("Left", "Right")):
+    return [model.names[s + f + j] for s in sides for f in ("Thumb", "Index", "Middle", "Ring", "Little")
             for j in ("Proximal", "Intermediate", "Distal") if s + f + j in model.names]
 
 
@@ -254,6 +270,46 @@ def knocked_down(model):
     return times, channels
 
 
+def boxing_get_up(model):
+    stance, rise = Take(model, STANCE), Take(model, "GetUp")
+    times = np.linspace(0.0, rise.duration, int(round(rise.duration * RATE)) + 1)
+    keys = keyed(model, [rise, stance])
+    channels = {k: np.array([rise.at(*k, t) for t in times]) for k in keys}
+    names = model.names
+    chest = names["UpperChest"]
+    # The guard's hands, elbows and turns on the upper chest.
+    guard = pose_at(model, stance, {k: np.array([stance.at(*k, 0.0)]) for k in keys}, 0)
+    frame = guard[chest][:3, :3]
+    held = {}
+    for side in ("Left", "Right"):
+        hand, elbow = place_of(guard, model, side + "Hand"), place_of(guard, model, side + "LowerArm")
+        shoulder = place_of(guard, model, side + "UpperArm")
+        middle = (shoulder + hand) / 2.0
+        held[side] = (GATHER_IN * frame.T @ (hand - place_of(guard, model, "UpperChest")) - frame.T @ UP * GATHER_DROP,
+                      frame.T @ (elbow - middle), frame.T @ guard[names[side + "Hand"]][:3, :3])
+    for key, t in enumerate(times):
+        for side in ("Left", "Right"):
+            w = smooth(at(GATHER[side], t))
+            if w < 1e-4:
+                continue
+            placed = pose_at(model, rise, channels, key)
+            now = placed[chest][:3, :3]
+            spot, pole, turn = held[side]
+            hand = place_of(placed, model, side + "Hand")
+            target = hand + (place_of(placed, model, "UpperChest") + now @ spot - hand) * w
+            two_bone(model, channels, placed, (side + "UpperArm", side + "LowerArm", side + "Hand"), target,
+                     now @ pole, key)
+            k = (names[side + "Hand"], "rotation")
+            if k in channels:
+                lower = pose_at(model, rise, channels, key)[names[side + "LowerArm"]][:3, :3]
+                channels[k][key] = slerp(channels[k][key], matrix_quat(lower.T @ (now @ turn)), w)
+            for finger in finger_bones(model, side):
+                if (finger, "rotation") in channels:
+                    channels[(finger, "rotation")][key] = slerp(channels[(finger, "rotation")][key],
+                                                               stance.at(finger, "rotation", 0.0), w)
+    return times, channels
+
+
 def marked(model, mark=MARK):
     return max((node.get("extras") or {}).get(mark, 0) for node in model.json["nodes"])
 
@@ -278,14 +334,15 @@ def main():
     if args.check:
         print(f"body_blows: {ANIMATIONS} has no charge or fall")
         sys.exit(1)
-    if marked(model) or {a["name"] for a in model.json["animations"]} & {"ShoulderCharge", "KnockedDown"}:
+    if marked(model) or {a["name"] for a in model.json["animations"]} & {"ShoulderCharge", "KnockedDown", "BoxingGetUp"}:
         raise ValueError(f"{path} carries an older version of this change: build it again first")
     import hinges
     import punches
     if marked(model, punches.MARK) < punches.VERSION:
         raise ValueError(f"{path}: run punches.py first")
     written = {"done": {}, "users": hinges.users(model)}
-    for name, build in (("ShoulderCharge", charge), ("KnockedDown", knocked_down)):
+    for name, build in (("ShoulderCharge", charge), ("KnockedDown", knocked_down),
+                        ("BoxingGetUp", boxing_get_up)):
         times, channels = build(model)
         add(model, name, times, channels)
         report = hinges.settle_take(model, model.json["animations"][-1], hinges.limbs_of(model), written)
