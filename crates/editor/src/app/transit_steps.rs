@@ -195,6 +195,10 @@ fn station_ghost(spot: Vec3, next: usize, click: transit::StationClick) -> Stati
                     "Too near the end of the track: a station needs 140 m of platform and 10 m of track past each end.",
                 )
                 .to_owned(),
+                TooClose::NearStation { name, metres } if metres < 1.0 => tr_args(
+                    "That would overlap {name}'s platforms: stations need 30 m between them.",
+                    &[("name", &name)],
+                ),
                 TooClose::NearStation { name, metres } => tr_args(
                     "Too near {name} ({metres} m): stations need 30 m between their platforms.",
                     &[("name", &name), ("metres", &metres.round())],

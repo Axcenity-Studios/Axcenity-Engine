@@ -320,7 +320,7 @@ impl EditorApp {
             .unwrap_or(NEW_LINES[count % NEW_LINES.len()]);
         let route_number = (40 + 2 * count).to_string();
         let (badge, every, cars, speed, stop_time) = match mode {
-            Mode::Metro => (letter.to_owned(), 6.0, 6.0, 90.0, 20.0),
+            Mode::Metro => (letter.to_owned(), 4.0, 6.0, 90.0, 20.0),
             Mode::Train => (letter.to_owned(), 20.0, 4.0, 120.0, 40.0),
             Mode::Bus => (route_number.clone(), 10.0, 1.0, 50.0, 15.0),
         };
@@ -347,10 +347,12 @@ impl EditorApp {
         );
         self.transit.current = self.selected;
         self.layout.open(crate::layout::Pane::Lines);
+        // Add stations (stops) is on only when there's track (a road) to
+        // click: else the panel starts at step 1.
         self.transit.adding = if mode.on_rails() {
             !transit::railways(&self.world).is_empty()
         } else {
-            true
+            !transit::roads(&self.world).is_empty()
         };
         if mode == Mode::Bus {
             self.keep_bus_files();

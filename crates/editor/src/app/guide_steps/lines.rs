@@ -1,8 +1,10 @@
 //! A hand test of the Lines panel on a computer with a graphics card:
 //! three railways with stations, then World ▸ Vehicle ▸ Transit Line, a
 //! click on each station in the Scene view, Esc, Loop (the railways don't
-//! join up, so the panel says so), Turn back again, Ctrl+Z four times and
-//! a second Esc (which clears the selection). Saves a
+//! join up, so the panel says so), Turn back again, Ctrl+Z four times,
+//! then the Transit panel's step 2 on bare track (a blue platform where a
+//! new Station fits, a click making it, an orange one just past its end
+//! saying why not), Esc, and a second Esc (which clears the selection). Saves a
 //! picture at each step and `lines-result.txt` with what the line ended
 //! up as:
 //!
@@ -39,7 +41,28 @@ const RAILWAYS: [Railway; 3] = [
     ),
 ];
 
+/// Bare track nearer the camera, for the Transit panel's new stations.
+const BARE: &[(f32, f32)] = &[(-600.0, 520.0), (500.0, 520.0)];
+
 fn railway(app: &mut EditorApp, points: &[(f32, f32)], station: &str, at: f64) {
+    let path = railway_path(app, points, station);
+    let world = &mut app.world;
+    let both = Value::EnumItem(EnumItem {
+        enum_name: "TerrainPathPlatforms".to_owned(),
+        item: "Both".to_owned(),
+    });
+    world.set_property(path, "Platforms", both).unwrap();
+    world
+        .set_property(path, "PlatformAt", Value::Number(at))
+        .unwrap();
+    world
+        .set_property(path, "StationName", Value::String(station.to_owned()))
+        .unwrap();
+}
+
+/// A Double Track railway through `points`, its Spline named after
+/// `station`.
+fn railway_path(app: &mut EditorApp, points: &[(f32, f32)], station: &str) -> InstanceId {
     let world = &mut app.world;
     let workspace = world.workspace();
     let spline = world.create(ClassName::Spline).unwrap();
@@ -59,17 +82,20 @@ fn railway(app: &mut EditorApp, points: &[(f32, f32)], station: &str, at: f64) {
     for (name, value) in PathPreset::DoubleTrack.properties() {
         world.set_property(path, name, value).unwrap();
     }
-    let both = Value::EnumItem(EnumItem {
-        enum_name: "TerrainPathPlatforms".to_owned(),
-        item: "Both".to_owned(),
-    });
-    world.set_property(path, "Platforms", both).unwrap();
-    world
-        .set_property(path, "PlatformAt", Value::Number(at))
-        .unwrap();
-    world
-        .set_property(path, "StationName", Value::String(station.to_owned()))
-        .unwrap();
+    path
+}
+
+/// Points at the bare track `x` units along, waits a few frames for the
+/// ghost, and saves a picture `name`; where it pointed, if on screen.
+fn hover(f: &mut Flow<'_>, x: f32, name: &str, marks: &[Mark]) -> Option<egui::Pos2> {
+    let screen = f.app.viewport.editing_screen(f.app.viewport.last_rect());
+    let at = screen.point(Vec3::new(x, 0.0, BARE[0].1))?;
+    for _ in 0..3 {
+        f.input(vec![egui::Event::PointerMoved(at)]);
+        f.draw(1);
+    }
+    f.shot(name, marks);
+    Some(at)
 }
 
 /// What the line is now, in words.
@@ -112,6 +138,13 @@ pub(super) fn lines(flow: &FlowFn) {
         for (points, station, at) in RAILWAYS {
             railway(app, points, station, at);
         }
+        // Bare track, no platforms: clicks on it make Stations.
+        let bare = railway_path(app, BARE, "Bare");
+        let none = Value::EnumItem(EnumItem {
+            enum_name: "TerrainPathPlatforms".to_owned(),
+            item: "None".to_owned(),
+        });
+        app.world.set_property(bare, "Platforms", none).unwrap();
         app.viewport
             .look_at(Vec3::new(80.0, 760.0, 1050.0), Vec3::new(80.0, 0.0, 220.0));
     };
@@ -227,6 +260,40 @@ pub(super) fn lines(flow: &FlowFn) {
         }
         f.rest();
         f.shot("undone", &[]);
+
+        // The Transit panel's step 2 on bare track: a blue platform where
+        // a new station fits, a click makes it, an orange one just past
+        // its end says why not.
+        f.draw(3);
+        if !(f.click("Add more stations") || f.click("Add stations")) {
+            let _ = writeln!(report, "Add stations wasn't found; turned on directly");
+            f.app.transit.adding = true;
+        }
+        f.draw(3);
+        if let Some(at) = hover(
+            f,
+            250.0,
+            "new-station-ghost",
+            &[Text("Click to add station")],
+        ) {
+            f.click_at(at);
+            f.draw(3);
+        } else {
+            let _ = writeln!(report, "the bare track is off screen");
+        }
+        line_state(&f.app, "after a click on bare track", &mut report);
+        let stations = f
+            .app
+            .world
+            .all_below(f.app.world.workspace(), |c| c == ClassName::Station)
+            .len();
+        let _ = writeln!(report, "Stations made: {stations}");
+        hover(f, 250.0 + 260.0, "too-near", &[Text("Too near")]);
+        f.rest();
+        f.shot("transit-panel", &[Text("Watch it run")]);
+        f.key(egui::Key::Escape);
+        f.draw(3);
+        line_state(&f.app, "after Esc (adding done)", &mut report);
 
         // With Add stops away, Esc clears the selection.
         f.key(egui::Key::Escape);

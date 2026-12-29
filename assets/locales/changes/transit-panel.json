@@ -61,7 +61,8 @@
     "{name}: a {cars}-car {kind} train every {every} minutes, waiting {wait} s at each station and going round the loop.": "{name}: ein {kind}-Zug mit {cars} Wagen alle {every} Minuten, mit {wait} s Halt an jedem Bahnhof, im Kreis fahrend.",
     "{name}: a {cars}-car {kind} train every {every} minutes, waiting {wait} s at each station and turning back at the ends.": "{name}: ein {kind}-Zug mit {cars} Wagen alle {every} Minuten, mit {wait} s Halt an jedem Bahnhof, an den Enden wendend.",
     "{n}  Click beside a road again…": "{n}  Klicke wieder neben eine Straße…",
-    "{n}  Click the track again…": "{n}  Klicke wieder auf das Gleis…"
+    "{n}  Click the track again…": "{n}  Klicke wieder auf das Gleis…",
+    "That would overlap {name}'s platforms: stations need 30 m between them.": "Das würde die Bahnsteige von {name} überlappen: Zwischen Bahnhöfen müssen 30 m liegen."
   },
   "es": {
     "A blue platform follows the pointer along the track: click to put a station there. Esc stops adding.": "Un andén azul sigue al puntero a lo largo de la vía: haz clic para poner ahí una estación. Esc deja de añadir.",
@@ -125,7 +126,8 @@
     "{name}: a {cars}-car {kind} train every {every} minutes, waiting {wait} s at each station and going round the loop.": "{name}: un tren de {kind} de {cars} coches cada {every} minutos, que espera {wait} s en cada estación y da la vuelta al circuito.",
     "{name}: a {cars}-car {kind} train every {every} minutes, waiting {wait} s at each station and turning back at the ends.": "{name}: un tren de {kind} de {cars} coches cada {every} minutos, que espera {wait} s en cada estación y da la vuelta en los extremos.",
     "{n}  Click beside a road again…": "{n}  Haz clic otra vez junto a una calle…",
-    "{n}  Click the track again…": "{n}  Haz clic otra vez en la vía…"
+    "{n}  Click the track again…": "{n}  Haz clic otra vez en la vía…",
+    "That would overlap {name}'s platforms: stations need 30 m between them.": "Se solaparía con los andenes de {name}: entre estaciones debe haber 30 m."
   },
   "fr": {
     "A blue platform follows the pointer along the track: click to put a station there. Esc stops adding.": "Un quai bleu suit le pointeur le long de la voie : cliquez pour y placer une gare. Échap arrête l'ajout.",
@@ -189,7 +191,8 @@
     "{name}: a {cars}-car {kind} train every {every} minutes, waiting {wait} s at each station and going round the loop.": "{name} : un train de {kind} de {cars} voitures toutes les {every} minutes, qui attend {wait} s à chaque gare et fait le tour de la boucle.",
     "{name}: a {cars}-car {kind} train every {every} minutes, waiting {wait} s at each station and turning back at the ends.": "{name} : un train de {kind} de {cars} voitures toutes les {every} minutes, qui attend {wait} s à chaque gare et fait demi-tour aux terminus.",
     "{n}  Click beside a road again…": "{n}  Cliquez de nouveau à côté d'une route…",
-    "{n}  Click the track again…": "{n}  Cliquez de nouveau sur la voie…"
+    "{n}  Click the track again…": "{n}  Cliquez de nouveau sur la voie…",
+    "That would overlap {name}'s platforms: stations need 30 m between them.": "Cela chevaucherait les quais de {name} : il faut 30 m entre deux gares."
   },
   "it": {
     "A blue platform follows the pointer along the track: click to put a station there. Esc stops adding.": "Una banchina blu segue il puntatore lungo il binario: fai clic per mettere lì una stazione. Esc smette di aggiungere.",
@@ -253,7 +256,8 @@
     "{name}: a {cars}-car {kind} train every {every} minutes, waiting {wait} s at each station and going round the loop.": "{name}: un treno {kind} da {cars} carrozze ogni {every} minuti, che sosta {wait} s a ogni stazione e percorre l'anello.",
     "{name}: a {cars}-car {kind} train every {every} minutes, waiting {wait} s at each station and turning back at the ends.": "{name}: un treno {kind} da {cars} carrozze ogni {every} minuti, che sosta {wait} s a ogni stazione e inverte ai capolinea.",
     "{n}  Click beside a road again…": "{n}  Fai di nuovo clic accanto a una strada…",
-    "{n}  Click the track again…": "{n}  Fai di nuovo clic sul binario…"
+    "{n}  Click the track again…": "{n}  Fai di nuovo clic sul binario…",
+    "That would overlap {name}'s platforms: stations need 30 m between them.": "Si sovrapporrebbe alle banchine di {name}: tra le stazioni servono 30 m."
   },
   "ja": {
     "A blue platform follows the pointer along the track: click to put a station there. Esc stops adding.": "線路に沿ってポインターに青いホームが付いてきます：クリックしてそこに駅を置きます。Esc で追加を終了します。",
@@ -317,7 +321,8 @@
     "{name}: a {cars}-car {kind} train every {every} minutes, waiting {wait} s at each station and going round the loop.": "{name}：{every} 分ごとに {cars} 両編成の{kind}列車が走り、各駅で {wait} 秒停まり、ループを回ります。",
     "{name}: a {cars}-car {kind} train every {every} minutes, waiting {wait} s at each station and turning back at the ends.": "{name}：{every} 分ごとに {cars} 両編成の{kind}列車が走り、各駅で {wait} 秒停まり、終点で折り返します。",
     "{n}  Click beside a road again…": "{n}  もう一度道路の横をクリック…",
-    "{n}  Click the track again…": "{n}  もう一度線路をクリック…"
+    "{n}  Click the track again…": "{n}  もう一度線路をクリック…",
+    "That would overlap {name}'s platforms: stations need 30 m between them.": "{name} のホームと重なります：駅同士は 30 m 離す必要があります。"
   },
   "ko": {
     "A blue platform follows the pointer along the track: click to put a station there. Esc stops adding.": "선로를 따라 포인터에 파란 승강장이 따라옵니다: 클릭하면 그곳에 역이 놓입니다. Esc로 추가를 멈춥니다.",
@@ -381,7 +386,8 @@
     "{name}: a {cars}-car {kind} train every {every} minutes, waiting {wait} s at each station and going round the loop.": "{name}: {every}분마다 {cars}량 {kind} 열차가 다니며, 역마다 {wait}초 서고 순환 노선을 돕니다.",
     "{name}: a {cars}-car {kind} train every {every} minutes, waiting {wait} s at each station and turning back at the ends.": "{name}: {every}분마다 {cars}량 {kind} 열차가 다니며, 역마다 {wait}초 서고 양 끝에서 돌아갑니다.",
     "{n}  Click beside a road again…": "{n}  다시 도로 옆을 클릭…",
-    "{n}  Click the track again…": "{n}  다시 선로를 클릭…"
+    "{n}  Click the track again…": "{n}  다시 선로를 클릭…",
+    "That would overlap {name}'s platforms: stations need 30 m between them.": "{name}의 승강장과 겹칩니다: 역 사이는 30 m 떨어져야 합니다."
   },
   "pl": {
     "A blue platform follows the pointer along the track: click to put a station there. Esc stops adding.": "Niebieski peron podąża za kursorem wzdłuż toru: kliknij, aby postawić tam stację. Esc kończy dodawanie.",
@@ -445,7 +451,8 @@
     "{name}: a {cars}-car {kind} train every {every} minutes, waiting {wait} s at each station and going round the loop.": "{name}: {cars}-wagonowy pociąg ({kind}) co {every} minut, z postojem {wait} s na każdej stacji, jeżdżący w pętli.",
     "{name}: a {cars}-car {kind} train every {every} minutes, waiting {wait} s at each station and turning back at the ends.": "{name}: {cars}-wagonowy pociąg ({kind}) co {every} minut, z postojem {wait} s na każdej stacji, zawracający na końcach.",
     "{n}  Click beside a road again…": "{n}  Kliknij znowu obok drogi…",
-    "{n}  Click the track again…": "{n}  Kliknij znowu na torze…"
+    "{n}  Click the track again…": "{n}  Kliknij znowu na torze…",
+    "That would overlap {name}'s platforms: stations need 30 m between them.": "To nachodziłoby na perony stacji {name}: między stacjami musi być 30 m."
   },
   "pt-BR": {
     "A blue platform follows the pointer along the track: click to put a station there. Esc stops adding.": "Uma plataforma azul segue o ponteiro ao longo da via: clique para colocar uma estação ali. Esc para de adicionar.",
@@ -509,7 +516,8 @@
     "{name}: a {cars}-car {kind} train every {every} minutes, waiting {wait} s at each station and going round the loop.": "{name}: um trem de {kind} com {cars} carros a cada {every} minutos, parando {wait} s em cada estação e dando a volta no circuito.",
     "{name}: a {cars}-car {kind} train every {every} minutes, waiting {wait} s at each station and turning back at the ends.": "{name}: um trem de {kind} com {cars} carros a cada {every} minutos, parando {wait} s em cada estação e voltando nas pontas.",
     "{n}  Click beside a road again…": "{n}  Clique de novo ao lado de uma rua…",
-    "{n}  Click the track again…": "{n}  Clique de novo na via…"
+    "{n}  Click the track again…": "{n}  Clique de novo na via…",
+    "That would overlap {name}'s platforms: stations need 30 m between them.": "Isso sobreporia as plataformas de {name}: as estações precisam de 30 m entre elas."
   },
   "ru": {
     "A blue platform follows the pointer along the track: click to put a station there. Esc stops adding.": "Вдоль пути за указателем следует синяя платформа: щёлкните, чтобы поставить там станцию. Esc прекращает добавление.",
@@ -573,7 +581,8 @@
     "{name}: a {cars}-car {kind} train every {every} minutes, waiting {wait} s at each station and going round the loop.": "{name}: поезд ({kind}) из {cars} вагонов каждые {every} мин, стоит {wait} с на каждой станции и идёт по кольцу.",
     "{name}: a {cars}-car {kind} train every {every} minutes, waiting {wait} s at each station and turning back at the ends.": "{name}: поезд ({kind}) из {cars} вагонов каждые {every} мин, стоит {wait} с на каждой станции и разворачивается на конечных.",
     "{n}  Click beside a road again…": "{n}  Снова щёлкните рядом с дорогой…",
-    "{n}  Click the track again…": "{n}  Снова щёлкните по пути…"
+    "{n}  Click the track again…": "{n}  Снова щёлкните по пути…",
+    "That would overlap {name}'s platforms: stations need 30 m between them.": "Это заденет платформы станции {name}: между станциями должно быть 30 м."
   },
   "tr": {
     "A blue platform follows the pointer along the track: click to put a station there. Esc stops adding.": "Ray boyunca imleci mavi bir peron izler: oraya istasyon koymak için tıklayın. Esc eklemeyi bitirir.",
@@ -637,7 +646,8 @@
     "{name}: a {cars}-car {kind} train every {every} minutes, waiting {wait} s at each station and going round the loop.": "{name}: her {every} dakikada bir {cars} vagonlu {kind} treni, her istasyonda {wait} sn bekler ve döngüyü dolaşır.",
     "{name}: a {cars}-car {kind} train every {every} minutes, waiting {wait} s at each station and turning back at the ends.": "{name}: her {every} dakikada bir {cars} vagonlu {kind} treni, her istasyonda {wait} sn bekler ve uçlarda geri döner.",
     "{n}  Click beside a road again…": "{n}  Yine bir yolun yanına tıklayın…",
-    "{n}  Click the track again…": "{n}  Yine raya tıklayın…"
+    "{n}  Click the track again…": "{n}  Yine raya tıklayın…",
+    "That would overlap {name}'s platforms: stations need 30 m between them.": "Bu, {name} istasyonunun peronlarıyla çakışır: istasyonlar arasında 30 m olmalı."
   },
   "zh-Hans": {
     "A blue platform follows the pointer along the track: click to put a station there. Esc stops adding.": "沿着轨道，一个蓝色站台跟随指针：点击即可在那里放置车站。按 Esc 停止添加。",
@@ -701,6 +711,7 @@
     "{name}: a {cars}-car {kind} train every {every} minutes, waiting {wait} s at each station and going round the loop.": "{name}：每 {every} 分钟一列 {cars} 节编组的{kind}列车，每站停 {wait} 秒，沿环线运行。",
     "{name}: a {cars}-car {kind} train every {every} minutes, waiting {wait} s at each station and turning back at the ends.": "{name}：每 {every} 分钟一列 {cars} 节编组的{kind}列车，每站停 {wait} 秒，在两端折返。",
     "{n}  Click beside a road again…": "{n}  再次在路旁点击…",
-    "{n}  Click the track again…": "{n}  再次点击轨道…"
+    "{n}  Click the track again…": "{n}  再次点击轨道…",
+    "That would overlap {name}'s platforms: stations need 30 m between them.": "这会与 {name} 的站台重叠：车站之间需要相隔 30 m。"
   }
 }
