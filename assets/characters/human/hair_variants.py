@@ -85,7 +85,41 @@ VARIANTS = {
     # swept-back short hair, lowered by half, lies flat instead of standing in spikes.
     "short01_buzz": ("short01", "Buzz cut", ["short", "buzz"], {"lower": 0.12}),
     "short04_swept_back": ("short04", "Short, combed back", ["short", "swept"], {"lower": 0.5}),
+    "long01_soft_hairline": ("long01", "Long, lower hairline", ["long", "straight"],
+                             {"hairline": 0.012, "temples": 0.016}),
+    "long01_wavy": ("long01", "Long and wavy", ["long", "wavy"],
+                    {"hairline": 0.012, "temples": 0.016,
+                     "wave": 0.008, "length": 0.06, "from": 1.62, "volume": 0.006}),
+    "long01_wavy_shoulder": ("long01", "Wavy, to the shoulders", ["medium", "wavy"],
+                             {"hairline": 0.012, "temples": 0.016,
+                              "wave": 0.007, "length": 0.05, "from": 1.62, "volume": 0.006, "cut": 1.45}),
+    "ponytail01_bun": ("ponytail01", "Bun", ["bun", "tied"],
+                       {"coil": {"root": 1.665, "behind": -0.05, "middle": (0.0, 1.70, -0.075),
+                                 "axis": (0.0, 0.5, -1.0), "radius": 0.025, "turns": 2.2}}),
 }
+
+
+#: Hairline: how far above the hair's front edge its corners still move
+#: (metres), and how near the skin a corner is to count as the cap.
+HAIRLINE_REACH = 0.045
+HAIRLINE_WHOLE = 0.012
+HAIRLINE_CAP = 0.008
+#: Softer: over this band above the new edge (metres) the strands thin out
+#: toward it, to `HAIRLINE_THIN` of them gone at the edge, one by one.
+HAIRLINE_SOFT = 0.012
+HAIRLINE_THIN = 0.55
+
+
+#: Waves: how far below their start they reach their full size (metres), and
+#: how much the wave's phase turns round the head (so the crests don't line up).
+WAVE_FULL = 0.12
+WAVE_TWIST = 1.7
+#: A cut hairstyle's strands thin out over this much above the cut (metres).
+CUT_SOFT = 0.04
+#: A bun's tube is squeezed to this share of the tail's thickness.
+BUN_SQUEEZE = 0.5
+#: How far out along its axis a bun's last turn sits, as a share of its radius.
+BUN_DOME = 0.8
 
 
 def smooth(edge0, edge1, x):
@@ -127,7 +161,7 @@ def thin(model, primitive, region, keep):
     colour = np.asarray(image_of(model, index).convert("RGBA"), dtype=np.float64)
     size = colour.shape[0]
     under, ys, xs, tri, bary = raster(uvs, triangles, size)
-    bare_at = regions(region, points)
+    bare_at = region(points) if callable(region) else regions(region, points)
     bare = np.zeros((size, size))
     bare[ys, xs] = (bare_at[tri] * bary).sum(axis=1)
     # A texel is on several faces where islands overlap: a little blur
@@ -186,6 +220,134 @@ def lower(model, primitive, share, skin):
     return {"lowered_mm": round(float((off * (1.0 - share)).max() * 1000.0), 1)}
 
 
+def hairline(model, primitive, middle, temples, skin):
+    """Brings the hair's front edge down the forehead, `middle` metres at
+    the middle and `temples` at the temples (smoothly between), along the
+    skin, fading out `HAIRLINE_REACH` above the edge, so the hair over the
+    forehead stretches and nothing behind moves; each corner keeps its
+    distance off the skin. Returns the report and the new edge (`edge_at`)."""
+    accessor = primitive["attributes"]["POSITION"]
+    points = read(model, accessor).astype(np.float64)
+    places, normals = skin
+
+    def under(at):
+        near = np.empty(len(at), dtype=np.int64)
+        for start in range(0, len(at), 512):
+            chunk = at[start:start + 512]
+            near[start:start + 512] = np.argmin(((chunk[:, None, :] - places[None]) ** 2).sum(axis=2), axis=1)
+        return near
+
+    near = under(points)
+    off = ((points - places[near]) * normals[near]).sum(axis=1)
+    d = (points - MIDDLE) / RADII
+    d /= np.maximum(np.linalg.norm(d, axis=1, keepdims=True), 1e-9)
+    # The cap over the forehead: near the skin, in front, between the temples.
+    cap = (d[:, 2] > 0.5) & (off < HAIRLINE_CAP) & (np.abs(d[:, 0]) < 0.62) & (d[:, 1] > -0.15)
+    # Only the forehead's edge moves, not the hair down the sides of the face.
+    forehead = smooth(0.05, 0.2, d[:, 1])
+    # Its edge, the lowest cap corner across the forehead, interpolated.
+    columns = np.linspace(-0.6, 0.6, 13)
+    edge = np.array([points[cap & (np.abs(d[:, 0] - c) < 0.06), 1].min() for c in columns])
+    edge_y = np.interp(d[:, 0], columns, edge)
+    above = points[:, 1] - edge_y
+    weight = cap * forehead * smooth(HAIRLINE_REACH, HAIRLINE_WHOLE, above) * (above > -0.003)
+    drop = middle + (temples - middle) * smooth(0.15, 0.45, np.abs(d[:, 0]))
+    moved = points.copy()
+    steps = 4
+    for _ in range(steps):
+        n = normals[under(moved)]
+        down = np.array([0.0, -1.0, 0.0]) - n[:, 1:2] * n
+        down /= np.maximum(np.linalg.norm(down, axis=1, keepdims=True), 1e-9)
+        moved = moved + down * (drop * weight / steps)[:, None]
+        k = under(moved)
+        moved = moved - normals[k] * (((moved - places[k]) * normals[k]).sum(axis=1) - off)[:, None] \
+            * (weight > 0)[:, None]
+    writer = Writer(model)
+    primitive["attributes"]["POSITION"] = writer.dense(moved, np.float32, bounds=True)
+    model.bin = bytes(writer.bin)
+    new_edge = np.array([moved[cap & (np.abs(d[:, 0] - c) < 0.06), 1].min() for c in columns])
+    report = {"hairline_mm": round(float((edge - new_edge).mean() * 1000.0), 1),
+              "corners_moved": int((weight > 0).sum())}
+    return report, (columns, new_edge)
+
+
+def waved(model, primitive, change):
+    """Waves down the hanging hair: from `from` (metres up, about the temples)
+    downward each corner goes out from the head's upright axis and to the
+    side by a wave of `length` metres, its size growing to `wave` metres by
+    `WAVE_FULL` below the start (and `volume` more out, as wavy hair stands
+    off the head). With `cut`, the hair ends there: faces wholly below go,
+    and the strands thin out over `CUT_SOFT` above it."""
+    accessor = primitive["attributes"]["POSITION"]
+    points = read(model, accessor).astype(np.float64)
+    start, length, size = change["from"], change["length"], change["wave"]
+    grow = smooth(start, start - WAVE_FULL, points[:, 1])
+    side = points[:, [0, 2]] - MIDDLE[[0, 2]]
+    radius = np.maximum(np.linalg.norm(side, axis=1), 1e-6)
+    out = np.zeros_like(points)
+    out[:, [0, 2]] = side / radius[:, None]
+    across = np.zeros_like(points)
+    across[:, 0], across[:, 2] = -out[:, 2], out[:, 0]
+    angle = np.arctan2(side[:, 0], side[:, 1])
+    phase = 2.0 * np.pi * (start - points[:, 1]) / length + WAVE_TWIST * angle
+    lift = grow * (change.get("volume", 0.0) + size * (0.5 + 0.5 * np.sin(phase)))
+    sway = grow * size * 0.6 * np.cos(phase)
+    moved = points + out * lift[:, None] + across * sway[:, None]
+    writer = Writer(model)
+    primitive["attributes"]["POSITION"] = writer.dense(moved, np.float32, bounds=True)
+    model.bin = bytes(writer.bin)
+    report = {"waved_mm": round(float(np.abs(lift).max() * 1000.0), 1)}
+    if "cut" in change:
+        cut = change["cut"]
+        report.update(thin(model, primitive, lambda p: smooth(cut + CUT_SOFT, cut, p[:, 1]), 0.0))
+    return report
+
+
+def coiled(model, primitive, change):
+    """Winds a ponytail's tail into a bun: the tail (below `root` metres up and
+    behind `behind`) is a tube hanging down from the tie; each of its corners
+    goes, in turn down the tail, round a flat spiral `turns` times about the
+    bun's middle (`middle`, out along `axis`), from `radius` in to a third of
+    it, keeping its place round the tube (squeezed to `BUN_SQUEEZE`)."""
+    accessor = primitive["attributes"]["POSITION"]
+    points = read(model, accessor).astype(np.float64)
+    root, behind = change["root"], change["behind"]
+    tail = (points[:, 1] < root) & (points[:, 2] < behind)
+    lowest = points[tail, 1].min()
+    s = np.clip((root - points[:, 1]) / (root - lowest), 0.0, 1.0)
+    # The tube's own middle down the tail, to tell each corner's place round it.
+    rows = np.linspace(lowest, root, 24)
+    centre = np.array([[np.median(points[tail & (np.abs(points[:, 1] - y) < 0.012), k]) for k in (0, 2)]
+                       for y in rows])
+    cx = np.interp(points[:, 1], rows, centre[:, 0])
+    cz = np.interp(points[:, 1], rows, centre[:, 1])
+    axis = np.array(change["axis"], dtype=np.float64)
+    axis /= np.linalg.norm(axis)
+    across = np.cross([0.0, 1.0, 0.0], axis)
+    across /= np.linalg.norm(across)
+    up = np.cross(axis, across)
+    middle = np.array(change["middle"], dtype=np.float64)
+    angle = -np.pi / 2 + 2.0 * np.pi * change["turns"] * s
+    radius = change["radius"] * (1.0 - (2.0 / 3.0) * s)
+    # Wound from the bun's base by the head up over its dome: each turn
+    # smaller and further out along the axis, so it is round from the side too.
+    rise = change["radius"] * BUN_DOME * np.sqrt(s)
+    path = middle + radius[:, None] * (np.cos(angle)[:, None] * across + np.sin(angle)[:, None] * up) \
+        + axis * rise[:, None]
+    # Round the tube: its sideways place along the spiral's outward line
+    # (squeezed, so the turns lie close), its depth along the bun's axis.
+    outward = np.cos(angle)[:, None] * across + np.sin(angle)[:, None] * up
+    ring = BUN_SQUEEZE * (points[:, 0] - cx)[:, None] * outward + (points[:, 2] - cz)[:, None] * -axis
+    coil = path + ring
+    # Near the tie the tail eases into the bun rather than jumping to it.
+    ease = smooth(0.0, 0.06, s)[:, None]
+    moved = np.where(tail[:, None], points + ease * (coil - points), points)
+    writer = Writer(model)
+    primitive["attributes"]["POSITION"] = writer.dense(moved, np.float32, bounds=True)
+    model.bin = bytes(writer.bin)
+    return {"coiled_corners": int(tail.sum())}
+
+
 def head_skin():
     """The body's skin above the neck: its corners and their normals."""
     body = Glb(os.path.join(HERE, PARTS_FILE))
@@ -214,8 +376,27 @@ def make(folder, key, source, label, words, change):
     if model.json["materials"][0].get("extras", {}).get("axcenity_hair_detail"):
         raise SystemExit(f"{source} has its maps already: make variants from hair.py's own output")
     primitive = model.json["meshes"][0]["primitives"][0]
-    report = thin(model, primitive, change["thin"], change["keep"]) if "thin" in change \
-        else lower(model, primitive, change["lower"], head_skin())
+    # The changes, in this order, as many as the variant names.
+    report = {}
+    if "hairline" in change:
+        found, (columns, edge) = hairline(model, primitive, change["hairline"], change["temples"], head_skin())
+
+        def soft(points):
+            d = (points - MIDDLE) / RADII
+            d /= np.maximum(np.linalg.norm(d, axis=1, keepdims=True), 1e-9)
+            above = points[:, 1] - np.interp(d[:, 0], columns, edge)
+            front = smooth(0.4, 0.55, d[:, 2]) * smooth(0.55, 0.4, np.abs(d[:, 0])) * smooth(0.1, 0.25, d[:, 1])
+            return HAIRLINE_THIN * smooth(HAIRLINE_SOFT, 0.0, above) * front
+
+        report.update(found, softened=thin(model, primitive, soft, 0.0)["bare_texels"])
+    if "wave" in change:
+        report.update(waved(model, primitive, change))
+    if "coil" in change:
+        report.update(coiled(model, primitive, change["coil"]))
+    if "thin" in change:
+        report.update(thin(model, primitive, change["thin"], change["keep"]))
+    if "lower" in change:
+        report.update(lower(model, primitive, change["lower"], head_skin()))
     for node in model.json["nodes"]:
         if node.get("name") == old_name:
             node["name"] = name
@@ -228,7 +409,9 @@ def make(folder, key, source, label, words, change):
     item = dict(item, id="axcenity/hair-" + key.replace("_", "-"), label=label)
     item["groom"] = {"mesh": {"file": name + ".glb",
                               "object": item["groom"]["mesh"]["object"].rsplit("/", 1)[0] + "/" + name}}
-    kept = [t for t in item.get("tags", []) if t not in ("short", "medium", "long", "makehuman")]
+    # A variant's own words replace its source's length (and straight, for a wavy one).
+    replaced = ("short", "medium", "long", "makehuman") + (("straight",) if "wavy" in words else ())
+    kept = [t for t in item.get("tags", []) if t not in replaced]
     item["tags"] = sorted(set(kept) | set(words))
     item.pop("thumbnail", None)
     item["source"] = {"author": author, "licence": "CC0-1.0", "url": "http://www.makehumancommunity.org"}
