@@ -16,12 +16,15 @@ BASE_ID = "axcenity/human"
 ARMATURE = "AxcenityHuman"
 # Items that stand in for garments taken out of the library, so a saved
 # character that wore one opens wearing the nearest one we still have
-# (the item's `replaces`). The arm sleeves and stockings taken out
-# (2026-12-26: their meshes say AGPL3) have nothing near enough, and are
-# left out of a saved character, listed among its problems.
+# (the item's `replaces`). Of the garments taken out on 2026-12-26 (their
+# meshes say AGPL3), the stockings become the high socks; the arm sleeves
+# have nothing near enough, and are left out of a saved character, listed
+# among its problems.
+STOCKINGS = [f"makehuman/stockings-{kind}-{size}" for kind, sizes in (("fishnet", ("large", "medium", "small")), ("white", ("l", "m", "s"))) for size in sizes]
 STAND_INS = {
     "makehuman/pants-wool": ["makehuman/cargo-pants"],
     "makehuman/female-casualsuit02-shorts": ["makehuman/jean-shorts"],
+    "makehuman/crudehighsocks": STOCKINGS,
 }
 PARTS_FILE = "HumanParts.glb"
 DATA_FILE = "Human.build.json"

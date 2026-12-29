@@ -163,18 +163,6 @@ LABELS = {
     "pants_harem": "Harem pants",
     "leg_warmer_socks": "Leg warmers",
     "sockslacefrill": "Lace frill socks",
-    "stockings_fishnet_large": "Fishnet stockings, large",
-    "stockings_fishnet_medium": "Fishnet stockings, medium",
-    "stockings_fishnet_small": "Fishnet stockings, small",
-    "stockings_white_l": "White net stockings, large",
-    "stockings_white_m": "White net stockings, medium",
-    "stockings_white_s": "White net stockings, small",
-    "armsleeve_fishnet_large": "Fishnet sleeves, large",
-    "armsleeve_fishnet_medium": "Fishnet sleeves, medium",
-    "armsleeve_fishnet_small": "Fishnet sleeves, small",
-    "armsleeve_white_l": "White net sleeves, large",
-    "armsleeve_white_m": "White net sleeves, medium",
-    "armsleeve_white_s": "White net sleeves, small",
 }
 # The pack's name for MakeHuman's own assets, as their files credit them.
 AUTHORS = {"makehuman_system": "The MakeHuman team (Data Collection AB, Joel Palmius, Jonas Hauquier)"}
