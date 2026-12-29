@@ -164,6 +164,13 @@ fn walk_into_the_corner(style: &str) {
 /// to 10 at `z`, on a wide ground slab whose top is at y 0; and the
 /// railing.
 fn railing_on_the_ground(z: f32, height: f32) -> (World, InstanceId) {
+    let (world, railing, _) = railing_made(z, height, false);
+    (world, railing)
+}
+
+/// [`railing_on_the_ground`], its plan `Breakable` or not, and the
+/// generators that made it, to make it again.
+fn railing_made(z: f32, height: f32, breakable: bool) -> (World, InstanceId, Generators) {
     let mut world = World::new();
     let workspace = world.workspace();
     let ground = child(&mut world, ClassName::Part, workspace);
@@ -177,6 +184,7 @@ fn railing_on_the_ground(z: f32, height: f32) -> (World, InstanceId) {
         ],
     );
     let plan = child(&mut world, ClassName::FloorPlan, workspace);
+    set(&mut world, plan, &[("Breakable", Value::Bool(breakable))]);
     let railing = child(&mut world, ClassName::PlanRailing, plan);
     set(
         &mut world,
@@ -188,9 +196,10 @@ fn railing_on_the_ground(z: f32, height: f32) -> (World, InstanceId) {
         ],
     );
     let assets = Assets::default();
-    let problems = Generators::default().update(&mut world, &assets);
+    let mut generators = Generators::default();
+    let problems = generators.update(&mut world, &assets);
     assert!(problems.is_empty(), "{problems:?}");
-    (world, railing)
+    (world, railing, generators)
 }
 
 /// A character's Model with a `size` body standing with its feet on the
@@ -352,4 +361,42 @@ fn a_running_character_vaults_a_plan_railing() {
     assert!(vaulted, "it vaulted the railing");
     assert!(end.z < -21.0, "over to the far side: {end:?}");
     assert!((end.y - 2.5).abs() < 0.05, "on the ground: {end:?}");
+}
+
+#[test]
+fn a_breakable_railing_stops_a_character_until_its_handrail_breaks() {
+    let (mut world, railing, mut generators) = railing_made(0.0, 3.0, true);
+    let assets = Assets::default();
+    let (body, _) = character_at(&mut world, 0.3, 4.0, Vector3::new(2.0, 2.0, 2.0));
+    let mut controllers = Controllers::default();
+    let walk = MoveInput {
+        forward: true,
+        ..MoveInput::default()
+    };
+    let mut walk_for = |world: &mut World, frames: usize| {
+        for _ in 0..frames {
+            controllers.step(world, &assets, walk, FRAME);
+        }
+        position_of(world, body)
+    };
+    let stopped = walk_for(&mut world, 180);
+    assert!(
+        stopped.z > 0.5 && stopped.z < 2.0,
+        "stopped while it stands: {stopped:?}"
+    );
+    // Its handrail breaks (as a Fracture's shatter notes it on the
+    // railing) and the railing is made again, as Play does each frame.
+    let handrail = world
+        .get(railing)
+        .unwrap()
+        .children()
+        .iter()
+        .copied()
+        .find(|&id| world.get(id).is_some_and(|part| part.name() == "Handrail"))
+        .expect("a handrail");
+    axcenity_core::breakable::note_broken_all(&mut world, &[handrail]);
+    let problems = generators.update(&mut world, &assets);
+    assert!(problems.is_empty(), "{problems:?}");
+    let through = walk_for(&mut world, 120);
+    assert!(through.z < -1.0, "walks through the gap: {through:?}");
 }
