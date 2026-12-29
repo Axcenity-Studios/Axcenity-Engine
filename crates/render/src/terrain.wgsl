@@ -921,6 +921,33 @@ const SHORE_FOLLOW: f32 = 0.15;
 // as it was): left glossy, it shone through the water with the sun's
 // glints and the sky's reflection, edged as sharply as what it reflected.
 const SHORE_GLOSS_DEPTH: f32 = 0.15;
+// The share of a shore's band, up from the water, its swash runs up
+// (`shore_swash`), how many seconds the film it leaves takes to drain away,
+// and how smooth the sand is under it.
+const SWASH_SHARE: f32 = 0.3;
+const SWASH_DRAIN: f32 = 2.5;
+const SWASH_ROUGHNESS: f32 = 0.12;
+// How far its front's tongues run up and fall short, as a share of its run.
+const SWASH_LOBES: f32 = 0.5;
+
+// How wet the swash leaves ground `up` of the way up its run (0 at the
+// water, 1 at its top) at `angle` in its coming and going
+// (`shore_surge_angle`): 1 under it, then fading from when it drew back
+// past there. Nothing under the water or above its run.
+fn shore_swash(up: f32, angle: f32) -> f32 {
+    if up <= 0.0 || up >= 1.0 {
+        return 0.0;
+    }
+    let come = 0.5 + 0.5 * sin(angle);
+    // (Soft: the band's height comes from the shore field, a texel a
+    // sample, and a sharp edge drew its steps.)
+    let under = smoothstep(up - 0.2, up + 0.2, come);
+    // When it last drew back past `up`: where it falls through that height.
+    let back = 3.14159265 - asin(2.0 * up - 1.0);
+    let since = fract((angle - back) / 6.2831853) * SURF_PERIOD;
+    let left = exp(-since / SWASH_DRAIN);
+    return max(under, left) * (1.0 - smoothstep(0.85, 1.0, up));
+}
 
 struct ShoreLook {
     base_color: vec3<f32>,
@@ -1000,8 +1027,24 @@ fn terrain_shore(
     // Soaked as rain soaks it: porous ground darkens and deepens in colour.
     let porous = (1.0 - metalness) * mix(WET_SEALED, 1.0, smoothstep(0.25, 0.7, roughness));
     let soaked = damp * porous;
+    // Water standing over the grains (the waterline's band, where a wave
+    // has just drawn back) darkens it again, but not under the water: sand
+    // under it is as dark as soaked sand, and darkened twice there it read
+    // as dark as the deep a metre out (2026-12-29).
+    let aired = 1.0 - smoothstep(0.0, SHORE_GLOSS_DEPTH, -above);
+    // The swash: every `SURF_PERIOD` seconds (in time with the water's
+    // surf, `shore_surge_angle`) water runs up the lowest `SWASH_SHARE` of
+    // the band and draws back, leaving the sand it covered shining with a
+    // film that drains into it over a few seconds (`SWASH_DRAIN`).
+    // (Its front lobed, as a swash's runs further up in tongues: on a
+    // gentle beach a hundredth of a unit of the shore field's height a
+    // texel is a unit across, and a plain front drew its steps.)
+    let lobes = 0.7 * value_noise(p / 2.3 + vec2<f32>(3.0, 11.0))
+        + 0.3 * value_noise(p * 1.1 + vec2<f32>(23.0, 7.0)) - 0.5;
+    let swash = shore_swash(above / max(SWASH_SHARE * width, 1e-3) + SWASH_LOBES * lobes,
+        shore_surge_angle(world.xz, frame.clock.x)) * reached;
     let darker = base_color * mix(1.0, WET_DARKENING, soaked)
-        * mix(1.0, WET_GATHERED_DARKENING, wet * porous);
+        * mix(1.0, WET_GATHERED_DARKENING, max(wet * aired, swash) * porous);
     let grey = dot(darker, vec3<f32>(0.2126, 0.7152, 0.0722));
     out.base_color = max(mix(vec3<f32>(grey), darker, 1.0 + WET_SATURATION * soaked), vec3<f32>(0.0));
     // Under water, its own colour there, more of it deeper.
@@ -1013,8 +1056,8 @@ fn terrain_shore(
     // speckled bumpy mud (2026-12-25, three terrain engine checks). Pools
     // are only ever placed water. Only above the water: under it the mud
     // keeps its own roughness.
-    let aired = 1.0 - smoothstep(0.0, SHORE_GLOSS_DEPTH, -above);
     out.roughness = mix(roughness, ground_film(roughness, 0.0), damp * aired);
+    out.roughness = mix(out.roughness, min(out.roughness, SWASH_ROUGHNESS), swash * porous);
     shore_soaked = soaked;
     return out;
 }
