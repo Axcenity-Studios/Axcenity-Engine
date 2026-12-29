@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "renderer"
+title = "Shade is lit by the ground under it"
+details = "A new Lighting setting, Ground From World, takes the light bounced up from below from what's really drawn round the camera (grass, a road, sand) instead of the fixed Ground Color, so walls and faces in the shade are lit as brightly and warmly as their ground makes them, not blue-black. It changes over a couple of seconds as the camera moves from one ground to another. New projects have it on; existing projects keep their look until it's turned on."
+features = ["renderer.sky"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "unknown"

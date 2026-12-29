@@ -391,6 +391,7 @@ impl ScenePipeline {
             frame_entries,
             sun_disc: true,
             sky_band0: glam::Vec3::ZERO,
+            ground_ratio: None,
             no_occlusion_view,
             occlusion_sampler,
             targets_alive,
@@ -866,6 +867,17 @@ impl ScenePipeline {
         for (slot, color) in sky_colors.into_iter().zip(sky.colors) {
             slot[..3].copy_from_slice(&color.to_array());
         }
+        // The ground round the camera in place of the sky's fixed one: the
+        // gradient's ground takes it, and what the maps' harmonics hold of
+        // the fixed one is made up for by `ground_bounce`.
+        let ratio = ground_ratio(&mut self.ground_ratio, &list.sky, list.time);
+        let ground = sky.colors[2] * ratio;
+        frame_uniform.sky_ground[..3].copy_from_slice(&ground.to_array());
+        frame_uniform.ground_bounce = if frame_uniform.environment[0] > 0.5 {
+            (ground - sky.colors[2]).extend(0.0).to_array()
+        } else {
+            [0.0; 4]
+        };
         let stars = if list.sky.stars.is_finite() {
             list.sky.stars.clamp(0.0, 1.0)
         } else {
@@ -4764,6 +4776,64 @@ impl ScenePipeline {
 /// averaged into the HDR texture as it ends. `keep` keeps the samples and
 /// depth for a later pass (water's copy reads the depth); otherwise they're
 /// thrown away.
+/// How many seconds the world's ground takes to bring the light it
+/// bounces most of the way (63%) to a new ground's, as the camera moves
+/// from grass onto a road or sand: slow enough that crossing a kerb shows
+/// no step.
+const GROUND_EASE_SECONDS: f32 = 2.0;
+
+/// The least and most albedo the world's ground is taken to have.
+const GROUND_ALBEDO: [f32; 2] = [0.02, 0.9];
+
+/// How much of the world's ground's colour its bounced light keeps (the
+/// rest goes to the grey of the same brightness). Taken whole, a lawn lit
+/// a white wall in the shade mint green and gave a face a green chin, and
+/// sand turned a face orange (the coordinator's sheet, 2026-12-29): light
+/// bounced off real ground comes from leaves and grains of many colours,
+/// soil and shade among them, and is paler than the ground's own colour
+/// seen from above.
+const GROUND_COLOR_KEEP: f32 = 0.6;
+
+/// The world's ground's albedo over `sky.ground_color`'s, channel by
+/// channel, eased in `kept` toward `sky.world_ground` from frame to frame
+/// by the draw list's `time` (seconds): taken at once the first time, held
+/// while time stands still, and back toward 1 (the fixed ground) when the
+/// host stops saying.
+pub(super) fn ground_ratio(
+    kept: &mut Option<(glam::Vec3, f32)>,
+    sky: &crate::Sky,
+    time: f32,
+) -> glam::Vec3 {
+    use glam::Vec3;
+    let fixed = super::lighting::linear_color(sky.ground_color).max(Vec3::splat(1.0e-3));
+    let target = match sky.world_ground {
+        Some(albedo) if albedo.iter().all(|c| c.is_finite()) => {
+            let albedo = Vec3::from(albedo);
+            let grey = Vec3::splat(albedo.dot(Vec3::new(0.2126, 0.7152, 0.0722)));
+            grey.lerp(albedo, GROUND_COLOR_KEEP)
+                .clamp(Vec3::splat(GROUND_ALBEDO[0]), Vec3::splat(GROUND_ALBEDO[1]))
+                / fixed
+        }
+        _ => Vec3::ONE,
+    };
+    let time = if time.is_finite() { time } else { 0.0 };
+    let ratio = match *kept {
+        // Nothing kept and nothing asked: the fixed ground, as before.
+        None if sky.world_ground.is_none() => return Vec3::ONE,
+        None => target,
+        Some((ratio, then)) => {
+            let seconds = (time - then).clamp(0.0, 1.0);
+            ratio.lerp(target, 1.0 - (-seconds / GROUND_EASE_SECONDS).exp())
+        }
+    };
+    *kept = if sky.world_ground.is_none() && (ratio - Vec3::ONE).abs().max_element() < 1.0e-3 {
+        None
+    } else {
+        Some((ratio, time))
+    };
+    ratio
+}
+
 /// More shadow casters a frame than this and the far cascades take turns
 /// (see [`ScenePipeline::schedule_cascades`]).
 const HEAVY_SHADOW_CASTERS: usize = 12000;
