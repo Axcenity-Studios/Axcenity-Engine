@@ -818,6 +818,7 @@
     "properties": {
       "CharacterAuthority": "Client",
       "CharacterAutoLoads": false,
+      "FallOutHeight": -500,
       "LeaderboardEnabled": true,
       "MaxPlayers": 8,
       "RespawnTime": 5

@@ -557,6 +557,9 @@ pub struct PlanInput {
     pressed: bool,
     /// Where the mouse is, snapped, for drawing.
     hover: Option<Snapped>,
+    /// Where the pointer was when a click placed one thing (a ceiling
+    /// light, skylight, fixture…): its guides stay hidden until it moves.
+    placed_at: Option<egui::Pos2>,
     /// The wall and offset a new opening would go, for drawing.
     hover_opening: Option<(InstanceId, f32)>,
     /// Why the opening being placed, slid or resized went where it is.
@@ -686,6 +689,7 @@ impl Default for PlanInput {
         Self {
             tool: PlanTool::Select,
             grid: 1.0,
+            placed_at: None,
             chain: None,
             room_from: None,
             ramp_points: Vec::new(),
@@ -1414,7 +1418,47 @@ impl PlanInput {
 
     /// What the mouse does to the FloorPlan `editing` this frame, and
     /// whether the left button is the plan's (so nothing else takes it).
+    /// Once a click has placed one thing, its snap guides and ghost go
+    /// until the pointer moves, so nothing seems left half done.
     pub fn input(
+        &mut self,
+        ui: &egui::Ui,
+        response: &egui::Response,
+        screen: &Screen,
+        world: &World,
+        editing: Option<InstanceId>,
+        selection: &[InstanceId],
+    ) -> (Option<PlanAction>, bool) {
+        let pointer = response.hover_pos();
+        let out = self.input_now(ui, response, screen, world, editing, selection);
+        let placed = matches!(
+            out.0,
+            Some(
+                PlanAction::AddCeilingLight { .. }
+                    | PlanAction::AddSkylight { .. }
+                    | PlanAction::AddChimney { .. }
+                    | PlanAction::AddColumn { .. }
+                    | PlanAction::AddFixture { .. }
+                    | PlanAction::AddBay { .. }
+            )
+        );
+        let still = pointer
+            .zip(self.placed_at)
+            .is_some_and(|(now, then)| now.distance(then) < 1.0);
+        if placed {
+            self.placed_at = pointer;
+        } else if !still {
+            self.placed_at = None;
+        }
+        if placed || still {
+            self.hover = None;
+            self.hover_opening = None;
+            self.opening_note = None;
+        }
+        out
+    }
+
+    fn input_now(
         &mut self,
         ui: &egui::Ui,
         response: &egui::Response,

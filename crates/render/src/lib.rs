@@ -82,8 +82,8 @@ pub use graphics::{
     MotionBlurQuality, POINT_SHADOW_FACES, PointShadowMapSize, Quality, RAY_TRACING_DISTANCE_RANGE,
     RENDER_SCALE_RANGE, RayShadowResolution, RayTracedAmbientOcclusion,
     RayTracedGlobalIllumination, RayTracedReflections, RayTracedShadows, RealtimeGiTier,
-    ReflectionQuality, ShadowMapSize, ShadowQuality, SpotShadowMapSize, TEXTURE_BUDGET_RANGE,
-    TextureQuality, read_capabilities,
+    ReflectionQuality, SOFTWARE_GI_CAP, ShadowMapSize, ShadowQuality, SpotShadowMapSize,
+    TEXTURE_BUDGET_RANGE, TextureQuality, read_capabilities,
 };
 pub use graphics::{
     DEFAULT_UPSCALE_SHARPNESS, UPSCALE_SHARPNESS_RANGE, Upscaler, UpscalingMode, texture_mip_bias,

@@ -153,7 +153,7 @@ impl TerrainStudio {
 
     /// Picks `tool` (or puts the tool down), showing its step, unless it's
     /// [`Self::blocked`]. Every route that picks a tool goes through here,
-    /// so its step remembers it.
+    /// so its step is shown.
     pub fn pick(&mut self, tool: Option<TerrainTool>) {
         // A key or a menu can't pick a brush the buttons show greyed.
         if let Some(tool) = tool
@@ -165,7 +165,6 @@ impl TerrainStudio {
         self.tab = self.tab();
         if let Some(tool) = tool {
             self.tab = StudioTab::of(tool);
-            self.last_tools[self.tab.index()] = Some(tool);
         }
         if self.tool != tool {
             self.grade.start = None;
@@ -175,21 +174,22 @@ impl TerrainStudio {
         self.tool = tool;
     }
 
-    /// Shows `tab`. With a tool held, picks the step's last-used tool (its
-    /// first, if none yet); with none held, none is picked.
+    /// Shows `tab` with no tool held, so its own buttons show (Paint the
+    /// ground, Add plants, Add water): a held tool is put down. Until the
+    /// 2026-12-29 beginner's pass it picked the step's last-used tool, so
+    /// going through the steps with a brush in hand never showed them.
     pub fn switch_tab(&mut self, tab: StudioTab) {
         if tab == self.tab() {
             return;
         }
-        self.tab = tab;
         if self.tool.is_some() {
-            let tool = self.last_tools[tab.index()].unwrap_or(tab.tools()[0]);
-            self.pick(Some(tool));
+            self.pick(None);
         }
+        self.tab = tab;
     }
 
-    /// Before drawing: remembers the held tool for its step (it may have
-    /// been set directly), restores the step from the last run once, and
+    /// Before drawing: shows the held tool's step (it may have been set
+    /// directly), restores the step from the last run once, and
     /// shows Ground when a layer is newly selected, or Plants for a biome,
     /// scatter rule or grass, while no tool is held.
     pub(super) fn settle_tab(&mut self, ctx: &egui::Context, cx: &StudioContext) {

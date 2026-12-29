@@ -1358,6 +1358,75 @@ pub(super) struct DrawnCascade {
     pub(super) camera: glam::Vec3,
 }
 
+/// What the sun's far cascades cost, as last drawn: a few big casters (a
+/// 512-unit terrain at Ultra's 4096 texels) can cost more than thousands
+/// of small ones, so the far cascades take turns by their cost as well as
+/// by the caster count (2026-12-29: the owner's terrain project spent
+/// 7.6 ms a frame of GPU in cascades 3 and 4 with 1,190 items). The GPU
+/// time is used where it's measured (the editor, `--bench`, a shown fps);
+/// the triangles always, as a game nobody is measuring times nothing.
+#[derive(Clone, Copy, Default)]
+pub(super) struct FarCascadeCost {
+    /// Each cascade's GPU time when last measured drawn, in ms.
+    pub(super) ms: [Option<f32>; SHADOW_CASCADES],
+    /// Each cascade's shadow triangles when last drawn.
+    pub(super) triangles: [u64; SHADOW_CASCADES],
+    pub(super) costly: bool,
+}
+
+impl FarCascadeCost {
+    /// Takes in the triangles each cascade drew this frame (0 for one not
+    /// drawn, which keeps its last count).
+    pub(super) fn drew(&mut self, triangles: [u64; SHADOW_CASCADES]) {
+        for (kept, drawn) in self.triangles.iter_mut().zip(triangles) {
+            if drawn > 0 {
+                *kept = drawn;
+            }
+        }
+    }
+
+    /// Takes in the cascades the timer measured (`None` for those not
+    /// drawn that frame, which keep their last time) and works out whether
+    /// the two farthest of `cascades` are costly, with a gap between
+    /// turning it on and off so it doesn't flicker.
+    pub(super) fn update(
+        &mut self,
+        measured: [Option<std::time::Duration>; SHADOW_CASCADES],
+        cascades: usize,
+    ) -> bool {
+        for (kept, measured) in self.ms.iter_mut().zip(measured) {
+            if let Some(time) = measured {
+                *kept = Some(time.as_secs_f32() * 1000.0);
+            }
+        }
+        let cascades = cascades.min(SHADOW_CASCADES);
+        if cascades < 3 {
+            self.costly = false;
+            return false;
+        }
+        let far = cascades - 2..cascades;
+        let ms: f32 = self.ms[far.clone()]
+            .iter()
+            .map(|ms| ms.unwrap_or(0.0))
+            .sum();
+        let triangles: u64 = self.triangles[far].iter().sum();
+        self.costly = if self.costly {
+            ms > FAR_CASCADES_CHEAP_MS || triangles > FAR_CASCADES_CHEAP_TRIANGLES
+        } else {
+            ms > FAR_CASCADES_COSTLY_MS || triangles > FAR_CASCADES_COSTLY_TRIANGLES
+        };
+        self.costly
+    }
+}
+
+/// The two farthest cascades taking more GPU time than this together, in
+/// ms, or drawing more triangles, take turns ([`FarCascadeCost`]); they
+/// stop once under both of the lower lines.
+pub(super) const FAR_CASCADES_COSTLY_MS: f32 = 3.0;
+pub(super) const FAR_CASCADES_CHEAP_MS: f32 = 1.5;
+pub(super) const FAR_CASCADES_COSTLY_TRIANGLES: u64 = 2_000_000;
+pub(super) const FAR_CASCADES_CHEAP_TRIANGLES: u64 = 1_000_000;
+
 /// The pipelines that light solid items with no `discard`.
 ///
 /// A shader that can `discard` and writes depth is tested against the
@@ -1432,6 +1501,10 @@ pub(super) struct ScenePipeline {
     /// How many shadow casters the last frame planned, whose far cascades
     /// take turns when it's many (see `ScenePipeline::schedule_cascades`).
     pub(super) casters_planned: usize,
+    /// Each sun cascade's GPU time when last measured drawn, in ms, and
+    /// whether the two farthest cost enough together that they take turns
+    /// whatever the caster count ([`FarCascadeCost`]).
+    pub(super) far_cascades: FarCascadeCost,
     /// Which of a frame's views the draw under way is: a headset's frame
     /// is two (`ScenePipeline::draw_eyes`).
     pub(super) eye: EyeTurn,

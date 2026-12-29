@@ -32,6 +32,17 @@ pub(crate) fn kind_label(kind: FixtureKind) -> &'static str {
     }
 }
 
+/// The name the floor plan's pill and status line give `tool`: the Wall
+/// Fixture tool goes by the lamp it puts up while a lamp is picked
+/// (`FixtureKind::ALL[fixture_kind]`), the name the Lights menu and the new
+/// lamp have.
+pub(crate) fn tool_name(tool: PlanTool, fixture_kind: usize) -> &'static str {
+    match FixtureKind::ALL.get(fixture_kind) {
+        Some(&kind) if tool == PlanTool::Fixture && kind.is_lamp() => kind_label(kind),
+        _ => tool.label(),
+    }
+}
+
 pub(crate) fn kind_tip(kind: FixtureKind) -> &'static str {
     match kind {
         FixtureKind::ElectricMeter => {
@@ -242,7 +253,11 @@ pub(crate) fn draw_kind(painter: &Painter, rect: Rect, kind: FixtureKind) {
             painter.line_segment([at(0.36, 0.36), at(0.52, 0.2)], Stroke::new(1.2, INK));
             let cage = Rect::from_min_max(at(0.42, 0.26), at(0.62, 0.6));
             painter.rect_filled(cage, 0.0, Color32::from_rgb(255, 214, 140));
-            painter.circle_filled(cage.center(), rect.height() * 0.05, Color32::from_rgb(255, 246, 220));
+            painter.circle_filled(
+                cage.center(),
+                rect.height() * 0.05,
+                Color32::from_rgb(255, 246, 220),
+            );
             painter.rect_stroke(cage, 0.0, Stroke::new(1.5, INK), egui::StrokeKind::Inside);
             painter.line_segment([at(0.52, 0.26), at(0.52, 0.6)], Stroke::new(1.0, INK));
             painter.add(egui::Shape::convex_polygon(
