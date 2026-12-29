@@ -2635,6 +2635,8 @@ mod fit_gate_tests;
 #[cfg(test)]
 mod garment_checks;
 #[cfg(test)]
+mod see_through;
+#[cfg(test)]
 mod handle_tests;
 #[cfg(test)]
 mod live_identity_bench_tests;

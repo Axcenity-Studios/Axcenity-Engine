@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "editor"
+title = "Properties shows the scene's time of day, weather and sun when nothing is selected"
+details = "With nothing selected, Properties no longer shows a big Nothing selected message. It shows the scene's quick settings: the time of day on its dial with sunrise and sunset, the latitude for the sun's path, the weather and its presets, and the environment presets. The services, recently selected objects and Project Settings are folded under Services and recent."
+features = []
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

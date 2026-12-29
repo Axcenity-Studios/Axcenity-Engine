@@ -12,7 +12,6 @@
     "Place {name}: click in the Scene view to place one; the tool stays on for the next. , and . turn it. Esc stops.": "{name} platzieren: Klicke in die Szenenansicht, um eines zu platzieren; das Werkzeug bleibt für das nächste an. , und . drehen es. Esc beendet.",
     "Point at the ground in the Scene view to place it there.": "Zeige in der Szenenansicht auf den Boden, um es dort zu platzieren.",
     "Search pieces": "Teile suchen",
-    "Street and roads": "Straße und Wege",
     "There's no street piece called {name}.": "Es gibt kein Straßenteil namens {name}.",
     "[panel] Place": "Platzieren"
   },
@@ -29,7 +28,6 @@
     "Place {name}: click in the Scene view to place one; the tool stays on for the next. , and . turn it. Esc stops.": "Colocar {name}: haz clic en la vista de escena para colocar uno; la herramienta sigue activa para el siguiente. , y . lo giran. Esc termina.",
     "Point at the ground in the Scene view to place it there.": "Apunta al suelo en la vista de escena para colocarlo ahí.",
     "Search pieces": "Buscar piezas",
-    "Street and roads": "Calles y carreteras",
     "There's no street piece called {name}.": "No hay ninguna pieza de calle llamada {name}.",
     "[panel] Place": "Colocar"
   },
@@ -46,7 +44,6 @@
     "Place {name}: click in the Scene view to place one; the tool stays on for the next. , and . turn it. Esc stops.": "Placer {name} : cliquez dans la vue de la scène pour en placer un ; l'outil reste actif pour le suivant. , et . le font tourner. Échap arrête.",
     "Point at the ground in the Scene view to place it there.": "Pointez le sol dans la vue de la scène pour le placer là.",
     "Search pieces": "Rechercher des éléments",
-    "Street and roads": "Rues et routes",
     "There's no street piece called {name}.": "Il n'y a aucun élément de rue nommé {name}.",
     "[panel] Place": "Placer"
   },
@@ -63,7 +60,6 @@
     "Place {name}: click in the Scene view to place one; the tool stays on for the next. , and . turn it. Esc stops.": "Posiziona {name}: fai clic nella vista della scena per posizionarne uno; lo strumento resta attivo per il successivo. , e . lo ruotano. Esc termina.",
     "Point at the ground in the Scene view to place it there.": "Punta il terreno nella vista della scena per posizionarlo lì.",
     "Search pieces": "Cerca elementi",
-    "Street and roads": "Strade e vie",
     "There's no street piece called {name}.": "Non esiste alcun elemento stradale chiamato {name}.",
     "[panel] Place": "Posiziona"
   },
@@ -80,7 +76,6 @@
     "Place {name}: click in the Scene view to place one; the tool stays on for the next. , and . turn it. Esc stops.": "{name} を配置:シーンビューをクリックして配置します。ツールは次のためにオンのままです。, と . で回転、Esc で終了します。",
     "Point at the ground in the Scene view to place it there.": "シーンビューで地面を指すと、そこに配置できます。",
     "Search pieces": "パーツを検索",
-    "Street and roads": "道路と街路",
     "There's no street piece called {name}.": "{name} という道路パーツはありません。",
     "[panel] Place": "配置"
   },
@@ -97,7 +92,6 @@
     "Place {name}: click in the Scene view to place one; the tool stays on for the next. , and . turn it. Esc stops.": "{name} 배치: 씬 뷰를 클릭해 하나를 배치합니다. 도구는 다음 배치를 위해 켜진 채로 남습니다. , 와 . 로 회전하고 Esc로 멈춥니다.",
     "Point at the ground in the Scene view to place it there.": "씬 뷰에서 바닥을 가리키면 그곳에 배치합니다.",
     "Search pieces": "부품 검색",
-    "Street and roads": "도로와 거리",
     "There's no street piece called {name}.": "{name}(이)라는 도로 부품이 없습니다.",
     "[panel] Place": "배치"
   },
@@ -114,7 +108,6 @@
     "Place {name}: click in the Scene view to place one; the tool stays on for the next. , and . turn it. Esc stops.": "Umieść {name}: kliknij w widoku sceny, aby umieścić jeden; narzędzie zostaje włączone dla następnego. , i . obracają go. Esc kończy.",
     "Point at the ground in the Scene view to place it there.": "Wskaż ziemię w widoku sceny, aby umieścić go tam.",
     "Search pieces": "Szukaj elementów",
-    "Street and roads": "Ulice i drogi",
     "There's no street piece called {name}.": "Nie ma elementu ulicy o nazwie {name}.",
     "[panel] Place": "Umieść"
   },
@@ -131,7 +124,6 @@
     "Place {name}: click in the Scene view to place one; the tool stays on for the next. , and . turn it. Esc stops.": "Posicionar {name}: clique na visualização da cena para posicionar um; a ferramenta continua ativa para o próximo. , e . o giram. Esc para.",
     "Point at the ground in the Scene view to place it there.": "Aponte para o chão na visualização da cena para posicioná-lo ali.",
     "Search pieces": "Pesquisar peças",
-    "Street and roads": "Ruas e estradas",
     "There's no street piece called {name}.": "Não existe nenhuma peça de rua chamada {name}.",
     "[panel] Place": "Posicionar"
   },
@@ -148,7 +140,6 @@
     "Place {name}: click in the Scene view to place one; the tool stays on for the next. , and . turn it. Esc stops.": "Разместить {name}: щёлкните в виде сцены, чтобы поставить; инструмент остаётся включённым для следующего. , и . поворачивают его. Esc — выход.",
     "Point at the ground in the Scene view to place it there.": "Наведите на землю в виде сцены, чтобы поставить его туда.",
     "Search pieces": "Поиск элементов",
-    "Street and roads": "Улицы и дороги",
     "There's no street piece called {name}.": "Нет элемента улицы с именем {name}.",
     "[panel] Place": "Размещение"
   },
@@ -165,7 +156,6 @@
     "Place {name}: click in the Scene view to place one; the tool stays on for the next. , and . turn it. Esc stops.": "{name} yerleştir: yerleştirmek için Sahne görünümüne tıklayın; araç bir sonraki için açık kalır. , ve . döndürür. Esc durdurur.",
     "Point at the ground in the Scene view to place it there.": "Oraya yerleştirmek için Sahne görünümünde zemini gösterin.",
     "Search pieces": "Parça ara",
-    "Street and roads": "Sokak ve yollar",
     "There's no street piece called {name}.": "{name} adında bir sokak parçası yok.",
     "[panel] Place": "Yerleştir"
   },
@@ -182,7 +172,6 @@
     "Place {name}: click in the Scene view to place one; the tool stays on for the next. , and . turn it. Esc stops.": "放置 {name}:在场景视图中点击放置一个;工具保持开启以便继续放置。按 , 和 . 旋转,按 Esc 停止。",
     "Point at the ground in the Scene view to place it there.": "在场景视图中指向地面即可放在那里。",
     "Search pieces": "搜索部件",
-    "Street and roads": "街道与道路",
     "There's no street piece called {name}.": "没有名为 {name} 的街道部件。",
     "[panel] Place": "放置"
   }

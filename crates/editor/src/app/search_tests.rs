@@ -737,3 +737,112 @@ fn the_header_search_draws_in_both_themes() {
         assert_eq!(app.palette.docked(), query.is_some(), "{name}");
     }
 }
+
+/// Typed in search, a floor plan tool or Roof opens its step in the pill
+/// with the tool picked, a new plan first when none is edited (layout A,
+/// 2026-12-29: the tools left the ribbon for the pill, so search is the
+/// way in from anywhere).
+#[test]
+fn door_or_roof_in_search_opens_its_floor_plan_step_with_no_plan_yet() {
+    use super::floor_plan_panel::{Step, shown_step};
+    use crate::viewport::floor_plan::PlanTool;
+    for (query, step, tool) in [
+        ("door", Step::Openings, PlanTool::Door),
+        ("roof", Step::Roof, PlanTool::Select),
+    ] {
+        let mut app = EditorApp::new(Some(&example("part")));
+        let ctx = theme::test_context();
+        assert!(app.floor_plan_editing().is_none(), "no plan yet");
+        frame(
+            &mut app,
+            &ctx,
+            vec![key(egui::Key::K, egui::Modifiers::COMMAND)],
+        );
+        frame(&mut app, &ctx, vec![egui::Event::Text(query.into())]);
+        frame(&mut app, &ctx, Vec::new());
+        let (title, _) = best(&app, query);
+        assert!(
+            title.eq_ignore_ascii_case(query),
+            "{query} finds {title} first"
+        );
+        frame(
+            &mut app,
+            &ctx,
+            vec![key(egui::Key::Enter, egui::Modifiers::NONE)],
+        );
+        assert!(
+            app.floor_plan_editing().is_some(),
+            "{query}: a plan to draw on"
+        );
+        assert_eq!(app.viewport.plan.tool, tool, "{query}");
+        // The pill follows: drawn over a view, it shows the step.
+        let view = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1400.0, 800.0));
+        let _ = crate::theme::run(&ctx, egui::RawInput::default(), |ui| {
+            app.floor_plan_panel(ui.ctx(), view);
+        });
+        assert_eq!(shown_step(&ctx), step, "{query}");
+        assert_eq!(app.viewport.plan.tool, tool, "{query}: still picked");
+    }
+}
+
+/// The words a new person types for six first jobs find the tool for it
+/// first (fresh-eyes check 2026-12-29: "evening", "sunset" and "time of
+/// day" found nothing, "road" listed 43 crack decals before Road, "house"
+/// a panel, "lighting" the light themes).
+#[test]
+fn first_jobs_in_plain_words_find_their_tool_first() {
+    let mut app = EditorApp::new(Some(&example("part")));
+    let ctx = theme::test_context();
+    frame(
+        &mut app,
+        &ctx,
+        vec![key(egui::Key::K, egui::Modifiers::COMMAND)],
+    );
+    frame(&mut app, &ctx, Vec::new());
+    for (query, wanted) in [
+        ("house", "Insert Floor Plan"),
+        ("road", "Road"),
+        ("street", "Street"),
+        ("train line", "Train line"),
+        ("landscape", "Show Terrain Panel"),
+        ("hill", "Show Terrain Panel"),
+        ("npc", "Insert Character"),
+        ("evening", "Evening"),
+        ("sunset", "Time of Day and Weather"),
+        ("time of day", "Time of Day and Weather"),
+        ("lighting", "Lighting"),
+    ] {
+        let entries = app.search.entries();
+        let hits = crate::command_palette::rank(&entries, query, None, &[]);
+        let top: Vec<&str> = hits
+            .iter()
+            .take(2)
+            .map(|&(bucket, index)| entries[bucket][index].title.as_str())
+            .collect();
+        assert!(top.contains(&wanted), "{query}: {top:?}");
+    }
+}
+
+/// Searching the time of day selects nothing and shows Properties, where
+/// the scene's settings are; an environment preset applies.
+#[test]
+fn the_time_of_day_and_evening_run_from_search() {
+    let folder = copy_of_example("cutscene", "time-of-day-search");
+    let mut app = EditorApp::new(Some(&folder));
+    let ctx = theme::test_context();
+    let lighting = app.world.lighting();
+    app.select_from_viewport(Some(lighting));
+    if app.layout.is_open(Pane::Properties) {
+        app.layout.toggle(Pane::Properties);
+    }
+    app.run_command(&ctx, super::command_palette::Command::SceneSettings);
+    assert_eq!(app.selected, None);
+    assert!(app.layout.is_open(Pane::Properties));
+    let before = app.history.undo_labels().len();
+    app.run_command(
+        &ctx,
+        super::command_palette::Command::EnvironmentPreset("Evening"),
+    );
+    assert_eq!(app.history.undo_labels().len(), before + 1, "one undo step");
+    let _ = std::fs::remove_dir_all(&folder);
+}

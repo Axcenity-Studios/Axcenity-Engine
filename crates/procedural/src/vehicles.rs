@@ -252,9 +252,11 @@ impl Look {
         };
         match self {
             Look::Paint => ModelMaterial {
+                // At 0.04 the sun's glint on a tight curve (the rear
+                // bumper's corner) blooms into a glowing ball.
                 clear_coat: Some(ClearCoat {
                     strength: 1.0,
-                    roughness: 0.04,
+                    roughness: 0.075,
                 }),
                 ..solid(lin(paint), 0.45, 0.38)
             },
@@ -268,7 +270,7 @@ impl Look {
             Look::BlackPlastic => solid(rgb(0.045, 0.045, 0.048), 0.0, 0.72),
             Look::Underbody => solid(rgb(0.05, 0.05, 0.05), 0.0, 0.9),
             Look::Seam => solid(rgb(0.04, 0.04, 0.043), 0.0, 0.9),
-            Look::SeamShade => see_through(rgb(0.01, 0.01, 0.012), 0.5, 0.9),
+            Look::SeamShade => see_through(rgb(0.01, 0.01, 0.012), 0.72, 0.9),
             Look::Glass => see_through(rgb(0.09, 0.115, 0.115), 0.45, 0.02),
             Look::TintedGlass => see_through(rgb(0.012, 0.014, 0.016), 0.95, 0.02),
             Look::HeadLens => see_through(rgb(0.85, 0.88, 0.9), 0.06, 0.01),
@@ -541,14 +543,18 @@ pub struct VehicleKind {
 }
 
 /// Every built-in vehicle, in the order Insert ▸ Vehicle lists them.
-///
-/// The sedan (`sedan::sedan`) is made and tested but not listed yet: it
-/// joins once its body is reshaped to its photographs.
-pub const KINDS: &[VehicleKind] = &[VehicleKind {
-    name: "City Bus",
-    about: "A 12 m low-floor city bus: doors on the kerb side, rear-wheel drive",
-    build: bus::city_bus,
-}];
+pub const KINDS: &[VehicleKind] = &[
+    VehicleKind {
+        name: "Sedan",
+        about: "A four-door family sedan: 4.6 m long, five seats, front-wheel drive",
+        build: sedan::sedan,
+    },
+    VehicleKind {
+        name: "City Bus",
+        about: "A 12 m low-floor city bus: doors on the kerb side, rear-wheel drive",
+        build: bus::city_bus,
+    },
+];
 
 /// The built-in vehicle called `name`, made.
 pub fn make(name: &str) -> Option<Vehicle> {

@@ -181,7 +181,7 @@ pub(super) fn draw_vehicle(painter: &Painter, rect: Rect) {
 }
 
 /// A wheel on its side, its axle along z.
-fn wheel(scene: &mut Scene, centre: Vec3) {
+pub(super) fn wheel(scene: &mut Scene, centre: Vec3) {
     let around = 16;
     let (r, w) = (0.45, 0.22);
     let side = centre.z.signum();

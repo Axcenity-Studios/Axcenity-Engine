@@ -1,4 +1,4 @@
-//! The sedan's body as a control cage (see `vehicles::cage`): 29 stations
+//! The sedan's body as a control cage (see `vehicles::cage`): 30 stations
 //! nose to tail by 17 rows from the middle underneath to the middle of the
 //! roof, with its feature lines creased.
 //!
@@ -23,7 +23,7 @@ use super::{
 };
 
 /// Where the windscreen meets the bonnet.
-const COWL: f64 = -1.10;
+const COWL: f64 = -1.18;
 
 /// The beltline along the car (over the front wheels, the wing's top).
 fn belt(z: f64) -> f64 {
@@ -34,10 +34,12 @@ fn belt(z: f64) -> f64 {
             (-1.41, 0.89),
             (-1.0, 0.915),
             (-0.84, 0.92),
-            (0.0, 0.93),
-            (1.0, 0.952),
-            (1.6, 0.975),
-            (2.01, 0.985),
+            (0.0, 0.935),
+            (0.5, 0.962),
+            (1.0, 1.012),
+            (1.4, 1.048),
+            (1.8, 1.075),
+            (2.2, 1.085),
         ],
         z,
     )
@@ -48,25 +50,26 @@ fn belt(z: f64) -> f64 {
 fn top(z: f64) -> f64 {
     curve(
         &[
-            (-1.84, 0.845),
-            (-1.60, 0.90),
-            (-1.40, 0.94),
-            (-1.22, 0.978),
-            (COWL, 1.0),
-            (-0.92, 1.105),
-            (-0.66, 1.24),
-            (-0.44, 1.335),
-            (-0.26, 1.395),
-            (-0.05, 1.43),
-            (0.20, 1.445),
-            (0.55, 1.442),
-            (0.95, 1.415),
-            (1.15, 1.345),
-            (1.40, 1.235),
-            (1.60, 1.15),
-            (1.80, 1.07),
-            (1.95, 1.075),
-            (2.01, 1.075),
+            (-1.84, 0.875),
+            (-1.60, 0.93),
+            (-1.40, 0.968),
+            (-1.26, 0.99),
+            (COWL, 1.005),
+            (-1.0, 1.05),
+            (-0.80, 1.13),
+            (-0.62, 1.215),
+            (-0.44, 1.31),
+            (-0.26, 1.39),
+            (-0.05, 1.435),
+            (0.20, 1.446),
+            (0.50, 1.44),
+            (0.80, 1.42),
+            (1.05, 1.385),
+            (1.30, 1.335),
+            (1.55, 1.27),
+            (1.80, 1.19),
+            (2.0, 1.12),
+            (2.1, 1.105),
         ],
         z,
     )
@@ -75,7 +78,7 @@ fn top(z: f64) -> f64 {
 /// The top of the side glass at the side (the A-pillar, the roof rail,
 /// the C-pillar), never below the beltline.
 fn glass_top(z: f64) -> f64 {
-    if !(-1.01..=1.68).contains(&z) {
+    if !(-1.01..=1.95).contains(&z) {
         return belt(z);
     }
     let y = curve(
@@ -87,12 +90,12 @@ fn glass_top(z: f64) -> f64 {
             (-0.08, 1.365),
             (0.20, 1.385),
             (0.60, 1.382),
-            (0.95, 1.35),
-            (1.15, 1.28),
-            (1.35, 1.18),
-            (1.50, 1.095),
-            (1.62, 1.02),
-            (1.68, 0.99),
+            (0.95, 1.355),
+            (1.15, 1.32),
+            (1.35, 1.265),
+            (1.55, 1.2),
+            (1.75, 1.13),
+            (1.95, 1.06),
         ],
         z,
     );
@@ -108,7 +111,8 @@ fn glass_foot(z: f64) -> f64 {
             (-0.30, 0.802),
             (0.60, 0.80),
             (1.30, 0.785),
-            (1.68, 0.74),
+            (1.68, 0.75),
+            (1.95, 0.70),
         ],
         z,
     )
@@ -117,11 +121,11 @@ fn glass_foot(z: f64) -> f64 {
 pub const ROWS: usize = 17;
 /// The sharpness across each row.
 const ROW_CREASES: [f64; ROWS] = [
-    0.0, 0.0, 0.0, 3.0, 0.0, 2.0, 0.0, 3.0, 0.0, 2.5, 3.0, 0.0, 0.0, 2.5, 0.0, 0.0, 0.0,
+    0.0, 0.0, 0.0, 3.0, 0.0, 1.0, 0.0, 4.0, 0.0, 2.5, 3.0, 0.0, 0.0, 2.5, 0.0, 0.0, 0.0,
 ];
 /// Where the side starts behind the nose and ends before the tail.
 const FRONT_END: f64 = -1.81;
-const REAR_END: f64 = 1.92;
+const REAR_END: f64 = 2.04;
 /// How square the plan's corners are (2 a quarter circle).
 const FRONT_SQUARENESS: f64 = 2.4;
 const REAR_SQUARENESS: f64 = 3.8;
@@ -141,7 +145,7 @@ fn stations() -> Vec<Station> {
     out.extend(
         [
             FRONT_END, -1.60, -1.41, -1.20, -0.98, -0.75, -0.50, -0.24, 0.0, 0.30, 0.60, 0.95,
-            1.15, 1.41, 1.60, 1.78, REAR_END,
+            1.15, 1.41, 1.60, 1.78, 1.92, REAR_END,
         ]
         .map(Station::Side),
     );
@@ -202,6 +206,10 @@ fn shoulder(z: f64) -> f64 {
 fn side_column(z: f64) -> [DVec3; ROWS] {
     let w = side_half_width(z);
     let b = belt(z);
+    // The lower side swells out a little round each wheel.
+    let flare = [FRONT_AXLE, REAR_AXLE].iter().fold(0.0f64, |f, axle| {
+        f.max(0.016 * (1.0 - smoothstep(ARCH * 0.6, ARCH + 0.4, (z - axle).abs())))
+    });
     let crease = shoulder(z);
     let foot = glass_foot(z);
     let gtop = glass_top(z);
@@ -225,13 +233,19 @@ fn side_column(z: f64) -> [DVec3; ROWS] {
     [
         abs(0.0, FLOOR),
         abs(w * 0.5, FLOOR),
-        side(-0.08, FLOOR + 0.005),
-        side(-0.045, SILL),
-        side(-0.03, 0.31),
-        side(0.004, 0.43),
-        side(-0.022, 0.58),
-        side(0.016, crease),
-        side(-0.012, crease + (b - crease) * 0.6),
+        side(-0.09, FLOOR + 0.005),
+        side(-0.075, SILL),
+        side(-0.036 + flare * 0.6, 0.30),
+        side(-0.006 + flare, 0.42),
+        side(-0.036 + flare * 0.5, 0.60),
+        side(0.018, crease),
+        {
+            // Toward the tail lamp's tip this row closes up under the
+            // belt's, squeezing the lamp's band to a point.
+            let squeeze = tail_lamp_squeeze(z);
+            let y = crease + (b - crease) * (0.6 + 0.36 * squeeze);
+            side(-0.012 - 0.03 * squeeze, y)
+        },
         side(-0.048, b),
         rim,
         glass(
@@ -248,18 +262,27 @@ fn side_column(z: f64) -> [DVec3; ROWS] {
 
 /// A face's column round the nose or tail: its profile `face` (rows 3 to
 /// 10, each out from the plan point and up), under to the middle below
-/// and back over the bonnet or boot lid to the middle above.
-fn face_column(at: DVec3, out: DVec3, face: &[DVec2; 8], hub_z: f64) -> [DVec3; ROWS] {
+/// and back over the bonnet or boot lid to the middle above, rising from
+/// the face's top edge as `1 - (1 - t)^round` (2 rounds it over at once;
+/// nearer 1 keeps falling to the edge in one slope).
+fn face_column(
+    at: DVec3,
+    out: DVec3,
+    face: &[DVec2; 8],
+    hub_z: f64,
+    kick: f64,
+    round: f64,
+) -> [DVec3; ROWS] {
     let p = |d: DVec2| at + out * d.x + DVec3::Y * d.y;
-    let below = DVec3::new(0.0, FLOOR, hub_z);
-    let edge = p(DVec2::new(-0.16, FLOOR));
+    let below = DVec3::new(0.0, FLOOR + kick * 0.4, hub_z);
+    let edge = p(DVec2::new(-0.16, FLOOR + kick));
     let rim = p(face[7]);
     let hub = DVec3::new(0.0, top(hub_z), hub_z);
     let crown = |t: f64| {
         let flat = rim + (hub - rim) * t;
         DVec3::new(
             flat.x,
-            rim.y + (hub.y - rim.y) * (1.0 - (1.0 - t).powi(2)),
+            rim.y + (hub.y - rim.y) * (1.0 - (1.0 - t).powf(round)),
             flat.z,
         )
     };
@@ -270,9 +293,11 @@ fn face_column(at: DVec3, out: DVec3, face: &[DVec2; 8], hub_z: f64) -> [DVec3; 
     for (k, d) in face.iter().enumerate() {
         column[3 + k] = p(*d);
     }
-    column[11] = crown(0.02);
-    column[12] = crown(0.05);
-    column[13] = crown(0.1);
+    // Rows 11 to 13 (the side glass's) close up on the lid's edge, so
+    // their creases make that one edge and leave the lid's top smooth.
+    column[11] = crown(0.004);
+    column[12] = crown(0.008);
+    column[13] = crown(0.012);
     column[14] = crown(0.45);
     column[15] = crown(0.78);
     column[16] = hub;
@@ -282,27 +307,30 @@ fn face_column(at: DVec3, out: DVec3, face: &[DVec2; 8], hub_z: f64) -> [DVec3; 
 /// Round the nose, rows 3 to 10: the lower lip tucked back, the bumper's
 /// face and its shelf, the grille's face leaning back, the bonnet's lip.
 const FRONT_FACE: [DVec2; 8] = [
-    DVec2::new(-0.12, 0.20),
-    DVec2::new(-0.01, 0.26),
-    DVec2::new(0.0, 0.50),
-    DVec2::new(-0.03, 0.55),
-    DVec2::new(-0.04, 0.605),
-    DVec2::new(-0.06, 0.70),
-    DVec2::new(-0.09, 0.785),
-    DVec2::new(-0.15, 0.835),
+    DVec2::new(-0.13, 0.225),
+    DVec2::new(-0.02, 0.29),
+    DVec2::new(0.0, 0.47),
+    DVec2::new(-0.015, 0.53),
+    DVec2::new(-0.035, 0.585),
+    DVec2::new(-0.048, 0.65),
+    DVec2::new(-0.072, 0.72),
+    DVec2::new(-0.12, 0.772),
 ];
+
+/// How far the underside rises under the tail.
+const REAR_KICK: f64 = 0.09;
 
 /// Round the tail, rows 3 to 10: the lower lip, the bumper's face and
 /// shelf, the tail panel leaning in, the boot lid's back and top edges.
 const REAR_FACE: [DVec2; 8] = [
-    DVec2::new(-0.11, 0.21),
-    DVec2::new(-0.005, 0.30),
-    DVec2::new(0.012, 0.56),
-    DVec2::new(-0.05, 0.60),
-    DVec2::new(-0.065, 0.645),
-    DVec2::new(-0.12, 0.85),
-    DVec2::new(-0.135, 1.01),
-    DVec2::new(-0.245, 1.068),
+    DVec2::new(-0.12, 0.345),
+    DVec2::new(-0.02, 0.41),
+    DVec2::new(0.0, 0.55),
+    DVec2::new(-0.012, 0.60),
+    DVec2::new(-0.02, 0.65),
+    DVec2::new(-0.05, 0.85),
+    DVec2::new(-0.11, 1.02),
+    DVec2::new(-0.19, 1.09),
 ];
 
 fn column(st: Station) -> [DVec3; ROWS] {
@@ -318,12 +346,12 @@ fn column(st: Station) -> [DVec3; ROWS] {
         Station::Side(z) => side_column(z),
         Station::Front(a) => {
             let (at, out) = corner(a, FRONT_END, NOSE, FRONT_SQUARENESS);
-            let face = face_column(at, out, &FRONT_FACE, FRONT_END);
+            let face = face_column(at, out, &FRONT_FACE, FRONT_END, 0.0, 1.35);
             blend(face, side_column(FRONT_END), a)
         }
         Station::Rear(a) => {
             let (at, out) = corner(a, REAR_END, TAIL, REAR_SQUARENESS);
-            let face = face_column(at, out, &REAR_FACE, REAR_END);
+            let face = face_column(at, out, &REAR_FACE, REAR_END, REAR_KICK, 2.0);
             blend(face, side_column(REAR_END), a)
         }
     }
@@ -526,9 +554,9 @@ const LEVELS: u32 = 3;
 const DOOR_FRONT: f64 = -0.96;
 const MIRROR_SAIL: f64 = -0.84;
 const ROOF_FRONT: f64 = -0.27;
-const DECK: f64 = 1.80;
+const DECK: f64 = 2.0;
 const FRONT_BUMPER_END: f64 = -1.79;
-const REAR_BUMPER_END: f64 = 1.79;
+const REAR_BUMPER_END: f64 = REAR_AXLE + 0.12;
 
 /// The subdivided body, made once: its surface, which cells are open
 /// under the arches, each station's place on the plan, and the grid that
@@ -559,25 +587,43 @@ fn built() -> &'static Built {
     })
 }
 
-/// How far the lamps wrap onto the side, metres.
-const HEADLAMP_SIDE: f64 = 0.11;
-const TAIL_LAMP_SIDE: f64 = 0.12;
+/// How far the lamps sweep back onto the side, metres: the tail lamp
+/// narrows to a point there, its foot rising toward its top.
+const HEADLAMP_SIDE: f64 = 0.22;
+const TAIL_LAMP_SIDE: f64 = 0.26;
 /// The lamps' feet and tops, as rows: each runs along one row, so its
 /// edge is clean, and rises round the corner with the row itself, so
 /// the lamp sweeps up into the wing or quarter and narrows there.
 pub(in super::super) const HEADLAMP_FOOT: f64 = 8.25;
-const HEADLAMP_TOP: f64 = 9.75;
+const HEADLAMP_TOP: f64 = 10.0;
 const TAIL_LAMP_FOOT: f64 = 8.0;
 /// Where the headlamp starts round the nose, and the grille's foot and
 /// top, as rows.
 const HEADLAMP_INNER: f64 = GRILLE_HALF + 0.005;
-pub(in super::super) const GRILLE_FOOT: f64 = 7.75;
-pub(in super::super) const GRILLE_TOP: f64 = 9.5;
+pub(in super::super) const GRILLE_FOOT: f64 = 7.5;
+pub(in super::super) const GRILLE_TOP: f64 = 10.0;
 const TAIL_LAMP_TOP: f64 = 8.875;
+/// The top of the corner lamp's clear lower band.
+const TAIL_LAMP_CLEAR: f64 = 8.25;
 /// Where round the tail the boot lid's sides are, and how far onto the
 /// lid the tail lamps carry.
 const LID_SIDE: f64 = 0.44;
 const LID_LAMP: f64 = 0.27;
+
+/// How far the tail lamp's tip squeezes its band of rows along the side,
+/// from 0 (its full height, at the corner) to 1 (a point, at its tip):
+/// the band stays between two rows, so its edges stay smooth, and the
+/// rows themselves close up.
+fn tail_lamp_squeeze(z: f64) -> f64 {
+    let tip = REAR_END - TAIL_LAMP_SIDE;
+    smoothstep(tip - 0.16, tip, z) * (1.0 - smoothstep(tip, REAR_END + 0.02, z))
+}
+
+/// The top of the rear bumper, as a row: the shoulder's crease all round,
+/// which runs across the back under the boot lid's plate and, from over
+/// the back of the rear arch, nearly level along the side to under the
+/// tail lamp.
+const REAR_BUMPER_TOP: f64 = 7.0;
 
 /// The row in the middle of a cell.
 fn cell_v(j: usize) -> f64 {
@@ -680,8 +726,7 @@ fn region(built: &Built, i: usize, j: usize) -> Option<Region> {
     Some(match zone {
         Zone::Front(a) => match v {
             v if v < 3.875 => lip,
-            v if v < 4.375 && a < 0.55 => intake,
-            v if v < 4.5 && (0.62..0.84).contains(&a) => intake,
+            v if v < 4.5 && a < 0.8 => intake,
             v if (GRILLE_FOOT..GRILLE_TOP).contains(&v) && a < GRILLE_HALF => grille,
             v if (HEADLAMP_FOOT..HEADLAMP_TOP).contains(&v) && a > HEADLAMP_INNER => headlamp,
             v if v >= 10.0 => paint(HOOD),
@@ -690,11 +735,21 @@ fn region(built: &Built, i: usize, j: usize) -> Option<Region> {
         },
         Zone::Rear(a) => match v {
             v if v < 4.0 => lip,
-            v if v < 6.625 => paint(REAR_BUMPER),
-            v if (7.0..7.875).contains(&v) && a < 0.2 => Region {
-                flange_look: Look::Paint,
-                ..Region::recessed(Look::Paint, PLATE, 0.022, Look::Paint)
-            },
+            v if v < REAR_BUMPER_TOP => paint(REAR_BUMPER),
+            // The plate's recess, a little wider than its holder, its
+            // walls in shadow.
+            v if (7.125..7.875).contains(&v) && a < 0.24 => {
+                Region::recessed(Look::Paint, PLATE, 0.022, Look::BlackPlastic)
+            }
+            // A clear lower band in the corner's lamp (the reversing lamp).
+            v if (TAIL_LAMP_FOOT..TAIL_LAMP_CLEAR).contains(&v)
+                && (LID_SIDE..0.97).contains(&a) =>
+            {
+                Region {
+                    look: Look::HeadLens,
+                    ..tail_lamp
+                }
+            }
             v if (TAIL_LAMP_FOOT..TAIL_LAMP_TOP).contains(&v) && a >= LID_SIDE => tail_lamp,
             v if (TAIL_LAMP_FOOT..TAIL_LAMP_TOP).contains(&v) && a >= LID_LAMP => Region {
                 panel: TAIL_LAMP_LID,
@@ -752,7 +807,10 @@ fn side_region(z: f64, v: f64, arched: bool) -> Region {
     .any(|e| (z - e).abs() < 0.014)
         || glass_top(z) - belt(z) < 0.09;
     match v {
-        _ if v < 3.0 => Region::plain(Look::Underbody, UNDER),
+        // The rocker turns under the sill, so its gap is out of sight.
+        _ if v < 2.5 => Region::plain(Look::Underbody, UNDER),
+        // Behind the top of the rear arch the bumper runs up to the crease.
+        v if z > REAR_BUMPER_END && v < REAR_BUMPER_TOP => paint(REAR_BUMPER),
         v if v < 7.0 && arched => paint(if z < 0.0 { FENDER } else { QUARTER }),
         v if z < FRONT_END + HEADLAMP_SIDE && (HEADLAMP_FOOT..HEADLAMP_TOP).contains(&v) => {
             headlamp
@@ -761,8 +819,7 @@ fn side_region(z: f64, v: f64, arched: bool) -> Region {
             tail_lamp
         }
         v if z < FRONT_BUMPER_END && v < 9.0 => paint(FRONT_BUMPER),
-        v if z > REAR_BUMPER_END && v < 6.6 => paint(REAR_BUMPER),
-        v if v < 4.6 => paint(ROCKER),
+        v if v < 3.6 => paint(ROCKER),
         v if v < 10.0 => paint(body),
         // Over the front: the bonnet, the cowl, the windscreen.
         _ if z < COWL => paint(HOOD),
@@ -781,6 +838,12 @@ fn side_region(z: f64, v: f64, arched: bool) -> Region {
             ..Region::plain(Look::Chrome, WINDOW_CHROME)
         },
         v if v < 13.0 && pillar => black(TRIM),
+        // A bright strip along the glass's top, as along its foot.
+        v if v < 13.0 && glass_z && v > 12.6 && !near_edge => Region {
+            gap: 0.002,
+            flange: 0.008,
+            ..Region::plain(Look::Chrome, WINDOW_CHROME)
+        },
         v if v < 13.0 && glass_z && (near_edge || v > 12.6) => black(TRIM),
         v if v < 13.0 && glass_z => Region::glass(
             Look::Glass,
@@ -824,6 +887,9 @@ fn lamp_back(built: &Built, i: usize, j: usize) -> Option<Region> {
     let r = region(built, i, j)?;
     let v = cell_v(j);
     match r.look {
+        Look::HeadLens if r.panel == panel::TAIL_LAMP => {
+            Some(Region::sunk(Look::LampChrome, 34, 0.035))
+        }
         Look::HeadLens => Some(Region::sunk(Look::LampHousing, 30, 0.065)),
         Look::TailLens if (8.25..8.625).contains(&v) => {
             Some(Region::sunk(Look::TailGlow, 33, 0.03))
@@ -861,7 +927,7 @@ pub fn body() -> Mesh {
         .flat_map(|&s| {
             [
                 (0.79, 1.0, COWL),
-                (0.78, 1.0, DECK),
+                (0.76, 1.05, DECK),
                 (0.62, 1.40, ROOF_FRONT),
                 (0.62, 1.40, ROOF_BACK),
             ]

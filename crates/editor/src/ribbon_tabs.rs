@@ -86,6 +86,20 @@ pub enum RibbonGroup {
     /// ribbon once the tools went onto the Scene View's bar (2026-12-29).
     /// Last, after the saved names, so older saves still read.
     Pivot,
+    /// The Transport mode's groups, one a tab (Paul 2026-12-29: "go to a
+    /// tab and find the items pertaining to that transportation type"):
+    /// roads, their street pieces and signs.
+    Roads,
+    /// Railways, trains, train lines and level crossings.
+    Trains,
+    /// Metro track, metro trains and metro lines.
+    Metro,
+    /// City buses and bus stops.
+    Buses,
+    /// Car ferries and their slips.
+    Ferries,
+    /// Cars to drive and the pieces to build one.
+    Vehicles,
 }
 
 impl RibbonGroup {
@@ -114,10 +128,16 @@ impl RibbonGroup {
             RibbonGroup::Terrain | RibbonGroup::Nature => Hue::Teal,
             RibbonGroup::Studios => Hue::Purple,
             RibbonGroup::Panels | RibbonGroup::Overlays | RibbonGroup::Plugins => Hue::Slate,
+            RibbonGroup::Roads
+            | RibbonGroup::Trains
+            | RibbonGroup::Metro
+            | RibbonGroup::Buses
+            | RibbonGroup::Ferries
+            | RibbonGroup::Vehicles => Hue::Cyan,
         }
     }
 
-    pub const ALL: [RibbonGroup; 25] = [
+    pub const ALL: [RibbonGroup; 31] = [
         RibbonGroup::Game,
         RibbonGroup::Clients,
         RibbonGroup::Tools,
@@ -143,6 +163,12 @@ impl RibbonGroup {
         RibbonGroup::Plugins,
         RibbonGroup::Nature,
         RibbonGroup::Studios,
+        RibbonGroup::Roads,
+        RibbonGroup::Trains,
+        RibbonGroup::Metro,
+        RibbonGroup::Buses,
+        RibbonGroup::Ferries,
+        RibbonGroup::Vehicles,
     ];
 
     /// Whether its buttons act on what the Scene View shows (picking a
@@ -192,10 +218,16 @@ impl RibbonGroup {
             RibbonGroup::Plugins => tr("Plugins"),
             RibbonGroup::Nature => tr("Nature"),
             RibbonGroup::Studios => tr("Studios"),
+            RibbonGroup::Roads => tr("Roads"),
+            RibbonGroup::Trains => tr("Trains"),
+            RibbonGroup::Metro => tr("Metro"),
+            RibbonGroup::Buses => tr("Buses"),
+            RibbonGroup::Ferries => tr("Ferries"),
+            RibbonGroup::Vehicles => tr("Vehicles"),
         }
     }
 
-    fn description(self) -> &'static str {
+    pub(crate) fn description(self) -> &'static str {
         match self {
             RibbonGroup::Game => "Play and Stop",
             RibbonGroup::Clients => "How many clients Play runs, and the network between them",
@@ -249,6 +281,18 @@ impl RibbonGroup {
             RibbonGroup::Check => "Scan the project for missing and broken assets",
             RibbonGroup::Overlays => "Overlays, the view cube, light cones and view modes",
             RibbonGroup::Plugins => "Buttons the project's and your plugins add",
+            RibbonGroup::Roads => {
+                "Draw roads, streets and paths, and place street pieces and signs"
+            }
+            RibbonGroup::Trains => {
+                "Draw railways, place trains and level crossings, and make train lines"
+            }
+            RibbonGroup::Metro => "Draw metro track, place metro trains and make metro lines",
+            RibbonGroup::Buses => "Place city buses and bus stops",
+            RibbonGroup::Ferries => "Place car ferries and the slips they load at",
+            RibbonGroup::Vehicles => {
+                "Insert a car to drive, make a car model drivable, or add seats and wheels"
+            }
         }
     }
 }
@@ -260,11 +304,14 @@ impl RibbonGroup {
 pub enum BuiltInTab {
     Home,
     Model,
-    // Gameplay and Terrain were tabs of their own; a saved one opens World.
-    #[serde(alias = "Gameplay", alias = "Terrain")]
+    // Terrain was a tab of its own; a saved one opens World.
+    #[serde(alias = "Terrain")]
     World,
-    /// The studios for moving things: Animation, Sequencer, Character
+    /// Characters: placing them, what they use and where they spawn
+    /// (Gameplay, a tab of its own once, then on World until 2026-12-29),
+    /// and the studios for moving things: Animation, Sequencer, Character
     /// and Face Studio.
+    #[serde(alias = "Gameplay")]
     Animate,
     Ui,
     Script,
@@ -272,13 +319,26 @@ pub enum BuiltInTab {
     #[serde(alias = "View")]
     Test,
     Plugins,
+    /// The Transport mode's tabs (2026-12-29), a tab for each kind.
+    Roads,
+    Trains,
+    Metro,
+    Buses,
+    Ferries,
+    Vehicles,
 }
 
 impl BuiltInTab {
-    pub const ALL: [BuiltInTab; 8] = [
+    pub const ALL: [BuiltInTab; 14] = [
         BuiltInTab::Home,
         BuiltInTab::Model,
         BuiltInTab::World,
+        BuiltInTab::Roads,
+        BuiltInTab::Trains,
+        BuiltInTab::Metro,
+        BuiltInTab::Buses,
+        BuiltInTab::Ferries,
+        BuiltInTab::Vehicles,
         BuiltInTab::Animate,
         BuiltInTab::Ui,
         BuiltInTab::Script,
@@ -296,6 +356,12 @@ impl BuiltInTab {
             BuiltInTab::Script => tr("Code"),
             BuiltInTab::Test => tr("Playtest"),
             BuiltInTab::Plugins => tr("Add-ons"),
+            BuiltInTab::Roads => tr("Roads"),
+            BuiltInTab::Trains => tr("Trains"),
+            BuiltInTab::Metro => tr("Metro"),
+            BuiltInTab::Buses => tr("Buses"),
+            BuiltInTab::Ferries => tr("Ferries"),
+            BuiltInTab::Vehicles => tr("Vehicles"),
         }
     }
 
@@ -310,6 +376,12 @@ impl BuiltInTab {
             BuiltInTab::Script => icons::CODE,
             BuiltInTab::Test => icons::FLASK,
             BuiltInTab::Plugins => icons::PUZZLE_PIECE,
+            BuiltInTab::Roads => icons::ROAD_HORIZON,
+            BuiltInTab::Trains => icons::TRAIN_REGIONAL,
+            BuiltInTab::Metro => icons::TRAIN_SIMPLE,
+            BuiltInTab::Buses => icons::BUS,
+            BuiltInTab::Ferries => icons::BOAT,
+            BuiltInTab::Vehicles => icons::CAR,
         }
     }
 
@@ -330,12 +402,22 @@ impl BuiltInTab {
             BuiltInTab::Model => &[Sketch, Solid, Build, Measure, Constraints, Import],
             // Each of these is a few menus, not a wall of buttons: the
             // Explorer's Insert menu has every class too.
-            BuiltInTab::World => &[Terrain, Nature, Lights, Effects, Gameplay],
-            BuiltInTab::Animate => &[Studios],
+            BuiltInTab::World => &[Terrain, Nature, Lights, Effects],
+            // A character to place first, then the studios (fresh-eyes
+            // check 2026-12-29: Characters had no way to add one).
+            BuiltInTab::Animate => &[Gameplay, Studios],
             BuiltInTab::Ui => &[Ui],
             BuiltInTab::Script => &[Scripts],
             BuiltInTab::Test => &[Clients, Check, Overlays],
             BuiltInTab::Plugins => &[Plugins],
+            // Transport: a tab for each kind, each its own group, so only
+            // that kind's tools show (roads and vehicles left World).
+            BuiltInTab::Roads => &[Roads],
+            BuiltInTab::Trains => &[Trains],
+            BuiltInTab::Metro => &[Metro],
+            BuiltInTab::Buses => &[Buses],
+            BuiltInTab::Ferries => &[Ferries],
+            BuiltInTab::Vehicles => &[Vehicles],
         }
     }
 }
@@ -673,7 +755,7 @@ mod tests {
     fn tabs_saved_before_they_were_merged_open_the_tab_they_joined() {
         for (old, now) in [
             ("View", BuiltInTab::Test),
-            ("Gameplay", BuiltInTab::World),
+            ("Gameplay", BuiltInTab::Animate),
             ("Terrain", BuiltInTab::World),
         ] {
             let text = format!(
@@ -695,9 +777,10 @@ mod tests {
         );
         assert_eq!(
             BuiltInTab::World.groups(),
-            &[Terrain, Nature, Lights, Effects, Gameplay]
+            &[Terrain, Nature, Lights, Effects]
         );
-        assert_eq!(BuiltInTab::Animate.groups(), &[Studios]);
+        // Characters can add one before its studios.
+        assert_eq!(BuiltInTab::Animate.groups(), &[Gameplay, Studios]);
         assert_eq!(BuiltInTab::Model.label(), "Build");
         assert_eq!(BuiltInTab::Animate.label(), "Animate");
         // The tab and the part tools on it don't share a name.

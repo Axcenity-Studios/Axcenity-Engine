@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "animation"
+title = "Face controls for the outer brow, a dimple and wider nostrils"
+details = "Three new pairs of face controls fill the gaps a check against the Facial Action Coding System found: the outer end of a brow raised alone (doubt, a questioning look), a dimple that tightens the mouth's corner back and in (contempt, a held-back smile) and wider nostrils (anger, effort, hard breathing). ARKit models play the first two with their own outer-brow and dimple shapes. Below full strength, an expression's corners, cheeks and lower lids now come in sooner, so a quarter smile already reads as friendly, and the human's teeth are rounder."
+features = ["animation.facial"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

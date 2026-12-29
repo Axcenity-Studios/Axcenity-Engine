@@ -474,7 +474,7 @@ pub(super) fn scrub_rule(class: ClassName, name: &str) -> Option<ScrubRule> {
         (
             class,
             "WalkSpeed" | "RunSpeed" | "SprintSpeed" | "SwimSpeed" | "SwimVerticalSpeed"
-            | "ClimbSpeed" | "TerminalVelocity",
+            | "ClimbSpeed" | "ShimmySpeed" | "TerminalVelocity",
         ) if class.is_character_controller() => rule([0.0, 200.0], "units/s", Log),
         (class, "Acceleration" | "Deceleration") if class.is_character_controller() => {
             rule([0.0, 1_000.0], "units/s²", Log)
@@ -788,14 +788,7 @@ const LIFE_ARROW: f32 = 12.0;
 /// How many units one of the unit lengths are shown in is, and the word
 /// a box shows for it ("units", "m", "ft").
 fn length_unit() -> (f64, &'static str) {
-    use axcenity_core::units::LengthUnit;
-    let unit = axcenity_editor_kit::lengths::shown();
-    let word = match unit {
-        LengthUnit::Units => "units",
-        LengthUnit::FeetAndInches => "ft",
-        unit => unit.key(),
-    };
-    (unit.in_units(), word)
+    axcenity_editor_kit::lengths::unit()
 }
 
 /// What's stored for `rule` as the box shows it: a length in the unit

@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "terrain"
+title = "Make a ferry route in the Transit panel"
+details = "Transport > Ferries > Ferry route opens the Transit panel on a ferry: click the slip across the water, press Play. Its route shows on the water, blue if it can sail it and orange with the reason if it can't (land in the way, too shallow, the slip facing the wrong way)."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

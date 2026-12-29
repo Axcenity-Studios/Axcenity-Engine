@@ -434,18 +434,27 @@ fn synonyms(title: &str, detail: &str) -> &'static [&'static str] {
         &["Physics", "Joint", "Attach"]
     } else if has("Overlay: Colliders") {
         &["Physics", "Collision"]
+    } else if has("Terrain Studio") || title == "Show Terrain Panel" {
+        // Where a landscape starts, before the tools that act on parts.
+        &["Landscape", "Ground", "Heightmap", "Hill", "Mountain"]
     } else if has("Terrain") {
-        &["Landscape", "Ground", "Heightmap"]
+        &["Ground"]
+    } else if has("Floor Plan") && !has("Print") {
+        // What a first build is called (fresh-eyes check 2026-12-29).
+        &["House", "Building", "Home", "Walls", "Rooms"]
+    } else if title == "Insert Character" {
+        &["NPC", "Person", "Player character", "Humanoid"]
     } else if has("Material") {
         &["Surface", "Texture", "Shader"]
     } else if has("Animation") {
         &["Animate", "Keyframes", "Clips"]
     } else if has("UI Designer") || detail.contains("Ribbon › UI") {
         &["Interface", "GUI", "HUD"]
+    } else if has("Theme") || has("Appearance") {
+        // Before Light, so "Theme: Light" isn't found as lighting.
+        &["Dark mode", "Light mode", "Colors"]
     } else if detail.contains("Lights & Sky") || has("Light") {
         &["Lighting", "Lamp", "Illumination"]
-    } else if has("Theme") || has("Appearance") {
-        &["Dark mode", "Light mode", "Colors"]
     } else if has("Profiler") {
         &["Performance", "FPS", "Frame time"]
     } else if has("Version History") || has("Checkpoint") {
@@ -726,6 +735,25 @@ fn command_description(command: &Command) -> String {
         ),
         Command::MakeDrivable => tr_key(
             "Turn the selected car or truck Model (with separate Wheel parts) into a ready-to-drive vehicle.",
+        ),
+        Command::VehicleKind(_) => tr_key("Insert a city bus, ready to drive."),
+        Command::TransitLine(_) => tr_key(
+            "Make a line, then click stations in the Scene View in the order it calls at them.",
+        ),
+        Command::MetroTrain => tr_key("Insert a metro train, on the railway selected if one is."),
+        Command::FerryRoute => tr_key(
+            "Make a ferry route: click the ferry, click the slip across the water, press Play.",
+        ),
+        Command::EnvironmentPreset(_) => tr_key(
+            "Set the time of day, the air, the clouds, the weather and the wind together (one \
+             undo step).",
+        ),
+        Command::SceneSettings => tr_key(
+            "Select nothing and show Properties: the time of day, the sun, the weather and the \
+             environment presets.",
+        ),
+        Command::PlaceShelf(_) => tr_key(
+            "Show pictures of these pieces in the Place panel: click one, then click in the Scene to place it.",
         ),
         Command::Constraint(Some(_)) => tr_key("Pick two surfaces to join with this constraint."),
         Command::Constraint(None) => tr_key("Stop picking surfaces for a constraint."),

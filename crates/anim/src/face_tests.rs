@@ -720,9 +720,12 @@ fn expressions_overrides_and_blinks_reach_the_shapes() {
         order: 0,
     });
     let controls = compose(&mut world, 0.0);
+    let happy_smile = crate::face_play::built_in_expression("Happy")
+        .unwrap()
+        .controls["Mouth_Smile_Left"];
     assert_eq!(
         at(&controls, "Mouth_Smile_Left"),
-        0.9,
+        happy_smile,
         "Happy over the base"
     );
 
@@ -744,17 +747,29 @@ fn expressions_overrides_and_blinks_reach_the_shapes() {
     assert_eq!(at(&compose(&mut world, 0.0), "Mouth_Smile_Left"), 0.25);
 
     // The eyes blink by themselves within the longest wait between
-    // blinks, and the expression stays on. Happy's squint (0.25, through
-    // the mask) has the lids 0.18 of the way shut already, and the blink
+    // blinks, and the expression stays on. Happy's squint (through the
+    // mask) has the lids part of the way shut already, and the blink
     // closes the rest.
+    let squint = crate::face_play::built_in_expression("Happy")
+        .unwrap()
+        .controls
+        .get("Eye_Squint_Left")
+        .copied()
+        .unwrap_or(0.0);
     let mut motion = crate::face_play::FaceMotion::new(3);
     let mut closed = 0.0f32;
+    let mut room = 0.0f32;
     for _ in 0..(7.0 / FRAME) as usize {
         let controls = compose_with(&mut world, &mut motion, FRAME);
-        assert!((at(&controls, "Eye_Squint_Left") - 0.25).abs() < 1e-4);
+        assert!((at(&controls, "Eye_Squint_Left") - squint).abs() < 1e-4);
         closed = closed.max(at(&controls, "Blink_Left").min(at(&controls, "Blink_Right")));
+        room = crate::face_play::blink_room(&controls)[0];
     }
-    assert!((closed - (1.0 - 0.71 * 0.25)).abs() < 1e-3, "{closed}");
+    // (A frame can fall just either side of the blink's fullest moment.)
+    assert!(
+        closed <= room + 1e-3 && closed > room - 0.02,
+        "{closed} against {room}"
+    );
     assert_eq!(world.face(face).unwrap().expressions.len(), 1);
 }
 
@@ -966,6 +981,57 @@ fn a_face_without_procedural_motion_doesnt_blink_or_look_about() {
     }
 }
 
+/// At part strength a smile's corners lead and its lips part later: Happy
+/// at a quarter lifts the corners a quarter of the way, its upper lip
+/// (which bares the teeth) about a twelfth. Full strength is the preset.
+#[test]
+fn a_weak_smile_lifts_its_corners_before_its_lips_part() {
+    use axcenity_core::face::{ExpressionPlay, FaceState};
+    let layer_at = |strength: f64| {
+        let mut state = FaceState::default();
+        state.expressions.push(ExpressionPlay {
+            name: "Happy".into(),
+            intensity: strength,
+            target_intensity: strength,
+            presence: 1.0,
+            target_presence: 1.0,
+            transition: None,
+            weight: 1.0,
+            priority: 0,
+            asymmetry: 0.0,
+            order: 0,
+        });
+        crate::face_play::advance_expressions(
+            &mut state,
+            &axcenity_assets::FaceExpressions::default(),
+            0.0,
+            &mut Vec::new(),
+        )
+    };
+    let happy = crate::face_play::built_in_expression("Happy").unwrap();
+    let preset = |name: &str| happy.controls[name];
+    let at = |layer: &crate::face_play::LayerValues, name: &str| {
+        layer.value[face_control(name).unwrap()]
+    };
+    let quarter = layer_at(0.25);
+    let corner = at(&quarter, "Mouth_Smile_Left") / preset("Mouth_Smile_Left");
+    assert!(
+        (corner - 0.25f32.powf(crate::face_play::LEADING_SOONER)).abs() < 1e-6,
+        "{corner}"
+    );
+    assert!(corner > 0.35, "a quarter smile already reads: {corner}");
+    let lip = at(&quarter, "Upper_Lip_Raise") / preset("Upper_Lip_Raise");
+    assert!(
+        (lip - 0.25f32.powf(crate::face_play::PARTING_LATER)).abs() < 1e-6,
+        "{lip}"
+    );
+    assert!(lip < 0.1, "{lip}");
+    let full = layer_at(1.0);
+    assert_eq!(at(&full, "Upper_Lip_Raise"), preset("Upper_Lip_Raise"));
+    assert_eq!(crate::face_play::strength_for("Jaw_Open", 1.5), 1.5);
+    assert_eq!(crate::face_play::strength_for("Brow_Raise_Left", 0.5), 0.5);
+}
+
 #[test]
 fn a_lines_stressed_word_marks_the_brows_and_head_by_its_mood() {
     let folder = std::env::temp_dir().join(format!(
@@ -1044,6 +1110,108 @@ fn a_lines_stressed_word_marks_the_brows_and_head_by_its_mood() {
             .all(|accent| accent.brow_raise == 0.0 && accent.head_pitch == 0.0)
     );
     let _ = std::fs::remove_dir_all(&folder);
+}
+
+/// The skin round the eyes doesn't fold through itself in the smiling,
+/// screaming and grieving faces, on either default body: the raised cheek
+/// had turned faces under the lower lids past edge-on, which the engine drew
+/// as dark jagged slivers (2026-12-28; `awake.py`'s `cheek_unfolded`).
+/// Pain's squeezed eye still folds a few faces in its inner corners, where
+/// the closing lid itself folds, so it isn't listed.
+#[test]
+fn the_skin_round_the_eyes_doesnt_fold_in_the_smiles() {
+    use axcenity_assets::{ModelFormat, Pick, load_models};
+
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let bytes = std::fs::read(root.join("assets/characters/human/HumanParts.glb")).unwrap();
+    let picks = [Pick::Objects(vec!["AxcenityHuman/Body".to_owned()])];
+    let model = &load_models(&bytes, Path::new("."), ModelFormat::Gltf, &picks).unwrap()[0];
+    let size = Vec3::from(model.size);
+    let center = Vec3::from(model.center);
+    let body = &model.primitives[0];
+    // Back in the file's metres (the model is fitted into a unit cube).
+    let rest: Vec<Vec3> = body
+        .positions
+        .iter()
+        .map(|p| Vec3::from(*p) * size + center)
+        .collect();
+    let shape = |name: &str| -> Vec<Vec3> {
+        let target = model
+            .morph_targets
+            .iter()
+            .position(|t| t.name == name)
+            .unwrap_or_else(|| panic!("the body has {name}"));
+        let mut moves = vec![Vec3::ZERO; rest.len()];
+        for morph in body.morphs.iter().filter(|m| m.target as usize == target) {
+            for (&corner, delta) in morph.corners.iter().zip(&morph.positions) {
+                moves[corner as usize] = Vec3::from(*delta) * size;
+            }
+        }
+        moves
+    };
+    let facing = |points: &[Vec3], t: &[u32]| {
+        let [a, b, c] = [0, 1, 2].map(|k| points[t[k] as usize]);
+        (b - a).cross(c - a).normalize_or_zero()
+    };
+    // The faces round the eyes: beside the nose to the temples, from the
+    // cheek's top to the brows, in front of the eyeballs.
+    let round_eyes: Vec<&[u32]> = body
+        .indices
+        .chunks(3)
+        .filter(|t| {
+            let middle = (rest[t[0] as usize] + rest[t[1] as usize] + rest[t[2] as usize]) / 3.0;
+            (0.012..0.055).contains(&middle.x.abs())
+                && (1.615..1.665).contains(&middle.y)
+                && middle.z > 0.1
+        })
+        .collect();
+    assert!(
+        round_eyes.len() > 500,
+        "{} faces round the eyes",
+        round_eyes.len()
+    );
+    let feminine = shape("Frame_Feminine");
+    let mut shapes = std::collections::HashMap::new();
+    for face in ["Laughing", "Excited", "Happy", "Screaming", "Grief"] {
+        let text = std::fs::read_to_string(root.join(format!(
+            "crates/anim/faces/expressions/{face}.expression.json"
+        )))
+        .unwrap();
+        let preset: serde_json::Value = serde_json::from_str(&text).unwrap();
+        let controls = preset["controls"].as_object().unwrap();
+        for (frame, body_name) in [(0.0, "masculine"), (1.0, "feminine")] {
+            let mut posed: Vec<Vec3> = rest
+                .iter()
+                .zip(&feminine)
+                .map(|(p, f)| *p + frame * *f)
+                .collect();
+            for (name, value) in controls {
+                // The tongue's and the teeth's controls move other meshes.
+                if !model.morph_targets.iter().any(|t| &t.name == name) {
+                    continue;
+                }
+                let moves = shapes.entry(name.clone()).or_insert_with(|| shape(name));
+                let value = value.as_f64().unwrap() as f32;
+                for (p, m) in posed.iter_mut().zip(moves.iter()) {
+                    *p += value * *m;
+                }
+            }
+            let folded: Vec<Vec3> = round_eyes
+                .iter()
+                .filter(|t| facing(&rest, t).dot(facing(&posed, t)) < 0.0)
+                .map(|t| {
+                    (rest[t[0] as usize] + rest[t[1] as usize] + rest[t[2] as usize])
+                        * (1000.0 / 3.0)
+                })
+                .collect();
+            assert!(
+                folded.is_empty(),
+                "{face} on the {body_name} body folds {} faces round the eyes, at (mm) {:?}",
+                folded.len(),
+                folded
+            );
+        }
+    }
 }
 
 #[test]

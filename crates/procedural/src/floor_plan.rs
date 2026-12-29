@@ -1188,7 +1188,7 @@ impl Plan {
         let sill = opening.sill.min(lowest - 0.1).max(0.0);
         let top = (sill + opening.height).min(lowest);
         let trim = if opening.kind == OpeningKind::Door && opening.model.is_none() {
-            openings::CASING_REACH
+            openings::casing_reach(opening)
         } else {
             0.0
         };

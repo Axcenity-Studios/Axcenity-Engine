@@ -128,6 +128,7 @@ mod phases;
 mod photo_match;
 mod plan_pick;
 mod plan_tool_icons;
+mod plant_selection;
 mod plugins;
 mod prefabs;
 mod probe_bake;
@@ -195,6 +196,10 @@ mod new_railings;
 mod stair_handles;
 mod plan_elevations;
 mod plan_ghost;
+mod place_building;
+mod place_lights;
+mod place_vehicles;
+mod place_parts;
 mod place_browser;
 mod plan_gutters;
 mod plan_gutter_pieces;
@@ -230,6 +235,7 @@ mod team_panel;
 mod terrain;
 mod terrain_objects;
 mod terrain_paths;
+mod terrain_pill;
 mod texture_set;
 mod to_terrain;
 mod tool_panel;
@@ -237,7 +243,9 @@ mod toolbox;
 mod tree_ops;
 mod trees;
 mod utility_line;
+mod transit_ferry;
 mod transit_lines;
+mod transit_steps;
 mod transit_voices;
 mod vehicles;
 mod wall_finishes;
@@ -256,6 +264,7 @@ pub(crate) use breakable::{already_breakable, can_make_breakable};
 pub(crate) use fit_to_face::prefab_fits;
 pub(crate) use roads::{preset_hint as road_preset_hint, preset_label as road_preset_label};
 pub(crate) use version_history::local_when;
+mod scene_pill;
 mod viewport_bar;
 mod wake_log;
 pub(crate) mod wear_decals;
@@ -369,6 +378,9 @@ pub struct EditorApp {
     /// Every selected Instance, in the order they were added. The viewport and
     /// Explorer highlight all of them. Ctrl toggles; Shift extends.
     selection: Vec<InstanceId>,
+    /// The plants selected on terrains, beside `selection`
+    /// (`app/plant_selection.rs`).
+    plants: plant_selection::PlantSelection,
     /// Background work shown on the status bar (V22), set at the end of
     /// each frame by `place_busy`.
     status_busy: Option<toast::Busy>,
@@ -615,6 +627,8 @@ pub struct EditorApp {
     /// Your own floor plan presets and the tools' picks of them
     /// (`app/plan_presets.rs`).
     plan_presets: plan_presets::PlanPresets,
+    /// The look new doors and windows take, picked in the Place panel.
+    new_looks: place_building::NewLooks,
     /// Play starts in the start level, whichever level is open (the Levels
     /// panel's Play from Start Level).
     play_from_start: bool,
@@ -663,6 +677,10 @@ pub struct EditorApp {
     /// the Scene view comes back when its tool starts again
     /// (`app/tool_panel.rs`).
     tool_menus_wanted: HashMap<Pane, u64>,
+    /// The frame Properties was last drawn on: while it shows, a tool's
+    /// options are at its top instead of over the Scene view
+    /// (`app/tool_panel.rs`, [`EditorApp::tool_options_section`]).
+    properties_drawn: u64,
     /// The Offset tool or Sweep Around, while one is on
     /// (`app/face_tools.rs`).
     face_tool: Option<face_tools::FaceTool>,
@@ -782,6 +800,9 @@ pub struct EditorApp {
     start: StartScreen,
     /// The project's picture being drawn on its thread, if one was asked for.
     thumbnail: Option<crate::thumbnail::PictureJob>,
+    /// The project's built-in trees being brought up to date on their
+    /// thread, if they are (`trees::refresh_old_trees`).
+    tree_refresh: Option<std::sync::mpsc::Receiver<trees::TreeRefresh>>,
     /// Set when a thumbnail should be taken at the end of this frame. True
     /// inside means the project closes once it's saved.
     thumbnail_wanted: Option<bool>,
@@ -1044,10 +1065,11 @@ struct RibbonClicks {
     flip: Option<flip::FlipAxis>,
     /// Build ▸ Sketch ▸ Guides: a guide tool picked.
     guide: Option<crate::viewport::guide_tool::GuideToolKind>,
-    /// World ▸ Terrain ▸ Road: a kind of road to draw picked.
+    /// Transport ▸ Roads ▸ Road (or Trains ▸ Railway, Metro ▸ Metro
+    /// track): a kind of road to draw picked.
     road: Option<axcenity_procedural::PathPreset>,
-    /// Terrain ▸ Street kit: the Place panel opened on the street pieces.
-    street_kit: bool,
+    /// Transport ▸ a tab's pieces: the Place panel opened on this shelf.
+    place: Option<place_browser::Shelf>,
     /// Build ▸ Sketch ▸ Guides ▸ Delete All Guides.
     delete_guides: bool,
     /// Shape ▸ Measure ▸ Measure.
@@ -1067,10 +1089,16 @@ struct RibbonClicks {
     import: bool,
     /// Shape ▸ Constraints ▸ Weld.
     weld: bool,
-    /// World ▸ Vehicle ▸ Make Selected Model Drivable.
+    /// Transport ▸ Vehicles ▸ Make Drivable.
     make_drivable: Option<InstanceId>,
-    /// World ▸ Vehicle ▸ a built-in vehicle, by name.
+    /// Transport ▸ Buses ▸ City Bus: a built-in vehicle, by name.
     vehicle_kind: Option<&'static str>,
+    /// Transport ▸ Trains or Metro ▸ a new line of that kind.
+    transit_line: Option<axcenity_procedural::transit::Mode>,
+    /// Transport ▸ Metro ▸ Metro train.
+    metro_train: bool,
+    /// Transport ▸ Ferries ▸ Ferry route.
+    ferry_route: bool,
     /// Shape ▸ Combine: Union, Negate, Intersect or Separate.
     solid: Option<crate::app::solid::SolidAction>,
     /// Shape ▸ Constraints ▸ Constraint: the joint picked, or `Some(None)`
@@ -1551,6 +1579,7 @@ impl EditorApp {
             physics_drop: Default::default(),
             selected: None,
             selection: Vec::new(),
+            plants: Default::default(),
             status_busy: None,
             recent_selections: (0, Vec::new()),
             lod_preview: None,
@@ -1651,6 +1680,7 @@ impl EditorApp {
             confirm_sky: None,
             levels_panel: Default::default(),
             plan_presets: Default::default(),
+            new_looks: Default::default(),
             play_from_start: false,
             stale_light_probes: None,
             bake_probes_asked: false,
@@ -1669,6 +1699,7 @@ impl EditorApp {
             pull_tool: None,
             shaping: None,
             tool_menus_wanted: HashMap::new(),
+            properties_drawn: 0,
             face_tool: None,
             copy_run: None,
             guide_tool: None,
@@ -1720,6 +1751,7 @@ impl EditorApp {
             openers: openers::Openers::default(),
             start: StartScreen::default(),
             thumbnail: None,
+            tree_refresh: None,
             thumbnail_wanted: None,
             panorama: Default::default(),
             photo_match: Default::default(),
@@ -2564,6 +2596,7 @@ impl EditorApp {
         let ctx = &ui.ctx().clone();
         color_palette::install(ctx, &self.colors);
         style_pictures::keep_gpu(ctx, render_state);
+        self.plants_frame();
         // The Assets panel draws its 3D tiles' pictures and live views on it.
         if self.asset_browser.render_state.is_none() {
             self.asset_browser.render_state = render_state.cloned();
@@ -2659,6 +2692,7 @@ impl EditorApp {
             );
         }
         self.finish_thumbnail(ctx);
+        self.follow_tree_refresh();
         self.finish_panorama(ctx);
         // Taken from the input before the viewport sees it, so the S doesn't
         // also fly the camera backward.
@@ -3008,16 +3042,27 @@ impl EditorApp {
             let dropped = clicked
                 .part
                 .is_some_and(|part| self.material_dropper_clicked(part));
-            if !dropped && !(self.tool == Tool::Select && self.junction_clicked(&clicked)) {
+            if let Some(plant) = clicked.plant {
                 self.picked_junction = None;
+                self.select_plant_clicked(plant, clicked.modifiers);
+            } else if !dropped && !(self.tool == Tool::Select && self.junction_clicked(&clicked)) {
+                self.picked_junction = None;
+                self.plants_part_clicked(clicked.modifiers);
                 self.select_clicked(clicked.part, clicked.modifiers, None, clicked.keep_group);
+                self.plants_follow_selection();
             }
             // The panels were already drawn this frame, so draw again to
             // show the new selection there.
             ctx.request_repaint();
         }
         if let Some(boxed) = output.boxed.take() {
+            let (plants, mode) = (boxed.plants.clone(), boxed.mode);
             self.select_boxed(boxed);
+            self.select_boxed_plants(plants, mode);
+            ctx.request_repaint();
+        }
+        if let Some(drag) = output.plant_drag.take() {
+            self.drag_plants(drag);
             ctx.request_repaint();
         }
         if let Some(pointer) = output.terrain.take() {
@@ -3100,6 +3145,10 @@ impl EditorApp {
         }
         if let Some(aim) = output.light_aim.take() {
             self.aim_light(aim);
+            ctx.request_repaint();
+        }
+        if let Some(pick) = output.grass.take() {
+            self.grass_picked(pick);
             ctx.request_repaint();
         }
         if let Some(action) = output.wind.take() {
@@ -3186,6 +3235,7 @@ impl EditorApp {
         if let Some(rect) = self.viewport_rect {
             self.tool_panel(ctx, rect);
             self.floor_plan_panel(ctx, rect);
+            self.terrain_pill(ctx, rect);
             self.sketch_panel(ctx, rect);
             self.physics_drop_panel(ctx, rect);
             self.section_panel(ctx, rect);
@@ -3485,6 +3535,8 @@ mod plan_sketch_tests;
 #[cfg(test)]
 mod plan_tool_icon_tests;
 #[cfg(test)]
+mod plant_selection_tests;
+#[cfg(test)]
 mod play_tests;
 #[cfg(test)]
 mod plugin_api3_tests;
@@ -3550,6 +3602,8 @@ mod street_kit_tests;
 mod utility_line_tests;
 #[cfg(test)]
 mod transit_lines_tests;
+#[cfg(test)]
+mod transit_ferry_tests;
 #[cfg(test)]
 mod style_picture_tests;
 #[cfg(test)]
