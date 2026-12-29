@@ -279,15 +279,16 @@ impl Layout {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum RunsOn {
-    /// The graphics card, with pauses so the screen keeps drawing (a line
-    /// takes about a third longer).
+    /// The graphics card, with pauses so the screen keeps drawing (on
+    /// Paul's RX 9070 XT, lines took about as long and the card stayed
+    /// about 75 % busy instead of 99 %).
     #[default]
     CardShared,
     /// The graphics card, as fast as it goes: the screen can stutter or
     /// flicker while a line is made, since the voice holds the card.
     CardFull,
-    /// The processor: the card is left alone, a line takes several times
-    /// longer.
+    /// The processor: the card is left alone, a line takes about four
+    /// times as long (13 s for 3.4 s of speech on a 16-core processor).
     Processor,
 }
 

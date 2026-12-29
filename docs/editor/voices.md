@@ -77,10 +77,12 @@ the add-on folder's `runs-on.json`, read for each line), shown when its
 Python found a graphics card. **Shared with the screen** is the default:
 the helper waits for the card at the end of each step of the talker and of
 its code predictor (forward hooks, `Pace`) and pauses for a quarter of the
-time (`CARD_SHARE` 0.75), so a line takes about a third longer and the
-desktop, drawn on the same card, gets its frames. **Full speed** doesn't
+time (`CARD_SHARE` 0.75), so the desktop, drawn on the same card, gets its
+frames: on Paul's card it stayed about 75 % busy instead of 99 %, and lines
+took about as long (2.9 and 4.2 s for 2.7 and 3.9 s of speech; the warm
+full-speed line took 7.4 s). **Full speed** doesn't
 pause. **The processor** loads the model on the CPU even with a card
-(float32). Why (2026-12-29, Paul: graphics glitches across the screen
+(float32; 13 s for 3.4 s of speech on his 16-core processor, the card at 1 %). Why (2026-12-29, Paul: graphics glitches across the screen
 while a line is made): on his RX 9070 XT, Qwen3 held the card 97 to 100 %
 busy for the whole of each line (15 to 20 s), with 5 of 16 GB of its memory
 and no driver fault. The helper's answer says how long it paused and on

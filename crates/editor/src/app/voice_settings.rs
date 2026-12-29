@@ -354,22 +354,22 @@ fn runs_on_choice(ui: &mut egui::Ui, layout: &Layout, note: &mut Option<(String,
             RunsOn::CardShared => (
                 tr("The graphics card, shared with the screen"),
                 tr(
-                    "Pauses between steps so the screen keeps drawing smoothly. A line takes \
-                    about a third longer.",
+                    "Pauses between steps so the screen keeps drawing smoothly. Lines take \
+                    about as long.",
                 ),
             ),
             RunsOn::CardFull => (
                 tr("The graphics card, full speed"),
                 tr(
-                    "The quickest. The screen can stutter or flicker while a line is made, \
+                    "No pauses. The screen can stutter or flicker while a line is made, \
                     since the voice keeps the card busy.",
                 ),
             ),
             RunsOn::Processor => (
                 tr("The processor"),
                 tr(
-                    "Leaves the graphics card alone. A line takes about half a minute to a \
-                    minute.",
+                    "Leaves the graphics card alone. A line takes about four times as \
+                    long.",
                 ),
             ),
         };

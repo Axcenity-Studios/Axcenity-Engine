@@ -1,7 +1,7 @@
 category = "improvement"
 subsystem = "editor"
 title = "The voice add-on leaves the screen room while it makes a line"
-details = "Qwen3 used to keep the graphics card fully busy while it made a line, so the screen could stutter or flicker. It now pauses between steps so the desktop keeps drawing, which makes a line about a third slower. Settings ▸ Voices can switch this to full speed, or to the processor, which leaves the card alone. Character Studio's preview also draws less while a line is made."
+details = "Qwen3 used to keep the graphics card fully busy while it made a line, so the screen could stutter or flicker. It now pauses between steps so the desktop keeps drawing; lines take about as long. Settings ▸ Voices can switch this to full speed, or to the processor, which leaves the card alone. Character Studio's preview also draws less while a line is made."
 features = ["editor.voices"]
 fixes = []
 introduces_issues = []
