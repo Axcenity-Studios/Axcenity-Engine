@@ -760,6 +760,7 @@ fn place_panel_pictures() {
                         && item.plan.is_none()
                         && item.part.is_none()
                         && item.light.is_none()
+                        && super::super::place_plants::species_of(item.piece).is_none()
                 })
                 .filter_map(|item| {
                     let why = app.asset_browser.piece_picture_failed(item.piece)?;
@@ -773,6 +774,7 @@ fn place_panel_pictures() {
                             && item.plan.is_none()
                             && item.part.is_none()
                             && item.light.is_none()
+                            && super::super::place_plants::species_of(item.piece).is_none()
                             && app.asset_browser.piece_picture_failed(item.piece).is_none()
                             && app
                                 .asset_browser

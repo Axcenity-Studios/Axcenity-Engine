@@ -301,7 +301,7 @@ fn cache_file(cache: &Path, (root, path): &Key) -> Option<PathBuf> {
             kind,
             axcenity_procedural::debris::Environment::Forest,
         );
-        format!("debris, drawn\n{name}\n{}", recipe.to_json())
+        format!("debris, with its maps\n{name}\n{}", recipe.to_json())
     } else if root.as_os_str().is_empty() {
         // A built-in prop: its parts are the picture.
         let prop = PROPS.iter().find(|prop| prop.name == path)?;

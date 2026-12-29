@@ -128,7 +128,7 @@ fn debris_piece(name: &str, assets: &Assets) -> Found {
         ));
     };
     let recipe = debris::DebrisRecipe::new(kind, Environment::Forest);
-    match debris::generate(&recipe).to_model(&recipe) {
+    match crate::app::debris_model_in_memory(&recipe) {
         // Kept in `assets` under a model name of its own, so the part
         // showing it draws it.
         Ok(model) => {
@@ -136,7 +136,7 @@ fn debris_piece(name: &str, assets: &Assets) -> Found {
             let model = assets.insert(&path, model);
             Found::Ready(Subject::Model(path, model))
         }
-        Err(err) => Found::Failed(err.to_string()),
+        Err(err) => Found::Failed(err),
     }
 }
 

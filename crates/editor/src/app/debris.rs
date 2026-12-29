@@ -385,6 +385,16 @@ pub(crate) fn make_into_project(
     })
 }
 
+/// `recipe`'s piece as a model with its maps baked, only in memory (a
+/// picture of it, `asset_browser/look.rs`).
+pub(crate) fn debris_model_in_memory(
+    recipe: &DebrisRecipe,
+) -> Result<axcenity_assets::Model, String> {
+    let piece = debris::generate(recipe);
+    let baked = debris::bake(&piece, recipe, &photo);
+    model_with_maps(&piece, recipe, &baked)
+}
+
 /// `piece` as a model with `baked` as its material's maps, in memory, as
 /// loading its written `.glb` would give.
 fn model_with_maps(
