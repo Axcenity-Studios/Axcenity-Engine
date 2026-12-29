@@ -492,6 +492,18 @@ fn the_scene_views_terrain_bar_shows_the_steps_and_their_tools() {
     // A step's chip shows its tools.
     click(&mut app, "Ground");
     assert_eq!(app.terrain.tab(), StudioTab::Ground);
+    // Plants has the ways to the plants already there.
+    click(&mut app, "Plants");
+    assert_eq!(app.terrain.tab(), StudioTab::Plants);
+    let texts = click(&mut app, "Select plants");
+    assert_eq!(app.terrain.tool, None, "Select plants puts the tool down");
+    assert_eq!(app.terrain.tab(), StudioTab::Plants);
+    for name in ["Grass", "Select plants", "Remove an area"] {
+        assert!(
+            texts.iter().any(|(t, _)| t.ends_with(name)),
+            "{name} in the Plants bar"
+        );
+    }
     let texts = click(&mut app, "Water");
     assert_eq!(app.terrain.tab(), StudioTab::Water);
     assert!(!texts.iter().any(|(t, _)| t.ends_with("Holes")));

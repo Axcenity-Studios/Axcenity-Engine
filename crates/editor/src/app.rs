@@ -3085,9 +3085,10 @@ impl EditorApp {
             ctx.request_repaint();
         }
         if let Some(boxed) = output.boxed.take() {
-            let (plants, mode) = (boxed.plants.clone(), boxed.mode);
+            let (plants, grass, mode) = (boxed.plants.clone(), boxed.grass.clone(), boxed.mode);
             self.select_boxed(boxed);
             self.select_boxed_plants(plants, mode);
+            self.remove_area_boxed(grass, mode);
             ctx.request_repaint();
         }
         if let Some(drag) = output.plant_drag.take() {
@@ -3488,6 +3489,8 @@ mod fracture_tests;
 mod game_tests_tests;
 #[cfg(test)]
 mod game_ui_tests;
+#[cfg(test)]
+mod grass_edge_tests;
 #[cfg(test)]
 mod graph_zoom_tests;
 #[cfg(test)]

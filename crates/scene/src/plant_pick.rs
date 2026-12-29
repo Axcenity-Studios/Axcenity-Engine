@@ -253,6 +253,62 @@ pub fn plants_in_screen_box(
     found
 }
 
+/// The ground samples a screen box reaches on each terrain `skip` doesn't
+/// leave out, as indices (`z * size_x + x`), for taking the grass there
+/// away. Blocks of samples wholly outside the box are passed over, so a
+/// big terrain costs only the part of it the box reaches.
+pub fn ground_in_screen_box(
+    world: &World,
+    corners: [Ray; 4],
+    skip: impl Fn(InstanceId) -> bool,
+) -> Vec<(InstanceId, Vec<u32>)> {
+    const BLOCK: usize = 32;
+    let Some(sides) = box_sides(corners) else {
+        return Vec::new();
+    };
+    let inside = |point: Vec3| {
+        sides
+            .iter()
+            .all(|&(origin, normal)| (point - origin).dot(normal) >= 0.0)
+    };
+    let mut found = Vec::new();
+    for (terrain, placement, data) in terrains(world, &skip) {
+        let (size_x, size_z) = data.size();
+        let (low, high) = (placement.world_y(0.0), placement.world_y(1.0));
+        let mut samples = Vec::new();
+        for z0 in (0..size_z).step_by(BLOCK) {
+            for x0 in (0..size_x).step_by(BLOCK) {
+                let (x1, z1) = ((x0 + BLOCK).min(size_x - 1), (z0 + BLOCK).min(size_z - 1));
+                let a = placement.to_world_xz(data, Vec2::new(x0 as f32, z0 as f32));
+                let b = placement.to_world_xz(data, Vec2::new(x1 as f32, z1 as f32));
+                let (min, max) = (
+                    Vec3::new(a.x.min(b.x), low, a.y.min(b.y)),
+                    Vec3::new(a.x.max(b.x), high, a.y.max(b.y)),
+                );
+                let block = Mat4::from_scale_rotation_translation(
+                    (max - min).max(Vec3::splat(1e-3)),
+                    Quat::IDENTITY,
+                    (min + max) / 2.0,
+                );
+                if !in_box_sides(block, &sides, false) {
+                    continue;
+                }
+                for z in z0..(z0 + BLOCK).min(size_z) {
+                    for x in x0..(x0 + BLOCK).min(size_x) {
+                        if inside(placement.sample_point(data, x, z)) {
+                            samples.push((z * size_x + x) as u32);
+                        }
+                    }
+                }
+            }
+        }
+        if !samples.is_empty() {
+            found.push((terrain, samples));
+        }
+    }
+    found
+}
+
 /// The plant `plant` stands for as its terrain holds it now (it may have
 /// been edited, or taken away), by its source and sample.
 pub fn find_plant(world: &World, plant: &PlantRef) -> Option<FoliageInstance> {
@@ -320,6 +376,35 @@ mod tests {
             .push(plant(FoliageSource::Plant(FoliagePlant::Tree), 42.0));
         world.set_terrain(terrain, Arc::new(data));
         (world, terrain)
+    }
+
+    /// A screen box seen from straight above the origin, reaching the
+    /// ground at X and Z from -11 to 11 (the terrain's samples are 2 apart).
+    #[test]
+    fn a_screen_box_reaches_the_ground_samples_under_it() {
+        let (world, terrain) = world();
+        let ground = Placement::of(world.get(terrain).unwrap())
+            .unwrap()
+            .world_y(0.0);
+        let corner = |x: f32, z: f32| Ray {
+            origin: Vec3::new(0.0, ground + 100.0, 0.0),
+            direction: Vec3::new(x, -100.0, z).normalize(),
+        };
+        let corners = [
+            corner(-11.0, -11.0),
+            corner(11.0, -11.0),
+            corner(11.0, 11.0),
+            corner(-11.0, 11.0),
+        ];
+        let found = ground_in_screen_box(&world, corners, |_| false);
+        assert_eq!(found.len(), 1);
+        let (id, samples) = &found[0];
+        assert_eq!(*id, terrain);
+        // -10 to 10 is 11 samples each way, about sample 32 (the middle).
+        assert_eq!(samples.len(), 11 * 11);
+        assert!(samples.contains(&(32 * 65 + 32)));
+        assert!(!samples.contains(&(32 * 65 + 40)));
+        assert!(ground_in_screen_box(&world, corners, |id| id == terrain).is_empty());
     }
 
     fn down_at(x: f32, z: f32) -> Ray {

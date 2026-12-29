@@ -10,7 +10,7 @@ A **Fighter** inside a character makes it fight hand to hand: punches and combos
 
 ## 1. Try it in the sample
 
-On the start screen, open **Learn › Hand combat** and, under **Try it in a sample**, press **Open sample** beside **Hand Combat**. Press **Play**. A sparring partner walks up to you and fights. Knock it out to win the round, and a new one steps in. The score and both fighters' health are at the top of the screen, and the controls are at the bottom:
+On the start screen, open **Learn › Hand combat** and, under **Try it in a sample**, press **Open sample** beside **Hand Combat**. Press **Play**. A sparring partner walks up to you and fights. Knock it out to win the round, and a new one steps in. You wear blue and the partner red. The score and both fighters' health are at the top of the screen, and the controls are on a panel at the bottom, which fades once you've thrown a few blows:
 
 | Do this | To |
 |---|---|
@@ -26,6 +26,7 @@ A light blow makes the other flinch, a medium or heavy one staggers them back, a
 - **Your character** gets a Fighter from `Fighters.server.lua`, which puts one in every player's character as it spawns. That's all a player needs to fight. It also adds a Humanoid with **RagdollOnDeath** on, so a knocked-out fighter falls to the floor instead of standing.
 - **The opponent** is a copy of the players' own character with a Fighter whose **PlayerControlled** is off, so only a script fights with it. `Opponent.server.lua` walks it up to you and calls `fighter:Attack()`, `fighter:HeavyAttack()` and `fighter:Block(true)`. The numbers at the top of that script set how close it gets, how often it attacks, combos, throws a heavy blow and guards. Change them and press Play again to make it harder or easier.
 - **The HUD** is the `Hud` Screen in the World, and `Hud.client.lua` fills in the health and the score that the opponent's script keeps.
+- **The colours** are two looks in the World's **Looks** folder, `BlueCorner` and `RedCorner`: each a HumanoidDescription that wears the plain T-shirt tinted. The scripts put them on with `humanoid:ApplyDescription(look)`.
 
 ## 3. Give your own characters a Fighter
 

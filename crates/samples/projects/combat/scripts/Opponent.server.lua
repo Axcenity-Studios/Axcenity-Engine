@@ -27,6 +27,9 @@ world:SetAttribute("Won", 0)
 world:SetAttribute("Lost", 0)
 world:SetAttribute("Status", "")
 
+-- Its look: a red T-shirt (yours is blue), in the World's Looks folder.
+local RED = world:WaitForChild("Looks"):WaitForChild("RedCorner")
+
 local function rootOf(character)
 	return character and character:FindFirstChild("HumanoidRootPart")
 end
@@ -54,6 +57,7 @@ local function spawnOpponent()
 	fighter.PlayerControlled = false
 	fighter.Parent = model
 	model.Parent = world
+	humanoid:ApplyDescription(RED)
 	controller = model:FindFirstChild("ThirdPersonController")
 	opponent = model
 	cooldown = 1.5

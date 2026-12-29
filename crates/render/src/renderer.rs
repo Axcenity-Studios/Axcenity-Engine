@@ -34,6 +34,7 @@ use crate::graphics::{
     ResolutionSteer, ShadowMapSize, Steering, read_capabilities,
 };
 use crate::mesh::{self};
+pub use albedo::Albedos;
 use anyhow::{Context, Result};
 use bytemuck::{Pod, Zeroable};
 #[cfg(feature = "debug-views")]
@@ -56,6 +57,7 @@ pub use probe_bake::{BakedProbe, LIGHT_PROBE_BAKE_SIZE, LightProbeBaker, PROBE_B
 pub use ray_tracing::{RayCpuStep, RayTracingStats};
 pub use surface_shaders::{ShaderError, SurfaceShader};
 
+mod albedo;
 mod atmosphere_sky;
 mod auto_exposure;
 mod camera_probe;
