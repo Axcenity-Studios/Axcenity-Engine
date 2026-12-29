@@ -611,6 +611,47 @@ pub const LAYOUTS: &[Layout] = &[
         ],
     },
     Layout {
+        class: ClassName::PlanBay,
+        sections: &[
+            (
+                tr_key("Bay window"),
+                &[
+                    ("Shape", tr_key("Shape")),
+                    ("Width", tr_key("Width along the wall")),
+                    ("Depth", tr_key("Out from the wall")),
+                    ("SideAngle", tr_key("Side angle")),
+                    ("Lights", tr_key("Windows round a bow")),
+                ],
+            ),
+            (
+                tr_key("Base and windows"),
+                &[
+                    ("Base", tr_key("Base")),
+                    ("Knee", tr_key("Base under the sill")),
+                    ("Panels", tr_key("Under the sill")),
+                    ("Sill", tr_key("Sill above the floor")),
+                    ("WindowHeight", tr_key("Window height")),
+                    ("MatchHouseWindows", tr_key("Windows like the house's")),
+                    ("WindowType", tr_key("Window type")),
+                ],
+            ),
+            (
+                tr_key("Roof"),
+                &[
+                    ("Roof", tr_key("Roof")),
+                    ("RoofPitch", tr_key("Roof pitch")),
+                    ("MatchHouseRoof", tr_key("Roofing like the house's")),
+                    ("RoofCovering", tr_key("Roofing")),
+                ],
+            ),
+        ],
+        advanced: &[
+            ("Wall", tr_key("On the wall")),
+            ("Offset", tr_key("Along the wall")),
+            ("Flip", tr_key("On the other side")),
+        ],
+    },
+    Layout {
         class: ClassName::PlanGutter,
         sections: &[(tr_key("Gutter"), &[("Point", tr_key("By the eave at"))])],
         advanced: &[],

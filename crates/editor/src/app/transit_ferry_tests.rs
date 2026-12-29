@@ -37,6 +37,8 @@ fn harbour(app: &mut EditorApp) -> (InstanceId, [InstanceId; 2]) {
         app.world
             .set_parent(id, Some(app.world.workspace()))
             .unwrap();
+        let name = super::transit_ferry::next_slip_name(&app.world);
+        app.world.set_name(id, name).unwrap();
         set(
             app,
             id,
@@ -222,4 +224,28 @@ fn the_ferry_steps_fit_a_narrow_panel() {
             });
         }
     }
+}
+
+#[test]
+fn new_slips_are_named_slip_1_slip_2_so_a_ferry_says_where_it_sails() {
+    let mut app = EditorApp::new(None);
+    for _ in 0..2 {
+        app.act(Action::Insert {
+            what: Insertable::FerrySlip,
+            near: None,
+        });
+    }
+    let names: Vec<String> = app
+        .world
+        .all_below(app.world.workspace(), |c| c == ClassName::FerrySlip)
+        .into_iter()
+        .map(|id| app.world.get(id).unwrap().name().to_owned())
+        .collect();
+    assert_eq!(names, ["Slip 1", "Slip 2"]);
+    // A gap is filled first.
+    let first = app
+        .world
+        .all_below(app.world.workspace(), |c| c == ClassName::FerrySlip)[0];
+    app.world.destroy(first).unwrap();
+    assert_eq!(super::transit_ferry::next_slip_name(&app.world), "Slip 1");
 }

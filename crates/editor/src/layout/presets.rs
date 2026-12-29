@@ -229,6 +229,8 @@ impl Layout {
     }
 
     fn replace_dock(&mut self, dock: DockState<Pane>) {
+        self.folded = None;
+        self.slid = None;
         self.dock = dock;
         self.windows.clear();
         self.homes.clear();

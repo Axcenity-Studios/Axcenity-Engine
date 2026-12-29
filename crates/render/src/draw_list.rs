@@ -2078,11 +2078,11 @@ pub const WATER_RIPPLE_LIFE: f32 = 3.0;
 /// trails between them. Must match `MAX_WATER_WAKES` and
 /// `MAX_WATER_WAKE_POINTS` in lighting.wgsl.
 pub const MAX_WATER_WAKES: usize = 4;
-pub const MAX_WATER_WAKE_POINTS: usize = 64;
+pub const MAX_WATER_WAKE_POINTS: usize = 128;
 
 /// How long a [`WaterWake`]'s trail shows, in seconds: its foam and waves
 /// have faded by then.
-pub const WATER_WAKE_LIFE: f32 = 90.0;
+pub const WATER_WAKE_LIFE: f32 = 200.0;
 
 /// A boat's wake (water.wgsl's `water_wakes`): its hull's white water and
 /// the waves it sends out in a V behind it, from where its leading end has

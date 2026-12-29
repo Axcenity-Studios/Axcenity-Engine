@@ -658,6 +658,17 @@ impl EditorApp {
             {
                 self.layout.reset();
             }
+            let mut folded = self.layout.is_folded();
+            if ui
+                .checkbox(&mut folded, tr("Fold the Right Column"))
+                .tip(tr(
+                    "Fold the panels down the right to a strip of tabs: a tab slides its panel out \
+                     over the Scene, and back when you're done.",
+                ))
+                .clicked()
+            {
+                self.layout.toggle_fold();
+            }
             crate::widgets::menu_button(ui, Some(icons::LAYOUT), tr("Layout"), |ui| {
                 self.layout_menu(ui);
             });

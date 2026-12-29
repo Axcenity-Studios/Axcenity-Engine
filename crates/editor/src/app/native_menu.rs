@@ -417,6 +417,12 @@ impl EditorApp {
         }
         view.separator()
             .command(tr_key("Reset Layout"), Command::ResetLayout, ready)
+            .check(
+                tr_key("Fold the Right Column"),
+                MenuAction::Command(Command::FoldRightColumn),
+                ready,
+                self.layout.is_folded(),
+            )
             .submenu(tr_key("Layout"), self.layout_items(ready))
             .separator()
             .command(tr_key("New Ribbon Tab…"), Command::NewRibbonTab, ready)

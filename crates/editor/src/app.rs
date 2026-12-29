@@ -80,6 +80,7 @@ mod find_in_scripts;
 mod fit_to_face;
 mod flip;
 mod floating;
+mod fold;
 mod game_menu_kit;
 mod game_tests;
 mod game_window;
@@ -212,6 +213,7 @@ mod plan_print;
 mod plan_sheet;
 mod porch_options;
 mod wall_fixtures;
+mod bay_windows;
 mod intersections;
 mod road_kinds;
 mod road_panel;
@@ -684,6 +686,11 @@ pub struct EditorApp {
     /// options are at its top instead of over the Scene view
     /// (`app/tool_panel.rs`, [`EditorApp::tool_options_section`]).
     properties_drawn: u64,
+    /// Where the folded right column's strip is, this frame
+    /// (`app/fold.rs`); nothing while it isn't folded.
+    fold_strip: egui::Rect,
+    /// The folded tab slid out last, drawn while it slides back.
+    fold_last: Option<Pane>,
     /// The Offset tool or Sweep Around, while one is on
     /// (`app/face_tools.rs`).
     face_tool: Option<face_tools::FaceTool>,
@@ -1706,6 +1713,8 @@ impl EditorApp {
             shaping: None,
             tool_menus_wanted: HashMap::new(),
             properties_drawn: 0,
+            fold_strip: egui::Rect::NOTHING,
+            fold_last: None,
             face_tool: None,
             copy_run: None,
             guide_tool: None,
@@ -2967,6 +2976,8 @@ impl EditorApp {
                 .resizable(false)
                 .frame(egui::Frame::new().fill(palette.app_bg))
                 .show(ui, |ui| self.ribbon_tabs.rail(ui));
+            // The right column folded to a strip (`app/fold.rs`).
+            self.folded_strip(ui);
         }
         // Every panel is a tab in the docking area, which fills the rest of
         // the window (see `layout.rs`). Each panel acts on what was done in
@@ -2985,6 +2996,7 @@ impl EditorApp {
             let mut dock = self.layout.take_dock();
             dock.translations.tab_context_menu.eject_button = "Float in New Window".to_owned();
             let dock_id = floating::main_area(self.layout.dock_generation);
+            let dock_rect = ui.available_rect_before_wrap();
             let mut viewer = DockViewer {
                 app: self,
                 render_state,
@@ -3009,7 +3021,11 @@ impl EditorApp {
             if layout::dock_chrome::decorate(ui, &mut dock, &tab_rects) {
                 ctx.request_repaint();
             }
+            let fold = Self::fold_button(ui, &dock);
             if self.layout.restore_dock(dock) {
+                ctx.request_repaint();
+            }
+            if fold && self.layout.fold() {
                 ctx.request_repaint();
             }
             if std::mem::take(&mut self.pending_close_scene) {
@@ -3020,6 +3036,7 @@ impl EditorApp {
                 ctx.request_repaint();
             }
             self.after_main_dock(ctx);
+            self.slid_panel(ctx, render_state, &mut output, dock_rect);
             self.floating_windows(ctx, render_state, &palette);
             // Quick Look (`asset_browser/look.rs`), after the panels, so a
             // 3D tile under the mouse takes Space first.
@@ -3724,3 +3741,5 @@ mod vehicle_tests;
 mod version_history_tests;
 #[cfg(test)]
 mod wall_fixtures_tests;
+#[cfg(test)]
+mod bay_windows_tests;

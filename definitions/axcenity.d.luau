@@ -9971,6 +9971,49 @@ declare extern type PlanPorch extends Instance with
 	[string]: any
 end
 
+--- Inside a FloorPlan: a bay window standing out from the outside of its Wall, Offset along it: Width across and Depth out, angled, square or bowed (Shape), with a window in each face. It stands on the ground or hangs off the wall on brackets (Base), under a hipped, bell-cast or flat roof of its own or up to the house's soffit (Roof). The wall is opened behind it, so the room runs into it, its floor and ceiling carried in; its walls take the house's cladding, finish and trim, and by default its windows and roofing match the house's. Its parts are made again on every device whenever the plan changes and are never saved.
+declare extern type PlanBay extends Instance with
+	--- The PlanWall it stands out from, on the outside (on the side away from the room it closes; Flip: the other side). The wall is opened between its faces' insides, so the room runs into it.
+	Wall: Instance?
+	--- How its faces stand (`PlanBayShape`): Angled (the default: a front and two sides turned SideAngle from the wall), Box (square sides) or Bow (Lights faces round a shallow curve, with short returns square to the wall so its end windows start at the wall).
+	Shape: any
+	--- Units along its wall from the wall's Start to its middle (kept on the wall).
+	Offset: number
+	--- Units across where it leaves the wall, outside its faces (8 by default), at most the wall's length.
+	Width: number
+	--- Units out from the wall's face to its front (2 by default).
+	Depth: number
+	--- An angled bay's sides' turn from the wall, in degrees (45 by default).
+	SideAngle: number
+	--- A bow's windows round its curve, 3 to 9 (5 by default).
+	Lights: number
+	--- What it stands on (`PlanBayBase`): Ground (the default: its walls down to the ground and the room's floor carried into it), Brackets (hung off the wall at its sill, with a seat inside and brackets under it) or None (hung, a panelled base with nothing under it).
+	Base: any
+	--- What its face under the sill shows (`PlanBayPanels`): Auto (the default: plain on a brick or stone wall, a moulding frame on each face elsewhere), None (plain), Moulding (a frame on each face with the wall's finish inside), or Painted (painted wood panels: a board in the trim's colour inside each frame).
+	Panels: any
+	--- Its roof (`PlanBayRoof`): Hip (the default: sloping up to the wall, flattened to fit under the house's eaves), Bell (a hip whose foot flares out flatter, as copper bells are), Flat, or None (its walls up to the house's soffit, closed with a flat head board).
+	Roof: any
+	--- Degrees its roof rises (30 by default); it comes down where that wouldn't fit under the eaves.
+	RoofPitch: number
+	--- Roofed as the house's first PlanRoof is (on by default); off, in its own RoofCovering.
+	MatchHouseRoof: boolean
+	--- Its own roofing (`PlanRoofCovering`) when MatchHouseRoof is off. Metal ones get their standing seams; a bell's hips are rolled seams.
+	RoofCovering: any
+	--- A hung bay's face under its windows' sill, in units (1.2 by default).
+	Knee: number
+	--- Units its windows' sill stands over the floor (2.5 by default).
+	Sill: number
+	--- Units tall its windows are (5 by default), kept under the eaves.
+	WindowHeight: number
+	--- Its windows made as the house's nearest window is (on by default): its kind, panes, glass, grille and sash colour. Off, WindowType.
+	MatchHouseWindows: boolean
+	--- Its windows' kind (`PlanWindowType`) when MatchHouseWindows is off (DoubleHung by default). A face wider than a sash is made is split into two or three units, except for Fixed.
+	WindowType: any
+	--- Out from the wall's other side (off by default).
+	Flip: boolean
+	[string]: any
+end
+
 --- Inside a FloorPlan: a 2D drawing, such as a DXF floor plan from a CAD program, laid faintly on the plan's ground to trace walls over. File names it in the project; Offset, Rotation and Scale place it on the plan; Opacity and HiddenLayers say what shows. Only the editor draws it (never a game), and wall corners snap to its lines while Snap is on. Floor Plan panel > Underlay imports one.
 declare extern type PlanUnderlay extends Instance with
 	--- The drawing to trace over, a project file such as "assets/drawings/ground-floor.dxf" (a DXF floor plan). Empty for none.
@@ -10755,6 +10798,7 @@ declare extern type InstanceLibrary with
 		& ((className: "PlanGutter") -> PlanGutter)
 		& ((className: "PlanDownspout") -> PlanDownspout)
 		& ((className: "PlanPorch") -> PlanPorch)
+		& ((className: "PlanBay") -> PlanBay)
 		& ((className: "PlanUnderlay") -> PlanUnderlay)
 		& ((className: "Sketch") -> Sketch)
 		& ((className: "SketchProfile") -> SketchProfile)

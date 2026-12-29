@@ -119,8 +119,10 @@ const ELBOW_OUT: f32 = 0.5;
 /// Pulling up, a take's hand this near its hold (a share of the arm's
 /// reach) is on it already.
 const TAKE_HOLDS: f32 = 0.06;
-/// A thumb's pad is this many times a finger's.
+/// A thumb's pad is this many times a finger's. Under a ledge's corner it
+/// points along the edge and this much down.
 const THUMB_PAD: f32 = 1.5;
+const THUMB_DOWN: f32 = 0.3;
 /// Pulling up from a hang, the hands turn over from round the corner to
 /// flat on the top between these shares of the climb.
 const PRESS_FROM: f32 = 0.18;
@@ -540,6 +542,7 @@ fn open_on(
     before: &[axcenity_assets::BoneTransform],
     digits: &[[(usize, Quat); 3]],
     (surface, plane, pad): (Vec3, Vec3, f32),
+    toward: Option<Vec3>,
 ) {
     for digit in digits {
         for &(bone, open) in digit {
@@ -567,7 +570,9 @@ fn open_on(
             let Some(along) = (next - at).try_normalize() else {
                 continue;
             };
-            let Some(flat) = (along - surface * along.dot(surface)).try_normalize() else {
+            // Along the surface the way it points, or `toward`.
+            let way = toward.unwrap_or(along);
+            let Some(flat) = (way - surface * way.dot(surface)).try_normalize() else {
                 continue;
             };
             let off = (at - plane).dot(surface);
@@ -1050,14 +1055,26 @@ pub(crate) fn place(
                 });
                 let digits = &arm.digits;
                 let (thumb, fingers) = digits.split_at(usize::from(arm.thumb).min(digits.len()));
-                open_on(rig, pose, &before, fingers, top);
-                // The thumb's pad is thicker.
+                open_on(rig, pose, &before, fingers, top, None);
+                // The thumb's pad is thicker. Under the corner it lies
+                // along the front of the edge toward the other hand, a
+                // little down, rather than out to the side.
+                let out = if side == 0 { -right_of } else { right_of };
+                let inward = contact
+                    .block
+                    .map(|block| block.normal.cross(Vec3::Y))
+                    .and_then(|edge| edge.try_normalize())
+                    .map(|edge| if edge.dot(out) > 0.0 { -edge } else { edge });
+                let toward = inward
+                    .filter(|_| face.0.dot(top.0).abs() < 0.5)
+                    .map(|inward| (turned.inverse() * (inward - Vec3::Y * THUMB_DOWN)).normalize());
                 open_on(
                     rig,
                     pose,
                     &before,
                     thumb,
                     (face.0, face.1, face.2 * THUMB_PAD),
+                    toward,
                 );
             }
             None => {
@@ -1067,7 +1084,7 @@ pub(crate) fn place(
                 let wrist_off = (wrist - on).dot(surface);
                 let plane = wrist - surface * wrist_off;
                 let pad = wrist_off * (FINGER_OFF / PALM_OFF);
-                open_on(rig, pose, &before, &arm.digits, (surface, plane, pad));
+                open_on(rig, pose, &before, &arm.digits, (surface, plane, pad), None);
             }
         }
         if contact.open > 0.0 {

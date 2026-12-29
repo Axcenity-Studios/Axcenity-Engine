@@ -357,6 +357,7 @@ fn the_building_tiles_come_first_by_section_each_once() {
     let sections = [
         "Doors",
         "Windows",
+        "Bay windows",
         "Openings",
         "Stairs and ramps",
         "Porches",
@@ -384,6 +385,10 @@ fn the_building_tiles_come_first_by_section_each_once() {
     assert_eq!(count("Stairs and ramps"), 7);
     assert_eq!(count("Porches"), 4);
     assert_eq!(count("Wall fixtures"), FixtureKind::ALL.len());
+    assert_eq!(
+        count("Bay windows"),
+        axcenity_procedural::floor_plan::BayShape::ALL.len()
+    );
     for tile in tiles() {
         assert!(
             !matches!(
