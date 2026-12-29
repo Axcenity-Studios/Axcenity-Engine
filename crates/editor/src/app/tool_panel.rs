@@ -310,15 +310,7 @@ impl EditorApp {
         let ctx = ui.ctx().clone();
         self.properties_drawn = ctx.cumulative_pass_nr();
         // The tools with a panel of their own, while they're on.
-        let pass = ctx.cumulative_pass_nr();
-        // A line's track is drawn with the road tool: the Transit panel
-        // stays, as its step 1 says when the track is done.
-        if self.road_tool.is_some() && !self.transit.drawing_track {
-            self.tool_menus_wanted.insert(Pane::Roads, pass);
-        }
-        if self.transit_in_use() {
-            self.tool_menus_wanted.insert(Pane::Lines, pass);
-        }
+        self.want_tool_panels(&ctx);
         let shown = self.tool_options_now(&ctx);
         self.transit.in_properties = shown == Some(Pane::Lines);
         let Some(pane) = shown else {
@@ -341,6 +333,21 @@ impl EditorApp {
             });
         ui.add_space(theme::space::S);
         true
+    }
+
+    /// Notes the tools with a panel of their own (not a tool menu) that
+    /// are on, so Properties shows their options; also from the folded
+    /// column's strip (`app/fold.rs`), which marks Properties then.
+    pub(super) fn want_tool_panels(&mut self, ctx: &egui::Context) {
+        let pass = ctx.cumulative_pass_nr();
+        // A line's track is drawn with the road tool: the Transit panel
+        // stays, as its step 1 says when the track is done.
+        if self.road_tool.is_some() && !self.transit.drawing_track {
+            self.tool_menus_wanted.insert(Pane::Roads, pass);
+        }
+        if self.transit_in_use() {
+            self.tool_menus_wanted.insert(Pane::Lines, pass);
+        }
     }
 
     /// `pane`'s rows, as its own tab draws them.

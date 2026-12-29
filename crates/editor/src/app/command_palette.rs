@@ -224,6 +224,9 @@ pub(super) enum Command {
     TogglePane(Pane),
     ShowScene,
     ResetLayout,
+    /// View › Fold the Right Column: the Explorer and Properties column to
+    /// a strip of tabs, or back (`layout/fold.rs`).
+    FoldRightColumn,
     /// View ▸ Layout's presets (design system V17).
     LayoutPreset(crate::layout::Preset),
     /// A layout saved by name.
@@ -1087,6 +1090,24 @@ impl EditorApp {
             tr_key("Reset Layout"),
             "View › Panels",
             &[],
+            None,
+            Ok(()),
+        );
+        add(
+            Command::FoldRightColumn,
+            if self.layout.is_folded() {
+                tr_key("Unfold the Right Column")
+            } else {
+                tr_key("Fold the Right Column")
+            },
+            "View › Panels",
+            &[
+                "Collapse",
+                "Hide Properties",
+                "Hide Explorer",
+                "Sidebar",
+                "More room",
+            ],
             None,
             Ok(()),
         );
@@ -2633,6 +2654,7 @@ impl EditorApp {
             Command::TogglePane(pane) => self.layout.toggle(pane),
             Command::ShowScene => self.layout.open(Pane::Scene),
             Command::ResetLayout => self.layout.reset(),
+            Command::FoldRightColumn => self.layout.toggle_fold(),
             Command::LayoutPreset(preset) => self.layout.use_preset(preset),
             Command::SavedLayout(name) => self.use_saved_layout(&name),
             Command::SaveLayout => self.layout_name = Some(Default::default()),
