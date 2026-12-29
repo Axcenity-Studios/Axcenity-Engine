@@ -1,7 +1,7 @@
 category = "fix"
 subsystem = "terrain"
 title = "A lawn grows right up to paths, floors and porches"
-details = "Grass now stops at the very edge of a path's slab, a house's floor or a porch, instead of up to a sample and a half short of it, where the lawn showed a strip of bare soil. No blade grows up through what's laid on it, and a lawn's blades lean a few centimetres out over the edge."
+details = "Grass now stops at the very edge of a path's slab, a house's floor or a porch, instead of up to a sample and a half short of it, where the lawn showed a strip of bare soil. No blade grows up through what's laid on it, and a lawn's blades lean a few centimetres out over the edge. The low bank beside a concrete path is narrower and coloured as old turf rather than bare soil."
 features = ["terrain.studio"]
 fixes = []
 introduces_issues = []
