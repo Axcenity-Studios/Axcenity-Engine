@@ -203,6 +203,10 @@ Universal (https://creativecommons.org/publicdomain/zero/1.0/).
   leaves_small_sprays_normal.jpg, leaves_small_sprays_orm.jpg,
   leaves_small_sprays_paint.png, from LeafSet024
   (https://ambientcg.com/a/LeafSet024).
+- Maple leaf sprays: leaves_maple_sprays.png,
+  leaves_maple_sprays_normal.jpg, leaves_maple_sprays_orm.jpg,
+  leaves_maple_sprays_paint.png, from LeafSet027
+  (https://ambientcg.com/a/LeafSet027).
 - Willow leaf sprays (narrowed): leaves_willow_sprays.png,
   leaves_willow_sprays_normal.jpg, leaves_willow_sprays_orm.jpg,
   leaves_willow_sprays_paint.png, from LeafSet024
@@ -320,6 +324,8 @@ Licence of every source: CC0 1.0 Universal
 - Bilberry.glb: drawn by bake.py, no third-party source.
 - Cattails.glb: from Grass Medium 02 by Rico Cilliers
   (https://polyhaven.com/a/grass_medium_02).
+- CloverPatch.glb: drawn by bake.py, no third-party source.
+- Dandelion.glb: drawn by bake.py, no third-party source.
 - Duckweed.glb: drawn by bake.py, no third-party source.
 - DuneGrass.glb: from Grass Medium 02 by Rico Cilliers
   (https://polyhaven.com/a/grass_medium_02).
@@ -329,6 +335,7 @@ Licence of every source: CC0 1.0 Universal
 - FernSmall.glb: drawn by bake.py, no third-party source.
 - LeafLitter.glb: from LeafSet012 (https://ambientcg.com/a/LeafSet012).
 - LeafLitterWide.glb: from LeafSet012 (https://ambientcg.com/a/LeafSet012).
+- MeadowGrass.glb: drawn by bake.py, no third-party source.
 - MossCushion.glb: from Moss002 (https://ambientcg.com/a/Moss002).
 - MossDrift.glb: from Moss002 (https://ambientcg.com/a/Moss002).
 - MossPatch.glb: from Moss002 (https://ambientcg.com/a/Moss002).
@@ -336,8 +343,10 @@ Licence of every source: CC0 1.0 Universal
 - NeedleCarpet.glb: drawn by bake.py, no third-party source.
 - OakSeedling.glb: from LeafSet016 (https://ambientcg.com/a/LeafSet016).
 - PineCones.glb: from Bark014 (https://ambientcg.com/a/Bark014).
+- Plantain.glb: drawn by bake.py, no third-party source.
 - SedgeTuft.glb: from Grass Medium 02 by Rico Cilliers
   (https://polyhaven.com/a/grass_medium_02).
+- SowThistle.glb: drawn by bake.py, no third-party source.
 - SpruceSeedling.glb: from Bark016 (https://ambientcg.com/a/Bark016).
 - Twigs.glb: from Bark016 (https://ambientcg.com/a/Bark016).
 - WoodSorrel.glb: drawn by bake.py, no third-party source.
