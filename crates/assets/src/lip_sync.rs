@@ -63,6 +63,22 @@ pub struct VisemeKey {
     pub weight: f32,
 }
 
+/// A change of mood partway through a line: from `time` the face wears
+/// `mood` (an expression) at `weight` times the line's mood weight, until
+/// the next. A face that follows what it says ("Thank you. But I can't
+/// stay." goes from Happy to Sad).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MoodKey {
+    /// Seconds from the start.
+    pub time: f64,
+    /// An expression, or empty for none.
+    pub mood: String,
+    /// How strongly, 0 to 1.
+    #[serde(default = "one", skip_serializing_if = "is_one")]
+    pub weight: f32,
+}
+
 /// A line's mouth shapes over time.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -92,6 +108,10 @@ pub struct LipSync {
     /// ends of phrases), in time order.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub cues: Vec<SpeechCue>,
+    /// Where the mood changes as the line goes, in time order; empty when
+    /// the whole line is said in `mood`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub moods: Vec<MoodKey>,
 }
 
 fn half() -> f32 {
@@ -139,6 +159,7 @@ impl Default for LipSync {
             mood: String::new(),
             mood_weight: 0.5,
             cues: Vec::new(),
+            moods: Vec::new(),
         }
     }
 }
@@ -174,11 +195,19 @@ impl LipSync {
         {
             return Err("a cue has a time or strength that isn't a number".to_owned());
         }
+        if read
+            .moods
+            .iter()
+            .any(|key| !key.time.is_finite() || !key.weight.is_finite())
+        {
+            return Err("a mood change has a time or weight that isn't a number".to_owned());
+        }
         if !read.mood_weight.is_finite() {
             return Err("its mood weight isn't a number".to_owned());
         }
         read.visemes.sort_by(|a, b| a.time.total_cmp(&b.time));
         read.cues.sort_by(|a, b| a.time.total_cmp(&b.time));
+        read.moods.sort_by(|a, b| a.time.total_cmp(&b.time));
         Ok(read)
     }
 

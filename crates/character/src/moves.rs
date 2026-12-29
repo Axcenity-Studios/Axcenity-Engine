@@ -184,7 +184,7 @@ fn kind_of(seen: &Seen, last: &Tracked, velocity: Vector3, dt: f32) -> MoveKind 
             },
         };
     }
-    if fall.slide.is_some() {
+    if fall.slide.is_some() || fall.run_slide.is_some() {
         return MoveKind::Slide;
     }
     if !fall.grounded {

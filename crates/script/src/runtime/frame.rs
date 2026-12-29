@@ -215,6 +215,10 @@ impl ScriptRuntime {
             true,
             !self.client_only,
         );
+        // Arrival boards count down to each line's next train by the
+        // timetable its trains run by, on the same clock.
+        self.generators
+            .run_transit(world, axcenity_procedural::signal_clock(), true);
         self.fire_changes(world);
         let destroyed = world.take_destroyed();
         for side in [Side::Server, Side::Client] {

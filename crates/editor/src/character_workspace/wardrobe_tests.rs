@@ -60,8 +60,8 @@ const GARMENTS: [Garment; 2] = [
         label: "Wardrobe joggers",
         slot: "bottom",
         folder: "human/imports/wardrobe-joggers",
-        from: "human/wardrobe/cargo_pants",
-        name: "CargoPants",
+        from: "human/wardrobe/pants_wool",
+        name: "PantsWool",
     },
 ];
 
@@ -541,7 +541,7 @@ fn the_librarys_own_items_are_never_written_over() {
         TEE => ("makehuman/crude-male-shirt".to_owned(), garment.manifest()),
         _ => (
             garment.id.to_owned(),
-            "human/wardrobe/cargo_pants/CargoPants.item.json".to_owned(),
+            "human/wardrobe/pants_wool/PantsWool.item.json".to_owned(),
         ),
     });
     // The joggers' files are listed in their own folder, so the pack's
@@ -588,9 +588,9 @@ fn the_librarys_own_items_are_never_written_over() {
     assert!(refused.contains("of its own with that ID"), "{refused}");
 
     let mut joggers = served().pack().items[1].clone();
-    joggers.catalogue.manifest = "human/wardrobe/cargo_pants/CargoPants.item.json".to_owned();
+    joggers.catalogue.manifest = "human/wardrobe/pants_wool/PantsWool.item.json".to_owned();
     let staging = stage("staged-joggers", &GARMENTS[1], JOGGERS);
-    let shipped = root.join("human/wardrobe/cargo_pants/CargoPants.item.json");
+    let shipped = root.join("human/wardrobe/pants_wool/PantsWool.item.json");
     let shipped_before = std::fs::read(&shipped).unwrap();
     let refused = wardrobe::install(&root, &joggers, &staging).unwrap_err();
     assert!(refused.contains("holds something else"), "{refused}");

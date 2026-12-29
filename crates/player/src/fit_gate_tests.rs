@@ -1205,7 +1205,8 @@ fn every_garment_of_the_human_wardrobe_is_in_the_gate() {
         "wardrobe: {garments_measured} garments, {checked} garment checks, {} failing",
         failures.len()
     );
-    assert!(garments_measured >= 51, "{garments_measured} garments");
+    // 49 since the 14 garments whose meshes say AGPL3 went (2026-12-28).
+    assert!(garments_measured >= 49, "{garments_measured} garments");
     if std::env::var_os("AXCENITY_FIT_GATE_RECORDS").is_some() {
         records(&failures);
     }
@@ -1367,13 +1368,7 @@ const fn known(garment: &'static str, pose: &'static str, cases: usize, worst: f
 /// same number of pixels as before or fewer on every one looked at.
 /// Lower these as items improve; never raise one to pass an item.
 #[rustfmt::skip]
-const WARDROBE_KNOWN: [Known; 141] = [
-    known("ArmsleeveFishnetLarge", "Walk@18", 5, 0.00278),
-    known("ArmsleeveFishnetMedium", "Walk@18", 5, 0.00278),
-    known("ArmsleeveFishnetSmall", "Walk@18", 5, 0.00278),
-    known("ArmsleeveWhiteL", "Walk@18", 5, 0.00278),
-    known("ArmsleeveWhiteM", "Walk@18", 5, 0.00278),
-    known("ArmsleeveWhiteS", "Walk@18", 5, 0.00278),
+const WARDROBE_KNOWN: [Known; 124] = [
     known("BodiceStyleTop: hidden skin showing", "rest", 1, 0.00145),
     known("BoxerBriefs through MaleCasualsuit02Top", "Walk@18", 1, 0.00799),
     known("BoxerBriefs through MaleCasualsuit06Tshirt", "Walk@18", 3, 0.01132),
@@ -1384,9 +1379,6 @@ const WARDROBE_KNOWN: [Known; 141] = [
     known("CamisoleTop: hidden skin showing", "TPose", 1, 0.02869),
     known("CamisoleTop: hidden skin showing", "Walk@18", 1, 0.02763),
     known("CamisoleTop: hidden skin showing", "rest", 1, 0.02869),
-    known("CargoPants", "TPose", 1, 0.00140),
-    known("CargoPants", "Walk@18", 6, 0.00960),
-    known("CargoPants", "rest", 1, 0.00140),
     known("CrudeMaleShirt", "TPose", 1, 0.00104),
     known("CrudeMaleShirt", "Walk@18", 4, 0.00292),
     known("CrudeMaleShirt: hidden skin showing", "Walk@18", 4, 0.01719),
@@ -1418,8 +1410,6 @@ const WARDROBE_KNOWN: [Known; 141] = [
     known("FemaleTop01", "TPose", 3, 0.01935),
     known("FemaleTop01", "Walk@18", 3, 0.01292),
     known("FemaleTop01", "rest", 3, 0.01612),
-    known("JeanShorts", "Walk@18", 2, 0.00141),
-    known("JeanShorts: hidden skin showing", "Walk@18", 3, 0.00935),
     known("LegWarmerSocks", "TPose", 3, 0.00117),
     known("LegWarmerSocks", "Walk@18", 3, 0.00117),
     known("LegWarmerSocks", "rest", 3, 0.00117),
@@ -1489,12 +1479,6 @@ const WARDROBE_KNOWN: [Known; 141] = [
     known("SportsBriefs through SweaterFisherman", "TPose", 1, 0.00725),
     known("SportsBriefs through SweaterFisherman", "Walk@18", 3, 0.00741),
     known("SportsBriefs through SweaterFisherman", "rest", 1, 0.00725),
-    known("StockingsFishnetLarge", "Walk@18", 4, 0.00259),
-    known("StockingsFishnetMedium", "Walk@18", 4, 0.00259),
-    known("StockingsFishnetSmall", "Walk@18", 4, 0.00259),
-    known("StockingsWhiteL", "Walk@18", 4, 0.00259),
-    known("StockingsWhiteM", "Walk@18", 4, 0.00259),
-    known("StockingsWhiteS", "Walk@18", 4, 0.00259),
     known("SweaterFisherman", "TPose", 6, 0.00443),
     known("SweaterFisherman", "Walk@18", 6, 0.02102),
     known("SweaterFisherman", "rest", 5, 0.00376),

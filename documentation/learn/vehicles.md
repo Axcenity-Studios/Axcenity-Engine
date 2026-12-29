@@ -15,7 +15,11 @@ There are three ways to add a vehicle to your game:
 
 ---
 
-## 1. Fastest start: insert a ready-to-drive Car
+## 1. Fastest start: insert a ready-to-drive Car or City Bus
+
+**City Bus.** On the **World** ribbon tab, click **Vehicle** › **City Bus** for a detailed 12 m low-floor bus: real size, glass you can see through, lamps, mirrors, a headsign front, side and rear, and a whole inside you can walk through, with seats, poles, straps, a next-stop sign and a driver's cab whose steering wheel turns as you steer. Press **E** at the driver's seat to drive; every passenger seat has a **Sit** prompt. Set the bus's **DoorsOpen** attribute (None, Front, Rear or Both) to open its doors, and **Kneel** to lower its front kerb-side corner. To repaint it, select its **Body** › **Paint** (or **Livery** for the band) in the Explorer and change **Color**. The project must be saved first, because the bus's model files and textures are written into its `assets/vehicles/City Bus/` folder.
+
+**Car.** For a simple block car to test with:
 
 1. On the **World** ribbon tab, click **Vehicle** › **Car**.
 2. Press **Play**.
@@ -77,6 +81,7 @@ Select the vehicle's `VehicleSeat` and choose a **`VehiclePreset`** in Propertie
 - **`Gears` > 0** enables an automatic multi-gear transmission with `IdleRpm` and `RedlineRpm`, so acceleration feels weighted and `S` applies dedicated brakes (`BrakeStrength`) before shifting into reverse.
 - **`Ackermann`** turns the inside front wheel sharper than the outside wheel through corners.
 - **`SteerAtSpeed`** narrows the maximum steering angle at highway speed so the vehicle stays planted instead of spinning out.
+- **`SteeringWheel`** turns a steering wheel in the cabin as you steer: point it at an unwelded, anchored part whose Z axis runs up the column toward the driver (as a wheel's `WheelPart` is left unwelded). **`SteeringRatio`** (14 by default) is how many times as far it turns as the wheels.
 - **`AntiRoll`** reduces body lean in corners without making bumps feel harsh; **`OffRoad`** keeps it soft so every tire stays in contact on uneven terrain.
 
 ---
