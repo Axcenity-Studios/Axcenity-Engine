@@ -101,6 +101,12 @@ pub const CLIFF_TAPER: f32 = 14.0;
 pub const CLIFF_WANDER: f32 = 3.0;
 /// Units across for each unit of height a cliff's scree slopes.
 pub const SCREE_RUN: f32 = 1.1;
+/// How high over the water a strip of beach at a cliff's foot lies where
+/// it meets the scree, how wide it is at most, and how gently (units
+/// across a unit down) it runs out into the water.
+pub const FOOT_BEACH_HIGH: f32 = 0.6;
+pub const FOOT_BEACH_WIDE: f32 = 5.0;
+const FOOT_BEACH_RUN: f32 = 10.0;
 /// How much of a cliff's height its scree reaches up, on average.
 pub const SCREE_SHARE: f32 = 0.2;
 /// Units across for each unit of height the land behind a cliff's top
@@ -146,6 +152,9 @@ pub struct Coast {
     pub height: f32,
     /// The layer painted over a beach (sand) or a cliff's face (rock).
     pub paint: Option<usize>,
+    /// The layer painted over the strips of beach at a cliff's foot
+    /// (gravel).
+    pub foot_paint: Option<usize>,
 }
 
 impl Coast {
@@ -158,6 +167,7 @@ impl Coast {
             width: BEACH_WIDTH,
             height: CLIFF_HEIGHT,
             paint: None,
+            foot_paint: None,
         }
     }
 
@@ -305,6 +315,25 @@ impl Coast {
                     // Fallen rock: steep under the face, spreading out.
                     let t = 1.0 + (clamped + face) / scree_run.max(1e-3);
                     let y = foot + (scree - foot) * t.powf(1.6) + BLOCK_TOP * 0.6 * block;
+                    // In places a narrow strip of beach where it meets the
+                    // water: from where the scree comes down to just over
+                    // the water, running out gently, then down to the foot.
+                    let beach = foot_beach(cliff.along);
+                    let y = if beach > 0.0 && scree > water + FOOT_BEACH_HIGH {
+                        let high = water + FOOT_BEACH_HIGH;
+                        let t0 = ((high - foot) / (scree - foot)).powf(1.0 / 1.6);
+                        let edge = -face - (1.0 - t0) * scree_run;
+                        let wide = FOOT_BEACH_WIDE * beach;
+                        let out = (edge - clamped).max(0.0);
+                        let strip = if out < wide {
+                            high - out / FOOT_BEACH_RUN
+                        } else {
+                            high - wide / FOOT_BEACH_RUN - (out - wide) * 1.5
+                        };
+                        y.max(strip)
+                    } else {
+                        y
+                    };
                     let sides = Sides {
                         side_slope: 0.5,
                         earthwork: Earthwork::CutAndFill,
@@ -424,6 +453,12 @@ impl CliffAt {
         let stepped = (steps(up * beds + self.phase) - from) / (to - from).max(1e-3);
         up + (stepped - up) * self.bedded
     }
+}
+
+/// How much of a strip of beach lies at a cliff's foot `along` units
+/// along its line (0 to 1): in stretches, about a third of it.
+pub fn foot_beach(along: f32) -> f32 {
+    smoothstep((river::wobble(along, 37.0, 6.6) - 0.25) / 0.3)
 }
 
 /// What shaping a coast would do.
@@ -604,16 +639,23 @@ pub fn plan(data: &TerrainData, placement: &Placement, coast: &Coast) -> CoastPl
     if coast.shore == Shore::Cliff {
         river::soften(data, placement, &mut out.ground, 1);
     }
-    // Paint: sand over a beach in patches, rock over a cliff's face.
-    let layer = coast
-        .paint
-        .filter(|&layer| layer < MAX_TERRAIN_LAYERS && coast.shore != Shore::Quay);
-    if let Some(layer) = layer {
-        let operation = Operation::Paint {
-            layer,
-            mode: PaintMode::Blend,
-            locked: [false; MAX_TERRAIN_LAYERS],
-        };
+    // Paint: sand over a beach in patches, rock over a cliff's face, and
+    // gravel over the strips of beach at its foot.
+    let operation = |layer: Option<usize>| {
+        layer
+            .filter(|&layer| layer < MAX_TERRAIN_LAYERS && coast.shore != Shore::Quay)
+            .map(|layer| Operation::Paint {
+                layer,
+                mode: PaintMode::Blend,
+                locked: [false; MAX_TERRAIN_LAYERS],
+            })
+    };
+    let main = operation(coast.paint);
+    let foot = operation(coast.foot_paint).filter(|_| coast.shore == Shore::Cliff);
+    if main.is_some() || foot.is_some() {
+        // The ground as it will be, where it changes.
+        let shaped: std::collections::HashMap<usize, f32> =
+            out.ground.changes.iter().copied().collect();
         let (size_x, size_z) = data.size();
         let low = placement.to_grid(data, min.x, min.y).floor();
         let high = placement.to_grid(data, max.x, max.y).ceil();
@@ -628,6 +670,20 @@ pub fn plan(data: &TerrainData, placement: &Placement, coast: &Coast) -> CoastPl
                     continue;
                 };
                 let inland = left * to_land;
+                let index = z * size_x + x;
+                let fade = end_fade(past, at);
+                let gravel = if foot.is_some() {
+                    let height = shaped
+                        .get(&index)
+                        .or_else(|| data.heights().get(index))
+                        .map_or(f32::MAX, |&h| placement.world_y(h));
+                    let low = coast.water - 0.6;
+                    let high = coast.water + FOOT_BEACH_HIGH + 0.3;
+                    let on = (height > low && height < high && inland < 0.5) as u8 as f32;
+                    on * foot_beach(along).min(1.0) * (0.8 + 0.2 * speckle(at, 1.7)) * fade
+                } else {
+                    0.0
+                };
                 let amount = match coast.shore {
                     Shore::Beach => {
                         // All the way down into the water, thinning out
@@ -651,15 +707,17 @@ pub fn plan(data: &TerrainData, placement: &Placement, coast: &Coast) -> CoastPl
                         on as u8 as f32 * (0.75 + 0.25 * speckle(at, 2.0))
                     }
                     Shore::Quay => 0.0,
-                } * end_fade(past, at);
-                if amount < 0.02 {
-                    continue;
-                }
-                let index = z * size_x + x;
+                } * fade;
                 let Some(&before) = data.paint().get(index) else {
                     continue;
                 };
-                let painted = brush::paint_sample(before, &operation, amount);
+                let mut painted = before;
+                if let Some(operation) = main.as_ref().filter(|_| amount >= 0.02) {
+                    painted = brush::paint_sample(painted, operation, amount);
+                }
+                if let Some(operation) = foot.as_ref().filter(|_| gravel >= 0.02) {
+                    painted = brush::paint_sample(painted, operation, gravel);
+                }
                 if painted != before {
                     out.paint.push((index, painted));
                     bounds.add(x, z);

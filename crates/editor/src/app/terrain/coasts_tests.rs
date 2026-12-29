@@ -232,11 +232,20 @@ fn a_cliff_builds_its_face_from_blocks_in_the_same_step_and_again_replaces_them(
             .filter(|&id| app.world.get(id).unwrap().class() == class)
             .collect()
     };
-    let rocks = of(ClassName::MeshPart);
+    let named = |name: &str| -> Vec<InstanceId> {
+        of(ClassName::MeshPart)
+            .into_iter()
+            .filter(|&id| app.world.get(id).unwrap().name() == name)
+            .collect()
+    };
+    let rocks = named("Cliff Face");
+    // Grass and shrubs along the soil's edge, built-in plants.
+    let plants = named("Cliff Plant");
+    assert!(plants.len() >= 10, "{} plants", plants.len());
     // Stains down the face, as decals of pictures in the project.
     let streaks = of(ClassName::ProjectedDecal);
     assert!(!streaks.is_empty());
-    assert_eq!(rocks.len() + streaks.len(), children.len());
+    assert_eq!(rocks.len() + plants.len() + streaks.len(), children.len());
     // A model or two a stretch of it, each holding many blocks.
     assert!(rocks.len() >= 2, "{} models", rocks.len());
     assert!(
@@ -253,6 +262,12 @@ fn a_cliff_builds_its_face_from_blocks_in_the_same_step_and_again_replaces_them(
             panic!("a picture");
         };
         assert!(project.join(picture).is_file(), "{picture}");
+    }
+    for &plant in &plants {
+        let Some(Value::String(mesh)) = app.world.get(plant).unwrap().property("MeshId") else {
+            panic!("a MeshId");
+        };
+        assert!(project.join(mesh).is_file(), "{mesh}");
     }
     for &rock in &rocks {
         let part = app.world.get(rock).unwrap();
@@ -281,12 +296,22 @@ fn a_cliff_builds_its_face_from_blocks_in_the_same_step_and_again_replaces_them(
     let models = rock_models(&app);
     assert_eq!(models.len(), 1);
     // (About as many: the soil laid over the first blocks shifts where
-    // the new ones' tops are found.)
-    let again = app.world.get(models[0]).unwrap().children().len();
+    // the new ones' tops are found, and so where the plants stand along
+    // its edge.)
+    let not_plants = |model: InstanceId| {
+        app.world
+            .get(model)
+            .unwrap()
+            .children()
+            .iter()
+            .filter(|&&id| app.world.get(id).unwrap().name() != "Cliff Plant")
+            .count()
+    };
+    let before_count = children.len() - plants.len();
+    let again = not_plants(models[0]);
     assert!(
-        again.abs_diff(children.len()) * 5 <= children.len(),
-        "{again} and {}",
-        children.len()
+        again.abs_diff(before_count) * 5 <= before_count,
+        "{again} and {before_count}"
     );
     // Each shaping undoes with its rocks.
     app.undo();

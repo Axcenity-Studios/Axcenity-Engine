@@ -329,9 +329,13 @@ pub struct Streak {
 
 /// The streak pictures: two of dark weathering, then two of rust.
 pub const STREAK_PICTURES: usize = 4;
+/// The share of the face's blocks with a stain: each decal is a draw of
+/// its own, so a few wide ones, not many narrow.
+pub const STREAK_SHARE: f32 = 0.28;
 
-/// The stains down the face of `rocks`: under the crack over about half
-/// the blocks (none on the wet band or the rubble), a third of them rust.
+/// The stains down the face of `rocks`: under the crack over
+/// [`STREAK_SHARE`] of the blocks (none on the wet band or the rubble), a
+/// third of them rust.
 pub fn streaks(rocks: &[CoastRock]) -> Vec<Streak> {
     rocks
         .iter()
@@ -339,12 +343,12 @@ pub fn streaks(rocks: &[CoastRock]) -> Vec<Streak> {
         .filter_map(|rock| {
             let seed = rock.middle.x * 0.517 + rock.middle.y * 1.913 + rock.middle.z * 0.271;
             let r = |salt: f32| hash(seed + salt * 3.7);
-            if r(0.0) > 0.55 {
+            if r(0.0) > STREAK_SHARE {
                 return None;
             }
             let facing = Vec3::new(rock.facing.x, 0.0, rock.facing.y);
             let across = Vec3::new(-rock.facing.y, 0.0, rock.facing.x);
-            let wide = rock.size.x * (0.3 + 0.45 * r(1.0));
+            let wide = rock.size.x * (0.5 + 0.45 * r(1.0));
             let high = rock.size.y * (0.55 + 0.6 * r(2.0));
             let deep = 4.0 + rock.size.y * 0.25;
             let front = rock.middle

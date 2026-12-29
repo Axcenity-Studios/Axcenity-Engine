@@ -122,7 +122,7 @@ impl CoastRock {
 }
 
 /// A number from 0 to 1 for `n` and `seed`, the same every run.
-fn hash(n: f32, seed: f32) -> f32 {
+pub(crate) fn hash(n: f32, seed: f32) -> f32 {
     let h = (n * 12.9898 + seed * 78.233).sin() * 43_758.547;
     h - h.floor()
 }
@@ -153,12 +153,28 @@ fn smoothstep(t: f32) -> f32 {
     t * t * (3.0 - 2.0 * t)
 }
 
-/// A block's cuts at `size`: its front leaning back, its corners cut at a
-/// slant, now and then a large piece missing from a front corner, and
-/// under the top (`top_block`) its top and foot slanting along the face
-/// (the bedding cracks between the blocks of a column). `r` gives numbers
-/// from 0 to 1 by salt.
-fn block_cuts(size: Vec3, top_block: bool, r: &impl Fn(f32) -> f32) -> Vec<Cut> {
+/// A crack across a column between two of its blocks, in a block's own
+/// frame: its slant along the face (radians, either way), a point on its
+/// line and its width.
+#[derive(Clone, Copy, Debug)]
+struct Crack {
+    slant: f32,
+    through: Vec3,
+    width: f32,
+}
+
+/// The flat cuts that shape a block of `size` out of its box: its front
+/// leaning back, its front corners and a back corner cut, its long edges
+/// chipped at their ends (no long straight edge), and its top level (a
+/// top block, under its soil) or its top and foot slanting along the
+/// face. `cracks` are its top's and foot's [`Crack`]s where it shares
+/// one with the block above or below, so the two sit tight along it.
+fn block_cuts(
+    size: Vec3,
+    top_block: bool,
+    cracks: [Option<Crack>; 2],
+    r: &impl Fn(f32) -> f32,
+) -> Vec<Cut> {
     let h = size * 0.5;
     let small = h.x.min(h.z);
     let side = |t: f32| if t < 0.5 { -1.0 } else { 1.0 };
@@ -170,15 +186,16 @@ fn block_cuts(size: Vec3, top_block: bool, r: &impl Fn(f32) -> f32) -> Vec<Cut> 
         Vec3::new(0.0, -h.y, -h.z),
         0.0,
     ));
-    // Its front corners cut at a slant, by their own amounts.
+    // Its front corners cut at a slant, by their own small amounts and
+    // tapering up or down (a big slanted corner showed as a dark gap).
     for (i, x) in [-1.0f32, 1.0].into_iter().enumerate() {
         let i = i as f32;
         let angle = lerp([30.0, 60.0], r(2.3 + i)).to_radians();
-        let tilt = (r(2.5 + i) - 0.5) * 0.3;
+        let tilt = (r(2.5 + i) - 0.5) * 0.5;
         cuts.push(Cut::through(
             Vec3::new(x * angle.cos(), tilt, -angle.sin()),
             Vec3::new(x * h.x, 0.0, -h.z),
-            small * lerp([0.15, 0.5], r(2.7 + i)),
+            small * lerp([0.06, 0.2], r(2.7 + i)),
         ));
     }
     // A back corner too, so it isn't square from the side.
@@ -188,6 +205,30 @@ fn block_cuts(size: Vec3, top_block: bool, r: &impl Fn(f32) -> f32) -> Vec<Cut> 
         Vec3::new(x * h.x, 0.0, h.z),
         small * lerp([0.1, 0.4], r(3.0)),
     ));
+    // Chips off the ends of its front edges: each deepest at a corner and
+    // gone a little way along the edge.
+    for (i, (x, y)) in [(-1.0f32, 1.0f32), (1.0, 1.0), (-1.0, -1.0), (1.0, -1.0)]
+        .into_iter()
+        .enumerate()
+    {
+        let i = i as f32;
+        let deep = small * lerp([0.05, 0.16], r(10.0 + i * 0.1));
+        // Down (or up) the edge from its corner.
+        let reach = h.y * lerp([0.2, 0.7], r(10.5 + i * 0.1));
+        cuts.push(Cut::through(
+            Vec3::new(x * 0.7, y * deep / reach, -0.7),
+            Vec3::new(x * h.x, y * h.y, -h.z),
+            deep * 0.7,
+        ));
+        // Along its top or foot from the corner.
+        let reach = h.x * lerp([0.2, 0.6], r(11.0 + i * 0.1));
+        let deep = small * lerp([0.04, 0.12], r(11.5 + i * 0.1));
+        cuts.push(Cut::through(
+            Vec3::new(x * deep / reach, y * 0.7, -0.7),
+            Vec3::new(x * h.x, y * h.y, -h.z),
+            deep * 0.7,
+        ));
+    }
     if top_block {
         // Level enough for the soil, with an edge broken here and there.
         cuts.push(Cut::through(
@@ -195,28 +236,42 @@ fn block_cuts(size: Vec3, top_block: bool, r: &impl Fn(f32) -> f32) -> Vec<Cut> 
             Vec3::new(0.0, h.y, -h.z),
             h.y.min(small) * lerp([0.05, 0.25], r(3.2)),
         ));
-    } else {
-        // Its top and foot slanting along the face (a crack across it
-        // between the blocks of a column).
-        for (i, y) in [1.0f32, -1.0].into_iter().enumerate() {
-            let i = i as f32;
-            let slant = lerp([4.0, 16.0], r(3.3 + i)).to_radians() * side(r(3.5 + i));
-            cuts.push(Cut::through(
-                Vec3::new(slant.sin(), y * slant.cos(), (r(3.7 + i) - 0.5) * 0.1),
-                Vec3::new(0.0, y * h.y, 0.0),
-                h.x * slant.sin().abs() * 0.5,
-            ));
+    }
+    // Its top (but a top block's) and foot slanting along the face: a
+    // crack across the column between it and the next.
+    for (i, y) in [1.0f32, -1.0].into_iter().enumerate() {
+        if top_block && i == 0 {
+            continue;
         }
-        // A large piece gone from a front corner, above or below.
-        if r(3.9) < 0.3 {
-            let x = side(r(4.0));
-            let y = side(r(4.1));
-            cuts.push(Cut::through(
-                Vec3::new(x * 0.5, y * 0.8, -0.6),
-                Vec3::new(x * h.x, y * h.y, -h.z),
-                h.x.min(h.y).min(h.z) * lerp([0.5, 0.9], r(4.2)),
-            ));
+        let normal = |slant: f32| Vec3::new(slant.sin(), slant.cos(), 0.0) * y;
+        match cracks[i] {
+            // Along the crack's line, half its width off it.
+            Some(crack) => cuts.push(Cut::through(
+                normal(crack.slant),
+                crack.through,
+                crack.width * 0.5,
+            )),
+            None => {
+                let ii = i as f32;
+                let slant = lerp([3.0, 10.0], r(3.3 + ii)).to_radians() * side(r(3.5 + ii));
+                cuts.push(Cut::through(
+                    normal(slant),
+                    Vec3::new(0.0, y * h.y, 0.0),
+                    h.x * slant.sin().abs() * 0.5,
+                ));
+            }
         }
+    }
+    // A large piece gone from a front corner, above or below, now and
+    // then.
+    if !top_block && r(3.9) < 0.15 {
+        let x = side(r(4.0));
+        let y = side(r(4.1));
+        cuts.push(Cut::through(
+            Vec3::new(x * 0.5, y * 0.8, -0.6),
+            Vec3::new(x * h.x, y * h.y, -h.z),
+            h.x.min(h.y).min(h.z) * lerp([0.5, 0.9], r(4.2)),
+        ));
     }
     cuts
 }
@@ -244,7 +299,7 @@ fn split_across(rock: CoastRock, r: &impl Fn(f32) -> f32) -> [CoastRock; 2] {
     let slant = lerp([8.0, 28.0], r(6.1)).to_radians() * if r(6.2) < 0.5 { -1.0 } else { 1.0 };
     let normal = Vec3::new(slant.cos(), slant.sin(), (r(6.3) - 0.5) * 0.2).normalize();
     let at = (r(6.4) - 0.5) * rock.size.x * 0.5;
-    split(rock, normal, at, lerp([0.12, 0.3], r(6.5)))
+    split(rock, normal, at, lerp([0.05, 0.12], r(6.5)))
 }
 
 /// `rock` with a thin slab split off its front, a little apart, leaning.
@@ -252,7 +307,7 @@ fn split_slab(rock: CoastRock, r: &impl Fn(f32) -> f32) -> [CoastRock; 2] {
     let normal = Vec3::new((r(6.6) - 0.5) * 0.3, (r(6.7) - 0.3) * 0.25, 1.0).normalize();
     let thick = lerp([0.12, 0.25], r(6.8)) * rock.size.z;
     let at = -rock.size.z * 0.5 + thick;
-    split(rock, normal, at, lerp([0.1, 0.25], r(6.9)))
+    split(rock, normal, at, lerp([0.05, 0.12], r(6.9)))
 }
 
 /// `rock` in two pieces either side of the plane with `normal` `at` from
@@ -432,6 +487,20 @@ pub fn cliff_rocks(
             .map(|i| lerp([0.7, 1.3], r(1.3 + i as f32)))
             .collect();
         let total: f32 = weights.iter().sum();
+        // The cracks under each block (the last one's under the water):
+        // slanting a little along the face, thin, the blocks either side
+        // cut to them, so they sit tight along it (cut each its own way,
+        // they left wedge-shaped gaps).
+        let slants: Vec<(f32, f32)> = (0..count)
+            .map(|j| {
+                let rj = |salt: f32| hash(k * 5.0 + j as f32 + salt, 3.3);
+                let sign = if rj(0.1) < 0.5 { -1.0 } else { 1.0 };
+                (
+                    lerp([2.0, 9.0], rj(0.2)).to_radians() * sign,
+                    lerp([0.06, 0.14], rj(0.3)),
+                )
+            })
+            .collect();
         let mut high_at = upper;
         for (i, weight) in weights.iter().enumerate() {
             let rt = |salt: f32| hash(k * 7.0 + i as f32 + salt, 9.1);
@@ -445,26 +514,49 @@ pub fn cliff_rocks(
             let (near, far) = (face_at(low_at.max(water)), face_at(high_at.min(top)));
             let front = near - rise * 0.03 - step - (rt(0.7) - 0.3) * rise * 0.05;
             let deep = (far - front + 3.0).max(rise * lerp([0.24, 0.32], rt(0.6)));
-            let size = Vec3::new(
-                wide * lerp([0.88, 1.08], rt(0.9)),
-                // A crack's width between it and the one under it.
-                high - lerp([0.1, 0.25], rt(0.95)),
-                deep,
-            );
-            let shift = (rt(0.25) - 0.5) * wide * 0.12;
-            let middle = place_at(front + deep * 0.5, high_at - size.y * 0.5)
-                + Vec3::new(runs.x, 0.0, runs.y) * shift;
-            // Level along its top, so the soil lies over it; under it some
-            // lean back into the cliff, the rest a little either way.
+            let across = wide * lerp([0.88, 1.08], rt(0.9));
+            // Its box from its foot's crack to its top's (or the top),
+            // each reaching across it: as tall as they rise across it.
+            let reach = |slant: f32| across * 0.5 * slant.tan().abs();
+            let above = if top_block {
+                0.0
+            } else {
+                reach(slants[i - 1].0)
+            };
+            let below = reach(slants[i].0);
+            let size = Vec3::new(across, high + above + below, deep);
+            let shift = (rt(0.25) - 0.5) * wide * 0.06;
+            let box_middle = high_at + above - size.y * 0.5;
+            let middle =
+                place_at(front + deep * 0.5, box_middle) + Vec3::new(runs.x, 0.0, runs.y) * shift;
+            // The cracks' lines in its frame, through the column's middle
+            // (it stands `shift` along the cliff, its own X is `to_land`
+            // times the way the cliff runs).
+            let crack = |(slant, width): (f32, f32), y: f32| Crack {
+                slant,
+                through: Vec3::new(-shift * to_land, y - box_middle, 0.0),
+                width,
+            };
+            let cracks = [
+                (!top_block).then(|| crack(slants[i - 1], high_at)),
+                Some(crack(slants[i], low_at)),
+            ];
+            // Level along its top, so the soil lies over it; under it a
+            // few lean back into the cliff, the rest a little either way
+            // (no more, or its cracks open).
             let lean = if top_block {
                 0.0
-            } else if rt(0.8) < 0.4 {
-                -lerp([2.0, 7.0], rt(0.81))
+            } else if rt(0.8) < 0.2 {
+                -lerp([1.5, 4.0], rt(0.81))
             } else {
-                (rt(0.82) - 0.5) * 5.0
+                (rt(0.82) - 0.5) * 2.0
             };
-            let roll = (rt(0.85) - 0.5) * if top_block { 2.0 } else { 6.0 };
-            let cuts = block_cuts(size, top_block, &rt);
+            let roll = if top_block {
+                (rt(0.85) - 0.5) * 2.0
+            } else {
+                0.0
+            };
+            let cuts = block_cuts(size, top_block, cracks, &rt);
             let stone = stone_of(warmth + (rt(1.1) - 0.5) * 0.18);
             let rock = CoastRock {
                 place: if top_block {
@@ -474,7 +566,7 @@ pub fn cliff_rocks(
                 },
                 middle,
                 facing,
-                turn: turn + (rt(0.3) - 0.5) * 10.0,
+                turn: turn + (rt(0.3) - 0.5) * 4.0,
                 lean,
                 roll,
                 size,
@@ -501,7 +593,42 @@ pub fn cliff_rocks(
         let foot_top = water + lerp([1.0, 2.2], rw(0.2)) * scale;
         let foot_front = face_at(water + 1.0) - (2.5 + step + 2.0 * rw(0.3)) * scale;
         let foot_deep = (rise * 0.23).clamp(3.0, 8.0);
-        if !narrow {
+        // Where a strip of beach lies at its foot, slabs fallen from the
+        // face lie on it instead.
+        let beach = crate::coast::foot_beach(along);
+        if beach > 0.4 {
+            let rs = |salt: f32| hash(k * 17.0 + salt, 6.2);
+            for j in 0..(1 + (rs(0.1) * 2.5) as usize) {
+                let rj = |salt: f32| rs(salt + j as f32 * 1.7);
+                let big = (1.5 + 3.5 * rj(0.2)) * scale.max(0.5);
+                let size = Vec3::new(
+                    big * lerp([1.2, 2.0], rj(0.3)),
+                    big * lerp([0.25, 0.45], rj(0.4)),
+                    big * lerp([0.8, 1.2], rj(0.5)),
+                );
+                let s = face_at(water + 1.0) - (1.5 + 3.0 * rj(0.6)) * scale - size.z * 0.3;
+                let (p, _) = point_at(curve, &alongs, along + (rj(0.7) - 0.5) * wide);
+                let p = p + landward * s;
+                let y = placement
+                    .ground_y(data, p.x, p.y)
+                    .unwrap_or(water)
+                    .max(water - 1.0)
+                    + size.y * 0.2;
+                rocks.push(CoastRock {
+                    place: RockPlace::Rubble,
+                    middle: Vec3::new(p.x, y, p.y),
+                    facing,
+                    turn: (rj(0.8) - 0.5) * 70.0,
+                    lean: (rj(0.9) - 0.5) * 40.0,
+                    roll: (rj(1.0) - 0.5) * 30.0,
+                    size,
+                    cuts: block_cuts(size, false, [None; 2], &rj),
+                    stone: stone_of(warmth + (rj(1.1) - 0.5) * 0.2),
+                    soil: 0.0,
+                });
+            }
+        }
+        if !narrow && beach <= 0.4 {
             let size = Vec3::new(wide * 1.3, foot_high, foot_deep);
             rocks.push(CoastRock {
                 place: RockPlace::Foot,
@@ -511,7 +638,7 @@ pub fn cliff_rocks(
                 lean: (rw(0.5) - 0.5) * 6.0,
                 roll: (rw(0.7) - 0.5) * 6.0,
                 size,
-                cuts: block_cuts(size, false, &rw),
+                cuts: block_cuts(size, false, [None; 2], &rw),
                 stone: WET_STONE,
                 soil: 0.0,
             });
@@ -614,7 +741,7 @@ fn lay_runs(rocks: &mut [CoastRock]) {
 
 /// How far in from a top block's front the soil laid over it stops, at
 /// world (`x`, `z`): a ragged line, here at its front, there well back.
-fn soil_edge(x: f32, z: f32) -> f32 {
+pub(crate) fn soil_edge(x: f32, z: f32) -> f32 {
     let t = x + 0.7 * z;
     (1.3 + 1.3 * (t * 0.41).sin() + 0.8 * (t * 1.37 + 0.7).sin()).clamp(0.0, 3.5)
 }
@@ -673,7 +800,12 @@ pub fn lay_soil(
                     continue;
                 }
                 if outside <= 0.0 {
-                    if from_front >= soil_edge(world.x, world.y) {
+                    // The edge read at its front, straight out from here:
+                    // read here, it came and went down the block, leaving
+                    // a sample of soil standing alone in front of the
+                    // rock (a step that held a character up).
+                    let front = world + rock.facing * from_front;
+                    if from_front >= soil_edge(front.x, front.y) {
                         over = Some(over.map_or(soil, |o| o.max(soil)));
                     } else {
                         let below = rock.top() - SOIL_CUT;

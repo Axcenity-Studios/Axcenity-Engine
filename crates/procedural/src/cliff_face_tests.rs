@@ -126,7 +126,7 @@ fn top_blocks_are_models_of_their_own_in_runs_of_about_one_height() {
 }
 
 #[test]
-fn stains_run_down_from_the_crack_over_about_half_the_blocks() {
+fn stains_run_down_from_the_crack_over_about_a_quarter_of_the_blocks() {
     let rocks: Vec<CoastRock> = (0..40)
         .map(|i| {
             let mut rock = rock(Vec::new());
@@ -135,7 +135,7 @@ fn stains_run_down_from_the_crack_over_about_half_the_blocks() {
         })
         .collect();
     let streaks = streaks(&rocks);
-    assert!(streaks.len() > 8 && streaks.len() < 32, "{}", streaks.len());
+    assert!(streaks.len() > 4 && streaks.len() < 18, "{}", streaks.len());
     for streak in &streaks {
         // From the block's top down its face (its front at z - 1 - 1).
         assert!((streak.middle.y + streak.size.y * 0.5 - 8.0).abs() < 1e-4);

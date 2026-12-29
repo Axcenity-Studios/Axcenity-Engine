@@ -8,7 +8,9 @@ use std::path::Path;
 
 use axcenity_mesh_edit::MaterialMaps;
 use axcenity_procedural::cliff_face::{self, FaceModel};
+use axcenity_procedural::cliff_stone;
 use axcenity_terrain::coast::{Coast, CoastPlan, Kept, distance_beside};
+use axcenity_terrain::coast_plants::{self, LipKind, LipPlant};
 use axcenity_terrain::coast_rocks::{self, STONES};
 
 use super::*;
@@ -22,51 +24,105 @@ pub(in crate::app) const CLIFF_ROCKS: &str = "Cliff Rocks";
 const LINE_ATTRIBUTE: &str = "CliffLine";
 const REACH_ATTRIBUTE: &str = "CliffReach";
 
-/// The stone's maps, written beside the models: the terrain's rock
-/// photograph (`assets/terrain/textures/rock_*`), so the blocks are the
-/// same stone as the rock painted on the terrain round them.
-const STONE_MAPS: [&str; 3] = [
-    "CliffStone_color.jpg",
-    "CliffStone_normal.jpg",
-    "CliffStone_orm.jpg",
-];
+/// A cliff plant's model (a built-in ground plant, `assets/plants/`) and
+/// its bounds (units, at scale 1).
+fn lip_model(kind: LipKind) -> (&'static str, Vec3, Vec3) {
+    match kind {
+        LipKind::Grass => (
+            "assets/plants/MeadowGrass.glb",
+            Vec3::new(-0.33, -0.03, -0.33),
+            Vec3::new(0.23, 0.56, 0.38),
+        ),
+        LipKind::Sedge => (
+            "assets/plants/SedgeTuft.glb",
+            Vec3::new(-0.95, -0.03, -0.82),
+            Vec3::new(1.0, 1.55, 0.93),
+        ),
+        LipKind::Shrub => (
+            "assets/plants/DuneScrub.glb",
+            Vec3::new(-0.72, -0.02, -0.57),
+            Vec3::new(0.74, 0.82, 0.64),
+        ),
+    }
+}
+
+/// `plant`'s part box: its middle (world) and size.
+fn lip_box(plant: &LipPlant) -> (Vec3, Vec3) {
+    let (_, min, max) = lip_model(plant.kind);
+    let turn = axcenity_render::glam::Quat::from_euler(
+        axcenity_render::glam::EulerRot::YXZ,
+        plant.yaw.to_radians(),
+        (-plant.lean).to_radians(),
+        0.0,
+    );
+    let middle = (min + max) * 0.5 * plant.scale;
+    (plant.foot + turn * middle, (max - min) * plant.scale)
+}
+
+/// The stone's maps, written beside the models
+/// (`procedural::cliff_stone`): slabs and near-vertical fractures, with
+/// the grain of the terrain's rock photograph
+/// (`assets/terrain/textures/rock_color.jpg`), so the blocks are the same
+/// stone as the rock painted on the terrain round them. Named for the
+/// maps' version: a project keeps older blocks' maps.
+fn stone_maps() -> [String; 3] {
+    let v = cliff_stone::STONE_VERSION;
+    ["color", "normal", "orm"].map(|map| format!("CliffStone{v}_{map}.jpg"))
+}
+
+/// The stone maps' size, in pixels a side.
+const STONE_SIZE: usize = 1024;
 
 /// How far up a block the terrain's look reaches where it meets the
 /// ground (`TerrainBlend`): just enough to bed it in.
 const STONE_BLEND: f64 = 0.3;
 
 /// Writes the stone's maps into the project's `folder` where they aren't
-/// there: the rock photograph's colour and normal maps as they are, and
-/// its height, roughness and occlusion map packed as glTF's occlusion,
-/// roughness and metalness.
+/// there.
 fn write_stone_maps(folder: &Path) -> Result<(), String> {
-    let [color, normal, orm] = STONE_MAPS.map(|file| folder.join(file));
-    let built_in = |name: &str| {
-        super::layers::ground_texture_bytes(&format!("assets/terrain/textures/rock_{name}.jpg"))
-            .ok_or_else(|| format!("no built-in rock_{name}"))
-    };
-    if !color.is_file() {
-        std::fs::write(&color, built_in("color")?).map_err(|e| e.to_string())?;
+    let paths = stone_maps().map(|file| folder.join(file));
+    if paths.iter().all(|path| path.is_file()) {
+        return Ok(());
     }
-    if !normal.is_file() {
-        std::fs::write(&normal, built_in("normal")?).map_err(|e| e.to_string())?;
-    }
-    if !orm.is_file() {
-        let packed = image::load_from_memory(built_in("height_rough_ao")?)
-            .map_err(|e| e.to_string())?
-            .to_rgb8();
-        let mut out = image::RgbImage::new(packed.width(), packed.height());
-        for (to, from) in out.pixels_mut().zip(packed.pixels()) {
-            // Height, roughness, occlusion to occlusion, roughness, metal.
-            *to = image::Rgb([from[2], from[1], 0]);
-        }
-        let mut bytes = Vec::new();
-        image::codecs::jpeg::JpegEncoder::new_with_quality(&mut bytes, 92)
-            .encode_image(&out)
-            .map_err(|e| e.to_string())?;
-        std::fs::write(&orm, bytes).map_err(|e| e.to_string())?;
+    // Made once a run: a second or so of work.
+    static MADE: std::sync::OnceLock<Result<[Vec<u8>; 3], String>> = std::sync::OnceLock::new();
+    let files = MADE.get_or_init(encoded_stone_maps).as_ref()?;
+    for (path, bytes) in paths.iter().zip(files) {
+        std::fs::write(path, bytes).map_err(|e| e.to_string())?;
     }
     Ok(())
+}
+
+/// The stone's maps as JPEG files: colour, normal, occlusion-roughness.
+fn encoded_stone_maps() -> Result<[Vec<u8>; 3], String> {
+    let photo = super::layers::ground_texture_bytes("assets/terrain/textures/rock_color.jpg")
+        .ok_or("no built-in rock_color")?;
+    let photo = image::load_from_memory(photo)
+        .map_err(|e| e.to_string())?
+        .to_rgb8();
+    let maps = cliff_stone::stone_maps(
+        STONE_SIZE,
+        Some(&cliff_stone::Photo {
+            rgb: photo.as_raw(),
+            width: photo.width() as usize,
+            height: photo.height() as usize,
+        }),
+    );
+    let side = maps.size as u32;
+    let encode = |pixels: &[[u8; 3]]| -> Result<Vec<u8>, String> {
+        let raw: Vec<u8> = pixels.iter().flatten().copied().collect();
+        let picture = image::RgbImage::from_raw(side, side, raw).ok_or("a stone map's size")?;
+        let mut bytes = Vec::new();
+        image::codecs::jpeg::JpegEncoder::new_with_quality(&mut bytes, 92)
+            .encode_image(&picture)
+            .map_err(|e| e.to_string())?;
+        Ok(bytes)
+    };
+    Ok([
+        encode(&maps.color)?,
+        encode(&maps.normal)?,
+        encode(&maps.orm)?,
+    ])
 }
 
 /// The streak pictures' files, beside the models.
@@ -96,7 +152,7 @@ fn write_streak_pictures(folder: &Path) -> Result<(), String> {
 fn write_face_model(folder: &Path, model: &FaceModel) -> Result<String, String> {
     let maps: Vec<(String, MaterialMaps)> = (0..STONES.len())
         .map(|stone| {
-            let [color, normal, orm] = STONE_MAPS.map(str::to_owned);
+            let [color, normal, orm] = stone_maps();
             (
                 cliff_face::stone_material(stone),
                 MaterialMaps {
@@ -236,6 +292,38 @@ impl EditorApp {
         // The soil over the top blocks, out to a ragged edge.
         if let Some(data) = self.world.terrain_mut(terrain) {
             coast_rocks::lay_soil(data, &placement, &rocks);
+        }
+        // Grass and shrubs along the soil's edge and on the ledges.
+        let plants = match self.world.terrain(terrain) {
+            Some(data) => coast_plants::lip_plants(&rocks, |x, z| placement.ground_y(data, x, z)),
+            None => Vec::new(),
+        };
+        for kind in [LipKind::Grass, LipKind::Sedge, LipKind::Shrub] {
+            if let Err(err) = super::plants::write_plant(&project, lip_model(kind).0) {
+                self.output
+                    .error(format!("Could not write the cliff's plants: {err}"));
+                return rocks.len();
+            }
+        }
+        for plant in &plants {
+            let Ok(part) = self.world.create(ClassName::MeshPart) else {
+                continue;
+            };
+            let v = |v: Vec3| Value::Vector3(Vector3::new(v.x, v.y, v.z));
+            let (middle, size) = lip_box(plant);
+            let _ = self.world.set_name(part, "Cliff Plant");
+            for (name, value) in [
+                ("MeshId", Value::String(lip_model(plant.kind).0.to_owned())),
+                ("Size", v(size)),
+                ("Position", v(middle)),
+                ("Orientation", v(Vec3::new(-plant.lean, plant.yaw, 0.0))),
+                ("Anchored", Value::Bool(true)),
+                ("CanCollide", Value::Bool(false)),
+                ("CastShadow", Value::Bool(true)),
+            ] {
+                let _ = self.world.set_property(part, name, value);
+            }
+            let _ = self.world.set_parent(part, Some(holder));
         }
         rocks.len()
     }

@@ -86,19 +86,16 @@ impl CoastTool {
             Shore::Cliff => &ROCK_WORDS,
             Shore::Quay => return None,
         };
-        axcenity_terrain::materials::layers(world, terrain)
-            .into_iter()
-            .map(|layer| {
-                world
-                    .get(layer)
-                    .map(|i| i.name().to_owned())
-                    .unwrap_or_default()
-            })
-            .enumerate()
-            .find(|(_, name)| {
-                let name = name.to_lowercase();
-                words.iter().any(|word| name.contains(word))
-            })
+        layer_named(world, terrain, words)
+    }
+
+    /// The layer a cliff paints over the strips of beach at its foot: the
+    /// terrain's gravel, if it has one.
+    pub fn foot_layer(&self, world: &World, terrain: InstanceId) -> Option<usize> {
+        if !self.paint || self.shore != Shore::Cliff {
+            return None;
+        }
+        layer_named(world, terrain, BeachGround::Shingle.words()).map(|(slot, _)| slot)
     }
 
     /// The layer a painted beach adds to `terrain` first, because it has
@@ -107,6 +104,24 @@ impl CoastTool {
         (self.paint && self.shore == Shore::Beach && self.paint_layer(world, terrain).is_none())
             .then(|| self.beach.preset())
     }
+}
+
+/// The first of `terrain`'s layers whose name has one of `words` in it
+/// (in any case): its slot and name.
+fn layer_named(world: &World, terrain: InstanceId, words: &[&str]) -> Option<(usize, String)> {
+    axcenity_terrain::materials::layers(world, terrain)
+        .into_iter()
+        .map(|layer| {
+            world
+                .get(layer)
+                .map(|i| i.name().to_owned())
+                .unwrap_or_default()
+        })
+        .enumerate()
+        .find(|(_, name)| {
+            let name = name.to_lowercase();
+            words.iter().any(|word| name.contains(word))
+        })
 }
 
 /// A shore's name, as the panel and the preview say it.

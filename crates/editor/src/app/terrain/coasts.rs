@@ -93,6 +93,7 @@ impl EditorApp {
         let tool = &self.terrain.coast;
         let mut made = tool.coast_to(next, water);
         made.paint = tool.paint_layer(&self.world, terrain).map(|(slot, _)| slot);
+        made.foot_paint = tool.foot_layer(&self.world, terrain);
         Some(made)
     }
 

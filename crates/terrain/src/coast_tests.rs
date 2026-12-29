@@ -271,6 +271,48 @@ fn a_coast_shaped_beside_an_earlier_cliff_leaves_its_land_and_eases_to_it() {
 }
 
 #[test]
+fn a_cliff_has_a_narrow_strip_of_beach_at_its_foot_in_stretches() {
+    let (mut data, placement) = shore_ground();
+    let mut coast = Coast::new(line(), Shore::Cliff, WATER);
+    coast.height = 20.0;
+    coast.foot_paint = Some(2);
+    apply(&mut data, &placement, &coast);
+    // How many units across, out from the face, lie just over the water.
+    let strip = |z: f32| {
+        (0..200)
+            .map(|i| -40.0 + i as f32 * 0.25)
+            .filter(|&x| {
+                let y = ground(&data, &placement, x, z);
+                y > WATER + 0.1 && y < WATER + FOOT_BEACH_HIGH + 0.05
+            })
+            .count() as f32
+            * 0.25
+    };
+    // (The line starts at z = -60.)
+    let zs: Vec<f32> = (-40..=40).map(|z| z as f32).collect();
+    let on = zs.iter().find(|&&z| foot_beach(z + 60.0) > 0.95);
+    let off = zs.iter().find(|&&z| foot_beach(z + 60.0) == 0.0);
+    let (Some(&on), Some(&off)) = (on, off) else {
+        panic!("a stretch with a beach and one without");
+    };
+    assert!(strip(on) >= 2.0, "{on}: {}", strip(on));
+    assert!(strip(off) < 1.5, "{off}: {}", strip(off));
+    // Gravel over it, and none where there's no strip.
+    let gravel = |z: f32| {
+        (0..200)
+            .map(|i| -40.0 + i as f32 * 0.25)
+            .map(|x| {
+                let grid = placement.to_grid(&data, x, z).round();
+                data.paint()[grid.y as usize * 257 + grid.x as usize][2]
+            })
+            .max()
+            .unwrap_or(0)
+    };
+    assert!(gravel(on) > 150, "{}", gravel(on));
+    assert_eq!(gravel(off), 0);
+}
+
+#[test]
 fn a_quay_is_level_over_the_water_and_deep_at_its_face() {
     let (mut data, placement) = shore_ground();
     let coast = Coast::new(line(), Shore::Quay, WATER);

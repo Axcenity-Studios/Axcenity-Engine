@@ -97,17 +97,23 @@ fn blocks_build_a_cliffs_face_in_columns_from_its_top_down_to_the_water() {
         }
     }
     assert!(covered * 10 >= all * 9, "{covered} of {all}");
-    // A wet block along the waterline in front of most columns.
+    // A wet block along the waterline in front of many columns, and
+    // slabs fallen on the strips of beach in front of the rest.
     let feet: Vec<_> = rocks
         .iter()
         .filter(|r| r.place == RockPlace::Foot)
         .collect();
     assert!(
-        feet.len() * 2 >= tops.len(),
+        feet.len() * 3 >= tops.len(),
         "{} {}",
         feet.len(),
         tops.len()
     );
+    let slabs = rocks
+        .iter()
+        .filter(|r| r.place == RockPlace::Rubble && r.size.y < r.size.x * 0.4)
+        .count();
+    assert!(slabs >= 3, "{slabs}");
     for foot in feet {
         assert_eq!(foot.stone, WET_STONE);
         assert!(foot.top() > WATER && foot.top() < WATER + 3.0, "{foot:?}");
@@ -267,6 +273,39 @@ fn the_soil_slopes_from_a_higher_top_block_over_a_lower_neighbour_with_no_step()
             -10.0 + i as f32 * 0.5
         );
         last = here;
+    }
+}
+
+#[test]
+fn the_soils_edge_over_a_top_block_runs_straight_back_from_its_front() {
+    // One top block facing -X, its top at 11, on flat land at 10.
+    let mut data = TerrainData::flat(129, 129, 0.5).unwrap();
+    let placement = Placement {
+        position: Vec3::new(0.0, -10.0, 0.0),
+        size: Vec3::new(128.0, 40.0, 128.0),
+    };
+    let rocks = [CoastRock {
+        place: RockPlace::Top,
+        middle: Vec3::new(0.0, 8.0, 0.0),
+        facing: Vec2::new(-1.0, 0.0),
+        turn: 0.0,
+        lean: 0.0,
+        roll: 0.0,
+        size: Vec3::new(30.0, 6.0, 10.0),
+        cuts: Vec::new(),
+        stone: 0,
+        soil: 0.0,
+    }];
+    assert!(lay_soil(&mut data, &placement, &rocks).is_some());
+    // Along each line in from its front, the rock shows and then the soil
+    // starts and goes on: none standing alone in front of the rock (one
+    // held a character up).
+    let heights = data.heights();
+    for z in -14..=14 {
+        let at = |x: i32| placement.world_y(heights[((z + 64) * 129 + x + 64) as usize]);
+        let soiled: Vec<bool> = (-5..=4).map(|x| at(x) > 11.2).collect();
+        let first = soiled.iter().position(|&s| s).unwrap_or(soiled.len());
+        assert!(soiled[first..].iter().all(|&s| s), "z {z}: {soiled:?}");
     }
 }
 
