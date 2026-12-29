@@ -206,7 +206,27 @@ fn write_combat_sample_shots() {
                 fov_y_degrees: 40.0,
             }
         } else {
-            app.shown_camera()
+            // The game's camera, unless it's pulled in against the player
+            // (it backs off from what's behind them, a fallen opponent
+            // included): then from over the player's shoulder.
+            let shown = app.shown_camera();
+            let world = &app.sim.world;
+            let me = character_of(world, player(world, "Player")).unwrap();
+            let a = character_at(world, me);
+            let a = axcenity_render::glam::Vec3::new(a.x, a.y, a.z);
+            match opponent(world) {
+                Some(them) if shown.position.distance(a) < 3.0 => {
+                    let b = character_at(world, them);
+                    let b = axcenity_render::glam::Vec3::new(b.x, a.y, b.z);
+                    let toward = (b - a).normalize_or_zero();
+                    Camera {
+                        position: a - toward * 6.0 + axcenity_render::glam::Vec3::Y * 2.5,
+                        look_at: (a + b) / 2.0 - axcenity_render::glam::Vec3::Y,
+                        fov_y_degrees: shown.fov_y_degrees,
+                    }
+                }
+                _ => shown,
+            }
         };
         let (list, _) = axcenity_scene::build_draw_list_with_ui_interaction(
             &app.sim.world,
@@ -278,12 +298,20 @@ fn write_combat_sample_shots() {
     for _ in 0..150 {
         frame(&mut app, &[]);
     }
+    // Held past the parry window, then the next blow it meets.
     frame(&mut app, &[key(KeyCode::F, true)]);
+    for _ in 0..60 {
+        frame(&mut app, &[]);
+    }
+    let mut was = theirs(&app);
     let mut guarded = false;
     for _ in 0..900 {
         frame(&mut app, &[]);
-        if theirs(&app) == "Attacking" {
-            for _ in 0..8 {
+        let now = theirs(&app);
+        let started = now == "Attacking" && was != "Attacking";
+        was = now;
+        if started {
+            for _ in 0..6 {
                 frame(&mut app, &[]);
             }
             guarded = true;
