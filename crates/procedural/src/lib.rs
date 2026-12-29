@@ -59,6 +59,8 @@ mod floor_plan_door_detail_tests;
 #[cfg(test)]
 mod floor_plan_fixture_tests;
 #[cfg(test)]
+mod floor_plan_lamp_tests;
+#[cfg(test)]
 mod floor_plan_bay_tests;
 #[cfg(test)]
 mod floor_plan_door_tests;
@@ -365,6 +367,7 @@ impl Generators {
         let grounds = (floor_plan::Grade::terrains(world), ground_parts);
         let mut problems = self.formulas.update(world);
         self.plan_sketches.update(world);
+        let dusk = after_dusk(world);
         for &id in &generators {
             let Some(class) = world.get(id).map(|i| i.class()) else {
                 continue;
@@ -376,6 +379,10 @@ impl Generators {
                     plan_entry(&mut plans, world, &grounds, plan)
                         .0
                         .hash(&mut hasher);
+                    // A lamp is made again, lit or not, at dusk and dawn.
+                    if matches!(class, ClassName::PlanFixture | ClassName::PlanCeilingLight) {
+                        dusk.hash(&mut hasher);
+                    }
                     // What broke of it in Play isn't made again.
                     world
                         .get(id)
@@ -835,6 +842,7 @@ fn is_plan_item(class: ClassName) -> bool {
             | ClassName::PlanSkylight
             | ClassName::PlanChimney
             | ClassName::PlanFixture
+            | ClassName::PlanCeilingLight
             | ClassName::PlanPorch
             | ClassName::PlanBay
     )
@@ -985,16 +993,7 @@ fn make_plan_item(
                 let blocks = floor_plan::opening_blocks(&plan, layout, opening);
                 // Its porch lights' lights, carried into the world as its
                 // blocks are.
-                lights = floor_plan::door_lights(&plan, layout, opening)
-                    .into_iter()
-                    .map(|light| floor_plan::DoorLight {
-                        at: plan.to_world(Vec2::new(light.at.x, light.at.z), light.at.y),
-                        toward: light.toward.map(|t| {
-                            plan.to_world(Vec2::new(t.x, t.z), t.y) - plan.to_world(Vec2::ZERO, 0.0)
-                        }),
-                        ..light
-                    })
-                    .collect();
+                lights = in_world(&plan, floor_plan::door_lights(&plan, layout, opening));
                 door = Some((std::rc::Rc::new(plan.clone()), shared.clone()));
                 blocks
             }
@@ -1083,11 +1082,16 @@ fn make_plan_item(
                 layout,
                 plan.chimneys.iter().find(|c| c.id == item)?,
             ),
-            ClassName::PlanFixture => floor_plan::fixture_blocks(
-                &plan,
-                layout,
-                plan.fixtures.iter().find(|f| f.id == item)?,
-            ),
+            ClassName::PlanFixture => {
+                let fixture = plan.fixtures.iter().find(|f| f.id == item)?;
+                lights = in_world(&plan, floor_plan::fixture_lights(&plan, layout, fixture));
+                floor_plan::fixture_blocks(&plan, layout, fixture)
+            }
+            ClassName::PlanCeilingLight => {
+                let light = plan.ceiling_lights.iter().find(|l| l.id == item)?;
+                lights = in_world(&plan, floor_plan::ceiling_lights(&plan, layout, light));
+                floor_plan::ceiling_light_blocks(&plan, layout, light)
+            }
             _ => return None,
         };
         Some((
@@ -1324,16 +1328,22 @@ pub(crate) fn add_built_blocks(
 /// about 5°, a little before sunset and after sunrise.
 pub const PORCH_LIGHTS_SUN: f64 = 0.08;
 
+/// Whether the sun in `world` is down far enough for lights switched on
+/// from dusk to dawn to be on.
+pub fn after_dusk(world: &World) -> bool {
+    let lighting = world.lighting();
+    world
+        .get(lighting)
+        .map_or(1.0, |lighting| axcenity_core::sun::lighting_sun(lighting)[1])
+        < PORCH_LIGHTS_SUN
+}
+
 /// Switches every door's porch lights (the PlanOpenings among
 /// `generators`) on from dusk to dawn and off by day, as Lighting's sun
 /// says (`ClockTime`, `SunMode` and the rest), as a porch light on a
 /// dusk-to-dawn sensor does. Only what changes is set.
 fn porch_lights_by_daylight(world: &mut World, generators: &[InstanceId]) {
-    let lighting = world.lighting();
-    let sun = world
-        .get(lighting)
-        .map_or(1.0, |lighting| axcenity_core::sun::lighting_sun(lighting)[1]);
-    let on = Value::Bool(sun < PORCH_LIGHTS_SUN);
+    let on = Value::Bool(after_dusk(world));
     let lights: Vec<InstanceId> = generators
         .iter()
         .filter_map(|&id| world.get(id))
@@ -1350,14 +1360,35 @@ fn porch_lights_by_daylight(world: &mut World, generators: &[InstanceId]) {
     }
 }
 
-/// The lights a door's porch lights shine, in the world, in `item`: free
-/// PointLights (a lantern's) or SpotLights (a cylinder's), named
-/// PorchLight, casting shadows. Never part of the door's moving rig.
+/// `lights` on `plan`, in the world.
+fn in_world(plan: &floor_plan::Plan, lights: Vec<floor_plan::DoorLight>) -> Vec<floor_plan::DoorLight> {
+    lights
+        .into_iter()
+        .map(|light| floor_plan::DoorLight {
+            at: plan.to_world(Vec2::new(light.at.x, light.at.z), light.at.y),
+            toward: light.toward.map(|t| {
+                plan.to_world(Vec2::new(t.x, t.z), t.y) - plan.to_world(Vec2::ZERO, 0.0)
+            }),
+            ..light
+        })
+        .collect()
+}
+
+/// The lights a door's porch lights or a lamp shine, in the world, in
+/// `item`: free PointLights (a lantern's, a ceiling light's) or
+/// SpotLights (a cylinder's), named PorchLight (a door's) or LampLight,
+/// casting shadows. Never part of the door's moving rig.
 fn add_door_lights(
     world: &mut World,
     item: InstanceId,
     lights: Vec<floor_plan::DoorLight>,
 ) -> Vec<InstanceId> {
+    // A lamp's own (a PlanFixture's or PlanCeilingLight's), switched by
+    // its Switch as it's made, not by `porch_lights_by_daylight`.
+    let name = match world.get(item).map(|i| i.class()) {
+        Some(ClassName::PlanOpening) => "PorchLight",
+        _ => "LampLight",
+    };
     lights
         .into_iter()
         .filter_map(|light| {
@@ -1385,7 +1416,7 @@ fn add_door_lights(
             } else {
                 ClassName::PointLight
             };
-            add_instance(world, item, class, "PorchLight", properties)
+            add_instance(world, item, class, name, properties)
         })
         .collect()
 }

@@ -1,5 +1,6 @@
 //! The Place panel's Building group (`place_browser.rs`): each door,
-//! window and opening preset, stair shape, porch kind and wall fixture,
+//! window and opening preset, stair shape, porch kind, wall fixture and
+//! lamp (a wall lantern or sconce, a ceiling light),
 //! and the Floor Plan tools that place one thing (ramps, railings, fences,
 //! columns, beams, skylights, chimneys, gutters and downspouts), as a
 //! tile with the Floor Plan panel's own picture of it. A click picks that
@@ -12,7 +13,7 @@ use std::sync::OnceLock;
 
 use axcenity_locale::{tr, tr_args, tr_ctx, tr_key};
 use axcenity_procedural::floor_plan::{
-    BayShape, DoorStyle, FixtureKind, Grille, OpeningKind, PRESETS, Preset, StairShape,
+    BayShape, CeilingKind, DoorStyle, FixtureKind, Grille, OpeningKind, PRESETS, Preset, StairShape,
 };
 use egui::{Painter, Rect};
 
@@ -33,6 +34,8 @@ pub(in crate::app) enum PlanPick {
     Porch(usize),
     /// `FixtureKind::ALL[index]`.
     Fixture(usize),
+    /// `CeilingKind::ALL[index]`.
+    Ceiling(usize),
     /// `BayShape::ALL[index]`: a bay window.
     Bay(usize),
     /// A tool that makes one thing.
@@ -171,14 +174,34 @@ pub(in crate::app) fn tiles() -> &'static [Tile] {
         for (tool, section) in TOOLS.into_iter().skip(1) {
             tiles.push(tool_tile(tool, section));
         }
-        for (index, kind) in FixtureKind::ALL.into_iter().enumerate() {
+        // Lamps after the other fixtures, in a section of their own with
+        // the ceiling lights.
+        let (fittings, lamps): (Vec<_>, Vec<_>) = FixtureKind::ALL
+            .into_iter()
+            .enumerate()
+            .partition(|(_, kind)| !kind.is_lamp());
+        for (index, kind) in fittings.into_iter().chain(lamps) {
             let name = super::wall_fixtures::kind_label(kind);
             tiles.push(Tile {
                 pick: PlanPick::Fixture(index),
                 id: id(name),
-                section: tr_key("Wall fixtures"),
+                section: if kind.is_lamp() {
+                    tr_key("Lights")
+                } else {
+                    tr_key("Wall fixtures")
+                },
                 name,
                 about: super::wall_fixtures::kind_tip(kind),
+            });
+        }
+        for (index, kind) in CeilingKind::ALL.into_iter().enumerate() {
+            let name = super::ceiling_lights::kind_label(kind);
+            tiles.push(Tile {
+                pick: PlanPick::Ceiling(index),
+                id: id(name),
+                section: tr_key("Lights"),
+                name,
+                about: super::ceiling_lights::kind_tip(kind),
             });
         }
         tiles
@@ -241,6 +264,11 @@ pub(in crate::app) fn building_name(name: &'static str) -> &'static str {
         "Hose Tap" => tr_ctx("building", "Hose Tap"),
         "Dryer Vent" => tr_ctx("building", "Dryer Vent"),
         "Air Conditioner" => tr_ctx("building", "Air Conditioner"),
+        "Wall Lantern" => tr_ctx("building", "Wall Lantern"),
+        "Wall Sconce" => tr_ctx("building", "Wall Sconce"),
+        "Flush Light" => tr_ctx("building", "Flush Light"),
+        "Pendant Light" => tr_ctx("building", "Pendant Light"),
+        "Ceiling Light" => tr_ctx("building", "Ceiling Light"),
         "Door" => tr_ctx("building", "Door"),
         "Window" => tr_ctx("building", "Window"),
         "Stairs" => tr_ctx("building", "Stairs"),
@@ -265,6 +293,7 @@ impl PlanPick {
             PlanPick::Stairs(..) => PlanTool::Stairs,
             PlanPick::Porch(_) => PlanTool::Porch,
             PlanPick::Fixture(_) => PlanTool::Fixture,
+            PlanPick::Ceiling(_) => PlanTool::CeilingLight,
             PlanPick::Bay(_) => PlanTool::Bay,
             PlanPick::Tool(tool) => tool,
         }
@@ -293,6 +322,9 @@ impl PlanPick {
             }
             PlanPick::Fixture(index) => {
                 super::wall_fixtures::draw_kind(painter, rect, FixtureKind::ALL[index])
+            }
+            PlanPick::Ceiling(index) => {
+                super::ceiling_lights::draw_kind(painter, rect, CeilingKind::ALL[index])
             }
             PlanPick::Bay(index) => {
                 super::bay_windows::draw_kind(painter, rect, BayShape::ALL[index])
@@ -327,6 +359,7 @@ impl EditorApp {
             }
             PlanPick::Porch(index) => input.porch_kind = index,
             PlanPick::Fixture(index) => input.fixture_kind = index,
+            PlanPick::Ceiling(index) => input.ceiling_kind = index,
             PlanPick::Bay(index) => input.bay_kind = index,
             PlanPick::Tool(_) => {}
         }
@@ -363,6 +396,7 @@ impl EditorApp {
             }
             PlanPick::Porch(index) => input.porch_kind == index,
             PlanPick::Fixture(index) => input.fixture_kind == index,
+            PlanPick::Ceiling(index) => input.ceiling_kind == index,
             PlanPick::Bay(index) => input.bay_kind == index,
             PlanPick::Tool(_) => true,
         }

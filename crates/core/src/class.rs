@@ -28,6 +28,9 @@ pub const TEXTURE_MAP_PROPERTIES: [&str; 9] = [
 
 pub const DEFAULT_CLOCK_TIME: f64 = 10.2748873292782;
 pub const DEFAULT_LATITUDE: f64 = 14.0362434679265;
+/// A floor plan lamp's light's usual color temperature, in kelvin: a warm
+/// white household bulb.
+pub const LAMP_KELVIN: f64 = 2700.0;
 
 pub const INSTANCE_EVENTS: [&str; 10] = [
     "Changed",
@@ -684,10 +687,15 @@ pub enum ClassName {
     /// whenever the plan changes and never saved.
     PlanChimney,
     /// Inside a FloorPlan: a fixture on the outside of its `Wall`
-    /// (an electric meter, a hose tap, a dryer vent or an air
-    /// conditioner's outdoor unit), `Offset` along it. Made again whenever
-    /// the plan changes and never saved.
+    /// (an electric meter, a hose tap, a dryer vent, an air conditioner's
+    /// outdoor unit, or a wall lantern or sconce with its light),
+    /// `Offset` along it. Made again whenever the plan changes and never
+    /// saved.
     PlanFixture,
+    /// Inside a FloorPlan: a light on the ceiling over `Point` on the
+    /// plan (a flush light, or a pendant hung on its cord), shining a
+    /// real light. Made again whenever the plan changes and never saved.
+    PlanCeilingLight,
     /// Inside a FloorPlan: a gutter placed by hand on the eave nearest
     /// `Point` on the plan, for a roof whose GutterLayout is ByHand. It
     /// makes nothing itself; the roof hangs the gutter.
@@ -1015,6 +1023,7 @@ impl ClassName {
         ClassName::PlanSkylight,
         ClassName::PlanChimney,
         ClassName::PlanFixture,
+        ClassName::PlanCeilingLight,
         ClassName::PlanGutter,
         ClassName::PlanDownspout,
         ClassName::PlanPorch,
@@ -1226,6 +1235,7 @@ impl ClassName {
             ClassName::PlanSkylight => "PlanSkylight",
             ClassName::PlanChimney => "PlanChimney",
             ClassName::PlanFixture => "PlanFixture",
+            ClassName::PlanCeilingLight => "PlanCeilingLight",
             ClassName::PlanGutter => "PlanGutter",
             ClassName::PlanDownspout => "PlanDownspout",
             ClassName::PlanPorch => "PlanPorch",
@@ -4924,8 +4934,9 @@ impl ClassName {
                 // The PlanWall it's on, on the outside (Flip: the other
                 // side).
                 ("Wall", Value::Instance(None)),
-                // An ElectricMeter, a HoseTap, a DryerVent or an
-                // AirConditioner's outdoor unit.
+                // An ElectricMeter, a HoseTap, a DryerVent, an
+                // AirConditioner's outdoor unit, a WallLantern or a
+                // WallSconce.
                 ("Kind", enum_item("PlanFixtureKind", "ElectricMeter")),
                 // Units along its wall from the wall's Start to its middle.
                 ("Offset", Value::Number(8.0)),
@@ -4937,6 +4948,33 @@ impl ClassName {
                 // conditioner's casing.
                 ("Color", Value::Color3(Color3::new(0.74, 0.75, 0.74))),
                 ("Flip", Value::Bool(false)),
+                // A lamp's (a WallLantern's or WallSconce's): when its
+                // light is on.
+                ("Switch", enum_item("PlanLightSwitch", "DuskToDawn")),
+                // A lamp's light, times its kind's usual bulb.
+                ("Brightness", Value::Number(1.0)),
+                // A lamp's light's color temperature in kelvin: 2700 is a
+                // warm white household bulb.
+                ("Temperature", Value::Number(LAMP_KELVIN)),
+            ],
+            ClassName::PlanCeilingLight => vec![
+                // Where it is on the plan; it hangs from the ceiling of
+                // the room there.
+                ("Point", Value::Vector2(Vector2::new(0.0, 0.0))),
+                // A Flush light against the ceiling or a Pendant on a
+                // rod.
+                ("Kind", enum_item("PlanCeilingLightKind", "Flush")),
+                // Units a Pendant's rod hangs from the ceiling to the
+                // top of its shade.
+                ("Drop", Value::Number(2.5)),
+                // Units the ceiling stands over the floor; 0 for the
+                // plan's own (its room's ceiling, or its walls' top).
+                ("Height", Value::Number(0.0)),
+                // Its metal: a flush light's bands, a pendant's shade.
+                ("Color", Value::Color3(Color3::new(0.07, 0.07, 0.075))),
+                ("Switch", enum_item("PlanLightSwitch", "DuskToDawn")),
+                ("Brightness", Value::Number(1.0)),
+                ("Temperature", Value::Number(LAMP_KELVIN)),
             ],
             ClassName::PlanBay => vec![
                 // The PlanWall it pushes out of, on the outside (Flip: the
@@ -6663,6 +6701,7 @@ impl ClassName {
             | ClassName::PlanSkylight
             | ClassName::PlanChimney
             | ClassName::PlanFixture
+            | ClassName::PlanCeilingLight
             | ClassName::PlanGutter
             | ClassName::PlanDownspout
             | ClassName::PlanPorch
