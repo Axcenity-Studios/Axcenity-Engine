@@ -274,7 +274,8 @@ impl EditorApp {
             {
                 ask = Some(PorchAsk::Floor(pick));
             }
-            if all(|p| p.posts)
+            // (A pergola is built of the posts' wood, with them or not.)
+            if all(|p| p.posts || (p.roof && p.roof_shape == PorchRoof::Pergola))
                 && let Some(finish) = self.porch_post_row(ui, &porches)
             {
                 ask = Some(PorchAsk::Posts(finish));
@@ -294,7 +295,8 @@ impl EditorApp {
                     }
                 }
             });
-            if all(|p| p.roof) {
+            // (A pergola is open: nothing covers it.)
+            if all(|p| p.roof && p.roof_shape != PorchRoof::Pergola) {
                 ui.horizontal_wrapped(|ui| {
                     let matched = all(|p| p.covering.is_none());
                     if toggle_pill(ui, "Same as house", matched)
@@ -583,6 +585,9 @@ fn roof_tip(roof: Option<PorchRoof>) -> &'static str {
         Some(PorchRoof::Hip) => {
             "Slopes falling to the front and to both ends, a gutter round all three."
         }
+        Some(PorchRoof::Pergola) => {
+            "Open: rafters from a board on the wall out over the beam, slats across their tops."
+        }
     }
 }
 
@@ -750,6 +755,27 @@ fn roof(scene: &mut Scene, shape: PorchRoof, eave: f32) {
                     ],
                     under,
                     ROOF,
+                );
+            }
+        }
+        PorchRoof::Pergola => {
+            // Rafters out from the wall past the posts, slats across them.
+            let low = eave - 0.06;
+            for k in 0..6 {
+                let x = 0.02 + (W - 0.08) * k as f32 / 5.0;
+                scene.cuboid(
+                    Vec3::new(x, low, z0),
+                    Vec3::new(x + 0.04, eave, z1 + 0.06),
+                    WOOD,
+                );
+            }
+            scene.layer = 2.2;
+            for k in 0..5 {
+                let z = 0.06 + (D + 0.04) * k as f32 / 4.0;
+                scene.cuboid(
+                    Vec3::new(x0, eave, z),
+                    Vec3::new(x1, eave + 0.03, z + 0.03),
+                    WOOD_LIGHT,
                 );
             }
         }

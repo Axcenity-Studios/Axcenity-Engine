@@ -35,6 +35,13 @@ fn shipped() -> std::path::PathBuf {
 /// these tests wear, its player spawned.
 fn game(name: &str) -> Game {
     let mut game = Game::new(name);
+    // These measure the body as its clips and its description pose it. A
+    // new project's character reactions (breathing, looking around,
+    // leaning) would move it a few millimetres, so they're off here.
+    let starter = game.world.starter_player();
+    game.world
+        .set_property(starter, "CharacterReactions", Value::Bool(false))
+        .unwrap();
     let mut all = Description::new("Everything", BASE);
     all.items = [HAIR, BOB, SHIRT, SUIT, TROUSERS, SHOES, OTHER_SHOES, HAT]
         .map(WornItem::new)

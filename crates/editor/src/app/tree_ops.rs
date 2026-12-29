@@ -296,6 +296,10 @@ impl EditorApp {
             self.insert_road_sign(what);
             return;
         }
+        if what == Insertable::TransitLine {
+            self.insert_transit_line(axcenity_procedural::transit::Mode::Metro);
+            return;
+        }
         if what == Insertable::FloorPlan {
             self.insert_floor_plan();
             return;

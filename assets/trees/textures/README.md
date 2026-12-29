@@ -22,6 +22,8 @@ Colours are calibrated to measured albedo rather than the scans' exposure: real 
 
 The normal maps are steepened (about twice, except Bark003's) so the bark's relief reads up close.
 
+Every bark is evened out in all three maps (`BARK_EVEN` in `bake.py`, with `scripts/tile_evening.py`): tiled up a trunk, the scans' darker patches, and Bark003's few broad curved ridges, came back in every copy. The light and dark (and tilt, and occlusion) broader than 64 texels keep about a third of their strength (Bark003's broader than 24 a quarter), and the finer detail's contrast is drawn toward its average, the oak's least so its deep fissures stay. `bake.py <folder> bark` remakes only the bark maps.
+
 ## Leaf sprays (2048 × 2048, eight cells: four across, two down)
 
 A card is a twig with its leaves at their real size, not one leaf: a crown made of them has the fine, many-leaved texture a real one has. Each cell holds one spray, its stem's foot at the bottom middle (`textures::spray_cells`). Each leaf is turned and tilted in 3D as it's drawn, so its normals lean as a real spray's do, and leaves darken the ones under them (the ORM's red).
@@ -30,10 +32,11 @@ A card is a twig with its leaves at their real size, not one leaf: a crown made 
 |---|---|---|
 | `leaves_broad_sprays*` | LeafSet024 (https://ambientcg.com/a/LeafSet024) | Broad green leaves (beech-like) on twigs; `_paint.png` is it in greys, for any colour |
 | `leaves_small_sprays*` | LeafSet024 | Smaller, lighter leaves on finer twigs (birch, poplar, shrubs); `_paint.png` in greys |
-| `leaves_willow_sprays*` | LeafSet024, narrowed | Long narrow grey-green leaves |
+| `leaves_willow_sprays*` | LeafSet024, narrowed | Long narrow grey-green leaves; `_paint.png` in greys |
 | `leaves_autumn_sprays*` | LeafSet030 (https://ambientcg.com/a/LeafSet030) | Dry oak leaves, rust to gold |
-| `needles_pine*` | Drawn | Brushes of long pine needles |
-| `needles_spruce*` | Drawn | Flat branching spruce sprays of short needles; `_paint.png` in greys |
+| `needles_pine*` | Drawn in 3D | Scots pine shoots: a shoot with three or four side shoots (top row) or two (bottom row), each a bottle brush of close-set short needles (6 to 7 cm on a card about 40 cm high), fanned round a twig on the tree; `_paint.png` in greys |
+| `needles_pine_long*` | Drawn in 3D | White pine shoots: a straight shoot (three fifths of the card) with 16 wide-set bundles of three long, thin, straight needles (about two fifths of the card) and a tip tuft, sky between them down to the shoot, so the smaller copies keep a spiky shoot with fine tips instead of a solid wedge; `_paint.png` in greys |
+| `needles_spruce*` | Drawn | Flat branching spruce sprays of short needles, the last fifth of each shoot a lighter new-growth green; `_paint.png` in greys |
 
 Most of a cell is clear. `card_outlines.py` reads each picture's alpha and writes `crates/procedural/src/tree/outlines.rs`: for each cell, four corners round its leaves, which the generator makes the card instead of the whole cell. Run it again after `bake.py` makes a picture again.
 

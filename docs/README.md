@@ -17,6 +17,7 @@ Source and tests win when a doc is wrong. Update the topic file you used.
 | The navigation mesh, agents, or behavior trees | [architecture/navigation.md](architecture/navigation.md) |
 | Splines, SplinePoints, SplineFollowers, riding moving parts, patrols, the Spline camera cut, SplineMesh and SplineScatter (the `procedural` crate), Bake, Flatten Terrain Along | [architecture/splines.md](architecture/splines.md) |
 | Play and Stop | [architecture/play-mode.md](architecture/play-mode.md) |
+| Transit lines: TransitLine and TransitStop, routes along joined railways, the Lines panel and its Scene view tool | [editor/transit-lines.md](editor/transit-lines.md) |
 | The F9 Game Console, `ConsoleService`, the player's log files and crash message | [developer-console.md](developer-console.md) |
 | Save slots, checkpoints, `SaveService` | [architecture/saves.md](architecture/saves.md) |
 | DatabaseService: a game's lasting data shared by its servers (Roblox parity RP-02): stores with versions, `Update` without lost updates, leases, rankings, the `store` crate and its SQLite file, `--store` | [architecture/database.md](architecture/database.md) |

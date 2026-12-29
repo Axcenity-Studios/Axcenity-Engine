@@ -11,6 +11,7 @@
 //! Whole ones are bevelled; one cut by a piece's edge (a door, a window, a
 //! corner, the wall's top) is cut straight there, as a mason cuts one.
 
+use std::collections::BTreeMap;
 use std::sync::OnceLock;
 
 use axcenity_mesh_edit::profile::Body;
@@ -22,7 +23,7 @@ use crate::building::TILE_SIZE;
 /// Whose units: which traced set.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Units {
-    /// Brick's bricks (ambientCG Bricks059, three copies to a map).
+    /// Brick's bricks (215 x 65 mm faces cut from ambientCG Bricks101).
     Brick,
     /// Fieldstone's stones (ambientCG Bricks102).
     Fieldstone,
@@ -151,9 +152,20 @@ fn area(polygon: &[Vec2]) -> f32 {
         .sum()
 }
 
-/// Adds `set`'s units over `piece` to `body`: every copy of the map's
-/// units that falls on it, `out` from its face.
-pub(super) fn lay(body: &mut Body, piece: &Piece, set: Units, out: f32, bevel: f32) {
+/// Adds `set`'s units over `piece` to `bodies`: every copy of the map's
+/// units that falls on it, `out` from its face. Each goes in the body of
+/// the `square` (units across and up) its middle is in, keyed by the
+/// square's place counted in squares across and up; with no `square`, all
+/// in the body at (0, 0). One pass whatever the squares: laying the whole
+/// map once for each square, keeping its own, took most of the time a
+/// street of brick houses took to build (2026-12-26).
+pub(super) fn lay(
+    bodies: &mut BTreeMap<(i32, i32), Body>,
+    square: Option<f32>,
+    piece: &Piece,
+    set: Units,
+    (out, bevel): (f32, f32),
+) {
     let shapes = set.shapes();
     let tiles =
         |a: f32, b: f32| (a / TILE_SIZE).floor() as i32 - 1..=(b / TILE_SIZE).floor() as i32 + 1;
@@ -161,15 +173,21 @@ pub(super) fn lay(body: &mut Body, piece: &Piece, set: Units, out: f32, bevel: f
         for tx in tiles(piece.from, piece.to) {
             let offset = Vec2::new(tx as f32, ty as f32) * TILE_SIZE;
             for shape in shapes {
-                let shape: Vec<Vec2> = shape.iter().map(|&p| p + offset).collect();
                 let (lo, hi) = shape.iter().fold(
                     (Vec2::splat(f32::MAX), Vec2::splat(f32::MIN)),
-                    |(lo, hi), &p| (lo.min(p), hi.max(p)),
+                    |(lo, hi), &p| (lo.min(p + offset), hi.max(p + offset)),
                 );
                 if hi.x <= piece.from || lo.x >= piece.to || hi.y <= piece.low || lo.y >= piece.high
                 {
                     continue;
                 }
+                let shape: Vec<Vec2> = shape.iter().map(|&p| p + offset).collect();
+                let middle = (lo + hi) / 2.0;
+                let key = square.map_or((0, 0), |side| {
+                    let at = (middle / side).floor();
+                    (at.x as i32, at.y as i32)
+                });
+                let body = bodies.entry(key).or_default();
                 let whole = lo.x >= piece.from
                     && hi.x <= piece.to
                     && lo.y >= piece.low
@@ -269,8 +287,25 @@ fn frustum(body: &mut Body, piece: &Piece, back: &[Vec2], front: &[Vec2], out: f
         .collect();
     let corners = near.iter().chain(&far).copied().collect();
     faces.push(far);
+    let first = body.uvs.len();
     solid(body, piece, faces, corners);
+    // Every face's texture projected straight on from the front, as the
+    // skin's is, a little in from the unit's edge: a side then shows the
+    // brick's or stone's own edge, not whatever strip of the map its
+    // depth happened to land on (bricks' sides showed dashes of mortar
+    // and shadow along their joints, 2026-12-25).
+    let middle = back.iter().copied().sum::<Vec2>() / back.len() as f32;
+    for (uv, p) in body.uvs[first..].iter_mut().zip(&body.positions[first..]) {
+        let p = Vec3::from(*p);
+        let on = Vec2::new(p.dot(piece.u), p.y);
+        let toward = middle - on;
+        let on = on + toward.clamp_length_max(EDGE_PULL);
+        *uv = [on.x / TILE_SIZE, -on.y / TILE_SIZE];
+    }
 }
+
+/// How far in from a unit's edge its sides' texture is taken (2 mm).
+const EDGE_PULL: f32 = 0.006;
 
 #[cfg(test)]
 mod tests {
@@ -481,8 +516,9 @@ mod tests {
             out: 3.0,
             cuts: Vec::new(),
         };
-        let mut body = Body::default();
-        lay(&mut body, &piece, Units::Brick, 0.03, 0.008);
+        let mut bodies = BTreeMap::new();
+        lay(&mut bodies, None, &piece, Units::Brick, (0.03, 0.008));
+        let body = bodies.remove(&(0, 0)).unwrap_or_default();
         // About 1 m² (1.4 by 0.7 m) of brick wall, at 60 to 100 bricks a
         // m².
         assert!(
