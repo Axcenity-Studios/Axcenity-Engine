@@ -99,6 +99,12 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
         name: "RollOffMode",
         items: &crate::sound::ROLL_OFF_MODES,
     },
+    // What a Sound's Caption is: words said (shown unless captions are
+    // off) or a sound effect (shown only with CaptionSounds on).
+    PropertyEnum {
+        name: "CaptionKind",
+        items: &["Speech", "SoundEffect"],
+    },
     // What a Weather lets fall (graphics Phase 27).
     PropertyEnum {
         name: "Precipitation",
@@ -170,10 +176,25 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
         name: "TransitLineEnds",
         items: &["TurnBack", "Loop"],
     },
+    // Which sides of its railway's tracks a Station's platforms stand on.
+    PropertyEnum {
+        name: "StationPlatforms",
+        items: &["Both", "Right", "Left"],
+    },
     // Which way a Train sets off along its railway.
     PropertyEnum {
         name: "TrainDirection",
         items: &["Forward", "Backward"],
+    },
+    // What a Train's cars are.
+    PropertyEnum {
+        name: "TrainStock",
+        items: &["Regional", "Metro"],
+    },
+    // What kind of station a railway's platforms make.
+    PropertyEnum {
+        name: "TerrainPathStationStyle",
+        items: &["Surface", "Underground", "Elevated"],
     },
     // The canopy over a railway station's platforms.
     PropertyEnum {
@@ -284,7 +305,14 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
     // What a TerrainPath's bridges, tunnels and embankments' sides are.
     PropertyEnum {
         name: "TerrainPathBridge",
-        items: &["Girder", "Arch", "Truss", "Suspension", "Viaduct", "SteelGirder"],
+        items: &[
+            "Girder",
+            "Arch",
+            "Truss",
+            "Suspension",
+            "Viaduct",
+            "SteelGirder",
+        ],
     },
     PropertyEnum {
         name: "TerrainPathTunnel",
@@ -324,6 +352,11 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
         name: "PlanPorchLight",
         items: &["None", "Lantern", "Lanterns", "Cylinder", "Cylinders"],
     },
+    // What a FloorPlan's PlanFixture is (world building).
+    PropertyEnum {
+        name: "PlanFixtureKind",
+        items: &["ElectricMeter", "HoseTap", "DryerVent", "AirConditioner"],
+    },
     // A PlanOpening's doorbell (world building).
     PropertyEnum {
         name: "PlanDoorbell",
@@ -347,6 +380,16 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
             "Plank",
             "Dutch",
         ],
+    },
+    // How a PlanOpening's glass is divided (world building).
+    PropertyEnum {
+        name: "PlanGrille",
+        items: &["Grid", "Prairie", "Diamond", "Leaded", "Stained"],
+    },
+    // A PlanOpening's stained glass pattern (world building).
+    PropertyEnum {
+        name: "PlanStainedPattern",
+        items: &["Border", "Lozenge", "Sunrise"],
     },
     // The glass in a PlanOpening (world building).
     PropertyEnum {
@@ -529,7 +572,9 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
     // How a floor plan railing is built (world building).
     PropertyEnum {
         name: "PlanRailingStyle",
-        items: &["Porch", "Turned", "Modern", "Metal", "Cable", "Glass", "Pipe"],
+        items: &[
+            "Porch", "Turned", "Modern", "Metal", "Cable", "Glass", "Pipe",
+        ],
     },
     // How a floor plan fence is built (building gap list item 9).
     PropertyEnum {

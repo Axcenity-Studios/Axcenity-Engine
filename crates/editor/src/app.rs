@@ -64,6 +64,8 @@ mod dialogues;
 mod documents;
 mod door_details;
 mod door_styles;
+mod glass_finishes;
+mod opening_grilles;
 mod drop_to_surface;
 mod edit_characters;
 mod edits;
@@ -180,6 +182,8 @@ mod floor_plan_underlay_tests;
 mod floor_plans;
 mod group_mesh;
 mod inventory;
+pub(crate) mod edge_weeds;
+pub(crate) mod ivy;
 mod physics_drop;
 mod plan_drawing;
 mod plan_drawn_roofs;
@@ -198,6 +202,7 @@ mod plan_presets;
 mod plan_print;
 mod plan_sheet;
 mod porch_options;
+mod wall_fixtures;
 mod intersections;
 mod road_kinds;
 mod road_panel;
@@ -905,6 +910,9 @@ pub struct EditorApp {
     layout_name: Option<layouts::LayoutName>,
     /// A saved layout picked in the menu, switched to after the menu is drawn.
     pending_layout: Option<String>,
+    /// The simple starting layout was offered and answered (saved, so it's
+    /// offered once; `app/layouts.rs`).
+    simple_layout_answered: bool,
     /// The ribbon's tabs, including the ones people made. Saved between runs.
     ribbon_tabs: RibbonTabs,
     /// View > Light Cones: show every light's reach in the viewport, not
@@ -1049,6 +1057,8 @@ struct RibbonClicks {
     weld: bool,
     /// World ▸ Vehicle ▸ Make Selected Model Drivable.
     make_drivable: Option<InstanceId>,
+    /// World ▸ Vehicle ▸ a built-in vehicle, by name.
+    vehicle_kind: Option<&'static str>,
     /// Shape ▸ Combine: Union, Negate, Intersect or Separate.
     solid: Option<crate::app::solid::SolidAction>,
     /// Shape ▸ Constraints ▸ Constraint: the joint picked, or `Some(None)`
@@ -1752,6 +1762,7 @@ impl EditorApp {
             saved_layouts: Default::default(),
             layout_name: None,
             pending_layout: None,
+            simple_layout_answered: false,
             ribbon_tabs: RibbonTabs::default(),
             autorecover: Default::default(),
             blender_path: String::new(),
@@ -1859,8 +1870,11 @@ impl EditorApp {
             if let Some(folder) = self.recent.first().and_then(|link| link.folder.parent()) {
                 self.start.suggest_parent(folder.to_owned());
             }
+            self.simple_layout_answered =
+                storage.get_string(layouts::SIMPLE_LAYOUT_KEY).as_deref() == Some("answered");
             if let Some(text) = storage.get_string(LAYOUT_KEY) {
                 self.layout = Layout::from_text(&text);
+                self.offer_simple_layout();
             }
             self.saved_layouts = layouts::load_saved_layouts(storage);
             if let Some(text) = storage.get_string(RIBBON_TABS_KEY) {
@@ -2094,6 +2108,9 @@ impl eframe::App for EditorApp {
             .collect();
         storage.set_string(LAYOUT_KEY, self.layout.to_text());
         storage.set_string(layouts::SAVED_LAYOUTS_KEY, self.saved_layouts.to_text());
+        if self.simple_layout_answered {
+            storage.set_string(layouts::SIMPLE_LAYOUT_KEY, "answered".to_owned());
+        }
         storage.set_string(RIBBON_TABS_KEY, self.ribbon_tabs.to_text());
         storage.set_string(start::StartNav::KEY, self.start.nav().to_text());
         let cones = if self.light_cones { "on" } else { "off" };
@@ -3303,6 +3320,8 @@ mod door_details_tests;
 #[cfg(test)]
 mod door_styles_tests;
 #[cfg(test)]
+mod opening_grilles_tests;
+#[cfg(test)]
 mod drop_to_surface_tests;
 #[cfg(test)]
 mod exact_tests;
@@ -3378,6 +3397,8 @@ mod option_picture_tests;
 mod organize_tests;
 #[cfg(test)]
 mod palette_tests;
+#[cfg(test)]
+mod editor_overview;
 #[cfg(test)]
 mod panel_gallery;
 #[cfg(test)]
@@ -3571,3 +3592,5 @@ mod undo_tests;
 mod vehicle_tests;
 #[cfg(test)]
 mod version_history_tests;
+#[cfg(test)]
+mod wall_fixtures_tests;

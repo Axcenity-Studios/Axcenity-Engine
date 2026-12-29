@@ -186,7 +186,7 @@ mod tests {
 
     #[test]
     fn the_console_collapses_to_its_tabs_and_opens_again() {
-        let mut dock = super::super::default_dock();
+        let mut dock = super::super::busy_dock();
         let path = console(&dock);
         assert!(can_collapse(&dock, path));
         set_collapsed(&mut dock, path, true);
@@ -206,7 +206,7 @@ mod tests {
 
     #[test]
     fn only_panels_stacked_under_another_collapse() {
-        let dock = super::super::default_dock();
+        let dock = super::super::busy_dock();
         let explorer = dock.find_tab(&Pane::Explorer).unwrap();
         let properties = dock.find_tab(&Pane::Properties).unwrap();
         assert!(!can_collapse(
@@ -221,7 +221,7 @@ mod tests {
 
     #[test]
     fn opening_a_tab_of_a_collapsed_panel_opens_the_panel() {
-        let mut layout = super::super::Layout::default();
+        let mut layout = super::super::Layout::busy();
         let path = console(&layout.dock);
         set_collapsed(&mut layout.dock, path, true);
         layout.open(Pane::Console);

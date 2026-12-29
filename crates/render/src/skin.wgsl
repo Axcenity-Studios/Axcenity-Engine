@@ -274,7 +274,7 @@ fn skin_surface(
             base_color, row, sharp, broad) * flash.radiance
             + lightning_fill(world_position, diffuse_n, base_color, flash);
     }
-    let lamps = tile_lamps(pixel);
+    let lamps = tile_lamps(pixel, world_position);
     var slot = 0u;
     for (var i = 0u; i < lamps.count; i++) {
         let lamp = lamp_arrival_parts(lamps, i, slot, world_position, geometric, pixel, solid);

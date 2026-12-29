@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "audio"
+title = "Captions: the words of what you hear, at the bottom of the screen"
+details = "A Sound can have a Caption, its words, and players see them at the bottom of the screen while they can hear it: an announcement on a platform shows while you're near enough to hear it, and fades from the list once you've had time to read it. A line a character says with PlayLipSync shows the text it was made from, so nobody types it twice. At most two show at once, the nearest first, above the hotbar and clear of the touch controls. Captions are on for speech and announcements; sound effects with CaptionKind SoundEffect, such as [door creaks], show only for players who turn on GuiService.CaptionSounds. Both are switches on the game menu's Interface page, kept in save slots with the other game UI settings."
+features = ["audio.sound", "ui.game-ui"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

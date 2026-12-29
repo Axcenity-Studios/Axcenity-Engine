@@ -2235,6 +2235,12 @@ mod vehicle_controller_and_ui_tests {
             .set_property(controller, "AutoRotate", Value::Bool(false))
             .unwrap();
         assert!(hidden(&world, "TurnSpeed"));
+        // A slide's friction shows once it slides from a run.
+        assert!(hidden(&world, "SlideFriction") && !hidden(&world, "RunSlide"));
+        world
+            .set_property(controller, "RunSlide", Value::Bool(true))
+            .unwrap();
+        assert!(!hidden(&world, "SlideFriction"));
     }
 
     /// A UI element's transparencies are scrub boxes in percent (no

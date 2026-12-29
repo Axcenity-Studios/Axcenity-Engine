@@ -1059,6 +1059,94 @@ mod tests {
         assert!(bent("Sprint") > 60.0);
     }
 
+    /// Elbows and knees bend on their hinges (`hinges.py`, 2026-12-29): in
+    /// the takes the character moves in and Character Studio's gestures,
+    /// no elbow or knee goes past `anim`'s joint table, and no forearm
+    /// turns about itself at the elbow (the thumbs up turned the left one
+    /// 104 degrees there, a pinch in the skin), nor a shin at a straight
+    /// knee (the library's stance turned the right one 42 degrees). The
+    /// run's slide too (its tucked knee bent 14 degrees off its hinge until
+    /// the thigh could turn further in deep bends, `DEEP`); `SlideEnd`
+    /// folds the knee 7 degrees past its fullest bend as it gets up, which
+    /// is the take's own fold, not its hinge.
+    #[test]
+    fn the_starter_takes_bend_elbows_and_knees_on_their_hinges() {
+        use axcenity_anim::Side;
+        use axcenity_anim::anatomy::{Anatomy, Joint};
+        use axcenity_anim::twist::twist_angle;
+        let model = axcenity_assets::load_model(
+            DEFAULT_HUMANOID_MODEL,
+            Path::new(""),
+            axcenity_assets::ModelFormat::Gltf,
+        )
+        .unwrap();
+        let rig = model.rig.as_deref().unwrap();
+        let anatomy = Anatomy::of(rig).unwrap();
+        let takes = axcenity_assets::load_takes(
+            DEFAULT_HUMANOID_ANIMATIONS,
+            axcenity_assets::ModelFormat::Gltf,
+        )
+        .unwrap();
+        let hinges = [Side::Left, Side::Right]
+            .into_iter()
+            .flat_map(|side| [Joint::Elbow(side), Joint::Knee(side)]);
+        let hinges: Vec<Joint> = hinges.collect();
+        for name in [
+            "Idle",
+            "Walk",
+            "Run",
+            "Sprint",
+            "StrollBack",
+            "JogBack",
+            "JumpNatural",
+            "FallNatural",
+            "LandNatural",
+            "JogStopLeft",
+            "JogStopRight",
+            "Crouch",
+            "CrouchWalk",
+            "IdleTalking",
+            "Yes",
+            "No",
+            "Dance",
+            "Interact",
+            "SlideStart",
+            "Slide",
+        ] {
+            let take = takes.iter().find(|take| take.name == name).unwrap();
+            let bound = take.bind(rig);
+            let keys = (take.duration * 30.0).round() as usize;
+            for key in 0..=keys {
+                let mut pose = rig.rest_pose();
+                take.sample(key as f32 / 30.0, &bound, rig, &mut pose);
+                for (joint, past) in anatomy.violations(rig, &pose) {
+                    assert!(
+                        // A landing's knee straightens a few degrees past the
+                        // rest's slight bend, which `hinges.py` leaves.
+                        !hinges.contains(&joint) || past < 5.0,
+                        "{name} at {key}: {joint:?} {past:.1} degrees past its limits"
+                    );
+                }
+                for &joint in &hinges {
+                    let found = anatomy.get(joint).unwrap();
+                    let rest = rig.bones[found.bone].rest.rotation;
+                    let (_, kept) = found.hinge_parts(pose[found.bone].rotation, rest);
+                    let roll = twist_angle(kept, found.rest_dir).to_degrees().abs();
+                    // A bent knee turns the shin a little (KNEE_TURN).
+                    let most = if matches!(joint, Joint::Elbow(_)) {
+                        3.0
+                    } else {
+                        20.0
+                    };
+                    assert!(
+                        roll < most,
+                        "{name} at {key}: {joint:?} turns {roll:.1} degrees about itself"
+                    );
+                }
+            }
+        }
+    }
+
     /// The stops from a jog (`jog_stop.py`, 2026-12-26) brake on two
     /// steps: the foot ahead stays on the ground and glides back under the
     /// body, the other comes down ahead and glides the rest of the way, the
@@ -1145,8 +1233,10 @@ mod tests {
                 (0.12..0.26).contains(&landed),
                 "{name}'s second foot lands at {landed:.2} s"
             );
+            // 0.050 m as `jog_stop.py` made it; `hinges.py` writes the
+            // legs' keys again, a few micrometres off.
             assert!(
-                ahead > 0.05,
+                ahead > 0.049,
                 "{name}'s second foot lands {ahead:.2} m ahead of the hips"
             );
             assert!(

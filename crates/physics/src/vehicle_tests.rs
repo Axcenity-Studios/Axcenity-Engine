@@ -193,6 +193,79 @@ fn steer_turns_the_front_wheels_and_the_car_and_the_wheel_parts_follow() {
     assert!((turned - 30.0).abs() < 1.0, "front {front}, back {back}");
 }
 
+#[test]
+fn a_seats_steering_wheel_turns_round_its_column_as_the_car_steers() {
+    let mut world = World::new();
+    floor(&mut world);
+    let car = car(&mut world, Vector3::new(0.0, 2.5, 0.0));
+    // A wheel above the seat, its column (its Z) tipped back 20° toward
+    // the driver, left unwelded and anchored as a wheel's part is.
+    let at = Vector3::new(0.0, 4.5, -1.0);
+    let wheel = part(&mut world, at, Vector3::new(2.0, 2.0, 0.3), true);
+    set(&mut world, wheel, "CanCollide", Value::Bool(false));
+    set(
+        &mut world,
+        wheel,
+        "Orientation",
+        Value::Vector3(Vector3::new(-20.0, 0.0, 0.0)),
+    );
+    set(
+        &mut world,
+        car.seat,
+        "SteeringWheel",
+        Value::Instance(Some(wheel)),
+    );
+    let mut physics = Physics::new();
+    run(&mut physics, &mut world, 1.0);
+    let column = |world: &World| {
+        rotate(
+            vector(world, wheel, "Orientation"),
+            Vector3::new(0.0, 0.0, 1.0),
+        )
+    };
+    let spoke = |world: &World| {
+        rotate(
+            vector(world, wheel, "Orientation"),
+            Vector3::new(1.0, 0.0, 0.0),
+        )
+    };
+    let (rest_column, rest_spoke) = (column(&world), spoke(&world));
+    let settled = vector(&world, car.chassis, "Position");
+    let held = vector(&world, wheel, "Position");
+    assert!(
+        (held.y - settled.y - 2.0).abs() < 0.05 && (held.z - settled.z + 1.0).abs() < 0.05,
+        "it rides with the car where it was: {held:?} on {settled:?}"
+    );
+
+    // Steering left, standing still: the front wheels turn 30°, the
+    // steering wheel 14 times as far (420°, so 60° past a whole turn),
+    // anticlockwise as the driver (behind it, up its column) sees it.
+    set(&mut world, car.seat, "Steer", Value::Number(-1.0));
+    run(&mut physics, &mut world, 1.0);
+    let (turned_column, turned_spoke) = (column(&world), spoke(&world));
+    let dot = |a: Vector3, b: Vector3| a.x * b.x + a.y * b.y + a.z * b.z;
+    assert!(
+        dot(rest_column, turned_column) > 0.999,
+        "the column stays put"
+    );
+    let cross = |a: Vector3, b: Vector3| {
+        Vector3::new(
+            a.y * b.z - a.z * b.y,
+            a.z * b.x - a.x * b.z,
+            a.x * b.y - a.y * b.x,
+        )
+    };
+    let angle = dot(cross(rest_spoke, turned_spoke), rest_column)
+        .atan2(dot(rest_spoke, turned_spoke))
+        .to_degrees();
+    assert!((angle - 60.0).abs() < 2.0, "{angle}");
+
+    // Straight again, it comes back.
+    set(&mut world, car.seat, "Steer", Value::Number(0.0));
+    run(&mut physics, &mut world, 1.0);
+    assert!(dot(rest_spoke, spoke(&world)) > 0.999);
+}
+
 /// `v` turned by an Orientation in degrees: Z first, then X, then Y.
 pub(crate) fn rotate(orientation: Vector3, v: Vector3) -> Vector3 {
     let (sx, cx) = orientation.x.to_radians().sin_cos();
@@ -376,4 +449,108 @@ fn a_rolling_cars_wheel_parts_blend_with_it() {
             .all(|blend| !car.wheel_parts.contains(&blend.part) && blend.part != car.chassis),
         "{kept:?}"
     );
+}
+
+#[test]
+fn a_mechanisms_part_hinged_on_a_car_rides_with_it_and_swings_where_its_openness_says() {
+    let mut world = World::new();
+    floor(&mut world);
+    let car = car(&mut world, Vector3::new(0.0, 2.5, 0.0));
+    // A door on the car's right side, its hinge at its front edge, upright,
+    // anchored and unwelded (as a wheel's part is), with a Mechanism.
+    let door = part(
+        &mut world,
+        Vector3::new(3.1, 3.0, -1.0),
+        Vector3::new(0.1, 2.0, 2.0),
+        true,
+    );
+    set(&mut world, door, "CanCollide", Value::Bool(false));
+    let hinge = world.create(ClassName::Attachment).unwrap();
+    world.set_parent(hinge, Some(car.chassis)).unwrap();
+    set(
+        &mut world,
+        hinge,
+        "Position",
+        Value::Vector3(Vector3::new(3.1, 0.5, -2.0)),
+    );
+    set(
+        &mut world,
+        hinge,
+        "Orientation",
+        Value::Vector3(Vector3::new(0.0, 0.0, 90.0)),
+    );
+    let mechanism = world.create(ClassName::Mechanism).unwrap();
+    world.set_parent(mechanism, Some(door)).unwrap();
+    set(&mut world, mechanism, "Pivot", Value::Instance(Some(hinge)));
+    set(&mut world, mechanism, "OpenAmount", Value::Number(90.0));
+    let mut physics = Physics::new();
+    run(&mut physics, &mut world, 1.0);
+    let on_car = |world: &World| {
+        let (a, b) = (
+            vector(world, door, "Position"),
+            vector(world, car.chassis, "Position"),
+        );
+        Vector3::new(a.x - b.x, a.y - b.y, a.z - b.z)
+    };
+    let shut = on_car(&world);
+    assert!(
+        (shut.x - 3.1).abs() < 0.05 && (shut.z + 1.0).abs() < 0.05,
+        "{shut:?}"
+    );
+    // Driving at speed, it stays on the car after every frame.
+    set(&mut world, car.seat, "MaxSpeed", Value::Number(30.0));
+    set(&mut world, car.seat, "Throttle", Value::Number(1.0));
+    for _ in 0..120 {
+        physics.step(&mut world, 1.0 / 60.0);
+        let now = on_car(&world);
+        assert!(
+            (now.x - shut.x).abs() < 0.05 && (now.z - shut.z).abs() < 0.05,
+            "it trails the car: {now:?} from {shut:?} at {}",
+            speed(&world, &car)
+        );
+    }
+    assert!(speed(&world, &car) > 10.0);
+    // Stopped and opened all the way (its gameplay system writes Openness):
+    // it has swung out round the hinge, its middle a unit out to the side.
+    set(&mut world, car.seat, "Throttle", Value::Number(0.0));
+    set(&mut world, car.seat, "HandBrake", Value::Bool(true));
+    run(&mut physics, &mut world, 3.0);
+    set(&mut world, mechanism, "Openness", Value::Number(1.0));
+    run(&mut physics, &mut world, 0.1);
+    let open = on_car(&world);
+    assert!(
+        (open.x - 4.1).abs() < 0.1 && (open.z + 2.0).abs() < 0.1,
+        "{open:?}"
+    );
+}
+
+#[test]
+fn raising_a_wheel_on_a_parked_car_lowers_that_corner() {
+    let mut world = World::new();
+    floor(&mut world);
+    let car = car(&mut world, Vector3::new(0.0, 2.5, 0.0));
+    let mut physics = Physics::new();
+    run(&mut physics, &mut world, 4.0);
+    let corner = |world: &World| {
+        let at = vector(world, car.chassis, "Position");
+        let turn = rotate(
+            vector(world, car.chassis, "Orientation"),
+            Vector3::new(3.0, 0.0, -5.0),
+        );
+        at.y + turn.y
+    };
+    let level = corner(&world);
+    // The front right wheel half a unit higher on the car, as a bus
+    // kneels, once it has gone to sleep.
+    let on = vector(&world, car.wheels[1], "Position");
+    let raised = Vector3::new(on.x, on.y + 0.5, on.z);
+    set(
+        &mut world,
+        car.wheels[1],
+        "Position",
+        Value::Vector3(raised),
+    );
+    run(&mut physics, &mut world, 3.0);
+    let down = level - corner(&world);
+    assert!(down > 0.3, "the corner went down {down}");
 }

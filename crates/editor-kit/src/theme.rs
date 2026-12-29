@@ -2487,6 +2487,7 @@ pub fn class_icon(class: ClassName) -> &'static str {
         ClassName::SignalCabinet => icons::CIRCUITRY,
         ClassName::WorkZoneDevice => icons::TRAFFIC_CONE,
         ClassName::Train => icons::TRAIN,
+        ClassName::Station => icons::SIGNPOST,
         ClassName::TransitLine => icons::TRAIN_SIMPLE,
         ClassName::TransitStop => icons::MAP_PIN,
         ClassName::StreetFixture => icons::LIGHTNING,
@@ -2504,6 +2505,7 @@ pub fn class_icon(class: ClassName) -> &'static str {
         ClassName::PlanBeam => icons::ROWS,
         ClassName::PlanSkylight => icons::SUN,
         ClassName::PlanChimney => icons::FACTORY,
+        ClassName::PlanFixture => icons::PLUG,
         ClassName::PlanGutter => icons::DROP_HALF_BOTTOM,
         ClassName::PlanDownspout => icons::DROP,
         ClassName::PlanPorch => icons::HOUSE_SIMPLE,
@@ -2661,6 +2663,7 @@ pub fn class_color(class: ClassName, visuals: &egui::Visuals) -> Color32 {
         | ClassName::SignalCabinet
         | ClassName::WorkZoneDevice
         | ClassName::Train
+        | ClassName::Station
         | ClassName::TransitLine
         | ClassName::TransitStop
         | ClassName::StreetFixture
@@ -2678,6 +2681,7 @@ pub fn class_color(class: ClassName, visuals: &egui::Visuals) -> Color32 {
         | ClassName::PlanBeam
         | ClassName::PlanSkylight
         | ClassName::PlanChimney
+        | ClassName::PlanFixture
         | ClassName::PlanGutter
         | ClassName::PlanDownspout
         | ClassName::PlanPorch

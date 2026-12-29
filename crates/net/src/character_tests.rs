@@ -124,7 +124,8 @@ impl Device {
             self.physics.step(&mut self.world, seconds);
         }
         self.scripts.heartbeat(&mut self.world, seconds);
-        self.network.set_running(input.run);
+        self.network
+            .set_running(input.run || self.characters.active_run_sliding());
         self.network
             .record_move(&self.world, &self.scripts, &mut self.characters);
         self.network.send(&mut self.world, &mut self.scripts);

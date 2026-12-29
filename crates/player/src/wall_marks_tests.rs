@@ -1626,3 +1626,115 @@ fn a_railings_cap_shadow_at_medium_and_high() {
         eprintln!("railing {quality:?}: mean {:?}", mean(&pixels));
     }
 }
+
+/// Seen from inside the room with an opening, looking out of it into
+/// Lighting's grey distance fog: the room's own walls are clear (the fog is
+/// the street's air, which doesn't fill the room), the street through the
+/// opening is fogged, and there's no edge in the air at the opening (PR
+/// 1831; the coordinator's doorway check, 2026-12-29). Saved as
+/// `doorway-fog.png` and `doorway-clear.png` in `$AXCENITY_MARKS_OUT` (the
+/// temp folder by default) for a look; prints the room's walls' and the
+/// opening's means each way.
+#[test]
+#[ignore = "diagnostic: run by hand on a GPU, AXCENITY_MARKS_OUT for the pictures"]
+fn a_foggy_street_seen_from_inside_a_room() {
+    let Some((device, queue)) = super::tests::test_gpu() else {
+        eprintln!("skipped: no graphics adapter on this machine");
+        return;
+    };
+    let out = std::env::var_os("AXCENITY_MARKS_OUT")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(std::env::temp_dir);
+    std::fs::create_dir_all(&out).unwrap();
+    let assets = test_assets();
+    // From the back of the room, looking out of the opening (front wall,
+    // z -4, x -2 to 2, 1 to 7 up) at the street.
+    let camera = FlyCamera::looking_at(Vec3::new(0.0, 4.0, 2.5), Vec3::new(0.0, 3.0, -20.0));
+    let mut means = Vec::new();
+    for fog in [true, false] {
+        let mut world = room_with_an_opening();
+        if fog {
+            let lighting = world.lighting();
+            for (name, value) in [
+                ("FogStart", Value::Number(0.0)),
+                ("FogEnd", Value::Number(40.0)),
+            ] {
+                world.set_property(lighting, name, value).unwrap();
+            }
+        }
+        let settings = GraphicsSettings {
+            anti_aliasing: Some(axcenity_render::AntiAliasing::Off),
+            ..GraphicsSettings::default()
+        };
+        let mut renderer =
+            TextureRenderer::with_graphics(&device, &queue, (WIDTH, HEIGHT), settings);
+        let mut particles = Particles::new();
+        let surfaces = &mut |skip, paths: &[(Vector3, Vector3)]| {
+            axcenity_physics::surface_hits(&world, &assets, skip, paths)
+                .into_iter()
+                .map(|hit| {
+                    hit.map(|hit| axcenity_scene::SurfaceHit {
+                        position: hit.position,
+                        normal: hit.normal,
+                        plant: hit.plant,
+                        crown: !hit.can_collide,
+                        part: Some(hit.instance),
+                    })
+                })
+                .collect()
+        };
+        let mut list = axcenity_scene::build_draw_list(&world, &assets, camera.to_render_camera());
+        for _ in 0..WEATHER_FILLED {
+            particles.add_weather(&mut list);
+            particles.update_against(&world, 1.0 / 60.0, surfaces);
+        }
+        for _ in 0..24 {
+            let mut list =
+                axcenity_scene::build_draw_list(&world, &assets, camera.to_render_camera());
+            particles.add_weather(&mut list);
+            particles.update_against(&world, 1.0 / 60.0, surfaces);
+            renderer.render(&list).unwrap();
+        }
+        let pixels = renderer.read_pixels();
+        let name = if fog { "fog" } else { "clear" };
+        save(&out.join(format!("doorway-{name}.png")), &pixels);
+        // The opening is about the middle third across and the middle half
+        // down; the room's walls are the frame's left and right sixths.
+        let region = |columns: std::ops::Range<u32>, rows: std::ops::Range<u32>| {
+            let mut sum = [0.0f64; 3];
+            let mut count = 0.0;
+            for row in rows {
+                for column in columns.clone() {
+                    let p = &pixels[((row * WIDTH + column) * 4) as usize..];
+                    for c in 0..3 {
+                        sum[c] += f64::from(p[c]);
+                    }
+                    count += 1.0;
+                }
+            }
+            sum.map(|c| (c / count) as f32)
+        };
+        let walls = {
+            let [l, r] = [
+                region(0..WIDTH / 6, HEIGHT / 4..HEIGHT * 3 / 4),
+                region(WIDTH * 5 / 6..WIDTH, HEIGHT / 4..HEIGHT * 3 / 4),
+            ];
+            [0, 1, 2].map(|c| (l[c] + r[c]) * 0.5)
+        };
+        let opening = region(WIDTH * 2 / 5..WIDTH * 3 / 5, HEIGHT * 2 / 5..HEIGHT * 3 / 5);
+        eprintln!("doorway {name}: the room's walls {walls:?}, through the opening {opening:?}");
+        means.push((walls, opening));
+    }
+    let ((fog_walls, fog_opening), (clear_walls, clear_opening)) = (means[0], means[1]);
+    let off = |a: [f32; 3], b: [f32; 3]| (0..3).map(|c| (a[c] - b[c]).abs()).fold(0.0, f32::max);
+    eprintln!(
+        "the fog moves the room's walls by {} and the street through the opening by {}",
+        off(fog_walls, clear_walls),
+        off(fog_opening, clear_opening)
+    );
+    assert!(
+        off(fog_opening, clear_opening) > 3.0 * off(fog_walls, clear_walls).max(2.0),
+        "the street is foggy and the room clear: walls {fog_walls:?} against {clear_walls:?}, \
+         opening {fog_opening:?} against {clear_opening:?}"
+    );
+}
