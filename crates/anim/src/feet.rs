@@ -82,6 +82,12 @@ const STEP_TIME_TAKEN: f32 = 0.22;
 /// `SKIM_LIFT_SHARE` of the leg (about 2.5 cm).
 const SKIM_RISE: f32 = 0.15;
 const SKIM_LIFT_SHARE: f32 = 0.03;
+/// A step that follows the other foot's asked one (the rear foot coming up
+/// behind a punch's step-in) lifts a little higher, by this share of how far
+/// it goes, at most `FOLLOW_LIFT_SHARE` of the leg (about 5 cm): low, but
+/// clear of the floor.
+const FOLLOW_RISE: f32 = 0.3;
+const FOLLOW_LIFT_SHARE: f32 = 0.06;
 /// A foot held on its ball turns heel up to keep its ankle within reach of
 /// the hip, as the heel lifts at toe-off, until its sole is pitched this
 /// far (radians, 55°) from the ground: as far as a shoe bends at the ball.
@@ -254,6 +260,9 @@ struct Hold {
     step: f32,
     /// How much of that step is still to go, 1 to 0.
     step_left: f32,
+    /// Whether that step keeps low and within the leg's reach (asked for,
+    /// or taken while the other foot's asked step is under way).
+    skim: bool,
     /// How far (radians) the heel is turned up about the ball, and the toes
     /// about their tips to lift the ball, eased.
     heel: f32,
@@ -485,6 +494,7 @@ pub(crate) fn plant(
         // Whether the other foot is stepping: this one waits for it to land.
         let other = run.holds[1 - side];
         let other_stepping = other.put.is_none() && other.step_left > 0.0;
+        let other_skims = other_stepping && other.skim;
         // Asked while the other foot steps, it waits for it to land.
         let asked = step_now[side] && !other_stepping;
         run.step_now[side] |= step_now[side] && other_stepping && run.holds[side].put.is_some();
@@ -588,8 +598,14 @@ pub(crate) fn plant(
         // too, or asked to step: it steps across to the animation.
         if was_held && hold.put.is_none() && down && (both_down || asked) {
             let far = Vec3::new(hold.at.x - target.x, 0.0, hold.at.z - target.z).length();
+            // One that has to follow the other foot's asked step (the body
+            // lunging on past it in a punch's step-in) keeps low too, as a
+            // fighter's rear foot comes up behind.
+            hold.skim = asked || other_skims;
             let (rise, most) = if asked {
                 (SKIM_RISE, SKIM_LIFT_SHARE)
+            } else if other_skims {
+                (FOLLOW_RISE, FOLLOW_LIFT_SHARE)
             } else {
                 (STEP_RISE, STEP_LIFT_SHARE)
             };
@@ -623,6 +639,34 @@ pub(crate) fn plant(
             if hold.put.is_none() && hold.step > 0.0 {
                 targets[side].y += lift;
             }
+            // A skimming step the body has gone on past (a punch's
+            // step-in carrying the hips away from the rear foot) keeps in
+            // reach of the hip, coming on along the floor, rather than the
+            // stretched leg lifting it into the air behind.
+            // (On the ball of the foot, heel up as far as the shoe allows.)
+            let out = |ankle: Vec3| match to_toe.filter(|_| hold.on_ball) {
+                Some(to_toe) => !shoe.heel_up(hip, longest, ankle + to_toe, ankle).2,
+                None => hip.distance(ankle) > longest,
+            };
+            if hold.put.is_none() && hold.skim && out(targets[side]) {
+                let from = targets[side];
+                let to = Vec3::new(target.x, from.y, target.z);
+                let (mut near, mut far) = (1.0f32, 0.0f32);
+                for _ in 0..12 {
+                    let mid = 0.5 * (near + far);
+                    if out(from.lerp(to, mid)) {
+                        far = mid;
+                    } else {
+                        near = mid;
+                    }
+                }
+                targets[side] = from.lerp(to, near);
+                hold.at = Vec3::new(
+                    target.x + (targets[side].x - target.x) / hold.weight,
+                    hold.at.y,
+                    target.z + (targets[side].z - target.z) / hold.weight,
+                );
+            }
         } else {
             hold.weight = 0.0;
             hold.step = 0.0;
@@ -632,12 +676,14 @@ pub(crate) fn plant(
         // down again, eased, once it's let go or flat.
         if let Some(to_toe) = to_toe {
             let ball = targets[side] + to_toe;
-            let (heel, tip) = if hold.put.is_some() && hold.on_ball {
-                let (heel, tip, _) = shoe.heel_up(hip, longest, ball, targets[side]);
-                (heel, tip)
-            } else {
-                (0.0, 0.0)
-            };
+            // (A low step keeps it heel up as it goes, as far as it needs.)
+            let (heel, tip) =
+                if (hold.put.is_some() || hold.skim && hold.step_left > 0.0) && hold.on_ball {
+                    let (heel, tip, _) = shoe.heel_up(hip, longest, ball, targets[side]);
+                    (heel, tip)
+                } else {
+                    (0.0, 0.0)
+                };
             let ease = 1.0 - (-seconds / HEEL_TIME).exp();
             hold.heel += (heel - hold.heel) * ease;
             hold.tip += (tip - hold.tip) * ease;
