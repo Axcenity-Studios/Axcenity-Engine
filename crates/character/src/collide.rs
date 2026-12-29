@@ -343,7 +343,7 @@ pub(crate) fn fly(
 ) {
     let step = limits.step;
     let start = fall.velocity;
-    fall.velocity -= gravity(world) * dt;
+    fall.velocity -= gravity(world) * limits.gravity_scale * dt;
     if limits.terminal > 0.0 {
         fall.velocity = fall.velocity.max(-limits.terminal);
     }

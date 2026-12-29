@@ -86,6 +86,14 @@ STYLES = {
     "braid01": {"width": 0.012, "longest": 0.14, "strip": 0.16, "gather": (0.005, 1.565, -0.075)},
     "short03": {"width": 0.011, "longest": 0.07, "strip": 0.09},
     "short04": {"width": 0.011, "longest": 0.07, "strip": 0.09},
+    "short04_receding": {"width": 0.011, "longest": 0.07, "strip": 0.09},
+    # Margaret Toigo's bobs: the inverted ones are longer at the front.
+    "bob_blunt": {"width": 0.014, "longest": 0.15, "strip": 0.18},
+    "bob_blunt_bangs": {"width": 0.014, "longest": 0.15, "strip": 0.18},
+    "bob_curled_under": {"width": 0.014, "longest": 0.15, "strip": 0.18},
+    "bob_curled_under_bangs": {"width": 0.014, "longest": 0.15, "strip": 0.18},
+    "bob_inverted": {"width": 0.014, "longest": 0.2, "strip": 0.22},
+    "bob_inverted_bangs": {"width": 0.014, "longest": 0.2, "strip": 0.22},
 }
 #: The layers of cards: how high each lies over the shell (metres), its
 #: width as a share of the hairstyle's, and the share of the shell it is

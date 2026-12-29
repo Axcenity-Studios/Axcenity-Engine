@@ -141,7 +141,7 @@ pub fn shapes(plan: &Plan, target: Target, screen: &Screen) -> Vec<gizmo::Shape>
 
 /// Where along the line from `origin` going `direction` (one unit long)
 /// comes nearest `ray`, or `None` if the ray runs along it.
-fn along(origin: Vec3, direction: Vec3, ray: axcenity_scene::Ray) -> Option<f32> {
+pub(super) fn along(origin: Vec3, direction: Vec3, ray: axcenity_scene::Ray) -> Option<f32> {
     let w = origin - ray.origin;
     let b = direction.dot(ray.direction);
     let denom = 1.0 - b * b;

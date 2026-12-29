@@ -327,7 +327,7 @@ fn each_leafs_leaf_pieces_come_before_its_other_parts() {
         .into_iter()
         .map(|(n, ..)| n)
         .collect();
-    let leaf_parts = ["Leaf", "Panel", "Handle", "Hinge", "Astragal"];
+    let leaf_parts = ["Leaf", "Panel", "Handle", "Deadbolt", "Hinge", "Astragal"];
     // A run of Leaf pieces starts each leaf; a leaf's other parts follow.
     let leaves = names
         .iter()

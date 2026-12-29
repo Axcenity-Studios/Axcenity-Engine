@@ -141,24 +141,33 @@ pub fn pulled(
         WallFace::Side(side) => {
             let along = w.direction();
             let by = Vec2::new(-along.y, along.x) * side * distance;
-            let mut edits = Vec::new();
-            for other in &plan.walls {
-                for (start, at) in [(true, other.start), (false, other.end)] {
-                    let key = if start { "Start" } else { "End" };
-                    // Its own ends, the ends at its corners, and the ends
-                    // of walls that meet its side.
-                    let meets = other.id == wall
-                        || at.distance(w.start) <= JOIN
-                        || at.distance(w.end) <= JOIN
-                        || distance_to(at, w.start, w.end) <= w.thickness / 2.0 + JOIN;
-                    if meets {
-                        edits.push((other.id, key, point(at + by)));
-                    }
-                }
-            }
-            Ok(edits)
+            Ok(side_moved(&plan, w, by)
+                .into_iter()
+                .map(|((id, start), at)| (id, if start { "Start" } else { "End" }, point(at)))
+                .collect())
         }
     }
+}
+
+/// Where each wall end goes when `wall` moves `by` on the plan, its
+/// joined walls stretching to follow: its own ends, the ends at its
+/// corners, and the ends of walls that meet its side. Each end is a wall
+/// and whether it's that wall's Start. The Pull tool on a wall's side and
+/// a selected room's wall arrows both move a wall this way.
+pub fn side_moved(plan: &Plan, wall: &Wall, by: Vec2) -> Vec<((InstanceId, bool), Vec2)> {
+    let mut moves = Vec::new();
+    for other in &plan.walls {
+        for (start, at) in [(true, other.start), (false, other.end)] {
+            let meets = other.id == wall.id
+                || at.distance(wall.start) <= JOIN
+                || at.distance(wall.end) <= JOIN
+                || distance_to(at, wall.start, wall.end) <= wall.thickness / 2.0 + JOIN;
+            if meets {
+                moves.push(((other.id, start), at + by));
+            }
+        }
+    }
+    moves
 }
 
 /// Whether another wall meets `wall`'s end at Start (`start`) or End: at

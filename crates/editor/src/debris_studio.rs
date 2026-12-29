@@ -544,6 +544,7 @@ pub fn kind_icon(kind: Kind) -> &'static str {
         Kind::Pebble => icons::EGG,
         Kind::Slab => icons::STACK,
         Kind::Outcrop => icons::MOUNTAINS,
+        Kind::Crag => icons::CUBE,
         Kind::Stick => icons::LINE_SEGMENT,
         Kind::Branch => icons::LINE_SEGMENTS,
         Kind::Log => icons::CIRCLES_THREE,

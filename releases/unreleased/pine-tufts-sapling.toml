@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "editor"
+title = "Trees: full pine tops, needle tufts and a bottle-brush pine sapling"
+details = "Pine tops stay full to the point, the needles are dark inside each tuft with light tips, the white pine is a lighter green, and the pine sapling grows whorls of upturned shoots, each a bottle brush of needles."
+features = ["renderer.foliage"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

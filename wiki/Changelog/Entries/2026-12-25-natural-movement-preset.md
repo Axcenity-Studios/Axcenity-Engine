@@ -1,0 +1,4 @@
+---
+date: 2026-12-25
+---
+- **Natural movement preset and sprint build-up** (`core` `movement_preset.rs` and `class.rs`, `character` `lib.rs`, `net` `predict.rs` and `ownership.rs`, `project` `default_humanoid.rs`): controllers gain `SprintSpeed` (0, off) and `SprintBuildTime` (1 s): running on the ground eases from `RunSpeed` to `SprintSpeed`. The sixth preset, Natural (walk 5, run 12, sprint 17, jump 1.6), is what a new default character starts on; class defaults don't change, so saved characters keep their values. The sprint's timer is predicted (`FeelState::sprint`, network protocol 44 → 45) and the server's speed check allows `SprintSpeed`. The default humanoid's walk tree gains a half-speed stroll, and CrouchWalk becomes a stride-matched blend tree. Second step of Paul's 2026-12-25 movement brief. `docs/scripting/api-character.md`.

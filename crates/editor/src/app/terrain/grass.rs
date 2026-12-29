@@ -207,7 +207,7 @@ impl EditorApp {
             .map(|()| place)
     }
 
-    /// Ctrl+click with the Grass brush: picks the painted type growing
+    /// Alt+click with the Grass brush: picks the painted type growing
     /// most at `point`.
     pub(super) fn sample_grass(&mut self, terrain: InstanceId, point: Vec3) {
         let (Some(placement), Some(data)) = (

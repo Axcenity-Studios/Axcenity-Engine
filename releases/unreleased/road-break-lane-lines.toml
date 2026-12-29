@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "terrain"
+title = "Breaking a road keeps its lane line changes on each part"
+details = "Break segment now gives each of the two roads the lane line changes that were on its own stretches, counted from its own start, instead of the whole road's list on both. Opening a closed road counts its changes from the new start, and a change that ran over the old first point is split in two."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

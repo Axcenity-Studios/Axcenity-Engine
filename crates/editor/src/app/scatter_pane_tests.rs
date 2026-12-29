@@ -42,6 +42,7 @@ fn pointer(point: Vec3, pressed: bool, down: bool, released: bool, shift: bool) 
             shift,
             ..Default::default()
         },
+        picked: false,
         seconds: 1.0 / 60.0,
     }
 }
@@ -997,5 +998,56 @@ fn strokes_keep_off_a_house_unless_told_and_clearing_takes_plants_out_of_it() {
     );
     app.undo();
     assert_eq!(inside(&app), grown_in);
+    std::fs::remove_dir_all(parent).unwrap();
+}
+
+#[test]
+fn alt_click_picks_up_the_painted_item_nearest_the_click() {
+    let (mut app, parent, _) = app_with_project("alt-pick");
+    let terrain = create_terrain(&mut app);
+    app.layout.open(Pane::Scatter);
+    app.refresh_scatter_palettes();
+    app.scatter_action(ScatterAction::Paint(true));
+    let fern = FoliageSource::Model("assets/models/Fern.glb".into());
+    app.world
+        .terrain_mut(terrain)
+        .unwrap()
+        .foliage_mut()
+        .push(axcenity_core::FoliageInstance {
+            source: fern.clone(),
+            x: 32.0,
+            z: 32.0,
+            yaw: 0.0,
+            scale: 1.0,
+            collide: false,
+            lean: 0.0,
+            sink: 0.0,
+            shadow: true,
+        });
+    let placement = axcenity_terrain::Placement::of(app.world.get(terrain).unwrap()).unwrap();
+    let data = app.world.terrain(terrain).unwrap().clone();
+    let at = placement.to_world_xz(&data, axcenity_render::glam::Vec2::new(32.0, 32.0));
+    let click = |x: f32| TerrainPointer {
+        picked: true,
+        modifiers: egui::Modifiers::ALT,
+        ..pointer(Vec3::new(x, 0.0, at.y), false, false, false, false)
+    };
+    // Far from it, nothing is picked up and nothing is painted.
+    app.scatter_pointer(click(at.x + app.scatter.radius + 4.0));
+    assert!(app.scatter.palette().unwrap().items.is_empty());
+    // Beside it, the fern goes into the palette; a second pick adds no twin.
+    app.scatter_pointer(click(at.x + 0.5));
+    app.scatter_pointer(click(at.x));
+    let sources: Vec<&FoliageSource> = app
+        .scatter
+        .palette()
+        .unwrap()
+        .items
+        .iter()
+        .map(|item| &item.source)
+        .collect();
+    assert_eq!(sources, [&fern]);
+    assert!(app.scatter.stroke.is_none(), "a pick paints nothing");
+    assert_eq!(foliage(&app, terrain).len(), 1);
     std::fs::remove_dir_all(parent).unwrap();
 }

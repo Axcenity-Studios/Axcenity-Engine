@@ -61,7 +61,7 @@ fn distance_slice(distance: f32) -> f32 {
 // The way from the camera through the screen at `uv` (0 to 1, from the
 // top left).
 fn view_ray(uv: vec2<f32>) -> vec3<f32> {
-    let far = frame.inv_view_proj * vec4<f32>(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0, 1.0, 1.0);
+    let far = frame.inv_view_proj * vec4<f32>(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0, 0.0, 1.0);
     return normalize(far.xyz / far.w - frame.camera_position.xyz);
 }
 
@@ -87,19 +87,17 @@ fn air_sun_visibility(position: vec3<f32>) -> f32 {
 
 // The lamps' light at `position` scattered toward the camera looking along
 // `dir` (at `uv` on screen), before the fog's own share of it: each lamp
-// listed for the cell's tile of the screen, where its shadows allow.
+// listed for the cell's cluster, where its shadows allow.
 fn lamp_air_light(position: vec3<f32>, dir: vec3<f32>, uv: vec2<f32>) -> vec3<f32> {
     var light = vec3<f32>(0.0);
     if frame.lights.x == 0u {
         return light;
     }
     let pixel = uv / frame.ambient_occlusion.zw;
-    let tile = vec2<u32>(pixel) / max(frame.lights.y, 1u);
-    let first = (tile.y * frame.lights.z + tile.x) * (LIGHTS_PER_TILE + 1u);
-    let count = min(tile_lights[first], LIGHTS_PER_TILE);
+    let listed = cluster_lamps(pixel, distance(frame.camera_position.xyz, position));
     let unturned = mat2x2<f32>(1.0, 0.0, 0.0, 1.0);
-    for (var i = 0u; i < count; i++) {
-        let lamp = lights[tile_lights[first + 1u + i]];
+    for (var i = 0u; i < listed.y; i++) {
+        let lamp = lights[tile_lights[listed.x + i]];
         // The same falloff, cone and rectangle as on surfaces.
         let reach = lamp_reach(lamp, position);
         let strength = reach.w;
@@ -222,12 +220,30 @@ fn cell_cascade_sun(id: vec3<u32>, shift: vec3<f32>) -> f32 {
 // The probes hold first-order harmonics, whose average over every way is
 // exactly the mean of two opposite ones: both read in one go, without the
 // probes' visibility (the air has no side to see).
-fn surrounding_light(position: vec3<f32>) -> vec3<f32> {
+// The sky's share is held to `open`, how open the air is to the sky
+// (`air_sky_open`), as a surface's is to its `sky_open`.
+fn surrounding_light(position: vec3<f32>, open: f32) -> vec3<f32> {
     let environment = frame.sky_top.w;
     let up = vec3<f32>(0.0, 1.0, 0.0);
     let parts = surrounding_parts_seen(position, up, -up, false);
     return 0.5 * (parts.facing + parts.toward
-        + parts.left * environment * (sky_diffuse(up) + sky_diffuse(-up)));
+        + parts.left * open * environment * (sky_diffuse(up) + sky_diffuse(-up)));
+}
+
+// How open the air at `position` is to the sky, by the weather field: 1
+// out in the open, over a roof and where there's no field; under one, the
+// sky's share that reaches the floor there (`weather_exposure_at`), so 0 in
+// a sealed tunnel or station and fading in toward a tunnel's mouth. The
+// world's height fog is the open air's, lit by the sky: it doesn't fill a
+// space the sky can't reach. Until 2026-12-28 it filled them as thick as
+// outside and, with no light probes there to say otherwise, took the open
+// sky's light, so a sealed metro station glowed blue-white down its length
+// (the trains thread's PC run, metro at noon; fog off, it was neutral).
+fn air_sky_open(position: vec3<f32>) -> f32 {
+    if !weather_field_on() {
+        return 1.0;
+    }
+    return clamp(weather_exposure_at(position), 0.0, 1.0);
 }
 
 // How open the air is to the sky where the light around it is `around`:
@@ -300,7 +316,12 @@ fn cell_scatter(id: vec3<u32>) -> vec4<f32> {
     // the slice the start falls in is partly fogged, as the surfaces'
     // `fog_transmittance` has it.
     let started = clamp((far - fog.sun_direction.w) / max(far - near, 1e-4), 0.0, 1.0);
-    let fog_density = fog.height.x * fog_thickness(fog, position.y) * air.keep * started;
+    // The world's fog only where the air is open to the sky (`open_air`),
+    // lit by the sky's share there through `surrounding_light`; the boxes'
+    // (a mist placed in a tunnel) wherever they are.
+    let open = air_sky_open(position);
+    let fog_density = fog.height.x * fog_thickness(fog, position.y) * air.keep * started
+        * open_air(open);
     let dust = air.density;
     let density = fog_density + dust;
     if density <= 0.0 {
@@ -312,7 +333,7 @@ fn cell_scatter(id: vec3<u32>) -> vec4<f32> {
         + fog.distance.z * lamps);
     let own = fog.distance.w > 0.5;
     if own || dust > 0.0 {
-        let around = surrounding_light(position);
+        let around = surrounding_light(position, open);
         if own {
             light += fog_density * fog.color.rgb * openness(around);
         }
@@ -367,7 +388,7 @@ fn fs_composite(in: CompositeOut) -> @location(0) vec4<f32> {
     let uv = in.position.xy * frame.ambient_occlusion.zw;
     let depth = textureLoad(scene_depth, vec2<i32>(in.position.xy), 0);
     var distance = frame.fog.height.w;
-    if depth < 1.0 {
+    if depth > 0.0 {
         let world = frame.inv_view_proj * vec4<f32>(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0, depth, 1.0);
         distance = min(length(world.xyz / world.w - frame.camera_position.xyz), distance);
     }

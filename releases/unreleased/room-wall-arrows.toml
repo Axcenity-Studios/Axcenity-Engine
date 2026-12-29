@@ -1,0 +1,6 @@
+category = "feature"
+subsystem = "editor"
+title = "Push and pull a room's walls"
+details = "Select a room in a floor plan and an arrow shows on each of its walls. Drag one to push that wall out or pull it in, in grid steps (hold Shift for free moves); the walls joined to it stretch to follow, and the distance shows by the arrow, and typing a distance then Enter moves it exactly that far. Escape puts it back; each drag is one undo step."
+features = ["editor.building-tools"]
+prs = []

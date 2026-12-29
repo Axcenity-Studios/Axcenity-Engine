@@ -80,7 +80,8 @@ impl HostIo for App {
             motion.look_dy = 0.0;
             motion.zoom = 0.0;
         }
-        self.network.set_running(motion.run);
+        self.network
+            .set_running(motion.run || self.sim.characters.active_run_sliding());
         motion
     }
 
@@ -527,6 +528,9 @@ fn particle_surfaces(
                 position: hit.position,
                 normal: hit.normal,
                 plant: hit.plant,
+                // A crown is the weather's alone (physics marks it as not
+                // colliding): particles pass through it.
+                crown: !hit.can_collide,
                 part: Some(hit.instance),
             })
         })

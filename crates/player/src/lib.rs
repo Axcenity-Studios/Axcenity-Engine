@@ -2613,6 +2613,8 @@ mod clouds_tests;
 mod console_tests;
 
 #[cfg(test)]
+mod lighting_walk_tests;
+#[cfg(test)]
 mod volume_tests;
 #[cfg(test)]
 mod wall_marks_tests;
@@ -2675,6 +2677,8 @@ mod movement_tests;
 mod physics_tests;
 
 #[cfg(test)]
+mod combat_tests;
+#[cfg(test)]
 mod decal_tests;
 #[cfg(test)]
 mod health_tests;
@@ -2694,6 +2698,8 @@ mod seat_tests;
 mod spawn_tests;
 #[cfg(test)]
 mod spline_tests;
+#[cfg(test)]
+mod train_tests;
 #[cfg(test)]
 mod template_tests;
 #[cfg(test)]

@@ -1,0 +1,79 @@
+{
+  "de": {
+    "Click where the fence starts.": "Klicke, wo der Zaun beginnt.",
+    "Fence": "Zaun",
+    "Gate": "Tor",
+    "Gate position": "Lage des Tors",
+    "On a slope": "Am Hang"
+  },
+  "es": {
+    "Click where the fence starts.": "Haz clic donde empieza la valla.",
+    "Fence": "Valla",
+    "Gate": "Puerta",
+    "Gate position": "Posición de la puerta",
+    "On a slope": "En pendiente"
+  },
+  "fr": {
+    "Click where the fence starts.": "Cliquez là où la clôture commence.",
+    "Fence": "Clôture",
+    "Gate": "Portail",
+    "Gate position": "Position du portail",
+    "On a slope": "En pente"
+  },
+  "it": {
+    "Click where the fence starts.": "Fai clic dove inizia la recinzione.",
+    "Fence": "Recinzione",
+    "Gate": "Cancello",
+    "Gate position": "Posizione del cancello",
+    "On a slope": "In pendenza"
+  },
+  "ja": {
+    "Click where the fence starts.": "フェンスの始まる位置をクリックします。",
+    "Fence": "フェンス",
+    "Gate": "門扉",
+    "Gate position": "門扉の位置",
+    "On a slope": "斜面では"
+  },
+  "ko": {
+    "Click where the fence starts.": "울타리가 시작할 곳을 클릭하세요.",
+    "Fence": "울타리",
+    "Gate": "대문",
+    "Gate position": "대문 위치",
+    "On a slope": "경사에서"
+  },
+  "pl": {
+    "Click where the fence starts.": "Kliknij, gdzie zaczyna się ogrodzenie.",
+    "Fence": "Ogrodzenie",
+    "Gate": "Furtka",
+    "Gate position": "Położenie furtki",
+    "On a slope": "Na zboczu"
+  },
+  "pt-BR": {
+    "Click where the fence starts.": "Clique onde a cerca começa.",
+    "Fence": "Cerca",
+    "Gate": "Portão",
+    "Gate position": "Posição do portão",
+    "On a slope": "Em declive"
+  },
+  "ru": {
+    "Click where the fence starts.": "Щёлкните там, где начинается забор.",
+    "Fence": "Забор",
+    "Gate": "Калитка",
+    "Gate position": "Положение калитки",
+    "On a slope": "На склоне"
+  },
+  "tr": {
+    "Click where the fence starts.": "Çitin başladığı yere tıklayın.",
+    "Fence": "Çit",
+    "Gate": "Kapı",
+    "Gate position": "Kapının yeri",
+    "On a slope": "Eğimde"
+  },
+  "zh-Hans": {
+    "Click where the fence starts.": "点击围栏开始的位置。",
+    "Fence": "围栏",
+    "Gate": "大门",
+    "Gate position": "大门位置",
+    "On a slope": "在坡上"
+  }
+}

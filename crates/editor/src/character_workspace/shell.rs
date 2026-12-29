@@ -356,6 +356,7 @@ impl CharacterWorkspace {
             Intent::FacePreviewMotion { blink, idle } => self.face_preview_motion(blink, idle),
             Intent::Speak(text) => self.speak_line(&text),
             Intent::NewTake(text) => self.new_take(&text),
+            Intent::PlayLine(index) => self.play_line(index),
             Intent::SetVoice(voice) => self.set_voice(voice),
             Intent::SaveVoiceLine => {
                 let (folder, name) = self.voice_line_place();

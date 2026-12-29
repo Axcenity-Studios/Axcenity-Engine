@@ -1,0 +1,913 @@
+//! The sedan's body as a control cage (see `vehicles::cage`): 29 stations
+//! nose to tail by 17 rows from the middle underneath to the middle of the
+//! roof, with its feature lines creased.
+//!
+//! Rows, at the side (and what the same row is round the nose and tail):
+//! 0-2 under the floor; 3 the sill's lower edge (the bumpers' lower
+//! edge); 4 the rocker; 5 the lower character line (the bumpers' most
+//! forward line); 6 the hollow above it; 7 the shoulder crease (the top of
+//! the lamps); 8 the upper door; 9 the belt's edge; 10 the glass's foot
+//! (the bonnet's and boot lid's leading edge); 11-13 up the side glass to
+//! the roof rail; 14-16 over the roof to its middle.
+
+use glam::{DVec2, DVec3};
+
+use std::sync::OnceLock;
+
+use super::super::cage::{Cage, Surface};
+use super::super::shell::{self, Grid, Region, curve, skin};
+use super::super::{Look, Mesh};
+use super::{
+    ARCH, ARCH_MIDDLE, B_PILLAR, DOOR_BACK, DOOR_FRAME, FLOOR, FRONT_AXLE, GLASS_BACK, GRILLE_HALF,
+    HALF_WIDTH, NOSE, REAR_AXLE, ROOF_BACK, SILL, TAIL, Zone, panel, side_half_width, smoothstep,
+};
+
+/// Where the windscreen meets the bonnet.
+const COWL: f64 = -1.10;
+
+/// The beltline along the car (over the front wheels, the wing's top).
+fn belt(z: f64) -> f64 {
+    curve(
+        &[
+            (-1.84, 0.83),
+            (-1.60, 0.862),
+            (-1.41, 0.89),
+            (-1.0, 0.915),
+            (-0.84, 0.92),
+            (0.0, 0.93),
+            (1.0, 0.952),
+            (1.6, 0.975),
+            (2.01, 0.985),
+        ],
+        z,
+    )
+}
+
+/// The height of the middle of the top (bonnet, windscreen, roof, rear
+/// glass, boot lid) along the car.
+fn top(z: f64) -> f64 {
+    curve(
+        &[
+            (-1.84, 0.845),
+            (-1.60, 0.90),
+            (-1.40, 0.94),
+            (-1.22, 0.978),
+            (COWL, 1.0),
+            (-0.92, 1.105),
+            (-0.66, 1.24),
+            (-0.44, 1.335),
+            (-0.26, 1.395),
+            (-0.05, 1.43),
+            (0.20, 1.445),
+            (0.55, 1.442),
+            (0.95, 1.415),
+            (1.15, 1.345),
+            (1.40, 1.235),
+            (1.60, 1.15),
+            (1.80, 1.07),
+            (1.95, 1.075),
+            (2.01, 1.075),
+        ],
+        z,
+    )
+}
+
+/// The top of the side glass at the side (the A-pillar, the roof rail,
+/// the C-pillar), never below the beltline.
+fn glass_top(z: f64) -> f64 {
+    if !(-1.01..=1.68).contains(&z) {
+        return belt(z);
+    }
+    let y = curve(
+        &[
+            (-1.01, 0.93),
+            (-0.76, 1.085),
+            (-0.52, 1.215),
+            (-0.30, 1.315),
+            (-0.08, 1.365),
+            (0.20, 1.385),
+            (0.60, 1.382),
+            (0.95, 1.35),
+            (1.15, 1.28),
+            (1.35, 1.18),
+            (1.50, 1.095),
+            (1.62, 1.02),
+            (1.68, 0.99),
+        ],
+        z,
+    );
+    y.max(belt(z))
+}
+
+/// How far out the greenhouse's foot is.
+fn glass_foot(z: f64) -> f64 {
+    curve(
+        &[
+            (COWL, 0.73),
+            (-0.95, 0.79),
+            (-0.30, 0.802),
+            (0.60, 0.80),
+            (1.30, 0.785),
+            (1.68, 0.74),
+        ],
+        z,
+    )
+}
+
+pub const ROWS: usize = 17;
+/// The sharpness across each row.
+const ROW_CREASES: [f64; ROWS] = [
+    0.0, 0.0, 0.0, 3.0, 0.0, 2.0, 0.0, 3.0, 0.0, 2.5, 3.0, 0.0, 0.0, 2.5, 0.0, 0.0, 0.0,
+];
+/// Where the side starts behind the nose and ends before the tail.
+const FRONT_END: f64 = -1.81;
+const REAR_END: f64 = 1.92;
+/// How square the plan's corners are (2 a quarter circle).
+const FRONT_SQUARENESS: f64 = 2.4;
+const REAR_SQUARENESS: f64 = 3.8;
+
+#[derive(Clone, Copy, Debug)]
+enum Station {
+    Front(f64),
+    Side(f64),
+    Rear(f64),
+}
+
+/// Stations round each corner of the plan, closer toward the side.
+const CORNER: [f64; 6] = [0.0, 0.3, 0.55, 0.75, 0.9, 0.97];
+
+fn stations() -> Vec<Station> {
+    let mut out: Vec<Station> = CORNER.map(Station::Front).to_vec();
+    out.extend(
+        [
+            FRONT_END, -1.60, -1.41, -1.20, -0.98, -0.75, -0.50, -0.24, 0.0, 0.30, 0.60, 0.95,
+            1.15, 1.41, 1.60, 1.78, REAR_END,
+        ]
+        .map(Station::Side),
+    );
+    out.extend(CORNER.iter().rev().map(|&a| Station::Rear(a)));
+    out
+}
+
+/// A plan corner's point at fraction `a` (0 the middle, 1 the side) and
+/// the way out there.
+fn corner(a: f64, end: f64, tip: f64, squareness: f64) -> (DVec3, DVec3) {
+    let at = |a: f64| {
+        let theta = a.clamp(0.0, 1.0) * std::f64::consts::FRAC_PI_2;
+        let e = 2.0 / squareness;
+        let w = side_half_width(end);
+        let (s, c) = (theta.sin().max(0.0), theta.cos().max(0.0));
+        DVec3::new(w * s.powf(e), 0.0, end + (tip - end) * c.powf(e))
+    };
+    let p = at(a);
+    let t = at(a + 1e-4) - at(a - 1e-4);
+    let mut out = DVec3::new(t.z, 0.0, -t.x).normalize_or_zero();
+    if a <= 0.0 {
+        out = DVec3::new(0.0, 0.0, (tip - end).signum());
+    }
+    if tip > end {
+        out = -out;
+        if a <= 0.0 {
+            out = DVec3::Z;
+        }
+    }
+    (p, out)
+}
+
+/// How far the arches' lip stands out from the panel round it, and how
+/// far up from the lip that flare runs.
+const FLARE: f64 = 0.007;
+const FLARE_RISE: f64 = 0.05;
+/// How far the lip's edge stands off the arch's circle.
+const LIP_GAP: f64 = 0.024;
+/// How far in the wheel's tub reaches: the floor inside it is whole.
+const WELL_INSIDE: f64 = HALF_WIDTH - 0.30;
+/// How deep the lip turns in behind its edge.
+const LIP_DEPTH: f64 = 0.035;
+
+/// The shoulder's crease along the side: under the belt, and lifted
+/// clear over each arch so the panel runs flat up to the lip.
+fn shoulder(z: f64) -> f64 {
+    let plain = belt(z) - 0.118;
+    let over = ARCH_MIDDLE + ARCH + LIP_GAP + 0.055;
+    let lifted = [FRONT_AXLE, REAR_AXLE].iter().fold(plain, |y, axle| {
+        let near = 1.0 - smoothstep(ARCH, ARCH + 0.35, (z - axle).abs());
+        y.max(plain + (over - plain).max(0.0) * near)
+    });
+    // Never up to the belt, or the wing's corners stand up over the nose.
+    lifted.min(belt(z) - 0.04).max(plain)
+}
+
+/// The side's column of control points at `z`.
+fn side_column(z: f64) -> [DVec3; ROWS] {
+    let w = side_half_width(z);
+    let b = belt(z);
+    let crease = shoulder(z);
+    let foot = glass_foot(z);
+    let gtop = glass_top(z);
+    let rise = gtop - b;
+    let open = (rise / 0.06).clamp(0.0, 1.0);
+    let rail = foot - 0.16 * (rise / 0.42).clamp(0.0, 1.2);
+    let side = |d: f64, y: f64| DVec3::new(w + d, y, z);
+    let abs = |x: f64, y: f64| DVec3::new(x, y, z);
+    let rim = abs(foot, b + 0.015);
+    let glass = |x: f64, y: f64| rim + (abs(x, y) - rim) * open;
+    let hub = abs(0.0, top(z));
+    let roof_edge = glass(rail - 0.045, gtop + 0.002);
+    let crown = |t: f64| {
+        let flat = roof_edge + (hub - roof_edge) * t;
+        DVec3::new(
+            flat.x,
+            roof_edge.y + (hub.y - roof_edge.y) * (1.0 - (1.0 - t).powi(2)),
+            z,
+        )
+    };
+    [
+        abs(0.0, FLOOR),
+        abs(w * 0.5, FLOOR),
+        side(-0.08, FLOOR + 0.005),
+        side(-0.045, SILL),
+        side(-0.03, 0.31),
+        side(0.004, 0.43),
+        side(-0.022, 0.58),
+        side(0.016, crease),
+        side(-0.012, crease + (b - crease) * 0.6),
+        side(-0.048, b),
+        rim,
+        glass(
+            foot + (rail - foot) * 0.5,
+            b + 0.015 + (gtop - 0.045 - b - 0.015) * 0.5,
+        ),
+        glass(rail - 0.008, gtop - 0.02),
+        roof_edge,
+        crown(0.45),
+        crown(0.78),
+        hub,
+    ]
+}
+
+/// A face's column round the nose or tail: its profile `face` (rows 3 to
+/// 10, each out from the plan point and up), under to the middle below
+/// and back over the bonnet or boot lid to the middle above.
+fn face_column(at: DVec3, out: DVec3, face: &[DVec2; 8], hub_z: f64) -> [DVec3; ROWS] {
+    let p = |d: DVec2| at + out * d.x + DVec3::Y * d.y;
+    let below = DVec3::new(0.0, FLOOR, hub_z);
+    let edge = p(DVec2::new(-0.16, FLOOR));
+    let rim = p(face[7]);
+    let hub = DVec3::new(0.0, top(hub_z), hub_z);
+    let crown = |t: f64| {
+        let flat = rim + (hub - rim) * t;
+        DVec3::new(
+            flat.x,
+            rim.y + (hub.y - rim.y) * (1.0 - (1.0 - t).powi(2)),
+            flat.z,
+        )
+    };
+    let mut column = [DVec3::ZERO; ROWS];
+    column[0] = below;
+    column[1] = below + (edge - below) * 0.5;
+    column[2] = edge;
+    for (k, d) in face.iter().enumerate() {
+        column[3 + k] = p(*d);
+    }
+    column[11] = crown(0.02);
+    column[12] = crown(0.05);
+    column[13] = crown(0.1);
+    column[14] = crown(0.45);
+    column[15] = crown(0.78);
+    column[16] = hub;
+    column
+}
+
+/// Round the nose, rows 3 to 10: the lower lip tucked back, the bumper's
+/// face and its shelf, the grille's face leaning back, the bonnet's lip.
+const FRONT_FACE: [DVec2; 8] = [
+    DVec2::new(-0.12, 0.20),
+    DVec2::new(-0.01, 0.26),
+    DVec2::new(0.0, 0.50),
+    DVec2::new(-0.03, 0.55),
+    DVec2::new(-0.04, 0.605),
+    DVec2::new(-0.06, 0.70),
+    DVec2::new(-0.09, 0.785),
+    DVec2::new(-0.15, 0.835),
+];
+
+/// Round the tail, rows 3 to 10: the lower lip, the bumper's face and
+/// shelf, the tail panel leaning in, the boot lid's back and top edges.
+const REAR_FACE: [DVec2; 8] = [
+    DVec2::new(-0.11, 0.21),
+    DVec2::new(-0.005, 0.30),
+    DVec2::new(0.012, 0.56),
+    DVec2::new(-0.05, 0.60),
+    DVec2::new(-0.065, 0.645),
+    DVec2::new(-0.12, 0.85),
+    DVec2::new(-0.135, 1.01),
+    DVec2::new(-0.245, 1.068),
+];
+
+fn column(st: Station) -> [DVec3; ROWS] {
+    let blend = |face: [DVec3; ROWS], side: [DVec3; ROWS], a: f64| {
+        let w = smoothstep(0.7, 1.0, a);
+        let mut out = face;
+        for k in 0..ROWS {
+            out[k] = face[k].lerp(side[k], w);
+        }
+        out
+    };
+    match st {
+        Station::Side(z) => side_column(z),
+        Station::Front(a) => {
+            let (at, out) = corner(a, FRONT_END, NOSE, FRONT_SQUARENESS);
+            let face = face_column(at, out, &FRONT_FACE, FRONT_END);
+            blend(face, side_column(FRONT_END), a)
+        }
+        Station::Rear(a) => {
+            let (at, out) = corner(a, REAR_END, TAIL, REAR_SQUARENESS);
+            let face = face_column(at, out, &REAR_FACE, REAR_END);
+            blend(face, side_column(REAR_END), a)
+        }
+    }
+}
+
+/// The sedan's cage.
+pub fn cage() -> Cage {
+    let stations = stations();
+    let mut points = Vec::with_capacity(stations.len() * ROWS);
+    for st in &stations {
+        points.extend(column(*st));
+    }
+    let mut station_creases = vec![0.0; stations.len()];
+    // The tail's corners stand square.
+    station_creases[stations.len() - 5] = 1.5;
+    Cage {
+        stations: stations.len(),
+        rows: ROWS,
+        points,
+        row_creases: ROW_CREASES.to_vec(),
+        station_creases,
+    }
+}
+
+/// The wheel arch's top at `z`, if there's one.
+fn arch_top(z: f64) -> Option<f64> {
+    [FRONT_AXLE, REAR_AXLE].iter().find_map(|axle| {
+        let dz = z - axle;
+        (dz.abs() < ARCH).then(|| ARCH_MIDDLE + (ARCH * ARCH - dz * dz).sqrt())
+    })
+}
+
+/// The subdivided surface with the wheel arches cut up into it: round
+/// each arch the panel's points below the shoulder close up to the lip,
+/// keeping the side's own profile at their new height, with a slight
+/// flare just above the lip. Cells under the lip are open.
+pub fn surface(levels: u32) -> (Surface, Vec<bool>) {
+    let mut surface = cage().subdivide(levels);
+    let shoulder = 7 << levels;
+    let sill = 3 << levels;
+    let rows = surface.rows;
+    let mut open = vec![false; surface.stations * rows];
+    for i in 0..surface.stations {
+        let z = surface.at(i, shoulder).z;
+        let Some(top) = arch_top(z) else { continue };
+        let column: Vec<DVec3> = (sill..=shoulder).map(|j| surface.at(i, j)).collect();
+        let lift_to = surface.at(i, shoulder).y - 0.03;
+        let lip = top + LIP_GAP;
+        for j in 0..shoulder {
+            let p = surface.points[i * rows + j];
+            // The floor inside the wheel's tub stays as it is.
+            if p.x < WELL_INSIDE {
+                continue;
+            }
+            if j < sill {
+                open[i * rows + j] = true;
+            }
+            if p.y < lift_to {
+                let t = ((p.y - SILL) / (lift_to - SILL)).clamp(0.0, 1.0);
+                let y = lip + t * (lift_to - lip);
+                let flare = FLARE * (1.0 - (y - lip) / FLARE_RISE).max(0.0).powi(2);
+                surface.points[i * rows + j] = DVec3::new(x_at(&column, y) + flare, y, p.z);
+            }
+        }
+    }
+    (surface, open)
+}
+
+/// The X of a column (rising in Y) at height `y`.
+fn x_at(column: &[DVec3], y: f64) -> f64 {
+    for w in column.windows(2) {
+        if (w[0].y..=w[1].y).contains(&y) {
+            let t = (y - w[0].y) / (w[1].y - w[0].y).max(1e-9);
+            return w[0].x + (w[1].x - w[0].x) * t;
+        }
+    }
+    if y < column[0].y {
+        column[0].x
+    } else {
+        column[column.len() - 1].x
+    }
+}
+
+/// The lips' return: from each arch's edge a strip turning in, so the
+/// opening shows a thickness instead of a paper edge.
+fn lips(surface: &Surface, open: &[bool]) -> Mesh {
+    let mut body = axcenity_mesh_edit::profile::Body::default();
+    let rows = surface.rows;
+    let mut last: Option<u32> = None;
+    for i in 0..surface.stations {
+        let Some(j) = (0..rows).find(|&j| !open[i * rows + j]) else {
+            last = None;
+            continue;
+        };
+        if j == 0 {
+            last = None;
+            continue;
+        }
+        let edge = surface.at(i, j);
+        let axle = if edge.z < 0.0 { FRONT_AXLE } else { REAR_AXLE };
+        let down = DVec3::new(0.0, ARCH_MIDDLE - edge.y, axle - edge.z).normalize();
+        let base = body.positions.len() as u32;
+        shell::push(&mut body, edge, down, [edge.z, 0.0]);
+        let inner = edge - DVec3::X * LIP_DEPTH;
+        shell::push(&mut body, inner, down, [edge.z, LIP_DEPTH]);
+        if let Some(prev) = last {
+            // Facing down, toward the wheel.
+            body.indices
+                .extend([prev, base + 1, prev + 1, prev, base, base + 1]);
+        }
+        last = Some(base);
+    }
+    let mut mesh = Mesh::default();
+    mesh.add(Look::Paint, body);
+    mesh
+}
+
+/// The bare body in plain paint, both halves, with liners in the arches:
+/// the shape alone.
+pub fn bare_body() -> Mesh {
+    let (surface, open) = surface(4);
+    let grid = Grid {
+        stations: surface.stations,
+        rows: surface.rows,
+        points: surface.points.clone(),
+    };
+    let rows = surface.rows;
+    let mut mesh = skin(&grid, |i, j| {
+        let shut = open[i * rows + j] && open[(i + 1) * rows + j];
+        (!shut).then_some(Region::plain(Look::Paint, 1))
+    });
+    mesh.extend(lips(&surface, &open));
+    mesh.extend(wells());
+    mesh.mirrored_too()
+}
+
+/// Dark liners up inside the arches: a tub round each wheel just above
+/// the lip's edge, coming down to the floor at its ends, walled in on the
+/// inside.
+fn wells() -> Mesh {
+    let mut body = axcenity_mesh_edit::profile::Body::default();
+    let (outer, inner) = (HALF_WIDTH - 0.02, WELL_INSIDE);
+    let radius = ARCH + LIP_GAP + 0.004;
+    for axle in [FRONT_AXLE, REAR_AXLE] {
+        let n = 32;
+        let mut path = vec![DVec2::new(axle - radius, FLOOR)];
+        path.extend((0..=n).map(|k| {
+            let t = std::f64::consts::PI * k as f64 / n as f64;
+            DVec2::new(axle - radius * t.cos(), ARCH_MIDDLE + radius * t.sin())
+        }));
+        path.push(DVec2::new(axle + radius, FLOOR));
+        let toward = |p: DVec2| {
+            let d = DVec2::new(axle, ARCH_MIDDLE) - p;
+            DVec3::new(0.0, d.y, d.x).normalize_or(DVec3::Y)
+        };
+        let base = body.positions.len() as u32;
+        for p in &path {
+            for x in [outer, inner] {
+                shell::push(&mut body, DVec3::new(x, p.y, p.x), toward(*p), [x, p.x]);
+            }
+        }
+        for k in 0..(path.len() - 1) as u32 {
+            let (a, b, c, d) = (
+                base + 2 * k,
+                base + 2 * k + 1,
+                base + 2 * k + 3,
+                base + 2 * k + 2,
+            );
+            // Facing the wheel.
+            body.indices.extend([a, c, b, a, d, c]);
+        }
+        let base = body.positions.len() as u32;
+        for p in &path {
+            shell::push(&mut body, DVec3::new(inner, p.y, p.x), DVec3::X, [p.x, p.y]);
+            shell::push(
+                &mut body,
+                DVec3::new(inner, FLOOR, p.x),
+                DVec3::X,
+                [p.x, FLOOR],
+            );
+        }
+        for k in 0..(path.len() - 1) as u32 {
+            let (a, b, c, d) = (
+                base + 2 * k,
+                base + 2 * k + 1,
+                base + 2 * k + 3,
+                base + 2 * k + 2,
+            );
+            body.indices.extend([a, c, b, a, d, c]);
+        }
+    }
+    let mut mesh = Mesh::default();
+    mesh.add(Look::Underbody, body);
+    mesh
+}
+
+/// How many times the shipped body's cage is subdivided.
+const LEVELS: u32 = 3;
+/// Where the side's panels and windows start and end along the car.
+const DOOR_FRONT: f64 = -0.96;
+const MIRROR_SAIL: f64 = -0.84;
+const ROOF_FRONT: f64 = -0.27;
+const DECK: f64 = 1.80;
+const FRONT_BUMPER_END: f64 = -1.79;
+const REAR_BUMPER_END: f64 = 1.79;
+
+/// The subdivided body, made once: its surface, which cells are open
+/// under the arches, each station's place on the plan, and the grid that
+/// is skinned.
+struct Built {
+    surface: Surface,
+    open: Vec<bool>,
+    zones: Vec<Zone>,
+    grid: Grid,
+}
+
+fn built() -> &'static Built {
+    static BUILT: OnceLock<Built> = OnceLock::new();
+    BUILT.get_or_init(|| {
+        let (surface, open) = surface(LEVELS);
+        let zones = zones(&surface);
+        let grid = Grid {
+            stations: surface.stations,
+            rows: surface.rows,
+            points: surface.points.clone(),
+        };
+        Built {
+            surface,
+            open,
+            zones,
+            grid,
+        }
+    })
+}
+
+/// How far the lamps wrap onto the side, metres.
+const HEADLAMP_SIDE: f64 = 0.11;
+const TAIL_LAMP_SIDE: f64 = 0.12;
+/// The lamps' feet and tops, as rows: each runs along one row, so its
+/// edge is clean, and rises round the corner with the row itself, so
+/// the lamp sweeps up into the wing or quarter and narrows there.
+pub(in super::super) const HEADLAMP_FOOT: f64 = 8.25;
+const HEADLAMP_TOP: f64 = 9.75;
+const TAIL_LAMP_FOOT: f64 = 8.0;
+/// Where the headlamp starts round the nose, and the grille's foot and
+/// top, as rows.
+const HEADLAMP_INNER: f64 = GRILLE_HALF + 0.005;
+pub(in super::super) const GRILLE_FOOT: f64 = 7.75;
+pub(in super::super) const GRILLE_TOP: f64 = 9.5;
+const TAIL_LAMP_TOP: f64 = 8.875;
+/// Where round the tail the boot lid's sides are, and how far onto the
+/// lid the tail lamps carry.
+const LID_SIDE: f64 = 0.44;
+const LID_LAMP: f64 = 0.27;
+
+/// The row in the middle of a cell.
+fn cell_v(j: usize) -> f64 {
+    (j as f64 + 0.5) / f64::from(1u32 << LEVELS)
+}
+
+/// Each subdivided station's place on the plan: round the nose or tail by
+/// the corner's fraction, along the side by its Z.
+fn zones(surface: &Surface) -> Vec<Zone> {
+    let control = stations();
+    let scale = f64::from(1u32 << LEVELS);
+    let shoulder = 7 << LEVELS;
+    (0..surface.stations)
+        .map(|i| {
+            let u = i as f64 / scale;
+            let k = (u.floor() as usize).min(control.len() - 2);
+            let t = u - k as f64;
+            let z = surface.at(i, shoulder).z;
+            match (control[k], control[k + 1]) {
+                (Station::Front(a), Station::Front(b)) => Zone::Front(a + (b - a) * t),
+                (Station::Front(a), Station::Side(_)) => Zone::Front(a + (1.0 - a) * t),
+                (Station::Side(_), Station::Rear(b)) => Zone::Rear(1.0 + (b - 1.0) * t),
+                (Station::Rear(a), Station::Rear(b)) => Zone::Rear(a + (b - a) * t),
+                _ => Zone::Side(z),
+            }
+        })
+        .collect()
+}
+
+/// How far along the plan a zone is, as one number rising nose to tail.
+fn plan_key(zone: Zone) -> f64 {
+    match zone {
+        Zone::Front(a) => a - 10.0,
+        Zone::Side(z) => z,
+        Zone::Rear(a) => 10.0 - a,
+    }
+}
+
+/// A point on the body's outside at `zone`, `v` control rows up (see the
+/// module's rows; a fraction between rows), with the way out there:
+/// where the outside fittings sit.
+pub(in super::super) fn surface_at(zone: Zone, v: f64) -> (DVec3, DVec3) {
+    let built = built();
+    let key = plan_key(zone);
+    let keys: Vec<f64> = built.zones.iter().map(|z| plan_key(*z)).collect();
+    let i = keys.partition_point(|k| *k < key).clamp(1, keys.len() - 1);
+    let t = ((key - keys[i - 1]) / (keys[i] - keys[i - 1]).max(1e-12)).clamp(0.0, 1.0);
+    let scale = f64::from(1u32 << LEVELS);
+    let u = (i as f64 - 1.0 + t) / scale;
+    let at = |u: f64, v: f64| built.surface.sample(u, v);
+    let p = at(u, v);
+    let du = 0.25 / scale;
+    let along = at(u + du, v) - at(u - du, v);
+    let up = at(u, v + du) - at(u, v - du);
+    (p, up.cross(along).normalize_or_zero())
+}
+
+/// The middle zone of the cell between stations `i` and `i + 1`.
+fn cell_zone(zones: &[Zone], i: usize) -> Zone {
+    match (zones[i], zones[i + 1]) {
+        (Zone::Side(a), Zone::Side(b)) => Zone::Side((a + b) / 2.0),
+        (Zone::Front(a), Zone::Front(b)) => Zone::Front((a + b) / 2.0),
+        (Zone::Rear(a), Zone::Rear(b)) => Zone::Rear((a + b) / 2.0),
+        (Zone::Front(_), _) => Zone::Front(1.0),
+        (_, Zone::Rear(_)) => Zone::Rear(1.0),
+        (a, _) => a,
+    }
+}
+
+/// What the cell at station `i`, row `j` of the subdivided surface is.
+fn region(built: &Built, i: usize, j: usize) -> Option<Region> {
+    use panel::*;
+    let rows = built.surface.rows;
+    if built.open[i * rows + j] && built.open[(i + 1) * rows + j] {
+        return None;
+    }
+    let v = cell_v(j);
+    let zone = cell_zone(&built.zones, i);
+    let paint = Region::panel;
+
+    let under = Region::plain(Look::Underbody, UNDER);
+    let lip = Region::plain(Look::BlackPlastic, DIFFUSER);
+    let headlamp = Region {
+        cavity: 0.065,
+        flange_look: Look::LampHousing,
+        gap: 0.002,
+        ..Region::glass(Look::HeadLens, HEADLAMP, 0.002)
+    };
+    let tail_lamp = Region {
+        cavity: 0.05,
+        flange_look: Look::TailHousing,
+        gap: 0.002,
+        ..Region::glass(Look::TailLens, TAIL_LAMP, 0.001)
+    };
+    let grille = Region::recessed(Look::GlossBlack, GRILLE, 0.05, Look::BlackPlastic);
+    let intake = Region::recessed(Look::BlackPlastic, INTAKE, 0.045, Look::BlackPlastic);
+    if v < 3.0 {
+        return Some(under);
+    }
+    Some(match zone {
+        Zone::Front(a) => match v {
+            v if v < 3.875 => lip,
+            v if v < 4.375 && a < 0.55 => intake,
+            v if v < 4.5 && (0.62..0.84).contains(&a) => intake,
+            v if (GRILLE_FOOT..GRILLE_TOP).contains(&v) && a < GRILLE_HALF => grille,
+            v if (HEADLAMP_FOOT..HEADLAMP_TOP).contains(&v) && a > HEADLAMP_INNER => headlamp,
+            v if v >= 10.0 => paint(HOOD),
+            v if v >= 9.0 && a > 0.9 => paint(FENDER),
+            _ => paint(FRONT_BUMPER),
+        },
+        Zone::Rear(a) => match v {
+            v if v < 4.0 => lip,
+            v if v < 6.625 => paint(REAR_BUMPER),
+            v if (7.0..7.875).contains(&v) && a < 0.2 => Region {
+                flange_look: Look::Paint,
+                ..Region::recessed(Look::Paint, PLATE, 0.022, Look::Paint)
+            },
+            v if (TAIL_LAMP_FOOT..TAIL_LAMP_TOP).contains(&v) && a >= LID_SIDE => tail_lamp,
+            v if (TAIL_LAMP_FOOT..TAIL_LAMP_TOP).contains(&v) && a >= LID_LAMP => Region {
+                panel: TAIL_LAMP_LID,
+                ..tail_lamp
+            },
+            v if v >= TAIL_LAMP_TOP || a < LID_SIDE => paint(TRUNK),
+            _ => paint(QUARTER),
+        },
+        Zone::Side(z) => side_region(z, v, arch_top(z).is_some()),
+    })
+}
+
+/// What the side is at `z`, `v` rows up.
+fn side_region(z: f64, v: f64, arched: bool) -> Region {
+    use panel::*;
+    let paint = Region::panel;
+    let black = |p| Region {
+        gap: 0.002,
+        flange: 0.01,
+        ..Region::plain(Look::GlossBlack, p)
+    };
+    let headlamp = Region {
+        cavity: 0.065,
+        flange_look: Look::LampHousing,
+        gap: 0.002,
+        ..Region::glass(Look::HeadLens, HEADLAMP, 0.002)
+    };
+    let tail_lamp = Region {
+        cavity: 0.05,
+        flange_look: Look::TailHousing,
+        gap: 0.002,
+        ..Region::glass(Look::TailLens, TAIL_LAMP, 0.001)
+    };
+    let body = if z < DOOR_FRONT {
+        FENDER
+    } else if z < (B_PILLAR.0 + B_PILLAR.1) / 2.0 {
+        FRONT_DOOR
+    } else if z < DOOR_BACK {
+        REAR_DOOR
+    } else {
+        QUARTER
+    };
+    // The side glass, its frames and the pillars between.
+    let rise = glass_top(z) - belt(z);
+    let glass_z = z > MIRROR_SAIL && z < GLASS_BACK && rise > 0.05;
+    let pillar = (z > B_PILLAR.0 && z < B_PILLAR.1) || (z > DOOR_FRAME.0 && z < DOOR_FRAME.1);
+    let near_edge = [
+        MIRROR_SAIL,
+        B_PILLAR.0,
+        B_PILLAR.1,
+        DOOR_FRAME.0,
+        DOOR_FRAME.1,
+    ]
+    .iter()
+    .any(|e| (z - e).abs() < 0.014)
+        || glass_top(z) - belt(z) < 0.09;
+    match v {
+        _ if v < 3.0 => Region::plain(Look::Underbody, UNDER),
+        v if v < 7.0 && arched => paint(if z < 0.0 { FENDER } else { QUARTER }),
+        v if z < FRONT_END + HEADLAMP_SIDE && (HEADLAMP_FOOT..HEADLAMP_TOP).contains(&v) => {
+            headlamp
+        }
+        v if z > REAR_END - TAIL_LAMP_SIDE && (TAIL_LAMP_FOOT..TAIL_LAMP_TOP).contains(&v) => {
+            tail_lamp
+        }
+        v if z < FRONT_BUMPER_END && v < 9.0 => paint(FRONT_BUMPER),
+        v if z > REAR_BUMPER_END && v < 6.6 => paint(REAR_BUMPER),
+        v if v < 4.6 => paint(ROCKER),
+        v if v < 10.0 => paint(body),
+        // Over the front: the bonnet, the cowl, the windscreen.
+        _ if z < COWL => paint(HOOD),
+        _ if z < COWL + 0.04 => black(TRIM),
+        v if v < 13.0 && z < MIRROR_SAIL => {
+            if rise > 0.03 {
+                black(TRIM)
+            } else {
+                paint(FENDER)
+            }
+        }
+        // The side's window band.
+        v if v < 10.22 && glass_z && !pillar => Region {
+            gap: 0.002,
+            flange: 0.008,
+            ..Region::plain(Look::Chrome, WINDOW_CHROME)
+        },
+        v if v < 13.0 && pillar => black(TRIM),
+        v if v < 13.0 && glass_z && (near_edge || v > 12.6) => black(TRIM),
+        v if v < 13.0 && glass_z => Region::glass(
+            Look::Glass,
+            if z < B_PILLAR.0 {
+                GLASS_SIDE_FRONT
+            } else if z < DOOR_FRAME.0 {
+                GLASS_SIDE_REAR
+            } else {
+                GLASS_QUARTER
+            },
+            0.006,
+        ),
+        v if v < 13.0 && z > DECK => paint(TRUNK),
+        v if v < 13.0 => paint(QUARTER),
+        // The roof, with the windscreen ahead and the back glass behind,
+        // each with a black band printed round its edge.
+        _ if z < ROOF_FRONT => {
+            if v < 13.3 || !(COWL + 0.075..=ROOF_FRONT - 0.035).contains(&z) {
+                Region::glass(Look::GlossBlack, GLASS_FRONT, 0.004)
+            } else {
+                Region::glass(Look::Glass, GLASS_FRONT, 0.004)
+            }
+        }
+        _ if z < ROOF_BACK => paint(ROOF),
+        _ if z < DECK - 0.04 => {
+            if v < 13.3 || !(ROOF_BACK + 0.035..=DECK - 0.08).contains(&z) {
+                Region::glass(Look::GlossBlack, GLASS_REAR, 0.004)
+            } else {
+                Region::glass(Look::TintedGlass, GLASS_REAR, 0.004)
+            }
+        }
+        _ if z < DECK => black(TRIM),
+        _ => paint(TRUNK),
+    }
+}
+
+/// The lamps' insides: each lamp's cells again, sunk to the back of its
+/// housing (a dark reflector in a headlamp, a red glow behind the tail
+/// lamp's middle and a darker housing round it).
+fn lamp_back(built: &Built, i: usize, j: usize) -> Option<Region> {
+    let r = region(built, i, j)?;
+    let v = cell_v(j);
+    match r.look {
+        Look::HeadLens => Some(Region::sunk(Look::LampHousing, 30, 0.065)),
+        Look::TailLens if (8.25..8.625).contains(&v) => {
+            Some(Region::sunk(Look::TailGlow, 33, 0.03))
+        }
+        Look::TailLens => Some(Region::sunk(Look::TailHousing, 32, 0.05)),
+        _ => None,
+    }
+}
+
+/// The sedan's body shell (both halves), its lamps' insides, the arches'
+/// lips and liners and the pieces it collides as.
+pub fn body() -> Mesh {
+    let built = built();
+    let grid = &built.grid;
+    let mut mesh = skin(grid, |i, j| region(built, i, j));
+    mesh.extend(skin(grid, |i, j| lamp_back(built, i, j)));
+    mesh.extend(lips(&built.surface, &built.open));
+    mesh.extend(wells());
+    mesh = mesh.mirrored_too();
+    // What it collides as: the lower body and the greenhouse.
+    let lower: Vec<[f32; 3]> = [-HALF_WIDTH, HALF_WIDTH]
+        .iter()
+        .flat_map(|&x| {
+            [
+                (0.20, NOSE + 0.08),
+                (0.20, TAIL - 0.08),
+                (0.94, NOSE + 0.25),
+                (1.0, TAIL - 0.15),
+            ]
+            .map(move |(y, z)| [x as f32, y as f32, z as f32])
+        })
+        .collect();
+    let upper: Vec<[f32; 3]> = [-1.0f64, 1.0]
+        .iter()
+        .flat_map(|&s| {
+            [
+                (0.79, 1.0, COWL),
+                (0.78, 1.0, DECK),
+                (0.62, 1.40, ROOF_FRONT),
+                (0.62, 1.40, ROOF_BACK),
+            ]
+            .map(move |(x, y, z)| [(s * x) as f32, y as f32, z as f32])
+        })
+        .collect();
+    if let Some((_, paint)) = mesh.bodies.iter_mut().find(|(l, _)| *l == Look::Paint) {
+        paint.pieces = vec![lower, upper];
+    }
+    mesh
+}
+
+/// The cabin's lining, both sides: carpet over the floor and up to the
+/// sills, door cards and pillar trims below the glass, the headliner
+/// over the roof, all a little inside the shell so every panel is
+/// trimmed from inside. The windows are left open.
+pub fn lining() -> Mesh {
+    let built = built();
+    shell::lining(&built.grid, 0.035, |i, j| {
+        let Zone::Side(z) = cell_zone(&built.zones, i) else {
+            return None;
+        };
+        if !(COWL + 0.04..=DECK - 0.04).contains(&z) {
+            return None;
+        }
+        let r = region(built, i, j)?;
+        if matches!(r.look, Look::Glass | Look::TintedGlass) {
+            return None;
+        }
+        let v = cell_v(j);
+        // Over a wheel the tub is lined, but not round the arch, which
+        // would stand out into it.
+        let near_arch = [FRONT_AXLE, REAR_AXLE]
+            .iter()
+            .any(|axle| (z - axle).abs() < ARCH + 0.08);
+        if near_arch && v < 8.0 {
+            return None;
+        }
+        Some(match v {
+            v if v < 4.5 => Look::Carpet,
+            v if v < 6.5 => Look::InteriorPlastic,
+            // A cloth insert along the doors.
+            v if v < 8.6 => Look::Upholstery,
+            v if v < 10.5 => Look::DashSoft,
+            _ => Look::Headliner,
+        })
+    })
+    .mirrored_too()
+}

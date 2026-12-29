@@ -2472,6 +2472,16 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::PointLight,
+        "Temperature",
+        "Its color temperature in kelvin, tinting Color: 6500 (the default) is white, lower is warmer (a household bulb is about 2700, a candle 1900), higher is cooler (a clear sky is over 10000). Kept from 1000 to 20000.",
+    ),
+    (
+        ClassName::PointLight,
+        "SitsOnPart",
+        "Inside a part: true (the default), it shines from just above the part; false, from its own Position and Orientation, an offset on the part as an Attachment's, so it keeps its place there and moves with the part. Unused when it isn't in a part.",
+    ),
+    (
+        ClassName::PointLight,
         "Range",
         "How far the light reaches, in units.",
     ),
@@ -2508,6 +2518,16 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::SpotLight,
+        "Temperature",
+        "Its color temperature in kelvin, tinting Color: 6500 (the default) is white, lower is warmer (a household bulb is about 2700, a candle 1900), higher is cooler (a clear sky is over 10000). Kept from 1000 to 20000.",
+    ),
+    (
+        ClassName::SpotLight,
+        "SitsOnPart",
+        "Inside a part: true (the default), it shines from just above the part; false, from its own Position and Orientation, an offset on the part as an Attachment's, so it keeps its place there and moves with the part. Unused when it isn't in a part.",
+    ),
+    (
+        ClassName::SpotLight,
         "Range",
         "How far the light reaches, in units.",
     ),
@@ -2515,6 +2535,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::SpotLight,
         "Angle",
         "The full width of the cone, in degrees.",
+    ),
+    (
+        ClassName::SpotLight,
+        "ConeSoftness",
+        "How much of the cone, from its edge in, fades out: 0 is a hard edge, 1 fades all the way from the middle. 0.2 (the default) fades the outer fifth. The editor's inner cone handle shows where the fade starts.",
     ),
     (
         ClassName::SpotLight,
@@ -2591,6 +2616,16 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::RectLight,
         "Lumens",
         "How much light it gives off in lumens (all out of its front), used in place of Brightness when Lighting's LightUnits is Physical. A 60 watt bulb is about 800.",
+    ),
+    (
+        ClassName::RectLight,
+        "Temperature",
+        "Its color temperature in kelvin, tinting Color: 6500 (the default) is white, lower is warmer (a household bulb is about 2700, a candle 1900), higher is cooler (a clear sky is over 10000). Kept from 1000 to 20000.",
+    ),
+    (
+        ClassName::RectLight,
+        "SitsOnPart",
+        "Inside a part: true (the default), it shines from just above the part (from the face it looks out of); false, from its own Position and Orientation, an offset on the part as an Attachment's, so it keeps its place there and moves with the part. Unused when it isn't in a part.",
     ),
     (
         ClassName::RectLight,
@@ -2686,6 +2721,16 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::Atmosphere,
         "NightGlow",
         "Light from a town or a lit shore below, cast up onto the air low in the sky round the horizon (light pollution): the color at the horizon, fading out about 7 degrees up. Black (the default) adds none. At night a dim warm gray lifts the horizon, so far buildings stand out dark against it and the sea's horizon melts into the sky.",
+    ),
+    (
+        ClassName::Atmosphere,
+        "SunsetWarmth",
+        "How deep the sun's color and the sky round it go as the sun nears the horizon, from 0 (a white sun at any height) to 2 (a deep red one); 1, the default, is as the air makes them. The sun is as bright either way.",
+    ),
+    (
+        ClassName::Atmosphere,
+        "SunsetTint",
+        "Tints the sun's light as it sets: none while it stands over 30 degrees up, all of it from about 6 degrees down to the horizon. White (the default) leaves it as it is.",
     ),
     (
         ClassName::Atmosphere,
@@ -4526,7 +4571,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::TerrainPath,
         "Surface",
-        "What it lays on the ground along the curve: `Enum.TerrainPathSurface.None` (the default) lays nothing, so only Apply's painted ground shows (a footpath or trail); `Asphalt`, `Concrete` and `Cobblestone` (stone setts) lay a paved surface Width units across, with its lines, curbs and sidewalks; `Planks` lays a boardwalk of separate boards across it.",
+        "What it lays on the ground along the curve: `Enum.TerrainPathSurface.None` (the default) lays nothing, so only Apply's painted ground shows (a footpath or trail); `Asphalt`, `Concrete` and `Cobblestone` (stone setts) lay a paved surface Width units across, with its lines, curbs and sidewalks; `Planks` lays a boardwalk of separate boards across it. `Track` lays a railway: a crushed stone ballast bed Width units across at its foot, and on it `Tracks` tracks of standard gauge steel rails on ties (see `Ties`). Pieces Surface (the ballast), Rails, RailHeads, and Ties, RailPads and RailClips or WoodTies, WoodTiesDark, WoodTiesOld and TiePlates.",
     ),
     (
         ClassName::TerrainPath,
@@ -4545,6 +4590,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::TerrainPath,
+        "StormDrains",
+        "Whether a paved road with curbs has storm drains: a 1 m cast-iron curb box with a low opening in its face and an iron grate in the gutter in front of it, on each side at the low end of every stretch of curb between junctions, at dips, and at least every 90 m; none on a bridge or in a tunnel. On by default.",
+    ),
+    (
+        ClassName::TerrainPath,
         "CenterLine",
         "The line painted down a paved road's middle: `Enum.TerrainPathLine.None` (the default), `Dashed`, `Solid` or `DoubleSolid`, in CenterLineColor.",
     ),
@@ -4557,6 +4607,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::TerrainPath,
         "LanesEachWay",
         "Lanes each side of the center, 1 to 8. With more than one, white dashed lines part them. 1 by default.",
+    ),
+    (
+        ClassName::TerrainPath,
+        "LineMarkings",
+        "Changes to its painted lines one by one, over the whole line or a stretch of it, over what CenterLine, LanesEachWay and EdgeLines paint. Changes are separated by `;`, each `Line [from-to]: [Style] [Color] [Wear N]`: Line is `Center`, `LaneR1`, `LaneL1`... (between lanes, counted out from the middle, right and left as the road runs from its Spline's first point) or `EdgeR`/`EdgeL`; from and to are places along the Spline (1.5 is half way from its second point to its third), `to` may be `end` (the road's end), and without them it is the whole line; Style is `None`, `Dashed` (passing allowed), `Solid`, `DoubleSolid` (no passing), `SolidDashed` (traffic on the right may pass) or `DashedSolid`; Color is `Yellow`, `White` or `#RRGGBB`; Wear 0 to 1 fades the paint and, from about 0.35, chips it. What a change leaves out stays as it was, and a later change wins where two overlap. For example `Center 1-2.5: DoubleSolid; EdgeL: None`. Empty by default.",
     ),
     (
         ClassName::TerrainPath,
@@ -4655,6 +4710,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::TerrainPath,
+        "StopLines",
+        "Whether a solid white stop line is painted across its lanes coming in where it stops at a junction (a road with a centre line). True by default. An Intersection at a junction can turn them on or off there.",
+    ),
+    (
+        ClassName::TerrainPath,
         "JunctionControl",
         "What it puts up where it gives way to a bigger road: `Enum.TerrainPathJunctionControl.None` (the default), `Yield` or `Stop` (a YIELD or STOP RoadSign at the near right corner of each of its ways in), `AllWayStop` (STOP signs with ALL WAY plaques on every way in, the bigger road's too) or `Signals` (a mast arm TrafficSignal at the far right corner of every way in, its arm over the lanes coming in; the bigger road's signals are green while this road's are red, 25 s green, 4 s yellow and a second of all red each way). A junction gets the more of what its two roads ask for. They're its results: RoadSigns named StopSign or YieldSign and TrafficSignals named JunctionSignal, made again with the road.",
     ),
@@ -4677,6 +4737,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::TerrainPath,
         "Dip",
         "Units Apply sinks the ground in the strip's middle, rising smoothly to its edges, as feet and wheels wear a trail. Applying again sinks it no further. 0 by default.",
+    ),
+    (
+        ClassName::TerrainPath,
+        "WheelTracks",
+        "Whether Apply wears a dirt or gravel road (one that lays nothing, only its Layer's paint) into two ruts where the wheels run, 1.64 m apart and about 0.5 m wide, their edges ragged: they're painted with its Layer, sunk by Dip and 0.07 m more, and the strip between them hardly at all, so it keeps the field's own ground and grass but for bare patches here and there, with grass beside the ruts too. Its shoulder isn't painted. Applying again wears it no further. Off by default.",
     ),
     (
         ClassName::TerrainPath,
@@ -4705,6 +4770,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::TerrainPath,
+        "MedianGlareScreen",
+        "If true (and MedianBarrier is), a glare screen runs along the median barrier's top: dark green plastic paddles 30 inches tall and 9 inches wide, 2 ft apart, each turned 20 degrees to the road in a galvanized channel along each barrier segment, so the other way's headlights are hidden from a driver looking ahead. False by default. Pieces GlareScreenPaddles and GlareScreenChannels.",
+    ),
+    (
+        ClassName::TerrainPath,
         "StreetLights",
         "The streetlights along the road: `Enum.TerrainPathLights.None` (the default), `Arm` (a cobra-head streetlight: a tapered galvanized pole 9.1 m tall on a bolted base plate and concrete footing, an upswept arm over the road and a cobra-head luminaire shining down), `Lantern` (a short black post with a glowing lantern) or `HighMast` (a 16-sided galvanized mast 30 m tall with a ring of six floodlights, one wide light shining down; stand them far apart). Each shines a real light, named StreetLight.",
     ),
@@ -4727,6 +4797,16 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::TerrainPath,
         "StreetLightColor",
         "The color of the streetlights' lamps and the light they shine. A warm white by default.",
+    ),
+    (
+        ClassName::TerrainPath,
+        "StreetLightsSeparate",
+        "If true, its streetlights stand as StreetFixtures inside it, each one to select, move or delete and shining its own light, instead of being drawn as part of the road. False in a road saved before there were separate streetlights, so it looks as it did; the Roads panel turns it on.",
+    ),
+    (
+        ClassName::TerrainPath,
+        "PlacedLights",
+        "The spots it has stood a separate streetlight on, so one deleted from it stays gone. The road keeps it; it isn't set by hand. \"\" by default.",
     ),
     (
         ClassName::TerrainPath,
@@ -4760,6 +4840,31 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::TerrainPath,
+        "GantryLaneSignals",
+        "On, each sign gantry has a lane control signal hung under its bottom chord over the middle of each lane it serves: a black box with a 760 mm (30 in) square face and a visor, its green LED arrow pointing down at the lane (open). Off by default. Pieces GantrySignalHeads, GantrySignalHangers and GantrySignalLights.",
+    ),
+    (
+        ClassName::TerrainPath,
+        "GantryMessageBoard",
+        "On, each sign gantry carries an LED message board in front of its truss over each direction's lanes (a cantilever's over its right-hand lanes): a grey cabinet 4.5 to 8.8 m wide and 1.9 m tall, centred on the truss, its black face (in a grey frame) showing GantryMessage in amber 5 by 7 dot characters 350 mm tall. Off by default. Pieces GantryBoards, GantryBoardFaces, GantryBoardBrackets and GantryBoardLights.",
+    ),
+    (
+        ClassName::TerrainPath,
+        "GantryMessage",
+        "What the message boards show (with GantryMessageBoard): up to three lines, a `/` between one and the next, in capitals; letters, digits and `- . , : ' ! ? & + %` show, anything else is left blank, and a line longer than the board is cut. Default \"ROAD WORK AHEAD/EXPECT DELAYS\"; empty leaves the boards dark.",
+    ),
+    (
+        ClassName::TerrainPath,
+        "GantryMessageBack",
+        "What the message boards over the traffic coming back (left of the road's line) show, written as GantryMessage is. Empty by default: those boards show GantryMessage too.",
+    ),
+    (
+        ClassName::TerrainPath,
+        "GantryClosedLanes",
+        "The lanes whose lane signals (with GantryLaneSignals) show a red X, closed, a comma between each: `R1` is the lane next to the middle on the right of the road's line (the traffic going along it), `R2` the next out, `L1` the lane next to the middle on its left. Every other lane's signal shows a green arrow, open. Empty by default (every lane open). A script can set it to open and close lanes as the game runs: `road.GantryClosedLanes = \"R2\"`. Pieces GantrySignalClosedLights.",
+    ),
+    (
+        ClassName::TerrainPath,
         "Mileposts",
         "The mileposts along the road's right edge, as the MUTCD's reference location signs: `Enum.TerrainPathMileposts.None` (the default), `Miles` (one at each whole mile, 4,598 units apart) or `Tenths` (one every tenth of a mile, showing the tenth after a point). Each is a green plate with a white border reading MILE over the mile's stacked digits, 10 inches wide with 6 inch numerals (12 inches with 10 inch numerals on a road with a median), its foot 4 feet over the road's edge, on a galvanized U-channel post in a patch of gravel, behind any barrier. A two-way road has its plates back to back; a divided road has a post on each side across from one another. Each moves up to 50 feet to keep clear of a junction, a bridge or a gantry, or is left out. Pieces MilepostPosts, MilepostPlates, MilepostFaces (MilepostFacesLarge), MilepostBolts, MilepostGravel and MilepostGrass.",
     ),
@@ -4767,6 +4872,21 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::TerrainPath,
         "MilepostStart",
         "The mile the road's line starts at, 0 to 999: the first milepost shows the next whole mile (or tenth) after it, and each mile counts on along the line. 0 by default.",
+    ),
+    (
+        ClassName::TerrainPath,
+        "RoadsideFence",
+        "The fence or wall along the road's sides out at its right of way (`TerrainPathRoadsideFence`): None (the default), WovenWire (a highway's field fence: 47 inches of woven wire under two strands of barbed wire on green steel T-posts, braced wooden posts at its ends), ChainLink (galvanized chain link on pipe posts), Ranch (three boards on wooden posts), SplitRail (rough split rails) or NoiseWall (14 ft of ribbed precast concrete panels between capped steel H-posts, stepping down slopes). It stands RoadsideFenceOffset units out past the road's outermost piece (its sidewalk, barrier, streetlights or poles), on the ground there, and stops short of each side road so its mouth stays open.",
+    ),
+    (
+        ClassName::TerrainPath,
+        "RoadsideFenceSides",
+        "Which sides of the road its RoadsideFence stands on (`TerrainPathSides`): Both (the default), Right or Left, seen from the Spline's first point toward its last.",
+    ),
+    (
+        ClassName::TerrainPath,
+        "RoadsideFenceOffset",
+        "Units from the road's outermost piece out to its RoadsideFence, 0 to 200. 12 by default (about 4 m).",
     ),
     (
         ClassName::TerrainPath,
@@ -4790,8 +4910,23 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::TerrainPath,
+        "UtilityPolesSeparate",
+        "If true, its utility poles stand as StreetFixtures inside it, each one to select, move or delete, instead of being drawn as part of the road. False in a road saved before there were separate poles, so it looks as it did; the Roads panel turns it on.",
+    ),
+    (
+        ClassName::TerrainPath,
+        "UtilityPolesOtherSide",
+        "If true, separate poles on one edge stand on the other edge from the one UtilityPoleSides picks. The side is picked the same way whichever way the road was drawn. False by default.",
+    ),
+    (
+        ClassName::TerrainPath,
+        "PlacedPoles",
+        "The spots it has stood a separate pole on, so a pole deleted from it stays gone. The road keeps it; it isn't set by hand. \"\" by default.",
+    ),
+    (
+        ClassName::TerrainPath,
         "Bridge",
-        "What the road's bridges are, where its points' `Elevation` is `Enum.RoadElevation.Bridge` and it stands more than 3 units over the ground: `Enum.TerrainPathBridge.Girder` (the default: a concrete deck on girders and piers about 16 m apart), `Arch` (stone arches with stone walls up to the road: an old country bridge or a culvert), `Truss` (a steel truss each side of the deck), `Suspension` (two towers with cables the deck hangs from; a span under 14 m is a Girder) or `Viaduct` (a concrete box deck on tall single columns). Each has a concrete abutment at both ends, and a parapet along each edge without a Barrier.",
+        "What the road's bridges are, where its points' `Elevation` is `Enum.RoadElevation.Bridge` and it stands more than 3 units over the ground: `Enum.TerrainPathBridge.Girder` (the default: a concrete deck on prestressed concrete girders, on bents of round columns about 16 m apart), `SteelGirder` (steel plate girders, stiffened and braced, on hammerhead piers about 25 m apart), `Arch` (stone arches with stone walls up to the road: an old country bridge or a culvert), `Truss` (a steel truss each side of the deck), `Suspension` (two towers with cables the deck hangs from; a span under 14 m is a Girder) or `Viaduct` (a concrete box deck on tall single columns). Girders rest on rubber bearing pads, and columns stand on stepped pedestals. Each has a concrete abutment at both ends, and a parapet along each edge without a Barrier.",
     ),
     (
         ClassName::TerrainPath,
@@ -4805,8 +4940,18 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::TerrainPath,
+        "Culverts",
+        "What the road lays through its fill where the fill crosses a low point of the ground (a stream's bed), for water to pass under it: `Enum.TerrainPathCulvert.None` (the default) or `Box` (a precast concrete box culvert, sized to the fill's height, with a headwall, flared wing walls and a concrete apron at each end; Apply lowers the ground to each apron and opens the box's mouths). Only where the road stands off the ground on an embankment or a ramp's fill.",
+    ),
+    (
+        ClassName::TerrainPath,
         "EmbankmentSides",
-        "What covers the sloped sides where the road stands on raised earth (an `Enum.RoadElevation.Embankment`, or a ramp up to a bridge): `Enum.TerrainPathEmbankment.Earth` (the default: the ground as Apply shapes it) or `Riprap` (rough stone, as a causeway over wetland or water has).",
+        "What covers the sloped sides where the road stands on raised earth (an `Enum.RoadElevation.Embankment`, or a ramp up to a bridge): `Enum.TerrainPathEmbankment.Earth` (the default: the ground as Apply shapes it), `Riprap` (rough stone, as a causeway over wetland or water has) or `Gabions` (stepped welded-wire baskets of stone, as a road over a stream or soft ground has).",
+    ),
+    (
+        ClassName::TerrainPath,
+        "RiprapDensity",
+        "How much of a `Riprap` side's slope its loose stones cover, from 0.2 (a few stones scattered over the dark bedding) to 1 (the default: packed, no spot of the slope far from a stone). The row of bigger stones along the slope's foot is always laid, and the same stones stay as it changes.",
     ),
     (
         ClassName::TerrainPath,
@@ -4817,6 +4962,66 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::TerrainPath,
         "BarrierCushions",
         "What shields a `ConcreteBarrier` or `MedianBarrier` where its run begins in front of oncoming traffic: `Enum.TerrainPathCushions.None` (the default; the barrier's end flares away from the road), `SandBarrels` (an array of yellow sand-filled plastic barrels with black lids, 0.9 m across: rows of three, three, two and one before an edge barrier, two, two and one before a median's ends) or `CrashCushion` (a steel crash cushion 5.5 m long: telescoping thrie-beam side panels over steel diaphragms on a ground track, with a yellow nose striped yellow and black towards the traffic). On a road's edge only the end that traffic meets first has one; a median has one at both ends. Pieces SandBarrels and SandBarrelLids, or CrashCushionPanels, CrashCushionFrames, CrashCushionNoses and CrashCushionStripes.",
+    ),
+    (
+        ClassName::TerrainPath,
+        "Tracks",
+        "With `Surface` set to `Track`: how many railway tracks lie side by side in its ballast bed, 1 to 4. 1 by default (2 for the Double Track kind).",
+    ),
+    (
+        ClassName::TerrainPath,
+        "TrackSpacing",
+        "With `Surface` set to `Track` and two or more `Tracks`: units between the middles of two tracks side by side, from 10.3 (3.6 m, an old yard's) to 100. 11.7 by default (4.1 m, a main line's).",
+    ),
+    (
+        ClassName::TerrainPath,
+        "Ties",
+        "With `Surface` set to `Track`: what the rails are laid on, across the track: `Enum.TerrainPathTies.Concrete` (the default: precast concrete ties 2.6 m long, 0.6 m apart, the rails clipped down on rubber pads) or `Wood` (creosoted wooden ties 2.59 m long, about 0.5 m apart, each a little askew, the rails on steel tie plates spiked down).",
+    ),
+    (
+        ClassName::TerrainPath,
+        "RailRust",
+        "With `Surface` set to `Track`: 0 to 1, how rusty its rails are, their running faces too at 1, as on a line no train has used in years. 0 by default (0.8 for the Siding kind).",
+    ),
+    (
+        ClassName::TerrainPath,
+        "LineSpeed",
+        "With `Surface` set to `Track`: the speed in km/h the railway is laid for. On its curves the outer rail is raised (cant) for trains at that speed, up to 150 mm, and none under 40 km/h; the Draw Road tool won't draw a curve tighter than such a line may take (a 455 m radius at 100 km/h, never under 100 m). 100 by default (120 for the Double Track kind, 60 for Branch Line, 20 for Siding).",
+    ),
+    (
+        ClassName::TerrainPath,
+        "BufferStops",
+        "With `Surface` set to `Track`: whether each end of its track has a buffer stop, a rail-built frame with two buffers and a red lamp that a train can't run past, which collides. Not on a ring, or where a stretch of the track is cut away. True by default; false lets the track run on off the edge of a map.",
+    ),
+    (
+        ClassName::TerrainPath,
+        "Platforms",
+        "With `Surface` set to `Track`: a station on it, its platforms on the `Right`, `Left` or `Both` sides of its tracks (seen from the line's start), or `None` (the default). A platform's edge is 1.65 m from its track's middle and 0.76 m over the rails' tops, it is 4 m deep with a light coping, dark paving and a yellow line 1 m back from the edge, ramps down at 1 in 8 at its ends, a fence along its back, lamps and benches, and a canopy over its middle when it is 40 m or longer. It collides.",
+    ),
+    (
+        ClassName::TerrainPath,
+        "PlatformLength",
+        "With `Platforms` set: how long the platforms are in units, ramps and all, never longer than the line. 100 m (285.7 units) by default, at least 20 m.",
+    ),
+    (
+        ClassName::TerrainPath,
+        "PlatformAt",
+        "With `Platforms` set: where along the line the middle of the station is, 0 at its first point to 1 at its last; 0.5 by default. The platforms stay on the line.",
+    ),
+    (
+        ClassName::TerrainPath,
+        "PlatformCanopy",
+        "With `Platforms` set: the roof over the middle 40% of each platform 40 m or longer. `Modern` (the default): steel columns and arms under a profiled steel roof with a fascia, a gutter and light battens. `Traditional`: cast-iron columns and brackets under a slate roof with a valance of pointed boards and hanging lanterns. `None`: no canopy, and a glazed waiting shelter on each platform instead.",
+    ),
+    (
+        ClassName::TerrainPath,
+        "StationName",
+        "With `Platforms` set: the name on the station's boards, white on dark blue, two to a platform. Empty by default, for no boards.",
+    ),
+    (
+        ClassName::TerrainPath,
+        "StationStyle",
+        "With `Platforms` set: what kind of station (Enum.TerrainPathStationStyle). `Surface` (the default) is a main-line station as `Platforms` says. `Underground` and `Elevated` are a metro's: platforms 5 m deep and 1.04 m over the rails' tops, level with a metro car's floor, with a granite edge whose lights glow, a dark tactile strip and a hexagon tiled floor, and no ramps. `Underground` puts them under a coffered concrete vault lit from below along the platforms' backs, with escalators rising from one end and tunnels at both; `Elevated` gives them a canopy instead, for a railway raised on a viaduct (its `Bridge`).",
     ),
     (
         ClassName::GrassLayer,
@@ -4969,6 +5174,41 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         "Changes where each tuft stands. The same Seed gives the same grass. 1 by default.",
     ),
     (
+        ClassName::Intersection,
+        "Position",
+        "The middle of the junction it changes, in units: the junction of the TerrainPath it's in nearest it, within a few road widths. The editor sets it when you click a junction and keeps it there when you move its roads.",
+    ),
+    (
+        ClassName::Intersection,
+        "Crosswalks",
+        "Zebra crossings on every way into the junction: `Enum.IntersectionChoice.Automatic` (the default: each road as its own Crosswalks says), `On` or `Off`.",
+    ),
+    (
+        ClassName::Intersection,
+        "StopLines",
+        "Stop lines where traffic stops at the junction: `Enum.IntersectionChoice.Automatic` (the default: each road as its own StopLines says, on roads with a centre line), `On` (also on roads without one) or `Off` (none, though traffic still stops there).",
+    ),
+    (
+        ClassName::Intersection,
+        "TurnArrows",
+        "Arrows painted in each lane coming into the junction, saying where it can go (left, straight on, right, or two of them): `Enum.IntersectionChoice.Automatic` (the default: where two or more lanes come in), `On` (every lane, one lane in too) or `Off`.",
+    ),
+    (
+        ClassName::Intersection,
+        "Control",
+        "What the junction is controlled by: `Enum.IntersectionControl.Automatic` (the default: the more of what its roads' JunctionControl asks for), `None` (the smaller roads give way, with nothing put up), `Yield` or `Stop` (a YIELD or STOP sign where each smaller road comes in), `AllWayStop` (every way in stops, with ALL WAY plaques) or `Signals` (a traffic signal over every way in).",
+    ),
+    (
+        ClassName::Intersection,
+        "CornerRadius",
+        "How round its corners are: their radius in units, or 0 (the default) for each pair of roads' own. A corner too big to fit between its roads is made as big as fits.",
+    ),
+    (
+        ClassName::Intersection,
+        "MainRoad",
+        "The TerrainPath that has the way through the junction: the others stop or give way to it. Empty (the default) for the biggest road, or every way stopping where the roads are alike.",
+    ),
+    (
         ClassName::StreetFixture,
         "Piece",
         "The street kit piece it is, by its name in the kit: the poles \"WoodUtilityPole\", \"WoodUtilityPoleTransformer\", \"ConcreteUtilityPole\" and \"ConcreteUtilityPoleTransformer\", and the utility boxes \"PadMountTransformer\", \"TelecomPedestal\", \"SpliceBox\" and \"FiberHandhole\", and \"FireHydrant\", \"HydrantMarker\", \"ValveLid\", \"CurbPaintFireLane\" and \"CurbPaintNoParking\", and the bus stop's \"BusShelter\", \"BusStopSign\", \"ArrivalSign\", \"BusStopPad\" and \"LitterBin\", and the parking lot's \"WheelStop\", \"CartCorral\", \"PayStation\", \"EvCharger\", \"LotLight\", \"SpeedHump\", \"SpeedTable\", \"ClearanceBar\" and \"PipeGuard\", and the railroad crossing's \"RailCrossing\", \"CrossingSignal\", \"CrossingSignalGateDown\" and \"RelayBungalow\". A name the kit doesn't have makes nothing and says so in Output.",
@@ -4997,6 +5237,21 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::StreetFixture,
         "CanCollide",
         "Whether characters and parts bump into its solid pieces (a pole's shaft). Its lines never collide. true by default.",
+    ),
+    (
+        ClassName::StreetFixture,
+        "JoinsRun",
+        "If false, the road it stands in strings no lines to or from it, so it is left out of the road's run of poles. true by default.",
+    ),
+    (
+        ClassName::StreetFixture,
+        "RoadSpot",
+        "Where the road it stands in stood it, when it did. The road keeps it; it isn't set by hand. Once a fixture is moved or changed it no longer matches, so it stays where it is when the road changes.",
+    ),
+    (
+        ClassName::StreetFixture,
+        "LightColor",
+        "The color its lights shine and its lamps glow, for a piece that shines one (a streetlight, a parking lot light). Black, the default, keeps the piece's own color; a road sets its separate streetlights' to its StreetLightColor.",
     ),
     (
         ClassName::BuildingGenerator,
@@ -5329,6 +5584,116 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         "If true (the default), its post and head are solid; its lamps and push button never are.",
     ),
     (
+        ClassName::Train,
+        "Position",
+        "Where it was put, in units: it stands on the railway's track nearest here (on a double track, the nearer track), with its middle level with this point, and sets off from here in a game.",
+    ),
+    (
+        ClassName::Train,
+        "Speed",
+        "Its top speed in km/h, 5 to 300; on a railway whose LineSpeed is lower, that. 100 by default.",
+    ),
+    (
+        ClassName::Train,
+        "StopTime",
+        "Seconds it waits at the station, and at each end of the line before it turns back. 30 by default.",
+    ),
+    (
+        ClassName::Train,
+        "Direction",
+        "Which way it sets off (Enum.TrainDirection): Forward toward the railway's last point, Backward toward its first. Its first car's cab always faces the last point.",
+    ),
+    (
+        ClassName::Train,
+        "Stock",
+        "What its cars are (Enum.TrainStock): Regional (the default), a diesel unit with two doors a side, or Metro, a 22.6 m metro car with three wide doors a side that slide into its walls.",
+    ),
+    (
+        ClassName::Train,
+        "Railway",
+        "The TerrainPath it runs on. Nil (the default) takes the railway nearest its Position.",
+    ),
+    (
+        ClassName::Train,
+        "Cars",
+        "How many cars, 1 to 8: a cab at each end, the cars between without. 2 by default.",
+    ),
+    (
+        ClassName::Train,
+        "StartDelay",
+        "Seconds it waits, standing where it was put, before it sets off. 0 by default.",
+    ),
+    (
+        ClassName::Train,
+        "CanCollide",
+        "Whether its cars block characters and parts.",
+    ),
+    (
+        ClassName::Train,
+        "Departed",
+        "When it set off, in seconds of the clock every device shares (the seconds since 1970): set by the game as it starts, so every device puts it in the same place. 0 while editing. Set it to 0 in a game to send it off again from where it was put.",
+    ),
+    (
+        ClassName::TransitLine,
+        "LineName",
+        "The name its signs show and its announcements read, such as \"Copper Line\". Copper Line by default.",
+    ),
+    (
+        ClassName::TransitLine,
+        "LineColor",
+        "Its colour on its badge, signs, maps and route.",
+    ),
+    (
+        ClassName::TransitLine,
+        "Mode",
+        "What runs it (Enum.TransitMode): Metro (metro cars, doors both sides, room to stand), Train (regional train cars) or Bus. Metro by default.",
+    ),
+    (
+        ClassName::TransitLine,
+        "Badge",
+        "The letter or number on its round badge, up to 3 characters. C by default.",
+    ),
+    (
+        ClassName::TransitLine,
+        "Every",
+        "Minutes between one train or bus and the next at each stop, 1 to 120. 6 by default.",
+    ),
+    (
+        ClassName::TransitLine,
+        "Ends",
+        "What its trains do at the last stop (Enum.TransitLineEnds): TurnBack runs back to the first stop, Loop goes on round to the first (its railways must join up in a ring). TurnBack by default.",
+    ),
+    (
+        ClassName::TransitLine,
+        "Cars",
+        "Cars in each train, 1 to 8. 6 by default.",
+    ),
+    (
+        ClassName::TransitLine,
+        "Speed",
+        "Its trains' top speed in km/h, 5 to 300; on a railway whose LineSpeed is lower, that. 90 by default.",
+    ),
+    (
+        ClassName::TransitLine,
+        "StopTime",
+        "Seconds its doors stay open at each stop, 0 to 600. 20 by default.",
+    ),
+    (
+        ClassName::TransitStop,
+        "StopName",
+        "The name its line's signs show and its announcements read. Empty (the default) takes the name of the station it's at, else Stop and its number.",
+    ),
+    (
+        ClassName::TransitStop,
+        "Position",
+        "Where it was put, in units: its line stops at the station platform nearest here, within 25 m of the track.",
+    ),
+    (
+        ClassName::TransitStop,
+        "Station",
+        "The railway whose station it's at (a TerrainPath with a Track surface and platforms). Nil (the default) takes the railway nearest its Position.",
+    ),
+    (
         ClassName::SignalCabinet,
         "Position",
         "The ground under its middle, in units, or under the middle of the pole it's strapped to (Kind PoleMounted).",
@@ -5486,6 +5851,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::FloorPlan,
+        "SoffitVents",
+        "Vents in the boxed soffits under its roofs' eaves (`PlanSoffitVents`), porch roofs' too: None (the default), Strip (a slotted aluminium strip down the middle of each soffit, stopping short of its ends) or Grilles (a louvred grille about 40 cm long every 8 units). Only under eaves boxed in (a PlanRoof's Eaves Boxed).",
+    ),
+    (
+        ClassName::FloorPlan,
         "FloorThickness",
         "How thick its rooms' floors and ceilings are, in units. 0 lays no floors or ceilings. 1 by default.",
     ),
@@ -5563,7 +5933,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::FloorPlan,
         "OutsideFinish",
-        "The finish on the outside faces of its outside walls (`PlanWallFinish`): Brick, LapSiding, BoardAndBatten, Fieldstone, Stucco, WoodShingles, Concrete, MetalCladding (the outside sheet), Drywall, FloralWallpaper, GeometricWallpaper, Wainscoting, OldBrick, WoodPaneling, SubwayTile or VenetianPlaster (the inside sheet), laid into the wall at its real size and cut round doors and windows. Default and Plain leave the wall as it is (with its Cladding if that's on). A PlanWall's own OutsideFinish wins over it. The editor writes the finish's material file and maps into the project (assets/materials/finishes) the first time it's used.",
+        "The finish on the outside faces of its outside walls (`PlanWallFinish`): Brick, LapSiding, BoardAndBatten, Fieldstone, Stucco, WoodShingles, Concrete, MetalCladding (the outside sheet), Ashlar, Ledgestone, ConcreteBlock, PaintedBrick, LimewashedBrick, Adobe, HalfTimber, Shiplap, TongueAndGroove, FishScaleShingles, Logs (more outside ones), Drywall, FloralWallpaper, GeometricWallpaper, Wainscoting, OldBrick, WoodPaneling, SubwayTile or VenetianPlaster (the inside sheet), laid into the wall at its real size and cut round doors and windows. Default and Plain leave the wall as it is (with its Cladding if that's on). A PlanWall's own OutsideFinish wins over it. The editor writes the finish's material file and maps into the project (assets/materials/finishes) the first time it's used.",
     ),
     (
         ClassName::FloorPlan,
@@ -5667,6 +6037,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::PlanOpening,
+        "DoorStyle",
+        "How a door's leaves are made when they aren't Glazed: Shaker (flat panels in a plain frame, the default), Slab (one flush slab), TwoPanel, FourPanel or SixPanel (raised panels with bevelled edges), Craftsman (panes of glass over a dentil shelf and tall flat panels), Plank (boards ledged and braced inside) or Dutch (split across over its handle, glass in its top half and a shelf on its bottom half).",
+    ),
+    (
+        ClassName::PlanOpening,
         "PanesAcross",
         "How many panes of glass a window (or a glazed door leaf) is split into across, with bars between them.",
     ),
@@ -5674,6 +6049,16 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::PlanOpening,
         "PanesUp",
         "How many panes of glass a window (or a glazed door leaf) is split into up, with bars between them.",
+    ),
+    (
+        ClassName::PlanOpening,
+        "Grille",
+        "How a window's or a door's glass is divided: Grid (PanesAcross by PanesUp panes with wooden bars, the default), Prairie (a narrow margin of panes round one large pane), Diamond (wooden bars crossing in diamonds), Leaded (small clear diamonds held in lead) or Stained (coloured glass held in lead, in its StainedPattern). Diamond and Leaded take PanesAcross and PanesUp as the diamonds across and up when either is over 1.",
+    ),
+    (
+        ClassName::PlanOpening,
+        "StainedPattern",
+        "A Stained grille's pattern: Border (ruby and blue strips with amber corners round pale glass), Lozenge (an amber diamond ringed in ruby among pale diamonds, blue at the edges) or Sunrise (a gold half sun at its foot, its rays fanning out to a blue sky).",
     ),
     (
         ClassName::PlanOpening,
@@ -5742,6 +6127,31 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::PlanOpening,
+        "PorchLight",
+        "A light beside a door in an outside wall (`PlanPorchLight`), its top just under the door's top, that really shines (free PointLights or SpotLights named PorchLight, made with the door): None (the default), Lantern (a coach lantern hung off the wall on a plate and arm, 42 cm tall, on the side the door opens from, a clear bulb with a glowing filament inside its glass), Lanterns (one either side), Cylinder (a 28 cm up-and-down cylinder washing the wall with two soft beams) or Cylinders. The lights are warm white and cast shadows, so they don't shine into the house, and are on from dusk to dawn (while Lighting's sun stands under about 5°) and off by day. A light that would run off the wall or into another opening is left out.",
+    ),
+    (
+        ClassName::PlanOpening,
+        "Doorbell",
+        "A doorbell beside a door's casing on the side it opens from, 1.22 m (48 in) up (`PlanDoorbell`): None (the default), Button (a narrow plate with a lit push button) or Video (a video doorbell, its camera over its button).",
+    ),
+    (
+        ClassName::PlanOpening,
+        "HouseNumber",
+        "The house number put up beside a door, on the side away from its doorbell, in figures 12.7 cm (5 in) tall cut from flat metal and standing off the wall, painted FixtureColor. Its figures are drawn and anything else leaves a gap; up to 8 characters. Empty (the default) for none.",
+    ),
+    (
+        ClassName::PlanOpening,
+        "Mailbox",
+        "A wall mailbox beside a door, under its house number: a box 38 cm wide with a steeply sloping lid on a hinge along the wall and two newspaper hooks, painted FixtureColor. False by default.",
+    ),
+    (
+        ClassName::PlanOpening,
+        "FixtureColor",
+        "The paint of a door's porch lights, house number and mailbox. Near black by default.",
+    ),
+    (
+        ClassName::PlanOpening,
         "WindowType",
         "How a window opens (`PlanWindowType`): Fixed (the default, glass in the frame), Casement (sashes hinged at their sides swinging out: one on its Hinge side, or a pair when Leaves is 2), Awning (one sash hinged at its top), DoubleHung (two sashes one over the other) or Sliding (two side by side). The panes split each sash's glass. Open stands a casement's or awning's sashes open, up to 90 degrees. Every kind but Fixed opens and closes in Play (IsOpen): casements and awnings swing out to SwingAngle, a double-hung window slides its lower sash up and a sliding one slides its inside sash across. Arched-top, Circle and Free windows keep fixed glass.",
     ),
@@ -5767,6 +6177,36 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::PlanOpening,
+        "Canopy",
+        "What hangs over it outside (`PlanCanopy`): None (the default), Fabric (sloping canvas on a thin steel frame, sagging a little between its rafters, with a hemmed valance hanging from its front bar and arms from the wall up to that bar), Striped (the same in stripes of CanopyColor and CanopyStripeColor), Metal (a standing-seam sheet held up by two tie rods from the wall), Hood (a painted wooden door hood on two curved brackets, its metal cap in CanopyColor) or Chains (a flat metal canopy hung from the wall on two chains). It is as wide as the opening with a little more each side, its top just over the frame or casing (under the wall's top), its back against the wall's outside face over any cladding.",
+    ),
+    (
+        ClassName::PlanOpening,
+        "CanopyDepth",
+        "How far its Canopy reaches out from the wall, in units. 0 (the default) takes the style's own: a fabric awning 2.2 over a window and 2.8 over a door, Metal 2.6, Hood 2.0, Chains 3.0.",
+    ),
+    (
+        ClassName::PlanOpening,
+        "CanopySides",
+        "If true, a Fabric or Striped awning's ends are closed with cloth from under its slope down to a line from its valance's foot back to its arms' feet on the wall; false (the default) leaves them open, showing the frame's arms.",
+    ),
+    (
+        ClassName::PlanOpening,
+        "CanopyValance",
+        "How a Fabric or Striped awning's valance (the cloth hanging from its front bar) ends (`PlanValance`): Scalloped (the default; round scallops, one to each stripe of a striped awning) or Straight, each with a hem along its foot.",
+    ),
+    (
+        ClassName::PlanOpening,
+        "CanopyColor",
+        "The Canopy's cloth, sheet or slab colour (a hood's metal cap).",
+    ),
+    (
+        ClassName::PlanOpening,
+        "CanopyStripeColor",
+        "A Striped awning's other stripes.",
+    ),
+    (
+        ClassName::PlanOpening,
         "Top",
         "The shape of its top (`PlanOpeningTop`): Flat (the default), Segmental (a shallow arch), Round (a half round over its sides), Pointed (a Gothic arch) or Circle (the whole opening a circle, an oval when it isn't square; a door takes it as Round). An arched window's or door's glass in the arch is fixed; the window under it opens as its WindowType says. A circle window is fixed glass. Free cuts the outline `ShapePoints` draws (a door keeps its box); a free-shaped window is fixed glass.",
     ),
@@ -5779,6 +6219,16 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::PlanOpening,
         "ShapePoints",
         "A Free Top's outline: points round it, split by commas, each `x y bend`. `x` is 0 to 1 across the opening from its Start side, `y` 0 to 1 up it from its sill, and `bend` how far the edge to the next point bows out (its middle off the straight line, over its length; negative bows in, 0.5 is about a half round). Three to 24 points; an outline that crosses itself cuts the opening's box. Example: `\"0 0 0, 1 0 0, 1 0.7 0.5, 0 0.7 0\"` is a half round over straight sides.",
+    ),
+    (
+        ClassName::PlanOpening,
+        "HeadStyle",
+        "What crowns it on the outside of its wall (`PlanOpeningHead`). Auto (the default) goes by the wall's outside: a Soldier course on brick, a stone Lintel on stone, nothing on anything else. Soldier is a course of bricks standing on end over it; FlatArch a gauged flat arch, its bricks fanning out from under its middle; Lintel a cast stone block; Keystone a stone lintel with a keystone standing proud at its middle; Crown a cap of trim over it (a frieze under a cornice); Pediment a crown with a low triangle over it. Brick heads take the wall's own brick and stand flush with it; stone ones stand a little proud. An arched Top takes no head yet. A file saved before heads keeps None.",
+    ),
+    (
+        ClassName::PlanOpening,
+        "SillStyle",
+        "What a window stands on outside (`PlanOpeningSill`). Auto (the default) goes by the wall's outside: a Brick sill on brick (bricks on edge, sloping out), a Stone sill on stone, the wooden Ledge on anything else. Stone is a cast stone sill sloping out with ends that run into the wall past the window's sides. None leaves the frame on the wall. A file saved before sills keeps Ledge.",
     ),
     (
         ClassName::PlanOpening,
@@ -5837,6 +6287,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::PlanStair,
+        "RailingStyle",
+        "How its railings are built (`PlanRailingStyle`): Porch (the default: a wood cap rail, bottom rail and square balusters), Turned (a Victorian moulded rail, turned balusters, turned newel posts with a ball on top), Modern (a flat wood cap with slim black pickets), Metal (black aluminium tube posts, rails and pickets), Cable (stainless cables at most 76 mm apart, posts at most 4 ft apart), Glass (a glass pane in each bay of aluminium posts and rails) or Pipe (an industrial guard: round pipe rails with a mid rail and a toe board). Metal parts take its Material and Color when its Material is Metal.",
+    ),
+    (
+        ClassName::PlanStair,
         "Solid",
         "Filled in down to the floor (the default); off, open stairs: each step a tread on a stringer each side, and landings slabs on posts. Spirals are always open.",
     ),
@@ -5869,6 +6324,36 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::PlanStair,
         "SmoothCollision",
         "If true (the default), characters walk up and down its flights on an unseen ramp, one smooth slope instead of a bump at each step. A flight steeper than 44 degrees is climbed step by step.",
+    ),
+    (
+        ClassName::PlanStair,
+        "Style",
+        "How its treads, risers and sides are built (`PlanStairStyle`): Basic (the default, the plain look of stairs from before styles), Residential (hardwood treads, painted risers and skirt boards on cut stringers), Industrial (grating treads between steel channel stringers), Concrete (cast steps with a nosing lip), Stone (stone treads and risers on a concrete core clad in the same stone), Modern (thick treads on brackets off one steel spine) or Deck (boards on sawtooth stringers). Setting it from the Floor Plan panel also sets its materials, colors, Nosing and railing look; setting it from a script changes only how it's built.",
+    ),
+    (
+        ClassName::PlanStair,
+        "Underside",
+        "What's under its flights and landings (`PlanUnderside`): Solid (the default) fills them in down to the floor, Supports stands them on posts and beams that suit its Style, Open leaves nothing under them (a finished underside), and Custom leaves room for your own PlanColumns and PlanBeams: a column under it with no Height of its own reaches up to its underside. Stairs from before undersides with Solid off are Supports.",
+    ),
+    (
+        ClassName::PlanStair,
+        "RiserColor",
+        "Its risers' color (the riser boards, or a stone stair's riser faces), for styles that have them.",
+    ),
+    (
+        ClassName::PlanStair,
+        "RiserMaterialVariant",
+        "A material file its risers are drawn with, tinted by RiserColor. Empty for paint.",
+    ),
+    (
+        ClassName::PlanStair,
+        "SideColor",
+        "Its sides' color: the stringers, skirt boards, spine or core, and the supports under it.",
+    ),
+    (
+        ClassName::PlanStair,
+        "SideMaterialVariant",
+        "A material file its sides are drawn with, tinted by SideColor. Empty for paint.",
     ),
     (
         ClassName::PlanRamp,
@@ -5920,6 +6405,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         "RailingHeight",
         "How high its handrail is above the ramp, in units (2.6).",
     ),
+    (
+        ClassName::PlanRamp,
+        "RailingStyle",
+        "How its railings are built (`PlanRailingStyle`): Porch (the default: a wood cap rail, bottom rail and square balusters), Turned (a Victorian moulded rail, turned balusters, turned newel posts with a ball on top), Modern (a flat wood cap with slim black pickets), Metal (black aluminium tube posts, rails and pickets), Cable (stainless cables at most 76 mm apart, posts at most 4 ft apart), Glass (a glass pane in each bay of aluminium posts and rails) or Pipe (an industrial guard: round pipe rails with a mid rail and a toe board). Metal parts take its Material and Color when its Material is Metal.",
+    ),
     (ClassName::PlanRamp, "Material", "What it's made of."),
     (
         ClassName::PlanRamp,
@@ -5927,6 +6417,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         "A material file it's drawn with instead of Material, tinted by Color. Empty for none.",
     ),
     (ClassName::PlanRamp, "Color", "Its color."),
+    (
+        ClassName::PlanRamp,
+        "Underside",
+        "What's under it (`PlanUnderside`): Solid (the default) fills it in down to the ground, Supports stands it on concrete posts and beams, Open leaves nothing under it, and Custom leaves room for your own PlanColumns and PlanBeams.",
+    ),
     (
         ClassName::PlanColumn,
         "Point",
@@ -5940,7 +6435,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::PlanColumn,
         "Height",
-        "How tall it is. 0 (the default) stands it as high as the plan's walls.",
+        "How tall it is. 0 (the default) reaches up to the lowest beam, stairs or ramp over it, else as high as the plan's walls.",
     ),
     (
         ClassName::PlanColumn,
@@ -6014,6 +6509,87 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (ClassName::PlanSkylight, "Color", "Its curb's color."),
     (
+        ClassName::PlanChimney,
+        "Point",
+        "Its middle, seen from above, on the plan (X across, Y deep, in units). Outside the building it stands against the outside of the nearest wall, from the ground up; inside, it comes up through the roof.",
+    ),
+    (
+        ClassName::PlanChimney,
+        "Width",
+        "How wide it is across its face, along the wall, in units (2.6, about 0.9 m, by default). An outside chimney's base is wider, for a fireplace.",
+    ),
+    (
+        ClassName::PlanChimney,
+        "Depth",
+        "How deep it is from front to back, in units (1.8, about 0.6 m, by default).",
+    ),
+    (
+        ClassName::PlanChimney,
+        "ExtraHeight",
+        "Units its top stands above the least it may: 3 ft over where it comes through the roof and 2 ft over any roof within 10 ft of it (0 by default).",
+    ),
+    (
+        ClassName::PlanChimney,
+        "Material",
+        "What it's built of: Brick by default (Slate, Cobblestone or Concrete for stone or stucco).",
+    ),
+    (
+        ClassName::PlanChimney,
+        "MaterialVariant",
+        "A material file it's drawn with instead of Material. Empty for none.",
+    ),
+    (ClassName::PlanChimney, "Color", "Its color."),
+    (
+        ClassName::PlanChimney,
+        "Corbel",
+        "Brick courses stepping out under its crown (on by default).",
+    ),
+    (
+        ClassName::PlanChimney,
+        "Pots",
+        "How many clay chimney pots stand on its crown, 0 to 4 (2 by default). With none, the top of its flue tile shows.",
+    ),
+    (
+        ClassName::PlanChimney,
+        "Cap",
+        "A metal rain cap over each flue (off by default).",
+    ),
+    (
+        ClassName::PlanChimney,
+        "Model",
+        "A model drawn as the part above the roof in place of its own stack (its flashing is still made). Empty for none.",
+    ),
+    (
+        ClassName::PlanFixture,
+        "Wall",
+        "The PlanWall it's on, on the outside (on the side away from the room it closes), past the wall's cladding.",
+    ),
+    (
+        ClassName::PlanFixture,
+        "Kind",
+        "What it is (`PlanFixtureKind`): ElectricMeter (the default: a round glass meter on its grey socket box, with its conduit down into the ground), HoseTap (a brass frost-free tap with a red wheel), DryerVent (a louvred hood with three flaps) or AirConditioner (an outdoor unit on a concrete pad 30 cm out from the wall, its pipes running along the ground to the wall and in, with a disconnect box on the wall beside it).",
+    ),
+    (
+        ClassName::PlanFixture,
+        "Offset",
+        "Units along its wall from the wall's Start to its middle.",
+    ),
+    (
+        ClassName::PlanFixture,
+        "Height",
+        "Units its middle stands over the ground under it; an AirConditioner's is where its pipes go into the wall. 0 (the default) for its kind's own: a meter 1.5 m up, a tap and a vent 45 cm, an air conditioner's pipes 60 cm. On a level above, over its floor.",
+    ),
+    (
+        ClassName::PlanFixture,
+        "Color",
+        "Its painted body: a meter's box, a vent's hood, an air conditioner's casing (light grey by default). A tap stays brass.",
+    ),
+    (
+        ClassName::PlanFixture,
+        "Flip",
+        "On the wall's other side (off by default).",
+    ),
+    (
         ClassName::PlanGutter,
         "Point",
         "Where it is on the plan (X across, Y deep, in units): the stretch of eaves nearest it, within 6, gets a gutter. Gutters on stretches side by side are one gutter.",
@@ -6022,6 +6598,16 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::PlanDownspout,
         "Point",
         "Where it is on the plan (X across, Y deep, in units): the downspout comes down from the gutter nearest it, within 6, at the point on that gutter nearest it (at least a little in from an open gutter's ends).",
+    ),
+    (
+        ClassName::PlanDownspout,
+        "Head",
+        "What it has at the top of its run down the wall (`PlanDownspoutHead`): AsRoof (the default) takes its roof's DownspoutHead and DownspoutHeadModel; None leaves it without a head, Plain gives it the built-in one. HeadModel, when set, wins over both.",
+    ),
+    (
+        ClassName::PlanDownspout,
+        "HeadModel",
+        "A head model of its own (a project or asset library file), over Head and its roof's head; \"\" (the default) for none. Set up as a wall piece: Y up, its front (-Z) facing out of the wall and its back face against it, drawn at its own size.",
     ),
     (
         ClassName::PlanPorch,
@@ -6125,6 +6711,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::PlanPorch,
+        "RailingStyle",
+        "How its railing is built (`PlanRailingStyle`, Porch by default), as a PlanStair's `RailingStyle`. Its posts, when it has them, stay its own.",
+    ),
+    (
+        ClassName::PlanPorch,
         "RoofShape",
         "Its roof's shape when Roof is on: Shed (one slope from the wall, the default), Flat (nearly level), Gable (a ridge out from the wall with a gable over the front) or Hip (sloping on all three open sides).",
     ),
@@ -6193,7 +6784,12 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::PlanRailing,
         "Spacing",
-        "The most units between balusters' middles (0.39: with 38 mm balusters, gaps under 100 mm). They stand evenly between the posts.",
+        "The most units between balusters' middles (0.39: with 38 mm balusters, gaps under 100 mm). They stand evenly between the posts; styles other than Porch keep every gap under 100 mm whatever this is.",
+    ),
+    (
+        ClassName::PlanRailing,
+        "Style",
+        "How it's built (`PlanRailingStyle`): Porch (the default: a wood cap rail, bottom rail and square balusters), Turned (a Victorian moulded rail, turned balusters, turned newel posts with a ball on top), Modern (a flat wood cap with slim black pickets), Metal (black aluminium tube posts, rails and pickets), Cable (stainless cables at most 76 mm apart, posts at most 4 ft apart), Glass (a glass pane in each bay of aluminium posts and rails) or Pipe (an industrial guard: round pipe rails with a mid rail and a toe board). Metal parts take its Material and Color when its Material is Metal.",
     ),
     (ClassName::PlanRailing, "Material", "What it's made of."),
     (
@@ -6205,6 +6801,44 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::PlanRailing,
         "Color",
         "The color of its posts, balusters and handrail.",
+    ),
+    (ClassName::PlanFence, "Start", "One end, on the plan."),
+    (ClassName::PlanFence, "End", "The other end, on the plan."),
+    (
+        ClassName::PlanFence,
+        "Style",
+        "How it's built (`PlanFenceStyle`): Picket (the default: pointed 1x4 pickets 2 1/2 inches apart on two rails, posts with flat caps, posts at most 8 ft apart), Privacy (dog-eared 1x6 boards tight together on three rails, the posts behind them), Ranch (three 1x6 boards on the posts' faces), SplitRail (rough split rails 10 ft long through split posts), Metal (ornamental aluminium: square pickets with spear tops through three rails, posts at most 6 ft apart; black unless its Material is Metal), ChainLink (galvanized 2 inch woven wire diamonds on round pipe posts at most 10 ft apart, under a pipe top rail; galvanized unless its Material is Metal, when its Color is the vinyl coating's), or a garden wall: BrickWall (one brick thick in the Red brick wall finish, piers at most 10 ft apart, a tile creasing and brick on edge coping, stone caps, a stone ball on each gate pier, a boarded gate), StoneWall (18 inches of mortared Fieldstone, cope stones on edge, stone piers at its ends, turns and gates, a five-bar gate) or StuccoWall (rendered block in the Stucco finish, pilasters at most 10 ft apart, a precast cap, an ornamental metal gate). WovenWire is a field fence, as a highway's right of way is fenced: 47 inches of galvanized woven wire under two strands of barbed wire on green studded T-posts at most 12 ft apart, braced wooden posts at its ends, and a galvanized tube farm gate. NoiseWall is a highway's sound wall: 14 ft of ribbed precast concrete panels slid between capped steel H-posts 16 ft apart, each bay level and stepping down slopes; it has no gates, so an opening is left open. A wall is laid in its finish tinted by Color, unless Material or MaterialVariant names another.",
+    ),
+    (
+        ClassName::PlanFence,
+        "Height",
+        "Units from the ground to the top of its pickets, boards or top rail (3.05: 3 1/2 ft). Its posts stand on the ground under them and reach a little into it.",
+    ),
+    (
+        ClassName::PlanFence,
+        "Slope",
+        "On sloping ground (`PlanFenceSlope`): Follow (the default: racked, its rails parallel to the ground from post to post) or Step (each bay level on the higher ground at its ends, stepping down the slope).",
+    ),
+    (
+        ClassName::PlanFence,
+        "Gate",
+        "A gate in it (`PlanFenceGate`): None (the default), Walk (one leaf 40 inches wide) or Drive (two leaves, 12 ft across), between heavier gate posts, on strap hinges with a latch.",
+    ),
+    (
+        ClassName::PlanFence,
+        "GateAt",
+        "Where the gate's middle is along it: 0 at its Start, 1 at its End (0.5, the middle). A gate keeps clear of its end posts.",
+    ),
+    (ClassName::PlanFence, "Material", "What it's made of."),
+    (
+        ClassName::PlanFence,
+        "MaterialVariant",
+        "A material file it's drawn with instead of Material, tinted by Color. Empty for none.",
+    ),
+    (
+        ClassName::PlanFence,
+        "Color",
+        "The color of its posts, rails and pickets or boards (white paint by default).",
     ),
     (
         ClassName::PlanStair,
@@ -6345,8 +6979,43 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::PlanRoof,
+        "GableEnds",
+        "Which edges of a gable, gambrel, saltbox, clipped gable or Dutch gable roof are gable ends, chosen by hand (the Scene view's end switches and ridge ring set it): a plan point `x z` on each end edge, split by commas (\"15 0, 15 20\" turns a 30 by 20 roof's ridge across). The other edges slope, so a gable roof with one end chosen is hipped at the other, and \"none\" slopes every edge, a hip roof. An edge is an end only if both its corners stick out and neither neighbour is already one. Empty (the default) puts them on the short ends, worked out.",
+    ),
+    (
+        ClassName::PlanRoof,
+        "GableVent",
+        "A louvred attic vent in each of its gable ends (`PlanGableVent`), in the plan's TrimColor, with dark slats behind its frame: None (the default), Triangle (under the peak, its sides at the roof's pitch), Round, HalfRound (its flat side down) or Rectangle. Each is sized to its gable and kept clear of the rake boards and the walls' top; a gable too small for it has none.",
+    ),
+    (
+        ClassName::PlanRoof,
+        "VentPipes",
+        "How many plumbing vent pipes (0, the default, to 4) come up through it: round pipes 8 cm across standing a foot clear of the roof, each in a flashing boot, spread along its back slope (the one facing away from the plan's first door) two thirds of the way up, clear of chimneys and skylights.",
+    ),
+    (
+        ClassName::PlanRoof,
         "GutterLayout",
         "How its gutters and downspouts are laid out (`PlanRoofGutterLayout`), with Gutters on. Automatic (the default) hangs a gutter only on a run of eaves with a stretch at least 18 units long, so a small roof such as a bay's or a short porch's has none, and gives each gutter a downspout for every 34 units of it, at its ends first (one at the far end of a short run) and round a hip roof at its outside corners spread evenly. AtEveryEnd, what houses saved before this setting keep, hangs a gutter on every eave with a downspout at both ends of each run and at every outside corner of a hip roof. ByHand hangs gutters only by the plan's PlanGutters and downspouts by its PlanDownspouts.",
+    ),
+    (
+        ClassName::PlanRoof,
+        "Trim",
+        "The materials and colours chosen for its trim, split by semicolons, each `Part: Material r g b` with a material file's path after it where one is drawn (\"Trim: Plastic 1 1 1; Gutters: Metal 0.2 0.2 0.2\"). `Trim` is the whole roof's (fascia, rakes, soffit, gutters and flashing); `Fascia`, `Rakes`, `Soffit`, `Gutters`, `Flashing` and `RidgeCaps` set a part apart. Empty (the default) keeps the plan's TrimColor paint.",
+    ),
+    (
+        ClassName::PlanRoof,
+        "DownspoutHead",
+        "What its downspouts have at the top of their run down the wall (`PlanRoofDownspoutHead`): None (the default) runs the pipe straight on from the gutter's outlet, Plain gives each a built-in sheet-metal hopper head, open on top with a band round its rim, the pipe going on down from its foot. A flat roof's parapet scupper always spills into a head, Plain unless one is set. A PlanDownspout's own Head and HeadModel win over it.",
+    ),
+    (
+        ClassName::PlanRoof,
+        "DownspoutHeadModel",
+        "A head model for every downspout in place of DownspoutHead (a project or asset library file); \"\" (the default) for none. Set up as a wall piece: Y up, its front (-Z) facing out of the wall and its back face against it, drawn at its own size, the pipe going into its top and on down from the middle of its bottom.",
+    ),
+    (
+        ClassName::PlanRoof,
+        "DownspoutStrapModel",
+        "A model drawn for each strap holding its downspouts to the wall, in place of a plain band; \"\" (the default) for none. Set up as a wall piece round the pipe (Y up, front -Z, back on +Z against the wall), drawn at its own size.",
     ),
     (
         ClassName::Sketch,
@@ -6962,7 +7631,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::ThirdPersonController,
         "MovementPreset",
-        "A named set of movement settings. Setting a new name writes that preset's values into WalkSpeed, RunSpeed, JumpHeight, MaxSlopeAngle, MaxStepHeight, TurnSpeed, PushForce, Acceleration, Deceleration, AirControl, CoyoteTime, JumpBuffer, MaxJumps, JumpCutoff, TerminalVelocity, GroundFriction, CollisionMode, ClimbSpeed, WallClimb, MantleHeight, LedgeGrab, WallJump, SlopeSlide and SwimSpeed: \"Classic\" (the default: how characters always moved), \"Realistic\" (weighty, low jumps, slides on ice and steep slopes, climbs ledges, pushes crates, sweeps for walls), \"Arcade\" (fast and snappy, high jumps, pushes crates), \"Platformer\" (double jump, short hops, coyote time, wall jumps, ledge grabs) or \"Shooter\" (quick starts, low jumps, mantles over cover). Tune any value afterwards: setting the same name again keeps it. \"Custom\" writes nothing.",
+        "A named set of movement settings. Setting a new name writes that preset's values into WalkSpeed, RunSpeed, JumpHeight, MaxSlopeAngle, MaxStepHeight, TurnSpeed, PushForce, Acceleration, Deceleration, AirControl, CoyoteTime, JumpBuffer, MaxJumps, JumpCutoff, TerminalVelocity, GroundFriction, CollisionMode, ClimbSpeed, WallClimb, MantleHeight, LedgeGrab, WallJump, SlopeSlide, RunSlide, SlideFriction, SwimSpeed, SprintSpeed, SprintBuildTime and GravityScale: \"Classic\" (the default: how characters always moved), \"Natural\" (moves like a person: a brisk walk, a jog that builds to a sprint, eased starts and stops, a low jump that stays in the air about half a second, ledge climbing and hangs, and a slide when Crouch is pressed at a run; new projects' default character starts on it), \"Realistic\" (weighty, low jumps, slides on ice and steep slopes, climbs ledges, pushes crates, sweeps for walls), \"Arcade\" (fast and snappy, high jumps, pushes crates), \"Platformer\" (double jump, short hops, coyote time, wall jumps, ledge grabs) or \"Shooter\" (quick starts, low jumps, mantles over cover). Tune any value afterwards: setting the same name again keeps it. \"Custom\" writes nothing.",
     ),
     (
         ClassName::ThirdPersonController,
@@ -6976,6 +7645,16 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::ThirdPersonController,
+        "SprintSpeed",
+        "Units a second a run builds up to while Run stays held on the ground, over SprintBuildTime seconds; the sprint holds through a jump and starts again once Run is let go or the character stops. 0, or no more than RunSpeed, never sprints.",
+    ),
+    (
+        ClassName::ThirdPersonController,
+        "SprintBuildTime",
+        "Seconds of holding Run on the ground for a run to build from RunSpeed to SprintSpeed, eased in and out. 0 sprints at once.",
+    ),
+    (
+        ClassName::ThirdPersonController,
         "JumpHeight",
         "How high a jump rises, in units. Space jumps during Play.",
     ),
@@ -6986,8 +7665,28 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::ThirdPersonController,
+        "LookAround",
+        "If true, a skinned character looks around while it plays, on each device: into a turn before its body gets there, at people near it and in front of it (picking someone every few seconds, sometimes no one), and, for the player's own character, where the camera looks while that's ahead of it. Its spine, neck and head share the turn, within 75 degrees to the side and 35 up or down, and a FaceControls with GazeMode Animation looks there with its eyes. It needs an Animator and a humanoid skeleton with a head.",
+    ),
+    (
+        ClassName::ThirdPersonController,
+        "LookTarget",
+        "What the character looks at above everything else: a Part, an Attachment, or a Model (its head). It works even with LookAround off; set it to nil to stop. Its head turns to it more quickly than to what it looks at by itself.",
+    ),
+    (
+        ClassName::ThirdPersonController,
+        "HandPlacement",
+        "If true, a skinned character puts its hands on what's beside it, on each device: flat on a wall it's close beside or facing, a little below the shoulder, and resting on a top at waist height (a rail, a counter, a table). Hands ease on and off, slide with the body, and leave things alone while running, in the air or holding a Tool. It needs an Animator, a humanoid skeleton with fingers, and a host that gives foot placement its rays.",
+    ),
+    (
+        ClassName::ThirdPersonController,
         "FootPlacement",
         "If true, a skinned character plants each foot on what's under it on slopes and stairs, and lowers its hips to match, on each device. It needs an Animator and a skeleton with `LeftFoot` and `RightFoot` bones.",
+    ),
+    (
+        ClassName::ThirdPersonController,
+        "BodyLean",
+        "0 to 1: how much a skinned character's body leans the way it moves, on each device: into turns, forward as it sets off and back as it pulls up, forward walking uphill and a little back downhill. The head keeps the eyes about level. 0 (the default) doesn't lean. It needs an Animator and a humanoid skeleton with a spine.",
     ),
     (
         ClassName::ThirdPersonController,
@@ -7081,6 +7780,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::ThirdPersonController,
+        "GravityScale",
+        "How strongly the Workspace's Gravity pulls the character, as a share: 1 (the default) is all of it. JumpHeight stays how high a jump reaches, so below 1 a jump rises and falls more slowly over a longer arc, and falls are slower too. The Natural preset sets 0.25, about 1.75 times real gravity, so a half-metre hop is half a second in the air.",
+    ),
+    (
+        ClassName::ThirdPersonController,
         "GroundFriction",
         "Above 0, speeding up and slowing down (Acceleration and Deceleration) scale with how much the ground under the feet grips, against Plastic's friction, times this: on Ice a character slides. 0 (the default) grips the same everywhere.",
     ),
@@ -7121,6 +7825,16 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::ThirdPersonController,
+        "RunSlide",
+        "On, Crouch pressed while the character runs on the ground slides it along the ground, low, at the speed it ran: the keys steer it a little, it slows by SlideFriction and ends at a crouched walk's speed, crouched while Crouch is still held. Jump jumps out of it; a wall stops it; off an edge it falls. An Animator with SlideStart, Slide and SlideEnd states plays them. Off (the default), Crouch at a run crouches, as always.",
+    ),
+    (
+        ClassName::ThirdPersonController,
+        "SlideFriction",
+        "How fast a slide from a run (RunSlide) slows, in units a second each second (14: from a sprint of 17, about a second and 10 units).",
+    ),
+    (
+        ClassName::ThirdPersonController,
         "CameraDistance",
         "How far behind the character the camera sits during Play, in units. The mouse wheel zooms it between CameraMinZoomDistance and CameraMaxZoomDistance and keeps the zoom here.",
     ),
@@ -7147,7 +7861,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::FirstPersonController,
         "MovementPreset",
-        "A named set of movement settings. Setting a new name writes that preset's values into WalkSpeed, RunSpeed, JumpHeight, MaxSlopeAngle, MaxStepHeight, TurnSpeed, PushForce, Acceleration, Deceleration, AirControl, CoyoteTime, JumpBuffer, MaxJumps, JumpCutoff, TerminalVelocity, GroundFriction, CollisionMode, ClimbSpeed, WallClimb, MantleHeight, LedgeGrab, WallJump, SlopeSlide and SwimSpeed: \"Classic\" (the default: how characters always moved), \"Realistic\" (weighty, low jumps, slides on ice and steep slopes, climbs ledges, pushes crates, sweeps for walls), \"Arcade\" (fast and snappy, high jumps, pushes crates), \"Platformer\" (double jump, short hops, coyote time, wall jumps, ledge grabs) or \"Shooter\" (quick starts, low jumps, mantles over cover). Tune any value afterwards: setting the same name again keeps it. \"Custom\" writes nothing.",
+        "A named set of movement settings. Setting a new name writes that preset's values into WalkSpeed, RunSpeed, JumpHeight, MaxSlopeAngle, MaxStepHeight, TurnSpeed, PushForce, Acceleration, Deceleration, AirControl, CoyoteTime, JumpBuffer, MaxJumps, JumpCutoff, TerminalVelocity, GroundFriction, CollisionMode, ClimbSpeed, WallClimb, MantleHeight, LedgeGrab, WallJump, SlopeSlide, RunSlide, SlideFriction, SwimSpeed, SprintSpeed, SprintBuildTime and GravityScale: \"Classic\" (the default: how characters always moved), \"Natural\" (moves like a person: a brisk walk, a jog that builds to a sprint, eased starts and stops, a low jump that stays in the air about half a second, ledge climbing and hangs, and a slide when Crouch is pressed at a run; new projects' default character starts on it), \"Realistic\" (weighty, low jumps, slides on ice and steep slopes, climbs ledges, pushes crates, sweeps for walls), \"Arcade\" (fast and snappy, high jumps, pushes crates), \"Platformer\" (double jump, short hops, coyote time, wall jumps, ledge grabs) or \"Shooter\" (quick starts, low jumps, mantles over cover). Tune any value afterwards: setting the same name again keeps it. \"Custom\" writes nothing.",
     ),
     (
         ClassName::FirstPersonController,
@@ -7161,6 +7875,16 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::FirstPersonController,
+        "SprintSpeed",
+        "Units a second a run builds up to while Run stays held on the ground, over SprintBuildTime seconds; the sprint holds through a jump and starts again once Run is let go or the character stops. 0, or no more than RunSpeed, never sprints.",
+    ),
+    (
+        ClassName::FirstPersonController,
+        "SprintBuildTime",
+        "Seconds of holding Run on the ground for a run to build from RunSpeed to SprintSpeed, eased in and out. 0 sprints at once.",
+    ),
+    (
+        ClassName::FirstPersonController,
         "JumpHeight",
         "How high a jump rises, in units. Space jumps during Play.",
     ),
@@ -7171,8 +7895,28 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::FirstPersonController,
+        "LookAround",
+        "If true, a skinned character looks around while it plays, on each device: into a turn before its body gets there, at people near it and in front of it (picking someone every few seconds, sometimes no one), and, for the player's own character, where the camera looks while that's ahead of it. Its spine, neck and head share the turn, within 75 degrees to the side and 35 up or down, and a FaceControls with GazeMode Animation looks there with its eyes. It needs an Animator and a humanoid skeleton with a head.",
+    ),
+    (
+        ClassName::FirstPersonController,
+        "LookTarget",
+        "What the character looks at above everything else: a Part, an Attachment, or a Model (its head). It works even with LookAround off; set it to nil to stop. Its head turns to it more quickly than to what it looks at by itself.",
+    ),
+    (
+        ClassName::FirstPersonController,
+        "HandPlacement",
+        "If true, a skinned character puts its hands on what's beside it, on each device: flat on a wall it's close beside or facing, a little below the shoulder, and resting on a top at waist height (a rail, a counter, a table). Hands ease on and off, slide with the body, and leave things alone while running, in the air or holding a Tool. It needs an Animator, a humanoid skeleton with fingers, and a host that gives foot placement its rays.",
+    ),
+    (
+        ClassName::FirstPersonController,
         "FootPlacement",
         "If true, a skinned character plants each foot on what's under it on slopes and stairs, and lowers its hips to match, on each device. It needs an Animator and a skeleton with `LeftFoot` and `RightFoot` bones.",
+    ),
+    (
+        ClassName::FirstPersonController,
+        "BodyLean",
+        "0 to 1: how much a skinned character's body leans the way it moves, on each device: into turns, forward as it sets off and back as it pulls up, forward walking uphill and a little back downhill. The head keeps the eyes about level. 0 (the default) doesn't lean. It needs an Animator and a humanoid skeleton with a spine.",
     ),
     (
         ClassName::FirstPersonController,
@@ -7266,6 +8010,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::FirstPersonController,
+        "GravityScale",
+        "How strongly the Workspace's Gravity pulls the character, as a share: 1 (the default) is all of it. JumpHeight stays how high a jump reaches, so below 1 a jump rises and falls more slowly over a longer arc, and falls are slower too. The Natural preset sets 0.25, about 1.75 times real gravity, so a half-metre hop is half a second in the air.",
+    ),
+    (
+        ClassName::FirstPersonController,
         "GroundFriction",
         "Above 0, speeding up and slowing down (Acceleration and Deceleration) scale with how much the ground under the feet grips, against Plastic's friction, times this: on Ice a character slides. 0 (the default) grips the same everywhere.",
     ),
@@ -7303,6 +8052,16 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::FirstPersonController,
         "SlopeSlide",
         "On, a character standing on ground steeper than MaxSlopeAngle (but not a wall) slides down it: gravity speeds it up along the slope, no faster than it walks (or runs), it steers across the slope but not up it, and it stops sliding where the ground is walkable. Off (the default), it stands still there, as always.",
+    ),
+    (
+        ClassName::FirstPersonController,
+        "RunSlide",
+        "On, Crouch pressed while the character runs on the ground slides it along the ground, low, at the speed it ran: the keys steer it a little, it slows by SlideFriction and ends at a crouched walk's speed, crouched while Crouch is still held. Jump jumps out of it; a wall stops it; off an edge it falls. An Animator with SlideStart, Slide and SlideEnd states plays them. Off (the default), Crouch at a run crouches, as always.",
+    ),
+    (
+        ClassName::FirstPersonController,
+        "SlideFriction",
+        "How fast a slide from a run (RunSlide) slows, in units a second each second (14: from a sprint of 17, about a second and 10 units).",
     ),
     (
         ClassName::ThirdPersonController,
@@ -7443,6 +8202,16 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::VehicleSeat,
         "BodyRoll",
         "0 to 1: how much the tires' sideways grip leans the car in a turn. 1 leans as much as it would; the default 0.1 barely.",
+    ),
+    (
+        ClassName::VehicleSeat,
+        "SteeringWheel",
+        "A part in the cabin that turns as the car steers, as a steering wheel does: physics turns it round its own Z axis (point Z along the column, toward the driver) from where it was when the car started moving. Leave it unwelded and Anchored, as a VehicleWheel's WheelPart is. None for none.",
+    ),
+    (
+        ClassName::VehicleSeat,
+        "SteeringRatio",
+        "How many times as far the SteeringWheel turns as the steering wheels do: about 14 in a car, so it turns about one and a quarter times each way at a SteerAngle of 30.",
     ),
     (
         ClassName::VehicleSeat,
@@ -7656,6 +8425,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::FaceControls,
+        "Reactions",
+        "How much the face answers what the character's body does in play, from 0 (not at all, the default) to 1: it strains sprinting and climbing, gets out of breath the longer it runs and pants a while after it stops (its breathing quickens too, with Breathing), and winces on a hard landing or a hit that takes Health. They are the expressions Straining, Panting, Wincing and Pain (a project's own of the same name first), shown under the expressions scripts play, which win where they meet.",
+    ),
+    (
+        ClassName::FaceControls,
         "ExpressionStagger",
         "How out of step the face's parts are as an expression comes and goes, as real faces are: the share of the transition, 0 to 0.5, the mouth trails the brows and eyes by as an expression arrives (and lets go before them as it leaves). 0 moves every part together.",
     ),
@@ -7773,6 +8547,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::StarterPlayer,
         "CharacterFootPlacement",
         "If true, each player's character spawns with its controller's FootPlacement on. If false, a StarterCharacter prefab keeps its own setting.",
+    ),
+    (
+        ClassName::StarterPlayer,
+        "CharacterReactions",
+        "If true, each player's character spawns reacting to its surroundings: its controller's FootPlacement, LookAround and HandPlacement on and BodyLean at 1, and its face's Reactions at 1 (with a FaceControls added to the MeshPart its Animator is in, at Liveliness 0.7, if it has none). What a StarterCharacter prefab already turned on stays on. New projects start with it on; an older project keeps its characters as they were until it's turned on.",
     ),
     (ClassName::WeldConstraint, "BreakForce", BREAK_FORCE_DOC),
     (ClassName::WeldConstraint, "BreakTorque", BREAK_TORQUE_DOC),
@@ -8053,6 +8832,51 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::ClickDetector,
         "CursorIcon",
         "The cursor over the part, as a CSS cursor name such as \"pointer\", \"crosshair\" or \"grab\". Empty is the pointing hand.",
+    ),
+    (
+        ClassName::Fighter,
+        "Enabled",
+        "Off, it doesn't attack, block or react, and its character moves as it would without it.",
+    ),
+    (
+        ClassName::Fighter,
+        "Moveset",
+        "The attacks it plays. Unarmed: a jab, a cross and a hook that chain into each other (holding Primary through the jab finishes with the hook), and a shoulder charge from rest that knocks down. Sword (with a Tool in the right hand): three slashes and a heavy combo. Each plays the Animator state of the same name, such as PunchJab, from the character's state machine.",
+    ),
+    (
+        ClassName::Fighter,
+        "PlayerControlled",
+        "On, the player whose character it's in fights with their keys: Primary attacks (hold it for a heavy attack) and Block (F, or the left trigger) holds the guard up. Off, only scripts make it fight, as an enemy's would.",
+    ),
+    (
+        ClassName::Fighter,
+        "DamageScale",
+        "Times every blow's damage: 2 hits twice as hard. The damage goes through the struck character's Health.",
+    ),
+    (
+        ClassName::Fighter,
+        "AutoTarget",
+        "On, each attack turns to the nearest opponent ahead within TargetRange and steps in to reach it, so blows land without exact aiming.",
+    ),
+    (
+        ClassName::Fighter,
+        "TargetRange",
+        "How far it looks for an opponent to turn to, in units (12 is about 4 m).",
+    ),
+    (
+        ClassName::Fighter,
+        "State",
+        "Read-only: \"Ready\", \"Attacking\", \"Blocking\" or \"Stunned\" (reeling from a hit, a blocked blow or a parry, or knocked down).",
+    ),
+    (
+        ClassName::Fighter,
+        "CurrentAttack",
+        "Read-only: the name of the attack playing, such as \"Jab\", or empty.",
+    ),
+    (
+        ClassName::Fighter,
+        "Target",
+        "Read-only: the character it last turned to, or nil.",
     ),
     (
         ClassName::Mechanism,
@@ -8493,6 +9317,16 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         "How far above the character's feet its eyes are, in units. The camera sits there during Play.",
     ),
     (
+        ClassName::FirstPersonController,
+        "BodyCamera",
+        "0 to 1: how much the first-person camera moves as one worn on the body does, a bodycam: it dips with each step and sways with each stride (more the faster the character goes), leans into strafes and turns, trails a fast turn a little, dips on landing (more after a longer fall) and breathes while standing. 0 (the default) holds it still; where the character goes and aims doesn't change. The player's UserGameSettings.CameraMotion (the game menu's Camera motion) scales it. New projects' default character starts at 0.5.",
+    ),
+    (
+        ClassName::ThirdPersonController,
+        "BodyCamera",
+        "0 to 1: how much the camera, zoomed all the way in to the eyes, moves as one worn on the body does, a bodycam: it dips with each step and sways with each stride (more the faster the character goes), leans into strafes and turns, trails a fast turn a little, dips on landing (more after a longer fall) and breathes while standing. 0 (the default) holds it still; where the character goes and aims doesn't change. The player's UserGameSettings.CameraMotion (the game menu's Camera motion) scales it. New projects' default character starts at 0.5.",
+    ),
+    (
         ClassName::NavigationAgent,
         "Destination",
         "Where the agent walks to, along the navigation mesh, during Play. Setting a new one finds a new path. A point off the mesh, or with no walkable route to it, leaves the agent where it is: Status becomes \"Unreachable\" and Output says why. The editor starts it where the agent stands. Set it from a script or the \"walk to\" block.",
@@ -8575,7 +9409,12 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::SplinePoint,
         "Elevation",
-        "For a road (a TerrainPath) on the Spline, what holds it up from this point to the next: `Enum.RoadElevation.Ground` (the default) follows the ground with FollowGround; `Embankment`, `Bridge` and `Tunnel` are at the points' own heights, and a stretch from a Ground point eases up to them as a ramp. Apply fills an embankment up to the road with sloped sides, and leaves the ground alone under a bridge or over a tunnel. A road off the ground only joins roads at about its height.",
+        "For a road (a TerrainPath) on the Spline, what holds it up from this point to the next: `Enum.RoadElevation.Ground` (the default) follows the ground with FollowGround; `Embankment`, `Bridge` and `Tunnel` are at the points' own heights, and a stretch from a Ground point eases up to them as a ramp; `Automatic` (what the Draw Road tool sets) is picked from the point's height over the ground or a block's top: on the ground within about 1 unit of it, a `Bridge` above it, a `Tunnel` below it. Apply fills an embankment up to the road with sloped sides, and leaves the ground alone under a bridge or over a tunnel. A road off the ground only joins roads at about its height.",
+    ),
+    (
+        ClassName::SplinePoint,
+        "Straight",
+        "When true, the curve runs in a straight line from this point to the next, and the stretches either side leave that line along it, so a road's straight and its curves meet smoothly. False (the default) bends through the point as its TangentMode says.",
     ),
     (
         ClassName::Ability,
@@ -10615,6 +11454,26 @@ pub(super) const EVENT_DOCS: &[(ClassName, &str, &str)] = &[
         "Fires with the Player when the mouse stops pointing at the part, or goes out of reach.",
     ),
     (
+        ClassName::Fighter,
+        "AttackStarted",
+        "Fires as an attack starts, with its name (such as \"Jab\").",
+    ),
+    (
+        ClassName::Fighter,
+        "Hit",
+        "Fires when a blow lands, with the character struck, the damage dealt and the blow's weight: \"Light\", \"Medium\", \"Heavy\" or \"Knockdown\". On the server, and in a game on one device its ClientScripts too.",
+    ),
+    (
+        ClassName::Fighter,
+        "Blocked",
+        "Fires when a blow is blocked, with the character that blocked it and whether its guard broke (a heavy blow breaks it).",
+    ),
+    (
+        ClassName::Fighter,
+        "Parried",
+        "Fires when the guard went up just as a blow arrived: the attacker, this Fighter, reels back. It gets the character that parried.",
+    ),
+    (
         ClassName::Mechanism,
         "Opened",
         "Fires as IsOpen turns on (it starts opening), on the server and on every player's device.",
@@ -10910,8 +11769,20 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
         ClassName::WorkZoneDevice => {
             "A road works device standing where it is (traffic control, MUTCD Part 6): a traffic cone, a tall channelizer cone, a tubular marker, a drum, a Type II, Type III or folding barricade, a solar hazard beacon, a temporary rumble strip, a trailer arrow board, a message board, a radar speed trailer or a roll-up sign on its spring stand, at its real size, its white bands and rails retroreflective. Drums and barricades can carry warning lights, flashing or steady, an arrow board shows a flashing or sequential arrow, chevrons, a double arrow or caution, a message board shows the words you type and a speed trailer the speed a script sets; their lamps change on every device without making it again, flashing together on the clock the traffic signals share. Position is the ground under its middle; its front faces its -Z. Its parts are made again on every device whenever its settings change and are never saved."
         }
+        ClassName::Train => {
+            "A train on a railway (a TerrainPath with a Track surface): a regional diesel unit of Cars cars (a cab at each end) at its real size, standing on the track nearest its Position, or on its Railway when that's set. In a game it sets off in its Direction, speeds up and slows down at a regional train's rate to no more than its Speed (km/h, and the railway's LineSpeed), stops with its middle at the station's platforms for StopTime seconds, and at each end of the line waits as long and turns back, for good. Where it is comes from the seconds since it set off (Departed, on the clock every device shares, set as the game starts), so every device shows it in the same place. While editing it stands where it was put. Its cars (MeshParts named Car1, Car2, …, with their doors' leaves, Car1Door, and each cab's lamps, Car1Lamps) are made again whenever its settings or a railway change and are never saved. A player standing in a car rides along; at the station the doors on the platform's side open, and the leading cab shows white headlights, the last red tail lights."
+        }
+        ClassName::TransitLine => {
+            "A metro, train or bus line (transit lines): its name, colour and badge, what runs it and how often, and its stops, the TransitStops inside it in the order it calls at them. Its route runs along the railways joining one stop to the next; on a double track trains keep to their own track each way. It puts up its stations' signs: a pylon naming each station and the lines calling there, and an arrival board over each platform (lines sharing a station share one set). In the editor, the Lines panel makes one: click its stations in the Scene view in order."
+        }
+        ClassName::TransitStop => {
+            "One stop of the TransitLine it's in, in order among its stops: a station's platform its trains call at. Its name is its StopName, else its station's."
+        }
         ClassName::StreetFixture => {
             "A street kit piece standing on its own at its real size: a wooden or concrete utility pole, with or without a transformer, or a utility box (a pad-mounted transformer, telecom pedestal, splice box or fiber handhole), a fire hydrant, its blue road marker, a valve lid or a stretch of painted curb, or a bus stop's shelter, sign, arrival sign, pad or litter bin, or a parking lot's wheel stop, cart corral, pay station, EV charger, lot light, speed hump or table, clearance bar or pipe guard, or a railroad crossing's track and panels, flashing-light signal (gate up or down) or relay bungalow (a unit is 0.35 m). Its model fills its own box (Position, Orientation, Size), which the editor's Move, Rotate and Scale handles change. With LinesTo another StreetFixture, its lines hang from its crossarm and racks to the same points on that pole, and follow either pole when it moves. A piece with lamps, such as the lot light, also makes a SpotLight named Light under each. Its parts are made again on every device whenever it or its LinesTo pole changes and are never saved; Bake in the editor keeps them as a Model."
+        }
+        ClassName::Intersection => {
+            "What one road junction does differently from what its roads ask (roads): its crosswalks, stop lines, signs or signals, how round its corners are and which road has the way. It sits inside one of the TerrainPaths that meet there, at the junction's middle (Position). Each setting left Automatic is as the roads make it, so deleting it puts the junction back. In the editor, click a junction in the Scene view to change it."
         }
         ClassName::FloorPlan => {
             "A floor plan (world building): walls drawn from above as straight lines between corners, with doors, windows and rooms. Put PlanWalls, PlanOpenings, PlanRooms, PlanStairs and a PlanRoof in it (or build them from a script with AddWalls and AddOpening; FindRoom, ToWorld and ToPlan find your way round it); it stands on its own flat ground at Position, turned round Y by Orientation, its walls running down through its floor. A FloorPlan inside it is the level above, whose floors leave a stairwell over its stairs. Walls whose ends meet share a corner, and walls join cleanly at any angle, where one ends on another (a T) and where two cross. In the editor, its Floor Plan panel draws walls corner by corner or a Room at a time, cuts doors and windows, and drags corners and walls; Bake keeps everything it made as parts."
@@ -10931,6 +11802,9 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
         ClassName::PlanRailing => {
             "Inside a FloorPlan: a railing from Start to End on the plan, for a balcony, a porch or round a stairwell: a post at each end (railings that meet share one), balusters at most Spacing apart and a level handrail Height above Base (0: the floor). Its parts are made again on every device whenever the plan changes and are never saved."
         }
+        ClassName::PlanFence => {
+            "Inside a FloorPlan: a fence from Start to End on the plan, round its plot, standing on the ground under it (terrain, or the part it stands on): posts at its ends and evenly between, no more than its Style's bay apart, its rails and its pickets, boards or rails, following the ground or stepping down it (Slope), with a walk or drive Gate if it has one. Fences that meet share the post there. Its parts are made again on every device whenever the plan changes and are never saved."
+        }
         ClassName::PlanRamp => {
             "Inside a FloorPlan: a ramp from Start (the middle of its foot) up to End, Width wide, climbing Rise from Base but never steeper than 1 up in Slope along (12 by default), with a flat rest landing LandingLength long after every MostRise of climb. A line too short for Rise at that slope climbs only what fits. Solid down to the floor, railed on the sides Railing asks. Its parts are made again on every device whenever the plan changes and are never saved."
         }
@@ -10942,6 +11816,12 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
         }
         ClassName::PlanSkylight => {
             "Inside a FloorPlan: a skylight in the slope of its gable or hip PlanRoof over Point, Width along the slope's eave and Length up the slope, lined up with that eave. The roof leaves a hole for it, and it has a curb round the hole and glass over it, in the slope's plane. Over no slope (a flat or shed roof, a gable end, past the eaves) it makes nothing. Its parts are made again on every device whenever the plan changes and are never saved."
+        }
+        ClassName::PlanChimney => {
+            "Inside a FloorPlan: a chimney at Point, up through the roof inside the walls or against the nearest wall outside them; outside the building it stands against the nearest wall from below the ground, wide at its base for a fireplace, with sloped shoulders narrowing to its stack. Its top stands 3 ft over where it comes through the roof and 2 ft over any roof within 10 ft (plus ExtraHeight), with step flashing round it, a cricket on the high side of a wide one, a crown, Corbel courses and Pots or a Cap. Its parts are made again on every device whenever the plan changes and are never saved."
+        }
+        ClassName::PlanFixture => {
+            "Inside a FloorPlan: a fixture on the outside of its Wall, Offset along it: an electric meter, a hose tap, a dryer vent or an air conditioner's outdoor unit (Kind), each built at its real size, its middle Height over the ground (0: its kind's own). Its parts are made again on every device whenever the plan changes and are never saved."
         }
         ClassName::PlanGutter => {
             "Inside a FloorPlan: a gutter placed by hand on the stretch of eaves nearest Point, for a PlanRoof whose GutterLayout is ByHand (the floor plan panel's Gutter tool places them). It makes nothing itself: the roof hangs the gutter, with its downspouts from PlanDownspouts."
@@ -11090,6 +11970,9 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
         }
         ClassName::PromptStyle => {
             "How InteractPrompts look: a template to adjust in the Properties panel, no CSS needed. The first PromptStyle in the game styles every prompt that doesn't name its own in its PromptStyle property, floor plan doors' and windows' prompts included. Size scales the whole prompt, Placement and Offset set where it shows, ShowBackground and ShowObjectText what it shows, and the colours its box, text, key and hold ring. Put it anywhere, such as in StarterGui; a project's CSS (`InteractPrompt` rules) still wins over it."
+        }
+        ClassName::Fighter => {
+            "Inside a character's Model: makes it fight hand to hand. With PlayerControlled, Primary attacks (hold it for a heavy attack) and Block holds the guard up; scripts call Attack, HeavyAttack and Block, as an enemy's AI would. Attacks play the Animator states of its Moveset over the state machine, turn to the nearest opponent ahead (AutoTarget) and land where the striking hand, foot or blade touches another character with a Health. A blow deals its damage (times DamageScale), holds both still for an instant and makes the other flinch, stagger or fall by its weight; a guard raised in time parries it. Fires AttackStarted, Hit, Blocked and Parried."
         }
         ClassName::Mechanism => {
             "Inside a part or a Model: makes it a working door, drawer, lid, hatch, valve or shutter. It turns around (Motion Hinge) or slides along (Slide) its Pivot Attachment's X axis by OpenAmount while IsOpen, over OpenTime seconds, from where its parts were placed (closed, unless the editor left it open). IsLocked keeps it as it is (a player holding its KeyItem unlocks it), and one that NeedsPower only moves while IsPowered. With Interactive, players open and close it with its Prompt. The server moves the parts, so every player sees the same; scripts call Open, Close, Toggle, Lock and Unlock and hear Opened, Closed, StateChanged and Denied. Its parts should be Anchored."

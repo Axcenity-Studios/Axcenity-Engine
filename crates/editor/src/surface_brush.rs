@@ -398,6 +398,72 @@ pub fn spot(
     })
 }
 
+/// What an Alt+click at `at` on the view picks up (shared rule 17): any
+/// part you can paint, selected or not, and the look on top where it was
+/// clicked. `None` when nothing paintable is there.
+pub fn pick_at(
+    world: &World,
+    assets: &axcenity_assets::Assets,
+    (camera, view): (axcenity_render::Camera, axcenity_render::View),
+    rect: egui::Rect,
+    at: egui::Pos2,
+) -> Option<BrushLayer> {
+    let screen = axcenity_editor_kit::screen::Screen::with_view(camera, view, rect);
+    let ray = screen.ray(at);
+    // A floor plan wall is drawn as the pieces it's made of.
+    let owner = |id: InstanceId| {
+        if paintable(world, id) {
+            return Some(id);
+        }
+        let parent = world.get(id)?.parent()?;
+        (paintable(world, parent) && spline::is_generated(world, id)).then_some(parent)
+    };
+    let hit = pick_surface(world, assets, ray, |id, _| owner(id).is_some())?;
+    let part = owner(hit.part)?;
+    Some(look_at(world, part, ray.at(hit.distance), hit.normal))
+}
+
+/// The look showing most at `point` (facing `normal`, both in the world)
+/// on `part`: a painted layer's, or the part's own Material and Color as a
+/// layer to paint elsewhere. A part with neither gives its own look.
+pub fn look_at(world: &World, part: InstanceId, point: Vec3, normal: Vec3) -> BrushLayer {
+    if let (Some(paint), Some(frame)) = (paint_of(world, part), paint_frame::frame_of(world, part))
+    {
+        let shares = paint_frame::mask_of(world, paint).shares_at(
+            frame.to_local(point).to_array(),
+            frame
+                .direction_to_local(normal)
+                .normalize_or(Vec3::Y)
+                .to_array(),
+        );
+        let layers = layers_in(world, paint);
+        let top = (1..shares.len())
+            .filter(|&index| index <= layers.len())
+            .max_by(|&a, &b| shares[a].total_cmp(&shares[b]));
+        if let Some(index) = top
+            && shares[index] > shares[0]
+            && let Some(layer) = world.get(layers[index - 1])
+        {
+            return BrushLayer::Look(Look::of(layer));
+        }
+    }
+    let Some(instance) = world.get(part) else {
+        return BrushLayer::OwnLook;
+    };
+    let Some(Value::Material(material)) = instance.property("Material").cloned() else {
+        return BrushLayer::OwnLook;
+    };
+    let mut look = Look::built_in(material);
+    for (name, value) in &mut look.properties {
+        if matches!(*name, "Color" | "MaterialVariant")
+            && let Some(own) = instance.property(name)
+        {
+            *value = own.clone();
+        }
+    }
+    BrushLayer::Look(look)
+}
+
 /// What the section asks for, done by the app (they change the world).
 #[derive(Clone, Debug, PartialEq)]
 pub enum BrushAction {
@@ -410,7 +476,7 @@ pub enum BrushAction {
 /// What the brush says it does, for its button's hover and the hint.
 pub fn hint() -> &'static str {
     tr(
-        "Drag on a selected part to paint. Shift+drag paints its own look back. [ and ] change the size; Esc puts the brush down.",
+        "Drag on a selected part to paint. Shift+drag paints its own look back; Alt+click picks up a look. [ and ] change the size.",
     )
 }
 

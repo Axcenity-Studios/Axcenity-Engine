@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "terrain"
+title = "Girder bridges end on precast panel walls"
+details = "Concrete and steel girder bridges now meet the ground on walls of staggered precast concrete panels like a highway's, with a cast coping along their top and down the wing walls, a seat the girders' end bearings stand on, and a backwall behind the girder ends."
+features = ["terrain.studio", "editor.building-tools"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

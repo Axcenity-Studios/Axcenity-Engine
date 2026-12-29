@@ -99,7 +99,7 @@ fn a_stroke_raises_the_ground_and_undoes_as_one_step() {
 }
 
 #[test]
-fn painting_needs_a_layer_and_ctrl_click_picks_one() {
+fn painting_needs_a_layer_and_alt_click_picks_one() {
     let (mut app, folder) = app_with_project("paint");
     let terrain = create(&mut app);
     app.terrain.tool = Some(TerrainTool::Paint);
@@ -112,11 +112,12 @@ fn painting_needs_a_layer_and_ctrl_click_picks_one() {
     let (x, z) = (data.size().0 / 2, data.size().1 / 2);
     assert!(data.paint()[data.index(x, z)][2] > 200);
     assert_eq!(app.history.undo_label(), Some("Paint Rock"));
-    // Ctrl+click on the painted spot picks Rock again.
+    // Alt+click on the painted spot picks Rock again.
     app.terrain.paint_layer = 0;
     app.terrain_pointer(TerrainPointer {
-        modifiers: egui::Modifiers::COMMAND,
-        ..pointer(Vec3::ZERO, true, true, false)
+        picked: true,
+        modifiers: egui::Modifiers::ALT,
+        ..pointer(Vec3::ZERO, false, false, false)
     });
     assert_eq!(app.terrain.paint_layer, 2);
     std::fs::remove_dir_all(folder).unwrap();
@@ -379,10 +380,11 @@ fn the_water_brush_paints_a_pond_that_saves_undoes_and_shift_removes() {
     );
     app.redo();
     assert!(middle(&app).is_some());
-    // Ctrl+click picks a level of its own.
+    // Alt+click picks a level of its own.
     app.terrain_pointer(TerrainPointer {
-        modifiers: egui::Modifiers::COMMAND,
-        ..pointer(Vec3::new(0.0, ground + 5.0, 0.0), true, true, false)
+        picked: true,
+        modifiers: egui::Modifiers::ALT,
+        ..pointer(Vec3::new(0.0, ground + 5.0, 0.0), false, false, false)
     });
     app.terrain_pointer(pointer(start, false, false, true));
     assert!(!app.terrain.water_from_stroke);

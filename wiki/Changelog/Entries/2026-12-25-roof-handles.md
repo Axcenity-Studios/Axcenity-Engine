@@ -1,0 +1,4 @@
+---
+date: 2026-12-25
+---
+- **Floor plans: roof handles in the Scene view** (`editor` `viewport/floor_plan/roof_handles.rs`, `procedural` `floor_plan/drawn_roofs.rs` `roof_reach`, `roof_ends`, `chosen_ends`): a selected roof shows the shared handle shapes for its peak's Height, raising the whole roof (Base), its eaves' Overhang and, on a drawn roof, each corner and side (a double-click on a side adds a corner; a picked corner goes with Delete). A clicked handle takes a typed value with units (Enter applies, Esc steps back). Each edge of a gable-family or hip roof has a switch between a slope and a gable end, kept in the new PlanRoof `GableEnds` (a point on each end edge; "none" slopes every edge), and a ring over a four-cornered gable roof turns its ridge across. Drawn outlines now keep a corner halfway along a side, so it can be dragged. `docs/editor/floor-plans.md`.

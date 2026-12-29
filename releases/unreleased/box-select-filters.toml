@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "editor"
+title = "Box Select button, filters and live highlight for selection boxes"
+details = "With the Select tool, a drag from empty space in the Scene View now draws a selection box, and the new Box Select button on the Scene View bar makes every drag draw one. Shift adds to the selection and Ctrl takes away. What the box would pick lights up while you drag. The funnel button beside it chooses which kinds a box picks up (parts, models, buildings, roads, plants, characters, lights, joints and the rest), whether a thing counts when the box touches it or only when it's wholly inside, and whether clicks skip the kinds that are off too. The choice is kept between sessions."
+features = ["editor.building-tools"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

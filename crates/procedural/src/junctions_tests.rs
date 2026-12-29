@@ -8,13 +8,14 @@ use glam::{DVec2, DVec3, Vec3};
 use crate::Generators;
 use crate::junctions::{self, Paved, mouths};
 use crate::paths::{PathSettings, SURFACE_RISE, road_line};
+use crate::road_shape::ShapeReason;
 use crate::roads::SPACING;
 
-fn set(world: &mut World, id: InstanceId, name: &str, value: Value) {
+pub(crate) fn set(world: &mut World, id: InstanceId, name: &str, value: Value) {
     world.set_property(id, name, value).unwrap();
 }
 
-fn item(enum_name: &str, item: &str) -> Value {
+pub(crate) fn item(enum_name: &str, item: &str) -> Value {
     Value::EnumItem(axcenity_core::EnumItem {
         enum_name: enum_name.to_owned(),
         item: item.to_owned(),
@@ -23,7 +24,12 @@ fn item(enum_name: &str, item: &str) -> Value {
 
 /// A Spline through `points` with a paved TerrainPath in it, `width`
 /// across, with curbs and sidewalks if `curbs`.
-fn road(world: &mut World, points: &[(f32, f32, f32)], width: f32, curbs: bool) -> InstanceId {
+pub(crate) fn road(
+    world: &mut World,
+    points: &[(f32, f32, f32)],
+    width: f32,
+    curbs: bool,
+) -> InstanceId {
     let workspace = world.workspace();
     let spline = world.create(ClassName::Spline).unwrap();
     world.set_parent(spline, Some(workspace)).unwrap();
@@ -275,10 +281,17 @@ fn the_street_sinks_and_stops_at_the_avenue_and_the_avenue_opens_its_curb() {
         assert!(from < 85.0 - 12.0 + 0.1 && to >= 100.0 - 0.05, "{cuts:?}");
     }
 
-    // The avenue keeps its paint and its far curb, and opens the near one
-    // between the two corners.
+    // The avenue keeps its far curb and opens the near one between the two
+    // corners; its paint stops at the crossing's outline there too, where
+    // the corners leave it.
     let (cuts, meetings) = junctions::layout(&a, &all, |_, _| 0.0);
-    assert!(meetings.is_empty() && cuts.sink.is_empty() && cuts.paint.is_empty());
+    assert!(meetings.is_empty() && cuts.sink.is_empty());
+    assert_eq!(cuts.paint.len(), 1, "{cuts:?}");
+    let (from, to) = cuts.paint[0];
+    assert!(
+        (from - 78.0).abs() < 0.1 && (to - 122.0).abs() < 0.1,
+        "{cuts:?}"
+    );
     assert!(cuts.kerb[1].is_empty(), "{cuts:?}");
     assert_eq!(cuts.kerb[0].len(), 1);
     let (from, to) = cuts.kerb[0][0];
@@ -481,10 +494,16 @@ fn a_bigger_road_with_crosswalks_stops_its_paint_and_lays_a_crossing_on_each_sid
     let (major, _minor) = tee(&mut world, true);
     let all = Paved::all(&world, SPACING);
     let a = paved(&world, major);
-    // Without Crosswalks the avenue's paint runs on through: it doesn't
-    // give way.
+    // Without Crosswalks the avenue doesn't stop: its paint is only cut
+    // back to the crossing's outline, where the corners leave it.
     let (cuts, _) = junctions::layout(&a, &all, |_, _| 0.0);
-    assert!(cuts.paint.is_empty() && cuts.crossings.is_empty());
+    assert!(cuts.crossings.is_empty(), "{cuts:?}");
+    assert_eq!(cuts.paint.len(), 1, "{cuts:?}");
+    let (from, to) = cuts.paint[0];
+    assert!(
+        (from - 78.0).abs() < 0.1 && (to - 122.0).abs() < 0.1,
+        "{cuts:?}"
+    );
     set(&mut world, major, "Crosswalks", Value::Bool(true));
     let all = Paved::all(&world, SPACING);
     let a = paved(&world, major);
@@ -812,7 +831,12 @@ fn roads_coming_into_a_roundabout_give_way_to_it_at_a_dashed_line() {
 }
 
 /// Every corner of `path`'s pieces named `name`, in world units.
-fn corners_of(world: &World, assets: &Assets, path: InstanceId, name: &str) -> Vec<Vec3> {
+pub(crate) fn corners_of(
+    world: &World,
+    assets: &Assets,
+    path: InstanceId,
+    name: &str,
+) -> Vec<Vec3> {
     let mut out = Vec::new();
     for &child in world.get(path).unwrap().children() {
         let part = world.get(child).unwrap();
@@ -834,6 +858,38 @@ fn corners_of(world: &World, assets: &Assets, path: InstanceId, name: &str) -> V
                     .positions
                     .iter()
                     .map(|&p| Vec3::from(p) * size + at),
+            );
+        }
+    }
+    out
+}
+
+/// The corners of `path`'s pieces called `name` on faces that look up.
+fn top_corners_of(world: &World, assets: &Assets, path: InstanceId, name: &str) -> Vec<Vec3> {
+    let mut out = Vec::new();
+    for &child in world.get(path).unwrap().children() {
+        let part = world.get(child).unwrap();
+        if part.name() != name {
+            continue;
+        }
+        let Some(Value::String(mesh)) = part.property("MeshId") else {
+            continue;
+        };
+        let model = assets.model_blocking(mesh).unwrap();
+        let vector = |n: &str| {
+            let v = part.property(n).and_then(Value::as_vector3).unwrap();
+            Vec3::new(v.x, v.y, v.z)
+        };
+        let (at, size) = (vector("Position"), vector("Size"));
+        for primitive in &model.primitives {
+            // Normals are stored in the unit box's space.
+            out.extend(
+                primitive
+                    .positions
+                    .iter()
+                    .zip(&primitive.normals)
+                    .filter(|(_, n)| (Vec3::from(**n) / size).normalize_or_zero().y > 0.5)
+                    .map(|(&p, _)| Vec3::from(p) * size + at),
             );
         }
     }
@@ -921,14 +977,16 @@ fn a_side_road_coming_in_at_an_angle_ends_flush_with_the_other_roads_edge() {
         let edge = 15.0 - if curbs { crate::paths::GUTTER } else { 0.0 };
         let surface = corners_of(&world, &assets, minor, "Surface");
         assert!(!surface.is_empty());
-        let mut at_edge = 0;
         for p in &surface {
             assert!(
                 p.z >= edge - 0.01,
                 "curbs {curbs}: {p} is inside the bigger road"
             );
-            if p.z < edge + 0.01 && p.y > 0.0 {
-                // Its top at the edge as high as the bigger road's.
+        }
+        // Its top at the edge as high as the bigger road's.
+        let mut at_edge = 0;
+        for p in top_corners_of(&world, &assets, minor, "Surface") {
+            if p.z < edge + 0.01 {
                 assert!((p.y - SURFACE_RISE).abs() < 0.005, "curbs {curbs}: {p}");
                 at_edge += 1;
             }
@@ -1024,6 +1082,250 @@ fn where_many_roads_meet_the_smaller_ones_share_corners_and_lay_none_inside_the_
     }
 }
 
+/// Roads 18 wide from `100` out at each of `degrees` to the middle, where
+/// they all end.
+fn star(world: &mut World, degrees: &[f32], width: f32) -> Vec<InstanceId> {
+    degrees
+        .iter()
+        .map(|&d| {
+            let r = d.to_radians();
+            road(
+                world,
+                &[(100.0 * r.cos(), 0.0, 100.0 * r.sin()), (0.0, 0.0, 0.0)],
+                width,
+                false,
+            )
+        })
+        .collect()
+}
+
+/// Whether the closed `outline` crosses itself.
+fn folds(outline: &[DVec2]) -> bool {
+    let n = outline.len();
+    let crosses = |a: DVec2, b: DVec2, c: DVec2, d: DVec2| {
+        let side = |p: DVec2, q: DVec2, r: DVec2| (q - p).perp_dot(r - p);
+        side(a, b, c) * side(a, b, d) < -1e-9 && side(c, d, a) * side(c, d, b) < -1e-9
+    };
+    (0..n).any(|i| {
+        (i + 2..n).filter(|&j| (j + 1) % n != i).any(|j| {
+            crosses(
+                outline[i],
+                outline[(i + 1) % n],
+                outline[j],
+                outline[(j + 1) % n],
+            )
+        })
+    })
+}
+
+#[test]
+fn every_pair_of_neighbouring_arms_gets_one_corner_from_three_to_eight_arms() {
+    for count in 3..=8 {
+        let mut world = World::new();
+        let step = 360.0 / count as f32;
+        let degrees: Vec<f32> = (0..count).map(|k| 10.0 + k as f32 * step).collect();
+        star(&mut world, &degrees, 18.0);
+        let all = Paved::all(&world, SPACING);
+        let found = crate::crossings::crossings(&all, None, |_, _, _| true);
+        assert_eq!(found.len(), 1, "{count} arms: {found:?}");
+        let crossing = &found[0];
+        assert!(
+            crossing.problems.is_empty(),
+            "{count}: {:?}",
+            crossing.problems
+        );
+        assert_eq!(crossing.arms.len(), count, "{count}");
+        assert_eq!(crossing.corners.len(), count, "{count}");
+        assert!(!folds(&crossing.outline), "{count}: {:?}", crossing.outline);
+        // The corners never overlap: along each arm, its two corners'
+        // ends lie past where its line leaves the others.
+        for arm in &crossing.arms {
+            for to in arm.edge_to.iter().flatten() {
+                assert!((to - arm.leave) * arm.sign() >= -1e-6, "{count}: {arm:?}");
+            }
+        }
+    }
+}
+
+#[test]
+fn where_seven_roads_end_at_one_spot_no_paint_lies_on_another_road() {
+    let mut world = World::new();
+    let assets = Assets::new(std::env::temp_dir());
+    let degrees = [0.0, 50.0, 100.0, 150.0, 200.0, 255.0, 305.0];
+    let roads = star(&mut world, &degrees, 18.0);
+    let mut generators = Generators::default();
+    let problems = generators.update(&mut world, &assets);
+    assert!(problems.is_empty(), "{problems:?}");
+    let all = Paved::all(&world, SPACING);
+    for &id in &roads {
+        for name in ["CenterLine", "WhiteLines"] {
+            for p in corners_of(&world, &assets, id, name) {
+                let at = DVec2::new(f64::from(p.x), f64::from(p.z));
+                for other in all.iter().filter(|o| o.id != id) {
+                    let Some(near) = other.near(at) else {
+                        continue;
+                    };
+                    assert!(
+                        !near.beside || near.offset.abs() > 9.0 - 0.3,
+                        "{name} of a road at {p} lies on another"
+                    );
+                }
+            }
+        }
+        // Every road stops, but the one it gives way to... here all are
+        // alike, so every way stops.
+        let stops = junctions::stop_lines(&world, id);
+        assert_eq!(stops.len(), 1, "{stops:?}");
+        assert!(stops[0].gives_way);
+    }
+}
+
+#[test]
+fn two_equal_roads_crossing_stop_every_way() {
+    let mut world = World::new();
+    let a = road(
+        &mut world,
+        &[(-100.0, 0.0, 0.0), (100.0, 0.0, 0.0)],
+        20.0,
+        false,
+    );
+    let b = road(
+        &mut world,
+        &[(0.0, 0.0, -100.0), (0.0, 0.0, 100.0)],
+        20.0,
+        false,
+    );
+    for id in [a, b] {
+        let stops = junctions::stop_lines(&world, id);
+        assert_eq!(stops.len(), 2, "{stops:?}");
+        assert!(stops.iter().all(|s| s.gives_way), "{stops:?}");
+    }
+}
+
+#[test]
+fn where_the_widest_road_ends_among_others_every_way_stops() {
+    // Paul's seven-way: the widest road ended there too, so it kept the
+    // way and had no stop line, though nobody could go on through it.
+    // Also with neighbours close together (25 and 30 degrees apart).
+    let layouts: [&[(f32, f32)]; 3] = [
+        &[
+            (10.0, 20.0),
+            (52.0, 16.0),
+            (95.0, 20.0),
+            (140.0, 24.0),
+            (190.0, 16.0),
+            (235.0, 20.0),
+            (300.0, 18.0),
+        ],
+        &[(0.0, 24.0), (25.0, 16.0), (55.0, 16.0), (180.0, 18.0)],
+        &[(90.0, 30.0), (200.0, 16.0), (230.0, 16.0), (340.0, 20.0)],
+    ];
+    for layout in layouts {
+        let mut world = World::new();
+        let roads: Vec<InstanceId> = layout
+            .iter()
+            .map(|&(d, width)| star(&mut world, &[d], width)[0])
+            .collect();
+        for (&id, (d, _)) in roads.iter().zip(layout) {
+            let stops = junctions::stop_lines(&world, id);
+            assert_eq!(stops.len(), 1, "road at {d} degrees: {stops:?}");
+            assert!(stops[0].gives_way, "road at {d} degrees: {stops:?}");
+        }
+    }
+}
+
+#[test]
+fn where_the_widest_road_ends_at_a_narrower_one_going_through_every_way_stops() {
+    let mut world = World::new();
+    let through = road(
+        &mut world,
+        &[(-100.0, 0.0, 0.0), (100.0, 0.0, 0.0)],
+        16.0,
+        false,
+    );
+    let ending = road(
+        &mut world,
+        &[(0.0, 0.0, 100.0), (0.0, 0.0, 0.0)],
+        24.0,
+        false,
+    );
+    assert_eq!(junctions::stop_lines(&world, through).len(), 2);
+    assert_eq!(junctions::stop_lines(&world, ending).len(), 1);
+}
+
+#[test]
+fn arms_too_close_together_are_refused_with_a_reason() {
+    let mut world = World::new();
+    let assets = Assets::new(std::env::temp_dir());
+    star(&mut world, &[0.0, 15.0, 180.0], 18.0);
+    let mut generators = Generators::default();
+    let problems = generators.update(&mut world, &assets);
+    assert!(
+        problems
+            .iter()
+            .any(|p| p.contains("too sharp for a corner")),
+        "{problems:?}"
+    );
+}
+
+#[test]
+fn a_crossings_refusal_carries_the_road_shape_checks_reason_roads_and_spot() {
+    let mut world = World::new();
+    let ids = star(&mut world, &[0.0, 15.0, 180.0], 18.0);
+    let all = Paved::all(&world, SPACING);
+    let found = crate::crossings::crossings(&all, None, |_, _, _| true);
+    assert_eq!(found.len(), 1, "{found:?}");
+    let sharp: Vec<_> = found[0]
+        .problems
+        .iter()
+        .filter(|p| matches!(p.reason, ShapeReason::SharpMeeting { .. }))
+        .collect();
+    assert_eq!(sharp.len(), 1, "{:?}", found[0].problems);
+    let problem = sharp[0];
+    let ShapeReason::SharpMeeting { angle, least } = problem.reason else {
+        unreachable!()
+    };
+    assert!((angle - 15.0).abs() < 1.0, "{angle}");
+    assert_eq!(least, crate::road_shape::SHARPEST_MEETING);
+    assert_eq!(problem.roads.len(), 2, "{:?}", problem.roads);
+    assert!(problem.roads.contains(&ids[0]) && problem.roads.contains(&ids[1]));
+    // The spot lies out between the two roads, on the 0-15° side.
+    let heading = problem.at.y.atan2(problem.at.x).to_degrees();
+    assert!((0.0..15.0).contains(&heading), "{:?}", problem.at);
+    assert!(problem.to_string().contains("too sharp for a corner"));
+}
+
+#[test]
+fn a_road_ending_just_past_a_crossing_is_cut_back_to_its_outline() {
+    // The fault in the picture: a road point just past the crossing, too
+    // close for the corners there (6 round) to round off before its end.
+    for past in [0.5_f32, 3.0, 5.0] {
+        let mut world = World::new();
+        let assets = Assets::new(std::env::temp_dir());
+        road(
+            &mut world,
+            &[(-100.0, 0.0, 0.0), (100.0, 0.0, 0.0)],
+            20.0,
+            false,
+        );
+        let stub = road(
+            &mut world,
+            &[(0.0, 0.0, -100.0), (0.0, 0.0, 10.0 + past)],
+            20.0,
+            false,
+        );
+        let mut generators = Generators::default();
+        let problems = generators.update(&mut world, &assets);
+        assert!(problems.is_empty(), "{past}: {problems:?}");
+        // Nothing of the stub's lies past the far road's edge.
+        for name in ["Surface", "CenterLine", "WhiteLines", "Corners"] {
+            for p in corners_of(&world, &assets, stub, name) {
+                assert!(p.z < 10.0 + 1e-3, "{past}: {name} at {p}");
+            }
+        }
+    }
+}
+
 #[test]
 fn cars_waiting_at_stop_lines_drip_oil_in_the_lanes_coming_in() {
     use crate::wear_decals::WearDecal;
@@ -1040,14 +1342,14 @@ fn cars_waiting_at_stop_lines_drip_oil_in_the_lanes_coming_in() {
     assert!(problems.is_empty(), "{problems:?}");
     let all = Paved::all(&world, SPACING);
     for (id, count) in [(minor, 1), (major, 2)] {
-        let (cuts, meetings) = junctions::layout(&paved(&world, id), &all, |_, _| 0.0);
+        let (cuts, _) = junctions::layout(&paved(&world, id), &all, |_, _| 0.0);
         let line: Vec<DVec3> = road_line(&world, id, SPACING)
             .unwrap()
             .into_iter()
             .map(Vec3::as_dvec3)
             .collect();
         let settings = PathSettings::of(world.get(id).unwrap()).unwrap();
-        let stops = crate::roads::stop_points(&settings, &line, &cuts, &meetings);
+        let stops = crate::roads::stop_points(&settings, &line, &cuts);
         assert_eq!(stops.len(), count, "{stops:?}");
         if id == minor {
             // Where the street's stop line is painted, across its lanes

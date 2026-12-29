@@ -39,6 +39,16 @@ pub(crate) enum PanelPicture {
     WholeObject,
     /// It covers only the face clicked.
     OneFace,
+    /// Both sides of one floor plan wall: an L of walls, one painted.
+    Wall,
+    /// A room's side of the walls round it: two walls over a floor,
+    /// painted inside.
+    Room,
+    /// The parts touching the clicked one in its material: three blocks
+    /// together painted, one apart not.
+    Joined,
+    /// Every surface in the material: four blocks apart, all painted.
+    Everywhere,
     /// The next click picks a material up: an eyedropper.
     PickUp,
     /// Angular: place the copies round the bend.
@@ -51,7 +61,7 @@ pub(crate) enum PanelPicture {
 
 impl PanelPicture {
     #[cfg(test)]
-    pub(crate) const ALL: [PanelPicture; 17] = [
+    pub(crate) const ALL: [PanelPicture; 21] = [
         PanelPicture::AxesGlobal,
         PanelPicture::AxesLocal,
         PanelPicture::AxesLast,
@@ -65,6 +75,10 @@ impl PanelPicture {
         PanelPicture::PlaceTop,
         PanelPicture::WholeObject,
         PanelPicture::OneFace,
+        PanelPicture::Wall,
+        PanelPicture::Room,
+        PanelPicture::Joined,
+        PanelPicture::Everywhere,
         PanelPicture::PickUp,
         PanelPicture::Extend,
         PanelPicture::Flip,
@@ -88,6 +102,7 @@ pub(crate) fn draw_panel(painter: &Painter, rect: Rect, picture: PanelPicture) {
         P::PlaceTop => place(painter, rect, &look, 2.0),
         P::WholeObject => covered(painter, rect, &look, true),
         P::OneFace => covered(painter, rect, &look, false),
+        P::Wall | P::Room | P::Joined | P::Everywhere => reached(painter, rect, &look, picture),
         P::PickUp => dropper(painter, rect, &look),
         P::Extend => extend(painter, rect, &look),
         P::Flip => flip(painter, rect, &look),
@@ -322,6 +337,82 @@ fn covered(painter: &Painter, rect: Rect, look: &Look, whole: bool) {
             Vec3::splat(1.0),
             painted,
         );
+    }
+    scene.paint(painter, rect);
+}
+
+/// The Material dropper's wider reaches (`material_reach.rs`): what a
+/// click covers in the accent-tinted metal, the rest plain.
+fn reached(painter: &Painter, rect: Rect, look: &Look, picture: PanelPicture) {
+    let mut scene = metal_scene(look);
+    let painted = crate::theme::mix(look.body, look.accent, 0.7);
+    let v = Vec3::new;
+    match picture {
+        PanelPicture::Wall => {
+            metal(&mut scene, look, v(-1.0, -0.8, -1.0), v(-0.7, 0.8, 1.0));
+            tinted(
+                &mut scene,
+                look,
+                v(-0.7, -0.8, -1.0),
+                v(1.0, 0.8, -0.7),
+                painted,
+            );
+        }
+        PanelPicture::Room => {
+            metal(&mut scene, look, v(-1.0, -1.0, -1.0), v(1.0, -0.8, 1.0));
+            metal(&mut scene, look, v(-1.0, -0.8, -1.0), v(1.0, 0.7, -0.8));
+            metal(&mut scene, look, v(-1.0, -0.8, -0.8), v(-0.8, 0.7, 1.0));
+            // Thin coats on the walls' room sides.
+            tinted(
+                &mut scene,
+                look,
+                v(-0.8, -0.8, -0.8),
+                v(1.0, 0.7, -0.7),
+                painted,
+            );
+            tinted(
+                &mut scene,
+                look,
+                v(-0.8, -0.8, -0.7),
+                v(-0.7, 0.7, 1.0),
+                painted,
+            );
+        }
+        PanelPicture::Joined => {
+            tinted(
+                &mut scene,
+                look,
+                v(-1.0, -1.0, -0.5),
+                v(-0.1, -0.1, 0.5),
+                painted,
+            );
+            tinted(
+                &mut scene,
+                look,
+                v(-0.1, -1.0, -0.5),
+                v(0.8, -0.1, 0.5),
+                painted,
+            );
+            tinted(
+                &mut scene,
+                look,
+                v(-0.1, -0.1, -0.5),
+                v(0.8, 0.8, 0.5),
+                painted,
+            );
+            metal(&mut scene, look, v(1.2, -1.0, -0.3), v(1.8, -0.4, 0.3));
+        }
+        _ => {
+            for (x, z) in [(-1.0, -1.0), (0.4, -1.0), (-1.0, 0.4), (0.4, 0.4)] {
+                tinted(
+                    &mut scene,
+                    look,
+                    v(x, -1.0, z),
+                    v(x + 0.6, -0.3, z + 0.6),
+                    painted,
+                );
+            }
+        }
     }
     scene.paint(painter, rect);
 }

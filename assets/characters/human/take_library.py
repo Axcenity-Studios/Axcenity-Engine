@@ -7,7 +7,11 @@ the item's own manifest (`source.licence`) and its place in the report
 stay outside. Writes each folder's `CREDITS.md` and report for what was
 taken. Plain Python:
 
-    python -I take_library.py <library>/human [--dry-run]
+    python -I take_library.py <library>/human [--dry-run] [--add]
+
+`--add` takes a library that holds only new items (converted with
+`--only`): what this package has already stays, with its report and
+credits, and the new ones join them.
 
 Rebuild the catalogue afterwards (`../catalogue.py`).
 """
@@ -55,9 +59,12 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("library", help="the built library's `human` folder")
     parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument("--add", action="store_true", help="keep what is here; the library holds only new items")
     args = parser.parse_args()
     for kind, report_name, what, script, title in KINDS:
         source = os.path.join(args.library, kind)
+        if args.add and not os.path.isfile(os.path.join(source, report_name)):
+            continue
         with open(os.path.join(source, report_name), encoding="utf-8") as file:
             report = json.load(file)
         found = folders(source)
@@ -88,6 +95,13 @@ def main():
         print(f"{kind}: {len(taken)} taken ({size / 1e6:.0f} MB), {len(left)} left out")
         if args.dry_run:
             continue
+        if args.add:
+            with open(os.path.join(HERE, kind, report_name), encoding="utf-8") as file:
+                here = json.load(file)
+            new = {t["id"] for t in taken}
+            taken = [t for t in here["taken"] if t["id"] not in new] + taken
+            left = here.get("left_out", []) + left
+            report = here
         report = dict(report, taken=taken, left_out=left)
         with open(os.path.join(HERE, kind, report_name), "w", encoding="utf-8") as file:
             json.dump(report, file, indent=1)

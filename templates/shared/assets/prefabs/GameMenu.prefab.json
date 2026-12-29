@@ -2574,6 +2574,118 @@
                         },
                         {
                           "class": "Frame",
+                          "name": "CameraMotion",
+                          "properties": {
+                            "Position": [
+                              0,
+                              0,
+                              0,
+                              0
+                            ],
+                            "Size": [
+                              1,
+                              0,
+                              0,
+                              64
+                            ],
+                            "BackgroundTransparency": 0,
+                            "Class": "gm-row"
+                          },
+                          "children": [
+                            {
+                              "class": "TextLabel",
+                              "name": "Label",
+                              "properties": {
+                                "Position": [
+                                  0,
+                                  20,
+                                  0,
+                                  12
+                                ],
+                                "Size": [
+                                  0.6,
+                                  -20,
+                                  0,
+                                  22
+                                ],
+                                "Text": "Camera motion",
+                                "BackgroundTransparency": 1,
+                                "Class": "gm-row-label"
+                              }
+                            },
+                            {
+                              "class": "TextLabel",
+                              "name": "Hint",
+                              "properties": {
+                                "Position": [
+                                  0,
+                                  20,
+                                  0,
+                                  34
+                                ],
+                                "Size": [
+                                  0.6,
+                                  -20,
+                                  0,
+                                  18
+                                ],
+                                "Text": "How much the camera sways as you walk in first person. 0% holds it still.",
+                                "BackgroundTransparency": 1,
+                                "Class": "gm-row-hint"
+                              }
+                            },
+                            {
+                              "class": "Slider",
+                              "name": "Control",
+                              "properties": {
+                                "Position": [
+                                  1,
+                                  -236,
+                                  0.5,
+                                  -10
+                                ],
+                                "Size": [
+                                  0,
+                                  160,
+                                  0,
+                                  20
+                                ],
+                                "MinValue": 0,
+                                "MaxValue": 100,
+                                "Step": 5,
+                                "Value": 100,
+                                "Class": "gm-slider"
+                              },
+                              "attributes": {
+                                "Scale": 100,
+                                "Unit": "%"
+                              }
+                            },
+                            {
+                              "class": "TextLabel",
+                              "name": "Readout",
+                              "properties": {
+                                "Position": [
+                                  1,
+                                  -68,
+                                  0.5,
+                                  -11
+                                ],
+                                "Size": [
+                                  0,
+                                  52,
+                                  0,
+                                  22
+                                ],
+                                "Text": "",
+                                "BackgroundTransparency": 1,
+                                "Class": "gm-readout"
+                              }
+                            }
+                          ]
+                        },
+                        {
+                          "class": "Frame",
                           "name": "Row",
                           "properties": {
                             "Position": [
