@@ -57,7 +57,7 @@ struct Job {
 /// What became of a road's job, this frame.
 pub(crate) enum Poll {
     /// Made, its pieces put in place of the old ones: their ids here.
-    Laid(Done, Vec<InstanceId>),
+    Laid(Box<Done>, Vec<InstanceId>),
     /// Still being made, or couldn't be (its old pieces stay).
     Waiting,
     /// Couldn't be made: why (said once).
@@ -142,7 +142,7 @@ impl RoadJobs {
             Ok(Ok(done)) => {
                 let job = self.jobs.remove(&id).expect("polled");
                 let laid = lay(world, id, &done, &job.kept);
-                Poll::Laid(done, laid)
+                Poll::Laid(Box::new(done), laid)
             }
         }
     }
