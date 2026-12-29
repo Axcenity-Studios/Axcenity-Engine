@@ -51,6 +51,9 @@ pub enum Look {
     Seam,
     /// A faint dark band over a panel gap, so it reads as a line from afar.
     SeamShade,
+    /// A wider, fainter band either side of a panel gap: the shadow of the
+    /// panels' edges rolling in to it.
+    SeamSoft,
     /// See-through glass, slightly green.
     Glass,
     /// A car's side glass: tinted a little darker than the windscreen and
@@ -135,13 +138,14 @@ pub enum Look {
 }
 
 impl Look {
-    pub const ALL: [Look; 45] = [
+    pub const ALL: [Look; 46] = [
         Look::Paint,
         Look::GlossBlack,
         Look::BlackPlastic,
         Look::Underbody,
         Look::Seam,
         Look::SeamShade,
+        Look::SeamSoft,
         Look::Glass,
         Look::SideGlass,
         Look::TintedGlass,
@@ -192,6 +196,7 @@ impl Look {
             Look::Underbody => "Underbody",
             Look::Seam => "Seam",
             Look::SeamShade => "SeamShade",
+            Look::SeamSoft => "SeamSoft",
             Look::Glass => "Glass",
             Look::SideGlass => "SideGlass",
             Look::TintedGlass => "TintedGlass",
@@ -277,6 +282,7 @@ impl Look {
             Look::Underbody => solid(rgb(0.05, 0.05, 0.05), 0.0, 0.9),
             Look::Seam => solid(rgb(0.04, 0.04, 0.043), 0.0, 0.9),
             Look::SeamShade => see_through(rgb(0.01, 0.01, 0.012), 0.6, 0.9),
+            Look::SeamSoft => see_through(rgb(0.01, 0.01, 0.012), 0.2, 0.9),
             Look::Glass => see_through(rgb(0.09, 0.115, 0.115), 0.45, 0.02),
             Look::SideGlass => see_through(rgb(0.035, 0.05, 0.055), 0.7, 0.02),
             Look::TintedGlass => see_through(rgb(0.012, 0.014, 0.016), 0.95, 0.02),

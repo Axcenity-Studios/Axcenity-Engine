@@ -37,7 +37,7 @@ const ROOF_BACK: f64 = 0.95;
 /// edge, and where the side glass stops at the C-pillar.
 const B_PILLAR: (f64, f64) = (-0.03, 0.05);
 const DOOR_BACK: f64 = 1.0;
-const GLASS_BACK: f64 = 1.55;
+const GLASS_BACK: f64 = 1.72;
 /// The rear door's window frame, between its glass and the quarter glass.
 const DOOR_FRAME: (f64, f64) = (DOOR_BACK - 0.02, DOOR_BACK + 0.008);
 

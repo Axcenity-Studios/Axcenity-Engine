@@ -360,7 +360,7 @@ fn the_sedan_drives_as_a_family_car_over_its_preset() {
 }
 
 #[test]
-fn the_hatchback_shares_the_sedans_nose_and_ends_shorter_under_a_longer_roof() {
+fn the_hatchback_shares_the_sedans_nose_and_ends_shorter_under_a_roof_that_stays_high() {
     use vehicles::sedan::cage_body::{HATCHBACK, SEDAN, bare_body};
     // The body's nose, tail and its roof's height over `z`, metres.
     let measure = |mesh: &vehicles::Mesh, z: f32| {
@@ -375,24 +375,35 @@ fn the_hatchback_shares_the_sedans_nose_and_ends_shorter_under_a_longer_roof() {
     };
     let sedan = measure(&bare_body(&SEDAN), 1.4);
     let hatch = measure(&bare_body(&HATCHBACK), 1.4);
-    assert!((sedan.0 - hatch.0).abs() < 0.001, "noses {sedan:?} {hatch:?}");
+    // Near the back the hatchback's roof is still high: it ends in a
+    // spoiler, not a slope from the middle of the roof.
+    let hatch_back = measure(&bare_body(&HATCHBACK), 1.62);
+    assert!(
+        (sedan.0 - hatch.0).abs() < 0.001,
+        "noses {sedan:?} {hatch:?}"
+    );
     assert!(
         (sedan.1 - sedan.0 - 4.63).abs() < 0.02,
         "the sedan is {} m long",
         sedan.1 - sedan.0
     );
     assert!(
-        (hatch.1 - hatch.0 - 4.50).abs() < 0.02,
+        (hatch.1 - hatch.0 - 4.44).abs() < 0.02,
         "the hatchback is {} m long",
         hatch.1 - hatch.0
     );
     // Over the rear wheels the sedan's back glass has fallen well below
     // its roof; the hatchback's roof has hardly started down.
     assert!(
-        hatch.2 > sedan.2 + 0.05 && hatch.2 > 1.36,
+        hatch.2 > sedan.2 + 0.1 && hatch.2 > 1.42,
         "roof over the rear axle: sedan {} m, hatchback {} m",
         sedan.2,
         hatch.2
+    );
+    assert!(
+        hatch_back.2 > 1.40,
+        "the hatchback's roof 21 cm behind the rear axle is {} m",
+        hatch_back.2
     );
 }
 
@@ -691,7 +702,13 @@ fn the_driver_sees_back_along_both_sides_in_the_door_mirrors() {
     car.extend(vehicles::sedan::lining());
     car.extend(vehicles::cabin::sedan_cabin());
     car.extend(vehicles::cabin::steering_wheel().0);
-    let see_through = [Look::Glass, Look::SideGlass, Look::SeamShade, Look::Mirror];
+    let see_through = [
+        Look::Glass,
+        Look::SideGlass,
+        Look::SeamShade,
+        Look::SeamSoft,
+        Look::Mirror,
+    ];
     let solid: Vec<(Look, [DVec3; 3])> = car
         .bodies
         .iter()

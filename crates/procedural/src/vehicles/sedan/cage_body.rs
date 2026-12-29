@@ -59,6 +59,9 @@ pub struct Shape {
     rear_squareness: f64,
     rear_round: f64,
     rear_lip: [f64; 3],
+    /// A side station (one of `rear_stations`) where the roof ends in a
+    /// crisp edge over the back glass, as a hatchback's spoiler does.
+    roof_edge: Option<f64>,
 }
 
 /// The four-door sedan.
@@ -69,12 +72,12 @@ pub const SEDAN: Shape = Shape {
         (-1.41, 0.885),
         (-1.0, 0.915),
         (-0.84, 0.92),
-        (0.0, 0.935),
-        (0.5, 0.962),
-        (1.0, 1.012),
-        (1.4, 1.048),
-        (1.8, 1.075),
-        (2.2, 1.085),
+        (0.0, 0.928),
+        (0.5, 0.945),
+        (1.0, 0.975),
+        (1.4, 1.0),
+        (1.8, 1.03),
+        (2.2, 1.045),
     ],
     top: &[
         (-1.84, 0.89),
@@ -102,16 +105,16 @@ pub const SEDAN: Shape = Shape {
         (-1.01, 0.93),
         (-0.76, 1.085),
         (-0.52, 1.215),
-        (-0.30, 1.315),
-        (-0.08, 1.365),
-        (0.20, 1.385),
-        (0.60, 1.382),
-        (0.95, 1.355),
-        (1.15, 1.32),
-        (1.35, 1.265),
-        (1.55, 1.2),
-        (1.75, 1.13),
-        (1.95, 1.06),
+        (-0.30, 1.318),
+        (-0.08, 1.372),
+        (0.20, 1.398),
+        (0.60, 1.396),
+        (0.95, 1.362),
+        (1.15, 1.327),
+        (1.35, 1.282),
+        (1.55, 1.225),
+        (1.75, 1.16),
+        (1.95, 1.09),
     ],
     glass_foot: &[
         (COWL, 0.73),
@@ -130,12 +133,15 @@ pub const SEDAN: Shape = Shape {
     rear_squareness: REAR_SQUARENESS,
     rear_round: 2.0,
     rear_lip: [0.004, 0.008, 0.012],
+    roof_edge: None,
 };
 
 /// The five-door hatchback on the same nose, doors and wheelbase: the
 /// roof runs on nearly level past the rear doors to a short spoiler, the
-/// hatch's glass falls steeply from it, and the tail is 13 cm shorter
-/// (4.50 m long).
+/// hatch's glass falls steeply from it to a short tail that stands nearly
+/// upright, 19 cm shorter than the sedan's (4.44 m long). The beltline
+/// stays lower than the sedan's at the back, so the side glass is taller
+/// and runs back past the rear wheel's middle.
 pub const HATCHBACK: Shape = Shape {
     belt: &[
         (-1.84, 0.775),
@@ -143,13 +149,13 @@ pub const HATCHBACK: Shape = Shape {
         (-1.41, 0.885),
         (-1.0, 0.915),
         (-0.84, 0.92),
-        (0.0, 0.935),
-        (0.5, 0.962),
-        (1.0, 1.012),
-        (1.4, 1.048),
-        (1.72, 1.06),
-        (1.92, 1.035),
-        (2.2, 1.0),
+        (0.0, 0.93),
+        (0.5, 0.945),
+        (1.0, 0.97),
+        (1.4, 0.99),
+        (1.66, 1.0),
+        (1.86, 0.985),
+        (2.2, 0.96),
     ],
     top: &[
         (-1.84, 0.89),
@@ -162,60 +168,68 @@ pub const HATCHBACK: Shape = Shape {
         (-0.62, 1.215),
         (-0.44, 1.31),
         (-0.26, 1.39),
-        (-0.05, 1.44),
-        (0.20, 1.452),
-        (0.60, 1.44),
-        (1.00, 1.415),
-        (1.35, 1.38),
-        (1.55, 1.352),
-        (1.63, 1.335),
-        (1.71, 1.265),
-        (1.80, 1.175),
-        (1.90, 1.09),
-        (1.97, 1.04),
-        (2.04, 1.015),
+        (-0.05, 1.445),
+        (0.20, 1.468),
+        (0.60, 1.47),
+        (1.00, 1.462),
+        (1.35, 1.448),
+        (1.55, 1.436),
+        (1.64, 1.428),
+        (1.69, 1.40),
+        (1.75, 1.32),
+        (1.82, 1.21),
+        (1.88, 1.11),
+        (1.93, 1.045),
+        (1.98, 1.012),
+        (2.04, 1.0),
     ],
     glass_top: &[
         (-1.01, 0.93),
         (-0.76, 1.085),
         (-0.52, 1.215),
         (-0.30, 1.315),
-        (-0.08, 1.37),
-        (0.20, 1.39),
-        (0.60, 1.382),
-        (1.00, 1.36),
-        (1.35, 1.325),
-        (1.55, 1.29),
-        (1.68, 1.225),
-        (1.80, 1.135),
-        (1.95, 1.04),
+        (-0.08, 1.375),
+        (0.20, 1.405),
+        (0.60, 1.41),
+        (1.00, 1.405),
+        (1.35, 1.39),
+        (1.55, 1.37),
+        (1.66, 1.33),
+        (1.76, 1.22),
+        (1.84, 1.09),
+        (1.88, 1.0),
     ],
+    // The glass's foot draws in over the tail, so in plan the
+    // greenhouse narrows to the hatch over broad shoulders.
     glass_foot: &[
         (COWL, 0.73),
         (-0.95, 0.79),
         (-0.30, 0.802),
         (0.60, 0.80),
-        (1.30, 0.79),
-        (1.68, 0.77),
-        (1.96, 0.72),
+        (1.30, 0.785),
+        (1.55, 0.765),
+        (1.72, 0.725),
+        (1.86, 0.69),
+        (1.96, 0.655),
     ],
-    rear_end: 1.99,
-    tail: 2.19,
-    rear_stations: &[0.95, 1.15, 1.41, 1.58, 1.72, 1.86],
+    rear_end: 1.94,
+    tail: 2.13,
+    rear_stations: &[0.95, 1.15, 1.41, 1.56, 1.69, 1.82],
     rear_face: [
         DVec2::new(-0.12, 0.345),
         DVec2::new(-0.02, 0.41),
         DVec2::new(0.0, 0.55),
-        DVec2::new(-0.01, 0.60),
-        DVec2::new(-0.03, 0.65),
-        DVec2::new(-0.045, 0.80),
-        DVec2::new(-0.07, 0.95),
-        DVec2::new(-0.105, 1.02),
+        DVec2::new(-0.008, 0.62),
+        DVec2::new(-0.02, 0.68),
+        DVec2::new(-0.05, 0.84),
+        DVec2::new(-0.085, 0.93),
+        DVec2::new(-0.15, 0.985),
     ],
     rear_kick: 0.08,
-    rear_squareness: 1.8,
+    rear_squareness: 1.5,
     rear_round: 1.4,
     rear_lip: [0.03, 0.07, 0.12],
+    roof_edge: Some(1.69),
 };
 
 impl Shape {
@@ -401,10 +415,13 @@ const SHOULDER: (DVec2, DVec2) = (DVec2::new(-1.75, 0.80), DVec2::new(1.85, 0.90
 fn side_column(shape: &Shape, z: f64) -> [DVec3; ROWS] {
     let w = side_half_width(z);
     let b = shape.belt(z);
-    // The lower side swells out a little round each wheel.
-    let flare = [FRONT_AXLE, REAR_AXLE].iter().fold(0.0f64, |f, axle| {
-        f.max(0.016 * (1.0 - smoothstep(ARCH * 0.6, ARCH + 0.4, (z - axle).abs())))
-    });
+    // The lower side swells out a little round each wheel
+    // (half as much at the back, or the rear quarter looks swollen).
+    let flare = [(FRONT_AXLE, 0.016), (REAR_AXLE, 0.008)]
+        .iter()
+        .fold(0.0f64, |f, (axle, out)| {
+            f.max(out * (1.0 - smoothstep(ARCH * 0.6, ARCH + 0.4, (z - axle).abs())))
+        });
     let crease = shoulder(shape, z);
     let fold = lower_fold(z);
     let foot = shape.glass_foot(z);
@@ -438,7 +455,14 @@ fn side_column(shape: &Shape, z: f64) -> [DVec3; ROWS] {
         side(-0.022 + flare, fold),
         // A shallow hollow between the fold and the shoulder's crease
         // through the door handles, so each catches its own light.
-        side(-0.008 + flare * 0.5, fold + 0.5 * (crease - fold)),
+        // (Nearer the fold than the crease, and nearer still from the
+        // rear doors back: the rear bumper's joint runs along it, so it
+        // passes under the rear arch's top and leaves the lip on its
+        // slope with no upright step.)
+        side(
+            -0.008 + flare * 0.5,
+            fold + (0.42 - 0.27 * smoothstep(0.9, 1.35, z)) * (crease - fold),
+        ),
         side(0.03, crease),
         {
             // Toward the tail lamp's tip this row closes up under the
@@ -633,6 +657,13 @@ const BUMPER_CREASE_STATION: usize = 4;
 /// The body's cage.
 pub fn cage(shape: &Shape) -> Cage {
     let stations = stations(shape);
+    // The roof's edge over the back glass, creased from the side glass's
+    // top over to the middle.
+    let roof_edge = shape.roof_edge.and_then(|edge| {
+        stations
+            .iter()
+            .position(|st| matches!(st, Station::Side(z) if (z - edge).abs() < 1e-9))
+    });
     let mut points = Vec::with_capacity(stations.len() * ROWS);
     for st in &stations {
         points.extend(column(shape, *st));
@@ -643,9 +674,16 @@ pub fn cage(shape: &Shape) -> Cage {
         points,
         row_creases: ROW_CREASES.to_vec(),
         station_creases: (0..stations.len())
-            .map(|i| if i == BUMPER_CREASE_STATION { 3.0 } else { 0.0 })
+            .map(|i| match i {
+                BUMPER_CREASE_STATION => 3.0,
+                i if Some(i) == roof_edge => 2.5,
+                _ => 0.0,
+            })
             .collect(),
-        station_crease_rows: vec![(BUMPER_CREASE_STATION, 4.5, 8.4)],
+        station_crease_rows: [(BUMPER_CREASE_STATION, 4.5, 8.4)]
+            .into_iter()
+            .chain(roof_edge.map(|i| (i, 12.75, 16.0)))
+            .collect(),
     }
 }
 
@@ -1002,11 +1040,14 @@ fn headlamp_squeeze(z: f64) -> f64 {
 /// Where along the wing the headlamp ends in its point.
 const HEADLAMP_TIP: f64 = -1.58;
 
-/// The top of the rear bumper, as a row: the shoulder's crease all round,
-/// which runs across the back under the boot lid's plate and, from over
-/// the back of the rear arch, nearly level along the side to under the
-/// tail lamp.
-const REAR_BUMPER_TOP: f64 = 7.0;
+/// The top of the rear bumper, as a row: one joint all round, from the
+/// top of the rear arch back along the side between the lower fold and
+/// the shoulder's crease, round the corner under the tail lamp and across
+/// the back just under the crease, below the boot lid's plate.
+const REAR_BUMPER_TOP: f64 = 6.0;
+/// Where along the side the rear bumper starts: over the rear arch's top,
+/// which reaches above the bumper's row, so the joint leaves the lip.
+const REAR_BUMPER_FROM: f64 = REAR_AXLE;
 
 /// The row in the middle of a cell.
 fn cell_v(j: usize) -> f64 {
@@ -1199,10 +1240,15 @@ fn side_region(z: f64, v: f64, arched: bool) -> Region {
     match v {
         // The rocker turns under the sill, so its gap is out of sight.
         _ if v < 2.5 => Region::plain(Look::Underbody, UNDER),
-        // Round the tail's corner the bumper runs up to the crease (no
-        // level joint along the wing back from the arch).
-        v if z > REAR_END - 0.06 && v < REAR_BUMPER_TOP => paint(REAR_BUMPER),
-        v if v < 7.0 && arched => paint(if z < 0.0 { FENDER } else { QUARTER }),
+        // From the rear arch's top back, the bumper wraps the corner up to
+        // its row, which leaves the arch's lip on its slope.
+        v if z > REAR_BUMPER_FROM && v < REAR_BUMPER_TOP => paint(REAR_BUMPER),
+        // Round the arches the wing's panel reaches up to the crease, but
+        // not into a door: there the door's edge goes straight down to
+        // the sill, with no step along the crease.
+        v if v < 7.0 && arched && !(DOOR_FRONT..DOOR_BACK).contains(&z) => {
+            paint(if z < 0.0 { FENDER } else { QUARTER })
+        }
         v if z < HEADLAMP_TIP && (HEADLAMP_FOOT..HEADLAMP_TOP).contains(&v) => headlamp,
         v if z > REAR_END - TAIL_LAMP_SIDE && (TAIL_LAMP_FOOT..TAIL_LAMP_TOP).contains(&v) => {
             tail_lamp
