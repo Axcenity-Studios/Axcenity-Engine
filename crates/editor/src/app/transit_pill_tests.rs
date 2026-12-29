@@ -195,3 +195,77 @@ fn the_transit_bar_ends_each_step_where_the_pointer_is() {
     assert!(!app.transit.adding);
     assert_eq!(app.edited_line(), Some(line));
 }
+
+/// A new line with a straight double track from x = 0 to `long` units,
+/// adding stations.
+fn adding_on_a_track(long: f32, name: &str) -> EditorApp {
+    let project = super::tests::copy_of_example("roads", name);
+    let mut app = EditorApp::new(Some(&project));
+    app.insert_transit_line(Mode::Metro);
+    app.transit.in_properties = true;
+    app.start_drawing_track();
+    app.road_action(RoadAction::Finish(vec![
+        Vec3::new(0.0, 0.0, 0.0),
+        Vec3::new(long, 0.0, 0.0),
+    ]));
+    app.follow_transit_steps();
+    assert!(app.transit.adding);
+    app.refresh_transit_view();
+    app
+}
+
+/// Paul's case (2026-12-29): the pointer 25 m from a track's buffer
+/// stops, moving a little as a hand does. The ghost must say what a
+/// click does there (it hid, and the click was refused without a word),
+/// and the click must add the station, as near as it fits.
+#[test]
+fn a_click_near_a_tracks_end_adds_the_station_as_near_as_it_fits() {
+    let end = 400.0 / 0.35;
+    let mut app = adding_on_a_track(end, "station-near-end");
+    let line = app.edited_line().unwrap();
+    let mut spot = Vec3::new(end - 25.0 / 0.35, 0.0, 0.0);
+    for _ in 0..12 {
+        spot.x += 0.07;
+        app.viewport.line_tool.point_at_track(spot);
+        app.follow_station_ghost();
+        let ghost = app.transit.view.as_ref().unwrap().ghost.clone();
+        let ghost = ghost.expect("a ghost for the spot pointed at");
+        assert_eq!(ghost.spot, spot, "the ghost is for where the pointer is");
+        assert!(ghost.fits, "{}", ghost.words);
+        assert!(
+            ghost.words.contains("as near here as it fits"),
+            "{}",
+            ghost.words
+        );
+    }
+    app.add_transit_stop(spot)
+        .expect("the click adds a station");
+    let stops = transit::stops_of(&app.world, line);
+    assert_eq!(stops.len(), 1);
+    let found = transit::line_route(&app.world, line);
+    assert!(found.stops[0].on.is_some(), "at its station");
+    // Its platforms end 10 m before the track's.
+    let station = super::transit_steps::last_station(&app.world, line).unwrap();
+    let on = axcenity_procedural::rail::station::station_on(&app.world, station).unwrap();
+    assert!((on.to - (end as f64 - 10.0 / 0.35)).abs() < 1.0, "{on:?}");
+}
+
+/// A track too short for a 6-car metro's station offers shorter trains,
+/// and the click takes them and adds the station: never a silent click.
+#[test]
+fn a_track_too_short_for_the_trains_offers_shorter_ones_in_one_click() {
+    let end = 95.0 / 0.35;
+    let mut app = adding_on_a_track(end, "station-short-track");
+    let line = app.edited_line().unwrap();
+    let spot = Vec3::new(end / 2.0, 0.0, 0.0);
+    app.viewport.line_tool.point_at_track(spot);
+    app.follow_station_ghost();
+    let ghost = app.transit.view.as_ref().unwrap().ghost.clone().unwrap();
+    assert!(ghost.words.contains("95 m long"), "{}", ghost.words);
+    assert!(ghost.words.contains("-car trains"), "{}", ghost.words);
+    app.add_transit_stop(spot)
+        .expect("shorter trains, then the station");
+    let settings = transit::LineSettings::of(&app.world, line).unwrap();
+    assert!(settings.cars < 6, "{}", settings.cars);
+    assert_eq!(transit::stops_of(&app.world, line).len(), 1);
+}

@@ -297,6 +297,9 @@ pub enum StationClick {
     New {
         railway: InstanceId,
         along: f64,
+        /// Where its middle goes, in the world (units): where it was
+        /// clicked, or the nearest place clear of the track's ends.
+        at: DVec3,
         footprint: crate::rail::station::Footprint,
     },
     /// No station fits there, why, and where its platforms would have
@@ -312,7 +315,9 @@ pub enum StationClick {
 /// line's cars) on the railway nearest within [`STOP_REACH`], or why none
 /// fits. None when no railway is that near.
 pub fn station_click(world: &World, p: DVec3, long: f64) -> Option<StationClick> {
-    use crate::rail::station::{railway_near, station_footprint, stations_on};
+    use crate::rail::station::{
+        clear_of_the_ends, point_along, railway_near, station_footprint, stations_on,
+    };
     let (railway, line, along) = railway_near(world, None, p)?;
     if line.nearest(p).1 > STOP_REACH {
         return None;
@@ -323,16 +328,24 @@ pub fn station_click(world: &World, p: DVec3, long: f64) -> Option<StationClick>
     {
         return Some(StationClick::At(station));
     }
+    // Too near an end, it goes as near the click as it fits, if the
+    // track is long enough at all.
+    let blocked = |why| StationClick::Blocked {
+        why,
+        outline: crate::rail::station::refused_outline(world, railway, along, long),
+    };
+    let along = match clear_of_the_ends(world, railway, along, long) {
+        Ok(along) => along,
+        Err(why) => return Some(blocked(why)),
+    };
     Some(match station_footprint(world, railway, along, long) {
         Ok(footprint) => StationClick::New {
             railway,
             along,
+            at: point_along(world, railway, along).unwrap_or(p),
             footprint,
         },
-        Err(why) => StationClick::Blocked {
-            why,
-            outline: crate::rail::station::refused_outline(world, railway, along, long),
-        },
+        Err(why) => blocked(why),
     })
 }
 

@@ -159,6 +159,8 @@ mod session;
 pub(crate) mod settings;
 mod shaping;
 mod status_bar;
+mod quick_house_menu;
+mod quick_houses;
 mod studios;
 mod style_pictures;
 mod update_scripts;
@@ -214,6 +216,7 @@ mod plan_print;
 mod plan_sheet;
 mod porch_options;
 mod wall_fixtures;
+mod building_lamps;
 mod ceiling_lights;
 mod bay_windows;
 mod intersections;
@@ -2746,6 +2749,8 @@ impl EditorApp {
             ctx.request_repaint_after(every);
         }
         self.generate_frame();
+        // Single trees of lines selected are looked for in what was made.
+        self.keep_standing_pieces();
         // Draw again when a traffic signal's lamp changes.
         if self.play.is_none()
             && let Some(wait) = self
@@ -3668,6 +3673,8 @@ mod transit_land_tests;
 #[cfg(test)]
 mod transit_ferry_tests;
 #[cfg(test)]
+mod quick_house_tests;
+#[cfg(test)]
 mod style_picture_tests;
 #[cfg(test)]
 mod surface_paint_tests;
@@ -3776,6 +3783,8 @@ mod vehicle_tests;
 mod version_history_tests;
 #[cfg(test)]
 mod wall_fixtures_tests;
+#[cfg(test)]
+mod building_lamps_tests;
 #[cfg(test)]
 mod ceiling_lights_tests;
 #[cfg(test)]

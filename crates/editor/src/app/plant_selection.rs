@@ -55,9 +55,9 @@ pub(crate) struct PlantSelection {
     /// The single pieces of tree lines and scatters selected
     /// (`plant_selection/pieces.rs`).
     pub pieces: Vec<ScatterPiece>,
-    /// Each line a pieces drag moves, the spots of it dragged and its
-    /// MovedSpots when the drag started.
-    piece_drag: Option<Vec<pieces::DraggedLine>>,
+    /// The pieces drag under way: the pieces selected when it started, and
+    /// each line it moves (`pieces::DraggedLine`).
+    piece_drag: Option<pieces::PieceDragState>,
 }
 
 impl PlantSelection {
@@ -133,9 +133,6 @@ impl EditorApp {
             self.plants.drag = None;
             self.plants.piece_drag = None;
             return;
-        }
-        if self.plants.piece_drag.is_none() {
-            self.keep_standing_pieces();
         }
         // Only a small selection is checked every frame; a box over a
         // forest is checked as it's used.
@@ -220,7 +217,7 @@ impl EditorApp {
     /// Takes the selected plants away, as one undo step: painted ones from
     /// the terrain's list, ones the scatter rules placed from their spots,
     /// which the rules leave empty from then on, single trees of tree lines
-    /// from their lines' spots (`RemovedSpots`), and the grass on the
+    /// by where they grew on their lines (`RemovedSpots`), and the grass on the
     /// ground a Remove an area box reached (thinned to nothing, which
     /// regrowing never undoes). Returns false when nothing is selected.
     pub(super) fn delete_plants(&mut self) -> bool {
@@ -382,12 +379,13 @@ impl EditorApp {
     }
 
     /// The selected plants dragged along the ground by one of them: each
-    /// keeps its place beside the one grabbed. The drag is one undo step.
+    /// goes as far as the mouse has gone on the ground, keeping its place
+    /// beside the one grabbed. The drag is one undo step.
     pub(super) fn drag_plants(&mut self, drag: PlantDrag) {
         if self.playing() {
             return;
         }
-        let to = Vec2::new(drag.to.x, drag.to.z);
+        let moved = Vec2::new(drag.to.x - drag.from.x, drag.to.z - drag.from.z);
         if self.plants.drag.is_none() {
             self.begin_plant_step("Move Plants");
             self.own_plants();
@@ -410,7 +408,7 @@ impl EditorApp {
                         && plant.instance.z.to_bits() == drag.grabbed.instance.z.to_bits()
                 })
                 .and_then(|plant| world_xz(&self.world, plant))
-                .unwrap_or(to);
+                .unwrap_or(Vec2::new(drag.from.x, drag.from.z));
             let offsets = self
                 .plants
                 .picked
@@ -419,7 +417,7 @@ impl EditorApp {
                 .collect();
             self.plants.drag = Some((grabbed, offsets));
         }
-        let Some((_, offsets)) = self.plants.drag.clone() else {
+        let Some((grabbed, offsets)) = self.plants.drag.clone() else {
             return;
         };
         for (index, offset) in offsets.into_iter().enumerate() {
@@ -442,7 +440,7 @@ impl EditorApp {
             let Some(at) = data.foliage().iter().position(|known| *known == instance) else {
                 continue;
             };
-            let target = to + offset;
+            let target = grabbed + moved + offset;
             let (size_x, size_z) = data.size();
             let grid = placement.to_grid(data, target.x, target.y);
             let (x, z) = (

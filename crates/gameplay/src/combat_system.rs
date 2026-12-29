@@ -125,6 +125,9 @@ const BOXER_GUARD_STATE: &str = "Guard";
 const STANCE_STATE: &str = "FightStance";
 /// Seconds the stance fades over as it gives way to a guard or a blow.
 const STANCE_FADE: f32 = 0.15;
+/// How much one fighter's stance bounces quicker or slower than another's,
+/// either way.
+const STANCE_PACE: f32 = 0.08;
 /// Seconds getting up turns into the stance over, and lying into getting
 /// up (`LIE_BLEND`): long enough to read as one movement (cut, the knee raised on
 /// the floor went flat first, and the body stood to attention before its
@@ -159,6 +162,16 @@ const BOXER_HIT_BACK: &str = "BoxingHitBack";
 /// of a cross's or hook's, so the harder blows read as harder (at 0.7 the
 /// strips' jab and cross looked alike).
 const BOXER_LIGHT: f32 = 0.45;
+/// Units a second a light blow pushes a boxer back by (a knockback fades
+/// over 0.4 s, so about 0.2 m): it gives ground with a step rather than
+/// bending away where it stands (2026-12-29, beside real boxers).
+const BOXER_GIVE: f32 = 3.0;
+/// Seconds a boxer takes to step back out after its blows (to where it
+/// stood before it stepped in).
+const STEP_OUT_TIME: f32 = 0.4;
+/// Metres within which a fighter squared up to an opponent keeps facing
+/// them as it walks (circling, stepping in and out), as with its guard up.
+const SQUARED_RANGE: f32 = 2.0;
 /// How far along the way it faces a blow must travel, as a share of its
 /// speed, to count as coming from behind.
 const BACK_BLOW: f32 = 0.5;
@@ -275,6 +288,8 @@ struct State {
     /// On the server: characters whose device said they met the ground,
     /// and the Player who said so.
     landings: Vec<(InstanceId, InstanceId)>,
+    /// Knocked-out fighters put down (`combat_knockout.rs`).
+    knockouts: crate::combat_knockout::Knockouts,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -353,6 +368,9 @@ struct Run {
     /// moves: its blows are judged from where that lunge takes it, since
     /// the server has the character a round trip late (`combat_net.rs`).
     lunge: Option<Lunge>,
+    /// How far from the one it struck at it stood before its first blow
+    /// stepped in: back in the stance, it steps back out to there.
+    rest: Option<f32>,
 }
 
 /// A lunge the server asked of another device's character.
@@ -396,9 +414,9 @@ impl Lunge {
 }
 
 impl Run {
-    fn new(moveset: &str) -> Run {
+    fn new(moveset: &str, fighter: InstanceId) -> Run {
         Run {
-            fighter: Fighter::new(moveset_named(moveset)),
+            fighter: varied(Fighter::new(moveset_named(moveset)), fighter),
             moveset: moveset.to_owned(),
             struck: Vec::new(),
             last_time: None,
@@ -413,6 +431,7 @@ impl Run {
             squared: None,
             shown: ("Ready".to_owned(), String::new(), None),
             lunge: None,
+            rest: None,
         }
     }
 }
@@ -660,6 +679,18 @@ fn fighters(world: &World) -> Vec<(InstanceId, InstanceId)> {
         .collect()
 }
 
+/// How much each blow's pace differs from the next, either way: no two
+/// jabs alike (2026-12-29, Paul found the fighting stiff).
+const PACE_VARIATION: f32 = 0.06;
+
+/// `rules` varying each blow's pace, from the Fighter's own seed (the same
+/// on the server and on the device that guesses at it, `predict.rs`).
+fn varied(mut rules: Fighter, fighter: InstanceId) -> Fighter {
+    let bits = fighter.to_bits();
+    rules.vary(PACE_VARIATION, (bits ^ (bits >> 32)) as u32);
+    rules
+}
+
 /// The Fighter in a character, if it has one.
 fn fighter_in(world: &World, holder: InstanceId) -> Option<InstanceId> {
     child_of(world, holder, ClassName::Fighter)
@@ -790,6 +821,8 @@ pub fn step_combat(
             seconds,
         )
     };
+    let all = fighters(world);
+    shared.0.borrow_mut().knockouts.step(world, &assets, &all);
     tell_devices(runtime, world, &shared);
     if !health_events.is_empty() {
         crate::character_system::queue_health_events(runtime, health_events);
@@ -1020,9 +1053,9 @@ impl State {
             let run = self
                 .runs
                 .entry(fighter)
-                .or_insert_with(|| Run::new(&wanted));
+                .or_insert_with(|| Run::new(&wanted, fighter));
             if run.moveset != wanted && run.fighter.phase == Phase::Ready {
-                *run = Run::new(&wanted);
+                *run = Run::new(&wanted, fighter);
             }
             let mine: Vec<Ask> = asks
                 .iter()
@@ -1406,13 +1439,14 @@ impl State {
         let Some(ready) = prepared.get(name) else {
             return;
         };
-        let (attack, old) = {
+        let (attack, old, pace) = {
             let run = self.runs.get_mut(&fighter).expect("made above");
             run.struck.clear();
             run.last_time = Some(0.0);
             (
                 run.fighter.attack().cloned(),
                 [run.attack_track.take(), run.guard_track.take()],
+                run.fighter.pace,
             )
         };
         let Some(attack) = attack else {
@@ -1427,7 +1461,7 @@ impl State {
                 animator,
                 &ready.clip,
                 ready.path.duration,
-                attack.speed,
+                attack.speed * pace,
                 None,
             )
         });
@@ -1483,6 +1517,19 @@ impl State {
             }
         });
         let lunging = warp.map_or(0.0, |w| w.seconds);
+        // Stepping in from out of reach, a boxer steps back out once its
+        // blows are done (`sync_run`).
+        let stepped_in = warp.filter(|w| to_vec3(w.to).distance(me.position) > 0.05 * upm);
+        let from = target_at
+            .filter(|_| stepped_in.is_some() && tool_in_hand(world, me.holder).is_none())
+            .map(|t| {
+                Vec3::new(
+                    t.position.x - me.position.x,
+                    0.0,
+                    t.position.z - me.position.z,
+                )
+                .length()
+            });
         if let Some(controller) = me.controller {
             Order::Request(MoveRequest {
                 speed_scale: attack_speed_scale(attack.weight),
@@ -1503,6 +1550,9 @@ impl State {
             .map(|(clip, length)| (clip, length, false));
         run.requested = me.controller.is_some();
         run.lunging = lunging;
+        if run.rest.is_none() {
+            run.rest = from;
+        }
         run.lunge = warp.filter(|_| elsewhere).map(|warp| Lunge {
             from: me.position,
             to: to_vec3(warp.to),
@@ -1651,6 +1701,15 @@ impl State {
             ) {
                 let length = self.length_of(assets, &clip).unwrap_or(1.1);
                 let track = self.play_loop(world, animator, &clip, length);
+                // Each fighter bounces at its own pace and from its own
+                // place in the loop, so two fighters are never in step.
+                let bits = fighter.to_bits();
+                let own = ((bits ^ (bits >> 29)).wrapping_mul(0x9E37_79B9_7F4A_7C15) >> 40) as f32
+                    / (1u64 << 24) as f32;
+                if let Some(state) = track.and_then(|t| world.animation_track_mut(t)) {
+                    state.speed = f64::from(1.0 + STANCE_PACE * (2.0 * own - 1.0));
+                    state.time = f64::from(length * own);
+                }
                 // Getting up, it comes up into the stance: the guard rising
                 // and the body turning to its opponent as the legs
                 // straighten, `GetUp` held under it until it's in.
@@ -1718,8 +1777,45 @@ impl State {
                     run.squared = face;
                 }
                 Phase::Ready if square.is_some() => {
-                    let face = face(false);
-                    if !run.requested || run.squared != face {
+                    // Near, it keeps facing them as it steps, circling or
+                    // backing off as a boxer does; farther off it turns
+                    // the way it walks.
+                    let near = square
+                        .and_then(|t| Character::of(world, t))
+                        .is_some_and(|them| {
+                            Vec3::new(
+                                them.position.x - me.position.x,
+                                0.0,
+                                them.position.z - me.position.z,
+                            )
+                            .length()
+                                < SQUARED_RANGE * axcenity_core::units::UNITS_PER_METRE as f32
+                        });
+                    let face = face(near);
+                    let back = run.rest.take().and_then(|rest| {
+                        let them = square.and_then(|t| Character::of(world, t))?;
+                        let out = Vec3::new(
+                            me.position.x - them.position.x,
+                            0.0,
+                            me.position.z - them.position.z,
+                        );
+                        let now = out.length();
+                        let upm = axcenity_core::units::UNITS_PER_METRE as f32;
+                        (now > 1e-3 && rest - now > 0.05 * upm).then(|| Warp {
+                            to: to_vector3(them.position + out / now * rest),
+                            seconds: STEP_OUT_TIME,
+                            max_distance: rest - now,
+                            face: Some(to_vector3(them.position)),
+                        })
+                    });
+                    if let Some(warp) = back {
+                        Order::Request(MoveRequest {
+                            face,
+                            warp: Some(warp),
+                            ..MoveRequest::default()
+                        })
+                        .give(controllers, controller, &mut self.orders);
+                    } else if !run.requested || run.squared != face {
                         Order::Request(MoveRequest {
                             face,
                             ..MoveRequest::default()
@@ -2014,10 +2110,11 @@ impl State {
             Weight::Heavy => (Some(HIT_REACT), 1.0),
             Weight::Knockdown => (Some(KNOCKBACK), 1.0),
         };
-        if weight >= Weight::Medium
+        let gives = weight == Weight::Light && boxing.is_some();
+        if (weight >= Weight::Medium || gives)
             && let Some(controller) = target.controller
         {
-            let mut push = blow.travel * knockback(weight);
+            let mut push = blow.travel * if gives { BOXER_GIVE } else { knockback(weight) };
             // Driven back off its feet, not thrown: a lift of 2 units a
             // second takes the feet about 2.5 cm off the floor (6 did 13 cm,
             // and the body looked thrown).
