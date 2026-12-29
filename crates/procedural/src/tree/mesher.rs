@@ -1067,6 +1067,19 @@ struct Ring {
 /// `(0.5 + 0.5 cos a)^3`: 5/16.
 const LOBE_AVERAGE: f32 = 5.0 / 16.0;
 
+/// The foot's roots: over how many of the trunk's radii above the ground
+/// the trunk spreads out into them (an exponential, so the bark meets the
+/// soil sloping out instead of standing on it as a wall with a cut edge,
+/// the coordinator's Maple review, 2026-12-29), the most they reach out at
+/// the ground as a share of the radius there, and how much of that is
+/// round the whole foot rather than in the roots.
+const ROOT_BAND: f32 = 0.5;
+const ROOT_REACH: f32 = 0.45;
+const ROOT_ROUND: f32 = 0.3;
+
+/// The average of a root's swell round the trunk, `(0.5 + 0.5 cos a)^2`.
+const ROOT_AVERAGE: f32 = 3.0 / 8.0;
+
 /// The trunk's base through the points `picks` (ending where the rest of
 /// the trunk, `above`, begins): `detail.base_radial` times the trunk's
 /// corners, swollen into root buttresses and cut by bark ridges that fade
@@ -1110,6 +1123,21 @@ fn base(trunk: &Tube<'_>, picks: &[usize], above: &[usize], detail: &Detail, mes
     let mut rng = Rng::new(recipe.seed, 0xBA5E);
     let lobe_phase = rng.range(0.0, std::f32::consts::TAU);
     let ridge_phases: [f32; 6] = std::array::from_fn(|_| rng.range(0.0, std::f32::consts::TAU));
+    // A few roots, as many as the buttresses (between three and seven),
+    // unevenly round the foot; a copy too coarse to show them gets their
+    // average all round.
+    // (a clump's foot is all under the soil: no roots to show)
+    let reach = if top > 0.0 {
+        (shape.root_spread.max(0.0) * 0.8).min(ROOT_REACH)
+    } else {
+        0.0
+    };
+    let root_band = shape.radius.max(0.05) * ROOT_BAND;
+    let roots = shape.buttress_count.clamp(3, 7) as f32;
+    let root_phases = [
+        rng.range(0.0, std::f32::consts::TAU),
+        rng.range(0.0, std::f32::consts::TAU),
+    ];
     // How much the trunk's surface stands out at height `h` and angle `a`,
     // as a share of its radius: none at the top.
     let swell = |a: f32, h: f32| -> f32 {
@@ -1132,7 +1160,21 @@ fn base(trunk: &Tube<'_>, picks: &[usize], above: &[usize], detail: &Detail, mes
             // furrows between broad ridges, about 0 on average.
             ridge += weight * ((0.5 * n * a + ridge_phases[i] + wander).sin().abs() - 0.637);
         }
-        fade * ((buttress * lobe + round) * rise + relief * ridge)
+        // Its roots: all of their reach at the ground, a third of it a
+        // root band up, and on under the ground into the skirt.
+        let near = if h >= 0.0 {
+            (-h / root_band).exp()
+        } else {
+            1.0 + under
+        };
+        let root = if times >= 2 {
+            let wander = 0.6 * (2.0 * a + root_phases[1]).sin();
+            (0.5 + 0.5 * (roots * (a - root_phases[0]) + wander).cos()).powi(2)
+        } else {
+            ROOT_AVERAGE
+        };
+        let spread = reach * near * (ROOT_ROUND + (1.0 - ROOT_ROUND) * root);
+        fade * ((buttress * lobe + round) * rise + relief * ridge + spread)
     };
     let first = mesh.positions.len() as u32;
     let rings = picks.len();

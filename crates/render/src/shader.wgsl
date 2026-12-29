@@ -1843,6 +1843,11 @@ const LEAF_HUE_VARIATION: f32 = 0.18;
 // do. Only plants taller than `LEAF_GROUND_HEIGHTS` (grass and ferns have
 // variation of their own).
 const LEAF_PLANT_TONE: f32 = 0.16;
+// How much yellower a tree's sunlit clusters are, and bluer its shaded
+// ones deep in the crown, as a share of `LEAF_HUE_VARIATION` either way,
+// on top of the spray's own: sun leaves and shade leaves (a crown read one
+// even green, 2026-12-29 review). Only plants with their own foliage data.
+const LEAF_SUN_HUE: f32 = 0.6;
 const LEAF_PLANT_HUE: f32 = 0.1;
 
 // How much of the time from green to turned a cluster waits for its turn
@@ -1999,7 +2004,8 @@ fn leaf_tone(unflipped_normal: vec3<f32>, world_position: vec3<f32>, base_color:
     let spray = select(sin(dot(world_position, vec3<f32>(1.13, 0.71, 1.37))), 2.0 * mask - 1.0,
         mask >= 0.0);
     let tone = 0.65 * sin(dot(n, vec3<f32>(41.3, 67.1, 29.7))) + 0.35 * spray;
-    let hue = 0.65 * sin(dot(n, vec3<f32>(23.9, 13.7, 57.1))) + 0.35 * spray;
+    let sun_hue = select(0.0, LEAF_SUN_HUE * (2.0 * mask - 1.0), mask >= 0.0);
+    let hue = 0.65 * sin(dot(n, vec3<f32>(23.9, 13.7, 57.1))) + 0.35 * spray + sun_hue;
     // Olive one way, blue-green the other.
     let tint = vec3<f32>(1.0 + LEAF_HUE_VARIATION * hue + plant_hue, 1.0,
         1.0 - LEAF_HUE_VARIATION * hue - plant_hue);

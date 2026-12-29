@@ -46,6 +46,7 @@ leaves_broad_sprays.png 9661961d28bd0414
 leaves_broad_sprays_normal.jpg 04c2590c381e3c8d
 leaves_broad_sprays_orm.jpg 2f8444eeed6f3d9c
 leaves_broad_sprays_paint.png 03a2efa61283c982
+leaves_maple_sprays.png 0ad4cbd0179c831f
 leaves_maple_sprays.png 46c177ce92bca3dd
 leaves_maple_sprays.png 661e7bcc34702af9
 leaves_maple_sprays_normal.jpg 42c57e354fff1f36
@@ -53,6 +54,7 @@ leaves_maple_sprays_normal.jpg 5e64cab723b0f6d8
 leaves_maple_sprays_orm.jpg 706cc7155e363659
 leaves_maple_sprays_orm.jpg b4378eb232cfa420
 leaves_maple_sprays_paint.png 30344365d032b07f
+leaves_maple_sprays_paint.png 39463c6c3e9f74bb
 leaves_maple_sprays_paint.png 42c64ddaebf98d85
 leaves_shrub_shoots.png f4fdb39d2a47a03e
 leaves_shrub_shoots_normal.jpg 91f2d7a75b334ec0

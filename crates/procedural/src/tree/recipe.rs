@@ -1651,11 +1651,31 @@ impl TreeRecipe {
                 recipe.set_height(MAPLE_HEIGHT);
                 recipe.trunk.sink = sink;
                 recipe.trunk.radius = 1.6;
+                // Its foot swells over a couple of metres, not just where it
+                // meets the ground.
+                (recipe.trunk.flare, recipe.trunk.flare_height) = (0.5, 6.0);
+                // Four strong limbs (a steeper pipe rule keeps them thick)
+                // leaving the trunk a metre or so apart from about 3 m up,
+                // rather than all from one point (the review after).
                 let growth = &mut recipe.growth;
-                (growth.crown_base, growth.crown_width, growth.widest) = (0.15, 0.45, 0.5);
+                (growth.crown_base, growth.crown_width, growth.widest) = (0.14, 0.45, 0.5);
                 (growth.lobes, growth.lobe_size, growth.gaps) = (1.0, 0.25, 0.45);
-                (growth.scaffolds, growth.leader, growth.up) = (5, 0.1, 0.6);
+                (growth.scaffolds, growth.leader, growth.up) = (4, 0.2, 0.6);
+                growth.exponent = 2.8;
+                // A sugar maple's grey-brown, furrowed bark, at its own size
+                // whatever the tree's (the pine's plates read near black),
+                // the oak's picture lightened: it is under a deep crown,
+                // in shade nearly all day.
+                recipe.bark = Bark {
+                    color: [1.3, 1.2, 1.05],
+                    twist: 0.3,
+                    weathering: 0.15,
+                    ..BarkLook::named("Rough (oak)").bark()
+                };
                 (recipe.leaves.size, recipe.leaves.clusters) = (MAPLE_SHOOT, 6.0);
+                // A little darker and cooler than the passed Maple's, nearer
+                // the photograph's (each shoot is lighter at its tip).
+                recipe.leaves.color = sunlit([0.135, 0.205, 0.065]);
                 // 100,000 triangles near, but its farther copies no more
                 // than the old Maple's per crown of the same width: spaced
                 // by its crown, a forest of them is about as many
