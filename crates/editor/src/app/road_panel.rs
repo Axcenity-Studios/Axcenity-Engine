@@ -37,6 +37,7 @@ use crate::viewport::road::{RoadDrawing, RoadLimits};
 use crate::viewport::road_draw::{self, DrawMode, NearbyRoad, RoadSnaps};
 use crate::widgets::Tip;
 use axcenity_procedural::road_props::Delineators;
+use axcenity_procedural::road_props::RoadsideFence;
 use axcenity_render::glam::{Vec2, Vec3};
 
 /// Points across a kind's card and its picture's size: three cards
@@ -118,6 +119,11 @@ pub(crate) struct RoadOptions {
     pub delineators: Delineators,
     pub delineator_sides: Sides,
     pub delineator_spacing: f64,
+    /// The fence or wall out at its right of way, on which sides, and
+    /// units out past its outermost piece.
+    pub fence: RoadsideFence,
+    pub fence_sides: Sides,
+    pub fence_offset: f64,
     /// The sign gantries over it, units apart, and whether they have
     /// catwalks.
     pub gantries: Gantries,
@@ -172,6 +178,9 @@ pub(crate) struct RoadOptions {
     pub wear: f64,
     /// 0 to 1: how much of that wear is tyres' (wheel paths, skids).
     pub tire_wear: f64,
+    /// A dirt or gravel road worn into two ruts, grass thin between them
+    /// (`procedural::paths::wheel_tracks`).
+    pub wheel_tracks: bool,
 }
 
 impl Default for RoadOptions {
@@ -300,6 +309,11 @@ impl RoadOptions {
             delineator_spacing: get("DelineatorSpacing")
                 .and_then(|v| v.as_number())
                 .unwrap_or(140.0),
+            fence: RoadsideFence::of(get("RoadsideFence").as_ref()),
+            fence_sides: sides("RoadsideFenceSides"),
+            fence_offset: get("RoadsideFenceOffset")
+                .and_then(|v| v.as_number())
+                .unwrap_or(12.0),
             gantries: match item("Gantries").as_str() {
                 "SignBridge" => Gantries::SignBridge,
                 "Cantilever" => Gantries::Cantilever,
@@ -376,6 +390,7 @@ impl RoadOptions {
                 .and_then(|v| v.as_number())
                 .unwrap_or(0.5)
                 .clamp(0.0, 1.0),
+            wheel_tracks: on("WheelTracks"),
         }
     }
 
@@ -516,6 +531,15 @@ impl RoadOptions {
             ),
             ("DelineatorSpacing", Value::Number(self.delineator_spacing)),
             (
+                "RoadsideFence",
+                enum_value("TerrainPathRoadsideFence", self.fence.name()),
+            ),
+            (
+                "RoadsideFenceSides",
+                enum_value("TerrainPathSides", sides_name(self.fence_sides)),
+            ),
+            ("RoadsideFenceOffset", Value::Number(self.fence_offset)),
+            (
                 "Gantries",
                 enum_value("TerrainPathGantries", gantries_name(self.gantries)),
             ),
@@ -577,6 +601,7 @@ impl RoadOptions {
             ),
             ("Wear", Value::Number(self.wear)),
             ("TireWear", Value::Number(self.tire_wear)),
+            ("WheelTracks", Value::Bool(self.wheel_tracks)),
         ]
     }
 
@@ -1743,6 +1768,21 @@ fn look_options(ui: &mut egui::Ui, options: &mut RoadOptions, start: &RoadOption
         });
         options.layer = if dirt { "Dirt" } else { "Gravel" }.to_owned();
         ui.end_row();
+        if options.for_traffic() {
+            setting(
+                ui,
+                tr("Wheel tracks"),
+                "WheelTracks",
+                tr(
+                    "Two ruts worn where the wheels run, with a strip of grass left between \
+                     them, like a farm track. Apply wears them into the ground.",
+                ),
+                &mut options.wheel_tracks,
+                &start.wheel_tracks,
+            );
+            crate::widgets::toggle(ui, &mut options.wheel_tracks);
+            ui.end_row();
+        }
     }
 }
 
@@ -3021,6 +3061,8 @@ fn more_roadside_options(ui: &mut egui::Ui, options: &mut RoadOptions, start: &R
     if traffic {
         ui.add_space(4.0);
         delineator_options(ui, options, start);
+        ui.add_space(4.0);
+        fence_options(ui, options, start);
         if options.paved() {
             ui.add_space(4.0);
             gantry_options(ui, options, start);
@@ -3502,6 +3544,93 @@ fn milepost_options(ui: &mut egui::Ui, options: &mut RoadOptions, start: &RoadOp
                     .speed(0.1)
                     .max_decimals(1),
             );
+        });
+    }
+}
+
+fn fence_options(ui: &mut egui::Ui, options: &mut RoadOptions, start: &RoadOptions) {
+    setting(
+        ui,
+        tr("Roadside fence"),
+        "RoadsideFence",
+        tr("A fence or wall along the road out at the edge of its land, past everything else beside it. It stops short of side roads."),
+        &mut options.fence,
+        &start.fence,
+    );
+    let kinds = [
+        (
+            RoadsideFence::None,
+            tr("None"),
+            tr("No fence along the road."),
+        ),
+        (
+            RoadsideFence::WovenWire,
+            tr("Field wire"),
+            tr(
+                "Woven wire under two strands of barbed wire on green steel posts, as along a highway through farmland (WovenWire in scripts).",
+            ),
+        ),
+        (
+            RoadsideFence::ChainLink,
+            tr("Chain link"),
+            tr(
+                "Galvanized chain link on pipe posts, as along a city highway (ChainLink in scripts).",
+            ),
+        ),
+        (
+            RoadsideFence::Ranch,
+            tr("Board"),
+            tr(
+                "Three white boards on wooden posts, as along a country lane past paddocks (Ranch in scripts).",
+            ),
+        ),
+        (
+            RoadsideFence::SplitRail,
+            tr("Split rail"),
+            tr(
+                "Rough split rails through split posts, as along a park road (SplitRail in scripts).",
+            ),
+        ),
+        (
+            RoadsideFence::NoiseWall,
+            tr("Noise wall"),
+            tr(
+                "A 14 ft wall of precast concrete panels between steel posts, between a highway and the houses beside it. It steps down slopes (NoiseWall in scripts).",
+            ),
+        ),
+    ];
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing = vec2(6.0, 6.0);
+        for (kind, name, tip) in kinds {
+            let on = options.fence == kind;
+            if prop_tile(ui, on, name, tip, |painter, rect| {
+                super::road_pictures::draw_fence(painter, rect, kind)
+            })
+            .clicked()
+            {
+                options.fence = kind;
+            }
+        }
+    });
+    if options.fence != RoadsideFence::None {
+        sides_row(
+            ui,
+            tr("Fence sides"),
+            "RoadsideFenceSides",
+            &mut options.fence_sides,
+            start.fence_sides,
+            false,
+        );
+        ui.horizontal(|ui| {
+            setting(
+                ui,
+                tr("Distance out"),
+                "RoadsideFenceOffset",
+                tr("How far the fence stands out past the road's outermost piece: its sidewalk, barrier, streetlights or poles."),
+                &mut options.fence_offset,
+                &start.fence_offset,
+            );
+            length_box(ui, &mut options.fence_offset, 0.0, 200.0);
         });
     }
 }

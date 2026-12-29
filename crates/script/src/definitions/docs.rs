@@ -4740,6 +4740,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::TerrainPath,
+        "WheelTracks",
+        "Whether Apply wears a dirt or gravel road (one that lays nothing, only its Layer's paint) into two ruts where the wheels run, 1.64 m apart and about 0.5 m wide, their edges ragged: they're painted with its Layer, sunk by Dip and 0.07 m more, and the strip between them hardly at all, so it keeps the field's own ground and grass but for bare patches here and there, with grass beside the ruts too. Its shoulder isn't painted. Applying again wears it no further. Off by default.",
+    ),
+    (
+        ClassName::TerrainPath,
         "Camber",
         "Percent the road's surface falls from its crown (its middle, or each side of a median) down to each edge, so rain runs off, 0 to 8. Its edges stay where they are, so curbs, sidewalks and the ground beside it don't move. Where it comes into a bigger road it flattens over its last 10 units to meet that road's edge. A boardwalk has none. 2 by default.",
     ),
@@ -4867,6 +4872,21 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::TerrainPath,
         "MilepostStart",
         "The mile the road's line starts at, 0 to 999: the first milepost shows the next whole mile (or tenth) after it, and each mile counts on along the line. 0 by default.",
+    ),
+    (
+        ClassName::TerrainPath,
+        "RoadsideFence",
+        "The fence or wall along the road's sides out at its right of way (`TerrainPathRoadsideFence`): None (the default), WovenWire (a highway's field fence: 47 inches of woven wire under two strands of barbed wire on green steel T-posts, braced wooden posts at its ends), ChainLink (galvanized chain link on pipe posts), Ranch (three boards on wooden posts), SplitRail (rough split rails) or NoiseWall (14 ft of ribbed precast concrete panels between capped steel H-posts, stepping down slopes). It stands RoadsideFenceOffset units out past the road's outermost piece (its sidewalk, barrier, streetlights or poles), on the ground there, and stops short of each side road so its mouth stays open.",
+    ),
+    (
+        ClassName::TerrainPath,
+        "RoadsideFenceSides",
+        "Which sides of the road its RoadsideFence stands on (`TerrainPathSides`): Both (the default), Right or Left, seen from the Spline's first point toward its last.",
+    ),
+    (
+        ClassName::TerrainPath,
+        "RoadsideFenceOffset",
+        "Units from the road's outermost piece out to its RoadsideFence, 0 to 200. 12 by default (about 4 m).",
     ),
     (
         ClassName::TerrainPath,
@@ -6017,6 +6037,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::PlanOpening,
+        "DoorStyle",
+        "How a door's leaves are made when they aren't Glazed: Shaker (flat panels in a plain frame, the default), Slab (one flush slab), TwoPanel, FourPanel or SixPanel (raised panels with bevelled edges), Craftsman (panes of glass over a dentil shelf and tall flat panels), Plank (boards ledged and braced inside) or Dutch (split across over its handle, glass in its top half and a shelf on its bottom half).",
+    ),
+    (
+        ClassName::PlanOpening,
         "PanesAcross",
         "How many panes of glass a window (or a glazed door leaf) is split into across, with bars between them.",
     ),
@@ -6742,7 +6767,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::PlanFence,
         "Style",
-        "How it's built (`PlanFenceStyle`): Picket (the default: pointed 1x4 pickets 2 1/2 inches apart on two rails, posts with flat caps, posts at most 8 ft apart), Privacy (dog-eared 1x6 boards tight together on three rails, the posts behind them), Ranch (three 1x6 boards on the posts' faces), SplitRail (rough split rails 10 ft long through split posts), Metal (ornamental aluminium: square pickets with spear tops through three rails, posts at most 6 ft apart; black unless its Material is Metal), ChainLink (galvanized 2 inch woven wire diamonds on round pipe posts at most 10 ft apart, under a pipe top rail; galvanized unless its Material is Metal, when its Color is the vinyl coating's), or a garden wall: BrickWall (one brick thick in the Red brick wall finish, piers at most 10 ft apart, a tile creasing and brick on edge coping, stone caps, a stone ball on each gate pier, a boarded gate), StoneWall (18 inches of mortared Fieldstone, cope stones on edge, stone piers at its ends, turns and gates, a five-bar gate) or StuccoWall (rendered block in the Stucco finish, pilasters at most 10 ft apart, a precast cap, an ornamental metal gate). A wall is laid in its finish tinted by Color, unless Material or MaterialVariant names another.",
+        "How it's built (`PlanFenceStyle`): Picket (the default: pointed 1x4 pickets 2 1/2 inches apart on two rails, posts with flat caps, posts at most 8 ft apart), Privacy (dog-eared 1x6 boards tight together on three rails, the posts behind them), Ranch (three 1x6 boards on the posts' faces), SplitRail (rough split rails 10 ft long through split posts), Metal (ornamental aluminium: square pickets with spear tops through three rails, posts at most 6 ft apart; black unless its Material is Metal), ChainLink (galvanized 2 inch woven wire diamonds on round pipe posts at most 10 ft apart, under a pipe top rail; galvanized unless its Material is Metal, when its Color is the vinyl coating's), or a garden wall: BrickWall (one brick thick in the Red brick wall finish, piers at most 10 ft apart, a tile creasing and brick on edge coping, stone caps, a stone ball on each gate pier, a boarded gate), StoneWall (18 inches of mortared Fieldstone, cope stones on edge, stone piers at its ends, turns and gates, a five-bar gate) or StuccoWall (rendered block in the Stucco finish, pilasters at most 10 ft apart, a precast cap, an ornamental metal gate). WovenWire is a field fence, as a highway's right of way is fenced: 47 inches of galvanized woven wire under two strands of barbed wire on green studded T-posts at most 12 ft apart, braced wooden posts at its ends, and a galvanized tube farm gate. NoiseWall is a highway's sound wall: 14 ft of ribbed precast concrete panels slid between capped steel H-posts 16 ft apart, each bay level and stepping down slopes; it has no gates, so an opening is left open. A wall is laid in its finish tinted by Color, unless Material or MaterialVariant names another.",
     ),
     (
         ClassName::PlanFence,

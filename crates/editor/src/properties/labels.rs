@@ -292,6 +292,7 @@ pub const LAYOUTS: &[Layout] = &[
                 tr_key("Door"),
                 &[
                     ("Leaves", tr_key("Door leaves")),
+                    ("DoorStyle", tr_key("Door style")),
                     ("Hinge", tr_key("Hinge side")),
                     ("Operation", tr_key("Opens by")),
                     ("Flip", tr_key("Flip sides")),

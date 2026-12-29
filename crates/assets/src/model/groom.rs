@@ -34,8 +34,13 @@ pub const NO_ANCHOR: u32 = u32::MAX;
 
 /// The file's first bytes.
 const MAGIC: &[u8; 8] = b"AXGROOM\0";
-/// The version this reads.
-pub const GROOM_VERSION: u32 = 1;
+/// The newest version this reads. Version 1 stores every point's place
+/// and width as floats, and each strand's root; version 2 (2026-12-26),
+/// about half the size, each place as three 16-bit steps between the
+/// file's bounds (under 0.02 mm for the longest hair), each width as an
+/// 8-bit share of the widest, and no roots (nothing reads them: strands are
+/// bound to their hairstyle's own model, [`attach`]).
+pub const GROOM_VERSION: u32 = 2;
 /// The most strands and points a file may hold (a dense hero groom is
 /// about 100,000 strands of 30 points).
 const MOST_STRANDS: usize = 1 << 21;
@@ -161,7 +166,7 @@ impl Groom {
 pub enum GroomError {
     #[error("not a groom file")]
     NotAGroom,
-    #[error("groom file version {0} (this engine reads {GROOM_VERSION})")]
+    #[error("groom file version {0} (this engine reads 1 to {GROOM_VERSION})")]
     Version(u32),
     #[error("the groom file is cut short or holds more than it says")]
     WrongSize,
@@ -209,7 +214,7 @@ pub fn read(bytes: &[u8]) -> Result<Groom, GroomError> {
         return Err(GroomError::NotAGroom);
     }
     let version = input.u32()?;
-    if version != GROOM_VERSION {
+    if !(1..=GROOM_VERSION).contains(&version) {
         return Err(GroomError::Version(version));
     }
     let _flags = input.u32()?;
@@ -219,10 +224,17 @@ pub fn read(bytes: &[u8]) -> Result<Groom, GroomError> {
     if strands > MOST_STRANDS || points > MOST_POINTS || guides > strands {
         return Err(GroomError::TooBig);
     }
-    // Bounds (min, max): read past, they follow from the points.
-    input.take(24)?;
+    // Bounds (min, max): version 1's follow from the points; version 2's
+    // places are steps between them, its widths shares of the widest.
+    let low = [input.f32()?, input.f32()?, input.f32()?];
+    let high = [input.f32()?, input.f32()?, input.f32()?];
+    let widest = if version >= 2 { input.f32()? } else { 0.0 };
     // Everything after the header, so a short file fails before reading it.
-    let rest = 4 * (strands + 1) + 16 * points + 12 * strands + 8 * strands + 4 * guides;
+    let rest = if version >= 2 {
+        4 * (strands + 1) + 7 * points + 8 * strands + 4 * guides
+    } else {
+        4 * (strands + 1) + 16 * points + 12 * strands + 8 * strands + 4 * guides
+    };
     if bytes.len() - input.at != rest {
         return Err(GroomError::WrongSize);
     }
@@ -235,12 +247,32 @@ pub fn read(bytes: &[u8]) -> Result<Groom, GroomError> {
     if !joined {
         return Err(GroomError::Broken);
     }
-    let positions = (0..points)
-        .map(|_| Ok([input.f32()?, input.f32()?, input.f32()?]))
-        .collect::<Result<Vec<_>, GroomError>>()?;
-    let widths = (0..points)
-        .map(|_| input.f32())
-        .collect::<Result<Vec<_>, _>>()?;
+    let (positions, widths) = if version >= 2 {
+        let step = |k: usize| (high[k] - low[k]) / 65535.0;
+        let positions = (0..points)
+            .map(|_| {
+                Ok([
+                    low[0] + f32::from(input.u16()?) * step(0),
+                    low[1] + f32::from(input.u16()?) * step(1),
+                    low[2] + f32::from(input.u16()?) * step(2),
+                ])
+            })
+            .collect::<Result<Vec<_>, GroomError>>()?;
+        let widths = input
+            .take(points)?
+            .iter()
+            .map(|&share| f32::from(share) / 255.0 * widest)
+            .collect::<Vec<_>>();
+        (positions, widths)
+    } else {
+        let positions = (0..points)
+            .map(|_| Ok([input.f32()?, input.f32()?, input.f32()?]))
+            .collect::<Result<Vec<_>, GroomError>>()?;
+        let widths = (0..points)
+            .map(|_| input.f32())
+            .collect::<Result<Vec<_>, _>>()?;
+        (positions, widths)
+    };
     if !positions
         .iter()
         .flatten()
@@ -249,8 +281,10 @@ pub fn read(bytes: &[u8]) -> Result<Groom, GroomError> {
     {
         return Err(GroomError::Broken);
     }
-    // Roots: a body triangle and where in it (not used, above).
-    input.take(12 * strands)?;
+    if version == 1 {
+        // Roots: a body triangle and where in it (not used, above).
+        input.take(12 * strands)?;
+    }
     let mut clumps = Vec::with_capacity(strands);
     let mut melanin = Vec::with_capacity(strands);
     for _ in 0..strands {
