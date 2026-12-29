@@ -36,6 +36,8 @@ fn flat_ground(key: u64, half: f32, grows: impl Fn(f32, f32) -> f32) -> Arc<Gras
         height_range: [0.0, 0.0],
         samples: values,
         mown: Vec::new(),
+        edge: Vec::new(),
+        edge_split: 1,
     })
 }
 
@@ -194,6 +196,47 @@ fn grass_grows_only_where_its_ground_says() {
     assert!(grass > 0.2, "grass on its ground: {grass}");
     assert!(bare_ground < 0.02, "none on bare ground: {bare_ground}");
     assert!(hole < 0.5 * grass, "less over the hole: {hole}");
+}
+
+#[test]
+fn no_grass_grows_under_a_part_on_its_ground() {
+    let Some((device, queue)) = test_device() else {
+        eprintln!("skipped: no graphics adapter on this machine");
+        return;
+    };
+    // Seen from straight above: grass grows all over, but the right half
+    // (x > 0) is under a part (its edge, on a grid twice as fine as the
+    // samples, below 0 there).
+    let eye = Vec3::new(0.0, 30.0, 0.0);
+    let mut bare = daylight(eye, Vec3::new(0.0, 0.0, -0.001));
+    bare.camera.fov_y_degrees = 60.0;
+    let mut ground = flat_ground(1, 30.0, |_, _| 1.0);
+    {
+        let ground = Arc::make_mut(&mut ground);
+        let row = (ground.samples_x - 1) * 2 + 1;
+        ground.edge_split = 2;
+        ground.edge = (0..row * row)
+            .map(|i| -(ground.origin[0] + (i % row) as f32 * 0.5))
+            .collect();
+    }
+    let mut grassy = bare.clone();
+    grassy.grass.push(GrassField {
+        id: 1,
+        terrain: 0,
+        ground,
+        look: GrassLook {
+            clumping: 0.0,
+            ..GrassLook::default()
+        },
+    });
+    let size = (96, 96);
+    let before = draw(&device, &queue, &bare, size);
+    let after = draw(&device, &queue, &grassy, size);
+    let grass = changed(&before, &after, size.0, (4, 30), (24, 66));
+    let under = changed(&before, &after, size.0, (52, 30), (92, 66));
+    eprintln!("changed: grass {grass}, under the part {under}");
+    assert!(grass > 0.2, "grass beside it: {grass}");
+    assert!(under < 0.02, "none under it: {under}");
 }
 
 #[test]

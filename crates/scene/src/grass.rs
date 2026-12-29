@@ -21,6 +21,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use axcenity_assets::Assets;
 use axcenity_core::{ClassName, Instance, InstanceId, TerrainData, Value, World};
 use axcenity_procedural::obstacles::{Obstacle, Obstacles};
+use axcenity_render::glam::Vec2;
 use axcenity_render::{GrassField, GrassGround, GrassLook};
 use axcenity_terrain::Placement;
 use axcenity_terrain::materials::{self, MaterialRules};
@@ -422,10 +423,82 @@ impl GrassCache {
 /// terrain doesn't.
 const UNDER: f32 = 0.25;
 
-/// `ground` with nothing growing at the samples a part in `parts` covers,
-/// from just under the ground ([`UNDER`]) to `blade_height` above it, or
-/// under one of the pieces of a part in `pieces`. A part (or piece) is
-/// looked at only over the samples under its box.
+/// About how far apart (units) the spots of a ground's edge are
+/// ([`GrassGround::edge`]): each of its samples' cells is split into as
+/// many as come nearest (up to [`EDGE_MOST_SPLIT`] a side), so a corner or
+/// a part smaller than a sample's cell is drawn nearly as it is.
+const EDGE_SPOT: f32 = 0.5;
+const EDGE_MOST_SPLIT: usize = 4;
+
+/// The most spots a ground's edge has; a terrain with more samples splits
+/// its cells into fewer.
+const EDGE_MOST_SPOTS: usize = 1025 * 1025;
+
+/// How far round a part, in spots, [`without_parts`] measures the ground's
+/// distance from it: far enough that the four spots round any place near
+/// its edge are all measured.
+const EDGE_REACH: f32 = 2.0;
+
+/// How far (units) over a part's own edge distance the edge read between
+/// the spots may be under it, at the places [`without_parts`] checks: with
+/// the blades' own 0.01 (`GRASS_EDGE_FOOT`), a blade's foot is never more
+/// than a centimetre in under a part's edge.
+const EDGE_TOLERANCE: f32 = 0.02;
+
+/// How near (units) a part a spot counts as under it: pieces laid side by
+/// side are rounded a hair apart.
+const EDGE_SEAM: f32 = 0.005;
+
+/// Places a side of a spot's cell that [`without_parts`] checks.
+const EDGE_CHECKS: usize = 8;
+
+/// One part or collision piece that keeps grass off, seen from above.
+#[derive(Clone, Copy)]
+enum Keeper<'a> {
+    Part(&'a Obstacle),
+    Piece(&'a pieces::Outline),
+}
+
+impl Keeper<'_> {
+    fn bounds(self) -> (Vec2, Vec2) {
+        match self {
+            Keeper::Part(part) => (part.min, part.max),
+            Keeper::Piece(outline) => (outline.min, outline.max),
+        }
+    }
+
+    fn covers(self, at: Vec2, heights: (f32, f32), margin: f32) -> bool {
+        match self {
+            Keeper::Part(part) => part.covers(at, heights, margin),
+            Keeper::Piece(outline) => outline.covers(at, heights, margin),
+        }
+    }
+
+    /// How far `at` is from it seen from above: 0 under it.
+    fn distance(self, at: Vec2) -> f32 {
+        match self {
+            Keeper::Part(part) => part.distance_from_above(at),
+            Keeper::Piece(outline) => outline.distance(at),
+        }
+    }
+
+    /// How far `at` is from its edge seen from above, below 0 under it.
+    fn edge(self, at: Vec2) -> f32 {
+        match self {
+            Keeper::Part(part) => part.edge_from_above(at),
+            Keeper::Piece(outline) => outline.edge(at),
+        }
+    }
+}
+
+/// `ground` with the [`GrassGround::edge`] of the parts in `parts` that
+/// cover it, from just under the ground ([`UNDER`]) to `blade_height`
+/// above it, and of the pieces of the parts in `pieces`. How much grows
+/// is left as painted: under a part the ground can't be seen, and at its
+/// edge the lawn's turf runs on up to it rather than showing a strip of
+/// bare soil (where the grass stopped a sample short of a path's slab,
+/// 2026-12-29). A part (or piece) is looked at only over the spots near
+/// its box.
 fn without_parts(
     ground: &GrassGround,
     parts: &[Obstacle],
@@ -434,57 +507,188 @@ fn without_parts(
 ) -> GrassGround {
     let mut out = ground.clone();
     out.key = NEXT_KEY.fetch_add(1, Ordering::Relaxed);
+    out.edge.clear();
+    out.edge_split = 1;
     let (size_x, size_z) = (out.samples_x as usize, out.samples_z as usize);
     let [ox, oz] = out.origin;
     let [cx, cz] = out.cell;
-    if size_x == 0 || size_z == 0 || cx <= 0.0 || cz <= 0.0 {
+    if size_x < 2 || size_z < 2 || cx <= 0.0 || cz <= 0.0 || out.samples.len() < size_x * size_z {
         return out;
     }
-    // Half a cell round each part, so no tuft between samples stands at
-    // its edge.
-    let margin = cx.max(cz) / 2.0;
+    let keepers: Vec<Keeper> = parts
+        .iter()
+        .map(Keeper::Part)
+        .chain(
+            pieces
+                .iter()
+                .flat_map(|part| &part.outlines)
+                .map(Keeper::Piece),
+        )
+        .collect();
+    if keepers.is_empty() {
+        return out;
+    }
+    // The spots: each sample's cell split into `split` a side.
+    let mut split = ((cx.max(cz) / EDGE_SPOT).round() as usize).clamp(1, EDGE_MOST_SPLIT);
+    while split > 1 && ((size_x - 1) * split + 1) * ((size_z - 1) * split + 1) > EDGE_MOST_SPOTS {
+        split -= 1;
+    }
+    let (nx, nz) = ((size_x - 1) * split + 1, (size_z - 1) * split + 1);
+    let (sx, sz) = (cx / split as f32, cz / split as f32);
+    let spot = sx.max(sz);
+    // Far enough out, too, for a field's tufts (kept half a sample out).
+    let reach = (EDGE_REACH * spot).max(0.5 * cx.max(cz) + spot);
+    let place = |x: usize, z: usize| Vec2::new(ox + x as f32 * sx, oz + z as f32 * sz);
+    // The ground's height at a spot, between the samples.
+    let height = |x: usize, z: usize| {
+        let (i, fx) = (
+            (x / split).min(size_x - 2),
+            (x as f32 / split as f32) - (x / split).min(size_x - 2) as f32,
+        );
+        let (j, fz) = (
+            (z / split).min(size_z - 2),
+            (z as f32 / split as f32) - (z / split).min(size_z - 2) as f32,
+        );
+        let y = |i: usize, j: usize| out.samples[j * size_x + i][0];
+        let near = y(i, j) + (y(i + 1, j) - y(i, j)) * fx;
+        let far = y(i, j + 1) + (y(i + 1, j + 1) - y(i, j + 1)) * fx;
+        near + (far - near) * fz
+    };
+    // First how far each spot is from the parts seen from above, 0 under
+    // one (exact for any number of parts and pieces together), and which
+    // is nearest.
+    const NONE: u32 = u32::MAX;
+    let mut away = vec![reach; nx * nz];
+    let mut nearest = vec![NONE; nx * nz];
     let index = |at: f32, origin: f32, cell: f32, size: usize| {
         ((at - origin) / cell).clamp(0.0, (size - 1) as f32)
     };
-    for part in parts {
-        let x0 = index(part.min.x - margin, ox, cx, size_x).floor() as usize;
-        let x1 = index(part.max.x + margin, ox, cx, size_x).ceil() as usize;
-        let z0 = index(part.min.y - margin, oz, cz, size_z).floor() as usize;
-        let z1 = index(part.max.y + margin, oz, cz, size_z).ceil() as usize;
+    let (mut low, mut high) = ((nx, nz), (0, 0));
+    for (k, keeper) in keepers.iter().enumerate() {
+        let (min, max) = keeper.bounds();
+        let x0 = index(min.x - reach, ox, sx, nx).floor() as usize;
+        let x1 = index(max.x + reach, ox, sx, nx).ceil() as usize;
+        let z0 = index(min.y - reach, oz, sz, nz).floor() as usize;
+        let z1 = index(max.y + reach, oz, sz, nz).ceil() as usize;
         for z in z0..=z1 {
             for x in x0..=x1 {
-                let sample = &mut out.samples[z * size_x + x];
-                // A hole's sample (below 0) grows nothing already.
-                if sample[1] <= 0.0 {
+                let i = z * nx + x;
+                let at = place(x, z);
+                let y = height(x, z);
+                if !keeper.covers(at, (y - UNDER, y + blade_height), reach) {
                     continue;
                 }
-                let at = axcenity_render::glam::Vec2::new(ox + x as f32 * cx, oz + z as f32 * cz);
-                let y = sample[0];
-                if part.covers(at, (y - UNDER, y + blade_height), margin) {
-                    sample[1] = 0.0;
+                // A hair's breadth between two pieces (rounding where a
+                // wall is cut round a window) is under them both.
+                let distance = Some(keeper.distance(at))
+                    .filter(|&d| d > EDGE_SEAM)
+                    .unwrap_or(0.0);
+                if distance < away[i] {
+                    away[i] = distance;
+                    nearest[i] = k as u32;
+                    low = (low.0.min(x), low.1.min(z));
+                    high = (high.0.max(x), high.1.max(z));
                 }
             }
         }
     }
-    for outline in pieces.iter().flat_map(|part| &part.outlines) {
-        let x0 = index(outline.min.x - margin, ox, cx, size_x).floor() as usize;
-        let x1 = index(outline.max.x + margin, ox, cx, size_x).ceil() as usize;
-        let z0 = index(outline.min.y - margin, oz, cz, size_z).floor() as usize;
-        let z1 = index(outline.max.y + margin, oz, cz, size_z).ceil() as usize;
-        for z in z0..=z1 {
-            for x in x0..=x1 {
-                let sample = &mut out.samples[z * size_x + x];
-                if sample[1] <= 0.0 {
+    if low.0 > high.0 {
+        return out;
+    }
+    // Then under a part how far in from its edge: from the spots round it
+    // that aren't under one, how far it is to them less how far they are
+    // from the edge. Never less than the real depth, so read between
+    // spots a straight edge falls where it is.
+    let around_x = (reach / sx).ceil() as isize;
+    let around_z = (reach / sz).ceil() as isize;
+    let mut edge = away.clone();
+    for z in low.1..=high.1 {
+        for x in low.0..=high.0 {
+            if away[z * nx + x] > 0.0 {
+                continue;
+            }
+            let mut depth = reach;
+            for dz in -around_z..=around_z {
+                for dx in -around_x..=around_x {
+                    let (qx, qz) = (x as isize + dx, z as isize + dz);
+                    if qx < 0 || qz < 0 || qx >= nx as isize || qz >= nz as isize {
+                        continue;
+                    }
+                    let out_by = away[qz as usize * nx + qx as usize];
+                    if out_by > 0.0 {
+                        let apart = Vec2::new(dx as f32 * sx, dz as f32 * sz).length();
+                        depth = depth.min(apart - out_by);
+                    }
+                }
+            }
+            edge[z * nx + x] = -depth.max(0.0);
+        }
+    }
+    // Read between the spots, a corner (or a part smaller than a spot's
+    // cell) isn't a straight edge: there the edge can read above 0 over
+    // the part. Each cell a part reaches into is checked at places across
+    // it against the parts nearest its corners, and where it reads more
+    // than `EDGE_TOLERANCE` over how far in from their edge a place is,
+    // all four are lowered until it doesn't (the grass then stops a
+    // little short of a corner rather than growing through it).
+    let within = spot * std::f32::consts::FRAC_1_SQRT_2;
+    for _ in 0..4 {
+        let mut lowered = false;
+        for z in low.1..high.1.min(nz - 2) + 1 {
+            for x in low.0..high.0.min(nx - 2) + 1 {
+                let corners = [
+                    z * nx + x,
+                    z * nx + x + 1,
+                    (z + 1) * nx + x,
+                    (z + 1) * nx + x + 1,
+                ];
+                // No part in it, or all of it well under one (no blade
+                // grows where it reads below 0).
+                if corners.iter().all(|&i| away[i] > within)
+                    || corners.iter().all(|&i| edge[i] < -EDGE_TOLERANCE)
+                {
                     continue;
                 }
-                let at = axcenity_render::glam::Vec2::new(ox + x as f32 * cx, oz + z as f32 * cz);
-                let y = sample[0];
-                if outline.covers(at, (y - UNDER, y + blade_height), margin) {
-                    sample[1] = 0.0;
+                let mut near: Vec<u32> = corners.iter().map(|&i| nearest[i]).collect();
+                near.sort_unstable();
+                near.dedup();
+                near.retain(|&k| k != NONE);
+                let [a, b, c, d] = corners.map(|i| edge[i]);
+                let mut worst = 0.0f32;
+                for j in 0..EDGE_CHECKS {
+                    for i in 0..EDGE_CHECKS {
+                        let f = Vec2::new(
+                            (i as f32 + 0.5) / EDGE_CHECKS as f32,
+                            (j as f32 + 0.5) / EDGE_CHECKS as f32,
+                        );
+                        let read = (a + (b - a) * f.x) * (1.0 - f.y) + (c + (d - c) * f.x) * f.y;
+                        if read <= -EDGE_TOLERANCE {
+                            continue;
+                        }
+                        let at = place(x, z) + f * Vec2::new(sx, sz);
+                        let real = near
+                            .iter()
+                            .map(|&k| keepers[k as usize].edge(at))
+                            .fold(f32::INFINITY, f32::min);
+                        if real < 0.0 {
+                            worst = worst.max(read - real - EDGE_TOLERANCE);
+                        }
+                    }
+                }
+                if worst > 0.0 {
+                    for i in corners {
+                        edge[i] -= worst;
+                    }
+                    lowered = true;
                 }
             }
         }
+        if !lowered {
+            break;
+        }
     }
+    out.edge = edge;
+    out.edge_split = split as u32;
     out
 }
 
@@ -509,6 +713,8 @@ fn make_ground(data: &TerrainData, placement: &Placement, samples: Vec<[f32; 2]>
         height_range: height_range(&samples),
         samples,
         mown: data.mown().to_vec(),
+        edge: Vec::new(),
+        edge_split: 1,
     }
 }
 
@@ -591,16 +797,25 @@ mod tests {
         ] {
             world.set_property(floor, name, value).unwrap();
         }
+        // Under a part its edge is below 0 (none grows), beside it above.
         let grows_at = |ground: &GrassGround, x: f32, z: f32| {
             let i = ((x - ground.origin[0]) / ground.cell[0]).round() as usize;
             let j = ((z - ground.origin[1]) / ground.cell[1]).round() as usize;
-            ground.samples[j * ground.samples_x as usize + i][1]
+            let k = j * ground.samples_x as usize + i;
+            let split = ground.edge_split as usize;
+            let row = (ground.samples_x as usize - 1) * split + 1;
+            let spot = j * split * row + i * split;
+            let under = ground.edge.get(spot).is_some_and(|&edge| edge <= 0.0);
+            if under { 0.0 } else { ground.samples[k][1] }
         };
         let covered = fields(&world, terrain, &mut cache)[0].ground.clone();
         assert_ne!(covered.key, before.key, "sent again");
         assert_eq!(grows_at(&covered, 0.0, 0.0), 0.0, "under the floor");
         assert_eq!(grows_at(&covered, 3.0, -2.0), 0.0, "under the floor");
         assert_eq!(grows_at(&covered, 20.0, 0.0), 1.0, "beside it");
+        // What's painted is left as it is, so the ground's lawn runs on
+        // up to the floor.
+        assert!(covered.samples.iter().all(|s| s[1] == 1.0));
         let again = fields(&world, terrain, &mut cache)[0].ground.key;
         assert_eq!(again, covered.key, "kept while nothing changed");
         // Raised well above the blades, the grass grows under it again.
