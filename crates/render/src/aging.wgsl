@@ -118,17 +118,19 @@ fn along_grain(p: vec3<f32>, grain: vec3<f32>, times: f32) -> vec3<f32> {
 }
 
 // Painted wood's flakes (`peeled_wood`): cells this many units along the
-// grain and across it (about 105 by 35 mm), then chips a third of that.
-const FLAKE_CELL: vec2<f32> = vec2<f32>(0.3, 0.1);
-const CHIP_CELL: vec2<f32> = vec2<f32>(0.1, 0.035);
+// grain and across it (about 52 by 17 mm), then chips about 10 by 4 mm.
+const FLAKE_CELL: vec2<f32> = vec2<f32>(0.15, 0.05);
+const CHIP_CELL: vec2<f32> = vec2<f32>(0.03, 0.012);
 // How wide the paint's lifted edge is, and the dark line in the step
 // beside it on the bare wood (units: about 2.5 and 2 mm).
 const PAINT_LIP: f32 = 0.007;
 const PAINT_STEP: f32 = 0.006;
-// Silver-grey weathered wood, the brown left in it, and its cracks.
-const WOOD_SILVER: vec3<f32> = vec3<f32>(0.3, 0.29, 0.27);
-const WOOD_BROWN: vec3<f32> = vec3<f32>(0.24, 0.18, 0.12);
-const WOOD_CRACK: vec3<f32> = vec3<f32>(0.05, 0.045, 0.04);
+// Weathered grey wood, the brown left in it, its cracks and its knots
+// (linear: dark, as old fence boards are).
+const WOOD_SILVER: vec3<f32> = vec3<f32>(0.09, 0.086, 0.078);
+const WOOD_BROWN: vec3<f32> = vec3<f32>(0.085, 0.062, 0.043);
+const WOOD_CRACK: vec3<f32> = vec3<f32>(0.025, 0.022, 0.02);
+const WOOD_KNOT: vec3<f32> = vec3<f32>(0.05, 0.035, 0.025);
 
 // The nearest of the jittered cells round `at` (cell units) that `peeled`
 // says are bare where a cell's own number is under `bare`, as
@@ -195,12 +197,15 @@ fn pixel_units(world_position: vec3<f32>) -> f32 {
 }
 
 // Paint peeling off wood whose grain runs `grain` (`grain_of`) in a piece
-// whose middle is `piece`: it cracks along and across the grain into
-// small angular flakes, each board losing its own share (more near its
-// ends and round its nails), with islands of paint left in the bare and
-// chips out of the rest; the paint's edge stands a little proud, lit
-// through the normal, with a thin dark step on the wood beside it; the
-// wood under is silver grey to brown with fine grain lines and cracks.
+// whose middle is `piece`: it goes in long narrow streaks along the grain,
+// led by the wood's own cracks and knots, more near the
+// board's ends and round its nails, each board losing its own share. It
+// breaks into small cells with straight edges and sharp corners (no
+// warping), with many small chips round the edges; the paint's edge
+// stands a little proud, lit through the normal, with a thin dark step on
+// the wood beside it. The paint left is faded, dirty and finely cracked
+// along the grain; the wood under is dark grey to brown with fine uneven
+// grain, fibres, a few long straight cracks and now and then a knot.
 // The finest detail fades into its average over a pixel far away.
 fn peeled_wood(
     out_in: Aged,
@@ -226,44 +231,75 @@ fn peeled_wood(
     let u = dot(d, g);
     let v = dot(d, side);
     let px = pixel_units(world_position);
-    // Each board its own share, more at its ends and round its nails.
     let board = cell_hash(round(piece * 23.0) + 0.5);
     let half = grain.w;
-    var amount = likely + (board.x - 0.5) * 1.1;
+
+    // The wood first: the paint follows it.
+    // A knot now and then (on about two boards in five).
+    let knot_at = vec2<f32>((board.y - 0.5) * 1.4 * max(half, 0.1), (board.w - 0.5) * 0.06);
+    let knot_d = length((vec2<f32>(u, v) - knot_at) / vec2<f32>(0.04, 0.026));
+    let knot_on = select(0.0, 1.0, board.z > 0.6);
+    // Dark, with rings of its own and a darker rim, its edge a little uneven.
+    let knot_edge = knot_d * (1.0 + 0.15 * (cloud_noise3(vec3<f32>(u * 60.0, v * 90.0, 3.0)) - 0.5));
+    let knot = knot_on * (1.0 - smoothstep(0.85, 1.0, knot_edge))
+        * (0.55 + 0.25 * smoothstep(0.5, 0.95, knot_edge)
+        + 0.2 * pow(abs(sin(knot_edge * 14.0)), 6.0));
+    let round_knot = select(0.0, exp(-0.35 * knot_d * knot_d), board.z > 0.6);
+    // Rings unevenly apart and finer, bending round a knot.
+    let ring = v * 150.0 + 3.0 * cloud_noise3(vec3<f32>(u * 0.2, v * 1.5, 4.0))
+        + 1.2 * cloud_noise3(vec3<f32>(u * 1.5, v * 20.0, 9.0)) + 6.0 * round_knot;
+    let ring_fade = 1.0 - smoothstep(0.0015, 0.005, px);
+    let ring_dark = 0.2 + 0.8 * cell_hash(vec3<f32>(floor(ring), board.x * 31.0, 2.0)).x;
+    let ring_line = pow(1.0 - abs(fract(ring) * 2.0 - 1.0), 10.0) * ring_dark;
+    let lines = mix(0.05, ring_line, ring_fade);
+    let fibre_fade = 1.0 - smoothstep(0.0012, 0.004, px);
+    let fibres = mix(0.5, cloud_noise3(vec3<f32>(u * 4.0, v * 300.0, 6.0)), fibre_fade);
+    // A few long straight cracks.
+    let crack_row = floor(v / 0.04);
+    let crack_hash = cell_hash(vec3<f32>(crack_row, board.y * 50.0, 5.0));
+    let crack_v = (crack_row + 0.2 + 0.6 * crack_hash.x) * 0.04;
+    let crack_on = step(0.62, crack_hash.y)
+        * smoothstep(0.42, 0.55, cloud_noise3(vec3<f32>(u * 0.6, crack_row, 11.0)));
+    let crack_width = max(0.002, px);
+    let crack_off = abs(v - crack_v);
+    let crack = crack_on * (1.0 - smoothstep(0.0, crack_width, crack_off))
+        * min(0.002 / crack_width, 1.0);
+    // Near a crack (a centimetre or so), the paint goes first.
+    let by_crack = crack_on * (1.0 - smoothstep(0.004, 0.03, crack_off));
+
+    // Where it peels: each board its own share, more at its ends, round its
+    // nails and knots and along its cracks.
+    var amount = likely + (board.x - 0.5) * 1.1 + 0.5 * by_crack
+        + 0.4 * knot_on * (1.0 - smoothstep(0.9, 1.8, knot_d));
     if half > 0.05 {
         let to_end = max(half - abs(u), 0.0);
-        amount += 0.45 * (1.0 - smoothstep(0.0, 0.4, to_end));
+        amount += 0.35 * (1.0 - smoothstep(0.0, 0.4, to_end));
         let nail = half - min(0.35, 0.3 * half);
         let from_nail = length(vec2<f32>(abs(u) - nail, v));
         amount += 0.5 * (1.0 - smoothstep(0.03, 0.16, from_nail));
     }
-    // The broad strips: two octaves, the finer fading out far away.
-    let q = vec3<f32>(u * 0.33, v * 3.0, dot(d, cross(g, side)) * 3.0) + p * 0.05;
-    let fine_fade = 1.0 - smoothstep(0.02, 0.06, px);
-    let strips = 0.65 * cloud_noise3(q + 7.0 + board.y * 9.0)
-        + 0.35 * mix(0.5, cloud_noise3(q * 2.7 + 13.0), fine_fade);
+    // Long narrow streaks along the grain, about 10 times as long as wide
+    // (about 15 cm by 2), ragged at their ends; the finer octave fades far.
+    let fine_fade = 1.0 - smoothstep(0.01, 0.04, px);
+    // (Nothing finer than a flake moves it: that would stripe the paint.)
+    let streaks = 0.7 * cloud_noise3(vec3<f32>(u * 1.1, v * 12.0, 7.0 + board.y * 9.0))
+        + 0.3 * mix(0.5, cloud_noise3(vec3<f32>(u * 3.5, v * 30.0, 13.0)), fine_fade);
     let line = 1.0 - min(share * 0.75, 1.0);
-    let level = clamp(amount, 0.0, 1.6) * (0.3 + 0.7 * aging_spread(strips)) - line;
+    let level = clamp(amount, 0.0, 1.6) * (0.3 + 0.7 * aging_spread(streaks)) - line;
     // The share of the flakes here that are bare.
-    let bare = smoothstep(-0.22, 0.22, level);
-    // Their edges jagged at 5 to 30 mm, stretched along the grain.
-    let jag_fade = 1.0 - smoothstep(0.006, 0.02, px);
-    let jag = vec2<f32>(cloud_noise3(vec3<f32>(u * 12.0, v * 34.0, 1.0)) - 0.5,
-        cloud_noise3(vec3<f32>(u * 14.0, v * 40.0, 7.0)) - 0.5) * 0.55 * jag_fade
-        + vec2<f32>(cloud_noise3(vec3<f32>(u * 40.0, v * 110.0, 3.0)) - 0.5, 0.0) * 0.25
-        * (1.0 - smoothstep(0.003, 0.008, px));
+    let bare = smoothstep(-0.18, 0.18, level);
     let uv = vec2<f32>(u, v);
-    let flake = flake_cells(uv / FLAKE_CELL + jag, FLAKE_CELL, bare, board.w * 97.0);
-    // Chips out of the paint and islands of it in the bare, near the edge
-    // between them: small cells there that flip it.
-    let near_edge = 1.0 - smoothstep(0.0, 0.12, abs(flake.edge));
-    let chip_fade = 1.0 - smoothstep(0.004, 0.012, px);
+    let flake = flake_cells(uv / FLAKE_CELL, FLAKE_CELL, bare, board.w * 97.0);
+    // Many small chips round the edges of the losses: tiny cells there that
+    // flip it, sharp near and their average share far.
+    let near_edge = 1.0 - smoothstep(0.0, 0.06, abs(flake.edge));
+    let chip_fade = 1.0 - smoothstep(0.002, 0.006, px);
     var edge = flake.edge;
     var toward = flake.toward;
-    let flip = 0.3 * near_edge * chip_fade;
-    if flip > 0.0 {
-        let chips = flake_cells(uv / CHIP_CELL + 1.7 * jag, CHIP_CELL, flip,
-            31.0 + board.w * 97.0);
+    let flip = 0.45 * near_edge;
+    var chip_soft = 0.0;
+    if flip > 0.0 && chip_fade > 0.0 {
+        let chips = flake_cells(uv / CHIP_CELL, CHIP_CELL, flip, 31.0 + board.w * 97.0);
         if chips.edge < 0.0 {
             // In a chip: the other kind, as far in as it is.
             edge = -sign(flake.edge) * min(-chips.edge, abs(flake.edge));
@@ -272,11 +308,17 @@ fn peeled_wood(
             edge = sign(flake.edge) * chips.edge;
             toward = select(-chips.toward, chips.toward, edge > 0.0);
         }
+        edge = mix(flake.edge, edge, chip_fade);
+    } else {
+        chip_soft = flip;
     }
-    // Sharp near, the flakes' average share far away.
+    // Sharp near, the flakes' average share far away (and the chips' share
+    // where they're too small to draw).
     let cell_fade = smoothstep(0.03, 0.09, px);
     let sharp = 1.0 - smoothstep(-px, px, edge);
-    let peeled = mix(sharp, bare, cell_fade) * keep;
+    let sharp_bare = select(sharp + chip_soft * 0.5 * (1.0 - sharp),
+        sharp - chip_soft * 0.5 * sharp, edge < 0.0);
+    let peeled = mix(sharp_bare, bare, cell_fade) * keep;
     // The lifted edge of the paint: the normal tips down toward the bare
     // wood across a couple of millimetres, so the light catches one side
     // and leaves the other dark.
@@ -284,42 +326,38 @@ fn peeled_wood(
     let lip = (1.0 - smoothstep(0.0, PAINT_LIP, edge)) * step(0.0, edge) * lip_fade
         * (1.0 - cell_fade) * keep;
     let down = toward.x * g + toward.y * side;
-    // The wood: fine grain lines, broad bands, cracks, silver to brown.
-    let bands = cloud_noise3(vec3<f32>(u * 0.6, v * 9.0, 2.0 + board.z * 5.0));
-    // Rings unevenly apart, wandering along the board.
-    let ring = v * 70.0 + 14.0 * cloud_noise3(vec3<f32>(u * 0.5, v * 3.0, 4.0))
-        + 3.0 * cloud_noise3(vec3<f32>(u * 4.0, v * 25.0, 9.0));
-    let ring_fade = 1.0 - smoothstep(0.002, 0.006, px);
-    // A thin dark line once a ring, not a wave, some darker than others.
-    let ring_dark = 0.35 + 0.65 * cell_hash(vec3<f32>(floor(ring), board.x * 31.0, 2.0)).x;
-    let ring_line = pow(1.0 - abs(fract(ring) * 2.0 - 1.0), 14.0) * ring_dark;
-    let lines = mix(0.045, ring_line, ring_fade);
-    // Torn fibres along the grain, finer still.
-    let fibre_fade = 1.0 - smoothstep(0.0012, 0.004, px);
-    let fibres = mix(0.5, cloud_noise3(vec3<f32>(u * 4.0, v * 260.0, 6.0)), fibre_fade);
-    let crack_row = floor(v / 0.05);
-    let crack_hash = cell_hash(vec3<f32>(crack_row, board.y * 50.0, 5.0));
-    let crack_v = (crack_row + 0.2 + 0.6 * crack_hash.x) * 0.05;
-    let crack_on = step(0.72, crack_hash.y)
-        * smoothstep(0.45, 0.6, cloud_noise3(vec3<f32>(u * 1.5, crack_row, 11.0)));
-    let crack_width = max(0.0025, px);
-    let crack = crack_on * (1.0 - smoothstep(0.0, crack_width, abs(v - crack_v)))
-        * min(0.0025 / crack_width, 1.0);
+
+    // The wood's colour: dark grey to brown, fibres, lines, cracks, knot.
+    let bands = cloud_noise3(vec3<f32>(u * 0.5, v * 8.0, 2.0 + board.z * 5.0));
     let brown = smoothstep(0.3, 0.8, 0.6 * cloud_noise3(vec3<f32>(u * 1.1, v * 5.0,
         board.x * 7.0)) + 0.4 * board.z);
-    var wood = mix(WOOD_SILVER, WOOD_BROWN, 0.55 * brown) * (0.78 + 0.4 * bands)
-        * (0.88 + 0.24 * fibres);
-    wood = wood * (1.0 - 0.6 * lines);
-    wood = mix(wood, WOOD_CRACK, 0.85 * crack);
+    var wood = mix(WOOD_SILVER, WOOD_BROWN, 0.35 * brown) * (0.8 + 0.4 * bands)
+        * (0.8 + 0.4 * fibres);
+    wood = wood * (1.0 - 0.45 * lines);
+    wood = mix(wood, WOOD_KNOT, knot);
+    wood = mix(wood, WOOD_CRACK, 0.9 * crack);
     // The step at the paint's edge is shadowed and dirty.
     let in_step = (1.0 - smoothstep(0.0, PAINT_STEP, -edge)) * step(edge, 0.0) * lip_fade
         * (1.0 - cell_fade);
     wood = wood * (1.0 - 0.55 * in_step);
-    // What's left is chalky, a little, where it's about to go.
-    let chalk = share * clamp(likely, 0.0, 1.0) * 0.4 * (1.0 - peeled) * keep;
+
+    // The paint left: faded and chalky where it's about to go, dirty in
+    // streaks along the grain, and finely cracked along its grain lines.
+    let chalk = share * clamp(likely, 0.0, 1.0) * 0.45 * (1.0 - peeled) * keep;
     let grey = vec3<f32>(aging_luminance(out.base_color));
     out.base_color = mix(out.base_color, min(mix(grey, out.base_color, 0.6) * 1.05 + 0.02,
         vec3<f32>(1.0)), 0.5 * chalk);
+    let dirt = cloud_noise3(vec3<f32>(u * 2.0, v * 25.0, 17.0 + board.x * 3.0));
+    out.base_color = out.base_color * (0.8 + 0.2 * dirt) * mix(vec3<f32>(1.0),
+        vec3<f32>(0.92, 0.88, 0.8), share * 0.6);
+    // (On one grain line in five or so, a fraction of a millimetre wide but
+    // never less than a pixel, fainter as the pixel grows past it.)
+    let hair_fade = 1.0 - smoothstep(0.0015, 0.005, px);
+    let to_line = (0.5 - abs(fract(ring) - 0.5)) / 150.0;
+    let hair_width = max(px, 0.0004);
+    let hairline = (1.0 - smoothstep(0.0, hair_width, to_line)) * min(0.0004 / hair_width, 1.0)
+        * step(0.84, ring_dark) * hair_fade * smoothstep(-0.4, 0.0, level);
+    out.base_color = out.base_color * (1.0 - 0.4 * hairline);
     out.roughness = mix(out.roughness, max(out.roughness, 0.7), chalk);
     out.base_color = mix(out.base_color, wood, peeled);
     out.roughness = mix(out.roughness, 0.9, peeled);
