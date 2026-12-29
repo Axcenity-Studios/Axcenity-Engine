@@ -294,6 +294,8 @@ pub(super) enum Command {
     Snap(SnapSwitch),
     CollisionGroups,
     Insert(Insertable),
+    /// Quick Building's house (an index into `quick_houses::HOUSES`).
+    QuickHouse(usize),
     BakeProbes,
     /// Fill with Probes (roadmap R18.4).
     FillProbes,
@@ -2453,6 +2455,22 @@ impl EditorApp {
                 when(editing, tr_key("Open a project, and press Stop to edit.")),
             );
         }
+        for (index, house) in super::quick_houses::HOUSES.iter().enumerate() {
+            add(
+                Command::QuickHouse(index),
+                house.name,
+                &ribbon("Architecture"),
+                &[
+                    house.name,
+                    "Quick Building",
+                    "House",
+                    "Architecture",
+                    "Building",
+                ],
+                None,
+                when(editing, tr_key("Open a project, and press Stop to edit.")),
+            );
+        }
         add(
             Command::AddPlanRoof,
             "Roof",
@@ -2852,6 +2870,7 @@ impl EditorApp {
             Command::Scatter => self.open_scatter(),
             Command::PlanTool(tool) if !playing => self.pick_plan_tool(tool),
             Command::AddPlanRoof if !playing => self.search_roof(ctx),
+            Command::QuickHouse(index) if !playing => self.insert_quick_house(index),
             Command::PlaceLamp(lamp) if !playing => self.place_lamp(lamp),
             Command::TerrainTool(tool) if !playing => self.pick_terrain_tool(tool),
             Command::PluginButton { plugin, button } if !playing => {
@@ -2905,6 +2924,7 @@ impl EditorApp {
             | Command::TerrainTool(_)
             | Command::PlanTool(_)
             | Command::AddPlanRoof
+            | Command::QuickHouse(_)
             | Command::PlaceLamp(_)
             | Command::PluginButton { .. }
             | Command::PluginAction { .. } => {

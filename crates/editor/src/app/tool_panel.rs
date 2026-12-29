@@ -358,12 +358,16 @@ impl EditorApp {
     /// selected, whose rows then sit folded to a header line under it
     /// ([`terrain_properties_line`](Self::terrain_properties_line)).
     pub(super) fn terrain_properties_foldable(&self, ctx: &egui::Context) -> bool {
+        // Nothing selected too: the scene's own settings, which in a new
+        // project hid the empty studio's Create terrain below them (the
+        // 2026-12-29 beginner's pass).
         self.tool_options_now(ctx) == Some(Pane::Terrain)
             && self.selection.len() <= 1
-            && self
-                .selected
-                .and_then(|id| self.world.get(id))
-                .is_some_and(|instance| instance.class() == axcenity_core::ClassName::Terrain)
+            && self.selected.is_none_or(|id| {
+                self.world
+                    .get(id)
+                    .is_some_and(|instance| instance.class() == axcenity_core::ClassName::Terrain)
+            })
     }
 
     /// Whether the selected Terrain's own rows are folded under the
@@ -387,8 +391,7 @@ impl EditorApp {
         let name = self
             .selected
             .and_then(|id| self.world.get(id))
-            .map(|instance| instance.name().to_owned())
-            .unwrap_or_default();
+            .map(|instance| instance.name().to_owned());
         let palette = theme::palette(ui.ctx());
         let chevron = if open {
             icons::CARET_DOWN
@@ -400,7 +403,13 @@ impl EditorApp {
                 egui::Button::new(
                     egui::RichText::new(format!(
                         "{chevron}  {}",
-                        axcenity_locale::tr_args("{name}'s own properties", &[("name", &name)])
+                        match &name {
+                            Some(name) => axcenity_locale::tr_args(
+                                "{name}'s own properties",
+                                &[("name", name)]
+                            ),
+                            None => axcenity_locale::tr("The scene's settings").to_owned(),
+                        }
                     ))
                     .color(palette.text_secondary),
                 )

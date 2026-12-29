@@ -24,6 +24,7 @@
 //! [`Generators::update`] each frame: the editor while editing, and the
 //! script runtime's step in the game, the server and editor Play.
 
+pub mod air;
 pub mod bare_paths;
 #[cfg(test)]
 mod bare_paths_tests;

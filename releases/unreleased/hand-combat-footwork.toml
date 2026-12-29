@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "gameplay"
+title = "Boxers step in and out"
+details = "A bare-handed fighter that steps in to punch now steps back out afterwards, keeps facing its opponent as it circles nearby, and gives ground with a step when a blow lands. The fighting stance is taller and narrower, with the weight moving from foot to foot, head slips and feints. The Hand Combat sample's partner circles just out of reach and steps in to punch."
+features = ["gameplay.framework"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

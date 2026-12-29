@@ -416,7 +416,8 @@ impl EditorApp {
         ui.horizontal(|ui| {
             let (select, tools) = step.tools().split_at(1);
             let mut tool_card = |ui: &mut egui::Ui, tool: PlanTool| {
-                if super::plan_tool_icons::tool_button(ui, input.tool == tool, tool)
+                let name = super::wall_fixtures::tool_name(tool, input.fixture_kind);
+                if super::plan_tool_icons::tool_button(ui, input.tool == tool, tool, name)
                     .tip(tool.hint())
                     .clicked()
                 {

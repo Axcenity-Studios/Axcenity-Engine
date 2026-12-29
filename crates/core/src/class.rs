@@ -1674,6 +1674,9 @@ impl ClassName {
                 // hands on walls and rails, and a face that answers the
                 // body. New projects start with it on.
                 ("CharacterReactions", Value::Bool(false)),
+                // On, each player's character fights hand to hand: it gets
+                // a Fighter (falling when knocked out) if it has none.
+                ("CharacterFighting", Value::Bool(false)),
             ],
             ClassName::Player => vec![
                 // The character Model it plays as, or none.
@@ -6129,8 +6132,17 @@ impl ClassName {
                 // charge) or "Sword" (three slashes and a heavy combo, with
                 // a Tool in the right hand).
                 ("Moveset", enum_item("FighterMoveset", "Unarmed")),
-                // On, the player whose character it's in fights with
-                // Primary (held for a heavy attack) and Block.
+                // Who fights with it: "Player", the player whose
+                // character it's in (Primary, held for a heavy attack, and
+                // Block); "Computer", the game itself, as an enemy that
+                // circles, steps in to punch and guards (on the server
+                // only); or "Nothing", only scripts.
+                ("ControlledBy", enum_item("FighterControl", "Player")),
+                // How well the computer fights, from 0 (easy: slow, rarely
+                // guards or combos) to 1 (hard). Only with "Computer".
+                ("Skill", Value::Number(0.5)),
+                // The older switch: off, a "Player" Fighter is left to
+                // scripts as "Nothing" is (games made before ControlledBy).
                 ("PlayerControlled", Value::Bool(true)),
                 // Times every blow's damage.
                 ("DamageScale", Value::Number(1.0)),
@@ -6139,6 +6151,12 @@ impl ClassName {
                 ("AutoTarget", Value::Bool(true)),
                 // Units it looks for an opponent within (12 is about 4 m).
                 ("TargetRange", Value::Number(12.0)),
+                // On, its character falls as a ragdoll when its Health runs
+                // out, as an Avatar's RagdollOnDeath makes it (with or
+                // without an Avatar). Off for a Fighter a script makes, so a game
+                // that handles its own knockouts plays as before; on for
+                // one Insert > Fighter or PlayerSetup makes.
+                ("FallWhenKnockedOut", Value::Bool(false)),
                 // Read-only in scripts: "Ready", "Attacking", "Blocking" or
                 // "Stunned".
                 ("State", Value::String("Ready".to_owned())),

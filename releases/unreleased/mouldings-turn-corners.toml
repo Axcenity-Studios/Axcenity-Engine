@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "editor"
+title = "Room trims turn every corner, and brick heads sit in the wall's own mortar"
+details = "Baseboards and crown mouldings no longer end square at an open passage: they turn into its sides and run through the wall. A short wall standing into a room gets trim and paint all round it, a half wall keeps its baseboard but no crown, and a moulding that has to stop returns neatly into the wall. Soldier-brick heads and brick sills on brick walls lost the pale outline that made them look drawn on: their joints are the wall's own mortar."
+features = ["editor.floor-plans"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

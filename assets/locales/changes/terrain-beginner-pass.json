@@ -1,0 +1,79 @@
+{
+  "de": {
+    "A terrain is ground you can sculpt, paint and generate: hills, mountains, islands. Its size is under the button.": "Ein Terrain ist Boden, den du formen, bemalen und erzeugen kannst: Hügel, Berge, Inseln. Seine Größe steht unter der Schaltfläche.",
+    "Fill it": "Fluten",
+    "That's most of the terrain. For a lake in one place, use Paint a pond or lake instead.": "Das ist fast das ganze Terrain. Für einen See an einer Stelle nutze stattdessen „Teich oder See malen“.",
+    "The scene's settings": "Einstellungen der Szene",
+    "This puts {share} of the terrain under water, up to Y {level}. The Scene View shows it now.": "Damit steht {share} des Terrains unter Wasser, bis Y {level}. Die Szenenansicht zeigt es jetzt."
+  },
+  "es": {
+    "A terrain is ground you can sculpt, paint and generate: hills, mountains, islands. Its size is under the button.": "Un terreno es suelo que puedes esculpir, pintar y generar: colinas, montañas, islas. Su tamaño está debajo del botón.",
+    "Fill it": "Llenar",
+    "That's most of the terrain. For a lake in one place, use Paint a pond or lake instead.": "Eso es casi todo el terreno. Para un lago en un solo lugar, usa «Pintar un estanque o lago».",
+    "The scene's settings": "Ajustes de la escena",
+    "This puts {share} of the terrain under water, up to Y {level}. The Scene View shows it now.": "Esto deja {share} del terreno bajo el agua, hasta Y {level}. La vista de escena lo muestra ahora."
+  },
+  "fr": {
+    "A terrain is ground you can sculpt, paint and generate: hills, mountains, islands. Its size is under the button.": "Un terrain est un sol que tu peux sculpter, peindre et générer : collines, montagnes, îles. Sa taille est sous le bouton.",
+    "Fill it": "Remplir",
+    "That's most of the terrain. For a lake in one place, use Paint a pond or lake instead.": "C'est presque tout le terrain. Pour un lac à un seul endroit, utilise plutôt « Peindre un étang ou un lac ».",
+    "The scene's settings": "Réglages de la scène",
+    "This puts {share} of the terrain under water, up to Y {level}. The Scene View shows it now.": "Cela met {share} du terrain sous l'eau, jusqu'à Y {level}. La vue de la scène le montre maintenant."
+  },
+  "it": {
+    "A terrain is ground you can sculpt, paint and generate: hills, mountains, islands. Its size is under the button.": "Un terreno è suolo che puoi scolpire, dipingere e generare: colline, montagne, isole. La sua dimensione è sotto il pulsante.",
+    "Fill it": "Riempi",
+    "That's most of the terrain. For a lake in one place, use Paint a pond or lake instead.": "È quasi tutto il terreno. Per un lago in un solo punto, usa invece «Dipingi uno stagno o un lago».",
+    "The scene's settings": "Impostazioni della scena",
+    "This puts {share} of the terrain under water, up to Y {level}. The Scene View shows it now.": "Così {share} del terreno va sott'acqua, fino a Y {level}. La vista della scena lo mostra ora."
+  },
+  "ja": {
+    "A terrain is ground you can sculpt, paint and generate: hills, mountains, islands. Its size is under the button.": "地形は、彫ったり塗ったり生成したりできる地面です: 丘、山、島。サイズはボタンの下にあります。",
+    "Fill it": "満たす",
+    "That's most of the terrain. For a lake in one place, use Paint a pond or lake instead.": "地形のほとんどです。一か所の湖なら、代わりに「池や湖を塗る」を使ってください。",
+    "The scene's settings": "シーンの設定",
+    "This puts {share} of the terrain under water, up to Y {level}. The Scene View shows it now.": "地形の {share} が Y {level} まで水に沈みます。シーンビューに今表示されています。"
+  },
+  "ko": {
+    "A terrain is ground you can sculpt, paint and generate: hills, mountains, islands. Its size is under the button.": "지형은 조각하고 칠하고 생성할 수 있는 땅입니다: 언덕, 산, 섬. 크기는 버튼 아래에 있습니다.",
+    "Fill it": "채우기",
+    "That's most of the terrain. For a lake in one place, use Paint a pond or lake instead.": "지형 대부분입니다. 한 곳의 호수라면 대신 '연못이나 호수 칠하기'를 쓰세요.",
+    "The scene's settings": "장면 설정",
+    "This puts {share} of the terrain under water, up to Y {level}. The Scene View shows it now.": "지형의 {share}이(가) Y {level}까지 물에 잠깁니다. 장면 보기에 지금 보입니다."
+  },
+  "pl": {
+    "A terrain is ground you can sculpt, paint and generate: hills, mountains, islands. Its size is under the button.": "Teren to podłoże, które możesz rzeźbić, malować i generować: wzgórza, góry, wyspy. Jego rozmiar jest pod przyciskiem.",
+    "Fill it": "Zalej",
+    "That's most of the terrain. For a lake in one place, use Paint a pond or lake instead.": "To prawie cały teren. Na jezioro w jednym miejscu użyj zamiast tego „Maluj staw lub jezioro”.",
+    "The scene's settings": "Ustawienia sceny",
+    "This puts {share} of the terrain under water, up to Y {level}. The Scene View shows it now.": "To zalewa {share} terenu, do Y {level}. Widok sceny pokazuje to teraz."
+  },
+  "pt-BR": {
+    "A terrain is ground you can sculpt, paint and generate: hills, mountains, islands. Its size is under the button.": "Um terreno é um chão que você pode esculpir, pintar e gerar: colinas, montanhas, ilhas. O tamanho fica abaixo do botão.",
+    "Fill it": "Encher",
+    "That's most of the terrain. For a lake in one place, use Paint a pond or lake instead.": "Isso é quase todo o terreno. Para um lago em um só lugar, use \"Pintar um lago ou lagoa\".",
+    "The scene's settings": "Configurações da cena",
+    "This puts {share} of the terrain under water, up to Y {level}. The Scene View shows it now.": "Isso deixa {share} do terreno debaixo d'água, até Y {level}. A vista da cena mostra agora."
+  },
+  "ru": {
+    "A terrain is ground you can sculpt, paint and generate: hills, mountains, islands. Its size is under the button.": "Ландшафт — это земля, которую можно лепить, раскрашивать и генерировать: холмы, горы, острова. Его размер — под кнопкой.",
+    "Fill it": "Затопить",
+    "That's most of the terrain. For a lake in one place, use Paint a pond or lake instead.": "Это почти весь ландшафт. Для озера в одном месте используйте «Нарисовать пруд или озеро».",
+    "The scene's settings": "Настройки сцены",
+    "This puts {share} of the terrain under water, up to Y {level}. The Scene View shows it now.": "Под водой окажется {share} ландшафта, до Y {level}. Вид сцены показывает это сейчас."
+  },
+  "tr": {
+    "A terrain is ground you can sculpt, paint and generate: hills, mountains, islands. Its size is under the button.": "Arazi, şekillendirebileceğin, boyayabileceğin ve oluşturabileceğin bir zemindir: tepeler, dağlar, adalar. Boyutu düğmenin altında.",
+    "Fill it": "Doldur",
+    "That's most of the terrain. For a lake in one place, use Paint a pond or lake instead.": "Bu arazinin çoğu. Tek bir yerde göl için bunun yerine \"Gölet ya da göl boya\"yı kullan.",
+    "The scene's settings": "Sahnenin ayarları",
+    "This puts {share} of the terrain under water, up to Y {level}. The Scene View shows it now.": "Bu, arazinin {share} kadarını Y {level} seviyesine kadar su altında bırakır. Sahne görünümü şimdi gösteriyor."
+  },
+  "zh-Hans": {
+    "A terrain is ground you can sculpt, paint and generate: hills, mountains, islands. Its size is under the button.": "地形是可以雕刻、绘制和生成的地面：丘陵、山脉、岛屿。它的大小在按钮下方。",
+    "Fill it": "填充",
+    "That's most of the terrain. For a lake in one place, use Paint a pond or lake instead.": "这几乎是整个地形。若只要一处湖泊，请改用“绘制池塘或湖泊”。",
+    "The scene's settings": "场景设置",
+    "This puts {share} of the terrain under water, up to Y {level}. The Scene View shows it now.": "这会让地形的 {share} 没入水下，直到 Y {level}。场景视图现在显示了它。"
+  }
+}

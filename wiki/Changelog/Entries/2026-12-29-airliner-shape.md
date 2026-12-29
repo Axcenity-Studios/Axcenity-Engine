@@ -1,0 +1,4 @@
+---
+date: 2026-12-29
+---
+- **An airliner's shape and outside detail, for transit stage A3** (`crates/procedural/src/air.rs`, `air/airliner.rs`, `airliner_engines.rs`, `airliner_gear.rs`, `airliner_skin.rs`). The model is the common single-aisle twinjet at its real size (38 m long, 35.8 m span, 11.8 m tall), drawn from front-on and three-quarter photos of the type, with no airline's or maker's name or colours. It has a windscreen slope on the nose, a fillet at the fin's foot, cockpit and cabin windows, doors and exits, gear with braces and doors, hollow engines with fans and pylons, flap fairings, control surface seams, wingtip fences, and nav lights, strobes and beacons. It isn't placeable from the editor yet. Tests check its size, that it stands on its wheels with the engines 0.6 m clear, the nose's slope, the fin's curve, that the windows lie on the skin, and the lights' sides and places.

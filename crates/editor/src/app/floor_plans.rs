@@ -109,16 +109,7 @@ impl EditorApp {
             // A house made for you, beside the one you draw (coordinator
             // 2026-12-29: it was a Building Generator in World's Splines
             // menu, where nobody making a house looked).
-            let quick = RibbonButton::new(icons::BUILDINGS, "Quick Building")
-                .picture(super::ribbon_pictures::draw_quick_building);
-            if ui
-                .add_enabled(can, quick)
-                .tip("Put a whole building in front of the camera, made for you: its floors, walls, windows and roof come from a few settings in Properties (a Building Generator). Drag its handles to size its footprint, or select a Spline first to build along it. Floor Plan is for drawing one yourself.")
-                .on_disabled_hover_text(why)
-                .clicked()
-            {
-                self.insert_building(self.selected);
-            }
+            self.quick_building_button(ui, can, why);
         });
     }
 
@@ -683,10 +674,12 @@ impl EditorApp {
                     .plan
                     .ceiling_kind
                     .min(CeilingKind::ALL.len() - 1)];
+                // One name for it everywhere ("Ceiling Light"), whatever
+                // its Kind; lights named before keep theirs.
                 one(
                     plan,
                     ClassName::PlanCeilingLight,
-                    super::ceiling_lights::kind_label(kind),
+                    "Ceiling Light",
                     vec![
                         ("Point", point(at)),
                         (
@@ -1473,12 +1466,12 @@ impl EditorApp {
             let Some(instance) = self.world.get(id) else {
                 continue;
             };
-            let list: Vec<Edit> = style
-                .settings_of(instance)
-                .into_iter()
-                .filter(|(name, value)| instance.property(name) != Some(value))
-                .map(|(name, value)| Edit::Property(name, value))
-                .collect();
+            let list: Vec<Edit> =
+                super::style_pictures::settings_in_building(&self.world, id, style)
+                    .into_iter()
+                    .filter(|(name, value)| instance.property(name) != Some(value))
+                    .map(|(name, value)| Edit::Property(name, value))
+                    .collect();
             if !list.is_empty() {
                 edits.push((id, list));
             }
