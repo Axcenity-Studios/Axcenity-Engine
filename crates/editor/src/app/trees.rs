@@ -347,7 +347,7 @@ pub(crate) fn tree_files_named(
     let maps = texture_maps(&folder, &recipe)?;
     let grown = tree::generate(&recipe, 0);
     if stale {
-        let glb = axcenity_mesh_edit::write_objects_glb(&grown.objects(&recipe), &maps);
+        let glb = tree_glb(&grown, &recipe, &maps);
         std::fs::write(&model_path, glb).map_err(|e| e.to_string())?;
     }
     let size = grown
@@ -359,6 +359,114 @@ pub(crate) fn tree_files_named(
         size: Vector3::new(size[0], size[1], size[2]),
         grown: stale,
     })
+}
+
+/// What a tree's model names as its writer (glTF's `asset.generator`): the
+/// tree generator with its version ([`tree::TREE_GENERATOR_VERSION`]).
+const TREE_GENERATOR: &str = "Axcenity Tree Studio";
+
+/// The model file of `tree`, grown from `recipe`, its materials linking
+/// `maps`, naming the generator that grew it.
+fn tree_glb(tree: &Tree, recipe: &TreeRecipe, maps: &[(String, MaterialMaps)]) -> Vec<u8> {
+    let generator = format!("{TREE_GENERATOR} {}", tree::TREE_GENERATOR_VERSION);
+    axcenity_mesh_edit::write_objects_glb_by(&tree.objects(recipe), maps, &generator)
+}
+
+/// The version of the tree generator that grew the model at `path`, if it
+/// says ([`tree_glb`]: models an editor wrote before it did say none). Reads
+/// only the file's header and its glTF document, not its meshes.
+fn grown_by(path: &Path) -> Option<u32> {
+    use std::io::Read;
+    let mut file = std::fs::File::open(path).ok()?;
+    // A .glb: a 12-byte header, then its glTF document's chunk (length,
+    // `JSON`, the text).
+    let mut head = [0u8; 20];
+    file.read_exact(&mut head).ok()?;
+    if &head[..4] != b"glTF" || &head[16..20] != b"JSON" {
+        return None;
+    }
+    let length = u32::from_le_bytes(head[12..16].try_into().ok()?) as usize;
+    let mut text = vec![0u8; length];
+    file.read_exact(&mut text).ok()?;
+    let document: serde_json::Value = serde_json::from_slice(&text).ok()?;
+    let generator = document.get("asset")?.get("generator")?.as_str()?;
+    generator.strip_prefix(TREE_GENERATOR)?.trim().parse().ok()
+}
+
+/// Every built-in tree recipe an older editor wrote into a project, one
+/// `stem hash` a line (`scripts/tree-recipe-history.py`).
+const SHIPPED_RECIPES: &str = include_str!("../../../../assets/trees/shipped-recipes.txt");
+
+/// The recipes the editor writes into a project's trees folder itself, by
+/// file stem: each species', and the terrain's variants of them.
+fn built_in_recipes() -> Vec<(String, TreeRecipe)> {
+    Preset::ALL
+        .into_iter()
+        .map(|preset| (preset.file_stem(), TreeRecipe::preset(preset)))
+        .chain(
+            super::terrain::TREE_VARIANTS
+                .iter()
+                .map(|variant| (variant.stem.to_owned(), variant.recipe())),
+        )
+        .collect()
+}
+
+/// Brings `project`'s built-in trees up to date with this editor, so its
+/// planted and scattered trees look as today's species do: a recipe an
+/// older editor wrote and nobody has changed since (one
+/// [`SHIPPED_RECIPES`] lists) becomes today's, and a built-in recipe's model
+/// grown by an older tree generator is grown again. A recipe someone
+/// changed, in the Tree Studio or by hand, is kept with its model. Returns
+/// each model it wrote (its project path) with its size, or why one
+/// couldn't be. Slow (seconds a tree), so the editor runs it on a thread of
+/// its own ([`EditorApp::start_tree_refresh`]).
+pub(crate) fn refresh_old_trees(project: &Path) -> TreeRefresh {
+    refresh_old_trees_listed(project, SHIPPED_RECIPES)
+}
+
+/// What [`refresh_old_trees`] did: each model it grew again (its project
+/// path, and its size), or why one couldn't be.
+pub(crate) type TreeRefresh = Vec<Result<(String, [f32; 3]), String>>;
+
+/// [`refresh_old_trees`], with `shipped` the list of recipes editors wrote.
+fn refresh_old_trees_listed(project: &Path, shipped: &str) -> TreeRefresh {
+    let folder = project.join(TREES_FOLDER);
+    let mut written = Vec::new();
+    for (stem, recipe) in built_in_recipes() {
+        let recipe_path = folder.join(format!("{stem}.axtree"));
+        let model_path = folder.join(format!("{stem}.glb"));
+        let Ok(there) = std::fs::read(&recipe_path) else {
+            continue;
+        };
+        let json = recipe.to_json();
+        let today = there == json.as_bytes();
+        if !today && !listed(shipped, &stem, &there) {
+            continue;
+        }
+        let has_model = model_path.is_file();
+        if today && (!has_model || grown_by(&model_path) == Some(tree::TREE_GENERATOR_VERSION)) {
+            continue;
+        }
+        if !today && let Err(why) = std::fs::write(&recipe_path, &json) {
+            written.push(Err(format!("`{stem}.axtree`: {why}")));
+            continue;
+        }
+        // A recipe with no model yet (opened, never planted) grows when
+        // it's planted.
+        if !has_model {
+            continue;
+        }
+        let grown = (|| {
+            let maps = texture_maps(&folder, &recipe)?;
+            let tree = tree::generate(&recipe, 0);
+            let size = tree.to_model(&recipe).map_err(|e| e.to_string())?.size;
+            std::fs::write(&model_path, tree_glb(&tree, &recipe, &maps))
+                .map_err(|e| e.to_string())?;
+            Ok((format!("{TREES_FOLDER}/{stem}.glb"), size))
+        })();
+        written.push(grown.map_err(|why: String| format!("`{stem}`: {why}")));
+    }
+    written
 }
 
 /// `axcenity-editor --grow-trees <project folder> [<name>...]`: grows each
@@ -587,23 +695,28 @@ fn fnv1a(bytes: &[u8]) -> u64 {
     })
 }
 
-/// The gallery's picture of `subject` (RGBA rows of [`PICTURE_SIZE`]):
-/// from the cache when it's there, else drawn and cached. A species is
-/// grown from its built-in recipe into the cache's own scratch project; a
-/// project's tree is drawn from its saved model.
-pub(crate) fn tree_picture(
-    device: &axcenity_render::wgpu::Device,
-    queue: &axcenity_render::wgpu::Queue,
+/// Where the gallery keeps `subject`'s picture in `cache`: the file for
+/// what it's drawn from now (a species' recipe and the generator's version,
+/// a project's tree by its model's save time), and its last picture's,
+/// whatever that was drawn from. With the folder it's drawn in, and the
+/// model to draw if it's a project's.
+struct PictureFiles {
+    current: PathBuf,
+    last: PathBuf,
+    folder: PathBuf,
+    model: Option<String>,
+}
+
+fn picture_files(
     cache: &Path,
     project: Option<&Path>,
     subject: &Subject,
-) -> Result<Vec<u8>, String> {
-    let scratch = cache.join("grown");
-    let (folder, mesh_id, what) = match subject {
+) -> Result<PictureFiles, String> {
+    let (folder, model, what, which) = match subject {
         Subject::Species(preset) => {
-            let recipe = TreeRecipe::preset(*preset);
-            let what = format!("{}\n{}", tree::TREE_GENERATOR_VERSION, recipe.to_json());
-            (scratch.clone(), None, what)
+            let what = species_drawn_from(*preset);
+            let which = format!("species {}", preset.file_stem());
+            (cache.join("grown"), None, what, which)
         }
         Subject::Recipe(path) => {
             let project = project.ok_or("no project is open")?;
@@ -612,38 +725,153 @@ pub(crate) fn tree_picture(
                 .and_then(|m| m.modified())
                 .map_err(|_| format!("`{model}` isn't saved yet"))?;
             let what = format!("{path}\n{written:?}\n{}", project.display());
-            (project.to_owned(), Some(model), what)
+            let which = format!("recipe {path}\n{}", project.display());
+            (project.to_owned(), Some(model), what, which)
         }
     };
-    let key = format!(
+    Ok(PictureFiles {
+        current: cache.join(format!("{}.png", key(what))),
+        last: cache.join(format!("last-{}.png", key(which))),
+        folder,
+        model,
+    })
+}
+
+/// What a species' picture is drawn from: the generator's version and its
+/// built-in recipe.
+fn species_drawn_from(preset: Preset) -> String {
+    let recipe = TreeRecipe::preset(preset);
+    format!("{}\n{}", tree::TREE_GENERATOR_VERSION, recipe.to_json())
+}
+
+/// A picture's key from what it's drawn from. Not by the editor's version:
+/// an editor that grows the same tree draws the same picture, so an update
+/// keeps them.
+fn key(text: String) -> String {
+    format!(
         "{:016x}",
-        fnv1a(format!("{PICTURE_VERSION}\n{}\n{what}", env!("CARGO_PKG_VERSION")).as_bytes())
-    );
-    let file = cache.join(format!("{key}.png"));
+        fnv1a(format!("{PICTURE_VERSION}\n{text}").as_bytes())
+    )
+}
+
+/// The species' gallery pictures that come with the editor, so its first
+/// gallery is full at once: one JPEG of cells [`SHIPPED_CELL`] apart, in
+/// rows of [`SHIPPED_COLUMNS`], and a line for each, `Stem key`, in the
+/// cells' order. A species whose key isn't today's is shown until it's
+/// drawn again. `draw_the_shipped_tree_pictures` (an ignored test, on a
+/// machine with a GPU) draws them.
+const SHIPPED_PICTURES: &[u8] = include_bytes!("../../../../assets/trees/pictures/species.jpg");
+const SHIPPED_PICTURE_LIST: &str = include_str!("../../../../assets/trees/pictures/species.txt");
+/// Cells a whole number of JPEG blocks across (16 pixels), so one picture
+/// doesn't bleed into the next.
+const SHIPPED_CELL: (u32, u32) = (256, 304);
+const SHIPPED_COLUMNS: u32 = 5;
+
+/// `preset`'s shipped picture in `atlas` (the JPEG's pixels), with whether
+/// it's of today's tree, from the list's lines.
+fn shipped_picture_in(
+    atlas: &image::RgbaImage,
+    list: &str,
+    preset: Preset,
+) -> Option<(Vec<u8>, bool)> {
+    let stem = preset.file_stem();
+    let (cell, kept) = list
+        .lines()
+        .enumerate()
+        .find_map(|(i, line)| (line.split(' ').next()? == stem).then_some((i as u32, line)))?;
+    let kept = kept.split(' ').nth(1).filter(|kept| *kept != "-")?;
     let (width, height) = PICTURE_SIZE;
-    if let Some(rgba) = std::fs::read(&file)
-        .ok()
-        .and_then(|bytes| image::load_from_memory(&bytes).ok())
-        .map(|image| image.to_rgba8())
-        .filter(|image| image.dimensions() == (width, height))
-    {
-        return Ok(rgba.into_raw());
+    let (x, y) = (cell % SHIPPED_COLUMNS, cell / SHIPPED_COLUMNS);
+    let (x, y) = (x * SHIPPED_CELL.0, y * SHIPPED_CELL.1);
+    if x + width > atlas.width() || y + height > atlas.height() {
+        return None;
     }
-    let mesh_id = match (subject, mesh_id) {
+    let rgba = image::imageops::crop_imm(atlas, x, y, width, height)
+        .to_image()
+        .into_raw();
+    let current = kept == key(species_drawn_from(preset));
+    Some((rgba, current))
+}
+
+/// `preset`'s picture that came with the editor, as [`shipped_picture_in`].
+fn shipped_picture(preset: Preset) -> Option<(Vec<u8>, bool)> {
+    static ATLAS: std::sync::OnceLock<Option<image::RgbaImage>> = std::sync::OnceLock::new();
+    let atlas = ATLAS.get_or_init(|| {
+        image::load_from_memory(SHIPPED_PICTURES)
+            .ok()
+            .map(|image| image.to_rgba8())
+    });
+    shipped_picture_in(atlas.as_ref()?, SHIPPED_PICTURE_LIST, preset)
+}
+
+/// The picture at `path`, as RGBA rows of [`PICTURE_SIZE`], if it's there.
+fn read_picture(path: &Path) -> Option<Vec<u8>> {
+    let image = image::load_from_memory(&std::fs::read(path).ok()?)
+        .ok()?
+        .to_rgba8();
+    (image.dimensions() == PICTURE_SIZE).then(|| image.into_raw())
+}
+
+/// The picture the gallery has kept of `subject`, at once, with whether
+/// it's of the tree as it is now: else it's the last one drawn, shown until
+/// the new one is.
+pub(crate) fn kept_tree_picture(
+    cache: &Path,
+    project: Option<&Path>,
+    subject: &Subject,
+) -> Option<(Vec<u8>, bool)> {
+    let files = picture_files(cache, project, subject).ok()?;
+    if let Some(rgba) = read_picture(&files.current) {
+        return Some((rgba, true));
+    }
+    // The one that came with the editor if it's of today's tree, else the
+    // last one drawn here, else the editor's older one.
+    let shipped = match subject {
+        Subject::Species(preset) => shipped_picture(*preset),
+        Subject::Recipe(_) => None,
+    };
+    if let Some((rgba, true)) = shipped {
+        return Some((rgba, true));
+    }
+    read_picture(&files.last)
+        .map(|rgba| (rgba, false))
+        .or(shipped)
+}
+
+/// The gallery's picture of `subject` (RGBA rows of [`PICTURE_SIZE`]):
+/// from the cache when it's there, else drawn and cached (as its last
+/// picture too). A species is grown from its built-in recipe into the
+/// cache's own scratch project; a project's tree is drawn from its saved
+/// model.
+pub(crate) fn tree_picture(
+    device: &axcenity_render::wgpu::Device,
+    queue: &axcenity_render::wgpu::Queue,
+    cache: &Path,
+    project: Option<&Path>,
+    subject: &Subject,
+) -> Result<Vec<u8>, String> {
+    let files = picture_files(cache, project, subject)?;
+    if let Some(rgba) = read_picture(&files.current) {
+        return Ok(rgba);
+    }
+    let mesh_id = match (subject, files.model) {
         (_, Some(mesh_id)) => mesh_id,
         (Subject::Species(preset), None) => {
             // Its recipe written afresh, so its model is grown again.
             let stem = preset.file_stem();
-            let trees = folder.join(TREES_FOLDER);
+            let trees = files.folder.join(TREES_FOLDER);
             let _ = std::fs::remove_file(trees.join(format!("{stem}.axtree")));
             let _ = std::fs::remove_file(trees.join(format!("{stem}.glb")));
-            tree_files(&folder, *preset)?.mesh_id
+            tree_files(&files.folder, *preset)?.mesh_id
         }
         (Subject::Recipe(path), None) => model_of(path),
     };
-    let rgba = draw_tree_picture(device, queue, &folder, &mesh_id)?;
+    let rgba = draw_tree_picture(device, queue, &files.folder, &mesh_id)?;
     std::fs::create_dir_all(cache).map_err(|e| e.to_string())?;
-    let _ = image::save_buffer(&file, &rgba, width, height, image::ColorType::Rgba8);
+    let (width, height) = PICTURE_SIZE;
+    for file in [&files.current, &files.last] {
+        let _ = image::save_buffer(file, &rgba, width, height, image::ColorType::Rgba8);
+    }
     Ok(rgba)
 }
 
@@ -706,6 +934,9 @@ fn draw_tree_picture(
         renderer
             .render(&list)
             .map_err(|error| format!("couldn't draw the tree: {error:#}"))?;
+        // Each frame done before the next: queued unwaited, 40 frames'
+        // work piled up (13 GB on a software renderer).
+        let _ = device.poll(axcenity_render::wgpu::PollType::wait_indefinitely());
         if renderer.pending_uploads() == 0 {
             settled += 1;
             if settled == 4 {
@@ -725,8 +956,7 @@ pub(crate) fn grow(folder: &Path, recipe: &TreeRecipe) -> Result<Grown, String> 
     std::fs::create_dir_all(folder).map_err(|e| e.to_string())?;
     let maps = texture_maps(folder, recipe)?;
     let tree = tree::generate(recipe, 0);
-    let objects = tree.objects(recipe);
-    let glb = axcenity_mesh_edit::write_objects_glb(&objects, &maps);
+    let glb = tree_glb(&tree, recipe, &maps);
     let model = axcenity_assets::load_model(&glb, folder, axcenity_assets::ModelFormat::Gltf)
         .map_err(|e| format!("it grows no tree: {e}"))?;
     let mut triangles = vec![tree.triangles()];
@@ -817,6 +1047,61 @@ impl EditorApp {
         self.insert_named(Insertable::Tree, near, "Tree", properties);
     }
 
+    /// Starts bringing the built-in trees of the project in `folder` up to
+    /// date, on a thread ([`refresh_old_trees`]).
+    pub(super) fn start_tree_refresh(&mut self, folder: &Path) {
+        let folder = folder.to_owned();
+        let (send, receive) = std::sync::mpsc::channel();
+        let started = std::thread::Builder::new()
+            .name("tree refresh".to_owned())
+            .spawn(move || {
+                let _ = send.send(refresh_old_trees(&folder));
+            });
+        self.tree_refresh = started.is_ok().then_some(receive);
+    }
+
+    /// Takes in the trees [`start_tree_refresh`](Self::start_tree_refresh)
+    /// grew again once it's done: reads each model again, resizes the trees
+    /// drawing it so each keeps its scale, and says so.
+    pub(super) fn follow_tree_refresh(&mut self) {
+        let Some(receive) = &self.tree_refresh else {
+            return;
+        };
+        let refreshed = match receive.try_recv() {
+            Ok(refreshed) => refreshed,
+            Err(std::sync::mpsc::TryRecvError::Empty) => return,
+            Err(std::sync::mpsc::TryRecvError::Disconnected) => Vec::new(),
+        };
+        self.tree_refresh = None;
+        let mut grown = Vec::new();
+        for result in refreshed {
+            match result {
+                Ok((mesh_id, size)) => {
+                    let old = match self.assets.model_slot(&mesh_id) {
+                        axcenity_assets::Slot::Ready(model) => Some(model.size),
+                        _ => None,
+                    };
+                    self.assets.reload(&mesh_id);
+                    if let Some(old) = old {
+                        self.resize_trees(&mesh_id, old, size);
+                    }
+                    let stem = mesh_id.rsplit('/').next().unwrap_or(&mesh_id);
+                    grown.push(stem.trim_end_matches(".glb").to_owned());
+                }
+                Err(why) => self
+                    .output
+                    .warning(format!("Couldn't bring a tree up to date: {why}")),
+            }
+        }
+        if !grown.is_empty() {
+            self.output.info(format!(
+                "Grew this project's {} again as this editor's species, as nobody had \
+                 changed them. A tree whose recipe was changed in the Tree Studio is kept.",
+                grown.join(", ")
+            ));
+        }
+    }
+
     /// Inserts a tree of `species`: Insert > Nature's species list.
     pub(super) fn insert_tree_species(&mut self, species: Preset, near: Option<InstanceId>) {
         if self
@@ -885,7 +1170,24 @@ impl EditorApp {
         let started = std::thread::Builder::new()
             .name("tree pictures".to_owned())
             .spawn(move || {
+                // Every card's kept picture first, at once (an older one
+                // stays up until it's drawn again), then what's to draw.
+                let mut to_draw = Vec::new();
                 for subject in subjects {
+                    match kept_tree_picture(&cache, project.as_deref(), &subject) {
+                        Some((rgba, current)) => {
+                            if !current {
+                                to_draw.push(subject.clone());
+                            }
+                            let rgba = Ok(rgba);
+                            if send.send(Picture { subject, rgba }).is_err() {
+                                return;
+                            }
+                        }
+                        None => to_draw.push(subject),
+                    }
+                }
+                for subject in to_draw {
                     let rgba = tree_picture(&device, &queue, &cache, project.as_deref(), &subject);
                     if send.send(Picture { subject, rgba }).is_err() {
                         return;
@@ -1923,5 +2225,262 @@ mod tests {
         std::fs::write(&file, b"painted by hand").unwrap();
         texture_maps_shipped(&folder, &recipe, &list).unwrap();
         assert_eq!(std::fs::read(&file).unwrap(), b"painted by hand");
+    }
+
+    #[test]
+    fn every_built_in_tree_recipe_is_listed_as_shipped() {
+        // So the next editor knows a project's copy as one of ours, not
+        // someone's own.
+        let missing: Vec<String> = built_in_recipes()
+            .into_iter()
+            .filter(|(stem, recipe)| !listed(SHIPPED_RECIPES, stem, recipe.to_json().as_bytes()))
+            .map(|(stem, recipe)| format!("{stem} {:016x}", fnv1a(recipe.to_json().as_bytes())))
+            .collect();
+        assert!(
+            missing.is_empty(),
+            "add these lines to assets/trees/shipped-recipes.txt:\n{}",
+            missing.join("\n")
+        );
+    }
+
+    #[test]
+    fn an_old_built_in_tree_grows_again_and_ones_own_is_kept() {
+        let project = crate::character_studio::test_folder("tree-recipes-refresh");
+        let folder = project.join(TREES_FOLDER);
+        // Today's Boxwood, grown by today's generator.
+        tree_files(&project, Preset::Boxwood).unwrap();
+        let boxwood = folder.join("Boxwood.glb");
+        assert_eq!(grown_by(&boxwood), Some(tree::TREE_GENERATOR_VERSION));
+        let boxwood_written = std::fs::metadata(&boxwood).unwrap().modified().unwrap();
+        // A Juniper an older editor wrote, recipe and model.
+        let old = b"{ \"name\": \"an older editor's Juniper\" }".as_slice();
+        std::fs::write(folder.join("Juniper.axtree"), old).unwrap();
+        std::fs::write(folder.join("Juniper.glb"), b"an older model").unwrap();
+        // Today's Bush recipe, its model from an older generator.
+        tree_files(&project, Preset::Bush).unwrap();
+        std::fs::write(folder.join("Bush.glb"), b"an older model").unwrap();
+        // Someone's own Bramble.
+        let mut own = TreeRecipe::preset(Preset::Bramble);
+        own.trunk.length *= 1.5;
+        std::fs::write(folder.join("Bramble.axtree"), own.to_json()).unwrap();
+        std::fs::write(folder.join("Bramble.glb"), b"their model").unwrap();
+
+        let list = format!("Juniper {:016x}\n", fnv1a(old));
+        let grown = refresh_old_trees_listed(&project, &list);
+        let mut models: Vec<String> = grown.into_iter().map(|r| r.unwrap().0).collect();
+        models.sort();
+        assert_eq!(
+            models,
+            ["assets/trees/Bush.glb", "assets/trees/Juniper.glb"]
+        );
+        let today = TreeRecipe::preset(Preset::Juniper).to_json();
+        assert_eq!(
+            std::fs::read_to_string(folder.join("Juniper.axtree")).unwrap(),
+            today
+        );
+        for stem in ["Juniper", "Bush"] {
+            let model = folder.join(format!("{stem}.glb"));
+            assert_eq!(grown_by(&model), Some(tree::TREE_GENERATOR_VERSION));
+        }
+        // Their Bramble is kept, and today's Boxwood isn't grown again.
+        assert_eq!(
+            std::fs::read(folder.join("Bramble.glb")).unwrap(),
+            b"their model"
+        );
+        assert_eq!(
+            std::fs::read_to_string(folder.join("Bramble.axtree")).unwrap(),
+            own.to_json()
+        );
+        assert_eq!(
+            std::fs::metadata(&boxwood).unwrap().modified().unwrap(),
+            boxwood_written
+        );
+        // Once done, nothing's left to do.
+        assert!(refresh_old_trees_listed(&project, &list).is_empty());
+    }
+
+    #[test]
+    fn the_gallery_shows_a_kept_picture_at_once_until_its_drawn_again() {
+        let cache = crate::character_studio::test_folder("tree-pictures-kept");
+        let subject = Subject::Species(Preset::Birch);
+        // Before any is drawn here, the one that came with the editor.
+        let shipped = shipped_picture(Preset::Birch);
+        assert!(shipped.is_some());
+        assert_eq!(kept_tree_picture(&cache, None, &subject), shipped);
+        let (width, height) = PICTURE_SIZE;
+        let save = |file: &Path, shade: u8| {
+            let rgba = vec![shade; (width * height * 4) as usize];
+            image::save_buffer(file, &rgba, width, height, image::ColorType::Rgba8).unwrap();
+        };
+        let files = picture_files(&cache, None, &subject).unwrap();
+        // The last one drawn (of an older Birch) is shown, to be drawn
+        // again, unless the editor's own is of today's.
+        save(&files.last, 40);
+        let (rgba, current) = kept_tree_picture(&cache, None, &subject).unwrap();
+        match &shipped {
+            Some((shipped, true)) => assert_eq!((&rgba, current), (shipped, true)),
+            _ => assert_eq!((rgba[0], current), (40, false)),
+        }
+        // Today's is shown as it is.
+        save(&files.current, 90);
+        let (rgba, current) = kept_tree_picture(&cache, None, &subject).unwrap();
+        assert_eq!((rgba[0], current), (90, true));
+        // Each species keeps its own.
+        let oak = picture_files(&cache, None, &Subject::Species(Preset::Oak)).unwrap();
+        assert_ne!(oak.last, files.last);
+        assert_ne!(oak.current, files.current);
+    }
+
+    #[test]
+    fn every_species_has_a_picture_that_comes_with_the_editor() {
+        let atlas = image::load_from_memory(SHIPPED_PICTURES)
+            .unwrap()
+            .to_rgba8();
+        let mut old = Vec::new();
+        for preset in Preset::ALL {
+            let Some((rgba, current)) = shipped_picture_in(&atlas, SHIPPED_PICTURE_LIST, preset)
+            else {
+                panic!(
+                    "no picture of {} comes with the editor: run \
+                     `draw_the_shipped_tree_pictures` (ignored) on a machine with a GPU",
+                    preset.file_stem()
+                );
+            };
+            let (width, height) = PICTURE_SIZE;
+            assert_eq!(rgba.len(), (width * height * 4) as usize);
+            if !current {
+                old.push(preset.file_stem());
+            }
+        }
+        // A changed species is shown as it was until the gallery draws it
+        // again: fine for a while, but the first gallery should be today's.
+        if !old.is_empty() {
+            eprintln!(
+                "the editor's pictures of {} are of an older tree: draw them again with \
+                 `draw_the_shipped_tree_pictures` (ignored) on a machine with a GPU",
+                old.join(", ")
+            );
+        }
+        // A few hundred kilobytes, not megabytes, in the editor.
+        assert!(
+            SHIPPED_PICTURES.len() < 800_000,
+            "{}",
+            SHIPPED_PICTURES.len()
+        );
+    }
+
+    #[test]
+    fn a_shipped_picture_is_found_by_its_line_and_known_old_by_its_key() {
+        let (width, height) = PICTURE_SIZE;
+        let mut atlas = image::RgbaImage::new(SHIPPED_CELL.0 * SHIPPED_COLUMNS, SHIPPED_CELL.1);
+        // The second cell is Birch's.
+        for (x, y, pixel) in atlas.enumerate_pixels_mut() {
+            let shade = if x >= SHIPPED_CELL.0 && x < SHIPPED_CELL.0 * 2 {
+                90
+            } else {
+                10
+            };
+            *pixel = image::Rgba([shade, shade, shade, 255]);
+            let _ = y;
+        }
+        let today = key(species_drawn_from(Preset::Birch));
+        let list = format!("Oak -\nBirch {today}\n");
+        let (rgba, current) = shipped_picture_in(&atlas, &list, Preset::Birch).unwrap();
+        assert_eq!(
+            (rgba.len(), rgba[0], current),
+            ((width * height * 4) as usize, 90, true)
+        );
+        let (_, current) =
+            shipped_picture_in(&atlas, "Oak -\nBirch 0123456789abcdef\n", Preset::Birch).unwrap();
+        assert!(!current);
+        // Never drawn, or not listed: none.
+        assert!(shipped_picture_in(&atlas, &list, Preset::Oak).is_none());
+        assert!(shipped_picture_in(&atlas, &list, Preset::Maple).is_none());
+    }
+
+    /// Draws the gallery's pictures of the species that come with the
+    /// editor, into `assets/trees/pictures`: the ones not of today's tree,
+    /// or those `AXCENITY_TREES` names (file stems, `Birch,Oak`), keeping
+    /// the rest. `cargo test -p axcenity-editor --bin axcenity-editor
+    /// draw_the_shipped_tree_pictures -- --ignored` on a machine with a GPU
+    /// (on a software one, a few at a time, with
+    /// `AXCENITY_PIPELINE_BUILDS=1`).
+    #[test]
+    #[ignore]
+    fn draw_the_shipped_tree_pictures() {
+        let instance = axcenity_render::adapters::instance();
+        let Some((device, queue)) =
+            pollster::block_on(axcenity_render::adapters::adapter(&instance, None))
+                .ok()
+                .and_then(|adapter| {
+                    pollster::block_on(adapter.request_device(&Default::default())).ok()
+                })
+        else {
+            eprintln!("skipped: no graphics adapter on this machine");
+            return;
+        };
+        let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/trees/pictures");
+        let old = std::fs::read(folder.join("species.jpg"))
+            .ok()
+            .and_then(|bytes| image::load_from_memory(&bytes).ok())
+            .map(|image| image.to_rgba8());
+        let old_list = std::fs::read_to_string(folder.join("species.txt")).unwrap_or_default();
+        let only: Option<String> = std::env::var("AXCENITY_TREES").ok();
+        // Its own cache, kept between runs, so a run at a time can draw a
+        // few.
+        let cache = std::env::temp_dir().join("axcenity-shipped-tree-pictures");
+        let rows = (Preset::ALL.len() as u32).div_ceil(SHIPPED_COLUMNS);
+        let mut atlas = image::RgbImage::from_pixel(
+            SHIPPED_CELL.0 * SHIPPED_COLUMNS,
+            SHIPPED_CELL.1 * rows,
+            image::Rgb([200, 210, 220]),
+        );
+        let mut list = String::new();
+        let (width, height) = PICTURE_SIZE;
+        for (i, preset) in Preset::ALL.into_iter().enumerate() {
+            let stem = preset.file_stem();
+            let kept = old
+                .as_ref()
+                .and_then(|old| shipped_picture_in(old, &old_list, preset));
+            let draw = match &only {
+                Some(only) => only.split(',').any(|name| name == stem),
+                None => !matches!(kept, Some((_, true))),
+            };
+            let (rgba, line) = if draw {
+                eprintln!("drawing {stem}");
+                let subject = Subject::Species(preset);
+                let rgba = tree_picture(&device, &queue, &cache, None, &subject).unwrap();
+                (Some(rgba), key(species_drawn_from(preset)))
+            } else {
+                let line = old_list
+                    .lines()
+                    .find(|line| line.split(' ').next() == Some(stem.as_str()))
+                    .and_then(|line| line.split(' ').nth(1))
+                    .unwrap_or("-")
+                    .to_owned();
+                (kept.map(|(rgba, _)| rgba), line)
+            };
+            list.push_str(&format!("{stem} {line}\n"));
+            let Some(rgba) = rgba else { continue };
+            let picture = image::RgbaImage::from_raw(width, height, rgba).unwrap();
+            let picture = image::DynamicImage::ImageRgba8(picture).to_rgb8();
+            let (x, y) = (i as u32 % SHIPPED_COLUMNS, i as u32 / SHIPPED_COLUMNS);
+            image::imageops::replace(
+                &mut atlas,
+                &picture,
+                i64::from(x * SHIPPED_CELL.0),
+                i64::from(y * SHIPPED_CELL.1),
+            );
+        }
+        let quality = std::env::var("AXCENITY_JPEG_QUALITY")
+            .ok()
+            .and_then(|q| q.parse().ok())
+            .unwrap_or(82);
+        let mut file =
+            std::io::BufWriter::new(std::fs::File::create(folder.join("species.jpg")).unwrap());
+        image::codecs::jpeg::JpegEncoder::new_with_quality(&mut file, quality)
+            .encode_image(&atlas)
+            .unwrap();
+        std::fs::write(folder.join("species.txt"), list).unwrap();
     }
 }

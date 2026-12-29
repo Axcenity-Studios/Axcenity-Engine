@@ -11477,6 +11477,42 @@
       "advanced": false
     },
     {
+      "id": "brows_thickness",
+      "label": "Brow thickness",
+      "group": "brows",
+      "range": [
+        -1,
+        1
+      ],
+      "level": "quick",
+      "about": "Brow thickness: from thin to full.",
+      "random": [
+        -0.3,
+        0.3
+      ],
+      "shapes": [
+        {
+          "shape": "Brows_Thinner",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ]
+        },
+        {
+          "shape": "Brows_Thicker",
+          "from": [
+            0,
+            1
+          ]
+        }
+      ],
+      "advanced": false
+    },
+    {
       "id": "eyes_scale_left",
       "label": "Left eye size",
       "group": "eyes",

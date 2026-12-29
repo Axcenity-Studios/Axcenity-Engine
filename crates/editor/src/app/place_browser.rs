@@ -33,6 +33,10 @@ pub(in crate::app) enum Category {
     /// Block, Sphere, Cylinder, Wedge, Corner Wedge and Capsule parts
     /// (`place_parts.rs`).
     Parts,
+    /// Point, Spot and Rect lights, on their own (`place_lights.rs`).
+    Lights,
+    /// The built-in drivable vehicles (`place_vehicles.rs`).
+    Vehicles,
     /// The street kit beside a road: utilities, hydrants, parking,
     /// curbside, rural access and streetlights.
     Roads,
@@ -43,9 +47,11 @@ pub(in crate::app) enum Category {
 }
 
 impl Category {
-    pub(in crate::app) const ALL: [Category; 5] = [
+    pub(in crate::app) const ALL: [Category; 7] = [
         Category::Building,
         Category::Parts,
+        Category::Lights,
+        Category::Vehicles,
         Category::Roads,
         Category::Trains,
         Category::Buses,
@@ -55,6 +61,8 @@ impl Category {
         match self {
             Category::Building => tr("Building"),
             Category::Parts => tr("Parts"),
+            Category::Lights => tr("Lights"),
+            Category::Vehicles => tr("Vehicles"),
             Category::Roads => tr("Roads"),
             Category::Trains => tr("Trains"),
             Category::Buses => tr("Buses"),
@@ -113,6 +121,10 @@ pub(in crate::app) struct Item {
     pub plan: Option<PlanPick>,
     /// The part shape a Parts tile places.
     pub part: Option<PartType>,
+    /// The light class a Lights tile picks the Lighting tool for.
+    pub light: Option<ClassName>,
+    /// The built-in vehicle a Vehicles tile places, by name.
+    pub vehicle: Option<&'static str>,
 }
 
 impl Item {
@@ -137,6 +149,8 @@ pub(in crate::app) fn items() -> impl Iterator<Item = Item> {
         about: tile.about,
         plan: Some(tile.pick),
         part: None,
+        light: None,
+        vehicle: None,
     });
     let parts = super::place_parts::PARTS
         .iter()
@@ -148,6 +162,21 @@ pub(in crate::app) fn items() -> impl Iterator<Item = Item> {
             about,
             plan: None,
             part: Some(shape),
+            light: None,
+            vehicle: None,
+        });
+    let lights = super::place_lights::LIGHTS
+        .iter()
+        .map(|&(class, id, label, about)| Item {
+            piece: id,
+            category: Category::Lights,
+            section: tr_key("Plain lights"),
+            label,
+            about,
+            plan: None,
+            part: None,
+            light: Some(class),
+            vehicle: None,
         });
     let street = Category::ALL.into_iter().flat_map(|category| {
         KIT.iter()
@@ -159,10 +188,29 @@ pub(in crate::app) fn items() -> impl Iterator<Item = Item> {
                 about: piece.about,
                 plan: None,
                 part: None,
+                light: None,
+                vehicle: None,
             })
             .filter(move |item| item.category == category)
     });
-    building.chain(parts).chain(street)
+    let vehicles = super::place_vehicles::vehicles()
+        .iter()
+        .map(|&(id, kind)| Item {
+            piece: id,
+            category: Category::Vehicles,
+            section: tr_key("Drivable vehicles"),
+            label: kind.name,
+            about: kind.about,
+            plan: None,
+            part: None,
+            light: None,
+            vehicle: Some(kind.name),
+        });
+    building
+        .chain(parts)
+        .chain(lights)
+        .chain(vehicles)
+        .chain(street)
 }
 
 /// The piece named `piece`, if the panel lists it.
@@ -386,6 +434,9 @@ impl EditorApp {
         if let Some(placing) = &self.placing {
             return Some(placing.piece);
         }
+        if let Some(id) = self.armed_light() {
+            return Some(id);
+        }
         super::place_building::tiles()
             .iter()
             .find(|tile| self.plan_armed(tile.pick))
@@ -424,6 +475,15 @@ impl EditorApp {
             });
         }
         let camera = self.viewport.render_camera();
+        if super::place_vehicles::vehicle_of(piece).is_some() {
+            // Its front toward the camera, as a street piece's.
+            return Some(Pose {
+                foot,
+                yaw: tidy_yaw(yaw_facing(camera.position.as_dvec3() - foot) + turn),
+                lines_to: None,
+                verdict: Verdict::Fits,
+            });
+        }
         let from = self.pole_strung_from(piece, foot);
         let yaw = match from {
             // Its Z along the line, as a pole strung on is.
@@ -480,9 +540,13 @@ impl EditorApp {
         let pose = self.place_pose(piece, turn);
         if self.placing.as_ref().is_some_and(|p| p.look.is_none()) {
             let camera = self.viewport.render_camera();
-            let look = match super::place_parts::shape_of(piece) {
-                Some(shape) => part_look(&self.assets, shape, camera),
-                None => piece_look(&self.assets, piece, camera),
+            let look = match (
+                super::place_parts::shape_of(piece),
+                super::place_vehicles::vehicle_of(piece),
+            ) {
+                (Some(shape), _) => part_look(&self.assets, shape, camera),
+                (_, Some(kind)) => vehicle_look(&self.assets, kind, camera),
+                _ => piece_look(&self.assets, piece, camera),
             };
             if let Some(placing) = self.placing.as_mut() {
                 placing.look = look;
@@ -528,9 +592,13 @@ impl EditorApp {
                 .info(format!("{}: {reason}", tr("Can't place it there")));
             return;
         }
-        let put = match super::place_parts::shape_of(piece) {
-            Some(shape) => self.put_part(shape, pose.foot, pose.yaw),
-            None => self.put_street_piece(piece, pose.foot, pose.yaw, pose.lines_to, None),
+        let put = match (
+            super::place_parts::shape_of(piece),
+            super::place_vehicles::vehicle_of(piece),
+        ) {
+            (Some(shape), _) => self.put_part(shape, pose.foot, pose.yaw),
+            (_, Some(kind)) => self.put_vehicle(kind, pose.foot, pose.yaw),
+            _ => self.put_street_piece(piece, pose.foot, pose.yaw, pose.lines_to, None),
         };
         if put {
             self.place.used(ctx, piece);
@@ -547,12 +615,14 @@ impl EditorApp {
         }
         let foot = point.as_dvec3();
         let camera = self.viewport.render_camera();
-        let put = match super::place_parts::shape_of(piece) {
-            Some(shape) => self.put_part(shape, foot, 0.0),
-            None => {
-                let yaw = tidy_yaw(yaw_facing(camera.position.as_dvec3() - foot));
-                self.put_street_piece(piece, foot, yaw, None, None)
-            }
+        let facing = tidy_yaw(yaw_facing(camera.position.as_dvec3() - foot));
+        let put = match (
+            super::place_parts::shape_of(piece),
+            super::place_vehicles::vehicle_of(piece),
+        ) {
+            (Some(shape), _) => self.put_part(shape, foot, 0.0),
+            (_, Some(kind)) => self.put_vehicle(kind, foot, facing),
+            _ => self.put_street_piece(piece, foot, facing, None, None),
         };
         if put {
             self.place.used(ctx, piece);
@@ -689,6 +759,8 @@ impl EditorApp {
                 let width = ui.available_width();
                 let columns = columns(width, spacing);
                 let tile = ((width - spacing * (columns as f32 - 1.0)) / columns as f32).floor();
+                // The picked Building tile's styles under its row, once.
+                let mut styled = false;
                 for (section, list) in &sections {
                     crate::widgets::section_label(ui, section);
                     for row in list.chunks(columns) {
@@ -697,6 +769,14 @@ impl EditorApp {
                                 self.place_tile(ui, *item, tile, can_place);
                             }
                         });
+                        let picked = row
+                            .iter()
+                            .any(|item| item.plan.is_some_and(|pick| self.plan_armed(pick)));
+                        if picked && !styled {
+                            styled = true;
+                            ui.add_space(4.0);
+                            self.place_style_row(ui);
+                        }
                     }
                     ui.add_space(6.0);
                 }
@@ -707,7 +787,7 @@ impl EditorApp {
     /// name; hovered, it turns larger in the tooltip.
     fn place_tile(&mut self, ui: &mut egui::Ui, item: Item, side: f32, can_place: bool) {
         let size = egui::vec2(side, side * 0.82 + NAME_ROOM);
-        let sense = if can_place && item.plan.is_some() {
+        let sense = if can_place && (item.plan.is_some() || item.light.is_some()) {
             // A Floor Plan tool is picked, not dragged.
             egui::Sense::click()
         } else if can_place {
@@ -721,16 +801,21 @@ impl EditorApp {
         let visible = ui.is_rect_visible(rect);
         // A Building tile's picture is the Floor Plan panel's drawing, not
         // a rendered one.
-        let picture = (visible && item.plan.is_none() && item.part.is_none())
+        let rendered = item.plan.is_none()
+            && item.part.is_none()
+            && item.light.is_none()
+            && item.vehicle.is_none();
+        let picture = (visible && rendered)
             .then(|| self.asset_browser.piece_picture(ui.ctx(), item.piece))
             .flatten();
-        let failed = (item.plan.is_none() && item.part.is_none())
+        let failed = rendered
             .then(|| self.asset_browser.piece_picture_failed(item.piece))
             .flatten()
             .map(str::to_owned);
-        let armed = match item.plan {
-            Some(pick) => self.plan_armed(pick),
-            None => self.placing.as_ref().is_some_and(|p| p.piece == item.piece),
+        let armed = match (item.plan, item.light) {
+            (Some(pick), _) => self.plan_armed(pick),
+            (_, Some(_)) => self.armed_light() == Some(item.piece),
+            _ => self.placing.as_ref().is_some_and(|p| p.piece == item.piece),
         };
         let palette = theme::palette(ui.ctx());
         let hover = theme::ease(
@@ -756,7 +841,23 @@ impl EditorApp {
         match (&picture, item.plan) {
             (_, Some(pick)) => {
                 painter.rect_filled(frame, 4.0, palette.control_hover.gamma_multiply(0.5));
-                pick.draw(painter, frame.shrink(4.0), palette.accent);
+                if armed {
+                    pick.draw_as(painter, frame.shrink(4.0), palette.accent, &self.new_looks);
+                } else {
+                    pick.draw(painter, frame.shrink(4.0), palette.accent);
+                }
+            }
+            (_, None) if let Some(class) = item.light => {
+                painter.rect_filled(frame, 4.0, palette.control_hover.gamma_multiply(0.5));
+                super::lights::draw_light_kind(painter, frame.shrink(frame.height() * 0.12), class);
+            }
+            (_, None) if let Some(name) = item.vehicle => {
+                painter.rect_filled(frame, 4.0, palette.control_hover.gamma_multiply(0.5));
+                super::place_vehicles::draw_vehicle(
+                    painter,
+                    frame.shrink(frame.height() * 0.12),
+                    name,
+                );
             }
             (_, None) if let Some(shape) = item.part => {
                 painter.rect_filled(frame, 4.0, palette.control_hover.gamma_multiply(0.5));
@@ -831,6 +932,18 @@ impl EditorApp {
                     egui::Sense::hover(),
                 );
                 pick.draw(ui.painter(), rect, accent);
+            } else if let Some(class) = item.light {
+                let (rect, _) = ui.allocate_exact_size(
+                    egui::vec2(HOVER_PICTURE, HOVER_PICTURE * 0.75),
+                    egui::Sense::hover(),
+                );
+                super::lights::draw_light_kind(ui.painter(), rect, class);
+            } else if let Some(name) = item.vehicle {
+                let (rect, _) = ui.allocate_exact_size(
+                    egui::vec2(HOVER_PICTURE, HOVER_PICTURE * 0.75),
+                    egui::Sense::hover(),
+                );
+                super::place_vehicles::draw_vehicle(ui.painter(), rect, name);
             } else if let Some(shape) = item.part {
                 let (rect, _) = ui.allocate_exact_size(
                     egui::vec2(HOVER_PICTURE, HOVER_PICTURE * 0.75),
@@ -854,11 +967,15 @@ impl EditorApp {
                             &super::place_building::building_name(pick.tool().label()),
                         )],
                     )),
+                    None if item.light.is_some() => ui.weak(tr(
+                        "Click, then click in the Scene view to place one. It stays on to place \
+                         more; Escape puts it down.",
+                    )),
                     None => ui.weak(tr("Click to place it in the Scene view, or drag it there.")),
                 };
             }
         });
-        if response.drag_started() && item.plan.is_none() {
+        if response.drag_started() && item.plan.is_none() && item.light.is_none() {
             egui::DragAndDrop::set_payload(ui.ctx(), PiecePayload(item.piece));
         }
         if response.clicked() {
@@ -867,6 +984,13 @@ impl EditorApp {
                     let ctx = ui.ctx().clone();
                     self.arm_plan(pick);
                     if self.plan_armed(pick) {
+                        self.place.used(&ctx, item.piece);
+                    }
+                }
+                None if let Some(class) = item.light => {
+                    let ctx = ui.ctx().clone();
+                    self.arm_light(class);
+                    if self.armed_light().is_some() {
                         self.place.used(&ctx, item.piece);
                     }
                 }
@@ -901,6 +1025,32 @@ fn piece_look(
     scratch.make(assets, &[id]);
     let items = scratch.draw_items(assets, camera, &[id]);
     (!items.is_empty()).then_some((items, scratch, model.center[1] + model.size[1] / 2.0))
+}
+
+/// A vehicle's ghost look standing at its own origin: a blueprint box
+/// the size of its body (its model is only written when it's placed).
+fn vehicle_look(
+    assets: &axcenity_assets::Assets,
+    kind: &axcenity_procedural::vehicles::VehicleKind,
+    camera: axcenity_render::Camera,
+) -> Option<Look> {
+    let mut scratch = Scratch::of(&World::new(), &[]);
+    let workspace = scratch.world.workspace();
+    let (middle, size) = super::place_vehicles::body_box(kind);
+    let id = tree::create(
+        &mut scratch.world,
+        Insertable::Part(PartType::Block),
+        middle,
+    );
+    for (property, value) in [
+        ("Size", Value::Vector3(size)),
+        ("BlueprintTexture", Value::Bool(true)),
+    ] {
+        let _ = scratch.world.set_property(id, property, value);
+    }
+    scratch.world.set_parent(id, Some(workspace)).ok()?;
+    let items = scratch.draw_items(assets, camera, &[id]);
+    (!items.is_empty()).then_some((items, scratch, middle.y + size.y / 2.0))
 }
 
 /// The ghost of a piece whose look at its origin is `items`, standing at
