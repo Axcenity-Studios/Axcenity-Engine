@@ -391,6 +391,13 @@ fn the_building_tiles_come_first_by_section_each_once() {
         );
         assert!(!tile.about.is_empty(), "{} says what it is", tile.name);
     }
+    // A tool button elsewhere opens the section of its choices.
+    use super::super::place_building::section_of;
+    assert_eq!(section_of(PlanTool::Door), Some("Doors"));
+    assert_eq!(section_of(PlanTool::Stairs), Some("Stairs and ramps"));
+    assert_eq!(section_of(PlanTool::Fence), Some("Railings and fences"));
+    assert_eq!(section_of(PlanTool::Fixture), Some("Wall fixtures"));
+    assert_eq!(section_of(PlanTool::Wall), None);
     let mut ids: Vec<&str> = tiles().iter().map(|t| t.id).collect();
     ids.sort();
     ids.dedup();

@@ -166,6 +166,18 @@ pub(in crate::app) fn tiles() -> &'static [Tile] {
     })
 }
 
+/// The Building section that lists `tool`'s choices, for a tool button
+/// elsewhere (the floor plan's tool row) to open the Place panel on:
+/// `open_place(section_of(tool).map(Shelf::Section))`. `None` for a drawing
+/// tool (Select, Wall, Room, Draw Roof).
+#[cfg_attr(not(test), allow(dead_code))]
+pub(in crate::app) fn section_of(tool: PlanTool) -> Option<&'static str> {
+    tiles()
+        .iter()
+        .find(|tile| tile.pick.tool() == tool)
+        .map(|tile| tile.section)
+}
+
 /// A Building tile's name, or its tool's, in the interface's language: as a
 /// piece of a house ("Slider" is a window, "Column" a post), so each is
 /// listed here for the catalogs.
