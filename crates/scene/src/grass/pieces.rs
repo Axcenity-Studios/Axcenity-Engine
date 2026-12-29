@@ -73,24 +73,31 @@ impl Outline {
         {
             return false;
         }
-        // Inside each edge (anticlockwise: the inside is on the left), or
-        // within `margin` of the outline.
+        self.distance(at) <= margin
+    }
+
+    /// How far `at` is from the piece seen from above: 0 inside it
+    /// (inside each edge: anticlockwise, the inside is on the left).
+    pub(super) fn distance(&self, at: Vec2) -> f32 {
+        self.edge(at).max(0.0)
+    }
+
+    /// How far `at` is from the piece's edge seen from above, below 0
+    /// inside it: minus how far in from its nearest edge.
+    pub(super) fn edge(&self, at: Vec2) -> f32 {
         let n = self.corners.len();
         let mut inside = true;
+        let mut nearest = f32::INFINITY;
         for i in 0..n {
             let (a, b) = (self.corners[i], self.corners[(i + 1) % n]);
-            if (b - a).perp_dot(at - a) < 0.0 {
+            let way = b - a;
+            if way.perp_dot(at - a) < 0.0 {
                 inside = false;
-                break;
             }
+            let t = ((at - a).dot(way) / way.length_squared().max(1e-12)).clamp(0.0, 1.0);
+            nearest = nearest.min((a + way * t).distance(at));
         }
-        inside
-            || (0..n).any(|i| {
-                let (a, b) = (self.corners[i], self.corners[(i + 1) % n]);
-                let way = b - a;
-                let t = ((at - a).dot(way) / way.length_squared().max(1e-12)).clamp(0.0, 1.0);
-                (a + way * t).distance(at) <= margin
-            })
+        if inside { -nearest } else { nearest }
     }
 }
 
@@ -256,6 +263,10 @@ mod tests {
         let outline = Outline::of(&corners).unwrap();
         assert_eq!(outline.corners.len(), 4);
         let column = (0.0, 0.5);
+        assert_eq!(outline.distance(Vec2::new(2.0, 1.0)), 0.0);
+        assert!((outline.edge(Vec2::new(2.0, 0.5)) + 0.5).abs() < 1e-5);
+        assert!((outline.distance(Vec2::new(2.0, 2.4)) - 0.4).abs() < 1e-5);
+        assert!((outline.distance(Vec2::new(5.0, 3.0)) - 2f32.sqrt()).abs() < 1e-5);
         assert!(outline.covers(Vec2::new(2.0, 1.0), column, 0.0));
         assert!(!outline.covers(Vec2::new(2.0, 2.4), column, 0.0));
         assert!(outline.covers(Vec2::new(2.0, 2.4), column, 0.5));
