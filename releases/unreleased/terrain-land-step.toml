@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "terrain"
+title = "The Terrain Studio is four steps, and you pick a landscape by its picture"
+details = "The Terrain Studio's three tabs are now four numbered steps in the order a landscape is made: Land, Ground, Plants and Water, with Generate first in Land. The steps and the shown step's tools are in a bar along the bottom of the Scene View, like the floor plan's, and the panel shows the tool you hold with its settings. Land shows every landscape and world preset as a picture in one grid, with four plain sliders (Hill height in units, Hill size, Roughness and Valleys in percent) and the rest under More settings; Use this landscape and Cancel stay visible under the settings, even on a small screen. While a new landscape is previewed, the brushes wait until you use it or cancel, and say so. Water points to Transport for roads, and its painted water brush is now called Lake."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

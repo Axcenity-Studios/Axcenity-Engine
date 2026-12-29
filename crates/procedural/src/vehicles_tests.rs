@@ -641,3 +641,84 @@ fn every_wheel_shows_in_its_arch_and_nothing_of_the_body_is_in_its_way_at_full_l
     faults.dedup_by(|a, b| a.split(':').next() == b.split(':').next());
     assert!(faults.is_empty(), "{faults:#?}");
 }
+
+/// From the driver's seat both door mirrors show through the side glass,
+/// nothing solid in the way; each glass sits inside its rim and sends the
+/// driver's look back along the car, past its side.
+#[test]
+fn the_driver_sees_back_along_both_sides_in_the_door_mirrors() {
+    use glam::DVec3;
+    use vehicles::trim::mirrors;
+    let mut car = vehicles::sedan::body();
+    car.extend(vehicles::trim::sedan_trim());
+    car.extend(vehicles::sedan::lining());
+    car.extend(vehicles::cabin::sedan_cabin());
+    car.extend(vehicles::cabin::steering_wheel().0);
+    let see_through = [Look::Glass, Look::SeamShade, Look::Mirror];
+    let solid: Vec<(Look, [DVec3; 3])> = car
+        .bodies
+        .iter()
+        .filter(|(look, _)| !see_through.contains(look))
+        .flat_map(|(look, body)| {
+            let p = |i: u32| DVec3::from_array(body.positions[i as usize].map(f64::from));
+            body.indices
+                .chunks(3)
+                .map(move |t| (*look, [p(t[0]), p(t[1]), p(t[2])]))
+        })
+        .collect();
+    // What solid thing the segment from `a` to `b` first passes through.
+    let blocked = |a: DVec3, b: DVec3| -> Option<(Look, DVec3)> {
+        let dir = b - a;
+        solid.iter().find_map(|(look, [p0, p1, p2])| {
+            let (e1, e2) = (*p1 - *p0, *p2 - *p0);
+            let h = dir.cross(e2);
+            let det = e1.dot(h);
+            if det.abs() < 1e-12 {
+                return None;
+            }
+            let s = a - *p0;
+            let u = s.dot(h) / det;
+            let q = s.cross(e1);
+            let v = dir.dot(q) / det;
+            let t = e2.dot(q) / det;
+            ((0.0..=1.0).contains(&u) && v >= 0.0 && u + v <= 1.0 && (1e-6..1.0).contains(&t))
+                .then(|| (*look, a + dir * t))
+        })
+    };
+    let eye = vehicles::cabin::DRIVER_EYE;
+    for (glass, side) in mirrors::glasses().iter().zip([-1.0, 1.0]) {
+        // Seen: its middle and points most of the way to its edge, each
+        // from the eye and from a hand's width either side of it.
+        let marks: Vec<DVec3> = std::iter::once(glass.middle)
+            .chain(
+                glass
+                    .outline
+                    .iter()
+                    .step_by(8)
+                    .map(|p| glass.middle.lerp(*p, 0.75)),
+            )
+            .collect();
+        for from in [eye, eye + DVec3::X * 0.05, eye - DVec3::X * 0.05] {
+            for &mark in &marks {
+                // Stop just short, so the mirror's own rim doesn't count.
+                let to = from.lerp(mark, 1.0 - 0.01 / from.distance(mark));
+                assert_eq!(
+                    blocked(from, to),
+                    None,
+                    "the {} mirror's glass is hidden from the driver at {mark:.3}",
+                    if side < 0.0 { "left" } else { "right" }
+                );
+            }
+        }
+        // Facing the driver, and back along the car out past its side.
+        let look = (glass.middle - eye).normalize();
+        assert!(look.dot(glass.facing) < -0.5, "the glass faces away");
+        let back = mirrors::reflect(look, glass.facing);
+        assert!(back.z > 0.99 && back.x * side > 0.0, "it shows {back:.3}");
+        assert_eq!(
+            blocked(glass.middle, glass.middle + back * 6.0),
+            None,
+            "the car's own side fills the middle of the mirror"
+        );
+    }
+}

@@ -398,6 +398,7 @@ impl EditorApp {
     ) {
         let styles = (step == Step::Finishes).then(|| self.style_menu_state(ui.ctx(), plan));
         let input = &mut self.viewport.plan;
+        let mut picked = None;
         ui.horizontal(|ui| {
             let (select, tools) = step.tools().split_at(1);
             let mut tool_card = |ui: &mut egui::Ui, tool: PlanTool| {
@@ -407,6 +408,7 @@ impl EditorApp {
                 {
                     input.stop();
                     input.tool = tool;
+                    picked = Some(tool);
                 }
             };
             // Select, then what the step adds, then its drawing tools.
@@ -451,6 +453,18 @@ impl EditorApp {
                 tool_card(ui, tool);
             }
         });
+        if let Some(tool) = picked {
+            self.show_pieces_for(tool);
+        }
+    }
+
+    /// A Floor Plan tool picked from the panel: one with pieces to pick
+    /// (Door, Window, Stairs...) shows them in the Place panel, where
+    /// their styles are; a drawing tool (Wall, Room) leaves it be.
+    pub(in crate::app) fn show_pieces_for(&mut self, tool: PlanTool) {
+        if let Some(section) = super::place_building::section_of(tool) {
+            self.open_place(Some(super::place_browser::Shelf::Section(section)));
+        }
     }
 
     /// One step's title, its options and the line on what to do next.
@@ -1211,9 +1225,7 @@ fn grid_text(units: f64) -> String {
     }
 }
 
-/// The Scene View is this wide, in points, before every step in the pill
-/// says its name; narrower, only the shown one does (the rest on hover).
-pub(super) const NAMED_STEPS_FROM: f32 = 1250.0;
+pub(super) use super::scene_pill::NAMED_STEPS_FROM;
 
 /// The steps in the floor plan's pill: a chip each with its number, icon
 /// and name (`named`, else only the shown one's), and a tick once the plan
@@ -1222,24 +1234,22 @@ fn step_chips(ui: &mut egui::Ui, shown: Step, done: &[Step], named: bool) {
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 2.0;
         for step in Step::ALL {
-            let check = if done.contains(&step) {
-                format!(" {}", icons::CHECK)
-            } else {
-                String::new()
-            };
-            let label = if named || step == shown {
-                format!("{} {} {}{check}", step.number(), step.icon(), step.label())
-            } else {
-                format!("{} {}{check}", step.number(), step.icon())
-            };
-            if crate::widgets::chip(ui, &label, step == shown)
-                .tip(format!(
-                    "{}. {}: {}",
-                    step.number(),
-                    step.label(),
-                    step.list_tip()
-                ))
-                .clicked()
+            if super::scene_pill::step_chip(
+                ui,
+                step.number(),
+                step.icon(),
+                step.label(),
+                step == shown,
+                done.contains(&step),
+                named,
+            )
+            .tip(format!(
+                "{}. {}: {}",
+                step.number(),
+                step.label(),
+                step.list_tip()
+            ))
+            .clicked()
             {
                 show_step(ui.ctx(), step);
             }

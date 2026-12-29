@@ -153,7 +153,10 @@ impl TerrainStudio {
                 field_reset(ui, tr("Edge"), &mut river.edge, start.edge.clone()).on_hover_text(tr(
                     "What the water's edge is painted with: sand, gravel or mud.",
                 ));
-                let automatic = match RiverEdge::Automatic.layer(world, terrain) {
+                // Only "Automatic" in the box, so it fits; which layer it
+                // takes is on hover.
+                let automatic = tr("Automatic").to_owned();
+                let takes = match RiverEdge::Automatic.layer(world, terrain) {
                     Some((_, name)) => tr_args("Automatic: {layer}", &[("layer", &name)]),
                     None => tr("Automatic: no sand, gravel or mud layer").to_owned(),
                 };
@@ -169,13 +172,16 @@ impl TerrainStudio {
                 egui::ComboBox::from_id_salt("river edge")
                     .selected_text(shown)
                     .show_ui(ui, |ui| {
-                        ui.selectable_value(&mut river.edge, RiverEdge::Automatic, automatic);
+                        ui.selectable_value(&mut river.edge, RiverEdge::Automatic, automatic)
+                            .on_hover_text(&takes);
                         ui.selectable_value(&mut river.edge, RiverEdge::Nothing, tr("Nothing"));
                         for name in names {
                             let option = RiverEdge::Layer(name.clone());
                             ui.selectable_value(&mut river.edge, option, name);
                         }
-                    });
+                    })
+                    .response
+                    .on_hover_text(&takes);
                 ui.end_row();
             });
             let next = match river.points.len() {

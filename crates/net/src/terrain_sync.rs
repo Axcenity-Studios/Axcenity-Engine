@@ -46,6 +46,8 @@ pub struct WireTerrainChunk {
     pub grass: Vec<[u8; MAX_GRASS_TYPES]>,
     /// How far its grass is mown; empty when none of it is.
     pub mown: Vec<u8>,
+    /// How much of its grass is thinned by hand; empty when none is.
+    pub thinned: Vec<u8>,
     pub foliage: Vec<WireFoliage>,
 }
 
@@ -88,6 +90,7 @@ pub fn chunk(world: &World, (terrain, cx, cz): TerrainChunk) -> Option<WireTerra
         water: region.water,
         grass: region.grass,
         mown: region.mown,
+        thinned: region.thinned,
         foliage: region
             .foliage
             .into_iter()
@@ -129,6 +132,7 @@ pub fn apply(world: &mut World, chunk: &WireTerrainChunk) -> bool {
         water: chunk.water.clone(),
         grass: chunk.grass.clone(),
         mown: chunk.mown.clone(),
+        thinned: chunk.thinned.clone(),
         foliage: chunk
             .foliage
             .iter()

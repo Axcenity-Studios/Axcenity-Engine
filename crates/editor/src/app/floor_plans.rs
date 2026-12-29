@@ -872,6 +872,10 @@ impl EditorApp {
             ("Offset", Value::Number(f64::from(tidy(offset)))),
         ];
         properties.extend(preset.properties());
+        // The look picked for new ones in the Place panel.
+        let looks = self.new_looks.properties(preset);
+        properties.retain(|(key, _)| looks.iter().all(|(set, _)| set != key));
+        properties.extend(looks);
         // Your own preset, when one is picked for the tool.
         let kind_of = super::plan_presets::SavedKind::of_opening(kind);
         properties.extend(self.plan_presets.for_new(kind_of));
