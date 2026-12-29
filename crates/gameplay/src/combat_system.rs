@@ -142,6 +142,11 @@ const HIT_REACT: &str = "HitReact";
 const HIT_HEAD: &str = "HitHead";
 const KNOCKBACK: &str = "KnockedDown";
 const GET_UP: &str = "GetUp";
+/// Getting up with the hands brought in to the chest (`body_blows.py`),
+/// for the stance's guard to take over from: over `GetUp`, the guard came
+/// in with both forearms pointing ahead a moment. A state machine without
+/// it gets `GetUp`.
+const BOXER_GET_UP: &str = "BoxingGetUp";
 /// A boxer's reactions (`hit_reactions.py`): a fighter in the stance
 /// struck straight on, on its left or right, or from behind, keeps its guard up and
 /// gives way with the head and shoulders, where the library's `HitReact`
@@ -1341,6 +1346,12 @@ impl State {
         found
     }
 
+    /// The clip a knocked-down fighter gets up with.
+    fn get_up_clip(&mut self, assets: &Assets, machine: &str) -> Option<String> {
+        self.clip_of(assets, machine, BOXER_GET_UP)
+            .or_else(|| self.clip_of(assets, machine, GET_UP))
+    }
+
     /// Seconds a blow of `weight` keeps `target` from fighting and moving:
     /// its stun, and for a knockdown the time on the floor and then its
     /// `GetUp` (before, the stance came back the moment it began getting
@@ -1363,7 +1374,7 @@ impl State {
             .unwrap_or_default()
             .to_owned();
         let get_up = self
-            .clip_of(assets, &machine, GET_UP)
+            .get_up_clip(assets, &machine)
             .and_then(|clip| self.length_of(assets, &clip))
             .unwrap_or(0.0);
         weight.stun() + get_up * RISE_AT
@@ -2099,7 +2110,7 @@ impl State {
                 .and_then(Value::as_str)
                 .unwrap_or_default()
                 .to_owned();
-            let clip = self.clip_of(assets, &machine, GET_UP);
+            let clip = self.get_up_clip(assets, &machine);
             let old = reaction.track;
             if let Some(clip) = clip {
                 let length = self.length_of(assets, &clip).unwrap_or(1.5);
