@@ -312,3 +312,61 @@ fn clicking_a_gable_roofs_ring_turns_its_ridge_and_an_end_switch_slopes_that_end
     assert_eq!(*shape, Some(RoofShape::Gable));
     assert_eq!(points, "30 10");
 }
+
+#[test]
+fn tab_sets_a_picked_handles_typed_value_and_picks_the_next() {
+    let (ctx, world, plan, roof) = house("0 0, 30 0, 30 20, 0 20");
+    let screen = side_screen();
+    let mut input = PlanInput::default();
+    let at = handle_at(&world, plan, Handle::Peak, &screen);
+    drag_on(&ctx, (&screen, roof), &mut input, &world, plan, (at, at));
+    let typed = |input: &mut PlanInput, text: &str| {
+        frame_with(
+            &ctx,
+            (&screen, roof),
+            input,
+            &world,
+            plan,
+            vec![egui::Event::Text(text.to_owned())],
+        );
+    };
+    let tab = |input: &mut PlanInput, modifiers: egui::Modifiers| {
+        let event = egui::Event::Key {
+            key: egui::Key::Tab,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers,
+        };
+        frame_with(&ctx, (&screen, roof), input, &world, plan, vec![event])
+    };
+    let picked = |input: &PlanInput| input.roof_picked.map(|(_, h)| h);
+    // The peak: 8 and Tab sets its height and picks how high it stands.
+    typed(&mut input, "8");
+    let done = tab(&mut input, egui::Modifiers::NONE);
+    let Some(PlanAction::SetNumbers { label, values }) = done else {
+        panic!("{done:?}");
+    };
+    assert_eq!(label, "Set Roof Height");
+    assert_eq!(values, vec![(roof, "Height", 8.0)]);
+    assert_eq!(picked(&input), Some(Handle::Raise));
+    assert!(input.typed.is_empty());
+    // Tab with nothing typed changes nothing and goes on to the eaves.
+    assert!(tab(&mut input, egui::Modifiers::NONE).is_none());
+    assert!(matches!(picked(&input), Some(Handle::Overhang { .. })));
+    // Then the drawn roof's sides, in order, and round to the peak.
+    for k in 0..4 {
+        tab(&mut input, egui::Modifiers::NONE);
+        assert_eq!(picked(&input), Some(Handle::Side(k)));
+    }
+    tab(&mut input, egui::Modifiers::NONE);
+    assert_eq!(picked(&input), Some(Handle::Peak));
+    // Shift+Tab sets what's typed and goes back: round to the last side.
+    typed(&mut input, "12");
+    let done = tab(&mut input, egui::Modifiers::SHIFT);
+    let Some(PlanAction::SetNumbers { values, .. }) = done else {
+        panic!("{done:?}");
+    };
+    assert_eq!(values, vec![(roof, "Height", 12.0)]);
+    assert_eq!(picked(&input), Some(Handle::Side(3)));
+}

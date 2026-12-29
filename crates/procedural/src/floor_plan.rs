@@ -31,7 +31,10 @@ use crate::rotation_from_orientation;
 use crate::v3;
 
 mod brackets;
+mod canopies;
+mod chimneys;
 mod cladding;
+mod door_details;
 mod drawn_roofs;
 mod fences;
 mod finish;
@@ -49,6 +52,7 @@ mod roof_creases;
 mod roof_edges;
 mod roof_faces;
 mod roof_joins;
+mod roof_keep_out;
 mod roof_shapes;
 pub(crate) mod roof_slabs;
 mod roof_trim;
@@ -63,9 +67,13 @@ mod styles;
 mod sweeps;
 mod trims;
 mod undersides;
+mod vents;
 mod wall_sides;
 pub use brackets::Brackets;
+pub use canopies::{AWNING_CANVAS, Canopy, CanopyStyle, Valance};
+pub use chimneys::{Chimney, chimney_blocks, chimney_footprint};
 pub(crate) use cladding::wall_faces;
+pub use door_details::{DoorDetails, DoorLight, Doorbell, PorchLight, door_lights};
 pub use drawn_roofs::{
     DRAWN_FEWEST, DRAWN_MOST, MANSARD_PITCH, Reach as RoofReach, can_be_end, drawn_outline,
     drawn_preview, gable_points, gable_points_text, outline_text, roof_ends, roof_reach,
@@ -82,6 +90,8 @@ pub use openings::OpeningTop;
 pub use openings::free_shape::{FreeShape, ShapePoint};
 #[cfg(test)]
 pub(crate) use openings::shaped::leftover as openings_shaped_leftover;
+pub use openings::door_styles::DoorStyle;
+pub use openings::surrounds::{Band, Head as OpeningHead, Sill as OpeningSill, Surround};
 pub use openings::{PRESETS, Preset, Swing, aperture, inside_side, opening_blocks, swings};
 pub use porches::{
     HEADROOM as PORCH_HEADROOM, Placed as PlacedPorch, Porch, PorchRoof, PorchView,
@@ -113,6 +123,8 @@ pub use structure::{Beam, Column, ColumnShape, beam_blocks, column_blocks};
 pub use styles::{LIBRARY_FOLDER, STYLES, Style};
 pub use trims::{FORMAT as TRIM_FORMAT, TrimSheet, role_of, trim_model};
 pub use undersides::{Underside, first_above};
+pub use vents::{GableVent, RoofVents, SoffitVents, vent_blocks};
+pub(crate) use wall_sides::relief_drawn_within;
 pub use wall_sides::{
     Finish as WallFinish, Relief as WallRelief, Side as WallSide, WAINSCOT_HEIGHT, inside_finish,
     outside_finish,
@@ -335,6 +347,9 @@ pub struct PlanSettings {
     /// The finish on its walls' outsides, and on their insides.
     pub outside_finish: wall_sides::Side,
     pub inside_finish: wall_sides::Side,
+    // Vents and service details:
+    /// The vents in its roofs' boxed soffits (`SoffitVents`).
+    pub soffit_vents: SoffitVents,
 }
 
 /// One wall, on the plan.
@@ -417,6 +432,9 @@ pub struct Opening {
     /// Model pieces it wears: a window's shutters, a door's handles,
     /// deadbolt and kickplate.
     pub fittings: Fittings,
+    /// What's by a door outside: its porch light, doorbell, house number
+    /// and mailbox.
+    pub details: DoorDetails,
     // Shaped tops:
     /// The shape of its top (`Top`): flat, an arch, or a circle.
     pub top: OpeningTop,
@@ -425,6 +443,16 @@ pub struct Opening {
     pub top_rise: f32,
     /// A free shape's points (`ShapePoints`), as written.
     pub shape_points: String,
+    // Heads and sills:
+    /// What crowns it outside (`HeadStyle`), and what a window stands on
+    /// (`SillStyle`); Auto goes by its wall.
+    pub head_style: openings::surrounds::Head,
+    pub sill_style: openings::surrounds::Sill,
+    /// What hangs over it outside: an awning or a canopy (`Canopy`).
+    pub canopy: Canopy,
+    /// How a door's leaves are made when they aren't glazed
+    /// (`DoorStyle`).
+    pub door_style: DoorStyle,
 }
 
 /// Where an opening ends up in its wall: units along it from its `Start`
@@ -445,6 +473,10 @@ pub struct Hole {
     pub rise: f32,
     /// A free shape's points (`shape` Free; a hole with none is a box).
     pub free: Option<FreeShape>,
+    // Heads and sills:
+    /// Its head and sill outside, and the bands of the wall's outside
+    /// layer they take.
+    pub surround: Surround,
 }
 
 /// One room, on the plan.
@@ -490,6 +522,8 @@ pub struct Plan {
     pub columns: Vec<Column>,
     pub beams: Vec<Beam>,
     pub skylights: Vec<Skylight>,
+    /// Its PlanChimneys.
+    pub chimneys: Vec<Chimney>,
     pub porches: Vec<Porch>,
     /// The stairwells the level below's stairs need in this plan's
     /// floors, on this plan (anticlockwise), when it's a level above:
@@ -497,6 +531,13 @@ pub struct Plan {
     pub wells_below: Vec<Vec<Vec2>>,
     /// The railings round those stairwells (see [`guards`]), on this plan.
     pub guards_below: Vec<Guard>,
+    /// The doors and windows of the levels below, on this plan: each
+    /// one's ends along its wall's middle line and that wall's thickness.
+    /// An outside chimney coming down past them keeps clear of them.
+    pub openings_below: Vec<(Vec2, Vec2, f32)>,
+    /// A level above, standing on the walls of the level below (its
+    /// walls run down through its floor onto theirs).
+    pub on_walls_below: bool,
     /// How high the ground under the whole house is, on this plan: 0, or
     /// below it for a level above (where downspouts reach down to).
     pub ground: f32,
@@ -511,6 +552,9 @@ pub struct Plan {
     /// Hand-placed downspouts (PlanDownspout) with a head of their own,
     /// each with its point on the plan.
     pub own_heads: Vec<(Vec2, hoppers::Head)>,
+    // Vents and service details:
+    /// Its PlanRoofs' gable vents and vent pipes.
+    pub roof_vents: Vec<RoofVents>,
 }
 
 fn number(instance: &axcenity_core::Instance, name: &str, default: f32) -> f32 {
@@ -631,6 +675,8 @@ impl Plan {
             // Wall sides:
             outside_finish: wall_sides::Side::of(instance, "OutsideFinish", "OutsideFinishColor"),
             inside_finish: wall_sides::Side::of(instance, "InsideFinish", "InsideFinishColor"),
+            // Vents and service details:
+            soffit_vents: SoffitVents::of(instance.property("SoffitVents")),
         };
         let mut walls = Vec::new();
         let mut openings = Vec::new();
@@ -643,6 +689,7 @@ impl Plan {
         let mut columns = Vec::new();
         let mut beams = Vec::new();
         let mut skylights = Vec::new();
+        let mut chimneys = Vec::new();
         let mut porches = Vec::new();
         let mut by_hand = roof_edges::ByHand::default();
         for &child in instance.children() {
@@ -718,6 +765,7 @@ impl Plan {
                     glass: GlassKind::of(item.property("Glass")),
                     stool: flag(item, "Stool", true),
                     fittings: Fittings::of(item),
+                    details: DoorDetails::of(item),
                     model: match item.property("Model") {
                         Some(Value::String(model)) if !model.trim().is_empty() => {
                             Some(model.trim().to_owned())
@@ -731,6 +779,10 @@ impl Plan {
                         Some(Value::String(text)) => text.clone(),
                         _ => String::new(),
                     },
+                    head_style: openings::surrounds::Head::of(item.property("HeadStyle")),
+                    sill_style: openings::surrounds::Sill::of(item.property("SillStyle")),
+                    canopy: Canopy::of(item),
+                    door_style: DoorStyle::of(item.property("DoorStyle")),
                 }),
                 ClassName::PlanRoom => rooms.push(Room {
                     id: child,
@@ -842,6 +894,23 @@ impl Plan {
                     glass: GlassKind::of(item.property("Glass")),
                     color: color(item, "Color", Color3::new(0.25, 0.26, 0.28)),
                 }),
+                ClassName::PlanChimney => chimneys.push(Chimney {
+                    id: child,
+                    at: vector2(item, "Point").unwrap_or(Vec2::ZERO),
+                    // Wide enough for the pots asked for.
+                    width: number(item, "Width", 2.6)
+                        .clamp(0.5, 40.0)
+                        .max(chimneys::width_for_pots(chimney_pots(item))),
+                    depth: number(item, "Depth", 1.8).clamp(0.5, 40.0),
+                    extra_height: number(item, "ExtraHeight", 0.0).clamp(0.0, 100.0),
+                    material: material(item, "Material", Material::Brick),
+                    variant: path(item, "MaterialVariant"),
+                    color: color(item, "Color", Color3::new(0.55, 0.3, 0.22)),
+                    corbel: !matches!(item.property("Corbel"), Some(Value::Bool(false))),
+                    pots: chimney_pots(item),
+                    cap: matches!(item.property("Cap"), Some(Value::Bool(true))),
+                    model: path(item, "Model"),
+                }),
                 ClassName::PlanPorch => porches.push(Porch {
                     id: child,
                     start: vector2(item, "Start").unwrap_or(Vec2::ZERO),
@@ -870,6 +939,8 @@ impl Plan {
                     roof_shape: PorchRoof::of(item.property("RoofShape")),
                     covering: (!flag(item, "MatchHouseRoof", true))
                         .then(|| roofing::Covering::of(item.property("RoofCovering"))),
+                    // Stair handles and railings at creation:
+                    railing_style: railings::Style::of(item.property("RailingStyle")),
                 }),
                 ClassName::PlanBeam => beams.push(Beam {
                     id: child,
@@ -961,6 +1032,11 @@ impl Plan {
             }
         }
         stairs::join_flights(&mut stairs, wall_height + settings.floor_thickness);
+        // Vents and service details: its roofs' vents, by roof.
+        let roof_vents = roofs
+            .iter()
+            .filter_map(|r: &Roof| Some(RoofVents::of(r.id, world.get(r.id)?)))
+            .collect();
         for stair in &mut stairs {
             stair.walls = walls
                 .iter()
@@ -980,9 +1056,12 @@ impl Plan {
             columns,
             beams,
             skylights,
+            chimneys,
             porches,
             wells_below: Vec::new(),
             guards_below: Vec::new(),
+            openings_below: Vec::new(),
+            on_walls_below: false,
             ground: 0.0,
             grade: None,
             // Downspout heads:
@@ -992,6 +1071,7 @@ impl Plan {
                 .filter_map(|&(id, at)| Some((at, hoppers::own_head(world.get(id)?)?)))
                 .collect(),
             by_hand,
+            roof_vents,
         };
         // A level above: the level below's stairs come up through it.
         if let Some(below) = instance
@@ -1001,6 +1081,7 @@ impl Plan {
         {
             // It stands on the walls below.
             plan.settings.foundation = None;
+            plan.on_walls_below = true;
             plan.wells_below = below
                 .stairs
                 .iter()
@@ -1013,7 +1094,7 @@ impl Plan {
                 .collect();
             plan.ground = below.to_world(Vec2::ZERO, below.ground).y - plan.settings.origin.y;
             let onto = |p: Vec2| plan.to_plan(below.to_world(p, 0.0));
-            plan.guards_below = guards(&below.stairs)
+            let guards_below = guards(&below.stairs)
                 .into_iter()
                 .map(|guard| Guard {
                     a: onto(guard.a),
@@ -1022,6 +1103,21 @@ impl Plan {
                     ..guard
                 })
                 .collect();
+            let openings_below = below
+                .openings
+                .iter()
+                .filter_map(|opening| {
+                    let wall = below.walls.iter().find(|w| Some(w.id) == opening.wall)?;
+                    let d = wall.direction();
+                    let middle = wall.start + d * opening.offset;
+                    let half = d * opening.width / 2.0;
+                    Some((middle - half, middle + half, wall.thickness))
+                })
+                .chain(below.openings_below.iter().copied())
+                .map(|(a, b, thickness)| (onto(a), onto(b), thickness))
+                .collect();
+            plan.guards_below = guards_below;
+            plan.openings_below = openings_below;
         }
         Some(plan)
     }
@@ -1069,7 +1165,7 @@ impl Plan {
             top - sill
         };
         let rise = openings::shaped::rise_of(shape, opening.top_rise, to - from, room);
-        (top - sill > 0.05).then_some(Hole {
+        let mut hole = Hole {
             from,
             to,
             sill,
@@ -1078,7 +1174,11 @@ impl Plan {
             shape,
             rise,
             free,
-        })
+            surround: Default::default(),
+        };
+        let index = self.wall_index(opening.wall?)?;
+        hole.surround = openings::surrounds::surround(self, index, opening, &hole);
+        (top - sill > 0.05).then_some(hole)
     }
 
     /// Where along its wall `opening`'s hole may be, from its start: clear
@@ -2009,8 +2109,11 @@ pub(super) fn mitre_top(plan: &Plan, layout: &Layout, segment: &Segment, k: usiz
         {
             return None;
         }
+        // As thick as each other, its foot stands across the joint: on
+        // the taller one's side as high as that, over the lower one too,
+        // its face over the lower one skinned (`cladding::foot_strip`).
         let top = if (a.thickness - b.thickness).abs() < 1e-3 {
-            top_of(a).min(top_of(b))
+            top_of(a).max(top_of(b))
         } else if a.thickness > b.thickness {
             top_of(a)
         } else {
@@ -2290,4 +2393,9 @@ pub fn gutters_laid_out(plan: &Plan, layout: &Layout, roof: &Roof) -> LaidOut {
             }
         }
     })
+}
+
+/// A PlanChimney's `Pots` (0 to 4).
+fn chimney_pots(item: &axcenity_core::Instance) -> usize {
+    number(item, "Pots", 2.0).round().clamp(0.0, 4.0) as usize
 }

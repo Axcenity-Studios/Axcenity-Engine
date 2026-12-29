@@ -350,6 +350,132 @@ fn edge_noise_makes_the_paints_outer_edge_ragged_and_leaves_the_road_and_heights
     assert_eq!(again.paint(), data.paint());
 }
 
+#[test]
+fn wheel_tracks_wear_two_sunk_ragged_ruts_and_leave_patchy_grass_between_them() {
+    use crate::paths::PathPreset;
+    use crate::paths::wheel_tracks::{RUT_HALF, RUT_SINK, TRACK_HALF};
+    let mut world = World::new();
+    // A finer terrain than the others' (a sample every quarter unit), so
+    // the ruts show: 64 units across, flat 30 up.
+    let workspace = world.workspace();
+    let land = world.create(ClassName::Terrain).unwrap();
+    world.set_parent(land, Some(workspace)).unwrap();
+    set(
+        &mut world,
+        land,
+        "Position",
+        Value::Vector3(Vector3::default()),
+    );
+    set(
+        &mut world,
+        land,
+        "Size",
+        Value::Vector3(Vector3::new(64.0, 100.0, 64.0)),
+    );
+    world.set_terrain(land, Arc::new(TerrainData::flat(257, 257, 0.3).unwrap()));
+    let (spline, road) = path(&mut world, &[(-40.0, 30.0, 0.0), (40.0, 30.0, 0.0)]);
+    for (name, value) in PathPreset::DirtRoad.properties() {
+        set(&mut world, road, name, value);
+    }
+    set(&mut world, road, "WheelTracks", Value::Bool(true));
+    let settings = PathSettings::of(world.get(road).unwrap()).unwrap();
+    assert!(settings.has_wheel_tracks());
+    let curve = SplineCurve::of(&world, spline).unwrap();
+    let placement = placement(&world, land);
+    let mut data = TerrainData::clone(world.terrain(land).unwrap());
+    apply_path(&mut data, &placement, &curve, &settings, Some(2), None);
+    let paint = |data: &TerrainData, x: f32, z: f32| {
+        let grid = placement.to_grid(data, x, z);
+        data.paint()[data.index(grid.x.round() as usize, grid.y.round() as usize)][2]
+    };
+    let ground = |data: &TerrainData, x: f32, z: f32| placement.ground_y(data, x, z).unwrap();
+    let xs: Vec<f32> = (0..160).map(|step| -20.0 + step as f32 * 0.25).collect();
+    for &x in &xs {
+        // Both ruts are worn bare down their middles, and sunk.
+        for side in [-1.0, 1.0] {
+            assert_eq!(paint(&data, x, side * TRACK_HALF), 255, "rut at {x}");
+            let sunk = ground(&data, x, 0.0) - ground(&data, x, side * TRACK_HALF);
+            assert!(
+                sunk > (settings.dip + RUT_SINK) * 0.8,
+                "{x}: the rut is {sunk} down"
+            );
+        }
+        // Grass is left beyond them.
+        assert_eq!(paint(&data, x, TRACK_HALF + 3.0), 0, "past the ruts at {x}");
+    }
+    // Between them the field's own turf, hardly worn, but for a few bare
+    // patches here and there.
+    let middles: Vec<u8> = xs
+        .iter()
+        .flat_map(|&x| [-0.6, 0.0, 0.6].map(|z| paint(&data, x, z)))
+        .collect();
+    let share = |keep: fn(u8) -> bool| {
+        middles.iter().filter(|&&p| keep(p)).count() as f32 / middles.len() as f32
+    };
+    let (turf, bare) = (share(|p| p < 60), share(|p| p > 200));
+    assert!(turf > 0.7, "{turf} of the strip is turf");
+    assert!((0.01..0.2).contains(&bare), "{bare} of the strip is bare");
+    // The ruts' worn width wanders from place to place.
+    let widths: Vec<usize> = xs
+        .iter()
+        .map(|&x| {
+            (0..24)
+                .filter(|&step| {
+                    let z = TRACK_HALF - 1.5 * RUT_HALF + step as f32 * 0.125;
+                    paint(&data, x, z) == 255
+                })
+                .count()
+        })
+        .collect();
+    let (least, most) = (widths.iter().min().unwrap(), widths.iter().max().unwrap());
+    assert!(most - least >= 3, "an even rut: {widths:?}");
+    // The grass between the ruts is mown short, and a little just outside
+    // them; none in them or past them.
+    let mown = |data: &TerrainData, x: f32, z: f32| {
+        let grid = placement.to_grid(data, x, z);
+        data.mown_at(grid.x.round() as usize, grid.y.round() as usize)
+    };
+    for &x in &xs {
+        assert!(mown(&data, x, 0.0) > 0.5, "{x}: the middle grows tall");
+        assert_eq!(mown(&data, x, TRACK_HALF), 0.0, "{x}: mown in the rut");
+        assert_eq!(mown(&data, x, TRACK_HALF + 3.0), 0.0, "{x}: mown past it");
+    }
+    // Applying again wears it no further.
+    let mut again = data.clone();
+    apply_path(&mut again, &placement, &curve, &settings, Some(2), None);
+    assert_eq!(again.paint(), data.paint());
+    assert_eq!(again.mown(), data.mown());
+    let moved = again
+        .heights()
+        .iter()
+        .zip(data.heights())
+        .map(|(a, b)| (a - b).abs())
+        .fold(0.0, f32::max);
+    assert!(moved < 1e-6, "applying again moved the ground {moved}");
+    // Taking the road away lets the grass grow back to its full height.
+    let line: Vec<Vec3> = curve
+        .polyline(1.0)
+        .iter()
+        .map(|p| Vec3::new(p.x, p.y, p.z))
+        .collect();
+    crate::ground_back::smooth_back(
+        &mut again,
+        &placement,
+        &line,
+        &settings,
+        [Some(2), None],
+        &|_| false,
+    );
+    assert!(!again.has_mown(), "the grass is left mown");
+    // Not on a road that lays a surface: there the whole width is road.
+    let paved = PathSettings {
+        surface: crate::paths::Surface::Asphalt,
+        ..settings
+    };
+    assert!(!paved.has_wheel_tracks());
+    assert_eq!(paved.paint_amounts(0.0, Vec2::ZERO, false).0, 1.0);
+}
+
 /// Painted grass on every other sample of `data` (4 units apart).
 fn sow(data: &mut TerrainData) {
     let foliage = data.foliage_mut();

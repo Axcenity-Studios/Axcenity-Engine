@@ -542,9 +542,9 @@ fn baking_saves_the_models_trim_sheet_trims_are_drawn_with() {
             _ => None,
         })
         .collect();
-    // The door's frame, drawn with the sheet, and its casing swept on
-    // each face.
-    assert_eq!(meshes.len(), 5, "{meshes:?}");
+    // The door's frame, drawn with the sheet, its casing swept on each
+    // face, and (an outside door) its deadbolt's rose on each face.
+    assert_eq!(meshes.len(), 7, "{meshes:?}");
     for (i, mesh) in meshes.iter().enumerate() {
         assert!(mesh.ends_with(&format!("#Piece{}", i + 1)), "{mesh}");
         let file = mesh.split('#').next().unwrap();
@@ -973,6 +973,50 @@ fn a_skylight_click_puts_one_in_the_roof_slope_over_it() {
         Some(&Value::Vector2(axcenity_core::Vector2::new(10.0, 16.0)))
     );
     assert_eq!(app.world.get(light).unwrap().children().len(), 13);
+}
+
+#[test]
+fn a_chimney_click_stands_one_through_the_roof_or_against_a_wall() {
+    let mut app = EditorApp::new(None);
+    let plan = inserted(&mut app, Insertable::FloorPlan, None);
+    square(&mut app, plan);
+    app.add_plan_roof(plan);
+    app.history.seal();
+    let names = |app: &EditorApp, id| -> Vec<String> {
+        app.world
+            .get(id)
+            .unwrap()
+            .children()
+            .iter()
+            .map(|c| app.world.get(*c).unwrap().name().to_owned())
+            .collect()
+    };
+    // Inside the walls: up through the roof, no base or shoulders.
+    app.plan_action(PlanAction::AddChimney {
+        plan,
+        at: Vec2::new(10.0, 8.0),
+    });
+    app.history.seal();
+    assert_eq!(app.history.undo_label(), Some("Add Chimney"));
+    let chimney = children_of(&app, plan, ClassName::PlanChimney)[0];
+    assert_eq!(app.selected, Some(chimney));
+    let inside = names(&app, chimney);
+    assert!(inside.iter().any(|n| n == "ChimneyStack"), "{inside:?}");
+    assert!(inside.iter().any(|n| n == "ChimneyPot"), "{inside:?}");
+    assert!(!inside.iter().any(|n| n == "ChimneyBase"), "{inside:?}");
+    // Dragged outside a wall: it stands against it from the ground.
+    app.plan_action(PlanAction::SetStairPoints(vec![(
+        (chimney, true),
+        Vec2::new(-2.0, 8.0),
+    )]));
+    app.history.seal();
+    assert_eq!(app.history.undo_label(), Some("Move Chimney"));
+    let outside = names(&app, chimney);
+    assert!(outside.iter().any(|n| n == "ChimneyBase"), "{outside:?}");
+    assert!(
+        outside.iter().any(|n| n == "ChimneyShoulder"),
+        "{outside:?}"
+    );
 }
 
 #[test]

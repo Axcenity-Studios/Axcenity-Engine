@@ -56,7 +56,7 @@ impl RiverTool {
 }
 
 /// The terrain's flood level (world Y) when its Water is on.
-fn flood_of(world: &World, terrain: InstanceId) -> Option<f32> {
+pub(super) fn flood_of(world: &World, terrain: InstanceId) -> Option<f32> {
     let instance = world.get(terrain)?;
     (instance.property("Water").and_then(Value::as_bool) == Some(true)).then(|| {
         instance
@@ -71,7 +71,7 @@ fn flood_of(world: &World, terrain: InstanceId) -> Option<f32> {
 /// The outline of a strip round `line` (world, each point at the height
 /// to draw it), `left[i]` units to its left and `right[i]` to its right at
 /// each point, as a closed line.
-fn strip_outline(line: &[Vec3], left: &[f32], right: &[f32]) -> Vec<Vec3> {
+pub(super) fn strip_outline(line: &[Vec3], left: &[f32], right: &[f32]) -> Vec<Vec3> {
     if line.len() < 2 || left.len() != line.len() || right.len() != line.len() {
         return Vec::new();
     }
@@ -114,7 +114,7 @@ fn sideways(line: &[Vec3]) -> Vec<Vec2> {
 }
 
 /// Every `step`th item of `line`, and its last.
-fn thinned<T: Copy>(line: &[T], step: usize) -> Vec<T> {
+pub(super) fn thinned<T: Copy>(line: &[T], step: usize) -> Vec<T> {
     let step = step.max(1);
     let mut out: Vec<T> = line.iter().step_by(step).copied().collect();
     if line.len() > 1 && !(line.len() - 1).is_multiple_of(step) {

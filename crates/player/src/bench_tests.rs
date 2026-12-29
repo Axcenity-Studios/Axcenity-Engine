@@ -999,6 +999,45 @@ fn shoot_project() {
         for _ in 0..40 {
             particles.update(&world, 0.25);
         }
+        // `AXCENITY_SHOT_WEATHER`: the weather's field (the roofs, the sky's
+        // share under them and the crowns, which the sky's light and the
+        // sun's bounce under trees read) is cast against the world as the
+        // player casts it, `AXCENITY_SHOT_WEATHER_FRAMES` updates (240)
+        // before the first frame. Without it no field is drawn, as before.
+        let weather = std::env::var_os("AXCENITY_SHOT_WEATHER").is_some();
+        let mut surfaces = |skip: Option<axcenity_core::InstanceId>,
+                            paths: &[(Vector3, Vector3)]| {
+            axcenity_physics::surface_hits(&world, &assets, skip, paths)
+                .into_iter()
+                .map(|hit| {
+                    hit.map(|hit| axcenity_scene::SurfaceHit {
+                        position: hit.position,
+                        normal: hit.normal,
+                        plant: hit.plant,
+                        crown: !hit.can_collide,
+                        part: Some(hit.instance),
+                    })
+                })
+                .collect()
+        };
+        if weather {
+            // Only its camera is read: the field is cast round it.
+            let mut list = axcenity_scene::build_draw_list_posed(
+                &world,
+                &assets,
+                camera,
+                &Default::default(),
+                &mut cache,
+            );
+            let frames = std::env::var("AXCENITY_SHOT_WEATHER_FRAMES")
+                .ok()
+                .and_then(|frames| frames.parse().ok())
+                .unwrap_or(240);
+            for _ in 0..frames {
+                particles.add_weather(&mut list);
+                particles.update_against(&world, 1.0 / 60.0, &mut surfaces);
+            }
+        }
         let mut build = |cache: &mut TerrainCache, camera: Camera| {
             let mut list = axcenity_scene::build_draw_list_posed(
                 &world,
@@ -1009,7 +1048,12 @@ fn shoot_project() {
             );
             list.time = frame_number as f32 / 60.0;
             frame_number += 1;
-            particles.update(&world, 1.0 / 60.0);
+            if weather {
+                particles.add_weather(&mut list);
+                particles.update_against(&world, 1.0 / 60.0, &mut surfaces);
+            } else {
+                particles.update(&world, 1.0 / 60.0);
+            }
             particles.draw(&mut list, &world, &assets);
             list
         };

@@ -1,0 +1,46 @@
+{
+  "de": {
+    "Crowding": "Verdichtung",
+    "How much the whorls crowd closer together toward the tip, as at a spruce's top: 0 evenly spaced.": "Wie stark die Quirle zur Spitze hin enger zusammenrücken, wie oben an einer Fichte: 0 gleichmäßig verteilt."
+  },
+  "es": {
+    "Crowding": "Apiñamiento",
+    "How much the whorls crowd closer together toward the tip, as at a spruce's top: 0 evenly spaced.": "Cuánto se juntan los verticilos hacia la punta, como en la copa de una pícea: 0, espaciados por igual."
+  },
+  "fr": {
+    "Crowding": "Resserrement",
+    "How much the whorls crowd closer together toward the tip, as at a spruce's top: 0 evenly spaced.": "À quel point les verticilles se resserrent vers la pointe, comme en haut d'un épicéa : 0, espacés également."
+  },
+  "it": {
+    "Crowding": "Addensamento",
+    "How much the whorls crowd closer together toward the tip, as at a spruce's top: 0 evenly spaced.": "Quanto i verticilli si avvicinano verso la punta, come in cima a un abete rosso: 0 equidistanti."
+  },
+  "ja": {
+    "Crowding": "密集",
+    "How much the whorls crowd closer together toward the tip, as at a spruce's top: 0 evenly spaced.": "先端に向かって輪生枝がどれだけ詰まるか(トウヒの梢のように)。0 で等間隔。"
+  },
+  "ko": {
+    "Crowding": "밀집",
+    "How much the whorls crowd closer together toward the tip, as at a spruce's top: 0 evenly spaced.": "윤생가지가 끝으로 갈수록 얼마나 촘촘해지는지(가문비나무 꼭대기처럼). 0이면 고르게 배치됩니다."
+  },
+  "pl": {
+    "Crowding": "Zagęszczenie",
+    "How much the whorls crowd closer together toward the tip, as at a spruce's top: 0 evenly spaced.": "Jak bardzo okółki zbliżają się do siebie ku wierzchołkowi, jak na szczycie świerka: 0 – równe odstępy."
+  },
+  "pt-BR": {
+    "Crowding": "Adensamento",
+    "How much the whorls crowd closer together toward the tip, as at a spruce's top: 0 evenly spaced.": "Quanto os verticilos se aproximam em direção à ponta, como no topo de um abeto: 0, espaçados por igual."
+  },
+  "ru": {
+    "Crowding": "Сгущение",
+    "How much the whorls crowd closer together toward the tip, as at a spruce's top: 0 evenly spaced.": "Насколько мутовки сближаются к верхушке, как у ели: 0 — равномерно."
+  },
+  "tr": {
+    "Crowding": "Sıklaşma",
+    "How much the whorls crowd closer together toward the tip, as at a spruce's top: 0 evenly spaced.": "Halkaların uca doğru ne kadar sıklaştığı, bir ladinin tepesindeki gibi: 0 eşit aralıklı."
+  },
+  "zh-Hans": {
+    "Crowding": "密集度",
+    "How much the whorls crowd closer together toward the tip, as at a spruce's top: 0 evenly spaced.": "轮生枝向顶端靠拢的程度,如云杉树顶:0 为均匀分布。"
+  }
+}

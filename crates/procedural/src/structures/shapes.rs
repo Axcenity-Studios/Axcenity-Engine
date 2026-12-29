@@ -155,6 +155,40 @@ fn face(body: &mut Body, points: &[DVec3], inside: DVec3, uv: impl Fn(DVec3) -> 
     }
 }
 
+/// A solid of six four-cornered faces: `ends[0]` and `ends[1]` are its
+/// two end faces (corners in the same order round each), joined side by
+/// side, colliding as one convex piece. Each face's picture is laid
+/// square to the axis it faces most nearly, as a cut stone's is.
+pub(crate) fn hexahedron(ends: [[DVec3; 4]; 2]) -> Body {
+    let mut body = Body::default();
+    let middle = ends.iter().flatten().copied().sum::<DVec3>() / 8.0;
+    let mut quads = vec![ends[0].to_vec(), ends[1].to_vec()];
+    for k in 0..4 {
+        let j = (k + 1) % 4;
+        quads.push(vec![ends[0][k], ends[0][j], ends[1][j], ends[1][k]]);
+    }
+    for quad in quads {
+        let normal = (quad[2] - quad[0]).cross(quad[3] - quad[1]).abs();
+        let uv = move |w: DVec3| {
+            if normal.x >= normal.y && normal.x >= normal.z {
+                [w.z / TILE, -w.y / TILE]
+            } else if normal.z >= normal.y {
+                [w.x / TILE, -w.y / TILE]
+            } else {
+                [w.x / TILE, w.z / TILE]
+            }
+        };
+        face(&mut body, &quad, middle, uv);
+    }
+    body.pieces.push(
+        ends.iter()
+            .flatten()
+            .map(|p| [p.x as f32, p.y as f32, p.z as f32])
+            .collect(),
+    );
+    body
+}
+
 /// Adds the flat polygon `points` (convex, in order either way round),
 /// facing up.
 pub(crate) fn upward(body: &mut Body, points: &[DVec3]) {

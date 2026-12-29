@@ -57,9 +57,26 @@ impl EditorApp {
                 self.river_view.key.clear();
             }
         }
+        // The Coast tool the same: Enter shapes it, Backspace takes back a
+        // point.
+        if self.terrain.tool == Some(TerrainTool::Coast) {
+            let (enter, back) = ctx.input_mut(|input| {
+                (
+                    input.consume_key(egui::Modifiers::NONE, egui::Key::Enter),
+                    input.consume_key(egui::Modifiers::NONE, egui::Key::Backspace),
+                )
+            });
+            if enter && let Some(terrain) = self.terrain.target {
+                self.finish_coast(terrain);
+            }
+            if back {
+                self.terrain.coast.points.pop();
+                self.coast_view.key.clear();
+            }
+        }
         // Esc first lets go of a half-made grade or river, then puts the
         // tool down (shared rule 3).
-        if escape && !self.cancel_grade() && !self.cancel_river() {
+        if escape && !self.cancel_grade() && !self.cancel_river() && !self.cancel_coast() {
             self.terrain.pick(None);
         }
     }
@@ -81,6 +98,8 @@ impl EditorApp {
                 crate::terrain_studio::GradeShape::Pad => (0.5, 0.0, true),
             },
             Some(TerrainTool::River) => (self.terrain.river.width / 2.0, 0.0, false),
+            Some(TerrainTool::Mouth) => (self.terrain.mouth.width / 2.0, 0.0, false),
+            Some(TerrainTool::Coast) => (2.0, 0.0, false),
             _ => (brush.radius, brush.falloff, brush.shape == Shape::Square),
         };
         Some(TerrainBrush {
@@ -115,6 +134,14 @@ impl EditorApp {
         }
         if tool == TerrainTool::River {
             self.river_pointer(terrain, pointer);
+            return;
+        }
+        if tool == TerrainTool::Mouth {
+            self.mouth_pointer(terrain, pointer);
+            return;
+        }
+        if tool == TerrainTool::Coast {
+            self.coast_pointer(terrain, pointer);
             return;
         }
         if pointer.pressed
@@ -289,6 +316,8 @@ impl EditorApp {
             }
             TerrainTool::Grade
             | TerrainTool::River
+            | TerrainTool::Mouth
+            | TerrainTool::Coast
             | TerrainTool::Auto
             | TerrainTool::Generate
             | TerrainTool::Erode

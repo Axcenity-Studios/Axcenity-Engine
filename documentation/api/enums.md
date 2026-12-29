@@ -360,6 +360,12 @@ The choices of `Enum.MechanismMotion`.
 
 Items: `Hinge`, `Slide`
 
+## Enum.FighterMoveset
+
+The choices of `Enum.FighterMoveset`.
+
+Items: `Unarmed`, `Sword`
+
 ## Enum.GearDirection
 
 The choices of `Enum.GearDirection`.

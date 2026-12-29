@@ -25,6 +25,7 @@ use std::time::SystemTime;
 use axcenity_core::{Color3, EnumItem};
 use axcenity_editor_kit::lengths;
 use axcenity_procedural::PathPreset;
+use axcenity_procedural::lane_lines;
 use eframe::egui::{self, Color32, Rect, vec2};
 use serde::{Deserialize, Serialize};
 
@@ -702,6 +703,15 @@ impl EditorApp {
                 _ => PathPreset::GravelRoad,
             });
         }
+        if let Some((options, variant)) = &self.road_variant
+            && *options == self.road_options
+        {
+            let _ = self.world.set_property(
+                path,
+                "SurfaceMaterialVariant",
+                Value::String(variant.clone()),
+            );
+        }
         if let Some(kind) = self.own_road_kind().cloned()
             && kind.base() == preset
         {
@@ -735,8 +745,29 @@ impl EditorApp {
     /// it.
     fn set_up_as_own_kind(&mut self, path: InstanceId, kind: &RoadKind) {
         let base = kind.base();
+        // Its lines changed along a stretch are its own (tied to its
+        // Spline points): they stay, over the kind's whole-line changes.
+        let stretches: Vec<_> = match self
+            .world
+            .get(path)
+            .and_then(|p| p.property("LineMarkings"))
+        {
+            Some(Value::String(text)) => lane_lines::parse(text)
+                .into_iter()
+                .filter(|mark| !mark.is_whole())
+                .collect(),
+            _ => Vec::new(),
+        };
         self.set_up_path(path, base);
         for (name, value) in kind.properties() {
+            let value = match (name.as_str(), value) {
+                ("LineMarkings", Value::String(whole)) if !stretches.is_empty() => {
+                    let mut marks = lane_lines::parse(&whole);
+                    marks.extend(stretches.iter().cloned());
+                    Value::String(lane_lines::write(&marks))
+                }
+                (_, value) => value,
+            };
             let _ = self.world.set_property(path, &name, value);
         }
         let saved = std::mem::replace(&mut self.road_options, kind.options());
@@ -968,9 +999,21 @@ impl EditorApp {
         let Some(&road) = self.selected_roads().first() else {
             return false;
         };
-        let Some(path) = self.world.get(road) else {
+        let Some(name) = self.copy_road_options(road) else {
             return false;
         };
+        self.output.info(tr_args(
+            "The Roads panel's options are now {road}'s. Draw with them, or save them as your \
+             own kind.",
+            &[("road", &name)],
+        ));
+        true
+    }
+
+    /// The Roads panel's options and kind become the road `road`'s (its
+    /// TerrainPath), surface look included; gives its Spline's name.
+    pub(super) fn copy_road_options(&mut self, road: InstanceId) -> Option<String> {
+        let path = self.world.get(road)?;
         let linked = match path.attribute(ATTRIBUTE) {
             Some(Value::String(id)) => self.road_kinds.get(id).cloned(),
             _ => None,
@@ -986,15 +1029,17 @@ impl EditorApp {
             .and_then(|s| self.world.get(s))
             .map(|s| s.name().to_owned())
             .unwrap_or_default();
+        // The editor sets the surface's look itself (`set_up_path`), so
+        // the road's own is kept for roads drawn with these options.
+        let variant = match path.property("SurfaceMaterialVariant") {
+            Some(Value::String(variant)) => Some(variant.clone()),
+            _ => None,
+        };
         self.pick_built_in_kind(base);
         self.road_kind = linked.map(|kind| kind.id);
+        self.road_variant = variant.map(|variant| (options.clone(), variant));
         self.road_options = options;
-        self.output.info(tr_args(
-            "The Roads panel's options are now {road}'s. Draw with them, or save them as your \
-             own kind.",
-            &[("road", &name)],
-        ));
-        true
+        Some(name)
     }
 
     /// Makes a copy of the kind `id` called "<name> 2", and draws it next.

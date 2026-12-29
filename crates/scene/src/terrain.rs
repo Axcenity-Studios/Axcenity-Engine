@@ -1387,10 +1387,12 @@ mod tests {
             shore.samples[row + x]
         };
         assert_eq!(sample(-60.0)[1], 0.0, "under the sea");
+        // 6 from the last sample under the sea (x = 18; the one at 20 is
+        // at its top). The ground is 0.4 over it there, but rises 1 in 10,
+        // no steeper than `shore::LEAST_RISE`, so it counts as 0.6 over.
         let bank = sample(24.0);
-        assert!((bank[0] - 0.4).abs() < 0.05, "{bank:?}");
-        // About 5 from the last sample under the sea (x = 19 or so).
-        assert!((bank[1] - 5.0).abs() <= 1.01, "{bank:?}");
+        assert!((bank[0] - 0.6).abs() < 0.05, "{bank:?}");
+        assert!((bank[1] - 6.0).abs() <= 1.01, "{bank:?}");
         // Kept while nothing moves; made again when the sea does.
         assert!(Arc::ptr_eq(&shore, &shore_of(&world, &mut cache).unwrap()));
         place(&mut world, Vector3::new(-80.0, -5.0, 0.0));
@@ -1950,6 +1952,57 @@ mod tests {
         assert_eq!(left(32, 49), right(32, 49));
         assert_eq!(left(32, 48), right(32, 48));
         assert!(left(32, 49) > 0);
+    }
+
+    /// The flood carries a map of how deep it is over each chunk's
+    /// corners too, so its waves calm on a beach by the ground. Calmed by
+    /// the screen, a corner under the dry sand was hidden by it and read
+    /// as deep, so its crests rose through the sand as white blobs apart
+    /// from the water (2026-12-25, the coast sheet).
+    #[test]
+    fn the_flood_calms_by_its_depth_over_the_ground() {
+        let (mut world, terrain) = world_with_terrain();
+        let height_of = |y: f32| (y + 32.0) / 128.0;
+        let data = world.terrain_mut(terrain).unwrap();
+        let all = data.bounds();
+        // Ground at -1 for x under 40, at 3 beyond: a shore at x = 40.
+        let heights = data.heights_mut_in(all);
+        for z in 0..257 {
+            for x in 0..257 {
+                heights[z * 257 + x] = height_of(if x < 40 { -1.0 } else { 3.0 });
+            }
+        }
+        world
+            .set_property(terrain, "Water", Value::Bool(true))
+            .unwrap();
+        world
+            .set_property(terrain, "WaterLevel", Value::Number(0.0))
+            .unwrap();
+        let mut cache = TerrainCache::new();
+        let assets = Assets::default();
+        let camera = camera_at(Vec3::new(0.0, 50.0, 0.0));
+        let mut items = Vec::new();
+        cache.draw_all(&world, &assets, &camera, &mut items, &mut Vec::new());
+        let flood = water_items(&items);
+        assert!(!flood.is_empty());
+        let deep = ((1.0 - (-1.0f32 / 4.0).exp()) * 255.0).round() as u8;
+        // Chunk (1, 0) holds samples 32..=64: the shore is in it.
+        let mut maps: Vec<_> = flood
+            .iter()
+            .map(|item| item.material.water_ground.clone().expect("a ground map"))
+            .collect();
+        maps.sort_by(|a, b| {
+            (a.min[1], a.min[0])
+                .partial_cmp(&(b.min[1], b.min[0]))
+                .unwrap()
+        });
+        // Only chunks with ground under the flood draw it: two a row.
+        assert_eq!(maps.len(), 2 * 8);
+        let map = &maps[1];
+        assert_eq!(map.texture.size(), (33, 33));
+        let texel = |x: usize, z: usize| map.texture.rgba()[(z * 33 + x - 32) * 4];
+        assert_eq!(texel(36, 5), deep, "1 under the flood");
+        assert_eq!(texel(44, 5), 0, "the dry beach");
     }
 
     /// Painted water coming down to the flood (a river reaching a lake)

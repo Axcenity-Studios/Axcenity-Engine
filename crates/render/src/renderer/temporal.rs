@@ -475,7 +475,7 @@ fn moving_pipeline(
         depth_stencil: Some(wgpu::DepthStencilState {
             format: DEPTH_FORMAT,
             depth_write_enabled: Some(false),
-            depth_compare: Some(wgpu::CompareFunction::LessEqual),
+            depth_compare: Some(super::NEARER_OR_SAME),
             stencil: Default::default(),
             bias: Default::default(),
         }),

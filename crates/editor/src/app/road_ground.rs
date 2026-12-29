@@ -199,6 +199,8 @@ impl EditorApp {
     /// held as one step with the road's ground (on terrain), its shape
     /// checked as it goes.
     pub(super) fn start_road_drag(&mut self, point: InstanceId) {
+        // A move by the arrow keys under way is its own step first.
+        self.finish_point_nudge();
         self.road_drag = None;
         self.viewport.road_reshaping = None;
         let paths = self.roads_changed_by(point);

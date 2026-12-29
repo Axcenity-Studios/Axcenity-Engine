@@ -11,10 +11,12 @@
 //! hardware joins the same list.
 
 pub mod cabinets;
+pub mod curbside;
 pub mod hydrants;
 pub mod parking;
 pub mod poles;
 pub mod railroad;
+pub mod rural;
 pub mod shapes;
 pub mod standing;
 pub mod stencil;
@@ -362,6 +364,72 @@ pub const KIT: &[KitPiece] = &[
         group: "Railroad crossing",
         about: "The steel relay house beside the line, 2.44 by 1.83 m and 2.5 m tall on its pad, with its door, air conditioner and conduits",
         build: railroad::relay_bungalow,
+    },
+    KitPiece {
+        name: "BikeRack",
+        group: "Curbside",
+        about: "An inverted-U bike rack of 60 mm galvanized pipe, 0.9 m tall and 0.75 m wide, bolted down on two flanges: a bike leans on each side",
+        build: curbside::bike_rack,
+    },
+    KitPiece {
+        name: "ParkingMeter",
+        group: "Curbside",
+        about: "A single-space parking meter on a 60 mm post: a tall narrow head with its display behind a clear window in its hood, coin plate, instructions card and the coin vault's raised door and lock, 1.5 m tall",
+        build: curbside::parking_meter,
+    },
+    KitPiece {
+        name: "DoubleParkingMeter",
+        group: "Curbside",
+        about: "Two blue parking meters side by side on one post, one for each of two spaces",
+        build: curbside::double_parking_meter,
+    },
+    KitPiece {
+        name: "RemovableBollard",
+        group: "Curbside",
+        about: "A removable 114 mm steel bollard in safety yellow, 0.9 m tall, padlocked in a sleeve set flush in the ground with its lid laid back",
+        build: curbside::removable_bollard,
+    },
+    KitPiece {
+        name: "RuralMailbox",
+        group: "Curbside",
+        about: "A black rural mailbox of the standard size with its red flag, on a board on a weathered 4x4 post, its bottom 1.07 m up",
+        build: curbside::rural_mailbox,
+    },
+    KitPiece {
+        name: "GalvanizedRuralMailbox",
+        group: "Curbside",
+        about: "The same rural mailbox in bare galvanized steel, as many are left",
+        build: curbside::galvanized_rural_mailbox,
+    },
+    KitPiece {
+        name: "NewspaperBox",
+        group: "Curbside",
+        about: "A blue steel newspaper box, 1.2 m tall: the paper behind glass in a hinged door with a pull handle, a painted panel and the coin mechanism on top",
+        build: curbside::newspaper_box,
+    },
+    KitPiece {
+        name: "NewspaperBoxes",
+        group: "Curbside",
+        about: "Three newspaper boxes side by side, red, blue and yellow, as they stand at a corner",
+        build: curbside::newspaper_boxes,
+    },
+    KitPiece {
+        name: "FarmGate",
+        group: "Rural access",
+        about: "A 12 ft galvanized tube farm gate, six bars and 50 in tall, hung on two hinge pins in a wooden post and chained shut round the other",
+        build: rural::farm_gate,
+    },
+    KitPiece {
+        name: "WideFarmGate",
+        group: "Rural access",
+        about: "The same tube gate 16 ft across, wide enough for a tractor",
+        build: rural::wide_farm_gate,
+    },
+    KitPiece {
+        name: "CattleGuard",
+        group: "Rural access",
+        about: "A 16 ft cattle guard laid across a road where a fence crosses it: rusted pipe rails over a dark pit in a channel frame, a yellow wing at each end for the fence to tie into",
+        build: rural::cattle_guard,
     },
     KitPiece {
         name: "StreetLightCobraHead",

@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "editor"
+title = "Place scatter items one at a time or fill an area"
+details = "The Scatter panel has Paint, Single and Fill. Single places one item from the palette where you click, showing a see-through preview first, or a red one that says why it can't go there. Fill fills an outline you click around the area with the palette at its density. Each is one undo step. Trees from Insert, Nature land under the mouse when it's over the Scene view."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

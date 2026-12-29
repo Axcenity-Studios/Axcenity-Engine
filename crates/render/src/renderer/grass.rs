@@ -6,7 +6,8 @@
 //!
 //! A field keeps, between frames: its ground (an `Rg32Float` texture of
 //! the ground's height and how much grows there, sent again only when its
-//! [`GrassGround::key`] changes), a uniform, a buffer of placed tufts
+//! [`GrassGround::key`] changes; beside it an `R8Unorm` texture of how
+//! far it's mown, one texel when none of it is), a uniform, a buffer of placed tufts
 //! split into eight buckets (four kinds of tuft, near and far), and the
 //! buckets' indirect arguments. Each frame the arguments' counts are
 //! zeroed, the placing pass fills the buckets and counts them, and a
@@ -251,6 +252,9 @@ struct Kept {
     ground_key: u64,
     ground_size: (u32, u32),
     _ground: wgpu::Texture,
+    /// How far it's mown: the ground's size, or one texel for none.
+    mown_size: (u32, u32),
+    _mown: wgpu::Texture,
     /// Its placed tufts, bucket after bucket (`bases`).
     _tufts: wgpu::Buffer,
     uniform: wgpu::Buffer,
@@ -315,6 +319,15 @@ impl GrassPass {
                 ),
                 entry(2, compute, storage(false)),
                 entry(3, compute, storage(false)),
+                entry(
+                    4,
+                    compute,
+                    wgpu::BindingType::Texture {
+                        sample_type: wgpu::TextureSampleType::Float { filterable: false },
+                        view_dimension: wgpu::TextureViewDimension::D2,
+                        multisampled: false,
+                    },
+                ),
             ],
         });
         let draw_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
@@ -372,7 +385,12 @@ impl GrassPass {
         let tufts = u64::from(CAPACITIES.iter().sum::<u32>()) * TUFT_BYTES;
         self.kept
             .values()
-            .map(|kept| u64::from(kept.ground_size.0) * u64::from(kept.ground_size.1) * 8 + tufts)
+            .map(|kept| {
+                let (ground, mown) = (kept.ground_size, kept.mown_size);
+                u64::from(ground.0) * u64::from(ground.1) * 8
+                    + u64::from(mown.0) * u64::from(mown.1)
+                    + tufts
+            })
             .sum()
     }
 
@@ -414,12 +432,18 @@ impl GrassPass {
             if size.0 < 2 || size.1 < 2 || field.ground.samples.len() < (size.0 * size.1) as usize {
                 continue;
             }
+            let mown = &field.ground.mown;
+            let mown_size = if mown.len() >= (size.0 * size.1) as usize {
+                size
+            } else {
+                (1, 1)
+            };
             let stale = self
                 .kept
                 .get(&field.id)
-                .is_none_or(|kept| kept.ground_size != size);
+                .is_none_or(|kept| kept.ground_size != size || kept.mown_size != mown_size);
             if stale {
-                let kept = self.make(device, size);
+                let kept = self.make(device, size, mown_size);
                 self.kept.insert(field.id, kept);
             }
             let kept = self.kept.get_mut(&field.id).expect("made above");
@@ -440,6 +464,31 @@ impl GrassPass {
                     wgpu::Extent3d {
                         width: size.0,
                         height: size.1,
+                        depth_or_array_layers: 1,
+                    },
+                );
+                let none = [0u8];
+                let cut = if mown_size == size {
+                    &mown[..(size.0 * size.1) as usize]
+                } else {
+                    &none[..]
+                };
+                queue.write_texture(
+                    wgpu::TexelCopyTextureInfo {
+                        texture: &kept._mown,
+                        mip_level: 0,
+                        origin: wgpu::Origin3d::ZERO,
+                        aspect: wgpu::TextureAspect::All,
+                    },
+                    cut,
+                    wgpu::TexelCopyBufferLayout {
+                        offset: 0,
+                        bytes_per_row: Some(mown_size.0),
+                        rows_per_image: Some(mown_size.1),
+                    },
+                    wgpu::Extent3d {
+                        width: mown_size.0,
+                        height: mown_size.1,
                         depth_or_array_layers: 1,
                     },
                 );
@@ -478,8 +527,9 @@ impl GrassPass {
         }
     }
 
-    /// A field's buffers and bind groups, for ground `size` samples.
-    fn make(&self, device: &wgpu::Device, size: (u32, u32)) -> Kept {
+    /// A field's buffers and bind groups, for ground `size` samples and
+    /// how far it's mown in `mown_size` texels.
+    fn make(&self, device: &wgpu::Device, size: (u32, u32), mown_size: (u32, u32)) -> Kept {
         let ground = device.create_texture(&wgpu::TextureDescriptor {
             label: Some("grass ground"),
             size: wgpu::Extent3d {
@@ -495,6 +545,21 @@ impl GrassPass {
             view_formats: &[],
         });
         let view = ground.create_view(&wgpu::TextureViewDescriptor::default());
+        let mown = device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("grass mown"),
+            size: wgpu::Extent3d {
+                width: mown_size.0,
+                height: mown_size.1,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: wgpu::TextureFormat::R8Unorm,
+            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+            view_formats: &[],
+        });
+        let mown_view = mown.create_view(&wgpu::TextureViewDescriptor::default());
         let uniform = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("grass field"),
             size: size_of::<FieldUniform>() as u64,
@@ -536,6 +601,10 @@ impl GrassPass {
                     binding: 3,
                     resource: draws.as_entire_binding(),
                 },
+                wgpu::BindGroupEntry {
+                    binding: 4,
+                    resource: wgpu::BindingResource::TextureView(&mown_view),
+                },
             ],
         });
         let bases = bases();
@@ -567,6 +636,8 @@ impl GrassPass {
             ground_key: 0,
             ground_size: size,
             _ground: ground,
+            mown_size,
+            _mown: mown,
             _tufts: tufts,
             uniform,
             draws,
@@ -619,9 +690,9 @@ impl GrassPass {
                 // step farther (renderer/depth_start.rs), so a blade
                 // behind another is never lit.
                 depth_compare: Some(if drawn == Drawn::Scene {
-                    wgpu::CompareFunction::LessEqual
+                    super::NEARER_OR_SAME
                 } else {
-                    wgpu::CompareFunction::Less
+                    super::NEARER
                 }),
                 stencil: Default::default(),
                 bias: Default::default(),
@@ -838,6 +909,7 @@ mod tests {
             cell: [4.0, 4.0],
             height_range: [0.0, 0.0],
             samples: vec![[0.0, 1.0]; 9],
+            mown: Vec::new(),
         };
         let look = GrassLook {
             max_distance: 50.0,

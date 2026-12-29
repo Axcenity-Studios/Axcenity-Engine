@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "editor"
+title = "Trees: flowers and berries on plants, and a bramble and a berry shrub"
+details = "Tree recipes can grow flowers or bunches of berries among their leaves. Two new species use them: Bramble, low and arching with pink-white flowers, and Berry Shrub, an open bush with bunches of dark, glossy berries."
+features = ["renderer.foliage"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

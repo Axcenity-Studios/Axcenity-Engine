@@ -36,11 +36,13 @@ use crate::viewport::{TerrainBrush, TerrainPointer};
 
 mod biomes;
 mod built_in;
+mod coasts;
 mod disk;
 mod grading;
 mod grass;
 mod jobs;
 mod layers;
+mod mouths;
 pub(super) mod plants;
 mod rivers;
 mod scatter;
@@ -50,11 +52,13 @@ mod world_presets;
 
 pub(super) use world_presets::WorldPresets;
 
+pub(super) use coasts::CoastView;
 pub(super) use disk::terrain_revisions;
 use disk::*;
 pub(super) use grading::GradeView;
 use layers::*;
 pub(super) use layers::{ground_texture_bytes, new_layer, refresh_old_ground_textures};
+pub(super) use mouths::MouthView;
 pub(super) use rivers::RiverView;
 pub(in crate::app) use strokes::stroke_active;
 use strokes::*;

@@ -6,6 +6,19 @@ use rustc_hash::FxHashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 pub(super) const DEPTH_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
+/// The camera's depth is reversed: 1 at the near plane, 0 at the far one
+/// (`lighting::view_matrices`). A float's steps are finest near 0, so this
+/// puts them where distance makes depth's own steps coarsest: a step is
+/// about 1.2e-7 of the distance, not 6e-7 × distance² as with 0 near
+/// (17 mm at 100 m), which made surfaces a few millimetres apart flicker
+/// far off. So the camera's depth is cleared to 0 (the far plane, the sky)
+/// and a nearer surface has the greater depth. Shadow maps keep their
+/// depth the usual way round (their own projections, `Less`, cleared to 1).
+pub(super) const DEPTH_CLEAR: f32 = 0.0;
+/// The camera's depth test for a surface nearer than what's drawn.
+pub(super) const NEARER: wgpu::CompareFunction = wgpu::CompareFunction::Greater;
+/// The camera's depth test for a surface as near or nearer.
+pub(super) const NEARER_OR_SAME: wgpu::CompareFunction = wgpu::CompareFunction::GreaterEqual;
 /// A [`TextureRenderer`]'s texture, as shown (see `create_target_texture`).
 pub(super) const TARGET_SHOW_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 /// A [`TextureRenderer`]'s texture, as drawn into.
@@ -230,7 +243,9 @@ pub(super) struct FrameUniform {
     /// its side in cells (lighting.wgsl's `weather_far_sample`).
     pub(super) weather_far: [f32; 4],
     /// Screen-space GI: x how much of its bounce the scene adds (0 while
-    /// it isn't gathered), then unused.
+    /// it isn't gathered); y how strong the sun's bounce under plants'
+    /// crowns is (lighting.wgsl's `canopy_bounce`; [`canopy_bounce_strength`](super::lighting::canopy_bounce_strength)),
+    /// then unused.
     pub(super) screen_gi: [f32; 4],
     /// What a Climate sets: x the share of the snow's thickness lying in
     /// the open, y under a whole canopy (lighting.wgsl's
@@ -771,6 +786,11 @@ pub(super) struct MapsUniform {
     /// ([`crate::Material::wire_radius`]; 0 for anything else), then how
     /// retroreflective it is (0 to 1, lighting.wgsl's `retroreflection`).
     pub(super) levels: [f32; 4],
+    /// What a leaf cut-out's opacity is scaled by at each of its alpha
+    /// texture's levels, from its largest on the GPU, to keep the share
+    /// its largest covers (`cut_out_levels.rs`; set by the scene's
+    /// material loop, all 1 in keys and for everything else).
+    pub(super) coverage: [[f32; 4]; 3],
 }
 
 /// [`MapsUniform::shading`]'s models, as shader.wgsl names them.
@@ -822,7 +842,7 @@ pub(super) const MATERIAL_TEXTURES: usize = 8;
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub(super) struct MaterialKey {
     pub(super) textures: [Option<u64>; MATERIAL_TEXTURES],
-    pub(super) maps: [[u32; 4]; 15 + SURFACE_PARAMETERS],
+    pub(super) maps: [[u32; 4]; 18 + SURFACE_PARAMETERS],
     /// A terrain chunk's binding (see `terrain::TerrainKey`), all 0 for
     /// everything else.
     pub(super) terrain: terrain::TerrainKey,
@@ -1709,6 +1729,9 @@ pub(super) struct ScenePipeline {
     /// Textures' left-out levels being read back from their files, and
     /// those read and not yet uploaded (`texture_budget.rs`).
     pub(super) level_reads: super::texture_budget::LevelReads,
+    /// What each leaf cut-out's texture levels keep of its coverage
+    /// (`cut_out_levels.rs`).
+    pub(super) cut_out_levels: super::cut_out_levels::CutOutLevels,
     /// How many meshes and textures were freed to fit their budgets since
     /// the graphics settings last changed, for
     /// [`RenderStats::freed_for_budget`](super::RenderStats).

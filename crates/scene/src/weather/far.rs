@@ -24,7 +24,7 @@ use axcenity_render::glam::Vec3;
 use super::roof_drift::{SKY_CODES, side_code, sky_code};
 use super::{
     FIELD_CELLS_REACH, OPEN_SKY_Y, SHELTER_LOW, SKY_STEP, SurfaceMaskKind, Surfaces, cast_columns,
-    field_cells, field_cells_within, prints,
+    field_cells, field_cells_within, prints, roof_cells,
 };
 use std::collections::BTreeMap;
 
@@ -408,11 +408,7 @@ impl FarGrid {
             self.dirty.clear();
             self.roofs_only = roofs_only;
             if roofs_only {
-                self.packed = self
-                    .roof_y
-                    .iter()
-                    .map(|&roof| [roof, 0.0, 0.0, 0.0])
-                    .collect();
+                self.packed = roof_cells(&self.roof_y, &self.canopy, (FAR_SIZE, FAR_SIZE));
             } else if rects == [whole] {
                 self.packed = field_cells(
                     &self.roof_y,

@@ -1,0 +1,4 @@
+---
+date: 2026-12-25
+---
+- **Transit lines** (`core` `ClassName::TransitLine`, `ClassName::TransitStop`, `Enum.TransitMode`, `Enum.TransitLineEnds`; `procedural` `transit.rs`, `transit/route.rs`; `editor` Lines panel `app/transit_lines.rs`, `viewport/line_tool.rs`): stage L1 of the transit lines plan. A line is its name, colour, badge and service, with its stops as children in calling order; Insert ▸ Transit Line opens the Lines panel with Add stops on, and each click on a station adds the next stop. **Decision:** a line's route is found along railways whose ends meet (within 1 m, no sharper than 45°), not drawn by hand, so moving a railway moves the route; a turn-back line on double track keeps right each way and crosses over at the ends. **Decision:** a line will make its own trains from "every N minutes" rather than the user placing Trains (the trains thread's `make_on_route`, next). `docs/editor/transit-lines.md`.

@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "terrain"
+title = "A simpler Roads panel, with a reset on every setting"
+details = "The Roads panel now shows the settings most roads are picked by: how to draw, the height, the kind, its surface, width, lanes, sidewalks and condition, and the barrier, streetlight and utility pole cards. The finer settings are folded under More options. Every setting has a reset arrow beside its name while it differs from how it starts, which takes it back to the kind's own."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

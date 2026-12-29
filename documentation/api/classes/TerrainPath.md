@@ -222,6 +222,14 @@ TerrainPath.Crosswalks: boolean
 
 Whether a crosswalk of continental bars (600 mm wide, 3 m long) is painted in front of the stop line where this road gives way to a bigger one, the stop line set 1.4 m back from it. Off by default (on for the Street preset).
 
+#### StopLines
+
+```luau
+TerrainPath.StopLines: boolean
+```
+
+Whether a solid white stop line is painted across its lanes coming in where it stops at a junction (a road with a centre line). True by default. An Intersection at a junction can turn them on or off there.
+
 #### JunctionControl
 
 ```luau
@@ -374,6 +382,14 @@ TerrainPath.Dip: number
 
 Units Apply sinks the ground in the strip's middle, rising smoothly to its edges, as feet and wheels wear a trail. Applying again sinks it no further. 0 by default.
 
+#### WheelTracks
+
+```luau
+TerrainPath.WheelTracks: boolean
+```
+
+Whether Apply wears a dirt or gravel road (one that lays nothing, only its Layer's paint) into two ruts where the wheels run, 1.64 m apart and about 0.5 m wide, their edges ragged: they're painted with its Layer, sunk by Dip and 0.07 m more, and the strip between them hardly at all, so it keeps the field's own ground and grass but for bare patches here and there, with grass beside the ruts too. Its shoulder isn't painted. Applying again wears it no further. Off by default.
+
 #### Camber
 
 ```luau
@@ -461,6 +477,14 @@ TerrainPath.MedianBarrier: boolean
 ```
 
 If true, a concrete barrier (the same precast Jersey segments, with yellow reflectors facing both ways) runs down the road's middle, stopping at junctions, and the centre line is painted each side of it. False by default.
+
+#### MedianGlareScreen
+
+```luau
+TerrainPath.MedianGlareScreen: boolean
+```
+
+If true (and MedianBarrier is), a glare screen runs along the median barrier's top: dark green plastic paddles 30 inches tall and 9 inches wide, 2 ft apart, each turned 20 degrees to the road in a galvanized channel along each barrier segment, so the other way's headlights are hidden from a driver looking ahead. False by default. Pieces GlareScreenPaddles and GlareScreenChannels.
 
 #### StreetLights
 
@@ -566,6 +590,46 @@ TerrainPath.GantryCatwalk: boolean
 
 On, each sign gantry has a catwalk along its front for servicing a message board: a 1 m steel floor 1 m under the truss, hung from its bottom chords, with a 1.07 m rail and a toe board. Off by default.
 
+#### GantryLaneSignals
+
+```luau
+TerrainPath.GantryLaneSignals: boolean
+```
+
+On, each sign gantry has a lane control signal hung under its bottom chord over the middle of each lane it serves: a black box with a 760 mm (30 in) square face and a visor, its green LED arrow pointing down at the lane (open). Off by default. Pieces GantrySignalHeads, GantrySignalHangers and GantrySignalLights.
+
+#### GantryMessageBoard
+
+```luau
+TerrainPath.GantryMessageBoard: boolean
+```
+
+On, each sign gantry carries an LED message board in front of its truss over each direction's lanes (a cantilever's over its right-hand lanes): a grey cabinet 4.5 to 8.8 m wide and 1.9 m tall, centred on the truss, its black face (in a grey frame) showing GantryMessage in amber 5 by 7 dot characters 350 mm tall. Off by default. Pieces GantryBoards, GantryBoardFaces, GantryBoardBrackets and GantryBoardLights.
+
+#### GantryMessage
+
+```luau
+TerrainPath.GantryMessage: string
+```
+
+What the message boards show (with GantryMessageBoard): up to three lines, a `/` between one and the next, in capitals; letters, digits and `- . , : ' ! ? & + %` show, anything else is left blank, and a line longer than the board is cut. Default "ROAD WORK AHEAD/EXPECT DELAYS"; empty leaves the boards dark.
+
+#### GantryClosedLanes
+
+```luau
+TerrainPath.GantryClosedLanes: string
+```
+
+The lanes whose lane signals (with GantryLaneSignals) show a red X, closed, a comma between each: `R1` is the lane next to the middle on the right of the road's line (the traffic going along it), `R2` the next out, `L1` the lane next to the middle on its left. Every other lane's signal shows a green arrow, open. Empty by default (every lane open). A script can set it to open and close lanes as the game runs: `road.GantryClosedLanes = "R2"`. Pieces GantrySignalClosedLights.
+
+#### GantryMessageBack
+
+```luau
+TerrainPath.GantryMessageBack: string
+```
+
+What the message boards over the traffic coming back (left of the road's line) show, written as GantryMessage is. Empty by default: those boards show GantryMessage too.
+
 #### Mileposts
 
 ```luau
@@ -581,6 +645,30 @@ TerrainPath.MilepostStart: number
 ```
 
 The mile the road's line starts at, 0 to 999: the first milepost shows the next whole mile (or tenth) after it, and each mile counts on along the line. 0 by default.
+
+#### RoadsideFence
+
+```luau
+TerrainPath.RoadsideFence: any
+```
+
+The fence or wall along the road's sides out at its right of way (`TerrainPathRoadsideFence`): None (the default), WovenWire (a highway's field fence: 47 inches of woven wire under two strands of barbed wire on green steel T-posts, braced wooden posts at its ends), ChainLink (galvanized chain link on pipe posts), Ranch (three boards on wooden posts), SplitRail (rough split rails) or NoiseWall (14 ft of ribbed precast concrete panels between capped steel H-posts, stepping down slopes). It stands RoadsideFenceOffset units out past the road's outermost piece (its sidewalk, barrier, streetlights or poles), on the ground there, and stops short of each side road so its mouth stays open.
+
+#### RoadsideFenceSides
+
+```luau
+TerrainPath.RoadsideFenceSides: any
+```
+
+Which sides of the road its RoadsideFence stands on (`TerrainPathSides`): Both (the default), Right or Left, seen from the Spline's first point toward its last.
+
+#### RoadsideFenceOffset
+
+```luau
+TerrainPath.RoadsideFenceOffset: number
+```
+
+Units from the road's outermost piece out to its RoadsideFence, 0 to 200. 12 by default (about 4 m).
 
 #### RetainingWalls
 
@@ -685,6 +773,62 @@ TerrainPath.RailRust: number
 ```
 
 With `Surface` set to `Track`: 0 to 1, how rusty its rails are, their running faces too at 1, as on a line no train has used in years. 0 by default (0.8 for the Siding kind).
+
+#### LineSpeed
+
+```luau
+TerrainPath.LineSpeed: number
+```
+
+With `Surface` set to `Track`: the speed in km/h the railway is laid for. On its curves the outer rail is raised (cant) for trains at that speed, up to 150 mm, and none under 40 km/h; the Draw Road tool won't draw a curve tighter than such a line may take (a 455 m radius at 100 km/h, never under 100 m). 100 by default (120 for the Double Track kind, 60 for Branch Line, 20 for Siding).
+
+#### BufferStops
+
+```luau
+TerrainPath.BufferStops: boolean
+```
+
+With `Surface` set to `Track`: whether each end of its track has a buffer stop, a rail-built frame with two buffers and a red lamp that a train can't run past, which collides. Not on a ring, or where a stretch of the track is cut away. True by default; false lets the track run on off the edge of a map.
+
+#### Platforms
+
+```luau
+TerrainPath.Platforms: any
+```
+
+With `Surface` set to `Track`: a station on it, its platforms on the `Right`, `Left` or `Both` sides of its tracks (seen from the line's start), or `None` (the default). A platform's edge is 1.65 m from its track's middle and 0.76 m over the rails' tops, it is 4 m deep with a light coping, dark paving and a yellow line 1 m back from the edge, ramps down at 1 in 8 at its ends, a fence along its back, lamps and benches, and a canopy over its middle when it is 40 m or longer. It collides.
+
+#### PlatformCanopy
+
+```luau
+TerrainPath.PlatformCanopy: any
+```
+
+With `Platforms` set: the roof over the middle 40% of each platform 40 m or longer. `Modern` (the default): steel columns and arms under a profiled steel roof with a fascia, a gutter and light battens. `Traditional`: cast-iron columns and brackets under a slate roof with a valance of pointed boards and hanging lanterns. `None`: no canopy, and a glazed waiting shelter on each platform instead.
+
+#### PlatformLength
+
+```luau
+TerrainPath.PlatformLength: number
+```
+
+With `Platforms` set: how long the platforms are in units, ramps and all, never longer than the line. 100 m (285.7 units) by default, at least 20 m.
+
+#### PlatformAt
+
+```luau
+TerrainPath.PlatformAt: number
+```
+
+With `Platforms` set: where along the line the middle of the station is, 0 at its first point to 1 at its last; 0.5 by default. The platforms stay on the line.
+
+#### StationName
+
+```luau
+TerrainPath.StationName: string
+```
+
+With `Platforms` set: the name on the station's boards, white on dark blue, two to a platform. Empty by default, for no boards.
 
 ### Functions
 

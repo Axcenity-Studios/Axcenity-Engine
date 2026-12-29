@@ -14,7 +14,7 @@
 //! Distances are seen from above: a strip is every point within half the
 //! path's width of the curve, however the curve climbs.
 
-use axcenity_core::spline::SplineCurve;
+use axcenity_core::spline::{Elevation, SplineCurve};
 use axcenity_core::{
     ClassName, Color3, Instance, InstanceId, SampleRect, TerrainData, Value, World,
 };
@@ -24,11 +24,13 @@ use axcenity_terrain::noise::{Noise, mix, smoothstep};
 use glam::{Vec2, Vec3};
 
 use crate::bikeways::BikeLane;
-use crate::elevation::{Held, Shape, held_along, nearest_on, skirt};
+use crate::elevation::{Held, Shape, held_for, nearest_on, skirt};
 use crate::streetscape::{GrateShape, VergeSurface};
 use crate::strip_furniture::StreetTree;
 use crate::terrain_scatter::fnv;
 use crate::v3;
+
+pub mod wheel_tracks;
 
 /// Units between the points a keep-off strip is followed by.
 const KEEP_OFF_SPACING: f32 = 2.0;
@@ -120,14 +122,22 @@ pub struct PathSettings {
     /// Zebra crossings across it where it meets a bigger road
     /// ([`junctions`](crate::junctions)).
     pub crosswalks: bool,
+    /// Stop lines across its lanes where it stops at a junction (with a
+    /// centre line).
+    pub stop_lines: bool,
     /// 0 to 1: the share of places along it that get a wear decal
     /// ([`roads`](crate::roads), `wear_decals::wear_along`).
     pub wear: f32,
     /// 0 to 1: how much of its wear on asphalt is tyres' (worn wheel
     /// paths, skid marks), so they get `wear` × this.
     pub tire_wear: f32,
-    /// Units the middle sinks below the edges when Apply flattens it.
+    /// Units the middle sinks below the edges when Apply flattens it
+    /// (with wheel tracks, the ruts below the strip between them).
     pub dip: f32,
+    /// Two ruts worn where the wheels run, with the ground's own turf
+    /// left between them (`WheelTracks`, [`wheel_tracks`]): only
+    /// on a road that lays nothing, only its paint.
+    pub wheel_tracks: bool,
     /// Percent its surface falls from the crown down to each edge, so rain
     /// runs off ([`roads`](crate::roads) `Crown`). 2 by default.
     pub camber: f32,
@@ -145,6 +155,20 @@ pub struct PathSettings {
     pub track_spacing: f32,
     pub ties: crate::rail::Ties,
     pub rail_rust: f32,
+    /// The speed (km/h) a railway is laid for: how much its curves are
+    /// canted ([`rail::cant`](crate::rail::cant)) and how tight they may
+    /// be. Whether a buffer stop ends each end of its track.
+    pub line_speed: f32,
+    pub buffer_stops: bool,
+    /// A station on a railway (`rail/platforms.rs`): which sides its
+    /// platforms stand on, how long they are (units), where their middle
+    /// is (0 to 1 of the way along) and the name its boards show.
+    pub platforms: crate::rail::Platforms,
+    pub platform_length: f32,
+    pub platform_at: f32,
+    pub station_name: String,
+    /// The canopy over its platforms' middle.
+    pub platform_canopy: crate::rail::Canopy,
     /// With retaining walls ([`road_props::wall_sides`](crate::road_props::wall_sides)),
     /// each side's (right, then left) wall's back, units from the line:
     /// past it Apply holds the ground up where it's higher than the road,
@@ -604,6 +628,7 @@ impl PathSettings {
             roundabout: on("Roundabout"),
             manholes: on("Manholes"),
             storm_drains: on("StormDrains"),
+            wheel_tracks: on("WheelTracks"),
             verge: number("Verge", 0.0).clamp(0.0, 100.0),
             verge_surface: VergeSurface::from_name(item("VergeSurface")),
             tree_grates: number("TreeGrateSpacing", 0.0).clamp(0.0, 1000.0),
@@ -620,6 +645,7 @@ impl PathSettings {
                 != Some(&Value::Bool(false)),
             bike_separator: crate::bikeways::Separator::from_name(item("BikeLaneSeparator")),
             crosswalks: on("Crosswalks"),
+            stop_lines: instance.property("StopLines") != Some(&Value::Bool(false)),
             wear: number("Wear", 0.0).clamp(0.0, 1.0),
             tire_wear: number("TireWear", 0.5).clamp(0.0, 1.0),
             dip: number("Dip", 0.0).clamp(0.0, 20.0),
@@ -630,6 +656,14 @@ impl PathSettings {
                 .clamp(crate::rail::TIGHTEST_SPACING as f32, 100.0),
             ties: crate::rail::Ties::from_name(item("Ties")),
             rail_rust: number("RailRust", 0.0).clamp(0.0, 1.0),
+            line_speed: number("LineSpeed", crate::rail::LINE_SPEED as f32).clamp(0.0, 400.0),
+            buffer_stops: instance.property("BufferStops") != Some(&Value::Bool(false)),
+            platforms: crate::rail::Platforms::from_name(item("Platforms")),
+            platform_length: number("PlatformLength", crate::rail::PLATFORM_LENGTH as f32)
+                .clamp(crate::rail::SHORTEST_PLATFORM as f32, 2000.0),
+            platform_at: number("PlatformAt", 0.5).clamp(0.0, 1.0),
+            station_name: text("StationName"),
+            platform_canopy: crate::rail::Canopy::from_name(item("PlatformCanopy")),
             median: on("MedianBarrier"),
             walls: [None; 2],
             shelf: [0.0; 2],
@@ -729,6 +763,12 @@ impl PathSettings {
         self.surface != Surface::None || self.curbs || self.sidewalk > 0.0
     }
 
+    /// Whether Apply wears it into two ruts ([`wheel_tracks`]): asked for,
+    /// on a road that lays nothing.
+    pub fn has_wheel_tracks(&self) -> bool {
+        self.wheel_tracks && !self.builds()
+    }
+
     /// Units above its line the ground goes `away` units from it when
     /// Apply flattens: level under its surface, sunk by `Dip` towards the
     /// middle, a little below the gutter pan in front of each curb and on
@@ -757,6 +797,9 @@ impl PathSettings {
         if self.curbs && away > half - GUTTER.min(half) {
             // Under the gutter pan, a little below its foot at the curb.
             return SURFACE_RISE - GUTTER_FALL - 0.02;
+        }
+        if self.has_wheel_tracks() {
+            return -(self.dip + wheel_tracks::RUT_SINK) * wheel_tracks::rut(away);
         }
         if self.dip > 0.0 && half > 0.0 {
             return -self.dip * (1.0 - smoothstep(0.0, half, away));
@@ -792,8 +835,13 @@ impl PathSettings {
     /// [`edge_reach`](Self::edge_reach), so its outer edge is ragged). The
     /// road's own layer does the same without a shoulder; with one
     /// (`shoulder`), it blends into it over the first quarter of that, so
-    /// the shoulder shows beside it.
+    /// the shoulder shows beside it. With wheel tracks, the road's layer
+    /// is worn in as [`wheel_tracks::worn`] says and the shoulder isn't
+    /// painted.
     pub fn paint_amounts(&self, away: f32, at: Vec2, shoulder: bool) -> (f32, f32) {
+        if self.has_wheel_tracks() {
+            return (wheel_tracks::worn(away, at), 0.0);
+        }
         let half = self.span();
         if away <= half {
             return (1.0, 1.0);
@@ -956,6 +1004,168 @@ pub fn road_line(world: &World, path: InstanceId, spacing: f32) -> Option<Vec<Ve
     road_line_held(world, path, spacing).map(|(line, _)| line)
 }
 
+/// What holds the road of `settings` on the Spline `spline` up from each
+/// of its points, in the order its curve passes them: each point's
+/// `Elevation`, an `Automatic` one as its height over the ground makes it
+/// ([`elevation::automatic`](crate::elevation::automatic)), the ground
+/// under it read as [`ground_under_points`] reads it.
+pub fn point_elevations(
+    world: &World,
+    settings: &PathSettings,
+    spline: InstanceId,
+) -> Vec<Elevation> {
+    let points = control_points(world, spline);
+    if points.iter().all(|(_, e, _)| *e != Elevation::Automatic) {
+        return points.into_iter().map(|(_, e, _)| e).collect();
+    }
+    let under = under_points(world, settings, &points);
+    points
+        .iter()
+        .zip(under)
+        .map(|(&(_, elevation, p), under)| crate::elevation::automatic(elevation, p.y, under))
+        .collect()
+}
+
+/// The ground under each point of the Spline `spline` (with the point,
+/// in the order its curve passes them) for a road of `settings`, as its
+/// `Automatic` height reads it: on both sides of the point, just past the
+/// road's span and falloff, where its own Apply doesn't change it (as
+/// [`road_line`] reads it), or the top of a block the point is on. Page
+/// Up and Page Down raise a placed point over this.
+pub fn ground_under_points(
+    world: &World,
+    settings: &PathSettings,
+    spline: InstanceId,
+) -> Vec<(InstanceId, Option<f32>)> {
+    let points = control_points(world, spline);
+    let under = under_points(world, settings, &points);
+    points.iter().map(|&(id, _, _)| id).zip(under).collect()
+}
+
+/// The Spline `spline`'s points, each with its `Elevation` and where it is.
+fn control_points(world: &World, spline: InstanceId) -> Vec<(InstanceId, Elevation, Vec3)> {
+    use axcenity_core::spline::ControlPoint;
+    let Some(instance) = world.get(spline) else {
+        return Vec::new();
+    };
+    instance
+        .children()
+        .iter()
+        .filter(|&&child| {
+            world
+                .get(child)
+                .is_some_and(|c| c.class() == ClassName::SplinePoint)
+        })
+        .filter_map(|&child| {
+            let point = ControlPoint::of(world, child)?;
+            Some((child, Elevation::of(world, child), v3(point.position)))
+        })
+        .collect()
+}
+
+/// The ground under each of `points` ([`ground_under_points`]).
+fn under_points(
+    world: &World,
+    settings: &PathSettings,
+    points: &[(InstanceId, Elevation, Vec3)],
+) -> Vec<Option<f32>> {
+    let terrains = ground(world);
+    let tops = crate::part_tops::Tops::of(world);
+    let read = settings.level_span() + settings.falloff + GROUND_READ;
+    (0..points.len())
+        .map(|i| {
+            let p = points[i].2;
+            let at = Vec2::new(p.x, p.z);
+            let terrain = ground_at(&terrains, at);
+            let top = tops
+                .at(at, p.y + crate::part_tops::TOP_REACH)
+                .filter(|&top| terrain.is_none_or(|g| top > g));
+            top.or_else(|| {
+                let before = points[i.saturating_sub(1)].2;
+                let after = points[(i + 1).min(points.len() - 1)].2;
+                let along = Vec2::new(after.x - before.x, after.z - before.z).normalize_or_zero();
+                let right = Vec2::new(-along.y, along.x);
+                let sides: Vec<f32> = [right, -right]
+                    .into_iter()
+                    .filter_map(|out| ground_at(&terrains, at + out * read))
+                    .collect();
+                if sides.is_empty() {
+                    terrain
+                } else {
+                    Some(sides.iter().sum::<f32>() / sides.len() as f32)
+                }
+            })
+        })
+        .collect()
+}
+
+/// Units past a road's level shelf that raised earth over it stops
+/// short, for the abutment the bridge over it then stands on (about 3 m).
+const FILL_CLEAR: f32 = 3.0 / axcenity_core::units::METRES_PER_UNIT as f32;
+
+/// Turns raised earth (`Embankment`) over another road into a bridge: the
+/// points of `line` (the road `path`'s) more than
+/// [`MEET_HEIGHT`](crate::elevation::MEET_HEIGHT) over another road and
+/// within its level shelf and [`FILL_CLEAR`] of it, so the earth stops
+/// short of it on each side and a span carries the road over, rather than
+/// the fill burying it. Other roads' heights are their curves' (the
+/// ground under a road on the ground), not their built lines, so reading
+/// them never reads this road back.
+fn bridged_over_roads(world: &World, path: InstanceId, line: &[Vec3], held: &mut [Held]) {
+    let filled = |h: &Held| h.elevation == Elevation::Embankment && h.lift > 0.0;
+    if !held.iter().any(filled) {
+        return;
+    }
+    let terrains = ground(world);
+    let mut below: Vec<(Vec<Vec3>, f32)> = Vec::new();
+    for other in world.all_below(world.workspace(), |class| class == ClassName::TerrainPath) {
+        let Some(settings) = world.get(other).and_then(PathSettings::of) else {
+            continue;
+        };
+        if other == path || settings.surface == Surface::None || settings.width <= 0.0 {
+            continue;
+        }
+        let Some(spline) = spline_of(world, other) else {
+            continue;
+        };
+        let Some(curve) = SplineCurve::of(world, spline) else {
+            continue;
+        };
+        let on_ground = Elevation::of_points(world, spline)
+            .iter()
+            .all(|&e| e == Elevation::Ground);
+        let points: Vec<Vec3> = curve_points(&curve, 4.0)
+            .into_iter()
+            .map(|p| {
+                let g = on_ground
+                    .then(|| ground_at(&terrains, Vec2::new(p.x, p.z)))
+                    .flatten();
+                Vec3::new(p.x, g.unwrap_or(p.y), p.z)
+            })
+            .collect();
+        below.push((points, settings.level_span() + FILL_CLEAR));
+    }
+    for (p, h) in line.iter().zip(held.iter_mut()) {
+        if !filled(h) {
+            continue;
+        }
+        let at = Vec2::new(p.x, p.z);
+        let over = below.iter().any(|(points, keep)| {
+            points.windows(2).any(|pair| {
+                let (a, b) = (pair[0], pair[1]);
+                let (a2, b2) = (Vec2::new(a.x, a.z), Vec2::new(b.x, b.z));
+                let ab = b2 - a2;
+                let t = ((at - a2).dot(ab) / ab.length_squared().max(1e-6)).clamp(0.0, 1.0);
+                let y = a.y + (b.y - a.y) * t;
+                (a2 + ab * t).distance(at) < *keep && y < p.y - crate::elevation::MEET_HEIGHT
+            })
+        });
+        if over {
+            h.elevation = Elevation::Bridge;
+        }
+    }
+}
+
 /// [`road_line`], with what holds each point up.
 pub fn road_line_held(
     world: &World,
@@ -966,7 +1176,11 @@ pub fn road_line_held(
     let spline = spline_of(world, path)?;
     let curve = SplineCurve::of(world, spline)?;
     let mut line = curve_points(&curve, spacing);
-    let mut held = held_along(world, spline, &curve, line.len());
+    let points = point_elevations(world, &settings, spline);
+    let mut held = held_for(&points, &curve, line.len());
+    let drawn = Elevation::of_points(world, spline);
+    crate::elevation::graded(&drawn, &curve, &mut held);
+    bridged_over_roads(world, path, &line, &mut held);
     if settings.follow_ground && line.len() > 1 {
         let terrains = ground(world);
         // The blocks it may lie on, and which points lie on one: a block's
@@ -1075,6 +1289,26 @@ pub fn road_line_held(
             // eases down to the terrain, which Apply then brings up to it.
             if let Some(top) = top {
                 point.y = *top;
+            }
+        }
+    }
+    // An Automatic road's grade (`elevation::graded`) where it runs over a
+    // block's top lies on the block: nothing holds it up there and Apply
+    // leaves the terrain under the block alone.
+    if drawn.contains(&Elevation::Automatic) {
+        let tops = crate::part_tops::Tops::of(world);
+        let terrains = ground(world);
+        if !tops.is_empty() {
+            for (p, held) in line.iter().zip(held.iter_mut()) {
+                if held.on_ground() || held.lift < 1.0 {
+                    continue;
+                }
+                let at = Vec2::new(p.x, p.z);
+                let top = tops.at(at, p.y + crate::part_tops::TOP_REACH);
+                let terrain = ground_at(&terrains, at);
+                held.on_part |= top.is_some_and(|top| {
+                    p.y - top < crate::part_tops::TOP_REACH && terrain.is_none_or(|g| top > g)
+                });
             }
         }
     }
@@ -1500,6 +1734,10 @@ pub fn apply_line_held(
     let (road, verge) = (layer.map(paint), shoulder.map(paint));
     // Worked out first, so the heights aren't borrowed while reading.
     let mut set = Vec::new();
+    // Wheel tracks' grass mown short between and beside the ruts: only
+    // where it's to be shorter than it is, so applying again changes
+    // nothing and a terrain no road mows keeps none.
+    let mut mow = Vec::new();
     for z in rect.z0..rect.z1 {
         for x in rect.x0..rect.x1 {
             let at = placement.to_world_xz(data, Vec2::new(x as f32, z as f32));
@@ -1608,6 +1846,12 @@ pub fn apply_line_held(
             {
                 height = placement.height_of(cap);
             }
+            if paints && path.has_wheel_tracks() {
+                let cut = (wheel_tracks::mown(away) * 255.0).round() as u8;
+                if cut > data.mown().get(index).copied().unwrap_or(0) {
+                    mow.push((index, cut));
+                }
+            }
             let mut weights = was.1;
             if paints {
                 let (road_amount, verge_amount) = path.paint_amounts(away, at, verge.is_some());
@@ -1619,7 +1863,11 @@ pub fn apply_line_held(
                 if let Some(operation) = &road
                     && road_amount > 0.0
                 {
-                    weights = paint_sample(weights, operation, road_amount);
+                    weights = if path.has_wheel_tracks() {
+                        paint_up_to(weights, operation, road_amount)
+                    } else {
+                        paint_sample(weights, operation, road_amount)
+                    };
                 }
             }
             // Round a culvert's walls (over the road's paint), the layer its
@@ -1646,13 +1894,39 @@ pub fn apply_line_held(
         }
         data.clamp_heights_in(rect);
     }
-    applied.samples = set.len();
+    if !mow.is_empty() {
+        let mown = data.mown_mut_in(rect);
+        for &(index, cut) in &mow {
+            mown[index] = cut;
+        }
+    }
+    applied.samples = set.len().max(mow.len());
     if path.flatten {
         // A tunnel's mouth is holed, so the hill doesn't close it.
         applied.samples += crate::structures::hole_portals(data, placement, path, &line, held);
         applied.samples += crate::structures::hole_culverts(data, placement, &culverts);
     }
     applied
+}
+
+/// `weights` with `operation`'s layer brought up to `share` (0 to 1) of
+/// the sample, the rest taken from the others as painting does, and left
+/// as they are where it has that much already: so applying wheel tracks
+/// again doesn't wear the grass between them away.
+fn paint_up_to(
+    weights: axcenity_core::PaintWeights,
+    operation: &Operation,
+    share: f32,
+) -> axcenity_core::PaintWeights {
+    let Operation::Paint { layer, .. } = operation else {
+        return paint_sample(weights, operation, share);
+    };
+    let have = f32::from(weights[(*layer).min(weights.len() - 1)]) / 255.0;
+    // Within a step of the bytes the weights are kept in.
+    if have >= share - 1.5 / 255.0 {
+        return weights;
+    }
+    paint_sample(weights, operation, (share - have) / (1.0 - have))
 }
 
 /// The back of the retaining wall on the side of `line` that world `at`
@@ -2004,6 +2278,14 @@ impl PathPreset {
             _ => crate::rail::Ties::Concrete,
         };
         let rust = if self == PathPreset::Siding { 0.8 } else { 0.0 };
+        // The speed it's laid for (km/h): its curves' cant and how tight
+        // they may be ([`rail::cant`](crate::rail::cant)).
+        let speed = match self {
+            PathPreset::DoubleTrack => 120.0,
+            PathPreset::BranchLine => 60.0,
+            PathPreset::Siding => 20.0,
+            _ => crate::rail::LINE_SPEED,
+        };
         vec![
             ("Width", Value::Number(width)),
             ("Falloff", Value::Number(falloff)),
@@ -2034,6 +2316,8 @@ impl PathPreset {
             ("TrackSpacing", Value::Number(crate::rail::TRACK_SPACING)),
             ("Ties", enum_value("TerrainPathTies", ties.name())),
             ("RailRust", Value::Number(rust)),
+            ("LineSpeed", Value::Number(speed)),
+            ("BufferStops", Value::Bool(true)),
         ]
     }
 

@@ -19951,6 +19951,11 @@
       "id": "headwear",
       "label": "Headwear",
       "category": "accessories"
+    },
+    {
+      "id": "eyewear",
+      "label": "Glasses",
+      "category": "accessories"
     }
   ],
   "sockets": [

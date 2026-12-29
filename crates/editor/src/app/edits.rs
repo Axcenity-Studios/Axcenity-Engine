@@ -41,7 +41,8 @@ impl EditorApp {
         }
     }
     /// Whether a tool other than the Scene tools is picked up (Measure,
-    /// the Constraint tool, a brush, a Floor Plan or Sketch drawing tool),
+    /// the Constraint tool, a brush, a Floor Plan or Sketch drawing tool, a
+    /// transit line's Add stops),
     /// so Escape puts that down before it clears the selection.
     pub(super) fn tool_armed(&self) -> bool {
         self.measure_tool.is_some()
@@ -54,6 +55,7 @@ impl EditorApp {
             || self.scatter.painting
             || self.surface_brush.painting
             || self.viewport.tool_armed()
+            || self.transit.adding
     }
     /// What a selection box in the viewport reached: it replaces the
     /// selection, is added to it (Shift), or is taken out of it (Ctrl on a
@@ -1013,6 +1015,8 @@ impl EditorApp {
     /// left (below the viewport bar when it's shown), or in its Tool
     /// Options tab when docked (`app/tool_panel.rs`).
     pub(super) fn tool_panel(&mut self, ctx: &egui::Context, viewport: egui::Rect) {
+        // The Lighting tool has no panel: it places the light the ribbon's
+        // Lighting menu picked, and a light's own bar and handles set it.
         if !self.tool_options_in_use() {
             return;
         }

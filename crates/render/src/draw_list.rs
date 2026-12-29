@@ -2986,6 +2986,15 @@ pub trait TextureSource: Send + Sync {
     fn bc7_levels(&self) -> &[Vec<u8>] {
         &[]
     }
+    /// The `level`th of [`bc7_levels`](Self::bc7_levels) decoded to RGBA
+    /// like [`rgba`](Self::rgba), and not kept: the renderer reads a leaf
+    /// cut-out's levels with it, on a thread of its own, to keep its
+    /// coverage as it's drawn smaller (`renderer/cut_out_levels.rs`).
+    /// `None` (the default) when it can't, and the renderer works the levels
+    /// out from [`rgba`](Self::rgba) instead.
+    fn bc7_level_rgba(&self, _level: usize) -> Option<Vec<u8>> {
+        None
+    }
     /// A normal map's mip levels made ahead in BC5 blocks, red and green
     /// only, like [`bc7_levels`](Self::bc7_levels) otherwise. Blue is
     /// worked out from them when drawn (`MapsUniform::specular`'s y), so
@@ -3102,6 +3111,11 @@ pub struct Material {
     /// How much light from behind passes through it, from 0 (none) to 1,
     /// for thin things like leaves. Only the standard shading has it.
     pub translucency: f32,
+    /// What lets light through (`translucency` above 0) is thin cloth (an
+    /// awning, a blind, a lampshade: a material file's `translucency`), lit
+    /// as a drape is whether or not it hangs, never as a leaf: no crown,
+    /// no leaf green in the light through it, no Season.
+    pub thin_cloth: bool,
     /// A leaf (`translucency` above 0) with a sheen of its own, such as
     /// ivy: lit as a leaf even when it hangs, at its own roughness rather
     /// than a leaf's least.
@@ -3540,6 +3554,7 @@ impl Default for Material {
             terrain_blend: 0.0,
             shading: Shading::Standard,
             translucency: 0.0,
+            thin_cloth: false,
             glossy_leaf: false,
             evergreen: false,
             season_shift: 0.0,
@@ -3727,6 +3742,10 @@ pub struct GrassGround {
     /// there from 0 to 1. Written as -1 minus that when the cell from the
     /// sample to +X and +Z is a hole, so nothing grows in it.
     pub samples: Vec<[f32; 2]>,
+    /// Row by row beside `samples`: how far the grass there is mown, 0
+    /// (its full height) to 255 (cut to nothing). Empty when none of it
+    /// is, as for a terrain nothing mowed.
+    pub mown: Vec<u8>,
 }
 
 /// How a grass layer looks. Lengths in units; colors sRGB.

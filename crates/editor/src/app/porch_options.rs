@@ -86,6 +86,23 @@ impl PorchKind {
         }
     }
 
+    /// Its floor is raised (a deck or porch), so a railing can go round
+    /// it.
+    pub(super) fn raised(self) -> bool {
+        self.switches()
+            .iter()
+            .any(|&(key, on)| key == "Raised" && on)
+    }
+
+    /// The railing it comes with: Porch style round a deck, none round a
+    /// porch (whose posts and roof make it), nothing on the ground.
+    pub(super) fn railing(self) -> Option<axcenity_procedural::floor_plan::RailingStyle> {
+        self.switches()
+            .iter()
+            .any(|&(key, on)| key == "Railings" && on)
+            .then_some(axcenity_procedural::floor_plan::RailingStyle::Porch)
+    }
+
     /// The PlanPorch switches it sets.
     fn switches(self) -> [(&'static str, bool); 7] {
         // Floor, raised, skirt, steps, posts, railings, roof.
@@ -186,18 +203,33 @@ impl EditorApp {
     ) -> Option<PorchAsk> {
         let mut ask = None;
         if self.viewport.plan.tool == PlanTool::Porch {
-            let picked = &mut self.viewport.plan.porch_kind;
+            let input = &mut self.viewport.plan;
             options(ui, "New porch", |ui| {
                 ui.horizontal_wrapped(|ui| {
                     for (index, kind) in PorchKind::ALL.into_iter().enumerate() {
-                        if kind_button(ui, *picked == index, kind)
+                        if kind_button(ui, input.porch_kind == index, kind)
                             .tip(kind.tip())
                             .clicked()
                         {
-                            *picked = index;
+                            input.porch_kind = index;
+                            // Stair handles and railings at creation: the
+                            // kind's own railing until another is picked.
+                            input.porch_railing = None;
                         }
                     }
                 });
+                // A railing goes round a raised floor only.
+                let kind = PorchKind::ALL[input.porch_kind.min(PorchKind::ALL.len() - 1)];
+                if kind.raised() {
+                    let mut railing = input.porch_railing.unwrap_or(kind.railing());
+                    if super::new_railings::railing_row(
+                        ui,
+                        &mut railing,
+                        "New porches get no railing round their raised floor.",
+                    ) {
+                        input.porch_railing = Some(railing);
+                    }
+                }
             });
         }
         let read = Plan::of(&self.world, plan)?;
@@ -242,7 +274,8 @@ impl EditorApp {
             {
                 ask = Some(PorchAsk::Floor(pick));
             }
-            if all(|p| p.posts)
+            // (A pergola is built of the posts' wood, with them or not.)
+            if all(|p| p.posts || (p.roof && p.roof_shape == PorchRoof::Pergola))
                 && let Some(finish) = self.porch_post_row(ui, &porches)
             {
                 ask = Some(PorchAsk::Posts(finish));
@@ -262,7 +295,8 @@ impl EditorApp {
                     }
                 }
             });
-            if all(|p| p.roof) {
+            // (A pergola is open: nothing covers it.)
+            if all(|p| p.roof && p.roof_shape != PorchRoof::Pergola) {
                 ui.horizontal_wrapped(|ui| {
                     let matched = all(|p| p.covering.is_none());
                     if toggle_pill(ui, "Same as house", matched)
@@ -551,6 +585,9 @@ fn roof_tip(roof: Option<PorchRoof>) -> &'static str {
         Some(PorchRoof::Hip) => {
             "Slopes falling to the front and to both ends, a gutter round all three."
         }
+        Some(PorchRoof::Pergola) => {
+            "Open: rafters from a board on the wall out over the beam, slats across their tops."
+        }
     }
 }
 
@@ -718,6 +755,27 @@ fn roof(scene: &mut Scene, shape: PorchRoof, eave: f32) {
                     ],
                     under,
                     ROOF,
+                );
+            }
+        }
+        PorchRoof::Pergola => {
+            // Rafters out from the wall past the posts, slats across them.
+            let low = eave - 0.06;
+            for k in 0..6 {
+                let x = 0.02 + (W - 0.08) * k as f32 / 5.0;
+                scene.cuboid(
+                    Vec3::new(x, low, z0),
+                    Vec3::new(x + 0.04, eave, z1 + 0.06),
+                    WOOD,
+                );
+            }
+            scene.layer = 2.2;
+            for k in 0..5 {
+                let z = 0.06 + (D + 0.04) * k as f32 / 4.0;
+                scene.cuboid(
+                    Vec3::new(x0, eave, z),
+                    Vec3::new(x1, eave + 0.03, z + 0.03),
+                    WOOD_LIGHT,
                 );
             }
         }

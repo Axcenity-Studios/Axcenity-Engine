@@ -11,6 +11,7 @@
 //! Whole ones are bevelled; one cut by a piece's edge (a door, a window, a
 //! corner, the wall's top) is cut straight there, as a mason cuts one.
 
+use std::collections::BTreeMap;
 use std::sync::OnceLock;
 
 use axcenity_mesh_edit::profile::Body;
@@ -22,13 +23,27 @@ use crate::building::TILE_SIZE;
 /// Whose units: which traced set.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Units {
-    /// Brick's bricks (ambientCG Bricks059, three copies to a map).
+    /// Brick's bricks (215 x 65 mm faces cut from ambientCG Bricks101).
     Brick,
     /// Fieldstone's stones (ambientCG Bricks102).
     Fieldstone,
     /// Board-formed concrete's form panels: four 1.4 m (4 unit) squares
     /// to a copy, the joints `bake.py` `concrete_marks` presses in between.
     Concrete,
+    /// Cut stone's blocks (ambientCG Bricks038).
+    Ashlar,
+    /// Ledgestone's split stones, as `bake.py` `ledgestone` draws them.
+    Ledgestone,
+    /// Concrete block's blocks, as `bake.py` `concrete_block` draws them.
+    ConcreteBlock,
+    /// Painted brick's bricks, as `bake.py` `painted_brick` draws them.
+    PaintedBrick,
+    /// Half-timber's posts, rails and braces, as `bake.py` `half_timber`
+    /// draws them.
+    HalfTimber,
+    /// Fish-scale shingles' exposed round butts, as `bake.py`
+    /// `fish_scale_shingles` draws them.
+    FishScale,
 }
 
 impl Units {
@@ -37,7 +52,43 @@ impl Units {
         static BRICK: OnceLock<Vec<Vec<Vec2>>> = OnceLock::new();
         static FIELDSTONE: OnceLock<Vec<Vec<Vec2>>> = OnceLock::new();
         static CONCRETE: OnceLock<Vec<Vec<Vec2>>> = OnceLock::new();
+        static ASHLAR: OnceLock<Vec<Vec<Vec2>>> = OnceLock::new();
+        static LEDGESTONE: OnceLock<Vec<Vec<Vec2>>> = OnceLock::new();
+        static CONCRETE_BLOCK: OnceLock<Vec<Vec<Vec2>>> = OnceLock::new();
+        static PAINTED_BRICK: OnceLock<Vec<Vec<Vec2>>> = OnceLock::new();
+        static HALF_TIMBER: OnceLock<Vec<Vec<Vec2>>> = OnceLock::new();
+        static FISH_SCALE: OnceLock<Vec<Vec<Vec2>>> = OnceLock::new();
         match self {
+            Units::HalfTimber => HALF_TIMBER.get_or_init(|| {
+                traced(include_str!(
+                    "../../../../../../assets/finishes/half_timber_units.json"
+                ))
+            }),
+            Units::FishScale => FISH_SCALE.get_or_init(|| {
+                traced(include_str!(
+                    "../../../../../../assets/finishes/fish_scale_shingles_units.json"
+                ))
+            }),
+            Units::Ashlar => ASHLAR.get_or_init(|| {
+                traced(include_str!(
+                    "../../../../../../assets/finishes/ashlar_units.json"
+                ))
+            }),
+            Units::Ledgestone => LEDGESTONE.get_or_init(|| {
+                traced(include_str!(
+                    "../../../../../../assets/finishes/ledgestone_units.json"
+                ))
+            }),
+            Units::ConcreteBlock => CONCRETE_BLOCK.get_or_init(|| {
+                traced(include_str!(
+                    "../../../../../../assets/finishes/concrete_block_units.json"
+                ))
+            }),
+            Units::PaintedBrick => PAINTED_BRICK.get_or_init(|| {
+                traced(include_str!(
+                    "../../../../../../assets/finishes/painted_brick_units.json"
+                ))
+            }),
             Units::Brick => BRICK.get_or_init(|| {
                 traced(include_str!(
                     "../../../../../../assets/finishes/brick_units.json"
@@ -101,9 +152,20 @@ fn area(polygon: &[Vec2]) -> f32 {
         .sum()
 }
 
-/// Adds `set`'s units over `piece` to `body`: every copy of the map's
-/// units that falls on it, `out` from its face.
-pub(super) fn lay(body: &mut Body, piece: &Piece, set: Units, out: f32, bevel: f32) {
+/// Adds `set`'s units over `piece` to `bodies`: every copy of the map's
+/// units that falls on it, `out` from its face. Each goes in the body of
+/// the `square` (units across and up) its middle is in, keyed by the
+/// square's place counted in squares across and up; with no `square`, all
+/// in the body at (0, 0). One pass whatever the squares: laying the whole
+/// map once for each square, keeping its own, took most of the time a
+/// street of brick houses took to build (2026-12-26).
+pub(super) fn lay(
+    bodies: &mut BTreeMap<(i32, i32), Body>,
+    square: Option<f32>,
+    piece: &Piece,
+    set: Units,
+    (out, bevel): (f32, f32),
+) {
     let shapes = set.shapes();
     let tiles =
         |a: f32, b: f32| (a / TILE_SIZE).floor() as i32 - 1..=(b / TILE_SIZE).floor() as i32 + 1;
@@ -111,15 +173,21 @@ pub(super) fn lay(body: &mut Body, piece: &Piece, set: Units, out: f32, bevel: f
         for tx in tiles(piece.from, piece.to) {
             let offset = Vec2::new(tx as f32, ty as f32) * TILE_SIZE;
             for shape in shapes {
-                let shape: Vec<Vec2> = shape.iter().map(|&p| p + offset).collect();
                 let (lo, hi) = shape.iter().fold(
                     (Vec2::splat(f32::MAX), Vec2::splat(f32::MIN)),
-                    |(lo, hi), &p| (lo.min(p), hi.max(p)),
+                    |(lo, hi), &p| (lo.min(p + offset), hi.max(p + offset)),
                 );
                 if hi.x <= piece.from || lo.x >= piece.to || hi.y <= piece.low || lo.y >= piece.high
                 {
                     continue;
                 }
+                let shape: Vec<Vec2> = shape.iter().map(|&p| p + offset).collect();
+                let middle = (lo + hi) / 2.0;
+                let key = square.map_or((0, 0), |side| {
+                    let at = (middle / side).floor();
+                    (at.x as i32, at.y as i32)
+                });
+                let body = bodies.entry(key).or_default();
                 let whole = lo.x >= piece.from
                     && hi.x <= piece.to
                     && lo.y >= piece.low
@@ -219,8 +287,25 @@ fn frustum(body: &mut Body, piece: &Piece, back: &[Vec2], front: &[Vec2], out: f
         .collect();
     let corners = near.iter().chain(&far).copied().collect();
     faces.push(far);
+    let first = body.uvs.len();
     solid(body, piece, faces, corners);
+    // Every face's texture projected straight on from the front, as the
+    // skin's is, a little in from the unit's edge: a side then shows the
+    // brick's or stone's own edge, not whatever strip of the map its
+    // depth happened to land on (bricks' sides showed dashes of mortar
+    // and shadow along their joints, 2026-12-25).
+    let middle = back.iter().copied().sum::<Vec2>() / back.len() as f32;
+    for (uv, p) in body.uvs[first..].iter_mut().zip(&body.positions[first..]) {
+        let p = Vec3::from(*p);
+        let on = Vec2::new(p.dot(piece.u), p.y);
+        let toward = middle - on;
+        let on = on + toward.clamp_length_max(EDGE_PULL);
+        *uv = [on.x / TILE_SIZE, -on.y / TILE_SIZE];
+    }
 }
+
+/// How far in from a unit's edge its sides' texture is taken (2 mm).
+const EDGE_PULL: f32 = 0.006;
 
 #[cfg(test)]
 mod tests {
@@ -228,7 +313,17 @@ mod tests {
 
     #[test]
     fn every_set_has_units_that_dont_overlap() {
-        for set in [Units::Brick, Units::Fieldstone, Units::Concrete] {
+        for set in [
+            Units::Brick,
+            Units::Fieldstone,
+            Units::Concrete,
+            Units::Ashlar,
+            Units::Ledgestone,
+            Units::ConcreteBlock,
+            Units::PaintedBrick,
+            Units::HalfTimber,
+            Units::FishScale,
+        ] {
             let shapes = set.shapes();
             assert!(shapes.len() >= 4, "{set:?}");
             // Each a convex outline, anticlockwise, about one copy of the
@@ -269,21 +364,97 @@ mod tests {
                 })
             })
         };
-        for (set, bytes, margin) in [
+        // Each set's map where its units show (the colour map's mortar is
+        // lighter; cut stone's and block's joints are darkest in their
+        // occlusion, the rough-AO map's green), and by how much at least.
+        let color = |bytes: &'static [u8], margin: f32| (bytes, None, margin);
+        let occlusion = |bytes: &'static [u8], margin: f32| (bytes, Some(1), -margin);
+        for (set, (bytes, channel, margin)) in [
             (
                 Units::Brick,
-                include_bytes!("../../../../../../assets/finishes/brick_color.jpg").as_slice(),
-                30.0,
+                color(
+                    include_bytes!("../../../../../../assets/finishes/brick_color.jpg"),
+                    30.0,
+                ),
             ),
             (
                 Units::Fieldstone,
-                include_bytes!("../../../../../../assets/finishes/fieldstone_color.jpg").as_slice(),
-                8.0,
+                color(
+                    include_bytes!("../../../../../../assets/finishes/fieldstone_color.jpg"),
+                    8.0,
+                ),
+            ),
+            (
+                Units::Ashlar,
+                occlusion(
+                    include_bytes!("../../../../../../assets/finishes/ashlar_rough_ao.jpg"),
+                    4.0,
+                ),
+            ),
+            (
+                Units::Ledgestone,
+                color(
+                    include_bytes!("../../../../../../assets/finishes/ledgestone_color.jpg"),
+                    -8.0,
+                ),
+            ),
+            (
+                Units::ConcreteBlock,
+                occlusion(
+                    include_bytes!("../../../../../../assets/finishes/concrete_block_rough_ao.jpg"),
+                    4.0,
+                ),
+            ),
+            (
+                Units::PaintedBrick,
+                // The paint fills the joints: only their hollow shows.
+                occlusion(
+                    include_bytes!("../../../../../../assets/finishes/painted_brick_rough_ao.jpg"),
+                    4.0,
+                ),
+            ),
+            (
+                // Dark timbers on pale plaster.
+                Units::HalfTimber,
+                color(
+                    include_bytes!("../../../../../../assets/finishes/half_timber_color.jpg"),
+                    30.0,
+                ),
+            ),
+            (
+                Units::FishScale,
+                occlusion(
+                    include_bytes!(
+                        "../../../../../../assets/finishes/fish_scale_shingles_rough_ao.jpg"
+                    ),
+                    4.0,
+                ),
             ),
         ] {
-            let map = image::load_from_memory(bytes).unwrap().to_luma8();
+            let image = image::load_from_memory(bytes).unwrap();
+            let map = match channel {
+                Some(c) => {
+                    let rgb = image.to_rgb8();
+                    image::GrayImage::from_fn(rgb.width(), rgb.height(), |x, y| {
+                        image::Luma([rgb.get_pixel(x, y)[c]])
+                    })
+                }
+                None => image.to_luma8(),
+            };
             let (w, h) = map.dimensions();
-            let mean = |turned: bool| {
+            // Half a unit's height: moved up that far, the bed joints fall
+            // across the middle of the units.
+            let mut tall: Vec<f32> = set
+                .shapes()
+                .iter()
+                .map(|shape| {
+                    let ys = shape.iter().map(|p| p.y);
+                    ys.clone().fold(f32::MIN, f32::max) - ys.fold(f32::MAX, f32::min)
+                })
+                .collect();
+            tall.sort_by(f32::total_cmp);
+            let half = tall[tall.len() / 2] / 2.0;
+            let mean = |turned: bool, up: f32| {
                 let (mut on, mut off) = ((0.0, 0), (0.0, 0));
                 for row in 0..128 {
                     for col in 0..128 {
@@ -293,7 +464,7 @@ mod tests {
                         let p = if turned {
                             Vec2::new(y, TILE_SIZE - x)
                         } else {
-                            Vec2::new(x, y)
+                            Vec2::new(x, (y + up).rem_euclid(TILE_SIZE))
                         };
                         let pixel = map.get_pixel(
                             ((x / TILE_SIZE * w as f32) as u32).min(w - 1),
@@ -310,15 +481,23 @@ mod tests {
                 }
                 (on.0 / on.1 as f32, off.0 / off.1 as f32)
             };
-            let (unit, mortar) = mean(false);
+            // `margin` below 0: the units are the lighter.
+            let (unit, mortar) = mean(false, 0.0);
+            let straight = (mortar - unit) * margin.signum();
             assert!(
-                mortar - unit > margin,
+                straight > margin.abs(),
                 "{set:?}: units {unit}, mortar {mortar}"
             );
-            let (unit, mortar) = mean(true);
+            // Turned, they miss: no difference to speak of. Blocks in a
+            // grid still land on blocks turned, so for them moved up half a
+            // block, a quarter of the difference at most.
+            let (unit, mortar) = mean(true, 0.0);
+            let turned = (mortar - unit).abs();
+            let (unit, mortar) = mean(false, half);
+            let moved = (mortar - unit) * margin.signum();
             assert!(
-                (mortar - unit).abs() < margin,
-                "{set:?} turned: {unit}, {mortar}"
+                turned < margin.abs() || moved < 0.25 * straight,
+                "{set:?} turned: {turned}, moved: {moved} (straight {straight})"
             );
         }
     }
@@ -337,8 +516,9 @@ mod tests {
             out: 3.0,
             cuts: Vec::new(),
         };
-        let mut body = Body::default();
-        lay(&mut body, &piece, Units::Brick, 0.03, 0.008);
+        let mut bodies = BTreeMap::new();
+        lay(&mut bodies, None, &piece, Units::Brick, (0.03, 0.008));
+        let body = bodies.remove(&(0, 0)).unwrap_or_default();
         // About 1 m² (1.4 by 0.7 m) of brick wall, at 60 to 100 bricks a
         // m².
         assert!(

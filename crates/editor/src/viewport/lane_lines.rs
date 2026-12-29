@@ -2,12 +2,12 @@
 //! View (`docs/architecture/splines.md`, Each line on its own): with a road
 //! selected, the painted line under the mouse lights up, a click picks the
 //! stretch of it under the mouse (Shift or Ctrl adds another or takes it
-//! back), and a bar beside it offers what it can be: no line, passing
-//! (dashed), solid, no passing (double), passing from one side only, its
-//! colour and wear, Split here and Back to the road's own. A picked
-//! stretch's ends are round dots to drag along the road. Delete and
+//! back), and the Lane Lines tool menu offers what it can be ([`rows`]):
+//! no line, passing (dashed), solid, no passing (double), passing from one
+//! side only, its color and wear, Split here and Back to the road's own. A
+//! picked stretch's ends are round dots to drag along the road. Delete and
 //! Backspace take the line off the picked stretches (`app/lane_lines.rs`).
-//! The bar is simple first: Passing, No passing, Solid and No line, with
+//! The menu is simple first: Passing, No passing, Solid and No line, with
 //! the rest under More options.
 //!
 //! The road's own handles (its points, and the orange line through them)
@@ -64,7 +64,7 @@ pub enum LaneAction {
         end: usize,
         at: f64,
     },
-    /// From the bar: the picked stretches become this.
+    /// From the Lane Lines menu: the picked stretches become this.
     Style(LineStyle),
     Color(axcenity_core::Color3),
     Wear(f32),
@@ -84,8 +84,6 @@ pub struct LaneState {
     drag: Option<(usize, usize)>,
     /// A press on a line, held until it's let go so nothing else takes it.
     held: bool,
-    /// The bar's More options are open.
-    more: bool,
 }
 
 /// The nearest line to `pointer` on screen within reach, and how far along
@@ -371,94 +369,85 @@ pub fn words(style: LineStyle) -> (&'static str, &'static str) {
     }
 }
 
-impl LaneState {
-    /// The bar beside the first picked stretch. Its first row is the four
-    /// lines most roads need, as pictures with their names; More options
-    /// opens passing from one side, colour, wear, Split here and Back to
-    /// the road's own (simple first, as Paul asked of road tools).
-    pub fn bar(
-        &mut self,
-        ui: &egui::Ui,
-        screen: &Screen,
-        view: &LaneView,
-        selected: Color32,
-    ) -> Option<LaneAction> {
-        let &(line, from, to) = view.picked.first()?;
-        let shape = view.shapes.get(line)?;
-        let look = view.look?;
-        let middle = point_at(shape, (from + to) / 2.0).and_then(|p| screen.point(p))?;
-        let mut action = None;
-        let more = &mut self.more;
-        egui::Area::new(egui::Id::new("lane-line-bar"))
-            .order(egui::Order::Foreground)
-            .fixed_pos(middle + egui::vec2(18.0, -96.0))
-            .show(ui.ctx(), |ui| {
-                egui::Frame::popup(ui.style()).show(ui, |ui| {
-                    ui.horizontal_top(|ui| {
-                        for style in MAIN_STYLES {
-                            if style_tile(ui, style, look, selected) {
-                                action = Some(LaneAction::Style(style));
-                            }
-                        }
-                    });
-                    let label = if *more {
-                        tr("Fewer options")
-                    } else {
-                        tr("More options")
-                    };
-                    if ui.small_button(label).clicked() {
-                        *more = !*more;
-                    }
-                    if !*more {
-                        return;
-                    }
-                    ui.separator();
-                    ui.label(tr("Passing from one side"));
-                    ui.horizontal_top(|ui| {
-                        for style in ONE_SIDE_STYLES {
-                            if style_tile(ui, style, look, selected) {
-                                action = Some(LaneAction::Style(style));
-                            }
-                        }
-                    });
-                    ui.horizontal(|ui| {
-                        ui.label(tr("Color"));
-                        for (name, color) in [(tr("Yellow"), YELLOW_PAINT), (tr("White"), WHITE)] {
-                            if ui.selectable_label(look.color == color, name).clicked() {
-                                action = Some(LaneAction::Color(color));
-                            }
-                        }
-                    });
-                    ui.horizontal(|ui| {
-                        ui.label(tr("Wear"))
-                            .on_hover_text(tr("How worn the paint is: faded, then chipped, then partly gone."));
-                        let mut wear = (look.wear * 100.0).round() as i32;
-                        if axcenity_editor_kit::numeric::slider(ui, "lane-line-wear", &mut wear, 0..=100, "%").changed() {
-                            action = Some(LaneAction::Wear(wear as f32 / 100.0));
-                        }
-                    });
-                    ui.horizontal(|ui| {
-                        if ui
-                            .button(tr("Split here"))
-                            .on_hover_text(tr(
-                                "Cut this stretch where you clicked it, and pick the part after the cut.",
-                            ))
-                            .clicked()
-                        {
-                            action = Some(LaneAction::Split);
-                        }
-                        if ui
-                            .button(tr("Back to the road's own"))
-                            .on_hover_text(tr("Paint this stretch as the road's kind does."))
-                            .clicked()
-                        {
-                            action = Some(LaneAction::Reset);
-                        }
-                    });
-                });
-            });
-        action
+/// The Lane Lines menu's rows for a picked stretch that looks like `look`
+/// (`app/lane_lines.rs` draws them in the shared tool menu). The first row
+/// is the four lines most roads need, as pictures with their names; More
+/// options (`more`) opens passing from one side, color, wear, Split here
+/// and Back to the road's own (simple first, as Paul asked of road tools).
+pub fn rows(
+    ui: &mut egui::Ui,
+    look: Look,
+    more: &mut bool,
+    selected: Color32,
+) -> Option<LaneAction> {
+    let mut action = None;
+    // Tiles keep to the top of their row and wrap in a narrow tab.
+    let tiles = egui::Layout::left_to_right(egui::Align::TOP).with_main_wrap(true);
+    ui.with_layout(tiles, |ui| {
+        for style in MAIN_STYLES {
+            if style_tile(ui, style, look, selected) {
+                action = Some(LaneAction::Style(style));
+            }
+        }
+    });
+    let label = if *more {
+        tr("Fewer options")
+    } else {
+        tr("More options")
+    };
+    if ui.small_button(label).clicked() {
+        *more = !*more;
     }
+    if !*more {
+        return action;
+    }
+    ui.separator();
+    ui.label(tr("Passing from one side"));
+    ui.with_layout(tiles, |ui| {
+        for style in ONE_SIDE_STYLES {
+            if style_tile(ui, style, look, selected) {
+                action = Some(LaneAction::Style(style));
+            }
+        }
+    });
+    ui.horizontal_wrapped(|ui| {
+        ui.label(tr("Color"));
+        for (name, color) in [(tr("Yellow"), YELLOW_PAINT), (tr("White"), WHITE)] {
+            if ui.selectable_label(look.color == color, name).clicked() {
+                action = Some(LaneAction::Color(color));
+            }
+        }
+    });
+    ui.horizontal(|ui| {
+        ui.label(tr("Wear")).on_hover_text(tr(
+            "How worn the paint is: faded, then chipped, then partly gone.",
+        ));
+        let mut wear = (look.wear * 100.0).round() as i32;
+        if axcenity_editor_kit::numeric::slider(ui, "lane-line-wear", &mut wear, 0..=100, "%")
+            .changed()
+        {
+            action = Some(LaneAction::Wear(wear as f32 / 100.0));
+        }
+    });
+    ui.horizontal_wrapped(|ui| {
+        if ui
+            .button(tr("Split here"))
+            .on_hover_text(tr(
+                "Cut this stretch where you clicked it, and pick the part after the cut.",
+            ))
+            .clicked()
+        {
+            action = Some(LaneAction::Split);
+        }
+        if ui
+            .button(tr("Back to the road's own"))
+            .on_hover_text(tr("Paint this stretch as the road's kind does."))
+            .clicked()
+        {
+            action = Some(LaneAction::Reset);
+        }
+    });
+    action
 }
 
 /// A style's tile: its picture with its name under it, framed when it's the

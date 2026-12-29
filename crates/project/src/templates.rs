@@ -211,7 +211,8 @@ pub(super) const EMPTY_WORLD: &str = r#"{
   "workspace": {},
   "starter_player": {
     "properties": {
-      "StarterCharacter": "assets/prefabs/Character.prefab.json"
+      "StarterCharacter": "assets/prefabs/Character.prefab.json",
+      "CharacterReactions": true
     }
   },
   "lighting": {
@@ -268,7 +269,8 @@ pub(super) const GROUND_WORLD: &str = r#"{
   },
   "starter_player": {
     "properties": {
-      "StarterCharacter": "assets/prefabs/Character.prefab.json"
+      "StarterCharacter": "assets/prefabs/Character.prefab.json",
+      "CharacterReactions": true
     }
   },
   "lighting": {
@@ -492,6 +494,18 @@ mod new_project_values_tests {
         // A Clouds somewhere else starts at its class's default.
         assert!(new_project_values(ClassName::Clouds, false).is_empty());
         assert!(new_project_values(ClassName::Part, false).is_empty());
+        // New projects' characters react to their surroundings; older
+        // projects' (the class's default) don't until it's turned on.
+        let starter = new_project_values(ClassName::StarterPlayer, false);
+        assert_eq!(get(starter, "CharacterReactions"), Some(Value::Bool(true)));
+        for world in [GROUND_WORLD, EMPTY_WORLD] {
+            let world = parse_world(world).unwrap();
+            let starter = world.get(world.starter_player()).unwrap();
+            assert_eq!(
+                starter.property("CharacterReactions"),
+                Some(&Value::Bool(true))
+            );
+        }
         // Only what differs from the class's defaults.
         let defaults = ClassName::Lighting.default_properties();
         for (name, value) in lighting {
