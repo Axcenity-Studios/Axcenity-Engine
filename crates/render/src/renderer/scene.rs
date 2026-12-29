@@ -4785,6 +4785,15 @@ const GROUND_EASE_SECONDS: f32 = 2.0;
 /// The least and most albedo the world's ground is taken to have.
 const GROUND_ALBEDO: [f32; 2] = [0.02, 0.9];
 
+/// How much of the world's ground's colour its bounced light keeps (the
+/// rest goes to the grey of the same brightness). Taken whole, a lawn lit
+/// a white wall in the shade mint green and gave a face a green chin, and
+/// sand turned a face orange (the coordinator's sheet, 2026-12-29): light
+/// bounced off real ground comes from leaves and grains of many colours,
+/// soil and shade among them, and is paler than the ground's own colour
+/// seen from above.
+const GROUND_COLOR_KEEP: f32 = 0.6;
+
 /// The world's ground's albedo over `sky.ground_color`'s, channel by
 /// channel, eased in `kept` toward `sky.world_ground` from frame to frame
 /// by the draw list's `time` (seconds): taken at once the first time, held
@@ -4799,7 +4808,10 @@ pub(super) fn ground_ratio(
     let fixed = super::lighting::linear_color(sky.ground_color).max(Vec3::splat(1.0e-3));
     let target = match sky.world_ground {
         Some(albedo) if albedo.iter().all(|c| c.is_finite()) => {
-            Vec3::from(albedo).clamp(Vec3::splat(GROUND_ALBEDO[0]), Vec3::splat(GROUND_ALBEDO[1]))
+            let albedo = Vec3::from(albedo);
+            let grey = Vec3::splat(albedo.dot(Vec3::new(0.2126, 0.7152, 0.0722)));
+            grey.lerp(albedo, GROUND_COLOR_KEEP)
+                .clamp(Vec3::splat(GROUND_ALBEDO[0]), Vec3::splat(GROUND_ALBEDO[1]))
                 / fixed
         }
         _ => Vec3::ONE,
