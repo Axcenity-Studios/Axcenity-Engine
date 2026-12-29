@@ -106,6 +106,19 @@ impl EditorApp {
             {
                 self.insert_floor_plan();
             }
+            // A house made for you, beside the one you draw (coordinator
+            // 2026-12-29: it was a Building Generator in World's Splines
+            // menu, where nobody making a house looked).
+            let quick = RibbonButton::new(icons::BUILDINGS, "Quick Building")
+                .picture(super::ribbon_pictures::draw_quick_building);
+            if ui
+                .add_enabled(can, quick)
+                .tip("Put a whole building in front of the camera, made for you: its floors, walls, windows and roof come from a few settings in Properties (a Building Generator). Drag its handles to size its footprint, or select a Spline first to build along it. Floor Plan is for drawing one yourself.")
+                .on_disabled_hover_text(why)
+                .clicked()
+            {
+                self.insert_building(self.selected);
+            }
         });
     }
 

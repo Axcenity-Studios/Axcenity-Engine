@@ -33,7 +33,8 @@ use super::*;
 use crate::widgets::Tip;
 
 /// The tools whose options can show at the top of Properties: every tool
-/// menu (Roads, Transit and Terrain to join them).
+/// menu, and the Draw Road tool's Roads panel (Transit and Terrain to join
+/// them).
 pub(super) const TOOL_OPTIONS: &[Pane] = &[
     Pane::ToolOptions,
     Pane::Sketch,
@@ -41,6 +42,7 @@ pub(super) const TOOL_OPTIONS: &[Pane] = &[
     Pane::PhysicsDrop,
     Pane::Section,
     Pane::LaneLines,
+    Pane::Roads,
 ];
 
 /// The narrowest a menu can be made, in points.
@@ -306,6 +308,11 @@ impl EditorApp {
     pub(super) fn tool_options_section(&mut self, ui: &mut egui::Ui) -> bool {
         let ctx = ui.ctx().clone();
         self.properties_drawn = ctx.cumulative_pass_nr();
+        // The tools with a panel of their own, while they're on.
+        if self.road_tool.is_some() {
+            self.tool_menus_wanted
+                .insert(Pane::Roads, ctx.cumulative_pass_nr());
+        }
         let Some(pane) = self.tool_options_now(&ctx) else {
             return false;
         };
@@ -337,6 +344,7 @@ impl EditorApp {
             Pane::PhysicsDrop => self.physics_drop_pane(ui),
             Pane::Section => self.section_pane(ui),
             Pane::LaneLines => self.lane_lines_pane(ui),
+            Pane::Roads => self.road_pane(ui),
             _ => {}
         }
     }
