@@ -139,8 +139,8 @@ pub(super) fn toned(color: [f32; 3], saturation: f32, brightness: f32, w: f32) -
 /// mid yellow-green of a lawn in the sun, fresher than a meadow's, its
 /// short blades' tips over their darker feet. The layer's Saturation,
 /// Brightness, Dryness and the time of year change it as they do its own.
-pub(super) const LAWN_ROOT_COLOR: [f32; 3] = [0.28, 0.42, 0.1];
-pub(super) const LAWN_TIP_COLOR: [f32; 3] = [0.46, 0.66, 0.18];
+pub(super) const LAWN_ROOT_COLOR: [f32; 3] = [0.26, 0.4, 0.094];
+pub(super) const LAWN_TIP_COLOR: [f32; 3] = [0.43, 0.62, 0.17];
 
 /// `look` with the lawn's colours in place of its own.
 pub(super) fn as_lawn(look: &GrassLook) -> GrassLook {

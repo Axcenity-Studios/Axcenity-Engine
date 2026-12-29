@@ -440,6 +440,38 @@ const GRASS_LAWN_UP: f32 = 0.65;
 // standing as dark dots on it; the ground's colour is their far colour, as
 // `lawn_far` in renderer/terrain_grass.rs makes it (its `FAR_TIP` and
 // `LAWN_SHADE`).
+// LAWN PATCHES (the same in terrain.wgsl and grass.wgsl, checked by
+// renderer/terrain_grass.rs's tests): a lawn's slow changes over a few
+// metres, drier and yellower in places, darker and damper in others, as
+// the colour its ground and its blades are multiplied by. Without them the
+// lawn was one flat bright green. Its own hash, so both shaders agree.
+const LAWN_PATCH_DRY: vec3<f32> = vec3<f32>(1.16, 1.06, 0.7);
+const LAWN_PATCH_DAMP: vec3<f32> = vec3<f32>(0.78, 0.86, 0.82);
+fn lawn_patch_hash(cell: vec2<f32>) -> f32 {
+    var w = bitcast<u32>(vec2<i32>(cell).x) * 747796405u + 2891336453u;
+    w = (w ^ (w >> 16u)) * 2246822519u + bitcast<u32>(vec2<i32>(cell).y);
+    w = (w ^ (w >> 13u)) * 3266489917u;
+    w = w ^ (w >> 16u);
+    return f32(w) / 4294967295.0;
+}
+fn lawn_patch_noise(p: vec2<f32>) -> f32 {
+    let i = floor(p);
+    let f = fract(p);
+    let u = f * f * (3.0 - 2.0 * f);
+    return mix(
+        mix(lawn_patch_hash(i), lawn_patch_hash(i + vec2<f32>(1.0, 0.0)), u.x),
+        mix(lawn_patch_hash(i + vec2<f32>(0.0, 1.0)), lawn_patch_hash(i + vec2<f32>(1.0, 1.0)), u.x),
+        u.y);
+}
+fn lawn_patch_tint(place: vec2<f32>) -> vec3<f32> {
+    // Patches about 15 and 6 units (5 and 2 m) across; -1 dry to 1 damp.
+    let n = 0.65 * lawn_patch_noise(place / 15.0 + vec2<f32>(3.1, 7.7))
+        + 0.35 * lawn_patch_noise(place / 6.0 + vec2<f32>(11.3, 1.9));
+    let wet = clamp((n - 0.5) * 3.2, -1.0, 1.0);
+    return mix(vec3<f32>(1.0), LAWN_PATCH_DRY, max(-wet, 0.0))
+        * mix(vec3<f32>(1.0), LAWN_PATCH_DAMP, max(wet, 0.0));
+}
+// END LAWN PATCHES
 const GRASS_LAWN_MATCH: vec2<f32> = vec2<f32>(6.0, 14.0);
 const GRASS_LAWN_FAR_TIP: f32 = 0.65;
 const GRASS_LAWN_GROUND_SHADE: f32 = 0.88;
@@ -568,6 +600,13 @@ fn vs_grass(@builtin(vertex_index) vertex: u32, @builtin(instance_index) instanc
     }
     let height = grass_field.shape.x * tall * fade;
     var blade = tuft_blade(tuft.root, tuft.packed, k, shape.x, height, widen, lawn, edge);
+    if lawn > 0.0 {
+        // The lawn's slow patches, as its ground has them, so its blades
+        // stay its ground's colour there.
+        let tint = mix(vec3<f32>(1.0), lawn_patch_tint(tuft.root.xz), lawn);
+        blade.root_color *= tint;
+        blade.tip_color *= tint;
+    }
     // Under lying snow (`grass_under_snow`): pressed over toward lying
     // flat, shorter for it, dead and straw-coloured, and not drawn where
     // it's matted down or lies wholly under the snow's surface.

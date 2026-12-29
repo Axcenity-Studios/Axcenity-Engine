@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "terrain"
+title = "Lawns have slow drier and damper patches"
+details = "A lawn now changes slowly over a few metres, as real ones do: drier, yellower parts and darker, damper ones, on both its ground and its blades, so it is no longer one flat bright green. Lawns are also a little less bright."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

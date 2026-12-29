@@ -684,6 +684,8 @@ const GRASS_LAWN_SOIL: vec3<f32> = vec3<f32>(1.05, 0.86, 0.62);
 struct LawnGround {
     shade: f32,
     tilt: vec2<f32>,
+    // The colour its slow patches multiply it by (`lawn_patch_tint`).
+    tint: vec3<f32>,
 }
 const LAWN_CELL: f32 = 0.05;
 const LAWN_BLADES: u32 = 3u;
@@ -691,7 +693,7 @@ const LAWN_WIDTH: f32 = 0.012;
 // The dark between blades, a blade's foot and its tip, and the average
 // of them all over a lawn (worked out by sampling).
 const LAWN_SHADES: vec4<f32> = vec4<f32>(0.45, 0.75, 1.3, 0.75);
-const LAWN_PATCHES: f32 = 0.1;
+const LAWN_PATCHES: f32 = 0.05;
 const LAWN_STRIPES: f32 = 0.12;
 
 fn lawn_pcg(v: u32) -> u32 {
@@ -727,6 +729,7 @@ fn lawn_blades(place: vec2<f32>, footprint: f32, view: vec2<f32>) -> LawnGround 
     var out: LawnGround;
     out.shade = 1.0;
     out.tilt = vec2<f32>(0.0);
+    out.tint = lawn_patch_tint(place);
     let fine = 1.0 - smoothstep(0.35 * LAWN_WIDTH, 1.1 * LAWN_WIDTH, footprint);
     if fine > 0.0 {
         let base = vec2<i32>(floor(place / LAWN_CELL));
@@ -772,8 +775,8 @@ fn lawn_blades(place: vec2<f32>, footprint: f32, view: vec2<f32>) -> LawnGround 
     if tufting > 0.0 {
         out.shade *= 1.0 + 0.24 * tufting * (lawn_noise(place / 0.17 + 7.3) - 0.5);
     }
-    // Soft patches a metre or two across.
-    let drift = 0.6 * value_noise(place / 4.5 + 11.3) + 0.4 * value_noise(place / 1.8 + 5.1);
+    // Softer shading under a metre across, under the slow patches.
+    let drift = value_noise(place / 1.8 + 5.1);
     out.shade *= 1.0 + LAWN_PATCHES * 2.0 * (drift - 0.5);
     // Mowing stripes: a pass whose blades lean away from the camera shows
     // their lit sides and is lighter, one leaning toward it darker.
@@ -787,6 +790,38 @@ fn lawn_blades(place: vec2<f32>, footprint: f32, view: vec2<f32>) -> LawnGround 
     }
     return out;
 }
+// LAWN PATCHES (the same in terrain.wgsl and grass.wgsl, checked by
+// renderer/terrain_grass.rs's tests): a lawn's slow changes over a few
+// metres, drier and yellower in places, darker and damper in others, as
+// the colour its ground and its blades are multiplied by. Without them the
+// lawn was one flat bright green. Its own hash, so both shaders agree.
+const LAWN_PATCH_DRY: vec3<f32> = vec3<f32>(1.16, 1.06, 0.7);
+const LAWN_PATCH_DAMP: vec3<f32> = vec3<f32>(0.78, 0.86, 0.82);
+fn lawn_patch_hash(cell: vec2<f32>) -> f32 {
+    var w = bitcast<u32>(vec2<i32>(cell).x) * 747796405u + 2891336453u;
+    w = (w ^ (w >> 16u)) * 2246822519u + bitcast<u32>(vec2<i32>(cell).y);
+    w = (w ^ (w >> 13u)) * 3266489917u;
+    w = w ^ (w >> 16u);
+    return f32(w) / 4294967295.0;
+}
+fn lawn_patch_noise(p: vec2<f32>) -> f32 {
+    let i = floor(p);
+    let f = fract(p);
+    let u = f * f * (3.0 - 2.0 * f);
+    return mix(
+        mix(lawn_patch_hash(i), lawn_patch_hash(i + vec2<f32>(1.0, 0.0)), u.x),
+        mix(lawn_patch_hash(i + vec2<f32>(0.0, 1.0)), lawn_patch_hash(i + vec2<f32>(1.0, 1.0)), u.x),
+        u.y);
+}
+fn lawn_patch_tint(place: vec2<f32>) -> vec3<f32> {
+    // Patches about 15 and 6 units (5 and 2 m) across; -1 dry to 1 damp.
+    let n = 0.65 * lawn_patch_noise(place / 15.0 + vec2<f32>(3.1, 7.7))
+        + 0.35 * lawn_patch_noise(place / 6.0 + vec2<f32>(11.3, 1.9));
+    let wet = clamp((n - 0.5) * 3.2, -1.0, 1.0);
+    return mix(vec3<f32>(1.0), LAWN_PATCH_DRY, max(-wet, 0.0))
+        * mix(vec3<f32>(1.0), LAWN_PATCH_DAMP, max(wet, 0.0));
+}
+// END LAWN PATCHES
 // A mower's pass's width. Must match grass_field.wgsl's.
 const GRASS_STRIPE_WIDTH: f32 = 2.4;
 
@@ -1098,7 +1133,7 @@ fn fs_terrain(in: TerrainOut) -> @location(0) vec4<f32> {
             let blades = lawn_blades(in.world_position.xz, footprint,
                 in.world_position.xz - frame.camera_position.xz);
             let on = lawn * grassed.w;
-            base_color *= mix(1.0, blades.shade, on);
+            base_color *= mix(1.0, blades.shade, on) * mix(vec3<f32>(1.0), blades.tint, on);
             shading_normal = normalize(shading_normal
                 + (in.axis_x * blades.tilt.x + in.axis_z * blades.tilt.y) * on);
         }

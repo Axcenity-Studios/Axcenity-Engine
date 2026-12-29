@@ -682,6 +682,13 @@ mod tests {
         };
         assert!(stripes(terrain).is_some());
         assert_eq!(stripes(terrain), stripes(shader));
+        // A lawn's slow patches are the same on its ground and its blades.
+        let patches = |shader: &'static str| {
+            let from = shader.find("// LAWN PATCHES").expect("lawn patches");
+            let to = shader.find("// END LAWN PATCHES").expect("their end");
+            &shader[from..to]
+        };
+        assert_eq!(patches(terrain), patches(include_str!("../grass.wgsl")));
         // Far off, a lawn's blades take the colour `lawn_far` gives its
         // ground.
         let blades = include_str!("../grass.wgsl");
