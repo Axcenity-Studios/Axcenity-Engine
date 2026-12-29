@@ -340,6 +340,9 @@ pub struct PaintedFace {
     pub color: Color3,
     /// The PlanRoom it's round.
     pub room: InstanceId,
+    /// Under an open passage's head instead: the strip facing down at
+    /// `top`, from `a`-`b` this far into the wall (to its middle).
+    pub soffit: Option<f32>,
 }
 
 /// Where the paint of `plan`'s rooms (those with PaintWalls on) goes: the
@@ -371,28 +374,35 @@ pub fn room_paint(plan: &Plan, layout: &Layout) -> Vec<PaintedFace> {
                     let d = (face.b - face.a) / length;
                     let into = -d.perp();
                     // Each passage's sides, from this face to the wall's
-                    // middle (the room on their left, facing into it).
+                    // middle (the room on their left, facing into it), and the
+                    // underside of its head.
                     let reveals = face.holes.iter().zip(&face.reveals).flat_map(
                         move |(&(from, to, _, head, _), reveal)| {
                             reveal.map_or_else(Vec::new, |reveal| {
                                 let (at_from, at_to) = (face.a + d * from, face.a + d * to);
-                                vec![
-                                    (at_from, at_from + into * reveal, head.min(top)),
-                                    (at_to + into * reveal, at_to, head.min(top)),
-                                ]
+                                let mut out = vec![
+                                    (at_from, at_from + into * reveal, head.min(top), None),
+                                    (at_to + into * reveal, at_to, head.min(top), None),
+                                ];
+                                // Its head's underside, if under the ceiling.
+                                if head < top - 0.01 {
+                                    out.push((at_from, at_to, head, Some(reveal)));
+                                }
+                                out
                             })
                         },
                     );
-                    std::iter::once((face.a, face.b, top))
+                    std::iter::once((face.a, face.b, top, None))
                         .chain(reveals)
                         .collect::<Vec<_>>()
                 })
-                .map(|(a, b, top)| PaintedFace {
+                .map(|(a, b, top, soffit)| PaintedFace {
                     a,
                     b,
                     top,
                     color,
                     room: room.id,
+                    soffit,
                 }),
         );
     }

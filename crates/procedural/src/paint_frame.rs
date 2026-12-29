@@ -198,6 +198,26 @@ fn fills_on(plan: &Plan, painted: &[PaintedFace], index: usize) -> Vec<RoomFill>
         }
         let d = span.normalize();
         let normal = d.perp();
+        // Along this wall, half its thickness off its middle.
+        let along_it = along.perp_dot(d).abs() <= 1e-3
+            && ((read.start - painted.a).dot(normal) + read.thickness / 2.0).abs() <= 0.05;
+        if let Some(depth) = painted.soffit {
+            if !along_it {
+                continue;
+            }
+            let down = frame.direction_to_local(turn * Vec3::NEG_Y);
+            let face = Face::facing(down.to_array());
+            let [u0, v0] = face.coords(on_plan(painted.a, painted.top).to_array());
+            let [u1, v1] = face.coords(on_plan(painted.b - normal * depth, painted.top).to_array());
+            out.push(RoomFill {
+                face,
+                min: [u0.min(u1), v0.min(v1)],
+                max: [u0.max(u1), v0.max(v1)],
+                color: painted.color,
+                room: painted.room,
+            });
+            continue;
+        }
         let side = frame.direction_to_local(turn * Vec3::new(normal.x, 0.0, normal.y));
         let face = Face::facing(side.to_array());
         // Across this wall: its end, or a side of a passage through it.
@@ -220,10 +240,7 @@ fn fills_on(plan: &Plan, painted: &[PaintedFace], index: usize) -> Vec<RoomFill>
             });
             continue;
         }
-        // Along this wall, half its thickness off its middle.
-        if along.perp_dot(d).abs() > 1e-3
-            || ((read.start - painted.a).dot(normal) + read.thickness / 2.0).abs() > 0.05
-        {
+        if !along_it {
             continue;
         }
         // Only as far as this wall's box reaches.

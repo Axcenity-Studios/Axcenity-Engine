@@ -401,8 +401,8 @@ fn a_crown_that_has_to_stop_returns_into_its_wall() {
 }
 
 /// An open passage between two rooms painted their own colours: each
-/// room's paint covers its half of the passage's two sides, from its face
-/// to the wall's middle, and no more.
+/// room's paint covers its half of the passage's two sides and of its
+/// head's underside, from its face to the wall's middle, and no more.
 #[test]
 fn each_room_paints_its_half_of_a_passage_s_sides() {
     let mut world = World::new();
@@ -430,9 +430,22 @@ fn each_room_paints_its_half_of_a_passage_s_sides() {
     // Each a half wall (0.5) across and the passage's height up.
     let sides: Vec<_> = fills
         .iter()
-        .filter(|f| (f.max[0] - f.min[0] - 0.5).abs() < 1e-3)
+        .filter(|f| (f.max[0] - f.min[0] - 0.5).abs() < 1e-3 && f.max[1] - f.min[1] > 7.9)
         .collect();
     assert_eq!(sides.len(), 4, "{fills:#?}");
+    // And each its half of the underside of the passage's head: 4 along
+    // and 0.5 across, one each side of the wall's middle.
+    let soffits: Vec<_> = fills
+        .iter()
+        .filter(|f| {
+            let mut span = [f.max[0] - f.min[0], f.max[1] - f.min[1]];
+            span.sort_by(f32::total_cmp);
+            (span[0] - 0.5).abs() < 1e-3 && (span[1] - 4.0).abs() < 1e-3
+        })
+        .collect();
+    assert_eq!(soffits.len(), 2, "{fills:#?}");
+    assert_ne!(soffits[0].color, soffits[1].color);
+    assert_eq!(fills.len(), 8, "{fills:#?}");
     for side in &sides {
         assert!((side.max[1] - side.min[1] - 8.0).abs() < 1e-3, "{side:?}");
         // Red on one side of the wall's middle, blue on the other.
