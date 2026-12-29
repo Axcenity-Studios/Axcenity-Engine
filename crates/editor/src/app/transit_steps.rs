@@ -418,16 +418,19 @@ impl EditorApp {
     pub(in crate::app) fn watch_shift(&mut self, now: f64) -> Option<f64> {
         let settings = LineSettings::of(&self.world, self.edited_line()?)?;
         let (_, found) = self.edited_route()?;
-        let table = transit::timetable::LineTimetable::new(found.route.as_ref()?, &settings)?;
-        table.shift_to_arrive(0, 0, now, WATCH_ARRIVES)
+        let route = found.route.as_ref()?;
+        let table = transit::timetable::LineTimetable::new(route, &settings)?;
+        let (leg, stop) = coming_in(route)?;
+        table.shift_to_arrive(leg, stop, now, WATCH_ARRIVES)
     }
 
     /// Where step 3's Play puts the camera, and what it looks at.
     pub(in crate::app) fn watch_spot(&mut self) -> Option<(Vec3, Vec3)> {
         let u = |metres: f64| metres / METRES;
         let (_, found) = self.edited_route()?;
-        let leg = found.route.as_ref()?.legs.first()?;
-        let stop = leg.stops.first()?;
+        let leg = found.route.as_ref()?.legs.first()?.clone();
+        let stop = leg.stops.first()?.clone();
+        let on = found.stops.get(stop.stop).and_then(|s| s.on);
         let end = *leg.alongs.last()?;
         let at = transit::route::point_at(&leg.line, &leg.alongs, stop.along);
         let ahead =
@@ -436,9 +439,20 @@ impl EditorApp {
             .try_normalize()?;
         let right = axcenity_render::glam::DVec3::new(-way.z, 0.0, way.x);
         // On the platform's side (the doors that open there), a person's
-        // eye height over it, a little behind the train's middle.
-        let side = if stop.left_doors && !stop.right_doors {
-            -1.0
+        // eye height over it, a little behind the train's middle. With
+        // platforms both sides, the one beside the train's own track: on
+        // its side away from the railway's middle.
+        let centre = on.and_then(|on| {
+            let rails = transit::railways(&self.world);
+            let (_, piece, _) = rails.get(on.railway)?;
+            let alongs = transit::route::alongs_of(&piece.line);
+            Some(transit::route::point_at(&piece.line, &alongs, on.along))
+        });
+        let outward = centre.map_or(0.0, |c| (at - c).dot(right));
+        let side = if stop.left_doors != stop.right_doors {
+            if stop.left_doors { -1.0 } else { 1.0 }
+        } else if outward.abs() > u(0.5) {
+            outward.signum()
         } else {
             1.0
         };
@@ -914,6 +928,20 @@ pub(in crate::app) fn service_words(settings: &LineSettings) -> String {
             "{name}: a {cars}-car {kind} train every {every} minutes, waiting {wait} s at each station and turning back at the ends.",
             &fill,
         )
+    }
+}
+
+/// Where in its round a line's train comes running into its first stop:
+/// a turn-back line's at the end of its last leg (it waits there, then
+/// leaves as the first leg's start), a loop's at its first leg's start.
+pub(in crate::app) fn coming_in(route: &transit::route::Route) -> Option<(usize, usize)> {
+    let first = route.legs.first()?.stops.first()?.stop;
+    let last = route.legs.len() - 1;
+    match route.legs[last].stops.last() {
+        Some(end) if !route.looped && last > 0 && end.stop == first => {
+            Some((last, route.legs[last].stops.len() - 1))
+        }
+        _ => Some((0, 0)),
     }
 }
 

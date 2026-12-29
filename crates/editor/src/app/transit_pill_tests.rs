@@ -162,8 +162,20 @@ fn the_transit_bar_ends_each_step_where_the_pointer_is() {
     let (_, found) = app.edited_route().unwrap();
     let table =
         transit::timetable::LineTimetable::new(found.route.as_ref().unwrap(), &settings).unwrap();
-    assert!(table.next_at(0, 0, now + shift + 4.0).unwrap() > 0.5);
-    assert_eq!(table.next_at(0, 0, now + shift + 5.5), Some(0.0));
+    // Running in 4 s after Play (not already standing there), standing at
+    // the first station by 5.5 s.
+    let route = found.route.as_ref().unwrap();
+    let first = route.legs[0].stops[0].stop;
+    let standing_first = |clock: f64| {
+        (0..table.trains).any(|k| {
+            let place = table.place(table.phase(k, clock));
+            place
+                .standing
+                .is_some_and(|i| route.legs[place.leg].stops[i].stop == first)
+        })
+    };
+    assert!(!standing_first(now + shift + 4.0), "not there yet");
+    assert!(standing_first(now + shift + 5.5), "come in");
 
     // 3. The bar now offers Play, and more stations.
     let at = app.transit_bar().unwrap();
