@@ -345,7 +345,13 @@ pub struct TerrainStudio {
     /// Custom: what each setting's ↺ and Reset go back to.
     pub generator_base: Preset,
     pub new_terrain: NewTerrain,
+    /// The terrain `new_terrain` was last set from: generating over a
+    /// terrain starts at its own size, so it isn't resized by surprise.
+    pub size_of: Option<InstanceId>,
     pub combine: Combine,
+    /// Whether a new landscape keeps what's on the old ground (its roads
+    /// laid again, its paint, holes and painted plants) or starts bare.
+    pub keep_on_ground: bool,
     pub setup_materials: bool,
     /// Make a new preview by itself when a setting changes.
     pub live_preview: bool,
@@ -412,7 +418,9 @@ impl Default for TerrainStudio {
             generator: Preset::RollingHills.settings(),
             generator_base: Preset::RollingHills,
             new_terrain: NewTerrain::default(),
+            size_of: None,
             combine: Combine::Replace,
+            keep_on_ground: true,
             setup_materials: true,
             live_preview: true,
             erosion: ErosionKind::Hydraulic,

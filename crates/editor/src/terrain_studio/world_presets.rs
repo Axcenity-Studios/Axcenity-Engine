@@ -4,12 +4,12 @@
 //! biome and rule presets; the project's own are `.axworld` files in its
 //! `presets/` folder (`project::world_presets`, `docs/terrain.md`).
 
-use axcenity_locale::{tr, tr_key};
+use axcenity_locale::{tr, tr_args, tr_key};
 use axcenity_project::WorldPreset;
 
 use super::biomes::{ALPINE, BEACH, BiomePreset, DESERT_DUNES, LOWLAND_FOREST, MEADOW};
 use super::grass::{GrassPreset, TUNDRA_GRASS};
-use super::presets::{GRASS, GRAVEL, ROCK, Rule as LayerRule, SNOW};
+use super::presets::{GRASS, GRAVEL, ROCK, Rule as LayerRule, SAND, SNOW};
 use super::scatter::{CONIFERS, RulePreset, UNDERGROWTH};
 use super::*;
 
@@ -39,6 +39,9 @@ struct BuiltInWorld {
 /// biome's sparse tufts and pebbles on it (the engine shots of
 /// 2026-12-24 showed a paler band where the steep faces fell back to the
 /// landscape's own Dune Crest layer, and Paul wants no trees or bushes).
+/// A biome's ground only takes the bottom layer's place, and a layer with
+/// a rule still covers it, so the Desert world lays a plain sand under it
+/// ([`DESERT_UNDER`]) rather than the landscape's slope layers.
 const DUNE_SEA: BiomePreset = BiomePreset {
     low: 0.0,
     high: 1.0,
@@ -58,6 +61,17 @@ const JUNGLE: BiomePreset = BiomePreset {
     high: 0.7,
     moisture: (0.0, 1.0),
     ..LOWLAND_FOREST
+};
+
+/// The one layer under the Desert world's sand. The Desert Dunes
+/// landscape's Dune Crest (above 22 degrees) and, until 2026-12-29, Rock
+/// (above 34) covered the biome's sand wherever a brush or a road made it
+/// steep: brown and grey blotches with noisy edges beside every cut
+/// (Paul's dunes, 2026-12-29).
+const DESERT_UNDER: LayerPreset = LayerPreset {
+    rule: LayerRule::None,
+    ripples: Some(super::presets::DUNE_RIPPLES),
+    ..SAND
 };
 
 /// How thick the Desert world makes the Atmosphere's fog (`FogDensity`,
@@ -95,7 +109,7 @@ fn built_in_worlds() -> Vec<BuiltInWorld> {
             name: "Desert",
             description: tr_key("Dunes with scrub here and there"),
             landscape: Preset::DesertDunes,
-            layers: None,
+            layers: Some(vec![DESERT_UNDER]),
             biomes: &[DUNE_SEA],
             rules: &[],
             grass: None,
@@ -319,10 +333,14 @@ pub fn built_in_world_presets() -> Vec<WorldPreset> {
 }
 
 impl TerrainStudio {
-    /// The World Presets section of the Generate tool: pick one, generate
-    /// with it (Apply then sets up its layers, biomes, rules and water in
-    /// the same undo step), or use only its layers, biomes and rules on the
-    /// terrain as it is; and save this terrain's setup as a preset.
+    /// The World Presets section of the Generate tool: picking one puts
+    /// its landscape in the Landscape settings below and previews it (Apply
+    /// then sets up its layers, biomes, rules and water in the same undo
+    /// step), or its materials and rules alone go on the terrain as it is;
+    /// and this terrain's setup can be saved as a preset. Picking one never
+    /// waits for a button, and nothing set below is put back later: before
+    /// 2026-12-29 "Generate with it" overwrote the Landscape settings each
+    /// time it was pressed, so changes there seemed to spring back.
     pub(super) fn world_presets_section(
         &mut self,
         ui: &mut egui::Ui,
@@ -335,63 +353,73 @@ impl TerrainStudio {
                 return;
             }
             self.world_preset = self.world_preset.min(presets.len() - 1);
-            let chosen = &presets[self.world_preset];
+            let pending = self.pending_world.as_ref().map(|p| p.name.clone());
             responsive::form(ui, "world presets", |ui| {
                 field(ui, tr("World"));
+                let mut picked = None;
                 egui::ComboBox::from_id_salt("world preset")
-                    .selected_text(chosen.name.as_str())
+                    .selected_text(pending.as_deref().unwrap_or(tr("Pick a world…")))
                     .show_ui(ui, |ui| {
                         for (index, preset) in presets.iter().enumerate() {
-                            ui.selectable_value(&mut self.world_preset, index, &preset.name)
-                                .on_hover_text(tr(&preset.description));
+                            let chosen = pending.as_deref() == Some(preset.name.as_str())
+                                && index == self.world_preset;
+                            if ui
+                                .selectable_label(chosen, &preset.name)
+                                .on_hover_text(tr(&preset.description))
+                                .clicked()
+                            {
+                                picked = Some(index);
+                            }
                         }
                     });
+                if let Some(index) = picked {
+                    self.world_preset = index;
+                    actions.push(TerrainAction::GenerateWorldPreset(index));
+                }
                 ui.end_row();
             });
             let chosen = &presets[self.world_preset];
-            if !chosen.description.is_empty() {
-                hint(ui, tr(&chosen.description));
-            }
-            ui.horizontal_wrapped(|ui| {
-                if ui
-                    .add(widgets::button(
-                        Role::Primary,
-                        Some(icons::SPARKLE),
-                        tr("Generate with it"),
-                        &theme::palette(ui.ctx()),
-                    ))
-                    .on_hover_text(tr(
-                        "Makes a preview of its landscape; Apply also puts in its layers, \
-                         biomes, rules and water, as one undo step",
-                    ))
-                    .clicked()
-                {
-                    actions.push(TerrainAction::GenerateWorldPreset(self.world_preset));
-                }
-                if ui
-                    .button(tr("Only its materials and rules"))
-                    .on_hover_text(tr(
-                        "Keeps this terrain's shape and replaces its layers, biomes and scatter \
-                         rules (and water) with the preset's",
-                    ))
-                    .clicked()
-                {
-                    actions.push(TerrainAction::ApplyWorldPreset(self.world_preset));
-                }
-            });
-            if let Some(pending) = self.pending_world.as_ref().map(|p| p.name.clone()) {
-                ui.horizontal_wrapped(|ui| {
-                    hint(
-                        ui,
-                        &format!(
-                            "Applying the preview also sets up {}'s layers, biomes and rules.",
-                            pending
-                        ),
-                    );
-                    if ui.small_button(tr("Don't")).clicked() {
-                        self.pending_world = None;
+            match &pending {
+                Some(name) => {
+                    if !chosen.description.is_empty() {
+                        hint(ui, tr(&chosen.description));
                     }
-                });
+                    ui.horizontal_wrapped(|ui| {
+                        hint(
+                            ui,
+                            &tr_args(
+                                "Its landscape is in the settings below. Apply also puts in \
+                                 {name}'s layers, biomes, plants and water.",
+                                &[("name", name)],
+                            ),
+                        );
+                        if ui
+                            .small_button(tr("Only the landscape"))
+                            .on_hover_text(tr(
+                                "Apply keeps this terrain's own layers, biomes and plants",
+                            ))
+                            .clicked()
+                        {
+                            self.pending_world = None;
+                        }
+                    });
+                }
+                None => hint(
+                    ui,
+                    tr(
+                        "A whole world in one pick: its landscape, ground layers, plants and water.",
+                    ),
+                ),
+            }
+            if ui
+                .button(tr("Use only its materials and plants"))
+                .on_hover_text(tr(
+                    "Keeps this terrain's shape and replaces its layers, biomes and scatter \
+                     rules (and water) with the world's, as one undo step",
+                ))
+                .clicked()
+            {
+                actions.push(TerrainAction::ApplyWorldPreset(self.world_preset));
             }
             ui.separator();
             ui.horizontal_wrapped(|ui| {

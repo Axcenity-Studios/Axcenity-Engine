@@ -1117,6 +1117,8 @@ impl EditorApp {
         if self.delete_lane_lines() {
             return;
         }
+        // Selected plants on terrains go too, as their own undo step.
+        self.delete_plants();
         let mut ids: Vec<InstanceId> = Vec::new();
         for id in self.selection_roots() {
             let id = self.delete_target(id);

@@ -1230,9 +1230,6 @@ pub(crate) fn make_train(
 
 /// How a line's train runs its route: train `train` (from 0) of the
 /// line's `table`, `cars` cars of `stock`.
-// A line's trains (`transit::service`, the transit lines' next step)
-// call this; until they land only the tests do.
-#[allow(dead_code)]
 pub(crate) struct RouteRun {
     pub table: Arc<LineTimetable>,
     pub train: usize,
@@ -1245,7 +1242,6 @@ pub(crate) struct RouteRun {
 /// frame they stand where the line's timetable has the train, its doors
 /// open at each stop on that stop's platform sides, and between legs it
 /// turns back, the other cab leading. Its middle is the timetable's place.
-#[allow(dead_code)]
 pub(crate) fn make_on_route(
     world: &mut World,
     holder: InstanceId,

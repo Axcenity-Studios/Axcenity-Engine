@@ -379,7 +379,7 @@ impl Pane {
             Pane::LaneLines => tr("Lane Lines"),
             Pane::Roads => tr("Roads"),
             Pane::Place => tr_ctx("panel", "Place"),
-            Pane::Lines => tr("Lines"),
+            Pane::Lines => tr("Transit"),
             Pane::Quantities => tr("Quantities"),
             Pane::Layers => tr("Layers"),
             Pane::Levels => tr("Levels"),

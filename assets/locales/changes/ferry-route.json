@@ -1,0 +1,46 @@
+{
+  "de": {
+    "Ferry": "Fähre",
+    "Sails to": "Fährt nach"
+  },
+  "es": {
+    "Ferry": "Ferri",
+    "Sails to": "Navega a"
+  },
+  "fr": {
+    "Ferry": "Ferry",
+    "Sails to": "Navigue vers"
+  },
+  "it": {
+    "Ferry": "Traghetto",
+    "Sails to": "Naviga verso"
+  },
+  "ja": {
+    "Ferry": "フェリー",
+    "Sails to": "行き先"
+  },
+  "ko": {
+    "Ferry": "페리",
+    "Sails to": "목적지"
+  },
+  "pl": {
+    "Ferry": "Prom",
+    "Sails to": "Płynie do"
+  },
+  "pt-BR": {
+    "Ferry": "Balsa",
+    "Sails to": "Navega para"
+  },
+  "ru": {
+    "Ferry": "Паром",
+    "Sails to": "Плывёт в"
+  },
+  "tr": {
+    "Ferry": "Feribot",
+    "Sails to": "Gittiği yer"
+  },
+  "zh-Hans": {
+    "Ferry": "渡轮",
+    "Sails to": "驶往"
+  }
+}
