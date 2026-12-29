@@ -70,7 +70,11 @@ impl Step {
     fn has_any(self, plan: &Plan) -> bool {
         match self {
             Step::Walls => !plan.walls.is_empty(),
-            Step::Openings => !plan.openings.is_empty() || !plan.fixtures.is_empty(),
+            Step::Openings => {
+                !plan.openings.is_empty()
+                    || !plan.fixtures.is_empty()
+                    || !plan.ceiling_lights.is_empty()
+            }
             Step::Stairs => !plan.stairs.is_empty() || !plan.ramps.is_empty(),
             Step::Roof => !plan.roofs.is_empty(),
             Step::Structure => {
@@ -84,7 +88,7 @@ impl Step {
         match self {
             Step::Walls => "Draw the outside walls and the rooms inside them.",
             Step::Openings => {
-                "Put doors, windows and plain openings in the walls, and fixtures such as a meter or a hose tap on them."
+                "Put doors, windows and plain openings in the walls, fixtures such as a meter, a hose tap or a lantern on them, and lights on the ceilings."
             }
             Step::Stairs => {
                 "Add stairs, ramps and railings, and a level above for the stairs to reach."
@@ -121,6 +125,7 @@ impl Step {
                 PlanTool::Window,
                 PlanTool::Opening,
                 PlanTool::Fixture,
+                PlanTool::CeilingLight,
             ],
             Step::Stairs => &[
                 PlanTool::Select,
@@ -158,7 +163,9 @@ impl Step {
     /// The step that edits a selected `class`, if it has one of its own.
     pub(crate) fn of_class(class: ClassName) -> Option<Step> {
         match class {
-            ClassName::PlanOpening | ClassName::PlanFixture => Some(Step::Openings),
+            ClassName::PlanOpening | ClassName::PlanFixture | ClassName::PlanCeilingLight => {
+                Some(Step::Openings)
+            }
             ClassName::PlanStair | ClassName::PlanRamp | ClassName::PlanRailing => {
                 Some(Step::Stairs)
             }
@@ -280,6 +287,7 @@ struct Asks {
     gutter_pieces: Option<super::plan_gutter_pieces::PieceAsk>,
     // Wall fixtures:
     fixture: Option<super::wall_fixtures::FixtureAsk>,
+    ceiling: Option<super::ceiling_lights::CeilingAsk>,
 }
 
 impl EditorApp {
@@ -514,6 +522,7 @@ impl EditorApp {
         // The options for the tool picked or for what's selected.
         if matches!(step, Step::Openings) {
             asks.fixture = self.fixture_options(ui, plan);
+            asks.ceiling = self.ceiling_light_options(ui, plan);
         }
         let input = &mut self.viewport.plan;
         match step {
@@ -1054,6 +1063,9 @@ impl EditorApp {
         }
         if let Some(ask) = asks.fixture {
             self.do_fixture_ask(ask);
+        }
+        if let Some(ask) = asks.ceiling {
+            self.do_ceiling_ask(ask);
         }
         if let (Some(ask), Some(roof)) = (asks.gutter_pieces, roof) {
             self.do_piece_ask(roof.id, ask);

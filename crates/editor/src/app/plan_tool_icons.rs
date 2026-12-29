@@ -57,6 +57,11 @@ pub(crate) fn draw_tool(painter: &Painter, rect: Rect, accent: Color32, tool: Pl
             rect,
             axcenity_procedural::floor_plan::FixtureKind::ElectricMeter,
         ),
+        PlanTool::CeilingLight => super::ceiling_lights::draw_kind(
+            painter,
+            rect,
+            axcenity_procedural::floor_plan::CeilingKind::Pendant,
+        ),
         tool => {
             let mut scene = house_view();
             match tool {

@@ -20,8 +20,8 @@ use glam::{DQuat, DVec2, DVec3};
 use super::fixture_shapes::*;
 use super::*;
 
-/// The warm white of a porch bulb (about 2700 K).
-const WARM: Color3 = Color3::new(1.0, 0.78, 0.5);
+/// A porch bulb's colour temperature: a warm white.
+const WARM_KELVIN: f32 = 2700.0;
 /// A lit doorbell button's amber ring, and a video doorbell's blue one.
 const AMBER: Color3 = Color3::new(0.95, 0.62, 0.28);
 const BLUE: Color3 = Color3::new(0.4, 0.68, 1.0);
@@ -421,44 +421,56 @@ pub fn door_lights(plan: &Plan, layout: &Layout, opening: &Opening) -> Vec<DoorL
     let face = placed.face;
     let mut lights = Vec::new();
     for &(u, y) in &placed.lights {
+        let at = Piece { face, u, y };
         if opening.details.light.lantern() {
-            lights.push(DoorLight {
-                at: face.at(u, y + BULB_MIDDLE * CM, LANTERN_OUT * CM),
-                toward: None,
-                angle: 0.0,
-                range: 20.0,
-                brightness: 1.0,
-                lumens: 450.0,
-                kelvin: 2700.0,
-                // Past the lantern's cap and pan (their corners 19.5 cm
-                // off) and the arm, strut and rod over it (up to 26 cm),
-                // so they throw no hard wedges or stripes up and down the
-                // wall, but short of the door's reveal and a mailbox under
-                // the light, which still shadow it; softened by a bulb 2
-                // cm round.
-                shadow_start: f64::from(LANTERN_SHADOW_START * CM),
-                source_radius: f64::from(2.0 * CM),
-            });
+            lights.push(lantern_light(&at));
         } else {
-            // Up or down, leant into the wall.
-            let lean = 20f32.to_radians().tan();
-            let into = -Vec3::new(face.out.x, 0.0, face.out.y) * lean;
-            for (end, way) in [(-14.5, -1.0), (14.5, 1.0)] {
-                lights.push(DoorLight {
-                    at: face.at(u, y + end * CM, 5.5 * CM),
-                    toward: Some((Vec3::Y * way + into).normalize()),
-                    angle: 60.0,
-                    range: 24.0,
-                    brightness: 2.0,
-                    lumens: 6_000.0,
-                    kelvin: 2700.0,
-                    shadow_start: f64::from(1.0 * CM),
-                    source_radius: f64::from(3.5 * CM),
-                });
-            }
+            lights.extend(cylinder_lights(&at));
         }
     }
     lights
+}
+
+/// The bulb a coach lantern anchored `at` ([`lantern`]) shines.
+pub(super) fn lantern_light(at: &Piece) -> DoorLight {
+    DoorLight {
+        at: at.face.at(at.u, at.y + BULB_MIDDLE * CM, LANTERN_OUT * CM),
+        toward: None,
+        angle: 0.0,
+        range: 20.0,
+        brightness: 1.0,
+        lumens: 450.0,
+        kelvin: 2700.0,
+        // Past the lantern's cap and pan (their corners 19.5 cm off) and
+        // the arm, strut and rod over it (up to 26 cm), so they throw no
+        // hard wedges or stripes up and down the wall, but short of the
+        // door's reveal and a mailbox under the light, which still shadow
+        // it; softened by a bulb 2 cm round.
+        shadow_start: f64::from(LANTERN_SHADOW_START * CM),
+        source_radius: f64::from(2.0 * CM),
+    }
+}
+
+/// The two beams, up and down, an up-and-down cylinder anchored `at`
+/// ([`cylinder`]) shines, leant into the wall.
+pub(super) fn cylinder_lights(at: &Piece) -> [DoorLight; 2] {
+    let face = at.face;
+    let lean = 20f32.to_radians().tan();
+    let into = -Vec3::new(face.out.x, 0.0, face.out.y) * lean;
+    [(-14.5, -1.0), (14.5, 1.0)].map(|(end, way)| DoorLight {
+        // From the lens's middle, on the cylinder's axis.
+        at: face.at(at.u, at.y + end * CM, 9.0 * CM),
+        toward: Some((Vec3::Y * way + into).normalize()),
+        // A wide beam fading from its middle, so it washes the wall in a
+        // soft fan rather than a narrow bright stripe.
+        angle: 100.0,
+        range: 24.0,
+        brightness: 1.5,
+        lumens: 4_500.0,
+        kelvin: 2700.0,
+        shadow_start: f64::from(1.0 * CM),
+        source_radius: f64::from(4.5 * CM),
+    })
 }
 
 /// A black coach lantern hung off the wall: a tall wall plate, an arm
@@ -470,10 +482,15 @@ pub fn door_lights(plan: &Plan, layout: &Layout, opening: &Opening) -> Vec<DoorL
 /// finial under the pan and a hipped cap with a knob, 42 cm from the
 /// finial to the plate's top. Every piece runs a little into the one it
 /// joins.
-fn lantern(at: &Piece, paint: &Look, out: &mut Vec<Block>) {
+pub(super) fn lantern(at: &Piece, paint: &Look, out: &mut Vec<Block>) {
+    lit_lantern(at, paint, &super::lamps::Glow::On(WARM_KELVIN), out);
+}
+
+/// [`lantern`], its bulb's filament glowing as `glow` says.
+pub(super) fn lit_lantern(at: &Piece, paint: &Look, glow: &super::lamps::Glow, out: &mut Vec<Block>) {
     let glass = part(Material::Glass, Color3::new(0.86, 0.88, 0.86), 0.0);
     let bulb_glass = part(Material::Glass, Color3::new(0.95, 0.93, 0.88), 0.0);
-    let filament = part(Material::Neon, Color3::new(1.0, 0.6, 0.24), 0.0);
+    let filament = glow.filament();
     let brass = part(Material::Metal, Color3::new(0.72, 0.56, 0.3), 0.0);
     // The cage: 16 cm square, 26 cm tall, its back 6.5 cm off the wall.
     let z = LANTERN_OUT;
@@ -691,8 +708,13 @@ const BULB_R: f32 = 3.0;
 
 /// An up-and-down wall light: a 10 cm cylinder 28 cm tall on a short arm
 /// from a backplate, a frosted lens glowing in each end.
-fn cylinder(at: &Piece, paint: &Look, out: &mut Vec<Block>) {
-    let lens = part(Material::Neon, WARM, 0.0);
+pub(super) fn cylinder(at: &Piece, paint: &Look, out: &mut Vec<Block>) {
+    lit_cylinder(at, paint, &super::lamps::Glow::On(WARM_KELVIN), out);
+}
+
+/// [`cylinder`], its lenses glowing as `glow` says.
+pub(super) fn lit_cylinder(at: &Piece, paint: &Look, glow: &super::lamps::Glow, out: &mut Vec<Block>) {
+    let lens = glow.lens();
     let z = 9.0;
     if let Some(plate) = plate(rounded(7.0, 15.0, 1.0), 0.0, 1.5, 0.5) {
         out.extend(at.solid("WallLightPlate", plate, flat(), paint));

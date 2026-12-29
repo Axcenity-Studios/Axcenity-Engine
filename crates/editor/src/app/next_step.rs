@@ -267,6 +267,9 @@ fn floor_plan(tool: PlanTool, drawing: bool) -> &'static str {
         PlanTool::Fixture => {
             tr("Pick a fixture under the tools, then click a wall to put it there.")
         }
+        PlanTool::CeilingLight => {
+            tr("Pick a flush light or a pendant under the tools, then click inside a room to hang it there.")
+        }
         PlanTool::Chimney => tr(
             "Click inside the walls for a chimney through the roof, or outside one to stand it there.",
         ),

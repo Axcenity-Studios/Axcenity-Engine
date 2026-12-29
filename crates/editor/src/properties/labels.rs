@@ -26,6 +26,13 @@ pub struct Layout {
 /// titles other classes use too.
 const PLACEMENT: &str = tr_key("Placement");
 const LOOK: &str = tr_key("Appearance");
+/// A floor plan lamp's light: when it's on, how bright, how warm.
+const LIGHT: &str = tr_key("Light");
+const LAMP: &[(&str, &str)] = &[
+    ("Switch", tr_key("When it's on")),
+    ("Brightness", tr_key("Brightness")),
+    ("Temperature", tr_key("Warmth (kelvin)")),
+];
 
 const MATERIAL: (&str, &str) = ("Material", tr_key("Material"));
 const COLOR: (&str, &str) = ("Color", tr_key("Color"));
@@ -603,12 +610,29 @@ pub const LAYOUTS: &[Layout] = &[
                     ("Flip", tr_key("On the other side")),
                 ],
             ),
+            (LIGHT, LAMP),
             (LOOK, &[COLOR]),
         ],
         advanced: &[
             ("Wall", tr_key("On the wall")),
             ("Offset", tr_key("Along the wall")),
         ],
+    },
+    Layout {
+        class: ClassName::PlanCeilingLight,
+        sections: &[
+            (
+                tr_key("Ceiling light"),
+                &[
+                    ("Kind", tr_key("Light")),
+                    ("Drop", tr_key("Pendant hangs down")),
+                    ("Height", tr_key("Ceiling above the floor")),
+                ],
+            ),
+            (LIGHT, LAMP),
+            (LOOK, &[COLOR]),
+        ],
+        advanced: &[("Point", tr_key("Hangs over"))],
     },
     Layout {
         class: ClassName::PlanGutter,

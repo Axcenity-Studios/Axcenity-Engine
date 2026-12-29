@@ -44,6 +44,7 @@ mod gable_accents;
 mod gables;
 mod grade;
 mod hoppers;
+mod lamps;
 mod openings;
 mod porches;
 mod railings;
@@ -128,7 +129,8 @@ pub use styles::{LIBRARY_FOLDER, STYLES, Style};
 pub use trims::{FORMAT as TRIM_FORMAT, TrimSheet, role_of, trim_model};
 pub use undersides::{Underside, first_above};
 pub use vents::{GableVent, RoofVents, SoffitVents, vent_blocks};
-pub use wall_fixtures::{FixtureKind, WallFixture, fixture_blocks};
+pub use lamps::{CeilingKind, CeilingLight, Lamp, LightSwitch, ceiling_light_blocks, ceiling_lights};
+pub use wall_fixtures::{FixtureKind, WallFixture, fixture_blocks, fixture_lights};
 pub(crate) use wall_sides::relief_drawn_within;
 pub use wall_sides::{
     Finish as WallFinish, Relief as WallRelief, Side as WallSide, WAINSCOT_HEIGHT, inside_finish,
@@ -554,6 +556,8 @@ pub struct Plan {
     pub chimneys: Vec<Chimney>,
     /// Its PlanFixtures, on its walls outside.
     pub fixtures: Vec<WallFixture>,
+    /// Its PlanCeilingLights.
+    pub ceiling_lights: Vec<CeilingLight>,
     pub porches: Vec<Porch>,
     /// The stairwells the level below's stairs need in this plan's
     /// floors, on this plan (anticlockwise), when it's a level above:
@@ -721,6 +725,9 @@ impl Plan {
         let mut skylights = Vec::new();
         let mut chimneys = Vec::new();
         let mut fixtures = Vec::new();
+        let mut ceiling_lights = Vec::new();
+        // Whether lamps switched on from dusk to dawn are on.
+        let dusk = crate::after_dusk(world);
         let mut porches = Vec::new();
         let mut by_hand = roof_edges::ByHand::default();
         for &child in instance.children() {
@@ -957,6 +964,16 @@ impl Plan {
                     height: number(item, "Height", 0.0).clamp(0.0, 1000.0),
                     color: color(item, "Color", Color3::new(0.74, 0.75, 0.74)),
                     flip: flag(item, "Flip", false),
+                    lamp: Lamp::of(item, dusk),
+                }),
+                ClassName::PlanCeilingLight => ceiling_lights.push(CeilingLight {
+                    id: child,
+                    at: vector2(item, "Point").unwrap_or(Vec2::ZERO),
+                    kind: CeilingKind::of(item.property("Kind")),
+                    drop: number(item, "Drop", 2.5).clamp(0.0, 100.0),
+                    height: number(item, "Height", 0.0).clamp(0.0, 1000.0),
+                    color: color(item, "Color", Color3::new(0.07, 0.07, 0.075)),
+                    lamp: Lamp::of(item, dusk),
                 }),
                 ClassName::PlanPorch => porches.push(Porch {
                     id: child,
@@ -1105,6 +1122,7 @@ impl Plan {
             skylights,
             chimneys,
             fixtures,
+            ceiling_lights,
             porches,
             wells_below: Vec::new(),
             guards_below: Vec::new(),

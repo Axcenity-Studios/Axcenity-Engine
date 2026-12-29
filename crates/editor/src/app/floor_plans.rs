@@ -208,6 +208,7 @@ impl EditorApp {
             | PlanAction::AddColumn { .. }
             | PlanAction::AddSkylight { .. }
             | PlanAction::AddChimney { .. }
+            | PlanAction::AddCeilingLight { .. }
             | PlanAction::AddBeam { .. }
             | PlanAction::AddPorch { .. }
             | PlanAction::AddRailing { .. }) => self.add_plan_pieces(&action),
@@ -627,6 +628,29 @@ impl EditorApp {
                 "Chimney",
                 vec![("Point", point(at))],
             ),
+            PlanAction::AddCeilingLight { plan, at } => {
+                use axcenity_procedural::floor_plan::CeilingKind;
+                let kind = CeilingKind::ALL[self
+                    .viewport
+                    .plan
+                    .ceiling_kind
+                    .min(CeilingKind::ALL.len() - 1)];
+                one(
+                    plan,
+                    ClassName::PlanCeilingLight,
+                    super::ceiling_lights::kind_label(kind),
+                    vec![
+                        ("Point", point(at)),
+                        (
+                            "Kind",
+                            Value::EnumItem(axcenity_core::EnumItem {
+                                enum_name: "PlanCeilingLightKind".to_owned(),
+                                item: kind.name().to_owned(),
+                            }),
+                        ),
+                    ],
+                )
+            }
             PlanAction::AddBeam { plan, start, end } => one(
                 plan,
                 ClassName::PlanBeam,
