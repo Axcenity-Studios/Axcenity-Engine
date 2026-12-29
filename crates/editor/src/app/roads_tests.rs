@@ -298,9 +298,16 @@ fn picking_another_kind_keeps_the_options_changed_unless_asked_not_to() {
 }
 
 #[test]
-fn the_road_tool_opens_the_roads_tab_and_draws_with_its_options() {
+fn the_road_tool_shows_its_options_and_draws_with_them() {
     let (mut app, _terrain) = sloped_ground();
     assert!(!app.layout.is_open(Pane::Roads));
+    app.toggle_road_tool(PathPreset::Street);
+    // Its options are at the top of Properties (`app/tool_panel.rs`), not
+    // a tab of their own; with Properties closed, the tab opens.
+    assert!(app.layout.is_open(Pane::Properties));
+    assert!(!app.layout.is_open(Pane::Roads), "no tab beside Properties");
+    app.toggle_road_tool(PathPreset::Street);
+    app.layout.toggle(Pane::Properties);
     app.toggle_road_tool(PathPreset::Street);
     assert!(app.layout.is_open(Pane::Roads), "the tool opens its tab");
     assert_eq!(

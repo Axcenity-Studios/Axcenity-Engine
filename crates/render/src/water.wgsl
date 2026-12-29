@@ -902,6 +902,159 @@ fn water_ripples(rest: vec2<f32>, footprint: f32) -> vec3<f32> {
     return vec3<f32>(out.xy, min(out.z, 1.0));
 }
 
+// Boats' wakes at `rest` (`Frame::water_wakes`, from scene's
+// particles/wakes.rs, a ferry's for one): xy the slope they add to the
+// surface along X and Z, z how much foam they leave there, w how much
+// churned (aerated, green-blue) water. From where a hull's bow has been:
+// - its bow wave, white along both sides of the hull, and the waves it
+//   sends out in a V behind it, a third as far to each side as it went
+//   (the Kelvin wake's 19.5°), that lengthen, widen and lower as they go;
+// - behind its stern, the band of white and churned water its propellers
+//   leave, its beam wide and slowly widening, broken into patches, fading
+//   over half a minute or so (a photo of a ferry's wake, 2026-12-29);
+// - the waves it pulls along behind it across the V (as long as the
+//   speed it went makes them: 2π v² / g);
+// - stirred water round its stern while it speeds up, slows or holds
+//   against a slip (`churn`).
+// All fade with how long ago the bow passed, and with how fast it went
+// then (each trail point's w), so a ferry stopping at a slip leaves the
+// wake it made out at sea.
+const WAKE_AERATED: vec3<f32> = vec3<f32>(0.32, 0.72, 0.64);
+const WAKE_GRAVITY: f32 = 28.0; // 9.81 m/s² in units
+const WAKE_ANGLE: f32 = 0.354; // tan(19.47°)
+fn water_wakes(rest: vec2<f32>, footprint: f32, time: f32) -> vec4<f32> {
+    var out = vec4<f32>(0.0);
+    let count = min(u32(frame.water_wake_count.x), MAX_WATER_WAKES);
+    for (var k = 0u; k < count; k++) {
+        let head = frame.water_wakes[4u * k];
+        let hull = frame.water_wakes[4u * k + 1u];
+        let bounds = frame.water_wakes[4u * k + 2u];
+        let range = frame.water_wakes[4u * k + 3u];
+        if any(rest < bounds.xy) || any(rest > bounds.zw) {
+            continue;
+        }
+        let bow = head.xy;
+        let heading = head.zw;
+        let hull_length = max(hull.x, 1.0);
+        let beam = max(hull.y, 0.5);
+        let speed = hull.z;
+        let churn = hull.w;
+        // The nearest point of its trail, from the bow back: how far to
+        // the side, how far behind the bow along the trail, how long ago
+        // the bow was there and how fast it went then.
+        let first = u32(range.x);
+        let n = min(u32(range.y), MAX_WATER_WAKE_POINTS - first);
+        var a = vec4<f32>(bow, 0.0, speed);
+        var walked = 0.0;
+        var best = length(rest - bow);
+        var behind = 0.0;
+        var age = 0.0;
+        var went = speed;
+        var side = rest - bow;
+        for (var i = 0u; i < n; i++) {
+            let b = frame.water_wake_points[first + i];
+            let ab = b.xy - a.xy;
+            let span = length(ab);
+            var t = 0.0;
+            if span > 1e-3 {
+                t = clamp(dot(rest - a.xy, ab) / (span * span), 0.0, 1.0);
+            }
+            let c = a.xy + ab * t;
+            let d = length(rest - c);
+            if d < best {
+                best = d;
+                behind = walked + span * t;
+                age = mix(a.z, b.z, t);
+                went = mix(a.w, b.w, t);
+                side = rest - c;
+            }
+            walked += span;
+            a = b;
+        }
+        let d = best;
+        let across = side / max(d, 1e-3);
+        // Fast enough to leave a wake at all, then.
+        let moving = smoothstep(1.0, 8.0, went);
+        // Ahead of the bow there's only a short cushion of water.
+        let ahead = max(dot(rest - bow, heading), 0.0);
+        let before = exp(-(ahead * ahead) / (0.09 * beam * beam));
+        let fine = smoothstep(1.5 * footprint, 4.0 * footprint, 6.0);
+
+        // The V: its arms a third as far out as they're behind the bow.
+        let reach = 0.5 * beam + WAKE_ANGLE * behind;
+        let s = d - reach;
+        let arm_width = 0.08 * beam + 0.035 * behind;
+        let arm = exp(-(s * s) / (arm_width * arm_width)) * before;
+        let wave_length = clamp(0.5 * 6.2831853 * went * went / WAKE_GRAVITY, 4.0, 60.0);
+        let waves = exp(-(s * s) / (9.0 * arm_width * arm_width)) * before;
+        let lowering = moving * exp(-age / 40.0) * inverseSqrt(1.0 + behind / hull_length);
+        // Its crests lie slantwise across the arm, short ones one behind
+        // the other (as a hull's diverging waves do), not one long line.
+        let arm_slope = 0.035 * min(went / 15.0, 1.5) * lowering * waves
+            * sin(6.2831853 * (0.8 * s + 0.6 * behind) / wave_length);
+        out.x += across.x * arm_slope * fine;
+        out.y += across.y * arm_slope * fine;
+        // The bow wave's white, along the hull and a little past it, and a
+        // fainter line of it down the arms.
+        let bow_white = arm * moving * (0.85 * exp(-behind / (0.35 * hull_length)) + 0.03 * exp(-age / 20.0));
+
+        // Across the V, the waves it pulls along.
+        let inside = 1.0 - smoothstep(0.6 * reach, reach, d);
+        let pulled_length = clamp(6.2831853 * went * went / WAKE_GRAVITY, 8.0, 120.0);
+        let pulled = 0.025 * moving * exp(-age / 30.0) * inside * before
+            * sin(6.2831853 * behind / pulled_length);
+        let back = -heading;
+        out.x += back.x * pulled * fine;
+        out.y += back.y * pulled * fine;
+
+        // Behind the stern, the band of white and churned water.
+        let past_stern = smoothstep(0.8 * hull_length, 1.1 * hull_length, behind);
+        let band = 0.6 * beam + 0.04 * max(behind - hull_length, 0.0);
+        let in_band = exp(-(d * d) / (band * band));
+        let foam_scale = 0.12;
+        let drift = vec2<f32>(0.013, 0.009) * time;
+        let patches = water_foam_noise(rest * foam_scale + drift, footprint * foam_scale);
+        let band_foam = in_band * past_stern * moving * exp(-age / 28.0);
+        let broken = smoothstep(0.25, 0.7, patches + 0.55 * band_foam - 0.05);
+        // Laced: foam lies in threads and rims round the clear patches
+        // (where the noise crosses its middle), not in a soft cloud.
+        let threads = water_foam_noise(rest * 0.35 - drift, footprint * 0.35);
+        let lace = smoothstep(0.7, 0.92, 1.0 - abs(2.0 * threads - 1.0));
+        // Close behind the stern it's nearly all white.
+        let wash = in_band * past_stern * moving * exp(-age / 6.0);
+        var foam = band_foam * (0.55 * broken + 0.75 * lace * (0.4 + 0.6 * broken)) + 0.45 * wash
+            + bow_white * smoothstep(0.25, 0.65, patches + 0.25);
+        var aerated = in_band * past_stern * moving * exp(-age / 45.0);
+
+        // Its propellers stirring the water round its ends: a double-ended
+        // ferry has them at both, and works them hardest setting off from
+        // a slip and coming in to one. The stern's wash streams out behind
+        // it; the bow's boils round where it is.
+        if churn > 0.0 {
+            let across = vec2<f32>(-heading.y, heading.x);
+            let r = beam * (0.45 + 0.6 * churn);
+            let boil = water_foam_noise(rest * 0.25 + vec2<f32>(0.0, 0.07) * time, footprint * 0.25);
+            var stir = 0.0;
+            for (var end = 0u; end < 2u; end = end + 1u) {
+                let at = select(bow, bow - heading * hull_length, end == 0u);
+                let outward = select(heading, back, end == 0u);
+                let off = rest - at;
+                let out_along = dot(off, outward);
+                let out_side = dot(off, across);
+                let stretch = select(0.35, select(1.0, 1.8, end == 0u), out_along > 0.0);
+                let q = (out_along * out_along) / (r * r * stretch * stretch) + (out_side * out_side) / (r * r);
+                stir += churn * select(0.7, 1.0, end == 0u) * exp(-q);
+            }
+            stir = min(stir, 1.0);
+            foam += stir * smoothstep(0.15, 0.55, boil + 0.5 * stir);
+            aerated += 1.3 * stir;
+        }
+        out.z += foam;
+        out.w += aerated;
+    }
+    return vec4<f32>(out.xy, clamp(out.z, 0.0, 1.0), clamp(out.w, 0.0, 1.0));
+}
+
 // Small rings that spread now and then here and there on the water
 // (`WaterLook::disturbance`): an insect landing, a bubble rising, a drip
 // from a plant. The surface is cut into cells `WATER_STIR_CELL` units
@@ -1074,8 +1227,9 @@ fn fs_water(in: WaterOut) -> @location(0) vec4<f32> {
     let calm = max(water_shore(bed_depth, look), 0.25);
     let far = 1.0 - 0.15 * smoothstep(look.length * 6.0, look.length * 40.0, dist);
     // Rings spreading from what moves through the water ride on its waves.
+    let wake = water_wakes(in.rest, footprint, time);
     let rings = water_ripples(in.rest, footprint)
-        + vec3<f32>(water_stirs(in.rest, time, look, footprint), 0.0);
+        + vec3<f32>(water_stirs(in.rest, time, look, footprint), 0.0) + wake.xyz;
     let n = normalize(mix(up, waves, calm * far) - vec3<f32>(rings.x, 0.0, rings.y));
     // How much the normal turns across the pixel: what's drawn of the waves
     // (not what faded into `unseen`) still bends within a pixel at sharp
@@ -1186,6 +1340,9 @@ fn fs_water(in: WaterOut) -> @location(0) vec4<f32> {
             water = mix(water, vec3<f32>(0.9) * lit, edge * foam_contact * pattern);
         }
         water = mix(water, vec3<f32>(0.9) * lit, whitecaps);
+        // Churned water behind a boat: lighter and greener with the air in
+        // it, before its white.
+        water = mix(water, WAKE_AERATED * lit, wake.w * 0.5);
         if rings.z > 0.0 {
             // A wake's white, broken up as the shore's is.
             let broken = smoothstep(0.2, 0.8, water_foam_noise(in.rest * 2.3 + vec2<f32>(0.0, time), footprint * 2.3) + rings.z - 0.4);
@@ -1200,7 +1357,8 @@ fn fs_water(in: WaterOut) -> @location(0) vec4<f32> {
         let held = water_through(look, 4.0, lit);
         let own = mix(scattered, held.own / max(1.0 - held.kept, vec3<f32>(1e-4)),
             look.turbidity);
-        color += through * own + (rings.z * 0.5 + whitecaps) * vec3<f32>(0.9) * lit;
+        color += through * own + (rings.z * 0.5 + whitecaps) * vec3<f32>(0.9) * lit
+            + (wake.w * 0.4 * WAKE_AERATED + wake.z * 0.35 * vec3<f32>(0.9)) * lit;
         alpha = clamp(in.tint.a * edge_fade * mix(0.75, 1.0, reflectance.x), 0.0, 1.0);
     }
     // Premultiplied, as every see-through scene pipeline blends

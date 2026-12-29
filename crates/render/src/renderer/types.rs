@@ -264,6 +264,17 @@ pub(super) struct FrameUniform {
     /// its first crest's height and y its size (water.wgsl's
     /// `water_ripples`).
     pub(super) water_ripples: [[f32; 4]; 2 * crate::MAX_WATER_RIPPLES],
+    /// x: how many of `water_wakes` are drawn, then unused.
+    pub(super) water_wake_count: [f32; 4],
+    /// Boats' wakes (`DrawList::water_wakes`), four entries each: x z its
+    /// bow, then its heading's x z; its length, beam, speed and churn; the
+    /// box round its trail and waves (min x z, max x z); and its first
+    /// point in `water_wake_points` and how many (water.wgsl's
+    /// `water_wakes`).
+    pub(super) water_wakes: [[f32; 4]; 4 * crate::MAX_WATER_WAKES],
+    /// Their trails' points: x z where the bow was, how many seconds ago,
+    /// and how fast it went then.
+    pub(super) water_wake_points: [[f32; 4]; crate::MAX_WATER_WAKE_POINTS],
     /// The section cutting the scene open (`DrawList::section`): x how
     /// many of `section_planes` there are (0: none), then unused.
     pub(super) section: [f32; 4],

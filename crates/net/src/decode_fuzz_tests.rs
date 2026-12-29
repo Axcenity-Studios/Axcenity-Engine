@@ -321,7 +321,7 @@ fn moves_and_their_answers_survive_damaged_bytes() {
         run: [4.0, -2.0],
         timers: [0.1, 0.0, 0.2, 0.0],
         jumps: 1,
-        hold: [0.0, 1.0, 4.0],
+        hold: [0.0, 1.0, 4.0, 0.0],
         kind: 1,
         kick: [2.0, 0.0],
         slide: [0.0, -3.0],

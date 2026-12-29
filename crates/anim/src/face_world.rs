@@ -13,7 +13,7 @@ use glam::{Mat4, Vec3};
 
 use crate::face_life::{Accent, LifeSettings};
 use crate::face_play::{
-    BlinkSettings, FaceDetail, FaceLayers, FaceMotion, LayerValues, Procedural,
+    BlinkSettings, FaceDetail, FaceLayers, FaceMotion, LayerValues, LidPlacement, Procedural,
     advance_expressions_staggered, approach,
 };
 use crate::lip_sync::{CompiledVisemes, LipStyle, LipTiming, find_viseme_map};
@@ -224,6 +224,10 @@ pub(crate) fn face_layers(
     let life = motion.life.step(&life, gaze, dt);
     // (After the life's step: a big glance may ask for a blink now.)
     let blink = motion.blink(&blink, dt);
+    // The character's own lid placement, on its MeshPart (the sliders').
+    let lids = world.get(owner).map_or_else(LidPlacement::default, |part| {
+        LidPlacement::from_attributes(|name| part.attribute(name).and_then(Value::as_number))
+    });
     let mut procedural = Procedural {
         blink,
         gaze,
@@ -245,6 +249,7 @@ pub(crate) fn face_layers(
         overrides,
         order,
         settings,
+        lids,
     })
 }
 
