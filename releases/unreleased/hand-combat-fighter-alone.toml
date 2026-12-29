@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "gameplay"
+title = "Hand combat without a script"
+details = "Turn on PlayerSetup's CharacterFighting and every player spawns able to punch, block and parry, no script needed. A Fighter added with Insert > Fighter, or by that switch, makes its character fall to the floor when knocked out. Fighters made by scripts keep working exactly as before."
+features = ["gameplay.framework"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

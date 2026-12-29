@@ -163,6 +163,11 @@ pub(crate) fn editor_material(path: &str) -> Option<(BuiltInMaterial, MaterialFi
     if let Some(canvas) = super::awning_canvas::built_in(path) {
         return Some(canvas);
     }
+    // The roadside steel a chimney's flashing is drawn in.
+    if let Some(material) = super::roadside_materials::built_in(path) {
+        let file = material.file();
+        return Some((material, file));
+    }
     let finishes = axcenity_procedural::floor_plan::WallFinish::ALL
         .into_iter()
         .filter_map(super::wall_finishes::built_in);

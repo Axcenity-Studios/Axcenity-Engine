@@ -18,11 +18,43 @@ fn finish(name: &str) -> Value {
     })
 }
 
-/// Each flat face of `block` (a block or a wedge; a mesh has none here):
-/// its corners in order and the way it faces.
+/// The faces of a joint's bed of mortar behind a head or sill, a solid
+/// drawn as a mesh of its own, if it's one convex solid: its corners,
+/// each face's in order (a face's corners are its own, and share its
+/// normal), and the way each faces. `None` for any other look.
+fn convex_faces(block: &Block) -> Option<Vec<(Vec<Vec3>, Vec3)>> {
+    let Look::Swept(swept) = &block.look else {
+        return None;
+    };
+    let body = &swept.body;
+    // Only the beds (other mesh trims, a wainscot's cap, aren't checked
+    // here), and a box: anything bigger is many solids.
+    if !block.name.ends_with("Mortar") || body.positions.len() > 48 {
+        return None;
+    }
+    let world = |p: [f32; 3]| block.center + block.rotation * Vec3::from(p);
+    let mut out: Vec<(Vec<Vec3>, Vec3)> = Vec::new();
+    for (p, n) in body.positions.iter().zip(&body.normals) {
+        let n = block.rotation * Vec3::from(*n);
+        match out.last_mut() {
+            Some((corners, way)) if way.distance(n) < 1e-5 => corners.push(world(*p)),
+            _ => out.push((vec![world(*p)], n)),
+        }
+    }
+    let convex = out.iter().all(|(corners, way)| {
+        body.positions
+            .iter()
+            .all(|q| (world(*q) - corners[0]).dot(*way) <= 1e-4)
+    });
+    (convex && !out.is_empty()).then_some(out)
+}
+
+/// Each flat face of `block` (a block or a wedge, or a bed of mortar;
+/// other meshes have none here): its corners in order and the way it
+/// faces.
 fn faces(block: &Block) -> Vec<(Vec<Vec3>, Vec3)> {
     let Look::Part { wedge, .. } = &block.look else {
-        return Vec::new();
+        return convex_faces(block).unwrap_or_default();
     };
     let half = block.size / 2.0;
     let p = |x: f32, y: f32, z: f32| block.center + block.rotation * (Vec3::new(x, y, z) * half);
@@ -149,10 +181,15 @@ fn clip(subject: &[Vec2], clipper: &[Vec2]) -> Vec<Vec2> {
     out
 }
 
-/// Whether `p` is inside `block` (a block or a wedge).
+/// Whether `p` is inside `block` (a block or a wedge, or a bed of
+/// mortar).
 fn inside(block: &Block, p: Vec3) -> bool {
     let Look::Part { wedge, .. } = &block.look else {
-        return false;
+        return convex_faces(block).is_some_and(|faces| {
+            faces
+                .iter()
+                .all(|(corners, way)| (p - corners[0]).dot(*way) < 2e-4)
+        });
     };
     // (On its faces too, to a tenth of a millimetre: a point on the
     // edge between two blocks is in both, not in neither for rounding.)
