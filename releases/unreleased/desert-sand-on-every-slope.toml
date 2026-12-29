@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "terrain"
+title = "Desert sand stays sand where a brush or a road makes it steep"
+details = "Sculpting dunes or cutting a road through them no longer leaves dark brown and grey blotches on the steepened sand: the Desert world keeps its sand on every slope, and the Desert Dunes landscape no longer lays rock on steep sand. A terrain made before this keeps its saved layers until the Desert world is applied to it again; Materials and rules only keeps its shape."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"
