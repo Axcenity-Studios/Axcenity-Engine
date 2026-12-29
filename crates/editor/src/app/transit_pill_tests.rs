@@ -154,6 +154,16 @@ fn the_transit_bar_ends_each_step_where_the_pointer_is() {
         (target - eye).x.abs() > (target - eye).z.abs(),
         "along the track"
     );
+    // And nobody waits on the timetable: that game's clock is moved so a
+    // train comes into the first station in 5 s.
+    let now = 1_798_000_000.0;
+    let shift = app.watch_shift(now).expect("a timetable");
+    let settings = transit::LineSettings::of(&app.world, app.edited_line().unwrap()).unwrap();
+    let (_, found) = app.edited_route().unwrap();
+    let table =
+        transit::timetable::LineTimetable::new(found.route.as_ref().unwrap(), &settings).unwrap();
+    assert!(table.next_at(0, 0, now + shift + 4.0).unwrap() > 0.5);
+    assert_eq!(table.next_at(0, 0, now + shift + 5.5), Some(0.0));
 
     // 3. The bar now offers Play, and more stations.
     let at = app.transit_bar().unwrap();
