@@ -73,35 +73,6 @@ pub(super) fn draw_terrain(painter: &Painter, rect: Rect) {
     scene.paint(painter, rect);
 }
 
-/// Brush: a bump being raised under the brush's ring, with an arrow up.
-pub(super) fn draw_brush(painter: &Painter, rect: Rect) {
-    let mut scene = scene();
-    ground(&mut scene, (-HALF, HALF), (-HALF, HALF), 1.2);
-    let height = |x: f32, z: f32| bump(x, z, (0.0, 0.0), 1.4, 1.5);
-    hills(
-        &mut scene,
-        height,
-        |y| if y > 0.6 { GRASS_DARK } else { GRASS },
-    );
-    // The ring lies on the ground round the bump.
-    scene.layer = 2.0;
-    let ring: Vec<Vec3> = (0..=40)
-        .map(|k| {
-            let t = std::f32::consts::TAU * k as f32 / 40.0;
-            let (x, z) = (t.cos() * 2.1, t.sin() * 2.1);
-            Vec3::new(x, height(x, z) + 0.05, z)
-        })
-        .collect();
-    bold(&mut scene, ring, WHITE, false);
-    bold(
-        &mut scene,
-        vec![Vec3::new(0.0, 1.8, 0.0), Vec3::new(0.0, 3.6, 0.0)],
-        WHITE,
-        true,
-    );
-    scene.paint(painter, rect);
-}
-
 /// Scatter: rocks, bushes and grass spread over the ground.
 pub(super) fn draw_scatter(painter: &Painter, rect: Rect) {
     let mut scene = scene();

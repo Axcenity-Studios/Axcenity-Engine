@@ -10,7 +10,7 @@ A **Terrain** object is a heightmap landscape: smooth hills and valleys, painted
 
 ## Open the Terrain Studio
 
-On the **World** tab, the **Terrain** group opens the Terrain Studio panel; **Brush ▾** picks a tool directly. With a brush up, the left mouse button paints in the Scene, **[** and **]** make the brush smaller and bigger, and **Escape** puts it down. Hover a tool for its name, key and what it does.
+On the **World** tab, **Terrain** opens the Terrain Studio: its tools are in the bar along the bottom of the Scene view, and the tool you hold shows its settings at the top of **Properties**. Press **Terrain** again to put it away. With a brush up, the left mouse button paints in the Scene, **[** and **]** make the brush smaller and bigger, and **Escape** puts it down. Hover a tool for its name, key and what it does.
 
 The panel works in four numbered steps, in the order a landscape is made: **1 Land** to make a landscape and shape it with the brushes, **2 Ground** to paint grass, rock, sand and snow on it, **3 Plants** for grass, biomes and scatter rules, and **4 Water** for lakes, rivers and coasts (roads are in **Transport**). The steps and each step's tools are in the bar along the bottom of the Scene view; the panel shows the tool you're holding, with its settings. Picking a tool any way (the bar, its key, **Brush ▾** or search) shows its step, and going back to a step picks the tool you last used there.
 

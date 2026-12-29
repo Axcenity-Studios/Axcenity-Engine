@@ -206,7 +206,6 @@ fn every_ribbon_and_menu_command_can_be_run_from_the_palette() {
         "Layout",
         "Elements",
         "Constraint",
-        "Brush",
         "Overlays",
         "View Mode",
         "Flip",
@@ -287,7 +286,6 @@ fn every_ribbon_and_menu_command_can_be_run_from_the_palette() {
         "Point Light",
         "HingeConstraint",
         "Bake Probes",
-        "Raise / Lower",
     ] {
         assert!(drawn.contains(label), "`{label}` was drawn: {drawn:?}");
     }

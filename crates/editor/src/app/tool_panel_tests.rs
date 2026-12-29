@@ -489,3 +489,52 @@ fn a_tools_options_are_at_the_top_of_properties_while_it_is_in_use() {
         "gone with the tool"
     );
 }
+
+/// The Terrain Studio has no tab of its own (2026-12-29): the ribbon's
+/// Terrain button shows its rows at the top of Properties, over the
+/// selected terrain's own, and pressing it again puts them away.
+#[test]
+fn the_terrain_studio_is_at_the_top_of_properties_with_no_tab_of_its_own() {
+    let mut app = EditorApp::new(Some(&example("caves")));
+    assert!(app.layout.is_open(Pane::Properties));
+    assert!(!app.layout.is_open(Pane::Terrain));
+    let terrain = app
+        .world
+        .all_of(ClassName::Terrain)
+        .next()
+        .expect("a terrain");
+    app.select_from_viewport(Some(terrain));
+    app.show_terrain_studio();
+    let ctx = crate::theme::test_context();
+    let mut drawn = frame(&mut app, &ctx, Vec::new());
+    for _ in 0..3 {
+        drawn = frame(&mut app, &ctx, Vec::new());
+    }
+    assert!(!app.layout.is_open(Pane::Terrain), "no tab opened");
+    let properties = panel_rect(&app, Pane::Properties);
+    let texts = super::tests::drawn_texts(&drawn);
+    let at = |part: &str| {
+        texts
+            .iter()
+            .find(|(text, at)| text.ends_with(part) && properties.contains(*at))
+            .map(|(_, at)| at.y)
+    };
+    let studio = at("Terrain Studio").expect("the studio in Properties");
+    // At the top: the selected terrain's own rows are under it (scrolled
+    // to, as the studio takes most of the column).
+    assert!(
+        studio < properties.top() + 80.0,
+        "the studio at the top of Properties: {studio} in {properties:?}"
+    );
+    app.hide_terrain_studio();
+    for _ in 0..3 {
+        drawn = frame(&mut app, &ctx, Vec::new());
+    }
+    let texts = super::tests::drawn_texts(&drawn);
+    assert!(
+        !texts
+            .iter()
+            .any(|(text, at)| text.ends_with("Terrain Studio") && properties.contains(*at)),
+        "put away"
+    );
+}

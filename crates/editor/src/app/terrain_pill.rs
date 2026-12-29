@@ -30,7 +30,7 @@ impl EditorApp {
     pub(super) fn terrain_pill(&mut self, ctx: &egui::Context, scene: egui::Rect) {
         let showing = !(self.playing()
             || self.project.is_none()
-            || !self.layout.is_open(Pane::Terrain)
+            || !self.terrain_in_use()
             || self.terrain.target.is_none()
             || self.floor_plan_editing().is_some());
         // As the bar comes up, or a terrain tool is picked, the rail and

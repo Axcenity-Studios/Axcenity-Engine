@@ -33,7 +33,7 @@ use super::*;
 use crate::widgets::Tip;
 
 /// The tools whose options can show at the top of Properties: every tool
-/// menu (Roads, Transit and Terrain to join them).
+/// menu and the Terrain Studio (Roads and Transit to join them).
 pub(super) const TOOL_OPTIONS: &[Pane] = &[
     Pane::ToolOptions,
     Pane::Sketch,
@@ -41,6 +41,7 @@ pub(super) const TOOL_OPTIONS: &[Pane] = &[
     Pane::PhysicsDrop,
     Pane::Section,
     Pane::LaneLines,
+    Pane::Terrain,
 ];
 
 /// The narrowest a menu can be made, in points.
@@ -310,7 +311,10 @@ impl EditorApp {
             return false;
         };
         let palette = theme::palette(&ctx);
-        let most = (ui.available_height() * 0.6).max(160.0);
+        // The Terrain Studio is a whole step's options (pictures, sliders,
+        // its buttons): most of the column, the selection's rows under it.
+        let share = if pane == Pane::Terrain { 0.92 } else { 0.6 };
+        let most = (ui.available_height() * share).max(160.0);
         egui::Frame::new()
             .fill(palette.elevated)
             .stroke(egui::Stroke::new(1.0, palette.accent.gamma_multiply(0.5)))
@@ -337,6 +341,7 @@ impl EditorApp {
             Pane::PhysicsDrop => self.physics_drop_pane(ui),
             Pane::Section => self.section_pane(ui),
             Pane::LaneLines => self.lane_lines_pane(ui),
+            Pane::Terrain => self.terrain_pane(ui),
             _ => {}
         }
     }

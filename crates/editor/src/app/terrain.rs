@@ -131,11 +131,36 @@ impl EditorApp {
             .collect()
     }
 
-    /// Picks a terrain tool from outside the panel (the ribbon's Brush menu,
-    /// universal search) and opens the panel on its tab.
+    /// Picks a terrain tool from outside the studio (universal search, the
+    /// command palette) and shows the studio on its step.
     pub(super) fn pick_terrain_tool(&mut self, tool: TerrainTool) {
         self.terrain.pick(Some(tool));
-        self.layout.open(Pane::Terrain);
+        self.show_terrain_studio();
+    }
+
+    /// Shows the Terrain Studio: on its tab where someone docked one, else
+    /// at the top of Properties, with its bar over the Scene View.
+    pub(super) fn show_terrain_studio(&mut self) {
+        if self.layout.is_open(Pane::Terrain) {
+            self.layout.open(Pane::Terrain);
+        } else {
+            self.terrain.shown = true;
+        }
+    }
+
+    /// Puts the Terrain Studio away: its tool down, its rows out of
+    /// Properties and its bar off the Scene View (a docked tab stays).
+    pub(super) fn hide_terrain_studio(&mut self) {
+        self.terrain.pick(None);
+        self.terrain.shown = false;
+    }
+
+    /// Whether the Terrain Studio is in use: shown in Properties or on a
+    /// tab of its own, in edit mode with a project open.
+    pub(super) fn terrain_in_use(&self) -> bool {
+        !self.playing()
+            && self.project.is_some()
+            && (self.terrain.shown || self.layout.is_open(Pane::Terrain))
     }
 
     /// Runs every frame, before the panels are drawn: finished jobs become
@@ -145,9 +170,26 @@ impl EditorApp {
             self.viewport.terrain.clear_overrides();
             return;
         }
-        // Closing the panel puts the tool down.
-        if !self.layout.is_open(Pane::Terrain) && self.terrain.tool.is_some() {
-            self.terrain.pick(None);
+        // A tool picked by its key shows the studio; closing its tab, where
+        // someone docked one, puts the tool down.
+        let tab = self.layout.is_open(Pane::Terrain);
+        let tab_id = egui::Id::new("terrain tab was open");
+        let tab_was = ctx.data(|d| d.get_temp::<bool>(tab_id)).unwrap_or(false);
+        ctx.data_mut(|d| d.insert_temp(tab_id, tab));
+        if tab_was && !tab {
+            self.hide_terrain_studio();
+        } else if self.terrain.tool.is_some() && !tab {
+            self.terrain.shown = true;
+        }
+        // In use without a tab, its rows go at the top of Properties
+        // (`tool_panel.rs`); with Properties closed too, its tab opens.
+        if self.terrain.shown && !tab {
+            let pass = ctx.cumulative_pass_nr();
+            self.tool_menus_wanted.insert(Pane::Terrain, pass);
+            if pass > 5 && self.properties_drawn + 3 < pass {
+                self.layout.open(Pane::Terrain);
+                self.terrain.shown = false;
+            }
         }
         self.terrain.resolve_target(&self.world, self.selected);
         // A preview or stroke for a terrain that's gone (deleted, or an insert undone).
@@ -389,7 +431,7 @@ impl EditorApp {
             if self.terrain.tool.is_none() {
                 self.terrain.pick(Some(TerrainTool::Raise));
             }
-            self.layout.open(Pane::Terrain);
+            self.show_terrain_studio();
         }
     }
 
