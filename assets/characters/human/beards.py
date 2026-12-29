@@ -90,18 +90,19 @@ LIPS_TOP = np.array([[0.0, 1.5765], [0.0066, 1.5772], [0.0144, 1.5752], [0.0185,
 LIPS_BOTTOM = np.array([[0.0, 1.5547], [0.0064, 1.5552], [0.0131, 1.5566], [0.0179, 1.5612],
                         [0.0202, 1.5641], [0.0236, 1.5681]])
 #: The beard's edges round the head (degrees from the front: height in
-#: metres). The top: under the nose, over the cheek to the sideburn; the
-#: bottom: the neckline under the jaw, rising to under the ear.
-FULL_TOP = ([0, 7, 15, 25, 40, 52, 58, 64], [1.5885, 1.5885, 1.5865, 1.590, 1.600, 1.614, 1.640, 1.675])
-FULL_BOTTOM = ([0, 30, 50, 62, 72], [1.505, 1.508, 1.515, 1.535, 1.560])
+#: metres). The top: under the nose, then the cheek line sloping up from
+#: the moustache's corner to the sideburn; the bottom: the neckline, one
+#: rounded line under the chin and jaw, rising to under the ear.
+FULL_TOP = ([0, 7, 15, 25, 40, 52, 58, 64], [1.5885, 1.5885, 1.584, 1.596, 1.618, 1.640, 1.655, 1.675])
+FULL_BOTTOM = ([0, 20, 35, 50, 62, 72], [1.509, 1.511, 1.517, 1.527, 1.543, 1.562])
 #: The sideburn's back edge (degrees: in front of the ear, whose front is
 #: at about 75 degrees and whose lobe hangs to 1.59 m) and how soft each edge is: the
-#: neckline sharper (a trimmed line just above the Adam's apple), the
-#: moustache's top softer. Over how far below the cheek line the beard
+#: cheek line thinning over about a centimetre, the neckline sharper (a
+#: trimmed line just above the Adam's apple), the moustache's top softer. Over how far below the cheek line the beard
 #: thickens (metres).
 FULL_BACK = 64.0
 SOFT_ANGLE = 4.0
-SOFT_HEIGHT = 0.003
+CHEEK_SOFT = 0.005
 NECK_SOFT = 0.0015
 MOUSTACHE_SOFT = 0.0035
 CHEEK_FADE = 0.015
@@ -168,7 +169,7 @@ def regions(name, points):
     if name == "full":
         top = np.interp(angle, *FULL_TOP)
         bottom = np.interp(angle, *FULL_BOTTOM)
-        share = smooth(-SOFT_HEIGHT, SOFT_HEIGHT, top - y) * smooth(-NECK_SOFT, NECK_SOFT, y - bottom)
+        share = smooth(-CHEEK_SOFT, CHEEK_SOFT, top - y) * smooth(-NECK_SOFT, NECK_SOFT, y - bottom)
         share *= smooth(-SOFT_ANGLE, SOFT_ANGLE, FULL_BACK - angle)
         # Thinner toward the cheek line, full from a little below it: the
         # chin, the jaw and round the mouth are densest.
@@ -277,7 +278,7 @@ def painting(points, triangles, uvs, share, way, cover, edge, scale, rng):
     # Strands: noise drawn out along the flow, short in some patches and
     # long in others, ranked, each kept where the region asks more than its
     # rank. Clumps (a broad noise) thin the hair here and thicken it there,
-    # so skin shows through in places; each strand has its own shade.
+    # so skin shows through in places near the edges; each strand has its own shade.
     def ranked(field):
         out = np.empty(field.size)
         out[np.argsort(field, axis=None)] = np.linspace(0.0, 1.0, field.size)
@@ -290,7 +291,9 @@ def painting(points, triangles, uvs, share, way, cover, edge, scale, rng):
     strands = np.where(lengths < 0.5, ranked(convolve(noise, flow, short)), ranked(convolve(noise, flow, long)))
     rank = ranked(strands)
     depth = inward(there > 0.5, edge)
-    keep = there * cover * (0.72 + 0.4 * clumps) * depth
+    # Clumps thin the hair toward the edges only: well inside, they barely do,
+    # so the skin shows through near the outline and not in flecks mid-cheek.
+    keep = there * cover * ((0.72 + 0.4 * clumps) * (1.0 - depth) + (0.95 + 0.15 * clumps) * depth) * depth
     alpha = np.clip((keep - rank) / 0.06 + 0.5, 0.0, 1.0) * (there > 0.01) * (0.35 + 0.65 * depth)
     shade = ranked(convolve(rng.random((SIZE, SIZE)), flow, round(10 * scale)))
     light = 0.55 + 0.7 * shade + 0.25 * (clumps - 0.5)
