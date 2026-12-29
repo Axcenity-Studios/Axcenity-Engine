@@ -715,6 +715,11 @@ pub enum ClassName {
     /// a seat inside, and a hip or flat roof of its own. Made again
     /// whenever the plan changes and never saved.
     PlanBay,
+    /// Inside a FloorPlan: a balcony out from its `Wall` `Offset` along
+    /// it, at the plan's floor: a cantilevered slab, a deck on brackets or
+    /// a Juliet rail across the wall, railed in the railing kit's styles.
+    /// Made again whenever the plan changes and never saved.
+    PlanBalcony,
     /// Inside a FloorPlan: a 2D drawing (a DXF floor plan) laid faintly on
     /// the plan's ground to trace walls over, `File` in the project, placed
     /// by `Offset`, `Rotation` and `Scale` (units per drawing unit). Only
@@ -1028,6 +1033,7 @@ impl ClassName {
         ClassName::PlanDownspout,
         ClassName::PlanPorch,
         ClassName::PlanBay,
+        ClassName::PlanBalcony,
         ClassName::PlanUnderlay,
         ClassName::Sketch,
         ClassName::SketchProfile,
@@ -1240,6 +1246,7 @@ impl ClassName {
             ClassName::PlanDownspout => "PlanDownspout",
             ClassName::PlanPorch => "PlanPorch",
             ClassName::PlanBay => "PlanBay",
+            ClassName::PlanBalcony => "PlanBalcony",
             ClassName::PlanUnderlay => "PlanUnderlay",
             ClassName::Sketch => "Sketch",
             ClassName::SketchProfile => "SketchProfile",
@@ -4986,6 +4993,32 @@ impl ClassName {
                 ("Brightness", Value::Number(1.0)),
                 ("Temperature", Value::Number(LAMP_KELVIN)),
             ],
+            ClassName::PlanBalcony => vec![
+                // The PlanWall it stands out from, on the outside (Flip:
+                // the other side).
+                ("Wall", Value::Instance(None)),
+                // Slab (a concrete slab out from the floor), Brackets (a
+                // deck hung on steel brackets) or Juliet (no floor: a rail
+                // across the wall a little out from it).
+                ("Kind", enum_item("PlanBalconyKind", "Slab")),
+                // Units along its wall from the wall's Start to its middle.
+                ("Offset", Value::Number(8.0)),
+                // Units along the wall, and out from its face.
+                ("Width", Value::Number(8.0)),
+                ("Depth", Value::Number(4.0)),
+                // Its railing: a style of the railing kit, and its top
+                // over the floor (3 units, 1.05 m).
+                ("RailingStyle", enum_item("PlanRailingStyle", "Metal")),
+                ("RailingHeight", Value::Number(3.0)),
+                // Its slab's or deck's look (and a wood railing's).
+                ("Material", Value::Material(Material::Concrete)),
+                // A material file drawn instead of Material. "" for none.
+                ("MaterialVariant", Value::String(String::new())),
+                ("Color", Value::Color3(Color3::new(0.78, 0.77, 0.74))),
+                // Its metal railing's and brackets' paint.
+                ("MetalColor", Value::Color3(Color3::new(0.1, 0.1, 0.11))),
+                ("Flip", Value::Bool(false)),
+            ],
             ClassName::PlanBay => vec![
                 // The PlanWall it pushes out of, on the outside (Flip: the
                 // other side).
@@ -6716,6 +6749,7 @@ impl ClassName {
             | ClassName::PlanDownspout
             | ClassName::PlanPorch
             | ClassName::PlanBay
+            | ClassName::PlanBalcony
             | ClassName::PlanUnderlay
             | ClassName::Sketch
             | ClassName::SketchProfile

@@ -217,6 +217,7 @@ mod wall_fixtures;
 mod building_lamps;
 mod ceiling_lights;
 mod bay_windows;
+mod balconies;
 mod intersections;
 mod road_kinds;
 mod road_panel;
@@ -3785,3 +3786,5 @@ mod building_lamps_tests;
 mod ceiling_lights_tests;
 #[cfg(test)]
 mod bay_windows_tests;
+#[cfg(test)]
+mod balconies_tests;

@@ -350,6 +350,44 @@ fn verdict(world: &World, plan: &Plan, ids: &[InstanceId]) -> Verdict {
             }
         }
     }
+    for balcony in plan.balconies.iter().filter(|b| ids.contains(&b.id)) {
+        use axcenity_procedural::floor_plan::{BalconyMisfit, OpeningKind, balcony_misfit};
+        // A plan inside another is a level above the ground.
+        let upstairs = world
+            .get(balcony.id)
+            .and_then(|b| b.parent())
+            .and_then(|plan| world.get(plan)?.parent())
+            .and_then(|parent| world.get(parent))
+            .is_some_and(|parent| parent.class() == ClassName::FloorPlan);
+        if !upstairs {
+            return blocked(
+                "Balconies go on upper floors: click a door on a level above the ground".to_owned(),
+            );
+        }
+        match balcony_misfit(plan, &layout(), balcony) {
+            None => {}
+            Some(BalconyMisfit::NoWall | BalconyMisfit::NotOutside) => {
+                return blocked("Put a balcony on an outside wall".to_owned());
+            }
+            Some(BalconyMisfit::TooWide { width, room }) => {
+                return blocked(format!(
+                    "Wall too short: the balcony is {}, there's room for {}",
+                    length_text(width),
+                    length_text(room)
+                ));
+            }
+        }
+        let door = plan.openings.iter().any(|o| {
+            o.wall == balcony.wall
+                && (o.kind == OpeningKind::Door || (o.kind == OpeningKind::Opening && o.sill < 0.5))
+                && plan
+                    .hole(o)
+                    .is_some_and(|h| h.from - 0.3 <= balcony.offset && balcony.offset <= h.to + 0.3)
+        });
+        if !door {
+            return blocked("Click a door: a balcony goes in front of one".to_owned());
+        }
+    }
     for porch in plan.porches.iter().filter(|p| ids.contains(&p.id)) {
         if place_porch(plan, &layout(), porch).is_none() {
             return blocked("Draw a porch along an outside wall".to_owned());

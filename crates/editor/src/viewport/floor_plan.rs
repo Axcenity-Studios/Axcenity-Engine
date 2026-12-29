@@ -102,6 +102,7 @@ pub enum PlanTool {
     Fixture,
     CeilingLight,
     Bay,
+    Balcony,
     Stairs,
     Ramp,
     Railing,
@@ -120,7 +121,7 @@ impl PlanTool {
     /// Every tool, for the tests that check each has a step in the panel
     /// and a picture card.
     #[cfg_attr(not(test), allow(dead_code))]
-    pub const ALL: [PlanTool; 21] = [
+    pub const ALL: [PlanTool; 22] = [
         PlanTool::Select,
         PlanTool::Wall,
         PlanTool::Room,
@@ -130,6 +131,7 @@ impl PlanTool {
         PlanTool::Fixture,
         PlanTool::CeilingLight,
         PlanTool::Bay,
+        PlanTool::Balcony,
         PlanTool::Stairs,
         PlanTool::Ramp,
         PlanTool::Railing,
@@ -155,6 +157,7 @@ impl PlanTool {
             PlanTool::Fixture => "Wall Fixture",
             PlanTool::CeilingLight => "Ceiling Light",
             PlanTool::Bay => "Bay Window",
+            PlanTool::Balcony => "Balcony",
             PlanTool::Stairs => "Stairs",
             PlanTool::Ramp => "Ramp",
             PlanTool::Railing => "Railing",
@@ -195,6 +198,9 @@ impl PlanTool {
             }
             PlanTool::Bay => {
                 "Pick an angled bay, a box bay or a bow window under the tools, then click an outside wall: it stands out from the wall there, with the house's windows, trim and roof. Blue where it fits; orange, with the reason, where it doesn't. Its size, base and roof are in Properties."
+            }
+            PlanTool::Balcony => {
+                "Pick a slab, a deck on brackets or a Juliet rail under the tools, then click a door on an upper floor: the balcony goes in front of it, a little wider than the door. Blue where it fits; orange, with the reason, where it doesn't. Its size, railing and look are in Properties."
             }
             PlanTool::Stairs => {
                 "Drag from the foot of the stairs up their first flight (for a spiral, from its middle out). They climb to the floor above. To go on with a landing between, drag another flight from the last one's top."
@@ -293,6 +299,15 @@ pub enum PlanAction {
         plan: InstanceId,
         wall: InstanceId,
         offset: f32,
+    },
+    /// Put a new balcony (the kind picked, `PlanInput::balcony_kind`) in
+    /// front of `door` on `wall`, or, with no door there, where the mouse
+    /// is (its ghost then says to click a door).
+    AddBalcony {
+        plan: InstanceId,
+        wall: InstanceId,
+        offset: f32,
+        door: Option<InstanceId>,
     },
     /// Slide an opening along its wall (a drag: one step).
     MoveOpening { opening: InstanceId, offset: f32 },
@@ -656,6 +671,11 @@ pub struct PlanInput {
     /// The kind of bay the Bay Window tool puts on a wall (its place in
     /// `floor_plan::BayShape::ALL`): an angled bay first.
     pub bay_kind: usize,
+    /// The kind of balcony the Balcony tool puts in front of a door (its
+    /// place in `floor_plan::BalconyKind::ALL`): a slab first.
+    pub balcony_kind: usize,
+    /// The door the Balcony tool is over, if any.
+    hover_door: Option<InstanceId>,
     // Stair styles and undersides:
     /// How the stairs the Stairs tool makes are built, and what's under
     /// them.
@@ -732,6 +752,8 @@ impl Default for PlanInput {
             fixture_kind: 0,
             ceiling_kind: 0,
             bay_kind: 0,
+            balcony_kind: 0,
+            hover_door: None,
             stair_style: axcenity_procedural::floor_plan::StairStyle::Residential,
             stair_underside: axcenity_procedural::floor_plan::Underside::Solid,
             // Residential stairs, the Stairs tool's first style, come
@@ -1365,6 +1387,15 @@ impl PlanInput {
                 let (wall, offset) = self.hover_opening?;
                 Some(PlanAction::AddBay { plan, wall, offset })
             }
+            PlanTool::Balcony => {
+                let (wall, offset) = self.hover_opening?;
+                Some(PlanAction::AddBalcony {
+                    plan,
+                    wall,
+                    offset,
+                    door: self.hover_door,
+                })
+            }
             PlanTool::Wall => {
                 let ((_, from), to) = (self.chain?, hover?);
                 (from.distance(to) >= 0.1).then(|| PlanAction::AddWalls {
@@ -1425,6 +1456,7 @@ impl PlanInput {
     ) -> (Option<PlanAction>, bool) {
         self.hover = None;
         self.hover_opening = None;
+        self.hover_door = None;
         self.opening_note = None;
         let Some(plan_id) = editing else {
             self.stop();
@@ -1928,6 +1960,30 @@ impl PlanInput {
                             plan: plan_id,
                             wall,
                             offset,
+                        }),
+                        true,
+                    ),
+                    None => (None, true),
+                }
+            }
+            PlanTool::Balcony => {
+                // The door under the mouse, if any: the balcony goes in
+                // front of its middle.
+                let spot = over.and_then(|p| self.opening_spot(screen, world, &plan, p));
+                let door = spot.and_then(|(wall, along, _)| door_at(&plan, wall, along));
+                self.hover_door = door.map(|(id, _)| id);
+                self.hover_opening =
+                    spot.map(|(wall, along, _)| (wall, door.map_or(along, |(_, middle)| middle)));
+                if !clicked {
+                    return (None, over.is_some() || was_pressed);
+                }
+                match self.hover_opening {
+                    Some((wall, offset)) => (
+                        Some(PlanAction::AddBalcony {
+                            plan: plan_id,
+                            wall,
+                            offset,
+                            door: self.hover_door,
                         }),
                         true,
                     ),
@@ -2732,6 +2788,21 @@ struct OpeningNote {
     text: &'static str,
     other: Option<Vec2>,
     height: f32,
+}
+
+/// The door (or plain opening down to the floor) in `wall` at `along`
+/// units along it, and its middle along the wall.
+fn door_at(plan: &Plan, wall: InstanceId, along: f32) -> Option<(InstanceId, f32)> {
+    plan.openings
+        .iter()
+        .filter(|o| o.wall == Some(wall))
+        .filter(|o| o.kind == OpeningKind::Door || (o.kind == OpeningKind::Opening && o.sill < 0.5))
+        .find_map(|o| {
+            let hole = plan.hole(o)?;
+            (hole.from - 0.3..=hole.to + 0.3)
+                .contains(&along)
+                .then_some((o.id, (hole.from + hole.to) / 2.0))
+        })
 }
 
 /// Where an opening's handle is drawn: the middle of its hole, on its

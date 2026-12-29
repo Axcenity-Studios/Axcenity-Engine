@@ -205,6 +205,7 @@ impl EditorApp {
             action @ (PlanAction::AddOpening { .. }
             | PlanAction::AddFixture { .. }
             | PlanAction::AddBay { .. }
+            | PlanAction::AddBalcony { .. }
             | PlanAction::AddStair { .. }
             | PlanAction::AddColumn { .. }
             | PlanAction::AddSkylight { .. }
@@ -618,6 +619,37 @@ impl EditorApp {
                     plan,
                     ClassName::PlanBay,
                     super::bay_windows::kind_label(kind),
+                    properties,
+                )
+            }
+            PlanAction::AddBalcony {
+                plan,
+                wall,
+                offset,
+                door,
+            } => {
+                use axcenity_procedural::floor_plan::BalconyKind;
+                let kind = BalconyKind::ALL[self
+                    .viewport
+                    .plan
+                    .balcony_kind
+                    .min(BalconyKind::ALL.len() - 1)];
+                // As wide as the door's hole, plus a bit each side.
+                let width = door.and_then(|door| {
+                    let read = axcenity_procedural::floor_plan::Plan::of(&self.world, plan)?;
+                    let item = read.openings.iter().find(|o| o.id == door)?;
+                    let hole = read.hole(item)?;
+                    Some(hole.to - hole.from)
+                });
+                let mut properties = vec![
+                    ("Wall", Value::Instance(Some(wall))),
+                    ("Offset", Value::Number(f64::from(tidy(offset)))),
+                ];
+                properties.extend(super::balconies::kind_properties(kind, width));
+                one(
+                    plan,
+                    ClassName::PlanBalcony,
+                    super::balconies::kind_label(kind),
                     properties,
                 )
             }

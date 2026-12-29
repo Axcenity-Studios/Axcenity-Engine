@@ -347,6 +347,7 @@ pub fn show(
                     | ClassName::PlanFixture
                     | ClassName::PlanCeilingLight
                     | ClassName::PlanBay
+                    | ClassName::PlanBalcony
                     | ClassName::PlanGutter
                     | ClassName::PlanDownspout
                     | ClassName::PlanPorch

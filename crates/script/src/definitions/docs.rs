@@ -6865,6 +6865,66 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         "Out from the wall's other side (off by default).",
     ),
     (
+        ClassName::PlanBalcony,
+        "Wall",
+        "The PlanWall it stands out from, on the outside (on the side away from the room the wall closes; Flip: the other side).",
+    ),
+    (
+        ClassName::PlanBalcony,
+        "Kind",
+        "What it is (`PlanBalconyKind`): Slab (the default: a concrete slab out from the floor, 21 cm thick, its top a step below the floor inside, with a drip groove under its edge), Brackets (a deck hung off the wall on steel brackets under it) or Juliet (no floor: a rail across the wall a little out from it, for a door or a tall window).",
+    ),
+    (
+        ClassName::PlanBalcony,
+        "Offset",
+        "Units along its wall from the wall's Start to its middle (kept on the wall).",
+    ),
+    (
+        ClassName::PlanBalcony,
+        "Width",
+        "Units along the wall (8 by default), at most the wall's length less its ends.",
+    ),
+    (
+        ClassName::PlanBalcony,
+        "Depth",
+        "Units out from the wall's face (4 by default, 1.4 m); a Juliet rail stands 0.4 out whatever it is.",
+    ),
+    (
+        ClassName::PlanBalcony,
+        "RailingStyle",
+        "Its railing's style (`PlanRailingStyle`, Metal by default): any of the railing kit's, Porch, Turned and Modern in its Material.",
+    ),
+    (
+        ClassName::PlanBalcony,
+        "RailingHeight",
+        "Its railing's top over its floor (3 by default, 1.05 m).",
+    ),
+    (
+        ClassName::PlanBalcony,
+        "Material",
+        "Its slab's or deck's material (Concrete by default), and a wood railing's.",
+    ),
+    (
+        ClassName::PlanBalcony,
+        "MaterialVariant",
+        "A material file drawn instead of Material, or \"\" for none.",
+    ),
+    (
+        ClassName::PlanBalcony,
+        "Color",
+        "Its slab's or deck's colour, and a wood railing's.",
+    ),
+    (
+        ClassName::PlanBalcony,
+        "MetalColor",
+        "Its metal railing's and brackets' paint (near black by default).",
+    ),
+    (
+        ClassName::PlanBalcony,
+        "Flip",
+        "Stands out on the wall's other side.",
+    ),
+    (
         ClassName::PlanGutter,
         "Point",
         "Where it is on the plan (X across, Y deep, in units): the stretch of eaves nearest it, within 6, gets a gutter. Gutters on stretches side by side are one gutter.",
@@ -12167,6 +12227,9 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
         }
         ClassName::PlanBay => {
             "Inside a FloorPlan: a bay window standing out from the outside of its Wall, Offset along it: Width across and Depth out, angled, square or bowed (Shape), with a window in each face. It stands on the ground or hangs off the wall on brackets (Base), under a hipped, bell-cast or flat roof of its own or up to the house's soffit (Roof). The wall is opened behind it, so the room runs into it, its floor and ceiling carried in; its walls take the house's cladding, finish and trim, and by default its windows and roofing match the house's. Its parts are made again on every device whenever the plan changes and are never saved."
+        }
+        ClassName::PlanBalcony => {
+            "Inside a FloorPlan: a balcony standing out from the outside of its Wall at the plan's floor, Offset along it: Width along the wall and Depth out. A cantilevered concrete slab with a drip groove under its edge, a deck hung on steel brackets, or a Juliet rail across the wall with no floor (Kind), railed round its open sides in one of the railing kit's styles (RailingStyle). Put a door in the wall behind it. Its parts are made again on every device whenever the plan changes and are never saved."
         }
         ClassName::PlanGutter => {
             "Inside a FloorPlan: a gutter placed by hand on the stretch of eaves nearest Point, for a PlanRoof whose GutterLayout is ByHand (the floor plan panel's Gutter tool places them). It makes nothing itself: the roof hangs the gutter, with its downspouts from PlanDownspouts."
