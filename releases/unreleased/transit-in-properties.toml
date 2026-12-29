@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "editor"
+title = "The Transit panel shows at the top of Properties while you make a line"
+details = "New train line, New bus line and New ferry route no longer open a tab beside Properties: the line's steps show at the top of Properties while you work on it, and go when you select something else."
+features = []
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"
