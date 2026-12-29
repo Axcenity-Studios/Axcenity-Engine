@@ -1266,9 +1266,11 @@ fn hole_walls(
                 continue;
             }
             // Its highest corner on the rock: rock just under it.
-            let on_rock = [0.6, 1.2, 2.0, 3.0]
+            // (Only just under it: deeper, it cut into the soil sloped
+            // over a lower fin's top, leaving it standing hollow.)
+            let on_rock = [0.6, 1.2, 2.0]
                 .iter()
-                .any(|&d| rocks.iter().any(|rock| rock.holds(top - Vec3::Y * d)));
+                .any(|&d| solid.iter().any(|rock| rock.holds(top - Vec3::Y * d)));
             if on_rock {
                 cut.push((x, z));
             }
