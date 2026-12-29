@@ -713,9 +713,10 @@ fn vs_shadow(
 struct ShadowCutOut {
     @builtin(position) clip_position: vec4<f32>,
     @location(0) uv: vec2<f32>,
-    // The item's own opacity, its cutoff, and how much of its shadow it
-    // casts (1 all of it; less near the end of its shadow's reach).
-    @location(1) @interpolate(flat) cut: vec3<f32>,
+    // The item's own opacity, its cutoff, how much of its shadow it casts
+    // (1 all of it; less near the end of its shadow's reach), and 1 when a
+    // plant's simpler copy casts its leaves fuller (lighting.rs `cast_by`).
+    @location(1) @interpolate(flat) cut: vec4<f32>,
     // A hair strand's coverage (`strand_spread`), or below 0 for any
     // other caster.
     @location(2) strand: f32,
@@ -750,7 +751,7 @@ fn vs_shadow_cut_out(
     out.clip_position = select(shadow_cascade * vec4<f32>(world, 1.0), FALLEN,
         fallen_leaf(foliage.w));
     out.uv = mat2x2<f32>(maps.uv_matrix.xy, maps.uv_matrix.zw) * uv + maps.uv_offset.xy;
-    out.cut = vec3<f32>(base_color.a, surface.z, emissive_fade.w);
+    out.cut = vec4<f32>(base_color.a, surface.z, emissive_fade.w, emissive_fade.x);
     out.strand = -1.0;
     if is_strand_corner(tangent.w) {
         // A hair strand, spread over the shadow map's texels as over the
@@ -792,14 +793,27 @@ fn isotropic_sample(texture: texture_2d<f32>, uv: vec2<f32>) -> vec4<f32> {
 // fringe into a partial shadow, not a hard slab edge.
 @fragment
 fn fs_shadow_cut_out(in: ShadowCutOut) {
-    let texel = isotropic_sample(base_color_texture, in.uv);
-    let opacity_texel = isotropic_sample(opacity_texture, in.uv);
-    let opacity = in.cut.x * mix(texel.a, map_value(opacity_texel, maps.opacity, maps.invert.w),
-        maps.settings.w);
+    var texel = isotropic_sample(base_color_texture, in.uv);
+    var opacity_texel = isotropic_sample(opacity_texture, in.uv);
     // A leaf casts the share it covers at the level its shadow map reads
     // (`leaf_cutoff`), as it's drawn.
     _ = cut_out_blur(in.uv);
     var threshold = select(in.cut.y, leaf_cutoff(in.cut.y), is_leaf_cut_out());
+    if in.cut.w > 0.0 && is_leaf_cut_out() && in.cut.y > 0.0 {
+        // Cast by a plant's simpler copy: each leaf's outline blurred to the
+        // level `FULLER_TEXELS` across and cut lower, so its fewer layers of
+        // cards shade as much as its own mesh's many (lighting.rs `cast_by`).
+        let size = vec2<f32>(select(textureDimensions(base_color_texture),
+            textureDimensions(opacity_texture), maps.settings.w > 0.5)) * exp2(maps.levels.x);
+        let level = max(cut_level, log2(max(size.x, 1.0) / FULLER_TEXELS));
+        texel = textureSampleLevel(base_color_texture, cut_out_sampler, in.uv,
+            max(level - maps.levels.x, 0.0));
+        opacity_texel = textureSampleLevel(opacity_texture, cut_out_sampler, in.uv,
+            max(level - maps.levels.x, 0.0));
+        threshold = clamp(FULLER_CUT * in.cut.y / leaf_coverage(level), 0.002, 0.998);
+    }
+    let opacity = in.cut.x * mix(texel.a, map_value(opacity_texel, maps.opacity, maps.invert.w),
+        maps.settings.w);
     if maps.shading.x == SHADING_HAIR {
         threshold = clamp(in.cut.y + HAIR_HASH_BAND * (pixel_noise(in.clip_position.xy) - 0.5),
             0.002, 0.998);
@@ -816,6 +830,15 @@ fn fs_shadow_cut_out(in: ShadowCutOut) {
         discard;
     }
 }
+
+// How many texels across a leaf atlas is read at when a plant's simpler
+// copy casts its leaves fuller (`fs_shadow_cut_out`): a 2048 atlas's
+// seventh level, where each leaf has blurred into its spray's outline. And
+// the share of the cutoff it's cut at there. Between them a maple's first
+// copy shades 89% of its outline under the sun, as its own mesh shades 88%
+// (83% at 64 texels and a quarter of the cutoff; PR 1935, 2026-12-29).
+const FULLER_TEXELS: f32 = 32.0;
+const FULLER_CUT: f32 = 0.15;
 
 // How much the normal map's mipmap spread the pixel's normals (1 over the
 // spread's von Mises-Fisher sharpness), set by `surface_normal`.
@@ -1698,9 +1721,11 @@ fn lit_pixel(
         // How brightly it shines back at lamps by the eye
         // (`retroreflection_uniform`).
         retroreflection = maps.levels.z;
-        // A tree's bark greys where its mask says it's weathered.
+        // A tree's bark greys where its mask says it's weathered. On a leaf
+        // (lit as standard only while its own lighting builds, or on a
+        // phone) the mask is its cluster's shade, which mustn't grey it.
         var base_color = shaded.base_color;
-        if foliage {
+        if foliage && maps.shading.y <= 0.0 {
             base_color = weathered_wood(base_color, in.foliage.y);
         }
         // Its Weathering's moss, damp, rust, peeling paint and grime

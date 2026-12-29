@@ -348,7 +348,8 @@ pub fn paint_hover(
 }
 
 /// A row of mutually exclusive choices, like Dark | Light | System. Returns
-/// true when the choice changed.
+/// true when the choice changed. Choices that don't fit before the panel's
+/// edge go onto another row, rather than being cut off by it.
 pub fn segmented<T: Copy + PartialEq>(
     ui: &mut egui::Ui,
     value: &mut T,
@@ -377,14 +378,20 @@ pub fn segmented_tips<T: Copy + PartialEq>(
     let palette = theme::palette(ui.ctx());
     let mut changed = false;
     let mut rects = Vec::with_capacity(options.len());
+    // The room to the panel's edge (a form's value column can run past
+    // it), less the frame's margins and stroke.
+    let room = ui.clip_rect().right() - ui.cursor().left() - 2.0 * theme::space::XXS - 2.0;
     egui::Frame::new()
         .fill(palette.inset)
         .stroke(Stroke::new(1.0_f32, palette.border))
         .corner_radius(theme::radius::CARD)
         .inner_margin(egui::Margin::same(theme::space::XXS as i8))
         .show(ui, |ui| {
-            ui.spacing_mut().item_spacing.x = 2.0;
-            ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing = vec2(2.0, 2.0);
+            if room.is_finite() && room > 40.0 {
+                ui.set_max_width(room);
+            }
+            ui.horizontal_wrapped(|ui| {
                 for (k, &(option, icon, label)) in options.iter().enumerate() {
                     let selected = *value == option;
                     let text = match icon {

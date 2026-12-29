@@ -1257,6 +1257,15 @@ pub struct Reshaping {
     pub blocked: Option<Blocked>,
 }
 
+/// A road being made on a thread of its own: its outline, drawn as a
+/// dragged road's is, till its pieces are made, and its Spline's points
+/// when that was worked out.
+pub struct BeingMade {
+    pub path: axcenity_core::InstanceId,
+    pub points: Vec<Vec3>,
+    pub outline: Reshaping,
+}
+
 /// Draws `reshaping`: the strip its road will have, and why not, in the
 /// colours every ghost of what a tool would make shares (`ghost::FITS`
 /// and `ghost::BLOCKED`), its edges fainter.

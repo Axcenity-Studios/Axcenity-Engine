@@ -235,10 +235,22 @@ fn placements(world: &World, scatter: InstanceId) -> Vec<(String, Vector3, Vecto
         .collect()
 }
 
+/// Where `piece` stands, across the ground.
+fn standing(world: &World, piece: InstanceId) -> glam::Vec2 {
+    let at = world
+        .get(piece)
+        .unwrap()
+        .property("Position")
+        .unwrap()
+        .as_vector3()
+        .unwrap();
+    glam::Vec2::new(at.x, at.z)
+}
+
 /// One tree taken away or moved by hand stays so when the line is made
 /// again, and the others stay where they were.
 #[test]
-fn a_scatter_spot_taken_away_or_moved_by_hand_stays_so_when_made_again() {
+fn a_scatter_tree_taken_away_or_moved_by_hand_stays_so_when_made_again() {
     let assets = example_assets();
     let mut world = World::new();
     let (path, scatter) = scattered(&mut world);
@@ -246,46 +258,59 @@ fn a_scatter_spot_taken_away_or_moved_by_hand_stays_so_when_made_again() {
     generators.update(&mut world, &assets);
     let first = placements(&world, scatter);
     let pieces = children(&world, scatter);
-    let spot_of = |generators: &Generators, piece| generators.scatter_spot(scatter, piece).unwrap();
+    let placed =
+        |generators: &Generators, piece| generators.scatter_placed(scatter, piece).unwrap().clone();
     let (gone, nudged) = (
-        spot_of(&generators, pieces[3]),
-        spot_of(&generators, pieces[5]),
+        placed(&generators, pieces[3]),
+        placed(&generators, pieces[5]),
     );
-    assert_eq!(generators.scatter_piece(scatter, gone), Some(pieces[3]));
+    assert_eq!(
+        generators.scatter_piece(scatter, gone.spot),
+        Some(pieces[3])
+    );
+    let to = nudged.grown + glam::Vec2::new(2.0, -1.0);
     set(
         &mut world,
         scatter,
         crate::REMOVED_SPOTS,
-        Value::String(crate::write_removed(&[gone])),
+        Value::String(crate::write_removed(&[gone.grown])),
     );
     set(
         &mut world,
         scatter,
         crate::MOVED_SPOTS,
-        Value::String(crate::write_moved(&[(nudged, glam::Vec2::new(2.0, -1.0))])),
+        Value::String(crate::write_moved(&[crate::Moved {
+            from: nudged.grown,
+            to,
+            model: nudged.model.clone(),
+            yaw: nudged.yaw,
+            scale: nudged.scale,
+        }])),
     );
     generators.update(&mut world, &assets);
     let after = placements(&world, scatter);
     assert_eq!(after.len(), first.len() - 1);
-    assert!(generators.scatter_piece(scatter, gone).is_none());
-    let moved = generators.scatter_piece(scatter, nudged).unwrap();
-    let at = world
-        .get(moved)
-        .unwrap()
-        .property("Position")
-        .unwrap()
-        .as_vector3()
+    assert!(generators.scatter_piece(scatter, gone.spot).is_none());
+    assert!(generators.scatter_piece(scatter, nudged.spot).is_none());
+    let mark = crate::Spot::Moved(crate::Mark::of(nudged.grown));
+    let moved = generators.scatter_piece(scatter, mark).unwrap();
+    assert!(standing(&world, moved).distance(to) < 1e-3);
+    // The same tree: its model and size.
+    let moved_one = placements(&world, scatter)
+        .into_iter()
+        .find(|p| (glam::Vec2::new(p.1.x, p.1.z) - to).length() < 1e-3)
         .unwrap();
-    let was = first[5].1;
-    assert!((at.x - was.x - 2.0).abs() < 1e-3 && (at.z - was.z + 1.0).abs() < 1e-3);
+    assert_eq!(moved_one.0, first[5].0);
+    assert!((moved_one.3.y - first[5].3.y).abs() < 1e-3);
     // The rest stay as they were.
     let mut rest = first.clone();
     rest.remove(5);
     rest.remove(3);
     let mut kept = after.clone();
-    kept.retain(|p| p.1 != at);
+    kept.retain(|p| p != &moved_one);
     assert_eq!(kept, rest);
-    // Moving a point makes it again: still without that spot.
+    // Moving a point makes it again: the moved tree is still where it was
+    // put.
     let corner = children(&world, path)[2];
     set(
         &mut world,
@@ -294,24 +319,155 @@ fn a_scatter_spot_taken_away_or_moved_by_hand_stays_so_when_made_again() {
         Value::Vector3(Vector3::new(40.0, 0.0, 40.0)),
     );
     generators.update(&mut world, &assets);
-    assert!(generators.scatter_piece(scatter, gone).is_none());
-    assert!(generators.scatter_piece(scatter, nudged).is_some());
+    let moved = generators.scatter_piece(scatter, mark).unwrap();
+    assert!(standing(&world, moved).distance(to) < 1e-3);
+}
+
+/// The coordinator (2026-12-29): a tree taken away in front of a door
+/// stays away from the door when the line gets longer or its spacing
+/// changes, and a moved tree stays where it was put.
+#[test]
+fn hand_edits_stay_in_place_when_a_line_gets_longer_and_its_spacing_changes() {
+    let assets = example_assets();
+    let mut world = World::new();
+    let (path, scatter) = scattered(&mut world);
+    set(&mut world, path, "Closed", Value::Bool(false));
+    set(&mut world, scatter, "Offset", Value::Number(0.0));
+    let mut generators = Generators::default();
+    generators.update(&mut world, &assets);
+    let pieces = children(&world, scatter);
+    let gone = generators
+        .scatter_placed(scatter, pieces[4])
+        .unwrap()
+        .clone();
+    let nudged = generators
+        .scatter_placed(scatter, pieces[9])
+        .unwrap()
+        .clone();
+    let to = nudged.grown + glam::Vec2::new(0.0, 5.0);
+    set(
+        &mut world,
+        scatter,
+        crate::REMOVED_SPOTS,
+        Value::String(crate::write_removed(&[gone.grown])),
+    );
+    set(
+        &mut world,
+        scatter,
+        crate::MOVED_SPOTS,
+        Value::String(crate::write_moved(&[crate::Moved {
+            from: nudged.grown,
+            to,
+            model: nudged.model.clone(),
+            yaw: nudged.yaw,
+            scale: nudged.scale,
+        }])),
+    );
+    // The line gets longer (a point added at its end) and its spacing goes
+    // from 8 to 6, so every spot's number and place shifts.
+    let longer = |world: &mut World, path, scatter| {
+        let point = add(world, ClassName::SplinePoint, path);
+        set(
+            world,
+            point,
+            "Position",
+            Value::Vector3(Vector3::new(-60.0, 0.0, 50.0)),
+        );
+        set(world, scatter, "Spacing", Value::Number(6.0));
+    };
+    longer(&mut world, path, scatter);
+    generators.update(&mut world, &assets);
+    let after: Vec<glam::Vec2> = children(&world, scatter)
+        .into_iter()
+        .map(|piece| standing(&world, piece))
+        .collect();
+    // The same layout without the edits.
+    let mut plain = World::new();
+    let (plain_path, plain_scatter) = scattered(&mut plain);
+    set(&mut plain, plain_path, "Closed", Value::Bool(false));
+    set(&mut plain, plain_scatter, "Offset", Value::Number(0.0));
+    longer(&mut plain, plain_path, plain_scatter);
+    Generators::default().update(&mut plain, &assets);
+    let unedited: Vec<glam::Vec2> = children(&plain, plain_scatter)
+        .into_iter()
+        .map(|piece| standing(&plain, piece))
+        .collect();
+    let nearest = |to: glam::Vec2| {
+        *unedited
+            .iter()
+            .min_by(|a, b| a.distance(to).total_cmp(&b.distance(to)))
+            .unwrap()
+    };
+    // The trees nearest where the two grew are gone; the moved one stands
+    // where it was put; the rest are as the plain layout has them.
+    let (by_door, by_move) = (nearest(gone.grown), nearest(nudged.grown));
+    assert!(by_door.distance(gone.grown) <= 3.0 && by_move.distance(nudged.grown) <= 3.0);
+    assert!(after.iter().all(|&at| at.distance(by_door) > 1e-3));
+    assert!(after.iter().all(|&at| at.distance(by_move) > 1e-3));
+    assert!(after.iter().any(|&at| at.distance(to) < 1e-3));
+    assert_eq!(after.len(), unedited.len() - 1);
+    // With no tree near where it grew, a taken one needs nothing and a
+    // moved one still stands where it was put.
+    set(
+        &mut world,
+        scatter,
+        crate::REMOVED_SPOTS,
+        Value::String(crate::write_removed(&[glam::Vec2::new(500.0, 500.0)])),
+    );
+    set(
+        &mut world,
+        scatter,
+        crate::MOVED_SPOTS,
+        Value::String(crate::write_moved(&[crate::Moved {
+            from: glam::Vec2::new(600.0, 600.0),
+            to,
+            model: nudged.model.clone(),
+            yaw: nudged.yaw,
+            scale: nudged.scale,
+        }])),
+    );
+    generators.update(&mut world, &assets);
+    let far: Vec<glam::Vec2> = children(&world, scatter)
+        .into_iter()
+        .map(|piece| standing(&world, piece))
+        .collect();
+    assert_eq!(far.len(), unedited.len() + 1);
+    assert!(far.iter().any(|&at| at.distance(to) < 1e-3));
 }
 
 #[test]
 fn hand_edits_read_back_as_written() {
-    let removed = crate::parse_removed("12 3,7;3 x");
-    assert_eq!(removed, vec![3, 7, 12]);
-    assert_eq!(crate::write_removed(&removed), "3 7 12");
-    let moved = crate::parse_moved("5:1.5,-2 bad 9:0.25,0 5:1,1");
+    let removed = crate::parse_removed("12,3 7.5,-1;12,3 bad 4");
+    assert_eq!(
+        removed,
+        vec![glam::Vec2::new(12.0, 3.0), glam::Vec2::new(7.5, -1.0)]
+    );
+    assert_eq!(crate::write_removed(&removed), "12,3 7.5,-1");
+    let moved = crate::parse_moved(
+        "5,1>6,2 90 1.2 assets/models/big tree.glb; bad; 5,1>7,3 45 1 assets/models/rock.glb",
+    );
     assert_eq!(
         moved,
-        vec![
-            (5, glam::Vec2::new(1.0, 1.0)),
-            (9, glam::Vec2::new(0.25, 0.0))
-        ]
+        vec![crate::Moved {
+            from: glam::Vec2::new(5.0, 1.0),
+            to: glam::Vec2::new(7.0, 3.0),
+            model: "assets/models/rock.glb".into(),
+            yaw: 45.0,
+            scale: 1.0,
+        }]
     );
-    assert_eq!(crate::write_moved(&moved), "5:1,1 9:0.25,0");
+    assert_eq!(
+        crate::write_moved(&moved),
+        "5,1>7,3 45 1 assets/models/rock.glb"
+    );
+    let spaced = crate::parse_moved(&crate::write_moved(&[crate::Moved {
+        from: glam::Vec2::ZERO,
+        to: glam::Vec2::ONE,
+        model: "assets/models/big tree.glb".into(),
+        yaw: 0.0,
+        scale: 2.0,
+    }]));
+    assert_eq!(spaced[0].model, "assets/models/big tree.glb");
 }
 
 #[test]

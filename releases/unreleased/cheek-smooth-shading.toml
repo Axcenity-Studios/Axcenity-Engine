@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "animation"
+title = "No more bruise-like blotches on the cheek beside the nose"
+details = "On the human base, a light from the side drew a mottled, bruise-like patch on the cheek beside the nose on every face, even at rest. The cheek now shades as smoothly as it did before the nose's sides were made finer, and the nose's shadow keeps its smooth edge."
+features = ["gameplay.humanoid"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

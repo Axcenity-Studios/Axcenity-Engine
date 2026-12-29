@@ -812,7 +812,20 @@ fn light_spans(
     light_slices(light, camera)
         .filter_map(|slice| {
             let (near, far) = slice_reach(slice);
-            let (near, far) = (near.max(distance - range), far.min(distance + range));
+            let (start, end) = (distance - range, distance + range);
+            let (near, far) = (near.max(start), far.min(end));
+            // `light_slices` takes a slice a hair past the sphere's ends,
+            // which it may only just miss: then the piece is the end it's
+            // nearest, so a pixel there still finds the light (2026-12-29:
+            // a streetlight's reach ending at 45.7082 beside a slice ending
+            // at 45.7074 made `clamp` panic, closing the game).
+            let (near, far) = match (near, far) {
+                _ if near <= far => (near, far),
+                _ if far >= end => (far, far),
+                _ if near > far => (near, near),
+                // Not a number: its whole tiles.
+                _ => return Some((slice, whole)),
+            };
             // The widest the sphere is seen from the camera between them,
             // as the cosine of the angle off the way to its middle: where a
             // line from the camera grazes it, or the nearest end to that.
@@ -1137,19 +1150,23 @@ pub(super) fn casters_in_views(
         let near = lamp || index < cut_out_cascades;
         // The farthest cascade draws each caster at the level of detail its
         // size in that map calls for, where that's simpler than the
-        // camera's and its mesh is on the GPU.
-        // There, a caster drawn at `STAND_IN_LEVEL` or simpler is cast by
-        // its stand-in, if it has one (`MeshSource::stand_in`).
-        let lods = by_map_size.as_ref().filter(|lods| lods.view == index);
+        // camera's and its mesh is on the GPU, and every cascade draws a
+        // plant's so ([`FarCascadeLods::mesh`]).
+        // In the farthest, a caster drawn at `STAND_IN_LEVEL` or simpler is
+        // cast by its stand-in, if it has one (`MeshSource::stand_in`).
+        let lods = by_map_size.as_ref().filter(|_| !lamp);
         // The mesh it's drawn with in this view and the material it's drawn
         // through (`None` whole), or `None` to leave it out. A stand-in's
         // cut-out cards are always drawn through their holes: drawn whole,
         // a few big cards would cast big squares.
-        let how = |caster: &Caster| -> Option<(MeshKey, Option<u32>)> {
+        // And whether it casts a plant's leaves fuller: when one of its
+        // simpler copies or its stand-in casts them (`fs_shadow_cut_out`).
+        let how = |caster: &Caster| -> Option<(MeshKey, Option<u32>, bool)> {
             let (mesh, stand_in) = match lods {
-                Some(lods) => lods.mesh(caster)?,
+                Some(lods) => lods.mesh(caster, index)?,
                 None => (caster.mesh, false),
             };
+            let fuller = caster.plant && (caster.level > 0 || mesh != caster.mesh);
             let material = caster
                 .cut_out
                 .filter(|cut_out| stand_in || near || cut_out.every_cascade)
@@ -1160,7 +1177,8 @@ pub(super) fn casters_in_views(
                 .clusters
                 .filter(|_| !stand_in)
                 .and_then(|full| clustered.and_then(|clustered| clustered(full)));
-            Some((full.unwrap_or(mesh), material))
+            let fuller = fuller && full.is_none();
+            Some((full.unwrap_or(mesh), material, fuller))
         };
         // Each share's casters that reach the view, with what they're
         // sorted by: how they're drawn, then where they are among the
@@ -1176,14 +1194,14 @@ pub(super) fn casters_in_views(
         let pieces: Vec<(u32, &Vec<Caster>)> = firsts.into_iter().zip(casters).collect();
         let parts = map_each(&pieces, share, |&(first, casters)| {
             // Room for all of them: growing as they come copied them again.
-            let mut kept: Vec<(u128, &Caster)> = Vec::with_capacity(casters.len());
+            let mut kept: Vec<(u128, &Caster, bool)> = Vec::with_capacity(casters.len());
             let mut left_out = 0;
             for (at, caster) in casters.iter().enumerate() {
                 let drawn = view.touches(caster.sphere).then(|| how(caster)).flatten();
-                if let Some((mesh, material)) = drawn {
+                if let Some((mesh, material, fuller)) = drawn {
                     let moving = lamp && super::lamp_shadows::moves(&caster.raw, windy);
                     let key = caster_order(moving, material, mesh, first + at as u32);
-                    kept.push((key, caster));
+                    kept.push((key, caster, fuller));
                 } else {
                     left_out += 1;
                 }
@@ -1198,21 +1216,21 @@ pub(super) fn casters_in_views(
         }
         // Still casters first, and `None` (whole) first among each. Every
         // caster's key is its own, so the order is the same every frame.
-        order.sort_unstable_by_key(|(key, _)| *key);
+        order.sort_unstable_by_key(|(key, _, _)| *key);
         let mut instances = Vec::with_capacity(order.len());
         let mut groups: Vec<(CasterGroup, Range<u32>)> = Vec::new();
         let mut still_groups = 0;
         let mut last_kind = None;
-        for (key, caster) in order {
+        for (key, caster, fuller) in order {
             let copy = instances.len() as u32;
-            instances.push(caster.raw);
+            instances.push(cast_by(caster.raw, fuller));
             let kind = key >> ORDER_PLACE_BITS;
             match groups.last_mut() {
                 Some((_, range)) if last_kind == Some(kind) => range.end = copy + 1,
                 _ => {
                     // Kept above, so it's drawn.
-                    let drawn = how(caster).expect("a kept caster is drawn");
-                    groups.push((drawn, copy..copy + 1));
+                    let (mesh, material, _) = how(caster).expect("a kept caster is drawn");
+                    groups.push(((mesh, material), copy..copy + 1));
                     if key >> 127 == 0 {
                         still_groups = groups.len();
                     }
@@ -1227,6 +1245,22 @@ pub(super) fn casters_in_views(
             left_out,
         }
     })
+}
+
+/// `raw`, a caster's instance, as a shadow view draws it: with how much
+/// fuller its leaves are cast (1 when `fuller`, else 0) in its light's red,
+/// which a shadow map has no use for (`fs_shadow_cut_out`).
+///
+/// A plant's simpler copies keep its crown's outline with fewer layers of
+/// cards, so cut through their leaves' own outlines they let more light
+/// through: a 20 m maple's own mesh shades 88% of its outline under the
+/// sun, its first copy 68%, its second 40%. Cast with each leaf's outline
+/// blurred and cut lower (`FULLER_TEXELS`, `FULLER_CUT` in shader.wgsl),
+/// its first copy shades 89%, as dark as its own mesh, for a third of the
+/// texels drawn (PR 1935, 2026-12-29).
+pub(super) fn cast_by(mut raw: InstanceRaw, fuller: bool) -> InstanceRaw {
+    raw.emissive_fade[0] = if fuller { 1.0 } else { 0.0 };
+    raw
 }
 
 /// The bits of [`caster_order`]'s key below how a caster is drawn: its
@@ -1836,25 +1870,60 @@ impl MaterialPlaces {
     }
 }
 
-/// What the farthest cascade needs to draw casters at the level of detail
-/// their size in its map calls for (`GraphicsSettings::shadow_lod`).
+/// What the sun's cascades need to draw casters at the level of detail
+/// their size in each map calls for (`GraphicsSettings::shadow_lod`): every
+/// caster in the farthest, a plant's in all of them.
 pub(super) struct FarCascadeLods<'a> {
-    /// The cascade's index among the shadow views.
+    /// The farthest cascade's index among the shadow views (none of them
+    /// when there's only one cascade).
     pub(super) view: usize,
     /// How wide its map is, in units.
     pub(super) extent: f32,
+    /// How wide each cascade's map is, in units, by its index (the
+    /// farthest's too).
+    pub(super) cascades: &'a [f32],
     /// Whether a mesh is on the GPU to draw with.
     pub(super) uploaded: &'a (dyn Fn(MeshKey) -> bool + Sync),
 }
 
 impl FarCascadeLods<'_> {
-    /// The mesh `caster` is drawn with in this cascade, and whether it's
+    /// The mesh `caster` is drawn with in cascade `view`, and whether it's
     /// its stand-in: the camera's, a simpler copy where its size in the map
-    /// calls for one, or from `STAND_IN_LEVEL` its stand-in once that's on
-    /// the GPU. `None` leaves it out (another mesh's stand-in covers it).
-    fn mesh(&self, caster: &Caster) -> Option<(MeshKey, bool)> {
-        let level = shadow_level(2.0 * caster.sphere.1 / self.extent);
-        let drawn = self.copy(caster, level);
+    /// calls for one, or in the farthest cascade from `STAND_IN_LEVEL` its
+    /// stand-in once that's on the GPU. `None` leaves it out (another
+    /// mesh's stand-in covers it).
+    ///
+    /// A plant's leaves are cast by one of its simpler copies in every
+    /// cascade, however big it is in the map ([`PLANT_SHADOW_LEVELS`]):
+    /// those cover the same outline with fewer, bigger cards, and with their
+    /// leaves cast fuller ([`cast_by`]) as dark a shadow, for a third or
+    /// less of the texels drawn. A
+    /// 20 m maple's own mesh has about 19 layers of cards under the sun
+    /// where its first copy has 6 and its second 3, and twelve of them along
+    /// a street spent 21 ms of a frame on shadows against 2.4 for main's
+    /// 8 m maples (PR 1935, 2026-12-29).
+    fn mesh(&self, caster: &Caster, view: usize) -> Option<(MeshKey, bool)> {
+        let farthest = view == self.view;
+        let extent = if farthest {
+            self.extent
+        } else if caster.plant {
+            match self.cascades.get(view) {
+                Some(&extent) => extent,
+                None => return Some((caster.mesh, false)),
+            }
+        } else {
+            return Some((caster.mesh, false));
+        };
+        let level = shadow_level(2.0 * caster.sphere.1 / extent);
+        let least = if caster.plant {
+            PLANT_SHADOW_LEVELS[view.min(1)]
+        } else {
+            0
+        };
+        let drawn = self.copy(caster, level.max(least));
+        if !farthest {
+            return Some((drawn, false));
+        }
         let level = level.max(usize::from(caster.level));
         let mesh = caster
             .stand_in
@@ -1877,6 +1946,13 @@ impl FarCascadeLods<'_> {
     }
 }
 
+/// The simplest level of detail a plant's leaves are cast with in the
+/// sun's nearest cascade, and in the rest ([`FarCascadeLods::mesh`]):
+/// never its own mesh. Its second copy, fuller, still shades only 65% of
+/// the outline its own mesh shades 88% of, so its first casts in every
+/// cascade.
+pub(super) const PLANT_SHADOW_LEVELS: [usize; 2] = [1, 1];
+
 /// The level of detail an item `size` across, as a fraction of a shadow
 /// map's width, is drawn with there: as the camera picks it by the share
 /// of the screen's height (`lod::LOD_SCREEN_SIZES`).
@@ -1897,6 +1973,9 @@ pub(super) struct Caster {
     /// shadow map calls for ([`shadow_level`]).
     pub(super) level: u8,
     pub(super) lods: [Option<MeshKey>; 2],
+    /// A plant (a mesh that sways by its corners, `MeshSource::foliage`):
+    /// cast at one of its simpler copies in every cascade.
+    pub(super) plant: bool,
     /// What casts in its place in the farthest cascade from
     /// `STAND_IN_LEVEL` ([`FarCascadeLods::mesh`]).
     pub(super) stand_in: StandInKey,
@@ -2406,6 +2485,7 @@ fn plan_part<'a>(
                 mesh,
                 level: draw.level.unwrap_or(0) as u8,
                 lods: caster_lods(item),
+                plant: matches!(&item.shape, crate::Shape::Mesh(source) if !source.foliage().is_empty()),
                 stand_in: StandInKey::of(&item.shape),
                 cut_out,
                 clusters: match &item.shape {
@@ -3618,6 +3698,84 @@ pub(super) fn forward_lobe_scale(g: f32) -> f32 {
         * std::f32::consts::PI
         / STEPS as f32;
     1.0 / integral
+}
+
+#[cfg(test)]
+mod light_spans_tests {
+    use super::*;
+
+    fn lamp(position: Vec3, range: f32) -> Light {
+        Light {
+            position,
+            color: [1.0; 3],
+            brightness: 1.0,
+            range,
+            cone: None,
+            rect: None,
+            point_shadows: None,
+            highlights: Default::default(),
+            radius: 0.0,
+        }
+    }
+
+    /// However far a light stands and however far it reaches, its slices
+    /// are worked out without a panic, and each slice it reaches lists it
+    /// on the tile under the middle of its sphere when that's in view.
+    #[test]
+    fn a_lights_spans_are_found_at_every_distance_and_reach() {
+        let size = (1920, 1080);
+        let tile_size = 64;
+        let camera = Vec3::new(-4.0, 4.6, -56.0);
+        let mut list = super::super::tests::list_of(Vec::new());
+        list.camera = Camera {
+            position: camera,
+            look_at: Vec3::new(-6.0, 3.5, -22.0),
+            fov_y_degrees: 70.0,
+        };
+        let view_proj = view_projection(&list, 16.0 / 9.0);
+        let forward = (Vec3::new(-6.0, 3.5, -22.0) - camera).normalize();
+        let mut checked = 0;
+        for step in 0..4000 {
+            let distance = 0.5 + step as f32 * 0.0731;
+            for range in [0.3, 1.0, 4.0, 12.5, 30.0, 48.0, 47.9917, 120.0] {
+                let light = lamp(camera + forward * distance, range);
+                let Some(whole) = light_tiles(view_proj, &light, size, tile_size) else {
+                    continue;
+                };
+                let spans = light_spans(view_proj, &light, camera, whole, size, tile_size);
+                // The slice of the sphere's middle, if it's past the camera,
+                // lists it.
+                if distance > range {
+                    let slice = light_slice(distance);
+                    assert!(
+                        spans.iter().any(|&(listed, _)| listed == slice),
+                        "a light {distance} away reaching {range} is in its middle's slice"
+                    );
+                }
+                checked += 1;
+            }
+        }
+        assert!(checked > 10_000);
+        // The streetlight that closed the game: its reach ends just past a
+        // slice's far edge.
+        let edge = slice_reach(10).1;
+        for nudge in [-2e-3, -1e-4, 0.0, 1e-4, 8e-4, 2e-3] {
+            let light = lamp(camera + forward * (edge - 48.0 + nudge), 48.0);
+            if let Some(whole) = light_tiles(view_proj, &light, size, tile_size) {
+                light_spans(view_proj, &light, camera, whole, size, tile_size);
+            }
+        }
+        // Nor does a light that isn't a number.
+        let light = lamp(Vec3::new(f32::NAN, 0.0, 0.0), 10.0);
+        light_spans(
+            view_proj,
+            &light,
+            camera,
+            ((0, 0), (29, 16)),
+            size,
+            tile_size,
+        );
+    }
 }
 
 #[cfg(test)]

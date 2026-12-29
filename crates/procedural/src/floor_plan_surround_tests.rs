@@ -307,3 +307,129 @@ fn stone_lintels_and_sills_have_worn_edges() {
         "no drip under the sill"
     );
 }
+
+/// Block `name` of `blocks`, drawn as a solid of its own.
+fn swept<'a>(blocks: &'a [Block], name: &str) -> &'a crate::building::Swept {
+    match &blocks.iter().find(|b| b.name == name).unwrap().look {
+        Look::Swept(swept) => swept,
+        look => panic!("{name} is {look:?}"),
+    }
+}
+
+/// A brick head's and sill's joints (the beds behind them, showing
+/// between their bricks and round them) are the wall's own mortar: its
+/// brick drawn from one spot of its texture, in its colour, so they don't
+/// read as a pale outline drawn round red bricks. On a wall of red brick
+/// in its finish, and on the Brick Cottage's: brick cladding in the
+/// built-in Brick.
+#[test]
+fn a_brick_head_s_and_sill_s_joints_are_the_wall_s_own_mortar() {
+    use crate::floor_plan::WallUnits as Units;
+    let red = axcenity_core::Color3::new(0.56, 0.3, 0.24);
+    let cladded = || {
+        let (mut world, plan, _) = house("Window", &[]);
+        for (name, value) in [
+            ("Cladding", Value::Bool(true)),
+            (
+                "CladdingMaterial",
+                Value::Material(axcenity_core::Material::Brick),
+            ),
+            ("CladdingColor", Value::Color3(red)),
+        ] {
+            world.set_property(plan, name, value).unwrap();
+        }
+        make(&mut world);
+        let (plan, layout) = read(&world, plan);
+        opening_blocks(&plan, &layout, &plan.openings[0])
+    };
+    let (finished, ..) = built("Window", "Brick", &[]);
+    for (wall, blocks) in [("finish", finished), ("cladding", cladded())] {
+        let bricks = swept(&blocks, "SoldierCourse");
+        for name in ["HeadMortar", "SillMortar", "SillJoints"] {
+            let mortar = swept(&blocks, name);
+            assert_eq!(
+                (mortar.material, mortar.color, &mortar.variant),
+                (bricks.material, bricks.color, &bricks.variant),
+                "{wall} {name}"
+            );
+            let spot = mortar.body.uvs[0];
+            assert!(
+                mortar.body.uvs.iter().all(|uv| *uv == spot),
+                "{wall} {name}: one spot"
+            );
+            if wall == "finish" {
+                // In a joint: in none of the finish's traced bricks.
+                let p = glam::Vec2::new(spot[0], 1.0 - spot[1]) * crate::building::TILE_SIZE;
+                for shape in Units::Brick.shapes() {
+                    let (lo, hi) = shape.iter().fold(
+                        (glam::Vec2::splat(f32::MAX), glam::Vec2::splat(f32::MIN)),
+                        |(lo, hi), &q| (lo.min(q), hi.max(q)),
+                    );
+                    assert!(
+                        !(p.cmpge(lo).all() && p.cmple(hi).all()),
+                        "{name} reads a brick at {p}"
+                    );
+                }
+            }
+        }
+        if wall == "cladding" {
+            assert_eq!(bricks.color, red, "the wall's colour");
+        }
+    }
+    // Round a stone lintel on a stone wall it stays cast mortar.
+    let (blocks, ..) = built("Window", "Fieldstone", &[]);
+    let mortar = blocks.iter().find(|b| b.name == "HeadMortar").unwrap();
+    assert!(
+        matches!(
+            mortar.look,
+            Look::Part {
+                material: axcenity_core::Material::Concrete,
+                ..
+            }
+        ),
+        "{:?}",
+        mortar.look
+    );
+}
+
+/// A soldier course on red brick in its finish is the finish's own
+/// bricks, each read from a different one of them, a course wide: the
+/// finish's bricks are measured from its traced relief.
+#[test]
+fn a_soldier_course_on_the_red_brick_finish_reads_its_own_bricks() {
+    let (blocks, ..) = built("Window", "Brick", &[]);
+    let bricks = swept(&blocks, "SoldierCourse");
+    // Each brick a box (6 faces of 2 triangles), each face's corners from
+    // one brick of the texture: the bricks' smallest u.
+    let corners = 6 * 4;
+    let starts: Vec<f32> = bricks
+        .body
+        .uvs
+        .chunks(corners)
+        .map(|brick| brick.iter().map(|uv| uv[0]).fold(f32::MAX, f32::min))
+        .collect();
+    assert!(starts.len() > 4, "{} bricks", starts.len());
+    let mut distinct = starts.clone();
+    distinct.sort_by(f32::total_cmp);
+    distinct.dedup();
+    assert!(distinct.len() > starts.len() / 2, "{starts:?}");
+    // Upright, a course wide (the finish's 38 courses to its 8 unit copy).
+    let course = crate::building::TILE_SIZE / 38.0;
+    let width = (bricks
+        .body
+        .positions
+        .iter()
+        .map(|p| p[0])
+        .fold(f32::MIN, f32::max)
+        - bricks
+            .body
+            .positions
+            .iter()
+            .map(|p| p[0])
+            .fold(f32::MAX, f32::min))
+        / starts.len() as f32;
+    assert!(
+        (width - course).abs() < 0.03,
+        "{width} a brick, {course} a course"
+    );
+}

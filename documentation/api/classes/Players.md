@@ -30,6 +30,14 @@ Players.RespawnTime: number
 
 Seconds between a character's Avatar dying and its player getting a new character, while CharacterAutoLoads is on.
 
+#### FallOutHeight
+
+```luau
+Players.FallOutHeight: number
+```
+
+The world height a character falls out of the world below: once every part of a Model with a Health is lower than this (or lower than 100 under the bottom of the lowest Terrain, if that's further down), its Health goes to 0, so a player's character respawns on a SpawnPoint after RespawnTime. -500 by default.
+
 #### LeaderboardEnabled
 
 ```luau
