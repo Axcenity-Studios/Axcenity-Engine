@@ -1387,6 +1387,10 @@ pub(super) struct ScenePipeline {
     /// The lit pipelines for parts and models, each kind's built when it's
     /// first drawn with (renderer/lit_pipelines.rs).
     pub(super) lit_pipelines: super::lit_pipelines::LitPipelines,
+    /// Builds lit pipelines as a shown view does on a real GPU, in the
+    /// background, whatever the GPU (tests on a software one).
+    #[cfg(test)]
+    pub(super) lit_pipelines_as_shown: bool,
     pub(super) prefill_pipelines: PrefillPipelines,
     /// The measuring switch for scattered items, while its variable is set
     /// (renderer/probe.rs).

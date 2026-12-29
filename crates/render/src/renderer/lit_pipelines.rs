@@ -205,8 +205,43 @@ fn bit(kind: ShadingKind, slot: LitSlot) -> u64 {
 
 const _: () = assert!(SHADING_KINDS * LIT_SLOTS <= 64);
 
+/// The standard kind's pipelines built before the first frame where asked
+/// ([`LitPipelines::prepare`]): all but the section's, which only a
+/// section draws with.
+const PREPARED: [LitSlot; 8] = [
+    LitSlot::Whole(false),
+    LitSlot::Whole(true),
+    LitSlot::Prefilled(false),
+    LitSlot::Prefilled(true),
+    LitSlot::Opaque,
+    LitSlot::DoubleSided,
+    LitSlot::Transparent,
+    LitSlot::DoubleSidedTransparent,
+];
+
+/// What a shown view builds for each other kind in the background once
+/// it's drawing (after the standard kind's section pipeline), so a kind
+/// that first appears later is usually ready: the slots solid and cut-out
+/// items are lit in.
+const QUIET: [LitSlot; 4] = [
+    LitSlot::Whole(false),
+    LitSlot::Whole(true),
+    LitSlot::Prefilled(true),
+    LitSlot::Opaque,
+];
+
 /// Each kind's lit pipelines that have been built, and those asked for
 /// that haven't.
+///
+/// In a renderer whose frames are shown on a real GPU (the window's, the
+/// editor's Scene View), a kind first drawn after the standard one is
+/// built on a thread of its own ([`Background`]) while its batches are lit
+/// by the standard kind's pipeline ([`LitPipelines::stand_in`]), so a
+/// character or a tree appearing never holds a frame up; and once the view
+/// is drawing, the other kinds' usual pipelines are built there too, one
+/// at a time and only while nothing else is building. A renderer drawing
+/// pictures (and every renderer on a software GPU, for tests that must
+/// come out the same) builds what a frame needs before drawing it.
 pub(super) struct LitPipelines {
     /// Pixels' samples, which every pipeline is built for.
     samples: u32,
@@ -220,6 +255,186 @@ pub(super) struct LitPipelines {
     /// Whether any were built since [`LitPipelines::take_built`] last
     /// asked, for saving the pipeline cache.
     built_new: bool,
+    /// The thread building in the background, once a shown view started it.
+    background: Option<Background>,
+    /// Whether the other kinds' usual pipelines were queued in the
+    /// background (again after the samples change).
+    quiet_queued: bool,
+}
+
+/// What the background thread sends back.
+enum Built {
+    Shader(ShadingKind, wgpu::ShaderModule),
+    Pipeline {
+        kind: ShadingKind,
+        slot: LitSlot,
+        samples: u32,
+        pipeline: wgpu::RenderPipeline,
+    },
+}
+
+/// The background thread's work: what a frame drew with first, then the
+/// quiet ones, for drawing with `samples` per pixel.
+#[derive(Default)]
+struct Queue {
+    urgent: std::collections::VecDeque<(ShadingKind, LitSlot)>,
+    quiet: std::collections::VecDeque<(ShadingKind, LitSlot)>,
+    samples: u32,
+    closed: bool,
+}
+
+type SharedQueue = std::sync::Arc<(std::sync::Mutex<Queue>, std::sync::Condvar)>;
+
+/// The thread that builds pipelines in the background, and what's queued
+/// or building there, by [`bit`].
+struct Background {
+    queue: SharedQueue,
+    results: std::sync::mpsc::Receiver<Built>,
+    on_its_way: u64,
+}
+
+impl Background {
+    /// Starts the thread, with the kinds' shaders made so far, for drawing
+    /// with `samples` per pixel. `None` where threads can't be started (a
+    /// web page) or it fails to start.
+    fn start(
+        device: &wgpu::Device,
+        layouts: [&wgpu::BindGroupLayout; 3],
+        source: std::sync::Arc<str>,
+        shaders: &[Option<wgpu::ShaderModule>; SHADING_KINDS],
+        samples: u32,
+    ) -> Option<Self> {
+        #[cfg(target_arch = "wasm32")]
+        {
+            let _ = (device, layouts, source, shaders, samples);
+            None
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let queue: SharedQueue = Default::default();
+            queue
+                .0
+                .lock()
+                .unwrap_or_else(|poison| poison.into_inner())
+                .samples = samples;
+            let (sender, results) = std::sync::mpsc::channel();
+            let (device, layouts, shaders, work) = (
+                device.clone(),
+                layouts.map(|layout| layout.clone()),
+                shaders.clone(),
+                queue.clone(),
+            );
+            std::thread::Builder::new()
+                .name("lit pipelines".to_owned())
+                .spawn(move || {
+                    build_in_background(&device, &layouts, &source, shaders, &work, &sender)
+                })
+                .ok()?;
+            Some(Self {
+                queue,
+                results,
+                on_its_way: 0,
+            })
+        }
+    }
+
+    fn lock(&self) -> std::sync::MutexGuard<'_, Queue> {
+        self.queue
+            .0
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner())
+    }
+
+    /// Queues `kind`'s `slot` (`urgent`: ahead of the quiet ones), unless
+    /// it's on its way already.
+    fn queue(&mut self, kind: ShadingKind, slot: LitSlot, urgent: bool) {
+        if self.on_its_way & bit(kind, slot) != 0 {
+            return;
+        }
+        self.on_its_way |= bit(kind, slot);
+        let mut queue = self.lock();
+        if urgent {
+            queue.urgent.push_back((kind, slot));
+        } else {
+            queue.quiet.push_back((kind, slot));
+        }
+        drop(queue);
+        self.queue.1.notify_all();
+    }
+}
+
+impl Drop for Background {
+    fn drop(&mut self) {
+        self.lock().closed = true;
+        self.queue.1.notify_all();
+    }
+}
+
+/// The background thread: builds what's queued, the urgent first, each
+/// only while no other pipeline is building anywhere in the program
+/// (`gpu::build_quietly`), until its [`LitPipelines`] is dropped.
+#[cfg(not(target_arch = "wasm32"))]
+fn build_in_background(
+    device: &wgpu::Device,
+    layouts: &[wgpu::BindGroupLayout; 3],
+    source: &str,
+    mut shaders: [Option<wgpu::ShaderModule>; SHADING_KINDS],
+    queue: &SharedQueue,
+    sender: &std::sync::mpsc::Sender<Built>,
+) {
+    let layouts = [&layouts[0], &layouts[1], &layouts[2]];
+    loop {
+        let (kind, slot, samples) = {
+            let mut waiting = queue.0.lock().unwrap_or_else(|poison| poison.into_inner());
+            loop {
+                if waiting.closed {
+                    return;
+                }
+                if let Some(next) = waiting
+                    .urgent
+                    .pop_front()
+                    .or_else(|| waiting.quiet.pop_front())
+                {
+                    break (next.0, next.1, waiting.samples);
+                }
+                waiting = queue
+                    .1
+                    .wait(waiting)
+                    .unwrap_or_else(|poison| poison.into_inner());
+            }
+        };
+        let shader = match &shaders[kind as usize] {
+            Some(shader) => shader.clone(),
+            None => {
+                let shader = make_shader(device, source, kind);
+                shaders[kind as usize] = Some(shader.clone());
+                if sender.send(Built::Shader(kind, shader.clone())).is_err() {
+                    return;
+                }
+                shader
+            }
+        };
+        let pipeline = gpu::build_quietly(|| slot.build(device, &shader, &layouts, samples));
+        let built = Built::Pipeline {
+            kind,
+            slot,
+            samples,
+            pipeline,
+        };
+        if sender.send(built).is_err() {
+            return;
+        }
+    }
+}
+
+/// `kind`'s shader, from `source`, the scene shader with every kind.
+fn make_shader(device: &wgpu::Device, source: &str, kind: ShadingKind) -> wgpu::ShaderModule {
+    let source = gpu::kind_version(source, Some(kind.name()));
+    let label = format!("scene ({})", kind.name());
+    device.create_shader_module(wgpu::ShaderModuleDescriptor {
+        label: Some(&label),
+        source: wgpu::ShaderSource::Wgsl(gpu::for_this_device(&source)),
+    })
 }
 
 impl LitPipelines {
@@ -231,13 +446,15 @@ impl LitPipelines {
             built: Default::default(),
             wanted: AtomicU64::new(0),
             built_new: false,
+            background: None,
+            quiet_queued: false,
         }
     }
 
     /// The pipeline of `kind` and `slot`, if it's built. If not, it's
-    /// noted, to be built before the next frame, and the batch is skipped
-    /// this one (only a pass [`LitPipelines::want`] didn't look ahead for:
-    /// the scene pass asks for what it will draw first).
+    /// noted, to be built before the next frame or in the background
+    /// ([`LitPipelines::build_wanted`]), and the batch is drawn with
+    /// [`LitPipelines::stand_in`] or skipped.
     pub(super) fn get(&self, kind: ShadingKind, slot: LitSlot) -> Option<&wgpu::RenderPipeline> {
         let built = self.built[kind as usize][slot.index()].as_ref();
         if built.is_none() {
@@ -246,9 +463,36 @@ impl LitPipelines {
         built
     }
 
+    /// What lights `kind`'s batches in `slot` while its own pipeline is
+    /// being built in the background: the standard kind's (without the
+    /// section's cut while that's being built). A few frames lit as a
+    /// standard material, not a frame held up. `None` where nothing is
+    /// built in the background: those renderers build before drawing.
+    pub(super) fn stand_in(
+        &self,
+        kind: ShadingKind,
+        slot: LitSlot,
+    ) -> Option<&wgpu::RenderPipeline> {
+        let background = self.background.as_ref()?;
+        let standard = &self.built[ShadingKind::Standard as usize];
+        let own = (background.on_its_way & bit(kind, slot) != 0)
+            .then(|| standard[slot.index()].as_ref())
+            .flatten();
+        own.or_else(|| match slot {
+            LitSlot::Capped => standard[LitSlot::Opaque.index()].as_ref(),
+            _ => None,
+        })
+    }
+
     /// Notes that `kind`'s `slot` will be drawn with, if it isn't built.
     pub(super) fn want(&self, kind: ShadingKind, slot: LitSlot) {
         let _ = self.get(kind, slot);
+    }
+
+    /// Whether `kind`'s `slot` is built, for tests.
+    #[cfg(test)]
+    pub(super) fn is_built(&self, kind: ShadingKind, slot: LitSlot) -> bool {
+        self.built[kind as usize][slot.index()].is_some()
     }
 
     /// How many are built, for tests.
@@ -261,43 +505,147 @@ impl LitPipelines {
             .count()
     }
 
-    /// Builds every pipeline asked for since the last call, all at once
-    /// (`gpu::each_in_parallel`), each kind's shader first if it's the
-    /// kind's first, with `layouts` the frame's, the material's and the
-    /// skin's bindings. `source` gives the scene shader with every kind in
-    /// it, asked only when a kind's shader is made.
-    pub(super) fn build_wanted(
+    /// Builds the standard kind's pipelines but the section's now, as a
+    /// shown view will draw with them from its first frame: called while
+    /// a game or a project loads, so that first frame needn't wait.
+    pub(super) fn prepare(
         &mut self,
         device: &wgpu::Device,
         layouts: [&wgpu::BindGroupLayout; 3],
         source: impl Fn() -> std::borrow::Cow<'static, str>,
     ) {
+        let jobs: Vec<_> = PREPARED
+            .into_iter()
+            .map(|slot| (ShadingKind::Standard, slot))
+            .collect();
+        self.build_now(device, layouts, &source, jobs);
+    }
+
+    /// Takes in what the background thread has built.
+    fn collect(&mut self) {
+        let Some(background) = &mut self.background else {
+            return;
+        };
+        while let Ok(built) = background.results.try_recv() {
+            match built {
+                Built::Shader(kind, shader) => {
+                    self.shaders[kind as usize].get_or_insert(shader);
+                }
+                Built::Pipeline {
+                    kind,
+                    slot,
+                    samples,
+                    pipeline,
+                } => {
+                    background.on_its_way &= !bit(kind, slot);
+                    let place = &mut self.built[kind as usize][slot.index()];
+                    if samples == self.samples && place.is_none() {
+                        *place = Some(pipeline);
+                        self.built_new = true;
+                    }
+                }
+            }
+        }
+    }
+
+    /// Builds every pipeline asked for since the last call, with `layouts`
+    /// the frame's, the material's and the skin's bindings; `source` gives
+    /// the scene shader with every kind in it, asked only when a kind's
+    /// shader is made. With `shown` (a renderer whose frames are shown, on
+    /// a real GPU, where threads can be started) what has a stand-in
+    /// ([`LitPipelines::stand_in`]) is built in the background, with the
+    /// other kinds' usual pipelines after it; everything else is built now,
+    /// all at once (`gpu::each_in_parallel`).
+    pub(super) fn build_wanted(
+        &mut self,
+        device: &wgpu::Device,
+        layouts: [&wgpu::BindGroupLayout; 3],
+        source: impl Fn() -> std::borrow::Cow<'static, str>,
+        shown: bool,
+    ) {
+        self.collect();
         let wanted = self.wanted.swap(0, Ordering::Relaxed);
-        if wanted == 0 {
+        let missing = |pipelines: &Self, kind: ShadingKind, slot: LitSlot| {
+            wanted & bit(kind, slot) != 0 && pipelines.built[kind as usize][slot.index()].is_none()
+        };
+        let standard = |pipelines: &Self, slot: LitSlot| {
+            pipelines.built[ShadingKind::Standard as usize][slot.index()].is_some()
+        };
+        if shown && self.background.is_none() && standard(self, LitSlot::Opaque) {
+            self.background = Background::start(
+                device,
+                layouts,
+                std::sync::Arc::from(source()),
+                &self.shaders,
+                self.samples,
+            );
+        }
+        let mut now = Vec::new();
+        for kind in ShadingKind::ALL {
+            for slot in LitSlot::ALL {
+                if !missing(self, kind, slot) {
+                    continue;
+                }
+                // Lit by the standard kind meanwhile, or, for the standard
+                // kind's section pipeline, by its plain one.
+                let stand_in = match (kind, slot) {
+                    (ShadingKind::Standard, LitSlot::Capped) => standard(self, LitSlot::Opaque),
+                    (ShadingKind::Standard, _) => false,
+                    (_, LitSlot::Capped) => {
+                        standard(self, LitSlot::Capped) || standard(self, LitSlot::Opaque)
+                    }
+                    _ => standard(self, slot),
+                };
+                match &mut self.background {
+                    Some(background) if shown && stand_in => background.queue(kind, slot, true),
+                    _ => now.push((kind, slot)),
+                }
+            }
+        }
+        if !now.is_empty() {
+            self.build_now(device, layouts, &source, now);
+        }
+        // Not on a software GPU, whose every build takes a minute or more.
+        if let Some(background) = &mut self.background
+            && shown
+            && !self.quiet_queued
+            && !gpu::is_software(device)
+        {
+            self.quiet_queued = true;
+            let standard_section = (ShadingKind::Standard, LitSlot::Capped);
+            let others = ShadingKind::ALL[1..]
+                .iter()
+                .flat_map(|&kind| QUIET.map(|slot| (kind, slot)));
+            for (kind, slot) in std::iter::once(standard_section).chain(others) {
+                if self.built[kind as usize][slot.index()].is_none() {
+                    background.queue(kind, slot, false);
+                }
+            }
+        }
+    }
+
+    /// Builds `jobs` now, all at once (`gpu::each_in_parallel`), each
+    /// kind's shader first if it's the kind's first.
+    fn build_now(
+        &mut self,
+        device: &wgpu::Device,
+        layouts: [&wgpu::BindGroupLayout; 3],
+        source: &dyn Fn() -> std::borrow::Cow<'static, str>,
+        jobs: Vec<(ShadingKind, LitSlot)>,
+    ) {
+        let jobs: Vec<_> = jobs
+            .into_iter()
+            .filter(|&(kind, slot)| self.built[kind as usize][slot.index()].is_none())
+            .collect();
+        if jobs.is_empty() {
             return;
         }
-        let mut jobs = Vec::new();
         let mut every_kind = None;
-        for kind in ShadingKind::ALL {
-            let slots: Vec<LitSlot> = LitSlot::ALL
-                .into_iter()
-                .filter(|&slot| wanted & bit(kind, slot) != 0)
-                .filter(|&slot| self.built[kind as usize][slot.index()].is_none())
-                .collect();
-            if slots.is_empty() {
-                continue;
-            }
+        for &(kind, _) in &jobs {
             if self.shaders[kind as usize].is_none() {
-                let every_kind = every_kind.get_or_insert_with(&source);
-                let source = gpu::kind_version(every_kind, Some(kind.name()));
-                let label = format!("scene ({})", kind.name());
-                self.shaders[kind as usize] =
-                    Some(device.create_shader_module(wgpu::ShaderModuleDescriptor {
-                        label: Some(&label),
-                        source: wgpu::ShaderSource::Wgsl(gpu::for_this_device(&source)),
-                    }));
+                let every_kind = every_kind.get_or_insert_with(source);
+                self.shaders[kind as usize] = Some(make_shader(device, every_kind, kind));
             }
-            jobs.extend(slots.into_iter().map(|slot| (kind, slot)));
         }
         let (shaders, samples) = (&self.shaders, self.samples);
         let builds: Vec<_> = jobs
@@ -322,10 +670,21 @@ impl LitPipelines {
     }
 
     /// Lets every pipeline go, for drawing with `samples` per pixel from
-    /// now on: those still drawn with are asked for again and built anew.
+    /// now on: those still drawn with are asked for again and built anew,
+    /// and what the background thread had queued is dropped (what it was
+    /// building for the old samples is thrown away when it comes).
     pub(super) fn set_samples(&mut self, samples: u32) {
         self.samples = samples;
         self.built = Default::default();
+        self.quiet_queued = false;
+        if let Some(background) = &mut self.background {
+            let mut queue = background.lock();
+            queue.urgent.clear();
+            queue.quiet.clear();
+            queue.samples = samples;
+            drop(queue);
+            background.on_its_way = 0;
+        }
     }
 }
 

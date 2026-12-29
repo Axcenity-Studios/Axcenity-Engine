@@ -341,6 +341,8 @@ impl ScenePipeline {
             queue,
             sky_pipeline,
             lit_pipelines: super::lit_pipelines::LitPipelines::new(samples),
+            #[cfg(test)]
+            lit_pipelines_as_shown: false,
             prefill_pipelines,
             plant_probe,
             depth_start,
@@ -1753,8 +1755,15 @@ impl ScenePipeline {
         };
         self.culling_bounds = seen;
         // The lit pipelines this frame's scene pass will draw with, built
-        // now if they aren't (with any a pass asked for last frame).
+        // now if they aren't (with any a pass asked for last frame), or, in
+        // a shown view on a real GPU, in the background meanwhile.
         self.want_lit_pipelines(&batches);
+        // A headset's eyes are shown too.
+        let shown = (self.one_frame_ahead || self.eye != EyeTurn::Whole)
+            && !gpu::is_software(&self.device)
+            && !gpu::ONE_AT_A_TIME;
+        #[cfg(test)]
+        let shown = shown || self.lit_pipelines_as_shown;
         self.lit_pipelines.build_wanted(
             &self.device,
             [
@@ -1763,6 +1772,7 @@ impl ScenePipeline {
                 &self.skinning.layout,
             ],
             scene_shader_source,
+            shown,
         );
         // Only the capture reads which draw each instance is of.
         #[cfg(not(feature = "debug-views"))]
@@ -3499,10 +3509,12 @@ impl ScenePipeline {
                 (false, _, Some(surface)) => surface.items.of(batch, self.sectioned),
                 // Not built yet: built before the next frame, this batch
                 // left out of this one (`LitPipelines::get`).
-                (false, _, None) => self.lit_pipelines.get(
-                    material.kind,
-                    LitSlot::of(batch, self.sectioned, self.whole_solids),
-                )?,
+                (false, _, None) => {
+                    let slot = LitSlot::of(batch, self.sectioned, self.whole_solids);
+                    self.lit_pipelines
+                        .get(material.kind, slot)
+                        .or_else(|| self.lit_pipelines.stand_in(material.kind, slot))?
+                }
                 (true, double_sided, Some(surface)) => surface.prepass(double_sided),
                 (true, false, None) => &self.occlusion.prepass,
                 (true, true, None) => &self.occlusion.double_sided_prepass,
@@ -3520,6 +3532,20 @@ impl ScenePipeline {
         pass.set_vertex_buffer(0, mesh.vertices.slice(..));
         pass.set_index_buffer(mesh.indices.slice(..), mesh.index_format);
         Some(mesh)
+    }
+
+    /// Builds the standard kind's lit pipelines now (renderer/lit_pipelines.rs
+    /// `LitPipelines::prepare`), for a shown view's first frame.
+    pub(super) fn prepare_lit_pipelines(&mut self) {
+        self.lit_pipelines.prepare(
+            &self.device,
+            [
+                &self.frame_layout,
+                &self.material_layout,
+                &self.skinning.layout,
+            ],
+            scene_shader_source,
+        );
     }
 
     /// Notes each lit pipeline the scene pass will light `batches` with, as

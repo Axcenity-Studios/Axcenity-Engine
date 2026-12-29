@@ -805,6 +805,9 @@ impl Renderer {
         // the one the GPU draws (`TextureRenderer::set_one_frame_ahead`).
         // A headset's runtime paces its frames itself.
         scene.one_frame_ahead = eyes.is_none();
+        // Its first frame lights parts with the standard kind's pipelines:
+        // built here, behind the loading screen (renderer/lit_pipelines.rs).
+        scene.prepare_lit_pipelines();
         let pipelines_ms = building.elapsed().as_secs_f64() * 1000.0;
         log::info!("graphics pipelines ready in {pipelines_ms:.0} ms");
         // Saved at once, not only after the first frames: a phone app can be
@@ -1540,6 +1543,18 @@ impl TextureRenderer {
     /// Leave it off for drawing that's read back or timed on the CPU.
     pub fn set_one_frame_ahead(&mut self, on: bool) {
         self.scene.one_frame_ahead = on;
+    }
+
+    /// Builds the pipelines that light standard materials now, for a view
+    /// whose frames are shown: call it where waiting doesn't show, such as
+    /// on the thread that makes the renderer while a project loads. Its
+    /// first frame then needn't build them; other kinds of material (skin,
+    /// hair, cloth, toon, leaves) are built in the background in a shown
+    /// view ([`TextureRenderer::set_one_frame_ahead`]) on a real GPU, lit
+    /// as standard meanwhile. A renderer that only draws pictures needn't
+    /// call it: each frame builds what it draws with before drawing.
+    pub fn prepare_pipelines(&mut self) {
+        self.scene.prepare_lit_pipelines();
     }
 
     /// Whether a frame is recorded into several command encoders, encoded

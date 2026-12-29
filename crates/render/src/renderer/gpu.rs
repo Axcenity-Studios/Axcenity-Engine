@@ -497,6 +497,14 @@ fn with_build_slot<T>(most: usize, job: impl FnOnce() -> T) -> T {
     job()
 }
 
+/// Runs `job` (a pipeline build) once no other pipeline build is running
+/// anywhere in the program, counted among them while it runs: for building
+/// in the background without adding to a foreground build's memory or
+/// taking its threads. Not counted in [`pipeline_builds`].
+pub(super) fn build_quietly<T>(job: impl FnOnce() -> T) -> T {
+    with_build_slot(1, job)
+}
+
 /// Runs each of `jobs` and gives back their results in the same order, on
 /// [`builds_at_once`] threads of their own taking the next job as each
 /// finishes, each job waiting for a slot ([`with_build_slot`]) so that
