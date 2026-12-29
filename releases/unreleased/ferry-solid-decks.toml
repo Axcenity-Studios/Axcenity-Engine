@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "terrain"
+title = "Walk and drive aboard a docked ferry"
+details = "A Ferry put near a Ferry Slip docks at it, end on to the ramp with that end's ramp let down. People can walk down the slip's ramp onto the car deck, up the stairs to the passenger deck and into the lounge, and cars can drive onto the car deck. The lounge's walls and the railings keep people in."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"
