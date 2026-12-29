@@ -57,7 +57,11 @@ pub(in crate::app) fn refresh_old_grass_presets(world: &mut World) -> Vec<String
     let layers: Vec<InstanceId> = world
         .descendants(world.root())
         .into_iter()
-        .filter(|&id| world.get(id).is_some_and(|i| i.class() == ClassName::GrassLayer))
+        .filter(|&id| {
+            world
+                .get(id)
+                .is_some_and(|i| i.class() == ClassName::GrassLayer)
+        })
         .collect();
     let mut changed = Vec::new();
     for layer in layers {

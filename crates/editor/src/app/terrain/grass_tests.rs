@@ -204,7 +204,9 @@ fn an_untouched_old_forest_grass_takes_todays_preset_when_opened() {
     assert_eq!(layers.len(), 2);
     for &layer in &layers {
         for (name, value) in [("Clumping", 0.65), ("ClumpSize", 5.0)] {
-            app.world.set_property(layer, name, Value::Number(value)).unwrap();
+            app.world
+                .set_property(layer, name, Value::Number(value))
+                .unwrap();
         }
     }
     // The user's own: thicker.
