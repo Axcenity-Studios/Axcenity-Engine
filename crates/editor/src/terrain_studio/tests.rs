@@ -435,42 +435,48 @@ fn each_tool_is_on_exactly_one_tab() {
     }
     let on_tabs: usize = StudioTab::ALL.iter().map(|tab| tab.tools().len()).sum();
     assert_eq!(on_tabs, TerrainTool::all().count());
-    assert_eq!(StudioTab::of(TerrainTool::Holes), StudioTab::Sculpt);
-    assert_eq!(StudioTab::of(TerrainTool::Paint), StudioTab::Materials);
-    assert_eq!(StudioTab::of(TerrainTool::Masks), StudioTab::Terrain);
+    assert_eq!(StudioTab::of(TerrainTool::Holes), StudioTab::Land);
+    assert_eq!(StudioTab::of(TerrainTool::Masks), StudioTab::Land);
+    assert_eq!(StudioTab::of(TerrainTool::Paint), StudioTab::Ground);
+    assert_eq!(StudioTab::of(TerrainTool::Grass), StudioTab::Plants);
+    assert_eq!(StudioTab::of(TerrainTool::River), StudioTab::Water);
+    // A new landscape comes first, before the brushes that shape it.
+    assert_eq!(StudioTab::Land.tools()[0], TerrainTool::Generate);
+    let numbers: Vec<usize> = StudioTab::ALL.iter().map(|s| s.number()).collect();
+    assert_eq!(numbers, [1, 2, 3, 4]);
 }
 
 #[test]
 fn a_picked_tool_shows_its_tab_and_a_tab_picks_its_last_tool_again() {
     let mut studio = TerrainStudio::default();
-    assert_eq!(studio.tab(), StudioTab::Sculpt);
-    // No tool held: switching tabs picks nothing.
-    studio.switch_tab(StudioTab::Terrain);
-    assert_eq!((studio.tab(), studio.tool), (StudioTab::Terrain, None));
+    assert_eq!(studio.tab(), StudioTab::Land);
+    // No tool held: switching steps picks nothing.
+    studio.switch_tab(StudioTab::Water);
+    assert_eq!((studio.tab(), studio.tool), (StudioTab::Water, None));
     studio.pick(Some(TerrainTool::Auto));
     studio.pick(Some(TerrainTool::Paint));
-    assert_eq!(studio.tab(), StudioTab::Materials);
+    assert_eq!(studio.tab(), StudioTab::Ground);
     studio.pick(Some(TerrainTool::Flatten));
-    assert_eq!(studio.tab(), StudioTab::Sculpt);
-    // With a tool held, a tab picks its last tool, or its first.
-    studio.switch_tab(StudioTab::Materials);
+    assert_eq!(studio.tab(), StudioTab::Land);
+    // With a tool held, a step picks its last tool, or its first.
+    studio.switch_tab(StudioTab::Ground);
     assert_eq!(studio.tool, Some(TerrainTool::Paint));
-    studio.switch_tab(StudioTab::Terrain);
-    assert_eq!(studio.tool, Some(TerrainTool::Generate));
-    studio.switch_tab(StudioTab::Sculpt);
+    studio.switch_tab(StudioTab::Water);
+    assert_eq!(studio.tool, Some(TerrainTool::Water));
+    studio.switch_tab(StudioTab::Land);
     assert_eq!(studio.tool, Some(TerrainTool::Flatten));
-    // Putting the tool down keeps its tab.
+    // Putting the tool down keeps its step.
     studio.pick(None);
-    assert_eq!((studio.tab(), studio.tool), (StudioTab::Sculpt, None));
-    // A tool set directly shows its tab at once, and is remembered for it
+    assert_eq!((studio.tab(), studio.tool), (StudioTab::Land, None));
+    // A tool set directly shows its step at once, and is remembered for it
     // once the panel is drawn.
     let (world, _) = layered_terrain();
-    studio.tool = Some(TerrainTool::Erode);
-    assert_eq!(studio.tab(), StudioTab::Terrain);
+    studio.tool = Some(TerrainTool::River);
+    assert_eq!(studio.tab(), StudioTab::Water);
     texts_drawn(&world, None, &mut studio);
     studio.pick(Some(TerrainTool::Raise));
-    studio.switch_tab(StudioTab::Terrain);
-    assert_eq!(studio.tool, Some(TerrainTool::Erode));
+    studio.switch_tab(StudioTab::Water);
+    assert_eq!(studio.tool, Some(TerrainTool::River));
 }
 
 #[test]
@@ -478,7 +484,7 @@ fn clicking_a_tab_shows_it_and_picks_its_last_tool() {
     let (world, _) = layered_terrain();
     let ctx = crate::theme::test_context();
     let mut studio = TerrainStudio::default();
-    studio.pick(Some(TerrainTool::Masks));
+    studio.pick(Some(TerrainTool::Coast));
     studio.pick(Some(TerrainTool::Smooth));
     let mut texts = Vec::new();
     for _ in 0..2 {
@@ -486,8 +492,8 @@ fn clicking_a_tab_shows_it_and_picks_its_last_tool() {
     }
     let (_, rect) = texts
         .iter()
-        .find(|(text, _)| text == "Terrain")
-        .expect("the Terrain tab is drawn")
+        .find(|(text, _)| text.starts_with("4 ") && text.ends_with(" Water"))
+        .expect("the Water step is drawn")
         .clone();
     let at = rect.center();
     let click = |pressed| egui::Event::PointerButton {
@@ -500,8 +506,8 @@ fn clicking_a_tab_shows_it_and_picks_its_last_tool() {
     frame(&ctx, &world, None, &mut studio, 260.0, moved);
     frame(&ctx, &world, None, &mut studio, 260.0, vec![click(true)]);
     frame(&ctx, &world, None, &mut studio, 260.0, vec![click(false)]);
-    assert_eq!(studio.tab(), StudioTab::Terrain);
-    assert_eq!(studio.tool, Some(TerrainTool::Masks));
+    assert_eq!(studio.tab(), StudioTab::Water);
+    assert_eq!(studio.tool, Some(TerrainTool::Coast));
 }
 
 #[test]
@@ -509,27 +515,28 @@ fn each_section_is_drawn_under_its_tab_only() {
     let (world, _) = layered_terrain();
     // The sections' titles (and Layers' Add layer), and each tab's tools'
     // names, which a wide panel shows.
-    let sections: [(StudioTab, &[&str]); 3] = [
-        (StudioTab::Sculpt, &["Raise / Lower", "Holes"]),
+    let sections: [(StudioTab, &[&str]); 4] = [
         (
-            StudioTab::Materials,
+            StudioTab::Land,
             &[
-                "Paint",
-                "Auto Materials",
-                "Add layer",
-                "Biomes",
-                "Scatter Rules",
-            ],
-        ),
-        (
-            StudioTab::Terrain,
-            // "Water" alone is the Materials tab's Water brush too.
-            &[
+                "Raise / Lower",
+                "Holes",
                 "Generate",
                 "Masks",
-                "Fill the hollows",
                 "Terrain data",
                 "New ground",
+            ],
+        ),
+        (StudioTab::Ground, &["Auto Materials", "Add layer", "Clear painted"]),
+        (StudioTab::Plants, &["Biomes", "Scatter Rules"]),
+        // "Water" alone is the Water brush's name, on its own step only.
+        (
+            StudioTab::Water,
+            &[
+                "River",
+                "Coast",
+                "Fill the hollows",
+                "Roads are in Transport",
             ],
         ),
     ];
@@ -562,7 +569,7 @@ fn a_tools_settings_are_under_its_tab() {
         (TerrainTool::Grass, "Shift erases"),
         (TerrainTool::Water, "Above where the stroke starts"),
         (TerrainTool::Auto, "Rules"),
-        (TerrainTool::Generate, "World Presets"),
+        (TerrainTool::Generate, "Hill height"),
         (TerrainTool::Erode, "Erosion"),
         (TerrainTool::Masks, "Only between heights"),
     ] {
@@ -631,7 +638,7 @@ fn the_tiles_section_adds_a_tile_on_a_free_side_only() {
     use axcenity_terrain::tiles::Side;
     let (mut world, terrain) = layered_terrain();
     let mut studio = TerrainStudio::default();
-    studio.switch_tab(StudioTab::Terrain);
+    studio.switch_tab(StudioTab::Land);
     let ctx = crate::theme::test_context();
     let click = |ctx: &egui::Context, world: &World, studio: &mut TerrainStudio, label: &str| {
         let (_, texts) = frame_actions(ctx, world, studio, Vec::new());

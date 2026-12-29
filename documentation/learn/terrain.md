@@ -12,7 +12,11 @@ A **Terrain** object is a heightmap landscape: smooth hills and valleys, painted
 
 On the **World** tab, the **Terrain** group opens the Terrain Studio panel; **Brush ▾** picks a tool directly. With a brush up, the left mouse button paints in the Scene, **[** and **]** make the brush smaller and bigger, and **Escape** puts it down. Hover a tool for its name, key and what it does.
 
-The panel has three tabs: **Sculpt** for the brushes that shape the ground, **Materials** for painting, layers, biomes and scatter rules, and **Terrain** for generating and eroding the whole landscape, masks, water, and the terrain's resolution and heightmaps. Picking a tool any way (its key, **Brush ▾** or search) shows its tab, and going back to a tab picks the tool you last used there.
+The panel works in four numbered steps, in the order a landscape is made: **1 Land** to make a landscape and shape it with the brushes, **2 Ground** to paint grass, rock, sand and snow on it, **3 Plants** for grass, biomes and scatter rules, and **4 Water** for water, rivers and coasts (roads are in **Transport**). The same steps and the step's tools are also in a bar along the bottom of the Scene view. Picking a tool any way (its key, **Brush ▾** or search) shows its step, and going back to a step picks the tool you last used there.
+
+## Make a landscape
+
+In **1 Land**, pick **Generate**. Pick a landscape by its picture: the shapes come first (Rolling Hills, Mountain Range, Island…), then whole worlds with a tree in the corner, which also bring their own ground, plants and water. The Scene view shows it straight away. Move **Hill height**, **Hill size**, **Roughness** and **Valleys** to change it, or press **New variation** for another one like it; the rest of the settings are under **More settings**. Then press **Use this landscape** (it's one undo step) or **Cancel**. If the terrain already has roads, plants or paint, **On the old ground** asks whether to **Keep** them on the new landscape or **Clear** them. Until you use the landscape or cancel it, the brushes wait, because they'd shape the ground you're about to replace.
 
 ## Tools
 
@@ -27,7 +31,7 @@ The panel has three tabs: **Sculpt** for the brushes that shape the ground, **Ma
 | | Holes | Cut holes for cave mouths and tunnels; hold **Shift** to fill them |
 | **7** | Paint | Paint a material layer |
 | **8** | Auto Materials | Paint by height and slope rules: grass on flat ground, rock on cliffs |
-| **9** | Generate | Make a whole landscape from settings and a seed, or a preset |
+| **9** | Generate | Make a whole landscape: pick one by its picture, then adjust it |
 | **0** | Erosion | Weather the landscape with water and gravity |
 | | Masks | Limit tools by height or slope |
 
@@ -63,15 +67,15 @@ Projected decals are for dressing a place, not for covering a map: the game draw
 
 ## Scatter rules
 
-Instead of painting by hand, a **scatter rule** (a ScatterRule object inside the terrain) covers the whole terrain for you. On the Terrain Studio's **Materials** tab, open **Scatter Rules** and pick **Add rule**: the **Forest set** adds trees, undergrowth and grass tufts at once, or add one preset. Select a rule to set how far apart things stand, how many, the heights and slopes they grow on, the material layer they need, how much they gather into patches, and how far they keep from what rules above them placed. With a rule selected, click plants, props or models in the Assets panel to add or remove them. The layout follows the ground as you sculpt and paint, and the same seed gives the same layout every time. Rules keep off anchored parts standing on the ground (a house, a fence, a rock you placed) unless you turn **Avoid Parts** off, and **Align To Slope** and **Sink Depth** lean what they place with the hillside and sink it into the ground. Turn **Cast Shadow** off on a rule for small ground cover, as with painted items. It isn't saved: it's made again when the world opens. **Bake** turns what the rules placed into painted foliage, so you can brush and erase it by hand.
+Instead of painting by hand, a **scatter rule** (a ScatterRule object inside the terrain) covers the whole terrain for you. In the Terrain Studio's **3 Plants** step, open **Scatter Rules** and pick **Add rule**: the **Forest set** adds trees, undergrowth and grass tufts at once, or add one preset. Select a rule to set how far apart things stand, how many, the heights and slopes they grow on, the material layer they need, how much they gather into patches, and how far they keep from what rules above them placed. With a rule selected, click plants, props or models in the Assets panel to add or remove them. The layout follows the ground as you sculpt and paint, and the same seed gives the same layout every time. Rules keep off anchored parts standing on the ground (a house, a fence, a rock you placed) unless you turn **Avoid Parts** off, and **Align To Slope** and **Sink Depth** lean what they place with the hillside and sink it into the ground. Turn **Cast Shadow** off on a rule for small ground cover, as with painted items. It isn't saved: it's made again when the world opens. **Bake** turns what the rules placed into painted foliage, so you can brush and erase it by hand.
 
 ## Biomes
 
-A **biome** (a Biome object inside the terrain) is an area such as a forest, a meadow or alpine turf, with its own ground material and its own scatter rules. On the Terrain Studio's **Materials** tab, open **Biomes** and pick **Add biome**: each preset brings its ground layer and its rules. A biome covers ground by itself between its heights, below its steepest slope and between its driest and wettest ground, with soft, ragged edges; where biomes overlap, the lower one in the list wins. Select a biome and click **Paint this biome** to spread it by hand (Shift erases back to the automatic biomes). With a biome selected, **Add rule** adds the rule inside it, so it only places there.
+A **biome** (a Biome object inside the terrain) is an area such as a forest, a meadow or alpine turf, with its own ground material and its own scatter rules. In the Terrain Studio's **3 Plants** step, open **Biomes** and pick **Add biome**: each preset brings its ground layer and its rules. A biome covers ground by itself between its heights, below its steepest slope and between its driest and wettest ground, with soft, ragged edges; where biomes overlap, the lower one in the list wins. Select a biome and click **Paint this biome** to spread it by hand (Shift erases back to the automatic biomes). With a biome selected, **Add rule** adds the rule inside it, so it only places there.
 
 ## World presets
 
-A **world preset** sets up a whole landscape at once: its shape, materials, biomes, scatter rules and water. On the **Terrain** tab, pick the **Generate** tool, choose one under **World Presets** (Temperate Forest, Alpine, Desert, Tropical Island, Tundra or Meadow) and click **Generate with it**; **Apply** keeps the result, all as one undo step. **Only its materials and rules** keeps your terrain's shape. To reuse your own setup, type a name and click **Save as preset**: it's saved in the project's `presets` folder and listed with the others.
+A **world preset** sets up a whole landscape at once: its shape, materials, biomes, scatter rules and water. In **1 Land**, pick **Generate** and pick one of the worlds' pictures (Temperate Forest, Alpine, Desert, Tropical Island, Tundra or Meadow); **Use this landscape** keeps the result, all as one undo step, and **Only the landscape** keeps your terrain's own materials and plants. Under **Size, result and presets**, **Use only the world's materials and plants** keeps your terrain's shape. To reuse your own setup, type a name there and click **Save as preset**: it's saved in the project's `presets` folder and shown with the others.
 
 ## Roads and parts into terrain
 

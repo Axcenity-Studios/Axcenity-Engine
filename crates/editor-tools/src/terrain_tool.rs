@@ -170,7 +170,9 @@ impl TerrainTool {
                 "Drag to paint water: ponds, lakes and rivers at a level of their own. Shift removes it. Alt+click the ground to pick the level.",
             ),
             TerrainTool::Auto => tr("Lay layers down by height and slope. Painting still wins."),
-            TerrainTool::Generate => tr("Make a landscape from a preset and a seed."),
+            TerrainTool::Generate => tr(
+                "Pick a landscape by its picture, then adjust it. The view shows it as you change it.",
+            ),
             TerrainTool::Erode => tr("Wear the landscape down with rain or gravity."),
             TerrainTool::Masks => tr("Limit every brush to some heights or slopes."),
         }

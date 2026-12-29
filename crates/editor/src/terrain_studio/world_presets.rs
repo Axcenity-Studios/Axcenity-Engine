@@ -9,6 +9,7 @@ use axcenity_project::WorldPreset;
 
 use super::biomes::{ALPINE, BEACH, BiomePreset, DESERT_DUNES, LOWLAND_FOREST, MEADOW};
 use super::grass::{GrassPreset, TUNDRA_GRASS};
+use super::land_pictures;
 use super::presets::{GRASS, GRAVEL, ROCK, Rule as LayerRule, SNOW};
 use super::scatter::{CONIFERS, RulePreset, UNDERGROWTH};
 use super::*;
@@ -318,120 +319,213 @@ pub fn built_in_world_presets() -> Vec<WorldPreset> {
         .collect()
 }
 
+/// Points up the Land step's scrolling pictures: two rows, so the sliders
+/// and Use this landscape still fit on a small laptop's screen.
+const PICTURES_HEIGHT: f32 = 2.0 * (land_pictures::PICTURE.y + CAPTION) + 12.0;
+
+/// Points up the pictures in `ui`: two rows, or on a short screen less,
+/// down to one, so the sliders show under them too.
+fn pictures_height(ui: &egui::Ui) -> f32 {
+    let row = land_pictures::PICTURE.y + CAPTION + 6.0;
+    (ui.clip_rect().height() * 0.33).clamp(row, PICTURES_HEIGHT)
+}
+
+/// Points under a picture for its name.
+const CAPTION: f32 = 20.0;
+
 impl TerrainStudio {
-    /// The World Presets section of the Generate tool: picking one puts
-    /// its landscape in the Landscape settings below and previews it (Apply
-    /// then sets up its layers, biomes, rules and water in the same undo
-    /// step), or its materials and rules alone go on the terrain as it is;
-    /// and this terrain's setup can be saved as a preset. Picking one never
-    /// waits for a button, and nothing set below is put back later: before
-    /// 2026-12-29 "Generate with it" overwrote the Landscape settings each
+    /// The Land step's pictures: every landscape shape, then every world
+    /// preset (a shape with its own ground, plants and water; the
+    /// built-in ones, then the project's own), in one grid that scrolls.
+    /// Picking one puts its settings in the sliders below and previews it,
+    /// and nothing set below is put back later: before 2026-12-29 these
+    /// were two lists, and "Generate with it" overwrote the sliders each
     /// time it was pressed, so changes there seemed to spring back.
-    pub(super) fn world_presets_section(
+    pub(super) fn landscape_pictures(
         &mut self,
         ui: &mut egui::Ui,
         cx: &StudioContext,
         actions: &mut Vec<TerrainAction>,
     ) {
+        let pending = self.pending_world.as_ref().map(|p| p.name.clone());
+        let shape_lit = match self.generator.preset {
+            Preset::Custom => self.generator_base,
+            preset => preset,
+        };
         let presets = cx.world_presets;
-        section(ui, tr("World Presets"), |ui| {
-            if presets.is_empty() {
-                return;
-            }
-            self.world_preset = self.world_preset.min(presets.len() - 1);
-            let pending = self.pending_world.as_ref().map(|p| p.name.clone());
-            responsive::form(ui, "world presets", |ui| {
-                field(ui, tr("World"));
-                let mut picked = None;
-                egui::ComboBox::from_id_salt("world preset")
-                    .selected_text(pending.as_deref().unwrap_or(tr("Pick a world…")))
-                    .show_ui(ui, |ui| {
-                        for (index, preset) in presets.iter().enumerate() {
-                            let chosen = pending.as_deref() == Some(preset.name.as_str())
-                                && index == self.world_preset;
-                            if ui
-                                .selectable_label(chosen, &preset.name)
-                                .on_hover_text(tr(&preset.description))
-                                .clicked()
-                            {
-                                picked = Some(index);
-                            }
-                        }
-                    });
-                if let Some(index) = picked {
-                    self.world_preset = index;
-                    actions.push(TerrainAction::GenerateWorldPreset(index));
-                }
-                ui.end_row();
-            });
-            let chosen = &presets[self.world_preset];
-            match &pending {
-                Some(name) => {
-                    if !chosen.description.is_empty() {
-                        hint(ui, tr(&chosen.description));
-                    }
-                    ui.horizontal_wrapped(|ui| {
-                        hint(
-                            ui,
-                            &tr_args(
-                                "Its landscape is in the settings below. Apply also puts in \
-                                 {name}'s layers, biomes, plants and water.",
-                                &[("name", name)],
-                            ),
-                        );
-                        if ui
-                            .small_button(tr("Only the landscape"))
-                            .on_hover_text(tr(
-                                "Apply keeps this terrain's own layers, biomes and plants",
-                            ))
+        self.world_preset = self.world_preset.min(presets.len().saturating_sub(1));
+        let mut picked_shape = None;
+        let mut picked_world = None;
+        egui::ScrollArea::vertical()
+            .id_salt("land pictures")
+            .max_height(pictures_height(ui))
+            .auto_shrink([false, true])
+            .show(ui, |ui| {
+                ui.horizontal_wrapped(|ui| {
+                    for shape in Preset::ALL.into_iter().filter(|p| *p != Preset::Custom) {
+                        let picture = self.land_pictures.of(ui.ctx(), &shape.settings());
+                        let lit = pending.is_none() && shape == shape_lit;
+                        if picture_card(ui, &picture, tr(shape.label()), lit, None)
+                            .on_hover_text(tr(shape.description()))
                             .clicked()
                         {
-                            self.pending_world = None;
+                            picked_shape = Some(shape);
                         }
-                    });
-                }
-                None => hint(
+                    }
+                    for (index, preset) in presets.iter().enumerate() {
+                        let picture = self.land_pictures.of(ui.ctx(), &preset.generator);
+                        let lit = pending.as_deref() == Some(preset.name.as_str())
+                            && index == self.world_preset;
+                        let about = if preset.description.is_empty() {
+                            tr("With its own ground, plants and water.").to_owned()
+                        } else {
+                            format!(
+                                "{}\n{}",
+                                tr(&preset.description),
+                                tr("With its own ground, plants and water.")
+                            )
+                        };
+                        if picture_card(ui, &picture, tr(&preset.name), lit, Some(icons::TREE))
+                            .on_hover_text(about)
+                            .clicked()
+                        {
+                            picked_world = Some(index);
+                        }
+                    }
+                });
+            });
+        if let Some(shape) = picked_shape {
+            self.generator = GeneratorSettings {
+                seed: self.generator.seed,
+                ..shape.settings()
+            };
+            self.generator_base = shape;
+            self.pending_world = None;
+            self.changed_at = Some(cx.time);
+        }
+        if let Some(index) = picked_world {
+            self.world_preset = index;
+            actions.push(TerrainAction::GenerateWorldPreset(index));
+        }
+        if let Some(name) = &pending {
+            ui.horizontal_wrapped(|ui| {
+                hint(
                     ui,
-                    tr(
-                        "A whole world in one pick: its landscape, ground layers, plants and water.",
+                    &tr_args(
+                        "Use this landscape also puts in {name}'s ground, plants and water.",
+                        &[("name", name)],
                     ),
-                ),
-            }
+                );
+                if ui
+                    .small_button(tr("Only the landscape"))
+                    .on_hover_text(tr("Keeps this terrain's own layers, biomes and plants"))
+                    .clicked()
+                {
+                    self.pending_world = None;
+                }
+            });
+        }
+    }
+
+    /// Under More settings: the picked world's materials and plants on the
+    /// terrain as it is, and this terrain's setup saved as a world preset.
+    pub(super) fn world_preset_tools(
+        &mut self,
+        ui: &mut egui::Ui,
+        actions: &mut Vec<TerrainAction>,
+    ) {
+        if ui
+            .button(tr("Use only the world's materials and plants"))
+            .on_hover_text(tr(
+                "Keeps this terrain's shape and replaces its layers, biomes and scatter \
+                 rules (and water) with the picked world's, as one undo step",
+            ))
+            .clicked()
+        {
+            actions.push(TerrainAction::ApplyWorldPreset(self.world_preset));
+        }
+        ui.horizontal_wrapped(|ui| {
+            ui.add(
+                egui::TextEdit::singleline(&mut self.preset_name)
+                    .hint_text(tr("Preset name"))
+                    .desired_width(140.0),
+            );
+            let name = self.preset_name.trim().to_owned();
             if ui
-                .button(tr("Use only its materials and plants"))
+                .add_enabled(
+                    !name.is_empty(),
+                    egui::Button::new(theme::with_icon(icons::FLOPPY_DISK, tr("Save as preset"))),
+                )
                 .on_hover_text(tr(
-                    "Keeps this terrain's shape and replaces its layers, biomes and scatter \
-                     rules (and water) with the world's, as one undo step",
+                    "Saves this terrain's layers, biomes, rules, water and landscape \
+                     settings to the project's presets folder",
                 ))
                 .clicked()
             {
-                actions.push(TerrainAction::ApplyWorldPreset(self.world_preset));
+                actions.push(TerrainAction::SaveWorldPreset(name));
             }
-            ui.separator();
-            ui.horizontal_wrapped(|ui| {
-                ui.add(
-                    egui::TextEdit::singleline(&mut self.preset_name)
-                        .hint_text(tr("Preset name"))
-                        .desired_width(140.0),
-                );
-                let name = self.preset_name.trim().to_owned();
-                if ui
-                    .add_enabled(
-                        !name.is_empty(),
-                        egui::Button::new(theme::with_icon(
-                            icons::FLOPPY_DISK,
-                            tr("Save as preset"),
-                        )),
-                    )
-                    .on_hover_text(tr(
-                        "Saves this terrain's layers, biomes, rules, water and landscape \
-                         settings to the project's presets folder",
-                    ))
-                    .clicked()
-                {
-                    actions.push(TerrainAction::SaveWorldPreset(name));
-                }
-            });
         });
     }
+}
+
+/// A landscape's picture with its `name` under it, outlined when `lit`,
+/// with a small `badge` icon in its corner (a world preset's tree).
+fn picture_card(
+    ui: &mut egui::Ui,
+    picture: &egui::TextureHandle,
+    name: &str,
+    lit: bool,
+    badge: Option<&str>,
+) -> egui::Response {
+    let palette = theme::palette(ui.ctx());
+    let size = land_pictures::PICTURE + egui::vec2(0.0, CAPTION);
+    let (rect, response) = ui.allocate_exact_size(size, egui::Sense::click());
+    response.widget_info(|| {
+        egui::WidgetInfo::selected(egui::WidgetType::RadioButton, ui.is_enabled(), lit, name)
+    });
+    let image = egui::Rect::from_min_size(rect.min, land_pictures::PICTURE);
+    let painter = ui.painter_at(rect.expand(2.0));
+    painter.image(
+        picture.id(),
+        image,
+        egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
+        egui::Color32::WHITE,
+    );
+    let (edge, weight) = if lit {
+        (palette.accent, 2.0)
+    } else if response.hovered() {
+        (palette.text_weak, 1.0)
+    } else {
+        (palette.border, 1.0)
+    };
+    painter.rect_stroke(
+        image,
+        4.0,
+        egui::Stroke::new(weight, edge),
+        egui::StrokeKind::Outside,
+    );
+    if let Some(badge) = badge {
+        let corner = egui::pos2(image.max.x - 11.0, image.min.y + 11.0);
+        painter.circle_filled(corner, 9.0, palette.elevated.gamma_multiply(0.9));
+        painter.text(
+            corner,
+            egui::Align2::CENTER_CENTER,
+            badge,
+            egui::FontId::proportional(12.0),
+            palette.accent,
+        );
+    }
+    let ink = if lit {
+        palette.text_strong
+    } else {
+        palette.text
+    };
+    painter.text(
+        egui::pos2(image.center().x, image.max.y + CAPTION / 2.0 + 1.0),
+        egui::Align2::CENTER_CENTER,
+        name,
+        egui::FontId::proportional(theme::type_scale::SMALL),
+        ink,
+    );
+    response.on_hover_cursor(egui::CursorIcon::PointingHand)
 }

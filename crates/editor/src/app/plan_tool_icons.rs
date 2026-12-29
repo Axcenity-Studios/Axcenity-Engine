@@ -15,13 +15,6 @@ use super::option_pictures::{
 use super::*;
 use crate::viewport::floor_plan::PlanTool;
 
-/// Points across and up a tool's picture, beside its name: the floor
-/// plan's pill is one row high.
-const PICTURE: egui::Vec2 = egui::vec2(26.0, 20.0);
-
-/// Points up every tool's button, as tall as the pill's row.
-const ROW_HEIGHT: f32 = 30.0;
-
 const CONCRETE: Color32 = Color32::from_rgb(196, 200, 206);
 const GRASS: Color32 = Color32::from_rgb(120, 156, 92);
 
@@ -594,52 +587,12 @@ fn mix(a: Color32, b: Color32, t: f32) -> Color32 {
     Color32::from_rgb(lerp(a.r(), b.r()), lerp(a.g(), b.g()), lerp(a.b(), b.b()))
 }
 
-/// A button in the pill's row: `draw`'s picture at the left, then `name`
-/// on one line, lit (the accent's soft fill and edge) when `on`.
+/// A picture card in the floor plan's pill: the shared pill button.
 fn row_card(
     ui: &mut egui::Ui,
     on: bool,
     name: &str,
     draw: impl FnOnce(&Painter, Rect, Color32),
 ) -> egui::Response {
-    let colors = theme::palette(ui.ctx());
-    let galley = ui.painter().layout_no_wrap(
-        name.to_owned(),
-        egui::FontId::proportional(theme::type_scale::SMALL),
-        Color32::PLACEHOLDER,
-    );
-    let size = vec2(6.0 + PICTURE.x + 5.0 + galley.size().x + 9.0, ROW_HEIGHT);
-    let (rect, response) = ui.allocate_exact_size(size, egui::Sense::click());
-    let fill = if on {
-        colors.accent_soft
-    } else if response.hovered() {
-        colors.control_hover
-    } else {
-        colors.control
-    };
-    let painter = ui.painter_at(rect);
-    painter.rect_filled(rect, 6.0, fill);
-    let (edge, weight) = if on {
-        (colors.accent, 1.5)
-    } else {
-        (colors.border, 1.0)
-    };
-    painter.rect_stroke(
-        rect,
-        6.0,
-        Stroke::new(weight, edge),
-        egui::StrokeKind::Inside,
-    );
-    let picture = Rect::from_min_size(
-        pos2(rect.min.x + 6.0, rect.center().y - PICTURE.y / 2.0),
-        PICTURE,
-    );
-    draw(&painter, picture, colors.accent);
-    let ink = if on { colors.accent_text } else { colors.text };
-    painter.galley(
-        pos2(picture.max.x + 5.0, rect.center().y - galley.size().y / 2.0),
-        galley,
-        ink,
-    );
-    response.on_hover_cursor(egui::CursorIcon::PointingHand)
+    super::scene_pill::tool_button(ui, on, name, draw)
 }

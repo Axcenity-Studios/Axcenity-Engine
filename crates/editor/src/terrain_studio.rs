@@ -22,6 +22,7 @@
 
 mod coast;
 mod grade;
+mod land_pictures;
 mod mouth;
 mod presets;
 mod river;
@@ -72,7 +73,7 @@ pub use presets::Rule as LayerRule;
 pub use presets::{DIRT, GRAVEL, LayerPreset, ground_texture_files, layers_for};
 pub use river::RiverTool;
 pub use scatter::{RulePreset, scatter_rules};
-pub use tabs::StudioTab;
+pub use tabs::{LAND_IN_BAR, StudioTab};
 pub use world_presets::built_in_world_presets;
 
 /// A TerrainLayer's map properties, with what the studio calls them.
@@ -291,7 +292,7 @@ pub struct TerrainStudio {
     /// The tab shown while no tool is held (see [`TerrainStudio::tab`]).
     tab: StudioTab,
     /// Each tab's last-used tool, picked again on switching back to it.
-    last_tools: [Option<TerrainTool>; 3],
+    last_tools: [Option<TerrainTool>; 4],
     /// True once the tab shown last run has been read from egui's memory.
     tab_restored: bool,
     /// The selection the panel last saw, to notice a new one.
@@ -378,14 +379,16 @@ pub struct TerrainStudio {
     pub preset_name: String,
     /// How the Tiles section's Add tile makes the new tile's ground.
     pub tile_fill: TileFill,
+    /// The Land step's pictures of each landscape, once made.
+    land_pictures: land_pictures::LandPictures,
 }
 
 impl Default for TerrainStudio {
     fn default() -> Self {
         Self {
             tool: None,
-            tab: StudioTab::Sculpt,
-            last_tools: [None; 3],
+            tab: StudioTab::Land,
+            last_tools: [None; 4],
             tab_restored: false,
             last_selected: None,
             target: None,
@@ -437,6 +440,7 @@ impl Default for TerrainStudio {
             pending_world: None,
             preset_name: String::new(),
             tile_fill: TileFill::Continue,
+            land_pictures: Default::default(),
         }
     }
 }
@@ -562,6 +566,21 @@ impl TerrainStudio {
         let mut actions = Vec::new();
         let target = self.resolve_target(cx.world, cx.selected);
         self.settle_tab(ui.ctx(), cx);
+        // A new landscape's Use this landscape and Cancel stay below the
+        // scrolling part, so they show however short the panel is.
+        if self.tool == Some(TerrainTool::Generate)
+            && let Some(terrain) = target
+        {
+            egui::Panel::bottom("terrain land footer")
+                .frame(egui::Frame::new().inner_margin(egui::Margin::symmetric(0, 6)))
+                .show_separator_line(false)
+                .resizable(false)
+                .show(ui, |ui| {
+                    ui.add_enabled_ui(cx.editing, |ui| {
+                        self.generate_footer(ui, cx, terrain, &mut actions);
+                    });
+                });
+        }
         egui::ScrollArea::vertical()
             .auto_shrink(false)
             .show(ui, |ui| {
@@ -585,24 +604,27 @@ impl TerrainStudio {
                         None => hint(ui, tab.pick_hint()),
                     }
                     match tab {
-                        StudioTab::Sculpt => self.view_section(ui),
-                        StudioTab::Materials => {
+                        StudioTab::Land => {
+                            self.tiles_section(ui, cx.world, terrain, &mut actions);
+                            self.view_section(ui);
+                            self.data_section(ui, cx.world, terrain, &mut actions);
+                        }
+                        StudioTab::Ground => {
                             let painting =
                                 matches!(self.tool, Some(TerrainTool::Paint | TerrainTool::Auto));
-                            if self.tool == Some(TerrainTool::Water) {
-                                self.water_section(ui, cx.world, terrain, &mut actions);
-                            }
                             self.layers_section(ui, cx, terrain, painting, &mut actions);
+                            self.view_section(ui);
+                        }
+                        StudioTab::Plants => {
                             self.biomes_section(ui, cx, terrain, &mut actions);
                             self.scatter_section(ui, cx, terrain, &mut actions);
                             self.grass_section(ui, cx, terrain, &mut actions);
                             self.view_section(ui);
                         }
-                        StudioTab::Terrain => {
-                            self.tiles_section(ui, cx.world, terrain, &mut actions);
+                        StudioTab::Water => {
+                            hint(ui, tr("Roads are in Transport, on the left."));
                             self.water_section(ui, cx.world, terrain, &mut actions);
                             self.view_section(ui);
-                            self.data_section(ui, cx.world, terrain, &mut actions);
                         }
                     }
                 });
@@ -858,17 +880,29 @@ impl TerrainStudio {
                     ),
                 };
                 let picked = self.tool == Some(tool);
-                let button = if captions {
-                    let palette = theme::palette(ui.ctx());
-                    ui.add(
-                        widgets::button(Role::Ghost, Some(tool.icon()), tool.label(), &palette)
-                            .selected(picked)
-                            .frame(picked),
-                    )
-                    .on_hover_text(&tooltip)
-                } else {
-                    widgets::icon_button(ui, tool.icon(), &tooltip, picked)
-                };
+                let blocked = self.blocked(tool);
+                // `add_enabled`, not `add_enabled_ui`: a child Ui would stop
+                // the row wrapping.
+                let button = ui
+                    .add_enabled(blocked.is_none(), |ui: &mut egui::Ui| {
+                        if captions {
+                            let palette = theme::palette(ui.ctx());
+                            ui.add(
+                                widgets::button(
+                                    Role::Ghost,
+                                    Some(tool.icon()),
+                                    tool.label(),
+                                    &palette,
+                                )
+                                .selected(picked)
+                                .frame(picked),
+                            )
+                            .on_hover_text(&tooltip)
+                        } else {
+                            widgets::icon_button(ui, tool.icon(), &tooltip, picked)
+                        }
+                    })
+                    .on_disabled_hover_text(blocked.unwrap_or_default());
                 if button.clicked() {
                     self.pick(if picked { None } else { Some(tool) });
                 }
@@ -905,7 +939,9 @@ impl TerrainStudio {
             });
         }
         let mut comparing = false;
-        if let Some(preview) = &self.preview {
+        // A new landscape's own buttons are under the panel instead.
+        let footer = self.tool == Some(TerrainTool::Generate);
+        if let Some(preview) = self.preview.as_ref().filter(|p| p.erosion || !footer) {
             card(ui, |ui| {
                 ui.label(
                     egui::RichText::new(theme::with_icon(icons::EYE, tr("Previewing")))
@@ -955,7 +991,9 @@ impl TerrainStudio {
                 });
             });
         }
-        self.comparing = comparing;
+        if !footer {
+            self.comparing = comparing;
+        }
     }
 }
 
