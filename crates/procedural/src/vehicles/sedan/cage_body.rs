@@ -121,7 +121,7 @@ fn glass_foot(z: f64) -> f64 {
 pub const ROWS: usize = 17;
 /// The sharpness across each row.
 const ROW_CREASES: [f64; ROWS] = [
-    0.0, 0.0, 0.0, 3.0, 0.0, 3.0, 0.0, 4.0, 0.0, 2.5, 3.0, 0.0, 0.0, 2.5, 0.0, 0.0, 0.0,
+    0.0, 0.0, 0.0, 3.0, 0.0, 3.0, 0.0, 2.5, 0.0, 2.5, 3.0, 0.0, 0.0, 2.5, 0.0, 0.0, 0.0,
 ];
 /// Where the side starts behind the nose and ends before the tail.
 const FRONT_END: f64 = -1.81;
@@ -683,7 +683,7 @@ const TAIL_LAMP_SIDE: f64 = 0.26;
 /// edge is clean, and rises round the corner with the row itself, so
 /// the lamp sweeps up into the wing or quarter and narrows there.
 pub(in super::super) const HEADLAMP_FOOT: f64 = 8.25;
-const HEADLAMP_TOP: f64 = 10.0;
+pub(in super::super) const HEADLAMP_TOP: f64 = 10.0;
 const TAIL_LAMP_FOOT: f64 = 8.0;
 /// Where the headlamp starts round the nose, and the grille's foot and
 /// top, as rows.
@@ -808,7 +808,7 @@ fn region(built: &Built, i: usize, j: usize) -> Option<Region> {
         gap: 0.002,
         ..Region::glass(Look::TailLens, TAIL_LAMP, 0.001)
     };
-    let grille = Region::recessed(Look::GlossBlack, GRILLE, 0.05, Look::BlackPlastic);
+    let grille = Region::recessed(Look::GlossBlack, GRILLE, 0.075, Look::BlackPlastic);
     let intake = Region::recessed(Look::BlackPlastic, INTAKE, 0.045, Look::BlackPlastic);
     if v < 3.0 {
         return Some(under);
@@ -821,7 +821,7 @@ fn region(built: &Built, i: usize, j: usize) -> Option<Region> {
             v if v < 5.25 && (FOG_LAMPS.0..FOG_LAMPS.1).contains(&a) => Region::recessed(
                 Look::BlackPlastic,
                 panel::FOG_POCKET,
-                0.06,
+                0.045,
                 Look::BlackPlastic,
             ),
             v if (GRILLE_FOOT..GRILLE_TOP).contains(&v) && a < GRILLE_HALF => grille,
@@ -943,7 +943,7 @@ fn side_region(z: f64, v: f64, arched: bool) -> Region {
         },
         v if v < 13.0 && glass_z && (near_edge || v > 12.6) => black(TRIM),
         v if v < 13.0 && glass_z => Region::glass(
-            Look::Glass,
+            Look::SideGlass,
             if z < B_PILLAR.0 {
                 GLASS_SIDE_FRONT
             } else if z < DOOR_FRAME.0 {
@@ -987,9 +987,10 @@ fn lamp_back(built: &Built, i: usize, j: usize) -> Option<Region> {
         Look::HeadLens if r.panel == panel::TAIL_LAMP => {
             Some(Region::sunk(Look::LampChrome, 34, 0.035))
         }
-        // A headlamp's back: a silvered reflector over its upper half,
-        // the dark housing below, both deep behind the lens.
-        Look::HeadLens if v > 9.1 => Some(Region::sunk(Look::LampChrome, 35, 0.08)),
+        // A headlamp's back: one satin housing deep behind the lens, up
+        // to the bonnet's shut line (a mirror reflector over its upper
+        // half showed the dark road, a grey strip between lamp and
+        // bonnet); the projectors' bright bowls are trim.
         Look::HeadLens => Some(Region::sunk(Look::LampHousing, 30, 0.08)),
         Look::TailLens if (8.25..8.625).contains(&v) => {
             Some(Region::sunk(Look::TailGlow, 33, 0.03))
@@ -1057,7 +1058,7 @@ pub fn lining() -> Mesh {
             return None;
         }
         let r = region(built, i, j)?;
-        if matches!(r.look, Look::Glass | Look::TintedGlass) {
+        if matches!(r.look, Look::Glass | Look::SideGlass | Look::TintedGlass) {
             return None;
         }
         let v = cell_v(j);
