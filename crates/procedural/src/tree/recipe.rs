@@ -1518,11 +1518,13 @@ impl TreeRecipe {
                         texture: textures::BIRCH_BARK.to_owned(),
                         normal_map: textures::BIRCH_BARK_NORMAL.to_owned(),
                         orm_map: textures::BIRCH_BARK_ORM.to_owned(),
-                        from: 0.1,
-                        // Tongues of dark bark reaching up into the white
-                        // (the PC picture showed 0.4 as a near-straight line).
-                        ragged: 0.9,
-                        blend: 0.0,
+                        from: 0.12,
+                        // The dark bark stays round the foot, its top
+                        // edge in short teeth and flakes, now that the
+                        // edge cuts across triangles (0.9 sent dark
+                        // patches 2 m up the trunk).
+                        ragged: 0.6,
+                        blend: 0.04,
                     }),
                     ..BarkLook::named("Rough (oak)").bark()
                 },
