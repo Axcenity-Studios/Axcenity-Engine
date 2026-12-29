@@ -371,13 +371,14 @@ pub fn balcony_blocks(plan: &Plan, layout: &Layout, balcony: &Balcony) -> Vec<Bl
 /// is walked into: its rails are swept round the balcony's corners, and a
 /// MeshPart collides as its model's hull, so they'd floor the balcony over
 /// at the bottom rail and roof it at the top (the railing's own parts
-/// don't collide, `lib.rs`).
+/// don't collide, `lib.rs`). Named `RailGuard`, as the railing kit's
+/// guards are, so they're treated alike: solid to people only.
 fn guards(out: &mut Vec<Block>, path: &[Vec3], height: f32) {
     let unseen = part(Material::SmoothPlastic, Color3::new(1.0, 1.0, 1.0), 1.0);
     for pair in path.windows(2) {
         let up = Vec3::Y * height / 2.0;
         out.extend(super::railings::beam(
-            "BalconyGuard",
+            "RailGuard",
             pair[0] + up,
             pair[1] + up,
             (GUARD, height),

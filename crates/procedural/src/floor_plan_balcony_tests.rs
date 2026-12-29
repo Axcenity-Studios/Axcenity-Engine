@@ -95,7 +95,7 @@ fn each_kind_of_balcony_stands_out_from_the_wall_with_its_railing_round_it() {
         );
         // Walked into unseen guards along its railing's three sides (its
         // swept rails don't collide).
-        assert_eq!(named(&blocks, "BalconyGuard").count(), 3, "{kind:?}");
+        assert_eq!(named(&blocks, "RailGuard").count(), 3, "{kind:?}");
         for block in &blocks {
             for p in corners(block) {
                 assert!(
@@ -274,7 +274,7 @@ fn a_juliet_rail_is_fixed_into_the_doors_reveal() {
     let blocks = balcony_blocks(&p, &layout, balcony);
     assert!(named(&blocks, "Post").count() >= 2);
     assert_eq!(
-        named(&blocks, "BalconyGuard").count(),
+        named(&blocks, "RailGuard").count(),
         1,
         "across the doorway"
     );
