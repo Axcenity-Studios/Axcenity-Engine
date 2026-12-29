@@ -1255,7 +1255,7 @@ fn every_hairstyle_has_a_normal_map_and_a_data_map() {
             seen += 1;
         }
     }
-    assert_eq!(seen, 10);
+    assert_eq!(seen, 21);
 }
 
 /// `hair_cards.py` (2026-12-19) laid hair cards over the six hairstyles
