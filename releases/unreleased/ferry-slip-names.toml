@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "terrain"
+title = "Ferry slips are named Slip 1, Slip 2"
+details = "A new ferry slip is named Slip 1, Slip 2 and so on, so the Transit panel says a ferry sails to Slip 2. The ferry route's steps show the slip it lies at and the one it sails to in a box that renames it."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

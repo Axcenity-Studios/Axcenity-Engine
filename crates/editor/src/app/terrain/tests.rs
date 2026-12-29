@@ -469,11 +469,13 @@ fn a_tool_picked_by_key_ribbon_or_search_shows_its_studio_tab() {
     press_studio_key(&mut app, egui::Key::Escape);
     assert_eq!(app.terrain.tool, None);
     assert_eq!(app.terrain.tab(), StudioTab::Land);
-    // The ribbon's Brush menu.
-    app.layout.toggle(Pane::Terrain);
-    assert!(!app.layout.is_open(Pane::Terrain));
+    // Put away (the ribbon's Terrain button), then a tool picked from
+    // outside shows the studio again, in Properties rather than a tab.
+    app.hide_terrain_studio();
+    assert!(!app.terrain_in_use());
     app.pick_terrain_tool(TerrainTool::Paint);
-    assert!(app.layout.is_open(Pane::Terrain));
+    assert!(app.terrain_in_use());
+    assert!(!app.layout.is_open(Pane::Terrain));
     assert_eq!(app.terrain.tab(), StudioTab::Ground);
     // Universal search's Terrain Brush commands.
     let ctx = crate::theme::test_context();

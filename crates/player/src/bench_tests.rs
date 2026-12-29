@@ -949,6 +949,21 @@ fn shoot_project() {
         settings.ray_traced_reflections =
             on("reflections").then_some(axcenity_render::RayTracedReflections::High);
     }
+    // `AXCENITY_SHOT_OFF`: screen-space effects turned off, a list of `ssr`
+    // (reflections), `ssgi` (bounced light) and `ssao`, to tell which one
+    // draws something.
+    if let Ok(off) = std::env::var("AXCENITY_SHOT_OFF") {
+        let off = |name: &str| off.split(',').any(|e| e.trim() == name);
+        if off("ssr") {
+            settings.screen_space_reflections = Some(false);
+        }
+        if off("ssgi") {
+            settings.screen_space_gi = Some(false);
+        }
+        if off("ssao") {
+            settings.ambient_occlusion = Some(axcenity_render::AmbientOcclusion::Off);
+        }
+    }
     // The player's own graphics.json can reach farther than the preset (the
     // world's Lighting.ShadowDistance is capped by it), so shots can match.
     if let Some(distance) = std::env::var("AXCENITY_SHOT_SHADOW_DISTANCE")
