@@ -19866,6 +19866,12 @@
       "random_drafts": true
     },
     {
+      "id": "beard",
+      "label": "Facial hair",
+      "category": "hair",
+      "empty_label": "Clean shaven"
+    },
+    {
       "id": "underwear_top",
       "label": "Underwear top",
       "category": "clothing",

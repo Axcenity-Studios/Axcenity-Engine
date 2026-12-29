@@ -10,6 +10,24 @@
   ],
   "items": [
     {
+      "id": "axcenity/beard-short",
+      "manifest": "human/hair/beard_short/BeardShort.item.json",
+      "label": "Short full beard",
+      "kind": "groom",
+      "slot": "beard",
+      "tier": "built_in",
+      "bases": [
+        "axcenity/human"
+      ],
+      "tags": [
+        "beard",
+        "facial-hair",
+        "full",
+        "short"
+      ],
+      "thumbnail": "human/hair/beard_short/BeardShort.png"
+    },
+    {
       "id": "axcenity/hair-afro01-short-curls",
       "manifest": "human/hair/afro01_short_curls/HairAfro01ShortCurls.item.json",
       "label": "Short curls",
@@ -150,6 +168,22 @@
       "tags": [
         "underwear"
       ]
+    },
+    {
+      "id": "axcenity/moustache",
+      "manifest": "human/hair/moustache/Moustache.item.json",
+      "label": "Moustache",
+      "kind": "groom",
+      "slot": "beard",
+      "tier": "built_in",
+      "bases": [
+        "axcenity/human"
+      ],
+      "tags": [
+        "facial-hair",
+        "moustache"
+      ],
+      "thumbnail": "human/hair/moustache/Moustache.png"
     },
     {
       "id": "makehuman/bodice-style-top",
