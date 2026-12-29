@@ -155,6 +155,31 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
         name: "TerrainPathTies",
         items: &["Concrete", "Wood"],
     },
+    // Which sides of a railway TerrainPath a station's platforms stand on.
+    PropertyEnum {
+        name: "TerrainPathPlatforms",
+        items: &["None", "Right", "Left", "Both"],
+    },
+    // What runs a TransitLine.
+    PropertyEnum {
+        name: "TransitMode",
+        items: &["Metro", "Train", "Bus"],
+    },
+    // What a TransitLine does at its last stop.
+    PropertyEnum {
+        name: "TransitLineEnds",
+        items: &["TurnBack", "Loop"],
+    },
+    // Which way a Train sets off along its railway.
+    PropertyEnum {
+        name: "TrainDirection",
+        items: &["Forward", "Backward"],
+    },
+    // The canopy over a railway station's platforms.
+    PropertyEnum {
+        name: "TerrainPathPlatformCanopy",
+        items: &["None", "Modern", "Traditional"],
+    },
     PropertyEnum {
         name: "TerrainPathLine",
         items: &["None", "Dashed", "Solid", "DoubleSolid"],
@@ -246,6 +271,11 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
         name: "TerrainPathDelineators",
         items: &["None", "WhitePosts", "YellowPosts", "SnowPoles"],
     },
+    // The fence or wall along a TerrainPath's right of way.
+    PropertyEnum {
+        name: "TerrainPathRoadsideFence",
+        items: &["None", "WovenWire", "ChainLink", "Ranch", "SplitRail", "NoiseWall"],
+    },
     // What holds a road up from a SplinePoint to the next.
     PropertyEnum {
         name: "RoadElevation",
@@ -289,15 +319,49 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
         name: "PlanDoorOperation",
         items: &["Hinged", "Sliding", "RollUp"],
     },
+    // The light beside a PlanOpening's door outside (world building).
+    PropertyEnum {
+        name: "PlanPorchLight",
+        items: &["None", "Lantern", "Lanterns", "Cylinder", "Cylinders"],
+    },
+    // A PlanOpening's doorbell (world building).
+    PropertyEnum {
+        name: "PlanDoorbell",
+        items: &["None", "Button", "Video"],
+    },
     // How a PlanOpening's window opens (world building).
     PropertyEnum {
         name: "PlanWindowType",
         items: &["Fixed", "Casement", "Awning", "DoubleHung", "Sliding"],
     },
+    // How a PlanOpening's door leaves are made (world building).
+    PropertyEnum {
+        name: "PlanDoorStyle",
+        items: &[
+            "Shaker",
+            "Slab",
+            "TwoPanel",
+            "FourPanel",
+            "SixPanel",
+            "Craftsman",
+            "Plank",
+            "Dutch",
+        ],
+    },
     // The glass in a PlanOpening (world building).
     PropertyEnum {
         name: "PlanGlass",
         items: &["Clear", "Tinted", "Frosted"],
+    },
+    // What hangs over a PlanOpening outside (world building).
+    PropertyEnum {
+        name: "PlanCanopy",
+        items: &["None", "Fabric", "Striped", "Metal", "Hood", "Chains"],
+    },
+    // How a fabric awning's valance ends (world building).
+    PropertyEnum {
+        name: "PlanValance",
+        items: &["Scalloped", "Straight"],
     },
     // The shape of a PlanOpening's top (world building).
     PropertyEnum {
@@ -404,12 +468,24 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
     // A PlanPorch's roof shape (simple porches).
     PropertyEnum {
         name: "PlanPorchRoof",
-        items: &["Shed", "Flat", "Gable", "Hip"],
+        items: &["Shed", "Flat", "Gable", "Hip", "Pergola"],
     },
     // How a PlanRoof's gutters and downspouts are laid out (world building).
     PropertyEnum {
         name: "PlanRoofGutterLayout",
         items: &["Automatic", "AtEveryEnd", "ByHand"],
+    },
+    // A louvred vent in each of a PlanRoof's gable ends (vents and
+    // service details).
+    PropertyEnum {
+        name: "PlanGableVent",
+        items: &["None", "Triangle", "Round", "HalfRound", "Rectangle"],
+    },
+    // Vents in a FloorPlan's boxed soffits: a slotted strip along each
+    // eave, or a louvred grille every few feet.
+    PropertyEnum {
+        name: "PlanSoffitVents",
+        items: &["None", "Strip", "Grilles"],
     },
     // What a PlanRoof's downspouts have at the top of their run down the
     // wall (downspout heads).
@@ -465,6 +541,11 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
             "SplitRail",
             "Metal",
             "ChainLink",
+            "BrickWall",
+            "StoneWall",
+            "StuccoWall",
+            "WovenWire",
+            "NoiseWall",
         ],
     },
     // How a floor plan fence meets a slope.
@@ -541,6 +622,11 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
     PropertyEnum {
         name: "EffectStackPolicy",
         items: &["Refresh", "Extend", "Independent", "Strongest"],
+    },
+    // The attacks a Fighter plays (hand combat).
+    PropertyEnum {
+        name: "FighterMoveset",
+        items: &["Unarmed", "Sword"],
     },
     // How a Mechanism moves (interactive props).
     PropertyEnum {
@@ -997,6 +1083,22 @@ pub const SCRIPT_READ_ONLY: &[(ClassName, &str, &str)] = &[
         ClassName::Climate,
         "LeafLitter",
         "Climate.LeafLitter is read-only: the climate works it out during Play",
+    ),
+    // Hand combat.
+    (
+        ClassName::Fighter,
+        "State",
+        "Fighter.State is read-only: call Attack, HeavyAttack or Block, and it changes as the fight goes",
+    ),
+    (
+        ClassName::Fighter,
+        "CurrentAttack",
+        "Fighter.CurrentAttack is read-only: call Attack or HeavyAttack to start one",
+    ),
+    (
+        ClassName::Fighter,
+        "Target",
+        "Fighter.Target is read-only: it turns to the nearest opponent ahead as an attack starts (AutoTarget)",
     ),
     // Mechanisms (interactive props).
     (

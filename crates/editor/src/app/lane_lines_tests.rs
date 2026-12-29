@@ -9,6 +9,7 @@ use axcenity_procedural::lane_lines::{self, LineName, LineStyle};
 use axcenity_render::glam::Vec3;
 
 use super::*;
+use crate::layout::Pane;
 use crate::viewport::lane_lines::LaneAction;
 
 /// An editor with a Road drawn 120 units along X over flat ground, through
@@ -193,4 +194,45 @@ fn picks_go_when_the_road_is_no_longer_selected() {
     app.refresh_lane_lines();
     assert!(app.lane_lines.view().is_none());
     assert!(!app.lane_lines.has_picks());
+}
+
+#[test]
+fn the_lane_lines_menu_is_a_tool_menu_whose_tab_fits_a_narrow_column() {
+    assert!(Pane::LaneLines.is_tool_menu());
+    let (mut app, _road) = a_road();
+    let center = line(&app, LineName::Center);
+    app.lane_line_action(LaneAction::Pick {
+        line: center,
+        at: 0.5,
+        add: false,
+    });
+    for (size, more) in [
+        (egui::vec2(260.0, 900.0), true),
+        (egui::vec2(900.0, 260.0), false),
+    ] {
+        app.lane_lines.more = more;
+        let ctx = crate::theme::test_context();
+        let mut fit = None;
+        for _ in 0..3 {
+            let input = egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size)),
+                ..Default::default()
+            };
+            let _ = crate::theme::run(&ctx, input, |ui| {
+                let frame = egui::Frame::new().inner_margin(egui::Margin::symmetric(8, 6));
+                egui::CentralPanel::default().frame(frame).show(ui, |ui| {
+                    let room = ui.max_rect();
+                    app.lane_lines_pane(ui);
+                    fit = Some((ui.min_rect(), room));
+                });
+            });
+        }
+        let (used, room) = fit.unwrap();
+        assert!(
+            used.width() <= room.width() + 0.5 && used.height() <= room.height() + 0.5,
+            "at {size:?} (more {more}) drew {:?} in {:?}",
+            used.size(),
+            room.size()
+        );
+    }
 }

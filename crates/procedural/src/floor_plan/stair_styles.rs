@@ -8,17 +8,17 @@
 //! - **Residential**: hardwood treads with a nosing over painted riser
 //!   boards, between closed stringers (skirt boards) that run above the
 //!   treads' line, on cut stringers that show from below when it's open.
-//! - **Industrial**: steel channel stringers (a C10's web and flanges)
+//! - **Industrial**: galvanized steel channel stringers (a C10's web and flanges)
 //!   carrying welded bar grating treads with a checker plate nosing, no
 //!   risers; landings of checker plate on a channel frame.
 //! - **Concrete**: cast steps on a sloped waist slab, or solid to the
-//!   ground.
-//! - **Stone**: stone treads with a bullnose over stone riser faces, on a
+//!   ground, its sides and underside formed concrete.
+//! - **Stone**: granite treads with a bullnose over stone riser faces, on a
 //!   masonry core clad in the same stone (on a waist slab, or solid to the ground).
 //! - **Modern**: thick open treads on one steel spine down the middle,
 //!   each on a bracket.
 //! - **Deck**: two boards a tread on three cut (sawtooth) stringers, as
-//!   outdoor deck stairs.
+//!   outdoor deck stairs, in new pressure-treated lumber.
 //!
 //! The stair's Material, Color and MaterialVariant are its treads' (and
 //! landings' tops); its risers and its sides (stringers, skirts, spine,
@@ -97,19 +97,19 @@ impl StairStyle {
                 "A house's stairs: oak treads with a rounded-over nosing, white riser boards and white skirt boards up both sides."
             }
             StairStyle::Industrial => {
-                "Steel channel stringers and open bar grating treads with a checker plate nosing, as in factories and fire escapes."
+                "Galvanized steel channel stringers and open bar grating treads with a checker plate nosing, as in factories and fire escapes."
             }
             StairStyle::Concrete => {
-                "Cast concrete steps on a sloped slab, or solid down to the ground outdoors."
+                "Cast concrete steps on a sloped slab, or solid down to the ground outdoors, its sides showing the forms they were cast in."
             }
             StairStyle::Stone => {
-                "Thick stone treads with a bullnose over stone risers, on a masonry core."
+                "Thick granite treads with a bullnose over granite risers, on a masonry core clad in the same stone."
             }
             StairStyle::Modern => {
                 "Thick open treads with no risers, each on a bracket on one black steel spine down the middle."
             }
             StairStyle::Deck => {
-                "Outdoor wood stairs: two boards a step on three cut (sawtooth) stringers."
+                "Outdoor wood stairs of new pressure-treated lumber: two boards a step on three cut (sawtooth) stringers."
             }
         }
     }
@@ -189,12 +189,13 @@ impl StairStyle {
                 0.08,
             ),
             StairStyle::Residential => (Material::Wood, oak, white.clone(), white.clone(), 0.08),
-            // Galvanized grating on dark grey painted steel.
+            // Hot-dip galvanized all through: grating and channels the
+            // same light, dull grey as a real steel stair outside.
             StairStyle::Industrial => (
                 Material::Metal,
-                rgb(0.6, 0.61, 0.62),
+                rgb(0.68, 0.69, 0.7),
                 white.clone(),
-                rgb(0.24, 0.26, 0.28),
+                rgb(0.64, 0.65, 0.66),
                 0.03,
             ),
             StairStyle::Concrete => (
@@ -206,9 +207,9 @@ impl StairStyle {
             ),
             StairStyle::Stone => (
                 Material::Slate,
-                rgb(0.85, 0.8, 0.71),
-                rgb(0.85, 0.8, 0.71),
-                rgb(0.85, 0.8, 0.71),
+                rgb(0.74, 0.74, 0.73),
+                rgb(0.74, 0.74, 0.73),
+                rgb(0.74, 0.74, 0.73),
                 0.09,
             ),
             StairStyle::Modern => (
@@ -218,12 +219,12 @@ impl StairStyle {
                 rgb(0.07, 0.07, 0.08),
                 0.08,
             ),
-            // Pressure-treated wood weathering to a warm brown.
+            // New pressure-treated lumber, a light honey brown.
             StairStyle::Deck => (
                 Material::Wood,
-                rgb(0.56, 0.45, 0.33),
-                rgb(0.56, 0.45, 0.33),
-                rgb(0.56, 0.45, 0.33),
+                rgb(0.8, 0.66, 0.47),
+                rgb(0.8, 0.66, 0.47),
+                rgb(0.8, 0.66, 0.47),
                 0.08,
             ),
         };
@@ -246,21 +247,30 @@ impl StairStyle {
     pub fn files(self) -> [StyleFile; 3] {
         let painted = Some(("painted_satin_wood", true));
         let (treads, risers, sides) = match self {
-            StairStyle::Basic | StairStyle::Industrial | StairStyle::Concrete => (None, None, None),
+            StairStyle::Basic => (None, None, None),
+            // Galvanized all through, as steel stairs outdoors are.
+            StairStyle::Industrial => (
+                Some(("galvanized_steel", false)),
+                None,
+                Some(("galvanized_steel", false)),
+            ),
+            // Steps troweled, sides and underside cast against forms.
+            StairStyle::Concrete => (None, None, Some(("formed_concrete", false))),
             StairStyle::Residential => (Some(("stained_oak", false)), painted, painted),
             // Clad in the same stone down its sides and under it, so it
-            // doesn't read as concrete from below.
+            // doesn't read as concrete from below: a granite with no
+            // grain, so it looks the same whichever way a piece runs.
             StairStyle::Stone => (
-                Some(("travertine_slab", false)),
-                Some(("travertine_slab", false)),
-                Some(("travertine_slab", false)),
+                Some(("honed_granite", false)),
+                Some(("honed_granite", false)),
+                Some(("honed_granite", false)),
             ),
             StairStyle::Modern => (
                 Some(("stained_oak", false)),
                 None,
                 Some(("matte_black_metal", false)),
             ),
-            StairStyle::Deck => (Some(("deck_boards", false)), None, None),
+            StairStyle::Deck => (Some(("new_deck_boards", false)), None, None),
         };
         [
             StyleFile {
@@ -465,6 +475,8 @@ const ROD_APART: f32 = 0.29;
 const WAIST: f32 = 0.44;
 /// Units thick: stone treads and riser faces.
 const STONE: (f32, f32) = (0.15, 0.07);
+/// Units thick: a concrete step's troweled top, over its formed core.
+const CONCRETE_TOP: f32 = 0.04;
 /// Units: a Modern stair's tread thickness, and its spine (wide, deep).
 const SLAB_TREAD: f32 = 0.22;
 const SPINE: (f32, f32) = (0.29, 0.73);
@@ -635,8 +647,10 @@ fn masonry(out: &mut Vec<Block>, f: &FlightAt, build: &Build) {
     let looks = &build.looks;
     let stone = build.style == StairStyle::Stone;
     let half = f.width / 2.0;
-    let (cap, face) = if stone { STONE } else { (0.0, 0.0) };
-    let core_look = if stone { &looks.side } else { &looks.tread };
+    let (cap, face) = if stone { STONE } else { (CONCRETE_TOP, 0.0) };
+    // The core, risers and waist are cast against forms (the sides'
+    // look); only the steps' tops are troweled (the treads').
+    let core_look = &looks.side;
     let solid = build.solid();
     for k in 0..f.treads {
         let (front, top) = (f.going() * k as f32, f.top(k));
@@ -644,7 +658,7 @@ fn masonry(out: &mut Vec<Block>, f: &FlightAt, build: &Build) {
         let core_top = top - cap;
         if solid {
             out.extend(frame.block(
-                if stone { "Core" } else { "Step" },
+                "Core",
                 (front, front + f.going()),
                 (f.ground, core_top),
                 (-half, half),
@@ -654,7 +668,7 @@ fn masonry(out: &mut Vec<Block>, f: &FlightAt, build: &Build) {
             // The step over the waist: flat on top, upright at its front,
             // its underside the waist's top.
             out.extend(tooth(
-                if stone { "Core" } else { "Step" },
+                "Core",
                 f,
                 (front, front + f.going()),
                 (foot, core_top),
@@ -663,6 +677,13 @@ fn masonry(out: &mut Vec<Block>, f: &FlightAt, build: &Build) {
             ));
         }
         if !stone {
+            out.extend(frame.block(
+                "Step",
+                (front, front + f.going()),
+                (core_top, top),
+                (-half, half),
+                &looks.tread,
+            ));
             // A small cast lip at the front.
             if build.nosing > 0.0 {
                 out.extend(frame.block(

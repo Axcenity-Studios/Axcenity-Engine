@@ -676,3 +676,50 @@ fn an_extrudes_faces_show_their_pictures_upright_and_unmirrored() {
         }
     }
 }
+
+/// A rounded square `size` across, its corners `radius` round in 8 steps
+/// each, anticlockwise.
+fn rounded_square(size: f64, radius: f64) -> Vec<DVec2> {
+    let h = size / 2.0 - radius;
+    let mut points = Vec::new();
+    for (k, (x, y)) in [(h, h), (-h, h), (-h, -h), (h, -h)].into_iter().enumerate() {
+        for step in 0..=8 {
+            let a = (90.0 * k as f64 + 90.0 * f64::from(step) / 8.0).to_radians();
+            points.push(DVec2::new(x + radius * a.cos(), y + radius * a.sin()));
+        }
+    }
+    points
+}
+
+#[test]
+fn a_rounded_edge_round_a_narrow_frame_leaves_its_top_flat_and_unbroken() {
+    use crate::profile::Edge;
+    // A frame 1.5 wide round a rounded hole, its top edges rounded 0.4:
+    // the flat top between the roundings is narrow next to the corners'
+    // point spacing, which turned the plane's own triangles over.
+    let sides = arrange(vec![rounded_square(17.4, 1.4), rounded_square(14.4, 0.5)]);
+    let frame = Extrusion {
+        bottom: 0.0,
+        top: 4.0,
+        top_edge: Edge::Fillet(0.4),
+        ..up(4.0)
+    };
+    let body = extrude(&sides, &frame).unwrap();
+    assert!(closed(&body.indices, &body.positions));
+    let at = |i: u32| glam::Vec3::from(body.positions[i as usize]).as_dvec3();
+    let (mut area, mut covered) = (0.0, 0.0);
+    for t in body.indices.chunks_exact(3) {
+        let [a, b, c] = [t[0], t[1], t[2]].map(at);
+        if [a, b, c].iter().all(|p| (p.y - 4.0).abs() < 1e-5) {
+            let up = (b - a).cross(c - a).y / 2.0;
+            area += up;
+            covered += up.abs();
+        }
+    }
+    // Every triangle of the top faces up, and they cover it once: the
+    // outline moved 0.4 in, the hole 0.4 out.
+    assert!((covered - area).abs() < 1e-6, "{covered} against {area}");
+    let flat_top =
+        signed_area(&rounded_square(16.6, 1.0)) - signed_area(&rounded_square(15.2, 0.9));
+    assert!((area - flat_top).abs() < 0.05, "{area} against {flat_top}");
+}

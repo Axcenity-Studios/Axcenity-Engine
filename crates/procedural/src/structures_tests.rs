@@ -2160,3 +2160,116 @@ fn a_bridges_piers_keep_off_a_road_under_it() {
         "{left:?}"
     );
 }
+
+#[test]
+fn a_suspension_bridges_towers_keep_off_a_road_under_them() {
+    let mut world = World::new();
+    terrain(&mut world, valley);
+    let path = bridge(&mut world);
+    set(
+        &mut world,
+        path,
+        "Bridge",
+        item("TerrainPathBridge", "Suspension"),
+    );
+    // Where each tower stands along X (more than 10 from the other): its
+    // legs down in the valley, not the anchorages up at the ends.
+    let legs = |pieces: &[Piece]| -> Vec<DVec3> {
+        points(named(pieces, "BridgeTowers"))
+            .filter(|p| p.y < 20.0)
+            .collect()
+    };
+    let towers = |pieces: &[Piece]| -> Vec<f64> {
+        let mut xs: Vec<f64> = legs(pieces).iter().map(|p| p.x).collect();
+        xs.sort_by(f64::total_cmp);
+        let mut found: Vec<Vec<f64>> = Vec::new();
+        for x in xs {
+            match found.last_mut() {
+                Some(tower) if x - tower[tower.len() - 1] < 10.0 => tower.push(x),
+                _ => found.push(vec![x]),
+            }
+        }
+        found
+            .iter()
+            .map(|t| (t[0] + t[t.len() - 1]) / 2.0)
+            .collect()
+    };
+    let alone = towers(&structure(&world, path));
+    assert_eq!(alone.len(), 2, "{alone:?}");
+    // A lane along the valley's side under the first tower.
+    let under = alone[0];
+    let lower = road_along_z(&mut world, under as f32, valley(under as f32));
+    set(&mut world, lower, "Width", Value::Number(8.0));
+    set(&mut world, lower, "Curbs", Value::Bool(false));
+    let (line, _) = road_line_held(&world, path, SPACING).unwrap();
+    let line: Vec<DVec3> = line.into_iter().map(|p| p.as_dvec3()).collect();
+    let keep = structures::roads_below(&world, path, &line)[0].keep;
+    let pieces = structure(&world, path);
+    let clear = legs(&pieces)
+        .iter()
+        .map(|p| (p.x - under).abs())
+        .fold(f64::MAX, f64::min);
+    assert!(clear >= keep - 0.01, "{clear} from the road under it");
+    assert_eq!(towers(&pieces).len(), 2);
+    // Too wide to step round: a girder bridge instead, its piers off it.
+    set(&mut world, lower, "Width", Value::Number(40.0));
+    let pieces = structure(&world, path);
+    assert!(
+        !names_of(&pieces).contains(&"BridgeTowers"),
+        "{:?}",
+        names_of(&pieces)
+    );
+    named(&pieces, "BridgeGirders");
+}
+
+#[test]
+fn raised_earth_over_a_road_stops_short_of_it_and_a_span_carries_the_road_over() {
+    let mut world = World::new();
+    terrain(&mut world, |_| 0.0);
+    let path = road(
+        &mut world,
+        &[
+            (-150.0, 0.0, "Ground"),
+            (-90.0, 22.0, "Embankment"),
+            (90.0, 22.0, "Embankment"),
+            (150.0, 0.0, "Ground"),
+        ],
+    );
+    let lower = road_along_z(&mut world, 0.0, 0.0);
+    let shelf = f64::from(
+        PathSettings::of(world.get(lower).unwrap())
+            .unwrap()
+            .level_span(),
+    );
+    let (line, held) = road_line_held(&world, path, SPACING).unwrap();
+    let held_at = |x: f32| {
+        let i = (0..line.len())
+            .min_by(|&a, &b| (line[a].x - x).abs().total_cmp(&(line[b].x - x).abs()))
+            .unwrap();
+        held[i].elevation
+    };
+    use axcenity_core::spline::Elevation;
+    // Over the road and its shelf a bridge; well off it, raised earth.
+    for x in [-10.0, 0.0, 10.0] {
+        assert_eq!(held_at(x), Elevation::Bridge, "at {x}");
+    }
+    for x in [-70.0, 70.0] {
+        assert_eq!(held_at(x), Elevation::Embankment, "at {x}");
+    }
+    // One span over it, its ends (and abutments) past the lower road's
+    // shelf, the fill stopping there.
+    let line: Vec<DVec3> = line.into_iter().map(|p| p.as_dvec3()).collect();
+    let parts = structures::stretches(&line, &held, &ground_of(&world));
+    let spans: Vec<_> = parts.iter().filter(|s| s.part == Part::Span).collect();
+    assert_eq!(spans.len(), 1, "{parts:?}");
+    let (a, b) = (line[spans[0].from].x, line[spans[0].to].x);
+    assert!(a < -shelf && b > shelf, "{a} {b} past {shelf}");
+    let pieces = structure(&world, path);
+    for name in ["BridgeDeck", "BridgeAbutments"] {
+        named(&pieces, name);
+    }
+    // Without the road under it, all raised earth as drawn.
+    world.destroy(lower).unwrap();
+    let (_, held) = road_line_held(&world, path, SPACING).unwrap();
+    assert!(held.iter().all(|h| h.elevation != Elevation::Bridge));
+}

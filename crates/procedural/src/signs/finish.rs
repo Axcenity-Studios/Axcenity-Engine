@@ -125,6 +125,36 @@ pub(crate) fn galvanized() -> Arc<Image> {
     MADE.get_or_init(|| Arc::new(spangle(256, 8, None))).clone()
 }
 
+/// Galvanized spangle as bare zinc weathers to on farm gates and rural
+/// mailboxes, four inches a copy: the same crystals faded to a faint
+/// mottle (a third of their contrast round their mean shade).
+pub(crate) fn weathered_galvanized() -> Arc<Image> {
+    static MADE: OnceLock<Arc<Image>> = OnceLock::new();
+    MADE.get_or_init(|| {
+        let fresh = galvanized();
+        let rgba = fresh.rgba();
+        let pixels = rgba.len() / 4;
+        let mean = |c: usize| {
+            rgba.iter()
+                .skip(c)
+                .step_by(4)
+                .map(|&v| f32::from(v))
+                .sum::<f32>()
+                / pixels as f32
+        };
+        let means = [mean(0), mean(1), mean(2)];
+        let faded = rgba
+            .chunks(4)
+            .flat_map(|p| {
+                let fade = |c: usize| (means[c] + (f32::from(p[c]) - means[c]) / 3.0) as u8;
+                [fade(0), fade(1), fade(2), p[3]]
+            })
+            .collect();
+        Arc::new(Image::new(fresh.width, fresh.height, faded))
+    })
+    .clone()
+}
+
 /// An inch of a punched post's wall: galvanized, a hole 3/8 in across in
 /// its middle (7/16 in on a square tube).
 pub(crate) fn punched(square: bool) -> Arc<Image> {

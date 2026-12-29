@@ -2677,6 +2677,8 @@ mod movement_tests;
 mod physics_tests;
 
 #[cfg(test)]
+mod combat_tests;
+#[cfg(test)]
 mod decal_tests;
 #[cfg(test)]
 mod health_tests;
@@ -2696,6 +2698,8 @@ mod seat_tests;
 mod spawn_tests;
 #[cfg(test)]
 mod spline_tests;
+#[cfg(test)]
+mod train_tests;
 #[cfg(test)]
 mod template_tests;
 #[cfg(test)]

@@ -160,7 +160,7 @@ impl DepthStart {
                 view: scene_depth,
                 depth_ops: Some(wgpu::Operations {
                     // Every pixel is written.
-                    load: wgpu::LoadOp::Clear(1.0),
+                    load: wgpu::LoadOp::Clear(super::DEPTH_CLEAR),
                     store: wgpu::StoreOp::Store,
                 }),
                 stencil_ops: None,

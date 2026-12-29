@@ -86,6 +86,8 @@ pub const LAYOUTS: &[Layout] = &[
                     ("FoundationColor", tr_key("Foundation color")),
                 ],
             ),
+            // Vents and service details.
+            (tr_key("Vents"), &[("SoffitVents", tr_key("Soffit vents"))]),
             (tr_key("Play"), &[("Breakable", tr_key("Breaks when hit"))]),
             (PLACEMENT, &[POSITION, ORIENTATION]),
             (
@@ -290,6 +292,7 @@ pub const LAYOUTS: &[Layout] = &[
                 tr_key("Door"),
                 &[
                     ("Leaves", tr_key("Door leaves")),
+                    ("DoorStyle", tr_key("Door style")),
                     ("Hinge", tr_key("Hinge side")),
                     ("Operation", tr_key("Opens by")),
                     ("Flip", tr_key("Flip sides")),
@@ -302,6 +305,17 @@ pub const LAYOUTS: &[Layout] = &[
                     ("HandleModel", tr_key("Handle model")),
                     ("DeadboltModel", tr_key("Deadbolt model")),
                     ("KickplateModel", tr_key("Kickplate model")),
+                ],
+            ),
+            // What's by a door outside.
+            (
+                tr_key("By the door"),
+                &[
+                    ("PorchLight", tr_key("Porch light")),
+                    ("Doorbell", tr_key("Doorbell")),
+                    ("HouseNumber", tr_key("House number")),
+                    ("Mailbox", tr_key("Mailbox")),
+                    ("FixtureColor", tr_key("Fixture color")),
                 ],
             ),
             (
@@ -320,6 +334,17 @@ pub const LAYOUTS: &[Layout] = &[
                     ("Stool", tr_key("Inside sill and apron")),
                     ("Shutters", tr_key("Shutter model")),
                     ("ShutterColor", tr_key("Shutter color")),
+                ],
+            ),
+            (
+                tr_key("Awning or canopy"),
+                &[
+                    ("Canopy", tr_key("Style")),
+                    ("CanopyDepth", tr_key("Depth")),
+                    ("CanopySides", tr_key("Closed sides")),
+                    ("CanopyValance", tr_key("Valance")),
+                    ("CanopyColor", tr_key("Color")),
+                    ("CanopyStripeColor", tr_key("Stripe color")),
                 ],
             ),
             (
@@ -713,6 +738,14 @@ pub const LAYOUTS: &[Layout] = &[
             (tr_key("Roof covering"), &[("Covering", tr_key("Covering"))]),
             // Belly band.
             (tr_key("Gable trim"), &[("BellyBand", tr_key("Belly band"))]),
+            // Vents and service details.
+            (
+                tr_key("Vents"),
+                &[
+                    ("GableVent", tr_key("Gable vent")),
+                    ("VentPipes", tr_key("Vent pipes")),
+                ],
+            ),
             // Downspout heads and straps.
             (
                 tr_key("Downspout pieces"),
@@ -1026,6 +1059,29 @@ pub const LAYOUTS: &[Layout] = &[
             (PLACEMENT, &[POSITION, ORIENTATION]),
         ],
         advanced: &[("CanCollide", tr_key("Can collide"))],
+    },
+    // A train: the few settings for how it runs, where it was put, and
+    // the rest folded away.
+    Layout {
+        class: ClassName::Train,
+        sections: &[
+            (
+                tr_key("Train"),
+                &[
+                    ("Speed", tr_key("Speed (km/h)")),
+                    ("StopTime", tr_key("Stop time (seconds)")),
+                    ("Direction", tr_key("Direction")),
+                ],
+            ),
+            (PLACEMENT, &[POSITION]),
+        ],
+        advanced: &[
+            ("Railway", tr_key("Railway")),
+            ("Cars", tr_key("Cars")),
+            ("StartDelay", tr_key("Start delay (seconds)")),
+            ("CanCollide", tr_key("Can collide")),
+            ("Departed", tr_key("Set off at")),
+        ],
     },
     // A work zone device: which one, its lights, its stripes.
     Layout {

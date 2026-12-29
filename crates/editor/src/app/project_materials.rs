@@ -20,7 +20,7 @@ use axcenity_procedural::floor_plan::{RoofCovering, WallFinish};
 
 use super::EditorApp;
 use super::built_in_materials::{self, BuiltInMaterial};
-use super::{roads, roadside_materials, roof_coverings, wall_finishes};
+use super::{awning_canvas, roads, roadside_materials, roof_coverings, wall_finishes};
 use axcenity_locale::tr;
 
 /// What brings a material, for the Console's line.
@@ -29,6 +29,7 @@ enum Tool {
     Roads,
     Roofs,
     Walls,
+    Awnings,
 }
 
 impl Tool {
@@ -41,6 +42,7 @@ impl Tool {
             (Tool::Roofs, false) => tr("Added {count} roof coverings to this project."),
             (Tool::Walls, true) => tr("Added a wall finish to this project."),
             (Tool::Walls, false) => tr("Added {count} wall finishes to this project."),
+            (Tool::Awnings, _) => tr("Added the awning canvas to this project."),
         };
         axcenity_locale::fill(template, &[("count", &count.to_string())])
     }
@@ -49,6 +51,8 @@ impl Tool {
 /// How a built-in material is written.
 enum Source {
     BuiltIn(BuiltInMaterial),
+    /// A built-in material written with a file of its own.
+    BuiltInAs(BuiltInMaterial, Box<axcenity_assets::MaterialFile>),
     Photographed(Box<roads::Photographed>),
 }
 
@@ -56,6 +60,9 @@ enum Source {
 fn source(file: &str) -> Option<(Source, Tool)> {
     if let Some(material) = roadside_materials::built_in(file) {
         return Some((Source::BuiltIn(material), Tool::Roads));
+    }
+    if let Some((material, own)) = awning_canvas::built_in(file) {
+        return Some((Source::BuiltInAs(material, Box::new(own)), Tool::Awnings));
     }
     if let Some(photographed) = roads::built_in(file) {
         return Some((Source::Photographed(Box::new(photographed)), Tool::Roads));
@@ -80,6 +87,10 @@ fn write(folder: &Path, source: &Source) -> std::io::Result<Vec<String>> {
     match source {
         Source::BuiltIn(material) => {
             built_in_materials::install(folder, material)?;
+            Ok(material.paths().map(str::to_owned).to_vec())
+        }
+        Source::BuiltInAs(material, file) => {
+            built_in_materials::install_as(folder, material, file)?;
             Ok(material.paths().map(str::to_owned).to_vec())
         }
         Source::Photographed(photographed) => {
@@ -202,7 +213,7 @@ impl EditorApp {
                 )),
             }
         }
-        for tool in [Tool::Roads, Tool::Roofs, Tool::Walls] {
+        for tool in [Tool::Roads, Tool::Roofs, Tool::Walls, Tool::Awnings] {
             let count = added.iter().filter(|&&t| t == tool).count();
             if count > 0 {
                 self.output.info(tool.added(count));

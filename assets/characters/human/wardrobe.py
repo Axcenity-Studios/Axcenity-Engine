@@ -54,7 +54,22 @@ SOURCE_URL = "https://static.makehumancommunity.org/assets/assetpacks.html"
 LICENCE_ID = {"CC0": "CC0-1.0", "CC-BY": "CC-BY-4.0"}
 # Names that are someone else's character or brand: never taken, whatever
 # the file says of its licence.
-NOT_OURS = ("spider", "gwen", "ayanami", "batman", "superman", "mario", "zelda", "disney", "marvel")
+NOT_OURS = ("spider", "gwen", "ayanami", "batman", "superman", "mario", "zelda", "disney", "marvel", "doc_ock",
+            "doc ock")
+# Garments taken before the gate read every file of a piece (2026-12-26):
+# each one's mesh says AGPL3 in the old MakeClothes exporter's default
+# line ("Exported from MakeClothes (TM)"), where its clothes file and its
+# pack say CC0. Whether they stay is Paul's to decide; the change that
+# takes them out deletes this list. By folder name in their packs.
+MESH_HEADER_EXCEPTIONS = {
+    "v0rt3x_armsleeves_black_fishnet_large", "v0rt3x_armsleeves_black_fishnet_medium",
+    "v0rt3x_armsleeves_black_fishnet_small", "v0rt3x_armsleeves_white_fishnet_large",
+    "v0rt3x_armsleeves_white_fishnet_medium", "v0rt3x_armsleeves_white_fishnet_small",
+    "v0rt3x_stockings_black_fishnet_large", "v0rt3x_stockings_black_fishnet_medium",
+    "v0rt3x_stockings_black_fishnet_small", "v0rt3x_stockings_white_fishnet_large",
+    "v0rt3x_stockings_white_fishnet_medium", "v0rt3x_stockings_white_fishnet_small",
+    "cortu_cargo_pants", "cortu_jeans_shorts",
+}
 
 # How a garment is worn, by words in its name, its tags or its pack's
 # name: (words, slot, layer, also fills). First match wins.
@@ -62,6 +77,7 @@ KINDS = (
     (("shoe", "boot", "sneaker", "sandal", "heel", "slipper", "loafer"), "shoes", 1, ()),
     (("stocking", "pantyhose", "sock", "tights", "legwarmer", "leg_warmer"), "legwear", 0, ()),
     (("glove", "mitten", "armsleeve", "arm_sleeve"), "gloves", 1, ()),
+    (("glasses", "spectacles", "sunglasses", "eyewear"), "eyewear", None, ()),
     (("hat", "fedora", "cap", "helmet", "hood", "beanie", "crown", "headband"), "headwear", None, ()),
     # Underwear and swimwear are a top or a bottom of layer 0, worn over
     # the underwear cut from the body, which they hide where they cover
@@ -101,8 +117,15 @@ def kind_of(name, tags, entry):
     return by_category.get(category)
 
 
+def folder_name(name):
+    """A garment's folder from its clothes file's name: lower case, spaces
+    as dashes, and nothing but letters, digits, `_` and `-` (one name has
+    an apostrophe: "Sagerfrog's Glasses 01")."""
+    return re.sub(r"[^a-z0-9_ -]", "", name.lower()).replace(" ", "-")
+
+
 def object_name(name):
-    return "".join(part.capitalize() for part in re.split(r"[^A-Za-z0-9]+", name) if part)
+    return "".join(part.capitalize() for part in re.split(r"[^A-Za-z0-9]+", name.replace("'", "")) if part)
 
 
 # Names for people, where the asset's own name is a file name: by the
@@ -131,6 +154,14 @@ LABELS = {
     "shoes03": "Black shoes, black socks",
     "shoes04": "Black shoes",
     "shoes05": "Light grey shoes",
+    # Glasses (Glasses 01 pack, CC0 in every file). Clear lenses are cut
+    # out by the texture's alpha, so only the frames are drawn.
+    "roundglasses_leopard": "Round tinted glasses",
+    "sagerfrogs-glasses-01": "Angular red glasses",
+    "sagerfrogs-glasses-02": "Narrow red glasses",
+    "sagerfrogs-glasses-03": "Thin metal glasses",
+    "sagerfrogs-glasses-04": "Rimless glasses",
+    "tbm-glasses-frames-01": "Black square glasses",
     "shoes06": "Navy shoes",
     "fedora_cocked": "Fedora, tilted",
     "female_casualsuit01": "T-shirt and jeans",
@@ -166,6 +197,8 @@ AUTHORS = {"makehuman_system": "The MakeHuman team (Data Collection AB, Joel Pal
 def label_of(name):
     if name in LABELS:
         return LABELS[name]
+    if folder_name(name) in LABELS:
+        return LABELS[folder_name(name)]
     words = [w for w in re.split(r"[^A-Za-z0-9]+", name) if w]
     return " ".join(words).capitalize()
 
@@ -193,6 +226,14 @@ def vet(clothes, entry):
     listed = "CC-BY" if listed.startswith("CC-BY") else listed
     if header == "AGPL":
         return None, "its file header says AGPL3"
+    # Every file of the piece, not only its clothes file: its mesh and its
+    # material may say otherwise (`mh.Clothes.file_licences`).
+    if os.path.basename(clothes.folder) not in MESH_HEADER_EXCEPTIONS:
+        for file, said in clothes.file_licences().items():
+            if said == "AGPL":
+                return None, f"its file `{file}` says AGPL3"
+            if said != "unknown" and header != "unknown" and said != header:
+                return None, f"its file `{file}` says {said}, its clothes file {header}"
     if entry is None:
         return None, "it is in no pack's metadata"
     if listed not in LICENCE_ID:
@@ -276,7 +317,7 @@ def main():
         os.makedirs(args.out, exist_ok=True)
         for clothes, entry, (licence, author, url), (slot, layer, fills), piece, points, shapes, groups, hidden, mhmat in work:
             name = object_name(clothes.name)
-            folder = os.path.join(args.out, clothes.name.lower().replace(" ", "-"))
+            folder = os.path.join(args.out, folder_name(clothes.name))
             os.makedirs(folder, exist_ok=True)
             armature = body_build.build_armature(joints)
             try:
@@ -299,7 +340,7 @@ def main():
                                          whole)
             item = {
                 "format_version": 1,
-                "id": "makehuman/" + clothes.name.lower().replace("_", "-").replace(" ", "-"),
+                "id": "makehuman/" + folder_name(clothes.name).replace("_", "-"),
                 "label": label_of(clothes.name),
                 "kind": "garment" if layer is not None else "accessory",
                 "slot": slot,

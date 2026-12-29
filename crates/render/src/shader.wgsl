@@ -33,7 +33,8 @@ struct Maps {
     // _HAIR or _CLOTH); for toon, y: its bands (0: read its ramp, bound in
     // the specular map's place), z: softness, w: highlight size; for skin,
     // hair and cloth, see skin.wgsl, hair.wgsl and cloth.wgsl; for
-    // standard, y: a leaf's translucency.
+    // standard, y: a leaf's translucency, w its Season (2: thin cloth,
+    // `lit_thin_cloth` whether or not it hangs).
     shading: vec4<f32>,
     // x: toon's rim light. Cloth's sheen colour (cloth.wgsl). For
     // standard: x its clear coat, y its height map's depth, w the coat's
@@ -399,7 +400,8 @@ struct VertexOut {
 fn vs_main(vertex: VertexIn, instance: InstanceIn) -> VertexOut {
     var out = item_vertex(vertex, instance);
     if item_role(out.role) == ROLE_DECAL {
-        out.clip_position.z -= DECAL_DEPTH_BIAS * out.clip_position.w;
+        // Toward the camera: the greater depth, reversed.
+        out.clip_position.z += DECAL_DEPTH_BIAS * out.clip_position.w;
     }
     return out;
 }
@@ -1653,7 +1655,8 @@ fn lit_pixel(
     } else if maps.shading.x == SHADING_CLOTH {
         color = cloth_surface(in, facing, geometric, shaded, metalness, roughness, occlusion,
             dielectric, solid);
-    } else if maps.shading.y > 0.0 && in.hangs > 0.5 && maps.shading.z < 0.5 {
+    } else if maps.shading.y > 0.0 && (in.hangs > 0.5 || maps.shading.w > 1.5)
+        && maps.shading.z < 0.5 {
         color = lit_thin_cloth(in, shaded, geometric, metalness, roughness, occlusion, dielectric,
             solid, maps.shading.y);
     } else if maps.shading.y > 0.0 {
@@ -1763,6 +1766,9 @@ const CANOPY_DEPTH_SHADE: f32 = 0.5;
 // A crown's mass sits above the middle of the plant, by this share of half
 // its height: the trunk or stems are below.
 const CANOPY_LIFT: f32 = 0.3;
+// How many times taller than wide a crown is when it starts being taken as
+// a cone, and when it's all cone (`leaf_canopy`).
+const CANOPY_CONE_SLENDER: vec2<f32> = vec2<f32>(1.3, 1.8);
 // How rough a leaf is at least, on the outside of a crown and deep inside it.
 // Rough enough, a leaf seen edge-on doesn't mirror a white sky as grey.
 const LEAF_ROUGHNESS_OUTSIDE: f32 = 0.72;
@@ -1917,7 +1923,25 @@ fn leaf_canopy(world_position: vec3<f32>, middle: vec3<f32>, half_size: vec3<f32
     if reach < 0.001 {
         return Canopy(fallback, 0.0);
     }
-    return Canopy(along / reach, smoothstep(0.2, 0.95, reach));
+    var canopy = Canopy(along / reach, smoothstep(0.2, 0.95, reach));
+    // A tall, narrow crown (a spruce's, a poplar's) is a cone, its point at
+    // the item's top and its widest at the foot: taken as a ball, its top
+    // faced the sky (a pale band down its middle) and its lower boughs the
+    // ground (near black).
+    let wide = max(safe.x, safe.z);
+    let cone = smoothstep(CANOPY_CONE_SLENDER.x, CANOPY_CONE_SLENDER.y, safe.y / wide);
+    if cone > 0.0 {
+        let from_middle = world_position - middle;
+        let level = vec2<f32>(from_middle.x, from_middle.z);
+        let r = length(level);
+        let side = select(vec2<f32>(0.0), level / max(r, 1e-4), r > 1e-4);
+        let surface = normalize(vec3<f32>(side.x * 2.0 * safe.y, wide, side.y * 2.0 * safe.y));
+        let below_top = clamp((safe.y - from_middle.y) / (2.0 * safe.y), 0.0, 1.0);
+        let open = smoothstep(0.2, 0.95, r / max(wide * below_top, 0.001));
+        canopy = Canopy(normalize(mix(canopy.normal, surface, cone)),
+            mix(canopy.openness, open, cone));
+    }
+    return canopy;
 }
 
 // A leaf's own brightness and hue: every card faces its own way, so the way
@@ -2068,7 +2092,8 @@ fn lit_leaf(
             weather.base_color, THROUGH_LEAF_TINT, occlusion, open, through, frame.leaves);
 }
 
-// Thin cloth that hangs (a drape, washing on a line) with light coming
+// Thin cloth that hangs (a drape, washing on a line), or a material file's
+// thin cloth (an awning, a blind: `Material::thin_cloth`), with light coming
 // through it: lit by the way it faces and in its own colors, with none of
 // what makes a leaf a leaf (the crown's shape, the tones from leaf to leaf,
 // the green of the light that comes through). Before 2026-11-23 a drape
@@ -2419,7 +2444,8 @@ fn fs_motion(in: MotionOut) -> @location(0) vec4<f32> {
 // the sky pass (renderer/cloud_trace.rs).
 @group(2) @binding(0) var traced_clouds: texture_2d<f32>;
 
-// A full-screen triangle at the far plane, for drawing the sky.
+// A full-screen triangle at the far plane (depth 0: reversed,
+// renderer/types.rs `DEPTH_CLEAR`), for drawing the sky.
 struct SkyOut {
     @builtin(position) clip_position: vec4<f32>,
     @location(0) clip_xy: vec2<f32>,
@@ -2429,14 +2455,14 @@ struct SkyOut {
 fn vs_sky(@builtin(vertex_index) index: u32) -> SkyOut {
     let xy = vec2<f32>(f32((index << 1u) & 2u), f32(index & 2u)) * 2.0 - 1.0;
     var out: SkyOut;
-    out.clip_position = vec4<f32>(xy, 1.0, 1.0);
+    out.clip_position = vec4<f32>(xy, 0.0, 1.0);
     out.clip_xy = xy;
     return out;
 }
 
 @fragment
 fn fs_sky(in: SkyOut) -> @location(0) vec4<f32> {
-    let far = frame.inv_view_proj * vec4<f32>(in.clip_xy, 1.0, 1.0);
+    let far = frame.inv_view_proj * vec4<f32>(in.clip_xy, 0.0, 1.0);
     let dir = normalize(far.xyz / far.w - frame.camera_position.xyz);
     // How far the direction turns from one pixel to the next: about the
     // angle each pixel covers (taken here, where every pixel runs together).

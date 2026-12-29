@@ -4,7 +4,11 @@
 //! breaking the road; the shared tool rules 11 and 13). Up and Down go
 //! along the world axis nearest the way the camera looks, Left and Right
 //! across it, and Page Up and Page Down raise and lower them. The step is
-//! the toolbar's move step, or 1 unit with move snapping off.
+//! the toolbar's move step, or 1 unit with move snapping off. A road's
+//! points rise and fall as the next point does while drawing: by the
+//! Roads panel's Step (1 m; five with Shift), on whole steps over the
+//! ground under them, a point on the ground becoming `Automatic` so the
+//! road there turns into a bridge or a tunnel; a note says how high it is.
 //!
 //! Presses close together are one move, one undo step ("Move Point2"),
 //! with the road's old ground put back and its new ground laid when the
@@ -13,6 +17,7 @@
 
 use std::time::{Duration, Instant};
 
+use axcenity_core::spline::Elevation;
 use axcenity_core::{ClassName, InstanceId, Value, Vector3, World};
 use axcenity_render::glam::Vec3;
 
@@ -30,6 +35,26 @@ pub(super) struct PointNudge {
     laid: LaidGround,
     check: Option<ReshapeCheck>,
     last: Instant,
+}
+
+/// One point a key press moves: from `at` to `to`, its `Elevation` from
+/// `was` to `elevation`, and for a road's point, how far over (or under)
+/// the ground it ends.
+struct Raised {
+    id: InstanceId,
+    at: Vector3,
+    to: Vector3,
+    elevation: Elevation,
+    was: Elevation,
+    over: Option<f64>,
+}
+
+/// `elevation` as a SplinePoint's `Elevation` property.
+fn elevation_value(elevation: Elevation) -> Value {
+    Value::EnumItem(axcenity_core::EnumItem {
+        enum_name: "RoadElevation".to_owned(),
+        item: elevation.name().to_owned(),
+    })
 }
 
 /// Which way a key moves the points.
@@ -107,7 +132,14 @@ impl EditorApp {
 
     /// Moves the points the keys move one step `nudge`, as part of the
     /// move by keys under way or a new one.
+    #[cfg(test)]
     pub(super) fn nudge_points(&mut self, nudge: Nudge) {
+        self.nudge_points_by(nudge, false);
+    }
+
+    /// [`nudge_points`](Self::nudge_points), five road steps up or down
+    /// with `shift` (Page Up or Down held with Shift).
+    pub(super) fn nudge_points_by(&mut self, nudge: Nudge, shift: bool) {
         let points = nudged_points(
             &self.world,
             self.selected,
@@ -141,16 +173,51 @@ impl EditorApp {
             1.0
         };
         let by = nudge.way(self.viewport.fly_camera().forward()) * step;
-        let was: Vec<(InstanceId, Vector3)> = points
-            .iter()
-            .filter_map(|&id| {
-                let at = self.world.get(id)?.property("Position")?.as_vector3()?;
-                Some((id, at))
-            })
-            .collect();
-        for &(id, at) in &was {
-            let to = Vector3::new(at.x + by.x, at.y + by.y, at.z + by.z);
-            let _ = self.world.set_property(id, "Position", Value::Vector3(to));
+        // Up or down, a road's points go by its own Step, over the ground.
+        let road = matches!(nudge, Nudge::Up | Nudge::Down)
+            .then(|| self.roads_changed_by(first).first().copied())
+            .flatten();
+        let moves: Vec<Raised> = match road {
+            Some(path) => {
+                let presses = if shift {
+                    crate::viewport::road::RAISE_SHIFT_STEPS
+                } else {
+                    1.0
+                };
+                let steps = if nudge == Nudge::Up {
+                    presses
+                } else {
+                    -presses
+                };
+                self.raised_road_points(path, &points, steps)
+            }
+            None => points
+                .iter()
+                .filter_map(|&id| {
+                    let at = self.world.get(id)?.property("Position")?.as_vector3()?;
+                    let elevation = Elevation::of(&self.world, id);
+                    Some(Raised {
+                        id,
+                        at,
+                        to: Vector3::new(at.x + by.x, at.y + by.y, at.z + by.z),
+                        elevation,
+                        was: elevation,
+                        over: None,
+                    })
+                })
+                .collect(),
+        };
+        for raised in &moves {
+            let _ = self
+                .world
+                .set_property(raised.id, "Position", Value::Vector3(raised.to));
+            if raised.elevation != raised.was {
+                let _ = self.world.set_property(
+                    raised.id,
+                    "Elevation",
+                    elevation_value(raised.elevation),
+                );
+            }
         }
         let Some(run) = self.point_nudge.as_mut() else {
             return;
@@ -161,15 +228,97 @@ impl EditorApp {
             .as_ref()
             .and_then(|check| check.problem(&self.world))
         {
-            for &(id, at) in &was {
-                let _ = self.world.set_property(id, "Position", Value::Vector3(at));
+            for raised in &moves {
+                let _ = self
+                    .world
+                    .set_property(raised.id, "Position", Value::Vector3(raised.at));
+                if raised.elevation != raised.was {
+                    let _ = self.world.set_property(
+                        raised.id,
+                        "Elevation",
+                        elevation_value(raised.was),
+                    );
+                }
             }
             self.toasts.error(format!(
                 "{}: {}",
                 axcenity_locale::tr("Can't move the point there"),
                 problem.text()
             ));
+            return;
         }
+        // How high a road's point is now.
+        if let Some(over) = moves.first().and_then(|raised| raised.over) {
+            let what = match moves.as_slice() {
+                [one] => self
+                    .world
+                    .get(one.id)
+                    .map(|p| p.name().to_owned())
+                    .unwrap_or_default(),
+                many => axcenity_locale::tr_args(
+                    "{count} points",
+                    &[("count", &many.len().to_string())],
+                ),
+            };
+            self.toasts.success_replacing(format!(
+                "{what}: {}",
+                crate::viewport::road::raise_text(over)
+            ));
+        }
+    }
+
+    /// Where Page Up or Down (`steps` presses, down below 0) puts each of
+    /// `points` of the road `path`: on whole Steps of the Roads panel over
+    /// the ground under it (as the next point while drawing). A point on
+    /// the ground (`Ground`, whose height means nothing) starts from the
+    /// ground and becomes `Automatic`; any other keeps its `Elevation`.
+    fn raised_road_points(
+        &self,
+        path: InstanceId,
+        points: &[InstanceId],
+        steps: f64,
+    ) -> Vec<Raised> {
+        use axcenity_procedural::paths;
+        let Some(settings) = self.world.get(path).and_then(paths::PathSettings::of) else {
+            return Vec::new();
+        };
+        let Some(spline) = paths::spline_of(&self.world, path) else {
+            return Vec::new();
+        };
+        let under = paths::ground_under_points(&self.world, &settings, spline);
+        let step = self.road_draw.raise_step.max(0.01);
+        points
+            .iter()
+            .filter_map(|&id| {
+                let at = self.world.get(id)?.property("Position")?.as_vector3()?;
+                let was = Elevation::of(&self.world, id);
+                let ground = under
+                    .iter()
+                    .find(|(point, _)| *point == id)
+                    .and_then(|(_, g)| *g)
+                    .unwrap_or(at.y);
+                let raise = if was == Elevation::Ground {
+                    0.0
+                } else {
+                    f64::from(at.y - ground)
+                };
+                let most = super::road_panel::RAISE_MOST;
+                let over = (((raise / step).round() + steps) * step).clamp(-most, most);
+                let over = if over.abs() < step * 0.01 { 0.0 } else { over };
+                Some(Raised {
+                    id,
+                    at,
+                    to: Vector3::new(at.x, ground + over as f32, at.z),
+                    elevation: if was == Elevation::Ground {
+                        Elevation::Automatic
+                    } else {
+                        was
+                    },
+                    was,
+                    over: Some(over),
+                })
+            })
+            .collect()
     }
 
     /// Ends the move by keys under way, if any: the road's old ground goes

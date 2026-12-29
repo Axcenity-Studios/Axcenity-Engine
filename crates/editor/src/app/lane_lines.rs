@@ -8,9 +8,14 @@
 use axcenity_core::{ClassName, InstanceId, Value, World};
 use axcenity_procedural::lane_lines::{self, LineMark, LineName, LineShape, LineStyle, Look};
 
+use axcenity_locale::{tr, tr_args};
+use eframe::egui;
+
 use super::EditorApp;
 use crate::history::Field;
+use crate::layout::Pane;
 use crate::properties::Edit;
+use crate::theme::icons;
 use crate::viewport::lane_lines::{LaneAction, LaneView};
 
 /// Units between the points a line is picked and drawn by.
@@ -49,6 +54,8 @@ pub(super) struct LanePicker {
     /// The last change was the wear slider's, so the next one joins its
     /// undo step.
     wearing: bool,
+    /// The Lane Lines menu's More options are open.
+    pub(super) more: bool,
 }
 
 /// The road whose lines can be picked: the selected TerrainPath, or the
@@ -80,6 +87,7 @@ impl LanePicker {
         if road != self.road {
             *self = LanePicker {
                 road,
+                more: self.more,
                 ..LanePicker::default()
             };
         }
@@ -230,7 +238,82 @@ fn marks_of(world: &World, road: InstanceId) -> Vec<LineMark> {
     }
 }
 
+/// What a picked line is, in words, for the menu.
+fn line_words(name: LineName) -> String {
+    match name {
+        LineName::Center => tr("Center line").to_owned(),
+        LineName::Edge { left: true } => tr("Left edge line").to_owned(),
+        LineName::Edge { left: false } => tr("Right edge line").to_owned(),
+        LineName::Lane { left: true, number } => {
+            tr_args("Lane line {number} on the left", &[("number", &number)])
+        }
+        LineName::Lane {
+            left: false,
+            number,
+        } => tr_args("Lane line {number} on the right", &[("number", &number)]),
+    }
+}
+
+fn lane_lines_heading(ui: &mut egui::Ui) {
+    super::tool_panel::heading(ui, icons::ROAD_HORIZON, tr("Lane Lines"));
+}
+
 impl EditorApp {
+    /// The Lane Lines menu over the Scene view while stretches of the
+    /// selected road's lines are picked, unless it's docked as a tab
+    /// ([`Pane::LaneLines`]); the shared tool menu (`app/tool_panel.rs`).
+    pub(super) fn lane_lines_panel(&mut self, ctx: &egui::Context, viewport: egui::Rect) {
+        if !self.lane_lines.has_picks() || self.lane_lines.view().is_none() {
+            return;
+        }
+        let menu = super::tool_panel::ToolMenu {
+            pane: Pane::LaneLines,
+            width: 300.0,
+            start: super::tool_panel::Start::TopCenter,
+        };
+        let action = self.tool_menu(
+            ctx,
+            viewport,
+            menu,
+            |_, ui| lane_lines_heading(ui),
+            |app, ui| app.lane_line_rows(ui),
+        );
+        if let Some(action) = action.flatten() {
+            self.lane_line_action(action);
+            ctx.request_repaint();
+        }
+    }
+
+    /// The Lane Lines tab: the menu, docked.
+    pub(super) fn lane_lines_pane(&mut self, ui: &mut egui::Ui) {
+        if !self.lane_lines.has_picks() || self.lane_lines.view().is_none() {
+            Self::tool_menu_waiting(
+                ui,
+                tr("Select a road and click one of its painted lines to change it here."),
+            );
+            return;
+        }
+        lane_lines_heading(ui);
+        ui.separator();
+        if let Some(action) = self.lane_line_rows(ui) {
+            self.lane_line_action(action);
+        }
+    }
+
+    /// The menu's rows for the picked stretches: what's picked, then what
+    /// it can be (`viewport::lane_lines::rows`).
+    fn lane_line_rows(&mut self, ui: &mut egui::Ui) -> Option<LaneAction> {
+        let look = self.lane_lines.view()?.look?;
+        let picks = self.lane_lines.picks.len();
+        let what = match self.lane_lines.picks.first() {
+            Some(pick) if picks == 1 => line_words(pick.line),
+            _ => tr_args("{count} stretches picked", &[("count", &picks)]),
+        };
+        ui.weak(what);
+        let selected = crate::theme::overlay::SELECTED;
+        crate::viewport::lane_lines::rows(ui, look, &mut self.lane_lines.more, selected)
+    }
+
     /// Reads the selected road's lines for the viewport, when one is
     /// selected outside Play.
     pub(super) fn refresh_lane_lines(&mut self) {

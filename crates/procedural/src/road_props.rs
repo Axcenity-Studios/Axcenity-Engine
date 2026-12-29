@@ -28,10 +28,12 @@ mod cables;
 mod cushions;
 mod gantries;
 mod gantry_signs;
+mod glare_screens;
 mod guardrails;
 mod jersey;
 mod lights;
 mod mileposts;
+mod roadside_fences;
 mod water;
 pub use cushions::Cushions;
 pub use gantries::{Gantries, GantryLane, GantryMount, gantry_mounts};
@@ -40,6 +42,8 @@ pub use gantry_signs::{
 };
 pub use jersey::PRECAST_CONCRETE_MATERIAL;
 pub use mileposts::Mileposts;
+pub(crate) use roadside_fences::blocks as fence_blocks;
+pub use roadside_fences::{NOISE_WALL_MATERIAL, RoadsideFence};
 pub(crate) use mileposts::dress;
 pub use water::{ORANGE_PLASTIC_MATERIAL, PLASTIC_ORANGE, PLASTIC_WHITE, WHITE_PLASTIC_MATERIAL};
 pub(crate) mod steel;
@@ -206,6 +210,8 @@ pub struct PropSettings {
     pub cushions: Cushions,
     /// A concrete barrier down the middle.
     pub median: bool,
+    /// A glare screen of paddles along the median barrier's top.
+    pub glare_screen: bool,
     pub lights: Lights,
     pub light_sides: Sides,
     /// Units between one streetlight and the next on the same side.
@@ -256,6 +262,11 @@ pub struct PropSettings {
     /// at.
     pub mileposts: Mileposts,
     pub milepost_start: f64,
+    /// The fence or wall along its sides out at its right of way, on
+    /// which sides, and units out past its outermost piece.
+    pub fence: RoadsideFence,
+    pub fence_sides: Sides,
+    pub fence_offset: f64,
     /// Stretches along the road (as units along its line, seen from
     /// above) its retaining walls and its streetlights leave out: over
     /// bridges and through tunnels ([`structures::prop_gaps`]).
@@ -319,6 +330,7 @@ impl PropSettings {
                 _ => Ends::TurnedDown,
             },
             median: on("MedianBarrier"),
+            glare_screen: on("MedianGlareScreen"),
             lights: match item("StreetLights") {
                 "Arm" => Lights::Arm,
                 "Lantern" => Lights::Lantern,
@@ -414,6 +426,14 @@ impl PropSettings {
                 .filter(|n| n.is_finite())
                 .unwrap_or(0.0)
                 .clamp(0.0, mileposts::LAST_MILE),
+            fence: RoadsideFence::of(instance.property("RoadsideFence")),
+            fence_sides: sides("RoadsideFenceSides"),
+            fence_offset: instance
+                .property("RoadsideFenceOffset")
+                .and_then(Value::as_number)
+                .filter(|n| n.is_finite())
+                .unwrap_or(12.0)
+                .clamp(0.0, 200.0),
             wall_gaps: Vec::new(),
             light_gaps: Vec::new(),
         })
@@ -429,6 +449,7 @@ impl PropSettings {
             || self.gantries != Gantries::None
             || self.poles != Poles::None
             || self.mileposts != Mileposts::None
+            || self.fence != RoadsideFence::None
     }
 
     /// Whether utility poles stand on `side` (0 right, 1 left).
@@ -475,14 +496,16 @@ fn on_side(sides: Sides, side: usize) -> bool {
     }
 }
 
-/// Whether `instance` has retaining walls or turned-down guardrail ends,
-/// which read the ground, so it's made again when the ground changes.
+/// Whether `instance` has retaining walls, turned-down guardrail ends,
+/// mileposts or a roadside fence, which read the ground, so it's made
+/// again when the ground changes.
 pub(crate) fn reads_ground(instance: &Instance) -> bool {
     PropSettings::of(instance).is_some_and(|props| {
         let guardrail = matches!(props.barrier, Barrier::Guardrail | Barrier::ThrieBeam);
         props.walls
             || (guardrail && props.barrier_ends == Ends::TurnedDown)
             || props.mileposts != Mileposts::None
+            || props.fence != RoadsideFence::None
     })
 }
 
@@ -941,7 +964,14 @@ pub(crate) fn pieces(
         }
     }
     if props.median {
-        median(&open, length, cuts, props.cushions, &mut out)?;
+        median(
+            &open,
+            length,
+            cuts,
+            props.cushions,
+            props.glare_screen,
+            &mut out,
+        )?;
     }
     let lights = streetlights(path, props, line, ring, cuts);
     // Separate streetlights stand on their own (`road_lights`).
@@ -1156,6 +1186,7 @@ fn median(
     length: f64,
     cuts: &Cuts,
     cushions: Cushions,
+    glare_screen: bool,
     out: &mut Vec<Piece>,
 ) -> Result<(), String> {
     let gone: Vec<(f64, f64)> = cuts
@@ -1183,6 +1214,20 @@ fn median(
             },
             out,
         );
+        if glare_screen {
+            glare_screens::lay(
+                &glare_screens::Run {
+                    open,
+                    from,
+                    to,
+                    top: jersey::JERSEY.top(),
+                    foot: f64::from(SURFACE_RISE),
+                    segment: jersey::JERSEY.segment,
+                    joint: jersey::JERSEY.joint,
+                },
+                out,
+            );
+        }
         // Traffic meets a median's ends from both ways.
         if cushions != Cushions::None {
             for (end, toward) in [(from, -1.0), (to, 1.0)] {

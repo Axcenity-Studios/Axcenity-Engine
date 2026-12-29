@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "editor"
+title = "Rounded or bevelled edges round a shape with a hole no longer leave thin black slivers"
+details = "An Extrude with filleted or chamfered edges, a taper or a shell, round a shape with a hole (a frame, a ring, a plate with a rounded cutout), could show thin dark wedges across its top where the moved outline and hole made some of the flat shape's triangles face the wrong way. Such a cap is now filled again for its own outline, so it is flat and whole. Floor plan pieces built the same way, such as the dryer vent's frame, get the same fix."
+features = ["editor.sketches"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

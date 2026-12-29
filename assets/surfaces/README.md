@@ -16,6 +16,8 @@ Each set has three 1024 × 1024 JPEG maps:
 - `<name>_normal.jpg`: the OpenGL normal map (`nor_gl`).
 - `<name>_rough_ao.jpg`: roughness in red (from `arm`'s green, averaging 0.9 so the part's `Roughness` sets the shine) and ambient occlusion in green (`arm`'s red).
 
+Marble and Wood are also evened out in all three maps (`EVEN` in `bake.py`, with `scripts/tile_evening.py`): tiled, Marble's few dark vein clusters made a grid in a low sun and Wood's pale streaks came back in every copy. The broad light and dark (and tilt, and occlusion) wider than 32 texels keep a third of their strength, and the finer detail's contrast is drawn halfway to its average; the grain stays. WoodPlanks keeps its boards: each board's average shade is drawn to 0.3 of its distance from the average (`BOARDS`), so the same pale board doesn't stand out in every copy, and its joints and grain are unchanged.
+
 One copy covers a part's `TileSize` (8 units, about 2.2 m). Brick repeats its photo twice across a copy and Fabric eight times, so bricks and threads come out their real size.
 
 | Files | Poly Haven set | Authors |

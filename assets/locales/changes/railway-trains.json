@@ -1,0 +1,90 @@
+{
+  "de": {
+    "Cars": "Wagen",
+    "Set off at": "Abgefahren um",
+    "Speed (km/h)": "Geschwindigkeit (km/h)",
+    "Start delay (seconds)": "Startverzögerung (Sekunden)",
+    "Stop time (seconds)": "Haltezeit (Sekunden)",
+    "Train": "Zug"
+  },
+  "es": {
+    "Cars": "Coches",
+    "Set off at": "Salió a las",
+    "Speed (km/h)": "Velocidad (km/h)",
+    "Start delay (seconds)": "Retraso de salida (segundos)",
+    "Stop time (seconds)": "Tiempo de parada (segundos)",
+    "Train": "Tren"
+  },
+  "fr": {
+    "Cars": "Voitures",
+    "Set off at": "Parti à",
+    "Speed (km/h)": "Vitesse (km/h)",
+    "Start delay (seconds)": "Délai de départ (secondes)",
+    "Stop time (seconds)": "Durée d'arrêt (secondes)",
+    "Train": "Train"
+  },
+  "it": {
+    "Cars": "Carrozze",
+    "Set off at": "Partito alle",
+    "Speed (km/h)": "Velocità (km/h)",
+    "Start delay (seconds)": "Ritardo di partenza (secondi)",
+    "Stop time (seconds)": "Tempo di sosta (secondi)",
+    "Train": "Treno"
+  },
+  "ja": {
+    "Cars": "車両数",
+    "Set off at": "発車時刻",
+    "Speed (km/h)": "速度(km/h)",
+    "Start delay (seconds)": "発車までの待ち時間(秒)",
+    "Stop time (seconds)": "停車時間(秒)",
+    "Train": "列車"
+  },
+  "ko": {
+    "Cars": "차량 수",
+    "Set off at": "출발 시각",
+    "Speed (km/h)": "속도 (km/h)",
+    "Start delay (seconds)": "출발 지연 (초)",
+    "Stop time (seconds)": "정차 시간 (초)",
+    "Train": "열차"
+  },
+  "pl": {
+    "Cars": "Wagony",
+    "Set off at": "Odjechał o",
+    "Speed (km/h)": "Prędkość (km/h)",
+    "Start delay (seconds)": "Opóźnienie odjazdu (sekundy)",
+    "Stop time (seconds)": "Czas postoju (sekundy)",
+    "Train": "Pociąg"
+  },
+  "pt-BR": {
+    "Cars": "Vagões",
+    "Set off at": "Partiu às",
+    "Speed (km/h)": "Velocidade (km/h)",
+    "Start delay (seconds)": "Atraso na partida (segundos)",
+    "Stop time (seconds)": "Tempo de parada (segundos)",
+    "Train": "Trem"
+  },
+  "ru": {
+    "Cars": "Вагоны",
+    "Set off at": "Отправился в",
+    "Speed (km/h)": "Скорость (км/ч)",
+    "Start delay (seconds)": "Задержка отправления (секунды)",
+    "Stop time (seconds)": "Время стоянки (секунды)",
+    "Train": "Поезд"
+  },
+  "tr": {
+    "Cars": "Vagonlar",
+    "Set off at": "Kalkış zamanı",
+    "Speed (km/h)": "Hız (km/sa)",
+    "Start delay (seconds)": "Kalkış gecikmesi (saniye)",
+    "Stop time (seconds)": "Durma süresi (saniye)",
+    "Train": "Tren"
+  },
+  "zh-Hans": {
+    "Cars": "车厢数",
+    "Set off at": "发车时间",
+    "Speed (km/h)": "速度(km/h)",
+    "Start delay (seconds)": "发车延迟(秒)",
+    "Stop time (seconds)": "停站时间(秒)",
+    "Train": "列车"
+  }
+}

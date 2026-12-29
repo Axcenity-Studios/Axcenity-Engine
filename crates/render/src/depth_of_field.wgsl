@@ -78,7 +78,7 @@ fn vs_main(@builtin(vertex_index) index: u32) -> @builtin(position) vec4<f32> {
 // units, or very far where nothing solid was drawn (the sky).
 fn distance_at(pixel: vec2<i32>) -> f32 {
     let depth = textureLoad(depth_texture, pixel, 0);
-    if depth >= 1.0 {
+    if depth <= 0.0 {
         return 1e9;
     }
     let view = dof.inv_projection * vec4<f32>(0.0, 0.0, depth, 1.0);
