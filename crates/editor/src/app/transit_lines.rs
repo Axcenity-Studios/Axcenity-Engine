@@ -428,7 +428,7 @@ impl EditorApp {
                     station = Some(id);
                     new_station = Some(id);
                 }
-                Some(transit::StationClick::Blocked(_)) => return None,
+                Some(transit::StationClick::Blocked { .. }) => return None,
                 None => {}
             }
         }
@@ -738,14 +738,14 @@ impl EditorApp {
                         self.line_voices_section(ui, playing);
                     }
                     None => {
-                        ui.label(tr("Start the line in step 1 to set its name, colour and how often it runs."));
+                        ui.label(tr("Start the line in step 1 to set its name, color and how often it runs."));
                     }
                 });
             if fold.header_response.clicked() {
                 self.transit.more_options = !open;
             }
             if !open {
-                ui.label(egui::RichText::new(tr("Name and colour, Metro or Train, stop order, how often it runs, announcements.")).weak());
+                ui.label(egui::RichText::new(tr("Name and color, Metro or Train, stop order, how often it runs, announcements.")).weak());
             }
         });
     }
@@ -754,7 +754,7 @@ impl EditorApp {
         let Some(settings) = LineSettings::of(&self.world, line) else {
             return;
         };
-        crate::widgets::section_label(ui, tr("1  Name and colour"));
+        crate::widgets::section_label(ui, tr("1  Name and color"));
         ui.add_enabled_ui(!playing, |ui| {
             ui.horizontal(|ui| {
                 badge(ui, settings.color, &settings.badge, 40.0);
@@ -783,14 +783,14 @@ impl EditorApp {
                         }
                         let mut rgb = bytes(settings.color);
                         if crate::color_palette::edit_srgb(ui, &mut rgb)
-                            .tip(tr("Its colour on badges, signs, maps and its route."))
+                            .tip(tr("Its color on badges, signs, maps and its route."))
                             .changed()
                         {
                             self.set_line_property(
                                 line,
                                 "LineColor",
                                 Value::Color3(color3(rgb)),
-                                tr("Change line colour"),
+                                tr("Change line color"),
                             );
                         }
                     });

@@ -297,8 +297,12 @@ pub enum StationClick {
         along: f64,
         footprint: crate::rail::station::Footprint,
     },
-    /// No station fits there, and why.
-    Blocked(crate::rail::station::TooClose),
+    /// No station fits there, why, and where its platforms would have
+    /// gone (for a ghost of it).
+    Blocked {
+        why: crate::rail::station::TooClose,
+        outline: Vec<[DVec3; 4]>,
+    },
 }
 
 /// What a click at `p` (units) does: the station there, else a new one
@@ -322,7 +326,10 @@ pub fn station_click(world: &World, p: DVec3) -> Option<StationClick> {
             along,
             footprint,
         },
-        Err(why) => StationClick::Blocked(why),
+        Err(why) => StationClick::Blocked {
+            why,
+            outline: crate::rail::station::refused_outline(world, railway, along),
+        },
     })
 }
 
