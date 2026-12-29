@@ -6,6 +6,7 @@
 //! bone axes, as the hand shapes do; the hands take the Hands panel's
 //! shapes. A pose can go on only part of the body ([`Scope`]).
 
+use axcenity_anim::anatomy::{Anatomy, Joint};
 use axcenity_anim::{HumanBone, HumanoidMap, Side};
 use axcenity_assets::{BoneTransform, Rig};
 use axcenity_render::glam::{Mat4, Quat, Vec3};
@@ -44,10 +45,9 @@ pub struct BodyPose {
     pub hands: Option<(&'static str, &'static str)>,
 }
 
-const LEGS_DOWN: [(HumanBone, [f32; 3]); 2] = [
-    (HumanBone::RightUpperLeg, [0.0, -1.0, 0.0]),
-    (HumanBone::RightLowerLeg, [0.0, -1.0, 0.0]),
-];
+/// The thigh straight down; the shin keeps the knee's own slight bend at
+/// rest (aimed straight down too, the knee went 6 degrees past straight).
+const LEGS_DOWN: [(HumanBone, [f32; 3]); 1] = [(HumanBone::RightUpperLeg, [0.0, -1.0, 0.0])];
 
 /// The built-in body poses, in the library's order.
 pub const BODY_POSES: [BodyPose; 7] = [
@@ -66,7 +66,6 @@ pub const BODY_POSES: [BodyPose; 7] = [
             (HumanBone::RightUpperArm, [1.0, 0.0, 0.0]),
             (HumanBone::RightLowerArm, [1.0, 0.0, 0.0]),
             LEGS_DOWN[0],
-            LEGS_DOWN[1],
         ],
         hands: Some(("Flat", "Flat")),
     },
@@ -78,7 +77,6 @@ pub const BODY_POSES: [BodyPose; 7] = [
             (HumanBone::RightUpperArm, [0.71, -0.71, 0.0]),
             (HumanBone::RightLowerArm, [0.71, -0.71, 0.0]),
             LEGS_DOWN[0],
-            LEGS_DOWN[1],
         ],
         hands: Some(("Relaxed", "Relaxed")),
     },
@@ -90,7 +88,6 @@ pub const BODY_POSES: [BodyPose; 7] = [
             (HumanBone::RightUpperArm, [0.12, -0.99, 0.0]),
             (HumanBone::RightLowerArm, [0.06, -0.95, 0.3]),
             LEGS_DOWN[0],
-            LEGS_DOWN[1],
         ],
         hands: Some(("Relaxed", "Relaxed")),
     },
@@ -233,6 +230,24 @@ fn next_joint(role: HumanBone) -> Option<HumanBone> {
     })
 }
 
+/// The hinge a limb's upper bone carries: its elbow or knee.
+fn hinge_below(role: HumanBone) -> Option<Joint> {
+    use HumanBone::*;
+    Some(match role {
+        LeftUpperArm => Joint::Elbow(Side::Left),
+        RightUpperArm => Joint::Elbow(Side::Right),
+        LeftUpperLeg => Joint::Knee(Side::Left),
+        RightUpperLeg => Joint::Knee(Side::Right),
+        _ => return None,
+    })
+}
+
+/// Degrees of bend below which a pose's elbow or knee isn't turned onto its
+/// hinge (a straight limb has no plane to bend in), and from which it is
+/// wholly: as `assets/characters/human/hinges.py` does to the takes.
+const FLAT: f32 = 10.0;
+const BENT: f32 = 35.0;
+
 fn rotation(matrix: Mat4) -> Quat {
     let (_, rotation, _) = matrix.to_scale_rotation_translation();
     rotation.normalize()
@@ -283,11 +298,14 @@ impl BodyPose {
         let Some([right, up, forward]) = body_frame(&map, &rest, &rig.world(&work)) else {
             return Vec::new();
         };
-        let aims = self
+        let aims: Vec<(HumanBone, [f32; 3])> = self
             .aims
             .iter()
-            .flat_map(|&(role, [x, y, z])| [(role, [x, y, z]), (role.mirrored(), [-x, y, z])]);
-        for (role, [x, y, z]) in aims {
+            .flat_map(|&(role, [x, y, z])| [(role, [x, y, z]), (role.mirrored(), [-x, y, z])])
+            .collect();
+        let anatomy = Anatomy::of(rig);
+        let way = |[x, y, z]: [f32; 3]| (right * x + up * y + forward * z).normalize_or_zero();
+        for &(role, [x, y, z]) in &aims {
             let (Some(bone), Some(next)) =
                 (map.get(role), next_joint(role).and_then(|n| map.get(n)))
             else {
@@ -307,6 +325,36 @@ impl BodyPose {
             let local = &mut work[bone];
             local.rotation = (frame.inverse() * turn * frame * local.rotation).normalize();
             changed.push(bone);
+            // With the bone below aimed too, the limb turns about its own
+            // length so the elbow or knee folds on its hinge toward it:
+            // aimed the shortest way from rest, "Hands up"'s forearms bent
+            // 67 degrees sideways at the elbow, which no arm does.
+            let (Some(hinge), Some(anatomy)) = (hinge_below(role), anatomy.as_ref()) else {
+                continue;
+            };
+            let Some(&(_, below)) = aims.iter().find(|(r, _)| Some(*r) == next_joint(role)) else {
+                continue;
+            };
+            let Some(found) = anatomy.get(hinge) else {
+                continue;
+            };
+            let world = rig.world(&work);
+            let turned = rotation(world[bone]);
+            let along = wanted;
+            let fold = turned * found.neutral.cross(found.rest_dir);
+            let to = way(below);
+            let across = |v: Vec3| (v - along * v.dot(along)).normalize_or_zero();
+            let (fold, to) = (across(fold), across(to));
+            if fold == Vec3::ZERO || to == Vec3::ZERO {
+                continue;
+            }
+            let bent = wanted.angle_between(way(below)).to_degrees();
+            let share = ((bent - FLAT) / (BENT - FLAT)).clamp(0.0, 1.0);
+            let share = share * share * (3.0 - 2.0 * share);
+            let roll = along.dot(fold.cross(to)).atan2(fold.dot(to)) * share;
+            let spin = Quat::from_axis_angle(along, roll);
+            let local = &mut work[bone];
+            local.rotation = (frame.inverse() * spin * frame * local.rotation).normalize();
         }
         if let Some((right_hand, left_hand)) = self.hands {
             for hand in hands::hands(rig) {
@@ -408,6 +456,36 @@ mod tests {
             out[*bone] = *at;
         }
         out
+    }
+
+    /// Every built-in pose bends the elbows and knees within the joint
+    /// table, on their hinges ("Hands up" bent the forearms 67 degrees
+    /// sideways; the standing poses' knees went 6 degrees past straight).
+    #[test]
+    fn every_body_pose_bends_its_elbows_and_knees_within_their_limits() {
+        let rig = humanoid();
+        let anatomy = Anatomy::of(&rig).unwrap();
+        let rest = rig.rest_pose();
+        for pose in &BODY_POSES {
+            let posed = put(&rig, &rest, &pose.on(&rig, &rest));
+            let past: Vec<_> = anatomy
+                .violations(&rig, &posed)
+                .into_iter()
+                .filter(|(joint, degrees)| {
+                    matches!(joint, Joint::Elbow(_) | Joint::Knee(_)) && *degrees > 0.5
+                })
+                .collect();
+            assert_eq!(past, vec![], "{}", pose.name);
+            if let Ok(out) = std::env::var("ZZ_POSES") {
+                let data: Vec<u8> = rig
+                    .world(&posed)
+                    .iter()
+                    .flat_map(|m| m.to_cols_array())
+                    .flat_map(|v| v.to_le_bytes())
+                    .collect();
+                std::fs::write(format!("{out}/{}.bin", pose.name), data).unwrap();
+            }
+        }
     }
 
     #[test]

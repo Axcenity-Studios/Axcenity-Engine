@@ -924,8 +924,11 @@ fn the_roots_spread_under_the_ground() {
         let tree = generate(&recipe, 0);
         let trunk = &tree.skeleton.stems[0];
         assert!((trunk.points[0].y + recipe.trunk.sink).abs() < 0.01);
-        let at_ground = trunk.at(recipe.trunk.sink / trunk.length()).2;
-        assert!(trunk.radii[0] > at_ground * 1.3, "{}", recipe.name);
+        // (a clump has no trunk at the ground to spread from)
+        if recipe.growth.clump <= 0.0 {
+            let at_ground = trunk.at(recipe.trunk.sink / trunk.length()).2;
+            assert!(trunk.radii[0] > at_ground * 1.3, "{}", recipe.name);
+        }
         let base = &tree.full().base;
         let lowest = base
             .positions
@@ -1609,12 +1612,15 @@ fn a_grown_trees_limbs_thin_at_every_fork_and_never_kink() {
         let stems = &tree.skeleton.stems;
         // The trunk is as thick at the ground as the recipe says, before
         // its flare.
+        // (a clump's trunk is its foot, under the soil: what comes out of
+        // the ground is its stems)
         let trunk = &stems[0];
         let ground = trunk.points.iter().position(|p| p.y >= 0.0).unwrap();
         let flare = (1.0 + recipe.trunk.flare) * 1.15;
         assert!(
-            trunk.radii[ground] >= recipe.trunk.radius * 0.99
-                && trunk.radii[ground] <= recipe.trunk.radius * flare * 1.01,
+            recipe.growth.clump > 0.0
+                || (trunk.radii[ground] >= recipe.trunk.radius * 0.99
+                    && trunk.radii[ground] <= recipe.trunk.radius * flare * 1.01),
             "{}: {}",
             recipe.name,
             trunk.radii[ground]
@@ -2174,6 +2180,47 @@ fn a_shrubs_stems_fan_out_from_the_ground() {
             recipe.name
         );
     }
+}
+
+/// A clump's stems (`Growth::clump`, the Bush) come out of the soil
+/// across a ring about a fifth of its width, not all from one point;
+/// with no clump they all leave one foot (2026-12-28 review).
+#[test]
+fn a_clumps_stems_come_up_across_a_ring() {
+    // Where each stem off the foot comes out of the soil, and how far
+    // that is from the foot.
+    let feet = |recipe: &TreeRecipe| -> Vec<f32> {
+        let tree = generate(recipe, 0);
+        let stems = &tree.skeleton.stems;
+        let foot = stems[0].points[0];
+        stems
+            .iter()
+            .filter(|stem| stem.parent.is_some_and(|(parent, _)| parent == 0))
+            // (off the foot itself, not shoots off the stem the trunk's
+            // chain carries on into)
+            .filter(|stem| stem.points[0].y < 0.2)
+            .filter_map(|stem| stem.points.iter().find(|p| p.y >= 0.0))
+            .map(|p| Vec3::new(p.x - foot.x, 0.0, p.z - foot.z).length())
+            .collect()
+    };
+    let mut recipe = TreeRecipe::preset(Preset::Bush);
+    recipe.growth.clump = 0.3;
+    recipe.growth.stems = 24;
+    recipe.growth.fan = 0.35;
+    let ring = recipe.growth.clump * recipe.growth.crown_width * recipe.trunk.length;
+    let clump = feet(&recipe);
+    assert!(clump.len() >= 12, "{} stems", clump.len());
+    let spread = clump.iter().filter(|&&d| d > ring * 0.3).count();
+    assert!(
+        spread * 2 >= clump.len(),
+        "{spread} of {} out across the ring",
+        clump.len()
+    );
+    assert!(clump.iter().all(|&d| d < ring * 1.5), "{clump:?}");
+    let mut one = recipe.clone();
+    one.growth.clump = 0.0;
+    let point = feet(&one);
+    assert!(point.iter().all(|&d| d < ring * 0.3), "{point:?}");
 }
 
 #[test]

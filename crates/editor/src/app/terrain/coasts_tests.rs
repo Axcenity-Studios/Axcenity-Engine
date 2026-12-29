@@ -201,3 +201,107 @@ fn along_high_ground_it_shows_red_with_why() {
     assert!(ghost.label.contains("water's edge"), "{}", ghost.label);
     std::fs::remove_dir_all(folder).unwrap();
 }
+
+#[test]
+fn a_cliff_builds_its_face_from_blocks_in_the_same_step_and_again_replaces_them() {
+    let (mut app, terrain, folder) = app_with_shore("cliff-rocks", true);
+    app.terrain.coast.shore = axcenity_terrain::coast::Shore::Cliff;
+    app.terrain.coast.height = 16.0;
+    let before = app.world.terrain(terrain).unwrap().clone();
+    let rock_models = |app: &EditorApp| -> Vec<InstanceId> {
+        let workspace = app.world.workspace();
+        app.world
+            .get(workspace)
+            .unwrap()
+            .children()
+            .iter()
+            .copied()
+            .filter(|&id| app.world.get(id).unwrap().name() == super::coast_rocks::CLIFF_ROCKS)
+            .collect()
+    };
+    click_along(&mut app, terrain);
+    app.finish_coast(terrain);
+    assert_eq!(app.history.undo_label(), Some("Shape Cliff"));
+    let models = rock_models(&app);
+    assert_eq!(models.len(), 1);
+    let children = app.world.get(models[0]).unwrap().children().to_vec();
+    let of = |class: ClassName| -> Vec<InstanceId> {
+        children
+            .iter()
+            .copied()
+            .filter(|&id| app.world.get(id).unwrap().class() == class)
+            .collect()
+    };
+    let rocks = of(ClassName::MeshPart);
+    // Stains down the face, as decals of pictures in the project.
+    let streaks = of(ClassName::ProjectedDecal);
+    assert!(!streaks.is_empty());
+    assert_eq!(rocks.len() + streaks.len(), children.len());
+    // A model or two a stretch of it, each holding many blocks.
+    assert!(rocks.len() >= 2, "{} models", rocks.len());
+    assert!(
+        app.output
+            .lines()
+            .iter()
+            .any(|line| line.text.contains("rock blocks")),
+        "said how many blocks"
+    );
+    let project = app.project.as_ref().unwrap().folder.clone();
+    for &streak in &streaks {
+        let Some(Value::String(picture)) = app.world.get(streak).unwrap().property("Texture")
+        else {
+            panic!("a picture");
+        };
+        assert!(project.join(picture).is_file(), "{picture}");
+    }
+    for &rock in &rocks {
+        let part = app.world.get(rock).unwrap();
+        let Some(Value::String(mesh)) = part.property("MeshId") else {
+            panic!("a MeshId");
+        };
+        assert!(mesh.starts_with("assets/debris/Cliff"), "{mesh}");
+        assert!(project.join(mesh).is_file(), "{mesh}");
+        // On the cliff (its face runs out a little past the old
+        // waterline at x = 0), not out at sea.
+        let at = part
+            .property("Position")
+            .and_then(Value::as_vector3)
+            .unwrap();
+        let x = at.x
+            - Placement::of(app.world.get(terrain).unwrap())
+                .unwrap()
+                .position
+                .x;
+        // (A top block reaches back into the land behind its edge.)
+        assert!(x < 25.0 && x > -40.0, "{x}");
+    }
+    // Shaped again, the new rocks take the old ones' place.
+    click_along(&mut app, terrain);
+    app.finish_coast(terrain);
+    let models = rock_models(&app);
+    assert_eq!(models.len(), 1);
+    // (About as many: the soil laid over the first blocks shifts where
+    // the new ones' tops are found.)
+    let again = app.world.get(models[0]).unwrap().children().len();
+    assert!(
+        again.abs_diff(children.len()) * 5 <= children.len(),
+        "{again} and {}",
+        children.len()
+    );
+    // Each shaping undoes with its rocks.
+    app.undo();
+    assert_eq!(rock_models(&app).len(), 1);
+    app.undo();
+    assert!(rock_models(&app).is_empty());
+    assert_eq!(
+        app.world.terrain(terrain).unwrap().heights(),
+        before.heights()
+    );
+    // Off, a cliff stands none.
+    app.terrain.coast.rocks = false;
+    click_along(&mut app, terrain);
+    app.finish_coast(terrain);
+    assert_eq!(app.history.undo_label(), Some("Shape Cliff"));
+    assert!(rock_models(&app).is_empty());
+    std::fs::remove_dir_all(folder).unwrap();
+}
