@@ -353,6 +353,17 @@ impl EditorApp {
             self.insert_named(what, model, what.class().as_str(), Vec::new());
             return;
         }
+        // A Fighter inserted falls when knocked out (a script's doesn't, so
+        // a game handling its own knockouts plays as before).
+        if what == Insertable::Fighter {
+            self.insert_named(
+                what,
+                near,
+                what.class().as_str(),
+                vec![("FallWhenKnockedOut", Value::Bool(true))],
+            );
+            return;
+        }
         // So does an Inventory: the character's.
         if what == Insertable::Inventory {
             let model = tree::model_of(&self.world, near.or(self.selected));

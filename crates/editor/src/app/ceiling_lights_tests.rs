@@ -43,7 +43,7 @@ fn the_tool_hangs_the_kind_picked_where_clicked_and_a_kind_switch_is_one_undo_st
         (CeilingKind::Pendant, Vec2::new(8.0, 12.0))
     );
     let light = app.world.get(all[0].id).unwrap();
-    assert_eq!(light.name(), "Pendant Light");
+    assert_eq!(light.name(), "Ceiling Light", "one name whatever its kind");
     // It was built, and switched on it shines.
     assert!(!light.children().is_empty());
     let id = all[0].id;

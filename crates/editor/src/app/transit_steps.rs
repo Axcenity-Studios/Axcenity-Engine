@@ -212,36 +212,39 @@ pub(in crate::app) fn station_ghost(
                 ),
             )
         }
-        transit::StationClick::New { footprint, .. } => (
-            footprint
-                .outline
-                .iter()
-                .map(|quad| quad.map(|c| c.as_vec3()))
-                .collect(),
-            true,
-            tr_args("Click to add station {number} here", &[("number", &next)]),
-        ),
-        transit::StationClick::Blocked { why, outline } => {
-            let words = match why {
-                TooClose::NearEnd { .. } => tr_args(
-                    "Too near the end of the track: a station needs {metres} m of platform and 10 m of track past each end.",
-                    &[("metres", &(long * METRES).round())],
-                ),
-                TooClose::NearStation { name, metres } if metres < 1.0 => tr_args(
-                    "That would overlap {name}'s platforms: stations need 30 m between them.",
-                    &[("name", &name)],
-                ),
-                TooClose::NearStation { name, metres } => tr_args(
-                    "Too near {name} ({metres} m): stations need 30 m between their platforms.",
-                    &[("name", &name), ("metres", &metres.round())],
-                ),
-                TooClose::NoRailway => tr("No track here.").to_owned(),
+        transit::StationClick::New { footprint, at, .. } => {
+            // Too near the track's end, it goes as near as it fits: the
+            // ghost shows where.
+            let slid = Vec3::new(at.x as f32 - spot.x, 0.0, at.z as f32 - spot.z).length()
+                > (1.0 / METRES) as f32;
+            let words = if slid {
+                tr_args(
+                    "Click to add station {number}, as near here as it fits",
+                    &[("number", &next)],
+                )
+            } else {
+                tr_args("Click to add station {number} here", &[("number", &next)])
             };
+            (
+                footprint
+                    .outline
+                    .iter()
+                    .map(|quad| quad.map(|c| c.as_vec3()))
+                    .collect(),
+                true,
+                words,
+            )
+        }
+        transit::StationClick::Blocked { why, outline } => {
+            // A track too short for this line's trains but long enough
+            // for shorter ones: a click takes those, there and then.
+            let fits = matches!(why, TooClose::TooShort { cars, .. } if cars > 0);
+            let words = refusal_words(why, long);
             let outline = outline
                 .iter()
                 .map(|quad| quad.map(|c| c.as_vec3()))
                 .collect();
-            (outline, false, words)
+            (outline, fits, words)
         }
     };
     StationGhost {
@@ -249,6 +252,44 @@ pub(in crate::app) fn station_ghost(
         outline,
         fits,
         words,
+    }
+}
+
+/// Why no station of platforms `long` units long goes where it was
+/// clicked, and what to do, in words.
+pub(in crate::app) fn refusal_words(
+    why: axcenity_procedural::rail::station::TooClose,
+    long: f64,
+) -> String {
+    use axcenity_procedural::rail::station::TooClose;
+    match why {
+        TooClose::NearEnd { .. } => tr_args(
+            "Too near the end of the track: a station needs {metres} m of platform and 10 m of track past each end.",
+            &[("metres", &(long * METRES).round())],
+        ),
+        TooClose::NearStation { name, metres } if metres < 1.0 => tr_args(
+            "That would overlap {name}'s platforms: stations need 30 m between them.",
+            &[("name", &name)],
+        ),
+        TooClose::NearStation { name, metres } => tr_args(
+            "Too near {name} ({metres} m): stations need 30 m between their platforms.",
+            &[("name", &name), ("metres", &metres.round())],
+        ),
+        TooClose::NoRailway => tr("No track here.").to_owned(),
+        TooClose::TooShort { metres, cars } if cars > 0 => tr_args(
+            "This track is {metres} m long, too short for this line's trains. Click to use {cars}-car trains and add the station.",
+            &[("metres", &metres.round()), ("cars", &cars)],
+        ),
+        TooClose::TooShort { metres, .. } => tr_args(
+            "This track is {metres} m long: a station needs at least {need} m. Draw more track first.",
+            &[
+                ("metres", &metres.round()),
+                (
+                    "need",
+                    &(axcenity_procedural::rail::station::platform_for(1) * METRES + 20.0).round(),
+                ),
+            ],
+        ),
     }
 }
 
@@ -372,12 +413,20 @@ impl EditorApp {
             (spot * 2.0).round().as_ivec3().to_array(),
         );
         if self.transit.ghost_for == Some(key) && view.ghost.is_some() {
+            // The pointer moved a little, within the same half unit: the
+            // same ghost, where the pointer is (else it'd hide, and the
+            // marker would offer a station a click may refuse).
+            if let Some(ghost) = self.transit.view.as_mut().and_then(|v| v.ghost.as_mut()) {
+                ghost.spot = spot;
+            }
             return;
         }
         let next = view.stops.len() + 1;
         self.transit.ghost_for = Some(key);
         let long = self.line_platform();
-        let last = self.edited_line().and_then(|line| last_station(&self.world, line));
+        let last = self
+            .edited_line()
+            .and_then(|line| last_station(&self.world, line));
         let ghost = transit::station_click(&self.world, spot.as_dvec3(), long)
             .map(|click| station_ghost(spot, next, click, long, last));
         if let Some(view) = self.transit.view.as_mut() {

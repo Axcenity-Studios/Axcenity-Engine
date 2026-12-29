@@ -159,6 +159,8 @@ mod session;
 pub(crate) mod settings;
 mod shaping;
 mod status_bar;
+mod quick_house_menu;
+mod quick_houses;
 mod studios;
 mod style_pictures;
 mod update_scripts;
@@ -3672,6 +3674,8 @@ mod transit_land_tests;
 mod transit_ferry_tests;
 #[cfg(test)]
 mod airliner_tests;
+#[cfg(test)]
+mod quick_house_tests;
 #[cfg(test)]
 mod style_picture_tests;
 #[cfg(test)]

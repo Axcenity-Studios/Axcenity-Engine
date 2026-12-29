@@ -2903,6 +2903,8 @@ declare extern type PlayerSetup extends Instance with
 	CharacterFootPlacement: boolean
 	--- If true, each player's character spawns reacting to its surroundings: its controller's FootPlacement, LookAround and HandPlacement on and BodyLean at 1, and its face's Reactions at 1 (with a FaceControls added to the MeshPart its Animator is in, at Liveliness 0.7, if it has none). What a StarterCharacter prefab already turned on stays on. New projects start with it on; an older project keeps its characters as they were until it's turned on.
 	CharacterReactions: boolean
+	--- If true, every player can punch with left click (held for a heavy blow) and guard with F, and a knocked-out character falls. Off by default. Each player's character gets a Fighter (with FallWhenKnockedOut on) if it has none, and its controller's FootPlacement is turned on so its feet step as it moves in and out to punch; a Fighter a StarterCharacter prefab already has is left as it is.
+	CharacterFighting: boolean
 	[string]: any
 end
 
@@ -7817,6 +7819,8 @@ declare extern type Fighter extends Instance with
 	AutoTarget: boolean
 	--- How far it looks for an opponent to turn to, in units (12 is about 4 m).
 	TargetRange: number
+	--- If true, its character falls to the floor as a ragdoll when its Health runs out, as an Avatar's RagdollOnDeath makes it, with or without an Avatar. A character with no Avatar that a script has already put down (a ragdoll on, or its controller's Movement "Dead") is left alone. False for a Fighter made by Instance.new, so a game that handles its own knockouts plays as before; true for one made by Insert > Fighter or PlayerSetup's CharacterFighting.
+	FallWhenKnockedOut: boolean
 	--- Read-only: "Ready", "Attacking", "Blocking" or "Stunned" (reeling from a hit, a blocked blow or a parry, or knocked down).
 	State: string
 	--- Read-only: the name of the attack playing, such as "Jab", or empty.
