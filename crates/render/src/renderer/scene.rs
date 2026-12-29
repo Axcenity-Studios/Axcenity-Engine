@@ -630,6 +630,8 @@ impl ScenePipeline {
         // within their range.
         match self.graphics.dynamic_resolution {
             Some(dynamic) => {
+                // In order and in range, however the settings came.
+                let dynamic = dynamic.checked();
                 let steer = self
                     .steer
                     .get_or_insert_with(|| ResolutionSteer::new(&dynamic));
