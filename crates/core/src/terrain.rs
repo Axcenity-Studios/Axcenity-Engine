@@ -56,6 +56,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use crate::Vector3;
+use crate::kept_ground::KeptGround;
 
 /// A sample's painted water level when its cell holds none.
 pub const NO_WATER: f32 = -1.0;
@@ -509,6 +510,9 @@ pub struct TerrainData {
     /// The generator settings (JSON) of the last generated landscape, saved
     /// with the terrain so the result can be made again.
     pub generation: Option<String>,
+    /// The ground under its roads as it was before them
+    /// ([`crate::kept_ground`]). Shared until changed.
+    kept: Arc<KeptGround>,
 }
 
 /// A copy is a different terrain from then on, with a number of its own.
@@ -536,6 +540,7 @@ impl Clone for TerrainData {
             water_revisions: self.water_revisions,
             grass_revisions: self.grass_revisions,
             generation: self.generation.clone(),
+            kept: self.kept.clone(),
         }
     }
 }
@@ -569,7 +574,7 @@ impl TerrainData {
             &self.water,
             &self.grass,
             &self.mown,
-        )
+        ) + self.kept.memory_bytes()
     }
 
     /// A flat terrain at `height` (0 to 1) with nothing painted.
@@ -634,7 +639,19 @@ impl TerrainData {
             water_revisions: 0,
             grass_revisions: 0,
             generation: None,
+            kept: Arc::default(),
         })
+    }
+
+    /// The ground under its roads as it was before them
+    /// ([`crate::kept_ground`]).
+    pub fn kept_ground(&self) -> &KeptGround {
+        &self.kept
+    }
+
+    /// The ground kept under its roads, to change.
+    pub fn kept_ground_mut(&mut self) -> &mut KeptGround {
+        Arc::make_mut(&mut self.kept)
     }
 
     /// This terrain's number: no other terrain data has had it.

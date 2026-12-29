@@ -24,9 +24,17 @@
 //!   black where a cell holds none, otherwise its level, from just above
 //!   black at the bottom of the height range to white at the top. Written
 //!   only when there's some; an extra file (an older engine shows none).
+//! - `roads-ground.bin` and `roads-foliage.json`: the ground under its
+//!   roads as it was before them (`axcenity_core::kept_ground`), so a road
+//!   taken away puts it back: each sample a road changed, by index, with
+//!   its height, paint, mown grass and hole before and as laid, and the
+//!   painted plants and trees the roads took away (as `foliage.json`).
+//!   Extra files, written only when there's some; missing, a road taken
+//!   away smooths its banks instead.
 
 use std::io::Cursor;
 
+use axcenity_core::kept_ground::{GroundSample, KeptGround, KeptSample};
 use axcenity_core::{
     FoliageInstance, FoliagePlant, FoliageProp, FoliageSource, MAX_FOLIAGE_INSTANCES,
     MAX_GRASS_TYPES, MAX_TERRAIN_LAYERS, NO_WATER, PaintWeights, TerrainData, valid_terrain_size,
@@ -45,6 +53,13 @@ pub const WATER_FILE: &str = "water.png";
 pub const GRASS_FILES: [&str; 2] = ["grass-1-4.png", "grass-5-8.png"];
 /// How far the grass is mown (written only when some is).
 pub const MOWN_FILE: &str = "grass-mown.png";
+/// The ground under its roads as it was before them
+/// (`axcenity_core::kept_ground`): the samples, and the painted plants and
+/// trees the roads took away. Written only when there's some.
+pub const KEPT_GROUND_FILE: &str = "roads-ground.bin";
+pub const KEPT_FOLIAGE_FILE: &str = "roads-foliage.json";
+/// What a [`KEPT_GROUND_FILE`] starts with.
+const KEPT_MAGIC: &[u8; 4] = b"AXRG";
 
 #[derive(Debug, thiserror::Error)]
 pub enum FileError {
@@ -201,7 +216,83 @@ pub fn encode(data: &TerrainData) -> Vec<(&'static str, Vec<u8>)> {
             ),
         ));
     }
+    let kept = data.kept_ground();
+    if !kept.samples.is_empty() {
+        files.push((KEPT_GROUND_FILE, encode_kept(kept)));
+    }
+    if !kept.foliage.is_empty() {
+        files.push((KEPT_FOLIAGE_FILE, encode_foliage(&kept.foliage)));
+    }
     files
+}
+
+/// The kept samples, little-endian: [`KEPT_MAGIC`], a version (1), how
+/// many layers each paint has, how many samples, then each sample's index
+/// and its ground before and as laid (height, paint, mown, 1 for a hole).
+fn encode_kept(kept: &KeptGround) -> Vec<u8> {
+    let mut bytes =
+        Vec::with_capacity(10 + kept.samples.len() * (4 + 2 * (6 + MAX_TERRAIN_LAYERS)));
+    bytes.extend_from_slice(KEPT_MAGIC);
+    bytes.push(1);
+    bytes.push(MAX_TERRAIN_LAYERS as u8);
+    bytes.extend_from_slice(&(kept.samples.len() as u32).to_le_bytes());
+    for (index, sample) in &kept.samples {
+        bytes.extend_from_slice(&index.to_le_bytes());
+        for ground in [sample.before, sample.laid] {
+            bytes.extend_from_slice(&ground.height.to_le_bytes());
+            bytes.extend_from_slice(&ground.paint);
+            bytes.push(ground.mown);
+            bytes.push(u8::from(ground.hole));
+        }
+    }
+    bytes
+}
+
+/// The samples [`encode_kept`] wrote, for a terrain of `count` samples.
+fn decode_kept(bytes: &[u8], count: usize) -> Result<KeptGround, String> {
+    let short = || "it's cut short".to_owned();
+    let header = bytes.get(..10).ok_or_else(short)?;
+    if &header[..4] != KEPT_MAGIC {
+        return Err("it doesn't start as one".to_owned());
+    }
+    if header[4] != 1 {
+        return Err(format!(
+            "it's version {}, newer than this engine",
+            header[4]
+        ));
+    }
+    let layers = usize::from(header[5]);
+    let samples = u32::from_le_bytes(header[6..10].try_into().expect("4 bytes")) as usize;
+    let ground_size = 4 + layers + 2;
+    let record = 4 + 2 * ground_size;
+    let body = &bytes[10..];
+    if body.len() != samples.checked_mul(record).ok_or_else(short)? {
+        return Err(short());
+    }
+    let mut kept = KeptGround::default();
+    for chunk in body.chunks_exact(record) {
+        let index = u32::from_le_bytes(chunk[..4].try_into().expect("4 bytes"));
+        if index as usize >= count {
+            return Err(format!("sample {index} is off the terrain"));
+        }
+        let ground = |at: &[u8]| {
+            let mut paint = [0u8; MAX_TERRAIN_LAYERS];
+            for (slot, &weight) in paint.iter_mut().zip(&at[4..4 + layers]) {
+                *slot = weight;
+            }
+            keep_paint_in_range(&mut paint);
+            GroundSample {
+                height: f32::from_le_bytes(at[..4].try_into().expect("4 bytes")).clamp(0.0, 1.0),
+                paint,
+                mown: at[4 + layers],
+                hole: at[5 + layers] != 0,
+            }
+        };
+        let before = ground(&chunk[4..4 + ground_size]);
+        let laid = ground(&chunk[4 + ground_size..]);
+        kept.samples.insert(index, KeptSample { before, laid });
+    }
+    Ok(kept)
 }
 
 /// Painted water levels as a 16-bit greyscale PNG: 0 for none, otherwise
@@ -432,6 +523,31 @@ pub fn decode_reporting(
                 .collect(),
         );
     }
+    // The ground under its roads from before them: without it, a road
+    // taken away smooths its banks instead, so a damaged file is noted,
+    // not refused.
+    let mut kept = KeptGround::default();
+    if let Some(bytes) = read(KEPT_GROUND_FILE) {
+        match decode_kept(&bytes, count) {
+            Ok(samples) => kept = samples,
+            Err(error) => notes.push(format!(
+                "`{KEPT_GROUND_FILE}` couldn't be read ({error}), so roads taken away smooth \
+                 their banks instead of putting the ground back as it was"
+            )),
+        }
+    }
+    if let Some(bytes) = read(KEPT_FOLIAGE_FILE) {
+        match decode_foliage(&bytes, notes) {
+            Ok(foliage) => kept.foliage = foliage,
+            Err(error) => notes.push(format!(
+                "`{KEPT_FOLIAGE_FILE}` couldn't be read ({error}), so roads taken away don't \
+                 put back the plants they cleared"
+            )),
+        }
+    }
+    if !kept.is_empty() {
+        *data.kept_ground_mut() = kept;
+    }
     Ok(data)
 }
 
@@ -593,6 +709,55 @@ mod tests {
         // Saving the loaded one gives the same files.
         let again: HashMap<&str, Vec<u8>> = encode(&loaded).into_iter().collect();
         assert_eq!(again, files);
+    }
+
+    #[test]
+    fn the_ground_kept_from_before_roads_saves_only_when_there_is_some_and_loads_the_same() {
+        use axcenity_core::kept_ground::{GroundSample, KeptSample};
+        let mut data = sample_terrain();
+        let names = |data: &TerrainData| -> Vec<&str> {
+            encode(data).into_iter().map(|(name, _)| name).collect()
+        };
+        assert!(!names(&data).contains(&KEPT_GROUND_FILE));
+        assert!(!names(&data).contains(&KEPT_FOLIAGE_FILE));
+        let tree = data.foliage()[0].clone();
+        let kept = data.kept_ground_mut();
+        kept.samples.insert(
+            40,
+            KeptSample {
+                before: GroundSample {
+                    height: 0.25,
+                    paint: [0, 200, 0, 0, 0, 0, 0, 0],
+                    mown: 0,
+                    hole: false,
+                },
+                laid: GroundSample {
+                    height: 0.3,
+                    paint: [255, 0, 0, 0, 0, 0, 0, 0],
+                    mown: 90,
+                    hole: true,
+                },
+            },
+        );
+        kept.foliage.push(tree);
+        let files: HashMap<&str, Vec<u8>> = encode(&data).into_iter().collect();
+        let loaded = decode(|name| files.get(name).cloned()).unwrap();
+        assert_eq!(loaded.kept_ground(), data.kept_ground());
+        // Damaged, it's left out with a note, and the terrain still opens.
+        let mut notes = Vec::new();
+        let loaded = decode_reporting(
+            |name| match name {
+                KEPT_GROUND_FILE => Some(b"AXRG".to_vec()),
+                _ => files.get(name).cloned(),
+            },
+            &mut notes,
+        )
+        .unwrap();
+        assert!(loaded.kept_ground().samples.is_empty());
+        assert!(
+            notes.iter().any(|note| note.contains(KEPT_GROUND_FILE)),
+            "{notes:?}"
+        );
     }
 
     #[test]
