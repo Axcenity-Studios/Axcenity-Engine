@@ -43,6 +43,8 @@ pub(in crate::app) struct TransitLines {
     pub view: Option<LineView>,
     /// The world revision, line and Add stops `view` was made for.
     view_for: Option<(u64, InstanceId, bool)>,
+    /// Make voice lines (`transit_voices.rs`).
+    pub voices: super::transit_voices::VoiceLines,
 }
 
 fn enum_item(enum_name: &str, item: &str) -> Value {
@@ -472,6 +474,8 @@ impl EditorApp {
             self.line_stops_section(ui, line, playing);
             ui.add_space(10.0);
             self.line_service_section(ui, line, playing);
+            ui.add_space(10.0);
+            self.line_voices_section(ui, playing);
         });
     }
 

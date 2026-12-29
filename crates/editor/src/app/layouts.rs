@@ -5,6 +5,7 @@
 use super::*;
 use crate::dialog::{self, Button, Enter, Kind, Tone};
 use crate::layout::{Preset, SavedLayouts};
+use axcenity_locale::tr;
 
 /// The name being typed in Save Current Layout…, and why the last one was
 /// refused.
@@ -14,7 +15,58 @@ pub(super) struct LayoutName {
     pub problem: Option<&'static str>,
 }
 
+/// Storage key: "answered" once the simple layout's offer was taken or
+/// turned down.
+pub(super) const SIMPLE_LAYOUT_KEY: &str = "simple layout offer";
+
+/// The saved layout an editor's own layout is kept as when it takes the
+/// simple one, to switch back to in View › Layout.
+const PREVIOUS_LAYOUT: &str = axcenity_locale::tr_key("My previous layout");
+
 impl EditorApp {
+    /// Offers the simple starting layout (2026-12-29) once, in the
+    /// bottom-right corner, to an editor whose saved layout is another:
+    /// nobody's layout changes without asking.
+    pub(super) fn offer_simple_layout(&mut self) {
+        if self.simple_layout_answered
+            || self.layout.is_preset(Preset::Default)
+            || self.toasts.offer.is_some()
+        {
+            return;
+        }
+        self.toasts.offer = Some(crate::toast::Offer {
+            action: crate::toast::OfferAction::SimpleLayout,
+            text: tr(
+                "The editor has a simpler layout: the Scene View, the Explorer and \
+                 Properties.",
+            )
+            .to_owned(),
+            button: tr("Try the simpler layout").to_owned(),
+            decline: Some(tr("Keep mine").to_owned()),
+        });
+    }
+
+    /// Takes the simple layout (keeping the old one as a saved layout to
+    /// switch back to) or keeps this one; either way it isn't offered again.
+    pub(super) fn answer_simple_layout(&mut self, take: bool) {
+        self.toasts.offer = None;
+        self.simple_layout_answered = true;
+        if take {
+            if !self.layout.is_preset(Preset::Default) {
+                let _ = self.saved_layouts.save(tr(PREVIOUS_LAYOUT), &self.layout);
+            }
+            self.layout.use_preset(Preset::Default);
+            self.toasts.success(tr(
+                "Switched to the simpler layout. Your old one is in View › Layout › My previous \
+                 layout.",
+            ));
+        } else {
+            self.toasts.success(tr(
+                "Kept your layout. The simpler one is in View › Layout › Simple.",
+            ));
+        }
+    }
+
     /// The Layout submenu: Default and the presets, then the saved ones
     /// (each with ×), then Save Current Layout….
     pub(super) fn layout_menu(&mut self, ui: &mut egui::Ui) {
@@ -136,4 +188,55 @@ pub(super) fn load_saved_layouts(storage: &dyn eframe::Storage) -> SavedLayouts 
         .get_string(SAVED_LAYOUTS_KEY)
         .map(|text| SavedLayouts::from_text(&text))
         .unwrap_or_default()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::toast::{Clicks, OfferAction};
+
+    fn offered(app: &EditorApp) -> Option<OfferAction> {
+        app.toasts.offer.as_ref().map(|offer| offer.action)
+    }
+
+    /// An editor with a layout of its own is offered the simple one once;
+    /// taking it keeps the old one as a saved layout.
+    #[test]
+    fn the_simple_layout_is_offered_once_and_the_old_one_is_kept() {
+        let mut app = EditorApp::new(None);
+        app.layout = crate::layout::Layout::busy();
+        app.offer_simple_layout();
+        assert_eq!(offered(&app), Some(OfferAction::SimpleLayout));
+        app.follow_offer(Clicks {
+            accepted: true,
+            ..Default::default()
+        });
+        assert!(app.layout.is_preset(Preset::Default));
+        assert!(!app.layout.is_open(crate::layout::Pane::Console));
+        let previous = app.saved_layouts.get(PREVIOUS_LAYOUT).expect("kept");
+        assert!(crate::layout::Layout::from_text(previous).is_open(crate::layout::Pane::Console));
+        assert_eq!(offered(&app), None);
+        // Answered: never again, even with another layout.
+        app.layout = crate::layout::Layout::busy();
+        app.offer_simple_layout();
+        assert_eq!(offered(&app), None);
+    }
+
+    /// Keep mine keeps the layout, and an editor already on the simple
+    /// layout is never asked.
+    #[test]
+    fn keep_mine_keeps_the_layout() {
+        let mut app = EditorApp::new(None);
+        app.offer_simple_layout();
+        assert_eq!(offered(&app), None, "already simple");
+        app.layout = crate::layout::Layout::busy();
+        app.offer_simple_layout();
+        app.follow_offer(Clicks {
+            dismissed: true,
+            ..Default::default()
+        });
+        assert!(app.layout.is_open(crate::layout::Pane::Console));
+        assert!(app.simple_layout_answered);
+        assert_eq!(offered(&app), None);
+    }
 }

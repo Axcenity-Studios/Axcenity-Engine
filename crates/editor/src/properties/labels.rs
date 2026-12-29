@@ -1104,6 +1104,27 @@ pub const LAYOUTS: &[Layout] = &[
             ("Departed", tr_key("Set off at")),
         ],
     },
+    // A station: its name and platforms, where it was put, and the rest
+    // folded away.
+    Layout {
+        class: ClassName::Station,
+        sections: &[
+            (
+                tr_key("Station"),
+                &[
+                    ("StationName", tr_key("Station name")),
+                    ("Platforms", tr_key("Platforms")),
+                    ("PlatformLength", tr_key("Platform length")),
+                    ("PlatformCanopy", tr_key("Canopy")),
+                ],
+            ),
+            (PLACEMENT, &[POSITION]),
+        ],
+        advanced: &[
+            ("Railway", tr_key("Railway")),
+            ("CanCollide", tr_key("Can collide")),
+        ],
+    },
     // A work zone device: which one, its lights, its stripes.
     Layout {
         class: ClassName::WorkZoneDevice,

@@ -100,6 +100,16 @@ impl ScriptRuntime {
         lag.keep_players(world);
     }
 
+    /// Lag compensation for game systems (hand combat C5): where part `id`
+    /// was when `player`'s device last saw it (position, and orientation
+    /// in degrees), if they're compensated and it has moved since. `None`
+    /// means where it is now.
+    pub fn seen_pose(&self, player: InstanceId, id: InstanceId) -> Option<(Vector3, Vector3)> {
+        let lag = self.lag.0.borrow();
+        let time = lag.seen_by(player)?;
+        lag.pose_at(id, time)
+    }
+
     /// A player on another device leaves: `PlayerRemoving` fires on both
     /// sides, then the Player (and its character) go. The player on this
     /// device never leaves this way.
@@ -243,7 +253,14 @@ impl ScriptRuntime {
                 continue;
             }
             if message.kind.is_for_systems() {
-                if message.to == Side::Server && !self.client_only {
+                // A player's ask of the server's systems, or (hand combat
+                // C5) the server's systems telling this device's own
+                // systems something about its player (`system::tell_player`).
+                let here = match message.to {
+                    Side::Server => !self.client_only,
+                    Side::Client => self.client_only,
+                };
+                if here {
                     self.system_requested(&message);
                 }
                 continue;
@@ -377,6 +394,15 @@ impl ScriptRuntime {
     /// network step. ClientScripts can't reach the service.
     pub fn take_shield_requests(&mut self) -> Vec<crate::ShieldRequest> {
         self.server.take_shield_requests()
+    }
+
+    /// For game systems on the server: asks the host's Shield as a server
+    /// Script's `ShieldService` call does (hand combat's lunges and
+    /// knockbacks: `AllowMovement` for a joined player's character, which
+    /// combat moves faster than it walks). The host does it in its network
+    /// step, with the Scripts' calls.
+    pub fn ask_shield(&mut self, request: crate::ShieldRequest) {
+        self.server.ask_shield(request);
     }
 
     /// The `TravelService` calls Scripts made since the last call, in the

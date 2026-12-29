@@ -233,6 +233,16 @@ impl Viewport {
             )
         });
         if let Some(drag) = self.spline_drag.as_mut() {
+            if down && let Some((from, grab)) = drag.lift {
+                let point = drag.point;
+                let y = pointer
+                    .and_then(|pointer| super::road::height_on_upright(screen, from, pointer));
+                if let Some(y) = y {
+                    drag.at = Some(from);
+                    return (Some(SplineAction::Lift { point, y: y + grab }), true, false);
+                }
+                return (None, true, false);
+            }
             if down {
                 let moved = match (pointer, origin) {
                     (Some(pointer), Some(origin)) => pointer.distance(origin) > 3.0,
@@ -286,6 +296,20 @@ impl Viewport {
         let Some(pointer) = pointer else {
             return (None, false, false);
         };
+        // The selected road point's height handle, over its point.
+        if let Some(handle) = &self.lift_handle
+            && super::road::on_lift_knob(screen, handle.at, pointer)
+            && let Some(y) = super::road::height_on_upright(screen, handle.at, pointer)
+        {
+            let point = handle.point;
+            self.spline_drag = Some(SplineDrag {
+                point,
+                add: false,
+                at: None,
+                lift: Some((handle.at, handle.at.y - y)),
+            });
+            return (Some(SplineAction::Pick(point)), true, false);
+        }
         if let Some(editing) = editing
             && let Some(point) = crate::splines::hit_point(screen, world, editing, pointer)
         {
@@ -293,6 +317,7 @@ impl Viewport {
                 point,
                 add: alt,
                 at: None,
+                lift: None,
             });
             return (Some(SplineAction::Pick(point)), true, false);
         }

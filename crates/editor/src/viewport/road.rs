@@ -47,11 +47,13 @@ use super::road_draw::{self, DrawMode, NearbyRoad, RoadSnaps, Snapped};
 use super::typed_line::{self, TypedLine};
 use crate::screen::Screen;
 
-/// The road being drawn: its line and its strip's edges.
-const LINE_COLOR: Color32 = Color32::from_rgb(255, 196, 64);
-const EDGE_COLOR: Color32 = Color32::from_rgba_premultiplied(160, 120, 40, 160);
-/// The road being drawn where its next leg can't go.
-const BLOCKED_COLOR: Color32 = Color32::from_rgb(235, 70, 60);
+/// The road being drawn: its line and its strip's edges, in the blue of
+/// every ghost of what a tool would make (`ghost::FITS`), its 3D ghost
+/// under them (`app/road_ghost.rs`).
+const LINE_COLOR: Color32 = super::ghost::FITS;
+const EDGE_COLOR: Color32 = Color32::from_rgba_premultiplied(46, 107, 166, 166);
+/// The road being drawn where its next leg can't go (`ghost::BLOCKED`).
+const BLOCKED_COLOR: Color32 = super::ghost::BLOCKED;
 const BLOCKED_EDGE: Color32 = Color32::from_rgba_premultiplied(170, 40, 34, 170);
 /// Turns snap to this many degrees when the Rotate snap is off.
 const TURN_STEP: f32 = 15.0;
@@ -340,6 +342,9 @@ pub enum RoadAction {
     /// Page Up (more than 0) or Page Down pressed this many steps: raise
     /// or lower the next point.
     Raise(f64),
+    /// The next point's height dragged (press and drag up or down): raise
+    /// it to about this many units over what's under it.
+    RaiseTo(f64),
     /// Alt+click with nothing drawn: draw like the road here (shared
     /// rule 17).
     Pick(Vec3),
@@ -402,6 +407,19 @@ pub struct RoadToolInput {
     pub bend: Option<Vec3>,
     /// The mode the points so far were drawn in: changing it starts again.
     pub mode: DrawMode,
+    /// Pressed and dragged up or down: the next point's height is being
+    /// dragged, where it goes held still.
+    lifting: Option<Lifting>,
+}
+
+/// The next point's height being dragged while drawing: it goes at `foot`
+/// (what's under it), raised `from` when the button went down, with the
+/// mouse then pointing `base` high on the upright line through `foot`.
+#[derive(Clone, Copy, Debug)]
+struct Lifting {
+    foot: Vec3,
+    from: f32,
+    base: f32,
 }
 
 impl RoadToolInput {
@@ -503,6 +521,29 @@ impl RoadToolInput {
         points
     }
 
+    /// The road a click at the mouse would make of what's drawn so far, in
+    /// the world: the points placed and the leg (or curve stretch, on the
+    /// ground) to the mouse. Empty unless drawing legs or curves with the
+    /// mouse over somewhere and a point placed.
+    pub fn would_lay(&self, world: &World) -> Vec<Vec3> {
+        let Some(hover) = self.hover.filter(|_| {
+            matches!(self.mode, DrawMode::Line | DrawMode::Curve) && !self.points.is_empty()
+        }) else {
+            return Vec::new();
+        };
+        let mut line = self.points.clone();
+        match self.bend {
+            Some(bend) => line.extend(self.curve_to(world, bend, hover)),
+            None => {
+                // On the last point again: nothing more.
+                if line.last().is_some_and(|last| last.distance(hover) >= 0.5) {
+                    line.push(hover);
+                }
+            }
+        }
+        line
+    }
+
     /// Why the next stretch to `hover` can't be drawn, in this mode.
     fn why_not(&self, world: &World, hover: Vec3, drawing: &RoadDrawing) -> Option<Blocked> {
         let limits = drawing.limits;
@@ -561,6 +602,32 @@ impl RoadToolInput {
             _ => at + Vec3::Y * raise,
         });
         self.snapped = placed.and_then(|(_, kind)| kind);
+        // Press and drag up or down while drawing a line or curve with an
+        // Automatic height: the next point's height follows the mouse, the
+        // point held still where it was pressed; let go, it's placed.
+        let lifts = drawing.raise.is_some()
+            && matches!(self.mode, DrawMode::Line | DrawMode::Curve)
+            && !ui.input(|input| input.modifiers.alt);
+        if lifts
+            && self.lifting.is_none()
+            && response.drag_started_by(egui::PointerButton::Primary)
+            && let Some((foot, kind)) = placed
+            && !kind.is_some_and(Snapped::joins)
+            && let Some(base) = pointer.and_then(|pointer| height_on_upright(screen, foot, pointer))
+        {
+            self.lifting = Some(Lifting {
+                foot,
+                from: raise,
+                base,
+            });
+        }
+        if !lifts {
+            self.lifting = None;
+        }
+        if let Some(lift) = self.lifting {
+            self.hover = Some(lift.foot + Vec3::Y * raise);
+            self.snapped = None;
+        }
         self.blocked = self
             .hover
             .and_then(|hover| self.why_not(world, hover, &drawing));
@@ -593,6 +660,24 @@ impl RoadToolInput {
             if steps != 0.0 {
                 return Some(RoadAction::Raise(steps));
             }
+        }
+        // Let go after dragging the next point's height: it's placed there,
+        // as a click places it.
+        let mut lifted = None;
+        if let Some(lift) = self.lifting {
+            if ui.input(|input| input.pointer.primary_down()) {
+                let to = pointer
+                    .and_then(|pointer| height_on_upright(screen, lift.foot, pointer))
+                    .map(|y| lift.from + (y - lift.base));
+                if let Some(to) = to
+                    && (to - raise).abs() > 1e-3
+                {
+                    return Some(RoadAction::RaiseTo(f64::from(to)));
+                }
+                return None;
+            }
+            self.lifting = None;
+            lifted = self.hover;
         }
         let mut typed = None;
         let mut finish = false;
@@ -753,10 +838,8 @@ impl RoadToolInput {
                 finish = false;
             }
             DrawMode::Line | DrawMode::Curve => {
-                if response.clicked()
-                    && !alt
-                    && let Some(at) = self.hover
-                {
+                let clicked = (response.clicked() && !alt).then_some(self.hover).flatten();
+                if let Some(at) = lifted.or(clicked) {
                     // A click on the last point again (a double-click's
                     // second click) finishes instead of doubling it.
                     let again = self
@@ -946,12 +1029,23 @@ pub fn paint(
     if let Some(hover) = input.hover {
         paint_raise(painter, screen, hover, raise);
     }
+    // With an Automatic height, how high the next point goes, always at
+    // the cursor, with how to change it until a road is started.
+    if drawing.raise.is_some()
+        && let Some(at) = input.hover.and_then(|h| screen.point(h))
+    {
+        let mut text = raise_text(f64::from(raise));
+        if input.points.is_empty() {
+            text.push('\n');
+            text.push_str(axcenity_locale::tr(
+                "Page Up and Page Down, or press and drag up or down",
+            ));
+        }
+        paint_plate(painter, at, text);
+    }
     let (Some(hover), Some(&last)) = (input.hover, input.points.last()) else {
         if let Some(at) = input.hover.and_then(|h| screen.point(h)) {
             painter.circle_stroke(at, 6.0, Stroke::new(2.0, LINE_COLOR));
-            if raise != 0.0 {
-                paint_card(painter, at, raise_text(f64::from(raise)), false);
-            }
         }
         return;
     };
@@ -990,11 +1084,7 @@ pub fn paint(
     let Some(at) = screen.point(last.lerp(hover, 0.5)) else {
         return;
     };
-    let mut text = card_text(input, last, hover);
-    if raise != 0.0 {
-        text.push('\n');
-        text.push_str(&raise_text(f64::from(raise)));
-    }
+    let text = card_text(input, last, hover);
     paint_card(painter, at, text, input.blocked.is_some());
 }
 
@@ -1038,6 +1128,97 @@ fn paint_raise(painter: &egui::Painter, screen: &Screen, hover: Vec3, raise: f32
         ));
         painter.circle_stroke(foot, 3.0, Stroke::new(1.0, EDGE_COLOR));
     }
+}
+
+/// A small card beside and below `at` (the cursor): how high the next
+/// point goes.
+fn paint_plate(painter: &egui::Painter, at: egui::Pos2, text: String) {
+    let font = egui::FontId::proportional(crate::theme::type_scale::BODY);
+    let galley = painter.layout_no_wrap(text, font, Color32::WHITE);
+    let rect = egui::Rect::from_min_size(
+        at + egui::vec2(16.0, 14.0),
+        galley.size() + egui::vec2(10.0, 6.0),
+    );
+    painter.rect_filled(rect, 3.0, Color32::from_black_alpha(170));
+    painter.galley(rect.min + egui::vec2(5.0, 3.0), galley, Color32::WHITE);
+}
+
+/// How high (y) the upright line through `through` passes nearest the
+/// mouse's ray at `pointer`: where a height dragged with the mouse is.
+/// `None` looking straight down that line.
+pub fn height_on_upright(screen: &Screen, through: Vec3, pointer: egui::Pos2) -> Option<f32> {
+    let ray = screen.ray(pointer);
+    // The nearest points of the lines through + t·Y and origin + s·d (d
+    // one long, b = d·Y, w = through − origin): t = (b·(d·w) − w·Y) / (1 − b²).
+    let d = ray.direction.normalize_or_zero();
+    let w = through - ray.origin;
+    let b = d.y;
+    let denom = 1.0 - b * b;
+    if denom < 1e-4 {
+        return None;
+    }
+    let t = (b * d.dot(w) - w.y) / denom;
+    Some(through.y + t)
+}
+
+/// The up and down handle shown on a road's selected point, dragged to
+/// raise or lower it (shared with Page Up and Page Down): the point, where
+/// it is, and how high over the ground it stands.
+#[derive(Clone, Debug, PartialEq)]
+pub struct LiftHandle {
+    pub point: axcenity_core::InstanceId,
+    pub at: Vec3,
+    pub label: String,
+}
+
+/// Screen points from a road point up to its height handle's knob.
+const LIFT_REACH: f32 = 56.0;
+/// How near on screen (points) the mouse must be to the knob to take it.
+const LIFT_GRAB: f32 = 10.0;
+
+/// Where the handle on a point at `at` stands on screen: its foot and knob.
+fn lift_knob(screen: &Screen, at: Vec3) -> Option<(egui::Pos2, egui::Pos2)> {
+    let foot = screen.point(at)?;
+    let up = LIFT_REACH * screen.studs_per_point(at);
+    let knob = screen.point(at + Vec3::Y * up)?;
+    Some((foot, knob))
+}
+
+/// Whether `pointer` is on the knob of the height handle on a point at `at`.
+pub fn on_lift_knob(screen: &Screen, at: Vec3, pointer: egui::Pos2) -> bool {
+    lift_knob(screen, at).is_some_and(|(_, knob)| knob.distance(pointer) <= LIFT_GRAB)
+}
+
+/// The height handle: a stem from the point up to a round knob with an
+/// arrow up and one down, and how high the point is beside it.
+pub fn paint_lift_handle(painter: &egui::Painter, screen: &Screen, handle: &LiftHandle) {
+    let Some((foot, knob)) = lift_knob(screen, handle.at) else {
+        return;
+    };
+    painter.line_segment([foot, knob], Stroke::new(2.0, LINE_COLOR));
+    painter.circle_filled(knob, 8.0, LINE_COLOR);
+    painter.circle_stroke(knob, 8.0, Stroke::new(1.5, Color32::BLACK));
+    for way in [-1.0, 1.0] {
+        let tip = knob + egui::vec2(0.0, way * 5.0);
+        let base = knob + egui::vec2(0.0, way * 1.0);
+        painter.add(egui::Shape::convex_polygon(
+            vec![
+                tip,
+                base + egui::vec2(-3.5, 0.0),
+                base + egui::vec2(3.5, 0.0),
+            ],
+            Color32::WHITE,
+            Stroke::NONE,
+        ));
+    }
+    let font = egui::FontId::proportional(crate::theme::type_scale::BODY);
+    let galley = painter.layout_no_wrap(handle.label.clone(), font, Color32::WHITE);
+    let rect = egui::Rect::from_min_size(
+        knob + egui::vec2(14.0, -galley.size().y / 2.0 - 3.0),
+        galley.size() + egui::vec2(10.0, 6.0),
+    );
+    painter.rect_filled(rect, 3.0, Color32::from_black_alpha(170));
+    painter.galley(rect.min + egui::vec2(5.0, 3.0), galley, Color32::WHITE);
 }
 
 /// A road being reshaped by dragging one of its points (`app/road_reshape.rs`):
@@ -1580,5 +1761,36 @@ mod tests {
         assert!(!straight_on(back, Vec2::new(0.0, 25.0)));
         // A first leg has no leg before it to run on from.
         assert!(!straight_on(None, Vec2::new(25.0, 0.0)));
+    }
+
+    #[test]
+    fn a_height_dragged_reads_where_the_mouse_points_on_the_upright_line_through_the_point() {
+        use axcenity_render::Camera;
+        // Looking level along -Z from 10 up: the screen's middle row is
+        // 10 high wherever the upright line stands ahead.
+        let camera = Camera {
+            position: Vec3::new(0.0, 10.0, 50.0),
+            look_at: Vec3::new(0.0, 10.0, 0.0),
+            fov_y_degrees: 60.0,
+        };
+        let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(800.0, 600.0));
+        let screen = Screen::new(camera, rect);
+        let point = Vec3::new(0.0, 2.0, 0.0);
+        let middle = egui::pos2(400.0, 300.0);
+        let y = height_on_upright(&screen, point, middle).unwrap();
+        assert!((y - 10.0).abs() < 1e-3, "{y}");
+        // Higher on the screen is higher up the line, through its point
+        // where the point is drawn.
+        let at = screen.point(point + Vec3::Y * 6.0).unwrap();
+        let y = height_on_upright(&screen, point, at).unwrap();
+        assert!((y - 8.0).abs() < 1e-2, "{y}");
+        // Looking straight down the line, it can't be read.
+        let down = Camera {
+            position: Vec3::new(0.0, 50.0, 0.01),
+            look_at: Vec3::new(0.0, 0.0, 0.0),
+            fov_y_degrees: 60.0,
+        };
+        let screen = Screen::new(down, rect);
+        assert!(height_on_upright(&screen, Vec3::ZERO, middle).is_none());
     }
 }

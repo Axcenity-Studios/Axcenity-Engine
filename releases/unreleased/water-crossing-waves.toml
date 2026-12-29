@@ -1,6 +1,0 @@
-category = "improvement"
-subsystem = "renderer"
-title = "Open water breaks into crossing waves instead of a repeating pattern"
-details = "Water with wave variety above 0 now adds a spread of shorter waves from a broad fan of directions to its surface's shading, so open seas and lakes no longer show a few long straight crests lining up into a ruled, mirrored pattern. Floating objects ride the same waves as before."
-features = ["renderer.water"]
-prs = [925]

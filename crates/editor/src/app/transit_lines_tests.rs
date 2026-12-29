@@ -128,3 +128,41 @@ fn stops_trade_places_and_gaps_are_drawn_where_no_railway_joins() {
     app.undo();
     assert_eq!(stop_names(&app, line), ["Elm Park", "Harbor Point"]);
 }
+
+#[test]
+fn make_voice_lines_lists_each_announcement_without_one_and_needs_a_voice() {
+    let parent = std::env::temp_dir().join(format!(
+        "axcenity-editor-transit-voices-{}",
+        std::process::id()
+    ));
+    let _ = std::fs::remove_dir_all(&parent);
+    std::fs::create_dir_all(&parent).unwrap();
+    let folder = axcenity_project::create_project(&parent, "Voice Lines Test").unwrap();
+    let mut app = EditorApp::new(Some(&folder));
+    railway(&mut app, 0.0, 1000.0, "Elm Park");
+    railway(&mut app, 1000.0, 2000.0, "Harbor Point");
+    app.insert_transit_line(Mode::Metro);
+    app.line_tool_action(LineToolAction::AddStop(Vec3::new(500.0, 0.0, 20.0)));
+    app.line_tool_action(LineToolAction::AddStop(Vec3::new(1500.0, 0.0, -20.0)));
+
+    let unvoiced = app.unvoiced_announcements();
+    let words: Vec<&str> = unvoiced.iter().map(|(w, _)| w.as_str()).collect();
+    assert!(
+        words.contains(&"A Copper Line train to Harbor Point is arriving."),
+        "{words:?}"
+    );
+    assert!(words.contains(&"The next stop is Harbor Point, where this train ends."));
+    let (_, first) = &unvoiced[0];
+    assert!(first.starts_with(folder.join("assets/voice/transit")));
+
+    // One that's made drops out of the list.
+    std::fs::create_dir_all(first.parent().unwrap()).unwrap();
+    std::fs::write(first, b"RIFF").unwrap();
+    assert_eq!(app.unvoiced_announcements().len(), unvoiced.len() - 1);
+
+    // With no voice installed it says so and makes nothing.
+    app.make_voice_lines();
+    assert!(!app.transit.voices.busy());
+    assert!(app.transit.voices.problem.is_some());
+    let _ = std::fs::remove_dir_all(&parent);
+}
