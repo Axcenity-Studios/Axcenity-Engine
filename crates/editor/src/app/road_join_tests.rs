@@ -197,7 +197,6 @@ fn the_ghost_of_a_road_drawn_on_from_an_end_shows_the_road_it_carries_on() {
     app.viewport.road_tool.points = vec![line_of(&app, b)[1]];
     let hover = on_ground(&app, terrain, 12.0, 40.0);
     app.viewport.road_tool.hover = Some(hover);
-    app.road_ghost_pace = Default::default();
     app.update_road_ghost();
     let ghost = app.viewport.road_ghost.ghost().expect("a ghost");
     assert!(!ghost.pieces.is_empty());

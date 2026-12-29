@@ -78,3 +78,62 @@ fn moving_a_road_makes_again_only_the_roads_it_may_meet() {
     assert!(generators.update(&mut world, &assets).is_empty());
     assert_ne!(pieces(&world, far), far_was, "now it may meet it");
 }
+
+#[test]
+fn ground_changed_far_off_leaves_a_road_that_follows_the_ground_alone() {
+    use std::sync::Arc;
+
+    use axcenity_core::{SampleRect, TerrainData};
+
+    let mut world = World::new();
+    let workspace = world.workspace();
+    let land = world.create(ClassName::Terrain).unwrap();
+    world.set_parent(land, Some(workspace)).unwrap();
+    world
+        .set_property(
+            land,
+            "Size",
+            Value::Vector3(Vector3::new(1024.0, 100.0, 1024.0)),
+        )
+        .unwrap();
+    world.set_terrain(land, Arc::new(TerrainData::flat(257, 257, 0.1).unwrap()));
+    let (near, _) = road(&mut world, &[(-100.0, -300.0), (100.0, -300.0)]);
+    let (far, _) = road(&mut world, &[(-100.0, 300.0), (100.0, 300.0)]);
+    for path in [near, far] {
+        world
+            .set_property(path, "FollowGround", Value::Bool(true))
+            .unwrap();
+    }
+    let assets = Assets::new(std::env::temp_dir());
+    let mut generators = Generators::default();
+    assert!(generators.update(&mut world, &assets).is_empty());
+    let (near_was, far_was) = (pieces(&world, near), pieces(&world, far));
+    assert!(!near_was.is_empty() && !far_was.is_empty(), "both are laid");
+    // The ground under the far road rises (as laying a road there does).
+    let raise = |world: &mut World, rows: std::ops::Range<usize>| {
+        let data = world.terrain_mut(land).unwrap();
+        let heights = data.heights_mut_in(SampleRect::new(0, rows.start, 257, rows.end));
+        for z in rows {
+            for x in 0..257 {
+                heights[z * 257 + x] += 0.02;
+            }
+        }
+    };
+    // Sample rows 195 to 210 lie 268 to 328 units along Z: round z = 300.
+    raise(&mut world, 195..211);
+    assert!(generators.update(&mut world, &assets).is_empty());
+    assert_ne!(
+        pieces(&world, far),
+        far_was,
+        "the road on the raised ground is made again"
+    );
+    assert_eq!(
+        pieces(&world, near),
+        near_was,
+        "a road 600 units off is left alone"
+    );
+    // And the near one is made again once the ground under it changes.
+    raise(&mut world, 45..61);
+    assert!(generators.update(&mut world, &assets).is_empty());
+    assert_ne!(pieces(&world, near), near_was, "the ground under it rose");
+}

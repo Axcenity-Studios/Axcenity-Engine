@@ -573,7 +573,7 @@ pub struct Plan {
     pub ground: f32,
     /// The terrain under it, if any ([`Grade`]): `None` from
     /// [`Plan::of`], which `Generators::update` fills in.
-    pub grade: Option<std::rc::Rc<Grade>>,
+    pub grade: Option<std::sync::Arc<Grade>>,
     // Gutter layout:
     /// Gutters and downspouts placed by hand (PlanGutter, PlanDownspout),
     /// for roofs whose GutterLayout is ByHand.

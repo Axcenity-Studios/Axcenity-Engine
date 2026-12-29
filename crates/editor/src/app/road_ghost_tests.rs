@@ -30,9 +30,9 @@ fn laid_items(app: &EditorApp, path: InstanceId) -> usize {
         .count()
 }
 
-/// The ghost worked out now, however soon after the last.
+/// The ghost worked out now, in the frame (as in every test but the one
+/// that makes it on its own thread).
 fn update(app: &mut EditorApp) {
-    app.road_ghost_pace = Default::default();
     app.update_road_ghost();
 }
 
@@ -138,5 +138,57 @@ fn a_road_whose_point_is_dragged_is_drawn_as_its_ghost() {
     assert!(ghost.pieces.is_empty(), "the road's own pieces are tinted");
     app.end_road_drag(middle);
     update(&mut app);
+    assert!(app.viewport.road_ghost.ghost().is_none());
+}
+
+#[test]
+fn the_ghost_is_made_on_a_thread_of_its_own_and_the_last_stays_till_its_ready() {
+    // Paul, 2026-12-29: "the road tools are incredibly laggy". A road's
+    // ghost takes about a third of a second in a town: no frame waits for
+    // it.
+    let (mut app, _) = sloped_ground();
+    app.road_ghost_job.in_frame = false;
+    let until_ready = |app: &mut EditorApp| {
+        let began = std::time::Instant::now();
+        while app.update_road_ghost().is_some() {
+            assert!(began.elapsed().as_secs() < 300, "the ghost never came");
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+    };
+    drawing_to(&mut app, Vec3::new(0.0, ground(0.0), 0.0));
+    assert!(
+        app.update_road_ghost().is_some(),
+        "look again: it's being made"
+    );
+    assert!(app.viewport.road_ghost.ghost().is_none(), "not ready yet");
+    until_ready(&mut app);
+    let first = app
+        .viewport
+        .road_ghost
+        .ghost()
+        .expect("a ghost")
+        .pieces
+        .len();
+    assert!(first > 0);
+    let key = app.viewport.road_ghost.key();
+    // The mouse moves on: the ghost before stays while the next is made.
+    app.viewport.road_tool.hover = Some(Vec3::new(40.0, ground(40.0), 10.0));
+    assert!(app.update_road_ghost().is_some());
+    assert_eq!(app.viewport.road_ghost.key(), key);
+    assert_eq!(
+        app.viewport.road_ghost.ghost().map(|g| g.pieces.len()),
+        Some(first)
+    );
+    until_ready(&mut app);
+    assert_ne!(app.viewport.road_ghost.key(), key, "the next one came");
+    assert!(
+        app.viewport
+            .road_ghost
+            .ghost()
+            .is_some_and(|g| !g.pieces.is_empty())
+    );
+    // Put away, nothing is shown or made.
+    app.road_tool = None;
+    assert!(app.update_road_ghost().is_none());
     assert!(app.viewport.road_ghost.ghost().is_none());
 }

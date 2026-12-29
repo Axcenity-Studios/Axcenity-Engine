@@ -160,6 +160,7 @@ mod part_tops_tests;
 pub mod paint_frame;
 pub mod paths;
 pub mod ground_back;
+mod ground_near;
 #[cfg(test)]
 mod paths_tests;
 pub mod plan_faces;
@@ -289,6 +290,8 @@ pub struct Generators {
     ground_parts: Option<obstacles::Obstacles>,
     /// Sketches drawn on floor plan items, kept where they are on them.
     plan_sketches: plan_sketches::Follow,
+    /// The ground near each road, last it was read (`ground_near`).
+    ground_near: ground_near::GroundNear,
 }
 
 struct Made {
@@ -336,6 +339,7 @@ impl Generators {
             self.boards.forget(id);
             self.services.forget(id);
             self.buses.forget(id);
+            self.ground_near.forget(id);
         }
         // Terrain scatter rules first: what they place is foliage, which
         // scatters don't stand on, so the order only saves a frame.
@@ -431,7 +435,7 @@ impl Generators {
             // laid through a grid of six crossing roads made all six again).
             if class == ClassName::TerrainPath {
                 let signature = roads.get_or_insert_with(|| roads_signature(world, assets));
-                signature.hash_meeting(world, id, &mut hasher);
+                let meeting = signature.hash_meeting(world, id, &mut hasher);
                 let roads_follow_ground = signature.follows;
                 // Retaining walls read the ground too (`road_props`), and a
                 // painted path, for where there's no terrain to paint.
@@ -443,7 +447,29 @@ impl Generators {
                             || bare_paths::reads_ground(i)
                     })
                 {
-                    terrains.hash(&mut hasher);
+                    // Only the ground near it and the roads it may meet:
+                    // laying a road far off doesn't make it again.
+                    let path = world.get(id).and_then(PathSettings::of);
+                    let own = path.map(|path| {
+                        stretch_boxes(
+                            world,
+                            id,
+                            ground_back::reach(&path) + ground_near::GROUND_MARGIN,
+                        )
+                    });
+                    match (own, meeting) {
+                        (Some(mut boxes), Some(meeting)) if !boxes.is_empty() => {
+                            let grow = Vec2::splat(ground_near::GROUND_MARGIN);
+                            boxes.extend(
+                                meeting
+                                    .into_iter()
+                                    .map(|(min, max)| (min - grow, max + grow)),
+                            );
+                            self.ground_near
+                                .hash(world, id, &terrains, boxes, &mut hasher);
+                        }
+                        _ => terrains.hash(&mut hasher),
+                    }
                     // Only the blocks under or beside it: something moving
                     // elsewhere (a door, a lift) doesn't make it again.
                     let tops = blocks.get_or_insert_with(|| part_tops::Tops::of(world));
@@ -714,8 +740,15 @@ const ROADS_MEET_WITHIN: f32 = 30.0;
 
 impl RoadsSignature {
     /// Hashes the inputs of every road whose box comes within
-    /// [`ROADS_MEET_WITHIN`] of `id`'s (its own among them).
-    fn hash_meeting(&self, world: &World, id: InstanceId, hasher: &mut DefaultHasher) {
+    /// [`ROADS_MEET_WITHIN`] of `id`'s (its own among them), and gives
+    /// their stretches' boxes, or `None` when `id` has no points yet (then
+    /// every road's inputs are hashed).
+    fn hash_meeting(
+        &self,
+        world: &World,
+        id: InstanceId,
+        hasher: &mut DefaultHasher,
+    ) -> Option<Vec<(Vec2, Vec2)>> {
         let half = world
             .get(id)
             .and_then(PathSettings::of)
@@ -723,8 +756,9 @@ impl RoadsSignature {
         let own = stretch_boxes(world, id, half + ROADS_MEET_WITHIN);
         if own.is_empty() {
             self.all.hash(hasher);
-            return;
+            return None;
         }
+        let mut meeting = Vec::new();
         let overlap = |(a0, a1): &(Vec2, Vec2), (b0, b1): &(Vec2, Vec2)| {
             a0.x <= b1.x && a0.y <= b1.y && a1.x >= b0.x && a1.y >= b0.y
         };
@@ -733,8 +767,10 @@ impl RoadsSignature {
             // gets some.
             if boxes.is_empty() || boxes.iter().any(|b| own.iter().any(|o| overlap(o, b))) {
                 inputs.hash(hasher);
+                meeting.extend_from_slice(boxes);
             }
         }
+        Some(meeting)
     }
 }
 
@@ -891,8 +927,8 @@ fn is_plan_item(class: ClassName) -> bool {
 /// A FloorPlan's inputs (hashed), its graph and the ground under it.
 type PlanEntry = (
     u64,
-    std::rc::Rc<floor_plan::Layout>,
-    Option<std::rc::Rc<floor_plan::Grade>>,
+    std::sync::Arc<floor_plan::Layout>,
+    Option<std::sync::Arc<floor_plan::Grade>>,
 );
 
 fn plan_entry(
@@ -967,8 +1003,8 @@ fn plan_entry(
                 .unwrap_or_default();
             (
                 hasher.finish(),
-                std::rc::Rc::new(layout),
-                grade.map(std::rc::Rc::new),
+                std::sync::Arc::new(layout),
+                grade.map(std::sync::Arc::new),
             )
         })
         .clone()
@@ -1040,7 +1076,7 @@ fn make_plan_item(
                         ..light
                     })
                     .collect();
-                door = Some((std::rc::Rc::new(plan.clone()), shared.clone()));
+                door = Some((std::sync::Arc::new(plan.clone()), shared.clone()));
                 blocks
             }
             ClassName::PlanRoom => {
