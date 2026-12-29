@@ -1148,6 +1148,13 @@ pub fn city_bus() -> Vehicle {
     Vehicle {
         name: "City Bus",
         preset: "Truck",
+        // 0 to 50 km/h in about 8 s, 80 km/h at most, braking at about
+        // 5 m/s² (units per second, and per second squared).
+        drive: vec![
+            ("Torque", 16.0),
+            ("MaxSpeed", 63.0),
+            ("BrakeStrength", 14.0),
+        ],
         body,
         wheel: wheel::truck_wheel(TYRE_RADIUS, TYRE_WIDTH, 0.286),
         wheel_radius: TYRE_RADIUS,

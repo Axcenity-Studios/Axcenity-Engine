@@ -469,6 +469,9 @@ pub struct Vehicle {
     pub name: &'static str,
     /// A VehiclePreset's name.
     pub preset: &'static str,
+    /// The driver's seat's settings after its preset's (a bus pulls away
+    /// and stops gently, as a bus with standing passengers does).
+    pub drive: Vec<(&'static str, f64)>,
     pub body: Mesh,
     pub wheel: Mesh,
     /// The wheel's radius and width, metres.

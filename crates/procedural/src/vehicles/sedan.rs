@@ -176,6 +176,7 @@ pub fn sedan() -> Vehicle {
     Vehicle {
         name: "Sedan",
         preset: "Car",
+        drive: Vec::new(),
         body,
         wheel: wheel::wheel(TYRE_RADIUS, TYRE_WIDTH, 0.2413),
         wheel_radius: TYRE_RADIUS,

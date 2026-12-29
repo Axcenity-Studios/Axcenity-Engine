@@ -568,6 +568,10 @@ pub fn build(world: &mut World, vehicle: &Vehicle, folder: &str, at: Vector3) ->
         ];
         if spot.driver {
             properties.push(("VehiclePreset", Value::String(vehicle.preset.to_owned())));
+            // After the preset, which writes its own.
+            for &(name, value) in &vehicle.drive {
+                properties.push((name, Value::Number(value)));
+            }
             properties.push(("SteeringWheel", Value::Instance(Some(steering))));
         }
         let seat = make(world, class, &spot.name, model, properties);

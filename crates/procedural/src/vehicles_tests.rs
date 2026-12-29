@@ -407,6 +407,19 @@ fn the_bus_has_its_headsigns_welded_on_and_its_attributes_for_scripts() {
     assert_eq!(attribute("DoorsOpen"), Some(Value::String("None".into())));
     assert_eq!(attribute("Kneel"), Some(Value::Bool(false)));
     assert_eq!(attribute("PosedBy"), Some(Value::String(String::new())));
+    // Its own drive over the Truck preset's: a bus pulls away gently.
+    let seat = world.get(named("DriverSeat").unwrap()).unwrap();
+    assert_eq!(
+        seat.property("VehiclePreset"),
+        Some(&Value::String("Truck".into()))
+    );
+    for (name, value) in [
+        ("Torque", 16.0),
+        ("MaxSpeed", 63.0),
+        ("BrakeStrength", 14.0),
+    ] {
+        assert_eq!(seat.property(name), Some(&Value::Number(value)), "{name}");
+    }
 }
 
 #[test]

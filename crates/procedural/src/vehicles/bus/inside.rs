@@ -672,7 +672,13 @@ fn ceiling(mesh: &mut Mesh, solids: &mut Vec<Solid>) {
         }
         // Framed notices along the side panel, one to a window bay.
         for (k, &(z, title)) in NOTICES.iter().enumerate() {
-            notice(mesh, side, z, title, (k + (side > 0.0) as usize).is_multiple_of(2));
+            notice(
+                mesh,
+                side,
+                z,
+                title,
+                (k + (side > 0.0) as usize).is_multiple_of(2),
+            );
         }
     }
 }
