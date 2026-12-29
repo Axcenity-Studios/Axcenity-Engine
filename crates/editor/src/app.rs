@@ -213,6 +213,7 @@ mod plan_print;
 mod plan_sheet;
 mod porch_options;
 mod wall_fixtures;
+mod building_lamps;
 mod ceiling_lights;
 mod bay_windows;
 mod intersections;
@@ -3764,6 +3765,8 @@ mod vehicle_tests;
 mod version_history_tests;
 #[cfg(test)]
 mod wall_fixtures_tests;
+#[cfg(test)]
+mod building_lamps_tests;
 #[cfg(test)]
 mod ceiling_lights_tests;
 #[cfg(test)]

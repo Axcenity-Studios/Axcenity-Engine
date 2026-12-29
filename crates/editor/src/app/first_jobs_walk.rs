@@ -581,12 +581,12 @@ fn second_day_walk() {
             .map(|i| format!("{} {}", i.class().as_str(), i.name()));
         // The finish tiles lead a selected wall's Properties; before
         // that they were only the floor plan's last step, in the pill.
-        if !walk.has_text(tr("Stucco")) {
-            walk.click_text(tr("Finishes"), below_ribbon());
+        if !walk.has_text("Stucco") {
+            walk.click_text("Finishes", below_ribbon());
         }
         walk.idle(4);
         walk.shoot("finish tiles");
-        walk.click_text(tr("Stucco"), below_ribbon());
+        walk.click_text("Stucco", below_ribbon());
         walk.idle(6);
         walk.shoot("changed");
         let finish = walk
@@ -687,7 +687,7 @@ fn second_day_walk() {
         walk.click_text(tr("Character Studio"), top());
         walk.idle(10);
         walk.shoot("studio");
-        walk.click_text(tr("Clothing"), None);
+        walk.click_text("Clothing", None);
         walk.idle(6);
         walk.shoot("clothing page");
         // The first garment tile the page names.
@@ -704,25 +704,63 @@ fn second_day_walk() {
         walk.shoot("back in the scene");
         walk.finish(serde_json::json!({"garment": garment}));
     }
-    if wanted("11-lamp") {
+    // A lamp in a room, the way a new person starts: World > Lights, where
+    // the ceiling lamp sits beside Point Light; then the same from Point
+    // Light, which lands on the roof and offers the ceiling lamp.
+    for (job, from_point_light) in [("11-lamp", false), ("11b-lamp-via-point-light", true)] {
+        if !wanted(job) {
+            continue;
+        }
         let mut app = EditorApp::new(Some(&copy_of_example("floor-plans", "walk-lamp")));
         app.graphics = low();
         // Over the house, looking down into its rooms (not a click).
         app.viewport
             .look_at(Vec3::new(0.0, 60.0, 5.0), Vec3::new(0.0, 0.0, 0.0));
-        let mut walk = Walk::new(&mut app, &dir, "11-lamp");
+        let mut walk = Walk::new(&mut app, &dir, job);
+        let lamps = |app: &EditorApp| count(app, ClassName::PlanCeilingLight);
         let lights = |app: &EditorApp| count(app, ClassName::PointLight);
-        let before = lights(walk.app);
-        walk.click_text(tr("World"), rail());
-        walk.click_text(tr("Lights"), top());
-        walk.click_text(tr("Point Light"), below_ribbon());
+        let (lamps_before, lights_before) = (lamps(walk.app), lights(walk.app));
         // The living room: the plan's x 0-12, y 0-14 at (-15, -10).
         let room = walk.screen_of(Vec3::new(-9.0, 0.5, -3.0));
+        walk.click_text(tr("World"), rail());
+        walk.click_text(tr("Lights"), top());
+        if from_point_light {
+            walk.click_text(tr("Point Light"), below_ribbon());
+            walk.click(room, "in the living room (lands on the roof)");
+            walk.idle(4);
+            walk.shoot("offered");
+            walk.click_text(tr("Ceiling lamp"), None);
+        } else {
+            walk.click_text(tr("Ceiling lamp"), below_ribbon());
+        }
+        walk.shoot("tool");
+        walk.hover(room);
         walk.click(room, "in the living room");
         walk.idle(6);
-        walk.shoot("lit");
-        let after = lights(walk.app);
-        walk.finish(serde_json::json!({"PointLights before": before, "after": after}));
+        walk.shoot("placed");
+        let lamps_after = lamps(walk.app);
+        // How it looks at night, from above and from inside the living
+        // room (not clicks).
+        let lighting = walk.app.world.lighting();
+        let _ =
+            walk.app
+                .world
+                .set_property(lighting, "ClockTime", axcenity_core::Value::Number(21.0));
+        walk.idle(8);
+        walk.shoot("at night from above");
+        walk.app.select_from_viewport(None);
+        walk.app
+            .viewport
+            .look_at(Vec3::new(-13.0, 4.0, 2.0), Vec3::new(-6.0, 1.0, -8.0));
+        walk.idle(8);
+        walk.shoot("at night in the room");
+        let lights_after = lights(walk.app);
+        walk.finish(serde_json::json!({
+            "ceiling lamps before": lamps_before,
+            "after": lamps_after,
+            "PointLights before": lights_before,
+            "PointLights after": lights_after,
+        }));
     }
     if wanted("12-undo-save") {
         let folder = copy_of_example("part", "walk-undo");
