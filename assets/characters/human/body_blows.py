@@ -58,7 +58,7 @@ CHARGE = 0.75
 TURN = (((0.0, 0.0), (0.12, -20.0), (0.3, -30.0), (0.4, -30.0), (0.68, 0.0), (CHARGE, 0.0)),
         ((0.0, 0.0), (0.12, -25.0), (0.3, -32.0), (0.4, -32.0), (0.68, 0.0), (CHARGE, 0.0)))
 #: Degrees the chest leans in.
-LEAN = ((0.0, 0.0), (0.12, 12.0), (0.3, 24.0), (0.4, 24.0), (0.68, 0.0), (CHARGE, 0.0))
+LEAN = ((0.0, 0.0), (0.12, 8.0), (0.3, 14.0), (0.4, 14.0), (0.68, 0.0), (CHARGE, 0.0))
 #: Metres the hips drop and drive ahead.
 DROP = ((0.0, 0.0), (0.12, 0.07), (0.3, 0.06), (0.4, 0.05), (0.68, 0.0), (CHARGE, 0.0))
 DRIVE = ((0.0, 0.0), (0.12, 0.02), (0.3, 0.2), (0.4, 0.2), (0.68, 0.0), (CHARGE, 0.0))
@@ -74,6 +74,8 @@ FOLD = ((0.0, 0.0), (0.12, 1.0), (0.45, 1.0), (0.66, 0.0), (CHARGE, 0.0))
 #: Share of the body's turn the neck undoes, so the eyes stay on the
 #: other, and degrees the head tips to the rear side, out of the way.
 EYES = 0.6
+#: Share of the lean the neck takes back, so the head stays up.
+HEAD_UP = 0.8
 HEAD_TILT = ((0.0, 0.0), (0.12, 14.0), (0.42, 18.0), (0.66, 0.0), (CHARGE, 0.0))
 CHIN = np.array([-0.075, -0.04, 0.17])
 
@@ -148,9 +150,11 @@ def charge(model):
         for bone in ("Spine", "Chest"):
             turn_world(model, channels, stance, key, bone, about(body @ ACROSS, np.radians(at(LEAN, t) / 2.0)))
         placed = pose_at(model, stance, channels, key)
-        # The eyes kept on the other, the head tipped to the rear side.
+        # The eyes kept on the other, the head up and tipped to the rear
+        # side: the shoulder leads, not the head.
         turn_world(model, channels, stance, key, "Neck",
                    about(np.array([0.0, 0.0, 1.0]), np.radians(at(HEAD_TILT, t)))
+                   @ about(body @ ACROSS, np.radians(-HEAD_UP * at(LEAN, t)))
                    @ about(UP, np.radians(-EYES * (hip_turn + chest_turn))))
         placed = pose_at(model, stance, channels, key)
         head = place_of(placed, model, "Head")

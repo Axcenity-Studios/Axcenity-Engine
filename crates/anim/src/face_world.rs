@@ -498,7 +498,7 @@ fn keep_expression_spread(dialogue: &mut LayerValues, expression: &LayerValues) 
 
 /// Where in the world to look at `target`: a part's or Attachment's
 /// position, a skinned MeshPart's resting head, or a Model's Head (else
-/// its PrimaryPart, else its first part).
+/// the head of its skinned body, else its PrimaryPart, else its first part).
 pub(crate) fn look_point(
     world: &World,
     assets: &Assets,
@@ -514,6 +514,16 @@ pub(crate) fn look_point(
                     world
                         .get(head)
                         .is_some_and(|head| head.class().is_base_part())
+                })
+                // A character's skinned body has its head in its rig: at
+                // its root part (by the hips), a fighter a step away
+                // looked down at the other's belt.
+                .or_else(|| {
+                    world.descendants_iter(target).find(|&part| {
+                        world.get(part).is_some_and(|p| p.class() == ClassName::MeshPart)
+                            && crate::animators::mesh_model(world, assets, part)
+                                .is_some_and(|model| model.rig.is_some())
+                    })
                 })
                 .or_else(|| {
                     instance
