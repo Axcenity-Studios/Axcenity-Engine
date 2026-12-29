@@ -1,7 +1,7 @@
 category = "improvement"
 subsystem = "editor"
 title = "A first street with no Console errors, road kinds shown once, plain building settings"
-details = "Drawing a first street in a new project no longer leaves two material errors in the Console. Road kinds show once in Properties, as pictures, and picking one while drawing changes the road you just drew too. The cursor shows one label while drawing a road. A Quick Building's settings come first under Building and Walls and windows with plain names. Properties gets more of the right column in the starting layout. A selected wall shows its finish pictures at the top of Properties, and a light's settings show once, in Properties, with the bar under the Scene view only while Properties is folded or closed."
+details = "Drawing a first street in a new project no longer leaves two material errors in the Console. Road kinds show once in Properties, as pictures, and picking one while drawing changes the road you just drew too. The cursor shows one label while drawing a road. A Quick Building's settings come first under Building and Walls and windows with plain names. Properties gets more of the right column in the starting layout. A selected wall shows its finish pictures at the top of Properties, and a light's settings show once, in Properties, with the bar under the Scene view only while Properties is folded or closed. A new character stands on open ground beside a block in the middle of the view, not on top of it."
 features = []
 fixes = []
 introduces_issues = []
