@@ -694,6 +694,8 @@ pub struct EditorApp {
     /// The road the Draw Road tool is laying as it's drawn (its
     /// TerrainPath), while more legs may come.
     laying_road: Option<InstanceId>,
+    /// Where the drawing laying it began, and the road it carries on.
+    laying_run: Option<roads::LayingRun>,
     /// When the road tool's ghost was last made (`app/road_ghost.rs`).
     road_ghost_pace: road_ghost::RoadGhostPace,
     /// The options the next road is drawn with (the Roads panel).
@@ -1687,6 +1689,7 @@ impl EditorApp {
             utility_line: None,
             transit: transit_lines::TransitLines::default(),
             laying_road: None,
+            laying_run: None,
             road_ghost_pace: Default::default(),
             road_options: road_panel::RoadOptions::default(),
             picked_junction: None,
@@ -3536,6 +3539,10 @@ mod point_keys_tests;
 mod road_structures_project_tests;
 #[cfg(test)]
 mod road_ghost_tests;
+#[cfg(test)]
+mod road_join_tests;
+#[cfg(test)]
+mod road_kinds_ground_tests;
 #[cfg(test)]
 mod road_lift_tests;
 #[cfg(test)]
