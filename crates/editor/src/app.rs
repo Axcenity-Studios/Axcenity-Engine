@@ -3433,6 +3433,8 @@ mod road_structures_project_tests;
 #[cfg(test)]
 mod road_ghost_tests;
 #[cfg(test)]
+mod road_lift_tests;
+#[cfg(test)]
 mod road_pick_tests;
 #[cfg(test)]
 mod road_panel_tests;
