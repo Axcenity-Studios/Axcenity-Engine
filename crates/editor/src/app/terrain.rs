@@ -40,6 +40,7 @@ mod coasts;
 mod disk;
 mod grading;
 mod grass;
+pub(super) use grass::refresh_old_grass_presets;
 mod jobs;
 mod layers;
 mod mouths;

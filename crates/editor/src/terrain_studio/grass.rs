@@ -186,10 +186,13 @@ pub const FOREST_GRASS: GrassPreset = GrassPreset {
         "Patchy, half-shaded grass with weeds, ferny docks and dead brush between the trees",
     ),
     numbers: &[
+        // Less clumped (2026-12-29: at Clumping 0.65 a third of the floor
+        // was bare, so a new project's Lowland Forest was tufts standing
+        // on dirt).
         ("BladeHeight", 1.1),
         ("Density", 7.0),
-        ("Clumping", 0.65),
-        ("ClumpSize", 5.0),
+        ("Clumping", 0.45),
+        ("ClumpSize", 6.0),
         ("Dryness", 0.25),
         ("ColorVariation", 0.6),
         ("Weeds", 0.14),

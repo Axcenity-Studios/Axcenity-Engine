@@ -329,7 +329,7 @@ impl EditorApp {
     /// Opens `project`, read with its models and textures into `assets`.
     pub(super) fn open_loaded(
         &mut self,
-        project: axcenity_project::Project,
+        mut project: axcenity_project::Project,
         assets: Assets,
         level: Option<String>,
     ) {
@@ -354,6 +354,15 @@ impl EditorApp {
         // paint (today's is matte).
         for file in super::roads::refresh_old_road_maps(&project.folder) {
             assets.reload(&file);
+        }
+        // A biome's grass still set as an older preset made it (never
+        // touched) gets today's, so an existing world's grass improves too.
+        let grass = super::terrain::refresh_old_grass_presets(&mut project.world);
+        if !grass.is_empty() {
+            self.output.info(format!(
+                "Updated {} to today's grass settings (never changed since they were added).",
+                grass.join(", ")
+            ));
         }
 
         // The last project's cooking stops when it's dropped here.

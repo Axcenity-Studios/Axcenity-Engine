@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "renderer"
+title = "Grass tufts are fine blades with short grass between, not broad tufts on brown sheets"
+details = "Each grass tuft is now ten narrow blades of mixed length and lean, the inner ones upright and the outer ones arching, their tips bending over, from a slightly wider foot with no dark centre and two short blades splayed low round it. The flat litter mat that lay at each tuft's foot is gone: on pale ground it showed as a brown sheet under every tuft, more so far off where the tufts thin out. Short grass now grows between a layer's clumps too (about half of what the clumps leave out, at under half their height), except in tight reed beds. The Forest Grass preset, which the Lowland Forest biome of every new project uses, is less clumped (Clumping 0.45, was 0.65). Existing GrassLayers keep their settings and pick up the new tufts."
+features = ["renderer.foliage"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"
