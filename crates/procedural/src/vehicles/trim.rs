@@ -184,8 +184,9 @@ pub fn sedan_trim() -> Mesh {
             p - n * 0.03
         })
         .collect();
-    for z in [-1.79, -1.76, -1.73] {
-        let (p, n) = sedan::surface(Zone::Side(z), row);
+    for k in 1..=7 {
+        let z = -1.80 + 0.024 * k as f64;
+        let (p, n) = sedan::surface(Zone::Side(z), sedan::headlamp_foot(z) + 0.25);
         guide.push(p - n * 0.03);
     }
     side.add(Look::RunningLamp, beam(&guide, &|_| 0.009, 0.012, DVec3::Z));
@@ -237,7 +238,7 @@ pub fn sedan_trim() -> Mesh {
                 .collect();
             mesh.add(look, beam(&points, &|_| width, thick, DVec3::Z));
         };
-    for row in [4.12, 4.32] {
+    for row in [4.15, 4.35] {
         bars(row, 0.026, 0.55, Look::BlackPlastic, 0.008, 0.03, &mut side);
     }
     // The grille's slats, set back in its opening, with a bright strip
@@ -270,7 +271,7 @@ pub fn sedan_trim() -> Mesh {
     let mut mesh = side.mirrored_too();
     // Number plates in their holders: the front one on the bumper bar
     // under the grille, the back one in its recess in the boot lid.
-    let (front, front_out) = sedan::surface(Zone::Front(0.0), 4.75);
+    let (front, front_out) = sedan::surface(Zone::Front(0.0), 5.0);
     let (back, back_out) = sedan::surface(Zone::Rear(0.0), 7.44);
     for (on, n) in [(front, front_out), (back - back_out * 0.022, back_out)] {
         // Square to the car, on its middle line.

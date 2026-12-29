@@ -24,9 +24,9 @@ const HALF_WIDTH: f64 = 0.925;
 const NOSE: f64 = -2.31;
 const TAIL: f64 = 2.32;
 /// The underside's height and how far in the wheel wells reach.
-const FLOOR: f64 = 0.16;
+const FLOOR: f64 = 0.215;
 /// The sills' bottom edge.
-const SILL: f64 = 0.21;
+const SILL: f64 = 0.235;
 /// The wheel arches: their radius and the height of their middle.
 const ARCH: f64 = 0.382;
 const ARCH_MIDDLE: f64 = 0.358;
@@ -46,7 +46,7 @@ const DOOR_FRAME: (f64, f64) = (DOOR_BACK - 0.02, DOOR_BACK + 0.008);
 pub const GRILLE_HALF: f64 = 0.33;
 
 pub mod cage_body;
-pub(super) use cage_body::{GRILLE_FOOT, GRILLE_TOP, HEADLAMP_FOOT};
+pub(super) use cage_body::{GRILLE_FOOT, GRILLE_TOP, HEADLAMP_FOOT, headlamp_foot};
 
 /// The panels, for gaps between them.
 mod panel {
