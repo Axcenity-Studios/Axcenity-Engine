@@ -34,6 +34,9 @@ pub struct StopMark {
 pub struct StationSpot {
     pub at: Vec3,
     pub name: String,
+    /// The line's last stop calls here: a click (a double-click's
+    /// second) doesn't add it again, so it isn't offered.
+    pub last: bool,
 }
 
 /// What the Scene view draws for the selected line, and whether clicks
@@ -109,6 +112,12 @@ impl LineToolInput {
         *self = Self::default();
     }
 
+    /// Points at `spot` on the first track, as the mouse would.
+    #[cfg(test)]
+    pub fn point_at_track(&mut self, spot: Vec3) {
+        self.hover = Some(Hover::Track(spot, 0));
+    }
+
     /// The spot on a track under the pointer, if any.
     pub fn track_spot(&self) -> Option<Vec3> {
         match self.hover {
@@ -161,6 +170,7 @@ impl LineToolInput {
         self.hover = self.pointer.and_then(|p| hover_at(screen, view, p));
         if response.clicked_by(egui::PointerButton::Primary) {
             return match &self.hover {
+                Some(Hover::Station(k)) if view.stations[*k].last => None,
                 Some(Hover::Station(k)) => Some(LineToolAction::AddStop(view.stations[*k].at)),
                 Some(Hover::Track(at, _)) => Some(LineToolAction::AddStop(*at)),
                 None => None,
@@ -317,21 +327,25 @@ pub fn paint(painter: &egui::Painter, screen: &Screen, input: &LineToolInput, vi
         Some(Hover::Station(k)) => {
             let station = &view.stations[*k];
             if let Some(at) = screen.point(station.at + lift) {
-                painter.circle_filled(at, 10.0, view.color.gamma_multiply(0.6));
                 let name = if station.name.is_empty() {
                     axcenity_locale::tr("this station").to_owned()
                 } else {
                     station.name.clone()
                 };
-                label(
-                    painter,
-                    at,
-                    &axcenity_locale::tr_args(
+                let text = if station.last {
+                    painter.circle_stroke(at, 10.0, Stroke::new(2.0, super::ghost::BLOCKED));
+                    axcenity_locale::tr_args(
+                        "{name} is stop {number}: click further along for the next one.",
+                        &[("name", &name), ("number", &(next - 1).to_string())],
+                    )
+                } else {
+                    painter.circle_filled(at, 10.0, view.color.gamma_multiply(0.6));
+                    axcenity_locale::tr_args(
                         "Click to add {name} as stop {number}",
                         &[("name", &name), ("number", &next.to_string())],
-                    ),
-                    Color32::from_black_alpha(190),
-                );
+                    )
+                };
+                label(painter, at, &text, Color32::from_black_alpha(190));
             }
         }
         Some(Hover::Track(spot, _)) => {

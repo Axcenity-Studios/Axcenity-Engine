@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "terrain"
+title = "Transit bar along the Scene View's bottom"
+details = "While a train or bus line is being made, a bar along the bottom of the Scene View shows its three steps and the button that ends the one you're on: Done drawing the track, Done adding, or Play to watch it run. It sits where the pointer already is, so finishing a step never needs a scroll down the Transit panel."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

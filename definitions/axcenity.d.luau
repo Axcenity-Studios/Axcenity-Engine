@@ -2768,6 +2768,8 @@ declare extern type Players extends Instance with
 	CharacterAutoLoads: boolean
 	--- Seconds between a character's Avatar dying and its player getting a new character, while CharacterAutoLoads is on.
 	RespawnTime: number
+	--- The world height a character falls out of the world below: once every part of a Model with a Health is lower than this (or lower than 100 under the bottom of the lowest Terrain, if that's further down), its Health goes to 0, so a player's character respawns on a SpawnPoint after RespawnTime. -500 by default.
+	FallOutHeight: number
 	--- If false, the default leaderboard isn't drawn, for a game that makes its own. It shows each Player's `scoreboard` Folder of Value objects (a `leaderstats` Folder, its old name, works too), top right, and Tab shows and hides it.
 	LeaderboardEnabled: boolean
 	--- How many players a hosted game takes, the host's own player among them. A player who joins a full game is refused, and their `NetworkService.ConnectionFailed` says the game is full.
@@ -6574,6 +6576,10 @@ declare extern type SplineScatter extends Instance with
 	MaxSlope: number
 	--- If true (the default), the models it places collide.
 	CanCollide: boolean
+	--- Where the models taken away by hand grew, across the ground (X,Z), separated by spaces, such as "12,3 7.5,-1": in the editor, select one of its models in the Scene View and press Delete. When the layout is made again, the spot nearest each place within half the spacing stays empty, so it stays where it was taken away when the line gets longer or its spacing changes. Empty by default.
+	RemovedSpots: string
+	--- The models moved by hand, separated by `;`, each as where it grew and where it was put across the ground, its turn in degrees, its scale and its model file, such as "5,1>7,3 45 1 assets/models/tree.glb": in the editor, drag one of its models in the Scene View. When the layout is made again, the spot nearest where it grew within half the spacing is left out and it stands where it was put. Empty by default.
+	MovedSpots: string
 	[string]: any
 end
 

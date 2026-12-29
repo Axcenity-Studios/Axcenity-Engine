@@ -10,7 +10,7 @@ use axcenity_anim::environment::{
 use axcenity_anim::sequence::SequenceFile;
 use axcenity_anim::{Easing, EasingDirection, EasingStyle, Interp};
 
-use super::tests::{copy_of_example, drawn_texts, last_line};
+use super::tests::{copy_of_example, copy_of_example_without_a_sky, drawn_texts, last_line};
 use super::*;
 use crate::sequencer::{Row, Section};
 
@@ -74,7 +74,7 @@ fn in_world(preset: &EnvironmentPreset) -> EnvironmentPreset {
 
 #[test]
 fn applying_a_preset_is_one_undo_step_that_adds_the_clouds_and_weather_it_needs() {
-    let folder = copy_of_example("cutscene", "environment-apply");
+    let folder = copy_of_example_without_a_sky("cutscene", "environment-apply");
     let mut app = EditorApp::new(Some(&folder));
     assert!(EnvironmentTarget::Clouds.find(&app.world).is_none());
     assert!(EnvironmentTarget::Weather.find(&app.world).is_none());

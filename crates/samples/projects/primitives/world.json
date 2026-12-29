@@ -739,6 +739,81 @@
       }
     ]
   },
+  "lighting": {
+    "properties": {
+      "AmbientOcclusionIntensity": 1,
+      "AutoExposure": false,
+      "BloomEnabled": true,
+      "BloomIntensity": 0.35,
+      "BloomThreshold": 1,
+      "ClockTime": 10.2748873292782,
+      "Date": "2026-03-20",
+      "EnvironmentIntensity": 0.6,
+      "Exposure": 1,
+      "ExposureAdaptationSpeed": 1.5,
+      "ExposureBrightenSpeed": 0,
+      "ExposureCompensation": 0,
+      "ExposureDarkKeep": 0,
+      "FogColor": [0.7529412, 0.7529412, 0.7529412],
+      "FogEnd": 100000,
+      "FogStart": 0,
+      "GeographicLatitude": 14.0362434679265,
+      "GeographicLongitude": 0,
+      "GroundColor": [0.35, 0.33, 0.3],
+      "GroundFromWorld": false,
+      "LightUnits": "LightUnits.Artistic",
+      "LocalExposure": 0,
+      "MaxExposure": 2,
+      "MinExposure": -2,
+      "NorthOffset": 0,
+      "PostProcessingEnabled": true,
+      "ShadowDistance": 150,
+      "ShadowSoftness": 0.2,
+      "ShadowsEnabled": true,
+      "SkyHorizonColor": [0.63, 0.8, 0.95],
+      "SkyImage": "",
+      "SkyOcclusion": true,
+      "SkyTopColor": [0.25, 0.5, 0.9],
+      "SunDeclination": 0,
+      "SunIlluminance": 100000,
+      "SunMode": "SunMode.Simple",
+      "TimeZone": 0,
+      "ToneMapping": "Classic"
+    },
+    "children": [
+      {
+        "class": "Atmosphere",
+        "name": "Atmosphere",
+        "properties": {
+          "AerialPerspective": 0.5,
+          "Color": [0.78039217, 0.78039217, 0.78039217],
+          "Decay": [0.41568628, 0.4392157, 0.49019608],
+          "Density": 0.395,
+          "FogDensity": 1,
+          "FogFalloff": 50,
+          "FogHeight": 0,
+          "FogStart": 0,
+          "Glare": 0,
+          "Haze": 0,
+          "NightGlow": [0, 0, 0],
+          "Offset": 0,
+          "SunsetTint": [1, 1, 1],
+          "SunsetWarmth": 1
+        }
+      },
+      {
+        "class": "Clouds",
+        "name": "Clouds",
+        "properties": {
+          "Color": [1, 1, 1],
+          "Cover": 0.3,
+          "Density": 0.7,
+          "Direction": 0,
+          "Speed": 20
+        }
+      }
+    ]
+  },
   "players": {
     "properties": {
       "CharacterAuthority": "Client",
@@ -747,20 +822,5 @@
       "MaxPlayers": 8,
       "RespawnTime": 5
     }
-  },
-  "lighting": {
-    "children": [
-      {
-        "class": "Atmosphere",
-        "name": "Atmosphere"
-      },
-      {
-        "class": "Clouds",
-        "name": "Clouds",
-        "properties": {
-          "Cover": 0.3
-        }
-      }
-    ]
   }
 }

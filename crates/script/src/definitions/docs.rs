@@ -9415,6 +9415,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::Players,
+        "FallOutHeight",
+        "The world height a character falls out of the world below: once every part of a Model with a Health is lower than this (or lower than 100 under the bottom of the lowest Terrain, if that's further down), its Health goes to 0, so a player's character respawns on a SpawnPoint after RespawnTime. -500 by default.",
+    ),
+    (
+        ClassName::Players,
         "LeaderboardEnabled",
         "If false, the default leaderboard isn't drawn, for a game that makes its own. It shows each Player's `scoreboard` Folder of Value objects (a `leaderstats` Folder, its old name, works too), top right, and Tab shows and hides it.",
     ),
@@ -9909,12 +9914,12 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::SplineScatter,
         "RemovedSpots",
-        "The spots taken away by hand, by number, separated by spaces, such as \"3 7 12\": in the editor, select one of its models in the Scene View and press Delete. They stay empty when the layout is made again. Empty by default.",
+        "Where the models taken away by hand grew, across the ground (X,Z), separated by spaces, such as \"12,3 7.5,-1\": in the editor, select one of its models in the Scene View and press Delete. When the layout is made again, the spot nearest each place within half the spacing stays empty, so it stays where it was taken away when the line gets longer or its spacing changes. Empty by default.",
     ),
     (
         ClassName::SplineScatter,
         "MovedSpots",
-        "The spots moved by hand, each as its number and how far it was moved across the ground in units (X and Z), such as \"5:1.5,-2\", separated by spaces: in the editor, drag one of its models in the Scene View. They stay there when the layout is made again. Empty by default.",
+        "The models moved by hand, separated by `;`, each as where it grew and where it was put across the ground, its turn in degrees, its scale and its model file, such as \"5,1>7,3 45 1 assets/models/tree.glb\": in the editor, drag one of its models in the Scene View. When the layout is made again, the spot nearest where it grew within half the spacing is left out and it stands where it was put. Empty by default.",
     ),
     (
         ClassName::SplineScatter,

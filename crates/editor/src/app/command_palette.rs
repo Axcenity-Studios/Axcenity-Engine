@@ -392,6 +392,9 @@ pub(super) enum Command {
     PlanTool(crate::viewport::floor_plan::PlanTool),
     /// A roof over the floor plan being edited.
     AddPlanRoof,
+    /// A ceiling or wall lamp in the floor plan the view is on (the
+    /// Lights menu's lamp rows).
+    PlaceLamp(super::building_lamps::Lamp),
     TerrainTool(TerrainTool),
     /// A button on a plugin's toolbar.
     PluginButton {
@@ -1485,6 +1488,22 @@ impl EditorApp {
                         tr_key("Select the parts to give it to.")
                     },
                 ),
+            );
+        }
+        for lamp in super::building_lamps::Lamp::ALL {
+            add(
+                Command::PlaceLamp(lamp),
+                lamp.label(),
+                &ribbon(tr_key("Lights")),
+                lamp.words(),
+                None,
+                if playing {
+                    Err(tr_key("Press Stop to edit."))
+                } else if self.plan_for_lamp().is_none() {
+                    Err(super::building_lamps::NO_PLAN)
+                } else {
+                    Ok(())
+                },
             );
         }
         add(
@@ -2832,6 +2851,7 @@ impl EditorApp {
             Command::Scatter => self.open_scatter(),
             Command::PlanTool(tool) if !playing => self.pick_plan_tool(tool),
             Command::AddPlanRoof if !playing => self.search_roof(ctx),
+            Command::PlaceLamp(lamp) if !playing => self.place_lamp(lamp),
             Command::TerrainTool(tool) if !playing => self.pick_terrain_tool(tool),
             Command::PluginButton { plugin, button } if !playing => {
                 self.click_plugin_button(plugin, button);
@@ -2884,6 +2904,7 @@ impl EditorApp {
             | Command::TerrainTool(_)
             | Command::PlanTool(_)
             | Command::AddPlanRoof
+            | Command::PlaceLamp(_)
             | Command::PluginButton { .. }
             | Command::PluginAction { .. } => {
                 self.output.error("Press Stop to edit.");
