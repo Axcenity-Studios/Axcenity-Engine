@@ -77,9 +77,24 @@ const STEP_RISE: f32 = 0.5;
 const STEP_LIFT_SHARE: f32 = 0.12;
 /// Such a step takes this many seconds.
 const STEP_TIME_TAKEN: f32 = 0.22;
-/// A foot held on its ball turns heel up, at most this far (radians), to
-/// keep its ankle within reach of the hip, as the heel lifts at toe-off.
-const MOST_HEEL_UP: f32 = 0.9;
+/// A foot held on its ball turns heel up to keep its ankle within reach of
+/// the hip, as the heel lifts at toe-off, until its sole is pitched this
+/// far (radians, 55°) from the ground: as far as a shoe bends at the ball.
+/// The toes stay on the ground, bent there.
+const MOST_SHOE_PITCH: f32 = 0.96;
+/// Past that, the toes turn on their tips, lifting the ball and the foot
+/// with it (the foot no steeper), at most this far (radians, 40°). A hip
+/// that needs more peels the tips off the ground too, as at the end of a
+/// stride.
+const MOST_TIP_PITCH: f32 = 0.7;
+/// The toes reach this share of the way from the ankle to the ball past the
+/// ball.
+const TOE_SHARE: f32 = 0.45;
+/// The hips dip at most this share of the leg so a foot on its toes can
+/// reach, past what the shoe allows.
+const MOST_DIP_SHARE: f32 = 0.08;
+/// The heel goes up and down again over about this many seconds.
+const HEEL_TIME: f32 = 0.06;
 /// A character moved farther than this share of a leg in one frame along
 /// the ground was put there (teleported): its feet aren't held.
 const PUT_SHARE: f32 = 0.5;
@@ -224,6 +239,10 @@ struct Hold {
     step: f32,
     /// How much of that step is still to go, 1 to 0.
     step_left: f32,
+    /// How far (radians) the heel is turned up about the ball, and the toes
+    /// about their tips to lift the ball, eased.
+    heel: f32,
+    tip: f32,
 }
 
 /// Where a part is in the world, unscaled: what a foot standing on it is
@@ -257,6 +276,9 @@ pub(crate) struct Run {
     /// box puts them: down as far as the lowest foot needs, and, just
     /// after a step, by as much as the box jumped, easing from there.
     hips: f32,
+    /// How far the hips dip so a foot on its toes at the end of a stride
+    /// can still reach.
+    dip: f32,
     /// Where the bottom of the box was last frame and the ground under its
     /// middle, while it stood on something.
     stood: Option<(Vec3, Vec3)>,
@@ -390,7 +412,7 @@ pub(crate) fn plant(
         foot.ground = goal.ground;
     }
     // The hips go down as far as the lowest foot needs, so it can reach.
-    let wanted_hips = goals[0].lift.min(goals[1].lift).min(0.0);
+    let wanted_hips = goals[0].lift.min(goals[1].lift).min(0.0) - run.dip;
     let ease = if !run.started {
         1.0
     } else {
@@ -410,6 +432,10 @@ pub(crate) fn plant(
     // held ball instead of dragging it.
     let mut targets = [0, 1].map(|side| ankles[side] + Vec3::Y * run.feet[side].lift);
     let mut heels_up = [Quat::IDENTITY; 2];
+    let mut tips_up = [Quat::IDENTITY; 2];
+    // How much farther than it reaches the hip is from a foot held on its
+    // toes (less than nothing: how much nearer).
+    let mut short = -run.dip;
     // How high the animation has each ankle and ball of the foot over where
     // they rest, and whether it has the foot down.
     let ups = [0, 1].map(|side| {
@@ -443,18 +469,38 @@ pub(crate) fn plant(
         let knee = in_world(joints[leg.calf]);
         let length = hip.distance(knee) + knee.distance(ankles[side]);
         let most = length * HELD_REACH_SHARE;
-        let ball_y = toes[side].map_or(target.y, |toe| toe.y + run.feet[side].lift);
+        // How far the ankle is above the ball of the foot as it rests (the
+        // shoe's pitch is measured from that, on the ground's slope).
+        let rest_rise = rest_toes[side].map_or(0.0, |toe| rise(toe, rest_ankles[side]));
+        let normal = run.feet[side].normal;
+        // How the foot turns heel up on this ground.
+        let shoe = Shoe {
+            toes: rest_toes[side].map_or(0.0, |toe| {
+                let along = toe - rest_ankles[side];
+                Vec3::new(along.x, 0.0, along.z).length() * TOE_SHARE
+            }),
+            flat: rest_rise,
+            normal,
+        };
+        let to_toe = toes[side].map(|toe| toe - ankles[side]);
         // A foot held flat must be within reach, or it would hang in the
-        // air. One on its ball is kept, its heel up as far as it goes: out
-        // of reach, the toes peel off the ground where they are, as at the
-        // end of a stride, until the animation lifts the foot.
-        // (As far as the animation has the ankle, if that's farther, and a
-        // little past: a straight standing leg is let go only once its foot
-        // would lift off the ground by more than `HOVER_SHARE` of the leg.)
-        let farthest = hip.distance(target).max(most) + length * HOVER_SHARE;
+        // air. One on its ball is kept, turning heel up as far as a shoe
+        // allows and then lifting on the tips of the toes (`Shoe::heel_up`);
+        // past that it peels off where it is, as at the end of a stride,
+        // until the animation lifts it. (As far as the animation has
+        // the ankle, if that's farther, and a little past: a straight
+        // standing leg is let go only once its foot would lift off the ground
+        // by more than `HOVER_SHARE` of the leg.)
+        let longest = hip.distance(target).max(most);
+        let farthest = longest + length * HOVER_SHARE;
         let reachable = |put: Vec3| {
             let ankle = Vec3::new(put.x - to_ball.x, target.y, put.z - to_ball.z);
-            on_ball || hip.distance(ankle) <= farthest
+            match to_toe.filter(|_| on_ball) {
+                // Kept while it carries the body; with the other foot down
+                // too it steps off instead.
+                Some(to_toe) => !both_down || shoe.heel_up(hip, farthest, ankle + to_toe, ankle).2,
+                None => hip.distance(ankle) <= farthest,
+            }
         };
         let ground = goals[side].ground;
         let space = |part| ground_space(world, part);
@@ -528,25 +574,41 @@ pub(crate) fn plant(
             // Up and down again as it eases across, highest half way.
             if hold.put.is_none() && hold.step > 0.0 {
                 targets[side].y += lift;
-            } else if hold.on_ball {
-                // Held on the ball: the heel lifts as far as the hip needs
-                // (and still as it's let go, so it doesn't drop).
-                let ball = Vec3::new(
-                    targets[side].x + to_ball.x,
-                    ball_y,
-                    targets[side].z + to_ball.z,
-                );
-                let (turn, ankle, _) = heel_up(hip, most, ball, targets[side]);
-                targets[side] = ankle;
-                heels_up[side] = turn;
             }
         } else {
             hold.weight = 0.0;
             hold.step = 0.0;
             hold.step_left = 0.0;
         }
+        // Held on the ball, the heel goes up as far as the hip needs, and
+        // down again, eased, once it's let go or flat.
+        if let Some(to_toe) = to_toe {
+            let ball = targets[side] + to_toe;
+            let (heel, tip) = if hold.put.is_some() && hold.on_ball {
+                let (heel, tip, _) = shoe.heel_up(hip, longest, ball, targets[side]);
+                (heel, tip)
+            } else {
+                (0.0, 0.0)
+            };
+            let ease = 1.0 - (-seconds / HEEL_TIME).exp();
+            hold.heel += (heel - hold.heel) * ease;
+            hold.tip += (tip - hold.tip) * ease;
+            if hold.heel + hold.tip > 1e-4 {
+                let (turn, tip, ankle) = shoe.turned(ball, targets[side], hold.heel, hold.tip);
+                targets[side] = ankle;
+                heels_up[side] = turn;
+                tips_up[side] = tip;
+                if hold.put.is_some() {
+                    short = short.max(hip.distance(ankle) - longest);
+                }
+            } else {
+                hold.heel = 0.0;
+                hold.tip = 0.0;
+            }
+        }
     }
 
+    run.dip = (run.dip + short).clamp(0.0, reach * MOST_DIP_SHARE);
     let drop = run.hips;
     let before = rig.world(pose);
     if drop != 0.0 {
@@ -586,48 +648,111 @@ pub(crate) fn plant(
         let lifted = (ankles[side].y - rest_ankles[side].y) / (reach * LIFTED_SHARE);
         let flat = 1.0 - lifted.clamp(0.0, 1.0);
         let lean = Quat::IDENTITY.slerp(Quat::from_rotation_arc(Vec3::Y, planted.normal), flat);
-        let lean = turned.inverse() * heels_up[side] * lean * turned;
+        let in_file = |turn: Quat| turned.inverse() * turn * lean * turned;
         let now = rig.world(pose);
         let animated = before[leg.foot].to_scale_rotation_translation().1;
         let parent = ik::parent_turn(rig, &now, leg.foot);
-        pose[leg.foot].rotation = (parent.inverse() * lean * animated).normalize();
+        pose[leg.foot].rotation =
+            (parent.inverse() * in_file(heels_up[side]) * animated).normalize();
+        // The toes bend at the ball, staying on the ground as the heel goes
+        // up: they turn only to lift the ball on their tips.
+        if let Some(toe) = leg.toe
+            && heels_up[side] != tips_up[side]
+        {
+            let now = rig.world(pose);
+            let animated = before[toe].to_scale_rotation_translation().1;
+            let parent = ik::parent_turn(rig, &now, toe);
+            pose[toe].rotation = (parent.inverse() * in_file(tips_up[side]) * animated).normalize();
+        }
     }
 }
 
-/// Turns a foot about the ball of the foot (`ball`), heel up, until its
-/// ankle (at `ankle`) is within `most` of the hip: the turn, where the
-/// ankle is then, and whether that reaches (`false`: turned `MOST_HEEL_UP`,
-/// as far as it goes).
-fn heel_up(hip: Vec3, most: f32, ball: Vec3, ankle: Vec3) -> (Quat, Vec3, bool) {
-    if hip.distance(ankle) <= most {
-        return (Quat::IDENTITY, ankle, true);
-    }
-    let from = ankle - ball;
-    // About the foot's sideways axis, the way that lifts the heel.
-    let Some(axis) = Vec3::new(from.x, 0.0, from.z)
-        .cross(Vec3::Y)
-        .try_normalize()
-    else {
-        return (Quat::IDENTITY, ankle, false);
+/// How far (radians) ground with this `normal` rises along `toward`, level.
+fn slope_rise(normal: Vec3, toward: Vec3) -> f32 {
+    let Some(along) = Vec3::new(toward.x, 0.0, toward.z).try_normalize() else {
+        return 0.0;
     };
-    let at = |angle: f32| ball + Quat::from_axis_angle(axis, angle) * from;
-    if hip.distance(at(MOST_HEEL_UP)) > most {
-        return (
-            Quat::from_axis_angle(axis, MOST_HEEL_UP),
-            at(MOST_HEEL_UP),
-            false,
-        );
+    if normal.y <= 1e-3 {
+        return 0.0;
     }
-    let (mut low, mut high) = (0.0, MOST_HEEL_UP);
+    (-(normal.x * along.x + normal.z * along.z) / normal.y).atan()
+}
+
+/// How far (radians) `ankle` is above `ball`, as the line between them
+/// pitches up from level.
+fn rise(ball: Vec3, ankle: Vec3) -> f32 {
+    let from = ankle - ball;
+    from.y.atan2(Vec3::new(from.x, 0.0, from.z).length())
+}
+
+/// How a foot turns heel up: about the ball, bending at the toes, then
+/// about the tips of the toes.
+#[derive(Clone, Copy, Debug)]
+struct Shoe {
+    /// How far the tips of the toes are past the ball, along the ground.
+    toes: f32,
+    /// How far (radians) the ankle is above the ball as the foot rests on
+    /// level ground.
+    flat: f32,
+    /// The ground under the foot.
+    normal: Vec3,
+}
+
+impl Shoe {
+    /// The turn of the foot that lifts the heel `heel` radians about the
+    /// ball (at `ball`), the turn of the toes that then lifts the ball `tip`
+    /// radians about their tips (the foot carried up with it, not turned),
+    /// and where the ankle (at `ankle`) is then.
+    fn turned(&self, ball: Vec3, ankle: Vec3, heel: f32, tip: f32) -> (Quat, Quat, Vec3) {
+        let from = ankle - ball;
+        let back = Vec3::new(from.x, 0.0, from.z);
+        // About the foot's sideways axis, the way that lifts the heel.
+        let Some(axis) = back.cross(Vec3::Y).try_normalize() else {
+            return (Quat::IDENTITY, Quat::IDENTITY, ankle);
+        };
+        let tips = ball - back.normalize() * self.toes;
+        let heel = Quat::from_axis_angle(axis, heel);
+        let tip = Quat::from_axis_angle(axis, tip);
+        let ball = tips + tip * (ball - tips);
+        (heel, tip, ball + heel * from)
+    }
+
+    /// How far (radians) a foot must turn heel up, about the ball (at
+    /// `ball`) and then about the tips of the toes, for its ankle (at
+    /// `ankle`) to be within `most` of the hip, and whether it can: about
+    /// the ball until the sole is pitched `MOST_SHOE_PITCH` from this
+    /// ground, then the ball lifted at most `MOST_TIP_PITCH` about the tips
+    /// of the toes. Past that, as far as both go and `false`.
+    fn heel_up(&self, hip: Vec3, most: f32, ball: Vec3, ankle: Vec3) -> (f32, f32, bool) {
+        if hip.distance(ankle) <= most {
+            return (0.0, 0.0, true);
+        }
+        let flat = self.flat + slope_rise(self.normal, ankle - ball);
+        let heel = (flat + MOST_SHOE_PITCH - rise(ball, ankle)).max(0.0);
+        let out = |heel: f32, tip: f32| hip.distance(self.turned(ball, ankle, heel, tip).2) > most;
+        if !out(heel, 0.0) {
+            return (least(heel, |heel| out(heel, 0.0)), 0.0, true);
+        }
+        if out(heel, MOST_TIP_PITCH) {
+            return (heel, MOST_TIP_PITCH, false);
+        }
+        (heel, least(MOST_TIP_PITCH, |tip| out(heel, tip)), true)
+    }
+}
+
+/// The least angle up to `most` (which isn't `out`) that isn't `out`, when
+/// every angle short of some point is.
+fn least(most: f32, out: impl Fn(f32) -> bool) -> f32 {
+    let (mut low, mut high) = (0.0, most);
     for _ in 0..12 {
         let middle = 0.5 * (low + high);
-        if hip.distance(at(middle)) > most {
+        if out(middle) {
             low = middle;
         } else {
             high = middle;
         }
     }
-    (Quat::from_axis_angle(axis, high), at(high), true)
+    high
 }
 
 /// What's under the character: each foot's ground, and the ground under
