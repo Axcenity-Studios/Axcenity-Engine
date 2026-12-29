@@ -76,7 +76,10 @@ test, 4 cores, a 4 to 5 s line); a graphics card is much quicker.
 
 See [character-studio.md](character-studio.md), Speak a line: the
 character's Voice (kept in its file as `voice`), Speak, New take and Save
-line (`Voice Lines/<character>/<line>.wav` with its `.lipsync.json`).
+line (`Voice Lines/<character>/<line>.wav` with its `.lipsync.json`). The
+line's mood is the expression picked; with none (Neutral) it is the mood
+the line's words read in (`anim` `line_mood`), and the face follows its
+phrases. The voice's lines are kept while the character is open.
 Describe made-up voices only, never a real person's: the add-on has no
 voice cloning.
 

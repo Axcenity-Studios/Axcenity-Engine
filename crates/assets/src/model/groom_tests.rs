@@ -12,13 +12,7 @@ fn groom_file(strands: &[Vec<[f32; 3]>]) -> Vec<u8> {
 fn clumped_groom_file(strands: &[Vec<[f32; 3]>], clumps: &[u16]) -> Vec<u8> {
     let points: Vec<[f32; 3]> = strands.iter().flatten().copied().collect();
     let mut bytes = MAGIC.to_vec();
-    for value in [
-        GROOM_VERSION,
-        0,
-        strands.len() as u32,
-        points.len() as u32,
-        0,
-    ] {
+    for value in [1, 0, strands.len() as u32, points.len() as u32, 0] {
         bytes.extend(value.to_le_bytes());
     }
     bytes.extend([0u8; 24]);
@@ -46,6 +40,46 @@ fn clumped_groom_file(strands: &[Vec<[f32; 3]>], clumps: &[u16]) -> Vec<u8> {
     bytes
 }
 
+/// The same strands in a version 2 file: places as 16-bit steps between
+/// the bounds, widths as 8-bit shares of the widest (0.1 mm), no roots.
+fn small_groom_file(strands: &[Vec<[f32; 3]>]) -> Vec<u8> {
+    let points: Vec<[f32; 3]> = strands.iter().flatten().copied().collect();
+    let low = [0, 1, 2].map(|k| points.iter().map(|p| p[k]).fold(f32::INFINITY, f32::min));
+    let high = [0, 1, 2].map(|k| {
+        points
+            .iter()
+            .map(|p| p[k])
+            .fold(f32::NEG_INFINITY, f32::max)
+    });
+    let mut bytes = MAGIC.to_vec();
+    for value in [2, 0, strands.len() as u32, points.len() as u32, 0] {
+        bytes.extend(value.to_le_bytes());
+    }
+    for value in low.iter().chain(&high).chain(&[1.0e-4]) {
+        bytes.extend(value.to_le_bytes());
+    }
+    let mut first = 0u32;
+    for strand in strands {
+        bytes.extend(first.to_le_bytes());
+        first += strand.len() as u32;
+    }
+    bytes.extend(first.to_le_bytes());
+    for point in &points {
+        for k in 0..3 {
+            let span = (high[k] - low[k]).max(f32::MIN_POSITIVE);
+            let step = ((point[k] - low[k]) / span * 65535.0).round() as u16;
+            bytes.extend(step.to_le_bytes());
+        }
+    }
+    bytes.extend(std::iter::repeat_n(255u8, points.len()));
+    for index in 0..strands.len() {
+        bytes.extend((index as u16).to_le_bytes());
+        bytes.extend(0u16.to_le_bytes());
+        bytes.extend(0.05f32.to_le_bytes());
+    }
+    bytes
+}
+
 fn two_strands() -> Vec<Vec<[f32; 3]>> {
     vec![
         vec![[0.0, 1.0, 0.0], [0.0, 0.9, 0.05], [0.0, 0.8, 0.1]],
@@ -62,6 +96,42 @@ fn a_groom_file_reads_back_its_strands() {
     assert_eq!(groom.widths, vec![1.0e-4; 5]);
     assert_eq!(groom.clumps, vec![0, 1]);
     assert_eq!(groom.melanin, vec![0.05; 2]);
+}
+
+/// Version 2 holds the same strands in about half the bytes, each place
+/// within a step of its bounds (here 0.1 m / 65535, under 2 micrometres).
+#[test]
+fn a_small_groom_file_reads_back_its_strands_within_a_step() {
+    let strands = two_strands();
+    let small = small_groom_file(&strands);
+    assert!(
+        small.len() * 2 < groom_file(&strands).len() + 160,
+        "{} bytes",
+        small.len()
+    );
+    let groom = read(&small).unwrap();
+    assert_eq!(groom.first, vec![0, 3, 5]);
+    for (read, wanted) in groom.points.iter().zip(strands.iter().flatten()) {
+        for k in 0..3 {
+            assert!(
+                (read[k] - wanted[k]).abs() < 2.0e-6,
+                "{read:?} for {wanted:?}"
+            );
+        }
+    }
+    assert!(
+        groom
+            .widths
+            .iter()
+            .all(|&width| (width - 1.0e-4).abs() < 1.0e-9)
+    );
+    assert_eq!(groom.clumps, vec![0, 1]);
+    assert_eq!(groom.melanin, vec![0.05; 2]);
+    // Cut short, or one byte too many, it is refused as version 1 is.
+    assert_eq!(read(&small[..small.len() - 1]), Err(GroomError::WrongSize));
+    let mut longer = small.clone();
+    longer.push(0);
+    assert_eq!(read(&longer), Err(GroomError::WrongSize));
 }
 
 #[test]

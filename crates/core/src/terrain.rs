@@ -45,6 +45,12 @@
 //! (1 to 8) grows by slot N - 1's weight. Each chunk counts its grass edits
 //! (`grass_version`) apart from everything else, so painting grass remakes
 //! only the grass. A terrain that never had grass painted keeps no weights.
+//!
+//! **Mown grass** is how far whatever grass grows at a sample is cut down,
+//! 0 (its full height, as everywhere until something mows it) to 255 (cut
+//! to nothing): a farm track's middle strip, later lawns and verges. It
+//! counts as grass for the chunks' versions. A terrain nothing ever mowed
+//! keeps none, so it looks as it always did.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -412,6 +418,8 @@ pub struct TerrainRegion {
     pub water: Vec<f32>,
     /// The painted grass, row by row; empty when there's none in it.
     pub grass: Vec<GrassWeights>,
+    /// How far the grass is mown, row by row; empty when none of it is.
+    pub mown: Vec<u8>,
 }
 
 impl TerrainRegion {
@@ -424,6 +432,7 @@ impl TerrainRegion {
             &self.holes,
             &self.water,
             &self.grass,
+            &self.mown,
         )
     }
 }
@@ -436,6 +445,7 @@ fn sample_bytes(
     holes: &[bool],
     water: &[f32],
     grass: &[GrassWeights],
+    mown: &[u8],
 ) -> usize {
     std::mem::size_of_val(heights)
         + std::mem::size_of_val(paint)
@@ -443,6 +453,7 @@ fn sample_bytes(
         + std::mem::size_of_val(holes)
         + std::mem::size_of_val(water)
         + std::mem::size_of_val(grass)
+        + std::mem::size_of_val(mown)
 }
 
 /// What a terrain's scatter rules placed in one chunk, and the key of the
@@ -472,6 +483,9 @@ pub struct TerrainData {
     /// One set of painted grass weights a sample, row by row. Empty while
     /// the terrain has never had grass painted.
     grass: Vec<GrassWeights>,
+    /// How far the grass is mown at each sample, row by row (see the
+    /// module docs). Empty while nothing has been mown.
+    mown: Vec<u8>,
     /// Per chunk, row by row: bumped each time its heights, paint, painted
     /// water or painted grass change.
     height_versions: Vec<u64>,
@@ -510,6 +524,7 @@ impl Clone for TerrainData {
             holes: self.holes.clone(),
             water: self.water.clone(),
             grass: self.grass.clone(),
+            mown: self.mown.clone(),
             height_versions: self.height_versions.clone(),
             paint_versions: self.paint_versions.clone(),
             water_versions: self.water_versions.clone(),
@@ -553,6 +568,7 @@ impl TerrainData {
             &self.holes,
             &self.water,
             &self.grass,
+            &self.mown,
         )
     }
 
@@ -606,6 +622,7 @@ impl TerrainData {
             holes: Vec::new(),
             water: Vec::new(),
             grass: Vec::new(),
+            mown: Vec::new(),
             height_versions: vec![1; chunks],
             paint_versions: vec![1; chunks],
             water_versions: vec![1; chunks],
@@ -998,6 +1015,54 @@ impl TerrainData {
         true
     }
 
+    /// How far the grass is mown, one value a sample row by row (see the
+    /// module docs), or empty if nothing ever was.
+    pub fn mown(&self) -> &[u8] {
+        &self.mown
+    }
+
+    /// Whether any grass is mown.
+    pub fn has_mown(&self) -> bool {
+        self.mown.iter().any(|&mown| mown > 0)
+    }
+
+    /// How far the grass at sample (`x`, `z`) is mown: 0 (its full height)
+    /// to 1 (cut to nothing).
+    pub fn mown_at(&self, x: usize, z: usize) -> f32 {
+        if x >= self.size_x || z >= self.size_z {
+            return 0.0;
+        }
+        self.mown
+            .get(z * self.size_x + x)
+            .map_or(0.0, |&mown| f32::from(mown) / 255.0)
+    }
+
+    /// How far the grass is mown, for changing samples inside `rect` (made,
+    /// unmown, if nothing was). Only the grass's versions count it.
+    pub fn mown_mut_in(&mut self, rect: SampleRect) -> &mut [u8] {
+        self.touch_grass(rect);
+        if self.mown.is_empty() {
+            self.mown = vec![0; self.size_x * self.size_z];
+        }
+        &mut self.mown
+    }
+
+    /// Sets how far all the grass is mown at once, as loaded from a file.
+    /// `mown` must have one value a sample, or be empty for none; anything
+    /// else is ignored and `false` returned.
+    pub fn load_mown(&mut self, mown: Vec<u8>) -> bool {
+        if !mown.is_empty() && mown.len() != self.size_x * self.size_z {
+            return false;
+        }
+        self.touch_grass(self.bounds());
+        self.mown = if mown.iter().any(|&mown| mown > 0) {
+            mown
+        } else {
+            Vec::new()
+        };
+        true
+    }
+
     /// Puts heights between 0 and 1 again after they were changed in `rect`.
     pub fn clamp_heights_in(&mut self, rect: SampleRect) {
         let rect = self.clip(rect);
@@ -1017,6 +1082,7 @@ impl TerrainData {
         let mut holes = Vec::new();
         let mut water = Vec::new();
         let mut grass = Vec::new();
+        let mut mown = Vec::new();
         for z in rect.z0..rect.z1 {
             let row = z * self.size_x;
             heights.extend_from_slice(&self.heights[row + rect.x0..row + rect.x1]);
@@ -1030,6 +1096,12 @@ impl TerrainData {
             if !self.grass.is_empty() {
                 grass.extend_from_slice(&self.grass[row + rect.x0..row + rect.x1]);
             }
+            if !self.mown.is_empty() {
+                mown.extend_from_slice(&self.mown[row + rect.x0..row + rect.x1]);
+            }
+        }
+        if !mown.iter().any(|&mown| mown > 0) {
+            mown.clear();
         }
         if !grass.iter().any(|w| w.iter().any(|&w| w > 0)) {
             grass.clear();
@@ -1054,6 +1126,7 @@ impl TerrainData {
             holes,
             water,
             grass,
+            mown,
         }
     }
 
@@ -1069,7 +1142,8 @@ impl TerrainData {
             && region.paint.len() == count
             && (region.holes.is_empty() || region.holes.len() == count)
             && (region.water.is_empty() || region.water.len() == count)
-            && (region.grass.is_empty() || region.grass.len() == count);
+            && (region.grass.is_empty() || region.grass.len() == count)
+            && (region.mown.is_empty() || region.mown.len() == count);
         if !fits {
             return false;
         }
@@ -1126,6 +1200,22 @@ impl TerrainData {
                 }
             }
         }
+        if !region.mown.is_empty() || !self.mown.is_empty() {
+            self.touch_grass(rect);
+        }
+        if !region.mown.is_empty() && self.mown.is_empty() {
+            self.mown = vec![0; self.size_x * self.size_z];
+        }
+        if !self.mown.is_empty() {
+            for (row, z) in (rect.z0..rect.z1).enumerate() {
+                let at = z * self.size_x + rect.x0;
+                let mown = &mut self.mown[at..at + width];
+                match region.mown.get(row * width..(row + 1) * width) {
+                    Some(from) => mown.copy_from_slice(from),
+                    None => mown.fill(0),
+                }
+            }
+        }
         self.foliage.retain(|instance| !instance.in_rect(rect));
         self.foliage.extend(region.foliage.iter().cloned());
         true
@@ -1142,6 +1232,7 @@ impl TerrainData {
         self.holes.clone_from(&other.holes);
         self.water.clone_from(&other.water);
         self.grass.clone_from(&other.grass);
+        self.mown.clone_from(&other.mown);
         self.foliage.clone_from(&other.foliage);
         self.generation.clone_from(&other.generation);
         let chunks = chunk_count(self.size_x) * chunk_count(self.size_z);
@@ -1168,6 +1259,7 @@ impl TerrainData {
         let mut holes = Vec::new();
         let mut water = Vec::new();
         let mut grass = Vec::new();
+        let mut mown = Vec::new();
         for z in 0..size_z {
             for x in 0..size_x {
                 let (fx, fz) = (x as f32 * scale_x, z as f32 * scale_z);
@@ -1188,6 +1280,9 @@ impl TerrainData {
                 if !self.grass.is_empty() {
                     grass.push(self.grass[near]);
                 }
+                if !self.mown.is_empty() {
+                    mown.push(self.mown[near]);
+                }
                 if !self.holes.is_empty() {
                     // The cell's middle, in the old grid.
                     holes.push(self.hole_at(fx + scale_x / 2.0, fz + scale_z / 2.0));
@@ -1198,6 +1293,7 @@ impl TerrainData {
         data.load_holes(holes);
         data.load_water(water);
         data.load_grass(grass);
+        data.load_mown(mown);
         data.generation.clone_from(&self.generation);
         let to_new_x = (size_x - 1) as f32 / (self.size_x - 1) as f32;
         let to_new_z = (size_z - 1) as f32 / (self.size_z - 1) as f32;
@@ -1562,6 +1658,41 @@ mod tests {
         assert!(loaded.load_grass(vec![[0; MAX_GRASS_TYPES]; 81]));
         assert!(loaded.grass().is_empty());
         assert!(!loaded.load_grass(vec![[0; MAX_GRASS_TYPES]; 3]));
+    }
+
+    #[test]
+    fn mown_grass_counts_as_grass_and_regions_undo_and_resizing_keep_it() {
+        let mut data = TerrainData::flat(65, 65, 0.5).unwrap();
+        let (size_x, _) = data.size();
+        // Nothing mown keeps nothing: grass grows its full height.
+        assert!(!data.has_mown() && data.mown().is_empty());
+        assert_eq!(data.mown_at(34, 34), 0.0);
+        let before = data.read_region(SampleRect::new(30, 30, 40, 40));
+        assert!(before.mown.is_empty());
+        let (heights, grass) = (
+            data.chunk_height_version(1, 1),
+            data.chunk_grass_version(1, 1),
+        );
+        data.mown_mut_in(SampleRect::new(34, 34, 35, 35))[34 * size_x + 34] = 170;
+        // Only the grass counts it.
+        assert_eq!(data.chunk_height_version(1, 1), heights);
+        assert!(data.chunk_grass_version(1, 1) > grass);
+        assert!(data.has_mown());
+        assert!((data.mown_at(34, 34) - 170.0 / 255.0).abs() < 1e-6);
+        let after = data.read_region(SampleRect::new(30, 30, 40, 40));
+        assert_eq!(after.mown.len(), 100);
+        assert!(data.write_region(&before));
+        assert!(!data.has_mown());
+        assert!(data.write_region(&after));
+        assert_eq!(data.mown()[34 * size_x + 34], 170);
+        // Resizing keeps it where it was.
+        let small = data.resampled(33, 33).unwrap();
+        assert_eq!(small.mown()[17 * 33 + 17], 170);
+        // Loading drops an all-zero set and refuses the wrong size.
+        let mut loaded = TerrainData::flat(9, 9, 0.5).unwrap();
+        assert!(loaded.load_mown(vec![0; 81]));
+        assert!(loaded.mown().is_empty());
+        assert!(!loaded.load_mown(vec![9; 3]));
     }
 
     #[test]

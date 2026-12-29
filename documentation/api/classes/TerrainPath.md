@@ -382,6 +382,14 @@ TerrainPath.Dip: number
 
 Units Apply sinks the ground in the strip's middle, rising smoothly to its edges, as feet and wheels wear a trail. Applying again sinks it no further. 0 by default.
 
+#### WheelTracks
+
+```luau
+TerrainPath.WheelTracks: boolean
+```
+
+Whether Apply wears a dirt or gravel road (one that lays nothing, only its Layer's paint) into two ruts where the wheels run, 1.64 m apart and about 0.5 m wide, their edges ragged: they're painted with its Layer, sunk by Dip and 0.07 m more, and the strip between them hardly at all, so it keeps the field's own ground and grass but for bare patches here and there, with grass beside the ruts too. Its shoulder isn't painted. Applying again wears it no further. Off by default.
+
 #### Camber
 
 ```luau
@@ -637,6 +645,30 @@ TerrainPath.MilepostStart: number
 ```
 
 The mile the road's line starts at, 0 to 999: the first milepost shows the next whole mile (or tenth) after it, and each mile counts on along the line. 0 by default.
+
+#### RoadsideFence
+
+```luau
+TerrainPath.RoadsideFence: any
+```
+
+The fence or wall along the road's sides out at its right of way (`TerrainPathRoadsideFence`): None (the default), WovenWire (a highway's field fence: 47 inches of woven wire under two strands of barbed wire on green steel T-posts, braced wooden posts at its ends), ChainLink (galvanized chain link on pipe posts), Ranch (three boards on wooden posts), SplitRail (rough split rails) or NoiseWall (14 ft of ribbed precast concrete panels between capped steel H-posts, stepping down slopes). It stands RoadsideFenceOffset units out past the road's outermost piece (its sidewalk, barrier, streetlights or poles), on the ground there, and stops short of each side road so its mouth stays open.
+
+#### RoadsideFenceSides
+
+```luau
+TerrainPath.RoadsideFenceSides: any
+```
+
+Which sides of the road its RoadsideFence stands on (`TerrainPathSides`): Both (the default), Right or Left, seen from the Spline's first point toward its last.
+
+#### RoadsideFenceOffset
+
+```luau
+TerrainPath.RoadsideFenceOffset: number
+```
+
+Units from the road's outermost piece out to its RoadsideFence, 0 to 200. 12 by default (about 4 m).
 
 #### RetainingWalls
 
