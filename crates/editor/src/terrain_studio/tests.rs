@@ -420,7 +420,7 @@ fn each_tool_is_on_exactly_one_tab() {
 }
 
 #[test]
-fn a_picked_tool_shows_its_tab_and_a_tab_picks_its_last_tool_again() {
+fn a_picked_tool_shows_its_tab_and_a_tab_puts_the_tool_down() {
     let mut studio = TerrainStudio::default();
     assert_eq!(studio.tab(), StudioTab::Land);
     // No tool held: switching steps picks nothing.
@@ -431,25 +431,24 @@ fn a_picked_tool_shows_its_tab_and_a_tab_picks_its_last_tool_again() {
     assert_eq!(studio.tab(), StudioTab::Ground);
     studio.pick(Some(TerrainTool::Flatten));
     assert_eq!(studio.tab(), StudioTab::Land);
-    // With a tool held, a step picks its last tool, or its first.
+    // With a tool held, a step is shown with the tool put down, so its own
+    // buttons show (2026-12-29 beginner's pass).
     studio.switch_tab(StudioTab::Ground);
-    assert_eq!(studio.tool, Some(TerrainTool::Paint));
-    studio.switch_tab(StudioTab::Water);
-    assert_eq!(studio.tool, Some(TerrainTool::Water));
+    assert_eq!((studio.tab(), studio.tool), (StudioTab::Ground, None));
+    // Its own step again keeps the tool.
+    studio.pick(Some(TerrainTool::Flatten));
     studio.switch_tab(StudioTab::Land);
     assert_eq!(studio.tool, Some(TerrainTool::Flatten));
     // Putting the tool down keeps its step.
     studio.pick(None);
     assert_eq!((studio.tab(), studio.tool), (StudioTab::Land, None));
-    // A tool set directly shows its step at once, and is remembered for it
-    // once the panel is drawn.
+    // A tool set directly shows its step at once.
     let (world, _) = layered_terrain();
     studio.tool = Some(TerrainTool::River);
     assert_eq!(studio.tab(), StudioTab::Water);
     texts_drawn(&world, None, &mut studio);
-    studio.pick(Some(TerrainTool::Raise));
-    studio.switch_tab(StudioTab::Water);
-    assert_eq!(studio.tool, Some(TerrainTool::River));
+    studio.switch_tab(StudioTab::Plants);
+    assert_eq!((studio.tab(), studio.tool), (StudioTab::Plants, None));
 }
 
 #[test]
@@ -471,7 +470,14 @@ fn each_section_is_drawn_under_its_tab_only() {
         ),
         (
             StudioTab::Water,
-            &["Fill the hollows", "Roads are in Transport"],
+            &[
+                "Add water",
+                "Fill the low ground",
+                "Draw a river",
+                "Water already there",
+                "How the water looks",
+                "Roads are in Transport",
+            ],
         ),
     ];
     for (tab, own) in sections {
@@ -525,10 +531,21 @@ fn frame_actions(
     studio: &mut TerrainStudio,
     events: Vec<egui::Event>,
 ) -> (Vec<TerrainAction>, Vec<(String, egui::Rect)>) {
+    frame_actions_at(260.0, ctx, world, studio, events)
+}
+
+/// [`frame_actions`] in a panel `width` points wide.
+fn frame_actions_at(
+    width: f32,
+    ctx: &egui::Context,
+    world: &World,
+    studio: &mut TerrainStudio,
+    events: Vec<egui::Event>,
+) -> (Vec<TerrainAction>, Vec<(String, egui::Rect)>) {
     let input = egui::RawInput {
         screen_rect: Some(egui::Rect::from_min_size(
             egui::Pos2::ZERO,
-            egui::vec2(260.0, 2400.0),
+            egui::vec2(width, 2400.0),
         )),
         events,
         ..Default::default()
@@ -814,4 +831,135 @@ fn flat_land_has_a_generate_button_in_the_panel() {
             .any(|(text, _)| text.ends_with("Generate a landscape"))
     );
     assert!(texts.iter().any(|(text, _)| text.contains("Pick Generate")));
+}
+
+/// Rivers, lakes and the coast in one place (2026-12-29 review): the
+/// Water step's Add water card fills the low ground or picks the tool for
+/// a pond, a river or a coast, and a coast waits for water to shape.
+#[test]
+fn the_water_step_adds_each_kind_of_water_from_one_card() {
+    let (mut world, terrain) = layered_terrain();
+    let ctx = crate::theme::test_context();
+    let mut studio = TerrainStudio::default();
+    studio.switch_tab(StudioTab::Water);
+    let (actions, texts) = click_in(&ctx, &world, &mut studio, "Fill the low ground");
+    assert!(
+        actions.contains(&TerrainAction::FillLowGround(terrain)),
+        "{actions:?}"
+    );
+    assert!(texts.iter().any(|(text, _)| text.ends_with("None yet.")));
+    click_in(&ctx, &world, &mut studio, "Draw a river");
+    assert_eq!(studio.tool, Some(TerrainTool::River));
+    // While it's held its options are the panel: the ways to add water
+    // come back once it's put down (coordinator 17:10Z).
+    let texts = frame_actions(&ctx, &world, &mut studio, Vec::new()).1;
+    assert!(
+        !texts.iter().any(|(text, _)| text.ends_with("Paint a pond or lake")),
+        "{texts:?}"
+    );
+    studio.pick(None);
+    click_in(&ctx, &world, &mut studio, "Paint a pond or lake");
+    assert_eq!(studio.tool, Some(TerrainTool::Water));
+    studio.pick(None);
+    // No sea or lake yet: Shape a coast can't be picked. Nor with the
+    // flood on under all of the ground: that's no water either.
+    click_in(&ctx, &world, &mut studio, "Shape a coast");
+    assert_eq!(studio.tool, None);
+    world
+        .set_property(terrain, "Water", Value::Bool(true))
+        .unwrap();
+    world
+        .set_property(terrain, "WaterLevel", Value::Number(-1000.0))
+        .unwrap();
+    // Past the half second the panel keeps what's under water for.
+    studio.water_cover = None;
+    let (_, texts) = click_in(&ctx, &world, &mut studio, "Shape a coast");
+    assert_eq!(studio.tool, None);
+    assert!(texts.iter().any(|(text, _)| text.ends_with("None yet.")), "{texts:?}");
+    // Over its ground: some under water.
+    let placement = axcenity_terrain::Placement::of(world.get(terrain).unwrap()).unwrap();
+    let data = world.terrain(terrain).unwrap();
+    let (low, high) = data.heights().iter().fold((f32::MAX, f32::MIN), |(a, b), &h| {
+        (a.min(h), b.max(h))
+    });
+    let middle = placement.world_y((low + high) / 2.0) + 0.5;
+    world
+        .set_property(terrain, "WaterLevel", Value::Number(f64::from(middle)))
+        .unwrap();
+    studio.water_cover = None;
+    let (_, texts) = click_in(&ctx, &world, &mut studio, "Shape a coast");
+    assert_eq!(studio.tool, Some(TerrainTool::Coast));
+    assert!(
+        texts
+            .iter()
+            .any(|(text, _)| text.contains("The low ground is under water up to Y")),
+        "{texts:?}"
+    );
+    assert!(texts.iter().any(|(text, _)| text.ends_with("Drain it")));
+}
+
+/// The Ground step's panel has its own buttons for its two ways to paint,
+/// as Plants and Water do, rather than a hint pointing at the bar.
+#[test]
+fn the_ground_step_paints_by_hand_or_automatically_from_the_panel() {
+    let (world, _) = layered_terrain();
+    let ctx = crate::theme::test_context();
+    let mut studio = TerrainStudio::default();
+    studio.switch_tab(StudioTab::Ground);
+    let (_, texts) = click_in(&ctx, &world, &mut studio, "Paint by hand");
+    assert_eq!(studio.tool, Some(TerrainTool::Paint));
+    assert!(
+        !texts.iter().any(|(text, _)| text.contains("bar along the bottom")),
+        "{texts:?}"
+    );
+    studio.pick(None);
+    click_in(&ctx, &world, &mut studio, "Paint automatically by slope and height");
+    assert_eq!(studio.tool, Some(TerrainTool::Auto));
+}
+
+/// At the narrowest panel (the tests' 260 points), every tool of every
+/// step keeps its words inside the panel: choices wrap onto a second row
+/// rather than running off the right (2026-12-29 review: Quay, "units"
+/// and "Beach Sand (adds the layer)" were cut away).
+#[test]
+fn every_tools_panel_fits_the_narrowest_column() {
+    let (mut world, terrain) = layered_terrain();
+    world
+        .set_property(terrain, "Water", Value::Bool(true))
+        .unwrap();
+    let ctx = crate::theme::test_context();
+    let mut wide = Vec::new();
+    // The narrowest column, and widths where a form keeps its labels
+    // beside the values.
+    for width in [240.0, 280.0, 320.0, 360.0] {
+        for tab in StudioTab::ALL {
+            for tool in std::iter::once(None).chain(tab.tools().iter().copied().map(Some)) {
+                let mut studio = TerrainStudio::default();
+                // Its first frame brings back the step it was last on.
+                frame_actions_at(width, &ctx, &world, &mut studio, Vec::new());
+                studio.switch_tab(tab);
+                studio.pick(tool);
+                for _ in 0..3 {
+                    frame_actions_at(width, &ctx, &world, &mut studio, Vec::new());
+                }
+                assert_eq!(studio.tab(), tab);
+                // Every widget as laid out, before the panel clips it.
+                ctx.viewport(|viewport| {
+                    for (_, rects) in viewport.prev_pass.widgets.layers() {
+                        for widget in rects {
+                            if widget.rect.right() > width + 0.5
+                                && widget.rect.width() < width - 5.0
+                            {
+                                wide.push(format!(
+                                    "{width} {tab:?} {tool:?}: {:?} at {:?}",
+                                    widget.id, widget.rect
+                                ));
+                            }
+                        }
+                    }
+                });
+            }
+        }
+    }
+    assert!(wide.is_empty(), "{}", wide.join("\n"));
 }

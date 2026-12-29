@@ -159,6 +159,8 @@ mod session;
 pub(crate) mod settings;
 mod shaping;
 mod status_bar;
+mod quick_house_menu;
+mod quick_houses;
 mod studios;
 mod style_pictures;
 mod update_scripts;
@@ -214,6 +216,7 @@ mod plan_print;
 mod plan_sheet;
 mod porch_options;
 mod wall_fixtures;
+mod building_lamps;
 mod ceiling_lights;
 mod bay_windows;
 mod intersections;
@@ -252,6 +255,7 @@ mod utility_line;
 mod transit_ferry;
 mod transit_land;
 mod transit_lines;
+mod transit_pill;
 mod transit_steps;
 mod transit_voices;
 mod vehicles;
@@ -2632,6 +2636,8 @@ impl EditorApp {
         // ground a let go road left put back.
         self.ground_frame(ctx);
         self.plants_frame();
+        // Fill the low ground's preview goes once the Water step isn't shown.
+        self.settle_fill_preview();
         // The Assets panel draws its 3D tiles' pictures and live views on it.
         if self.asset_browser.render_state.is_none() {
             self.asset_browser.render_state = render_state.cloned();
@@ -2752,6 +2758,8 @@ impl EditorApp {
             ctx.request_repaint_after(every);
         }
         self.generate_frame();
+        // Single trees of lines selected are looked for in what was made.
+        self.keep_standing_pieces();
         // Draw again when a traffic signal's lamp changes.
         if self.play.is_none()
             && let Some(wait) = self
@@ -3292,6 +3300,7 @@ impl EditorApp {
             self.tool_panel(ctx, rect);
             self.floor_plan_panel(ctx, rect);
             self.terrain_pill(ctx, rect);
+            self.transit_pill(ctx, rect);
             self.sketch_panel(ctx, rect);
             self.physics_drop_panel(ctx, rect);
             self.section_panel(ctx, rect);
@@ -3667,9 +3676,15 @@ mod utility_line_tests;
 #[cfg(test)]
 mod transit_lines_tests;
 #[cfg(test)]
+mod transit_pill_tests;
+#[cfg(test)]
 mod transit_land_tests;
 #[cfg(test)]
+mod transit_extend_tests;
+#[cfg(test)]
 mod transit_ferry_tests;
+#[cfg(test)]
+mod quick_house_tests;
 #[cfg(test)]
 mod style_picture_tests;
 #[cfg(test)]
@@ -3779,6 +3794,8 @@ mod vehicle_tests;
 mod version_history_tests;
 #[cfg(test)]
 mod wall_fixtures_tests;
+#[cfg(test)]
+mod building_lamps_tests;
 #[cfg(test)]
 mod ceiling_lights_tests;
 #[cfg(test)]

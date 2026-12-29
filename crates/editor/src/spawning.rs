@@ -175,6 +175,67 @@ pub fn lift_clear(world: &mut World, id: InstanceId, normal: Vec3) {
     );
 }
 
+/// A part at least this wide both ways is ground (a baseplate or a
+/// field), not something standing on it, in units.
+const GROUND_PLATE: f32 = 60.0;
+/// How far from the focus open ground for a character is looked for, in
+/// units.
+const OPEN_REACH: f32 = 24.0;
+
+/// Where a character `width` units across stands at or near `at`
+/// (coordinator 2026-12-29: a new character shouldn't land on the block
+/// the view is centred on): `at`'s ground when the ground there is open,
+/// else the nearest open ground around it within [`OPEN_REACH`], nearest
+/// first. Ground is a Terrain or a part [`GROUND_PLATE`] wide each way,
+/// facing up; anything else under its feet (a block, a roof) isn't open.
+/// `None` when there's no ground near, to leave it where it was asked.
+pub fn open_ground_near(world: &World, at: Vec3, width: f32) -> Option<Vec3> {
+    let ground_at = |x: f32, z: f32| -> Option<Vec3> {
+        let ray = Ray {
+            origin: Vec3::new(x, at.y + 200.0, z),
+            direction: Vec3::NEG_Y,
+        };
+        let hit = axcenity_scene::pick_hit(world, ray, None)?;
+        let instance = world.get(hit.part)?;
+        let ground = instance.class() == axcenity_core::ClassName::Terrain
+            || instance
+                .property("Size")
+                .and_then(Value::as_vector3)
+                .is_some_and(|size| size.x >= GROUND_PLATE && size.z >= GROUND_PLATE);
+        (ground && hit.normal.y >= GROUND).then(|| ray.at(hit.distance))
+    };
+    // Open where its middle and the four corners of its footprint are all
+    // on ground, about level.
+    let open = |x: f32, z: f32| -> Option<Vec3> {
+        let middle = ground_at(x, z)?;
+        let half = width / 2.0;
+        for (dx, dz) in [(-half, -half), (half, -half), (-half, half), (half, half)] {
+            let corner = ground_at(x + dx, z + dz)?;
+            if (corner.y - middle.y).abs() > 1.0 {
+                return None;
+            }
+        }
+        Some(middle)
+    };
+    if let Some(here) = open(at.x, at.z) {
+        return Some(here);
+    }
+    let step = width.max(1.0);
+    let mut ring = step;
+    while ring <= OPEN_REACH {
+        let around = ((std::f32::consts::TAU * ring / step).ceil() as usize).max(8);
+        for k in 0..around {
+            let turn = std::f32::consts::TAU * k as f32 / around as f32;
+            let (x, z) = (at.x + ring * turn.cos(), at.z + ring * turn.sin());
+            if let Some(spot) = open(x, z) {
+                return Some(spot);
+            }
+        }
+        ring += step;
+    }
+    None
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -206,6 +267,25 @@ mod tests {
 
     fn whole(value: f32) -> f32 {
         value.round()
+    }
+
+    #[test]
+    fn a_character_stands_beside_the_block_the_view_is_on_not_on_top() {
+        let mut world = baseplate();
+        // A 12 x 2 x 8 block in the middle of the view.
+        part(
+            &mut world,
+            Vec3::new(0.0, 1.0, 0.0),
+            Vec3::new(12.0, 2.0, 8.0),
+        );
+        let at = open_ground_near(&world, Vec3::new(0.0, 2.0, 0.0), 2.0).unwrap();
+        assert!(at.y.abs() < 1e-3, "on the ground, not the block: {at}");
+        // Off the block, but close beside it.
+        assert!(at.x.abs() > 6.0 || at.z.abs() > 4.0, "{at}");
+        assert!(at.length() < 12.0, "{at}");
+        // Open ground stays where it was asked.
+        let open = open_ground_near(&world, Vec3::new(30.0, 0.0, 5.0), 2.0).unwrap();
+        assert!((open - Vec3::new(30.0, 0.0, 5.0)).length() < 1e-3, "{open}");
     }
 
     #[test]

@@ -1,0 +1,4 @@
+---
+date: 2026-12-29
+---
+- **A tree line's hand edits stay where they were made** (`procedural` `scatter.rs` `Moved`, `Mark`, `Spot`, `matched`; `editor` `app/plant_selection/pieces.rs`): after PR 1963 a deleted or moved tree was kept by its spot number, so lengthening the line or changing its spacing slid the edit onto a neighbouring tree. Now `RemovedSpots` holds where each deleted tree grew, and `MovedSpots` where each moved tree grew, where it was put and its model, turn and scale. Each edit takes the nearest spot within half a spacing; a moved tree stands where it was put whether a spot matched or not. **Decision** (coordinator, 2026-12-29): edits are kept by place on the ground, so a gap left in front of a door stays by the door. `docs/architecture/splines.md`, `docs/editor/selection.md`.

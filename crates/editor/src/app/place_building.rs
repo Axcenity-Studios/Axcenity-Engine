@@ -369,7 +369,13 @@ impl EditorApp {
         }
         self.output.info(tr_args(
             "{tool}: click in the Scene view, as the Floor Plan panel says. Esc stops.",
-            &[("tool", &building_name(pick.tool().label()))],
+            &[(
+                "tool",
+                &building_name(super::wall_fixtures::tool_name(
+                    pick.tool(),
+                    self.viewport.plan.fixture_kind,
+                )),
+            )],
         ));
     }
 

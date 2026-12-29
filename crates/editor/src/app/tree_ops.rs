@@ -173,6 +173,25 @@ impl EditorApp {
         let tidy = |value: f32| (self.snap.units(value) * 1000.0).round() / 1000.0 + 0.0;
         Vector3::new(tidy(focus.x), tidy(focus.y), tidy(focus.z))
     }
+    /// About how tall a new character stands, in units (1.8 m), so the
+    /// camera can check its head shows too.
+    const CHARACTER_HEIGHT: f32 = 5.2;
+
+    /// Where a new character stands: the camera's focus, moved onto the
+    /// nearest open ground beside it when the view is centred on a part
+    /// (`spawning::open_ground_near`), so it doesn't land on a block.
+    pub(super) fn character_position(&self) -> Vector3 {
+        let focus = self.insert_position();
+        let at = axcenity_render::glam::Vec3::new(focus.x, focus.y, focus.z);
+        match crate::spawning::open_ground_near(&self.world, at, 2.0) {
+            Some(spot) => {
+                let tidy = |value: f32| (value * 1000.0).round() / 1000.0 + 0.0;
+                Vector3::new(tidy(spot.x), tidy(spot.y), tidy(spot.z))
+            }
+            None => focus,
+        }
+    }
+
     /// Inserts `what` where [`tree::insert_parent`] says, with a name no
     /// sibling has, and selects it. A part goes at the camera's focus point.
     ///
@@ -333,6 +352,17 @@ impl EditorApp {
             self.insert_named(what, model, what.class().as_str(), Vec::new());
             return;
         }
+        // A Fighter inserted falls when knocked out (a script's doesn't, so
+        // a game handling its own knockouts plays as before).
+        if what == Insertable::Fighter {
+            self.insert_named(
+                what,
+                near,
+                what.class().as_str(),
+                vec![("FallWhenKnockedOut", Value::Bool(true))],
+            );
+            return;
+        }
         // So does an Inventory: the character's.
         if what == Insertable::Inventory {
             let model = tree::model_of(&self.world, near.or(self.selected));
@@ -358,10 +388,13 @@ impl EditorApp {
             return;
         }
         // The whole character is one undo step; its clips are files.
-        if what == Insertable::Character {
+        // An Enemy Fighter is one too, with a Fighter the computer controls.
+        if matches!(what, Insertable::Character | Insertable::EnemyFighter) {
             let parent = tree::insert_parent(&self.world, near, what);
-            let position = self.insert_position();
-            let name = tree::unique_name(&self.world, parent, "Character");
+            let position = self.character_position();
+            let enemy = what == Insertable::EnemyFighter;
+            let base = if enemy { "Enemy" } else { "Character" };
+            let name = tree::unique_name(&self.world, parent, base);
             // The described human character when the project's library
             // has the base (refinement R10, OPEN-22).
             let character = if self.add_default_humanoid() {
@@ -371,6 +404,9 @@ impl EditorApp {
                 tree::character(&mut self.world, position, &state_machine)
             };
             self.world.set_name(character, &name).expect("just made");
+            if enemy {
+                tree::make_enemy_fighter(&mut self.world, character);
+            }
             let index = self.world.get(parent).map_or(0, |p| p.children().len());
             if self.place(
                 character,
@@ -378,6 +414,9 @@ impl EditorApp {
                 format!("Insert {name}"),
             ) {
                 self.select_from_viewport(Some(character));
+                // Moved to open ground out of sight: bring it into view.
+                let feet = axcenity_render::glam::Vec3::new(position.x, position.y, position.z);
+                self.viewport.keep_in_view(feet, Self::CHARACTER_HEIGHT);
             }
             return;
         }

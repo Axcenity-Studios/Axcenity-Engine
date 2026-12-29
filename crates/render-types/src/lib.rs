@@ -25,7 +25,8 @@ pub use graphics::{
     TextureQuality,
 };
 pub use graphics::{
-    DENSE_SCREEN_PIXELS_PER_POINT, MESH_BUDGET_SHARE, texture_budget_for, whole_gib,
+    DENSE_SCREEN_PIXELS_PER_POINT, MESH_BUDGET_SHARE, SOFTWARE_GI_CAP, texture_budget_for,
+    whole_gib,
 };
 pub use upscaling::{
     DEFAULT_UPSCALE_SHARPNESS, TEMPORAL_EXTRA_MIP_BIAS, UPSCALE_SHARPNESS_RANGE, Upscaler,

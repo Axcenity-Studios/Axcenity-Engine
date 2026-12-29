@@ -2058,8 +2058,8 @@ pub fn insert_hint(what: Insertable) -> String {
         Insertable::Fighter => {
             "Insert a Fighter into the selected character's Model to make it fight hand to \
              hand: during Play, left click attacks (hold it for a heavy attack) and F blocks. \
-             Pick its Moveset, or turn off PlayerControlled and call Attack and Block from a \
-             Script for an enemy."
+             Pick its Moveset; set Controlled by to Computer for an enemy that fights by \
+             itself, or to Nothing to fight with it from a Script (Attack and Block)."
         }
         Insertable::Ability => {
             "Insert an Ability into the selected character's Model: something it can do. Set \
@@ -2113,6 +2113,12 @@ pub fn insert_hint(what: Insertable) -> String {
              a third-person controller, Health, Inventory and an Animator playing the starter \
              state machine (Idle, Walk, Run, Jump, Fall, Sit, Crouch and more). It stands at \
              rest while editing and animates in Play."
+        }
+        Insertable::EnemyFighter => {
+            "Insert an Enemy Fighter: a Character with a Fighter the computer controls. \
+             During Play it walks up to the player, circles just out of reach, steps in to \
+             punch and raises its guard; set the Fighter's Skill from Easy to Hard. It falls \
+             when knocked out."
         }
         Insertable::Tree => {
             "Insert a Tree grown from a recipe: an oak with a detailed trunk base, leaves and \

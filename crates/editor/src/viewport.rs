@@ -1225,7 +1225,8 @@ pub struct Viewport {
     box_press_taken: bool,
     /// The selected plant a drag started on, while the selected plants are
     /// dragged, and where on the ground the mouse last was.
-    plant_grab: Option<PlantRef>,
+    /// The plant a drag has, and where on the ground it was grabbed.
+    plant_grab: Option<(PlantRef, Option<Vec3>)>,
     plant_last: Option<Vec3>,
     /// Where a drag of the selected tree line pieces started, and where it
     /// last was, on the level of the grabbed one's base.
@@ -1770,6 +1771,34 @@ impl Viewport {
     #[cfg(test)]
     pub fn swinging_to(&self) -> Option<FlyCamera> {
         self.swing_next
+    }
+
+    /// Whether `point` and the spot `height` units above it both show well
+    /// inside the view (not in its outer tenth).
+    pub fn shows(&self, point: Vec3, height: f32) -> bool {
+        let (width, tall) = self.pixel_size();
+        let aspect = if width > 0 && tall > 0 {
+            width as f32 / tall as f32
+        } else {
+            16.0 / 9.0
+        };
+        let view = axcenity_scene::CameraView::new(self.render_camera(), aspect);
+        [point, point + Vec3::Y * height].iter().all(|&at| {
+            view.project_point(at)
+                .is_some_and(|screen| screen.x.abs() <= 0.9 && screen.y.abs() <= 0.9)
+        })
+    }
+
+    /// Slides the camera, without turning or zooming, so `point` is in the
+    /// middle of the view when it and `height` above it don't show: a new
+    /// character moved to open ground beside the view's centre stays seen.
+    pub fn keep_in_view(&mut self, point: Vec3, height: f32) {
+        if self.shows(point, height) {
+            return;
+        }
+        let middle = point + Vec3::Y * (height / 2.0);
+        self.swing = None;
+        self.camera.position += middle - self.camera.focus();
     }
 
     /// The camera as it is now, to swing back to later.
@@ -2766,7 +2795,7 @@ impl Viewport {
             paint_selection_box(ui, rect, &screen, &occluders, selected, eye);
         }
         if play_camera.is_none() {
-            plants::paint_plant_boxes(ui, rect, &screen, world, assets, plants);
+            plants::paint_plant_boxes(ui, rect, &screen, world, assets, eye, plants);
             scatter_pieces::paint_piece_boxes(ui, rect, &screen, world, pieces);
         }
         if play_camera.is_none() {

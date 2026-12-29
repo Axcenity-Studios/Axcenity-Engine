@@ -16,7 +16,7 @@ use axcenity_locale::{tr, tr_args};
 use super::*;
 use crate::viewport::line_tool::StationGhost;
 use crate::widgets::Tip;
-use axcenity_render::glam::Vec3;
+use axcenity_render::glam::{Vec2, Vec3};
 
 /// The kind of track step 1 draws: two tracks, so trains can pass.
 pub(in crate::app) const TRACK_KIND: PathPreset = PathPreset::DoubleTrack;
@@ -160,16 +160,43 @@ pub(in crate::app) fn join_for(world: &World, from: InstanceId, to: InstanceId) 
     best.filter(|j| j.metres <= JOIN_REACH_M)
 }
 
+/// The Station `line`'s last stop calls at, if it calls at one.
+pub(in crate::app) fn last_station(world: &World, line: InstanceId) -> Option<InstanceId> {
+    let stop = *transit::stops_of(world, line).last()?;
+    match world.get(stop)?.property("Station")? {
+        Value::Instance(Some(station)) => Some(*station),
+        _ => None,
+    }
+}
+
 /// The Scene view's ghost for a click at `spot` (the line's stop
 /// `next`) that does `click`, its platforms `long` units long.
-fn station_ghost(
+pub(in crate::app) fn station_ghost(
     spot: Vec3,
     next: usize,
     click: transit::StationClick,
     long: f64,
+    last: Option<InstanceId>,
 ) -> StationGhost {
     use axcenity_procedural::rail::station::TooClose;
     let (outline, fits, words) = match click {
+        // The stop just added: a second click (a double-click) mustn't
+        // add it again, so it isn't offered.
+        transit::StationClick::At(station) if Some(station.id) == last => {
+            let name = if station.name.is_empty() {
+                tr("This station").to_owned()
+            } else {
+                station.name
+            };
+            (
+                Vec::new(),
+                false,
+                tr_args(
+                    "{name} is stop {number}: click further along for the next one.",
+                    &[("name", &name), ("number", &(next - 1))],
+                ),
+            )
+        }
         transit::StationClick::At(station) => {
             let name = if station.name.is_empty() {
                 tr("this station").to_owned()
@@ -185,36 +212,39 @@ fn station_ghost(
                 ),
             )
         }
-        transit::StationClick::New { footprint, .. } => (
-            footprint
-                .outline
-                .iter()
-                .map(|quad| quad.map(|c| c.as_vec3()))
-                .collect(),
-            true,
-            tr_args("Click to add station {number} here", &[("number", &next)]),
-        ),
-        transit::StationClick::Blocked { why, outline } => {
-            let words = match why {
-                TooClose::NearEnd { .. } => tr_args(
-                    "Too near the end of the track: a station needs {metres} m of platform and 10 m of track past each end.",
-                    &[("metres", &(long * METRES).round())],
-                ),
-                TooClose::NearStation { name, metres } if metres < 1.0 => tr_args(
-                    "That would overlap {name}'s platforms: stations need 30 m between them.",
-                    &[("name", &name)],
-                ),
-                TooClose::NearStation { name, metres } => tr_args(
-                    "Too near {name} ({metres} m): stations need 30 m between their platforms.",
-                    &[("name", &name), ("metres", &metres.round())],
-                ),
-                TooClose::NoRailway => tr("No track here.").to_owned(),
+        transit::StationClick::New { footprint, at, .. } => {
+            // Too near the track's end, it goes as near as it fits: the
+            // ghost shows where.
+            let slid = Vec3::new(at.x as f32 - spot.x, 0.0, at.z as f32 - spot.z).length()
+                > (1.0 / METRES) as f32;
+            let words = if slid {
+                tr_args(
+                    "Click to add station {number}, as near here as it fits",
+                    &[("number", &next)],
+                )
+            } else {
+                tr_args("Click to add station {number} here", &[("number", &next)])
             };
+            (
+                footprint
+                    .outline
+                    .iter()
+                    .map(|quad| quad.map(|c| c.as_vec3()))
+                    .collect(),
+                true,
+                words,
+            )
+        }
+        transit::StationClick::Blocked { why, outline } => {
+            // A track too short for this line's trains but long enough
+            // for shorter ones: a click takes those, there and then.
+            let fits = matches!(why, TooClose::TooShort { cars, .. } if cars > 0);
+            let words = refusal_words(why, long);
             let outline = outline
                 .iter()
                 .map(|quad| quad.map(|c| c.as_vec3()))
                 .collect();
-            (outline, false, words)
+            (outline, fits, words)
         }
     };
     StationGhost {
@@ -222,6 +252,44 @@ fn station_ghost(
         outline,
         fits,
         words,
+    }
+}
+
+/// Why no station of platforms `long` units long goes where it was
+/// clicked, and what to do, in words.
+pub(in crate::app) fn refusal_words(
+    why: axcenity_procedural::rail::station::TooClose,
+    long: f64,
+) -> String {
+    use axcenity_procedural::rail::station::TooClose;
+    match why {
+        TooClose::NearEnd { .. } => tr_args(
+            "Too near the end of the track: a station needs {metres} m of platform and 10 m of track past each end.",
+            &[("metres", &(long * METRES).round())],
+        ),
+        TooClose::NearStation { name, metres } if metres < 1.0 => tr_args(
+            "That would overlap {name}'s platforms: stations need 30 m between them.",
+            &[("name", &name)],
+        ),
+        TooClose::NearStation { name, metres } => tr_args(
+            "Too near {name} ({metres} m): stations need 30 m between their platforms.",
+            &[("name", &name), ("metres", &metres.round())],
+        ),
+        TooClose::NoRailway => tr("No track here.").to_owned(),
+        TooClose::TooShort { metres, cars } if cars > 0 => tr_args(
+            "This track is {metres} m long, too short for this line's trains. Click to use {cars}-car trains and add the station.",
+            &[("metres", &metres.round()), ("cars", &cars)],
+        ),
+        TooClose::TooShort { metres, .. } => tr_args(
+            "This track is {metres} m long: a station needs at least {need} m. Draw more track first.",
+            &[
+                ("metres", &metres.round()),
+                (
+                    "need",
+                    &(axcenity_procedural::rail::station::platform_for(1) * METRES + 20.0).round(),
+                ),
+            ],
+        ),
     }
 }
 
@@ -259,14 +327,24 @@ impl EditorApp {
         join_for(&self.world, on[before]?, on[k]?).map(Fix::Join)
     }
 
-    /// Moves a railway's end onto another's, as one undo step.
-    fn join_tracks(&mut self, join: Join) {
-        self.change(
-            join.point,
-            Field::Property("Position"),
-            tr("Join the tracks").to_owned(),
-            vec![Edit::Property("Position", Value::Vector3(join.to))],
-        );
+    /// Moves a railway's end onto another's and makes the two one track
+    /// (so no buffer stops stand between and one train runs through), as
+    /// one undo step.
+    pub(in crate::app) fn join_tracks(&mut self, join: Join) {
+        let before = self.world.clone();
+        let _ = self
+            .world
+            .set_property(join.point, "Position", Value::Vector3(join.to));
+        let to = Vec3::new(join.to.x, join.to.y, join.to.z);
+        let meets = self.meeting_tracks().into_iter().find(|&(.., a, b)| {
+            Vec2::new(a.x - to.x, a.z - to.z).length() < 0.1
+                || Vec2::new(b.x - to.x, b.z - to.z).length() < 0.1
+        });
+        if let Some((path, other, a, b)) = meets {
+            self.join_into(path, other, (a, b));
+        }
+        self.history
+            .record_world(&mut self.world, tr("Join the tracks").to_owned(), before);
         self.history.seal();
         self.generate_frame();
     }
@@ -307,17 +385,43 @@ impl EditorApp {
             self.road_options.line_speed = speed;
         }
         self.transit.drawing_track = true;
+        // More track carries the track there is on from its end, rather
+        // than starting a second one (Paul: "I want to extend the train
+        // track not make a new track"). Backspace lets go of the end.
+        if !bus
+            && self.viewport.road_tool.points.is_empty()
+            && let Some(end) = self.track_to_carry_on()
+        {
+            self.viewport.road_tool.points = vec![end];
+            self.viewport.road_tool.mode = self.road_draw.mode;
+        }
+    }
+
+    /// The end "Draw more track" starts from: where the railway selected
+    /// (or its Spline), else the only one, was drawn to.
+    fn track_to_carry_on(&self) -> Option<Vec3> {
+        let rails = transit::railways(&self.world);
+        let picked = self.selected.and_then(|id| {
+            rails.iter().find(|(path, ..)| {
+                *path == id || self.world.get(*path).and_then(|p| p.parent()) == Some(id)
+            })
+        });
+        let (path, ..) = picked.or(match rails.as_slice() {
+            [only] => Some(only),
+            _ => None,
+        })?;
+        super::roads::drawn_to(&self.world, *path)
     }
 
     /// Whether the line the panel is making is a bus line.
-    fn edited_line_is_bus(&self) -> bool {
+    pub(in crate::app) fn edited_line_is_bus(&self) -> bool {
         self.edited_line()
             .and_then(|l| LineSettings::of(&self.world, l))
             .is_some_and(|s| !s.mode.on_rails())
     }
 
     /// What step 1 is about for the line: railways, or roads for a bus.
-    fn ways(&self, bus: bool) -> usize {
+    pub(in crate::app) fn ways(&self, bus: bool) -> usize {
         if bus {
             transit::roads(&self.world).len()
         } else {
@@ -345,13 +449,22 @@ impl EditorApp {
             (spot * 2.0).round().as_ivec3().to_array(),
         );
         if self.transit.ghost_for == Some(key) && view.ghost.is_some() {
+            // The pointer moved a little, within the same half unit: the
+            // same ghost, where the pointer is (else it'd hide, and the
+            // marker would offer a station a click may refuse).
+            if let Some(ghost) = self.transit.view.as_mut().and_then(|v| v.ghost.as_mut()) {
+                ghost.spot = spot;
+            }
             return;
         }
         let next = view.stops.len() + 1;
         self.transit.ghost_for = Some(key);
         let long = self.line_platform();
+        let last = self
+            .edited_line()
+            .and_then(|line| last_station(&self.world, line));
         let ghost = transit::station_click(&self.world, spot.as_dvec3(), long)
-            .map(|click| station_ghost(spot, next, click, long));
+            .map(|click| station_ghost(spot, next, click, long, last));
         if let Some(view) = self.transit.view.as_mut() {
             view.ghost = ghost;
         }
@@ -369,8 +482,15 @@ impl EditorApp {
         if self.transit.drawing_track && self.road_tool.is_none() {
             self.transit.drawing_track = false;
             let bus = self.edited_line_is_bus();
-            if self.ways(bus) > 0 && self.edited_line().is_some() {
+            if self.ways(bus) > 0
+                && let Some(line) = self.edited_line()
+            {
                 self.transit.adding = true;
+                // The line, not the track just drawn, is what's selected
+                // (and what Explorer lights and Delete would remove).
+                if self.selected != Some(line) {
+                    self.select_from_viewport(Some(line));
+                }
             }
         }
     }
@@ -425,6 +545,13 @@ impl EditorApp {
             tr("Draw the track")
         };
         let land_note = !bus && (railways == 0 || drawing) && self.land_too_small();
+        // Railways drawn apart whose ends meet: one click joins them.
+        let meeting = if bus || railways < 2 {
+            Vec::new()
+        } else {
+            self.meeting_tracks()
+        };
+        let mut join = None;
         card(ui, 1, title, state, &summary, |ui| {
             if bus && railways > 0 && !drawing {
                 ui.label(tr(
@@ -482,7 +609,30 @@ impl EditorApp {
             if !bus && drawing {
                 self.curve_note(ui, playing);
             }
+            if !bus
+                && !drawing
+                && let Some(&meet) = meeting.first()
+            {
+                ui.label(
+                    egui::RichText::new(tr(
+                        "Two tracks meet end to end but are separate, so trains stop at buffer stops there.",
+                    ))
+                    .weak(),
+                );
+                ui.add_enabled_ui(!playing, |ui| {
+                    if ui
+                        .button(tr("Join into one track"))
+                        .tip(tr("Makes them one track with the first one's settings, so trains run through."))
+                        .clicked()
+                    {
+                        join = Some(meet);
+                    }
+                });
+            }
         });
+        if let Some((path, other, at, theirs)) = join {
+            self.join_ends(path, other, (at, theirs));
+        }
         if draw {
             if drawing {
                 self.road_tool = None;
@@ -583,10 +733,19 @@ impl EditorApp {
                     .weak(),
                 );
             }
+            if adding {
+                // Ending it is in the bar along the Scene View's bottom,
+                // where the pointer is (`transit_pill.rs`).
+                ui.label(
+                    egui::RichText::new(tr(
+                        "When they're all there, press Done adding in the bar at the bottom of the Scene View, or Esc.",
+                    ))
+                    .weak(),
+                );
+                return;
+            }
             ui.add_enabled_ui(!playing, |ui| {
-                let text = if adding {
-                    tr("Done adding")
-                } else if bus && stops == 0 {
+                let text = if bus && stops == 0 {
                     tr("Add stops")
                 } else if bus {
                     tr("Add more stops")
@@ -597,7 +756,7 @@ impl EditorApp {
                 };
                 if ui
                     .add(egui::Button::selectable(
-                        adding,
+                        false,
                         theme::with_icon(icons::MAP_PIN_PLUS, text),
                     ))
                     .tip(if bus {

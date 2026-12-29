@@ -204,11 +204,15 @@ fn frame_moving(
 
 /// Over 100 ms each way, the player struck walks across in front of the
 /// jab: it lands where the attacker saw them (lag compensation), and
-/// neither player's device is moved back by the server.
+/// neither player's device is moved back by the server. They stand 2.3
+/// units (0.8 m) apart, a little inside the jab's reach: at 2.5 the fist
+/// only just met the head, by about 0.4 cm, and the struck one's stance
+/// bounce (2.8 cm since FightStance version 3) can take a head that far
+/// out of the way.
 #[test]
 fn over_a_slow_connection_a_jab_lands_on_a_player_walking_past_as_the_attacker_saw_them() {
     let (mut devices, folder, saves) = fight_night("fights-lag", Duration::from_millis(100));
-    stand_behind(&mut devices, "Player", "Player2", 2.5);
+    stand_behind(&mut devices, "Player", "Player2", 2.3);
     let corrections = corrections(&devices);
     let full = health(&devices[0].sim.world, "Player2");
     let walk = |n: usize| MoveInput {

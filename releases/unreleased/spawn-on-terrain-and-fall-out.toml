@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "gameplay"
+title = "Characters stand on Terrain at Play, and come back after falling out of the world"
+details = "With no SpawnPoint, Play put the character at the origin even when Terrain rose over it, so in a new project whose base plate was swapped for Terrain it stood inside the ground, fell through and kept falling for ever, until it tore apart far below. It now stands on the Terrain's ground there, on a hill too. And a character whose every part falls below the new Players.FallOutHeight (-500, or 100 under the lowest Terrain's bottom if that's lower) dies and respawns on a SpawnPoint after RespawnTime."
+features = ["gameplay.humanoid"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

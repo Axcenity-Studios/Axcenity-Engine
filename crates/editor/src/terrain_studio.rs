@@ -35,6 +35,8 @@ pub(crate) mod scatter;
 mod tiles;
 mod tool_settings;
 mod water;
+#[cfg(test)]
+pub(crate) use water::water_cover;
 pub(crate) mod world_presets;
 
 use axcenity_editor_kit::numeric;
@@ -136,6 +138,21 @@ impl Quality {
     }
 }
 
+/// The flood Fill the low ground shows before it's kept: the terrain's
+/// Water and WaterLevel are set to it in the world (not as an undo step),
+/// so the Scene View shows it, and put back on Cancel or when the Water
+/// step is left (coordinator 2026-12-29: one click flooding a whole flat
+/// map would be a shock).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct FillPreview {
+    pub terrain: InstanceId,
+    /// The previewed level, world Y, and the share of the ground under it.
+    pub level: f32,
+    pub share: f32,
+    /// The terrain's Water and WaterLevel before.
+    pub before: (bool, f64),
+}
+
 /// What the app should do, from the panel.
 #[derive(Clone, Debug, PartialEq)]
 pub enum TerrainAction {
@@ -151,6 +168,16 @@ pub enum TerrainAction {
     PlantOne,
     /// The Scatter pane, to paint many plants at once.
     PaintPlants,
+    /// Show the terrain's flood at a level that puts some of its ground
+    /// under water (if the one it has would cover none or most), as a
+    /// preview: Fill it keeps it, Cancel puts it back.
+    FillLowGround(InstanceId),
+    /// Keep the previewed flood, as one undo step.
+    KeepFill,
+    /// Put the flood back as it was before the preview.
+    CancelFill,
+    /// Take away all the terrain's painted water, as one undo step.
+    ClearPaintedWater(InstanceId),
     /// A new flat terrain this many units across, tall and long, with
     /// `samples` samples along X.
     Create {
@@ -333,8 +360,6 @@ pub struct TerrainStudio {
     pub tool: Option<TerrainTool>,
     /// The tab shown while no tool is held (see [`TerrainStudio::tab`]).
     tab: StudioTab,
-    /// Each tab's last-used tool, picked again on switching back to it.
-    last_tools: [Option<TerrainTool>; 4],
     /// True once the tab shown last run has been read from egui's memory.
     tab_restored: bool,
     /// The selection the panel last saw, to notice a new one.
@@ -426,6 +451,12 @@ pub struct TerrainStudio {
     /// for the Land step's Generate button: (terrain, when looked at in
     /// egui seconds, flat). Looked at again every half second.
     flat: Option<(InstanceId, f64, bool)>,
+    /// What the terrain the Water step showed last holds: (terrain, when
+    /// looked at, the flood's level then, what it covers). Looked at again
+    /// every half second, or when the level moves.
+    water_cover: Option<(InstanceId, f64, Option<f32>, water::WaterCover)>,
+    /// Fill the low ground's preview, while it waits for Fill it or Cancel.
+    pub(crate) fill_preview: Option<FillPreview>,
     /// What Remove an area's box held when the panel was last drawn, to
     /// scroll to its line when a new box is drawn.
     held_box: Option<String>,
@@ -467,7 +498,6 @@ impl Default for TerrainStudio {
         Self {
             tool: None,
             tab: StudioTab::Land,
-            last_tools: [None; 4],
             tab_restored: false,
             last_selected: None,
             target: None,
@@ -518,6 +548,8 @@ impl Default for TerrainStudio {
             shown: false,
             plants_box: None,
             flat: None,
+            water_cover: None,
+            fill_preview: None,
             held_box: None,
             remove: RemoveKinds::default(),
             changed_at: None,
@@ -720,8 +752,12 @@ impl TerrainStudio {
                                 self.pick(Some(TerrainTool::Generate));
                             }
                         }
-                        // The Plants step's own buttons are below.
-                        None if tab == StudioTab::Plants => {}
+                        // The Plants and Water steps' own buttons are
+                        // below.
+                        None if matches!(
+                            tab,
+                            StudioTab::Ground | StudioTab::Plants | StudioTab::Water
+                        ) => {}
                         None => {
                             hint(ui, tab.pick_hint());
                             hint(
@@ -739,6 +775,9 @@ impl TerrainStudio {
                         StudioTab::Ground => {
                             let painting =
                                 matches!(self.tool, Some(TerrainTool::Paint | TerrainTool::Auto));
+                            if self.tool.is_none() {
+                                self.paint_ground_card(ui);
+                            }
                             self.layers_section(ui, cx, terrain, painting, &mut actions);
                             self.view_section(ui);
                         }
@@ -769,9 +808,12 @@ impl TerrainStudio {
                             });
                             self.view_section(ui);
                         }
+                        // Rivers, lakes and the coast in one place: the
+                        // ways to add water, what's there, then its look
+                        // (2026-12-29 review).
                         StudioTab::Water => {
+                            self.water_step(ui, cx, terrain, &mut actions);
                             hint(ui, tr("Roads are in Transport, on the left."));
-                            self.water_section(ui, cx.world, terrain, &mut actions);
                             self.view_section(ui);
                         }
                     }
@@ -915,13 +957,14 @@ impl TerrainStudio {
             ui.label(
                 egui::RichText::new(tr(
                     "A terrain is ground you can sculpt, paint and generate: hills, \
-                     mountains, islands. Pick a size to begin.",
+                     mountains, islands. Its size is under the button.",
                 ))
                 .color(palette.text_secondary),
             );
             ui.add_space(6.0);
-            self.size_controls(ui);
-            ui.add_space(6.0);
+            // The button first, then its size: in a new project the scene's
+            // settings under the studio left only the sizes on screen
+            // (2026-12-29 beginner's pass).
             let size = self.new_terrain;
             if ui
                 .add(widgets::button(
@@ -940,6 +983,8 @@ impl TerrainStudio {
                 });
                 self.pick(Some(TerrainTool::Generate));
             }
+            ui.add_space(6.0);
+            self.size_controls(ui);
         });
     }
 
@@ -1302,6 +1347,46 @@ impl TerrainStudio {
         });
     }
 
+    /// The Ground step's two ways to paint, as the Plants and Water steps
+    /// have their own buttons in the panel (coordinator 17:10Z: not a hint
+    /// that sends people to the bar).
+    fn paint_ground_card(&mut self, ui: &mut egui::Ui) {
+        let palette = theme::palette(ui.ctx());
+        let mut picked = None;
+        card(ui, |ui| {
+            ui.label(
+                egui::RichText::new(tr("Paint the ground"))
+                    .family(theme::medium_family())
+                    .color(palette.text_strong),
+            );
+            for (tool, label) in [
+                (TerrainTool::Paint, tr("Paint by hand")),
+                (
+                    TerrainTool::Auto,
+                    tr("Paint automatically by slope and height"),
+                ),
+            ] {
+                to_edge(ui, |ui| {
+                    if ui
+                        .add(widgets::button(
+                            Role::Secondary,
+                            Some(tool.icon()),
+                            label,
+                            &palette,
+                        ))
+                        .on_hover_text(tool.hint())
+                        .clicked()
+                    {
+                        picked = Some(tool);
+                    }
+                });
+            }
+        });
+        if picked.is_some() {
+            self.pick(picked);
+        }
+    }
+
     /// Whether `terrain` is flat, with no shape yet (looked at again every
     /// half second, as a big terrain has millions of samples).
     fn is_flat(&mut self, cx: &StudioContext, terrain: InstanceId) -> bool {
@@ -1345,6 +1430,24 @@ pub(super) fn roomy(ui: &egui::Ui) -> bool {
 const ROOMY: f32 = 600.0;
 
 /// A quiet box around related controls.
+/// `body` kept to the room left before the panel's edge, so a checkbox or
+/// label in a form's value column wraps there rather than running off it
+/// (a form's columns can be wider than the panel).
+pub(crate) fn to_edge<R>(ui: &mut egui::Ui, body: impl FnOnce(&mut egui::Ui) -> R) -> R {
+    // Never wider than it already is: in a card, widening it would push
+    // the card's frame past the panel and every row under it with it.
+    let room = ui.clip_rect().right().min(ui.max_rect().right()) - ui.cursor().left();
+    ui.scope(|ui| {
+        if room.is_finite() && room > 40.0 {
+            ui.set_max_width(room);
+        }
+        // A grid's cells are rows, where text runs on unless told to wrap.
+        ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Wrap);
+        body(ui)
+    })
+    .inner
+}
+
 pub(crate) fn card(ui: &mut egui::Ui, body: impl FnOnce(&mut egui::Ui)) {
     let palette = theme::palette(ui.ctx());
     egui::Frame::new()

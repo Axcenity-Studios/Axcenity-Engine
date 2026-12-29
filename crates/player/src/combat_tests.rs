@@ -2,7 +2,7 @@
 //! frame order with physics, Animators and the combat step. The blows are
 //! judged on the real starter clips (`HumanoidAnimations.glb`, CC0).
 
-use axcenity_core::{ClassName, Value, Vector3};
+use axcenity_core::{ClassName, InstanceId, Value, Vector3, World};
 
 use super::*;
 
@@ -570,6 +570,70 @@ fn a_knocked_down_boxer_takes_its_time_getting_up() {
     );
 }
 
+/// A Fighter whose FallWhenKnockedOut is on, knocked out, falls as a
+/// ragdoll: through the default character's Avatar (its RagdollOnDeath
+/// off), and put down by the Fighter in a character with no Avatar. Off
+/// (a script's Fighter), it stays standing as before; and a character with
+/// no Avatar that a script already put down (its controller dead) is left
+/// to that.
+#[test]
+fn a_knocked_out_fighter_falls_only_when_asked_and_not_over_a_scripts_own() {
+    // (name, FallWhenKnockedOut, the Avatar kept, a script puts it down)
+    for (name, on, avatar, scripted) in [
+        ("avatar", true, true, false),
+        ("bare", true, false, false),
+        ("off", false, true, false),
+        ("off-bare", false, false, false),
+        ("scripted", true, false, true),
+    ] {
+        let mut game = Game::new(&format!("knockout-{name}"), 4.0, false);
+        let target = game.character("Target");
+        let world = &mut game.world;
+        let fighter = world.find_first_child(target, "Fighter").unwrap();
+        world
+            .set_property(fighter, "FallWhenKnockedOut", Value::Bool(on))
+            .unwrap();
+        let children = |world: &World, class: fn(ClassName) -> bool| -> Vec<InstanceId> {
+            world
+                .descendants_iter(target)
+                .filter(|&id| world.get(id).is_some_and(|i| class(i.class())))
+                .collect()
+        };
+        let avatars = children(world, |c| c == ClassName::Humanoid);
+        assert_eq!(avatars.len(), 1, "the default character has an Avatar");
+        if !avatar {
+            world.destroy(avatars[0]).unwrap();
+        }
+        game.frames(20);
+        let controller = children(&game.world, ClassName::is_character_controller)[0];
+        let movement = |world: &World| world.get(controller).unwrap().property("Movement").cloned();
+        let dead = Some(Value::String(axcenity_character::DEAD.to_owned()));
+        if scripted {
+            game.world
+                .set_property(controller, "Movement", dead.clone().unwrap())
+                .unwrap();
+        }
+        let health = children(&game.world, |c| c == ClassName::Health)[0];
+        game.world
+            .set_property(health, "Health", Value::Number(0.0))
+            .unwrap();
+        game.frames(30);
+        let ragdolls = children(&game.world, |c| c == ClassName::Ragdoll);
+        let fallen = ragdolls
+            .iter()
+            .any(|&r| game.world.get(r).unwrap().property("Enabled") == Some(&Value::Bool(true)));
+        assert_eq!(fallen, on && !scripted, "{name}: ragdolls {ragdolls:?}");
+        assert_eq!(
+            movement(&game.world) == dead,
+            avatar || on || scripted,
+            "{name}: the controller stops"
+        );
+        if !on {
+            assert!(ragdolls.is_empty(), "{name}: nothing is built");
+        }
+    }
+}
+
 /// A jab thrown while walking plays over the upper body only: the legs
 /// keep walking and the fighter keeps going. Standing, the jab's own
 /// footwork plays.
@@ -782,4 +846,222 @@ fn without_sounds_of_its_own_a_blow_plays_the_built_in_thud() {
         .collect();
     assert_eq!(heard.len(), 1, "{heard:?}");
     assert!(heard[0].starts_with("builtin:hits/light_"), "{heard:?}");
+}
+
+/// Measures (prints) how far each planted foot slides during a jab, a
+/// cross and a hook thrown from 4 units off: the lunge moves the body
+/// while the clip's feet stand still. With the controller's FootPlacement
+/// off, and on (the feet held, and stepping once they'd be carried too
+/// far). Run with `--ignored --nocapture`.
+#[test]
+#[ignore]
+fn measure_feet_sliding_through_the_combo() {
+    let throws = [("Jab", 4.0), ("Cross", 4.0), ("Hook", 4.0), ("Jab", 2.6)];
+    for (placing, (attack, gap)) in [false, true]
+        .into_iter()
+        .flat_map(|placing| throws.map(|throw| (placing, throw)))
+    {
+        let mut game = Game::new(&format!("slide-{attack}-{gap}-{placing}"), gap, true);
+        // The feet planted as the player plants them (`FootPlacement`).
+        game.animators = Animators::with_ground(axcenity_character::foot_ground);
+        game.frames(40);
+        let attacker = game.character("Attacker");
+        let body = game.world.find_first_child(attacker, "Body").unwrap();
+        let upm = axcenity_core::units::UNITS_PER_METRE as f32;
+        let feet = |game: &Game| {
+            let capsules = game
+                .animators
+                .body_capsules(&game.world, &game.assets, body)
+                .unwrap();
+            ["LeftFoot", "RightFoot"].map(|bone| {
+                let c = capsules.iter().find(|c| c.bone == bone).unwrap();
+                if c.a.y < c.b.y { c.a } else { c.b }
+            })
+        };
+        let floor = feet(&game)[0].y.min(feet(&game)[1].y);
+        if placing {
+            let controllers: Vec<_> = game
+                .world
+                .descendants_iter(attacker)
+                .filter(|&id| {
+                    game.world
+                        .get(id)
+                        .is_some_and(|i| i.property("FootPlacement").is_some())
+                })
+                .collect();
+            for c in controllers {
+                game.world
+                    .set_property(c, "FootPlacement", Value::Bool(true))
+                    .unwrap();
+            }
+        }
+        game.run(&format!("{WATCH}\nattacker:Attack(\"{attack}\")"));
+        let start = game.root("Attacker");
+        let mut last = feet(&game);
+        let mut slid = [0.0f32; 2];
+        let mut lifted = [0.0f32; 2];
+        for _ in 0..50 {
+            game.frames(1);
+            let now = feet(&game);
+            for i in 0..2 {
+                let up = (now[i].y - floor) / upm;
+                lifted[i] = lifted[i].max(up);
+                if up < 0.03 {
+                    slid[i] += now[i].with_y(0.0).distance(last[i].with_y(0.0)) / upm;
+                }
+            }
+            last = now;
+        }
+        let end = game.root("Attacker");
+        let (dx, dz) = (end.x - start.x, end.z - start.z);
+        println!(
+            "FootPlacement {placing}: {attack} from {gap} units: body moved {:.2} m; feet slid on the floor L {:.2} m R {:.2} m; lifted L {:.2} R {:.2} m",
+            (dx * dx + dz * dz).sqrt() / upm,
+            slid[0],
+            slid[1],
+            lifted[0],
+            lifted[1]
+        );
+    }
+}
+
+/// A boxer that steps in to throw its jab steps back out once it's done,
+/// to about where it stood; and the one its jab lands on gives ground with
+/// a step back rather than standing where it was struck (2026-12-29,
+/// beside real boxers).
+#[test]
+fn a_boxer_steps_in_to_jab_and_back_out_and_the_one_struck_gives_ground() {
+    let upm = axcenity_core::units::UNITS_PER_METRE as f32;
+    let mut game = Game::new("step-out", 4.0, false);
+    game.frames(40);
+    let gap = |game: &Game| {
+        let (a, t) = (game.root("Attacker"), game.root("Target"));
+        (a.x - t.x).hypot(a.z - t.z)
+    };
+    let (before, target_before) = (gap(&game), game.root("Target"));
+    game.run(&format!("{WATCH}\nattacker:Attack()"));
+    let mut nearest = before;
+    for _ in 0..20 {
+        game.frames(1);
+        nearest = nearest.min(gap(&game));
+    }
+    assert!(
+        before - nearest > 0.25 * upm,
+        "it stepped in: {before} to {nearest}"
+    );
+    let target_now = game.root("Target");
+    let gave = (target_now.z - target_before.z).abs();
+    assert!(gave > 0.1 * upm, "the one struck stepped back: {gave}");
+    game.frames(90);
+    assert_eq!(game.fighter_state("Attacker"), "Ready");
+    let after = gap(&game);
+    assert!(
+        after > nearest + 0.25 * upm,
+        "it stepped back out: {nearest} to {after} (stood {before})"
+    );
+}
+
+impl Game {
+    /// Sets who fights with `name`'s Fighter, and how well.
+    fn controlled_by(&mut self, name: &str, control: &str, skill: f64) {
+        let fighter = self
+            .world
+            .find_first_child(self.character(name), "Fighter")
+            .unwrap();
+        self.world
+            .set_property(
+                fighter,
+                "ControlledBy",
+                Value::EnumItem(axcenity_core::EnumItem {
+                    enum_name: "FighterControl".to_owned(),
+                    item: control.to_owned(),
+                }),
+            )
+            .unwrap();
+        self.world
+            .set_property(fighter, "Skill", Value::Number(skill))
+            .unwrap();
+    }
+
+    fn gap(&self) -> f32 {
+        let (a, t) = (self.root("Attacker"), self.root("Target"));
+        (a.x - t.x).hypot(a.z - t.z)
+    }
+}
+
+/// A Fighter the computer controls, with no script: it walks up to the
+/// one standing still, keeps about a jab's reach away, attacks and hurts
+/// it. The other, controlled by nothing, never swings back.
+#[test]
+fn a_computer_fighter_walks_up_circles_and_attacks_with_no_script() {
+    let mut game = Game::new("computer", 12.0, true);
+    game.controlled_by("Target", "Computer", 0.5);
+    game.controlled_by("Attacker", "Nothing", 0.5);
+    let start = game.gap();
+    let mut nearest = start;
+    let mut attacked = false;
+    let mut moved_round = 0.0f32;
+    let mut last = game.root("Target");
+    for frame in 0..(60 * 9) {
+        game.frames(1);
+        nearest = nearest.min(game.gap());
+        attacked |= game.fighter_state("Target") == "Attacking";
+        assert_ne!(game.fighter_state("Attacker"), "Attacking");
+        let now = game.root("Target");
+        if frame > 60 * 4 {
+            moved_round += (now.x - last.x).abs();
+        }
+        last = now;
+    }
+    assert!(nearest < 4.5, "it closed in from {start} to {nearest}");
+    assert!(attacked, "it attacked");
+    assert!(game.health("Attacker") < 100.0, "it landed a blow");
+    assert!(moved_round > 1.0, "it circled: {moved_round} across");
+    let gap = game.gap();
+    assert!((2.0..6.0).contains(&gap), "it keeps its distance: {gap}");
+}
+
+/// Two computer fighters on their own fight each other; neither is taken
+/// as the player's character.
+#[test]
+fn two_computer_fighters_fight_each_other_and_neither_is_the_players() {
+    let mut game = Game::new("computers", 8.0, true);
+    game.controlled_by("Target", "Computer", 1.0);
+    game.controlled_by("Attacker", "Computer", 1.0);
+    assert_eq!(axcenity_character::player_character(&game.world), None);
+    game.frames(60 * 10);
+    assert!(game.health("Attacker") < 100.0, "the Attacker was struck");
+    assert!(game.health("Target") < 100.0, "the Target was struck");
+}
+
+/// A hard computer fighter throws more blows than an easy one in the
+/// same time.
+#[test]
+fn a_hard_computer_fighter_attacks_more_often_than_an_easy_one() {
+    let attacks = |skill: f64| {
+        let mut game = Game::new(&format!("skill-{skill}"), 4.0, true);
+        game.controlled_by("Target", "Computer", skill);
+        game.controlled_by("Attacker", "Nothing", 0.5);
+        let health = game
+            .world
+            .find_first_child(game.character("Attacker"), "Health")
+            .unwrap();
+        game.world
+            .set_property(health, "MaxHealth", Value::Number(10000.0))
+            .unwrap();
+        game.world
+            .set_property(health, "Health", Value::Number(10000.0))
+            .unwrap();
+        let mut count = 0;
+        let mut was = false;
+        for _ in 0..(60 * 12) {
+            game.frames(1);
+            let now = game.fighter_state("Target") == "Attacking";
+            count += usize::from(now && !was);
+            was = now;
+        }
+        count
+    };
+    let (easy, hard) = (attacks(0.0), attacks(1.0));
+    assert!(hard > easy, "easy {easy}, hard {hard}");
 }

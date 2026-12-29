@@ -193,7 +193,9 @@ fn opens_the_milestone_1_demo_and_says_so_in_output() {
     assert_eq!(line.kind, OutputKind::Info);
     assert!(
         line.text.starts_with("Opened \"Hello Touched\" from")
-            && line.text.contains(": 4 objects, 1 script."),
+            // Floor, Pad, Ball and its script, and the sky's Atmosphere
+            // and Clouds.
+            && line.text.contains(": 6 objects, 1 script."),
         "{}",
         line.text
     );
@@ -1447,6 +1449,26 @@ pub(super) fn with_big_stack(test: impl FnOnce() + Send + 'static) {
         .unwrap()
         .join()
         .unwrap();
+}
+
+/// [`copy_of_example`] as a world made before the samples had the
+/// engine's own sky (2026-12-29): no Atmosphere, Clouds or Weather in its
+/// Lighting.
+pub(super) fn copy_of_example_without_a_sky(name: &str, test: &str) -> PathBuf {
+    let folder = copy_of_example(name, test);
+    let path = folder.join("world.json");
+    let mut world: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+    if let Some(children) = world["lighting"]["children"].as_array_mut() {
+        children.retain(|child| {
+            !matches!(
+                child["class"].as_str(),
+                Some("Atmosphere" | "Clouds" | "Weather")
+            )
+        });
+    }
+    std::fs::write(&path, serde_json::to_string_pretty(&world).unwrap()).unwrap();
+    folder
 }
 
 /// A copy of an example project in the temp directory, safe to save over.

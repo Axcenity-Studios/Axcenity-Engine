@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "editor"
+title = "Quick Building puts a finished house in front of the camera"
+details = "Quick Building, beside Floor Plan, now opens a menu of five finished houses with pictures: Brick Cottage, Farmhouse, Classic House, Modern House and Stone Lodge. Each has rooms, front and back doors, windows, a porch with steps, stairs and a roof. Pick one and it appears in front of the camera, facing you, ready to edit with the Floor Plan tools or restyle with Style, and one undo takes it away. The Building Generator is still at the bottom of the menu. Porches on two-storey houses now match the roof upstairs instead of a cobbled slate look. Style also no longer puts a band of stone round an upper floor, and the Style menu's pictures no longer show a faint copy of the picture before."
+features = ["editor.floor-plans"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"
