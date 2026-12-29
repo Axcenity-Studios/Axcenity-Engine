@@ -250,12 +250,65 @@ impl Layout {
         self.root.join("zonos3-source")
     }
 
+    /// Where Qwen3 makes lines ([`RunsOn::CardShared`] until one is set).
+    pub fn runs_on(&self) -> RunsOn {
+        std::fs::read_to_string(self.root.join("runs-on.json"))
+            .ok()
+            .and_then(|text| serde_json::from_str(&text).ok())
+            .unwrap_or_default()
+    }
+
+    /// Keeps `runs` for the next lines (and the next time the editor runs).
+    pub fn set_runs_on(&self, runs: RunsOn) -> std::io::Result<()> {
+        std::fs::create_dir_all(&self.root)?;
+        std::fs::write(
+            self.root.join("runs-on.json"),
+            serde_json::to_string(&runs).unwrap_or_default(),
+        )
+    }
+
     /// The marker an install leaves when a part is ready (its contents say
     /// how: the device, the build).
     fn marker(&self, part: &str) -> PathBuf {
         self.root.join("ready").join(format!("{part}.json"))
     }
 }
+
+/// Where Qwen3 makes lines, chosen in Settings ▸ Voices and kept in the
+/// add-on's folder (`runs-on.json`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum RunsOn {
+    /// The graphics card, with pauses so the screen keeps drawing (on
+    /// Paul's RX 9070 XT, lines took about as long and the card stayed
+    /// about 75 % busy instead of 99 %).
+    #[default]
+    CardShared,
+    /// The graphics card, as fast as it goes: the screen can stutter or
+    /// flicker while a line is made, since the voice holds the card.
+    CardFull,
+    /// The processor: the card is left alone, a line takes about four
+    /// times as long (13 s for 3.4 s of speech on a 16-core processor).
+    Processor,
+}
+
+impl RunsOn {
+    pub const ALL: [RunsOn; 3] = [RunsOn::CardShared, RunsOn::CardFull, RunsOn::Processor];
+
+    /// How much of the time the voice may keep the graphics card busy
+    /// (1 for all of it; the helper pauses between steps for the rest).
+    pub fn card_share(self) -> f64 {
+        match self {
+            RunsOn::CardShared => CARD_SHARE,
+            RunsOn::CardFull | RunsOn::Processor => 1.0,
+        }
+    }
+}
+
+/// [`RunsOn::CardShared`]'s share of the card: the voice works for three
+/// quarters of the time and pauses for a quarter, so the desktop gets a
+/// slot each frame.
+pub const CARD_SHARE: f64 = 0.75;
 
 /// What's installed.
 #[derive(Clone, Debug, Default, PartialEq)]

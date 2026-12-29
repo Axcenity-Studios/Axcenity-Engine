@@ -132,6 +132,9 @@ pub struct ObjectPreview {
     /// The root's model and its bones' pose at the playhead, when it's a
     /// skinned MeshPart.
     skeleton: Option<(Arc<Model>, Vec<BoneTransform>)>,
+    /// A face to show on the skinned root: a value for each of the
+    /// standard face controls (face capture).
+    face: Option<Vec<f32>>,
     /// The skinned root posed as Play poses it, with what follows it.
     stage: Option<Stage>,
     /// Where the stage last drew the root's joints, in the world: past the
@@ -188,6 +191,7 @@ impl Default for ObjectPreview {
             height: 1.0,
             bones: Poser::default(),
             skeleton: None,
+            face: None,
             stage: None,
             shown: None,
         }
@@ -584,6 +588,12 @@ impl ObjectPreview {
         self.skeleton = skeleton;
     }
 
+    /// Shows `face` (a value for each of the standard face controls, 0 to
+    /// 1) on the skinned root's face, or its own resting face for none.
+    pub fn pose_face(&mut self, face: Option<Vec<f32>>) {
+        self.face = face;
+    }
+
     /// The skinned root and the parts inside it posed as Play would pose
     /// them at the playhead ([`Stage`]), placing those parts in the posed
     /// copy. Until the stage has posed the root (a model still loading),
@@ -596,7 +606,7 @@ impl ObjectPreview {
             self.stage = Some(Stage::new(&self.pristine, root));
         }
         let stage = self.stage.as_mut().expect("just made");
-        let mut poses = stage.pose(&mut self.posed, assets, pose);
+        let mut poses = stage.pose(&mut self.posed, assets, pose, self.face.as_deref());
         if !poses.contains_key(&root)
             && let Some(posed) = model.pose(pose)
         {
@@ -848,6 +858,16 @@ impl ObjectPreview {
                 .orbit
                 .fit(self.middle, self.height.max(0.5), START_ZOOM),
         }
+    }
+
+    /// Frames `bone` and the bones under it (a close look at the face from
+    /// the head). Whether it could: not before the skeleton is drawn.
+    pub fn frame_bone(&mut self, bone: usize) -> bool {
+        let Some((at, radius)) = self.skeleton().and_then(|skeleton| skeleton.focus(bone)) else {
+            return false;
+        };
+        self.orbit.frame(at, radius);
+        true
     }
 
     /// Where the selected object's handles go: a part's pose, or a Model's

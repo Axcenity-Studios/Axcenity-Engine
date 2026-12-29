@@ -56,6 +56,7 @@ impl EditorApp {
             || self.surface_brush.painting
             || self.viewport.tool_armed()
             || self.transit.adding
+            || self.placing.is_some()
     }
     /// What a selection box in the viewport reached: it replaces the
     /// selection, is added to it (Shift), or is taken out of it (Ctrl on a

@@ -626,6 +626,57 @@ def broad_spray(canvas: Canvas, leaves, rng, target, *, count, leaf_len, width_s
         )
 
 
+def paired_shoot(canvas: Canvas, leaves, rng, target, *, pairs, leaf_len, angle=(30, 75),
+                 stem_color=(0.16, 0.12, 0.09), young=1.3, alternate=0.05, bend=0.25,
+                 side_shoot=False):
+    """A shrub's shoot, 20 to 30 cm: `pairs` pairs of leaves along a thin
+    stem, each pair a little off opposite (`alternate`, a share of the
+    stem), uneven in size and tilt and a little folded, smaller toward the
+    tip and a lighter, yellower green there (the young leaves), ending in
+    a tip leaf; a short side shoot of its own if `side_shoot`. A whole
+    shoot on one card, so a bush's crown is covered by a few hundred of
+    them. Even pairs evenly spaced read as a fern (2026-12-29 review)."""
+    w, h = canvas.w, canvas.h
+    base = np.array([w * 0.5, h - 2 * SUPER], np.float32)
+    lean = rng.normal(0, 0.12)
+    # (drawn shorter than the canvas so a leaning shoot stays on it; `fit`
+    # scales it to its cell)
+    stem = curve(base, rotate(np.array([0, -1.0]), lean), h * 0.6, rng.normal(0, bend), 24, rng)
+    stems = [(stem, np.linspace(4.5, 1.5, len(stem)) * SUPER, int(pairs), 1.0)]
+    if side_shoot:
+        p, d = along_polyline(stem, rng.uniform(0.3, 0.5))
+        side = 1 if rng.integers(2) else -1
+        pts = curve(p, rotate(d, side * math.radians(rng.uniform(30, 45))), h * rng.uniform(0.2, 0.27),
+                    -side * rng.uniform(0.1, 0.3), 12, rng)
+        stems.append((pts, np.linspace(3.0, 1.2, len(pts)) * SUPER, 3, 0.8))
+    young_tint = target * np.array([1.12, 1.12, 0.9], np.float32) * young
+    pieces = []
+    for pts, widths, n, scale in stems:
+        draw_stalk(canvas, pts, widths, stem_color)
+        for i in range(n):
+            t0 = 0.12 + 0.82 * (i + rng.uniform(-0.2, 0.2)) / max(n - 1, 1)
+            # Largest a third of the way up, small near the tip.
+            size = leaf_len * h * scale * (1.0 - 0.5 * max(t0 - 0.3, 0.0) / 0.7)
+            for side in (-1, 1):
+                t = float(np.clip(t0 + side * alternate * rng.uniform(0.3, 1.0), 0.05, 0.97))
+                p, d = along_polyline(pts, t)
+                tint = target + (young_tint - target) * (t ** 1.5)
+                ang = side * math.radians(rng.uniform(*angle))
+                pieces.append((rng.uniform(), p, rotate(d, ang), size * rng.uniform(0.75, 1.2), tint))
+        p, d = along_polyline(pts, 1.0)
+        pieces.append((1.0, p, d, leaf_len * h * scale * 0.55, young_tint))
+    pieces.sort(key=lambda x: x[0])
+    for depth, p, ld, size, tint in pieces:
+        leaf = leaves[rng.integers(len(leaves))]
+        end = p + ld * size * 0.08
+        draw_leaf(
+            canvas, leaf, end, ld, size, rng.uniform(-0.9, 0.9), rng.uniform(-0.7, 0.5),
+            fold=rng.uniform(0.3, 0.55),
+            tint=leaf_tint(leaf, tint, rng, 0.12) * (0.85 + 0.15 * depth),
+            mirror=bool(rng.integers(2)),
+        )
+
+
 def narrow_leaves(leaves: list[Leaf], width: float) -> list[Leaf]:
     """Copies of `leaves` squeezed across, for willow's long blades."""
     out = []
@@ -1052,6 +1103,31 @@ def bake_needles():
     write_atlas("needles_spruce", cells(spruce, 41), (0.35, 0.6), paint=True)
 
 
+def bake_shrub(root: Path):
+    """A field bush's leafy shoots: 5 to 8 uneven pairs of oval leaves
+    (LeafSet024's) along each 20 to 30 cm shoot, in three kinds (straight,
+    bent, with a side shoot) mixed (2026-12-29 reviews)."""
+    grid = [
+        (c / 3, r / 3, (c + 1) / 3, (r + 1) / 3) for r in range(3) for c in range(3)
+    ]
+    broad = cut_leaves(find_set(root, "LeafSet024"), "LeafSet024", grid, stem_right=False)
+    flatten_scan(broad, 0.75)
+
+    def shrub_cell(c, rng, i):
+        # Three kinds mixed, each shoot its own shade of green.
+        shade = SUMMER * np.array([rng.uniform(0.85, 1.1), rng.uniform(0.9, 1.08), rng.uniform(0.8, 1.1)],
+                                  np.float32)
+        kind = i % 3
+        if kind == 0:
+            paired_shoot(c, broad[:6], rng, shade, pairs=rng.integers(5, 7), leaf_len=0.113)
+        elif kind == 1:
+            paired_shoot(c, broad[:6], rng, shade, pairs=rng.integers(6, 9), leaf_len=0.1, bend=0.3)
+        else:
+            paired_shoot(c, broad[:6], rng, shade, pairs=rng.integers(5, 7), leaf_len=0.1,
+                         side_shoot=True)
+    write_atlas("leaves_shrub_shoots", cells(shrub_cell, 28), (0.4, 0.62), paint=True)
+
+
 def bake_maple(root: Path):
     """Maple sprays: a few big five-lobed leaves on long stalks near a
     short twig's end, so the lobes still read 10 m off (LeafSet027's
@@ -1086,6 +1162,8 @@ def main():
         bake_leaves(root)
     if not only or "maple" in only:
         bake_maple(root)
+    if not only or "shrub" in only:
+        bake_shrub(root)
     if "needles" in only:
         bake_needles()
 

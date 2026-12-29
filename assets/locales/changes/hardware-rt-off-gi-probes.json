@@ -1,0 +1,101 @@
+{
+  "de": {
+    "Keep software GI": "Software-GI behalten",
+    "Puts ray traced GI back to {quality}, traced in software.": "Setzt Raytracing-GI wieder auf {quality}, in Software berechnet.",
+    "Ray traced GI was switched to probes too: without hardware ray tracing it is traced in software, which costs GPU time every frame.": "Raytracing-GI wurde ebenfalls auf Sonden umgestellt: Ohne Hardware-Raytracing wird es in Software berechnet, was in jedem Frame GPU-Zeit kostet.",
+    "Ray traced GI {quality} is still on: without hardware ray tracing it is traced in software, which costs GPU time every frame.": "Raytracing-GI {quality} ist noch an: Ohne Hardware-Raytracing wird es in Software berechnet, was in jedem Frame GPU-Zeit kostet.",
+    "Software GI on": "Software-GI an",
+    "Turns ray traced GI off: light probes keep their bakes.": "Schaltet Raytracing-GI aus: Lichtsonden behalten ihr Baking.",
+    "Use probes": "Sonden verwenden"
+  },
+  "es": {
+    "Keep software GI": "Mantener GI por software",
+    "Puts ray traced GI back to {quality}, traced in software.": "Vuelve a poner la GI con trazado de rayos en {quality}, calculada por software.",
+    "Ray traced GI was switched to probes too: without hardware ray tracing it is traced in software, which costs GPU time every frame.": "La GI con trazado de rayos también pasó a sondas: sin trazado de rayos por hardware se calcula por software, lo que cuesta tiempo de GPU en cada fotograma.",
+    "Ray traced GI {quality} is still on: without hardware ray tracing it is traced in software, which costs GPU time every frame.": "La GI con trazado de rayos {quality} sigue activa: sin trazado de rayos por hardware se calcula por software, lo que cuesta tiempo de GPU en cada fotograma.",
+    "Software GI on": "GI por software activa",
+    "Turns ray traced GI off: light probes keep their bakes.": "Desactiva la GI con trazado de rayos: las sondas de luz conservan su horneado.",
+    "Use probes": "Usar sondas"
+  },
+  "fr": {
+    "Keep software GI": "Garder la GI logicielle",
+    "Puts ray traced GI back to {quality}, traced in software.": "Remet la GI en lancer de rayons sur {quality}, calculée en logiciel.",
+    "Ray traced GI was switched to probes too: without hardware ray tracing it is traced in software, which costs GPU time every frame.": "La GI en lancer de rayons est aussi passée aux sondes : sans lancer de rayons matériel, elle est calculée en logiciel, ce qui coûte du temps GPU à chaque image.",
+    "Ray traced GI {quality} is still on: without hardware ray tracing it is traced in software, which costs GPU time every frame.": "La GI en lancer de rayons {quality} est toujours active : sans lancer de rayons matériel, elle est calculée en logiciel, ce qui coûte du temps GPU à chaque image.",
+    "Software GI on": "GI logicielle active",
+    "Turns ray traced GI off: light probes keep their bakes.": "Désactive la GI en lancer de rayons : les sondes de lumière gardent leur précalcul.",
+    "Use probes": "Utiliser les sondes"
+  },
+  "it": {
+    "Keep software GI": "Mantieni la GI software",
+    "Puts ray traced GI back to {quality}, traced in software.": "Riporta la GI in ray tracing a {quality}, calcolata via software.",
+    "Ray traced GI was switched to probes too: without hardware ray tracing it is traced in software, which costs GPU time every frame.": "Anche la GI in ray tracing è passata alle sonde: senza ray tracing hardware viene calcolata via software, con un costo di tempo GPU a ogni fotogramma.",
+    "Ray traced GI {quality} is still on: without hardware ray tracing it is traced in software, which costs GPU time every frame.": "La GI in ray tracing {quality} è ancora attiva: senza ray tracing hardware viene calcolata via software, con un costo di tempo GPU a ogni fotogramma.",
+    "Software GI on": "GI software attiva",
+    "Turns ray traced GI off: light probes keep their bakes.": "Disattiva la GI in ray tracing: le sonde di luce mantengono il loro bake.",
+    "Use probes": "Usa le sonde"
+  },
+  "ja": {
+    "Keep software GI": "ソフトウェア GI を使い続ける",
+    "Puts ray traced GI back to {quality}, traced in software.": "レイトレーシング GI を {quality} に戻し、ソフトウェアで計算します。",
+    "Ray traced GI was switched to probes too: without hardware ray tracing it is traced in software, which costs GPU time every frame.": "レイトレーシング GI もプローブに切り替えました。ハードウェア レイトレーシングがないとソフトウェアで計算され、毎フレーム GPU 時間がかかります。",
+    "Ray traced GI {quality} is still on: without hardware ray tracing it is traced in software, which costs GPU time every frame.": "レイトレーシング GI {quality} はまだオンです。ハードウェア レイトレーシングがないとソフトウェアで計算され、毎フレーム GPU 時間がかかります。",
+    "Software GI on": "ソフトウェア GI オン",
+    "Turns ray traced GI off: light probes keep their bakes.": "レイトレーシング GI をオフにします。ライトプローブはベイク結果を保持します。",
+    "Use probes": "プローブを使う"
+  },
+  "ko": {
+    "Keep software GI": "소프트웨어 GI 유지",
+    "Puts ray traced GI back to {quality}, traced in software.": "레이 트레이싱 GI를 {quality}(으)로 되돌리고 소프트웨어로 계산합니다.",
+    "Ray traced GI was switched to probes too: without hardware ray tracing it is traced in software, which costs GPU time every frame.": "레이 트레이싱 GI도 프로브로 전환했습니다. 하드웨어 레이 트레이싱이 없으면 소프트웨어로 계산되어 매 프레임 GPU 시간이 듭니다.",
+    "Ray traced GI {quality} is still on: without hardware ray tracing it is traced in software, which costs GPU time every frame.": "레이 트레이싱 GI {quality}이(가) 아직 켜져 있습니다. 하드웨어 레이 트레이싱이 없으면 소프트웨어로 계산되어 매 프레임 GPU 시간이 듭니다.",
+    "Software GI on": "소프트웨어 GI 켜짐",
+    "Turns ray traced GI off: light probes keep their bakes.": "레이 트레이싱 GI를 끕니다. 라이트 프로브는 베이크 결과를 유지합니다.",
+    "Use probes": "프로브 사용"
+  },
+  "pl": {
+    "Keep software GI": "Zachowaj programowe GI",
+    "Puts ray traced GI back to {quality}, traced in software.": "Przywraca GI ze śledzeniem promieni na {quality}, liczone programowo.",
+    "Ray traced GI was switched to probes too: without hardware ray tracing it is traced in software, which costs GPU time every frame.": "GI ze śledzeniem promieni też przełączono na sondy: bez sprzętowego śledzenia promieni jest liczone programowo, co kosztuje czas GPU w każdej klatce.",
+    "Ray traced GI {quality} is still on: without hardware ray tracing it is traced in software, which costs GPU time every frame.": "GI ze śledzeniem promieni {quality} jest nadal włączone: bez sprzętowego śledzenia promieni jest liczone programowo, co kosztuje czas GPU w każdej klatce.",
+    "Software GI on": "Programowe GI włączone",
+    "Turns ray traced GI off: light probes keep their bakes.": "Wyłącza GI ze śledzeniem promieni: sondy światła zachowują swój wypiek.",
+    "Use probes": "Użyj sond"
+  },
+  "pt-BR": {
+    "Keep software GI": "Manter GI por software",
+    "Puts ray traced GI back to {quality}, traced in software.": "Volta a GI com ray tracing para {quality}, calculada por software.",
+    "Ray traced GI was switched to probes too: without hardware ray tracing it is traced in software, which costs GPU time every frame.": "A GI com ray tracing também foi trocada para sondas: sem ray tracing por hardware ela é calculada por software, o que custa tempo de GPU a cada quadro.",
+    "Ray traced GI {quality} is still on: without hardware ray tracing it is traced in software, which costs GPU time every frame.": "A GI com ray tracing {quality} ainda está ligada: sem ray tracing por hardware ela é calculada por software, o que custa tempo de GPU a cada quadro.",
+    "Software GI on": "GI por software ligada",
+    "Turns ray traced GI off: light probes keep their bakes.": "Desliga a GI com ray tracing: as sondas de luz mantêm o que foi pré-calculado.",
+    "Use probes": "Usar sondas"
+  },
+  "ru": {
+    "Keep software GI": "Оставить программное GI",
+    "Puts ray traced GI back to {quality}, traced in software.": "Возвращает трассированное GI на {quality}, с программной трассировкой.",
+    "Ray traced GI was switched to probes too: without hardware ray tracing it is traced in software, which costs GPU time every frame.": "Трассированное GI тоже переключено на пробы: без аппаратной трассировки лучей оно считается программно, что стоит времени GPU в каждом кадре.",
+    "Ray traced GI {quality} is still on: without hardware ray tracing it is traced in software, which costs GPU time every frame.": "Трассированное GI {quality} всё ещё включено: без аппаратной трассировки лучей оно считается программно, что стоит времени GPU в каждом кадре.",
+    "Software GI on": "Программное GI включено",
+    "Turns ray traced GI off: light probes keep their bakes.": "Выключает трассированное GI: световые пробы сохраняют запечённое освещение.",
+    "Use probes": "Использовать пробы"
+  },
+  "tr": {
+    "Keep software GI": "Yazılım GI'yi koru",
+    "Puts ray traced GI back to {quality}, traced in software.": "Işın izlemeli GI'yi yazılımla hesaplanarak yeniden {quality} yapar.",
+    "Ray traced GI was switched to probes too: without hardware ray tracing it is traced in software, which costs GPU time every frame.": "Işın izlemeli GI da sondalara geçirildi: donanımsal ışın izleme olmadan yazılımla hesaplanır ve her karede GPU zamanına mal olur.",
+    "Ray traced GI {quality} is still on: without hardware ray tracing it is traced in software, which costs GPU time every frame.": "Işın izlemeli GI {quality} hâlâ açık: donanımsal ışın izleme olmadan yazılımla hesaplanır ve her karede GPU zamanına mal olur.",
+    "Software GI on": "Yazılım GI açık",
+    "Turns ray traced GI off: light probes keep their bakes.": "Işın izlemeli GI'yi kapatır: ışık sondaları önceden hesaplanmış hâllerini korur.",
+    "Use probes": "Sondaları kullan"
+  },
+  "zh-Hans": {
+    "Keep software GI": "保留软件 GI",
+    "Puts ray traced GI back to {quality}, traced in software.": "将光线追踪 GI 恢复为{quality}，由软件追踪。",
+    "Ray traced GI was switched to probes too: without hardware ray tracing it is traced in software, which costs GPU time every frame.": "光线追踪 GI 也已切换为探针：没有硬件光线追踪时它由软件追踪，每帧都会耗费 GPU 时间。",
+    "Ray traced GI {quality} is still on: without hardware ray tracing it is traced in software, which costs GPU time every frame.": "光线追踪 GI {quality}仍然开启：没有硬件光线追踪时它由软件追踪，每帧都会耗费 GPU 时间。",
+    "Software GI on": "软件 GI 已开启",
+    "Turns ray traced GI off: light probes keep their bakes.": "关闭光线追踪 GI：光照探针保留其烘焙结果。",
+    "Use probes": "使用探针"
+  }
+}
