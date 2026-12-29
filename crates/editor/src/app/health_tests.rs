@@ -113,7 +113,10 @@ fn an_inserted_fighter_falls_when_knocked_out() {
     let fighter = app.world.get(fighter).unwrap();
     assert_eq!(fighter.class(), ClassName::Fighter);
     assert_eq!(fighter.parent(), Some(character));
-    assert_eq!(fighter.property("FallWhenKnockedOut"), Some(&Value::Bool(true)));
+    assert_eq!(
+        fighter.property("FallWhenKnockedOut"),
+        Some(&Value::Bool(true))
+    );
     assert_eq!(
         ClassName::Fighter
             .default_properties()
