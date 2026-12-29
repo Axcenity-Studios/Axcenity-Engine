@@ -1,0 +1,179 @@
+"""Adds a roll out of a high landing to the starter takes: `LandRoll`,
+played while the character controller rolls on at a run after landing
+from higher than `HardLandingHeight` with `LandingRoll` on
+(`crates/character/src/landing.rs`).
+
+The library's `Roll` is a dive roll from standing: it springs up and
+forward, legs straight, for half a second before it goes over onto the
+ground, and it ends standing still 1.5 s in. A person landing from high
+up at a run takes the fall in the legs and goes straight on over into
+the roll, coming up running. `LandRoll` is the library's landing (`Land`)
+for its first `SQUAT` seconds, the knees folding as the feet meet the
+ground, turning over `MIX` into the library's roll from where it goes
+over onto the ground, hands first (`FROM`), to where it is up on its feet (`TO`),
+played `SPEED` times as fast so it is up about when the controller's
+roll ends (`landing.rs` `ROLL_TIME`), and turning over its last `JOIN`
+seconds to the jog's pose where the left foot comes down ahead (`Run`,
+`LAND`), so it runs on into the jog.
+
+    python land_roll.py            (no Blender needed)
+    python land_roll.py --check
+
+It adds the take to `HumanoidAnimations.glb` in place and marks it
+(`extras.axcenity_land_roll` on the armature) so a second run changes
+nothing. Run it after `hinges.py` and `vault.py`: it bends its own take's
+elbows and knees on their hinges as `hinges.py` did the others'
+(`hinges.settle_take`). Then copy the file into the sample projects as
+`animations.py` says (test `the_landing_roll_goes_down_and_comes_up_running`,
+`crates/project/src/default_humanoid.rs`).
+"""
+
+import argparse
+import os
+import sys
+
+import numpy as np
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+
+from knuckles import File  # noqa: E402
+from jump_natural import Take, add, part_of, pose_at, slerp, smoothstep  # noqa: E402
+
+ANIMATIONS = "HumanoidAnimations.glb"
+MARK, VERSION = "axcenity_land_roll", 1
+NAME = "LandRoll"
+#: The library's landing from a fall, whose first `SQUAT` seconds take the
+#: fall in the legs, and its roll, from where it goes over onto the
+#: ground (`FROM`) to where it is up on its feet again (`TO`).
+LAND_TAKE, SQUAT = "Land", 0.12
+#: Where in the landing it starts: on its first pose the knees are a few
+#: degrees past straight.
+LAND_FROM = 0.03
+SOURCE = "Roll"
+FROM, TO = 0.42, 1.15
+#: Seconds over which the squat turns into the roll, and how much later
+#: the legs follow (they push off once the hands go down).
+MIX = 0.22
+LEGS_LATE = 0.05
+#: The joints kept off the floor, and the head's top, `CROWN` metres up
+#: the head from its joint, kept `CROWN_ROOM` up.
+KEPT_UP = ("Hips", "Spine", "Chest", "UpperChest", "Neck", "Head", "LeftShoulder", "RightShoulder",
+           "LeftLowerArm", "RightLowerArm", "LeftHand", "RightHand", "LeftLowerLeg", "RightLowerLeg",
+           "LeftFoot", "RightFoot", "LeftToes", "RightToes")
+CROWN, CROWN_ROOM = 0.2, 0.04
+#: How much faster than the library's the roll plays.
+SPEED = 1.3
+#: The jog it runs on into, and where in it (a share of its length): the
+#: left foot coming down ahead.
+JOG, LAND = "Run", 0.0
+#: Seconds at the end over which it turns to the jog's pose.
+JOIN = 0.2
+#: Keys a second: it goes over fast, so twice the usual.
+RATE = 60.0
+
+
+def build(model):
+    """The take's keys, {(node, path): values}, at `times`."""
+    land, roll, jog = Take(model, LAND_TAKE), Take(model, SOURCE), Take(model, JOG)
+    seconds = SQUAT + MIX / 2 + (TO - FROM) / SPEED
+    times = np.linspace(0.0, seconds, int(round(seconds * RATE)) + 1)
+    keyed = sorted(k for k in set(land.channels) | set(roll.channels) | set(jog.channels) if k[1] != "scale")
+    nodes = model.json["nodes"]
+    channels = {}
+    for (node, path) in keyed:
+        late = LEGS_LATE if part_of(nodes[node].get("name", "")) == "legs" else 0.0
+        ends = jog.at(node, path, LAND * jog.duration)
+        values = []
+        for t in times:
+            squat = land.at(node, path, LAND_FROM + min(t, SQUAT + MIX + late))
+            over = roll.at(node, path, FROM + max(t - SQUAT - MIX / 2, 0.0) * SPEED)
+            here = mix(squat, over, smoothstep(SQUAT + late, SQUAT + MIX + late, t), path)
+            values.append(mix(here, ends, smoothstep(seconds - JOIN, seconds, t), path))
+        channels[(node, path)] = np.array(values)
+    floors = lowest(model, [(land, LAND_FROM, LAND_FROM + SQUAT), (roll, FROM, TO), (jog, 0.0, jog.duration)])
+    # The library's roll brings the head's top to the floor: a little room.
+    floors["Crown"] = max(floors["Crown"], CROWN_ROOM)
+    off_the_floor(model, channels, floors)
+    return times, channels
+
+
+def mix(a, b, f, path):
+    return slerp(a, b, f) if path == "rotation" else a + (b - a) * f
+
+
+def heights(model, placed):
+    """Each kept-up joint's height, and the head's top."""
+    out = {name: placed[model.names[name]][1, 3] for name in KEPT_UP}
+    head = placed[model.names["Head"]]
+    out["Crown"] = head[1, 3] + CROWN * head[1, 1]
+    return out
+
+
+def lowest(model, spans):
+    """How low each kept-up joint goes in the source takes' spans: the new
+    take keeps each no lower."""
+    floors = {}
+    for take, start, until in spans:
+        channels = {key: np.array([take.at(*key, t) for t in np.arange(start, until + 1e-6, 1 / RATE)])
+                    for key in take.channels}
+        for key in range(len(next(iter(channels.values())))):
+            for name, y in heights(model, pose_at(model, take, channels, key)).items():
+                floors[name] = min(floors.get(name, np.inf), y)
+    return floors
+
+
+def off_the_floor(model, channels, floors):
+    """Lifts the hips at each key by as much as the joint furthest below its
+    floor is."""
+    hips = model.names["Hips"]
+    calm = Take(model, JOG)
+    for key in range(len(channels[(hips, "translation")])):
+        low = heights(model, pose_at(model, calm, channels, key))
+        lift = max(0.0, max(floors[name] - y for name, y in low.items()))
+        if lift > 0.0:
+            above = pose_at(model, calm, channels, key)[model.parent[hips]][:3, :3] if hips in model.parent else np.eye(3)
+            channels[(hips, "translation")][key] += above.T @ np.array([0.0, lift, 0.0])
+
+
+def marked(model, mark=MARK):
+    return max((node.get("extras") or {}).get(mark, 0) for node in model.json["nodes"])
+
+
+def mark(model):
+    top = model.json["skins"][0]["joints"][0] if model.json.get("skins") else model.names["Root"]
+    while top in model.parent:
+        top = model.parent[top]
+    model.json["nodes"][top].setdefault("extras", {})[MARK] = VERSION
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--folder", default=HERE)
+    parser.add_argument("--check", action="store_true", help="say whether it is still to do and change nothing")
+    args = parser.parse_args()
+    path = os.path.join(args.folder, ANIMATIONS)
+    model = File(path)
+    if marked(model) >= VERSION:
+        print(f"land_roll: {ANIMATIONS} already has the landing roll")
+        return
+    if args.check:
+        print(f"land_roll: {ANIMATIONS} has no landing roll")
+        sys.exit(1)
+    if marked(model) or any(a["name"] == NAME for a in model.json["animations"]):
+        raise ValueError(f"{path} carries an older version of this change: build it again first")
+    import hinges
+    if marked(model, hinges.MARK) < hinges.VERSION:
+        raise ValueError(f"{path}: run hinges.py first")
+    times, channels = build(model)
+    add(model, NAME, times, channels)
+    written = {"done": {}, "users": hinges.users(model)}
+    report = hinges.settle_take(model, model.json["animations"][-1], hinges.limbs_of(model), written)
+    print(hinges.summary(NAME, report))
+    print(f"land_roll: {NAME}, {len(times)} keys over {times[-1]:.2f} s")
+    mark(model)
+    model.write()
+
+
+if __name__ == "__main__":
+    main()

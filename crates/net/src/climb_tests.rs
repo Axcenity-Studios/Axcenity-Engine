@@ -503,3 +503,78 @@ fn a_vault_at_a_run_passes_without_flags_or_corrections_with_either_authority() 
         clean(&server, &players, &format!("{authority} vault"));
     }
 }
+
+/// Landing from high up (2026-12-29): a jump far higher than the hard
+/// landing height, run out of in a roll and walked out of hard. Neither
+/// goes faster than the run nor lifts the body, so the server takes both.
+#[test]
+fn a_roll_and_a_hard_landing_pass_without_flags_or_corrections_with_either_authority() {
+    let conditions = Conditions {
+        latency: Duration::from_millis(75),
+        jitter: Duration::from_millis(10),
+        loss: 0.02,
+    };
+    for (make, authority) in [
+        (spawn_arena as fn() -> World, "Client"),
+        (server_arena as fn() -> World, "Server"),
+    ] {
+        for rolls in [true, false] {
+            let (mut server, mut players) = game_with(make, 1, conditions);
+            let me = players[0].scripts.local_player().unwrap();
+            frames(&mut server, &mut players, 30, &[]);
+            let character = server.character(me).unwrap();
+            let controller = crate::ownership::controller_of(&server.world, character).unwrap();
+            for (name, value) in [
+                ("WalkSpeed", 8.0),
+                ("RunSpeed", 20.0),
+                ("JumpHeight", 20.0),
+                ("HardLandingHeight", 6.0),
+            ] {
+                server
+                    .world
+                    .set_property(controller, name, Value::Number(value))
+                    .unwrap();
+            }
+            server
+                .world
+                .set_property(controller, "LandingRoll", Value::Bool(true))
+                .unwrap();
+            frames(&mut server, &mut players, 30, &[]);
+            let going = MoveInput {
+                run: rolls,
+                ..forward()
+            };
+            let jump = MoveInput {
+                jump: true,
+                ..going
+            };
+            frames(&mut server, &mut players, 1, &[jump]);
+            let (mut rolled, mut hard) = (0, 0);
+            for _ in 0..120 {
+                frames(&mut server, &mut players, 1, &[going]);
+                let character = players[0].character(me).unwrap();
+                let controller =
+                    crate::ownership::controller_of(&players[0].world, character).unwrap();
+                match players[0].characters.landing(controller) {
+                    Some(landing) if landing.roll => rolled += 1,
+                    Some(_) => hard += 1,
+                    None => {}
+                }
+            }
+            frames(&mut server, &mut players, 60, &[]);
+            let what = if rolls { "roll" } else { "hard landing" };
+            if rolls {
+                assert!(
+                    rolled > 20 && hard == 0,
+                    "{authority}: rolled {rolled}, hard {hard}"
+                );
+            } else {
+                assert!(
+                    hard > 15 && rolled == 0,
+                    "{authority}: rolled {rolled}, hard {hard}"
+                );
+            }
+            clean(&server, &players, &format!("{authority} {what}"));
+        }
+    }
+}
