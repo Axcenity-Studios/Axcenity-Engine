@@ -113,11 +113,16 @@ const CUES: &[(&str, &str, f32)] = &[
     ("let's go", "Determined", 0.6),
 ];
 
-/// Words that turn a mood word around ("not happy", "don't worry"): the
-/// word after one counts for nothing.
+/// Words that turn a mood word around ("not happy", "don't be sad", "no
+/// need to be afraid"): a mood word up to four words after one counts
+/// for nothing, rather than for its opposite.
 const TURNING: &[&str] = &[
-    "not", "no", "never", "don't", "didn't", "isn't", "wasn't", "won't",
+    "not", "no", "never", "don't", "didn't", "isn't", "wasn't", "won't", "aren't", "nothing",
+    "without", "stop",
 ];
+
+/// How many words back a turning word reaches.
+const TURN_REACH: usize = 4;
 
 /// The mood each of `phrases` reads in (None: nothing to read; it keeps
 /// the one before).
@@ -178,7 +183,9 @@ fn read_phrase(phrase: &Phrase) -> Option<PhraseMood> {
         .collect();
     let mut totals: Vec<(&'static str, f32)> = Vec::new();
     for (index, word) in words.iter().enumerate() {
-        let turned = index > 0 && TURNING.contains(&words[index - 1].as_str());
+        let turned = words[index.saturating_sub(TURN_REACH)..index]
+            .iter()
+            .any(|before| TURNING.contains(&before.as_str()));
         let pair = words.get(index + 1).map(|next| format!("{word} {next}"));
         for &(cue, mood, strength) in CUES {
             let hit = if cue.contains(' ') {
@@ -255,7 +262,14 @@ mod tests {
         assert_eq!(line("Please, I'm scared."), Some("Fearful"));
         assert_eq!(line("Wait. What?"), Some("Surprised"));
         assert_eq!(line("GET DOWN NOW"), Some("Angry"), "shouted");
-        assert_eq!(line("The train leaves at nine."), None, "nothing to read");
+        for plain in [
+            "The train leaves at nine.",
+            "Put the box on the table, then close the door.",
+            "Where did you park the car?",
+            "It was raining when we got there...",
+        ] {
+            assert_eq!(line(plain), None, "{plain}: nothing to read, so neutral");
+        }
     }
 
     #[test]
@@ -269,7 +283,18 @@ mod tests {
 
     #[test]
     fn a_word_turned_around_counts_for_nothing_and_a_stressed_one_for_more() {
-        assert_eq!(line_mood(&read_line("I'm not happy.")), None);
+        for turned in [
+            "I'm not happy.",
+            "Don't be sad.",
+            "There's no need to be afraid.",
+            "I'm not sorry.",
+        ] {
+            assert_eq!(
+                line_mood(&read_line(turned)),
+                None,
+                "{turned}: no mood, not its opposite"
+            );
+        }
         let plain = line_mood(&read_line("I miss her.")).unwrap();
         let stressed = line_mood(&read_line("I *miss* her.")).unwrap();
         assert!(stressed.strength > plain.strength);
