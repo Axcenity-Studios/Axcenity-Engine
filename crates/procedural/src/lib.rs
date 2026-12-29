@@ -144,6 +144,7 @@ mod junction_control;
 #[cfg(test)]
 mod junction_control_tests;
 pub mod junctions;
+pub mod plan_index;
 #[cfg(test)]
 mod junctions_tests;
 pub mod lane_lines;

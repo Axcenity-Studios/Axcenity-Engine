@@ -424,7 +424,11 @@ impl TerrainCache {
 
     /// The GPU grass of every terrain's GrassLayers (foliage plan G1),
     /// on the landscape drawn (an editor preview's too).
-    pub(crate) fn grass_all(&mut self, world: &World) -> Vec<axcenity_render::GrassField> {
+    pub(crate) fn grass_all(
+        &mut self,
+        world: &World,
+        assets: &axcenity_assets::Assets,
+    ) -> Vec<axcenity_render::GrassField> {
         let mut fields = Vec::new();
         let mut seen = HashSet::new();
         for id in world.all_below(world.workspace(), |class| {
@@ -446,7 +450,7 @@ impl TerrainCache {
                 world,
                 (id, instance),
                 &data,
-                placement,
+                (placement, Some(assets)),
                 &mut seen,
                 &mut fields,
             );
