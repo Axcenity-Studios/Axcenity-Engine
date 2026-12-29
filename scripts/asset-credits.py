@@ -196,6 +196,11 @@ PLANT_MODELS = {
     "Fern": ([], []),
     "FernSmall": ([], []),
     "Bilberry": ([], []),
+    "Dandelion": ([], []),
+    "Plantain": ([], []),
+    "CloverPatch": ([], []),
+    "MeadowGrass": ([], []),
+    "SowThistle": ([], []),
 }
 
 # The road surface photographs (`assets/roads/textures/`, baked by

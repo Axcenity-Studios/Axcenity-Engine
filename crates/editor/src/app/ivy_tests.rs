@@ -105,6 +105,11 @@ fn ivy_grows_over_the_selected_wall_in_one_undo_step() {
 
         // A second plant takes the next name; undo takes it away whole.
         let first = pieces.len();
+        // Ivy doesn't grow on the ivy the last go left selected.
+        app.grow_ivy(IvyStyle::Dead);
+        assert_eq!(ivy_parts(&app).len(), first);
+        app.selected = Some(wall);
+        app.selection = vec![wall];
         app.grow_ivy(IvyStyle::Dead);
         assert!(folder.join("assets/ivy/Ivy2_1.glb").is_file());
         assert!(ivy_parts(&app).len() > first);
