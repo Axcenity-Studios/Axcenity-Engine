@@ -2250,12 +2250,14 @@ pub fn insert_hint(what: Insertable) -> String {
         Insertable::Ferry => {
             "Insert a car Ferry where the camera looks: a double-ended ferry of our own design, \
              afloat with its waterline on the water under it, its car deck between two tall \
-             casings and a passenger lounge over it. Turn it to lie end on to a Ferry Slip."
+             casings and a passenger lounge over it. Turn it to lie end on to a Ferry Slip. It \
+             can't be boarded yet: people and cars pass through it."
         }
         Insertable::FerrySlip => {
             "Insert a Ferry Slip where the camera looks, on a quay: a steel ramp hinged at the \
              quay reaching away from the camera, its tip level with a ferry's car deck on the \
-             water there, between lifting towers, fenders and dolphins."
+             water there, between lifting towers, fenders and dolphins. It can't be walked or \
+             driven on yet."
         }
         Insertable::TransitLine => {
             "Insert a metro line and open the Lines panel: click its stations in the Scene \
