@@ -1,0 +1,90 @@
+{
+  "de": {
+    "A new point in the middle of this stretch, to drag.": "Ein neuer Punkt in der Mitte dieses Abschnitts, zum Ziehen.",
+    "Add a point here": "Hier einen Punkt hinzufügen",
+    "Break here": "Hier trennen",
+    "Remove this stretch": "Diesen Abschnitt entfernen",
+    "Take this stretch off the end: the road gets shorter there.": "Diesen Abschnitt am Ende wegnehmen: Die Straße wird dort kürzer.",
+    "This stretch: add a point, curve it, straighten it or break it. Shift or Ctrl picks more than one.": "Dieser Abschnitt: einen Punkt hinzufügen, ihn biegen, begradigen oder trennen. Umschalt oder Strg wählt mehrere."
+  },
+  "es": {
+    "A new point in the middle of this stretch, to drag.": "Un punto nuevo en medio de este tramo, para arrastrar.",
+    "Add a point here": "Añadir un punto aquí",
+    "Break here": "Partir aquí",
+    "Remove this stretch": "Quitar este tramo",
+    "Take this stretch off the end: the road gets shorter there.": "Quita este tramo del extremo: la carretera se acorta ahí.",
+    "This stretch: add a point, curve it, straighten it or break it. Shift or Ctrl picks more than one.": "Este tramo: añade un punto, cúrvalo, enderézalo o pártelo. Mayús o Ctrl elige más de uno."
+  },
+  "fr": {
+    "A new point in the middle of this stretch, to drag.": "Un nouveau point au milieu de ce tronçon, à faire glisser.",
+    "Add a point here": "Ajouter un point ici",
+    "Break here": "Couper ici",
+    "Remove this stretch": "Retirer ce tronçon",
+    "Take this stretch off the end: the road gets shorter there.": "Retire ce tronçon au bout : la route raccourcit de ce côté.",
+    "This stretch: add a point, curve it, straighten it or break it. Shift or Ctrl picks more than one.": "Ce tronçon : ajouter un point, le courber, le redresser ou le couper. Maj ou Ctrl en choisit plusieurs."
+  },
+  "it": {
+    "A new point in the middle of this stretch, to drag.": "Un nuovo punto a metà di questo tratto, da trascinare.",
+    "Add a point here": "Aggiungi un punto qui",
+    "Break here": "Spezza qui",
+    "Remove this stretch": "Rimuovi questo tratto",
+    "Take this stretch off the end: the road gets shorter there.": "Toglie questo tratto dall'estremità: lì la strada si accorcia.",
+    "This stretch: add a point, curve it, straighten it or break it. Shift or Ctrl picks more than one.": "Questo tratto: aggiungi un punto, curvalo, raddrizzalo o spezzalo. Maiusc o Ctrl ne sceglie più di uno."
+  },
+  "ja": {
+    "A new point in the middle of this stretch, to drag.": "この区間の中ほどに新しい点を置きます。ドラッグで動かせます。",
+    "Add a point here": "ここに点を追加",
+    "Break here": "ここで切り離す",
+    "Remove this stretch": "この区間を取り除く",
+    "Take this stretch off the end: the road gets shorter there.": "端のこの区間を取り除きます。道はそこで短くなります。",
+    "This stretch: add a point, curve it, straighten it or break it. Shift or Ctrl picks more than one.": "この区間：点を追加、曲げる、まっすぐにする、切り離す。Shift か Ctrl で複数選べます。"
+  },
+  "ko": {
+    "A new point in the middle of this stretch, to drag.": "이 구간 가운데에 새 점을 놓습니다. 끌어서 옮길 수 있습니다.",
+    "Add a point here": "여기에 점 추가",
+    "Break here": "여기서 끊기",
+    "Remove this stretch": "이 구간 없애기",
+    "Take this stretch off the end: the road gets shorter there.": "끝의 이 구간을 없앱니다. 도로가 그쪽에서 짧아집니다.",
+    "This stretch: add a point, curve it, straighten it or break it. Shift or Ctrl picks more than one.": "이 구간: 점을 추가하거나, 굽히거나, 곧게 하거나, 끊습니다. Shift나 Ctrl로 여러 개를 고릅니다."
+  },
+  "pl": {
+    "A new point in the middle of this stretch, to drag.": "Nowy punkt w połowie tego odcinka, do przeciągnięcia.",
+    "Add a point here": "Dodaj tu punkt",
+    "Break here": "Przerwij tutaj",
+    "Remove this stretch": "Usuń ten odcinek",
+    "Take this stretch off the end: the road gets shorter there.": "Zabiera ten odcinek z końca: droga staje się tam krótsza.",
+    "This stretch: add a point, curve it, straighten it or break it. Shift or Ctrl picks more than one.": "Ten odcinek: dodaj punkt, zakrzyw go, wyprostuj albo przerwij. Shift lub Ctrl wybiera więcej niż jeden."
+  },
+  "pt-BR": {
+    "A new point in the middle of this stretch, to drag.": "Um novo ponto no meio deste trecho, para arrastar.",
+    "Add a point here": "Adicionar um ponto aqui",
+    "Break here": "Quebrar aqui",
+    "Remove this stretch": "Remover este trecho",
+    "Take this stretch off the end: the road gets shorter there.": "Tira este trecho da ponta: a estrada fica mais curta ali.",
+    "This stretch: add a point, curve it, straighten it or break it. Shift or Ctrl picks more than one.": "Este trecho: adicione um ponto, curve-o, endireite-o ou quebre-o. Shift ou Ctrl escolhe mais de um."
+  },
+  "ru": {
+    "A new point in the middle of this stretch, to drag.": "Новая точка посередине участка, чтобы перетаскивать.",
+    "Add a point here": "Добавить точку здесь",
+    "Break here": "Разорвать здесь",
+    "Remove this stretch": "Убрать этот участок",
+    "Take this stretch off the end: the road gets shorter there.": "Убирает этот участок с конца: дорога там становится короче.",
+    "This stretch: add a point, curve it, straighten it or break it. Shift or Ctrl picks more than one.": "Этот участок: добавить точку, изогнуть, выпрямить или разорвать. Shift или Ctrl выбирает несколько."
+  },
+  "tr": {
+    "A new point in the middle of this stretch, to drag.": "Bu bölümün ortasına sürüklenecek yeni bir nokta.",
+    "Add a point here": "Buraya nokta ekle",
+    "Break here": "Burada ayır",
+    "Remove this stretch": "Bu bölümü kaldır",
+    "Take this stretch off the end: the road gets shorter there.": "Bu bölümü uçtan kaldırır: yol orada kısalır.",
+    "This stretch: add a point, curve it, straighten it or break it. Shift or Ctrl picks more than one.": "Bu bölüm: nokta ekle, kıvır, düzleştir ya da ayır. Shift veya Ctrl birden fazlasını seçer."
+  },
+  "zh-Hans": {
+    "A new point in the middle of this stretch, to drag.": "在这一段中间添加一个新点，可拖动。",
+    "Add a point here": "在此添加点",
+    "Break here": "在此断开",
+    "Remove this stretch": "移除这一段",
+    "Take this stretch off the end: the road gets shorter there.": "从末端移除这一段：道路在那里变短。",
+    "This stretch: add a point, curve it, straighten it or break it. Shift or Ctrl picks more than one.": "这一段：添加点、弯曲、拉直或断开。按住 Shift 或 Ctrl 可选多段。"
+  }
+}

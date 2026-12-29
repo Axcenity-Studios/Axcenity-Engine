@@ -318,7 +318,18 @@ impl EditorApp {
     /// dragged, and how high it is over the ground, for the Scene view.
     pub(super) fn road_lift_handle(&self) -> Option<crate::viewport::road::LiftHandle> {
         use axcenity_core::ClassName;
-        if self.playing() {
+        // The Move, Resize and Turn tools have handles of their own over
+        // the point (Move's up arrow lifts it), so no knob takes their
+        // clicks.
+        if self.playing()
+            || matches!(
+                self.tool,
+                crate::gizmo::Tool::Move
+                    | crate::gizmo::Tool::Scale
+                    | crate::gizmo::Tool::Rotate
+                    | crate::gizmo::Tool::Transform
+            )
+        {
             return None;
         }
         let point = match &self.road_drag {

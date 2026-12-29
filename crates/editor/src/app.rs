@@ -3245,7 +3245,7 @@ impl EditorApp {
                 // with Record on.
                 let objects = self.selection_roots();
                 self.sequence_edit(edit.parts, &objects);
-            } else {
+            } else if !self.drag_point_handles(&edit.parts) {
                 self.apply_drag(edit);
             }
             // The viewport was drawn before this change, so draw it again.
@@ -3256,8 +3256,15 @@ impl EditorApp {
             ctx.request_repaint();
         }
         if output.drag_cancelled {
-            self.cancel_drag();
+            if self.cancel_point_handles() {
+                self.dragged_parts.clear();
+            } else {
+                self.cancel_drag();
+            }
             ctx.request_repaint();
+        }
+        if output.drag_released {
+            self.let_go_point_handles();
         }
         if let Some(rect) = self.viewport_rect {
             self.tool_panel(ctx, rect);
@@ -3589,6 +3596,8 @@ mod intersections_tests;
 mod road_ground_tests;
 #[cfg(test)]
 mod road_segments_tests;
+#[cfg(test)]
+mod road_edit_buttons_tests;
 #[cfg(test)]
 mod point_keys_tests;
 #[cfg(test)]

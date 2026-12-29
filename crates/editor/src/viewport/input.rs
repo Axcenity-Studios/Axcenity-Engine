@@ -222,14 +222,13 @@ impl Viewport {
         world: &World,
         editing: Option<InstanceId>,
     ) -> (Option<SplineAction>, bool, bool) {
-        let (pressed, down, pointer, origin, alt, adding) = ui.input(|input| {
+        let (pressed, down, pointer, origin, alt) = ui.input(|input| {
             (
                 input.pointer.primary_pressed(),
                 input.pointer.primary_down(),
                 input.pointer.latest_pos(),
                 input.pointer.press_origin(),
                 input.modifiers.alt,
-                input.modifiers.shift || input.modifiers.command,
             )
         });
         if let Some(drag) = self.spline_drag.as_mut() {
@@ -326,21 +325,11 @@ impl Viewport {
             return (None, false, false);
         }
         match crate::splines::hit_curve(screen, world, pointer) {
-            // The curve of the Spline being edited: one of its stretches,
-            // to make straight or curved, or break (shared rule 7: Shift
-            // or Ctrl adds to the selection or takes from it).
-            Some(spline)
-                if Some(spline) == editing
-                    && let Some(start) =
-                        crate::splines::hit_stretch(screen, world, spline, pointer) =>
-            {
-                self.spline_press = true;
-                (
-                    Some(SplineAction::Segment { start, add: adding }),
-                    true,
-                    false,
-                )
-            }
+            // The curve of the Spline being edited only shows its shape
+            // (Paul, 2026-12-29: it lay on the road's own lines): its
+            // stretches are picked by their buttons (`segment_bar`), and a
+            // click on it goes on to what's under it.
+            Some(spline) if Some(spline) == editing => (None, false, false),
             Some(spline) => {
                 self.spline_press = true;
                 (Some(SplineAction::Edit(spline)), true, false)
@@ -599,6 +588,8 @@ impl Viewport {
             && let Some(hit) = self.pick_unlocked(world, screen.ray(origin))
             // Terrain is ground, not something to carry around.
             && world.get(hit.part).map(|i| i.class()) != Some(axcenity_core::ClassName::Terrain)
+            // Nor a road's piece: a click on it picks the road.
+            && !crate::splines::made_by_a_line(world, hit.part)
             && let Some(mut place) =
                 PlaceDrag::start(world, hit.part, screen.ray(origin).at(hit.distance))
         {
@@ -917,8 +908,9 @@ impl Viewport {
                     }
                     sketch.or(hit.map(|hit| hit.part))
                 })
-                // A road's piece or a scattered tree selects what made it.
-                .map(|id| axcenity_core::spline::generator_of(world, id).unwrap_or(id))
+                // A road's piece or a scattered tree selects what made it,
+                // an older road's (a SplineMesh's) the Spline it follows.
+                .map(|id| crate::splines::drawn_of(world, id))
                 // Clicking a character rig's sub-part selects the unified
                 // Character Model unless Ctrl/Cmd is held to drill in.
                 .map(|id| {

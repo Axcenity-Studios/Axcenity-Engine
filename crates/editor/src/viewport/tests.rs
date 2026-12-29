@@ -606,6 +606,37 @@ fn a_right_drag_never_grabs_a_part_even_when_the_left_button_seems_stuck_down() 
     }
 }
 
+/// The layout walk, 2026-12-29: in the "roads" sample a click on the road
+/// selected one of its pieces (the press grabbed it to carry it off), so
+/// Properties showed a MeshPart and the road's points couldn't be dragged.
+#[test]
+fn a_press_on_a_roads_piece_doesnt_grab_the_piece() {
+    use egui::PointerButton::Primary;
+    let (mut world, part, middle) = part_in_the_middle();
+    let spline = world.create(ClassName::Spline).unwrap();
+    world.set_parent(spline, Some(world.workspace())).unwrap();
+    let mesh = world.create(ClassName::SplineMesh).unwrap();
+    world.set_parent(mesh, Some(spline)).unwrap();
+    world.set_parent(part, Some(mesh)).unwrap();
+    let ctx = egui::Context::default();
+    let mut viewport = Viewport::new();
+    let moved = |dx: f32| egui::Event::PointerMoved(middle + egui::vec2(dx, 0.0));
+    drag_frame(&ctx, &mut viewport, &world, vec![moved(0.0)], true);
+    drag_frame(
+        &ctx,
+        &mut viewport,
+        &world,
+        vec![button(Primary, middle, true)],
+        true,
+    );
+    for dx in [20.0, 60.0] {
+        let (drag, _) = drag_frame(&ctx, &mut viewport, &world, vec![moved(dx)], true);
+        assert_eq!(drag.grabbed, None, "the piece was grabbed");
+    }
+    assert!(viewport.drag.is_none());
+    assert_eq!(crate::splines::drawn_of(&world, part), spline);
+}
+
 /// A plain left-drag still grabs the part under the mouse, and Escape
 /// stops it so the app can put the part back.
 #[test]

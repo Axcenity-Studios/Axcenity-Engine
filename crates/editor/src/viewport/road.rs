@@ -1184,6 +1184,11 @@ fn lift_knob(screen: &Screen, at: Vec3) -> Option<(egui::Pos2, egui::Pos2)> {
     Some((foot, knob))
 }
 
+/// Where the knob of the height handle on a point at `at` is on screen.
+pub fn lift_knob_at(screen: &Screen, at: Vec3) -> Option<egui::Pos2> {
+    lift_knob(screen, at).map(|(_, knob)| knob)
+}
+
 /// Whether `pointer` is on the knob of the height handle on a point at `at`.
 pub fn on_lift_knob(screen: &Screen, at: Vec3, pointer: egui::Pos2) -> bool {
     lift_knob(screen, at).is_some_and(|(_, knob)| knob.distance(pointer) <= LIFT_GRAB)

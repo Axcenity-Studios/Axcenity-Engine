@@ -412,6 +412,26 @@ impl Shape {
     pub fn lines(&self) -> &[[egui::Pos2; 2]] {
         &self.lines
     }
+
+    /// Where a press takes the handle: its end, or the middle of its line.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn grab_point(&self) -> Option<egui::Pos2> {
+        match self.end {
+            End::Arrow { tip, toward } => Some(tip + toward * (ARROW_LENGTH / 2.0)),
+            End::Ball(at) | End::Cube(at) => Some(at),
+            End::None => {
+                let [a, b] = *self.lines.get(self.lines.len() / 2)?;
+                Some(a + (b - a) / 2.0)
+            }
+        }
+    }
+
+    /// How far `point` is from the handle as it's drawn (its line and
+    /// its end), in points: what's set beside the handles keeps clear of
+    /// them by this.
+    pub fn distance_to(&self, point: egui::Pos2) -> f32 {
+        distance_to_shape(self, point)
+    }
 }
 
 /// What's drawn at the end of a handle's line.

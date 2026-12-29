@@ -20,12 +20,17 @@ const EDITING_COLOR: egui::Color32 = egui::Color32::from_rgb(255, 210, 90);
 const POINT_COLOR: egui::Color32 = egui::Color32::from_rgb(255, 255, 255);
 const SELECTED_POINT_COLOR: egui::Color32 = crate::theme::overlay::SELECTED;
 const HANDLE_COLOR: egui::Color32 = crate::theme::overlay::HANDLE;
-/// How near the mouse must be to a point's handle or a curve, in points.
-pub const GRAB_POINTS: f32 = 8.0;
+/// How near the mouse must be to a point's handle, in points: the points
+/// win every click this near them (Paul, 2026-12-29: bigger than the
+/// stretches' buttons, and easy to take).
+pub const GRAB_POINTS: f32 = 12.0;
+/// How near the mouse must be to a curve, in points.
+const GRAB_CURVE: f32 = 8.0;
 /// How far apart the curve is sampled for drawing and clicking, in units.
 const SPACING: f32 = 0.5;
-/// A point handle's radius, in points.
-const POINT_RADIUS: f32 = 5.0;
+/// A point handle's radius, in points, and under the mouse.
+const POINT_RADIUS: f32 = 7.0;
+const HOVERED_RADIUS: f32 = 9.0;
 
 fn vec3(v: Vector3) -> Vec3 {
     Vec3::new(v.x, v.y, v.z)
@@ -59,6 +64,42 @@ pub fn points(world: &World, spline: InstanceId) -> Vec<InstanceId> {
         .collect()
 }
 
+/// What a click in the Scene view on `id` selects: what the person drew,
+/// never a piece made from it. A road's piece selects its road (its
+/// TerrainPath, which shows its kinds and points); a piece of a SplineMesh
+/// in a Spline (an older road's asphalt, a fence) the Spline it follows,
+/// whose points can then be dragged; a piece of any other generator that
+/// generator. Anything else is itself.
+pub fn drawn_of(world: &World, id: InstanceId) -> InstanceId {
+    let Some(maker) = axcenity_core::spline::generator_of(world, id) else {
+        return id;
+    };
+    if let Some(instance) = world.get(maker)
+        && instance.class() == ClassName::SplineMesh
+        && let Some(spline) = instance.parent()
+        && world
+            .get(spline)
+            .is_some_and(|s| s.class() == ClassName::Spline)
+    {
+        return spline;
+    }
+    maker
+}
+
+/// Whether `id` is a piece a road or a SplineMesh made: a press on it
+/// picks the road or Spline it was made from rather than carrying the
+/// piece off (it'd be made again where it was).
+pub fn made_by_a_line(world: &World, id: InstanceId) -> bool {
+    axcenity_core::spline::generator_of(world, id)
+        .and_then(|maker| world.get(maker))
+        .is_some_and(|maker| {
+            matches!(
+                maker.class(),
+                ClassName::SplineMesh | ClassName::TerrainPath
+            )
+        })
+}
+
 /// The Spline a SplinePoint is in.
 pub fn spline_of(world: &World, point: InstanceId) -> Option<InstanceId> {
     let parent = world.get(point)?.parent()?;
@@ -66,6 +107,7 @@ pub fn spline_of(world: &World, point: InstanceId) -> Option<InstanceId> {
 }
 
 /// Whether `spline` lays a road: a TerrainPath is in it.
+#[cfg(test)]
 pub fn is_road(world: &World, spline: InstanceId) -> bool {
     world.get(spline).is_some_and(|s| {
         s.children().iter().any(|&child| {
@@ -74,6 +116,15 @@ pub fn is_road(world: &World, spline: InstanceId) -> bool {
                 .is_some_and(|c| c.class() == ClassName::TerrainPath)
         })
     })
+}
+
+/// The Spline a road (TerrainPath) `id` lies along, when it's one.
+pub fn spline_of_road(world: &World, id: InstanceId) -> Option<InstanceId> {
+    let road = world.get(id)?;
+    let spline = road.parent()?;
+    (road.class() == ClassName::TerrainPath
+        && world.get(spline)?.class() == ClassName::Spline)
+        .then_some(spline)
 }
 
 /// The point handle of `editing` under `pointer`, nearest first.
@@ -112,7 +163,7 @@ pub fn hit_curve(screen: &Screen, world: &World, pointer: egui::Pos2) -> Option<
                         .map(|at| at.distance(pointer)),
                 )
                 .fold(f32::INFINITY, f32::min);
-            (away <= GRAB_POINTS).then_some((away, spline))
+            (away <= GRAB_CURVE).then_some((away, spline))
         })
         .min_by(|a, b| a.0.total_cmp(&b.0))
         .map(|(_, id)| id)
@@ -131,7 +182,8 @@ fn distance_to_segment(p: egui::Pos2, a: egui::Pos2, b: egui::Pos2) -> f32 {
 
 /// Draws every Spline. `editing` is the one being point edited: its
 /// points get handles, the selected ones blue; `adding` is where an
-/// Alt-drag would add a point, after the point it started on.
+/// Alt-drag would add a point, after the point it started on; the point
+/// under `pointer` is drawn bigger, lit.
 pub fn paint(
     painter: &egui::Painter,
     screen: &Screen,
@@ -139,7 +191,11 @@ pub fn paint(
     editing: Option<InstanceId>,
     selection: &[InstanceId],
     adding: Option<(InstanceId, Vec3)>,
+    pointer: Option<egui::Pos2>,
 ) {
+    let hovered = editing
+        .zip(pointer)
+        .and_then(|(editing, pointer)| hit_point(screen, world, editing, pointer));
     for spline in splines(world) {
         let edited = editing == Some(spline) || selection.contains(&spline);
         let color = if edited { EDITING_COLOR } else { CURVE_COLOR };
@@ -165,8 +221,15 @@ pub fn paint(
                 } else {
                     POINT_COLOR
                 };
-                painter.circle_filled(at, POINT_RADIUS, fill);
-                painter.circle_stroke(at, POINT_RADIUS, egui::Stroke::new(1.5_f32, color));
+                let (radius, edge) = if hovered == Some(id) {
+                    (HOVERED_RADIUS, SELECTED_POINT_COLOR)
+                } else {
+                    (POINT_RADIUS, color)
+                };
+                // A dark ring first, so a point reads on pale paint too.
+                painter.circle_filled(at, radius + 1.5, egui::Color32::from_black_alpha(140));
+                painter.circle_filled(at, radius, fill);
+                painter.circle_stroke(at, radius, egui::Stroke::new(2.0_f32, edge));
                 if point.mode == TangentMode::Free {
                     for handle in [point.in_tangent, point.out_tangent] {
                         let end = vec3(point.position) + vec3(handle);
@@ -199,40 +262,6 @@ pub fn built_by_road_of(world: &World, id: InstanceId, spline: InstanceId) -> bo
             .get(generator)
             .is_some_and(|g| g.class() == ClassName::TerrainPath && g.parent() == Some(spline))
     })
-}
-
-/// The stretch of `spline` under `pointer`, by the point it starts at.
-pub fn hit_stretch(
-    screen: &Screen,
-    world: &World,
-    spline: InstanceId,
-    pointer: egui::Pos2,
-) -> Option<InstanceId> {
-    let curve = SplineCurve::of(world, spline)?;
-    let ids = points(world, spline);
-    let starts = curve.stretch_starts();
-    let steps = ((curve.length() / SPACING).ceil() as usize).clamp(1, 4096);
-    let along = |k: usize| curve.length() * k as f32 / steps as f32;
-    let (away, at) = (0..steps)
-        .filter_map(|k| {
-            let (a, b) = (along(k), along(k + 1));
-            let line = screen.line(
-                vec3(curve.position_at_distance(a)),
-                vec3(curve.position_at_distance(b)),
-            )?;
-            Some((
-                distance_to_segment(pointer, line[0], line[1]),
-                (a + b) / 2.0,
-            ))
-        })
-        .min_by(|a, b| a.0.total_cmp(&b.0))?;
-    if away > GRAB_POINTS {
-        return None;
-    }
-    let stretch = starts
-        .partition_point(|&start| start <= at)
-        .saturating_sub(1);
-    ids.get(stretch).copied()
 }
 
 /// The points a stretch starting at `start` runs between: `start` and
