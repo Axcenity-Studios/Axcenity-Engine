@@ -46,6 +46,13 @@ const GRASS_THIN_HEIGHT: f32 = 0.35;
 // the share a tuft at its edge shrinks into the ground, so none pops in
 // or out as the camera moves.
 const GRASS_BETWEEN: vec2<f32> = vec2<f32>(0.8, 0.15);
+// From what share of the distance in `GrassField.flower_color.w` (0.9 of
+// the distance every tuft is drawn to) a tuft may take the far shape, and
+// over what share past that: each its own (`place_tuft`).
+const GRASS_FAR_SHAPE_FROM: vec2<f32> = vec2<f32>(0.55, 0.9);
+// From what share of its level's reach a tuft starts shrinking into the
+// ground (`place_tuft`).
+const GRASS_FADE_FROM: f32 = 0.5;
 const GRASS_BETWEEN_FROM: vec2<f32> = vec2<f32>(0.4, 2.0);
 const GRASS_BETWEEN_HEIGHT: f32 = 0.45;
 const GRASS_BETWEEN_SHRINK: f32 = 0.06;
@@ -278,9 +285,13 @@ fn place_one(cell: vec2<i32>, step: f32, word: u32, level: u32, lawn: f32, quart
     }
     let tall = grass_tall(place, tuft_seed) * low;
     let height = grass_field.shape.x * tall;
-    // Shrinks into the ground over the last fifth of its reach (and is
-    // kept as a share of its height, so lower where the ground is thin).
-    let fade = (1.0 - smoothstep(0.8 * reach, reach, distance)) * low;
+    // Shrinks into the ground over the last half of its reach
+    // (`GRASS_FADE_FROM`; kept as a share of its height, so lower where the
+    // ground is thin). Over the last fifth (until later on 2026-12-29) three
+    // of four tufts went within 2 or 3 m where the first level ends, and at
+    // eye height the tall grass round the camera ended in a curved edge
+    // about 12 m out, past which sparse tufts stood on lighter ground.
+    let fade = (1.0 - smoothstep(GRASS_FADE_FROM * reach, reach, distance)) * low;
     // Wider the more tufts round it have thinned out: each level leaves a
     // quarter of the tufts, and each is spread by 2^(`reach.x`) to cover
     // some of what the four did (0.9 at Ultra keeps about 87% of the cover
@@ -295,7 +306,12 @@ fn place_one(cell: vec2<i32>, step: f32, word: u32, level: u32, lawn: f32, quart
     if !in_view(center, radius) {
         return;
     }
-    let far = distance > grass_field.flower_color.w * (0.85 + 0.3 * grass_unit(grass_pcg(word + 29u)));
+    // Each tuft takes the far shape at its own distance, over a wide band
+    // (`GRASS_FAR_SHAPE_FROM`): over a narrow one (±15%, until later on
+    // 2026-12-29) there was a curved edge at eye height about 11 m out,
+    // past which the grass was lighter.
+    let far = distance > grass_field.flower_color.w * (GRASS_FAR_SHAPE_FROM.x
+        + GRASS_FAR_SHAPE_FROM.y * grass_unit(grass_pcg(word + 29u)));
     let bucket = kind * 2u + select(0u, 1u, far);
     let slot = atomicAdd(&draws[bucket].instance_count, 1u);
     if slot < bucket_capacity(bucket) {

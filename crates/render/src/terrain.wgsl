@@ -691,7 +691,15 @@ fn under_grass(color: vec3<f32>, cover: vec4<f32>, distance: f32, lawn: f32,
     // being a lawn).
     let grey = dot(color, vec3<f32>(0.2126, 0.7152, 0.0722));
     let soil = grey * GRASS_LAWN_SOIL * (0.8 + 0.4 * value_noise(place / 0.15));
-    let own = mix(color, soil, lawn * (1.0 - kept) * 0.75);
+    var own = mix(color, soil, lawn * (1.0 - kept) * 0.75);
+    // What's left bare between a field's near tufts is their shade on the
+    // ground (`GRASS_BARE_GREEN`), where the grass grows on it at all:
+    // seen from a few metres up, a Forest Floor's own reddish brown showed
+    // between the tufts in dots, like bare soil.
+    if share > 0.0 {
+        let grown = saturate(share / 0.5) * near / share;
+        own = mix(own, tint / share * GRASS_BARE_GREEN.y, GRASS_BARE_GREEN.x * grown);
+    }
     var out: GrassUnder;
     out.color = own * (1.0 - share) + tint;
     out.share = share;
@@ -726,6 +734,9 @@ fn field_colour(green: vec3<f32>, meadow: vec3<f32>, variation: f32, far: f32,
 // more bare soil showing, and seen from a rise or a hilltop the meadow
 // round the camera was a darker olive than the field beyond it.
 const GRASS_LITTER: vec3<f32> = vec3<f32>(0.92, 0.18, 1.3);
+// How far toward the grass's own colour (x) the ground left bare between
+// a field's near tufts goes, and how dark that is beside its litter (y).
+const GRASS_BARE_GREEN: vec2<f32> = vec2<f32>(0.7, 0.6);
 // How bright a field's dead straw is against its green from afar, and how
 // much of its dead blades show from afar (the living ones stand over
 // them).

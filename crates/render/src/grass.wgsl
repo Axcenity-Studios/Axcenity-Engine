@@ -429,20 +429,23 @@ const GRASS_LAWN_GROUND_ROUGHNESS: f32 = 0.9;
 // `far_color`'s: root to tip at `GRASS_LAWN_FAR_TIP` (its `FAR_TIP`),
 // its own hue taken again by `GRASS_FIELD_DEEP_GREEN` (its
 // `FAR_DEEP_GREEN`), shaded by `GRASS_FIELD_FAR_SHADE` (its `FAR_SHADE`).
-const GRASS_FIELD_MATCH: vec3<f32> = vec3<f32>(1.0, 2.5, 0.85);
+const GRASS_FIELD_MATCH: vec3<f32> = vec3<f32>(0.5, 3.0, 0.85);
 // How far toward facing up a blade's tip is lit (`fs_grass`), from what
 // share of the way up it starts.
 const GRASS_TIP_UP: f32 = 1.0;
 const GRASS_TIP_UP_FROM: f32 = 0.3;
-// Seen from above, up to what share of its height a near blade takes
-// contact shadows (the screen-space searches of a `solid` surface): enough
-// to root it. Over its whole height they shaded its sunlit upper part on
-// the blades behind it, and from a few metres up the grass round the
-// camera was a ring a fifth darker than the field past it.
-const GRASS_CONTACT_UP_TO: f32 = 0.3;
+// From how far from the camera, in units, near tufts start dropping
+// contact shadows (the screen-space searches of a `solid` surface, which
+// darken the gaps between blades) and by how far all have (about 1.4 to
+// 9 m), short of where the far shapes, which never take them, start (0.9
+// of the distance every tuft is drawn to, ±15%). Until later on
+// 2026-12-29 every near tuft took them: at eye height the grass round the
+// camera was a dome darker than the grass past it, with a curved edge
+// where the far shapes began, and seen from a few metres up a dark ring.
+const GRASS_CONTACT_FADE: vec2<f32> = vec2<f32>(4.0, 26.0);
 // How high over a tuft's ground, in units, the camera starts and has
 // finished looking down on the grass (`GRASS_TIP_UP`,
-// `GRASS_CONTACT_UP_TO`): from over a standing person's eyes (1.7 m) to
+// `GRASS_LOOKED_DOWN_LIFT`): from over a standing person's eyes (1.7 m) to
 // 3 m up.
 const GRASS_LOOKED_DOWN_ON: vec2<f32> = vec2<f32>(5.2, 8.5);
 // How much lighter a near blade's colour is, looked down on: with what
@@ -882,10 +885,12 @@ fn fs_grass(in: VertexOut, @builtin(front_facing) front: bool) -> @location(0) v
     // Far tufts (each picks its own distance, so there's no line) skip
     // them: there the gaps are smaller than a pixel and the searches' steps
     // were a third of the grass's scene-pass time.
-    // Each tuft drops them at its own height of the camera's in that rise,
-    // so there's no step as it goes up.
-    let drops_at = plant_random(in.item_middle.xz, 5u).x;
-    let solid = in.surface.x < 0.5 && (in.uv.y < GRASS_CONTACT_UP_TO || drops_at >= over);
+    // Fewer of them take the searches farther from the camera, each tuft
+    // dropping them at its own distance (`GRASS_CONTACT_FADE`), so the dark
+    // they leave between the blades fades out with no edge.
+    let contact = 1.0 - smoothstep(GRASS_CONTACT_FADE.x, GRASS_CONTACT_FADE.y,
+        distance(frame.camera_position.xyz, in.world_position));
+    let solid = in.surface.x < 0.5 && plant_random(in.item_middle.xz, 5u).x < contact;
     sun_through_cover = sun;
     leaf_self_shade = 0.0;
     leaf_as_it_faces = tip_up;
