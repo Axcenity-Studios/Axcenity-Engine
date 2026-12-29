@@ -785,7 +785,8 @@ impl EditorApp {
         let model = self.assets.insert(&mesh_id, made.model);
         self.debris_studio.viewer.show_model_again(&mesh_id, &model);
         if let Some(old_size) = old_size {
-            self.resize_trees(&mesh_id, old_size, new_size);
+            // Kept where they lie: a rock has no foot to keep.
+            self.resize_trees(&mesh_id, (old_size, [0.0; 3]), (new_size, [0.0; 3]));
         }
     }
 

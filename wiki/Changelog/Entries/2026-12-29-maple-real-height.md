@@ -1,0 +1,4 @@
+---
+date: 2026-12-29
+---
+- **The Maple is a 20 m sugar maple, and a project's trees keep their height** (generator version 49; `procedural/src/tree/recipe.rs`, `assets/trees/textures/bake.py`, `editor/src/app/trees.rs`, `editor/src/terrain_studio/scatter.rs`, `render/src/shader.wgsl`). The Maple grows to its real height (57 units) on cards that are each a 90 cm shoot of about 35 leaves at their real 10 to 15 cm, forking low into five rising limbs, with cheaper farther copies (12,000, 4,000 and 1,200 triangles). Bringing a project's untouched trees up to date grows them at the height they had, so placed, scattered and painted trees don't change size (Reset in the Tree Studio gives the real height), and placed trees keep their trunk where it stood. Forest presets space trees by their crowns. Leaves inside a crown now catch some sun through its outer leaves, so a crown glows against a low sun. `docs/editor/building.md`, `docs/terrain.md`, `docs/rendering/models.md`.

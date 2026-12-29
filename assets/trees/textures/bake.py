@@ -1129,9 +1129,13 @@ def bake_shrub(root: Path):
 
 
 def bake_maple(root: Path):
-    """Maple sprays: a few big five-lobed leaves on long stalks near a
-    short twig's end, so the lobes still read 10 m off (LeafSet027's
-    scans, autumn-coloured, are taken to grey and painted summer green)."""
+    """Maple shoots: a 90 cm shoot of about 35 five-lobed leaves at their
+    real size (10 to 15 cm on a 20 m tree), on long stalks along a main
+    stem and three side shoots, so a crown of real height is covered with
+    real-size leaves in as many cards as its budget holds (2026-12-29
+    review: the old sprays of 7 to 9 leaves twice real size made a maple
+    read as a 6 m toy). LeafSet027's scans, autumn-coloured, are taken to
+    grey and painted summer green."""
     grid = [
         (c / 3, r / 3, (c + 1) / 3, (r + 1) / 3) for r in range(3) for c in range(3)
     ]
@@ -1142,8 +1146,8 @@ def bake_maple(root: Path):
     print(len(maple), "maple leaves")
 
     def maple_cell(c, rng, i):
-        broad_spray(c, maple, rng, MAPLE, count=int(rng.integers(7, 10)), leaf_len=0.27,
-                    angle=(15, 38), side_shoots=0, stalk_len=(0.15, 0.3), stem_len=0.72)
+        broad_spray(c, maple, rng, MAPLE, count=int(rng.integers(17, 22)), leaf_len=0.13,
+                    angle=(30, 60), side_shoots=3, stalk_len=(0.25, 0.45), stem_len=0.86)
 
     write_atlas("leaves_maple_sprays", cells(maple_cell, 27), (0.4, 0.62), paint=True)
 

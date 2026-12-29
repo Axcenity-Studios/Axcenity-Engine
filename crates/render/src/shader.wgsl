@@ -1764,6 +1764,11 @@ const LEAF_SCREEN_OCCLUSION: f32 = 0.5;
 // a brighter, yellower green.
 const THROUGH_LEAF_TINT: vec3<f32> = vec3<f32>(1.0, 1.12, 0.35);
 
+// How many layers of leaves a line right through a crown crosses: the sun
+// reaching a leaf part way through it has passed that share of them, each
+// passing `LEAF_PASS_ON` of it.
+const CROWN_LEAF_LAYERS: f32 = 1.5;
+
 // How far a leaf's light is turned from its own card toward the outside of
 // its plant. Foliage is a volume: it's lit by where in the crown it is far
 // more than by which way one card happens to face.
@@ -1950,6 +1955,35 @@ fn leaf_canopy(world_position: vec3<f32>, middle: vec3<f32>, half_size: vec3<f32
     return canopy;
 }
 
+// The sunlight reaching a leaf at `world_position` through its crown's
+// other leaves (the item's box taken as a ball): what lights the crown's
+// sunward side, where a line toward the sun leaves it, less a layer's
+// `LEAF_PASS_ON` for each of the `CROWN_LEAF_LAYERS` it crosses on the way.
+// The shadow maps see a leaf behind the sunward layer as in shade, so
+// before 2026-12-29 a crown seen against the sun was near black-green, where
+// a real one glows yellow-green at its edges and between its layers. A crown
+// in a building's shadow is dark at its sunward side too, so stays dark.
+fn crown_sun_through(world_position: vec3<f32>, middle: vec3<f32>, half_size: vec3<f32>,
+    pixel: vec2<f32>) -> f32 {
+    let toward = frame.sun_direction.xyz;
+    let safe = max(half_size, vec3<f32>(0.001));
+    let p = (world_position - middle) / safe;
+    let d = toward / safe;
+    let a = dot(d, d);
+    let b = dot(p, d);
+    let reach = b * b - a * (dot(p, p) - 1.0);
+    if reach <= 0.0 || a < 1e-8 {
+        return 0.0;
+    }
+    let root = sqrt(reach);
+    // How far toward the sun to the crown's edge, and right across it.
+    let out = max((root - b) / a, 0.0);
+    let across = 2.0 * root / a;
+    let layers = CROWN_LEAF_LAYERS * clamp(out / max(across, 1e-4), 0.0, 1.0);
+    let edge = soft_sun_visibility(world_position + toward * out, toward, pixel);
+    return edge * pow(LEAF_PASS_ON, layers);
+}
+
 // A leaf's own brightness and hue: every card faces its own way, so the way
 // it faces tells them apart without any data of its own, and where it is
 // shifts whole sprays of them together, or its cluster's shade (`mask`, 0
@@ -2115,9 +2149,14 @@ fn lit_leaf(
     canopy_mirror_shade = CANOPY_MIRROR_SHADE;
     // What passes through isn't also reflected, and nothing passes snow.
     let through = amount * (1.0 - weather.snow);
+    // Low plants (grass, a ground cover) take their light through by their
+    // own cover (`sun_through_cover`), not a crown's.
+    let crown_sun = crown_sun_through(in.world_position, in.item_middle, in.item_half_size,
+        in.clip_position.xy) * (1.0 - low);
     return reflected_light * (1.0 - LEAF_REFLECTION_LOSS * through)
         + through_thin(in.world_position, geometric, shaded.normal, far, in.clip_position.xy,
-            weather.base_color, THROUGH_LEAF_TINT, occlusion, open, through, frame.leaves);
+            weather.base_color, THROUGH_LEAF_TINT, occlusion, open, through, crown_sun,
+            frame.leaves);
 }
 
 // Thin cloth that hangs (a drape, washing on a line), or a material file's
@@ -2158,7 +2197,7 @@ fn lit_thin_cloth(
     return reflected_light * kept
         + through_thin(in.world_position, geometric, shaded.normal, -shaded.normal,
             in.clip_position.xy, weather.base_color, vec3<f32>(1.0), occlusion, 1.0, through,
-            vec4<f32>(0.0));
+            0.0, vec4<f32>(0.0));
     // PHONE END
 }
 
@@ -2173,7 +2212,9 @@ fn lit_thin_cloth(
 // evenly, as cloth's is (and leaves' before RP8). Occlusion counts by half: what's close in front of a leaf doesn't
 // block what reaches it from behind. What passes is at most what the
 // surface doesn't reflect (`LEAF_REFLECTION_LOSS`), so a pale leaf with a
-// strong tint can't give back more than reaches it.
+// strong tint can't give back more than reaches it. `crown_sun` is the sun
+// reaching it through other leaves (`crown_sun_through`; 0 for cloth): it
+// gets the more of that and what the shadow maps let by.
 fn through_thin(
     world_position: vec3<f32>,
     geometric: vec3<f32>,
@@ -2185,9 +2226,10 @@ fn through_thin(
     occlusion: f32,
     open: f32,
     amount: f32,
+    crown_sun: f32,
     light: vec4<f32>,
 ) -> vec3<f32> {
-    let sun_visible = soft_sun_visibility(world_position, -geometric, pixel)
+    let sun_visible = max(soft_sun_visibility(world_position, -geometric, pixel), crown_sun)
         * cloud_shadow(frame.clouds, world_position, frame.sun_direction.xyz)
         * sun_through_cover;
     let wrap = light.z;

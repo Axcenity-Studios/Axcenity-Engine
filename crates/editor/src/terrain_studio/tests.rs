@@ -687,3 +687,22 @@ fn a_changed_brush_setting_resets_to_how_the_brush_starts() {
     let texts = frame(&ctx, &world, None, &mut studio, 260.0, Vec::new());
     assert!(resets(&texts).is_empty(), "no ↺ once it's back");
 }
+
+#[test]
+fn tree_rules_are_spaced_by_their_trees_crowns() {
+    use scatter::{BOULDERS, FOREST_TREES};
+    // Crowns as they were when its spacing was set: as it was.
+    assert_eq!(FOREST_TREES.spacing_for(&|_| Some(24.0)), 16.0);
+    // Twice as wide, twice as far apart; not trees, or not known, as set.
+    assert_eq!(FOREST_TREES.spacing_for(&|_| Some(48.0)), 32.0);
+    assert_eq!(FOREST_TREES.spacing_for(&|_| None), 16.0);
+    assert_eq!(BOULDERS.spacing_for(&|_| Some(48.0)), BOULDERS.spacing);
+    // The Maple at its real 20 m (2026-12-29) spreads the broadleaves out.
+    let spacing = FOREST_TREES
+        .properties(128.0)
+        .into_iter()
+        .find(|(name, _)| *name == "Spacing")
+        .and_then(|(_, value)| value.as_number())
+        .unwrap();
+    assert!(spacing > 20.0, "{spacing}");
+}
