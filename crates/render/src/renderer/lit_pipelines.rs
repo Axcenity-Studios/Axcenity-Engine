@@ -260,6 +260,23 @@ pub(super) struct LitPipelines {
     /// Whether the other kinds' usual pipelines were queued in the
     /// background (again after the samples change).
     quiet_queued: bool,
+    /// What the background did, logged each time it runs out of work.
+    report: Report,
+}
+
+/// What a shown view's background building did since it last ran out of
+/// work: one log line then, so a check on a real GPU can see every kind
+/// got its own pipelines and nothing was left undrawn.
+#[derive(Default)]
+struct Report {
+    /// When the background last got work after having none.
+    since: Option<std::time::Instant>,
+    /// Pipelines it built since then.
+    built: u32,
+    /// Batches lit by a stand-in since then (counted while drawing).
+    stand_ins: AtomicU64,
+    /// Batches a frame skipped as no pipeline, nor a stand-in, was built.
+    skipped: AtomicU64,
 }
 
 /// What the background thread sends back.
@@ -471,6 +488,7 @@ impl LitPipelines {
             built_new: false,
             background: None,
             quiet_queued: false,
+            report: Report::default(),
         }
     }
 
@@ -502,10 +520,16 @@ impl LitPipelines {
         let own = (background.on_its_way & bit(kind, slot) != 0)
             .then(|| standard[slot.index()].as_ref())
             .flatten();
-        own.or_else(|| match slot {
+        let stand_in = own.or_else(|| match slot {
             LitSlot::Capped => standard[LitSlot::Opaque.index()].as_ref(),
             _ => None,
-        })
+        });
+        let count = match stand_in {
+            Some(_) => &self.report.stand_ins,
+            None => &self.report.skipped,
+        };
+        count.fetch_add(1, Ordering::Relaxed);
+        stand_in
     }
 
     /// Notes that `kind`'s `slot` will be drawn with, if it isn't built.
@@ -573,6 +597,7 @@ impl LitPipelines {
                     if samples == self.samples && place.is_none() {
                         *place = Some(pipeline);
                         self.built_new = true;
+                        self.report.built += 1;
                     }
                 }
             }
@@ -653,6 +678,39 @@ impl LitPipelines {
                     background.queue(kind, slot, false);
                 }
             }
+        }
+        self.report_when_idle();
+    }
+
+    /// Logs what the background built once it has nothing left to build,
+    /// and starts timing when it gets work again.
+    fn report_when_idle(&mut self) {
+        let Some(background) = &self.background else {
+            return;
+        };
+        let report = &mut self.report;
+        match (background.on_its_way != 0, report.since) {
+            (true, None) => report.since = Some(std::time::Instant::now()),
+            (false, Some(since)) => {
+                let kinds: Vec<String> = ShadingKind::ALL
+                    .into_iter()
+                    .map(|kind| {
+                        let count = self.built[kind as usize].iter().flatten().count();
+                        format!("{} {count}", kind.name())
+                    })
+                    .collect();
+                log::info!(
+                    "lit pipelines: background builds done, {} in {:.1} s; batches lit as standard meanwhile {}, skipped for want of a pipeline {}; built by kind: {}",
+                    report.built,
+                    since.elapsed().as_secs_f32(),
+                    report.stand_ins.swap(0, Ordering::Relaxed),
+                    report.skipped.swap(0, Ordering::Relaxed),
+                    kinds.join(", ")
+                );
+                report.since = None;
+                report.built = 0;
+            }
+            _ => {}
         }
     }
 
