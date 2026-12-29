@@ -283,6 +283,9 @@ pub(super) enum Command {
     /// Effects ▸ Particles ▸ Burst: 20 particles from the selected parts'
     /// emitters.
     ParticleBurst,
+    /// World ▸ Lights ▸ Remove their lights: every light out of the
+    /// selected parts.
+    RemovePartLights,
     /// The ribbon's Paint Surfaces: the scene paint brush on or off.
     PaintSurfaces,
     Snap(SnapSwitch),
@@ -1464,6 +1467,21 @@ impl EditorApp {
             );
         }
         add(
+            Command::RemovePartLights,
+            tr_key("Remove lights from the selected parts"),
+            &ribbon(tr_key("Lights")),
+            &["Remove their lights", "Delete lights", "Lights off"],
+            None,
+            when(
+                !playing && !parts.is_empty(),
+                if playing {
+                    tr_key("Press Stop to edit.")
+                } else {
+                    tr_key("Select parts first.")
+                },
+            ),
+        );
+        add(
             Command::ParticleBurst,
             tr_key("Burst from the selected parts"),
             &ribbon(tr_key("Effects")),
@@ -1550,6 +1568,10 @@ impl EditorApp {
                 match what {
                     Insertable::ParticleEmitter => aliases.push("Particles"),
                     Insertable::ScreenGui => aliases.push("Screen"),
+                    // Its button beside Floor Plan, and its class.
+                    Insertable::BuildingGenerator => {
+                        aliases.extend(["Quick Building", "Building Generator"]);
+                    }
                     _ => {}
                 }
                 add(
@@ -1580,10 +1602,15 @@ impl EditorApp {
         );
         let parts = self.solid_parts();
         for action in SolidAction::ALL {
+            let group = if SolidAction::FIT.contains(&action) {
+                tr_key("Terrain")
+            } else {
+                tr_key("Combine")
+            };
             add(
                 Command::Solid(action),
                 action.label(),
-                &ribbon(tr_key("Combine")),
+                &ribbon(group),
                 &[],
                 None,
                 when(
@@ -2678,6 +2705,9 @@ impl EditorApp {
                 self.apply_tool_action(build_tools::ToolAction::AddEmitter(kind))
             }
             Command::ParticleBurst => self.apply_tool_action(build_tools::ToolAction::Burst),
+            Command::RemovePartLights => {
+                self.lighting_menu_action(super::lights::LightMenu::RemoveFromParts)
+            }
             Command::PaintSurfaces => self.toggle_surface_brush(),
             Command::EditPivot if !playing => self.edit_pivot = !self.edit_pivot,
             Command::ResetPivot if !playing => self.reset_pivot(),

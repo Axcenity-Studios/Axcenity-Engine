@@ -106,7 +106,7 @@ fn moves_and_answers_survive_the_wire() {
         run: [3.0, -8.0],
         timers: [0.25, 0.1, 0.3, 0.5],
         jumps: 2,
-        hold: [0.6, -0.8, 12.5],
+        hold: [0.6, -0.8, 12.5, 0.0],
         kind: 1,
         kick: [4.0, -1.0],
         slide: [0.5, 2.0],

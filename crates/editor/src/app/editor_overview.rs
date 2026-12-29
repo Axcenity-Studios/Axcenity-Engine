@@ -297,6 +297,17 @@ fn editor_overview_moments() {
         pick(&mut recorder, &mut show, "World");
         shoot(&recorder, &seen, &dir, "07-road");
     }
+    // A train line being made: its steps at the top of Properties.
+    {
+        let mut app = EditorApp::new(Some(&copy_of_example("roads", "overview-line")));
+        app.insert_transit_line(axcenity_procedural::transit::Mode::Metro);
+        let seen: Seen = Default::default();
+        let mut recorder = Recorder::new(SIZE).expect("a GPU");
+        let mut show = show_fn(&mut app, &seen);
+        recorder.idle(6, &mut show);
+        pick(&mut recorder, &mut show, "Transport");
+        shoot(&recorder, &seen, &dir, "08-train-line");
+    }
 }
 
 /// A Part's whole Properties panel, as it opens and with every section

@@ -58,9 +58,11 @@ pub enum HoldKind {
     Climb,
     /// A ledge's top, by the hands (`LedgeGrab`).
     Hang,
-    /// Up over a ledge onto its top (`MantleHeight`, or pulling up from a
-    /// hang).
+    /// Up over a ledge onto its top from beside it (`MantleHeight`).
     Mantle,
+    /// Up from a hang onto the ledge's top and on along it (`PullUpSpeed`,
+    /// 2026-12-29).
+    PullUp,
 }
 
 impl HoldKind {
@@ -70,6 +72,7 @@ impl HoldKind {
             HoldKind::Climb => 0,
             HoldKind::Hang => 1,
             HoldKind::Mantle => 2,
+            HoldKind::PullUp => 3,
         }
     }
 
@@ -77,6 +80,7 @@ impl HoldKind {
         match index {
             1 => HoldKind::Hang,
             2 => HoldKind::Mantle,
+            3 => HoldKind::PullUp,
             _ => HoldKind::Climb,
         }
     }
@@ -90,6 +94,8 @@ pub struct Hold {
     pub wall: [f32; 2],
     pub kind: HoldKind,
     pub top: f32,
+    /// A pull-up's way onto the top once up, units so far (0 otherwise).
+    pub on: f32,
 }
 
 /// How one controller climbs, read from its properties each step.
@@ -99,6 +105,9 @@ pub(crate) struct Grip {
     /// `ShimmySpeed`: units a second a hang goes along its ledge; 0 at
     /// `speed`.
     shimmy: f32,
+    /// `PullUpSpeed`: units a second a pull-up from a hang rises; 0 at
+    /// `speed`, ending as a mantle does.
+    pull_up: f32,
     /// `WallClimb`: any wall too steep to walk climbs, not only ladders.
     walls: bool,
     /// Whether the game has a ladder anywhere.
@@ -124,6 +133,7 @@ impl Grip {
                 0.0
             },
             shimmy: number(world, id, "ShimmySpeed").unwrap_or(0.0).max(0.0),
+            pull_up: number(world, id, "PullUpSpeed").unwrap_or(0.0).max(0.0),
             walls,
             ladders,
             mantle,
@@ -327,6 +337,7 @@ fn grab(
             wall,
             kind: HoldKind::Climb,
             top: 0.0,
+            on: 0.0,
         });
     }
     if grip.mantle > limits.step {
@@ -346,6 +357,7 @@ fn grab(
                 wall,
                 kind: HoldKind::Mantle,
                 top,
+                on: 0.0,
             });
         }
     }
@@ -368,6 +380,7 @@ fn grab(
                 wall,
                 kind: HoldKind::Hang,
                 top,
+                on: 0.0,
             });
         }
     }
@@ -453,10 +466,14 @@ pub(crate) fn climb(
             if ask.leap || (into > GRAB && fall.regrab <= 0.0) {
                 // Pulls up, if there's room on top.
                 if room_on_top(world, assets, body, hold) {
-                    fall.climb = Some(Hold {
-                        kind: HoldKind::Mantle,
-                        ..hold
-                    });
+                    // At its own speed, with its own take; else as a
+                    // mantle from beside the wall does.
+                    let kind = if grip.pull_up > 0.0 {
+                        HoldKind::PullUp
+                    } else {
+                        HoldKind::Mantle
+                    };
+                    fall.climb = Some(Hold { kind, ..hold });
                 }
             } else {
                 let along = if grip.shimmy > 0.0 {
@@ -478,6 +495,14 @@ pub(crate) fn climb(
             }
         }
         HoldKind::Mantle => mantling(world, assets, body, limits, fall, hold, step),
+        HoldKind::PullUp => {
+            let speed = if grip.pull_up > 0.0 {
+                grip.pull_up
+            } else {
+                grip.speed
+            };
+            pulling_up(world, assets, body, limits, fall, hold, speed * dt);
+        }
     }
     Some(face)
 }
@@ -628,6 +653,63 @@ fn over_the_top(
     if let Some(dy) = ground(world, assets, body, limits, heading(mx, mz), mx.hypot(mz)) {
         body.shift(world, 0.0, dy, 0.0);
         fall.grounded = true;
+    }
+}
+
+/// How far a pull-up steps on once up: its whole box onto the top, and a
+/// skin.
+pub(crate) fn pull_onto(body: &Body, [nx, nz]: [f32; 2]) -> f32 {
+    2.0 * (body.half[0] * nx.abs() + body.half[1] * nz.abs()) + SKIN
+}
+
+/// A pull-up's step (`PullUpSpeed`): up toward the ledge's top by `step`,
+/// then on along the top by `step` at a time until its whole box is on
+/// it ([`pull_onto`]), so its take (`PullUp`) stands up and steps on in
+/// time. A ceiling that stops it rising lets go; a wall on the top ends it
+/// where it is.
+fn pulling_up(
+    world: &mut World,
+    assets: &Assets,
+    body: &mut Body,
+    limits: &Limits,
+    fall: &mut Fall,
+    hold: Hold,
+    step: f32,
+) {
+    let left = hold.top - body.feet_y;
+    if left > 1e-3 {
+        let before = body.feet_y;
+        rise(world, assets, body, step.min(left));
+        if body.feet_y - before < 1e-4 && step > 0.0 {
+            fall.climb = None;
+            fall.airborne = true;
+            fall.regrab = REGRAB;
+        }
+        return;
+    }
+    let [nx, nz] = hold.wall;
+    let go = (pull_onto(body, hold.wall) - hold.on).min(step).max(0.0);
+    let mut pushing = crate::push::Pushing::default();
+    let (mx, mz) = walls(
+        world,
+        assets,
+        body,
+        limits,
+        &mut pushing,
+        -nx * go,
+        -nz * go,
+    );
+    body.shift(world, mx, 0.0, mz);
+    let moved = mx.hypot(mz);
+    let on = hold.on + moved;
+    if on >= pull_onto(body, hold.wall) - 1e-4 || moved < go * 0.5 {
+        fall.climb = None;
+        if let Some(dy) = ground(world, assets, body, limits, heading(mx, mz), moved) {
+            body.shift(world, 0.0, dy, 0.0);
+        }
+        fall.grounded = true;
+    } else {
+        fall.climb = Some(Hold { on, ..hold });
     }
 }
 
@@ -786,12 +868,12 @@ pub fn holds_on(world: &World, id: InstanceId) -> bool {
 }
 
 /// How fast controller `id` may go holding on, units a second: its
-/// `ClimbSpeed`, or `ShimmySpeed` where a hang goes along faster (0: it
-/// holds on to nothing).
+/// `ClimbSpeed`, or `ShimmySpeed` where a hang goes along faster, or
+/// `PullUpSpeed` where a pull-up rises faster (0: it holds on to nothing).
 pub fn climb_speed(world: &World, id: InstanceId) -> f32 {
     let grip = Grip::read(world, id);
     if grip.looks() {
-        grip.speed.max(grip.shimmy)
+        grip.speed.max(grip.shimmy).max(grip.pull_up)
     } else {
         0.0
     }

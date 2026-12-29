@@ -68,7 +68,7 @@ fn the_default_humanoid_skeleton_maps_every_role_with_no_problems() {
     let takes = assets.takes(ANIMATIONS).unwrap();
     // The library's 84 takes, the walk's and the jog's root-motion
     // versions, and the ones made from its own (`DEFAULT_HUMANOID_ANIMATIONS`).
-    assert_eq!(takes.len(), 99);
+    assert_eq!(takes.len(), 100);
     for take in takes.iter() {
         let problems = check_pair(&take.skeleton, bones, &assets.rig_definitions());
         assert!(problems.is_empty(), "{}: {problems:?}", take.name);
@@ -1445,4 +1445,123 @@ fn off_a_high_ledge_a_run_rolls_on_and_a_walk_lands_hard() {
         assert!(matches!(now.as_str(), "Walk" | "Run"), "{what}: then {now}");
         game.no_errors();
     }
+}
+
+/// Pulling up from a hang (2026-12-29): a new project's player (Natural, so
+/// `PullUpSpeed` 3.5) hanging from a wall's top pulls up onto it with the
+/// `PullUp` take, played by how far it has risen, and stands on the top:
+/// no joint goes into the wall, and the hips don't jump when the box steps
+/// onto the top and the idle takes over.
+#[test]
+fn pulling_up_from_a_hang_climbs_over_the_edge_clear_of_the_wall() {
+    let mut game = Game::new("pull-up");
+    game.animators = Animators::with_ground(axcenity_character::foot_ground);
+    let ground = game
+        .world
+        .find_first_child(game.world.workspace(), "Ground")
+        .unwrap();
+    game.world
+        .set_property(
+            ground,
+            "Size",
+            Value::Vector3(axcenity_core::Vector3::new(600.0, 1.0, 600.0)),
+        )
+        .unwrap();
+    let floor = game.vector(ground, "Position").y + 0.5;
+    let (top, face) = (floor + 12.0, -3.0_f32);
+    let wall = game.world.create(ClassName::Part).unwrap();
+    for (name, value) in [
+        ("Anchored", Value::Bool(true)),
+        (
+            "Size",
+            Value::Vector3(axcenity_core::Vector3::new(20.0, 12.0, 10.0)),
+        ),
+        (
+            "Position",
+            Value::Vector3(axcenity_core::Vector3::new(0.0, floor + 6.0, face - 5.0)),
+        ),
+    ] {
+        game.world.set_property(wall, name, value).unwrap();
+    }
+    game.world
+        .set_parent(wall, Some(game.world.workspace()))
+        .unwrap();
+    game.frames(30, MoveInput::default());
+    let character = game.character();
+    let body = game.world.find_first_child(character, "Body").unwrap();
+    let animator = game.world.find_first_child(body, "Animator").unwrap();
+    let controller = game
+        .world
+        .find_first_child(character, "ThirdPersonController")
+        .unwrap();
+    game.world
+        .set_property(controller, "HandPlacement", Value::Bool(true))
+        .unwrap();
+    assert!(game.characters.teleport(
+        &mut game.world,
+        axcenity_core::Vector3::new(0.0, top - 4.2, face + 0.6)
+    ));
+    let ahead = MoveInput {
+        forward: true,
+        ..MoveInput::default()
+    };
+    // Just under the top, against the wall: it hangs, and settles.
+    game.frames(1, ahead);
+    game.frames(40, MoveInput::default());
+    assert_eq!(
+        game.characters.hold(controller),
+        Some(axcenity_character::climb::HoldKind::Hang)
+    );
+    let joints = [
+        "Hips",
+        "UpperChest",
+        "Head",
+        "LeftLowerArm",
+        "RightLowerArm",
+        "LeftHand",
+        "RightHand",
+        "LeftLowerLeg",
+        "RightLowerLeg",
+        "LeftFoot",
+        "RightFoot",
+    ];
+    let (mut seen, mut deepest, mut jump) = (Vec::new(), 0.0_f32, 0.0_f32);
+    let mut hips_was = bone_world(&game, body, MODEL, "Hips");
+    for frame in 0..160 {
+        // Toward the wall for a moment starts it; it goes on by itself.
+        game.frames(
+            1,
+            if frame < 20 {
+                ahead
+            } else {
+                MoveInput::default()
+            },
+        );
+        let now = game.world.animator(animator).unwrap().current_state.clone();
+        if seen.last() != Some(&now) {
+            seen.push(now);
+        }
+        for name in joints {
+            let at = bone_world(&game, body, MODEL, name);
+            deepest = deepest.max((top - at.y).min(face - at.z));
+        }
+        // Rising and going on along the top at 3.5 units a second, the
+        // hips go at most about 0.12 a frame, none jumping.
+        let hips = bone_world(&game, body, MODEL, "Hips");
+        jump = jump.max((hips - hips_was).length());
+        hips_was = hips;
+    }
+    assert!(seen.iter().any(|state| state == "PullUp"), "{seen:?}");
+    assert_eq!(seen.last().map(String::as_str), Some("Idle"), "{seen:?}");
+    assert!(game.characters.hold(controller).is_none());
+    // A joint's middle at most 2 cm (0.06 units) behind the face below the
+    // top: skin touches, nothing goes in.
+    assert!(deepest < 0.06, "a joint {deepest} into the wall");
+    assert!(jump < 0.2, "the hips jumped {jump} in a frame");
+    let feet = bone_world(&game, body, MODEL, "LeftFoot").y;
+    assert!(
+        feet > top && feet < top + 0.6,
+        "standing on the top: {feet}"
+    );
+    game.no_errors();
 }

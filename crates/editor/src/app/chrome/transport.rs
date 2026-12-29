@@ -51,10 +51,11 @@ impl EditorApp {
                     .collect();
                 self.road_kinds(
                     ui,
-                    (tr("Road"), PathPreset::Street),
+                    tr("Road"),
                     tr(
                         "Draw a road, street, path or trail: click points on the ground, then \
-                        press Enter. The ground is shaped and painted under it.",
+                        press Enter. The ground is shaped and painted under it. It starts with \
+                        the kind drawn last; pick another in its options in Properties.",
                     ),
                     &roads,
                     can,
@@ -94,10 +95,11 @@ impl EditorApp {
                     .collect();
                 self.road_kinds(
                     ui,
-                    (tr("Railway"), PathPreset::Railway),
+                    tr("Railway"),
                     tr(
                         "Draw a railway, branch line, siding or double track: click points on \
-                        the ground, then press Enter.",
+                        the ground, then press Enter. It starts with the kind drawn last; pick \
+                        another in its options in Properties.",
                     ),
                     &rails,
                     can,
@@ -123,10 +125,7 @@ impl EditorApp {
                     (tr("Level crossing"), ribbon_pictures::draw_crossing),
                     tr("Place a level crossing's crossbuck, lights and gates."),
                     Shelf::Category(Category::Trains),
-                    (
-                        playing,
-                        self.place_shows(Shelf::Category(Category::Trains)),
-                    ),
+                    (playing, self.place_shows(Shelf::Category(Category::Trains))),
                     clicks,
                 );
             }
@@ -275,36 +274,32 @@ impl EditorApp {
     fn road_kinds(
         &mut self,
         ui: &mut egui::Ui,
-        (label, picture): (&str, PathPreset),
+        label: &str,
         tip: &str,
         kinds: &[PathPreset],
         can: bool,
         clicks: &mut RibbonClicks,
     ) {
-        let lit = self.road_tool.is_some_and(|tool| kinds.contains(&tool));
+        // One button: it starts the kind drawn last, and the kinds are
+        // the tiles in the tool's options (coordinator 2026-12-29: the
+        // kind was picked in two places).
+        let rail = kinds.first().is_some_and(|kind| kind.rail());
+        let last = self.last_path_kinds[usize::from(rail)];
+        let armed = self.road_tool.filter(|tool| kinds.contains(tool));
+        let shown = armed.unwrap_or(last);
         let button = RibbonButton::new(icons::PATH, label)
             .picture(move |painter, rect| {
-                crate::app::road_pictures::draw_kind(painter, rect, picture)
+                crate::app::road_pictures::draw_kind(painter, rect, shown)
             })
-            .selected(lit)
-            .dropdown();
-        let button = ui
+            .selected(armed.is_some());
+        if ui
             .add_enabled(can, button)
             .tip(tip)
-            .on_disabled_hover_text(why(self.playing()));
-        egui::Popup::menu(&button).show(|ui| {
-            for &preset in kinds {
-                let item = ui
-                    .selectable_label(
-                        self.road_tool == Some(preset),
-                        crate::app::roads::preset_label(preset),
-                    )
-                    .tip(tr(crate::app::roads::preset_hint(preset)));
-                if item.clicked() {
-                    clicks.road = Some(preset);
-                }
-            }
-        });
+            .on_disabled_hover_text(why(self.playing()))
+            .clicked()
+        {
+            clicks.road = Some(shown);
+        }
     }
 }
 
