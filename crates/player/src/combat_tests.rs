@@ -860,3 +860,39 @@ fn measure_feet_sliding_through_the_combo() {
         );
     }
 }
+
+/// A boxer that steps in to throw its jab steps back out once it's done,
+/// to about where it stood; and the one its jab lands on gives ground with
+/// a step back rather than standing where it was struck (2026-12-29,
+/// beside real boxers).
+#[test]
+fn a_boxer_steps_in_to_jab_and_back_out_and_the_one_struck_gives_ground() {
+    let upm = axcenity_core::units::UNITS_PER_METRE as f32;
+    let mut game = Game::new("step-out", 4.0, false);
+    game.frames(40);
+    let gap = |game: &Game| {
+        let (a, t) = (game.root("Attacker"), game.root("Target"));
+        (a.x - t.x).hypot(a.z - t.z)
+    };
+    let (before, target_before) = (gap(&game), game.root("Target"));
+    game.run(&format!("{WATCH}\nattacker:Attack()"));
+    let mut nearest = before;
+    for _ in 0..20 {
+        game.frames(1);
+        nearest = nearest.min(gap(&game));
+    }
+    assert!(
+        before - nearest > 0.25 * upm,
+        "it stepped in: {before} to {nearest}"
+    );
+    let target_now = game.root("Target");
+    let gave = (target_now.z - target_before.z).abs();
+    assert!(gave > 0.1 * upm, "the one struck stepped back: {gave}");
+    game.frames(90);
+    assert_eq!(game.fighter_state("Attacker"), "Ready");
+    let after = gap(&game);
+    assert!(
+        after > nearest + 0.25 * upm,
+        "it stepped back out: {nearest} to {after} (stood {before})"
+    );
+}
