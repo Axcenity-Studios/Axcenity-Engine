@@ -2768,6 +2768,8 @@ declare extern type Players extends Instance with
 	CharacterAutoLoads: boolean
 	--- Seconds between a character's Avatar dying and its player getting a new character, while CharacterAutoLoads is on.
 	RespawnTime: number
+	--- The world height a character falls out of the world below: once every part of a Model with a Health is lower than this (or lower than 100 under the bottom of the lowest Terrain, if that's further down), its Health goes to 0, so a player's character respawns on a SpawnPoint after RespawnTime. -500 by default.
+	FallOutHeight: number
 	--- If false, the default leaderboard isn't drawn, for a game that makes its own. It shows each Player's `scoreboard` Folder of Value objects (a `leaderstats` Folder, its old name, works too), top right, and Tab shows and hides it.
 	LeaderboardEnabled: boolean
 	--- How many players a hosted game takes, the host's own player among them. A player who joins a full game is refused, and their `NetworkService.ConnectionFailed` says the game is full.
