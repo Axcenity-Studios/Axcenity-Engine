@@ -405,7 +405,8 @@ fn priority_of(instance: &Instance) -> f64 {
         .unwrap_or(0.0)
 }
 
-fn volume_body(id: InstanceId, volume: &Instance) -> Option<WaterBody> {
+/// An enabled WaterVolume's turned box, if its size and place are usable.
+fn volume_box(volume: &Instance) -> Option<TurnedBox> {
     if volume.property("Enabled") == Some(&Value::Bool(false)) {
         return None;
     }
@@ -417,9 +418,11 @@ fn volume_body(id: InstanceId, volume: &Instance) -> Option<WaterBody> {
         vector("Orientation").unwrap_or(Vector3::new(0.0, 0.0, 0.0)),
         half,
     );
-    if !turned.is_usable() {
-        return None;
-    }
+    turned.is_usable().then_some(turned)
+}
+
+fn volume_body(id: InstanceId, volume: &Instance) -> Option<WaterBody> {
+    let turned = volume_box(volume)?;
     let (min, mut max) = turned.bounds();
     let physics = WaterPhysics::of(volume);
     let waves = waves_of(volume, &physics);
@@ -577,6 +580,32 @@ impl Footprint {
             rest - self.world_y(data.height_at(gx, gz))
         };
         (cell, water)
+    }
+}
+
+/// A WaterVolume's water at rest, for what lies against it from outside
+/// the water's own code: a terrain's wet shore (`terrain::shore`).
+#[derive(Clone, Copy, Debug)]
+pub struct StillVolume {
+    turned: TurnedBox,
+}
+
+impl StillVolume {
+    /// An enabled WaterVolume's box, `None` for one turned off or with no
+    /// usable size or place.
+    pub fn of(volume: &Instance) -> Option<Self> {
+        volume_box(volume).map(|turned| StillVolume { turned })
+    }
+
+    /// The lowest and highest corners of the world box it lies in.
+    pub fn bounds(&self) -> (Vector3, Vector3) {
+        self.turned.bounds()
+    }
+
+    /// World Y of its water's surface at rest straight above `point`, if
+    /// `point` is in its box.
+    pub fn surface_over(&self, point: Vector3) -> Option<f32> {
+        self.turned.surface_over(point)
     }
 }
 

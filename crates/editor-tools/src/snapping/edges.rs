@@ -33,6 +33,37 @@ const SAME: f32 = 1e-3;
 /// The most guides drawn for one way.
 const MOST_GUIDES: usize = 4;
 
+/// How a move lined up along one way, named in the label beside it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Lined {
+    /// One face against the other part's facing face: edge to edge.
+    EdgeToEdge,
+    /// A face in line with the other part's face on the same side.
+    InLine,
+    /// Middle to middle.
+    Middle,
+}
+
+impl Lined {
+    /// Its name in the label (English: translate it where it's drawn).
+    pub fn name(self) -> &'static str {
+        match self {
+            Lined::EdgeToEdge => "Edge to edge",
+            Lined::InLine => "In line",
+            Lined::Middle => "Middle",
+        }
+    }
+
+    /// Which of [`pairs`]'s moves it is.
+    fn of_pair(index: usize) -> Lined {
+        match index {
+            0 | 1 => Lined::EdgeToEdge,
+            2 | 3 => Lined::InLine,
+            _ => Lined::Middle,
+        }
+    }
+}
+
 /// Where an aligned move should go, and what it lined up with.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Alignment {
@@ -44,6 +75,8 @@ pub struct Alignment {
     /// The lines lined up along, each from the moved box to the part it
     /// lined up with, both ends on the shared plane.
     pub guides: Vec<[Vec3; 2]>,
+    /// How it lined up along each of `ways`, in the same order.
+    pub lined: Vec<Lined>,
 }
 
 impl Obb {
@@ -175,15 +208,16 @@ pub fn align(
             .collect();
         let best = square
             .iter()
-            .flat_map(|other| pairs(own, lines(other, way)))
-            .filter(|(shift, _)| shift.abs() <= reach)
-            .min_by(|a, b| a.0.abs().total_cmp(&b.0.abs()));
-        let Some((shift, _)) = best else {
+            .flat_map(|other| pairs(own, lines(other, way)).into_iter().enumerate())
+            .filter(|(_, (shift, _))| shift.abs() <= reach)
+            .min_by(|a, b| a.1.0.abs().total_cmp(&b.1.0.abs()));
+        let Some((index, (shift, _))) = best else {
             continue;
         };
         any = true;
         found.shift += way * shift;
         found.ways.push(way);
+        found.lined.push(Lined::of_pair(index));
         // Every box lined up with by that move, nearest first.
         let mut lined: Vec<(f32, Vec3)> = square
             .iter()
@@ -269,6 +303,7 @@ mod tests {
         let [from, to] = found.guides[0];
         assert!((from.x - 2.0).abs() < 1e-4 && (to.x - 2.0).abs() < 1e-4);
         assert!(close(to, Vec3::new(2.0, 1.0, 3.0)), "{to}");
+        assert_eq!(found.lined, [Lined::InLine]);
     }
 
     #[test]
@@ -284,6 +319,16 @@ mod tests {
             found.shift
         );
         assert_eq!(found.guides.len(), 2);
+        // In line along X, flush (edge to edge) along Z.
+        let along = |way: Vec3| {
+            let i = found
+                .ways
+                .iter()
+                .position(|w| w.abs_diff_eq(way, 1e-4) || w.abs_diff_eq(-way, 1e-4));
+            found.lined[i.unwrap()]
+        };
+        assert_eq!(along(Vec3::X), Lined::InLine);
+        assert_eq!(along(Vec3::Z), Lined::EdgeToEdge);
     }
 
     #[test]
@@ -299,6 +344,7 @@ mod tests {
         );
         // The guide runs along the middle line.
         assert!(found.guides[0].iter().all(|end| end.x.abs() < 1e-4));
+        assert_eq!(found.lined, [Lined::Middle]);
     }
 
     #[test]

@@ -847,6 +847,34 @@ pub struct StateDef {
     /// Optional visual group name this state belongs to in the editor graph.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub group: Option<String>,
+    /// A walk or run that turns the hips and legs toward the way the
+    /// character goes while its chest faces ahead (strafing; see
+    /// `heading_turn`): `"ahead"` for one played forward, `"back"` for one
+    /// that walks backward. `None` plays it as it is.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub heading: Option<HeadingTurn>,
+    /// A state that ends a walk, such as standing (`steps`): switched to
+    /// from a walk (a state with a `heading`) with no blend of its own, it
+    /// blends in while the walk's feet come together, so a stop lands on
+    /// a step.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub ends_walk: bool,
+    /// A stop that brakes on one foot names here the same stop on the
+    /// other (`steps`): switched to from a walk with no blend of its own,
+    /// the one whose braking foot is the walk's swinging foot plays,
+    /// blending in until that foot comes down, so the stop brakes on the
+    /// step the walk was taking.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub other_foot: Option<String>,
+}
+
+/// Which way a walk that turns toward its heading walks
+/// ([`StateDef::heading`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum HeadingTurn {
+    Ahead,
+    Back,
 }
 
 impl StateDef {
@@ -858,6 +886,9 @@ impl StateDef {
             position,
             returns: None,
             group: None,
+            heading: None,
+            ends_walk: false,
+            other_foot: None,
         }
     }
 }

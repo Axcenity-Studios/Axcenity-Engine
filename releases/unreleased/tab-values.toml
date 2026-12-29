@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "editor"
+title = "Tab moves to the next value you type in floor plans"
+details = "While drawing walls, railings, ramps or roads, type a length and press Tab to type its angle; Shift+Tab goes back. With Select, Tab uses the number typed into a corner's length or angle, or a wall's or opening's distance, and moves on to the next box; Shift+Tab goes back."
+features = ["editor.floor-plans"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

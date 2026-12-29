@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "terrain"
+title = "A road's streetlights can be moved, deleted and added one by one"
+details = "Roads drawn from the Roads panel now stand their streetlights as streetlights of their own: select one to move, turn, copy or delete it, and it keeps shining. They follow the road when it is reshaped (one you moved keeps its place beside it), a deleted one stays deleted, and they go with the road in the same undo step. Changing the road's streetlight kind or colour changes all of them, moved ones included. The Street kit has a new Streetlights group with the cobra head (with a base cover or on its bare plate), the high mast and the lantern, to place on their own. Older projects keep their streetlights as they were until Make streetlights separate is clicked in Properties."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

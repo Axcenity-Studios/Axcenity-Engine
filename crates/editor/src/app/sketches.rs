@@ -7,6 +7,8 @@
 //! user picks Extrude, Cut, Sweep, Revolve or Loft (`sketches/making.rs`),
 //! which stays open to adjust until it's kept (`app/shaping.rs`).
 
+use axcenity_locale::tr;
+
 use super::*;
 use crate::viewport::sketch::{HOLE_TYPES, SketchAction, SketchTool, shown_extrude};
 use crate::widgets::Tip;
@@ -880,7 +882,62 @@ impl EditorApp {
             self.viewport.sketch.camera_before = None;
             return;
         }
-        let below_bar = super::viewport_bar::below_bar(viewport, self.viewport_bar);
+        if self.layout.is_open(Pane::Sketch) {
+            return;
+        }
+        let menu = super::tool_panel::ToolMenu {
+            pane: Pane::Sketch,
+            width: PANEL_WIDTH,
+            start: super::tool_panel::Start::TopCenter,
+        };
+        self.tool_menu(
+            ctx,
+            viewport,
+            menu,
+            |app, ui| app.sketch_menu_heading(ui),
+            |app, ui| app.sketch_menu_rows(ui),
+        );
+    }
+
+    /// The Sketch tab: the Sketch menu, docked.
+    pub(super) fn sketch_pane(&mut self, ui: &mut egui::Ui) {
+        let placing = self.viewport.sketch.placing && !self.playing();
+        if self.sketch_editing().is_none() && !placing {
+            Self::tool_menu_waiting(
+                ui,
+                tr("Click New Sketch, or select a sketch or anything in one, to draw on it here."),
+            );
+            return;
+        }
+        egui::ScrollArea::vertical().show(ui, |ui| {
+            self.sketch_menu_heading(ui);
+            ui.separator();
+            self.sketch_menu_rows(ui);
+        });
+    }
+
+    /// The Sketch menu's name in its header: which step, and which sketch.
+    fn sketch_menu_heading(&mut self, ui: &mut egui::Ui) {
+        let placing = self.viewport.sketch.placing && !self.playing();
+        let sketch = self.sketch_editing();
+        let step = steps::step_of(&self.world, sketch, self.selected, placing);
+        let name = sketch
+            .and_then(|s| self.world.get(s))
+            .map_or(String::new(), |s| s.name().to_owned());
+        let cut = self
+            .selected
+            .map(|id| axcenity_core::spline::generator_of(&self.world, id).unwrap_or(id))
+            .and_then(|id| self.world.get(id))
+            .is_some_and(|f| f.class() == ClassName::Extrude && sketches::is_cut(f));
+        steps::heading(ui, &steps::title(step, &name, cut));
+    }
+
+    /// The Sketch menu's rows (its step strip and sentence, then the
+    /// step's own rows), over the Scene view or in its tab, and what they
+    /// ask for done.
+    fn sketch_menu_rows(&mut self, ui: &mut egui::Ui) {
+        let placing = self.viewport.sketch.placing && !self.playing();
+        let sketch = self.sketch_editing();
         let extrude = sketch.and_then(|s| shown_extrude(&self.world, s, self.selected));
         let sweep = sketch.and_then(|s| shown_of(&self.world, s, self.selected, ClassName::Sweep));
         let revolve =
@@ -966,9 +1023,6 @@ impl EditorApp {
         });
         let step = steps::step_of(&self.world, sketch, self.selected, placing);
         let has_shapes = sketch.is_some_and(|s| !sketches::outlines(&self.world, s).is_empty());
-        let sketch_name = sketch
-            .and_then(|s| self.world.get(s))
-            .map_or(String::new(), |s| s.name().to_owned());
         // The feature being shaped is a Cut (an Extrude that cuts).
         let shaping_cut = self
             .selected
@@ -978,48 +1032,31 @@ impl EditorApp {
         let world = &self.world;
         let input = &mut self.viewport.sketch;
         let mut ask = PanelAsk::default();
-        let mut cancel_placing = false;
-        egui::Area::new(egui::Id::new("sketch panel"))
-            .pivot(egui::Align2::CENTER_TOP)
-            .fixed_pos(egui::pos2(below_bar.center().x, below_bar.min.y + 10.0))
-            .constrain_to(below_bar)
-            .order(egui::Order::Foreground)
-            .show(ctx, |ui| {
-                egui::Frame::popup(ui.style())
-                    .corner_radius(0)
-                    .inner_margin(egui::Margin::same(8))
-                    .show(ui, |ui| {
-                        ui.set_max_width(PANEL_WIDTH);
-                        steps::header(ui, step, (has_shapes, &sketch_name, shaping_cut), &mut ask);
-                        if placing {
-                            if ui.button("Cancel").tip("Stop: no new sketch.").clicked() {
-                                cancel_placing = true;
-                            }
-                            return;
-                        }
-                        let rows = panel::Rows {
-                            world,
-                            sketch,
-                            extrude,
-                            sweep,
-                            revolve,
-                            loft,
-                            splines: &splines,
-                            other_sketches: &other_sketches,
-                            parameters: &parameters,
-                            formula_target,
-                            pattern_target,
-                            profile,
-                            point,
-                            hole,
-                            cuts,
-                        };
-                        steps::body(ui, step, rows, input, &mut ask);
-                    });
-            });
-        if cancel_placing {
-            self.viewport.sketch.placing = false;
+        steps::header(ui, step, (has_shapes, shaping_cut), &mut ask);
+        if placing {
+            if ui.button("Cancel").tip("Stop: no new sketch.").clicked() {
+                input.placing = false;
+            }
+            return;
         }
+        let rows = panel::Rows {
+            world,
+            sketch,
+            extrude,
+            sweep,
+            revolve,
+            loft,
+            splines: &splines,
+            other_sketches: &other_sketches,
+            parameters: &parameters,
+            formula_target,
+            pattern_target,
+            profile,
+            point,
+            hole,
+            cuts,
+        };
+        steps::body(ui, step, rows, input, &mut ask);
         for (id, property, value) in ask.edits {
             self.set_sketch_property(id, property, value);
         }

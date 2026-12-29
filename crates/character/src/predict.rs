@@ -59,6 +59,9 @@ pub struct ClimbState {
     pub kick: [f32; 2],
     /// While it slides down a steep slope, how fast across the ground.
     pub slide: Option<[f32; 2]>,
+    /// While it slides along the ground from a run (`RunSlide`), how fast
+    /// across the ground.
+    pub run_slide: Option<[f32; 2]>,
     /// Seconds before it may grab again.
     pub regrab: f32,
 }
@@ -80,6 +83,9 @@ pub struct FeelState {
     pub held: bool,
     /// Rising from a jump that letting go cuts short.
     pub cut: bool,
+    /// Seconds Run has been held while running on the ground, which
+    /// builds a run into a sprint (`SprintSpeed`).
+    pub sprint: f32,
 }
 
 impl CharacterState {
@@ -106,6 +112,7 @@ impl CharacterState {
             && self.feel.jumps == other.feel.jumps
             && self.feel.held == other.feel.held
             && self.feel.cut == other.feel.cut
+            && (self.feel.sprint - other.feel.sprint).abs() <= 0.01
             && match (self.climb.hold, other.climb.hold) {
                 (Some(a), Some(b)) => {
                     a.kind == b.kind
@@ -118,10 +125,15 @@ impl CharacterState {
             && (self.climb.regrab - other.climb.regrab).abs() <= 0.01
             && (self.climb.kick[0] - other.climb.kick[0]).abs() <= 0.05
             && (self.climb.kick[1] - other.climb.kick[1]).abs() <= 0.05
-            && match (self.climb.slide, other.climb.slide) {
+            && [
+                (self.climb.slide, other.climb.slide),
+                (self.climb.run_slide, other.climb.run_slide),
+            ]
+            .into_iter()
+            .all(|pair| match pair {
                 (Some(a), Some(b)) => (a[0] - b[0]).abs() <= 0.05 && (a[1] - b[1]).abs() <= 0.05,
                 (a, b) => a.is_none() && b.is_none(),
-            }
+            })
     }
 }
 
@@ -204,11 +216,13 @@ impl Controllers {
                 jumps: fall.jumps,
                 held: fall.held,
                 cut: fall.cut,
+                sprint: fall.sprint,
             },
             climb: ClimbState {
                 hold: fall.climb,
                 kick: fall.kick,
                 slide: fall.slide,
+                run_slide: fall.run_slide,
                 regrab: fall.regrab,
             },
         })
@@ -269,6 +283,7 @@ impl Controllers {
                 jumps: state.feel.jumps,
                 held: state.feel.held,
                 cut: state.feel.cut,
+                sprint: finite_or_0(state.feel.sprint),
                 climb: state.climb.hold.filter(|hold| {
                     let [x, z] = hold.wall;
                     x.is_finite() && z.is_finite() && x.hypot(z) > 1e-3 && hold.top.is_finite()
@@ -276,6 +291,7 @@ impl Controllers {
                 regrab: finite_or_0(state.climb.regrab),
                 kick: state.climb.kick.map(finite_or_0),
                 slide: state.climb.slide.map(|v| v.map(finite_or_0)),
+                run_slide: state.climb.run_slide.map(|v| v.map(finite_or_0)),
             },
         );
     }
@@ -320,6 +336,10 @@ pub struct ProbeHeights {
     /// face it steps onto or stops at) and its wall rays over the step
     /// limit.
     pub walls: Vec<f32>,
+    /// How far a crouch lowers its root's middle: a root that comes down
+    /// no further than this may only have crouched (or slid from a run),
+    /// its feet staying where they were.
+    pub crouch: f32,
 }
 
 /// [`ProbeHeights`] for controller `id`. `None` without a body, or under
@@ -334,9 +354,25 @@ pub fn probe_heights(world: &World, id: InstanceId) -> Option<ProbeHeights> {
     let feet = body.feet_y + SKIN;
     let mut walls = vec![feet];
     walls.extend(wall_heights(&body, &limits));
+    // As `set_crouch` squashes it toward the feet.
+    let crouched = crate::number(world, id, "CrouchHeight")
+        .unwrap_or(3.0)
+        .max(crate::MIN_CROUCH_HEIGHT)
+        .min(body.height);
+    let above = body
+        .parts
+        .first()
+        .and_then(|&root| world.get(root)?.property("Position")?.as_vector3())
+        .map_or(0.0, |root| (root.y - body.feet_y).max(0.0));
+    let crouch = if body.height > 0.0 {
+        above * (1.0 - crouched / body.height)
+    } else {
+        0.0
+    };
     Some(ProbeHeights {
         feet,
         head: body.feet_y + body.height - SKIN,
         walls,
+        crouch: if crouch.is_finite() { crouch } else { 0.0 },
     })
 }

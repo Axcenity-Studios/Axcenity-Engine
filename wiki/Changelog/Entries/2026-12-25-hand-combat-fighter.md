@@ -1,0 +1,4 @@
+---
+date: 2026-12-25
+---
+- **Hand combat C2: the Fighter in the game** (`gameplay` `combat_system.rs` `CombatSystem`, `step_combat`; `sim` step `combat`): a `Fighter` in a character attacks from the player's Primary (held for heavy) and Block keys or scripts (`Attack`, `HeavyAttack`, `Block`). A new `combat` frame step (PostSimulation, before `health`, every host) plays each attack as an AnimationTrack over the state machine, sweeps its striking capsules against other characters' posed body capsules (the root part where nothing poses them), deals damage through Health, holds hit stop and plays reactions (ragdoll flinch, `HitReact`/`HitHead`, `Knockback` then `GetUp`), with the movement seam's requests (lunge, slowed turn) and interrupts (stagger, knockdown), `LookTarget` and `combat_weight`. **Decision:** a raised guard adds a capsule in front of the body, so a guard clip that ducks can't make a blow miss. `docs/scripting/api-combat.md`.

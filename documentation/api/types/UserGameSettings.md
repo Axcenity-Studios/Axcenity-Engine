@@ -215,6 +215,14 @@ UserGameSettings.InvertLook: boolean
 
 True swaps up and down when the mouse or a stick looks round with the built-in controllers' camera. Kept as the SaveService setting `Look/InvertLook`.
 
+#### CameraMotion
+
+```luau
+UserGameSettings.CameraMotion: number
+```
+
+How much of a first-person controller's BodyCamera motion the player sees, from 0 (the camera holds still) to 1 (all of it, the usual). The game menu's Camera motion slider sets it, for players who feel sick. nil sets it back to 1. Kept as the SaveService setting `Look/CameraMotion`.
+
 #### CloudQuality
 
 ```luau

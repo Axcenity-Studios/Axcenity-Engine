@@ -351,30 +351,7 @@ pub(super) fn apply_scatter(
                     }
                     neighbours.add(at);
                 }
-                let rotation = if item.rotation.is_finite() {
-                    item.rotation.clamp(0.0, 360.0)
-                } else {
-                    360.0
-                };
-                added.push(FoliageInstance {
-                    source: item.source.clone(),
-                    x: gx,
-                    z: gz,
-                    yaw: turn * rotation.to_radians(),
-                    scale,
-                    collide: item.collide,
-                    shadow: item.shadow,
-                    lean: if item.align_to_slope.is_finite() {
-                        item.align_to_slope.clamp(0.0, 1.0)
-                    } else {
-                        0.0
-                    },
-                    sink: if item.sink.is_finite() {
-                        item.sink
-                    } else {
-                        0.0
-                    },
-                });
+                added.push(instance(item, Vec2::new(gx, gz), turn, scale));
             }
         }
     }
@@ -384,4 +361,33 @@ pub(super) fn apply_scatter(
     let foliage = data.foliage_mut();
     let room = MAX_FOLIAGE_INSTANCES.saturating_sub(foliage.len());
     foliage.extend(added.into_iter().take(room));
+}
+
+/// `item` standing at the grid point `grid`, turned by `turn` (0 to 1) of
+/// its random turn, at `scale`.
+pub(super) fn instance(item: &ScatterItem, grid: Vec2, turn: f32, scale: f32) -> FoliageInstance {
+    let rotation = if item.rotation.is_finite() {
+        item.rotation.clamp(0.0, 360.0)
+    } else {
+        360.0
+    };
+    FoliageInstance {
+        source: item.source.clone(),
+        x: grid.x,
+        z: grid.y,
+        yaw: turn * rotation.to_radians(),
+        scale,
+        collide: item.collide,
+        shadow: item.shadow,
+        lean: if item.align_to_slope.is_finite() {
+            item.align_to_slope.clamp(0.0, 1.0)
+        } else {
+            0.0
+        },
+        sink: if item.sink.is_finite() {
+            item.sink
+        } else {
+            0.0
+        },
+    }
 }

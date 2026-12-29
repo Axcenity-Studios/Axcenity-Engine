@@ -1,0 +1,101 @@
+{
+  "de": {
+    "Bend smoothly through the points at its ends.": "Sanft durch die Punkte an seinen Enden biegen.",
+    "Break segment": "Abschnitt auftrennen",
+    "Can't change the segment": "Abschnitt lässt sich nicht ändern",
+    "Make segment curved": "Abschnitt gebogen machen",
+    "Make segment straight": "Abschnitt gerade machen",
+    "Run in a straight line between its points; the curves either side leave along it.": "Gerade zwischen seinen Punkten verlaufen; die Kurven auf beiden Seiten gehen in seiner Richtung weiter.",
+    "Take this stretch out: the road splits into two there, each keeping its settings.": "Diesen Abschnitt herausnehmen: Die Straße teilt sich dort in zwei, jede behält ihre Einstellungen."
+  },
+  "es": {
+    "Bend smoothly through the points at its ends.": "Curvarse suavemente por los puntos de sus extremos.",
+    "Break segment": "Cortar tramo",
+    "Can't change the segment": "No se puede cambiar el tramo",
+    "Make segment curved": "Hacer curvo el tramo",
+    "Make segment straight": "Hacer recto el tramo",
+    "Run in a straight line between its points; the curves either side leave along it.": "Ir en línea recta entre sus puntos; las curvas a cada lado salen en su dirección.",
+    "Take this stretch out: the road splits into two there, each keeping its settings.": "Quitar este tramo: la carretera se divide en dos ahí, y cada una conserva sus ajustes."
+  },
+  "fr": {
+    "Bend smoothly through the points at its ends.": "Se courber en douceur par les points à ses extrémités.",
+    "Break segment": "Couper le tronçon",
+    "Can't change the segment": "Impossible de modifier le tronçon",
+    "Make segment curved": "Rendre le tronçon courbe",
+    "Make segment straight": "Rendre le tronçon droit",
+    "Run in a straight line between its points; the curves either side leave along it.": "Aller en ligne droite entre ses points ; les courbes de chaque côté partent dans son axe.",
+    "Take this stretch out: the road splits into two there, each keeping its settings.": "Retirer ce tronçon : la route se sépare en deux à cet endroit, chacune garde ses réglages."
+  },
+  "it": {
+    "Bend smoothly through the points at its ends.": "Curvare dolcemente passando per i punti alle sue estremità.",
+    "Break segment": "Spezza tratto",
+    "Can't change the segment": "Impossibile cambiare il tratto",
+    "Make segment curved": "Rendi curvo il tratto",
+    "Make segment straight": "Rendi dritto il tratto",
+    "Run in a straight line between its points; the curves either side leave along it.": "Andare dritto tra i suoi punti; le curve ai lati ne seguono la direzione.",
+    "Take this stretch out: the road splits into two there, each keeping its settings.": "Togli questo tratto: la strada si divide in due lì, e ognuna mantiene le sue impostazioni."
+  },
+  "ja": {
+    "Bend smoothly through the points at its ends.": "両端の点を通ってなめらかに曲がります。",
+    "Break segment": "区間を切る",
+    "Can't change the segment": "区間を変更できません",
+    "Make segment curved": "区間を曲線にする",
+    "Make segment straight": "区間を直線にする",
+    "Run in a straight line between its points; the curves either side leave along it.": "点の間をまっすぐ進み、両側のカーブはその向きに沿って続きます。",
+    "Take this stretch out: the road splits into two there, each keeping its settings.": "この区間を取り除きます。道路はそこで二つに分かれ、それぞれ設定を保ちます。"
+  },
+  "ko": {
+    "Bend smoothly through the points at its ends.": "양 끝의 점을 지나며 부드럽게 휩니다.",
+    "Break segment": "구간 끊기",
+    "Can't change the segment": "구간을 바꿀 수 없습니다",
+    "Make segment curved": "구간을 곡선으로",
+    "Make segment straight": "구간을 직선으로",
+    "Run in a straight line between its points; the curves either side leave along it.": "점 사이를 곧게 지나고, 양쪽 곡선은 그 방향을 따라 이어집니다.",
+    "Take this stretch out: the road splits into two there, each keeping its settings.": "이 구간을 빼냅니다. 도로가 그곳에서 둘로 나뉘고 각각 설정을 유지합니다."
+  },
+  "pl": {
+    "Bend smoothly through the points at its ends.": "Łagodnie wygina się przez punkty na swoich końcach.",
+    "Break segment": "Przerwij odcinek",
+    "Can't change the segment": "Nie można zmienić odcinka",
+    "Make segment curved": "Zakrzyw odcinek",
+    "Make segment straight": "Wyprostuj odcinek",
+    "Run in a straight line between its points; the curves either side leave along it.": "Biegnie prosto między swoimi punktami; łuki po obu stronach wychodzą wzdłuż niego.",
+    "Take this stretch out: the road splits into two there, each keeping its settings.": "Usuń ten odcinek: droga dzieli się tam na dwie, każda zachowuje swoje ustawienia."
+  },
+  "pt-BR": {
+    "Bend smoothly through the points at its ends.": "Curva suavemente pelos pontos das suas pontas.",
+    "Break segment": "Cortar trecho",
+    "Can't change the segment": "Não é possível mudar o trecho",
+    "Make segment curved": "Deixar o trecho curvo",
+    "Make segment straight": "Deixar o trecho reto",
+    "Run in a straight line between its points; the curves either side leave along it.": "Segue reto entre seus pontos; as curvas de cada lado saem na direção dele.",
+    "Take this stretch out: the road splits into two there, each keeping its settings.": "Remove este trecho: a estrada se divide em duas ali, e cada uma mantém suas configurações."
+  },
+  "ru": {
+    "Bend smoothly through the points at its ends.": "Плавно изгибается через точки на своих концах.",
+    "Break segment": "Разорвать участок",
+    "Can't change the segment": "Не удаётся изменить участок",
+    "Make segment curved": "Сделать участок изогнутым",
+    "Make segment straight": "Сделать участок прямым",
+    "Run in a straight line between its points; the curves either side leave along it.": "Идёт прямо между своими точками; кривые с обеих сторон выходят вдоль него.",
+    "Take this stretch out: the road splits into two there, each keeping its settings.": "Убрать этот участок: дорога здесь разделится на две, каждая сохранит свои настройки."
+  },
+  "tr": {
+    "Bend smoothly through the points at its ends.": "Uçlarındaki noktalardan yumuşakça kıvrılır.",
+    "Break segment": "Bölümü kes",
+    "Can't change the segment": "Bölüm değiştirilemiyor",
+    "Make segment curved": "Bölümü kavisli yap",
+    "Make segment straight": "Bölümü düz yap",
+    "Run in a straight line between its points; the curves either side leave along it.": "Noktaları arasında düz gider; iki yandaki kavisler onun yönünde devam eder.",
+    "Take this stretch out: the road splits into two there, each keeping its settings.": "Bu bölümü çıkar: yol orada ikiye ayrılır, her biri ayarlarını korur."
+  },
+  "zh-Hans": {
+    "Bend smoothly through the points at its ends.": "平滑地弯过两端的点。",
+    "Break segment": "断开路段",
+    "Can't change the segment": "无法更改该路段",
+    "Make segment curved": "将路段设为曲线",
+    "Make segment straight": "将路段设为直线",
+    "Run in a straight line between its points; the curves either side leave along it.": "在两点之间走直线；两侧的弯道沿它的方向延伸。",
+    "Take this stretch out: the road splits into two there, each keeping its settings.": "去掉这一段：道路在此分为两条，各自保留设置。"
+  }
+}

@@ -45,7 +45,7 @@ fn vs_main(@builtin(vertex_index) index: u32) -> @builtin(position) vec4<f32> {
 fn nearness(pixel: vec2<i32>) -> f32 {
     let last = vec2<i32>(textureDimensions(depth_texture)) - 1;
     let depth = textureLoad(depth_texture, clamp(pixel, vec2<i32>(0), last), 0);
-    if depth >= 1.0 {
+    if depth <= 0.0 {
         return 0.0;
     }
     let view = edges.inv_projection * vec4<f32>(0.0, 0.0, depth, 1.0);

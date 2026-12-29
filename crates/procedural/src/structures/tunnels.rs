@@ -46,7 +46,9 @@ const PORTAL_OUT: f64 = 1.2;
 const PORTAL_IN: f64 = 1.8;
 const PORTAL_ABOVE: f64 = 2.5;
 const PORTAL_BURY: f64 = 1.5;
-/// Units between lamps on each wall, and between real lights.
+/// How far over the road the ground in front of a portal may climb
+/// before Apply opens its cell (see [`hole_mouths`]).
+const OPENING_CLEAR: f64 = 0.5;
 /// How far the bore's floor runs out past each portal, over the cells
 /// Apply holes in its mouth.
 const APRON: f64 = 4.0;
@@ -61,8 +63,17 @@ const COPING_OUT: f64 = 0.5;
 /// The headwall stands this far either side of the lining before the
 /// wings start.
 const HEADWALL_PAST: f64 = 2.0;
+/// Units between lamps on each wall, and between real lights: one at
+/// every lamp, taking turns from one wall to the other, each reaching
+/// past the next two, so the walls are lit evenly all the way through.
 const LAMP_SPACING: f64 = 9.0;
-const LIGHT_SPACING: f64 = 27.0;
+const LIGHT_SPACING: f64 = LAMP_SPACING;
+/// How far (units) a tunnel's light reaches, and how bright it is:
+/// brighter than a street's (1.5, 3,000 lm), as a road tunnel is lit well
+/// over the road outside, so its walls read lit right through.
+pub(super) const LIGHT_RANGE: f64 = 22.0;
+pub(super) const LIGHT_BRIGHTNESS: f64 = 3.0;
+pub(super) const LIGHT_LUMENS: f64 = 6_000.0;
 /// The most lights one road's tunnels shine.
 pub(super) const MOST_LIGHTS: usize = 160;
 /// Units past the step a portal's wing reaches once the hill comes down
@@ -438,8 +449,11 @@ fn portal(
 /// Holes `data`'s cells (placed by `placement`) in the mouths of the
 /// bore `run` of `path`: those by the portal, inside the lining's width,
 /// where the ground comes lower than a tunnel's cover over the road, so
-/// the step where the cutting stops doesn't close the opening. Cells
-/// already holed stay so. Returns how many it holed.
+/// the step where the cutting stops doesn't close the opening. That step
+/// can be a cell short of the bore's start, under the portal's face, so
+/// cells out to the collar's front open too where they climb more than
+/// [`OPENING_CLEAR`] over the road. Cells already holed stay so. Returns
+/// how many it holed.
 pub(super) fn hole_mouths(
     data: &mut TerrainData,
     placement: &Placement,
@@ -486,14 +500,21 @@ pub(super) fn hole_mouths(
                     f64::from(centre.y) - end.at.z,
                 );
                 let along = off.dot(way);
-                if along < -step / 2.0 || along > PORTAL_IN + step || off.dot(right).abs() > half {
+                if along < -(PORTAL_OUT + COLLAR_OUT + step)
+                    || along > PORTAL_IN + step
+                    || off.dot(right).abs() > half
+                {
                     continue;
                 }
-                let lowest = [(0, 0), (1, 0), (0, 1), (1, 1)]
-                    .iter()
-                    .map(|&(dx, dz)| data.heights()[(cz + dz) * size_x + cx + dx])
-                    .fold(f32::INFINITY, f32::min);
-                if f64::from(placement.world_y(lowest)) < below && !data.is_hole(cx, cz) {
+                let corners = [(0, 0), (1, 0), (0, 1), (1, 1)].map(|(dx, dz)| {
+                    f64::from(placement.world_y(data.heights()[(cz + dz) * size_x + cx + dx]))
+                });
+                let lowest = corners.into_iter().fold(f64::INFINITY, f64::min);
+                let highest = corners.into_iter().fold(f64::NEG_INFINITY, f64::max);
+                // A cell out in front of the portal only if it climbs to
+                // where it would stand in the opening.
+                let climbs = along >= -step / 2.0 || highest > end.at.y + OPENING_CLEAR;
+                if lowest < below && climbs && !data.is_hole(cx, cz) {
                     cells.push(cz * size_x + cx);
                 }
             }

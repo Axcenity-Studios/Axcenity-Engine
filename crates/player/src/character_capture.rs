@@ -52,7 +52,7 @@
 //!   [`VIEWS`] and [`MORE_VIEWS`]: the six above and `face-three-quarter`,
 //!   `face-side`, `skin-close`, `hand`, `chest`, `hips`, `far`, `farther`, `play`, `play-front` (a game's third
 //!   person camera, from behind and from in front), `play-close` (over the shoulder), `play-near` (closer, the head
-//!   about 400 pixels across); from [`HAIR_VIEWS`], R6: `hair-back`,
+//!   about 400 pixels across), `shoulder-left`, `back-close`, `seat-back`, `seat-front` (a shirt's back and a pair of jeans' seat); from [`HAIR_VIEWS`], R6: `hair-back`,
 //!   `hair-top`, `hair-hairline`, `hair-temple`, `hair-crown`,
 //!   `hair-nape`). The sheet has a row per light and a column per view,
 //!   as before.
@@ -246,7 +246,7 @@ fn head_lift(world: &World, assets: &Assets, animators: &Animators) -> f32 {
 /// Cameras beside [`VIEWS`] (refinement R1, brief §17.2's face and skin
 /// tests), drawn only when named (`AXCENITY_CAPTURE_VIEWS`) or by a suite,
 /// so the default run and its sheet stay as they were.
-pub(crate) const MORE_VIEWS: [View; 12] = [
+pub(crate) const MORE_VIEWS: [View; 16] = [
     // The whole character from three and from six times `front`'s
     // distance: about a third and a sixth of the picture's height, where
     // a part is small enough on screen to be drawn from a simpler copy if
@@ -342,6 +342,35 @@ pub(crate) const MORE_VIEWS: [View; 12] = [
         eye: [0.0, 2.4, -2.8],
         target: [0.0, 2.35, 0.0],
         fov: 30.0,
+    },
+    // How a shirt's back and the seat of a pair of jeans move (2026-12-25,
+    // the default shirt's refit): from behind and above the left
+    // shoulder, as Paul looked at a landing; the back between the shoulder
+    // blades close enough to see the weave; and the seat and crotch from
+    // behind and in front, low enough for a landing's crouch.
+    View {
+        name: "shoulder-left",
+        eye: [-2.2, 5.0, 3.6],
+        target: [0.0, 3.2, 0.0],
+        fov: 40.0,
+    },
+    View {
+        name: "back-close",
+        eye: [0.0, 3.4, 2.2],
+        target: [0.0, 3.35, 0.0],
+        fov: 30.0,
+    },
+    View {
+        name: "seat-back",
+        eye: [0.0, 1.9, 3.4],
+        target: [0.0, 1.9, 0.0],
+        fov: 35.0,
+    },
+    View {
+        name: "seat-front",
+        eye: [0.0, 1.9, -3.4],
+        target: [0.0, 1.9, 0.0],
+        fov: 35.0,
     },
 ];
 
@@ -525,15 +554,13 @@ pub(crate) struct Lit {
 /// `front_light`, kept the same): a 2.5-unit softbox 5.5 units from the
 /// face, 15 degrees up and 30 round to the side away from the sun (`sun`,
 /// toward it), brightness 2.4, with the sun at half its strength: a
-/// portrait's key light, for the eyes and the shade under the brows. The
-/// character stands facing -Z.
+/// portrait's key light, for the eyes and the shade under the brows. Its
+/// reflection keeps out of the eyes; [`catchlight`] gives them a small
+/// round one. The character stands facing -Z.
 fn front_light(sun: Vec3) -> axcenity_render::Light {
-    let face = Vec3::new(0.0, 4.6, 0.0);
-    let side = if sun.x > 0.0 { -1.0 } else { 1.0 };
-    let (round, up) = ((side * 30.0f32).to_radians(), 15.0f32.to_radians());
-    let out = Vec3::new(round.sin() * up.cos(), up.sin(), -round.cos() * up.cos());
+    let out = toward(sun, 30.0, 15.0);
     axcenity_render::Light {
-        position: face + out * 5.5,
+        position: FACE + out * 5.5,
         color: [1.0, 0.98, 0.95],
         brightness: 2.4,
         range: 16.5,
@@ -546,7 +573,37 @@ fn front_light(sun: Vec3) -> axcenity_render::Light {
         }),
         radius: 0.0,
         point_shadows: None,
+        highlights: axcenity_render::Highlights::NotOnMirrors,
     }
+}
+
+/// The eyes' catchlight beside [`front_light`] (editor `stage.rs`
+/// `catchlight`, kept the same): a lamp of radius 0.5 units 5.5 from the
+/// face, 15 degrees up and 15 round to the front light's side, brightness
+/// 0.35, seen only in mirror-like surfaces.
+fn catchlight(sun: Vec3) -> axcenity_render::Light {
+    axcenity_render::Light {
+        position: FACE + toward(sun, 15.0, 15.0) * 5.5,
+        color: [1.0, 0.98, 0.95],
+        brightness: 0.35,
+        range: 16.5,
+        cone: None,
+        rect: None,
+        radius: 0.5,
+        point_shadows: None,
+        highlights: axcenity_render::Highlights::MirrorsOnly,
+    }
+}
+
+/// Where the front light and the catchlight aim: the face.
+const FACE: Vec3 = Vec3::new(0.0, 4.6, 0.0);
+
+/// The way from the face to a light `round` degrees round to the side the
+/// sun (`sun`, toward it) isn't on and `up` degrees over level.
+fn toward(sun: Vec3, round: f32, up: f32) -> Vec3 {
+    let side = if sun.x > 0.0 { -1.0 } else { 1.0 };
+    let (round, up) = ((side * round).to_radians(), up.to_radians());
+    Vec3::new(round.sin() * up.cos(), up.sin(), -round.cos() * up.cos())
 }
 
 /// Every one of [`LIGHTS`], in order: what a run draws unless told.
@@ -1366,6 +1423,7 @@ pub(crate) fn draw_staged(
                 }
                 if light.front {
                     list.lights.push(front_light(list.sun.direction));
+                    list.lights.push(catchlight(list.sun.direction));
                     list.sun.intensity *= 0.5;
                 }
                 renderer.render(&list).map_err(|err| err.to_string())?;

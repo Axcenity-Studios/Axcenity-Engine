@@ -46,10 +46,16 @@ impl MeshCache {
 
     /// Forgets the rest skins of models no longer kept.
     fn forget_rest_skins(&mut self) {
-        let models = &self.models.by_id;
-        self.skins
-            .rest
-            .retain(|key, _| models.values().any(|cached| cached.model.key() == *key));
+        // By a set of the keys: looking each skin's model up among all the
+        // models took a street of brick houses' 1,200 relief squares (a
+        // model each) over a millisecond a frame, every frame (2026-12-26).
+        let models: FxHashSet<u64> = self
+            .models
+            .by_id
+            .values()
+            .map(|cached| cached.model.key())
+            .collect();
+        self.skins.rest.retain(|key, _| models.contains(key));
     }
 
     /// Call once after drawing a frame when draw items are kept between

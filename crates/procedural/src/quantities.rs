@@ -723,6 +723,7 @@ fn made_by_plan(world: &World, id: InstanceId) -> bool {
                     | ClassName::PlanStair
                     | ClassName::PlanRoof
                     | ClassName::PlanRailing
+                    | ClassName::PlanFence
             )
         })
 }

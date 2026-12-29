@@ -66,9 +66,9 @@ fn the_default_humanoid_skeleton_maps_every_role_with_no_problems() {
     assert!((angle - 45.0).abs() < 1.0, "{angle}");
     // Every starter animation is a take for the same skeleton.
     let takes = assets.takes(ANIMATIONS).unwrap();
-    // The library's 84 takes, and the walk's and the jog's root-motion
-    // versions.
-    assert_eq!(takes.len(), 86);
+    // The library's 84 takes, the walk's and the jog's root-motion
+    // versions, and the natural jump, fall and landing made from its own.
+    assert_eq!(takes.len(), 94);
     for take in takes.iter() {
         let problems = check_pair(&take.skeleton, bones, &assets.rig_definitions());
         assert!(problems.is_empty(), "{}: {problems:?}", take.name);
@@ -255,8 +255,10 @@ fn a_new_baseplate_projects_player_is_the_default_humanoid_and_walks_animated() 
     let idle = game.animators.poses()[&body].joints().to_vec();
     game.frames(30, walk());
     let moved = game.vector(root, "Position");
+    // Half a second at the Natural preset's walk (5 units a second, a
+    // person's 1.75 m/s) less the ease in.
     assert!(
-        moved.z < start.z - 4.0,
+        moved.z < start.z - 1.5,
         "walked forward: {start:?} → {moved:?}"
     );
     assert!(
@@ -672,3 +674,434 @@ fn the_default_humanoid_motion_matches_its_walk_from_the_controller() {
     assert_eq!(playing(&game), "Idle.anim.json");
     game.no_errors();
 }
+
+/// Movement stage 4 (2026-12-26): in first person, where the body faces
+/// the camera, a strafe turns the hips toward the way it goes while the
+/// shoulders face ahead, and walking backward plays the backward walk.
+#[test]
+fn in_first_person_a_strafe_turns_the_hips_and_backing_away_walks_backward() {
+    let mut game = Game::new("strafe");
+    game.frames(5, MoveInput::default());
+    let character = game.character();
+    let controller = game
+        .world
+        .find_first_child(character, "ThirdPersonController")
+        .unwrap();
+    game.world
+        .set_property(controller, "CameraDistance", Value::Number(0.5))
+        .unwrap();
+    game.frames(30, MoveInput::default());
+    let body = game.world.find_first_child(character, "Body").unwrap();
+    let animator = game.world.find_first_child(body, "Animator").unwrap();
+    let state = |game: &Game| game.world.animator(animator).unwrap().current_state.clone();
+    // How far the line across the hips is turned from the line across
+    // the shoulders, degrees about up (positive: hips turned left).
+    let twist = |game: &Game| {
+        let across = |left: &str, right: &str| {
+            let line = bone_world(game, body, MODEL, left) - bone_world(game, body, MODEL, right);
+            line.z.atan2(line.x)
+        };
+        let turn =
+            across("RightUpperLeg", "LeftUpperLeg") - across("RightUpperArm", "LeftUpperArm");
+        let turn =
+            (turn + std::f32::consts::PI).rem_euclid(std::f32::consts::TAU) - std::f32::consts::PI;
+        -turn.to_degrees()
+    };
+    game.frames(40, walk());
+    assert_eq!(state(&game), "Walk");
+    let ahead = twist(&game);
+    let right = MoveInput {
+        right: true,
+        ..MoveInput::default()
+    };
+    game.frames(40, right);
+    assert_eq!(state(&game), "Walk");
+    let strafing = twist(&game);
+    // Hips 60° to the right of the shoulders (a walk's own sway is a few
+    // degrees either way).
+    assert!(
+        strafing - ahead < -40.0,
+        "{ahead}° walking ahead, {strafing}° strafing right"
+    );
+    let back = MoveInput {
+        back: true,
+        ..MoveInput::default()
+    };
+    game.frames(40, back);
+    assert_eq!(state(&game), "WalkBack");
+    let backing = twist(&game);
+    assert!(
+        (backing - ahead).abs() < 20.0,
+        "{backing}° backing, {ahead}° ahead"
+    );
+    game.frames(30, MoveInput::default());
+    assert_eq!(state(&game), "Idle");
+    game.no_errors();
+}
+
+/// Stage 4b (2026-12-26): another player's character, which this device
+/// only sees moved, strafes and backs away as it does on its own device:
+/// the Humanoid makes its movement record from the replicated motion.
+#[test]
+fn another_players_character_strafes_and_walks_backward_from_its_replicated_motion() {
+    let mut game = Game::new("replica");
+    game.frames(30, MoveInput::default());
+    let character = game.character();
+    let root = game
+        .world
+        .find_first_child(character, "HumanoidRootPart")
+        .unwrap();
+    let body = game.world.find_first_child(character, "Body").unwrap();
+    let animator = game.world.find_first_child(body, "Animator").unwrap();
+    // Nothing steps its controller here: a following device's.
+    let nobody = Controllers::default();
+    let seconds = 1.0 / 60.0;
+    // Moved `(x, z)` units a second, facing -Z as it spawned.
+    let moved = |game: &mut Game, x: f32, z: f32, frames: usize| {
+        for _ in 0..frames {
+            let at = game.vector(root, "Position");
+            let to = axcenity_core::Vector3::new(at.x + x * seconds, at.y, at.z + z * seconds);
+            game.world
+                .set_property(root, "Position", Value::Vector3(to))
+                .unwrap();
+            axcenity_gameplay::animate_humanoids_following(
+                &mut game.scripts,
+                &mut game.world,
+                &nobody,
+                f64::from(seconds),
+            );
+            game.animators
+                .update(&mut game.world, &game.assets, f64::from(seconds));
+        }
+    };
+    let record = |game: &Game| game.world.animator(animator).unwrap().movement.unwrap();
+    let state = |game: &Game| game.world.animator(animator).unwrap().current_state.clone();
+    moved(&mut game, 5.0, 0.0, 40);
+    let strafing = record(&game);
+    assert!(
+        (strafing.heading.unwrap() + std::f32::consts::FRAC_PI_2).abs() < 0.1,
+        "{strafing:?}"
+    );
+    assert!(!strafing.backward);
+    assert_eq!(state(&game), "Walk");
+    moved(&mut game, 0.0, 5.0, 40);
+    assert!(record(&game).backward);
+    assert_eq!(state(&game), "WalkBack");
+    moved(&mut game, 0.0, 0.0, 40);
+    assert_eq!(record(&game).heading, None);
+    assert_eq!(state(&game), "Idle");
+}
+
+/// Stage 4b (2026-12-26, `anim::steps`): setting off from standing, the
+/// walk starts where the feet pass each other, so the legs don't fly apart
+/// over the blend; stopping from a jog, standing blends in as the feet
+/// come together, so they don't slide together after the body stops.
+#[test]
+fn a_walk_starts_from_the_feet_together_and_a_stop_lands_on_a_step() {
+    let (mut starts, mut stops) = (0.0, 0.0);
+    for extra in 0..8 {
+        let mut game = Game::new("steps");
+        game.frames(40 + extra * 3, MoveInput::default());
+        let character = game.character();
+        let body = game.world.find_first_child(character, "Body").unwrap();
+        let root = game
+            .world
+            .find_first_child(character, "HumanoidRootPart")
+            .unwrap();
+        let feet = |game: &Game| {
+            [
+                bone_world(game, body, MODEL, "LeftFoot"),
+                bone_world(game, body, MODEL, "RightFoot"),
+            ]
+        };
+        let flat = |a: axcenity_render::glam::Vec3, b: axcenity_render::glam::Vec3| {
+            (a.x - b.x).hypot(a.z - b.z)
+        };
+        let place = |game: &Game| {
+            let at = game.vector(root, "Position");
+            axcenity_render::glam::Vec3::new(at.x, at.y, at.z)
+        };
+        // Starting: how far the foot that should stay planted slides
+        // against the ground in the first 0.3 s.
+        let mut was = feet(&game);
+        let mut moved = [0.0f32; 2];
+        for _ in 0..18 {
+            game.frames(1, walk());
+            let now = feet(&game);
+            for k in 0..2 {
+                moved[k] += flat(now[k], was[k]);
+            }
+            was = now;
+        }
+        starts += moved[0].min(moved[1]);
+        let jog = MoveInput {
+            run: true,
+            ..walk()
+        };
+        game.frames(60 + extra * 7, jog);
+        // Stopping: how far the feet move once the body has stopped.
+        let mut at = place(&game);
+        let mut was = feet(&game);
+        for _ in 0..60 {
+            game.frames(1, MoveInput::default());
+            let (here, now) = (place(&game), feet(&game));
+            if flat(here, at) < 0.5 / 60.0 {
+                stops += flat(now[0], was[0]) + flat(now[1], was[1]);
+            }
+            at = here;
+            was = now;
+        }
+        game.no_errors();
+    }
+    // Over eight runs, the planted foot slid 6.1 units setting off and the
+    // feet 2.8 once the body had stopped before the walk kept in step.
+    assert!(starts < 5.0, "the planted foot slid {starts} setting off");
+    assert!(stops < 2.2, "the feet slid {stops} after the body stopped");
+}
+
+/// Stopping from a jog (2026-12-26, `jog_stop.py`): let go of, the
+/// character brakes on the foot that comes down next (either, by where
+/// its stride was), takes a moment to stand, and moving again cuts the
+/// stop short at once.
+#[test]
+fn a_jog_let_go_of_brakes_on_its_next_step_and_moving_again_cuts_it_short() {
+    let mut braked_on = std::collections::BTreeSet::new();
+    for extra in 0..6 {
+        let mut game = Game::new("jog-stop");
+        // The template's ground is 40 units across: two jogs run off it.
+        let ground = game
+            .world
+            .find_first_child(game.world.workspace(), "Ground")
+            .unwrap();
+        game.world
+            .set_property(
+                ground,
+                "Size",
+                Value::Vector3(axcenity_core::Vector3::new(600.0, 1.0, 600.0)),
+            )
+            .unwrap();
+        game.frames(30, MoveInput::default());
+        let character = game.character();
+        let body = game.world.find_first_child(character, "Body").unwrap();
+        let animator = game.world.find_first_child(body, "Animator").unwrap();
+        let state = |game: &Game| game.world.animator(animator).unwrap().current_state.clone();
+        let jog = MoveInput {
+            run: true,
+            ..walk()
+        };
+        game.frames(50 + extra * 5, jog);
+        game.frames(2, MoveInput::default());
+        let stop = state(&game);
+        assert!(
+            stop == "JogStop" || stop == "JogStopRight",
+            "let go of, it plays {stop}"
+        );
+        // The foot it brakes on is the lower once the blend is done.
+        game.frames(12, MoveInput::default());
+        let left = bone_world(&game, body, MODEL, "LeftFoot").y;
+        let right = bone_world(&game, body, MODEL, "RightFoot").y;
+        braked_on.insert(if left < right { "left" } else { "right" });
+        let mut stood = None;
+        for frame in 14..90 {
+            game.frames(1, MoveInput::default());
+            let now = state(&game);
+            assert!(
+                now == stop || now == "Idle",
+                "stopping, it plays {now} at {frame}"
+            );
+            if now == "Idle" && stood.is_none() {
+                stood = Some(frame);
+            }
+        }
+        // It brakes and settles for most of a second: no snap to standing.
+        assert!(
+            stood.is_some_and(|frame| frame > 40),
+            "it stood at {stood:?}"
+        );
+        // Moving again a moment into a stop goes straight to the walk.
+        game.frames(40, jog);
+        game.frames(8, MoveInput::default());
+        assert_ne!(state(&game), "Idle");
+        game.frames(1, walk());
+        assert_eq!(state(&game), "Walk");
+        game.no_errors();
+    }
+    assert_eq!(braked_on.len(), 2, "it braked only on {braked_on:?}");
+}
+
+/// Sliding from a run (2026-12-29): a new project's player (Natural,
+/// so `RunSlide` is on) pressing Crouch at a jog goes down into the slide
+/// (`SlideStart`, then the `Slide` loop) and, standing still once it
+/// ends, gets up (`SlideEnd`) and stands.
+#[test]
+fn crouch_at_a_jog_slides_and_standing_still_after_gets_up() {
+    let mut game = Game::new("run-slide");
+    let ground = game
+        .world
+        .find_first_child(game.world.workspace(), "Ground")
+        .unwrap();
+    game.world
+        .set_property(
+            ground,
+            "Size",
+            Value::Vector3(axcenity_core::Vector3::new(600.0, 1.0, 600.0)),
+        )
+        .unwrap();
+    game.frames(30, MoveInput::default());
+    let character = game.character();
+    let body = game.world.find_first_child(character, "Body").unwrap();
+    let animator = game.world.find_first_child(body, "Animator").unwrap();
+    let controller = game
+        .world
+        .find_first_child(character, "ThirdPersonController")
+        .unwrap();
+    let state = |game: &Game| game.world.animator(animator).unwrap().current_state.clone();
+    let jog = MoveInput {
+        run: true,
+        ..walk()
+    };
+    game.frames(60, jog);
+    let slide = MoveInput {
+        crouch: true,
+        ..jog
+    };
+    game.frames(1, slide);
+    assert!(game.characters.run_sliding(controller));
+    // The hands and feet stay on top of the floor (2026-12-29: the drop
+    // put both feet 18 cm in and the hand slid on 6 cm): the wrists and
+    // ankles no lower than this over the ground's top.
+    let floor = game.vector(ground, "Position").y + 0.5;
+    let lowest = |game: &Game| {
+        ["LeftHand", "RightHand", "LeftFoot", "RightFoot"]
+            .map(|bone| bone_world(game, body, MODEL, bone).y - floor)
+    };
+    let mut low = [f32::INFINITY; 4];
+    let mut seen = Vec::new();
+    let mut frames = 0;
+    while game.characters.run_sliding(controller) && frames < 120 {
+        game.frames(1, MoveInput::default());
+        let now = state(&game);
+        if seen.last() != Some(&now) {
+            seen.push(now);
+        }
+        for (low, now) in low.iter_mut().zip(lowest(&game)) {
+            *low = low.min(now);
+        }
+        frames += 1;
+    }
+    // A second of Run builds to the 17 sprint: from there, slowing by 14
+    // a second each second to a crouched walk's 2.25, about a second.
+    assert!((55..70).contains(&frames), "slid {frames} frames");
+    assert_eq!(
+        seen.first().map(String::as_str),
+        Some("SlideStart"),
+        "{seen:?}"
+    );
+    for _ in 0..60 {
+        game.frames(1, MoveInput::default());
+        let now = state(&game);
+        if seen.last() != Some(&now) {
+            seen.push(now);
+        }
+        for (low, now) in low.iter_mut().zip(lowest(&game)) {
+            *low = low.min(now);
+        }
+    }
+    // Without the floor pass the left wrist went to -0.13, the right
+    // ankle to -0.20.
+    assert!(low.iter().all(|&low| low >= 0.1), "lowest {low:?}");
+    let seen: Vec<&str> = seen.iter().map(String::as_str).collect();
+    assert!(seen.ends_with(&["SlideEnd", "Idle"]), "it played {seen:?}");
+    game.no_errors();
+}
+
+/// Sliding from a run with Crouch held (2026-12-29): it ends crouched,
+/// gets up with `SlideEnd` as far as the take's crouch and crouches from
+/// there (a blend from lying straight into `Crouch` sat it in the air
+/// halfway), never passing through a crouched walk while the slide still
+/// creeps (that blend started over and jumped, a shoe 30 cm into the
+/// floor), its hands and feet on top of the floor the whole way.
+#[test]
+fn a_slide_ended_crouched_settles_straight_into_the_crouch() {
+    let mut game = Game::new("run-slide-crouched");
+    let ground = game
+        .world
+        .find_first_child(game.world.workspace(), "Ground")
+        .unwrap();
+    game.world
+        .set_property(
+            ground,
+            "Size",
+            Value::Vector3(axcenity_core::Vector3::new(600.0, 1.0, 600.0)),
+        )
+        .unwrap();
+    game.frames(30, MoveInput::default());
+    let character = game.character();
+    let body = game.world.find_first_child(character, "Body").unwrap();
+    let animator = game.world.find_first_child(body, "Animator").unwrap();
+    let controller = game
+        .world
+        .find_first_child(character, "ThirdPersonController")
+        .unwrap();
+    let floor = game.vector(ground, "Position").y + 0.5;
+    let jog = MoveInput {
+        run: true,
+        ..walk()
+    };
+    game.frames(60, jog);
+    game.frames(
+        1,
+        MoveInput {
+            crouch: true,
+            ..jog
+        },
+    );
+    let crouch = MoveInput {
+        crouch: true,
+        ..MoveInput::default()
+    };
+    let mut seen: Vec<String> = Vec::new();
+    let mut low = f32::INFINITY;
+    for _ in 0..150 {
+        game.frames(1, crouch);
+        let now = game.world.animator(animator).unwrap().current_state.clone();
+        if seen.last() != Some(&now) {
+            seen.push(now);
+        }
+        for bone in ["LeftHand", "RightHand", "LeftFoot", "RightFoot"] {
+            low = low.min(bone_world(&game, body, MODEL, bone).y - floor);
+        }
+    }
+    let seen: Vec<&str> = seen.iter().map(String::as_str).collect();
+    assert_eq!(seen, ["SlideStart", "Slide", "SlideEnd", "Crouch"]);
+    assert!(low >= 0.1, "lowest {low}");
+    assert!(game.characters.crouched(controller));
+    game.no_errors();
+}
+
+/// Stage 4b (2026-12-26): turning round in third person, the character
+/// walks round to its new way: no blink of standing as its speed passes
+/// nothing, and no backward walk while its body turns.
+#[test]
+fn turning_round_walks_round_without_stopping_or_backing_away() {
+    let mut game = Game::new("reverse");
+    game.frames(30, MoveInput::default());
+    let character = game.character();
+    let body = game.world.find_first_child(character, "Body").unwrap();
+    let animator = game.world.find_first_child(body, "Animator").unwrap();
+    game.frames(60, walk());
+    let back = MoveInput {
+        back: true,
+        ..MoveInput::default()
+    };
+    for frame in 0..50 {
+        game.frames(1, back);
+        let live = game.world.animator(animator).unwrap();
+        assert_eq!(live.current_state, "Walk", "at {frame}");
+        assert!(!live.movement.unwrap().backward, "at {frame}");
+    }
+    game.no_errors();
+}
+
+/// The review film of the character reactions (an ignored test).
+mod film;

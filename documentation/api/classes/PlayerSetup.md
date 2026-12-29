@@ -30,3 +30,11 @@ PlayerSetup.CharacterFootPlacement: boolean
 
 If true, each player's character spawns with its controller's FootPlacement on. If false, a StarterCharacter prefab keeps its own setting.
 
+#### CharacterReactions
+
+```luau
+PlayerSetup.CharacterReactions: boolean
+```
+
+If true, each player's character spawns reacting to its surroundings: its controller's FootPlacement, LookAround and HandPlacement on and BodyLean at 1, and its face's Reactions at 1 (with a FaceControls added to the MeshPart its Animator is in, at Liveliness 0.7, if it has none). What a StarterCharacter prefab already turned on stays on. New projects start with it on; an older project keeps its characters as they were until it's turned on.
+

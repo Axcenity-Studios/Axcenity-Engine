@@ -4,9 +4,9 @@
 //! and the editor's Play starts from the editor's own Graphics settings.
 //! `MasterVolume` (Phase 52) is the exception: it's the world's
 //! ([`World::master_volume`](axcenity_core::World::master_volume)), kept
-//! in save slots. So are `MouseSensitivity`, `GamepadLookSensitivity` and
-//! `InvertLook`: SaveService settings (`Look/…`) beside the rebinds, which
-//! the input map hands the built-in controllers.
+//! in save slots. So are `MouseSensitivity`, `GamepadLookSensitivity`,
+//! `InvertLook` and `CameraMotion`: SaveService settings (`Look/…`) beside
+//! the rebinds, which the input map hands the built-in controllers.
 //!
 //! `GraphicsQuality` picks a preset, and each other property overrides one
 //! of the preset's values, as in the editor's Settings window. Reading one
@@ -17,8 +17,8 @@
 
 use axcenity_core::Value;
 use axcenity_core::input::{
-    GAMEPAD_LOOK_SENSITIVITY_SETTING, INVERT_LOOK_SETTING, LookSettings, MOUSE_SENSITIVITY_SETTING,
-    clamp_sensitivity,
+    CAMERA_MOTION_SETTING, GAMEPAD_LOOK_SENSITIVITY_SETTING, INVERT_LOOK_SETTING, LookSettings,
+    MOUSE_SENSITIVITY_SETTING, clamp_sensitivity,
 };
 use axcenity_render_types::{
     AmbientOcclusion, AntiAliasing, Capabilities, CloudQuality, DepthOfFieldQuality,
@@ -1011,6 +1011,25 @@ impl UserData for LuaUserGameSettings {
                 }
             };
             set_look_setting(lua, INVERT_LOOK_SETTING, chosen)
+        });
+        // How much a body camera moves (2026-12-25): 0 to 1, 1 the usual.
+        fields.add_field_method_get("CameraMotion", |lua, _| {
+            Ok(f64::from(look_settings(lua)?.camera_motion))
+        });
+        fields.add_field_method_set("CameraMotion", |lua, _, value: mlua::Value| {
+            let chosen = match value {
+                mlua::Value::Nil => None,
+                mlua::Value::Integer(n) => Some((n as f64).clamp(0.0, 1.0)),
+                mlua::Value::Number(n) if n.is_finite() => Some(n.clamp(0.0, 1.0)),
+                ref other => {
+                    return Err(mlua::Error::runtime(format!(
+                        "UserGameSettings.CameraMotion must be a number from 0 (still) to 1 \
+                         (all of it), or nil for 1, not {}",
+                        type_name(lua, other)
+                    )));
+                }
+            };
+            set_look_setting(lua, CAMERA_MOTION_SETTING, chosen.map(Value::Number))
         });
     }
 

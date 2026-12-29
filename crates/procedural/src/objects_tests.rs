@@ -237,6 +237,58 @@ fn blend_levels_and_paints_the_ground_under_a_footprint_and_fades_out_around_it(
 }
 
 #[test]
+fn blend_on_a_steep_hillside_banks_the_ground_back_instead_of_leaving_a_cliff() {
+    // A 1 in 2.5 hillside rising along +X and a 16 by 16 shed set into it
+    // at the hill's height under its middle: behind it the hill is 6.4
+    // units above the floor at the wall, in front 6.4 below.
+    let mut world = World::new();
+    let land = terrain(&mut world, |x, _| 40.0 + x * 0.4);
+    let shed = part(
+        &mut world,
+        Vec3::new(0.0, 44.0, 0.0),
+        Vec3::new(16.0, 8.0, 16.0),
+        0.0,
+    );
+    let obstacle = Obstacle::part_box(world.get(shed).unwrap()).unwrap();
+    let placement = Placement::of(world.get(land).unwrap()).unwrap();
+    let mut data = TerrainData::clone(world.terrain(land).unwrap());
+    blend_footprint(
+        &mut data,
+        &placement,
+        std::slice::from_ref(&obstacle),
+        40.0,
+        6.0,
+        Some(1),
+    );
+    let ground = |x: f32| placement.ground_y(&data, x, 0.0).unwrap();
+    let hill = |x: f32| 40.0 + x * 0.4;
+    assert!((ground(0.0) - 40.0).abs() < 0.05);
+    // No step anywhere steeper than the 1 in 2 sides (with a little for
+    // the rounding and the 2-unit samples), from the walls out past where
+    // a fixed 6-unit fade would have stopped.
+    let mut x = 8.0;
+    while x < 40.0 {
+        for side in [1.0f32, -1.0] {
+            let (a, b) = (ground(side * x), ground(side * (x + 2.0)));
+            assert!(
+                (b - a).abs() <= 2.0 / 2.0 + 0.1,
+                "too steep between {} and {}: {a} -> {b}",
+                side * x,
+                side * (x + 2.0)
+            );
+        }
+        x += 2.0;
+    }
+    // The bank behind is cut into the hill and the slope in front is
+    // filled out over it, both meeting the hill further out than 6 units.
+    assert!(ground(8.0 + 8.0) < hill(16.0) - 1.0, "{}", ground(16.0));
+    assert!(ground(-8.0 - 8.0) > hill(-16.0) + 1.0, "{}", ground(-16.0));
+    // And far out the hill is as it was.
+    assert!((ground(60.0) - hill(60.0)).abs() < 0.05);
+    assert!((ground(-60.0) - hill(-60.0)).abs() < 0.05);
+}
+
+#[test]
 fn a_walking_character_remakes_no_chunks() {
     // A character controller anchors the parts it moves (kinematic), so its
     // root part is anchored and colliding like a wall. It isn't ground

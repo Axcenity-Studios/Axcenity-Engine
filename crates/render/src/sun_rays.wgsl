@@ -58,7 +58,7 @@ fn fs_sun_rays(@builtin(position) position: vec4<f32>) -> @location(0) vec4<f32>
     var sum = 0.0;
     for (var i = 0u; i < SAMPLES; i++) {
         let texel = clamp(vec2<i32>(at * size), vec2<i32>(0), last);
-        let sky = select(0.0, 1.0, textureLoad(depth, texel, 0) >= 1.0);
+        let sky = select(0.0, 1.0, textureLoad(depth, texel, 0) <= 0.0);
         let from_pixel = length((at - uv) * stretch);
         let from_sun = length((at - sun) * stretch);
         let along = exp(-3.0 * from_pixel / reach);

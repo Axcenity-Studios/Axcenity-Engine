@@ -407,6 +407,18 @@ fn a_character_holding_forward_walks_straight_up_an_applied_road() {
         track.push(root(&app));
     }
     app.play_frame(1.0 / 60.0, &[w(false)], None, None);
+    // How fast it walks: new projects' character walks at a person's pace
+    // (the Natural preset's 5 units a second since 2026-12-25).
+    let walk_speed = {
+        let game = app.play.as_ref().unwrap().world();
+        game.descendants_iter(game.workspace())
+            .find(|&id| {
+                game.get(id)
+                    .is_some_and(|i| i.name() == "ThirdPersonController")
+            })
+            .and_then(|id| game.get(id)?.property("WalkSpeed")?.as_number())
+            .unwrap() as f32
+    };
     let first = track[0];
     let heading = Vec2::new(first.x - start.x, first.z - start.z).normalize();
     let side: Vec<f32> = track
@@ -422,9 +434,13 @@ fn a_character_holding_forward_walks_straight_up_an_applied_road() {
         side.iter().all(|s| s.abs() < 0.5),
         "it drifts sideways: {side:?} off {heading:?}, along {track:?}"
     );
-    // And it went up the road the whole way.
+    // And it went up the road the whole way, near its walk speed for the
+    // four seconds (speeding up takes a moment), climbing the rise of 0.08
+    // a unit as it went.
+    let went = start.z - track[7].z;
     assert!(
-        track[7].z < start.z - 50.0 && track[7].y > start.y + 4.0,
-        "{track:?}"
+        went > 0.8 * walk_speed * 4.0,
+        "{went} at {walk_speed}: {track:?}"
     );
+    assert!(track[7].y > start.y + 0.06 * went, "{track:?}");
 }

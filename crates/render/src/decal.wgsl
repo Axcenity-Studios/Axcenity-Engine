@@ -219,7 +219,7 @@ fn fs_decal(in: DecalOut) -> @location(0) vec4<f32> {
     // Worked out before anything is discarded, while every pixel is here.
     let ddx = limited(dpdx(uv));
     let ddy = limited(dpdy(uv));
-    if depth >= 1.0 || any(abs(local) > vec3<f32>(0.5)) {
+    if depth <= 0.0 || any(abs(local) > vec3<f32>(0.5)) {
         discard;
     }
     let stored = textureLoad(decal_normals, pixel, 0);
@@ -316,7 +316,7 @@ fn fs_decal(in: DecalOut) -> @location(0) vec4<f32> {
         lit = light_weathered(weather, world, n, in.clip_position.xy,
             screen_occlusion(in.clip_position.xy) * hollow, vec3<f32>(0.04), true, bumped);
     }
-    let seen = fogged(frame.fog, frame.camera_position.xyz, world, lit);
+    let seen = fogged_open(frame.fog, frame.camera_position.xyz, world, lit, haze_open());
     // Premultiplied, so the blend paints it over the surface by `alpha`.
     return vec4<f32>(seen * alpha, alpha);
 }

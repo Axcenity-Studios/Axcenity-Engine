@@ -178,6 +178,7 @@ fn every_message() -> Vec<Message> {
                 holes: vec![false, true],
                 water: vec![0.75, -1.0],
                 grass: vec![[0, 0, 200, 0, 0, 0, 0, 0], [0; 8]],
+                mown: vec![0, 170],
                 foliage: vec![crate::WireFoliage {
                     source: "plant:Bush".to_owned(),
                     x: 0.5,
@@ -468,6 +469,55 @@ fn a_player_whose_engine_has_other_class_defaults_is_refused() {
     assert_eq!(admit(Some(&hello(class_defaults())), &admission), Ok(()));
     let refusal = admit(Some(&hello(class_defaults() ^ 1)), &admission).unwrap_err();
     assert!(refusal.to_player.contains("other defaults"), "{refusal:?}");
+}
+
+#[test]
+fn a_player_on_the_last_network_protocol_is_told_to_update() {
+    use crate::handshake::{Admission, admit, class_defaults};
+
+    let game = crate::GameInfo {
+        name: "Castle".to_owned(),
+        version: "1.0".to_owned(),
+    };
+    let admission = Admission {
+        game: &game,
+        password: None,
+        players: 1,
+        max_players: 8,
+    };
+    let older = crate::PROTOCOL_VERSION - 1;
+    // The greetings go as JSON whatever the protocol, so an older engine's
+    // join request still reads here, and the refusal reads there.
+    let hello = Message::Hello {
+        protocol: older,
+        game: "Castle".to_owned(),
+        version: "1.0".to_owned(),
+        name: "Ann".to_owned(),
+        password: None,
+        user_id: 1,
+        defaults: class_defaults(),
+        rejoin: 0,
+        content: String::new(),
+        room: String::new(),
+    }
+    .encode(false);
+    assert_eq!(hello.first(), Some(&b'{'));
+    let read = Message::from_bytes(&hello).expect("an older join request reads");
+    let refusal = admit(Some(&read), &admission).unwrap_err();
+    let sentence = format!(
+        "The server uses network protocol {} and you use {older}",
+        crate::PROTOCOL_VERSION
+    );
+    assert!(refusal.to_player.starts_with(&sentence), "{refusal:?}");
+    let refused = Message::Refused {
+        reason: refusal.to_player.clone(),
+    }
+    .encode(false);
+    assert_eq!(refused.first(), Some(&b'{'));
+    assert!(matches!(
+        Message::from_bytes(&refused),
+        Some(Message::Refused { reason }) if reason == refusal.to_player
+    ));
 }
 
 /// A remote message's bytes with `depth` tables, each inside the last.

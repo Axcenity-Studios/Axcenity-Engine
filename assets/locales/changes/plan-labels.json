@@ -1,0 +1,68 @@
+{
+  "de": {
+    "Door material file": "Türmaterialdatei",
+    "Frame material file": "Rahmenmaterialdatei",
+    "Railing style": "Geländerstil",
+    "Street name sign": "Straßennamenschild"
+  },
+  "es": {
+    "Door material file": "Archivo de material de la puerta",
+    "Frame material file": "Archivo de material del marco",
+    "Railing style": "Estilo de barandilla",
+    "Street name sign": "Placa con el nombre de la calle"
+  },
+  "fr": {
+    "Door material file": "Fichier de matériau de la porte",
+    "Frame material file": "Fichier de matériau des cadres",
+    "Railing style": "Style de garde-corps",
+    "Street name sign": "Plaque de nom de rue"
+  },
+  "it": {
+    "Door material file": "File del materiale della porta",
+    "Frame material file": "File del materiale dei telai",
+    "Railing style": "Stile della ringhiera",
+    "Street name sign": "Targa con il nome della via"
+  },
+  "ja": {
+    "Door material file": "ドアのマテリアルファイル",
+    "Frame material file": "枠のマテリアルファイル",
+    "Railing style": "手すりのスタイル",
+    "Street name sign": "通り名の標識"
+  },
+  "ko": {
+    "Door material file": "문 머티리얼 파일",
+    "Frame material file": "틀 머티리얼 파일",
+    "Railing style": "난간 스타일",
+    "Street name sign": "도로명 표지"
+  },
+  "pl": {
+    "Door material file": "Plik materiału drzwi",
+    "Frame material file": "Plik materiału ram",
+    "Railing style": "Styl balustrady",
+    "Street name sign": "Tablica z nazwą ulicy"
+  },
+  "pt-BR": {
+    "Door material file": "Arquivo de material da porta",
+    "Frame material file": "Arquivo de material dos batentes",
+    "Railing style": "Estilo do corrimão",
+    "Street name sign": "Placa com o nome da rua"
+  },
+  "ru": {
+    "Door material file": "Файл материала двери",
+    "Frame material file": "Файл материала рам",
+    "Railing style": "Стиль перил",
+    "Street name sign": "Табличка с названием улицы"
+  },
+  "tr": {
+    "Door material file": "Kapı malzemesi dosyası",
+    "Frame material file": "Çerçeve malzemesi dosyası",
+    "Railing style": "Korkuluk stili",
+    "Street name sign": "Sokak adı tabelası"
+  },
+  "zh-Hans": {
+    "Door material file": "门的材质文件",
+    "Frame material file": "框的材质文件",
+    "Railing style": "栏杆样式",
+    "Street name sign": "路名牌"
+  }
+}

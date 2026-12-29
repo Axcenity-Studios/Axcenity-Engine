@@ -1,0 +1,123 @@
+{
+  "de": {
+    "Click New Sketch, or select a sketch or anything in one, to draw on it here.": "Klicke auf Neue Skizze, oder wähle eine Skizze oder etwas darin aus, um hier darauf zu zeichnen.",
+    "Click Section under Model > Measure to cut the view open here.": "Klicke unter Modell > Messen auf Schnitt, um die Ansicht hier aufzuschneiden.",
+    "Close this menu. It comes back when its tool starts again, or from View > Panels > Tool Menus.": "Dieses Menü schließen. Es kommt wieder, wenn sein Werkzeug erneut startet, oder über Ansicht > Felder > Werkzeugmenüs.",
+    "Dock this menu as a tab beside Properties. Close the tab to put it back over the Scene view. You can also drag the menu by its name onto any panel.": "Dieses Menü als Tab neben Eigenschaften andocken. Schließe den Tab, um es wieder über die Szenenansicht zu legen. Du kannst das Menü auch an seinem Namen auf ein beliebiges Feld ziehen.",
+    "Let go to dock it here": "Loslassen, um es hier anzudocken",
+    "Pick Move, Resize, Rotate, Transform, Paint, Material or another building tool to see its settings here.": "Wähle Bewegen, Größe ändern, Drehen, Transformieren, Malen, Material oder ein anderes Bauwerkzeug, um hier seine Einstellungen zu sehen.",
+    "Select parts and click Physics Drop to drop them here.": "Wähle Teile aus und klicke auf Physics Drop, um sie hier fallen zu lassen.",
+    "Show or hide it while its tool is in use. Drag it by its name to move it, or onto a panel to dock it there.": "Ein- oder ausblenden, solange sein Werkzeug benutzt wird. Zum Verschieben am Namen ziehen, oder auf ein Feld ziehen, um es dort anzudocken.",
+    "Tool Options": "Werkzeugoptionen"
+  },
+  "es": {
+    "Click New Sketch, or select a sketch or anything in one, to draw on it here.": "Haz clic en Nuevo boceto, o selecciona un boceto o algo dentro de uno, para dibujar en él aquí.",
+    "Click Section under Model > Measure to cut the view open here.": "Haz clic en Sección, en Modelo > Medir, para abrir la vista con un corte aquí.",
+    "Close this menu. It comes back when its tool starts again, or from View > Panels > Tool Menus.": "Cierra este menú. Vuelve cuando su herramienta empiece de nuevo, o desde Ver > Paneles > Menús de herramientas.",
+    "Dock this menu as a tab beside Properties. Close the tab to put it back over the Scene view. You can also drag the menu by its name onto any panel.": "Acopla este menú como pestaña junto a Propiedades. Cierra la pestaña para devolverlo sobre la vista de escena. También puedes arrastrar el menú por su nombre a cualquier panel.",
+    "Let go to dock it here": "Suelta para acoplarlo aquí",
+    "Pick Move, Resize, Rotate, Transform, Paint, Material or another building tool to see its settings here.": "Elige Mover, Redimensionar, Rotar, Transformar, Pintar, Material u otra herramienta de construcción para ver aquí sus ajustes.",
+    "Select parts and click Physics Drop to drop them here.": "Selecciona piezas y haz clic en Physics Drop para dejarlas caer aquí.",
+    "Show or hide it while its tool is in use. Drag it by its name to move it, or onto a panel to dock it there.": "Muéstralo u ocúltalo mientras se usa su herramienta. Arrástralo por su nombre para moverlo, o sobre un panel para acoplarlo allí.",
+    "Tool Options": "Opciones de herramienta"
+  },
+  "fr": {
+    "Click New Sketch, or select a sketch or anything in one, to draw on it here.": "Cliquez sur Nouvelle esquisse, ou sélectionnez une esquisse ou un élément d’une esquisse, pour y dessiner ici.",
+    "Click Section under Model > Measure to cut the view open here.": "Cliquez sur Coupe dans Modèle > Mesurer pour ouvrir la vue en coupe ici.",
+    "Close this menu. It comes back when its tool starts again, or from View > Panels > Tool Menus.": "Fermer ce menu. Il revient quand son outil redémarre, ou depuis Affichage > Panneaux > Menus d’outils.",
+    "Dock this menu as a tab beside Properties. Close the tab to put it back over the Scene view. You can also drag the menu by its name onto any panel.": "Ancrer ce menu en onglet à côté de Propriétés. Fermez l’onglet pour le remettre sur la vue de scène. Vous pouvez aussi faire glisser le menu par son nom sur n’importe quel panneau.",
+    "Let go to dock it here": "Relâchez pour l’ancrer ici",
+    "Pick Move, Resize, Rotate, Transform, Paint, Material or another building tool to see its settings here.": "Choisissez Déplacer, Redimensionner, Pivoter, Transformer, Peindre, Matériau ou un autre outil de construction pour voir ses réglages ici.",
+    "Select parts and click Physics Drop to drop them here.": "Sélectionnez des pièces et cliquez sur Physics Drop pour les faire tomber ici.",
+    "Show or hide it while its tool is in use. Drag it by its name to move it, or onto a panel to dock it there.": "L’afficher ou le masquer pendant que son outil est utilisé. Faites-le glisser par son nom pour le déplacer, ou sur un panneau pour l’y ancrer.",
+    "Tool Options": "Options de l’outil"
+  },
+  "it": {
+    "Click New Sketch, or select a sketch or anything in one, to draw on it here.": "Fai clic su Nuovo schizzo, o seleziona uno schizzo o qualcosa al suo interno, per disegnarci qui.",
+    "Click Section under Model > Measure to cut the view open here.": "Fai clic su Sezione in Modello > Misura per aprire qui la vista in sezione.",
+    "Close this menu. It comes back when its tool starts again, or from View > Panels > Tool Menus.": "Chiudi questo menu. Torna quando il suo strumento riparte, o da Visualizza > Pannelli > Menu degli strumenti.",
+    "Dock this menu as a tab beside Properties. Close the tab to put it back over the Scene view. You can also drag the menu by its name onto any panel.": "Aggancia questo menu come scheda accanto a Proprietà. Chiudi la scheda per rimetterlo sopra la vista scena. Puoi anche trascinare il menu per il nome su qualsiasi pannello.",
+    "Let go to dock it here": "Rilascia per agganciarlo qui",
+    "Pick Move, Resize, Rotate, Transform, Paint, Material or another building tool to see its settings here.": "Scegli Sposta, Ridimensiona, Ruota, Trasforma, Dipingi, Materiale o un altro strumento di costruzione per vederne qui le impostazioni.",
+    "Select parts and click Physics Drop to drop them here.": "Seleziona delle parti e fai clic su Physics Drop per farle cadere qui.",
+    "Show or hide it while its tool is in use. Drag it by its name to move it, or onto a panel to dock it there.": "Mostralo o nascondilo mentre il suo strumento è in uso. Trascinalo per il nome per spostarlo, o su un pannello per agganciarlo lì.",
+    "Tool Options": "Opzioni strumento"
+  },
+  "ja": {
+    "Click New Sketch, or select a sketch or anything in one, to draw on it here.": "新しいスケッチをクリックするか、スケッチやその中のものを選ぶと、ここで描けます。",
+    "Click Section under Model > Measure to cut the view open here.": "モデル > 計測 の断面をクリックすると、ここでビューを切り開けます。",
+    "Close this menu. It comes back when its tool starts again, or from View > Panels > Tool Menus.": "このメニューを閉じます。ツールがもう一度始まったとき、または 表示 > パネル > ツールメニュー から戻ります。",
+    "Dock this menu as a tab beside Properties. Close the tab to put it back over the Scene view. You can also drag the menu by its name onto any panel.": "このメニューをプロパティの横にタブとしてドッキングします。タブを閉じるとシーンビューの上に戻ります。メニューの名前をドラッグして任意のパネルに置くこともできます。",
+    "Let go to dock it here": "放すとここにドッキングします",
+    "Pick Move, Resize, Rotate, Transform, Paint, Material or another building tool to see its settings here.": "移動、サイズ変更、回転、トランスフォーム、ペイント、マテリアルなどの建築ツールを選ぶと、ここに設定が表示されます。",
+    "Select parts and click Physics Drop to drop them here.": "パーツを選んでPhysics Dropをクリックすると、ここで落とせます。",
+    "Show or hide it while its tool is in use. Drag it by its name to move it, or onto a panel to dock it there.": "ツールの使用中に表示するか隠すかを切り替えます。名前をドラッグして移動するか、パネルの上にドラッグしてそこにドッキングします。",
+    "Tool Options": "ツールオプション"
+  },
+  "ko": {
+    "Click New Sketch, or select a sketch or anything in one, to draw on it here.": "새 스케치를 클릭하거나 스케치 또는 그 안의 것을 선택하면 여기서 그릴 수 있습니다.",
+    "Click Section under Model > Measure to cut the view open here.": "모델 > 측정에서 단면을 클릭하면 여기서 보기를 잘라 엽니다.",
+    "Close this menu. It comes back when its tool starts again, or from View > Panels > Tool Menus.": "이 메뉴를 닫습니다. 도구가 다시 시작되거나 보기 > 패널 > 도구 메뉴에서 다시 나타납니다.",
+    "Dock this menu as a tab beside Properties. Close the tab to put it back over the Scene view. You can also drag the menu by its name onto any panel.": "이 메뉴를 속성 옆에 탭으로 도킹합니다. 탭을 닫으면 씬 뷰 위로 돌아갑니다. 메뉴 이름을 끌어 아무 패널에나 놓을 수도 있습니다.",
+    "Let go to dock it here": "놓으면 여기에 도킹됩니다",
+    "Pick Move, Resize, Rotate, Transform, Paint, Material or another building tool to see its settings here.": "이동, 크기 조정, 회전, 변형, 칠하기, 재질 또는 다른 건축 도구를 고르면 여기에 설정이 보입니다.",
+    "Select parts and click Physics Drop to drop them here.": "파트를 선택하고 Physics Drop를 클릭하면 여기서 떨어뜨립니다.",
+    "Show or hide it while its tool is in use. Drag it by its name to move it, or onto a panel to dock it there.": "도구를 사용하는 동안 보이거나 숨깁니다. 이름을 끌어 옮기거나, 패널 위로 끌어 그곳에 도킹합니다.",
+    "Tool Options": "도구 옵션"
+  },
+  "pl": {
+    "Click New Sketch, or select a sketch or anything in one, to draw on it here.": "Kliknij Nowy szkic albo zaznacz szkic lub coś w nim, aby tu na nim rysować.",
+    "Click Section under Model > Measure to cut the view open here.": "Kliknij Przekrój w Model > Pomiar, aby rozciąć tu widok.",
+    "Close this menu. It comes back when its tool starts again, or from View > Panels > Tool Menus.": "Zamknij to menu. Wróci, gdy jego narzędzie znów się uruchomi, lub z Widok > Panele > Menu narzędzi.",
+    "Dock this menu as a tab beside Properties. Close the tab to put it back over the Scene view. You can also drag the menu by its name onto any panel.": "Zadokuj to menu jako kartę obok Właściwości. Zamknij kartę, aby wróciło nad widok sceny. Możesz też przeciągnąć menu za nazwę na dowolny panel.",
+    "Let go to dock it here": "Puść, aby zadokować tutaj",
+    "Pick Move, Resize, Rotate, Transform, Paint, Material or another building tool to see its settings here.": "Wybierz Przesuń, Zmień rozmiar, Obróć, Przekształć, Maluj, Materiał lub inne narzędzie budowania, aby zobaczyć tu jego ustawienia.",
+    "Select parts and click Physics Drop to drop them here.": "Zaznacz części i kliknij Physics Drop, aby je tu upuścić.",
+    "Show or hide it while its tool is in use. Drag it by its name to move it, or onto a panel to dock it there.": "Pokaż lub ukryj, gdy jego narzędzie jest w użyciu. Przeciągnij za nazwę, aby przesunąć, lub na panel, aby go tam zadokować.",
+    "Tool Options": "Opcje narzędzia"
+  },
+  "pt-BR": {
+    "Click New Sketch, or select a sketch or anything in one, to draw on it here.": "Clique em Novo esboço, ou selecione um esboço ou algo dentro dele, para desenhar nele aqui.",
+    "Click Section under Model > Measure to cut the view open here.": "Clique em Seção em Modelo > Medir para abrir a vista em corte aqui.",
+    "Close this menu. It comes back when its tool starts again, or from View > Panels > Tool Menus.": "Feche este menu. Ele volta quando a ferramenta começar de novo, ou em Exibir > Painéis > Menus de ferramentas.",
+    "Dock this menu as a tab beside Properties. Close the tab to put it back over the Scene view. You can also drag the menu by its name onto any panel.": "Encaixe este menu como aba ao lado de Propriedades. Feche a aba para devolvê-lo sobre a vista da cena. Você também pode arrastar o menu pelo nome para qualquer painel.",
+    "Let go to dock it here": "Solte para encaixar aqui",
+    "Pick Move, Resize, Rotate, Transform, Paint, Material or another building tool to see its settings here.": "Escolha Mover, Redimensionar, Girar, Transformar, Pintar, Material ou outra ferramenta de construção para ver as configurações aqui.",
+    "Select parts and click Physics Drop to drop them here.": "Selecione peças e clique em Physics Drop para soltá-las aqui.",
+    "Show or hide it while its tool is in use. Drag it by its name to move it, or onto a panel to dock it there.": "Mostre ou oculte enquanto a ferramenta estiver em uso. Arraste pelo nome para mover, ou para um painel para encaixá-lo ali.",
+    "Tool Options": "Opções da ferramenta"
+  },
+  "ru": {
+    "Click New Sketch, or select a sketch or anything in one, to draw on it here.": "Нажмите «Новый эскиз» или выберите эскиз или что-то в нём, чтобы рисовать на нём здесь.",
+    "Click Section under Model > Measure to cut the view open here.": "Нажмите «Разрез» в Модель > Измерение, чтобы разрезать здесь вид.",
+    "Close this menu. It comes back when its tool starts again, or from View > Panels > Tool Menus.": "Закрыть это меню. Оно вернётся, когда его инструмент снова запустится, или из Вид > Панели > Меню инструментов.",
+    "Dock this menu as a tab beside Properties. Close the tab to put it back over the Scene view. You can also drag the menu by its name onto any panel.": "Закрепить это меню вкладкой рядом со Свойствами. Закройте вкладку, чтобы вернуть его поверх вида сцены. Меню также можно перетащить за название на любую панель.",
+    "Let go to dock it here": "Отпустите, чтобы закрепить здесь",
+    "Pick Move, Resize, Rotate, Transform, Paint, Material or another building tool to see its settings here.": "Выберите Перемещение, Размер, Поворот, Трансформацию, Покраску, Материал или другой строительный инструмент, чтобы увидеть здесь его настройки.",
+    "Select parts and click Physics Drop to drop them here.": "Выберите детали и нажмите Physics Drop, чтобы уронить их здесь.",
+    "Show or hide it while its tool is in use. Drag it by its name to move it, or onto a panel to dock it there.": "Показывать или скрывать, пока используется его инструмент. Перетащите за название, чтобы переместить, или на панель, чтобы закрепить там.",
+    "Tool Options": "Параметры инструмента"
+  },
+  "tr": {
+    "Click New Sketch, or select a sketch or anything in one, to draw on it here.": "Burada üzerine çizmek için Yeni Eskiz'e tıkla ya da bir eskiz veya içindeki bir şeyi seç.",
+    "Click Section under Model > Measure to cut the view open here.": "Görünümü burada kesip açmak için Model > Ölçü altındaki Kesit'e tıkla.",
+    "Close this menu. It comes back when its tool starts again, or from View > Panels > Tool Menus.": "Bu menüyü kapat. Aracı yeniden başladığında ya da Görünüm > Paneller > Araç Menüleri'nden geri gelir.",
+    "Dock this menu as a tab beside Properties. Close the tab to put it back over the Scene view. You can also drag the menu by its name onto any panel.": "Bu menüyü Özellikler'in yanına sekme olarak yerleştir. Sahne görünümünün üstüne geri koymak için sekmeyi kapat. Menüyü adından herhangi bir panele de sürükleyebilirsin.",
+    "Let go to dock it here": "Buraya yerleştirmek için bırak",
+    "Pick Move, Resize, Rotate, Transform, Paint, Material or another building tool to see its settings here.": "Ayarlarını burada görmek için Taşı, Boyutlandır, Döndür, Dönüştür, Boya, Malzeme veya başka bir yapı aracı seç.",
+    "Select parts and click Physics Drop to drop them here.": "Parçaları seç ve burada düşürmek için Physics Drop'a tıkla.",
+    "Show or hide it while its tool is in use. Drag it by its name to move it, or onto a panel to dock it there.": "Aracı kullanılırken göster veya gizle. Taşımak için adından sürükle ya da oraya yerleştirmek için bir panelin üzerine sürükle.",
+    "Tool Options": "Araç Seçenekleri"
+  },
+  "zh-Hans": {
+    "Click New Sketch, or select a sketch or anything in one, to draw on it here.": "点击新建草图，或选择草图或其中的内容，即可在此绘制。",
+    "Click Section under Model > Measure to cut the view open here.": "点击“模型 > 测量”中的剖切，即可在此剖开视图。",
+    "Close this menu. It comes back when its tool starts again, or from View > Panels > Tool Menus.": "关闭此菜单。它会在其工具再次启动时回来，或从“视图 > 面板 > 工具菜单”打开。",
+    "Dock this menu as a tab beside Properties. Close the tab to put it back over the Scene view. You can also drag the menu by its name onto any panel.": "将此菜单作为标签页停靠在属性旁边。关闭标签页即可将其放回场景视图上方。也可以拖动菜单名称到任意面板上。",
+    "Let go to dock it here": "松开即可停靠在这里",
+    "Pick Move, Resize, Rotate, Transform, Paint, Material or another building tool to see its settings here.": "选择移动、调整大小、旋转、变换、绘制、材质或其他建造工具，即可在此查看其设置。",
+    "Select parts and click Physics Drop to drop them here.": "选择零件并点击Physics Drop，即可在此让它们落下。",
+    "Show or hide it while its tool is in use. Drag it by its name to move it, or onto a panel to dock it there.": "在其工具使用时显示或隐藏。拖动名称可移动它，拖到某个面板上可停靠在那里。",
+    "Tool Options": "工具选项"
+  }
+}

@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "animation"
+title = "The default shirt fits closer at the back and sides"
+details = "The default character's shirt hung 3 to 4 cm off the back, which showed as lumps and a diagonal crease between the shoulder blades when running hard or landing a jump. Its back and sides now sit about 1 cm off the body, and the collar, cuffs, sleeves and front keep their fit."
+features = []
+fixes = []
+introduces_issues = []
+prs = [1638]
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

@@ -1,0 +1,57 @@
+{
+  "de": {
+    "Build its face from rock blocks": "Seine Wand aus Felsblöcken bauen",
+    "Build the cliff's face from tall rock blocks stepping in and out, with a dark wet band along the waterline and rubble at its foot, and lay the soil over the top blocks. They're models written into the project's assets/debris folder.": "Baut die Wand der Klippe aus hohen Felsblöcken, die vor- und zurückspringen, mit einem dunklen nassen Streifen an der Wasserlinie und Geröll am Fuß, und legt die Erde über die obersten Blöcke. Es sind Modelle, die in den Ordner assets/debris des Projekts geschrieben werden.",
+    "Rocks": "Felsen"
+  },
+  "es": {
+    "Build its face from rock blocks": "Construir su pared con bloques de roca",
+    "Build the cliff's face from tall rock blocks stepping in and out, with a dark wet band along the waterline and rubble at its foot, and lay the soil over the top blocks. They're models written into the project's assets/debris folder.": "Construye la pared del acantilado con altos bloques de roca que entran y salen, con una franja oscura y mojada en la línea del agua y escombros al pie, y extiende la tierra sobre los bloques superiores. Son modelos que se escriben en la carpeta assets/debris del proyecto.",
+    "Rocks": "Rocas"
+  },
+  "fr": {
+    "Build its face from rock blocks": "Bâtir sa paroi en blocs de roche",
+    "Build the cliff's face from tall rock blocks stepping in and out, with a dark wet band along the waterline and rubble at its foot, and lay the soil over the top blocks. They're models written into the project's assets/debris folder.": "Bâtit la paroi de la falaise en hauts blocs de roche qui avancent et reculent, avec une bande sombre et mouillée le long de la ligne d'eau et des éboulis au pied, et étend la terre sur les blocs du haut. Ce sont des modèles écrits dans le dossier assets/debris du projet.",
+    "Rocks": "Rochers"
+  },
+  "it": {
+    "Build its face from rock blocks": "Costruire la parete con blocchi di roccia",
+    "Build the cliff's face from tall rock blocks stepping in and out, with a dark wet band along the waterline and rubble at its foot, and lay the soil over the top blocks. They're models written into the project's assets/debris folder.": "Costruisce la parete della scogliera con alti blocchi di roccia che sporgono e rientrano, con una fascia scura e bagnata lungo la linea dell'acqua e detriti ai piedi, e stende la terra sui blocchi in cima. Sono modelli scritti nella cartella assets/debris del progetto.",
+    "Rocks": "Rocce"
+  },
+  "ja": {
+    "Build its face from rock blocks": "崖面を岩のブロックで作る",
+    "Build the cliff's face from tall rock blocks stepping in and out, with a dark wet band along the waterline and rubble at its foot, and lay the soil over the top blocks. They're models written into the project's assets/debris folder.": "前後に出入りする高い岩のブロックで崖面を作り、水際に濡れた暗い帯を、ふもとに岩くずを置き、上のブロックには土をかぶせます。岩はプロジェクトの assets/debris フォルダーに書き出されるモデルです。",
+    "Rocks": "岩"
+  },
+  "ko": {
+    "Build its face from rock blocks": "절벽면을 바위 블록으로 만들기",
+    "Build the cliff's face from tall rock blocks stepping in and out, with a dark wet band along the waterline and rubble at its foot, and lay the soil over the top blocks. They're models written into the project's assets/debris folder.": "앞뒤로 들쭉날쭉한 높은 바위 블록으로 절벽면을 만들고, 물가에 어둡게 젖은 띠와 발치에 돌무더기를 두며, 맨 위 블록에는 흙을 덮습니다. 바위는 프로젝트의 assets/debris 폴더에 기록되는 모델입니다.",
+    "Rocks": "바위"
+  },
+  "pl": {
+    "Build its face from rock blocks": "Zbuduj jego ścianę z bloków skalnych",
+    "Build the cliff's face from tall rock blocks stepping in and out, with a dark wet band along the waterline and rubble at its foot, and lay the soil over the top blocks. They're models written into the project's assets/debris folder.": "Buduje ścianę klifu z wysokich bloków skalnych, wysuniętych i cofniętych, z ciemnym mokrym pasem wzdłuż linii wody i rumoszem u podnóża, i kładzie ziemię na górnych blokach. To modele zapisywane w folderze assets/debris projektu.",
+    "Rocks": "Skały"
+  },
+  "pt-BR": {
+    "Build its face from rock blocks": "Construir a parede com blocos de rocha",
+    "Build the cliff's face from tall rock blocks stepping in and out, with a dark wet band along the waterline and rubble at its foot, and lay the soil over the top blocks. They're models written into the project's assets/debris folder.": "Constrói a parede do penhasco com altos blocos de rocha que avançam e recuam, com uma faixa escura e molhada ao longo da linha d'água e entulho no pé, e espalha a terra sobre os blocos do topo. São modelos gravados na pasta assets/debris do projeto.",
+    "Rocks": "Rochas"
+  },
+  "ru": {
+    "Build its face from rock blocks": "Сложить стену из каменных блоков",
+    "Build the cliff's face from tall rock blocks stepping in and out, with a dark wet band along the waterline and rubble at its foot, and lay the soil over the top blocks. They're models written into the project's assets/debris folder.": "Складывает стену утёса из высоких каменных блоков, выступающих и отступающих, с тёмной мокрой полосой у кромки воды и осыпью у подножия, и кладёт землю поверх верхних блоков. Это модели, записанные в папку assets/debris проекта.",
+    "Rocks": "Скалы"
+  },
+  "tr": {
+    "Build its face from rock blocks": "Yüzünü kaya bloklarından yap",
+    "Build the cliff's face from tall rock blocks stepping in and out, with a dark wet band along the waterline and rubble at its foot, and lay the soil over the top blocks. They're models written into the project's assets/debris folder.": "Uçurumun yüzünü öne çıkıp geri çekilen yüksek kaya bloklarından yapar; su çizgisi boyunca koyu ıslak bir şerit, eteğine moloz koyar ve en üstteki blokların üzerine toprak serer. Bunlar projenin assets/debris klasörüne yazılan modellerdir.",
+    "Rocks": "Kayalar"
+  },
+  "zh-Hans": {
+    "Build its face from rock blocks": "用岩块砌成崖面",
+    "Build the cliff's face from tall rock blocks stepping in and out, with a dark wet band along the waterline and rubble at its foot, and lay the soil over the top blocks. They're models written into the project's assets/debris folder.": "用前后错落的高大岩块砌成崖面，沿水线留一条深色湿痕，崖脚堆上碎石，并在顶部岩块上铺上泥土。它们是写入项目 assets/debris 文件夹的模型。",
+    "Rocks": "岩石"
+  }
+}
