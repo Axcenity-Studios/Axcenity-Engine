@@ -3229,6 +3229,8 @@ mod build_steps {
             flutter: 0.0,
         });
         list.wind = Vec3::new(30.0, 0.0, 0.0);
+        // Soft, so ray traced shadows smooth what they trace.
+        list.shadows.softness = 0.5;
         let frames = |split: bool| {
             let mut renderer = TextureRenderer::new(&device, &queue, 48, 48);
             renderer.set_graphics(&settings);
@@ -3281,5 +3283,24 @@ mod build_steps {
             steps.iter().sum::<Duration>() <= pass,
             "{steps:?} in {pass:?}"
         );
+
+        // Ray traced shadows' steps: soft shadows at half resolution (the
+        // default) are traced, filled and smoothed; no fog is drawn, so
+        // there's no air to trace.
+        assert_eq!(
+            whole_stats.ray_shadow_step_times,
+            [None; crate::RayShadowStep::COUNT]
+        );
+        let [rays, air, filling, smoothing] = stats.ray_shadow_step_times;
+        assert!(
+            rays.is_some() && air.is_none() && filling.is_some() && smoothing.is_some(),
+            "{:?}",
+            stats.ray_shadow_step_times
+        );
+        let pass = stats
+            .pass_time(FramePass::RayTracedShadows)
+            .expect("the pass is timed");
+        let steps: Duration = stats.ray_shadow_step_times.iter().flatten().sum();
+        assert!(steps <= pass, "{steps:?} in {pass:?}");
     }
 }

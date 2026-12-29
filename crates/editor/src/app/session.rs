@@ -658,6 +658,7 @@ impl EditorApp {
         }
         // The game starts from the world as it was before the drop.
         self.discard_physics_drop();
+        self.cancel_fill_preview();
         // Play ▸ VR Headset: the headset is looked for first, and Play
         // starts in it when it answers (`headset_play.rs`). Run has no
         // player to wear one.
