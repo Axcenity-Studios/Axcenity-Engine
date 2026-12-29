@@ -12,6 +12,10 @@ Select a character's Model (the default character, or any Model with a skinned B
 
 With bare hands (Moveset Unarmed) the character doesn't punch while it holds a Tool, so a gun still fires. With Moveset Sword it fights only with a Tool in its hand.
 
+## Sample: Hand Combat
+
+`crates/samples/projects/combat` (Learn ▸ [Hand combat](../../documentation/learn/hand-combat.md)): a ring, the player's character with a Fighter (`Fighters.server.lua`) and a sparring partner, a copy of the StarterCharacter with a Fighter whose `PlayerControlled` is off. `Opponent.server.lua` walks it up to the nearest player (`MoveDirection`), attacks at random pauses with combos, heavy blows and a guard raised against some of the player's swings (its numbers are at the top), keeps the rounds won and lost on the World's attributes and puts a new one in 3 s after a knockout. The first opponent steps in once a player has a character, since a character placed before a player joins becomes theirs. `Hud.client.lua` shows both fighters' health, the score and the controls. Like the Arena, its default character is left out of Git and written when it's opened or copied (`project::add_missing_game_character`). Test: `player` `template_tests/sparring.rs` (it walks up and hits the player, a jab knocks it out, the score shows it, a new one steps in).
+
 ## Properties
 
 | Property | What it does |
