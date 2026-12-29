@@ -1,0 +1,57 @@
+{
+  "de": {
+    "Paint automatically by slope and height": "Automatisch nach Neigung und Höhe malen",
+    "Paint by hand": "Von Hand malen",
+    "Paint the ground": "Den Boden bemalen"
+  },
+  "es": {
+    "Paint automatically by slope and height": "Pintar automáticamente por pendiente y altura",
+    "Paint by hand": "Pintar a mano",
+    "Paint the ground": "Pintar el suelo"
+  },
+  "fr": {
+    "Paint automatically by slope and height": "Peindre automatiquement selon la pente et la hauteur",
+    "Paint by hand": "Peindre à la main",
+    "Paint the ground": "Peindre le sol"
+  },
+  "it": {
+    "Paint automatically by slope and height": "Dipingi automaticamente per pendenza e altezza",
+    "Paint by hand": "Dipingi a mano",
+    "Paint the ground": "Dipingi il terreno"
+  },
+  "ja": {
+    "Paint automatically by slope and height": "傾斜と高さで自動的に塗る",
+    "Paint by hand": "手で塗る",
+    "Paint the ground": "地面を塗る"
+  },
+  "ko": {
+    "Paint automatically by slope and height": "경사와 높이로 자동 칠하기",
+    "Paint by hand": "직접 칠하기",
+    "Paint the ground": "땅 칠하기"
+  },
+  "pl": {
+    "Paint automatically by slope and height": "Maluj automatycznie według nachylenia i wysokości",
+    "Paint by hand": "Maluj ręcznie",
+    "Paint the ground": "Maluj podłoże"
+  },
+  "pt-BR": {
+    "Paint automatically by slope and height": "Pintar automaticamente por inclinação e altura",
+    "Paint by hand": "Pintar à mão",
+    "Paint the ground": "Pintar o chão"
+  },
+  "ru": {
+    "Paint automatically by slope and height": "Раскрасить автоматически по уклону и высоте",
+    "Paint by hand": "Рисовать вручную",
+    "Paint the ground": "Раскрасить землю"
+  },
+  "tr": {
+    "Paint automatically by slope and height": "Eğime ve yüksekliğe göre otomatik boya",
+    "Paint by hand": "Elle boya",
+    "Paint the ground": "Zemini boya"
+  },
+  "zh-Hans": {
+    "Paint automatically by slope and height": "按坡度和高度自动绘制",
+    "Paint by hand": "手动绘制",
+    "Paint the ground": "绘制地面"
+  }
+}

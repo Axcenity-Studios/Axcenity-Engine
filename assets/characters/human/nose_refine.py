@@ -11,7 +11,11 @@ rounded by Loop's rules and then moved back onto the old corners
 (`refine.divide_mesh`, `keep_corners`), so the new corners lie on a
 rounded surface through the old ones (0.6 mm off the old triangles' edges
 for most, 1.1 mm at most), every expression keeps the face it had at the
-old corners, and the shadow's edge follows a rounded nose.
+old corners, and the shadow's edge follows a rounded nose. The normals
+are not worked out again over the new surface (version 1 did, and the
+surface's small waves between the old corners drew a bruise-like patch
+on the cheek under a side light): the old corners keep theirs, and each
+new corner takes the mean of its two.
 
 Left out (`chosen`): the skin within 3 mm of an eyeball and under the eyes
 (divided there, a laugh's bunched lower lids folded the new triangles over
@@ -44,7 +48,7 @@ from glb import Glb  # noqa: E402
 from refine import BODY, armature, divide_mesh, read  # noqa: E402
 
 PARTS = "HumanParts.glb"
-MARK, VERSION = "axcenity_nose_refine", 1
+MARK, VERSION = "axcenity_nose_refine", 2
 #: The skin divided, in the rest body's metres (x across, y up, z forward):
 #: within `ACROSS` of the face's middle, from `BELOW` up to `UNDER_EYES`
 #: (up to `BRIDGE_TOP` within `BRIDGE` of the middle, the nose's bridge),
