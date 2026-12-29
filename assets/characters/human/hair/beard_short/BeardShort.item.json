@@ -120,6 +120,7 @@
       "Face_Nose_Scale_Vert_Decr",
       "Face_Nose_Scale_Vert_Incr",
       "Face_Nose_Point_Width_Decr",
+      "Face_Nose_Point_Width_Incr",
       "Face_Nose_Scale_Horiz_Decr",
       "Face_Nose_Scale_Horiz_Incr",
       "Face_Nose_Trans_Backward",

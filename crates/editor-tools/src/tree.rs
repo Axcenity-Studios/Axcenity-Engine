@@ -153,6 +153,11 @@ pub enum Insertable {
     /// A Station on the railway selected (otherwise the nearest), its
     /// platforms where the camera looks: a train stops at each station.
     Station,
+    /// A car Ferry afloat on the water where the camera looks.
+    Ferry,
+    /// A Ferry Slip where the camera looks, its ramp reaching away from
+    /// the camera out over the water.
+    FerrySlip,
     /// A metro line, its stops clicked in the Scene view in order (the
     /// Lines panel opens with Add stops on); its trains run it in Play.
     TransitLine,
@@ -412,7 +417,7 @@ impl Insertable {
     /// Splines, the mover that carries a part along one (Phase 73), what
     /// bends models along one or scatters them (Phase 74), roads (PW4) and
     /// buildings (PW6, and floor plans).
-    pub const SPLINES: [Insertable; 16] = [
+    pub const SPLINES: [Insertable; 18] = [
         Insertable::Spline,
         Insertable::SplineFollower,
         Insertable::SplineMesh,
@@ -426,6 +431,8 @@ impl Insertable {
         Insertable::WorkZoneDevice,
         Insertable::Train,
         Insertable::Station,
+        Insertable::Ferry,
+        Insertable::FerrySlip,
         Insertable::TransitLine,
         Insertable::FloorPlan,
         Insertable::Sketch,
@@ -554,6 +561,8 @@ impl Insertable {
             Insertable::WorkZoneDevice => "Work Zone Device",
             Insertable::Train => "Train",
             Insertable::Station => "Station",
+            Insertable::Ferry => "Ferry",
+            Insertable::FerrySlip => "Ferry Slip",
             Insertable::TransitLine => "Transit Line",
             Insertable::FloorPlan => "Floor Plan",
             Insertable::Sketch => "Sketch",
@@ -672,6 +681,8 @@ impl Insertable {
             Insertable::WorkZoneDevice => ClassName::WorkZoneDevice,
             Insertable::Train => ClassName::Train,
             Insertable::Station => ClassName::Station,
+            Insertable::Ferry => ClassName::Ferry,
+            Insertable::FerrySlip => ClassName::FerrySlip,
             Insertable::TransitLine => ClassName::TransitLine,
             Insertable::FloorPlan => ClassName::FloorPlan,
             Insertable::Sketch => ClassName::Sketch,

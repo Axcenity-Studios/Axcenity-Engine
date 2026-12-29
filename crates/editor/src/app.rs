@@ -64,6 +64,7 @@ mod dialogues;
 mod documents;
 mod door_details;
 mod door_styles;
+mod garage_doors;
 mod glass_finishes;
 mod opening_grilles;
 mod drop_to_surface;
@@ -236,6 +237,7 @@ mod tree_ops;
 mod trees;
 mod utility_line;
 mod transit_lines;
+mod transit_voices;
 mod vehicles;
 mod wall_finishes;
 pub(crate) use organize::{PUT_BACK_FLAG, put_back_from_command_line};
@@ -2899,6 +2901,15 @@ impl EditorApp {
                 )
                 .show(ui, |ui| self.status_bar(ui));
         }
+        // The mode rail down the left, under the toolbar (layout A,
+        // `ribbon_tabs/modes.rs`).
+        if has_project {
+            egui::Panel::left("mode rail")
+                .exact_size(crate::ribbon_tabs::modes::RAIL_WIDTH)
+                .resizable(false)
+                .frame(egui::Frame::new().fill(palette.app_bg))
+                .show(ui, |ui| self.ribbon_tabs.rail(ui));
+        }
         // Every panel is a tab in the docking area, which fills the rest of
         // the window (see `layout.rs`). Each panel acts on what was done in
         // it as soon as it's drawn; the viewport's output is handled below.
@@ -3320,6 +3331,8 @@ mod door_details_tests;
 #[cfg(test)]
 mod door_styles_tests;
 #[cfg(test)]
+mod garage_doors_tests;
+#[cfg(test)]
 mod opening_grilles_tests;
 #[cfg(test)]
 mod drop_to_surface_tests;
@@ -3453,6 +3466,8 @@ mod point_keys_tests;
 mod road_structures_project_tests;
 #[cfg(test)]
 mod road_ghost_tests;
+#[cfg(test)]
+mod road_lift_tests;
 #[cfg(test)]
 mod road_pick_tests;
 #[cfg(test)]

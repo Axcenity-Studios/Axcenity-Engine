@@ -248,6 +248,8 @@ pub(super) enum Command {
     Overlay(Overlay),
     NewRibbonTab,
     RibbonTab(BuiltInTab),
+    /// A mode on the rail (`ribbon_tabs/modes.rs`).
+    Mode(crate::ribbon_tabs::modes::Mode),
     Learn,
     About,
     /// Help > Check for Updates…: Settings > Updates, checking.
@@ -1211,12 +1213,24 @@ impl EditorApp {
             None,
             Ok(()),
         );
+        // The rail's modes, and each tab they show by its old name and its
+        // name in its mode's row of pages.
+        for mode in crate::ribbon_tabs::modes::Mode::ALL {
+            add(
+                Command::Mode(mode),
+                &tr_args("Mode: {mode}", &[("mode", &mode.label())]),
+                tr_key("View"),
+                &[mode.label()],
+                None,
+                Ok(()),
+            );
+        }
         for tab in BuiltInTab::ALL {
             add(
                 Command::RibbonTab(tab),
                 &tr_args("Ribbon Tab: {tab}", &[("tab", &tr(tab.label()))]),
                 tr_key("View"),
-                &[tab.label()],
+                &[tab.label(), crate::ribbon_tabs::modes::page_label(tab)],
                 None,
                 Ok(()),
             );
@@ -2439,6 +2453,7 @@ impl EditorApp {
             }
             Command::NewRibbonTab => self.ribbon_tabs.edit(None),
             Command::RibbonTab(tab) => self.ribbon_tabs.set_active(ActiveTab::BuiltIn(tab)),
+            Command::Mode(mode) => self.ribbon_tabs.set_mode(mode),
             Command::Learn => {
                 if self.project.is_some() {
                     self.learn_open = !self.learn_open;

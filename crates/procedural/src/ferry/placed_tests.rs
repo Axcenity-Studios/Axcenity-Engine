@@ -1,0 +1,150 @@
+//! A Ferry afloat on the water under it, and a FerrySlip whose ramp
+//! reaches out along its front to the water there.
+
+use axcenity_assets::Assets;
+use axcenity_core::{ClassName, InstanceId, Value, Vector3, World};
+
+use crate::Generators;
+use crate::street_kit::m;
+
+fn set(world: &mut World, id: InstanceId, name: &str, value: Value) {
+    world.set_property(id, name, value).unwrap();
+}
+
+/// Sea 600 units across, its surface at Y `top`.
+fn sea(world: &mut World, top: f32) {
+    let id = world.create(ClassName::WaterVolume).unwrap();
+    world.set_parent(id, Some(world.workspace())).unwrap();
+    set(
+        world,
+        id,
+        "Position",
+        Value::Vector3(Vector3::new(0.0, top - 20.0, 0.0)),
+    );
+    set(
+        world,
+        id,
+        "Size",
+        Value::Vector3(Vector3::new(600.0, 40.0, 600.0)),
+    );
+}
+
+fn place(world: &mut World, class: ClassName, at: Vector3, yaw: f32) -> InstanceId {
+    let id = world.create(class).unwrap();
+    world.set_parent(id, Some(world.workspace())).unwrap();
+    set(world, id, "Position", Value::Vector3(at));
+    set(
+        world,
+        id,
+        "Orientation",
+        Value::Vector3(Vector3::new(0.0, yaw, 0.0)),
+    );
+    id
+}
+
+fn made(world: &World, id: InstanceId) -> InstanceId {
+    let children = world.get(id).unwrap().children().to_vec();
+    assert_eq!(children.len(), 1, "one part");
+    children[0]
+}
+
+fn vector(world: &World, id: InstanceId, name: &str) -> Vector3 {
+    world
+        .get(id)
+        .unwrap()
+        .property(name)
+        .unwrap()
+        .as_vector3()
+        .unwrap()
+}
+
+#[test]
+fn a_ferry_floats_on_the_water_under_it_its_length_along_its_front() {
+    let mut world = World::new();
+    let assets = Assets::new(std::env::temp_dir());
+    sea(&mut world, 3.0);
+    // Put a little over the water, turned a quarter.
+    let ferry = place(
+        &mut world,
+        ClassName::Ferry,
+        Vector3::new(10.0, 5.0, -20.0),
+        90.0,
+    );
+    let mut generators = Generators::default();
+    let problems = generators.update(&mut world, &assets);
+    assert!(problems.is_empty(), "{problems:?}");
+    let part = made(&world, ferry);
+    let at = vector(&world, part, "Position");
+    let size = vector(&world, part, "Size");
+    // Its keel its draught under the water.
+    let keel = at.y - size.y / 2.0;
+    let draught = (3.0 - keel) * 0.35;
+    assert!(
+        (f64::from(draught) - super::super::FERRY_DRAUGHT).abs() < 0.05,
+        "{draught}"
+    );
+    // Its own length is the ferry's, along its front: turned a quarter,
+    // that's along -X, so it stands about its Position.
+    assert!(
+        f64::from(size.x) >= m(super::super::FERRY_LENGTH) - 1.0,
+        "{size:?}"
+    );
+    let turn = vector(&world, part, "Orientation");
+    assert!(
+        ((turn.y - 180.0).abs() < 0.01) || (turn.y + 180.0).abs() < 0.01,
+        "{turn:?}"
+    );
+    assert!(
+        (at.x - 10.0).abs() < 6.0 && (at.z + 20.0).abs() < 6.0,
+        "{at:?}"
+    );
+    // It isn't solid yet: riding one comes with its decks' collision.
+    assert_eq!(
+        world.get(part).unwrap().property("CanCollide"),
+        Some(&Value::Bool(false))
+    );
+
+    // It rises with the water.
+    let mut higher = World::new();
+    sea(&mut higher, 13.0);
+    let ferry = place(
+        &mut higher,
+        ClassName::Ferry,
+        Vector3::new(10.0, 15.0, -20.0),
+        90.0,
+    );
+    Generators::default().update(&mut higher, &assets);
+    let risen = vector(&higher, made(&higher, ferry), "Position");
+    assert!(
+        (risen.y - at.y - 10.0).abs() < 0.01,
+        "{} vs {}",
+        risen.y,
+        at.y
+    );
+}
+
+#[test]
+fn a_slips_piles_reach_down_through_the_water_under_its_ramp() {
+    let assets = Assets::new(std::env::temp_dir());
+    let height = |water: Option<f32>| {
+        let mut world = World::new();
+        if let Some(top) = water {
+            sea(&mut world, top);
+        }
+        let slip = place(
+            &mut world,
+            ClassName::FerrySlip,
+            Vector3::new(0.0, 10.0, 0.0),
+            0.0,
+        );
+        let problems = Generators::default().update(&mut world, &assets);
+        assert!(problems.is_empty(), "{problems:?}");
+        vector(&world, made(&world, slip), "Size").y
+    };
+    // On a quay 1.4 m over the water, as with none under it.
+    let level = height(Some(10.0 - (1.4 / 0.35) as f32));
+    assert!((level - height(None)).abs() < 0.01, "{level}");
+    // Water 3 m down: the piles reach deeper.
+    let low = height(Some(10.0 - (3.0 / 0.35) as f32));
+    assert!(low > level + 1.0, "{low} vs {level}");
+}

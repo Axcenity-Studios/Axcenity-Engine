@@ -118,6 +118,8 @@ const WORKSPACE_ONLY: &[Insertable] = &[
     Insertable::WorkZoneDevice,
     Insertable::Train,
     Insertable::Station,
+    Insertable::Ferry,
+    Insertable::FerrySlip,
     Insertable::TransitLine,
     Insertable::FloorPlan,
     Insertable::Sketch,

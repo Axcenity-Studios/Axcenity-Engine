@@ -9390,8 +9390,12 @@ declare extern type PlanOpening extends Instance with
 	Hinge: any
 	--- Degrees a hinged door's leaves stand open, swung into the room, while it's shut (ajar): from 0 to 120. IsOpen swings them to SwingAngle. A casement or awning window's sashes stand open this far, swung out (up to 90).
 	Open: number
-	--- How a door opens (`PlanDoorOperation`): Hinged (the default) swings its leaves into the room; Sliding slides them along the wall's inside face, a pair's right leaf over its left like a patio door; RollUp rolls one curtain up into a box over the head, like a garage door.
+	--- How a door opens (`PlanDoorOperation`): Hinged (the default) swings its leaves into the room; Sliding slides them along the wall's inside face, a pair's right leaf over its left like a patio door; RollUp rolls one curtain up into a box over the head; Sectional (the Garage Door preset's) lifts hinged steel sections up tracks beside the doorway, round a curve over its head and back level under the ceiling, as most garage doors do (GarageStyle, GarageWindows).
 	Operation: any
+	--- A Sectional door's panels (`PlanGarageStyle`): ShortPanel (a row of short raised panels across each section, the default), LongPanel (long raised panels, about twice as wide) or Flush (flat sections with a fine groove along each).
+	GarageStyle: any
+	--- Whether a Sectional door's top section is a row of windows, one to each of its panels (a short panel's place on a Flush door). Off by default.
+	GarageWindows: boolean
 	--- Whether a door, or a window that opens (any WindowType but Fixed), is open. In Play it moves there over about a second on every device; set it from a server Script to open or close it for everyone. Players' prompts toggle it unless it IsLocked.
 	IsOpen: boolean
 	--- Degrees a hinged door's leaves swing to when IsOpen, into the room: from 0 to 120 (90 by default). A casement window's sashes swing out this far (up to 90), an awning window's up to 45.
@@ -10426,6 +10430,24 @@ declare extern type Station extends Instance with
 	[string]: any
 end
 
+--- A double-ended car ferry of our own design (transit ferries), 62 m long and 15 m across: a car deck for two lanes of cars and trucks between two tall casings, a passenger lounge over it with seats, tables, wheelchair spaces and a lift at each end, and a wheelhouse on top. It floats with its waterline on the water under its Position, its keel 2.6 m under, its length along its front (-Z). Its parts don't block characters yet. They are made again whenever it or the water under it changes and are never saved.
+declare extern type Ferry extends Instance with
+	--- Where it floats, in units: its middle, its waterline on the water under here (within 40 units below), or level with here when there's no water.
+	Position: Vector3
+	--- Its turn in degrees: its length runs along its front (-Z), so turned as a FerrySlip is, it lies end on to the slip's ramp.
+	Orientation: Vector3
+	[string]: any
+end
+
+--- A ferry slip on a quay (transit ferries): a 22 m steel ramp hinged at its Position on the quay's top, reaching out along its front (-Z), its tip hung between two lifting towers level with a ferry's car deck on the water there (never steeper than 1 in 8), with a hinged apron, a walkway, timber wingwalls with fenders, dolphins, bollards and a paved approach. With no water under its ramp, the quay stands 1.4 m over the water. Its parts don't block characters yet. They are made again whenever it or the water changes and are never saved.
+declare extern type FerrySlip extends Instance with
+	--- The middle of its ramp's hinge on the quay's top, in units.
+	Position: Vector3
+	--- Its turn in degrees: its ramp reaches out along its front (-Z), over the water; its approach runs back behind it.
+	Orientation: Vector3
+	[string]: any
+end
+
 --- A metro, train or bus line (transit lines): its name, colour and badge, what runs it and how often, and its stops, the TransitStops inside it in the order it calls at them. Its route runs along the railways joining one stop to the next; on a double track trains keep to their own track each way. It puts up its stations' signs: a pylon naming each station and the lines calling there, and an arrival board over each platform (lines sharing a station share one set). In the editor, the Lines panel makes one: click its stations in the Scene view in order.
 declare extern type TransitLine extends Instance with
 	--- The name its signs show and its announcements read, such as "Copper Line". Copper Line by default.
@@ -10674,6 +10696,8 @@ declare extern type InstanceLibrary with
 		& ((className: "WorkZoneDevice") -> WorkZoneDevice)
 		& ((className: "Train") -> Train)
 		& ((className: "Station") -> Station)
+		& ((className: "Ferry") -> Ferry)
+		& ((className: "FerrySlip") -> FerrySlip)
 		& ((className: "TransitLine") -> TransitLine)
 		& ((className: "TransitStop") -> TransitStop)
 		& ((className: "CFrameValue") -> TransformValue)

@@ -345,7 +345,12 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
     // How a PlanOpening's door opens (world building).
     PropertyEnum {
         name: "PlanDoorOperation",
-        items: &["Hinged", "Sliding", "RollUp"],
+        items: &["Hinged", "Sliding", "RollUp", "Sectional"],
+    },
+    // A sectional garage door's panels (world building).
+    PropertyEnum {
+        name: "PlanGarageStyle",
+        items: &["ShortPanel", "LongPanel", "Flush"],
     },
     // The light beside a PlanOpening's door outside (world building).
     PropertyEnum {
