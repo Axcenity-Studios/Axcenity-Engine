@@ -1,16 +1,21 @@
-//! A half wall's cap: a board in the trim's look on top of an inside wall
+//! A half wall's cap: a 3 cm board in the trim's look, its edges eased, on top of an inside wall
 //! that stops short of the ceiling, a little proud of both its faces and
 //! of a free end, as a pony wall or a kitchen's half wall is finished.
 //! Where it meets another wall it stops at that wall's face, or, meeting
 //! another half wall's end at a corner, one cap runs through the corner
 //! and the other butts into it.
 
+use super::fixture_shapes::{CM, Face, Piece, plate, rounded};
 use super::*;
+use glam::DQuat;
 
 /// Units a wall's top must be under the plan's wall height to be capped.
 const LOWER: f32 = 0.5;
-/// Units thick: a cap board (2 cm).
-const CAP: f32 = 0.06;
+/// Cm thick: a cap board; how round its top edges are eased, and its
+/// corners seen from above (rounder than the ease, which runs inside them).
+const CAP_CM: f32 = 3.0;
+const EASED_CM: f32 = 0.5;
+const CORNER_CM: f32 = 1.0;
 /// Units a cap stands proud of each face and of a free end (2 cm).
 const OUT: f32 = 0.06;
 
@@ -86,20 +91,30 @@ pub(super) fn cap_blocks(plan: &Plan, layout: &Layout, index: usize) -> Vec<Bloc
     if to - from < 0.05 {
         return Vec::new();
     }
-    let at = |along: f32| {
-        let p = wall.start + d * along;
-        Vec3::new(p.x, wall.height + CAP / 2.0, p.y)
+    let face = Face {
+        origin: wall.start,
+        x: d,
+        out: d.perp(),
     };
+    let piece = Piece {
+        face,
+        u: (from + to) / 2.0,
+        y: wall.height,
+    };
+    let width = wall.thickness + 2.0 * OUT;
+    // A board lying on the top, its corners and top edges eased (a plate
+    // is extruded up from its outline, which lies flat).
+    let board = plate(
+        rounded((to - from) / CM, width / CM, CORNER_CM),
+        0.0,
+        CAP_CM,
+        EASED_CM,
+    );
     let look = trim_look(&plan.settings, Material::Wood);
-    railings::beam(
-        "WallCap",
-        at(from),
-        at(to),
-        (wall.thickness + 2.0 * OUT, CAP),
-        &look,
-    )
-    .into_iter()
-    .collect()
+    board
+        .and_then(|body| piece.solid("WallCap", body, DQuat::IDENTITY, &look))
+        .into_iter()
+        .collect()
 }
 
 /// The other walls the end `p` of wall `me` is on.

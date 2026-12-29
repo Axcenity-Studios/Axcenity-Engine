@@ -510,7 +510,7 @@ fn a_half_wall_is_capped_proud_of_its_faces_and_free_end() {
     assert!(near(x0, 0.5), "from the west wall's face: {x0}");
     assert!(near(x1, 6.0 + out), "proud of its free end: {x1}");
     assert!(near(z0, 9.5 - out) && near(z1, 10.5 + out), "{z0} {z1}");
-    assert!(near(top, 4.0 + 0.06), "on its top: {top}");
+    assert!(near(top, 4.0 + 3.0 * 0.01 / 0.35), "on its top: {top}");
 }
 
 /// Two half walls meeting at a corner: one cap runs through the corner,
