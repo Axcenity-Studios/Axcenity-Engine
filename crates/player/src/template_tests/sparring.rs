@@ -424,4 +424,5 @@ fn write_combat_sample_shots() {
     let _ = fs::remove_dir_all(&saves);
 }
 
+mod clip;
 mod strips;

@@ -57,7 +57,7 @@ const MOVES: &[Move] = &[
 
 /// The sparring partner, as the sample makes it, standing still facing the
 /// player until a script makes it fight.
-const PARTNER: &str = r#"
+pub(super) const PARTNER: &str = r#"
 local PlayerSetup = game:GetService("PlayerSetup")
 local model = PlayerSetup:WaitForChild("StarterCharacter"):Clone()
 model.Name = "Opponent"
@@ -81,7 +81,7 @@ task.delay(0.3, function()
 end)
 "#;
 
-fn run(app: &mut App, name: &str, source: &str) {
+pub(super) fn run(app: &mut App, name: &str, source: &str) {
     let world = &mut app.sim.world;
     let script = world.create(ClassName::Script).unwrap();
     let workspace = world.workspace();
@@ -91,7 +91,7 @@ fn run(app: &mut App, name: &str, source: &str) {
         .start_script(world, script, &format!("scripts/{name}.server.lua"), source);
 }
 
-fn state(world: &World, character: InstanceId) -> String {
+pub(super) fn state(world: &World, character: InstanceId) -> String {
     world
         .find_first_child(character, "Fighter")
         .and_then(|fighter| {
