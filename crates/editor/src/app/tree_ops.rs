@@ -173,6 +173,21 @@ impl EditorApp {
         let tidy = |value: f32| (self.snap.units(value) * 1000.0).round() / 1000.0 + 0.0;
         Vector3::new(tidy(focus.x), tidy(focus.y), tidy(focus.z))
     }
+    /// Where a new character stands: the camera's focus, moved onto the
+    /// nearest open ground beside it when the view is centred on a part
+    /// (`spawning::open_ground_near`), so it doesn't land on a block.
+    pub(super) fn character_position(&self) -> Vector3 {
+        let focus = self.insert_position();
+        let at = axcenity_render::glam::Vec3::new(focus.x, focus.y, focus.z);
+        match crate::spawning::open_ground_near(&self.world, at, 2.0) {
+            Some(spot) => {
+                let tidy = |value: f32| (value * 1000.0).round() / 1000.0 + 0.0;
+                Vector3::new(tidy(spot.x), tidy(spot.y), tidy(spot.z))
+            }
+            None => focus,
+        }
+    }
+
     /// Inserts `what` where [`tree::insert_parent`] says, with a name no
     /// sibling has, and selects it. A part goes at the camera's focus point.
     ///
@@ -360,7 +375,7 @@ impl EditorApp {
         // The whole character is one undo step; its clips are files.
         if what == Insertable::Character {
             let parent = tree::insert_parent(&self.world, near, what);
-            let position = self.insert_position();
+            let position = self.character_position();
             let name = tree::unique_name(&self.world, parent, "Character");
             // The described human character when the project's library
             // has the base (refinement R10, OPEN-22).
