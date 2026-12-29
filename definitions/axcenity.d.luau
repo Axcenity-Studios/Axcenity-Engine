@@ -9777,6 +9777,23 @@ declare extern type PlanChimney extends Instance with
 	[string]: any
 end
 
+--- Inside a FloorPlan: a fixture on the outside of its Wall, Offset along it: an electric meter, a hose tap, a dryer vent or an air conditioner's outdoor unit (Kind), each built at its real size, its middle Height over the ground (0: its kind's own). Its parts are made again on every device whenever the plan changes and are never saved.
+declare extern type PlanFixture extends Instance with
+	--- The PlanWall it's on, on the outside (on the side away from the room it closes), past the wall's cladding.
+	Wall: Instance?
+	--- What it is (`PlanFixtureKind`): ElectricMeter (the default: a round glass meter on its grey socket box, with its conduit down into the ground), HoseTap (a brass frost-free tap with a red wheel), DryerVent (a louvred hood with three flaps) or AirConditioner (an outdoor unit on a concrete pad 30 cm out from the wall, its pipes running along the ground to the wall and in, with a disconnect box on the wall beside it).
+	Kind: any
+	--- Units along its wall from the wall's Start to its middle.
+	Offset: number
+	--- Units its middle stands over the ground under it; an AirConditioner's is where its pipes go into the wall. 0 (the default) for its kind's own: a meter 1.5 m up, a tap and a vent 45 cm, an air conditioner's pipes 60 cm. On a level above, over its floor.
+	Height: number
+	--- Its painted body: a meter's box, a vent's hood, an air conditioner's casing (light grey by default). A tap stays brass.
+	Color: Color
+	--- On the wall's other side (off by default).
+	Flip: boolean
+	[string]: any
+end
+
 --- Inside a FloorPlan: a gutter placed by hand on the stretch of eaves nearest Point, for a PlanRoof whose GutterLayout is ByHand (the floor plan panel's Gutter tool places them). It makes nothing itself: the roof hangs the gutter, with its downspouts from PlanDownspouts.
 declare extern type PlanGutter extends Instance with
 	--- Where it is on the plan (X across, Y deep, in units): the stretch of eaves nearest it, within 6, gets a gutter. Gutters on stretches side by side are one gutter.
@@ -10575,6 +10592,7 @@ declare extern type InstanceLibrary with
 		& ((className: "PlanBeam") -> PlanBeam)
 		& ((className: "PlanSkylight") -> PlanSkylight)
 		& ((className: "PlanChimney") -> PlanChimney)
+		& ((className: "PlanFixture") -> PlanFixture)
 		& ((className: "PlanGutter") -> PlanGutter)
 		& ((className: "PlanDownspout") -> PlanDownspout)
 		& ((className: "PlanPorch") -> PlanPorch)

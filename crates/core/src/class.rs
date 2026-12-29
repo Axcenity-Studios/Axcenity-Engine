@@ -683,6 +683,11 @@ pub enum ClassName {
     /// the building, or up through the roof when it's inside. Made again
     /// whenever the plan changes and never saved.
     PlanChimney,
+    /// Inside a FloorPlan: a fixture on the outside of its `Wall`
+    /// (an electric meter, a hose tap, a dryer vent or an air
+    /// conditioner's outdoor unit), `Offset` along it. Made again whenever
+    /// the plan changes and never saved.
+    PlanFixture,
     /// Inside a FloorPlan: a gutter placed by hand on the eave nearest
     /// `Point` on the plan, for a roof whose GutterLayout is ByHand. It
     /// makes nothing itself; the roof hangs the gutter.
@@ -987,6 +992,7 @@ impl ClassName {
         ClassName::PlanBeam,
         ClassName::PlanSkylight,
         ClassName::PlanChimney,
+        ClassName::PlanFixture,
         ClassName::PlanGutter,
         ClassName::PlanDownspout,
         ClassName::PlanPorch,
@@ -1193,6 +1199,7 @@ impl ClassName {
             ClassName::PlanBeam => "PlanBeam",
             ClassName::PlanSkylight => "PlanSkylight",
             ClassName::PlanChimney => "PlanChimney",
+            ClassName::PlanFixture => "PlanFixture",
             ClassName::PlanGutter => "PlanGutter",
             ClassName::PlanDownspout => "PlanDownspout",
             ClassName::PlanPorch => "PlanPorch",
@@ -4832,6 +4839,24 @@ impl ClassName {
                 // flashing still made). "" for none.
                 ("Model", Value::String(String::new())),
             ],
+            ClassName::PlanFixture => vec![
+                // The PlanWall it's on, on the outside (Flip: the other
+                // side).
+                ("Wall", Value::Instance(None)),
+                // An ElectricMeter, a HoseTap, a DryerVent or an
+                // AirConditioner's outdoor unit.
+                ("Kind", enum_item("PlanFixtureKind", "ElectricMeter")),
+                // Units along its wall from the wall's Start to its middle.
+                ("Offset", Value::Number(8.0)),
+                // Units its middle stands over the ground (an air
+                // conditioner's: where its pipes go into the wall); 0 for
+                // its kind's own.
+                ("Height", Value::Number(0.0)),
+                // Its painted body: a meter's box, a vent's hood, an air
+                // conditioner's casing.
+                ("Color", Value::Color3(Color3::new(0.74, 0.75, 0.74))),
+                ("Flip", Value::Bool(false)),
+            ],
             ClassName::PlanPorch => vec![
                 // Its ends along the outside of a wall, on the plan: it
                 // reaches out from that wall's face on the side away from
@@ -6451,6 +6476,7 @@ impl ClassName {
             | ClassName::PlanBeam
             | ClassName::PlanSkylight
             | ClassName::PlanChimney
+            | ClassName::PlanFixture
             | ClassName::PlanGutter
             | ClassName::PlanDownspout
             | ClassName::PlanPorch
