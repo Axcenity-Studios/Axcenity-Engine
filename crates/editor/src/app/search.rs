@@ -602,6 +602,10 @@ fn command_description(command: &Command) -> String {
         }
         Command::ShowScene => tr_key("Bring the Scene View to the front."),
         Command::ResetLayout => tr_key("Put every panel back where it starts."),
+        Command::FoldRightColumn => tr_key(
+            "Fold the panels down the right to a strip of tabs: a tab slides its panel out over the \
+             Scene, and back when you're done.",
+        ),
         Command::LayoutPreset(preset) => return preset.about().to_owned(),
         Command::SavedLayout(name) => {
             return tr_args(

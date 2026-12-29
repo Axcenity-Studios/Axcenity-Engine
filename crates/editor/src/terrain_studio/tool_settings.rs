@@ -547,7 +547,6 @@ impl TerrainStudio {
         if super::roomy(ui) {
             section(ui, tr("Adjust"), adjust);
         } else {
-            ui.add_space(4.0);
             adjust(ui);
         }
         egui::CollapsingHeader::new(tr("More settings"))
