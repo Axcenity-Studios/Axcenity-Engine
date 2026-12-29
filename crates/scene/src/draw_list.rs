@@ -906,7 +906,8 @@ fn mesh_part_draw_items(
             uv_tile: 0.0,
             casts_shadow: casts_shadow(instance),
             id: draw_id(id),
-            cull_distance: 0.0,
+            // (A finish's relief: near only, `Model::drawn_within`.)
+            cull_distance: model.drawn_within,
             skin: skin.clone(),
             sway: match &variant {
                 Some(_) => sway,

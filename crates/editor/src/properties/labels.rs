@@ -86,6 +86,8 @@ pub const LAYOUTS: &[Layout] = &[
                     ("FoundationColor", tr_key("Foundation color")),
                 ],
             ),
+            // Vents and service details.
+            (tr_key("Vents"), &[("SoffitVents", tr_key("Soffit vents"))]),
             (tr_key("Play"), &[("Breakable", tr_key("Breaks when hit"))]),
             (PLACEMENT, &[POSITION, ORIENTATION]),
             (
@@ -290,6 +292,7 @@ pub const LAYOUTS: &[Layout] = &[
                 tr_key("Door"),
                 &[
                     ("Leaves", tr_key("Door leaves")),
+                    ("DoorStyle", tr_key("Door style")),
                     ("Hinge", tr_key("Hinge side")),
                     ("Operation", tr_key("Opens by")),
                     ("Flip", tr_key("Flip sides")),
@@ -302,6 +305,17 @@ pub const LAYOUTS: &[Layout] = &[
                     ("HandleModel", tr_key("Handle model")),
                     ("DeadboltModel", tr_key("Deadbolt model")),
                     ("KickplateModel", tr_key("Kickplate model")),
+                ],
+            ),
+            // What's by a door outside.
+            (
+                tr_key("By the door"),
+                &[
+                    ("PorchLight", tr_key("Porch light")),
+                    ("Doorbell", tr_key("Doorbell")),
+                    ("HouseNumber", tr_key("House number")),
+                    ("Mailbox", tr_key("Mailbox")),
+                    ("FixtureColor", tr_key("Fixture color")),
                 ],
             ),
             (
@@ -724,6 +738,14 @@ pub const LAYOUTS: &[Layout] = &[
             (tr_key("Roof covering"), &[("Covering", tr_key("Covering"))]),
             // Belly band.
             (tr_key("Gable trim"), &[("BellyBand", tr_key("Belly band"))]),
+            // Vents and service details.
+            (
+                tr_key("Vents"),
+                &[
+                    ("GableVent", tr_key("Gable vent")),
+                    ("VentPipes", tr_key("Vent pipes")),
+                ],
+            ),
             // Downspout heads and straps.
             (
                 tr_key("Downspout pieces"),

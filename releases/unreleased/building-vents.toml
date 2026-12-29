@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "editor"
+title = "Gable vents, vent pipes and soffit vents on floor plan roofs"
+details = "A floor plan's roofs can now have a louvred attic vent in each gable end (triangle, round, half round or rectangle, sized to fit under the peak), up to four plumbing vent pipes through the back slope in rubber boots on flashing plates (kept clear of chimneys, skylights and hips), and vents in the boxed soffits under the eaves, as a slotted strip or small grilles. Pick them in the Floor Plan panel's Roof step."
+features = ["editor.floor-plans"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

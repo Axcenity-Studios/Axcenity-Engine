@@ -62,6 +62,14 @@ ThirdPersonController.LookTarget: Instance?
 
 What the character looks at above everything else: a Part, an Attachment, or a Model (its head). It works even with LookAround off; set it to nil to stop. Its head turns to it more quickly than to what it looks at by itself.
 
+#### HandPlacement
+
+```luau
+ThirdPersonController.HandPlacement: boolean
+```
+
+If true, a skinned character puts its hands on what's beside it, on each device: flat on a wall it's close beside or facing, a little below the shoulder, and resting on a top at waist height (a rail, a counter, a table). Hands ease on and off, slide with the body, and leave things alone while running, in the air or holding a Tool. It needs an Animator, a humanoid skeleton with fingers, and a host that gives foot placement its rays.
+
 #### WalkSpeed
 
 ```luau

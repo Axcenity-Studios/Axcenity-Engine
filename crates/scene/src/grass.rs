@@ -373,6 +373,10 @@ impl GrassCache {
                 }
             }
         }
+        // How far it's mown counts as grass for the versions: copied
+        // whole, it's a byte a sample.
+        ground.mown.clear();
+        ground.mown.extend_from_slice(data.mown());
         let [low, high] = height_range(&ground.samples);
         ground.height_range = [low, high];
         ground.key = NEXT_KEY.fetch_add(1, Ordering::Relaxed);
@@ -448,6 +452,7 @@ fn make_ground(data: &TerrainData, placement: &Placement, samples: Vec<[f32; 2]>
         cell: [cell.x, cell.y],
         height_range: height_range(&samples),
         samples,
+        mown: data.mown().to_vec(),
     }
 }
 
@@ -615,6 +620,29 @@ mod tests {
             .unwrap();
         let reeds = fields(&world, terrain, &mut cache);
         assert!(reeds[0].ground.samples.iter().all(|s| s[1] == 1.0));
+    }
+
+    #[test]
+    fn mown_grass_goes_to_the_renderer_beside_its_cover_and_none_means_none() {
+        let (mut world, terrain) = terrain_world();
+        let layer = world.create(ClassName::GrassLayer).unwrap();
+        world.set_parent(layer, Some(terrain)).unwrap();
+        let mut cache = GrassCache::default();
+        // Nothing mown sends nothing: it grows its full height, as before.
+        let full = fields(&world, terrain, &mut cache);
+        assert!(full[0].ground.mown.is_empty());
+        let size_x = world.terrain(terrain).unwrap().size().0;
+        {
+            let data = world.terrain_mut(terrain).unwrap();
+            let rect = axcenity_core::SampleRect::new(10, 10, 11, 11);
+            data.mown_mut_in(rect)[10 * size_x + 10] = 170;
+        }
+        let mown = fields(&world, terrain, &mut cache);
+        assert_ne!(mown[0].ground.key, full[0].ground.key, "sent again");
+        assert_eq!(mown[0].ground.mown.len(), mown[0].ground.samples.len());
+        assert_eq!(mown[0].ground.mown[10 * size_x + 10], 170);
+        // Its cover is untouched: mown grass still grows there.
+        assert_eq!(mown[0].ground.samples[10 * size_x + 10][1], 1.0);
     }
 
     #[test]

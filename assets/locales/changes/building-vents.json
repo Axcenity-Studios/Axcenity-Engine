@@ -1,0 +1,68 @@
+{
+  "de": {
+    "Gable vent": "Giebellüftung",
+    "Soffit vents": "Traufkastenlüftung",
+    "Vent pipes": "Entlüftungsrohre",
+    "Vents": "Lüftungen"
+  },
+  "es": {
+    "Gable vent": "Rejilla del hastial",
+    "Soffit vents": "Rejillas del sofito",
+    "Vent pipes": "Tubos de ventilación",
+    "Vents": "Ventilación"
+  },
+  "fr": {
+    "Gable vent": "Grille de pignon",
+    "Soffit vents": "Grilles de sous-face",
+    "Vent pipes": "Tuyaux de ventilation",
+    "Vents": "Ventilation"
+  },
+  "it": {
+    "Gable vent": "Griglia del timpano",
+    "Soffit vents": "Griglie del sottogronda",
+    "Vent pipes": "Tubi di sfiato",
+    "Vents": "Ventilazione"
+  },
+  "ja": {
+    "Gable vent": "妻側換気口",
+    "Soffit vents": "軒天換気口",
+    "Vent pipes": "通気管",
+    "Vents": "通気口"
+  },
+  "ko": {
+    "Gable vent": "박공 환기구",
+    "Soffit vents": "처마 환기구",
+    "Vent pipes": "통기관",
+    "Vents": "환기구"
+  },
+  "pl": {
+    "Gable vent": "Kratka w szczycie",
+    "Soffit vents": "Kratki podbitki",
+    "Vent pipes": "Rury wentylacyjne",
+    "Vents": "Wentylacja"
+  },
+  "pt-BR": {
+    "Gable vent": "Veneziana da empena",
+    "Soffit vents": "Ventilação do forro do beiral",
+    "Vent pipes": "Tubos de ventilação",
+    "Vents": "Ventilação"
+  },
+  "ru": {
+    "Gable vent": "Фронтонная решётка",
+    "Soffit vents": "Вентиляция софитов",
+    "Vent pipes": "Вентиляционные трубы",
+    "Vents": "Вентиляция"
+  },
+  "tr": {
+    "Gable vent": "Kalkan duvarı menfezi",
+    "Soffit vents": "Saçak altı menfezleri",
+    "Vent pipes": "Havalandırma boruları",
+    "Vents": "Havalandırma"
+  },
+  "zh-Hans": {
+    "Gable vent": "山墙通风口",
+    "Soffit vents": "檐底通风口",
+    "Vent pipes": "通气管",
+    "Vents": "通风口"
+  }
+}
