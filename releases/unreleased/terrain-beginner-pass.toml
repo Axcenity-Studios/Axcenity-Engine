@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "terrain"
+title = "A new project's Terrain Studio shows Create terrain, and Fill the low ground floods a plain"
+details = "In a new project, Create terrain is now on screen: it comes before the size rows, and the scene's settings fold to one line while Terrain Studio is open. On a flat terrain with a hill raised on it, Fill the low ground now puts the plain under shallow water around the hill. Before, it set the water at the plain's own height, which covered nothing in the editor and showed blocky water in Play. On a plain with small bumps it no longer leaves a thin film of water with the bumps showing through, which looked like a wide white rim. Fill the low ground now shows the water first, with Fill it and Cancel. Clicking another step puts the held tool down, so that step's own buttons show."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"
