@@ -550,3 +550,68 @@ fn a_joined_players_combo_chains_on_their_screen_as_on_the_server() {
     );
     leave(devices, folder, saves);
 }
+
+/// The sound files the server's scripts and systems played since the
+/// last call, by name without folder or number (`fall`, `heavy`...).
+fn thuds(server: &mut App) -> Vec<String> {
+    server
+        .sim
+        .scripts
+        .take_sound_actions()
+        .into_iter()
+        .filter_map(|action| match action {
+            axcenity_core::sound::SoundAction::PlayAt { sound_id, .. } => Some(sound_id),
+            _ => None,
+        })
+        .map(|id| {
+            let name = id.rsplit('/').next().unwrap_or(&id).to_owned();
+            name.split(['_', '.']).next().unwrap_or_default().to_owned()
+        })
+        .collect()
+}
+
+/// The heavy Charge from a joined player knocks the other down on their
+/// own device: its lunge stops where its forearm reaches into them, so
+/// it lands as the server judges it, from where the lunge took the
+/// attacker. As the one knocked down meets the ground, everyone hears
+/// it: their device says when, and the server plays the thud.
+#[test]
+fn a_joined_players_charge_knocks_the_other_down_and_the_fall_thuds() {
+    let (mut devices, folder, saves) = fight_night("fights-charge", Duration::from_millis(50));
+    stand_behind(&mut devices, "Player", "Player2", 4.0);
+    let full = health(&devices[0].sim.world, "Player2");
+    let _ = thuds(&mut devices[0]);
+    {
+        let device = &mut devices[1];
+        let world = &mut device.sim.world;
+        let character = character_of(world, player(world, "Player")).unwrap();
+        let script = world.create(ClassName::LocalScript).unwrap();
+        world.set_parent(script, Some(character)).unwrap();
+        device.sim.scripts.start_script(
+            world,
+            script,
+            "scripts/Charge.client.lua",
+            "script.Parent:FindFirstChildOfClass(\"Fighter\"):HeavyAttack()",
+        );
+    }
+    let mut down = false;
+    for _ in 0..300 {
+        paced(&mut devices, &|_| Vec::new());
+        let world = &devices[2].sim.world;
+        let mine = controller(world, "Player2");
+        down |= devices[2]
+            .sim
+            .characters
+            .movement(mine)
+            .is_some_and(|m| m.kind == MoveKind::Down);
+    }
+    assert_eq!(
+        full - health(&devices[0].sim.world, "Player2"),
+        12.0,
+        "the Charge landed"
+    );
+    assert!(down, "Player2's own device knocked them down");
+    let heard = thuds(&mut devices[0]);
+    assert!(heard.iter().any(|name| name == "fall"), "{heard:?}");
+    leave(devices, folder, saves);
+}
