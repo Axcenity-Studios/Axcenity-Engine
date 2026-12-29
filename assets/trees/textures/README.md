@@ -22,6 +22,8 @@ Colours are calibrated to measured albedo rather than the scans' exposure: real 
 
 The normal maps are steepened (about twice, except Bark003's) so the bark's relief reads up close.
 
+Every bark is evened out in all three maps (`BARK_EVEN` in `bake.py`, with `scripts/tile_evening.py`): tiled up a trunk, the scans' darker patches, and Bark003's few broad curved ridges, came back in every copy. The light and dark (and tilt, and occlusion) broader than 64 texels keep about a third of their strength (Bark003's broader than 24 a quarter), and the finer detail's contrast is drawn toward its average, the oak's least so its deep fissures stay. `bake.py <folder> bark` remakes only the bark maps.
+
 ## Leaf sprays (2048 × 2048, eight cells: four across, two down)
 
 A card is a twig with its leaves at their real size, not one leaf: a crown made of them has the fine, many-leaved texture a real one has. Each cell holds one spray, its stem's foot at the bottom middle (`textures::spray_cells`). Each leaf is turned and tilted in 3D as it's drawn, so its normals lean as a real spray's do, and leaves darken the ones under them (the ORM's red).

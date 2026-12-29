@@ -169,6 +169,22 @@ BARKS = [
     ("Bark016", "bark_mossy", (78, 80, 58), (0.75, 0.98), 0.85, 2.0),
     ("Bark003", "bark_smooth", (120, 112, 98), (0.6, 0.85), 0.6, 1.0),
 ]
+# Each bark's once-a-copy features evened out in all three maps
+# (`scripts/tile_evening.py`): (width in texels, share of broad light and
+# dark kept, how far the detail's contrast is drawn to its average).
+# Tiled up a trunk, the scans' darker patches and, on the smooth bark, its
+# few broad curved ridges came back in every copy (2026-12-26). The oak's
+# deep fissures keep more of their contrast, and every bark's darkest
+# twentieth (its deepest cracks) keeps its own colour (BARK_CRACKS):
+# evened, they turned a hazy grey.
+BARK_CRACKS = 0.05
+BARK_EVEN = {
+    "bark_oak": (64.0, 0.35, 0.3),
+    "bark_pine": (64.0, 0.35, 0.5),
+    "bark_birch": (64.0, 0.35, 0.5),
+    "bark_mossy": (64.0, 0.35, 0.5),
+    "bark_smooth": (24.0, 0.25, 0.8),
+}
 
 
 def birch_marks(color, normal, ao):
@@ -216,6 +232,9 @@ def birch_marks(color, normal, ao):
 
 
 def bake_bark(root: Path, only=None):
+    sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "scripts"))
+    import tile_evening
+
     for name, stem, target, rough, saturation, strength in BARKS:
         if only and stem not in only:
             continue
@@ -249,14 +268,21 @@ def bake_bark(root: Path, only=None):
         color = color * (0.6 + 0.4 * ao[..., None])
         mean_after = color.reshape(-1, 3).mean(0)
         color = color * (srgb8(target) / np.maximum(mean_after, 1e-4))
-        if stem == "bark_birch":
-            color, normal, ao = birch_marks(color, normal, ao)
         lo, hi = rough
         r = lo + (hi - lo) * (roughness - roughness.min()) / max(np.ptp(roughness), 1e-4)
         # Deep cracks are rougher still (and darker, above).
         r = np.clip(r + (1 - ao) * 0.1, 0, 1)
+        sigma, keep, power = BARK_EVEN[stem]
+        color = tile_evening.even_color(to_srgb(color), sigma, keep, power, BARK_CRACKS)
+        normal = tile_evening.even_normal(normal, sigma, keep, power)
+        ao = tile_evening.even_channel(ao, sigma, keep, power)
+        if stem == "bark_birch":
+            # After the evening, which would draw the marks' contrast
+            # toward the bark's average.
+            linear, normal, ao = birch_marks(to_linear(color), normal, ao)
+            color = to_srgb(linear)
         orm = np.stack([ao, r, np.zeros_like(r)], -1)
-        save_rgb(OUT / f"{stem}_color.jpg", to_srgb(color), 90)
+        save_rgb(OUT / f"{stem}_color.jpg", color, 90)
         save_rgb(OUT / f"{stem}_normal.jpg", normal, 92)
         save_rgb(OUT / f"{stem}_orm.jpg", orm, 88)
 
