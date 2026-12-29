@@ -165,3 +165,24 @@ fn boards_count_down_in_minutes_then_say_arriving() {
     assert_eq!(when_words(20.0), "Arriving");
     assert_eq!(when_words(0.0), "Arriving");
 }
+
+#[test]
+fn shifting_the_clock_brings_a_train_to_the_first_stop_soon() {
+    let table = LineTimetable::new(&there_and_back(), &settings(4.0)).unwrap();
+    for k in 0..40 {
+        let now = 1_798_000_000.0 + k as f64 * 17.3;
+        let shift = table.shift_to_arrive(0, 0, now, 5.0).unwrap();
+        assert!(shift <= 0.0 && shift > -table.headway, "{shift}");
+        let clock = |real: f64| real + shift;
+        // A train is on its way 4 s after Play and standing there by 5.5 s.
+        assert!(table.next_at(0, 0, clock(now + 4.0)).unwrap() > 0.5);
+        assert_eq!(table.next_at(0, 0, clock(now + 5.5)), Some(0.0));
+        let standing = (0..table.trains).any(|t| {
+            table
+                .place(table.phase(t, clock(now + 5.5)))
+                .standing
+                .is_some()
+        });
+        assert!(standing);
+    }
+}

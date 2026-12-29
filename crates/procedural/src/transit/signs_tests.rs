@@ -441,3 +441,62 @@ fn a_made_voice_line_is_read_after_the_chime_and_every_announcement_has_a_file_n
     );
     let _ = std::fs::remove_dir_all(&folder);
 }
+
+#[test]
+fn stations_from_the_transit_panel_get_a_pylon_and_a_board_on_each_platform_that_names_a_train() {
+    let mut world = World::new();
+    // A railway with no platforms of its own, and two Stations on it, as
+    // the Transit panel's clicks make.
+    let track = railway(&mut world, 0.0, 2000.0, "", 0.5);
+    let none = EnumItem {
+        enum_name: "TerrainPathPlatforms".to_owned(),
+        item: "None".to_owned(),
+    };
+    set(&mut world, track, "Platforms", Value::EnumItem(none));
+    let elm = crate::rail::station::station_at(&mut world, track, 300.0, "Elm Park");
+    let harbor = crate::rail::station::station_at(&mut world, track, 1500.0, "Harbor Point");
+    let copper = line(&mut world, "Copper Line", "C", &[300.0, 1500.0]);
+    let stops = world.get(copper).unwrap().children().to_vec();
+    set(&mut world, stops[0], "Station", Value::Instance(Some(elm)));
+    set(
+        &mut world,
+        stops[1],
+        "Station",
+        Value::Instance(Some(harbor)),
+    );
+    let assets = Assets::new(std::env::temp_dir());
+    let mut generators = Generators::default();
+    generators.update(&mut world, &assets);
+    assert_eq!(made(&world, copper, "StationPylon").len(), 2);
+    assert_eq!(made(&world, copper, "ArrivalBoardScreen").len(), 4);
+    let (lines, rails, stations) = gather(&world);
+    let names: Vec<&str> = stations.iter().map(|s| s.name.as_str()).collect();
+    assert_eq!(names, ["Elm Park", "Harbor Point"]);
+    // Trains come in and go out again from one platform of each; the
+    // other platform's board says where they are, not "No service".
+    for station in &stations {
+        let (_, piece, _) = &rails[station.railway];
+        let alongs = super::alongs_of(&piece.line);
+        let rail = (
+            piece.line.as_slice(),
+            alongs.as_slice(),
+            piece.middles.as_slice(),
+        );
+        let boards = super::platform_rows(station, &lines, rail);
+        assert_eq!(boards.len(), 2);
+        for (side, rows) in &boards {
+            assert!(
+                rows.iter().any(|r| r.timing.is_some()),
+                "{} {side}: {:?}",
+                station.name,
+                rows.iter().map(|r| &r.row.destination).collect::<Vec<_>>()
+            );
+        }
+        let other = boards
+            .iter()
+            .flat_map(|(_, rows)| rows)
+            .filter(|r| r.row.destination.ends_with(", other platform"))
+            .count();
+        assert_eq!(other, 1, "{}", station.name);
+    }
+}

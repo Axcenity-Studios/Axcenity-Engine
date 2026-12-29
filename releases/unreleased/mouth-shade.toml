@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "renderer"
+title = "Teeth fall into the mouth's shadow"
+details = "A character's side teeth by the corners of the mouth were lit as brightly as the front ones, so a wide smile showed a full ring of lower teeth, like dentures. The inside of the mouth now darkens the deeper it lies behind the front teeth: the front teeth stay as bright as before, the side teeth, gums and tongue further back fall into shadow, and a lamp or the sun shining straight into an open mouth still lights the teeth it reaches. Model makers can mark any material this way in its glTF extras (axcenity_mouth_shade)."
+features = ["renderer.pbr", "gameplay.humanoid"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"
