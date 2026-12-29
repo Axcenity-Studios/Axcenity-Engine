@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "animation"
+title = "Trousers no longer show through the top worn over them"
+details = "Each piece of clothing's cloth moved on its own, so as a character walked the trousers came through the hem of the top over them, and suit trousers through the jacket. A piece of clothing's cloth now stays outside the clothing worn under it."
+features = []
+fixes = []
+introduces_issues = []
+prs = [1877]
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"
