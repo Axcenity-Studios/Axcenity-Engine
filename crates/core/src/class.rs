@@ -4557,8 +4557,15 @@ impl ClassName {
                 // it's shut (ajar).
                 ("Open", Value::Number(0.0)),
                 // How a door opens: swinging on hinges, sliding along its
-                // wall or rolling up into its head.
+                // wall, rolling up into its head, or Sectional (a garage
+                // door's hinged sections riding up tracks and back under
+                // the ceiling).
                 ("Operation", enum_item("PlanDoorOperation", "Hinged")),
+                // A Sectional door's panels: ShortPanel or LongPanel
+                // (raised), or Flush; and whether its top section is a
+                // row of windows.
+                ("GarageStyle", enum_item("PlanGarageStyle", "ShortPanel")),
+                ("GarageWindows", Value::Bool(false)),
                 // Whether a door (or a window that opens) is open: in Play
                 // it swings, slides or rolls there, on every device.
                 ("IsOpen", Value::Bool(false)),

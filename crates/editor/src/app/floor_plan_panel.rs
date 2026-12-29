@@ -565,6 +565,9 @@ impl EditorApp {
                             // How the doors' leaves are made: glass, panels,
                             // planks.
                             self.door_style_row(ui, chosen);
+                            // Garage doors: how they open, their panels
+                            // and window row.
+                            self.garage_door_rows(ui, chosen);
                             // How their glass is divided: grids, diamonds,
                             // leaded and stained glass.
                             self.opening_grille_rows(ui, chosen);

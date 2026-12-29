@@ -79,6 +79,7 @@ fn hole(shape: OpeningTop, rise: f32) -> Hole {
         rise,
         free: None,
         surround: Default::default(),
+        drive_through: false,
     }
 }
 

@@ -297,6 +297,7 @@ pub(crate) fn draw_top(painter: &Painter, rect: Rect, top: OpeningTop) {
             .then(|| FreeShape::of(CARD_SHAPE))
             .flatten(),
         surround: Default::default(),
+        drive_through: false,
     };
     let area = rect.shrink(8.0);
     let unit = (area.width() / 4.0).min(area.height() / 5.0);

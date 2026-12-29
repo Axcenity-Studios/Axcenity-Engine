@@ -295,6 +295,8 @@ pub const LAYOUTS: &[Layout] = &[
                     ("DoorStyle", tr_key("Door style")),
                     ("Hinge", tr_key("Hinge side")),
                     ("Operation", tr_key("Opens by")),
+                    ("GarageStyle", tr_key("Garage door panels")),
+                    ("GarageWindows", tr_key("Garage door window row")),
                     ("Flip", tr_key("Flip sides")),
                     ("LeafColor", tr_key("Door color")),
                 ],

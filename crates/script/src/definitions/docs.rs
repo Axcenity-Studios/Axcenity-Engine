@@ -6138,7 +6138,17 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::PlanOpening,
         "Operation",
-        "How a door opens (`PlanDoorOperation`): Hinged (the default) swings its leaves into the room; Sliding slides them along the wall's inside face, a pair's right leaf over its left like a patio door; RollUp rolls one curtain up into a box over the head, like a garage door.",
+        "How a door opens (`PlanDoorOperation`): Hinged (the default) swings its leaves into the room; Sliding slides them along the wall's inside face, a pair's right leaf over its left like a patio door; RollUp rolls one curtain up into a box over the head; Sectional (the Garage Door preset's) lifts hinged steel sections up tracks beside the doorway, round a curve over its head and back level under the ceiling, as most garage doors do (GarageStyle, GarageWindows).",
+    ),
+    (
+        ClassName::PlanOpening,
+        "GarageStyle",
+        "A Sectional door's panels (`PlanGarageStyle`): ShortPanel (a row of short raised panels across each section, the default), LongPanel (long raised panels, about twice as wide) or Flush (flat sections with a fine groove along each).",
+    ),
+    (
+        ClassName::PlanOpening,
+        "GarageWindows",
+        "Whether a Sectional door's top section is a row of windows, one to each of its panels (a short panel's place on a Flush door). Off by default.",
     ),
     (
         ClassName::PlanOpening,
