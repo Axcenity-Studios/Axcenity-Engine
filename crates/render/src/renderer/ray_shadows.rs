@@ -16,6 +16,7 @@ use crate::draw_list::DrawList;
 use crate::graphics::{EffectiveGraphics, RayShadowResolution, RayTracedShadows};
 
 use super::MAX_SUN_SIZE;
+use super::gpu_timer::{GpuTimer, RayShadowStep};
 use super::ray_tracing::RayScene;
 use super::types::OcclusionTargets;
 
@@ -363,7 +364,15 @@ impl RayShadows {
         (scene, prepass): (&RayScene, &OcclusionTargets),
         (lights, tiles): (&wgpu::Buffer, &wgpu::Buffer),
         uniform: &RayShadowUniform,
+        timer: Option<&GpuTimer>,
     ) {
+        // Each step stamped before it, with the fog's air in a pass of its
+        // own, while the steps are timed apart (`RayShadowStep`).
+        let step = |encoder: &mut wgpu::CommandEncoder, step: RayShadowStep| {
+            if let Some(timer) = timer {
+                timer.mark_ray_shadow_step(encoder, step as usize);
+            }
+        };
         let tlas = scene.tlas();
         let cut_outs = &scene.cut_outs;
         let lamp_mask = if self.lamps {
@@ -498,6 +507,7 @@ impl RayShadows {
                 None => group(&self.nothing, self.sun_mask()),
                 Some([rays, _]) => group(&self.nothing, rays.as_entire_binding()),
             };
+            step(encoder, RayShadowStep::Rays);
             let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
                 label: Some("ray traced shadows"),
                 timestamp_writes: None,
@@ -506,6 +516,15 @@ impl RayShadows {
             pass.set_bind_group(0, &traced, &[]);
             pass.dispatch_workgroups(traced_groups.0, traced_groups.1, 1);
             if self.air_offset.is_some() {
+                if timer.is_some() {
+                    drop(pass);
+                    step(encoder, RayShadowStep::Air);
+                    pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
+                        label: Some("ray traced shadows (air)"),
+                        timestamp_writes: None,
+                    });
+                    pass.set_bind_group(0, &traced, &[]);
+                }
                 pass.set_pipeline(&self.air);
                 let [x, y, z] = AIR_GRID;
                 pass.dispatch_workgroups(x.div_ceil(4), y.div_ceil(4), z.div_ceil(4));
@@ -552,6 +571,7 @@ impl RayShadows {
                     },
                 ],
             });
+            step(encoder, RayShadowStep::Filling);
             let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
                 label: Some("ray traced shadows (filling)"),
                 timestamp_writes: None,
@@ -577,6 +597,7 @@ impl RayShadows {
                 ),
                 (&self.blur_down, smoothing(second, self.sun_mask())),
             ];
+            step(encoder, RayShadowStep::Smoothing);
             for (pipeline, bind_group) in &steps {
                 let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
                     label: Some("ray traced shadows (smoothing)"),
@@ -586,6 +607,9 @@ impl RayShadows {
                 pass.set_bind_group(0, bind_group, &[]);
                 pass.dispatch_workgroups(groups.0, groups.1, 1);
             }
+        }
+        if let Some(timer) = timer {
+            timer.mark_ray_shadow_step(encoder, RayShadowStep::COUNT);
         }
     }
 }
