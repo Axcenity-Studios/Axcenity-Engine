@@ -445,6 +445,8 @@ impl EditorApp {
     }
 
     fn save_world_file(&mut self) -> bool {
+        // Every road as its settings say, not as it was before.
+        self.finish_roads();
         // Borrows only the `project` field, so the other fields can be used too.
         let Some(project) = &mut self.project else {
             return false;

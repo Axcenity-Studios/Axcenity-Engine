@@ -102,3 +102,19 @@ SplineScatter.CanCollide: boolean
 
 If true (the default), the models it places collide.
 
+#### RemovedSpots
+
+```luau
+SplineScatter.RemovedSpots: string
+```
+
+The spots taken away by hand, by number, separated by spaces, such as "3 7 12": in the editor, select one of its models in the Scene View and press Delete. They stay empty when the layout is made again. Empty by default.
+
+#### MovedSpots
+
+```luau
+SplineScatter.MovedSpots: string
+```
+
+The spots moved by hand, each as its number and how far it was moved across the ground in units (X and Z), such as "5:1.5,-2", separated by spaces: in the editor, drag one of its models in the Scene View. They stay there when the layout is made again. Empty by default.
+
