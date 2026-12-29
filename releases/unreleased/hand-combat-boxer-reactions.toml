@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "gameplay"
+title = "A boxer struck keeps its guard"
+details = "A fighter in the boxing stance who takes a punch now reacts like a boxer: the guard stays up while the head and shoulders give way in the direction of the blow, straight back for a punch from the front and turned aside for one from the side, instead of the arms dropping to the waist. Punches now count on the frame the fist arrives at near full reach, so the one struck starts to react right then. A shoulder charge that knocks someone down now starts the fall at the moment of the hit: the feet are left behind, the hips fold and the hands reach back for the floor."
+features = ["gameplay.framework"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

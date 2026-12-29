@@ -2301,6 +2301,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::Lighting,
+        "GroundFromWorld",
+        "If true, the light bounced up off the ground comes from the ground round the camera, what's really drawn there (grass, a road, sand), instead of GroundColor, so a wall in the shade over a lawn is lit as brightly and warmly as the lawn makes it. It changes over a couple of seconds as the camera moves from one ground to another. It needs SkyOcclusion's grid round the camera; without it, or until enough of the ground is known, GroundColor is used. Off for worlds made before it; new projects turn it on.",
+    ),
+    (
+        ClassName::Lighting,
         "SkyOcclusion",
         "If true (the default), the sky's light is dimmed under roofs and floors, so rooms are darker than the open street instead of lit as if they had no ceiling. Lit rooms still get their light from lamps, light probe volumes and ray traced GI. Turn it off for the older look.",
     ),
@@ -9096,7 +9101,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::Fighter,
         "Moveset",
-        "The attacks it plays. Unarmed: a jab, a cross and a hook that chain into each other (holding Primary through the jab finishes with the hook), and a shoulder charge from rest that knocks down. Sword (with a Tool in the right hand): three slashes and a heavy combo. Each plays the Animator state of the same name, such as PunchJab, from the character's state machine.",
+        "The attacks it plays. Unarmed: a jab, a cross and a hook that chain into each other (holding Primary through the jab finishes with the hook), and a shoulder charge from rest that knocks down. Sword (with a Tool in the right hand): three slashes and a heavy combo. Each plays its Animator state from the character's state machine, such as BoxingJab. With bare hands and AutoTarget on, the character stands in a fighting stance (FightStance) between blows, and holds Guard while the guard is up.",
     ),
     (
         ClassName::Fighter,

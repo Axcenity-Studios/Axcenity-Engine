@@ -167,6 +167,69 @@ fn the_combat_samples_opponent_walks_up_and_fights_and_a_knockout_wins_the_round
     let _ = fs::remove_dir_all(&saves);
 }
 
+/// What `character` wears now: the `Data` of each look (HumanoidDescription)
+/// inside it.
+fn worn(world: &World, character: InstanceId) -> String {
+    world
+        .descendants(character)
+        .into_iter()
+        .filter_map(|id| world.get(id))
+        .filter(|held| held.class() == ClassName::HumanoidDescription)
+        .filter_map(|look| look.property("Data").and_then(Value::as_str))
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// The two fighters wear the World's two looks (a blue T-shirt for the
+/// player, red for the opponent), and the controls on the HUD fade once
+/// the player has thrown a few blows.
+#[test]
+fn the_fighters_wear_their_corners_colours_and_the_controls_fade() {
+    let folder = built_game(COMBAT, "combat-looks");
+    let saves = temp("combat-looks", "saves");
+    let (mut app, _) = App::open_game(&folder, &saves, 1.0, Start::Alone);
+    let mut problems = Vec::new();
+    for _ in 0..30 {
+        problems.extend(app.game_frame(&[], MoveInput::default()));
+    }
+    let world = &app.sim.world;
+    let me = character_of(world, player(world, "Player")).expect("the player spawned");
+    let them = opponent(world).expect("an opponent stepped in");
+    let (mine, theirs) = (worn(world, me), worn(world, them));
+    for (look, tint) in [(&mine, "#4f86ff"), (&theirs, "#ff3b30")] {
+        assert!(
+            look.contains("makehuman/male-casualsuit06-tshirt") && look.contains(tint),
+            "{look}"
+        );
+    }
+    let controls = at_path(world, world.workspace(), "Hud.Controls");
+    let shown = |world: &World, name: &str| {
+        world
+            .get(controls)
+            .unwrap()
+            .property(name)
+            .and_then(Value::as_number)
+            .unwrap()
+    };
+    assert_eq!(shown(world, "TextTransparency"), 0.0);
+    assert_eq!(shown(world, "BackgroundTransparency"), 0.0);
+    // Four jabs, then the fade (1.5 s).
+    for frame in 0..(4 * 40 + 120) {
+        let events = match frame % 40 {
+            0 if frame < 4 * 40 => vec![click(true)],
+            1 if frame < 4 * 40 => vec![click(false)],
+            _ => Vec::new(),
+        };
+        problems.extend(app.game_frame(&events, MoveInput::default()));
+    }
+    let world = &app.sim.world;
+    assert_eq!(shown(world, "TextTransparency"), 1.0);
+    assert_eq!(shown(world, "BackgroundTransparency"), 1.0);
+    assert!(problems.is_empty(), "{problems:#?}");
+    let _ = fs::remove_dir_all(&folder);
+    let _ = fs::remove_dir_all(&saves);
+}
+
 /// Draws the sample as a player sees it, for checking its HUD and the
 /// fight by eye: the round's start, a blow landing on the player, the
 /// player's guard taking one, and the knockout with the score, each from
@@ -360,3 +423,5 @@ fn write_combat_sample_shots() {
     let _ = fs::remove_dir_all(&folder);
     let _ = fs::remove_dir_all(&saves);
 }
+
+mod strips;

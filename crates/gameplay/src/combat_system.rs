@@ -24,7 +24,7 @@
 //!   through the Health (times `DamageScale`), freezes both for the
 //!   weight's hit stop, stuns the other's Fighter, and plays a reaction (a
 //!   ragdoll flinch or `HitReact` for a light blow, `HitReact`/`HitHead`
-//!   and a stagger for heavier ones, `Knockback` then `GetUp` for a
+//!   and a stagger for heavier ones, `KnockedDown` then `GetUp` for a
 //!   knockdown); a block takes it (a heavy blow breaks the guard); a parry
 //!   makes the attacker recoil.
 //!
@@ -47,7 +47,7 @@ use axcenity_anim::{Animators, Side as BodySide, load_clip, ragdoll, read_state_
 use axcenity_assets::{Assets, Model, Slot};
 use axcenity_character::Controllers;
 use axcenity_core::input::InputMap;
-use axcenity_core::locomotion::{Interrupt, MoveKind, MoveRequest, Warp};
+use axcenity_core::locomotion::{Face, Interrupt, MoveKind, MoveRequest, Warp};
 use axcenity_core::{ClassName, InstanceId, RagdollHit, Value, Vector3, World};
 use axcenity_script::system;
 use axcenity_script::{
@@ -119,13 +119,29 @@ const MAX_STEP: f32 = 0.1;
 
 /// The state the guard holds, and how far into its clip it's up.
 const GUARD_STATE: &str = "SwordBlock";
+/// The unarmed guard and stance (`fight_stance.py`), where the character's
+/// state machine has them.
+const BOXER_GUARD_STATE: &str = "Guard";
+const STANCE_STATE: &str = "FightStance";
+/// Seconds the stance fades over as it gives way to a guard or a blow.
+const STANCE_FADE: f32 = 0.15;
 const GUARD_HOLD: f32 = 0.35;
 
 /// The reactions' states.
 const HIT_REACT: &str = "HitReact";
 const HIT_HEAD: &str = "HitHead";
-const KNOCKBACK: &str = "Knockback";
+const KNOCKBACK: &str = "KnockedDown";
 const GET_UP: &str = "GetUp";
+/// A boxer's reactions (`hit_reactions.py`): a fighter in the stance
+/// struck straight on, or on its left or right, keeps its guard up and
+/// gives way with the head and shoulders, where the library's `HitReact`
+/// swung its arms down to the waist (side-view strips, 2026-12-29).
+const BOXER_HIT_HEAD: &str = "BoxingHitHead";
+const BOXER_HIT_LEFT: &str = "BoxingHitLeft";
+const BOXER_HIT_RIGHT: &str = "BoxingHitRight";
+/// How far across a blow must travel, as a share of its speed, to count as
+/// landing on the side (a hook) rather than straight on.
+const SIDE_BLOW: f32 = 0.4;
 
 /// A sword's reach past the hand, metres, when the Tool in hand doesn't
 /// say (its longest side), and its radius.
@@ -133,15 +149,45 @@ const BLADE_LENGTH: f32 = 0.85;
 const BLADE_RADIUS: f32 = 0.04;
 /// Metres a lunging blow's far end gets into the one it's at, at least.
 const STRIKE_DEPTH: f32 = 0.15;
+/// Metres short of the other's middle a lunging punch's fist stops: in
+/// the face of a fighter in the stance, whose head is forward, but not
+/// out past the back of it (at `STRIKE_DEPTH` a jab went past the ear,
+/// side-view strips 2026-12-29).
+const PUNCH_SHORT: f32 = 0.08;
+
+/// How fast a knockdown lifts the body as it drives it back (units a
+/// second, up): enough to take the feet off the floor by a few
+/// centimetres, so the body is driven back and falls rather than flies.
+const KNOCKDOWN_LIFT: f32 = 2.0;
 
 /// Units a second a blow of each weight knocks the one it lands on back
-/// by (a knockdown also lifts them).
+/// by (a knockdown also lifts them, [`KNOCKDOWN_LIFT`]).
 fn knockback(weight: Weight) -> f32 {
     match weight {
         Weight::Light => 0.0,
         Weight::Medium => 5.0,
         Weight::Heavy => 9.0,
-        Weight::Knockdown => 15.0,
+        // The fall takes the body back too (`KnockedDown` lies about 0.8 m
+        // behind where it stood): 15 slid it a metre more.
+        Weight::Knockdown => 11.0,
+    }
+}
+
+/// The boxer's reaction to `blow`: struck on its left or right when the
+/// blow travels across it ([`SIDE_BLOW`]), else straight on.
+fn boxer_reaction(blow: &Landed) -> &'static str {
+    let facing = blow.target.facing;
+    // The target's right, along the ground (it faces `facing`).
+    let right = facing.cross(Vec3::Y).normalize_or_zero();
+    let travel = Vec3::new(blow.travel.x, 0.0, blow.travel.z);
+    let across = travel.dot(right);
+    if across.abs() < SIDE_BLOW * travel.length().max(1e-6) {
+        BOXER_HIT_HEAD
+    } else if across > 0.0 {
+        // Going toward its right, it came in on its left.
+        BOXER_HIT_LEFT
+    } else {
+        BOXER_HIT_RIGHT
     }
 }
 
@@ -254,10 +300,15 @@ struct Run {
     attack_track: Option<InstanceId>,
     recover: Option<(String, f32, bool)>,
     guard_track: Option<InstanceId>,
+    /// Its fighting stance, while it squares up to someone unarmed.
+    stance_track: Option<InstanceId>,
     /// The opponent it turned to.
     target: Option<InstanceId>,
     /// True while it has a move request in place.
     requested: bool,
+    /// Who its request keeps it squared up to, and whether while it walks
+    /// (as last asked, so it's asked again only when that changes).
+    squared: Option<Face>,
     /// How much of the hips and legs its fight clips move, 0 to 1 (eased:
     /// 0 while it walks, so the legs keep walking), and the seconds left of
     /// the attack's lunge, whose footwork is the clip's own.
@@ -321,10 +372,12 @@ impl Run {
             attack_track: None,
             recover: None,
             guard_track: None,
+            stance_track: None,
             target: None,
             legs: 1.0,
             lunging: 0.0,
             requested: false,
+            squared: None,
             shown: ("Ready".to_owned(), String::new(), None),
             lunge: None,
         }
@@ -345,6 +398,8 @@ struct Play {
     time: f32,
     speed: f32,
     hold_at: Option<f32>,
+    /// It goes round until stopped (the stance and the guard).
+    looping: bool,
 }
 
 /// A character reacting to a blow.
@@ -1072,7 +1127,18 @@ impl State {
                 elsewhere,
             );
         }
-        self.sync_run(world, assets, controllers, fighter, &me, &prepared);
+        let square = flag(world, fighter, "AutoTarget")
+            .then(|| {
+                let range = number(world, fighter, "TargetRange", 12.0) as f32;
+                let candidates: Vec<(InstanceId, Vec3)> = targets
+                    .iter()
+                    .filter(|t| t.holder != me.holder && t.alive(world))
+                    .map(|t| (t.holder, t.position))
+                    .collect();
+                combat::pick_target(me.position, me.facing, &candidates, range, 180.0)
+            })
+            .flatten();
+        self.sync_run(world, assets, controllers, fighter, &me, &prepared, square);
         let walk = me
             .controller
             .and_then(|c| controllers.intent(c))
@@ -1324,8 +1390,15 @@ impl State {
             // lands from where the lunge stops, not from running on past
             // it, which a server can't see of a joined player in time.
             let reach = (ready.path.reach * 0.75 + 0.1) * upm;
-            let reach = forward_reach(world, assets, me, ready, &attack)
-                .map_or(reach, |ahead| reach.min(ahead - STRIKE_DEPTH * upm));
+            let punch = matches!(attack.striker, Striker::LeftFist | Striker::RightFist)
+                && attack.contact == 0.0;
+            let reach = forward_reach(world, assets, me, ready, &attack).map_or(reach, |ahead| {
+                if punch {
+                    ahead + PUNCH_SHORT * upm
+                } else {
+                    reach.min(ahead - STRIKE_DEPTH * upm)
+                }
+            });
             let to = combat::lunge_to(me.position, t.position, reach, attack.lunge * upm)
                 .unwrap_or(me.position);
             Warp {
@@ -1341,6 +1414,7 @@ impl State {
                 speed_scale: attack_speed_scale(attack.weight),
                 turn_limit: Some(ATTACK_TURN_LIMIT),
                 warp,
+                face: None,
             })
             .give(controllers, controller, &mut self.orders);
             if let Some(target) = target {
@@ -1372,7 +1446,8 @@ impl State {
     }
 
     /// Keeps a fighter's clips, move request and properties in step with
-    /// its phase.
+    /// its phase. `square` is the opponent it squares up to.
+    #[allow(clippy::too_many_arguments)]
     fn sync_run(
         &mut self,
         world: &mut World,
@@ -1381,6 +1456,7 @@ impl State {
         fighter: InstanceId,
         me: &Character,
         prepared: &HashMap<String, Prepared>,
+        square: Option<InstanceId>,
     ) {
         let run = self.runs.get_mut(&fighter).expect("made above");
         let frozen = run.fighter.frozen > 0.0;
@@ -1434,51 +1510,130 @@ impl State {
                 self.stop(world, track, FADE_OUT);
             }
         }
-        // The guard.
+        // The guard: unarmed, a boxer's (`Guard`, round and round); with a
+        // sword, or a character without one, the sword block held part way.
+        let machine = me.animator.and_then(|a| {
+            world
+                .get(a)?
+                .property("StateMachine")?
+                .as_str()
+                .map(str::to_owned)
+        });
+        let unarmed = moveset_property(world, fighter) == "Unarmed";
         if blocking && guard_track.is_none() {
-            let machine = me.animator.and_then(|a| {
-                world
-                    .get(a)?
-                    .property("StateMachine")?
-                    .as_str()
-                    .map(str::to_owned)
-            });
-            if let (Some(animator), Some(clip)) = (
-                me.animator,
-                machine.and_then(|m| self.clip_of(assets, &m, GUARD_STATE)),
-            ) {
-                let length = self.length_of(assets, &clip).unwrap_or(1.2);
-                let track = self.play(
-                    world,
-                    animator,
-                    &clip,
-                    length,
-                    1.0,
-                    Some(length * GUARD_HOLD),
-                );
+            let boxer = unarmed
+                .then(|| {
+                    machine
+                        .as_deref()
+                        .and_then(|m| self.clip_of(assets, m, BOXER_GUARD_STATE))
+                })
+                .flatten();
+            let track = match (me.animator, boxer) {
+                (Some(animator), Some(clip)) => {
+                    let length = self.length_of(assets, &clip).unwrap_or(1.1);
+                    self.play_loop(world, animator, &clip, length)
+                }
+                (Some(animator), None) => machine
+                    .as_deref()
+                    .and_then(|m| self.clip_of(assets, m, GUARD_STATE))
+                    .and_then(|clip| {
+                        let length = self.length_of(assets, &clip).unwrap_or(1.2);
+                        self.play(
+                            world,
+                            animator,
+                            &clip,
+                            length,
+                            1.0,
+                            Some(length * GUARD_HOLD),
+                        )
+                    }),
+                _ => None,
+            };
+            if track.is_some() {
                 self.runs.get_mut(&fighter).expect("made above").guard_track = track;
             }
         } else if !guarded && let Some(track) = guard_track {
             self.runs.get_mut(&fighter).expect("made above").guard_track = None;
             self.stop(world, track, FADE_OUT);
         }
+        // The stance: squared up to someone unarmed, between blows (an
+        // attack plays over it), and through a blow that doesn't put it
+        // down, so the hands stay up as the head snaps back; not with the
+        // guard up, which has its own.
+        let stance = self.runs[&fighter].stance_track;
+        let wants_stance = unarmed
+            && square.is_some()
+            && match &phase {
+                Phase::Ready | Phase::Attacking { .. } => true,
+                Phase::Stunned { weight, .. } => *weight < Weight::Knockdown,
+                Phase::Blocking { .. } => false,
+            };
+        if wants_stance && stance.is_none() {
+            if let (Some(animator), Some(clip)) = (
+                me.animator,
+                machine
+                    .as_deref()
+                    .and_then(|m| self.clip_of(assets, m, STANCE_STATE)),
+            ) {
+                let length = self.length_of(assets, &clip).unwrap_or(1.1);
+                let track = self.play_loop(world, animator, &clip, length);
+                self.runs
+                    .get_mut(&fighter)
+                    .expect("made above")
+                    .stance_track = track;
+            }
+        } else if !wants_stance && let Some(track) = stance {
+            self.runs
+                .get_mut(&fighter)
+                .expect("made above")
+                .stance_track = None;
+            self.stop(world, track, STANCE_FADE);
+        }
         // The move request.
         let run = self.runs.get_mut(&fighter).expect("made above");
         if let Some(controller) = me.controller {
+            // Standing or guarding, it squares up to its nearest opponent
+            // (`AutoTarget`): it turns to face them, and with its guard up
+            // keeps facing them as it steps (so the guard covers them).
+            let face = |while_moving| {
+                square.map(|target| Face {
+                    target,
+                    while_moving,
+                })
+            };
             match phase {
                 Phase::Blocking { .. } => {
-                    Order::Request(MoveRequest {
-                        speed_scale: BLOCK_SPEED_SCALE,
-                        turn_limit: None,
-                        warp: None,
-                    })
-                    .give(controllers, controller, &mut self.orders);
+                    let face = face(true);
+                    if !run.requested || run.squared != face {
+                        Order::Request(MoveRequest {
+                            speed_scale: BLOCK_SPEED_SCALE,
+                            turn_limit: None,
+                            warp: None,
+                            face,
+                        })
+                        .give(controllers, controller, &mut self.orders);
+                    }
                     run.requested = true;
+                    run.squared = face;
+                }
+                Phase::Ready if square.is_some() => {
+                    let face = face(false);
+                    if !run.requested || run.squared != face {
+                        Order::Request(MoveRequest {
+                            face,
+                            ..MoveRequest::default()
+                        })
+                        .give(controllers, controller, &mut self.orders);
+                    }
+                    run.requested = true;
+                    run.squared = face;
                 }
                 Phase::Ready | Phase::Stunned { .. } if run.requested => {
                     Order::Clear.give(controllers, controller, &mut self.orders);
                     run.requested = false;
+                    run.squared = None;
                 }
+                Phase::Attacking { .. } => run.squared = None,
                 _ => {}
             }
         }
@@ -1498,7 +1653,10 @@ impl State {
         let step = LEGS_RATE * seconds;
         let target = if walking { 0.0 } else { 1.0 };
         run.legs += (target - run.legs).clamp(-step, step);
-        for track in [run.attack_track, run.guard_track].into_iter().flatten() {
+        for track in [run.attack_track, run.guard_track, run.stance_track]
+            .into_iter()
+            .flatten()
+        {
             if let Some(state) = world.animation_track_mut(track) {
                 state.lower_body = f64::from(run.legs);
             }
@@ -1545,7 +1703,10 @@ impl State {
         let Some(run) = self.runs.remove(&fighter) else {
             return;
         };
-        for track in [run.attack_track, run.guard_track].into_iter().flatten() {
+        for track in [run.attack_track, run.guard_track, run.stance_track]
+            .into_iter()
+            .flatten()
+        {
             self.stop(world, track, FADE_OUT);
         }
         if let Some(controller) = me.controller
@@ -1599,11 +1760,14 @@ impl State {
                 if let Some(run) = self.runs.get_mut(&blow.fighter) {
                     run.fighter.freeze(weight.hit_stop());
                 }
+                // In its stance (squared up, bare hands) as the blow lands.
+                let mut boxer = false;
                 if let Some(run) = defender_fighter.and_then(|f| self.runs.get_mut(&f)) {
+                    boxer = run.stance_track.is_some();
                     run.fighter.freeze(weight.hit_stop());
                     run.fighter.stun(weight.stun(), weight);
                 }
-                self.react(world, assets, controllers, &blow, weight);
+                self.react(world, assets, controllers, &blow, weight, boxer);
                 self.feel.hit(
                     world,
                     controllers,
@@ -1638,7 +1802,7 @@ impl State {
                     }
                 }
                 if broke {
-                    self.react(world, assets, controllers, &blow, Weight::Medium);
+                    self.react(world, assets, controllers, &blow, Weight::Medium, false);
                 }
                 self.feel.blocked(
                     world,
@@ -1668,7 +1832,7 @@ impl State {
                     travel: -blow.travel,
                     bone: String::new(),
                 };
-                self.react(world, assets, controllers, &recoil, Weight::Light);
+                self.react(world, assets, controllers, &recoil, Weight::Light, false);
                 self.feel.parried(
                     world,
                     controllers,
@@ -1686,7 +1850,8 @@ impl State {
         events
     }
 
-    /// The one a blow landed on reacts by its weight.
+    /// The one a blow landed on reacts by its weight; a `boxer` (in its
+    /// stance) with the boxer's reactions by where it was struck.
     fn react(
         &mut self,
         world: &mut World,
@@ -1694,13 +1859,26 @@ impl State {
         controllers: &mut Controllers,
         blow: &Landed,
         weight: Weight,
+        boxer: bool,
     ) {
         let target = &blow.target;
-        // A ragdoll that's off flinches from the blow where it landed.
+        let machine = target
+            .animator
+            .and_then(|a| world.get(a))
+            .and_then(|a| a.property("StateMachine"))
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_owned();
+        let boxing = (boxer && weight < Weight::Knockdown)
+            .then(|| boxer_reaction(blow))
+            .filter(|state| self.clip_of(assets, &machine, state).is_some());
+        // A ragdoll that's off flinches from the blow where it landed (a
+        // boxer's own reaction does instead: the flinch threw its arms).
         let mut flinched = false;
-        if let Some(ragdoll) = target
-            .body
-            .and_then(|body| ragdoll::ragdoll_of(world, body))
+        if boxing.is_none()
+            && let Some(ragdoll) = target
+                .body
+                .and_then(|body| ragdoll::ragdoll_of(world, body))
             && !flag(world, ragdoll, "Enabled")
         {
             let bone = if blow.bone.is_empty() {
@@ -1721,6 +1899,9 @@ impl State {
         }
         let head = blow.bone.contains("Head") || blow.bone.contains("Neck");
         let (state, weight_of_clip) = match weight {
+            // A light blow gives way less.
+            Weight::Light if boxing.is_some() => (boxing, 0.7),
+            _ if boxing.is_some() => (boxing, 1.0),
             Weight::Light if flinched => (None, 0.0),
             Weight::Light => (Some(HIT_REACT), 0.5),
             Weight::Medium => (Some(HIT_REACT), 1.0),
@@ -1732,8 +1913,11 @@ impl State {
             && let Some(controller) = target.controller
         {
             let mut push = blow.travel * knockback(weight);
+            // Driven back off its feet, not thrown: a lift of 2 units a
+            // second takes the feet about 2.5 cm off the floor (6 did 13 cm,
+            // and the body looked thrown).
             if weight == Weight::Knockdown {
-                push.y = 6.0;
+                push.y = KNOCKDOWN_LIFT;
             }
             Order::Interrupt(Interrupt {
                 kind: if weight == Weight::Knockdown {
@@ -1752,12 +1936,6 @@ impl State {
         let Some(animator) = target.animator else {
             return;
         };
-        let machine = world
-            .get(animator)
-            .and_then(|a| a.property("StateMachine"))
-            .and_then(Value::as_str)
-            .unwrap_or_default()
-            .to_owned();
         let Some(clip) = self.clip_of(assets, &machine, state) else {
             return;
         };
@@ -1843,6 +2021,10 @@ impl State {
                 continue;
             }
             play.time += seconds * play.speed;
+            if play.looping {
+                play.time %= play.length.max(1.0e-3);
+                continue;
+            }
             if let Some(hold) = play.hold_at {
                 if play.time >= hold && play.speed != 0.0 {
                     play.speed = 0.0;
@@ -1952,8 +2134,27 @@ impl State {
                 time: 0.0,
                 speed,
                 hold_at: hold_at.map(|h| h.min(length - 1.0 / 60.0).max(0.0)),
+                looping: false,
             },
         );
+        Some(track)
+    }
+
+    /// Plays `clip` round and round until it's stopped.
+    fn play_loop(
+        &mut self,
+        world: &mut World,
+        animator: InstanceId,
+        clip: &str,
+        length: f32,
+    ) -> Option<InstanceId> {
+        let track = self.play(world, animator, clip, length, 1.0, None)?;
+        if let Some(state) = world.animation_track_mut(track) {
+            state.looped = Some(true);
+        }
+        if let Some(play) = self.plays.get_mut(&track) {
+            play.looping = true;
+        }
         Some(track)
     }
 

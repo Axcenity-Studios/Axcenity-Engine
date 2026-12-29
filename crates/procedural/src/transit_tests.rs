@@ -363,17 +363,17 @@ fn a_line_says_in_words_what_keeps_it_from_running() {
 
 #[test]
 fn a_click_calls_at_a_station_puts_a_new_one_or_says_why_not() {
-    use crate::rail::station::TooClose;
+    use crate::rail::station::{STATION_LENGTH, TooClose};
     let mut world = World::new();
     let track = railway(&mut world, &[(0.0, 0.0), (3000.0, 0.0)], None);
     let elm = crate::rail::station::station_at(&mut world, track, 1000.0, "Elm Park");
     // On Elm Park's platforms: call there.
-    match station_click(&world, DVec3::new(1010.0, 0.0, 5.0)) {
+    match station_click(&world, DVec3::new(1010.0, 0.0, 5.0), STATION_LENGTH) {
         Some(StationClick::At(s)) => assert_eq!(s.id, elm),
         other => panic!("{other:?}"),
     }
     // Well clear of it: a new one, its platforms round the click.
-    match station_click(&world, DVec3::new(2000.0, 0.0, -5.0)) {
+    match station_click(&world, DVec3::new(2000.0, 0.0, -5.0), STATION_LENGTH) {
         Some(StationClick::New {
             railway,
             along,
@@ -390,6 +390,7 @@ fn a_click_calls_at_a_station_puts_a_new_one_or_says_why_not() {
     let near = station_click(
         &world,
         DVec3::new(1000.0 + 140.0 / 0.35 / 2.0 + 20.0, 0.0, 0.0),
+        STATION_LENGTH,
     );
     assert!(
         matches!(
@@ -400,5 +401,5 @@ fn a_click_calls_at_a_station_puts_a_new_one_or_says_why_not() {
         "{near:?}"
     );
     // Far from any railway: nothing.
-    assert_eq!(station_click(&world, DVec3::new(500.0, 0.0, 900.0)), None);
+    assert_eq!(station_click(&world, DVec3::new(500.0, 0.0, 900.0), STATION_LENGTH), None);
 }
