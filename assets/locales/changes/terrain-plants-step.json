@@ -1,0 +1,112 @@
+{
+  "de": {
+    "Click a tree, bush or rock in the Scene View: drag it to move it, change it in Properties, or press Delete.": "Einen Baum, Busch oder Felsen in der Szenenansicht anklicken: ziehen, um ihn zu verschieben, in den Eigenschaften ändern oder Entf drücken.",
+    "Click a tree, bush or rock to move it, change it or delete it": "Einen Baum, Busch oder Felsen anklicken, um ihn zu verschieben, zu ändern oder zu löschen",
+    "Drag a box over plants, then press Delete to take them away": "Einen Rahmen über Pflanzen ziehen und Entf drücken, um sie zu entfernen",
+    "Drag a box over the plants to take away, then press Delete.": "Einen Rahmen über die zu entfernenden Pflanzen ziehen, dann Entf drücken.",
+    "Plants already there": "Vorhandene Pflanzen",
+    "Remove an area": "Bereich leeren",
+    "Right-click grass in the Scene View to remove or thin it there.": "Gras in der Szenenansicht mit Rechtsklick dort entfernen oder ausdünnen.",
+    "Select plants": "Pflanzen auswählen"
+  },
+  "es": {
+    "Click a tree, bush or rock in the Scene View: drag it to move it, change it in Properties, or press Delete.": "Haz clic en un árbol, arbusto o roca en la vista de escena: arrástralo para moverlo, cámbialo en Propiedades o pulsa Supr.",
+    "Click a tree, bush or rock to move it, change it or delete it": "Haz clic en un árbol, arbusto o roca para moverlo, cambiarlo o eliminarlo",
+    "Drag a box over plants, then press Delete to take them away": "Arrastra un recuadro sobre las plantas y pulsa Supr para quitarlas",
+    "Drag a box over the plants to take away, then press Delete.": "Arrastra un recuadro sobre las plantas que quieres quitar y pulsa Supr.",
+    "Plants already there": "Plantas que ya hay",
+    "Remove an area": "Quitar una zona",
+    "Right-click grass in the Scene View to remove or thin it there.": "Haz clic derecho en la hierba de la vista de escena para quitarla o aclararla ahí.",
+    "Select plants": "Seleccionar plantas"
+  },
+  "fr": {
+    "Click a tree, bush or rock in the Scene View: drag it to move it, change it in Properties, or press Delete.": "Cliquez sur un arbre, un buisson ou un rocher dans la vue de scène : faites-le glisser pour le déplacer, modifiez-le dans Propriétés ou appuyez sur Suppr.",
+    "Click a tree, bush or rock to move it, change it or delete it": "Cliquez sur un arbre, un buisson ou un rocher pour le déplacer, le modifier ou le supprimer",
+    "Drag a box over plants, then press Delete to take them away": "Tracez un cadre sur des plantes, puis appuyez sur Suppr pour les enlever",
+    "Drag a box over the plants to take away, then press Delete.": "Tracez un cadre sur les plantes à enlever, puis appuyez sur Suppr.",
+    "Plants already there": "Plantes déjà là",
+    "Remove an area": "Vider une zone",
+    "Right-click grass in the Scene View to remove or thin it there.": "Clic droit sur l'herbe dans la vue de scène pour l'enlever ou l'éclaircir à cet endroit.",
+    "Select plants": "Sélectionner des plantes"
+  },
+  "it": {
+    "Click a tree, bush or rock in the Scene View: drag it to move it, change it in Properties, or press Delete.": "Fai clic su un albero, cespuglio o roccia nella vista scena: trascinalo per spostarlo, modificalo in Proprietà o premi Canc.",
+    "Click a tree, bush or rock to move it, change it or delete it": "Fai clic su un albero, cespuglio o roccia per spostarlo, modificarlo o eliminarlo",
+    "Drag a box over plants, then press Delete to take them away": "Trascina un riquadro sulle piante, poi premi Canc per toglierle",
+    "Drag a box over the plants to take away, then press Delete.": "Trascina un riquadro sulle piante da togliere, poi premi Canc.",
+    "Plants already there": "Piante già presenti",
+    "Remove an area": "Svuota un'area",
+    "Right-click grass in the Scene View to remove or thin it there.": "Fai clic destro sull'erba nella vista scena per toglierla o diradarla lì.",
+    "Select plants": "Seleziona piante"
+  },
+  "ja": {
+    "Click a tree, bush or rock in the Scene View: drag it to move it, change it in Properties, or press Delete.": "シーンビューで木・茂み・岩をクリック：ドラッグで移動、プロパティで変更、または Delete を押します。",
+    "Click a tree, bush or rock to move it, change it or delete it": "木・茂み・岩をクリックして移動・変更・削除",
+    "Drag a box over plants, then press Delete to take them away": "植物の上をドラッグで囲み、Delete で取り除く",
+    "Drag a box over the plants to take away, then press Delete.": "取り除く植物をドラッグで囲み、Delete を押します。",
+    "Plants already there": "今ある植物",
+    "Remove an area": "範囲を消す",
+    "Right-click grass in the Scene View to remove or thin it there.": "シーンビューで草を右クリックすると、そこの草を取り除くか間引きます。",
+    "Select plants": "植物を選択"
+  },
+  "ko": {
+    "Click a tree, bush or rock in the Scene View: drag it to move it, change it in Properties, or press Delete.": "씬 뷰에서 나무, 덤불, 바위를 클릭하세요: 드래그해 옮기고, 속성에서 바꾸거나 Delete를 누릅니다.",
+    "Click a tree, bush or rock to move it, change it or delete it": "나무, 덤불, 바위를 클릭해 옮기거나 바꾸거나 지웁니다",
+    "Drag a box over plants, then press Delete to take them away": "식물 위로 상자를 드래그한 뒤 Delete를 눌러 없앱니다",
+    "Drag a box over the plants to take away, then press Delete.": "없앨 식물 위로 상자를 드래그한 뒤 Delete를 누르세요.",
+    "Plants already there": "이미 있는 식물",
+    "Remove an area": "영역 비우기",
+    "Right-click grass in the Scene View to remove or thin it there.": "씬 뷰에서 풀을 오른쪽 클릭하면 그곳의 풀을 없애거나 솎아 냅니다.",
+    "Select plants": "식물 선택"
+  },
+  "pl": {
+    "Click a tree, bush or rock in the Scene View: drag it to move it, change it in Properties, or press Delete.": "Kliknij drzewo, krzew lub skałę w widoku sceny: przeciągnij, aby przesunąć, zmień we Właściwościach albo naciśnij Delete.",
+    "Click a tree, bush or rock to move it, change it or delete it": "Kliknij drzewo, krzew lub skałę, aby je przesunąć, zmienić lub usunąć",
+    "Drag a box over plants, then press Delete to take them away": "Przeciągnij ramkę nad roślinami i naciśnij Delete, aby je usunąć",
+    "Drag a box over the plants to take away, then press Delete.": "Przeciągnij ramkę nad roślinami do usunięcia, potem naciśnij Delete.",
+    "Plants already there": "Rośliny, które już są",
+    "Remove an area": "Wyczyść obszar",
+    "Right-click grass in the Scene View to remove or thin it there.": "Kliknij prawym przyciskiem trawę w widoku sceny, aby ją tam usunąć lub przerzedzić.",
+    "Select plants": "Zaznacz rośliny"
+  },
+  "pt-BR": {
+    "Click a tree, bush or rock in the Scene View: drag it to move it, change it in Properties, or press Delete.": "Clique numa árvore, arbusto ou pedra na visão da cena: arraste para mover, mude em Propriedades ou aperte Delete.",
+    "Click a tree, bush or rock to move it, change it or delete it": "Clique numa árvore, arbusto ou pedra para mover, mudar ou apagar",
+    "Drag a box over plants, then press Delete to take them away": "Arraste uma caixa sobre as plantas e aperte Delete para tirá-las",
+    "Drag a box over the plants to take away, then press Delete.": "Arraste uma caixa sobre as plantas que quer tirar e aperte Delete.",
+    "Plants already there": "Plantas que já estão lá",
+    "Remove an area": "Limpar uma área",
+    "Right-click grass in the Scene View to remove or thin it there.": "Clique com o botão direito na grama na visão da cena para tirá-la ou raleá-la ali.",
+    "Select plants": "Selecionar plantas"
+  },
+  "ru": {
+    "Click a tree, bush or rock in the Scene View: drag it to move it, change it in Properties, or press Delete.": "Щёлкните дерево, куст или камень в окне сцены: перетащите, чтобы передвинуть, измените в «Свойствах» или нажмите Delete.",
+    "Click a tree, bush or rock to move it, change it or delete it": "Щёлкните дерево, куст или камень, чтобы передвинуть, изменить или удалить его",
+    "Drag a box over plants, then press Delete to take them away": "Обведите растения рамкой и нажмите Delete, чтобы убрать их",
+    "Drag a box over the plants to take away, then press Delete.": "Обведите рамкой растения, которые нужно убрать, и нажмите Delete.",
+    "Plants already there": "Растения, которые уже есть",
+    "Remove an area": "Очистить участок",
+    "Right-click grass in the Scene View to remove or thin it there.": "Щёлкните траву правой кнопкой в окне сцены, чтобы убрать или проредить её там.",
+    "Select plants": "Выбрать растения"
+  },
+  "tr": {
+    "Click a tree, bush or rock in the Scene View: drag it to move it, change it in Properties, or press Delete.": "Sahne Görünümü'nde bir ağaca, çalıya ya da kayaya tıklayın: taşımak için sürükleyin, Özellikler'de değiştirin ya da Delete'e basın.",
+    "Click a tree, bush or rock to move it, change it or delete it": "Taşımak, değiştirmek ya da silmek için bir ağaca, çalıya ya da kayaya tıklayın",
+    "Drag a box over plants, then press Delete to take them away": "Bitkilerin üzerine bir kutu sürükleyin, sonra kaldırmak için Delete'e basın",
+    "Drag a box over the plants to take away, then press Delete.": "Kaldırılacak bitkilerin üzerine bir kutu sürükleyin, sonra Delete'e basın.",
+    "Plants already there": "Zaten olan bitkiler",
+    "Remove an area": "Bir alanı temizle",
+    "Right-click grass in the Scene View to remove or thin it there.": "Sahne Görünümü'nde çime sağ tıklayarak oradaki çimi kaldırın ya da seyreltin.",
+    "Select plants": "Bitki seç"
+  },
+  "zh-Hans": {
+    "Click a tree, bush or rock in the Scene View: drag it to move it, change it in Properties, or press Delete.": "在场景视图中点击树、灌木或岩石：拖动来移动，在属性中修改，或按 Delete。",
+    "Click a tree, bush or rock to move it, change it or delete it": "点击树、灌木或岩石来移动、修改或删除它",
+    "Drag a box over plants, then press Delete to take them away": "在植物上拖出一个框，然后按 Delete 移除它们",
+    "Drag a box over the plants to take away, then press Delete.": "在要移除的植物上拖出一个框，然后按 Delete。",
+    "Plants already there": "已有的植物",
+    "Remove an area": "清空一片区域",
+    "Right-click grass in the Scene View to remove or thin it there.": "在场景视图中右键点击草地，可移除或稀疏那里的草。",
+    "Select plants": "选择植物"
+  }
+}

@@ -122,8 +122,17 @@ impl EditorApp {
         };
         let assets = self.assets.clone();
         let camera = self.viewport.render_camera();
+        let folder = self.project.as_ref().map(|project| project.folder.clone());
         let make = move || -> Made {
             scratch.make(&assets, &[path]);
+            // The built-in materials its pieces name go into the project
+            // first, as a laid road's do, or drawing them asks for files
+            // that aren't there yet (an error in the Console for each).
+            if let Some(folder) = &folder
+                && let Some(spline) = scratch.world.get(path).and_then(|p| p.parent())
+            {
+                super::project_materials::write_named(folder, &scratch.world, spline, &assets);
+            }
             let pieces = scratch.draw_items(&assets, camera, &[path]);
             Some((Ghost { pieces, ..ghost }, Some(scratch)))
         };

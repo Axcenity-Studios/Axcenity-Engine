@@ -34,6 +34,17 @@
         },
         "children": [
           {
+            "class": "Panel",
+            "name": "Backing",
+            "properties": {
+              "Position": [0, 24, 0, 24],
+              "Size": [0, 940, 0, 450],
+              "BackgroundColor": [0.08, 0.09, 0.12],
+              "BackgroundTransparency": 0.2
+            },
+            "children": []
+          },
+          {
             "class": "Label",
             "name": "Prompt",
             "properties": {
@@ -158,5 +169,20 @@
       "LeaderboardEnabled": true,
       "RespawnTime": 5
     }
+  },
+  "lighting": {
+    "children": [
+      {
+        "class": "Atmosphere",
+        "name": "Atmosphere"
+      },
+      {
+        "class": "Clouds",
+        "name": "Clouds",
+        "properties": {
+          "Cover": 0.3
+        }
+      }
+    ]
   }
 }

@@ -57,7 +57,20 @@
       "EnvironmentIntensity": 0.45,
       "Exposure": 1.1,
       "BloomIntensity": 0.5
-    }
+    },
+    "children": [
+      {
+        "class": "Atmosphere",
+        "name": "Atmosphere"
+      },
+      {
+        "class": "Clouds",
+        "name": "Clouds",
+        "properties": {
+          "Cover": 0.3
+        }
+      }
+    ]
   },
   "players": {
     "properties": {

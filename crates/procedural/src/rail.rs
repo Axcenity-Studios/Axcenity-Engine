@@ -31,7 +31,7 @@ pub mod station;
 pub mod stock;
 pub(crate) mod train;
 
-pub use cant::{LINE_SPEED, tightest_bend, tightest_radius};
+pub use cant::{LINE_SPEED, fastest_for, tightest_bend, tightest_radius};
 pub use platforms::{Canopy, PLATFORM_LENGTH, Platforms, SHORTEST_PLATFORM, StationStyle};
 
 /// A length in metres, in units.

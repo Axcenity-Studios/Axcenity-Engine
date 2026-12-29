@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "editor"
+title = "Characters can walk through floor plan doors"
+details = "An open door in a floor plan house no longer blocks the way in. The trim round each door and window used to collide as a solid block that filled the doorway; now the frame and the walls do the colliding. Houses in projects you already have get the fix when they are opened."
+features = ["editor.floor-plans"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

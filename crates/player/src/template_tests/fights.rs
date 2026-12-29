@@ -334,7 +334,7 @@ struct Shown {
 }
 
 /// The AnimationTracks on `name`'s character's Animator, as `world` has
-/// them.
+/// them, but the stance and guard a Fighter loops under its blows.
 fn tracks_of(world: &World, name: &str) -> Vec<Shown> {
     let character = character_of(world, player(world, name)).unwrap();
     let animator = world
@@ -361,6 +361,12 @@ fn tracks_of(world: &World, name: &str) -> Vec<Shown> {
                 weight: state.weight,
                 time: state.time,
             })
+        })
+        .filter(|shown| {
+            !matches!(
+                shown.clip.rsplit('/').next(),
+                Some("FightStance.anim.json" | "Guard.anim.json")
+            )
         })
         .collect()
 }
@@ -512,7 +518,7 @@ fn a_joined_players_combo_chains_on_their_screen_as_on_the_server() {
     for _ in 0..12 {
         paced(&mut devices, &|_| Vec::new());
     }
-    let cross = "PunchCross";
+    let cross = "BoxingCross";
     // The frame of the second click: the server hasn't heard of it yet.
     press(&mut devices);
     let guessed = tracks_of(&devices[1].sim.world, "Player")

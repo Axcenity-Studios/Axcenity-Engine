@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "renderer"
+title = "The first start after an update builds fewer and smaller shaders"
+details = "Parts and models used to build nine lighting pipelines at start, each holding the lighting for every kind of material: skin, hair, cloth, toon, leaves and thin cloth as well as the standard one. Each kind of material now gets its own smaller shader, and a pipeline is built only when something is first drawn with it. A scene of plain parts builds about a quarter as much. The game window and the editor's Scene View build the plain lighting while the project loads, and build any other kind in the background when it first appears, showing it with plain lighting for those few frames instead of pausing."
+features = ["renderer.pbr"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

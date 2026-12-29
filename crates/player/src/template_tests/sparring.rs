@@ -167,6 +167,88 @@ fn the_combat_samples_opponent_walks_up_and_fights_and_a_knockout_wins_the_round
     let _ = fs::remove_dir_all(&saves);
 }
 
+/// What `character` wears now: the `Data` of each look (HumanoidDescription)
+/// inside it.
+fn worn(world: &World, character: InstanceId) -> String {
+    world
+        .descendants(character)
+        .into_iter()
+        .filter_map(|id| world.get(id))
+        .filter(|held| held.class() == ClassName::HumanoidDescription)
+        .filter_map(|look| look.property("Data").and_then(Value::as_str))
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// The two fighters wear the World's two looks (a blue T-shirt for the
+/// player, red for the opponent), and the controls on the HUD fade once
+/// the player has thrown a few blows.
+#[test]
+fn the_fighters_wear_their_corners_colours_and_the_controls_fade() {
+    let folder = built_game(COMBAT, "combat-looks");
+    let saves = temp("combat-looks", "saves");
+    let (mut app, _) = App::open_game(&folder, &saves, 1.0, Start::Alone);
+    let mut problems = Vec::new();
+    for _ in 0..30 {
+        problems.extend(app.game_frame(&[], MoveInput::default()));
+    }
+    let world = &app.sim.world;
+    let me = character_of(world, player(world, "Player")).expect("the player spawned");
+    let them = opponent(world).expect("an opponent stepped in");
+    let (mine, theirs) = (worn(world, me), worn(world, them));
+    for (look, tint) in [(&mine, "#4f86ff"), (&theirs, "#ff3b30")] {
+        assert!(
+            look.contains("makehuman/male-casualsuit06-tshirt") && look.contains(tint),
+            "{look}"
+        );
+    }
+    let controls = at_path(world, world.workspace(), "Hud.Controls");
+    let shown = |world: &World, name: &str| {
+        world
+            .get(controls)
+            .unwrap()
+            .property(name)
+            .and_then(Value::as_number)
+            .unwrap()
+    };
+    // The panel as it's drawn: its widest dark rectangle's alpha (a
+    // style's background-color once kept it dark through the fade).
+    let panel = |app: &App| {
+        axcenity_ui::build_ui_draw_data(&app.sim.world, VIEW.0, VIEW.1, &app.stylesheets)
+            .iter()
+            .filter_map(|item| match item {
+                axcenity_render::UiDrawItem::Rectangle(r) if r.size[0] > 900.0 => Some(r.color[3]),
+                _ => None,
+            })
+            .fold(0.0_f32, f32::max)
+    };
+    assert_eq!(shown(world, "TextTransparency"), 0.0);
+    assert!(panel(&app) > 0.7, "the panel is drawn dark");
+    // A jab, cross and hook (each blow of the combo counts), then the
+    // fade (1.5 s). Two blows in, it's still shown.
+    let presses = [0, 18, 39];
+    for frame in 0..(39 + 120) {
+        let events = if presses.contains(&frame) {
+            vec![click(true)]
+        } else if presses.contains(&(frame - 1)) {
+            vec![click(false)]
+        } else {
+            Vec::new()
+        };
+        problems.extend(app.game_frame(&events, MoveInput::default()));
+        if frame == 30 {
+            assert_eq!(shown(&app.sim.world, "TextTransparency"), 0.0);
+        }
+    }
+    let world = &app.sim.world;
+    assert_eq!(shown(world, "TextTransparency"), 1.0);
+    assert_eq!(shown(world, "BackgroundTransparency"), 1.0);
+    assert!(panel(&app) < 0.01, "the panel faded with its text");
+    assert!(problems.is_empty(), "{problems:#?}");
+    let _ = fs::remove_dir_all(&folder);
+    let _ = fs::remove_dir_all(&saves);
+}
+
 /// Draws the sample as a player sees it, for checking its HUD and the
 /// fight by eye: the round's start, a blow landing on the player, the
 /// player's guard taking one, and the knockout with the score, each from
@@ -360,3 +442,6 @@ fn write_combat_sample_shots() {
     let _ = fs::remove_dir_all(&folder);
     let _ = fs::remove_dir_all(&saves);
 }
+
+mod clip;
+mod strips;
