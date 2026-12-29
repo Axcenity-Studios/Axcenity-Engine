@@ -642,10 +642,12 @@ impl EditorApp {
                     .plan
                     .ceiling_kind
                     .min(CeilingKind::ALL.len() - 1)];
+                // One name for it everywhere ("Ceiling Light"), whatever
+                // its Kind; lights named before keep theirs.
                 one(
                     plan,
                     ClassName::PlanCeilingLight,
-                    super::ceiling_lights::kind_label(kind),
+                    "Ceiling Light",
                     vec![
                         ("Point", point(at)),
                         (
