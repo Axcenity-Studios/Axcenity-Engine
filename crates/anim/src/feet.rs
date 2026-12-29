@@ -77,6 +77,11 @@ const STEP_RISE: f32 = 0.5;
 const STEP_LIFT_SHARE: f32 = 0.12;
 /// Such a step takes this many seconds.
 const STEP_TIME_TAKEN: f32 = 0.22;
+/// A step asked for (`Run::step_foot`: a punch's step-in, say) skims the
+/// floor: lifted by this share of how far it goes, at most
+/// `SKIM_LIFT_SHARE` of the leg (about 2.5 cm).
+const SKIM_RISE: f32 = 0.15;
+const SKIM_LIFT_SHARE: f32 = 0.03;
 /// A foot held on its ball turns heel up to keep its ankle within reach of
 /// the hip, as the heel lifts at toe-off, until its sole is pitched this
 /// far (radians, 55°) from the ground: as far as a shoe bends at the ball.
@@ -220,6 +225,14 @@ impl Default for Planted {
     }
 }
 
+/// Which of the two feet (`Run::holds`, `Run::step_now`) is on `side`.
+fn side_index(side: Side) -> usize {
+    match side {
+        Side::Left => 0,
+        Side::Right => 1,
+    }
+}
+
 /// A foot held where it was put down.
 #[derive(Clone, Copy, Debug, Default)]
 struct Hold {
@@ -284,9 +297,19 @@ pub(crate) struct Run {
     /// Where the bottom of the box was last frame and the ground under its
     /// middle, while it stood on something.
     stood: Option<(Vec3, Vec3)>,
+    /// The feet asked to step this frame (`step_foot`), left then right.
+    step_now: [bool; 2],
 }
 
 impl Run {
+    /// Asks the foot on `side` to step across to where the animation has
+    /// it, now, if it's held: lifted a little, skimming the floor, in
+    /// `STEP_TIME_TAKEN`. The other foot waits for it to land before it
+    /// steps itself.
+    pub(crate) fn step_foot(&mut self, side: Side) {
+        self.step_now[side_index(side)] = true;
+    }
+
     /// Whether the feet are still off where the animation has them.
     pub(crate) fn busy(&self) -> bool {
         self.feet
@@ -448,7 +471,23 @@ pub(crate) fn plant(
         let down = ankle_up.min(ball_up.unwrap_or(f32::INFINITY)) <= reach * DOWN_SHARE;
         (ankle_up, ball_up, down)
     });
-    for side in 0..2 {
+    // One foot steps at a time, the one leading the way the body moves
+    // first: the foot farther along the way the animation carries the feet
+    // from where they're held.
+    let carried = [0, 1]
+        .into_iter()
+        .filter(|&side| run.holds[side].put.is_some())
+        .map(|side| targets[side] - run.holds[side].at)
+        .fold(Vec3::ZERO, |sum, by| sum + Vec3::new(by.x, 0.0, by.z));
+    let lead = usize::from(run.holds[1].at.dot(carried) > run.holds[0].at.dot(carried));
+    let step_now = std::mem::take(&mut run.step_now);
+    for side in [lead, 1 - lead] {
+        // Whether the other foot is stepping: this one waits for it to land.
+        let other = run.holds[1 - side];
+        let other_stepping = other.put.is_none() && other.step_left > 0.0;
+        // Asked while the other foot steps, it waits for it to land.
+        let asked = step_now[side] && !other_stepping;
+        run.step_now[side] |= step_now[side] && other_stepping && run.holds[side].put.is_some();
         let hold = &mut run.holds[side];
         let target = targets[side];
         let (ankle_up, ball_up, down) = ups[side];
@@ -533,9 +572,11 @@ pub(crate) fn plant(
                 })
             }
             (true, Some(_), Some(put))
-                if (!both_down
-                    || Vec3::new(put.x - pivot.x, 0.0, put.z - pivot.z).length()
-                        <= reach * DRIFT_SHARE)
+                if !asked
+                    && (!both_down
+                        || other_stepping
+                        || Vec3::new(put.x - pivot.x, 0.0, put.z - pivot.z).length()
+                            <= reach * DRIFT_SHARE)
                     && reachable(put) =>
             {
                 hold.at = put - to_ball;
@@ -544,10 +585,15 @@ pub(crate) fn plant(
             _ => None,
         };
         // Let go while still down (a stop or a turn), the other foot down
-        // too: it steps across to the animation.
-        if was_held && hold.put.is_none() && down && both_down {
+        // too, or asked to step: it steps across to the animation.
+        if was_held && hold.put.is_none() && down && (both_down || asked) {
             let far = Vec3::new(hold.at.x - target.x, 0.0, hold.at.z - target.z).length();
-            hold.step = (far * STEP_RISE).min(reach * STEP_LIFT_SHARE) * hold.weight;
+            let (rise, most) = if asked {
+                (SKIM_RISE, SKIM_LIFT_SHARE)
+            } else {
+                (STEP_RISE, STEP_LIFT_SHARE)
+            };
+            hold.step = (far * rise).min(reach * most) * hold.weight;
             hold.step_left = hold.weight;
         } else if hold.put.is_some() {
             hold.step = 0.0;
