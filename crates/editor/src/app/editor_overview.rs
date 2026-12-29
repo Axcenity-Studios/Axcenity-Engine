@@ -118,6 +118,32 @@ fn show_with<'a>(
     }
 }
 
+/// The mode rail down the left (`ribbon_tabs/modes.rs`), under the toolbar.
+fn rail_band() -> Option<egui::Rect> {
+    Some(egui::Rect::from_min_max(
+        egui::pos2(0.0, 60.0),
+        egui::pos2(crate::ribbon_tabs::modes::RAIL_WIDTH + 4.0, SIZE.y),
+    ))
+}
+
+/// Clicks a mode on the rail, or a page in the tab row. False when
+/// neither shows it.
+fn pick(
+    recorder: &mut Recorder,
+    show: &mut impl FnMut(&mut egui::Ui, &eframe::egui_wgpu::RenderState),
+    name: &str,
+) -> bool {
+    let Some(at) = recorder
+        .find_in(tr(name), rail_band())
+        .or_else(|| recorder.find_in(tr(name), top_band()))
+    else {
+        return false;
+    };
+    recorder.click_at(at.center(), egui::PointerButton::Primary, show);
+    recorder.idle(2, show);
+    true
+}
+
 fn top_band() -> Option<egui::Rect> {
     Some(egui::Rect::from_min_max(
         egui::pos2(0.0, 0.0),
@@ -136,26 +162,21 @@ fn editor_overview_tabs() {
     let mut show = show_fn(&mut app, &seen);
     recorder.idle(6, &mut show);
     shoot(&recorder, &seen, &dir, "01-opened");
+    // Each mode on the rail, and the second page of the modes with two.
     let tabs = [
-        "Create",
         "Build",
+        "Shape & Models",
         "World",
-        "Animate",
+        "Characters",
         "Interface",
         "Code",
-        "Playtest",
         "Add-ons",
+        "Test",
     ];
     for (n, tab) in tabs.iter().enumerate() {
-        if let Some(at) = recorder.find_in(tr(tab), top_band()) {
-            recorder.click_at(at.center(), egui::PointerButton::Primary, &mut show);
-            recorder.idle(2, &mut show);
-            shoot(
-                &recorder,
-                &seen,
-                &dir,
-                &format!("02-tab-{n}-{}", tab.to_lowercase()),
-            );
+        if pick(&mut recorder, &mut show, tab) {
+            let name = tab.to_lowercase().replace(" & ", "-").replace(' ', "-");
+            shoot(&recorder, &seen, &dir, &format!("02-tab-{n}-{name}"));
         }
     }
     // View > Panels: every panel there is.
@@ -199,9 +220,7 @@ fn editor_overview_moments() {
             Some(|app, ctx, scene| app.floor_plan_panel(ctx, scene)),
         );
         recorder.idle(6, &mut show);
-        if let Some(at) = recorder.find_in(tr("Create"), top_band()) {
-            recorder.click_at(at.center(), egui::PointerButton::Primary, &mut show);
-        }
+        pick(&mut recorder, &mut show, "Build");
         shoot(&recorder, &seen, &dir, "05-floor-plan");
     }
     // Shaping terrain: World tab, Terrain Studio.
@@ -211,9 +230,7 @@ fn editor_overview_moments() {
         let mut recorder = Recorder::new(SIZE).expect("a GPU");
         let mut show = show_fn(&mut app, &seen);
         recorder.idle(6, &mut show);
-        if let Some(at) = recorder.find_in(tr("World"), top_band()) {
-            recorder.click_at(at.center(), egui::PointerButton::Primary, &mut show);
-        }
+        pick(&mut recorder, &mut show, "World");
         if let Some(at) = recorder.find_in(
             tr("Terrain Studio"),
             Some(egui::Rect::from_min_max(
@@ -245,9 +262,7 @@ fn editor_overview_moments() {
         let mut recorder = Recorder::new(SIZE).expect("a GPU");
         let mut show = show_fn(&mut app, &seen);
         recorder.idle(6, &mut show);
-        if let Some(at) = recorder.find_in(tr("World"), top_band()) {
-            recorder.click_at(at.center(), egui::PointerButton::Primary, &mut show);
-        }
+        pick(&mut recorder, &mut show, "World");
         shoot(&recorder, &seen, &dir, "07-road");
     }
 }
