@@ -76,7 +76,12 @@ fn destination(app: &EditorApp, ferry: InstanceId) -> Option<InstanceId> {
 fn ferry_route_picks_the_far_slip_from_a_click_and_draws_the_route_blue() {
     let mut app = EditorApp::new(None);
     let (ferry, slips) = harbour(&mut app);
+    // Pressed while drawing a line's track, it puts the road tool away.
+    app.insert_transit_line(axcenity_procedural::transit::Mode::Metro);
+    app.start_drawing_track();
+    assert!(app.road_tool.is_some());
     app.insert_ferry_route();
+    assert!(app.road_tool.is_none() && !app.transit.drawing_track);
     assert!(app.layout.is_open(crate::layout::Pane::Lines));
     assert!(app.transit.ferry.on);
     assert_eq!(app.route_ferry(), Some(ferry), "the only ferry is picked");

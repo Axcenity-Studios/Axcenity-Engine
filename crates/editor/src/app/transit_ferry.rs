@@ -75,6 +75,13 @@ impl EditorApp {
     /// else the first there is, at its first step not done.
     pub(in crate::app) fn insert_ferry_route(&mut self) {
         self.layout.open(crate::layout::Pane::Lines);
+        // A line's tools are put away: its track drawing and Add stops.
+        if self.transit.drawing_track {
+            self.transit.drawing_track = false;
+            self.road_tool = None;
+            self.viewport.road_tool.stop();
+        }
+        self.transit.adding = false;
         let picked = self
             .selected
             .and_then(|id| owner(&self.world, id, ClassName::Ferry))
