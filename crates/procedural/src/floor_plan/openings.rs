@@ -544,6 +544,8 @@ pub fn opening_blocks(plan: &Plan, layout: &Layout, opening: &Opening) -> Vec<Bl
     // spring line, the arch's head added at the end; a circle is one fixed
     // light in a round frame.
     let whole = hole;
+    // A bay's lights are mulled at its corners: slim frames.
+    let window_frame = if plan.bay_lights { BAY_FRAME } else { FRAME };
     let lights = |frame: f32, across: (f32, f32)| shaped::Lights {
         sheet: shaped::Sheet {
             origin: wall.start,
@@ -559,13 +561,13 @@ pub fn opening_blocks(plan: &Plan, layout: &Layout, opening: &Opening) -> Vec<Bl
     };
     let Some(hole) = whole.below_arch() else {
         let mut out = Vec::new();
-        lights(FRAME.min((whole.to - whole.from) / 4.0), (-depth, depth)).whole(&mut out);
+        lights(window_frame.min((whole.to - whole.from) / 4.0), (-depth, depth)).whole(&mut out);
         return out;
     };
     let (from, to) = (hole.from, hole.to);
     // A door's jambs are flush with the wall, its casing over them; a
     // window's frame stands proud of both faces.
-    let frame = if door { DOOR_JAMB } else { FRAME }.min((to - from) / 4.0);
+    let frame = if door { DOOR_JAMB } else { window_frame }.min((to - from) / 4.0);
     let head = (hole.top - frame).max(hole.sill);
     let across = if door {
         (-thickness / 2.0, thickness / 2.0)
