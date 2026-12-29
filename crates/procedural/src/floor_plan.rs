@@ -90,6 +90,7 @@ pub use openings::OpeningTop;
 pub use openings::free_shape::{FreeShape, ShapePoint};
 #[cfg(test)]
 pub(crate) use openings::shaped::leftover as openings_shaped_leftover;
+pub use openings::door_styles::DoorStyle;
 pub use openings::surrounds::{Band, Head as OpeningHead, Sill as OpeningSill, Surround};
 pub use openings::{PRESETS, Preset, Swing, aperture, inside_side, opening_blocks, swings};
 pub use porches::{
@@ -449,6 +450,9 @@ pub struct Opening {
     pub sill_style: openings::surrounds::Sill,
     /// What hangs over it outside: an awning or a canopy (`Canopy`).
     pub canopy: Canopy,
+    /// How a door's leaves are made when they aren't glazed
+    /// (`DoorStyle`).
+    pub door_style: DoorStyle,
 }
 
 /// Where an opening ends up in its wall: units along it from its `Start`
@@ -778,6 +782,7 @@ impl Plan {
                     head_style: openings::surrounds::Head::of(item.property("HeadStyle")),
                     sill_style: openings::surrounds::Sill::of(item.property("SillStyle")),
                     canopy: Canopy::of(item),
+                    door_style: DoorStyle::of(item.property("DoorStyle")),
                 }),
                 ClassName::PlanRoom => rooms.push(Room {
                     id: child,

@@ -33,6 +33,11 @@ const ROUNDED: f32 = 0.9;
 /// Where round a bend a near picket has corners, in its turn's angle
 /// from the bend's tip: enough to draw its hooked eye.
 const BEND: [f32; 4] = [-0.55, -0.18, 0.18, 0.55];
+/// The same, lighter, for a fence a road's length long: three points
+/// round each bend, still reading as woven from a car. The middle one
+/// keeps the bend's tip: with two, each bend's chord cut it short and
+/// neighbouring pickets passed through each other at their knuckles.
+const LIGHT_BEND: [f32; 3] = [-0.45, 0.0, 0.45];
 /// How far round past its first and last bends a picket's end goes, in
 /// its turn's angle: the knuckled selvage, each end hooked round its
 /// neighbour's and stopped.
@@ -62,7 +67,7 @@ pub(super) struct Tie {
 /// `ties` holding it on (`pickets`): (near, far, haze), the far copy its
 /// pickets straight between their bends, the haze a flat sheet over it
 /// with the share of it the wire covers. In the fabric's own place (not
-/// centred).
+/// centred). `light` rounds each bend with fewer points ([`LIGHT_BEND`]).
 pub(super) fn fabric(
     from: f32,
     to: f32,
@@ -70,11 +75,13 @@ pub(super) fn fabric(
     top: f32,
     slope: f32,
     ties: &[Tie],
+    light: bool,
 ) -> (Body, Body, (Body, f32)) {
     let mut near = Body::default();
     let mut far = Body::default();
     let mut wire = 0.0;
-    for (bent, straight) in pickets(from, to, bottom, top, slope) {
+    let bends: &[f32] = if light { &LIGHT_BEND } else { &BEND };
+    for (bent, straight) in pickets(from, to, bottom, top, slope, bends) {
         wire += bent.windows(2).map(|w| w[0].distance(w[1])).sum::<f32>();
         tube(&mut near, &bent, WIRE_RADIUS, NEAR_SIDES);
         tube(&mut far, &straight, WIRE_RADIUS, FAR_SIDES);
@@ -110,11 +117,92 @@ pub(super) fn fabric(
     (near, far, (sheet, covered))
 }
 
+/// How light a far run of wire looks beside a flat sheet of its colour,
+/// lit the same: a round wire's matte light falls off across it (π/4 lit
+/// head on, less from the side), and its metal's share of diffuse light
+/// is gone once its glints average away. Its picture is drawn matte.
+pub(super) const TUBE_SHADE: f32 = 0.45;
+
+/// `sheet` (a [`fabric`]'s haze from `from` to `to`, `bottom` to `top`
+/// over a line rising `slope`) with texture coordinates of one diamond a
+/// unit, as its pickets are woven, for [`diamonds`].
+pub(super) fn diamond_coordinates(
+    mut sheet: Body,
+    from: f32,
+    to: f32,
+    bottom: f32,
+    top: f32,
+    slope: f32,
+) -> Body {
+    let (width, pitch) = weave(from, to, bottom, top);
+    for (uv, p) in sheet.uvs.iter_mut().zip(&sheet.positions) {
+        *uv = [
+            (p[0] - from) / width,
+            (p[1] - slope * p[0] - bottom) / pitch,
+        ];
+    }
+    sheet
+}
+
+/// A diamond's width and height as [`pickets`] weaves them between
+/// `from` and `to`, `bottom` and `top`.
+fn weave(from: f32, to: f32, bottom: f32, top: f32) -> (f32, f32) {
+    let length = (to - from).max(DIAMOND);
+    let count = ((length / DIAMOND).round() as usize * 2).max(2);
+    let tall = (top - bottom).max(DIAMOND / 2.0);
+    let halves = ((tall / (DIAMOND / 2.0)).round() as usize).max(1);
+    (2.0 * length / count as f32, tall * 2.0 / halves as f32)
+}
+
+/// One diamond of chain link seen straight on, the wire in its alpha (a
+/// picket across each diagonal, anti-aliased, about 13% of it) and grey:
+/// [`TUBE_SHADE`] of the wire's colour, as a round wire's matte shading
+/// averages out across it. What a road's
+/// chain link shows past its wire ([`crate::building::Haze::pattern`]). Made once.
+pub(super) fn diamonds() -> std::sync::Arc<axcenity_assets::Image> {
+    static PICTURE: std::sync::OnceLock<std::sync::Arc<axcenity_assets::Image>> =
+        std::sync::OnceLock::new();
+    PICTURE
+        .get_or_init(|| {
+            const SIZE: u32 = 128;
+            // TUBE_SHADE in sRGB, as a colour picture is read.
+            let grey = (1.055 * TUBE_SHADE.powf(1.0 / 2.4) - 0.055) * 255.0;
+            let grey = grey.round() as u8;
+            // The wire's width in pixels: 3.4 mm of a 72 mm diamond.
+            let wire = WIRE_RADIUS * 2.0 / DIAMOND * SIZE as f32;
+            let mut rgba = Vec::with_capacity((SIZE * SIZE * 4) as usize);
+            for y in 0..SIZE {
+                for x in 0..SIZE {
+                    let (u, v) = (
+                        (x as f32 + 0.5) / SIZE as f32,
+                        (y as f32 + 0.5) / SIZE as f32,
+                    );
+                    // Distance in pixels to the nearer diagonal (both
+                    // wrap, so copies join).
+                    let across =
+                        |d: f32| (d - d.round()).abs() * SIZE as f32 / std::f32::consts::SQRT_2;
+                    let near = across(u + v).min(across(u - v));
+                    let alpha = (wire / 2.0 + 0.5 - near).clamp(0.0, 1.0);
+                    rgba.extend([grey, grey, grey, (alpha * 255.0).round() as u8]);
+                }
+            }
+            std::sync::Arc::new(axcenity_assets::Image::new(SIZE, SIZE, rgba))
+        })
+        .clone()
+}
+
 /// The middle lines of the fabric's pickets (see [`fabric`]), each
 /// (round its bends, straight between them): a picket half a picket's
 /// spacing in from each end, an even count so bays side by side weave
 /// on into each other.
-fn pickets(from: f32, to: f32, bottom: f32, top: f32, slope: f32) -> Vec<(Vec<Vec3>, Vec<Vec3>)> {
+fn pickets(
+    from: f32,
+    to: f32,
+    bottom: f32,
+    top: f32,
+    slope: f32,
+    bends: &[f32],
+) -> Vec<(Vec<Vec3>, Vec<Vec3>)> {
     let length = (to - from).max(DIAMOND);
     let count = ((length / DIAMOND).round() as usize * 2).max(2);
     let spacing = length / count as f32;
@@ -147,7 +235,8 @@ fn pickets(from: f32, to: f32, bottom: f32, top: f32, slope: f32) -> Vec<(Vec<Ve
             let mut straight = vec![point(tip(0) - CURL)];
             for j in 0..=halves {
                 bent.extend(
-                    BEND.iter()
+                    bends
+                        .iter()
                         .map(|offset| tip(j) + offset)
                         .filter(|&angle| (tip(0) - CURL..=tip(halves) + CURL).contains(&angle))
                         .map(point),
@@ -200,7 +289,7 @@ fn tie_points(tie: &Tie) -> Vec<Vec3> {
 /// A round tube `radius` round through `points`, `sides` round, each
 /// corner's normal straight out from its middle (as the renderer's far
 /// wires need), added to `body`.
-fn tube(body: &mut Body, points: &[Vec3], radius: f32, sides: usize) {
+pub(super) fn tube(body: &mut Body, points: &[Vec3], radius: f32, sides: usize) {
     if points.len() < 2 {
         return;
     }
@@ -364,27 +453,49 @@ mod tests {
 
     #[test]
     fn pickets_hook_through_their_neighbours_without_passing_through_them() {
-        let pickets = pickets(0.0, 0.5, 0.0, 0.4, 0.0);
-        assert_eq!(pickets.len() % 2, 0);
-        for w in pickets.windows(2) {
-            let gap = apart(&w[0].0, &w[1].0);
-            // Each 3.4 mm wire clears the other, a hair at most between.
-            assert!(
-                gap > WIRE_RADIUS * 1.8 && gap < WIRE_RADIUS * 4.0,
-                "{}",
-                gap / MM
-            );
-            // And reaches past the middle between them: they're hooked.
-            let reach =
-                |line: &[Vec3], f: fn(f32, f32) -> f32| line.iter().map(|p| p.x).fold(line[0].x, f);
-            assert!(reach(&w[0].0, f32::max) > reach(&w[1].0, f32::min));
+        // The yard fence's bends and the road fence's lighter ones, whose
+        // chords cut each bend short.
+        for bend in [&BEND[..], &LIGHT_BEND[..]] {
+            let pickets = pickets(0.0, 0.5, 0.0, 0.4, 0.0, bend);
+            assert_eq!(pickets.len() % 2, 0);
+            for w in pickets.windows(2) {
+                let gap = apart(&w[0].0, &w[1].0);
+                // Each 3.4 mm wire clears the other, a hair at most between.
+                assert!(
+                    gap > WIRE_RADIUS * 1.8 && gap < WIRE_RADIUS * 4.0,
+                    "{} bends: {} mm",
+                    bend.len(),
+                    gap / MM
+                );
+                // And reaches past the middle between them: they're hooked.
+                let reach = |line: &[Vec3], f: fn(f32, f32) -> f32| {
+                    line.iter().map(|p| p.x).fold(line[0].x, f)
+                };
+                assert!(reach(&w[0].0, f32::max) > reach(&w[1].0, f32::min));
+            }
         }
+    }
+
+    #[test]
+    fn a_roads_diamond_picture_covers_what_the_wire_does_and_joins_its_copies() {
+        let picture = diamonds();
+        let alpha: Vec<u8> = picture.rgba().iter().skip(3).step_by(4).copied().collect();
+        // A 3.4 mm wire each way across a 72 mm diamond: about a seventh.
+        let covered = alpha.iter().map(|&a| f32::from(a) / 255.0).sum::<f32>() / alpha.len() as f32;
+        assert!((0.1..0.2).contains(&covered), "{covered}");
+        // Wire at the corners and middle (where the diagonals cross), none
+        // halfway along an edge's middle.
+        let size = 128;
+        let at = |x: usize, y: usize| alpha[y * size + x];
+        assert!(at(0, 0) > 200 && at(64, 64) > 200 && at(127, 127) > 200);
+        assert_eq!(at(64, 0), 0);
+        assert!(std::sync::Arc::ptr_eq(&picture, &diamonds()), "made once");
     }
 
     #[test]
     fn the_diamonds_are_two_inches_and_the_wire_three_to_four_millimetres() {
         let (from, to) = (0.0, 3.0);
-        let pickets = pickets(from, to, 0.0, 1.2, 0.0);
+        let pickets = pickets(from, to, 0.0, 1.2, 0.0, &BEND);
         let spacing = (to - from) / pickets.len() as f32;
         // Two pickets to a diamond, 2 inches between parallel wires.
         let mesh = spacing * 2.0 / std::f32::consts::SQRT_2;
