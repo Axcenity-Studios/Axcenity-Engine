@@ -7,8 +7,11 @@
 //! at the middle of its ramp's hinge on the quay's top and the water out
 //! along +X; a ferry with its origin on its keel's middle, its ends at ±X.
 
+mod casings;
+mod deck;
 pub mod hull;
 pub mod slip;
+mod upper;
 
 pub use hull::car_ferry;
 pub use slip::ferry_slip;
