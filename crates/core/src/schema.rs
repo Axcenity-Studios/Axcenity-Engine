@@ -175,6 +175,16 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
         name: "TrainDirection",
         items: &["Forward", "Backward"],
     },
+    // What a Train's cars are.
+    PropertyEnum {
+        name: "TrainStock",
+        items: &["Regional", "Metro"],
+    },
+    // What kind of station a railway's platforms make.
+    PropertyEnum {
+        name: "TerrainPathStationStyle",
+        items: &["Surface", "Underground", "Elevated"],
+    },
     // The canopy over a railway station's platforms.
     PropertyEnum {
         name: "TerrainPathPlatformCanopy",

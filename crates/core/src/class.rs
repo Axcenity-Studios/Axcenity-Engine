@@ -4284,6 +4284,13 @@ impl ClassName {
                 ("PlatformLength", Value::Number(100.0 / 0.35)),
                 ("PlatformAt", Value::Number(0.5)),
                 ("StationName", Value::String(String::new())),
+                // Surface, or a metro's Underground (under a vault) or
+                // Elevated station, its platforms level with a metro
+                // car's floor.
+                (
+                    "StationStyle",
+                    enum_item("TerrainPathStationStyle", "Surface"),
+                ),
             ],
             ClassName::BuildingGenerator => vec![
                 // The same seed gives the same building.
@@ -5371,6 +5378,9 @@ impl ClassName {
                 // Forward sets off toward the railway's last point,
                 // Backward toward its first.
                 ("Direction", enum_item("TrainDirection", "Forward")),
+                // What its cars are: Regional (a diesel unit, two doors
+                // a side) or Metro (three wide doors a side).
+                ("Stock", enum_item("TrainStock", "Regional")),
                 // The TerrainPath it runs on; None takes the railway
                 // nearest its Position.
                 ("Railway", Value::Instance(None)),
