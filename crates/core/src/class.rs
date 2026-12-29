@@ -1826,6 +1826,9 @@ impl ClassName {
                 // round the camera (what's drawn there), not GroundColor.
                 // Off for worlds made before it; new projects turn it on.
                 ("GroundFromWorld", Value::Bool(false)),
+                // Daylight through a room's openings and its lamps' light
+                // bounce round it (where ray traced GI doesn't light it).
+                ("RoomBounce", Value::Bool(true)),
                 ("EnvironmentIntensity", Value::Number(0.6)),
                 // Under a roof, the sky's light (and the flat ambient light)
                 // is dimmed, so rooms aren't lit as if they stood in the open.

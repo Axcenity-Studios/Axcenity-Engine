@@ -287,6 +287,7 @@ pub(super) fn frame_uniform(
         plant_touches,
         // The sky's look fills this in too.
         ground_bounce: [0.0; 4],
+        room_light: [0.0; 4],
     }
 }
 

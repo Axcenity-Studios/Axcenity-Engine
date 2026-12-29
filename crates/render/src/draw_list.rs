@@ -131,6 +131,9 @@ pub struct DrawList {
     /// inside of; the camera sees a copy without the head). Empty, the
     /// default, leaves every item as it is; 0 is never in it.
     pub shadow_only: Vec<u64>,
+    /// The light bounced round the rooms round the camera, where the host
+    /// works it out (`Lighting.RoomBounce`). `None` adds none.
+    pub room_light: Option<RoomLight>,
 }
 
 /// The most planes a [`Section`] has: a box's six.
@@ -1873,6 +1876,44 @@ pub struct WindShelter {
     /// have changed: the renderer writes them again only when either does.
     pub key: u64,
     pub version: u64,
+}
+
+/// The daylight and lamplight bounced round the rooms round the camera
+/// (`Lighting.RoomBounce`): for each cell of a square of the world, what
+/// the walls, floor and ceiling of the room over it take of light that
+/// came in and was bounced on round it, as the share of the sky's light
+/// on open ground (`sky`) and of the sun's square to it (`sun`), and
+/// lamps' light as it is (`lamps`), each RGB. lighting.wgsl's
+/// `room_bounce` adds it where neither ray traced GI nor light probes
+/// light a surface, between the room's floor and ceiling only.
+#[derive(Clone, Debug, PartialEq)]
+pub struct RoomLight {
+    /// World X and Z of cell `(0, 0)`'s corner; cells are 1 unit.
+    pub origin: [f32; 2],
+    /// Cells along X and Z.
+    pub size: u32,
+    /// Three entries a cell, row-major: the sky's share and the floor's
+    /// height, the sun's share and the ceiling's height, the lamps' light
+    /// and 0. A cell in no room has no light and its floor at
+    /// [`RoomLight::NO_ROOM`].
+    pub cells: Arc<Vec<[f32; 4]>>,
+    /// Which this is (one per host) and how many times it has changed:
+    /// the renderer writes it again only when either does.
+    pub key: u64,
+    pub version: u64,
+}
+
+impl RoomLight {
+    /// The floor of a cell in no room: nothing is over it.
+    pub const NO_ROOM: f32 = 1.0e9;
+
+    /// True when its dimensions are valid and its cells match them.
+    pub fn is_valid(&self) -> bool {
+        self.size > 0
+            && self.origin[0].is_finite()
+            && self.origin[1].is_finite()
+            && self.cells.len() == 3 * (self.size as usize) * (self.size as usize)
+    }
 }
 
 /// The far weather field (2026-12-06): the same cells as a

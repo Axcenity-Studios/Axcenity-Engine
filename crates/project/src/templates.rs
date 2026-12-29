@@ -197,7 +197,11 @@ pub fn add_review_kit(folder: &Path) -> Result<Vec<&'static str>, SaveError> {
 }
 
 // New worlds use Neutral tone mapping and automatic exposure; a world saved
-// without them is Classic, with a fixed exposure.
+// without them is Classic, with a fixed exposure. Their exposure keeps half
+// of a dark scene's darkness and may brighten up to 4 stops: a room by day
+// is 5 to 6 stops under the street, so with the class's 2-stop limit every
+// daylit room stopped at the limit and read grey-blue (2026-12-29); a room
+// lit by its lamps at night needs under 2.
 // The blank ones start under the engine's own sky: an Atmosphere (the sky
 // is sunlight scattered by air, so it follows ClockTime to sunset and night)
 // and fair-weather Clouds, at the built-in Clear preset's hour and cover
@@ -221,6 +225,7 @@ pub(super) const EMPTY_WORLD: &str = r#"{
       "AutoExposure": true,
       "ExposureDarkKeep": 0.5,
       "ExposureBrightenSpeed": 0.5,
+      "MaxExposure": 4,
       "GroundFromWorld": true,
       "ClockTime": 13.4,
       "GeographicLatitude": 40
@@ -280,6 +285,7 @@ pub(super) const GROUND_WORLD: &str = r#"{
       "AutoExposure": true,
       "ExposureDarkKeep": 0.5,
       "ExposureBrightenSpeed": 0.5,
+      "MaxExposure": 4,
       "GroundFromWorld": true,
       "ClockTime": 13.4,
       "GeographicLatitude": 40
@@ -490,6 +496,7 @@ mod new_project_values_tests {
                 .map(|(_, value)| value.clone())
         };
         assert_eq!(get(lighting, "AutoExposure"), Some(Value::Bool(true)));
+        assert_eq!(get(lighting, "MaxExposure"), Some(Value::Number(4.0)));
         assert_eq!(get(lighting, "ClockTime"), Some(Value::Number(13.4)));
         // New projects' ground bounces the light of what's drawn round the
         // camera; older ones (the class's default) keep GroundColor's.

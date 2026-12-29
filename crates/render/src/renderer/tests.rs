@@ -224,6 +224,7 @@ pub(super) fn list_of(items: Vec<DrawItem>) -> DrawList {
         water_ripples: Vec::new(),
         water_wakes: Vec::new(),
         plant_touches: Vec::new(),
+        room_light: None,
         season: crate::Season::default(),
         camera: Camera {
             position: Vec3::ZERO,
