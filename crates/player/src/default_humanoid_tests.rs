@@ -1103,11 +1103,13 @@ fn turning_round_walks_round_without_stopping_or_backing_away() {
     game.no_errors();
 }
 
-/// Foot placement never snaps a planted foot (2026-12-29): walking and
-/// turning back, and jogging and stopping, no foot on the ground moves more
-/// than 12 cm in a frame. It used to jump 22 to 33 cm in one frame in every
-/// such move: a foot let go while still down was put down again at once
-/// where the animation had gone on to.
+/// Foot placement never snaps or hangs a planted foot (2026-12-29):
+/// walking and turning back, and jogging and stopping, no foot on the
+/// ground moves more than 12 cm in a frame, and no foot that stays where it
+/// is hangs more than 5 cm up. It used to jump 22 to 33 cm in one frame in
+/// every such move (a foot let go while still down was put down again at
+/// once where the animation had gone on to), and a first fix held a foot
+/// out of its leg's reach 10 to 14 cm up at the turn.
 #[test]
 fn a_planted_foot_never_jumps_turning_back_or_stopping() {
     for (name, plan) in [
@@ -1194,6 +1196,23 @@ fn a_planted_foot_never_jumps_turning_back_or_stopping() {
                         })
                         .reduce(f32::min);
                     // (A jog's low swinging foot moves fast near the ground.)
+                    // A foot that stays where it is is on the ground, not
+                    // hanging in the air.
+                    let still = (2 * side..2 * side + 2)
+                        .map(|i| {
+                            let d = now[i] - was[i];
+                            (d.x * d.x + d.z * d.z).sqrt()
+                        })
+                        .all(|d| d < 0.3 / 35.0);
+                    let lowest = (2 * side..2 * side + 2)
+                        .map(|i| now[i].y - floor - rest[i])
+                        .fold(f32::INFINITY, f32::min);
+                    assert!(
+                        !still || input.run || lowest < 5.0 / 35.0,
+                        "{name}: the {} foot hangs {:.1} cm up at frame {frame}",
+                        points[2 * side],
+                        lowest * 35.0
+                    );
                     if let Some(moved) = moved.filter(|_| !input.run) {
                         assert!(
                             moved < 12.0 / 35.0,
