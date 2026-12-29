@@ -456,7 +456,15 @@ fn each_section_is_drawn_under_its_tab_only() {
     let sections: [(StudioTab, &[&str]); 4] = [
         (StudioTab::Land, &["Tiles", "Terrain data"]),
         (StudioTab::Ground, &["Add layer", "Clear painted"]),
-        (StudioTab::Plants, &["Biomes", "Scatter Rules"]),
+        (
+            StudioTab::Plants,
+            &[
+                "Biomes",
+                "Scatter Rules",
+                "Plants already there",
+                "Remove an area",
+            ],
+        ),
         (
             StudioTab::Water,
             &["Fill the hollows", "Roads are in Transport"],

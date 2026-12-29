@@ -139,6 +139,12 @@ impl Quality {
 /// What the app should do, from the panel.
 #[derive(Clone, Debug, PartialEq)]
 pub enum TerrainAction {
+    /// Put the terrain tool down so a click in the Scene View selects a
+    /// plant (to move, change or delete it: `app/plant_selection.rs`).
+    SelectPlants,
+    /// Box Select picking up only plants, to take away those in an area:
+    /// drag a box, then Delete.
+    BoxPlants,
     /// A new flat terrain this many units across, tall and long, with
     /// `samples` samples along X.
     Create {
@@ -373,6 +379,9 @@ pub struct TerrainStudio {
     /// Terrain button, picking a tool and making a terrain turn it on; the
     /// button again, or × with no tool held, turns it off.
     pub shown: bool,
+    /// The Scene View's box filter as it was before Remove an area made it
+    /// pick up only plants, put back when that's done.
+    pub plants_box: Option<crate::viewport::box_filter::BoxFilter>,
     /// When a generator setting last changed (egui seconds), to make a
     /// new preview once they stop changing.
     pub changed_at: Option<f64>,
@@ -458,6 +467,7 @@ impl Default for TerrainStudio {
             preview: None,
             comparing: false,
             shown: false,
+            plants_box: None,
             changed_at: None,
             stroke: None,
             world_preset: 0,
@@ -655,6 +665,7 @@ impl TerrainStudio {
                             self.view_section(ui);
                         }
                         StudioTab::Plants => {
+                            self.fix_plants_card(ui, &mut actions);
                             self.biomes_section(ui, cx, terrain, &mut actions);
                             self.scatter_section(ui, cx, terrain, &mut actions);
                             self.grass_section(ui, cx, terrain, &mut actions);
@@ -1034,6 +1045,56 @@ fn section_open(ui: &mut egui::Ui, title: &str, open: bool, body: impl FnOnce(&m
     .default_open(open)
     .icon(widgets::chevron)
     .show_unindented(ui, body);
+}
+
+impl TerrainStudio {
+    /// The Plants step's way to the plants already there, one at a time or
+    /// an area's worth (Paul 2026-12-29: click a plant to edit it, and take
+    /// plants away from an area). The same two are in the step's bar.
+    fn fix_plants_card(&mut self, ui: &mut egui::Ui, actions: &mut Vec<TerrainAction>) {
+        let palette = theme::palette(ui.ctx());
+        card(ui, |ui| {
+            ui.label(
+                egui::RichText::new(tr("Plants already there"))
+                    .family(theme::medium_family())
+                    .color(palette.text_strong),
+            );
+            let row = |ui: &mut egui::Ui, icon: &str, label: &str, about: &str| {
+                let clicked = ui
+                    .add(widgets::button(
+                        Role::Secondary,
+                        Some(icon),
+                        label,
+                        &palette,
+                    ))
+                    .clicked();
+                hint(ui, about);
+                clicked
+            };
+            if row(
+                ui,
+                icons::CURSOR_CLICK,
+                tr("Select plants"),
+                tr(
+                    "Click a tree, bush or rock in the Scene View: drag it to move it, change it in Properties, or press Delete.",
+                ),
+            ) {
+                actions.push(TerrainAction::SelectPlants);
+            }
+            if row(
+                ui,
+                icons::SELECTION,
+                tr("Remove an area"),
+                tr("Drag a box over the plants to take away, then press Delete."),
+            ) {
+                actions.push(TerrainAction::BoxPlants);
+            }
+            hint(
+                ui,
+                tr("Right-click grass in the Scene View to remove or thin it there."),
+            );
+        });
+    }
 }
 
 /// The header's + New: true when clicked.

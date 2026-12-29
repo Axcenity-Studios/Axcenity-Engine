@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "terrain"
+title = "Select one plant, or clear an area of plants, from the Terrain Studio's Plants step"
+details = "The Plants step's bar and its new Plants already there card have Select plants, to click a tree, bush or rock and move it, change it or delete it, and Remove an area, to drag a box over plants and press Delete. Right-clicking grass still thins it."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

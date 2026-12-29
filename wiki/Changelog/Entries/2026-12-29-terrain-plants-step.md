@@ -1,0 +1,4 @@
+---
+date: 2026-12-29
+---
+- **The Terrain Studio's Plants step leads to the plants already there** (`editor` `terrain_studio.rs` `fix_plants_card`, `TerrainAction::SelectPlants` and `BoxPlants`, `app/terrain.rs` `select_plants_mode` and `box_plants_mode`, `app/terrain_pill.rs`): Paul asked by name for clicking one plant to edit it and for taking plants away from an area. Both already worked (plant selection, Box Select with its Plants filter) but nothing in the Plants step said so. Its bar and a "Plants already there" card now have Select plants (the terrain tool down, the Select tool up) and Remove an area (Box Select on, picking up only plants, the filter put back afterwards), and the card says right-click thins grass. Test `the_plants_step_selects_plants_or_boxes_an_area_of_them`; the bar test checks the Plants step's buttons. `docs/terrain.md`.

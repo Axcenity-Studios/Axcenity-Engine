@@ -157,6 +157,38 @@ impl EditorApp {
         self.terrain.shown = false;
     }
 
+    /// The Plants step's Select plants: the terrain tool down and the
+    /// Select tool up, so a click in the Scene View picks a plant.
+    pub(super) fn select_plants_mode(&mut self) {
+        self.terrain.pick(None);
+        self.tool = crate::gizmo::Tool::Select;
+        self.viewport.box_mode = false;
+        self.put_back_box_filter();
+    }
+
+    /// The Plants step's Remove an area: Box Select on, picking up only
+    /// plants (the filter put back once that's done), so a box then
+    /// Delete takes away the plants in it.
+    pub(super) fn box_plants_mode(&mut self) {
+        self.terrain.pick(None);
+        self.tool = crate::gizmo::Tool::Select;
+        self.viewport.box_mode = true;
+        if self.terrain.plants_box.is_none() {
+            self.terrain.plants_box = Some(self.viewport.box_filter.clone());
+        }
+        let filter = &mut self.viewport.box_filter;
+        for kind in crate::viewport::box_filter::BoxKind::ALL {
+            filter.set(kind, kind == crate::viewport::box_filter::BoxKind::Plants);
+        }
+    }
+
+    /// Puts back the box filter Remove an area narrowed, if it did.
+    fn put_back_box_filter(&mut self) {
+        if let Some(filter) = self.terrain.plants_box.take() {
+            self.viewport.box_filter = filter;
+        }
+    }
+
     /// Whether the Terrain Studio is in use: shown in Properties or on a
     /// tab of its own, in edit mode with a project open.
     pub(super) fn terrain_in_use(&self) -> bool {
@@ -182,6 +214,13 @@ impl EditorApp {
             self.hide_terrain_studio();
         } else if self.terrain.tool.is_some() && !tab {
             self.terrain.shown = true;
+        }
+        // Remove an area is done once Box Select is off, a tool is picked
+        // or the studio is put away: the box filter goes back.
+        if self.terrain.plants_box.is_some()
+            && (!self.viewport.box_mode || self.terrain.tool.is_some() || !self.terrain_in_use())
+        {
+            self.put_back_box_filter();
         }
         // In use without a tab, its rows go at the top of Properties
         // (`tool_panel.rs`); with Properties closed too, its tab opens.
@@ -325,6 +364,8 @@ impl EditorApp {
             TerrainAction::ImportTextureSet(layer) => self.import_texture_set(layer),
             TerrainAction::CopySurfaceAppearance(layer) => self.copy_surface_appearance(layer),
             TerrainAction::Select(id) => self.select_from_viewport(Some(id)),
+            TerrainAction::SelectPlants => self.select_plants_mode(),
+            TerrainAction::BoxPlants => self.box_plants_mode(),
             TerrainAction::StartGenerate => self.start_generate(),
             TerrainAction::StartErode => self.start_erode(),
             TerrainAction::ApplyPreview => self.apply_preview(),
