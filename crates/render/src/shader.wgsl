@@ -1698,9 +1698,11 @@ fn lit_pixel(
         // How brightly it shines back at lamps by the eye
         // (`retroreflection_uniform`).
         retroreflection = maps.levels.z;
-        // A tree's bark greys where its mask says it's weathered.
+        // A tree's bark greys where its mask says it's weathered. On a leaf
+        // (lit as standard only while its own lighting builds, or on a
+        // phone) the mask is its cluster's shade, which mustn't grey it.
         var base_color = shaded.base_color;
-        if foliage {
+        if foliage && maps.shading.y <= 0.0 {
             base_color = weathered_wood(base_color, in.foliage.y);
         }
         // Its Weathering's moss, damp, rust, peeling paint and grime

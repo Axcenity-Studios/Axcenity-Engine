@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "assets"
+title = "No black lines under a smiling character's lower lids"
+details = "A model's blend shapes now light correctly when several are on at once. On the feminine body, a laugh, a scream or a pained face drew thin black jagged lines under the lower lids, because the shapes' shading changes were combined wrongly once the model was loaded."
+features = ["assets.model-import"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

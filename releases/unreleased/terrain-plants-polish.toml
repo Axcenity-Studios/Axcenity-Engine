@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "terrain"
+title = "Many selected plants get a ring each inside one ground outline, and show Mixed where they differ"
+details = "With more than five plants selected, each gets a small ring on the ground and one outline follows the ground round them instead of a box each, faint where a tree stands in front of it. The Plant panel shows Mixed for a value they don't share until you type one, which goes to all of them. Remove an area counts rocks apart from plants."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

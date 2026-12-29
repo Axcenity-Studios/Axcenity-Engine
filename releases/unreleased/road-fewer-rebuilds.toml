@@ -1,0 +1,12 @@
+category = "performance"
+subsystem = "terrain"
+title = "Drawing and reshaping roads no longer freezes the editor in a town"
+details = "Laying a road where it meets others is about four times quicker (a road across a town of six roads: 21 s to under 4 s in our test), and a road far from the others no longer makes every road again. Dragging a road's point moves its outline smoothly and lays the road once it's let go, and the blue preview of the road being drawn is made in the background, so the Scene view keeps moving while it's worked out. The roads come out exactly as before."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"
