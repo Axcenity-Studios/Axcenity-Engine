@@ -53,14 +53,15 @@ pub const HUMANOID_SOCKETS: [(&str, &str); 7] = [
     ("RightFootSocket", "RightFoot"),
 ];
 
-/// Its 96 starter animations (`HumanoidAnimations.glb`): the 84 takes of
+/// Its 99 starter animations (`HumanoidAnimations.glb`): the 84 takes of
 /// Quaternius's Universal Animation Library (CC0), baked onto this
 /// skeleton (`assets/characters/human/mocap.py`), its walk and jog again
 /// with root motion, a natural jump, fall and landing made from its own
 /// (`assets/characters/human/jump_natural.py`, 2026-12-25), its walk,
 /// jog and crouched walk played backward (`walk_back.py`, 2026-12-26),
 /// the stops from a jog (`jog_stop.py`), a vault at a run (`vault.py`,
-/// 2026-12-29) and a roll out of a high landing (`land_roll.py`). `assets/characters/human/README.md` lists every step.
+/// 2026-12-29), a roll out of a high landing (`land_roll.py`) and hanging
+/// from a ledge and going along it (`hang.py`). `assets/characters/human/README.md` lists every step.
 pub static DEFAULT_HUMANOID_ANIMATIONS: &[u8] =
     include_bytes!("../../../assets/characters/human/HumanoidAnimations.glb");
 
@@ -135,7 +136,7 @@ const STUDS: f64 = axcenity_core::units::UNITS_PER_METRE;
 /// every other take of the file, so each can be played by name. A state
 /// whose take doesn't loop says where it goes when the take has played
 /// ([`End`]).
-const STATES: [State; 94] = {
+const STATES: [State; 97] = {
     use End::*;
     const fn s(name: &'static str, take: &'static str, speed: f64, end: End) -> State {
         State {
@@ -172,6 +173,11 @@ const STATES: [State; 94] = {
         // the legs take the fall and it rolls on and up into the jog
         // (`land_roll.py`, 2026-12-29).
         s("LandRoll", "LandRoll", 1.0, ReturnsToIdle),
+        // Hanging from a ledge (`LedgeGrab`) and going along it hand over
+        // hand (`hang.py`, 2026-12-29).
+        s("Hang", "Hang", 1.0, Loops),
+        s("ShimmyLeft", "ShimmyLeft", 1.0, Loops),
+        s("ShimmyRight", "ShimmyRight", 1.0, Loops),
         s("Sit", "Sit", 1.0, Loops),
         s("Crouch", "Crouch", 1.0, Loops),
         s("CrouchWalk", "CrouchWalk", 1.0, Loops),
@@ -715,7 +721,7 @@ mod tests {
         );
         // Every take of the file can be played by a state, but the
         // versions with root motion (clips of a creator's own).
-        assert_eq!(takes.len(), 96);
+        assert_eq!(takes.len(), 99);
         let played: std::collections::BTreeSet<&str> =
             STATES.iter().map(|state| state.take).collect();
         let unplayed: Vec<&str> = takes
@@ -1123,6 +1129,9 @@ mod tests {
             "Slide",
             "Vault",
             "LandRoll",
+            "Hang",
+            "ShimmyLeft",
+            "ShimmyRight",
         ] {
             let take = takes.iter().find(|take| take.name == name).unwrap();
             let bound = take.bind(rig);
@@ -1278,6 +1287,90 @@ mod tests {
         }
         assert!(hands_down, "the hands go down");
         assert!(over, "it goes over");
+    }
+
+    /// Hanging from a ledge (`hang.py`, 2026-12-29): the hands reach up to
+    /// where the controller holds the ledge's top (`TOP` over the feet's
+    /// ground, the wrists just in front of its face), the arms nearly
+    /// straight, and the legs hang under the hips. The takes loop, and going
+    /// along the ledge each hand reaches on in turn while the other holds.
+    #[test]
+    fn the_hang_reaches_up_to_the_ledge_and_shimmies_hand_over_hand() {
+        let model = axcenity_assets::load_model(
+            DEFAULT_HUMANOID_MODEL,
+            Path::new(""),
+            axcenity_assets::ModelFormat::Gltf,
+        )
+        .unwrap();
+        let rig = model.rig.as_deref().unwrap();
+        let takes = axcenity_assets::load_takes(
+            DEFAULT_HUMANOID_ANIMATIONS,
+            axcenity_assets::ModelFormat::Gltf,
+        )
+        .unwrap();
+        let take = |name: &str| takes.iter().find(|take| take.name == name).unwrap();
+        let posed = |name: &str, at: f32| {
+            let take = take(name);
+            let mut pose = rig.rest_pose();
+            take.sample(at, &take.bind(rig), rig, &mut pose);
+            pose
+        };
+        let place = |pose: &axcenity_assets::Pose, name: &str| {
+            rig.world(pose)[rig.bone(name).unwrap()].w_axis.truncate()
+        };
+        let ground = place(&posed("Idle", 0.0), "LeftFoot").y - 0.09;
+        let (top, face) = (1.755, 0.21);
+        for name in ["Hang", "ShimmyLeft", "ShimmyRight"] {
+            let length = take(name).duration;
+            for name_bone in ["LeftHand", "RightHand", "Hips", "LeftFoot"] {
+                let seam = place(&posed(name, 0.0), name_bone)
+                    .distance(place(&posed(name, length), name_bone));
+                assert!(seam < 0.005, "{name} doesn't loop: {name_bone} {seam:.3} m");
+            }
+            for step in 0..=20 {
+                let pose = posed(name, length * step as f32 / 20.0);
+                for side in ["Left", "Right"] {
+                    let hand = place(&pose, &format!("{side}Hand"));
+                    assert!(
+                        (hand.y - ground - top).abs() < 0.08 && (hand.z - face).abs() < 0.08,
+                        "{name} at {step}: the {side} hand at {hand:?}"
+                    );
+                    let [shoulder, elbow] = [
+                        place(&pose, &format!("{side}UpperArm")),
+                        place(&pose, &format!("{side}LowerArm")),
+                    ];
+                    let bend = (elbow - shoulder).angle_between(hand - elbow).to_degrees();
+                    assert!(
+                        bend < 45.0,
+                        "{name} at {step}: the {side} elbow bent {bend:.0} degrees"
+                    );
+                    let foot = place(&pose, &format!("{side}Foot"));
+                    let hips = place(&pose, "Hips");
+                    assert!(
+                        foot.y < hips.y - 0.7,
+                        "{name} at {step}: the {side} foot is up at {foot:?}"
+                    );
+                }
+            }
+        }
+        // Shimmying to its left (+X), each hand holds still for a while and
+        // reaches on to its left once in the loop.
+        let length = take("ShimmyLeft").duration;
+        for side in ["Left", "Right"] {
+            let at: Vec<f32> = (0..=30)
+                .map(|step| {
+                    place(
+                        &posed("ShimmyLeft", length * step as f32 / 30.0),
+                        &format!("{side}Hand"),
+                    )
+                    .x
+                })
+                .collect();
+            let reached = at.windows(2).map(|w| w[1] - w[0]).fold(0.0f32, f32::max);
+            let back = at.windows(2).filter(|w| w[1] < w[0]).count();
+            assert!(reached > 0.02, "the {side} hand never reaches on");
+            assert!(back >= 15, "the {side} hand holds for {back} of 30 steps");
+        }
     }
 
     #[test]

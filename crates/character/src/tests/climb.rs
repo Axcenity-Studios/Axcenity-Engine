@@ -142,6 +142,24 @@ fn climbing_goes_up_at_climb_speed() {
 }
 
 #[test]
+fn climbing_goes_up_at_climb_speed_with_acceleration_on() {
+    let (mut world, controller, body) = cliff();
+    set(&mut world, controller, "ClimbSpeed", 5.0);
+    set(&mut world, controller, "Acceleration", 24.0);
+    set(&mut world, controller, "Deceleration", 36.0);
+    let mut controllers = Controllers::default();
+    run(&mut world, &mut controllers, MoveInput::default(), 5);
+    while !controllers.climbing(controller) {
+        run(&mut world, &mut controllers, forward(), 1);
+        assert!(pos(&world, body).z > -3.0, "it reached the wall");
+    }
+    let start = feet(&world, body);
+    run(&mut world, &mut controllers, forward(), 60);
+    let climbed = feet(&world, body) - start;
+    assert!((climbed - 5.0).abs() < 0.1, "{climbed}");
+}
+
+#[test]
 fn without_wall_climb_or_the_tag_a_wall_stops_the_character() {
     let (mut world, controller, body) = cliff();
     world

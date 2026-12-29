@@ -96,6 +96,9 @@ pub struct Hold {
 pub(crate) struct Grip {
     /// `ClimbSpeed`, units a second; 0 doesn't hold on to anything.
     speed: f32,
+    /// `ShimmySpeed`: units a second a hang goes along its ledge; 0 at
+    /// `speed`.
+    shimmy: f32,
     /// `WallClimb`: any wall too steep to walk climbs, not only ladders.
     walls: bool,
     /// Whether the game has a ladder anywhere.
@@ -120,6 +123,7 @@ impl Grip {
             } else {
                 0.0
             },
+            shimmy: number(world, id, "ShimmySpeed").unwrap_or(0.0).max(0.0),
             walls,
             ladders,
             mantle,
@@ -455,6 +459,11 @@ pub(crate) fn climb(
                     });
                 }
             } else {
+                let along = if grip.shimmy > 0.0 {
+                    grip.shimmy * dt
+                } else {
+                    step
+                };
                 shimmy(
                     world,
                     assets,
@@ -464,7 +473,7 @@ pub(crate) fn climb(
                     hold,
                     (sx, sz),
                     into,
-                    step,
+                    along,
                 );
             }
         }
@@ -776,9 +785,14 @@ pub fn holds_on(world: &World, id: InstanceId) -> bool {
     Grip::read(world, id).looks() || crate::wall_jump::on(world, id)
 }
 
-/// `ClimbSpeed` of controller `id`, units a second, when it holds on to
-/// anything (0: it doesn't).
+/// How fast controller `id` may go holding on, units a second: its
+/// `ClimbSpeed`, or `ShimmySpeed` where a hang goes along faster (0: it
+/// holds on to nothing).
 pub fn climb_speed(world: &World, id: InstanceId) -> f32 {
     let grip = Grip::read(world, id);
-    if grip.looks() { grip.speed } else { 0.0 }
+    if grip.looks() {
+        grip.speed.max(grip.shimmy)
+    } else {
+        0.0
+    }
 }

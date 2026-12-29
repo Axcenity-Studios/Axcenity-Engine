@@ -112,6 +112,7 @@ python -I assets/characters/human/jog_stop.py         # the stops from a jog, af
 python -I assets/characters/human/hinges.py           # elbows and knees bent on their hinges, last of the take steps
 python -I assets/characters/human/vault.py            # adds the vault at a run, after hinges.py (settles its own take)
 python -I assets/characters/human/land_roll.py        # adds the roll out of a high landing, after hinges.py (settles its own take)
+python -I assets/characters/human/hang.py             # adds hanging from a ledge and the shimmies, after land_roll.py (settles its own takes)
 python -I assets/characters/human/refine.py           # the hands and toes divided finer
 python -I assets/characters/human/refine_covers.py    # after refine.py and after anything that writes cover maps
 python -I assets/characters/human/skin_detail.py      # the skin's normal map (about 90 s)
