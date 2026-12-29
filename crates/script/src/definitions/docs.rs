@@ -9903,6 +9903,16 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::SplineScatter,
+        "RemovedSpots",
+        "The spots taken away by hand, by number, separated by spaces, such as \"3 7 12\": in the editor, select one of its models in the Scene View and press Delete. They stay empty when the layout is made again. Empty by default.",
+    ),
+    (
+        ClassName::SplineScatter,
+        "MovedSpots",
+        "The spots moved by hand, each as its number and how far it was moved across the ground in units (X and Z), such as \"5:1.5,-2\", separated by spaces: in the editor, drag one of its models in the Scene View. They stay there when the layout is made again. Empty by default.",
+    ),
+    (
+        ClassName::SplineScatter,
         "Models",
         "The model files it places, separated by `;`, such as \"assets/models/tree.glb; assets/models/rock.glb\". Each spot picks one. In the editor, click models in the Assets panel while it's selected to add or take them out.",
     ),

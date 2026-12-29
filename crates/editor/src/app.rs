@@ -3072,9 +3072,15 @@ impl EditorApp {
             let dropped = clicked
                 .part
                 .is_some_and(|part| self.material_dropper_clicked(part));
+            let piece = clicked
+                .scattered
+                .and_then(|part| self.scatter_piece_of(part));
             if let Some(plant) = clicked.plant {
                 self.picked_junction = None;
                 self.select_plant_clicked(plant, clicked.modifiers);
+            } else if let Some(piece) = piece {
+                self.picked_junction = None;
+                self.select_piece_clicked(piece, clicked.modifiers);
             } else if !dropped && !(self.tool == Tool::Select && self.junction_clicked(&clicked)) {
                 self.picked_junction = None;
                 self.plants_part_clicked(clicked.modifiers);
@@ -3087,13 +3093,19 @@ impl EditorApp {
         }
         if let Some(boxed) = output.boxed.take() {
             let (plants, grass, mode) = (boxed.plants.clone(), boxed.grass.clone(), boxed.mode);
+            let pieces = boxed.pieces.clone();
             self.select_boxed(boxed);
             self.select_boxed_plants(plants, mode);
+            self.select_boxed_pieces(&pieces, mode);
             self.remove_area_boxed(grass, mode);
             ctx.request_repaint();
         }
         if let Some(drag) = output.plant_drag.take() {
             self.drag_plants(drag);
+            ctx.request_repaint();
+        }
+        if let Some(drag) = output.piece_drag.take() {
+            self.drag_pieces(drag);
             ctx.request_repaint();
         }
         if let Some(pointer) = output.terrain.take() {
@@ -3435,6 +3447,8 @@ mod block_undo_tests;
 mod bookmark_tests;
 #[cfg(test)]
 mod box_select_tests;
+#[cfg(test)]
+mod box_tree_line_tests;
 #[cfg(test)]
 mod building_tests;
 #[cfg(test)]
