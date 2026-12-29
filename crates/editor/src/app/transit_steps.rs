@@ -572,13 +572,28 @@ impl EditorApp {
             self.meeting_tracks()
         };
         let mut join = None;
+        let carrying_on = drawing && self.viewport.road_tool.carry_on.is_some();
         card(ui, 1, title, state, &summary, |ui| {
             if bus && railways > 0 && !drawing {
                 ui.label(tr(
                     "Buses drive the roads there are. Draw more if the route needs them.",
                 ));
             }
-            if state == Card::Now {
+            if state == Card::Now && carrying_on {
+                // Draw more track: the drawing goes on from the track's
+                // end (its blue point), so say that, and how to start a
+                // separate track instead.
+                ui.label(tr(
+                    "Drawing on from the end of the track (the blue point): click where it goes next, then at each bend. Double-click or press Enter to finish.",
+                ));
+                ui.label(
+                    egui::RichText::new(tr(
+                        "For a separate track, point back along the track, behind its end, and click where it starts.",
+                    ))
+                    .small()
+                    .weak(),
+                );
+            } else if state == Card::Now {
                 ui.label(tr(
                     "Click on the ground where it starts, then at each bend. Double-click or press Enter to finish.",
                 ));
