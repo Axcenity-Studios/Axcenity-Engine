@@ -400,6 +400,50 @@ fn has_leaves(preset: &Preset) -> bool {
     preset.kind == OpeningKind::Door && preset.leaves > 0 && !preset.operation.rises()
 }
 
+impl PlanPick {
+    /// Its picture as [`Self::draw`] draws it, but a door or window in the
+    /// look picked for new ones (`looks`) when one is: the picked tile
+    /// shows what its tool will make.
+    pub(in crate::app) fn draw_as(
+        self,
+        painter: &Painter,
+        rect: Rect,
+        accent: egui::Color32,
+        looks: &NewLooks,
+    ) {
+        if let PlanPick::Preset(index) = self {
+            let preset = &PRESETS[index];
+            if has_leaves(preset)
+                && let Some(door) = looks.door
+            {
+                // A leaf each side for a pair, in halves of the picture.
+                let leaves = preset.leaves.clamp(1, 2) as f32;
+                let width = rect.width() / leaves;
+                for leaf in 0..preset.leaves.clamp(1, 2) {
+                    let left = rect.min.x + width * f32::from(leaf);
+                    let half = Rect::from_min_max(
+                        egui::pos2(left, rect.min.y),
+                        egui::pos2(left + width, rect.max.y),
+                    );
+                    super::door_styles::draw_style(painter, half, door);
+                }
+                return;
+            }
+            if preset.kind == OpeningKind::Window
+                && let Some(grille) = looks.grille
+            {
+                super::opening_grilles::draw_grille(
+                    painter,
+                    rect,
+                    super::opening_grilles::Pick::Grille(grille),
+                );
+                return;
+            }
+        }
+        self.draw(painter, rect, accent);
+    }
+}
+
 impl EditorApp {
     /// The style row over the Place panel's tiles while a door, window or
     /// stairs tile is picked: how new ones are made, as cards. Nothing for
@@ -412,6 +456,28 @@ impl EditorApp {
         else {
             return;
         };
+        let styled = match pick {
+            PlanPick::Preset(index) => {
+                has_leaves(&PRESETS[index]) || PRESETS[index].kind == OpeningKind::Window
+            }
+            PlanPick::Stairs(..) => true,
+            _ => false,
+        };
+        if !styled {
+            return;
+        }
+        // On a panel of its own, so it reads as the picked tile's.
+        let palette = theme::palette(ui.ctx());
+        egui::Frame::new()
+            .fill(palette.control_hover.gamma_multiply(0.6))
+            .corner_radius(6.0)
+            .inner_margin(egui::Margin::same(8))
+            .show(ui, |ui| self.place_style_cards(ui, pick));
+        ui.add_space(8.0);
+    }
+
+    /// [`Self::place_style_row`]'s cards for `pick`.
+    fn place_style_cards(&mut self, ui: &mut egui::Ui, pick: PlanPick) {
         match pick {
             PlanPick::Preset(index) if has_leaves(&PRESETS[index]) => {
                 let preset = &PRESETS[index];
@@ -457,8 +523,7 @@ impl EditorApp {
                 crate::widgets::section_label(ui, tr("New stairs"));
                 super::stair_styles::new_stair_rows(ui, &mut self.viewport.plan);
             }
-            _ => return,
+            _ => {}
         }
-        ui.add_space(6.0);
     }
 }

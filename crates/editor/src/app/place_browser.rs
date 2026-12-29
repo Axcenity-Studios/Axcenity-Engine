@@ -33,6 +33,8 @@ pub(in crate::app) enum Category {
     /// Block, Sphere, Cylinder, Wedge, Corner Wedge and Capsule parts
     /// (`place_parts.rs`).
     Parts,
+    /// Point, Spot and Rect lights, on their own (`place_lights.rs`).
+    Lights,
     /// The street kit beside a road: utilities, hydrants, parking,
     /// curbside, rural access and streetlights.
     Roads,
@@ -43,9 +45,10 @@ pub(in crate::app) enum Category {
 }
 
 impl Category {
-    pub(in crate::app) const ALL: [Category; 5] = [
+    pub(in crate::app) const ALL: [Category; 6] = [
         Category::Building,
         Category::Parts,
+        Category::Lights,
         Category::Roads,
         Category::Trains,
         Category::Buses,
@@ -55,6 +58,7 @@ impl Category {
         match self {
             Category::Building => tr("Building"),
             Category::Parts => tr("Parts"),
+            Category::Lights => tr("Lights"),
             Category::Roads => tr("Roads"),
             Category::Trains => tr("Trains"),
             Category::Buses => tr("Buses"),
@@ -113,6 +117,8 @@ pub(in crate::app) struct Item {
     pub plan: Option<PlanPick>,
     /// The part shape a Parts tile places.
     pub part: Option<PartType>,
+    /// The light class a Lights tile picks the Lighting tool for.
+    pub light: Option<ClassName>,
 }
 
 impl Item {
@@ -137,6 +143,7 @@ pub(in crate::app) fn items() -> impl Iterator<Item = Item> {
         about: tile.about,
         plan: Some(tile.pick),
         part: None,
+        light: None,
     });
     let parts = super::place_parts::PARTS
         .iter()
@@ -148,6 +155,19 @@ pub(in crate::app) fn items() -> impl Iterator<Item = Item> {
             about,
             plan: None,
             part: Some(shape),
+            light: None,
+        });
+    let lights = super::place_lights::LIGHTS
+        .iter()
+        .map(|&(class, id, label, about)| Item {
+            piece: id,
+            category: Category::Lights,
+            section: tr_key("Plain lights"),
+            label,
+            about,
+            plan: None,
+            part: None,
+            light: Some(class),
         });
     let street = Category::ALL.into_iter().flat_map(|category| {
         KIT.iter()
@@ -159,10 +179,11 @@ pub(in crate::app) fn items() -> impl Iterator<Item = Item> {
                 about: piece.about,
                 plan: None,
                 part: None,
+                light: None,
             })
             .filter(move |item| item.category == category)
     });
-    building.chain(parts).chain(street)
+    building.chain(parts).chain(lights).chain(street)
 }
 
 /// The piece named `piece`, if the panel lists it.
@@ -385,6 +406,9 @@ impl EditorApp {
     pub(in crate::app) fn armed_piece(&self) -> Option<&'static str> {
         if let Some(placing) = &self.placing {
             return Some(placing.piece);
+        }
+        if let Some(id) = self.armed_light() {
+            return Some(id);
         }
         super::place_building::tiles()
             .iter()
@@ -717,7 +741,7 @@ impl EditorApp {
     /// name; hovered, it turns larger in the tooltip.
     fn place_tile(&mut self, ui: &mut egui::Ui, item: Item, side: f32, can_place: bool) {
         let size = egui::vec2(side, side * 0.82 + NAME_ROOM);
-        let sense = if can_place && item.plan.is_some() {
+        let sense = if can_place && (item.plan.is_some() || item.light.is_some()) {
             // A Floor Plan tool is picked, not dragged.
             egui::Sense::click()
         } else if can_place {
@@ -731,16 +755,18 @@ impl EditorApp {
         let visible = ui.is_rect_visible(rect);
         // A Building tile's picture is the Floor Plan panel's drawing, not
         // a rendered one.
-        let picture = (visible && item.plan.is_none() && item.part.is_none())
+        let rendered = item.plan.is_none() && item.part.is_none() && item.light.is_none();
+        let picture = (visible && rendered)
             .then(|| self.asset_browser.piece_picture(ui.ctx(), item.piece))
             .flatten();
-        let failed = (item.plan.is_none() && item.part.is_none())
+        let failed = rendered
             .then(|| self.asset_browser.piece_picture_failed(item.piece))
             .flatten()
             .map(str::to_owned);
-        let armed = match item.plan {
-            Some(pick) => self.plan_armed(pick),
-            None => self.placing.as_ref().is_some_and(|p| p.piece == item.piece),
+        let armed = match (item.plan, item.light) {
+            (Some(pick), _) => self.plan_armed(pick),
+            (_, Some(_)) => self.armed_light() == Some(item.piece),
+            _ => self.placing.as_ref().is_some_and(|p| p.piece == item.piece),
         };
         let palette = theme::palette(ui.ctx());
         let hover = theme::ease(
@@ -766,7 +792,15 @@ impl EditorApp {
         match (&picture, item.plan) {
             (_, Some(pick)) => {
                 painter.rect_filled(frame, 4.0, palette.control_hover.gamma_multiply(0.5));
-                pick.draw(painter, frame.shrink(4.0), palette.accent);
+                if armed {
+                    pick.draw_as(painter, frame.shrink(4.0), palette.accent, &self.new_looks);
+                } else {
+                    pick.draw(painter, frame.shrink(4.0), palette.accent);
+                }
+            }
+            (_, None) if let Some(class) = item.light => {
+                painter.rect_filled(frame, 4.0, palette.control_hover.gamma_multiply(0.5));
+                super::lights::draw_light_kind(painter, frame.shrink(frame.height() * 0.12), class);
             }
             (_, None) if let Some(shape) = item.part => {
                 painter.rect_filled(frame, 4.0, palette.control_hover.gamma_multiply(0.5));
@@ -841,6 +875,12 @@ impl EditorApp {
                     egui::Sense::hover(),
                 );
                 pick.draw(ui.painter(), rect, accent);
+            } else if let Some(class) = item.light {
+                let (rect, _) = ui.allocate_exact_size(
+                    egui::vec2(HOVER_PICTURE, HOVER_PICTURE * 0.75),
+                    egui::Sense::hover(),
+                );
+                super::lights::draw_light_kind(ui.painter(), rect, class);
             } else if let Some(shape) = item.part {
                 let (rect, _) = ui.allocate_exact_size(
                     egui::vec2(HOVER_PICTURE, HOVER_PICTURE * 0.75),
@@ -864,11 +904,15 @@ impl EditorApp {
                             &super::place_building::building_name(pick.tool().label()),
                         )],
                     )),
+                    None if item.light.is_some() => ui.weak(tr(
+                        "Click, then click in the Scene view to place one. It stays on to place \
+                         more; Escape puts it down.",
+                    )),
                     None => ui.weak(tr("Click to place it in the Scene view, or drag it there.")),
                 };
             }
         });
-        if response.drag_started() && item.plan.is_none() {
+        if response.drag_started() && item.plan.is_none() && item.light.is_none() {
             egui::DragAndDrop::set_payload(ui.ctx(), PiecePayload(item.piece));
         }
         if response.clicked() {
@@ -877,6 +921,13 @@ impl EditorApp {
                     let ctx = ui.ctx().clone();
                     self.arm_plan(pick);
                     if self.plan_armed(pick) {
+                        self.place.used(&ctx, item.piece);
+                    }
+                }
+                None if let Some(class) = item.light => {
+                    let ctx = ui.ctx().clone();
+                    self.arm_light(class);
+                    if self.armed_light().is_some() {
                         self.place.used(&ctx, item.piece);
                     }
                 }

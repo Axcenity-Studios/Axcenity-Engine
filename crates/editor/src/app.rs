@@ -197,6 +197,7 @@ mod stair_handles;
 mod plan_elevations;
 mod plan_ghost;
 mod place_building;
+mod place_lights;
 mod place_parts;
 mod place_browser;
 mod plan_gutters;

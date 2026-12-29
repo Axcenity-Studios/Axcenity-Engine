@@ -17,14 +17,14 @@ fn names(sections: &[(String, Vec<Item>)]) -> Vec<&'static str> {
 #[test]
 fn every_street_piece_is_listed_once_in_its_section_in_kit_order() {
     let browser = PlaceBrowser::default();
-    // The street pieces, after the Building tiles and the parts.
+    // The street pieces, after the Building tiles, the parts and the lights.
     let shown: Vec<(String, Vec<Item>)> = browser
         .shown()
         .into_iter()
         .filter(|(_, items)| {
             items
                 .iter()
-                .all(|item| item.plan.is_none() && item.part.is_none())
+                .all(|item| item.plan.is_none() && item.part.is_none() && item.light.is_none())
         })
         .collect();
     let listed = names(&shown);
@@ -542,6 +542,42 @@ fn an_armed_part_stands_on_the_ground_square_to_the_grid_and_a_click_inserts_it(
     assert_eq!(app.history.undo_label(), Some("Insert Sphere"));
 }
 
+#[test]
+fn a_lights_tile_picks_the_lighting_tool_for_its_kind() {
+    let lights: Vec<Item> = items()
+        .filter(|item| item.category == Category::Lights)
+        .collect();
+    assert_eq!(Category::ALL[2], Category::Lights);
+    assert_eq!(
+        lights
+            .iter()
+            .map(|item| item.light.unwrap())
+            .collect::<Vec<_>>(),
+        [
+            ClassName::PointLight,
+            ClassName::SpotLight,
+            ClassName::RectLight
+        ]
+    );
+    let mut app = EditorApp::new(None);
+    app.arm_piece("FireHydrant");
+    app.arm_light(ClassName::SpotLight);
+    assert_eq!(app.tool, Tool::Lighting);
+    assert_eq!(app.build.light, ClassName::SpotLight);
+    assert!(app.placing.is_none(), "the street piece is put down");
+    assert_eq!(app.armed_piece(), Some("light:Spot"));
+    // Another kind, then the same again: back to Select.
+    app.arm_light(ClassName::RectLight);
+    assert_eq!(app.armed_piece(), Some("light:Rect"));
+    app.arm_light(ClassName::RectLight);
+    assert_eq!(app.tool, Tool::Select);
+    assert_eq!(app.armed_piece(), None);
+    // A street piece puts the Lighting tool down.
+    app.arm_light(ClassName::PointLight);
+    app.arm_piece("FireHydrant");
+    assert_eq!(app.tool, Tool::Select);
+}
+
 /// With `AXCENITY_SNAPSHOTS`, the Building group wide and narrow, a door
 /// picked, saved to look at (`place-panel-building*.png`).
 #[test]
@@ -571,19 +607,31 @@ fn the_building_tiles_snapshots() {
             egui::vec2(560.0, 600.0),
             "Panel Door",
         ),
+        (
+            "place-panel-lights.png",
+            egui::vec2(560.0, 500.0),
+            "Panel Door",
+        ),
     ] {
         let mut app = EditorApp::new(None);
-        let parts = name.contains("parts");
-        app.open_place(Some(Shelf::Category(if parts {
+        let shelf = if name.contains("parts") {
             Category::Parts
+        } else if name.contains("lights") {
+            Category::Lights
         } else {
             Category::Building
-        })));
+        };
+        app.open_place(Some(Shelf::Category(shelf)));
         let door = super::super::place_building::tiles()
             .iter()
             .find(|t| t.name == picked)
             .unwrap();
         app.arm_plan(door.pick);
+        // A style picked: the tile shows it.
+        app.new_looks.door = Some(super::super::door_styles::Pick::Style(
+            axcenity_procedural::floor_plan::DoorStyle::Craftsman,
+        ));
+        app.new_looks.grille = Some(axcenity_procedural::floor_plan::Grille::Prairie);
         crate::snapshot::snapshot(&folder.join(name), size, vec![Vec::new(); 3], |ui| {
             ui.ctx().set_pixels_per_point(2.0);
             let palette = theme::palette(ui.ctx());
@@ -644,7 +692,7 @@ fn place_panel_pictures() {
                 .frame(frame)
                 .show(ui, |ui| app.place_pane(ui));
             failed = items()
-                .filter(|item| item.plan.is_none())
+                .filter(|item| item.plan.is_none() && item.part.is_none() && item.light.is_none())
                 .filter_map(|item| {
                     let why = app.asset_browser.piece_picture_failed(item.piece)?;
                     Some(format!("{}: {why}", item.piece))
@@ -654,6 +702,8 @@ fn place_panel_pictures() {
                 items()
                     .filter(|item| {
                         item.plan.is_none()
+                            && item.part.is_none()
+                            && item.light.is_none()
                             && app.asset_browser.piece_picture_failed(item.piece).is_none()
                             && app
                                 .asset_browser
