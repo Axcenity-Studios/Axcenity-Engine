@@ -17,16 +17,44 @@ fn names(sections: &[(String, Vec<Item>)]) -> Vec<&'static str> {
 #[test]
 fn every_street_piece_is_listed_once_in_its_section_in_kit_order() {
     let browser = PlaceBrowser::default();
-    let shown = browser.shown();
+    // The street pieces, after the Building tiles and the parts.
+    let shown: Vec<(String, Vec<Item>)> = browser
+        .shown()
+        .into_iter()
+        .filter(|(_, items)| {
+            items
+                .iter()
+                .all(|item| item.plan.is_none() && item.part.is_none())
+        })
+        .collect();
     let listed = names(&shown);
-    let kit: Vec<&str> = KIT.iter().map(|piece| piece.name).collect();
+    // Roads' pieces first, then Trains', then Buses', each in the kit's
+    // order.
+    let of = |groups: &[&str]| -> Vec<&str> {
+        KIT.iter()
+            .filter(|piece| groups.contains(&piece.group))
+            .map(|piece| piece.name)
+            .collect()
+    };
+    let (trains, buses) = (["Railroad crossing"], ["Transit stop"]);
+    let roads: Vec<&str> = KIT
+        .iter()
+        .map(|piece| piece.group)
+        .filter(|group| !trains.contains(group) && !buses.contains(group))
+        .collect();
+    let kit: Vec<&str> = [of(&roads), of(&trains), of(&buses)].concat();
     assert_eq!(listed, kit);
+    assert_eq!(listed.len(), KIT.len());
     // Each section is one run, in the kit's order of groups.
     let sections: Vec<&str> = shown.iter().map(|(name, _)| name.as_str()).collect();
-    let mut groups: Vec<&str> = KIT.iter().map(|piece| piece.group).collect();
+    let mut groups = roads.clone();
     groups.dedup();
+    assert_eq!(Category::Roads.sections(), groups);
+    assert_eq!(Category::Trains.sections(), trains);
+    assert_eq!(Category::Buses.sections(), buses);
+    groups.extend(trains);
+    groups.extend(buses);
     assert_eq!(sections, groups);
-    assert_eq!(Category::Street.sections(), groups);
     // Every piece has a name of its own, not the fallback.
     for item in items() {
         assert_ne!(item.name(), "Street piece", "{} has no name", item.piece);
@@ -307,10 +335,248 @@ fn street_kit_opens_the_place_panel_on_the_street_pieces() {
     let mut app = EditorApp::new(None);
     assert!(!app.layout.is_open(Pane::Place), "it starts closed");
     app.place.search = "bus".to_owned();
-    app.open_place(Some(Shelf::Category(Category::Street)));
+    app.open_place(Some(Shelf::Category(Category::Roads)));
     assert!(app.layout.is_open(Pane::Place));
-    assert_eq!(app.place.shelf, Shelf::Category(Category::Street));
+    assert_eq!(app.place.shelf, Shelf::Category(Category::Roads));
     assert!(app.place.search.is_empty());
+}
+
+#[test]
+fn the_building_tiles_come_first_by_section_each_once() {
+    use super::super::place_building::tiles;
+    let shown = PlaceBrowser::default().shown();
+    let building: Vec<&str> = shown
+        .iter()
+        .take_while(|(_, items)| items[0].category == Category::Building)
+        .map(|(section, _)| section.as_str())
+        .collect();
+    let sections = [
+        "Doors",
+        "Windows",
+        "Openings",
+        "Stairs and ramps",
+        "Porches",
+        "Railings and fences",
+        "Structure",
+        "Roof pieces",
+        "Wall fixtures",
+    ];
+    assert_eq!(building, sections);
+    assert_eq!(Category::Building.sections(), sections);
+    assert_eq!(Category::ALL[0], Category::Building);
+    // Every door, window and opening preset, stair shape, porch and
+    // fixture, and each tool that places one thing; never a drawing tool.
+    let count = |section: &str| tiles().iter().filter(|t| t.section == section).count();
+    use axcenity_procedural::floor_plan::{FixtureKind, OpeningKind, Preset};
+    assert_eq!(count("Doors"), Preset::of_kind(OpeningKind::Door).count());
+    assert_eq!(
+        count("Windows"),
+        Preset::of_kind(OpeningKind::Window).count()
+    );
+    assert_eq!(
+        count("Openings"),
+        Preset::of_kind(OpeningKind::Opening).count()
+    );
+    assert_eq!(count("Stairs and ramps"), 7);
+    assert_eq!(count("Porches"), 4);
+    assert_eq!(count("Wall fixtures"), FixtureKind::ALL.len());
+    for tile in tiles() {
+        assert!(
+            !matches!(
+                tile.pick.tool(),
+                PlanTool::Select | PlanTool::Wall | PlanTool::Room | PlanTool::Roof
+            ),
+            "{} picks a drawing tool",
+            tile.name
+        );
+        assert!(!tile.about.is_empty(), "{} says what it is", tile.name);
+    }
+    // A tool button elsewhere opens the section of its choices.
+    use super::super::place_building::section_of;
+    assert_eq!(section_of(PlanTool::Door), Some("Doors"));
+    assert_eq!(section_of(PlanTool::Stairs), Some("Stairs and ramps"));
+    assert_eq!(section_of(PlanTool::Fence), Some("Railings and fences"));
+    assert_eq!(section_of(PlanTool::Fixture), Some("Wall fixtures"));
+    assert_eq!(section_of(PlanTool::Wall), None);
+    let mut ids: Vec<&str> = tiles().iter().map(|t| t.id).collect();
+    ids.sort();
+    ids.dedup();
+    assert_eq!(ids.len(), tiles().len(), "every id is its own");
+    // A search finds them too.
+    let browser = PlaceBrowser {
+        search: "garage".to_owned(),
+        ..PlaceBrowser::default()
+    };
+    assert!(names(&browser.shown()).contains(&"plan:Garage Door"));
+}
+
+#[test]
+fn a_building_tile_picks_its_floor_plan_tool_with_its_choice() {
+    use super::super::place_building::{PlanPick, tiles};
+    let ctx = egui::Context::default();
+    let tile = |name: &str| *tiles().iter().find(|t| t.name == name).unwrap();
+    let mut app = EditorApp::new(None);
+    assert!(app.floor_plan_editing().is_none());
+    // A door: a plan is inserted, the Door tool picked with that door.
+    let garage = tile("Garage Door");
+    app.arm_plan(garage.pick);
+    assert!(app.floor_plan_editing().is_some(), "a plan to put it in");
+    assert_eq!(app.viewport.plan.tool, PlanTool::Door);
+    assert_eq!(
+        app.viewport
+            .plan
+            .preset(axcenity_procedural::floor_plan::OpeningKind::Door)
+            .name,
+        "Garage Door"
+    );
+    assert!(app.plan_armed(garage.pick));
+    assert_eq!(app.armed_piece(), Some("plan:Garage Door"));
+    // Another door of the same tool: only it is lit.
+    let french = tile("French Doors");
+    app.arm_plan(french.pick);
+    assert!(app.plan_armed(french.pick) && !app.plan_armed(garage.pick));
+    // Stairs turning left.
+    let stairs = tile("U-shaped stairs, turning left");
+    app.arm_plan(stairs.pick);
+    assert_eq!(app.viewport.plan.tool, PlanTool::Stairs);
+    assert_eq!(
+        app.viewport.plan.stair_shape,
+        axcenity_procedural::floor_plan::StairShape::U
+    );
+    assert!(app.viewport.plan.stair_turn_left);
+    assert!(!app.plan_armed(tile("U-shaped stairs").pick));
+    // A porch, a fixture and a plain tool.
+    let deck = tile("Deck");
+    app.arm_plan(deck.pick);
+    assert_eq!(app.viewport.plan.tool, PlanTool::Porch);
+    assert!(matches!(deck.pick, PlanPick::Porch(1)));
+    assert_eq!(app.viewport.plan.porch_kind, 1);
+    let tap = tile("Hose Tap");
+    app.arm_plan(tap.pick);
+    assert_eq!(app.viewport.plan.tool, PlanTool::Fixture);
+    assert_eq!(app.viewport.plan.fixture_kind, 1);
+    let chimney = tile("Chimney");
+    app.arm_plan(chimney.pick);
+    assert_eq!(app.viewport.plan.tool, PlanTool::Chimney);
+    // Clicked again, it's put down.
+    app.arm_plan(chimney.pick);
+    assert_eq!(app.viewport.plan.tool, PlanTool::Select);
+    assert_eq!(app.armed_piece(), None);
+    // A street piece puts a Floor Plan tool down, and a tile a piece.
+    app.arm_plan(garage.pick);
+    app.arm_piece("FireHydrant");
+    assert_eq!(app.viewport.plan.tool, PlanTool::Select);
+    app.arm_plan(garage.pick);
+    assert!(app.placing.is_none());
+    assert_eq!(app.viewport.plan.tool, PlanTool::Door);
+    // Recent keeps a tile like a piece.
+    app.place.used(&ctx, garage.id);
+    let recent = PlaceBrowser {
+        shelf: Shelf::Recent,
+        ..std::mem::take(&mut app.place)
+    };
+    assert_eq!(names(&recent.shown()), ["plan:Garage Door"]);
+}
+
+#[test]
+fn the_parts_group_lists_the_ribbons_six_shapes() {
+    let parts: Vec<Item> = items()
+        .filter(|item| item.category == Category::Parts)
+        .collect();
+    assert_eq!(Category::ALL[1], Category::Parts);
+    assert_eq!(Category::Parts.sections(), ["Shapes"]);
+    let shapes: Vec<Insertable> = parts
+        .iter()
+        .map(|item| Insertable::Part(item.part.unwrap()))
+        .collect();
+    assert_eq!(shapes, Insertable::PARTS);
+    for item in &parts {
+        assert_eq!(item.label, Insertable::Part(item.part.unwrap()).label());
+    }
+}
+
+#[test]
+fn an_armed_part_stands_on_the_ground_square_to_the_grid_and_a_click_inserts_it() {
+    let ctx = egui::Context::default();
+    let mut app = app_pointing_at(Vec3::new(10.3, 0.0, 19.8));
+    app.arm_piece("part:Wedge");
+    assert_eq!(app.armed_piece(), Some("part:Wedge"));
+    app.update_place_ghost();
+    let ghost = app.viewport.ghost.ghost().expect("a ghost under the mouse");
+    assert!(ghost.verdict.fits());
+    assert!(!ghost.pieces.is_empty());
+    let pose = app.placing.as_ref().unwrap().at.clone().unwrap();
+    assert_eq!(pose.yaw, 0.0, "square to the world, not to the camera");
+    // Turned a step with `.`, then placed.
+    app.placing.as_mut().unwrap().turn = TURN_STEP * 6.0;
+    app.update_place_ghost();
+    app.place_armed_piece(&ctx);
+    assert_eq!(app.history.undo_label(), Some("Insert Wedge"));
+    let [part] = app.selection[..] else {
+        panic!("the new part is selected");
+    };
+    let get = |name| app.world.get(part).unwrap().property(name).cloned();
+    assert_eq!(
+        get("Shape"),
+        Some(Value::PartType(axcenity_core::PartType::Wedge))
+    );
+    assert_eq!(get("BlueprintTexture"), Some(Value::Bool(true)));
+    let Some(Value::Vector3(at)) = get("Position") else {
+        panic!("a position");
+    };
+    let size = super::super::place_parts::part_size(axcenity_core::PartType::Wedge);
+    let snapped = |v: f32| app.snap.units(v);
+    assert_eq!((at.x, at.z), (snapped(10.3), snapped(19.8)));
+    assert!(
+        (at.y - size.y / 2.0).abs() < 1e-3,
+        "standing on the floor: {at:?}"
+    );
+    let Some(Value::Vector3(turn)) = get("Orientation") else {
+        panic!("an orientation");
+    };
+    assert_eq!(turn.y, 90.0);
+    assert_eq!(app.place.recent, ["part:Wedge"]);
+    assert!(app.placing.is_some(), "it stays armed for the next");
+    // Dropped from the panel, square to the world.
+    app.drop_piece(&ctx, "part:Sphere", Vec3::new(-4.0, 0.0, 3.0));
+    assert_eq!(app.history.undo_label(), Some("Insert Sphere"));
+}
+
+/// With `AXCENITY_SNAPSHOTS`, the Building group wide and narrow, a door
+/// picked, saved to look at (`place-panel-building*.png`).
+#[test]
+fn the_building_tiles_snapshots() {
+    let Some(folder) = std::env::var_os("AXCENITY_SNAPSHOTS").map(std::path::PathBuf::from) else {
+        return;
+    };
+    for (name, size) in [
+        ("place-panel-building.png", egui::vec2(560.0, 2900.0)),
+        ("place-panel-building-narrow.png", egui::vec2(270.0, 4000.0)),
+        ("place-panel-parts.png", egui::vec2(560.0, 600.0)),
+    ] {
+        let mut app = EditorApp::new(None);
+        let parts = name.contains("parts");
+        app.open_place(Some(Shelf::Category(if parts {
+            Category::Parts
+        } else {
+            Category::Building
+        })));
+        let door = super::super::place_building::tiles()
+            .iter()
+            .find(|t| t.name == "Panel Door")
+            .unwrap();
+        app.arm_plan(door.pick);
+        crate::snapshot::snapshot(&folder.join(name), size, vec![Vec::new(); 3], |ui| {
+            ui.ctx().set_pixels_per_point(2.0);
+            let palette = theme::palette(ui.ctx());
+            let frame = egui::Frame::new()
+                .fill(palette.panel)
+                .inner_margin(egui::Margin::symmetric(8, 6));
+            egui::CentralPanel::default()
+                .frame(frame)
+                .show(ui, |ui| app.place_pane(ui));
+        });
+    }
 }
 
 /// The panel drawn wide (groups down the side) and narrow (chips), each
@@ -325,11 +591,26 @@ fn place_panel_pictures() {
         return;
     };
     std::fs::create_dir_all(&dir).unwrap();
-    let project = crate::app::tests::copy_of_example("touched", "place-panel");
-    for (name, width, height) in [("wide", 560.0, 3300.0), ("narrow", 270.0, 4000.0)] {
+    // Kept between runs, so a run stopped part way (the cloud's software
+    // GPU runs short of memory) picks up from the pictures already cached.
+    let project = std::env::temp_dir().join("axcenity-place-panel-pictures");
+    if !project.join("world.json").exists() {
+        let copy = crate::app::tests::copy_of_example("touched", "place-panel");
+        let _ = std::fs::remove_dir_all(&project);
+        std::fs::rename(&copy, &project).expect("the copy moves");
+    }
+    // The street pieces by group (the Building tiles are drawings of
+    // their own: `the_building_tiles_snapshots`).
+    for (name, shelf, width, height) in [
+        ("wide", Category::Roads, 560.0, 3300.0),
+        ("narrow", Category::Roads, 270.0, 4000.0),
+        ("trains", Category::Trains, 560.0, 700.0),
+        ("buses", Category::Buses, 560.0, 900.0),
+    ] {
         // An app of its own for each: its pictures are textures of the
         // recorder's own context (the second reads them from the cache).
         let mut app = EditorApp::new(Some(&project));
+        app.open_place(Some(Shelf::Category(shelf)));
         let mut recorder =
             crate::snapshot::Recorder::new(egui::vec2(width, height)).expect("a GPU");
         let waiting = std::cell::Cell::new(usize::MAX);
@@ -345,6 +626,7 @@ fn place_panel_pictures() {
                 .frame(frame)
                 .show(ui, |ui| app.place_pane(ui));
             failed = items()
+                .filter(|item| item.plan.is_none())
                 .filter_map(|item| {
                     let why = app.asset_browser.piece_picture_failed(item.piece)?;
                     Some(format!("{}: {why}", item.piece))
@@ -353,7 +635,8 @@ fn place_panel_pictures() {
             waiting.set(
                 items()
                     .filter(|item| {
-                        app.asset_browser.piece_picture_failed(item.piece).is_none()
+                        item.plan.is_none()
+                            && app.asset_browser.piece_picture_failed(item.piece).is_none()
                             && app
                                 .asset_browser
                                 .piece_picture(ui.ctx(), item.piece)

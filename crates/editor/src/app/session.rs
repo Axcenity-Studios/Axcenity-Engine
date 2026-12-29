@@ -364,6 +364,10 @@ impl EditorApp {
                 grass.join(", ")
             ));
         }
+        // And its built-in trees: planted and scattered ones become today's
+        // species, unless someone changed their recipe (on a thread: a tree
+        // takes seconds to grow).
+        self.start_tree_refresh(&project.folder);
 
         // The last project's cooking stops when it's dropped here.
         self.cooker = self

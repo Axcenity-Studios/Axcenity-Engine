@@ -252,7 +252,8 @@ fn hold(
 }
 
 /// While the movement record says the character hangs from a ledge, both
-/// hands go on its top, a shoulder apart, palms down; a vault goes over on
+/// hands go on its top, a shoulder apart, palms down (a hang's wrists just
+/// in front of its face, 2026-12-29); a vault goes over on
 /// one, the other left as the take has it (2026-12-29); past the point of
 /// a vault where it lets go, neither is on it.
 #[test]
@@ -310,11 +311,15 @@ fn hanging_from_a_ledge_puts_both_hands_on_its_top_and_a_vault_one_till_it_lets_
                 hand.y,
                 edge.y
             );
+            // A hang's wrists are just in front of the face (the heels of
+            // the hands on the edge); a climb's on the top.
             let onto = (hand - edge).dot(ahead);
-            assert!(
-                (-0.05 * body.reach..body.reach * 0.2).contains(&onto),
-                "{kind:?}: at the edge: {onto}"
-            );
+            let at_edge = if matches!(kind, MoveKind::Hang | MoveKind::Shimmy) {
+                -0.12 * body.reach..0.0
+            } else {
+                -0.05 * body.reach..body.reach * 0.2
+            };
+            assert!(at_edge.contains(&onto), "{kind:?}: at the edge: {onto}");
         }
         let apart = (hands[0] - hands[1]).dot(body.left);
         let shoulders = body.shoulder[0].distance(body.shoulder[1]);

@@ -813,7 +813,7 @@ pub fn light_has_part_parent(world: &World, near: Option<InstanceId>) -> bool {
 /// capsules are 4 long (along X) and 2 across, so they look like what they
 /// are straight away; a corner wedge is a 2-unit cube's corner, so its
 /// slopes are 45°.
-fn new_part_size(shape: PartType) -> Vector3 {
+pub fn new_part_size(shape: PartType) -> Vector3 {
     match shape {
         PartType::Block | PartType::Wedge => Vector3::new(4.0, 1.0, 2.0),
         PartType::CornerWedge => Vector3::new(2.0, 2.0, 2.0),

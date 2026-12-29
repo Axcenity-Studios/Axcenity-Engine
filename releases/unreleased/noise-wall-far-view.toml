@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "terrain"
+title = "Noise walls and road chain link look better from far away"
+details = "From 40 m and more, a noise wall no longer shows the same marks on every course of panels: each course takes its own part of the concrete, some turned round, its broad blotches are fainter so the joints don't read as blocky steps, and the damp line under each joint comes and goes. A road's chain link fence keeps its posts and top rail as fine lines fading into the distance instead of breaking into dots, and a road's Board fence now weathers to bare wood where its paint peels."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

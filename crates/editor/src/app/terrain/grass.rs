@@ -178,6 +178,44 @@ impl EditorApp {
         Some(layer)
     }
 
+    /// Remove or Thin grass here from the Scene View's right-click menu:
+    /// picks the Grass brush on that terrain in its Thin mode (leaving
+    /// nothing for Remove), and thins the grass under the click with one
+    /// stamp, as one undo step. Dragging then goes on with the brush.
+    pub(in crate::app) fn grass_picked(&mut self, pick: crate::viewport::GrassPick) {
+        if self.playing() || self.world.terrain(pick.terrain).is_none() {
+            return;
+        }
+        if self.terrain.target != Some(pick.terrain) {
+            self.terrain.target = Some(pick.terrain);
+            self.select_from_viewport(Some(pick.terrain));
+        }
+        self.terrain.pick(Some(TerrainTool::Grass));
+        self.terrain.grass_mode = GrassMode::Thin;
+        if pick.remove {
+            self.terrain.grass_leave = 0.0;
+        } else if self.terrain.grass_leave <= 0.0 {
+            self.terrain.grass_leave = crate::terrain_studio::GRASS_THIN_LEAVE;
+        }
+        self.layout.open(Pane::Terrain);
+        self.finish_stroke();
+        let Some((operation, label)) =
+            self.stroke_operation(pick.terrain, TerrainTool::Grass, pick.point, false)
+        else {
+            return;
+        };
+        self.terrain.stroke = Some(ActiveStroke {
+            terrain: pick.terrain,
+            once: false,
+            operation,
+            stroke: Stroke::new(),
+            recorder: EditRecorder::new(),
+            label,
+        });
+        self.stroke_to(pick.point, 0.0);
+        self.finish_stroke();
+    }
+
     /// The Grass brush's type to paint with: the one picked, if it's still
     /// one of the terrain's painted types, else its first; with none, a
     /// Wild Meadow is added for it.

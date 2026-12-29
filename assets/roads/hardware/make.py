@@ -195,6 +195,10 @@ def noise_wall(rng):
     # The damp band under the joint: 30 to 90 mm, ragged.
     band = 0.06 + 0.03 * noise(rng, 0.05, 0.3)[0][None, :]
     damp = np.clip(1.0 - down / np.maximum(band, 0.01), 0, 1) ** 0.8
+    # Broken along the joint, heavier and lighter by turns, so stacked
+    # courses don't each show the same even dashed line at 40 m.
+    patchy = np.clip(0.35 + 0.9 * noise(rng, 0.25, 0.4)[0][None, :], 0, 1)
+    damp = damp * patchy
     # Drips: runs down from the joint, a few millimetres to 3 cm wide,
     # each its own length (0.15 to 1.2 m), broken and wandering as water
     # leaves them, fading as they go.
@@ -206,7 +210,9 @@ def noise_wall(rng):
     drips = np.clip((0.8 * wide + 0.9 * thin) * broken * fade, 0, 1)
     lime = np.clip(noise(rng, 0.006, 0.4) - 2.0, 0, None) * fade
     blotch = noise(rng, 0.05)
-    grey = 1.0 + 0.05 * grain + 0.045 * sand + 0.03 * mottle + 0.03 * blotch
+    # Little broad mottling: each panel takes its own part of the picture,
+    # so broad clouds ended in hard steps at the joints, blocky at 40 m.
+    grey = 1.0 + 0.05 * grain + 0.045 * sand + 0.01 * mottle + 0.018 * blotch
     grey = grey - 0.1 * dark_specks + 0.07 * light_specks
     grey = grey / grey.mean() * 0.5
     rgb = np.repeat(grey[..., None], 3, axis=-1) * np.array([1.02, 1.0, 0.96])

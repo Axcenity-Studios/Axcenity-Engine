@@ -19,6 +19,7 @@ use axcenity_anim::read_state_machine;
 use axcenity_assets::Assets;
 use axcenity_character::Controllers;
 use axcenity_character::climb::HoldKind;
+use axcenity_core::locomotion::MoveKind;
 use axcenity_core::{ClassName, InstanceId, PlayRequest, Value, Vector3, World};
 use axcenity_nav::{NavMesh, SharedNavMesh};
 use mlua::{FromLua, Function, Lua};
@@ -1382,8 +1383,22 @@ impl Humanoids {
             // over one; a state machine without it stands still.
             Some(State::Climbing) => {
                 let controller = pieces.controller.unwrap_or(humanoid);
+                // Going along a ledge it shimmies the way it goes, where
+                // the state machine has it (2026-12-29, `hang.py`).
+                let shimmy = controllers
+                    .movement(controller)
+                    .filter(|frame| frame.kind == MoveKind::Shimmy)
+                    .and_then(|frame| frame.heading)
+                    .map(|heading| {
+                        if heading > 0.0 {
+                            SHIMMY_LEFT
+                        } else {
+                            SHIMMY_RIGHT
+                        }
+                    })
+                    .filter(|&take| has(take));
                 let take = match controllers.hold(controller) {
-                    Some(HoldKind::Hang) => "Hang",
+                    Some(HoldKind::Hang) => shimmy.unwrap_or(HANG),
                     Some(HoldKind::Mantle) => "ClimbUp",
                     _ => "Climb",
                 };
@@ -1444,6 +1459,12 @@ impl Humanoids {
                 } else if playing == Some(Some(LAND_ROLL)) {
                     // Up running: the take ends in the jog's stride.
                     Some(ROLL_BLEND)
+                } else if matches!(name, HANG | SHIMMY_LEFT | SHIMMY_RIGHT)
+                    && matches!(playing, Some(Some(HANG | SHIMMY_LEFT | SHIMMY_RIGHT)))
+                {
+                    // Setting off along the ledge and stopping: the hips
+                    // swing over into the trail and back.
+                    Some(SHIMMY_BLEND)
                 } else {
                     (name == LAND || matches!(playing, Some(Some(JOG_STOP | SLIDE_END))))
                         .then_some(LAND_BLEND)
@@ -1471,6 +1492,12 @@ const VAULT: &str = "Vault";
 /// (`HardLandingHeight`): hard, and rolled out of at a run.
 const LAND_HARD: &str = "LandHard";
 const LAND_ROLL: &str = "LandRoll";
+/// The Animator states a Humanoid plays hanging from a ledge, and going
+/// along it to its left and its right, and how long it blends between them.
+const HANG: &str = "Hang";
+const SHIMMY_LEFT: &str = "ShimmyLeft";
+const SHIMMY_RIGHT: &str = "ShimmyRight";
+const SHIMMY_BLEND: f64 = 0.2;
 /// How long up out of a roll blends into the run, in seconds.
 const ROLL_BLEND: f64 = 0.15;
 const VAULT_BLEND: f64 = 0.08;

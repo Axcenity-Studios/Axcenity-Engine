@@ -221,8 +221,10 @@ fn the_properties_panel_offers_the_presets_with_nothing_or_lighting_selected() {
     app.selection.clear();
     let shown = panel(&mut app);
     assert!(has(&shown, "Environment presets"), "{shown:?}");
+    // Each by its name in words ("SnowDay" reads "Snow Day").
     for name in BUILT_IN {
-        assert!(shown.iter().any(|text| text == name), "{name}: {shown:?}");
+        let label = axcenity_editor_kit::label_text::humanize(name, "");
+        assert!(shown.contains(&label), "{label}: {shown:?}");
     }
     assert!(has(&shown, "Save current as"), "{shown:?}");
     assert_eq!(steps_of(&app), 0, "drawing it changes nothing");
@@ -566,8 +568,38 @@ fn nothing_selected_shows_the_scenes_time_weather_and_sun_first() {
             .unwrap_or_else(|| panic!("{part} in {shown:?}"))
     };
     assert!(at("Scene") < at("Day and Night"));
-    assert!(at("Day and Night") < at("Weather & Surface Detection"));
-    assert!(at("Weather & Surface Detection") < at("Environment presets"));
+    // Just "Weather", its presets and no particle row: the surfaces and
+    // the particle kinds are the full weather panel's (coordinator
+    // 2026-12-29).
+    let weather = shown
+        .iter()
+        .position(|text| text.ends_with(" Weather"))
+        .unwrap_or_else(|| panic!("a Weather heading in {shown:?}"));
+    assert!(at("Day and Night") < weather);
+    assert!(weather < at("Drizzle"));
+    assert!(at("Drizzle") < at("Environment presets"));
+    for gone in [
+        "Weather & Surface Detection",
+        "Particles:",
+        "Weather Enabled",
+        "Roof Occlusion",
+        "Surface Mask",
+        "Custom Profiles",
+        "Turn it on for days",
+        "Drag the dial",
+    ] {
+        assert!(!has(&shown, gone), "{gone} in {shown:?}");
+    }
+    // Built-in environment presets in words, not code names.
+    assert!(
+        has(&shown, "Snow Day") && !has(&shown, "SnowDay"),
+        "{shown:?}"
+    );
+    // One line about Play, as the switch is (off here).
+    assert!(
+        has(&shown, "while you play"),
+        "the line that follows the switch: {shown:?}"
+    );
     assert!(at("Environment presets") < at("Services and recent"));
     assert!(
         has(&shown, "Latitude") || has(&shown, "°C"),
@@ -580,4 +612,58 @@ fn nothing_selected_shows_the_scenes_time_weather_and_sun_first() {
     );
     assert_eq!(steps_of(&app), 0, "drawing it changes nothing");
     let _ = std::fs::remove_dir_all(&folder);
+}
+
+/// Picking a weather preset with nothing selected turns the weather on by
+/// itself (Clear turns it off), and the one in use is lit, so nobody has
+/// to find a "Weather Enabled" box first (coordinator 2026-12-29).
+#[test]
+fn a_weather_preset_turns_the_weather_on_by_itself() {
+    use crate::weather_inspector::{
+        WeatherInspectorAction, apply_action, built_in_profiles, find_weather,
+    };
+    let mut world = World::new();
+    let preset = |name: &str| {
+        built_in_profiles()
+            .into_iter()
+            .find(|p| p.name == name)
+            .unwrap()
+    };
+    let enabled = |world: &World| {
+        find_weather(world)
+            .and_then(|id| world.get(id))
+            .and_then(|w| w.property("Enabled").and_then(Value::as_bool))
+            .unwrap_or(false)
+    };
+    assert!(!enabled(&world));
+    apply_action(
+        &mut world,
+        WeatherInspectorAction::ApplyProfile(preset("Drizzle")),
+    );
+    assert!(enabled(&world), "Drizzle turns the weather on");
+    apply_action(
+        &mut world,
+        WeatherInspectorAction::ApplyProfile(preset("Clear")),
+    );
+    assert!(!enabled(&world), "Clear turns it off");
+
+    // The one in use is lit among the scene's presets: Drizzle now, and
+    // Clear once the weather is off.
+    apply_action(
+        &mut world,
+        WeatherInspectorAction::ApplyProfile(preset("Drizzle")),
+    );
+    let in_use = |world: &World| {
+        built_in_profiles()
+            .into_iter()
+            .filter(|p| crate::weather_inspector::in_use(world, p))
+            .map(|p| p.name)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(in_use(&world), ["Drizzle"]);
+    apply_action(
+        &mut world,
+        WeatherInspectorAction::ApplyProfile(preset("Clear")),
+    );
+    assert_eq!(in_use(&world), ["Clear"]);
 }

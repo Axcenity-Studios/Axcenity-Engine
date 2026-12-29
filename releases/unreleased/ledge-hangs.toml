@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "gameplay"
+title = "Characters hang from ledges and go along them hand over hand"
+details = "The default character now has hang and shimmy animations: it hangs from nearly straight arms against the wall, and going along a ledge each hand holds still on the top while the other reaches on. A new character controller property, ShimmySpeed, sets how fast a hang goes along (0 keeps ClimbSpeed, as before); the Natural movement preset sets 0.7 m/s. Fixes: with the Natural preset a hang crept along a ledge and a ladder climbed far slower than ClimbSpeed, and after going along a ledge the hands reached back to where it was grabbed."
+features = ["gameplay.humanoid"]
+fixes = []
+introduces_issues = []
+prs = [1900]
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

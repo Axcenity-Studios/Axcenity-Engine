@@ -1,0 +1,57 @@
+{
+  "de": {
+    "Buses": "Busse",
+    "Roads": "Straßen",
+    "Trains": "Züge"
+  },
+  "es": {
+    "Buses": "Autobuses",
+    "Roads": "Carreteras",
+    "Trains": "Trenes"
+  },
+  "fr": {
+    "Buses": "Bus",
+    "Roads": "Routes",
+    "Trains": "Trains"
+  },
+  "it": {
+    "Buses": "Autobus",
+    "Roads": "Strade",
+    "Trains": "Treni"
+  },
+  "ja": {
+    "Buses": "バス",
+    "Roads": "道路",
+    "Trains": "鉄道"
+  },
+  "ko": {
+    "Buses": "버스",
+    "Roads": "도로",
+    "Trains": "기차"
+  },
+  "pl": {
+    "Buses": "Autobusy",
+    "Roads": "Drogi",
+    "Trains": "Pociągi"
+  },
+  "pt-BR": {
+    "Buses": "Ônibus",
+    "Roads": "Ruas e estradas",
+    "Trains": "Trens"
+  },
+  "ru": {
+    "Buses": "Автобусы",
+    "Roads": "Дороги",
+    "Trains": "Поезда"
+  },
+  "tr": {
+    "Buses": "Otobüsler",
+    "Roads": "Yollar",
+    "Trains": "Trenler"
+  },
+  "zh-Hans": {
+    "Buses": "公交",
+    "Roads": "道路",
+    "Trains": "火车"
+  }
+}
