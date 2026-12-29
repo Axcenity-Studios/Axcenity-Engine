@@ -64,6 +64,7 @@ mod dialogues;
 mod documents;
 mod door_details;
 mod door_styles;
+mod garage_doors;
 mod glass_finishes;
 mod opening_grilles;
 mod drop_to_surface;
@@ -3304,6 +3305,8 @@ mod documents_tests;
 mod door_details_tests;
 #[cfg(test)]
 mod door_styles_tests;
+#[cfg(test)]
+mod garage_doors_tests;
 #[cfg(test)]
 mod opening_grilles_tests;
 #[cfg(test)]

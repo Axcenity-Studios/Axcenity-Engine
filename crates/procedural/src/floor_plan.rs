@@ -93,6 +93,7 @@ pub use openings::free_shape::{FreeShape, ShapePoint};
 #[cfg(test)]
 pub(crate) use openings::shaped::leftover as openings_shaped_leftover;
 pub use openings::door_styles::DoorStyle;
+pub use openings::garage::GarageStyle;
 pub use openings::grilles::{Grille, LEADED_GLASS, STAINED_GLASS, StainedPattern};
 pub use openings::surrounds::{Band, Head as OpeningHead, Sill as OpeningSill, Surround};
 pub use openings::{PRESETS, Preset, Swing, aperture, inside_side, opening_blocks, swings};
@@ -162,6 +163,9 @@ pub enum DoorOperation {
     Sliding,
     /// One curtain rolls up into a box over the head.
     RollUp,
+    /// Hinged sections ride up tracks and turn back under the ceiling,
+    /// as most garage doors do (`floor_plan/openings/garage.rs`).
+    Sectional,
 }
 
 impl DoorOperation {
@@ -171,13 +175,21 @@ impl DoorOperation {
             DoorOperation::Hinged => "Hinged",
             DoorOperation::Sliding => "Sliding",
             DoorOperation::RollUp => "RollUp",
+            DoorOperation::Sectional => "Sectional",
         }
+    }
+
+    /// Whether it rises out of the doorway (a garage door's ways), with
+    /// no leaves to hang.
+    pub fn rises(self) -> bool {
+        matches!(self, DoorOperation::RollUp | DoorOperation::Sectional)
     }
 
     fn of(value: Option<&Value>) -> DoorOperation {
         match value {
             Some(Value::EnumItem(item)) if item.item == "Sliding" => DoorOperation::Sliding,
             Some(Value::EnumItem(item)) if item.item == "RollUp" => DoorOperation::RollUp,
+            Some(Value::EnumItem(item)) if item.item == "Sectional" => DoorOperation::Sectional,
             _ => DoorOperation::Hinged,
         }
     }
@@ -461,6 +473,10 @@ pub struct Opening {
     /// pattern (`StainedPattern`).
     pub grille: Grille,
     pub stained: StainedPattern,
+    /// A sectional garage door's panels (`GarageStyle`), and whether its
+    /// top section is a row of lights (`GarageWindows`).
+    pub garage_style: GarageStyle,
+    pub garage_windows: bool,
 }
 
 /// Where an opening ends up in its wall: units along it from its `Start`
@@ -796,6 +812,8 @@ impl Plan {
                     door_style: DoorStyle::of(item.property("DoorStyle")),
                     grille: Grille::of(item.property("Grille")),
                     stained: StainedPattern::of(item.property("StainedPattern")),
+                    garage_style: GarageStyle::of(item.property("GarageStyle")),
+                    garage_windows: flag(item, "GarageWindows", false),
                 }),
                 ClassName::PlanRoom => rooms.push(Room {
                     id: child,
