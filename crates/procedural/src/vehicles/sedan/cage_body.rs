@@ -29,9 +29,9 @@ const COWL: f64 = -1.18;
 fn belt(z: f64) -> f64 {
     curve(
         &[
-            (-1.84, 0.83),
-            (-1.60, 0.862),
-            (-1.41, 0.89),
+            (-1.84, 0.775),
+            (-1.60, 0.845),
+            (-1.41, 0.885),
             (-1.0, 0.915),
             (-0.84, 0.92),
             (0.0, 0.935),
@@ -128,7 +128,7 @@ const FRONT_END: f64 = -1.81;
 const REAR_END: f64 = 2.04;
 /// How square the plan's corners are (2 a quarter circle).
 const FRONT_SQUARENESS: f64 = 2.0;
-const REAR_SQUARENESS: f64 = 3.8;
+const REAR_SQUARENESS: f64 = 2.6;
 
 #[derive(Clone, Copy, Debug)]
 enum Station {
@@ -232,12 +232,12 @@ fn side_column(z: f64) -> [DVec3; ROWS] {
     [
         abs(0.0, FLOOR),
         abs(w * 0.5, FLOOR),
-        side(-0.09, FLOOR + 0.005),
-        side(-0.075, SILL),
-        side(-0.036 + flare * 0.6, 0.30),
+        side(-0.12, FLOOR + 0.005),
+        side(-0.11, SILL),
+        side(-0.055 + flare * 0.6, 0.30),
         // The lower door crease, rising a little toward the back.
         side(
-            -0.006 + flare,
+            -0.03 + flare,
             0.40 + 0.05 * ((z + 1.8) / 3.8).clamp(0.0, 1.0),
         ),
         side(-0.012 + flare * 0.5, 0.60),
@@ -247,9 +247,9 @@ fn side_column(z: f64) -> [DVec3; ROWS] {
             // belt's, squeezing the lamp's band to a point.
             let squeeze = tail_lamp_squeeze(z);
             let y = crease + (b - crease) * (0.45 + 0.51 * squeeze);
-            side(-0.02 - 0.022 * squeeze, y)
+            side(-0.03 - 0.018 * squeeze, y)
         },
-        side(-0.048, b),
+        side(-0.075, b),
         rim,
         glass(
             foot + (rail - foot) * 0.5,
@@ -347,10 +347,10 @@ const REAR_FACE: [DVec2; 8] = [
     DVec2::new(-0.02, 0.41),
     DVec2::new(0.0, 0.55),
     DVec2::new(-0.012, 0.60),
-    DVec2::new(-0.02, 0.65),
-    DVec2::new(-0.05, 0.85),
-    DVec2::new(-0.11, 1.02),
-    DVec2::new(-0.19, 1.09),
+    DVec2::new(-0.055, 0.65),
+    DVec2::new(-0.085, 0.85),
+    DVec2::new(-0.13, 1.03),
+    DVec2::new(-0.17, 1.108),
 ];
 
 fn column(st: Station) -> [DVec3; ROWS] {
@@ -396,11 +396,22 @@ pub fn cage() -> Cage {
     }
 }
 
-/// The wheel arch's top at `z`, if there's one.
+/// The wheel arch's top at `z`, if there's one: a circle round the
+/// wheel, and past each of its ends a round corner down into the sill or
+/// bumper (a quarter circle from the circle's end at the wheel's middle
+/// height down to the sill), instead of a square one.
 fn arch_top(z: f64) -> Option<f64> {
+    let corner = ARCH_MIDDLE - SILL;
     [FRONT_AXLE, REAR_AXLE].iter().find_map(|axle| {
-        let dz = z - axle;
-        (dz.abs() < ARCH).then(|| ARCH_MIDDLE + (ARCH * ARCH - dz * dz).sqrt())
+        let dz = (z - axle).abs();
+        if dz < ARCH {
+            Some(ARCH_MIDDLE + (ARCH * ARCH - dz * dz).sqrt())
+        } else if dz < ARCH + corner {
+            let out = ARCH + corner - dz;
+            Some(SILL + corner - (corner * corner - out * out).max(0.0).sqrt())
+        } else {
+            None
+        }
     })
 }
 
@@ -1038,7 +1049,7 @@ pub fn lining() -> Mesh {
         // would stand out into it.
         let near_arch = [FRONT_AXLE, REAR_AXLE]
             .iter()
-            .any(|axle| (z - axle).abs() < ARCH + 0.08);
+            .any(|axle| (z - axle).abs() < ARCH + (ARCH_MIDDLE - SILL) + 0.08);
         if near_arch && v < 8.0 {
             return None;
         }

@@ -90,9 +90,12 @@ pub(super) enum Zone {
 }
 
 fn side_half_width(z: f64) -> f64 {
-    // Narrowing a little more toward the tail, so the rear tapers in plan.
+    // Widest at the doors, the plan narrowing past the wheels by about 9
+    // cm a side at the nose and 10 at the tail.
+    let d = z - 0.05;
+    let past = (d.abs() - 1.3).max(0.0) / 0.6;
     let tail = ((z - 1.6) / 0.8).max(0.0);
-    HALF_WIDTH - 0.012 * ((z - 0.05) / 2.0).powi(2) - 0.035 * tail * tail
+    HALF_WIDTH - 0.025 * (d / 1.8).powi(2) - 0.065 * past * past - 0.01 * tail * tail
 }
 
 /// A point on the body's outside at `zone`, `v` rows up its cage (a
