@@ -1,7 +1,7 @@
 category = "improvement"
 subsystem = "gameplay"
 title = "Feet step one at a time"
-details = "With foot placement on, a character's feet no longer both step at once when it stops or turns: the foot leading the way the body moves steps first and the other waits for it to land. Games can also ask a planted foot to step now, as a punch steps in, and that step skims the floor instead of lifting high."
+details = "With foot placement on, a character's feet no longer both step at once when it stops or turns: the foot leading the way the body moves steps first and the other waits for it to land. Games can also ask a planted foot to step now, as a punch steps in, and that step skims the floor instead of lifting high, with the other foot following low behind it."
 features = ["gameplay.humanoid"]
 fixes = []
 introduces_issues = []
