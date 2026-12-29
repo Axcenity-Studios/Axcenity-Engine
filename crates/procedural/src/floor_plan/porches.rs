@@ -906,10 +906,19 @@ pub fn porch_view(plan: &Plan, layout: &Layout, porch: &Porch) -> Option<PorchVi
 /// none), or in its own `RoofCovering` over the main roof's material and
 /// colour.
 fn roof_look(plan: &Plan, porch: &Porch) -> Look {
+    match covering_roof(plan, porch) {
+        Some(roof) => super::roofing::look(&roof),
+        None => part(Material::Slate, Color3::new(0.32, 0.3, 0.32), 0.0),
+    }
+}
+
+/// The roof whose covering `porch`'s roof is in ([`roof_look`]): none for
+/// the plain slate a porch has with no roof to copy.
+fn covering_roof(plan: &Plan, porch: &Porch) -> Option<Roof> {
     // On a ground floor whose roof is upstairs, that roof.
     let main = main_roof(plan).or(plan.roof_above.as_ref());
     match (porch.covering, main) {
-        (Some(covering), Some(main)) => super::roofing::look(&Roof {
+        (Some(covering), Some(main)) => Some(Roof {
             covering,
             // A covering of its own in its own usual colour.
             color: if covering == Covering::Plain {
@@ -919,16 +928,24 @@ fn roof_look(plan: &Plan, porch: &Porch) -> Look {
             },
             ..main.clone()
         }),
-        (Some(covering), None) if covering.material_file().is_some() => {
-            super::roofing::look(&Roof {
-                covering,
-                color: covering.color(),
-                ..stand_in_roof(porch.id, FLATTEST, 1.0)
-            })
-        }
+        (Some(covering), None) if covering.material_file().is_some() => Some(Roof {
+            covering,
+            color: covering.color(),
+            ..stand_in_roof(porch.id, FLATTEST, 1.0)
+        }),
         // Roofing materials: the main roof's covering.
-        (None, Some(main)) => super::roofing::look(main),
-        _ => part(Material::Slate, Color3::new(0.32, 0.3, 0.32), 0.0),
+        (None, Some(main)) => Some(main.clone()),
+        _ => None,
+    }
+}
+
+/// The raised seams and eaves' ends of `porch`'s covering over its
+/// slopes `faces`, as the house's roof has them (`roofing::blocks`).
+fn covering_blocks(out: &mut Vec<Block>, plan: &Plan, porch: &Porch, faces: &[RoofFace]) {
+    if let Some(roof) = covering_roof(plan, porch)
+        && roof.covering != Covering::Plain
+    {
+        out.extend(super::roofing::blocks(plan, &roof, faces, &[]));
     }
 }
 
@@ -1033,6 +1050,7 @@ fn pitched_roof(out: &mut Vec<Block>, plan: &Plan, at: &Placed, porch: &Porch, w
     super::roof_slabs::mitred_slabs(out, &tops, ROOF, &look);
     // Roofing materials: its courses run from each slope's eave.
     super::roofing::lay_all(&mut out[first..], &faces, ROOF);
+    covering_blocks(out, plan, porch, &faces);
 
     let out_from = Vec3::new(at.out.x, 0.0, at.out.y);
     let metal = part(Material::Metal, Color3::new(0.22, 0.23, 0.25), 0.0);
@@ -1165,6 +1183,24 @@ fn roof_blocks(out: &mut Vec<Block>, plan: &Plan, at: &Placed, porch: &Porch) {
         on_top(0.0, v1),
         -slope,
     ));
+    // Its seams down the slope: its top as two triangles, from the eave.
+    let corner = |u: f32, v: f32| on_top(u, v);
+    let (u0, u1) = (-side, l + side);
+    let eave = [corner(u0, v1), corner(u1, v1)];
+    let faces = [
+        [corner(u0, v1), corner(u1, v1), corner(u1, v0)],
+        [corner(u0, v1), corner(u1, v0), corner(u0, v0)],
+    ]
+    .map(|corners| RoofFace {
+        corners,
+        kind: FaceKind::Slope,
+        edge: 0,
+        eave,
+        up_slope: -slope,
+        normal: up,
+        climbed: 0.0,
+    });
+    covering_blocks(out, plan, porch, &faces);
     // Flashing up the wall's face over the roof's top edge.
     let metal = part(Material::Metal, Color3::new(0.22, 0.23, 0.25), 0.0);
     out.push(Block {

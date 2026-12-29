@@ -198,3 +198,79 @@ fn the_ribbon_centres_its_groups_when_asked() {
     );
     let _ = std::fs::remove_dir_all(&folder);
 }
+
+/// No group's caption says the same as a button in it (coordinator
+/// 2026-12-29: World's "Terrain" caption sat right under the Terrain
+/// button and did nothing when clicked, an easy wrong click). Every
+/// built-in page, at 1920 wide so no group folds.
+#[test]
+fn no_ribbon_caption_repeats_a_button_above_it() {
+    use crate::ribbon_tabs::ActiveTab;
+    use crate::ribbon_tabs::modes::Mode;
+    let folder = copy_of_example("touched", "ribbon-caption-repeats");
+    let mut app = EditorApp::new(Some(&folder));
+    let ctx = theme::test_context();
+    let input = || egui::RawInput {
+        screen_rect: Some(egui::Rect::from_min_size(
+            egui::Pos2::ZERO,
+            egui::vec2(1920.0, 1080.0),
+        )),
+        ..Default::default()
+    };
+    let plain = |text: &str| -> String {
+        text.chars()
+            .filter(|c| !('\u{e000}'..='\u{f8ff}').contains(c) && *c != '▾')
+            .collect::<String>()
+            .trim()
+            .to_lowercase()
+    };
+    let mut repeats = Vec::new();
+    for mode in Mode::ALL {
+        for &page in mode.pages() {
+            app.ribbon_tabs.set_active(ActiveTab::BuiltIn(page));
+            let mut output = None;
+            for _ in 0..4 {
+                output = Some(crate::theme::run(&ctx, input(), |ui| app.frame(ui, None)));
+            }
+            // The ribbon's texts, under the tab row and above the panels.
+            let texts: Vec<(String, egui::Rect)> = output
+                .unwrap()
+                .shapes
+                .iter()
+                .filter_map(|clipped| match &clipped.shape {
+                    egui::Shape::Text(text) => Some((
+                        plain(text.galley.text()),
+                        text.galley.rect.translate(text.pos.to_vec2()),
+                    )),
+                    _ => None,
+                })
+                .filter(|(text, rect)| {
+                    !text.is_empty() && rect.top() > 60.0 && rect.bottom() < 150.0
+                })
+                .collect();
+            // Captions sit on the lowest line.
+            let line = texts
+                .iter()
+                .map(|(_, r)| r.center().y)
+                .fold(f32::MIN, f32::max);
+            for (caption, under) in texts
+                .iter()
+                .filter(|(_, r)| (r.center().y - line).abs() < 2.0)
+            {
+                let above = texts.iter().any(|(text, r)| {
+                    text == caption
+                        && r.center().y < line - 6.0
+                        && (r.center().x - under.center().x).abs() < 120.0
+                });
+                if above {
+                    repeats.push(format!("{page:?}: {caption}"));
+                }
+            }
+        }
+    }
+    let _ = std::fs::remove_dir_all(&folder);
+    assert!(
+        repeats.is_empty(),
+        "captions that repeat a button: {repeats:?}"
+    );
+}
