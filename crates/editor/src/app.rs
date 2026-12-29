@@ -2895,6 +2895,15 @@ impl EditorApp {
                 )
                 .show(ui, |ui| self.status_bar(ui));
         }
+        // The mode rail down the left, under the toolbar (layout A,
+        // `ribbon_tabs/modes.rs`).
+        if has_project {
+            egui::Panel::left("mode rail")
+                .exact_size(crate::ribbon_tabs::modes::RAIL_WIDTH)
+                .resizable(false)
+                .frame(egui::Frame::new().fill(palette.app_bg))
+                .show(ui, |ui| self.ribbon_tabs.rail(ui));
+        }
         // Every panel is a tab in the docking area, which fills the rest of
         // the window (see `layout.rs`). Each panel acts on what was done in
         // it as soon as it's drawn; the viewport's output is handled below.
