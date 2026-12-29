@@ -10,7 +10,7 @@ A **Fighter** inside a character makes it fight hand to hand: punches and combos
 
 ## 1. Try it in the sample
 
-On the start screen, open **Learn › Hand combat** and, under **Try it in a sample**, press **Open sample** beside **Hand Combat**. Press **Play**. A sparring partner walks up to you and fights. Knock it out to win the round, and a new one steps in. You wear blue and the partner red. The score and both fighters' health are at the top of the screen, and the controls are on a panel at the bottom, which fades once you've thrown a few blows:
+On the start screen, open **Learn › Hand combat** and, under **Try it in a sample**, press **Open sample** beside **Hand Combat**. Press **Play**. A sparring partner walks up to you, circles just out of your reach and steps in to punch. Knock it out to win the round, and a new one steps in. You wear blue and the partner red. The score and both fighters' health are at the top of the screen, and the controls are on a panel at the bottom, which fades once you've thrown a few blows:
 
 | Do this | To |
 |---|---|
@@ -31,7 +31,8 @@ A light blow makes the other flinch, a medium or heavy one staggers them back, a
 ## 3. Give your own characters a Fighter
 
 1. Select a character's Model in the Explorer: the default character, or any character with a skinned Body, an Animator, a Health and a controller.
-2. Choose **Insert › Fighter**, then press Play. A character placed in the World fights at once. For the characters players spawn as, add a Fighter from a script, as `Fighters.server.lua` in the sample does.
-3. For an enemy, turn the Fighter's **PlayerControlled** off and fight with it from a Script, as `Opponent.server.lua` does.
+2. Choose **Insert › Fighter**, then press Play. A character placed in the World fights at once, and falls to the floor when it's knocked out.
+3. For the characters players spawn as, select **PlayerSetup** in the Explorer and turn on **Players fight hand to hand** under Characters in Properties. Each player then spawns with a Fighter, no script needed. (The sample predates this and adds them from `Fighters.server.lua`.)
+4. For an enemy, turn the Fighter's **PlayerControlled** off and fight with it from a Script, as `Opponent.server.lua` does.
 
 The Fighter's properties (**Moveset** Unarmed or Sword, **DamageScale**, **AutoTarget** and **TargetRange**), its `Hit`, `Blocked` and `Parried` events and how a blow lands are on the [Fighter](../api/classes/Fighter.md) page. In a multiplayer game everyone's blows are judged on the server where the attacker saw the other player, and your own punches start on your screen the moment you click.
