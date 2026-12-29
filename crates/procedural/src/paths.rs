@@ -564,6 +564,14 @@ pub const GUTTER: f32 = 1.3;
 /// 12 as a pan is laid. It's deeper than [`SURFACE_RISE`], so Apply sinks
 /// the ground under the pan to keep it out of sight.
 pub const GUTTER_FALL: f32 = 0.1;
+/// Units above a road's line Apply lays the ground under its gutter pans
+/// and the solid pieces behind its curbs: well under the pan's foot at
+/// the curb, as the ground between a terrain's samples (2 units apart in
+/// an ordinary one) is drawn straight from the one under the surface (at
+/// the line) to the next, and at the pan's foot, 1.3 units from the
+/// surface's edge, it can still be a third of the way up to it. A curb
+/// ramp comes down to the pan there, and shows any ground above it.
+pub const UNDER_PAN: f32 = SURFACE_RISE - GUTTER_FALL - 0.1;
 /// Units a mulch planting strip's top lies under the curb's
 /// ([`streetscape::verge_sink`](crate::streetscape)).
 pub const MULCH_SINK: f32 = 0.08;
@@ -806,7 +814,7 @@ impl PathSettings {
     pub fn ground_offset(&self, away: f32) -> f32 {
         let half = self.width / 2.0;
         if self.curbs && away > half && away < self.solid_behind_curb() - 0.01 {
-            return SURFACE_RISE - GUTTER_FALL - 0.02;
+            return UNDER_PAN;
         }
         if self.curbs && away > half {
             // Under a mulch planting strip, below the mulch.
@@ -823,7 +831,7 @@ impl PathSettings {
         }
         if self.curbs && away > half - GUTTER.min(half) {
             // Under the gutter pan, a little below its foot at the curb.
-            return SURFACE_RISE - GUTTER_FALL - 0.02;
+            return UNDER_PAN;
         }
         if self.has_wheel_tracks() {
             return -(self.dip + wheel_tracks::RUT_SINK) * wheel_tracks::rut(away);
@@ -1841,7 +1849,7 @@ pub fn apply_line_held(
                     // (Under a corner's curb and sidewalk too, which reach
                     // down: by how far this is from the side road, it was
                     // the verge's height, over them.)
-                    SURFACE_RISE - GUTTER_FALL - 0.02
+                    UNDER_PAN
                 } else {
                     path.ground_offset(away.min(half))
                 };

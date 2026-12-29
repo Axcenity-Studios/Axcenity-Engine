@@ -2860,6 +2860,7 @@ impl ScenePipeline {
                 (rays, prepass),
                 (&self.light_buffer, &self.tile_buffer),
                 uniform,
+                timer.filter(|timer| timer.splits_ray_steps()),
             );
             true
         } else {
@@ -4068,6 +4069,10 @@ impl ScenePipeline {
                 .as_ref()
                 .filter(|_| self.time_gpu)
                 .map_or([None; RayStep::COUNT], gpu_timer::GpuTimer::last_ray_steps),
+            ray_shadow_step_times: self.gpu_timer.as_ref().filter(|_| self.time_gpu).map_or(
+                [None; RayShadowStep::COUNT],
+                gpu_timer::GpuTimer::last_ray_shadow_steps,
+            ),
             ray_cpu_times: self
                 .ray_scene
                 .as_ref()

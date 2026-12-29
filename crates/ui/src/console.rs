@@ -748,6 +748,12 @@ pub fn part_times(
                 .zip(stats.ray_step_times)
                 .filter_map(|(step, time)| Some((step.label(), time?))),
         )
+        .chain(
+            axcenity_render::RayShadowStep::ALL
+                .into_iter()
+                .zip(stats.ray_shadow_step_times)
+                .filter_map(|(step, time)| Some((step.label(), time?))),
+        )
         .collect()
 }
 

@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "editor"
+title = "Quick Building lands on open ground"
+details = "A Quick Building now goes on open ground near where the view looks, with room round it, instead of over a road, a row of trees or a block that happens to be there. With no open ground near (on a slope, say) it stays where the view looks."
+features = []
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"
