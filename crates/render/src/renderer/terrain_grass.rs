@@ -622,6 +622,8 @@ mod tests {
             height_range: [0.0, 0.0],
             samples: values,
             mown: Vec::new(),
+            edge: Vec::new(),
+            edge_split: 1,
         };
         let a = ground(1, vec![[0.0, 1.0], [0.0, -1.5]]);
         let b = ground(2, vec![[0.0, 0.5], [0.0, 0.0]]);
@@ -639,6 +641,8 @@ mod tests {
             height_range: [0.0, 0.0],
             samples: vec![[0.0, 1.0]; 3],
             mown,
+            edge: Vec::new(),
+            edge_split: 1,
         };
         let unmown = ground(1, Vec::new());
         // A farm track's middle strip (0.6) is shorter grass, not a lawn.
@@ -704,6 +708,8 @@ mod tests {
             height_range: [0.0, 0.0],
             samples: vec![[0.0, 1.0]],
             mown: vec![255],
+            edge: Vec::new(),
+            edge_split: 1,
         };
         let (a, b, c, d) = (ground(1), ground(2), ground(3), ground(4));
         assert_eq!(cover_texels(&[&a]), vec![255, 0, 0, 255]);

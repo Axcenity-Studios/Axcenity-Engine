@@ -3486,6 +3486,8 @@ mod game_tests_tests;
 #[cfg(test)]
 mod game_ui_tests;
 #[cfg(test)]
+mod grass_edge_tests;
+#[cfg(test)]
 mod graph_zoom_tests;
 #[cfg(test)]
 mod graphics_benchmark_tests;

@@ -3805,6 +3805,17 @@ pub struct GrassGround {
     /// (its full height) to 255 (cut to nothing). Empty when none of it
     /// is, as for a terrain nothing mowed.
     pub mown: Vec<u8>,
+    /// Row by row, on a grid `edge_split` times finer than `samples`'
+    /// (`(samples_x - 1) * edge_split + 1` a row, from the same corner):
+    /// how far (units, seen from above) each spot is from the nearest
+    /// part that keeps the grass off, below 0 under one (minus how far in
+    /// from its edge). Between spots it's read as a slope, so the grass
+    /// stops at a part's very edge rather than at the last sample short
+    /// of it. Empty when no part is near.
+    pub edge: Vec<f32>,
+    /// How many spots of `edge` a side each of `samples`' cells has (0 is
+    /// read as 1).
+    pub edge_split: u32,
 }
 
 /// How a grass layer looks. Lengths in units; colors sRGB.
