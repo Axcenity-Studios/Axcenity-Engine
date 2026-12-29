@@ -32,9 +32,18 @@ impl EditorApp {
         // never sent.
         let generators = &mut self.generators;
         let assets = &self.assets;
+        // While a road's point is dragged only its outline follows the
+        // mouse (`road_reshaping`): the roads are made again once it's let
+        // go, so no frame of the drag waits for them (in a town each could
+        // take seconds).
+        let holding = self.road_drag.is_some();
         // A floor plan door's IsOpen shows at once while editing.
         let problems = self.world.unrecorded(|world| {
-            let problems = generators.update(world, assets);
+            let problems = if holding {
+                Vec::new()
+            } else {
+                generators.update(world, assets)
+            };
             generators.swing_doors(world, f64::INFINITY);
             // Traffic signals cycle while editing too; their Light is left
             // as set, since it's saved.

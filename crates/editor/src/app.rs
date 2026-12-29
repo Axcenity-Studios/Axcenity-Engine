@@ -725,8 +725,9 @@ pub struct EditorApp {
     laying_road: Option<InstanceId>,
     /// Where the drawing laying it began, and the road it carries on.
     laying_run: Option<roads::LayingRun>,
-    /// When the road tool's ghost was last made (`app/road_ghost.rs`).
-    road_ghost_pace: road_ghost::RoadGhostPace,
+    /// The road tool's ghost being made on its own thread
+    /// (`app/road_ghost.rs`).
+    road_ghost_job: road_ghost::RoadGhostJob,
     /// The options the next road is drawn with (the Roads panel).
     road_options: road_panel::RoadOptions,
     /// A junction clicked in the Scene view that has no Intersection yet
@@ -1732,7 +1733,7 @@ impl EditorApp {
             transit: transit_lines::TransitLines::default(),
             laying_road: None,
             laying_run: None,
-            road_ghost_pace: Default::default(),
+            road_ghost_job: Default::default(),
             road_options: road_panel::RoadOptions::default(),
             picked_junction: None,
             copied_intersection: None,

@@ -105,7 +105,17 @@ impl EditorApp {
                     .is_some_and(|i| i.class() == ClassName::TerrainPath)
             })
             .collect();
-        let now = self.laid_ground(&roads);
+        // Each road's line, worked out once for both below.
+        let each: Vec<(InstanceId, LaidGround)> = roads
+            .iter()
+            .map(|&road| (road, self.laid_ground(&[road])))
+            .collect();
+        let now = LaidGround {
+            roads: each
+                .iter()
+                .flat_map(|(_, laid)| laid.roads.iter().cloned())
+                .collect(),
+        };
         let mut unkept = false;
         for (terrain, placement) in self.terrains() {
             let Some(data) = self.world.terrain(terrain) else {
@@ -160,16 +170,11 @@ impl EditorApp {
                 })
             })
         };
-        let mut again: Vec<InstanceId> = Vec::new();
-        for &road in &roads {
-            if again.contains(&road) {
-                continue;
-            }
-            let laid = self.laid_ground(&[road]);
-            if laid.roads.iter().any(|(_, line, path)| near(line, path)) {
-                again.push(road);
-            }
-        }
+        let again: Vec<InstanceId> = each
+            .iter()
+            .filter(|(_, laid)| laid.roads.iter().any(|(_, line, path)| near(line, path)))
+            .map(|&(road, _)| road)
+            .collect();
         for road in again {
             let Some(settings) = self.world.get(road).and_then(PathSettings::of) else {
                 continue;
