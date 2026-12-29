@@ -50,6 +50,7 @@ mod strokes;
 mod tiles;
 mod world_presets;
 
+pub(super) use built_in::TREE_VARIANTS;
 pub(super) use world_presets::WorldPresets;
 
 pub(super) use coasts::CoastView;
