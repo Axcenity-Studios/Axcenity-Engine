@@ -85,12 +85,17 @@ pub struct WallFixture {
     pub flip: bool,
 }
 
-/// The brass of a hose tap.
-const BRASS: Color3 = Color3::new(0.63, 0.54, 0.36);
+/// The brass of a hose tap: a satin yellow brass.
+const BRASS: Color3 = Color3::new(0.8, 0.65, 0.34);
 /// The red cast wheel of a hose tap.
 const WHEEL_RED: Color3 = Color3::new(0.55, 0.09, 0.07);
 /// Galvanized or stainless steel.
 const STEEL: Color3 = Color3::new(0.78, 0.79, 0.8);
+/// A whip connector's zinc grey.
+fn steel_grey() -> Look {
+    part(Material::Metal, Color3::new(0.6, 0.61, 0.62), 0.0)
+}
+
 /// Grey PVC conduit.
 const PVC: Color3 = Color3::new(0.6, 0.62, 0.63);
 /// Near black: a meter's base, a unit's fan, the inside of a vent.
@@ -219,9 +224,19 @@ fn wall_plate(sides: Vec<Vec<DVec2>>, z0: f32, z1: f32, fillet: f32, by: [f32; 3
 }
 
 fn add(at: &Piece, name: &'static str, body: Option<Body>, look: &Look, out: &mut Vec<Block>) {
-    if let Some(body) = body {
-        out.extend(at.solid(name, body, DQuat::IDENTITY, look));
+    let Some(mut block) = body.and_then(|body| at.solid(name, body, DQuat::IDENTITY, look)) else {
+        return;
+    };
+    // Brass out of doors is satin, not polished: drawn dull in its own
+    // colour, not in the built-in Metal's look (a grey steel's, which
+    // turned it olive in the sun).
+    if let Look::Swept(swept) = &mut block.look
+        && swept.material == Material::Metal
+        && swept.color == BRASS
+    {
+        std::sync::Arc::make_mut(swept).dull = true;
     }
+    out.push(block);
 }
 
 /// An electric meter: a grey socket box 28 by 40 cm with a drip lip over
@@ -732,9 +747,9 @@ fn air_conditioner(at: &Piece, paint: &Look, entry: f32, out: &mut Vec<Block>) {
         ],
         [0.0, 0.0, c],
     ));
-    // Charcoal blades over the galvanized floor of the unit, so they show
-    // through the guard.
-    let blades = part(Material::SmoothPlastic, Color3::new(0.3, 0.3, 0.31), 0.0);
+    // Pale aluminium blades over the galvanized floor of the unit: in the
+    // shade under the guard they read mid grey, as real ones do.
+    let blades = part(Material::SmoothPlastic, Color3::new(0.66, 0.67, 0.68), 0.0);
     add(at, "AcFan", Some(merged(fan)), &blades, out);
     let floor = part(Material::Metal, Color3::new(0.58, 0.59, 0.58), 0.0);
     out.push(at.cube(
@@ -862,11 +877,25 @@ fn air_conditioner(at: &Piece, paint: &Look, entry: f32, out: &mut Vec<Block>) {
         [box_x, box_y - 13.0, 4.5],
         [box_x, box_y - 26.0, 6.0],
         [box_x - 4.0, box_y - 42.0, 14.0],
-        [half + 12.0, low + 40.0, c - half + 8.0],
-        [half + 1.0, low + 34.0, panel_z],
+        [half + 16.0, low + 36.0, panel_z],
+        [half + 2.4, low + 36.0, panel_z],
     ]
     .into_iter()
     .map(|p| DVec3::from(p.map(f64::from)))
     .collect();
     add(at, "AcDisconnect", tube(1.1, &whip, 8.0, false), &dark, out);
+    // Its connector: square into the service panel, so the conduit's cut
+    // end never shows.
+    let fitting = [
+        [half + 3.4, low + 36.0, panel_z],
+        [half + 0.6, low + 36.0, panel_z],
+    ]
+    .map(|p| DVec3::from(p.map(f64::from)));
+    add(
+        at,
+        "AcDisconnect",
+        tube(1.7, &fitting, 0.0, false),
+        &steel_grey(),
+        out,
+    );
 }

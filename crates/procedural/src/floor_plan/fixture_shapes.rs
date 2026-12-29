@@ -301,12 +301,18 @@ pub(super) fn circle(r: f32, sides: usize) -> Vec<DVec2> {
 /// A round tube `r` cm across its middle along `path` (cm), bent round
 /// `bend` cm at its corners; `closed` for a ring.
 pub(super) fn tube(r: f32, path: &[DVec3], bend: f32, closed: bool) -> Option<Body> {
-    let along = (path[1] - path[0]).normalize_or_zero();
-    let up = if along.y.abs() < 0.9 {
-        DVec3::Y
-    } else {
-        DVec3::X
+    // Its section's up: the axis furthest from square to every stretch
+    // of it. Along a stretch, the section has no up to turn by and
+    // pinches (a whip ending along the wall it set off up did).
+    let worst = |axis: DVec3| {
+        path.windows(2)
+            .map(|w| (w[1] - w[0]).normalize_or_zero().dot(axis).abs())
+            .fold(0.0, f64::max)
     };
+    let up = [DVec3::Y, DVec3::X, DVec3::Z]
+        .into_iter()
+        .min_by(|a, b| worst(*a).total_cmp(&worst(*b)))
+        .unwrap_or(DVec3::Y);
     profile::sweep(
         &circle(r, 12),
         path,

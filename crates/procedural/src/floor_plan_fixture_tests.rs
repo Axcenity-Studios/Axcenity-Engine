@@ -204,3 +204,60 @@ fn a_plan_fixture_makes_its_parts_as_its_children() {
     let children = world.get(id).unwrap().children().len();
     assert!(children > 10, "{children}");
 }
+
+#[test]
+fn a_taps_brass_is_satin_yellow_and_drawn_in_its_own_colour() {
+    let blocks = blocks_of(FixtureKind::HoseTap, &[]);
+    let brass: Vec<_> = blocks
+        .iter()
+        .filter(|b| b.name == "HoseTap")
+        .filter_map(|b| match &b.look {
+            Look::Swept(swept) if swept.material == axcenity_core::Material::Metal => Some(swept),
+            _ => None,
+        })
+        .collect();
+    assert!(!brass.is_empty());
+    for swept in brass {
+        // Dull: not the built-in Metal's grey steel look over its colour.
+        assert!(swept.dull, "{:?}", swept.color);
+        let c = swept.color;
+        assert!(c.r > 0.75 && c.r > c.g && c.g > c.b * 1.6, "yellow: {c:?}");
+    }
+}
+
+#[test]
+fn an_acs_conduit_ends_square_in_its_connector_at_the_service_panel() {
+    let blocks = blocks_of(FixtureKind::AirConditioner, &[]);
+    let pieces: Vec<_> = blocks.iter().filter(|b| b.name == "AcDisconnect").collect();
+    // The box, its hood, its switch, the conduit and the connector.
+    assert_eq!(pieces.len(), 5);
+    let (conduit, connector) = (corners(pieces[3]), corners(pieces[4]));
+    let (low, high) = connector.iter().fold(
+        (Vec3::splat(f32::MAX), Vec3::splat(f32::MIN)),
+        |(l, h), &p| (l.min(p), h.max(p)),
+    );
+    // The conduit's end lies inside the connector, which is round, square
+    // to the panel.
+    let ends: Vec<Vec3> = conduit
+        .iter()
+        .copied()
+        .filter(|p| p.x >= low.x - 1e-3 && p.x <= high.x + 1e-3)
+        .collect();
+    assert!(!ends.is_empty());
+    // Round there, not pinched flat (it was, its section's up along it).
+    let (end_low, end_high) = ends.iter().fold(
+        (Vec3::splat(f32::MAX), Vec3::splat(f32::MIN)),
+        |(l, h), &p| (l.min(p), h.max(p)),
+    );
+    let across = 2.2 / 35.0;
+    assert!(
+        end_high.y - end_low.y > across * 0.9 && end_high.z - end_low.z > across * 0.9,
+        "pinched: {end_low} {end_high}"
+    );
+    for p in ends {
+        assert!(
+            p.y > low.y - 1e-3 && p.y < high.y + 1e-3 && p.z > low.z - 1e-3 && p.z < high.z + 1e-3,
+            "{p} outside {low} {high}"
+        );
+    }
+}
