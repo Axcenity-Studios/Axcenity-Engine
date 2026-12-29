@@ -1638,6 +1638,10 @@ impl ClassName {
                 // again `RespawnTime` seconds after it dies.
                 ("CharacterAutoLoads", Value::Bool(true)),
                 ("RespawnTime", Value::Number(5.0)),
+                // A character whose every part is below this world height
+                // (or below the lowest Terrain's bottom less 100, if that's
+                // lower) has fallen out of the world: it dies, and respawns.
+                ("FallOutHeight", Value::Number(-500.0)),
                 // Off, the default leaderboard (each Player's `scoreboard`)
                 // isn't drawn, for a game's own.
                 ("LeaderboardEnabled", Value::Bool(true)),
@@ -3252,6 +3256,12 @@ impl ClassName {
                 // Surfaces steeper than this, in degrees, get none.
                 ("MaxSlope", Value::Number(35.0)),
                 ("CanCollide", Value::Bool(true)),
+                // Where the trees taken away by hand in the Scene View grew
+                // ("12,3 7.5,-1"), and the trees moved by hand ("5,1>7,3 45
+                // 1 model.glb"): they stay so when it's made again
+                // (`procedural::scatter`).
+                ("RemovedSpots", Value::String(String::new())),
+                ("MovedSpots", Value::String(String::new())),
             ],
             ClassName::Sound => vec![
                 ("SoundId", Value::String(String::new())),

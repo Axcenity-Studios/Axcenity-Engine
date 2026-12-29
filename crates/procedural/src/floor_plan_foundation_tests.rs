@@ -18,7 +18,7 @@ use crate::floor_plan_tests::{assets, floor_plan, make, parts, square, volume, w
 fn span(world: &World, plan: InstanceId, walls: usize) -> (f32, f32) {
     let mut read = Plan::of(world, plan).unwrap();
     // The ground under it, as `Generators::update` reads it.
-    read.grade = Grade::sample(&read, &Grade::terrains(world)).map(std::rc::Rc::new);
+    read.grade = Grade::sample(&read, &Grade::terrains(world)).map(std::sync::Arc::new);
     let layout = Layout::of(&read);
     (0..walls)
         .flat_map(|i| floor_plan::wall_blocks(&read, &layout, i))

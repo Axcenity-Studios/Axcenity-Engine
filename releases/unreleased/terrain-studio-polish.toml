@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "terrain"
+title = "Rivers start softly, and the Terrain Studio's Ground and Water steps show their own buttons"
+details = "A river now starts a third of its width wide and opens out over two and a half widths, instead of beginning as a long sharp point. The Ground step has Paint by hand and Paint automatically by slope and height in the panel. In the Water step, Fill the low ground is no longer the bright button once there is water, and the Add water card is hidden while a water tool is held."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

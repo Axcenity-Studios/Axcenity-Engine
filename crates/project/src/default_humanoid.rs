@@ -53,7 +53,7 @@ pub const HUMANOID_SOCKETS: [(&str, &str); 7] = [
     ("RightFootSocket", "RightFoot"),
 ];
 
-/// Its 111 starter animations (`HumanoidAnimations.glb`): the 84 takes of
+/// Its 112 starter animations (`HumanoidAnimations.glb`): the 84 takes of
 /// Quaternius's Universal Animation Library (CC0), baked onto this
 /// skeleton (`assets/characters/human/mocap.py`), its walk and jog again
 /// with root motion, a natural jump, fall and landing made from its own
@@ -64,7 +64,7 @@ pub const HUMANOID_SOCKETS: [(&str, &str); 7] = [
 /// from a ledge, going along it (`hang.py`) and pulling up from it
 /// (`pull_up.py`), a boxer's stance and guard (`fight_stance.py`), punches
 /// (`punches.py`), and a shoulder charge and a fall onto the back
-/// (`body_blows.py`), and a boxer struck (`hit_reactions.py`).
+/// (`body_blows.py`) and getting up from it with the hands in, and a boxer struck (`hit_reactions.py`).
 /// `assets/characters/human/README.md` lists every step.
 pub static DEFAULT_HUMANOID_ANIMATIONS: &[u8] =
     include_bytes!("../../../assets/characters/human/HumanoidAnimations.glb");
@@ -140,7 +140,7 @@ const STUDS: f64 = axcenity_core::units::UNITS_PER_METRE;
 /// every other take of the file, so each can be played by name. A state
 /// whose take doesn't loop says where it goes when the take has played
 /// ([`End`]).
-const STATES: [State; 109] = {
+const STATES: [State; 110] = {
     use End::*;
     const fn s(name: &'static str, take: &'static str, speed: f64, end: End) -> State {
         State {
@@ -250,6 +250,9 @@ const STATES: [State; 109] = {
         // ends as GetUp starts (`body_blows.py`).
         t("ShoulderCharge", ReturnsToIdle),
         t("KnockedDown", Holds),
+        // Getting up with the hands brought in to the chest, for the
+        // stance's guard to take over from (`body_blows.py`).
+        t("BoxingGetUp", ReturnsToIdle),
         // A boxer struck: the head and shoulders give way the way the blow
         // goes, the guard up (`hit_reactions.py`).
         t("BoxingHitHead", ReturnsToIdle),
@@ -767,7 +770,7 @@ mod tests {
         );
         // Every take of the file can be played by a state, but the
         // versions with root motion (clips of a creator's own).
-        assert_eq!(takes.len(), 111);
+        assert_eq!(takes.len(), 112);
         let played: std::collections::BTreeSet<&str> =
             STATES.iter().map(|state| state.take).collect();
         let unplayed: Vec<&str> = takes
@@ -1679,6 +1682,67 @@ mod tests {
         assert!(knee > 0.1, "the right knee is up {knee:.2} m");
         let arm = place(&lying, "LeftHand").x - place(&up, "LeftHand").x;
         assert!(arm > 0.15, "the left arm is out {arm:.2} m");
+    }
+
+    /// Getting up into the guard (`body_blows.py`, 2026-12-29): the body
+    /// rises as in `GetUp`, and the hands come in to the chest, the elbows
+    /// bent, as it comes up (over `GetUp`, the stance's guard came in with
+    /// both forearms pointing ahead a moment).
+    #[test]
+    fn getting_up_into_the_guard_brings_the_hands_in() {
+        let model = axcenity_assets::load_model(
+            DEFAULT_HUMANOID_MODEL,
+            Path::new(""),
+            axcenity_assets::ModelFormat::Gltf,
+        )
+        .unwrap();
+        let rig = model.rig.as_deref().unwrap();
+        let takes = axcenity_assets::load_takes(
+            DEFAULT_HUMANOID_ANIMATIONS,
+            axcenity_assets::ModelFormat::Gltf,
+        )
+        .unwrap();
+        let take = |name: &str| takes.iter().find(|take| take.name == name).unwrap();
+        let posed = |name: &str, at: f32| {
+            let take = take(name);
+            let mut pose = rig.rest_pose();
+            take.sample(at, &take.bind(rig), rig, &mut pose);
+            pose
+        };
+        let place = |pose: &axcenity_assets::Pose, name: &str| {
+            rig.world(pose)[rig.bone(name).unwrap()].w_axis.truncate()
+        };
+        let length = take("GetUp").duration;
+        assert!((take("BoxingGetUp").duration - length).abs() < 0.02);
+        for step in 0..=15 {
+            let at = length * step as f32 / 15.0;
+            let (boxer, plain) = (posed("BoxingGetUp", at), posed("GetUp", at));
+            for bone in ["Hips", "Head", "LeftFoot", "RightFoot"] {
+                let off = place(&boxer, bone).distance(place(&plain, bone));
+                assert!(
+                    off < 0.01,
+                    "at {at:.2} s the {bone} is {off:.3} m off GetUp"
+                );
+            }
+        }
+        for at in [1.2, 1.28, 1.36] {
+            let pose = posed("BoxingGetUp", at);
+            let chest = place(&pose, "UpperChest");
+            for side in ["Left", "Right"] {
+                let [shoulder, elbow, hand] = ["UpperArm", "LowerArm", "Hand"]
+                    .map(|bone| place(&pose, &format!("{side}{bone}")));
+                let bend = (shoulder - elbow).angle_between(hand - elbow).to_degrees();
+                assert!(
+                    bend < 75.0,
+                    "at {at} s the {side} elbow is open {bend:.0} degrees"
+                );
+                let away = hand.distance(chest);
+                assert!(
+                    away < 0.4,
+                    "at {at} s the {side} hand is {away:.2} m from the chest"
+                );
+            }
+        }
     }
 
     /// A boxer struck (`hit_reactions.py`, 2026-12-29): the head gives way

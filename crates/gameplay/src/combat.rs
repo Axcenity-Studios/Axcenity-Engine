@@ -352,6 +352,15 @@ pub struct Fighter {
     block_held: bool,
     /// Whether the window of the attack playing is open now.
     window_open: bool,
+    /// How much each blow's pace may differ from the attack's own speed,
+    /// either way (0.06: up to 6 % quicker or slower), so no two jabs are
+    /// alike; 0 (the default) keeps every one the same.
+    pub variation: f32,
+    /// The pace of the attack playing: its timing and its clip go at the
+    /// attack's speed times this.
+    pub pace: f32,
+    /// Where the paces come from: a small generator of the fighter's own.
+    seed: u32,
 }
 
 impl Fighter {
@@ -364,7 +373,17 @@ impl Fighter {
             buffered: None,
             block_held: false,
             window_open: false,
+            variation: 0.0,
+            pace: 1.0,
+            seed: 0x9E37_79B9,
         }
+    }
+
+    /// Varies each blow's pace by up to `variation` either way, from
+    /// `seed` (a fighter's own, so two fighters don't vary alike).
+    pub fn vary(&mut self, variation: f32, seed: u32) {
+        self.variation = variation.max(0.0);
+        self.seed = seed | 1;
     }
 
     /// The attack playing, if any.
@@ -560,7 +579,16 @@ impl Fighter {
             self.buffered = None;
             return;
         };
-        let t = t.scaled(attack.speed);
+        self.pace = 1.0;
+        if self.variation > 0.0 {
+            self.seed = self
+                .seed
+                .wrapping_mul(1_664_525)
+                .wrapping_add(1_013_904_223);
+            let r = (self.seed >> 8) as f32 / (1u32 << 24) as f32;
+            self.pace = 1.0 + self.variation * (2.0 * r - 1.0);
+        }
+        let t = t.scaled(attack.speed * self.pace);
         if let Phase::Attacking { attack: old, .. } = &self.phase {
             events.push(FighterEvent::Ended {
                 attack: old.clone(),
