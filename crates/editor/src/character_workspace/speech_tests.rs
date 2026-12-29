@@ -304,6 +304,42 @@ fn the_voices_lines_are_kept_and_an_earlier_one_plays_again() {
     assert_eq!(workspace.speech.lines[0].number, 20);
 }
 
+#[test]
+fn with_no_expression_picked_the_face_follows_what_the_line_says() {
+    let folder = test_folder("speech-follows");
+    let mut workspace = CharacterWorkspace::open_new(&folder, &Start::default()).unwrap();
+    workspace.apply(Intent::PickCategory(Category::Expressions));
+    workspace.apply(Intent::Speak("Thank you. But I can't stay.".into()));
+    let said = workspace.speech.said.clone().unwrap();
+    assert_eq!(said.moods, ["Happy", "Sad"], "read phrase by phrase");
+
+    // A picked expression is the mood: the face wears it, nothing is read.
+    workspace.apply(Intent::StopSpeaking);
+    workspace.apply(Intent::PreviewExpression(Some("Angry".into())));
+    workspace.apply(Intent::Speak("Thank you. But I can't stay.".into()));
+    let said = workspace.speech.said.clone().unwrap();
+    assert!(said.moods.is_empty(), "{:?}", said.moods);
+
+    // The voice is asked for the line in the mood its words read in.
+    use axcenity_voice::Model;
+    workspace.apply(Intent::StopSpeaking);
+    workspace.apply(Intent::PreviewExpression(None));
+    workspace.apply(Intent::SetVoice(Some(axcenity_avatar::Voice {
+        model: "qwen3-preset".into(),
+        voice: "Ryan".into(),
+    })));
+    workspace.speech.installed = vec![Model::Preset];
+    workspace.speech.voices = Some(axcenity_voice::Layout::new(folder.join("no-voices")));
+    workspace.apply(Intent::Speak("How *dare* you!".into()));
+    let making = workspace
+        .speech
+        .making
+        .as_ref()
+        .expect("the voice is asked");
+    assert_eq!(making.line.mood, "Angry");
+    workspace.apply(Intent::StopSpeaking);
+}
+
 /// A mono 16-bit WAV file.
 fn wav(samples: &[i16], rate: u32) -> Vec<u8> {
     let data = (samples.len() * 2) as u32;
