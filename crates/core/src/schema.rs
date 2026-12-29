@@ -99,6 +99,12 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
         name: "RollOffMode",
         items: &crate::sound::ROLL_OFF_MODES,
     },
+    // What a Sound's Caption is: words said (shown unless captions are
+    // off) or a sound effect (shown only with CaptionSounds on).
+    PropertyEnum {
+        name: "CaptionKind",
+        items: &["Speech", "SoundEffect"],
+    },
     // What a Weather lets fall (graphics Phase 27).
     PropertyEnum {
         name: "Precipitation",
@@ -169,6 +175,11 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
     PropertyEnum {
         name: "TransitLineEnds",
         items: &["TurnBack", "Loop"],
+    },
+    // Which sides of its railway's tracks a Station's platforms stand on.
+    PropertyEnum {
+        name: "StationPlatforms",
+        items: &["Both", "Right", "Left"],
     },
     // Which way a Train sets off along its railway.
     PropertyEnum {
@@ -294,7 +305,14 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
     // What a TerrainPath's bridges, tunnels and embankments' sides are.
     PropertyEnum {
         name: "TerrainPathBridge",
-        items: &["Girder", "Arch", "Truss", "Suspension", "Viaduct", "SteelGirder"],
+        items: &[
+            "Girder",
+            "Arch",
+            "Truss",
+            "Suspension",
+            "Viaduct",
+            "SteelGirder",
+        ],
     },
     PropertyEnum {
         name: "TerrainPathTunnel",
@@ -327,7 +345,12 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
     // How a PlanOpening's door opens (world building).
     PropertyEnum {
         name: "PlanDoorOperation",
-        items: &["Hinged", "Sliding", "RollUp"],
+        items: &["Hinged", "Sliding", "RollUp", "Sectional"],
+    },
+    // A sectional garage door's panels (world building).
+    PropertyEnum {
+        name: "PlanGarageStyle",
+        items: &["ShortPanel", "LongPanel", "Flush"],
     },
     // The light beside a PlanOpening's door outside (world building).
     PropertyEnum {
@@ -554,7 +577,9 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
     // How a floor plan railing is built (world building).
     PropertyEnum {
         name: "PlanRailingStyle",
-        items: &["Porch", "Turned", "Modern", "Metal", "Cable", "Glass", "Pipe"],
+        items: &[
+            "Porch", "Turned", "Modern", "Metal", "Cable", "Glass", "Pipe",
+        ],
     },
     // How a floor plan fence is built (building gap list item 9).
     PropertyEnum {

@@ -754,6 +754,7 @@ fn a_slot_keeps_the_game_ui_settings_and_loading_puts_them_back_on_the_world() {
         text_scale: 1.25,
         high_contrast: true,
         reduced_motion: true,
+        ..UiSettings::default()
     };
     world.set_ui_settings(chosen);
     saves.save(&world, 1).unwrap();

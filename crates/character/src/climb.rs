@@ -102,7 +102,7 @@ pub(crate) struct Grip {
     ladders: bool,
     /// `MantleHeight`: ledges whose top is over the step limit and no
     /// higher than this over the feet are climbed onto; 0 none.
-    mantle: f32,
+    pub(crate) mantle: f32,
     /// `LedgeGrab`.
     ledges: bool,
 }
@@ -160,7 +160,7 @@ pub fn climbable(world: &World, hit: &RayHit, walls: bool, slope_cos: f32) -> bo
 }
 
 /// The way across the ground `normal` points, if it points across at all.
-fn across(normal: Vector3) -> Option<[f32; 2]> {
+pub(crate) fn across(normal: Vector3) -> Option<[f32; 2]> {
     heading(normal.x, normal.z).map(|(x, z)| [x, z])
 }
 
@@ -246,7 +246,7 @@ fn ledge(
 /// The walkable top over the face `hit` found, just behind it, between
 /// `low` and `high`, with room above it for the body.
 #[allow(clippy::too_many_arguments)]
-fn top_at(
+pub(crate) fn top_at(
     world: &World,
     assets: &Assets,
     body: &Body,

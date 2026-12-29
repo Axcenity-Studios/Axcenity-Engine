@@ -89,7 +89,9 @@ flowchart LR
 - Generators are deterministic for a seed and `GENERATOR_VERSION`; bump the version when output changes. Version 2 (2026-12-24) gave dunes a gentle windward side and a steep slip face; settings saved as version 1 keep the rounded dunes.
 - Render triangles must split cells like parry's heightfield (`mesh.rs`) so collision matches what's drawn; stitching changes only the coarser side of a seam.
 - A chunk's mesh depends on its neighbours' levels: its key includes its sides' levels (`side_lods`), and the scene picks every level before building any mesh.
+- The renderer uploads a chunk's mesh again only when its version differs, so a chunk version must name one ground across every `TerrainData`: versions come from one shared count (`next_version`), never from a data's own newest version (2026-12-29: same-made previews shared versions and drew the last landscape's chunks spliced into the new one).
 - `terrain` depends only on `core`: no UI, GPU or file access.
+- The Coast tool's cliff blocks (`terrain/src/coast_rocks.rs`, `procedural/src/cliff_face.rs`) are merged into a few models per stretch, and grass keeps off a part's whole box, so a model must not span tops of several soil heights (top blocks go in runs at one soil level). Limit: shaping a coast beside the end of an earlier cliff lowers the land under that cliff's end blocks, which then stand like a wall; shape the earlier cliff again. See `docs/terrain.md`.
 
 ## Related documentation
 

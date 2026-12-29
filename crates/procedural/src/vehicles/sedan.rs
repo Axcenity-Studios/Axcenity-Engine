@@ -1,5 +1,5 @@
 //! The four-door family sedan: our own design, sized as a mid-size sedan
-//! is (4.81 m long, 1.85 m wide, 1.445 m tall on a 2.82 m wheelbase,
+//! is (4.63 m long, 1.85 m wide, 1.445 m tall on a 2.82 m wheelbase,
 //! 245/45 R19 tyres), shaped after photographs of the kind (a long low
 //! hood, a fast windshield, a long roof whose rear glass runs well back
 //! over a short deck, a shoulder crease, full-size rear door windows)
@@ -22,11 +22,11 @@ pub const TYRE_WIDTH: f64 = 0.245;
 /// tail.
 const HALF_WIDTH: f64 = 0.925;
 const NOSE: f64 = -2.31;
-const TAIL: f64 = 2.44;
+const TAIL: f64 = 2.32;
 /// The underside's height and how far in the wheel wells reach.
-const FLOOR: f64 = 0.16;
+const FLOOR: f64 = 0.215;
 /// The sills' bottom edge.
-const SILL: f64 = 0.21;
+const SILL: f64 = 0.235;
 /// The wheel arches: their radius and the height of their middle.
 const ARCH: f64 = 0.382;
 const ARCH_MIDDLE: f64 = 0.358;

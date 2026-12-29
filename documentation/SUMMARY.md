@@ -31,6 +31,7 @@
 * [Physics and collisions](learn/physics.md)
 * [Vehicles](learn/vehicles.md)
 * [Animation](learn/animation.md)
+* [Hand combat](learn/hand-combat.md)
 * [Audio and spatial sound](learn/audio.md)
 * [UI for your game](learn/ui.md)
 
@@ -287,6 +288,9 @@
     * [SignalCabinet](api/classes/SignalCabinet.md)
     * [WorkZoneDevice](api/classes/WorkZoneDevice.md)
     * [Train](api/classes/Train.md)
+    * [Station](api/classes/Station.md)
+    * [Ferry](api/classes/Ferry.md)
+    * [FerrySlip](api/classes/FerrySlip.md)
     * [TransitLine](api/classes/TransitLine.md)
     * [TransitStop](api/classes/TransitStop.md)
   * [Data types](api/types.md)

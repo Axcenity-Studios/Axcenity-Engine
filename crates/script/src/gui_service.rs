@@ -2,10 +2,12 @@
 //! settings menu (see [`axcenity_core::UiSettings`]).
 //!
 //! `TextScale`, `HighContrast` and `ReducedMotion` change every HUD and
-//! menu the next time the UI is drawn, and never the 3D world. They belong
-//! to the world, so both sides see the same ones, and a save slot keeps
-//! them (as the settings `UI/TextScale`, `UI/HighContrast` and
-//! `UI/ReducedMotion`).
+//! menu the next time the UI is drawn, and never the 3D world; `Captions`
+//! (on to start with) shows the words of speech and announcements heard,
+//! and `CaptionSounds` (off) sound effects' captions too. They belong to
+//! the world, so both sides see the same ones, and a save slot keeps them
+//! (as the settings `UI/TextScale`, `UI/HighContrast`, `UI/ReducedMotion`,
+//! `UI/Captions` and `UI/CaptionSounds`).
 //!
 //! `MenuIsOpen` and `LeaveGame` are the game menu's (the templates'
 //! `GameMenu`, `docs/project/templates.md`), and belong to the player's
@@ -95,7 +97,17 @@ impl UserData for LuaGuiService {
         fields.add_field_method_get("ReducedMotion", |lua, _| {
             Ok(world(lua)?.ui_settings().reduced_motion)
         });
-        for property in ["TextScale", "HighContrast", "ReducedMotion"] {
+        fields.add_field_method_get("Captions", |lua, _| Ok(world(lua)?.ui_settings().captions));
+        fields.add_field_method_get("CaptionSounds", |lua, _| {
+            Ok(world(lua)?.ui_settings().caption_sounds)
+        });
+        for property in [
+            "TextScale",
+            "HighContrast",
+            "ReducedMotion",
+            "Captions",
+            "CaptionSounds",
+        ] {
             fields.add_field_method_set(property, move |lua, _, value: mlua::Value| {
                 set(lua, property, &value)
             });

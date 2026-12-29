@@ -14,7 +14,7 @@
 use crate::Value;
 
 /// The properties every preset writes, in the order it writes them.
-pub const PRESET_PROPERTIES: [&str; 29] = [
+pub const PRESET_PROPERTIES: [&str; 31] = [
     "WalkSpeed",
     "RunSpeed",
     "JumpHeight",
@@ -40,6 +40,8 @@ pub const PRESET_PROPERTIES: [&str; 29] = [
     "SlopeSlide",
     "RunSlide",
     "SlideFriction",
+    "HardLandingHeight",
+    "LandingRoll",
     "SwimSpeed",
     "SprintSpeed",
     "SprintBuildTime",
@@ -71,7 +73,7 @@ pub struct MovementPreset {
     /// One line on how it moves, for the Properties panel and the docs.
     pub summary: &'static str,
     /// A value for each of [`PRESET_PROPERTIES`], in that order.
-    pub values: [PresetValue; 29],
+    pub values: [PresetValue; 31],
 }
 
 impl MovementPreset {
@@ -120,6 +122,8 @@ pub const MOVEMENT_PRESETS: [MovementPreset; 6] = [
             B(false),
             B(false),
             N(14.0),
+            N(0.0),
+            B(false),
             N(12.0),
             N(0.0),
             N(1.0),
@@ -155,6 +159,8 @@ pub const MOVEMENT_PRESETS: [MovementPreset; 6] = [
             B(true),
             B(false),
             N(14.0),
+            N(0.0),
+            B(false),
             N(8.0),
             N(0.0),
             N(1.0),
@@ -190,6 +196,8 @@ pub const MOVEMENT_PRESETS: [MovementPreset; 6] = [
             B(false),
             B(false),
             N(14.0),
+            N(0.0),
+            B(false),
             N(16.0),
             N(0.0),
             N(1.0),
@@ -225,6 +233,8 @@ pub const MOVEMENT_PRESETS: [MovementPreset; 6] = [
             B(true),
             B(false),
             N(14.0),
+            N(0.0),
+            B(false),
             N(14.0),
             N(0.0),
             N(1.0),
@@ -260,6 +270,8 @@ pub const MOVEMENT_PRESETS: [MovementPreset; 6] = [
             B(false),
             B(false),
             N(14.0),
+            N(0.0),
+            B(false),
             N(12.0),
             N(0.0),
             N(1.0),
@@ -268,7 +280,7 @@ pub const MOVEMENT_PRESETS: [MovementPreset; 6] = [
     },
     MovementPreset {
         name: "Natural",
-        summary: "Moves like a person: a brisk walk, a jog that builds to a sprint while Run is held, eased starts and stops, a low jump, and it climbs ledges, hangs from them and slides down steep slopes.",
+        summary: "Moves like a person: a brisk walk, a jog that builds to a sprint while Run is held, eased starts and stops, a low jump, and it climbs ledges, hangs from them, slides down steep slopes, slides along the ground when Crouch is pressed while running, and lands hard from high up (rolling at a run).",
         values: [
             // A brisk walk (1.75 m/s) and a jog (4.2 m/s); the sprint
             // (6 m/s) is SprintSpeed, at the end.
@@ -298,11 +310,14 @@ pub const MOVEMENT_PRESETS: [MovementPreset; 6] = [
             B(true),
             B(false),
             B(true),
-            // The slide from a run stays off until it has been seen
-            // moving (2026-12-29): its hands and feet still go into the
-            // floor and ending it crouched jumps.
-            B(false),
+            // Crouch while running slides: from a sprint about 3.5 m in a
+            // second (seen on a frame strip 2026-12-29, hands and feet kept
+            // on top of the floor by `anim`'s `floor.rs`).
+            B(true),
             N(14.0),
+            // A fall from over 6 (2.1 m) lands hard; at a run it rolls.
+            N(6.0),
+            B(true),
             N(4.0),
             N(17.0),
             N(1.0),

@@ -352,6 +352,23 @@ fn pieces(source: &FoliageSource) -> &'static [Piece] {
     }
 }
 
+/// The box a built-in plant or prop fills at scale 1, standing on the
+/// origin (its lowest and highest corner), from its pieces as drawn;
+/// `None` for a model.
+pub(crate) fn built_in_bounds(source: &FoliageSource) -> Option<(Vec3, Vec3)> {
+    let mut low = Vec3::splat(f32::INFINITY);
+    let mut high = Vec3::splat(f32::NEG_INFINITY);
+    for piece in pieces(source) {
+        let transform = piece_transform(piece);
+        for corner in corners() {
+            let point = transform.transform_point3(corner);
+            low = low.min(point);
+            high = high.max(point);
+        }
+    }
+    low.is_finite().then_some((low, high))
+}
+
 /// A tint the editor brush can show for `source`.
 pub fn brush_color(source: &FoliageSource) -> [f32; 3] {
     pieces(source)
@@ -403,6 +420,17 @@ const MODEL_CULL_PER_STUD: f32 = 120.0;
 /// mushroom), and the farthest, however big.
 const MODEL_CULL_RANGE: (f32, f32) = (60.0, 1500.0);
 
+/// How far a painted model is drawn: the distance it asks for
+/// (`asked`, [`model_draw_distance`]) when it asks, nearer or farther,
+/// else the one its size gives ([`model_cull_distance`]).
+fn painted_model_distance(size: Vec3, asked: f32) -> f32 {
+    if asked > 0.0 {
+        asked.clamp(1.0, MODEL_CULL_RANGE.1)
+    } else {
+        model_cull_distance(size)
+    }
+}
+
 /// How far from the camera a painted model `size` units across (as placed,
 /// its scale included) is drawn: by its largest extent, so a fern of half
 /// a unit goes at 60 units and a 10-unit clump of trees at 1,200. Grass
@@ -416,10 +444,12 @@ fn model_cull_distance(size: Vec3) -> f32 {
     (largest * MODEL_CULL_PER_STUD).clamp(MODEL_CULL_RANGE.0, MODEL_CULL_RANGE.1)
 }
 
-/// The least distance a painted model asks to be drawn at, in units (0 by
-/// its size alone): its materials' `axcenity_draw_distance`, so a few
-/// small tufts can still dot far dunes while the rest of their kind go at
-/// the distance their size gives.
+/// The distance a painted model asks to be drawn at, in units (0 by its
+/// size alone): its materials' `axcenity_draw_distance`, so a few small
+/// tufts can still dot far dunes while the rest of their kind go at the
+/// distance their size gives, and a wide, flat carpet of litter, which
+/// its width alone would draw some 500 units out, goes where it stops
+/// showing against the ground texture under it.
 fn model_draw_distance(model: &Model) -> f32 {
     model
         .primitives
@@ -720,8 +750,10 @@ fn built_groups<'a>(
                     continue;
                 };
                 (
-                    model_cull_distance(Vec3::from(model.size) * scale)
-                        .max(model_draw_distance(model)),
+                    painted_model_distance(
+                        Vec3::from(model.size) * scale,
+                        model_draw_distance(model),
+                    ),
                     Some((Vec3::from(model.size), &*pieces)),
                 )
             }
@@ -812,6 +844,20 @@ fn piece_item(piece: &Piece, instance: Mat4) -> DrawItem {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_painted_model_is_drawn_as_far_as_its_file_asks_nearer_or_farther() {
+        use super::{Vec3, model_cull_distance, painted_model_distance};
+        // A flat carpet 4.6 units wide: its width would draw it far out.
+        let carpet = Vec3::new(4.6, 0.1, 4.6);
+        assert!(model_cull_distance(carpet) > 500.0);
+        assert_eq!(painted_model_distance(carpet, 70.0), 70.0);
+        // A small tuft asking for more is drawn farther than its size gives.
+        let tuft = Vec3::new(1.0, 1.0, 1.0);
+        assert_eq!(painted_model_distance(tuft, 300.0), 300.0);
+        // Asking nothing: by its size.
+        assert_eq!(painted_model_distance(tuft, 0.0), model_cull_distance(tuft));
+    }
+
     use super::*;
     use axcenity_core::{ClassName, FoliageInstance, FoliagePlant, TerrainData, Value, Vector3};
 

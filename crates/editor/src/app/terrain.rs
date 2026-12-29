@@ -36,6 +36,7 @@ use crate::viewport::{TerrainBrush, TerrainPointer};
 
 mod biomes;
 mod built_in;
+mod coast_rocks;
 mod coasts;
 mod disk;
 mod grading;
@@ -170,17 +171,21 @@ impl EditorApp {
         }
         self.poll_terrain_job(ctx);
 
-        // Generator settings changed: make the preview again once they settle.
+        // Generator settings changed: make a preview of them once they
+        // settle, the first one too (before 2026-12-29 only a preview made
+        // with the Preview button was remade, so a picked preset or a moved
+        // slider seemed to do nothing). A tile being made or an erosion
+        // preview isn't thrown away for it.
         if let Some(changed) = self.terrain.changed_at {
             let now = ctx.input(|input| input.time);
             let regenerating = self.terrain.tool == Some(TerrainTool::Generate)
                 && self.terrain.live_preview
-                && (self
+                && !self
                     .terrain
                     .job
                     .as_ref()
-                    .is_some_and(|job| !job.erosion && job.tile.is_none())
-                    || self.terrain.preview.as_ref().is_some_and(|p| !p.erosion));
+                    .is_some_and(|job| job.erosion || job.tile.is_some())
+                && !self.terrain.preview.as_ref().is_some_and(|p| p.erosion);
             if !regenerating {
                 self.terrain.changed_at = None;
             } else if now - changed >= LIVE_PREVIEW_DELAY {
@@ -595,6 +600,8 @@ fn spawn_pads_on(world: &World, size: Vector3) -> Vec<InstanceId> {
 
 #[cfg(test)]
 mod biome_tests;
+#[cfg(test)]
+mod generate_tests;
 #[cfg(test)]
 mod grass_tests;
 #[cfg(test)]

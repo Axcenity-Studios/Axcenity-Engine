@@ -733,6 +733,14 @@ impl RoadDrawSettings {
         }
     }
 
+    /// Raises the next point to `units` over what's under it, on the
+    /// nearest whole step (its height handle dragged while drawing): only
+    /// with an Automatic height.
+    pub fn raise_to(&mut self, units: f64) {
+        let step = self.raise_step.max(0.01);
+        self.raise_by((units / step).round() - (self.raise / step).round());
+    }
+
     /// Units the next road's points are raised (lowered, for a tunnel),
     /// and over how far along it ramps from the ground at each end, for a
     /// road of `kind`: as steep as that kind may climb. `None` on the

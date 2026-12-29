@@ -136,8 +136,8 @@ pub(super) struct FrameUniform {
     pub(super) sky_top: [f32; 4],
     pub(super) sky_horizon: [f32; 4],
     pub(super) sky_ground: [f32; 4],
-    /// How many lights there are, the size of a light tile in pixels, and
-    /// how many tiles are across the screen.
+    /// How many lights there are, the size of a light tile in pixels, how
+    /// many tiles are across the screen and how many there are in all.
     pub(super) lights: [u32; 4],
     /// Turns world space to each shadow-casting spot light's view, one per
     /// layer of the spot shadow map (see [`LightRaw::shadow`]).
@@ -332,11 +332,25 @@ impl WeatherBoxRaw {
 
 /// The most point and spot lights drawn at once.
 pub(super) const MAX_LIGHTS: usize = 1024;
-/// The most lights one screen tile lists. Must match the shader.
+/// The most lights one cluster lists: a screen tile, between two distances
+/// from the camera (one of its [`LIGHT_SLICES`]). Must match the shaders.
 pub(super) const LIGHTS_PER_TILE: usize = 64;
+/// How many slices of distance from the camera each screen tile's lights are
+/// sorted into, so a tile looking down a long lit hall lists a far pixel's
+/// lamps apart from the near ones in front of them. Must match
+/// `LIGHT_SLICES` in lighting.wgsl and ray_shadows.wgsl.
+pub(super) const LIGHT_SLICES: usize = 24;
+/// How far the first slice reaches from the camera. Each slice after it
+/// reaches √2 times as far as the one before (two to a doubling), so the
+/// last starts at 4,096 units. Must match `LIGHT_SLICE_NEAR` in the shaders.
+pub(super) const LIGHT_SLICE_NEAR: f32 = 2.0;
+/// The most lamps all clusters list together, after the clusters' own
+/// counts. Lamps are listed nearest first, so if they ever run out the
+/// farthest go.
+pub(super) const MAX_CLUSTER_LIGHTS: usize = 1 << 20;
 /// Most screen tiles there can be. Tiles grow bigger on huge screens to stay under this.
 pub(super) const MAX_TILES: usize = 9216;
-pub(super) const MIN_TILE_SIZE: u32 = 32;
+pub(super) const MIN_TILE_SIZE: u32 = 64;
 /// Turns a light's brightness into the shader's units, so a brightness of 1
 /// is a modest lamp next to the sun's 3.
 pub(super) const LIGHT_SCALE: f32 = 20.0;

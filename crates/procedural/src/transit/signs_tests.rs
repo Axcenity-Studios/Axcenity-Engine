@@ -315,3 +315,129 @@ fn boards_count_down_to_the_next_train_in_a_game_and_say_how_often_while_editing
         editing
     );
 }
+
+#[test]
+fn a_platform_speaker_chimes_and_says_each_train_half_a_minute_before_it_comes() {
+    let mut world = World::new();
+    two_stations(&mut world);
+    let copper = line(&mut world, "Copper Line", "C", &[210.0, 1790.0]);
+    let assets = Assets::new(std::env::temp_dir());
+    let mut generators = Generators::default();
+    generators.update(&mut world, &assets);
+    let speakers: Vec<InstanceId> = made(&world, copper, "ArrivalBoardScreen")
+        .into_iter()
+        .filter_map(|screen| world.find_first_child(screen, "PlatformSpeaker"))
+        .collect();
+    assert_eq!(speakers.len(), 4, "one speaker for each platform's board");
+    for &id in &speakers {
+        let spatial = world.get(id).unwrap().property("Spatial").cloned();
+        assert_eq!(spatial, Some(Value::Bool(true)), "heard from the board");
+    }
+    let playing = |world: &World| {
+        speakers
+            .iter()
+            .filter(|&&id| world.get(id).unwrap().property("Playing") == Some(&Value::Bool(true)))
+            .count()
+    };
+    // Edited, nothing is said.
+    let start = 1_798_000_000.0;
+    generators.run_transit(&mut world, start, false);
+    generators.run_transit(&mut world, start + 0.5, false);
+    assert_eq!(playing(&world), 0);
+    // A game: each platform a train stops at says so once a round.
+    let (lines, _, _) = gather(&world);
+    let table =
+        super::LineTimetable::new(lines[0].route.route.as_ref().unwrap(), &lines[0].settings)
+            .unwrap();
+    let mut t = start;
+    while t < start + table.headway {
+        generators.run_transit(&mut world, t, true);
+        t += 0.25;
+    }
+    assert!(playing(&world) >= 2, "{} speakers played", playing(&world));
+    let chime = super::announce::chime_file(super::announce::Chime::Attention);
+    for &id in &speakers {
+        if world.get(id).unwrap().property("Playing") == Some(&Value::Bool(true)) {
+            assert_eq!(
+                world.get(id).unwrap().property("SoundId"),
+                Some(&Value::String(chime.to_owned()))
+            );
+            let caption = world.get(id).unwrap().property("Caption").cloned();
+            assert!(
+                matches!(&caption, Some(Value::String(words)) if words.ends_with("is arriving.")),
+                "the words show as its caption: {caption:?}"
+            );
+        }
+    }
+    assert!(
+        assets
+            .read_file(chime)
+            .is_ok_and(|b| b.starts_with(b"RIFF"))
+    );
+    let said = generators.boards.said();
+    assert!(
+        said.iter()
+            .any(|s| s == "A Copper Line train to Harbor Point is arriving."),
+        "{said:?}"
+    );
+}
+
+#[test]
+fn a_made_voice_line_is_read_after_the_chime_and_every_announcement_has_a_file_name() {
+    let folder = std::env::temp_dir().join(format!("axcenity-voice-lines-{}", std::process::id()));
+    let mut world = World::new();
+    two_stations(&mut world);
+    let copper = line(&mut world, "Copper Line", "C", &[210.0, 1790.0]);
+    let words = super::announce::all_words(&world);
+    let platform = "A Copper Line train to Harbor Point is arriving.".to_owned();
+    assert!(words.contains(&platform), "{words:?}");
+    assert!(
+        words
+            .iter()
+            .any(|w| w.starts_with("This is a Copper Line train to"))
+    );
+    let file = super::announce::voice_file(&platform);
+    assert!(
+        file.starts_with("assets/voice/transit/a-copper-line-train-"),
+        "{file}"
+    );
+    assert_eq!(file, super::announce::voice_file(&platform));
+    let path = folder.join(&file);
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(
+        &path,
+        super::announce::chime_wav(super::announce::Chime::Doors),
+    )
+    .unwrap();
+    let assets = Assets::new(folder.clone());
+    let mut generators = Generators::default();
+    generators.update(&mut world, &assets);
+    let voices: Vec<InstanceId> = made(&world, copper, "ArrivalBoardScreen")
+        .into_iter()
+        .filter_map(|screen| world.find_first_child(screen, "PlatformVoice"))
+        .collect();
+    assert_eq!(voices.len(), 4);
+    let (lines, _, _) = gather(&world);
+    let table =
+        super::LineTimetable::new(lines[0].route.route.as_ref().unwrap(), &lines[0].settings)
+            .unwrap();
+    let start = 1_798_000_000.0;
+    let mut t = start;
+    while t < start + table.headway + 5.0 {
+        generators.run_transit(&mut world, t, true);
+        t += 0.25;
+    }
+    let read: Vec<_> = voices
+        .iter()
+        .filter_map(|&id| {
+            let voice = world.get(id).unwrap();
+            (voice.property("Playing") == Some(&Value::Bool(true)))
+                .then(|| voice.property("SoundId").cloned())
+        })
+        .collect();
+    assert!(
+        read.contains(&Some(Value::String(file.clone()))),
+        "the Harbor Point platform reads its line: {read:?}"
+    );
+    let _ = std::fs::remove_dir_all(&folder);
+}

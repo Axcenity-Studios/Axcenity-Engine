@@ -635,6 +635,9 @@ pub struct Humanoids {
     /// dead or ragdolled), and its feet last frame, to tell walking from
     /// standing.
     playing: HashMap<InstanceId, Option<&'static str>>,
+    /// Seconds each has played `SlideEnd` for, ending a slide from a run
+    /// crouched: it gets up as far as the take's crouch, then crouches.
+    settling: HashMap<InstanceId, f32>,
     feet: HashMap<InstanceId, Vector3>,
     /// How fast each walks across the ground, eased (units a second), for
     /// its Animator's `Speed` parameter.
@@ -793,6 +796,7 @@ impl Humanoids {
             .borrow_mut()
             .retain(|id, _| humanoids.contains(id));
         self.playing.retain(|id, _| humanoids.contains(id));
+        self.settling.retain(|id, _| humanoids.contains(id));
         self.feet.retain(|id, _| humanoids.contains(id));
         self.speeds.retain(|id, _| humanoids.contains(id));
         self.velocities.retain(|id, _| humanoids.contains(id));
@@ -856,6 +860,7 @@ impl Humanoids {
             .borrow_mut()
             .retain(|id, _| humanoids.contains(id));
         self.playing.retain(|id, _| humanoids.contains(id));
+        self.settling.retain(|id, _| humanoids.contains(id));
         self.feet.retain(|id, _| humanoids.contains(id));
         self.speeds.retain(|id, _| humanoids.contains(id));
         self.velocities.retain(|id, _| humanoids.contains(id));
@@ -1178,7 +1183,49 @@ impl Humanoids {
                         || live.play.as_ref().is_some_and(|play| play.state == LAND)
                 });
         let playing = self.playing.get(&humanoid).copied();
+        let settle = self.settling.get(&humanoid).copied();
+        // Down from high up (`HardLandingHeight`): a roll at a run, else a
+        // hard landing, while the controller takes it.
+        let recovery = pieces
+            .controller
+            .and_then(|controller| controllers.landing(controller));
+        // A hard landing still playing out, standing still after it.
+        let landed_hard = playing == Some(Some(LAND_HARD))
+            && pieces
+                .animator
+                .and_then(|animator| world.animator(animator))
+                .is_some_and(|live| {
+                    live.current_state == LAND_HARD
+                        || live
+                            .play
+                            .as_ref()
+                            .is_some_and(|play| play.state == LAND_HARD)
+                });
+        let mut settled = None;
         let wanted = match state {
+            Some(State::Running | State::Landed)
+                if pieces
+                    .controller
+                    .is_some_and(|controller| controllers.vaulting(controller))
+                    && (has(VAULT) || has("Jump")) =>
+            {
+                // Over a wall at a run (`vault.rs`): one hand on the top,
+                // the legs swung over, down running. A state machine
+                // without it hops.
+                Some(if has(VAULT) { VAULT } else { "Jump" })
+            }
+            Some(State::Running | State::Landed)
+                if recovery.is_some_and(|recovery| recovery.roll)
+                    && (has(LAND_ROLL) || has("Roll")) =>
+            {
+                // Rolling on out of a high landing at a run, up into the
+                // jog; a state machine without it plays its own roll.
+                Some(if has(LAND_ROLL) { LAND_ROLL } else { "Roll" })
+            }
+            Some(State::Running | State::Landed) if recovery.is_some() && has(LAND_HARD) => {
+                // The legs take a high fall, low, then up.
+                Some(LAND_HARD)
+            }
             Some(State::Running | State::Landed)
                 if pieces
                     .controller
@@ -1269,6 +1316,35 @@ impl Humanoids {
                     Some(SLIDE_END)
                 } else if local_intent.is_some()
                     && !wants
+                    && crouched
+                    && (slid || (settle.is_some() && playing == Some(Some(SLIDE_END))))
+                    && has(SLIDE_END)
+                    && has("Crouch")
+                {
+                    // Ending crouched, it gets up with `SlideEnd` as far as
+                    // the take's crouch (its weight over its feet), then
+                    // crouches from there: a blend from lying straight into
+                    // the crouch sat it in the air halfway.
+                    let time = settle.map_or(0.0, |time| time + dt);
+                    if time < SETTLE_AT {
+                        settled = Some(time);
+                        Some(SLIDE_END)
+                    } else {
+                        Some("Crouch")
+                    }
+                } else if local_intent.is_some()
+                    && !wants
+                    && crouched
+                    && (slid || playing == Some(Some("Crouch")))
+                    && has("Crouch")
+                {
+                    // Ending crouched, it settles straight into the crouch
+                    // and stays, with no key held, while the slide still
+                    // creeps: through a crouched walk for those few frames,
+                    // the blend started over and jumped.
+                    Some("Crouch")
+                } else if local_intent.is_some()
+                    && !wants
                     && !crouched
                     && (stopping || (jogging && ahead && !backing && has(JOG_STOP)))
                 {
@@ -1276,6 +1352,8 @@ impl Humanoids {
                 } else if locomotion_speed < idle_cutoff {
                     Some(if crouched && has("Crouch") {
                         "Crouch"
+                    } else if landed_hard {
+                        LAND_HARD
                     } else if landing || (state == Some(State::Landed) && !crouched && lands()) {
                         LAND
                     } else {
@@ -1313,6 +1391,10 @@ impl Humanoids {
             }
             _ => None,
         };
+        match settled {
+            Some(time) => self.settling.insert(humanoid, time),
+            None => self.settling.remove(&humanoid),
+        };
         if playing == Some(wanted) {
             return;
         }
@@ -1322,7 +1404,10 @@ impl Humanoids {
         };
         // Land or a stop went back to Idle by itself: nothing to ask for.
         if name == "Idle"
-            && matches!(playing, Some(Some(LAND | JOG_STOP | SLIDE_END)))
+            && matches!(
+                playing,
+                Some(Some(LAND | LAND_HARD | LAND_ROLL | JOG_STOP | SLIDE_END))
+            )
             && world
                 .animator(animator)
                 .is_some_and(|live| live.current_state == "Idle")
@@ -1339,8 +1424,30 @@ impl Humanoids {
                 // The ground is met at once: a landing blends in faster
                 // than the Animator's own quarter second. Moving again
                 // cuts a stop short as quickly.
-                blend: (name == LAND || matches!(playing, Some(Some(JOG_STOP | SLIDE_END))))
-                    .then_some(LAND_BLEND),
+                blend: if settled.is_some() && name == SLIDE_END {
+                    // Done blending in before it crouches from it: a blend
+                    // started over drops the state it came from.
+                    Some(SETTLE_BLEND)
+                } else if playing == Some(Some(SLIDE_END)) && name == "Crouch" {
+                    Some(SETTLE_BLEND)
+                } else if playing == Some(Some(SLIDE_START)) && name == "Crouch" {
+                    Some(SLIDE_SETTLE)
+                } else if name == VAULT {
+                    // It leaves the ground at once.
+                    Some(VAULT_BLEND)
+                } else if playing == Some(Some(VAULT)) {
+                    // Down running: the take ends in the run's stride.
+                    Some(VAULT_BLEND)
+                } else if matches!(name, LAND_HARD | LAND_ROLL) {
+                    // The ground is met at once.
+                    Some(VAULT_BLEND)
+                } else if playing == Some(Some(LAND_ROLL)) {
+                    // Up running: the take ends in the jog's stride.
+                    Some(ROLL_BLEND)
+                } else {
+                    (name == LAND || matches!(playing, Some(Some(JOG_STOP | SLIDE_END))))
+                        .then_some(LAND_BLEND)
+                },
             });
         }
     }
@@ -1357,6 +1464,16 @@ pub const JOG_STOP: &str = "JogStop";
 /// loop), and getting up out of it when it stands still after.
 const SLIDE_START: &str = "SlideStart";
 const SLIDE_END: &str = "SlideEnd";
+/// The Animator state a Humanoid plays vaulting a wall at a run
+/// (`axcenity_character::vault`), and how long it blends in and out.
+const VAULT: &str = "Vault";
+/// The Animator states a Humanoid plays landing from high up
+/// (`HardLandingHeight`): hard, and rolled out of at a run.
+const LAND_HARD: &str = "LandHard";
+const LAND_ROLL: &str = "LandRoll";
+/// How long up out of a roll blends into the run, in seconds.
+const ROLL_BLEND: f64 = 0.15;
+const VAULT_BLEND: f64 = 0.08;
 /// How far from straight ahead (radians, 35°) a character may be going
 /// for a stop to brake: strafing or turning, it just stands.
 const STOP_AHEAD: f32 = 35.0 * std::f32::consts::PI / 180.0;
@@ -1368,6 +1485,17 @@ pub const SPEED_PARAMETER: &str = "Speed";
 const SPEED_EASE: f32 = 0.1;
 /// How long the fall blends into the landing, in seconds.
 const LAND_BLEND: f64 = 0.1;
+/// How long a slide that ends crouched blends into the crouch, in seconds,
+/// for a machine without `SlideEnd`: the body comes up off the floor onto
+/// its feet, further than a step.
+const SLIDE_SETTLE: f64 = 0.45;
+/// How far into `SlideEnd` (seconds) the default character's take is
+/// crouched over its feet, about as low as `Crouch`, to crouch from.
+const SETTLE_AT: f32 = 0.2;
+/// How long it blends into `SlideEnd`, and from there into the crouch:
+/// short, since `SlideEnd` goes on standing up under a blend (at 0.35 s the
+/// head rose 30 cm and came down again), and done before [`SETTLE_AT`].
+const SETTLE_BLEND: f64 = 0.15;
 /// Eased speed below which a remote character returns to Idle (prevents
 /// single-frame network stalls from flickering Walk -> Idle while still
 /// settling to Idle smoothly after stopping).

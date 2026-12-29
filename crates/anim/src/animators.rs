@@ -61,6 +61,7 @@ use crate::retarget::{HumanBone, HumanoidMap, RetargetProfile};
 use crate::sockets;
 use crate::threads::{ThreadTimes, Threads};
 
+mod captured;
 mod files;
 mod held_ik;
 mod hold;
@@ -399,6 +400,10 @@ struct Running {
     /// The skeleton's legs (found again for a new model), if it has them.
     legs: Option<Legs>,
     feet: feet::Run,
+    /// The skeleton's hands and feet, kept on top of the floor while it
+    /// slides (`floor.rs`).
+    floor_bones: Option<crate::floor::FloorBones>,
+    floor: crate::floor::Run,
     /// The skeleton's spine, neck and head for looking around (found
     /// again for a new model), and what it looks at.
     look_bones: Option<crate::look_around::LookBones>,
@@ -935,6 +940,13 @@ impl Animators {
             // Cheap to hand over: its corners are read only when the
             // garment starts simulating.
             let skin = self.body_skin(world, assets, body);
+            let shape = BodyShape::read(world, body);
+            let on = body;
+            let order = world
+                .get(garment)
+                .and_then(|g| g.attribute(crate::garment_layers::WEARING_ORDER))
+                .and_then(Value::as_number)
+                .map(|n| n as f32);
             let body = self.body_capsules(world, assets, body).unwrap_or_default();
             worn.push(Worn {
                 garment,
@@ -945,6 +957,9 @@ impl Animators {
                 body,
                 skin,
                 tie: crate::garment_cloth::tie_for(distance),
+                shape,
+                on,
+                order,
             });
         }
         self.garments.step(world, worn, dt);
@@ -1179,6 +1194,8 @@ impl Animators {
             running.clips.clear();
             running.legs = rig.as_deref().and_then(Legs::find);
             running.feet = feet::Run::default();
+            running.floor_bones = rig.as_deref().and_then(crate::floor::FloorBones::find);
+            running.floor = crate::floor::Run::default();
             running.look_bones = rig.as_deref().and_then(crate::look_around::LookBones::find);
             running.hand_bones = rig.as_deref().and_then(crate::hands::HandBones::find);
             running.hands = crate::hands::Run::default();
@@ -1665,6 +1682,32 @@ impl Animators {
                                 &mut running.lean,
                                 lean_amount,
                                 wants_feet && running.legs.is_some(),
+                                game_dt,
+                            );
+                        }
+                        // Hands and feet a slide's, a landing's or a
+                        // roll's take puts in the floor go on top of it,
+                        // before the feet are placed on the ground under
+                        // them.
+                        let sliding = moving.frame.is_some_and(|frame| {
+                            use axcenity_core::locomotion::MoveKind;
+                            frame.grounded
+                                && matches!(
+                                    frame.kind,
+                                    MoveKind::Slide | MoveKind::Land | MoveKind::Roll
+                                )
+                        });
+                        if let (Some(_), Some(bones)) = (controller, &running.floor_bones)
+                            && (sliding || running.floor.busy())
+                        {
+                            crate::floor::keep_on_top(
+                                world,
+                                owner,
+                                rig,
+                                bones,
+                                &mut pose,
+                                &mut running.floor,
+                                sliding,
                                 game_dt,
                             );
                         }
@@ -2393,6 +2436,10 @@ impl Animators {
             });
         }
         let rig = running.face.as_ref()?.rig.clone()?;
+        let held = captured::captured(world, owner, face, &rig, running);
+        if let Some(state) = world.face_mut(face) {
+            state.captured = held;
+        }
         let started = web_time::Instant::now();
         let lod = self.face_lod(world, face, owner);
         let lod_run = &mut running.face_lod;

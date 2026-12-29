@@ -9,8 +9,9 @@ THIRD_PARTY_LICENSES.html), generated with cargo-about.
 
 Modified libraries
 ------------------
-vendor/rapier3d (Apache-2.0), vendor/egui, vendor/egui-wgpu, vendor/wgpu-hal and
-vendor/accesskit_macos (MIT OR Apache-2.0) and vendor/mlua (MIT) are copies of those crates.io releases
+vendor/rapier3d (Apache-2.0), vendor/egui, vendor/egui-wgpu, vendor/wgpu-hal,
+vendor/accesskit_macos (MIT OR Apache-2.0), vendor/tract-tflite (MIT OR
+Apache-2.0) and vendor/mlua (MIT) are copies of those crates.io releases
 with small changes. Each change is marked AXCENITY PATCH in the code and
 described in vendor/README.md; each copy keeps its own license.
 
@@ -328,6 +329,8 @@ Licence of every source: CC0 1.0 Universal
 - Bilberry.glb: drawn by bake.py, no third-party source.
 - Cattails.glb: from Grass Medium 02 by Rico Cilliers
   (https://polyhaven.com/a/grass_medium_02).
+- CloverPatch.glb: drawn by bake.py, no third-party source.
+- Dandelion.glb: drawn by bake.py, no third-party source.
 - Duckweed.glb: drawn by bake.py, no third-party source.
 - DuneGrass.glb: from Grass Medium 02 by Rico Cilliers
   (https://polyhaven.com/a/grass_medium_02).
@@ -337,6 +340,7 @@ Licence of every source: CC0 1.0 Universal
 - FernSmall.glb: drawn by bake.py, no third-party source.
 - LeafLitter.glb: from LeafSet012 (https://ambientcg.com/a/LeafSet012).
 - LeafLitterWide.glb: from LeafSet012 (https://ambientcg.com/a/LeafSet012).
+- MeadowGrass.glb: drawn by bake.py, no third-party source.
 - MossCushion.glb: from Moss002 (https://ambientcg.com/a/Moss002).
 - MossDrift.glb: from Moss002 (https://ambientcg.com/a/Moss002).
 - MossPatch.glb: from Moss002 (https://ambientcg.com/a/Moss002).
@@ -344,8 +348,10 @@ Licence of every source: CC0 1.0 Universal
 - NeedleCarpet.glb: drawn by bake.py, no third-party source.
 - OakSeedling.glb: from LeafSet016 (https://ambientcg.com/a/LeafSet016).
 - PineCones.glb: from Bark014 (https://ambientcg.com/a/Bark014).
+- Plantain.glb: drawn by bake.py, no third-party source.
 - SedgeTuft.glb: from Grass Medium 02 by Rico Cilliers
   (https://polyhaven.com/a/grass_medium_02).
+- SowThistle.glb: drawn by bake.py, no third-party source.
 - SpruceSeedling.glb: from Bark016 (https://ambientcg.com/a/Bark016).
 - Twigs.glb: from Bark016 (https://ambientcg.com/a/Bark016).
 - WoodSorrel.glb: drawn by bake.py, no third-party source.
@@ -841,6 +847,10 @@ scripts beside it with MPFB: re-posed, re-skinned to the Axcenity Humanoid
 skeleton and given the body's shapes; its textures are as its author made
 them unless the entry says otherwise. The packs:
 https://static.makehumancommunity.org/assets/assetpacks.html.
+- Short full beard (axcenity/beard-short, hair/beard_short/): made for the
+  engine by beards.py over the skin of MakeHuman's base mesh, by The
+  MakeHuman team (Data Collection AB, Joel Palmius, Jonas Hauquier).
+  CC0 1.0.
 - Short curls (axcenity/hair-afro01-short-curls, hair/afro01_short_curls/):
   made for the engine by hair_variants.py from MakeHuman's afro01 hairstyle,
   by The MakeHuman team (Data Collection AB, Joel Palmius, Jonas Hauquier).
@@ -869,6 +879,9 @@ https://static.makehumancommunity.org/assets/assetpacks.html.
   base mesh for the engine by underwear.py. CC0 1.0.
 - Briefs (axcenity/human-briefs, items/briefs/): cut from MakeHuman's base
   mesh for the engine by underwear.py. CC0 1.0.
+- Moustache (axcenity/moustache, hair/moustache/): made for the engine by
+  beards.py over the skin of MakeHuman's base mesh, by The MakeHuman team
+  (Data Collection AB, Joel Palmius, Jonas Hauquier). CC0 1.0.
 - Bodice top (makehuman/bodice-style-top, wardrobe/bodice_style_top/): by
   MargaretToigo. CC0 1.0. Pack shirts01.
   http://www.makehumancommunity.org/node/1667.
@@ -1091,7 +1104,7 @@ https://static.makehumancommunity.org/assets/assetpacks.html.
   wardrobe/turtleneck_halter/): by MargaretToigo. CC0 1.0. Pack shirts01.
   http://www.makehumancommunity.org/node/1642.
 
-(2 CC BY 3.0; 74 CC0 1.0. A CC BY item may be shipped in a game as long as
+(2 CC BY 3.0; 76 CC0 1.0. A CC BY item may be shipped in a game as long as
 its credit goes with it: a game that wears one should credit its author as
 above.)
 

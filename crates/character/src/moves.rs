@@ -167,6 +167,9 @@ fn kind_of(seen: &Seen, last: &Tracked, velocity: Vector3, dt: f32) -> MoveKind 
     if fall.swimming {
         return MoveKind::Swim;
     }
+    if fall.vault.is_some() {
+        return MoveKind::Vault;
+    }
     if let Some(hold) = fall.climb {
         return match hold.kind {
             HoldKind::Climb => MoveKind::Climb,
@@ -186,6 +189,15 @@ fn kind_of(seen: &Seen, last: &Tracked, velocity: Vector3, dt: f32) -> MoveKind 
     }
     if fall.slide.is_some() || fall.run_slide.is_some() {
         return MoveKind::Slide;
+    }
+    // Out of a high landing: a roll, or a hard landing for as long as its
+    // legs take it (`landing.rs`).
+    if let Some(recovery) = fall.landing {
+        return if recovery.roll {
+            MoveKind::Roll
+        } else {
+            MoveKind::Land
+        };
     }
     if !fall.grounded {
         if !fall.airborne {
@@ -246,7 +258,17 @@ pub(crate) fn next(
     } else {
         matches!(last.frame.kind, MoveKind::Hang | MoveKind::Shimmy)
     };
-    let hold = seen.fall.and_then(|fall| fall.climb);
+    // A vault at a run holds its wall's top as a mantle does.
+    let vault = seen.fall.and_then(|fall| fall.vault);
+    let recovery = seen.fall.and_then(|fall| fall.landing);
+    let hold = seen
+        .fall
+        .and_then(|fall| fall.climb)
+        .or(vault.map(|vault| Hold {
+            wall: vault.wall,
+            kind: HoldKind::Mantle,
+            top: vault.top,
+        }));
     // The ledge is kept for the whole of a hold; a new hold finds it again.
     let ledge = match hold {
         Some(hold) if kind.holds_on() && kind != MoveKind::Climb => {
@@ -269,6 +291,7 @@ pub(crate) fn next(
         _ => kind,
     };
     let phase = match kind {
+        MoveKind::Vault if vault.is_some() => vault.map(|vault| vault.phase()),
         MoveKind::Vault | MoveKind::Mantle | MoveKind::ClimbUp => hold
             .filter(|hold| hold.kind == HoldKind::Mantle)
             .map(|hold| {
@@ -279,6 +302,9 @@ pub(crate) fn next(
                     1.0
                 }
             }),
+        MoveKind::Roll | MoveKind::Land if recovery.is_some() => {
+            recovery.map(|recovery| recovery.phase())
+        }
         MoveKind::Land => Some((time / LAND_TIME).clamp(0.0, 1.0)),
         MoveKind::Stagger | MoveKind::Down => seen.interrupt.map(Running::phase),
         _ => None,
@@ -318,16 +344,19 @@ pub(crate) fn next(
 }
 
 /// What the hands of a character holding `hold` hold: the face ahead of
-/// its middle at the ledge's height, its edge and how thick it is.
+/// its middle at the ledge's height, its edge and how thick it is. `ahead`
+/// is how much further than arm's length the face may be (a vault looks
+/// for it from where it took off).
 pub(crate) fn find_ledge(
     world: &World,
     assets: &Assets,
     body: &Body,
     hold: &Hold,
+    ahead: f32,
 ) -> Option<Ledge> {
     let [nx, nz] = hold.wall;
     let (ux, uz) = (-nx, -nz);
-    let reach = body.radius + REACH + 0.5;
+    let reach = body.radius + REACH + 0.5 + ahead.max(0.0);
     let y = hold.top - 2.0 * SKIN - 0.05;
     let origin = Vector3::new(body.pivot_x, y, body.pivot_z);
     let hit = solid_hit(

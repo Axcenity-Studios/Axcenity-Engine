@@ -544,3 +544,40 @@ fn play_shows_the_environment_track_as_the_preview_did() {
     app.stop();
     let _ = std::fs::remove_dir_all(&folder);
 }
+
+/// Layout A (Paul 2026-12-29): with nothing selected, Properties shows the
+/// scene's quick settings, the time of day and the sun first, then the
+/// weather and the looks, and folds the services and what was selected
+/// lately below them; no big "Nothing selected".
+#[test]
+fn nothing_selected_shows_the_scenes_time_weather_and_sun_first() {
+    let folder = copy_of_example("cutscene", "scene-quick-settings");
+    let mut app = EditorApp::new(Some(&folder));
+    let ctx = crate::theme::test_context();
+    app.selected = None;
+    app.selection.clear();
+    let shown = texts_at(&ctx, egui::vec2(420.0, 6000.0), |ui| {
+        egui::CentralPanel::default().show(ui, |ui| app.properties_pane(ui));
+    });
+    let at = |part: &str| {
+        shown
+            .iter()
+            .position(|text| text.contains(part))
+            .unwrap_or_else(|| panic!("{part} in {shown:?}"))
+    };
+    assert!(at("Scene") < at("Day and Night"));
+    assert!(at("Day and Night") < at("Weather & Surface Detection"));
+    assert!(at("Weather & Surface Detection") < at("Environment presets"));
+    assert!(at("Environment presets") < at("Services and recent"));
+    assert!(
+        has(&shown, "Latitude") || has(&shown, "°C"),
+        "the sun: {shown:?}"
+    );
+    assert!(!has(&shown, "Place settings"), "the services are folded");
+    assert!(
+        !shown.iter().any(|text| text == "Nothing selected"),
+        "no big empty state"
+    );
+    assert_eq!(steps_of(&app), 0, "drawing it changes nothing");
+    let _ = std::fs::remove_dir_all(&folder);
+}

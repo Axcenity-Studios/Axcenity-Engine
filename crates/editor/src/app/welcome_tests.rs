@@ -124,16 +124,12 @@ fn ribbon_captions_share_one_baseline() {
             .map(|(_, at)| at.y)
             .fold(f32::MIN, f32::max)
     };
-    let tools = caption("Tools");
-    // At 1440 points Architecture and Panels fold into dropdown buttons,
-    // which have no caption.
-    for name in ["Snapping", "Parts"] {
-        assert!(
-            (caption(name) - tools).abs() < 0.5,
-            "{name} at {} but Tools at {tools}",
-            caption(name)
-        );
-    }
+    let parts = caption("Parts");
+    let architecture = caption("Architecture");
+    assert!(
+        (parts - architecture).abs() < 0.5,
+        "Parts at {parts} but Architecture at {architecture}"
+    );
     let _ = std::fs::remove_dir_all(&folder);
 }
 
@@ -154,7 +150,7 @@ fn the_ribbon_centres_its_groups_when_asked() {
         )),
         ..Default::default()
     };
-    // The left and right ends of the Create tab's groups, from the Select
+    // The left and right ends of the Create tab's groups, from the Block
     // button's label down to the group captions (Play, Run and Stop are
     // pinned in the tab row above).
     let mut ends = |place: theme::RibbonAlign| {
@@ -182,7 +178,7 @@ fn the_ribbon_centres_its_groups_when_asked() {
                 .next()
                 .unwrap_or_else(|| panic!("{place:?}: no {name} in the ribbon"))
         };
-        let (select, caption) = (at("Select"), at("Tools"));
+        let (select, caption) = (at("Block"), at("Parts"));
         let band = select.top() - 1.0..=caption.bottom() + 1.0;
         texts
             .iter()

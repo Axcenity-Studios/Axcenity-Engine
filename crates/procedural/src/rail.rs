@@ -27,6 +27,7 @@ use crate::roads::{Piece, cut, flat, kept};
 mod buffers;
 pub mod cant;
 pub mod platforms;
+pub mod station;
 pub mod stock;
 pub(crate) mod train;
 

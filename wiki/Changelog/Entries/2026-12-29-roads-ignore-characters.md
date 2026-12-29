@@ -1,0 +1,4 @@
+---
+date: 2026-12-29
+---
+- **A walking character no longer makes roads again every frame** (`procedural` `part_tops.rs` `Tops::of`, `hash_near`; `lib.rs` `path_reach`): a TerrainPath that reads the ground (FollowGround, a painted path, retaining walls, structures) hashed every anchored, colliding Part into its signature, and a character controller anchors the parts it moves, so each frame the player moved every such road was torn down and made again (a new road model, colliders and draw list). The owner's new project played at 2.2 fps (455 ms frames, GPU under 15% busy) with three paths; a fresh project at 301 (2026-12-29). Blocks now leave out a character's parts (`obstacles::in_a_character`, as ground cover already did), and a road hashes only the blocks within its half width plus 30 units of its spline's Bezier controls, so a door or lift moving elsewhere doesn't make it again either. The editor's Play ran the same code. `docs/architecture/splines.md`.

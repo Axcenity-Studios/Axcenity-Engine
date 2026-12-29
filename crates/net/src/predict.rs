@@ -194,6 +194,12 @@ pub struct Moved {
     /// While it slides along the ground from a run (`RunSlide`), how
     /// fast, across the ground.
     pub run_slide: Option<[f32; 2]>,
+    /// While it vaults a wall at a run, the course it's on
+    /// (`axcenity_character::vault::Vault::to_array`).
+    pub vault: Option<[f32; 10]>,
+    /// While it takes a landing from high up, a roll or a hard landing
+    /// (`axcenity_character::landing::Recovery::to_array`).
+    pub landing: Option<[f32; 4]>,
 }
 
 impl Moved {
@@ -227,6 +233,8 @@ impl Moved {
             kick: state.climb.kick,
             slide: state.climb.slide.unwrap_or_default(),
             run_slide: state.climb.run_slide,
+            vault: state.climb.vault.map(|vault| vault.to_array()),
+            landing: state.climb.landing.map(|landing| landing.to_array()),
         }
     }
 
@@ -259,6 +267,10 @@ impl Moved {
                 kick: self.kick,
                 slide: (self.flags & 128 != 0).then_some(self.slide),
                 run_slide: self.run_slide,
+                vault: self.vault.map(axcenity_character::vault::Vault::from_array),
+                landing: self
+                    .landing
+                    .map(axcenity_character::landing::Recovery::from_array),
             },
         }
     }

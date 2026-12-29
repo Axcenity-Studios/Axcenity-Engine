@@ -934,7 +934,8 @@ impl Assets {
     /// `:runtime/breakable-….glb`) for as long as these assets live, never
     /// writing it to disk: [`read_file`](Self::read_file) gives its bytes,
     /// and the whole file and each object with a mesh in it (`path#Name`)
-    /// load as models, as a file on disk would. Made the same on every
+    /// load as models, as a file on disk would (its `_COL` pieces and
+    /// `_LOD` copies with their objects). Made the same on every
     /// device from the same inputs, it gives the same models (a floor
     /// plan's breakable pieces). Does nothing if `path` is already kept.
     pub fn insert_model_file(&self, path: &str, bytes: Vec<u8>) -> Result<(), String> {
@@ -946,7 +947,7 @@ impl Assets {
         let names: Vec<String> = list_objects(&bytes, format)
             .map_err(|err| with_causes(&err))?
             .into_iter()
-            .filter(|object| object.has_mesh())
+            .filter(|object| object.has_mesh() && !model::comes_with_another(&object.path))
             .map(|object| object.path)
             .collect();
         let ids: Vec<String> = std::iter::once(path.to_owned())
@@ -961,6 +962,19 @@ impl Assets {
         }
         shared.made_files.insert(path.to_owned(), Arc::new(bytes));
         Ok(())
+    }
+
+    /// Keeps the file `bytes` at `path` (a name of its own, such as
+    /// `:runtime/transit-chime.wav`) for as long as these assets live,
+    /// never writing it to disk: [`read_file`](Self::read_file) gives its
+    /// bytes, so a Sound plays it as it would a file in the project. For
+    /// a model file use [`insert_model_file`](Self::insert_model_file).
+    /// Does nothing if `path` is already kept.
+    pub fn insert_file(&self, path: &str, bytes: Vec<u8>) {
+        self.lock()
+            .made_files
+            .entry(path.to_owned())
+            .or_insert_with(|| Arc::new(bytes));
     }
 
     /// Whether `path` is a model file kept by

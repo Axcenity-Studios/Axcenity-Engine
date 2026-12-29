@@ -8,6 +8,7 @@ mod climb;
 mod feel;
 mod feet;
 mod hands;
+mod landing;
 mod lean;
 mod ledge;
 mod look;
@@ -17,6 +18,7 @@ mod riding;
 mod sweep;
 mod swim;
 mod traverse;
+mod vault;
 mod wearer;
 
 const FRAME: f32 = 1.0 / 60.0;

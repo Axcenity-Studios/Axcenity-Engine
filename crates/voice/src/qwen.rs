@@ -71,6 +71,10 @@ impl Qwen {
             "direction": mood::words(&line.mood, &line.stressed_words()),
             "seed": line.seed,
             "out": out,
+            // Read for each line, so a change in Settings ▸ Voices counts
+            // from the next one.
+            "on_processor": layout.runs_on() == crate::RunsOn::Processor,
+            "card_share": layout.runs_on().card_share(),
         });
         writeln!(self.input, "{request}")
             .and_then(|()| self.input.flush())

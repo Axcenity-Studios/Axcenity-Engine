@@ -177,8 +177,10 @@ You only need to build from source if you want to modify or contribute to the en
 git clone https://github.com/Axcenity-Studios/Axcenity-Engine.git
 cd Axcenity-Engine
 
-# Run the editor (opens the start screen, or pass a project folder)
-cargo run -p axcenity-editor
+# Run the editor (opens the start screen, or pass a project folder).
+# --release draws at full speed; without it you get a debug build, quicker
+# to rebuild after an edit but slower to draw (the Scene view bar says so).
+cargo run --release -p axcenity-editor
 cargo run -p axcenity-editor -- crates/samples/projects/touched
 
 # Run the standalone player with an example project

@@ -1,6 +1,7 @@
-//! The player's game UI settings: text scale, higher contrast and reduced
-//! motion. They change how HUDs and menus are drawn and moved, never the 3D
-//! world, and they're the game's, not the editor's appearance settings.
+//! The player's game UI settings: text scale, higher contrast, reduced
+//! motion and captions. They change how HUDs and menus are drawn and
+//! moved, and which sounds' words show on screen, never the 3D world, and
+//! they're the game's, not the editor's appearance settings.
 //!
 //! The [`World`](crate::World) keeps them ([`World::ui_settings`](crate::World::ui_settings)).
 //! A save slot keeps them as settings named [`UI_SETTING_PREFIX`] and the
@@ -27,6 +28,11 @@ pub struct UiSettings {
     /// UI motion that's only for looks happens at once: CSS transitions,
     /// tweens of UI elements, and their Animations and AnimationTracks.
     pub reduced_motion: bool,
+    /// The words of speech and announcements heard show at the bottom of
+    /// the screen (a Sound's `Caption`, a spoken line's text).
+    pub captions: bool,
+    /// Sound effects with a `Caption` show too.
+    pub caption_sounds: bool,
 }
 
 impl Default for UiSettings {
@@ -35,12 +41,20 @@ impl Default for UiSettings {
             text_scale: 1.0,
             high_contrast: false,
             reduced_motion: false,
+            captions: true,
+            caption_sounds: false,
         }
     }
 }
 
 /// The names of the settings, after [`UI_SETTING_PREFIX`].
-pub const UI_SETTING_NAMES: [&str; 3] = ["TextScale", "HighContrast", "ReducedMotion"];
+pub const UI_SETTING_NAMES: [&str; 5] = [
+    "TextScale",
+    "HighContrast",
+    "ReducedMotion",
+    "Captions",
+    "CaptionSounds",
+];
 
 impl UiSettings {
     /// A text scale kept in range, or `None` when `scale` isn't a number
@@ -51,8 +65,8 @@ impl UiSettings {
     }
 
     /// Each setting as it's kept in a save slot: its full name and value.
-    pub fn to_settings(&self) -> [(String, Value); 3] {
-        let [scale, contrast, motion] = UI_SETTING_NAMES;
+    pub fn to_settings(&self) -> [(String, Value); 5] {
+        let [scale, contrast, motion, captions, sounds] = UI_SETTING_NAMES;
         [
             (
                 format!("{UI_SETTING_PREFIX}{scale}"),
@@ -65,6 +79,14 @@ impl UiSettings {
             (
                 format!("{UI_SETTING_PREFIX}{motion}"),
                 Value::Bool(self.reduced_motion),
+            ),
+            (
+                format!("{UI_SETTING_PREFIX}{captions}"),
+                Value::Bool(self.captions),
+            ),
+            (
+                format!("{UI_SETTING_PREFIX}{sounds}"),
+                Value::Bool(self.caption_sounds),
             ),
         ]
     }
@@ -93,8 +115,10 @@ impl UiSettings {
             }
             ("HighContrast", Value::Bool(on)) => self.high_contrast = *on,
             ("ReducedMotion", Value::Bool(on)) => self.reduced_motion = *on,
+            ("Captions", Value::Bool(on)) => self.captions = *on,
+            ("CaptionSounds", Value::Bool(on)) => self.caption_sounds = *on,
             ("TextScale", _) => return Err(format!("{name} must be a number")),
-            ("HighContrast" | "ReducedMotion", _) => {
+            ("HighContrast" | "ReducedMotion" | "Captions" | "CaptionSounds", _) => {
                 return Err(format!("{name} must be true or false"));
             }
             _ => return Ok(false),
@@ -130,6 +154,8 @@ mod tests {
             text_scale: 1.5,
             high_contrast: true,
             reduced_motion: true,
+            captions: false,
+            caption_sounds: true,
         };
         let saved = settings.to_settings();
         assert_eq!(saved[0].0, "UI/TextScale");
