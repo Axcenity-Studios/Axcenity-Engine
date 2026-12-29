@@ -33,8 +33,8 @@ use super::*;
 use crate::widgets::Tip;
 
 /// The tools whose options can show at the top of Properties: every tool
-/// menu, and the Draw Road tool's Roads panel (Transit and Terrain to join
-/// them).
+/// menu, the Draw Road tool's Roads panel and the Transit panel while a
+/// line is edited (Terrain to join them).
 pub(super) const TOOL_OPTIONS: &[Pane] = &[
     Pane::ToolOptions,
     Pane::Sketch,
@@ -43,6 +43,7 @@ pub(super) const TOOL_OPTIONS: &[Pane] = &[
     Pane::Section,
     Pane::LaneLines,
     Pane::Roads,
+    Pane::Lines,
 ];
 
 /// The narrowest a menu can be made, in points.
@@ -309,11 +310,18 @@ impl EditorApp {
         let ctx = ui.ctx().clone();
         self.properties_drawn = ctx.cumulative_pass_nr();
         // The tools with a panel of their own, while they're on.
-        if self.road_tool.is_some() {
-            self.tool_menus_wanted
-                .insert(Pane::Roads, ctx.cumulative_pass_nr());
+        let pass = ctx.cumulative_pass_nr();
+        // A line's track is drawn with the road tool: the Transit panel
+        // stays, as its step 1 says when the track is done.
+        if self.road_tool.is_some() && !self.transit.drawing_track {
+            self.tool_menus_wanted.insert(Pane::Roads, pass);
         }
-        let Some(pane) = self.tool_options_now(&ctx) else {
+        if self.transit_in_use() {
+            self.tool_menus_wanted.insert(Pane::Lines, pass);
+        }
+        let shown = self.tool_options_now(&ctx);
+        self.transit.in_properties = shown == Some(Pane::Lines);
+        let Some(pane) = shown else {
             return false;
         };
         let palette = theme::palette(&ctx);
@@ -345,6 +353,7 @@ impl EditorApp {
             Pane::Section => self.section_pane(ui),
             Pane::LaneLines => self.lane_lines_pane(ui),
             Pane::Roads => self.road_pane(ui),
+            Pane::Lines => self.lines_pane(ui),
             _ => {}
         }
     }

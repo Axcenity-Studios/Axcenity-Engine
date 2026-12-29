@@ -489,3 +489,37 @@ fn a_tools_options_are_at_the_top_of_properties_while_it_is_in_use() {
         "gone with the tool"
     );
 }
+
+/// The Transit panel is at the top of Properties while a line is edited,
+/// and keeps the line it's making while the railway just drawn is
+/// selected; with Properties closed it's a tab.
+#[test]
+fn the_transit_panel_is_at_the_top_of_properties_while_a_line_is_edited() {
+    let mut app = EditorApp::new(Some(&example("part")));
+    let ctx = crate::theme::test_context();
+    let draw = |app: &mut EditorApp| {
+        let _ = frame(app, &ctx, Vec::new());
+    };
+    app.insert_transit_line(axcenity_procedural::transit::Mode::Metro);
+    let line = app.selected.expect("the new line");
+    assert!(!app.layout.is_open(Pane::Lines), "no tab beside Properties");
+    draw(&mut app);
+    draw(&mut app);
+    assert!(app.transit.in_properties);
+    assert_eq!(app.tool_options_now(&ctx), Some(Pane::Lines));
+    // Something else selected while a step is going: still that line.
+    app.transit.adding = true;
+    app.select_from_viewport(Some(app.world.workspace()));
+    draw(&mut app);
+    assert_eq!(app.edited_line(), Some(line));
+    // Done, nothing of it selected: Properties is the selection's again.
+    app.transit.adding = false;
+    draw(&mut app);
+    draw(&mut app);
+    assert!(!app.transit.in_properties);
+    assert_eq!(app.tool_options_now(&ctx), None);
+    // Properties closed: the tab.
+    app.layout.toggle(Pane::Properties);
+    app.insert_transit_line(axcenity_procedural::transit::Mode::Metro);
+    assert!(app.layout.is_open(Pane::Lines));
+}
