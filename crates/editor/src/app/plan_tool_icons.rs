@@ -18,10 +18,17 @@ use crate::viewport::floor_plan::PlanTool;
 const CONCRETE: Color32 = Color32::from_rgb(196, 200, 206);
 const GRASS: Color32 = Color32::from_rgb(120, 156, 92);
 
-/// A tool's button in the floor plan's pill (its picture, then its name),
-/// lit when `on`.
-pub(crate) fn tool_button(ui: &mut egui::Ui, on: bool, tool: PlanTool) -> egui::Response {
-    row_card(ui, on, tool.label(), |painter, rect, accent| {
+/// A tool's button in the floor plan's pill (its picture, then `name`),
+/// lit when `on`. The name is the tool's own, but the Wall Fixture tool
+/// says the lamp it puts up while one is picked ("Wall Lantern"), as the
+/// Lights menu does (`wall_fixtures::tool_name`).
+pub(crate) fn tool_button(
+    ui: &mut egui::Ui,
+    on: bool,
+    tool: PlanTool,
+    name: &str,
+) -> egui::Response {
+    row_card(ui, on, name, |painter, rect, accent| {
         draw_tool(painter, rect, accent, tool);
     })
 }

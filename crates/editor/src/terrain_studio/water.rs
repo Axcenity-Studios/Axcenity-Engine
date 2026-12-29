@@ -80,7 +80,12 @@ impl TerrainStudio {
                     .unwrap_or(0.0) as f32
             });
         let cover = self.cover(cx, terrain, flood);
-        self.add_water_card(ui, flood.is_some(), terrain, actions);
+        // While a water tool is held its options are the panel, as in the
+        // other steps: the ways to add water come back when it's put down
+        // (coordinator 17:10Z).
+        if self.tool.is_none() {
+            self.add_water_card(ui, flood.is_some(), terrain, actions);
+        }
         self.water_there_card(ui, world, terrain, flood, cover, actions);
         let used = flood.is_some() || cover.painted > 0.0;
         section_open(ui, tr("How the water looks"), false, |ui| {
@@ -147,9 +152,12 @@ impl TerrainStudio {
                         response.on_hover_text(about)
                     }
                 };
+                // The bright button only while it's the thing to do
+                // first: once the low ground is under water it's plain
+                // (and greyed), so it doesn't look like the next step.
                 if row(
                 ui,
-                flooded,
+                !flooded && held.is_none(),
                 !flooded,
                 icons::WAVES,
                 tr("Fill the low ground"),

@@ -65,9 +65,12 @@ pub const BANK_ROUNDING: f32 = 1.5;
 /// How much the width wanders along the river, as a share of it.
 pub const WANDER: f32 = 0.12;
 /// Over how many of its widths the river fades in at its source.
-pub const SOURCE_WIDTHS: f32 = 4.0;
-/// How narrow it is at its source, for its width.
-pub const SOURCE_NARROW: f32 = 0.15;
+pub const SOURCE_WIDTHS: f32 = 2.5;
+/// How narrow it is at its source, for its width: a third, with its end
+/// rounded, so it starts as a spring's pool rather than a sharp point
+/// (2026-12-29 review of the Terrain Studio's Water step; 0.15 over 4
+/// widths read as a spike from above).
+pub const SOURCE_NARROW: f32 = 0.25;
 /// How many of its widths at its source are a damp groove before water
 /// shows.
 pub const SOURCE_DRY: f32 = 0.5;
@@ -820,6 +823,9 @@ fn stations(
             let s = along[i];
             // Narrow and shallow at the source, spreading at a mouth.
             let source = smoothstep(s / (SOURCE_WIDTHS * width));
+            // The width eases out (quickly at first, then levelling), so
+            // the start is rounded; the depth eases in and out.
+            let opens = 1.0 - (1.0 - (s / (SOURCE_WIDTHS * width)).clamp(0.0, 1.0)).powi(2);
             let spread = mouth.map_or(0.0, |_| {
                 smoothstep(1.0 - (length - s) / (MOUTH_WIDTHS * width))
             });
@@ -832,14 +838,20 @@ fn stations(
             let wander = 1.0 + river.wander.clamp(0.0, 0.5) * wobble(s, width * 2.5, seed);
             let half = width / 2.0
                 * wander
-                * (SOURCE_NARROW + (1.0 - SOURCE_NARROW) * source)
+                * (SOURCE_NARROW + (1.0 - SOURCE_NARROW) * opens)
                 * (1.0 + (MOUTH_SPREAD - 1.0) * spread);
             Station {
                 at: line[i],
                 along: (line[(i + 1).min(n - 1)] - line[i.saturating_sub(1)]).normalize_or(Vec2::X),
                 water,
                 half: half.max(NARROWEST / 2.0),
-                depth: depth * (0.2 + 0.8 * source),
+                // Its dry groove has no depth below the water, and the
+                // bed only sinks below it once the groove ends, so the
+                // water's first edge is where it meets the bed, never a
+                // step down onto a drier, deeper groove.
+                depth: depth
+                    * (0.2 + 0.8 * source)
+                    * smoothstep((s - SOURCE_DRY * width) / (SOURCE_DRY * width)),
                 bend: 0.0,
                 from_source: s,
             }

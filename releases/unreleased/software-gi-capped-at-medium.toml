@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "renderer"
+title = "Ray traced GI traced in software is capped at Medium"
+details = "Without hardware ray tracing, ray traced GI at High is now traced at Medium, which looked the same on a forest and made the frame about 2.5 ms faster (47 to 54 fps in the player at 1080p). Settings > Graphics says so beside Global illumination, and Full quality there traces it at High again. With hardware ray tracing nothing changes."
+features = ["renderer.global-illumination"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"
