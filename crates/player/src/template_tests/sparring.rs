@@ -42,6 +42,30 @@ fn text(world: &World, path: &str) -> String {
         .to_owned()
 }
 
+/// Moves `them` to stand `gap` units in front of `me`, the way it faces.
+fn stand_in_front(world: &mut World, me: InstanceId, them: InstanceId, gap: f32) {
+    let root = world.find_first_child(me, "HumanoidRootPart").unwrap();
+    let turn = world
+        .get(root)
+        .unwrap()
+        .property("Orientation")
+        .and_then(Value::as_vector3)
+        .unwrap()
+        .y
+        .to_radians();
+    let ahead = Vector3::new(-turn.sin(), 0.0, -turn.cos());
+    let (mine, theirs) = (character_at(world, me), character_at(world, them));
+    move_character(
+        world,
+        them,
+        Vector3::new(
+            mine.x + ahead.x * gap - theirs.x,
+            mine.y - theirs.y,
+            mine.z + ahead.z * gap - theirs.z,
+        ),
+    );
+}
+
 /// The sparring partner walks up and fights; the player's clicks punch it;
 /// a knockout wins the round and a new one steps in; the HUD shows it all.
 #[test]
@@ -101,27 +125,7 @@ fn the_combat_samples_opponent_walks_up_and_fights_and_a_knockout_wins_the_round
     for _ in 0..90 {
         problems.extend(app.game_frame(&[], MoveInput::default()));
     }
-    let world = &mut app.sim.world;
-    let root = world.find_first_child(me, "HumanoidRootPart").unwrap();
-    let turn = world
-        .get(root)
-        .unwrap()
-        .property("Orientation")
-        .and_then(Value::as_vector3)
-        .unwrap()
-        .y
-        .to_radians();
-    let ahead = Vector3::new(-turn.sin(), 0.0, -turn.cos());
-    let (mine, theirs) = (character_at(world, me), character_at(world, them));
-    move_character(
-        world,
-        them,
-        Vector3::new(
-            mine.x + ahead.x * 3.5 - theirs.x,
-            mine.y - theirs.y,
-            mine.z + ahead.z * 3.5 - theirs.z,
-        ),
-    );
+    stand_in_front(&mut app.sim.world, me, them, 3.5);
     let mut out = false;
     for frame in 0..600 {
         let events = match frame % 40 {
@@ -159,6 +163,154 @@ fn the_combat_samples_opponent_walks_up_and_fights_and_a_knockout_wins_the_round
             .is_some_and(|model| model.class() == ClassName::Model)
     );
     assert!(problems.is_empty(), "{problems:#?}");
+    let _ = fs::remove_dir_all(&folder);
+    let _ = fs::remove_dir_all(&saves);
+}
+
+/// Draws the sample as a player sees it, for checking its HUD and the
+/// fight by eye: the round's start, a blow landing on the player, the
+/// player's guard taking one, and the knockout with the score, each from
+/// the game's own camera and the fights from the side too, at 1280 ×
+/// 720. The pictures go to `AXCENITY_SHOTS` (default
+/// `target/combat-sample-shots`):
+/// `cargo test -p axcenity-player write_combat_sample_shots -- --ignored`.
+#[test]
+#[ignore = "draws the sample's pictures; run by hand after changing its look"]
+fn write_combat_sample_shots() {
+    use axcenity_render::{Camera, GraphicsSettings, Quality, TextureRenderer};
+    let (device, queue) = super::super::tests::test_gpu().expect("a GPU to draw with");
+    let out = std::env::var_os("AXCENITY_SHOTS").map_or_else(
+        || Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/combat-sample-shots"),
+        PathBuf::from,
+    );
+    fs::create_dir_all(&out).unwrap();
+    let folder = built_game(COMBAT, "combat-shots");
+    let saves = temp("combat-shots", "saves");
+    let (mut app, _) = App::open_game(&folder, &saves, 1.0, Start::Alone);
+    let mut renderer = TextureRenderer::new(&device, &queue, VIEW.0, VIEW.1);
+    // Needs a real GPU: the cloud's software one was still on the first
+    // picture after 8 minutes and 9 GB (2026-12-29).
+    renderer.set_graphics(&GraphicsSettings::preset(Quality::Medium));
+    let mut terrain = axcenity_scene::TerrainCache::new();
+    let mut shoot = |app: &App, name: &str, side: bool| {
+        let camera = if side {
+            let world = &app.sim.world;
+            let me = character_of(world, player(world, "Player")).unwrap();
+            let them = opponent(world).unwrap();
+            let (a, b) = (character_at(world, me), character_at(world, them));
+            let middle =
+                axcenity_render::glam::Vec3::new((a.x + b.x) / 2.0, 2.6, (a.z + b.z) / 2.0);
+            Camera {
+                position: middle + axcenity_render::glam::Vec3::new(11.0, 1.6, 1.5),
+                look_at: middle,
+                fov_y_degrees: 40.0,
+            }
+        } else {
+            app.shown_camera()
+        };
+        let (list, _) = axcenity_scene::build_draw_list_with_ui_interaction(
+            &app.sim.world,
+            &app.sim.assets,
+            camera,
+            VIEW,
+            &app.stylesheets,
+            axcenity_scene::UiFrame {
+                interaction: &mut Default::default(),
+                input: Default::default(),
+                seconds: 0.0,
+                seen_from: None,
+            },
+            app.sim.animators.poses(),
+            &mut terrain,
+        );
+        renderer.render(&list).unwrap();
+        super::super::tests::write_png(
+            &out.join(format!("{name}.png")),
+            &renderer.read_pixels(),
+            VIEW,
+        );
+        eprintln!("wrote {name}.png");
+    };
+    let frame = |app: &mut App, events: &[InputEvent]| {
+        let problems = app.game_frame(events, MoveInput::default());
+        assert!(problems.is_empty(), "{problems:#?}");
+    };
+    // The round's start: the opponent on its way over.
+    for _ in 0..80 {
+        frame(&mut app, &[]);
+    }
+    shoot(&app, "1-round-start", false);
+    // A blow landing on the player.
+    let me = {
+        let world = &app.sim.world;
+        character_of(world, player(world, "Player")).unwrap()
+    };
+    let full = health(&app.sim.world, me);
+    for _ in 0..900 {
+        frame(&mut app, &[]);
+        if health(&app.sim.world, me) < full {
+            break;
+        }
+    }
+    shoot(&app, "2-hit", false);
+    shoot(&app, "2-hit-side", true);
+    // The player's guard up (F held) as the opponent swings.
+    frame(&mut app, &[key(KeyCode::F, true)]);
+    let theirs = |app: &App| {
+        let world = &app.sim.world;
+        let fighter = world
+            .find_first_child(opponent(world).unwrap(), "Fighter")
+            .unwrap();
+        world
+            .get(fighter)
+            .unwrap()
+            .property("State")
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_owned()
+    };
+    let mut guarded = false;
+    for _ in 0..900 {
+        frame(&mut app, &[]);
+        if theirs(&app) == "Attacking" {
+            for _ in 0..8 {
+                frame(&mut app, &[]);
+            }
+            guarded = true;
+            break;
+        }
+    }
+    assert!(guarded, "the opponent swung at the guard");
+    shoot(&app, "3-guard", false);
+    shoot(&app, "3-guard-side", true);
+    frame(&mut app, &[key(KeyCode::F, false)]);
+    // The knockout: brought to its last point, a jab, and the score.
+    {
+        let world = &mut app.sim.world;
+        let them = opponent(world).unwrap();
+        let their_health = world.find_first_child(them, "Health").unwrap();
+        world
+            .set_property(their_health, "Health", Value::Number(1.0))
+            .unwrap();
+        stand_in_front(world, me, them, 3.5);
+    }
+    for frame_number in 0..900 {
+        let events = match frame_number % 30 {
+            0 => vec![click(true)],
+            1 => vec![click(false)],
+            _ => Vec::new(),
+        };
+        frame(&mut app, &events);
+        if number_attribute(&app.sim.world, "Won") == 1.0 {
+            break;
+        }
+    }
+    assert_eq!(number_attribute(&app.sim.world, "Won"), 1.0, "knocked out");
+    for _ in 0..50 {
+        frame(&mut app, &[]);
+    }
+    shoot(&app, "4-knockout", false);
+    shoot(&app, "4-knockout-side", true);
     let _ = fs::remove_dir_all(&folder);
     let _ = fs::remove_dir_all(&saves);
 }
