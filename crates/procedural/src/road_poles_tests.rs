@@ -176,6 +176,43 @@ fn separate_poles_stand_in_the_road_strung_one_to_the_next_and_none_are_drawn() 
 }
 
 #[test]
+fn a_road_s_separate_poles_are_guyed_at_the_ends_of_a_run_and_its_bends() {
+    let mut world = World::new();
+    plate(&mut world, 0.0, 0.0, 1600.0);
+    // Straight, then a sharp bend at X 0.
+    let road = road(&mut world, &[(-600.0, 0.0), (0.0, 0.0), (0.0, 600.0)]);
+    let mut generators = Generators::default();
+    update(&mut world, &mut generators);
+    let poles = poles(&world, road);
+    let guyed: Vec<InstanceId> = poles
+        .iter()
+        .copied()
+        .filter(|&p| {
+            axcenity_core::spline::made_children(&world, p)
+                .iter()
+                .any(|&c| world.get(c).unwrap().name() == "Guy")
+        })
+        .collect();
+    // Both ends, and at least one pole round the bend; not the straight
+    // middle ones.
+    assert!(guyed.len() >= 3, "{} of {} guyed", guyed.len(), poles.len());
+    assert!(
+        guyed.len() < poles.len(),
+        "{} of {} guyed",
+        guyed.len(),
+        poles.len()
+    );
+    let near_bend = guyed
+        .iter()
+        .filter(|&&p| {
+            let at = position(&world, p);
+            at.x.abs() < 60.0 && at.z.abs() < 60.0
+        })
+        .count();
+    assert!(near_bend >= 1, "a pole at the bend is guyed");
+}
+
+#[test]
 fn poles_stand_on_the_same_side_whichever_way_the_road_was_drawn() {
     let side = |points: &[(f32, f32)]| {
         let mut world = World::new();

@@ -232,6 +232,9 @@ pub struct DragReport {
     /// The lines Edges lined it up along, each from the moved part to the
     /// part it lined up with (see `edges::align`).
     pub guides: Vec<[Vec3; 2]>,
+    /// How it lined up (one for each way it did), named by the guides
+    /// while there are any.
+    pub lined: Vec<super::edges::Lined>,
     /// How far the dragged part reaches from its middle the way it's going.
     pub reach: f32,
 }
@@ -259,6 +262,7 @@ impl DragReport {
             targets,
             link,
             guides: Vec::new(),
+            lined: Vec::new(),
             reach: last.map_or(0.0, |obb| obb.reach(moved.normalize_or_zero())),
         }
     }

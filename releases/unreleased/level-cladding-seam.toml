@@ -1,0 +1,6 @@
+category = "fix"
+subsystem = "editor"
+title = "No light line in the brick between a house's two floors"
+details = "On a house with a level above, a thin dotted line of light used to run across the brick or siding at the upper floor line. The upper level's cladding now meets the lower level's with no gap."
+features = ["editor.floor-plans"]
+prs = []

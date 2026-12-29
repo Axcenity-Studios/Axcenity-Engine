@@ -39,6 +39,8 @@ impl EditorApp {
             // Traffic signals cycle while editing too; their Light is left
             // as set, since it's saved.
             generators.run_signals(world, axcenity_procedural::signal_clock(), false);
+            // Trains stand where they were put until Play.
+            generators.run_trains(world, axcenity_procedural::signal_clock(), false, false);
             problems
         });
         // Before anything new is drawn, so it finds its material files.
@@ -46,8 +48,11 @@ impl EditorApp {
         for problem in problems {
             self.output.warning(problem);
         }
+        self.install_used_bridge_looks();
         self.install_used_road_wear();
+        self.install_used_riprap();
         self.install_used_street_trees();
+        self.install_used_culvert_soil();
     }
 
     /// Insert > Spline Mesh or Spline Scatter: into the Spline `near` is
@@ -160,6 +165,7 @@ impl EditorApp {
                     | ClassName::PedestrianSignal
                     | ClassName::SignalCabinet
                     | ClassName::WorkZoneDevice
+                    | ClassName::Train
             )
         {
             return;

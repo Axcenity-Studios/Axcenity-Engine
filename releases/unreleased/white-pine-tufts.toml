@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "editor"
+title = "Trees: the white pine's needles grow in small tufts"
+details = "From a distance the white pine's tiers break into small upturned tufts of needles with sky between them, instead of solid pads that read as broad leaves, and its top narrows to a dense point."
+features = ["renderer.foliage"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

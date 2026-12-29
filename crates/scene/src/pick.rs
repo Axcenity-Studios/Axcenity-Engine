@@ -272,6 +272,25 @@ pub fn parts_in_screen_box(
     corners: [Ray; 4],
     skip: impl Fn(InstanceId) -> bool,
 ) -> Vec<InstanceId> {
+    parts_boxed(world, corners, false, skip)
+}
+
+/// [`parts_in_screen_box`] for the parts wholly inside the box: every
+/// corner of each one's drawn box.
+pub fn parts_wholly_in_screen_box(
+    world: &World,
+    corners: [Ray; 4],
+    skip: impl Fn(InstanceId) -> bool,
+) -> Vec<InstanceId> {
+    parts_boxed(world, corners, true, skip)
+}
+
+fn parts_boxed(
+    world: &World,
+    corners: [Ray; 4],
+    whole: bool,
+    skip: impl Fn(InstanceId) -> bool,
+) -> Vec<InstanceId> {
     // The box's four sides as planes through the camera, facing in: a
     // point is inside when it's in front of all four.
     let middle = corners.iter().map(|ray| ray.direction).sum::<Vec3>();
@@ -306,6 +325,9 @@ pub fn parts_in_screen_box(
                     .iter()
                     .map(|edge| edge.truncate().dot(normal).abs() / 2.0)
                     .sum();
+                // Inside the side plane: some of it when only touching,
+                // all of it (the far corner too) when wholly inside.
+                let reach = if whole { -reach } else { reach };
                 (center - origin).dot(normal) + reach >= 0.0
             })
         })
@@ -781,6 +803,10 @@ mod tests {
             "{found:?}"
         );
         assert!(found.contains(&edge), "a part partly inside counts");
+        // Wholly inside: the part sticking out of the side doesn't.
+        let whole = parts_wholly_in_screen_box(&world, corners, |_| false);
+        assert!(whole.contains(&ahead) && whole.contains(&far_ahead));
+        assert!(!whole.contains(&edge), "{whole:?}");
         assert!(
             !found.contains(&beside) && !found.contains(&behind),
             "{found:?}"

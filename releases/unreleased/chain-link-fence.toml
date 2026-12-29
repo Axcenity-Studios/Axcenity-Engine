@@ -1,0 +1,8 @@
+category = "feature"
+subsystem = "editor"
+title = "Chain link fences"
+details = "Fences drawn with the Fence tool can now be chain link: real woven wire hooked at every knuckle, on round pipe posts under a top rail, with tension bars and bands at the ends and pipe-frame gates on galvanized hinges and a fork latch. Far away the wire fades to a light haze instead of breaking up, and past about 57 m it becomes a single see-through sheet, so long runs stay cheap. Set Material to Metal and pick a Color for vinyl-coated fabric, such as black."
+features = ["editor.floor-plans"]
+fixes = []
+introduces_issues = []
+prs = []

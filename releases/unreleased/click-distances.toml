@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "editor"
+title = "Type a distance to move a floor plan wall, door or window exactly"
+details = "Select a door, window or opening in a floor plan to see how far each side is from the nearest corner, joined wall or other opening along its wall; select a wall to see how far it is from the nearest parallel wall on each side. Click a distance and type a new one to move it there. Walls joined to a moved wall's ends follow."
+features = ["editor.floor-plans"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

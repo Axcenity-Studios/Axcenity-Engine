@@ -1,0 +1,4 @@
+---
+date: 2026-12-25
+---
+- **Downspout heads and strap models; parapet scuppers open** (`procedural` `floor_plan/hoppers.rs`, `roof_edges.rs` `downspout_with`, `roofs.rs` `parapet_blocks`; `editor` `app/plan_gutter_pieces.rs`): PlanRoof `DownspoutHead` (None / Plain), `DownspoutHeadModel` and `DownspoutStrapModel`, PlanDownspout `Head` / `HeadModel` for one placed by hand; the pipe is swept in two pieces round the head. Picked from pictures in the Floor Plan panel's Roof step, from models in a gutters folder of the project or an asset library, with a Connect an Asset Library button when none is connected. The parapet's solid `Scupper` box became an open channel through a parapet split round it, always spilling into a head (Paul 2026-12-25: "Where were my gutter ornaments", a dark box floating over a downspout). `docs/editor/floor-plans.md`.

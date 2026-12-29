@@ -83,10 +83,20 @@ impl EditorApp {
         } else {
             0.0
         };
-        let mut properties = vec![
-            ("Position", Value::Vector3(Vector3::new(at.x, at.y, at.z))),
-            ("Orientation", Value::Vector3(Vector3::new(0.0, yaw, 0.0))),
-        ];
+        let mut properties = vec![("Position", Value::Vector3(Vector3::new(at.x, at.y, at.z)))];
+        // A train runs along its railway, so only where it stands counts:
+        // on the railway selected, if one is.
+        if what == Insertable::Train {
+            if let Some(railway) = self.selected.filter(|&id| {
+                self.world
+                    .get(id)
+                    .is_some_and(|i| i.class() == ClassName::TerrainPath)
+            }) {
+                properties.push(("Railway", Value::Instance(Some(railway))));
+            }
+        } else {
+            properties.push(("Orientation", Value::Vector3(Vector3::new(0.0, yaw, 0.0))));
+        }
         // A pedestrian signal follows the traffic signal selected.
         if what == Insertable::PedestrianSignal
             && let Some(signal) = self.selected.filter(|&id| {

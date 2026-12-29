@@ -61,7 +61,7 @@ fn pixel_noise(pixel: vec2<f32>) -> f32 {
 // middle, or a corner between pixels), stepped from `jitter`.
 fn traced_layer(pixel: vec2<f32>, full: vec2<f32>, jitter: f32) -> vec4<f32> {
     let clip = vec2<f32>(pixel.x / full.x * 2.0 - 1.0, 1.0 - pixel.y / full.y * 2.0);
-    let far = trace.inv_view_proj * vec4<f32>(clip, 1.0, 1.0);
+    let far = trace.inv_view_proj * vec4<f32>(clip, 0.0, 1.0);
     let dir = normalize(far.xyz / far.w - trace.camera_position.xyz);
     return cloud_layer(trace.clouds, trace.camera_position.xyz, dir, trace.sun_direction.xyz,
         trace.sun_radiance.rgb, trace.sky_top.rgb, trace.sky_horizon.rgb, jitter);
@@ -81,7 +81,7 @@ fn fs_trace(@builtin(position) position: vec4<f32>) -> @location(0) vec4<f32> {
             // The four pixels round a corner two pixels along.
             let depths = textureGather(scene_depth, depth_sampler,
                 (corner + 2.0 * vec2<f32>(f32(x), f32(y))) / full);
-            if max(max(depths.x, depths.y), max(depths.z, depths.w)) >= 1.0 {
+            if min(min(depths.x, depths.y), min(depths.z, depths.w)) <= 0.0 {
                 open = true;
                 break;
             }
@@ -108,7 +108,7 @@ const CLOUD_REFINE: f32 = 0.012;
 @fragment
 fn fs_resolve(@builtin(position) position: vec4<f32>) -> @location(0) vec4<f32> {
     let left_out = vec4<f32>(0.0, 0.0, 0.0, -1.0);
-    if textureLoad(scene_depth, vec2<i32>(position.xy), 0) < 1.0 {
+    if textureLoad(scene_depth, vec2<i32>(position.xy), 0) > 0.0 {
         return left_out;
     }
     let size = vec2<i32>(textureDimensions(half_clouds));

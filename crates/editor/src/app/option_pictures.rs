@@ -742,6 +742,10 @@ pub(super) struct Scene {
     /// Whether unoutlined faces are drawn a little bigger, so the many
     /// facets of a round thing don't show hairline seams between them.
     seamless: bool,
+    /// Whether unoutlined faces are filled without egui's feathered edge:
+    /// a long, thin facet of a cut-out side (a stair stringer's teeth)
+    /// seen nearly edge-on spikes out past the picture when feathered.
+    hard: bool,
     /// When set, faces are shaded softly instead of flat, and outlined
     /// with its edge instead of ink: the ribbon's polished metal look.
     finish: Option<Finish>,
@@ -789,6 +793,7 @@ impl Scene {
             layer: 0.0,
             order: None,
             seamless: false,
+            hard: false,
             finish: None,
         }
     }
@@ -804,6 +809,12 @@ impl Scene {
     /// meet without seams.
     pub(super) fn seamless(mut self) -> Scene {
         self.seamless = true;
+        self
+    }
+
+    /// Faces without outlines are filled hard-edged (see `hard`).
+    pub(super) fn hard_edged(mut self) -> Scene {
+        self.hard = true;
         self
     }
 
@@ -1003,6 +1014,17 @@ impl Scene {
                         if *outline && !sliver(&points) {
                             painter.add(Shape::closed_line(points, finish.edge));
                         }
+                        continue;
+                    }
+                    if self.hard && !*outline {
+                        let mut mesh = egui::epaint::Mesh::default();
+                        for &p in &points {
+                            mesh.colored_vertex(p, fill);
+                        }
+                        for i in 1..points.len().saturating_sub(1) as u32 {
+                            mesh.add_triangle(0, i, i + 1);
+                        }
+                        painter.add(Shape::mesh(mesh));
                         continue;
                     }
                     let edge = if *outline && !sliver(&points) {

@@ -1,0 +1,35 @@
+{
+  "de": {
+    "Can't move the point there": "Der Punkt kann nicht dorthin"
+  },
+  "es": {
+    "Can't move the point there": "No se puede mover el punto ahí"
+  },
+  "fr": {
+    "Can't move the point there": "Impossible de déplacer le point là"
+  },
+  "it": {
+    "Can't move the point there": "Non si può spostare il punto lì"
+  },
+  "ja": {
+    "Can't move the point there": "そこには点を動かせません"
+  },
+  "ko": {
+    "Can't move the point there": "점을 그곳으로 옮길 수 없습니다"
+  },
+  "pl": {
+    "Can't move the point there": "Nie można tam przesunąć punktu"
+  },
+  "pt-BR": {
+    "Can't move the point there": "Não é possível mover o ponto para lá"
+  },
+  "ru": {
+    "Can't move the point there": "Туда точку не передвинуть"
+  },
+  "tr": {
+    "Can't move the point there": "Nokta oraya taşınamaz"
+  },
+  "zh-Hans": {
+    "Can't move the point there": "无法把点移到那里"
+  }
+}

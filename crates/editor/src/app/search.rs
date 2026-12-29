@@ -362,7 +362,13 @@ const TOOL_PANES: &[Pane] = &[
     Pane::Material,
     Pane::Tags,
     Pane::FloorPlan,
+    Pane::ToolOptions,
+    Pane::Sketch,
+    Pane::PhysicsDrop,
+    Pane::Section,
+    Pane::LaneLines,
     Pane::Roads,
+    Pane::Lines,
     Pane::Quantities,
     Pane::Layers,
     Pane::Levels,
@@ -568,6 +574,9 @@ fn command_description(command: &Command) -> String {
         Command::Redo => tr_key("Make the change Undo took back again."),
         Command::Rename => tr_key("Give what's selected a new name."),
         Command::Duplicate => tr_key("Make a copy of what's selected, next to it."),
+        Command::DropToSurface => {
+            tr_key("Drop what's selected straight down onto the surface below it.")
+        }
         Command::Delete => tr_key("Remove what's selected from the world."),
         Command::Theme(_) | Command::Appearance => tr_key("Change the editor's colors and size."),
         Command::TogglePane(pane) => {
@@ -787,7 +796,7 @@ fn tool_description(tool: Tool) -> String {
         Tool::Transform => tr_key("Move, resize and rotate handles together."),
         Tool::Paint => tr_key("Click parts to paint them the picked color."),
         Tool::Material => tr_key("Click parts to give them the picked material."),
-        Tool::Lighting => tr_key("Click parts to add or change the light in them."),
+        Tool::Lighting => tr_key("Click in the Scene view to place a light."),
         Tool::Angular => tr_key("Place copies of a part at an angle around a point."),
     };
     let text = tr(text);

@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "editor"
+title = "Tab moves between a roof's handles while you type values"
+details = "With a roof's handle picked in the Scene view, Tab sets the number typed, as Enter does, and picks the next handle that takes one: the roof's height, how high it stands, its eaves, then a drawn roof's sides. Shift+Tab goes back."
+features = ["editor.floor-plans"]
+fixes = []
+introduces_issues = []
+prs = [1758]
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

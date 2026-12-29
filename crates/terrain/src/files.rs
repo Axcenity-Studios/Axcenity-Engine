@@ -10,6 +10,9 @@
 //! - `paint-1-4.png` and `paint-5-8.png`: the hand-painted weights of
 //!   layers 1 to 4 and 5 to 8, one per colour channel (red, green, blue,
 //!   alpha). Missing files mean nothing is painted.
+//! - `grass-mown.png`: how far the grass is mown, 8-bit greyscale, black
+//!   for its full height and white for cut to nothing. Written only when
+//!   some is; missing means none (an older engine shows it full height).
 //! - `foliage.json`: painted plants, props, and models, with whether each
 //!   collides. Missing means none. An extra file, so older engines ignore
 //!   it and this engine does not bump the terrain format.
@@ -40,6 +43,8 @@ pub const WATER_FILE: &str = "water.png";
 /// Painted grass: types 1 to 4, then 5 to 8, as the RGBA of two images
 /// (written only when some grass is painted).
 pub const GRASS_FILES: [&str; 2] = ["grass-1-4.png", "grass-5-8.png"];
+/// How far the grass is mown (written only when some is).
+pub const MOWN_FILE: &str = "grass-mown.png";
 
 #[derive(Debug, thiserror::Error)]
 pub enum FileError {
@@ -183,6 +188,18 @@ pub fn encode(data: &TerrainData) -> Vec<(&'static str, Vec<u8>)> {
                 ),
             ));
         }
+    }
+    if data.has_mown() {
+        files.push((
+            MOWN_FILE,
+            encode_png(
+                size_x,
+                size_z,
+                data.mown(),
+                png::ColorType::Grayscale,
+                png::BitDepth::Eight,
+            ),
+        ));
     }
     files
 }
@@ -398,6 +415,23 @@ pub fn decode_reporting(
         }
     }
     data.load_grass(grass);
+    if let Some(bytes) = read(MOWN_FILE) {
+        let image = decode_image(&bytes).map_err(invalid(MOWN_FILE))?;
+        if (image.width, image.height) != (manifest.size_x, manifest.size_z) {
+            return Err(invalid(MOWN_FILE)(
+                "its size doesn't match the heightmap".to_owned(),
+            ));
+        }
+        data.load_mown(
+            image
+                .rgba8
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .map(|rgba| rgba[0])
+                .collect(),
+        );
+    }
     Ok(data)
 }
 
@@ -584,6 +618,29 @@ mod tests {
         })
         .unwrap();
         assert!(older.grass().is_empty());
+    }
+
+    #[test]
+    fn mown_grass_saves_only_when_there_is_some_and_loads_the_same() {
+        let mut data = TerrainData::flat(17, 17, 0.5).unwrap();
+        let written = |data: &TerrainData| encode(data).iter().any(|(name, _)| *name == MOWN_FILE);
+        assert!(!written(&data));
+        let (size_x, _) = data.size();
+        let mown = data.mown_mut_in(data.bounds());
+        mown[4 * size_x + 3] = 170;
+        mown[9 * size_x + 12] = 255;
+        assert!(written(&data));
+        let files: HashMap<&str, Vec<u8>> = encode(&data).into_iter().collect();
+        let loaded = decode(|name| files.get(name).cloned()).unwrap();
+        assert_eq!(loaded.mown(), data.mown());
+        // A terrain saved before grass could be mown loads with none.
+        let older = decode(|name| {
+            (name != MOWN_FILE)
+                .then(|| files.get(name).cloned())
+                .flatten()
+        })
+        .unwrap();
+        assert!(older.mown().is_empty());
     }
 
     #[test]

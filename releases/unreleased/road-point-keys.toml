@@ -1,0 +1,6 @@
+category = "feature"
+subsystem = "terrain"
+title = "Move a road's points with the arrow keys"
+details = "With a road point selected, or road segments, the arrow keys move it one move step at a time: Up and Down along the way the camera looks, Left and Right across it, and Page Up and Page Down up and down. A run of presses is one undo step, and the road's ground is laid again when the keys stop. A press that would give the road a shape it can't be built in isn't made, and a message says why."
+features = ["terrain.studio"]
+prs = []
