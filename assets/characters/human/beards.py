@@ -8,10 +8,13 @@ Nothing comes from outside: each is grown from the body's own skin.
   of the face, in the head's own directions: round the head's upright
   axis (`AXIS`, degrees from the front), and height. The edges are
   measured on the base mesh. They follow the cheek line from the
-  sideburns down to the corner of the mouth, under the nose, along the
-  neckline under the jaw, and round the lips (`LIPS_TOP`, `LIPS_BOTTOM`: the outline
-  as Google's face landmarker finds it on a front picture of the base,
-  measured once).
+  sideburns (up in front of the ear, `FULL_BACK`) down to the corner of
+  the mouth, under the nose, along the neckline under the jaw, and round
+  the lips (`LIPS_TOP`, `LIPS_BOTTOM`: the outline as Google's face
+  landmarker finds it on a front picture of the base, measured once).
+  The moustache follows the top lip to a little past the corners
+  (`MOUSTACHE_REACH`, thinner toward its ends, drooping past them), with
+  a small gap under the nose's middle.
 - **The shell.** The body's triangles under that share are copied and
   lifted off the skin along its normals (`lift`, less toward the edges).
   Each corner keeps its skin corner's joints, weights and every shape but
@@ -22,8 +25,13 @@ Nothing comes from outside: each is grown from the body's own skin.
   grows (`grows`: down and in on the cheeks and chin, back under the
   jaw, down and out on the moustache), their alpha thinning to nothing at
   the region's edge, brought to the hair's authored brown (`hair.py`), so
-  its colour variants mean the same as on every hairstyle. `hair_detail.py`
-  reads the flow back from the painting.
+  its colour variants mean the same as on every hairstyle. Clumps thin
+  the hair in places so skin shows through, strands are short in some
+  patches and long in others, each with its own shade, and toward the
+  edge (`edge`) they thin out to sparse hairs rather than stopping at a
+  line. `hair_detail.py` reads the flow back from the painting and makes
+  the normal and data maps (the template's are dropped: they belong to
+  its own painting).
 - **Trimmed.** The full beard's strands stop at its neckline
   (`neckline`, read by `hair_strands.py`), so it ends in a line just
   above the Adam's apple rather than in strands hanging down the neck.
@@ -84,33 +92,39 @@ LIPS_BOTTOM = np.array([[0.0, 1.5547], [0.0064, 1.5552], [0.0131, 1.5566], [0.01
 #: The beard's edges round the head (degrees from the front: height in
 #: metres). The top: under the nose, over the cheek to the sideburn; the
 #: bottom: the neckline under the jaw, rising to under the ear.
-FULL_TOP = ([0, 7, 15, 25, 40, 55, 70], [1.5885, 1.5885, 1.5865, 1.590, 1.600, 1.613, 1.627])
+FULL_TOP = ([0, 7, 15, 25, 40, 52, 60, 66], [1.5885, 1.5885, 1.5865, 1.590, 1.600, 1.612, 1.632, 1.650])
 FULL_BOTTOM = ([0, 30, 50, 62, 72], [1.505, 1.508, 1.515, 1.535, 1.560])
-#: The sideburn's back edge (degrees) and how soft each edge is: the
+#: The sideburn's back edge (degrees: in front of the ear, whose front is
+#: at about 75 degrees and whose lobe hangs to 1.59 m) and how soft each edge is: the
 #: neckline sharper (a trimmed line just above the Adam's apple), the
 #: moustache's top softer. Over how far below the cheek line the beard
 #: thickens (metres).
-FULL_BACK = 71.0
+FULL_BACK = 63.0
 SOFT_ANGLE = 4.0
 SOFT_HEIGHT = 0.003
 NECK_SOFT = 0.0015
 MOUSTACHE_SOFT = 0.0035
 CHEEK_FADE = 0.015
-#: The moustache: under the nose to just past the mouth's corners.
-MOUSTACHE_TOP = ([0, 7, 12, 16], [1.5885, 1.5885, 1.5855, 1.5765])
-MOUSTACHE_SIDE = 14.0
-MOUSTACHE_BOTTOM = 1.5655
+#: The moustache: along the top lip from the middle (|x| metres) to a
+#: little past the mouth's corners, how far it reaches up from the lip
+#: (thinner toward its ends), how far past the corners it droops (metres
+#: down per metre out), and the gap under the nose's middle (half width).
+MOUSTACHE_REACH = ([0.0, 0.008, 0.016, 0.0236, 0.030], [0.0095, 0.0095, 0.008, 0.0055, 0.0028])
+MOUSTACHE_END = 0.030
+MOUSTACHE_DROOP = 0.6
+MOUSTACHE_GAP = 0.0018
 #: Where a beard's own map is seen from (metres): inside the mouth.
 MAP_FROM = np.array([0.0, 1.565, 0.05])
 #: The lips are left bare this far round their outline (metres).
 LIP_MARGIN = 0.0008
 
-#: key: label, words, region, how far the shell lies off the skin, and
-#: how much of the painting's strands are kept where the region is whole.
+#: key: label, words, region, how far the shell lies off the skin, how
+#: much of the painting's strands are kept where the region is whole, and
+#: over how many texels its edges thin out (and `scale`, see `painting`).
 BEARDS = {
     "beard_short": ("Short full beard", ["beard", "short", "full"],
-                    {"region": "full", "lift": 0.0035, "cover": 0.92}),
-    "moustache": ("Moustache", ["moustache"], {"region": "moustache", "lift": 0.003, "cover": 0.95}),
+                    {"region": "full", "lift": 0.0035, "cover": 0.86, "edge": 22.0}),
+    "moustache": ("Moustache", ["moustache"], {"region": "moustache", "lift": 0.003, "cover": 0.66, "edge": 11.0, "scale": 3.0}),
 }
 
 
@@ -161,14 +175,20 @@ def regions(name, points):
         cheek = smooth(12.0, 22.0, angle)
         share *= 1.0 - cheek * 0.45 * (1.0 - smooth(0.0, CHEEK_FADE, top - y))
     elif name == "moustache":
-        top = np.interp(angle, *MOUSTACHE_TOP)
-        share = smooth(-MOUSTACHE_SOFT, MOUSTACHE_SOFT, top - y)
-        share *= smooth(-SOFT_ANGLE, SOFT_ANGLE, MOUSTACHE_SIDE - angle)
-        share *= smooth(-SOFT_HEIGHT, SOFT_HEIGHT, y - MOUSTACHE_BOTTOM)
-        # Lighter toward its ends: fewer, shorter strands past the corners.
-        share *= 1.0 - 0.6 * smooth(5.0, MOUSTACHE_SIDE, angle)
+        x = np.abs(points[:, 0])
+        corner = LIPS_TOP[-1]
+        # The top lip's edge, carried on past the corner and drooping.
+        lip = np.where(x <= corner[0], np.interp(x, LIPS_TOP[:, 0], LIPS_TOP[:, 1]),
+                       corner[1] - (x - corner[0]) * MOUSTACHE_DROOP)
+        top = lip + np.interp(x, *MOUSTACHE_REACH)
+        share = smooth(-0.5 * MOUSTACHE_SOFT, 0.5 * MOUSTACHE_SOFT, top - y)
+        share *= smooth(-0.0008, 0.0008, y - (lip - 0.0006))
+        share *= smooth(-0.002, 0.002, MOUSTACHE_END - x)
+        # Thinner toward its ends, and a small gap under the nose's middle.
+        share *= 1.0 - 0.55 * smooth(0.014, MOUSTACHE_END, x)
+        share *= 1.0 - 0.7 * (1.0 - smooth(0.4 * MOUSTACHE_GAP, MOUSTACHE_GAP, x))
         # Only the front of the face (not the cheeks behind the corners).
-        share *= points[:, 2] > 0.12
+        share *= points[:, 2] > 0.105
     else:
         raise ValueError(name)
     return share * off_the_lips(points) * outside_the_mouth(points) * (points[:, 2] > -0.02)
@@ -224,9 +244,13 @@ def body():
     return parts
 
 
-def painting(points, triangles, uvs, share, way, cover, rng):
+def painting(points, triangles, uvs, share, way, cover, edge, scale, rng):
     """The colour map (strands, alpha to the region's edge) and the flow
-    the strands run along, at `SIZE`."""
+    the strands run along, at `SIZE`. Over `edge` texels in from the
+    region's edge the strands thin out, the kept ones fading too, so it ends
+    in sparse hairs over the skin rather than at a line. `scale` is how many
+    texels a millimetre of skin spans against the full beard's (whose map
+    spreads a whole jaw): strands and clumps are sized in millimetres."""
     under, ys, xs, tri, bary = raster(uvs, triangles, SIZE)
     # The way the hair grows, in texels: each triangle's along-u and
     # along-v directions over the skin, the growth written in them.
@@ -250,15 +274,26 @@ def painting(points, triangles, uvs, share, way, cover, rng):
     there = np.zeros((SIZE, SIZE))
     there[ys, xs] = (share[tri] * bary).sum(axis=1)
     there = np.clip(blur(there, 1.0), 0.0, 1.0)
-    # Strands: noise drawn out along the flow, ranked, each kept where the
-    # region asks more than its rank.
-    strands = convolve(rng.random((SIZE, SIZE)), flow, 10)
-    rank = np.empty(strands.size)
-    rank[np.argsort(strands, axis=None)] = np.linspace(0.0, 1.0, strands.size)
-    rank = rank.reshape(strands.shape)
-    keep = there * cover
-    alpha = np.clip((keep - rank) / 0.06 + 0.5, 0.0, 1.0) * (there > 0.01)
-    light = 0.75 + 0.5 * rank
+    # Strands: noise drawn out along the flow, short in some patches and
+    # long in others, ranked, each kept where the region asks more than its
+    # rank. Clumps (a broad noise) thin the hair here and thicken it there,
+    # so skin shows through in places; each strand has its own shade.
+    def ranked(field):
+        out = np.empty(field.size)
+        out[np.argsort(field, axis=None)] = np.linspace(0.0, 1.0, field.size)
+        return out.reshape(field.shape)
+
+    clumps = ranked(blur(rng.random((SIZE, SIZE)), 9.0 * scale))
+    lengths = ranked(blur(rng.random((SIZE, SIZE)), 14.0 * scale))
+    noise = rng.random((SIZE, SIZE))
+    short, long = (round(6 * scale), round(15 * scale))
+    strands = np.where(lengths < 0.5, ranked(convolve(noise, flow, short)), ranked(convolve(noise, flow, long)))
+    rank = ranked(strands)
+    depth = np.clip((blur((there > 0.5).astype(np.float64), edge) - 0.5) / 0.45, 0.0, 1.0)
+    keep = there * cover * (0.72 + 0.4 * clumps) * depth
+    alpha = np.clip((keep - rank) / 0.06 + 0.5, 0.0, 1.0) * (there > 0.01) * (0.35 + 0.65 * depth)
+    shade = ranked(convolve(rng.random((SIZE, SIZE)), flow, round(10 * scale)))
+    light = 0.55 + 0.7 * shade + 0.25 * (clumps - 0.5)
     colour = np.empty((SIZE, SIZE, 4))
     colour[..., :3] = np.clip(np.array(AUTHORED)[None, None, :] * light[..., None], 0.0, 1.0)
     colour[..., 3] = alpha
@@ -316,7 +351,7 @@ def make(folder, key, label, words, how, skin, template, colours):
     span = float((high - low).max()) * 1.04
     uv = (uv - low - 0.5 * ((high - low) - span)) / span
     colour, flow, painted = painting(shell, triangles, uv, s, grows(how["region"], points[used], normals[used]),
-                                     how["cover"], rng)
+                                     how["cover"], how["edge"], how.get("scale", 1.0), rng)
 
     model = Glb(template)
     name = "".join(part.capitalize() for part in key.split("_"))
@@ -355,6 +390,11 @@ def make(folder, key, label, words, how, skin, template, colours):
             node["name"] = name
     binary = bytearray(model.bin)
     material = j["materials"][0]
+    # The template's normal and data maps are its own painting's, on its own
+    # texture coordinates: drop them, so hair_detail.py makes the beard's.
+    material.pop("normalTexture", None)
+    for mark in ("axcenity_hair_data", "axcenity_hair_detail"):
+        material.get("extras", {}).pop(mark, None)
     for index, picture in ((material["pbrMetallicRoughness"]["baseColorTexture"]["index"], colour),
                            (material["extras"]["axcenity_hair_flow"]["index"], flow)):
         image = j["images"][j["textures"][index]["source"]]

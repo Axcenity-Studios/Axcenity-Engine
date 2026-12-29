@@ -98,11 +98,13 @@ STYLES = {
                            "curl": (0.003, 110.0)},
     # Beards and moustaches (`beards.py`): coarser hair, a few to the
     # square centimetre, falling as they grow (down; back under the jaw)
-    # rather than away from a crown.
+    # rather than away from a crown. The moustache's count keeps its
+    # strands as close as before it was narrowed to the top lip (about
+    # 175 to the square centimetre over 10 cm2).
     "beard_short": {"strands": 34000, "longest": 0.012, "ragged": 0.25, "clump": 0.3, "curl": (0.0011, 110.0),
                     "width": 1.7, "falls": (0.0, -1.0, -0.45), "segment": 0.002, "past": 0.001, "trim": 0.35,
                     "neckline": True},
-    "moustache": {"strands": 3000, "longest": 0.013, "ragged": 0.35, "clump": 0.2, "curl": (0.0, 0.0),
+    "moustache": {"strands": 1800, "longest": 0.013, "ragged": 0.35, "clump": 0.2, "curl": (0.0, 0.0),
                   "width": 1.3, "falls": (0.0, -1.0, 0.0), "segment": 0.002, "past": 0.002, "trim": 0.3},
 }
 #: Shell over the scalp: within this of the body's skin (metres).
