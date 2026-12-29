@@ -27,6 +27,8 @@ pub mod surrounds;
 pub use shaped::OpeningTop;
 // Door leaf styles: raised panels, Craftsman, plank, Dutch.
 pub mod door_styles;
+pub mod grilles;
+mod solids;
 pub mod free_shape;
 
 /// Units thick: a door leaf.
@@ -424,14 +426,20 @@ pub fn inside_side(plan: &Plan, layout: &Layout, opening: &Opening) -> f32 {
 
 /// Glass from `x.0` to `x.1` and `y.0` to `y.1` split into `panes` (as
 /// many as fit), centred `z` across: each pane and the bars between them.
+#[allow(clippy::too_many_arguments)]
 fn glazing(
     frame: &Frame,
     (x, y): ((f32, f32), (f32, f32)),
     z: f32,
     panes: (u32, u32),
+    grille: (grilles::Grille, grilles::StainedPattern),
     (glass, bars): (&Look, &Look),
     out: &mut Vec<Block>,
 ) {
+    if grille.0 != grilles::Grille::Grid {
+        grilles::patterned(frame, (x, y), z, panes, grille, (glass, bars), out);
+        return;
+    }
     let fit = |span: (f32, f32), wanted: u32| {
         let most = ((span.1 - span.0) / (SMALLEST_PANE + BAR)).floor().max(1.0) as u32;
         let count = wanted.clamp(1, most.min(12));
@@ -615,6 +623,7 @@ pub fn opening_blocks(plan: &Plan, layout: &Layout, opening: &Opening) -> Vec<Bl
                     (inner, (bottom, head)),
                     0.0,
                     opening.panes,
+                    (opening.grille, opening.stained),
                     (&glass, &trim),
                     &mut out,
                 );
@@ -757,6 +766,7 @@ pub fn opening_blocks(plan: &Plan, layout: &Layout, opening: &Opening) -> Vec<Bl
                         glazed: opening.glazed,
                         panes: opening.panes,
                         style: opening.door_style,
+                        grille: (opening.grille, opening.stained),
                         outside: super::foundation::is_outside(plan, layout, index),
                         fit: opening.fittings.door(),
                     };
@@ -777,7 +787,7 @@ pub fn opening_blocks(plan: &Plan, layout: &Layout, opening: &Opening) -> Vec<Bl
                     let mut hang = |along: f32, towards: Vec2, track: f32, slide: f32| {
                         let along = along + towards.dot(d) * clear;
                         let hinge = wall.start + d * along + n * track - towards * slide;
-                        leaf.make(hinge, towards, n, (&glass, &trim), &mut out);
+                        leaf.make(hinge, towards, n, &glass, &mut out);
                     };
 
                     let width = leaf.width;
@@ -800,7 +810,7 @@ pub fn opening_blocks(plan: &Plan, layout: &Layout, opening: &Opening) -> Vec<Bl
                         (false, _) => {
                             let hung = swings(plan, layout, opening);
                             for swing in &hung {
-                                leaf.make(swing.hinge, swing.shut, n, (&glass, &trim), &mut out);
+                                leaf.make(swing.hinge, swing.shut, n, &glass, &mut out);
                             }
                             // Of a pair, the second leaf's strip over the
                             // gap between them, outside.
@@ -1059,6 +1069,7 @@ impl Window<'_> {
             (between, (y.0 + SASH, y.1 - SASH)),
             middle,
             self.opening.panes,
+            (self.opening.grille, self.opening.stained),
             (glass, wood),
             out,
         );
@@ -1079,6 +1090,8 @@ struct Leaf {
     panes: (u32, u32),
     /// How it's made when it isn't glazed.
     style: door_styles::DoorStyle,
+    /// How its glass is divided.
+    grille: (grilles::Grille, grilles::StainedPattern),
     /// In an outside wall: it takes a deadbolt.
     outside: bool,
     /// Its handle, deadbolt and kickplate models.
@@ -1093,7 +1106,7 @@ impl Leaf {
         hinge: Vec2,
         towards: Vec2,
         n: Vec2,
-        (glass, bars): (&Look, &Look),
+        glass: &Look,
         out: &mut Vec<Block>,
     ) {
         let frame = self.frame(hinge, towards, n);
@@ -1125,7 +1138,9 @@ impl Leaf {
                 ((STILE, w - STILE), (low, high)),
                 middle,
                 self.panes,
-                (glass, bars),
+                self.grille,
+                // A door's glazing bars are part of it, in its colour.
+                (glass, &self.look),
                 out,
             );
         } else if !self.styled(&frame, glass, out) {

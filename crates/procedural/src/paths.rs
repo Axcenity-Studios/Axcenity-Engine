@@ -169,6 +169,9 @@ pub struct PathSettings {
     pub station_name: String,
     /// The canopy over its platforms' middle.
     pub platform_canopy: crate::rail::Canopy,
+    /// Whether its station is on the surface, underground or elevated
+    /// (a metro's).
+    pub station_style: crate::rail::StationStyle,
     /// With retaining walls ([`road_props::wall_sides`](crate::road_props::wall_sides)),
     /// each side's (right, then left) wall's back, units from the line:
     /// past it Apply holds the ground up where it's higher than the road,
@@ -664,6 +667,7 @@ impl PathSettings {
             platform_at: number("PlatformAt", 0.5).clamp(0.0, 1.0),
             station_name: text("StationName"),
             platform_canopy: crate::rail::Canopy::from_name(item("PlatformCanopy")),
+            station_style: crate::rail::StationStyle::from_name(item("StationStyle")),
             median: on("MedianBarrier"),
             walls: [None; 2],
             shelf: [0.0; 2],

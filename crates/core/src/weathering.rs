@@ -173,6 +173,31 @@ pub enum Underlayer {
     Wood,
 }
 
+/// The attribute that says what's under a painted part's paint, over what
+/// its Material says: `"Wood"` (a painted picket fence, drawn as smooth
+/// paint on Plastic, peels to grey wood) or `"Plaster"`.
+pub const UNDER_PAINT: &str = "UnderPaint";
+
+impl Underlayer {
+    /// Its name, as [`UNDER_PAINT`] has it.
+    pub fn name(self) -> &'static str {
+        match self {
+            Underlayer::Plaster => "Plaster",
+            Underlayer::Wood => "Wood",
+        }
+    }
+
+    /// What `instance`'s [`UNDER_PAINT`] attribute names, if it names one.
+    pub fn named_on(instance: &Instance) -> Option<Underlayer> {
+        match instance.attribute(UNDER_PAINT)? {
+            Value::String(name) => [Underlayer::Plaster, Underlayer::Wood]
+                .into_iter()
+                .find(|under| under.name().eq_ignore_ascii_case(name.trim())),
+            _ => None,
+        }
+    }
+}
+
 /// How much of each a surface of one Material takes, 0 to 1, and what's
 /// under its paint.
 #[derive(Clone, Copy, Debug, PartialEq)]
