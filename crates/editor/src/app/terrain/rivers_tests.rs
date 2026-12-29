@@ -168,3 +168,43 @@ fn a_river_off_the_terrain_shows_red_and_digs_nothing() {
     assert_ne!(app.history.undo_label(), Some("Dig River"));
     std::fs::remove_dir_all(folder).unwrap();
 }
+
+/// The Water step's Fill the low ground floods about a fifth of a terrain
+/// whose level (0) is under all its ground, and Remove all painted water
+/// takes a river's water away (its bed stays): each one undo step.
+#[test]
+fn fill_the_low_ground_and_remove_painted_water_are_one_step_each() {
+    let (mut app, terrain, folder) = app_with_slope("fill");
+    app.terrain_action(TerrainAction::FillLowGround(terrain));
+    let level = flood_of(&app.world, terrain).expect("the flood is on");
+    let cover = crate::terrain_studio::water_cover(&app.world, terrain, Some(level));
+    assert!((0.15..0.3).contains(&cover.flooded), "{cover:?}");
+    assert!(
+        app.history
+            .undo_label()
+            .is_some_and(|label| label.starts_with("Fill the Low Ground")),
+        "{:?}",
+        app.history.undo_label()
+    );
+    app.undo();
+    assert_eq!(flood_of(&app.world, terrain), None);
+    // A river, then its water taken away.
+    for (x, z) in [(-90.0, 10.0), (-20.0, -10.0), (60.0, 0.0)] {
+        let point = ground_point(&app, terrain, x, z);
+        app.terrain_pointer(pointer(point, true));
+        app.terrain_pointer(pointer(point, false));
+    }
+    // The double-click's second click on the last point digs it.
+    let end = ground_point(&app, terrain, 60.0, 0.0);
+    app.terrain_pointer(pointer(end, true));
+    let cells = water_cells(&app, terrain);
+    assert!(cells > 100, "{cells}");
+    let dug = ground_point(&app, terrain, 30.0, -5.0).y;
+    app.terrain_action(TerrainAction::ClearPaintedWater(terrain));
+    assert_eq!(water_cells(&app, terrain), 0);
+    assert!((ground_point(&app, terrain, 30.0, -5.0).y - dug).abs() < 1e-3);
+    assert_eq!(app.history.undo_label(), Some("Remove Painted Water"));
+    app.undo();
+    assert_eq!(water_cells(&app, terrain), cells);
+    std::fs::remove_dir_all(folder).unwrap();
+}

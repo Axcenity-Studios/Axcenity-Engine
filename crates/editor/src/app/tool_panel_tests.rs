@@ -531,6 +531,27 @@ fn the_terrain_studio_is_at_the_top_of_properties_with_no_tab_of_its_own() {
         studio < properties.top() + 80.0,
         "the studio at the top of Properties: {studio} in {properties:?}"
     );
+    // The terrain's own rows are folded to one line under it, so the
+    // studio has the room (2026-12-29 review), until that line is clicked.
+    let own = |texts: &[(String, egui::Pos2)]| {
+        texts
+            .iter()
+            .find(|(text, at)| text.ends_with("own properties") && properties.contains(*at))
+            .map(|(_, at)| *at)
+    };
+    let rows = |texts: &[(String, egui::Pos2)]| {
+        texts
+            .iter()
+            .any(|(text, at)| text == "Filter properties" && properties.contains(*at))
+    };
+    let line = own(&texts).expect("the terrain's rows folded to a line");
+    assert!(!rows(&texts), "its rows are folded");
+    click(&mut app, &ctx, line + egui::vec2(30.0, 6.0));
+    for _ in 0..3 {
+        drawn = frame(&mut app, &ctx, Vec::new());
+    }
+    let texts = super::tests::drawn_texts(&drawn);
+    assert!(rows(&texts), "a click shows them");
     app.hide_terrain_studio();
     for _ in 0..3 {
         drawn = frame(&mut app, &ctx, Vec::new());

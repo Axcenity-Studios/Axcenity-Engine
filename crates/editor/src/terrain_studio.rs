@@ -35,6 +35,8 @@ pub(crate) mod scatter;
 mod tiles;
 mod tool_settings;
 mod water;
+#[cfg(test)]
+pub(crate) use water::water_cover;
 pub(crate) mod world_presets;
 
 use axcenity_editor_kit::numeric;
@@ -151,6 +153,11 @@ pub enum TerrainAction {
     PlantOne,
     /// The Scatter pane, to paint many plants at once.
     PaintPlants,
+    /// Turn the terrain's flood on, with a level that puts some of its
+    /// ground under water if the one it has would cover none or all.
+    FillLowGround(InstanceId),
+    /// Take away all the terrain's painted water, as one undo step.
+    ClearPaintedWater(InstanceId),
     /// A new flat terrain this many units across, tall and long, with
     /// `samples` samples along X.
     Create {
@@ -426,6 +433,10 @@ pub struct TerrainStudio {
     /// for the Land step's Generate button: (terrain, when looked at in
     /// egui seconds, flat). Looked at again every half second.
     flat: Option<(InstanceId, f64, bool)>,
+    /// What the terrain the Water step showed last holds: (terrain, when
+    /// looked at, the flood's level then, what it covers). Looked at again
+    /// every half second, or when the level moves.
+    water_cover: Option<(InstanceId, f64, Option<f32>, water::WaterCover)>,
     /// What Remove an area's box held when the panel was last drawn, to
     /// scroll to its line when a new box is drawn.
     held_box: Option<String>,
@@ -518,6 +529,7 @@ impl Default for TerrainStudio {
             shown: false,
             plants_box: None,
             flat: None,
+            water_cover: None,
             held_box: None,
             remove: RemoveKinds::default(),
             changed_at: None,
@@ -720,8 +732,9 @@ impl TerrainStudio {
                                 self.pick(Some(TerrainTool::Generate));
                             }
                         }
-                        // The Plants step's own buttons are below.
-                        None if tab == StudioTab::Plants => {}
+                        // The Plants and Water steps' own buttons are
+                        // below.
+                        None if matches!(tab, StudioTab::Plants | StudioTab::Water) => {}
                         None => {
                             hint(ui, tab.pick_hint());
                             hint(
@@ -769,9 +782,12 @@ impl TerrainStudio {
                             });
                             self.view_section(ui);
                         }
+                        // Rivers, lakes and the coast in one place: the
+                        // ways to add water, what's there, then its look
+                        // (2026-12-29 review).
                         StudioTab::Water => {
+                            self.water_step(ui, cx, terrain, &mut actions);
                             hint(ui, tr("Roads are in Transport, on the left."));
-                            self.water_section(ui, cx.world, terrain, &mut actions);
                             self.view_section(ui);
                         }
                     }
@@ -1345,6 +1361,22 @@ pub(super) fn roomy(ui: &egui::Ui) -> bool {
 const ROOMY: f32 = 600.0;
 
 /// A quiet box around related controls.
+/// `body` kept to the room left before the panel's edge, so a checkbox or
+/// label in a form's value column wraps there rather than running off it
+/// (a form's columns can be wider than the panel).
+pub(crate) fn to_edge<R>(ui: &mut egui::Ui, body: impl FnOnce(&mut egui::Ui) -> R) -> R {
+    let room = ui.clip_rect().right() - ui.cursor().left();
+    ui.scope(|ui| {
+        if room.is_finite() && room > 40.0 {
+            ui.set_max_width(room);
+        }
+        // A grid's cells are rows, where text runs on unless told to wrap.
+        ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Wrap);
+        body(ui)
+    })
+    .inner
+}
+
 pub(crate) fn card(ui: &mut egui::Ui, body: impl FnOnce(&mut egui::Ui)) {
     let palette = theme::palette(ui.ctx());
     egui::Frame::new()
