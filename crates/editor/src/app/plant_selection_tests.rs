@@ -168,6 +168,31 @@ fn editing_a_plant_a_rule_placed_makes_it_the_terrains_own() {
 }
 
 #[test]
+fn a_plant_grabbed_off_its_foot_moves_as_far_as_the_mouse_without_jumping() {
+    with_big_stack(|| {
+        let (mut app, terrain) = app_with_terrain();
+        let tree = plant(terrain, true, rock(10.0, 10.0));
+        app.select_plants(vec![tree.clone()]);
+        // Grabbed by its crown: the ground under the mouse was 6 units
+        // behind its foot at world (-44, -44). The mouse goes 1, then 4
+        // units +X.
+        for (step, done) in [(1.0, false), (4.0, true)] {
+            app.drag_plants(PlantDrag {
+                grabbed: tree.clone(),
+                from: Vec3::new(-44.0, 0.0, -50.0),
+                to: Vec3::new(-44.0 + step, 0.0, -50.0),
+                done,
+            });
+            let moved = painted(&app, terrain);
+            // 2 world units a sample: its foot is `step` units along, and
+            // it stays at its own Z.
+            assert!((moved[0].x - (10.0 + step / 2.0)).abs() < 1e-4, "{moved:?}");
+            assert!((moved[0].z - 10.0).abs() < 1e-4, "{moved:?}");
+        }
+    });
+}
+
+#[test]
 fn dragging_selected_plants_moves_them_together_along_the_ground() {
     with_big_stack(|| {
         let (mut app, terrain) = app_with_terrain();
@@ -183,6 +208,7 @@ fn dragging_selected_plants_moves_them_together_along_the_ground() {
         for (step, done) in [(2.0, false), (6.0, false), (10.0, true)] {
             app.drag_plants(PlantDrag {
                 grabbed: first.clone(),
+                from: Vec3::new(-44.0, 0.0, -44.0),
                 to: Vec3::new(-44.0 + step, 0.0, -44.0),
                 done,
             });

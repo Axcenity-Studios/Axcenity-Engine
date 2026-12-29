@@ -1,0 +1,4 @@
+---
+date: 2026-12-29
+---
+- **The inside of a mouth darkens with depth** (`Material::mouth_shade`, `docs/rendering/skin.md`; `assets/characters/human/teeth.py` version 9): a material marked `axcenity_mouth_shade` in its glTF extras (`darkest`, `from`, `to`) is as bright as it is to `from` behind the frontmost corner of the model's mouth-shaded primitives, then darker, to `darkest` of the light from `to`. It is occlusion (ambient, probes and reflections take all of it), and the sun and lamps 85 % of it, less when they shine straight in. The human base's teeth darken to 0.1 from 8 to 25 mm behind the front teeth and its tongue to 0.06 from its tip to 12 mm behind it, so a wide smile's side teeth no longer read as a ring of bright lower teeth. Costs one `vec4` per material and a smoothstep per pixel of a marked material. It doesn't yet follow how open the mouth is.

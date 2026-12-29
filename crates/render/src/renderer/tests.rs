@@ -1,7 +1,7 @@
 use super::*;
 use crate::ToneMapping;
 use crate::draw_list::{
-    Aging, AmbientLight, Camera, Channel, Cone, DrawItem, Light, Material, NormalMap,
+    Aging, AmbientLight, Camera, Channel, Cone, DrawItem, Light, Material, MouthShade, NormalMap,
     PostProcessing, RectArea, Shadows, Sky, Sun,
 };
 use crate::graphics::ShadowQuality;
@@ -56,6 +56,7 @@ mod light_probe_volumes;
 mod light_upscale;
 mod lit_pipelines;
 mod long_hall;
+mod mouth_shade;
 mod night_sky;
 mod outlines;
 mod painted;

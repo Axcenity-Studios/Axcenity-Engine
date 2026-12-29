@@ -17,7 +17,9 @@ pub use axcenity_render_types::{
 pub use axcenity_render_types::{
     DynamicResolution, FrameReading, ResolutionSteer, SCALE_STEP, Steering, TARGET_FPS_RANGE,
 };
-pub use axcenity_render_types::{MESH_BUDGET_SHARE, texture_budget_for, whole_gib};
+pub use axcenity_render_types::{
+    MESH_BUDGET_SHARE, SOFTWARE_GI_CAP, texture_budget_for, whole_gib,
+};
 
 /// The formats of the scene's HDR color and its depth, which multisampling
 /// must work for. Must match `HDR_FORMAT` and `DEPTH_FORMAT` in the renderer.

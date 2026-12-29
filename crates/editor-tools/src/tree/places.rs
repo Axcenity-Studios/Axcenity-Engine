@@ -90,6 +90,7 @@ const WORLD: &[Insertable] = &[
     Insertable::Sound,
     Insertable::ReverbZone,
     Insertable::Character,
+    Insertable::EnemyFighter,
     Insertable::SpawnLocation,
     Insertable::DamageZone,
     Insertable::Seat,
