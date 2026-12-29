@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "terrain"
+title = "Ferries hum, sound their horn and clank their ramps"
+details = "A sailing ferry's engines hum, louder and higher at speed; its horn blows as it leaves each slip; and each ramp's hydraulics whine as it swings and clank as it lands. The sounds are made by the engine itself, nothing borrowed."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

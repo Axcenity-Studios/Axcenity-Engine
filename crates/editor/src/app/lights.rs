@@ -227,9 +227,17 @@ impl EditorApp {
     /// The small bar under the Scene view while one light is selected (or
     /// a part with one light): its name, Brightness (Lumens in physical
     /// light units), color temperature on a warm-to-cool scale, Color and
-    /// Shadows, each also in Properties. Typed numbers go in the boxes; a
-    /// drag on a box is one undo step.
+    /// Shadows, each also in Properties, so it shows only while Properties
+    /// doesn't. Typed numbers go in the boxes; a drag on a box is one undo
+    /// step.
     pub(in crate::app) fn light_bar(&mut self, ctx: &egui::Context, rect: egui::Rect) {
+        // Only while Properties isn't showing (folded or closed): there
+        // its rows are the same settings, so they show once (second-day
+        // walk, 2026-12-29).
+        let pass = ctx.cumulative_pass_nr();
+        if self.properties_drawn > 0 && self.properties_drawn + 1 >= pass {
+            return;
+        }
         let Some(id) = self.bar_light() else {
             return;
         };

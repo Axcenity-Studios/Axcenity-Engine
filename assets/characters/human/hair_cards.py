@@ -87,6 +87,7 @@ STYLES = {
     "short03": {"width": 0.011, "longest": 0.07, "strip": 0.09},
     "short04": {"width": 0.011, "longest": 0.07, "strip": 0.09},
     "short04_receding": {"width": 0.011, "longest": 0.07, "strip": 0.09},
+    "short04_swept_back": {"width": 0.011, "longest": 0.07, "strip": 0.09},
     # Margaret Toigo's bobs: the inverted ones are longer at the front.
     "bob_blunt": {"width": 0.014, "longest": 0.15, "strip": 0.18},
     "bob_blunt_bangs": {"width": 0.014, "longest": 0.15, "strip": 0.18},

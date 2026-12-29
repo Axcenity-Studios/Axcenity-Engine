@@ -24,6 +24,7 @@ use crate::theme::{self, icons};
 
 pub mod dock_chrome;
 pub mod floating;
+pub mod fold;
 use floating::{FloatingWindow, Home, SavedWindow};
 pub mod presets;
 pub use presets::{Preset, SavedLayouts};
@@ -513,6 +514,12 @@ pub struct Layout {
     /// Where each tool menu sits over the Scene view, and which are closed
     /// (`app/tool_panel.rs`). Saved with the layout.
     menus: HashMap<Pane, MenuPlace>,
+    /// The right column folded to a strip (`layout/fold.rs`). Saved.
+    folded: Option<fold::Folded>,
+    /// The folded tab slid out over the Scene.
+    slid: Option<Pane>,
+    /// A fold or unfold asked for while the dock was drawn.
+    pending_fold: Option<bool>,
 }
 
 /// Where a tool menu ([`Pane::TOOL_MENUS`]) sits over the Scene view.
@@ -546,6 +553,9 @@ impl Default for Layout {
             pending_open: Vec::new(),
             borrowed_panes: Vec::new(),
             menus: HashMap::new(),
+            folded: None,
+            slid: None,
+            pending_fold: None,
         }
     }
 }
@@ -571,13 +581,22 @@ impl Layout {
         for pane in queued {
             self.open(pane);
         }
+        match self.pending_fold.take() {
+            Some(true) => return self.fold() || opened,
+            Some(false) => {
+                self.unfold();
+                return true;
+            }
+            None => {}
+        }
         opened
     }
     /// True if `pane` is open anywhere, docked or floating.
     /// While the dock is drawn (taken out, see [`Self::take_dock`]), the
     /// panes it holds count as open.
     pub fn is_open(&self, pane: Pane) -> bool {
-        self.dock.find_tab(&pane).is_some()
+        self.is_folded_pane(pane)
+            || self.dock.find_tab(&pane).is_some()
             || (self.dock_borrowed && self.borrowed_panes.contains(&pane))
             || self.windows.iter().any(|window| window.holds(pane))
     }
@@ -656,6 +675,9 @@ impl Layout {
         if matches!(pane, Pane::Scene | Pane::Welcome) {
             return;
         }
+        if self.close_folded(pane) {
+            return;
+        }
         if let Some(found) = self.dock.find_tab(&pane) {
             self.dock.remove_tab(found);
         } else if let Some(window) = self.windows.iter_mut().find(|w| w.holds(pane)) {
@@ -671,6 +693,10 @@ impl Layout {
     /// Shows `pane`: makes it the active tab where it is, or opens it where
     /// it starts out (next to a panel that shares its place by default).
     pub fn open(&mut self, pane: Pane) {
+        // Folded down the right: it slides out over the Scene.
+        if self.open_folded(pane) {
+            return;
+        }
         if self.dock_borrowed {
             if !self.pending_open.contains(&pane) {
                 self.pending_open.push(pane);
@@ -724,59 +750,7 @@ impl Layout {
             );
             return;
         }
-        let neighbor = match pane {
-            // Where the documents go (see `documents_place`).
-            Pane::Scene | Pane::Welcome => Some(Pane::Scene),
-            Pane::Explorer => Some(Pane::Properties),
-            Pane::Properties => Some(Pane::Explorer),
-            // A tab beside the Explorer, down the left: the pieces beside
-            // the place they go.
-            Pane::Place => Some(Pane::Explorer),
-            Pane::Console | Pane::Toolbox => Some(Pane::Assets),
-            Pane::Assets
-            | Pane::Profiler
-            | Pane::PerformanceAdvisor
-            | Pane::Mixer
-            | Pane::AssetCheck
-            | Pane::Tests => Some(Pane::Console),
-            // A tab beside the Scene, with room for a preview and a graph.
-            Pane::Animation
-            | Pane::UiDesigner
-            | Pane::BehaviorTree
-            | Pane::Dialogue
-            | Pane::DataTable
-            | Pane::Material
-            | Pane::Sequencer
-            | Pane::ModelStudio
-            | Pane::TreeStudio
-            | Pane::DebrisStudio
-            | Pane::ObjectViewer
-            | Pane::Effect
-            | Pane::CharacterStudio
-            | Pane::TeamBoard => Some(Pane::Scene),
-            // A tab beside Properties, down the right.
-            Pane::Terrain
-            | Pane::Scatter
-            | Pane::Tags
-            | Pane::FloorPlan
-            | Pane::ToolOptions
-            | Pane::Sketch
-            | Pane::PhysicsDrop
-            | Pane::Section
-            | Pane::LaneLines
-            | Pane::Roads
-            | Pane::Lines
-            | Pane::Quantities
-            | Pane::Layers
-            | Pane::Levels
-            | Pane::Plugins
-            | Pane::LodInspector
-            | Pane::VersionExplorer
-            | Pane::TeamCreate
-            | Pane::Assistant
-            | Pane::Plugin(_) => Some(Pane::Properties),
-            Pane::Script(_) => Some(Pane::Scene),
-        };
+        let neighbor = neighbor_of(pane);
         let beside = match neighbor {
             Some(Pane::Scene) => self.documents_place(),
             Some(neighbor) => self
@@ -1021,6 +995,8 @@ impl Layout {
     /// Puts every panel back where it starts. Open scripts come back beside
     /// the Scene.
     pub fn reset(&mut self) {
+        self.folded = None;
+        self.slid = None;
         self.dock = default_dock();
         self.windows.clear();
         self.last_script = None;
@@ -1045,6 +1021,10 @@ impl Layout {
                 .iter()
                 .map(|(pane, place)| (*pane, *place))
                 .collect(),
+            folded: self.folded.as_ref().map(|folded| fold::Folded {
+                before: folded.before.filter_tabs(keep),
+                panes: folded.panes.iter().copied().filter(keep).collect(),
+            }),
         })
         .unwrap_or_default()
     }
@@ -1070,6 +1050,7 @@ impl Layout {
                         windows: Vec::new(),
                         homes: Vec::new(),
                         menus: Vec::new(),
+                        folded: None,
                     })
                 }
             })
@@ -1106,8 +1087,67 @@ impl Layout {
             }
             layout.homes = saved.homes.into_iter().collect();
             layout.menus = saved.menus.into_iter().collect();
+            layout.folded = saved.folded.filter(|folded| !folded.panes.is_empty());
         }
         layout
+    }
+}
+
+/// The panel `pane` opens beside when it isn't open: the Scene for the
+/// documents, Properties for the panels down the right, and so on.
+fn neighbor_of(pane: Pane) -> Option<Pane> {
+    match pane {
+        // Where the documents go (see `documents_place`).
+        Pane::Scene | Pane::Welcome => Some(Pane::Scene),
+        Pane::Explorer => Some(Pane::Properties),
+        Pane::Properties => Some(Pane::Explorer),
+        // A tab beside the Explorer, down the left: the pieces beside
+        // the place they go.
+        Pane::Place => Some(Pane::Explorer),
+        Pane::Console | Pane::Toolbox => Some(Pane::Assets),
+        Pane::Assets
+        | Pane::Profiler
+        | Pane::PerformanceAdvisor
+        | Pane::Mixer
+        | Pane::AssetCheck
+        | Pane::Tests => Some(Pane::Console),
+        // A tab beside the Scene, with room for a preview and a graph.
+        Pane::Animation
+        | Pane::UiDesigner
+        | Pane::BehaviorTree
+        | Pane::Dialogue
+        | Pane::DataTable
+        | Pane::Material
+        | Pane::Sequencer
+        | Pane::ModelStudio
+        | Pane::TreeStudio
+        | Pane::DebrisStudio
+        | Pane::ObjectViewer
+        | Pane::Effect
+        | Pane::CharacterStudio
+        | Pane::TeamBoard => Some(Pane::Scene),
+        // A tab beside Properties, down the right.
+        Pane::Terrain
+        | Pane::Scatter
+        | Pane::Tags
+        | Pane::FloorPlan
+        | Pane::ToolOptions
+        | Pane::Sketch
+        | Pane::PhysicsDrop
+        | Pane::Section
+        | Pane::LaneLines
+        | Pane::Roads
+        | Pane::Lines
+        | Pane::Quantities
+        | Pane::Layers
+        | Pane::Levels
+        | Pane::Plugins
+        | Pane::LodInspector
+        | Pane::VersionExplorer
+        | Pane::TeamCreate
+        | Pane::Assistant
+        | Pane::Plugin(_) => Some(Pane::Properties),
+        Pane::Script(_) => Some(Pane::Scene),
     }
 }
 
@@ -1122,6 +1162,9 @@ struct SavedLayout {
     /// Where the tool menus sit over the Scene view.
     #[serde(default)]
     menus: Vec<(Pane, MenuPlace)>,
+    /// The right column, while it's folded.
+    #[serde(default)]
+    folded: Option<fold::Folded>,
 }
 
 /// Replaces null rectangle corners (`"x": null`, `"y": null`) in `json`
@@ -1152,7 +1195,10 @@ fn default_dock() -> DockState<Pane> {
     let mut dock = DockState::new(vec![Pane::Scene]);
     let tree = dock.main_surface_mut();
     let [_, explorer] = tree.split_right(NodeIndex::root(), 0.78, vec![Pane::Explorer]);
-    tree.split_below(explorer, 0.45, vec![Pane::Properties]);
+    // Properties the taller (coordinator 2026-12-29: its filter box and
+    // position rows were cut off in the lower half once something was
+    // selected).
+    tree.split_below(explorer, 0.35, vec![Pane::Properties]);
     dock
 }
 

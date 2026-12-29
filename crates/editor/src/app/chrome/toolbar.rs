@@ -1989,20 +1989,31 @@ impl EditorApp {
             RibbonGroup::Architecture => self.architecture_ribbon(ui, group.hue()),
             RibbonGroup::Terrain => {
                 ribbon::group_tinted(ui, tr("Terrain"), Some(group.hue()), |ui| {
-                    use crate::terrain_studio::TerrainTool;
+                    // One button: the studio's tools are in its bar over
+                    // the Scene View, so there's no Brush menu beside it
+                    // as well (2026-12-29 review: it lit up with Terrain).
+                    let in_use = self.terrain_in_use();
                     let editor = RibbonButton::new(icons::MOUNTAINS, tr("Terrain"))
                         .picture(ribbon_pictures::draw_terrain)
                         .switch()
-                        .selected(self.layout.is_open(Pane::Terrain));
+                        .selected(in_use);
                     if ui
-                        .add_enabled(can_play, editor)
+                        .add_enabled(can_play && !playing, editor)
                         .tip(tr(
-                            "Open the Terrain Studio: make, sculpt, paint and generate terrain.",
+                            "Open the Terrain Studio: make, sculpt, paint and generate terrain. Its tools are in the bar along the bottom of the Scene View.",
                         ))
-                        .on_disabled_hover_text(tr("Open a project first."))
+                        .on_disabled_hover_text(if playing {
+                            tr("Press Stop to edit.")
+                        } else {
+                            tr("Open a project first.")
+                        })
                         .clicked()
                     {
-                        self.layout.open(Pane::Terrain);
+                        if in_use {
+                            self.hide_terrain_studio();
+                        } else {
+                            self.show_terrain_studio();
+                        }
                     }
                     // Fitting the selected parts to the ground, beside it.
                     {
@@ -2049,39 +2060,6 @@ impl EditorApp {
                             }
                         });
                     }
-                    let active = self.terrain.tool;
-                    let icon = active.map_or(icons::PAINT_BRUSH_BROAD, TerrainTool::icon);
-                    let button = RibbonButton::new(icon, tr("Brush"))
-                        .picture(ribbon_pictures::draw_brush)
-                        .selected(active.is_some())
-                        .dropdown();
-                    let button = ui
-                        .add_enabled(!playing && can_play, button)
-                        .tip(tr(
-                            "Pick a terrain tool: sculpt, paint, grow grass or generate.",
-                        ))
-                        .on_disabled_hover_text(if playing {
-                            "Press Stop to edit."
-                        } else {
-                            "Open a project first."
-                        });
-                    egui::Popup::menu(&button).show(|ui| {
-                        for tool in [
-                            TerrainTool::Raise,
-                            TerrainTool::Paint,
-                            TerrainTool::Grass,
-                            TerrainTool::Water,
-                            TerrainTool::Generate,
-                        ] {
-                            let item = egui::Button::selectable(
-                                active == Some(tool),
-                                theme::menu_item(ui.ctx(), tool.icon(), tool.label()),
-                            );
-                            if ui.add(item).tip(tool.hint()).clicked() {
-                                self.pick_terrain_tool(tool);
-                            }
-                        }
-                    });
                     let scatter = RibbonButton::new(Pane::Scatter.icon(), tr("Scatter"))
                         .picture(ribbon_pictures::draw_scatter)
                         .switch()

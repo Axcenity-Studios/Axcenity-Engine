@@ -209,6 +209,17 @@ impl EditorApp {
                     .is_some_and(|i| i.class() == ClassName::TerrainPath)
             })?;
         scratch.make(&self.assets, &[path]);
+        // The built-in materials its pieces name go into the project
+        // first, as a laid road's do, or drawing them asks for files that
+        // aren't there yet (an error in the Console for each).
+        if let Some(project) = self.project.as_ref() {
+            super::project_materials::write_named(
+                &project.folder,
+                &scratch.world,
+                spline,
+                &self.assets,
+            );
+        }
         let pieces = scratch.draw_items(&self.assets, self.viewport.render_camera(), &[path]);
         let ghost = Ghost {
             pieces,

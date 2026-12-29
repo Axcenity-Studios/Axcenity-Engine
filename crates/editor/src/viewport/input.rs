@@ -599,6 +599,9 @@ impl Viewport {
             && let Some(hit) = self.pick_unlocked(world, screen.ray(origin))
             // Terrain is ground, not something to carry around.
             && world.get(hit.part).map(|i| i.class()) != Some(axcenity_core::ClassName::Terrain)
+            // A tree line's tree is made again as the line changes: it's
+            // moved by its spot instead (`scatter_pieces.rs`).
+            && super::scatter_of(world, hit.part).is_none()
             && let Some(mut place) =
                 PlaceDrag::start(world, hit.part, screen.ray(origin).at(hit.distance))
         {
@@ -879,6 +882,7 @@ impl Viewport {
         let modifiers = ui.input(|input| input.modifiers);
         let mut at = None;
         let mut plant = None;
+        let mut scattered = None;
         // With the box filter's "Clicks skip the kinds that are off", a
         // click goes through those to what's behind (`box_filter.rs`).
         let skipped = |id: InstanceId| {
@@ -915,6 +919,14 @@ impl Viewport {
                         at = Some(ray.at(found.distance));
                         return None;
                     }
+                    // One tree of a tree line or scatter selects that tree.
+                    if sketch.is_none()
+                        && let Some(hit) = hit
+                        && super::scatter_of(world, hit.part).is_some()
+                    {
+                        scattered = Some(hit.part);
+                        return None;
+                    }
                     sketch.or(hit.map(|hit| hit.part))
                 })
                 // A road's piece or a scattered tree selects what made it.
@@ -929,6 +941,7 @@ impl Viewport {
                     }
                 }),
             plant,
+            scattered,
             modifiers,
             keep_group: false,
             at,

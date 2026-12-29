@@ -7,7 +7,9 @@
 //! A field keeps, between frames: its ground (an `Rg32Float` texture of
 //! the ground's height and how much grows there, sent again only when its
 //! [`GrassGround::key`] changes; beside it an `R8Unorm` texture of how
-//! far it's mown, one texel when none of it is), a uniform, a buffer of placed tufts
+//! far it's mown, one texel when none of it is, and an `R32Float` one of
+//! how far it is from the nearest part that keeps grass off, finer than
+//! the ground's samples, one texel when no part is near), a uniform, a buffer of placed tufts
 //! split into eight buckets (four kinds of tuft, near and far), and the
 //! buckets' indirect arguments. Each frame the arguments' counts are
 //! zeroed, the placing pass fills the buckets and counts them, and a
@@ -136,11 +138,13 @@ pub(super) fn toned(color: [f32; 3], saturation: f32, brightness: f32, w: f32) -
 
 /// A lawn's own colours (sRGB), which grass mown short enough to be one
 /// takes in place of its layer's (`grass_lawn` in grass_field.wgsl): the
-/// mid yellow-green of a lawn in the sun, fresher than a meadow's, its
-/// short blades' tips over their darker feet. The layer's Saturation,
-/// Brightness, Dryness and the time of year change it as they do its own.
-pub(super) const LAWN_ROOT_COLOR: [f32; 3] = [0.28, 0.42, 0.1];
-pub(super) const LAWN_TIP_COLOR: [f32; 3] = [0.46, 0.66, 0.18];
+/// mid green of a lawn in the sun, a little olive and grey (photos of
+/// park lawns are hue 60 to 85, about half saturated: the brighter green
+/// before read as neon), its short blades' tips over their darker feet.
+/// The layer's Saturation, Brightness, Dryness and the time of year change
+/// it as they do its own.
+pub(super) const LAWN_ROOT_COLOR: [f32; 3] = [0.29, 0.35, 0.14];
+pub(super) const LAWN_TIP_COLOR: [f32; 3] = [0.48, 0.57, 0.25];
 
 /// `look` with the lawn's colours in place of its own.
 pub(super) fn as_lawn(look: &GrassLook) -> GrassLook {
@@ -172,6 +176,25 @@ pub(super) fn seasoned_straw(own: [f32; 3], dry: f32) -> [f32; 3] {
 /// 1, `Season::uniform`): dry takes the grass that far from its own
 /// dryness toward all dry and, in patches, its living blades toward straw;
 /// fresh lightens them toward spring's green (`seasoned_grass`).
+/// A ground's edge where no part is near: as far as can be. Must match
+/// `GRASS_NO_EDGE` in grass_field.wgsl.
+const NO_EDGE: f32 = 1.0e6;
+
+/// The size of `ground`'s edge texture ([`GrassGround::edge`]): its own
+/// finer grid, or one texel when no part is near.
+fn edge_size(ground: &GrassGround) -> (u32, u32) {
+    let split = ground.edge_split.max(1);
+    let size = (
+        ground.samples_x.saturating_sub(1) * split + 1,
+        ground.samples_z.saturating_sub(1) * split + 1,
+    );
+    if ground.edge.len() >= (size.0 * size.1) as usize {
+        size
+    } else {
+        (1, 1)
+    }
+}
+
 fn field_uniform(
     ground: &GrassGround,
     look: &GrassLook,
@@ -276,6 +299,10 @@ struct Kept {
     /// How far it's mown: the ground's size, or one texel for none.
     mown_size: (u32, u32),
     _mown: wgpu::Texture,
+    /// How far it is from the nearest part: its own grid, or one texel for
+    /// none.
+    edge_size: (u32, u32),
+    _edge: wgpu::Texture,
     /// Its placed tufts, bucket after bucket (`bases`).
     _tufts: wgpu::Buffer,
     uniform: wgpu::Buffer,
@@ -349,6 +376,16 @@ impl GrassPass {
                         multisampled: false,
                     },
                 ),
+                // How far from the nearest part that keeps grass off.
+                entry(
+                    5,
+                    compute,
+                    wgpu::BindingType::Texture {
+                        sample_type: wgpu::TextureSampleType::Float { filterable: false },
+                        view_dimension: wgpu::TextureViewDimension::D2,
+                        multisampled: false,
+                    },
+                ),
             ],
         });
         let draw_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
@@ -373,6 +410,17 @@ impl GrassPass {
                 ),
                 entry(
                     3,
+                    wgpu::ShaderStages::VERTEX,
+                    wgpu::BindingType::Texture {
+                        sample_type: wgpu::TextureSampleType::Float { filterable: false },
+                        view_dimension: wgpu::TextureViewDimension::D2,
+                        multisampled: false,
+                    },
+                ),
+                // And how far from the nearest part: no blade's foot under
+                // one, and a lawn's lean out over its edge.
+                entry(
+                    4,
                     wgpu::ShaderStages::VERTEX,
                     wgpu::BindingType::Texture {
                         sample_type: wgpu::TextureSampleType::Float { filterable: false },
@@ -427,9 +475,10 @@ impl GrassPass {
         self.kept
             .values()
             .map(|kept| {
-                let (ground, mown) = (kept.ground_size, kept.mown_size);
+                let (ground, mown, edge) = (kept.ground_size, kept.mown_size, kept.edge_size);
                 u64::from(ground.0) * u64::from(ground.1) * 8
                     + u64::from(mown.0) * u64::from(mown.1)
+                    + u64::from(edge.0) * u64::from(edge.1) * 4
                     + tufts
             })
             .sum()
@@ -479,12 +528,14 @@ impl GrassPass {
             } else {
                 (1, 1)
             };
-            let stale = self
-                .kept
-                .get(&field.id)
-                .is_none_or(|kept| kept.ground_size != size || kept.mown_size != mown_size);
+            let edge_size = edge_size(&field.ground);
+            let stale = self.kept.get(&field.id).is_none_or(|kept| {
+                kept.ground_size != size
+                    || kept.mown_size != mown_size
+                    || kept.edge_size != edge_size
+            });
             if stale {
-                let kept = self.make(device, size, mown_size);
+                let kept = self.make(device, size, mown_size, edge_size);
                 self.kept.insert(field.id, kept);
             }
             let kept = self.kept.get_mut(&field.id).expect("made above");
@@ -533,6 +584,31 @@ impl GrassPass {
                         depth_or_array_layers: 1,
                     },
                 );
+                let far = [NO_EDGE];
+                let edge = if edge_size == (1, 1) {
+                    &far[..]
+                } else {
+                    &field.ground.edge[..(edge_size.0 * edge_size.1) as usize]
+                };
+                queue.write_texture(
+                    wgpu::TexelCopyTextureInfo {
+                        texture: &kept._edge,
+                        mip_level: 0,
+                        origin: wgpu::Origin3d::ZERO,
+                        aspect: wgpu::TextureAspect::All,
+                    },
+                    bytemuck::cast_slice(edge),
+                    wgpu::TexelCopyBufferLayout {
+                        offset: 0,
+                        bytes_per_row: Some(edge_size.0 * 4),
+                        rows_per_image: Some(edge_size.1),
+                    },
+                    wgpu::Extent3d {
+                        width: edge_size.0,
+                        height: edge_size.1,
+                        depth_or_array_layers: 1,
+                    },
+                );
                 kept.ground_key = field.ground.key;
             }
             queue.write_buffer(&kept.uniform, 0, bytemuck::bytes_of(&uniform));
@@ -569,8 +645,15 @@ impl GrassPass {
     }
 
     /// A field's buffers and bind groups, for ground `size` samples and
-    /// how far it's mown in `mown_size` texels.
-    fn make(&self, device: &wgpu::Device, size: (u32, u32), mown_size: (u32, u32)) -> Kept {
+    /// how far it's mown in `mown_size` texels and how far from the nearest
+    /// part in `edge_size`.
+    fn make(
+        &self,
+        device: &wgpu::Device,
+        size: (u32, u32),
+        mown_size: (u32, u32),
+        edge_size: (u32, u32),
+    ) -> Kept {
         let ground = device.create_texture(&wgpu::TextureDescriptor {
             label: Some("grass ground"),
             size: wgpu::Extent3d {
@@ -601,6 +684,21 @@ impl GrassPass {
             view_formats: &[],
         });
         let mown_view = mown.create_view(&wgpu::TextureViewDescriptor::default());
+        let edge = device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("grass edge"),
+            size: wgpu::Extent3d {
+                width: edge_size.0,
+                height: edge_size.1,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: wgpu::TextureFormat::R32Float,
+            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+            view_formats: &[],
+        });
+        let edge_view = edge.create_view(&wgpu::TextureViewDescriptor::default());
         let uniform = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("grass field"),
             size: size_of::<FieldUniform>() as u64,
@@ -646,6 +744,10 @@ impl GrassPass {
                     binding: 4,
                     resource: wgpu::BindingResource::TextureView(&mown_view),
                 },
+                wgpu::BindGroupEntry {
+                    binding: 5,
+                    resource: wgpu::BindingResource::TextureView(&edge_view),
+                },
             ],
         });
         let bases = bases();
@@ -677,6 +779,10 @@ impl GrassPass {
                             binding: 3,
                             resource: wgpu::BindingResource::TextureView(&view),
                         },
+                        wgpu::BindGroupEntry {
+                            binding: 4,
+                            resource: wgpu::BindingResource::TextureView(&edge_view),
+                        },
                     ],
                 })
             })
@@ -687,6 +793,8 @@ impl GrassPass {
             _ground: ground,
             mown_size,
             _mown: mown,
+            edge_size,
+            _edge: edge,
             _tufts: tufts,
             uniform,
             draws,
@@ -959,6 +1067,8 @@ mod tests {
             height_range: [0.0, 0.0],
             samples: vec![[0.0, 1.0]; 9],
             mown: Vec::new(),
+            edge: Vec::new(),
+            edge_split: 1,
         };
         let look = GrassLook {
             max_distance: 50.0,

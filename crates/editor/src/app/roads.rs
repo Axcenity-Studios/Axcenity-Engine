@@ -1148,6 +1148,13 @@ impl EditorApp {
                     self.lay_more(preset, &points, true);
                 }
                 self.stop_laying();
+                // The Transit panel's step 1 draws one track (or road):
+                // finishing it puts the tool down, so step 2 starts as
+                // its card says (`app/transit_steps.rs`).
+                if self.transit.drawing_track {
+                    self.road_tool = None;
+                    self.viewport.road_tool.stop();
+                }
             }
             RoadAction::Grid(lines) => {
                 if let Some(preset) = self.road_tool {

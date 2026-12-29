@@ -337,7 +337,11 @@ pub(in crate::app) fn refresh_old_debris(project: &Path) {
 
 /// An inserted piece's MeshPart properties: its model and size, anchored,
 /// and blended into the terrain (stone only).
-pub(in crate::app) fn piece_properties(mesh_id: String, kind: Kind, size: Vector3) -> Vec<(&'static str, Value)> {
+pub(in crate::app) fn piece_properties(
+    mesh_id: String,
+    kind: Kind,
+    size: Vector3,
+) -> Vec<(&'static str, Value)> {
     let mut properties = vec![
         ("MeshId", Value::String(mesh_id)),
         ("Size", Value::Vector3(size)),
@@ -379,6 +383,16 @@ pub(crate) fn make_into_project(
             seconds: started.elapsed().as_secs_f32(),
         },
     })
+}
+
+/// `recipe`'s piece as a model with its maps baked, only in memory (a
+/// picture of it, `asset_browser/look.rs`).
+pub(crate) fn debris_model_in_memory(
+    recipe: &DebrisRecipe,
+) -> Result<axcenity_assets::Model, String> {
+    let piece = debris::generate(recipe);
+    let baked = debris::bake(&piece, recipe, &photo);
+    model_with_maps(&piece, recipe, &baked)
 }
 
 /// `piece` as a model with `baked` as its material's maps, in memory, as
@@ -962,12 +976,62 @@ impl EditorApp {
     /// Nature in front of the camera, writing its files into the project
     /// first. Each insert of a kind takes the next of its variants.
     pub(in crate::app) fn insert_debris(&mut self, kind: Kind, near: Option<InstanceId>) {
+        let Some(files) = self.debris_files_for(kind) else {
+            return;
+        };
+        self.insert_named(
+            Insertable::MeshPart,
+            near,
+            kind.name(),
+            piece_properties(files.mesh_id, kind, files.size),
+        );
+    }
+
+    /// A piece of `kind` dropped on `foot` (its middle over it, its
+    /// bottom on it), turned `yaw` degrees about the vertical: the Place
+    /// panel's Rocks and wood, a variant each time as Insert's. One undo
+    /// step, selected; false when its files couldn't be written (the
+    /// Console says why).
+    pub(in crate::app) fn put_debris(
+        &mut self,
+        kind: Kind,
+        foot: axcenity_render::glam::DVec3,
+        yaw: f64,
+    ) -> bool {
+        if self.playing() {
+            return false;
+        }
+        let Some(files) = self.debris_files_for(kind) else {
+            return false;
+        };
+        let tidy = |v: f64| ((v * 1000.0).round() / 1000.0 + 0.0) as f32;
+        let mut properties = piece_properties(files.mesh_id, kind, files.size);
+        properties.push((
+            "Position",
+            Value::Vector3(Vector3::new(
+                tidy(foot.x),
+                tidy(foot.y + f64::from(files.size.y) / 2.0),
+                tidy(foot.z),
+            )),
+        ));
+        properties.push((
+            "Orientation",
+            Value::Vector3(Vector3::new(0.0, tidy(yaw.rem_euclid(360.0)), 0.0)),
+        ));
+        self.insert_named(Insertable::MeshPart, None, kind.name(), properties);
+        true
+    }
+
+    /// The files of the next variant of `kind` for the environment picked
+    /// in Insert ▸ Nature, written into the project first; `None` (the
+    /// Console says why) with no project or when they can't be written.
+    fn debris_files_for(&mut self, kind: Kind) -> Option<DebrisFiles> {
         let Some(project) = self.project.as_ref().map(|project| project.folder.clone()) else {
             self.output.warning(
                 "A rock's or stick's model is written into the project: save the project \
                  first, then insert it again.",
             );
-            return;
+            return None;
         };
         let environment = self.debris_environment();
         // The next variant: how many of this kind the scene has already.
@@ -1003,7 +1067,7 @@ impl EditorApp {
                     "Could not write the {}'s files: {err}",
                     kind.name()
                 ));
-                return;
+                return None;
             }
         };
         if files.grown {
@@ -1013,12 +1077,7 @@ impl EditorApp {
                 started.elapsed().as_secs_f32()
             ));
         }
-        self.insert_named(
-            Insertable::MeshPart,
-            near,
-            kind.name(),
-            piece_properties(files.mesh_id, kind, files.size),
-        );
+        Some(files)
     }
 
     /// Makes a "Rocks and Wood" scatter palette for `environment` (writing

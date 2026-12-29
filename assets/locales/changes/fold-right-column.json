@@ -1,0 +1,123 @@
+{
+  "de": {
+    "Click to slide it out over the Scene.": "Klicken, um es über die Szene herauszuschieben.",
+    "Fold the Right Column": "Rechte Spalte einklappen",
+    "Fold the panels down the right to a strip of tabs: a tab slides its panel out over the Scene, and back when you're done.": "Die Bereiche rechts zu einer Leiste aus Tabs einklappen: Ein Tab schiebt seinen Bereich über die Szene heraus und wieder zurück, wenn du fertig bist.",
+    "Fold the right column to a strip of tabs, giving the Scene its room": "Rechte Spalte zu einer Leiste aus Tabs einklappen, damit die Szene den Platz bekommt",
+    "Keep the right column open: unfold it": "Rechte Spalte offen lassen: ausklappen",
+    "Properties: the tool's options are here. Click to slide it out.": "Eigenschaften: Hier sind die Optionen des Werkzeugs. Klicken, um sie herauszuschieben.",
+    "Slide it back (Escape, or a click outside it)": "Zurückschieben (Escape oder ein Klick daneben)",
+    "Unfold the Right Column": "Rechte Spalte ausklappen",
+    "Unfold the right column: show these panels beside the Scene again": "Rechte Spalte ausklappen: diese Bereiche wieder neben der Szene zeigen"
+  },
+  "es": {
+    "Click to slide it out over the Scene.": "Haz clic para deslizarlo sobre la escena.",
+    "Fold the Right Column": "Plegar la columna derecha",
+    "Fold the panels down the right to a strip of tabs: a tab slides its panel out over the Scene, and back when you're done.": "Pliega los paneles de la derecha en una franja de pestañas: una pestaña desliza su panel sobre la escena y lo devuelve cuando terminas.",
+    "Fold the right column to a strip of tabs, giving the Scene its room": "Plegar la columna derecha en una franja de pestañas y dar el espacio a la escena",
+    "Keep the right column open: unfold it": "Mantener abierta la columna derecha: desplegarla",
+    "Properties: the tool's options are here. Click to slide it out.": "Propiedades: aquí están las opciones de la herramienta. Haz clic para desplegarlo.",
+    "Slide it back (Escape, or a click outside it)": "Devolverlo (Escape o un clic fuera)",
+    "Unfold the Right Column": "Desplegar la columna derecha",
+    "Unfold the right column: show these panels beside the Scene again": "Desplegar la columna derecha: volver a mostrar estos paneles junto a la escena"
+  },
+  "fr": {
+    "Click to slide it out over the Scene.": "Clique pour le faire glisser par-dessus la scène.",
+    "Fold the Right Column": "Replier la colonne de droite",
+    "Fold the panels down the right to a strip of tabs: a tab slides its panel out over the Scene, and back when you're done.": "Replie les panneaux de droite en une bande d'onglets : un onglet fait glisser son panneau par-dessus la scène, puis le range quand tu as fini.",
+    "Fold the right column to a strip of tabs, giving the Scene its room": "Replier la colonne de droite en une bande d'onglets pour laisser la place à la scène",
+    "Keep the right column open: unfold it": "Garder la colonne de droite ouverte : la déplier",
+    "Properties: the tool's options are here. Click to slide it out.": "Propriétés : les options de l'outil sont ici. Clique pour le faire glisser.",
+    "Slide it back (Escape, or a click outside it)": "Le ranger (Échap, ou un clic à côté)",
+    "Unfold the Right Column": "Déplier la colonne de droite",
+    "Unfold the right column: show these panels beside the Scene again": "Déplier la colonne de droite : remontrer ces panneaux à côté de la scène"
+  },
+  "it": {
+    "Click to slide it out over the Scene.": "Clicca per farlo scorrere sopra la scena.",
+    "Fold the Right Column": "Comprimi la colonna destra",
+    "Fold the panels down the right to a strip of tabs: a tab slides its panel out over the Scene, and back when you're done.": "Comprimi i pannelli a destra in una striscia di schede: una scheda fa scorrere il suo pannello sopra la scena e lo ritira quando hai finito.",
+    "Fold the right column to a strip of tabs, giving the Scene its room": "Comprimi la colonna destra in una striscia di schede, lasciando spazio alla scena",
+    "Keep the right column open: unfold it": "Tieni aperta la colonna destra: espandila",
+    "Properties: the tool's options are here. Click to slide it out.": "Proprietà: qui ci sono le opzioni dello strumento. Clicca per farlo scorrere fuori.",
+    "Slide it back (Escape, or a click outside it)": "Ritiralo (Esc, o un clic fuori)",
+    "Unfold the Right Column": "Espandi la colonna destra",
+    "Unfold the right column: show these panels beside the Scene again": "Espandi la colonna destra: mostra di nuovo questi pannelli accanto alla scena"
+  },
+  "ja": {
+    "Click to slide it out over the Scene.": "クリックしてシーンの上にスライドして出します。",
+    "Fold the Right Column": "右の列を折りたたむ",
+    "Fold the panels down the right to a strip of tabs: a tab slides its panel out over the Scene, and back when you're done.": "右側のパネルをタブの帯に折りたたみます: タブを押すとパネルがシーンの上にスライドして出て、終わると戻ります。",
+    "Fold the right column to a strip of tabs, giving the Scene its room": "右の列をタブの帯に折りたたみ、シーンを広くします",
+    "Keep the right column open: unfold it": "右の列を開いたままにする: 展開",
+    "Properties: the tool's options are here. Click to slide it out.": "プロパティ: ツールのオプションはここにあります。クリックしてスライドして出します。",
+    "Slide it back (Escape, or a click outside it)": "戻す (Escape、または外側をクリック)",
+    "Unfold the Right Column": "右の列を展開",
+    "Unfold the right column: show these panels beside the Scene again": "右の列を展開: これらのパネルを再びシーンの横に表示"
+  },
+  "ko": {
+    "Click to slide it out over the Scene.": "클릭해서 장면 위로 밀어 꺼내세요.",
+    "Fold the Right Column": "오른쪽 열 접기",
+    "Fold the panels down the right to a strip of tabs: a tab slides its panel out over the Scene, and back when you're done.": "오른쪽 패널을 탭 띠로 접습니다: 탭을 누르면 패널이 장면 위로 밀려 나오고, 다 끝나면 돌아갑니다.",
+    "Fold the right column to a strip of tabs, giving the Scene its room": "오른쪽 열을 탭 띠로 접어 장면에 공간을 줍니다",
+    "Keep the right column open: unfold it": "오른쪽 열 열어 두기: 펼치기",
+    "Properties: the tool's options are here. Click to slide it out.": "속성: 도구의 옵션이 여기 있습니다. 클릭해서 밀어 꺼내세요.",
+    "Slide it back (Escape, or a click outside it)": "다시 넣기 (Escape 또는 바깥 클릭)",
+    "Unfold the Right Column": "오른쪽 열 펼치기",
+    "Unfold the right column: show these panels beside the Scene again": "오른쪽 열 펼치기: 이 패널들을 다시 장면 옆에 표시"
+  },
+  "pl": {
+    "Click to slide it out over the Scene.": "Kliknij, aby wysunąć nad scenę.",
+    "Fold the Right Column": "Zwiń prawą kolumnę",
+    "Fold the panels down the right to a strip of tabs: a tab slides its panel out over the Scene, and back when you're done.": "Zwiń panele po prawej do paska kart: karta wysuwa swój panel nad scenę i chowa go, gdy skończysz.",
+    "Fold the right column to a strip of tabs, giving the Scene its room": "Zwiń prawą kolumnę do paska kart, by scena miała miejsce",
+    "Keep the right column open: unfold it": "Zostaw prawą kolumnę otwartą: rozwiń ją",
+    "Properties: the tool's options are here. Click to slide it out.": "Właściwości: tu są opcje narzędzia. Kliknij, aby wysunąć.",
+    "Slide it back (Escape, or a click outside it)": "Schowaj (Escape lub kliknięcie obok)",
+    "Unfold the Right Column": "Rozwiń prawą kolumnę",
+    "Unfold the right column: show these panels beside the Scene again": "Rozwiń prawą kolumnę: znów pokaż te panele obok sceny"
+  },
+  "pt-BR": {
+    "Click to slide it out over the Scene.": "Clique para deslizar sobre a cena.",
+    "Fold the Right Column": "Recolher a coluna da direita",
+    "Fold the panels down the right to a strip of tabs: a tab slides its panel out over the Scene, and back when you're done.": "Recolhe os painéis da direita numa faixa de abas: uma aba desliza seu painel sobre a cena e o recolhe quando você termina.",
+    "Fold the right column to a strip of tabs, giving the Scene its room": "Recolher a coluna da direita numa faixa de abas, dando espaço à cena",
+    "Keep the right column open: unfold it": "Manter a coluna da direita aberta: expandi-la",
+    "Properties: the tool's options are here. Click to slide it out.": "Propriedades: as opções da ferramenta estão aqui. Clique para deslizar para fora.",
+    "Slide it back (Escape, or a click outside it)": "Recolher (Esc ou um clique fora)",
+    "Unfold the Right Column": "Expandir a coluna da direita",
+    "Unfold the right column: show these panels beside the Scene again": "Expandir a coluna da direita: mostrar estes painéis ao lado da cena de novo"
+  },
+  "ru": {
+    "Click to slide it out over the Scene.": "Щёлкните, чтобы выдвинуть поверх сцены.",
+    "Fold the Right Column": "Свернуть правую колонку",
+    "Fold the panels down the right to a strip of tabs: a tab slides its panel out over the Scene, and back when you're done.": "Свернуть панели справа в полосу вкладок: вкладка выдвигает свою панель поверх сцены и убирает её, когда вы закончите.",
+    "Fold the right column to a strip of tabs, giving the Scene its room": "Свернуть правую колонку в полосу вкладок, освободив место для сцены",
+    "Keep the right column open: unfold it": "Оставить правую колонку открытой: развернуть",
+    "Properties: the tool's options are here. Click to slide it out.": "Свойства: здесь параметры инструмента. Щёлкните, чтобы выдвинуть.",
+    "Slide it back (Escape, or a click outside it)": "Убрать (Escape или щелчок вне её)",
+    "Unfold the Right Column": "Развернуть правую колонку",
+    "Unfold the right column: show these panels beside the Scene again": "Развернуть правую колонку: снова показать эти панели рядом со сценой"
+  },
+  "tr": {
+    "Click to slide it out over the Scene.": "Sahnenin üzerine kaydırmak için tıklayın.",
+    "Fold the Right Column": "Sağ sütunu katla",
+    "Fold the panels down the right to a strip of tabs: a tab slides its panel out over the Scene, and back when you're done.": "Sağdaki panelleri bir sekme şeridine katlayın: bir sekme panelini sahnenin üzerine kaydırır, işiniz bitince geri çeker.",
+    "Fold the right column to a strip of tabs, giving the Scene its room": "Sağ sütunu bir sekme şeridine katlayıp sahneye yer açın",
+    "Keep the right column open: unfold it": "Sağ sütunu açık tut: aç",
+    "Properties: the tool's options are here. Click to slide it out.": "Özellikler: aracın seçenekleri burada. Kaydırıp açmak için tıklayın.",
+    "Slide it back (Escape, or a click outside it)": "Geri kaydır (Escape veya dışına tıklama)",
+    "Unfold the Right Column": "Sağ sütunu aç",
+    "Unfold the right column: show these panels beside the Scene again": "Sağ sütunu aç: bu panelleri yeniden sahnenin yanında göster"
+  },
+  "zh-Hans": {
+    "Click to slide it out over the Scene.": "点击滑出到场景上方。",
+    "Fold the Right Column": "折叠右侧栏",
+    "Fold the panels down the right to a strip of tabs: a tab slides its panel out over the Scene, and back when you're done.": "把右侧的面板折叠成一列标签：点标签会把它的面板滑出到场景上方，用完后再滑回去。",
+    "Fold the right column to a strip of tabs, giving the Scene its room": "把右侧栏折叠成一列标签，把空间留给场景",
+    "Keep the right column open: unfold it": "保持右侧栏打开：展开它",
+    "Properties: the tool's options are here. Click to slide it out.": "属性：工具的选项在这里。点击滑出。",
+    "Slide it back (Escape, or a click outside it)": "滑回去（Escape，或点击外面）",
+    "Unfold the Right Column": "展开右侧栏",
+    "Unfold the right column: show these panels beside the Scene again": "展开右侧栏：再次在场景旁显示这些面板"
+  }
+}

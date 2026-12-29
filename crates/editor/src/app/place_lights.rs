@@ -12,6 +12,17 @@ use axcenity_locale::tr_key;
 use super::*;
 use crate::viewport::floor_plan::PlanTool;
 
+/// The street kit's lamps the group lists first, above the plain lights
+/// (people look for a lamp before a bare light): the same pieces Roads
+/// lists, placed the same way.
+pub(in crate::app) const LAMPS: [&str; 5] = [
+    "StreetLightLantern",
+    "StreetLightCobraHead",
+    "StreetLightCobraHeadPlate",
+    "StreetLightHighMast",
+    "LotLight",
+];
+
 /// Each light the group lists: its class, its id in the panel, its name
 /// and what it is.
 pub(in crate::app) const LIGHTS: [(ClassName, &str, &str, &str); 3] = [
@@ -30,7 +41,9 @@ pub(in crate::app) const LIGHTS: [(ClassName, &str, &str, &str); 3] = [
     (
         ClassName::RectLight,
         "light:Rect",
-        tr_key("Rect Light"),
+        // "Rect Light" is its class's name: a search for it still finds
+        // it (the id says Rect).
+        tr_key("Panel Light"),
         tr_key("A panel, like a window"),
     ),
 ];

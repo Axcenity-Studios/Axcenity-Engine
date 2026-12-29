@@ -17,17 +17,14 @@ fn names(sections: &[(String, Vec<Item>)]) -> Vec<&'static str> {
 #[test]
 fn every_street_piece_is_listed_once_in_its_section_in_kit_order() {
     let browser = PlaceBrowser::default();
-    // The street pieces, after the Building tiles, the parts and the lights.
+    // The street pieces, after the other groups.
     let shown: Vec<(String, Vec<Item>)> = browser
         .shown()
         .into_iter()
         .filter(|(_, items)| {
-            items.iter().all(|item| {
-                item.plan.is_none()
-                    && item.part.is_none()
-                    && item.light.is_none()
-                    && item.vehicle.is_none()
-            })
+            items
+                .iter()
+                .all(|item| KIT.iter().any(|piece| piece.name == item.piece))
         })
         .collect();
     let listed = names(&shown);
@@ -360,6 +357,7 @@ fn the_building_tiles_come_first_by_section_each_once() {
     let sections = [
         "Doors",
         "Windows",
+        "Bay windows",
         "Openings",
         "Stairs and ramps",
         "Porches",
@@ -367,6 +365,7 @@ fn the_building_tiles_come_first_by_section_each_once() {
         "Structure",
         "Roof pieces",
         "Wall fixtures",
+        "Lights",
     ];
     assert_eq!(building, sections);
     assert_eq!(Category::Building.sections(), sections);
@@ -374,7 +373,7 @@ fn the_building_tiles_come_first_by_section_each_once() {
     // Every door, window and opening preset, stair shape, porch and
     // fixture, and each tool that places one thing; never a drawing tool.
     let count = |section: &str| tiles().iter().filter(|t| t.section == section).count();
-    use axcenity_procedural::floor_plan::{FixtureKind, OpeningKind, Preset};
+    use axcenity_procedural::floor_plan::{CeilingKind, FixtureKind, OpeningKind, Preset};
     assert_eq!(count("Doors"), Preset::of_kind(OpeningKind::Door).count());
     assert_eq!(
         count("Windows"),
@@ -386,7 +385,13 @@ fn the_building_tiles_come_first_by_section_each_once() {
     );
     assert_eq!(count("Stairs and ramps"), 7);
     assert_eq!(count("Porches"), 4);
-    assert_eq!(count("Wall fixtures"), FixtureKind::ALL.len());
+    let lamps = FixtureKind::ALL.iter().filter(|k| k.is_lamp()).count();
+    assert_eq!(count("Wall fixtures"), FixtureKind::ALL.len() - lamps);
+    assert_eq!(count("Lights"), lamps + CeilingKind::ALL.len());
+    assert_eq!(
+        count("Bay windows"),
+        axcenity_procedural::floor_plan::BayShape::ALL.len()
+    );
     for tile in tiles() {
         assert!(
             !matches!(
@@ -404,6 +409,7 @@ fn the_building_tiles_come_first_by_section_each_once() {
     assert_eq!(section_of(PlanTool::Stairs), Some("Stairs and ramps"));
     assert_eq!(section_of(PlanTool::Fence), Some("Railings and fences"));
     assert_eq!(section_of(PlanTool::Fixture), Some("Wall fixtures"));
+    assert_eq!(section_of(PlanTool::CeilingLight), Some("Lights"));
     assert_eq!(section_of(PlanTool::Wall), None);
     // Door on the Floor Plan panel's pill opens the panel on Doors; Wall
     // leaves it as it was.
@@ -560,8 +566,47 @@ fn an_armed_part_stands_on_the_ground_square_to_the_grid_and_a_click_inserts_it(
 #[test]
 fn a_lights_tile_picks_the_lighting_tool_for_its_kind() {
     let lights: Vec<Item> = items()
-        .filter(|item| item.category == Category::Lights)
+        .filter(|item| item.category == Category::Lights && item.light.is_some())
         .collect();
+    // The real lamps first, then the plain lights.
+    let browser = PlaceBrowser {
+        shelf: Shelf::Category(Category::Lights),
+        ..PlaceBrowser::default()
+    };
+    let shown = browser.shown();
+    assert_eq!(
+        shown
+            .iter()
+            .map(|(section, _)| section.as_str())
+            .collect::<Vec<_>>(),
+        ["Lamps", "Plain lights"]
+    );
+    assert_eq!(shown[0].1[0].piece, "StreetLightLantern");
+    // The side list opens Lights for a section of it.
+    assert_eq!(Shelf::Section("Lamps").category(), Some(Category::Lights));
+    assert_eq!(Shelf::All.category(), None);
+    assert!(shown[0].1.iter().all(|item| item.is_lamp()));
+    assert_eq!(shown[1].1[2].name(), "Panel Light");
+    // All and a search list a lamp once, in Roads.
+    let all = PlaceBrowser::default().shown();
+    let lanterns = all
+        .iter()
+        .flat_map(|(_, items)| items)
+        .filter(|item| item.piece == "StreetLightLantern")
+        .count();
+    assert_eq!(lanterns, 1);
+    let search = PlaceBrowser {
+        search: "rect".to_owned(),
+        ..PlaceBrowser::default()
+    };
+    assert!(
+        search
+            .shown()
+            .iter()
+            .flat_map(|(_, items)| items)
+            .any(|item| item.piece == "light:Rect"),
+        "a search for Rect still finds the Panel Light"
+    );
     assert_eq!(Category::ALL[2], Category::Lights);
     assert_eq!(
         lights
@@ -687,9 +732,14 @@ fn place_panel_pictures() {
         let _ = std::fs::remove_dir_all(&project);
         std::fs::rename(&copy, &project).expect("the copy moves");
     }
-    // The street pieces by group (the Building tiles are drawings of
-    // their own: `the_building_tiles_snapshots`).
+    // The vehicles, the lamps and the street pieces by group (the
+    // Building tiles are drawings of their own:
+    // `the_building_tiles_snapshots`).
     for (name, shelf, width, height) in [
+        ("vehicles", Category::Vehicles, 560.0, 500.0),
+        ("lamps", Category::Lights, 560.0, 900.0),
+        ("rocks", Category::Debris, 560.0, 1300.0),
+        ("plants", Category::Plants, 560.0, 2700.0),
         ("wide", Category::Roads, 560.0, 3300.0),
         ("narrow", Category::Roads, 270.0, 4000.0),
         ("trains", Category::Trains, 560.0, 700.0),
@@ -715,10 +765,11 @@ fn place_panel_pictures() {
                 .show(ui, |ui| app.place_pane(ui));
             failed = items()
                 .filter(|item| {
-                    item.plan.is_none()
+                    item.category == shelf
+                        && item.plan.is_none()
                         && item.part.is_none()
                         && item.light.is_none()
-                        && item.vehicle.is_none()
+                        && super::super::place_plants::species_of(item.piece).is_none()
                 })
                 .filter_map(|item| {
                     let why = app.asset_browser.piece_picture_failed(item.piece)?;
@@ -728,17 +779,30 @@ fn place_panel_pictures() {
             waiting.set(
                 items()
                     .filter(|item| {
-                        item.plan.is_none()
+                        item.category == shelf
+                            && item.plan.is_none()
                             && item.part.is_none()
                             && item.light.is_none()
-                            && item.vehicle.is_none()
+                            && super::super::place_plants::species_of(item.piece).is_none()
                             && app.asset_browser.piece_picture_failed(item.piece).is_none()
                             && app
                                 .asset_browser
                                 .piece_picture(ui.ctx(), item.piece)
                                 .is_none()
                     })
-                    .count(),
+                    .count()
+                    // A tree's is the Tree Studio gallery's.
+                    + super::super::place_plants::species()
+                        .iter()
+                        .filter(|(_, species)| {
+                            shelf == Category::Plants
+                                && app
+                                    .tree_studio
+                                    .gallery
+                                    .picture(&crate::tree_studio::Subject::Species(*species))
+                                    .is_none()
+                        })
+                        .count(),
             );
         };
         let started = std::time::Instant::now();
@@ -820,4 +884,144 @@ fn a_vehicles_tile_places_a_drivable_car_where_clicked_facing_the_camera() {
         pose.yaw
     );
     assert!(app.placing.is_some(), "it stays armed for the next");
+}
+
+#[test]
+fn a_rocks_and_wood_tile_drops_the_next_piece_where_clicked() {
+    use axcenity_procedural::debris::{Environment, Kind};
+    let browser = PlaceBrowser {
+        shelf: Shelf::Category(Category::Debris),
+        ..PlaceBrowser::default()
+    };
+    let shown = browser.shown();
+    assert_eq!(
+        shown
+            .iter()
+            .map(|(section, items)| (section.as_str(), items.len()))
+            .collect::<Vec<_>>(),
+        [("Rocks", 7), ("Wood", 4)]
+    );
+    assert_eq!(
+        super::super::place_debris::kind_of("debris:Boulder"),
+        Some(Kind::Boulder)
+    );
+    let folder = super::super::tests::copy_of_example("touched", "place-panel-debris");
+    let foot = Vec3::new(12.0, 0.0, 6.0);
+    let mut app = with_floor_pointing_at(EditorApp::new(Some(&folder)), foot);
+    app.debris_environment = Some(Environment::Desert);
+    let ctx = egui::Context::default();
+    app.arm_piece("debris:Rock");
+    app.update_place_ghost();
+    let ghost = app.viewport.ghost.ghost().expect("a ghost under the mouse");
+    assert!(!ghost.pieces.is_empty(), "the rock itself, made in memory");
+    app.place_armed_piece(&ctx);
+    assert_eq!(app.history.undo_label(), Some("Insert Rock"));
+    let [rock] = app.selection[..] else {
+        panic!("the new rock is selected");
+    };
+    let get = |name| app.world.get(rock).unwrap().property(name).cloned();
+    let Some(Value::String(mesh_id)) = get("MeshId") else {
+        panic!("a model");
+    };
+    assert!(
+        mesh_id.starts_with("assets/debris/") && mesh_id.contains("Desert"),
+        "{mesh_id}: the desert's, written into the project"
+    );
+    assert!(folder.join(&mesh_id).exists());
+    let (Some(Value::Vector3(at)), Some(Value::Vector3(size))) = (get("Position"), get("Size"))
+    else {
+        panic!("placed");
+    };
+    assert!((at.x - foot.x).abs() < 1e-3 && (at.z - foot.z).abs() < 1e-3);
+    assert!(
+        (at.y - size.y / 2.0).abs() < 1e-3,
+        "lying on the floor: {at:?}"
+    );
+    assert!(app.placing.is_some(), "it stays armed for the next");
+}
+
+#[test]
+fn a_plants_tile_stands_a_tree_of_its_species_where_clicked() {
+    use axcenity_procedural::tree::Preset;
+    let browser = PlaceBrowser {
+        shelf: Shelf::Category(Category::Plants),
+        ..PlaceBrowser::default()
+    };
+    let shown = browser.shown();
+    assert_eq!(
+        shown
+            .iter()
+            .map(|(section, _)| section.as_str())
+            .collect::<Vec<_>>(),
+        ["Trees", "Shrubs", "Palms and desert"]
+    );
+    let listed: usize = shown.iter().map(|(_, items)| items.len()).sum();
+    assert_eq!(listed, Preset::ALL.len(), "every species once");
+    assert_eq!(
+        super::super::place_plants::species_of("tree:Oak"),
+        Some(Preset::Oak)
+    );
+    let folder = super::super::tests::copy_of_example("touched", "place-panel-tree");
+    let foot = Vec3::new(-8.0, 0.0, 14.0);
+    let mut app = with_floor_pointing_at(EditorApp::new(Some(&folder)), foot);
+    let ctx = egui::Context::default();
+    app.arm_piece("tree:Boxwood");
+    app.update_place_ghost();
+    let ghost = app
+        .viewport
+        .ghost
+        .ghost()
+        .expect("a stand-in under the mouse");
+    assert!(!ghost.pieces.is_empty());
+    app.place_armed_piece(&ctx);
+    assert_eq!(app.history.undo_label(), Some("Insert Boxwood"));
+    let [tree] = app.selection[..] else {
+        panic!("the new tree is selected");
+    };
+    let get = |name| app.world.get(tree).unwrap().property(name).cloned();
+    let Some(Value::String(mesh_id)) = get("MeshId") else {
+        panic!("a model");
+    };
+    assert!(
+        folder.join(&mesh_id).exists(),
+        "{mesh_id} grown into the project"
+    );
+    let (Some(Value::Vector3(at)), Some(Value::Vector3(size))) = (get("Position"), get("Size"))
+    else {
+        panic!("placed");
+    };
+    assert!((at.x - foot.x).abs() < 1e-3 && (at.z - foot.z).abs() < 1e-3);
+    assert!(
+        (at.y - size.y / 2.0).abs() < 1e-3,
+        "standing on the floor: {at:?}"
+    );
+}
+
+#[test]
+fn the_side_list_lists_sections_only_for_a_group_of_more_than_one() {
+    assert!(Category::Vehicles.listed_sections().is_empty());
+    assert_eq!(
+        Category::Plants.listed_sections(),
+        ["Trees", "Shrubs", "Palms and desert"]
+    );
+    assert_eq!(Category::Debris.listed_sections(), ["Rocks", "Wood"]);
+}
+
+#[test]
+fn a_rocks_and_wood_badge_gives_each_kinds_size() {
+    use axcenity_procedural::debris::Kind;
+    let size = |kind| {
+        axcenity_editor_kit::lengths::showing(axcenity_core::units::LengthUnit::Metres, || {
+            super::super::place_debris::size_label(kind)
+        })
+    };
+    assert_eq!(size(Kind::Boulder), "1.8 m");
+    assert_eq!(size(Kind::Rock), "0.7 m");
+    assert_eq!(size(Kind::Pebble), "0.1 m");
+    // Shown in the world's units, a badge still says how big, in metres.
+    let in_units =
+        axcenity_editor_kit::lengths::showing(axcenity_core::units::LengthUnit::Units, || {
+            super::super::place_debris::size_label(Kind::Boulder)
+        });
+    assert_eq!(in_units, "1.8 m");
 }

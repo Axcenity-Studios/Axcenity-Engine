@@ -933,74 +933,68 @@ impl TerrainStudio {
         let placed = world
             .terrain(terrain)
             .map_or(0, |data| data.generated_count());
-        section(ui, tr("Scatter Rules"), |ui| {
-            if rules.is_empty() {
-                hint(
-                    ui,
-                    tr(
-                        "Rules place plants, props and models over the ground by themselves \
-                     (trees on gentle slopes below the snow line, say), and follow it as you \
-                     sculpt. Add one to start.",
-                    ),
-                );
-            }
-            for (index, &rule) in rules.iter().enumerate() {
-                let Some(instance) = world.get(rule) else {
-                    continue;
-                };
-                let selected = cx.selected == Some(rule);
-                ui.horizontal(|ui| {
-                    let mut on =
-                        instance.property("Enabled").and_then(Value::as_bool) == Some(true);
-                    if crate::widgets::toggle(ui, &mut on)
-                        .on_hover_text(tr("Switch this rule on or off"))
-                        .changed()
-                    {
-                        actions.push(TerrainAction::SetLayer(rule, "Enabled", Value::Bool(on)));
-                    }
-                    let biome = instance
-                        .parent()
-                        .filter(|&p| p != terrain)
-                        .and_then(|p| world.get(p))
-                        .map(|b| b.name().to_owned());
-                    let name = match biome {
-                        Some(biome) => tr_args(
-                            "{number}. {name} (in {biome})",
-                            &[
-                                ("number", &(index + 1)),
-                                ("name", &instance.name()),
-                                ("biome", &biome),
-                            ],
-                        ),
-                        None => format!("{}. {}", index + 1, instance.name()),
+        sub_section(
+            ui,
+            tr("Scatter Rules"),
+            tr("Rules place trees, rocks and props over the ground, and follow it as you sculpt."),
+            |ui| {
+                for (index, &rule) in rules.iter().enumerate() {
+                    let Some(instance) = world.get(rule) else {
+                        continue;
                     };
-                    let row = ui.selectable_label(selected, name).on_hover_text(tr(
-                        "Select it to change its settings, and to add models from Assets",
-                    ));
-                    if row.clicked() {
-                        actions.push(TerrainAction::Select(rule));
-                    }
-                    row.context_menu(|ui| {
-                        if ui.button(tr("Move up")).clicked() {
-                            actions.push(TerrainAction::MoveLayer(rule, true));
-                            ui.close();
+                    let selected = cx.selected == Some(rule);
+                    ui.horizontal(|ui| {
+                        let mut on =
+                            instance.property("Enabled").and_then(Value::as_bool) == Some(true);
+                        if crate::widgets::toggle(ui, &mut on)
+                            .on_hover_text(tr("Switch this rule on or off"))
+                            .changed()
+                        {
+                            actions.push(TerrainAction::SetLayer(rule, "Enabled", Value::Bool(on)));
                         }
-                        if ui.button(tr("Move down")).clicked() {
-                            actions.push(TerrainAction::MoveLayer(rule, false));
-                            ui.close();
+                        let biome = instance
+                            .parent()
+                            .filter(|&p| p != terrain)
+                            .and_then(|p| world.get(p))
+                            .map(|b| b.name().to_owned());
+                        let name = match biome {
+                            Some(biome) => tr_args(
+                                "{number}. {name} (in {biome})",
+                                &[
+                                    ("number", &(index + 1)),
+                                    ("name", &instance.name()),
+                                    ("biome", &biome),
+                                ],
+                            ),
+                            None => format!("{}. {}", index + 1, instance.name()),
+                        };
+                        let row = ui.selectable_label(selected, name).on_hover_text(tr(
+                            "Select it to change its settings, and to add models from Assets",
+                        ));
+                        if row.clicked() {
+                            actions.push(TerrainAction::Select(rule));
                         }
-                        if ui.button(tr("Delete")).clicked() {
-                            actions.push(TerrainAction::RemoveLayer(rule));
-                            ui.close();
-                        }
+                        row.context_menu(|ui| {
+                            if ui.button(tr("Move up")).clicked() {
+                                actions.push(TerrainAction::MoveLayer(rule, true));
+                                ui.close();
+                            }
+                            if ui.button(tr("Move down")).clicked() {
+                                actions.push(TerrainAction::MoveLayer(rule, false));
+                                ui.close();
+                            }
+                            if ui.button(tr("Delete")).clicked() {
+                                actions.push(TerrainAction::RemoveLayer(rule));
+                                ui.close();
+                            }
+                        });
                     });
-                });
-                let models = instance
-                    .property("Models")
-                    .and_then(Value::as_str)
-                    .unwrap_or_default();
-                let summary = models_summary(models);
-                ui.label(
+                    let models = instance
+                        .property("Models")
+                        .and_then(Value::as_str)
+                        .unwrap_or_default();
+                    let summary = models_summary(models);
+                    ui.label(
                     egui::RichText::new(if summary.is_empty() {
                         tr("Nothing to place yet: select it and click models or props in Assets.")
                             .to_owned()
@@ -1010,31 +1004,31 @@ impl TerrainStudio {
                     .size(theme::type_scale::SMALL)
                     .color(palette.text_weak),
                 );
-                if selected {
-                    card(ui, |ui| {
-                        rule_settings(ui, world, terrain, rule, instance, actions)
-                    });
+                    if selected {
+                        card(ui, |ui| {
+                            rule_settings(ui, world, terrain, rule, instance, actions)
+                        });
+                    }
                 }
-            }
-            if placed > 0 {
-                hint(
-                    ui,
-                    &tr_args("{placed} placed by rules.", &[("placed", &placed)]),
-                );
-            }
-            ui.horizontal_wrapped(|ui| {
-                let into = cx
-                    .selected
-                    .and_then(|id| super::biomes::biome_of(world, id))
-                    .filter(|&b| world.get(b).and_then(|b| b.parent()) == Some(terrain))
-                    .and_then(|b| world.get(b))
-                    .map(|b| b.name().to_owned());
-                let add = match &into {
-                    Some(biome) => tr_args("Add rule to {biome}", &[("biome", &biome)]),
-                    None => tr("Add rule").to_owned(),
-                };
-                crate::widgets::menu_button(ui, Some(icons::PLUS), &add, |ui| {
-                    if ui
+                if placed > 0 {
+                    hint(
+                        ui,
+                        &tr_args("{placed} placed by rules.", &[("placed", &placed)]),
+                    );
+                }
+                ui.horizontal_wrapped(|ui| {
+                    let into = cx
+                        .selected
+                        .and_then(|id| super::biomes::biome_of(world, id))
+                        .filter(|&b| world.get(b).and_then(|b| b.parent()) == Some(terrain))
+                        .and_then(|b| world.get(b))
+                        .map(|b| b.name().to_owned());
+                    let add = match &into {
+                        Some(biome) => tr_args("Add rule to {biome}", &[("biome", &biome)]),
+                        None => tr("Add rule").to_owned(),
+                    };
+                    crate::widgets::menu_button(ui, Some(icons::PLUS), &add, |ui| {
+                        if ui
                         .button(theme::with_icon(
                             icons::TREE,
                             tr("Forest (trees, undergrowth, grass)"),
@@ -1052,19 +1046,19 @@ impl TerrainStudio {
                         ));
                         ui.close();
                     }
-                    ui.separator();
-                    for preset in RULE_PRESETS {
-                        if ui.button(preset.name).clicked() {
-                            actions.push(TerrainAction::AddScatterRules(
-                                vec![preset],
-                                None,
-                                format!("Add {}", preset.name),
-                            ));
-                            ui.close();
+                        ui.separator();
+                        for preset in RULE_PRESETS {
+                            if ui.button(preset.name).clicked() {
+                                actions.push(TerrainAction::AddScatterRules(
+                                    vec![preset],
+                                    None,
+                                    format!("Add {}", preset.name),
+                                ));
+                                ui.close();
+                            }
                         }
-                    }
-                });
-                if ui
+                    });
+                    if ui
                     .add_enabled(
                         placed > 0,
                         egui::Button::new(theme::with_icon(icons::STAMP, tr("Bake"))),
@@ -1077,8 +1071,9 @@ impl TerrainStudio {
                 {
                     actions.push(TerrainAction::BakeScatter);
                 }
-            });
-        });
+                });
+            },
+        );
     }
 }
 

@@ -1229,7 +1229,7 @@ impl EditorApp {
 
     /// Lists the project's trees for the gallery and starts drawing the
     /// pictures its cards are missing, on a thread on the editor's GPU.
-    fn tree_gallery_frame(&mut self, render_state: Option<&RenderState>) {
+    pub(super) fn tree_gallery_frame(&mut self, render_state: Option<&RenderState>) {
         let project = self.project.as_ref().map(|project| project.folder.clone());
         let gallery = &mut self.tree_studio.gallery;
         gallery.scan(project.as_deref());

@@ -1469,12 +1469,26 @@ impl TerrainData {
 
     /// Lays what was on `old`'s ground onto this landscape, keeping this
     /// one's heights: its painted materials (with `paint`), holes, painted
-    /// grass, mowing and painted plants and trees (which stand on whatever
-    /// ground is under them). `old` is resampled first if its samples
+    /// grass, mowing, grass and rule-placed plants taken away by hand, and
+    /// painted plants and trees (which stand on whatever ground is under
+    /// them). `old` is resampled first if its samples
     /// differ. The painted water isn't taken: it filled the old ground's
     /// hollows. For a new landscape that keeps what was put on the old one
     /// (the Generate tool's Keep).
     pub fn take_surface_from(&mut self, old: &TerrainData, paint: bool) {
+        // The rules' spots taken by hand stay empty on the new ground too,
+        // where its samples are (they're kept in samples).
+        let scale_x = (self.size_x - 1) as f32 / (old.size_x - 1).max(1) as f32;
+        let scale_z = (self.size_z - 1) as f32 / (old.size_z - 1).max(1) as f32;
+        let removed = old
+            .removed
+            .iter()
+            .map(|spot| RemovedPlant {
+                source: spot.source.clone(),
+                x: spot.x * scale_x,
+                z: spot.z * scale_z,
+            })
+            .collect();
         let resampled;
         let old = if old.size() == self.size() {
             old
@@ -1493,7 +1507,10 @@ impl TerrainData {
         self.load_holes(old.holes.clone());
         self.load_grass(old.grass.clone());
         self.load_mown(old.mown.clone());
+        // Grass taken away by hand stays away.
+        self.load_thinned(old.thinned.clone());
         self.foliage.clone_from(&old.foliage);
+        self.load_removed_plants(removed);
         let all = self.bounds();
         self.touch(all, false, true);
     }
@@ -1739,6 +1756,32 @@ fn lerp(a: f32, b: f32, t: f32) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Generate's Keep (2026-12-29): grass and rule-placed plants taken
+    /// away by hand stay away on the new landscape, at its own samples.
+    #[test]
+    fn a_new_landscape_keeps_what_was_taken_away_by_hand() {
+        let mut old = TerrainData::flat(9, 9, 0.2).unwrap();
+        let all = old.bounds();
+        old.thinned_mut_in(all)[4 * 9 + 4] = 255;
+        old.load_removed_plants(vec![RemovedPlant {
+            source: FoliageSource::Prop(FoliageProp::Rock),
+            x: 4.0,
+            z: 2.0,
+        }]);
+        let mut new = TerrainData::flat(9, 9, 0.6).unwrap();
+        new.take_surface_from(&old, true);
+        assert_eq!(new.thinned_at(4, 4), 1.0);
+        assert_eq!(new.removed_plants(), old.removed_plants());
+        // More samples: the spot moves with them.
+        let mut bigger = TerrainData::flat(17, 17, 0.6).unwrap();
+        bigger.take_surface_from(&old, true);
+        assert_eq!(bigger.thinned_at(8, 8), 1.0);
+        assert_eq!(
+            (bigger.removed_plants()[0].x, bigger.removed_plants()[0].z),
+            (8.0, 4.0)
+        );
+    }
 
     #[test]
     fn sizes_outside_the_limits_are_refused() {
