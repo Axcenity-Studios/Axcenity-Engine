@@ -1,101 +1,145 @@
 {
   "de": {
+    "Click beside a road to add a stop. Press Esc or Done adding stops to finish.": "Klicke neben eine Straße, um eine Haltestelle hinzuzufügen. Esc oder „Haltestellen fertig“ beendet es.",
+    "Click the track to add a station. Press Esc or Done adding to finish.": "Klicke aufs Gleis, um eine Station hinzuzufügen. Esc oder „Fertig“ beendet es.",
     "Done adding stops": "Haltestellen fertig",
     "Done drawing the road": "Straße fertig",
     "Done drawing the track": "Gleis fertig",
     "Double-click or Enter ends the track too; Esc keeps what's laid.": "Doppelklick oder Enter beendet das Gleis auch; Esc behält, was schon liegt.",
     "Stop adding: what you clicked stays. Esc does the same.": "Hinzufügen beenden: Was du geklickt hast, bleibt. Esc macht dasselbe.",
+    "This station": "Diese Station",
     "Waiting for the problem in the Transit panel to be fixed.": "Wartet, bis das Problem im Nahverkehr-Panel behoben ist.",
-    "When they're all there, press Done adding in the bar at the bottom of the Scene View, or Esc.": "Wenn alle da sind, drücke „Fertig“ in der Leiste unten in der Szenenansicht oder Esc."
+    "When they're all there, press Done adding in the bar at the bottom of the Scene View, or Esc.": "Wenn alle da sind, drücke „Fertig“ in der Leiste unten in der Szenenansicht oder Esc.",
+    "{name} is stop {number}: click further along for the next one.": "{name} ist Halt {number}: Klicke weiter entlang für den nächsten."
   },
   "es": {
+    "Click beside a road to add a stop. Press Esc or Done adding stops to finish.": "Haz clic junto a una calle para añadir una parada. Pulsa Esc o Paradas terminadas para acabar.",
+    "Click the track to add a station. Press Esc or Done adding to finish.": "Haz clic en la vía para añadir una estación. Pulsa Esc o Terminar para acabar.",
     "Done adding stops": "Paradas terminadas",
     "Done drawing the road": "Calle terminada",
     "Done drawing the track": "Vía terminada",
     "Double-click or Enter ends the track too; Esc keeps what's laid.": "Doble clic o Intro también terminan la vía; Esc conserva lo ya colocado.",
     "Stop adding: what you clicked stays. Esc does the same.": "Dejar de añadir: lo que pulsaste se queda. Esc hace lo mismo.",
+    "This station": "Esta estación",
     "Waiting for the problem in the Transit panel to be fixed.": "Esperando a que se corrija el problema en el panel de Transporte.",
-    "When they're all there, press Done adding in the bar at the bottom of the Scene View, or Esc.": "Cuando estén todas, pulsa Terminar en la barra de abajo de la Vista de escena, o Esc."
+    "When they're all there, press Done adding in the bar at the bottom of the Scene View, or Esc.": "Cuando estén todas, pulsa Terminar en la barra de abajo de la Vista de escena, o Esc.",
+    "{name} is stop {number}: click further along for the next one.": "{name} es la parada {number}: haz clic más adelante para la siguiente."
   },
   "fr": {
+    "Click beside a road to add a stop. Press Esc or Done adding stops to finish.": "Cliquez près d'une route pour ajouter un arrêt. Échap ou Arrêts terminés pour finir.",
+    "Click the track to add a station. Press Esc or Done adding to finish.": "Cliquez sur la voie pour ajouter une gare. Échap ou Terminer pour finir.",
     "Done adding stops": "Arrêts terminés",
     "Done drawing the road": "Route terminée",
     "Done drawing the track": "Voie terminée",
     "Double-click or Enter ends the track too; Esc keeps what's laid.": "Un double-clic ou Entrée termine aussi la voie ; Échap garde ce qui est posé.",
     "Stop adding: what you clicked stays. Esc does the same.": "Arrêter d'ajouter : ce que vous avez cliqué reste. Échap fait de même.",
+    "This station": "Cette gare",
     "Waiting for the problem in the Transit panel to be fixed.": "En attente de la correction du problème dans le panneau Transports.",
-    "When they're all there, press Done adding in the bar at the bottom of the Scene View, or Esc.": "Quand elles y sont toutes, appuyez sur Terminer dans la barre en bas de la vue de scène, ou sur Échap."
+    "When they're all there, press Done adding in the bar at the bottom of the Scene View, or Esc.": "Quand elles y sont toutes, appuyez sur Terminer dans la barre en bas de la vue de scène, ou sur Échap.",
+    "{name} is stop {number}: click further along for the next one.": "{name} est l'arrêt {number} : cliquez plus loin pour le suivant."
   },
   "it": {
+    "Click beside a road to add a stop. Press Esc or Done adding stops to finish.": "Clicca accanto a una strada per aggiungere una fermata. Premi Esc o Fermate finite per finire.",
+    "Click the track to add a station. Press Esc or Done adding to finish.": "Clicca sul binario per aggiungere una stazione. Premi Esc o Fatto per finire.",
     "Done adding stops": "Fermate finite",
     "Done drawing the road": "Strada finita",
     "Done drawing the track": "Binario finito",
     "Double-click or Enter ends the track too; Esc keeps what's laid.": "Anche un doppio clic o Invio terminano il binario; Esc tiene ciò che è posato.",
     "Stop adding: what you clicked stays. Esc does the same.": "Smetti di aggiungere: ciò che hai cliccato resta. Esc fa lo stesso.",
+    "This station": "Questa stazione",
     "Waiting for the problem in the Transit panel to be fixed.": "In attesa che il problema nel pannello Trasporti sia risolto.",
-    "When they're all there, press Done adding in the bar at the bottom of the Scene View, or Esc.": "Quando ci sono tutte, premi Fatto nella barra in fondo alla Vista scena, oppure Esc."
+    "When they're all there, press Done adding in the bar at the bottom of the Scene View, or Esc.": "Quando ci sono tutte, premi Fatto nella barra in fondo alla Vista scena, oppure Esc.",
+    "{name} is stop {number}: click further along for the next one.": "{name} è la fermata {number}: clicca più avanti per la prossima."
   },
   "ja": {
+    "Click beside a road to add a stop. Press Esc or Done adding stops to finish.": "道路の横をクリックして停留所を追加します。Esc か「停留所を完了」で終わります。",
+    "Click the track to add a station. Press Esc or Done adding to finish.": "線路をクリックして駅を追加します。Esc か「追加を終了」で終わります。",
     "Done adding stops": "停留所を完了",
     "Done drawing the road": "道路を完了",
     "Done drawing the track": "線路を完了",
     "Double-click or Enter ends the track too; Esc keeps what's laid.": "ダブルクリックや Enter でも線路を終えます。Esc は敷いた分を残します。",
     "Stop adding: what you clicked stays. Esc does the same.": "追加をやめます。クリックしたものは残ります。Esc でも同じです。",
+    "This station": "この駅",
     "Waiting for the problem in the Transit panel to be fixed.": "交通パネルの問題が直るのを待っています。",
-    "When they're all there, press Done adding in the bar at the bottom of the Scene View, or Esc.": "すべて置いたら、シーンビュー下部のバーの「追加を終了」か Esc を押します。"
+    "When they're all there, press Done adding in the bar at the bottom of the Scene View, or Esc.": "すべて置いたら、シーンビュー下部のバーの「追加を終了」か Esc を押します。",
+    "{name} is stop {number}: click further along for the next one.": "{name} は停車駅 {number} です。次の駅は先の方をクリックします。"
   },
   "ko": {
+    "Click beside a road to add a stop. Press Esc or Done adding stops to finish.": "도로 옆을 클릭해 정류장을 추가합니다. Esc나 정류장 완료를 누르면 끝납니다.",
+    "Click the track to add a station. Press Esc or Done adding to finish.": "선로를 클릭해 역을 추가합니다. Esc나 추가 완료를 누르면 끝납니다.",
     "Done adding stops": "정류장 완료",
     "Done drawing the road": "도로 완료",
     "Done drawing the track": "선로 완료",
     "Double-click or Enter ends the track too; Esc keeps what's laid.": "더블클릭이나 Enter로도 선로를 끝냅니다. Esc는 깔린 것을 그대로 둡니다.",
     "Stop adding: what you clicked stays. Esc does the same.": "추가를 멈춥니다. 클릭한 것은 남습니다. Esc도 같습니다.",
+    "This station": "이 역",
     "Waiting for the problem in the Transit panel to be fixed.": "교통 패널의 문제가 해결되기를 기다리는 중입니다.",
-    "When they're all there, press Done adding in the bar at the bottom of the Scene View, or Esc.": "모두 추가했으면 씬 뷰 아래 바에서 추가 완료를 누르거나 Esc를 누르세요."
+    "When they're all there, press Done adding in the bar at the bottom of the Scene View, or Esc.": "모두 추가했으면 씬 뷰 아래 바에서 추가 완료를 누르거나 Esc를 누르세요.",
+    "{name} is stop {number}: click further along for the next one.": "{name}은(는) {number}번 정류장입니다. 다음 정류장은 더 앞쪽을 클릭하세요."
   },
   "pl": {
+    "Click beside a road to add a stop. Press Esc or Done adding stops to finish.": "Kliknij obok drogi, aby dodać przystanek. Esc lub Przystanki gotowe kończy.",
+    "Click the track to add a station. Press Esc or Done adding to finish.": "Kliknij tor, aby dodać stację. Esc lub Gotowe kończy.",
     "Done adding stops": "Przystanki gotowe",
     "Done drawing the road": "Droga gotowa",
     "Done drawing the track": "Tor gotowy",
     "Double-click or Enter ends the track too; Esc keeps what's laid.": "Dwuklik lub Enter też kończą tor; Esc zostawia to, co ułożone.",
     "Stop adding: what you clicked stays. Esc does the same.": "Zakończ dodawanie: to, co kliknięto, zostaje. Esc działa tak samo.",
+    "This station": "Ta stacja",
     "Waiting for the problem in the Transit panel to be fixed.": "Czeka na naprawienie problemu w panelu Transport.",
-    "When they're all there, press Done adding in the bar at the bottom of the Scene View, or Esc.": "Gdy wszystkie są na miejscu, naciśnij Gotowe na pasku u dołu widoku sceny albo Esc."
+    "When they're all there, press Done adding in the bar at the bottom of the Scene View, or Esc.": "Gdy wszystkie są na miejscu, naciśnij Gotowe na pasku u dołu widoku sceny albo Esc.",
+    "{name} is stop {number}: click further along for the next one.": "{name} to przystanek {number}: kliknij dalej, aby dodać następny."
   },
   "pt-BR": {
+    "Click beside a road to add a stop. Press Esc or Done adding stops to finish.": "Clique ao lado de uma rua para adicionar uma parada. Pressione Esc ou Paradas concluídas para terminar.",
+    "Click the track to add a station. Press Esc or Done adding to finish.": "Clique no trilho para adicionar uma estação. Pressione Esc ou Concluir para terminar.",
     "Done adding stops": "Paradas concluídas",
     "Done drawing the road": "Rua concluída",
     "Done drawing the track": "Trilho concluído",
     "Double-click or Enter ends the track too; Esc keeps what's laid.": "Clique duplo ou Enter também terminam o trilho; Esc mantém o que já foi colocado.",
     "Stop adding: what you clicked stays. Esc does the same.": "Parar de adicionar: o que você clicou fica. Esc faz o mesmo.",
+    "This station": "Esta estação",
     "Waiting for the problem in the Transit panel to be fixed.": "Aguardando o problema no painel Transporte ser corrigido.",
-    "When they're all there, press Done adding in the bar at the bottom of the Scene View, or Esc.": "Quando todas estiverem lá, pressione Concluir na barra embaixo da Visão de cena, ou Esc."
+    "When they're all there, press Done adding in the bar at the bottom of the Scene View, or Esc.": "Quando todas estiverem lá, pressione Concluir na barra embaixo da Visão de cena, ou Esc.",
+    "{name} is stop {number}: click further along for the next one.": "{name} é a parada {number}: clique mais adiante para a próxima."
   },
   "ru": {
+    "Click beside a road to add a stop. Press Esc or Done adding stops to finish.": "Щёлкните рядом с дорогой, чтобы добавить остановку. Esc или «Остановки готовы» — закончить.",
+    "Click the track to add a station. Press Esc or Done adding to finish.": "Щёлкните по пути, чтобы добавить станцию. Esc или «Готово» — закончить.",
     "Done adding stops": "Остановки готовы",
     "Done drawing the road": "Дорога готова",
     "Done drawing the track": "Путь готов",
     "Double-click or Enter ends the track too; Esc keeps what's laid.": "Двойной щелчок или Enter тоже заканчивают путь; Esc оставляет уложенное.",
     "Stop adding: what you clicked stays. Esc does the same.": "Закончить добавление: то, что вы щёлкнули, остаётся. Esc делает то же.",
+    "This station": "Эта станция",
     "Waiting for the problem in the Transit panel to be fixed.": "Ждёт, пока проблема на панели «Транспорт» будет исправлена.",
-    "When they're all there, press Done adding in the bar at the bottom of the Scene View, or Esc.": "Когда все на месте, нажмите «Готово» на панели внизу окна сцены или Esc."
+    "When they're all there, press Done adding in the bar at the bottom of the Scene View, or Esc.": "Когда все на месте, нажмите «Готово» на панели внизу окна сцены или Esc.",
+    "{name} is stop {number}: click further along for the next one.": "{name} — остановка {number}: щёлкните дальше для следующей."
   },
   "tr": {
+    "Click beside a road to add a stop. Press Esc or Done adding stops to finish.": "Durak eklemek için yolun yanına tıkla. Bitirmek için Esc'ye ya da Duraklar bitti'ye bas.",
+    "Click the track to add a station. Press Esc or Done adding to finish.": "İstasyon eklemek için raya tıkla. Bitirmek için Esc'ye ya da Eklemeyi bitir'e bas.",
     "Done adding stops": "Duraklar bitti",
     "Done drawing the road": "Yol bitti",
     "Done drawing the track": "Ray bitti",
     "Double-click or Enter ends the track too; Esc keeps what's laid.": "Çift tıklama veya Enter da rayı bitirir; Esc döşeneni bırakır.",
     "Stop adding: what you clicked stays. Esc does the same.": "Eklemeyi bitir: tıkladıkların kalır. Esc de aynısını yapar.",
+    "This station": "Bu istasyon",
     "Waiting for the problem in the Transit panel to be fixed.": "Ulaşım panelindeki sorunun düzeltilmesi bekleniyor.",
-    "When they're all there, press Done adding in the bar at the bottom of the Scene View, or Esc.": "Hepsi yerleşince Sahne Görünümü'nün altındaki çubukta Eklemeyi bitir'e ya da Esc'ye bas."
+    "When they're all there, press Done adding in the bar at the bottom of the Scene View, or Esc.": "Hepsi yerleşince Sahne Görünümü'nün altındaki çubukta Eklemeyi bitir'e ya da Esc'ye bas.",
+    "{name} is stop {number}: click further along for the next one.": "{name} {number}. durak: sonraki için daha ileriye tıkla."
   },
   "zh-Hans": {
+    "Click beside a road to add a stop. Press Esc or Done adding stops to finish.": "点击道路旁边添加站点。按 Esc 或“完成添加站点”结束。",
+    "Click the track to add a station. Press Esc or Done adding to finish.": "点击轨道添加车站。按 Esc 或“完成添加”结束。",
     "Done adding stops": "完成添加站点",
     "Done drawing the road": "完成道路",
     "Done drawing the track": "完成轨道",
     "Double-click or Enter ends the track too; Esc keeps what's laid.": "双击或按 Enter 也会结束轨道；Esc 保留已铺设的部分。",
     "Stop adding: what you clicked stays. Esc does the same.": "停止添加：点过的会保留。Esc 也一样。",
+    "This station": "此车站",
     "Waiting for the problem in the Transit panel to be fixed.": "正在等待交通面板中的问题被修复。",
-    "When they're all there, press Done adding in the bar at the bottom of the Scene View, or Esc.": "全部添加后，按场景视图底部栏中的“完成添加”，或按 Esc。"
+    "When they're all there, press Done adding in the bar at the bottom of the Scene View, or Esc.": "全部添加后，按场景视图底部栏中的“完成添加”，或按 Esc。",
+    "{name} is stop {number}: click further along for the next one.": "{name} 是第 {number} 站：在更远处点击添加下一站。"
   }
 }
