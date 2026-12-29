@@ -165,7 +165,9 @@ BARKS = [
     # normal strength: the scans' normals are shallow for bark seen close)
     ("Bark001", "bark_oak", (92, 86, 78), (0.72, 0.95), 0.75, 2.2),
     ("Bark014", "bark_pine", (96, 70, 54), (0.7, 0.95), 0.9, 2.0),
-    ("Bark013", "bark_birch", (182, 178, 168), (0.55, 0.85), 0.25, 1.6),
+    # (the birch near white, as in soft light: grey, it read as wood
+    # grain beside the reference, 2026-12-29)
+    ("Bark013", "bark_birch", (208, 205, 196), (0.55, 0.85), 0.2, 1.6),
     ("Bark016", "bark_mossy", (78, 80, 58), (0.75, 0.98), 0.85, 2.0),
     ("Bark003", "bark_smooth", (120, 112, 98), (0.6, 0.85), 0.6, 1.0),
 ]
@@ -217,6 +219,18 @@ def birch_marks(color, normal, ao):
         for _ in range(9):
             blot(cx + rng.normal(0, rx * 0.5), cy + rng.normal(0, ry * 0.5),
                  rx * rng.uniform(0.25, 0.6), ry * rng.uniform(0.3, 0.8), rng.uniform(0.85, 1.0), 0.8)
+    # Where twigs were shed: black diamonds and eyes, wider than tall,
+    # their points round the trunk (2026-12-29 review).
+    for _ in range(5):
+        cx, cy = rng.uniform(0, w), rng.uniform(0, h)
+        rx, ry = rng.uniform(90, 170), rng.uniform(35, 70)
+        dx = (xx - cx + w / 2) % w - w / 2
+        dy = (yy - cy + h / 2) % h - h / 2
+        d = np.abs(dx) / rx + (dy / ry) ** 2
+        rim = np.clip((1 - d) * 6, 0, 1)
+        # (an eye: a paler middle inside its dark rim)
+        eye = np.clip((0.35 - d) * 6, 0, 1) * rng.uniform(0.0, 0.5)
+        dark = np.maximum(dark, rim - eye)
     dark = blur(dark, 2)
     # Near black, a little warm: sRGB about 40, 36, 32.
     ink = srgb8((40, 36, 32))
