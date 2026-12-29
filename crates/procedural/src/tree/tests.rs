@@ -2138,8 +2138,10 @@ fn a_clumps_stems_come_up_across_a_ring() {
             .map(|p| Vec3::new(p.x - foot.x, 0.0, p.z - foot.z).length())
             .collect()
     };
-    let recipe = TreeRecipe::preset(Preset::Bush);
-    assert!(recipe.growth.clump > 0.0);
+    let mut recipe = TreeRecipe::preset(Preset::Bush);
+    recipe.growth.clump = 0.3;
+    recipe.growth.stems = 24;
+    recipe.growth.fan = 0.35;
     let ring = recipe.growth.clump * recipe.growth.crown_width * recipe.trunk.length;
     let clump = feet(&recipe);
     assert!(clump.len() >= 12, "{} stems", clump.len());

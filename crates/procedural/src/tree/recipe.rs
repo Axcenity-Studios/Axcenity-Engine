@@ -1634,7 +1634,9 @@ impl TreeRecipe {
             Preset::Maple => TreeRecipe {
                 trunk: Trunk {
                     length: 22.0,
-                    radius: 0.7,
+                    // Slim, and bare a little higher, so the crown stands on
+                    // a trunk rather than a pedestal (2026-12-29 review).
+                    radius: 0.55,
                     tip_radius: 0.2,
                     lean: 3.0,
                     wobble: 0.5,
@@ -1695,8 +1697,8 @@ impl TreeRecipe {
                     crossed: 0.35,
                     // Air between its leaf masses, as an open-grown maple
                     // has (2026-12-28 review, beside a photo).
-                    pockets: 0.4,
-                    pocket_size: 4.0,
+                    pockets: 0.35,
+                    pocket_size: 2.5,
                     color: sunlit([0.16, 0.24, 0.07]),
                     translucency: SUNLIT_TRANSLUCENCY,
                     ..LeafLook::named("Maple (any color)").leaves()
@@ -1705,16 +1707,17 @@ impl TreeRecipe {
                 // limbs over about a metre, one or two carrying on as
                 // leaders, climbing steeply into a crown a little taller
                 // than wide with a rounded top, broken into a few
-                // overlapping leaf masses with sky between (2026-12-28
-                // reviews).
+                // overlapping leaf masses with a few small gaps of sky
+                // between (2026-12-28 and 29 reviews; one big window read
+                // as bare limbs).
                 growth: Growth {
-                    crown_base: 0.22,
+                    crown_base: 0.3,
                     crown_width: 0.37,
                     widest: 0.45,
                     fullness: 1.6,
                     lobes: 0.9,
                     lobe_size: 0.3,
-                    gaps: 0.6,
+                    gaps: 0.4,
                     variety: 0.6,
                     leader: 0.35,
                     up: 0.5,
@@ -2155,63 +2158,66 @@ impl TreeRecipe {
                     ..BarkLook::named("Rough (oak)").bark()
                 },
                 leaves: Leaves {
-                    clusters: 3.5,
-                    per_cluster: 5,
+                    clusters: 3.2,
+                    per_cluster: 8,
                     size: 0.2,
                     size_jitter: 0.25,
-                    spread: 35.0,
+                    spread: 60.0,
                     droop: 0.08,
                     fold: 0.04,
                     twig_start: 0.1,
                     limb_start: 0.35,
                     face_out: 0.6,
-                    // Full inside, low down too: seen at eye height, its
-                    // lower half showed sky between the stems (2026-12-28).
-                    shade_thinning: 0.3,
-                    pockets: 0.3,
+                    shade_thinning: 0.7,
+                    pockets: 0.45,
                     pocket_size: 0.8,
-                    color: sunlit([0.25, 0.32, 0.14]),
-                    translucency: SUNLIT_TRANSLUCENCY,
+                    color: [0.25, 0.32, 0.14],
                     ..LeafLook::named("Small (any color)").leaves()
                 },
-                // Its farther copies keep more leaves and finer shoots: from
-                // 10 m it is its second copy, which was hollow inside.
                 mesh: MeshDetail {
                     lods: MeshDetail::default()
                         .lods
                         .into_iter()
-                        .zip([(0.22, 0.005), (0.16, 0.008), (0.1, 0.012)])
+                        .zip([(0.26, 0.008), (0.15, 0.013), (0.09, 0.02)])
+                        // (its stems are thin: the farther copies keep
+                        // them, finer than a tree's limbs)
                         .map(|(lod, (leaves, min_radius))| LodDetail {
                             leaves,
                             min_radius,
                             ..lod
                         })
                         .collect(),
-                    ..shrub_mesh()
+                    segment_length: 0.4,
+                    min_radius: 0.006,
+                    triangles: 40_000,
+                    ..MeshDetail::default()
                 },
-                // A field bush (Paul's sheet): two dozen stems coming up a
-                // hand's width apart across a clump a fifth of its width,
-                // widest low down and leafy nearly to the ground, long
-                // straight shoots of mixed heights with their leaves along
-                // them breaking an open top, not a dome (2026-12-28
-                // reviews; fewer leaves a cluster, held closer to the shoot).
                 growth: Growth {
-                    clump: 0.3,
-                    stems: 24,
-                    fan: 0.2,
-                    crown_base: 0.08,
-                    crown_width: 0.52,
-                    widest: 0.5,
-                    lobes: 1.0,
-                    lobe_size: 0.12,
-                    gaps: 0.6,
-                    variety: 1.6,
-                    fullness: 1.2,
-                    straightness: 0.9,
-                    twig_length: 0.4,
-                    leafy_below: 4.0,
-                    prune: 0.2,
-                    ..shrub_growth()
+                    method: GrowthMethod::Grown,
+                    crown_base: 0.15,
+                    crown_width: 0.6,
+                    widest: 0.55,
+                    fullness: 1.6,
+                    lobes: 0.6,
+                    gaps: 0.4,
+                    buds: 2600,
+                    leader: 0.0,
+                    up: 1.0,
+                    straightness: 0.5,
+                    twigs: 4.0,
+                    twig_length: 0.5,
+                    twig_droop: 0.0,
+                    reach: 0.2,
+                    kill: 0.075,
+                    step: 0.035,
+                    lobe_size: 0.36,
+                    crooked: 0.5,
+                    // Many thin stems fanning out from the ground.
+                    stems: 12,
+                    fan: 0.5,
+                    sprouting: 4,
+                    leafy_below: 2.2,
+                    ..Growth::default()
                 },
                 ..base
             },
@@ -2843,6 +2849,7 @@ fn old_bush(preset: Preset) -> TreeRecipe {
     let leaves = &mut recipe.leaves;
     (leaves.shade_thinning, leaves.pockets) = (0.7, 0.45);
     (leaves.clusters, leaves.per_cluster, leaves.spread) = (3.2, 8, 60.0);
+    (leaves.size, leaves.twig_start, leaves.limb_start) = (0.2, 0.1, 0.35);
     (leaves.color, leaves.translucency) = ([0.25, 0.32, 0.14], 0.45);
     recipe
 }
