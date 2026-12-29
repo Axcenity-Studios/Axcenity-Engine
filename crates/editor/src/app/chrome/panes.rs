@@ -225,14 +225,14 @@ impl EditorApp {
         properties::offer_material_files(ui.ctx(), material_files);
         let edit = properties::show(ui, world, &self.assets, selected, !editing, &kept, |ui| {
             if nothing {
-                picked = properties::nothing_selected(ui, &place, &recent);
+                // The scene's quick settings on top: the time of day and the
+                // sun (Day and Night), the weather, then the looks; the
+                // services and what was selected lately folded below.
+                let shown = crate::climate_inspector::shown_for_scene(world);
+                climate_action = crate::climate_inspector::show(ui, world, shown, editing)
+                    .filter(|_| editing)
+                    .map(|action| (shown.climate, action));
                 if editing {
-                    environment_action = crate::environment_presets::show(
-                        ui,
-                        &mut self.environment_presets,
-                        &preset_names,
-                        project_root.is_some(),
-                    );
                     weather_action = crate::weather_inspector::show(
                         ui,
                         world,
@@ -240,7 +240,14 @@ impl EditorApp {
                         project_root.as_deref(),
                         true,
                     );
+                    environment_action = crate::environment_presets::show(
+                        ui,
+                        &mut self.environment_presets,
+                        &preset_names,
+                        project_root.is_some(),
+                    );
                 }
+                picked = properties::nothing_selected(ui, &place, &recent);
                 return;
             }
             if editing
