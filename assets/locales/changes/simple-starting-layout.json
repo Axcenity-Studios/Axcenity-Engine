@@ -1,0 +1,46 @@
+{
+  "de": {
+    "Hide the Console: script output, errors and commands.": "Konsole ausblenden: Skriptausgaben, Fehler und Befehle.",
+    "Show the Console: script output, errors and commands.": "Konsole anzeigen: Skriptausgaben, Fehler und Befehle."
+  },
+  "es": {
+    "Hide the Console: script output, errors and commands.": "Ocultar la consola: salida de scripts, errores y comandos.",
+    "Show the Console: script output, errors and commands.": "Mostrar la consola: salida de scripts, errores y comandos."
+  },
+  "fr": {
+    "Hide the Console: script output, errors and commands.": "Masquer la console : sorties des scripts, erreurs et commandes.",
+    "Show the Console: script output, errors and commands.": "Afficher la console : sorties des scripts, erreurs et commandes."
+  },
+  "it": {
+    "Hide the Console: script output, errors and commands.": "Nascondi la console: output degli script, errori e comandi.",
+    "Show the Console: script output, errors and commands.": "Mostra la console: output degli script, errori e comandi."
+  },
+  "ja": {
+    "Hide the Console: script output, errors and commands.": "コンソールを隠す: スクリプトの出力、エラー、コマンド。",
+    "Show the Console: script output, errors and commands.": "コンソールを表示: スクリプトの出力、エラー、コマンド。"
+  },
+  "ko": {
+    "Hide the Console: script output, errors and commands.": "콘솔 숨기기: 스크립트 출력, 오류, 명령.",
+    "Show the Console: script output, errors and commands.": "콘솔 표시: 스크립트 출력, 오류, 명령."
+  },
+  "pl": {
+    "Hide the Console: script output, errors and commands.": "Ukryj konsolę: wyniki skryptów, błędy i polecenia.",
+    "Show the Console: script output, errors and commands.": "Pokaż konsolę: wyniki skryptów, błędy i polecenia."
+  },
+  "pt-BR": {
+    "Hide the Console: script output, errors and commands.": "Ocultar o console: saída dos scripts, erros e comandos.",
+    "Show the Console: script output, errors and commands.": "Mostrar o console: saída dos scripts, erros e comandos."
+  },
+  "ru": {
+    "Hide the Console: script output, errors and commands.": "Скрыть консоль: вывод скриптов, ошибки и команды.",
+    "Show the Console: script output, errors and commands.": "Показать консоль: вывод скриптов, ошибки и команды."
+  },
+  "tr": {
+    "Hide the Console: script output, errors and commands.": "Konsolu gizle: betik çıktıları, hatalar ve komutlar.",
+    "Show the Console: script output, errors and commands.": "Konsolu göster: betik çıktıları, hatalar ve komutlar."
+  },
+  "zh-Hans": {
+    "Hide the Console: script output, errors and commands.": "隐藏控制台：脚本输出、错误和命令。",
+    "Show the Console: script output, errors and commands.": "显示控制台：脚本输出、错误和命令。"
+  }
+}
