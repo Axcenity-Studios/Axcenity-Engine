@@ -45,12 +45,46 @@ impl BalconyKind {
     }
 }
 
+/// How a bracketed balcony's brackets are made (`PlanBalconyBrackets`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum BalconyBrackets {
+    /// Welded triangles of square steel tube.
+    #[default]
+    Welded,
+    /// Wrought iron scrolls: a curved brace from the leg's foot out under
+    /// the arm, curled at its tip, and a little volute inside.
+    Scroll,
+}
+
+impl BalconyBrackets {
+    pub const ALL: [BalconyBrackets; 2] = [BalconyBrackets::Welded, BalconyBrackets::Scroll];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            BalconyBrackets::Welded => "Welded",
+            BalconyBrackets::Scroll => "Scroll",
+        }
+    }
+
+    pub(super) fn of(value: Option<&Value>) -> BalconyBrackets {
+        match value {
+            Some(Value::EnumItem(item)) => BalconyBrackets::ALL
+                .into_iter()
+                .find(|kind| kind.name() == item.item)
+                .unwrap_or_default(),
+            _ => BalconyBrackets::default(),
+        }
+    }
+}
+
 /// A balcony on a wall of the plan.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Balcony {
     pub id: InstanceId,
     pub wall: Option<InstanceId>,
     pub kind: BalconyKind,
+    /// A bracketed deck's brackets.
+    pub brackets: BalconyBrackets,
     /// Its middle along its wall.
     pub offset: f32,
     /// Along the wall, and out from its face.
@@ -270,7 +304,13 @@ pub fn balcony_blocks(plan: &Plan, layout: &Layout, balcony: &Balcony) -> Vec<Bl
         }
         BalconyKind::Brackets => {
             deck(&mut out, balcony, (w, depth), floor, &steel, &slab);
-            brackets(&mut out, &placed, (w, depth), floor - BOARD - FRAME, &steel);
+            let top = floor - BOARD - FRAME;
+            match balcony.brackets {
+                BalconyBrackets::Welded => brackets(&mut out, &placed, (w, depth), top, &steel),
+                BalconyBrackets::Scroll => {
+                    scroll_brackets(&mut out, &placed, (w, depth), top, &steel)
+                }
+            }
         }
         BalconyKind::Juliet => {}
     }
@@ -466,6 +506,138 @@ fn brackets(out: &mut Vec<Block>, placed: &Placed, (w, depth): (f32, f32), top: 
             at(PLATE / 2.0 + 0.002, top - drop / 2.0),
             (side, Vec3::Y),
             Vec3::new(STEEL * 2.0, drop + STEEL, PLATE),
+            steel,
+        ));
+    }
+}
+
+/// Cm: a scroll bracket's round bar (25 mm).
+const SCROLL_BAR: f32 = 1.25;
+
+/// A bracketed deck's brackets as wrought iron scrolls: an arm under the
+/// frame out from the wall and a leg down it on a plate, joined by a
+/// scroll from the leg's foot bowing in to run out under the arm, its end
+/// curled up and back into it near the tip, and a little volute off the
+/// leg inside.
+fn scroll_brackets(
+    out: &mut Vec<Block>,
+    placed: &Placed,
+    (w, depth): (f32, f32),
+    top: f32,
+    steel: &Look,
+) {
+    use fixture_shapes::{CM, Face, Piece, tube};
+    use glam::{DQuat, DVec2, DVec3};
+    let count = ((2.0 * w / BRACKETS_APART).ceil() as usize + 1).max(2);
+    let (from, to) = (-w + 0.4, w - 0.4);
+    let arm = f64::from(depth * 0.85);
+    let drop = f64::from((depth * 0.4).clamp(0.7, 1.5));
+    let bar = f64::from(SCROLL_BAR * CM);
+    let face = Face {
+        origin: placed.origin,
+        x: -placed.y.perp(),
+        out: placed.y,
+    };
+    let piece = Piece {
+        face,
+        u: 0.0,
+        y: 0.0,
+    };
+    let local = |p: Vec3| {
+        let q = Vec2::new(p.x, p.z) - face.origin;
+        DVec3::new(
+            f64::from(q.dot(face.x) / CM),
+            f64::from(p.y / CM),
+            f64::from(q.dot(face.out) / CM),
+        )
+    };
+    // A curl continuing from `end`, setting off along `heading` and
+    // turning left (anticlockwise, out from the wall and up) or right, its
+    // radius closing from `r` to a quarter of it over `turns`.
+    let curl = |end: DVec2, heading: DVec2, r: f64, turns: f64, left: bool| {
+        let n = if left {
+            heading.perp()
+        } else {
+            -heading.perp()
+        };
+        let centre = end + n * r;
+        let start = (end - centre).to_angle();
+        let sign = if left { 1.0 } else { -1.0 };
+        let steps = (turns * 28.0).ceil() as usize;
+        (1..=steps)
+            .map(|i| {
+                let t = i as f64 / steps as f64;
+                let a = start + sign * t * turns * std::f64::consts::TAU;
+                centre + DVec2::from_angle(a) * r * (1.0 - 0.75 * t)
+            })
+            .collect::<Vec<_>>()
+    };
+    for k in 0..count {
+        let x = from + (to - from) * k as f32 / (count - 1) as f32;
+        // (out from the leg's middle, up from the arm's) to the plan: the
+        // leg against the plate.
+        let at = |p: DVec2| {
+            local(placed.point(
+                Vec2::new(x, PLATE + (bar + p.x) as f32),
+                top - SCROLL_BAR * CM + p.y as f32,
+            ))
+        };
+        let solid = |out: &mut Vec<Block>, points: &[DVec2]| {
+            let path: Vec<DVec3> = points.iter().map(|&p| at(p)).collect();
+            if let Some(body) = tube(SCROLL_BAR, &path, 0.0, false) {
+                out.extend(piece.solid("BalconyBracket", body, DQuat::IDENTITY, steel));
+            }
+        };
+        // The arm under the frame and the leg down the wall.
+        solid(out, &[DVec2::new(0.0, 0.0), DVec2::new(arm, 0.0)]);
+        solid(out, &[DVec2::new(0.0, bar), DVec2::new(0.0, -drop)]);
+        // The scroll: from the leg's foot, rising steeply, it bows in
+        // towards the corner and runs out flat under the arm into a curl
+        // up and back near its tip (the curl's top touching the arm, where
+        // it's welded).
+        let r = (arm.min(drop) * 0.16).max(2.0 * bar);
+        let tip = DVec2::new(arm * 0.92 - r, -2.0 * r);
+        let foot = DVec2::new(bar, -drop);
+        let (along, up) = (tip.x - foot.x, tip.y - foot.y);
+        let bend = [
+            foot,
+            foot + DVec2::new(0.2 * along, 0.65 * up),
+            tip - DVec2::new(0.5 * along, 0.0),
+            tip,
+        ];
+        let mut scroll: Vec<DVec2> = (0..=24)
+            .map(|i| {
+                let t = f64::from(i) / 24.0;
+                let u = 1.0 - t;
+                bend[0] * u * u * u
+                    + bend[1] * 3.0 * u * u * t
+                    + bend[2] * 3.0 * u * t * t
+                    + bend[3] * t * t * t
+            })
+            .collect();
+        scroll.extend(curl(tip, DVec2::X, r, 1.25, true));
+        solid(out, &scroll);
+        // A little volute inside, its outer end on the leg, curling up
+        // and in round a centre out from it (so it never crosses back
+        // through the leg).
+        let v = r * 0.9;
+        let centre = DVec2::new(v + bar, -drop * 0.5);
+        let volute: Vec<DVec2> = (0..=40)
+            .map(|i| {
+                let t = f64::from(i) / 40.0;
+                let a = std::f64::consts::PI - t * 1.5 * std::f64::consts::TAU;
+                centre + DVec2::from_angle(a) * (v + bar) * (1.0 - 0.7 * t)
+            })
+            .collect();
+        solid(out, &volute);
+        // The plate on the wall the leg is bolted through.
+        let s = STEEL / 2.0;
+        let side = Vec3::new(placed.x.x, 0.0, placed.x.y);
+        out.push(bays::oriented(
+            "BalconyBracket",
+            placed.point(Vec2::new(x, PLATE / 2.0 + 0.002), top - drop as f32 / 2.0),
+            (side, Vec3::Y),
+            Vec3::new(STEEL * 2.0, drop as f32 + s, PLATE),
             steel,
         ));
     }
