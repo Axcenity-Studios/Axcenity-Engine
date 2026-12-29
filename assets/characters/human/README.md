@@ -110,6 +110,8 @@ python -I assets/characters/human/relaxed_arms.py     # the walks' arms in and h
 python -I assets/characters/human/relaxed_stand.py    # the Idle stands at ease, after relaxed_arms.py
 python -I assets/characters/human/jog_stop.py         # the stops from a jog, after relaxed_stand.py
 python -I assets/characters/human/hinges.py           # elbows and knees bent on their hinges, last of the take steps
+python -I assets/characters/human/vault.py            # adds the vault at a run, after hinges.py (settles its own take)
+python -I assets/characters/human/land_roll.py        # adds the roll out of a high landing, after hinges.py (settles its own take)
 python -I assets/characters/human/refine.py           # the hands and toes divided finer
 python -I assets/characters/human/refine_covers.py    # after refine.py and after anything that writes cover maps
 python -I assets/characters/human/skin_detail.py      # the skin's normal map (about 90 s)

@@ -59,7 +59,24 @@ fn clickables(ctx: &egui::Context) -> Vec<Clickable> {
                 }
             }
         }
-        out
+        // A click target wholly inside another on the same layer is part of
+        // that one thing (an Explorer row's class tag), so it counts once.
+        let inside = |inner: &Clickable, outer: &Clickable| {
+            let [a, b, c, d] = inner.rect;
+            let [e, f, g, h] = outer.rect;
+            inner.order == outer.order
+                && (c - a) * (d - b) < (g - e) * (h - f)
+                && a >= e - 0.5
+                && b >= f - 0.5
+                && c <= g + 0.5
+                && d <= h + 0.5
+        };
+        let kept: Vec<Clickable> = out
+            .iter()
+            .filter(|one| !out.iter().any(|other| inside(one, other)))
+            .cloned()
+            .collect();
+        kept
     })
 }
 
@@ -102,15 +119,24 @@ fn show_with<'a>(
     move |ui, _| {
         ui.ctx().set_pixels_per_point(1.0);
         app.frame(ui, None);
-        if let Some(menu) = menu {
-            let scene = app
-                .layout
-                .dock
-                .iter_leaves()
-                .find(|(_, leaf)| leaf.tabs.contains(&crate::layout::Pane::Scene))
-                .map(|(_, leaf)| leaf.viewport);
-            if let Some(scene) = scene {
-                let ctx = ui.ctx().clone();
+        // Without a GPU the Scene View draws neither its bar nor its tool
+        // menus: draw them over its place, as it would.
+        let scene = app
+            .layout
+            .dock
+            .iter_leaves()
+            .find(|(_, leaf)| leaf.tabs.contains(&crate::layout::Pane::Scene))
+            .map(|(_, leaf)| leaf.viewport);
+        if let Some(scene) = scene {
+            let ctx = ui.ctx().clone();
+            app.viewport_bar(
+                &ctx,
+                scene,
+                egui::Order::Middle,
+                None,
+                std::time::Duration::ZERO,
+            );
+            if let Some(menu) = menu {
                 menu(app, &ctx, scene);
             }
         }
@@ -167,6 +193,12 @@ fn editor_overview_tabs() {
         "Build",
         "Shape & Models",
         "World",
+        "Transport",
+        "Trains",
+        "Metro",
+        "Buses",
+        "Ferries",
+        "Vehicles",
         "Characters",
         "Interface",
         "Code",

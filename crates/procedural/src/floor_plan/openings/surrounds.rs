@@ -493,7 +493,7 @@ fn crown_tall(from: f32, to: f32, pediment: bool) -> f32 {
 /// Where an opening's head starts: over its frame, or a door's casing.
 fn head_foot(opening: &Opening, hole: &Hole) -> (f32, f32, f32) {
     let past = if opening.kind == OpeningKind::Door {
-        CASING_REACH
+        super::casing_reach(opening)
     } else {
         0.0
     };

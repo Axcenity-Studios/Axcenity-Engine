@@ -166,3 +166,156 @@ fn make_voice_lines_lists_each_announcement_without_one_and_needs_a_voice() {
     assert!(app.transit.voices.problem.is_some());
     let _ = std::fs::remove_dir_all(&parent);
 }
+
+/// A town street along X from `from` to `to` units.
+fn street(app: &mut EditorApp, from: f32, to: f32) {
+    let workspace = app.world.workspace();
+    let spline = app.world.create(ClassName::Spline).unwrap();
+    app.world.set_parent(spline, Some(workspace)).unwrap();
+    for x in [from, to] {
+        let point = app.world.create(ClassName::SplinePoint).unwrap();
+        app.world
+            .set_property(point, "Position", Value::Vector3(Vector3::new(x, 0.0, 0.0)))
+            .unwrap();
+        app.world.set_parent(point, Some(spline)).unwrap();
+    }
+    let path = app.world.create(ClassName::TerrainPath).unwrap();
+    app.world.set_parent(path, Some(spline)).unwrap();
+    for (name, value) in PathPreset::Street.properties() {
+        app.world.set_property(path, name, value).unwrap();
+    }
+}
+
+#[test]
+fn a_new_bus_line_takes_its_stops_from_clicks_beside_a_road_and_draws_its_route() {
+    let mut app = EditorApp::new(None);
+    street(&mut app, 0.0, 1000.0);
+    app.insert_transit_line(Mode::Bus);
+    let line = app.edited_line().expect("the new line is selected");
+    assert!(app.transit.adding, "Add stops is on for a bus line too");
+    let settings = transit::LineSettings::of(&app.world, line).unwrap();
+    assert_eq!(settings.mode, Mode::Bus);
+    app.refresh_transit_view();
+    let view = app.transit.view.clone().unwrap();
+    assert!(view.bus && view.adding);
+    assert_eq!(view.tracks.len(), 1, "the street is where stops can go");
+
+    app.line_tool_action(LineToolAction::AddStop(Vec3::new(150.0, 0.0, 10.0)));
+    app.line_tool_action(LineToolAction::AddStop(Vec3::new(850.0, 0.0, 10.0)));
+    // Each click made a stop on the pavement and its other side across the
+    // street, a little further along, as one undo step each.
+    let stops = transit::stops_of(&app.world, line);
+    assert_eq!(stops.len(), 4);
+    assert_eq!(
+        transit::bus_calls(&app.world, &stops),
+        [vec![0, 1], vec![2, 3]]
+    );
+    let z = |app: &EditorApp, k: usize| match app.world.get(stops[k]).unwrap().property("Position")
+    {
+        Some(Value::Vector3(v)) => v.z,
+        _ => f32::NAN,
+    };
+    assert!(z(&app, 0) > 6.0 && z(&app, 1) < -6.0, "on the pavements");
+    let found = transit::line_route(&app.world, line);
+    assert!(found.problems.is_empty(), "{:?}", found.problems);
+    let view = app.transit.view.clone().expect("the route is drawn");
+    assert_eq!(view.legs.len(), 2, "out and back");
+    assert_eq!(view.stops.len(), 4);
+    let numbers: Vec<&str> = view.stops.iter().map(|s| s.number.as_str()).collect();
+    assert_eq!(
+        numbers,
+        ["1", "1", "2", "2"],
+        "each side has its stop's number"
+    );
+    // Out along +X at the +Z kerb, back at the -Z.
+    let route = found.route.unwrap();
+    let called: Vec<usize> = route.legs[1].stops.iter().map(|s| s.stop).collect();
+    assert_eq!(called, [3, 1]);
+    // A side dragged moves; taken off, buses both ways use the other.
+    app.line_tool_action(LineToolAction::MoveStop(3, Vec3::new(900.0, 0.0, -12.0)));
+    assert_eq!(z(&app, 3), -12.0);
+    app.remove_transit_stops(line, &[stops[3]]);
+    let left = transit::stops_of(&app.world, line);
+    assert_eq!(transit::bus_calls(&app.world, &left), [vec![0, 1], vec![2]]);
+    app.undo();
+    assert_eq!(
+        transit::stops_of(&app.world, line).len(),
+        4,
+        "undone in one step"
+    );
+    // Quarry Road first: both its sides move together.
+    app.move_bus_call(line, 1, -1);
+    let moved = transit::stops_of(&app.world, line);
+    assert_eq!(moved, [stops[2], stops[3], stops[0], stops[1]]);
+    app.undo();
+    assert_eq!(transit::stops_of(&app.world, line), stops);
+    // A stop by no road says so.
+    app.line_tool_action(LineToolAction::AddStop(Vec3::new(500.0, 0.0, 400.0)));
+    let found = transit::line_route(&app.world, line);
+    assert!(
+        found
+            .problems
+            .iter()
+            .any(|p| p.text.contains("isn't by a road")),
+        "{:?}",
+        found.problems
+    );
+}
+
+#[test]
+fn clicks_on_bare_track_make_stations_and_a_click_too_near_one_says_why() {
+    let mut app = EditorApp::new(None);
+    let track = railway(&mut app, 0.0, 3000.0, "");
+    app.world
+        .set_property(
+            track,
+            "Platforms",
+            Value::EnumItem(EnumItem {
+                enum_name: "TerrainPathPlatforms".to_owned(),
+                item: "None".to_owned(),
+            }),
+        )
+        .unwrap();
+    app.insert_transit_line(Mode::Metro);
+    let line = app.edited_line().unwrap();
+    let stations = |app: &EditorApp| {
+        app.world
+            .all_below(app.world.workspace(), |class| class == ClassName::Station)
+    };
+
+    // Each click on the track makes a Station there, the line's next stop.
+    app.line_tool_action(LineToolAction::AddStop(Vec3::new(800.0, 0.0, 0.0)));
+    app.line_tool_action(LineToolAction::AddStop(Vec3::new(2200.0, 0.0, 0.0)));
+    assert_eq!(stations(&app).len(), 2);
+    assert_eq!(stop_names(&app, line), ["Station 1", "Station 2"]);
+    let found = transit::line_route(&app.world, line);
+    assert!(found.problems.is_empty(), "{:?}", found.problems);
+    let out = &found.route.unwrap().legs[0];
+    assert!(out.stops.iter().all(|s| s.left_doors && s.right_doors));
+
+    // A click on a station's platforms calls there; one just past its end
+    // makes nothing, and the ghost says why.
+    app.line_tool_action(LineToolAction::AddStop(Vec3::new(2200.0 + 260.0, 0.0, 0.0)));
+    assert_eq!(stop_names(&app, line).len(), 2);
+    let click = transit::station_click(&app.world, glam_d(2200.0 + 260.0));
+    assert!(
+        matches!(click, Some(transit::StationClick::Blocked { .. })),
+        "{click:?}"
+    );
+    app.line_tool_action(LineToolAction::AddStop(Vec3::new(810.0, 0.0, 0.0)));
+    assert_eq!(
+        stop_names(&app, line),
+        ["Station 1", "Station 2", "Station 1"]
+    );
+    assert_eq!(stations(&app).len(), 2, "no new station on a station");
+
+    // A new station and its stop are one undo step.
+    app.undo();
+    app.undo();
+    assert_eq!(stop_names(&app, line), ["Station 1"]);
+    assert_eq!(stations(&app).len(), 1);
+}
+
+fn glam_d(x: f32) -> axcenity_render::glam::DVec3 {
+    axcenity_render::glam::DVec3::new(f64::from(x), 0.0, 0.0)
+}

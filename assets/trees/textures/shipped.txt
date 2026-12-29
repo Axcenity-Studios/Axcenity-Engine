@@ -50,6 +50,10 @@ leaves_maple_sprays.png 661e7bcc34702af9
 leaves_maple_sprays_normal.jpg 42c57e354fff1f36
 leaves_maple_sprays_orm.jpg 706cc7155e363659
 leaves_maple_sprays_paint.png 30344365d032b07f
+leaves_shrub_shoots.png f4fdb39d2a47a03e
+leaves_shrub_shoots_normal.jpg 91f2d7a75b334ec0
+leaves_shrub_shoots_orm.jpg b074259667dbffed
+leaves_shrub_shoots_paint.png 82eb639287addf23
 leaves_small_sprays.png f43b8c601d593810
 leaves_small_sprays_normal.jpg 75a04309145dfcfe
 leaves_small_sprays_orm.jpg a1031742c9a6637d

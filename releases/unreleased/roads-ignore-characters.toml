@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "terrain"
+title = "Games with roads or painted paths no longer slow to a crawl while you move"
+details = "A road or painted path that follows the ground was rebuilt every frame the player's character moved, because the character counted as a block the road might lie on. A project with a few paths could play at about 2 frames a second, in the player and in the editor's Play. Roads now ignore characters, and only rebuild when a part under or beside them moves."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

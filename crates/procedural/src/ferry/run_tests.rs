@@ -1,0 +1,261 @@
+//! A Ferry with a Destination sails between its two slips on its
+//! timetable, its ramps coming down at each, and what's on its car deck
+//! goes with it.
+
+use axcenity_assets::Assets;
+use axcenity_core::{ClassName, InstanceId, Value, Vector3, World};
+
+use super::*;
+use crate::Generators;
+
+fn set(world: &mut World, id: InstanceId, name: &str, value: Value) {
+    world.set_property(id, name, value).unwrap();
+}
+
+fn vector(world: &World, id: InstanceId, name: &str) -> Vector3 {
+    world
+        .get(id)
+        .unwrap()
+        .property(name)
+        .and_then(Value::as_vector3)
+        .unwrap()
+}
+
+/// Two slips 400 m apart across a sea whose surface is at Y 0, facing
+/// each other (the first on a quay at +Z, its ramp out along -Z, the
+/// other at -Z, its ramp out along +Z), and a ferry put near the first
+/// with the other as its Destination.
+fn crossing() -> (World, Assets, Generators, InstanceId, [InstanceId; 2]) {
+    let mut world = World::new();
+    let assets = Assets::new(std::env::temp_dir());
+    let sea = world.create(ClassName::WaterVolume).unwrap();
+    world.set_parent(sea, Some(world.workspace())).unwrap();
+    set(
+        &mut world,
+        sea,
+        "Position",
+        Value::Vector3(Vector3::new(0.0, -20.0, 0.0)),
+    );
+    set(
+        &mut world,
+        sea,
+        "Size",
+        Value::Vector3(Vector3::new(800.0, 40.0, 2400.0)),
+    );
+    let mut slip = |z: f32, yaw: f32| {
+        let id = world.create(ClassName::FerrySlip).unwrap();
+        world.set_parent(id, Some(world.workspace())).unwrap();
+        set(
+            &mut world,
+            id,
+            "Position",
+            Value::Vector3(Vector3::new(0.0, 4.0, z)),
+        );
+        set(
+            &mut world,
+            id,
+            "Orientation",
+            Value::Vector3(Vector3::new(0.0, yaw, 0.0)),
+        );
+        id
+    };
+    let half = m(200.0) as f32;
+    let slips = [slip(half, 0.0), slip(-half, 180.0)];
+    let ferry = world.create(ClassName::Ferry).unwrap();
+    world.set_parent(ferry, Some(world.workspace())).unwrap();
+    set(
+        &mut world,
+        ferry,
+        "Position",
+        Value::Vector3(Vector3::new(5.0, 0.0, half - 150.0)),
+    );
+    set(
+        &mut world,
+        ferry,
+        "Destination",
+        Value::Instance(Some(slips[1])),
+    );
+    set(&mut world, ferry, "StopTime", Value::Number(40.0));
+    let mut generators = Generators::default();
+    let problems = generators.update(&mut world, &assets);
+    assert!(problems.is_empty(), "{problems:?}");
+    (world, assets, generators, ferry, slips)
+}
+
+fn part(world: &World, ferry: InstanceId, name: &str) -> InstanceId {
+    world.find_first_child(ferry, name).unwrap()
+}
+
+#[test]
+fn a_ferry_sails_to_its_destination_and_back_its_ramps_coming_down_at_each_slip() {
+    let (mut world, _assets, mut generators, ferry, _slips) = crossing();
+    let hull = part(&world, ferry, "Ferry");
+    let ramps = [
+        part(&world, ferry, "FerryRamp1"),
+        part(&world, ferry, "FerryRamp2"),
+    ];
+    let half = m(200.0) as f32;
+    // The berths' middles: 54.6 m out from each slip's hinge.
+    let out = m(22.0 + 2.2 - 0.6 + 31.0) as f32;
+    let (first, other) = (half - out, -half + out);
+    let start = vector(&world, hull, "Position");
+    assert!((start.z - first).abs() < 3.0, "{start:?}");
+    // Its -X end's ramp (the first slip's) is down, the other up: the
+    // first's tip below the deck, the other's above.
+    let deck = |world: &World| {
+        vector(world, hull, "Position").y - vector(world, hull, "Size").y / 2.0
+            + m(FERRY_DEPTH) as f32
+    };
+    let ramp_y = |world: &World, k: usize| vector(world, ramps[k], "Position").y;
+    assert!(ramp_y(&world, 0) < ramp_y(&world, 1));
+
+    let set_off = 10_000.0;
+    let mut at = |world: &mut World, t: f64| {
+        generators.run_ferries(world, set_off + t, true, true);
+        vector(world, hull, "Position")
+    };
+    at(&mut world, 0.0);
+    assert_eq!(
+        world.get(ferry).unwrap().property("Departed"),
+        Some(&Value::Number(set_off))
+    );
+    // Still there, ramp down, until its stop is done (40 s from its ramp
+    // starting down, 8 s before it set off).
+    assert!((at(&mut world, 20.0).z - first).abs() < 3.0);
+    assert!(ramp_y(&world, 0) < deck(&world));
+    // On its way, both ramps up, along the line between the slips.
+    let between = at(&mut world, 70.0);
+    assert!(
+        between.z < first - 50.0 && between.z > other + 50.0,
+        "{between:?}"
+    );
+    assert!(ramp_y(&world, 0) > deck(&world) && ramp_y(&world, 1) > deck(&world));
+    // In at the other, its +X end first, and that ramp down.
+    let mut t = 70.0;
+    let arrived = loop {
+        t += 1.0;
+        let p = at(&mut world, t);
+        if (p.z - other).abs() < 0.5 {
+            break t;
+        }
+        assert!(t < 2000.0, "it never got there: {p:?}");
+    };
+    at(&mut world, arrived + 12.0);
+    assert!(ramp_y(&world, 1) < deck(&world));
+    assert!(ramp_y(&world, 0) > deck(&world));
+    // And back, in at the first again.
+    let mut back = arrived + 12.0;
+    loop {
+        back += 1.0;
+        let p = at(&mut world, back);
+        if (p.z - first).abs() < 0.5 {
+            break;
+        }
+        assert!(back < arrived + 2000.0, "it never came back: {p:?}");
+    }
+    // The trip takes as long each way.
+    let there = arrived - 32.0;
+    let again = back - arrived - 40.0;
+    assert!((there - again).abs() < 3.0, "{there} vs {again}");
+}
+
+#[test]
+fn while_editing_a_ferry_with_a_destination_stands_at_its_first_slip() {
+    let (mut world, _assets, mut generators, ferry, _) = crossing();
+    let hull = part(&world, ferry, "Ferry");
+    let before = vector(&world, hull, "Position");
+    generators.run_ferries(&mut world, 10_000.0, false, false);
+    generators.run_ferries(&mut world, 10_500.0, false, false);
+    assert_eq!(vector(&world, hull, "Position"), before);
+    assert_eq!(
+        world.get(ferry).unwrap().property("Departed"),
+        Some(&Value::Number(0.0))
+    );
+}
+
+#[test]
+fn a_loose_part_on_its_car_deck_goes_with_it() {
+    let (mut world, _assets, mut generators, ferry, _) = crossing();
+    let hull = part(&world, ferry, "Ferry");
+    let deck = vector(&world, hull, "Position");
+    let keel = deck.y - (vector(&world, hull, "Size").y / 2.0);
+    let crate_ = world.create(ClassName::Part).unwrap();
+    world.set_parent(crate_, Some(world.workspace())).unwrap();
+    set(&mut world, crate_, "Anchored", Value::Bool(false));
+    let on = Vector3::new(
+        deck.x + 3.0,
+        keel + m(FERRY_DEPTH) as f32 + 2.0,
+        deck.z - 20.0,
+    );
+    set(&mut world, crate_, "Position", Value::Vector3(on));
+    // And one on the quay, left alone.
+    let ashore = world.create(ClassName::Part).unwrap();
+    world.set_parent(ashore, Some(world.workspace())).unwrap();
+    set(&mut world, ashore, "Anchored", Value::Bool(false));
+    set(
+        &mut world,
+        ashore,
+        "Position",
+        Value::Vector3(Vector3::new(0.0, 6.0, 900.0)),
+    );
+    for t in 0..240 {
+        generators.run_ferries(&mut world, 10_000.0 + f64::from(t), true, true);
+    }
+    let hull_now = vector(&world, hull, "Position");
+    let crate_now = vector(&world, crate_, "Position");
+    assert!(hull_now.z < deck.z - 50.0, "{hull_now:?}");
+    let (was, is) = (
+        Vector3::new(on.x - deck.x, on.y - deck.y, on.z - deck.z),
+        Vector3::new(
+            crate_now.x - hull_now.x,
+            crate_now.y - hull_now.y,
+            crate_now.z - hull_now.z,
+        ),
+    );
+    let gap = ((was.x - is.x).powi(2) + (was.z - is.z).powi(2)).sqrt();
+    // The same place on the deck (it may have turned a little with it).
+    assert!(gap < 2.0, "{was:?} vs {is:?}");
+    assert_eq!(
+        vector(&world, ashore, "Position"),
+        Vector3::new(0.0, 6.0, 900.0)
+    );
+}
+
+#[test]
+fn a_ferry_without_a_destination_is_one_part_as_before() {
+    let (mut world, assets, mut generators, ferry, _) = crossing();
+    set(&mut world, ferry, "Destination", Value::Instance(None));
+    generators.update(&mut world, &assets);
+    assert_eq!(world.get(ferry).unwrap().children().len(), 1);
+    // A ferry whose Destination is the slip it lies at stays put too.
+    let slips = world.all_below(world.workspace(), |c| c == ClassName::FerrySlip);
+    set(
+        &mut world,
+        ferry,
+        "Destination",
+        Value::Instance(Some(slips[0])),
+    );
+    generators.update(&mut world, &assets);
+    assert_eq!(world.get(ferry).unwrap().children().len(), 1);
+}
+
+#[test]
+fn its_speed_rises_and_falls_gently_and_it_covers_the_whole_way() {
+    let timing = Timing::of(60.0, 22.0, 0.0);
+    let length = m(400.0);
+    let total = timing.sail(length);
+    assert!((timing.along(length, total) - length).abs() < 1e-6);
+    assert_eq!(timing.along(length, 0.0), 0.0);
+    let mut last = 0.0;
+    let mut fastest: f64 = 0.0;
+    for k in 1..=200 {
+        let s = timing.along(length, total * f64::from(k) / 200.0);
+        assert!(s >= last - 1e-9);
+        fastest = fastest.max((s - last) / (total / 200.0));
+        last = s;
+    }
+    assert!(fastest <= timing.speed * 1.01, "{fastest} {}", timing.speed);
+    // A short hop never reaches its top speed, and still gets there.
+    let short = m(20.0);
+    assert!((timing.along(short, timing.sail(short)) - short).abs() < 1e-6);
+}

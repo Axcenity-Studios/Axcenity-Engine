@@ -198,6 +198,7 @@
       "Face_Mouth_Trans_Up",
       "Face_Mouth_Trans_In",
       "Face_Mouth_Trans_Out",
+      "Face_Mouth_Lowerlip_Middle_Down",
       "Face_Mouth_Lowerlip_Middle_Up",
       "Face_Mouth_Philtrum_Volume_Decr",
       "Face_Mouth_Philtrum_Volume_Incr",
@@ -389,5 +390,6 @@
     "licence": "CC0-1.0",
     "url": "https://github.com/Axcenity-Studios/Axcenity-Engine"
   },
+  "quality": "draft",
   "thumbnail": "BeardShort.png"
 }

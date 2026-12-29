@@ -116,8 +116,12 @@ MOUSTACHE_DROOP = 0.6
 MOUSTACHE_GAP = 0.0014
 #: Where a beard's own map is seen from (metres): inside the mouth.
 MAP_FROM = np.array([0.0, 1.565, 0.05])
-#: The lips are left bare this far round their outline (metres).
-LIP_MARGIN = 0.0008
+#: The hair thins to nothing between this far off the lips' outline and
+#: this far over it (metres): a soft, even line just over the lip.
+LIP_MARGIN = 0.0003
+LIP_OVER = 0.0005
+#: Over how far from the lips the shell comes down to the skin (metres).
+LIP_LIFT_REACH = 0.005
 
 #: key: label, words, region, how far the shell lies off the skin, how
 #: much of the painting's strands are kept where the region is whole, and
@@ -148,8 +152,9 @@ def neckline(points):
     return np.interp(angle, *FULL_BOTTOM)
 
 
-def off_the_lips(points):
-    """0 on the lips (and in the mouth behind them), 1 a little way off."""
+def off_the_lips(points, reach=None):
+    """0 on the lips (and in the mouth behind them), 1 a little way off
+    (`LIP_MARGIN`, or `reach` metres)."""
     x, y = np.abs(points[:, 0]), points[:, 1]
     top = np.interp(x, LIPS_TOP[:, 0], LIPS_TOP[:, 1])
     bottom = np.interp(x, LIPS_BOTTOM[:, 0], LIPS_BOTTOM[:, 1])
@@ -159,7 +164,7 @@ def off_the_lips(points):
     # Past the corner: off the lips by how far beyond it.
     inside = np.where(x > LIPS_TOP[-1, 0], -(x - LIPS_TOP[-1, 0]) - np.abs(y - LIPS_TOP[-1, 1]), inside)
     near_face = points[:, 2] > 0.10
-    return np.where(near_face, smooth(-LIP_MARGIN - 0.0012, -LIP_MARGIN, -inside), 1.0)
+    return np.where(near_face, smooth(-LIP_OVER, reach or LIP_MARGIN, -inside), 1.0)
 
 
 def regions(name, points):
@@ -245,7 +250,7 @@ def body():
     return parts
 
 
-def painting(points, triangles, uvs, share, way, cover, edge, scale, rng):
+def painting(points, triangles, uvs, share, way, cover, edge, scale, rng, lips=None):
     """The colour map (strands, alpha to the region's edge) and the flow
     the strands run along, at `SIZE`. Over `edge` texels in from the
     region's edge the strands thin out, the kept ones fading too, so it ends
@@ -290,7 +295,14 @@ def painting(points, triangles, uvs, share, way, cover, edge, scale, rng):
     short, long = (round(6 * scale), round(15 * scale))
     strands = np.where(lengths < 0.5, ranked(convolve(noise, flow, short)), ranked(convolve(noise, flow, long)))
     rank = ranked(strands)
-    depth = inward(there > 0.5, edge)
+    # Along the lips the hair runs full to its edge (a soft, even line just
+    # over the lip), so the lips count as inside the region there.
+    inside = there > 0.5
+    if lips is not None:
+        on_lips = np.zeros((SIZE, SIZE))
+        on_lips[ys, xs] = (lips[tri] * bary).sum(axis=1)
+        inside |= blur(on_lips, 2.0 * scale) > 0.05
+    depth = inward(inside, edge)
     # Clumps thin the hair toward the edges only: well inside, they barely do,
     # so the skin shows through near the outline and not in flecks mid-cheek.
     keep = there * cover * ((0.72 + 0.4 * clumps) * (1.0 - depth) + (0.95 + 0.15 * clumps) * depth) * depth
@@ -356,9 +368,11 @@ def make(folder, key, label, words, how, skin, template, colours):
     head = points[:, 1] > 1.45
     tris = skin["triangles"]
     # Every triangle the region touches, so the painting thins out inside
-    # the shell rather than stopping at its triangles' edges.
+    # the shell rather than stopping at its triangles' edges; along the lips,
+    # the triangles reaching onto them too, so the hair ends in the
+    # painting's soft line over the lip rather than in triangles' notches.
     chosen = tris[(share[tris] > 0.02).any(axis=1) & head[tris].all(axis=1)
-                  & (outside_the_mouth(points)[tris] > 0).all(axis=1) & (off_the_lips(points)[tris] > 0).all(axis=1)
+                  & (outside_the_mouth(points)[tris] > 0).all(axis=1) & (off_the_lips(points)[tris] > 0).any(axis=1)
                   & (facing_out(points, normals)[tris] > 0).all(axis=1)]
     # One corner for each place: the skin's map has a seam under the jaw
     # (its corners doubled there), which would leave the shell in two
@@ -372,7 +386,10 @@ def make(folder, key, label, words, how, skin, template, colours):
     renumber[used] = np.arange(len(used))
     triangles = renumber[chosen]
     s = share[used]
-    shell = points[used] + normals[used] * (how["lift"] * (0.35 + 0.65 * s))[:, None]
+    # Lifted less by the lips: lifted along the skin's normals there, the
+    # shell's edge stands off the lips and leaves a rim of bare skin round them.
+    lift = how["lift"] * (0.35 + 0.65 * s) * (0.15 + 0.85 * off_the_lips(points[used], LIP_LIFT_REACH))
+    shell = points[used] + normals[used] * lift[:, None]
     # A map of its own: the shell seen from inside the mouth (`MAP_FROM`),
     # by angle round and up, which unfolds the face, the jaw and the
     # throat without overlapping (the skin's own map has them in pieces
@@ -383,7 +400,8 @@ def make(folder, key, label, words, how, skin, template, colours):
     span = float((high - low).max()) * 1.04
     uv = (uv - low - 0.5 * ((high - low) - span)) / span
     colour, flow, painted = painting(shell, triangles, uv, s, grows(how["region"], points[used], normals[used]),
-                                     how["cover"], how["edge"], how.get("scale", 1.0), rng)
+                                     how["cover"], how["edge"], how.get("scale", 1.0), rng,
+                                     lips=1.0 - off_the_lips(points[used]))
 
     model = Glb(template)
     name = "".join(part.capitalize() for part in key.split("_"))
@@ -458,6 +476,9 @@ def make(folder, key, label, words, how, skin, template, colours):
         "variants": colours,
         "tags": sorted(set(words) | {"facial-hair"}),
         "source": {"author": AUTHOR, "licence": "CC0-1.0", "url": "https://github.com/Axcenity-Studios/Axcenity-Engine"},
+        # Made here, not yet passed in the engine and in review
+        # (docs/development/character-studio/asset-quality.md): a draft, like the hairstyles.
+        "quality": "draft",
     }
     with open(os.path.join(target, name + ".item.json"), "w", encoding="utf-8", newline="\n") as f:
         json.dump(item, f, indent=2)

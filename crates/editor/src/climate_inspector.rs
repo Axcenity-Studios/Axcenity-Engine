@@ -69,6 +69,16 @@ pub fn shown_for(world: &World, selected: Option<InstanceId>) -> Option<Shown> {
     })
 }
 
+/// What the sections show with nothing selected: Lighting's (layout A,
+/// Paul 2026-12-29: an empty Properties shows the scene's time of day,
+/// weather and sun, not a big "Nothing selected").
+pub fn shown_for_scene(world: &World) -> Shown {
+    Shown {
+        climate: find_climate(world),
+        from_lighting: true,
+    }
+}
+
 /// The Climate the selection belongs to: the selected Climate, the
 /// Climate a selected ClimateSeason is in, or Lighting's first.
 pub fn climate_for(world: &World, selected: Option<InstanceId>) -> Option<InstanceId> {
@@ -297,9 +307,7 @@ fn lighting_clock(
 ) -> Option<ClimateInspectorAction> {
     let palette = theme::palette(ui.ctx());
     let mut action = None;
-    let Some(lighting) = world.get(world.lighting()) else {
-        return None;
-    };
+    let lighting = world.get(world.lighting())?;
     let hour = lighting
         .property("ClockTime")
         .and_then(Value::as_number)

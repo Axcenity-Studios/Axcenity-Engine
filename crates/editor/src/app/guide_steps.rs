@@ -21,6 +21,7 @@ use egui::{PointerButton, Rect, pos2};
 
 mod flows;
 mod kept_lines;
+mod line_buses;
 mod line_signs;
 mod lines;
 mod voices;
@@ -450,6 +451,7 @@ fn guide_steps() {
     kept_lines::kept_lines(&flow);
     lines::lines(&flow);
     line_signs::line_signs(&flow);
+    line_buses::line_buses(&flow);
 
     let _ = std::fs::remove_dir_all(
         std::env::temp_dir().join(format!("axcenity-guide-{}", std::process::id())),

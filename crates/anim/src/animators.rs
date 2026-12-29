@@ -941,6 +941,12 @@ impl Animators {
             // garment starts simulating.
             let skin = self.body_skin(world, assets, body);
             let shape = BodyShape::read(world, body);
+            let on = body;
+            let order = world
+                .get(garment)
+                .and_then(|g| g.attribute(crate::garment_layers::WEARING_ORDER))
+                .and_then(Value::as_number)
+                .map(|n| n as f32);
             let body = self.body_capsules(world, assets, body).unwrap_or_default();
             worn.push(Worn {
                 garment,
@@ -952,6 +958,8 @@ impl Animators {
                 skin,
                 tie: crate::garment_cloth::tie_for(distance),
                 shape,
+                on,
+                order,
             });
         }
         self.garments.step(world, worn, dt);
@@ -1677,12 +1685,17 @@ impl Animators {
                                 game_dt,
                             );
                         }
-                        // Hands and feet a slide's take puts in the floor
-                        // go on top of it, before the feet are placed on
-                        // the ground under them.
+                        // Hands and feet a slide's, a landing's or a
+                        // roll's take puts in the floor go on top of it,
+                        // before the feet are placed on the ground under
+                        // them.
                         let sliding = moving.frame.is_some_and(|frame| {
+                            use axcenity_core::locomotion::MoveKind;
                             frame.grounded
-                                && frame.kind == axcenity_core::locomotion::MoveKind::Slide
+                                && matches!(
+                                    frame.kind,
+                                    MoveKind::Slide | MoveKind::Land | MoveKind::Roll
+                                )
                         });
                         if let (Some(_), Some(bones)) = (controller, &running.floor_bones)
                             && (sliding || running.floor.busy())

@@ -737,3 +737,50 @@ fn the_header_search_draws_in_both_themes() {
         assert_eq!(app.palette.docked(), query.is_some(), "{name}");
     }
 }
+
+/// Typed in search, a floor plan tool or Roof opens its step in the pill
+/// with the tool picked, a new plan first when none is edited (layout A,
+/// 2026-12-29: the tools left the ribbon for the pill, so search is the
+/// way in from anywhere).
+#[test]
+fn door_or_roof_in_search_opens_its_floor_plan_step_with_no_plan_yet() {
+    use super::floor_plan_panel::{Step, shown_step};
+    use crate::viewport::floor_plan::PlanTool;
+    for (query, step, tool) in [
+        ("door", Step::Openings, PlanTool::Door),
+        ("roof", Step::Roof, PlanTool::Select),
+    ] {
+        let mut app = EditorApp::new(Some(&example("part")));
+        let ctx = theme::test_context();
+        assert!(app.floor_plan_editing().is_none(), "no plan yet");
+        frame(
+            &mut app,
+            &ctx,
+            vec![key(egui::Key::K, egui::Modifiers::COMMAND)],
+        );
+        frame(&mut app, &ctx, vec![egui::Event::Text(query.into())]);
+        frame(&mut app, &ctx, Vec::new());
+        let (title, _) = best(&app, query);
+        assert!(
+            title.eq_ignore_ascii_case(query),
+            "{query} finds {title} first"
+        );
+        frame(
+            &mut app,
+            &ctx,
+            vec![key(egui::Key::Enter, egui::Modifiers::NONE)],
+        );
+        assert!(
+            app.floor_plan_editing().is_some(),
+            "{query}: a plan to draw on"
+        );
+        assert_eq!(app.viewport.plan.tool, tool, "{query}");
+        // The pill follows: drawn over a view, it shows the step.
+        let view = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1400.0, 800.0));
+        let _ = crate::theme::run(&ctx, egui::RawInput::default(), |ui| {
+            app.floor_plan_panel(ui.ctx(), view);
+        });
+        assert_eq!(shown_step(&ctx), step, "{query}");
+        assert_eq!(app.viewport.plan.tool, tool, "{query}: still picked");
+    }
+}

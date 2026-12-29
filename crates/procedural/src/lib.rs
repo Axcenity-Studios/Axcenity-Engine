@@ -276,8 +276,13 @@ pub struct Generators {
     signals: signals::Signals,
     /// Every Train's cars (`rail::train`).
     trains: rail::train::Trains,
+    ferries: ferry::run::Ferries,
     /// Every transit line's arrival boards (`transit::signs`).
     boards: transit::signs::Boards,
+    /// Every transit line's trains (`transit::service`).
+    services: transit::service::Services,
+    /// Every bus line's buses (`transit::buses`).
+    buses: transit::buses::Buses,
     /// The parts laid as ground that floor plans stand on (`Grade`).
     ground_parts: Option<obstacles::Obstacles>,
     /// Sketches drawn on floor plan items, kept where they are on them.
@@ -303,6 +308,8 @@ impl Generators {
         self.signals.use_assets(assets);
         self.trains.use_assets(assets);
         self.boards.use_assets(assets);
+        self.services.use_assets(assets);
+        self.buses.use_assets(assets);
         self.assets = Some(assets.clone());
         let mut generators: Vec<InstanceId> = world.all_below(world.root(), is_generator);
         // Stable: SplineMeshes and buildings first, each kind in tree order.
@@ -324,7 +331,10 @@ impl Generators {
             self.doors.forget(id);
             self.signals.forget(id);
             self.trains.forget(id);
+            self.ferries.forget(id);
             self.boards.forget(id);
+            self.services.forget(id);
+            self.buses.forget(id);
         }
         // Terrain scatter rules first: what they place is foliage, which
         // scatters don't stand on, so the order only saves a frame.
@@ -339,7 +349,7 @@ impl Generators {
         // poles.
         let mut strung: Option<street_kit::standing::StrungTo> = None;
         // Where the blocks a road may lie on are (`part_tops`).
-        let mut blocks: Option<u64> = None;
+        let mut blocks: Option<part_tops::Tops> = None;
         // Each FloorPlan's inputs and graph, worked out once a call for
         // all the walls, openings and rooms in it.
         let mut plans: HashMap<InstanceId, PlanEntry> = HashMap::new();
@@ -427,13 +437,17 @@ impl Generators {
                     })
                 {
                     terrains.hash(&mut hasher);
-                    blocks
-                        .get_or_insert_with(|| {
-                            let mut blocks = DefaultHasher::new();
-                            part_tops::Tops::of(world).hash_into(&mut blocks);
-                            blocks.finish()
-                        })
-                        .hash(&mut hasher);
+                    // Only the blocks under or beside it: something moving
+                    // elsewhere (a door, a lift) doesn't make it again.
+                    let tops = blocks.get_or_insert_with(|| part_tops::Tops::of(world));
+                    let (min, max) = path_reach(world, id)
+                        .unwrap_or((Vec2::splat(f32::MIN), Vec2::splat(f32::MAX)));
+                    let margin = world
+                        .get(id)
+                        .and_then(paths::PathSettings::of)
+                        .map_or(0.0, |path| path.width / 2.0)
+                        + PATH_BLOCK_REACH;
+                    tops.hash_near(min, max, margin, &mut hasher);
                 }
             }
             let base = hasher.clone();
@@ -523,10 +537,24 @@ impl Generators {
             }
             ClassName::Train => rail::train::make_train(world, assets, id, &mut self.trains),
             ClassName::TransitLine => {
-                transit::signs::make_line_signs(world, assets, id, &mut self.boards)
+                let (mut made, mut models, problem) =
+                    transit::signs::make_line_signs(world, assets, id, &mut self.boards);
+                let now = signal_clock();
+                let services = (&mut self.services, &mut self.trains);
+                made.extend(transit::service::make_line_trains(
+                    world, id, services, now,
+                ));
+                let (buses, signs) =
+                    transit::buses::make_line_buses(world, assets, id, &mut self.buses, now);
+                made.extend(buses);
+                models.extend(signs);
+                let (stops, stop_models, _) = transit::stops::make_bus_stops(world, assets, id);
+                made.extend(stops);
+                models.extend(stop_models);
+                (made, models, problem)
             }
             ClassName::Station => rail::station::make_station(world, assets, id),
-            ClassName::Ferry => ferry::placed::make_ferry(world, assets, id),
+            ClassName::Ferry => ferry::placed::make_ferry(world, assets, id, &mut self.ferries),
             ClassName::FerrySlip => ferry::placed::make_slip(world, assets, id),
             ClassName::Extrude => sketch::make_extrude(world, assets, id),
             ClassName::Sweep => sketch::make_sweep(world, assets, id),
@@ -596,6 +624,15 @@ impl Generators {
         self.trains.run(world, now, playing, leads);
     }
 
+    /// Puts each Ferry with a Destination where it is on its way `now`
+    /// (seconds of the shared clock), as [`Generators::run_trains`] does
+    /// trains, after [`Generators::update`]; loose parts on its car deck
+    /// go with it. While editing (without `playing`) it stands at its
+    /// first slip.
+    pub fn run_ferries(&mut self, world: &mut World, now: f64, playing: bool, leads: bool) {
+        self.ferries.run(world, now, playing, leads);
+    }
+
     /// Shows on each transit line's arrival boards when the next trains
     /// come `now` (seconds of the clock every device shares, as for
     /// [`Generators::run_signals`]), after [`Generators::update`]: with
@@ -603,6 +640,8 @@ impl Generators {
     /// one its trains run by; while editing, how often they come.
     pub fn run_transit(&mut self, world: &mut World, now: f64, playing: bool) {
         self.boards.run(world, now, playing);
+        self.services.run(world, now, playing);
+        self.buses.run(world, now, playing);
     }
 
     /// Seconds from `now` until a TrafficSignal's lamp next changes on its
@@ -709,6 +748,10 @@ fn inputs(world: &World, assets: &Assets, generator: InstanceId, hasher: &mut De
         // Where a road has stood its poles and streetlights is its own
         // note (`road_poles`, `road_lights`).
         if road && (name == "PlacedPoles" || name == "PlacedLights") {
+            continue;
+        }
+        // A ferry sets off without being made again.
+        if instance.class() == ClassName::Ferry && name == "Departed" {
             continue;
         }
         name.hash(hasher);
@@ -1850,4 +1893,29 @@ pub fn orientation_from_rotation(rotation: Quat) -> Vector3 {
     let (y, x, z) = rotation.to_euler(EulerRot::YXZ);
     let tidy = |radians: f32| (radians.to_degrees() * 1000.0).round() / 1000.0 + 0.0;
     Vector3::new(tidy(x), tidy(y), tidy(z))
+}
+
+/// How far beside a road's widest point a block may stand and still count
+/// for it (`part_tops`): its walls, props and kerbs reach a little past its
+/// width.
+const PATH_BLOCK_REACH: f32 = 30.0;
+
+/// The box, seen from above (world X and Z), round the Bezier controls of
+/// the Spline the TerrainPath `id` is in: its curve stays within it.
+fn path_reach(world: &World, id: InstanceId) -> Option<(Vec2, Vec2)> {
+    let spline = world.get(world.get(id)?.parent()?)?;
+    let points: Vec<axcenity_core::spline::ControlPoint> = spline
+        .children()
+        .iter()
+        .filter_map(|&child| axcenity_core::spline::ControlPoint::of(world, child))
+        .collect();
+    let closed = spline.property("Closed") == Some(&Value::Bool(true));
+    let controls = axcenity_core::spline::bezier_controls(&points, closed);
+    let mut corners = points
+        .iter()
+        .map(|point| point.position)
+        .chain(controls.into_iter().flatten())
+        .map(|p| Vec2::new(p.x, p.z));
+    let first = corners.next()?;
+    Some(corners.fold((first, first), |(min, max), p| (min.min(p), max.max(p))))
 }

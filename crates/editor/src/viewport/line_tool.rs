@@ -21,6 +21,9 @@ const GAP_COLOR: Color32 = Color32::from_rgb(235, 70, 60);
 #[derive(Clone, Debug, PartialEq)]
 pub struct StopMark {
     pub at: Vec3,
+    /// What's written on it: its place in the line's order (a bus stop's
+    /// other side has the same).
+    pub number: String,
     pub name: String,
     /// It has a problem (shown red, its words in the Lines panel).
     pub problem: bool,
@@ -46,9 +49,31 @@ pub struct LineView {
     pub gaps: Vec<(Vec3, Vec3)>,
     /// Where stops can go, while Add stops is on.
     pub stations: Vec<StationSpot>,
-    /// Railway lines a stop can stand beside, while Add stops is on.
+    /// Railway lines (or, for a bus line, roads) a stop can stand beside,
+    /// while Add stops is on.
     pub tracks: Vec<Vec<Vec3>>,
     pub adding: bool,
+    /// A bus line: its stops go by roads, not at stations.
+    pub bus: bool,
+    /// Each stop clicked gets its other side across the road too (a bus
+    /// line out and back).
+    pub pairs: bool,
+    /// On a rail line, what a click at the track spot under the pointer
+    /// would do (the app works it out from [`LineToolInput::track_spot`]).
+    pub ghost: Option<StationGhost>,
+}
+
+/// The station a click would make or call at, under the pointer.
+#[derive(Clone, Debug, PartialEq)]
+pub struct StationGhost {
+    /// The track spot it's for.
+    pub spot: Vec3,
+    /// Its platforms' tops, as quads (blue if it fits, else a faint
+    /// orange where it would have gone).
+    pub outline: Vec<[Vec3; 4]>,
+    pub fits: bool,
+    /// What a click does, or why it can't.
+    pub words: String,
 }
 
 /// What the tool did this frame.
@@ -56,6 +81,8 @@ pub struct LineView {
 pub enum LineToolAction {
     /// A stop at this point (a station's middle, or beside a track).
     AddStop(Vec3),
+    /// The stop `stops[k]` dragged to this point.
+    MoveStop(usize, Vec3),
     /// Escape: Add stops off.
     Done,
 }
@@ -66,17 +93,28 @@ pub struct LineToolInput {
     pointer: Option<egui::Pos2>,
     /// The station pointed at, or the spot on a track.
     hover: Option<Hover>,
+    /// A stop being dragged, and where it is now.
+    dragging: Option<(usize, Vec3)>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
 enum Hover {
     Station(usize),
-    Track(Vec3),
+    /// A spot on track `.1` of [`LineView::tracks`].
+    Track(Vec3, usize),
 }
 
 impl LineToolInput {
     pub fn stop(&mut self) {
         *self = Self::default();
+    }
+
+    /// The spot on a track under the pointer, if any.
+    pub fn track_spot(&self) -> Option<Vec3> {
+        match self.hover {
+            Some(Hover::Track(spot, _)) => Some(spot),
+            _ => None,
+        }
     }
 
     pub fn input(
@@ -102,11 +140,29 @@ impl LineToolInput {
             self.hover = None;
             return None;
         }
+        // A stop dragged moves: it's dropped where the mouse lets go.
+        if response.drag_started_by(egui::PointerButton::Primary)
+            && let Some(press) = ui.input(|input| input.pointer.press_origin())
+        {
+            self.dragging = stop_at(screen, view, press).map(|k| (k, view.stops[k].at));
+        }
+        if let Some((k, at)) = &mut self.dragging {
+            let height = view.stops[*k].at.y;
+            if let Some(ground) = self.pointer.and_then(|p| ground_at(screen, p, height)) {
+                *at = ground;
+            }
+            self.hover = None;
+            if response.drag_stopped_by(egui::PointerButton::Primary) || !response.dragged() {
+                let (k, at) = self.dragging.take().expect("dragging");
+                return Some(LineToolAction::MoveStop(k, at));
+            }
+            return None;
+        }
         self.hover = self.pointer.and_then(|p| hover_at(screen, view, p));
         if response.clicked_by(egui::PointerButton::Primary) {
             return match &self.hover {
                 Some(Hover::Station(k)) => Some(LineToolAction::AddStop(view.stations[*k].at)),
-                Some(Hover::Track(at)) => Some(LineToolAction::AddStop(*at)),
+                Some(Hover::Track(at, _)) => Some(LineToolAction::AddStop(*at)),
                 None => None,
             };
         }
@@ -114,8 +170,32 @@ impl LineToolInput {
     }
 }
 
+/// Where the mouse at `at` meets the level ground at `height`.
+fn ground_at(screen: &Screen, at: egui::Pos2, height: f32) -> Option<Vec3> {
+    let ray = screen.ray(at);
+    if ray.direction.y.abs() < 1e-4 {
+        return None;
+    }
+    let t = (height - ray.origin.y) / ray.direction.y;
+    (t > 0.0).then(|| ray.origin + ray.direction * t)
+}
+
+/// The stop whose disc is under `at`.
+fn stop_at(screen: &Screen, view: &LineView, at: egui::Pos2) -> Option<usize> {
+    let lift = Vec3::Y * 0.6;
+    view.stops
+        .iter()
+        .enumerate()
+        .filter_map(|(k, s)| Some((k, screen.point(s.at + lift)?.distance(at))))
+        .filter(|&(_, d)| d <= 14.0)
+        .min_by(|a, b| a.1.total_cmp(&b.1))
+        .map(|(k, _)| k)
+}
+
 /// The station whose ring is under `at`, else the nearest track's spot
-/// where the mouse meets the ground at its height (within 25 m of it).
+/// where the mouse meets the ground at its height (within 25 m of it);
+/// beside a road, for a bus line, where the mouse is (the side of the
+/// road it's on is the stop's).
 fn hover_at(screen: &Screen, view: &LineView, at: egui::Pos2) -> Option<Hover> {
     let station = view
         .stations
@@ -130,7 +210,8 @@ fn hover_at(screen: &Screen, view: &LineView, at: egui::Pos2) -> Option<Hover> {
     let ray = screen.ray(at);
     view.tracks
         .iter()
-        .filter_map(|line| {
+        .enumerate()
+        .filter_map(|(k, line)| {
             let height = line.iter().map(|p| p.y).sum::<f32>() / line.len().max(1) as f32;
             if ray.direction.y.abs() < 1e-4 {
                 return None;
@@ -141,10 +222,11 @@ fn hover_at(screen: &Screen, view: &LineView, at: egui::Pos2) -> Option<Hover> {
             }
             let ground = ray.origin + ray.direction * t;
             let (near, away) = nearest_on(line, ground)?;
-            (away <= axcenity_procedural::transit::STOP_REACH as f32).then_some((near, away))
+            let spot = if view.bus { ground } else { near };
+            (away <= axcenity_procedural::transit::STOP_REACH as f32).then_some((spot, away, k))
         })
         .min_by(|a, b| a.1.total_cmp(&b.1))
-        .map(|(near, _)| Hover::Track(near))
+        .map(|(near, _, k)| Hover::Track(near, k))
 }
 
 /// The point of `line` nearest `p` seen from above, and how far it is.
@@ -203,7 +285,8 @@ pub fn paint(painter: &egui::Painter, screen: &Screen, input: &LineToolInput, vi
     // number, red if something's wrong there.
     let font = egui::FontId::proportional(crate::theme::type_scale::SMALL);
     for (k, stop) in view.stops.iter().enumerate() {
-        let Some(at) = screen.point(stop.at + lift) else {
+        let dragged = input.dragging.filter(|&(d, _)| d == k).map(|(_, at)| at);
+        let Some(at) = screen.point(dragged.unwrap_or(stop.at) + lift) else {
             continue;
         };
         let ring = if stop.problem { GAP_COLOR } else { view.color };
@@ -212,7 +295,7 @@ pub fn paint(painter: &egui::Painter, screen: &Screen, input: &LineToolInput, vi
         painter.text(
             at,
             egui::Align2::CENTER_CENTER,
-            (k + 1).to_string(),
+            &stop.number,
             font.clone(),
             Color32::BLACK,
         );
@@ -220,7 +303,16 @@ pub fn paint(painter: &egui::Painter, screen: &Screen, input: &LineToolInput, vi
     if !view.adding {
         return;
     }
-    let next = view.stops.len() + 1;
+    let next = if view.bus {
+        view.stops
+            .iter()
+            .filter_map(|s| s.number.parse::<usize>().ok())
+            .max()
+            .unwrap_or(0)
+            + 1
+    } else {
+        view.stops.len() + 1
+    };
     match &input.hover {
         Some(Hover::Station(k)) => {
             let station = &view.stations[*k];
@@ -242,28 +334,66 @@ pub fn paint(painter: &egui::Painter, screen: &Screen, input: &LineToolInput, vi
                 );
             }
         }
-        Some(Hover::Track(spot)) => {
+        Some(Hover::Track(spot, _)) => {
+            // On a rail line, the station a click makes there, as a ghost.
+            let ghost = view.ghost.as_ref().filter(|g| !view.bus && g.spot == *spot);
+            if let Some(ghost) = ghost {
+                let color = if ghost.fits {
+                    super::ghost::FITS
+                } else {
+                    super::ghost::BLOCKED
+                };
+                for quad in &ghost.outline {
+                    let corners: Option<Vec<egui::Pos2>> =
+                        quad.iter().map(|&c| screen.point(c + lift)).collect();
+                    if let Some(corners) = corners {
+                        painter.add(egui::Shape::convex_polygon(
+                            corners,
+                            // A refused one is fainter: it's only where it
+                            // would have gone.
+                            color.gamma_multiply(if ghost.fits { 0.55 } else { 0.3 }),
+                            Stroke::NONE,
+                        ));
+                    }
+                }
+            }
             if let Some(at) = screen.point(*spot + lift) {
-                painter.circle_stroke(at, 8.0, Stroke::new(2.0, view.color));
-                label(
-                    painter,
-                    at,
-                    &axcenity_locale::tr_args(
-                        "Click to add stop {number} here (no platform, so no doors open)",
-                        &[("number", &next.to_string())],
-                    ),
-                    Color32::from_black_alpha(190),
-                );
+                let args: [(&str, &dyn std::fmt::Display); 1] = [("number", &next)];
+                let text = if view.pairs {
+                    axcenity_locale::tr_args(
+                        "Click to add stop {number} here, and its other side across the road",
+                        &args,
+                    )
+                } else if view.bus {
+                    axcenity_locale::tr_args("Click to add stop {number} here, at the kerb", &args)
+                } else if let Some(ghost) = ghost {
+                    ghost.words.clone()
+                } else {
+                    axcenity_locale::tr_args("Click to add station {number} here", &args)
+                };
+                let fits = ghost.is_none_or(|g| g.fits);
+                if view.bus {
+                    painter.circle_stroke(at, 8.0, Stroke::new(2.0, view.color));
+                } else {
+                    let fill = if fits {
+                        super::ghost::FITS
+                    } else {
+                        super::ghost::BLOCKED
+                    };
+                    painter.circle_filled(at, 8.0, fill);
+                    painter.circle_stroke(at, 8.0, Stroke::new(2.0, Color32::WHITE));
+                }
+                label(painter, at, &text, Color32::from_black_alpha(190));
             }
         }
         None => {
             if let Some(at) = input.pointer {
-                label(
-                    painter,
-                    at,
-                    axcenity_locale::tr("Click stations in the order the line calls at them"),
-                    Color32::from_black_alpha(170),
-                );
+                let hint = if view.bus {
+                    axcenity_locale::tr("Click by roads in the order the bus calls at them")
+                } else {
+                    axcenity_locale::tr("Click stations in the order the line calls at them")
+                };
+                label(painter, at, hint, Color32::from_black_alpha(170));
             }
         }
     }

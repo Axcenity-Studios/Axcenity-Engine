@@ -1,0 +1,123 @@
+{
+  "de": {
+    "Delete Plant": "Pflanze löschen",
+    "Delete {count} Plants": "{count} Pflanzen löschen",
+    "Deleted {count} plants the scatter rules placed: the rules leave those spots empty from now on. Undo puts them back.": "{count} Pflanzen gelöscht, die Streuregeln gesetzt hatten: Die Regeln lassen diese Stellen ab jetzt frei. Rückgängig bringt sie zurück.",
+    "Painted on the terrain. Drag it to move it along the ground, or press Delete.": "Auf das Gelände gemalt. Ziehen, um sie über den Boden zu verschieben, oder Entf drücken.",
+    "Placed by a scatter rule. Changing, moving or deleting it makes it the terrain's own, and the rule leaves its spot alone from then on.": "Von einer Streuregel gesetzt. Ändern, Verschieben oder Löschen macht sie zur eigenen Pflanze des Geländes, und die Regel lässt ihre Stelle von da an in Ruhe.",
+    "Select its rule, {name}": "Ihre Regel auswählen: {name}",
+    "Some plants weren't changed: a terrain holds at most {count} painted plants.": "Einige Pflanzen wurden nicht geändert: Ein Gelände fasst höchstens {count} gemalte Pflanzen.",
+    "Some were placed by scatter rules. Changing, moving or deleting them makes them the terrain's own, and the rules leave their spots alone from then on.": "Einige wurden von Streuregeln gesetzt. Ändern, Verschieben oder Löschen macht sie zu eigenen Pflanzen des Geländes, und die Regeln lassen ihre Stellen von da an in Ruhe.",
+    "{count} plants": "{count} Pflanzen"
+  },
+  "es": {
+    "Delete Plant": "Eliminar planta",
+    "Delete {count} Plants": "Eliminar {count} plantas",
+    "Deleted {count} plants the scatter rules placed: the rules leave those spots empty from now on. Undo puts them back.": "Se eliminaron {count} plantas que colocaron las reglas de dispersión: a partir de ahora las reglas dejan vacíos esos lugares. Deshacer las devuelve.",
+    "Painted on the terrain. Drag it to move it along the ground, or press Delete.": "Pintada en el terreno. Arrástrala para moverla por el suelo o pulsa Supr.",
+    "Placed by a scatter rule. Changing, moving or deleting it makes it the terrain's own, and the rule leaves its spot alone from then on.": "Colocada por una regla de dispersión. Cambiarla, moverla o eliminarla la hace propia del terreno, y la regla deja su lugar en paz desde entonces.",
+    "Select its rule, {name}": "Seleccionar su regla, {name}",
+    "Some plants weren't changed: a terrain holds at most {count} painted plants.": "Algunas plantas no se cambiaron: un terreno admite como máximo {count} plantas pintadas.",
+    "Some were placed by scatter rules. Changing, moving or deleting them makes them the terrain's own, and the rules leave their spots alone from then on.": "Algunas las colocaron reglas de dispersión. Cambiarlas, moverlas o eliminarlas las hace propias del terreno, y las reglas dejan sus lugares en paz desde entonces.",
+    "{count} plants": "{count} plantas"
+  },
+  "fr": {
+    "Delete Plant": "Supprimer la plante",
+    "Delete {count} Plants": "Supprimer {count} plantes",
+    "Deleted {count} plants the scatter rules placed: the rules leave those spots empty from now on. Undo puts them back.": "{count} plantes placées par les règles de dispersion supprimées : les règles laissent désormais ces emplacements vides. Annuler les remet.",
+    "Painted on the terrain. Drag it to move it along the ground, or press Delete.": "Peinte sur le terrain. Faites-la glisser pour la déplacer sur le sol, ou appuyez sur Suppr.",
+    "Placed by a scatter rule. Changing, moving or deleting it makes it the terrain's own, and the rule leaves its spot alone from then on.": "Placée par une règle de dispersion. La modifier, la déplacer ou la supprimer la rend propre au terrain, et la règle laisse ensuite son emplacement tranquille.",
+    "Select its rule, {name}": "Sélectionner sa règle, {name}",
+    "Some plants weren't changed: a terrain holds at most {count} painted plants.": "Certaines plantes n'ont pas été modifiées : un terrain contient au plus {count} plantes peintes.",
+    "Some were placed by scatter rules. Changing, moving or deleting them makes them the terrain's own, and the rules leave their spots alone from then on.": "Certaines ont été placées par des règles de dispersion. Les modifier, les déplacer ou les supprimer les rend propres au terrain, et les règles laissent ensuite leurs emplacements tranquilles.",
+    "{count} plants": "{count} plantes"
+  },
+  "it": {
+    "Delete Plant": "Elimina pianta",
+    "Delete {count} Plants": "Elimina {count} piante",
+    "Deleted {count} plants the scatter rules placed: the rules leave those spots empty from now on. Undo puts them back.": "Eliminate {count} piante posizionate dalle regole di dispersione: d'ora in poi le regole lasciano vuoti quei punti. Annulla le rimette.",
+    "Painted on the terrain. Drag it to move it along the ground, or press Delete.": "Dipinta sul terreno. Trascinala per spostarla sul suolo, oppure premi Canc.",
+    "Placed by a scatter rule. Changing, moving or deleting it makes it the terrain's own, and the rule leaves its spot alone from then on.": "Posizionata da una regola di dispersione. Modificarla, spostarla o eliminarla la rende propria del terreno, e da allora la regola lascia stare il suo punto.",
+    "Select its rule, {name}": "Seleziona la sua regola, {name}",
+    "Some plants weren't changed: a terrain holds at most {count} painted plants.": "Alcune piante non sono state modificate: un terreno contiene al massimo {count} piante dipinte.",
+    "Some were placed by scatter rules. Changing, moving or deleting them makes them the terrain's own, and the rules leave their spots alone from then on.": "Alcune sono state posizionate da regole di dispersione. Modificarle, spostarle o eliminarle le rende proprie del terreno, e da allora le regole lasciano stare i loro punti.",
+    "{count} plants": "{count} piante"
+  },
+  "ja": {
+    "Delete Plant": "植物を削除",
+    "Delete {count} Plants": "植物 {count} 個を削除",
+    "Deleted {count} plants the scatter rules placed: the rules leave those spots empty from now on. Undo puts them back.": "散布ルールが配置した植物を {count} 個削除しました。今後ルールはその場所を空けたままにします。元に戻すと戻ります。",
+    "Painted on the terrain. Drag it to move it along the ground, or press Delete.": "地形にペイントされた植物です。ドラッグで地面に沿って移動、Delete で削除します。",
+    "Placed by a scatter rule. Changing, moving or deleting it makes it the terrain's own, and the rule leaves its spot alone from then on.": "散布ルールが配置した植物です。変更・移動・削除すると地形自身の植物になり、以後ルールはその場所に手を出しません。",
+    "Select its rule, {name}": "ルールを選択: {name}",
+    "Some plants weren't changed: a terrain holds at most {count} painted plants.": "一部の植物は変更されませんでした。地形にペイントできる植物は最大 {count} 個です。",
+    "Some were placed by scatter rules. Changing, moving or deleting them makes them the terrain's own, and the rules leave their spots alone from then on.": "一部は散布ルールが配置したものです。変更・移動・削除すると地形自身の植物になり、以後ルールはその場所に手を出しません。",
+    "{count} plants": "植物 {count} 個"
+  },
+  "ko": {
+    "Delete Plant": "식물 삭제",
+    "Delete {count} Plants": "식물 {count}개 삭제",
+    "Deleted {count} plants the scatter rules placed: the rules leave those spots empty from now on. Undo puts them back.": "분산 규칙이 놓은 식물 {count}개를 삭제했습니다. 이제부터 규칙은 그 자리를 비워 둡니다. 실행 취소하면 되돌아옵니다.",
+    "Painted on the terrain. Drag it to move it along the ground, or press Delete.": "지형에 칠한 식물입니다. 끌어서 땅을 따라 옮기거나 Delete를 누르세요.",
+    "Placed by a scatter rule. Changing, moving or deleting it makes it the terrain's own, and the rule leaves its spot alone from then on.": "분산 규칙이 놓은 식물입니다. 바꾸거나 옮기거나 삭제하면 지형 자체의 식물이 되고, 그 뒤로 규칙은 그 자리를 건드리지 않습니다.",
+    "Select its rule, {name}": "규칙 선택: {name}",
+    "Some plants weren't changed: a terrain holds at most {count} painted plants.": "일부 식물은 바뀌지 않았습니다. 지형에는 칠한 식물을 최대 {count}개까지 둘 수 있습니다.",
+    "Some were placed by scatter rules. Changing, moving or deleting them makes them the terrain's own, and the rules leave their spots alone from then on.": "일부는 분산 규칙이 놓았습니다. 바꾸거나 옮기거나 삭제하면 지형 자체의 식물이 되고, 그 뒤로 규칙은 그 자리를 건드리지 않습니다.",
+    "{count} plants": "식물 {count}개"
+  },
+  "pl": {
+    "Delete Plant": "Usuń roślinę",
+    "Delete {count} Plants": "Usuń rośliny: {count}",
+    "Deleted {count} plants the scatter rules placed: the rules leave those spots empty from now on. Undo puts them back.": "Usunięto roślin postawionych przez reguły rozrzutu: {count}. Od teraz reguły zostawiają te miejsca puste. Cofnij przywraca je.",
+    "Painted on the terrain. Drag it to move it along the ground, or press Delete.": "Namalowana na terenie. Przeciągnij, aby przesunąć ją po ziemi, lub naciśnij Delete.",
+    "Placed by a scatter rule. Changing, moving or deleting it makes it the terrain's own, and the rule leaves its spot alone from then on.": "Postawiona przez regułę rozrzutu. Zmiana, przesunięcie lub usunięcie czyni ją własną rośliną terenu, a reguła odtąd zostawia jej miejsce w spokoju.",
+    "Select its rule, {name}": "Zaznacz jej regułę: {name}",
+    "Some plants weren't changed: a terrain holds at most {count} painted plants.": "Niektóre rośliny nie zostały zmienione: teren mieści najwyżej {count} malowanych roślin.",
+    "Some were placed by scatter rules. Changing, moving or deleting them makes them the terrain's own, and the rules leave their spots alone from then on.": "Niektóre postawiły reguły rozrzutu. Zmiana, przesunięcie lub usunięcie czyni je własnymi roślinami terenu, a reguły odtąd zostawiają ich miejsca w spokoju.",
+    "{count} plants": "Rośliny: {count}"
+  },
+  "pt-BR": {
+    "Delete Plant": "Excluir planta",
+    "Delete {count} Plants": "Excluir {count} plantas",
+    "Deleted {count} plants the scatter rules placed: the rules leave those spots empty from now on. Undo puts them back.": "{count} plantas colocadas pelas regras de dispersão foram excluídas: a partir de agora as regras deixam esses lugares vazios. Desfazer as traz de volta.",
+    "Painted on the terrain. Drag it to move it along the ground, or press Delete.": "Pintada no terreno. Arraste para movê-la pelo chão ou pressione Delete.",
+    "Placed by a scatter rule. Changing, moving or deleting it makes it the terrain's own, and the rule leaves its spot alone from then on.": "Colocada por uma regra de dispersão. Alterar, mover ou excluir a torna do próprio terreno, e a regra deixa o lugar dela em paz daí em diante.",
+    "Select its rule, {name}": "Selecionar a regra dela, {name}",
+    "Some plants weren't changed: a terrain holds at most {count} painted plants.": "Algumas plantas não foram alteradas: um terreno comporta no máximo {count} plantas pintadas.",
+    "Some were placed by scatter rules. Changing, moving or deleting them makes them the terrain's own, and the rules leave their spots alone from then on.": "Algumas foram colocadas por regras de dispersão. Alterar, mover ou excluir as torna do próprio terreno, e as regras deixam os lugares delas em paz daí em diante.",
+    "{count} plants": "{count} plantas"
+  },
+  "ru": {
+    "Delete Plant": "Удалить растение",
+    "Delete {count} Plants": "Удалить растения: {count}",
+    "Deleted {count} plants the scatter rules placed: the rules leave those spots empty from now on. Undo puts them back.": "Удалено растений, расставленных правилами рассеивания: {count}. Теперь правила оставляют эти места пустыми. Отмена возвращает их.",
+    "Painted on the terrain. Drag it to move it along the ground, or press Delete.": "Нарисовано на ландшафте. Перетащите, чтобы передвинуть по земле, или нажмите Delete.",
+    "Placed by a scatter rule. Changing, moving or deleting it makes it the terrain's own, and the rule leaves its spot alone from then on.": "Поставлено правилом рассеивания. Изменение, перемещение или удаление делает его собственным растением ландшафта, и правило больше не трогает это место.",
+    "Select its rule, {name}": "Выбрать его правило: {name}",
+    "Some plants weren't changed: a terrain holds at most {count} painted plants.": "Некоторые растения не изменены: на ландшафте может быть не больше {count} нарисованных растений.",
+    "Some were placed by scatter rules. Changing, moving or deleting them makes them the terrain's own, and the rules leave their spots alone from then on.": "Некоторые поставлены правилами рассеивания. Изменение, перемещение или удаление делает их собственными растениями ландшафта, и правила больше не трогают эти места.",
+    "{count} plants": "Растений: {count}"
+  },
+  "tr": {
+    "Delete Plant": "Bitkiyi sil",
+    "Delete {count} Plants": "{count} bitkiyi sil",
+    "Deleted {count} plants the scatter rules placed: the rules leave those spots empty from now on. Undo puts them back.": "Dağıtma kurallarının yerleştirdiği {count} bitki silindi: kurallar bundan sonra bu yerleri boş bırakır. Geri al onları geri getirir.",
+    "Painted on the terrain. Drag it to move it along the ground, or press Delete.": "Araziye boyanmış. Zemin boyunca taşımak için sürükleyin ya da Delete'e basın.",
+    "Placed by a scatter rule. Changing, moving or deleting it makes it the terrain's own, and the rule leaves its spot alone from then on.": "Bir dağıtma kuralı yerleştirdi. Değiştirmek, taşımak ya da silmek onu arazinin kendi bitkisi yapar ve kural bundan sonra yerine dokunmaz.",
+    "Select its rule, {name}": "Kuralını seç: {name}",
+    "Some plants weren't changed: a terrain holds at most {count} painted plants.": "Bazı bitkiler değiştirilmedi: bir arazi en fazla {count} boyanmış bitki tutar.",
+    "Some were placed by scatter rules. Changing, moving or deleting them makes them the terrain's own, and the rules leave their spots alone from then on.": "Bazılarını dağıtma kuralları yerleştirdi. Değiştirmek, taşımak ya da silmek onları arazinin kendi bitkileri yapar ve kurallar bundan sonra yerlerine dokunmaz.",
+    "{count} plants": "{count} bitki"
+  },
+  "zh-Hans": {
+    "Delete Plant": "删除植物",
+    "Delete {count} Plants": "删除 {count} 株植物",
+    "Deleted {count} plants the scatter rules placed: the rules leave those spots empty from now on. Undo puts them back.": "已删除散布规则放置的 {count} 株植物：此后规则会让这些位置空着。撤销可恢复它们。",
+    "Painted on the terrain. Drag it to move it along the ground, or press Delete.": "绘制在地形上。拖动可沿地面移动，或按 Delete 删除。",
+    "Placed by a scatter rule. Changing, moving or deleting it makes it the terrain's own, and the rule leaves its spot alone from then on.": "由散布规则放置。更改、移动或删除后，它会成为地形自己的植物，此后规则不再动它的位置。",
+    "Select its rule, {name}": "选择它的规则：{name}",
+    "Some plants weren't changed: a terrain holds at most {count} painted plants.": "有些植物未更改：一块地形最多容纳 {count} 株绘制的植物。",
+    "Some were placed by scatter rules. Changing, moving or deleting them makes them the terrain's own, and the rules leave their spots alone from then on.": "其中一些由散布规则放置。更改、移动或删除后，它们会成为地形自己的植物，此后规则不再动它们的位置。",
+    "{count} plants": "{count} 株植物"
+  }
+}

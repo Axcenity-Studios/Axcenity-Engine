@@ -55,6 +55,22 @@ pub(super) fn shaft() -> ((f64, f64), (f64, f64)) {
     )
 }
 
+/// Each lift's house on the casing's top over a car deck `deck` over the
+/// keel: its low and high corners (metres), roof and all.
+pub(super) fn houses(deck: f64) -> [(DVec3, DVec3); 2] {
+    let floor = deck + CASING_TOP;
+    let ((x0, x1), (z0, z1)) = shaft();
+    let w = SHAFT_WALL + 0.1;
+    let tall = HOUSE_TALL + 0.15;
+    [1.0, -1.0].map(|turn: f64| {
+        let (a, b) = (
+            DVec3::new(x0 - w, floor, z0 - w) * DVec3::new(turn, 1.0, turn),
+            DVec3::new(x1 + w, floor + tall, z1 + w) * DVec3::new(turn, 1.0, turn),
+        );
+        (a.min(b), a.max(b))
+    })
+}
+
 /// The lifts over a car deck `deck` over the keel.
 pub(super) fn lifts(deck: f64) -> Lifts {
     let mut made = Lifts::default();

@@ -128,6 +128,7 @@ mod phases;
 mod photo_match;
 mod plan_pick;
 mod plan_tool_icons;
+mod plant_selection;
 mod plugins;
 mod prefabs;
 mod probe_bake;
@@ -195,6 +196,7 @@ mod new_railings;
 mod stair_handles;
 mod plan_elevations;
 mod plan_ghost;
+mod place_browser;
 mod plan_gutters;
 mod plan_gutter_pieces;
 mod plan_materials;
@@ -237,6 +239,7 @@ mod tree_ops;
 mod trees;
 mod utility_line;
 mod transit_lines;
+mod transit_steps;
 mod transit_voices;
 mod vehicles;
 mod wall_finishes;
@@ -255,6 +258,7 @@ pub(crate) use breakable::{already_breakable, can_make_breakable};
 pub(crate) use fit_to_face::prefab_fits;
 pub(crate) use roads::{preset_hint as road_preset_hint, preset_label as road_preset_label};
 pub(crate) use version_history::local_when;
+mod scene_pill;
 mod viewport_bar;
 mod wake_log;
 pub(crate) mod wear_decals;
@@ -368,6 +372,9 @@ pub struct EditorApp {
     /// Every selected Instance, in the order they were added. The viewport and
     /// Explorer highlight all of them. Ctrl toggles; Shift extends.
     selection: Vec<InstanceId>,
+    /// The plants selected on terrains, beside `selection`
+    /// (`app/plant_selection.rs`).
+    plants: plant_selection::PlantSelection,
     /// Background work shown on the status bar (V22), set at the end of
     /// each frame by `place_busy`.
     status_busy: Option<toast::Busy>,
@@ -673,6 +680,12 @@ pub struct EditorApp {
     /// The Draw Road tool, while it's on, and what it draws
     /// (`app/roads.rs`).
     road_tool: Option<axcenity_procedural::PathPreset>,
+    /// The Place panel's search, group and recent pieces
+    /// (`app/place_browser.rs`).
+    place: place_browser::PlaceBrowser,
+    /// The piece armed in the Place panel, while one is: its ghost follows
+    /// the mouse over the Scene view and a click places it.
+    placing: Option<place_browser::Placing>,
     /// The Utility line tool's roads while it's on (`app/utility_line.rs`).
     utility_line: Option<Vec<crate::viewport::utility_line::RoadSide>>,
     /// The Lines panel's Add stops and the edited line's route as the
@@ -1034,10 +1047,11 @@ struct RibbonClicks {
     flip: Option<flip::FlipAxis>,
     /// Build ▸ Sketch ▸ Guides: a guide tool picked.
     guide: Option<crate::viewport::guide_tool::GuideToolKind>,
-    /// World ▸ Terrain ▸ Road: a kind of road to draw picked.
+    /// Transport ▸ Roads ▸ Road (or Trains ▸ Railway, Metro ▸ Metro
+    /// track): a kind of road to draw picked.
     road: Option<axcenity_procedural::PathPreset>,
-    /// Terrain ▸ Street kit: the piece to insert.
-    street_piece: Option<&'static str>,
+    /// Transport ▸ a tab's pieces: the Place panel opened on this shelf.
+    place: Option<place_browser::Shelf>,
     /// Build ▸ Sketch ▸ Guides ▸ Delete All Guides.
     delete_guides: bool,
     /// Shape ▸ Measure ▸ Measure.
@@ -1057,10 +1071,14 @@ struct RibbonClicks {
     import: bool,
     /// Shape ▸ Constraints ▸ Weld.
     weld: bool,
-    /// World ▸ Vehicle ▸ Make Selected Model Drivable.
+    /// Transport ▸ Vehicles ▸ Make Drivable.
     make_drivable: Option<InstanceId>,
-    /// World ▸ Vehicle ▸ a built-in vehicle, by name.
+    /// Transport ▸ Buses ▸ City Bus: a built-in vehicle, by name.
     vehicle_kind: Option<&'static str>,
+    /// Transport ▸ Trains or Metro ▸ a new line of that kind.
+    transit_line: Option<axcenity_procedural::transit::Mode>,
+    /// Transport ▸ Metro ▸ Metro train.
+    metro_train: bool,
     /// Shape ▸ Combine: Union, Negate, Intersect or Separate.
     solid: Option<crate::app::solid::SolidAction>,
     /// Shape ▸ Constraints ▸ Constraint: the joint picked, or `Some(None)`
@@ -1136,6 +1154,7 @@ impl DockViewer<'_> {
             Pane::Section => self.app.section_pane(ui),
             Pane::LaneLines => self.app.lane_lines_pane(ui),
             Pane::Roads => self.app.road_pane(ui),
+            Pane::Place => self.app.place_pane(ui),
             Pane::Lines => self.app.lines_pane(ui),
             Pane::Quantities => self.app.quantities_pane(ui),
             Pane::Layers => self.app.layers_pane(ui),
@@ -1540,6 +1559,7 @@ impl EditorApp {
             physics_drop: Default::default(),
             selected: None,
             selection: Vec::new(),
+            plants: Default::default(),
             status_busy: None,
             recent_selections: (0, Vec::new()),
             lod_preview: None,
@@ -1662,6 +1682,8 @@ impl EditorApp {
             copy_run: None,
             guide_tool: None,
             road_tool: None,
+            place: place_browser::PlaceBrowser::default(),
+            placing: None,
             utility_line: None,
             transit: transit_lines::TransitLines::default(),
             laying_road: None,
@@ -2550,6 +2572,7 @@ impl EditorApp {
         let ctx = &ui.ctx().clone();
         color_palette::install(ctx, &self.colors);
         style_pictures::keep_gpu(ctx, render_state);
+        self.plants_frame();
         // The Assets panel draws its 3D tiles' pictures and live views on it.
         if self.asset_browser.render_state.is_none() {
             self.asset_browser.render_state = render_state.cloned();
@@ -2994,16 +3017,27 @@ impl EditorApp {
             let dropped = clicked
                 .part
                 .is_some_and(|part| self.material_dropper_clicked(part));
-            if !dropped && !(self.tool == Tool::Select && self.junction_clicked(&clicked)) {
+            if let Some(plant) = clicked.plant {
                 self.picked_junction = None;
+                self.select_plant_clicked(plant, clicked.modifiers);
+            } else if !dropped && !(self.tool == Tool::Select && self.junction_clicked(&clicked)) {
+                self.picked_junction = None;
+                self.plants_part_clicked(clicked.modifiers);
                 self.select_clicked(clicked.part, clicked.modifiers, None, clicked.keep_group);
+                self.plants_follow_selection();
             }
             // The panels were already drawn this frame, so draw again to
             // show the new selection there.
             ctx.request_repaint();
         }
         if let Some(boxed) = output.boxed.take() {
+            let (plants, mode) = (boxed.plants.clone(), boxed.mode);
             self.select_boxed(boxed);
+            self.select_boxed_plants(plants, mode);
+            ctx.request_repaint();
+        }
+        if let Some(drag) = output.plant_drag.take() {
+            self.drag_plants(drag);
             ctx.request_repaint();
         }
         if let Some(pointer) = output.terrain.take() {
@@ -3080,6 +3114,10 @@ impl EditorApp {
             self.place_light(drop);
             ctx.request_repaint();
         }
+        if std::mem::take(&mut output.piece_drop) {
+            self.place_armed_piece(ctx);
+            ctx.request_repaint();
+        }
         if let Some(aim) = output.light_aim.take() {
             self.aim_light(aim);
             ctx.request_repaint();
@@ -3087,6 +3125,30 @@ impl EditorApp {
         if let Some(action) = output.wind.take() {
             self.wind_dial_action(action);
             ctx.request_repaint();
+        }
+        if self.placing.is_some()
+            && (self.playing()
+                || ctx.input(|input| shortcuts::pressed(input, shortcuts::Action::PutToolDown)))
+        {
+            self.put_piece_down();
+        }
+        if self.placing.is_some() && !ctx.egui_wants_keyboard_input() {
+            let turn = ctx.input_mut(|input| {
+                let mut turn = 0.0;
+                if input.consume_key(egui::Modifiers::NONE, egui::Key::Comma) {
+                    turn -= place_browser::TURN_STEP;
+                }
+                if input.consume_key(egui::Modifiers::NONE, egui::Key::Period) {
+                    turn += place_browser::TURN_STEP;
+                }
+                turn
+            });
+            if turn != 0.0
+                && let Some(placing) = self.placing.as_mut()
+            {
+                placing.turn += turn;
+                ctx.request_repaint();
+            }
         }
         if self.constraint_tool.is_some()
             && (self.playing()
@@ -3110,6 +3172,12 @@ impl EditorApp {
             {
                 // A Toolbox card: got first, then placed there (G1).
                 self.drop_toolbox_card(ctx, &card, target);
+                ctx.request_repaint();
+            } else if let Some(piece) =
+                egui::DragAndDrop::take_payload::<place_browser::PiecePayload>(ctx)
+            {
+                // A piece from the Place panel, stood where it was let go.
+                self.drop_piece(ctx, piece.0, target.point);
                 ctx.request_repaint();
             }
         }
@@ -3436,6 +3504,8 @@ mod plan_print_tests;
 mod plan_sketch_tests;
 #[cfg(test)]
 mod plan_tool_icon_tests;
+#[cfg(test)]
+mod plant_selection_tests;
 #[cfg(test)]
 mod play_tests;
 #[cfg(test)]

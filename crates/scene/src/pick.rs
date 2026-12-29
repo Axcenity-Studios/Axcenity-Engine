@@ -291,8 +291,26 @@ fn parts_boxed(
     whole: bool,
     skip: impl Fn(InstanceId) -> bool,
 ) -> Vec<InstanceId> {
-    // The box's four sides as planes through the camera, facing in: a
-    // point is inside when it's in front of all four.
+    // A box of no width selects nothing.
+    let Some(sides) = box_sides(corners) else {
+        return Vec::new();
+    };
+    world
+        .descendants_iter(world.workspace())
+        .filter(|&id| !skip(id) && !axcenity_core::csg::out_of_world(world, id))
+        .filter(|&id| {
+            world
+                .get(id)
+                .and_then(part_placement)
+                .is_some_and(|(_, transform)| in_box_sides(transform, &sides, whole))
+        })
+        .collect()
+}
+
+/// A screen box's four sides as planes through the camera (a point on
+/// each, and its normal facing in): a point is inside when it's in front
+/// of all four. `None` for a box of no width.
+pub(crate) fn box_sides(corners: [Ray; 4]) -> Option<Vec<(Vec3, Vec3)>> {
     let middle = corners.iter().map(|ray| ray.direction).sum::<Vec3>();
     let sides: Vec<(Vec3, Vec3)> = (0..4)
         .filter_map(|i| {
@@ -306,38 +324,37 @@ fn parts_boxed(
             Some((a.origin, normal))
         })
         .collect();
-    // A box of no width selects nothing.
-    if sides.len() < 4 {
-        return Vec::new();
-    }
-    world
-        .descendants_iter(world.workspace())
-        .filter(|&id| !skip(id) && !axcenity_core::csg::out_of_world(world, id))
-        .filter(|&id| {
-            let Some((_, transform)) = world.get(id).and_then(part_placement) else {
-                return false;
-            };
-            // Each column of the transform is one edge of the drawn box.
-            let center = transform.w_axis.truncate();
-            let edges = [transform.x_axis, transform.y_axis, transform.z_axis];
-            sides.iter().all(|&(origin, normal)| {
-                let reach: f32 = edges
-                    .iter()
-                    .map(|edge| edge.truncate().dot(normal).abs() / 2.0)
-                    .sum();
-                // Inside the side plane: some of it when only touching,
-                // all of it (the far corner too) when wholly inside.
-                let reach = if whole { -reach } else { reach };
-                (center - origin).dot(normal) + reach >= 0.0
-            })
-        })
-        .collect()
+    (sides.len() == 4).then_some(sides)
+}
+
+/// Whether the box `transform` places (the unit cube's) is inside the
+/// [`box_sides`]: some of it, or all of it when `whole`.
+pub(crate) fn in_box_sides(transform: Mat4, sides: &[(Vec3, Vec3)], whole: bool) -> bool {
+    // Each column of the transform is one edge of the drawn box.
+    let center = transform.w_axis.truncate();
+    let edges = [transform.x_axis, transform.y_axis, transform.z_axis];
+    sides.iter().all(|&(origin, normal)| {
+        let reach: f32 = edges
+            .iter()
+            .map(|edge| edge.truncate().dot(normal).abs() / 2.0)
+            .sum();
+        // Inside the side plane: some of it when only touching, all of it
+        // (the far corner too) when wholly inside.
+        let reach = if whole { -reach } else { reach };
+        (center - origin).dot(normal) + reach >= 0.0
+    })
 }
 
 /// The 12 edges of the box around a Part as it's drawn, in world space, or
 /// `None` if `id` isn't a Part.
 pub fn part_box_edges(world: &World, id: InstanceId) -> Option<[(Vec3, Vec3); 12]> {
     let (_, transform) = part_placement(world.get(id)?)?;
+    Some(box_edges(transform))
+}
+
+/// The 12 edges of the box `transform` places (the unit cube's), in world
+/// space.
+pub fn box_edges(transform: Mat4) -> [(Vec3, Vec3); 12] {
     let corner = |x: f32, y: f32, z: f32| transform.transform_point3(Vec3::new(x, y, z) * 0.5);
     // The corners of the 1×1×1 cube: bit 0 picks the X side, bit 1 Y, bit 2 Z.
     let corners: [Vec3; 8] = std::array::from_fn(|i| {
@@ -355,7 +372,7 @@ pub fn part_box_edges(world: &World, id: InstanceId) -> Option<[(Vec3, Vec3); 12
             }
         }
     }
-    Some(edges)
+    edges
 }
 
 /// How many points along each edge [`visible_box_edges`] checks.

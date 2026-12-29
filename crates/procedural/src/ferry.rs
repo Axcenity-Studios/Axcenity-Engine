@@ -14,10 +14,12 @@ mod lift;
 mod looks;
 mod lounge;
 pub mod placed;
+pub(crate) mod run;
 pub mod slip;
+mod solid;
 mod upper;
 
-pub use hull::car_ferry;
+pub use hull::{End, car_ferry, docked_ferry, ferry_ramp, ferry_with};
 pub use slip::ferry_slip;
 
 /// The car ferry's length overall and its beam (its width), metres.
