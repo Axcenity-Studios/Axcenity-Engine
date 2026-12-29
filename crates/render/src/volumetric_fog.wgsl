@@ -222,12 +222,30 @@ fn cell_cascade_sun(id: vec3<u32>, shift: vec3<f32>) -> f32 {
 // The probes hold first-order harmonics, whose average over every way is
 // exactly the mean of two opposite ones: both read in one go, without the
 // probes' visibility (the air has no side to see).
-fn surrounding_light(position: vec3<f32>) -> vec3<f32> {
+// The sky's share is held to `open`, how open the air is to the sky
+// (`air_sky_open`), as a surface's is to its `sky_open`.
+fn surrounding_light(position: vec3<f32>, open: f32) -> vec3<f32> {
     let environment = frame.sky_top.w;
     let up = vec3<f32>(0.0, 1.0, 0.0);
     let parts = surrounding_parts_seen(position, up, -up, false);
     return 0.5 * (parts.facing + parts.toward
-        + parts.left * environment * (sky_diffuse(up) + sky_diffuse(-up)));
+        + parts.left * open * environment * (sky_diffuse(up) + sky_diffuse(-up)));
+}
+
+// How open the air at `position` is to the sky, by the weather field: 1
+// out in the open, over a roof and where there's no field; under one, the
+// sky's share that reaches the floor there (`weather_exposure_at`), so 0 in
+// a sealed tunnel or station and fading in toward a tunnel's mouth. The
+// world's height fog is the open air's, lit by the sky: it doesn't fill a
+// space the sky can't reach. Until 2026-12-28 it filled them as thick as
+// outside and, with no light probes there to say otherwise, took the open
+// sky's light, so a sealed metro station glowed blue-white down its length
+// (the trains thread's PC run, metro at noon; fog off, it was neutral).
+fn air_sky_open(position: vec3<f32>) -> f32 {
+    if !weather_field_on() {
+        return 1.0;
+    }
+    return clamp(weather_exposure_at(position), 0.0, 1.0);
 }
 
 // How open the air is to the sky where the light around it is `around`:
@@ -300,7 +318,12 @@ fn cell_scatter(id: vec3<u32>) -> vec4<f32> {
     // the slice the start falls in is partly fogged, as the surfaces'
     // `fog_transmittance` has it.
     let started = clamp((far - fog.sun_direction.w) / max(far - near, 1e-4), 0.0, 1.0);
-    let fog_density = fog.height.x * fog_thickness(fog, position.y) * air.keep * started;
+    // The world's fog only where the air is open to the sky (`open_air`),
+    // lit by the sky's share there through `surrounding_light`; the boxes'
+    // (a mist placed in a tunnel) wherever they are.
+    let open = air_sky_open(position);
+    let fog_density = fog.height.x * fog_thickness(fog, position.y) * air.keep * started
+        * open_air(open);
     let dust = air.density;
     let density = fog_density + dust;
     if density <= 0.0 {
@@ -312,7 +335,7 @@ fn cell_scatter(id: vec3<u32>) -> vec4<f32> {
         + fog.distance.z * lamps);
     let own = fog.distance.w > 0.5;
     if own || dust > 0.0 {
-        let around = surrounding_light(position);
+        let around = surrounding_light(position, open);
         if own {
             light += fog_density * fog.color.rgb * openness(around);
         }

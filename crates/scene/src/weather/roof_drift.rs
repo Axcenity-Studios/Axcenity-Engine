@@ -128,8 +128,14 @@ const UNDER_ROOF_KEEPS: f32 = 0.2;
 /// The wind has changed, for the drift, once the way the snow comes from
 /// has turned this far (its cosine): every cell is looked under again.
 const TURNED: f32 = 0.985;
-/// How far up a drift ray goes (units): past that, it's the sky.
+/// How far up a drift ray goes at least (units). It goes on until it's
+/// over the highest top round it ([`sky_ray_length`]): one that ended in
+/// the air under a roof counted as the sky.
 const DRIFT_RAY_LENGTH: f32 = 64.0;
+/// The furthest a drift ray goes (units), however high the tops round it.
+const DRIFT_RAY_MOST: f32 = 1024.0;
+/// How far over the highest top round it a drift ray ends (units).
+const OVER_THE_TOPS: f32 = 1.0;
 /// What counts as room under a thing's top: the floor at least this far
 /// under it (units), else it's solid.
 const ROOM_UNDER: f32 = 0.3;
@@ -541,6 +547,11 @@ impl RoofDrift {
         let ways = slants(self.from);
         let low = sky_ring();
         let per_cell = ways.len() + low.len();
+        let highest = roof_y
+            .iter()
+            .copied()
+            .filter(|&top| known_top(top))
+            .fold(f32::NEG_INFINITY, f32::max);
         let rays: Vec<(Vector3, Vector3)> = overhangs
             .iter()
             .flat_map(|&(index, floor)| {
@@ -549,7 +560,7 @@ impl RoofDrift {
                     .map(|&(way, _)| way)
                     .chain(low.iter().copied())
                     .map(move |way| {
-                        let to = from + way * DRIFT_RAY_LENGTH;
+                        let to = from + way * sky_ray_length(way, from.y, highest);
                         (
                             Vector3::new(from.x, from.y, from.z),
                             Vector3::new(to.x, to.y, to.z),
@@ -937,6 +948,22 @@ pub(super) fn drift_of(code: u8) -> f32 {
 }
 
 /// Whether a cell's top is known (not open sky all the way down).
+/// How far a drift ray from `from_y` going `way` goes: on until it's
+/// [`OVER_THE_TOPS`] over `highest`, the highest top round it, so one that
+/// meets nothing has reached the sky; at least [`DRIFT_RAY_LENGTH`], at
+/// most [`DRIFT_RAY_MOST`]. Until 2026-12-28 every ray stopped at 64 units:
+/// in a tunnel or a hall longer than that and taller than a low ray rises
+/// over it (17 units at 15°), the low rays down its length ended in the
+/// air under its roof and counted as the sky, so its walls took about 2% of
+/// it from every side and its floor up to 2% (the trains thread's sealed
+/// tunnel, blue-black where no lamp reached).
+fn sky_ray_length(way: Vec3, from_y: f32, highest: f32) -> f32 {
+    if way.y.is_nan() || way.y <= 0.0 || !highest.is_finite() {
+        return DRIFT_RAY_LENGTH;
+    }
+    ((highest + OVER_THE_TOPS - from_y) / way.y).clamp(DRIFT_RAY_LENGTH, DRIFT_RAY_MOST)
+}
+
 fn known_top(height: f32) -> bool {
     height > OPEN_SKY_Y * 0.5
 }

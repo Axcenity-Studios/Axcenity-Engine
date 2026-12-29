@@ -21,7 +21,7 @@ const HAIR: &str = "makehuman/hair-short02";
 const BOB: &str = "makehuman/hair-bob02";
 const SHIRT: &str = "makehuman/crude-male-shirt";
 const SUIT: &str = "makehuman/male-casualsuit01-shirt";
-const TROUSERS: &str = "makehuman/cargo-pants";
+const TROUSERS: &str = "makehuman/pants-wool";
 const SHOES: &str = "makehuman/shoes01";
 const OTHER_SHOES: &str = "makehuman/shoes04";
 const HAT: &str = "makehuman/fedora";
@@ -178,12 +178,12 @@ fn a_description_applied_in_the_player_wears_its_parts() {
         // (The boxer briefs aren't drawn under the trousers.)
         [
             "Brows",
-            "CargoPants",
             "CrudeMaleShirt",
             "Eyes",
             "Fedora",
             "HairShort02",
             "Lashes",
+            "PantsWool",
             "Shoes01",
             "Teeth",
             "Tongue"
@@ -1008,7 +1008,7 @@ fn a_characters_tops_and_bottoms_move_as_cloth() {
             })
             .collect::<Vec<_>>()
     };
-    for garment in ["CrudeMaleShirt", "CargoPants"] {
+    for garment in ["CrudeMaleShirt", "PantsWool"] {
         let cloth = cloth_in(&game, garment);
         assert_eq!(cloth.len(), 1, "{garment}");
         assert_eq!(game.world.get(cloth[0]).unwrap().name(), "Cloth");

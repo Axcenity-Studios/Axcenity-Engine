@@ -589,6 +589,24 @@ pub const LAYOUTS: &[Layout] = &[
         ],
     },
     Layout {
+        class: ClassName::PlanFixture,
+        sections: &[
+            (
+                tr_key("Wall fixture"),
+                &[
+                    ("Kind", tr_key("Fixture")),
+                    ("Height", tr_key("Middle above the ground")),
+                    ("Flip", tr_key("On the other side")),
+                ],
+            ),
+            (LOOK, &[COLOR]),
+        ],
+        advanced: &[
+            ("Wall", tr_key("On the wall")),
+            ("Offset", tr_key("Along the wall")),
+        ],
+    },
+    Layout {
         class: ClassName::PlanGutter,
         sections: &[(tr_key("Gutter"), &[("Point", tr_key("By the eave at"))])],
         advanced: &[],

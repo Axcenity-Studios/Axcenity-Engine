@@ -683,6 +683,11 @@ pub enum ClassName {
     /// the building, or up through the roof when it's inside. Made again
     /// whenever the plan changes and never saved.
     PlanChimney,
+    /// Inside a FloorPlan: a fixture on the outside of its `Wall`
+    /// (an electric meter, a hose tap, a dryer vent or an air
+    /// conditioner's outdoor unit), `Offset` along it. Made again whenever
+    /// the plan changes and never saved.
+    PlanFixture,
     /// Inside a FloorPlan: a gutter placed by hand on the eave nearest
     /// `Point` on the plan, for a roof whose GutterLayout is ByHand. It
     /// makes nothing itself; the roof hangs the gutter.
@@ -987,6 +992,7 @@ impl ClassName {
         ClassName::PlanBeam,
         ClassName::PlanSkylight,
         ClassName::PlanChimney,
+        ClassName::PlanFixture,
         ClassName::PlanGutter,
         ClassName::PlanDownspout,
         ClassName::PlanPorch,
@@ -1193,6 +1199,7 @@ impl ClassName {
             ClassName::PlanBeam => "PlanBeam",
             ClassName::PlanSkylight => "PlanSkylight",
             ClassName::PlanChimney => "PlanChimney",
+            ClassName::PlanFixture => "PlanFixture",
             ClassName::PlanGutter => "PlanGutter",
             ClassName::PlanDownspout => "PlanDownspout",
             ClassName::PlanPorch => "PlanPorch",
@@ -3608,6 +3615,13 @@ impl ClassName {
                         // when Throttle is against the way it rolls; 0 and
                         // Throttle pushes back instead.
                         ("BrakeStrength", Value::Number(0.0)),
+                        // A part alone in its body (unwelded, as a
+                        // WheelPart is) that physics turns round its own Z
+                        // as the car steers, SteeringRatio times as far
+                        // as the steering wheels turn: the steering wheel
+                        // in the cabin. None for none.
+                        ("SteeringWheel", Value::Instance(None)),
+                        ("SteeringRatio", Value::Number(14.0)),
                         // Written by physics every frame (read-only to
                         // scripts): units a second forward (negative
                         // backward), the gear (-1 reverse, 0 none) and the
@@ -4838,6 +4852,24 @@ impl ClassName {
                 // A model drawn as the part above the roof instead (its
                 // flashing still made). "" for none.
                 ("Model", Value::String(String::new())),
+            ],
+            ClassName::PlanFixture => vec![
+                // The PlanWall it's on, on the outside (Flip: the other
+                // side).
+                ("Wall", Value::Instance(None)),
+                // An ElectricMeter, a HoseTap, a DryerVent or an
+                // AirConditioner's outdoor unit.
+                ("Kind", enum_item("PlanFixtureKind", "ElectricMeter")),
+                // Units along its wall from the wall's Start to its middle.
+                ("Offset", Value::Number(8.0)),
+                // Units its middle stands over the ground (an air
+                // conditioner's: where its pipes go into the wall); 0 for
+                // its kind's own.
+                ("Height", Value::Number(0.0)),
+                // Its painted body: a meter's box, a vent's hood, an air
+                // conditioner's casing.
+                ("Color", Value::Color3(Color3::new(0.74, 0.75, 0.74))),
+                ("Flip", Value::Bool(false)),
             ],
             ClassName::PlanPorch => vec![
                 // Its ends along the outside of a wall, on the plan: it
@@ -6461,6 +6493,7 @@ impl ClassName {
             | ClassName::PlanBeam
             | ClassName::PlanSkylight
             | ClassName::PlanChimney
+            | ClassName::PlanFixture
             | ClassName::PlanGutter
             | ClassName::PlanDownspout
             | ClassName::PlanPorch
@@ -7169,6 +7202,12 @@ fn movement_properties() -> Vec<(&'static str, Value)> {
         // ground steeper than MaxSlopeAngle the character slides down.
         ("WallJump", Value::Bool(false)),
         ("SlopeSlide", Value::Bool(false)),
+        // 2026-12-29. Crouch pressed while it runs on the ground slides it
+        // along the ground, low, at the speed it ran; the slide slows by
+        // SlideFriction units a second, each second, and ends at a
+        // crouched walk's speed.
+        ("RunSlide", Value::Bool(false)),
+        ("SlideFriction", Value::Number(14.0)),
         // True while it sits on a Seat. Set false to stand it up.
         ("Sit", Value::Bool(false)),
         // Phase 46. Where a controller that doesn't receive input walks:

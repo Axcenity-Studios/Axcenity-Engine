@@ -929,6 +929,78 @@ fn a_jog_let_go_of_brakes_on_its_next_step_and_moving_again_cuts_it_short() {
     assert_eq!(braked_on.len(), 2, "it braked only on {braked_on:?}");
 }
 
+/// Sliding from a run (2026-12-29): a new project's player with `RunSlide`
+/// turned on (the Natural preset leaves it off until the slide has been
+/// seen moving) pressing Crouch at a jog goes down into the slide
+/// (`SlideStart`, then the `Slide` loop) and, standing still once it
+/// ends, gets up (`SlideEnd`) and stands.
+#[test]
+fn crouch_at_a_jog_slides_and_standing_still_after_gets_up() {
+    let mut game = Game::new("run-slide");
+    let ground = game
+        .world
+        .find_first_child(game.world.workspace(), "Ground")
+        .unwrap();
+    game.world
+        .set_property(
+            ground,
+            "Size",
+            Value::Vector3(axcenity_core::Vector3::new(600.0, 1.0, 600.0)),
+        )
+        .unwrap();
+    game.frames(30, MoveInput::default());
+    let character = game.character();
+    let body = game.world.find_first_child(character, "Body").unwrap();
+    let animator = game.world.find_first_child(body, "Animator").unwrap();
+    let controller = game
+        .world
+        .find_first_child(character, "ThirdPersonController")
+        .unwrap();
+    game.world
+        .set_property(controller, "RunSlide", Value::Bool(true))
+        .unwrap();
+    let state = |game: &Game| game.world.animator(animator).unwrap().current_state.clone();
+    let jog = MoveInput {
+        run: true,
+        ..walk()
+    };
+    game.frames(60, jog);
+    let slide = MoveInput {
+        crouch: true,
+        ..jog
+    };
+    game.frames(1, slide);
+    assert!(game.characters.run_sliding(controller));
+    let mut seen = Vec::new();
+    let mut frames = 0;
+    while game.characters.run_sliding(controller) && frames < 120 {
+        game.frames(1, MoveInput::default());
+        let now = state(&game);
+        if seen.last() != Some(&now) {
+            seen.push(now);
+        }
+        frames += 1;
+    }
+    // A second of Run builds to the 17 sprint: from there, slowing by 14
+    // a second each second to a crouched walk's 2.25, about a second.
+    assert!((55..70).contains(&frames), "slid {frames} frames");
+    assert_eq!(
+        seen.first().map(String::as_str),
+        Some("SlideStart"),
+        "{seen:?}"
+    );
+    for _ in 0..60 {
+        game.frames(1, MoveInput::default());
+        let now = state(&game);
+        if seen.last() != Some(&now) {
+            seen.push(now);
+        }
+    }
+    let seen: Vec<&str> = seen.iter().map(String::as_str).collect();
+    assert!(seen.ends_with(&["SlideEnd", "Idle"]), "it played {seen:?}");
+    game.no_errors();
+}
+
 /// Stage 4b (2026-12-26): turning round in third person, the character
 /// walks round to its new way: no blink of standing as its speed passes
 /// nothing, and no backward walk while its body turns.
@@ -952,3 +1024,6 @@ fn turning_round_walks_round_without_stopping_or_backing_away() {
     }
     game.no_errors();
 }
+
+/// The review film of the character reactions (an ignored test).
+mod film;
