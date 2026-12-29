@@ -50,7 +50,7 @@ struct Raised {
 }
 
 /// `elevation` as a SplinePoint's `Elevation` property.
-fn elevation_value(elevation: Elevation) -> Value {
+pub(super) fn elevation_value(elevation: Elevation) -> Value {
     Value::EnumItem(axcenity_core::EnumItem {
         enum_name: "RoadElevation".to_owned(),
         item: elevation.name().to_owned(),
