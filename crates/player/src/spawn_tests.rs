@@ -489,7 +489,12 @@ fn character_fighting_gives_each_players_character_a_fighter() {
             .iter()
             .filter_map(|&child| world.get(child))
             .filter(|child| child.class() == ClassName::Fighter)
-            .map(|f| (f.name().to_owned(), f.property("FallWhenKnockedOut").cloned()))
+            .map(|f| {
+                (
+                    f.name().to_owned(),
+                    f.property("FallWhenKnockedOut").cloned(),
+                )
+            })
             .collect();
         fighters
     };
