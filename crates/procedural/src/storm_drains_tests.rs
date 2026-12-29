@@ -223,19 +223,31 @@ fn a_storm_drain_opens_the_curb_with_a_curb_box_and_a_grate_in_the_gutter() {
         highest > crate::paths::SURFACE_RISE && highest < crate::paths::SURFACE_RISE + 0.03,
         "{highest}"
     );
-    // Its bars are 60 mm deep, the slots' walls lit near the top and
-    // dark down to the basin.
+    // The slots' walls are lit near the top and dark down to the basin's
+    // floor, which lies just under the pan (following its fall), over
+    // the ground Apply lays there, so no grass or dirt shows through
+    // (2026-12-29).
     let slot_walls = corners(&world, &assets, path, "StormDrainThroats")
         .into_iter()
         .filter(|p| near(p) && p.z < face - 0.05 && p.z > face - gutter + 0.05)
-        .map(|p| p.y - rise_at(&p))
+        .map(|p| (p.z, p.y - rise_at(&p)))
         .collect::<Vec<_>>();
-    let basin = flow - 60.0 / 350.0;
-    assert!(slot_walls.iter().any(|&y| (y - basin).abs() < 0.01));
+    let pan = |z: f32| {
+        let top = crate::paths::SURFACE_RISE;
+        top + (flow - top) * ((z - (face - gutter)) / gutter).clamp(0.0, 1.0)
+    };
+    let floor = |z: f32| pan(z) - 5.0 / 350.0;
     assert!(
         slot_walls
             .iter()
-            .any(|&y| y > basin + 0.05 && y < crate::paths::SURFACE_RISE)
+            .any(|&(z, y)| (y - floor(z)).abs() < 0.002)
+    );
+    assert!(slot_walls.iter().all(|&(z, y)| y > floor(z) - 0.002));
+    assert!(slot_walls.iter().all(|&(z, _)| floor(z) > flow - 0.02));
+    assert!(
+        slot_walls
+            .iter()
+            .any(|&(z, y)| y > floor(z) + 0.002 && y < pan(z))
     );
     // The grate doesn't collide; the curb box does.
     for (name, collides) in [("StormDrainTops", false), ("StormDrainCurbBoxes", true)] {
