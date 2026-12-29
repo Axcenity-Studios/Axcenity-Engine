@@ -113,13 +113,28 @@ impl Blocked {
                     ("most", &format!("{most:.0}°")),
                 ],
             ),
-            Blocked::TightForSpeed { radius, most } => axcenity_locale::tr_args(
-                "Too tight for its line speed: a {radius} curve, the tightest is {most}",
-                &[
-                    ("radius", &format!("{:.0} m", radius * 0.35)),
-                    ("most", &format!("{:.0} m", most * 0.35)),
-                ],
-            ),
+            Blocked::TightForSpeed { radius, most } => {
+                let said = axcenity_locale::tr_args(
+                    "Too tight for its line speed: a {radius} curve, the tightest is {most}",
+                    &[
+                        ("radius", &format!("{:.0} m", radius * 0.35)),
+                        ("most", &format!("{:.0} m", most * 0.35)),
+                    ],
+                );
+                // And the speed that curve suits, as a slower line may take it.
+                let suits = axcenity_procedural::rail::fastest_for(f64::from(radius) * 0.35);
+                if suits > 0.0 {
+                    format!(
+                        "{said}. {}",
+                        axcenity_locale::tr_args(
+                            "It suits {speed} km/h.",
+                            &[("speed", &suits)]
+                        )
+                    )
+                } else {
+                    said
+                }
+            }
             Blocked::Tight { radius, least } => axcenity_locale::tr_args(
                 "Too tight: a bend {radius} round, the least is {least}",
                 &[
@@ -1739,7 +1754,13 @@ mod tests {
             tight.text()
         );
         assert!(
-            tight.text().ends_with("the tightest is 456 m"),
+            tight.text().contains("the tightest is 456 m"),
+            "{}",
+            tight.text()
+        );
+        // And the speed such a curve suits, for a slower line.
+        assert!(
+            tight.text().ends_with("It suits 50 km/h."),
             "{}",
             tight.text()
         );

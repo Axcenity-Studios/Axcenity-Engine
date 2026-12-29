@@ -594,3 +594,39 @@ fn a_new_terrains_layers_are_drawn_with_the_built_in_ground_textures() {
     }
     let _ = std::fs::remove_dir_all(parent);
 }
+
+/// Paul 2026-12-29: clicking one plant to edit it, and taking plants away
+/// from an area, are found from the Plants step. Select plants puts the
+/// terrain tool down for the Select tool; Remove an area turns Box Select
+/// on picking up only plants, and puts the box filter back once it's off.
+#[test]
+fn the_plants_step_selects_plants_or_boxes_an_area_of_them() {
+    use crate::viewport::box_filter::BoxKind;
+    let (mut app, folder) = app_with_project("plants-step");
+    create(&mut app);
+    app.terrain.pick(Some(TerrainTool::Grass));
+    app.viewport.box_filter.set(BoxKind::Lights, false);
+    let before = app.viewport.box_filter.clone();
+    app.terrain_action(TerrainAction::BoxPlants);
+    assert_eq!(app.terrain.tool, None);
+    assert!(app.viewport.box_mode);
+    for kind in BoxKind::ALL {
+        assert_eq!(
+            app.viewport.box_filter.allows(kind),
+            kind == BoxKind::Plants,
+            "{kind:?}"
+        );
+    }
+    assert!(app.terrain_in_use(), "the studio stays up");
+    // Select plants: a plain click picks a plant, and the filter is back.
+    app.terrain_action(TerrainAction::SelectPlants);
+    assert!(!app.viewport.box_mode);
+    assert_eq!(app.tool, crate::gizmo::Tool::Select);
+    assert_eq!(app.viewport.box_filter, before);
+    // Turning Box Select off any other way puts it back too.
+    app.terrain_action(TerrainAction::BoxPlants);
+    app.viewport.box_mode = false;
+    press_studio_key(&mut app, egui::Key::F13);
+    assert_eq!(app.viewport.box_filter, before);
+    std::fs::remove_dir_all(folder).unwrap();
+}

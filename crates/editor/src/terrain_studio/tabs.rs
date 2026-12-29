@@ -120,7 +120,7 @@ impl StudioTab {
                 tr("Pick Generate to make a new landscape, or a brush to shape this one by hand.")
             }
             StudioTab::Ground => tr("Pick a tool to paint the ground."),
-            StudioTab::Plants => tr("Pick Grass to paint grass, or add plants below."),
+            StudioTab::Plants => tr("Add grass and plants, or change the ones already there."),
             StudioTab::Water => tr("Pick a tool to add water, a river or a coast."),
         }
     }

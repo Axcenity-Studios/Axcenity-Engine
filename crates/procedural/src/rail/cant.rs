@@ -12,7 +12,11 @@
 //!   40 km/h (a siding, a yard) is laid level.
 //! - The rest, the "deficiency", may be 110 mm at most, which sets the
 //!   tightest curve a line may take: `G v² / (g (0.15 + 0.11))`, and never
-//!   under 100 m, the tightest standard gauge running track bends.
+//!   under 25 m, the tightest light rail and yard track bends (TCRP Report
+//!   155, the Track Design Handbook for Light Rail Transit: 25 m is the
+//!   absolute minimum for yards and embedded track, 30 m acceptable in a
+//!   yard). So a slow line can bend tightly: 41 m at 30 km/h, 73 m at
+//!   40, 164 m at 60, 456 m at 100 ([`fastest_for`] goes the other way).
 //! - Cant comes on and goes off along the line at 1 in 400 at most (2.5
 //!   mm a metre), smoothed, as it does along a transition curve.
 //!
@@ -34,8 +38,8 @@ pub(super) const CENTRES: f64 = GAUGE + HEAD;
 const MOST_CANT: f64 = 0.15;
 /// The most a train may lack of the cant its bend wants, metres.
 const MOST_DEFICIENCY: f64 = 0.11;
-/// The tightest curve standard gauge running track takes, metres.
-const TIGHTEST: f64 = 100.0;
+/// The tightest curve light rail and yard track takes, metres.
+const TIGHTEST: f64 = 25.0;
 /// A line slower than this (km/h) is laid level.
 const LEVEL_UNDER: f64 = 40.0;
 /// Most cant gained or lost a metre along the line (1 in 400).
@@ -55,6 +59,17 @@ pub const LINE_SPEED: f64 = 100.0;
 pub fn tightest_radius(speed: f64) -> f64 {
     let v = speed.max(0.0) / 3.6;
     (CENTRES * v * v / (G * (MOST_CANT + MOST_DEFICIENCY))).max(TIGHTEST)
+}
+
+/// The fastest a line may be laid for (km/h, down to the nearest 5) to
+/// take a curve of `radius` metres: [`tightest_radius`] the other way. 0
+/// for a curve tighter than any track takes.
+pub fn fastest_for(radius: f64) -> f64 {
+    if radius < TIGHTEST {
+        return 0.0;
+    }
+    let v = (radius * G * (MOST_CANT + MOST_DEFICIENCY) / CENTRES).sqrt();
+    (v * 3.6 / 5.0).floor() * 5.0
 }
 
 /// The cant (metres) a curve of `radius` metres gets on a line laid for
