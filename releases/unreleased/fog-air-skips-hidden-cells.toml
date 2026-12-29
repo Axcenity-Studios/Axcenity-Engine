@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "renderer"
+title = "Sun shafts in the fog trace fewer rays behind walls, ground and trees"
+details = "With ray traced shadows and volumetric fog on, the fog's air traced four rays toward the sun from every cell of its grid, even cells behind the ground, walls and trees that no one can see. Those cells now get one ray, and cells partly hidden skip the hidden rays, so the shafts you can see look the same and cost less."
+features = ["renderer.pbr"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "unknown"

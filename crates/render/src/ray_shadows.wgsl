@@ -661,6 +661,9 @@ const AIR_GRID: vec3<u32> = vec3<u32>(160u, 90u, 64u);
 const AIR_NEAR_SLICE: f32 = 2.0;
 // A cell past the reach: the fog uses the shadow maps there.
 const AIR_UNTRACED: u32 = 0xffffffffu;
+// How much further than the surface seen at a point of the screen a cell's
+// ray may start and still be traced: the depth's own error and a margin.
+const AIR_HIDDEN_PAST: f32 = 1.02;
 // Rays a cell, toward the sun from points spread through it: the first of
 // volumetric_fog.wgsl's `CELL_POINTS` (the Halton (2, 3, 5) sequence),
 // shifted each frame by `air_shift`, so a shaft's edge crossing a cell
@@ -738,15 +741,32 @@ fn cs_air(@builtin(global_invocation_id) id: vec3<u32>) {
     let far = air_slice_distance(f32(id.z) + 1.0, fog_reach);
     let sun = rays.sun.xyz;
     let shift = air_shift(id, u32(rays.lamp.z));
+    let size = vec2<f32>(rays.size.xy);
+    let last = vec2<i32>(rays.size.xy) - 1;
     var lit = 0.0;
+    var traced = 0.0;
     for (var k = 0u; k < AIR_SAMPLES; k++) {
         let point = fract(AIR_POINTS[k] + shift);
         let uv = (vec2<f32>(id.xy) + point.xy) / vec2<f32>(AIR_GRID.xy);
-        let position = rays.camera.xyz + air_view_ray(uv) * mix(near, far, point.z);
+        let along = mix(near, far, point.z);
+        // Behind the solid surface the camera sees through this point of
+        // the screen: its ray is left out, unless the whole cell is (in a
+        // forest or a street, most of the grid's far slices).
+        let surface = world_at(clamp(vec2<i32>(uv * size), vec2<i32>(0), last));
+        let hidden = surface.w > 0.0
+            && along > distance(surface.xyz, rays.camera.xyz) * AIR_HIDDEN_PAST + 0.5;
+        // A cell wholly behind the surfaces still has one ray, from its
+        // last point: the pixels between those sampled may see further (a
+        // gap in a canopy), and the fog filters it with the cells in front.
+        if hidden && (traced > 0.0 || k + 1u < AIR_SAMPLES) {
+            continue;
+        }
+        traced += 1.0;
+        let position = rays.camera.xyz + air_view_ray(uv) * along;
         cut_out_near_here = cut_out_near(position, false);
         if !is_blocked(position, sun, rays.camera.w * 2.0) {
             lit += 1.0;
         }
     }
-    air_mask[index] = u32(round(lit / f32(AIR_SAMPLES) * 65535.0));
+    air_mask[index] = u32(round(lit / traced * 65535.0));
 }
