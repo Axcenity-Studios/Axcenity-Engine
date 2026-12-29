@@ -839,11 +839,11 @@ fn randomize_draws_the_human_bases_hairstyles_and_no_other_draft() {
             bald += usize::from(!has_hair);
         }
         if base.id == "axcenity/human" {
-            assert_eq!(hair.len(), 10, "every shipped hairstyle is drawn: {hair:?}");
+            assert_eq!(hair.len(), 21, "every shipped hairstyle is drawn: {hair:?}");
             // Wearing nothing is one choice among a body type's own and
-            // the unisex styles: one in seven for a male character, one
-            // in nine for a female one, about 51 of 400.
-            assert!((30..80).contains(&bald), "{bald} of 400 are bald");
+            // the unisex styles: one in twelve for a male character, one
+            // in eighteen for a female one, about 28 of 400.
+            assert!((12..50).contains(&bald), "{bald} of 400 are bald");
         }
     }
 }
@@ -941,7 +941,11 @@ fn the_human_bases_underwear_goes_under_its_clothes() {
             bare += usize::from(lit(0) && !lit(1));
             untucked += usize::from(lit(1) && !lit(2));
         }
-        // (A garment of net hides no skin: its red is empty.)
+        // (A garment of net hides no skin: its red is empty. Thin glasses
+        // lie off the skin everywhere: they hide nothing at all.)
+        if item.slot == "eyewear" && red == 0 && green == 0 {
+            continue;
+        }
         assert!(green > 0 && green >= red, "{id}: red {red}, green {green}");
         assert_eq!(bare, 0, "{id}: skin hidden where cloth beneath isn't");
         assert_eq!(untucked, 0, "{id}: blue is at least green");
