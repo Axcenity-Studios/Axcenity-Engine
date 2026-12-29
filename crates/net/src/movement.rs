@@ -174,7 +174,9 @@ impl StillParts {
 ///   never stops it, so an honest character's body slips into it (the
 ///   crowd scene's Beacon, a ball at chest height, got a bot kicked).
 /// - Up or down, over where it went: its feet's path when it falls, its
-///   head's when it rises. A character sinking through a floor goes feet
+///   head's when it rises. A root that comes down no further than a
+///   crouch lowers it may only have crouched, its feet still (once:
+///   `lowered`, kept per character, is how much of that is used). A character sinking through a floor goes feet
 ///   first (the `noclip` bot); one whose root is in a lamp between its
 ///   feet and its head falls out of it (the crowd scene's Spotlight held
 ///   an honest bot there).
@@ -192,6 +194,7 @@ pub fn character_through_wall(
     group: Option<String>,
     skip: &[InstanceId],
     still: &mut StillParts,
+    lowered: &mut f32,
     now: f64,
     was: Vector3,
     to: Vector3,
@@ -238,15 +241,45 @@ pub fn character_through_wall(
     } else {
         probes.head
     };
-    let mut passed = Vec::new();
-    while passed.len() <= SKIPS
-        && let Some(part) = path(end, level, to, &passed)
-    {
-        if still.still(world, part, now) {
-            return true;
+    let mut through = |from: f32, upto: f32| {
+        let (from, upto) = (
+            Vector3::new(level.x, from, level.z),
+            Vector3::new(to.x, upto, to.z),
+        );
+        let mut passed = Vec::new();
+        while passed.len() <= SKIPS
+            && let Some(part) = path(end, from, upto, &passed)
+        {
+            if still.still(world, part, now) {
+                return true;
+            }
+            passed.push(part);
         }
-        passed.push(part);
+        false
+    };
+    if to.y > was.y {
+        // Standing up gives back what a crouch used (below).
+        *lowered = (*lowered - (to.y - was.y)).max(0.0);
+        return through(was.y, to.y);
     }
+    // A crouch (or a slide from a run) lowers the root toward the feet,
+    // which stay where they were, while the server's copy stands and would
+    // have them in the floor (2026-12-29). `lowered` is how far its moves
+    // down have lowered the root that way, so its feet are that much
+    // higher than the copy's; a crouch lowers it once, as far as
+    // `crouch`, and a client that sinks a little at a time is still caught.
+    let used = *lowered;
+    if !through(was.y + used, to.y + used) {
+        return false;
+    }
+    let crouched = (probes.crouch - used).clamp(0.0, was.y - to.y);
+    if crouched <= 0.0 {
+        return true;
+    }
+    if to.y + crouched < was.y && through(was.y + used, to.y + used + crouched) {
+        return true;
+    }
+    *lowered = used + crouched;
     false
 }
 
@@ -432,20 +465,23 @@ fn feet_below(world: &World, character: InstanceId) -> Option<(f64, f64)> {
 /// The highest a character may be `seconds` after it last stood at
 /// `height`, with `jump_height`: a jump's arc, flat at its top for as long
 /// as it rises, then falling at `Workspace.Gravity` for [`SLOWEST_FALL`]
-/// of the time, with the policy's `tolerance` on the jump. `None` when
-/// nothing pulls it down.
+/// of the time, with the policy's `tolerance` on the jump. `gravity_scale`
+/// is the controller's `GravityScale`: it falls and launches by that share
+/// of the pull. `None` when nothing pulls it down.
 pub fn highest(
     world: &World,
     height: f64,
     jump_height: f64,
+    gravity_scale: f64,
     seconds: f64,
     tolerance: f64,
 ) -> Option<f64> {
-    let fall = f64::from(gravity(world));
+    let scale = gravity_scale.max(0.0);
+    let fall = f64::from(gravity(world)) * scale;
     if fall <= 0.0 {
         return None;
     }
-    let launch = (2.0 * f64::from(axcenity_physics::GRAVITY) * jump_height.max(0.0)).sqrt();
+    let launch = (2.0 * f64::from(axcenity_physics::GRAVITY) * scale * jump_height.max(0.0)).sqrt();
     let rises = launch / fall;
     let top = height + launch * launch / (2.0 * fall) * tolerance + AIR_SLACK;
     let falling = (seconds - AIR_GRACE - rises).max(0.0) * SLOWEST_FALL;
@@ -651,12 +687,12 @@ mod tests {
     fn a_jumps_arc_is_allowed_and_hovering_is_not() {
         let world = World::new();
         // JumpHeight 7.2: the top is reached in about a quarter second.
-        let top = highest(&world, 0.0, 7.2, 0.4, 1.15).unwrap();
+        let top = highest(&world, 0.0, 7.2, 1.0, 0.4, 1.15).unwrap();
         assert!(top > 7.2, "{top}");
         // Hovering at the top is refused within a second and a half
         // (Phase 11 lets a game at 2.5 frames a second fall).
-        assert!(highest(&world, 0.0, 7.2, 1.0, 1.15).unwrap() > top - 2.0);
-        assert!(highest(&world, 0.0, 7.2, 1.5, 1.15).unwrap() < 7.2);
-        assert!(highest(&world, 10.0, 7.2, 4.0, 1.15).unwrap() < 0.0);
+        assert!(highest(&world, 0.0, 7.2, 1.0, 1.0, 1.15).unwrap() > top - 2.0);
+        assert!(highest(&world, 0.0, 7.2, 1.0, 1.5, 1.15).unwrap() < 7.2);
+        assert!(highest(&world, 10.0, 7.2, 1.0, 4.0, 1.15).unwrap() < 0.0);
     }
 }

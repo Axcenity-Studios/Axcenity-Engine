@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "editor"
+title = "Place lights with a click and adjust them with handles in the Scene view"
+details = "The Lighting tool's floating panel is gone: the Lighting button on the Build tab is now a dropdown with a picture of each light. Pick Point, Spot or Rect and click in the Scene view to place it on its own, just off the surface under the pointer; the tool stays on to place more until you press Escape. A selected light shows drag handles for how far it reaches, a spot light's cone and inner cone, a rect light's width and height and the bulb size, with the value shown while you drag; click the value to type an exact one. Right-click with a spot or rect light selected and choose Point at Here to aim it. A small bar under the view sets its brightness, color temperature in kelvin, color and shadows. Dragging a light onto a part in the Explorer, or Attach to Nearest Part, puts it on that part where it stands, and it moves with the part; Detach from Part takes it off again. Lights have a new Temperature (6500 K, the default, is exactly white, so existing lights look the same), SpotLights a ConeSoftness, and lights in parts a SitsOnPart switch (on by default, as before)."
+features = ["editor.building-tools", "editor.explorer", "renderer.pbr"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

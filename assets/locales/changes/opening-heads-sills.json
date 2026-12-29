@@ -1,0 +1,57 @@
+{
+  "de": {
+    "Head and sill": "Sturz und Fensterbank",
+    "Head outside": "Sturz außen",
+    "Sill outside": "Fensterbank außen"
+  },
+  "es": {
+    "Head and sill": "Dintel y alféizar",
+    "Head outside": "Dintel exterior",
+    "Sill outside": "Alféizar exterior"
+  },
+  "fr": {
+    "Head and sill": "Linteau et appui",
+    "Head outside": "Linteau extérieur",
+    "Sill outside": "Appui extérieur"
+  },
+  "it": {
+    "Head and sill": "Architrave e davanzale",
+    "Head outside": "Architrave esterno",
+    "Sill outside": "Davanzale esterno"
+  },
+  "ja": {
+    "Head and sill": "まぐさと窓台",
+    "Head outside": "外側のまぐさ",
+    "Sill outside": "外側の窓台"
+  },
+  "ko": {
+    "Head and sill": "인방과 창턱",
+    "Head outside": "바깥 인방",
+    "Sill outside": "바깥 창턱"
+  },
+  "pl": {
+    "Head and sill": "Nadproże i parapet",
+    "Head outside": "Nadproże zewnętrzne",
+    "Sill outside": "Parapet zewnętrzny"
+  },
+  "pt-BR": {
+    "Head and sill": "Verga e peitoril",
+    "Head outside": "Verga externa",
+    "Sill outside": "Peitoril externo"
+  },
+  "ru": {
+    "Head and sill": "Перемычка и подоконник",
+    "Head outside": "Перемычка снаружи",
+    "Sill outside": "Отлив снаружи"
+  },
+  "tr": {
+    "Head and sill": "Lento ve denizlik",
+    "Head outside": "Dış lento",
+    "Sill outside": "Dış denizlik"
+  },
+  "zh-Hans": {
+    "Head and sill": "过梁和窗台",
+    "Head outside": "外侧过梁",
+    "Sill outside": "外侧窗台"
+  }
+}

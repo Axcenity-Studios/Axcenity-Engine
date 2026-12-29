@@ -108,4 +108,30 @@ mod tests {
         world.destroy(clouds).unwrap();
         assert_eq!(clouds_in(&world), Clouds::default());
     }
+
+    /// Rain falls from an overcast: Overgrown Street's thin clouds (Cover
+    /// 0.8, Density 0.28) let the sun through in patches over a rainy
+    /// forest, black on the shadow side of a player (Paul, 2026-12-25).
+    #[test]
+    fn falling_rain_or_snow_closes_and_thickens_the_clouds_it_falls_from() {
+        let thin = Clouds {
+            cover: 0.8,
+            density: 0.28,
+            ..Clouds::default()
+        };
+        assert_eq!(thin.under_falling(0.0), thin, "nothing falling");
+        let full = thin.under_falling(1.0);
+        assert_eq!((full.cover, full.density), (1.0, Clouds::FALLING_DENSITY));
+        let light = thin.under_falling(0.5);
+        assert!((light.cover - 0.9).abs() < 1e-6, "{light:?}");
+        assert!(light.density > thin.density && light.density < full.density);
+        let thick = Clouds {
+            density: 0.9,
+            ..thin
+        };
+        assert_eq!(thick.under_falling(1.0).density, 0.9, "never thinner");
+        // No clouds stay none: the sky is the world's to set.
+        assert_eq!(Clouds::default().under_falling(1.0), Clouds::default());
+        assert_eq!(thin.under_falling(f32::NAN), thin);
+    }
 }

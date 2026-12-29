@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "terrain"
+title = "Lay utility poles along roads you have drawn with the Utility line tool"
+details = "The Roads panel's Utility line tool puts utility poles along existing roads: point at one side of a road and click, or drag along several roads, and each gets a run of poles on that side, as one undo step. The side shows as a line along the road's edge with a mark where each pole will go. A round handle beside each road with poles on one side flips them to the other side. The poles are separate poles, so each can still be moved or deleted."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

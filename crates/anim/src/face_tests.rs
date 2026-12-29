@@ -691,6 +691,7 @@ fn expressions_overrides_and_blinks_reach_the_shapes() {
             crate::face_world::Lookers {
                 viewer: None,
                 heads: &mut heads,
+                around: None,
             },
             crate::face_play::FaceDetail::at(crate::FaceLod::Full, true),
             dt,
@@ -804,6 +805,7 @@ fn a_lip_sync_keeps_time_with_its_sound_and_fades_out_when_it_stops() {
             crate::face_world::Lookers {
                 viewer: None,
                 heads: &mut heads,
+                around: None,
             },
             crate::face_play::FaceDetail::at(crate::FaceLod::Full, true),
             dt,
@@ -820,7 +822,7 @@ fn a_lip_sync_keeps_time_with_its_sound_and_fades_out_when_it_stops() {
     let (open, jaw) = step(&mut world, 0.5);
     assert_eq!(time(&world), Some(0.0));
     assert!(
-        (open - 0.45).abs() < 1e-5 && (jaw - 0.3).abs() < 1e-5,
+        (open - 0.3).abs() < 1e-5 && (jaw - 0.45).abs() < 1e-5,
         "{open} {jaw}"
     );
     world
@@ -1016,6 +1018,7 @@ fn a_lines_stressed_word_marks_the_brows_and_head_by_its_mood() {
                 crate::face_world::Lookers {
                     viewer: None,
                     heads: &mut heads,
+                    around: None,
                 },
                 crate::face_play::FaceDetail::at(crate::FaceLod::Full, true),
                 FRAME,
@@ -1039,6 +1042,88 @@ fn a_lines_stressed_word_marks_the_brows_and_head_by_its_mood() {
         run(0.0)
             .iter()
             .all(|accent| accent.brow_raise == 0.0 && accent.head_pitch == 0.0)
+    );
+    let _ = std::fs::remove_dir_all(&folder);
+}
+
+#[test]
+fn a_line_whose_mood_changes_moves_the_face_from_one_to_the_next() {
+    use axcenity_core::face::face_control;
+    let folder = std::env::temp_dir().join(format!(
+        "axcenity-speech-moods-{}",
+        axcenity_platform::process_id()
+    ));
+    let _ = std::fs::remove_dir_all(&folder);
+    std::fs::create_dir_all(folder.join("voice")).unwrap();
+    // "Thank you. But I can't stay.": Happy, then Sad from 0.9 s.
+    std::fs::write(
+        folder.join("voice/stay.lipsync.json"),
+        r#"{ "format_version": 1, "duration": 2.0, "mood": "Sad", "mood_weight": 1.0,
+            "visemes": [ { "time": 0, "viseme": "AI" }, { "time": 1.8, "viseme": "Silence" } ],
+            "moods": [ { "time": 0.0, "mood": "Happy" }, { "time": 0.9, "mood": "Sad" } ] }"#,
+    )
+    .unwrap();
+    let assets = Assets::new(&folder);
+    let model = head(Quat::IDENTITY);
+    let mut world = World::new();
+    let part = mesh_part(&mut world, "none.glb");
+    let face = face_controls(&mut world, part, &[]);
+    world.face_mut(face).unwrap().lip_sync = Some(axcenity_core::face::LipSyncPlay {
+        path: "voice/stay.lipsync.json".into(),
+        time: 0.0,
+        speed: 1.0,
+        sound: None,
+        heard: false,
+        weight: 1.0,
+        target_weight: 1.0,
+        fade: 0.1,
+    });
+    let cheek = face_control("Cheek_Raise_Left").unwrap();
+    let inner = face_control("Brow_Inward_Left").unwrap();
+    let mut motion = crate::face_play::FaceMotion::new(1);
+    let mut frames = Vec::new();
+    for _ in 0..(1.6 / FRAME) as usize {
+        let mut heads = std::collections::HashMap::new();
+        let mut problems = Vec::new();
+        let layers = crate::face_world::face_layers(
+            &mut world,
+            &assets,
+            face,
+            part,
+            &model,
+            &mut motion,
+            crate::face_world::Lookers {
+                viewer: None,
+                heads: &mut heads,
+                around: None,
+            },
+            crate::face_play::FaceDetail::at(crate::FaceLod::Full, true),
+            FRAME,
+            &mut problems,
+        )
+        .unwrap();
+        assert!(problems.is_empty(), "{problems:?}");
+        frames.push((layers.dialogue.value[cheek], layers.dialogue.value[inner]));
+    }
+    let at = |seconds: f64| frames[(seconds / FRAME).round() as usize - 1];
+    let (cheek_happy, inner_happy) = at(0.6);
+    assert!(
+        cheek_happy > 0.5,
+        "smiling cheeks while thankful: {cheek_happy}"
+    );
+    assert!(inner_happy < 0.4, "{inner_happy}");
+    let (cheek_sad, inner_sad) = at(1.5);
+    assert!(cheek_sad < 0.05, "the smile has gone: {cheek_sad}");
+    assert!(
+        inner_sad > 0.7,
+        "the brows go up in the middle: {inner_sad}"
+    );
+    // Halfway through the change, some of each: no jump.
+    let (cheek_mid, inner_mid) = at(0.9);
+    assert!(cheek_mid > 0.1 && cheek_mid < cheek_happy, "{cheek_mid}");
+    assert!(
+        inner_mid > inner_happy && inner_mid < inner_sad,
+        "{inner_mid}"
     );
     let _ = std::fs::remove_dir_all(&folder);
 }

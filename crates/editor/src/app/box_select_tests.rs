@@ -296,6 +296,8 @@ fn placeless(what: Insertable) -> bool {
         | Insertable::ItemContainer
         // The screen's UI, drawn over the game, not in the world.
         | Insertable::HealthBar
+        // How InteractPrompts look on screen: a style, not a thing.
+        | Insertable::PromptStyle
     ) || Insertable::UI.contains(&what)
 }
 
@@ -409,4 +411,93 @@ fn a_box_picks_a_street_piece() {
         .unwrap();
     let boxed = boxed_all(&app, false);
     assert!(picks(&app, &boxed, pole), "{boxed:?}");
+}
+
+/// Paul (2026-12-25): choose what the box picks up. A kind switched off is
+/// left out; Wholly inside needs all of a thing in the box; and with
+/// "Clicks skip the kinds that are off" a click goes through to what's
+/// behind.
+#[test]
+fn the_filter_chooses_what_a_box_and_a_click_pick_up() {
+    use crate::viewport::box_filter::BoxKind;
+    let mut app = EditorApp::new(None);
+    let near = block(
+        &mut app,
+        "Near",
+        Vector3::new(0.0, 1.0, 0.0),
+        Vector3::new(2.0, 2.0, 2.0),
+    );
+    let long = block(
+        &mut app,
+        "Long",
+        Vector3::new(0.0, 1.0, -10.0),
+        Vector3::new(400.0, 2.0, 2.0),
+    );
+    let a0 = attachment(&mut app, near, Vector3::new(1.0, 0.0, 0.0));
+    let a1 = attachment(&mut app, long, Vector3::new(0.0, 0.0, 1.0));
+    let hinge = joint(&mut app, ClassName::HingeConstraint, [a0, a1]);
+    app.viewport
+        .look_at(Vec3::new(0.0, 10.0, 30.0), Vec3::new(0.0, 1.0, -5.0));
+
+    let all = boxed_all(&app, false);
+    assert!(all.contains(&near) && all.contains(&long) && all.contains(&hinge));
+    // Joints off: the hinge is left out.
+    app.viewport.box_filter.set(BoxKind::Joints, false);
+    let parts_only = boxed_all(&app, false);
+    assert!(parts_only.contains(&near) && !parts_only.contains(&hinge));
+    // Wholly inside: the long block reaches past the view's sides.
+    app.viewport.box_filter.whole = true;
+    let whole = boxed_all(&app, false);
+    assert!(whole.contains(&near) && !whole.contains(&long), "{whole:?}");
+    app.viewport.box_filter.all();
+    app.viewport.box_filter.whole = false;
+
+    // Parts off and clicks following the filter: nothing in front to pick.
+    app.viewport.box_filter.set(BoxKind::Parts, false);
+    assert!(!app.viewport.box_filter.skips_click(&app.world, near));
+    app.viewport.box_filter.clicks = true;
+    assert!(app.viewport.box_filter.skips_click(&app.world, near));
+    assert!(!app.viewport.box_filter.skips_click(&app.world, hinge));
+}
+
+/// A box with Ctrl on a plain drag takes what it reaches out of the
+/// selection; with Shift it adds.
+#[test]
+fn a_ctrl_box_takes_away_and_a_shift_box_adds() {
+    use crate::viewport::{BoxMode, BoxSelected};
+    let mut app = EditorApp::new(None);
+    let a = block(
+        &mut app,
+        "A",
+        Vector3::new(0.0, 0.0, 0.0),
+        Vector3::new(1.0, 1.0, 1.0),
+    );
+    let b = block(
+        &mut app,
+        "B",
+        Vector3::new(4.0, 0.0, 0.0),
+        Vector3::new(1.0, 1.0, 1.0),
+    );
+    let c = block(
+        &mut app,
+        "C",
+        Vector3::new(8.0, 0.0, 0.0),
+        Vector3::new(1.0, 1.0, 1.0),
+    );
+    app.select_many(vec![a, b]);
+    app.select_boxed(BoxSelected {
+        ids: vec![c],
+        mode: BoxMode::Add,
+    });
+    assert_eq!(app.selection, vec![a, b, c]);
+    app.select_boxed(BoxSelected {
+        ids: vec![b, c],
+        mode: BoxMode::Remove,
+    });
+    assert_eq!(app.selection, vec![a]);
+    app.select_boxed(BoxSelected {
+        ids: vec![c],
+        mode: BoxMode::Replace,
+    });
+    assert_eq!(app.selection, vec![c]);
 }

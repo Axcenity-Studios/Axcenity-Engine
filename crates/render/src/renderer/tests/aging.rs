@@ -129,3 +129,64 @@ fn a_weathering_greens_rusts_dirties_and_peels_a_wall_and_none_changes_nothing()
     eprintln!("peel: {before} -> {after} pale pixels");
     assert!(after > before + 40, "the plaster under the paint shows");
 }
+
+/// How often the wall's peeled pixels (brighter than `level`) change to
+/// paint and back: along its rows, then down its columns.
+fn changes(pixels: &[u8], size: u32, level: u8) -> (usize, usize) {
+    let peeled = |x: u32, y: u32| {
+        let p = &pixels[((y * size + x) * 4) as usize..][..3];
+        p.iter().all(|&c| c > level)
+    };
+    let (mut across, mut down) = (0, 0);
+    for y in 0..size - 1 {
+        for x in 0..size - 1 {
+            across += usize::from(peeled(x, y) != peeled(x + 1, y));
+            down += usize::from(peeled(x, y) != peeled(x, y + 1));
+        }
+    }
+    (across, down)
+}
+
+#[test]
+fn paint_on_wood_peels_in_strips_along_its_grain() {
+    let Some((device, queue)) = test_device() else {
+        eprintln!("skipped: no graphics adapter on this machine");
+        return;
+    };
+    let size = 96;
+    let gpu = &mut TextureRenderer::new(&device, &queue, size, size);
+    let dark_paint = [0.08, 0.1, 0.25];
+    let mut peeled_along = |grain: [f32; 3]| {
+        let pixels = wall(
+            gpu,
+            dark_paint,
+            0.0,
+            only(|aging| {
+                aging.peel = 0.7;
+                aging.wood_under = true;
+                aging.grain = Some(grain);
+            }),
+        );
+        changes(&pixels, size, 60)
+    };
+    // Up the wall (a picket), then along it (a rail). (Peeling also
+    // grows toward the ground, which adds changes down the wall: measured
+    // 550 across and 196 down with the grain up, 150 and 640 along.)
+    // (As long as half the wall, 3 tall and 4 wide, so its ends are its
+    // edges.)
+    let (up_across, up_down) = peeled_along([0.0, 1.5, 0.0]);
+    let (along_across, along_down) = peeled_along([2.0, 0.0, 0.0]);
+    eprintln!("grain up: {up_across} across, {up_down} down; along: {along_across}, {along_down}");
+    assert!(
+        up_across > 0 && along_down > 0,
+        "some paint peels and some stays"
+    );
+    assert!(
+        up_down * 3 < up_across * 2,
+        "grain up: strips run up the wall ({up_down} changes down, {up_across} across)"
+    );
+    assert!(
+        along_across * 3 < along_down * 2,
+        "grain along: strips run along it ({along_across} changes across, {along_down} down)"
+    );
+}

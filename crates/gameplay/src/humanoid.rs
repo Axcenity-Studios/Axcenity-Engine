@@ -635,6 +635,9 @@ pub struct Humanoids {
     /// dead or ragdolled), and its feet last frame, to tell walking from
     /// standing.
     playing: HashMap<InstanceId, Option<&'static str>>,
+    /// Seconds each has played `SlideEnd` for, ending a slide from a run
+    /// crouched: it gets up as far as the take's crouch, then crouches.
+    settling: HashMap<InstanceId, f32>,
     feet: HashMap<InstanceId, Vector3>,
     /// How fast each walks across the ground, eased (units a second), for
     /// its Animator's `Speed` parameter.
@@ -643,6 +646,12 @@ pub struct Humanoids {
     /// used to synthesize `TrajectoryIntent` for remote characters whose
     /// controllers are not stepped on this device.
     velocities: HashMap<InstanceId, Vector3>,
+    /// The movement record made up for a character whose controller isn't
+    /// stepped on this device (another player's), from its replicated
+    /// motion: which way it goes next to where it faces, so its walk turns
+    /// toward a strafe and it backs away with the backward walk as it does
+    /// on its own device ([`followed_movement`]).
+    followed: HashMap<InstanceId, axcenity_core::locomotion::MoveFrame>,
     /// Characters whose Ragdoll was looked into for `RagdollOnDeath`: built
     /// in its skinned body, or none could be (no skeleton), so each is
     /// tried once.
@@ -653,6 +662,59 @@ pub struct Humanoids {
     nav: SharedNavMesh,
     nav_shared: bool,
 }
+
+/// A movement record for `holder`, whose controller isn't stepped on this
+/// device, from its Humanoid `state` and its eased `velocity` (world units
+/// a second): walking or standing on the ground, falling in the air, with
+/// the heading next to where its root part faces and `backward` held from
+/// `last` as the controller holds it (`axcenity_core::locomotion`).
+fn followed_movement(
+    world: &World,
+    holder: InstanceId,
+    state: Option<State>,
+    velocity: Vector3,
+    last: &axcenity_core::locomotion::MoveFrame,
+) -> axcenity_core::locomotion::MoveFrame {
+    use axcenity_core::locomotion::{BACK_FROM, BACK_UNTIL, MoveFrame, MoveKind};
+    let grounded = matches!(state, None | Some(State::Running | State::Landed));
+    let moving = velocity.x.hypot(velocity.z) > FOLLOWED_MOVING;
+    let facing = world
+        .find_first_child(holder, "HumanoidRootPart")
+        .or_else(|| {
+            world
+                .get(holder)?
+                .property("PrimaryPart")
+                .and_then(Value::as_instance)
+        })
+        .and_then(|root| world.get(root)?.property("Orientation")?.as_vector3())
+        .filter(|orientation| orientation.y.is_finite())
+        .map(|orientation| orientation.y.to_radians());
+    let heading = facing.filter(|_| grounded && moving).map(|facing| {
+        let turn = std::f32::consts::TAU;
+        let angle = (-velocity.x).atan2(-velocity.z) - facing;
+        angle - turn * ((angle + std::f32::consts::PI) / turn).floor()
+    });
+    let backward = heading
+        .is_some_and(|heading| heading.abs() > if last.backward { BACK_UNTIL } else { BACK_FROM });
+    let kind = match (grounded, moving) {
+        (false, _) => MoveKind::Fall,
+        (true, true) => MoveKind::Walk,
+        (true, false) => MoveKind::Idle,
+    };
+    MoveFrame {
+        kind,
+        time: if kind == last.kind { last.time } else { 0.0 },
+        velocity,
+        grounded,
+        heading,
+        backward,
+        ..MoveFrame::default()
+    }
+}
+
+/// Slower across the ground than this (units a second), another player's
+/// character reads as standing.
+const FOLLOWED_MOVING: f32 = 0.8;
 
 fn across(a: Vector3, b: Vector3) -> f32 {
     (b.x - a.x).hypot(b.z - a.z)
@@ -734,9 +796,11 @@ impl Humanoids {
             .borrow_mut()
             .retain(|id, _| humanoids.contains(id));
         self.playing.retain(|id, _| humanoids.contains(id));
+        self.settling.retain(|id, _| humanoids.contains(id));
         self.feet.retain(|id, _| humanoids.contains(id));
         self.speeds.retain(|id, _| humanoids.contains(id));
         self.velocities.retain(|id, _| humanoids.contains(id));
+        self.followed.retain(|id, _| humanoids.contains(id));
         self.ragdolls_made.retain(|id| humanoids.contains(id));
         let mut events = Vec::new();
         for &humanoid in &humanoids {
@@ -796,9 +860,11 @@ impl Humanoids {
             .borrow_mut()
             .retain(|id, _| humanoids.contains(id));
         self.playing.retain(|id, _| humanoids.contains(id));
+        self.settling.retain(|id, _| humanoids.contains(id));
         self.feet.retain(|id, _| humanoids.contains(id));
         self.speeds.retain(|id, _| humanoids.contains(id));
         self.velocities.retain(|id, _| humanoids.contains(id));
+        self.followed.retain(|id, _| humanoids.contains(id));
         for &humanoid in &humanoids {
             let Some(holder) = holder(world, humanoid) else {
                 continue;
@@ -1044,6 +1110,29 @@ impl Humanoids {
                 from_script: false,
             });
         }
+        // What its movement did (vault, hang, slide...), for animation's
+        // post-pass to place hands, feet and head by.
+        // Another player's character has no record here: one is made from
+        // its replicated motion.
+        let movement = match pieces.controller {
+            Some(controller) => match controllers.movement(controller) {
+                Some(frame) => {
+                    self.followed.remove(&humanoid);
+                    Some(frame)
+                }
+                None => {
+                    let state = self.states.0.borrow().get(&humanoid).copied();
+                    let last = self.followed.get(&humanoid).copied().unwrap_or_default();
+                    let frame = followed_movement(world, holder, state, eased_vel, &last);
+                    self.followed.insert(humanoid, frame);
+                    Some(frame)
+                }
+            },
+            None => None,
+        };
+        if let Some(live) = pieces.animator.and_then(|id| world.animator_mut(id)) {
+            live.movement = movement;
+        }
         let state = self.states.0.borrow().get(&humanoid).copied();
         let path = pieces
             .animator
@@ -1093,7 +1182,24 @@ impl Humanoids {
                     live.current_state == LAND
                         || live.play.as_ref().is_some_and(|play| play.state == LAND)
                 });
+        let playing = self.playing.get(&humanoid).copied();
+        let settle = self.settling.get(&humanoid).copied();
+        let mut settled = None;
         let wanted = match state {
+            Some(State::Running | State::Landed)
+                if pieces
+                    .controller
+                    .is_some_and(|controller| controllers.run_sliding(controller))
+                    && (has(SLIDE_START) || has("Slide")) =>
+            {
+                // Along the ground from a run (RunSlide): down into the
+                // slide, which goes on into its loop.
+                Some(if has(SLIDE_START) {
+                    SLIDE_START
+                } else {
+                    "Slide"
+                })
+            }
             Some(State::Running | State::Landed)
                 if pieces
                     .controller
@@ -1108,14 +1214,102 @@ impl Humanoids {
                 let walk = number(world, controller, "WalkSpeed") as f32;
                 let run = number(world, controller, "RunSpeed") as f32;
                 let crouched = controllers.crouched(controller);
+                let backing = movement.is_some_and(|frame| frame.backward);
                 // Remote characters (no locally-stepped controller intent) use
                 // eased speed so a 1-frame packet stall never flickers Walk -> Idle.
+                // Turning round, its speed passes nearly nothing for a frame
+                // or two while it still means to walk: the eased speed keeps
+                // it walking through, rather than a blink of Idle
+                // (2026-12-26). Against a wall it eases to a stand.
+                let wants =
+                    local_intent.is_some_and(|intent| intent.asked.x.hypot(intent.asked.z) > 0.5);
                 let (locomotion_speed, idle_cutoff) = if local_intent.is_some() {
-                    (speed, 0.5)
+                    (if wants { speed.max(eased) } else { speed }, 0.5)
                 } else {
                     (eased, REMOTE_IDLE_SPEED)
                 };
-                if locomotion_speed < idle_cutoff {
+                // Let go of at a jog going ahead, it brakes on its next
+                // step and stands (2026-12-26): from the moment it's let go
+                // of until the stop has played, unless it moves again.
+                let ahead = movement
+                    .and_then(|frame| frame.heading)
+                    .is_none_or(|heading| heading.abs() < STOP_AHEAD);
+                let jogging = matches!(playing, Some(Some("Walk" | "Run")))
+                    && run > walk
+                    && speed > (walk + run) * 0.5;
+                let stopping = playing == Some(Some(JOG_STOP))
+                    && pieces
+                        .animator
+                        .and_then(|animator| world.animator(animator))
+                        .is_some_and(|live| {
+                            live.current_state == JOG_STOP
+                                || machine()
+                                    .as_ref()
+                                    .and_then(|file| file.state(JOG_STOP))
+                                    .and_then(|stop| stop.other_foot.as_deref())
+                                    == Some(live.current_state.as_str())
+                                || live
+                                    .play
+                                    .as_ref()
+                                    .is_some_and(|play| play.state == JOG_STOP)
+                        });
+                // Out of a slide from a run, standing with no key held, it
+                // gets up (`SlideEnd`), until that has played or it moves.
+                let slid = playing == Some(Some(SLIDE_START));
+                let rising = playing == Some(Some(SLIDE_END))
+                    && pieces
+                        .animator
+                        .and_then(|animator| world.animator(animator))
+                        .is_some_and(|live| {
+                            live.current_state == SLIDE_END
+                                || live
+                                    .play
+                                    .as_ref()
+                                    .is_some_and(|play| play.state == SLIDE_END)
+                        });
+                if local_intent.is_some()
+                    && !wants
+                    && !crouched
+                    && (slid || rising)
+                    && has(SLIDE_END)
+                {
+                    Some(SLIDE_END)
+                } else if local_intent.is_some()
+                    && !wants
+                    && crouched
+                    && (slid || (settle.is_some() && playing == Some(Some(SLIDE_END))))
+                    && has(SLIDE_END)
+                    && has("Crouch")
+                {
+                    // Ending crouched, it gets up with `SlideEnd` as far as
+                    // the take's crouch (its weight over its feet), then
+                    // crouches from there: a blend from lying straight into
+                    // the crouch sat it in the air halfway.
+                    let time = settle.map_or(0.0, |time| time + dt);
+                    if time < SETTLE_AT {
+                        settled = Some(time);
+                        Some(SLIDE_END)
+                    } else {
+                        Some("Crouch")
+                    }
+                } else if local_intent.is_some()
+                    && !wants
+                    && crouched
+                    && (slid || playing == Some(Some("Crouch")))
+                    && has("Crouch")
+                {
+                    // Ending crouched, it settles straight into the crouch
+                    // and stays, with no key held, while the slide still
+                    // creeps: through a crouched walk for those few frames,
+                    // the blend started over and jumped.
+                    Some("Crouch")
+                } else if local_intent.is_some()
+                    && !wants
+                    && !crouched
+                    && (stopping || (jogging && ahead && !backing && has(JOG_STOP)))
+                {
+                    Some(JOG_STOP)
+                } else if locomotion_speed < idle_cutoff {
                     Some(if crouched && has("Crouch") {
                         "Crouch"
                     } else if landing || (state == Some(State::Landed) && !crouched && lands()) {
@@ -1124,7 +1318,15 @@ impl Humanoids {
                         "Idle"
                     })
                 } else if crouched && has("CrouchWalk") {
-                    Some("CrouchWalk")
+                    Some(if backing && has("CrouchWalkBack") {
+                        "CrouchWalkBack"
+                    } else {
+                        "CrouchWalk"
+                    })
+                } else if backing && has("WalkBack") {
+                    // Going more back than ahead (the movement record's
+                    // `backward`): the walk played backward (2026-12-26).
+                    Some("WalkBack")
                 } else if run > walk && locomotion_speed > (walk + run) * 0.5 && !walk_blends() {
                     Some("Run")
                 } else {
@@ -1147,7 +1349,10 @@ impl Humanoids {
             }
             _ => None,
         };
-        let playing = self.playing.get(&humanoid).copied();
+        match settled {
+            Some(time) => self.settling.insert(humanoid, time),
+            None => self.settling.remove(&humanoid),
+        };
         if playing == Some(wanted) {
             return;
         }
@@ -1155,9 +1360,9 @@ impl Humanoids {
         let (Some(name), Some(animator)) = (wanted, pieces.animator) else {
             return;
         };
-        // Land went back to Idle by itself: nothing to ask for.
+        // Land or a stop went back to Idle by itself: nothing to ask for.
         if name == "Idle"
-            && playing == Some(Some(LAND))
+            && matches!(playing, Some(Some(LAND | JOG_STOP | SLIDE_END)))
             && world
                 .animator(animator)
                 .is_some_and(|live| live.current_state == "Idle")
@@ -1172,8 +1377,20 @@ impl Humanoids {
             live.play = Some(PlayRequest {
                 state: name.to_owned(),
                 // The ground is met at once: a landing blends in faster
-                // than the Animator's own quarter second.
-                blend: (name == LAND).then_some(LAND_BLEND),
+                // than the Animator's own quarter second. Moving again
+                // cuts a stop short as quickly.
+                blend: if settled.is_some() && name == SLIDE_END {
+                    // Done blending in before it crouches from it: a blend
+                    // started over drops the state it came from.
+                    Some(SETTLE_BLEND)
+                } else if playing == Some(Some(SLIDE_END)) && name == "Crouch" {
+                    Some(SETTLE_BLEND)
+                } else if playing == Some(Some(SLIDE_START)) && name == "Crouch" {
+                    Some(SLIDE_SETTLE)
+                } else {
+                    (name == LAND || matches!(playing, Some(Some(JOG_STOP | SLIDE_END))))
+                        .then_some(LAND_BLEND)
+                },
             });
         }
     }
@@ -1181,6 +1398,18 @@ impl Humanoids {
 
 /// The Animator state a Humanoid plays as it comes down standing still.
 const LAND: &str = "Land";
+/// The Animator state a Humanoid plays as it stops from a jog: braking on
+/// the next step and standing (the machine plays it on the foot that
+/// comes down next, `StateDef::other_foot`).
+pub const JOG_STOP: &str = "JogStop";
+/// The Animator states a Humanoid plays sliding along the ground from a
+/// run (`RunSlide`): down into the slide (which goes on to its `Slide`
+/// loop), and getting up out of it when it stands still after.
+const SLIDE_START: &str = "SlideStart";
+const SLIDE_END: &str = "SlideEnd";
+/// How far from straight ahead (radians, 35°) a character may be going
+/// for a stop to brake: strafing or turning, it just stands.
+const STOP_AHEAD: f32 = 35.0 * std::f32::consts::PI / 180.0;
 /// The Animator Number parameter a Humanoid keeps at how fast it walks.
 pub const SPEED_PARAMETER: &str = "Speed";
 /// How long `Speed` takes to come most of the way (63%) to a new speed, in
@@ -1189,6 +1418,17 @@ pub const SPEED_PARAMETER: &str = "Speed";
 const SPEED_EASE: f32 = 0.1;
 /// How long the fall blends into the landing, in seconds.
 const LAND_BLEND: f64 = 0.1;
+/// How long a slide that ends crouched blends into the crouch, in seconds,
+/// for a machine without `SlideEnd`: the body comes up off the floor onto
+/// its feet, further than a step.
+const SLIDE_SETTLE: f64 = 0.45;
+/// How far into `SlideEnd` (seconds) the default character's take is
+/// crouched over its feet, about as low as `Crouch`, to crouch from.
+const SETTLE_AT: f32 = 0.2;
+/// How long it blends into `SlideEnd`, and from there into the crouch:
+/// short, since `SlideEnd` goes on standing up under a blend (at 0.35 s the
+/// head rose 30 cm and came down again), and done before [`SETTLE_AT`].
+const SETTLE_BLEND: f64 = 0.15;
 /// Eased speed below which a remote character returns to Idle (prevents
 /// single-frame network stalls from flickering Walk -> Idle while still
 /// settling to Idle smoothly after stopping).

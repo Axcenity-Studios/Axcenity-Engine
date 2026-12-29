@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "terrain"
+title = "Expansion joints, drains and approach slabs on girder bridges"
+details = "Concrete and steel girder bridges now have toothed steel expansion joints across the road at each end and over every pier, drain grates along the gutters with downspouts under the deck, and a concrete approach slab at each end, sealed to the road with a thin joint. The underside of every bridge deck no longer flickers with dark patches of road."
+features = ["terrain.studio", "editor.building-tools"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

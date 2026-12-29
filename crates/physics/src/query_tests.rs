@@ -887,3 +887,165 @@ fn a_scattered_tree_collides_as_its_trunk_and_shelters_with_its_crown() {
     );
     assert!(open.is_none(), "{open:?}");
 }
+
+/// A Terrain 32 units square with one tree scattered on it (a trunk 1
+/// across and 6 tall, its leaves 8 across from 4 up to 10), colliding or
+/// not.
+fn terrain_with_a_tree(collide: bool) -> (World, Assets) {
+    terrain_with_trees(collide, v(0.0, 0.0, 0.0), 32.0, &[(4.0, 4.0)])
+}
+
+/// A Terrain `size` units square at `position` (9 × 9 samples), with that
+/// tree at each of `spots` (in samples).
+fn terrain_with_trees(
+    collide: bool,
+    position: Vector3,
+    size: f32,
+    spots: &[(f32, f32)],
+) -> (World, Assets) {
+    let leaves = axcenity_assets::ModelMaterial {
+        flutter: 0.1,
+        translucency: 0.4,
+        ..axcenity_assets::ModelMaterial::default()
+    };
+    let tree = axcenity_assets::Model::from_primitives(vec![
+        box_primitive(
+            [-0.5, 0.0, -0.5],
+            [0.5, 6.0, 0.5],
+            axcenity_assets::ModelMaterial::default(),
+        ),
+        box_primitive([-4.0, 4.0, -4.0], [4.0, 10.0, 4.0], leaves),
+    ])
+    .unwrap();
+    let assets = Assets::default();
+    assets.insert("tree.glb", tree);
+    let mut world = World::new();
+    let terrain = world.create(ClassName::Terrain).unwrap();
+    world.set_parent(terrain, Some(world.workspace())).unwrap();
+    set(&mut world, terrain, "Position", Value::Vector3(position));
+    set(
+        &mut world,
+        terrain,
+        "Size",
+        Value::Vector3(v(size, 16.0, size)),
+    );
+    let mut data = axcenity_core::TerrainData::flat(9, 9, 0.0).unwrap();
+    for &(x, z) in spots {
+        data.foliage_mut().push(axcenity_core::FoliageInstance {
+            source: axcenity_core::FoliageSource::Model("tree.glb".to_owned()),
+            x,
+            z,
+            yaw: 0.0,
+            scale: 1.0,
+            collide,
+            shadow: true,
+            lean: 0.0,
+            sink: 0.0,
+        });
+    }
+    world.set_terrain(terrain, std::sync::Arc::new(data));
+    (world, assets)
+}
+
+/// A tree that doesn't collide still shelters what's under it from the
+/// rain, the snow and the sky (2026-12-25: Overgrown Street's forest is
+/// 14,581 scattered trees, none colliding, so the weather saw no canopy
+/// anywhere in it and the wet forest mirrored the open sky). Anyone walks
+/// through it, and only the weather's rays find its crown.
+#[test]
+fn a_tree_that_doesnt_collide_still_shelters_with_its_crown() {
+    let (world, assets) = terrain_with_a_tree(false);
+    let down = |x: f32| {
+        raycast(
+            &world,
+            &assets,
+            v(x, 30.0, 0.0),
+            v(0.0, -40.0, 0.0),
+            &QueryParams::default(),
+        )
+        .expect("the ground")
+    };
+    let ground_y = down(12.0).position.y;
+    // No trunk stops anyone: a ray down on it meets the ground.
+    assert!((down(0.0).position.y - ground_y).abs() < 1e-3);
+    // The weather's rays meet the crown at its top, over the trunk and
+    // beside it, and pass by outside it.
+    let rain = surface_hits(
+        &world,
+        &assets,
+        None,
+        &[
+            (v(0.0, 30.0, 0.0), v(0.0, -10.0, 0.0)),
+            (v(2.5, 30.0, 0.0), v(2.5, -10.0, 0.0)),
+            (v(6.0, 30.0, 0.0), v(6.0, -10.0, 0.0)),
+        ],
+    );
+    for crown in &rain[..2] {
+        let crown = crown.unwrap();
+        assert!(
+            (crown.position.y - (ground_y + 10.0)).abs() < 0.05
+                && crown.plant.is_some()
+                && !crown.can_collide,
+            "a crown, which particles pass: {crown:?}"
+        );
+    }
+    let open = rain[2].unwrap();
+    assert!(
+        (open.position.y - ground_y).abs() < 1e-3 && open.plant.is_none(),
+        "{open:?}"
+    );
+    // From under the crown, a query asking for crowns meets it, and a
+    // plain one doesn't.
+    let up = |params: &QueryParams| {
+        raycast(
+            &world,
+            &assets,
+            v(2.5, ground_y + 1.0, 0.0),
+            v(0.0, 40.0, 0.0),
+            params,
+        )
+    };
+    let crowns = QueryParams {
+        crowns: true,
+        ..QueryParams::default()
+    };
+    assert!(up(&crowns).is_some_and(|hit| hit.plant.is_some()));
+    assert!(up(&QueryParams::default()).is_none());
+}
+
+/// Crowns are looked up by where they stand ([`Crowns`]): over a moved
+/// terrain with trees scattered far apart, a ray down on each finds its
+/// crown, and one between them the ground.
+#[test]
+fn each_crown_is_found_where_it_stands_however_many_there_are() {
+    let spots: Vec<(f32, f32)> = (0..9)
+        .flat_map(|x| (0..9).map(move |z| (x as f32, z as f32)))
+        .filter(|&(x, z)| (x + z) % 2.0 == 0.0)
+        .collect();
+    let at = v(100.0, 0.0, -50.0);
+    let (world, assets) = terrain_with_trees(false, at, 256.0, &spots);
+    // 9 samples over 256 units: 32 units apart, from -128 to 128.
+    let place = |(x, z): (f32, f32)| (at.x - 128.0 + 32.0 * x, at.z - 128.0 + 32.0 * z);
+    let paths: Vec<_> = spots
+        .iter()
+        .map(|&spot| {
+            let (x, z) = place(spot);
+            (v(x + 2.0, 30.0, z), v(x + 2.0, -10.0, z))
+        })
+        .collect();
+    // One at a time, so each looks only near itself.
+    for path in &paths {
+        let hit =
+            surface_hits(&world, &assets, None, std::slice::from_ref(path))[0].expect("a crown");
+        assert!(
+            hit.plant.is_some() && (hit.position.y - 10.0).abs() < 0.05,
+            "{hit:?}"
+        );
+    }
+    let (x, z) = place((1.0, 0.0));
+    let between = surface_hits(&world, &assets, None, &[(v(x, 30.0, z), v(x, -10.0, z))]);
+    assert!(
+        between[0].is_some_and(|hit| hit.plant.is_none()),
+        "{between:?}"
+    );
+}

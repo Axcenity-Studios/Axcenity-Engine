@@ -13,7 +13,7 @@ use axcenity_core::surface_paint::{
 use axcenity_core::{ClassName, Color3, InstanceId, Material, Value, World};
 use glam::{Mat4, Quat, Vec2, Vec3};
 
-use crate::floor_plan::{Layout, Plan, plan_of, room_paint};
+use crate::floor_plan::{Layout, PaintedFace, Plan, plan_of, room_paint};
 use crate::{rotation_from_orientation, v3};
 
 /// A paint's frame and box.
@@ -86,14 +86,19 @@ pub fn frame_of(world: &World, owner: InstanceId) -> Option<PaintFrame> {
 /// The box reaches a thickness past each end, over its mitred corners.
 fn wall_frame(world: &World, wall: InstanceId) -> Option<PaintFrame> {
     let plan = Plan::of(world, plan_of(world, wall)?)?;
-    let read = &plan.walls[plan.wall_index(wall)?];
+    Some(wall_frame_in(&plan, plan.wall_index(wall)?))
+}
+
+/// The frame of `plan`'s wall number `index`, as [`wall_frame`].
+fn wall_frame_in(plan: &Plan, index: usize) -> PaintFrame {
+    let read = &plan.walls[index];
     let base = -plan.settings.floor_thickness;
     let direction = read.direction();
     let middle = (read.start + read.end) / 2.0;
     let turn = rotation_from_orientation(Vec3::new(0.0, plan.settings.turn, 0.0));
     let along = Quat::from_rotation_y((-direction.y).atan2(direction.x));
     let up = (base + read.height) / 2.0;
-    Some(PaintFrame {
+    PaintFrame {
         position: plan.settings.origin + turn * Vec3::new(middle.x, up, middle.y),
         rotation: turn * along,
         half: Vec3::new(
@@ -102,7 +107,7 @@ fn wall_frame(world: &World, wall: InstanceId) -> Option<PaintFrame> {
             read.thickness / 2.0,
         ),
         model: false,
-    })
+    }
 }
 
 /// A room's paint on a floor plan wall, in the wall's frame: the side of
@@ -113,6 +118,8 @@ pub struct RoomFill {
     pub min: [f32; 2],
     pub max: [f32; 2],
     pub color: Color3,
+    /// The PlanRoom whose side it is.
+    pub room: InstanceId,
 }
 
 /// Where the paint of the rooms round `wall` (a PlanWall) lies on it:
@@ -126,9 +133,56 @@ pub fn room_fills(world: &World, wall: InstanceId) -> Vec<RoomFill> {
     if plan.rooms.iter().all(|room| room.paint.is_none()) {
         return Vec::new();
     }
-    let (Some(index), Some(frame)) = (plan.wall_index(wall), wall_frame(world, wall)) else {
+    let painted = room_paint(&plan, &Layout::of(&plan));
+    plan.wall_index(wall)
+        .map_or_else(Vec::new, |index| fills_on(&plan, &painted, index))
+}
+
+/// Where each room's side of `wall` (a PlanWall) lies on it, painted or
+/// not, in the room's WallPaint or else the plan's WallColor: what one face
+/// of a room covers when a material is dropped on it.
+pub fn room_sides(world: &World, wall: InstanceId) -> Vec<RoomFill> {
+    plan_of(world, wall)
+        .map(|plan| plan_walls(world, plan))
+        .unwrap_or_default()
+        .into_iter()
+        .find(|sides| sides.wall == wall)
+        .map(|sides| sides.sides)
+        .unwrap_or_default()
+}
+
+/// A floor plan wall, its paint frame and each room's side of it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct WallSides {
+    pub wall: InstanceId,
+    pub frame: PaintFrame,
+    /// As [`room_sides`] gives them.
+    pub sides: Vec<RoomFill>,
+}
+
+/// Every wall of the FloorPlan `plan`, with its frame and its rooms'
+/// sides ([`room_sides`]), reading the plan once.
+pub fn plan_walls(world: &World, plan: InstanceId) -> Vec<WallSides> {
+    let Some(mut plan) = Plan::of(world, plan) else {
         return Vec::new();
     };
+    let color = plan.settings.wall_color;
+    for room in &mut plan.rooms {
+        room.paint = Some(room.paint.unwrap_or(color));
+    }
+    let painted = room_paint(&plan, &Layout::of(&plan));
+    (0..plan.walls.len())
+        .map(|index| WallSides {
+            wall: plan.walls[index].id,
+            frame: wall_frame_in(&plan, index),
+            sides: fills_on(&plan, &painted, index),
+        })
+        .collect()
+}
+
+/// The paint of `plan`'s rooms (those with paint) on `wall`, in its frame.
+fn fills_on(plan: &Plan, painted: &[PaintedFace], index: usize) -> Vec<RoomFill> {
+    let frame = wall_frame_in(plan, index);
     let read = &plan.walls[index];
     let along = read.direction();
     let length = read.length();
@@ -136,9 +190,8 @@ pub fn room_fills(world: &World, wall: InstanceId) -> Vec<RoomFill> {
     let on_plan = |point: Vec2, up: f32| {
         frame.to_local(plan.settings.origin + turn * Vec3::new(point.x, up, point.y))
     };
-    let layout = Layout::of(&plan);
     let mut out = Vec::new();
-    for painted in room_paint(&plan, &layout) {
+    for painted in painted {
         let span = painted.b - painted.a;
         if span.length() < 0.01 {
             continue;
@@ -171,6 +224,7 @@ pub fn room_fills(world: &World, wall: InstanceId) -> Vec<RoomFill> {
             min: [u0.min(u1), v0.min(v1)],
             max: [u0.max(u1), v0.max(v1)],
             color: painted.color,
+            room: painted.room,
         });
     }
     out

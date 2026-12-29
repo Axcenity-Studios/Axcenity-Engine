@@ -805,7 +805,7 @@ pub(super) fn create_sky_pipeline(
             // Drawn after solid items, at the far plane: only where none
             // was drawn.
             depth_write_enabled: Some(false),
-            depth_compare: Some(wgpu::CompareFunction::LessEqual),
+            depth_compare: Some(super::NEARER_OR_SAME),
             stencil: Default::default(),
             bias: Default::default(),
         }),

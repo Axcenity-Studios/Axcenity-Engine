@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "editor"
+title = "The Sketch panel shows pictures"
+details = "The Sketch panel's buttons now show small pictures of what they do, in the same look as the ribbon: each drawing tool shows the shape it draws on the plane, and Extrude, Cut, Sweep, Revolve, Loft and Around a Face show the solid they make from it."
+features = []
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

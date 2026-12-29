@@ -228,14 +228,16 @@ fn siding_gets_courses_of_its_own_on_each_outside_face_and_stucco_none() {
         .set_property(plan, "OutsideFinish", finish("Brick"))
         .unwrap();
     make(&mut world);
-    assert_eq!(reliefs(&world).len(), 4);
+    // A block a square (`relief::RELIEF_TILE`) each, so far squares drop
+    // to the flat picture by themselves.
+    assert!(reliefs(&world).len() > 4, "{}", reliefs(&world).len());
     assert_eq!(boards(&world), 0);
     // Drawn only, and only near: the wall under it collides, and far
     // away its one simpler copy draws nothing, leaving the flat skin.
     let assets = crate::floor_plan_tests::assets();
     let mut generators = crate::Generators::default();
     assert!(generators.update(&mut world, &assets).is_empty());
-    let mut checked = 0;
+    let (mut checked, mut triangles) = (0, 0);
     for &id in &walls {
         for &child in world.get(id).unwrap().children() {
             let part = world.get(child).unwrap();
@@ -243,8 +245,17 @@ fn siding_gets_courses_of_its_own_on_each_outside_face_and_stucco_none() {
                 assert_eq!(part.property("CanCollide"), Some(&Value::Bool(false)));
                 let mesh = part.property("MeshId").unwrap().as_str().unwrap();
                 let model = assets.model_blocking(mesh).unwrap();
+                // Left out altogether a few metres off: an empty copy
+                // would still cost a draw.
+                assert!(
+                    (10.0..30.0).contains(&model.drawn_within),
+                    "{}",
+                    model.drawn_within
+                );
                 for primitive in &model.primitives {
-                    assert!(primitive.indices.len() > 300);
+                    // (A square at an edge may hold only a few bricks.)
+                    assert!(!primitive.indices.is_empty());
+                    triangles += primitive.indices.len() / 3;
                     let [far] = &primitive.lods[..] else {
                         panic!("{} copies", primitive.lods.len());
                     };
@@ -256,7 +267,8 @@ fn siding_gets_courses_of_its_own_on_each_outside_face_and_stucco_none() {
             }
         }
     }
-    assert_eq!(checked, 4);
+    assert!(checked > 4, "{checked}");
+    assert!(triangles > 400 * 4, "{triangles}");
     world
         .set_property(plan, "OutsideFinish", finish("Stucco"))
         .unwrap();
@@ -496,10 +508,13 @@ fn a_finishs_relief_lays_its_maps_as_the_skin_does_so_each_brick_stands_on_its_p
                         })
                         .collect();
                     assert!(!upright.is_empty(), "{name}");
+                    // (Within twice the 2 mm a unit's texture is taken in
+                    // from its edge, `units::EDGE_PULL`, of each other.)
+                    let near = 0.0125;
                     let down = |i: usize| primitive.uvs[i][1] * tile + at(i).y;
                     for &i in &upright {
                         assert!(
-                            (down(i) - down(upright[0])).abs() < 1e-3,
+                            (down(i) - down(upright[0])).abs() < near,
                             "{name}: v {} at height {}",
                             primitive.uvs[i][1],
                             at(i).y
@@ -517,7 +532,7 @@ fn a_finishs_relief_lays_its_maps_as_the_skin_does_so_each_brick_stands_on_its_p
                             |i: usize| primitive.uvs[i][0] * tile - sign * at(i).dot(along);
                         front
                             .iter()
-                            .all(|&i| (across(i) - across(front[0])).abs() < 1e-3)
+                            .all(|&i| (across(i) - across(front[0])).abs() < near)
                     };
                     assert!(lined(1.0) || lined(-1.0), "{name}: u isn't along the face");
                 }

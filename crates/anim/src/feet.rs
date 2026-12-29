@@ -18,6 +18,22 @@
 //! turning carousel, and let go, easing back to the animation in a short
 //! step, once the animation lifts it or would carry it more than a share
 //! of the leg away.
+//!
+//! Heel and toes (2026-12-25, characters reacting to their surroundings):
+//! each foot looks at the ground under its heel and under the ball of its
+//! foot. On a slope both agree and the foot lies along it. At a stair's
+//! edge they don't: a foot whose toes are on the step above stands on the
+//! ball of its foot, heel down, pitched up no more than an ankle bends; one
+//! whose toes hang over a drop stays flat on its heel, as a foot does at
+//! the top of a stair, rather than tipping into the air.
+//!
+//! Step smoothing: the controller lifts its box onto a step, or drops it
+//! off one, in a single frame. The hips don't jump with it: they keep the
+//! height they had and ease to the new one over a short moment, while the
+//! feet stay on the ground, so walking up and down stairs is a rise and
+//! fall instead of a string of pops. Only the step is eased; walking along
+//! a slope (where the box's height changes as the ground does) and falls
+//! and jumps (with no ground near the feet) follow the box at once.
 
 use axcenity_assets::{Assets, Pose, Rig};
 use axcenity_core::{InstanceId, Value, Vector3, World};
@@ -46,6 +62,24 @@ const DRIFT_SHARE: f32 = 0.3;
 /// A foot is held in this many seconds, and let go in this many.
 const HOLD_IN: f32 = 0.03;
 const LET_GO: f32 = 0.12;
+/// How far a foot standing on the ball of its foot pitches up at most
+/// (heel down), and down at most along a slope (toes down), in radians:
+/// about as far as an ankle bends with the body's weight on it.
+const MOST_TOES_UP: f32 = 0.52;
+const MOST_TOES_DOWN: f32 = 0.35;
+/// Heel and toes this far apart in height (a share of the foot's length)
+/// beyond what the ground's slope under the heel says are at an edge.
+const EDGE_SHARE: f32 = 0.2;
+/// The hips ease onto a new step in about this many seconds.
+const STEP_TIME: f32 = 0.11;
+/// A change of the box's height, beyond what the slope gives, smaller
+/// than this (units) isn't a step; larger than this share of the leg is a
+/// jump or a teleport, not eased.
+const SMALLEST_STEP: f32 = 0.02;
+const TALLEST_STEP_SHARE: f32 = 0.7;
+/// The hips are never more than this share of the leg above the box while
+/// a step down eases.
+const MOST_STEP_SHARE: f32 = 0.4;
 
 /// What a ray found (see [`GroundProbe`]).
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -184,6 +218,13 @@ pub(crate) struct Run {
     started: bool,
     feet: [Planted; 2],
     holds: [Hold; 2],
+    /// How far the hips are moved up (positive) or down from where the
+    /// box puts them: down as far as the lowest foot needs, and, just
+    /// after a step, by as much as the box jumped, easing from there.
+    hips: f32,
+    /// Where the bottom of the box was last frame and the ground under its
+    /// middle, while it stood on something.
+    stood: Option<(Vec3, Vec3)>,
 }
 
 impl Run {
@@ -193,6 +234,7 @@ impl Run {
             .iter()
             .any(|foot| foot.lift.abs() > 1e-4 || foot.normal.y < 1.0 - 1e-5)
             || self.holds.iter().any(|hold| hold.weight > 1e-4)
+            || self.hips.abs() > 1e-4
     }
 }
 
@@ -257,17 +299,44 @@ pub(crate) fn plant(
         return;
     }
 
-    let goals = if on {
-        goals(world, assets, probe, owner, holder, bottom, &ankles, reach)
+    let toes = legs
+        .legs
+        .map(|leg| leg.toe.map(|toe| in_world(joints[toe])));
+    let ground = if on {
+        goals(
+            world, assets, probe, owner, holder, bottom, &ankles, &toes, reach,
+        )
     } else {
-        [Planted::default(); 2]
+        Ground::default()
     };
+    let goals = ground.feet;
+    let seconds = (dt as f32).max(0.0);
     let follow = if !run.started {
         1.0
     } else {
-        1.0 - (-(dt as f32) / SMOOTHING).exp()
+        1.0 - (-seconds / SMOOTHING).exp()
     };
-    run.started = true;
+
+    // The box stepped up or down this frame: the feet and hips are where
+    // they were in the world, and ease from there.
+    let middle = world
+        .get(owner)
+        .and_then(|part| part.property("Position"))
+        .and_then(Value::as_vector3)
+        .map(|at| Vec3::new(at.x, bottom, at.z));
+    let stepped = match (run.started, middle, ground.under, run.stood) {
+        (true, Some(now), Some(_), Some((was, normal))) => {
+            stepped_by(was, now, normal).filter(|jump| jump.abs() <= reach * TALLEST_STEP_SHARE)
+        }
+        _ => None,
+    }
+    .unwrap_or(0.0);
+    run.stood = middle.zip(ground.under);
+    for foot in &mut run.feet {
+        foot.lift -= stepped;
+    }
+    run.hips -= stepped;
+
     for (foot, goal) in run.feet.iter_mut().zip(goals) {
         foot.lift += (goal.lift - foot.lift) * follow;
         foot.normal = foot
@@ -277,10 +346,22 @@ pub(crate) fn plant(
             .unwrap_or(Vec3::Y);
         foot.ground = goal.ground;
     }
+    // The hips go down as far as the lowest foot needs, so it can reach.
+    let wanted_hips = goals[0].lift.min(goals[1].lift).min(0.0);
+    let ease = if !run.started {
+        1.0
+    } else {
+        1.0 - (-seconds / STEP_TIME).exp()
+    };
+    run.hips += (wanted_hips - run.hips) * ease;
+    run.hips = run.hips.min(reach * MOST_STEP_SHARE);
+    if run.hips.abs() <= 1e-4 {
+        run.hips = 0.0;
+    }
+    run.started = true;
 
     // A foot the animation has down stays where it was put, along the
     // ground, until the animation lifts it or would carry it too far.
-    let seconds = (dt as f32).max(0.0);
     let mut targets = [0, 1].map(|side| ankles[side] + Vec3::Y * run.feet[side].lift);
     for side in 0..2 {
         let hold = &mut run.holds[side];
@@ -319,8 +400,7 @@ pub(crate) fn plant(
         }
     }
 
-    // The hips go down as far as the lowest foot needs, so it can reach.
-    let drop = run.feet[0].lift.min(run.feet[1].lift).min(0.0);
+    let drop = run.hips;
     let before = rig.world(pose);
     if drop != 0.0 {
         let in_file = place_inv.transform_vector3(Vec3::Y * drop);
@@ -367,8 +447,71 @@ pub(crate) fn plant(
     }
 }
 
+/// What's under the character: each foot's ground, and the ground under
+/// the middle of the box when it stands on something.
+#[derive(Clone, Copy, Debug, Default)]
+struct Ground {
+    feet: [Planted; 2],
+    /// The normal of the ground the box stands on; `None` in the air.
+    under: Option<Vec3>,
+}
+
+/// How far the box jumped up (positive) or down since it was at `was`,
+/// standing on ground whose normal is `normal`, beyond what walking along
+/// that ground gives: a step. `None` for no step.
+fn stepped_by(was: Vec3, now: Vec3, normal: Vec3) -> Option<f32> {
+    let along = -(normal.x * (now.x - was.x) + normal.z * (now.z - was.z))
+        / normal.y.max(SHALLOWEST_NORMAL);
+    let jump = now.y - was.y - along;
+    (jump.is_finite() && jump.abs() >= SMALLEST_STEP).then_some(jump)
+}
+
+/// A foot's ground from what's under its heel (`heel`, a lift over the
+/// box's bottom and the normal there) and under the ball of its foot
+/// (`ball`, `length` across from the heel along `forward`, flat). Along a
+/// slope it lies on it; at an edge it stands on the ball of its foot if the
+/// toes are higher, or flat on its heel if they hang over a drop.
+fn heel_and_toes(
+    heel: Option<(f32, Vec3)>,
+    ball: Option<(f32, Vec3)>,
+    forward: Vec3,
+    length: f32,
+) -> Option<(f32, Vec3)> {
+    let (heel, ball) = match (heel, ball) {
+        (Some(heel), Some(ball)) if length > 1e-3 => (heel, ball),
+        // Ground under one end only: the foot stands on that.
+        (Some(only), _) | (None, Some(only)) => return Some(only),
+        (None, None) => return None,
+    };
+    let (heel_lift, normal) = heel;
+    // How much higher the toes would be along the ground under the heel.
+    let slope_rise =
+        -(normal.x * forward.x + normal.z * forward.z) / normal.y.max(SHALLOWEST_NORMAL);
+    let along = slope_rise * length;
+    let rise = ball.0 - heel_lift;
+    let edge = (rise - along).abs() > EDGE_SHARE * length;
+    let pitch = if edge && rise < along {
+        // The toes over a drop: flat on the heel's ground.
+        slope_rise.atan()
+    } else {
+        (rise / length).atan()
+    }
+    .clamp(-MOST_TOES_DOWN, MOST_TOES_UP);
+    // Low enough that neither end is in the ground, at that pitch.
+    let lift = heel_lift.max(ball.0 - length * pitch.tan());
+    // The ground's sideways tilt under the heel, pitched along the foot.
+    let sideways = (normal - forward * normal.dot(forward))
+        .try_normalize()
+        .unwrap_or(Vec3::Y);
+    let pitched = (sideways - forward * pitch.tan() * sideways.y)
+        .try_normalize()
+        .unwrap_or(Vec3::Y);
+    Some((lift, pitched))
+}
+
 /// What's under each foot: how far to move it, and the ground's normal. An
 /// ankle with no ground near it, or a character in the air, stays put.
+/// `toes` are where the balls of the feet are, for skeletons with toes.
 #[allow(clippy::too_many_arguments)]
 fn goals(
     world: &World,
@@ -378,8 +521,9 @@ fn goals(
     holder: InstanceId,
     bottom: f32,
     ankles: &[Vec3; 2],
+    toes: &[Option<Vec3>; 2],
     reach: f32,
-) -> [Planted; 2] {
+) -> Ground {
     let skip = parts_of(world, holder);
     let range = reach * REACH_SHARE;
     let look = |x: f32, z: f32| {
@@ -404,21 +548,47 @@ fn goals(
         .and_then(|at| look(at.x, at.z));
     // Something within this of the character's bottom is what it stands on.
     let tolerance = (reach * 0.05).max(0.05);
-    let standing = hits
-        .iter()
-        .chain([&middle])
-        .flatten()
-        .any(|hit| hit.position.y - bottom >= -tolerance);
+    let near = |hit: &&GroundHit| hit.position.y - bottom >= -tolerance;
+    let standing = hits.iter().chain([&middle]).flatten().any(|hit| near(&hit));
     if !standing {
-        return [Planted::default(); 2];
+        return Ground::default();
     }
-    hits.map(|hit| {
-        hit.map_or_else(Planted::default, |hit| Planted {
-            lift: hit.position.y - bottom,
-            normal: Vec3::new(hit.normal.x, hit.normal.y, hit.normal.z),
-            ground: Some(hit.part),
-        })
-    })
+    let normal_of = |hit: &GroundHit| Vec3::new(hit.normal.x, hit.normal.y, hit.normal.z);
+    let under = middle
+        .as_ref()
+        .filter(near)
+        .or_else(|| hits.iter().flatten().find(near))
+        .map(normal_of);
+    let feet = [0, 1].map(|side| {
+        let heel = hits[side];
+        let Some(ball_at) = toes[side] else {
+            return heel.map_or_else(Planted::default, |hit| Planted {
+                lift: hit.position.y - bottom,
+                normal: normal_of(&hit),
+                ground: Some(hit.part),
+            });
+        };
+        let across = Vec3::new(ball_at.x - ankles[side].x, 0.0, ball_at.z - ankles[side].z);
+        let length = across.length();
+        let forward = across.try_normalize().unwrap_or(Vec3::Z);
+        let ball = look(ball_at.x, ball_at.z);
+        let part = heel.or(ball).map(|hit| hit.part);
+        let found = heel_and_toes(
+            heel.map(|hit| (hit.position.y - bottom, normal_of(&hit))),
+            ball.map(|hit| (hit.position.y - bottom, normal_of(&hit))),
+            forward,
+            length,
+        );
+        match (found, part) {
+            (Some((lift, normal)), Some(part)) => Planted {
+                lift,
+                normal,
+                ground: Some(part),
+            },
+            _ => Planted::default(),
+        }
+    });
+    Ground { feet, under }
 }
 
 /// Every part in the character.
@@ -438,4 +608,94 @@ fn bottom_of(world: &World, part: InstanceId) -> Option<f32> {
     let instance = world.get(part)?;
     let vector = |name| instance.property(name).and_then(Value::as_vector3);
     Some(vector("Position")?.y - vector("Size")?.y.abs() * 0.5)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const LENGTH: f32 = 0.4;
+
+    fn flat(lift: f32) -> Option<(f32, Vec3)> {
+        Some((lift, Vec3::Y))
+    }
+
+    fn pitch_of(normal: Vec3) -> f32 {
+        // Toes up tips the normal back, away from +Z.
+        (-normal.z).atan2(normal.y)
+    }
+
+    #[test]
+    fn on_flat_ground_heel_and_toes_change_nothing() {
+        let (lift, normal) = heel_and_toes(flat(0.0), flat(0.0), Vec3::Z, LENGTH).unwrap();
+        assert!(lift.abs() < 1e-6);
+        assert!(normal.abs_diff_eq(Vec3::Y, 1e-6));
+    }
+
+    #[test]
+    fn along_a_slope_the_foot_lies_on_it() {
+        let normal = Vec3::new(0.0, 1.0, -0.3).normalize();
+        let rise = 0.3 * LENGTH;
+        let (lift, laid) = heel_and_toes(
+            Some((0.1, normal)),
+            Some((0.1 + rise, normal)),
+            Vec3::Z,
+            LENGTH,
+        )
+        .unwrap();
+        assert!(
+            (lift - 0.1).abs() < 1e-5,
+            "the heel is on the ground: {lift}"
+        );
+        assert!(laid.abs_diff_eq(normal, 1e-5), "{laid} lies along {normal}");
+    }
+
+    #[test]
+    fn toes_on_the_step_above_stand_on_the_ball_of_the_foot_heel_down() {
+        // Heel over the lower tread, toes on one 0.6 higher.
+        let (lift, normal) = heel_and_toes(flat(0.0), flat(0.6), Vec3::Z, LENGTH).unwrap();
+        let pitch = pitch_of(normal);
+        assert!(
+            (pitch - MOST_TOES_UP).abs() < 1e-4,
+            "pitched up as far as an ankle bends: {pitch}"
+        );
+        assert!(
+            (lift + LENGTH * pitch.tan() - 0.6).abs() < 1e-4,
+            "the ball of the foot is on the step: heel at {lift}"
+        );
+        assert!(lift > 0.0, "the heel is off the lower tread");
+    }
+
+    #[test]
+    fn toes_over_a_drop_keep_the_foot_flat_on_its_heel() {
+        // The heel on the top step, the toes past its edge, 0.6 above the
+        // next one down.
+        let (lift, normal) = heel_and_toes(flat(0.0), flat(-0.6), Vec3::Z, LENGTH).unwrap();
+        assert!(lift.abs() < 1e-6, "the heel stays on the step: {lift}");
+        assert!(
+            normal.abs_diff_eq(Vec3::Y, 1e-6),
+            "the foot stays flat: {normal}"
+        );
+    }
+
+    #[test]
+    fn a_small_bump_under_the_toes_tilts_the_foot_without_sinking_it() {
+        let (lift, normal) = heel_and_toes(flat(0.0), flat(0.05), Vec3::Z, LENGTH).unwrap();
+        assert!(lift.abs() < 1e-6);
+        let pitch = pitch_of(normal);
+        assert!((pitch - (0.05f32 / LENGTH).atan()).abs() < 1e-4, "{pitch}");
+    }
+
+    #[test]
+    fn a_step_is_what_the_box_jumped_beyond_the_slope() {
+        // Flat ground: a 0.8 rise is a step.
+        let step = stepped_by(Vec3::ZERO, Vec3::new(0.0, 0.8, 0.5), Vec3::Y).unwrap();
+        assert!((step - 0.8).abs() < 1e-6);
+        // Walking up a slope rising 0.5 a unit isn't one.
+        let slope = Vec3::new(0.0, 1.0, -0.5).normalize();
+        assert!(stepped_by(Vec3::ZERO, Vec3::new(0.0, 0.25, 0.5), slope).is_none());
+        // But a step onto the slope is the part beyond it.
+        let step = stepped_by(Vec3::ZERO, Vec3::new(0.0, 0.75, 0.5), slope).unwrap();
+        assert!((step - 0.5).abs() < 1e-5, "{step}");
+    }
 }

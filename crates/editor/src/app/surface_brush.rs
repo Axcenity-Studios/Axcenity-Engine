@@ -3,6 +3,7 @@
 //! or a new layer is one undo step.
 
 use axcenity_core::{InstanceId, World};
+use axcenity_locale::{tr, tr_args};
 use eframe::egui;
 
 use super::EditorApp;
@@ -88,7 +89,7 @@ impl EditorApp {
             return;
         }
         let parts = self.surface_brush_parts();
-        let (pressed, down, shift, alt, seconds, over) = ctx.input(|input| {
+        let (pressed, down, shift, alt, seconds, over, clicked) = ctx.input(|input| {
             (
                 input.pointer.primary_pressed(),
                 input.pointer.primary_down(),
@@ -96,6 +97,7 @@ impl EditorApp {
                 input.modifiers.alt,
                 input.stable_dt,
                 input.pointer.hover_pos(),
+                input.pointer.primary_clicked(),
             )
         });
         // Only over the Scene view itself, not a window or menu over it.
@@ -118,6 +120,17 @@ impl EditorApp {
                 )
             })
             .flatten();
+        // Alt+click picks up the look there (shared rule 17); Alt+drag
+        // still turns the camera.
+        if clicked
+            && alt
+            && in_view
+            && self.surface_brush.stroke.is_none()
+            && let Some(at) = over
+        {
+            self.pick_surface_look(rect, at);
+            return;
+        }
         if pressed && in_view && !alt && self.surface_brush.stroke.is_none() {
             self.surface_brush.stroke = Some(Stroke {
                 before: self.world.clone(),
@@ -180,6 +193,28 @@ impl EditorApp {
             ctx.request_repaint();
         } else {
             self.finish_surface_stroke();
+        }
+    }
+
+    /// Alt+click at `at`: the brush takes the look showing there, on any
+    /// paintable part, and says what it took.
+    pub(in crate::app) fn pick_surface_look(&mut self, rect: egui::Rect, at: egui::Pos2) {
+        let camera = self.viewport.editing_view(rect);
+        match surface_brush::pick_at(&self.world, &self.assets, camera, rect, at) {
+            Some(layer) => {
+                let name = match &layer {
+                    BrushLayer::Look(look) => look.name.clone(),
+                    BrushLayer::OwnLook => tr("Own look").to_owned(),
+                };
+                self.surface_brush.layer = layer;
+                self.output.info(tr_args(
+                    "Picked up {name} to paint with.",
+                    &[("name", &name)],
+                ));
+            }
+            None => self.output.info(tr(
+                "Nothing to pick up there. Alt+click on a part to paint with its look.",
+            )),
         }
     }
 

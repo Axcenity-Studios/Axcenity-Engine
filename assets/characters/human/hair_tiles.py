@@ -34,7 +34,7 @@ from refine import Writer, read  # noqa: E402
 FOLDER = "hair"
 MARK, VERSION = "axcenity_hair_tiles", 1
 #: The hairstyles made of loose tiles over a cap.
-STYLES = ("afro01",)
+STYLES = ("afro01", "afro01_short_curls")
 #: A tile is a piece of the mesh with no more corners than this (a quad
 #: is 4); anything larger is the cap.
 TILE_CORNERS = 8

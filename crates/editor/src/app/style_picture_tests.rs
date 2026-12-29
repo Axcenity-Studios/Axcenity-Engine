@@ -171,7 +171,6 @@ fn the_style_menu_shows_each_style_on_the_house() {
     let mut app = EditorApp::new(Some(&examples));
     app.generate_frame();
     let root = building(&app);
-    let mut assets = PreviewAssets::new(Some(examples.clone()));
     let mut textures: Vec<Option<egui::TextureHandle>> = vec![None; STYLES.len()];
     let path = std::path::PathBuf::from(&folder).join("floor-plan-style-menu.png");
     crate::snapshot::snapshot_rendered(

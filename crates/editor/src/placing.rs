@@ -121,6 +121,7 @@ impl PlaceDrag {
         // The outline lines up with the parts beside it, from where the
         // mouse has it (off the grid), along each way it found a line.
         let mut guides = Vec::new();
+        let mut lined = Vec::new();
         if snap.edges
             && let Some(&outline) = self.outline_at(free, pose).first()
             && let Some(found) = edges::align(
@@ -136,6 +137,7 @@ impl PlaceDrag {
                 position += *way * (lined_up - position).dot(*way);
             }
             guides = found.guides;
+            lined = found.lined;
             for guide in &mut guides {
                 guide[0] += position - lined_up;
             }
@@ -167,6 +169,7 @@ impl PlaceDrag {
         self.note_move(position, pose, link, snap);
         if let Some(report) = self.report.as_deref_mut() {
             report.guides = guides;
+            report.lined = lined;
         }
         Some(Value::Vector3(Vector3::new(
             position.x, position.y, position.z,

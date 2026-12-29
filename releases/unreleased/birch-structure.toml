@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "editor"
+title = "Trees: the birch has a narrow top and hanging curtains of twigs"
+details = "The Tree Studio birch grows one leader above a narrow, uneven top, its crown widest low down with long hanging twigs in curtains and sky between, on a slim white trunk with a slight flare and a dark foot that breaks up into marks."
+features = ["renderer.foliage"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"
