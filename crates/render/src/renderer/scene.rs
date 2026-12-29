@@ -1,5 +1,6 @@
 use super::atmosphere_sky::SkyLook;
 use super::lamp_shadows::LampDraw;
+use super::lit_pipelines::{LitSlot, ShadingKind};
 use super::*;
 use rustc_hash::FxHashMap;
 
@@ -242,7 +243,7 @@ impl ScenePipeline {
 
         let samples = graphics.anti_aliasing.samples();
         let cloud_trace = cloud_trace::CloudTrace::new(&device);
-        let (sky_pipeline, item_pipelines, outline_pipeline, prefill_pipelines) = scene_pipelines(
+        let (sky_pipeline, outline_pipeline, prefill_pipelines) = scene_pipelines(
             &device,
             [&frame_layout, &material_layout, &skinning.layout],
             cloud_trace.sky_layout(),
@@ -339,7 +340,7 @@ impl ScenePipeline {
             device,
             queue,
             sky_pipeline,
-            item_pipelines,
+            lit_pipelines: super::lit_pipelines::LitPipelines::new(samples),
             prefill_pipelines,
             plant_probe,
             depth_start,
@@ -682,7 +683,6 @@ impl ScenePipeline {
             let building = web_time::Instant::now();
             (
                 self.sky_pipeline,
-                self.item_pipelines,
                 self.outline_pipeline,
                 self.prefill_pipelines,
             ) = scene_pipelines(
@@ -695,6 +695,7 @@ impl ScenePipeline {
                 self.cloud_trace.sky_layout(),
                 samples,
             );
+            self.lit_pipelines.set_samples(samples);
             self.edge_pipeline =
                 create_edge_pipeline(&self.device, &self.occlusion.layout, samples);
             self.plant_probe = probe::PlantProbe::from_environment(
@@ -1751,6 +1752,18 @@ impl ScenePipeline {
             )
         };
         self.culling_bounds = seen;
+        // The lit pipelines this frame's scene pass will draw with, built
+        // now if they aren't (with any a pass asked for last frame).
+        self.want_lit_pipelines(&batches);
+        self.lit_pipelines.build_wanted(
+            &self.device,
+            [
+                &self.frame_layout,
+                &self.material_layout,
+                &self.skinning.layout,
+            ],
+            scene_shader_source,
+        );
         // Only the capture reads which draw each instance is of.
         #[cfg(not(feature = "debug-views"))]
         let _ = instance_draws;
@@ -3473,33 +3486,27 @@ impl ScenePipeline {
                 .as_ref()
                 .filter(|_| kind == BatchPass::Scene)
                 .and_then(|probe| probe.pipeline(batch));
-            let pipeline = match (prepass, batch.double_sided, surface) {
-                _ if kind == BatchPass::DepthFill => &self.prefill_pipelines.depth[side],
-                // Water is never in the prepass.
-                _ if batch.water => water,
-                _ if probe.is_some() => probe?,
-                (false, _, None) if batch.prefilled => &self.prefill_pipelines.lit[side],
-                // A section cuts with `discard` (`fs_capped`, which also
-                // fills what it opens), so solids aren't lit without one.
-                (false, _, None)
-                    if !batch.transparent
-                        && !batch.fading
-                        && self.whole_solids
-                        && !self.sectioned =>
-                {
-                    &self.prefill_pipelines.whole[side]
-                }
-                (false, _, Some(surface)) => surface.items.of(batch, self.sectioned),
-                (false, _, None) => self.item_pipelines.of(batch, self.sectioned),
-                (true, double_sided, Some(surface)) => surface.prepass(double_sided),
-                (true, false, None) => &self.occlusion.prepass,
-                (true, true, None) => &self.occlusion.double_sided_prepass,
-            };
             let material = self
                 .materials
                 .get(&batch.material)
                 .and_then(|cached| cached.gpu.as_ref())
                 .unwrap_or(&self.plain_material);
+            let pipeline = match (prepass, batch.double_sided, surface) {
+                _ if kind == BatchPass::DepthFill => &self.prefill_pipelines.depth[side],
+                // Water is never in the prepass.
+                _ if batch.water => water,
+                _ if probe.is_some() => probe?,
+                (false, _, Some(surface)) => surface.items.of(batch, self.sectioned),
+                // Not built yet: built before the next frame, this batch
+                // left out of this one (`LitPipelines::get`).
+                (false, _, None) => self.lit_pipelines.get(
+                    material.kind,
+                    LitSlot::of(batch, self.sectioned, self.whole_solids),
+                )?,
+                (true, double_sided, Some(surface)) => surface.prepass(double_sided),
+                (true, false, None) => &self.occlusion.prepass,
+                (true, true, None) => &self.occlusion.double_sided_prepass,
+            };
             pass.set_pipeline(pipeline);
             pass.set_bind_group(1, &material.bind_group, &[]);
             pass.set_bind_group(2, self.skin_group(mesh), &[]);
@@ -3513,6 +3520,28 @@ impl ScenePipeline {
         pass.set_vertex_buffer(0, mesh.vertices.slice(..));
         pass.set_index_buffer(mesh.indices.slice(..), mesh.index_format);
         Some(mesh)
+    }
+
+    /// Notes each lit pipeline the scene pass will light `batches` with, as
+    /// [`ScenePipeline::bind_batch`] picks it, so that it's built before
+    /// they're drawn.
+    fn want_lit_pipelines(&self, batches: &[Batch]) {
+        for batch in batches {
+            let surface = batch.shader.and_then(|key| self.surface_shaders.get(key));
+            if batch.water
+                || surface.is_some()
+                || batch.material.terrain != terrain::TerrainKey::default()
+            {
+                continue;
+            }
+            let kind = self
+                .materials
+                .get(&batch.material)
+                .and_then(|cached| cached.gpu.as_ref())
+                .map_or(ShadingKind::Standard, |material| material.kind);
+            self.lit_pipelines
+                .want(kind, LitSlot::of(batch, self.sectioned, self.whole_solids));
+        }
     }
 
     /// The group 2 binding `mesh` is drawn with: empty since CO8, as
@@ -4896,46 +4925,27 @@ fn begin_scene_pass<'a>(
     })
 }
 
-/// The scene pass's sky pipeline, its pipelines for items and for their
-/// outlines, for drawing with `samples` per pixel, with `layouts` the
-/// frame's, the material's and the skin's bindings.
+/// The scene pass's sky pipeline, its pipeline for items' outlines and its
+/// depth fill's, for drawing with `samples` per pixel, with `layouts` the
+/// frame's, the material's and the skin's bindings. The lit pipelines for
+/// items are each built when first drawn with ([`LitPipelines`]).
+///
+/// [`LitPipelines`]: super::lit_pipelines::LitPipelines
 fn scene_pipelines(
     device: &wgpu::Device,
     layouts: [&wgpu::BindGroupLayout; 3],
     clouds_layout: &wgpu::BindGroupLayout,
     samples: u32,
-) -> (
-    wgpu::RenderPipeline,
-    ItemPipelines,
-    wgpu::RenderPipeline,
-    PrefillPipelines,
-) {
+) -> (wgpu::RenderPipeline, wgpu::RenderPipeline, PrefillPipelines) {
     let frame_layout = layouts[0];
-    let shader = match scene_shader_override() {
-        Some(source) => device.create_shader_module(wgpu::ShaderModuleDescriptor {
-            label: Some("scene"),
-            source: wgpu::ShaderSource::Wgsl(gpu::for_this_device(&source).into_owned().into()),
-        }),
-        None => shader_module(device, "scene", gpu::SCENE_SHADER),
-    };
-    let pipeline = |transparent, double_sided| {
-        create_pipeline(
-            device,
-            &shader,
-            (
-                "vs_main",
-                if transparent {
-                    "fs_see_through"
-                } else {
-                    "fs_main"
-                },
-            ),
-            &layouts,
-            (HDR_FORMAT, samples),
-            (transparent, double_sided),
-        )
-    };
-    let prefill = |fragment, double_sided, depth| {
+    // The standard kind's shader: these never reach `lit_pixel`, whose
+    // other kinds only add to what the driver reads.
+    let source = gpu::kind_version(&scene_shader_source(), Some(ShadingKind::Standard.name()));
+    let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+        label: Some("scene"),
+        source: wgpu::ShaderSource::Wgsl(gpu::for_this_device(&source)),
+    });
+    let prefill = |fragment, double_sided| {
         create_pipeline_for(
             device,
             &shader,
@@ -4943,7 +4953,7 @@ fn scene_pipelines(
             &layouts,
             (HDR_FORMAT, samples),
             (false, double_sided),
-            depth,
+            DepthUse::Fill,
         )
     };
     // With one sample per pixel there's nothing for coverage to share out.
@@ -4955,28 +4965,10 @@ fn scene_pipelines(
     // Built at once on threads of their own: each compiles its shaders for
     // the GPU (on DirectX 12 through DXC, which takes a while for this
     // big shader), and wgpu lets pipelines be made from any thread.
-    let [
-        sky,
-        opaque,
-        transparent,
-        double_sided,
-        double_sided_transparent,
-        outline,
-        depth,
-        depth_double,
-        lit,
-        lit_double,
-        whole,
-        whole_double,
-        capped,
-    ] = gpu::in_parallel(
+    let [sky, outline, depth, depth_double] = gpu::in_parallel(
         gpu::is_software(device),
         [
             &|| create_sky_pipeline(device, frame_layout, clouds_layout, samples),
-            &|| pipeline(false, false),
-            &|| pipeline(true, false),
-            &|| pipeline(false, true),
-            &|| pipeline(true, true),
             &|| {
                 create_pipeline(
                     device,
@@ -4987,41 +4979,26 @@ fn scene_pipelines(
                     (false, true),
                 )
             },
-            &|| prefill(depth_fill, false, DepthUse::Fill),
-            &|| prefill(depth_fill, true, DepthUse::Fill),
-            &|| prefill("fs_prefilled", false, DepthUse::Filled),
-            &|| prefill("fs_prefilled", true, DepthUse::Filled),
-            &|| prefill("fs_prefilled", false, DepthUse::Plain),
-            &|| prefill("fs_prefilled", true, DepthUse::Plain),
-            // Drawn from both sides, so the cut shows the back faces inside.
-            &|| {
-                create_pipeline(
-                    device,
-                    &shader,
-                    ("vs_main", "fs_capped"),
-                    &layouts,
-                    (HDR_FORMAT, samples),
-                    (false, true),
-                )
-            },
+            &|| prefill(depth_fill, false),
+            &|| prefill(depth_fill, true),
         ],
     );
     (
         sky,
-        ItemPipelines {
-            opaque,
-            transparent,
-            double_sided,
-            double_sided_transparent,
-            capped,
-        },
         outline,
         PrefillPipelines {
             depth: [depth, depth_double],
-            lit: [lit, lit_double],
-            whole: [whole, whole_double],
         },
     )
+}
+
+/// The scene shader with every kind of lighting: [`gpu::SCENE_SHADER`], or
+/// the file [`SCENE_SHADER_VARIABLE`] names.
+pub(super) fn scene_shader_source() -> std::borrow::Cow<'static, str> {
+    match scene_shader_override() {
+        Some(source) => std::borrow::Cow::Owned(source),
+        None => std::borrow::Cow::Borrowed(gpu::SCENE_SHADER),
+    }
 }
 
 /// The frame's bindings (group 0 in lighting.wgsl), as the scene's shaders

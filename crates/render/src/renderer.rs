@@ -90,6 +90,7 @@ mod latency;
 mod lens;
 mod light_probes;
 mod lighting;
+mod lit_pipelines;
 mod lod;
 mod occlusion;
 mod occlusion_probe;
@@ -215,7 +216,8 @@ pub struct Renderer {
 
 /// The frames after which the window's renderer saves its pipeline cache:
 /// the first frame builds the scene's own pipelines, and a few seconds in
-/// most materials have been seen.
+/// most materials have been seen. It's saved too after any later frame
+/// that built lit pipelines for a kind of material first drawn then.
 const SAVE_PIPELINES_AFTER: [u32; 2] = [1, 300];
 
 /// Draws a scene into a texture instead of a window, using a GPU device that
@@ -1230,7 +1232,10 @@ impl Renderer {
         self.present_wait += presenting.elapsed();
         self.hidden = false;
         self.frames_drawn = self.frames_drawn.saturating_add(1);
-        if SAVE_PIPELINES_AFTER.contains(&self.frames_drawn) {
+        // A kind of material first drawn later builds its lit pipelines then
+        // (renderer/lit_pipelines.rs): kept too.
+        let built = self.scene.lit_pipelines.take_built();
+        if SAVE_PIPELINES_AFTER.contains(&self.frames_drawn) || built && self.frames_drawn > 1 {
             self.save_pipeline_cache();
         }
         Ok(())
@@ -1320,7 +1325,10 @@ impl Renderer {
             .draw_eyes(list, eyes, shade, panel, [left, right], targets.size)?;
         self.hidden = false;
         self.frames_drawn = self.frames_drawn.saturating_add(1);
-        if SAVE_PIPELINES_AFTER.contains(&self.frames_drawn) {
+        // A kind of material first drawn later builds its lit pipelines then
+        // (renderer/lit_pipelines.rs): kept too.
+        let built = self.scene.lit_pipelines.take_built();
+        if SAVE_PIPELINES_AFTER.contains(&self.frames_drawn) || built && self.frames_drawn > 1 {
             self.save_pipeline_cache();
         }
         self.mirror(pictures[0]);

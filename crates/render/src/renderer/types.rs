@@ -846,6 +846,8 @@ pub(super) struct GpuMaterial {
     /// lamp's kept shadow view can tell a cut-out's binding made again
     /// (its textures arrived or shrank) from the one it was drawn with.
     pub(super) serial: u64,
+    /// Which of the scene's lit pipelines draw it (from its shading).
+    pub(super) kind: super::lit_pipelines::ShadingKind,
 }
 
 /// The number of textures a material can have: base color, normal,
@@ -1074,7 +1076,7 @@ pub(super) struct Batch {
     /// its level of detail is changing, or it is foliage near its cull
     /// distance (`dithered_out` in shader.wgsl). A batch with none draws
     /// every pixel it covers, so it is lit by a shader with no `discard`
-    /// ([`PrefillPipelines::whole`]). Always false for a cut-out, a
+    /// (`LitSlot::Whole`, renderer/lit_pipelines.rs). Always false for a cut-out, a
     /// see-through item, terrain or a surface shader's, whose pipeline
     /// doesn't depend on it.
     pub(super) fading: bool,
@@ -1354,13 +1356,13 @@ pub(super) struct DrawnCascade {
 /// they're lit by the same shader with the plain depth test. What's left
 /// to `fs_main` and its `discard`: fading items, see-through ones (which
 /// don't write depth, so the GPU tests first anyway) and surface shaders.
+///
+/// The lit ones are each kind of lighting's (`LitSlot::Prefilled` and
+/// `LitSlot::Whole` in renderer/lit_pipelines.rs); the depth pass's are
+/// here.
 pub(super) struct PrefillPipelines {
     /// The depth pass's, by `double_sided`.
     pub(super) depth: [wgpu::RenderPipeline; 2],
-    /// The lit pass's, by `double_sided`.
-    pub(super) lit: [wgpu::RenderPipeline; 2],
-    /// Solid items with nothing left out, by `double_sided`.
-    pub(super) whole: [wgpu::RenderPipeline; 2],
 }
 
 /// The GPU objects for drawing a scene, whatever it's drawn into. Both
@@ -1382,7 +1384,9 @@ pub(super) struct ScenePipeline {
     pub(super) device: wgpu::Device,
     pub(super) queue: wgpu::Queue,
     pub(super) sky_pipeline: wgpu::RenderPipeline,
-    pub(super) item_pipelines: ItemPipelines,
+    /// The lit pipelines for parts and models, each kind's built when it's
+    /// first drawn with (renderer/lit_pipelines.rs).
+    pub(super) lit_pipelines: super::lit_pipelines::LitPipelines,
     pub(super) prefill_pipelines: PrefillPipelines,
     /// The measuring switch for scattered items, while its variable is set
     /// (renderer/probe.rs).
@@ -1394,7 +1398,7 @@ pub(super) struct ScenePipeline {
     /// compute shaders (renderer/auto_exposure.rs).
     pub(super) auto_exposure: Option<auto_exposure::AutoExposureMeter>,
     /// Whether solid items with nothing left out are lit by a shader with
-    /// no `discard` ([`PrefillPipelines::whole`]).
+    /// no `discard` (`LitSlot::Whole`, renderer/lit_pipelines.rs).
     pub(super) whole_solids: bool,
     /// Whether this frame's draw list has a section (`DrawList::section`):
     /// solid items are then lit by `fs_capped`, which cuts and fills.

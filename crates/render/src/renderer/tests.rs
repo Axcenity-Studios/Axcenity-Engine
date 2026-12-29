@@ -53,6 +53,7 @@ mod lens;
 mod level_of_detail;
 mod light_probe_volumes;
 mod light_upscale;
+mod lit_pipelines;
 mod long_hall;
 mod night_sky;
 mod outlines;
