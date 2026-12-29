@@ -124,16 +124,14 @@ fn ribbon_captions_share_one_baseline() {
             .map(|(_, at)| at.y)
             .fold(f32::MIN, f32::max)
     };
-    let tools = caption("Tools");
+    let tools = caption("Pivot");
     // At 1440 points Architecture and Panels fold into dropdown buttons,
     // which have no caption.
-    for name in ["Snapping", "Parts"] {
-        assert!(
-            (caption(name) - tools).abs() < 0.5,
-            "{name} at {} but Tools at {tools}",
-            caption(name)
-        );
-    }
+    let parts = caption("Parts");
+    assert!(
+        (parts - tools).abs() < 0.5,
+        "Parts at {parts} but Pivot at {tools}"
+    );
     let _ = std::fs::remove_dir_all(&folder);
 }
 
@@ -182,7 +180,7 @@ fn the_ribbon_centres_its_groups_when_asked() {
                 .next()
                 .unwrap_or_else(|| panic!("{place:?}: no {name} in the ribbon"))
         };
-        let (select, caption) = (at("Select"), at("Tools"));
+        let (select, caption) = (at("Edit Pivot"), at("Pivot"));
         let band = select.top() - 1.0..=caption.bottom() + 1.0;
         texts
             .iter()

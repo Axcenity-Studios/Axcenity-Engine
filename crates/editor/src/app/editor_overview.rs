@@ -102,15 +102,24 @@ fn show_with<'a>(
     move |ui, _| {
         ui.ctx().set_pixels_per_point(1.0);
         app.frame(ui, None);
-        if let Some(menu) = menu {
-            let scene = app
-                .layout
-                .dock
-                .iter_leaves()
-                .find(|(_, leaf)| leaf.tabs.contains(&crate::layout::Pane::Scene))
-                .map(|(_, leaf)| leaf.viewport);
-            if let Some(scene) = scene {
-                let ctx = ui.ctx().clone();
+        // Without a GPU the Scene View draws neither its bar nor its tool
+        // menus: draw them over its place, as it would.
+        let scene = app
+            .layout
+            .dock
+            .iter_leaves()
+            .find(|(_, leaf)| leaf.tabs.contains(&crate::layout::Pane::Scene))
+            .map(|(_, leaf)| leaf.viewport);
+        if let Some(scene) = scene {
+            let ctx = ui.ctx().clone();
+            app.viewport_bar(
+                &ctx,
+                scene,
+                egui::Order::Middle,
+                None,
+                std::time::Duration::ZERO,
+            );
+            if let Some(menu) = menu {
                 menu(app, &ctx, scene);
             }
         }

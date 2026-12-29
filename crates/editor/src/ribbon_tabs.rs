@@ -82,6 +82,10 @@ pub enum RibbonGroup {
     /// Animation, Sequencer, Character Studio and Face Studio (Animate
     /// tab). Appended like Nature.
     Studios,
+    /// Edit Pivot and Reset Pivot: what's left of Tools on the Build mode's
+    /// ribbon once the tools went onto the Scene View's bar (2026-12-29).
+    /// Last, after the saved names, so older saves still read.
+    Pivot,
 }
 
 impl RibbonGroup {
@@ -92,7 +96,10 @@ impl RibbonGroup {
         use crate::theme::Hue;
         match self {
             RibbonGroup::Game | RibbonGroup::Clients | RibbonGroup::Check => Hue::Green,
-            RibbonGroup::Tools | RibbonGroup::Snapping | RibbonGroup::Measure => Hue::Blue,
+            RibbonGroup::Tools
+            | RibbonGroup::Pivot
+            | RibbonGroup::Snapping
+            | RibbonGroup::Measure => Hue::Blue,
             RibbonGroup::Build
             | RibbonGroup::Solid
             | RibbonGroup::Sketch
@@ -110,10 +117,11 @@ impl RibbonGroup {
         }
     }
 
-    pub const ALL: [RibbonGroup; 24] = [
+    pub const ALL: [RibbonGroup; 25] = [
         RibbonGroup::Game,
         RibbonGroup::Clients,
         RibbonGroup::Tools,
+        RibbonGroup::Pivot,
         RibbonGroup::Build,
         RibbonGroup::Solid,
         RibbonGroup::Sketch,
@@ -144,6 +152,7 @@ impl RibbonGroup {
         matches!(
             self,
             RibbonGroup::Tools
+                | RibbonGroup::Pivot
                 | RibbonGroup::Build
                 | RibbonGroup::Solid
                 | RibbonGroup::Sketch
@@ -161,6 +170,7 @@ impl RibbonGroup {
             RibbonGroup::Game => tr("Game"),
             RibbonGroup::Clients => tr("Clients"),
             RibbonGroup::Tools => tr("Tools"),
+            RibbonGroup::Pivot => tr("Pivot"),
             RibbonGroup::Build => tr("Part Tools"),
             RibbonGroup::Solid => tr("Combine"),
             RibbonGroup::Sketch => tr("Sketch"),
@@ -190,6 +200,7 @@ impl RibbonGroup {
             RibbonGroup::Game => "Play and Stop",
             RibbonGroup::Clients => "How many clients Play runs, and the network between them",
             RibbonGroup::Tools => "Select, Move, Scale, Rotate and Transform",
+            RibbonGroup::Pivot => "Edit and reset the selected object's pivot point",
             RibbonGroup::Build => {
                 "Paint, materials and the Material editor, anchor, lights, glow, the angular tool \
                  and Physics Drop"
@@ -309,7 +320,9 @@ impl BuiltInTab {
             // (the Game group is still there for custom tabs).
             // Floor plans stay here, beside the parts: with them the Build
             // tab is wider than a 1920 px window.
-            BuiltInTab::Home => &[Tools, Snapping, Parts, Architecture, Panels],
+            // Select, Move, Resize and Rotate, and snapping, are on the
+            // Scene View's bar in every mode (`app/viewport_bar.rs`).
+            BuiltInTab::Home => &[Pivot, Parts, Architecture, Panels],
             // Shaping parts: sketched solids, joining and finishing parts,
             // measuring, and models. What lights and fills the world, and
             // what plays in it, are on World.
@@ -676,7 +689,7 @@ mod tests {
         use RibbonGroup::*;
         assert_eq!(
             BuiltInTab::Home.groups(),
-            &[Tools, Snapping, Parts, Architecture, Panels]
+            &[Pivot, Parts, Architecture, Panels]
         );
         assert_eq!(
             BuiltInTab::Model.groups(),
@@ -744,11 +757,14 @@ mod tests {
 
     #[test]
     fn every_group_is_on_some_built_in_tab() {
-        // Game is pinned beside the tabs instead.
-        for group in RibbonGroup::ALL
-            .into_iter()
-            .filter(|g| *g != RibbonGroup::Game)
-        {
+        // Game is pinned beside the tabs instead; Tools and Snapping are
+        // on the Scene View's bar (they stay for custom tabs).
+        for group in RibbonGroup::ALL.into_iter().filter(|g| {
+            !matches!(
+                g,
+                RibbonGroup::Game | RibbonGroup::Tools | RibbonGroup::Snapping
+            )
+        }) {
             assert!(
                 BuiltInTab::ALL
                     .iter()

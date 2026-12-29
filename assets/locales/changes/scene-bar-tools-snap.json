@@ -1,0 +1,101 @@
+{
+  "de": {
+    "How the Scene View draws: Shaded, Wireframe or Sketch, and straight verticals. More view modes are in Viewport › View Mode.": "Wie die Szenenansicht zeichnet: Schattiert, Drahtgitter oder Skizze und senkrechte Linien. Weitere Ansichtsmodi unter Ansichtsfenster › Ansichtsmodus.",
+    "Select tool ({key})": "Auswahlwerkzeug ({key})",
+    "Snap: move and scale in steps of {step} and turn in steps of {angle}°. The arrow beside it has the other snapping switches.": "Einrasten: verschieben und skalieren in Schritten von {step}, drehen in Schritten von {angle}°. Der Pfeil daneben hat die anderen Einrast-Schalter.",
+    "Snapping: steps, surfaces, edges, snap points, joining and collisions": "Einrasten: Schritte, Flächen, Kanten, Einrastpunkte, Verbinden und Kollisionen",
+    "Straight verticals": "Senkrechte Linien",
+    "The grid step: how far a move or resize goes at a time.": "Der Rasterschritt: wie weit ein Verschieben oder Skalieren auf einmal geht.",
+    "{tool} tool ({key}). Click again to go back to Select.": "Werkzeug {tool} ({key}). Noch einmal klicken, um zur Auswahl zurückzukehren."
+  },
+  "es": {
+    "How the Scene View draws: Shaded, Wireframe or Sketch, and straight verticals. More view modes are in Viewport › View Mode.": "Cómo dibuja la vista de escena: Sombreado, Alambre o Boceto, y verticales rectas. Más modos en Ventana gráfica › Modo de vista.",
+    "Select tool ({key})": "Herramienta Seleccionar ({key})",
+    "Snap: move and scale in steps of {step} and turn in steps of {angle}°. The arrow beside it has the other snapping switches.": "Ajuste: mover y escalar en pasos de {step} y girar en pasos de {angle}°. La flecha de al lado tiene los demás interruptores de ajuste.",
+    "Snapping: steps, surfaces, edges, snap points, joining and collisions": "Ajuste: pasos, superficies, aristas, puntos de ajuste, unión y colisiones",
+    "Straight verticals": "Verticales rectas",
+    "The grid step: how far a move or resize goes at a time.": "El paso de la cuadrícula: cuánto avanza cada movimiento o cambio de tamaño.",
+    "{tool} tool ({key}). Click again to go back to Select.": "Herramienta {tool} ({key}). Haz clic otra vez para volver a Seleccionar."
+  },
+  "fr": {
+    "How the Scene View draws: Shaded, Wireframe or Sketch, and straight verticals. More view modes are in Viewport › View Mode.": "Comment la vue de la scène dessine : Ombré, Filaire ou Esquisse, et verticales droites. D'autres modes dans Fenêtre › Mode d'affichage.",
+    "Select tool ({key})": "Outil Sélection ({key})",
+    "Snap: move and scale in steps of {step} and turn in steps of {angle}°. The arrow beside it has the other snapping switches.": "Magnétisme : déplacer et redimensionner par pas de {step}, tourner par pas de {angle}°. La flèche à côté contient les autres options de magnétisme.",
+    "Snapping: steps, surfaces, edges, snap points, joining and collisions": "Magnétisme : pas, surfaces, arêtes, points d'accroche, jonction et collisions",
+    "Straight verticals": "Verticales droites",
+    "The grid step: how far a move or resize goes at a time.": "Le pas de la grille : la distance d'un déplacement ou d'un redimensionnement à la fois.",
+    "{tool} tool ({key}). Click again to go back to Select.": "Outil {tool} ({key}). Cliquez à nouveau pour revenir à Sélection."
+  },
+  "it": {
+    "How the Scene View draws: Shaded, Wireframe or Sketch, and straight verticals. More view modes are in Viewport › View Mode.": "Come disegna la vista scena: Ombreggiato, Wireframe o Schizzo, e verticali diritte. Altre modalità in Viewport › Modalità di visualizzazione.",
+    "Select tool ({key})": "Strumento Seleziona ({key})",
+    "Snap: move and scale in steps of {step} and turn in steps of {angle}°. The arrow beside it has the other snapping switches.": "Aggancio: sposta e ridimensiona a passi di {step} e ruota a passi di {angle}°. La freccia accanto ha gli altri interruttori di aggancio.",
+    "Snapping: steps, surfaces, edges, snap points, joining and collisions": "Aggancio: passi, superfici, spigoli, punti di aggancio, unione e collisioni",
+    "Straight verticals": "Verticali diritte",
+    "The grid step: how far a move or resize goes at a time.": "Il passo della griglia: di quanto si sposta o ridimensiona ogni volta.",
+    "{tool} tool ({key}). Click again to go back to Select.": "Strumento {tool} ({key}). Fai di nuovo clic per tornare a Seleziona."
+  },
+  "ja": {
+    "How the Scene View draws: Shaded, Wireframe or Sketch, and straight verticals. More view modes are in Viewport › View Mode.": "シーンビューの描き方: シェーディング、ワイヤーフレーム、スケッチ、垂直線の補正。他の表示モードは ビューポート › 表示モード にあります。",
+    "Select tool ({key})": "選択ツール ({key})",
+    "Snap: move and scale in steps of {step} and turn in steps of {angle}°. The arrow beside it has the other snapping switches.": "スナップ: {step} 刻みで移動・拡縮し、{angle}° 刻みで回転します。横の矢印に他のスナップ設定があります。",
+    "Snapping: steps, surfaces, edges, snap points, joining and collisions": "スナップ: 刻み、面、エッジ、スナップポイント、結合、衝突",
+    "Straight verticals": "垂直線を真っすぐに",
+    "The grid step: how far a move or resize goes at a time.": "グリッドの刻み: 移動やサイズ変更が一度に進む距離。",
+    "{tool} tool ({key}). Click again to go back to Select.": "{tool}ツール ({key})。もう一度クリックすると選択に戻ります。"
+  },
+  "ko": {
+    "How the Scene View draws: Shaded, Wireframe or Sketch, and straight verticals. More view modes are in Viewport › View Mode.": "장면 보기의 표시 방식: 셰이딩, 와이어프레임, 스케치와 수직선 보정. 다른 보기 모드는 뷰포트 › 보기 모드에 있습니다.",
+    "Select tool ({key})": "선택 도구 ({key})",
+    "Snap: move and scale in steps of {step} and turn in steps of {angle}°. The arrow beside it has the other snapping switches.": "스냅: {step} 단위로 이동·크기 조절하고 {angle}° 단위로 회전합니다. 옆의 화살표에 다른 스냅 설정이 있습니다.",
+    "Snapping: steps, surfaces, edges, snap points, joining and collisions": "스냅: 간격, 표면, 모서리, 스냅 포인트, 결합, 충돌",
+    "Straight verticals": "수직선 바르게",
+    "The grid step: how far a move or resize goes at a time.": "격자 간격: 한 번에 이동하거나 크기를 바꾸는 거리.",
+    "{tool} tool ({key}). Click again to go back to Select.": "{tool} 도구 ({key}). 다시 클릭하면 선택으로 돌아갑니다."
+  },
+  "pl": {
+    "How the Scene View draws: Shaded, Wireframe or Sketch, and straight verticals. More view modes are in Viewport › View Mode.": "Jak rysuje widok sceny: Cieniowany, Siatka lub Szkic oraz proste pionowe linie. Więcej trybów w Rzutnia › Tryb widoku.",
+    "Select tool ({key})": "Narzędzie Zaznacz ({key})",
+    "Snap: move and scale in steps of {step} and turn in steps of {angle}°. The arrow beside it has the other snapping switches.": "Przyciąganie: przesuwanie i skalowanie co {step}, obracanie co {angle}°. Strzałka obok ma pozostałe przełączniki przyciągania.",
+    "Snapping: steps, surfaces, edges, snap points, joining and collisions": "Przyciąganie: kroki, powierzchnie, krawędzie, punkty przyciągania, łączenie i kolizje",
+    "Straight verticals": "Proste pionowe linie",
+    "The grid step: how far a move or resize goes at a time.": "Krok siatki: o ile naraz przesuwa się lub zmienia rozmiar.",
+    "{tool} tool ({key}). Click again to go back to Select.": "Narzędzie {tool} ({key}). Kliknij ponownie, aby wrócić do Zaznacz."
+  },
+  "pt-BR": {
+    "How the Scene View draws: Shaded, Wireframe or Sketch, and straight verticals. More view modes are in Viewport › View Mode.": "Como a visualização da cena desenha: Sombreado, Aramado ou Esboço, e verticais retas. Mais modos em Viewport › Modo de visualização.",
+    "Select tool ({key})": "Ferramenta Selecionar ({key})",
+    "Snap: move and scale in steps of {step} and turn in steps of {angle}°. The arrow beside it has the other snapping switches.": "Encaixe: mover e redimensionar em passos de {step} e girar em passos de {angle}°. A seta ao lado tem os outros botões de encaixe.",
+    "Snapping: steps, surfaces, edges, snap points, joining and collisions": "Encaixe: passos, superfícies, arestas, pontos de encaixe, união e colisões",
+    "Straight verticals": "Verticais retas",
+    "The grid step: how far a move or resize goes at a time.": "O passo da grade: quanto cada movimento ou redimensionamento avança.",
+    "{tool} tool ({key}). Click again to go back to Select.": "Ferramenta {tool} ({key}). Clique de novo para voltar a Selecionar."
+  },
+  "ru": {
+    "How the Scene View draws: Shaded, Wireframe or Sketch, and straight verticals. More view modes are in Viewport › View Mode.": "Как рисует вид сцены: с затенением, каркас или эскиз, и прямые вертикали. Другие режимы — в Окно просмотра › Режим просмотра.",
+    "Select tool ({key})": "Инструмент «Выбор» ({key})",
+    "Snap: move and scale in steps of {step} and turn in steps of {angle}°. The arrow beside it has the other snapping switches.": "Привязка: перемещение и масштаб с шагом {step}, поворот с шагом {angle}°. Стрелка рядом открывает остальные настройки привязки.",
+    "Snapping: steps, surfaces, edges, snap points, joining and collisions": "Привязка: шаги, поверхности, рёбра, точки привязки, соединение и столкновения",
+    "Straight verticals": "Прямые вертикали",
+    "The grid step: how far a move or resize goes at a time.": "Шаг сетки: на сколько за раз перемещается или меняет размер объект.",
+    "{tool} tool ({key}). Click again to go back to Select.": "Инструмент «{tool}» ({key}). Нажмите ещё раз, чтобы вернуться к выбору."
+  },
+  "tr": {
+    "How the Scene View draws: Shaded, Wireframe or Sketch, and straight verticals. More view modes are in Viewport › View Mode.": "Sahne Görünümü nasıl çizer: Gölgeli, Tel kafes veya Eskiz ve düz dikeyler. Diğer görünüm modları Görüntü alanı › Görünüm modu içinde.",
+    "Select tool ({key})": "Seçim aracı ({key})",
+    "Snap: move and scale in steps of {step} and turn in steps of {angle}°. The arrow beside it has the other snapping switches.": "Yapıştırma: {step} adımlarla taşı ve boyutlandır, {angle}° adımlarla döndür. Yanındaki ok diğer yapıştırma anahtarlarını açar.",
+    "Snapping: steps, surfaces, edges, snap points, joining and collisions": "Yapıştırma: adımlar, yüzeyler, kenarlar, yapışma noktaları, birleştirme ve çarpışmalar",
+    "Straight verticals": "Düz dikeyler",
+    "The grid step: how far a move or resize goes at a time.": "Izgara adımı: bir taşıma veya boyutlandırmanın bir seferde gittiği mesafe.",
+    "{tool} tool ({key}). Click again to go back to Select.": "{tool} aracı ({key}). Seçim'e dönmek için yeniden tıklayın."
+  },
+  "zh-Hans": {
+    "How the Scene View draws: Shaded, Wireframe or Sketch, and straight verticals. More view modes are in Viewport › View Mode.": "场景视图的绘制方式：着色、线框或草图，以及竖直线校正。更多视图模式在 视口 › 视图模式 中。",
+    "Select tool ({key})": "选择工具（{key}）",
+    "Snap: move and scale in steps of {step} and turn in steps of {angle}°. The arrow beside it has the other snapping switches.": "吸附：以 {step} 为步长移动和缩放，以 {angle}° 为步长旋转。旁边的箭头里有其他吸附开关。",
+    "Snapping: steps, surfaces, edges, snap points, joining and collisions": "吸附：步长、表面、边、吸附点、连接和碰撞",
+    "Straight verticals": "竖直线保持竖直",
+    "The grid step: how far a move or resize goes at a time.": "网格步长：每次移动或缩放的距离。",
+    "{tool} tool ({key}). Click again to go back to Select.": "{tool}工具（{key}）。再次点击返回选择。"
+  }
+}
