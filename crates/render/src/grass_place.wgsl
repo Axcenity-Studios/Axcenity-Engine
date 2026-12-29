@@ -29,6 +29,9 @@ struct DrawArgs {
     first_instance: u32,
 }
 @group(0) @binding(3) var<storage, read_write> draws: array<DrawArgs, 8>;
+// How far the grass is mown at each of the ground's samples, 0 (its full
+// height) to 1 (cut to nothing): one texel of 0 when none of it is.
+@group(0) @binding(4) var mown: texture_2d<f32>;
 
 // The highest level tufts thin to.
 const TOP_LEVEL: u32 = 3u;
@@ -82,6 +85,24 @@ fn ground_at(place: vec2<f32>) -> vec2<f32> {
     let open = select(grows, -grows - 1.0, grows < vec4<f32>(-0.5));
     let cover = mix(mix(open.x, open.y, f.x), mix(open.z, open.w, f.x), f.y);
     return vec2<f32>(y, max(cover, 0.0));
+}
+
+// How far the grass at world `place` is mown, 0 to 1, between the
+// samples as its cover is.
+fn mown_at(place: vec2<f32>) -> f32 {
+    if textureDimensions(mown).x < 2u {
+        return textureLoad(mown, vec2<i32>(0), 0).x;
+    }
+    let grid = (place - grass_field.grid.xy) / grass_field.grid.zw;
+    let last = grass_field.samples.xy - 1.0;
+    let cell = clamp(floor(grid), vec2<f32>(0.0), last - 1.0);
+    let f = clamp(grid - cell, vec2<f32>(0.0), vec2<f32>(1.0));
+    let i = vec2<i32>(cell);
+    let a = textureLoad(mown, i, 0).x;
+    let b = textureLoad(mown, i + vec2<i32>(1, 0), 0).x;
+    let c = textureLoad(mown, i + vec2<i32>(0, 1), 0).x;
+    let d = textureLoad(mown, i + vec2<i32>(1, 1), 0).x;
+    return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
 }
 
 // Whether the sphere round `center` touches the view.
@@ -167,10 +188,15 @@ fn place_tuft(cell: vec2<i32>, step: f32) {
     let kind = kind_at(place, h.w, dryness);
     let tuft_seed = grass_pcg(word + 41u) & TUFT_SEED_MASK;
     // Lower where the ground grows less of it (thin at a layer's edge, on
-    // a slope near its steepest, between a farm track's ruts): from
-    // GRASS_THIN_HEIGHT of its height where hardly any grows to all of it
-    // where it grows fully.
-    let low = mix(GRASS_THIN_HEIGHT, 1.0, smoothstep(0.0, 1.0, groundy.y));
+    // a slope near its steepest): from GRASS_THIN_HEIGHT of its height
+    // where hardly any grows to all of it where it grows fully. And as
+    // short as it's mown (a farm track's middle strip); none where it's
+    // cut to nothing.
+    let low = mix(GRASS_THIN_HEIGHT, 1.0, smoothstep(0.0, 1.0, groundy.y))
+        * (1.0 - mown_at(place));
+    if low <= 0.01 {
+        return;
+    }
     let tall = grass_tall(place, tuft_seed) * low;
     let height = grass_field.shape.x * tall;
     // Shrinks into the ground over the last fifth of its reach (and is

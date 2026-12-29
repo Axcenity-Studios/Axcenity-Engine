@@ -508,6 +508,7 @@ mod tests {
             cell: [1.0, 1.0],
             height_range: [0.0, 0.0],
             samples: values,
+            mown: Vec::new(),
         };
         let a = ground(1, vec![[0.0, 1.0], [0.0, -1.5]]);
         let b = ground(2, vec![[0.0, 0.5], [0.0, 0.0]]);

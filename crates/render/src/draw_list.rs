@@ -3747,6 +3747,10 @@ pub struct GrassGround {
     /// there from 0 to 1. Written as -1 minus that when the cell from the
     /// sample to +X and +Z is a hole, so nothing grows in it.
     pub samples: Vec<[f32; 2]>,
+    /// Row by row beside `samples`: how far the grass there is mown, 0
+    /// (its full height) to 255 (cut to nothing). Empty when none of it
+    /// is, as for a terrain nothing mowed.
+    pub mown: Vec<u8>,
 }
 
 /// How a grass layer looks. Lengths in units; colors sRGB.

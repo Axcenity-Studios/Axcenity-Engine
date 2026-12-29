@@ -60,6 +60,27 @@ pub fn rut(away: f32) -> f32 {
     )
 }
 
+/// How far the grass between the ruts is mown short (cropped by the
+/// vehicles' undersides and by stock along the track): to 40% of its
+/// height across the middle, easing to none at the ruts' edges and just
+/// past them.
+const MIDDLE_MOWN: f32 = 0.6;
+const OUTSIDE_MOWN: f32 = 0.35;
+
+/// 0 to 1: how far the grass `away` units from the road's middle is mown
+/// (the terrain's mown grass): [`MIDDLE_MOWN`] between the ruts, nothing
+/// in them, and [`OUTSIDE_MOWN`] just outside them easing to none over
+/// one and a half times [`OUTSIDE_WEAR`].
+pub fn mown(away: f32) -> f32 {
+    let from = (away - TRACK_HALF).abs();
+    let edge = RUT_HALF + RUT_FADE;
+    if away < TRACK_HALF {
+        MIDDLE_MOWN * smoothstep(RUT_HALF, edge + RUT_FADE, from)
+    } else {
+        OUTSIDE_MOWN * (1.0 - smoothstep(edge, edge + 1.5 * OUTSIDE_WEAR, from))
+    }
+}
+
 /// 0 to 1: how much of the road's layer is worn into the ground `away`
 /// units from its middle at world `at` (X, Z): all of it in the ruts, out
 /// to their ragged edges, little between them but for bare patches here
