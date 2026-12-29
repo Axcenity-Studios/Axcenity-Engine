@@ -52,6 +52,29 @@ fn the_engines_hum_loops_without_a_click() {
 }
 
 #[test]
+fn the_engines_hum_rises_and_falls_slowly_and_unevenly() {
+    let hum = engine();
+    // A loop under 8 s is heard as one.
+    assert!(hum.len() >= 8 * RATE as usize, "{} samples", hum.len());
+    // Its loudness, second by second, changes by a little (under 6 dB),
+    // and not the same each time.
+    let seconds: Vec<f32> = (0..ENGINE_LOOP as usize)
+        .map(|s| loudness(&hum, s as f32, s as f32 + 1.0))
+        .collect();
+    let most = seconds.iter().copied().fold(0.0, f32::max);
+    let least = seconds.iter().copied().fold(f32::MAX, f32::min);
+    assert!(most / least > 1.08 && most / least < 2.0, "{seconds:?}");
+    let changes: Vec<f32> = seconds.windows(2).map(|w| w[1] - w[0]).collect();
+    let first = changes[0];
+    assert!(
+        changes
+            .iter()
+            .any(|c| (c - first).abs() > 0.1 * first.abs().max(0.01)),
+        "{changes:?}"
+    );
+}
+
+#[test]
 fn the_horn_blows_then_dies_away() {
     let horn = horn();
     let blowing = loudness(&horn, 0.5, 2.0);

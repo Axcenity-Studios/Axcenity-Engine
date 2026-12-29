@@ -876,7 +876,7 @@ fn over_falling_terrain_downspouts_reach_the_ground_under_them() {
     let mut read = crate::floor_plan::Plan::of(&world, plan).unwrap();
     read.grade =
         crate::floor_plan::Grade::sample(&read, &crate::floor_plan::Grade::terrains(&world))
-            .map(std::rc::Rc::new);
+            .map(std::sync::Arc::new);
     let layout = crate::floor_plan::Layout::of(&read);
     let made = read.roofs.iter().find(|r| r.id == hip).unwrap();
     let blocks = crate::floor_plan::roof_blocks(&read, &layout.roof_outlines(&read, made), made);

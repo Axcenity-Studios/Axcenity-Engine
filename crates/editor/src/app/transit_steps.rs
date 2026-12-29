@@ -160,11 +160,43 @@ pub(in crate::app) fn join_for(world: &World, from: InstanceId, to: InstanceId) 
     best.filter(|j| j.metres <= JOIN_REACH_M)
 }
 
+/// The Station `line`'s last stop calls at, if it calls at one.
+pub(in crate::app) fn last_station(world: &World, line: InstanceId) -> Option<InstanceId> {
+    let stop = *transit::stops_of(world, line).last()?;
+    match world.get(stop)?.property("Station")? {
+        Value::Instance(Some(station)) => Some(*station),
+        _ => None,
+    }
+}
+
 /// The Scene view's ghost for a click at `spot` (the line's stop
-/// `next`) that does `click`.
-fn station_ghost(spot: Vec3, next: usize, click: transit::StationClick) -> StationGhost {
+/// `next`) that does `click`, its platforms `long` units long.
+pub(in crate::app) fn station_ghost(
+    spot: Vec3,
+    next: usize,
+    click: transit::StationClick,
+    long: f64,
+    last: Option<InstanceId>,
+) -> StationGhost {
     use axcenity_procedural::rail::station::TooClose;
     let (outline, fits, words) = match click {
+        // The stop just added: a second click (a double-click) mustn't
+        // add it again, so it isn't offered.
+        transit::StationClick::At(station) if Some(station.id) == last => {
+            let name = if station.name.is_empty() {
+                tr("This station").to_owned()
+            } else {
+                station.name
+            };
+            (
+                Vec::new(),
+                false,
+                tr_args(
+                    "{name} is stop {number}: click further along for the next one.",
+                    &[("name", &name), ("number", &(next - 1))],
+                ),
+            )
+        }
         transit::StationClick::At(station) => {
             let name = if station.name.is_empty() {
                 tr("this station").to_owned()
@@ -191,10 +223,10 @@ fn station_ghost(spot: Vec3, next: usize, click: transit::StationClick) -> Stati
         ),
         transit::StationClick::Blocked { why, outline } => {
             let words = match why {
-                TooClose::NearEnd { .. } => tr(
-                    "Too near the end of the track: a station needs 140 m of platform and 10 m of track past each end.",
-                )
-                .to_owned(),
+                TooClose::NearEnd { .. } => tr_args(
+                    "Too near the end of the track: a station needs {metres} m of platform and 10 m of track past each end.",
+                    &[("metres", &(long * METRES).round())],
+                ),
                 TooClose::NearStation { name, metres } if metres < 1.0 => tr_args(
                     "That would overlap {name}'s platforms: stations need 30 m between them.",
                     &[("name", &name)],
@@ -296,18 +328,23 @@ impl EditorApp {
         } else if !self.road_tool.is_some_and(|k| k.rail()) {
             self.toggle_road_tool(TRACK_KIND);
         }
+        // The track is laid for the line's speed, so a slow line's curves
+        // may be as tight as it can take (`rail::tightest_radius`).
+        if !bus && let Some(speed) = self.edited_line_speed() {
+            self.road_options.line_speed = speed;
+        }
         self.transit.drawing_track = true;
     }
 
     /// Whether the line the panel is making is a bus line.
-    fn edited_line_is_bus(&self) -> bool {
+    pub(in crate::app) fn edited_line_is_bus(&self) -> bool {
         self.edited_line()
             .and_then(|l| LineSettings::of(&self.world, l))
             .is_some_and(|s| !s.mode.on_rails())
     }
 
     /// What step 1 is about for the line: railways, or roads for a bus.
-    fn ways(&self, bus: bool) -> usize {
+    pub(in crate::app) fn ways(&self, bus: bool) -> usize {
         if bus {
             transit::roads(&self.world).len()
         } else {
@@ -339,8 +376,10 @@ impl EditorApp {
         }
         let next = view.stops.len() + 1;
         self.transit.ghost_for = Some(key);
-        let ghost = transit::station_click(&self.world, spot.as_dvec3())
-            .map(|click| station_ghost(spot, next, click));
+        let long = self.line_platform();
+        let last = self.edited_line().and_then(|line| last_station(&self.world, line));
+        let ghost = transit::station_click(&self.world, spot.as_dvec3(), long)
+            .map(|click| station_ghost(spot, next, click, long, last));
         if let Some(view) = self.transit.view.as_mut() {
             view.ghost = ghost;
         }
@@ -358,8 +397,15 @@ impl EditorApp {
         if self.transit.drawing_track && self.road_tool.is_none() {
             self.transit.drawing_track = false;
             let bus = self.edited_line_is_bus();
-            if self.ways(bus) > 0 && self.edited_line().is_some() {
+            if self.ways(bus) > 0
+                && let Some(line) = self.edited_line()
+            {
                 self.transit.adding = true;
+                // The line, not the track just drawn, is what's selected
+                // (and what Explorer lights and Delete would remove).
+                if self.selected != Some(line) {
+                    self.select_from_viewport(Some(line));
+                }
             }
         }
     }
@@ -413,6 +459,7 @@ impl EditorApp {
         } else {
             tr("Draw the track")
         };
+        let land_note = !bus && (railways == 0 || drawing) && self.land_too_small();
         card(ui, 1, title, state, &summary, |ui| {
             if bus && railways > 0 && !drawing {
                 ui.label(tr(
@@ -423,6 +470,10 @@ impl EditorApp {
                 ui.label(tr(
                     "Click on the ground where it starts, then at each bend. Double-click or press Enter to finish.",
                 ));
+            }
+            // The land note takes the height keys' place, so its buttons
+            // stay in view in the Properties frame.
+            if state == Card::Now && !land_note {
                 ui.label(
                     egui::RichText::new(tr(
                         "Page Up and Page Down raise or lower the next point (with Shift, five steps). A click on another track's end joins it.",
@@ -457,6 +508,15 @@ impl EditorApp {
                     draw = true;
                 }
             });
+            // Under the button, so it stays in view: whether two stations
+            // fit the land, and a curve too tight for the line's speed
+            // (`transit_land.rs`).
+            if land_note {
+                self.land_note(ui, playing);
+            }
+            if !bus && drawing {
+                self.curve_note(ui, playing);
+            }
         });
         if draw {
             if drawing {
@@ -558,10 +618,19 @@ impl EditorApp {
                     .weak(),
                 );
             }
+            if adding {
+                // Ending it is in the bar along the Scene View's bottom,
+                // where the pointer is (`transit_pill.rs`).
+                ui.label(
+                    egui::RichText::new(tr(
+                        "When they're all there, press Done adding in the bar at the bottom of the Scene View, or Esc.",
+                    ))
+                    .weak(),
+                );
+                return;
+            }
             ui.add_enabled_ui(!playing, |ui| {
-                let text = if adding {
-                    tr("Done adding")
-                } else if bus && stops == 0 {
+                let text = if bus && stops == 0 {
                     tr("Add stops")
                 } else if bus {
                     tr("Add more stops")
@@ -572,7 +641,7 @@ impl EditorApp {
                 };
                 if ui
                     .add(egui::Button::selectable(
-                        adding,
+                        false,
                         theme::with_icon(icons::MAP_PIN_PLUS, text),
                     ))
                     .tip(if bus {

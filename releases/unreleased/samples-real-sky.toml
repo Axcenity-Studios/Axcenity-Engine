@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "editor"
+title = "Samples use the real sky and clouds"
+details = "The sample projects in Learn now open under the same sky as a new project, sunlight scattered by air with fair-weather clouds, instead of a flat blue gradient that lit every wall in the shade blue. Projects you already made from a sample don't change."
+features = []
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "unknown"

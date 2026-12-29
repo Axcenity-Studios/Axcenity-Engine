@@ -269,6 +269,7 @@
     * [PlanSkylight](api/classes/PlanSkylight.md)
     * [PlanChimney](api/classes/PlanChimney.md)
     * [PlanFixture](api/classes/PlanFixture.md)
+    * [PlanCeilingLight](api/classes/PlanCeilingLight.md)
     * [PlanGutter](api/classes/PlanGutter.md)
     * [PlanDownspout](api/classes/PlanDownspout.md)
     * [PlanPorch](api/classes/PlanPorch.md)

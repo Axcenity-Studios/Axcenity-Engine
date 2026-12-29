@@ -113,6 +113,10 @@ impl EditorApp {
                 ui.add_space(theme::space::XS);
             }
         }
+        // Walls selected: their finish first (`app/wall_finishes.rs`).
+        if editing {
+            self.selected_walls_finish(ui);
+        }
         // A junction clicked in the Scene view: its intersection card
         // (`app/intersections.rs`), in place of "Nothing selected".
         let junction = editing.then(|| self.shown_junction()).flatten();
@@ -126,10 +130,18 @@ impl EditorApp {
         }
         // Plants on terrains alone selected: the Plant panel
         // (`app/plant_selection.rs`), in place of "Nothing selected".
-        if editing && self.selection.is_empty() && !self.plants.picked.is_empty() {
-            egui::ScrollArea::vertical()
-                .auto_shrink(false)
-                .show(ui, |ui| self.plant_panel(ui));
+        if editing
+            && self.selection.is_empty()
+            && !(self.plants.picked.is_empty() && self.plants.pieces.is_empty())
+        {
+            egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
+                self.plant_panel(ui);
+                // Single trees of tree lines and scatters.
+                if !self.plants.picked.is_empty() && !self.plants.pieces.is_empty() {
+                    ui.separator();
+                }
+                self.piece_panel(ui);
+            });
             return;
         }
         let intersection_card = junction
@@ -1480,6 +1492,10 @@ impl EditorApp {
         if let Some(wait) = self.update_road_ghost() {
             ctx.request_repaint_after(wait);
         }
+        // The roads being made on their own threads, outlined.
+        if let Some(wait) = self.update_roads_being_made() {
+            ctx.request_repaint_after(wait);
+        }
         // What a click with a piece armed in the Place panel would place.
         self.update_place_ghost();
         // Looking through a Camera, outside the Sequencer's preview (which
@@ -1581,6 +1597,11 @@ impl EditorApp {
         let others = self.team_selections();
         let has_sequence = sequence.is_some();
         let plants_shown = !self.playing();
+        let pieces = if plants_shown {
+            self.piece_parts()
+        } else {
+            Vec::new()
+        };
         let mut output = egui::CentralPanel::default()
             .frame(egui::Frame::NONE)
             .show(ui, |ui| match render_state {
@@ -1607,6 +1628,7 @@ impl EditorApp {
                             } else {
                                 &[]
                             },
+                            pieces: &pieces,
                             tool,
                             snap: self.snap,
                             modes: self.modes,

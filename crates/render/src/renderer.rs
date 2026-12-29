@@ -34,6 +34,7 @@ use crate::graphics::{
     ResolutionSteer, ShadowMapSize, Steering, read_capabilities,
 };
 use crate::mesh::{self};
+pub use albedo::Albedos;
 use anyhow::{Context, Result};
 use bytemuck::{Pod, Zeroable};
 #[cfg(feature = "debug-views")]
@@ -56,6 +57,7 @@ pub use probe_bake::{BakedProbe, LIGHT_PROBE_BAKE_SIZE, LightProbeBaker, PROBE_B
 pub use ray_tracing::{RayCpuStep, RayTracingStats};
 pub use surface_shaders::{ShaderError, SurfaceShader};
 
+mod albedo;
 mod atmosphere_sky;
 mod auto_exposure;
 mod camera_probe;
@@ -78,6 +80,7 @@ mod eye_panel;
 mod eyes;
 mod fog;
 mod foliage;
+mod frame_shots;
 mod fsr3;
 mod gpu;
 mod gpu_particles;
@@ -90,6 +93,7 @@ mod latency;
 mod lens;
 mod light_probes;
 mod lighting;
+mod lit_pipelines;
 mod lod;
 mod occlusion;
 mod occlusion_probe;
@@ -207,6 +211,8 @@ pub struct Renderer {
     /// How long the startup pipelines took to build.
     pipelines_ms: f64,
     frames_drawn: u32,
+    /// `AXCENITY_FRAME_SHOTS`: two shown frames saved for a check.
+    frame_shots: Option<frame_shots::FrameShots>,
     /// Only a renderer made for a VR headset ([`Renderer::on_headset`]):
     /// the headset's pictures. The scene is then drawn at their size, by
     /// [`Renderer::render_eyes`], and the window shows a copy of one eye.
@@ -215,7 +221,8 @@ pub struct Renderer {
 
 /// The frames after which the window's renderer saves its pipeline cache:
 /// the first frame builds the scene's own pipelines, and a few seconds in
-/// most materials have been seen.
+/// most materials have been seen. It's saved too after any later frame
+/// that built lit pipelines for a kind of material first drawn then.
 const SAVE_PIPELINES_AFTER: [u32; 2] = [1, 300];
 
 /// Draws a scene into a texture instead of a window, using a GPU device that
@@ -770,6 +777,13 @@ impl Renderer {
             if eyes.is_some() || vsync_off(std::env::var("AXCENITY_VSYNC").ok().as_deref()) {
                 config.present_mode = wgpu::PresentMode::AutoNoVsync;
             }
+        }
+        // `AXCENITY_FRAME_SHOTS`: the frames must be copyable, set before configuring.
+        let frame_shots = surface.as_ref().and_then(|surface| {
+            let supported = surface.get_capabilities(&adapter).usages;
+            frame_shots::FrameShots::asked(supported, &mut config.usage)
+        });
+        if let Some(surface) = &surface {
             surface.configure(&device, &config);
         }
         let capabilities = read_capabilities(&device, Some(&adapter.get_info()));
@@ -803,6 +817,9 @@ impl Renderer {
         // the one the GPU draws (`TextureRenderer::set_one_frame_ahead`).
         // A headset's runtime paces its frames itself.
         scene.one_frame_ahead = eyes.is_none();
+        // Its first frame lights parts with the standard kind's pipelines:
+        // built here, behind the loading screen (renderer/lit_pipelines.rs).
+        scene.prepare_lit_pipelines();
         let pipelines_ms = building.elapsed().as_secs_f64() * 1000.0;
         log::info!("graphics pipelines ready in {pipelines_ms:.0} ms");
         // Saved at once, not only after the first frames: a phone app can be
@@ -825,6 +842,7 @@ impl Renderer {
             pipeline_cache,
             pipelines_ms,
             frames_drawn: 0,
+            frame_shots,
             eyes,
         })
     }
@@ -1225,12 +1243,29 @@ impl Renderer {
         // Blocked on the frame before the last, not working.
         self.present_wait += self.scene.gpu_wait;
         before_present();
+        let finished = self.scene.lit_pipelines.take_finished();
+        let stood_in = self.scene.lit_pipelines.take_stood_in();
+        if let Some(shots) = &mut self.frame_shots
+            && let Some(name) = shots.due(stood_in, finished)
+        {
+            let scene = &self.scene;
+            shots.save(
+                &scene.device,
+                &scene.queue,
+                &frame.texture,
+                name,
+                self.frames_drawn + 1,
+            );
+        }
         let presenting = web_time::Instant::now();
         self.scene.queue.present(frame);
         self.present_wait += presenting.elapsed();
         self.hidden = false;
         self.frames_drawn = self.frames_drawn.saturating_add(1);
-        if SAVE_PIPELINES_AFTER.contains(&self.frames_drawn) {
+        // A kind of material first drawn later builds its lit pipelines then
+        // (renderer/lit_pipelines.rs): kept too.
+        let built = self.scene.lit_pipelines.take_built();
+        if SAVE_PIPELINES_AFTER.contains(&self.frames_drawn) || built && self.frames_drawn > 1 {
             self.save_pipeline_cache();
         }
         Ok(())
@@ -1320,7 +1355,10 @@ impl Renderer {
             .draw_eyes(list, eyes, shade, panel, [left, right], targets.size)?;
         self.hidden = false;
         self.frames_drawn = self.frames_drawn.saturating_add(1);
-        if SAVE_PIPELINES_AFTER.contains(&self.frames_drawn) {
+        // A kind of material first drawn later builds its lit pipelines then
+        // (renderer/lit_pipelines.rs): kept too.
+        let built = self.scene.lit_pipelines.take_built();
+        if SAVE_PIPELINES_AFTER.contains(&self.frames_drawn) || built && self.frames_drawn > 1 {
             self.save_pipeline_cache();
         }
         self.mirror(pictures[0]);
@@ -1532,6 +1570,18 @@ impl TextureRenderer {
     /// Leave it off for drawing that's read back or timed on the CPU.
     pub fn set_one_frame_ahead(&mut self, on: bool) {
         self.scene.one_frame_ahead = on;
+    }
+
+    /// Builds the pipelines that light standard materials now, for a view
+    /// whose frames are shown: call it where waiting doesn't show, such as
+    /// on the thread that makes the renderer while a project loads. Its
+    /// first frame then needn't build them; other kinds of material (skin,
+    /// hair, cloth, toon, leaves) are built in the background in a shown
+    /// view ([`TextureRenderer::set_one_frame_ahead`]) on a real GPU, lit
+    /// as standard meanwhile. A renderer that only draws pictures needn't
+    /// call it: each frame builds what it draws with before drawing.
+    pub fn prepare_pipelines(&mut self) {
+        self.scene.prepare_lit_pipelines();
     }
 
     /// Whether a frame is recorded into several command encoders, encoded

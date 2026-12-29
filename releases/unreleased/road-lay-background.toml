@@ -1,0 +1,12 @@
+category = "performance"
+subsystem = "terrain"
+title = "Laying a road no longer holds up the editor while its pieces are made"
+details = "A click that lays a leg, or letting go of a dragged road point, returns at once: the road and the roads it crosses are made on threads of their own, their old pieces kept and the new road's outline shown until they're ready (a leg across a town of six roads: the click returns in under half a second, the roads appear 2 to 4 s later, in our test). Undo, another edit, Play and saving while a road is being made all end with the road as its points say, and a road that can't be made keeps its old pieces and says why."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

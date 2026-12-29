@@ -59,6 +59,8 @@ mod floor_plan_door_detail_tests;
 #[cfg(test)]
 mod floor_plan_fixture_tests;
 #[cfg(test)]
+mod floor_plan_lamp_tests;
+#[cfg(test)]
 mod floor_plan_bay_tests;
 #[cfg(test)]
 mod floor_plan_door_tests;
@@ -162,6 +164,8 @@ mod part_tops_tests;
 pub mod paint_frame;
 pub mod paths;
 pub mod ground_back;
+mod ground_near;
+mod road_jobs;
 #[cfg(test)]
 mod paths_tests;
 pub mod plan_faces;
@@ -181,6 +185,10 @@ pub mod road_lights;
 mod road_lights_tests;
 pub mod road_poles;
 pub mod road_shape;
+#[cfg(test)]
+mod road_rebuild_tests;
+#[cfg(test)]
+mod road_jobs_tests;
 #[cfg(test)]
 mod road_shape_tests;
 #[cfg(test)]
@@ -255,7 +263,10 @@ pub use paths::{
     apply_path, keep_offs, road_line, road_line_held,
 };
 pub use route::route;
-pub use scatter::{MAX_MODELS, Placed, Settings, layout};
+pub use scatter::{
+    MAX_MODELS, MOVED_SPOTS, Placed, REMOVED_SPOTS, Settings, hand_edits, layout, parse_moved,
+    parse_removed, write_moved, write_removed,
+};
 pub use surface::Surfaces;
 
 /// The made-up model ids of bent pieces: `:runtime/spline<N>.glb`, never
@@ -290,6 +301,15 @@ pub struct Generators {
     ground_parts: Option<obstacles::Obstacles>,
     /// Sketches drawn on floor plan items, kept where they are on them.
     plan_sketches: plan_sketches::Follow,
+    /// The ground near each road, last it was read (`ground_near`).
+    ground_near: ground_near::GroundNear,
+    /// Roads being made on threads of their own (`road_jobs`).
+    road_jobs: road_jobs::RoadJobs,
+    /// Whether this update waits for them ([`Self::finish_roads`]).
+    waiting: bool,
+    /// Each SplineScatter's pieces with their spots' numbers
+    /// (`scatter::Placed::spot`), as last made.
+    scatter_spots: HashMap<InstanceId, Vec<(InstanceId, usize)>>,
 }
 
 struct Made {
@@ -302,6 +322,30 @@ struct Made {
 }
 
 impl Generators {
+    /// Makes roads on threads of their own from now on (`on`), so an
+    /// update never waits for one: a road's old pieces stay until its new
+    /// ones are made ([`Self::roads_being_made`]). Off (as it starts),
+    /// each road is made in the update, as the player and tests want.
+    pub fn lay_in_background(&mut self, on: bool) {
+        self.road_jobs.on = on;
+    }
+
+    /// The roads being made on their own threads now, whose pieces are
+    /// still the ones they had before.
+    pub fn roads_being_made(&self) -> Vec<InstanceId> {
+        self.road_jobs.making()
+    }
+
+    /// [`Self::update`], waiting for every road being made on its own
+    /// thread (and making the rest here): before Play or saving, so
+    /// every road is as its settings say.
+    pub fn finish_roads(&mut self, world: &mut World, assets: &Assets) -> Vec<String> {
+        self.waiting = true;
+        let problems = self.update(world, assets);
+        self.waiting = false;
+        problems
+    }
+
     /// Makes again what each SplineMesh and SplineScatter in `world` makes,
     /// where its spline, its settings or its children changed since the
     /// last call (all of them the first time). SplineMeshes go first, so a
@@ -338,14 +382,16 @@ impl Generators {
             self.boards.forget(id);
             self.services.forget(id);
             self.buses.forget(id);
+            self.ground_near.forget(id);
         }
+        self.road_jobs.keep_only(&generators);
         // Terrain scatter rules first: what they place is foliage, which
         // scatters don't stand on, so the order only saves a frame.
         self.terrain_scatter.update(world);
         let terrains = terrain_signature(world);
         // Every paved road's inputs (and whether one follows the ground),
         // worked out the first time a road needs them.
-        let mut roads: Option<(u64, bool)> = None;
+        let mut roads: Option<RoadsSignature> = None;
         let mut stations: Option<u64> = None;
         // Which StreetFixtures string their lines to each one, worked out
         // the first time one needs it and again after a road stands its
@@ -365,6 +411,7 @@ impl Generators {
         let grounds = (floor_plan::Grade::terrains(world), ground_parts);
         let mut problems = self.formulas.update(world);
         self.plan_sketches.update(world);
+        let dusk = after_dusk(world);
         for &id in &generators {
             let Some(class) = world.get(id).map(|i| i.class()) else {
                 continue;
@@ -376,6 +423,10 @@ impl Generators {
                     plan_entry(&mut plans, world, &grounds, plan)
                         .0
                         .hash(&mut hasher);
+                    // A lamp is made again, lit or not, at dusk and dawn.
+                    if matches!(class, ClassName::PlanFixture | ClassName::PlanCeilingLight) {
+                        dusk.hash(&mut hasher);
+                    }
                     // What broke of it in Play isn't made again.
                     world
                         .get(id)
@@ -400,8 +451,10 @@ impl Generators {
                 // whether a station is too near another).
                 None if matches!(class, ClassName::Train | ClassName::Station) => {
                     rail::train::inputs(world, id, &mut hasher);
-                    let (roads, _) = *roads.get_or_insert_with(|| roads_signature(world, assets));
-                    roads.hash(&mut hasher);
+                    roads
+                        .get_or_insert_with(|| roads_signature(world, assets))
+                        .all
+                        .hash(&mut hasher);
                     stations
                         .get_or_insert_with(|| stations_signature(world))
                         .hash(&mut hasher);
@@ -410,8 +463,10 @@ impl Generators {
                 // along railways that may change.
                 None if class == ClassName::TransitLine => {
                     transit::signs::inputs(world, &mut hasher);
-                    let (roads, _) = *roads.get_or_insert_with(|| roads_signature(world, assets));
-                    roads.hash(&mut hasher);
+                    roads
+                        .get_or_insert_with(|| roads_signature(world, assets))
+                        .all
+                        .hash(&mut hasher);
                 }
                 None => inputs(world, assets, id, &mut hasher),
             }
@@ -424,11 +479,13 @@ impl Generators {
             }
             // A road is made again when a paved road it may meet changes
             // (junctions), and with one that follows the ground, when the
-            // ground does.
+            // ground does. Only those near enough to meet it: a road drawn
+            // across town doesn't make every other road again (each leg
+            // laid through a grid of six crossing roads made all six again).
             if class == ClassName::TerrainPath {
-                let (roads, roads_follow_ground) =
-                    *roads.get_or_insert_with(|| roads_signature(world, assets));
-                roads.hash(&mut hasher);
+                let signature = roads.get_or_insert_with(|| roads_signature(world, assets));
+                let meeting = signature.hash_meeting(world, id, &mut hasher);
+                let roads_follow_ground = signature.follows;
                 // Retaining walls read the ground too (`road_props`), and a
                 // painted path, for where there's no terrain to paint.
                 if roads_follow_ground
@@ -439,7 +496,29 @@ impl Generators {
                             || bare_paths::reads_ground(i)
                     })
                 {
-                    terrains.hash(&mut hasher);
+                    // Only the ground near it and the roads it may meet:
+                    // laying a road far off doesn't make it again.
+                    let path = world.get(id).and_then(PathSettings::of);
+                    let own = path.map(|path| {
+                        stretch_boxes(
+                            world,
+                            id,
+                            ground_back::reach(&path) + ground_near::GROUND_MARGIN,
+                        )
+                    });
+                    match (own, meeting) {
+                        (Some(mut boxes), Some(meeting)) if !boxes.is_empty() => {
+                            let grow = Vec2::splat(ground_near::GROUND_MARGIN);
+                            boxes.extend(
+                                meeting
+                                    .into_iter()
+                                    .map(|(min, max)| (min - grow, max + grow)),
+                            );
+                            self.ground_near
+                                .hash(world, id, &terrains, boxes, &mut hasher);
+                        }
+                        _ => terrains.hash(&mut hasher),
+                    }
                     // Only the blocks under or beside it: something moving
                     // elsewhere (a door, a lift) doesn't make it again.
                     let tops = blocks.get_or_insert_with(|| part_tops::Tops::of(world));
@@ -473,7 +552,46 @@ impl Generators {
                 && made.signature == signature
                 && children.as_ref() == Some(&made.results)
             {
+                self.road_jobs.forget(id);
                 continue;
+            }
+            // A road made on its own thread: its old pieces stay till then.
+            if class == ClassName::TerrainPath && self.road_jobs.on {
+                match self.road_jobs.poll(world, id, signature, self.waiting) {
+                    road_jobs::Poll::Laid(done, results) => {
+                        if let Some(made) = self.made.remove(&id) {
+                            forget(assets, &made.models);
+                        }
+                        problems.extend(done.problem);
+                        strung = None;
+                        self.made.insert(
+                            id,
+                            Made {
+                                signature: poles(world),
+                                results,
+                                models: done.models,
+                            },
+                        );
+                        continue;
+                    }
+                    road_jobs::Poll::Waiting => continue,
+                    road_jobs::Poll::Failed(why) => {
+                        let name = world
+                            .get(id)
+                            .map(|i| i.name().to_owned())
+                            .unwrap_or_default();
+                        problems.push(format!(
+                            "The road `{name}` couldn't be made, so it keeps the pieces it had: {why}."
+                        ));
+                        continue;
+                    }
+                    road_jobs::Poll::None
+                        if !self.waiting && self.road_jobs.start(world, assets, id, signature) =>
+                    {
+                        continue;
+                    }
+                    road_jobs::Poll::None => {}
+                }
             }
             for child in children.unwrap_or_default() {
                 let _ = world.destroy(child);
@@ -563,8 +681,32 @@ impl Generators {
             ClassName::Sweep => sketch::make_sweep(world, assets, id),
             ClassName::Revolve | ClassName::Loft => sketch::make_turned(world, assets, id),
             _ if entry.is_some() => make_plan_item(world, assets, id, entry, &mut self.doors),
-            _ => make_scatter(world, assets, id),
+            _ => make_scatter(
+                world,
+                assets,
+                id,
+                self.scatter_spots.entry(id).or_default(),
+            ),
         }
+    }
+
+    /// The number of the spot (see [`scatter`]) the SplineScatter
+    /// `scatter`'s piece `piece` stands at, as last made.
+    pub fn scatter_spot(&self, scatter: InstanceId, piece: InstanceId) -> Option<usize> {
+        self.scatter_spots
+            .get(&scatter)?
+            .iter()
+            .find(|(id, _)| *id == piece)
+            .map(|&(_, spot)| spot)
+    }
+
+    /// The piece the SplineScatter `scatter` last made at spot `spot`.
+    pub fn scatter_piece(&self, scatter: InstanceId, spot: usize) -> Option<InstanceId> {
+        self.scatter_spots
+            .get(&scatter)?
+            .iter()
+            .find(|&&(_, other)| other == spot)
+            .map(|&(id, _)| id)
     }
 
     /// Makes again what `id` makes, alone, whatever changed or didn't, and
@@ -697,9 +839,70 @@ fn forget(assets: &Assets, models: &[String]) {
 /// A hash of every paved TerrainPath's settings, Spline and Intersections
 /// (what a road's junctions are made from), and whether any of them
 /// follows the ground.
-fn roads_signature(world: &World, assets: &Assets) -> (u64, bool) {
-    let mut hasher = DefaultHasher::new();
+/// Every paved road's inputs: all of them together, and each with where
+/// it may reach, for the roads that may meet it.
+struct RoadsSignature {
+    all: u64,
+    /// Whether any follows the ground.
+    follows: bool,
+    /// Each road's stretches' boxes seen from above (each between two of
+    /// its points, with their curve handles, grown by its half width) and
+    /// its inputs, in tree order.
+    each: Vec<(Vec<(Vec2, Vec2)>, u64)>,
+}
+
+/// How far past two roads' strips they may still shape each other: a
+/// junction's corners and its blend back to each road's own height
+/// ([`junctions::BLEND`]) and the piers of a bridge kept off a road below
+/// all lie within this.
+const ROADS_MEET_WITHIN: f32 = 30.0;
+
+impl RoadsSignature {
+    /// Hashes the inputs of every road whose box comes within
+    /// [`ROADS_MEET_WITHIN`] of `id`'s (its own among them), and gives
+    /// where their stretches' boxes overlap its own, or `None` when `id`
+    /// has no points yet (then every road's inputs are hashed).
+    fn hash_meeting(
+        &self,
+        world: &World,
+        id: InstanceId,
+        hasher: &mut DefaultHasher,
+    ) -> Option<Vec<(Vec2, Vec2)>> {
+        let half = world
+            .get(id)
+            .and_then(PathSettings::of)
+            .map_or(0.0, |path| path.span());
+        let own = stretch_boxes(world, id, half + ROADS_MEET_WITHIN);
+        if own.is_empty() {
+            self.all.hash(hasher);
+            return None;
+        }
+        let mut meeting = Vec::new();
+        let overlap = |(a0, a1): &(Vec2, Vec2), (b0, b1): &(Vec2, Vec2)| {
+            a0.x <= b1.x && a0.y <= b1.y && a1.x >= b0.x && a1.y >= b0.y
+        };
+        for (boxes, inputs) in &self.each {
+            // A road with no points yet: counted, so it's seen when it
+            // gets some.
+            if boxes.is_empty() || boxes.iter().any(|b| own.iter().any(|o| overlap(o, b))) {
+                inputs.hash(hasher);
+                // Only where it comes near `id`: the ground along the rest
+                // of a long road it crosses doesn't change its junction.
+                for b in boxes {
+                    for o in own.iter().filter(|o| overlap(o, b)) {
+                        meeting.push((o.0.max(b.0), o.1.min(b.1)));
+                    }
+                }
+            }
+        }
+        Some(meeting)
+    }
+}
+
+fn roads_signature(world: &World, assets: &Assets) -> RoadsSignature {
+    let mut all = DefaultHasher::new();
     let mut follows = false;
+    let mut each = Vec::new();
     for id in world.all_below(world.workspace(), |class| class == ClassName::TerrainPath) {
         let Some(settings) = world.get(id).and_then(PathSettings::of) else {
             continue;
@@ -708,6 +911,7 @@ fn roads_signature(world: &World, assets: &Assets) -> (u64, bool) {
             continue;
         }
         follows |= settings.follow_ground;
+        let mut hasher = DefaultHasher::new();
         inputs(world, assets, id, &mut hasher);
         // What its Intersections change at the junctions it's in.
         for intersection in axcenity_core::spline::kept_children(world, id) {
@@ -721,8 +925,15 @@ fn roads_signature(world: &World, assets: &Assets) -> (u64, bool) {
                 }
             }
         }
+        let inputs = hasher.finish();
+        inputs.hash(&mut all);
+        each.push((stretch_boxes(world, id, settings.span()), inputs));
     }
-    (hasher.finish(), follows)
+    RoadsSignature {
+        all: all.finish(),
+        follows,
+        each,
+    }
 }
 
 /// A hash of every Station's settings.
@@ -835,6 +1046,7 @@ fn is_plan_item(class: ClassName) -> bool {
             | ClassName::PlanSkylight
             | ClassName::PlanChimney
             | ClassName::PlanFixture
+            | ClassName::PlanCeilingLight
             | ClassName::PlanPorch
             | ClassName::PlanBay
     )
@@ -846,8 +1058,8 @@ fn is_plan_item(class: ClassName) -> bool {
 /// A FloorPlan's inputs (hashed), its graph and the ground under it.
 type PlanEntry = (
     u64,
-    std::rc::Rc<floor_plan::Layout>,
-    Option<std::rc::Rc<floor_plan::Grade>>,
+    std::sync::Arc<floor_plan::Layout>,
+    Option<std::sync::Arc<floor_plan::Grade>>,
 );
 
 fn plan_entry(
@@ -922,8 +1134,8 @@ fn plan_entry(
                 .unwrap_or_default();
             (
                 hasher.finish(),
-                std::rc::Rc::new(layout),
-                grade.map(std::rc::Rc::new),
+                std::sync::Arc::new(layout),
+                grade.map(std::sync::Arc::new),
             )
         })
         .clone()
@@ -985,17 +1197,8 @@ fn make_plan_item(
                 let blocks = floor_plan::opening_blocks(&plan, layout, opening);
                 // Its porch lights' lights, carried into the world as its
                 // blocks are.
-                lights = floor_plan::door_lights(&plan, layout, opening)
-                    .into_iter()
-                    .map(|light| floor_plan::DoorLight {
-                        at: plan.to_world(Vec2::new(light.at.x, light.at.z), light.at.y),
-                        toward: light.toward.map(|t| {
-                            plan.to_world(Vec2::new(t.x, t.z), t.y) - plan.to_world(Vec2::ZERO, 0.0)
-                        }),
-                        ..light
-                    })
-                    .collect();
-                door = Some((std::rc::Rc::new(plan.clone()), shared.clone()));
+                lights = in_world(&plan, floor_plan::door_lights(&plan, layout, opening));
+                door = Some((std::sync::Arc::new(plan.clone()), shared.clone()));
                 blocks
             }
             ClassName::PlanRoom => {
@@ -1083,11 +1286,16 @@ fn make_plan_item(
                 layout,
                 plan.chimneys.iter().find(|c| c.id == item)?,
             ),
-            ClassName::PlanFixture => floor_plan::fixture_blocks(
-                &plan,
-                layout,
-                plan.fixtures.iter().find(|f| f.id == item)?,
-            ),
+            ClassName::PlanFixture => {
+                let fixture = plan.fixtures.iter().find(|f| f.id == item)?;
+                lights = in_world(&plan, floor_plan::fixture_lights(&plan, layout, fixture));
+                floor_plan::fixture_blocks(&plan, layout, fixture)
+            }
+            ClassName::PlanCeilingLight => {
+                let light = plan.ceiling_lights.iter().find(|l| l.id == item)?;
+                lights = in_world(&plan, floor_plan::ceiling_lights(&plan, layout, light));
+                floor_plan::ceiling_light_blocks(&plan, layout, light)
+            }
             _ => return None,
         };
         Some((
@@ -1178,8 +1386,15 @@ fn make_plan_item(
     // A finish's relief (siding courses, bricks, stones) is only drawn:
     // the wall and skin under it collide, and its thousands of little
     // pieces would weigh on physics for nothing.
+    // A door's or window's casing is swept trim, one model round three
+    // sides of the opening, and a MeshPart collides as its model's hull,
+    // so a door's casing filled its doorway and nobody could walk through.
+    // The frame and the wall either side do the colliding.
     for &id in &results {
-        if world.get(id).is_some_and(|part| part.name() == "Relief") {
+        if world
+            .get(id)
+            .is_some_and(|part| matches!(part.name(), "Relief" | "Casing"))
+        {
             let _ = world.set_property(id, "CanCollide", Value::Bool(false));
         }
     }
@@ -1324,16 +1539,22 @@ pub(crate) fn add_built_blocks(
 /// about 5°, a little before sunset and after sunrise.
 pub const PORCH_LIGHTS_SUN: f64 = 0.08;
 
+/// Whether the sun in `world` is down far enough for lights switched on
+/// from dusk to dawn to be on.
+pub fn after_dusk(world: &World) -> bool {
+    let lighting = world.lighting();
+    world
+        .get(lighting)
+        .map_or(1.0, |lighting| axcenity_core::sun::lighting_sun(lighting)[1])
+        < PORCH_LIGHTS_SUN
+}
+
 /// Switches every door's porch lights (the PlanOpenings among
 /// `generators`) on from dusk to dawn and off by day, as Lighting's sun
 /// says (`ClockTime`, `SunMode` and the rest), as a porch light on a
 /// dusk-to-dawn sensor does. Only what changes is set.
 fn porch_lights_by_daylight(world: &mut World, generators: &[InstanceId]) {
-    let lighting = world.lighting();
-    let sun = world
-        .get(lighting)
-        .map_or(1.0, |lighting| axcenity_core::sun::lighting_sun(lighting)[1]);
-    let on = Value::Bool(sun < PORCH_LIGHTS_SUN);
+    let on = Value::Bool(after_dusk(world));
     let lights: Vec<InstanceId> = generators
         .iter()
         .filter_map(|&id| world.get(id))
@@ -1350,14 +1571,35 @@ fn porch_lights_by_daylight(world: &mut World, generators: &[InstanceId]) {
     }
 }
 
-/// The lights a door's porch lights shine, in the world, in `item`: free
-/// PointLights (a lantern's) or SpotLights (a cylinder's), named
-/// PorchLight, casting shadows. Never part of the door's moving rig.
+/// `lights` on `plan`, in the world.
+fn in_world(plan: &floor_plan::Plan, lights: Vec<floor_plan::DoorLight>) -> Vec<floor_plan::DoorLight> {
+    lights
+        .into_iter()
+        .map(|light| floor_plan::DoorLight {
+            at: plan.to_world(Vec2::new(light.at.x, light.at.z), light.at.y),
+            toward: light.toward.map(|t| {
+                plan.to_world(Vec2::new(t.x, t.z), t.y) - plan.to_world(Vec2::ZERO, 0.0)
+            }),
+            ..light
+        })
+        .collect()
+}
+
+/// The lights a door's porch lights or a lamp shine, in the world, in
+/// `item`: free PointLights (a lantern's, a ceiling light's) or
+/// SpotLights (a cylinder's), named PorchLight (a door's) or LampLight,
+/// casting shadows. Never part of the door's moving rig.
 fn add_door_lights(
     world: &mut World,
     item: InstanceId,
     lights: Vec<floor_plan::DoorLight>,
 ) -> Vec<InstanceId> {
+    // A lamp's own (a PlanFixture's or PlanCeilingLight's), switched by
+    // its Switch as it's made, not by `porch_lights_by_daylight`.
+    let name = match world.get(item).map(|i| i.class()) {
+        Some(ClassName::PlanOpening) => "PorchLight",
+        _ => "LampLight",
+    };
     lights
         .into_iter()
         .filter_map(|light| {
@@ -1385,7 +1627,7 @@ fn add_door_lights(
             } else {
                 ClassName::PointLight
             };
-            add_instance(world, item, class, "PorchLight", properties)
+            add_instance(world, item, class, name, properties)
         })
         .collect()
 }
@@ -1669,11 +1911,17 @@ fn make_pieces(world: &mut World, assets: &Assets, generator: InstanceId) -> Out
 }
 
 /// A SplineScatter's models: MeshParts named after their files.
-fn make_scatter(world: &mut World, assets: &Assets, generator: InstanceId) -> Outcome {
+fn make_scatter(
+    world: &mut World,
+    assets: &Assets,
+    generator: InstanceId,
+    spots: &mut Vec<(InstanceId, usize)>,
+) -> Outcome {
     let Some(instance) = world.get(generator) else {
         return (Vec::new(), Vec::new(), None);
     };
     let name = instance.name().to_owned();
+    let (removed, moved) = scatter::hand_edits(instance);
     let number = |key| {
         instance
             .property(key)
@@ -1701,6 +1949,8 @@ fn make_scatter(world: &mut World, assets: &Assets, generator: InstanceId) -> Ou
         offset: number("Offset"),
         align: flag("AlignToSurface"),
         max_slope: number("MaxSlope"),
+        removed,
+        moved,
     };
     let can_collide = instance
         .property("CanCollide")
@@ -1709,6 +1959,7 @@ fn make_scatter(world: &mut World, assets: &Assets, generator: InstanceId) -> Ou
     let Some(curve) = curve_of(world, generator) else {
         return (Vec::new(), Vec::new(), None);
     };
+    spots.clear();
     let missing: Vec<&String> = settings
         .models
         .iter()
@@ -1748,6 +1999,7 @@ fn make_scatter(world: &mut World, assets: &Assets, generator: InstanceId) -> Ou
         ];
         if let Some(id) = add_result(world, generator, &stem, properties) {
             results.push(id);
+            spots.push((id, spot.spot));
         }
     }
     (results, Vec::new(), problem)
@@ -1915,6 +2167,47 @@ const PATH_BLOCK_REACH: f32 = 30.0;
 
 /// The box, seen from above (world X and Z), round the Bezier controls of
 /// the Spline the TerrainPath `id` is in: its curve stays within it.
+/// The boxes seen from above of each stretch of the TerrainPath `id`'s
+/// Spline (between two points, with their curve handles; round to the
+/// first for a ring), grown by `grow`. None for a Spline with no points.
+fn stretch_boxes(world: &World, id: InstanceId, grow: f32) -> Vec<(Vec2, Vec2)> {
+    let Some(spline) = world
+        .get(id)
+        .and_then(|path| path.parent())
+        .and_then(|parent| world.get(parent))
+    else {
+        return Vec::new();
+    };
+    let points: Vec<axcenity_core::spline::ControlPoint> = spline
+        .children()
+        .iter()
+        .filter_map(|&child| axcenity_core::spline::ControlPoint::of(world, child))
+        .collect();
+    let closed = spline.property("Closed") == Some(&Value::Bool(true));
+    let controls = axcenity_core::spline::bezier_controls(&points, closed);
+    let flat = |p: axcenity_core::Vector3| Vec2::new(p.x, p.z);
+    let grow = Vec2::splat(grow);
+    let n = points.len();
+    if n == 1 {
+        let p = flat(points[0].position);
+        return vec![(p - grow, p + grow)];
+    }
+    let stretches = if closed { n } else { n.saturating_sub(1) };
+    (0..stretches)
+        .map(|i| {
+            let (a, b) = (points[i].position, points[(i + 1) % n].position);
+            let corners = [flat(a), flat(b)]
+                .into_iter()
+                .chain(controls.get(i).into_iter().flatten().map(|&c| flat(c)));
+            let (min, max) = corners.fold(
+                (Vec2::splat(f32::MAX), Vec2::splat(f32::MIN)),
+                |(min, max), p| (min.min(p), max.max(p)),
+            );
+            (min - grow, max + grow)
+        })
+        .collect()
+}
+
 fn path_reach(world: &World, id: InstanceId) -> Option<(Vec2, Vec2)> {
     let spline = world.get(world.get(id)?.parent()?)?;
     let points: Vec<axcenity_core::spline::ControlPoint> = spline

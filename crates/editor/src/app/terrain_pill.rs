@@ -10,7 +10,7 @@ use super::scene_pill;
 use super::*;
 use crate::ribbon_tabs::modes::Mode;
 use crate::ribbon_tabs::{ActiveTab, BuiltInTab};
-use crate::terrain_studio::{LAND_IN_BAR, StudioTab};
+use crate::terrain_studio::{LAND_IN_BAR, StudioTab, TerrainAction};
 use axcenity_editor_tools::terrain_tool::TerrainTool;
 use axcenity_locale::tr;
 
@@ -21,6 +21,8 @@ struct Asks {
     /// A tool to pick, or `Some(None)` to put the held one down.
     tool: Option<Option<TerrainTool>>,
     roads: bool,
+    /// Plants: Select plants or Remove an area.
+    plants: Option<TerrainAction>,
 }
 
 impl EditorApp {
@@ -32,7 +34,8 @@ impl EditorApp {
             || self.project.is_none()
             || !self.terrain_in_use()
             || self.terrain.target.is_none()
-            || self.floor_plan_editing().is_some());
+            || self.floor_plan_editing().is_some()
+            || self.transit_bar_shows());
         // As the bar comes up, or a terrain tool is picked, the rail and
         // ribbon go to World, the terrain's mode, so they don't say Build
         // while the terrain is shaped (2026-12-29 review). Only then: a
@@ -56,6 +59,14 @@ impl EditorApp {
         let wide = scene.width() >= scene_pill::NAMED_STEPS_FROM;
         let in_bar = if wide { LAND_IN_BAR } else { LAND_IN_BAR - 2 };
         let held = self.terrain.tool;
+        // The Plants step's two ways to the plants already there.
+        let selecting = held.is_none() && self.tool == crate::gizmo::Tool::Select;
+        let selecting_plants = selecting && !self.viewport.box_mode;
+        let boxing_plants =
+            selecting && self.viewport.box_mode && self.terrain.plants_box.is_some();
+        // What Remove an area's box holds, with its Delete beside it, so
+        // it shows where the box was drawn as well as in the panel.
+        let holds = boxing_plants.then(|| self.remove_area_holds()).flatten();
         let studio = &self.terrain;
         let mut asks = Asks::default();
         scene_pill::scene_pill(ctx, scene, "terrain", |ui| {
@@ -121,6 +132,44 @@ impl EditorApp {
                 .response
                 .on_hover_text(tr("More tools that shape the land"));
             }
+            // Select plants and Remove an area sit with Grass as the
+            // step's tools, the same gap and look (2026-12-29 review: a
+            // divider between them set Grass off nearer the steps).
+            if shown == StudioTab::Plants {
+                for (on, icon, name, about, action) in [
+                    (
+                        selecting_plants,
+                        icons::CURSOR_CLICK,
+                        tr("Select plants"),
+                        tr("Click a tree, bush or rock to move it, change it or delete it"),
+                        TerrainAction::SelectPlants,
+                    ),
+                    (
+                        boxing_plants,
+                        icons::SELECTION,
+                        tr("Remove an area"),
+                        tr("Drag a box over plants, then press Delete to take them away"),
+                        TerrainAction::BoxPlants,
+                    ),
+                ] {
+                    if scene_pill::icon_tool(ui, on, icon, name)
+                        .on_hover_text(about)
+                        .clicked()
+                    {
+                        asks.plants = Some(action);
+                    }
+                }
+                if let Some(holds) = &holds {
+                    scene_pill::divider(ui);
+                    ui.label(holds);
+                    if scene_pill::icon_tool(ui, false, icons::TRASH, tr("Delete"))
+                        .on_hover_text(tr("Take them away (Delete). Undo puts them back."))
+                        .clicked()
+                    {
+                        asks.plants = Some(TerrainAction::DeletePlants);
+                    }
+                }
+            }
             if shown == StudioTab::Water {
                 scene_pill::divider(ui);
                 if ui
@@ -137,6 +186,9 @@ impl EditorApp {
         }
         if let Some(tool) = asks.tool {
             self.terrain.pick(tool);
+        }
+        if let Some(action) = asks.plants {
+            self.terrain_action(action);
         }
         if asks.roads {
             self.ribbon_tabs

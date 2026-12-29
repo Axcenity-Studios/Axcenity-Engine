@@ -365,6 +365,7 @@ fn the_building_tiles_come_first_by_section_each_once() {
         "Structure",
         "Roof pieces",
         "Wall fixtures",
+        "Lights",
     ];
     assert_eq!(building, sections);
     assert_eq!(Category::Building.sections(), sections);
@@ -372,7 +373,7 @@ fn the_building_tiles_come_first_by_section_each_once() {
     // Every door, window and opening preset, stair shape, porch and
     // fixture, and each tool that places one thing; never a drawing tool.
     let count = |section: &str| tiles().iter().filter(|t| t.section == section).count();
-    use axcenity_procedural::floor_plan::{FixtureKind, OpeningKind, Preset};
+    use axcenity_procedural::floor_plan::{CeilingKind, FixtureKind, OpeningKind, Preset};
     assert_eq!(count("Doors"), Preset::of_kind(OpeningKind::Door).count());
     assert_eq!(
         count("Windows"),
@@ -384,7 +385,9 @@ fn the_building_tiles_come_first_by_section_each_once() {
     );
     assert_eq!(count("Stairs and ramps"), 7);
     assert_eq!(count("Porches"), 4);
-    assert_eq!(count("Wall fixtures"), FixtureKind::ALL.len());
+    let lamps = FixtureKind::ALL.iter().filter(|k| k.is_lamp()).count();
+    assert_eq!(count("Wall fixtures"), FixtureKind::ALL.len() - lamps);
+    assert_eq!(count("Lights"), lamps + CeilingKind::ALL.len());
     assert_eq!(
         count("Bay windows"),
         axcenity_procedural::floor_plan::BayShape::ALL.len()
@@ -406,6 +409,7 @@ fn the_building_tiles_come_first_by_section_each_once() {
     assert_eq!(section_of(PlanTool::Stairs), Some("Stairs and ramps"));
     assert_eq!(section_of(PlanTool::Fence), Some("Railings and fences"));
     assert_eq!(section_of(PlanTool::Fixture), Some("Wall fixtures"));
+    assert_eq!(section_of(PlanTool::CeilingLight), Some("Lights"));
     assert_eq!(section_of(PlanTool::Wall), None);
     // Door on the Floor Plan panel's pill opens the panel on Doors; Wall
     // leaves it as it was.

@@ -11,7 +11,7 @@
 //! "Door" or "Window"); the `gameplay` crate's door system serves it.
 
 use std::collections::HashMap;
-use std::rc::Rc;
+use std::sync::Arc;
 
 use axcenity_core::{ClassName, InstanceId, Value, Vector3, World};
 
@@ -30,8 +30,8 @@ pub(crate) const MOVING: [&str; 3] = ["IsOpen", "IsLocked", "KeyItem"];
 
 /// One door's made parts, and what they were made from.
 pub(crate) struct Rig {
-    plan: Rc<Plan>,
-    layout: Rc<Layout>,
+    plan: Arc<Plan>,
+    layout: Arc<Layout>,
     /// Its parts, one for each of its blocks, in order.
     parts: Vec<InstanceId>,
     prompt: Option<InstanceId>,
@@ -61,8 +61,8 @@ impl Doors {
     pub(crate) fn rig(
         &mut self,
         id: InstanceId,
-        plan: Rc<Plan>,
-        layout: Rc<Layout>,
+        plan: Arc<Plan>,
+        layout: Arc<Layout>,
         parts: Vec<InstanceId>,
         prompt: Option<InstanceId>,
     ) {

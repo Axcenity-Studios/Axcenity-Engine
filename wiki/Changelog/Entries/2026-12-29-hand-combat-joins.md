@@ -1,0 +1,4 @@
+---
+date: 2026-12-29
+---
+- **Smooth joins from the floor to the guard** (`docs/scripting/api-combat.md`, How a blow lands; The stance and the guard): `GetUp` fades in over `KnockedDown`'s settled pose (0.4 s, `body_blows.py` v4 keeps the raised knee and the arm out to the end), and the fighter is up to fight two thirds of the way through it (`combat_system.rs` `RISE_AT`), where its stance comes in over 0.3 s, so the guard rises and the body turns to its opponent while the legs straighten instead of standing to attention first. A cross-fade between two of the fight's clips keeps the one going out at full weight under the one coming in (`retiring`): both fading at once let the state machine's standing pose show through, which had tipped a lying body up stiff. `FightStance` (`fight_stance.py` v2) loops over 2.2 s with a weight shift toward the lead foot and back and a breath, and a fighter in the stance keeps its `LookTarget` on the one it's squared up to.
