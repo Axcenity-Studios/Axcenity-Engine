@@ -1,7 +1,8 @@
 //! Films the movement thread's work for review (not checks): a new
 //! project's player, dressed as a new project dresses it, walking up and
 //! standing at ease (from three-quarters in front, and closer, from the
-//! waist up), and jogging and stopping (from the side). Each scene goes to
+//! waist up), jogging and stopping, and sliding from a run (from the
+//! side). Each scene goes to
 //! `<AXCENITY_FILM_DIR>/<scene>` as `frame_NNNN.png` at 30 frames a second:
 //!
 //! ```text
@@ -57,6 +58,29 @@ fn scenes() -> Vec<Scene> {
             framing: |root| Camera {
                 position: root + Vec3::new(1.4, 0.9, -2.6),
                 look_at: root + Vec3::new(0.0, 0.55, 0.0),
+                fov_y_degrees: 40.0,
+            },
+        },
+        // Two seconds standing, three jogging (Run builds to a sprint),
+        // Crouch pressed: a slide from the run (`RunSlide`, on in a new
+        // project), and two seconds after it, from its right.
+        Scene {
+            name: "slide",
+            plan: vec![
+                (120, still),
+                (180, jog),
+                (
+                    1,
+                    MoveInput {
+                        crouch: true,
+                        ..jog
+                    },
+                ),
+                (150, still),
+            ],
+            framing: |root| Camera {
+                position: root + Vec3::new(7.0, 0.8, -1.0),
+                look_at: root + Vec3::new(0.0, -0.3, -0.6),
                 fov_y_degrees: 40.0,
             },
         },
