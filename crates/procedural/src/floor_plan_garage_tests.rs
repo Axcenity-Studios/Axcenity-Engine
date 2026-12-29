@@ -386,6 +386,11 @@ fn inside_its_sections_are_hinged_and_roll_in_their_tracks_on_a_hung_spring() {
     let shut = blocks_at(&plan, &door, 0.0);
     let sections = named(&shut, "Leaf");
     let (low, high) = bounds(sections.iter().flat_map(|s| points(s)));
+    // Painted steel in its own colour, not a mirror of the room.
+    let Look::Swept(steel) = &sections[0].look else {
+        panic!()
+    };
+    assert!(steel.dull);
     // A hinge at each end of each of the three joints and middle ones
     // between (an 8 wide door has three), a bracket at each end of the
     // bottom and top edges: all on the sections' inside face.

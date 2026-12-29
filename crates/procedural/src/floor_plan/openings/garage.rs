@@ -840,7 +840,10 @@ fn solid_look(body: Body, look: &Look) -> (Look, Vec3, Vec3) {
         variant,
         transparency: 0.0,
         wire: None,
-        dull: false,
+        // Painted or galvanized steel shows its own colour, not a mirror
+        // of the room (bare Metal's look made a white door's inside read
+        // brick-brown).
+        dull: material == Material::Metal,
     }));
     (look, c, (high - low).max(Vec3::splat(0.01)))
 }
