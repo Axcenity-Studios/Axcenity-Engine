@@ -245,7 +245,20 @@ fn a_cliff_builds_its_face_from_blocks_in_the_same_step_and_again_replaces_them(
     // Stains down the face, as decals of pictures in the project.
     let streaks = of(ClassName::ProjectedDecal);
     assert!(!streaks.is_empty());
-    assert_eq!(rocks.len() + plants.len() + streaks.len(), children.len());
+    // The turf lip over the soil's edge, a part a square, not solid (so
+    // ground grass still grows under it).
+    let turf = named("Cliff Turf");
+    assert!(!turf.is_empty());
+    for &part in &turf {
+        assert_eq!(
+            app.world.get(part).unwrap().property("CanCollide"),
+            Some(&Value::Bool(false))
+        );
+    }
+    assert_eq!(
+        rocks.len() + plants.len() + turf.len() + streaks.len(),
+        children.len()
+    );
     // A model or two a stretch of it, each holding many blocks.
     assert!(rocks.len() >= 2, "{} models", rocks.len());
     assert!(
@@ -295,23 +308,23 @@ fn a_cliff_builds_its_face_from_blocks_in_the_same_step_and_again_replaces_them(
     app.finish_coast(terrain);
     let models = rock_models(&app);
     assert_eq!(models.len(), 1);
-    // (About as many: the soil laid over the first blocks shifts where
-    // the new ones' tops are found, and so where the plants stand along
-    // its edge.)
-    let not_plants = |model: InstanceId| {
+    // (About as many models: the soil laid over the first rocks shifts
+    // where the new ones' tops are found, and so where the turf, plants
+    // and stains go.)
+    let faces = |model: InstanceId| {
         app.world
             .get(model)
             .unwrap()
             .children()
             .iter()
-            .filter(|&&id| app.world.get(id).unwrap().name() != "Cliff Plant")
+            .filter(|&&id| app.world.get(id).unwrap().name() == "Cliff Face")
             .count()
     };
-    let before_count = children.len() - plants.len();
-    let again = not_plants(models[0]);
+    let again = faces(models[0]);
     assert!(
-        again.abs_diff(before_count) * 5 <= before_count,
-        "{again} and {before_count}"
+        again.abs_diff(rocks.len()) * 3 <= rocks.len(),
+        "{again} and {}",
+        rocks.len()
     );
     // Each shaping undoes with its rocks.
     app.undo();

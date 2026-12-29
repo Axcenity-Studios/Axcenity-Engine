@@ -45,7 +45,7 @@ fn blocks(rocks: &[CoastRock]) -> Vec<&CoastRock> {
 }
 
 #[test]
-fn blocks_build_a_cliffs_face_in_columns_from_its_top_down_to_the_water() {
+fn fins_build_a_cliffs_face_its_whole_height_from_its_top_down_to_the_water() {
     let (data, placement, made, planned) = cliff(20.0);
     let rocks = cliff_rocks(&data, &placement, &made, &planned);
     let tops: Vec<_> = rocks.iter().filter(|r| r.place == RockPlace::Top).collect();
@@ -122,13 +122,43 @@ fn blocks_build_a_cliffs_face_in_columns_from_its_top_down_to_the_water() {
     let widths = tops.iter().map(|r| r.size.x);
     let (narrowest, widest) = widths.fold((f32::MAX, 0.0f32), |(a, b), w| (a.min(w), b.max(w)));
     assert!(widest > narrowest * 1.8, "{narrowest} {widest}");
-    // No block the face's whole height: two to four a column, some split
-    // in two, every one cut out of its box.
+    // Fins, not stacked blocks: most tops run down the face's whole
+    // height to just over the wet band, a few from a break across part way
+    // up (the piece under it, standing out, a ledge); every one cut out of
+    // its box (its joints and its front at least: a stone wedged across
+    // a narrow recess's top has no more).
     for rock in blocks(&rocks) {
-        assert!(rock.size.y < 20.0 * 0.6, "{rock:?}");
-        assert!(rock.cuts.len() >= 4, "{rock:?}");
+        assert!(rock.cuts.len() >= 3, "{rock:?}");
     }
-    assert!(blocks(&rocks).len() >= tops.len() * 2);
+    let fins: Vec<_> = tops.iter().filter(|r| r.size.y > 3.0).collect();
+    let whole = fins
+        .iter()
+        .filter(|r| r.middle.y - r.size.y * 0.5 < WATER + 3.0)
+        .count();
+    assert!(
+        whole * 3 >= fins.len() * 2,
+        "{whole} of {} ({} tops)",
+        fins.len(),
+        tops.len()
+    );
+    let ledges = rocks.iter().filter(|r| r.place == RockPlace::Lower).count();
+    assert!(ledges >= 1 && ledges * 2 < tops.len(), "{ledges}");
+    // Some fins stand out, some are set back into recesses: their fronts
+    // a little under the top lie over a unit apart.
+    let fronts: Vec<f32> = tops
+        .iter()
+        .filter(|r| r.middle.z.abs() < 40.0)
+        .filter_map(|r| {
+            let y = r.top() - 2.0;
+            (-80..80)
+                .map(|i| i as f32 * 0.25)
+                .find(|&x| r.holds(Vec3::new(x, y, r.middle.z)))
+        })
+        .collect();
+    let (nearest, furthest) = fronts
+        .iter()
+        .fold((f32::MAX, f32::MIN), |(a, b), &x| (a.min(x), b.max(x)));
+    assert!(furthest - nearest > 1.0, "{fronts:?}");
     // The colour drifts from grey to tan along it: several stones, the
     // next top's never far from this one's.
     let mut stones: Vec<usize> = tops.iter().map(|r| r.stone).collect();
@@ -186,7 +216,7 @@ fn the_soil_is_laid_over_the_top_blocks_to_a_ragged_edge_and_eased_back_to_the_l
     let (mut data, placement, made, planned) = cliff(20.0);
     let rocks = cliff_rocks(&data, &placement, &made, &planned);
     let before = data.clone();
-    assert!(lay_soil(&mut data, &placement, &rocks).is_some());
+    assert!(lay_soil(&mut data, &placement, &rocks, WATER).is_some());
     let ground = |data: &TerrainData, p: Vec2| placement.ground_y(data, p.x, p.y).unwrap();
     let highest_soil = rocks
         .iter()
@@ -254,7 +284,7 @@ fn the_soil_slopes_from_a_higher_top_block_over_a_lower_neighbour_with_no_step()
         soil: 0.0,
     };
     let rocks = [block(-6.0, 11.0), block(6.0, 9.5)];
-    assert!(lay_soil(&mut data, &placement, &rocks).is_some());
+    assert!(lay_soil(&mut data, &placement, &rocks, WATER).is_some());
     // Across both, well back from their fronts: no step a character
     // would stop at (one of 1.5 did, as one of 2 on a coast).
     let ground = |z: f32| placement.ground_y(&data, 3.0, z).unwrap();
@@ -296,7 +326,7 @@ fn the_soils_edge_over_a_top_block_runs_straight_back_from_its_front() {
         stone: 0,
         soil: 0.0,
     }];
-    assert!(lay_soil(&mut data, &placement, &rocks).is_some());
+    assert!(lay_soil(&mut data, &placement, &rocks, WATER).is_some());
     // Along each line in from its front, the rock shows and then the soil
     // starts and goes on: none standing alone in front of the rock (one
     // held a character up).

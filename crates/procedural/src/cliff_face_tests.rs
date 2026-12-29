@@ -1,5 +1,5 @@
 use super::*;
-use axcenity_terrain::coast_rocks::Cut;
+use axcenity_terrain::coast_rocks::{Cut, TOP_STONE};
 use glam::Vec2;
 
 fn rock(cuts: Vec<Cut>) -> CoastRock {
@@ -78,17 +78,30 @@ fn rocks_near_each_other_are_one_model_with_a_primitive_a_stone_and_a_piece_a_ro
     assert_eq!(models.len(), 2);
     let first = &models[0];
     assert_eq!(first.objects[0].0, "CliffFace");
-    assert_eq!(first.objects[0].1.len(), 2);
-    assert_eq!(first.objects.len(), 3);
-    assert!(first.objects[1].0.starts_with("CliffFace_COL"));
-    assert_eq!(first.triangles, 24);
+    // A primitive a stone, and one for what looks up (weathered darker).
+    assert_eq!(first.objects[0].1.len(), 3);
+    assert_eq!(
+        first.objects[0].1[2].material.name,
+        stone_material(TOP_STONE)
+    );
+    // The drawn face, its far copy (plain, a primitive a stone too), then
+    // a collision piece a rock.
+    assert_eq!(first.objects.len(), 4);
+    assert_eq!(first.objects[1].0, "CliffFace_LOD1");
+    assert_eq!(first.objects[1].1.len(), 3);
+    assert!(first.objects[2].0.starts_with("CliffFace_COL"));
+    // Broken up, the drawn face has more than the far copy's two boxes.
+    let far: usize = first.objects[1].1.iter().map(|p| p.indices.len() / 3).sum();
+    assert_eq!(far, 24);
+    assert!(first.triangles > far, "{}", first.triangles);
     // About its own middle, which is its box's.
     assert!((first.middle - Vec3::new(12.5, 5.0, -3.0)).length() < 1e-4);
     assert!((first.size - Vec3::new(9.0, 6.0, 2.0)).length() < 1e-4);
     // The texture at one scale in world units: the front face (the box's
-    // last, -Z), 4 wide and 6 high, spans 4 and 6 over the tile.
-    let primitive = &first.objects[0].1[0];
-    let front = &primitive.uvs[20..24];
+    // last, -Z; its top is the weathered primitive's), 4 wide and 6 high,
+    // spans 4 and 6 over the tile.
+    let primitive = &first.objects[1].1[0];
+    let front = &primitive.uvs[primitive.uvs.len() - 4..];
     let span = |axis: usize| {
         let (lo, hi) = front.iter().fold((f32::MAX, f32::MIN), |(lo, hi), uv| {
             (lo.min(uv[axis]), hi.max(uv[axis]))
@@ -113,14 +126,14 @@ fn top_blocks_are_models_of_their_own_in_runs_of_about_one_height() {
     rocks.push(rock(Vec::new()));
     let models = face_models(&rocks);
     // The lower block, then tops 1-2, top 3, tops 4-5.
-    let counts: Vec<usize> = models.iter().map(|m| m.objects.len() - 1).collect();
+    let counts: Vec<usize> = models.iter().map(|m| m.objects.len() - 2).collect();
     assert_eq!(counts, vec![1, 2, 1, 2]);
     // A bare top stands with the lower blocks (and the tops either side,
     // at one level, are one run).
     rocks[2].soil = BARE;
     let counts: Vec<usize> = face_models(&rocks)
         .iter()
-        .map(|m| m.objects.len() - 1)
+        .map(|m| m.objects.len() - 2)
         .collect();
     assert_eq!(counts, vec![2, 4]);
 }

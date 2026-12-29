@@ -219,6 +219,20 @@ impl EditorApp {
                     .map(|model| Ok((write_face_model(&folder, &model)?, model)))
                     .collect::<Result<Vec<_>, String>>()
             });
+        let turf = written.as_ref().map_err(Clone::clone).and_then(|_| {
+            cliff_face::turf_models(&rocks)
+                .into_iter()
+                .map(|model| Ok((write_face_model(&folder, &model)?, model)))
+                .collect::<Result<Vec<_>, String>>()
+        });
+        let turf = match turf {
+            Ok(turf) => turf,
+            Err(err) => {
+                self.output
+                    .error(format!("Could not write the cliff's turf: {err}"));
+                return 0;
+            }
+        };
         let models = match written {
             Ok(models) => models,
             Err(err) => {
@@ -264,6 +278,25 @@ impl EditorApp {
             }
             let _ = self.world.set_parent(part, Some(holder));
         }
+        // The turf over the lip: drawn, not collided with (grass grows on
+        // the soil under it).
+        for (mesh_id, model) in &turf {
+            let Ok(part) = self.world.create(ClassName::MeshPart) else {
+                continue;
+            };
+            let v = |v: Vec3| Value::Vector3(Vector3::new(v.x, v.y, v.z));
+            let _ = self.world.set_name(part, "Cliff Turf");
+            for (name, value) in [
+                ("MeshId", Value::String(mesh_id.clone())),
+                ("Size", v(model.size)),
+                ("Position", v(model.middle)),
+                ("Anchored", Value::Bool(true)),
+                ("CanCollide", Value::Bool(false)),
+            ] {
+                let _ = self.world.set_property(part, name, value);
+            }
+            let _ = self.world.set_parent(part, Some(holder));
+        }
         // Stains running down from the cracks.
         for streak in cliff_face::streaks(&rocks) {
             let Ok(decal) = self.world.create(ClassName::ProjectedDecal) else {
@@ -291,7 +324,12 @@ impl EditorApp {
         }
         // The soil over the top blocks, out to a ragged edge.
         if let Some(data) = self.world.terrain_mut(terrain) {
-            coast_rocks::lay_soil(data, &placement, &rocks);
+            coast_rocks::lay_soil(data, &placement, &rocks, made.water);
+            // (The coast's own paint where there's no gravel layer: the
+            // grass mustn't reach the water.)
+            if let Some(layer) = made.foot_paint.or(made.paint) {
+                coast_rocks::paint_scree(data, &placement, &rocks, layer);
+            }
         }
         // Grass and shrubs along the soil's edge and on the ledges.
         let plants = match self.world.terrain(terrain) {

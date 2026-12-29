@@ -9,7 +9,7 @@
 use std::collections::BTreeMap;
 
 use axcenity_assets::{ModelMaterial, Primitive};
-use axcenity_terrain::coast_rocks::{BARE, CoastRock, RockPlace, STONES};
+use axcenity_terrain::coast_rocks::{BARE, CoastRock, RockPlace, STONES, TOP_STONE, WET_STONE};
 use glam::{EulerRot, Quat, Vec3};
 
 /// The side of the squares (world X and Z, units) whose rocks are one
@@ -17,6 +17,10 @@ use glam::{EulerRot, Quat, Vec3};
 pub const CHUNK: f32 = 96.0;
 /// Units the stone's texture repeats every, on every face.
 pub const TILE: f32 = 7.0;
+
+/// How far up a face looks to be weathered as a top ([`TOP_STONE`]):
+/// about 45 degrees.
+const LOOKS_UP: f32 = 0.7;
 
 /// The name of the material for stone `index` of [`STONES`].
 pub fn stone_material(index: usize) -> String {
@@ -44,9 +48,31 @@ fn rotation(rock: &CoastRock) -> Quat {
     )
 }
 
+mod fracture;
+
 /// `rock`'s solid: its faces, each a convex polygon counter-clockwise seen
-/// from outside, in world space.
+/// from outside, in world space. Its collision, and its drawing far away.
 pub fn solid(rock: &CoastRock) -> Vec<Vec<Vec3>> {
+    to_world(rock, local_solid(rock))
+}
+
+/// `rock`'s face as drawn up close: its solid broken up
+/// ([`fracture`]), inside it everywhere.
+pub fn drawn(rock: &CoastRock) -> Vec<Vec<Vec3>> {
+    to_world(rock, fracture::local_blocks(rock))
+}
+
+/// `faces` in `rock`'s own frame moved into the world.
+fn to_world(rock: &CoastRock, faces: Vec<Vec<Vec3>>) -> Vec<Vec<Vec3>> {
+    let turn = rotation(rock);
+    faces
+        .into_iter()
+        .map(|face| face.into_iter().map(|p| rock.middle + turn * p).collect())
+        .collect()
+}
+
+/// [`solid`] in `rock`'s own frame (about its middle, unturned).
+fn local_solid(rock: &CoastRock) -> Vec<Vec<Vec3>> {
     let h = rock.size * 0.5;
     let corner = |x: f32, y: f32, z: f32| Vec3::new(x * h.x, y * h.y, z * h.z);
     let mut faces = vec![
@@ -95,11 +121,7 @@ pub fn solid(rock: &CoastRock) -> Vec<Vec<Vec3>> {
             faces = clipped;
         }
     }
-    let turn = rotation(rock);
     faces
-        .into_iter()
-        .map(|face| face.into_iter().map(|p| rock.middle + turn * p).collect())
-        .collect()
 }
 
 /// `faces` (a convex solid's) with what lies past the plane `normal · p =
@@ -243,7 +265,7 @@ fn material(index: usize) -> ModelMaterial {
 pub fn face_models(rocks: &[CoastRock]) -> Vec<FaceModel> {
     let mut squares: BTreeMap<(i32, i32, usize), Vec<&CoastRock>> = BTreeMap::new();
     let (mut run, mut run_soil) = (0, f32::MIN);
-    for rock in rocks {
+    for rock in rocks.iter().filter(|r| r.place != RockPlace::Scree) {
         let mut square = (
             (rock.middle.x / CHUNK).floor() as i32,
             (rock.middle.z / CHUNK).floor() as i32,
@@ -269,6 +291,7 @@ pub fn face_models(rocks: &[CoastRock]) -> Vec<FaceModel> {
         .into_values()
         .filter_map(|rocks| {
             let solids: Vec<Vec<Vec<Vec3>>> = rocks.iter().map(|rock| solid(rock)).collect();
+            let drawings: Vec<Vec<Vec<Vec3>>> = rocks.iter().map(|rock| drawn(rock)).collect();
             let (mut low, mut high) = (Vec3::splat(f32::MAX), Vec3::splat(f32::MIN));
             for p in solids.iter().flatten().flatten() {
                 low = low.min(*p);
@@ -279,14 +302,36 @@ pub fn face_models(rocks: &[CoastRock]) -> Vec<FaceModel> {
             }
             let middle = (low + high) * 0.5;
             let mut by_stone: BTreeMap<usize, Gathered> = BTreeMap::new();
+            let mut far: BTreeMap<usize, Gathered> = BTreeMap::new();
             let mut pieces = Vec::new();
-            for (n, (rock, faces)) in rocks.iter().zip(&solids).enumerate() {
+            for (n, ((rock, faces), drawing)) in
+                rocks.iter().zip(&solids).zip(&drawings).enumerate()
+            {
                 let seed = rock.middle.x * 0.731 + rock.middle.y * 1.37 + rock.middle.z * 0.913;
                 let shift = [hash(seed), hash(seed + 7.0)];
-                by_stone
-                    .entry(rock.stone)
-                    .or_default()
-                    .add(faces, middle, shift);
+                // What looks up weathered darker (not a loose stone's).
+                let weathers = !matches!(rock.place, RockPlace::Rubble | RockPlace::Talus)
+                    && rock.stone != WET_STONE;
+                for (gathered, faces) in [(&mut by_stone, drawing), (&mut far, faces)] {
+                    let (up, rest): (Vec<Vec<Vec3>>, Vec<Vec<Vec3>>) = faces
+                        .iter()
+                        .cloned()
+                        .partition(|f| weathers && newell(f).normalize_or(Vec3::Y).y > LOOKS_UP);
+                    gathered
+                        .entry(rock.stone)
+                        .or_default()
+                        .add(&rest, middle, shift);
+                    if !up.is_empty() {
+                        gathered
+                            .entry(TOP_STONE)
+                            .or_default()
+                            .add(&up, middle, shift);
+                    }
+                }
+                // (A scree stone isn't collided with: the slope under it is.)
+                if rock.place == RockPlace::Talus {
+                    continue;
+                }
                 let mut piece = Gathered::default();
                 piece.add(faces, middle, shift);
                 pieces.push((
@@ -299,10 +344,89 @@ pub fn face_models(rocks: &[CoastRock]) -> Vec<FaceModel> {
                 .map(|(stone, gathered)| gathered.primitive(material(stone)))
                 .collect();
             let triangles = primitives.iter().map(|p| p.indices.len() / 3).sum();
-            let mut objects = vec![("CliffFace".to_owned(), primitives)];
+            // Far away, the plain solids (the engine draws a `_LOD1` copy,
+            // matched by material, when the model is small on screen).
+            let far: Vec<Primitive> = far
+                .into_iter()
+                .map(|(stone, gathered)| gathered.primitive(material(stone)))
+                .collect();
+            let mut objects = vec![
+                ("CliffFace".to_owned(), primitives),
+                ("CliffFace_LOD1".to_owned(), far),
+            ];
             objects.extend(pieces);
             Some(FaceModel {
                 objects,
+                middle,
+                size: high - low,
+                triangles,
+            })
+        })
+        .collect()
+}
+
+/// The turf material's name, and the soil's under it.
+pub const TURF_MATERIAL: &str = "CliffTurf";
+pub const SOIL_MATERIAL: &str = "CliffSoil";
+
+/// A plain material of colour `rgb`: rough, not metal, both sides drawn
+/// (a root is a thin card).
+fn plain(name: &str, rgb: [f32; 3]) -> ModelMaterial {
+    ModelMaterial {
+        name: name.to_owned(),
+        base_color: [rgb[0], rgb[1], rgb[2], 1.0],
+        roughness: 1.0,
+        metalness: 0.0,
+        ..ModelMaterial::default()
+    }
+}
+
+/// The turf over the cliff's lip (`terrain::coast_turf`) as models, one a
+/// [`CHUNK`] square (an object `CliffTurf` with a grass and a soil
+/// primitive): drawn, not collided with, so grass still grows on the
+/// soil under its box.
+pub fn turf_models(rocks: &[CoastRock]) -> Vec<FaceModel> {
+    let lip = axcenity_terrain::coast_turf::turf_lip(rocks);
+    // A square's turf and soil faces.
+    type Faces = Vec<Vec<Vec3>>;
+    let mut squares: BTreeMap<(i32, i32), (Faces, Faces)> = BTreeMap::new();
+    let square = |poly: &[Vec3]| {
+        let p = poly[0];
+        ((p.x / CHUNK).floor() as i32, (p.z / CHUNK).floor() as i32)
+    };
+    for poly in lip.turf {
+        squares.entry(square(&poly)).or_default().0.push(poly);
+    }
+    for poly in lip.soil {
+        squares.entry(square(&poly)).or_default().1.push(poly);
+    }
+    squares
+        .into_values()
+        .filter_map(|(turf, soil)| {
+            let (mut low, mut high) = (Vec3::splat(f32::MAX), Vec3::splat(f32::MIN));
+            for p in turf.iter().chain(&soil).flatten() {
+                low = low.min(*p);
+                high = high.max(*p);
+            }
+            if low.x > high.x {
+                return None;
+            }
+            let middle = (low + high) * 0.5;
+            let mut primitives = Vec::new();
+            for (faces, material) in [
+                (turf, plain(TURF_MATERIAL, [0.2, 0.3, 0.11])),
+                (soil, plain(SOIL_MATERIAL, [0.22, 0.16, 0.1])),
+            ] {
+                if faces.is_empty() {
+                    continue;
+                }
+                let mut gathered = Gathered::default();
+                gathered.add(&faces, middle, [0.0, 0.0]);
+                primitives.push(gathered.primitive(material));
+            }
+            let triangles = primitives.iter().map(|p| p.indices.len() / 3).sum();
+            Some(FaceModel {
+                objects: vec![("CliffTurf".to_owned(), primitives)],
                 middle,
                 size: high - low,
                 triangles,

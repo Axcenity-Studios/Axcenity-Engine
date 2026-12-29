@@ -461,6 +461,13 @@ pub fn foot_beach(along: f32) -> f32 {
     smoothstep((river::wobble(along, 37.0, 6.6) - 0.25) / 0.3)
 }
 
+/// How much of a slope of scree lies at a cliff's foot `along` units
+/// along its line (0 to 1): in stretches, about a third of it, mostly
+/// apart from its strips of beach.
+pub fn foot_scree(along: f32) -> f32 {
+    smoothstep((river::wobble(along, 37.0, 4.0) - 0.1) / 0.3)
+}
+
 /// What shaping a coast would do.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct CoastPlan {

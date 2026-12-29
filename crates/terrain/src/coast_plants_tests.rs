@@ -35,7 +35,7 @@ fn cliff() -> (TerrainData, Placement, Vec<CoastRock>) {
     made.height = 20.0;
     let planned = coast::apply(&mut data, &placement, &made);
     let rocks = cliff_rocks(&data, &placement, &made, &planned);
-    lay_soil(&mut data, &placement, &rocks);
+    lay_soil(&mut data, &placement, &rocks, made.water);
     (data, placement, rocks)
 }
 
@@ -69,10 +69,14 @@ fn plants_grow_along_the_soils_edge_over_the_top_blocks_and_on_some_ledges() {
     assert!(grass * 3 >= plants.len() && grass < plants.len(), "{grass}");
     // A few on ledges, none inside a block.
     let ledges = plants.len() - on_tops.len();
-    assert!(ledges >= 2, "{ledges}");
+    assert!(
+        ledges >= 2,
+        "{ledges} of {} lower",
+        rocks.iter().filter(|r| r.place == RockPlace::Lower).count()
+    );
     for plant in &plants {
         let lifted = plant.foot + Vec3::Y * 0.4;
-        assert!(!rocks.iter().any(|r| inside(r, lifted)), "{plant:?}");
+        assert!(!rocks.iter().any(|r| r.holds(lifted)), "{plant:?}");
     }
     assert_eq!(plants, lip_plants(&rocks, ground));
 }
