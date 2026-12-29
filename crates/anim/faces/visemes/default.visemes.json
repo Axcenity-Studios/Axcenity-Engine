@@ -50,17 +50,17 @@
     "U": {
       "Lower_Lip_Lower": 0.12,
       "Mouth_Narrow": 1.0,
-      "Mouth_Open": 0.22,
-      "Mouth_Press": 0.28,
-      "Mouth_Pucker": 0.65,
-      "Upper_Lip_Raise": 0.08
+      "Mouth_Open": 0.08,
+      "Mouth_Press": 0.4,
+      "Mouth_Pucker": 1.0,
+      "Upper_Lip_Raise": 0.12
     },
     "WQ": {
       "Lower_Lip_Lower": 0.08,
       "Mouth_Narrow": 1.0,
-      "Mouth_Open": 0.12,
-      "Mouth_Press": 0.35,
-      "Mouth_Pucker": 0.75
+      "Mouth_Open": 0.08,
+      "Mouth_Press": 0.3,
+      "Mouth_Pucker": 0.9
     }
   }
 }

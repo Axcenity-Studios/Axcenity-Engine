@@ -263,6 +263,13 @@ impl CompiledVisemes {
             let name = FACE_CONTROLS[self.controls[slot]].name;
             if groups[slot] == Articulator::Jaw.slot() {
                 *value *= (1.0 - 0.92 * closed) * (1.0 - 0.6 * nearly_closed);
+                // An "oo" or a "w" is said through a small round hole, the
+                // jaw nearly shut whatever the vowels around it open.
+                let round = round_u.max(round_wq);
+                *value = value.min(
+                    (1.0 - round) * *value
+                        + round * self.values[u][slot].max(self.values[wq][slot]) * 1.5,
+                );
             }
             if name.starts_with("Lower_Lip_Lower") || name.starts_with("Upper_Lip_Raise") {
                 *value *= 1.0 - closed;
@@ -279,7 +286,15 @@ impl CompiledVisemes {
             if groups[slot] == Articulator::Lips.slot() {
                 *value = value
                     .max(closed * self.values[mbp][slot])
-                    .max(nearly_closed * self.values[fv][slot]);
+                    .max(nearly_closed * self.values[fv][slot])
+                    // An "oo" or "w" keeps its corners pressed shut.
+                    .max(round_u * self.values[u][slot])
+                    .max(round_wq * self.values[wq][slot]);
+            }
+            // Nor do the lips spread then, whatever the vowel after it
+            // ("We" spread a "w" into a wide crescent).
+            if groups[slot] == Articulator::Spread.slot() {
+                *value *= 1.0 - 0.8 * round_u.max(round_wq);
             }
             // And an "oo" or a "w" rounds them as far as its own shape.
             if groups[slot] == Articulator::Round.slot() {
