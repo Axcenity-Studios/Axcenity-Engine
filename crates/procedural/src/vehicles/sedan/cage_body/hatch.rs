@@ -783,24 +783,37 @@ mod tests {
 
     #[test]
     fn the_bonnet_is_one_crown_rising_to_the_windscreen() {
-        // Across the bonnet, from its side edge in to the middle, each
-        // station only rises (no dent between two humps), and along the
-        // middle the bonnet only rises from its front edge back to the
-        // windscreen's foot (no sag at the foot).
+        // Along the middle the bonnet only rises from its front edge back
+        // to the windscreen's foot (no sag at the foot). Across it, from
+        // its side edge in to the middle, each station only rises above
+        // the middle's height as far back (no dent between two humps):
+        // near the nose the rows run forward as the front edge curves
+        // round in plan, so their own heights fall with the bonnet.
         let levels = 3;
         let (_, s) = surfaces(&HATCHBACK, &ENDS, levels);
         let edge = 13 << levels;
         let top = s.side.rows - 1;
         let foot = (BONNET_STATIONS - 1) << levels;
+        let middle: Vec<DVec3> = (0..=foot).map(|i| s.side.at(i, top)).collect();
+        for w in middle.windows(2) {
+            assert!(w[1].y >= w[0].y - 1e-4, "the middle sags: {middle:?}");
+        }
+        let middle_at = |z: f64| {
+            let w = middle
+                .windows(2)
+                .find(|w| z <= w[1].z)
+                .unwrap_or(&middle[middle.len() - 2..]);
+            let t = ((z - w[0].z) / (w[1].z - w[0].z)).clamp(0.0, 1.0);
+            w[0].y + (w[1].y - w[0].y) * t
+        };
         for i in 0..=foot {
-            let across: Vec<f64> = (edge..=top).map(|j| s.side.at(i, j).y).collect();
+            let across: Vec<f64> = (edge..=top)
+                .map(|j| s.side.at(i, j))
+                .map(|p| p.y - middle_at(p.z))
+                .collect();
             for w in across.windows(2) {
                 assert!(w[1] >= w[0] - 1e-4, "station {i} dips across: {across:?}");
             }
-        }
-        let middle: Vec<f64> = (0..=foot).map(|i| s.side.at(i, top).y).collect();
-        for w in middle.windows(2) {
-            assert!(w[1] >= w[0] - 1e-4, "the middle sags: {middle:?}");
         }
     }
 
