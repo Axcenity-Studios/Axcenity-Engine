@@ -3696,7 +3696,9 @@ pub(crate) fn wear_decals(path: &PathSettings, line: &[Vec3]) -> Vec<PlacedWear>
         // Asphalt's cracks and patches would look wrong on concrete, stone
         // setts or boards.
         Surface::Concrete | Surface::Cobblestone | Surface::Planks | Surface::Track => {}
-        Surface::None if !path.layer.eq_ignore_ascii_case("gravel") => {
+        // Gravel (a Gravel or Path Gravel layer) doesn't wear to a trodden
+        // line.
+        Surface::None if !path.layer.to_ascii_lowercase().contains("gravel") => {
             placed.extend(wear_along(line, path.width, Wear::Trail, path.wear, seed));
         }
         Surface::None => {}

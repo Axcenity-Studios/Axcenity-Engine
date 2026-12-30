@@ -398,9 +398,12 @@ mod tests {
 
     #[test]
     fn a_footpath_or_trail_on_a_baseplate_shows_in_the_terrains_gravel_or_earth() {
-        use axcenity_procedural::bare_paths::{DIRT_PATH_MATERIAL, GRAVEL_PATH_MATERIAL};
+        use axcenity_procedural::bare_paths::{
+            DIRT_PATH_MATERIAL, GRAVEL_PATH_MATERIAL, PATH_GRAVEL_MATERIAL,
+        };
         for (preset, file, maps) in [
-            (PathPreset::Footpath, GRAVEL_PATH_MATERIAL, "gravel"),
+            (PathPreset::Footpath, PATH_GRAVEL_MATERIAL, "path_gravel"),
+            (PathPreset::GravelRoad, GRAVEL_PATH_MATERIAL, "gravel"),
             (PathPreset::Trail, DIRT_PATH_MATERIAL, "dirt"),
         ] {
             let folder =

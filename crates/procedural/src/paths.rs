@@ -2303,8 +2303,11 @@ impl PathPreset {
         match self {
             PathPreset::Road
             | PathPreset::Highway
-            | PathPreset::GravelRoad
-            | PathPreset::Footpath => &["Gravel"],
+            | PathPreset::GravelRoad => &["Gravel"],
+            // A park path's grey gravel, its stones big enough to see
+            // (until 2026-12-30 a footpath painted the Gravel layer, which
+            // reads as warm sand on a path).
+            PathPreset::Footpath => &["Path Gravel"],
             PathPreset::DirtRoad | PathPreset::Trail => &["Dirt"],
             PathPreset::Street
             | PathPreset::CobblestoneStreet
@@ -2377,7 +2380,7 @@ impl PathPreset {
             PathPreset::DirtRoad => (14.0, 3.0, "Dirt", "", 0.6, 6.0),
             PathPreset::ConcretePath => (6.0, 1.5, "", "", 0.0, 10.0),
             PathPreset::Boardwalk => (7.0, 1.5, "", "", 0.0, 10.0),
-            PathPreset::Footpath => (4.0, 2.0, "Gravel", "", 0.4, 6.0),
+            PathPreset::Footpath => (4.0, 2.0, "Path Gravel", "", 0.4, 6.0),
             PathPreset::Trail => (3.0, 2.5, "Dirt", "", 0.8, 5.0),
             // The ballast bed's foot each side (rail::bed), and gravel
             // past it.
