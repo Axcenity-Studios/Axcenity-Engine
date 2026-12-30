@@ -267,8 +267,15 @@ fn new_roof(plan: &Plan, id: InstanceId, shape: RoofShape) -> Roof {
         first.shape == RoofShape::Mansard,
         shape == RoofShape::Mansard,
     ) {
-        (false, true) if (first.pitch - pitch(30.0)).abs() < 1e-4 => pitch(MANSARD_PITCH),
-        (true, false) if (first.pitch - pitch(MANSARD_PITCH)).abs() < 1e-4 => pitch(30.0),
+        // 30° is the class's, 36.87° (9 in 12) the editor's for a new roof.
+        (false, true)
+            if [30.0, 36.87]
+                .iter()
+                .any(|&p| (first.pitch - pitch(p)).abs() < 1e-4) =>
+        {
+            pitch(MANSARD_PITCH)
+        }
+        (true, false) if (first.pitch - pitch(MANSARD_PITCH)).abs() < 1e-4 => pitch(36.87),
         _ => first.pitch,
     };
     Roof {
