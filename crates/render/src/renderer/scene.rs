@@ -10,6 +10,13 @@ use rustc_hash::FxHashMap;
 const WET_ON: f32 = 0.15;
 const WET_OFF: f32 = 0.05;
 
+/// How long a frame spends uploading what an edit made
+/// (`Renderer::upload_at_once`) before it leaves the rest to the
+/// background thread. Redoing a town of six streets (106 meshes, 947,000
+/// corners) took 60 ms at once on a software GPU (2026-12-30): a hitch,
+/// where a road's few pieces fit with room to spare.
+const AT_ONCE_BUDGET: std::time::Duration = std::time::Duration::from_millis(8);
+
 impl ScenePipeline {
     pub(super) fn new(
         device: wgpu::Device,
@@ -456,6 +463,7 @@ impl ScenePipeline {
             white_texture,
             plain_material,
             uploader: None,
+            at_once: Default::default(),
             skirts: Default::default(),
             frame_clock: std::collections::VecDeque::new(),
             custom_meshes: FxHashMap::default(),
@@ -1791,6 +1799,7 @@ impl ScenePipeline {
             in_view,
             instance_draws,
             terrain_blends,
+            terrain_meshes,
         } = {
             let (meshes, custom_meshes) = (&self.meshes, &self.custom_meshes);
             plan_draws(
@@ -1826,6 +1835,9 @@ impl ScenePipeline {
         // Only the capture reads which draw each instance is of.
         #[cfg(not(feature = "debug-views"))]
         let _ = instance_draws;
+        // The grid's lines on the terrain in view, when it's on terrain.
+        self.grid_pass
+            .set_terrain(list.grid.as_ref(), terrain_meshes);
         // What blends into the terrain it stands in, over each chunk under it.
         self.terrain.blend.plan(
             &self.queue,
@@ -1874,11 +1886,24 @@ impl ScenePipeline {
         // size in its map calls for (`GraphicsSettings::shadow_lod`).
         let (meshes, custom_meshes) = (&self.meshes, &self.custom_meshes);
         let uploaded = |mesh: MeshKey| gpu_mesh_in(meshes, custom_meshes, mesh).is_some();
+        let extents: Vec<f32> = map_size
+            .map(|size| {
+                (0..cascades)
+                    .map(|index| frame_uniform.cascade_texels[index] * size.size as f32)
+                    .collect()
+            })
+            .unwrap_or_default();
         let by_map_size = map_size
-            .filter(|size| self.graphics.shadow_lod && size.cascades > 1)
+            .filter(|_| self.graphics.shadow_lod && cascades > 0)
             .map(|size| FarCascadeLods {
-                view: cascades - 1,
+                // (one cascade alone is the nearest: no stand-ins there)
+                view: if size.cascades > 1 {
+                    cascades - 1
+                } else {
+                    usize::MAX
+                },
                 extent: frame_uniform.cascade_texels[cascades - 1] * size.size as f32,
+                cascades: &extents,
                 uploaded: &uploaded,
             });
         // Casters with clusters cast a cut of them (VG4) where the
@@ -3269,7 +3294,9 @@ impl ScenePipeline {
             // left alone by the prepass's depth).
             self.decal_pass.draw(&mut pass, &decal_draws);
             if list.grid.is_some() {
-                self.grid_pass.draw(&mut pass);
+                let (meshes, custom_meshes) = (&self.meshes, &self.custom_meshes);
+                self.grid_pass
+                    .draw(&mut pass, |key| gpu_mesh_in(meshes, custom_meshes, key));
                 pass.set_bind_group(0, frame_bind_group, &[]);
             }
             // Screen-space outlines over the solid scene and the sky.
@@ -4302,6 +4329,7 @@ impl ScenePipeline {
                     gi.terrain_triangles = scene.terrain_triangles;
                     gi.scattered_items = scene.scattered_items;
                     gi.scattered_triangles = scene.scattered_triangles;
+                    gi.small_plants = scene.small_plants;
                 }
                 gi
             },
@@ -4609,6 +4637,11 @@ impl ScenePipeline {
                 .collect(),
             None => Default::default(),
         };
+        // What an edit made goes up now too, so what it replaced doesn't
+        // leave a gap (`Renderer::upload_at_once`), up to
+        // `AT_ONCE_BUDGET` a frame: the rest goes to the thread.
+        let at_once = std::mem::take(&mut self.at_once);
+        let mut at_once_spent = std::time::Duration::ZERO;
         // Thousands of draws share a few meshes and textures: each is
         // looked up once rather than once per draw.
         for &source in &uses.meshes {
@@ -4630,8 +4663,10 @@ impl ScenePipeline {
                     }
                 }
                 Entry::Vacant(slot) => {
+                    let now_too = at_once.contains(&source.key()) && at_once_spent < AT_ONCE_BUDGET;
                     if let Some(uploader) = &mut self.uploader
                         && !terrain_meshes.contains(&source.key())
+                        && !now_too
                     {
                         // Not drawn until its thread is done with it.
                         uploader.mesh(source);
@@ -4641,6 +4676,7 @@ impl ScenePipeline {
                     // away from the frame; an offline one (tests, stills)
                     // draws the frame asked for with it.
                     let later = self.one_frame_ahead;
+                    let started = web_time::Instant::now();
                     slot.insert(Cached {
                         gpu: upload_custom_mesh_with(
                             &self.device,
@@ -4651,6 +4687,9 @@ impl ScenePipeline {
                         ),
                         last_drawn: frame,
                     });
+                    if now_too {
+                        at_once_spent += started.elapsed();
+                    }
                     if later {
                         self.skirts.request(Arc::clone(source));
                     }
@@ -4907,6 +4946,14 @@ impl ScenePipeline {
                     last_drawn: frame,
                 });
             }
+        }
+    }
+
+    /// See [`Renderer::upload_at_once`](super::Renderer::upload_at_once).
+    pub(super) fn upload_at_once(&mut self, keys: &[u64]) {
+        self.at_once.clear();
+        if self.uploader.is_some() {
+            self.at_once.extend(keys.iter().copied());
         }
     }
 

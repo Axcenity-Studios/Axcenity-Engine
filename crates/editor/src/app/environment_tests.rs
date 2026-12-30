@@ -64,20 +64,43 @@ fn near(a: f64, b: f64) -> bool {
 }
 
 /// What the world has of `preset`, to compare with it (the example has no
-/// Atmosphere or ColorCorrectionEffect, so those values go nowhere).
+/// ColorCorrectionEffect, so those values go nowhere).
 fn in_world(preset: &EnvironmentPreset) -> EnvironmentPreset {
     let mut preset = preset.clone();
-    preset.atmosphere.clear();
     preset.color_correction.clear();
     preset
 }
 
+/// A copy of the cutscene example as a world made before the engine's own
+/// sky: no Atmosphere, Clouds or Weather in its Lighting, and `sky_image`
+/// for its Lighting's `SkyImage`, if any.
+fn copy_without_a_sky(test: &str, sky_image: Option<&str>) -> std::path::PathBuf {
+    let folder = copy_of_example_without_a_sky("cutscene", test);
+    if let Some(sky_image) = sky_image {
+        let path = folder.join("world.json");
+        let mut world: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        let lighting = &mut world["lighting"];
+        if !lighting["properties"].is_object() {
+            lighting["properties"] = serde_json::json!({});
+        }
+        lighting["properties"]["SkyImage"] = serde_json::json!(sky_image);
+        std::fs::write(&path, serde_json::to_string_pretty(&world).unwrap()).unwrap();
+    }
+    folder
+}
+
 #[test]
-fn applying_a_preset_is_one_undo_step_that_adds_the_clouds_and_weather_it_needs() {
-    let folder = copy_of_example_without_a_sky("cutscene", "environment-apply");
+fn applying_a_preset_is_one_undo_step_that_adds_the_sky_and_weather_it_needs() {
+    let folder = copy_without_a_sky("environment-apply", None);
     let mut app = EditorApp::new(Some(&folder));
-    assert!(EnvironmentTarget::Clouds.find(&app.world).is_none());
-    assert!(EnvironmentTarget::Weather.find(&app.world).is_none());
+    for target in [
+        EnvironmentTarget::Atmosphere,
+        EnvironmentTarget::Clouds,
+        EnvironmentTarget::Weather,
+    ] {
+        assert!(target.find(&app.world).is_none(), "{target:?}");
+    }
     let before = capture(&app.world);
     let count = app.world.descendants(app.world.root()).len();
     let steps = steps_of(&app);
@@ -87,19 +110,25 @@ fn applying_a_preset_is_one_undo_step_that_adds_the_clouds_and_weather_it_needs(
     assert_eq!(capture_like(&app.world, &storm), storm);
     assert_eq!(number(&app.world, EnvironmentTarget::Clouds, "Cover"), 0.85);
     assert_eq!(
+        number(&app.world, EnvironmentTarget::Atmosphere, "Haze"),
+        1.0
+    );
+    assert_eq!(
         number(&app.world, EnvironmentTarget::Lighting, "ClockTime"),
         15.0
     );
     assert_eq!(app.history.undo_label(), Some("Apply Storm"));
     assert_eq!(steps_of(&app), steps + 1, "one undo step");
     assert!(app.unsaved());
-    // No Atmosphere in this world: said, not added.
-    assert!(EnvironmentTarget::Atmosphere.find(&app.world).is_none());
-    assert!(last_line(&app).text.contains("needs an Atmosphere"));
+    // The sky a new project has was added, and that's said in one line.
+    assert_eq!(app.world.descendants(app.world.root()).len(), count + 3);
+    let said = last_line(&app).text.clone();
+    assert!(said.contains("added an Atmosphere and Clouds"), "{said}");
 
     app.undo();
     assert_eq!(capture(&app.world), before, "the look is as it was");
     assert_eq!(app.world.descendants(app.world.root()).len(), count);
+    assert!(EnvironmentTarget::Atmosphere.find(&app.world).is_none());
     assert!(EnvironmentTarget::Clouds.find(&app.world).is_none());
     app.redo();
     assert_eq!(capture_like(&app.world, &storm), storm);
@@ -107,9 +136,10 @@ fn applying_a_preset_is_one_undo_step_that_adds_the_clouds_and_weather_it_needs(
     // Another preset over it is another step, and reuses what's there.
     app.apply_environment_preset("SnowDay");
     assert_eq!(steps_of(&app), steps + 2);
-    assert_eq!(app.world.descendants(app.world.root()).len(), count + 2);
+    assert_eq!(app.world.descendants(app.world.root()).len(), count + 3);
     let snow = in_world(&built_in("SnowDay").unwrap());
     assert_eq!(capture_like(&app.world, &snow), snow);
+    assert_eq!(last_line(&app).text, said, "nothing more is said");
 
     // A preset that isn't there changes nothing and says so.
     app.apply_environment_preset("Monsoon");
@@ -120,6 +150,37 @@ fn applying_a_preset_is_one_undo_step_that_adds_the_clouds_and_weather_it_needs(
     app.apply_environment_preset("Clear");
     app.stop();
     assert_eq!(capture_like(&app.world, &snow), snow);
+    let _ = std::fs::remove_dir_all(&folder);
+}
+
+#[test]
+fn a_world_with_its_own_sky_picture_keeps_it_and_takes_the_presets_light() {
+    let folder = copy_without_a_sky("environment-own-sky", Some("assets/sky/Noon.hdr"));
+    let mut app = EditorApp::new(Some(&folder));
+    let count = app.world.descendants(app.world.root()).len();
+
+    app.apply_environment_preset("Evening");
+    // Evening's clock is when this world's own sun stands its EveningSun
+    // high.
+    let lighting = app.world.get(app.world.lighting()).unwrap();
+    let clock =
+        axcenity_core::sun::evening_clock(lighting, axcenity_anim::environment::EVENING_SUN)
+            .unwrap();
+    assert!(near(
+        number(&app.world, EnvironmentTarget::Lighting, "ClockTime"),
+        clock
+    ));
+    // No sky drawn over the picture; only the Weather the preset sets.
+    assert!(EnvironmentTarget::Atmosphere.find(&app.world).is_none());
+    assert!(EnvironmentTarget::Clouds.find(&app.world).is_none());
+    assert_eq!(app.world.descendants(app.world.root()).len(), count + 1);
+    let lighting = app.world.get(app.world.lighting()).unwrap();
+    assert_eq!(
+        lighting.property("SkyImage"),
+        Some(&Value::String("assets/sky/Noon.hdr".to_owned()))
+    );
+    let said = &last_line(&app).text;
+    assert!(said.contains("own sky picture stays"), "{said}");
     let _ = std::fs::remove_dir_all(&folder);
 }
 
@@ -666,4 +727,50 @@ fn a_weather_preset_turns_the_weather_on_by_itself() {
         WeatherInspectorAction::ApplyProfile(preset("Clear")),
     );
     assert_eq!(in_use(&world), ["Clear"]);
+}
+
+/// Diagnostic (ignored, run by hand): copies of the part, arena and
+/// buildings samples in the morning, at noon, at a low sun, with the
+/// Evening preset applied as the Properties panel applies it, and at
+/// night, written to `$AXCENITY_PRESET_SHEET/<sample>-<time>` to draw.
+#[test]
+#[ignore = "diagnostic: samples at times of day, for pictures"]
+fn samples_at_times_of_day() {
+    let Some(out) = std::env::var_os("AXCENITY_PRESET_SHEET") else {
+        return;
+    };
+    let out = std::path::PathBuf::from(out);
+    for sample in ["part", "arena", "buildings"] {
+        for (time, clock) in [
+            ("morning", Some(8.0)),
+            ("noon", Some(12.0)),
+            ("low-sun", Some(17.4)),
+            ("evening", None),
+            ("night", Some(22.0)),
+        ] {
+            let folder = copy_of_example(sample, &format!("sheet-{sample}-{time}"));
+            let mut app = EditorApp::new(Some(&folder));
+            match clock {
+                Some(clock) => {
+                    let lighting = app.world.lighting();
+                    app.world
+                        .set_property(lighting, "ClockTime", Value::Number(clock))
+                        .unwrap();
+                }
+                None => app.apply_environment_preset("Evening"),
+            }
+            eprintln!("{sample} {time}: {}", last_line(&app).text);
+            assert!(app.save(), "{sample} {time} saves");
+            let to = out.join(format!("{sample}-{time}"));
+            let _ = std::fs::remove_dir_all(&to);
+            let copied = std::process::Command::new("cp")
+                .arg("-r")
+                .arg(&folder)
+                .arg(&to)
+                .status()
+                .unwrap();
+            assert!(copied.success());
+            let _ = std::fs::remove_dir_all(&folder);
+        }
+    }
 }

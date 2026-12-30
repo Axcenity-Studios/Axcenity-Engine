@@ -80,15 +80,14 @@ pub(crate) fn write_vehicle_files(
 ) -> Result<String, String> {
     let folder = format!("{VEHICLES_FOLDER}/{}", vehicle.name);
     let full = project.join(&folder);
-    std::fs::create_dir_all(&full).map_err(|e| e.to_string())?;
+    let maps = full.join(axcenity_procedural::vehicles::place::TEXTURES_FOLDER);
+    std::fs::create_dir_all(&maps).map_err(|e| e.to_string())?;
     for (name, bytes) in axcenity_procedural::vehicles::place::files(vehicle) {
         let path = full.join(name);
         if !path.exists() {
             std::fs::write(&path, bytes).map_err(|e| e.to_string())?;
         }
     }
-    let maps = full.join(axcenity_procedural::vehicles::place::TEXTURES_FOLDER);
-    std::fs::create_dir_all(&maps).map_err(|e| e.to_string())?;
     for name in axcenity_procedural::vehicles::place::texture_files() {
         let path = maps.join(&name);
         if path.exists() {

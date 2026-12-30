@@ -451,6 +451,69 @@ fn a_saved_described_character_shows_its_identity_in_edit_mode() {
     let _ = std::fs::remove_dir_all(parent);
 }
 
+/// A placed character stands in edit mode in the first frame of its Idle,
+/// arms down, not in the A-pose it rests in (which reads as broken to a
+/// newcomer), and an Enemy Fighter in its boxing stance, hands up by its
+/// chin; nothing moves from frame to frame and nothing becomes unsaved.
+#[test]
+fn placed_characters_stand_in_edit_mode_and_a_fighter_in_its_stance() {
+    let (parent, folder, studio) = new_project("standing");
+    let mut app = open(&folder, &studio);
+    let character = inserted(&mut app, Insertable::Character, None);
+    let enemy = inserted(&mut app, Insertable::EnemyFighter, None);
+    load_models(&app, character);
+    load_models(&app, enemy);
+    assert!(app.save());
+    app.edit_characters_frame();
+    // Where the right hand is, against the hips and the head: posed in edit
+    // mode, and at rest.
+    let hand = |model: InstanceId| {
+        let body = applier::body_of(&app.world, model).unwrap();
+        let drawn = app
+            .assets
+            .model_blocking(&mesh_id(&app.world, body))
+            .unwrap();
+        let rig = drawn.rig.as_ref().unwrap();
+        let bone = |name: &str| rig.bone(name).unwrap();
+        let posed = app
+            .edit_characters
+            .poses()
+            .get(&body)
+            .expect("posed")
+            .clone();
+        let rest = drawn.rest_posed();
+        let at = |pose: &axcenity_assets::Posed| {
+            let bones = pose.bones();
+            let hips = bones[bone("Hips")].position;
+            let head = bones[bone("Head")].position;
+            let hand = bones[bone("RightHand")].position;
+            // Out from the hips sideways, and height below the head.
+            (
+                ((hand.x - hips.x).powi(2) + (hand.z - hips.z).powi(2)).sqrt(),
+                head.y - hand.y,
+                head.y - hips.y,
+            )
+        };
+        (at(&posed), at(&rest))
+    };
+    let (standing, rest) = hand(character);
+    eprintln!("character standing {standing:?} rest {rest:?}");
+    assert!(standing != rest, "not the rest pose");
+    let (stance, rest) = hand(enemy);
+    eprintln!("enemy stance {stance:?} rest {rest:?}");
+    assert!(
+        stance.1 < rest.1 * 0.6,
+        "the fighter's hand is up by its head"
+    );
+    assert!(!app.unsaved(), "showing it changed nothing to save");
+    let body = applier::body_of(&app.world, enemy).unwrap();
+    let version = app.edit_characters.poses()[&body].version;
+    app.edit_characters_frame();
+    assert_eq!(app.edit_characters.poses()[&body].version, version, "still");
+    drop(app);
+    let _ = std::fs::remove_dir_all(parent);
+}
+
 /// Insert > Character with models read in the background, as the editor
 /// reads them: the body's model is in first, and each part (the clothes,
 /// the hair) is still placed on it and posed once its own model is in.

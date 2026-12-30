@@ -92,6 +92,13 @@ pub struct AnimatorState {
     /// a take that keeps step with its body's movement (a pull-up, by how
     /// far it has risen). Live, not saved.
     pub phase_hold: Option<PhaseHold>,
+    /// A walk or run state whose stride the host plays on only until a foot
+    /// is out ahead (half way through its cycle, or its end: the default
+    /// takes put a foot forward there), then holds: set each frame by the
+    /// Humanoid while its character has run off an edge, so the front leg
+    /// reaches for the ground rather than running on in the air. Live, not
+    /// saved.
+    pub stride_hold: Option<String>,
 }
 
 /// A state played at `phase` (0 to 1 of its length) while it plays.

@@ -283,6 +283,16 @@ impl TerrainCache {
         self.draw_cache.enabled()
     }
 
+    /// The meshes of the items the last draw list made again for an edit
+    /// (a road made again, an undo), with their levels of detail: a host
+    /// whose renderer uploads in the background hands them to
+    /// `Renderer::upload_at_once`, so what was edited never shows nothing
+    /// while its new mesh is on its way. Empty while draw items aren't
+    /// kept between frames.
+    pub fn replaced_meshes(&self) -> &[u64] {
+        self.draw_cache.replaced_meshes()
+    }
+
     /// Turns keeping Instances' draw items between frames on or off.
     pub fn set_retained_draw_list(&mut self, on: bool) {
         let group_still = self.draw_cache.group_still();

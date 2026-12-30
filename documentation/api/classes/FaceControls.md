@@ -140,7 +140,7 @@ Small movements a living face makes by itself (the eyes darting, the brows drift
 FaceControls.Liveliness: number
 ```
 
-How alive the character looks by itself, from 0 (only what's played on it, the default) to 1: blinks that vary in length and depth, the mouth's corners and the lids never quite still, now and then the lips pressing together, and its shares GlanceAway, HeadMotion and Breathing. Character Studio's Natural is 0.7. For posing and pictures, set it to 0.
+How alive the character looks by itself, from 0 (only what's played on it) to 1 (0.5 by default): blinks that vary in length and depth, the mouth's corners and the lids never quite still, now and then the lips pressing together, and its shares GlanceAway, HeadMotion and Breathing. Character Studio's Natural is 0.7. For posing and pictures, set it to 0.
 
 #### GlanceAway
 
@@ -845,6 +845,14 @@ FaceControls.Smile_Corner_Right: number
 ```
 
 Brings the upper lip's edge down to meet the lower lip at the right corner of an open smile, 0 to 1, so the opening ends in a point; Laughing drives it fully.
+
+#### Lips_Up
+
+```luau
+FaceControls.Lips_Up: number
+```
+
+Raises both lips together over the teeth, 2.5 mm at 1, so a talking mouth shows its upper teeth and hides its lower ones; speech drives it fully while a line plays.
 
 ### Functions
 

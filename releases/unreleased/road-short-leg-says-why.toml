@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "terrain"
+title = "A road click too close to the last point, and Enter on one point, say why"
+details = "Drawing a road from far off, two clicks along it could land nearer each other than half the road is wide. The second click was dropped without a word, and Enter on the one point made nothing and said nothing. Now the click says: It's too close to the last point: a leg needs at least 7 m. Enter with one point says a road needs at least two points, and the point stays for the next click. A double-click still finishes the road."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

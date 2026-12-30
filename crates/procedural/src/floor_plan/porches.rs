@@ -530,6 +530,19 @@ fn bays(plan: &Plan, at: &Placed, porch: &Porch, w: f32) -> Bays {
     }
 }
 
+/// Whether a porch's floor (its deck or patio) lies at `p`, on the plan:
+/// a door there steps out onto it, not onto a stoop of its own.
+pub(super) fn floor_at(plan: &Plan, layout: &Layout, p: Vec2) -> bool {
+    plan.porches
+        .iter()
+        .filter(|porch| porch.deck)
+        .filter_map(|porch| place(plan, layout, porch))
+        .any(|at| {
+            let (u, v) = at.local(p);
+            (0.0..=at.length).contains(&u) && (-0.5..=at.depth + DECK_NOSE).contains(&v)
+        })
+}
+
 /// The stretches of the outside face from `a` to `b` (along the wall)
 /// that a raised porch's deck lies against, as from and to along it: the
 /// wall's plinth stops at the deck's top there (the floor's) and its

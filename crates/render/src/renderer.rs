@@ -476,6 +476,9 @@ pub struct GiStats {
     pub terrain_triangles: u64,
     pub scattered_items: u32,
     pub scattered_triangles: u64,
+    /// Plants within reach the software scene left out (too small, or
+    /// past the plants' reach).
+    pub small_plants: u32,
 }
 
 /// The bytes of a renderer's own targets by what they're for
@@ -1183,6 +1186,16 @@ impl Renderer {
         self.scene.set_background_uploads(on);
     }
 
+    /// Meshes (by [`MeshSource::key`]) the next frame uploads in the frame
+    /// that draws them, even while background uploads are on: those an
+    /// edit made (a host's scene says which). The item they replace stays
+    /// on screen until they're drawn, where left to the upload thread it
+    /// showed nothing for a few frames. A frame spends at most about 8 ms
+    /// on them; what's left goes to the thread as before.
+    pub fn upload_at_once(&mut self, keys: &[u64]) {
+        self.scene.upload_at_once(keys);
+    }
+
     /// While on, meshes and color textures that stop being drawn stay on
     /// the GPU as long as they fit `EffectiveGraphics::mesh_budget` and
     /// `texture_budget`, the least recently drawn leaving first past them;
@@ -1688,6 +1701,11 @@ impl TextureRenderer {
     /// See [`Renderer::set_background_uploads`].
     pub fn set_background_uploads(&mut self, on: bool) {
         self.scene.set_background_uploads(on);
+    }
+
+    /// See [`Renderer::upload_at_once`].
+    pub fn upload_at_once(&mut self, keys: &[u64]) {
+        self.scene.upload_at_once(keys);
     }
 
     /// See [`Renderer::steer_resolution`].

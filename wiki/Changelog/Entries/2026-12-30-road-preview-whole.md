@@ -1,0 +1,4 @@
+---
+date: 2026-12-30
+---
+- **The road preview shows whole, and undo shows no grey boxes** (`editor` `viewport/ghost.rs` `Ghost::nearer`, `Viewport::ghosts_sent`; `procedural` `Generators::earlier`; `scene` `mesh_part_draw_items`): Paul's road preview on bumpy ground had holes where the ground stood over its surface (the ground isn't cut until the road is laid), and blinked out while the pointer moved, as each new ghost's meshes waited for the upload thread. The ghost is now drawn 3% nearer the eye along each line of sight and its meshes go up in the frame that shows it. After an undo, generated pieces drew as grey boxes because the models they named had been let go when the road was made again; the last 48 results are kept and taken back when a generator is again as it was. `docs/architecture/splines.md`.

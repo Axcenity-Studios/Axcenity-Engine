@@ -18,6 +18,7 @@
 
 use axcenity_core::{InstanceId, Vector3};
 use axcenity_render::glam::Vec3;
+use rustc_hash::FxHashMap;
 
 use super::SeeThrough;
 use super::roof_drift::{LINK_WAYS, RAYS_FROM, RoofDrift, light_passes};
@@ -365,8 +366,24 @@ impl Rooms {
                 area: f32,
             }
             let mut patches = Vec::new();
+            let looked: FxHashMap<usize, usize> = look
+                .iter()
+                .enumerate()
+                .map(|(i, &(index, _))| (index, i))
+                .collect();
             for (i, &(index, floor)) in look.iter().enumerate() {
-                let ceiling = found[i].ceiling;
+                // Its sides are looked across as high as the room's ceiling
+                // round it: under a window's sill, a desk or a shelf the
+                // cell's own ceiling is what stands there, and the window
+                // over it was never looked across.
+                let ceiling = (0..9)
+                    .filter_map(|k| neighbour(index, (k % 3 - 1, k / 3 - 1), 1))
+                    .map(|cell| match looked.get(&cell) {
+                        Some(&j) => &found[j],
+                        None => &self.cells[cell],
+                    })
+                    .filter(|cell| (cell.floor - floor).abs() < SAME_FLOOR)
+                    .fold(found[i].ceiling, |high, cell| high.max(cell.ceiling));
                 for (w, &way) in LINK_WAYS.iter().enumerate() {
                     let next = neighbour(index, way, 1);
                     let same = next.is_some_and(|next| {

@@ -963,3 +963,42 @@ fn every_tools_panel_fits_the_narrowest_column() {
     }
     assert!(wide.is_empty(), "{}", wide.join("\n"));
 }
+
+#[test]
+fn a_coast_on_a_lakes_pond_look_says_so_and_offers_the_sea_look() {
+    use axcenity_core::water::presets::water_preset;
+    let (mut world, terrain) = layered_terrain();
+    let ctx = crate::theme::test_context();
+    let mut studio = TerrainStudio::default();
+    studio.switch_tab(StudioTab::Water);
+    let look = |world: &mut World, name: &str| {
+        for (property, value) in water_preset(name).unwrap().look() {
+            world.set_property(terrain, property, value).unwrap();
+        }
+    };
+    let says =
+        |texts: &[(String, egui::Rect)], text: &str| texts.iter().any(|(t, _)| t.starts_with(text));
+    // The default look: nothing to say.
+    studio.pick(Some(TerrainTool::Coast));
+    let texts = frame_actions(&ctx, &world, &mut studio, Vec::new()).1;
+    assert!(!says(&texts, "The sea has the Pond look"), "{texts:?}");
+    // A lake gave the water a pond's look: the coast says so, and one
+    // click asks for the sea's.
+    look(&mut world, "Pond");
+    let (actions, texts) = click_in(&ctx, &world, &mut studio, "Use the sea look");
+    assert!(says(&texts, "The sea has the Pond look"), "{texts:?}");
+    assert!(
+        actions.contains(&TerrainAction::WaterLook(terrain, "Coastal Sea")),
+        "{actions:?}"
+    );
+    // The other way round for the Lake brush and the River tool.
+    look(&mut world, "Coastal Sea");
+    for tool in [TerrainTool::Water, TerrainTool::River] {
+        studio.pick(Some(tool));
+        let (actions, _) = click_in(&ctx, &world, &mut studio, "Use the pond look");
+        assert!(
+            actions.contains(&TerrainAction::WaterLook(terrain, "Pond")),
+            "{tool:?} {actions:?}"
+        );
+    }
+}

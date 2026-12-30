@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "terrain"
+title = "The road preview shows whole while you draw, and undo shows no grey boxes"
+details = "While drawing a road on bumpy ground, the blue preview had holes where the ground showed through it, and as the pointer moved it blinked out. The preview is now drawn just in front of the ground along each line of sight, so it shows the whole road where it will be, and each new preview is sent to the graphics card in the frame that shows it. After an undo or redo, roads, tracks, stations and buildings drew as plain grey boxes for a moment: what they made a step or two back is now kept, so undo shows it at once and doesn't make it again."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

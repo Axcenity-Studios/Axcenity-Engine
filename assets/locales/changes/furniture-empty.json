@@ -1,0 +1,68 @@
+{
+  "de": {
+    "Import a model…": "Modell importieren…",
+    "Save selection as prefab": "Auswahl als Prefab speichern",
+    "Select parts or a Model in the Scene view first.": "Wähle zuerst Teile oder ein Model in der Szenenansicht aus.",
+    "This project has no furniture of its own yet. Import a model, or save what's selected as a prefab, and it shows here.": "Dieses Projekt hat noch keine eigenen Möbel. Importiere ein Modell oder speichere die Auswahl als Prefab, dann erscheint es hier."
+  },
+  "es": {
+    "Import a model…": "Importar un modelo…",
+    "Save selection as prefab": "Guardar la selección como prefab",
+    "Select parts or a Model in the Scene view first.": "Primero selecciona piezas o un Model en la vista de escena.",
+    "This project has no furniture of its own yet. Import a model, or save what's selected as a prefab, and it shows here.": "Este proyecto aún no tiene muebles propios. Importa un modelo o guarda lo seleccionado como prefab y aparecerá aquí."
+  },
+  "fr": {
+    "Import a model…": "Importer un modèle…",
+    "Save selection as prefab": "Enregistrer la sélection comme prefab",
+    "Select parts or a Model in the Scene view first.": "Sélectionnez d'abord des pièces ou un Model dans la vue Scène.",
+    "This project has no furniture of its own yet. Import a model, or save what's selected as a prefab, and it shows here.": "Ce projet n'a pas encore de mobilier à lui. Importez un modèle ou enregistrez la sélection comme prefab, et il apparaîtra ici."
+  },
+  "it": {
+    "Import a model…": "Importa un modello…",
+    "Save selection as prefab": "Salva la selezione come prefab",
+    "Select parts or a Model in the Scene view first.": "Prima seleziona delle parti o un Model nella vista Scena.",
+    "This project has no furniture of its own yet. Import a model, or save what's selected as a prefab, and it shows here.": "Questo progetto non ha ancora arredi propri. Importa un modello o salva la selezione come prefab e comparirà qui."
+  },
+  "ja": {
+    "Import a model…": "モデルをインポート…",
+    "Save selection as prefab": "選択をプレハブとして保存",
+    "Select parts or a Model in the Scene view first.": "先にシーンビューでパーツかModelを選択してください。",
+    "This project has no furniture of its own yet. Import a model, or save what's selected as a prefab, and it shows here.": "このプロジェクトにはまだ独自の家具がありません。モデルをインポートするか、選択したものをプレハブとして保存すると、ここに表示されます。"
+  },
+  "ko": {
+    "Import a model…": "모델 가져오기…",
+    "Save selection as prefab": "선택을 프리팹으로 저장",
+    "Select parts or a Model in the Scene view first.": "먼저 장면 보기에서 파트나 Model을 선택하세요.",
+    "This project has no furniture of its own yet. Import a model, or save what's selected as a prefab, and it shows here.": "이 프로젝트에는 아직 자체 가구가 없습니다. 모델을 가져오거나 선택한 것을 프리팹으로 저장하면 여기에 표시됩니다."
+  },
+  "pl": {
+    "Import a model…": "Importuj model…",
+    "Save selection as prefab": "Zapisz zaznaczenie jako prefab",
+    "Select parts or a Model in the Scene view first.": "Najpierw zaznacz części lub Model w widoku sceny.",
+    "This project has no furniture of its own yet. Import a model, or save what's selected as a prefab, and it shows here.": "Ten projekt nie ma jeszcze własnych mebli. Zaimportuj model albo zapisz zaznaczenie jako prefab, a pojawi się tutaj."
+  },
+  "pt-BR": {
+    "Import a model…": "Importar um modelo…",
+    "Save selection as prefab": "Salvar seleção como prefab",
+    "Select parts or a Model in the Scene view first.": "Selecione primeiro peças ou um Model na visualização da cena.",
+    "This project has no furniture of its own yet. Import a model, or save what's selected as a prefab, and it shows here.": "Este projeto ainda não tem móveis próprios. Importe um modelo ou salve a seleção como prefab, e ele aparece aqui."
+  },
+  "ru": {
+    "Import a model…": "Импортировать модель…",
+    "Save selection as prefab": "Сохранить выделение как префаб",
+    "Select parts or a Model in the Scene view first.": "Сначала выберите детали или Model в окне сцены.",
+    "This project has no furniture of its own yet. Import a model, or save what's selected as a prefab, and it shows here.": "В этом проекте пока нет своей мебели. Импортируйте модель или сохраните выделенное как префаб, и оно появится здесь."
+  },
+  "tr": {
+    "Import a model…": "Model içe aktar…",
+    "Save selection as prefab": "Seçimi prefab olarak kaydet",
+    "Select parts or a Model in the Scene view first.": "Önce Sahne görünümünde parçalar ya da bir Model seçin.",
+    "This project has no furniture of its own yet. Import a model, or save what's selected as a prefab, and it shows here.": "Bu projenin henüz kendi mobilyası yok. Bir model içe aktarın ya da seçileni prefab olarak kaydedin, burada görünür."
+  },
+  "zh-Hans": {
+    "Import a model…": "导入模型…",
+    "Save selection as prefab": "将所选存为预制件",
+    "Select parts or a Model in the Scene view first.": "请先在场景视图中选择零件或 Model。",
+    "This project has no furniture of its own yet. Import a model, or save what's selected as a prefab, and it shows here.": "此项目还没有自己的家具。导入一个模型，或把所选内容存为预制件，它就会显示在这里。"
+  }
+}

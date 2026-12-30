@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "editor"
+title = "Assets panel: looking for new files no longer costs a frame"
+details = "Every couple of seconds the Assets panel looks for files other programs added, renamed or deleted. It now does that in the background instead of on the editor's frame, which took 1.4 to 1.8 ms each time in a large project. New, renamed and deleted files still show up; what the editor itself adds shows at once as before."
+features = ["editor.asset-browser"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

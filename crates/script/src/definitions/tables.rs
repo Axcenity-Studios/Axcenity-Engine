@@ -5547,7 +5547,7 @@ pub(super) const CLASS_METHODS: &[(ClassName, Function)] = &[
         ClassName::WaterVolume,
         Function {
             name: "GetWaterPresetNames",
-            doc: "The names ApplyWaterPreset takes: Calm Lake, Sheltered Harbor, River, Coastal Sea, Open Ocean and Stormy Ocean.",
+            doc: "The names ApplyWaterPreset takes: Calm Lake, Sheltered Harbor, River, Coastal Sea, Open Ocean, Stormy Ocean and Pond.",
             params: &[],
             returns: "{ string }",
         },
@@ -5565,7 +5565,7 @@ pub(super) const CLASS_METHODS: &[(ClassName, Function)] = &[
         ClassName::Terrain,
         Function {
             name: "GetWaterPresetNames",
-            doc: "The names ApplyWaterPreset takes: Calm Lake, Sheltered Harbor, River, Coastal Sea, Open Ocean and Stormy Ocean.",
+            doc: "The names ApplyWaterPreset takes: Calm Lake, Sheltered Harbor, River, Coastal Sea, Open Ocean, Stormy Ocean and Pond.",
             params: &[],
             returns: "{ string }",
         },

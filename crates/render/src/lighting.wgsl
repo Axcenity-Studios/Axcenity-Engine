@@ -5057,6 +5057,13 @@ fn sun_arrival(world_position: vec3<f32>, geometric: vec3<f32>, pixel: vec2<f32>
 // everything else.
 var<private> sun_through_cover: f32 = 1.0;
 
+// The share of the sunlight coming through a layer of leaves that goes on
+// through the next: a leaf passes about a fifth of what reaches it, and the
+// cards have holes. Leaves deeper in a crown than its sunward layer, which
+// the shadow maps see as in shade, glow by it seen against the sun
+// (`crown_sun_through`), and grass will share it (2026-12-29).
+const LEAF_PASS_ON: f32 = 0.15;
+
 // `sun_arrival`, with its visibility in parts.
 fn sun_arrival_parts(world_position: vec3<f32>, geometric: vec3<f32>, pixel: vec2<f32>,
     solid: bool) -> ArrivalParts {
@@ -5647,7 +5654,7 @@ fn micro_shadow(n_dot_l: f32) -> f32 {
 
 // The share of the sun's and lamps' light a surface lets in besides
 // `micro_shadow`'s: 1 (the default) everywhere but deep in a mouth, which
-// shader.wgsl's `lit_pixel` sets (`MOUTH_DIRECT`).
+// shader.wgsl's `lit_pixel` sets to its mouth shade.
 var<private> direct_open: f32 = 1.0;
 
 // A clear coat over the surface (car paint, lacquered wood): x how much of

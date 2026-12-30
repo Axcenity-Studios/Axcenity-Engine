@@ -640,3 +640,64 @@ fn a_fresh_point_goes_where_it_is_pulled(drive: &mut Drive) {
     assert_eq!(crate::splines::points(&app.world, spline).len(), 2);
     app.select_from_viewport(Some(path));
 }
+
+/// The walk on main (2026-12-30): from far off, two clicks along a road
+/// landed nearer each other than half a Street is wide, so the second
+/// was dropped without a word, and Enter on the one point made nothing
+/// and said nothing. Now each says why, and the point waits for the next.
+#[test]
+fn a_click_too_near_the_last_point_and_enter_on_one_point_say_why() {
+    let Some(mut drive) = Drive::open("road_short_leg") else {
+        eprintln!("skipped: no graphics adapter");
+        return;
+    };
+    let on = {
+        let mut app = drive.app.borrow_mut();
+        let terrain = ground(&mut app);
+        let y = ground_at(&app, terrain, 0.0, 0.0);
+        app.viewport
+            .look_at(Vec3::new(20.0, y + 50.0, 60.0), Vec3::new(15.0, y, 0.0));
+        app.toggle_road_tool(PathPreset::Street);
+        move |x: f32| Vec3::new(x, y, 0.0)
+    };
+    drive.idle(3);
+    let roads = |drive: &Drive| {
+        let app = drive.app.borrow();
+        app.world
+            .descendants(app.world.workspace())
+            .into_iter()
+            .filter(|&id| app.world.get(id).unwrap().class() == ClassName::TerrainPath)
+            .count()
+    };
+    let said = |drive: &Drive, words: &str| {
+        drive
+            .app
+            .borrow()
+            .toasts
+            .texts()
+            .iter()
+            .any(|text| text.contains(words))
+    };
+    let click = |drive: &mut Drive, x: f32| {
+        let at = drive.on_screen(on(x));
+        drive.frame(vec![egui::Event::PointerMoved(at)]);
+        drive.idle(2);
+        drive.click(at);
+    };
+    click(&mut drive, 0.0);
+    // 2 units on: a Street is far wider than twice that.
+    click(&mut drive, 2.0);
+    assert_eq!(drive.app.borrow().viewport.road_tool.points.len(), 1);
+    assert!(said(&drive, "It's too close to the last point"));
+    drive.key(egui::Key::Enter);
+    assert!(said(&drive, "A road needs at least two points"));
+    assert_eq!(
+        drive.app.borrow().viewport.road_tool.points.len(),
+        1,
+        "it waits"
+    );
+    assert_eq!(roads(&drive), 0);
+    // A leg long enough is laid as it's clicked.
+    click(&mut drive, 30.0);
+    assert_eq!(roads(&drive), 1);
+}
