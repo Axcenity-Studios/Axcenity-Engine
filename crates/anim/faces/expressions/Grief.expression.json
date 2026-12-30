@@ -16,12 +16,12 @@
     "Mouth_Frown_Left": 0.9,
     "Mouth_Frown_Right": 0.9,
     "Mouth_Press": 0.1,
-    "Mouth_Wide": 0.9,
+    "Mouth_Wide": 0.75,
     "Neck_Tense": 0.3,
     "Nose_Sneer_Left": 0.55,
     "Nose_Sneer_Right": 0.55,
     "Smile_Fold_Left": 0.3,
     "Smile_Fold_Right": 0.3,
-    "Upper_Lip_Raise": 0.25
+    "Upper_Lip_Raise": 0.15
   }
 }
