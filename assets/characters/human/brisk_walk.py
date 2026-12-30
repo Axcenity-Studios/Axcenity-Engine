@@ -17,14 +17,22 @@ cycle, `CYCLE` seconds long (the walk's is 1.33), and then:
 
 - Each ankle goes as far ahead and behind of the cycle's middle as the
   stride is longer (`STRIDE`: the speed over the walk's, for the cycle's
-  length), at the walk's height, the foot turned in the world as the
-  walk has it, the knee toward where the walk has it, folding on its
-  hinge (`vault.leg_reach`).
+  length), the foot turned in the world as the walk has it, the knee
+  toward where the walk has it, folding on its hinge
+  (`vault.leg_reach`). A foot in the air goes only `SWING` as high as
+  the walk lifts it: taken further back at the walk's height, the
+  trailing foot kicked up behind nearly to the knee, a runner's leg
+  (coordinator, 2026-12-30). Gait studies give about 60 degrees of knee
+  bend at most in the swing, the toes passing a few centimetres off the
+  ground (the stroll's knee bends 75 degrees, this take's 60).
 - The hips keep `BOB` of the walk's rise and fall, and go down only as
   far as the legs need to reach the ankles (`REACH`, of the leg's length,
   eased over the cycle), so the body rides over the stance leg.
-- The upper arms swing `ARMS` times as far about their middle, and the
-  chest leans `LEAN` degrees further forward.
+- The upper arms swing `ARMS` times as far about their middle, turned
+  `ARMS_BACK` degrees further back so the hands swing behind the hips as
+  well as in front (the stroll's barely went behind), and the spine and
+  chest stand `UPRIGHT` degrees straighter, the neck keeping the head's
+  turn: the stroll leans 10 degrees forward, a walker 2 to 5.
 
     python brisk_walk.py            (no Blender needed)
     python brisk_walk.py --check
@@ -63,16 +71,25 @@ SPEED = 1.75
 CYCLE = 1.0
 WALK_SPEED = 0.97
 #: How much of the walk's rise and fall the hips keep, and how far along
-#: the leg (a share of its length) an ankle may be from the hip.
+#: the leg (a share of its length) an ankle may be from the hip: nearly
+#: straight, as a heel comes down (0.985 bent the knee 20 degrees and
+#: kept the hips low, crouched).
 BOB = 0.5
-REACH = 0.985
+REACH = 0.998
 #: The most the hips rise and fall over a step, metres.
 BOB_MOST = 0.045
-#: How much further the upper arms swing, and the chest's lean, degrees.
+#: How much further the upper arms swing, and how much further back, degrees.
 ARMS = 1.35
-#: The most a foot behind rolls up onto its ball, degrees.
+ARMS_BACK = 12.0
+#: The most a foot behind rolls up onto its ball, degrees, done fully
+#: only while its lowest point is on the ground (to `ROLL_CLEAR` metres
+#: up, less and less), so a foot in the air isn't tipped up.
 HEEL_UP = 45.0
-LEAN = 3.0
+ROLL_CLEAR = 0.1
+#: How much higher a foot in the air is than the ground, of the walk's.
+SWING = 0.35
+#: How much straighter the spine and chest stand than the walk's, degrees.
+UPRIGHT = 9.0
 
 
 def stride(walk):
@@ -160,6 +177,16 @@ def build(model):
         targets[s] = at
     # The hips: a share of the walk's bob, then down only as far as the
     # legs need once a foot behind has rolled up onto its ball.
+    # A foot in the air lifted only `SWING` as high: by how far its lowest
+    # point (the ball, or the heel by the ankle) is off the ground.
+    balls = {s: np.array([place_of(p, model, s + "Toes") for p in placed]) for s in sides}
+    clear = {}
+    for s in sides:
+        clear[s] = np.minimum(balls[s][:, 1] - balls[s][:count, 1].min(),
+                              ankles[s][:, 1] - ankles[s][:count, 1].min())
+        lower = (1.0 - SWING) * clear[s]
+        targets[s][:, 1] -= lower
+        balls[s][:, 1] -= lower
     rest = placed[0]
     lengths = {}
     for s in sides:
@@ -168,7 +195,6 @@ def build(model):
     hips_y = np.array([place_of(p, model, "Hips")[1] for p in placed])
     middle_y = hips_y[:count].mean()
     rise = (hips_y - middle_y) * BOB - (hips_y - middle_y)
-    balls = {s: np.array([place_of(p, model, s + "Toes") for p in placed]) for s in sides}
     toes_world = {s: [p[model.names[s + "Toes"]][:3, :3].copy() for p in placed] for s in sides}
     axis = np.array([1.0, 0.0, 0.0])
     for k, p in enumerate(placed):
@@ -191,6 +217,7 @@ def build(model):
                     low = mid
                 else:
                     high = mid
+            high *= max(0.0, 1.0 - clear[s][k] / ROLL_CLEAR)
             turn = about(axis, way * high)
             targets[s][k] = lift(way * high)
             feet_world[s][k] = turn @ feet_world[s][k]
@@ -225,7 +252,8 @@ def build(model):
             above = placed[k][parent][:3, :3]
             by = np.linalg.solve(above, by)
         channels[(hips, "translation")][k] = channels[(hips, "translation")][k] + by
-    # The arms swing further about their middle; the chest leans on.
+    # The arms swing further about their middle, and further back; the
+    # body stands straighter.
     for s in sides:
         i = model.names[s + "UpperArm"]
         turns = channels[(i, "rotation")]
@@ -236,7 +264,14 @@ def build(model):
         p = pose_at(model, walk, channels, k)
         hips_turn = p[hips][:3, :3]
         across = hips_turn @ np.array([1.0, 0.0, 0.0])
-        turn_world(model, channels, walk, k, "Chest", about(across, np.radians(LEAN)))
+        for s in sides:
+            # An arm hangs down, so a turn that leans the body forward
+            # takes the hand back.
+            turn_world(model, channels, walk, k, s + "UpperArm", about(across, np.radians(ARMS_BACK)))
+        straighter = -np.radians(UPRIGHT)
+        turn_world(model, channels, walk, k, "Spine", about(across, straighter * 0.5))
+        turn_world(model, channels, walk, k, "Chest", about(across, straighter * 0.5))
+        turn_world(model, channels, walk, k, "Neck", about(across, -straighter))
     # The legs reach for the longer stride's ankles.
     for k in range(count + 1):
         for s in sides:
