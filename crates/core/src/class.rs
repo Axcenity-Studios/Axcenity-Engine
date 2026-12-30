@@ -5948,12 +5948,15 @@ impl ClassName {
                     // to 1.
                     ("IdleMotion", Value::Number(0.5)),
                     // How alive the face and body look by themselves (0:
-                    // none, the default; 1: fully): varied blinks, the
-                    // mouth and lids never quite still, and its three
+                    // none; 1: fully; 0.5 by default since 2026-12-30, a
+                    // face held still read as a mannequin): varied blinks,
+                    // the mouth and lids never quite still, and its three
                     // shares (0 to 1): glances away from what the eyes look
                     // at, the head following the eyes and drifting, and
-                    // breathing with the upper body's sway.
-                    ("Liveliness", Value::Number(0.0)),
+                    // breathing with the upper body's sway. Saved worlds
+                    // write every FaceControls' value, so one saved with
+                    // the old default keeps 0.
+                    ("Liveliness", Value::Number(0.5)),
                     ("GlanceAway", Value::Number(1.0)),
                     ("HeadMotion", Value::Number(1.0)),
                     ("Breathing", Value::Number(1.0)),

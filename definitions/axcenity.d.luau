@@ -7417,7 +7417,7 @@ declare extern type FaceControls extends Instance with
 	GazeWeight: number
 	--- Small movements a living face makes by itself (the eyes darting, the brows drifting), from 0 (none) to 1.
 	IdleMotion: number
-	--- How alive the character looks by itself, from 0 (only what's played on it, the default) to 1: blinks that vary in length and depth, the mouth's corners and the lids never quite still, now and then the lips pressing together, and its shares GlanceAway, HeadMotion and Breathing. Character Studio's Natural is 0.7. For posing and pictures, set it to 0.
+	--- How alive the character looks by itself, from 0 (only what's played on it) to 1 (0.5 by default): blinks that vary in length and depth, the mouth's corners and the lids never quite still, now and then the lips pressing together, and its shares GlanceAway, HeadMotion and Breathing. Character Studio's Natural is 0.7. For posing and pictures, set it to 0.
 	Liveliness: number
 	--- The share of Liveliness, 0 to 1, that goes to the eyes glancing away for a moment from what they look at (GazeMode Camera, Target or Position) and coming back, as people do in conversation. A big glance often comes with a blink.
 	GlanceAway: number
@@ -7595,6 +7595,8 @@ declare extern type FaceControls extends Instance with
 	Smile_Corner_Left: number
 	--- Brings the upper lip's edge down to meet the lower lip at the right corner of an open smile, 0 to 1, so the opening ends in a point; Laughing drives it fully.
 	Smile_Corner_Right: number
+	--- Raises both lips together over the teeth, 2.5 mm at 1, so a talking mouth shows its upper teeth and hides its lower ones; speech drives it fully while a line plays.
+	Lips_Up: number
 	[string]: any
 	--- Shows the expression `name` (a built-in one such as `"Happy"`, `"Sad"` or `"Sleepy"`, or a `*.expression.json` file's name or path) at `intensity` (0 to 1, 1 if left out), blending in over `duration` seconds (the expression's own time if left out). `options` may set `Weight` (0 to 1, how much it counts over the expressions under it), `Priority` (higher goes over lower; equal ones go in the order they were set) and `Asymmetry` (-1 shows only the left side, 1 only the right). Setting a shown expression again changes it.
 	function SetExpression(self, name: string, intensity: number?, duration: number?, options: { Weight: number?, Priority: number?, Asymmetry: number? }?): ()

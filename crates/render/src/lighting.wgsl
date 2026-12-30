@@ -5057,6 +5057,13 @@ fn sun_arrival(world_position: vec3<f32>, geometric: vec3<f32>, pixel: vec2<f32>
 // everything else.
 var<private> sun_through_cover: f32 = 1.0;
 
+// The share of the sunlight coming through a layer of leaves that goes on
+// through the next: a leaf passes about a fifth of what reaches it, and the
+// cards have holes. Leaves deeper in a crown than its sunward layer, which
+// the shadow maps see as in shade, glow by it seen against the sun
+// (`crown_sun_through`), and grass will share it (2026-12-29).
+const LEAF_PASS_ON: f32 = 0.15;
+
 // `sun_arrival`, with its visibility in parts.
 fn sun_arrival_parts(world_position: vec3<f32>, geometric: vec3<f32>, pixel: vec2<f32>,
     solid: bool) -> ArrivalParts {

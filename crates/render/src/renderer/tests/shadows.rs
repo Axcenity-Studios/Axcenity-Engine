@@ -441,6 +441,7 @@ fn the_farthest_cascade_draws_casters_at_the_level_their_size_in_its_map_calls_f
         let lods = lighting::FarCascadeLods {
             view: 1,
             extent,
+            cascades: &[extent, extent],
             uploaded,
         };
         let views = lighting::casters_in_views(&casters, &[sun, sun], 0, false, (Some(lods), None));
@@ -467,6 +468,106 @@ fn the_farthest_cascade_draws_casters_at_the_level_their_size_in_its_map_calls_f
     assert_eq!(lighting::shadow_level(0.5), 0);
     assert_eq!(lighting::shadow_level(0.2), 1);
     assert_eq!(lighting::shadow_level(0.05), 2);
+}
+
+/// The detailed square (keys 900 to 902) as a plant's: it sways by its
+/// corners (`MeshSource::foliage`).
+struct Plant(super::level_of_detail::Detailed);
+
+impl MeshSource for Plant {
+    fn key(&self) -> u64 {
+        self.0.key()
+    }
+    fn positions(&self) -> &[[f32; 3]] {
+        self.0.positions()
+    }
+    fn normals(&self) -> &[[f32; 3]] {
+        self.0.normals()
+    }
+    fn uvs(&self) -> &[[f32; 2]] {
+        self.0.uvs()
+    }
+    fn indices(&self) -> &[u32] {
+        self.0.indices()
+    }
+    fn lod_count(&self) -> usize {
+        self.0.lod_count()
+    }
+    fn lod(&self, level: usize) -> Option<&Arc<dyn MeshSource>> {
+        self.0.lod(level)
+    }
+    fn foliage(&self) -> &[[f32; 4]] {
+        &[[1.0, 0.5, 0.5, 0.0]; 4]
+    }
+}
+
+#[test]
+fn a_plant_casts_its_first_copy_near_and_its_second_farther() {
+    use super::level_of_detail::Detailed;
+    // A plant and a block-like mesh, side by side near the camera, both
+    // drawn at full detail, big in every cascade's map.
+    let near = |x: f32, plant: bool| DrawItem {
+        shape: if plant {
+            Shape::Mesh(Arc::new(Plant(Detailed { level: 0 })))
+        } else {
+            Shape::Mesh(Arc::new(Detailed { level: 0 }))
+        },
+        ..item(Shape::Block, Vec3::new(x, 0.0, -3.0), 1.0)
+    };
+    let list = list_of(vec![near(-1.0, true)]);
+    let DrawPlan { casters, .. } = plan(&list);
+    let full = MeshKey::Custom(900);
+    assert!(
+        casters
+            .iter()
+            .flatten()
+            .all(|caster| caster.mesh == full && caster.plant)
+    );
+    let radius = casters[0][0].sphere.1;
+    let sun = ShadowView::Sun(Frustum::of(Mat4::ZERO));
+    let everything: &(dyn Fn(MeshKey) -> bool + Sync) = &|_| true;
+    // Each view's meshes, and whether each instance casts its leaves fuller.
+    let meshes_in = |casters: &[Vec<lighting::Caster>]| -> Vec<(Vec<MeshKey>, Vec<bool>)> {
+        let extent = 2.0 * radius;
+        let lods = lighting::FarCascadeLods {
+            view: 2,
+            extent,
+            cascades: &[extent; 3],
+            uploaded: everything,
+        };
+        let views =
+            lighting::casters_in_views(casters, &[sun, sun, sun], 3, false, (Some(lods), None));
+        views
+            .iter()
+            .map(|view| {
+                let meshes = view.groups.iter().map(|((mesh, _), _)| *mesh).collect();
+                let fuller = view
+                    .instances
+                    .iter()
+                    .flatten()
+                    .map(|raw| raw.emissive_fade[0] == 1.0)
+                    .collect();
+                (meshes, fuller)
+            })
+            .collect()
+    };
+    // Its first copy in the nearest cascade and its second past it, though
+    // it fills each map, its leaves cast fuller.
+    let (first, second) = (MeshKey::Custom(901), MeshKey::Custom(902));
+    assert_eq!(
+        meshes_in(&casters),
+        vec![
+            (vec![first], vec![true]),
+            (vec![second], vec![true]),
+            (vec![second], vec![true]),
+        ]
+    );
+    // Something else is cast as the camera draws it, but in the farthest,
+    // and as it is.
+    let list = list_of(vec![near(1.0, false)]);
+    let DrawPlan { casters, .. } = plan(&list);
+    assert!(casters.iter().flatten().all(|caster| !caster.plant));
+    assert_eq!(meshes_in(&casters), vec![(vec![full], vec![false]); 3]);
 }
 
 /// A tree's piece with two simpler copies (the detailed square's, keys 901
@@ -555,6 +656,7 @@ fn the_farthest_cascade_casts_a_far_items_stand_in_and_leaves_out_what_it_covers
         let lods = lighting::FarCascadeLods {
             view: 1,
             extent,
+            cascades: &[extent, extent],
             uploaded,
         };
         let views = lighting::casters_in_views(&casters, &[sun, sun], 1, false, (Some(lods), None));
