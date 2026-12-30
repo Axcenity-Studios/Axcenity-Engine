@@ -126,6 +126,7 @@ impl EditorApp {
         // groups (`app/transit_train_card.rs`, `transit_station_card.rs`).
         if editing {
             self.train_card(ui);
+            self.loose_train_card(ui);
             self.station_card(ui);
         }
         // A junction clicked in the Scene view: its intersection card

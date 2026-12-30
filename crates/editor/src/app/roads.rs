@@ -1173,12 +1173,12 @@ impl EditorApp {
     /// World ▸ Terrain ▸ Road: turns the Draw Road tool on for `preset`, or
     /// off when it's on for it already.
     pub(super) fn toggle_road_tool(&mut self, preset: PathPreset) {
-        self.viewport.road_tool.stop();
-        self.stop_laying();
         if self.road_tool == Some(preset) {
-            self.road_tool = None;
+            self.put_road_tool_down(preset);
             return;
         }
+        self.viewport.road_tool.stop();
+        self.stop_laying();
         self.put_left_button_tools_away();
         self.road_tool = Some(preset);
         self.last_path_kinds[usize::from(preset.rail())] = preset;
@@ -1216,6 +1216,36 @@ impl EditorApp {
         self.output.info(how);
     }
 
+    /// The Draw Road tool's button pressed again while it's on: what's
+    /// drawn is laid, as Enter does, rather than lost, and the status bar
+    /// says what became of the clicks.
+    pub(super) fn put_road_tool_down(&mut self, preset: PathPreset) {
+        let input = &mut self.viewport.road_tool;
+        // Drawing on from a track's end with no click yet holds only that
+        // end: nothing of the user's.
+        let clicked = input.carry_on.is_none() && !input.points.is_empty();
+        let points = std::mem::take(&mut input.points);
+        let laid = points.len() >= 2;
+        if laid {
+            self.lay_more(preset, &points, true);
+        }
+        self.road_tool = None;
+        self.viewport.road_tool.stop();
+        self.stop_laying();
+        let words = match (laid, preset.rail()) {
+            (true, true) => tr("Drawing stopped: the track drawn so far is laid."),
+            (true, false) => tr("Drawing stopped: the road drawn so far is laid."),
+            (false, true) if clicked => {
+                tr("Drawing stopped: a track needs a second click, so nothing was laid.")
+            }
+            (false, false) if clicked => {
+                tr("Drawing stopped: a road needs a second click, so nothing was laid.")
+            }
+            _ => return,
+        };
+        self.output.info(words);
+    }
+
     /// What the Draw Road tool did in the viewport.
     pub(super) fn road_action(&mut self, action: RoadAction) {
         match action {
@@ -1227,10 +1257,16 @@ impl EditorApp {
                 self.viewport.road_tool.stop();
             }
             RoadAction::Pick(at) => self.pick_road_kind(at),
-            RoadAction::Refused(why) => self.toasts.refused(axcenity_locale::tr_args(
-                "The next point can't go there. {why}",
-                &[("why", &why.text())],
-            )),
+            RoadAction::Refused(why) => {
+                // In the status bar too, so a click that did nothing
+                // always says why.
+                let words = axcenity_locale::tr_args(
+                    "The next point can't go there. {why}",
+                    &[("why", &why.text())],
+                );
+                self.output.info(words.clone());
+                self.toasts.refused(words);
+            }
             RoadAction::OnePoint => self.toasts.warning(tr(
                 "A road needs at least two points. Click where it goes next, then press Enter.",
             )),

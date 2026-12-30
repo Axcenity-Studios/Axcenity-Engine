@@ -215,13 +215,13 @@ impl EditorApp {
         }
     }
 
-    /// Ends drawing track or adding stations, as Esc does: what's laid
-    /// and clicked stays.
+    /// Ends drawing track or adding stations: what's laid and clicked
+    /// stays, and track drawn but not laid yet is laid.
     pub(in crate::app) fn end_transit_step(&mut self) {
-        if self.transit.drawing_track && self.road_tool.is_some() {
-            self.road_tool = None;
-            self.stop_laying();
-            self.viewport.road_tool.stop();
+        if self.transit.drawing_track
+            && let Some(preset) = self.road_tool
+        {
+            self.put_road_tool_down(preset);
         }
         self.transit.adding = false;
     }
