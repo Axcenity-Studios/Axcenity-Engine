@@ -214,6 +214,7 @@ mod place_parts;
 mod place_plants;
 mod place_browser;
 mod place_furniture;
+mod place_houses;
 mod plan_gutters;
 mod plan_gutter_pieces;
 mod plan_materials;
@@ -3258,6 +3259,18 @@ impl EditorApp {
                 || ctx.input(|input| shortcuts::pressed(input, shortcuts::Action::PutToolDown)))
         {
             self.put_piece_down();
+        }
+        // A house goes where its ghost is on Enter (it waits on open
+        // ground when it's picked from a menu).
+        if !ctx.egui_wants_keyboard_input()
+            && self
+                .placing
+                .as_ref()
+                .is_some_and(|p| place_houses::house_of(p.piece).is_some())
+            && ctx.input_mut(|input| input.consume_key(egui::Modifiers::NONE, egui::Key::Enter))
+        {
+            self.place_armed_piece(ctx);
+            ctx.request_repaint();
         }
         if self.constraint_tool.is_some()
             && (self.playing()

@@ -260,6 +260,70 @@ pub fn open_ground_for(world: &World, at: Vec3, size: Vec2, reach: f32) -> Optio
 /// units: narrower than a footpath.
 const PROBE: f32 = 4.0;
 
+/// What stands in the way of a footprint, for a ghost's reason.
+#[derive(Clone, Debug, PartialEq)]
+pub enum InTheWay {
+    /// Something on the ground under it: the name of the thing in the
+    /// Workspace it belongs to ("Road", "AutoCar").
+    Thing(String),
+    /// Part of it has no ground under it (past the Terrain's edge).
+    NoGround,
+}
+
+/// What's in the way of a footprint `size.x` by `size.y` units, its middle
+/// on the ground at `middle` and turned `degrees` round Y (a plan's
+/// `Orientation`), tried every [`PROBE`] units as [`open_ground_for`]
+/// tries it: `None` when it's open. A slope isn't in the way: a house's
+/// foundation reaches down to the ground.
+pub fn in_the_way(world: &World, middle: Vec3, size: Vec2, degrees: f32) -> Option<InTheWay> {
+    let turn = axcenity_render::glam::Quat::from_rotation_y(degrees.to_radians());
+    let across = |length: f32| -> Vec<f32> {
+        let steps = (length / PROBE).ceil().max(1.0) as usize;
+        (0..=steps)
+            .map(|k| length * (k as f32 / steps as f32 - 0.5))
+            .collect()
+    };
+    let workspace = world.workspace();
+    // The thing in the Workspace `id` is part of (a road's generated
+    // piece names its road).
+    let owner = |mut id: InstanceId| -> String {
+        while let Some(parent) = world.get(id).and_then(|i| i.parent()) {
+            if parent == workspace {
+                break;
+            }
+            id = parent;
+        }
+        world
+            .get(id)
+            .map(|i| i.name().to_owned())
+            .unwrap_or_default()
+    };
+    for dx in across(size.x) {
+        for dz in across(size.y) {
+            let at = middle + turn * Vec3::new(dx, 0.0, dz);
+            let ray = Ray {
+                origin: Vec3::new(at.x, middle.y + 200.0, at.z),
+                direction: Vec3::NEG_Y,
+            };
+            let Some(hit) = axcenity_scene::pick_hit(world, ray, None) else {
+                return Some(InTheWay::NoGround);
+            };
+            let Some(instance) = world.get(hit.part) else {
+                return Some(InTheWay::NoGround);
+            };
+            let ground = instance.class() == axcenity_core::ClassName::Terrain
+                || instance
+                    .property("Size")
+                    .and_then(Value::as_vector3)
+                    .is_some_and(|size| size.x >= GROUND_PLATE && size.z >= GROUND_PLATE);
+            if !ground || hit.normal.y < GROUND {
+                return Some(InTheWay::Thing(owner(hit.part)));
+            }
+        }
+    }
+    None
+}
+
 /// Whether a part sized `size` with its middle at `center` (not turned)
 /// stands on a SpawnPoint, or is in one: over the pad's footprint, with
 /// its bottom no higher than a unit above the pad's top. A new piece
@@ -331,6 +395,40 @@ mod tests {
 
     fn whole(value: f32) -> f32 {
         value.round()
+    }
+
+    #[test]
+    fn a_footprint_over_a_block_names_it_and_one_beside_it_is_open() {
+        let mut world = baseplate();
+        let block = part(
+            &mut world,
+            Vec3::new(0.0, 1.0, 0.0),
+            Vec3::new(12.0, 2.0, 8.0),
+        );
+        world.set_name(block, "Shed").unwrap();
+        let size = Vec2::new(30.0, 20.0);
+        assert_eq!(
+            in_the_way(&world, Vec3::new(10.0, 0.0, 0.0), size, 0.0),
+            Some(InTheWay::Thing("Shed".into()))
+        );
+        assert_eq!(
+            in_the_way(&world, Vec3::new(40.0, 0.0, 0.0), size, 0.0),
+            None
+        );
+        // Turned a quarter, the same footprint 20 across X misses it.
+        assert_eq!(
+            in_the_way(&world, Vec3::new(18.0, 0.0, 0.0), size, 0.0),
+            Some(InTheWay::Thing("Shed".into()))
+        );
+        assert_eq!(
+            in_the_way(&world, Vec3::new(18.0, 0.0, 0.0), size, 90.0),
+            None
+        );
+        // Past the plate's edge (it ends at 256).
+        assert_eq!(
+            in_the_way(&world, Vec3::new(250.0, 0.0, 0.0), size, 0.0),
+            Some(InTheWay::NoGround)
+        );
     }
 
     #[test]

@@ -424,6 +424,14 @@ impl<'a> Walk<'a> {
     }
 }
 
+/// Where a picked house's ghost stands now, if one is armed.
+fn house_ghost(app: &EditorApp) -> Option<axcenity_render::glam::Vec3> {
+    app.placing
+        .as_ref()
+        .and_then(|p| p.at.as_ref())
+        .map(|pose| pose.foot.as_vec3())
+}
+
 fn top() -> Option<egui::Rect> {
     Some(egui::Rect::from_min_max(
         egui::pos2(0.0, 0.0),
@@ -478,12 +486,23 @@ fn first_jobs_walk() {
         let mut walk = Walk::new(&mut app, &dir, "1-house");
         let before = count(walk.app, ClassName::FloorPlan);
         walk.click_text(tr("Quick Building"), top());
-        // Since 2026-12-29 Quick Building opens a menu of houses.
+        // Since 2026-12-29 Quick Building opens a menu of houses; since
+        // 2026-12-30 the house picked is a ghost, waiting on open ground
+        // in view, put down where it's clicked.
         walk.click_text(tr("Brick Cottage"), None);
+        walk.idle(6);
+        walk.shoot("its ghost");
+        let ghost = house_ghost(walk.app);
+        if let Some(at) = ghost {
+            let on_it = walk.screen_of(at);
+            walk.click(on_it, "on its ghost");
+        }
         walk.idle(10);
         walk.shoot("built");
         let made = count(walk.app, ClassName::FloorPlan) - before;
-        walk.finish(serde_json::json!({"floor plans added": made}));
+        walk.finish(
+            serde_json::json!({"floor plans added": made, "ghost at": ghost.map(|v| v.to_array())}),
+        );
     }
     if wanted("2-street") {
         // As a person would (coordinator 2026-12-29): open ground in a new
@@ -1044,12 +1063,57 @@ fn awkward_and_new_jobs() {
         let mut walk = Walk::new(&mut app, &dir, "1b-house-among-trees");
         let before = count(walk.app, ClassName::FloorPlan);
         walk.click_text(tr("Quick Building"), top());
-        // Since 2026-12-29 Quick Building opens a menu of houses.
         walk.click_text(tr("Brick Cottage"), None);
+        walk.idle(6);
+        walk.shoot("its ghost");
+        let ghost = house_ghost(walk.app);
+        // Tried on the road first: refused, saying why.
+        let road = walk
+            .app
+            .world
+            .get(walk.app.world.workspace())
+            .and_then(|w| {
+                w.children()
+                    .iter()
+                    .copied()
+                    .find(|&c| walk.app.world.get(c).is_some_and(|i| i.name() == "Road"))
+            })
+            .and_then(|road| {
+                // The road's point nearest the ghost: in view, as the
+                // camera stepped back to show the ghost.
+                let near = ghost.unwrap_or(Vec3::ZERO);
+                crate::splines::points(&walk.app.world, road)
+                    .into_iter()
+                    .filter_map(|point| position_of(walk.app, point))
+                    .min_by(|a, b| a.distance(near).total_cmp(&b.distance(near)))
+            });
+        let mut on_the_road = None;
+        if let Some(at) = road {
+            let over = walk.screen_of(at);
+            walk.hover(over);
+            walk.shoot("over the road");
+            on_the_road = walk
+                .app
+                .placing
+                .as_ref()
+                .and_then(|p| p.at.as_ref())
+                .and_then(|pose| pose.verdict.reason().map(str::to_owned));
+            walk.click(over, "on the road");
+        }
+        let after_road = count(walk.app, ClassName::FloorPlan) - before;
+        if let Some(at) = ghost {
+            let on_it = walk.screen_of(at);
+            walk.click(on_it, "where its ghost waited");
+        }
         walk.idle(10);
         walk.shoot("built");
         let made = count(walk.app, ClassName::FloorPlan) - before;
-        walk.finish(serde_json::json!({"floor plans added": made}));
+        walk.finish(serde_json::json!({
+            "floor plans added": made,
+            "added on the road": after_road,
+            "over the road": on_the_road,
+            "ghost at": ghost.map(|v| v.to_array()),
+        }));
     }
     if wanted("2b-street-off-the-edge") {
         // The part sample's Terrain ends at x = 256: a street drawn out

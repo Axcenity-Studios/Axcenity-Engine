@@ -1,0 +1,68 @@
+{
+  "de": {
+    "Pick a house, then click in the Scene view where it goes. Then edit it with the Floor Plan tools, or change its look with Style.": "Wähle ein Haus und klicke dann in der Szenenansicht, wohin es soll. Bearbeite es danach mit den Grundriss-Werkzeugen oder ändere sein Aussehen mit Stil.",
+    "Place {name}: click in the Scene view to put it there, or press Enter to put it where its ghost is. , and . turn it. Esc stops.": "{name} platzieren: Klicke in die Szenenansicht, um es dorthin zu stellen, oder drücke Enter, um es dort hinzustellen, wo sein Geist ist. , und . drehen es. Esc beendet.",
+    "Put down a whole house, made for you in one of five styles: its rooms, doors, windows, porch, stairs and roof. Pick one, then click where it goes. It's a floor plan like one you draw, so the Floor Plan tools edit it.": "Stellt ein ganzes Haus hin, fertig für dich in einem von fünf Stilen: mit Räumen, Türen, Fenstern, Veranda, Treppe und Dach. Wähle eins und klicke dann, wohin es soll. Es ist ein Grundriss wie einer, den du zeichnest, also bearbeiten ihn die Grundriss-Werkzeuge.",
+    "There's no ground under all of it": "Nicht überall ist Boden darunter"
+  },
+  "es": {
+    "Pick a house, then click in the Scene view where it goes. Then edit it with the Floor Plan tools, or change its look with Style.": "Elige una casa y haz clic en la vista de escena donde va. Luego edítala con las herramientas de Plano de planta o cambia su aspecto con Estilo.",
+    "Place {name}: click in the Scene view to put it there, or press Enter to put it where its ghost is. , and . turn it. Esc stops.": "Colocar {name}: haz clic en la vista de escena para ponerla ahí, o pulsa Intro para ponerla donde está su fantasma. , y . la giran. Esc termina.",
+    "Put down a whole house, made for you in one of five styles: its rooms, doors, windows, porch, stairs and roof. Pick one, then click where it goes. It's a floor plan like one you draw, so the Floor Plan tools edit it.": "Pon una casa entera, hecha para ti en uno de cinco estilos: con habitaciones, puertas, ventanas, porche, escalera y tejado. Elige una y haz clic donde va. Es un plano de planta como uno que dibujas, así que las herramientas de Plano de planta lo editan.",
+    "There's no ground under all of it": "No hay suelo debajo de todo"
+  },
+  "fr": {
+    "Pick a house, then click in the Scene view where it goes. Then edit it with the Floor Plan tools, or change its look with Style.": "Choisissez une maison, puis cliquez dans la vue de la scène là où elle va. Modifiez-la ensuite avec les outils Plan d'étage, ou changez son aspect avec Style.",
+    "Place {name}: click in the Scene view to put it there, or press Enter to put it where its ghost is. , and . turn it. Esc stops.": "Placer {name} : cliquez dans la vue de la scène pour la poser là, ou appuyez sur Entrée pour la poser où est son fantôme. , et . la tournent. Échap arrête.",
+    "Put down a whole house, made for you in one of five styles: its rooms, doors, windows, porch, stairs and roof. Pick one, then click where it goes. It's a floor plan like one you draw, so the Floor Plan tools edit it.": "Pose une maison entière, faite pour vous dans l'un de cinq styles : pièces, portes, fenêtres, porche, escalier et toit. Choisissez-en une, puis cliquez là où elle va. C'est un plan d'étage comme celui que vous dessinez, donc les outils Plan d'étage le modifient.",
+    "There's no ground under all of it": "Il n'y a pas de sol sous toute la surface"
+  },
+  "it": {
+    "Pick a house, then click in the Scene view where it goes. Then edit it with the Floor Plan tools, or change its look with Style.": "Scegli una casa, poi fai clic nella vista scena dove va. Poi modificala con gli strumenti Pianta o cambiane l'aspetto con Stile.",
+    "Place {name}: click in the Scene view to put it there, or press Enter to put it where its ghost is. , and . turn it. Esc stops.": "Posiziona {name}: fai clic nella vista scena per metterla lì, oppure premi Invio per metterla dove si trova il suo fantasma. , e . la ruotano. Esc termina.",
+    "Put down a whole house, made for you in one of five styles: its rooms, doors, windows, porch, stairs and roof. Pick one, then click where it goes. It's a floor plan like one you draw, so the Floor Plan tools edit it.": "Mette un'intera casa, fatta per te in uno di cinque stili: stanze, porte, finestre, portico, scala e tetto. Scegline una, poi fai clic dove va. È una pianta come quelle che disegni, quindi la modificano gli strumenti Pianta.",
+    "There's no ground under all of it": "Non c'è terreno sotto tutta la casa"
+  },
+  "ja": {
+    "Pick a house, then click in the Scene view where it goes. Then edit it with the Floor Plan tools, or change its look with Style.": "家を選んで、シーンビューで置く場所をクリックしてください。その後は間取り図ツールで編集するか、スタイルで見た目を変えられます。",
+    "Place {name}: click in the Scene view to put it there, or press Enter to put it where its ghost is. , and . turn it. Esc stops.": "{name} を配置: シーンビューをクリックするとそこに置きます。Enter でゴーストの位置に置きます。, と . で回転、Esc で終了します。",
+    "Put down a whole house, made for you in one of five styles: its rooms, doors, windows, porch, stairs and roof. Pick one, then click where it goes. It's a floor plan like one you draw, so the Floor Plan tools edit it.": "5 つのスタイルのいずれかで作られた家を丸ごと置きます。部屋、ドア、窓、ポーチ、階段、屋根まで揃っています。1 つ選んで、置く場所をクリックしてください。自分で描く間取り図と同じなので、間取り図ツールで編集できます。",
+    "There's no ground under all of it": "全体の下に地面がありません"
+  },
+  "ko": {
+    "Pick a house, then click in the Scene view where it goes. Then edit it with the Floor Plan tools, or change its look with Style.": "집을 고른 다음 씬 뷰에서 놓을 곳을 클릭하세요. 그런 다음 평면도 도구로 편집하거나 스타일로 모양을 바꾸세요.",
+    "Place {name}: click in the Scene view to put it there, or press Enter to put it where its ghost is. , and . turn it. Esc stops.": "{name} 배치: 씬 뷰를 클릭하면 그곳에 놓고, Enter를 누르면 고스트가 있는 곳에 놓습니다. , 와 . 로 돌리고 Esc로 멈춥니다.",
+    "Put down a whole house, made for you in one of five styles: its rooms, doors, windows, porch, stairs and roof. Pick one, then click where it goes. It's a floor plan like one you draw, so the Floor Plan tools edit it.": "다섯 가지 스타일 중 하나로 만들어진 집 한 채를 놓습니다. 방, 문, 창문, 현관, 계단, 지붕까지 갖추고 있습니다. 하나를 고른 다음 놓을 곳을 클릭하세요. 직접 그리는 평면도와 같으므로 평면도 도구로 편집할 수 있습니다.",
+    "There's no ground under all of it": "전체 아래에 땅이 없습니다"
+  },
+  "pl": {
+    "Pick a house, then click in the Scene view where it goes. Then edit it with the Floor Plan tools, or change its look with Style.": "Wybierz dom, a potem kliknij w widoku sceny, gdzie ma stanąć. Potem edytuj go narzędziami rzutu piętra albo zmień jego wygląd przez Styl.",
+    "Place {name}: click in the Scene view to put it there, or press Enter to put it where its ghost is. , and . turn it. Esc stops.": "Umieść {name}: kliknij w widoku sceny, aby go tam postawić, albo naciśnij Enter, aby postawić go tam, gdzie jest jego duch. , i . go obracają. Esc kończy.",
+    "Put down a whole house, made for you in one of five styles: its rooms, doors, windows, porch, stairs and roof. Pick one, then click where it goes. It's a floor plan like one you draw, so the Floor Plan tools edit it.": "Stawia cały dom, zrobiony dla ciebie w jednym z pięciu stylów: z pokojami, drzwiami, oknami, gankiem, schodami i dachem. Wybierz jeden, a potem kliknij, gdzie ma stanąć. To rzut piętra taki jak ten, który rysujesz, więc edytują go narzędzia rzutu piętra.",
+    "There's no ground under all of it": "Nie pod całym jest grunt"
+  },
+  "pt-BR": {
+    "Pick a house, then click in the Scene view where it goes. Then edit it with the Floor Plan tools, or change its look with Style.": "Escolha uma casa e clique na visualização da cena onde ela vai. Depois edite-a com as ferramentas de Planta baixa ou mude a aparência com Estilo.",
+    "Place {name}: click in the Scene view to put it there, or press Enter to put it where its ghost is. , and . turn it. Esc stops.": "Colocar {name}: clique na visualização da cena para pô-la ali, ou pressione Enter para pô-la onde está o fantasma. , e . a giram. Esc encerra.",
+    "Put down a whole house, made for you in one of five styles: its rooms, doors, windows, porch, stairs and roof. Pick one, then click where it goes. It's a floor plan like one you draw, so the Floor Plan tools edit it.": "Coloca uma casa inteira, feita para você em um de cinco estilos: cômodos, portas, janelas, varanda, escada e telhado. Escolha uma e clique onde ela vai. É uma planta baixa como uma que você desenha, então as ferramentas de Planta baixa a editam.",
+    "There's no ground under all of it": "Não há chão embaixo de tudo"
+  },
+  "ru": {
+    "Pick a house, then click in the Scene view where it goes. Then edit it with the Floor Plan tools, or change its look with Style.": "Выберите дом и щёлкните в окне сцены, где он будет стоять. Затем редактируйте его инструментами плана этажа или измените его вид через Стиль.",
+    "Place {name}: click in the Scene view to put it there, or press Enter to put it where its ghost is. , and . turn it. Esc stops.": "Поставить {name}: щёлкните в окне сцены, чтобы поставить его туда, или нажмите Enter, чтобы поставить его там, где его призрак. , и . поворачивают его. Esc — закончить.",
+    "Put down a whole house, made for you in one of five styles: its rooms, doors, windows, porch, stairs and roof. Pick one, then click where it goes. It's a floor plan like one you draw, so the Floor Plan tools edit it.": "Ставит целый дом, готовый, в одном из пяти стилей: с комнатами, дверями, окнами, крыльцом, лестницей и крышей. Выберите дом и щёлкните, где он будет стоять. Это такой же план этажа, как нарисованный вами, поэтому его редактируют инструменты плана этажа.",
+    "There's no ground under all of it": "Не везде под ним есть земля"
+  },
+  "tr": {
+    "Pick a house, then click in the Scene view where it goes. Then edit it with the Floor Plan tools, or change its look with Style.": "Bir ev seç, sonra sahne görünümünde nereye gideceğine tıkla. Sonra onu kat planı araçlarıyla düzenle ya da görünüşünü Stil ile değiştir.",
+    "Place {name}: click in the Scene view to put it there, or press Enter to put it where its ghost is. , and . turn it. Esc stops.": "{name} yerleştir: oraya koymak için sahne görünümüne tıkla ya da hayaletinin olduğu yere koymak için Enter'a bas. , ve . onu döndürür. Esc bitirir.",
+    "Put down a whole house, made for you in one of five styles: its rooms, doors, windows, porch, stairs and roof. Pick one, then click where it goes. It's a floor plan like one you draw, so the Floor Plan tools edit it.": "Beş stilden birinde senin için hazırlanmış bütün bir evi koyar: odaları, kapıları, pencereleri, verandası, merdiveni ve çatısıyla. Birini seç, sonra nereye gideceğine tıkla. Senin çizdiğin gibi bir kat planıdır, bu yüzden kat planı araçları onu düzenler.",
+    "There's no ground under all of it": "Her yerinin altında zemin yok"
+  },
+  "zh-Hans": {
+    "Pick a house, then click in the Scene view where it goes. Then edit it with the Floor Plan tools, or change its look with Style.": "选择一栋房子，然后在场景视图中点击要放的位置。之后可用平面图工具编辑它，或用样式改变它的外观。",
+    "Place {name}: click in the Scene view to put it there, or press Enter to put it where its ghost is. , and . turn it. Esc stops.": "放置 {name}：在场景视图中点击即可放在那里，或按 Enter 放在虚影所在处。, 和 . 旋转它，Esc 结束。",
+    "Put down a whole house, made for you in one of five styles: its rooms, doors, windows, porch, stairs and roof. Pick one, then click where it goes. It's a floor plan like one you draw, so the Floor Plan tools edit it.": "放下一整栋房子，以五种样式之一为你建好：房间、门、窗、门廊、楼梯和屋顶一应俱全。选一栋，然后点击要放的位置。它和你自己画的平面图一样，所以可以用平面图工具编辑。",
+    "There's no ground under all of it": "它下面并非处处都有地面"
+  }
+}
