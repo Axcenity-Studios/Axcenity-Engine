@@ -1952,6 +1952,21 @@ impl EditorApp {
                 {
                     clicks.insert = Some(Insertable::TitleScreen);
                 }
+                let button = RibbonButton::new(icons::TROPHY, tr("Win or Lose"))
+                    .picture(ribbon_pictures::draw_win_or_lose);
+                if ui
+                    .add_enabled(!playing && can_play, button)
+                    .tip(tr(
+                        "Insert Win or Lose: \"You win\" or \"You lose\" with a Play again \
+                         button that starts the game over. A player wins by knocking out the \
+                         enemies, reaching the Counter's goal or touching a part, and loses \
+                         when their health runs out.",
+                    ))
+                    .on_disabled_hover_text(tr("Open a project, and press Stop to edit."))
+                    .clicked()
+                {
+                    clicks.insert = Some(Insertable::GameResult);
+                }
                 let designer = RibbonButton::new(Pane::UiDesigner.icon(), Pane::UiDesigner.label())
                     .picture(ribbon_pictures::draw_ui_designer)
                     .switch()

@@ -458,6 +458,10 @@ impl EditorApp {
             self.insert_title_screen();
             return;
         }
+        if what == Insertable::GameResult {
+            self.insert_game_result();
+            return;
+        }
         // The whole car is one undo step.
         if what == Insertable::Vehicle {
             let parent = tree::insert_parent(&self.world, near, what);

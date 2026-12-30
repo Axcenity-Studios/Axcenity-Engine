@@ -1127,6 +1127,23 @@ pub(super) const GROUPS: &[(&str, &[&str])] = &[
         tr_key("Title Screen"),
         &["Title", "Subtitle", "ButtonText", "HoldPlayer", "IsShowing"],
     ),
+    // Win or Lose: how a player wins and loses, and what they see.
+    (
+        tr_key("Win or Lose"),
+        &[
+            "WinWhen",
+            "KnockOuts",
+            "WinPart",
+            "LoseWhen",
+            "WinText",
+            "LoseText",
+            "PlayAgain",
+            "ButtonText",
+            "Winner",
+            "Round",
+            "IsShowing",
+        ],
+    ),
     // A Counter: what it counts and its goal.
     (
         tr_key("Counting"),
@@ -1260,6 +1277,7 @@ pub fn sections(instance: &Instance) -> Vec<Section> {
             "Collect" => instance.class() == ClassName::Pickup,
             "Counting" => instance.class() == ClassName::Counter,
             "Title Screen" => instance.class() == ClassName::TitleScreen,
+            "Win or Lose" => instance.class() == ClassName::GameResult,
             // A lens effect's, an Atmosphere's, a light's and a joint's
             // Color are in their own sections, and a Terrain's two
             // switches are in its Terrain section.
@@ -2085,6 +2103,12 @@ pub fn plain_label(class: ClassName, name: &str) -> Option<&'static str> {
         (ClassName::Counter, "ReachedBy") => tr_key("Reached By"),
         (ClassName::TitleScreen, "HoldPlayer") => tr_key("Hold the Player Until Start"),
         (ClassName::TitleScreen, "IsShowing") => tr_key("Showing"),
+        (ClassName::GameResult, "WinWhen") => tr_key("You Win When"),
+        (ClassName::GameResult, "KnockOuts") => tr_key("How Many"),
+        (ClassName::GameResult, "WinPart") => tr_key("Part to Touch"),
+        (ClassName::GameResult, "LoseWhen") => tr_key("You Lose When"),
+        (ClassName::GameResult, "PlayAgain") => tr_key("Play Again Button"),
+        (ClassName::GameResult, "IsShowing") => tr_key("Showing"),
         // A UI element's colors and transparencies in Look and Text.
         (class, name) if crate::style_panel::is_styled(class) && ui_label(name).is_some() => {
             ui_label(name)?

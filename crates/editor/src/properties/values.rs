@@ -1551,6 +1551,10 @@ fn item_words(item: &'static str) -> &'static str {
         "AllOfThem" => tr(tr_key("All of them")),
         "Number" => tr(tr_key("A number")),
         "ShowMessage" => tr(tr_key("Show a message")),
+        "KnockOutEnemies" => tr(tr_key("You knock out the enemies")),
+        "CounterGoal" => tr(tr_key("The Counter reaches its goal")),
+        "TouchPart" => tr(tr_key("You touch a part")),
+        "HealthRunsOut" => tr(tr_key("Your health runs out")),
         other => other,
     }
 }

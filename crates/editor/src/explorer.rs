@@ -2320,6 +2320,11 @@ pub fn insert_hint(what: Insertable) -> String {
              starts. Players can't move or be hurt until they press Start (click, tap, Enter \
              or a controller's A). Type the title in Properties."
         }
+        Insertable::GameResult => {
+            "Insert Win or Lose: \"You win\" or \"You lose\" with a Play again button that \
+             starts the game over. A player wins by knocking out the enemies, reaching the \
+             Counter's goal or touching a part, and loses when their health runs out."
+        }
         Insertable::Counter => {
             "Insert a Counter: text at the top of the screen counting a player's coins (or \
              another stat), such as Coins 3 / 10. Choose its goal, all of the coins or a \

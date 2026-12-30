@@ -6293,7 +6293,7 @@ impl ClassName {
             ],
             ClassName::GameResult => vec![
                 // How a player wins: "KnockOutEnemies" (KnockOuts of the
-                // Fighters that aren't players', 0 all of them),
+                // computer's Fighters, 0 all of them),
                 // "CounterGoal" (a Counter's goal reached), "TouchPart"
                 // (WinPart touched) or "Never" (a script calls Win).
                 ("WinWhen", enum_item("GameWinWhen", "Never")),

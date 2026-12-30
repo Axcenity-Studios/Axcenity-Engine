@@ -2406,6 +2406,7 @@ pub fn class_icon(class: ClassName) -> &'static str {
         ClassName::Mechanism => icons::DOOR_OPEN,
         ClassName::Pickup => icons::COIN,
         ClassName::TitleScreen => icons::FLAG_BANNER,
+        ClassName::GameResult => icons::TROPHY,
         ClassName::Counter => icons::HASH,
         ClassName::Fighter => icons::BOXING_GLOVE,
         ClassName::Tool => icons::SWORD,
@@ -2604,6 +2605,7 @@ pub fn class_color(class: ClassName, visuals: &egui::Visuals) -> Color32 {
         | ClassName::TextLabel
         | ClassName::Counter
         | ClassName::TitleScreen
+        | ClassName::GameResult
         | ClassName::TextButton
         | ClassName::ImageLabel
         | ClassName::TextBox

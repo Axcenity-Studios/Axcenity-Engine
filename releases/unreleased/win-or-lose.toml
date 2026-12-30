@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "gameplay"
+title = "Win or Lose, with Play again"
+details = "Interface > Win or Lose (or search for win, lose or game over) adds a screen that says \"You win\" or \"You lose\" with a Play again button. A player wins by knocking out the enemies, reaching the Counter's goal or touching a part, and loses when their health runs out; the server decides, and in a game with friends everyone is told who won. Play again starts the whole game over: coins back, counts at 0, enemies, doors and platforms as they started, and everyone back on a spawn point. Scripts can call Win and Lose and hear Won and Lost."
+features = ["gameplay.framework"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

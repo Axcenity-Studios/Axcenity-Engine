@@ -203,6 +203,10 @@ pub enum Insertable {
     /// button, and a `TitleScreen` that shows it until the player presses
     /// Start (the game jobs walk, 2026-12-30).
     TitleScreen,
+    /// The game's Win or Lose screen: a Screen saying who won or that you
+    /// lost, with a Play again button, and a `GameResult` that decides it
+    /// (the game jobs walk, 2026-12-30).
+    GameResult,
     /// Something the selected character can do (Phase 76).
     Ability,
     /// A change to the selected Model's attribute or Health (Phase 76).
@@ -274,7 +278,7 @@ impl Insertable {
     /// The classes that group other Instances.
     pub const GROUPS: [Insertable; 2] = [Insertable::Model, Insertable::Folder];
     /// UI objects, for the toolbar's UI group and the Explorer's Insert menu.
-    pub const UI: [Insertable; 19] = [
+    pub const UI: [Insertable; 20] = [
         Insertable::ScreenGui,
         Insertable::Frame,
         Insertable::TextLabel,
@@ -294,6 +298,7 @@ impl Insertable {
         Insertable::HealthBar,
         Insertable::Counter,
         Insertable::TitleScreen,
+        Insertable::GameResult,
     ];
     /// Things players collect, and the count of them on the screen.
     pub const COLLECTING: [Insertable; 2] = [Insertable::Coin, Insertable::Counter];
@@ -602,6 +607,7 @@ impl Insertable {
             Insertable::DamageZone => "Damage Zone",
             Insertable::Coin => "Coin",
             Insertable::TitleScreen => "Title Screen",
+            Insertable::GameResult => "Win or Lose",
             Insertable::Ability => "Ability",
             Insertable::Effect => "Effect",
             Insertable::Seat => "Seat",
@@ -727,6 +733,7 @@ impl Insertable {
             Insertable::DamageZone => ClassName::DamageZone,
             Insertable::Coin => ClassName::Part,
             Insertable::TitleScreen => ClassName::TitleScreen,
+            Insertable::GameResult => ClassName::GameResult,
             Insertable::Ability => ClassName::Ability,
             Insertable::Effect => ClassName::Effect,
             Insertable::Seat => ClassName::Seat,
@@ -1247,13 +1254,106 @@ pub fn title_screen(world: &mut World, name: &str) -> InstanceId {
     screen
 }
 
-/// The CSS class of the title and subtitle [`title_screen`] makes.
+/// Win or Lose for a game, as Insert > Win or Lose makes it: a Screen
+/// covering the view (hidden until someone wins or loses) with a dark
+/// Panel, the `Result` Label and the `PlayAgain` Button, and the
+/// `GameResult` that decides (`axcenity_gameplay::game_result`), winning
+/// as `win_when` says. Not yet in the tree.
+pub fn game_result(world: &mut World, win_when: &str) -> InstanceId {
+    let screen = world.create(ClassName::ScreenGui).expect("not a service");
+    world.set_name(screen, "Win or Lose").expect("just made");
+    for (property, value) in [
+        ("DisplayOrder", Value::Number(20.0)),
+        ("Enabled", Value::Bool(false)),
+    ] {
+        world
+            .set_property(screen, property, value)
+            .expect("a Screen has it");
+    }
+    let make = |world: &mut World,
+                class: ClassName,
+                name: &str,
+                parent: InstanceId,
+                properties: Vec<(&str, Value)>| {
+        let id = world.create(class).expect("not a service");
+        world.set_name(id, name).expect("just made");
+        for (property, value) in properties {
+            world
+                .set_property(id, property, value)
+                .expect("the element has it");
+        }
+        world.set_parent(id, Some(parent)).expect("a new element");
+        id
+    };
+    let panel = make(
+        world,
+        ClassName::Frame,
+        "Panel",
+        screen,
+        vec![
+            ("Position", Value::UDim2(UDim2::new(0.0, 0.0, 0.0, 0.0))),
+            ("Size", Value::UDim2(UDim2::new(1.0, 0.0, 1.0, 0.0))),
+            (
+                "BackgroundColor",
+                Value::Color3(Color3::new(0.04, 0.05, 0.08)),
+            ),
+            // The game shows dimly behind it.
+            ("BackgroundTransparency", Value::Number(0.25)),
+        ],
+    );
+    make(
+        world,
+        ClassName::TextLabel,
+        "Result",
+        panel,
+        vec![
+            ("Position", Value::UDim2(UDim2::new(0.5, -450.0, 0.3, 0.0))),
+            ("Size", Value::UDim2(UDim2::new(0.0, 900.0, 0.0, 110.0))),
+            ("BackgroundTransparency", Value::Number(1.0)),
+            ("Class", Value::String(TITLE_SCREEN_CLASS.to_owned())),
+            ("Text", Value::String("You win!".to_owned())),
+            ("TextColor", Value::Color3(Color3::new(1.0, 1.0, 1.0))),
+            ("TextSize", Value::Number(72.0)),
+        ],
+    );
+    make(
+        world,
+        ClassName::TextButton,
+        "PlayAgain",
+        panel,
+        vec![
+            ("Position", Value::UDim2(UDim2::new(0.5, -120.0, 0.6, 0.0))),
+            ("Size", Value::UDim2(UDim2::new(0.0, 240.0, 0.0, 64.0))),
+            ("BackgroundColor", Value::Color3(COIN_COLOR)),
+            ("BackgroundTransparency", Value::Number(0.0)),
+            ("Text", Value::String("Play again".to_owned())),
+            ("TextColor", Value::Color3(Color3::new(0.08, 0.06, 0.02))),
+            ("TextSize", Value::Number(30.0)),
+        ],
+    );
+    let win_when = Value::EnumItem(axcenity_core::EnumItem {
+        enum_name: "GameWinWhen".to_owned(),
+        item: win_when.to_owned(),
+    });
+    make(
+        world,
+        ClassName::GameResult,
+        "GameResult",
+        screen,
+        vec![("WinWhen", win_when)],
+    );
+    screen
+}
+
+/// The CSS class of the title and subtitle [`title_screen`] makes, and of
+/// [`game_result`]'s result: centred text.
 pub const TITLE_SCREEN_CLASS: &str = "title-screen";
 
 /// The stylesheet Insert > Title Screen adds, as `title-screen.css`, if no
 /// stylesheet has a `.title-screen` rule yet: Labels start their text at
 /// the left, and a title looks best in the middle.
-pub const TITLE_SCREEN_CSS: &str = "/* Insert > Title Screen. The title and subtitle. */
+pub const TITLE_SCREEN_CSS: &str =
+    "/* Insert > Title Screen and Win or Lose: their big words, centred. */
 .title-screen {
   text-align: center;
 }

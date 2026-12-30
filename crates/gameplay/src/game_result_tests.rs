@@ -239,7 +239,13 @@ fn knocking_out_the_enemies_wins_and_a_script_can_call_win() {
     let enemy = child(&mut world, ClassName::Model, "Enemy Fighter", workspace);
     block(&mut world, "Body", enemy, Vector3::new(10.0, 2.0, 0.0));
     let enemy_health = child(&mut world, ClassName::Health, "Health", enemy);
-    child(&mut world, ClassName::Fighter, "Fighter", enemy);
+    let fighter = child(&mut world, ClassName::Fighter, "Fighter", enemy);
+    set(
+        &mut world,
+        fighter,
+        "ControlledBy",
+        enum_item("FighterControl", "Computer"),
+    );
     let (mut runtime, player) = started(&mut world);
     frames(&mut runtime, &mut world, 2);
     set(&mut world, enemy_health, "Health", Value::Number(0.0));
@@ -283,7 +289,13 @@ fn game(world: &mut World) -> Game {
     let enemy = child(world, ClassName::Model, "Enemy Fighter", workspace);
     block(world, "Body", enemy, Vector3::new(-20.0, 2.0, 0.0));
     let enemy_health = child(world, ClassName::Health, "Health", enemy);
-    child(world, ClassName::Fighter, "Fighter", enemy);
+    let fighter = child(world, ClassName::Fighter, "Fighter", enemy);
+    set(
+        world,
+        fighter,
+        "ControlledBy",
+        enum_item("FighterControl", "Computer"),
+    );
     let spawn = child(world, ClassName::SpawnLocation, "SpawnPoint", workspace);
     set(
         world,

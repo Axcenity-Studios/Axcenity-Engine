@@ -3,7 +3,7 @@
 //!
 //! A `GameResult` inside a Screen makes it the game's Win or Lose screen.
 //! The **server** decides: a player wins when `WinWhen` says so, the
-//! first to knock out `KnockOuts` of the Fighters that aren't players'
+//! first to knock out `KnockOuts` of the Fighters the computer controls
 //! ("KnockOutEnemies"; 0, all of them, and then whoever knocked out the
 //! most), a Counter's goal reached ("CounterGoal", by the Counter's
 //! `ReachedBy`), or their character touching `WinPart` ("TouchPart"); a
@@ -171,7 +171,9 @@ fn health_in(world: &World, model: InstanceId) -> Option<InstanceId> {
     })
 }
 
-/// The enemies: Models with a Fighter that aren't a player's character.
+/// The enemies: Models with a Fighter the computer controls
+/// (`ControlledBy` "Computer", as Insert > Enemy Fighter makes) that
+/// aren't a player's character.
 pub fn enemies(world: &World) -> Vec<InstanceId> {
     let characters: HashSet<InstanceId> = characters(world, &players(world))
         .into_iter()
@@ -179,6 +181,9 @@ pub fn enemies(world: &World) -> Vec<InstanceId> {
         .collect();
     let mut found = Vec::new();
     for fighter in world.all_below(world.workspace(), |class| class == ClassName::Fighter) {
+        if item(world, fighter, "ControlledBy") != "Computer" {
+            continue;
+        }
         let Some(model) = world.get(fighter).and_then(|f| f.parent()) else {
             continue;
         };

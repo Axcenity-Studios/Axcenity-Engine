@@ -79,6 +79,7 @@ silvered! {
     draw_sequencer => interface::draw_sequencer,
     draw_title_screen => interface::draw_title_screen,
     draw_ui_designer => interface::draw_ui_designer,
+    draw_win_or_lose => interface::draw_win_or_lose,
     draw_nature => world::draw_nature,
     draw_scatter => world::draw_scatter,
     draw_terrain => world::draw_terrain,

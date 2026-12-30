@@ -135,6 +135,7 @@ const WORKSPACE_ONLY: &[Insertable] = &[
     Insertable::HealthBar,
     // A whole Screen of its own.
     Insertable::TitleScreen,
+    Insertable::GameResult,
 ];
 
 /// What a Model takes on top of [`WORLD`]: what makes it a character or
