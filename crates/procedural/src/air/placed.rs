@@ -42,8 +42,9 @@ fn settings(world: &World, id: InstanceId) -> Option<(DVec3, Vec3, bool)> {
 /// The airliner as it's parked: its shape, its solid pieces and, with
 /// `stairs`, the boarding stairs at its front door (all in units).
 pub fn parked(stairs: bool) -> Fixture {
-    let mut fixture = super::airliner();
-    let mut pieces = super::solid::pieces();
+    // Boarding by its stairs, its front door stands open.
+    let mut fixture = super::airliner::airliner_with(stairs);
+    let mut pieces = super::solid::pieces(stairs);
     if stairs {
         super::airliner_stairs::stairs(&mut fixture.parts, &mut pieces);
     }

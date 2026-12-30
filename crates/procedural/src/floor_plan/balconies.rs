@@ -318,21 +318,24 @@ pub fn balcony_blocks(plan: &Plan, layout: &Layout, balcony: &Balcony) -> Vec<Bl
         .map(|p| placed.point(p, floor))
         .collect(),
     };
+    // The railing kit lays its own unseen guards (`railings`' `RailGuard`);
+    // a balcony's glass railing, built here, gets them here.
     if balcony.railing == Style::Glass {
         glass_railing(&mut out, &placed, &path, balcony);
+        guards(&mut out, &path, balcony.railing_height);
     } else {
         out.extend(railing_along(&path, &rail));
     }
-    guards(&mut out, &path, balcony.railing_height);
     out
 }
 
-/// Unseen guards a railing's height along `path`'s sides, that the railing
-/// is walked into: its rails are swept round the balcony's corners, and a
-/// MeshPart collides as its model's hull, so they'd floor the balcony over
-/// at the bottom rail and roof it at the top (the railing's own parts
-/// don't collide, `lib.rs`). Named `RailGuard`, as the railing kit's
-/// guards are, so they're treated alike: solid to people only.
+/// Unseen guards a railing's height along `path`'s sides, that a glass
+/// railing is walked into: its rails are swept round the balcony's
+/// corners, and a MeshPart collides as its model's hull, so they'd floor
+/// the balcony over at the bottom rail and roof it at the top (the
+/// railing's own parts don't collide, `lib.rs`). Named `RailGuard`, as the
+/// railing kit's guards are (which the kit's railings get from it), so
+/// they're treated alike: solid to people only.
 fn guards(out: &mut Vec<Block>, path: &[Vec3], height: f32) {
     let unseen = part(Material::SmoothPlastic, Color3::new(1.0, 1.0, 1.0), 1.0);
     for pair in path.windows(2) {

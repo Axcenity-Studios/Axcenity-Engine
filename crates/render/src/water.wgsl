@@ -109,6 +109,8 @@ fn water_look() -> WaterLook {
 // unit (some 9 cm).
 const WATER_TINT_SPREAD: f32 = 0.25;
 const WATER_HELD: f32 = 4.0;
+// Water's index of refraction, for how steeply a view bends going in.
+const WATER_IOR: f32 = 1.33;
 struct Crossing {
     soaked: vec3<f32>,
     scattered: f32,
@@ -1541,7 +1543,17 @@ fn fs_water(in: WaterOut) -> @location(0) vec4<f32> {
             shore_fade = min(mix(smoothstep(0.0, SHORE_EDGE, across), shore_fade, steep),
                 smoothstep(0.0, SHORE_CUT, vertical_depth));
         }
-        let crossed = water_through(look, depth, lit);
+        // How far the light from what's under goes through the water to
+        // the eye: down the view bent at the surface (water's index 1.33),
+        // so never more than 1.5 times the depth straight down. The
+        // straight line along the view, used before, is many times the
+        // depth at a beach's low angles, so the first metre over the sand
+        // was as dark as the deep (2026-12-29, beside photos of a beach's
+        // pale shallows). Against a pile, along the view as before.
+        let cos_in = max(dot(v, up), 0.0);
+        let cos_bent = sqrt(1.0 - (1.0 - cos_in * cos_in) / (WATER_IOR * WATER_IOR));
+        let path = mix(depth * max(cos_in, 0.05) / cos_bent, depth, steep);
+        let crossed = water_through(look, path, lit);
         var water = color + through * (under.rgb * in.tint.rgb * crossed.kept + crossed.own);
         if look.foam > 0.0 {
             // Depth straight down, from depth along the view (or the

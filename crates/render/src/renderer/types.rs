@@ -1476,8 +1476,8 @@ pub(super) struct ScenePipeline {
     /// The lit pipelines for parts and models, each kind's built when it's
     /// first drawn with (renderer/lit_pipelines.rs).
     pub(super) lit_pipelines: super::lit_pipelines::LitPipelines,
-    /// Builds lit pipelines as a shown view does on a real GPU, in the
-    /// background, whatever the GPU (tests on a software one).
+    /// Builds lit pipelines and the grass's as a shown view does on a real
+    /// GPU, in the background, whatever the GPU (tests on a software one).
     #[cfg(test)]
     pub(super) lit_pipelines_as_shown: bool,
     pub(super) prefill_pipelines: PrefillPipelines,
@@ -1590,9 +1590,13 @@ pub(super) struct ScenePipeline {
     /// The list's GPU particle emitters, while it has some and the device
     /// runs compute shaders; `None` otherwise.
     pub(super) gpu_particles: Option<Box<gpu_particles::GpuParticles>>,
-    /// Grass layers, placed and drawn on the GPU while the list has one
-    /// (renderer/grass.rs).
+    /// Grass layers, placed and drawn on the GPU (renderer/grass.rs): made
+    /// once the list has a terrain or grass, then kept with its pipelines
+    /// (its fields go once they're no longer drawn).
     pub(super) grass: Option<Box<grass::GrassPass>>,
+    /// The grass pass being made in the background, from the first frame
+    /// with a terrain in it.
+    pub(super) grass_warming: Option<grass::Warming>,
     pub(super) water: water::WaterPass,
     /// The frame bindings with water's copy of the scene in ambient
     /// occlusion's place, while there's a copy.

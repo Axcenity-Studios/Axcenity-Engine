@@ -361,3 +361,56 @@ fn a_breakable_house_bakes_with_its_pieces_saved_and_its_doors_in_their_own_grou
         assert!(holders.iter().all(|&h| h == first), "{group}");
     }
 }
+
+#[test]
+fn a_baked_houses_railing_guards_stay_parts_that_stop_characters() {
+    use axcenity_physics::{QueryParams, raycast};
+    let folder = copy_of_example("floor-plans", "bake-as-meshes-guards");
+    let mut app = EditorApp::new(Some(&folder));
+    app.generate_frame();
+    let plan = building(&app);
+    app.bake_floor_plan(plan);
+    let model = app.selected.unwrap();
+    app.merge_building(&folder, model).unwrap();
+    let guards: Vec<InstanceId> = app
+        .world
+        .descendants(model)
+        .into_iter()
+        .filter(|&id| app.world.get(id).unwrap().name() == "RailGuard")
+        .collect();
+    assert!(!guards.is_empty(), "the house's railings keep their guards");
+    for guard in guards {
+        let instance = app.world.get(guard).unwrap();
+        assert_eq!(instance.class(), ClassName::Part, "not merged into a mesh");
+        assert_eq!(
+            instance.attribute(axcenity_core::STOPS_CHARACTERS),
+            Some(&Value::Bool(true))
+        );
+        // Across its middle, at it alone: a character's step meets it, a
+        // shot doesn't.
+        let v = |name| instance.property(name).unwrap().as_vector3().unwrap();
+        let (at, size, turn) = (v("Position"), v("Size"), v("Orientation"));
+        let yaw = turn.y.to_radians();
+        let across = axcenity_core::Vector3::new(yaw.sin(), 0.0, yaw.cos());
+        let reach = size.z + 2.0;
+        let from = axcenity_core::Vector3::new(
+            at.x - across.x * reach / 2.0,
+            at.y,
+            at.z - across.z * reach / 2.0,
+        );
+        let way = axcenity_core::Vector3::new(across.x * reach, 0.0, across.z * reach);
+        let only = |characters: bool| QueryParams {
+            filter: vec![guard],
+            include: true,
+            respect_can_collide: true,
+            respect_can_query: !characters,
+            characters,
+            ..QueryParams::default()
+        };
+        let hit = raycast(&app.world, &app.assets, from, way, &only(true));
+        assert!(hit.is_some(), "a character's step meets it");
+        let hit = raycast(&app.world, &app.assets, from, way, &only(false));
+        assert!(hit.is_none(), "a shot passes");
+    }
+    let _ = std::fs::remove_dir_all(&folder);
+}
