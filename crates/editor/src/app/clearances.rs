@@ -99,7 +99,10 @@ fn steps(profile: &[(f32, Option<f32>)], foot: f32, top: f32) -> Steps {
             }
             found.nosings.push((along, height));
         }
-        last = Some(height);
+        // A stair only climbs: a lower hit (the side of a tread's end, a
+        // stringer) is not a step down, and would make the next riser read
+        // too tall.
+        last = Some(last.map_or(height, |before| before.max(height)));
     }
     found
 }
@@ -405,6 +408,11 @@ mod tests {
         );
         let (along, height) = found.nosings[0];
         assert!((along - 1.0).abs() < 1e-3 && height == 0.5);
+        // A lower hit at the top (the end of the last tread seen from its
+        // side) doesn't make the last riser read taller.
+        profile.push((7.05, Some(1.7)));
+        let found = steps(&profile, 0.0, 2.5);
+        assert!(found.risers.iter().all(|riser| (riser - 0.5).abs() < 1e-4));
         // A flat walk has no steps.
         assert!(
             steps(&[(0.0, Some(1.0)), (1.0, Some(1.0))], 1.0, 1.0)

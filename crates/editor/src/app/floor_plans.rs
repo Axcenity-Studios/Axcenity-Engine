@@ -53,6 +53,36 @@ pub(crate) const GROUND_LIFT: f32 = 0.25;
 /// ([`new_door_entry`]). (Saved plans keep their own height.)
 pub(super) const NEW_FLOOR_UP: f32 = 1.6;
 
+/// Units a new floor plan's walls stand from floor to ceiling (2.7 m, a
+/// house's storey; the class's 10, 3.5 m, read as a public building's):
+/// with its floor, 3.06 m floor to floor. Saved plans keep theirs.
+pub(crate) const NEW_WALL_HEIGHT: f64 = 7.75;
+
+/// Units a new Pendant light hangs under a ceiling lower than
+/// [`TALL_WALLS`](axcenity_procedural::floor_plan::TALL_WALLS), so its
+/// shade clears a head (the class's 2.5 is for a 3.5 m ceiling).
+pub(crate) const NEW_PENDANT_DROP: f64 = 1.5;
+
+/// Units a window's, door's or opening's head stays under the ceiling
+/// when its level's walls are made lower (a header and its trim).
+const UNDER_CEILING: f32 = 0.75;
+
+/// The lowest a window's sill comes down to when its level's walls are
+/// made lower (18 cm), before it's made shorter instead.
+const LOWEST_SILL: f32 = 0.5;
+
+/// How tall the walls `wall` stands in are: its own Height, else its
+/// floor plan's WallHeight (the class's 10 when it has none).
+pub(super) fn wall_height(world: &World, wall: InstanceId) -> f32 {
+    let number = |id: InstanceId, name: &str| match world.get(id)?.property(name) {
+        Some(Value::Number(n)) if *n > 0.0 => Some(*n as f32),
+        _ => None,
+    };
+    number(wall, "Height")
+        .or_else(|| number(world.get(wall)?.parent()?, "WallHeight"))
+        .unwrap_or(10.0)
+}
+
 /// The architectural material a new floor plan's trims are made of.
 pub(super) const NEW_TRIM: &str = "painted_satin_wood";
 
@@ -192,6 +222,7 @@ impl EditorApp {
         let mut properties = vec![
             ("Position", Value::Vector3(at)),
             ("Foundation", Value::Bool(true)),
+            ("WallHeight", Value::Number(NEW_WALL_HEIGHT)),
         ];
         if let Some(file) = super::architectural_materials::entry(NEW_TRIM)
             .and_then(|entry| self.install_architectural_material(entry))
@@ -715,22 +746,30 @@ impl EditorApp {
                     .plan
                     .ceiling_kind
                     .min(CeilingKind::ALL.len() - 1)];
+                let mut properties = vec![
+                    ("Point", point(at)),
+                    (
+                        "Kind",
+                        Value::EnumItem(axcenity_core::EnumItem {
+                            enum_name: "PlanCeilingLightKind".to_owned(),
+                            item: kind.name().to_owned(),
+                        }),
+                    ),
+                ];
+                // Under a house's lower ceiling a pendant hangs shorter, so
+                // its shade clears a head (a Flush light keeps it for when
+                // it's made a pendant).
+                let walls = Plan::of(&self.world, plan).map_or(10.0, |p| p.settings.wall_height);
+                if walls < axcenity_procedural::floor_plan::TALL_WALLS {
+                    properties.push(("Drop", Value::Number(NEW_PENDANT_DROP)));
+                }
                 // One name for it everywhere ("Ceiling Light"), whatever
                 // its Kind; lights named before keep theirs.
                 one(
                     plan,
                     ClassName::PlanCeilingLight,
                     "Ceiling Light",
-                    vec![
-                        ("Point", point(at)),
-                        (
-                            "Kind",
-                            Value::EnumItem(axcenity_core::EnumItem {
-                                enum_name: "PlanCeilingLightKind".to_owned(),
-                                item: kind.name().to_owned(),
-                            }),
-                        ),
-                    ],
+                    properties,
                 )
             }
             PlanAction::AddBeam { plan, start, end } => one(
@@ -972,7 +1011,12 @@ impl EditorApp {
         kind: OpeningKind,
         offset: f32,
     ) -> Vec<(&'static str, Value)> {
-        let preset = self.viewport.plan.preset(kind);
+        // Sized for its walls: older, taller ones keep the old sizes.
+        let preset = &self
+            .viewport
+            .plan
+            .preset(kind)
+            .for_walls(wall_height(&self.world, wall));
         let mut properties = vec![
             ("Wall", Value::Instance(Some(wall))),
             ("Offset", Value::Number(f64::from(tidy(offset)))),
@@ -1201,6 +1245,99 @@ impl EditorApp {
             format!("Make {who} {}", shape.label()),
             vec![(roof, edits)],
         );
+        self.generate_frame();
+    }
+
+    /// Sets how high `plan`'s walls stand, floor to ceiling, as one
+    /// step: every level above it (FloorPlans inside it, which stand where
+    /// they're put) moves up or down with it, and its windows, doors and
+    /// openings whose heads would come within [`UNDER_CEILING`] of the new
+    /// top come down (a window's sill first, kept [`LOWEST_SILL`] up; then
+    /// it's made shorter). Its porches, stairs and lamps follow on their
+    /// own.
+    pub(super) fn set_storey_height(&mut self, plan: InstanceId, height: f64) {
+        if self.playing() {
+            return;
+        }
+        let Some(instance) = self.world.get(plan) else {
+            return;
+        };
+        let was = match instance.property("WallHeight") {
+            Some(Value::Number(n)) => *n,
+            _ => 10.0,
+        };
+        let by = height - was;
+        let mut edits = vec![(
+            plan,
+            vec![Edit::Property("WallHeight", Value::Number(height))],
+        )];
+        for level in self.world.descendants(plan) {
+            let Some(item) = self.world.get(level) else {
+                continue;
+            };
+            if item.class() != ClassName::FloorPlan {
+                continue;
+            }
+            if let Some(Value::Vector3(at)) = item.property("Position") {
+                let moved = Vector3::new(at.x, tidy(at.y + by as f32), at.z);
+                edits.push((
+                    level,
+                    vec![Edit::Property("Position", Value::Vector3(moved))],
+                ));
+            }
+        }
+        let top = height as f32 - UNDER_CEILING;
+        for &child in instance.children() {
+            let Some(item) = self.world.get(child) else {
+                continue;
+            };
+            if item.class() != ClassName::PlanOpening {
+                continue;
+            }
+            // In a wall of its own height, it's that wall's.
+            if let Some(Value::Instance(Some(wall))) = item.property("Wall")
+                && matches!(self.world.get(*wall).and_then(|w| w.property("Height")), Some(Value::Number(h)) if *h > 0.0)
+            {
+                continue;
+            }
+            let number = |name: &str| match item.property(name) {
+                Some(Value::Number(n)) => *n as f32,
+                _ => 0.0,
+            };
+            let (sill, tall) = (number("Sill"), number("Height"));
+            if sill + tall <= top + 1e-3 {
+                continue;
+            }
+            let lowest = if sill > 0.01 {
+                LOWEST_SILL.min(sill)
+            } else {
+                0.0
+            };
+            let new_sill = (top - tall).max(lowest);
+            let new_tall = (top - new_sill).max(1.0);
+            let mut change = Vec::new();
+            if (new_sill - sill).abs() > 1e-3 {
+                change.push(Edit::Property(
+                    "Sill",
+                    Value::Number(f64::from(tidy(new_sill))),
+                ));
+            }
+            if (new_tall - tall).abs() > 1e-3 {
+                change.push(Edit::Property(
+                    "Height",
+                    Value::Number(f64::from(tidy(new_tall))),
+                ));
+            }
+            if !change.is_empty() {
+                edits.push((child, change));
+            }
+        }
+        self.change_many(
+            Field::Property("WallHeight"),
+            "Change Ceiling Height".to_owned(),
+            edits,
+        );
+        self.history.seal();
         self.generate_frame();
     }
 
@@ -1484,12 +1621,18 @@ impl EditorApp {
         let mut edits: Vec<(InstanceId, Vec<Edit>)> = Vec::new();
         for opening in openings {
             let list: Vec<Edit> = match change {
-                OpeningChange::Preset(index) if PRESETS[index].kind == opening.kind => PRESETS
-                    [index]
-                    .properties()
-                    .into_iter()
-                    .map(|(name, value)| Edit::Property(name, value))
-                    .collect(),
+                // Sized for its walls, as the tool would place it.
+                OpeningChange::Preset(index) if PRESETS[index].kind == opening.kind => {
+                    let walls = opening
+                        .wall
+                        .map_or(10.0, |wall| wall_height(&self.world, wall));
+                    PRESETS[index]
+                        .for_walls(walls)
+                        .properties()
+                        .into_iter()
+                        .map(|(name, value)| Edit::Property(name, value))
+                        .collect()
+                }
                 OpeningChange::Preset(_) => continue,
                 OpeningChange::Flip => vec![Edit::Property("Flip", Value::Bool(!opening.flip))],
                 OpeningChange::SwapHinge => vec![Edit::Property(

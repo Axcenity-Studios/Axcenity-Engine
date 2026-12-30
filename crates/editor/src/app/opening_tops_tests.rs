@@ -56,11 +56,12 @@ fn a_free_top_starts_as_the_arch_it_had_and_goes_back_to_a_box_in_one_step() {
     let all = openings(&app);
     let window = all.iter().find(|o| o.kind == OpeningKind::Window).unwrap();
     let door = all.iter().find(|o| o.kind == OpeningKind::Door).unwrap();
-    // The window's points are its half round's; the door keeps its arch.
+    // The window's points are its half round's (as saved, to a ten
+    // thousandth); the door keeps its arch.
     assert_eq!(window.top, OpeningTop::Free);
     assert_eq!(
         FreeShape::of(&window.shape_points),
-        Some(FreeShape::from_hole(&round))
+        FreeShape::of(&FreeShape::from_hole(&round).text())
     );
     assert_eq!(door.top, OpeningTop::Round);
     app.reshape_openings(&all, Reshape::Box);
