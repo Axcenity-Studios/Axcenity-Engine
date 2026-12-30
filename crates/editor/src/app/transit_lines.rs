@@ -420,14 +420,12 @@ impl EditorApp {
         self.transit.view = Some(view);
     }
 
-    /// A new line of `mode`, made up (the next of [`NEW_LINES`] not yet
-    /// used), in the Workspace, selected, with the Lines panel open and
-    /// Add stops on.
-    pub(in crate::app) fn insert_transit_line(&mut self, mode: Mode) {
-        self.transit.ferry.on = false;
-        if self.playing() {
-            return;
-        }
+    /// A new line's name and properties for `mode`: the next of
+    /// [`NEW_LINES`] not yet used, and the mode's service.
+    pub(in crate::app) fn new_line_properties(
+        &self,
+        mode: Mode,
+    ) -> (String, Vec<(&'static str, Value)>) {
         let taken: Vec<String> = lines(&self.world)
             .iter()
             .filter_map(|&l| LineSettings::of(&self.world, l).map(|s| s.name))
@@ -459,6 +457,18 @@ impl EditorApp {
             ("Speed", Value::Number(speed)),
             ("StopTime", Value::Number(stop_time)),
         ];
+        (line_name, properties)
+    }
+
+    /// A new line of `mode`, made up (the next of [`NEW_LINES`] not yet
+    /// used), in the Workspace, selected, with the Lines panel open and
+    /// Add stops on.
+    pub(in crate::app) fn insert_transit_line(&mut self, mode: Mode) {
+        self.transit.ferry.on = false;
+        if self.playing() {
+            return;
+        }
+        let (line_name, properties) = self.new_line_properties(mode);
         let workspace = self.world.workspace();
         self.insert_named(
             crate::tree::Insertable::TransitLine,
@@ -679,12 +689,7 @@ impl EditorApp {
     /// A Station on `railway` at `at`, named "Station N" (N one more than
     /// the stations there are), not yet in the tree.
     fn new_station(&mut self, railway: InstanceId, at: Vec3) -> Option<InstanceId> {
-        let workspace = self.world.workspace();
-        let count = self
-            .world
-            .all_below(workspace, |class| class == ClassName::Station)
-            .len();
-        let name = tr_args("Station {number}", &[("number", &(count + 1))]);
+        let name = next_station_name(&self.world);
         let id = self.world.create(ClassName::Station).ok()?;
         let world = &mut self.world;
         world
@@ -706,7 +711,8 @@ impl EditorApp {
                 Value::Vector3(Vector3::new(at.x, at.y, at.z)),
             )
             .ok()?;
-        let unique = crate::tree::unique_name(world, workspace, &name.replace(' ', ""));
+        let workspace = world.workspace();
+        let unique = crate::tree::unique_name(world, workspace, &name);
         world.set_name(id, &unique).ok()?;
         Some(id)
     }
@@ -1337,4 +1343,21 @@ impl EditorApp {
             }
         }
     }
+}
+
+/// The name for a new Station: "Station 1", "Station 2" and so on, the
+/// first number no station is called.
+pub(in crate::app) fn next_station_name(world: &World) -> String {
+    let taken: Vec<String> = world
+        .all_below(world.workspace(), |class| class == ClassName::Station)
+        .into_iter()
+        .filter_map(|id| match world.get(id)?.property("StationName") {
+            Some(Value::String(name)) => Some(name.clone()),
+            _ => None,
+        })
+        .collect();
+    (1..)
+        .map(|n: usize| tr_args("Station {number}", &[("number", &n)]))
+        .find(|name| !taken.contains(name))
+        .unwrap_or_default()
 }

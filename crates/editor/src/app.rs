@@ -258,6 +258,7 @@ mod tree_ops;
 mod trees;
 mod utility_line;
 mod transit_ferry;
+mod transit_loose_train;
 mod transit_land;
 mod transit_lines;
 mod transit_pill;
@@ -3713,6 +3714,8 @@ mod transit_room_tests;
 mod transit_train_card_tests;
 #[cfg(test)]
 mod transit_ferry_tests;
+#[cfg(test)]
+mod transit_loose_train_tests;
 #[cfg(test)]
 mod airliner_tests;
 #[cfg(test)]

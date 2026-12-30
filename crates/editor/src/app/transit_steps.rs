@@ -799,6 +799,10 @@ impl EditorApp {
             if !bus && drawing {
                 self.curve_note(ui, playing);
             }
+            // Early: land too short for full-length trains says so.
+            if !bus && state == Card::Now {
+                self.land_note(ui, playing);
+            }
             if !bus && let Some(meet) = meeting {
                 let (one, other) = meet.names(&self.world);
                 let words = if meet.touching() {
