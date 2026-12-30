@@ -128,6 +128,13 @@ const SPLASH_RUN: f32 = 8.0;
 /// The blocks a streak runs down from: sills and copings.
 const DRIP_EDGES: [&str; 4] = ["Ledge", "StoneSill", "BrickSill", "Coping"];
 
+/// How wide the streaks beside a downspout are (about 75 cm).
+const SPOUT_STREAKS: f32 = 2.2;
+
+/// The most they run down (about 2.5 m): an overflowing gutter wets a
+/// long way down.
+const SPOUT_STREAK: f32 = 7.0;
+
 /// The most a streak runs down (about 1.2 m).
 const LONGEST_STREAK: f32 = 3.5;
 
@@ -346,6 +353,49 @@ pub fn wear_stains(
             }
         }
     }
+    // Streaks down the wall from under the eave beside each downspout,
+    // where its gutter's outlet leaks and overflows. (An eave without a
+    // gutter drips clear of the wall, its overhang sheltering it.) A
+    // downspout comes in two pieces when it has a head: one spout.
+    let mut spouts: Vec<(Vec3, Vec3)> = Vec::new();
+    for block in blocks.iter().filter(|b| b.name == "Downspout") {
+        let Some((low, high)) = bounds(corners(block)) else {
+            continue;
+        };
+        let near = |(l, h): &(Vec3, Vec3)| {
+            l.x - 1.5 < high.x && low.x < h.x + 1.5 && l.z - 1.5 < high.z && low.z < h.z + 1.5
+        };
+        match spouts.iter_mut().find(|spout| near(spout)) {
+            Some(spout) => *spout = (spout.0.min(low), spout.1.max(high)),
+            None => spouts.push((low, high)),
+        }
+    }
+    for (low, high) in spouts {
+        // Where it runs down the wall: its foot.
+        let foot = Vec2::new((low.x + high.x) / 2.0, (low.z + high.z) / 2.0);
+        let Some(on) = on_wall(plan, &spaces, foot, 2.5) else {
+            continue;
+        };
+        let seed = Vec3::new(foot.x, high.y, foot.y);
+        let ground = plan.ground_at(foot);
+        let room = high.y - ground - 0.3;
+        if room < 1.0 {
+            continue;
+        }
+        let width = SPOUT_STREAKS * (0.8 + 0.4 * seeded(seed, 11.0));
+        let height = (SPOUT_STREAK * (0.6 + 0.4 * seeded(seed, 12.0))).min(room);
+        let picture = usize::from(seeded(seed, 13.0) < 0.5);
+        // Darker than a sill's: a gutter pours, a sill only drips.
+        if let Some(s) = strength(StainKind::Streaks, seed, 14.0) {
+            out.push(on_face(
+                plan,
+                &on,
+                (StainKind::Streaks, picture, (s * 1.3).min(1.0)),
+                on.along,
+                (high.y, width, height),
+            ));
+        }
+    }
     // Soot under a chimney's crown, round the top of its stack.
     if let Some(stack) = blocks
         .iter()
@@ -418,10 +468,12 @@ pub fn wear_stains(
             let picture = usize::from(seeded(middle, 1.0) < 0.5);
             let made = match fixture.kind {
                 // The meter's box and the air conditioner's disconnect.
+                // As wide as the box, its runs either side of the
+                // conduit out of its middle.
                 FixtureKind::ElectricMeter | FixtureKind::AirConditioner => Some((
                     StainKind::Rust,
                     low.y,
-                    width * 0.7,
+                    width * 1.1,
                     (2.6 * (0.7 + 0.3 * seeded(middle, 2.0))).min(room),
                 )),
                 // A lamp's rusting bracket.

@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "editor"
+title = "The measuring grid lies on the terrain instead of floating over it"
+details = "With no Ground part, the measuring grid was a flat sheet at height 0, so wherever terrain dipped below that its lines floated over the grass and the roads on it, and where it rose they vanished. Over a terrain the lines now lie on the ground itself, following the hills, and hide under roads, walls and anything else standing on it. The distances printed while moving something sit on the ground too. Past the terrain's edge the grid goes on flat as before."
+features = ["editor.building-tools"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "terrain"
+title = "A road point grabbed straight after another drag stays on the ground"
+details = "A road point grabbed before the last drag's ground was back read its height off the old ground, could take itself for a point under the ground, and stayed there, leaving the road and its ground up to 0.8 m off. It is now read on the ground the drags were pressed on. While a road point is dragged over its own levelled ground its height card says On the ground instead of a small number under it."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

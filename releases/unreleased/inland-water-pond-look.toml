@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "terrain"
+title = "New lakes and rivers are a natural dark green-brown"
+details = "Painting a pond or lake, or drawing a river, on a terrain whose water still has the default look now gives it the new Pond water preset: dark green-brown water that shows the sky and, only near the edge, the bank under it, instead of a steel blue. A water look you set yourself is kept, and one undo takes the water and its look away together. Pond is also in the water presets for any water."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"
