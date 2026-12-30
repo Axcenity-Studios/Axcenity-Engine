@@ -782,64 +782,111 @@ fn flat(v: Vec3) -> Vec2 {
 
 type Faces = Vec<Vec<Vec3>>;
 
+/// How far behind the soil's edge the turf runs, in units: over the
+/// ground's own edge first ([`TURF_OVER`]), then down under it. The
+/// ground's first unit or so behind the soil's edge, where it drops down to
+/// the face, has no grass and its steep normals showed the rock paint: a
+/// grey shelf between the turf and the grass (2026-12-30).
+pub(super) const TURF_BACK: f32 = 4.8;
+
+/// How far behind the soil's edge the turf lies over the ground, in units,
+/// and how high over the soil's level ([`TURF_RISE`]); behind that it runs
+/// down under the ground to [`TURF_BACK`].
+pub(super) const TURF_OVER: f32 = 3.2;
+const TURF_RISE: f32 = 0.12;
+
 /// The turf hanging over the soil's edge, `edge`, over columns `cols`:
 /// in a ragged line, out 10 cm to half a metre past it, drooping where it
-/// hangs furthest, 20 to 40 cm thick, here and there gone (the soil's bank
-/// showing); and the grass, sedge and shrubs on it, leaning out. Its turf
-/// faces, its soil faces (front, under and ends), and the plants.
+/// hangs furthest, 20 to 40 cm thick, here and there pulled back short of
+/// it (the soil's bank showing); behind it, lying over the ground's edge
+/// and running down under it ([`TURF_OVER`], [`TURF_BACK`]); and the grass,
+/// sedge and shrubs on it, leaning out, with some grass standing on it
+/// further back. Its turf faces, its soil faces (front, under, back and
+/// ends), and the plants.
 fn rim(edge: &[SoilEdge], us: &[f32], cols: (usize, usize)) -> (Faces, Faces, Vec<LipPlant>) {
     let over = SOIL_OVER;
-    let sections: Vec<Option<[Vec3; 4]>> = (cols.0..=cols.1)
+    // A section across the turf at each column: its back under the ground,
+    // its top over the ground's edge and at the soil's edge (level: the
+    // ground's edge stood through it where it sloped down to its front),
+    // its front, its front's foot and its underside's back.
+    let sections: Vec<[Vec3; 6]> = (cols.0..=cols.1)
         .map(|i| {
             let s = &edge[i];
             let u = us[i];
             let out = Vec3::new(s.out.x, 0.0, s.out.y);
             let e = s.at - out * s.lip + Vec3::Y * over;
             let wide = noise(Vec2::new(u / 3.3, 0.5), 31.0);
-            if wide < 0.28 {
-                return None;
-            }
+            // Where the turf is pulled back, the soil's bank shows at the
+            // edge, but the turf still covers the ground behind it.
+            let bank = wide < 0.28;
             // Ragged a column at a time too (tufts), not only in long
             // waves: a smooth front read as a rug laid on the rock.
             let tuft = hash(u * 7.31 + 0.37);
-            let hang =
-                (0.2 + 1.2 * noise(Vec2::new(u / 1.3, 2.5), 32.0) * wide + 0.45 * tuft).min(1.6);
-            let droop = 0.1 + 0.45 * hang;
+            let hang = if bank {
+                -0.25
+            } else {
+                (0.2 + 1.2 * noise(Vec2::new(u / 1.3, 2.5), 32.0) * wide + 0.45 * tuft).min(1.6)
+            };
+            let droop = 0.1 + 0.45 * hang.max(0.0);
             let thick = 0.35 + 0.45 * noise(Vec2::new(u / 2.1, 4.5), 33.0);
-            Some([
-                e - out * 1.2 - Vec3::Y * 0.12,
+            [
+                e - out * TURF_BACK - Vec3::Y * 0.45,
+                e - out * TURF_OVER + Vec3::Y * TURF_RISE,
+                e + out * (hang.min(0.0) - 0.05) + Vec3::Y * TURF_RISE,
                 e + out * hang - Vec3::Y * (droop * 0.5),
                 e + out * (hang * 0.7) - Vec3::Y * (droop + thick),
                 e - out * 0.3 - Vec3::Y * thick,
-            ])
+            ]
         })
         .collect();
     let (mut turf, mut soil) = (Vec::new(), Vec::new());
-    for k in 0..sections.len() {
-        let Some(a) = sections[k] else { continue };
+    let last = sections.len() - 1;
+    for (k, pair) in sections.windows(2).enumerate() {
+        let (a, b) = (pair[0], pair[1]);
         let i = cols.0 + k;
         let side = Vec3::new(-edge[i].out.y, 0.0, edge[i].out.x);
         let out = Vec3::new(edge[i].out.x, 0.0, edge[i].out.y);
-        let prev = k.checked_sub(1).and_then(|p| sections[p]);
-        if prev.is_none() {
+        if k == 0 {
             soil.push(toward(a.to_vec(), -side));
         }
-        let Some(b) = sections.get(k + 1).copied().flatten() else {
-            soil.push(toward(a.to_vec(), side));
-            continue;
-        };
-        turf.push(toward(vec![a[0], b[0], b[1], a[1]], Vec3::Y));
-        soil.push(toward(vec![a[1], b[1], b[2], a[2]], out));
-        soil.push(toward(vec![a[2], b[2], b[3], a[3]], -Vec3::Y));
+        if k + 1 == last {
+            soil.push(toward(b.to_vec(), side));
+        }
+        for top in 0..3 {
+            turf.push(toward(
+                vec![a[top], b[top], b[top + 1], a[top + 1]],
+                Vec3::Y,
+            ));
+        }
+        soil.push(toward(vec![a[3], b[3], b[4], a[4]], out));
+        soil.push(toward(vec![a[4], b[4], b[5], a[5]], -Vec3::Y));
+        // Its back, seen from under it only where the ground is cut.
+        soil.push(toward(vec![a[5], b[5], b[0], a[0]], -Vec3::Y - out));
     }
     let mut plants = Vec::new();
-    for (k, section) in sections.iter().enumerate() {
-        let Some([back, front, _, _]) = *section else {
-            continue;
-        };
-        let e = edge[cols.0 + k].at;
+    for (k, &[_, over_edge, lip, front, _, _]) in sections.iter().enumerate() {
+        let s = &edge[cols.0 + k];
+        let e = s.at;
         let r = |s: f32| hash(e.x * 0.731 + e.z * 0.913 + s);
         if r(1.0) > 0.8 {
+            continue;
+        }
+        let out = Vec3::new(s.out.x, 0.0, s.out.y);
+        // The turf's top 1.2 behind the soil's edge, where the plants
+        // leaning out stood before it ran further back.
+        let lip_back = over_edge.lerp(lip, (TURF_OVER - 1.2) / TURF_OVER);
+        // Grass on the turf behind the edge too, standing up.
+        if r(6.0) < 0.4 {
+            plants.push(LipPlant {
+                kind: LipKind::Grass,
+                foot: over_edge.lerp(lip, 0.8 * r(7.0)) - Vec3::Y * 0.05,
+                yaw: 360.0 * r(8.0),
+                lean: 5.0 + 10.0 * r(9.0),
+                scale: 0.7 + 0.5 * r(10.0),
+            });
+        }
+        // None leaning out over a bare bank.
+        if (front - lip).dot(out) < 0.0 {
             continue;
         }
         let reach = r(2.0);
@@ -850,7 +897,7 @@ fn rim(edge: &[SoilEdge], us: &[f32], cols: (usize, usize)) -> (Faces, Faces, Ve
         };
         plants.push(LipPlant {
             kind,
-            foot: back.lerp(front, 0.45 + 0.45 * reach) - Vec3::Y * 0.05,
+            foot: lip_back.lerp(front, 0.45 + 0.45 * reach) - Vec3::Y * 0.05,
             yaw: 360.0 * r(4.0),
             lean: 15.0 + 35.0 * reach,
             scale: 0.7 + 0.6 * r(5.0),

@@ -141,3 +141,47 @@ fn the_top_rolls_back_into_the_ground() {
             .all(|(b, t)| b.z > t.z + 13.0 && b.y < t.y)
     );
 }
+
+#[test]
+fn the_turf_lies_over_the_grounds_edge_behind_the_lip_with_grass_on_it() {
+    // A straight edge along X at 20 high, facing -Z, its lip ragged.
+    let edge: Vec<SoilEdge> = (0..60)
+        .map(|i| SoilEdge {
+            at: Vec3::new(0.6 * i as f32, 20.0, 0.0),
+            out: Vec2::new(0.0, -1.0),
+            lip: 0.1 + 1.3 * hash(i as f32 * 0.37),
+            beyond: Vec2::ZERO,
+        })
+        .collect();
+    let us: Vec<f32> = edge.iter().map(|s| s.at.x).collect();
+    let (turf, _, plants) = rim(&edge, &us, (0, 59));
+    // No gaps: where the turf is pulled back to show the soil's bank it
+    // still covers the ground behind.
+    assert_eq!(turf.len(), 59 * 3);
+    let level = 20.0 + SOIL_OVER;
+    for (k, face) in turf.chunks(3).enumerate() {
+        let lip = edge[k].lip.min(edge[k + 1].lip);
+        let lip_most = edge[k].lip.max(edge[k + 1].lip);
+        let points = || face.iter().flatten();
+        // Over the ground from the soil's edge back past its own edge
+        // (which, steep where it drops to the face, showed as a grey
+        // shelf), then under it.
+        let over = &face[1];
+        assert!(over.iter().all(|p| p.y > level), "{k}: {over:?}");
+        let reach = over.iter().map(|p| p.z).fold(f32::MIN, f32::max);
+        assert!(reach >= lip + TURF_OVER - 0.01, "{k}: {reach}");
+        let back = points().map(|p| p.z).fold(f32::MIN, f32::max);
+        assert!(back >= lip + TURF_BACK - 0.01, "{k}: {back}");
+        assert!(
+            points()
+                .filter(|p| p.z > lip_most + TURF_OVER + 0.5)
+                .all(|p| p.y < level)
+        );
+    }
+    // Grass standing on it behind the edge, as well as leaning out at it.
+    let behind = plants
+        .iter()
+        .filter(|p| p.kind == LipKind::Grass && p.foot.z > 1.5 && p.lean < 16.0)
+        .count();
+    assert!(behind > 8, "{behind}");
+}

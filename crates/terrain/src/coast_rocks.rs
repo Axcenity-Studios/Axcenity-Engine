@@ -1283,6 +1283,56 @@ fn nearest_station(edge: &[SoilEdge], at: Vec2) -> Option<(usize, f32, f32, f32)
     Some((k, across, past, beside))
 }
 
+/// How far behind the soil's edge [`clear_rim_paint`] takes the cliff's
+/// paint off the ground, in units.
+const RIM_PAINT_BACK: f32 = 3.0;
+
+/// Takes the cliff's paint `layer` off the ground along its face's top
+/// `edge`: from a unit in front of the face's top to [`RIM_PAINT_BACK`]
+/// behind the soil's edge. The ground's first unit or so there drops
+/// steeply to the face (or into a notch where the edge steps back), so a
+/// rock layer that shows on steep ground showed there, a pale grey shelf
+/// with no grass between the turf and the grass behind it (2026-12-30).
+/// Its shape is left as it is. The rect it changed, if any.
+pub fn clear_rim_paint(
+    data: &mut TerrainData,
+    placement: &Placement,
+    edge: &[SoilEdge],
+    layer: usize,
+) -> Option<SampleRect> {
+    if layer >= axcenity_core::MAX_TERRAIN_LAYERS {
+        return None;
+    }
+    let (size_x, size_z) = data.size();
+    let reach = RIM_PAINT_BACK + 2.0;
+    let (x0, z0, x1, z1) = rect_round(data, placement, edge, reach, (size_x - 1, size_z - 1))?;
+    let mut clear = Vec::new();
+    for z in z0..=z1 {
+        for x in x0..=x1 {
+            let i = z * size_x + x;
+            if data.paint()[i][layer] == 0 {
+                continue;
+            }
+            let world = placement.to_world_xz(data, Vec2::new(x as f32, z as f32));
+            let Some((k, across, past, _)) = nearest_station(edge, world) else {
+                continue;
+            };
+            if past <= 0.0 && (-(edge[k].lip + RIM_PAINT_BACK)..=1.0).contains(&across) {
+                clear.push(i);
+            }
+        }
+    }
+    if clear.is_empty() {
+        return None;
+    }
+    let rect = SampleRect::new(x0, z0, x1 + 1, z1 + 1);
+    let paint = data.paint_mut_in(rect);
+    for i in clear {
+        paint[i][layer] = 0;
+    }
+    Some(rect)
+}
+
 /// Lays the soil along a cliff face's top `edge` in `data`: level,
 /// [`SOIL_OVER`] over the face's top, out to the edge's ragged line, cut
 /// under the top in front of it (the rock rolls over there, and turf

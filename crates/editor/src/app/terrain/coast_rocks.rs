@@ -419,6 +419,12 @@ impl EditorApp {
                 coast_rocks::lay_soil_along(data, &placement, &edge, &rocks, made.water);
             }
             coast::keep_heights(data, &placement, &kept, &before);
+            // No rock paint on the ground's edge behind the face's top.
+            if !edge.is_empty()
+                && let Some(layer) = made.paint
+            {
+                coast_rocks::clear_rim_paint(data, &placement, &edge, layer);
+            }
             // (The coast's own paint where there's no gravel layer: the
             // grass mustn't reach the water.)
             if let Some(layer) = made.foot_paint.or(made.paint) {

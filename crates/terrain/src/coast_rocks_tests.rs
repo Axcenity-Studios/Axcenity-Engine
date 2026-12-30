@@ -550,3 +550,43 @@ fn soil_along_a_faces_edge_rises_to_higher_land_behind_a_dip_with_no_bank() {
         }
     }
 }
+
+#[test]
+fn the_cliffs_paint_comes_off_the_ground_along_its_top_but_not_further_back() {
+    let mut data = TerrainData::flat(129, 129, 0.5).unwrap();
+    let placement = Placement {
+        position: Vec3::ZERO,
+        size: Vec3::new(128.0, 64.0, 128.0),
+    };
+    let all = data.bounds();
+    for weights in data.paint_mut_in(all) {
+        weights[2] = 200;
+    }
+    // A straight top along X at z = 0, facing -Z, its soil's edge 1 back.
+    let edge: Vec<SoilEdge> = (0..40)
+        .map(|i| SoilEdge {
+            at: Vec3::new(-12.0 + 0.6 * i as f32, 10.0, 0.0),
+            out: Vec2::new(0.0, -1.0),
+            lip: 1.0,
+            beyond: match i {
+                0 => Vec2::new(-1.0, 0.0),
+                39 => Vec2::new(1.0, 0.0),
+                _ => Vec2::ZERO,
+            },
+        })
+        .collect();
+    assert!(clear_rim_paint(&mut data, &placement, &edge, 2).is_some());
+    let rock_at = |x: f32, z: f32| {
+        let g = placement.to_grid(&data, x, z);
+        data.paint()[g.y.round() as usize * 129 + g.x.round() as usize][2]
+    };
+    // Off the ground from in front of the top to past the soil's edge.
+    for z in [-1.0, 0.0, 1.0, 2.0, 3.0, 4.0] {
+        assert_eq!(rock_at(0.0, z), 0, "{z}");
+    }
+    // Kept further back, further out and past the edge's ends.
+    assert_eq!(rock_at(0.0, 6.0), 200);
+    assert_eq!(rock_at(0.0, -3.0), 200);
+    assert_eq!(rock_at(20.0, 2.0), 200);
+    assert_eq!(clear_rim_paint(&mut data, &placement, &edge, 99), None);
+}
