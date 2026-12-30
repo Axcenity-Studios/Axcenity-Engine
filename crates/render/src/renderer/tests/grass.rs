@@ -901,12 +901,12 @@ fn the_ground_past_where_grass_ends_takes_on_its_colour() {
     );
 }
 
-/// Near the camera, the ground between a sparse grass's clumps is its
-/// floor of low blades and straw (`field_litter` in terrain.wgsl), greener
-/// than the bare soil it was until 2026-12-29 (a Lowland Forest's grass
-/// stood on soil, Paul's picture), and no darker mat.
+/// Near the camera, the ground between a sparse grass's clumps takes the
+/// grass's colour (`GRASS_NEAR_COVER` in terrain.wgsl), greener than the
+/// bare soil it was until 2026-12-29 (a Lowland Forest's grass stood on
+/// soil, Paul's picture), and no darker mat.
 #[test]
-fn the_ground_between_tufts_near_by_is_their_litter_not_bare_soil() {
+fn the_ground_between_tufts_near_by_is_grass_coloured_not_bare_soil() {
     let Some((device, queue)) = test_device() else {
         eprintln!("skipped: no graphics adapter on this machine");
         return;

@@ -188,10 +188,12 @@ pub const FOREST_GRASS: GrassPreset = GrassPreset {
     numbers: &[
         // Less clumped (2026-12-29: at Clumping 0.65 a third of the floor
         // was bare, so a new project's Lowland Forest was tufts standing
-        // on dirt). Taller and finer, greener and with more seed heads
-        // over it (later that day: beside photos of a summer meadow it was
-        // short, grey-olive tufts with a fifth of its blades straw).
-        ("BladeHeight", 1.4),
+        // on dirt). Finer, greener and with more seed heads over it (later
+        // that day: beside photos of a summer meadow it was grey-olive
+        // tufts with a fifth of its blades straw). Taller blades (1.4)
+        // looked better but cost 0.3 to 0.6 ms on the PC's Ultra bench
+        // (2026-12-30), so they stay 1.1.
+        ("BladeHeight", 1.1),
         ("BladeWidth", 0.038),
         ("Density", 7.0),
         ("Clumping", 0.35),

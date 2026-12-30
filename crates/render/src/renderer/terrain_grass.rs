@@ -98,8 +98,8 @@ const FAR_CLUMPS: f32 = 0.2;
 /// darkens its ground, and tinting the ground showing between its blades
 /// too only darkened it more (Overgrown Street's high view, PC 2026-12-24:
 /// starting at 0.35, the ground in the grass darkened as fast as past it,
-/// at every shade); there its ground is the litter of low blades and straw
-/// between tufts instead (`field_litter` in terrain.wgsl).
+/// at every shade); there the grass's colour covers most of the ground
+/// between its tufts instead (`GRASS_NEAR_COVER` in terrain.wgsl).
 const TINT_FROM: [f32; 2] = [0.65, 0.85];
 
 /// The share of the year's dryness (`Season::uniform`'s z) the grass's
