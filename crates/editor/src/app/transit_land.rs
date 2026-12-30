@@ -474,7 +474,7 @@ impl EditorApp {
         };
         ui.label(
             egui::RichText::new(tr_args(
-                "The track is longer now, so this line's trains can be {cars} cars.",
+                "This line's stations have room for {cars}-car trains.",
                 &[("cars", &cars)],
             ))
             .weak(),
