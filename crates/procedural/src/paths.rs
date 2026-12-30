@@ -1849,6 +1849,40 @@ pub fn apply_line_held(
     layer: Option<usize>,
     shoulder: Option<usize>,
 ) -> Applied {
+    apply_line_held_within(data, placement, line, held, path, layer, shoulder, None)
+}
+
+/// Only some of the ground, for [`apply_line_held_within`]: the places
+/// (seen from above, world X and Z) within `min` to `max` that `has`.
+pub struct Within<'a> {
+    pub min: Vec2,
+    pub max: Vec2,
+    pub has: &'a dyn Fn(Vec2) -> bool,
+}
+
+impl Within<'_> {
+    fn holds(&self, at: Vec2) -> bool {
+        at.cmpge(self.min).all() && at.cmple(self.max).all() && (self.has)(at)
+    }
+}
+
+/// [`apply_line_held`], changing only the ground `within` (all of it for
+/// `None`): there, each sample comes out as the whole Apply leaves it,
+/// as the road's line and how it's held are the whole road's. For laying
+/// a road again near where the ground changed, not all along it (a
+/// road crossing a dragged one was laid again end to end, a third of a
+/// second each, and changed the ground at its other junctions too).
+#[allow(clippy::too_many_arguments)]
+pub fn apply_line_held_within(
+    data: &mut TerrainData,
+    placement: &Placement,
+    line: &[Vec3],
+    held: &[Held],
+    path: &PathSettings,
+    layer: Option<usize>,
+    shoulder: Option<usize>,
+    within: Option<&Within>,
+) -> Applied {
     let paints = layer.is_some() || shoulder.is_some();
     let clears = path.clear_scatter && !data.foliage().is_empty();
     if !path.flatten && !paints && !clears {
@@ -1857,7 +1891,7 @@ pub fn apply_line_held(
     let line = line.to_vec();
     let mut applied = Applied::default();
     if clears {
-        applied.foliage = clear_foliage(data, placement, &line, path);
+        applied.foliage = clear_foliage(data, placement, &line, path, within);
     }
     if !path.flatten && !paints {
         return applied;
@@ -1913,6 +1947,24 @@ pub fn apply_line_held(
     let Some(rect) = rect_around(data, placement, &line, reach) else {
         return applied;
     };
+    // Only the samples within (all their box's, with a sample's margin).
+    let rect = match within {
+        Some(within) => {
+            let low = placement.to_grid(data, within.min.x, within.min.y).floor();
+            let high = placement.to_grid(data, within.max.x, within.max.y).ceil();
+            let clamp = |v: f32, from: usize, to: usize| (v.max(0.0) as usize).clamp(from, to);
+            SampleRect::new(
+                clamp(low.x, rect.x0, rect.x1),
+                clamp(low.y, rect.z0, rect.z1),
+                clamp(high.x + 1.0, rect.x0, rect.x1),
+                clamp(high.y + 1.0, rect.z0, rect.z1),
+            )
+        }
+        None => rect,
+    };
+    if rect.is_empty() {
+        return applied;
+    }
     let (size_x, _) = data.size();
     let step = f64::from(placement.cell_size(data).max_element());
     let paint = |layer| Operation::Paint {
@@ -1930,6 +1982,9 @@ pub fn apply_line_held(
     for z in rect.z0..rect.z1 {
         for x in rect.x0..rect.x1 {
             let at = placement.to_world_xz(data, Vec2::new(x as f32, z as f32));
+            if within.is_some_and(|within| !within.holds(at)) {
+                continue;
+            }
             let Some((away, y, segment, t)) = nearest_on(&line, at) else {
                 continue;
             };
@@ -2159,6 +2214,7 @@ fn clear_foliage(
     placement: &Placement,
     line: &[Vec3],
     path: &PathSettings,
+    within: Option<&Within>,
 ) -> usize {
     if line.is_empty() {
         return 0;
@@ -2178,6 +2234,9 @@ fn clear_foliage(
             let spot = Vec2::new(instance.x, instance.z);
             let at = placement.to_world_xz(data, spot);
             if at.x < min.x || at.y < min.y || at.x > max.x || at.y > max.y {
+                return false;
+            }
+            if within.is_some_and(|within| !within.holds(at)) {
                 return false;
             }
             let Some((away, ..)) = nearest_on(line, at) else {

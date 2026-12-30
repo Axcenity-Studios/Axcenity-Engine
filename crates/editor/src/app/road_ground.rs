@@ -943,9 +943,27 @@ fn put_ground_back_in(
     moved: &mut dyn FnMut(&World, Vec<String>),
     stopped: &dyn Fn() -> bool,
 ) -> (bool, Vec<String>) {
+    put_ground_back_near(world, was, moved, stopped, true)
+}
+
+/// [`put_ground_back_in`]; with `near_only`, the other roads lay their
+/// ground again only near where it changed ([`relay_places`]), else all
+/// along them (as tests compare).
+pub(super) fn put_ground_back_near(
+    world: &mut World,
+    was: &LaidGround,
+    moved: &mut dyn FnMut(&World, Vec<String>),
+    stopped: &dyn Fn() -> bool,
+    near_only: bool,
+) -> (bool, Vec<String>) {
     if was.is_empty() {
         return (false, Vec::new());
     }
+    // Each terrain before anything here changes it, to tell where it did.
+    let first: Vec<(InstanceId, Arc<TerrainData>)> = super::terrain_paths::terrains_in(world)
+        .into_iter()
+        .filter_map(|(terrain, _)| Some((terrain, Arc::clone(world.terrain(terrain)?))))
+        .collect();
     let roads: Vec<InstanceId> = world
         .descendants(world.workspace())
         .into_iter()
@@ -1060,14 +1078,17 @@ fn put_ground_back_in(
     // The moved roads first, then the others near them.
     again.sort_by_key(|road| !was.paths.contains(road));
     let mut warnings = Vec::new();
-    let mut staged = false;
+    // Where the ground changed, the old lines' put back and the moved
+    // roads laid again, once they are.
+    let mut since_first: Option<Vec<(InstanceId, ChangedGround)>> = None;
     for road in again {
         if stopped() {
             break;
         }
-        if !staged && !was.paths.contains(&road) {
+        let moved_road = was.paths.contains(&road);
+        if since_first.is_none() && !moved_road {
             moved(world, std::mem::take(&mut warnings));
-            staged = true;
+            since_first = Some(changed_since(world, &first));
         }
         let Some(settings) = world.get(road).and_then(PathSettings::of) else {
             continue;
@@ -1078,7 +1099,117 @@ fn put_ground_back_in(
             .and_then(|s| world.get(s))
             .map(|s| s.name().to_owned())
             .unwrap_or_default();
-        warnings.extend(super::terrain_paths::apply_path_in(world, road, &settings, &name).1);
+        let laid = each
+            .iter()
+            .find(|(each, _)| *each == road)
+            .map(|(_, laid)| laid);
+        let places = |terrain: InstanceId, line: &[Vec3]| {
+            relay_places(terrain, line, laid?, since_first.as_deref()?)
+        };
+        let near = (near_only && !moved_road).then_some(&places as super::terrain_paths::Near);
+        warnings
+            .extend(super::terrain_paths::apply_path_near(world, road, &settings, &name, near).1);
     }
     (unkept, warnings)
+}
+
+/// Where each terrain of `world` differs from how it was (`first`).
+fn changed_since(
+    world: &World,
+    first: &[(InstanceId, Arc<TerrainData>)],
+) -> Vec<(InstanceId, ChangedGround)> {
+    super::terrain_paths::terrains_in(world)
+        .into_iter()
+        .filter_map(|(terrain, placement)| {
+            let (_, before) = first.iter().find(|(on, _)| *on == terrain)?;
+            let now = world.terrain(terrain)?;
+            (!Arc::ptr_eq(before, now))
+                .then(|| (terrain, ChangedGround::between(before, now, &placement)))
+        })
+        .collect()
+}
+
+/// How far past a road's reach its ground is laid again round where the
+/// ground changed: what it reads beside itself for its height and how its
+/// line's heights are smoothed along it (`paths` `GROUND_SMOOTHING`) are a
+/// little farther than its reach.
+const RELAY_MARGIN: f32 = READ_MARGIN + CHANGED_CELL;
+
+/// Where a road that wasn't changed lays its ground again on `terrain`,
+/// its line there now `line`: the ground that changed within its reach
+/// (`changed`, and a bucket round it, for what the roads that changed lay
+/// beside it), and round each point of its line that moved since `laid`
+/// (its line before, which reads the ground beside it), out to its reach
+/// and a margin. A sample's ground is laid from the line and itself
+/// alone, so each there comes out as laying it all along would leave it;
+/// the rest stays as it is, which laying it all along changed by up to a
+/// unit at its other junctions (whichever road was laid last there had
+/// its way) and its ends on a slope. `None` (all along it) when its line
+/// can't be compared.
+fn relay_places(
+    terrain: InstanceId,
+    line: &[Vec3],
+    laid: &LaidGround,
+    changed: &[(InstanceId, ChangedGround)],
+) -> Option<Places> {
+    let (_, before, _, reach) = laid.roads.iter().find(|(on, ..)| *on == terrain)?;
+    if before.len() != line.len() {
+        return None;
+    }
+    let reach = reach + RELAY_MARGIN;
+    let mut places = Places::new();
+    if let Some((_, changed)) = changed.iter().find(|(on, _)| *on == terrain) {
+        let blocks = LineBlocks::new(line);
+        for &cell in changed.cells.keys() {
+            // (A bucket's corners are within one bucket of its middle.)
+            let middle = (Vec2::new(cell.0 as f32, cell.1 as f32) + 0.5) * CHANGED_CELL;
+            let near = axcenity_procedural::plan_index::nearest_on(line, &blocks, middle)
+                .is_some_and(|(away, ..)| away <= reach + CHANGED_CELL);
+            if near {
+                places.add_around(cell, CHANGED_CELL);
+            }
+        }
+    }
+    for (now, was) in line.iter().zip(before) {
+        if now != was {
+            places.add_around(ChangedGround::cell(Vec2::new(now.x, now.z)), reach);
+            places.add_around(ChangedGround::cell(Vec2::new(was.x, was.z)), reach);
+        }
+    }
+    Some(places)
+}
+
+/// Where to lay a road's ground again ([`relay_places`]): buckets of
+/// [`CHANGED_CELL`] units, and the box round them.
+pub(super) struct Places {
+    cells: std::collections::HashSet<(i32, i32)>,
+    pub(super) min: Vec2,
+    pub(super) max: Vec2,
+}
+
+impl Places {
+    fn new() -> Self {
+        Self {
+            cells: Default::default(),
+            min: Vec2::INFINITY,
+            max: Vec2::NEG_INFINITY,
+        }
+    }
+
+    pub(super) fn has(&self, at: Vec2) -> bool {
+        self.cells.contains(&ChangedGround::cell(at))
+    }
+
+    /// The buckets within `reach` of bucket `cell` (and it).
+    fn add_around(&mut self, cell: (i32, i32), reach: f32) {
+        let cells = (reach / CHANGED_CELL).ceil() as i32;
+        for x in cell.0 - cells..=cell.0 + cells {
+            for z in cell.1 - cells..=cell.1 + cells {
+                self.cells.insert((x, z));
+            }
+        }
+        let corner = |x: i32, z: i32| Vec2::new(x as f32, z as f32) * CHANGED_CELL;
+        self.min = self.min.min(corner(cell.0 - cells, cell.1 - cells));
+        self.max = self.max.max(corner(cell.0 + cells + 1, cell.1 + cells + 1));
+    }
 }
