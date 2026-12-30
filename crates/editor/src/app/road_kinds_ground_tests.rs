@@ -299,12 +299,6 @@ fn props_of(app: &EditorApp, path: InstanceId) -> Vec<Vec2> {
         .collect()
 }
 
-/// Whether a road of `kind` lays pieces of its own (paint-only paths lay
-/// none over terrain, so only their ground and grass are checked).
-fn has_pieces(app: &EditorApp, path: InstanceId) -> bool {
-    !app.world.descendants(path).is_empty()
-}
-
 #[test]
 fn every_road_kind_lies_on_uneven_grassy_ground_as_a_line_a_curve_and_two_joined_pieces() {
     let mut faults: Vec<String> = Vec::new();
@@ -316,7 +310,10 @@ fn every_road_kind_lies_on_uneven_grassy_ground_as_a_line_a_curve_and_two_joined
             let path = lay(&mut app, terrain, kind, shape);
             let settings = PathSettings::of(app.world.get(path).unwrap()).unwrap();
             let line = built_line(&app, path);
-            if has_pieces(&app, path) {
+            // Only a road that lays a surface of its own covers its ground:
+            // a paint-only path's pieces (a trail's steps up a slope) stand
+            // on its painted ground, which shows between them.
+            if settings.builds() {
                 let through = ground_through(&app, path, terrain, settings.width / 2.0);
                 if through > 0 {
                     faults.push(format!(
