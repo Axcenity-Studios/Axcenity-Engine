@@ -4196,6 +4196,14 @@ impl ClassName {
                 ),
                 ("RailingPostSpacing", Value::Number(5.0)),
                 ("PlankGap", Value::Number(0.05)),
+                // A path people walk (a footpath, trail or concrete path)
+                // lays steps where it climbs steeper than 1 in 7. Off here,
+                // so a path saved before steps came keeps its plain slope;
+                // the Footpath, Trail and Concrete Path presets turn it on.
+                ("HillSteps", Value::Bool(false)),
+                // What holds a painted path's edges: None (its paint's own
+                // edge), Steel, Timber or Concrete edging.
+                ("PathEdging", enum_item("TerrainPathEdging", "None")),
                 // Bike lanes along each edge (bikeways): None, Painted (a
                 // 1.5 m lane behind a solid line) or Buffered (and a
                 // hatched 600 mm buffer); BikeLaneGreen paints them green;
@@ -4684,6 +4692,14 @@ impl ClassName {
                 ("Glass", enum_item("PlanGlass", "Clear")),
                 // A window's stool (inside sill) and the apron under it.
                 ("Stool", Value::Bool(true)),
+                // What hangs inside a window: None, Curtains on a rod over
+                // it, a roller Blind in its frame, or Mixed (each window
+                // one, the other or neither), in DressingColor cloth.
+                ("Dressing", enum_item("PlanWindowDressing", "None")),
+                (
+                    "DressingColor",
+                    Value::Color3(Color3::new(0.94, 0.92, 0.87)),
+                ),
                 // A model file of a window's shutters, hung on the outside
                 // beside it (its `Left` and `Right` objects), painted
                 // ShutterColor. "" for none.
