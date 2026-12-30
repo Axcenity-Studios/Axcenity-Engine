@@ -4,7 +4,9 @@
 //! bays and spits. After water is painted or a river dug,
 //! [`roughen_new_waterline`] moves the ground near the waterline of the
 //! water the step added up or down a little, by a smooth noise, so the
-//! water's edge wanders across the bank. Only there: the ground by water
+//! water's edge wanders across the bank: a river's by a set height (its
+//! banks are dug 1 in 3), a lake's by a set distance across its bank in
+//! longer bays, whatever its slope ([`Waterline`]). Only there: the ground by water
 //! that was there before, the ground a road laid and the ground under or
 //! beside a part stay exactly as they were (the caller says which spots
 //! are a part's).
@@ -28,14 +30,44 @@ pub const RAGGED_SIZE: f32 = 10.0;
 /// Cells from the new water a sample may be to move.
 pub const RAGGED_REACH: usize = 2;
 /// Cells a sample keeps clear of water that was there before the step,
-/// and of the ground a road laid.
+/// and of the ground a road laid (or the reach, if more: a lake's).
 pub const RAGGED_KEEP: usize = 2;
+
+/// A lake's edge moves across its bank by up to this many units, in or
+/// out, whatever the bank's slope: the ground moves up or down by this
+/// times its slope (a lake's banks are often steep, where a set height
+/// hardly moves the edge; 2026-12-30 review).
+pub const LAKE_SHIFT: f32 = 1.8;
+/// Units across a lake's bays and points: longer and gentler than a
+/// river's.
+pub const LAKE_SIZE: f32 = 18.0;
+/// Units across the bank from the waterline over which a lake's shift
+/// fades out, up the bank and down into the water.
+pub const LAKE_FADE: f32 = 4.5;
+/// Units a lake's ground moves at most, up or down, so a cliff at the
+/// water doesn't crumble.
+pub const LAKE_MOST: f32 = 1.2;
+/// Cells from a lake's new water a sample may be to move.
+pub const LAKE_REACH: usize = 3;
+/// Banks flatter than this (rise over run) are left: the edge of water
+/// over a flat floor is where it was painted.
+const FLATTEST: f32 = 0.03;
 
 const NOISE_SEED: u64 = 0x7761_7465_726c_696e;
 
+/// Which water's waterline: a river's, whose ground moves by up to
+/// [`RAGGED_HEIGHT`] (its banks are 1 in 3, so that moves the edge about a
+/// unit), or a lake's, whose edge moves across its bank by up to
+/// [`LAKE_SHIFT`] in longer bays, whatever the slope.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Waterline {
+    River,
+    Lake,
+}
+
 /// Moves the ground near the waterline of the painted water the step
 /// `recorder` holds added (cells with no water before and some now), as
-/// the module says, and keeps a copy of what it changes in `recorder`, so
+/// `kind`'s, as the module says, and keeps a copy of what it changes in `recorder`, so
 /// it's in the same undo step. Leaves alone every sample within
 /// [`RAGGED_KEEP`] cells of water there before the step or of ground a
 /// road laid, every sample less than [`RAGGED_BAND`] over the terrain's
@@ -48,6 +80,7 @@ const NOISE_SEED: u64 = 0x7761_7465_726c_696e;
 pub fn roughen_new_waterline(
     data: &mut TerrainData,
     placement: &Placement,
+    kind: Waterline,
     flood: Option<f32>,
     recorder: &mut EditRecorder,
     is_parts: impl Fn(Vec2, f32) -> bool,
@@ -80,7 +113,11 @@ pub fn roughen_new_waterline(
         (usize::MAX, usize::MAX, 0, 0),
         |(x0, z0, x1, z1), &(x, z, _)| (x0.min(x), z0.min(z), x1.max(x + 1), z1.max(z + 1)),
     );
-    let grow = RAGGED_REACH + 1;
+    let reach = match kind {
+        Waterline::River => RAGGED_REACH,
+        Waterline::Lake => LAKE_REACH,
+    };
+    let grow = reach + 1;
     let rect = SampleRect::new(
         bounds.0.saturating_sub(grow),
         bounds.1.saturating_sub(grow),
@@ -93,7 +130,7 @@ pub fn roughen_new_waterline(
     // heights' units): the nearest added cell's.
     let mut level: Vec<Option<(usize, f32)>> = vec![None; width * depth];
     for &(cx, cz, water) in &added {
-        let reach = RAGGED_REACH as isize;
+        let reach = reach as isize;
         for dz in -reach..=reach {
             for dx in -reach..=reach {
                 let (x, z) = (cx as isize + dx, cz as isize + dz);
@@ -115,7 +152,7 @@ pub fn roughen_new_waterline(
     // Samples kept as they are: near water there before the step, or the
     // ground a road laid.
     let kept = data.kept_ground();
-    let keep_reach = RAGGED_KEEP as isize;
+    let keep_reach = RAGGED_KEEP.max(reach) as isize;
     let mut keep = vec![false; width * depth];
     for z in rect.z0..rect.z1 {
         for x in rect.x0..rect.x1 {
@@ -138,6 +175,7 @@ pub fn roughen_new_waterline(
     // Every move worked out from the heights as they are, then made.
     let noise = Noise::new(NOISE_SEED);
     let band = RAGGED_BAND / placement.size.y;
+    let cell = placement.cell_size(data);
     let flood = flood.map(|y| placement.height_of(y + RAGGED_BAND));
     // The highest water of the cells with sample (`x`, `z`) as a corner,
     // if some of them have none: the painted water's edge.
@@ -165,18 +203,45 @@ pub fn roughen_new_waterline(
                 continue;
             }
             let height = data.height(x as isize, z as isize);
-            let off = (height - water).abs();
-            if off >= band || flood.is_some_and(|flood| height < flood) {
+            if flood.is_some_and(|flood| height < flood) {
                 continue;
             }
+            let off = (height - water).abs();
+            let by = match kind {
+                Waterline::River => {
+                    if off >= band {
+                        continue;
+                    }
+                    let xz = placement.to_world_xz(data, Vec2::new(x as f32, z as f32));
+                    let bump = noise.fbm(xz.x / RAGGED_SIZE, xz.y / RAGGED_SIZE, 2, 0.45, 2.3);
+                    RAGGED_HEIGHT / placement.size.y
+                        * (bump * 1.6).clamp(-1.0, 1.0)
+                        * (1.0 - smoothstep(0.0, band, off))
+                }
+                Waterline::Lake => {
+                    // The bank's slope (rise over run) and how far across
+                    // it the waterline is.
+                    let slope = slope_at(data, placement, cell, x, z);
+                    if slope < FLATTEST {
+                        continue;
+                    }
+                    let across = off * placement.size.y / slope;
+                    if across >= LAKE_FADE {
+                        continue;
+                    }
+                    let xz = placement.to_world_xz(data, Vec2::new(x as f32, z as f32));
+                    let bump = noise.fbm(xz.x / LAKE_SIZE, xz.y / LAKE_SIZE, 2, 0.35, 2.1);
+                    // Ground lowered by the shift times the slope is ground
+                    // the water reaches the shift further up the bank.
+                    let shift = LAKE_SHIFT * (bump * 2.4).clamp(-1.0, 1.0);
+                    let fade = 1.0 - smoothstep(0.0, LAKE_FADE, across);
+                    (-shift * slope * fade).clamp(-LAKE_MOST, LAKE_MOST) / placement.size.y
+                }
+            };
             let xz = placement.to_world_xz(data, Vec2::new(x as f32, z as f32));
             if is_parts(xz, placement.world_y(height)) {
                 continue;
             }
-            let bump = noise.fbm(xz.x / RAGGED_SIZE, xz.y / RAGGED_SIZE, 2, 0.45, 2.3);
-            let by = RAGGED_HEIGHT / placement.size.y
-                * (bump * 1.6).clamp(-1.0, 1.0)
-                * (1.0 - smoothstep(0.0, band, off));
             let mut to = height + by;
             if let Some(edge) = edge_water(data, x, z) {
                 to = to.max(edge.min(height));
@@ -195,6 +260,16 @@ pub fn roughen_new_waterline(
         heights[z * size_x + x] = height.clamp(0.0, 1.0);
     }
     moves.len()
+}
+
+/// The ground's slope (rise over run) at sample (`x`, `z`), from its
+/// neighbours either side.
+fn slope_at(data: &TerrainData, placement: &Placement, cell: Vec2, x: usize, z: usize) -> f32 {
+    let h = |x: isize, z: isize| data.height(x, z) * placement.size.y;
+    let (x, z) = (x as isize, z as isize);
+    let gx = (h(x + 1, z) - h(x - 1, z)) / (2.0 * cell.x);
+    let gz = (h(x, z + 1) - h(x, z - 1)) / (2.0 * cell.y);
+    Vec2::new(gx, gz).length()
 }
 
 #[cfg(test)]

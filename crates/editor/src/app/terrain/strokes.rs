@@ -378,7 +378,11 @@ impl EditorApp {
         );
         // New painted water's waterline a little uneven, in the same step.
         if painted_water {
-            self.roughen_waterline(active.terrain, &mut active.recorder);
+            self.roughen_waterline(
+                active.terrain,
+                axcenity_terrain::waterline::Waterline::Lake,
+                &mut active.recorder,
+            );
         }
         let Some(edit) = self
             .world

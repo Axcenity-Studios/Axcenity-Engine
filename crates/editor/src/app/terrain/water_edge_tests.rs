@@ -172,13 +172,14 @@ fn a_new_ponds_waterline_wanders_in_the_same_undo_step() {
             continue;
         }
         moved += 1;
-        assert!(
-            by.abs() <= axcenity_terrain::waterline::RAGGED_HEIGHT + 1e-4,
-            "sample {i} moved {by}"
-        );
+        // A lake's edge moves across the bank (1 in 5 here) by up to
+        // LAKE_SHIFT, the ground by that times the slope, and only within
+        // LAKE_FADE across the bank of the waterline.
+        use axcenity_terrain::waterline::{LAKE_FADE, LAKE_SHIFT};
+        assert!(by.abs() <= LAKE_SHIFT / 5.0 + 1e-3, "sample {i} moved {by}");
         let off = (was - level).abs() * placement.size.y;
         assert!(
-            off < axcenity_terrain::waterline::RAGGED_BAND,
+            off < LAKE_FADE / 5.0 + 1e-3,
             "sample {i} {off} units off the water moved"
         );
     }

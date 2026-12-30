@@ -16,7 +16,7 @@ use super::*;
 use crate::terrain_studio::scatter::BANK_SET;
 use crate::terrain_studio::{BankPlanting, bank_planting};
 use axcenity_procedural::obstacles::Obstacles;
-use axcenity_terrain::waterline::roughen_new_waterline;
+use axcenity_terrain::waterline::{Waterline, roughen_new_waterline};
 
 /// What the Output says when the banks are planted.
 pub(super) const BANKS_NOTE: &str = "Planted the banks with reeds, sedge tufts and stones (the scatter rules Bank Stones, Bank Sedges and Bank Reeds on the terrain). Untick Bank plants in the tool's options to leave the next terrain's bare.";
@@ -28,8 +28,14 @@ pub(super) const PART_MARGIN: f32 = 2.0;
 
 impl EditorApp {
     /// Makes the waterline of the water `recorder`'s step added to
-    /// `terrain` a little uneven, keeping what it changes in `recorder`.
-    pub(super) fn roughen_waterline(&mut self, terrain: InstanceId, recorder: &mut EditRecorder) {
+    /// `terrain` a little uneven, as `kind`'s, keeping what it changes in
+    /// `recorder`.
+    pub(super) fn roughen_waterline(
+        &mut self,
+        terrain: InstanceId,
+        kind: Waterline,
+        recorder: &mut EditRecorder,
+    ) {
         let Some(placement) = self.world.get(terrain).and_then(Placement::of) else {
             return;
         };
@@ -38,7 +44,7 @@ impl EditorApp {
         let Some(data) = self.world.terrain_mut(terrain) else {
             return;
         };
-        roughen_new_waterline(data, &placement, flood, recorder, |at, ground| {
+        roughen_new_waterline(data, &placement, kind, flood, recorder, |at, ground| {
             parts
                 .iter()
                 .any(|part| part.blocks(at, ground, PART_MARGIN))
