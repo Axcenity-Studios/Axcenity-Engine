@@ -1070,12 +1070,25 @@ impl Humanoids {
             eased_vel.z += (raw_vel.z - eased_vel.z) * alpha;
         }
         let eased_vel = *eased_vel;
+        // As fast for a body of the clips' build: legs made shorter
+        // (`BodyHeight`, `LegLength`) cover less ground in a stride of the
+        // same clip, so that body walks as the clips do a little faster,
+        // with quicker, shorter steps, and its feet keep up (2026-12-30).
+        let legs = pieces
+            .animator
+            .and_then(|id| world.get(id))
+            .and_then(|animator| animator.parent())
+            .and_then(|body| axcenity_anim::BodyShape::read(world, body))
+            .map_or(1.0, |shape| {
+                shape.get("BodyHeight") * shape.get("LegLength")
+            });
+        let paced = eased / legs.max(0.25);
         if let Some(live) = pieces.animator.and_then(|id| world.animator_mut(id))
             && let Some(axcenity_core::Parameter::Number(value)) =
                 live.parameters.get_mut(SPEED_PARAMETER)
-            && (*value - f64::from(eased)).abs() > 1e-4
+            && (*value - f64::from(paced)).abs() > 1e-4
         {
-            *value = f64::from(eased);
+            *value = f64::from(paced);
         }
         // Where the controller means to go, for the Animator's predicted
         // path (MM2), unless a script set its own.
@@ -1578,7 +1591,10 @@ const VAULT_BLEND: f64 = 0.08;
 /// How far from straight ahead (radians, 35°) a character may be going
 /// for a stop to brake: strafing or turning, it just stands.
 const STOP_AHEAD: f32 = 35.0 * std::f32::consts::PI / 180.0;
-/// The Animator Number parameter a Humanoid keeps at how fast it walks.
+/// The Animator Number parameter a Humanoid keeps at how fast it walks,
+/// for a body of the clips' build: over its legs' length factor
+/// (`BodyHeight` times `LegLength`), so a shorter body's blend tree plays
+/// its strides as fast as its feet go over the ground.
 pub const SPEED_PARAMETER: &str = "Speed";
 /// How long `Speed` takes to come most of the way (63%) to a new speed, in
 /// seconds: a tenth, so a blend tree eases from walk to run as the

@@ -660,7 +660,14 @@ pub(crate) fn plant(
             // Put down where it is now: where the animation has it, or, still
             // easing away from a hold just let go, on the way from there, so
             // nothing jumps.
-            (true, Some(part), None) if !in_air && (hold.stepped || hold.weight == 0.0) => {
+            // Not while still well short of where the animation has it
+            // (a start's first step, its swing cut short): that ends as a
+            // step, below, so it's put down there rather than far behind.
+            (true, Some(part), None)
+                if !in_air
+                    && (hold.stepped || hold.weight == 0.0)
+                    && !short_of(hold, target, reach) =>
+            {
                 space(part).map(|space| {
                     hold.stepped = false;
                     let now = target + (hold.at - target) * Vec3::new(1.0, 0.0, 1.0) * hold.weight;
@@ -703,6 +710,16 @@ pub(crate) fn plant(
             } else {
                 (STEP_RISE, STEP_LIFT_SHARE)
             };
+            hold.step = 0.0;
+            hold.step_left = hold.weight;
+            hold.from_weight = hold.weight;
+            hold.waited = 0.0;
+        } else if !was_held && down && !in_air && !other_stepping && short_of(hold, target, reach) {
+            // Coming down short (see above): on across to the animation's
+            // foot in the air, as a step from where it is.
+            hold.stepped = false;
+            hold.skim = false;
+            hold.lifts = (STEP_RISE, STEP_LIFT_SHARE);
             hold.step = 0.0;
             hold.step_left = hold.weight;
             hold.from_weight = hold.weight;
@@ -898,6 +915,27 @@ pub(crate) fn plant(
             pose[toe].rotation = (parent.inverse() * in_file(tips_up[side]) * animated).normalize();
         }
     }
+}
+
+/// How far short of where the animation has it (along the ground, a share
+/// of the leg) a foot easing back from a hold it was let go of may be put
+/// down; farther, it steps on across first.
+const PUT_SHORT_SHARE: f32 = 0.15;
+/// And how much of its way back from the hold it must still have to go
+/// (its weight): nearly done, it's put down where it is, since a step
+/// over what is left would take a frame or two and jump.
+const PUT_SHORT_WEIGHT: f32 = 0.3;
+
+/// Whether a foot easing back from where it was held (`hold`, let go and
+/// not stepping) is still more than [`PUT_SHORT_SHARE`] of the leg short of
+/// `target`, the animation's foot, with at least [`PUT_SHORT_WEIGHT`] of
+/// its way to go.
+fn short_of(hold: &Hold, target: Vec3, reach: f32) -> bool {
+    let by = (hold.at - target) * hold.weight;
+    hold.put.is_none()
+        && hold.step_left == 0.0
+        && hold.weight >= PUT_SHORT_WEIGHT
+        && Vec3::new(by.x, 0.0, by.z).length() > reach * PUT_SHORT_SHARE
 }
 
 /// How far (radians) ground with this `normal` rises along `toward`, level.

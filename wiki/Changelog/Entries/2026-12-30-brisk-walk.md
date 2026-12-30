@@ -1,0 +1,4 @@
+---
+date: 2026-12-30
+---
+- **The default walk is a walk, not a slow jog** (`assets/characters/human/brisk_walk.py`, `project` `default_humanoid.rs`, `gameplay` `humanoid.rs`, `anim` `feet.rs`): a new starter take, `BriskWalk` (the library's stroll taken up to 1.75 m a second), sits in the default Walk tree at 5 and 6 units a second, and the jog mixes in only from 6. At the Natural preset's 5 units a second the character takes 120 steps a minute of 0.87 m with one foot always down and the hips bobbing 4.5 cm, where it took 95 of 1.1 m with both feet off the ground for 0.18 s of each. The Humanoid's `Speed` parameter is over the body's leg length, so shorter and taller bodies keep their feet under them too. Setting off from standing no longer hops on the first steps: a foot the walk puts down short of where it is drawn steps on across in the air. `docs/rendering/animation.md` (A walker's pace), `docs/scripting/api-character.md`.
