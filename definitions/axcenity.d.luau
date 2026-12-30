@@ -6528,6 +6528,8 @@ declare extern type SplinePoint extends Instance with
 	Elevation: any
 	--- When true, the curve runs in a straight line from this point to the next, and the stretches either side leave that line along it, so a road's straight and its curves meet smoothly. False (the default) bends through the point as its TangentMode says.
 	Straight: boolean
+	--- With TangentMode Auto: how far the curve rounds out on both sides of the point, its handles this many times as long as usual, from 0.25 to 3. 1 (the default) is the usual smooth curve. Dragging a road's point in the editor raises it where the bend would otherwise be too tight for the road.
+	Smoothing: number
 	[string]: any
 end
 
