@@ -102,6 +102,8 @@ pub(crate) struct RoadOptions {
     /// (`procedural::junction_control`).
     pub junctions: JunctionControl,
     pub follow_ground: bool,
+    /// Steps where a path people walk is steep (`procedural::hill_steps`).
+    pub hill_steps: bool,
     /// What stands along its edges (`procedural::road_props`).
     pub barrier: Barrier,
     pub barrier_sides: Sides,
@@ -275,6 +277,7 @@ impl RoadOptions {
             stop_lines: get("StopLines") != Some(Value::Bool(false)),
             junctions: JunctionControl::from_name(&item("JunctionControl")),
             follow_ground: on("FollowGround"),
+            hill_steps: on("HillSteps"),
             barrier: BARRIERS
                 .into_iter()
                 .find(|b| barrier_name(*b) == item("Barrier"))
@@ -487,6 +490,7 @@ impl RoadOptions {
                 enum_value("TerrainPathJunctionControl", self.junctions.name()),
             ),
             ("FollowGround", Value::Bool(self.follow_ground)),
+            ("HillSteps", Value::Bool(self.hill_steps)),
             (
                 "Barrier",
                 enum_value("TerrainPathBarrier", barrier_name(self.barrier)),
@@ -624,6 +628,18 @@ impl RoadOptions {
     /// a railway's ballast bed isn't.
     pub(super) fn paved(&self) -> bool {
         !matches!(self.surface, Surface::None | Surface::Track)
+    }
+
+    /// Whether it's a path people walk, which lays steps where it's
+    /// steep (`procedural::hill_steps::walked`).
+    pub(super) fn walked(&self) -> bool {
+        self.width > 0.0
+            && self.width <= 8.0
+            && !self.curbs
+            && self.sidewalk <= 0.0
+            && matches!(self.surface, Surface::None | Surface::Concrete)
+            && !self.wheel_tracks
+            && !self.rail()
     }
 
     /// Whether it's a railway (so it has tracks, not lanes).
@@ -1721,6 +1737,21 @@ fn more_road_options(ui: &mut egui::Ui, options: &mut RoadOptions, start: &RoadO
         }
         if options.surface == Surface::Planks {
             boardwalk_options(ui, options, start);
+        }
+        if options.walked() {
+            setting(
+                ui,
+                tr("Steps on steep parts"),
+                "HillSteps",
+                tr(
+                    "Lay steps where the path climbs steeper than about 1 in 7. Turn it off for \
+                     a path for bikes or wheelchairs, which keeps its slope.",
+                ),
+                &mut options.hill_steps,
+                &start.hill_steps,
+            );
+            crate::widgets::toggle(ui, &mut options.hill_steps);
+            ui.end_row();
         }
         setting(
             ui,

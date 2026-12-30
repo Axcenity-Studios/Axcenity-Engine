@@ -98,6 +98,41 @@ fn a_gentle_path_a_street_and_a_path_with_steps_off_lay_none() {
 }
 
 #[test]
+fn a_path_saved_before_steps_came_keeps_its_slope_and_new_footpaths_lay_them() {
+    // A footpath's settings with HillSteps left at the class's own
+    // value, as one saved before the property was there loads.
+    let mut world = World::new();
+    let workspace = world.workspace();
+    let spline = world.create(ClassName::Spline).unwrap();
+    world.set_parent(spline, Some(workspace)).unwrap();
+    let id = world.create(ClassName::TerrainPath).unwrap();
+    world.set_parent(id, Some(spline)).unwrap();
+    for (name, value) in PathPreset::Footpath.properties() {
+        if name != "HillSteps" {
+            world.set_property(id, name, value).unwrap();
+        }
+    }
+    let saved = PathSettings::of(world.get(id).unwrap()).unwrap();
+    assert!(!saved.hill_steps);
+    assert!(hill_steps::flights(&saved, &hill(3.0, 10.0)).is_empty());
+    // Footpaths, trails and concrete paths drawn now lay them; others don't.
+    for preset in [
+        PathPreset::Footpath,
+        PathPreset::Trail,
+        PathPreset::ConcretePath,
+    ] {
+        assert!(path(preset).hill_steps, "{preset:?}");
+    }
+    for preset in [
+        PathPreset::Street,
+        PathPreset::Boardwalk,
+        PathPreset::GravelRoad,
+    ] {
+        assert!(!path(preset).hill_steps, "{preset:?}");
+    }
+}
+
+#[test]
 fn steps_are_only_seen_and_an_unseen_slab_along_their_fronts_is_walked_on() {
     let line = hill(3.0, 10.0);
     let footpath = path(PathPreset::Footpath);
