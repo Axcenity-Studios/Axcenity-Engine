@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "gameplay"
+title = "Players start apart on a small SpawnPoint"
+details = "On a new project's 6-unit SpawnPoint a second player started 2 units from the first, against them. Each player now stands at least 3 units from the others."
+features = []
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"
