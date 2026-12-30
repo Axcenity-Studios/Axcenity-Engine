@@ -1,0 +1,123 @@
+{
+  "de": {
+    "A dark, dense hedge of flat needles, for tall formal walls of green.": "Eine dunkle, dichte Hecke aus flachen Nadeln, für hohe, streng geschnittene grüne Wände.",
+    "A garden hedge of small glossy oval leaves, clipped to the selected block's shape.": "Eine Gartenhecke aus kleinen, glänzenden ovalen Blättern, in die Form des ausgewählten Blocks geschnitten.",
+    "A low, tight hedge of tiny round leaves, for bed edges and knot gardens.": "Eine niedrige, dichte Hecke aus winzigen runden Blättern, für Beeteinfassungen und Knotengärten.",
+    "Box hedge": "Buchsbaumhecke",
+    "Hedge from the selection": "Hecke aus der Auswahl",
+    "Make a hedge from the selection: {what}": "Hecke aus der Auswahl machen: {what}",
+    "Privet hedge": "Ligusterhecke",
+    "Select blocks shaped like the hedges you want first: each becomes one.": "Wähle zuerst Blöcke in der Form der gewünschten Hecken aus: Aus jedem wird eine.",
+    "Yew hedge": "Eibenhecke"
+  },
+  "es": {
+    "A dark, dense hedge of flat needles, for tall formal walls of green.": "Un seto oscuro y denso de agujas planas, para altos muros verdes de jardín formal.",
+    "A garden hedge of small glossy oval leaves, clipped to the selected block's shape.": "Un seto de jardín de hojas ovaladas, pequeñas y brillantes, recortado con la forma del bloque seleccionado.",
+    "A low, tight hedge of tiny round leaves, for bed edges and knot gardens.": "Un seto bajo y compacto de hojas redondas diminutas, para bordes de parterres y jardines de nudos.",
+    "Box hedge": "Seto de boj",
+    "Hedge from the selection": "Seto a partir de la selección",
+    "Make a hedge from the selection: {what}": "Hacer un seto a partir de la selección: {what}",
+    "Privet hedge": "Seto de aligustre",
+    "Select blocks shaped like the hedges you want first: each becomes one.": "Primero selecciona bloques con la forma de los setos que quieres: cada uno se convierte en uno.",
+    "Yew hedge": "Seto de tejo"
+  },
+  "fr": {
+    "A dark, dense hedge of flat needles, for tall formal walls of green.": "Une haie sombre et dense d'aiguilles plates, pour de hauts murs de verdure à la française.",
+    "A garden hedge of small glossy oval leaves, clipped to the selected block's shape.": "Une haie de jardin aux petites feuilles ovales et brillantes, taillée à la forme du bloc sélectionné.",
+    "A low, tight hedge of tiny round leaves, for bed edges and knot gardens.": "Une haie basse et serrée aux minuscules feuilles rondes, pour les bordures de massifs et les jardins de nœuds.",
+    "Box hedge": "Haie de buis",
+    "Hedge from the selection": "Haie à partir de la sélection",
+    "Make a hedge from the selection: {what}": "Faire une haie à partir de la sélection : {what}",
+    "Privet hedge": "Haie de troène",
+    "Select blocks shaped like the hedges you want first: each becomes one.": "Sélectionnez d'abord des blocs ayant la forme des haies voulues : chacun en devient une.",
+    "Yew hedge": "Haie d'if"
+  },
+  "it": {
+    "A dark, dense hedge of flat needles, for tall formal walls of green.": "Una siepe scura e fitta di aghi piatti, per alte pareti verdi da giardino formale.",
+    "A garden hedge of small glossy oval leaves, clipped to the selected block's shape.": "Una siepe da giardino di piccole foglie ovali e lucide, potata nella forma del blocco selezionato.",
+    "A low, tight hedge of tiny round leaves, for bed edges and knot gardens.": "Una siepe bassa e fitta di minuscole foglie tonde, per bordure di aiuole e giardini all'italiana.",
+    "Box hedge": "Siepe di bosso",
+    "Hedge from the selection": "Siepe dalla selezione",
+    "Make a hedge from the selection: {what}": "Crea una siepe dalla selezione: {what}",
+    "Privet hedge": "Siepe di ligustro",
+    "Select blocks shaped like the hedges you want first: each becomes one.": "Seleziona prima blocchi con la forma delle siepi che vuoi: ognuno diventa una siepe.",
+    "Yew hedge": "Siepe di tasso"
+  },
+  "ja": {
+    "A dark, dense hedge of flat needles, for tall formal walls of green.": "平たい針葉の、暗く密な生け垣。背の高い整形式の緑の壁に。",
+    "A garden hedge of small glossy oval leaves, clipped to the selected block's shape.": "つやのある小さな楕円形の葉の庭の生け垣。選択したブロックの形に刈り込まれます。",
+    "A low, tight hedge of tiny round leaves, for bed edges and knot gardens.": "ごく小さな丸い葉の、低く詰まった生け垣。花壇の縁取りや幾何学式庭園に。",
+    "Box hedge": "ツゲの生け垣",
+    "Hedge from the selection": "選択から生け垣",
+    "Make a hedge from the selection: {what}": "選択から生け垣を作る: {what}",
+    "Privet hedge": "イボタノキの生け垣",
+    "Select blocks shaped like the hedges you want first: each becomes one.": "先に、作りたい生け垣の形をしたブロックを選択してください。それぞれが生け垣になります。",
+    "Yew hedge": "イチイの生け垣"
+  },
+  "ko": {
+    "A dark, dense hedge of flat needles, for tall formal walls of green.": "납작한 바늘잎의 짙고 빽빽한 생울타리로, 높고 반듯한 초록 벽에 어울립니다.",
+    "A garden hedge of small glossy oval leaves, clipped to the selected block's shape.": "윤기 나는 작은 타원형 잎의 정원 생울타리로, 선택한 블록 모양으로 다듬어집니다.",
+    "A low, tight hedge of tiny round leaves, for bed edges and knot gardens.": "아주 작은 둥근 잎의 낮고 촘촘한 생울타리로, 화단 가장자리와 매듭 정원에 어울립니다.",
+    "Box hedge": "회양목 생울타리",
+    "Hedge from the selection": "선택 항목으로 생울타리",
+    "Make a hedge from the selection: {what}": "선택 항목으로 생울타리 만들기: {what}",
+    "Privet hedge": "쥐똥나무 생울타리",
+    "Select blocks shaped like the hedges you want first: each becomes one.": "먼저 원하는 생울타리 모양의 블록을 선택하세요. 각 블록이 생울타리가 됩니다.",
+    "Yew hedge": "주목 생울타리"
+  },
+  "pl": {
+    "A dark, dense hedge of flat needles, for tall formal walls of green.": "Ciemny, gęsty żywopłot z płaskich igieł, na wysokie, regularne zielone ściany.",
+    "A garden hedge of small glossy oval leaves, clipped to the selected block's shape.": "Ogrodowy żywopłot z małych, błyszczących owalnych liści, przycięty do kształtu zaznaczonego bloku.",
+    "A low, tight hedge of tiny round leaves, for bed edges and knot gardens.": "Niski, zwarty żywopłot z drobnych okrągłych liści, na obrzeża rabat i ogrody węzłowe.",
+    "Box hedge": "Żywopłot bukszpanowy",
+    "Hedge from the selection": "Żywopłot z zaznaczenia",
+    "Make a hedge from the selection: {what}": "Zrób żywopłot z zaznaczenia: {what}",
+    "Privet hedge": "Żywopłot z ligustru",
+    "Select blocks shaped like the hedges you want first: each becomes one.": "Najpierw zaznacz bloki w kształcie żywopłotów, które chcesz: każdy stanie się jednym.",
+    "Yew hedge": "Żywopłot cisowy"
+  },
+  "pt-BR": {
+    "A dark, dense hedge of flat needles, for tall formal walls of green.": "Uma cerca viva escura e densa de agulhas achatadas, para altas paredes verdes de jardim formal.",
+    "A garden hedge of small glossy oval leaves, clipped to the selected block's shape.": "Uma cerca viva de jardim com folhas ovais pequenas e brilhantes, podada no formato do bloco selecionado.",
+    "A low, tight hedge of tiny round leaves, for bed edges and knot gardens.": "Uma cerca viva baixa e fechada de folhas redondas minúsculas, para bordas de canteiros e jardins de nós.",
+    "Box hedge": "Cerca viva de buxo",
+    "Hedge from the selection": "Cerca viva a partir da seleção",
+    "Make a hedge from the selection: {what}": "Fazer uma cerca viva a partir da seleção: {what}",
+    "Privet hedge": "Cerca viva de alfeneiro",
+    "Select blocks shaped like the hedges you want first: each becomes one.": "Primeiro selecione blocos no formato das cercas vivas que você quer: cada um vira uma.",
+    "Yew hedge": "Cerca viva de teixo"
+  },
+  "ru": {
+    "A dark, dense hedge of flat needles, for tall formal walls of green.": "Тёмная густая изгородь из плоской хвои, для высоких строгих зелёных стен.",
+    "A garden hedge of small glossy oval leaves, clipped to the selected block's shape.": "Садовая изгородь из мелких блестящих овальных листьев, подстриженная по форме выделенного блока.",
+    "A low, tight hedge of tiny round leaves, for bed edges and knot gardens.": "Низкая плотная изгородь из крошечных круглых листьев, для бордюров клумб и узорных садов.",
+    "Box hedge": "Изгородь из самшита",
+    "Hedge from the selection": "Живая изгородь из выделения",
+    "Make a hedge from the selection: {what}": "Сделать живую изгородь из выделения: {what}",
+    "Privet hedge": "Изгородь из бирючины",
+    "Select blocks shaped like the hedges you want first: each becomes one.": "Сначала выделите блоки в форме нужных изгородей: каждый станет изгородью.",
+    "Yew hedge": "Изгородь из тиса"
+  },
+  "tr": {
+    "A dark, dense hedge of flat needles, for tall formal walls of green.": "Yassı iğne yapraklı koyu, sık bir çit; uzun, düzenli yeşil duvarlar için.",
+    "A garden hedge of small glossy oval leaves, clipped to the selected block's shape.": "Küçük, parlak oval yapraklı bir bahçe çiti; seçili bloğun biçiminde budanır.",
+    "A low, tight hedge of tiny round leaves, for bed edges and knot gardens.": "Minik yuvarlak yapraklı alçak, sık bir çit; tarh kenarları ve düğüm bahçeleri için.",
+    "Box hedge": "Şimşir çiti",
+    "Hedge from the selection": "Seçimden çit",
+    "Make a hedge from the selection: {what}": "Seçimden çit yap: {what}",
+    "Privet hedge": "Kurtbağrı çiti",
+    "Select blocks shaped like the hedges you want first: each becomes one.": "Önce istediğiniz çitlerin biçimindeki blokları seçin: her biri bir çit olur.",
+    "Yew hedge": "Porsuk çiti"
+  },
+  "zh-Hans": {
+    "A dark, dense hedge of flat needles, for tall formal walls of green.": "由扁平针叶组成的深色浓密绿篱，用于高大规整的绿墙。",
+    "A garden hedge of small glossy oval leaves, clipped to the selected block's shape.": "由光亮的椭圆形小叶组成的庭院绿篱，修剪成所选方块的形状。",
+    "A low, tight hedge of tiny round leaves, for bed edges and knot gardens.": "由细小圆叶组成的低矮紧密绿篱，用于花坛镶边和结纹花园。",
+    "Box hedge": "黄杨绿篱",
+    "Hedge from the selection": "用所选内容做绿篱",
+    "Make a hedge from the selection: {what}": "用所选内容做绿篱：{what}",
+    "Privet hedge": "女贞绿篱",
+    "Select blocks shaped like the hedges you want first: each becomes one.": "请先选择与所需绿篱形状相同的方块：每个方块都会变成一道绿篱。",
+    "Yew hedge": "红豆杉绿篱"
+  }
+}

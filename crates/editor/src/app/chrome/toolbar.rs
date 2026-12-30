@@ -211,6 +211,8 @@ impl EditorApp {
         let mut debris = None;
         let mut ivy = None;
         let mut weeds = None;
+        let mut hedge = None;
+        let can_make_hedge = !self.hedge_hosts().is_empty();
         let can_grow_ivy = !self.ivy_hosts().is_empty();
         let environment = self.debris_environment();
         egui::Popup::menu(&button).show(|ui| {
@@ -250,6 +252,7 @@ impl EditorApp {
             debris = crate::app::debris::rocks_and_wood_menu(ui, environment);
             ivy = crate::app::ivy::ivy_menu(ui, can_grow_ivy);
             weeds = crate::app::edge_weeds::edge_weeds_menu(ui, can_grow_ivy);
+            hedge = crate::app::hedge::hedge_menu(ui, can_make_hedge);
             ui.separator();
             if ui
                 .button(theme::menu_item(
@@ -282,6 +285,9 @@ impl EditorApp {
         }
         if let Some(amount) = weeds {
             self.grow_edge_weeds(amount);
+        }
+        if let Some(look) = hedge {
+            self.make_hedges(look);
         }
     }
 

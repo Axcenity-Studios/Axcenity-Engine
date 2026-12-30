@@ -190,6 +190,7 @@ mod floor_plans;
 mod group_mesh;
 mod inventory;
 pub(crate) mod edge_weeds;
+pub(crate) mod hedge;
 pub(crate) mod ivy;
 mod physics_drop;
 mod plan_drawing;

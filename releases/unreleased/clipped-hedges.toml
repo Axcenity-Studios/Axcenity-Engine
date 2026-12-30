@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "editor"
+title = "Clipped hedges from blocks"
+details = "Insert a block the size of the hedge you want, select it and pick Insert ▸ Nature ▸ Hedge from the selection: a privet, box or yew hedge takes its place, with rounded top edges, soft bulges where it grew back since its clip and small leaves over a shaded inside. It goes in as one model in one undo step, with simpler copies for distance."
+features = ["editor.building-tools"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

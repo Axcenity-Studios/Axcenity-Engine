@@ -1,0 +1,247 @@
+//! A clipped hedge's shape: a box with its top's edges (and its ends'
+//! upright edges) rounded, a little narrower at the top than the foot as
+//! hedges are cut to shed snow and let light down their sides, and soft
+//! bulges where it grew back unevenly since it was cut. The shell is that
+//! surface as a grid on each of the box's faces but its bottom; the same
+//! points carry the sprigs (`sprigs.rs`).
+
+use glam::Vec3;
+
+use super::{HedgeMesh, HedgeRecipe, LookShape};
+
+/// How much narrower the top is than the foot (a share of the depth).
+const BATTER: f32 = 0.05;
+/// How much larger the bulges are a season after a clip.
+const GROWN_BULGE: f32 = 1.8;
+
+/// One face of the box, by where it lies: a point on it is `origin + a *
+/// along + b * up`, for `a` and `b` in their ranges (units, from the box's
+/// middle).
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Face {
+    pub origin: Vec3,
+    pub along: Vec3,
+    pub up: Vec3,
+    pub a: (f32, f32),
+    pub b: (f32, f32),
+    /// Which way out it faces.
+    pub out: Vec3,
+    /// Its number, for the seeds of what stands on it.
+    pub index: u64,
+}
+
+/// The shape a recipe gives a box.
+pub(crate) struct Form {
+    pub shape: LookShape,
+    pub size: Vec3,
+    half: Vec3,
+    radius: f32,
+    bulge: f32,
+    seed: u32,
+}
+
+impl Form {
+    pub(crate) fn new(recipe: &HedgeRecipe, size: Vec3) -> Form {
+        let shape = recipe.look.shape();
+        let half = size / 2.0;
+        let radius = (recipe.round.clamp(0.0, 1.0) * half.y.min(half.z)).min(half.x) * 0.98;
+        let bulge = shape.bulge * (1.0 + GROWN_BULGE * recipe.growth.clamp(0.0, 1.0));
+        Form {
+            shape,
+            size,
+            half,
+            radius,
+            bulge,
+            seed: recipe.seed,
+        }
+    }
+
+    /// The box's faces between `x0` and `x1` along its length; its ends'
+    /// too when `first` and `last`. The bottom has none: it stands on the
+    /// ground.
+    pub(crate) fn faces(&self, (x0, x1, first, last): (f32, f32, bool, bool)) -> Vec<Face> {
+        let h = self.half;
+        let mut faces = vec![
+            Face {
+                origin: Vec3::new(0.0, 0.0, h.z),
+                along: Vec3::X,
+                up: Vec3::Y,
+                a: (x0, x1),
+                b: (-h.y, h.y),
+                out: Vec3::Z,
+                index: 0,
+            },
+            Face {
+                origin: Vec3::new(0.0, 0.0, -h.z),
+                along: Vec3::X,
+                up: Vec3::Y,
+                a: (x0, x1),
+                b: (-h.y, h.y),
+                out: Vec3::NEG_Z,
+                index: 1,
+            },
+            Face {
+                origin: Vec3::new(0.0, h.y, 0.0),
+                along: Vec3::X,
+                up: Vec3::Z,
+                a: (x0, x1),
+                b: (-h.z, h.z),
+                out: Vec3::Y,
+                index: 2,
+            },
+        ];
+        if first {
+            faces.push(Face {
+                origin: Vec3::new(-h.x, 0.0, 0.0),
+                along: Vec3::Z,
+                up: Vec3::Y,
+                a: (-h.z, h.z),
+                b: (-h.y, h.y),
+                out: Vec3::NEG_X,
+                index: 3,
+            });
+        }
+        if last {
+            faces.push(Face {
+                origin: Vec3::new(h.x, 0.0, 0.0),
+                along: Vec3::Z,
+                up: Vec3::Y,
+                a: (-h.z, h.z),
+                b: (-h.y, h.y),
+                out: Vec3::X,
+                index: 4,
+            });
+        }
+        faces
+    }
+
+    /// The hedge's surface over the box point `q` (from the box's middle):
+    /// where it is (from the foot's middle) and which way it faces, before
+    /// its bulges.
+    fn rounded(&self, q: Vec3, out: Vec3) -> (Vec3, Vec3) {
+        let h = self.half;
+        let r = self.radius;
+        // Rounded along the top and the ends' upright edges, square where it
+        // meets the ground.
+        let low = Vec3::new(-h.x + r, -h.y, -h.z + r);
+        let high = Vec3::new(h.x - r, h.y - r, h.z - r);
+        let p = q.clamp(low, high);
+        let d = q - p;
+        let (point, normal) = if r > 1e-4 && d.length_squared() > 1e-10 {
+            let n = d.normalize();
+            (p + n * r, n)
+        } else {
+            (q, out)
+        };
+        // Narrower toward the top.
+        let rise = (point.y + h.y) / (2.0 * h.y).max(1e-3);
+        let narrow = 1.0 - BATTER * rise;
+        let point = Vec3::new(point.x, point.y + h.y, point.z * narrow);
+        (point, normal)
+    }
+
+    /// How far out the bulges push the surface at `p`, in units.
+    fn bulge_at(&self, p: Vec3) -> f32 {
+        let s = self.shape.bulge_size;
+        let big = noise3(p / s, self.seed) * 0.7 + noise3(p / (s * 0.45), self.seed + 17) * 0.3;
+        // Less at the very foot, where the clipper's last stroke is.
+        let foot = (p.y / 0.6).clamp(0.3, 1.0);
+        (big * 2.0 - 1.0) * self.bulge * foot
+    }
+
+    /// The finished surface over the box point `q` on face `face`: where
+    /// it is and which way it faces.
+    pub(crate) fn point(&self, face: &Face, a: f32, b: f32) -> (Vec3, Vec3) {
+        let at = |a: f32, b: f32| {
+            let q = face.origin + face.along * a + face.up * b;
+            let (p, n) = self.rounded(q, face.out);
+            p + n * self.bulge_at(p)
+        };
+        let p = at(a, b);
+        let e = 0.05;
+        let da = at(a + e, b) - at(a - e, b);
+        let db = at(a, b + e) - at(a, b - e);
+        let mut n = da.cross(db).normalize_or(face.out);
+        let (_, smooth) = self.rounded(face.origin + face.along * a + face.up * b, face.out);
+        if n.dot(smooth) < 0.0 {
+            n = -n;
+        }
+        (p, n)
+    }
+
+    /// How deep in the hedge's shade a point at height `y` is: 1 at the
+    /// top, darker toward the foot, where less light gets down its sides.
+    pub(crate) fn openness(&self, y: f32) -> f32 {
+        let t = (y / self.size.y.max(1e-3)).clamp(0.0, 1.0);
+        0.55 + 0.45 * t.sqrt()
+    }
+
+    /// The shell between `span`'s ends as a grid `step` units apart.
+    pub(crate) fn mesh(&self, span: (f32, f32, bool, bool), step: f32) -> HedgeMesh {
+        let mut mesh = HedgeMesh::default();
+        let tile = self.shape.tile;
+        for face in self.faces(span) {
+            let na = ((face.a.1 - face.a.0) / step).ceil().max(1.0) as u32;
+            let nb = ((face.b.1 - face.b.0) / step).ceil().max(1.0) as u32;
+            let first = mesh.positions.len() as u32;
+            for j in 0..=nb {
+                for i in 0..=na {
+                    let a = face.a.0 + (face.a.1 - face.a.0) * i as f32 / na as f32;
+                    let b = face.b.0 + (face.b.1 - face.b.0) * j as f32 / nb as f32;
+                    let (p, n) = self.point(&face, a, b);
+                    // Deeper in shade than its sprigs: what shows between them.
+                    let open = self.openness(p.y) * 0.45;
+                    mesh.push(p, n, [a / tile, -b / tile], [open, 0.0, 0.0, 0.5]);
+                }
+            }
+            let row = na + 1;
+            for j in 0..nb {
+                for i in 0..na {
+                    let v = first + j * row + i;
+                    let quad = [v, v + 1, v + row + 1, v + row];
+                    // Counter-clockwise seen from outside.
+                    let p = |k: u32| Vec3::from(mesh.positions[k as usize]);
+                    let facing = (p(quad[1]) - p(quad[0])).cross(p(quad[3]) - p(quad[0]));
+                    let n = Vec3::from(mesh.normals[quad[0] as usize]);
+                    if facing.dot(n) >= 0.0 {
+                        mesh.indices
+                            .extend([quad[0], quad[1], quad[2], quad[0], quad[2], quad[3]]);
+                    } else {
+                        mesh.indices
+                            .extend([quad[0], quad[2], quad[1], quad[0], quad[3], quad[2]]);
+                    }
+                }
+            }
+        }
+        mesh
+    }
+}
+
+/// Smooth value noise from 0 to 1, one bump per unit, its own for each
+/// `salt`.
+pub(crate) fn noise3(p: Vec3, salt: u32) -> f32 {
+    let i = p.floor();
+    let f = p - i;
+    let u = f * f * (Vec3::splat(3.0) - 2.0 * f);
+    let (x, y, z) = (i.x as i32, i.y as i32, i.z as i32);
+    let c = |dx: i32, dy: i32, dz: i32| lattice(x + dx, y + dy, z + dz, salt);
+    let lerp = |a: f32, b: f32, t: f32| a + (b - a) * t;
+    let x00 = lerp(c(0, 0, 0), c(1, 0, 0), u.x);
+    let x10 = lerp(c(0, 1, 0), c(1, 1, 0), u.x);
+    let x01 = lerp(c(0, 0, 1), c(1, 0, 1), u.x);
+    let x11 = lerp(c(0, 1, 1), c(1, 1, 1), u.x);
+    lerp(lerp(x00, x10, u.y), lerp(x01, x11, u.y), u.z)
+}
+
+fn lattice(x: i32, y: i32, z: i32, salt: u32) -> f32 {
+    let mut h = (x as u32).wrapping_mul(0x8DA6_B343)
+        ^ (y as u32).wrapping_mul(0xD816_3841)
+        ^ (z as u32).wrapping_mul(0xCB1A_B31F)
+        ^ salt.wrapping_mul(0x9E37_79B9);
+    h ^= h >> 15;
+    h = h.wrapping_mul(0x2C1B_3C6D);
+    h ^= h >> 12;
+    h = h.wrapping_mul(0x297A_2D39);
+    h ^= h >> 15;
+    (h >> 8) as f32 / (1u32 << 24) as f32
+}

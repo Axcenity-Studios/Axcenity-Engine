@@ -47,6 +47,7 @@ mod fittings;
 mod flatten;
 pub mod ferry;
 pub mod floor_plan;
+pub mod hedge;
 #[cfg(test)]
 mod floor_plan_belly_band_tests;
 #[cfg(test)]
