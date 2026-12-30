@@ -118,33 +118,32 @@ pub fn sedan_trim() -> Mesh {
         let (p, n) = sedan::surface(Zone::Front(a), 9.5);
         side.extend(projector(p - n * 0.045, n, 0.75, 0.034));
     }
-    // A bright reflector strip just behind the lens along its top, tipped
-    // up to the sky, so the lamp is bright right up to the bonnet's shut
-    // line (the deep housing's top is in its own shade there).
+    // A pale satin strip just behind the lens along its top, tipped up to
+    // the sky, so the lamp is bright right up to the bonnet's shut line
+    // (the deep housing's top is in its own shade there). Satin, and
+    // stopping short of the lamp's corner: a mirror there caught the sun
+    // as a glare spot at the wing's end.
     let top: Vec<(DVec3, DVec3)> = (0..=16)
         .map(|k| {
-            let a = 0.4 + 0.56 * k as f64 / 16.0;
+            let a = 0.4 + 0.46 * k as f64 / 16.0;
             sedan::surface(Zone::Front(a), sedan::HEADLAMP_TOP - 0.3)
         })
         .collect();
     let points: Vec<DVec3> = top.iter().map(|(p, n)| *p - *n * 0.018).collect();
     let tilt = (top[8].1 + DVec3::Y * 0.9).normalize();
-    side.add(Look::LampChrome, beam(&points, &|_| 0.03, 0.003, tilt));
+    side.add(Look::LampHousing, beam(&points, &|_| 0.03, 0.003, tilt));
     // The running lamp: a thin light guide along the headlamp's foot,
-    // round the corner with it and on into the wing.
-    let row = sedan::HEADLAMP_FOOT + 0.15;
-    let mut guide: Vec<DVec3> = (0..=16)
+    // stopping short of the corner: where the lamp narrows to its tip on
+    // the wing the lens is too thin to hold it, and its glow lit the
+    // paint round the tip.
+    let row = sedan::HEADLAMP_FOOT + 0.25;
+    let guide: Vec<DVec3> = (0..=16)
         .map(|k| {
-            let a = 0.38 + 0.61 * k as f64 / 16.0;
+            let a = 0.38 + 0.52 * k as f64 / 16.0;
             let (p, n) = sedan::surface(Zone::Front(a), row);
             p - n * 0.03
         })
         .collect();
-    for k in 1..=6 {
-        let z = -1.80 + 0.024 * k as f64;
-        let (p, n) = sedan::surface(Zone::Side(z), row);
-        guide.push(p - n * 0.03);
-    }
     side.add(Look::RunningLamp, beam(&guide, &|_| 0.009, 0.012, DVec3::Z));
     // The tail lamps' light bars, behind their lenses.
     for row in [8.3, 8.6] {
@@ -217,7 +216,7 @@ pub fn sedan_trim() -> Mesh {
     // round corners, laid on the nose so it follows its curve; its top
     // runs on into the headlamps' foot.
     let edge = sedan::GRILLE_HALF - 0.002;
-    let slats = 7;
+    let slats = 6;
     for k in 0..slats {
         let row = sedan::GRILLE_FOOT
             + (sedan::GRILLE_TOP - sedan::GRILLE_FOOT) * (k as f64 + 0.5) / slats as f64;
@@ -280,8 +279,8 @@ pub fn sedan_trim() -> Mesh {
     // body: the front one on the bumper bar under the grille, the back
     // one centred in its recess in the boot lid. Their numbers are made
     // up, plain black on white.
-    mesh.extend(plate(&Zone::Front, 6.0, 0.0, 0.062, PLATE_FRONT));
-    mesh.extend(plate(&Zone::Rear, 7.5, 0.022, 0.068, PLATE_REAR));
+    mesh.extend(plate(&Zone::Front, 6.0, 0.0, PLATE_FRONT_SIZE, PLATE_FRONT));
+    mesh.extend(plate(&Zone::Rear, 7.48, 0.022, PLATE_REAR_SIZE, PLATE_REAR));
     // Wipers lying on the foot of the windshield: each point just over the
     // glass, found up the station's rows from the roof rail to the middle.
     let on_glass = |x: f64, z: f64| {
@@ -534,11 +533,20 @@ fn body_at(zone: &dyn Fn(f64) -> Zone, x: f64, y: f64, mut a: f64, mut v: f64) -
     (p * mirror, n * mirror)
 }
 
-/// A number plate with `number` on it in a black holder `half_h` high,
-/// square to the car on its middle line at `row` round the end `zone`
-/// gives, the holder's back following the body `sink` in from its
-/// surface.
-fn plate(zone: &dyn Fn(f64) -> Zone, row: f64, sink: f64, half_h: f64, number: &str) -> Mesh {
+/// The plate holders' half widths and heights: the front one long and low
+/// on the bumper bar (small enough that the bumper's curve doesn't leave
+/// its flat face standing well off the body at the ends), the back one a
+/// plate 30.5 by 15.2 cm, the common size where cars of this kind are
+/// sold, in a thin frame.
+const PLATE_FRONT_SIZE: DVec2 = DVec2::new(0.224, 0.05);
+const PLATE_REAR_SIZE: DVec2 = DVec2::new(0.1685, 0.082);
+
+/// A number plate with `number` on it in a black holder `size` (half
+/// width, half height), square to the car on its middle line at `row`
+/// round the end `zone` gives, the holder's back following the body
+/// `sink` in from its surface.
+fn plate(zone: &dyn Fn(f64) -> Zone, row: f64, sink: f64, size: DVec2, number: &str) -> Mesh {
+    let half_h = size.y;
     let mut mesh = Mesh::default();
     let (on, n) = sedan::surface(zone(0.0), row);
     let n = (n * DVec3::new(0.0, 1.0, 1.0)).normalize();
@@ -546,7 +554,7 @@ fn plate(zone: &dyn Fn(f64) -> Zone, row: f64, sink: f64, half_h: f64, number: &
     let right = DVec3::Y.cross(n).normalize();
     let up = n.cross(right);
     // The holder: its back on the body, its front flat.
-    let (half_w, front) = (0.28, 0.012);
+    let (half_w, front) = (size.x, 0.012);
     let mut holder = Body::default();
     let columns = 24;
     let corner = |k: usize, top: bool| {
@@ -585,14 +593,15 @@ fn plate(zone: &dyn Fn(f64) -> Zone, row: f64, sink: f64, half_h: f64, number: &
             on + n * (front + 0.0008),
             right,
             up,
-            DVec2::new(0.26, 0.055),
+            DVec2::new(half_w - 0.016, half_h - 0.006),
         ),
     );
     // The number in a plain smooth face of our own: each character's
     // strokes, a unit wide and 1.6 high, laid flat on the plate.
     let chars: Vec<char> = number.chars().collect();
-    let unit = 0.045;
-    let pitch = unit * 1.38;
+    // As large as the plate's width leaves room for.
+    let unit = (0.036f64).min((half_w - 0.03) * 2.0 / (1.3 * (chars.len() as f64 - 1.0) + 1.0));
+    let pitch = unit * if unit < 0.036 { 1.3 } else { 1.38 };
     let start = -pitch * (chars.len() as f64 - 1.0) / 2.0 - unit / 2.0;
     let mut letters = Body::default();
     for (i, c) in chars.iter().enumerate() {
@@ -605,7 +614,7 @@ fn plate(zone: &dyn Fn(f64) -> Zone, row: f64, sink: f64, half_h: f64, number: &
                         + up * ((q.y - 0.8) * unit)
                 })
                 .collect();
-            crate::street_kit::shapes::add(&mut letters, beam(&points, &|_| 0.0085, 0.0006, n));
+            crate::street_kit::shapes::add(&mut letters, beam(&points, &|_| 0.0068, 0.0006, n));
         }
     }
     mesh.add(Look::BlackPlastic, letters);

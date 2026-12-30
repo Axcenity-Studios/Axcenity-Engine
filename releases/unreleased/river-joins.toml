@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "terrain"
+title = "A river meeting a lake or another river keeps its width"
+details = "A river drawn out of a lake, into one, or onto another river now keeps its full width where they meet and joins the other water at its level, with no step. Before, a river drawn into a lake that stood higher than its other end narrowed to a thread at the shore."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

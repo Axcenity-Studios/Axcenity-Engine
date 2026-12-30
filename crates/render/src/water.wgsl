@@ -760,6 +760,25 @@ fn water_depth_under(point: vec3<f32>, up: vec3<f32>) -> f32 {
 // shallows get most of the steps), and a texel past WATER_GROUND_UNKNOWN
 // found no ground (`core::water::ground`).
 const WATER_GROUND_SCALE: f32 = 4.0;
+// How far across the ground (units) the waterline's feather takes, where
+// the ground map knows the ground: the same soft edge all along a shore,
+// steep or flat. (By depth, as the screen's feather goes, a flat shore's
+// edge was a blur many units wide and a steeper one's a hard line, so a
+// lake's edge widened and narrowed along its bank, 2026-12-29 review.)
+const SHORE_EDGE: f32 = 1.2;
+// The gentlest slope the feather counts (depth per unit across), so flat
+// ground's feather stays a few units wide at most.
+const SHORE_FLATTEST: f32 = 0.02;
+// How deep (units, by the screen) the water must be to show at all, where
+// the ground map's smooth curve lies outside the terrain's own facets: the
+// facet's edge then fades in over this, not cut hard by the depth test
+// with a bright line of the surf's edge along it.
+const SHORE_CUT: f32 = 0.03;
+// How far across the ground (units) the shore's surf reaches at most: a
+// sea beach (1 in 12 or steeper under the water) keeps its whole `foam`
+// (at 2.5 its swash line thinned to nothing, the coast check, 2026-12-29),
+// while over a nearly flat plain it's a band this wide, not tens of units.
+const SURF_ACROSS: f32 = 12.0;
 const WATER_GROUND_UNKNOWN: f32 = 254.5 / 255.0;
 
 // How deep the water is over world `xz` by the item's ground map
@@ -783,6 +802,79 @@ fn water_ground_depth(xz: vec2<f32>) -> f32 {
         return -1.0;
     }
     return -WATER_GROUND_SCALE * log(1.0 - kept);
+}
+
+// Catmull-Rom weights for the four texels round a point `f` of the way
+// from the second to the third (`weights`), and their slopes per texel
+// (`slopes`).
+struct WaterCubic {
+    weights: vec4<f32>,
+    slopes: vec4<f32>,
+}
+
+fn water_cubic(f: f32) -> WaterCubic {
+    let f2 = f * f;
+    let f3 = f2 * f;
+    return WaterCubic(
+        vec4<f32>(
+            -0.5 * f3 + f2 - 0.5 * f,
+            1.5 * f3 - 2.5 * f2 + 1.0,
+            -1.5 * f3 + 2.0 * f2 + 0.5 * f,
+            0.5 * f3 - 0.5 * f2,
+        ),
+        vec4<f32>(
+            -1.5 * f2 + 2.0 * f - 0.5,
+            4.5 * f2 - 5.0 * f,
+            -4.5 * f2 + 4.0 * f + 0.5,
+            1.5 * f2 - f,
+        ),
+    );
+}
+
+// The ground map's depth over world `xz` read smoothly (Catmull-Rom over
+// the 4 by 4 texels round it, each decoded first), and how fast it
+// changes along world X and Z: x the depth, yz its slope. x is -1 where
+// the map doesn't know (no map, off it, or no ground found near).
+//
+// The texels are one a terrain sample's corner, so read straight (as
+// `water_ground_depth` does) the shore is the terrain's own flat
+// triangles: one straight piece every cell, the waterline a chain of
+// facets. Read this way it's a smooth curve through the same corners
+// (2026-12-29: the shore looked faceted from the bank).
+fn water_ground_smooth(xz: vec2<f32>) -> vec3<f32> {
+    let place = maps.params[4];
+    if maps.params[5].x < 0.5 {
+        return vec3<f32>(-1.0, 0.0, 0.0);
+    }
+    let uv = (xz - place.xy) * place.zw;
+    if any(uv < vec2<f32>(0.0)) || any(uv > vec2<f32>(1.0)) {
+        return vec3<f32>(-1.0, 0.0, 0.0);
+    }
+    let dims = vec2<i32>(textureDimensions(roughness_texture, 0));
+    let at = uv * vec2<f32>(dims) - 0.5;
+    let first = vec2<i32>(floor(at)) - vec2<i32>(1);
+    let f = at - floor(at);
+    let wx = water_cubic(f.x);
+    let wz = water_cubic(f.y);
+    var depth = 0.0;
+    var along_x = 0.0;
+    var along_z = 0.0;
+    for (var j = 0; j < 4; j++) {
+        for (var i = 0; i < 4; i++) {
+            let texel = clamp(first + vec2<i32>(i, j), vec2<i32>(0), dims - vec2<i32>(1));
+            let kept = textureLoad(roughness_texture, texel, 0).r;
+            if kept > WATER_GROUND_UNKNOWN {
+                return vec3<f32>(-1.0, 0.0, 0.0);
+            }
+            let d = -WATER_GROUND_SCALE * log(1.0 - kept);
+            depth += wx.weights[i] * wz.weights[j] * d;
+            along_x += wx.slopes[i] * wz.weights[j] * d;
+            along_z += wx.weights[i] * wz.slopes[j] * d;
+        }
+    }
+    // Per texel to per unit.
+    let per_unit = vec2<f32>(dims) * place.zw;
+    return vec3<f32>(max(depth, 0.0), along_x * per_unit.x, along_z * per_unit.y);
 }
 
 // How deep the water is under `point` on its surface (resting over
@@ -1212,6 +1304,62 @@ fn water_foam_noise(p: vec2<f32>, spread: f32) -> f32 {
     return clamp(0.5 + 0.65 * (0.7 * a + 0.3 * b), 0.0, 1.0);
 }
 
+// How much surf whitens the water `depth` deep straight down, at `rest`,
+// where it meets a shore or a pile: `look.foam` is how deep it reaches, and
+// `spread` how much `depth` changes across the pixel.
+// A thin, broken line where each wave's swash runs up, coming in and
+// drawing back every few seconds (`SURF_PERIOD`, out of step along the
+// shore), and a see-through lace of threads left behind it and thinning
+// out to sea, gathered in places and gone in others (as the ferry wake's
+// is). Never solid white: until 2026-12-29 it was one band, white over
+// the shallowest part of `look.foam`, broken by holes a unit across with
+// hard edges, which read as spilt paint beside photographs of surf.
+const SURF_PERIOD: f32 = 9.0;
+fn water_shore_surf(
+    rest: vec2<f32>,
+    depth: f32,
+    spread: f32,
+    time: f32,
+    look: WaterLook,
+    footprint: f32,
+    reach: f32,
+) -> f32 {
+    let drift = vec2<f32>(0.15, 0.11) * time * look.speed + look.current * time;
+    // Each stretch of shore surges in its own time.
+    let clump = water_foam_noise(rest * 0.04 + vec2<f32>(7.3, 1.9), footprint * 0.04);
+    let phase = 6.2832 * water_foam_noise(rest * 0.012 + vec2<f32>(-4.1, 2.2), footprint * 0.012);
+    let surge = 0.5 + 0.5 * sin(6.2832 * time / SURF_PERIOD + 3.0 * phase);
+    // The swash's front: from near the waterline (drawn back) out to a
+    // third of the reach (run up), a thin line torn by a coarse noise.
+    let front = reach * (0.06 + 0.3 * (1.0 - surge));
+    // (A pixel and a bit at the least, up to a fifth of the reach:
+    // thinner, far off it was gone.)
+    let wide = max(reach * (0.05 + 0.04 * clump), min(1.2 * spread, reach * 0.2));
+    let off = (depth - front) / wide;
+    let line = exp(-off * off);
+    let coarse = water_foam_noise(rest * 0.35 - 0.3 * drift, footprint * 0.35);
+    let threads = water_foam_noise(rest * 1.6 - drift, footprint * 1.6);
+    let fine_shown = 1.0 - smoothstep(FOAM_FLECKS_SHOWN.x, FOAM_FLECKS_SHOWN.y, footprint * 1.6);
+    let torn = smoothstep(0.3, 0.6, coarse + 0.3 * (clump - 0.5));
+    // Lace: thin threads round holes, the coarse noise's ridges where the
+    // threads are too small for the pixel; in patches with open water
+    // between them (all over, it read as an even net).
+    let patches = smoothstep(0.4, 0.62, coarse + 0.5 * (clump - 0.5));
+    let lace = mix(
+        smoothstep(0.55, 0.9, 1.0 - abs(2.0 * coarse - 1.0)) * 0.6,
+        smoothstep(0.62, 0.92, 1.0 - abs(2.0 * threads - 1.0)),
+        fine_shown,
+    ) * patches;
+    // Left behind the front, between it and the waterline, and spreading
+    // out past it, thinner the further out and as the swash draws back.
+    let behind = 1.0 - smoothstep(front, front + reach * 0.35, depth);
+    let left = behind * (0.45 + 0.35 * surge) * smoothstep(0.25, 0.7, clump + 0.2);
+    // Right at the waterline, a faint edge where the water laps.
+    let lap = (1.0 - smoothstep(0.0, reach * 0.06, depth)) * smoothstep(0.0, 0.02, depth);
+    let foam = line * torn * (0.75 + 0.25 * lace) + left * lace * 0.6 + lap * 0.25 * (0.5 + lace);
+    return clamp(foam, 0.0, 0.8);
+}
+
 // How much a whitecap covers the water at `rest`: a steep sea (high waves
 // for their length) breaks where its crests ride high in a gust, in
 // patches that drift downwind and are torn into streaks along it. Gentle
@@ -1270,6 +1418,10 @@ fn fs_water(in: WaterOut) -> @location(0) vec4<f32> {
     let waves = sea.normal;
     let eye = frame.camera_position.xyz;
     let dist = length(eye - in.world_position);
+    // How much the depth along the view changes across the pixel, for the
+    // surf's line to stay a pixel or so wide far off (before the discard
+    // below: derivatives need every pixel of the quad).
+    let depth_spread = fwidth(straight.a - dist);
     // The surface's slopes calm with its corners at the shore (a little
     // ripple stays). Far off, the ripples too small for a pixel already
     // went into the roughness, so the waves left only ease a little.
@@ -1377,17 +1529,39 @@ fn fs_water(in: WaterOut) -> @location(0) vec4<f32> {
         let vertical_depth = mix(along * max(dot(v, up), 0.05), along, steep);
         // Smooth shoreline feather over the shallowest 0.14 units so water
         // blends seamlessly into terrain without a harsh or flickering seam.
-        let shore_fade = smoothstep(0.0, 0.14, vertical_depth);
+        // Where the ground map knows the ground, the feather is its smooth
+        // read instead, over `SHORE_EDGE` across the ground from where it
+        // meets the water: the waterline a curve rather than the terrain's
+        // facets, and as soft on a flat shore as on a steep one. Against
+        // something steep the screen's still rules.
+        let ground = water_ground_smooth(in.rest);
+        var shore_fade = smoothstep(0.0, 0.14, vertical_depth);
+        if ground.x >= 0.0 {
+            let across = ground.x / max(length(ground.yz), SHORE_FLATTEST);
+            shore_fade = min(mix(smoothstep(0.0, SHORE_EDGE, across), shore_fade, steep),
+                smoothstep(0.0, SHORE_CUT, vertical_depth));
+        }
         let crossed = water_through(look, depth, lit);
         var water = color + through * (under.rgb * in.tint.rgb * crossed.kept + crossed.own);
         if look.foam > 0.0 {
             // Depth straight down, from depth along the view (or the
             // distance to a pile).
-            let edge = 1.0 - smoothstep(0.0, look.foam, vertical_depth);
-            let foam_contact = smoothstep(0.0, 0.05, vertical_depth);
-            let drift = vec2<f32>(0.15, 0.11) * time * look.speed + look.current * time;
-            let pattern = smoothstep(0.3, 0.7, water_foam_noise(in.rest * 0.9 - drift, footprint * 0.9) + 0.6 * edge - 0.3);
-            water = mix(water, vec3<f32>(0.9) * lit, edge * foam_contact * pattern);
+            // (Not against a pile or a wall, where the depth jumps from
+            // pixel to pixel at its sides: the line spread over the water
+            // in front of it.)
+            let spread = depth_spread * max(dot(v, up), 0.05) * (1.0 - steep);
+            // On gentle ground the surf reaches no further across it than
+            // `SURF_ACROSS`: by depth alone, water a few tenths of a unit
+            // deep over a plain or a flat bank was all foam, a wide white
+            // rim like snow round a calm lake (2026-12-29). Against
+            // something steep it reaches as far as it did.
+            var reach = look.foam;
+            if ground.x >= 0.0 {
+                let across = length(ground.yz) * SURF_ACROSS;
+                reach = mix(min(reach, across), reach, steep);
+            }
+            let surf = water_shore_surf(in.rest, vertical_depth, spread, time, look, footprint, reach);
+            water = mix(water, vec3<f32>(0.9) * lit, surf);
         }
         water = mix(water, vec3<f32>(0.9) * lit, whitecaps);
         // Churned water behind a boat: lighter and greener with the air in

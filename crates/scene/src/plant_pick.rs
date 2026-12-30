@@ -8,7 +8,11 @@
 //! sunk as `foliage.rs` draws it. A plant much taller than wide (a tree) is
 //! two boxes, its stems (the lower part, a quarter of its width) and its
 //! crown, so a click beside a trunk under the leaves goes past it, as the
-//! Scatter pane's keep-out test shapes plants (`terrain::keep_out`).
+//! Scatter pane's keep-out test shapes plants (`terrain::keep_out`). So is
+//! a broad tall tree such as the Tree Studio's Maple (about 19 high and as
+//! wide): picked as one box from the ground up, it took every click on the
+//! ground or a bush up to 9 units from its trunk (the forest walk,
+//! 2026-12-29).
 
 use std::collections::HashMap;
 
@@ -25,6 +29,13 @@ const STEMS: f32 = 0.4;
 const STEM_WIDTH: f32 = 0.25;
 /// A plant this many times taller than wide is picked as stems and crown.
 const SLENDER: f32 = 1.3;
+/// So is one taller than this, in units, and at least `BROAD` times as
+/// tall as wide: a broad tree, not a bush or a rock.
+const TREE_TALL: f32 = 8.0;
+const BROAD: f32 = 0.6;
+/// A tree's stems are at most this share of its height wide, so a broad
+/// tree's aren't a quarter of its crown.
+const STEM_OF_HEIGHT: f32 = 0.15;
 
 /// One plant on a terrain, as the editor selects it: painted ones are in
 /// the terrain's foliage list, generated ones were placed by its rules.
@@ -118,9 +129,13 @@ impl<'a> PlantSizes<'a> {
         };
         let whole = place(low, high);
         let size = high - low;
-        let parts = if size.y > SLENDER * size.x.max(size.z) {
+        let wide = size.x.max(size.z);
+        let tree = size.y > SLENDER * wide || (size.y > TREE_TALL && size.y > BROAD * wide);
+        let parts = if tree {
             let middle = (low + high) * 0.5;
-            let stem_half = Vec3::new(size.x, 0.0, size.z) * STEM_WIDTH * 0.5;
+            let stem_half = (Vec3::new(size.x, 0.0, size.z) * STEM_WIDTH)
+                .min(Vec3::splat(size.y * STEM_OF_HEIGHT))
+                * 0.5;
             let top_of_stems = low.y + size.y * STEMS;
             let stems = place(
                 Vec3::new(middle.x - stem_half.x, low.y, middle.z - stem_half.z),
@@ -537,6 +552,42 @@ mod tests {
                 .source,
             FoliageSource::Prop(FoliageProp::Rock)
         );
+    }
+
+    /// A broad tree, 20 wide and 19 high like the Tree Studio's Maple, is
+    /// picked by its trunk and its crown, not as one box from the ground:
+    /// a click on the ground or a bush under its crown, a few units from
+    /// the trunk, goes past it.
+    #[test]
+    fn a_broad_tree_is_picked_by_its_trunk_and_crown() {
+        let (world, terrain) = world();
+        let assets = Assets::default();
+        let mut sizes = PlantSizes::new(&assets);
+        let maple = "assets/trees/Maple.glb".to_owned();
+        sizes.models.insert(
+            maple.clone(),
+            Some((Vec3::new(-10.0, 0.0, -10.0), Vec3::new(10.0, 19.0, 10.0))),
+        );
+        let placement = Placement::of(world.get(terrain).unwrap()).unwrap();
+        let data = world.terrain(terrain).unwrap();
+        let mut tree = data.foliage()[1].clone();
+        tree.source = FoliageSource::Model(maple);
+        let boxes = sizes.boxes(&placement, data, &tree).unwrap();
+        let ground = placement.world_y(0.0);
+        let along = |z: f32| Ray {
+            origin: Vec3::new(-30.0, ground + 1.0, z),
+            direction: Vec3::X,
+        };
+        let reaches = |ray: Ray| {
+            boxes
+                .parts
+                .iter()
+                .flatten()
+                .any(|&b| entered(b, ray).is_some())
+        };
+        assert!(reaches(along(0.0)), "its trunk");
+        assert!(!reaches(along(5.0)), "the ground 5 units from its trunk");
+        assert!(reaches(down_at(25.0, 5.0)), "its crown, from above");
     }
 
     #[test]

@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "editor"
+title = "One name for each building lamp, and no guide left after placing"
+details = "The Lights menu, search, the floor plan's tools, the status line and a new lamp all call it a Ceiling Light (Flush or Pendant is its kind) or a Wall Lantern. Lamps already in a project keep their names. After a click places a ceiling light, skylight, chimney, column, bay window or wall fixture, its snap guides go until the mouse moves."
+features = []
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

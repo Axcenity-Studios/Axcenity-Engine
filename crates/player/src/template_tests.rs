@@ -273,7 +273,7 @@ impl App {
             &mut self.sim.scripts,
             &mut self.sim.world,
             &mut self.sim.characters,
-            Some(&self.sim.animators),
+            Some(&mut self.sim.animators),
             f64::from(seconds),
         );
         if simulates {

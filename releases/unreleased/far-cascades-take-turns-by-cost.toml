@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "renderer"
+title = "Big terrains draw their far shadows less often at High and Ultra"
+details = "The two farthest sun shadow cascades already took turns in scenes with many shadow casters. Now they also take turns when they're costly to draw for another reason, such as a large terrain, which saves several milliseconds a frame at Ultra. Far shadows are redrawn every second or fourth frame, where a frame's delay doesn't show."
+features = ["renderer.pbr"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

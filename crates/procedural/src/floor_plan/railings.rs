@@ -33,6 +33,9 @@ pub use styles::Style;
 const RAIL: (f32, f32) = (0.33, parts::TOP_DEPTH);
 /// Units across: a post at an end or a corner (a 6x6, 140 mm).
 pub(super) const POST: f32 = 0.4;
+/// Units thick: the unseen wall under a handrail that stops people
+/// (`RailGuard`).
+const GUARD: f32 = 0.1;
 /// How far in from the edge of what it guards a railing's line stands:
 /// half a post's foot, so its posts stand wholly on the floor or step.
 pub(super) const INSET: f32 = parts::FOOT;
@@ -703,8 +706,12 @@ impl Rails<'_> {
             ));
         }
         let rail = sweeps::profile_of(Moulding::HandrailRound);
-        match sweeps::swept("Handrail", &rail, &path, &sweeps::open(), self.look) {
-            Some(rail) => self.out.push(along_grain(rail)),
+        let pieces: Option<Vec<Block>> = sweeps::straight_pieces(&path, false, &sweeps::open())
+            .iter()
+            .map(|(piece, how)| sweeps::swept("Handrail", &rail, piece, how, self.look))
+            .collect();
+        match pieces {
+            Some(pieces) => self.out.extend(pieces.into_iter().map(along_grain)),
             None => {
                 for w in path.windows(2) {
                     self.out
@@ -849,8 +856,14 @@ impl Drop for Rails<'_> {
                 if let Look::Part { color, .. } = &mut look {
                     *color = parts::tone(*color, first, k);
                 }
-                match sweeps::swept(name, &profile, &path, &how, &look) {
-                    Some(rail) => made.push(along_grain(rail)),
+                // In pieces straight on the plan, mitred where they meet,
+                // so each collides as the rail it is (`sweeps::STRAY`).
+                let pieces: Option<Vec<Block>> = sweeps::straight_pieces(&path, closed, &how)
+                    .iter()
+                    .map(|(piece, how)| sweeps::swept(name, &profile, piece, how, &look))
+                    .collect();
+                match pieces {
+                    Some(pieces) => made.extend(pieces.into_iter().map(along_grain)),
                     // Not a plain part's look, or it can't be swept: a box
                     // along each stretch, under its line (the top rail),
                     // over it (the bottom one) or round it.
@@ -874,6 +887,21 @@ impl Drop for Rails<'_> {
             }
         }
         self.out.append(&mut made);
+        // What a character walks into: an unseen wall under each stretch
+        // of handrail, from the floor to the rail. Its wall rays pass
+        // between balusters and over a bottom rail it steps up onto, so
+        // without one it walked through a railing.
+        let unseen = part(Material::SmoothPlastic, Color3::new(1.0, 1.0, 1.0), 1.0);
+        let down = Vec3::new(0.0, self.height / 2.0, 0.0);
+        for &(a, b) in &self.lines {
+            self.out.extend(beam(
+                "RailGuard",
+                a - down,
+                b - down,
+                (GUARD, self.height),
+                &unseen,
+            ));
+        }
     }
 }
 

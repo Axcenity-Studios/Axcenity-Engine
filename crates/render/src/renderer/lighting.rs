@@ -3252,6 +3252,7 @@ pub(super) fn material_key_with(item: &DrawItem, last: &mut LastArrays) -> Mater
         && aging_place[0] == 0.0
         && item.material.wire_radius <= 0.0
         && retro == 0.0
+        && item.material.mouth_shade.is_none()
     {
         return MaterialKey::default();
     }
@@ -3362,11 +3363,36 @@ pub(super) fn material_key_with(item: &DrawItem, last: &mut LastArrays) -> Mater
         ],
         // (Set by the scene's material loop: `cut_out_levels.rs`.)
         coverage: [[1.0; 4]; 3],
+        mouth: mouth_uniform(&item.material, standard),
     };
     MaterialKey {
         textures,
         maps: bytemuck::cast(uniform),
         terrain: Default::default(),
+    }
+}
+
+/// A mouth's shade as the shader takes it ([`crate::MouthShade`]): its
+/// front, where it starts to darken behind it, over how far, and its
+/// darkest share, standard shading only; all 0 (none) for anything else,
+/// or one that doesn't darken over any distance.
+fn mouth_uniform(material: &Material, standard: bool) -> [f32; 4] {
+    match material.mouth_shade {
+        Some(shade)
+            if standard
+                && shade.to > shade.from
+                && [shade.front, shade.from, shade.to]
+                    .iter()
+                    .all(|v| v.is_finite()) =>
+        {
+            [
+                shade.front,
+                shade.from,
+                shade.to - shade.from,
+                shade.darkest.clamp(0.0, 1.0),
+            ]
+        }
+        _ => [0.0; 4],
     }
 }
 
@@ -3441,6 +3467,7 @@ pub(super) fn maps_uniform_of(key: &MaterialKey) -> MapsUniform {
             aging_place: [0.0; 4],
             levels: [0.0; 4],
             coverage: [[1.0; 4]; 3],
+            mouth: [0.0; 4],
         };
     }
     bytemuck::cast(key.maps)

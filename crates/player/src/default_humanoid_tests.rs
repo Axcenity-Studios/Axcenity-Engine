@@ -1106,10 +1106,11 @@ fn turning_round_walks_round_without_stopping_or_backing_away() {
 /// Foot placement never snaps or hangs a planted foot (2026-12-29):
 /// walking and turning back, and jogging and stopping, no foot on the
 /// ground moves more than 12 cm in a frame, and no foot that stays where it
-/// is hangs more than 5 cm up. It used to jump 22 to 33 cm in one frame in
-/// every such move (a foot let go while still down was put down again at
-/// once where the animation had gone on to), and a first fix held a foot
-/// out of its leg's reach 10 to 14 cm up at the turn.
+/// is hangs more than 5 cm up (its heel, its ball or the tips of its toes,
+/// so a foot rising on its toes isn't hanging). It used to jump 22 to 33 cm
+/// in one frame in every such move (a foot let go while still down was put
+/// down again at once where the animation had gone on to), and a first fix
+/// held a foot out of its leg's reach 10 to 14 cm up at the turn.
 #[test]
 fn a_planted_foot_never_jumps_turning_back_or_stopping() {
     for (name, plan) in [
@@ -1175,12 +1176,45 @@ fn a_planted_foot_never_jumps_turning_back_or_stopping() {
         let at = |game: &Game| points.map(|bone| bone_world(game, body, &mesh, bone));
         game.frames(20, MoveInput::default());
         let rest = at(&game).map(|point| point.y - floor);
+        // The tips of the toes: along the toe bone (its +Y) from the ball, as
+        // far as the foot's ball is from its ankle, nearly half.
+        let rig = game
+            .assets
+            .model_blocking(&mesh)
+            .unwrap()
+            .rig
+            .clone()
+            .unwrap();
+        let toes_long = {
+            let stood = at(&game);
+            [0, 1].map(|side| {
+                let along = stood[2 * side + 1] - stood[2 * side];
+                0.45 * (along.x * along.x + along.z * along.z).sqrt()
+            })
+        };
+        let tips = |game: &Game| {
+            let posed = game.animators.poses().get(&body).cloned();
+            [0, 1].map(|side| {
+                let toe = rig.bone(points[2 * side + 1]).unwrap();
+                let toe = axcenity_anim::ragdoll::bone_in_world(
+                    &game.world,
+                    body,
+                    &rig,
+                    posed.as_deref(),
+                    toe,
+                )
+                .unwrap();
+                toe.w_axis.truncate().y + toe.y_axis.truncate().normalize().y * toes_long[side]
+            })
+        };
+        let rest_tips = tips(&game).map(|tip| tip - floor);
         let mut was = at(&game);
         let mut frame = 0;
         for (count, input) in plan {
             for _ in 0..count {
                 game.frames(1, input);
                 let now = at(&game);
+                let tips_now = tips(&game);
                 for side in 0..2 {
                     // The heel or the ball on the ground in both frames,
                     // whichever moved less.
@@ -1206,7 +1240,7 @@ fn a_planted_foot_never_jumps_turning_back_or_stopping() {
                         .all(|d| d < 0.3 / 35.0);
                     let lowest = (2 * side..2 * side + 2)
                         .map(|i| now[i].y - floor - rest[i])
-                        .fold(f32::INFINITY, f32::min);
+                        .fold(tips_now[side] - floor - rest_tips[side], f32::min);
                     assert!(
                         !still || input.run || lowest < 5.0 / 35.0,
                         "{name}: the {} foot hangs {:.1} cm up at frame {frame}",
@@ -1691,4 +1725,102 @@ fn pulling_up_from_a_hang_climbs_over_the_edge_clear_of_the_wall() {
         "standing on the top: {feet}"
     );
     game.no_errors();
+}
+
+/// A foot asked to step (`Animators::step_foot`, a punch's step-in) skims
+/// across to where the animation has it, and one foot steps at a time:
+/// with both asked at once, the foot leading the way the body moved goes
+/// first and the other waits for it to land (2026-12-29, for hand combat).
+#[test]
+fn feet_asked_to_step_skim_the_floor_one_at_a_time() {
+    use axcenity_anim::ragdoll::Side as Foot;
+    let mut game = Game::new("step-foot");
+    game.animators = Animators::with_ground(axcenity_character::foot_ground);
+    game.frames(30, MoveInput::default());
+    for pad in game.world.all_below(game.world.workspace(), |c| {
+        c == axcenity_core::ClassName::SpawnLocation
+    }) {
+        game.world.destroy(pad).unwrap();
+    }
+    let ground = game
+        .world
+        .find_first_child(game.world.workspace(), "Ground")
+        .unwrap();
+    let floor = game.vector(ground, "Position").y + 0.5 * game.vector(ground, "Size").y;
+    assert!(game.characters.teleport(
+        &mut game.world,
+        axcenity_core::Vector3::new(0.0, floor, 0.0)
+    ));
+    let body = game
+        .world
+        .find_first_child(game.character(), "Body")
+        .unwrap();
+    let Some(Value::String(mesh)) = game.world.get(body).unwrap().property("MeshId").cloned()
+    else {
+        panic!("no mesh");
+    };
+    let feet = ["LeftFoot", "RightFoot"];
+    let at = |game: &Game| feet.map(|bone| bone_world(game, body, &mesh, bone));
+    game.frames(40, MoveInput::default());
+    let rest = at(&game).map(|foot| foot.y - floor);
+    // Moved a little forward (not far enough to let the feet go): both are
+    // held behind where the standing animation has them.
+    let start = at(&game);
+    assert!(game.characters.teleport(
+        &mut game.world,
+        axcenity_core::Vector3::new(0.0, floor, -0.3)
+    ));
+    game.frames(1, MoveInput::default());
+    let held = at(&game);
+    for side in 0..2 {
+        let moved = (held[side] - start[side]).length();
+        assert!(moved < 0.05, "the {} foot is held ({moved:.3})", feet[side]);
+    }
+    game.animators.step_foot(body, Foot::Left);
+    game.animators.step_foot(body, Foot::Right);
+    let mut was = held;
+    let mut first_done: [Option<u32>; 2] = [None; 2];
+    let mut highest = [0.0f32; 2];
+    for frame in 0..60u32 {
+        game.frames(1, MoveInput::default());
+        let now = at(&game);
+        let moving = [0, 1].map(|side| {
+            let d = now[side] - was[side];
+            (d.x * d.x + d.z * d.z).sqrt() > 0.2 / 35.0
+        });
+        assert!(
+            !(moving[0] && moving[1]),
+            "both feet step at once at frame {frame}"
+        );
+        for side in 0..2 {
+            highest[side] = highest[side].max(now[side].y - floor - rest[side]);
+            if moving[side] {
+                first_done[side].get_or_insert(frame);
+            }
+        }
+        was = now;
+    }
+    let end = at(&game);
+    for side in 0..2 {
+        let moved = (end[side] - held[side]) * axcenity_render::glam::Vec3::new(1.0, 0.0, 1.0);
+        assert!(
+            moved.z < -0.2,
+            "the {} foot stepped across ({:.2})",
+            feet[side],
+            moved.z
+        );
+        assert!(
+            highest[side] * 35.0 < 3.5,
+            "the {} foot skims the floor ({:.1} cm up)",
+            feet[side],
+            highest[side] * 35.0
+        );
+    }
+    let (Some(left), Some(right)) = (first_done[0], first_done[1]) else {
+        panic!("both feet step: {first_done:?}");
+    };
+    assert!(
+        left.abs_diff(right) >= 10,
+        "one after the other: {left} and {right}"
+    );
 }

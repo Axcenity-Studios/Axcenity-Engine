@@ -471,3 +471,34 @@ fn a_wall_with_a_rise_slopes_its_top_and_keeps_its_openings_under_it() {
     );
     assert!(hole.top < 13.0, "{hole:?}");
 }
+
+/// Swept `name` rails' paths in `blocks` (in the world), the pieces a rail
+/// is cut into where it turns (`sweeps::straight_pieces`) joined back
+/// into the runs they were cut from where one ends at the next's start.
+pub(crate) fn rail_runs(blocks: &[crate::building::Block], name: &str) -> Vec<Vec<Vec3>> {
+    let mut runs: Vec<Vec<Vec3>> = blocks
+        .iter()
+        .filter(|b| b.name == name)
+        .filter_map(|b| match &b.look {
+            crate::building::Look::Swept(swept) => {
+                Some(swept.path.iter().map(|&p| b.center + p).collect())
+            }
+            _ => None,
+        })
+        .collect();
+    let meets = |a: &Vec<Vec3>, b: &Vec<Vec3>| {
+        a.last()
+            .zip(b.first())
+            .is_some_and(|(p, q)| p.distance(*q) < 1e-3)
+            && a != b
+    };
+    while let Some((i, j)) = (0..runs.len())
+        .flat_map(|i| (0..runs.len()).map(move |j| (i, j)))
+        .find(|&(i, j)| i != j && meets(&runs[i], &runs[j]))
+    {
+        let next = runs.remove(j);
+        let i = if j < i { i - 1 } else { i };
+        runs[i].extend(next.into_iter().skip(1));
+    }
+    runs
+}

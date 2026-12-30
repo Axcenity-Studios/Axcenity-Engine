@@ -158,6 +158,9 @@ pub enum Insertable {
     /// A Ferry Slip where the camera looks, its ramp reaching away from
     /// the camera out over the water.
     FerrySlip,
+    /// An Airliner parked on the ground where the camera looks, its
+    /// doors' side toward the camera. It can't be flown yet.
+    Airliner,
     /// A metro line, its stops clicked in the Scene view in order (the
     /// Lines panel opens with Add stops on); its trains run it in Play.
     TransitLine,
@@ -223,6 +226,9 @@ pub enum Insertable {
     /// third-person controller, Health, Inventory and Animator (see
     /// [`character`]).
     Character,
+    /// A ready character that fights the player hand to hand by itself: a
+    /// [`Insertable::Character`] with a Fighter `ControlledBy` "Computer".
+    EnemyFighter,
     /// A grown tree (foliage plan T5): a MeshPart showing a tree model
     /// generated from a recipe, both written into the project's
     /// `assets/trees/` the first time.
@@ -397,7 +403,11 @@ impl Insertable {
         Insertable::Mechanism,
     ];
     /// A ready character, and the Humanoid that fronts one's pieces.
-    pub const HUMANOIDS: [Insertable; 2] = [Insertable::Character, Insertable::Humanoid];
+    pub const HUMANOIDS: [Insertable; 3] = [
+        Insertable::Character,
+        Insertable::EnemyFighter,
+        Insertable::Humanoid,
+    ];
     /// Where players' characters spawn, and the teams they're on.
     pub const SPAWNING: [Insertable; 2] = [Insertable::SpawnLocation, Insertable::Team];
     /// Tools, and the Inventory a character carries them in.
@@ -417,7 +427,7 @@ impl Insertable {
     /// Splines, the mover that carries a part along one (Phase 73), what
     /// bends models along one or scatters them (Phase 74), roads (PW4) and
     /// buildings (PW6, and floor plans).
-    pub const SPLINES: [Insertable; 18] = [
+    pub const SPLINES: [Insertable; 19] = [
         Insertable::Spline,
         Insertable::SplineFollower,
         Insertable::SplineMesh,
@@ -433,6 +443,7 @@ impl Insertable {
         Insertable::Station,
         Insertable::Ferry,
         Insertable::FerrySlip,
+        Insertable::Airliner,
         Insertable::TransitLine,
         Insertable::FloorPlan,
         Insertable::Sketch,
@@ -563,6 +574,7 @@ impl Insertable {
             Insertable::Station => "Station",
             Insertable::Ferry => "Ferry",
             Insertable::FerrySlip => "Ferry Slip",
+            Insertable::Airliner => "Airliner",
             Insertable::TransitLine => "Transit Line",
             Insertable::FloorPlan => "Floor Plan",
             Insertable::Sketch => "Sketch",
@@ -587,6 +599,7 @@ impl Insertable {
             Insertable::SpawnLocation => "Spawn",
             Insertable::Team => "Team",
             Insertable::Character => "Character",
+            Insertable::EnemyFighter => "Enemy Fighter",
             Insertable::Tree => "Tree",
             Insertable::Vehicle => "Vehicle",
             Insertable::VehicleSeat => "Vehicle Seat",
@@ -683,6 +696,7 @@ impl Insertable {
             Insertable::Station => ClassName::Station,
             Insertable::Ferry => ClassName::Ferry,
             Insertable::FerrySlip => ClassName::FerrySlip,
+            Insertable::Airliner => ClassName::Airliner,
             Insertable::TransitLine => ClassName::TransitLine,
             Insertable::FloorPlan => ClassName::FloorPlan,
             Insertable::Sketch => ClassName::Sketch,
@@ -706,7 +720,7 @@ impl Insertable {
             Insertable::Humanoid => ClassName::Humanoid,
             Insertable::SpawnLocation => ClassName::SpawnLocation,
             Insertable::Team => ClassName::Team,
-            Insertable::Character => ClassName::Model,
+            Insertable::Character | Insertable::EnemyFighter => ClassName::Model,
             Insertable::Tree => ClassName::MeshPart,
             Insertable::Vehicle => ClassName::Model,
             Insertable::VehicleSeat => ClassName::VehicleSeat,
@@ -987,6 +1001,46 @@ pub fn vehicle(world: &mut World, position: Vector3) -> InstanceId {
 }
 
 pub use axcenity_character::rig::{CHARACTER_STATES, character};
+
+/// Makes `character` (a Model Insert > Character made) an enemy that
+/// fights by itself: a Fighter the computer controls, which falls when
+/// knocked out, and feet planted as it steps in and out (its controller's
+/// `FootPlacement`).
+pub fn make_enemy_fighter(world: &mut World, character: InstanceId) {
+    let fighter = world.create(ClassName::Fighter).expect("a Fighter");
+    world.set_name(fighter, "Fighter").expect("just made");
+    for (name, value) in [
+        (
+            "ControlledBy",
+            Value::EnumItem(axcenity_core::EnumItem {
+                enum_name: "FighterControl".to_owned(),
+                item: "Computer".to_owned(),
+            }),
+        ),
+        ("FallWhenKnockedOut", Value::Bool(true)),
+    ] {
+        world
+            .set_property(fighter, name, value)
+            .expect("a Fighter's");
+    }
+    world
+        .set_parent(fighter, Some(character))
+        .expect("a new Model");
+    let controllers: Vec<InstanceId> = world
+        .get(character)
+        .map(|model| model.children().to_vec())
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|&id| {
+            world
+                .get(id)
+                .is_some_and(|child| child.class().is_character_controller())
+        })
+        .collect();
+    for controller in controllers {
+        let _ = world.set_property(controller, "FootPlacement", Value::Bool(true));
+    }
+}
 
 /// The Tool Insert > Tool makes, with no parent yet: a Tool with a Handle
 /// part (a 1 × 1 × 4 stick lying along -Z, centred on `position`) and a

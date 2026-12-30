@@ -105,8 +105,9 @@ enum Limb {
     Calf(Side),
 }
 
+/// A side of the body.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub(crate) enum Side {
+pub enum Side {
     Left,
     Right,
 }
