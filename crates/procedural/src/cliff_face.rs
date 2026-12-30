@@ -371,8 +371,10 @@ pub const SOIL_MATERIAL: &str = "CliffSoil";
 /// Grass layer's tint a little darker (the blades shade the ground beside
 /// it), so the lip is the ground beside it. Plain colours, it read as
 /// lime-green slabs in the engine (2026-12-29); as the tint itself, as a
-/// yellow rug laid along the edge (2026-12-30).
-pub const TURF_TINT: [f32; 3] = [0.56, 0.64, 0.46];
+/// yellow rug laid along the edge, and a little darker still as a pale
+/// leafy mat beside the grass, which shades the ground under it green
+/// (2026-12-30).
+pub const TURF_TINT: [f32; 3] = [0.44, 0.54, 0.32];
 pub const SOIL_TINT: [f32; 3] = [0.6, 0.5, 0.42];
 
 /// A plain material of colour `rgb`: rough, not metal, both sides drawn

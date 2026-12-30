@@ -43,7 +43,44 @@ impl EditorApp {
         let playing = self.playing();
         let can = self.project.is_some() && !playing;
         let not = why(playing);
-        ribbon::group_tinted(ui, group.label(), Some(group.hue()), |ui| match group {
+        // A transit page leads with what makes it run, a line (a ferry's
+        // route), in a group of its own, then the single pieces (the
+        // layout thread, 2026-12-30): built one by one, a train isn't on
+        // any line.
+        let lines = match group {
+            RibbonGroup::Trains | RibbonGroup::Metro | RibbonGroup::Buses => Some(tr("Lines")),
+            RibbonGroup::Ferries => Some(tr("Routes")),
+            _ => None,
+        };
+        if let Some(caption) = lines {
+            ribbon::group_tinted(ui, caption, Some(group.hue()), |ui| match group {
+                RibbonGroup::Trains => line_button(ui, Mode::Train, (can, not), clicks),
+                RibbonGroup::Metro => line_button(ui, Mode::Metro, (can, not), clicks),
+                RibbonGroup::Buses => line_button(ui, Mode::Bus, (can, not), clicks),
+                _ => {
+                    let route = RibbonButton::new(icons::MAP_PIN_LINE, tr("Ferry route"))
+                        .picture(ribbon_pictures::draw_line);
+                    if ui
+                        .add_enabled(can, route)
+                        .tip(tr(
+                            "Make a ferry route: click the ferry, click the slip across the water, \
+                            press Play. It opens in the Transit panel.",
+                        ))
+                        .on_disabled_hover_text(not)
+                        .clicked()
+                    {
+                        clicks.ferry_route = true;
+                    }
+                }
+            });
+            ui.add(egui::Separator::default().vertical().spacing(6.0));
+        }
+        let caption = if lines.is_some() {
+            tr("Single pieces")
+        } else {
+            group.label()
+        };
+        ribbon::group_tinted(ui, caption, Some(group.hue()), |ui| match group {
             RibbonGroup::Roads => {
                 let roads: Vec<PathPreset> = PathPreset::ALL
                     .into_iter()
@@ -119,7 +156,6 @@ impl EditorApp {
                     (can, not),
                     clicks,
                 );
-                line_button(ui, Mode::Train, (can, not), clicks);
                 pieces(
                     ui,
                     (tr("Level crossing"), ribbon_pictures::draw_crossing),
@@ -167,7 +203,6 @@ impl EditorApp {
                 {
                     clicks.metro_train = true;
                 }
-                line_button(ui, Mode::Metro, (can, not), clicks);
             }
             RibbonGroup::Buses => {
                 let bus = RibbonButton::new(icons::BUS, tr("City Bus"))
@@ -188,7 +223,6 @@ impl EditorApp {
                     (playing, self.place_shows(Shelf::Category(Category::Buses))),
                     clicks,
                 );
-                line_button(ui, Mode::Bus, (can, not), clicks);
             }
             RibbonGroup::Ferries => {
                 insert_button(
@@ -205,19 +239,6 @@ impl EditorApp {
                     (can, not),
                     clicks,
                 );
-                let route = RibbonButton::new(icons::MAP_PIN_LINE, tr("Ferry route"))
-                    .picture(ribbon_pictures::draw_line);
-                if ui
-                    .add_enabled(can, route)
-                    .tip(tr(
-                        "Make a ferry route: click the ferry, click the slip across the water, \
-                        press Play. It opens in the Transit panel.",
-                    ))
-                    .on_disabled_hover_text(not)
-                    .clicked()
-                {
-                    clicks.ferry_route = true;
-                }
             }
             RibbonGroup::Planes => {
                 // Its name says it's parked, so nobody inserts one

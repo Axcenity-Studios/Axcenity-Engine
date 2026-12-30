@@ -193,6 +193,31 @@ pub const LAYOUTS: &[Layout] = &[
             ("MovedSpots", tr_key("Trees moved")),
         ],
     },
+    // A clipped hedge along its spline (`docs/editor/hedges.md`).
+    Layout {
+        class: ClassName::Hedge,
+        sections: &[
+            (
+                tr_key("Hedge"),
+                &[
+                    ("Look", tr_key("Look")),
+                    ("Height", tr_key("Height")),
+                    ("Width", tr_key("Width")),
+                    ("Round", tr_key("Rounded top edges")),
+                    ("Growth", tr_key("Grown since its clip")),
+                    ("Seed", tr_key("Seed")),
+                ],
+            ),
+            (
+                LOOK,
+                &[
+                    ("CastShadow", tr_key("Casts a shadow")),
+                    ("CanCollide", tr_key("Can collide")),
+                ],
+            ),
+        ],
+        advanced: &[],
+    },
     // A simulated rope (AP6) and its own model along it (custom mesh ropes).
     Layout {
         class: ClassName::Rope,

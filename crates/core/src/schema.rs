@@ -144,6 +144,11 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
         name: "SplineFollowMode",
         items: &["Loop", "PingPong", "Once"],
     },
+    // Which clipped hedge a Hedge grows.
+    PropertyEnum {
+        name: "HedgeLook",
+        items: &["Privet", "Boxwood", "Yew"],
+    },
     // What a TerrainPath lays on the ground, and the paint down its middle.
     PropertyEnum {
         name: "TerrainPathSurface",
@@ -365,6 +370,26 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
     PropertyEnum {
         name: "DoorOpens",
         items: &["WhenUsed", "WhenNear"],
+    },
+    // A Counter's goal: every Pickup of its stat, or a number.
+    PropertyEnum {
+        name: "CounterGoal",
+        items: &["AllOfThem", "Number"],
+    },
+    // What a Counter does when a player reaches its goal.
+    PropertyEnum {
+        name: "CounterAtGoal",
+        items: &["Nothing", "ShowMessage"],
+    },
+    // How a player wins a GameResult's game.
+    PropertyEnum {
+        name: "GameWinWhen",
+        items: &["KnockOutEnemies", "CounterGoal", "TouchPart", "Never"],
+    },
+    // How a player loses a GameResult's game.
+    PropertyEnum {
+        name: "GameLoseWhen",
+        items: &["HealthRunsOut", "Never"],
     },
     // A sectional garage door's panels (world building).
     PropertyEnum {
@@ -807,6 +832,11 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
         name: "SunMode",
         items: &["Simple", "Geographic"],
     },
+    // How bright Lighting's night is (`scene::time_of_day`).
+    PropertyEnum {
+        name: "Moonlight",
+        items: &["Bright", "Natural", "Moonless"],
+    },
     // A Camera's lens (engineering toolkit M5, `optics.rs`).
     PropertyEnum {
         name: "CameraLensMode",
@@ -1231,6 +1261,42 @@ pub const SCRIPT_READ_ONLY: &[(ClassName, &str, &str)] = &[
         ClassName::Mechanism,
         "Openness",
         "Mechanism.Openness is read-only: set IsOpen, or call Open or Close, and it moves there over OpenTime",
+    ),
+    // Pickups and Counters: the server decides who collects and who wins.
+    (
+        ClassName::Pickup,
+        "IsCollected",
+        "Pickup.IsCollected is read-only: the server sets it when a player walks into it, and clears it after RespawnTime",
+    ),
+    (
+        ClassName::Counter,
+        "Total",
+        "Counter.Total is read-only: the server works it out from Goal and GoalNumber",
+    ),
+    (
+        ClassName::TitleScreen,
+        "IsShowing",
+        "TitleScreen.IsShowing is read-only: call Show or Hide",
+    ),
+    (
+        ClassName::GameResult,
+        "Winner",
+        "GameResult.Winner is read-only: the server sets it; call Win",
+    ),
+    (
+        ClassName::GameResult,
+        "Round",
+        "GameResult.Round is read-only: it counts the times the game started over",
+    ),
+    (
+        ClassName::GameResult,
+        "IsShowing",
+        "GameResult.IsShowing is read-only: it shows when this device's player wins, loses or someone else wins",
+    ),
+    (
+        ClassName::Counter,
+        "ReachedBy",
+        "Counter.ReachedBy is read-only: the server sets it to the first Player to reach the goal",
     ),
     // Abilities and Effects (Phase 76).
     (

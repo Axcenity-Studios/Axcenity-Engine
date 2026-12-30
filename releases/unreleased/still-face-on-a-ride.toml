@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "animation"
+title = "Characters riding a train no longer pant as if they were talking"
+details = "A player standing or sitting in a moving train or lift was treated as sprinting, because the train carried them fast. Their face strained and then panted, so the mouth kept opening and shutting with no sound, as if they were talking. Only a character's own movement counts now, so a rider's face stays at rest. Running along a moving train still counts as running."
+features = ["gameplay.humanoid"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

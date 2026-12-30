@@ -204,6 +204,13 @@ Universal (https://creativecommons.org/publicdomain/zero/1.0/).
   leaves_small_sprays_normal.jpg, leaves_small_sprays_orm.jpg,
   leaves_small_sprays_paint.png, from LeafSet024
   (https://ambientcg.com/a/LeafSet024).
+- Birch leaf shoots: leaves_birch_shoots.png,
+  leaves_birch_shoots_normal.jpg, leaves_birch_shoots_orm.jpg,
+  leaves_birch_shoots_paint.png, from LeafSet014
+  (https://ambientcg.com/a/LeafSet014).
+- Oak leaf shoots: leaves_oak_shoots.png, leaves_oak_shoots_normal.jpg,
+  leaves_oak_shoots_orm.jpg, leaves_oak_shoots_paint.png, from LeafSet016
+  (https://ambientcg.com/a/LeafSet016).
 - Maple leaf sprays: leaves_maple_sprays.png,
   leaves_maple_sprays_normal.jpg, leaves_maple_sprays_orm.jpg,
   leaves_maple_sprays_paint.png, from LeafSet027
@@ -348,6 +355,7 @@ Licence of every source: CC0 1.0 Universal
 - Fern.glb: drawn by bake.py, no third-party source.
 - FernSmall.glb: drawn by bake.py, no third-party source.
 - FountainGrass.glb: drawn by bake.py, no third-party source.
+- Geranium.glb: drawn by bake.py, no third-party source.
 - Hosta.glb: drawn by bake.py, no third-party source.
 - HostaVariegated.glb: drawn by bake.py, no third-party source.
 - Lavender.glb: drawn by bake.py, no third-party source.
@@ -366,6 +374,8 @@ Licence of every source: CC0 1.0 Universal
   (https://polyhaven.com/a/grass_medium_02).
 - SowThistle.glb: drawn by bake.py, no third-party source.
 - SpruceSeedling.glb: from Bark016 (https://ambientcg.com/a/Bark016).
+- SquarePlanter.glb: drawn by bake.py, no third-party source.
+- TerracottaPot.glb: drawn by bake.py, no third-party source.
 - Twigs.glb: from Bark016 (https://ambientcg.com/a/Bark016).
 - WoodSorrel.glb: drawn by bake.py, no third-party source.
 
@@ -380,6 +390,21 @@ the same scans dried brown. Licence of every source: CC0 1.0 Universal
 (https://creativecommons.org/publicdomain/zero/1.0/).
 - ivy_dead_leaves.png, ivy_leaves.png, ivy_leaves_normal.jpg,
   ivy_leaves_orm.jpg.
+
+Hedge leaves
+------------
+assets/hedges/textures/ (built into the editor and written into projects
+with the hedges it makes from blocks) are drawn by bake.py beside them: the
+privet, box and yew sprigs and the tiles of each hedge's shaded inside, leaf
+by leaf, with no photograph or third-party source (Axcenity Engine's own).
+- hedge_boxwood.png, hedge_boxwood_inside.jpg,
+  hedge_boxwood_inside_normal.jpg, hedge_boxwood_inside_orm.jpg,
+  hedge_boxwood_normal.jpg, hedge_boxwood_orm.jpg, hedge_privet.png,
+  hedge_privet_inside.jpg, hedge_privet_inside_normal.jpg,
+  hedge_privet_inside_orm.jpg, hedge_privet_normal.jpg,
+  hedge_privet_orm.jpg, hedge_yew.png, hedge_yew_inside.jpg,
+  hedge_yew_inside_normal.jpg, hedge_yew_inside_orm.jpg,
+  hedge_yew_normal.jpg, hedge_yew_orm.jpg.
 
 Wall finishes
 -------------
@@ -864,9 +889,9 @@ https://static.makehumancommunity.org/assets/assetpacks.html.
   engine by beards.py over the skin of MakeHuman's base mesh, by The
   MakeHuman team (Data Collection AB, Joel Palmius, Jonas Hauquier).
   CC0 1.0.
-- Thin round metal glasses (axcenity/glasses-wire-round, wardrobe/wire_round/):
-  made for the engine by round_glasses.py, placed and fitted as Margaret
-  Toigo's round glasses (makehuman/roundglasses-leopard). CC0 1.0.
+- Thin round metal glasses (axcenity/glasses-wire-round,
+  wardrobe/wire_round/): cut from MakeHuman's base mesh for the engine by
+  underwear.py. CC0 1.0.
 - Short curls (axcenity/hair-afro01-short-curls, hair/afro01_short_curls/):
   made for the engine by hair_variants.py from MakeHuman's afro01 hairstyle,
   by The MakeHuman team (Data Collection AB, Joel Palmius, Jonas Hauquier).
@@ -925,7 +950,7 @@ https://static.makehumancommunity.org/assets/assetpacks.html.
 - Bodice top (makehuman/bodice-style-top, wardrobe/bodice_style_top/): by
   MargaretToigo. CC0 1.0. Pack shirts01.
   http://www.makehumancommunity.org/node/1667.
-- Camisole top (makehuman/camisole-top, wardrobe/camisole_top/): by
+- Cropped camisole (makehuman/camisole-top, wardrobe/camisole_top/): by
   MargaretToigo. CC0 1.0. Pack shirts01.
   http://www.makehumancommunity.org/node/1726.
 - White T-shirt (makehuman/crude-male-shirt, wardrobe/crude_male_shirt/): by
@@ -1140,7 +1165,7 @@ https://static.makehumancommunity.org/assets/assetpacks.html.
 - Black square glasses (makehuman/tbm-glasses-frames-01,
   wardrobe/tbm-glasses-frames-01/): by spamrakuen. CC0 1.0. Pack glasses01.
   http://www.makehumancommunity.org/node/3330.
-- Halter turtleneck (makehuman/turtleneck-halter,
+- Cropped halter turtleneck (makehuman/turtleneck-halter,
   wardrobe/turtleneck_halter/): by MargaretToigo. CC0 1.0. Pack shirts01.
   http://www.makehumancommunity.org/node/1642.
 

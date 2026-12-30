@@ -743,6 +743,7 @@
     "properties": {
       "AmbientOcclusionIntensity": 1,
       "AutoExposure": false,
+      "AutoWhiteBalance": false,
       "BloomEnabled": true,
       "BloomIntensity": 0.35,
       "BloomThreshold": 1,
@@ -765,6 +766,7 @@
       "LocalExposure": 0,
       "MaxExposure": 2,
       "MinExposure": -2,
+      "Moonlight": "Moonlight.Bright",
       "NorthOffset": 0,
       "PostProcessingEnabled": true,
       "RoomBounce": true,
@@ -779,7 +781,8 @@
       "SunIlluminance": 100000,
       "SunMode": "SunMode.Simple",
       "TimeZone": 0,
-      "ToneMapping": "Classic"
+      "ToneMapping": "Classic",
+      "WhiteBalanceStrength": 0.5
     },
     "children": [
       {

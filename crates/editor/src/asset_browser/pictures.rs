@@ -312,10 +312,10 @@ fn cache_file(cache: &Path, (root, path): &Key) -> Option<PathBuf> {
             recipe.to_json()
         )
     } else if path.starts_with(look::GARDEN) {
-        // A built-in garden plant: its model's bytes, so one baked again
-        // is drawn again.
-        let bytes = crate::app::garden_plant_bytes(path)?;
-        format!("garden plant, bright\n{path}\n{:016x}", fnv1a(bytes))
+        // A built-in garden plant: its model's bytes (or a topiary's
+        // recipe), so one baked or grown again is drawn again.
+        let key = crate::app::garden_plant_key(path)?;
+        format!("garden plant, bright\n{path}\n{key}")
     } else if root.as_os_str().is_empty() {
         // A built-in prop: its parts are the picture.
         let prop = PROPS.iter().find(|prop| prop.name == path)?;

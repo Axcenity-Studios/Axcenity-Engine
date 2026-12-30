@@ -16,6 +16,12 @@ pub struct RulePreset {
     /// The rule's `Models`; empty for one you fill from Assets.
     pub models: &'static str,
     pub spacing: f64,
+    /// For trees: about how many units across their crowns were, on
+    /// average, when `spacing` was set for them (0 for anything else). A
+    /// rule made from it is spaced in proportion to the crowns of the
+    /// trees it names as they are now (`spacing_for`), so a species grown
+    /// bigger is planted farther apart.
+    pub crown: f64,
     pub density: f64,
     /// Degrees: only steeper ground than this (cliff pieces).
     pub min_slope: f64,
@@ -56,9 +62,19 @@ impl RulePreset {
     /// The properties a new rule from this preset gets on a terrain
     /// `height` units tall.
     pub fn properties(&self, height: f32) -> Vec<(&'static str, Value)> {
+        self.properties_spaced(height, &crate::app::built_in_crown)
+    }
+
+    /// [`properties`](Self::properties), with `crown` how many units across
+    /// the crown of the model an entry of `Models` names is, if it knows.
+    pub fn properties_spaced(
+        &self,
+        height: f32,
+        crown: &dyn Fn(&str) -> Option<f32>,
+    ) -> Vec<(&'static str, Value)> {
         let mut properties = vec![
             ("Models", Value::String(self.models.to_owned())),
-            ("Spacing", Value::Number(self.spacing)),
+            ("Spacing", Value::Number(self.spacing_for(crown))),
             ("Density", Value::Number(self.density)),
             ("MinSlope", Value::Number(self.min_slope)),
             ("MaxSlope", Value::Number(self.max_slope)),
@@ -95,11 +111,32 @@ impl RulePreset {
         }
         properties
     }
+
+    /// Its spacing for the trees it names, whose crowns are as many units
+    /// across as `crown` says: in proportion to the average of them, as
+    /// [`crown`](Self::crown) was to its spacing (from half to four times
+    /// it, to the nearest half unit). Anything else keeps its spacing.
+    pub fn spacing_for(&self, crown: &dyn Fn(&str) -> Option<f32>) -> f64 {
+        let crowns: Vec<f64> = self
+            .models
+            .split(';')
+            .filter_map(|entry| crown(entry))
+            .map(f64::from)
+            .collect();
+        if self.crown <= 0.0 || crowns.is_empty() {
+            return self.spacing;
+        }
+        let average = crowns.iter().sum::<f64>() / crowns.len() as f64;
+        let spacing = self.spacing * average / self.crown;
+        (spacing.clamp(self.spacing * 0.5, self.spacing * 4.0) * 2.0).round() / 2.0
+    }
 }
 
 /// Tree Studio's broadleaves, mixed: an oak, a maple or a birch at each
-/// spot, at their own size (25 to 30 units across), spaced for their
-/// crowns to meet rather than pass through each other. Filling nearly
+/// spot, at their own size, spaced for their crowns to meet rather than
+/// pass through each other: 16 units apart for crowns 24 across on average
+/// (as they were until the Maple grew to its real 20 m, 2026-12-29), and
+/// farther in proportion as they grow (`crown`). Filling nearly
 /// every spot, so each strays anywhere in its cell (Randomness 1), or the
 /// grid shows as rows of trunks (showcase shoot, 2026-12-21). A species' recipe
 /// and model are grown into the project's `assets/trees/` when a rule
@@ -108,6 +145,7 @@ pub const FOREST_TREES: RulePreset = RulePreset {
     name: "Forest Trees",
     models: "assets/trees/Oak.glb; assets/trees/Maple.glb; assets/trees/Birch.glb",
     spacing: 16.0,
+    crown: 24.0,
     density: 0.8,
     min_slope: 0.0,
     max_slope: 30.0,
@@ -134,6 +172,7 @@ pub const CONIFERS: RulePreset = RulePreset {
     name: "Conifers",
     models: "assets/trees/Pine.glb; assets/trees/Spruce.glb",
     spacing: 13.0,
+    crown: 26.0,
     seed: 17.0,
     ..FOREST_TREES
 };
@@ -143,6 +182,7 @@ pub const UNDERGROWTH: RulePreset = RulePreset {
     name: "Undergrowth",
     models: "assets/trees/Bush.glb",
     spacing: 7.0,
+    crown: 7.0,
     density: 1.0,
     min_slope: 0.0,
     max_slope: 35.0,
@@ -170,6 +210,7 @@ pub const CLIFF_ROCKS: RulePreset = RulePreset {
     name: "Cliff Rocks",
     models: "prop:Cliff",
     spacing: 7.0,
+    crown: 0.0,
     density: 1.2,
     min_slope: 38.0,
     max_slope: 90.0,
@@ -195,6 +236,7 @@ pub const BOULDERS: RulePreset = RulePreset {
     name: "Boulders",
     models: "prop:Rock",
     spacing: 10.0,
+    crown: 0.0,
     density: 0.25,
     min_slope: 8.0,
     max_slope: 40.0,
@@ -224,6 +266,7 @@ pub const LEAF_DRIFTS: RulePreset = RulePreset {
     name: "Leaf Drifts",
     models: "assets/plants/LeafLitter.glb; assets/plants/LeafLitterWide.glb",
     spacing: 3.0,
+    crown: 0.0,
     // Nearly every cell gets a drift, and they overlap: a blanket over
     // the litter texture rather than heaps with bare ground between.
     density: 9.0,
@@ -542,6 +585,8 @@ pub const SWAMP_TREES: RulePreset = RulePreset {
     // big clumps (0.5 over 80 units) most of a 160-unit swamp fell in a
     // gap, and it had three whatever the density (the round 8 shots).
     spacing: 24.0,
+    // Snags, as sparse as they are whatever their size.
+    crown: 0.0,
     density: 0.08,
     clumping: 0.0,
     scale: (0.55, 0.9),
@@ -748,6 +793,7 @@ pub const YOUR_MODELS: RulePreset = RulePreset {
     name: "Scatter Rule",
     models: "",
     spacing: 8.0,
+    crown: 0.0,
     density: 1.0,
     min_slope: 0.0,
     max_slope: 35.0,

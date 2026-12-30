@@ -1,0 +1,4 @@
+---
+date: 2026-12-30
+---
+- **New houses have 2.7 m storeys** (`editor` `app/floor_plans.rs` `NEW_WALL_HEIGHT` 7.75, `set_storey_height`; `app/floor_plan_panel.rs` `storey_box`; `procedural` `floor_plan/openings.rs` `Preset::for_walls`, `TALL_WALLS`): Insert ▸ Floor Plan and Quick Building's houses (one storey or two) start with walls of 7.75 instead of the class's 10; window presets' heads sit at 6, a door's, openings are 6.75; pendants from the Ceiling Light tool hang 1.5 under lower ceilings. The panel's new Ceiling box changes a level's height in one undo step, moving the levels above and lowering windows that would reach the new top. Class defaults and saved plans don't change; walls of 9 or more keep the older preset sizes. The Code Checks' stair measure now ignores a lower hit at a tread's end (it read the top riser too tall). `docs/editor/floor-plans.md`.

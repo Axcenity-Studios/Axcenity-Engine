@@ -1215,6 +1215,27 @@ impl EditRecorder {
         self.before.is_empty()
     }
 
+    /// The samples of the chunks kept so far.
+    pub fn kept(&self) -> impl Iterator<Item = SampleRect> + '_ {
+        self.before.values().map(|region| region.rect)
+    }
+
+    /// Cell (`x`, `z`)'s painted water level before the step, if its chunk
+    /// is kept: `Some(None)` for none, `None` if the step hasn't kept it
+    /// (so it hasn't changed).
+    pub fn water_before(&self, x: usize, z: usize) -> Option<Option<f32>> {
+        let region = self.before.values().find(|region| {
+            let r = region.rect;
+            (r.x0..r.x1).contains(&x) && (r.z0..r.z1).contains(&z)
+        })?;
+        if region.water.is_empty() {
+            return Some(None);
+        }
+        let r = region.rect;
+        let level = region.water[(z - r.z0) * r.width() + (x - r.x0)];
+        Some((level != axcenity_core::NO_WATER).then_some(level))
+    }
+
     /// The finished stroke: each kept chunk before and as it is now.
     /// `None` if nothing actually changed.
     pub fn finish(self, data: &TerrainData) -> Option<TerrainEdit> {

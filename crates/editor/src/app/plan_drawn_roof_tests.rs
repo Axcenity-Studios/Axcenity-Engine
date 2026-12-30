@@ -154,3 +154,47 @@ fn choosing_gable_ends_and_moving_a_drawn_corner_are_one_step_each() {
         read.roofs[0].outline
     );
 }
+
+#[test]
+fn a_new_roof_is_nine_in_twelve_in_asphalt_shingles_and_a_mansard_swaps_it() {
+    use super::roof_coverings::{NEW_ROOF_COVERING, NEW_ROOF_PITCH};
+    let mut app = EditorApp::new(None);
+    let plan = house(&mut app);
+    let main = roofs(&app, plan)[0];
+    let roof = app.world.get(main).unwrap().clone();
+    assert_eq!(roof.property("Pitch"), Some(&Value::Number(NEW_ROOF_PITCH)));
+    assert!((NEW_ROOF_PITCH.to_radians().tan() - 9.0 / 12.0).abs() < 1e-4);
+    assert!(matches!(
+        roof.property("Covering"),
+        Some(Value::EnumItem(item)) if item.item == "AsphaltShingles"
+    ));
+    assert_eq!(
+        roof.property("Color"),
+        Some(&Value::Color3(NEW_ROOF_COVERING.color()))
+    );
+    // A drawn roof with no roof to copy is a new roof too.
+    let bare = inserted(&mut app, Insertable::FloorPlan, None);
+    app.plan_action(PlanAction::AddRoof {
+        plan: bare,
+        shape: RoofShape::Gable,
+        outline: vec![
+            Vec2::new(0.0, 0.0),
+            Vec2::new(10.0, 0.0),
+            Vec2::new(10.0, 10.0),
+            Vec2::new(0.0, 10.0),
+        ],
+    });
+    let drawn = roofs(&app, bare)[0];
+    let drawn = app.world.get(drawn).unwrap();
+    assert_eq!(
+        drawn.property("Pitch"),
+        Some(&Value::Number(NEW_ROOF_PITCH))
+    );
+    assert_eq!(drawn.property("Covering"), roof.property("Covering"));
+    // To a mansard and back: its nearly flat top, then a new roof's pitch.
+    app.change_roof_shape(main, RoofShape::Mansard);
+    let pitch = |app: &EditorApp| app.world.get(main).unwrap().property("Pitch").cloned();
+    assert_eq!(pitch(&app), Some(Value::Number(15.0)));
+    app.change_roof_shape(main, RoofShape::Gable);
+    assert_eq!(pitch(&app), Some(Value::Number(NEW_ROOF_PITCH)));
+}

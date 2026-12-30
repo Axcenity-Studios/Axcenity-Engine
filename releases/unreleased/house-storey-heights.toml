@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "editor"
+title = "New houses have 2.7 m storeys and windows level with their doors"
+details = "A new floor plan's walls are 2.7 m tall, a house's usual storey, instead of 3.5 m, so a house reads its real height from the street; Quick Building's houses too, one storey or two. Window presets now have their heads level with a door's, openings are 2.36 m tall, and new pendant lights hang shorter under the lower ceiling. The Floor Plan panel's header has a Ceiling box to change a level's height in meters or feet: the levels above move with it and windows that would reach the ceiling come down. Saved houses keep their sizes, and windows added to a taller house keep the older sizes to match."
+features = ["editor.floor-plans"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

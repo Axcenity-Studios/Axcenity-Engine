@@ -442,6 +442,15 @@ impl ScriptRuntime {
         self.systems.push(system);
     }
 
+    /// Starts the game over (a GameResult's Play again): each game system
+    /// puts back what it keeps of the game as it was at the start
+    /// ([`GameSystem::start_over`]), on whichever side it runs.
+    pub fn start_over(&self, world: &mut World) {
+        for system in self.systems.clone() {
+            system.start_over(self, world);
+        }
+    }
+
     /// The added game system of type `T`, for the functions hosts call on
     /// it (the `gameplay` crate's `dialogue_view`, for one).
     pub fn system<T: GameSystem>(&self) -> Option<&T> {
