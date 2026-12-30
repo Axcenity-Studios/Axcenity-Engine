@@ -1,0 +1,6 @@
+category = "improvement"
+subsystem = "terrain"
+title = "Water: clear shallows over the sand, and sea-green water on new coasts"
+details = "Shallow water over a beach now shows the sand under it instead of turning dark navy right at the waterline, and the sand under the water is no longer drawn darker than wet sand. Shaping a coast on a terrain whose water still has its default look now gives it the Coastal Sea look (a green-blue colour that deepens with depth); water whose look you set yourself is kept."
+features = ["terrain.studio"]
+prs = [2037]

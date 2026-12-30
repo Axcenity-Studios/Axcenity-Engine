@@ -210,6 +210,9 @@ pub(super) struct Budget {
     pub(super) costs: Costs,
     /// The scale the last batch was given, for tests and `--bench`.
     pub(super) last_scale: f32,
+    /// The last measured batch's trace and relight, in milliseconds, for
+    /// `--bench`.
+    pub(super) last_ms: Option<(f32, f32)>,
 }
 
 impl Budget {
@@ -252,6 +255,7 @@ impl Budget {
             period: queue.get_timestamp_period(),
             costs: Costs::default(),
             last_scale: 1.0,
+            last_ms: None,
         })
     }
 
@@ -289,10 +293,10 @@ impl Budget {
                             .map_or(-1.0, |ticks| ticks as f32 * self.period / 1_000_000.0)
                     };
                     if let Some((traced, relit)) = slot.counts.take() {
-                        self.costs.add(
-                            (traced, ms(ticks[0], ticks[1])),
-                            (relit, ms(ticks[2], ticks[3])),
-                        );
+                        let (trace_ms, relight_ms) =
+                            (ms(ticks[0], ticks[1]), ms(ticks[2], ticks[3]));
+                        self.costs.add((traced, trace_ms), (relit, relight_ms));
+                        self.last_ms = Some((trace_ms, relight_ms));
                     }
                     slot.state.store(IDLE, Ordering::Release);
                 }

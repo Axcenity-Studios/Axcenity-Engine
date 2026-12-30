@@ -420,7 +420,7 @@ fn each_tool_is_on_exactly_one_tab() {
 }
 
 #[test]
-fn a_picked_tool_shows_its_tab_and_a_tab_picks_its_last_tool_again() {
+fn a_picked_tool_shows_its_tab_and_a_tab_puts_the_tool_down() {
     let mut studio = TerrainStudio::default();
     assert_eq!(studio.tab(), StudioTab::Land);
     // No tool held: switching steps picks nothing.
@@ -431,25 +431,24 @@ fn a_picked_tool_shows_its_tab_and_a_tab_picks_its_last_tool_again() {
     assert_eq!(studio.tab(), StudioTab::Ground);
     studio.pick(Some(TerrainTool::Flatten));
     assert_eq!(studio.tab(), StudioTab::Land);
-    // With a tool held, a step picks its last tool, or its first.
+    // With a tool held, a step is shown with the tool put down, so its own
+    // buttons show (2026-12-29 beginner's pass).
     studio.switch_tab(StudioTab::Ground);
-    assert_eq!(studio.tool, Some(TerrainTool::Paint));
-    studio.switch_tab(StudioTab::Water);
-    assert_eq!(studio.tool, Some(TerrainTool::Water));
+    assert_eq!((studio.tab(), studio.tool), (StudioTab::Ground, None));
+    // Its own step again keeps the tool.
+    studio.pick(Some(TerrainTool::Flatten));
     studio.switch_tab(StudioTab::Land);
     assert_eq!(studio.tool, Some(TerrainTool::Flatten));
     // Putting the tool down keeps its step.
     studio.pick(None);
     assert_eq!((studio.tab(), studio.tool), (StudioTab::Land, None));
-    // A tool set directly shows its step at once, and is remembered for it
-    // once the panel is drawn.
+    // A tool set directly shows its step at once.
     let (world, _) = layered_terrain();
     studio.tool = Some(TerrainTool::River);
     assert_eq!(studio.tab(), StudioTab::Water);
     texts_drawn(&world, None, &mut studio);
-    studio.pick(Some(TerrainTool::Raise));
-    studio.switch_tab(StudioTab::Water);
-    assert_eq!(studio.tool, Some(TerrainTool::River));
+    studio.switch_tab(StudioTab::Plants);
+    assert_eq!((studio.tab(), studio.tool), (StudioTab::Plants, None));
 }
 
 #[test]
@@ -881,12 +880,32 @@ fn the_water_step_adds_each_kind_of_water_from_one_card() {
     click_in(&ctx, &world, &mut studio, "Paint a pond or lake");
     assert_eq!(studio.tool, Some(TerrainTool::Water));
     studio.pick(None);
-    // No sea or lake yet: Shape a coast can't be picked.
+    // No sea or lake yet: Shape a coast can't be picked. Nor with the
+    // flood on under all of the ground: that's no water either.
     click_in(&ctx, &world, &mut studio, "Shape a coast");
     assert_eq!(studio.tool, None);
     world
         .set_property(terrain, "Water", Value::Bool(true))
         .unwrap();
+    world
+        .set_property(terrain, "WaterLevel", Value::Number(-1000.0))
+        .unwrap();
+    // Past the half second the panel keeps what's under water for.
+    studio.water_cover = None;
+    let (_, texts) = click_in(&ctx, &world, &mut studio, "Shape a coast");
+    assert_eq!(studio.tool, None);
+    assert!(texts.iter().any(|(text, _)| text.ends_with("None yet.")), "{texts:?}");
+    // Over its ground: some under water.
+    let placement = axcenity_terrain::Placement::of(world.get(terrain).unwrap()).unwrap();
+    let data = world.terrain(terrain).unwrap();
+    let (low, high) = data.heights().iter().fold((f32::MAX, f32::MIN), |(a, b), &h| {
+        (a.min(h), b.max(h))
+    });
+    let middle = placement.world_y((low + high) / 2.0) + 0.5;
+    world
+        .set_property(terrain, "WaterLevel", Value::Number(f64::from(middle)))
+        .unwrap();
+    studio.water_cover = None;
     let (_, texts) = click_in(&ctx, &world, &mut studio, "Shape a coast");
     assert_eq!(studio.tool, Some(TerrainTool::Coast));
     assert!(

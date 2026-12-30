@@ -444,5 +444,6 @@ fn write_combat_sample_shots() {
 }
 
 mod clip;
+mod computer;
 mod footwork;
 mod strips;

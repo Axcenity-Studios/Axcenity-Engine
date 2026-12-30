@@ -155,6 +155,7 @@ impl EditorApp {
     /// Puts the Terrain Studio away: its tool down, its rows out of
     /// Properties and its bar off the Scene View (a docked tab stays).
     pub(super) fn hide_terrain_studio(&mut self) {
+        self.cancel_fill_preview();
         self.terrain.pick(None);
         self.terrain.shown = false;
     }
@@ -497,6 +498,8 @@ impl EditorApp {
             )),
             TerrainAction::PaintPlants => self.open_scatter(),
             TerrainAction::FillLowGround(terrain) => self.fill_low_ground(terrain),
+            TerrainAction::KeepFill => self.keep_fill(),
+            TerrainAction::CancelFill => self.cancel_fill_preview(),
             TerrainAction::ClearPaintedWater(terrain) => self.clear_painted_water(terrain),
             TerrainAction::StartGenerate => self.start_generate(),
             TerrainAction::StartErode => self.start_erode(),

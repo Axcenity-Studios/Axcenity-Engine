@@ -382,7 +382,35 @@ pub struct RoadDrawing<'a> {
     /// what's under it (lowered, below 0), which Page Up and Page Down
     /// change ([`RoadAction::Raise`]). `None`: always on the ground.
     pub raise: Option<f32>,
+    /// The ends of roads a leg starting or ending there carries on (the
+    /// same road made longer, not a second one), and what the mouse says
+    /// there in place of "End".
+    pub carry_on_ends: &'a [Vec3],
+    pub carry_on_words: &'static str,
 }
+
+impl RoadDrawing<'_> {
+    /// The words at the mouse for what `hover` snapped to: at an end that
+    /// a leg carries on, [`Self::carry_on_words`].
+    pub fn snap_words(&self, kind: Snapped, hover: Option<Vec3>) -> &'static str {
+        let carries_on = kind == Snapped::End
+            && hover.is_some_and(|at| {
+                self.carry_on_ends
+                    .iter()
+                    .any(|end| Vec2::new(end.x - at.x, end.z - at.z).length() <= CARRY_ON_NEAR)
+            });
+        if carries_on {
+            self.carry_on_words
+        } else {
+            kind.label()
+        }
+    }
+}
+
+/// How near (units, from above) the mouse's snapped spot must be to an end
+/// for its words to say the road is carried on: as near as laying it
+/// takes ([`crate::app`]'s carry on).
+const CARRY_ON_NEAR: f32 = 0.25;
 
 /// How near on screen (points) the mouse must come to a road's end, point,
 /// middle or junction to snap to it, whatever the zoom.
@@ -1009,7 +1037,8 @@ pub fn paint(
     // snapped to (one label there, not two over each other).
     let plate = drawing.raise.is_some();
     if let (Some(kind), Some(at)) = (input.snapped, input.hover.and_then(|h| screen.point(h))) {
-        paint_snap_mark(painter, at, kind, !plate);
+        let words = drawing.snap_words(kind, input.hover);
+        paint_snap_mark(painter, at, kind, (!plate).then_some(words));
     }
     // The legs past the points placed are the ones the mouse would add.
     let placed = input.points.len().saturating_sub(1);
@@ -1055,7 +1084,7 @@ pub fn paint(
         // Joining a road: its height, so only what it joins. Beside one:
         // that, then the height.
         let mut text = match input.snapped {
-            Some(kind) if kind.joins() => kind.label().to_owned(),
+            Some(kind) if kind.joins() => drawing.snap_words(kind, input.hover).to_owned(),
             Some(kind) => format!("{}\n{}", kind.label(), raise_text(f64::from(raise))),
             None => raise_text(f64::from(raise)),
         };
@@ -1399,12 +1428,13 @@ fn paint_grid(
 
 /// The small mark at the mouse saying what it snapped to, and its name
 /// beside it ("End", "Point", "Middle", "Junction", "On road").
-/// Without `named`, only the mark: the plate at the cursor names it.
-fn paint_snap_mark(painter: &egui::Painter, at: egui::Pos2, kind: Snapped, named: bool) {
+/// Without `named` (the words), only the mark: the plate at the cursor
+/// names it.
+fn paint_snap_mark(painter: &egui::Painter, at: egui::Pos2, kind: Snapped, named: Option<&str>) {
     let stroke = Stroke::new(2.0, Color32::WHITE);
-    if named {
+    if let Some(words) = named {
         let font = egui::FontId::proportional(crate::theme::type_scale::SMALL);
-        let galley = painter.layout_no_wrap(kind.label().to_owned(), font, Color32::WHITE);
+        let galley = painter.layout_no_wrap(words.to_owned(), font, Color32::WHITE);
         let place = egui::Rect::from_min_size(at + egui::vec2(12.0, 6.0), galley.size())
             .expand2(egui::vec2(4.0, 2.0));
         painter.rect_filled(place, 3.0, Color32::from_black_alpha(170));
@@ -1534,6 +1564,8 @@ mod tests {
             block: 100.0,
             roads: &roads,
             lay_as_you_go: true,
+            carry_on_ends: &[],
+            carry_on_words: "",
             raise: None,
         };
         let mut input = RoadToolInput::default();
@@ -1576,6 +1608,8 @@ mod tests {
             block: 100.0,
             roads: &roads,
             lay_as_you_go: true,
+            carry_on_ends: &[],
+            carry_on_words: "",
             raise: Some(2.0),
         };
         let at = Vec3::new(0.5, 0.0, 0.5);

@@ -153,7 +153,7 @@ impl Physics {
                     velocity,
                 ) {
                     self.shattered.push(fracture);
-                    self.debris.push(debris);
+                    self.add_debris(debris);
                 }
                 break;
             }
