@@ -585,3 +585,72 @@ fn favorite_folders_sit_on_top_and_hidden_ones_leave_until_shown() {
     assert!(browser.folder_view.is_favorite("assets/audio/music"));
     let _ = std::fs::remove_dir_all(&folder);
 }
+
+/// The scan every couple of seconds reads the folders on a thread of its
+/// own, and still finds files another program added, renamed or deleted;
+/// a scan the editor asks for after changing files itself is read at once.
+#[test]
+fn files_changed_outside_the_editor_show_after_a_scan_on_its_own_thread() {
+    let folder = std::env::temp_dir().join(format!("axcenity-rescan-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&folder);
+    let write = |file: &str| {
+        let path = folder.join(file);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, b"").unwrap();
+    };
+    write("assets/models/a.glb");
+    write("assets/audio/b.wav");
+    let mut browser = AssetBrowser::default();
+    browser.open(Some(&folder));
+    let paths = |browser: &mut AssetBrowser| -> Vec<String> {
+        browser.entries();
+        browser
+            .files
+            .iter()
+            .map(|entry| entry.path.clone())
+            .collect()
+    };
+    assert_eq!(
+        paths(&mut browser),
+        ["assets/audio/b.wav", "assets/models/a.glb"]
+    );
+
+    // Another program adds one, renames one and deletes one.
+    write("assets/models/c.glb");
+    std::fs::rename(
+        folder.join("assets/audio/b.wav"),
+        folder.join("assets/audio/d.wav"),
+    )
+    .unwrap();
+    std::fs::remove_file(folder.join("assets/models/a.glb")).unwrap();
+    // The scan comes due: it's read on its thread, and the frame that
+    // starts it still lists what it had.
+    browser.scanned_at = Some(Instant::now() - RESCAN - Duration::from_millis(10));
+    assert_eq!(
+        paths(&mut browser),
+        ["assets/audio/b.wav", "assets/models/a.glb"]
+    );
+    assert!(browser.pending_scan.is_some(), "read on its own thread");
+    let waited = Instant::now();
+    while browser.pending_scan.is_some() && waited.elapsed() < Duration::from_secs(10) {
+        std::thread::sleep(Duration::from_millis(5));
+        browser.entries();
+    }
+    assert_eq!(
+        paths(&mut browser),
+        ["assets/audio/d.wav", "assets/models/c.glb"]
+    );
+
+    // The editor's own change, asked for at once.
+    write("assets/models/e.glb");
+    browser.refresh();
+    assert_eq!(
+        paths(&mut browser),
+        [
+            "assets/audio/d.wav",
+            "assets/models/c.glb",
+            "assets/models/e.glb"
+        ]
+    );
+    let _ = std::fs::remove_dir_all(&folder);
+}
