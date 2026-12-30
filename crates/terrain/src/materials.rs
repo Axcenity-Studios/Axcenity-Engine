@@ -39,6 +39,10 @@ use crate::shore::{FAR_FROM_WATER, WaterDistances};
 /// default: no limit.
 pub const NO_LIMIT: f32 = 10000.0;
 
+/// How many times its own noise's size the stretches of a bank are, bare
+/// or wide ([`LayerRule::stretch`]): some 28 units for Bank Mud's 7.
+pub const SHORE_STRETCHES: f32 = 4.0;
+
 /// One layer's automatic rule: "where the height is between these and the
 /// slope between those, cover the layers before with this one".
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -127,7 +131,9 @@ impl LayerRule {
             return 0.0;
         }
         let edge = if self.max_water < NO_LIMIT {
-            self.max_water.max(self.min_water)
+            // Twice as wide on its widest stretches.
+            let widest = if self.noise > 0.0 { 2.0 } else { 1.0 };
+            (self.max_water * widest).max(self.min_water)
         } else {
             self.min_water
         };
@@ -139,23 +145,47 @@ impl LayerRule {
         self.noise * 2.0 * self.water_fade.max(1.0)
     }
 
+    /// For a rule that keeps to the water, with noise: how much of the
+    /// shore at `at` it may cover at all (0 on a bare stretch, where the
+    /// grass comes right down to the water), and how much wider than
+    /// `max_water` it reaches there (up to twice, a tongue of mud), from
+    /// a second noise [`SHORE_STRETCHES`] times as large as its own. About
+    /// `RuleNoise × 0.4` of the shore is bare: a third at 0.8. `None` for
+    /// any other rule.
+    fn stretch(&self, index: usize, at: Vec2) -> Option<(f32, f32)> {
+        if self.noise <= 0.0 || self.max_water >= NO_LIMIT {
+            return None;
+        }
+        let scale = self.noise_scale * SHORE_STRETCHES;
+        let big = Noise::new(0xba4c ^ index as u64).fbm(at.x / scale, at.y / scale, 2, 0.5, 2.0);
+        // The noise is near normal with a spread of about 0.23: this puts
+        // the share bare below it.
+        let bare = (self.noise * 0.4 - 0.5) * 0.6;
+        let open = smoothstep(bare - 0.03, bare + 0.03, big);
+        let wide = 1.0 + smoothstep(0.1, 0.35, big);
+        Some((open, wide))
+    }
+
     /// How much it covers at `height` units and `slope` degrees, `water`
     /// units from the terrain's water ([`FAR_FROM_WATER`] for none near),
     /// before noise: 0 to `strength`.
     pub fn coverage(&self, height: f32, slope: f32, water: f32) -> f32 {
+        // Ground is never flatter than flat, steeper than a wall or below
+        // the terrain's bottom, so an edge there only half covers dead-flat
+        // ground (and its noise uncovers some). A rule by water, new on
+        // 2026-12-30, leaves such edges open; older rules keep them, so
+        // saved terrains look as they did.
+        let open = self.by_water();
         let by_height = inside(
             height,
-            Some(self.min_height),
-            Some(self.max_height),
+            (!open || self.min_height > 0.0).then_some(self.min_height),
+            (!open || self.max_height < NO_LIMIT).then_some(self.max_height),
             self.height_fade,
         );
-        // No ground is flatter than flat or steeper than a wall: an edge
-        // there would only half cover dead-flat ground (until 2026-12-30
-        // every rule with MinSlope 0, the default, did).
         let by_slope = inside(
             slope,
-            (self.min_slope > 0.0).then_some(self.min_slope),
-            (self.max_slope < 90.0).then_some(self.max_slope),
+            (!open || self.min_slope > 0.0).then_some(self.min_slope),
+            (!open || self.max_slope < 90.0).then_some(self.max_slope),
             self.slope_fade,
         );
         let by_water = inside(
@@ -396,7 +426,14 @@ impl MaterialRules {
                     water = (water + n * rule.water_noise_reach()).max(0.0);
                 }
             }
-            let cover = rule.coverage(height, slope, water);
+            let mut cover = 1.0;
+            if water < FAR_FROM_WATER
+                && let Some((open, wide)) = rule.stretch(index, at)
+            {
+                water /= wide;
+                cover = open;
+            }
+            let cover = cover * rule.coverage(height, slope, water);
             if cover <= 0.0 {
                 continue;
             }
@@ -556,19 +593,52 @@ mod tests {
     }
 
     #[test]
-    fn a_rule_open_at_flat_covers_dead_flat_ground_fully() {
-        let rule = LayerRule {
+    fn about_a_third_of_a_noisy_banks_shore_is_bare_and_some_is_wide() {
+        let bank = LayerRule {
+            max_water: 2.5,
+            noise: 0.8,
+            noise_scale: 7.0,
+            ..LayerRule::default()
+        };
+        let along: Vec<(f32, f32)> = (0..8000)
+            .map(|i| bank.stretch(3, Vec2::new(i as f32 * 0.5, 40.0)).unwrap())
+            .collect();
+        let share = |f: &dyn Fn(&(f32, f32)) -> bool| {
+            along.iter().filter(|s| f(s)).count() as f32 / along.len() as f32
+        };
+        let bare = share(&|&(open, _)| open < 0.5);
+        assert!((0.2..0.45).contains(&bare), "{bare}");
+        let wide = share(&|&(_, wide)| wide > 1.5);
+        assert!((0.05..0.35).contains(&wide), "{wide}");
+        // Bare stretches run on for several units, not a speckle.
+        let changes = along
+            .windows(2)
+            .filter(|w| (w[0].0 < 0.5) != (w[1].0 < 0.5))
+            .count();
+        assert!(changes < 400, "{changes}");
+        // A rule without noise, or not by water, has no stretches.
+        assert!(
+            LayerRule { noise: 0.0, ..bank }
+                .stretch(3, Vec2::ZERO)
+                .is_none()
+        );
+        assert!(LayerRule::default().stretch(3, Vec2::ZERO).is_none());
+    }
+
+    #[test]
+    fn only_a_rule_by_water_covers_dead_flat_ground_fully() {
+        // As saved terrains always drew it: MinSlope 0 is an edge.
+        let old = LayerRule {
             max_slope: 10.0,
             ..LayerRule::default()
         };
-        assert_eq!(rule.coverage(20.0, 0.0, FAR_FROM_WATER), 1.0);
-        assert_eq!(rule.coverage(20.0, 30.0, FAR_FROM_WATER), 0.0);
-        // A wall counts as inside a rule open at the top too.
-        let steep = LayerRule {
-            min_slope: 40.0,
+        assert_eq!(old.coverage(20.0, 0.0, FAR_FROM_WATER), 0.5);
+        let bank = LayerRule {
+            max_water: 3.0,
             ..LayerRule::default()
         };
-        assert_eq!(steep.coverage(20.0, 90.0, FAR_FROM_WATER), 1.0);
+        assert_eq!(bank.coverage(20.0, 0.0, 1.0), 1.0);
+        assert_eq!(bank.coverage(0.0, 0.0, 1.0), 1.0);
     }
 
     #[test]

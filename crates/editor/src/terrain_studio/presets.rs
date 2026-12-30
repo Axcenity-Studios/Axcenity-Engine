@@ -275,7 +275,7 @@ pub const SHINGLE: LayerPreset = LayerPreset {
 
 /// A bank's soil: wet at the water, silty under it.
 pub const BANK_SHORE: WetShore = WetShore {
-    wetness: 0.6,
+    wetness: 0.3,
     submerged: [0.78, 0.8, 0.66],
 };
 /// The soil along a lake's or a river's bank: brown earth, wet and darker
@@ -286,16 +286,21 @@ pub const BANK_SHORE: WetShore = WetShore {
 /// Paint wins over it, as over any rule. The dirt texture, a little darker
 /// and redder: the mud texture's grey read as a dark ring of slate on the
 /// first try (2026-12-30).
+/// Bank Mud's tint over the dirt texture: little blue, so under the sky's
+/// blue light it reads a dull brown. Warmer tints with more blue (0.86,
+/// 0.8, 0.72, then 0.95, 0.78, 0.58) read mauve or purple-grey from above,
+/// and a wetter band (0.6 up) darker and greyer still (2026-12-30 review).
+pub const BANK_TINT: [f32; 3] = [0.9, 0.83, 0.5];
 pub const BANK_MUD: LayerPreset = LayerPreset {
     name: "Bank Mud",
     color: [0.36, 0.28, 0.2],
-    roughness: 0.75,
+    roughness: 0.95,
     tile: 5.0,
     triplanar: false,
     rule: Rule::Bank { within: 2.5 },
     textures: Some("dirt"),
     shore: Some(BANK_SHORE),
-    tint: [0.86, 0.8, 0.72],
+    tint: BANK_TINT,
     ripples: None,
 };
 
@@ -477,7 +482,9 @@ impl LayerPreset {
                 ("WaterDistanceFade", 3.0),
             ]),
             // Its edge wanders from the water's edge to about twice
-            // `within` out, in bumps a few units across.
+            // `within` out, in bumps a few units across, and a second
+            // noise four times as large leaves about a third of the shore
+            // bare and widens it elsewhere (`materials::SHORE_STRETCHES`).
             Rule::Bank { within } => rule(&[
                 ("MaxWaterDistance", within),
                 ("WaterDistanceFade", 1.5),
