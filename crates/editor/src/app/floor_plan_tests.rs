@@ -216,6 +216,51 @@ fn baking_any_wall_bakes_the_whole_plan_into_one_model() {
 }
 
 #[test]
+fn a_new_floor_plans_trims_are_white_painted_wood_added_to_the_project() {
+    let folder = super::tests::copy_of_example("part", "painted-trim");
+    let mut app = EditorApp::new(Some(&folder));
+    let plan = inserted(&mut app, Insertable::FloorPlan, None);
+    let instance = app.world.get(plan).unwrap();
+    assert_eq!(
+        instance.property("TrimColor"),
+        Some(&Value::Color3(super::floor_plans::NEW_TRIM_COLOR))
+    );
+    let Some(Value::String(file)) = instance.property("TrimMaterialVariant").cloned() else {
+        panic!("a trim material");
+    };
+    assert!(file.ends_with("Painted wood.material.json"), "{file}");
+    assert!(folder.join(&file).is_file(), "{file}");
+    // A door's casing, outside, is drawn from it.
+    square(&mut app, plan);
+    let walls = children_of(&app, plan, ClassName::PlanWall);
+    app.plan_action(PlanAction::AddOpening {
+        plan,
+        wall: walls[0],
+        kind: OpeningKind::Door,
+        offset: 10.0,
+    });
+    app.generate_frame();
+    let door = app.selected.unwrap();
+    let drawn_from_it = app.world.descendants(door).into_iter().any(|id| {
+        app.world
+            .get(id)
+            .and_then(|part| part.property("MaterialVariant"))
+            == Some(&Value::String(file.clone()))
+    });
+    assert!(drawn_from_it);
+}
+
+#[test]
+fn with_no_project_a_new_floor_plan_keeps_the_classs_trim() {
+    let mut app = EditorApp::new(None);
+    let plan = inserted(&mut app, Insertable::FloorPlan, None);
+    assert_eq!(
+        app.world.get(plan).unwrap().property("TrimMaterialVariant"),
+        Some(&Value::String(String::new()))
+    );
+}
+
+#[test]
 fn baking_a_weathered_house_saves_its_wear_stains_pictures_in_the_project() {
     let folder = super::tests::copy_of_example("part", "wear-bake");
     let mut app = EditorApp::new(Some(&folder));

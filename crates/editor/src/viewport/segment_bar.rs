@@ -372,6 +372,51 @@ pub(super) fn show(
     action
 }
 
+/// "Join these two tracks", standing at the gap `at` between the selected
+/// railway's end and another's (`app/roads.rs` `track_join_for`): what a
+/// click on it does.
+pub(super) fn join_tracks_button(
+    ui: &egui::Ui,
+    rect: egui::Rect,
+    screen: &Screen,
+    at: axcenity_render::glam::Vec3,
+) -> Option<SplineAction> {
+    let at = screen.point(at)?;
+    if !rect.contains(at) {
+        return None;
+    }
+    // How far above the gap the button stands, in points.
+    const ABOVE: f32 = 18.0;
+    let mut action = None;
+    egui::Area::new(egui::Id::new("join two tracks"))
+        .order(ui.layer_id().order)
+        .pivot(egui::Align2::CENTER_BOTTOM)
+        .fixed_pos(at - egui::vec2(0.0, ABOVE))
+        .constrain_to(rect)
+        .movable(false)
+        .interactable(true)
+        .show(ui.ctx(), |ui| {
+            egui::Frame::popup(ui.style()).show(ui, |ui| {
+                if ui
+                    .button(tr("Join these two tracks"))
+                    .tip(tr(
+                        "Make the two tracks one: the gap closes, and the stations and trains on both stay on it. One undo step.",
+                    ))
+                    .clicked()
+                {
+                    action = Some(SplineAction::JoinTracks);
+                }
+            });
+        });
+    // A dot on the gap, so it's plain where the button joins them.
+    ui.painter_at(rect).circle_stroke(
+        at,
+        6.0,
+        egui::Stroke::new(2.0, ui.visuals().selection.stroke.color),
+    );
+    action
+}
+
 /// A round icon button, `on` drawn picked.
 fn icon(ui: &mut egui::Ui, glyph: &str, on: bool, tip: &str) -> egui::Response {
     ui.add(
