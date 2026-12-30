@@ -3716,6 +3716,344 @@ def fountain_grass(name, maps, seed, blades, plumes):
     return objects
 
 
+# ------------------------------------------------------------ pots and pot plants
+
+# The pot plants' atlas (`potplants`, cut out): zonal geranium leaves on
+# their stalks (cells 256 wide, 512 high, the blade the top half) and
+# flower heads on their stalks.
+POT_PLANT_CELLS = {
+    "geranium0": (0, 0, 256, 512),
+    "geranium1": (256, 0, 512, 512),
+    "geranium2": (512, 0, 768, 512),
+    "umbel0": (768, 0, 1024, 512),
+    "umbel1": (0, 512, 256, 1024),
+    "umbel2": (256, 512, 512, 1024),
+}
+POT_PLANT_SIZE = 1024
+
+# The pots' atlas (`pots`, solid): fired clay, grey fibreclay and the
+# potting soil on top, each a 512 tile.
+POT_CELLS = {
+    "clay": (0, 0, 512, 512),
+    "fibreclay": (512, 0, 1024, 512),
+    "soil": (0, 512, 512, 1024),
+    "clay_rim": (512, 512, 1024, 1024),
+}
+POT_SIZE = 1024
+
+
+def pot_plant_rect(key):
+    x0, y0, x1, y1 = POT_PLANT_CELLS[key]
+    return (x0 / POT_PLANT_SIZE, x1 / POT_PLANT_SIZE, 1 - y1 / POT_PLANT_SIZE, 1 - y0 / POT_PLANT_SIZE)
+
+
+def pot_rect(key):
+    x0, y0, x1, y1 = POT_CELLS[key]
+    return (x0 / POT_SIZE, x1 / POT_SIZE, 1 - y1 / POT_SIZE, 1 - y0 / POT_SIZE)
+
+
+def relief_normal(height, strength):
+    dy, dx = np.gradient(height)
+    n = np.stack([-dx * strength, dy * strength, np.ones_like(dx)], axis=-1)
+    n /= np.linalg.norm(n, axis=-1, keepdims=True)
+    return n * 0.5 + 0.5
+
+
+def pot_plant_maps(out: Path):
+    """Zonal geranium (pelargonium) leaves, drawn: round and scalloped,
+    shallowly cupped, with a dark horseshoe zone a little in from the edge
+    and fine veins from the stalk; three greens. And its flower heads: a
+    round cluster of five-petalled florets on a long bare stalk, scarlet,
+    cerise pink and salmon, a few buds among them."""
+    over = 2
+    big = POT_PLANT_SIZE * over
+    colour = np.zeros((big, big, 3), np.float32)
+    colour[:] = np.array([70, 104, 46], np.float32) / 255.0
+    alpha = np.zeros((big, big), np.float32)
+    relief = np.zeros((big, big), np.float32)
+    rng = random.Random(211)
+
+    def box(key):
+        x0, y0, x1, y1 = POT_PLANT_CELLS[key]
+        return x0 * over, y0 * over, x1 * over, y1 * over
+
+    greens = [((84, 124, 52), (92, 78, 42)), ((74, 114, 46), (84, 72, 40)), ((92, 132, 58), (110, 92, 50))]
+    for k, (green, zone) in enumerate(greens):
+        x0, y0, x1, y1 = box(f"geranium{k}")
+        w, h = x1 - x0, y1 - y0
+        ys, xs = np.mgrid[0:h, 0:w].astype(np.float32)
+        # The blade's middle (where the stalk meets it) a quarter of the
+        # way down, the stalk below to the cell's foot.
+        cx, cy, R = w / 2, h * 0.26, w * 0.46
+        dx, dy = xs - cx, ys - cy
+        r = np.sqrt(dx * dx + dy * dy) / R
+        theta = np.arctan2(dx, dy)  # 0 pointing down, at the stalk
+        # Scalloped, with a narrow notch at the stalk.
+        edge = 1.0 + 0.05 * np.cos(11 * theta + k) - 0.6 * np.exp(-(theta / 0.18) ** 2)
+        blade = r < edge
+        g = np.array(green, np.float32)
+        z = np.array(zone, np.float32)
+        rr = r / np.maximum(edge, 0.2)
+        # The horseshoe: a soft dark band, broken at the notch.
+        band = np.exp(-((rr - 0.62) / 0.1) ** 2) * (1.0 - np.exp(-(theta / 0.5) ** 2)) * 0.75
+        veins = np.abs(np.sin(theta * 4.5)) ** 18 * (rr > 0.08)
+        c = g[None, None, :] * (1.0 - band[..., None]) + z[None, None, :] * band[..., None]
+        c = c * (1.0 - 0.12 * veins[..., None]) * (0.9 + 0.12 * rr[..., None])
+        noise = np.asarray(Image.fromarray((np.random.RandomState(k).rand(h // 8, w // 8) * 255).astype(np.uint8)).resize((w, h), Image.BICUBIC), np.float32) / 255.0
+        c = c * (0.94 + 0.12 * noise[..., None])
+        height = (1.0 - rr) * 0.25 - veins * 0.12 + 0.05 * np.cos(11 * theta) * rr
+        # The stalk.
+        stalk = (np.abs(xs - cx) < 3.5 * over) & (ys > cy) & (ys < h - 2)
+        cell_a = np.where(blade | stalk, 1.0, 0.0)
+        cell_c = np.where(stalk[..., None] & ~blade[..., None], np.array([96, 122, 66], np.float32)[None, None, :], c) / 255.0
+        colour[y0:y1, x0:x1] = np.where(cell_a[..., None] > 0, cell_c, colour[y0:y1, x0:x1])
+        alpha[y0:y1, x0:x1] = cell_a
+        relief[y0:y1, x0:x1] = np.where(blade, height, 0.0)
+
+    pc = Image.new("RGB", (big, big), (0, 0, 0))
+    pa = Image.new("L", (big, big), 0)
+    pr = Image.new("L", (big, big), 128)
+    paint, cut, lift = ImageDraw.Draw(pc), ImageDraw.Draw(pa), ImageDraw.Draw(pr)
+
+    def blob(cx, cy, rx, ry, fill, height=150):
+        paint.ellipse([cx - rx, cy - ry, cx + rx, cy + ry], fill=fill)
+        cut.ellipse([cx - rx, cy - ry, cx + rx, cy + ry], fill=255)
+        lift.ellipse([cx - rx, cy - ry, cx + rx, cy + ry], fill=height)
+
+    def vary(c, by):
+        return tuple(int(max(0, min(255, v + rng.uniform(-by, by)))) for v in c)
+
+    reds = [(204, 34, 40), (214, 58, 118), (232, 104, 86)]
+    for k, red in enumerate(reds):
+        x0, y0, x1, y1 = box(f"umbel{k}")
+        w, h = x1 - x0, y1 - y0
+        cx, cy = (x0 + x1) / 2, y0 + h * 0.2
+        paint.line([(cx, y1), (cx, cy)], fill=(96, 124, 64), width=5 * over)
+        cut.line([(cx, y1), (cx, cy)], fill=255, width=5 * over)
+        R = w * 0.42
+        # Florets over a dome: the far ones darker and smaller.
+        # Florets 2.5 to 3 cm across, packed in a ball.
+        for i in range(20):
+            a = rng.uniform(0, math.tau)
+            d = R * math.sqrt(rng.random()) * 0.8
+            fx, fy = cx + math.cos(a) * d, cy + math.sin(a) * d * 0.85
+            depth = 1.0 - d / R
+            size = w * rng.uniform(0.12, 0.15) * (0.85 + 0.25 * depth)
+            if rng.random() < 0.15:
+                blob(fx, fy, size * 0.45, size * 0.6, vary((150, 90, 70), 14), 140)
+                continue
+            base = vary(red, 14)
+            shade = 0.78 + 0.3 * depth
+            col = tuple(int(min(255, v * shade)) for v in base)
+            for p in range(5):
+                pa_ = a + p / 5 * math.tau + rng.uniform(-0.2, 0.2)
+                px, py = fx + math.cos(pa_) * size * 0.55, fy + math.sin(pa_) * size * 0.55
+                blob(px, py, size * 0.5, size * 0.5, col, 150 + int(30 * depth))
+            blob(fx, fy, size * 0.12, size * 0.12, (226, 196, 150), 170)
+
+    drawn_a = np.asarray(pa, np.float32) / 255.0
+    drawn_c = np.asarray(pc, np.float32) / 255.0
+    drawn_r = np.asarray(pr, np.float32) / 255.0 - 0.5
+    colour = np.where(drawn_a[..., None] > 0.5, drawn_c, colour)
+    relief = np.where(drawn_a > 0.5, drawn_r, relief)
+    alpha = np.maximum(alpha, drawn_a)
+
+    def down(img):
+        return np.asarray(Image.fromarray(np.clip(img * 255.0, 0, 255).astype(np.uint8)).resize((POT_PLANT_SIZE, POT_PLANT_SIZE), Image.LANCZOS), np.float32) / 255.0
+
+    c = down(colour)
+    a = down(alpha)
+    height = down(np.clip(relief + 0.5, 0.0, 1.0)) - 0.5
+    a = np.where(a > 0.5, 1.0, 0.0)
+    save_png(out / "potplants_color.png", bleed(c, a, 8), a)
+    save_jpg(out / "potplants_normal.jpg", relief_normal(height, 6.0))
+    save_jpg(out / "potplants_orm.jpg", orm(np.clip(0.85 + height * 0.6, 0.5, 1.0), np.full_like(height, 0.72)))
+
+
+def pot_maps(out: Path):
+    """The pots' tiles, drawn: fired terracotta, orange-brown and a little
+    mottled, with the faint rings of its throwing and pale lime bloom
+    rising from its foot; a grey fibreclay, finely speckled; dark potting
+    soil, crumbly, with a few grains of grit and bark."""
+    n = POT_SIZE
+    colour = np.zeros((n, n, 3), np.float32)
+    height = np.zeros((n, n), np.float32)
+    rough = np.full((n, n), 0.85, np.float32)
+    rs = np.random.RandomState(7)
+
+    def noise(w, h, cells):
+        small = rs.rand(max(2, h // cells), max(2, w // cells))
+        return np.asarray(Image.fromarray((small * 255).astype(np.uint8)).resize((w, h), Image.BICUBIC), np.float32) / 255.0
+
+    for key, base, rings, bloom in (("clay", (172, 88, 56), 1.0, 1.0), ("clay_rim", (180, 96, 62), 0.4, 0.3)):
+        x0, y0, x1, y1 = POT_CELLS[key]
+        w, h = x1 - x0, y1 - y0
+        ys = np.mgrid[0:h, 0:w][0].astype(np.float32) / h
+        mottle = noise(w, h, 32) * 0.6 + noise(w, h, 8) * 0.4
+        grain = rs.rand(h, w).astype(np.float32)
+        throw = np.sin(ys * 140.0 + noise(w, h, 64) * 3.0) * 0.5 + 0.5
+        c = np.array(base, np.float32)[None, None, :] / 255.0 * (0.9 + 0.16 * mottle[..., None] + 0.04 * grain[..., None])
+        # Lime bloom: chalky, patchy, toward the foot (v = 1 at the foot).
+        patch = np.clip((noise(w, h, 24) - 0.45) * 3.0, 0.0, 1.0) * np.clip((ys - 0.55) / 0.45, 0.0, 1.0) * bloom
+        c = c * (1.0 - 0.45 * patch[..., None]) + np.array([0.78, 0.74, 0.66])[None, None, :] * 0.45 * patch[..., None]
+        colour[y0:y1, x0:x1] = c
+        height[y0:y1, x0:x1] = throw * 0.06 * rings + grain * 0.02 + mottle * 0.05
+        rough[y0:y1, x0:x1] = 0.88
+    x0, y0, x1, y1 = POT_CELLS["fibreclay"]
+    w, h = x1 - x0, y1 - y0
+    speck = rs.rand(h, w).astype(np.float32)
+    cloud = noise(w, h, 48)
+    c = np.array([118, 120, 118], np.float32)[None, None, :] / 255.0 * (0.92 + 0.1 * cloud[..., None])
+    c = np.where(speck[..., None] > 0.985, c * 0.6, c)
+    c = np.where(speck[..., None] < 0.01, np.minimum(c * 1.3, 1.0), c)
+    colour[y0:y1, x0:x1] = c
+    height[y0:y1, x0:x1] = cloud * 0.04 + speck * 0.01
+    rough[y0:y1, x0:x1] = 0.8
+    x0, y0, x1, y1 = POT_CELLS["soil"]
+    w, h = x1 - x0, y1 - y0
+    crumbs = noise(w, h, 6) * 0.6 + noise(w, h, 20) * 0.4
+    c = np.array([52, 38, 27], np.float32)[None, None, :] / 255.0 * (0.6 + 0.45 * crumbs[..., None])
+    grit = rs.rand(h, w) > 0.992
+    c = np.where(grit[..., None], np.array([0.55, 0.5, 0.44])[None, None, :], c)
+    colour[y0:y1, x0:x1] = c
+    height[y0:y1, x0:x1] = crumbs * 0.5
+    rough[y0:y1, x0:x1] = 0.95
+    Image.fromarray(np.clip(colour * 255 + 0.5, 0, 255).astype(np.uint8)).save(out / "pots_color.png")
+    save_jpg(out / "pots_normal.jpg", relief_normal(height, 10.0))
+    save_jpg(out / "pots_orm.jpg", orm(np.clip(0.8 + height, 0.5, 1.0), rough))
+
+
+def lathe(builder, profile, sides, rect, flip=False):
+    """A turned shape: `profile` (radius, height) points round the Z axis,
+    `sides` round, the cell `rect` wrapped round it once and along the
+    profile by its length."""
+    u0, u1, v0, v1 = rect
+    run = [0.0]
+    for a, b in zip(profile, profile[1:]):
+        run.append(run[-1] + math.dist(a, b))
+    total = run[-1] or 1.0
+    rows = []
+    for r, z in profile:
+        rows.append([(r * math.cos(k / sides * math.tau), r * math.sin(k / sides * math.tau), z) for k in range(sides + 1)])
+
+    def uv_of(row, column):
+        return (u0 + (u1 - u0) * column / sides, v1 - (v1 - v0) * run[row] / total)
+
+    builder.grid(rows, uv_of, flip=flip)
+
+
+def pot(name, maps, profile, soil, sides_levels=(32, 20, 10)):
+    """A round pot turned from `profile` (metres: radius, height, from its
+    foot's middle, outside up, over the rim and down the inside to the
+    soil), its foot closed, and the soil `soil` (radius, height) a low dome
+    inside it."""
+    mat = material(f"{name}Clay", maps, "pots", {}, cut_out=False)
+    soil_mat = material(f"{name}Soil", maps, "pots", {}, cut_out=False)
+    metre = UNITS_PER_METRE
+    objects = []
+    for level, sides in enumerate(sides_levels):
+        builder = Builder()
+        points = [(r * metre, z * metre) for r, z in profile]
+        lathe(builder, [(0.0, 0.0)] + points, sides, pot_rect("clay"), flip=True)
+        suffix = "" if level == 0 else f"_LOD{level}"
+        body = builder.add_object(f"{name}{suffix}", mat)
+        earth = Builder()
+        r, z = soil
+        dome = [(r * metre * f, (z + 0.012 * (1 - f * f)) * metre) for f in (0.0, 0.5, 0.85, 1.0)]
+        lathe(earth, dome, sides, pot_rect("soil"), flip=True)
+        objects.append(joined(body, earth.add_object(f"{name}Soil{suffix}", soil_mat)))
+    return objects
+
+
+def square_planter(name, maps, top, foot_width, high, soil_depth):
+    """A tapered square fibreclay planter `top` wide at its rim and
+    `foot_width` at its foot, `high` tall (metres), a rim band round its
+    top, filled with soil `soil_depth` below the rim."""
+    mat = material(f"{name}Clay", maps, "pots", {}, cut_out=False)
+    soil_mat = material(f"{name}Soil", maps, "pots", {}, cut_out=False)
+    metre = UNITS_PER_METRE
+    objects = []
+    for level in range(3):
+        builder = Builder()
+        # The outline, a ring of (half width, height) from the foot up and
+        # over the rim, as four straight sides.
+        rim = 0.02
+        ring = [(0.0, 0.0), (foot_width / 2, 0.0), (top / 2, high - 0.03), (top / 2 + rim, high - 0.03), (top / 2 + rim, high), (top / 2 - 0.02, high), (top / 2 - 0.025, high - soil_depth)]
+        rect = pot_rect("fibreclay")
+        u0, u1, v0, v1 = rect
+        for side in range(4):
+            a = side / 4 * math.tau
+            fx, fy = math.cos(a), math.sin(a)
+            ax, ay = -fy, fx
+            rows = []
+            for half, z in ring:
+                rows.append([((fx * half + ax * half * s) * metre, (fy * half + ay * half * s) * metre, z * metre) for s in (-1.0, 1.0)])
+
+            def uv_of(row, column, rows=rows):
+                return (u0 + (u1 - u0) * column, v1 - (v1 - v0) * row / (len(rows) - 1))
+
+            builder.grid(rows, uv_of, flip=True)
+        suffix = "" if level == 0 else f"_LOD{level}"
+        body = builder.add_object(f"{name}{suffix}", mat)
+        earth = Builder()
+        h = (top / 2 - 0.025) * metre
+        z = (high - soil_depth + 0.005) * metre
+        s0, s1, t0, t1 = pot_rect("soil")
+        earth.grid([[(-h, -h, z), (h, -h, z)], [(-h, h, z), (h, h, z)]], lambda r, c: (s0 + (s1 - s0) * c, t0 + (t1 - t0) * r))
+        objects.append(joined(body, earth.add_object(f"{name}Soil{suffix}", soil_mat)))
+    return objects
+
+
+def geranium(name, maps, seed, leaves, heads):
+    """A zonal geranium (pelargonium) as it's grown in a pot: a low, round
+    mound of `leaves` round, scalloped, zoned leaves (6 to 10 cm) on stalks
+    rising from the middle and holding the blades out level, and `heads`
+    round heads of scarlet florets on bare stalks a hand above the leaves.
+    Tender: green till the frost, so it keeps its leaves (the seasons don't
+    brown it)."""
+    mat = material(f"{name}Leaves", maps, "potplants", {"axcenity_sway": 0.35, "axcenity_flutter": 0.06, "axcenity_translucency": 0.3, "axcenity_evergreen": 1.0})
+    metre = UNITS_PER_METRE
+    objects = []
+    for level, (keep, segments, columns) in enumerate([(1.0, 6, 5), (0.55, 4, 3), (0.3, 2, 3)]):
+        rng = random.Random(seed)
+        builder = Builder()
+        for i in range(leaves):
+            inner = 1.0 - i / leaves
+            yaw = i * 2.39996 + rng.uniform(-0.3, 0.3)
+            # A leaf on its stalk is twice the blade's width long.
+            # Held out over the pot's rim, the outer ones lowest, the
+            # inner ones filling the middle (on long upright stalks they
+            # stood up as a bunch).
+            # The inner ones on stems branching higher up, so the mound
+            # is leaves all over and not a ring round a bare middle.
+            length = rng.uniform(0.15, 0.2) * metre * (1.0 - 0.25 * inner)
+            rise = math.radians(rng.uniform(18, 34) + 36 * inner)
+            droop = rise + math.radians(rng.uniform(5, 25) - 20 * inner)
+            out = rng.uniform(0.01, 0.05) * (1.0 - 0.6 * inner)
+            foot = (math.cos(yaw) * out * metre, math.sin(yaw) * out * metre, rng.uniform(0.0, 0.07) * inner * metre)
+            look = f"geranium{rng.randrange(3)}"
+            if rng.random() <= keep:
+                leaf(builder, pot_plant_rect(look), length, yaw, rise, droop, rng.uniform(-0.3, 0.3), segments, rng, base=foot, widen=1.45 / max(keep, 0.5) ** 0.3, curve=1.5, wave=0.04, waves=4, cup=0.12, columns=columns)
+        colour = 0
+        for k in range(heads):
+            yaw = rng.uniform(0, math.tau)
+            lean = math.radians(rng.uniform(12, 32))
+            up = (math.sin(lean) * math.cos(yaw), math.sin(lean) * math.sin(yaw), math.cos(lean))
+            # Heads just over the leaves, as big round balls.
+            tall = rng.uniform(0.17, 0.23) * metre
+            foot = (math.cos(yaw) * 0.03 * metre, math.sin(yaw) * 0.03 * metre, 0.04 * metre)
+            crossed(builder, foot, up, tall, tall * 0.52, pot_plant_rect(f"umbel{colour}"), rng.uniform(0, math.pi), 2 if level < 2 else 1)
+        suffix = "" if level == 0 else f"_LOD{level}"
+        objects.append(builder.add_object(f"{name}{suffix}", mat))
+    return objects
+
+
+# A terracotta pot 34 cm across its rim and 30 cm high: a flared side, a
+# rolled rim band, the inside down to the soil 3 cm under the rim.
+TERRACOTTA_POT = [(0.12, 0.0), (0.155, 0.245), (0.168, 0.25), (0.172, 0.265), (0.172, 0.295), (0.165, 0.3), (0.152, 0.3), (0.148, 0.27)]
+TERRACOTTA_SOIL = (0.148, 0.27)
+
+
 def export(path: Path):
     bpy = blender()
     for o in bpy.context.scene.objects:
@@ -3753,6 +4091,8 @@ def build(src: Path, names: list[str]) -> None:
     bark_chip_maps(src, maps)
     weed_maps(maps)
     garden_maps(maps)
+    pot_plant_maps(maps)
+    pot_maps(maps)
     grass_keys = {"axcenity_sway": 0.6, "axcenity_flutter": 0.12, "axcenity_translucency": 0.4}
     # Sizes in metres, made into units.
     models = [
@@ -3801,6 +4141,9 @@ def build(src: Path, names: list[str]) -> None:
         ("Hosta", lambda: hosta("Hosta", maps, 137, 52, ["hosta0", "hosta1"], 3)),
         ("HostaVariegated", lambda: hosta("HostaVariegated", maps, 139, 46, ["hosta2", "hosta3"], 2)),
         ("FountainGrass", lambda: fountain_grass("FountainGrass", maps, 149, 170, 40)),
+        ("Geranium", lambda: geranium("Geranium", maps, 157, 46, 7)),
+        ("TerracottaPot", lambda: pot("TerracottaPot", maps, TERRACOTTA_POT, TERRACOTTA_SOIL)),
+        ("SquarePlanter", lambda: square_planter("SquarePlanter", maps, 0.4, 0.34, 0.42, 0.03)),
     ]
     for name, make in models:
         if names and name not in names:

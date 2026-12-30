@@ -310,6 +310,17 @@ impl HedgeMesh {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct HedgePiece {
     pub levels: Vec<(HedgeMesh, HedgeMesh)>,
+    /// A topiary's bare stem, in every copy (`None` for a hedge).
+    pub stem: Option<Stem>,
+}
+
+/// A topiary's bare stem: a round post from `from` to `to` (units, up
+/// from the foot), `radius` thick, in [`stem_material`].
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Stem {
+    pub from: f32,
+    pub to: f32,
+    pub radius: f32,
 }
 
 /// A hedge, in pieces along its length.
@@ -356,12 +367,108 @@ pub fn generate_in_pieces(recipe: &HedgeRecipe, size: Vec3, piece: f32) -> Hedge
             })
             .collect();
         sprigs += levels[0].1.triangles() / 2;
-        pieces.push(HedgePiece { levels });
+        pieces.push(HedgePiece { levels, stem: None });
     }
     Hedge {
         look: recipe.look,
         pieces,
         sprigs,
+    }
+}
+
+/// A topiary shape: a single clipped plant cut to a form of its own,
+/// in the look's leaves.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Topiary {
+    /// A ball filling its box (a box ball is as tall as it is wide).
+    Ball,
+    /// A cone standing on its foot.
+    Cone,
+    /// A cone with a groove wound round it `turns` times up a bare stem.
+    Spiral { turns: f32 },
+}
+
+/// Makes `recipe`'s leaves cut to `shape`, filling a box `size` (its
+/// foot's middle at the origin), as one piece. With `clear` above 0 the
+/// head stands that high on a bare stem (a lollipop standard); a spiral
+/// has a stem up its middle, showing in its groove.
+pub fn topiary(recipe: &HedgeRecipe, shape: Topiary, size: Vec3, clear: f32) -> Hedge {
+    let size = size.max(Vec3::splat(0.2));
+    let mut form = shell::Form::new(recipe, size);
+    form.solid = match shape {
+        Topiary::Ball => shell::Solid::Ball,
+        Topiary::Cone => shell::Solid::Cone,
+        Topiary::Spiral { turns } => shell::Solid::Spiral { turns },
+    };
+    let clear = clear.max(0.0);
+    let span = (-size.x / 2.0, size.x / 2.0, true, true);
+    let levels: Vec<(HedgeMesh, HedgeMesh)> = LEVELS
+        .iter()
+        .enumerate()
+        .map(|(level, &(step, share, grow))| {
+            let mut inside = form.mesh(span, step, level > 0);
+            let mut leaves = sprigs::place(&form, recipe, span, level as u64, share, grow);
+            for p in inside
+                .positions
+                .iter_mut()
+                .chain(leaves.positions.iter_mut())
+            {
+                p[1] += clear;
+            }
+            (inside, leaves)
+        })
+        .collect();
+    let thick = (size.x.min(size.z) * 0.045).clamp(0.05, 0.12);
+    let stem = match shape {
+        _ if clear > 0.0 => Some(Stem {
+            from: 0.0,
+            to: clear + size.y * 0.5,
+            radius: thick,
+        }),
+        Topiary::Spiral { .. } => Some(Stem {
+            from: 0.0,
+            to: size.y * 0.9,
+            radius: thick * 1.3,
+        }),
+        _ => None,
+    };
+    let sprigs = levels[0].1.triangles() / 2;
+    Hedge {
+        look: recipe.look,
+        pieces: vec![HedgePiece { levels, stem }],
+        sprigs,
+    }
+}
+
+/// The bark of a topiary's stem: plain, a grey brown.
+pub fn stem_material() -> ModelMaterial {
+    ModelMaterial {
+        name: "TopiaryStem".to_owned(),
+        base_color: [0.16, 0.13, 0.1, 1.0],
+        roughness: 0.92,
+        ..ModelMaterial::default()
+    }
+}
+
+impl Stem {
+    /// The stem as a primitive, `sides` round, moved by `offset`.
+    fn primitive(&self, sides: u32, offset: Vec3) -> Primitive {
+        let (mut positions, mut normals, mut uvs, mut indices) = (vec![], vec![], vec![], vec![]);
+        for k in 0..=sides {
+            let a = k as f32 / sides as f32 * std::f32::consts::TAU;
+            let n = Vec3::new(a.cos(), 0.0, a.sin());
+            // A little thinner at the top, as a trained stem is.
+            for (y, r) in [(self.from, self.radius), (self.to, self.radius * 0.8)] {
+                positions.push((n * r + Vec3::new(0.0, y, 0.0) + offset).to_array());
+                normals.push(n.to_array());
+                uvs.push([k as f32 / sides as f32, y]);
+            }
+        }
+        for k in 0..sides {
+            let v = k * 2;
+            indices.extend([v, v + 1, v + 3, v, v + 3, v + 2]);
+        }
+        Primitive::new(positions, normals, uvs, indices, stem_material())
     }
 }
 
@@ -400,7 +507,17 @@ impl HedgePiece {
             .chain(&leaves.positions)
             .map(|&p| Vec3::from(p));
         let first = points.next()?;
-        Some(points.fold((first, first), |(low, high), p| (low.min(p), high.max(p))))
+        let stem = self.stem.iter().flat_map(|stem| {
+            [
+                Vec3::new(-stem.radius, stem.from, -stem.radius),
+                Vec3::new(stem.radius, stem.to, stem.radius),
+            ]
+        });
+        Some(
+            points
+                .chain(stem)
+                .fold((first, first), |(low, high), p| (low.min(p), high.max(p))),
+        )
     }
 
     /// The piece's model objects (`Hedge`, `Hedge_LOD1`, `Hedge_LOD2`),
@@ -431,13 +548,16 @@ impl HedgePiece {
                     0 => "Hedge".to_owned(),
                     _ => format!("Hedge_LOD{index}"),
                 };
-                let primitives = if index == 0 {
+                let mut primitives: Vec<Primitive> = if index == 0 {
                     level_primitives(level, materials, offset)
                 } else {
                     far_primitive(level, &materials.far, offset)
                         .into_iter()
                         .collect()
                 };
+                if let Some(stem) = &self.stem {
+                    primitives.push(stem.primitive([10, 6, 4][index.min(2)], offset));
+                }
                 (name, primitives)
             })
             .collect()

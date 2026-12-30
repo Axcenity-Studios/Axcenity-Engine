@@ -7,7 +7,7 @@
 
 use glam::Vec3;
 
-use super::shell::Form;
+use super::shell::{Form, Solid};
 use super::{HedgeMesh, HedgeRecipe};
 use crate::rng::Rng;
 
@@ -62,6 +62,12 @@ pub(crate) fn place(
                 let a = (i as f32 + rng.unit()) * spacing;
                 let b = (j as f32 + rng.unit()) * spacing;
                 if a < face.a.0 || a >= face.a.1 || b < face.b.0 || b > face.b.1 {
+                    continue;
+                }
+                // On a topiary shape a square of the box's face carries
+                // more or less surface than its own: as many sprigs as
+                // that surface needs.
+                if form.solid != Solid::Block && rng.unit() > form.area_scale(&face, a, b) {
                     continue;
                 }
                 let (p, n) = form.point(&face, a, b);

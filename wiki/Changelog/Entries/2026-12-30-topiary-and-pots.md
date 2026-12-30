@@ -1,0 +1,4 @@
+---
+date: 2026-12-30
+---
+- **Topiary and pots** (`procedural/src/hedge`: `Topiary`, `shell::Solid`, `Stem`; `assets/plants/bake.py`: `geranium`, `pot`, `square_planter`, `pot_plant_maps`, `pot_maps`): the hedge generator cuts its shell and sprigs to a ball, a cone or a spiral as well as a box, each point of the box's grid moved out to the solid and the sprigs thinned to stay even, with a bare stem up a spiral and under a standard. The Place panel lists six shapes under Plants ▸ Topiary, grown into the project's `assets/hedges/` the first time. The bake draws a terracotta pot, a square planter and zonal geraniums (no scans); Plants ▸ Pots places a pot, or a potted plant as a Model holding its Pot and Plant so they move together (`app/place_plants.rs` `garden_plant_parts`). The geranium first stood as a few low leaves under long bare stalks and read as cut flowers in a pot; its leaves now branch higher so the mound is leaves all over, its heads just above them.

@@ -267,3 +267,89 @@ fn a_simpler_copy_is_one_draw_in_the_far_atlas() {
         }
     }
 }
+
+#[test]
+fn topiary_fills_its_size_and_its_shell_faces_out_from_its_axis() {
+    let box_ = HedgeRecipe {
+        look: HedgeLook::Boxwood,
+        ..privet()
+    };
+    for (shape, size, clear) in [
+        (Topiary::Ball, Vec3::new(2.0, 1.9, 2.0), 0.0),
+        (Topiary::Cone, Vec3::new(1.6, 3.4, 1.6), 0.0),
+        (
+            Topiary::Spiral { turns: 3.5 },
+            Vec3::new(1.7, 4.3, 1.7),
+            0.0,
+        ),
+        (Topiary::Ball, Vec3::new(1.3, 1.2, 1.3), 2.3),
+    ] {
+        let hedge = topiary(&box_, shape, size, clear);
+        let [piece] = &hedge.pieces[..] else {
+            panic!("{shape:?}: one piece");
+        };
+        assert_eq!(piece.levels.len(), 3);
+        assert!(piece.triangles(0) > piece.triangles(2));
+        let (low, high) = hedge.bounds().unwrap();
+        let margin = HedgeLook::Boxwood.shape().sprig * 2.1 + 0.2;
+        assert!(low.y > -0.15 && low.y < 0.2, "{shape:?} foot {low}");
+        assert!(
+            (high.y - (clear + size.y)).abs() < margin,
+            "{shape:?} top {high}"
+        );
+        for axis in [0, 2] {
+            assert!(
+                (high[axis] - size[axis] / 2.0).abs() < margin,
+                "{shape:?} {high}"
+            );
+            assert!(
+                (low[axis] + size[axis] / 2.0).abs() < margin,
+                "{shape:?} {low}"
+            );
+        }
+        // A standard and a spiral have a stem; a ball and a cone don't.
+        let stemmed = clear > 0.0 || matches!(shape, Topiary::Spiral { .. });
+        assert_eq!(piece.stem.is_some(), stemmed, "{shape:?}");
+        // Every shell triangle faces away from the solid's axis (out of a
+        // ball: from its centre), or it's a hole to the sky.
+        let (inside, _) = &piece.levels[0];
+        let all: Vec<u32> = inside
+            .indices
+            .iter()
+            .chain(&inside.sides)
+            .chain(&inside.deep)
+            .copied()
+            .collect();
+        let middle = clear + size.y / 2.0;
+        let mut wrong = 0;
+        for tri in all.chunks(3) {
+            let p = [tri[0], tri[1], tri[2]].map(|k| Vec3::from(inside.positions[k as usize]));
+            let facing = (p[1] - p[0]).cross(p[2] - p[0]);
+            let centre = (p[0] + p[1] + p[2]) / 3.0;
+            // A cone's tip is rounded: there the way out is up.
+            let tip = centre.y > clear + size.y * 0.92;
+            let away = match shape {
+                Topiary::Ball => centre - Vec3::new(0.0, middle, 0.0),
+                _ if tip => Vec3::Y,
+                _ => Vec3::new(centre.x, 0.0, centre.z),
+            };
+            // A spiral's groove sides face along the groove, across the
+            // axis's way out: only its ribbon's outer face is checked.
+            let ribbon = size.x / 2.0 * (1.0 - (centre.y - clear) / size.y);
+            if matches!(shape, Topiary::Spiral { .. })
+                && Vec3::new(centre.x, 0.0, centre.z).length() < 0.75 * ribbon
+            {
+                continue;
+            }
+            if facing.dot(away) < 0.0 {
+                wrong += 1;
+            }
+        }
+        let share = wrong as f32 / inside.triangles() as f32;
+        assert!(
+            share < 0.02,
+            "{shape:?}: {wrong} of {} face in",
+            inside.triangles()
+        );
+    }
+}

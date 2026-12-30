@@ -92,7 +92,7 @@ pub fn along(
                 })
                 .collect();
             pieces.push(PlacedPiece {
-                piece: HedgePiece { levels },
+                piece: HedgePiece { levels, stem: None },
                 origin,
             });
         }

@@ -129,17 +129,61 @@ pub(crate) fn make_into_project(
         ..HedgeRecipe::default()
     };
     let made = hedge::generate(&recipe, size);
+    write_textures(&folder)?;
+    let maps = hedge_maps(look);
+    // The hedge is made about its foot's middle; the block about its own.
+    let rotation = axcenity_scene::rotation_from_orientation(place.orientation);
+    let foot = place.position - rotation * Vec3::new(0.0, size.y / 2.0, 0.0);
+    let mut pieces = Vec::new();
+    for (k, piece) in made.pieces.iter().enumerate() {
+        let Some((min, max)) = piece.bounds() else {
+            continue;
+        };
+        let middle = (min + max) / 2.0;
+        let file = format!("{stem}_{}.glb", k + 1);
+        let glb = axcenity_mesh_edit::write_objects_glb(&piece.objects(look, -middle), &maps);
+        std::fs::write(folder.join(&file), glb).map_err(|e| e.to_string())?;
+        pieces.push(GrownPiece {
+            mesh_id: format!("{HEDGE_FOLDER}/{file}"),
+            position: foot + rotation * middle,
+            size: (max - min).max(Vec3::splat(0.05)),
+        });
+    }
+    std::fs::write(
+        folder.join(format!("{stem}.{HEDGE_EXTENSION}")),
+        recipe.to_json(),
+    )
+    .map_err(|e| e.to_string())?;
+    Ok(Some(Made {
+        name: stem,
+        pieces,
+        orientation: place.orientation,
+        sprigs: made.sprigs,
+        triangles: made.triangles(0),
+    }))
+}
+
+/// Writes the hedges' maps into the project's hedge `folder`'s
+/// `textures/`, those it doesn't have yet.
+pub(crate) fn write_textures(folder: &Path) -> Result<(), String> {
+    std::fs::create_dir_all(folder.join("textures")).map_err(|e| e.to_string())?;
     for (name, bytes) in TEXTURES {
         let file = folder.join("textures").join(name);
         if !file.exists() {
             std::fs::write(&file, bytes).map_err(|e| e.to_string())?;
         }
     }
+    Ok(())
+}
+
+/// A `look` hedge's (or topiary's) materials' maps, by material name, as
+/// a file in the hedge folder names them.
+pub(crate) fn hedge_maps(look: HedgeLook) -> Vec<(String, MaterialMaps)> {
     let at = |name: &str| Some(format!("textures/{name}"));
     let [leaf, leaf_normal, leaf_orm] = look.leaf_maps();
     let [inside, inside_normal, inside_orm] = look.inside_maps();
     let [far, far_normal, far_orm] = look.far_maps();
-    let maps = vec![
+    vec![
         (
             look.leaf_material(),
             MaterialMaps {
@@ -192,37 +236,7 @@ pub(crate) fn make_into_project(
                 ..MaterialMaps::default()
             },
         ),
-    ];
-    // The hedge is made about its foot's middle; the block about its own.
-    let rotation = axcenity_scene::rotation_from_orientation(place.orientation);
-    let foot = place.position - rotation * Vec3::new(0.0, size.y / 2.0, 0.0);
-    let mut pieces = Vec::new();
-    for (k, piece) in made.pieces.iter().enumerate() {
-        let Some((min, max)) = piece.bounds() else {
-            continue;
-        };
-        let middle = (min + max) / 2.0;
-        let file = format!("{stem}_{}.glb", k + 1);
-        let glb = axcenity_mesh_edit::write_objects_glb(&piece.objects(look, -middle), &maps);
-        std::fs::write(folder.join(&file), glb).map_err(|e| e.to_string())?;
-        pieces.push(GrownPiece {
-            mesh_id: format!("{HEDGE_FOLDER}/{file}"),
-            position: foot + rotation * middle,
-            size: (max - min).max(Vec3::splat(0.05)),
-        });
-    }
-    std::fs::write(
-        folder.join(format!("{stem}.{HEDGE_EXTENSION}")),
-        recipe.to_json(),
-    )
-    .map_err(|e| e.to_string())?;
-    Ok(Some(Made {
-        name: stem,
-        pieces,
-        orientation: place.orientation,
-        sprigs: made.sprigs,
-        triangles: made.triangles(0),
-    }))
+    ]
 }
 
 impl EditorApp {

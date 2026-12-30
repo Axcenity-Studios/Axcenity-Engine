@@ -16,6 +16,10 @@ const HOLLOW_DEPTH: f32 = 0.5;
 /// The shell faces less up than this (the cosine of its slope) are its
 /// sides, in shade under the top ([`super::side_material`]).
 const SIDE_FROM: f32 = 0.45;
+/// How deep a spiral's groove cuts in, as a share of the cone's radius.
+const SPIRAL_DEPTH: f32 = 0.8;
+/// How much of a turn the ribbon's round back takes up; the groove the rest.
+const SPIRAL_RIBBON: f32 = 0.86;
 /// How much larger the bulges are a season after a clip.
 const GROWN_BULGE: f32 = 1.8;
 
@@ -35,6 +39,20 @@ pub(crate) struct Face {
     pub index: u64,
 }
 
+/// What the clipped surface is cut to inside its box.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum Solid {
+    /// A hedge: the box with its top's edges rounded.
+    Block,
+    /// A ball (an ellipsoid filling the box).
+    Ball,
+    /// A cone, its shoulder at the foot and its tip rounded.
+    Cone,
+    /// A cone with a groove wound round it `turns` times, so what's left
+    /// is a round-backed ribbon spiralling up a bare stem.
+    Spiral { turns: f32 },
+}
+
 /// The shape a recipe gives a box.
 pub(crate) struct Form {
     pub shape: LookShape,
@@ -45,6 +63,7 @@ pub(crate) struct Form {
     /// run's side does and only dents, so none of it shows through that
     /// side but in its hollows.
     pub corner_ends: (f32, f32),
+    pub solid: Solid,
     half: Vec3,
     radius: f32,
     bulge: f32,
@@ -61,6 +80,7 @@ impl Form {
             shape,
             size,
             corner_ends: (0.0, 0.0),
+            solid: Solid::Block,
             half,
             radius,
             bulge,
@@ -73,6 +93,9 @@ impl Form {
     /// ground.
     pub(crate) fn faces(&self, (x0, x1, first, last): (f32, f32, bool, bool)) -> Vec<Face> {
         let h = self.half;
+        if self.solid != Solid::Block {
+            return self.solid_faces();
+        }
         let mut faces = vec![
             Face {
                 origin: Vec3::new(0.0, 0.0, h.z),
@@ -127,10 +150,137 @@ impl Form {
         faces
     }
 
+    /// A topiary shape's faces: the box's four sides, and for a ball its
+    /// top and its bottom too (a cone's sides reach its tip; it stands on
+    /// the ground or in a pot).
+    fn solid_faces(&self) -> Vec<Face> {
+        let h = self.half;
+        let side = |origin: Vec3, along: Vec3, a: f32, out: Vec3, index: u64| Face {
+            origin,
+            along,
+            up: Vec3::Y,
+            a: (-a, a),
+            b: (-h.y, h.y),
+            out,
+            index,
+        };
+        let mut faces = vec![
+            side(Vec3::new(0.0, 0.0, h.z), Vec3::X, h.x, Vec3::Z, 0),
+            side(Vec3::new(0.0, 0.0, -h.z), Vec3::X, h.x, Vec3::NEG_Z, 1),
+            side(Vec3::new(-h.x, 0.0, 0.0), Vec3::Z, h.z, Vec3::NEG_X, 3),
+            side(Vec3::new(h.x, 0.0, 0.0), Vec3::Z, h.z, Vec3::X, 4),
+        ];
+        if self.solid == Solid::Ball {
+            for (y, out, index) in [(h.y, Vec3::Y, 2), (-h.y, Vec3::NEG_Y, 5)] {
+                faces.push(Face {
+                    origin: Vec3::new(0.0, y, 0.0),
+                    along: Vec3::X,
+                    up: Vec3::Z,
+                    a: (-h.x, h.x),
+                    b: (-h.z, h.z),
+                    out,
+                    index,
+                });
+            }
+        }
+        faces
+    }
+
+    /// A cone's radius (a share of its foot's) a share `t` of the way up:
+    /// straight sides from a rounded shoulder at the foot to a rounded tip.
+    fn cone_radius(t: f32) -> f32 {
+        let t = t.clamp(0.0, 1.0);
+        let shoulder = 0.12;
+        let r = if t > 0.9 {
+            0.1 * (1.0 - ((t - 0.9) / 0.1).powi(2)).max(0.0).sqrt()
+        } else {
+            1.0 - t
+        };
+        if t < shoulder {
+            let s = (shoulder - t) / shoulder;
+            r * (0.8 + 0.2 * (1.0 - s * s).sqrt())
+        } else {
+            r
+        }
+    }
+
+    /// How far out a cone or a spiral's surface is at the angle `theta`
+    /// round its stem, at the height `y` (from the box's middle).
+    fn solid_radius(&self, theta: f32, y: f32) -> f32 {
+        let h = self.half;
+        let t = (y + h.y) / (2.0 * h.y).max(1e-3);
+        let r = h.x.min(h.z) * Self::cone_radius(t);
+        match self.solid {
+            Solid::Spiral { turns } => {
+                // Where the point is along the winding groove: 0 on the
+                // ribbon's back, 1 deep in the groove.
+                let phase = (theta / std::f32::consts::TAU + t * turns).rem_euclid(1.0);
+                let s = 2.0 * phase.min(1.0 - phase);
+                // The ribbon round-backed; the groove shallower toward the
+                // tip, where the last turn closes over.
+                let depth = SPIRAL_DEPTH * (1.0 - smoothstep(0.78, 0.97, t));
+                // Round over most of the turn, so the groove between two
+                // turns is wide and deep enough to show the stem.
+                let across = (s / SPIRAL_RIBBON).min(1.0);
+                r * (1.0 - depth * (1.0 - (1.0 - across * across).sqrt()))
+            }
+            _ => r,
+        }
+    }
+
+    /// A topiary shape's surface over the box point `q` (from the box's
+    /// middle), as [`Form::rounded`]'s.
+    fn solid_surface(&self, q: Vec3) -> (Vec3, Vec3) {
+        let h = self.half;
+        let lift = Vec3::new(0.0, h.y, 0.0);
+        if self.solid == Solid::Ball {
+            // Out from the middle to the ellipsoid.
+            let d = q.normalize_or(Vec3::Y);
+            let t = 1.0 / ((d / h).length()).max(1e-6);
+            let p = d * t;
+            let n = (p / (h * h)).normalize_or(d);
+            return (p + lift, n);
+        }
+        // Out from the stem, level, to the cone.
+        let theta = q.z.atan2(q.x);
+        let at = |theta: f32, y: f32| {
+            let r = self.solid_radius(theta, y);
+            Vec3::new(r * theta.cos(), y, r * theta.sin())
+        };
+        let p = at(theta, q.y);
+        let e = 0.01;
+        let round = at(theta + e, q.y) - at(theta - e, q.y);
+        let up = at(theta, q.y + e) - at(theta, q.y - e);
+        let mut n = round
+            .cross(up)
+            .normalize_or(Vec3::new(theta.cos(), 0.0, theta.sin()));
+        if n.dot(Vec3::new(theta.cos(), 0.0, theta.sin())) < 0.0 {
+            n = -n;
+        }
+        (p + lift, n)
+    }
+
+    /// How much more (or less) surface a little square of `face` round its
+    /// point (`a`, `b`) carries than its own area: the sprigs are spread
+    /// by it, so a ball's are as dense as a hedge's.
+    pub(crate) fn area_scale(&self, face: &Face, a: f32, b: f32) -> f32 {
+        let e = 0.02;
+        let at = |a: f32, b: f32| {
+            self.rounded(face.origin + face.along * a + face.up * b, face.out)
+                .0
+        };
+        let da = at(a + e, b) - at(a - e, b);
+        let db = at(a, b + e) - at(a, b - e);
+        da.cross(db).length() / (4.0 * e * e)
+    }
+
     /// The hedge's surface over the box point `q` (from the box's middle):
     /// where it is (from the foot's middle) and which way it faces, before
     /// its bulges.
     pub(crate) fn rounded(&self, q: Vec3, out: Vec3) -> (Vec3, Vec3) {
+        if self.solid != Solid::Block {
+            return self.solid_surface(q);
+        }
         let h = self.half;
         let r = self.radius;
         // Rounded along the top and the ends' upright edges, square where it
@@ -191,6 +341,9 @@ impl Form {
     /// normals that turn round the edge, folds over itself (holes to the
     /// sky where it does).
     fn deepest_dent(&self, q: Vec3) -> f32 {
+        if self.solid != Solid::Block {
+            return 0.2 * self.half.x.min(self.half.z);
+        }
         let (low, high) = self.flat();
         if q.clamp(low, high).distance_squared(q) > 1e-10 {
             0.5 * self.radius

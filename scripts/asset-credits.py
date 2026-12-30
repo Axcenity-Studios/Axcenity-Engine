@@ -210,6 +210,9 @@ PLANT_MODELS = {
     "Lavender": ([], []),
     "Hosta": ([], []),
     "HostaVariegated": ([], []),
+    "Geranium": ([], []),
+    "TerracottaPot": ([], []),
+    "SquarePlanter": ([], []),
     "FountainGrass": ([], []),
 }
 
