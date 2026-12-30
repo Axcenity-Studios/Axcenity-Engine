@@ -148,6 +148,7 @@ impl AgingScopes {
                 damp_height: aging.damp_height as f32,
                 seed: aging.seed as f32,
                 wood_under: aging.under == Underlayer::Wood,
+                steel_under: aging.under == Underlayer::Steel,
                 grain: None,
             })
         };
@@ -211,7 +212,7 @@ fn grain_of(instance: &Instance, item: &DrawItem) -> Option<[f32; 3]> {
 fn takes_of(instance: &Instance, made_of: Option<Material>) -> Takes {
     let takes = takes_by_material(instance, made_of);
     match Underlayer::named_on(instance) {
-        Some(under) => Takes { under, ..takes },
+        Some(under) => takes.under_paint(under),
         None => takes,
     }
 }

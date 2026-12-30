@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "gameplay"
+title = "Landing at a run steps on, and the upper body takes a landing"
+details = "With FootPlacement on, a character landing at a run now plants its front foot where it lands and swings the other foot through at once, instead of leaving both feet down while the body runs on. As its knees give on landing, its chest tips forward a little and its arms lift out from the sides and settle just after the body, on top of whatever the arms are doing, so a held item stays in the hand."
+features = ["gameplay.humanoid"]
+fixes = []
+introduces_issues = []
+prs = [2101]
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

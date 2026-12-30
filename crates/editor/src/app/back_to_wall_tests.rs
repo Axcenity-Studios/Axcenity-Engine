@@ -20,7 +20,7 @@ pub(super) fn opened(test: &str) -> EditorApp {
     app
 }
 
-fn part(app: &mut EditorApp, name: &str, position: Vec3, size: Vec3) -> InstanceId {
+pub(super) fn part(app: &mut EditorApp, name: &str, position: Vec3, size: Vec3) -> InstanceId {
     let workspace = app.world.workspace();
     let id = app.world.create(ClassName::Part).unwrap();
     app.world.set_name(id, name).unwrap();
@@ -87,7 +87,7 @@ pub(super) fn bed_prefab(app: &mut EditorApp, front_turn: Option<f64>, headboard
     path
 }
 
-fn drop_at(
+pub(super) fn drop_at(
     app: &mut EditorApp,
     path: &str,
     point: Vec3,
@@ -269,4 +269,114 @@ fn near_a_floor_plans_wall_a_piece_sits_against_its_baseboard() {
         (min.y - floor).abs() < 0.02,
         "on the floor at {floor}: {min}"
     );
+}
+
+/// Where a 2-unit crate dragged by its body ends with the mouse over the
+/// floor at `at` (its middle under the mouse).
+fn dragged_to(app: &mut EditorApp, crate_: InstanceId, at: Vec3) -> Vec3 {
+    let start = middle(app, crate_);
+    let mut place = crate::placing::PlaceDrag::start(&app.world, crate_, start).unwrap();
+    let down = axcenity_scene::Ray {
+        origin: at + Vec3::Y * 30.0,
+        direction: Vec3::NEG_Y,
+    };
+    let Some(Value::Vector3(to)) = place.update(&app.world, &app.assets, down, &app.snap) else {
+        panic!("the floor is under the pointer");
+    };
+    Vec3::new(to.x, to.y, to.z)
+}
+
+#[test]
+fn a_part_dragged_across_the_floor_near_a_wall_goes_back_against_it() {
+    let mut app = opened("back-to-wall-drag");
+    floor_and_wall(&mut app);
+    let crate_ = part(
+        &mut app,
+        "Crate",
+        AT + Vec3::new(-6.0, 1.0, 0.0),
+        Vec3::splat(2.0),
+    );
+    // Its side 0.7 units off the wall's face (at 10): it snaps back to it.
+    let near = dragged_to(&mut app, crate_, AT + Vec3::new(8.3, 0.0, 0.0));
+    assert!(
+        (near.x + 1.0 - (AT.x + 10.0)).abs() < 0.01,
+        "against the wall: {near}"
+    );
+    assert!((near.y - (AT.y + 1.0)).abs() < 0.01, "on the floor: {near}");
+    // Three units off it, it stays under the mouse.
+    let far = dragged_to(&mut app, crate_, AT + Vec3::new(6.0, 0.0, 0.0));
+    assert!((far.x - (AT.x + 6.0)).abs() < 0.01, "{far}");
+    // Pointed into the wall, it stays out of it.
+    let into = dragged_to(&mut app, crate_, AT + Vec3::new(9.8, 0.0, 0.0));
+    assert!(into.x + 1.0 <= AT.x + 10.0 + 0.01, "{into}");
+}
+
+#[test]
+fn a_piece_dropped_on_a_small_top_stays_under_the_mouse_off_the_grid() {
+    let mut app = opened("back-to-wall-small-top");
+    let (floor, _) = floor_and_wall(&mut app);
+    // A nightstand off the 1-unit grid, well away from the wall.
+    let stand = part(
+        &mut app,
+        "Nightstand",
+        AT + Vec3::new(-4.3, 0.85, 0.4),
+        Vec3::new(1.7, 1.7, 1.7),
+    );
+    let vase = part(&mut app, "Vase", AT, Vec3::splat(0.4));
+    app.selection = vec![vase];
+    app.save_prefab();
+    let path = app.world.get(vase).unwrap().prefab().unwrap().path.clone();
+    app.world.set_parent(vase, None).unwrap();
+    app.history.seal();
+    let top = AT + Vec3::new(-4.3, 1.7, 0.4);
+    let on_top = drop_at(&mut app, &path, top, Vec3::Y, stand);
+    let at = middle(&app, on_top);
+    assert!(
+        (at.x - top.x).abs() < 0.01 && (at.z - top.z).abs() < 0.01,
+        "on the nightstand where it's let go: {at}"
+    );
+    // On the floor it still keeps to the grid.
+    let floor_spot = AT + Vec3::new(-4.3, 0.0, 0.4);
+    let on_floor = drop_at(&mut app, &path, floor_spot, Vec3::Y, floor);
+    let at = middle(&app, on_floor);
+    assert!(
+        (at.x - (AT.x - 4.0)).abs() < 0.01 && (at.z - AT.z).abs() < 0.01,
+        "on the grid on the floor: {at}"
+    );
+}
+
+#[test]
+fn a_piece_hung_over_a_cabinet_stays_where_its_hung_but_never_goes_into_the_floor() {
+    let mut app = opened("back-to-wall-hung-over");
+    let (floor, wall) = floor_and_wall(&mut app);
+    // A cabinet 3 units tall against the wall's face (at x 10).
+    let cabinet = part(
+        &mut app,
+        "Cabinet",
+        AT + Vec3::new(9.0, 1.5, 0.0),
+        Vec3::new(2.0, 3.0, 2.0),
+    );
+    let hood = part(&mut app, "Curtain", AT, Vec3::new(1.0, 4.0, 0.3));
+    app.selection = vec![hood];
+    app.save_prefab();
+    let path = app.world.get(hood).unwrap().prefab().unwrap().path.clone();
+    app.world.set_parent(hood, None).unwrap();
+    app.history.seal();
+    // Hung with its middle 3 up: its foot (1 up) is below the
+    // cabinet's top, in front of it. It stays there, not lifted onto it.
+    let face = AT + Vec3::new(10.0, 3.0, 0.0);
+    let hung = drop_at(&mut app, &path, face, Vec3::NEG_X, wall);
+    let at = middle(&app, hung);
+    assert!((at.y - (AT.y + 3.0)).abs() < 0.01, "where it's hung: {at}");
+    // Hung low, it stands on the floor.
+    let low = drop_at(
+        &mut app,
+        &path,
+        AT + Vec3::new(10.0, 1.0, 4.0),
+        Vec3::NEG_X,
+        wall,
+    );
+    let at = middle(&app, low);
+    assert!((at.y - (AT.y + 2.0)).abs() < 0.01, "on the floor: {at}");
+    let _ = (floor, cabinet);
 }

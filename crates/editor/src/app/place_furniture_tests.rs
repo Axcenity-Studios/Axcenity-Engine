@@ -140,3 +140,101 @@ fn in_the_open_a_furniture_ghost_faces_the_camera() {
     let off = (pose.yaw - want).rem_euclid(360.0);
     assert!(off.min(360.0 - off) <= 7.6, "{pose:?} vs {want}");
 }
+
+#[test]
+fn a_project_with_no_furniture_of_its_own_says_how_to_get_some_in() {
+    let mut app = opened("furniture-none");
+    app.refresh_furniture();
+    app.place.shelf = Shelf::Category(Category::Furniture);
+    assert!(app.place.shown().is_empty());
+    let ctx = crate::theme::test_context();
+    let input = egui::RawInput {
+        screen_rect: Some(egui::Rect::from_min_size(
+            egui::Pos2::ZERO,
+            egui::vec2(560.0, 600.0),
+        )),
+        ..Default::default()
+    };
+    let output = crate::theme::run(&ctx, input, |ui| {
+        egui::CentralPanel::default().show(ui, |ui| app.place_pane(ui));
+    });
+    let texts: Vec<String> = super::tests::drawn_texts(&output)
+        .into_iter()
+        .map(|(text, _)| text)
+        .collect();
+    assert!(
+        texts
+            .iter()
+            .any(|text| text.starts_with("This project has no furniture")),
+        "{texts:?}"
+    );
+    assert!(
+        texts.iter().any(|text| text == "Import a model…"),
+        "{texts:?}"
+    );
+    assert!(
+        texts.iter().any(|text| text == "Save selection as prefab"),
+        "{texts:?}"
+    );
+}
+
+#[test]
+fn a_lamp_model_dropped_on_a_nightstand_lights_up_and_undo_takes_its_light_too() {
+    use super::bulbs::tests::block;
+    let mut app = opened("furniture-lamp");
+    let (floor, _) = floor_and_wall(&mut app);
+    let lamp = axcenity_assets::Model::from_primitives(vec![
+        block(
+            Vec3::new(-0.5, 0.0, -0.5),
+            Vec3::new(0.5, 2.0, 0.5),
+            "Brass",
+        ),
+        block(Vec3::new(-0.2, 2.3, -0.2), Vec3::new(0.2, 2.7, 0.2), "Bulb"),
+        block(
+            Vec3::new(-0.5, 2.0, -0.5),
+            Vec3::new(0.5, 3.0, 0.5),
+            "Shade",
+        ),
+    ])
+    .unwrap();
+    app.assets.insert("assets/models/Lamp.glb", lamp);
+    let entry = AssetEntry {
+        kind: AssetKind::Model,
+        path: "assets/models/Lamp.glb".to_owned(),
+        name: "Lamp".to_owned(),
+    };
+    let target = crate::viewport::DropTarget {
+        point: AT - Vec3::X * 4.0,
+        normal: Vec3::Y,
+        part: Some(floor),
+        ui: None,
+        released: true,
+    };
+    app.drop_asset(&entry, Some(target));
+    let part = app.selected.expect("the lamp is selected");
+    let light = app
+        .world
+        .descendants(part)
+        .into_iter()
+        .find(|&id| app.world.get(id).unwrap().class() == ClassName::PointLight)
+        .expect("it lights up");
+    let mount = axcenity_scene::mount_of(&app.world, app.world.get(light).unwrap()).unwrap();
+    let axcenity_scene::Mount::Offset { position, .. } = mount else {
+        panic!("it keeps its place in the lamp: {mount:?}");
+    };
+    assert!(
+        (position.y - (AT.y + 2.5)).abs() < 0.01,
+        "in its bulb, 2.5 up off the floor: {position}"
+    );
+    app.undo();
+    assert!(
+        app.world
+            .get(light)
+            .and_then(|l| l.parent())
+            .is_none_or(|p| p == part)
+    );
+    assert!(
+        app.world.get(part).and_then(|p| p.parent()).is_none(),
+        "undo takes it away"
+    );
+}

@@ -955,10 +955,13 @@ pub(crate) fn place(
         // on, and the arm is posed for that (mixing the clip's arm with the
         // arm on the ledge swings the hand through the wall). Only the last
         // bit of the way out is mixed back into the clip's arm, which is
-        // near it by then.
-        let inside = contact
-            .block
-            .is_some_and(|block| block.push_out(clip_hand, margin) != clip_hand);
+        // near it by then. A block is only the face's half of space, so a
+        // hand far off the hold (the body gone over the top and down the far
+        // side) isn't in it, whatever side of the face it's on.
+        let inside = contact.block.is_some_and(|block| {
+            clip_hand.distance(contact.at) <= reaches[side]
+                && block.push_out(clip_hand, margin) != clip_hand
+        });
         run.inside[side] = inside;
         let (aim, mix, turn) = match contact.block {
             Some(block) if weight < SETTLED => {

@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "editor"
+title = "A piece hung on a wall stays where it's hung over furniture"
+details = "Dropping a piece on a wall above furniture could lift it up onto that furniture: a range hood went up onto the tops of the wall cabinets beside it, and curtains went up onto the armchair in front of them. A hung piece is now only kept out of the floor."
+features = ["editor.building-tools"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

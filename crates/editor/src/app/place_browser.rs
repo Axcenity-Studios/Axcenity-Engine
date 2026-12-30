@@ -1020,6 +1020,13 @@ impl EditorApp {
         };
         ui.add(egui::Label::new(egui::RichText::new(hint).weak()).wrap());
         ui.add_space(2.0);
+        if sections.is_empty()
+            && self.place.search.trim().is_empty()
+            && self.place.shelf == Shelf::Category(Category::Furniture)
+        {
+            self.no_furniture_yet(ui, can_place);
+            return;
+        }
         if sections.is_empty() {
             let empty = if self.place.search.trim().is_empty() {
                 tr("Pieces you place show here.").to_owned()

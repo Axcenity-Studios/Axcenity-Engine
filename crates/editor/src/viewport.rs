@@ -2923,6 +2923,11 @@ impl Viewport {
         if self.opening {
             target.renderer.preload(&draw_list);
         }
+        // What an edit made again (a road's pieces, an undo) goes to the
+        // GPU in the frame that draws it, so what it replaces shows till
+        // then: left to the upload thread, a road made again showed only
+        // its curbs for a few frames, the grass where its sidewalks were.
+        target.renderer.upload_at_once(self.terrain.replaced_meshes());
         if let Err(error) = target.renderer.render(&draw_list) {
             log::error!("could not render the viewport: {error:#}");
         }

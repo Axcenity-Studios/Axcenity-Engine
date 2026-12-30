@@ -96,6 +96,31 @@ fn a_mesh_is_uploaded_in_the_background_and_drawn_a_few_frames_later() {
     assert!(renderer.scene.gpu_mesh(MeshKey::Custom(901)).is_some());
 }
 
+/// What an edit made (a road's new pieces) goes up in the frame that first
+/// draws it, background uploads or not, so the piece it replaced never
+/// leaves a gap; the next frame's meshes go to the thread again.
+#[test]
+fn a_mesh_an_edit_made_is_drawn_in_its_first_frame() {
+    let Some((device, queue)) = test_device() else {
+        eprintln!("skipped: no graphics adapter on this machine");
+        return;
+    };
+    let mut renderer = TextureRenderer::new(&device, &queue, 64, 64);
+    renderer.set_background_uploads(true);
+    renderer.upload_at_once(&[903]);
+    renderer.render(&list_of(vec![mesh_item(903)])).unwrap();
+    assert!(
+        renderer.scene.gpu_mesh(MeshKey::Custom(903)).is_some(),
+        "drawn the frame it was made"
+    );
+    assert_eq!(renderer.pending_uploads(), 0);
+    renderer.render(&list_of(vec![mesh_item(904)])).unwrap();
+    assert!(
+        renderer.scene.gpu_mesh(MeshKey::Custom(904)).is_none(),
+        "only the frame it was named for"
+    );
+}
+
 #[test]
 fn what_stops_being_drawn_leaves_the_gpu_and_uploads_again_on_the_way_back() {
     let Some((device, queue)) = test_device() else {
