@@ -36,10 +36,11 @@ const GLASS_END: f64 = 1.30;
 /// The headlamp on the nose: from this column out round the corner, its
 /// foot rising from this row at its inner end to that one at the corner,
 /// up to the bonnet's shut line; round the corner it runs on along the
-/// top of the wing (the side's rows, 3 higher) to its tip.
+/// top of the wing (the side's rows, 3 higher) to its tip, swept well
+/// back along it so the nose's corner reads round, not square.
 const HEADLAMP_INNER: f64 = 1.4;
 const HEADLAMP_FOOT: (f64, f64) = (6.0, 7.0);
-const HEADLAMP_TIP: f64 = -1.88;
+const HEADLAMP_TIP: f64 = -1.74;
 /// The bonnet's shut line on the nose, a cell under its front edge.
 const BONNET_LINE: f64 = 9.875;
 /// The grille: out to this column, between these rows.
@@ -50,8 +51,13 @@ const GRILLE_ROWS: (f64, f64) = (6.5, 9.5);
 const INTAKE_HALF: f64 = 2.4;
 const INTAKE_ROWS: (f64, f64) = (0.9, 3.25);
 const SPLITTER: f64 = 0.75;
-/// Where the front bumper meets the wing, ahead of the arch.
-const FRONT_BUMPER_END: f64 = -1.84;
+/// The plates' made-up number (in the letters `trim::strokes` draws).
+const PLATE: &str = "RVK 3807";
+/// Where the front bumper meets the wing: down from the headlamp's tip
+/// into the arch's upper front, so the bumper wraps into the arch (a
+/// joint further forward left a sliver of wing between it and the arch's
+/// front, which read as a ridge).
+const FRONT_BUMPER_END: f64 = -1.74;
 
 /// The tail lamp on the back: from this column out to the corner, tallest
 /// at the corner and tapering toward its inner end, between its foot and
@@ -117,7 +123,7 @@ fn headlamp_foot(u: f64) -> f64 {
 /// level with the nose's round the corner, rising to its tip.
 fn wing_headlamp_foot(z: f64) -> f64 {
     let level = HEADLAMP_FOOT.1 + 3.0;
-    level + (12.6 - level) * smoothstep(-2.02, HEADLAMP_TIP, z)
+    level + (12.6 - level) * smoothstep(-2.06, HEADLAMP_TIP, z)
 }
 
 /// Bends one dense line of a grid along itself (its points at `at(k)`,
@@ -601,17 +607,24 @@ pub fn body(shape: &Shape, ends: &Ends) -> Mesh {
     mesh.extend(wells(shape));
     let mut mesh = mesh.mirrored_too();
     mesh.extend(mirrors::glass());
-    // Number plates, plain, with no number: the front one on the grille
-    // under its middle, the back one in its recess on the bumper.
+    // Number plates with a made-up number (blank, they glared white): the
+    // front one between the grille and the intake, the back one in its
+    // recess on the bumper.
     let front = |a: f64, v: f64| front_at(&s, a.min(1.0), v);
     let rear = |a: f64, v: f64| back_at(&s, a.min(1.0), v);
-    mesh.extend(trim::plate(&front, 4.1, 0.0, DVec2::new(0.224, 0.05), ""));
+    mesh.extend(trim::plate(
+        &front,
+        4.1,
+        0.0,
+        DVec2::new(0.224, 0.05),
+        PLATE,
+    ));
     mesh.extend(trim::plate(
         &rear,
         (REAR_PLATE.0 + REAR_PLATE.1) / 2.0,
         0.018,
         trim::PLATE_REAR_SIZE,
-        "",
+        PLATE,
     ));
     let _ = FRONT_END;
     // What it collides as: the lower body and the greenhouse, from the
