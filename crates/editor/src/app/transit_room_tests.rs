@@ -108,7 +108,7 @@ fn a_longer_track_offers_the_fitted_trains_their_length_back_in_one_click() {
     assert!(
         texts
             .iter()
-            .any(|t| t.contains("this line's trains can be 6 cars")),
+            .any(|t| t.contains("This line's stations have room for 6-car trains.")),
         "{texts:?}"
     );
     assert!(texts.iter().any(|t| t == "Use 6-car trains"), "{texts:?}");
