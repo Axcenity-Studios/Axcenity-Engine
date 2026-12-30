@@ -983,3 +983,87 @@ fn in_play_cloth_a_driving_car_and_plants_in_the_wind_are_drawn_again_in_part() 
         "kept: as drawing it afresh"
     );
 }
+
+#[test]
+fn something_pushing_through_a_tall_plant_draws_the_sun_again_only_round_it() {
+    // A character standing among trees made every tree it reached count as
+    // a moving caster, its whole bounding sphere (as far as a push or the
+    // wind could bend it): in Play that was most of the two nearest
+    // cascades, drawn whole every frame (PR 2068). A push bends only what's
+    // within a few units of it, so the plant stays still and the cascade
+    // is drawn again round the push, and the picture is the same as
+    // drawing it afresh, the plant's shadow bending and springing back.
+    let Some((device, queue)) = test_device() else {
+        eprintln!("skipped: no graphics adapter on this machine");
+        return;
+    };
+    let mut list = shadowed_wall();
+    let settings = GraphicsSettings {
+        screen_space_gi: Some(false),
+        ..msaa_default()
+    };
+    let new_renderer = || {
+        let mut renderer = TextureRenderer::new(&device, &queue, 64, 64);
+        renderer.set_graphics(&settings);
+        renderer
+    };
+    let afresh = |list: &DrawList| {
+        let mut renderer = new_renderer();
+        renderer.render(list).unwrap();
+        renderer.read_pixels()
+    };
+    let mut plant = item(Shape::Block, Vec3::ZERO, 1.0);
+    plant.transform = Mat4::from_scale_rotation_translation(
+        Vec3::new(1.0, 6.0, 1.0),
+        glam::Quat::IDENTITY,
+        Vec3::new(-4.0, 3.0, -6.0),
+    );
+    plant.sway = Some(crate::Sway {
+        base: 0.0,
+        height: 6.0,
+        strength: 1.0,
+        flutter: 0.0,
+    });
+    list.items.push(plant);
+    let push = |x: f32| crate::PlantTouch {
+        from: glam::Vec2::new(x, -6.0),
+        to: glam::Vec2::new(x, -6.0),
+        bottom: 0.0,
+        top: 8.0,
+        radius: 0.5,
+        strength: 1.0,
+        trodden: false,
+    };
+    let mut renderer = new_renderer();
+    let mut frame = |list: &DrawList| {
+        renderer.render(list).unwrap();
+        (renderer.stats(), renderer.read_pixels())
+    };
+    frame(&list);
+    let (stats, untouched) = frame(&list);
+    assert_eq!(stats.sun_cascades_kept, 3, "nothing moves: all kept");
+
+    let mut bent_any = false;
+    for step in 0..5 {
+        list.plant_touches = vec![push(-5.2 + 0.15 * step as f32)];
+        let (stats, now) = frame(&list);
+        bent_any |= now != untouched;
+        assert!(now == afresh(&list), "step {step}: as drawing it afresh");
+        assert!(
+            stats.sun_cascades_in_part > 0 && stats.sun_cascades_too_wide == 0,
+            "step {step}: drawn again round the push ({} kept, {} in part, {} too wide, {:?} moving)",
+            stats.sun_cascades_kept,
+            stats.sun_cascades_in_part,
+            stats.sun_cascades_too_wide,
+            stats.sun_moving_percent
+        );
+    }
+    assert!(bent_any, "the push bent the plant's shadow");
+
+    // It goes: the plant springs back, where it was drawn last.
+    list.plant_touches.clear();
+    let (_, gone) = frame(&list);
+    assert!(gone == afresh(&list), "gone: as drawing it afresh");
+    assert!(gone == untouched, "gone: the plant stands as before");
+    assert_eq!(frame(&list).0.sun_cascades_kept, 3, "kept again");
+}

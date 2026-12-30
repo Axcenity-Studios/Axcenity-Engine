@@ -1947,15 +1947,52 @@ impl ScenePipeline {
                     gpu_mesh_in(meshes, custom_meshes, caster.mesh).and_then(|gpu| gpu.bent_at),
                 )
         };
+        let bent = lighting::touched_areas(&casters, &list.plant_touches);
+        let movers = lighting::Movers {
+            windy,
+            touches: &list.plant_touches,
+            bent: &bent,
+            lately: Some(&lately),
+        };
+        let print_movers = first_eye && lamp_shadows::movers_due();
+        if print_movers {
+            let mut why: Vec<(&lighting::Caster, &str)> = (casters.iter().flatten())
+                .filter_map(|caster| movers.why(caster).map(|why| (caster, why)))
+                .collect();
+            let mut counts: Vec<(&str, usize)> = Vec::new();
+            for (_, reason) in &why {
+                match counts.iter_mut().find(|(r, _)| r == reason) {
+                    Some((_, n)) => *n += 1,
+                    None => counts.push((reason, 1)),
+                }
+            }
+            why.sort_by(|a, b| b.0.sphere.1.total_cmp(&a.0.sphere.1));
+            eprintln!(
+                "shadow movers, frame {frame}: {} of {} casters move ({counts:?}), {} touches bend plants {:?}; biggest:",
+                why.len(),
+                casters.iter().map(Vec::len).sum::<usize>(),
+                bent.len(),
+                (bent.iter())
+                    .map(|(c, r)| format!("radius {r:.1} at ({:.1}, {:.1}, {:.1})", c.x, c.y, c.z))
+                    .collect::<Vec<_>>()
+            );
+            for (caster, reason) in why.iter().take(8) {
+                let (center, radius) = caster.sphere;
+                let model = glam::Mat4::from_cols_array_2d(&caster.raw.model);
+                let rest = item_bounds(meshes, custom_meshes, caster.mesh, None)
+                    .sphere(model)
+                    .1;
+                eprintln!(
+                    "  {reason}: radius {radius:.1} (at rest {rest:.1}) at ({:.1}, {:.1}, {:.1}), mesh {:?}, id {:x}, sway {:?}",
+                    center.x, center.y, center.z, caster.mesh, caster.id, caster.raw.sway
+                );
+            }
+        }
         let mut view_casters = casters_in_views(
             &casters,
             &shadow_view_list,
             self.cut_out_cascades,
-            lighting::Movers {
-                windy,
-                touches: &list.plant_touches,
-                lately: Some(&lately),
-            },
+            movers,
             (
                 by_map_size,
                 virtual_geometry.then_some(&clustered as lighting::ClusteredMesh<'_>),
@@ -2025,6 +2062,7 @@ impl ScenePipeline {
                 still_groups: 0,
                 left_out: 0,
                 spheres: Vec::new(),
+                bent: Vec::new(),
             });
         }
         // Plants with packed data per corner (foliage W3b): each instance
@@ -2156,6 +2194,33 @@ impl ScenePipeline {
         let sun_cascades_kept = (sun_draws[..cascades].iter())
             .filter(|draw| **draw == lamp_shadows::SunDraw::Kept)
             .count() as u32;
+        if print_movers {
+            for index in 0..cascades {
+                let what = match sun_draws[index] {
+                    _ if !cascade_drawn[index]
+                        && sun_draws[index] == lamp_shadows::SunDraw::All =>
+                    {
+                        "not drawn this frame (its turn, or ray traced)".to_owned()
+                    }
+                    lamp_shadows::SunDraw::Kept => "kept".to_owned(),
+                    lamp_shadows::SunDraw::InPart(part) => format!("drawn in part {part:?}"),
+                    lamp_shadows::SunDraw::All => "drawn whole".to_owned(),
+                };
+                eprintln!(
+                    "  cascade {}: {what}, {} casters ({} moving, {} bent areas), moving {}% of the layer",
+                    index + 1,
+                    view_casters[index].spheres.len(),
+                    view_casters[index].spheres.len()
+                        - view_casters[index]
+                            .groups
+                            .get(view_casters[index].still_groups)
+                            .map_or(view_casters[index].spheres.len(), |(_, range)| range.start
+                                as usize),
+                    view_casters[index].bent.len(),
+                    sun_moving_percent[index]
+                );
+            }
+        }
         let sun_cascades_in_part = (sun_draws[..cascades].iter())
             .filter(|draw| matches!(draw, lamp_shadows::SunDraw::InPart(_)))
             .count() as u32;

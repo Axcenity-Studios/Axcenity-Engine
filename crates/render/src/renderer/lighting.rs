@@ -1111,6 +1111,65 @@ pub(super) struct ViewCasters {
     /// sun cascade redrawn in part keeps only the casters that reach the
     /// part (`SunDraw::InPart`). Empty for a reflection probe's face.
     pub(super) spheres: Vec<Sphere>,
+    /// Where something pushing through plants bends them in a sun
+    /// cascade's view ([`touched_areas`]): its still plants' shadows
+    /// change there, so it's drawn again there as round its moving
+    /// casters. Empty for a lamp's view, which draws a touched plant with
+    /// its moving casters.
+    pub(super) bent: Vec<Sphere>,
+}
+
+/// Round each of `touches` (`DrawList::plant_touches`) that reaches a
+/// swaying plant among `casters`, the sphere its plants' corners can be
+/// pushed within (shader.wgsl's `touched_plant`): corners resting within
+/// its radius and out over a soft edge of 0.1 + 0.15 of the plant's
+/// height, between a quarter unit under its bottom and a tenth over its
+/// top, moved aside and down by at most a unit each. So a character among
+/// trees bends what's within a few units of it, not the whole of each tree,
+/// whose bounding sphere (reaching as far as a push or the wind could bend
+/// it, `Sway::reach`) is most of the nearest cascade: counted moving, the
+/// trees round a standing character drew the two nearest cascades whole in
+/// Play (PR 2068).
+pub(super) fn touched_areas(casters: &[Vec<Caster>], touches: &[crate::PlantTouch]) -> Vec<Sphere> {
+    if touches.is_empty() {
+        return Vec::new();
+    }
+    // The tallest swaying plant each touch reaches, by touch.
+    let mut tallest = vec![None::<f32>; touches.len()];
+    for caster in casters.iter().flatten() {
+        let sway = caster.raw.sway;
+        if sway[2] <= 0.0 || sway[1] <= 0.0 {
+            continue;
+        }
+        for (touch, tallest) in touches.iter().zip(&mut tallest) {
+            if reaches(caster.sphere, touch) {
+                let height = 1.0 / sway[1];
+                *tallest = Some(tallest.map_or(height, |was: f32| was.max(height)));
+            }
+        }
+    }
+    (touches.iter().zip(tallest))
+        .filter_map(|(touch, tallest)| {
+            let soft = 0.1 + 0.15 * tallest?;
+            // A unit aside and down at most, and a little more for rounding.
+            let (min, max) = touch.level_bounds();
+            let grow = Vec2::splat(soft + 1.1);
+            let (min, max) = (min - grow, max + grow);
+            let low = Vec3::new(min.x, touch.bottom - 0.25 - 1.1, min.y);
+            let high = Vec3::new(max.x, touch.top + 0.1 + 0.1, max.y);
+            Some(((low + high) * 0.5, (high - low).length() * 0.5))
+        })
+        .collect()
+}
+
+/// Whether `touch` reaches a caster in `sphere`: their boxes meet.
+fn reaches((center, radius): Sphere, touch: &crate::PlantTouch) -> bool {
+    let (min, max) = touch.level_bounds();
+    let at = Vec2::new(center.x, center.z);
+    at.cmpge(min - radius).all()
+        && at.cmple(max + radius).all()
+        && center.y + radius >= touch.bottom
+        && center.y - radius <= touch.top
 }
 
 /// What makes a caster's shadow move every frame, for a shadow view to
@@ -1119,10 +1178,14 @@ pub(super) struct ViewCasters {
 pub(super) struct Movers<'a> {
     /// The wind blows: what sways moves with the clock.
     pub(super) windy: bool,
-    /// What pushes through plants (`DrawList::plant_touches`): a swaying
-    /// caster it reaches moves. A character stands among plants all through
-    /// Play, so counting every plant as moving then drew the cascades whole.
+    /// What pushes through plants (`DrawList::plant_touches`): in a lamp's
+    /// view a swaying caster it reaches moves; a sun cascade draws again
+    /// where it bends them (`bent`). A character stands among plants all
+    /// through Play, so counting every plant as moving then drew the
+    /// cascades whole.
     pub(super) touches: &'a [crate::PlantTouch],
+    /// Where `touches` bend plants ([`touched_areas`]).
+    pub(super) bent: &'a [Sphere],
     /// Whether a caster moved lately, `None` for none: it was placed
     /// elsewhere (a car driving, a door swinging), or its mesh's corners
     /// were written over (cloth, a rope: `GpuMesh::bent_at`). A garment
@@ -1134,22 +1197,34 @@ pub(super) struct Movers<'a> {
 }
 
 impl Movers<'_> {
-    /// Whether `caster`'s shadow moves every frame
-    /// (`lamp_shadows::moves`, or it moved lately).
-    pub(super) fn move_it(&self, caster: &Caster) -> bool {
-        let touched = || {
-            let (center, radius) = caster.sphere;
-            self.touches.iter().any(|touch| {
-                let (min, max) = touch.level_bounds();
-                let at = Vec2::new(center.x, center.z);
-                at.cmpge(min - radius).all()
-                    && at.cmple(max + radius).all()
-                    && center.y + radius >= touch.bottom
-                    && center.y - radius <= touch.top
-            })
-        };
+    /// Why `caster`'s shadow moves every frame in a sun cascade, `None`
+    /// if it stays still there: for `AXCENITY_SHADOW_MOVERS`
+    /// (`lamp_shadows::movers_due`).
+    pub(super) fn why(&self, caster: &Caster) -> Option<&'static str> {
+        let posed =
+            caster.raw.skin[1] != 0 && !super::foliage::at_rest_with_data(caster.raw.skin[1]);
+        if posed {
+            Some("posed")
+        } else if self.windy && caster.raw.sway[2] > 0.0 {
+            Some("swaying in the wind")
+        } else if self.lately.is_some_and(|lately| lately(caster)) {
+            Some("moved or bent lately")
+        } else {
+            None
+        }
+    }
+
+    /// Whether `caster`'s shadow moves every frame (`lamp_shadows::moves`,
+    /// or it moved lately), and in a `lamp`'s view also a swaying caster
+    /// something pushes through.
+    pub(super) fn move_it(&self, caster: &Caster, lamp: bool) -> bool {
         super::lamp_shadows::moves(&caster.raw, self.windy)
-            || (caster.raw.sway[2] > 0.0 && touched())
+            || (lamp
+                && caster.raw.sway[2] > 0.0
+                && self
+                    .touches
+                    .iter()
+                    .any(|touch| reaches(caster.sphere, touch)))
             || self.lately.is_some_and(|lately| lately(caster))
     }
 }
@@ -1248,7 +1323,7 @@ pub(super) fn casters_in_views(
             for (at, caster) in casters.iter().enumerate() {
                 let drawn = view.touches(caster.sphere).then(|| how(caster)).flatten();
                 if let Some((mesh, material, fuller)) = drawn {
-                    let moving = movers.move_it(caster);
+                    let moving = movers.move_it(caster, lamp);
                     let key = caster_order(moving, material, mesh, first + at as u32);
                     kept.push((key, caster, fuller));
                 } else {
@@ -1289,12 +1364,21 @@ pub(super) fn casters_in_views(
             }
             last_kind = Some(kind);
         }
+        let bent = if lamp {
+            Vec::new()
+        } else {
+            (movers.bent.iter())
+                .filter(|area| view.touches(**area))
+                .copied()
+                .collect()
+        };
         ViewCasters {
             instances: vec![instances],
             groups,
             still_groups,
             left_out,
             spheres,
+            bent,
         }
     })
 }

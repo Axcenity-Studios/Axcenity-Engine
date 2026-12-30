@@ -54,6 +54,28 @@ pub(super) fn sun_redrawn_every_frame() -> bool {
     *ASKED.get_or_init(|| std::env::var_os("AXCENITY_NO_SUN_SHADOW_KEEP").is_some())
 }
 
+/// Whether `AXCENITY_SHADOW_MOVERS=1` asks for the shadow casters that
+/// count as moving to be printed now (every 2 seconds): how many and why,
+/// the biggest with their mesh, centre and radius, and what each sun
+/// cascade did (to find what keeps a cascade from being kept or drawn in
+/// part).
+pub(super) fn movers_due() -> bool {
+    static ASKED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    static LAST: std::sync::Mutex<Option<std::time::Instant>> = std::sync::Mutex::new(None);
+    if !*ASKED.get_or_init(|| std::env::var_os("AXCENITY_SHADOW_MOVERS").is_some_and(|v| v == "1"))
+    {
+        return false;
+    }
+    let mut last = LAST
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let due = last.is_none_or(|at| at.elapsed().as_secs_f32() >= 2.0);
+    if due {
+        *last = Some(std::time::Instant::now());
+    }
+    due
+}
+
 /// What a sun cascade does with its layer this frame.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum SunDraw {
@@ -152,13 +174,15 @@ pub(super) fn sphere_texels(matrix: Mat4, (center, radius): Sphere, size: u32) -
 }
 
 /// The rectangle a sun view's moving casters (the groups after
-/// `view.still_groups`) cast on in its layer, if they cast on any.
+/// `view.still_groups`) and where plants are bent (`view.bent`) cast on in
+/// its layer, if they cast on any.
 pub(super) fn moving_texels(matrix: Mat4, view: &ViewCasters, size: u32) -> Option<[u32; 4]> {
     let first = view
         .groups
         .get(view.still_groups)
-        .map(|(_, range)| range.start as usize)?;
+        .map_or(view.spheres.len(), |(_, range)| range.start as usize);
     (view.spheres[first.min(view.spheres.len())..].iter())
+        .chain(&view.bent)
         .filter_map(|sphere| sphere_texels(matrix, *sphere, size))
         .fold(None, |all, rect| union(all, Some(rect)))
 }
@@ -204,7 +228,7 @@ pub(super) fn casters_reaching(
 }
 
 /// How many frames a mesh whose corners were written over (cloth, a rope)
-/// counts as moving after ([`super::lighting::Movers::bent`]): a cloth
+/// counts as moving after ([`super::lighting::Movers::lately`]): a cloth
 /// that settles, or one simulated less often than the frames are drawn,
 /// doesn't flip between still and moving, which draws a cascade whole
 /// each time.
