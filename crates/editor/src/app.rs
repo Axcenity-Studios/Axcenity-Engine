@@ -234,6 +234,7 @@ mod porch_options;
 mod wall_fixtures;
 mod building_lamps;
 mod enemy_fighter;
+mod player_health_bar;
 mod ceiling_lights;
 mod bay_windows;
 mod balconies;
@@ -3891,6 +3892,8 @@ mod undo_budget_tests;
 mod undo_target_tests;
 #[cfg(test)]
 mod undo_tests;
+#[cfg(test)]
+mod vehicle_entry_tests;
 #[cfg(test)]
 mod vehicle_tests;
 #[cfg(test)]

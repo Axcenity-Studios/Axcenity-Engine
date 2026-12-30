@@ -488,8 +488,13 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
     PropertyEnum {
         name: "PlanOpeningHead",
         items: &[
-            "Auto", "None", "Soldier", "FlatArch", "Lintel", "Keystone", "Crown", "Pediment",
+            "Auto", "None", "Soldier", "FlatArch", "Lintel", "Keystone", "Crown", "Pediment", "Cap",
         ],
+    },
+    // How a PlanOpening door's casing is shaped (world building).
+    PropertyEnum {
+        name: "PlanCasing",
+        items: &["Moulded", "Flat"],
     },
     // What a PlanOpening's window stands on outside (world building).
     PropertyEnum {

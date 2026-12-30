@@ -420,6 +420,10 @@ impl Eaves<'_> {
         } else {
             super::porches::roofed(plan)
         };
+        let gutter_gaps: Vec<Vec<Vec2>> = porch_roofs
+            .iter()
+            .filter_map(|porch| porch.gutter_gap())
+            .collect();
         for Run {
             points,
             closed,
@@ -542,6 +546,8 @@ impl Eaves<'_> {
                 }
             });
             let run_ends = (points.first().copied(), points.last().copied());
+            // Stopped at the sides of a porch roof that rises over it.
+            let pieces = gapped(pieces, &gutter_gaps);
             for (points, closed, reaching) in pieces {
                 let how = Sweep {
                     closed,
@@ -917,6 +923,34 @@ pub(super) fn flat_fascia(out: &mut Vec<Block>, plan: &Plan, roof: &Roof, over: 
 
 /// An open run of `points` with its first and last stretches lengthened
 /// `by` at the ends that `which` says.
+/// Gutter `pieces` (each its points, whether it's closed, and how far it
+/// reaches) cut where they pass through any of `gaps` (on the plan,
+/// anticlockwise): a porch roof rising over the eave there. A piece left
+/// shorter than a hand's width is dropped.
+fn gapped(
+    pieces: Vec<(Vec<Vec2>, bool, Vec<Vec2>)>,
+    gaps: &[Vec<Vec2>],
+) -> Vec<(Vec<Vec2>, bool, Vec<Vec2>)> {
+    if gaps.is_empty() {
+        return pieces;
+    }
+    let mut kept = Vec::new();
+    for (points, closed, reaching) in pieces {
+        let cut = super::roof_keep_out::split(&reaching, closed, gaps);
+        if let [(_, [false, false])] = &cut[..] {
+            kept.push((points, closed, reaching));
+            continue;
+        }
+        for (piece, _) in cut {
+            let long: f32 = piece.windows(2).map(|w| w[0].distance(w[1])).sum();
+            if long > 0.3 {
+                kept.push((piece.clone(), false, piece));
+            }
+        }
+    }
+    kept
+}
+
 fn lengthened(points: &[Vec2], by: f32, which: [bool; 2]) -> Vec<Vec2> {
     let mut out = points.to_vec();
     let n = out.len();
