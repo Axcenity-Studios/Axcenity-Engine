@@ -184,9 +184,9 @@ pub(crate) fn sentence(situation: &Situation, keys: &Keys) -> String {
         S::AddStops { bus: false } => {
             tr("Click the track to add a station. Press Esc or Done adding to finish.")
         }
-        S::AddStops { bus: true } => {
-            tr("Click beside a road to add a stop. Press Esc or Done adding stops to finish.")
-        }
+        S::AddStops { bus: true } => tr(
+            "Click beside a road to add a stop. Press Esc or Done adding stops to finish.",
+        ),
         S::SurfaceBrush => crate::surface_brush::hint(),
         S::Scatter => {
             tr("Drag on the terrain to scatter. Shift+drag erases. Escape puts the brush down.")

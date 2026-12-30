@@ -126,7 +126,10 @@ impl Blocked {
                 if suits > 0.0 {
                     format!(
                         "{said}. {}",
-                        axcenity_locale::tr_args("It suits {speed} km/h.", &[("speed", &suits)])
+                        axcenity_locale::tr_args(
+                            "It suits {speed} km/h.",
+                            &[("speed", &suits)]
+                        )
                     )
                 } else {
                     said

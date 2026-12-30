@@ -3631,9 +3631,7 @@ fn fence_options(ui: &mut egui::Ui, options: &mut RoadOptions, start: &RoadOptio
         ui,
         tr("Roadside fence"),
         "RoadsideFence",
-        tr(
-            "A fence or wall along the road out at the edge of its land, past everything else beside it. It stops short of side roads.",
-        ),
+        tr("A fence or wall along the road out at the edge of its land, past everything else beside it. It stops short of side roads."),
         &mut options.fence,
         &start.fence,
     );

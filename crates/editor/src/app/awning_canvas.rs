@@ -30,7 +30,8 @@ pub(crate) fn built_in(file: &str) -> Option<(BuiltInMaterial, MaterialFile)> {
             ),
             rough_ao_metal: (
                 "assets/textures/finishes/awning_canvas_rough_ao.jpg".to_owned(),
-                include_bytes!("../../../../assets/finishes/awning_canvas_rough_ao.jpg").as_slice(),
+                include_bytes!("../../../../assets/finishes/awning_canvas_rough_ao.jpg")
+                    .as_slice(),
             ),
             normal_strength: 1.0,
             tint: [1.0; 3],
@@ -55,11 +56,6 @@ mod tests {
         assert_eq!(material.material_file, AWNING_CANVAS);
         assert_eq!(file.tiling, Some([8.0, 8.0]));
         assert_eq!(file.translucency, Some(TRANSLUCENCY));
-        assert!(
-            material
-                .paths()
-                .iter()
-                .all(|path| path.starts_with("assets/"))
-        );
+        assert!(material.paths().iter().all(|path| path.starts_with("assets/")));
     }
 }

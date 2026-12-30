@@ -75,7 +75,6 @@ pub mod face_tool;
 pub mod floor_plan;
 mod game_input;
 pub mod ghost;
-mod grass_menu;
 mod grid;
 pub mod guide_tool;
 mod headset;
@@ -84,12 +83,13 @@ pub mod lane_lines;
 mod legend;
 mod light_handles;
 mod light_place;
-pub mod line_tool;
+mod grass_menu;
 pub mod measure;
 mod move_overlay;
 mod overlays;
 mod piece_place;
 mod plants;
+mod scatter_pieces;
 mod plugin_drawings;
 mod plugin_handles;
 mod probe_overlay;
@@ -97,7 +97,6 @@ pub mod pull;
 pub(crate) mod ray_badge;
 pub mod road;
 pub mod road_draw;
-mod scatter_pieces;
 pub mod section;
 mod skeleton_overlay;
 pub mod sketch;
@@ -106,19 +105,20 @@ pub mod sun_path;
 pub mod typed_line;
 pub mod underlay;
 pub mod utility_line;
+pub mod line_tool;
 pub use box_select::{BoxMode, BoxSelected};
-pub use grass_menu::GrassPick;
 pub use headset::HeadsetScene;
+pub use grass_menu::GrassPick;
 pub use light_handles::{LightAim, LightEdit};
 pub use light_place::{LightDrop, placement as light_placement};
 pub use plants::{PlantDrag, same_plant};
-pub use plugin_handles::HandleMove;
-pub use scatter_pieces::PieceDrag;
 pub(crate) use scatter_pieces::scatter_of;
+pub use scatter_pieces::PieceDrag;
+pub use plugin_handles::HandleMove;
 pub mod paper;
-mod segment_bar;
 mod view_cube;
 mod view_mode;
+mod segment_bar;
 mod wind_dial;
 use overlays::*;
 pub(crate) use overlays::{paint_agent_paths, paint_physics};
@@ -2008,8 +2008,8 @@ impl Viewport {
         let picking = picking.or(utility_roads.map(|_| None));
         // And a transit line's Add stops.
         let transit_line = transit_line.filter(|_| !game_playing);
-        let line_adding =
-            transit_line.filter(|view| view.adding && tool.is_some() && picking.is_none());
+        let line_adding = transit_line
+            .filter(|view| view.adding && tool.is_some() && picking.is_none());
         let picking = picking.or(line_adding.map(|_| None));
         // And the Lighting tool, which places lights.
         let light_place =
